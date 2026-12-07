@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"
-     fill="currentColor" role="img" aria-labelledby="title">
+     fill="#fff" role="img" aria-labelledby="title">
   <title id="title">axiom</title>
+  <rect width="160" height="160" fill="#000"/>
   <path d="M80 9 Q92 67 151 80 Q92 93 80 151 Q68 93 9 80 Q68 67 80 9 Z M80 53 Q70 70 53 80 Q70 90 80 107 Q90 90 107 80 Q90 70 80 53 Z" fill-rule="evenodd"/>
 </svg>
