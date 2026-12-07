@@ -12,6 +12,12 @@ import {
 // Values
 pub fn computation_spec_kind_key(@core.ComputationSpec) -> String
 
+pub let dispatch_idempotency_table_name : String
+
+pub fn is_require_serializable_retry(RuntimeError) -> Bool
+
+pub fn is_retryable_runtime_error(RuntimeError) -> Bool
+
 pub let real_dictionary_table_name : String
 
 pub fn serialize_payload_json(Map[String, @driver.SqlValue]) -> String
@@ -30,14 +36,21 @@ pub(all) suberror RuntimeError {
   Driver(@driver.DriverError)
   ComputationFailed(computation~ : String, message~ : String)
   Unsupported(String)
+  RetryableWriteConflict(reason~ : String)
+  RequireSerializableRetry(reason~ : String)
+  TransactionRetryExhausted(operation~ : String, attempts~ : Int32, isolation~ : @driver.IsolationLevel, last_error~ : String)
+  Idempotency(code~ : IdempotencyErrorCode, scope_namespace~ : String, idempotency_key~ : String, interaction~ : String, message~ : String)
 }
 
 // Types and methods
 pub struct ActionWriteContext {
   // private fields
 }
+pub async fn ActionWriteContext::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+pub async fn ActionWriteContext::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
 pub async fn ActionWriteContext::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub async fn ActionWriteContext::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub fn ActionWriteContext::current_isolation(Self) -> @driver.IsolationLevel
 pub async fn ActionWriteContext::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
 pub async fn ActionWriteContext::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
 pub async fn ActionWriteContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
@@ -46,6 +59,16 @@ pub async fn ActionWriteContext::find_relations(Self, String, source_id? : Strin
 pub async fn ActionWriteContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
 pub fn ActionWriteContext::now_ms(Self) -> Int64
 pub async fn ActionWriteContext::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+
+pub struct AdmissionSnapshotView {
+  // private fields
+}
+pub fn AdmissionSnapshotView::get(Self, String, String) -> @storage.Record?
+pub fn AdmissionSnapshotView::get_all(Self, String) -> Array[@storage.Record]
+pub fn AdmissionSnapshotView::is_sealed(Self) -> Bool
+pub fn AdmissionSnapshotView::new() -> Self
+pub fn AdmissionSnapshotView::put(Self, String, @storage.Record) -> Unit raise RuntimeError
+pub fn AdmissionSnapshotView::seal(Self) -> Unit
 
 pub(all) struct ComputationContext {
   storage : @storage.ERStorage
@@ -125,11 +148,15 @@ pub struct ConditionCheckContext {
   interaction_ctx : InteractionContext
   // private fields
 }
+pub fn ConditionCheckContext::current_isolation(Self) -> @driver.IsolationLevel
 pub async fn ConditionCheckContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
 pub async fn ConditionCheckContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn ConditionCheckContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn ConditionCheckContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub fn ConditionCheckContext::get_locked_record(Self, String, String) -> @storage.Record?
+pub fn ConditionCheckContext::get_locked_records(Self, String) -> Array[@storage.Record]
 pub fn ConditionCheckContext::now_ms(Self) -> Int64
+pub fn ConditionCheckContext::snapshot(Self) -> AdmissionSnapshotView
 
 pub struct Controller {
   schema : @core.Schema
@@ -141,16 +168,19 @@ pub struct Controller {
 pub async fn Controller::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
 pub async fn Controller::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
 pub fn Controller::build_source_map(Self, strict? : Bool) -> ComputationSourceMap raise RuntimeError
+pub async fn Controller::claim_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, created_at? : Int64?) -> Unit raise RuntimeError
 pub fn Controller::computation_count(Self) -> Int32
 pub async fn Controller::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub async fn Controller::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub async fn Controller::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
-pub async fn Controller::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
+pub async fn Controller::dispatch(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
 pub async fn Controller::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
 pub async fn Controller::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+pub async fn Controller::finish_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, result_json? : String?, context_json? : String?, created_at? : Int64?) -> Unit raise RuntimeError
 pub async fn Controller::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub async fn Controller::load_idempotency_in_tx(Self, &@driver.TransactionConn, String, String) -> @storage.DispatchIdempotencyRow? raise RuntimeError
 pub async fn Controller::maintain_entity_retention(Self, now_ms? : Int64?, entity_names? : Array[String]?, batch_size? : Int32?) -> RetentionReport raise RuntimeError
 pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig) -> Self
 pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit
@@ -183,17 +213,41 @@ pub fn DerivedFieldGuard::is_derived_field(Self, String, String) -> Bool
 pub fn DerivedFieldGuard::is_derived_relation(Self, String) -> Bool
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DispatchOptions {
+  isolation : @driver.IsolationLevel
+  max_retries : Int32
+  retry_backoff_ms : Array[Int32]
+}
+pub fn DispatchOptions::default() -> Self
+pub fn DispatchOptions::new(isolation? : @driver.IsolationLevel, max_retries? : Int32, retry_backoff_ms? : Array[Int32]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DispatchOutcome {
+  Applied
+  Replayed
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DispatchResult {
   event_id : String
   interaction_name : String
   mutations : Array[@storage.RecordMutationEvent]
   entity_retention : EntityRetentionHookOutcome?
+  outcome : DispatchOutcome?
+  attempts : Int32
+  isolation : @driver.IsolationLevel
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) enum EntityRetentionHookOutcome {
   Complete(RetentionReport)
   Failed(error~ : RuntimeError, message~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IdempotencyErrorCode {
+  InFlight
+  Conflict
 }
 
 #derive(Eq, @debug.Debug)

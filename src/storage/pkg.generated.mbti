@@ -11,6 +11,8 @@ import {
 // Values
 pub fn compile_managed_constraint_ddl(SchemaDialect, ManagedConstraintSpec, Map[String, ColumnMapping]) -> String raise StorageError
 
+pub let dispatch_idempotency_table_name : String
+
 pub fn managed_identity_index_name(String, Array[String]) -> String
 
 pub fn managed_non_null_check_name(String, String, String) -> String
@@ -74,6 +76,29 @@ pub(all) struct ColumnMapping {
   default_value : @driver.SqlValue?
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum DispatchIdempotencyClaimOutcome {
+  Claimed
+  AlreadyInFlight(DispatchIdempotencyRow)
+  AlreadySucceeded(DispatchIdempotencyRow)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DispatchIdempotencyRow {
+  scope_namespace : String
+  idempotency_key : String
+  state : DispatchIdempotencyState
+  result_json : String?
+  context_json : String?
+  created_at : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DispatchIdempotencyState {
+  InFlight
+  Succeeded
+}
+
 pub struct ERStorage {
   schema : @core.Schema
   table_map : EntityToTableMap
@@ -89,6 +114,7 @@ pub async fn ERStorage::atomic_increment(Self, &@driver.DatabaseDriver, AtomicTa
 pub async fn ERStorage::atomic_increment_global(Self, &@driver.DatabaseDriver, String, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub async fn ERStorage::atomic_increment_global_in_tx(Self, &@driver.TransactionConn, String, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub async fn ERStorage::atomic_increment_in_tx(Self, &@driver.TransactionConn, AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise StorageError
+pub async fn ERStorage::claim_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, Int64, supports_for_update? : Bool?) -> DispatchIdempotencyClaimOutcome raise StorageError
 pub async fn ERStorage::create(Self, &@driver.DatabaseDriver, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::create_in_tx(Self, &@driver.TransactionConn, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::create_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent], properties? : Map[String, @driver.SqlValue]) -> Record raise StorageError
@@ -99,13 +125,15 @@ pub async fn ERStorage::delete_relation(Self, &@driver.DatabaseDriver, String, S
 pub async fn ERStorage::delete_relation_in_tx(Self, &@driver.TransactionConn, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub fn ERStorage::entity_creation_order(Self) -> Array[String]
 pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?) -> Array[Record] raise StorageError
-pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?) -> Array[Record] raise StorageError
+pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, for_update? : Bool) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_one(Self, &@driver.DatabaseDriver, String, MatchExp, query? : AttributeQuery) -> Record? raise StorageError
-pub async fn ERStorage::find_one_in_tx(Self, &@driver.TransactionConn, String, MatchExp, query? : AttributeQuery) -> Record? raise StorageError
+pub async fn ERStorage::find_one_in_tx(Self, &@driver.TransactionConn, String, MatchExp, query? : AttributeQuery, for_update? : Bool) -> Record? raise StorageError
 pub async fn ERStorage::find_relations(Self, &@driver.DatabaseDriver, String, source_id? : String?, target_id? : String?) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_relations_in_tx(Self, &@driver.TransactionConn, String, source_id? : String?, target_id? : String?) -> Array[Record] raise StorageError
+pub async fn ERStorage::finish_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, String?, String?, Int64) -> Bool raise StorageError
 pub async fn ERStorage::get_global_value(Self, &@driver.DatabaseDriver, String) -> @driver.SqlValue? raise StorageError
 pub async fn ERStorage::get_global_value_in_tx(Self, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
+pub async fn ERStorage::load_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, supports_for_update? : Bool?) -> DispatchIdempotencyRow? raise StorageError
 pub fn ERStorage::new(@core.Schema, @driver.Dialect) -> Self
 pub async fn ERStorage::set_global_value(Self, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value_in_tx(Self, &@driver.TransactionConn, String, @driver.SqlValue) -> Unit raise StorageError

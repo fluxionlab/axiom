@@ -380,6 +380,7 @@ pub async fn ERStorage::setup(
     }
   }
   setup_real_dictionary_table(driver)
+  setup_dispatch_idempotency_table(driver)
   match self.dialect {
     @driver.Dialect::Postgres => {
       let seq_ddl = "CREATE SEQUENCE IF NOT EXISTS " +
@@ -910,6 +911,7 @@ async fn ERStorage::find_with_query_fn(
   match_exp : MatchExp,
   query : AttributeQuery,
   limit~ : Int32? = None,
+  for_update~ : Bool = false,
 ) -> Array[Record] raise StorageError {
   let mapping = self.require_entity(entity_name)
   let (visible_props, rel_queries) : (Array[String], Array[RelationQuery]) = match
@@ -965,6 +967,7 @@ async fn ERStorage::find_with_query_fn(
     internal_select_props,
     match_exp,
     limit~,
+    for_update~,
   )
   let rows = run_query(sql, params) catch {
     err => raise lift_driver_or_storage_error(err)
@@ -985,7 +988,8 @@ async fn ERStorage::find_with_query_fn(
 
 ///|
 /// Queries records matching `match_exp` inside an active transaction,
-/// supporting `All`, `Fields`, and `Tree` one-level relation hydration.
+/// supporting `All`, `Fields`, and `Tree` one-level relation hydration,
+/// plus optional PostgreSQL `FOR UPDATE` row locking.
 pub async fn ERStorage::find_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -993,6 +997,7 @@ pub async fn ERStorage::find_in_tx(
   match_exp~ : MatchExp = MatchExp::All,
   query~ : AttributeQuery = AttributeQuery::All,
   limit~ : Int32? = None,
+  for_update~ : Bool = false,
 ) -> Array[Record] raise StorageError {
   self.find_with_query_fn(
     async fn(sql, params) { tx.query(sql, params) },
@@ -1000,19 +1005,22 @@ pub async fn ERStorage::find_in_tx(
     match_exp,
     query,
     limit~,
+    for_update~,
   )
 }
 
 ///|
-/// Queries at most one record matching `match_exp` inside an active transaction.
+/// Queries at most one record matching `match_exp` inside an active transaction,
+/// with optional PostgreSQL `FOR UPDATE` row locking.
 pub async fn ERStorage::find_one_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
   entity_name : String,
   match_exp : MatchExp,
   query~ : AttributeQuery = AttributeQuery::All,
+  for_update~ : Bool = false,
 ) -> Record? raise StorageError {
-  let rows = self.find_in_tx(tx, entity_name, match_exp~, query~)
+  let rows = self.find_in_tx(tx, entity_name, match_exp~, query~, for_update~)
   if rows.length() == 0 {
     None
   } else {

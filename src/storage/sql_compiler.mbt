@@ -681,6 +681,7 @@ fn ERStorage::build_select_sql_for_props(
   prop_names : Array[String],
   match_exp : MatchExp,
   limit~ : Int32? = None,
+  for_update~ : Bool = false,
 ) -> (String, Array[@driver.SqlValue]) raise StorageError {
   let root_alias = "t0"
   let selected_cols : Array[String] = []
@@ -705,6 +706,11 @@ fn ERStorage::build_select_sql_for_props(
       " LIMIT " + n.to_string()
     }
   }
+  let lock_sql = if for_update && self.dialect == @driver.Dialect::Postgres {
+    " FOR UPDATE"
+  } else {
+    ""
+  }
   let sql = "SELECT " +
     selected_cols.join(", ") +
     " FROM " +
@@ -716,6 +722,7 @@ fn ERStorage::build_select_sql_for_props(
     " ORDER BY " +
     self.qualified_col(root_alias, "id") +
     " ASC" +
-    limit_sql
+    limit_sql +
+    lock_sql
   (sql, params)
 }

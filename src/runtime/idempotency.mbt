@@ -1,0 +1,199 @@
+///|
+/// Internal transactional ledger table name for dispatch idempotency (`D-05`).
+/// Single authoritative table schema and SQL queries live in `fluxionlab/axiom/storage`.
+pub let dispatch_idempotency_table_name : String = @storage.dispatch_idempotency_table_name
+
+///|
+/// Resolves `(scope_namespace, idempotency_key)` for a dispatch if the interaction (or its matching
+/// declared `EventSource`) participates in idempotency and the context carries a non-empty key.
+fn resolve_idempotency_participation(
+  schema : @core.Schema,
+  interaction : @core.Interaction,
+  ctx : InteractionContext,
+) -> (String, String)? raise RuntimeError {
+  let matching_es = schema.find_event_source(interaction.name)
+  let spec = match interaction.idempotency {
+    Some(s) => Some(s)
+    None =>
+      match matching_es {
+        Some(es) => es.idempotency
+        None => None
+      }
+  }
+  match spec {
+    None => None
+    Some(idem) =>
+      match extract_context_path_string(ctx, idem.key_path) {
+        None => None
+        Some(key) => {
+          let scope_namespace = match idem.scope {
+            @core.IdempotencyScope::EventSourceScope =>
+              match matching_es {
+                Some(es) => "event_source:" + es.name
+                None => "event_source:" + interaction.name
+              }
+            @core.IdempotencyScope::InteractionScope =>
+              match matching_es {
+                Some(es) =>
+                  match es.idempotency_interaction_key {
+                    Some(k) if k.length() > 0 => "interaction:" + k
+                    _ => "interaction:" + interaction.name
+                  }
+                None => "interaction:" + interaction.name
+              }
+            @core.IdempotencyScope::CustomScope(custom_ns) => {
+              if custom_ns.length() == 0 {
+                raise RuntimeError::Idempotency(
+                  code=IdempotencyErrorCode::Conflict,
+                  scope_namespace="",
+                  idempotency_key=key,
+                  interaction=interaction.name,
+                  message="CustomScope idempotency namespace must not be empty",
+                )
+              }
+              "custom:" + custom_ns
+            }
+          }
+          Some((scope_namespace, key))
+        }
+      }
+  }
+}
+
+///|
+fn encode_idempotency_result_json(
+  event_id : String,
+  interaction_name : String,
+) -> String {
+  let obj : Map[String, Json] = Map([])
+  obj.set("event_id", Json::string(event_id))
+  obj.set("interaction_name", Json::string(interaction_name))
+  Json::object(obj).stringify()
+}
+
+///|
+fn decode_idempotency_event_id(result_json : String?) -> String {
+  match result_json {
+    None => ""
+    Some(raw) => {
+      let parsed = @json.parse(raw) catch { _ => return "" }
+      match parsed {
+        Object(map) =>
+          match map.get("event_id") {
+            Some(String(ev_id)) => ev_id
+            _ => ""
+          }
+        _ => ""
+      }
+    }
+  }
+}
+
+///|
+/// Loads an entry from `_DispatchIdempotency_` inside an active transaction.
+pub async fn Controller::load_idempotency_in_tx(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  scope_namespace : String,
+  idempotency_key : String,
+) -> @storage.DispatchIdempotencyRow? raise RuntimeError {
+  let use_for_update = self.driver.capabilities().supports_for_update
+  self.storage.load_dispatch_idempotency_in_tx(
+    tx,
+    scope_namespace,
+    idempotency_key,
+    supports_for_update=Some(use_for_update),
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Claims `(scope_namespace, idempotency_key)` as `'in_flight'` inside an active transaction.
+/// Maps existing `'in_flight'` to `RuntimeError::Idempotency(code=InFlight, ...)` and
+/// existing `'succeeded'` to `RuntimeError::Idempotency(code=Conflict, ...)` without
+/// aborting a PostgreSQL transaction.
+pub async fn Controller::claim_idempotency_in_tx(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  scope_namespace : String,
+  idempotency_key : String,
+  created_at~ : Int64? = None,
+) -> Unit raise RuntimeError {
+  let ts = match created_at {
+    Some(t) => t
+    None => self.clock.now_ms()
+  }
+  let use_for_update = self.driver.capabilities().supports_for_update
+  let outcome = self.storage.claim_dispatch_idempotency_in_tx(
+    tx,
+    scope_namespace,
+    idempotency_key,
+    ts,
+    supports_for_update=Some(use_for_update),
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  match outcome {
+    @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
+    @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
+      raise RuntimeError::Idempotency(
+        code=IdempotencyErrorCode::InFlight,
+        scope_namespace~,
+        idempotency_key~,
+        interaction="",
+        message="An attempt with the same idempotency key is already in flight (" +
+          scope_namespace +
+          "/" +
+          idempotency_key +
+          ")",
+      )
+    @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(_) =>
+      raise RuntimeError::Idempotency(
+        code=IdempotencyErrorCode::Conflict,
+        scope_namespace~,
+        idempotency_key~,
+        interaction="",
+        message="Idempotency key already completed (" +
+          scope_namespace +
+          "/" +
+          idempotency_key +
+          ")",
+      )
+  }
+}
+
+///|
+/// Transitions a claimed `'in_flight'` entry in `_DispatchIdempotency_` to `'succeeded'`.
+pub async fn Controller::finish_idempotency_in_tx(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  scope_namespace : String,
+  idempotency_key : String,
+  result_json~ : String? = None,
+  context_json~ : String? = None,
+  created_at~ : Int64? = None,
+) -> Unit raise RuntimeError {
+  let ts = match created_at {
+    Some(t) => t
+    None => self.clock.now_ms()
+  }
+  let ok = self.storage.finish_dispatch_idempotency_in_tx(
+    tx, scope_namespace, idempotency_key, result_json, context_json, ts,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  if !ok {
+    raise RuntimeError::Idempotency(
+      code=IdempotencyErrorCode::Conflict,
+      scope_namespace~,
+      idempotency_key~,
+      interaction="",
+      message="Cannot finish idempotency key that is not in_flight (" +
+        scope_namespace +
+        "/" +
+        idempotency_key +
+        ")",
+    )
+  }
+}

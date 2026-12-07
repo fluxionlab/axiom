@@ -45,6 +45,9 @@ pub(all) struct DispatchResult {
   interaction_name : String
   mutations : Array[@storage.RecordMutationEvent]
   entity_retention : EntityRetentionHookOutcome?
+  outcome : DispatchOutcome?
+  attempts : Int32
+  isolation : @driver.IsolationLevel
 }
 
 ///|
@@ -53,12 +56,48 @@ pub struct ConditionCheckContext {
   priv tx : &@driver.TransactionConn
   priv storage : @storage.ERStorage
   priv current_ms : Int64
+  priv isolation : @driver.IsolationLevel
+  priv snapshot : AdmissionSnapshotView
   interaction_ctx : InteractionContext
 }
 
 ///|
 pub fn ConditionCheckContext::now_ms(self : ConditionCheckContext) -> Int64 {
   self.current_ms
+}
+
+///|
+pub fn ConditionCheckContext::current_isolation(
+  self : ConditionCheckContext,
+) -> @driver.IsolationLevel {
+  self.isolation
+}
+
+///|
+/// Returns the sealed `AdmissionSnapshotView` populated from declared `AdmissionSnapshot` locks.
+pub fn ConditionCheckContext::snapshot(
+  self : ConditionCheckContext,
+) -> AdmissionSnapshotView {
+  self.snapshot
+}
+
+///|
+/// Looks up a single locked record from the sealed `AdmissionSnapshotView`.
+pub fn ConditionCheckContext::get_locked_record(
+  self : ConditionCheckContext,
+  record_name : String,
+  id : String,
+) -> @storage.Record? {
+  self.snapshot.get(record_name, id)
+}
+
+///|
+/// Looks up all locked records for `record_name` from the sealed `AdmissionSnapshotView`.
+pub fn ConditionCheckContext::get_locked_records(
+  self : ConditionCheckContext,
+  record_name : String,
+) -> Array[@storage.Record] {
+  self.snapshot.get_all(record_name)
 }
 
 ///|
@@ -121,11 +160,20 @@ pub struct ActionWriteContext {
   priv derived_guard : DerivedFieldGuard
   priv events : Array[@storage.RecordMutationEvent]
   priv current_ms : Int64
+  priv isolation : @driver.IsolationLevel
+  priv supports_for_update : Bool
 }
 
 ///|
 pub fn ActionWriteContext::now_ms(self : ActionWriteContext) -> Int64 {
   self.current_ms
+}
+
+///|
+pub fn ActionWriteContext::current_isolation(
+  self : ActionWriteContext,
+) -> @driver.IsolationLevel {
+  self.isolation
 }
 
 ///|
@@ -252,6 +300,39 @@ pub async fn ActionWriteContext::get_global_value(
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
   self.storage.get_global_value_in_tx(self.tx, key) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Atomically increments a record field or `_RealDictionary_` key inside the active dispatch transaction.
+pub async fn ActionWriteContext::atomic_increment(
+  self : ActionWriteContext,
+  target : @storage.AtomicTarget,
+  delta : @driver.SqlValue,
+) -> @driver.SqlValue raise RuntimeError {
+  self.storage.atomic_increment_in_tx(self.tx, target, delta) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Atomically compares and sets a record field or `_RealDictionary_` key inside the active dispatch transaction.
+pub async fn ActionWriteContext::atomic_compare_and_set(
+  self : ActionWriteContext,
+  target : @storage.AtomicTarget,
+  expected : @driver.SqlValue,
+  next : @driver.SqlValue,
+  default_value~ : @driver.SqlValue? = None,
+) -> Bool raise RuntimeError {
+  self.storage.atomic_compare_and_set_in_tx(
+    self.tx,
+    target,
+    expected,
+    next,
+    default_value~,
+    supports_for_update=Some(self.supports_for_update),
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -417,6 +498,36 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::ComputationFailed(computation~, message~) =>
       RuntimeError::ComputationFailed(computation~, message~)
     RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
+    RuntimeError::RetryableWriteConflict(reason~) =>
+      RuntimeError::RetryableWriteConflict(reason~)
+    RuntimeError::RequireSerializableRetry(reason~) =>
+      RuntimeError::RequireSerializableRetry(reason~)
+    RuntimeError::TransactionRetryExhausted(
+      operation~,
+      attempts~,
+      isolation~,
+      last_error~,
+    ) =>
+      RuntimeError::TransactionRetryExhausted(
+        operation~,
+        attempts~,
+        isolation~,
+        last_error~,
+      )
+    RuntimeError::Idempotency(
+      code~,
+      scope_namespace~,
+      idempotency_key~,
+      interaction~,
+      message~,
+    ) =>
+      RuntimeError::Idempotency(
+        code~,
+        scope_namespace~,
+        idempotency_key~,
+        interaction~,
+        message~,
+      )
     @storage.StorageError::UnknownEntity(e) =>
       RuntimeError::Storage(@storage.StorageError::UnknownEntity(e))
     @storage.StorageError::UnknownProperty(entity~, property~) =>
@@ -685,6 +796,32 @@ async fn Controller::evaluate_conditions(
                     condition~,
                     reason~,
                   )
+                RuntimeError::Driver(d) => raise RuntimeError::Driver(d)
+                RuntimeError::Storage(s) => raise RuntimeError::Storage(s)
+                RuntimeError::RetryableWriteConflict(reason~) =>
+                  raise RuntimeError::RetryableWriteConflict(reason~)
+                RuntimeError::RequireSerializableRetry(reason~) =>
+                  raise RuntimeError::RequireSerializableRetry(reason~)
+                RuntimeError::Idempotency(
+                  code~,
+                  scope_namespace~,
+                  idempotency_key~,
+                  interaction~,
+                  message~,
+                ) =>
+                  raise RuntimeError::Idempotency(
+                    code~,
+                    scope_namespace~,
+                    idempotency_key~,
+                    interaction~,
+                    message~,
+                  )
+                @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
+                  raise RuntimeError::Driver(
+                    @driver.DriverError::RetryableConflict(sqlstate~, message~),
+                  )
+                @storage.StorageError::Driver(d) =>
+                  raise RuntimeError::Driver(d)
                 other =>
                   raise RuntimeError::AdmissionDenied(
                     interaction=interaction_name,
@@ -764,110 +901,245 @@ pub fn serialize_payload_json(
 }
 
 ///|
-/// Dispatches an interaction inside a single atomic database transaction:
-/// payload validation -> admission conditions -> `_InteractionEvent_` insert ->
-/// guarded action execution -> topological `Scheduler` propagation ->
-/// `before_commit` hooks -> commit (or full rollback on any error) -> `after_commit` hooks.
+/// Dispatches an interaction inside a retryable atomic database transaction:
+/// payload validation -> idempotency check/claim -> `AdmissionSnapshot` locking ->
+/// admission conditions -> `_InteractionEvent_` insert -> guarded action execution ->
+/// topological `Scheduler` propagation -> idempotency finish -> `before_commit` hooks ->
+/// commit (or full rollback + clean retry on retryable conflicts / `RequireSerializableRetry`) ->
+/// `after_commit` hooks (skipped on idempotent replay) -> optional post-dispatch retention hook.
 pub async fn Controller::dispatch(
   self : Controller,
   interaction_name : String,
   ctx : InteractionContext,
+  options~ : DispatchOptions = DispatchOptions::default(),
 ) -> DispatchResult raise RuntimeError {
   let interaction = match self.schema.find_interaction(interaction_name) {
     Some(i) => i
     None => raise RuntimeError::UnknownInteraction(interaction_name)
   }
   validate_payload(interaction, ctx)
+  let participation = resolve_idempotency_participation(
+    self.schema,
+    interaction,
+    ctx,
+  )
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
+  let use_for_update = self.driver.capabilities().supports_for_update
 
-  let (event_id, events) : (String, Array[@storage.RecordMutationEvent]) = @driver.with_transaction(
-    self.driver,
-    async fn(tx) {
-      let events : Array[@storage.RecordMutationEvent] = []
-      match interaction.conditions {
-        Some(conds) => {
-          let check_ctx : ConditionCheckContext = {
-            tx,
-            storage: self.storage,
-            current_ms: now_ms,
-            interaction_ctx: ctx,
-          }
-          let (admitted, failed_cond) = self.evaluate_conditions(
-            interaction_name, conds, check_ctx,
-          )
-          if !admitted {
-            raise RuntimeError::AdmissionDenied(
-              interaction=interaction_name,
-              condition=failed_cond,
-              reason="admission condition evaluated to false",
+  let ((event_id, events, outcome), attempts, committed_isolation) : (
+    (String, Array[@storage.RecordMutationEvent], DispatchOutcome?),
+    Int32,
+    @driver.IsolationLevel,
+  ) = run_with_transaction_retry(self.driver, interaction_name, options, async fn(
+    tx,
+    attempt_isolation,
+    _attempt_num,
+  ) {
+    let events : Array[@storage.RecordMutationEvent] = []
+    match participation {
+      Some((ns, key)) => {
+        let stored = self.storage.load_dispatch_idempotency_in_tx(
+          tx,
+          ns,
+          key,
+          supports_for_update=Some(use_for_update),
+        ) catch {
+          err => raise RuntimeError::Storage(err)
+        }
+        match stored {
+          Some(row) =>
+            match row.state {
+              @storage.DispatchIdempotencyState::Succeeded =>
+                return (
+                  decode_idempotency_event_id(row.result_json),
+                  [],
+                  Some(DispatchOutcome::Replayed),
+                )
+              @storage.DispatchIdempotencyState::InFlight =>
+                raise RuntimeError::Idempotency(
+                  code=IdempotencyErrorCode::InFlight,
+                  scope_namespace=ns,
+                  idempotency_key=key,
+                  interaction=interaction_name,
+                  message="An attempt with the same idempotency key is already in flight (" +
+                    ns +
+                    "/" +
+                    key +
+                    ")",
+                )
+            }
+          None => ()
+        }
+        let claim = self.storage.claim_dispatch_idempotency_in_tx(
+          tx,
+          ns,
+          key,
+          now_ms,
+          supports_for_update=Some(use_for_update),
+        ) catch {
+          err => raise RuntimeError::Storage(err)
+        }
+        match claim {
+          @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
+          @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) =>
+            return (
+              decode_idempotency_event_id(row.result_json),
+              [],
+              Some(DispatchOutcome::Replayed),
             )
-          }
+          @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
+            raise RuntimeError::Idempotency(
+              code=IdempotencyErrorCode::InFlight,
+              scope_namespace=ns,
+              idempotency_key=key,
+              interaction=interaction_name,
+              message="An attempt with the same idempotency key is already in flight (" +
+                ns +
+                "/" +
+                key +
+                ")",
+            )
         }
-        None => ()
       }
+      None => ()
+    }
 
-      let event_data : Map[String, @driver.SqlValue] = Map([])
-      event_data.set(
-        "interaction_name",
-        @driver.SqlValue::Text(interaction_name),
-      )
-      event_data.set(
-        "user_id",
-        match ctx.user_id {
-          Some(u) => @driver.SqlValue::Text(u)
-          None => @driver.SqlValue::Null
-        },
-      )
-      event_data.set(
-        "payload_json",
-        @driver.SqlValue::Text(serialize_payload_json(ctx.payload)),
-      )
-      event_data.set("created_at", @driver.SqlValue::Int(now_ms))
-
-      let event_rec = self.storage.create_in_tx(
-        tx,
-        interaction.event_entity_name,
-        event_data,
-        events,
-      ) catch {
-        err => raise RuntimeError::Storage(err)
-      }
-      let ev_id = match event_rec.id() {
-        Some(id) => id
-        None => ""
-      }
-
-      match self.action_handlers.get(interaction_name) {
-        Some(action_fn) => {
-          let write_ctx : ActionWriteContext = {
-            tx,
-            storage: self.storage,
-            derived_guard: self.derived_guard,
-            events,
-            current_ms: now_ms,
-          }
-          action_fn(write_ctx, ctx)
+    let snapshot = acquire_admission_snapshot(
+      self.storage,
+      tx,
+      interaction,
+      ctx,
+      use_for_update,
+    )
+    match interaction.conditions {
+      Some(conds) => {
+        let check_ctx : ConditionCheckContext = {
+          tx,
+          storage: self.storage,
+          current_ms: now_ms,
+          isolation: attempt_isolation,
+          snapshot,
+          interaction_ctx: ctx,
         }
-        None => ()
+        let (admitted, failed_cond) = self.evaluate_conditions(
+          interaction_name, conds, check_ctx,
+        )
+        if !admitted {
+          raise RuntimeError::AdmissionDenied(
+            interaction=interaction_name,
+            condition=failed_cond,
+            reason="admission condition evaluated to false",
+          )
+        }
       }
+      None => ()
+    }
 
-      sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+    let event_data : Map[String, @driver.SqlValue] = Map([])
+    event_data.set("interaction_name", @driver.SqlValue::Text(interaction_name))
+    event_data.set(
+      "user_id",
+      match ctx.user_id {
+        Some(u) => @driver.SqlValue::Text(u)
+        None => @driver.SqlValue::Null
+      },
+    )
+    event_data.set(
+      "payload_json",
+      @driver.SqlValue::Text(serialize_payload_json(ctx.payload)),
+    )
+    event_data.set("created_at", @driver.SqlValue::Int(now_ms))
 
-      for hook in self.hooks {
-        hook.before_commit(tx, events)
+    let event_rec = self.storage.create_in_tx(
+      tx,
+      interaction.event_entity_name,
+      event_data,
+      events,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    let ev_id = match event_rec.id() {
+      Some(id) => id
+      None => ""
+    }
+
+    match self.action_handlers.get(interaction_name) {
+      Some(action_fn) => {
+        let write_ctx : ActionWriteContext = {
+          tx,
+          storage: self.storage,
+          derived_guard: self.derived_guard,
+          events,
+          current_ms: now_ms,
+          isolation: attempt_isolation,
+          supports_for_update: use_for_update,
+        }
+        action_fn(write_ctx, ctx)
       }
-      (ev_id, events)
-    },
-  ) catch {
-    err => raise lift_runtime_error(interaction_name, err)
+      None => ()
+    }
+
+    sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+
+    match participation {
+      Some((ns, key)) => {
+        let res_json = encode_idempotency_result_json(ev_id, interaction_name)
+        let ctx_json = serialize_payload_json(ctx.metadata)
+        let ok = self.storage.finish_dispatch_idempotency_in_tx(
+          tx,
+          ns,
+          key,
+          Some(res_json),
+          Some(ctx_json),
+          now_ms,
+        ) catch {
+          err => raise RuntimeError::Storage(err)
+        }
+        if !ok {
+          raise RuntimeError::Idempotency(
+            code=IdempotencyErrorCode::Conflict,
+            scope_namespace=ns,
+            idempotency_key=key,
+            interaction=interaction_name,
+            message="Failed to finalize in-flight idempotency key (" +
+              ns +
+              "/" +
+              key +
+              ")",
+          )
+        }
+      }
+      None => ()
+    }
+
+    for hook in self.hooks {
+      hook.before_commit(tx, events)
+    }
+    let outcome = match participation {
+      Some(_) => Some(DispatchOutcome::Applied)
+      None => None
+    }
+    (ev_id, events, outcome)
+  })
+
+  if outcome == Some(DispatchOutcome::Replayed) {
+    return {
+      event_id,
+      interaction_name,
+      mutations: [],
+      entity_retention: None,
+      outcome,
+      attempts,
+      isolation: committed_isolation,
+    }
   }
 
   for hook in self.hooks {
     hook.after_commit(event_id, events)
   }
   let entity_retention : EntityRetentionHookOutcome? = if self.config.run_retention_after_dispatch {
-    let outcome = try {
+    let ret_outcome = try {
       let report = self.maintain_entity_retention()
       EntityRetentionHookOutcome::Complete(report)
     } catch {
@@ -879,11 +1151,19 @@ pub async fn Controller::dispatch(
         )
       }
     }
-    Some(outcome)
+    Some(ret_outcome)
   } else {
     None
   }
-  { event_id, interaction_name, mutations: events, entity_retention, }
+  {
+    event_id,
+    interaction_name,
+    mutations: events,
+    entity_retention,
+    outcome,
+    attempts,
+    isolation: committed_isolation,
+  }
 }
 
 ///|
