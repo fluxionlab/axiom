@@ -26,17 +26,80 @@ pub(all) suberror StorageError {
 }
 
 ///|
-/// Leaf-level hydrated related entity record (acyclic by construction for Perceus safety).
+/// Arena link target from a hydrated node to descendant nodes in the enclosing `RelatedRecord.nested_nodes`.
+#derive(Eq, Debug)
+pub(all) enum HydratedNodeLinks {
+  One(Int32?)
+  Many(Array[Int32])
+}
+
+///|
+/// A single descendant record stored inside `RelatedRecord.nested_nodes` (acyclic Arena tree).
+#derive(Eq, Debug)
+pub(all) struct HydratedNode {
+  fields : Map[String, @driver.SqlValue]
+  links : Map[String, HydratedNodeLinks]
+}
+
+///|
+pub fn HydratedNode::new(
+  fields~ : Map[String, @driver.SqlValue] = Map([]),
+  links~ : Map[String, HydratedNodeLinks] = Map([]),
+) -> HydratedNode {
+  { fields, links, }
+}
+
+///|
+pub fn HydratedNode::get(
+  self : HydratedNode,
+  key : String,
+) -> @driver.SqlValue? {
+  self.fields.get(key)
+}
+
+///|
+pub fn HydratedNode::id(self : HydratedNode) -> String? {
+  match self.fields.get("id") {
+    Some(@driver.SqlValue::Text(s)) => Some(s)
+    Some(@driver.SqlValue::Int(i)) => Some(i.to_string())
+    _ => None
+  }
+}
+
+///|
+fn clone_hydrated_node_links(links : HydratedNodeLinks) -> HydratedNodeLinks {
+  match links {
+    HydratedNodeLinks::One(opt) => HydratedNodeLinks::One(opt)
+    HydratedNodeLinks::Many(arr) => HydratedNodeLinks::Many(arr.copy())
+  }
+}
+
+///|
+pub fn HydratedNode::clone(self : HydratedNode) -> HydratedNode {
+  let copy_fields : Map[String, @driver.SqlValue] = Map([])
+  self.fields.each(fn(k, v) { copy_fields.set(k, v) })
+  let copy_links : Map[String, HydratedNodeLinks] = Map([])
+  self.links.each(fn(k, v) { copy_links.set(k, clone_hydrated_node_links(v)) })
+  { fields: copy_fields, links: copy_links, }
+}
+
+///|
+/// Hydrated related entity record with optional arbitrary-depth Arena-encoded descendant nodes
+/// (acyclic by construction for Perceus reference-counting safety).
 #derive(Eq, Debug)
 pub(all) struct RelatedRecord {
   fields : Map[String, @driver.SqlValue]
+  nested_nodes : Array[HydratedNode]
+  nested_links : Map[String, HydratedNodeLinks]
 }
 
 ///|
 pub fn RelatedRecord::new(
   fields~ : Map[String, @driver.SqlValue] = Map([]),
+  nested_nodes~ : Array[HydratedNode] = [],
+  nested_links~ : Map[String, HydratedNodeLinks] = Map([]),
 ) -> RelatedRecord {
-  { fields, }
+  { fields, nested_nodes, nested_links, }
 }
 
 ///|
@@ -57,10 +120,91 @@ pub fn RelatedRecord::id(self : RelatedRecord) -> String? {
 }
 
 ///|
+pub fn RelatedRecord::get_nested_node(
+  self : RelatedRecord,
+  index : Int32,
+) -> HydratedNode? {
+  if index >= 0 && index < self.nested_nodes.length() {
+    Some(self.nested_nodes[index])
+  } else {
+    None
+  }
+}
+
+///|
+pub fn RelatedRecord::get_nested_one(
+  self : RelatedRecord,
+  key : String,
+) -> HydratedNode? {
+  match self.nested_links.get(key) {
+    Some(HydratedNodeLinks::One(Some(idx))) => self.get_nested_node(idx)
+    _ => None
+  }
+}
+
+///|
+pub fn RelatedRecord::get_nested_many(
+  self : RelatedRecord,
+  key : String,
+) -> Array[HydratedNode]? {
+  match self.nested_links.get(key) {
+    Some(HydratedNodeLinks::Many(indices)) => {
+      let out : Array[HydratedNode] = []
+      for idx in indices {
+        match self.get_nested_node(idx) {
+          Some(node) => out.push(node)
+          None => ()
+        }
+      }
+      Some(out)
+    }
+    _ => None
+  }
+}
+
+///|
+pub fn RelatedRecord::get_child_one(
+  self : RelatedRecord,
+  parent : HydratedNode,
+  key : String,
+) -> HydratedNode? {
+  match parent.links.get(key) {
+    Some(HydratedNodeLinks::One(Some(idx))) => self.get_nested_node(idx)
+    _ => None
+  }
+}
+
+///|
+pub fn RelatedRecord::get_child_many(
+  self : RelatedRecord,
+  parent : HydratedNode,
+  key : String,
+) -> Array[HydratedNode]? {
+  match parent.links.get(key) {
+    Some(HydratedNodeLinks::Many(indices)) => {
+      let out : Array[HydratedNode] = []
+      for idx in indices {
+        match self.get_nested_node(idx) {
+          Some(node) => out.push(node)
+          None => ()
+        }
+      }
+      Some(out)
+    }
+    _ => None
+  }
+}
+
+///|
 pub fn RelatedRecord::clone(self : RelatedRecord) -> RelatedRecord {
   let copy : Map[String, @driver.SqlValue] = Map([])
   self.fields.each(fn(k, v) { copy.set(k, v) })
-  { fields: copy, }
+  let copy_nodes = self.nested_nodes.map(fn(n) { n.clone() })
+  let copy_links : Map[String, HydratedNodeLinks] = Map([])
+  self.nested_links.each(fn(k, v) {
+    copy_links.set(k, clone_hydrated_node_links(v))
+  })
+  { fields: copy, nested_nodes: copy_nodes, nested_links: copy_links, }
 }
 
 ///|
@@ -169,7 +313,73 @@ pub fn RecordMutationEvent::new(
 }
 
 ///|
-/// Parameterized filter expression compiled to SQL `WHERE` clauses (including `IN` and correlated `EXISTS`).
+/// Comparison operator for column-to-column `MatchExp::FieldRef` predicates.
+#derive(Eq, Debug)
+pub(all) enum FieldRefOp {
+  Eq
+  Ne
+  Gt
+  Gte
+  Lt
+  Lte
+}
+
+///|
+/// Sort direction for `OrderBy`.
+#derive(Eq, Debug)
+pub(all) enum SortDirection {
+  Asc
+  Desc
+}
+
+///|
+/// Explicit cross-dialect `NULLS` ordering for `OrderBy`.
+#derive(Eq, Debug)
+pub(all) enum NullsOrder {
+  NullsFirst
+  NullsLast
+}
+
+///|
+/// Single ordering clause for `Modifier.order_by`.
+#derive(Eq, Debug)
+pub(all) struct OrderBy {
+  property : String
+  direction : SortDirection
+  nulls : NullsOrder?
+}
+
+///|
+pub fn OrderBy::asc(property : String, nulls~ : NullsOrder? = None) -> OrderBy {
+  { property, direction: SortDirection::Asc, nulls, }
+}
+
+///|
+pub fn OrderBy::desc(property : String, nulls~ : NullsOrder? = None) -> OrderBy {
+  { property, direction: SortDirection::Desc, nulls, }
+}
+
+///|
+/// Cross-dialect sorting and pagination modifier pushed down to SQL (`ORDER BY`, `LIMIT`, `OFFSET`).
+#derive(Eq, Debug)
+pub(all) struct Modifier {
+  order_by : Array[OrderBy]
+  limit : Int32?
+  offset : Int32?
+}
+
+///|
+pub fn Modifier::new(
+  order_by~ : Array[OrderBy] = [],
+  limit~ : Int32? = None,
+  offset~ : Int32? = None,
+) -> Modifier {
+  { order_by, limit, offset, }
+}
+
+///|
+/// Parameterized filter expression compiled to SQL `WHERE` clauses with strict Kleene 3-valued `NULL` semantics,
+/// multi-hop dotted paths, column references, correlated `EXISTS`, relation link filters, and custom operators.
 #derive(Eq, Debug)
 pub(all) enum MatchExp {
   All
@@ -182,19 +392,55 @@ pub(all) enum MatchExp {
   IsNull(String)
   IsNotNull(String)
   In(String, Array[@driver.SqlValue])
+  NotIn(String, Array[@driver.SqlValue])
+  Like(String, String)
+  NotLike(String, String)
+  Contains(String, String)
+  StartsWith(String, String)
+  EndsWith(String, String)
+  Between(String, @driver.SqlValue, @driver.SqlValue)
+  FieldRef(String, FieldRefOp, String)
   RelationMatch(String, MatchExp)
+  RelationLinkMatch(String, MatchExp, MatchExp)
+  CustomOp(String, String, @driver.SqlValue)
   And(MatchExp, MatchExp)
   Or(MatchExp, MatchExp)
   Not(MatchExp)
 }
 
 ///|
-/// One-level relation hydration descriptor inside `AttributeQuery::Tree`.
+/// Arena node describing a nested (2nd-hop or deeper) relation query inside `RelationQuery.sub_nodes`.
+#derive(Eq, Debug)
+pub(all) struct NestedRelationQueryNode {
+  property : String
+  fields : Array[String]
+  match_exp : MatchExp
+  modifier : Modifier?
+  child_indices : Array[Int32]
+}
+
+///|
+pub fn NestedRelationQueryNode::new(
+  property : String,
+  fields~ : Array[String] = ["*"],
+  match_exp~ : MatchExp = MatchExp::All,
+  modifier~ : Modifier? = None,
+  child_indices~ : Array[Int32] = [],
+) -> NestedRelationQueryNode {
+  { property, fields, match_exp, modifier, child_indices, }
+}
+
+///|
+/// Relation hydration descriptor inside `AttributeQuery::Tree`, supporting arbitrary-depth
+/// nested queries via an acyclic Arena (`sub_nodes` + `child_indices`) and per-parent `Modifier`.
 #derive(Eq, Debug)
 pub(all) struct RelationQuery {
   property : String
   fields : Array[String]
   match_exp : MatchExp
+  modifier : Modifier?
+  sub_nodes : Array[NestedRelationQueryNode]
+  child_indices : Array[Int32]
 }
 
 ///|
@@ -202,12 +448,58 @@ pub fn RelationQuery::new(
   property : String,
   fields~ : Array[String] = ["*"],
   match_exp~ : MatchExp = MatchExp::All,
+  modifier~ : Modifier? = None,
+  sub_nodes~ : Array[NestedRelationQueryNode] = [],
+  child_indices~ : Array[Int32] = [],
 ) -> RelationQuery {
-  { property, fields, match_exp, }
+  { property, fields, match_exp, modifier, sub_nodes, child_indices, }
 }
 
 ///|
-/// Projection and one-level relation hydration selector for entity queries.
+/// Appends a nested node to `self.sub_nodes` without attaching it to the root `child_indices`,
+/// returning its Arena index for bottom-up tree construction.
+pub fn RelationQuery::add_sub_node(
+  self : RelationQuery,
+  node : NestedRelationQueryNode,
+) -> Int32 {
+  let idx = self.sub_nodes.length()
+  self.sub_nodes.push(node)
+  idx
+}
+
+///|
+/// Appends a 2nd-hop child relation node directly under this `RelationQuery`, returning its Arena index.
+pub fn RelationQuery::add_child(
+  self : RelationQuery,
+  node : NestedRelationQueryNode,
+) -> Int32 {
+  let idx = self.sub_nodes.length()
+  self.sub_nodes.push(node)
+  self.child_indices.push(idx)
+  idx
+}
+
+///|
+/// Appends a deeper child relation node under `self.sub_nodes[parent_index]`, returning its Arena index.
+pub fn RelationQuery::add_nested_child(
+  self : RelationQuery,
+  parent_index : Int32,
+  node : NestedRelationQueryNode,
+) -> Int32 raise StorageError {
+  if parent_index < 0 || parent_index >= self.sub_nodes.length() {
+    raise StorageError::InvalidQuery(
+      "RelationQuery::add_nested_child invalid parent_index " +
+      parent_index.to_string(),
+    )
+  }
+  let idx = self.sub_nodes.length()
+  self.sub_nodes.push(node)
+  self.sub_nodes[parent_index].child_indices.push(idx)
+  idx
+}
+
+///|
+/// Projection and multi-level relation hydration selector for entity queries.
 #derive(Eq, Debug)
 pub(all) enum AttributeQuery {
   All

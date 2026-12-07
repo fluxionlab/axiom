@@ -8,6 +8,7 @@ pub(all) enum ColumnLogicalKind {
   Bool
   Bytes
   Json
+  Custom(String)
 }
 
 ///|
@@ -128,7 +129,11 @@ fn sql_types_and_kind_for_property(
       ("BLOB", "BYTEA", ColumnLogicalKind::Bytes)
     @core.PropertyKind::JsonObject => ("TEXT", "JSONB", ColumnLogicalKind::Json)
     @core.PropertyKind::Custom(desc) =>
-      (desc.sqlite_type, desc.postgres_type, ColumnLogicalKind::Text)
+      (
+        desc.sqlite_type,
+        desc.postgres_type,
+        ColumnLogicalKind::Custom(desc.name),
+      )
   }
 }
 

@@ -387,7 +387,8 @@ async test "ERStorage MatchExp supports In, empty In, NULL semantics, nested boo
     ["p1", "p2"],
   )
 
-  // 2. In with NULL included vs excluded under Not (3-valued NULL semantics)
+  // 2. Strict SQL Kleene 3-valued NULL semantics for IN / NOT IN with NULL list elements
+  // 10 IN (10, NULL) => TRUE (p1); 2 IN (10, NULL) => UNKNOWN (p2); NULL IN (10, NULL) => UNKNOWN (p3)
   let in_10_or_null = storage.find(
     driver,
     "Post",
@@ -396,8 +397,9 @@ async test "ERStorage MatchExp supports In, empty In, NULL semantics, nested boo
       @driver.SqlValue::Null,
     ]),
   )
-  assert_eq(in_10_or_null.map(fn(r) { r.id().unwrap() }), ["p1", "p3"])
+  assert_eq(in_10_or_null.map(fn(r) { r.id().unwrap() }), ["p1"])
 
+  // NOT (likes IN (10, NULL)): 10 => FALSE, 2 => UNKNOWN, NULL => UNKNOWN
   let not_in_10_or_null = storage.find(
     driver,
     "Post",
@@ -408,7 +410,7 @@ async test "ERStorage MatchExp supports In, empty In, NULL semantics, nested boo
       ]),
     ),
   )
-  assert_eq(not_in_10_or_null.map(fn(r) { r.id().unwrap() }), ["p2"])
+  assert_eq(not_in_10_or_null.map(fn(r) { r.id().unwrap() }), [])
 
   // Standard SQL 3-valued logic: NOT (likes IN (10)) excludes NULL likes (p3)
   let not_in_10 = storage.find(
@@ -420,13 +422,13 @@ async test "ERStorage MatchExp supports In, empty In, NULL semantics, nested boo
   )
   assert_eq(not_in_10.map(fn(r) { r.id().unwrap() }), ["p2"])
 
-  // In([Null]) matches only NULL likes
+  // In([Null]): col IN (NULL) evaluates to UNKNOWN for every row (including NULL likes)
   let in_only_null = storage.find(
     driver,
     "Post",
     match_exp=@storage.MatchExp::In("likes", [@driver.SqlValue::Null]),
   )
-  assert_eq(in_only_null.map(fn(r) { r.id().unwrap() }), ["p3"])
+  assert_eq(in_only_null.map(fn(r) { r.id().unwrap() }), [])
 
   // 3. One-level RelationMatch EXISTS on n:1 (Post -> author) and reverse (User -> posts)
   let posts_by_active_author = storage.find(

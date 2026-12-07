@@ -71,7 +71,7 @@ async fn ERStorage::find_relation_by_id_with_query_fn(
       } else {
         Some(
           Record::new(
-            fields=decode_row_to_fields(rel.column_by_property, rows[0]),
+            fields=self.decode_row_to_fields(rel.column_by_property, rows[0]),
           ),
         )
       }
@@ -147,7 +147,7 @@ pub async fn ERStorage::update_relation_in_tx(
   }
   let updated : Array[Record] = []
   for row in rows {
-    let old_fields = decode_row_to_fields(rel.column_by_property, row)
+    let old_fields = self.decode_row_to_fields(rel.column_by_property, row)
     let old_rec = Record::new(fields=old_fields)
     let link_id = match old_rec.id() {
       Some(id) => id
@@ -164,15 +164,16 @@ pub async fn ERStorage::update_relation_in_tx(
       let k = col.property_name
       match patch.get(k) {
         Some(raw_val) => {
-          let new_val = normalize_value_for_column(col, raw_val)
-          params.push(new_val)
+          let db_val = self.encode_value_for_column(col, raw_val)
+          let new_val = self.decode_value_for_column(col, db_val)
+          params.push(db_val)
           set_clauses.push(
             self.dialect.quote_identifier(col.column_name) +
             " = " +
             self.dialect.placeholder(params.length()),
           )
           let old_val = match old_rec.get(k) {
-            Some(ov) => normalize_value_for_column(col, ov)
+            Some(ov) => ov
             None => @driver.SqlValue::Null
           }
           if old_val != new_val {

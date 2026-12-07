@@ -60,6 +60,7 @@ pub(all) enum ColumnLogicalKind {
   Bool
   Bytes
   Json
+  Custom(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -75,6 +76,13 @@ pub(all) struct ColumnMapping {
   references_table : String?
   default_value : @driver.SqlValue?
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompiledCustomMatch {
+  sql : String
+  params : Array[@driver.SqlValue]
+}
+pub fn CompiledCustomMatch::new(String, params? : Array[@driver.SqlValue]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DispatchIdempotencyClaimOutcome {
@@ -104,6 +112,7 @@ pub struct ERStorage {
   table_map : EntityToTableMap
   dialect : @driver.Dialect
   schema_dialect : SchemaDialect
+  property_types : PropertyTypeRegistry
   // private fields
 }
 pub async fn ERStorage::atomic_compare_and_set(Self, &@driver.DatabaseDriver, AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise StorageError
@@ -126,10 +135,10 @@ pub async fn ERStorage::delete_in_tx(Self, &@driver.TransactionConn, String, Mat
 pub async fn ERStorage::delete_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation_in_tx(Self, &@driver.TransactionConn, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub fn ERStorage::entity_creation_order(Self) -> Array[String]
-pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?) -> Array[Record] raise StorageError
-pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, for_update? : Bool) -> Array[Record] raise StorageError
-pub async fn ERStorage::find_one(Self, &@driver.DatabaseDriver, String, MatchExp, query? : AttributeQuery) -> Record? raise StorageError
-pub async fn ERStorage::find_one_in_tx(Self, &@driver.TransactionConn, String, MatchExp, query? : AttributeQuery, for_update? : Bool) -> Record? raise StorageError
+pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?) -> Array[Record] raise StorageError
+pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?, for_update? : Bool) -> Array[Record] raise StorageError
+pub async fn ERStorage::find_one(Self, &@driver.DatabaseDriver, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?) -> Record? raise StorageError
+pub async fn ERStorage::find_one_in_tx(Self, &@driver.TransactionConn, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?, for_update? : Bool) -> Record? raise StorageError
 pub async fn ERStorage::find_relation_by_id(Self, &@driver.DatabaseDriver, String, String) -> Record? raise StorageError
 pub async fn ERStorage::find_relation_by_id_in_tx(Self, &@driver.TransactionConn, String, String) -> Record? raise StorageError
 pub async fn ERStorage::find_relations(Self, &@driver.DatabaseDriver, String, source_id? : String?, target_id? : String?) -> Array[Record] raise StorageError
@@ -138,7 +147,7 @@ pub async fn ERStorage::finish_dispatch_idempotency_in_tx(Self, &@driver.Transac
 pub async fn ERStorage::get_global_value(Self, &@driver.DatabaseDriver, String) -> @driver.SqlValue? raise StorageError
 pub async fn ERStorage::get_global_value_in_tx(Self, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
 pub async fn ERStorage::load_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, supports_for_update? : Bool?) -> DispatchIdempotencyRow? raise StorageError
-pub fn ERStorage::new(@core.Schema, @driver.Dialect) -> Self
+pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?) -> Self
 pub async fn ERStorage::set_global_value(Self, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value_in_tx(Self, &@driver.TransactionConn, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver) -> Unit raise StorageError
@@ -176,6 +185,32 @@ pub fn EntityToTableMap::get_entity(Self, String) -> EntityMapping?
 pub fn EntityToTableMap::get_relation(Self, String) -> RelationMapping?
 pub fn EntityToTableMap::get_relation_endpoint(Self, String, String) -> RelationEndpoint?
 pub fn EntityToTableMap::managed_constraints(Self) -> Array[ManagedConstraintSpec]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FieldRefOp {
+  Eq
+  Ne
+  Gt
+  Gte
+  Lt
+  Lte
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HydratedNode {
+  fields : Map[String, @driver.SqlValue]
+  links : Map[String, HydratedNodeLinks]
+}
+pub fn HydratedNode::clone(Self) -> Self
+pub fn HydratedNode::get(Self, String) -> @driver.SqlValue?
+pub fn HydratedNode::id(Self) -> String?
+pub fn HydratedNode::new(fields? : Map[String, @driver.SqlValue], links? : Map[String, HydratedNodeLinks]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HydratedNodeLinks {
+  One(Int32?)
+  Many(Array[Int32])
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum HydratedRelation {
@@ -231,11 +266,39 @@ pub(all) enum MatchExp {
   IsNull(String)
   IsNotNull(String)
   In(String, Array[@driver.SqlValue])
+  NotIn(String, Array[@driver.SqlValue])
+  Like(String, String)
+  NotLike(String, String)
+  Contains(String, String)
+  StartsWith(String, String)
+  EndsWith(String, String)
+  Between(String, @driver.SqlValue, @driver.SqlValue)
+  FieldRef(String, FieldRefOp, String)
   RelationMatch(String, MatchExp)
+  RelationLinkMatch(String, MatchExp, MatchExp)
+  CustomOp(String, String, @driver.SqlValue)
   And(MatchExp, MatchExp)
   Or(MatchExp, MatchExp)
   Not(MatchExp)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Modifier {
+  order_by : Array[OrderBy]
+  limit : Int32?
+  offset : Int32?
+}
+pub fn Modifier::new(order_by? : Array[OrderBy], limit? : Int32?, offset? : Int32?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NestedRelationQueryNode {
+  property : String
+  fields : Array[String]
+  match_exp : MatchExp
+  modifier : Modifier?
+  child_indices : Array[Int32]
+}
+pub fn NestedRelationQueryNode::new(String, fields? : Array[String], match_exp? : MatchExp, modifier? : Modifier?, child_indices? : Array[Int32]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct NestedWriteNode {
@@ -243,6 +306,50 @@ pub(all) struct NestedWriteNode {
   relations : Map[String, RelationWriteOp]
 }
 pub fn NestedWriteNode::new(fields? : Map[String, @driver.SqlValue], relations? : Map[String, RelationWriteOp]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NullsOrder {
+  NullsFirst
+  NullsLast
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OrderBy {
+  property : String
+  direction : SortDirection
+  nulls : NullsOrder?
+}
+pub fn OrderBy::asc(String, nulls? : NullsOrder?) -> Self
+pub fn OrderBy::desc(String, nulls? : NullsOrder?) -> Self
+
+pub struct PropertyTypeCodec {
+  type_name : String
+  to_db : ((@driver.SqlValue, @driver.Dialect) -> @driver.SqlValue raise StorageError)?
+  from_db : ((@driver.SqlValue, @driver.Dialect) -> @driver.SqlValue raise StorageError)?
+  match_ops : Map[String, (PropertyTypeMatchContext) -> CompiledCustomMatch raise StorageError]
+}
+pub fn PropertyTypeCodec::new(String, to_db? : ((@driver.SqlValue, @driver.Dialect) -> @driver.SqlValue raise StorageError)?, from_db? : ((@driver.SqlValue, @driver.Dialect) -> @driver.SqlValue raise StorageError)?, match_ops? : Map[String, (PropertyTypeMatchContext) -> CompiledCustomMatch raise StorageError]) -> Self raise StorageError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PropertyTypeMatchContext {
+  entity_name : String
+  property_name : String
+  type_name : String
+  column_sql : String
+  dialect : @driver.Dialect
+  op : String
+  value : @driver.SqlValue
+  first_param_index : Int32
+}
+pub fn PropertyTypeMatchContext::placeholder(Self, Int32) -> String
+
+pub struct PropertyTypeRegistry {
+  // private fields
+}
+pub fn PropertyTypeRegistry::empty() -> Self
+pub fn PropertyTypeRegistry::get(Self, String) -> PropertyTypeCodec?
+pub fn PropertyTypeRegistry::has(Self, String) -> Bool
+pub fn PropertyTypeRegistry::register(Self, PropertyTypeCodec) -> Self raise StorageError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Record {
@@ -271,11 +378,18 @@ pub fn RecordMutationEvent::new(kind~ : @core.MutationEventKind, record_name~ : 
 #derive(Eq, @debug.Debug)
 pub(all) struct RelatedRecord {
   fields : Map[String, @driver.SqlValue]
+  nested_nodes : Array[HydratedNode]
+  nested_links : Map[String, HydratedNodeLinks]
 }
 pub fn RelatedRecord::clone(Self) -> Self
 pub fn RelatedRecord::get(Self, String) -> @driver.SqlValue?
+pub fn RelatedRecord::get_child_many(Self, HydratedNode, String) -> Array[HydratedNode]?
+pub fn RelatedRecord::get_child_one(Self, HydratedNode, String) -> HydratedNode?
+pub fn RelatedRecord::get_nested_many(Self, String) -> Array[HydratedNode]?
+pub fn RelatedRecord::get_nested_node(Self, Int32) -> HydratedNode?
+pub fn RelatedRecord::get_nested_one(Self, String) -> HydratedNode?
 pub fn RelatedRecord::id(Self) -> String?
-pub fn RelatedRecord::new(fields? : Map[String, @driver.SqlValue]) -> Self
+pub fn RelatedRecord::new(fields? : Map[String, @driver.SqlValue], nested_nodes? : Array[HydratedNode], nested_links? : Map[String, HydratedNodeLinks]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RelationDirection {
@@ -319,8 +433,14 @@ pub(all) struct RelationQuery {
   property : String
   fields : Array[String]
   match_exp : MatchExp
+  modifier : Modifier?
+  sub_nodes : Array[NestedRelationQueryNode]
+  child_indices : Array[Int32]
 }
-pub fn RelationQuery::new(String, fields? : Array[String], match_exp? : MatchExp) -> Self
+pub fn RelationQuery::add_child(Self, NestedRelationQueryNode) -> Int32
+pub fn RelationQuery::add_nested_child(Self, Int32, NestedRelationQueryNode) -> Int32 raise StorageError
+pub fn RelationQuery::add_sub_node(Self, NestedRelationQueryNode) -> Int32
+pub fn RelationQuery::new(String, fields? : Array[String], match_exp? : MatchExp, modifier? : Modifier?, sub_nodes? : Array[NestedRelationQueryNode], child_indices? : Array[Int32]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RelationWriteOp {
@@ -353,6 +473,12 @@ pub fn SchemaDialect::postgres() -> Self
 pub fn SchemaDialect::quote_identifier(Self, String) -> String
 pub fn SchemaDialect::sqlite() -> Self
 pub fn SchemaDialect::validate_identifier_length(Self, String, String) -> Unit raise StorageError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SortDirection {
+  Asc
+  Desc
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WriteWithRelations {

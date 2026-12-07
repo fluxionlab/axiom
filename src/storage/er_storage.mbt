@@ -9,21 +9,29 @@ pub struct ERStorage {
   table_map : EntityToTableMap
   dialect : @driver.Dialect
   schema_dialect : SchemaDialect
+  property_types : PropertyTypeRegistry
   priv mut next_id : Int64
   priv mut id_synced : Bool
 }
 
 ///|
-/// Creates a new `ERStorage` instance compiled from `schema` for `dialect`.
+/// Creates a new `ERStorage` instance compiled from `schema` for `dialect`,
+/// optionally injecting a per-instance `PropertyTypeRegistry` for custom property types.
 pub fn ERStorage::new(
   schema : @core.Schema,
   dialect : @driver.Dialect,
+  property_types~ : PropertyTypeRegistry? = None,
 ) -> ERStorage {
+  let registry = match property_types {
+    Some(r) => r
+    None => PropertyTypeRegistry::empty()
+  }
   {
     schema,
     table_map: EntityToTableMap::from_schema(schema),
     dialect,
     schema_dialect: SchemaDialect::from_dialect(dialect),
+    property_types: registry,
     next_id: 1L,
     id_synced: false,
   }
@@ -456,22 +464,24 @@ pub async fn ERStorage::create_in_tx(
   }
 
   for col in mapping.columns {
-    let (value, was_populated) = if col.property_name == "id" {
+    let (raw_value, was_populated) = if col.property_name == "id" {
       (@driver.SqlValue::Text(record_id), true)
     } else {
       match data.get(col.property_name) {
-        Some(v) => (normalize_value_for_column(col, v), true)
+        Some(v) => (v, true)
         None =>
           match col.default_value {
-            Some(dv) => (normalize_value_for_column(col, dv), true)
+            Some(dv) => (dv, true)
             None => (@driver.SqlValue::Null, false)
           }
       }
     }
+    let db_val = self.encode_value_for_column(col, raw_value)
+    let logical_val = self.decode_value_for_column(col, db_val)
     insert_cols.push(self.dialect.quote_identifier(col.column_name))
-    params.push(value)
+    params.push(db_val)
     placeholders.push(self.dialect.placeholder(params.length()))
-    stored_fields.set(col.property_name, value)
+    stored_fields.set(col.property_name, logical_val)
     if was_populated {
       changed_keys.push(col.property_name)
     }
@@ -610,31 +620,176 @@ fn append_unique_str(list : Array[String], item : String) -> Unit {
 }
 
 ///|
-async fn ERStorage::hydrate_relation(
+fn[T] slice_with_modifier(items : Array[T], modifier : Modifier?) -> Array[T] {
+  match modifier {
+    None => items
+    Some(m) => {
+      let start = match m.offset {
+        Some(o) if o > 0 => o
+        _ => 0
+      }
+      if start >= items.length() {
+        return []
+      }
+      let end = match m.limit {
+        Some(l) => {
+          if l <= 0 {
+            return []
+          }
+          let candidate = start + l
+          if candidate < items.length() {
+            candidate
+          } else {
+            items.length()
+          }
+        }
+        None => items.length()
+      }
+      let out : Array[T] = []
+      for i = start; i < end; i = i + 1 {
+        out.push(items[i])
+      }
+      out
+    }
+  }
+}
+
+///|
+fn ERStorage::validate_nested_query_tree(
+  self : ERStorage,
+  parent_entity : String,
+  sub_nodes : Array[NestedRelationQueryNode],
+  child_indices : Array[Int32],
+  visiting : Map[Int32, Bool],
+) -> Array[String] raise StorageError {
+  let needed_parent_fks : Array[String] = []
+  for idx in child_indices {
+    if idx < 0 || idx >= sub_nodes.length() {
+      raise StorageError::InvalidQuery(
+        "RelationQuery child index " +
+        idx.to_string() +
+        " out of bounds (sub_nodes length " +
+        sub_nodes.length().to_string() +
+        ")",
+      )
+    }
+    if visiting.contains(idx) {
+      raise StorageError::InvalidQuery(
+        "RelationQuery sub_nodes contains a cycle at index " + idx.to_string(),
+      )
+    }
+    visiting.set(idx, true)
+    let node = sub_nodes[idx]
+    let endpoint = self.require_relation_endpoint(parent_entity, node.property)
+    let rel_mapping = self.require_relation(endpoint.relation_name)
+    let target_mapping = self.require_entity(endpoint.target_entity)
+    let _ = expand_field_list(
+      target_mapping,
+      node.fields,
+      "NestedRelationQueryNode.fields(" + node.property + ")",
+    )
+    let dummy_params : Array[@driver.SqlValue] = []
+    let _ = self.compile_match_exp_with_alias(
+      target_mapping,
+      node.match_exp,
+      "t0",
+      dummy_params,
+      1,
+    )
+    self.validate_modifier(target_mapping, node.modifier)
+    match rel_mapping.layout {
+      RelationLayout::InlineForeignKey(fk_property~, ..) =>
+        if is_fk_on_outer(rel_mapping, endpoint.direction) {
+          append_unique_str(needed_parent_fks, fk_property)
+        }
+      RelationLayout::JoinTable(..) => ()
+    }
+    if node.child_indices.length() > 0 {
+      let _ = self.validate_nested_query_tree(
+        endpoint.target_entity,
+        sub_nodes,
+        node.child_indices,
+        visiting,
+      )
+    }
+    visiting.remove(idx)
+  }
+  needed_parent_fks
+}
+
+///|
+fn ERStorage::collect_child_fk_props(
+  self : ERStorage,
+  parent_entity : String,
+  sub_nodes : Array[NestedRelationQueryNode],
+  child_indices : Array[Int32],
+) -> Array[String] raise StorageError {
+  let out : Array[String] = []
+  for idx in child_indices {
+    let node = sub_nodes[idx]
+    let endpoint = self.require_relation_endpoint(parent_entity, node.property)
+    let rel_mapping = self.require_relation(endpoint.relation_name)
+    match rel_mapping.layout {
+      RelationLayout::InlineForeignKey(fk_property~, ..) =>
+        if is_fk_on_outer(rel_mapping, endpoint.direction) {
+          append_unique_str(out, fk_property)
+        }
+      RelationLayout::JoinTable(..) => ()
+    }
+  }
+  out
+}
+
+///|
+/// Fetches related target rows for a batch of parent internal records, preserving cross-dialect SQL `ORDER BY`
+/// and applying per-parent `offset`/`limit` from `modifier`.
+/// Returns an array aligned 1-to-1 with `parent_internals`, where each element is a list of
+/// `(visible_fields, full_internal_fields)` pairs.
+async fn ERStorage::fetch_relation_batch(
   self : ERStorage,
   run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow],
   parent_entity : String,
   parent_internals : Array[Map[String, @driver.SqlValue]],
-  records : Array[Record],
-  rq : RelationQuery,
-) -> Unit raise StorageError {
-  let endpoint = self.require_relation_endpoint(parent_entity, rq.property)
+  rel_prop : String,
+  fields : Array[String],
+  extra_internal_props : Array[String],
+  match_exp : MatchExp,
+  modifier : Modifier?,
+) -> (
+  RelationEndpoint,
+  Array[Array[(Map[String, @driver.SqlValue], Map[String, @driver.SqlValue])]],
+) raise StorageError {
+  let endpoint = self.require_relation_endpoint(parent_entity, rel_prop)
   let rel_mapping = self.require_relation(endpoint.relation_name)
   let target_mapping = self.require_entity(endpoint.target_entity)
   let target_visible_props = expand_field_list(
     target_mapping,
-    rq.fields,
-    "RelationQuery.fields(" + rq.property + ")",
+    fields,
+    "RelationQuery.fields(" + rel_prop + ")",
   )
-
+  let per_parent_out : Array[
+    Array[(Map[String, @driver.SqlValue], Map[String, @driver.SqlValue])],
+  ] = []
   if parent_internals.length() == 0 {
-    return
+    return (endpoint, per_parent_out)
+  }
+
+  let target_select_props : Array[String] = []
+  for p in target_visible_props {
+    target_select_props.push(p)
+  }
+  append_unique_str(target_select_props, "id")
+  for ep in extra_internal_props {
+    append_unique_str(target_select_props, ep)
+  }
+  let order_by = match modifier {
+    Some(m) => m.order_by
+    None => []
   }
 
   match rel_mapping.layout {
     RelationLayout::InlineForeignKey(fk_property~, ..) =>
       if is_fk_on_outer(rel_mapping, endpoint.direction) {
-        // Parent holds the inline FK column pointing to target.id
         let distinct_fk_ids : Array[String] = []
         for pf in parent_internals {
           match pf.get(fk_property) {
@@ -644,54 +799,67 @@ async fn ERStorage::hydrate_relation(
           }
         }
         if distinct_fk_ids.length() == 0 {
-          for rec in records {
-            rec.relations.set(rq.property, HydratedRelation::One(None))
+          for _i = 0; _i < parent_internals.length(); _i = _i + 1 {
+            per_parent_out.push([])
           }
-          return
+          return (endpoint, per_parent_out)
         }
-        let target_select_props : Array[String] = []
-        for p in target_visible_props {
-          target_select_props.push(p)
-        }
-        append_unique_str(target_select_props, "id")
         let id_vals = distinct_fk_ids.map(fn(s) { @driver.SqlValue::Text(s) })
         let combined_match = MatchExp::And(
           MatchExp::In("id", id_vals),
-          rq.match_exp,
+          match_exp,
         )
+        let order_only_mod : Modifier? = if order_by.length() > 0 {
+          Some(Modifier::new(order_by~))
+        } else {
+          None
+        }
         let (sql, params) = self.build_select_sql_for_props(
-          target_mapping, target_select_props, combined_match,
+          target_mapping,
+          target_select_props,
+          combined_match,
+          modifier=order_only_mod,
         )
         let rows = run_query(sql, params) catch {
           err => raise lift_driver_or_storage_error(err)
         }
-        let by_id : Map[String, RelatedRecord] = Map([])
+        let by_id : Map[
+          String,
+          (Map[String, @driver.SqlValue], Map[String, @driver.SqlValue]),
+        ] = Map([])
         for row in rows {
-          let decoded = decode_row_to_fields(
+          let decoded = self.decode_row_to_fields(
             target_mapping.column_by_property,
             row,
           )
           match decoded.get("id") {
             Some(@driver.SqlValue::Text(tid)) => {
               let vis = extract_visible_fields(decoded, target_visible_props)
-              by_id.set(tid, RelatedRecord::new(fields=vis))
+              by_id.set(tid, (vis, decoded))
             }
             _ => ()
           }
         }
-        for i = 0; i < records.length(); i = i + 1 {
-          let hydrated = match parent_internals[i].get(fk_property) {
+        for i = 0; i < parent_internals.length(); i = i + 1 {
+          let single_list : Array[
+            (Map[String, @driver.SqlValue], Map[String, @driver.SqlValue]),
+          ] = match parent_internals[i].get(fk_property) {
             Some(@driver.SqlValue::Text(fk_id)) =>
               match by_id.get(fk_id) {
-                Some(tr) => HydratedRelation::One(Some(tr.clone()))
-                None => HydratedRelation::One(None)
+                Some((vis, full)) => {
+                  let vis_copy : Map[String, @driver.SqlValue] = Map([])
+                  vis.each(fn(k, v) { vis_copy.set(k, v) })
+                  let full_copy : Map[String, @driver.SqlValue] = Map([])
+                  full.each(fn(k, v) { full_copy.set(k, v) })
+                  [(vis_copy, full_copy)]
+                }
+                None => []
               }
-            _ => HydratedRelation::One(None)
+            _ => []
           }
-          records[i].relations.set(rq.property, hydrated)
+          per_parent_out.push(slice_with_modifier(single_list, modifier))
         }
       } else {
-        // Target holds the inline FK column pointing to parent.id
         let parent_ids : Array[String] = []
         for pf in parent_internals {
           match pf.get("id") {
@@ -700,26 +868,32 @@ async fn ERStorage::hydrate_relation(
             _ => ()
           }
         }
-        let target_select_props : Array[String] = []
-        for p in target_visible_props {
-          target_select_props.push(p)
-        }
-        append_unique_str(target_select_props, "id")
         append_unique_str(target_select_props, fk_property)
         let id_vals = parent_ids.map(fn(s) { @driver.SqlValue::Text(s) })
         let combined_match = MatchExp::And(
           MatchExp::In(fk_property, id_vals),
-          rq.match_exp,
+          match_exp,
         )
+        let order_only_mod : Modifier? = if order_by.length() > 0 {
+          Some(Modifier::new(order_by~))
+        } else {
+          None
+        }
         let (sql, params) = self.build_select_sql_for_props(
-          target_mapping, target_select_props, combined_match,
+          target_mapping,
+          target_select_props,
+          combined_match,
+          modifier=order_only_mod,
         )
         let rows = run_query(sql, params) catch {
           err => raise lift_driver_or_storage_error(err)
         }
-        let grouped : Map[String, Array[RelatedRecord]] = Map([])
+        let grouped : Map[
+          String,
+          Array[(Map[String, @driver.SqlValue], Map[String, @driver.SqlValue])],
+        ] = Map([])
         for row in rows {
-          let decoded = decode_row_to_fields(
+          let decoded = self.decode_row_to_fields(
             target_mapping.column_by_property,
             row,
           )
@@ -729,33 +903,40 @@ async fn ERStorage::hydrate_relation(
               let bucket = match grouped.get(pid) {
                 Some(arr) => arr
                 None => {
-                  let arr : Array[RelatedRecord] = []
+                  let arr : Array[
+                    (
+                      Map[String, @driver.SqlValue],
+                      Map[String, @driver.SqlValue],
+                    ),
+                  ] = []
                   grouped.set(pid, arr)
                   arr
                 }
               }
-              bucket.push(RelatedRecord::new(fields=vis))
+              bucket.push((vis, decoded))
             }
             _ => ()
           }
         }
-        for i = 0; i < records.length(); i = i + 1 {
-          let list = match parent_internals[i].get("id") {
+        for i = 0; i < parent_internals.length(); i = i + 1 {
+          let list : Array[
+            (Map[String, @driver.SqlValue], Map[String, @driver.SqlValue]),
+          ] = match parent_internals[i].get("id") {
             Some(@driver.SqlValue::Text(pid)) =>
               match grouped.get(pid) {
-                Some(arr) => arr.map(fn(r) { r.clone() })
+                Some(arr) =>
+                  arr.map(fn(pair) {
+                    let vis_copy : Map[String, @driver.SqlValue] = Map([])
+                    pair.0.each(fn(k, v) { vis_copy.set(k, v) })
+                    let full_copy : Map[String, @driver.SqlValue] = Map([])
+                    pair.1.each(fn(k, v) { full_copy.set(k, v) })
+                    (vis_copy, full_copy)
+                  })
                 None => []
               }
             _ => []
           }
-          let hydrated = if endpoint.is_to_many {
-            HydratedRelation::Many(list)
-          } else if list.length() > 0 {
-            HydratedRelation::One(Some(list[0]))
-          } else {
-            HydratedRelation::One(None)
-          }
-          records[i].relations.set(rq.property, hydrated)
+          per_parent_out.push(slice_with_modifier(list, modifier))
         }
       }
     RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
@@ -767,24 +948,124 @@ async fn ERStorage::hydrate_relation(
           _ => ()
         }
       }
-      let target_select_props : Array[String] = []
-      for p in target_visible_props {
-        target_select_props.push(p)
-      }
-      append_unique_str(target_select_props, "id")
       let target_alias = "t0"
       let join_alias = "j0"
       let parent_key_col = "__axiom_parent_id"
       let is_sym_self = rel_mapping.is_symmetric &&
         rel_mapping.source_entity == rel_mapping.target_entity
 
-      let grouped : Map[String, Array[(String, RelatedRecord)]] = Map([])
+      let grouped : Map[
+        String,
+        Array[(Map[String, @driver.SqlValue], Map[String, @driver.SqlValue])],
+      ] = Map([])
       let seen_per_parent : Map[String, Map[String, Bool]] = Map([])
 
-      let query_direction = async fn(
-        outer_join_col : String,
-        target_join_col : String,
-      ) -> Unit raise StorageError {
+      let rows = if is_sym_self {
+        let params : Array[@driver.SqlValue] = []
+        let build_branch = fn(
+          outer_join_col : String,
+          target_join_col : String,
+        ) -> String raise StorageError {
+          let cols : Array[String] = [
+            self.qualified_col(join_alias, outer_join_col) +
+            " AS " +
+            self.dialect.quote_identifier(parent_key_col),
+          ]
+          for prop_name in target_select_props {
+            let col = require_column(target_mapping, prop_name)
+            cols.push(
+              self.qualified_col(target_alias, col.column_name) +
+              " AS " +
+              self.dialect.quote_identifier(col.property_name),
+            )
+          }
+          let in_placeholders : Array[String] = []
+          for pid in parent_ids {
+            params.push(@driver.SqlValue::Text(pid))
+            in_placeholders.push(self.dialect.placeholder(params.length()))
+          }
+          let (inner_sql, init_next_a) = self.compile_match_exp_with_alias(
+            target_mapping, match_exp, target_alias, params, 1,
+          )
+          let mut next_a = init_next_a
+          for k = 0; k < order_by.length(); k = k + 1 {
+            let ob = order_by[k]
+            let (expr_sql, na) = match
+              self.resolve_scalar_path(
+                target_mapping,
+                ob.property,
+                target_alias,
+                next_a,
+              ) {
+              ResolvedScalarPath::DirectOrToOne(sql_expr~, next_alias=n, ..) =>
+                (sql_expr, n)
+              ResolvedScalarPath::ToManyChain(..) =>
+                raise StorageError::InvalidQuery(
+                  "OrderBy does not support to-many relation path '" +
+                  ob.property +
+                  "'",
+                )
+            }
+            next_a = na
+            cols.push(
+              expr_sql +
+              " AS " +
+              self.dialect.quote_identifier("__axiom_ob_" + k.to_string()),
+            )
+          }
+          "SELECT " +
+          cols.join(", ") +
+          " FROM " +
+          self.dialect.quote_identifier(table_name) +
+          " AS " +
+          self.dialect.quote_identifier(join_alias) +
+          " INNER JOIN " +
+          self.dialect.quote_identifier(target_mapping.table_name) +
+          " AS " +
+          self.dialect.quote_identifier(target_alias) +
+          " ON " +
+          self.qualified_col(target_alias, "id") +
+          " = " +
+          self.qualified_col(join_alias, target_join_col) +
+          " WHERE " +
+          self.qualified_col(join_alias, outer_join_col) +
+          " IN (" +
+          in_placeholders.join(", ") +
+          ") AND (" +
+          inner_sql +
+          ")"
+        }
+        let b1 = build_branch(source_column, target_column)
+        let b2 = build_branch(target_column, source_column)
+        let outer_ob_clauses : Array[String] = []
+        for k = 0; k < order_by.length(); k = k + 1 {
+          outer_ob_clauses.push(
+            self.qualified_col("u0", "__axiom_ob_" + k.to_string()) +
+            " " +
+            order_by_direction_and_nulls_sql(order_by[k]),
+          )
+        }
+        let needs_tiebreaker = order_by.length() == 0 ||
+          order_by[order_by.length() - 1].property != "id"
+        if needs_tiebreaker {
+          outer_ob_clauses.push(self.qualified_col("u0", "id") + " ASC")
+        }
+        let sql = "SELECT * FROM (" +
+          b1 +
+          " UNION ALL " +
+          b2 +
+          ") AS " +
+          self.dialect.quote_identifier("u0") +
+          " ORDER BY " +
+          outer_ob_clauses.join(", ")
+        run_query(sql, params) catch {
+          err => raise lift_driver_or_storage_error(err)
+        }
+      } else {
+        let (outer_join_col, target_join_col) = match endpoint.direction {
+          RelationDirection::SourceToTarget => (source_column, target_column)
+          RelationDirection::TargetToSource => (target_column, source_column)
+        }
         let cols : Array[String] = [
           self.qualified_col(join_alias, outer_join_col) +
           " AS " +
@@ -804,12 +1085,11 @@ async fn ERStorage::hydrate_relation(
           params.push(@driver.SqlValue::Text(pid))
           in_placeholders.push(self.dialect.placeholder(params.length()))
         }
-        let (inner_sql, _) = self.compile_match_exp_with_alias(
-          target_mapping,
-          rq.match_exp,
-          target_alias,
-          params,
-          1,
+        let (inner_sql, after_where_alias) = self.compile_match_exp_with_alias(
+          target_mapping, match_exp, target_alias, params, 1,
+        )
+        let (order_sql, _) = self.compile_order_by_sql(
+          target_mapping, order_by, target_alias, after_where_alias,
         )
         let sql = "SELECT " +
           cols.join(", ") +
@@ -831,82 +1111,216 @@ async fn ERStorage::hydrate_relation(
           in_placeholders.join(", ") +
           ") AND (" +
           inner_sql +
-          ") ORDER BY " +
-          self.qualified_col(target_alias, "id") +
-          " ASC"
-        let rows = run_query(sql, params) catch {
+          ")" +
+          order_sql
+        run_query(sql, params) catch {
           err => raise lift_driver_or_storage_error(err)
         }
-        for row in rows {
-          let decoded = decode_row_to_fields(
-            target_mapping.column_by_property,
-            row,
-          )
-          match (decoded.get(parent_key_col), decoded.get("id")) {
-            (
-              Some(@driver.SqlValue::Text(pid)),
-              Some(@driver.SqlValue::Text(tid)),
-            ) => {
-              let seen_map = match seen_per_parent.get(pid) {
-                Some(m) => m
-                None => {
-                  let m : Map[String, Bool] = Map([])
-                  seen_per_parent.set(pid, m)
-                  m
-                }
-              }
-              if !seen_map.contains(tid) {
-                seen_map.set(tid, true)
-                let vis = extract_visible_fields(decoded, target_visible_props)
-                let bucket = match grouped.get(pid) {
-                  Some(arr) => arr
-                  None => {
-                    let arr : Array[(String, RelatedRecord)] = []
-                    grouped.set(pid, arr)
-                    arr
-                  }
-                }
-                bucket.push((tid, RelatedRecord::new(fields=vis)))
+      }
+
+      for row in rows {
+        let decoded = self.decode_row_to_fields(
+          target_mapping.column_by_property,
+          row,
+        )
+        match (decoded.get(parent_key_col), decoded.get("id")) {
+          (Some(@driver.SqlValue::Text(pid)), Some(@driver.SqlValue::Text(tid))) => {
+            let seen_map = match seen_per_parent.get(pid) {
+              Some(m) => m
+              None => {
+                let m : Map[String, Bool] = Map([])
+                seen_per_parent.set(pid, m)
+                m
               }
             }
-            _ => ()
+            if !seen_map.contains(tid) {
+              seen_map.set(tid, true)
+              let vis = extract_visible_fields(decoded, target_visible_props)
+              let bucket = match grouped.get(pid) {
+                Some(arr) => arr
+                None => {
+                  let arr : Array[
+                    (
+                      Map[String, @driver.SqlValue],
+                      Map[String, @driver.SqlValue],
+                    ),
+                  ] = []
+                  grouped.set(pid, arr)
+                  arr
+                }
+              }
+              bucket.push((vis, decoded))
+            }
           }
+          _ => ()
         }
       }
 
-      if is_sym_self {
-        query_direction(source_column, target_column)
-        query_direction(target_column, source_column)
-        grouped.each(fn(_pid, arr) {
-          arr.sort_by(fn(a, b) { a.0.compare(b.0) })
-        })
-      } else {
-        let (outer_col, target_col) = match endpoint.direction {
-          RelationDirection::SourceToTarget => (source_column, target_column)
-          RelationDirection::TargetToSource => (target_column, source_column)
-        }
-        query_direction(outer_col, target_col)
-      }
-
-      for i = 0; i < records.length(); i = i + 1 {
-        let list = match parent_internals[i].get("id") {
+      for i = 0; i < parent_internals.length(); i = i + 1 {
+        let list : Array[
+          (Map[String, @driver.SqlValue], Map[String, @driver.SqlValue]),
+        ] = match parent_internals[i].get("id") {
           Some(@driver.SqlValue::Text(pid)) =>
             match grouped.get(pid) {
-              Some(arr) => arr.map(fn(pair) { pair.1.clone() })
+              Some(arr) =>
+                arr.map(fn(pair) {
+                  let vis_copy : Map[String, @driver.SqlValue] = Map([])
+                  pair.0.each(fn(k, v) { vis_copy.set(k, v) })
+                  let full_copy : Map[String, @driver.SqlValue] = Map([])
+                  pair.1.each(fn(k, v) { full_copy.set(k, v) })
+                  (vis_copy, full_copy)
+                })
               None => []
             }
           _ => []
         }
-        let hydrated = if endpoint.is_to_many {
-          HydratedRelation::Many(list)
-        } else if list.length() > 0 {
-          HydratedRelation::One(Some(list[0]))
-        } else {
-          HydratedRelation::One(None)
-        }
-        records[i].relations.set(rq.property, hydrated)
+        per_parent_out.push(slice_with_modifier(list, modifier))
       }
     }
+  }
+  (endpoint, per_parent_out)
+}
+
+///|
+/// Hydrates arbitrary-depth descendant nodes into each top-level `RelatedRecord`'s flat Arena.
+async fn ERStorage::hydrate_children_into_arenas(
+  self : ERStorage,
+  run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow],
+  parent_entity : String,
+  sub_nodes : Array[NestedRelationQueryNode],
+  child_indices : Array[Int32],
+  owners : Array[(RelatedRecord, Int32?, Map[String, @driver.SqlValue])],
+) -> Unit raise StorageError {
+  if owners.length() == 0 || child_indices.length() == 0 {
+    return
+  }
+  let parent_internals = owners.map(fn(o) { o.2 })
+  for child_idx in child_indices {
+    let child_node = sub_nodes[child_idx]
+    let child_ep = self.require_relation_endpoint(
+      parent_entity,
+      child_node.property,
+    )
+    let grandchild_fk_props = self.collect_child_fk_props(
+      child_ep.target_entity,
+      sub_nodes,
+      child_node.child_indices,
+    )
+    let (ep, batches) = self.fetch_relation_batch(
+      run_query,
+      parent_entity,
+      parent_internals,
+      child_node.property,
+      child_node.fields,
+      grandchild_fk_props,
+      child_node.match_exp,
+      child_node.modifier,
+    )
+    let next_owners : Array[
+      (RelatedRecord, Int32?, Map[String, @driver.SqlValue]),
+    ] = []
+    for i = 0; i < owners.length(); i = i + 1 {
+      let (root_rel_rec, owner_node_idx, _) = owners[i]
+      let child_rows = batches[i]
+      let new_indices : Array[Int32] = []
+      for pair in child_rows {
+        let (vis_fields, full_fields) = pair
+        let arena_idx = root_rel_rec.nested_nodes.length()
+        root_rel_rec.nested_nodes.push(HydratedNode::new(fields=vis_fields))
+        new_indices.push(arena_idx)
+        if child_node.child_indices.length() > 0 {
+          next_owners.push((root_rel_rec, Some(arena_idx), full_fields))
+        }
+      }
+      let link_val = if ep.is_to_many {
+        HydratedNodeLinks::Many(new_indices)
+      } else if new_indices.length() > 0 {
+        HydratedNodeLinks::One(Some(new_indices[0]))
+      } else {
+        HydratedNodeLinks::One(None)
+      }
+      match owner_node_idx {
+        None => root_rel_rec.nested_links.set(child_node.property, link_val)
+        Some(node_idx) =>
+          root_rel_rec.nested_nodes[node_idx].links.set(
+            child_node.property,
+            link_val,
+          )
+      }
+    }
+    if child_node.child_indices.length() > 0 && next_owners.length() > 0 {
+      self.hydrate_children_into_arenas(
+        run_query,
+        ep.target_entity,
+        sub_nodes,
+        child_node.child_indices,
+        next_owners,
+      )
+    }
+  }
+}
+
+///|
+async fn ERStorage::hydrate_relation(
+  self : ERStorage,
+  run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow],
+  parent_entity : String,
+  parent_internals : Array[Map[String, @driver.SqlValue]],
+  records : Array[Record],
+  rq : RelationQuery,
+) -> Unit raise StorageError {
+  if parent_internals.length() == 0 {
+    return
+  }
+  let endpoint = self.require_relation_endpoint(parent_entity, rq.property)
+  let child_fk_props = self.collect_child_fk_props(
+    endpoint.target_entity,
+    rq.sub_nodes,
+    rq.child_indices,
+  )
+  let (ep, batches) = self.fetch_relation_batch(
+    run_query,
+    parent_entity,
+    parent_internals,
+    rq.property,
+    rq.fields,
+    child_fk_props,
+    rq.match_exp,
+    rq.modifier,
+  )
+  let level1_owners : Array[
+    (RelatedRecord, Int32?, Map[String, @driver.SqlValue]),
+  ] = []
+  for i = 0; i < records.length(); i = i + 1 {
+    let rows_for_parent = batches[i]
+    if ep.is_to_many {
+      let rel_recs : Array[RelatedRecord] = []
+      for pair in rows_for_parent {
+        let rr = RelatedRecord::new(fields=pair.0)
+        rel_recs.push(rr)
+        if rq.child_indices.length() > 0 {
+          level1_owners.push((rr, None, pair.1))
+        }
+      }
+      records[i].relations.set(rq.property, HydratedRelation::Many(rel_recs))
+    } else if rows_for_parent.length() > 0 {
+      let rr = RelatedRecord::new(fields=rows_for_parent[0].0)
+      if rq.child_indices.length() > 0 {
+        level1_owners.push((rr, None, rows_for_parent[0].1))
+      }
+      records[i].relations.set(rq.property, HydratedRelation::One(Some(rr)))
+    } else {
+      records[i].relations.set(rq.property, HydratedRelation::One(None))
+    }
+  }
+  if rq.child_indices.length() > 0 && level1_owners.length() > 0 {
+    self.hydrate_children_into_arenas(
+      run_query,
+      ep.target_entity,
+      rq.sub_nodes,
+      rq.child_indices,
+      level1_owners,
+    )
   }
 }
 
@@ -918,6 +1332,7 @@ async fn ERStorage::find_with_query_fn(
   match_exp : MatchExp,
   query : AttributeQuery,
   limit~ : Int32? = None,
+  modifier~ : Modifier? = None,
   for_update~ : Bool = false,
 ) -> Array[Record] raise StorageError {
   let mapping = self.require_entity(entity_name)
@@ -934,7 +1349,8 @@ async fn ERStorage::find_with_query_fn(
       )
   }
 
-  // Up-front validation of every requested relation query (fails fast even on 0 parent rows)
+  // Up-front validation of modifier and every requested relation query (fails fast even on 0 parent rows)
+  self.validate_modifier(mapping, modifier)
   let internal_select_props : Array[String] = []
   for p in visible_props {
     internal_select_props.push(p)
@@ -950,7 +1366,7 @@ async fn ERStorage::find_with_query_fn(
         rq.fields,
         "RelationQuery.fields(" + rq.property + ")",
       )
-      // Validate inner match_exp against target_mapping
+      // Validate inner match_exp and modifier against target_mapping
       let dummy_params : Array[@driver.SqlValue] = []
       let _ = self.compile_match_exp_with_alias(
         target_mapping,
@@ -959,6 +1375,16 @@ async fn ERStorage::find_with_query_fn(
         dummy_params,
         1,
       )
+      self.validate_modifier(target_mapping, rq.modifier)
+      if rq.child_indices.length() > 0 {
+        let visiting : Map[Int32, Bool] = Map([])
+        let _ = self.validate_nested_query_tree(
+          endpoint.target_entity,
+          rq.sub_nodes,
+          rq.child_indices,
+          visiting,
+        )
+      }
       match rel_mapping.layout {
         RelationLayout::InlineForeignKey(fk_property~, ..) =>
           if is_fk_on_outer(rel_mapping, endpoint.direction) {
@@ -974,6 +1400,7 @@ async fn ERStorage::find_with_query_fn(
     internal_select_props,
     match_exp,
     limit~,
+    modifier~,
     for_update~,
   )
   let rows = run_query(sql, params) catch {
@@ -982,7 +1409,7 @@ async fn ERStorage::find_with_query_fn(
   let parent_internals : Array[Map[String, @driver.SqlValue]] = []
   let out : Array[Record] = []
   for row in rows {
-    let decoded = decode_row_to_fields(mapping.column_by_property, row)
+    let decoded = self.decode_row_to_fields(mapping.column_by_property, row)
     parent_internals.push(decoded)
     let visible = extract_visible_fields(decoded, visible_props)
     out.push(Record::new(fields=visible))
@@ -995,8 +1422,8 @@ async fn ERStorage::find_with_query_fn(
 
 ///|
 /// Queries records matching `match_exp` inside an active transaction,
-/// supporting `All`, `Fields`, and `Tree` one-level relation hydration,
-/// plus optional PostgreSQL `FOR UPDATE` row locking.
+/// supporting `All`, `Fields`, and multi-level Arena `Tree` relation hydration,
+/// cross-dialect `Modifier` sorting/pagination, and optional PostgreSQL `FOR UPDATE` row locking.
 pub async fn ERStorage::find_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -1004,6 +1431,7 @@ pub async fn ERStorage::find_in_tx(
   match_exp~ : MatchExp = MatchExp::All,
   query~ : AttributeQuery = AttributeQuery::All,
   limit~ : Int32? = None,
+  modifier~ : Modifier? = None,
   for_update~ : Bool = false,
 ) -> Array[Record] raise StorageError {
   self.find_with_query_fn(
@@ -1012,22 +1440,32 @@ pub async fn ERStorage::find_in_tx(
     match_exp,
     query,
     limit~,
+    modifier~,
     for_update~,
   )
 }
 
 ///|
 /// Queries at most one record matching `match_exp` inside an active transaction,
-/// with optional PostgreSQL `FOR UPDATE` row locking.
+/// with optional `Modifier` ordering and PostgreSQL `FOR UPDATE` row locking.
 pub async fn ERStorage::find_one_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
   entity_name : String,
   match_exp : MatchExp,
   query~ : AttributeQuery = AttributeQuery::All,
+  modifier~ : Modifier? = None,
   for_update~ : Bool = false,
 ) -> Record? raise StorageError {
-  let rows = self.find_in_tx(tx, entity_name, match_exp~, query~, for_update~)
+  let rows = self.find_in_tx(
+    tx,
+    entity_name,
+    match_exp~,
+    query~,
+    limit=Some(1),
+    modifier~,
+    for_update~,
+  )
   if rows.length() == 0 {
     None
   } else {
@@ -1078,15 +1516,16 @@ pub async fn ERStorage::update_in_tx(
       let k = col.property_name
       match patch.get(k) {
         Some(raw_val) => {
-          let new_val = normalize_value_for_column(col, raw_val)
-          params.push(new_val)
+          let db_val = self.encode_value_for_column(col, raw_val)
+          let new_val = self.decode_value_for_column(col, db_val)
+          params.push(db_val)
           set_clauses.push(
             self.dialect.quote_identifier(col.column_name) +
             " = " +
             self.dialect.placeholder(params.length()),
           )
           let old_val = match old_rec.get(k) {
-            Some(ov) => normalize_value_for_column(col, ov)
+            Some(ov) => ov
             None => @driver.SqlValue::Null
           }
           if old_val != new_val {
@@ -1387,7 +1826,10 @@ pub async fn ERStorage::delete_in_tx(
               err => raise StorageError::Driver(err)
             }
             for row in rows {
-              let decoded = decode_row_to_fields(rel.column_by_property, row)
+              let decoded = self.decode_row_to_fields(
+                rel.column_by_property,
+                row,
+              )
               let link_rec = Record::new(fields=decoded)
               let link_id = link_rec.id().unwrap_or("")
               if !seen_link_ids.contains(link_id) {
@@ -1733,7 +2175,7 @@ pub async fn ERStorage::create_relation_in_tx(
       let stored_fields : Map[String, @driver.SqlValue] = Map([])
       let changed_keys : Array[String] = []
       for col in rel.columns {
-        let (value, was_populated) = if col.property_name == "id" {
+        let (raw_value, was_populated) = if col.property_name == "id" {
           (@driver.SqlValue::Text(link_id), true)
         } else if col.property_name == "source_id" {
           (@driver.SqlValue::Text(source_id), true)
@@ -1741,18 +2183,20 @@ pub async fn ERStorage::create_relation_in_tx(
           (@driver.SqlValue::Text(target_id), true)
         } else {
           match properties.get(col.property_name) {
-            Some(v) => (normalize_value_for_column(col, v), true)
+            Some(v) => (v, true)
             None =>
               match col.default_value {
-                Some(dv) => (normalize_value_for_column(col, dv), true)
+                Some(dv) => (dv, true)
                 None => (@driver.SqlValue::Null, false)
               }
           }
         }
+        let db_val = self.encode_value_for_column(col, raw_value)
+        let logical_val = self.decode_value_for_column(col, db_val)
         insert_cols.push(self.dialect.quote_identifier(col.column_name))
-        params.push(value)
+        params.push(db_val)
         placeholders.push(self.dialect.placeholder(params.length()))
-        stored_fields.set(col.property_name, value)
+        stored_fields.set(col.property_name, logical_val)
         if was_populated {
           changed_keys.push(col.property_name)
         }
@@ -1885,7 +2329,7 @@ pub async fn ERStorage::delete_relation_in_tx(
       }
       let deleted : Array[Record] = []
       for row in rows {
-        let decoded = decode_row_to_fields(rel.column_by_property, row)
+        let decoded = self.decode_row_to_fields(rel.column_by_property, row)
         let old_link = Record::new(fields=decoded)
         let link_id = match old_link.id() {
           Some(id) => id
@@ -2044,7 +2488,9 @@ async fn ERStorage::find_relations_with_query_fn(
       let out : Array[Record] = []
       for row in rows {
         out.push(
-          Record::new(fields=decode_row_to_fields(rel.column_by_property, row)),
+          Record::new(
+            fields=self.decode_row_to_fields(rel.column_by_property, row),
+          ),
         )
       }
       out
@@ -2170,6 +2616,7 @@ pub async fn ERStorage::find(
   match_exp~ : MatchExp = MatchExp::All,
   query~ : AttributeQuery = AttributeQuery::All,
   limit~ : Int32? = None,
+  modifier~ : Modifier? = None,
 ) -> Array[Record] raise StorageError {
   self.find_with_query_fn(
     async fn(sql, params) { driver.query(sql, params) },
@@ -2177,6 +2624,7 @@ pub async fn ERStorage::find(
     match_exp,
     query,
     limit~,
+    modifier~,
   )
 }
 
@@ -2188,8 +2636,16 @@ pub async fn ERStorage::find_one(
   entity_name : String,
   match_exp : MatchExp,
   query~ : AttributeQuery = AttributeQuery::All,
+  modifier~ : Modifier? = None,
 ) -> Record? raise StorageError {
-  let rows = self.find(driver, entity_name, match_exp~, query~)
+  let rows = self.find(
+    driver,
+    entity_name,
+    match_exp~,
+    query~,
+    limit=Some(1),
+    modifier~,
+  )
   if rows.length() == 0 {
     None
   } else {

@@ -31,21 +31,74 @@ fn normalize_value_for_column(
 }
 
 ///|
-/// Decodes a driver `SqlRow` into a normalized field map keyed by logical property name.
-fn decode_row_to_fields(
+/// Encodes a logical `SqlValue` into its physical database representation,
+/// invoking any registered custom `PropertyTypeCodec.to_db` for custom columns.
+fn ERStorage::encode_value_for_column(
+  self : ERStorage,
+  col : ColumnMapping,
+  val : @driver.SqlValue,
+) -> @driver.SqlValue raise StorageError {
+  match col.logical_kind {
+    ColumnLogicalKind::Custom(type_name) =>
+      if val.is_null() {
+        @driver.SqlValue::Null
+      } else {
+        match self.property_types.get(type_name) {
+          Some(codec) =>
+            match codec.to_db {
+              Some(to_db_fn) => to_db_fn(val, self.dialect)
+              None => val
+            }
+          None => val
+        }
+      }
+    _ => normalize_value_for_column(col, val)
+  }
+}
+
+///|
+/// Decodes a physical database `SqlValue` into its logical representation,
+/// invoking any registered custom `PropertyTypeCodec.from_db` for custom columns.
+fn ERStorage::decode_value_for_column(
+  self : ERStorage,
+  col : ColumnMapping,
+  val : @driver.SqlValue,
+) -> @driver.SqlValue raise StorageError {
+  match col.logical_kind {
+    ColumnLogicalKind::Custom(type_name) =>
+      if val.is_null() {
+        @driver.SqlValue::Null
+      } else {
+        match self.property_types.get(type_name) {
+          Some(codec) =>
+            match codec.from_db {
+              Some(from_db_fn) => from_db_fn(val, self.dialect)
+              None => val
+            }
+          None => val
+        }
+      }
+    _ => normalize_value_for_column(col, val)
+  }
+}
+
+///|
+/// Decodes a driver `SqlRow` into a normalized & codec-decoded field map keyed by logical property name.
+fn ERStorage::decode_row_to_fields(
+  self : ERStorage,
   col_by_prop : Map[String, ColumnMapping],
   row : @driver.SqlRow,
-) -> Map[String, @driver.SqlValue] {
+) -> Map[String, @driver.SqlValue] raise StorageError {
   let fields : Map[String, @driver.SqlValue] = Map([])
   for i = 0; i < row.columns.length(); i = i + 1 {
     if i < row.values.length() {
       let prop_name = row.columns[i]
       let raw = row.values[i]
-      let normalized = match col_by_prop.get(prop_name) {
-        Some(col) => normalize_value_for_column(col, raw)
+      let decoded = match col_by_prop.get(prop_name) {
+        Some(col) => self.decode_value_for_column(col, raw)
         None => raw
       }
-      fields.set(prop_name, normalized)
+      fields.set(prop_name, decoded)
     }
   }
   fields
@@ -408,6 +461,303 @@ fn ERStorage::qualified_col(
 }
 
 ///|
+fn split_field_path(path : String) -> Array[String] raise StorageError {
+  if path.length() == 0 {
+    raise StorageError::InvalidQuery("field path must not be empty")
+  }
+  let parts : Array[String] = []
+  for seg in path.split(".") {
+    let s = seg.to_owned()
+    if s.length() == 0 {
+      raise StorageError::InvalidQuery(
+        "field path '" + path + "' contains an empty segment",
+      )
+    }
+    parts.push(s)
+  }
+  if parts.length() == 0 {
+    raise StorageError::InvalidQuery("field path must not be empty")
+  }
+  parts
+}
+
+///|
+fn escape_like_literal(s : String) -> String {
+  let out = StringBuilder()
+  for ch in s {
+    if ch == '\\' || ch == '%' || ch == '_' {
+      out.write_char('\\')
+    }
+    out.write_char(ch)
+  }
+  out.to_string()
+}
+
+///|
+priv enum ResolvedScalarPath {
+  DirectOrToOne(
+    sql_expr~ : String,
+    entity_name~ : String,
+    col~ : ColumnMapping,
+    next_alias~ : Int32,
+  )
+  ToManyChain(segments~ : Array[String], leaf_field~ : String)
+}
+
+///|
+fn ERStorage::resolve_scalar_path(
+  self : ERStorage,
+  mapping : EntityMapping,
+  field_path : String,
+  alias_name : String,
+  next_alias : Int32,
+) -> ResolvedScalarPath raise StorageError {
+  let segs = split_field_path(field_path)
+  if segs.length() == 1 {
+    let col = require_column(mapping, segs[0])
+    return ResolvedScalarPath::DirectOrToOne(
+      sql_expr=self.qualified_col(alias_name, col.column_name),
+      entity_name=mapping.entity_name,
+      col~,
+      next_alias~,
+    )
+  }
+  let rel_segs : Array[String] = []
+  for i = 0; i < segs.length() - 1; i = i + 1 {
+    rel_segs.push(segs[i])
+  }
+  let leaf_field = segs[segs.length() - 1]
+  let hops : Array[(RelationEndpoint, RelationMapping, EntityMapping)] = []
+  let mut cur_entity = mapping.entity_name
+  let mut has_to_many = false
+  for seg in rel_segs {
+    let ep = self.require_relation_endpoint(cur_entity, seg)
+    let rel = self.require_relation(ep.relation_name)
+    let target = self.require_entity(ep.target_entity)
+    if ep.is_to_many {
+      has_to_many = true
+    }
+    hops.push((ep, rel, target))
+    cur_entity = ep.target_entity
+  }
+  let final_mapping = self.require_entity(cur_entity)
+  let leaf_col = require_column(final_mapping, leaf_field)
+  if has_to_many {
+    return ResolvedScalarPath::ToManyChain(segments=rel_segs, leaf_field~)
+  }
+  // All hops are x:1: compile correlated scalar subquery preserving exact LEFT JOIN 3-valued NULL semantics
+  // without adding JOINs to the outer FROM clause (guarantees zero duplicate root IDs).
+  let mut cur_a = next_alias
+  let (ep0, rel0, target0) = hops[0]
+  let t0_alias = "s" + cur_a.to_string()
+  cur_a = cur_a + 1
+  let (from_sql, where_sql) = match rel0.layout {
+    RelationLayout::InlineForeignKey(fk_column~, ..) => {
+      let from_s = "FROM " +
+        self.dialect.quote_identifier(target0.table_name) +
+        " AS " +
+        self.dialect.quote_identifier(t0_alias)
+      let cond_s = if is_fk_on_outer(rel0, ep0.direction) {
+        self.qualified_col(t0_alias, "id") +
+        " = " +
+        self.qualified_col(alias_name, fk_column)
+      } else {
+        self.qualified_col(t0_alias, fk_column) +
+        " = " +
+        self.qualified_col(alias_name, "id")
+      }
+      (from_s, cond_s)
+    }
+    RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
+      let j0_alias = "j" + cur_a.to_string()
+      cur_a = cur_a + 1
+      let (outer_col, target_col) = match ep0.direction {
+        RelationDirection::SourceToTarget => (source_column, target_column)
+        RelationDirection::TargetToSource => (target_column, source_column)
+      }
+      let from_s = "FROM " +
+        self.dialect.quote_identifier(table_name) +
+        " AS " +
+        self.dialect.quote_identifier(j0_alias) +
+        " INNER JOIN " +
+        self.dialect.quote_identifier(target0.table_name) +
+        " AS " +
+        self.dialect.quote_identifier(t0_alias) +
+        " ON " +
+        self.qualified_col(t0_alias, "id") +
+        " = " +
+        self.qualified_col(j0_alias, target_col)
+      let cond_s = self.qualified_col(j0_alias, outer_col) +
+        " = " +
+        self.qualified_col(alias_name, "id")
+      (from_s, cond_s)
+    }
+  }
+  let mut joins_sql = ""
+  let mut prev_alias = t0_alias
+  for i = 1; i < hops.length(); i = i + 1 {
+    let (epi, reli, targeti) = hops[i]
+    let ti_alias = "s" + cur_a.to_string()
+    cur_a = cur_a + 1
+    match reli.layout {
+      RelationLayout::InlineForeignKey(fk_column~, ..) => {
+        let on_cond = if is_fk_on_outer(reli, epi.direction) {
+          self.qualified_col(ti_alias, "id") +
+          " = " +
+          self.qualified_col(prev_alias, fk_column)
+        } else {
+          self.qualified_col(ti_alias, fk_column) +
+          " = " +
+          self.qualified_col(prev_alias, "id")
+        }
+        joins_sql = joins_sql +
+          " INNER JOIN " +
+          self.dialect.quote_identifier(targeti.table_name) +
+          " AS " +
+          self.dialect.quote_identifier(ti_alias) +
+          " ON " +
+          on_cond
+      }
+      RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
+        let ji_alias = "j" + cur_a.to_string()
+        cur_a = cur_a + 1
+        let (outer_col, target_col) = match epi.direction {
+          RelationDirection::SourceToTarget => (source_column, target_column)
+          RelationDirection::TargetToSource => (target_column, source_column)
+        }
+        joins_sql = joins_sql +
+          " INNER JOIN " +
+          self.dialect.quote_identifier(table_name) +
+          " AS " +
+          self.dialect.quote_identifier(ji_alias) +
+          " ON " +
+          self.qualified_col(ji_alias, outer_col) +
+          " = " +
+          self.qualified_col(prev_alias, "id") +
+          " INNER JOIN " +
+          self.dialect.quote_identifier(targeti.table_name) +
+          " AS " +
+          self.dialect.quote_identifier(ti_alias) +
+          " ON " +
+          self.qualified_col(ti_alias, "id") +
+          " = " +
+          self.qualified_col(ji_alias, target_col)
+      }
+    }
+    prev_alias = ti_alias
+  }
+  let scalar_sql = "(SELECT " +
+    self.qualified_col(prev_alias, leaf_col.column_name) +
+    " " +
+    from_sql +
+    joins_sql +
+    " WHERE " +
+    where_sql +
+    " LIMIT 1)"
+  ResolvedScalarPath::DirectOrToOne(
+    sql_expr=scalar_sql,
+    entity_name=cur_entity,
+    col=leaf_col,
+    next_alias=cur_a,
+  )
+}
+
+///|
+fn wrap_to_many_chain(
+  segments : Array[String],
+  leaf_exp : MatchExp,
+) -> MatchExp {
+  let mut acc = leaf_exp
+  for i = segments.length() - 1; i >= 0; i = i - 1 {
+    acc = MatchExp::RelationMatch(segments[i], acc)
+  }
+  acc
+}
+
+///|
+fn ERStorage::compile_custom_match_op(
+  self : ERStorage,
+  entity_name : String,
+  col : ColumnMapping,
+  type_name : String,
+  column_sql : String,
+  op : String,
+  val : @driver.SqlValue,
+  params : Array[@driver.SqlValue],
+) -> String raise StorageError {
+  let compiler = match self.property_types.get(type_name) {
+    Some(codec) =>
+      match codec.match_ops.get(op) {
+        Some(f) => Some(f)
+        None => {
+          let lower = op.to_lower()
+          if lower != op {
+            codec.match_ops.get(lower)
+          } else {
+            None
+          }
+        }
+      }
+    None => None
+  }
+  match compiler {
+    None =>
+      raise StorageError::InvalidQuery(
+        "custom property type '" +
+        type_name +
+        "' on " +
+        entity_name +
+        "." +
+        col.property_name +
+        " does not support match operator '" +
+        op +
+        "'",
+      )
+    Some(f) => {
+      let ctx : PropertyTypeMatchContext = {
+        entity_name,
+        property_name: col.property_name,
+        type_name,
+        column_sql,
+        dialect: self.dialect,
+        op,
+        value: val,
+        first_param_index: params.length() + 1,
+      }
+      let compiled = f(ctx)
+      if compiled.sql.trim().length() == 0 {
+        raise StorageError::InvalidQuery(
+          "custom property type '" +
+          type_name +
+          "' match operator '" +
+          op +
+          "' returned empty SQL",
+        )
+      }
+      for p in compiled.params {
+        params.push(p)
+      }
+      "(" + compiled.sql + ")"
+    }
+  }
+}
+
+///|
+fn empty_relation_link_mapping(relation_name : String) -> EntityMapping {
+  {
+    entity_name: relation_name,
+    table_name: relation_name,
+    columns: [],
+    column_by_property: Map([]),
+    relation_endpoints: Map([]),
+    unique_indexes: [],
+    fk_indexes: [],
+    identity: None,
+    managed_constraints: [],
+  }
+}
+
+///|
 fn ERStorage::compile_match_exp_with_alias(
   self : ERStorage,
   mapping : EntityMapping,
@@ -418,154 +768,743 @@ fn ERStorage::compile_match_exp_with_alias(
 ) -> (String, Int32) raise StorageError {
   match exp {
     MatchExp::All => ("1 = 1", next_alias)
-    MatchExp::Eq(field, val) => {
-      let col = require_column(mapping, field)
-      let qcol = self.qualified_col(alias_name, col.column_name)
-      match val {
-        @driver.SqlValue::Null => (qcol + " IS NULL", next_alias)
-        _ => {
-          params.push(normalize_value_for_column(col, val))
-          (qcol + " = " + self.dialect.placeholder(params.length()), next_alias)
-        }
-      }
-    }
-    MatchExp::Ne(field, val) => {
-      let col = require_column(mapping, field)
-      let qcol = self.qualified_col(alias_name, col.column_name)
-      match val {
-        @driver.SqlValue::Null => (qcol + " IS NOT NULL", next_alias)
-        _ => {
-          params.push(normalize_value_for_column(col, val))
-          (
-            qcol + " <> " + self.dialect.placeholder(params.length()),
+    MatchExp::Eq(field, val) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::Eq(leaf_field, val)),
+            alias_name,
+            params,
             next_alias,
           )
-        }
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) =>
+          match val {
+            @driver.SqlValue::Null => (sql_expr + " IS NULL", na)
+            _ =>
+              match col.logical_kind {
+                ColumnLogicalKind::Custom(type_name) =>
+                  (
+                    self.compile_custom_match_op(
+                      entity_name, col, type_name, sql_expr, "=", val, params,
+                    ),
+                    na,
+                  )
+                _ => {
+                  params.push(normalize_value_for_column(col, val))
+                  (
+                    sql_expr + " = " + self.dialect.placeholder(params.length()),
+                    na,
+                  )
+                }
+              }
+          }
       }
-    }
-    MatchExp::Gt(field, val) => {
-      let col = require_column(mapping, field)
-      if val.is_null() {
-        raise StorageError::InvalidQuery(
-          "Gt operator does not accept Null on " +
-          mapping.entity_name +
-          "." +
-          field,
-        )
+    MatchExp::Ne(field, val) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::Ne(leaf_field, val)),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) =>
+          match val {
+            @driver.SqlValue::Null => (sql_expr + " IS NOT NULL", na)
+            _ =>
+              match col.logical_kind {
+                ColumnLogicalKind::Custom(type_name) =>
+                  (
+                    self.compile_custom_match_op(
+                      entity_name, col, type_name, sql_expr, "!=", val, params,
+                    ),
+                    na,
+                  )
+                _ => {
+                  params.push(normalize_value_for_column(col, val))
+                  (
+                    sql_expr +
+                    " <> " +
+                    self.dialect.placeholder(params.length()),
+                    na,
+                  )
+                }
+              }
+          }
       }
-      params.push(normalize_value_for_column(col, val))
-      (
-        self.qualified_col(alias_name, col.column_name) +
-        " > " +
-        self.dialect.placeholder(params.length()),
-        next_alias,
-      )
-    }
-    MatchExp::Gte(field, val) => {
-      let col = require_column(mapping, field)
-      if val.is_null() {
-        raise StorageError::InvalidQuery(
-          "Gte operator does not accept Null on " +
-          mapping.entity_name +
-          "." +
-          field,
-        )
-      }
-      params.push(normalize_value_for_column(col, val))
-      (
-        self.qualified_col(alias_name, col.column_name) +
-        " >= " +
-        self.dialect.placeholder(params.length()),
-        next_alias,
-      )
-    }
-    MatchExp::Lt(field, val) => {
-      let col = require_column(mapping, field)
-      if val.is_null() {
-        raise StorageError::InvalidQuery(
-          "Lt operator does not accept Null on " +
-          mapping.entity_name +
-          "." +
-          field,
-        )
-      }
-      params.push(normalize_value_for_column(col, val))
-      (
-        self.qualified_col(alias_name, col.column_name) +
-        " < " +
-        self.dialect.placeholder(params.length()),
-        next_alias,
-      )
-    }
-    MatchExp::Lte(field, val) => {
-      let col = require_column(mapping, field)
-      if val.is_null() {
-        raise StorageError::InvalidQuery(
-          "Lte operator does not accept Null on " +
-          mapping.entity_name +
-          "." +
-          field,
-        )
-      }
-      params.push(normalize_value_for_column(col, val))
-      (
-        self.qualified_col(alias_name, col.column_name) +
-        " <= " +
-        self.dialect.placeholder(params.length()),
-        next_alias,
-      )
-    }
-    MatchExp::IsNull(field) => {
-      let col = require_column(mapping, field)
-      (self.qualified_col(alias_name, col.column_name) + " IS NULL", next_alias)
-    }
-    MatchExp::IsNotNull(field) => {
-      let col = require_column(mapping, field)
-      (
-        self.qualified_col(alias_name, col.column_name) + " IS NOT NULL",
-        next_alias,
-      )
-    }
-    MatchExp::In(field, values) => {
-      let col = require_column(mapping, field)
-      let qcol = self.qualified_col(alias_name, col.column_name)
-      if values.length() == 0 {
-        return ("1 = 0", next_alias)
-      }
-      let non_null_placeholders : Array[String] = []
-      let mut has_null = false
-      for v in values {
-        match v {
-          @driver.SqlValue::Null => has_null = true
-          _ => {
-            params.push(normalize_value_for_column(col, v))
-            non_null_placeholders.push(
-              self.dialect.placeholder(params.length()),
+    MatchExp::Gt(field, val) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::Gt(leaf_field, val)),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) => {
+          if val.is_null() {
+            raise StorageError::InvalidQuery(
+              "Gt operator does not accept Null on " +
+              entity_name +
+              "." +
+              col.property_name,
             )
+          }
+          match col.logical_kind {
+            ColumnLogicalKind::Custom(type_name) =>
+              (
+                self.compile_custom_match_op(
+                  entity_name, col, type_name, sql_expr, ">", val, params,
+                ),
+                na,
+              )
+            _ => {
+              params.push(normalize_value_for_column(col, val))
+              (sql_expr + " > " + self.dialect.placeholder(params.length()), na)
+            }
           }
         }
       }
-      if non_null_placeholders.length() == 0 {
-        (qcol + " IS NULL", next_alias)
-      } else if has_null {
-        (
-          "((" +
-          qcol +
-          " IN (" +
-          non_null_placeholders.join(", ") +
-          ")) OR (" +
-          qcol +
-          " IS NULL))",
-          next_alias,
-        )
-      } else {
-        (qcol + " IN (" + non_null_placeholders.join(", ") + ")", next_alias)
+    MatchExp::Gte(field, val) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::Gte(leaf_field, val)),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) => {
+          if val.is_null() {
+            raise StorageError::InvalidQuery(
+              "Gte operator does not accept Null on " +
+              entity_name +
+              "." +
+              col.property_name,
+            )
+          }
+          match col.logical_kind {
+            ColumnLogicalKind::Custom(type_name) =>
+              (
+                self.compile_custom_match_op(
+                  entity_name, col, type_name, sql_expr, ">=", val, params,
+                ),
+                na,
+              )
+            _ => {
+              params.push(normalize_value_for_column(col, val))
+              (
+                sql_expr + " >= " + self.dialect.placeholder(params.length()),
+                na,
+              )
+            }
+          }
+        }
       }
+    MatchExp::Lt(field, val) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::Lt(leaf_field, val)),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) => {
+          if val.is_null() {
+            raise StorageError::InvalidQuery(
+              "Lt operator does not accept Null on " +
+              entity_name +
+              "." +
+              col.property_name,
+            )
+          }
+          match col.logical_kind {
+            ColumnLogicalKind::Custom(type_name) =>
+              (
+                self.compile_custom_match_op(
+                  entity_name, col, type_name, sql_expr, "<", val, params,
+                ),
+                na,
+              )
+            _ => {
+              params.push(normalize_value_for_column(col, val))
+              (sql_expr + " < " + self.dialect.placeholder(params.length()), na)
+            }
+          }
+        }
+      }
+    MatchExp::Lte(field, val) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::Lte(leaf_field, val)),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) => {
+          if val.is_null() {
+            raise StorageError::InvalidQuery(
+              "Lte operator does not accept Null on " +
+              entity_name +
+              "." +
+              col.property_name,
+            )
+          }
+          match col.logical_kind {
+            ColumnLogicalKind::Custom(type_name) =>
+              (
+                self.compile_custom_match_op(
+                  entity_name, col, type_name, sql_expr, "<=", val, params,
+                ),
+                na,
+              )
+            _ => {
+              params.push(normalize_value_for_column(col, val))
+              (
+                sql_expr + " <= " + self.dialect.placeholder(params.length()),
+                na,
+              )
+            }
+          }
+        }
+      }
+    MatchExp::IsNull(field) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::IsNull(leaf_field)),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(sql_expr~, next_alias=na, ..) =>
+          (sql_expr + " IS NULL", na)
+      }
+    MatchExp::IsNotNull(field) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::IsNotNull(leaf_field)),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(sql_expr~, next_alias=na, ..) =>
+          (sql_expr + " IS NOT NULL", na)
+      }
+    MatchExp::In(field, values) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::In(leaf_field, values)),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) => {
+          match col.logical_kind {
+            ColumnLogicalKind::Custom(type_name) =>
+              raise StorageError::InvalidQuery(
+                "custom property type '" +
+                type_name +
+                "' on " +
+                entity_name +
+                "." +
+                col.property_name +
+                " does not support match operator 'in'",
+              )
+            _ => ()
+          }
+          if values.length() == 0 {
+            return ("1 = 0", na)
+          }
+          let items : Array[String] = []
+          for v in values {
+            match v {
+              @driver.SqlValue::Null => items.push("NULL")
+              _ => {
+                params.push(normalize_value_for_column(col, v))
+                items.push(self.dialect.placeholder(params.length()))
+              }
+            }
+          }
+          (sql_expr + " IN (" + items.join(", ") + ")", na)
+        }
+      }
+    MatchExp::NotIn(field, values) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::NotIn(leaf_field, values)),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) => {
+          match col.logical_kind {
+            ColumnLogicalKind::Custom(type_name) =>
+              raise StorageError::InvalidQuery(
+                "custom property type '" +
+                type_name +
+                "' on " +
+                entity_name +
+                "." +
+                col.property_name +
+                " does not support match operator 'not in'",
+              )
+            _ => ()
+          }
+          if values.length() == 0 {
+            return ("1 = 1", na)
+          }
+          let items : Array[String] = []
+          for v in values {
+            match v {
+              @driver.SqlValue::Null => items.push("NULL")
+              _ => {
+                params.push(normalize_value_for_column(col, v))
+                items.push(self.dialect.placeholder(params.length()))
+              }
+            }
+          }
+          (sql_expr + " NOT IN (" + items.join(", ") + ")", na)
+        }
+      }
+    MatchExp::Like(field, pattern) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::Like(leaf_field, pattern)),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) =>
+          match col.logical_kind {
+            ColumnLogicalKind::Custom(type_name) =>
+              (
+                self.compile_custom_match_op(
+                  entity_name,
+                  col,
+                  type_name,
+                  sql_expr,
+                  "like",
+                  @driver.SqlValue::Text(pattern),
+                  params,
+                ),
+                na,
+              )
+            _ => {
+              params.push(@driver.SqlValue::Text(pattern))
+              (
+                sql_expr +
+                " LIKE " +
+                self.dialect.placeholder(params.length()) +
+                " ESCAPE '\\'",
+                na,
+              )
+            }
+          }
+      }
+    MatchExp::NotLike(field, pattern) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::NotLike(leaf_field, pattern)),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) =>
+          match col.logical_kind {
+            ColumnLogicalKind::Custom(type_name) =>
+              (
+                self.compile_custom_match_op(
+                  entity_name,
+                  col,
+                  type_name,
+                  sql_expr,
+                  "not like",
+                  @driver.SqlValue::Text(pattern),
+                  params,
+                ),
+                na,
+              )
+            _ => {
+              params.push(@driver.SqlValue::Text(pattern))
+              (
+                sql_expr +
+                " NOT LIKE " +
+                self.dialect.placeholder(params.length()) +
+                " ESCAPE '\\'",
+                na,
+              )
+            }
+          }
+      }
+    MatchExp::Contains(field, needle) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::Contains(leaf_field, needle)),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) =>
+          match col.logical_kind {
+            ColumnLogicalKind::Custom(type_name) =>
+              (
+                self.compile_custom_match_op(
+                  entity_name,
+                  col,
+                  type_name,
+                  sql_expr,
+                  "contains",
+                  @driver.SqlValue::Text(needle),
+                  params,
+                ),
+                na,
+              )
+            _ => {
+              params.push(
+                @driver.SqlValue::Text("%" + escape_like_literal(needle) + "%"),
+              )
+              (
+                sql_expr +
+                " LIKE " +
+                self.dialect.placeholder(params.length()) +
+                " ESCAPE '\\'",
+                na,
+              )
+            }
+          }
+      }
+    MatchExp::StartsWith(field, prefix) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(
+              segments,
+              MatchExp::StartsWith(leaf_field, prefix),
+            ),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) =>
+          match col.logical_kind {
+            ColumnLogicalKind::Custom(type_name) =>
+              (
+                self.compile_custom_match_op(
+                  entity_name,
+                  col,
+                  type_name,
+                  sql_expr,
+                  "starts_with",
+                  @driver.SqlValue::Text(prefix),
+                  params,
+                ),
+                na,
+              )
+            _ => {
+              params.push(
+                @driver.SqlValue::Text(escape_like_literal(prefix) + "%"),
+              )
+              (
+                sql_expr +
+                " LIKE " +
+                self.dialect.placeholder(params.length()) +
+                " ESCAPE '\\'",
+                na,
+              )
+            }
+          }
+      }
+    MatchExp::EndsWith(field, suffix) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::EndsWith(leaf_field, suffix)),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) =>
+          match col.logical_kind {
+            ColumnLogicalKind::Custom(type_name) =>
+              (
+                self.compile_custom_match_op(
+                  entity_name,
+                  col,
+                  type_name,
+                  sql_expr,
+                  "ends_with",
+                  @driver.SqlValue::Text(suffix),
+                  params,
+                ),
+                na,
+              )
+            _ => {
+              params.push(
+                @driver.SqlValue::Text("%" + escape_like_literal(suffix)),
+              )
+              (
+                sql_expr +
+                " LIKE " +
+                self.dialect.placeholder(params.length()) +
+                " ESCAPE '\\'",
+                na,
+              )
+            }
+          }
+      }
+    MatchExp::Between(field, lo, hi) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(segments, MatchExp::Between(leaf_field, lo, hi)),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) => {
+          if lo.is_null() || hi.is_null() {
+            raise StorageError::InvalidQuery(
+              "Between operator does not accept Null bounds on " +
+              entity_name +
+              "." +
+              col.property_name,
+            )
+          }
+          match col.logical_kind {
+            ColumnLogicalKind::Custom(type_name) =>
+              raise StorageError::InvalidQuery(
+                "custom property type '" +
+                type_name +
+                "' on " +
+                entity_name +
+                "." +
+                col.property_name +
+                " does not support match operator 'between'",
+              )
+            _ => ()
+          }
+          params.push(normalize_value_for_column(col, lo))
+          let p1 = self.dialect.placeholder(params.length())
+          params.push(normalize_value_for_column(col, hi))
+          let p2 = self.dialect.placeholder(params.length())
+          ("(" + sql_expr + " BETWEEN " + p1 + " AND " + p2 + ")", na)
+        }
+      }
+    MatchExp::FieldRef(left_field, op, right_field) => {
+      let (l_sql, l_ent, l_col, na1) = match
+        self.resolve_scalar_path(mapping, left_field, alias_name, next_alias) {
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) => (sql_expr, entity_name, col, na)
+        ResolvedScalarPath::ToManyChain(..) =>
+          raise StorageError::InvalidQuery(
+            "FieldRef does not support to-many relation path '" +
+            left_field +
+            "'",
+          )
+      }
+      let (r_sql, r_ent, r_col, na2) = match
+        self.resolve_scalar_path(mapping, right_field, alias_name, na1) {
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) => (sql_expr, entity_name, col, na)
+        ResolvedScalarPath::ToManyChain(..) =>
+          raise StorageError::InvalidQuery(
+            "FieldRef does not support to-many relation path '" +
+            right_field +
+            "'",
+          )
+      }
+      match l_col.logical_kind {
+        ColumnLogicalKind::Custom(type_name) =>
+          raise StorageError::InvalidQuery(
+            "FieldRef is not supported on custom property type '" +
+            type_name +
+            "' (" +
+            l_ent +
+            "." +
+            l_col.property_name +
+            ")",
+          )
+        _ => ()
+      }
+      match r_col.logical_kind {
+        ColumnLogicalKind::Custom(type_name) =>
+          raise StorageError::InvalidQuery(
+            "FieldRef is not supported on custom property type '" +
+            type_name +
+            "' (" +
+            r_ent +
+            "." +
+            r_col.property_name +
+            ")",
+          )
+        _ => ()
+      }
+      let op_str = match op {
+        FieldRefOp::Eq => "="
+        FieldRefOp::Ne => "<>"
+        FieldRefOp::Gt => ">"
+        FieldRefOp::Gte => ">="
+        FieldRefOp::Lt => "<"
+        FieldRefOp::Lte => "<="
+      }
+      ("(" + l_sql + " " + op_str + " " + r_sql + ")", na2)
     }
+    MatchExp::CustomOp(field, op_name, val) =>
+      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+          self.compile_match_exp_with_alias(
+            mapping,
+            wrap_to_many_chain(
+              segments,
+              MatchExp::CustomOp(leaf_field, op_name, val),
+            ),
+            alias_name,
+            params,
+            next_alias,
+          )
+        ResolvedScalarPath::DirectOrToOne(
+          sql_expr~,
+          entity_name~,
+          col~,
+          next_alias=na,
+        ) =>
+          match col.logical_kind {
+            ColumnLogicalKind::Custom(type_name) =>
+              (
+                self.compile_custom_match_op(
+                  entity_name, col, type_name, sql_expr, op_name, val, params,
+                ),
+                na,
+              )
+            _ =>
+              raise StorageError::InvalidQuery(
+                "CustomOp '" +
+                op_name +
+                "' requires a custom PropertyType column, got built-in column " +
+                entity_name +
+                "." +
+                col.property_name,
+              )
+          }
+      }
     MatchExp::RelationMatch(rel_prop, inner_match) => {
+      let segs = split_field_path(rel_prop)
+      if segs.length() > 1 {
+        let mut acc = inner_match
+        for i = segs.length() - 1; i >= 0; i = i - 1 {
+          acc = MatchExp::RelationMatch(segs[i], acc)
+        }
+        return self.compile_match_exp_with_alias(
+          mapping, acc, alias_name, params, next_alias,
+        )
+      }
+      let single_prop = segs[0]
       let endpoint = self.require_relation_endpoint(
         mapping.entity_name,
-        rel_prop,
+        single_prop,
       )
       let rel_mapping = self.require_relation(endpoint.relation_name)
       let target_mapping = self.require_entity(endpoint.target_entity)
@@ -668,6 +1607,150 @@ fn ERStorage::compile_match_exp_with_alias(
         }
       }
     }
+    MatchExp::RelationLinkMatch(rel_prop, link_match, target_match) => {
+      let segs = split_field_path(rel_prop)
+      if segs.length() > 1 {
+        let mut acc = MatchExp::RelationLinkMatch(
+          segs[segs.length() - 1],
+          link_match,
+          target_match,
+        )
+        for i = segs.length() - 2; i >= 0; i = i - 1 {
+          acc = MatchExp::RelationMatch(segs[i], acc)
+        }
+        return self.compile_match_exp_with_alias(
+          mapping, acc, alias_name, params, next_alias,
+        )
+      }
+      let single_prop = segs[0]
+      let endpoint = self.require_relation_endpoint(
+        mapping.entity_name,
+        single_prop,
+      )
+      let rel_mapping = self.require_relation(endpoint.relation_name)
+      let target_mapping = self.require_entity(endpoint.target_entity)
+      let target_alias = "t" + next_alias.to_string()
+      match rel_mapping.layout {
+        RelationLayout::InlineForeignKey(fk_column~, ..) => {
+          let empty_rel = empty_relation_link_mapping(rel_mapping.relation_name)
+          let (link_sql, after_link_alias) = self.compile_match_exp_with_alias(
+            empty_rel,
+            link_match,
+            target_alias,
+            params,
+            next_alias + 1,
+          )
+          let (target_sql, after_target_alias) = self.compile_match_exp_with_alias(
+            target_mapping, target_match, target_alias, params, after_link_alias,
+          )
+          let join_cond = if is_fk_on_outer(rel_mapping, endpoint.direction) {
+            self.qualified_col(target_alias, "id") +
+            " = " +
+            self.qualified_col(alias_name, fk_column)
+          } else {
+            self.qualified_col(target_alias, fk_column) +
+            " = " +
+            self.qualified_col(alias_name, "id")
+          }
+          let sql = "EXISTS (SELECT 1 FROM " +
+            self.dialect.quote_identifier(target_mapping.table_name) +
+            " AS " +
+            self.dialect.quote_identifier(target_alias) +
+            " WHERE " +
+            join_cond +
+            " AND (" +
+            link_sql +
+            ") AND (" +
+            target_sql +
+            "))"
+          (sql, after_target_alias)
+        }
+        RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
+          let join_alias = "j" + (next_alias + 1).to_string()
+          let rel_entity = match relation_as_entity_mapping(rel_mapping) {
+            Some(m) => m
+            None => empty_relation_link_mapping(rel_mapping.relation_name)
+          }
+          let (link_sql, after_link_alias) = self.compile_match_exp_with_alias(
+            rel_entity,
+            link_match,
+            join_alias,
+            params,
+            next_alias + 2,
+          )
+          let (target_sql, after_target_alias) = self.compile_match_exp_with_alias(
+            target_mapping, target_match, target_alias, params, after_link_alias,
+          )
+          let sql = if rel_mapping.is_symmetric &&
+            rel_mapping.source_entity == rel_mapping.target_entity {
+            let cond_fwd = "(" +
+              self.qualified_col(join_alias, source_column) +
+              " = " +
+              self.qualified_col(alias_name, "id") +
+              " AND " +
+              self.qualified_col(target_alias, "id") +
+              " = " +
+              self.qualified_col(join_alias, target_column) +
+              ")"
+            let cond_rev = "(" +
+              self.qualified_col(join_alias, target_column) +
+              " = " +
+              self.qualified_col(alias_name, "id") +
+              " AND " +
+              self.qualified_col(target_alias, "id") +
+              " = " +
+              self.qualified_col(join_alias, source_column) +
+              ")"
+            "EXISTS (SELECT 1 FROM " +
+            self.dialect.quote_identifier(table_name) +
+            " AS " +
+            self.dialect.quote_identifier(join_alias) +
+            " INNER JOIN " +
+            self.dialect.quote_identifier(target_mapping.table_name) +
+            " AS " +
+            self.dialect.quote_identifier(target_alias) +
+            " ON (" +
+            cond_fwd +
+            " OR " +
+            cond_rev +
+            ") WHERE (" +
+            link_sql +
+            ") AND (" +
+            target_sql +
+            "))"
+          } else {
+            let (outer_col, target_col) = match endpoint.direction {
+              RelationDirection::SourceToTarget =>
+                (source_column, target_column)
+              RelationDirection::TargetToSource =>
+                (target_column, source_column)
+            }
+            "EXISTS (SELECT 1 FROM " +
+            self.dialect.quote_identifier(table_name) +
+            " AS " +
+            self.dialect.quote_identifier(join_alias) +
+            " INNER JOIN " +
+            self.dialect.quote_identifier(target_mapping.table_name) +
+            " AS " +
+            self.dialect.quote_identifier(target_alias) +
+            " ON " +
+            self.qualified_col(target_alias, "id") +
+            " = " +
+            self.qualified_col(join_alias, target_col) +
+            " WHERE " +
+            self.qualified_col(join_alias, outer_col) +
+            " = " +
+            self.qualified_col(alias_name, "id") +
+            " AND (" +
+            link_sql +
+            ") AND (" +
+            target_sql +
+            "))"
+          }
+          (sql, after_target_alias)
+        }
+      }
+    }
     MatchExp::And(left, right) => {
       let (l, n1) = self.compile_match_exp_with_alias(
         mapping, left, alias_name, params, next_alias,
@@ -691,6 +1774,98 @@ fn ERStorage::compile_match_exp_with_alias(
         mapping, inner, alias_name, params, next_alias,
       )
       ("(NOT (" + s + "))", n1)
+    }
+  }
+}
+
+///|
+fn order_by_direction_and_nulls_sql(ob : OrderBy) -> String {
+  let dir_sql = match ob.direction {
+    SortDirection::Asc => "ASC"
+    SortDirection::Desc => "DESC"
+  }
+  let nulls_sql = match ob.nulls {
+    Some(NullsOrder::NullsFirst) => "NULLS FIRST"
+    Some(NullsOrder::NullsLast) => "NULLS LAST"
+    None =>
+      match ob.direction {
+        SortDirection::Asc => "NULLS LAST"
+        SortDirection::Desc => "NULLS FIRST"
+      }
+  }
+  dir_sql + " " + nulls_sql
+}
+
+///|
+fn ERStorage::compile_order_by_sql(
+  self : ERStorage,
+  mapping : EntityMapping,
+  order_by : Array[OrderBy],
+  alias_name : String,
+  next_alias : Int32,
+) -> (String, Int32) raise StorageError {
+  let clauses : Array[String] = []
+  let mut cur_a = next_alias
+  for ob in order_by {
+    let (expr_sql, na) = match
+      self.resolve_scalar_path(mapping, ob.property, alias_name, cur_a) {
+      ResolvedScalarPath::DirectOrToOne(sql_expr~, next_alias=n, ..) =>
+        (sql_expr, n)
+      ResolvedScalarPath::ToManyChain(..) =>
+        raise StorageError::InvalidQuery(
+          "OrderBy does not support to-many relation path '" + ob.property + "'",
+        )
+    }
+    cur_a = na
+    clauses.push(expr_sql + " " + order_by_direction_and_nulls_sql(ob))
+  }
+  let needs_tiebreaker = order_by.length() == 0 ||
+    order_by[order_by.length() - 1].property != "id"
+  if needs_tiebreaker {
+    clauses.push(self.qualified_col(alias_name, "id") + " ASC")
+  }
+  (" ORDER BY " + clauses.join(", "), cur_a)
+}
+
+///|
+fn ERStorage::compile_limit_offset_sql(
+  self : ERStorage,
+  limit : Int32?,
+  offset : Int32?,
+) -> String raise StorageError {
+  match limit {
+    Some(n) if n < 0 =>
+      raise StorageError::InvalidQuery("query limit must be non-negative")
+    _ => ()
+  }
+  match offset {
+    Some(n) if n < 0 =>
+      raise StorageError::InvalidQuery("query offset must be non-negative")
+    _ => ()
+  }
+  match (limit, offset) {
+    (Some(l), Some(o)) => " LIMIT " + l.to_string() + " OFFSET " + o.to_string()
+    (Some(l), None) => " LIMIT " + l.to_string()
+    (None, Some(o)) =>
+      match self.dialect {
+        @driver.Dialect::Sqlite => " LIMIT -1 OFFSET " + o.to_string()
+        @driver.Dialect::Postgres => " OFFSET " + o.to_string()
+      }
+    (None, None) => ""
+  }
+}
+
+///|
+fn ERStorage::validate_modifier(
+  self : ERStorage,
+  mapping : EntityMapping,
+  modifier : Modifier?,
+) -> Unit raise StorageError {
+  match modifier {
+    None => ()
+    Some(m) => {
+      let _ = self.compile_limit_offset_sql(m.limit, m.offset)
+      let _ = self.compile_order_by_sql(mapping, m.order_by, "t0", 1)
     }
   }
 }
@@ -732,6 +1907,7 @@ fn ERStorage::build_select_sql_for_props(
   prop_names : Array[String],
   match_exp : MatchExp,
   limit~ : Int32? = None,
+  modifier~ : Modifier? = None,
   for_update~ : Bool = false,
 ) -> (String, Array[@driver.SqlValue]) raise StorageError {
   let root_alias = "t0"
@@ -745,18 +1921,29 @@ fn ERStorage::build_select_sql_for_props(
     )
   }
   let params : Array[@driver.SqlValue] = []
-  let (where_sql, _) = self.compile_match_exp_with_alias(
+  let (where_sql, after_where_alias) = self.compile_match_exp_with_alias(
     mapping, match_exp, root_alias, params, 1,
   )
-  let limit_sql = match limit {
-    None => ""
-    Some(n) => {
-      if n < 0 {
-        raise StorageError::InvalidQuery("query limit must be non-negative")
-      }
-      " LIMIT " + n.to_string()
-    }
+  let order_by = match modifier {
+    Some(m) => m.order_by
+    None => []
   }
+  let (order_sql, _) = self.compile_order_by_sql(
+    mapping, order_by, root_alias, after_where_alias,
+  )
+  let eff_limit = match modifier {
+    Some(m) =>
+      match m.limit {
+        Some(l) => Some(l)
+        None => limit
+      }
+    None => limit
+  }
+  let eff_offset = match modifier {
+    Some(m) => m.offset
+    None => None
+  }
+  let limit_offset_sql = self.compile_limit_offset_sql(eff_limit, eff_offset)
   let lock_sql = if for_update && self.dialect == @driver.Dialect::Postgres {
     " FOR UPDATE"
   } else {
@@ -770,10 +1957,8 @@ fn ERStorage::build_select_sql_for_props(
     self.dialect.quote_identifier(root_alias) +
     " WHERE " +
     where_sql +
-    " ORDER BY " +
-    self.qualified_col(root_alias, "id") +
-    " ASC" +
-    limit_sql +
+    order_sql +
+    limit_offset_sql +
     lock_sql
   (sql, params)
 }
