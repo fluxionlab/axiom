@@ -1,0 +1,173 @@
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom",
+  "contractFilter": "all",
+  "pkgArg": null,
+  "q02ContractCellsPassing": 18,
+  "q02ContractCellsTotal": 18,
+  "perContract": {
+    "1": {
+      "passed": 6,
+      "failed": 0,
+      "total": 6
+    },
+    "2": {
+      "passed": 6,
+      "failed": 0,
+      "total": 6
+    },
+    "3": {
+      "passed": 6,
+      "failed": 0,
+      "total": 6
+    }
+  },
+  "selectedPassedCount": 18,
+  "selectedFailedCount": 0,
+  "unknownCount": 0,
+  "unknown": [],
+  "passedCells": [
+    {
+      "id": "Q02-C1-D1",
+      "contract": "1",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C1-D2",
+      "contract": "1",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C1-D3",
+      "contract": "1",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C1-D4",
+      "contract": "1",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C1-D5",
+      "contract": "1",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C1-D6",
+      "contract": "1",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C2-S1",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C2-S2",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C2-S3",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C2-S4",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C2-S5",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C2-S6",
+      "contract": "2",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q02-C3-R1",
+      "contract": "3",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C3-R2",
+      "contract": "3",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C3-R3",
+      "contract": "3",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C3-R4",
+      "contract": "3",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C3-R5",
+      "contract": "3",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q02-C3-R6",
+      "contract": "3",
+      "nativeOk": 1,
+      "jsOk": 1
+    }
+  ],
+  "failedCells": [],
+  "nativeRun": {
+    "exitCode": 0,
+    "elapsedMs": 1261.56,
+    "total": 63,
+    "passed": 63,
+    "failed": 0,
+    "msPerTest": 20.02
+  },
+  "jsRun": {
+    "exitCode": 0,
+    "elapsedMs": 912.79,
+    "total": 63,
+    "passed": 63,
+    "failed": 0,
+    "msPerTest": 14.49
+  },
+  "gatesExit": 0,
+  "gatesSummary": {
+    "discoveredCount": 6,
+    "passedCount": 7,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "medianPkgMs": 6.63,
+    "pgIsolation": {
+      "checked": true,
+      "endpoint": "127.0.0.1:55439/axiom_default",
+      "wtHash": "9e4edbf6",
+      "orphanDbsForWorktree": [],
+      "totalAxiomTestDbs": 0,
+      "elapsedMs": 37.69
+    }
+  },
+  "totalTestsRun": 126,
+  "elapsedMs": 2283.04
+}
