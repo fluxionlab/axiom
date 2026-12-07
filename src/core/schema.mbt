@@ -139,6 +139,18 @@ pub fn Schema::derived_entities(self : Schema) -> Array[String] {
 }
 
 ///|
+/// Returns all relation names whose edges are derived (computed, filtered, or merged).
+pub fn Schema::derived_relations(self : Schema) -> Array[String] {
+  let out : Array[String] = []
+  for r in self.relations {
+    if r.is_derived() {
+      out.push(r.name)
+    }
+  }
+  out
+}
+
+///|
 fn is_reserved_entity_property_name(name : String) -> Bool {
   name == "id" || name == "_rowId"
 }
@@ -188,6 +200,165 @@ fn validate_bool_exp_keys(
         kind="\{owner_kind}.BoolExp",
         name=key,
         detail="predicate key '\{key}' on '\{owner_name}' must be a valid dotted identifier path",
+      )
+    }
+  }
+}
+
+///|
+fn dotted_root_segment(key : String) -> String {
+  let chars = key.to_array()
+  let buf = StringBuilder()
+  for c in chars {
+    if c == '.' {
+      break
+    }
+    buf.write_char(c)
+  }
+  buf.to_string()
+}
+
+///|
+fn collect_entity_known_fields(
+  entity_name : String,
+  entity_map : Map[String, Entity],
+  entity_prop_maps : Map[String, Map[String, Property]],
+  entity_rel_props : Map[String, Map[String, String]],
+  visited : Map[String, Bool],
+  out : Map[String, Bool],
+) -> Unit {
+  if visited.contains(entity_name) {
+    return
+  }
+  visited[entity_name] = true
+  out["id"] = true
+  match entity_prop_maps.get(entity_name) {
+    Some(pm) => pm.each(fn(k, _v) { out[k] = true })
+    None => ()
+  }
+  match entity_rel_props.get(entity_name) {
+    Some(rm) => rm.each(fn(k, _v) { out[k] = true })
+    None => ()
+  }
+  match entity_map.get(entity_name) {
+    Some(e) => {
+      match e.filtered {
+        Some(f) =>
+          collect_entity_known_fields(
+            f.base_entity,
+            entity_map,
+            entity_prop_maps,
+            entity_rel_props,
+            visited,
+            out,
+          )
+        None => ()
+      }
+      match e.merged {
+        Some(m) => {
+          for cp in m.common_properties {
+            out[cp.name] = true
+          }
+          for inp in m.input_entities {
+            collect_entity_known_fields(
+              inp, entity_map, entity_prop_maps, entity_rel_props, visited, out,
+            )
+          }
+        }
+        None => ()
+      }
+    }
+    None => ()
+  }
+}
+
+///|
+fn collect_relation_known_fields(
+  relation_name : String,
+  relation_map : Map[String, Relation],
+  relation_prop_maps : Map[String, Map[String, Property]],
+  visited : Map[String, Bool],
+  out : Map[String, Bool],
+) -> Unit {
+  if visited.contains(relation_name) {
+    return
+  }
+  visited[relation_name] = true
+  out["id"] = true
+  out["source"] = true
+  out["target"] = true
+  match relation_prop_maps.get(relation_name) {
+    Some(pm) => pm.each(fn(k, _v) { out[k] = true })
+    None => ()
+  }
+  match relation_map.get(relation_name) {
+    Some(r) => {
+      match r.filtered {
+        Some(f) =>
+          collect_relation_known_fields(
+            f.base_relation,
+            relation_map,
+            relation_prop_maps,
+            visited,
+            out,
+          )
+        None => ()
+      }
+      match r.merged {
+        Some(m) => {
+          for cp in m.common_properties {
+            out[cp.name] = true
+          }
+          for inp in m.input_relations {
+            collect_relation_known_fields(
+              inp, relation_map, relation_prop_maps, visited, out,
+            )
+          }
+        }
+        None => ()
+      }
+    }
+    None => ()
+  }
+}
+
+///|
+fn validate_record_match_exp(
+  owner_kind : String,
+  owner_name : String,
+  record_name : String,
+  exp : BoolExp,
+  entity_map : Map[String, Entity],
+  relation_map : Map[String, Relation],
+  entity_prop_maps : Map[String, Map[String, Property]],
+  entity_rel_props : Map[String, Map[String, String]],
+  relation_prop_maps : Map[String, Map[String, Property]],
+) -> Unit raise SchemaError {
+  validate_bool_exp_keys(owner_kind, owner_name, exp)
+  if record_name == interaction_event_entity_name {
+    return
+  }
+  let known : Map[String, Bool] = Map([])
+  let visited : Map[String, Bool] = Map([])
+  if entity_map.contains(record_name) {
+    collect_entity_known_fields(
+      record_name, entity_map, entity_prop_maps, entity_rel_props, visited, known,
+    )
+  } else if relation_map.contains(record_name) {
+    collect_relation_known_fields(
+      record_name, relation_map, relation_prop_maps, visited, known,
+    )
+  } else {
+    return
+  }
+  for key in exp.referenced_keys() {
+    let root = dotted_root_segment(key)
+    if !known.contains(root) {
+      raise SchemaError::UnknownReference(
+        owner_kind~,
+        owner_name~,
+        ref_kind="Property",
+        ref_name="\{record_name}.\{root}",
       )
     }
   }
@@ -553,6 +724,9 @@ fn validate_data_deps(
   deps : Array[DataDepSpec],
   entity_map : Map[String, Entity],
   relation_map : Map[String, Relation],
+  entity_prop_maps : Map[String, Map[String, Property]],
+  entity_rel_props : Map[String, Map[String, String]],
+  relation_prop_maps : Map[String, Map[String, Property]],
   dict_map : Map[String, RealDictionary],
 ) -> Unit raise SchemaError {
   let seen : Map[String, Bool] = Map([])
@@ -566,7 +740,7 @@ fn validate_data_deps(
     }
     seen[d.alias_name] = true
     match d.dep {
-      RecordDep(record_name~, ..) =>
+      RecordDep(record_name~, match_exp~, ..) => {
         if !is_known_record(record_name, entity_map, relation_map) {
           raise SchemaError::UnknownReference(
             owner_kind="Computation",
@@ -575,6 +749,22 @@ fn validate_data_deps(
             ref_name=record_name,
           )
         }
+        match match_exp {
+          Some(expr) =>
+            validate_record_match_exp(
+              "DataDepSpec",
+              "\{owner}.\{d.alias_name}",
+              record_name,
+              expr,
+              entity_map,
+              relation_map,
+              entity_prop_maps,
+              entity_rel_props,
+              relation_prop_maps,
+            )
+          None => ()
+        }
+      }
       PropertyDep(property_path~) =>
         if !is_valid_dotted_path(property_path) {
           raise SchemaError::InvalidComputation(
@@ -665,7 +855,9 @@ fn validate_computation_spec(
   spec : ComputationSpec,
   entity_map : Map[String, Entity],
   relation_map : Map[String, Relation],
+  entity_prop_maps : Map[String, Map[String, Property]],
   entity_rel_props : Map[String, Map[String, String]],
+  relation_prop_maps : Map[String, Map[String, Property]],
   dict_map : Map[String, RealDictionary],
 ) -> Unit raise SchemaError {
   validate_async_config(owner, spec.async_config())
@@ -687,7 +879,18 @@ fn validate_computation_spec(
         entity_rel_props,
       )
       match c.match_exp {
-        Some(expr) => validate_bool_exp_keys("Count", owner, expr)
+        Some(expr) =>
+          validate_record_match_exp(
+            "Count",
+            owner,
+            c.record_name,
+            expr,
+            entity_map,
+            relation_map,
+            entity_prop_maps,
+            entity_rel_props,
+            relation_prop_maps,
+          )
         None => ()
       }
     }
@@ -714,7 +917,18 @@ fn validate_computation_spec(
         )
       }
       match s.match_exp {
-        Some(expr) => validate_bool_exp_keys("Summation", owner, expr)
+        Some(expr) =>
+          validate_record_match_exp(
+            "Summation",
+            owner,
+            s.record_name,
+            expr,
+            entity_map,
+            relation_map,
+            entity_prop_maps,
+            entity_rel_props,
+            relation_prop_maps,
+          )
         None => ()
       }
     }
@@ -742,7 +956,18 @@ fn validate_computation_spec(
         )
       }
       match ws.match_exp {
-        Some(expr) => validate_bool_exp_keys("WeightedSummation", owner, expr)
+        Some(expr) =>
+          validate_record_match_exp(
+            "WeightedSummation",
+            owner,
+            ws.record_name,
+            expr,
+            entity_map,
+            relation_map,
+            entity_prop_maps,
+            entity_rel_props,
+            relation_prop_maps,
+          )
         None => ()
       }
     }
@@ -769,7 +994,18 @@ fn validate_computation_spec(
         )
       }
       match avg.match_exp {
-        Some(expr) => validate_bool_exp_keys("Average", owner, expr)
+        Some(expr) =>
+          validate_record_match_exp(
+            "Average",
+            owner,
+            avg.record_name,
+            expr,
+            entity_map,
+            relation_map,
+            entity_prop_maps,
+            entity_rel_props,
+            relation_prop_maps,
+          )
         None => ()
       }
     }
@@ -790,7 +1026,18 @@ fn validate_computation_spec(
         entity_rel_props,
       )
       match ev.match_exp {
-        Some(expr) => validate_bool_exp_keys("Every", owner, expr)
+        Some(expr) =>
+          validate_record_match_exp(
+            "Every",
+            owner,
+            ev.record_name,
+            expr,
+            entity_map,
+            relation_map,
+            entity_prop_maps,
+            entity_rel_props,
+            relation_prop_maps,
+          )
         None => ()
       }
     }
@@ -811,7 +1058,18 @@ fn validate_computation_spec(
         entity_rel_props,
       )
       match an.match_exp {
-        Some(expr) => validate_bool_exp_keys("Any", owner, expr)
+        Some(expr) =>
+          validate_record_match_exp(
+            "Any",
+            owner,
+            an.record_name,
+            expr,
+            entity_map,
+            relation_map,
+            entity_prop_maps,
+            entity_rel_props,
+            relation_prop_maps,
+          )
         None => ()
       }
     }
@@ -901,7 +1159,18 @@ fn validate_computation_spec(
           )
         }
         match tr.trigger_match {
-          Some(expr) => validate_bool_exp_keys("StateTransfer", owner, expr)
+          Some(expr) =>
+            validate_record_match_exp(
+              "StateTransfer",
+              owner,
+              tr.trigger_record,
+              expr,
+              entity_map,
+              relation_map,
+              entity_prop_maps,
+              entity_rel_props,
+              relation_prop_maps,
+            )
           None => ()
         }
       }
@@ -918,6 +1187,9 @@ fn validate_computation_spec(
         rt.data_deps,
         entity_map,
         relation_map,
+        entity_prop_maps,
+        entity_rel_props,
+        relation_prop_maps,
         dict_map,
       )
     }
@@ -980,6 +1252,18 @@ fn validate_computation_spec(
           }
         }
       }
+      match seq.match_exp {
+        Some(expr) =>
+          match owner_record {
+            Some(rec) =>
+              validate_record_match_exp(
+                "ScopedSequence", owner, rec, expr, entity_map, relation_map, entity_prop_maps,
+                entity_rel_props, relation_prop_maps,
+              )
+            None => validate_bool_exp_keys("ScopedSequence", owner, expr)
+          }
+        None => ()
+      }
       match seq.initialize_from {
         None => ()
         Some(init) => {
@@ -996,6 +1280,21 @@ fn validate_computation_spec(
               owner~,
               detail="ScopedSequence initializer value_path '\{init.value_path}' is invalid",
             )
+          }
+          match init.match_exp {
+            Some(expr) =>
+              validate_record_match_exp(
+                "ScopedSequenceInitializer",
+                owner,
+                init.record_name,
+                expr,
+                entity_map,
+                relation_map,
+                entity_prop_maps,
+                entity_rel_props,
+                relation_prop_maps,
+              )
+            None => ()
           }
         }
       }
@@ -1014,6 +1313,9 @@ fn validate_computation_spec(
         dc.data_deps,
         entity_map,
         relation_map,
+        entity_prop_maps,
+        entity_rel_props,
+        relation_prop_maps,
         dict_map,
       )
     }
@@ -1024,6 +1326,9 @@ fn validate_computation_spec(
         cc.data_deps,
         entity_map,
         relation_map,
+        entity_prop_maps,
+        entity_rel_props,
+        relation_prop_maps,
         dict_map,
       )
       validate_event_deps(owner, cc.event_deps, entity_map, relation_map)
@@ -1038,6 +1343,9 @@ fn validate_admission_snapshot(
   snap : AdmissionSnapshot?,
   entity_map : Map[String, Entity],
   relation_map : Map[String, Relation],
+  entity_prop_maps : Map[String, Map[String, Property]],
+  entity_rel_props : Map[String, Map[String, String]],
+  relation_prop_maps : Map[String, Map[String, Property]],
 ) -> Unit raise SchemaError {
   match snap {
     None => ()
@@ -1069,7 +1377,10 @@ fn validate_admission_snapshot(
                 ref_name=record_name,
               )
             }
-            validate_bool_exp_keys(owner_kind, owner_name, match_exp)
+            validate_record_match_exp(
+              owner_kind, owner_name, record_name, match_exp, entity_map, relation_map,
+              entity_prop_maps, entity_rel_props, relation_prop_maps,
+            )
           }
         }
       }
@@ -1082,6 +1393,9 @@ fn validate_conditions(
   conds : Conditions,
   entity_map : Map[String, Entity],
   relation_map : Map[String, Relation],
+  entity_prop_maps : Map[String, Map[String, Property]],
+  entity_rel_props : Map[String, Map[String, String]],
+  relation_prop_maps : Map[String, Map[String, Property]],
 ) -> Unit raise SchemaError {
   match conds {
     Single(c) => {
@@ -1107,14 +1421,26 @@ fn validate_conditions(
         c.admission_snapshot,
         entity_map,
         relation_map,
+        entity_prop_maps,
+        entity_rel_props,
+        relation_prop_maps,
       )
     }
     And(l, r) | Or(l, r) => {
-      validate_conditions(interaction_name, l, entity_map, relation_map)
-      validate_conditions(interaction_name, r, entity_map, relation_map)
+      validate_conditions(
+        interaction_name, l, entity_map, relation_map, entity_prop_maps, entity_rel_props,
+        relation_prop_maps,
+      )
+      validate_conditions(
+        interaction_name, r, entity_map, relation_map, entity_prop_maps, entity_rel_props,
+        relation_prop_maps,
+      )
     }
     Not(inner) =>
-      validate_conditions(interaction_name, inner, entity_map, relation_map)
+      validate_conditions(
+        interaction_name, inner, entity_map, relation_map, entity_prop_maps, entity_rel_props,
+        relation_prop_maps,
+      )
   }
 }
 
@@ -1143,6 +1469,14 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
         kind="Entity",
         name=e.name,
         detail="entity cannot declare both filtered and merged specifications",
+      )
+    }
+    if e.computation is Some(_) &&
+      (e.filtered is Some(_) || e.merged is Some(_)) {
+      raise SchemaError::ConflictingDeclaration(
+        kind="Entity",
+        name=e.name,
+        detail="entity cannot declare both computation and filtered/merged specifications",
       )
     }
     let prop_map = validate_properties(
@@ -1249,6 +1583,7 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
 
   // 3. Index and validate relations
   let relation_map : Map[String, Relation] = Map([])
+  let relation_prop_maps : Map[String, Map[String, Property]] = Map([])
   let entity_rel_props : Map[String, Map[String, String]] = Map([])
   for r in schema.relations {
     assert_valid_identifier("Relation", r.name)
@@ -1260,6 +1595,14 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
         kind="Relation",
         name=r.name,
         detail="relation cannot declare both filtered and merged specifications",
+      )
+    }
+    if r.computation is Some(_) &&
+      (r.filtered is Some(_) || r.merged is Some(_)) {
+      raise SchemaError::ConflictingDeclaration(
+        kind="Relation",
+        name=r.name,
+        detail="relation cannot declare both computation and filtered/merged specifications",
       )
     }
     assert_valid_identifier("RelationSourceProperty", r.source_property)
@@ -1294,6 +1637,7 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
     )
     let _ = validate_unique_constraints(r.name, r.constraints, rel_prop_map)
     relation_map[r.name] = r
+    relation_prop_maps[r.name] = rel_prop_map
   }
 
   // 3b. Validate relation endpoint references, property collisions, filtered/merged relations
@@ -1399,7 +1743,17 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
               )
             }
         }
-        validate_bool_exp_keys("FilteredRelation", r.name, f.match_exp)
+        validate_record_match_exp(
+          "FilteredRelation",
+          r.name,
+          f.base_relation,
+          f.match_exp,
+          entity_map,
+          relation_map,
+          entity_prop_maps,
+          entity_rel_props,
+          relation_prop_maps,
+        )
       }
     }
 
@@ -1457,6 +1811,25 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
           custom_types,
         )
       }
+    }
+  }
+
+  // 3c. Validate FilteredEntity match_exp field references now that relation properties are indexed
+  for e in schema.entities {
+    match e.filtered {
+      None => ()
+      Some(f) =>
+        validate_record_match_exp(
+          "FilteredEntity",
+          e.name,
+          f.base_entity,
+          f.match_exp,
+          entity_map,
+          relation_map,
+          entity_prop_maps,
+          entity_rel_props,
+          relation_prop_maps,
+        )
     }
   }
 
@@ -1561,11 +1934,19 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
     match it.conditions {
       None => ()
       Some(conds) =>
-        validate_conditions(it.name, conds, entity_map, relation_map)
+        validate_conditions(
+          it.name,
+          conds,
+          entity_map,
+          relation_map,
+          entity_prop_maps,
+          entity_rel_props,
+          relation_prop_maps,
+        )
     }
     match it.data {
       None => ()
-      Some(ds) =>
+      Some(ds) => {
         if !entity_map.contains(ds.record_name) &&
           !relation_map.contains(ds.record_name) {
           raise SchemaError::UnknownReference(
@@ -1575,6 +1956,26 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
             ref_name=ds.record_name,
           )
         }
+        match ds.policy {
+          Some(pol) =>
+            match pol.match_exp {
+              Some(expr) =>
+                validate_record_match_exp(
+                  "InteractionDataPolicy",
+                  it.name,
+                  ds.record_name,
+                  expr,
+                  entity_map,
+                  relation_map,
+                  entity_prop_maps,
+                  entity_rel_props,
+                  relation_prop_maps,
+                )
+              None => ()
+            }
+          None => ()
+        }
+      }
     }
     validate_admission_snapshot(
       "Interaction",
@@ -1582,6 +1983,9 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
       it.admission_snapshot,
       entity_map,
       relation_map,
+      entity_prop_maps,
+      entity_rel_props,
+      relation_prop_maps,
     )
     match it.idempotency {
       Some(idem) if !is_valid_dotted_path(idem.key_path) =>
@@ -1639,7 +2043,9 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
           comp,
           entity_map,
           relation_map,
+          entity_prop_maps,
           entity_rel_props,
+          relation_prop_maps,
           dict_map,
         )
       None => ()
@@ -1653,7 +2059,9 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
             comp,
             entity_map,
             relation_map,
+            entity_prop_maps,
             entity_rel_props,
+            relation_prop_maps,
             dict_map,
           )
         None => ()
@@ -1669,7 +2077,9 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
           comp,
           entity_map,
           relation_map,
+          entity_prop_maps,
           entity_rel_props,
+          relation_prop_maps,
           dict_map,
         )
       None => ()
@@ -1683,7 +2093,9 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
             comp,
             entity_map,
             relation_map,
+            entity_prop_maps,
             entity_rel_props,
+            relation_prop_maps,
             dict_map,
           )
         None => ()
@@ -1699,7 +2111,9 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
           comp,
           entity_map,
           relation_map,
+          entity_prop_maps,
           entity_rel_props,
+          relation_prop_maps,
           dict_map,
         )
       None => ()

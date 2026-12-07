@@ -30,7 +30,13 @@ pub(all) struct DispatchResult {
 pub struct ConditionCheckContext {
   priv tx : &@driver.TransactionConn
   priv storage : @storage.ERStorage
+  priv current_ms : Int64
   interaction_ctx : InteractionContext
+}
+
+///|
+pub fn ConditionCheckContext::now_ms(self : ConditionCheckContext) -> Int64 {
+  self.current_ms
 }
 
 ///|
@@ -46,13 +52,56 @@ pub async fn ConditionCheckContext::find_records(
 }
 
 ///|
+pub async fn ConditionCheckContext::find_one(
+  self : ConditionCheckContext,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> @storage.Record? raise RuntimeError {
+  self.storage.find_one_in_tx(self.tx, entity_name, match_exp, query~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn ConditionCheckContext::find_relations(
+  self : ConditionCheckContext,
+  relation_name : String,
+  source_id~ : String? = None,
+  target_id~ : String? = None,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.storage.find_relations_in_tx(
+    self.tx,
+    relation_name,
+    source_id~,
+    target_id~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn ConditionCheckContext::get_global_value(
+  self : ConditionCheckContext,
+  key : String,
+) -> @driver.SqlValue? raise RuntimeError {
+  get_global_value_in_tx(self.tx, key)
+}
+
+///|
 /// Guarded transactional write context passed to interaction action handlers.
-/// Enforces `DerivedFieldGuard` on every fact mutation.
+/// Enforces `DerivedFieldGuard` on every fact and relation mutation.
 pub struct ActionWriteContext {
   priv tx : &@driver.TransactionConn
   priv storage : @storage.ERStorage
   priv derived_guard : DerivedFieldGuard
   priv events : Array[@storage.RecordMutationEvent]
+  priv current_ms : Int64
+}
+
+///|
+pub fn ActionWriteContext::now_ms(self : ActionWriteContext) -> Int64 {
+  self.current_ms
 }
 
 ///|
@@ -93,6 +142,46 @@ pub async fn ActionWriteContext::delete_fact(
 }
 
 ///|
+pub async fn ActionWriteContext::create_relation(
+  self : ActionWriteContext,
+  relation_name : String,
+  source_id : String,
+  target_id : String,
+  properties~ : Map[String, @driver.SqlValue] = Map([]),
+) -> @storage.Record raise RuntimeError {
+  self.derived_guard.check_relation_write(relation_name, properties)
+  self.storage.create_relation_in_tx(
+    self.tx,
+    relation_name,
+    source_id,
+    target_id,
+    self.events,
+    properties~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn ActionWriteContext::delete_relation(
+  self : ActionWriteContext,
+  relation_name : String,
+  source_id : String,
+  target_id : String,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.derived_guard.check_relation_delete(relation_name)
+  self.storage.delete_relation_in_tx(
+    self.tx,
+    relation_name,
+    source_id,
+    target_id,
+    self.events,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
 pub async fn ActionWriteContext::find_records(
   self : ActionWriteContext,
   entity_name : String,
@@ -105,29 +194,69 @@ pub async fn ActionWriteContext::find_records(
 }
 
 ///|
+pub async fn ActionWriteContext::find_one(
+  self : ActionWriteContext,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> @storage.Record? raise RuntimeError {
+  self.storage.find_one_in_tx(self.tx, entity_name, match_exp, query~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn ActionWriteContext::find_relations(
+  self : ActionWriteContext,
+  relation_name : String,
+  source_id~ : String? = None,
+  target_id~ : String? = None,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.storage.find_relations_in_tx(
+    self.tx,
+    relation_name,
+    source_id~,
+    target_id~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn ActionWriteContext::get_global_value(
+  self : ActionWriteContext,
+  key : String,
+) -> @driver.SqlValue? raise RuntimeError {
+  get_global_value_in_tx(self.tx, key)
+}
+
+///|
 /// Transactional interaction controller coordinating admission, fact writes,
-/// event persistence, and pluggable computation handles.
+/// event persistence, topological reactive scheduling, and lifecycle hooks.
 pub struct Controller {
   schema : @core.Schema
   storage : @storage.ERStorage
   derived_guard : DerivedFieldGuard
   priv driver : &@driver.DatabaseDriver
   priv clock : &Clock
+  priv registry : ComputationRegistry
+  priv mut scheduler : Scheduler?
+  priv mut scheduler_dirty : Bool
   priv condition_handlers : Map[String, async (ConditionCheckContext) -> Bool]
   priv action_handlers : Map[
     String,
     async (ActionWriteContext, InteractionContext) -> Unit,
   ]
-  priv computations : Array[&ComputationHandle]
   priv hooks : Array[&RuntimeHook]
 }
 
 ///|
-/// Constructs a new `Controller` bound to `schema` and `driver`.
+/// Constructs a new `Controller` bound to `schema`, `driver`, `clock`, and `registry`.
 pub fn Controller::new(
   schema : @core.Schema,
   driver : &@driver.DatabaseDriver,
   clock~ : &Clock = ManualClock::new(),
+  registry~ : ComputationRegistry = ComputationRegistry::new(),
 ) -> Controller {
   let storage = @storage.ERStorage::new(schema, driver.dialect())
   let derived_guard = DerivedFieldGuard::from_schema(schema)
@@ -137,9 +266,11 @@ pub fn Controller::new(
     derived_guard,
     driver,
     clock,
+    registry,
+    scheduler: None,
+    scheduler_dirty: true,
     condition_handlers: Map([]),
     action_handlers: Map([]),
-    computations: [],
     hooks: [],
   }
 }
@@ -167,7 +298,28 @@ pub fn Controller::register_computation(
   self : Controller,
   handle : &ComputationHandle,
 ) -> Unit {
-  self.computations.push(handle)
+  self.registry.register_handle(handle)
+  self.scheduler_dirty = true
+}
+
+///|
+pub fn Controller::register_computation_factory(
+  self : Controller,
+  kind_key : String,
+  factory : ComputationBuilder,
+) -> Unit {
+  self.registry.register_factory(kind_key, factory)
+  self.scheduler_dirty = true
+}
+
+///|
+pub fn Controller::register_custom_computation_factory(
+  self : Controller,
+  custom_name : String,
+  factory : ComputationBuilder,
+) -> Unit {
+  self.registry.register_custom_factory(custom_name, factory)
+  self.scheduler_dirty = true
 }
 
 ///|
@@ -179,18 +331,131 @@ pub fn Controller::register_hook(
 }
 
 ///|
+/// Returns the number of registered/resolved computation handles attached to this controller.
 pub fn Controller::computation_count(self : Controller) -> Int32 {
-  self.computations.length()
+  let handles = self.registry.resolve_schema_handles(self.schema) catch {
+    _ => self.registry.registered_handles()
+  }
+  handles.length()
 }
 
 ///|
-/// Initializes physical storage tables and invokes registered `RuntimeHook::on_setup` hooks.
+fn Controller::ensure_scheduler(
+  self : Controller,
+  strict~ : Bool = false,
+) -> Scheduler raise RuntimeError {
+  match self.scheduler {
+    Some(sched) if !self.scheduler_dirty && !strict => sched
+    _ => {
+      let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+      let sched = Scheduler::new(handles)
+      self.scheduler = Some(sched)
+      self.scheduler_dirty = false
+      sched
+    }
+  }
+}
+
+///|
+/// Builds and validates the acyclic `ComputationSourceMap` for this controller,
+/// raising `RuntimeError::CyclicComputationDependency` on any cycle.
+pub fn Controller::build_source_map(
+  self : Controller,
+  strict~ : Bool = false,
+) -> ComputationSourceMap raise RuntimeError {
+  let sched = self.ensure_scheduler(strict~)
+  sched.source_map
+}
+
+///|
+fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
+  match err {
+    RuntimeError::UnknownInteraction(x) => RuntimeError::UnknownInteraction(x)
+    RuntimeError::InvalidPayload(interaction~, detail~) =>
+      RuntimeError::InvalidPayload(interaction~, detail~)
+    RuntimeError::AdmissionDenied(interaction~, condition~, reason~) =>
+      RuntimeError::AdmissionDenied(interaction~, condition~, reason~)
+    RuntimeError::ActionFailed(interaction~, message~) =>
+      RuntimeError::ActionFailed(interaction~, message~)
+    RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
+      RuntimeError::DerivedFieldWriteForbidden(entity~, field~)
+    RuntimeError::CyclicComputationDependency(cycle) =>
+      RuntimeError::CyclicComputationDependency(cycle)
+    RuntimeError::DuplicateComputation(cid) =>
+      RuntimeError::DuplicateComputation(cid)
+    RuntimeError::Storage(e) => RuntimeError::Storage(e)
+    RuntimeError::Driver(e) => RuntimeError::Driver(e)
+    RuntimeError::ComputationFailed(computation~, message~) =>
+      RuntimeError::ComputationFailed(computation~, message~)
+    RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
+    @storage.StorageError::UnknownEntity(e) =>
+      RuntimeError::Storage(@storage.StorageError::UnknownEntity(e))
+    @storage.StorageError::UnknownProperty(entity~, property~) =>
+      RuntimeError::Storage(
+        @storage.StorageError::UnknownProperty(entity~, property~),
+      )
+    @storage.StorageError::UnknownRelation(owner~, relation~) =>
+      RuntimeError::Storage(
+        @storage.StorageError::UnknownRelation(owner~, relation~),
+      )
+    @storage.StorageError::RecordNotFound(entity~, id~) =>
+      RuntimeError::Storage(@storage.StorageError::RecordNotFound(entity~, id~))
+    @storage.StorageError::Driver(d) => RuntimeError::Driver(d)
+    @storage.StorageError::InvalidRecord(s) =>
+      RuntimeError::Storage(@storage.StorageError::InvalidRecord(s))
+    @storage.StorageError::InvalidQuery(s) =>
+      RuntimeError::Storage(@storage.StorageError::InvalidQuery(s))
+    @storage.StorageError::Unsupported(s) =>
+      RuntimeError::Storage(@storage.StorageError::Unsupported(s))
+    @driver.DriverError::ConnectionFailed(s) =>
+      RuntimeError::Driver(@driver.DriverError::ConnectionFailed(s))
+    @driver.DriverError::QueryFailed(sqlstate~, message~) =>
+      RuntimeError::Driver(
+        @driver.DriverError::QueryFailed(sqlstate~, message~),
+      )
+    @driver.DriverError::UniqueViolation(constraint~, message~) =>
+      RuntimeError::Driver(
+        @driver.DriverError::UniqueViolation(constraint~, message~),
+      )
+    @driver.DriverError::ForeignKeyViolation(message~) =>
+      RuntimeError::Driver(@driver.DriverError::ForeignKeyViolation(message~))
+    @driver.DriverError::NotNullViolation(column~, message~) =>
+      RuntimeError::Driver(
+        @driver.DriverError::NotNullViolation(column~, message~),
+      )
+    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
+      RuntimeError::Driver(
+        @driver.DriverError::RetryableConflict(sqlstate~, message~),
+      )
+    @driver.DriverError::TransactionCapability(s) =>
+      RuntimeError::Driver(@driver.DriverError::TransactionCapability(s))
+    @driver.DriverError::Closed =>
+      RuntimeError::Driver(@driver.DriverError::Closed)
+    @driver.DriverError::Unsupported(s) =>
+      RuntimeError::Driver(@driver.DriverError::Unsupported(s))
+    other =>
+      RuntimeError::ActionFailed(interaction=op_name, message=other.to_string())
+  }
+}
+
+///|
+/// Initializes physical storage tables, creates the transactional `_RealDictionary_`
+/// state table, invokes `RuntimeHook::on_setup` hooks, validates the acyclic
+/// `ComputationSourceMap`, and computes initial values for all registered computations.
 pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
   self.storage.setup(self.driver) catch {
     err => raise RuntimeError::Storage(err)
   }
+  setup_real_dictionary_table(self.driver)
   for hook in self.hooks {
     hook.on_setup(self.storage, self.driver)
+  }
+  let sched = self.ensure_scheduler()
+  let now_ms = self.clock.now_ms()
+  @driver.with_transaction(self.driver, async fn(tx) {
+    sched.initialize_all(self.storage, tx, now_ms, self.hooks)
+  }) catch {
+    err => raise lift_runtime_error("setup", err)
   }
 }
 
@@ -233,6 +498,15 @@ fn sql_value_equals_json(val : @driver.SqlValue?, expected : Json) -> Bool {
 }
 
 ///|
+fn sql_value_as_number(val : @driver.SqlValue?) -> Double? {
+  match val {
+    Some(@driver.SqlValue::Int(i)) => Some(i.to_double())
+    Some(@driver.SqlValue::Float(f)) => Some(f)
+    _ => None
+  }
+}
+
+///|
 fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool {
   match exp {
     @core.BoolExp::True => true
@@ -259,6 +533,57 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
       match atom.op {
         @core.MatchOp::Eq(expected) => sql_value_equals_json(actual, expected)
         @core.MatchOp::Ne(expected) => !sql_value_equals_json(actual, expected)
+        @core.MatchOp::Gt(Number(n, ..)) =>
+          match sql_value_as_number(actual) {
+            Some(v) => v > n
+            None => false
+          }
+        @core.MatchOp::Gte(Number(n, ..)) =>
+          match sql_value_as_number(actual) {
+            Some(v) => v >= n
+            None => false
+          }
+        @core.MatchOp::Lt(Number(n, ..)) =>
+          match sql_value_as_number(actual) {
+            Some(v) => v < n
+            None => false
+          }
+        @core.MatchOp::Lte(Number(n, ..)) =>
+          match sql_value_as_number(actual) {
+            Some(v) => v <= n
+            None => false
+          }
+        @core.MatchOp::In(items) => {
+          for item in items {
+            if sql_value_equals_json(actual, item) {
+              return true
+            }
+          }
+          false
+        }
+        @core.MatchOp::NotIn(items) => {
+          for item in items {
+            if sql_value_equals_json(actual, item) {
+              return false
+            }
+          }
+          true
+        }
+        @core.MatchOp::Contains(sub) =>
+          match actual {
+            Some(@driver.SqlValue::Text(s)) => s.contains(sub)
+            _ => false
+          }
+        @core.MatchOp::StartsWith(pre) =>
+          match actual {
+            Some(@driver.SqlValue::Text(s)) => s.has_prefix(pre)
+            _ => false
+          }
+        @core.MatchOp::EndsWith(suf) =>
+          match actual {
+            Some(@driver.SqlValue::Text(s)) => s.has_suffix(suf)
+            _ => false
+          }
         @core.MatchOp::IsNull =>
           match actual {
             None | Some(@driver.SqlValue::Null) => true
@@ -352,26 +677,39 @@ async fn Controller::evaluate_conditions(
 }
 
 ///|
-fn serialize_payload_summary(payload : Map[String, @driver.SqlValue]) -> String {
-  let parts : Array[String] = []
-  payload.each(fn(k, v) {
-    let vs = match v {
-      @driver.SqlValue::Null => "null"
-      @driver.SqlValue::Int(i) => i.to_string()
-      @driver.SqlValue::Float(f) => f.to_string()
-      @driver.SqlValue::Text(s) => "\"" + s + "\""
-      @driver.SqlValue::Bool(b) => if b { "true" } else { "false" }
-      @driver.SqlValue::Bytes(b) => "<bytes:" + b.length().to_string() + ">"
+fn sql_value_to_json(val : @driver.SqlValue) -> Json {
+  match val {
+    @driver.SqlValue::Null => Json::null()
+    @driver.SqlValue::Int(i) => Json::number(i.to_double())
+    @driver.SqlValue::Float(f) => Json::number(f)
+    @driver.SqlValue::Text(s) => Json::string(s)
+    @driver.SqlValue::Bool(b) => Json::boolean(b)
+    @driver.SqlValue::Bytes(b) => {
+      let arr : Array[Json] = []
+      for i = 0; i < b.length(); i = i + 1 {
+        arr.push(Json::number(b[i].to_int().to_double()))
+      }
+      Json::array(arr)
     }
-    parts.push("\"" + k + "\":" + vs)
-  })
-  "{" + parts.join(",") + "}"
+  }
+}
+
+///|
+/// Serializes an interaction payload map into RFC 8259 compliant JSON with full
+/// escaping of quotes, backslashes, control characters, and Unicode.
+pub fn serialize_payload_json(
+  payload : Map[String, @driver.SqlValue],
+) -> String {
+  let obj : Map[String, Json] = Map([])
+  payload.each(fn(k, v) { obj.set(k, sql_value_to_json(v)) })
+  Json::object(obj).stringify()
 }
 
 ///|
 /// Dispatches an interaction inside a single atomic database transaction:
 /// payload validation -> admission conditions -> `_InteractionEvent_` insert ->
-/// guarded action execution -> before_commit hooks -> commit (or full rollback on any error).
+/// guarded action execution -> topological `Scheduler` propagation ->
+/// `before_commit` hooks -> commit (or full rollback on any error) -> `after_commit` hooks.
 pub async fn Controller::dispatch(
   self : Controller,
   interaction_name : String,
@@ -382,6 +720,8 @@ pub async fn Controller::dispatch(
     None => raise RuntimeError::UnknownInteraction(interaction_name)
   }
   validate_payload(interaction, ctx)
+  let sched = self.ensure_scheduler()
+  let now_ms = self.clock.now_ms()
 
   let (event_id, events) : (String, Array[@storage.RecordMutationEvent]) = @driver.with_transaction(
     self.driver,
@@ -392,6 +732,7 @@ pub async fn Controller::dispatch(
           let check_ctx : ConditionCheckContext = {
             tx,
             storage: self.storage,
+            current_ms: now_ms,
             interaction_ctx: ctx,
           }
           let (admitted, failed_cond) = self.evaluate_conditions(
@@ -422,9 +763,9 @@ pub async fn Controller::dispatch(
       )
       event_data.set(
         "payload_json",
-        @driver.SqlValue::Text(serialize_payload_summary(ctx.payload)),
+        @driver.SqlValue::Text(serialize_payload_json(ctx.payload)),
       )
-      event_data.set("created_at", @driver.SqlValue::Int(self.clock.now_ms()))
+      event_data.set("created_at", @driver.SqlValue::Int(now_ms))
 
       let event_rec = self.storage.create_in_tx(
         tx,
@@ -446,11 +787,14 @@ pub async fn Controller::dispatch(
             storage: self.storage,
             derived_guard: self.derived_guard,
             events,
+            current_ms: now_ms,
           }
           action_fn(write_ctx, ctx)
         }
         None => ()
       }
+
+      sched.propagate(self.storage, tx, now_ms, events, self.hooks)
 
       for hook in self.hooks {
         hook.before_commit(tx, events)
@@ -458,56 +802,7 @@ pub async fn Controller::dispatch(
       (ev_id, events)
     },
   ) catch {
-    RuntimeError::UnknownInteraction(x) =>
-      raise RuntimeError::UnknownInteraction(x)
-    RuntimeError::InvalidPayload(interaction~, detail~) =>
-      raise RuntimeError::InvalidPayload(interaction~, detail~)
-    RuntimeError::AdmissionDenied(interaction~, condition~, reason~) =>
-      raise RuntimeError::AdmissionDenied(interaction~, condition~, reason~)
-    RuntimeError::ActionFailed(interaction~, message~) =>
-      raise RuntimeError::ActionFailed(interaction~, message~)
-    RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
-      raise RuntimeError::DerivedFieldWriteForbidden(entity~, field~)
-    RuntimeError::CyclicComputationDependency(cycle) =>
-      raise RuntimeError::CyclicComputationDependency(cycle)
-    RuntimeError::Storage(e) => raise RuntimeError::Storage(e)
-    RuntimeError::Driver(e) => raise RuntimeError::Driver(e)
-    RuntimeError::ComputationFailed(computation~, message~) =>
-      raise RuntimeError::ComputationFailed(computation~, message~)
-    RuntimeError::Unsupported(s) => raise RuntimeError::Unsupported(s)
-    @driver.DriverError::ConnectionFailed(s) =>
-      raise RuntimeError::Driver(@driver.DriverError::ConnectionFailed(s))
-    @driver.DriverError::QueryFailed(sqlstate~, message~) =>
-      raise RuntimeError::Driver(
-        @driver.DriverError::QueryFailed(sqlstate~, message~),
-      )
-    @driver.DriverError::UniqueViolation(constraint~, message~) =>
-      raise RuntimeError::Driver(
-        @driver.DriverError::UniqueViolation(constraint~, message~),
-      )
-    @driver.DriverError::ForeignKeyViolation(message~) =>
-      raise RuntimeError::Driver(
-        @driver.DriverError::ForeignKeyViolation(message~),
-      )
-    @driver.DriverError::NotNullViolation(column~, message~) =>
-      raise RuntimeError::Driver(
-        @driver.DriverError::NotNullViolation(column~, message~),
-      )
-    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
-      raise RuntimeError::Driver(
-        @driver.DriverError::RetryableConflict(sqlstate~, message~),
-      )
-    @driver.DriverError::TransactionCapability(s) =>
-      raise RuntimeError::Driver(@driver.DriverError::TransactionCapability(s))
-    @driver.DriverError::Closed =>
-      raise RuntimeError::Driver(@driver.DriverError::Closed)
-    @driver.DriverError::Unsupported(s) =>
-      raise RuntimeError::Driver(@driver.DriverError::Unsupported(s))
-    other =>
-      raise RuntimeError::ActionFailed(
-        interaction=interaction_name,
-        message=other.to_string(),
-      )
+    err => raise lift_runtime_error(interaction_name, err)
   }
 
   for hook in self.hooks {
@@ -517,40 +812,189 @@ pub async fn Controller::dispatch(
 }
 
 ///|
-/// Creates a fact record outside an interaction while strictly enforcing `DerivedFieldGuard`.
+/// Creates a fact record outside an interaction inside a single transaction while
+/// strictly enforcing `DerivedFieldGuard` and propagating reactive computations.
 pub async fn Controller::create_fact(
   self : Controller,
   entity_name : String,
   data : Map[String, @driver.SqlValue],
 ) -> @storage.Record raise RuntimeError {
   self.derived_guard.check_write(entity_name, data)
-  @driver.with_transaction(self.driver, async fn(tx) {
-    let events : Array[@storage.RecordMutationEvent] = []
-    self.storage.create_in_tx(tx, entity_name, data, events)
-  }) catch {
-    @storage.StorageError::UnknownEntity(e) =>
-      raise RuntimeError::Storage(@storage.StorageError::UnknownEntity(e))
-    @storage.StorageError::UnknownProperty(entity~, property~) =>
-      raise RuntimeError::Storage(
-        @storage.StorageError::UnknownProperty(entity~, property~),
-      )
-    @storage.StorageError::RecordNotFound(entity~, id~) =>
-      raise RuntimeError::Storage(
-        @storage.StorageError::RecordNotFound(entity~, id~),
-      )
-    @storage.StorageError::Driver(d) => raise RuntimeError::Driver(d)
-    @storage.StorageError::InvalidRecord(s) =>
-      raise RuntimeError::Storage(@storage.StorageError::InvalidRecord(s))
-    @storage.StorageError::InvalidQuery(s) =>
-      raise RuntimeError::Storage(@storage.StorageError::InvalidQuery(s))
-    @storage.StorageError::Unsupported(s) =>
-      raise RuntimeError::Storage(@storage.StorageError::Unsupported(s))
-    other =>
-      raise RuntimeError::ActionFailed(
-        interaction="create_fact",
-        message=other.to_string(),
-      )
+  let sched = self.ensure_scheduler()
+  let now_ms = self.clock.now_ms()
+  let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = @driver.with_transaction(
+    self.driver,
+    async fn(tx) {
+      let events : Array[@storage.RecordMutationEvent] = []
+      let rec = self.storage.create_in_tx(tx, entity_name, data, events) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+      sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+      for hook in self.hooks {
+        hook.before_commit(tx, events)
+      }
+      (rec, events)
+    },
+  ) catch {
+    err => raise lift_runtime_error("create_fact", err)
   }
+  let ev_id = match rec.id() {
+    Some(id) => id
+    None => ""
+  }
+  for hook in self.hooks {
+    hook.after_commit(ev_id, events)
+  }
+  rec
+}
+
+///|
+/// Updates fact records outside an interaction inside a single transaction while
+/// strictly enforcing `DerivedFieldGuard` and propagating reactive computations.
+pub async fn Controller::update_fact(
+  self : Controller,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  patch : Map[String, @driver.SqlValue],
+) -> Array[@storage.Record] raise RuntimeError {
+  self.derived_guard.check_write(entity_name, patch)
+  let sched = self.ensure_scheduler()
+  let now_ms = self.clock.now_ms()
+  let (updated, events) : (
+    Array[@storage.Record],
+    Array[@storage.RecordMutationEvent],
+  ) = @driver.with_transaction(self.driver, async fn(tx) {
+    let events : Array[@storage.RecordMutationEvent] = []
+    let updated = self.storage.update_in_tx(
+      tx, entity_name, match_exp, patch, events,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+    for hook in self.hooks {
+      hook.before_commit(tx, events)
+    }
+    (updated, events)
+  }) catch {
+    err => raise lift_runtime_error("update_fact", err)
+  }
+  for hook in self.hooks {
+    hook.after_commit("update_fact", events)
+  }
+  updated
+}
+
+///|
+/// Deletes fact records outside an interaction inside a single transaction while
+/// strictly enforcing `DerivedFieldGuard` and propagating reactive computations.
+pub async fn Controller::delete_fact(
+  self : Controller,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.derived_guard.check_delete(entity_name)
+  let sched = self.ensure_scheduler()
+  let now_ms = self.clock.now_ms()
+  let (deleted, events) : (
+    Array[@storage.Record],
+    Array[@storage.RecordMutationEvent],
+  ) = @driver.with_transaction(self.driver, async fn(tx) {
+    let events : Array[@storage.RecordMutationEvent] = []
+    let deleted = self.storage.delete_in_tx(tx, entity_name, match_exp, events) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+    for hook in self.hooks {
+      hook.before_commit(tx, events)
+    }
+    (deleted, events)
+  }) catch {
+    err => raise lift_runtime_error("delete_fact", err)
+  }
+  for hook in self.hooks {
+    hook.after_commit("delete_fact", events)
+  }
+  deleted
+}
+
+///|
+/// Creates a relation link outside an interaction while enforcing `DerivedFieldGuard`.
+pub async fn Controller::create_relation(
+  self : Controller,
+  relation_name : String,
+  source_id : String,
+  target_id : String,
+  properties~ : Map[String, @driver.SqlValue] = Map([]),
+) -> @storage.Record raise RuntimeError {
+  self.derived_guard.check_relation_write(relation_name, properties)
+  let sched = self.ensure_scheduler()
+  let now_ms = self.clock.now_ms()
+  let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = @driver.with_transaction(
+    self.driver,
+    async fn(tx) {
+      let events : Array[@storage.RecordMutationEvent] = []
+      let rec = self.storage.create_relation_in_tx(
+        tx,
+        relation_name,
+        source_id,
+        target_id,
+        events,
+        properties~,
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+      sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+      for hook in self.hooks {
+        hook.before_commit(tx, events)
+      }
+      (rec, events)
+    },
+  ) catch {
+    err => raise lift_runtime_error("create_relation", err)
+  }
+  let ev_id = match rec.id() {
+    Some(id) => id
+    None => ""
+  }
+  for hook in self.hooks {
+    hook.after_commit(ev_id, events)
+  }
+  rec
+}
+
+///|
+/// Deletes a relation link outside an interaction while enforcing `DerivedFieldGuard`.
+pub async fn Controller::delete_relation(
+  self : Controller,
+  relation_name : String,
+  source_id : String,
+  target_id : String,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.derived_guard.check_relation_delete(relation_name)
+  let sched = self.ensure_scheduler()
+  let now_ms = self.clock.now_ms()
+  let (deleted, events) : (
+    Array[@storage.Record],
+    Array[@storage.RecordMutationEvent],
+  ) = @driver.with_transaction(self.driver, async fn(tx) {
+    let events : Array[@storage.RecordMutationEvent] = []
+    let deleted = self.storage.delete_relation_in_tx(
+      tx, relation_name, source_id, target_id, events,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+    for hook in self.hooks {
+      hook.before_commit(tx, events)
+    }
+    (deleted, events)
+  }) catch {
+    err => raise lift_runtime_error("delete_relation", err)
+  }
+  for hook in self.hooks {
+    hook.after_commit("delete_relation", events)
+  }
+  deleted
 }
 
 ///|
@@ -564,4 +1008,44 @@ pub async fn Controller::find_records(
   self.storage.find(self.driver, entity_name, match_exp~, query~) catch {
     err => raise RuntimeError::Storage(err)
   }
+}
+
+///|
+/// Queries a single record from the controller's underlying `ERStorage`.
+pub async fn Controller::find_one(
+  self : Controller,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> @storage.Record? raise RuntimeError {
+  self.storage.find_one(self.driver, entity_name, match_exp, query~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Queries relation links from the controller's underlying `ERStorage`.
+pub async fn Controller::find_relations(
+  self : Controller,
+  relation_name : String,
+  source_id~ : String? = None,
+  target_id~ : String? = None,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.storage.find_relations(
+    self.driver,
+    relation_name,
+    source_id~,
+    target_id~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Reads a persisted global dictionary / global computation value from `_RealDictionary_`.
+pub async fn Controller::get_global_value(
+  self : Controller,
+  key : String,
+) -> @driver.SqlValue? raise RuntimeError {
+  get_global_value_with_driver(self.driver, key)
 }

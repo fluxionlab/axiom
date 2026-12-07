@@ -30,6 +30,7 @@ async test "CountHandle executes incremental delta without full table scan and S
       count_handle,
       ctx,
       create_event,
+      None,
       Some(@driver.SqlValue::Int(2L)),
     )
   })

@@ -416,3 +416,12 @@ pub impl DatabaseDriver for SqliteDriver with fn close(self) {
     c_sqlite_close(self.handle)
   }
 }
+
+///|
+extern "C" fn c_current_time_ms() -> Int64 = "axiom_current_time_ms"
+
+///|
+/// Returns the current wall-clock time in Unix Epoch milliseconds.
+pub fn current_time_ms() -> Int64 {
+  c_current_time_ms()
+}

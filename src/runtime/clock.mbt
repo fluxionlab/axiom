@@ -29,3 +29,19 @@ pub fn ManualClock::set(self : ManualClock, ms : Int64) -> Unit {
 pub impl Clock for ManualClock with fn now_ms(self) {
   self.current_ms
 }
+
+///|
+/// Wall-clock implementation backed by the platform epoch clock in `@driver`.
+pub struct SystemClock {
+  priv _marker : Unit
+}
+
+///|
+pub fn SystemClock::new() -> SystemClock {
+  { _marker: (), }
+}
+
+///|
+pub impl Clock for SystemClock with fn now_ms(_self) {
+  @driver.current_time_ms()
+}

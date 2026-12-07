@@ -1,5 +1,772 @@
 ///|
-async test "Controller dispatch commits atomically and rolls back on admission denial or action failure" {
+/// Helper mock DataBased computation handle supporting all 4 `IncrementalPlan`
+/// branches (`Incremental`, `FullRecompute`, `Skip`, `Async`) and all 4
+/// `ComputationOutput` variants (`Value`, `Skip`, `AsyncScheduled`, `FullRecomputeFallback`).
+priv struct MockFourBranchHandle {
+  handle_id : String
+  target_scope : @runtime.ComputationTarget
+  source_entity : String
+  mut incremental_calls : Int32
+  mut full_calls : Int32
+  mut skip_plans : Int32
+  mut async_plans : Int32
+  fail_on_title : String?
+}
+
+///|
+fn MockFourBranchHandle::new(
+  id : String,
+  target : @runtime.ComputationTarget,
+  source_entity : String,
+  fail_on_title~ : String? = None,
+) -> MockFourBranchHandle {
+  {
+    handle_id: id,
+    target_scope: target,
+    source_entity,
+    incremental_calls: 0,
+    full_calls: 0,
+    skip_plans: 0,
+    async_plans: 0,
+    fail_on_title,
+  }
+}
+
+///|
+fn event_title(ev : @storage.RecordMutationEvent) -> String {
+  match ev.record {
+    Some(rec) =>
+      match rec.get("title") {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ => ""
+      }
+    None => ""
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for MockFourBranchHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for MockFourBranchHandle with fn target(self) {
+  self.target_scope
+}
+
+///|
+impl @runtime.ComputationHandle for MockFourBranchHandle with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for MockFourBranchHandle with fn data_dep_sources(
+  self,
+) {
+  [self.source_entity]
+}
+
+///|
+impl @runtime.ComputationHandle for MockFourBranchHandle with fn event_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockFourBranchHandle with fn plan_incremental(
+  self,
+  event,
+) {
+  let title = event_title(event)
+  if title == "SKIP_ME" {
+    self.skip_plans = self.skip_plans + 1
+    return @runtime.IncrementalPlan::Skip("explicit mock skip")
+  }
+  if title == "FULL_ME" {
+    return @runtime.IncrementalPlan::FullRecompute("explicit mock full")
+  }
+  if title == "ASYNC_PLAN" {
+    self.async_plans = self.async_plans + 1
+    let payload : Map[String, Json] = Map([])
+    payload.set("kind", Json::string("plan_async"))
+    payload.set("record_id", Json::string(event.record_id))
+    return @runtime.IncrementalPlan::Async(Json::object(payload))
+  }
+  @runtime.IncrementalPlan::Incremental([], true)
+}
+
+///|
+impl @runtime.ComputationHandle for MockFourBranchHandle with fn resolve_target_ids(
+  self,
+  _ctx,
+  event,
+) {
+  match self.target_scope {
+    @runtime.ComputationTarget::Property(..) => [event.record_id]
+    _ => []
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for MockFourBranchHandle with fn compute_full(
+  self,
+  ctx,
+  _host_id,
+) {
+  self.full_calls = self.full_calls + 1
+  let rows = ctx.find_records(self.source_entity)
+  @runtime.ComputationOutput::Value(
+    @driver.SqlValue::Int(rows.length().to_int64() * 100L),
+  )
+}
+
+///|
+impl @runtime.ComputationHandle for MockFourBranchHandle with fn compute_incremental(
+  self,
+  _ctx,
+  event,
+  _host_id,
+  last_value,
+) {
+  self.incremental_calls = self.incremental_calls + 1
+  let title = event_title(event)
+  match self.fail_on_title {
+    Some(bad) if title == bad =>
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation=self.handle_id,
+        message="simulated computation failure on " + bad,
+      )
+    _ => ()
+  }
+  if title == "FALLBACK_ME" {
+    return @runtime.ComputationOutput::FullRecomputeFallback(
+      "requested fallback to full recompute",
+    )
+  }
+  if title == "ASYNC_OUT" {
+    let payload : Map[String, Json] = Map([])
+    payload.set("kind", Json::string("output_async"))
+    payload.set("record_id", Json::string(event.record_id))
+    return @runtime.ComputationOutput::AsyncScheduled(Json::object(payload))
+  }
+  if title == "SKIP_OUT" {
+    return @runtime.ComputationOutput::Skip
+  }
+  let base = match last_value {
+    Some(@driver.SqlValue::Int(v)) => v
+    _ => 0L
+  }
+  @runtime.ComputationOutput::Value(@driver.SqlValue::Int(base + 1L))
+}
+
+///|
+impl @runtime.ComputationHandle for MockFourBranchHandle with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _current_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+/// Minimal mock handle used to build arbitrary dependency topologies for Kahn sort / cycle tests.
+priv struct MockGraphNode {
+  handle_id : String
+  target_scope : @runtime.ComputationTarget
+  comp_kind : @runtime.ComputationKind
+  data_deps : Array[String]
+  event_deps : Array[String]
+  exec_log : Array[String]
+}
+
+///|
+fn MockGraphNode::new(
+  id : String,
+  target : @runtime.ComputationTarget,
+  kind~ : @runtime.ComputationKind = @runtime.ComputationKind::DataBased,
+  data_deps~ : Array[String] = [],
+  event_deps~ : Array[String] = [],
+  exec_log~ : Array[String] = [],
+) -> MockGraphNode {
+  {
+    handle_id: id,
+    target_scope: target,
+    comp_kind: kind,
+    data_deps,
+    event_deps,
+    exec_log,
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for MockGraphNode with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for MockGraphNode with fn target(self) {
+  self.target_scope
+}
+
+///|
+impl @runtime.ComputationHandle for MockGraphNode with fn kind(self) {
+  self.comp_kind
+}
+
+///|
+impl @runtime.ComputationHandle for MockGraphNode with fn data_dep_sources(self) {
+  self.data_deps
+}
+
+///|
+impl @runtime.ComputationHandle for MockGraphNode with fn event_dep_sources(
+  self,
+) {
+  self.event_deps
+}
+
+///|
+impl @runtime.ComputationHandle for MockGraphNode with fn plan_incremental(
+  _self,
+  _event,
+) {
+  @runtime.IncrementalPlan::FullRecompute("mock graph recompute")
+}
+
+///|
+impl @runtime.ComputationHandle for MockGraphNode with fn resolve_target_ids(
+  _self,
+  _ctx,
+  event,
+) {
+  if event.record_id.length() > 0 {
+    [event.record_id]
+  } else {
+    []
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for MockGraphNode with fn compute_full(
+  self,
+  _ctx,
+  _host_id,
+) {
+  self.exec_log.push(self.handle_id)
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for MockGraphNode with fn compute_incremental(
+  self,
+  _ctx,
+  _event,
+  _host_id,
+  _last_value,
+) {
+  self.exec_log.push(self.handle_id)
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for MockGraphNode with fn apply_event(
+  self,
+  _ctx,
+  _event,
+  _host_id,
+  _current_value,
+) {
+  self.exec_log.push(self.handle_id)
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+/// Mock EventBased stage state machine handle for multi-hop cascade test.
+priv struct MockStageHandle {
+  handle_id : String
+  exec_log : Array[String]
+}
+
+///|
+impl @runtime.ComputationHandle for MockStageHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for MockStageHandle with fn target(_self) {
+  @runtime.ComputationTarget::Property(entity="Post", property="stage")
+}
+
+///|
+impl @runtime.ComputationHandle for MockStageHandle with fn kind(_self) {
+  @runtime.ComputationKind::EventBased
+}
+
+///|
+impl @runtime.ComputationHandle for MockStageHandle with fn data_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockStageHandle with fn event_dep_sources(
+  _self,
+) {
+  [@core.interaction_event_entity_name]
+}
+
+///|
+impl @runtime.ComputationHandle for MockStageHandle with fn plan_incremental(
+  _self,
+  _event,
+) {
+  @runtime.IncrementalPlan::Skip("event-based")
+}
+
+///|
+impl @runtime.ComputationHandle for MockStageHandle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  event,
+) {
+  match event.record {
+    Some(rec) =>
+      match rec.get("interaction_name") {
+        Some(@driver.SqlValue::Text("PublishPost")) =>
+          match rec.get("payload_json") {
+            Some(@driver.SqlValue::Text(pj)) => {
+              let parsed = @json.parse(pj) catch { _ => return [] }
+              match parsed {
+                Object(obj) =>
+                  match obj.get("post_id") {
+                    Some(String(pid)) => [pid]
+                    _ => []
+                  }
+                _ => []
+              }
+            }
+            _ => []
+          }
+        _ => []
+      }
+    None => []
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for MockStageHandle with fn compute_full(
+  self,
+  _ctx,
+  _host_id,
+) {
+  self.exec_log.push("init:" + self.handle_id)
+  @runtime.ComputationOutput::Value(@driver.SqlValue::Text("draft"))
+}
+
+///|
+impl @runtime.ComputationHandle for MockStageHandle with fn compute_incremental(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _last_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for MockStageHandle with fn apply_event(
+  self,
+  _ctx,
+  _event,
+  _host_id,
+  current_value,
+) {
+  if current_value == Some(@driver.SqlValue::Text("draft")) {
+    self.exec_log.push("event:" + self.handle_id)
+    @runtime.ComputationOutput::Value(@driver.SqlValue::Text("published"))
+  } else {
+    @runtime.ComputationOutput::Skip
+  }
+}
+
+///|
+/// Mock DataBased property handle depending on `Post.stage` -> sets `Post.badge`.
+priv struct MockBadgeHandle {
+  handle_id : String
+  exec_log : Array[String]
+}
+
+///|
+impl @runtime.ComputationHandle for MockBadgeHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for MockBadgeHandle with fn target(_self) {
+  @runtime.ComputationTarget::Property(entity="Post", property="badge")
+}
+
+///|
+impl @runtime.ComputationHandle for MockBadgeHandle with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for MockBadgeHandle with fn data_dep_sources(
+  _self,
+) {
+  ["Post.stage"]
+}
+
+///|
+impl @runtime.ComputationHandle for MockBadgeHandle with fn event_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockBadgeHandle with fn plan_incremental(
+  _self,
+  _event,
+) {
+  @runtime.IncrementalPlan::FullRecompute("derive badge from stage")
+}
+
+///|
+impl @runtime.ComputationHandle for MockBadgeHandle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  event,
+) {
+  [event.record_id]
+}
+
+///|
+impl @runtime.ComputationHandle for MockBadgeHandle with fn compute_full(
+  self,
+  ctx,
+  host_id,
+) {
+  self.exec_log.push("full:" + self.handle_id)
+  match host_id {
+    Some(rid) => {
+      let row = ctx.find_one(
+        "Post",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+      )
+      let stage = match row {
+        Some(r) =>
+          match r.get("stage") {
+            Some(@driver.SqlValue::Text(s)) => s
+            _ => "draft"
+          }
+        None => "draft"
+      }
+      let badge = if stage == "published" {
+        "PUBLISHED_BADGE"
+      } else {
+        "DRAFT_BADGE"
+      }
+      @runtime.ComputationOutput::Value(@driver.SqlValue::Text(badge))
+    }
+    None => @runtime.ComputationOutput::Skip
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for MockBadgeHandle with fn compute_incremental(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _last_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for MockBadgeHandle with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _current_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+/// Mock DataBased Global handle counting published Posts.
+priv struct MockPublishedTotalHandle {
+  handle_id : String
+  exec_log : Array[String]
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn target(
+  _self,
+) {
+  @runtime.ComputationTarget::Global("published_total")
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn data_dep_sources(
+  _self,
+) {
+  ["Post"]
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn event_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn plan_incremental(
+  _self,
+  _event,
+) {
+  @runtime.IncrementalPlan::FullRecompute("recount published posts")
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _event,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn compute_full(
+  self,
+  ctx,
+  _host_id,
+) {
+  self.exec_log.push("full:" + self.handle_id)
+  let rows = ctx.find_records(
+    "Post",
+    match_exp=@storage.MatchExp::Eq(
+      "stage",
+      @driver.SqlValue::Text("published"),
+    ),
+  )
+  @runtime.ComputationOutput::Value(
+    @driver.SqlValue::Int(rows.length().to_int64()),
+  )
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn compute_incremental(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _last_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _current_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+/// Mock downstream Global handle depending on `global:published_total` -> computes `total * 10`.
+priv struct MockPublishedScoreHandle {
+  handle_id : String
+  exec_log : Array[String]
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn target(
+  _self,
+) {
+  @runtime.ComputationTarget::Global("published_score")
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn data_dep_sources(
+  _self,
+) {
+  ["global:published_total"]
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn event_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn plan_incremental(
+  _self,
+  _event,
+) {
+  @runtime.IncrementalPlan::FullRecompute("multiply published_total by 10")
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _event,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn compute_full(
+  self,
+  ctx,
+  _host_id,
+) {
+  self.exec_log.push("full:" + self.handle_id)
+  let total = match ctx.get_global_value("published_total") {
+    Some(@driver.SqlValue::Int(v)) => v
+    _ => 0L
+  }
+  @runtime.ComputationOutput::Value(@driver.SqlValue::Int(total * 10L))
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn compute_incremental(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _last_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _current_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+/// Mock `RuntimeHook` simulating `Q-06` transactional async task persistence and `Q-07` setup hooks.
+priv struct MockLifecycleHook {
+  events_log : Array[String]
+  async_payloads : Array[(String, Json)]
+  mut fail_before_commit : Bool
+}
+
+///|
+fn MockLifecycleHook::new() -> MockLifecycleHook {
+  { events_log: [], async_payloads: [], fail_before_commit: false, }
+}
+
+///|
+impl @runtime.RuntimeHook for MockLifecycleHook with fn on_setup(
+  self,
+  _storage,
+  driver,
+) {
+  self.events_log.push("on_setup")
+  let _ = driver.execute(
+    "CREATE TABLE IF NOT EXISTS \"_MockAsyncTasks_\" (\"id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"computation_id\" TEXT NOT NULL, \"payload_json\" TEXT NOT NULL, \"created_at\" INTEGER NOT NULL)",
+    [],
+  ) catch {
+    err => raise @runtime.RuntimeError::Driver(err)
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for MockLifecycleHook with fn before_commit(
+  self,
+  _tx,
+  mutations,
+) {
+  self.events_log.push("before_commit:" + mutations.length().to_string())
+  if self.fail_before_commit {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation="MockLifecycleHook",
+      message="simulated before_commit rejection",
+    )
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for MockLifecycleHook with fn after_commit(
+  self,
+  event_id,
+  mutations,
+) {
+  self.events_log.push(
+    "after_commit:" + event_id + ":" + mutations.length().to_string(),
+  )
+}
+
+///|
+impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
+  self,
+  ctx,
+  computation_id,
+  _target,
+  _host_id,
+  payload,
+) {
+  self.events_log.push("on_async_scheduled:" + computation_id)
+  self.async_payloads.push((computation_id, payload))
+  let _ = ctx.tx.execute(
+    "INSERT INTO \"_MockAsyncTasks_\" (\"computation_id\", \"payload_json\", \"created_at\") VALUES (?, ?, ?)",
+    [
+      @driver.SqlValue::Text(computation_id),
+      @driver.SqlValue::Text(payload.stringify()),
+      @driver.SqlValue::Int(ctx.now_ms),
+    ],
+  ) catch {
+    err => raise @runtime.RuntimeError::Driver(err)
+  }
+}
+
+///|
+async test "Controller dispatch commits atomically, escapes payload_json legally, and rolls back on denial or failure" {
   let post = @core.Entity::new("Post", properties=[
     @core.Property::string("title"),
     @core.Property::int(
@@ -32,8 +799,13 @@ async test "Controller dispatch commits atomically and rolls back on admission d
   let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
   let controller = @runtime.Controller::new(schema, driver, clock~)
 
+  // Verify SystemClock produces real epoch millis on both native and js
+  let sys_clock = @runtime.SystemClock::new()
+  assert_true(@runtime.Clock::now_ms(sys_clock) > 1700000000000L)
+
   controller.register_condition("allow_user", async fn(ctx) {
     let _ = ctx.find_records("Post")
+    assert_true(ctx.now_ms() >= 1700000000000L)
     match ctx.interaction_ctx.user_id {
       Some("banned") => false
       Some(_) => true
@@ -59,9 +831,12 @@ async test "Controller dispatch commits atomically and rolls back on admission d
 
   controller.setup()
 
-  // 1. Valid dispatch commits Post + _InteractionEvent_
+  // 1. Valid dispatch with quotes, backslashes, newlines, tabs, and Unicode -> legal JSON
+  let tricky_title = "He said \"hello\\world\"\nline2\t中文🚀"
   let p1 : Map[String, @driver.SqlValue] = Map([])
-  p1.set("title", @driver.SqlValue::Text("First Post"))
+  p1.set("title", @driver.SqlValue::Text(tricky_title))
+  p1.set("flag", @driver.SqlValue::Bool(true))
+  p1.set("count", @driver.SqlValue::Int(7L))
   let res = controller.dispatch(
     "CreatePost",
     @runtime.InteractionContext::new(user_id=Some("alice"), payload=p1),
@@ -69,10 +844,26 @@ async test "Controller dispatch commits atomically and rolls back on admission d
   assert_eq(res.interaction_name, "CreatePost")
   assert_eq(res.mutations.length(), 2)
   assert_eq(controller.find_records("Post").length(), 1)
+  let ev_rows = controller.find_records(@core.interaction_event_entity_name)
+  assert_eq(ev_rows.length(), 1)
   assert_eq(
-    controller.find_records(@core.interaction_event_entity_name).length(),
-    1,
+    ev_rows[0].get("created_at"),
+    Some(@driver.SqlValue::Int(1700000000000L)),
   )
+  match ev_rows[0].get("payload_json") {
+    Some(@driver.SqlValue::Text(raw_json)) => {
+      let parsed = @json.parse(raw_json)
+      match parsed {
+        Object(obj) => {
+          assert_eq(obj.get("title"), Some(Json::string(tricky_title)))
+          assert_eq(obj.get("flag"), Some(Json::boolean(true)))
+          assert_eq(obj.get("count"), Some(Json::number(7.0)))
+        }
+        _ => fail("expected JSON object for payload_json")
+      }
+    }
+    _ => fail("expected payload_json text on _InteractionEvent_")
+  }
 
   // 2. Admission denial rejects and leaves DB unchanged
   clock.advance(1000L)
@@ -116,22 +907,7 @@ async test "Controller dispatch commits atomically and rolls back on admission d
     1,
   )
 
-  // 4. Direct fact write to derived property is rejected
-  let bad_fact : Map[String, @driver.SqlValue] = Map([])
-  bad_fact.set("title", @driver.SqlValue::Text("Tampered"))
-  bad_fact.set("comment_count", @driver.SqlValue::Int(999L))
-  let mut saw_forbidden = false
-  try {
-    let _ = controller.create_fact("Post", bad_fact)
-  } catch {
-    @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
-      saw_forbidden = entity == "Post" && field == "comment_count"
-    _ => ()
-  }
-  assert_true(saw_forbidden)
-  assert_eq(controller.find_records("Post").length(), 1)
-
-  // 5. Missing required payload item and unknown interaction are cleanly rejected
+  // 4. Missing required payload item and unknown interaction are cleanly rejected
   let mut saw_invalid_payload = false
   try {
     let _ = controller.dispatch(
@@ -156,5 +932,827 @@ async test "Controller dispatch commits atomically and rolls back on admission d
     _ => ()
   }
   assert_true(saw_unknown_interaction)
+  driver.close()
+}
+
+///|
+async test "DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions" {
+  let post = @core.Entity::new("Post", properties=[
+    @core.Property::string("title"),
+    @core.Property::int(
+      "review_count",
+      computation=Some(
+        @core.ComputationSpec::Count(@core.CountSpec::new(record_name="Post")),
+      ),
+    ),
+  ])
+  let tag = @core.Entity::new("Tag", properties=[
+    @core.Property::string("label"),
+  ])
+  let audit = @core.Entity::new(
+    "AuditLog",
+    properties=[@core.Property::string("note")],
+    computation=Some(
+      @core.ComputationSpec::Transform({
+        track: @core.TransformTrack::DataTrack(record_name="Post", attribute_query=[
+          "title",
+        ]),
+        callback_name: "project_audit",
+        async_config: None,
+      }),
+    ),
+  )
+  let post_tags = @core.Relation::new(
+    name=Some("PostTags"),
+    source="Post",
+    source_property="tags",
+    target="Tag",
+    target_property="posts",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::int("weight"),
+      @core.Property::int(
+        "score",
+        computation=Some(
+          @core.ComputationSpec::Count(@core.CountSpec::new(record_name="Tag")),
+        ),
+      ),
+    ],
+  )
+  let featured_tags = @core.Relation::filtered(
+    name="FeaturedTags",
+    base_relation="PostTags",
+    source="Post",
+    source_property="featuredTags",
+    target="Tag",
+    target_property="featuredPosts",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::atom(
+      "weight",
+      @core.MatchOp::Gte(Json::number(5.0)),
+    ),
+  )
+  let tamper_update = @core.Interaction::new(
+    name="TamperAfterFact",
+    action=@core.Action::new("tamperAfterFact", kind=@core.ActionKind::Update),
+  )
+  let schema = @core.Schema::new(
+    entities=[post, tag, audit],
+    relations=[post_tags, featured_tags],
+    interactions=[tamper_update],
+  )
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let controller = @runtime.Controller::new(schema, driver)
+  controller.setup()
+
+  // Seed legitimate Post & Tag
+  let p_rec = controller.create_fact(
+    "Post",
+    Map([("title", @driver.SqlValue::Text("Legit"))]),
+  )
+  let t_rec = controller.create_fact(
+    "Tag",
+    Map([("label", @driver.SqlValue::Text("moonbit"))]),
+  )
+  let pid = p_rec.id().unwrap()
+  let tid = t_rec.id().unwrap()
+
+  // 1. Direct create_fact on derived property -> forbidden
+  let mut err1 = false
+  try {
+    let _ = controller.create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("Bad")),
+        ("review_count", @driver.SqlValue::Int(99L)),
+      ]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="Post",
+      field="review_count",
+    ) => err1 = true
+    _ => ()
+  }
+  assert_true(err1)
+
+  // 2. Direct update_fact on derived property -> forbidden
+  let mut err2 = false
+  try {
+    let _ = controller.update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+      Map([("review_count", @driver.SqlValue::Int(123L))]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="Post",
+      field="review_count",
+    ) => err2 = true
+    _ => ()
+  }
+  assert_true(err2)
+
+  // 3. Direct create_fact and delete_fact on derived entity -> forbidden
+  let mut err3a = false
+  try {
+    let _ = controller.create_fact(
+      "AuditLog",
+      Map([("note", @driver.SqlValue::Text("forged"))]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="AuditLog",
+      field="*",
+    ) => err3a = true
+    _ => ()
+  }
+  assert_true(err3a)
+
+  let mut err3b = false
+  try {
+    let _ = controller.delete_fact("AuditLog", @storage.MatchExp::All)
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="AuditLog",
+      field="*",
+    ) => err3b = true
+    _ => ()
+  }
+  assert_true(err3b)
+
+  // 4. Direct create_relation with derived relation property -> forbidden
+  let mut err4 = false
+  try {
+    let _ = controller.create_relation(
+      "PostTags",
+      pid,
+      tid,
+      properties=Map([("score", @driver.SqlValue::Int(10L))]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="PostTags",
+      field="score",
+    ) => err4 = true
+    _ => ()
+  }
+  assert_true(err4)
+
+  // 5. Direct create_relation and delete_relation on derived relation -> forbidden
+  let mut err5a = false
+  try {
+    let _ = controller.create_relation("FeaturedTags", pid, tid)
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="FeaturedTags",
+      field="*",
+    ) => err5a = true
+    _ => ()
+  }
+  assert_true(err5a)
+
+  let mut err5b = false
+  try {
+    let _ = controller.delete_relation("FeaturedTags", pid, tid)
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="FeaturedTags",
+      field="*",
+    ) => err5b = true
+    _ => ()
+  }
+  assert_true(err5b)
+
+  // 6. Action performing a valid fact insert followed by illegal derived field update rolls back EVERYTHING
+  controller.register_action("TamperAfterFact", async fn(write_ctx, _ictx) {
+    let _ = write_ctx.create_fact(
+      "Post",
+      Map([("title", @driver.SqlValue::Text("ShouldRollback"))]),
+    )
+    let _ = write_ctx.update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+      Map([("review_count", @driver.SqlValue::Int(555L))]),
+    )
+  })
+  let mut err6 = false
+  try {
+    let _ = controller.dispatch(
+      "TamperAfterFact",
+      @runtime.InteractionContext::new(user_id=Some("mallory")),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="Post",
+      field="review_count",
+    ) => err6 = true
+    _ => ()
+  }
+  assert_true(err6)
+  // Confirm both the earlier fact insert and _InteractionEvent_ rolled back
+  assert_eq(controller.find_records("Post").length(), 1)
+  assert_eq(
+    controller.find_records(@core.interaction_event_entity_name).length(),
+    0,
+  )
+
+  // 7. Legitimate fact relation link with non-derived property succeeds
+  let _ = controller.create_relation(
+    "PostTags",
+    pid,
+    tid,
+    properties=Map([("weight", @driver.SqlValue::Int(9L))]),
+  )
+  assert_eq(
+    controller.find_relations("PostTags", source_id=Some(pid)).length(),
+    1,
+  )
+  driver.close()
+}
+
+///|
+async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop DAG propagation in order" {
+  // 1. Direct 2-node Global cycle
+  let g_a = MockGraphNode::new(
+    "comp_a",
+    @runtime.ComputationTarget::Global("a"),
+    data_deps=["global:b"],
+  )
+  let g_b = MockGraphNode::new(
+    "comp_b",
+    @runtime.ComputationTarget::Global("b"),
+    data_deps=["global:a"],
+  )
+  let mut saw_2_cycle = false
+  try {
+    let _ = @runtime.ComputationSourceMap::build([g_a, g_b])
+  } catch {
+    @runtime.RuntimeError::CyclicComputationDependency(cycle) =>
+      saw_2_cycle = cycle.length() >= 3 &&
+        cycle.contains("comp_a") &&
+        cycle.contains("comp_b")
+    _ => ()
+  }
+  assert_true(saw_2_cycle)
+
+  // 2. 3-node Property cycle (Order.subtotal -> Order.tax -> Order.total -> Order.subtotal)
+  let p_a = MockGraphNode::new(
+    "order_subtotal",
+    @runtime.ComputationTarget::Property(entity="Order", property="subtotal"),
+    data_deps=["Order.total"],
+  )
+  let p_b = MockGraphNode::new(
+    "order_tax",
+    @runtime.ComputationTarget::Property(entity="Order", property="tax"),
+    data_deps=["Order.subtotal"],
+  )
+  let p_c = MockGraphNode::new(
+    "order_total",
+    @runtime.ComputationTarget::Property(entity="Order", property="total"),
+    data_deps=["Order.tax"],
+  )
+  let mut saw_3_cycle = false
+  try {
+    let _ = @runtime.ComputationSourceMap::build([p_a, p_b, p_c])
+  } catch {
+    @runtime.RuntimeError::CyclicComputationDependency(cycle) =>
+      saw_3_cycle = cycle.length() >= 4
+    _ => ()
+  }
+  assert_true(saw_3_cycle)
+
+  // 3. Self-cycle on Global and Property
+  let self_g = MockGraphNode::new(
+    "self_global",
+    @runtime.ComputationTarget::Global("x"),
+    data_deps=["global:x"],
+  )
+  let mut saw_self_g = false
+  try {
+    let _ = @runtime.ComputationSourceMap::build([self_g])
+  } catch {
+    @runtime.RuntimeError::CyclicComputationDependency(_) => saw_self_g = true
+    _ => ()
+  }
+  assert_true(saw_self_g)
+
+  let self_p = MockGraphNode::new(
+    "self_prop",
+    @runtime.ComputationTarget::Property(entity="Order", property="score"),
+    data_deps=["Order.score"],
+  )
+  let mut saw_self_p = false
+  try {
+    let _ = @runtime.ComputationSourceMap::build([self_p])
+  } catch {
+    @runtime.RuntimeError::CyclicComputationDependency(_) => saw_self_p = true
+    _ => ()
+  }
+  assert_true(saw_self_p)
+
+  // 4. Cross-entity mutual cycle (User.p depends on Post, Post.u depends on User)
+  let cross_u = MockGraphNode::new(
+    "user_p",
+    @runtime.ComputationTarget::Property(entity="User", property="p"),
+    data_deps=["Post"],
+  )
+  let cross_p = MockGraphNode::new(
+    "post_u",
+    @runtime.ComputationTarget::Property(entity="Post", property="u"),
+    data_deps=["User"],
+  )
+  let mut saw_cross_cycle = false
+  try {
+    let _ = @runtime.ComputationSourceMap::build([cross_u, cross_p])
+  } catch {
+    @runtime.RuntimeError::CyclicComputationDependency(_) =>
+      saw_cross_cycle = true
+    _ => ()
+  }
+  assert_true(saw_cross_cycle)
+
+  // 5. Duplicate computation ID rejected
+  let dup1 = MockGraphNode::new(
+    "dup_id",
+    @runtime.ComputationTarget::Global("d1"),
+  )
+  let dup2 = MockGraphNode::new(
+    "dup_id",
+    @runtime.ComputationTarget::Global("d2"),
+  )
+  let mut saw_dup = false
+  try {
+    let _ = @runtime.ComputationSourceMap::build([dup1, dup2])
+  } catch {
+    @runtime.RuntimeError::DuplicateComputation("dup_id") => saw_dup = true
+    _ => ()
+  }
+  assert_true(saw_dup)
+
+  // 6. Controller::setup rejects cyclic computations fail-fast
+  let dummy_schema = @core.Schema::new(entities=[
+    @core.Entity::new("Post", properties=[@core.Property::string("title")]),
+  ])
+  let cyc_driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let cyc_ctrl = @runtime.Controller::new(dummy_schema, cyc_driver)
+  cyc_ctrl.register_computation(g_a)
+  cyc_ctrl.register_computation(g_b)
+  let mut saw_setup_cycle = false
+  cyc_ctrl.setup() catch {
+    @runtime.RuntimeError::CyclicComputationDependency(_) =>
+      saw_setup_cycle = true
+    _ => ()
+  }
+  assert_true(saw_setup_cycle)
+  cyc_driver.close()
+
+  // 7. End-to-end 4-hop DAG propagation registered in REVERSE order:
+  //    EventBased Post.stage -> Post.badge -> Global(published_total) -> Global(published_score)
+  let stage_sm = @core.ComputationSpec::StateMachine(
+    @core.StateMachineSpec::new(
+      states=[
+        @core.StateNodeSpec::new("draft"),
+        @core.StateNodeSpec::new("published"),
+      ],
+      initial_state="draft",
+      transfers=[
+        @core.StateTransferSpec::new(
+          current="draft",
+          next="published",
+          trigger_record=@core.interaction_event_entity_name,
+          target_id_path="payload.post_id",
+        ),
+      ],
+    ),
+  )
+  let badge_spec = @core.ComputationSpec::Custom({
+    name: "post_badge",
+    data_deps: [
+      @core.DataDepSpec::new(
+        "stage",
+        @core.DataDepKind::PropertyDep(property_path="stage"),
+      ),
+    ],
+    event_deps: [],
+    attribute_query: ["stage"],
+    use_last_value: false,
+    async_config: None,
+    config: None,
+  })
+  let post_entity = @core.Entity::new("Post", properties=[
+    @core.Property::string("title"),
+    @core.Property::string("stage", computation=Some(stage_sm)),
+    @core.Property::string("badge", computation=Some(badge_spec)),
+  ])
+  let create_post = @core.Interaction::new(
+    name="CreatePost",
+    action=@core.Action::new("createPost", kind=@core.ActionKind::Create),
+  )
+  let publish_post = @core.Interaction::new(
+    name="PublishPost",
+    action=@core.Action::new("publishPost", kind=@core.ActionKind::Update),
+  )
+  let schema = @core.Schema::new(entities=[post_entity], interactions=[
+    create_post, publish_post,
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let controller = @runtime.Controller::new(schema, driver)
+
+  let exec_log : Array[String] = []
+  let h_score : MockPublishedScoreHandle = {
+    handle_id: "published_score",
+    exec_log,
+  }
+  let h_total : MockPublishedTotalHandle = {
+    handle_id: "published_total",
+    exec_log,
+  }
+  let h_badge : MockBadgeHandle = { handle_id: "post_badge", exec_log, }
+  let h_stage : MockStageHandle = { handle_id: "post_stage", exec_log, }
+  // Register deliberately in REVERSE topological order
+  controller.register_computation(h_score)
+  controller.register_computation(h_total)
+  controller.register_computation(h_badge)
+  controller.register_computation(h_stage)
+
+  let source_map = controller.build_source_map()
+  assert_eq(source_map.topo_order_ids(), [
+    "post_stage", "post_badge", "published_total", "published_score",
+  ])
+
+  controller.register_action("CreatePost", async fn(write_ctx, ictx) {
+    let title = match ictx.payload.get("title") {
+      Some(v) => v
+      None => @driver.SqlValue::Text("Untitled")
+    }
+    let _ = write_ctx.create_fact("Post", Map([("title", title)]))
+  })
+
+  controller.setup()
+  assert_eq(
+    controller.get_global_value("published_total"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    controller.get_global_value("published_score"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+
+  // Dispatch CreatePost -> Post.stage initializes to "draft", Post.badge to "DRAFT_BADGE"
+  let _ = controller.dispatch(
+    "CreatePost",
+    @runtime.InteractionContext::new(
+      user_id=Some("alice"),
+      payload=Map([("title", @driver.SqlValue::Text("Hello DAG"))]),
+    ),
+  )
+  let posts = controller.find_records("Post")
+  assert_eq(posts.length(), 1)
+  let pid = posts[0].id().unwrap()
+  assert_eq(posts[0].get("stage"), Some(@driver.SqlValue::Text("draft")))
+  assert_eq(posts[0].get("badge"), Some(@driver.SqlValue::Text("DRAFT_BADGE")))
+  assert_eq(
+    controller.get_global_value("published_total"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    controller.get_global_value("published_score"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+
+  // Dispatch PublishPost -> 4-hop cascade in ONE transaction!
+  exec_log.clear()
+  let _ = controller.dispatch(
+    "PublishPost",
+    @runtime.InteractionContext::new(
+      user_id=Some("alice"),
+      payload=Map([("post_id", @driver.SqlValue::Text(pid))]),
+    ),
+  )
+  let updated = controller.find_one(
+    "Post",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+  )
+  assert_eq(
+    updated.unwrap().get("stage"),
+    Some(@driver.SqlValue::Text("published")),
+  )
+  assert_eq(
+    updated.unwrap().get("badge"),
+    Some(@driver.SqlValue::Text("PUBLISHED_BADGE")),
+  )
+  assert_eq(
+    controller.get_global_value("published_total"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    controller.get_global_value("published_score"),
+    Some(@driver.SqlValue::Int(10L)),
+  )
+  assert_eq(exec_log, [
+    "event:post_stage", "full:post_badge", "full:published_total", "full:published_score",
+  ])
+
+  // Re-running setup() is idempotent and preserves computed values
+  controller.setup()
+  assert_eq(
+    controller.get_global_value("published_total"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    controller.get_global_value("published_score"),
+    Some(@driver.SqlValue::Int(10L)),
+  )
+
+  // Direct delete_fact propagates reactive updates downstream through Scheduler
+  let deleted = controller.delete_fact(
+    "Post",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+  )
+  assert_eq(deleted.length(), 1)
+  assert_eq(
+    controller.get_global_value("published_total"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    controller.get_global_value("published_score"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  driver.close()
+}
+
+///|
+async test "plan_incremental 4 branches, ComputationOutput 4 variants, ComputationRegistry, and RuntimeHook lifecycle" {
+  let post = @core.Entity::new("Post", properties=[
+    @core.Property::string("title"),
+  ])
+  let dict = @core.RealDictionary::new(
+    "post_metric",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Custom({
+        name: "four_branch_metric",
+        data_deps: [
+          @core.DataDepSpec::new(
+            "posts",
+            @core.DataDepKind::RecordDep(
+              record_name="Post",
+              attribute_query=["title"],
+              match_exp=None,
+            ),
+          ),
+        ],
+        event_deps: [],
+        attribute_query: [],
+        use_last_value: true,
+        async_config: Some(
+          @core.AsyncConfig::new(task_record_name="_AsyncMetric_"),
+        ),
+        config: None,
+      }),
+    ),
+  )
+  let add_post = @core.Interaction::new(
+    name="AddPost",
+    action=@core.Action::new("addPost", kind=@core.ActionKind::Create),
+  )
+  let schema = @core.Schema::new(entities=[post], dictionaries=[dict], interactions=[
+    add_post,
+  ])
+
+  // Verify ComputationRegistry strict rejection when factory is missing
+  let empty_reg = @runtime.ComputationRegistry::new()
+  let mut saw_missing_factory = false
+  try {
+    let _ = empty_reg.resolve_schema_handles(schema, strict=true)
+  } catch {
+    @runtime.RuntimeError::Unsupported(_) => saw_missing_factory = true
+    _ => ()
+  }
+  assert_true(saw_missing_factory)
+
+  // Register custom factory in ComputationRegistry and verify resolution
+  let shared_handle = MockFourBranchHandle::new(
+    "global:post_metric",
+    @runtime.ComputationTarget::Global("post_metric"),
+    "Post",
+    fail_on_title=Some("FAIL_COMP"),
+  )
+  let registry = @runtime.ComputationRegistry::new()
+  registry.register_custom_factory("four_branch_metric", fn(
+    _id,
+    _target,
+    _spec,
+  ) {
+    (shared_handle : &@runtime.ComputationHandle)
+  })
+  assert_eq(registry.resolve_schema_handles(schema, strict=true).length(), 1)
+
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let clock = @runtime.ManualClock::new(initial_ms=5000L)
+  let controller = @runtime.Controller::new(schema, driver, clock~, registry~)
+  let hook = MockLifecycleHook::new()
+  controller.register_hook(hook)
+
+  controller.register_action("AddPost", async fn(write_ctx, ictx) {
+    let title = match ictx.payload.get("title") {
+      Some(v) => v
+      None => @driver.SqlValue::Text("")
+    }
+    let _ = write_ctx.create_fact("Post", Map([("title", title)]))
+  })
+
+  controller.setup()
+  assert_eq(hook.events_log, ["on_setup"])
+  assert_eq(shared_handle.full_calls, 1)
+  assert_eq(
+    controller.get_global_value("post_metric"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+
+  // Branch 1: IncrementalPlan::Incremental -> ComputationOutput::Value (0 + 1 = 1)
+  hook.events_log.clear()
+  let r1 = controller.dispatch(
+    "AddPost",
+    @runtime.InteractionContext::new(
+      payload=Map([("title", @driver.SqlValue::Text("INC_ME"))]),
+    ),
+  )
+  assert_eq(shared_handle.incremental_calls, 1)
+  assert_eq(shared_handle.full_calls, 1)
+  assert_eq(
+    controller.get_global_value("post_metric"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(hook.events_log, [
+    "before_commit:3",
+    "after_commit:" + r1.event_id + ":3",
+  ])
+
+  // Branch 2: IncrementalPlan::Skip -> neither compute_incremental nor compute_full called
+  let _ = controller.dispatch(
+    "AddPost",
+    @runtime.InteractionContext::new(
+      payload=Map([("title", @driver.SqlValue::Text("SKIP_ME"))]),
+    ),
+  )
+  assert_eq(shared_handle.skip_plans, 1)
+  assert_eq(shared_handle.incremental_calls, 1)
+  assert_eq(shared_handle.full_calls, 1)
+  assert_eq(
+    controller.get_global_value("post_metric"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  // Branch 3: IncrementalPlan::FullRecompute -> compute_full called (3 rows * 100 = 300)
+  let _ = controller.dispatch(
+    "AddPost",
+    @runtime.InteractionContext::new(
+      payload=Map([("title", @driver.SqlValue::Text("FULL_ME"))]),
+    ),
+  )
+  assert_eq(shared_handle.incremental_calls, 1)
+  assert_eq(shared_handle.full_calls, 2)
+  assert_eq(
+    controller.get_global_value("post_metric"),
+    Some(@driver.SqlValue::Int(300L)),
+  )
+
+  // Branch 4: IncrementalPlan::Incremental -> ComputationOutput::FullRecomputeFallback -> compute_full (4 * 100 = 400)
+  let _ = controller.dispatch(
+    "AddPost",
+    @runtime.InteractionContext::new(
+      payload=Map([("title", @driver.SqlValue::Text("FALLBACK_ME"))]),
+    ),
+  )
+  assert_eq(shared_handle.incremental_calls, 2)
+  assert_eq(shared_handle.full_calls, 3)
+  assert_eq(
+    controller.get_global_value("post_metric"),
+    Some(@driver.SqlValue::Int(400L)),
+  )
+
+  // Branch 5: IncrementalPlan::Async -> calls RuntimeHook::on_async_scheduled inside tx, preserves metric 400
+  clock.advance(250L)
+  hook.events_log.clear()
+  let r5 = controller.dispatch(
+    "AddPost",
+    @runtime.InteractionContext::new(
+      payload=Map([("title", @driver.SqlValue::Text("ASYNC_PLAN"))]),
+    ),
+  )
+  assert_eq(shared_handle.async_plans, 1)
+  assert_eq(shared_handle.incremental_calls, 2)
+  assert_eq(
+    controller.get_global_value("post_metric"),
+    Some(@driver.SqlValue::Int(400L)),
+  )
+  assert_eq(hook.events_log, [
+    "on_async_scheduled:global:post_metric",
+    "before_commit:2",
+    "after_commit:" + r5.event_id + ":2",
+  ])
+  let tasks_after_plan = driver.query(
+    "SELECT \"computation_id\", \"created_at\" FROM \"_MockAsyncTasks_\"",
+    [],
+  )
+  assert_eq(tasks_after_plan.length(), 1)
+  assert_eq(
+    tasks_after_plan[0].get("created_at"),
+    Some(@driver.SqlValue::Int(5250L)),
+  )
+
+  // Branch 6: ComputationOutput::AsyncScheduled -> calls RuntimeHook::on_async_scheduled inside tx
+  hook.events_log.clear()
+  let r6 = controller.dispatch(
+    "AddPost",
+    @runtime.InteractionContext::new(
+      payload=Map([("title", @driver.SqlValue::Text("ASYNC_OUT"))]),
+    ),
+  )
+  assert_eq(hook.events_log, [
+    "on_async_scheduled:global:post_metric",
+    "before_commit:2",
+    "after_commit:" + r6.event_id + ":2",
+  ])
+  assert_eq(driver.query("SELECT * FROM \"_MockAsyncTasks_\"", []).length(), 2)
+
+  // Branch 7: ComputationOutput::Skip preserves metric 400
+  let _ = controller.dispatch(
+    "AddPost",
+    @runtime.InteractionContext::new(
+      payload=Map([("title", @driver.SqlValue::Text("SKIP_OUT"))]),
+    ),
+  )
+  assert_eq(
+    controller.get_global_value("post_metric"),
+    Some(@driver.SqlValue::Int(400L)),
+  )
+
+  // Rollback 1: before_commit hook fails -> Post, _InteractionEvent_, AND _MockAsyncTasks_ roll back; after_commit NOT called!
+  let posts_before_rb1 = controller.find_records("Post").length()
+  let events_before_rb1 = controller
+    .find_records(@core.interaction_event_entity_name)
+    .length()
+  hook.events_log.clear()
+  hook.fail_before_commit = true
+  let mut saw_hook_fail = false
+  try {
+    let _ = controller.dispatch(
+      "AddPost",
+      @runtime.InteractionContext::new(
+        payload=Map([("title", @driver.SqlValue::Text("ASYNC_PLAN"))]),
+      ),
+    )
+  } catch {
+    @runtime.RuntimeError::ComputationFailed(
+      computation="MockLifecycleHook",
+      ..
+    ) => saw_hook_fail = true
+    _ => ()
+  }
+  assert_true(saw_hook_fail)
+  assert_eq(controller.find_records("Post").length(), posts_before_rb1)
+  assert_eq(
+    controller.find_records(@core.interaction_event_entity_name).length(),
+    events_before_rb1,
+  )
+  assert_eq(driver.query("SELECT * FROM \"_MockAsyncTasks_\"", []).length(), 2)
+  // Verify after_commit was NEVER called on rollback
+  for entry in hook.events_log {
+    assert_false(entry.has_prefix("after_commit"))
+  }
+
+  // Rollback 2: computation throws mid-dispatch -> Post, _InteractionEvent_, and metric all roll back; after_commit NOT called!
+  hook.fail_before_commit = false
+  hook.events_log.clear()
+  let mut saw_comp_fail = false
+  try {
+    let _ = controller.dispatch(
+      "AddPost",
+      @runtime.InteractionContext::new(
+        payload=Map([("title", @driver.SqlValue::Text("FAIL_COMP"))]),
+      ),
+    )
+  } catch {
+    @runtime.RuntimeError::ComputationFailed(
+      computation="global:post_metric",
+      ..
+    ) => saw_comp_fail = true
+    _ => ()
+  }
+  assert_true(saw_comp_fail)
+  assert_eq(controller.find_records("Post").length(), posts_before_rb1)
+  assert_eq(
+    controller.find_records(@core.interaction_event_entity_name).length(),
+    events_before_rb1,
+  )
+  assert_eq(
+    controller.get_global_value("post_metric"),
+    Some(@driver.SqlValue::Int(400L)),
+  )
+  assert_eq(hook.events_log, [])
+
   driver.close()
 }

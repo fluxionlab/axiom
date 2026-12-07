@@ -10,6 +10,11 @@ import {
 }
 
 // Values
+pub fn computation_spec_kind_key(@core.ComputationSpec) -> String
+
+pub let real_dictionary_table_name : String
+
+pub fn serialize_payload_json(Map[String, @driver.SqlValue]) -> String
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -20,6 +25,7 @@ pub(all) suberror RuntimeError {
   ActionFailed(interaction~ : String, message~ : String)
   DerivedFieldWriteForbidden(entity~ : String, field~ : String)
   CyclicComputationDependency(Array[String])
+  DuplicateComputation(String)
   Storage(@storage.StorageError)
   Driver(@driver.DriverError)
   ComputationFailed(computation~ : String, message~ : String)
@@ -31,8 +37,14 @@ pub struct ActionWriteContext {
   // private fields
 }
 pub async fn ActionWriteContext::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub async fn ActionWriteContext::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub async fn ActionWriteContext::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+pub async fn ActionWriteContext::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+pub async fn ActionWriteContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
 pub async fn ActionWriteContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn ActionWriteContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+pub async fn ActionWriteContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub fn ActionWriteContext::now_ms(Self) -> Int64
 pub async fn ActionWriteContext::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
 
 pub(all) struct ComputationContext {
@@ -40,11 +52,25 @@ pub(all) struct ComputationContext {
   tx : &@driver.TransactionConn
   now_ms : Int64
 }
+pub async fn ComputationContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn ComputationContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn ComputationContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+pub async fn ComputationContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ComputationKind {
   DataBased
   EventBased
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ComputationNode {
+  node_id : NodeId
+  computation_id : String
+  target : ComputationTarget
+  kind : ComputationKind
+  data_dep_sources : Array[String]
+  event_dep_sources : Array[String]
 }
 
 #derive(Eq, @debug.Debug)
@@ -55,6 +81,36 @@ pub(all) enum ComputationOutput {
   FullRecomputeFallback(String)
 }
 
+pub struct ComputationRegistry {
+  // private fields
+}
+pub fn ComputationRegistry::build_handle(Self, String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
+pub fn ComputationRegistry::has_factory(Self, @core.ComputationSpec) -> Bool
+pub fn ComputationRegistry::new() -> Self
+pub fn ComputationRegistry::register_custom_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+pub fn ComputationRegistry::register_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+pub fn ComputationRegistry::register_handle(Self, &ComputationHandle) -> Unit
+pub fn ComputationRegistry::registered_handles(Self) -> Array[&ComputationHandle]
+pub fn ComputationRegistry::resolve_schema_handles(Self, @core.Schema, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ComputationSourceMap {
+  nodes : Array[ComputationNode]
+  node_index : Map[String, Int32]
+  edges : Array[Array[Int32]]
+  reverse_edges : Array[Array[Int32]]
+  topo_order : Array[Int32]
+  topo_rank : Array[Int32]
+  data_source_subscribers : Map[String, Array[Int32]]
+  event_source_subscribers : Map[String, Array[Int32]]
+}
+pub fn ComputationSourceMap::build(Array[&ComputationHandle]) -> Self raise RuntimeError
+pub fn ComputationSourceMap::find_node(Self, String) -> ComputationNode?
+pub fn ComputationSourceMap::node_count(Self) -> Int32
+pub fn ComputationSourceMap::subscribers_for_data_source(Self, String) -> Array[Int32]
+pub fn ComputationSourceMap::subscribers_for_event_source(Self, String) -> Array[Int32]
+pub fn ComputationSourceMap::topo_order_ids(Self) -> Array[String]
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ComputationTarget {
   Global(String)
@@ -62,12 +118,17 @@ pub(all) enum ComputationTarget {
   Property(entity~ : String, property~ : String)
   Relation(String)
 }
+pub fn ComputationTarget::source_key(Self) -> String
 
 pub struct ConditionCheckContext {
   interaction_ctx : InteractionContext
   // private fields
 }
+pub async fn ConditionCheckContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
 pub async fn ConditionCheckContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn ConditionCheckContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+pub async fn ConditionCheckContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub fn ConditionCheckContext::now_ms(Self) -> Int64
 
 pub struct Controller {
   schema : @core.Schema
@@ -75,25 +136,38 @@ pub struct Controller {
   derived_guard : DerivedFieldGuard
   // private fields
 }
+pub fn Controller::build_source_map(Self, strict? : Bool) -> ComputationSourceMap raise RuntimeError
 pub fn Controller::computation_count(Self) -> Int32
 pub async fn Controller::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub async fn Controller::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub async fn Controller::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+pub async fn Controller::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
+pub async fn Controller::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
 pub async fn Controller::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
-pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock) -> Self
+pub async fn Controller::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+pub async fn Controller::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry) -> Self
 pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit
 pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
+pub fn Controller::register_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_condition(Self, String, async (ConditionCheckContext) -> Bool) -> Unit
+pub fn Controller::register_custom_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
 pub async fn Controller::setup(Self) -> Unit raise RuntimeError
+pub async fn Controller::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
 
 pub struct DerivedFieldGuard {
   // private fields
 }
 pub fn DerivedFieldGuard::check_delete(Self, String) -> Unit raise RuntimeError
+pub fn DerivedFieldGuard::check_relation_delete(Self, String) -> Unit raise RuntimeError
+pub fn DerivedFieldGuard::check_relation_write(Self, String, Map[String, @driver.SqlValue]) -> Unit raise RuntimeError
 pub fn DerivedFieldGuard::check_write(Self, String, Map[String, @driver.SqlValue]) -> Unit raise RuntimeError
 pub fn DerivedFieldGuard::from_schema(@core.Schema) -> Self
 pub fn DerivedFieldGuard::is_derived_entity(Self, String) -> Bool
 pub fn DerivedFieldGuard::is_derived_field(Self, String, String) -> Bool
+pub fn DerivedFieldGuard::is_derived_relation(Self, String) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DispatchResult {
@@ -126,7 +200,27 @@ pub fn ManualClock::new(initial_ms? : Int64) -> Self
 pub fn ManualClock::set(Self, Int64) -> Unit
 pub impl Clock for ManualClock
 
+#derive(Eq, @debug.Debug)
+pub(all) struct NodeId {
+  index : Int32
+}
+
+pub struct Scheduler {
+  source_map : ComputationSourceMap
+  // private fields
+}
+pub async fn Scheduler::initialize_all(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+pub fn Scheduler::new(Array[&ComputationHandle]) -> Self raise RuntimeError
+pub async fn Scheduler::propagate(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+
+pub struct SystemClock {
+  // private fields
+}
+pub fn SystemClock::new() -> Self
+pub impl Clock for SystemClock
+
 // Type aliases
+pub type ComputationBuilder = (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
 
 // Traits
 pub(open) trait Clock {
@@ -140,14 +234,15 @@ pub(open) trait ComputationHandle {
   fn data_dep_sources(Self) -> Array[String]
   fn event_dep_sources(Self) -> Array[String]
   fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
+  async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
   async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError
-  async fn compute_incremental(Self, ComputationContext, @storage.RecordMutationEvent, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
-  async fn apply_event(Self, ComputationContext, @storage.RecordMutationEvent) -> ComputationOutput raise RuntimeError
+  async fn compute_incremental(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
+  async fn apply_event(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
 }
 
 pub(open) trait RuntimeHook {
   async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
   async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
   async fn after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
-  async fn on_async_scheduled(Self, String, @json.Json) -> Unit raise RuntimeError
+  async fn on_async_scheduled(Self, ComputationContext, String, ComputationTarget, String?, @json.Json) -> Unit raise RuntimeError
 }

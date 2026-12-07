@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn current_time_ms() -> Int64
+
 pub fn open_postgres_placeholder(String) -> &DatabaseDriver raise DriverError
 
 pub async fn[T] with_transaction(&DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T

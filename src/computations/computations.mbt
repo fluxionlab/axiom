@@ -121,6 +121,23 @@ pub impl @runtime.ComputationHandle for CountHandle with fn plan_incremental(
 }
 
 ///|
+pub impl @runtime.ComputationHandle for CountHandle with fn resolve_target_ids(
+  self,
+  _ctx,
+  event,
+) {
+  match self.target_scope {
+    @runtime.ComputationTarget::Property(entity~, ..) =>
+      if event.record_name == entity && event.record_id.length() > 0 {
+        [event.record_id]
+      } else {
+        []
+      }
+    _ => []
+  }
+}
+
+///|
 pub impl @runtime.ComputationHandle for CountHandle with fn compute_full(
   self,
   ctx,
@@ -140,6 +157,7 @@ pub impl @runtime.ComputationHandle for CountHandle with fn compute_incremental(
   self,
   _ctx,
   event,
+  _host_id,
   last_value,
 ) {
   let base = match last_value {
@@ -164,6 +182,8 @@ pub impl @runtime.ComputationHandle for CountHandle with fn apply_event(
   self,
   _ctx,
   _event,
+  _host_id,
+  _current_value,
 ) {
   self.trace.record_skip()
   @runtime.ComputationOutput::Skip
@@ -236,6 +256,15 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn plan_incremen
 }
 
 ///|
+pub impl @runtime.ComputationHandle for StateMachineHandle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _event,
+) {
+  []
+}
+
+///|
 pub impl @runtime.ComputationHandle for StateMachineHandle with fn compute_full(
   self,
   _ctx,
@@ -252,6 +281,7 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn compute_incre
   self,
   _ctx,
   _event,
+  _host_id,
   _last_value,
 ) {
   self.trace.record_skip()
@@ -263,6 +293,8 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn apply_event(
   self,
   _ctx,
   event,
+  _host_id,
+  _current_value,
 ) {
   for tr in self.spec.transfers {
     if tr.trigger_record == event.record_name &&

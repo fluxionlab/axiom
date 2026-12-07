@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 
 typedef struct {
   int (*open_v2)(const char *, sqlite3 **, int, const char *);
@@ -411,4 +412,13 @@ MOONBIT_FFI_EXPORT
 int64_t axiom_sqlite_last_insert_rowid(axiom_sqlite_db_t *h) {
   if (!h || !h->db || !g_sqlite_api.loaded) return 0;
   return (int64_t)g_sqlite_api.last_insert_rowid(h->db);
+}
+
+MOONBIT_FFI_EXPORT
+int64_t axiom_current_time_ms(void) {
+  struct timeval tv;
+  if (gettimeofday(&tv, NULL) != 0) {
+    return 0;
+  }
+  return ((int64_t)tv.tv_sec) * 1000LL + ((int64_t)tv.tv_usec) / 1000LL;
 }

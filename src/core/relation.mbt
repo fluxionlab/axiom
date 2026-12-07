@@ -174,3 +174,11 @@ pub fn Relation::merged(
     merged=Some(MergedRelationSpec::new(input_relations~, common_properties~)),
   )
 }
+
+///|
+/// Returns true if this relation is derived (computed, filtered, or merged).
+pub fn Relation::is_derived(self : Relation) -> Bool {
+  self.computation is Some(_) ||
+  self.filtered is Some(_) ||
+  self.merged is Some(_)
+}

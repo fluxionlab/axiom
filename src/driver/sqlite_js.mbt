@@ -513,3 +513,13 @@ pub impl DatabaseDriver for SqliteDriver with fn close(self) {
     js_sqlite_close(self.handle)
   }
 }
+
+///|
+extern "js" fn js_current_time_ms() -> Double =
+  #| () => Date.now()
+
+///|
+/// Returns the current wall-clock time in Unix Epoch milliseconds.
+pub fn current_time_ms() -> Int64 {
+  js_current_time_ms().to_int64()
+}

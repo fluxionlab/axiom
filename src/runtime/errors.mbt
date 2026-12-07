@@ -8,6 +8,7 @@ pub(all) suberror RuntimeError {
   ActionFailed(interaction~ : String, message~ : String)
   DerivedFieldWriteForbidden(entity~ : String, field~ : String)
   CyclicComputationDependency(Array[String])
+  DuplicateComputation(String)
   Storage(@storage.StorageError)
   Driver(@driver.DriverError)
   ComputationFailed(computation~ : String, message~ : String)

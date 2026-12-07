@@ -945,3 +945,219 @@ test "rejects malformed StateMachine, ScopedSequence, AsyncConfig, and unsafe Bo
   })
   assert_true(e5 is Some(@core.SchemaError::InvalidIdentifier(..)))
 }
+
+///|
+test "rejects computation combined with filtered/merged and unknown nested match_exp fields" {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+  let post = @core.Entity::new("Post", properties=[
+    @core.Property::string("title"),
+    @core.Property::string("status"),
+  ])
+  let rel = @core.Relation::new(
+    name=Some("UserPosts"),
+    source="User",
+    source_property="posts",
+    target="Post",
+    target_property="author",
+    cardinality=@core.Cardinality::OneToMany,
+  )
+
+  // 1. Entity cannot declare both computation and filtered
+  let comp_and_filtered = @core.Entity::new(
+    "BadEntity",
+    computation=Some(
+      @core.ComputationSpec::Transform({
+        track: @core.TransformTrack::DataTrack(record_name="Post", attribute_query=[
+          "title",
+        ]),
+        callback_name: "project",
+        async_config: None,
+      }),
+    ),
+    filtered=Some(
+      @core.FilteredEntitySpec::new(
+        base_entity="Post",
+        match_exp=@core.BoolExp::atom("status", @core.MatchOp::IsNotNull),
+      ),
+    ),
+  )
+  let err1 = capture_schema_error(() => {
+    @core.Schema::new(entities=[post, comp_and_filtered])
+  })
+  assert_true(
+    err1 is Some(@core.SchemaError::ConflictingDeclaration(kind="Entity", ..)),
+  )
+
+  // 2. Relation cannot declare both computation and merged
+  let comp_and_merged_rel = @core.Relation::new(
+    name=Some("BadRel"),
+    source="User",
+    source_property="badPosts",
+    target="Post",
+    target_property="badAuthor",
+    cardinality=@core.Cardinality::OneToMany,
+    computation=Some(
+      @core.ComputationSpec::Transform({
+        track: @core.TransformTrack::DataTrack(record_name="Post", attribute_query=[
+          "title",
+        ]),
+        callback_name: "derive_rel",
+        async_config: None,
+      }),
+    ),
+    merged=Some(@core.MergedRelationSpec::new(input_relations=["UserPosts"])),
+  )
+  let err2 = capture_schema_error(() => {
+    @core.Schema::new(entities=[user, post], relations=[
+      rel, comp_and_merged_rel,
+    ])
+  })
+  assert_true(
+    err2 is Some(@core.SchemaError::ConflictingDeclaration(kind="Relation", ..)),
+  )
+
+  // 3. FilteredEntity match_exp referencing unknown property rejected
+  let bad_filtered_field = @core.Entity::filtered(
+    "GhostFieldView",
+    base_entity="Post",
+    match_exp=@core.BoolExp::atom("nonexistent", @core.MatchOp::IsNotNull),
+  )
+  let err3 = capture_schema_error(() => {
+    @core.Schema::new(entities=[user, post, bad_filtered_field], relations=[rel])
+  })
+  assert_true(
+    err3
+    is Some(
+      @core.SchemaError::UnknownReference(
+        owner_kind="FilteredEntity",
+        ref_name="Post.nonexistent",
+        ..
+      ),
+    ),
+  )
+
+  // 4. Nested match_exp in CountSpec / DataDepKind::RecordDep / Interaction.data.policy / MatchLock rejected
+  let bad_count_match = @core.RealDictionary::new(
+    "badCount",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Count(
+        @core.CountSpec::new(
+          record_name="Post",
+          match_exp=Some(
+            @core.BoolExp::atom(
+              "ghost_col",
+              @core.MatchOp::Eq(Json::string("x")),
+            ),
+          ),
+        ),
+      ),
+    ),
+  )
+  let err4 = capture_schema_error(() => {
+    @core.Schema::new(entities=[post], dictionaries=[bad_count_match])
+  })
+  assert_true(
+    err4
+    is Some(
+      @core.SchemaError::UnknownReference(
+        owner_kind="Count",
+        ref_name="Post.ghost_col",
+        ..
+      ),
+    ),
+  )
+
+  let bad_dep_match = @core.RealDictionary::new(
+    "badDep",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Custom({
+        name: "c_dep",
+        data_deps: [
+          @core.DataDepSpec::new(
+            "posts",
+            @core.DataDepKind::RecordDep(
+              record_name="Post",
+              attribute_query=["title"],
+              match_exp=Some(
+                @core.BoolExp::atom("no_such_field", @core.MatchOp::IsNull),
+              ),
+            ),
+          ),
+        ],
+        event_deps: [],
+        attribute_query: [],
+        use_last_value: false,
+        async_config: None,
+        config: None,
+      }),
+    ),
+  )
+  let err5 = capture_schema_error(() => {
+    @core.Schema::new(entities=[post], dictionaries=[bad_dep_match])
+  })
+  assert_true(
+    err5
+    is Some(
+      @core.SchemaError::UnknownReference(
+        owner_kind="DataDepSpec",
+        ref_name="Post.no_such_field",
+        ..
+      ),
+    ),
+  )
+
+  let bad_lock_interaction = @core.Interaction::new(
+    name="LockPost",
+    action=@core.Action::new("lock", kind=@core.ActionKind::Update),
+    admission_snapshot=Some(
+      @core.AdmissionSnapshot::new([
+        @core.AdmissionLockMode::MatchLock(
+          record_name="Post",
+          match_exp=@core.BoolExp::atom(
+            "missing_lock_col",
+            @core.MatchOp::IsNotNull,
+          ),
+          attribute_query=["status"],
+        ),
+      ]),
+    ),
+  )
+  let err6 = capture_schema_error(() => {
+    @core.Schema::new(entities=[post], interactions=[bad_lock_interaction])
+  })
+  assert_true(
+    err6
+    is Some(
+      @core.SchemaError::UnknownReference(
+        owner_kind="Interaction",
+        ref_name="Post.missing_lock_col",
+        ..
+      ),
+    ),
+  )
+
+  // 5. Valid dotted relation path in match_exp & derived_relations helper
+  let valid_filtered = @core.Entity::filtered(
+    "AuthoredPosts",
+    base_entity="Post",
+    match_exp=@core.BoolExp::atom("author.name", @core.MatchOp::IsNotNull),
+  )
+  let filtered_rel = @core.Relation::filtered(
+    name="FeaturedUserPosts",
+    base_relation="UserPosts",
+    source="User",
+    source_property="featuredPosts",
+    target="Post",
+    target_property="featuredAuthor",
+    cardinality=@core.Cardinality::OneToMany,
+    match_exp=@core.BoolExp::atom("id", @core.MatchOp::IsNotNull),
+  )
+  let ok_schema = @core.Schema::new(entities=[user, post, valid_filtered], relations=[
+    rel, filtered_rel,
+  ])
+  assert_eq(ok_schema.derived_relations(), ["FeaturedUserPosts"])
+}

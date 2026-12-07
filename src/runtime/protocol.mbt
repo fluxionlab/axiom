@@ -1,5 +1,9 @@
 ///|
 /// Execution plan returned by a data-based computation's `plan_incremental` hook.
+/// - `Incremental(dep_keys, needs_last_value)`: execute incremental path with selected deps.
+/// - `FullRecompute(reason)`: skip incremental and invoke `compute_full`.
+/// - `Skip(reason)`: ignore mutation event without reading or writing state.
+/// - `Async(payload)`: defer execution to an asynchronous task queue via `RuntimeHook::on_async_scheduled`.
 #derive(Eq, Debug)
 pub(all) enum IncrementalPlan {
   Incremental(Array[String], Bool)
@@ -27,6 +31,17 @@ pub(all) enum ComputationTarget {
 }
 
 ///|
+/// Canonical dependency key produced by this computation target.
+pub fn ComputationTarget::source_key(self : ComputationTarget) -> String {
+  match self {
+    Global(name) => "global:" + name
+    Entity(name) => "entity:" + name
+    Property(entity~, property~) => "property:" + entity + "." + property
+    Relation(name) => "relation:" + name
+  }
+}
+
+///|
 /// Result emitted by a computation invocation.
 #derive(Eq, Debug)
 pub(all) enum ComputationOutput {
@@ -37,7 +52,7 @@ pub(all) enum ComputationOutput {
 }
 
 ///|
-/// Transactional execution context passed to computation handles.
+/// Transactional execution context passed to computation handles and async schedule hooks.
 pub(all) struct ComputationContext {
   storage : @storage.ERStorage
   tx : &@driver.TransactionConn
@@ -45,7 +60,61 @@ pub(all) struct ComputationContext {
 }
 
 ///|
-/// Pluggable computation handle protocol implemented by `src/computations` and `Q-06` async tasks.
+/// Reads a persisted global dictionary / global computation value inside the active transaction.
+pub async fn ComputationContext::get_global_value(
+  self : ComputationContext,
+  key : String,
+) -> @driver.SqlValue? raise RuntimeError {
+  get_global_value_in_tx(self.tx, key)
+}
+
+///|
+/// Queries entity records inside the active transaction.
+pub async fn ComputationContext::find_records(
+  self : ComputationContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.storage.find_in_tx(self.tx, entity_name, match_exp~, query~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Queries a single entity record inside the active transaction.
+pub async fn ComputationContext::find_one(
+  self : ComputationContext,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> @storage.Record? raise RuntimeError {
+  self.storage.find_one_in_tx(self.tx, entity_name, match_exp, query~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Queries relation links inside the active transaction.
+pub async fn ComputationContext::find_relations(
+  self : ComputationContext,
+  relation_name : String,
+  source_id~ : String? = None,
+  target_id~ : String? = None,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.storage.find_relations_in_tx(
+    self.tx,
+    relation_name,
+    source_id~,
+    target_id~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Pluggable computation handle protocol implemented by `src/computations` (`Q-04`)
+/// and cross-transaction asynchronous computation adapters (`Q-06`).
 pub(open) trait ComputationHandle {
   fn id(Self) -> String
   fn target(Self) -> ComputationTarget
@@ -53,14 +122,239 @@ pub(open) trait ComputationHandle {
   fn data_dep_sources(Self) -> Array[String]
   fn event_dep_sources(Self) -> Array[String]
   fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
+  async fn resolve_target_ids(
+    Self,
+    ComputationContext,
+    @storage.RecordMutationEvent,
+  ) -> Array[String] raise RuntimeError
   async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError
   async fn compute_incremental(
     Self,
     ComputationContext,
     @storage.RecordMutationEvent,
+    String?,
     @driver.SqlValue?,
   ) -> ComputationOutput raise RuntimeError
-  async fn apply_event(Self, ComputationContext, @storage.RecordMutationEvent) -> ComputationOutput raise RuntimeError
+  async fn apply_event(
+    Self,
+    ComputationContext,
+    @storage.RecordMutationEvent,
+    String?,
+    @driver.SqlValue?,
+  ) -> ComputationOutput raise RuntimeError
+}
+
+///|
+/// Factory closure constructing a `&ComputationHandle` from a declarative `@core.ComputationSpec`.
+pub type ComputationBuilder = (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
+
+///|
+/// Canonical operator kind key for a declarative `@core.ComputationSpec`.
+pub fn computation_spec_kind_key(spec : @core.ComputationSpec) -> String {
+  match spec {
+    @core.ComputationSpec::Count(_) => "Count"
+    @core.ComputationSpec::Summation(_) => "Summation"
+    @core.ComputationSpec::WeightedSummation(_) => "WeightedSummation"
+    @core.ComputationSpec::Average(_) => "Average"
+    @core.ComputationSpec::Every(_) => "Every"
+    @core.ComputationSpec::Any(_) => "Any"
+    @core.ComputationSpec::Transform(_) => "Transform"
+    @core.ComputationSpec::StateMachine(_) => "StateMachine"
+    @core.ComputationSpec::RealTime(_) => "RealTime"
+    @core.ComputationSpec::ScopedSequence(_) => "ScopedSequence"
+    @core.ComputationSpec::RealDictionary(_) => "RealDictionary"
+    @core.ComputationSpec::Custom(_) => "Custom"
+  }
+}
+
+///|
+/// Pluggable per-controller registry mapping declarative `@core.ComputationSpec`
+/// operators to concrete `&ComputationHandle` factories plus directly registered handles.
+pub struct ComputationRegistry {
+  priv factories : Map[String, ComputationBuilder]
+  priv custom_factories : Map[String, ComputationBuilder]
+  priv handles : Array[&ComputationHandle]
+}
+
+///|
+pub fn ComputationRegistry::new() -> ComputationRegistry {
+  { factories: Map([]), custom_factories: Map([]), handles: [], }
+}
+
+///|
+/// Registers a factory builder for an operator kind (e.g. `"Count"`, `"StateMachine"`).
+pub fn ComputationRegistry::register_factory(
+  self : ComputationRegistry,
+  kind_key : String,
+  factory : ComputationBuilder,
+) -> Unit {
+  self.factories.set(kind_key, factory)
+}
+
+///|
+/// Registers a factory builder for a named `@core.ComputationSpec::Custom` operator.
+pub fn ComputationRegistry::register_custom_factory(
+  self : ComputationRegistry,
+  custom_name : String,
+  factory : ComputationBuilder,
+) -> Unit {
+  self.custom_factories.set(custom_name, factory)
+}
+
+///|
+/// Directly registers a pre-constructed computation handle instance.
+pub fn ComputationRegistry::register_handle(
+  self : ComputationRegistry,
+  handle : &ComputationHandle,
+) -> Unit {
+  self.handles.push(handle)
+}
+
+///|
+/// Returns true if a factory is registered for the given `ComputationSpec`.
+pub fn ComputationRegistry::has_factory(
+  self : ComputationRegistry,
+  spec : @core.ComputationSpec,
+) -> Bool {
+  match spec {
+    @core.ComputationSpec::Custom(cc) =>
+      self.custom_factories.contains(cc.name) ||
+      self.factories.contains("Custom")
+    _ => self.factories.contains(computation_spec_kind_key(spec))
+  }
+}
+
+///|
+/// Builds a `&ComputationHandle` for `spec` via the registered factory,
+/// or raises `RuntimeError::Unsupported` if no factory is registered.
+pub fn ComputationRegistry::build_handle(
+  self : ComputationRegistry,
+  id : String,
+  target : ComputationTarget,
+  spec : @core.ComputationSpec,
+) -> &ComputationHandle raise RuntimeError {
+  match spec {
+    @core.ComputationSpec::Custom(cc) =>
+      match self.custom_factories.get(cc.name) {
+        Some(factory) => factory(id, target, spec)
+        None =>
+          match self.factories.get("Custom") {
+            Some(factory) => factory(id, target, spec)
+            None =>
+              raise RuntimeError::Unsupported(
+                "no custom computation factory registered for '" +
+                cc.name +
+                "' (id=" +
+                id +
+                ")",
+              )
+          }
+      }
+    _ => {
+      let kind_key = computation_spec_kind_key(spec)
+      match self.factories.get(kind_key) {
+        Some(factory) => factory(id, target, spec)
+        None =>
+          raise RuntimeError::Unsupported(
+            "no computation factory registered for operator '" +
+            kind_key +
+            "' (id=" +
+            id +
+            ")",
+          )
+      }
+    }
+  }
+}
+
+///|
+/// Returns a copy of directly registered handles.
+pub fn ComputationRegistry::registered_handles(
+  self : ComputationRegistry,
+) -> Array[&ComputationHandle] {
+  self.handles.copy()
+}
+
+///|
+/// Resolves all handles for `schema`: combines directly registered handles with
+/// schema-declared computations built via registered factories (direct handles take
+/// precedence when targeting the same `ComputationTarget`). When `strict=true`,
+/// any schema-declared computation lacking both a direct handle and a factory raises
+/// `RuntimeError::Unsupported`.
+pub fn ComputationRegistry::resolve_schema_handles(
+  self : ComputationRegistry,
+  schema : @core.Schema,
+  strict~ : Bool = false,
+) -> Array[&ComputationHandle] raise RuntimeError {
+  let out : Array[&ComputationHandle] = []
+  let covered_targets : Map[String, Bool] = Map([])
+  for h in self.handles {
+    out.push(h)
+    covered_targets.set(h.target().source_key(), true)
+  }
+
+  let try_add = fn(
+    id : String,
+    target : ComputationTarget,
+    spec : @core.ComputationSpec,
+  ) -> Unit raise RuntimeError {
+    let tkey = target.source_key()
+    if covered_targets.contains(tkey) {
+      return
+    }
+    if self.has_factory(spec) {
+      let handle = self.build_handle(id, target, spec)
+      out.push(handle)
+      covered_targets.set(tkey, true)
+    } else if strict {
+      let _ = self.build_handle(id, target, spec)
+    }
+  }
+
+  for e in schema.entities {
+    match e.computation {
+      Some(spec) =>
+        try_add("entity:" + e.name, ComputationTarget::Entity(e.name), spec)
+      None => ()
+    }
+    for p in e.properties {
+      match p.computation {
+        Some(spec) =>
+          try_add(
+            e.name + "." + p.name,
+            ComputationTarget::Property(entity=e.name, property=p.name),
+            spec,
+          )
+        None => ()
+      }
+    }
+  }
+  for r in schema.relations {
+    match r.computation {
+      Some(spec) =>
+        try_add("relation:" + r.name, ComputationTarget::Relation(r.name), spec)
+      None => ()
+    }
+    for p in r.properties {
+      match p.computation {
+        Some(spec) =>
+          try_add(
+            r.name + "." + p.name,
+            ComputationTarget::Property(entity=r.name, property=p.name),
+            spec,
+          )
+        None => ()
+      }
+    }
+  }
+  for d in schema.dictionaries {
+    match d.computation {
+      Some(spec) =>
+        try_add("global:" + d.name, ComputationTarget::Global(d.name), spec)
+      None => ()
+    }
+  }
+  out
 }
 
 ///|
@@ -73,14 +367,22 @@ pub(open) trait RuntimeHook {
     Array[@storage.RecordMutationEvent],
   ) -> Unit raise RuntimeError
   async fn after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
-  async fn on_async_scheduled(Self, String, Json) -> Unit raise RuntimeError
+  async fn on_async_scheduled(
+    Self,
+    ComputationContext,
+    String,
+    ComputationTarget,
+    String?,
+    Json,
+  ) -> Unit raise RuntimeError
 }
 
 ///|
-/// Immutable write guard enforcing unidirectional data flow: derived entities
-/// and derived properties cannot be directly written by external fact writes.
+/// Immutable write guard enforcing unidirectional data flow: derived entities,
+/// derived relations, and derived properties cannot be directly written by external fact writes.
 pub struct DerivedFieldGuard {
   priv derived_entities : Map[String, Bool]
+  priv derived_relations : Map[String, Bool]
   priv derived_fields : Map[String, Map[String, Bool]]
 }
 
@@ -92,6 +394,10 @@ pub fn DerivedFieldGuard::from_schema(
   let derived_entities : Map[String, Bool] = Map([])
   for name in schema.derived_entities() {
     derived_entities.set(name, true)
+  }
+  let derived_relations : Map[String, Bool] = Map([])
+  for name in schema.derived_relations() {
+    derived_relations.set(name, true)
   }
   let derived_fields : Map[String, Map[String, Bool]] = Map([])
   for pair in schema.derived_fields() {
@@ -105,7 +411,7 @@ pub fn DerivedFieldGuard::from_schema(
       }
     }
   }
-  { derived_entities, derived_fields, }
+  { derived_entities, derived_relations, derived_fields, }
 }
 
 ///|
@@ -114,6 +420,14 @@ pub fn DerivedFieldGuard::is_derived_entity(
   entity_name : String,
 ) -> Bool {
   self.derived_entities.contains(entity_name)
+}
+
+///|
+pub fn DerivedFieldGuard::is_derived_relation(
+  self : DerivedFieldGuard,
+  relation_name : String,
+) -> Bool {
+  self.derived_relations.contains(relation_name)
 }
 
 ///|
@@ -167,6 +481,50 @@ pub fn DerivedFieldGuard::check_delete(
   if self.is_derived_entity(entity_name) {
     raise RuntimeError::DerivedFieldWriteForbidden(
       entity=entity_name,
+      field="*",
+    )
+  }
+}
+
+///|
+/// Rejects direct creation of a derived relation or writing derived relation properties.
+pub fn DerivedFieldGuard::check_relation_write(
+  self : DerivedFieldGuard,
+  relation_name : String,
+  properties : Map[String, @driver.SqlValue],
+) -> Unit raise RuntimeError {
+  if self.is_derived_relation(relation_name) {
+    raise RuntimeError::DerivedFieldWriteForbidden(
+      entity=relation_name,
+      field="*",
+    )
+  }
+  match self.derived_fields.get(relation_name) {
+    Some(field_map) => {
+      let keys : Array[String] = []
+      properties.each(fn(k, _v) { keys.push(k) })
+      for k in keys {
+        if field_map.contains(k) {
+          raise RuntimeError::DerivedFieldWriteForbidden(
+            entity=relation_name,
+            field=k,
+          )
+        }
+      }
+    }
+    None => ()
+  }
+}
+
+///|
+/// Rejects direct deletion of a derived relation.
+pub fn DerivedFieldGuard::check_relation_delete(
+  self : DerivedFieldGuard,
+  relation_name : String,
+) -> Unit raise RuntimeError {
+  if self.is_derived_relation(relation_name) {
+    raise RuntimeError::DerivedFieldWriteForbidden(
+      entity=relation_name,
       field="*",
     )
   }
