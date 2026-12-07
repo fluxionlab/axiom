@@ -1,9 +1,14 @@
 ///|
+/// PostgreSQL sequence name used for concurrent-safe automatic record ID allocation (`rec_<n>`).
+pub let postgres_id_sequence_name : String = "_axiom_id_seq"
+
+///|
 /// Entity-Relation SQL storage engine over an async `&DatabaseDriver`.
 pub struct ERStorage {
   schema : @core.Schema
   table_map : EntityToTableMap
   dialect : @driver.Dialect
+  schema_dialect : SchemaDialect
   priv mut next_id : Int64
   priv mut id_synced : Bool
 }
@@ -18,6 +23,7 @@ pub fn ERStorage::new(
     schema,
     table_map: EntityToTableMap::from_schema(schema),
     dialect,
+    schema_dialect: SchemaDialect::from_dialect(dialect),
     next_id: 1L,
     id_synced: false,
   }
@@ -57,12 +63,12 @@ fn ERStorage::all_physical_table_names(self : ERStorage) -> Array[String] {
 }
 
 ///|
-async fn ERStorage::sync_next_id_with_query(
+async fn ERStorage::scan_max_auto_id(
   self : ERStorage,
   run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow],
-) -> Unit raise StorageError {
+) -> Int64 raise StorageError {
   let tables = self.all_physical_table_names()
-  let mut max_num = self.next_id - 1L
+  let mut max_num = 0L
   for table_name in tables {
     let sql = "SELECT " +
       self.dialect.quote_identifier("id") +
@@ -82,6 +88,15 @@ async fn ERStorage::sync_next_id_with_query(
       }
     }
   }
+  max_num
+}
+
+///|
+async fn ERStorage::sync_next_id_with_query(
+  self : ERStorage,
+  run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow],
+) -> Unit raise StorageError {
+  let max_num = self.scan_max_auto_id(run_query)
   if max_num + 1L > self.next_id {
     self.next_id = max_num + 1L
   }
@@ -89,22 +104,85 @@ async fn ERStorage::sync_next_id_with_query(
 }
 
 ///|
+async fn ERStorage::advance_pg_sequence_if_needed(
+  self : ERStorage,
+  run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow],
+  min_val : Int64,
+) -> Unit raise StorageError {
+  if self.dialect != @driver.Dialect::Postgres || min_val < 1L {
+    return
+  }
+  let qseq = self.dialect.quote_identifier(postgres_id_sequence_name)
+  let sql = "SELECT CASE WHEN NOT is_called OR last_value < $1::bigint THEN setval('" +
+    qseq +
+    "', $1::bigint, true) ELSE last_value END AS \"val\" FROM " +
+    qseq
+  let _ = run_query(sql, [@driver.SqlValue::Int(min_val)]) catch {
+    err => raise lift_driver_or_storage_error(err)
+  }
+}
+
+///|
 async fn ERStorage::allocate_id_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
 ) -> String raise StorageError {
-  if !self.id_synced {
-    self.sync_next_id_with_query(async fn(sql, params) { tx.query(sql, params) })
+  match self.dialect {
+    @driver.Dialect::Postgres => {
+      let qseq = self.dialect.quote_identifier(postgres_id_sequence_name)
+      let sql = "SELECT nextval('" + qseq + "') AS \"id\""
+      let rows = tx.query(sql, []) catch {
+        err => raise StorageError::Driver(err)
+      }
+      if rows.length() == 0 {
+        raise StorageError::InvalidRecord(
+          "PostgreSQL sequence '" +
+          postgres_id_sequence_name +
+          "' returned no rows",
+        )
+      }
+      match rows[0].get_at(0) {
+        Some(@driver.SqlValue::Int(n)) => "rec_" + n.to_string()
+        Some(@driver.SqlValue::Text(s)) => "rec_" + s
+        _ =>
+          raise StorageError::InvalidRecord(
+            "PostgreSQL sequence '" +
+            postgres_id_sequence_name +
+            "' returned non-integer value",
+          )
+      }
+    }
+    @driver.Dialect::Sqlite => {
+      if !self.id_synced {
+        self.sync_next_id_with_query(async fn(sql, params) {
+          tx.query(sql, params)
+        })
+      }
+      let id = self.next_id
+      self.next_id = id + 1L
+      "rec_" + id.to_string()
+    }
   }
-  let id = self.next_id
-  self.next_id = id + 1L
-  "rec_" + id.to_string()
 }
 
 ///|
-fn ERStorage::observe_explicit_id(self : ERStorage, id : String) -> Unit {
+async fn ERStorage::observe_explicit_id_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  id : String,
+) -> Unit raise StorageError {
   match parse_auto_id_num(id) {
-    Some(n) => if n >= self.next_id { self.next_id = n + 1L }
+    Some(n) => {
+      if n >= self.next_id {
+        self.next_id = n + 1L
+      }
+      if self.dialect == @driver.Dialect::Postgres && n >= 1L {
+        self.advance_pg_sequence_if_needed(
+          async fn(sql, params) { tx.query(sql, params) },
+          n,
+        )
+      }
+    }
     None => ()
   }
 }
@@ -119,6 +197,32 @@ fn lift_driver_or_storage_error(err : Error) -> StorageError {
       StorageError::UnknownRelation(owner~, relation~)
     StorageError::RecordNotFound(entity~, id~) =>
       StorageError::RecordNotFound(entity~, id~)
+    StorageError::UniqueConstraintViolation(
+      entity~,
+      constraint~,
+      violation_code~,
+      message~,
+    ) =>
+      StorageError::UniqueConstraintViolation(
+        entity~,
+        constraint~,
+        violation_code~,
+        message~,
+      )
+    StorageError::NonNullConstraintViolation(
+      entity~,
+      constraint~,
+      property~,
+      violation_code~,
+      message~,
+    ) =>
+      StorageError::NonNullConstraintViolation(
+        entity~,
+        constraint~,
+        property~,
+        violation_code~,
+        message~,
+      )
     StorageError::Driver(d) => StorageError::Driver(d)
     StorageError::InvalidRecord(s) => StorageError::InvalidRecord(s)
     StorageError::InvalidQuery(s) => StorageError::InvalidQuery(s)
@@ -218,18 +322,37 @@ fn require_column(
 }
 
 ///|
-/// Creates physical tables, inline foreign keys, join tables, and indexes idempotently,
-/// and synchronizes the auto-ID sequence against any pre-existing persisted records.
+/// Creates physical tables in foreign-key topological order, inline/deferred foreign keys,
+/// managed constraints (unique, partial unique, non-null CHECK, and `Entity.identity` indexes),
+/// join tables, and synchronizes the auto-ID sequence against any pre-existing persisted records.
 pub async fn ERStorage::setup(
   self : ERStorage,
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise StorageError {
+  let ordered_names = self.entity_creation_order()
   let entity_mappings : Array[EntityMapping] = []
-  self.table_map.entities.each(fn(_k, m) { entity_mappings.push(m) })
+  for ename in ordered_names {
+    match self.table_map.entities.get(ename) {
+      Some(m) => entity_mappings.push(m)
+      None => ()
+    }
+  }
+  let created_tables : Map[String, Bool] = Map([])
+  let deferred_fks : Array[(String, String, String)] = []
   for m in entity_mappings {
-    let ddl = self.compile_create_table_sql(m)
+    let ddl = self.compile_create_table_sql(m, created_tables, deferred_fks)
     try {
       let _ = driver.execute(ddl, [])
+    } catch {
+      err => raise StorageError::Driver(err)
+    }
+    created_tables.set(m.table_name, true)
+  }
+  for fk in deferred_fks {
+    let (table_name, col_name, ref_table) = fk
+    let fk_ddl = self.compile_deferred_fk_sql(table_name, col_name, ref_table)
+    try {
+      let _ = driver.execute(fk_ddl, [])
     } catch {
       err => raise StorageError::Driver(err)
     }
@@ -243,24 +366,55 @@ pub async fn ERStorage::setup(
       }
     }
   }
-  let rel_mappings : Array[RelationMapping] = []
-  self.table_map.relations.each(fn(_k, r) { rel_mappings.push(r) })
-  for r in rel_mappings {
-    for ddl in self.compile_join_table_sql(r) {
+  for rname in self.table_map.relation_order {
+    match self.table_map.relations.get(rname) {
+      Some(r) =>
+        for ddl in self.compile_join_table_sql(r) {
+          try {
+            let _ = driver.execute(ddl, [])
+          } catch {
+            err => raise StorageError::Driver(err)
+          }
+        }
+      None => ()
+    }
+  }
+  match self.dialect {
+    @driver.Dialect::Postgres => {
+      let seq_ddl = "CREATE SEQUENCE IF NOT EXISTS " +
+        self.dialect.quote_identifier(postgres_id_sequence_name) +
+        " START WITH 1 INCREMENT BY 1"
       try {
-        let _ = driver.execute(ddl, [])
+        let _ = driver.execute(seq_ddl, [])
       } catch {
         err => raise StorageError::Driver(err)
       }
+      let max_existing = self.scan_max_auto_id(async fn(sql, params) {
+        driver.query(sql, params)
+      })
+      if max_existing >= 1L {
+        self.advance_pg_sequence_if_needed(
+          async fn(sql, params) { driver.query(sql, params) },
+          max_existing,
+        )
+      }
+      self.id_synced = true
     }
+    @driver.Dialect::Sqlite =>
+      self.sync_next_id_with_query(async fn(sql, params) {
+        driver.query(sql, params)
+      })
   }
-  self.sync_next_id_with_query(async fn(sql, params) {
-    driver.query(sql, params)
-  })
 }
 
 ///|
 /// Inserts a new entity record inside an active transaction and appends a `Create` mutation event.
+/// For entities declaring `Entity.identity`, compiles an explicit target
+/// `INSERT ... ON CONFLICT (<identity_cols>) DO NOTHING`:
+/// - `rows_affected == 1`: emits `Create` and returns the newly inserted record.
+/// - `rows_affected == 0`: re-selects the existing record by natural key in the same transaction
+///   and returns it WITHOUT emitting a duplicate `Create` event.
+/// Declared `UniqueConstraint` / `NonNullConstraint` violations always raise typed errors without being swallowed.
 pub async fn ERStorage::create_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -282,26 +436,21 @@ pub async fn ERStorage::create_in_tx(
     let _ = require_column(mapping, k)
   }
 
-  let record_id = match data.get("id") {
+  let (record_id, has_explicit_id) = match data.get("id") {
     Some(@driver.SqlValue::Text(s)) => {
       if s.length() == 0 {
         raise StorageError::InvalidRecord(
           "record id must not be empty for entity " + entity_name,
         )
       }
-      self.observe_explicit_id(s)
-      s
+      (s, true)
     }
-    Some(@driver.SqlValue::Int(i)) => {
-      let s = i.to_string()
-      self.observe_explicit_id(s)
-      s
-    }
+    Some(@driver.SqlValue::Int(i)) => (i.to_string(), true)
     Some(_) =>
       raise StorageError::InvalidRecord(
         "record id must be Text or Int for entity " + entity_name,
       )
-    None => self.allocate_id_in_tx(tx)
+    None => (self.allocate_id_in_tx(tx), false)
   }
 
   for col in mapping.columns {
@@ -326,30 +475,114 @@ pub async fn ERStorage::create_in_tx(
     }
   }
 
-  let sql = "INSERT INTO " +
-    self.dialect.quote_identifier(mapping.table_name) +
-    " (" +
-    insert_cols.join(", ") +
-    ") VALUES (" +
-    placeholders.join(", ") +
-    ")"
-  try {
-    let _ = tx.execute(sql, params)
-  } catch {
-    err => raise StorageError::Driver(err)
+  match mapping.identity {
+    Some(ident) => {
+      for pname in ident.properties {
+        match stored_fields.get(pname) {
+          None | Some(@driver.SqlValue::Null) =>
+            raise StorageError::InvalidRecord(
+              "entity identity property '" +
+              pname +
+              "' must not be null on " +
+              entity_name,
+            )
+          Some(_) => ()
+        }
+      }
+      let qident_cols = ident.columns.map(fn(c) {
+        self.dialect.quote_identifier(c)
+      })
+      let sql = "INSERT INTO " +
+        self.dialect.quote_identifier(mapping.table_name) +
+        " (" +
+        insert_cols.join(", ") +
+        ") VALUES (" +
+        placeholders.join(", ") +
+        ") ON CONFLICT (" +
+        qident_cols.join(", ") +
+        ") DO NOTHING"
+      let exec_res = tx.execute(sql, params) catch {
+        err =>
+          raise classify_managed_write_error(
+            self.dialect,
+            entity_name,
+            mapping.managed_constraints,
+            err,
+            stored_fields,
+          )
+      }
+      if exec_res.rows_affected > 0L {
+        if has_explicit_id {
+          self.observe_explicit_id_in_tx(tx, record_id)
+        }
+        let created = Record::new(fields=stored_fields)
+        events.push(
+          RecordMutationEvent::new(
+            kind=@core.MutationEventKind::Create,
+            record_name=entity_name,
+            record_id~,
+            record=Some(created.clone()),
+            old_record=None,
+            changed_keys~,
+          ),
+        )
+        created
+      } else {
+        // Set-semantic observe hit existing row: re-select in same transaction, no Create event
+        let mut match_exp = MatchExp::All
+        for i = 0; i < ident.properties.length(); i = i + 1 {
+          let pname = ident.properties[i]
+          let val = stored_fields.get(pname).unwrap_or(@driver.SqlValue::Null)
+          let atom = MatchExp::Eq(pname, val)
+          match_exp = if i == 0 { atom } else { MatchExp::And(match_exp, atom) }
+        }
+        match self.find_one_in_tx(tx, entity_name, match_exp) {
+          Some(existing) => existing
+          None =>
+            raise StorageError::InvalidRecord(
+              "entity identity observe conflict did not find existing record for " +
+              entity_name,
+            )
+        }
+      }
+    }
+    None => {
+      let sql = "INSERT INTO " +
+        self.dialect.quote_identifier(mapping.table_name) +
+        " (" +
+        insert_cols.join(", ") +
+        ") VALUES (" +
+        placeholders.join(", ") +
+        ")"
+      try {
+        let _ = tx.execute(sql, params)
+      } catch {
+        err =>
+          raise classify_managed_write_error(
+            self.dialect,
+            entity_name,
+            mapping.managed_constraints,
+            err,
+            stored_fields,
+          )
+      }
+      if has_explicit_id {
+        self.observe_explicit_id_in_tx(tx, record_id)
+      }
+      let created = Record::new(fields=stored_fields)
+      events.push(
+        RecordMutationEvent::new(
+          kind=@core.MutationEventKind::Create,
+          record_name=entity_name,
+          record_id~,
+          record=Some(created.clone()),
+          old_record=None,
+          changed_keys~,
+        ),
+      )
+      created
+    }
   }
-  let created = Record::new(fields=stored_fields)
-  events.push(
-    RecordMutationEvent::new(
-      kind=@core.MutationEventKind::Create,
-      record_name=entity_name,
-      record_id~,
-      record=Some(created.clone()),
-      old_record=None,
-      changed_keys~,
-    ),
-  )
-  created
 }
 
 ///|
@@ -835,6 +1068,18 @@ pub async fn ERStorage::update_in_tx(
             None => @driver.SqlValue::Null
           }
           if old_val != new_val {
+            match mapping.identity {
+              Some(ident) =>
+                if ident.properties.contains(k) {
+                  raise StorageError::InvalidRecord(
+                    "cannot mutate immutable identity property '" +
+                    k +
+                    "' on entity " +
+                    entity_name,
+                  )
+                }
+              None => ()
+            }
             changed_keys.push(k)
           }
           new_rec.fields.set(k, new_val)
@@ -854,7 +1099,14 @@ pub async fn ERStorage::update_in_tx(
     try {
       let _ = tx.execute(sql, params)
     } catch {
-      err => raise StorageError::Driver(err)
+      err =>
+        raise classify_managed_write_error(
+          self.dialect,
+          entity_name,
+          mapping.managed_constraints,
+          err,
+          new_rec.fields,
+        )
     }
     events.push(
       RecordMutationEvent::new(
@@ -1131,7 +1383,14 @@ pub async fn ERStorage::create_relation_in_tx(
       try {
         let _ = tx.execute(sql, params)
       } catch {
-        err => raise StorageError::Driver(err)
+        err =>
+          raise classify_managed_write_error(
+            self.dialect,
+            relation_name,
+            rel.managed_constraints,
+            err,
+            stored_fields,
+          )
       }
       let link_rec = Record::new(fields=stored_fields)
       events.push(

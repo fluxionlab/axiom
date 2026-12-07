@@ -62,12 +62,109 @@ fn is_fk_on_outer(rel : RelationMapping, direction : RelationDirection) -> Bool 
 }
 
 ///|
+/// Returns physical entity names sorted in deterministic foreign-key topological order
+/// (referenced parent tables before referencing child tables). Self-references are permitted
+/// inline; any remaining mutual FK cycle members are appended in declaration order and
+/// resolved via deferred PostgreSQL `ALTER TABLE ... ADD CONSTRAINT ... FOREIGN KEY` statements.
+pub fn ERStorage::entity_creation_order(self : ERStorage) -> Array[String] {
+  let order = self.table_map.entity_order
+  let n = order.length()
+  let idx_by_table : Map[String, Int32] = Map([])
+  for i = 0; i < n; i = i + 1 {
+    match self.table_map.entities.get(order[i]) {
+      Some(m) => idx_by_table.set(m.table_name, i)
+      None => ()
+    }
+  }
+  let dependents : Array[Array[Int32]] = []
+  let in_degree : Array[Int32] = Array::make(n, 0)
+  for _i = 0; _i < n; _i = _i + 1 {
+    dependents.push([])
+  }
+  for i = 0; i < n; i = i + 1 {
+    match self.table_map.entities.get(order[i]) {
+      Some(m) => {
+        let seen_parents : Map[Int32, Bool] = Map([])
+        for col in m.columns {
+          match col.references_table {
+            Some(ref_table) if ref_table != m.table_name =>
+              match idx_by_table.get(ref_table) {
+                Some(p_idx) if !seen_parents.contains(p_idx) => {
+                  seen_parents.set(p_idx, true)
+                  dependents[p_idx].push(i)
+                  in_degree[i] = in_degree[i] + 1
+                }
+                _ => ()
+              }
+            _ => ()
+          }
+        }
+      }
+      None => ()
+    }
+  }
+  // Deterministic Kahn sort: always pick the ready node with smallest original index
+  let placed : Array[Bool] = Array::make(n, false)
+  let out : Array[String] = []
+  let mut progress = true
+  while progress {
+    progress = false
+    for i = 0; i < n; i = i + 1 {
+      if !placed[i] && in_degree[i] == 0 {
+        placed[i] = true
+        out.push(order[i])
+        for child in dependents[i] {
+          in_degree[child] = in_degree[child] - 1
+        }
+        progress = true
+        break
+      }
+    }
+  }
+  // Append any remaining mutual FK cycle nodes in declaration order
+  for i = 0; i < n; i = i + 1 {
+    if !placed[i] {
+      out.push(order[i])
+    }
+  }
+  out
+}
+
+///|
+fn ERStorage::compile_deferred_fk_sql(
+  self : ERStorage,
+  table_name : String,
+  column_name : String,
+  ref_table : String,
+) -> String {
+  let con_name = managed_deferred_fk_name(table_name, column_name, ref_table)
+  let lit_name = "'" + con_name.replace_all(old="'", new="''") + "'"
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = " +
+  lit_name +
+  ") THEN ALTER TABLE " +
+  self.dialect.quote_identifier(table_name) +
+  " ADD CONSTRAINT " +
+  self.dialect.quote_identifier(con_name) +
+  " FOREIGN KEY (" +
+  self.dialect.quote_identifier(column_name) +
+  ") REFERENCES " +
+  self.dialect.quote_identifier(ref_table) +
+  "(" +
+  self.dialect.quote_identifier("id") +
+  "); END IF; END $$;"
+}
+
+///|
 fn ERStorage::compile_create_table_sql(
   self : ERStorage,
   mapping : EntityMapping,
-) -> String {
+  created_tables : Map[String, Bool],
+  deferred_fks : Array[(String, String, String)],
+) -> String raise StorageError {
+  self.schema_dialect.validate_identifier_length("table", mapping.table_name)
   let parts : Array[String] = []
   for col in mapping.columns {
+    self.schema_dialect.validate_identifier_length("column", col.column_name)
     let qcol = self.dialect.quote_identifier(col.column_name)
     let typ = col_type_for_dialect(col, self.dialect)
     let mut def = qcol + " " + typ
@@ -77,16 +174,34 @@ fn ERStorage::compile_create_table_sql(
       def = def + " NOT NULL"
     }
     match col.references_table {
-      Some(ref_table) =>
-        def = def +
-          " REFERENCES " +
-          self.dialect.quote_identifier(ref_table) +
-          "(" +
-          self.dialect.quote_identifier("id") +
-          ")"
+      Some(ref_table) => {
+        let can_inline = self.dialect == @driver.Dialect::Sqlite ||
+          ref_table == mapping.table_name ||
+          created_tables.contains(ref_table)
+        if can_inline {
+          def = def +
+            " REFERENCES " +
+            self.dialect.quote_identifier(ref_table) +
+            "(" +
+            self.dialect.quote_identifier("id") +
+            ")"
+        } else {
+          deferred_fks.push((mapping.table_name, col.column_name, ref_table))
+        }
+      }
       None => ()
     }
     parts.push(def)
+  }
+  for mc in mapping.managed_constraints {
+    if mc.kind == ManagedConstraintKind::NonNull {
+      let check_clause = compile_managed_constraint_ddl(
+        self.schema_dialect,
+        mc,
+        mapping.column_by_property,
+      )
+      parts.push(check_clause)
+    }
   }
   "CREATE TABLE IF NOT EXISTS " +
   self.dialect.quote_identifier(mapping.table_name) +
@@ -99,15 +214,27 @@ fn ERStorage::compile_create_table_sql(
 fn ERStorage::compile_entity_indexes_sql(
   self : ERStorage,
   mapping : EntityMapping,
-) -> Array[String] {
+) -> Array[String] raise StorageError {
   let ddls : Array[String] = []
   let qtable = self.dialect.quote_identifier(mapping.table_name)
+  for mc in mapping.managed_constraints {
+    if mc.object_type == ManagedConstraintObjectType::Index {
+      ddls.push(
+        compile_managed_constraint_ddl(
+          self.schema_dialect,
+          mc,
+          mapping.column_by_property,
+        ),
+      )
+    }
+  }
   for pair in mapping.unique_indexes {
     let (idx_name, cols) = pair
+    let safe_name = self.schema_dialect.bounded_index_name("uq", idx_name)
     let qcols = cols.map(fn(c) { self.dialect.quote_identifier(c) })
     ddls.push(
       "CREATE UNIQUE INDEX IF NOT EXISTS " +
-      self.dialect.quote_identifier(idx_name) +
+      self.dialect.quote_identifier(safe_name) +
       " ON " +
       qtable +
       " (" +
@@ -117,9 +244,10 @@ fn ERStorage::compile_entity_indexes_sql(
   }
   for pair in mapping.fk_indexes {
     let (idx_name, col_name) = pair
+    let safe_name = self.schema_dialect.bounded_index_name("idx", idx_name)
     ddls.push(
       "CREATE INDEX IF NOT EXISTS " +
-      self.dialect.quote_identifier(idx_name) +
+      self.dialect.quote_identifier(safe_name) +
       " ON " +
       qtable +
       " (" +
@@ -134,12 +262,17 @@ fn ERStorage::compile_entity_indexes_sql(
 fn ERStorage::compile_join_table_sql(
   self : ERStorage,
   rel : RelationMapping,
-) -> Array[String] {
+) -> Array[String] raise StorageError {
   match rel.layout {
     RelationLayout::InlineForeignKey(..) => []
     RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
+      self.schema_dialect.validate_identifier_length("join table", table_name)
       let parts : Array[String] = []
       for col in rel.columns {
+        self.schema_dialect.validate_identifier_length(
+          "column",
+          col.column_name,
+        )
         let qcol = self.dialect.quote_identifier(col.column_name)
         let typ = col_type_for_dialect(col, self.dialect)
         let mut def = qcol + " " + typ
@@ -173,21 +306,41 @@ fn ERStorage::compile_join_table_sql(
         " (" +
         parts.join(", ") +
         ")"
+      let src_idx_name = self.schema_dialect.bounded_index_name(
+        "idx",
+        "idx_" + table_name + "_source",
+      )
+      let tgt_idx_name = self.schema_dialect.bounded_index_name(
+        "idx",
+        "idx_" + table_name + "_target",
+      )
       let idx_src = "CREATE INDEX IF NOT EXISTS " +
-        self.dialect.quote_identifier("idx_" + table_name + "_source") +
+        self.dialect.quote_identifier(src_idx_name) +
         " ON " +
         qtable +
         " (" +
         self.dialect.quote_identifier(source_column) +
         ")"
       let idx_tgt = "CREATE INDEX IF NOT EXISTS " +
-        self.dialect.quote_identifier("idx_" + table_name + "_target") +
+        self.dialect.quote_identifier(tgt_idx_name) +
         " ON " +
         qtable +
         " (" +
         self.dialect.quote_identifier(target_column) +
         ")"
-      [create_sql, idx_src, idx_tgt]
+      let out : Array[String] = [create_sql, idx_src, idx_tgt]
+      for mc in rel.managed_constraints {
+        if mc.object_type == ManagedConstraintObjectType::Index {
+          out.push(
+            compile_managed_constraint_ddl(
+              self.schema_dialect,
+              mc,
+              rel.column_by_property,
+            ),
+          )
+        }
+      }
+      out
     }
   }
 }

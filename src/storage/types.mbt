@@ -6,6 +6,19 @@ pub(all) suberror StorageError {
   UnknownProperty(entity~ : String, property~ : String)
   UnknownRelation(owner~ : String, relation~ : String)
   RecordNotFound(entity~ : String, id~ : String)
+  UniqueConstraintViolation(
+    entity~ : String,
+    constraint~ : String,
+    violation_code~ : String?,
+    message~ : String,
+  )
+  NonNullConstraintViolation(
+    entity~ : String,
+    constraint~ : String,
+    property~ : String,
+    violation_code~ : String?,
+    message~ : String,
+  )
   Driver(@driver.DriverError)
   InvalidRecord(String)
   InvalidQuery(String)

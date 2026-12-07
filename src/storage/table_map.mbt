@@ -56,6 +56,8 @@ pub(all) struct EntityMapping {
   relation_endpoints : Map[String, RelationEndpoint]
   unique_indexes : Array[(String, Array[String])]
   fk_indexes : Array[(String, String)]
+  identity : IdentityMapping?
+  managed_constraints : Array[ManagedConstraintSpec]
 }
 
 ///|
@@ -89,6 +91,7 @@ pub(all) struct RelationMapping {
   layout : RelationLayout
   columns : Array[ColumnMapping]
   column_by_property : Map[String, ColumnMapping]
+  managed_constraints : Array[ManagedConstraintSpec]
 }
 
 ///|
@@ -97,6 +100,8 @@ pub(all) struct RelationMapping {
 pub(all) struct EntityToTableMap {
   entities : Map[String, EntityMapping]
   relations : Map[String, RelationMapping]
+  entity_order : Array[String]
+  relation_order : Array[String]
 }
 
 ///|
@@ -188,6 +193,14 @@ fn build_id_column() -> ColumnMapping {
 fn build_entity_mapping(entity : @core.Entity) -> EntityMapping {
   let columns : Array[ColumnMapping] = []
   let col_map : Map[String, ColumnMapping] = Map([])
+  let identity_prop_set : Map[String, Bool] = Map([])
+  match entity.identity {
+    Some(id_spec) =>
+      for pname in id_spec.properties {
+        identity_prop_set.set(pname, true)
+      }
+    None => ()
+  }
   let id_col = build_id_column()
   columns.push(id_col)
   col_map.set("id", id_col)
@@ -195,13 +208,18 @@ fn build_entity_mapping(entity : @core.Entity) -> EntityMapping {
     if prop.name == "id" {
       continue
     }
-    let col = build_property_column(prop)
+    let raw_col = build_property_column(prop)
+    let col = if identity_prop_set.contains(prop.name) {
+      { ..raw_col, nullable: false, }
+    } else {
+      raw_col
+    }
     columns.push(col)
     col_map.set(prop.name, col)
   }
-  let unique_indexes : Array[(String, Array[String])] = []
+  let managed_constraints : Array[ManagedConstraintSpec] = []
   for c in entity.constraints {
-    if c.where_clause is None && c.properties.length() > 0 {
+    if c.properties.length() > 0 {
       let col_names : Array[String] = []
       let mut all_present = true
       for pname in c.properties {
@@ -211,9 +229,89 @@ fn build_entity_mapping(entity : @core.Entity) -> EntityMapping {
         }
       }
       if all_present {
-        unique_indexes.push(("uq_" + entity.name + "_" + c.name, col_names))
+        let kind = match c.where_clause {
+          Some(_) => ManagedConstraintKind::PartialUnique
+          None => ManagedConstraintKind::Unique
+        }
+        managed_constraints.push({
+          kind,
+          object_type: ManagedConstraintObjectType::Index,
+          record_name: entity.name,
+          table_name: entity.name,
+          constraint_name: c.name,
+          physical_name: managed_unique_index_name(
+            entity.name,
+            c.name,
+            col_names,
+          ),
+          properties: c.properties.copy(),
+          columns: col_names,
+          where_clause: c.where_clause,
+          violation_code: c.violation_code,
+        })
       }
     }
+  }
+  for nn in entity.non_null_constraints {
+    match col_map.get(nn.property) {
+      Some(col) =>
+        managed_constraints.push({
+          kind: ManagedConstraintKind::NonNull,
+          object_type: ManagedConstraintObjectType::Check,
+          record_name: entity.name,
+          table_name: entity.name,
+          constraint_name: nn.name,
+          physical_name: managed_non_null_check_name(
+            entity.name,
+            nn.name,
+            col.column_name,
+          ),
+          properties: [nn.property],
+          columns: [col.column_name],
+          where_clause: None,
+          violation_code: nn.violation_code,
+        })
+      None => ()
+    }
+  }
+  let identity : IdentityMapping? = match entity.identity {
+    Some(id_spec) => {
+      let id_cols : Array[String] = []
+      let mut all_present = id_spec.properties.length() > 0
+      for pname in id_spec.properties {
+        match col_map.get(pname) {
+          Some(col) => id_cols.push(col.column_name)
+          None => all_present = false
+        }
+      }
+      if all_present {
+        let index_name = managed_identity_index_name(
+          entity.name,
+          id_spec.properties,
+        )
+        managed_constraints.push({
+          kind: ManagedConstraintKind::EntityIdentity,
+          object_type: ManagedConstraintObjectType::Index,
+          record_name: entity.name,
+          table_name: entity.name,
+          constraint_name: id_spec.name,
+          physical_name: index_name,
+          properties: id_spec.properties.copy(),
+          columns: id_cols.copy(),
+          where_clause: None,
+          violation_code: None,
+        })
+        Some({
+          name: id_spec.name,
+          properties: id_spec.properties.copy(),
+          columns: id_cols,
+          index_name,
+        })
+      } else {
+        None
+      }
+    }
+    None => None
   }
   {
     entity_name: entity.name,
@@ -221,8 +319,10 @@ fn build_entity_mapping(entity : @core.Entity) -> EntityMapping {
     columns,
     column_by_property: col_map,
     relation_endpoints: Map([]),
-    unique_indexes,
+    unique_indexes: [],
     fk_indexes: [],
+    identity,
+    managed_constraints,
   }
 }
 
@@ -291,6 +391,8 @@ fn build_default_interaction_event_mapping() -> EntityMapping {
     relation_endpoints: Map([]),
     unique_indexes: [],
     fk_indexes: [],
+    identity: None,
+    managed_constraints: [],
   }
 }
 
@@ -351,17 +453,21 @@ fn build_join_table_columns(
 pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap {
   let entities : Map[String, EntityMapping] = Map([])
   let relations : Map[String, RelationMapping] = Map([])
+  let entity_order : Array[String] = []
+  let relation_order : Array[String] = []
   for entity in schema.entities {
     if entity.filtered is Some(_) || entity.merged is Some(_) {
       continue
     }
     entities.set(entity.name, build_entity_mapping(entity))
+    entity_order.push(entity.name)
   }
   if !entities.contains(@core.interaction_event_entity_name) {
     entities.set(
       @core.interaction_event_entity_name,
       build_default_interaction_event_mapping(),
     )
+    entity_order.push(@core.interaction_event_entity_name)
   }
   for rel in schema.relations {
     if rel.filtered is Some(_) || rel.merged is Some(_) {
@@ -486,6 +592,46 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       }
     }
 
+    let rel_managed_constraints : Array[ManagedConstraintSpec] = []
+    match layout {
+      RelationLayout::JoinTable(table_name~, ..) =>
+        for c in rel.constraints {
+          if c.properties.length() > 0 {
+            let col_names : Array[String] = []
+            let mut all_present = true
+            for pname in c.properties {
+              match rel_col_map.get(pname) {
+                Some(col) => col_names.push(col.column_name)
+                None => all_present = false
+              }
+            }
+            if all_present {
+              let kind = match c.where_clause {
+                Some(_) => ManagedConstraintKind::PartialUnique
+                None => ManagedConstraintKind::Unique
+              }
+              rel_managed_constraints.push({
+                kind,
+                object_type: ManagedConstraintObjectType::Index,
+                record_name: rel.name,
+                table_name,
+                constraint_name: c.name,
+                physical_name: managed_unique_index_name(
+                  rel.name,
+                  c.name,
+                  col_names,
+                ),
+                properties: c.properties.copy(),
+                columns: col_names,
+                where_clause: c.where_clause,
+                violation_code: c.violation_code,
+              })
+            }
+          }
+        }
+      RelationLayout::InlineForeignKey(..) => ()
+    }
+
     relations.set(rel.name, {
       relation_name: rel.name,
       source_entity: rel.source,
@@ -497,9 +643,38 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       layout,
       columns: rel_columns,
       column_by_property: rel_col_map,
+      managed_constraints: rel_managed_constraints,
     })
+    relation_order.push(rel.name)
   }
-  { entities, relations, }
+  { entities, relations, entity_order, relation_order, }
+}
+
+///|
+/// Returns all framework-managed constraints compiled across entities and join-table relations.
+pub fn EntityToTableMap::managed_constraints(
+  self : EntityToTableMap,
+) -> Array[ManagedConstraintSpec] {
+  let out : Array[ManagedConstraintSpec] = []
+  for ename in self.entity_order {
+    match self.entities.get(ename) {
+      Some(em) =>
+        for mc in em.managed_constraints {
+          out.push(mc)
+        }
+      None => ()
+    }
+  }
+  for rname in self.relation_order {
+    match self.relations.get(rname) {
+      Some(rm) =>
+        for mc in rm.managed_constraints {
+          out.push(mc)
+        }
+      None => ()
+    }
+  }
+  out
 }
 
 ///|

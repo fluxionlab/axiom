@@ -5,9 +5,19 @@ import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
+pub fn compile_managed_constraint_ddl(SchemaDialect, ManagedConstraintSpec, Map[String, ColumnMapping]) -> String raise StorageError
+
+pub fn managed_identity_index_name(String, Array[String]) -> String
+
+pub fn managed_non_null_check_name(String, String, String) -> String
+
+pub fn managed_unique_index_name(String, String, Array[String]) -> String
+
+pub let postgres_id_sequence_name : String
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -16,6 +26,8 @@ pub(all) suberror StorageError {
   UnknownProperty(entity~ : String, property~ : String)
   UnknownRelation(owner~ : String, relation~ : String)
   RecordNotFound(entity~ : String, id~ : String)
+  UniqueConstraintViolation(entity~ : String, constraint~ : String, violation_code~ : String?, message~ : String)
+  NonNullConstraintViolation(entity~ : String, constraint~ : String, property~ : String, violation_code~ : String?, message~ : String)
   Driver(@driver.DriverError)
   InvalidRecord(String)
   InvalidQuery(String)
@@ -58,6 +70,7 @@ pub struct ERStorage {
   schema : @core.Schema
   table_map : EntityToTableMap
   dialect : @driver.Dialect
+  schema_dialect : SchemaDialect
   // private fields
 }
 pub async fn ERStorage::create(Self, &@driver.DatabaseDriver, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
@@ -68,6 +81,7 @@ pub async fn ERStorage::delete(Self, &@driver.DatabaseDriver, String, MatchExp, 
 pub async fn ERStorage::delete_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation_in_tx(Self, &@driver.TransactionConn, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
+pub fn ERStorage::entity_creation_order(Self) -> Array[String]
 pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_one(Self, &@driver.DatabaseDriver, String, MatchExp, query? : AttributeQuery) -> Record? raise StorageError
@@ -88,22 +102,63 @@ pub(all) struct EntityMapping {
   relation_endpoints : Map[String, RelationEndpoint]
   unique_indexes : Array[(String, Array[String])]
   fk_indexes : Array[(String, String)]
+  identity : IdentityMapping?
+  managed_constraints : Array[ManagedConstraintSpec]
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) struct EntityToTableMap {
   entities : Map[String, EntityMapping]
   relations : Map[String, RelationMapping]
+  entity_order : Array[String]
+  relation_order : Array[String]
 }
 pub fn EntityToTableMap::from_schema(@core.Schema) -> Self
 pub fn EntityToTableMap::get_entity(Self, String) -> EntityMapping?
 pub fn EntityToTableMap::get_relation(Self, String) -> RelationMapping?
 pub fn EntityToTableMap::get_relation_endpoint(Self, String, String) -> RelationEndpoint?
+pub fn EntityToTableMap::managed_constraints(Self) -> Array[ManagedConstraintSpec]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum HydratedRelation {
   One(RelatedRecord?)
   Many(Array[RelatedRecord])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IdentityMapping {
+  name : String
+  properties : Array[String]
+  columns : Array[String]
+  index_name : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ManagedConstraintKind {
+  Unique
+  PartialUnique
+  NonNull
+  EntityIdentity
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ManagedConstraintObjectType {
+  Index
+  Check
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManagedConstraintSpec {
+  kind : ManagedConstraintKind
+  object_type : ManagedConstraintObjectType
+  record_name : String
+  table_name : String
+  constraint_name : String
+  physical_name : String
+  properties : Array[String]
+  columns : Array[String]
+  where_clause : @core.BoolExp?
+  violation_code : String?
 }
 
 #derive(Eq, @debug.Debug)
@@ -190,6 +245,7 @@ pub(all) struct RelationMapping {
   layout : RelationLayout
   columns : Array[ColumnMapping]
   column_by_property : Map[String, ColumnMapping]
+  managed_constraints : Array[ManagedConstraintSpec]
 }
 
 #derive(Eq, @debug.Debug)
@@ -199,6 +255,24 @@ pub(all) struct RelationQuery {
   match_exp : MatchExp
 }
 pub fn RelationQuery::new(String, fields? : Array[String], match_exp? : MatchExp) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SchemaDialect {
+  dialect : @driver.Dialect
+  max_identifier_length : Int32
+  enforce_max_identifier_length : Bool
+  supports_create_index_if_not_exists : Bool
+  supports_unique_constraints : Bool
+  supports_filtered_unique_constraints : Bool
+  supports_non_null_constraints : Bool
+}
+pub fn SchemaDialect::encode_literal(Self, @json.Json, logical_kind? : ColumnLogicalKind?) -> String raise StorageError
+pub fn SchemaDialect::from_dialect(@driver.Dialect) -> Self
+pub fn SchemaDialect::placeholder(Self, Int32) -> String
+pub fn SchemaDialect::postgres() -> Self
+pub fn SchemaDialect::quote_identifier(Self, String) -> String
+pub fn SchemaDialect::sqlite() -> Self
+pub fn SchemaDialect::validate_identifier_length(Self, String, String) -> Unit raise StorageError
 
 // Type aliases
 
