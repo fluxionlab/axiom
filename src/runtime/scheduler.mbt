@@ -904,10 +904,18 @@ pub async fn Scheduler::propagate(
     }
 
     // Phase A: Initialize derived properties on newly created host records.
+    // For DataBased properties mounted on a view (FilteredEntity / FilteredRelation / Merged*),
+    // a view `Create` event may represent a record re-entering the view while the underlying
+    // physical row still retains a stale non-null value from prior membership; always run
+    // `compute_full` on view entry/re-entry and mark `initialized_hosts` / `full_recomputed_hosts`
+    // so Phase B does not apply a duplicate incremental delta on the same `Create` event.
     match target {
       ComputationTarget::Property(entity~, property~) =>
         match created_by_entity.get(entity) {
-          Some(new_ids) =>
+          Some(new_ids) => {
+            let is_view_reentry_recompute = handle.kind() ==
+              ComputationKind::DataBased &&
+              storage.table_map.get_view(entity) is Some(_)
             for rid in new_ids {
               let existing = if storage.table_map.is_relation_or_relation_view(
                   entity,
@@ -925,32 +933,35 @@ pub async fn Scheduler::propagate(
                 }
               }
               match existing {
-                Some(rec) =>
-                  match rec.get(property) {
-                    None | Some(@driver.SqlValue::Null) => {
-                      let out = handle.compute_full(ctx, Some(rid))
-                      let emitted : Array[@storage.RecordMutationEvent] = []
-                      apply_computation_output(
-                        handle,
-                        ctx,
-                        Some(rid),
-                        out,
-                        hooks,
-                        emitted,
-                      )
-                      initialized_hosts.set(rid, true)
-                      full_recomputed_hosts.set(rid, true)
-                      for em in emitted {
-                        events.push(em)
-                        record_created(em)
-                        self.route_event(em, rank + 1, false, pending)
-                      }
-                    }
-                    Some(_) => ()
+                Some(rec) => {
+                  let needs_init = match rec.get(property) {
+                    None | Some(@driver.SqlValue::Null) => true
+                    Some(_) => is_view_reentry_recompute
                   }
+                  if needs_init {
+                    let out = handle.compute_full(ctx, Some(rid))
+                    let emitted : Array[@storage.RecordMutationEvent] = []
+                    apply_computation_output(
+                      handle,
+                      ctx,
+                      Some(rid),
+                      out,
+                      hooks,
+                      emitted,
+                    )
+                    initialized_hosts.set(rid, true)
+                    full_recomputed_hosts.set(rid, true)
+                    for em in emitted {
+                      events.push(em)
+                      record_created(em)
+                      self.route_event(em, rank + 1, false, pending)
+                    }
+                  }
+                }
                 None => ()
               }
             }
+          }
           None => ()
         }
       _ => ()

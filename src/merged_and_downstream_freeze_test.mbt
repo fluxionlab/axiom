@@ -1825,3 +1825,398 @@ async test "[Q03-C2-M1] DEF-C5-01/03/05 regressions (MergedRelation.common_prope
     verify_c5_runtime_and_count_regressions_suite(pg)
   })
 }
+
+///|
+/// Regression suite for DEF-C6-01:
+/// 1. FilteredEntity (`C6ActiveUser`) leave -> outside JoinTableLink add / InlineFkHost clear -> re-enter:
+///    verifies DataBased Property counts (`InlineFkHost` teamCount & `JoinTableLink` tagCount) recompute
+///    accurately on view re-entry (never stale, never double-incremented to 2), cascading into 2-level
+///    downstream FilteredEntity (`C6HighTagActiveUser`) + global Count;
+/// 2. FilteredRelation (`C6FRActive`) leave -> outside weight update -> re-enter:
+///    verifies DataBased Property (`doubledWeight`) recomputes accurately (`10 -> 18`), cascading into
+///    downstream FilteredRelation (`C6FRHeavy`) + global Count;
+/// 3. EventBased (`StateMachine`) mounted on FilteredEntity preserves non-null state across view leave/re-entry.
+async fn verify_c6_view_reentry_regressions_suite(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let team = @core.Entity::new("C6Team", properties=[
+    @core.Property::string("title", nullable=false),
+  ])
+  let tag = @core.Entity::new("C6Tag", properties=[
+    @core.Property::string("label", nullable=false),
+  ])
+  let user = @core.Entity::new("C6User", properties=[
+    @core.Property::string("name", nullable=false),
+    @core.Property::boolean(
+      "active",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+    ),
+    @core.Property::int("teamCount"),
+    @core.Property::int("tagCount"),
+    @core.Property::string("stage"),
+  ])
+  let active_user = @core.Entity::filtered(
+    "C6ActiveUser",
+    base_entity="C6User",
+    match_exp=@core.BoolExp::atom(
+      "active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let high_tag_active_user = @core.Entity::filtered(
+    "C6HighTagActiveUser",
+    base_entity="C6ActiveUser",
+    match_exp=@core.BoolExp::atom(
+      "tagCount",
+      @core.MatchOp::Gte(Json::number(2.0)),
+    ),
+  )
+  let user_team = @core.Relation::new(
+    name=Some("C6UserTeam"),
+    source="C6User",
+    source_property="team",
+    target="C6Team",
+    target_property="members",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let user_tags = @core.Relation::new(
+    name=Some("C6UserTags"),
+    source="C6User",
+    source_property="tags",
+    target="C6Tag",
+    target_property="users",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+  let base_rel = @core.Relation::new(
+    name=Some("C6Rel"),
+    source="C6User",
+    source_property="outRels",
+    target="C6Team",
+    target_property="inRels",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::boolean(
+        "enabled",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      ),
+      @core.Property::int(
+        "weight",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      ),
+      @core.Property::int("doubledWeight"),
+    ],
+  )
+  let fr_active = @core.Relation::filtered(
+    name="C6FRActive",
+    base_relation="C6Rel",
+    source="C6User",
+    source_property="activeOutRels",
+    target="C6Team",
+    target_property="activeInRels",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::atom(
+      "enabled",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let fr_heavy = @core.Relation::filtered(
+    name="C6FRHeavy",
+    base_relation="C6FRActive",
+    source="C6User",
+    source_property="heavyOutRels",
+    target="C6Team",
+    target_property="heavyInRels",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::atom(
+      "doubledWeight",
+      @core.MatchOp::Gte(Json::number(15.0)),
+    ),
+  )
+  let high_tag_cnt = @core.RealDictionary::new(
+    "c6HighTagActiveUserCount",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Count(
+        @core.CountSpec::new(record_name="C6HighTagActiveUser"),
+      ),
+    ),
+  )
+  let heavy_rel_cnt = @core.RealDictionary::new(
+    "c6HeavyActiveRelCount",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Count(
+        @core.CountSpec::new(record_name="C6FRHeavy"),
+      ),
+    ),
+  )
+  let schema = @core.Schema::new(
+    entities=[team, tag, user, active_user, high_tag_active_user],
+    relations=[user_team, user_tags, base_rel, fr_active, fr_heavy],
+    dictionaries=[high_tag_cnt, heavy_rel_cnt],
+    interactions=[
+      @core.Interaction::new(
+        name="c6Publish",
+        action=@core.Action::new("publish"),
+        payload=Some(
+          @core.Payload::new([
+            @core.PayloadItem::new(
+              "userId",
+              @core.PayloadItemType::Scalar(@core.ScalarType::String),
+              required=true,
+            ),
+          ]),
+        ),
+      ),
+    ],
+  )
+  let reg = @runtime.ComputationRegistry::new()
+  @computations.register_builtin_computations(reg, schema)
+  reg.register_handle(
+    @computations.CountHandle::new(
+      "C6ActiveUser.teamCount",
+      @runtime.ComputationTarget::Property(
+        entity="C6ActiveUser",
+        property="teamCount",
+      ),
+      @core.CountSpec::new(record_name="C6Team", property_name=Some("team")),
+      schema=Some(schema),
+    ),
+  )
+  reg.register_handle(
+    @computations.CountHandle::new(
+      "C6ActiveUser.tagCount",
+      @runtime.ComputationTarget::Property(
+        entity="C6ActiveUser",
+        property="tagCount",
+      ),
+      @core.CountSpec::new(record_name="C6Tag", property_name=Some("tags")),
+      schema=Some(schema),
+    ),
+  )
+  reg.register_handle(
+    (
+      {
+        handle_id: "C6FRActive.doubledWeight",
+        relation_name: "C6FRActive",
+        property_name: "doubledWeight",
+      } : RelDoubledWeightHandle),
+  )
+  // EventBased StateMachine mounted on FilteredEntity `C6ActiveUser.stage`
+  reg.register_handle(
+    @computations.StateMachineHandle::new(
+      "C6ActiveUser.stage",
+      @runtime.ComputationTarget::Property(
+        entity="C6ActiveUser",
+        property="stage",
+      ),
+      @core.StateMachineSpec::new(
+        states=[
+          @core.StateNodeSpec::new("draft"),
+          @core.StateNodeSpec::new("published"),
+        ],
+        initial_state="draft",
+        transfers=[
+          @core.StateTransferSpec::new(
+            current="draft",
+            next="published",
+            trigger_record=@core.interaction_event_entity_name,
+            trigger_mutation=@core.MutationEventKind::Create,
+            trigger_match=Some(
+              @core.BoolExp::atom(
+                "interaction_name",
+                @core.MatchOp::Eq(Json::string("c6Publish")),
+              ),
+            ),
+            target_id_path="payload.userId",
+          ),
+        ],
+      ),
+    ),
+  )
+
+  let ctrl = @runtime.Controller::new(schema, driver, registry=reg)
+  ctrl.register_action("c6Publish", async fn(wctx, _ictx) {
+    let _ = wctx.find_records("C6Team")
+  })
+  ctrl.setup()
+
+  let t1 = ctrl.create_fact(
+    "C6Team",
+    Map([("title", @driver.SqlValue::Text("Platform"))]),
+  )
+  let t1_id = t1.id().unwrap()
+  let g1 = ctrl.create_fact(
+    "C6Tag",
+    Map([("label", @driver.SqlValue::Text("alpha"))]),
+  )
+  let g1_id = g1.id().unwrap()
+  let g2 = ctrl.create_fact(
+    "C6Tag",
+    Map([("label", @driver.SqlValue::Text("beta"))]),
+  )
+  let g2_id = g2.id().unwrap()
+
+  // 1. FilteredEntity enter -> teamCount=1, tagCount=1, stage="draft"
+  let u1 = ctrl.create_fact(
+    "C6User",
+    Map([
+      ("name", @driver.SqlValue::Text("Alice")),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("team", @driver.SqlValue::Text(t1_id)),
+    ]),
+  )
+  let u1_id = u1.id().unwrap()
+  let _ = ctrl.create_relation("C6UserTags", u1_id, g1_id)
+  let u1_enter = ctrl
+    .find_one(
+      "C6ActiveUser",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+    )
+    .unwrap()
+  assert_eq(u1_enter.get("teamCount"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(u1_enter.get("tagCount"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(u1_enter.get("stage"), Some(@driver.SqlValue::Text("draft")))
+  assert_eq(
+    ctrl.get_global_value("c6HighTagActiveUserCount"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+
+  // Transition EventBased stage -> "published"
+  let _ = ctrl.dispatch(
+    "c6Publish",
+    @runtime.InteractionContext::new(
+      payload=Map([("userId", @driver.SqlValue::Text(u1_id))]),
+    ),
+  )
+  let u1_pub = ctrl
+    .find_one(
+      "C6ActiveUser",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+    )
+    .unwrap()
+  assert_eq(u1_pub.get("stage"), Some(@driver.SqlValue::Text("published")))
+
+  // Leave view (`active=false`), add g2 while outside view, then re-enter (`active=true`)
+  let _ = ctrl.update_fact(
+    "C6User",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  let _ = ctrl.create_relation("C6UserTags", u1_id, g2_id)
+  let _ = ctrl.update_fact(
+    "C6User",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  let u1_reenter1 = ctrl
+    .find_one(
+      "C6ActiveUser",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+    )
+    .unwrap()
+  // teamCount MUST remain 1 (NOT corrupted to 2!), tagCount MUST be 2 (NOT stale 1!),
+  // stage MUST remain "published" (EventBased NOT clobbered back to "draft"!),
+  // and 2-level downstream C6HighTagActiveUser count MUST converge to 1!
+  assert_eq(u1_reenter1.get("teamCount"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(u1_reenter1.get("tagCount"), Some(@driver.SqlValue::Int(2L)))
+  assert_eq(u1_reenter1.get("stage"), Some(@driver.SqlValue::Text("published")))
+  assert_eq(
+    ctrl.get_global_value("c6HighTagActiveUserCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  // Leave view again, clear team=Null and unlink g1 while outside view, then re-enter
+  let _ = ctrl.update_fact(
+    "C6User",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("c6HighTagActiveUserCount"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  let _ = ctrl.update_fact(
+    "C6User",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+    Map([("team", @driver.SqlValue::Null)]),
+  )
+  let _ = ctrl.delete_relation("C6UserTags", u1_id, g1_id)
+  let _ = ctrl.update_fact(
+    "C6User",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  let u1_reenter2 = ctrl
+    .find_one(
+      "C6ActiveUser",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+    )
+    .unwrap()
+  assert_eq(u1_reenter2.get("teamCount"), Some(@driver.SqlValue::Int(0L)))
+  assert_eq(u1_reenter2.get("tagCount"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(u1_reenter2.get("stage"), Some(@driver.SqlValue::Text("published")))
+  assert_eq(
+    ctrl.get_global_value("c6HighTagActiveUserCount"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+
+  // 2. FilteredRelation (`C6FRActive`) enter -> leave -> outside weight update -> re-enter
+  let link = ctrl.create_relation(
+    "C6Rel",
+    u1_id,
+    t1_id,
+    properties=Map([
+      ("enabled", @driver.SqlValue::Bool(true)),
+      ("weight", @driver.SqlValue::Int(5L)),
+    ]),
+  )
+  let lid = link.id().unwrap()
+  let link_enter = ctrl.storage
+    .find_relation_by_id(driver, "C6FRActive", lid)
+    .unwrap()
+  assert_eq(link_enter.get("doubledWeight"), Some(@driver.SqlValue::Int(10L)))
+  assert_eq(
+    ctrl.get_global_value("c6HeavyActiveRelCount"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+
+  // Leave FilteredRelation (`enabled=false`), update weight=9 while outside, then re-enter (`enabled=true`)
+  let _ = ctrl.update_relation(
+    "C6Rel",
+    lid,
+    Map([("enabled", @driver.SqlValue::Bool(false))]),
+  )
+  let _ = ctrl.update_relation(
+    "C6Rel",
+    lid,
+    Map([("weight", @driver.SqlValue::Int(9L))]),
+  )
+  let _ = ctrl.update_relation(
+    "C6Rel",
+    lid,
+    Map([("enabled", @driver.SqlValue::Bool(true))]),
+  )
+  let link_reenter = ctrl.storage
+    .find_relation_by_id(driver, "C6FRActive", lid)
+    .unwrap()
+  assert_eq(link_reenter.get("doubledWeight"), Some(@driver.SqlValue::Int(18L)))
+  assert_eq(
+    ctrl.get_global_value("c6HeavyActiveRelCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+}
+
+///|
+async test "[Q03-C2-F3] DEF-C6-01 regression: FilteredEntity & FilteredRelation leave/mutate-outside/re-enter convergence and EventBased preservation on SQLite" {
+  let db = @driver.SqliteDriver::open_memory()
+  verify_c6_view_reentry_regressions_suite(db)
+  @driver.DatabaseDriver::close(db)
+}
+
+///|
+async test "[Q03-C2-F3] DEF-C6-01 regression: FilteredEntity & FilteredRelation leave/mutate-outside/re-enter convergence and EventBased preservation on PostgreSQL" {
+  @driver.with_isolated_pg_db("q03_c2_c6_reentry", async fn(pg) {
+    verify_c6_view_reentry_regressions_suite(pg)
+  })
+}
