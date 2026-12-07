@@ -1,0 +1,827 @@
+///|
+#external
+priv type JsPgPool
+
+///|
+#external
+priv type JsPgClient
+
+///|
+#external
+priv type JsPgConnectResult
+
+///|
+#external
+priv type JsPgParamArray
+
+///|
+#external
+priv type JsPgQueryResult
+
+///|
+extern "js" fn js_next_global_tx_id() -> Int32 =
+  #| () => {
+  #|   const next = ((globalThis.__axiomNextTxId || 0) + 1) | 0;
+  #|   globalThis.__axiomNextTxId = next;
+  #|   return next;
+  #| }
+
+///|
+extern "js" fn js_pg_next_db_seq() -> Int32 =
+  #| () => {
+  #|   const next = ((globalThis.__axiomPgDbSeq || 0) + 1) | 0;
+  #|   globalThis.__axiomPgDbSeq = next;
+  #|   return next;
+  #| }
+
+///|
+extern "js" fn js_pg_getpid() -> Int32 =
+  #| () => (process.pid | 0)
+
+///|
+extern "js" fn js_pg_getenv(name : String) -> String =
+  #| (name) => (typeof process.env[name] === "string" ? process.env[name] : "")
+
+///|
+extern "js" fn js_pg_realpath_cwd() -> String =
+  #| () => {
+  #|   const fs = require("node:fs");
+  #|   try { return fs.realpathSync(process.cwd()); } catch (_) { return process.cwd(); }
+  #| }
+
+///|
+extern "js" fn js_pg_create_pool(url : String, max_conns : Int32) -> JsPgPool =
+  #| (url, maxConns) => {
+  #|   const { Pool, types } = require("pg");
+  #|   const byteaParser = types.getTypeParser(17, "text");
+  #|   const customTypes = {
+  #|     getTypeParser(oid, format) {
+  #|       if (oid === 17) return byteaParser;
+  #|       return (v) => v;
+  #|     },
+  #|   };
+  #|   const pool = new Pool({
+  #|     connectionString: url,
+  #|     max: maxConns,
+  #|     types: customTypes,
+  #|   });
+  #|   pool.on("error", () => {});
+  #|   return pool;
+  #| }
+
+///|
+extern "js" fn js_pg_pool_connect(
+  pool : JsPgPool,
+  signal : @js_async.AbortSignal,
+) -> @js_async.Promise[JsPgConnectResult] =
+  #| (pool, signal) => {
+  #|   return new Promise((resolve, reject) => {
+  #|     let done = false;
+  #|     const onAbort = () => {
+  #|       if (!done) {
+  #|         done = true;
+  #|         const err = new Error("connection acquire aborted");
+  #|         err.name = "AbortError";
+  #|         reject(err);
+  #|       }
+  #|     };
+  #|     if (signal && signal.aborted) {
+  #|       onAbort();
+  #|       return;
+  #|     }
+  #|     if (signal) signal.addEventListener("abort", onAbort, { once: true });
+  #|     pool.connect().then(
+  #|       (client) => {
+  #|         if (signal) signal.removeEventListener("abort", onAbort);
+  #|         if (done || pool.__axiomClosed) {
+  #|           try { client.release(true); } catch (_) {}
+  #|           if (!done) {
+  #|             done = true;
+  #|             resolve({ ok: false, client: null, message: "pool closed" });
+  #|           }
+  #|           return;
+  #|         }
+  #|         client.__axiomBroken = false;
+  #|         client.__axiomReleased = false;
+  #|         if (!client.__axiomErrBound) {
+  #|           client.__axiomErrBound = true;
+  #|           client.on("error", () => { client.__axiomBroken = true; });
+  #|         }
+  #|         done = true;
+  #|         resolve({ ok: true, client, message: "" });
+  #|       },
+  #|       (err) => {
+  #|         if (signal) signal.removeEventListener("abort", onAbort);
+  #|         if (!done) {
+  #|           done = true;
+  #|           resolve({ ok: false, client: null, message: String(err?.message || err) });
+  #|         }
+  #|       }
+  #|     );
+  #|   });
+  #| }
+
+///|
+extern "js" fn js_pg_conn_res_ok(r : JsPgConnectResult) -> Bool =
+  #| (r) => Boolean(r && r.ok)
+
+///|
+extern "js" fn js_pg_conn_res_client(r : JsPgConnectResult) -> JsPgClient =
+  #| (r) => r.client
+
+///|
+extern "js" fn js_pg_conn_res_message(r : JsPgConnectResult) -> String =
+  #| (r) => String(r?.message || "")
+
+///|
+extern "js" fn js_pg_client_is_broken(c : JsPgClient) -> Bool =
+  #| (c) => Boolean(!c || c.__axiomBroken || c._ending)
+
+///|
+extern "js" fn js_pg_client_release(c : JsPgClient, destroy : Bool) -> Unit =
+  #| (c, destroy) => {
+  #|   if (c && !c.__axiomReleased) {
+  #|     c.__axiomReleased = true;
+  #|     try {
+  #|       c.release(Boolean(destroy || c.__axiomBroken || c._ending));
+  #|     } catch (_) {}
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_pg_pool_end(pool : JsPgPool) -> @js_async.Promise[Unit] =
+  #| (pool) => {
+  #|   pool.__axiomClosed = true;
+  #|   return pool.end().catch(() => {});
+  #| }
+
+///|
+extern "js" fn js_pg_params_new() -> JsPgParamArray =
+  #| () => []
+
+///|
+extern "js" fn js_pg_params_push_null(arr : JsPgParamArray) -> Unit =
+  #| (arr) => { arr.push(null); }
+
+///|
+extern "js" fn js_pg_params_push_text(arr : JsPgParamArray, s : String) -> Unit =
+  #| (arr, s) => { arr.push(s); }
+
+///|
+extern "js" fn js_pg_client_query(
+  client : JsPgClient,
+  sql : String,
+  params : JsPgParamArray,
+) -> @js_async.Promise[JsPgQueryResult] =
+  #| (client, sql, params) => {
+  #|   if (!client || client.__axiomBroken || client._ending) {
+  #|     return Promise.resolve({
+  #|       ok: false,
+  #|       cols: [],
+  #|       oids: [],
+  #|       rows: [],
+  #|       rowCountHi: 0,
+  #|       rowCountLo: 0,
+  #|       sqlstate: "",
+  #|       constraint: "",
+  #|       column: "",
+  #|       message: "PostgreSQL connection is broken",
+  #|       broken: true,
+  #|     });
+  #|   }
+  #|   return client.query({ text: sql, values: params, rowMode: "array" }).then(
+  #|     (res) => {
+  #|       const cols = (res.fields || []).map((f) => f.name);
+  #|       const oids = (res.fields || []).map((f) => (f.dataTypeID | 0));
+  #|       const rc = BigInt(typeof res.rowCount === "number" ? res.rowCount : 0);
+  #|       return {
+  #|         ok: true,
+  #|         cols,
+  #|         oids,
+  #|         rows: res.rows || [],
+  #|         rowCountHi: Number((rc >> 32n) & 0xffffffffn) | 0,
+  #|         rowCountLo: Number(rc & 0xffffffffn) | 0,
+  #|         sqlstate: "",
+  #|         constraint: "",
+  #|         column: "",
+  #|         message: "",
+  #|         broken: false,
+  #|       };
+  #|     },
+  #|     (err) => {
+  #|       const code = typeof err?.code === "string" ? err.code : "";
+  #|       const isFatal =
+  #|         code.startsWith("08") ||
+  #|         code === "57P01" ||
+  #|         code === "57P02" ||
+  #|         code === "57P03" ||
+  #|         Boolean(client.__axiomBroken) ||
+  #|         Boolean(client._ending) ||
+  #|         client._connected === false;
+  #|       if (isFatal) {
+  #|         client.__axiomBroken = true;
+  #|       }
+  #|       return {
+  #|         ok: false,
+  #|         cols: [],
+  #|         oids: [],
+  #|         rows: [],
+  #|         rowCountHi: 0,
+  #|         rowCountLo: 0,
+  #|         sqlstate: code,
+  #|         constraint: typeof err?.constraint === "string" ? err.constraint : "",
+  #|         column: typeof err?.column === "string" ? err.column : "",
+  #|         message: String(err?.message || err),
+  #|         broken: isFatal,
+  #|       };
+  #|     }
+  #|   );
+  #| }
+
+///|
+extern "js" fn js_pg_res_ok(r : JsPgQueryResult) -> Bool =
+  #| (r) => Boolean(r && r.ok)
+
+///|
+extern "js" fn js_pg_res_broken(r : JsPgQueryResult) -> Bool =
+  #| (r) => Boolean(r && r.broken)
+
+///|
+extern "js" fn js_pg_res_sqlstate(r : JsPgQueryResult) -> String =
+  #| (r) => String(r?.sqlstate || "")
+
+///|
+extern "js" fn js_pg_res_constraint(r : JsPgQueryResult) -> String =
+  #| (r) => String(r?.constraint || "")
+
+///|
+extern "js" fn js_pg_res_column(r : JsPgQueryResult) -> String =
+  #| (r) => String(r?.column || "")
+
+///|
+extern "js" fn js_pg_res_message(r : JsPgQueryResult) -> String =
+  #| (r) => String(r?.message || "")
+
+///|
+extern "js" fn js_pg_res_row_count_hi(r : JsPgQueryResult) -> Int32 =
+  #| (r) => (r.rowCountHi | 0)
+
+///|
+extern "js" fn js_pg_res_row_count_lo(r : JsPgQueryResult) -> Int32 =
+  #| (r) => (r.rowCountLo | 0)
+
+///|
+extern "js" fn js_pg_res_col_count(r : JsPgQueryResult) -> Int32 =
+  #| (r) => (r.cols.length | 0)
+
+///|
+extern "js" fn js_pg_res_col_name(r : JsPgQueryResult, col : Int32) -> String =
+  #| (r, col) => r.cols[col] || ""
+
+///|
+extern "js" fn js_pg_res_col_oid(r : JsPgQueryResult, col : Int32) -> Int32 =
+  #| (r, col) => (r.oids[col] | 0)
+
+///|
+extern "js" fn js_pg_res_row_count(r : JsPgQueryResult) -> Int32 =
+  #| (r) => (r.rows.length | 0)
+
+///|
+extern "js" fn js_pg_res_is_null(
+  r : JsPgQueryResult,
+  row : Int32,
+  col : Int32,
+) -> Bool =
+  #| (r, row, col) => {
+  #|   const v = r.rows[row][col];
+  #|   return v === null || v === undefined;
+  #| }
+
+///|
+extern "js" fn js_pg_res_val_text(
+  r : JsPgQueryResult,
+  row : Int32,
+  col : Int32,
+) -> String =
+  #| (r, row, col) => String(r.rows[row][col])
+
+///|
+extern "js" fn js_pg_res_val_int_hi(
+  r : JsPgQueryResult,
+  row : Int32,
+  col : Int32,
+) -> Int32 =
+  #| (r, row, col) => {
+  #|   const v = BigInt(r.rows[row][col]);
+  #|   return Number((v >> 32n) & 0xffffffffn) | 0;
+  #| }
+
+///|
+extern "js" fn js_pg_res_val_int_lo(
+  r : JsPgQueryResult,
+  row : Int32,
+  col : Int32,
+) -> Int32 =
+  #| (r, row, col) => {
+  #|   const v = BigInt(r.rows[row][col]);
+  #|   return Number(v & 0xffffffffn) | 0;
+  #| }
+
+///|
+extern "js" fn js_pg_res_val_float(
+  r : JsPgQueryResult,
+  row : Int32,
+  col : Int32,
+) -> Double =
+  #| (r, row, col) => Number(r.rows[row][col])
+
+///|
+extern "js" fn js_pg_res_val_bool(
+  r : JsPgQueryResult,
+  row : Int32,
+  col : Int32,
+) -> Bool =
+  #| (r, row, col) => {
+  #|   const v = r.rows[row][col];
+  #|   if (typeof v === "boolean") return v;
+  #|   const s = String(v);
+  #|   return s === "t" || s === "T" || s === "true" || s === "1";
+  #| }
+
+///|
+extern "js" fn js_pg_res_val_bytea(
+  r : JsPgQueryResult,
+  row : Int32,
+  col : Int32,
+) -> Bytes =
+  #| (r, row, col) => {
+  #|   const v = r.rows[row][col];
+  #|   if (v instanceof Uint8Array) return new Uint8Array(v);
+  #|   if (typeof v === "string" && v.startsWith("\\x")) {
+  #|     return new Uint8Array(Buffer.from(v.slice(2), "hex"));
+  #|   }
+  #|   return new Uint8Array(0);
+  #| }
+
+///|
+fn next_global_tx_id() -> Int64 {
+  js_next_global_tx_id().to_int64()
+}
+
+///|
+fn pg_next_db_seq() -> Int64 {
+  js_pg_next_db_seq().to_int64()
+}
+
+///|
+fn pg_getpid() -> Int64 {
+  js_pg_getpid().to_int64()
+}
+
+///|
+fn pg_getenv(name : String) -> String {
+  js_pg_getenv(name)
+}
+
+///|
+fn pg_realpath_cwd() -> String {
+  js_pg_realpath_cwd()
+}
+
+///|
+priv struct PgJsConnSlot {
+  client : JsPgClient
+  mut broken : Bool
+}
+
+///|
+/// Node.js PostgreSQL async database driver backed by `pg.Pool` + `@js_async.Promise::wait`.
+pub struct PostgresDriver {
+  priv url : String
+  priv db_name : String
+  priv max_conns : Int32
+  priv pool : JsPgPool
+  priv mut closed : Bool
+  priv mut in_flight_conns : Int32
+  priv active_txs : Map[Int64, PgJsConnSlot]
+}
+
+///|
+priv struct PostgresTxConn {
+  driver : PostgresDriver
+  tx_id : Int64
+}
+
+///|
+fn encode_pg_params_js(params : Array[SqlValue]) -> JsPgParamArray {
+  let arr = js_pg_params_new()
+  for v in params {
+    match v {
+      SqlValue::Null => js_pg_params_push_null(arr)
+      SqlValue::Int(i) => js_pg_params_push_text(arr, i.to_string())
+      SqlValue::Float(f) => js_pg_params_push_text(arr, f.to_string())
+      SqlValue::Text(s) => js_pg_params_push_text(arr, s)
+      SqlValue::Bool(b) =>
+        js_pg_params_push_text(arr, if b { "true" } else { "false" })
+      SqlValue::Bytes(bs) =>
+        js_pg_params_push_text(arr, encode_bytes_pg_hex(bs))
+    }
+  }
+  arr
+}
+
+///|
+async fn run_pg_raw_js(
+  slot : PgJsConnSlot,
+  sql : String,
+  params : Array[SqlValue],
+) -> JsPgQueryResult raise DriverError {
+  if slot.broken || js_pg_client_is_broken(slot.client) {
+    slot.broken = true
+    raise DriverError::ConnectionFailed("PostgreSQL connection is broken")
+  }
+  let res = js_pg_client_query(slot.client, sql, encode_pg_params_js(params)).wait() catch {
+    err => {
+      slot.broken = true
+      raise DriverError::QueryFailed(sqlstate=None, message=err.to_string())
+    }
+  }
+  if js_pg_res_ok(res) {
+    return res
+  }
+  let sqlstate_str = js_pg_res_sqlstate(res)
+  let constraint_str = js_pg_res_constraint(res)
+  let column_str = js_pg_res_column(res)
+  let msg = js_pg_res_message(res)
+  let sqlstate_opt = if sqlstate_str.length() > 0 {
+    Some(sqlstate_str)
+  } else {
+    None
+  }
+  let constraint_opt = if constraint_str.length() > 0 {
+    Some(constraint_str)
+  } else {
+    None
+  }
+  let column_opt = if column_str.length() > 0 { Some(column_str) } else { None }
+  if js_pg_res_broken(res) || is_connection_fatal_sqlstate(sqlstate_opt) {
+    slot.broken = true
+  }
+  raise classify_postgres_error(sqlstate_opt, constraint_opt, column_opt, msg)
+}
+
+///|
+fn decode_pg_rows_js(res : JsPgQueryResult) -> Array[SqlRow] {
+  let ncols = js_pg_res_col_count(res)
+  let nrows = js_pg_res_row_count(res)
+  let columns : Array[String] = []
+  let oids : Array[Int32] = []
+  for c = 0; c < ncols; c = c + 1 {
+    columns.push(js_pg_res_col_name(res, c))
+    oids.push(js_pg_res_col_oid(res, c))
+  }
+  let rows : Array[SqlRow] = []
+  for r = 0; r < nrows; r = r + 1 {
+    let values : Array[SqlValue] = []
+    for c = 0; c < ncols; c = c + 1 {
+      if js_pg_res_is_null(res, r, c) {
+        values.push(SqlValue::Null)
+      } else {
+        let oid = oids[c]
+        let val = match oid {
+          16 => SqlValue::Bool(js_pg_res_val_bool(res, r, c))
+          17 => SqlValue::Bytes(js_pg_res_val_bytea(res, r, c))
+          20 | 21 | 23 | 26 =>
+            SqlValue::Int(
+              i64_from_parts(
+                js_pg_res_val_int_hi(res, r, c),
+                js_pg_res_val_int_lo(res, r, c),
+              ),
+            )
+          700 | 701 | 1700 => SqlValue::Float(js_pg_res_val_float(res, r, c))
+          _ => SqlValue::Text(js_pg_res_val_text(res, r, c))
+        }
+        values.push(val)
+      }
+    }
+    rows.push(SqlRow::new(columns.copy(), values))
+  }
+  rows
+}
+
+///|
+/// Opens a pooled PostgreSQL driver connected to `url` and verifies initial connectivity.
+pub async fn PostgresDriver::open(
+  url : String,
+  max_connections~ : Int32 = 8,
+) -> PostgresDriver raise DriverError {
+  if max_connections <= 0 {
+    raise DriverError::ConnectionFailed("max_connections must be >= 1")
+  }
+  let pool = js_pg_create_pool(url, max_connections)
+  let conn_res = @js_async.run_promise(fn(signal) {
+    js_pg_pool_connect(pool, signal)
+  }) catch {
+    err => {
+      js_pg_pool_end(pool).wait() catch {
+        _ => ()
+      }
+      raise DriverError::ConnectionFailed(err.to_string())
+    }
+  }
+  if !js_pg_conn_res_ok(conn_res) {
+    let msg = js_pg_conn_res_message(conn_res)
+    js_pg_pool_end(pool).wait() catch {
+      _ => ()
+    }
+    raise DriverError::ConnectionFailed(msg)
+  }
+  let slot : PgJsConnSlot = {
+    client: js_pg_conn_res_client(conn_res),
+    broken: false,
+  }
+  let _ = run_pg_raw_js(slot, "SELECT 1", []) catch {
+    err => {
+      js_pg_client_release(slot.client, true)
+      js_pg_pool_end(pool).wait() catch {
+        _ => ()
+      }
+      raise DriverError::ConnectionFailed(driver_error_summary(err))
+    }
+  }
+  js_pg_client_release(slot.client, false)
+  {
+    url,
+    db_name: extract_pg_url_database(url),
+    max_conns: max_connections,
+    pool,
+    closed: false,
+    in_flight_conns: 0,
+    active_txs: {},
+  }
+}
+
+///|
+pub fn PostgresDriver::url(self : PostgresDriver) -> String {
+  self.url
+}
+
+///|
+pub fn PostgresDriver::database_name(self : PostgresDriver) -> String {
+  self.db_name
+}
+
+///|
+pub fn PostgresDriver::max_connections(self : PostgresDriver) -> Int32 {
+  self.max_conns
+}
+
+///|
+pub fn PostgresDriver::active_tx_count(self : PostgresDriver) -> Int32 {
+  self.active_txs.length()
+}
+
+///|
+pub fn PostgresDriver::in_flight_count(self : PostgresDriver) -> Int32 {
+  self.in_flight_conns
+}
+
+///|
+fn PostgresDriver::ensure_open(self : PostgresDriver) -> Unit raise DriverError {
+  if self.closed {
+    raise DriverError::Closed
+  }
+}
+
+///|
+async fn PostgresDriver::acquire_conn(
+  self : PostgresDriver,
+) -> PgJsConnSlot raise DriverError {
+  self.ensure_open()
+  let conn_res = @js_async.run_promise(fn(signal) {
+    js_pg_pool_connect(self.pool, signal)
+  }) catch {
+    err => raise DriverError::ConnectionFailed(err.to_string())
+  }
+  if !js_pg_conn_res_ok(conn_res) {
+    raise DriverError::ConnectionFailed(js_pg_conn_res_message(conn_res))
+  }
+  let client = js_pg_conn_res_client(conn_res)
+  if self.closed {
+    js_pg_client_release(client, true)
+    raise DriverError::Closed
+  }
+  self.in_flight_conns = self.in_flight_conns + 1
+  { client, broken: false, }
+}
+
+///|
+fn PostgresDriver::release_conn(
+  self : PostgresDriver,
+  slot : PgJsConnSlot,
+  force_destroy : Bool,
+) -> Unit {
+  if self.in_flight_conns > 0 {
+    self.in_flight_conns = self.in_flight_conns - 1
+  }
+  let destroy = force_destroy ||
+    self.closed ||
+    slot.broken ||
+    js_pg_client_is_broken(slot.client)
+  js_pg_client_release(slot.client, destroy)
+}
+
+///|
+fn PostgresTxConn::require_slot(
+  self : PostgresTxConn,
+) -> PgJsConnSlot raise DriverError {
+  self.driver.ensure_open()
+  match self.driver.active_txs.get(self.tx_id) {
+    Some(slot) => slot
+    None =>
+      raise DriverError::TransactionCapability(
+        "transaction is no longer active",
+      )
+  }
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn tx_id(self) {
+  self.tx_id
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn dialect(_self) {
+  Dialect::Postgres
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn query(self, sql, params) {
+  let slot = self.require_slot()
+  let res = run_pg_raw_js(slot, sql, params)
+  decode_pg_rows_js(res)
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn execute(self, sql, params) {
+  let slot = self.require_slot()
+  let res = run_pg_raw_js(slot, sql, params)
+  let rows_affected = i64_from_parts(
+    js_pg_res_row_count_hi(res),
+    js_pg_res_row_count_lo(res),
+  )
+  ExecResult::new(rows_affected~, last_insert_rowid=None)
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn savepoint(self, name) {
+  let slot = self.require_slot()
+  if !is_valid_savepoint_name(name) {
+    raise DriverError::QueryFailed(
+      sqlstate=None,
+      message="invalid savepoint identifier: " + name,
+    )
+  }
+  let _ = run_pg_raw_js(
+    slot,
+    "SAVEPOINT " + Dialect::Postgres.quote_identifier(name),
+    [],
+  )
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn release_savepoint(self, name) {
+  let slot = self.require_slot()
+  if !is_valid_savepoint_name(name) {
+    raise DriverError::QueryFailed(
+      sqlstate=None,
+      message="invalid savepoint identifier: " + name,
+    )
+  }
+  let _ = run_pg_raw_js(
+    slot,
+    "RELEASE SAVEPOINT " + Dialect::Postgres.quote_identifier(name),
+    [],
+  )
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn rollback_to_savepoint(
+  self,
+  name,
+) {
+  let slot = self.require_slot()
+  if !is_valid_savepoint_name(name) {
+    raise DriverError::QueryFailed(
+      sqlstate=None,
+      message="invalid savepoint identifier: " + name,
+    )
+  }
+  let _ = run_pg_raw_js(
+    slot,
+    "ROLLBACK TO SAVEPOINT " + Dialect::Postgres.quote_identifier(name),
+    [],
+  )
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn dialect(_self) {
+  Dialect::Postgres
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn capabilities(_self) {
+  DriverCapability::postgres()
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn query(self, sql, params) {
+  let slot = self.acquire_conn()
+  errdefer self.release_conn(slot, false)
+  let res = run_pg_raw_js(slot, sql, params)
+  let rows = decode_pg_rows_js(res)
+  self.release_conn(slot, false)
+  rows
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn execute(self, sql, params) {
+  let slot = self.acquire_conn()
+  errdefer self.release_conn(slot, false)
+  let res = run_pg_raw_js(slot, sql, params)
+  let rows_affected = i64_from_parts(
+    js_pg_res_row_count_hi(res),
+    js_pg_res_row_count_lo(res),
+  )
+  self.release_conn(slot, false)
+  ExecResult::new(rows_affected~, last_insert_rowid=None)
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn begin_transaction(
+  self,
+  isolation,
+) {
+  self.ensure_open()
+  DriverCapability::postgres().check_isolation(isolation)
+  let slot = self.acquire_conn()
+  errdefer self.release_conn(slot, true)
+  let _ = run_pg_raw_js(slot, isolation_begin_sql(isolation), [])
+  let tid = next_global_tx_id()
+  self.active_txs.set(tid, slot)
+  PostgresTxConn::{ driver: self, tx_id: tid, }
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn commit(self, tx) {
+  self.ensure_open()
+  let tid = tx.tx_id()
+  let slot = match self.active_txs.get(tid) {
+    Some(s) => s
+    None =>
+      raise DriverError::TransactionCapability(
+        "transaction does not belong to this PostgreSQL driver or is no longer active",
+      )
+  }
+  self.active_txs.remove(tid)
+  errdefer self.release_conn(slot, true)
+  let _ = run_pg_raw_js(slot, "COMMIT", [])
+  self.release_conn(slot, false)
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn rollback(self, tx) {
+  self.ensure_open()
+  let tid = tx.tx_id()
+  let slot = match self.active_txs.get(tid) {
+    Some(s) => s
+    None =>
+      raise DriverError::TransactionCapability(
+        "transaction does not belong to this PostgreSQL driver or is no longer active",
+      )
+  }
+  self.active_txs.remove(tid)
+  errdefer self.release_conn(slot, true)
+  if !slot.broken && !js_pg_client_is_broken(slot.client) {
+    let _ = run_pg_raw_js(slot, "ROLLBACK", [])
+    self.release_conn(slot, false)
+  } else {
+    self.release_conn(slot, true)
+  }
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn close(self) {
+  if self.closed {
+    return
+  }
+  self.closed = true
+  for _, slot in self.active_txs {
+    js_pg_client_release(slot.client, true)
+  }
+  self.active_txs.clear()
+  self.in_flight_conns = 0
+  js_pg_pool_end(self.pool).wait() catch {
+    _ => ()
+  }
+}

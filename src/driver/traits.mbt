@@ -1,6 +1,7 @@
 ///|
 /// Active transactional database connection supporting parameterized queries and savepoints.
 pub(open) trait TransactionConn {
+  fn tx_id(Self) -> Int64
   fn dialect(Self) -> Dialect
   async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
   async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError

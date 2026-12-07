@@ -382,6 +382,11 @@ fn SqliteTxConn::ensure_active(self : SqliteTxConn) -> Unit raise DriverError {
 }
 
 ///|
+impl TransactionConn for SqliteTxConn with fn tx_id(self) {
+  self.tx_id
+}
+
+///|
 impl TransactionConn for SqliteTxConn with fn dialect(_self) {
   Dialect::Sqlite
 }
@@ -466,36 +471,40 @@ pub impl DatabaseDriver for SqliteDriver with fn execute(self, sql, params) {
 ///|
 pub impl DatabaseDriver for SqliteDriver with fn begin_transaction(
   self,
-  _isolation,
+  isolation,
 ) {
   self.ensure_open()
+  DriverCapability::sqlite().check_isolation(isolation)
   if self.in_tx {
     raise DriverError::TransactionCapability(
       "nested transaction is already active on SQLite connection; use savepoint",
     )
   }
   let _ = self.run_execute("BEGIN IMMEDIATE", [])
-  self.tx_seq = self.tx_seq + 1L
+  let tid = next_global_tx_id()
+  self.tx_seq = tid
   self.in_tx = true
-  SqliteTxConn::{ driver: self, tx_id: self.tx_seq, }
+  SqliteTxConn::{ driver: self, tx_id: tid, }
 }
 
 ///|
-pub impl DatabaseDriver for SqliteDriver with fn commit(self, _tx) {
+pub impl DatabaseDriver for SqliteDriver with fn commit(self, tx) {
   self.ensure_open()
-  if !self.in_tx {
-    raise DriverError::TransactionCapability("no active transaction to commit")
+  if !self.in_tx || tx.tx_id() != self.tx_seq {
+    raise DriverError::TransactionCapability(
+      "transaction does not belong to this SQLite driver or is no longer active",
+    )
   }
   let _ = self.run_execute("COMMIT", [])
   self.in_tx = false
 }
 
 ///|
-pub impl DatabaseDriver for SqliteDriver with fn rollback(self, _tx) {
+pub impl DatabaseDriver for SqliteDriver with fn rollback(self, tx) {
   self.ensure_open()
-  if !self.in_tx {
+  if !self.in_tx || tx.tx_id() != self.tx_seq {
     raise DriverError::TransactionCapability(
-      "no active transaction to rollback",
+      "transaction does not belong to this SQLite driver or is no longer active",
     )
   }
   errdefer {

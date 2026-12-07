@@ -1,0 +1,699 @@
+///|
+priv type PgConnHandle
+
+///|
+priv type PgParamsHandle
+
+///|
+priv type PgResHandle
+
+///|
+extern "C" fn c_pg_next_tx_id() -> Int64 = "axiom_pg_next_tx_id"
+
+///|
+extern "C" fn c_pg_next_db_seq() -> Int64 = "axiom_pg_next_db_seq"
+
+///|
+extern "C" fn c_pg_getpid() -> Int64 = "axiom_pg_getpid"
+
+///|
+#borrow(name_utf8)
+extern "C" fn c_pg_getenv(name_utf8 : Bytes) -> Bytes = "axiom_pg_getenv"
+
+///|
+extern "C" fn c_pg_realpath_cwd() -> Bytes = "axiom_pg_realpath_cwd"
+
+///|
+#borrow(url_utf8)
+extern "C" fn c_pg_connect_start(url_utf8 : Bytes) -> PgConnHandle = "axiom_pg_connect_start"
+
+///|
+#borrow(c)
+extern "C" fn c_pg_connect_poll(c : PgConnHandle) -> Int32 = "axiom_pg_connect_poll"
+
+///|
+#borrow(c)
+extern "C" fn c_pg_is_ok(c : PgConnHandle) -> Int32 = "axiom_pg_is_ok"
+
+///|
+#borrow(c)
+extern "C" fn c_pg_tx_status(c : PgConnHandle) -> Int32 = "axiom_pg_tx_status"
+
+///|
+#borrow(c)
+extern "C" fn c_pg_finish(c : PgConnHandle) -> Unit = "axiom_pg_finish"
+
+///|
+#borrow(c)
+extern "C" fn c_pg_conn_err_msg(c : PgConnHandle) -> Bytes = "axiom_pg_conn_err_msg"
+
+///|
+extern "C" fn c_pg_params_new(cap : Int32) -> PgParamsHandle = "axiom_pg_params_new"
+
+///|
+#borrow(p)
+extern "C" fn c_pg_params_push_null(p : PgParamsHandle) -> Unit = "axiom_pg_params_push_null"
+
+///|
+#borrow(p, utf8)
+extern "C" fn c_pg_params_push_text(p : PgParamsHandle, utf8 : Bytes) -> Unit = "axiom_pg_params_push_text"
+
+///|
+#borrow(c, sql_utf8, p)
+extern "C" fn c_pg_send_query(
+  c : PgConnHandle,
+  sql_utf8 : Bytes,
+  p : PgParamsHandle,
+) -> Int32 = "axiom_pg_send_query"
+
+///|
+#borrow(c)
+extern "C" fn c_pg_poll_flush(c : PgConnHandle) -> Int32 = "axiom_pg_poll_flush"
+
+///|
+#borrow(c)
+extern "C" fn c_pg_poll_read(c : PgConnHandle) -> Int32 = "axiom_pg_poll_read"
+
+///|
+#borrow(c)
+extern "C" fn c_pg_consume_result(c : PgConnHandle) -> PgResHandle = "axiom_pg_consume_result"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_status(r : PgResHandle) -> Int32 = "axiom_pg_res_status"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_sqlstate(r : PgResHandle) -> Bytes = "axiom_pg_res_sqlstate"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_constraint(r : PgResHandle) -> Bytes = "axiom_pg_res_constraint"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_column(r : PgResHandle) -> Bytes = "axiom_pg_res_column"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_err_msg(r : PgResHandle) -> Bytes = "axiom_pg_res_err_msg"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_cmd_tuples(r : PgResHandle) -> Int64 = "axiom_pg_res_cmd_tuples"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_nrows(r : PgResHandle) -> Int32 = "axiom_pg_res_nrows"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_ncols(r : PgResHandle) -> Int32 = "axiom_pg_res_ncols"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_col_name(r : PgResHandle, col : Int32) -> Bytes = "axiom_pg_res_col_name"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_col_oid(r : PgResHandle, col : Int32) -> Int32 = "axiom_pg_res_col_oid"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_is_null(
+  r : PgResHandle,
+  row : Int32,
+  col : Int32,
+) -> Int32 = "axiom_pg_res_is_null"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_val_text(
+  r : PgResHandle,
+  row : Int32,
+  col : Int32,
+) -> Bytes = "axiom_pg_res_val_text"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_val_int64(
+  r : PgResHandle,
+  row : Int32,
+  col : Int32,
+) -> Int64 = "axiom_pg_res_val_int64"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_val_double(
+  r : PgResHandle,
+  row : Int32,
+  col : Int32,
+) -> Double = "axiom_pg_res_val_double"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_val_bool(
+  r : PgResHandle,
+  row : Int32,
+  col : Int32,
+) -> Int32 = "axiom_pg_res_val_bool"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_val_bytea(
+  r : PgResHandle,
+  row : Int32,
+  col : Int32,
+) -> Bytes = "axiom_pg_res_val_bytea"
+
+///|
+#borrow(r)
+extern "C" fn c_pg_res_clear(r : PgResHandle) -> Unit = "axiom_pg_res_clear"
+
+///|
+fn next_global_tx_id() -> Int64 {
+  c_pg_next_tx_id()
+}
+
+///|
+fn pg_next_db_seq() -> Int64 {
+  c_pg_next_db_seq()
+}
+
+///|
+fn pg_getpid() -> Int64 {
+  c_pg_getpid()
+}
+
+///|
+fn pg_getenv(name : String) -> String {
+  @utf8.decode_lossy(c_pg_getenv(@utf8.encode(name))[:])
+}
+
+///|
+fn pg_realpath_cwd() -> String {
+  @utf8.decode_lossy(c_pg_realpath_cwd()[:])
+}
+
+///|
+priv struct PgConnSlot {
+  handle : PgConnHandle
+  mut broken : Bool
+}
+
+///|
+/// Native PostgreSQL async database driver backed by dynamically loaded `libpq`.
+pub struct PostgresDriver {
+  priv url : String
+  priv db_name : String
+  priv max_conns : Int32
+  priv mut closed : Bool
+  priv mut total_conns : Int32
+  priv mut in_flight_conns : Int32
+  priv idle_conns : Array[PgConnSlot]
+  priv active_txs : Map[Int64, PgConnSlot]
+}
+
+///|
+priv struct PostgresTxConn {
+  driver : PostgresDriver
+  tx_id : Int64
+}
+
+///|
+async fn connect_pg_nonblocking(url : String) -> PgConnHandle raise DriverError {
+  let conn = c_pg_connect_start(@utf8.encode(url))
+  errdefer c_pg_finish(conn)
+  while true {
+    let st = c_pg_connect_poll(conn)
+    if st == 0 {
+      return conn
+    }
+    if st < 0 {
+      let msg = @utf8.decode_lossy(c_pg_conn_err_msg(conn)[:])
+      let detail = if msg.length() > 0 {
+        msg
+      } else {
+        "failed to connect to PostgreSQL"
+      }
+      raise DriverError::ConnectionFailed(detail)
+    }
+    @async.sleep(1)
+  }
+  conn
+}
+
+///|
+fn encode_pg_params_native(params : Array[SqlValue]) -> PgParamsHandle {
+  let p = c_pg_params_new(params.length())
+  for v in params {
+    match v {
+      SqlValue::Null => c_pg_params_push_null(p)
+      SqlValue::Int(i) => c_pg_params_push_text(p, @utf8.encode(i.to_string()))
+      SqlValue::Float(f) =>
+        c_pg_params_push_text(p, @utf8.encode(f.to_string()))
+      SqlValue::Text(s) => c_pg_params_push_text(p, @utf8.encode(s))
+      SqlValue::Bool(b) =>
+        c_pg_params_push_text(p, @utf8.encode(if b { "true" } else { "false" }))
+      SqlValue::Bytes(bs) =>
+        c_pg_params_push_text(p, @utf8.encode(encode_bytes_pg_hex(bs)))
+    }
+  }
+  p
+}
+
+///|
+async fn run_pg_raw_native(
+  slot : PgConnSlot,
+  sql : String,
+  params : Array[SqlValue],
+) -> PgResHandle raise DriverError {
+  if slot.broken || c_pg_is_ok(slot.handle) == 0 {
+    slot.broken = true
+    raise DriverError::ConnectionFailed("PostgreSQL connection is broken")
+  }
+  let encoded = encode_pg_params_native(params)
+  if c_pg_send_query(slot.handle, @utf8.encode(sql), encoded) == 0 {
+    if c_pg_is_ok(slot.handle) == 0 {
+      slot.broken = true
+    }
+    let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
+    raise DriverError::QueryFailed(sqlstate=None, message=msg)
+  }
+  let mut wire_busy = true
+  errdefer (if wire_busy { slot.broken = true })
+  while true {
+    let f = c_pg_poll_flush(slot.handle)
+    if f == 0 {
+      break
+    }
+    if f < 0 {
+      slot.broken = true
+      let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
+      raise DriverError::QueryFailed(sqlstate=None, message=msg)
+    }
+    @async.sleep(1)
+  }
+  while true {
+    let r = c_pg_poll_read(slot.handle)
+    if r == 0 {
+      break
+    }
+    if r < 0 {
+      slot.broken = true
+      let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
+      raise DriverError::QueryFailed(sqlstate=None, message=msg)
+    }
+    @async.sleep(1)
+  }
+  let res = c_pg_consume_result(slot.handle)
+  wire_busy = false
+  if c_pg_res_status(res) == 1 {
+    return res
+  }
+  let sqlstate_str = @utf8.decode_lossy(c_pg_res_sqlstate(res)[:])
+  let constraint_str = @utf8.decode_lossy(c_pg_res_constraint(res)[:])
+  let column_str = @utf8.decode_lossy(c_pg_res_column(res)[:])
+  let msg = @utf8.decode_lossy(c_pg_res_err_msg(res)[:])
+  c_pg_res_clear(res)
+  let sqlstate_opt = if sqlstate_str.length() > 0 {
+    Some(sqlstate_str)
+  } else {
+    None
+  }
+  let constraint_opt = if constraint_str.length() > 0 {
+    Some(constraint_str)
+  } else {
+    None
+  }
+  let column_opt = if column_str.length() > 0 { Some(column_str) } else { None }
+  if c_pg_is_ok(slot.handle) == 0 || is_connection_fatal_sqlstate(sqlstate_opt) {
+    slot.broken = true
+  }
+  raise classify_postgres_error(sqlstate_opt, constraint_opt, column_opt, msg)
+}
+
+///|
+fn decode_pg_rows_native(res : PgResHandle) -> Array[SqlRow] {
+  let ncols = c_pg_res_ncols(res)
+  let nrows = c_pg_res_nrows(res)
+  let columns : Array[String] = []
+  let oids : Array[Int32] = []
+  for c = 0; c < ncols; c = c + 1 {
+    columns.push(@utf8.decode_lossy(c_pg_res_col_name(res, c)[:]))
+    oids.push(c_pg_res_col_oid(res, c))
+  }
+  let rows : Array[SqlRow] = []
+  for r = 0; r < nrows; r = r + 1 {
+    let values : Array[SqlValue] = []
+    for c = 0; c < ncols; c = c + 1 {
+      if c_pg_res_is_null(res, r, c) != 0 {
+        values.push(SqlValue::Null)
+      } else {
+        let oid = oids[c]
+        let val = match oid {
+          16 => SqlValue::Bool(c_pg_res_val_bool(res, r, c) != 0)
+          17 => SqlValue::Bytes(c_pg_res_val_bytea(res, r, c))
+          20 | 21 | 23 | 26 => SqlValue::Int(c_pg_res_val_int64(res, r, c))
+          700 | 701 | 1700 => SqlValue::Float(c_pg_res_val_double(res, r, c))
+          _ =>
+            SqlValue::Text(@utf8.decode_lossy(c_pg_res_val_text(res, r, c)[:]))
+        }
+        values.push(val)
+      }
+    }
+    rows.push(SqlRow::new(columns.copy(), values))
+  }
+  c_pg_res_clear(res)
+  rows
+}
+
+///|
+/// Opens a pooled PostgreSQL driver connected to `url` and verifies initial connectivity.
+pub async fn PostgresDriver::open(
+  url : String,
+  max_connections~ : Int32 = 8,
+) -> PostgresDriver raise DriverError {
+  if max_connections <= 0 {
+    raise DriverError::ConnectionFailed("max_connections must be >= 1")
+  }
+  let initial_conn = connect_pg_nonblocking(url)
+  let initial_slot : PgConnSlot = { handle: initial_conn, broken: false, }
+  let res = run_pg_raw_native(initial_slot, "SELECT 1", []) catch {
+    err => {
+      c_pg_finish(initial_conn)
+      raise DriverError::ConnectionFailed(driver_error_summary(err))
+    }
+  }
+  c_pg_res_clear(res)
+  {
+    url,
+    db_name: extract_pg_url_database(url),
+    max_conns: max_connections,
+    closed: false,
+    total_conns: 1,
+    in_flight_conns: 0,
+    idle_conns: [initial_slot],
+    active_txs: {},
+  }
+}
+
+///|
+pub fn PostgresDriver::url(self : PostgresDriver) -> String {
+  self.url
+}
+
+///|
+pub fn PostgresDriver::database_name(self : PostgresDriver) -> String {
+  self.db_name
+}
+
+///|
+pub fn PostgresDriver::max_connections(self : PostgresDriver) -> Int32 {
+  self.max_conns
+}
+
+///|
+pub fn PostgresDriver::active_tx_count(self : PostgresDriver) -> Int32 {
+  self.active_txs.length()
+}
+
+///|
+pub fn PostgresDriver::in_flight_count(self : PostgresDriver) -> Int32 {
+  self.in_flight_conns
+}
+
+///|
+fn PostgresDriver::ensure_open(self : PostgresDriver) -> Unit raise DriverError {
+  if self.closed {
+    raise DriverError::Closed
+  }
+}
+
+///|
+async fn PostgresDriver::acquire_conn(
+  self : PostgresDriver,
+) -> PgConnSlot raise DriverError {
+  while true {
+    self.ensure_open()
+    match self.idle_conns.pop() {
+      Some(slot) =>
+        if !slot.broken &&
+          c_pg_is_ok(slot.handle) == 1 &&
+          c_pg_tx_status(slot.handle) == 0 {
+          self.in_flight_conns = self.in_flight_conns + 1
+          return slot
+        } else {
+          c_pg_finish(slot.handle)
+          if self.total_conns > 0 {
+            self.total_conns = self.total_conns - 1
+          }
+          continue
+        }
+      None => ()
+    }
+    if self.total_conns < self.max_conns {
+      self.total_conns = self.total_conns + 1
+      self.in_flight_conns = self.in_flight_conns + 1
+      errdefer {
+        if self.total_conns > 0 {
+          self.total_conns = self.total_conns - 1
+        }
+        if self.in_flight_conns > 0 {
+          self.in_flight_conns = self.in_flight_conns - 1
+        }
+      }
+      let conn = connect_pg_nonblocking(self.url)
+      if self.closed {
+        c_pg_finish(conn)
+        raise DriverError::Closed
+      }
+      return { handle: conn, broken: false, }
+    }
+    @async.sleep(1)
+  }
+  raise DriverError::Closed
+}
+
+///|
+fn PostgresDriver::release_conn(
+  self : PostgresDriver,
+  slot : PgConnSlot,
+  force_destroy : Bool,
+) -> Unit {
+  if self.in_flight_conns > 0 {
+    self.in_flight_conns = self.in_flight_conns - 1
+  }
+  let unhealthy = force_destroy ||
+    self.closed ||
+    slot.broken ||
+    c_pg_is_ok(slot.handle) == 0 ||
+    c_pg_tx_status(slot.handle) != 0
+  if unhealthy {
+    c_pg_finish(slot.handle)
+    if self.total_conns > 0 {
+      self.total_conns = self.total_conns - 1
+    }
+  } else {
+    self.idle_conns.push(slot)
+  }
+}
+
+///|
+fn PostgresTxConn::require_slot(
+  self : PostgresTxConn,
+) -> PgConnSlot raise DriverError {
+  self.driver.ensure_open()
+  match self.driver.active_txs.get(self.tx_id) {
+    Some(slot) => slot
+    None =>
+      raise DriverError::TransactionCapability(
+        "transaction is no longer active",
+      )
+  }
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn tx_id(self) {
+  self.tx_id
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn dialect(_self) {
+  Dialect::Postgres
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn query(self, sql, params) {
+  let slot = self.require_slot()
+  let res = run_pg_raw_native(slot, sql, params)
+  decode_pg_rows_native(res)
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn execute(self, sql, params) {
+  let slot = self.require_slot()
+  let res = run_pg_raw_native(slot, sql, params)
+  let rows_affected = c_pg_res_cmd_tuples(res)
+  c_pg_res_clear(res)
+  ExecResult::new(rows_affected~, last_insert_rowid=None)
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn savepoint(self, name) {
+  let slot = self.require_slot()
+  if !is_valid_savepoint_name(name) {
+    raise DriverError::QueryFailed(
+      sqlstate=None,
+      message="invalid savepoint identifier: " + name,
+    )
+  }
+  let res = run_pg_raw_native(
+    slot,
+    "SAVEPOINT " + Dialect::Postgres.quote_identifier(name),
+    [],
+  )
+  c_pg_res_clear(res)
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn release_savepoint(self, name) {
+  let slot = self.require_slot()
+  if !is_valid_savepoint_name(name) {
+    raise DriverError::QueryFailed(
+      sqlstate=None,
+      message="invalid savepoint identifier: " + name,
+    )
+  }
+  let res = run_pg_raw_native(
+    slot,
+    "RELEASE SAVEPOINT " + Dialect::Postgres.quote_identifier(name),
+    [],
+  )
+  c_pg_res_clear(res)
+}
+
+///|
+impl TransactionConn for PostgresTxConn with fn rollback_to_savepoint(
+  self,
+  name,
+) {
+  let slot = self.require_slot()
+  if !is_valid_savepoint_name(name) {
+    raise DriverError::QueryFailed(
+      sqlstate=None,
+      message="invalid savepoint identifier: " + name,
+    )
+  }
+  let res = run_pg_raw_native(
+    slot,
+    "ROLLBACK TO SAVEPOINT " + Dialect::Postgres.quote_identifier(name),
+    [],
+  )
+  c_pg_res_clear(res)
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn dialect(_self) {
+  Dialect::Postgres
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn capabilities(_self) {
+  DriverCapability::postgres()
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn query(self, sql, params) {
+  let slot = self.acquire_conn()
+  errdefer self.release_conn(slot, false)
+  let res = run_pg_raw_native(slot, sql, params)
+  let rows = decode_pg_rows_native(res)
+  self.release_conn(slot, false)
+  rows
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn execute(self, sql, params) {
+  let slot = self.acquire_conn()
+  errdefer self.release_conn(slot, false)
+  let res = run_pg_raw_native(slot, sql, params)
+  let rows_affected = c_pg_res_cmd_tuples(res)
+  c_pg_res_clear(res)
+  self.release_conn(slot, false)
+  ExecResult::new(rows_affected~, last_insert_rowid=None)
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn begin_transaction(
+  self,
+  isolation,
+) {
+  self.ensure_open()
+  DriverCapability::postgres().check_isolation(isolation)
+  let slot = self.acquire_conn()
+  errdefer self.release_conn(slot, true)
+  let res = run_pg_raw_native(slot, isolation_begin_sql(isolation), [])
+  c_pg_res_clear(res)
+  let tid = next_global_tx_id()
+  self.active_txs.set(tid, slot)
+  PostgresTxConn::{ driver: self, tx_id: tid, }
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn commit(self, tx) {
+  self.ensure_open()
+  let tid = tx.tx_id()
+  let slot = match self.active_txs.get(tid) {
+    Some(s) => s
+    None =>
+      raise DriverError::TransactionCapability(
+        "transaction does not belong to this PostgreSQL driver or is no longer active",
+      )
+  }
+  self.active_txs.remove(tid)
+  errdefer self.release_conn(slot, true)
+  let res = run_pg_raw_native(slot, "COMMIT", [])
+  c_pg_res_clear(res)
+  self.release_conn(slot, false)
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn rollback(self, tx) {
+  self.ensure_open()
+  let tid = tx.tx_id()
+  let slot = match self.active_txs.get(tid) {
+    Some(s) => s
+    None =>
+      raise DriverError::TransactionCapability(
+        "transaction does not belong to this PostgreSQL driver or is no longer active",
+      )
+  }
+  self.active_txs.remove(tid)
+  errdefer self.release_conn(slot, true)
+  if !slot.broken && c_pg_is_ok(slot.handle) == 1 {
+    let res = run_pg_raw_native(slot, "ROLLBACK", [])
+    c_pg_res_clear(res)
+    self.release_conn(slot, false)
+  } else {
+    self.release_conn(slot, true)
+  }
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn close(self) {
+  if self.closed {
+    return
+  }
+  self.closed = true
+  for slot in self.idle_conns {
+    c_pg_finish(slot.handle)
+  }
+  self.idle_conns.clear()
+  for _, slot in self.active_txs {
+    c_pg_finish(slot.handle)
+  }
+  self.active_txs.clear()
+  self.total_conns = 0
+  self.in_flight_conns = 0
+}

@@ -144,32 +144,84 @@ pub fn Dialect::placeholder(self : Dialect, index : Int32) -> String {
 /// Feature capabilities advertised by a concrete database driver.
 #derive(Eq, Debug)
 pub(all) struct DriverCapability {
+  supports_transactions : Bool
   supports_savepoints : Bool
   supports_serializable : Bool
   supports_returning : Bool
   supports_concurrent_connections : Bool
   supports_on_conflict_do_nothing : Bool
+  supports_for_update : Bool
 }
 
 ///|
 pub fn DriverCapability::sqlite() -> DriverCapability {
   {
+    supports_transactions: true,
     supports_savepoints: true,
     supports_serializable: true,
     supports_returning: true,
     supports_concurrent_connections: false,
     supports_on_conflict_do_nothing: true,
+    supports_for_update: false,
   }
 }
 
 ///|
 pub fn DriverCapability::postgres() -> DriverCapability {
   {
+    supports_transactions: true,
     supports_savepoints: true,
     supports_serializable: true,
     supports_returning: true,
     supports_concurrent_connections: true,
     supports_on_conflict_do_nothing: true,
+    supports_for_update: true,
+  }
+}
+
+///|
+/// Validates that the driver supports transactions and the requested isolation level.
+pub fn DriverCapability::check_isolation(
+  self : DriverCapability,
+  isolation : IsolationLevel,
+) -> Unit raise DriverError {
+  if !self.supports_transactions {
+    raise DriverError::TransactionCapability(
+      "driver does not support transactions",
+    )
+  }
+  match isolation {
+    IsolationLevel::Serializable =>
+      if !self.supports_serializable {
+        raise DriverError::TransactionCapability(
+          "driver does not support SERIALIZABLE transaction isolation",
+        )
+      }
+    IsolationLevel::ReadCommitted => ()
+  }
+}
+
+///|
+/// Validates that the driver supports SQL savepoints.
+pub fn DriverCapability::check_savepoints(
+  self : DriverCapability,
+) -> Unit raise DriverError {
+  if !self.supports_savepoints {
+    raise DriverError::TransactionCapability(
+      "driver does not support savepoints",
+    )
+  }
+}
+
+///|
+/// Validates that the driver supports `SELECT ... FOR UPDATE` row locking.
+pub fn DriverCapability::check_for_update(
+  self : DriverCapability,
+) -> Unit raise DriverError {
+  if !self.supports_for_update {
+    raise DriverError::TransactionCapability(
+      "driver does not support FOR UPDATE row locking",
+    )
   }
 }
 

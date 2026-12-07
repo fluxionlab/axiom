@@ -6,9 +6,19 @@ import {
 }
 
 // Values
+pub fn classify_postgres_error(String?, String?, String?, String) -> DriverError
+
 pub fn current_time_ms() -> Int64
 
 pub fn open_postgres_placeholder(String) -> &DatabaseDriver raise DriverError
+
+pub fn test_pg_base_url() -> String raise DriverError
+
+pub fn test_pg_wt_hash() -> String
+
+pub fn validate_test_pg_url(String) -> Unit raise DriverError
+
+pub async fn[T] with_isolated_pg_db(String, max_connections? : Int32, async (PostgresDriver) -> T) -> T
 
 pub async fn[T] with_transaction(&DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
 
@@ -37,12 +47,17 @@ pub fn Dialect::quote_identifier(Self, String) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DriverCapability {
+  supports_transactions : Bool
   supports_savepoints : Bool
   supports_serializable : Bool
   supports_returning : Bool
   supports_concurrent_connections : Bool
   supports_on_conflict_do_nothing : Bool
+  supports_for_update : Bool
 }
+pub fn DriverCapability::check_for_update(Self) -> Unit raise DriverError
+pub fn DriverCapability::check_isolation(Self, IsolationLevel) -> Unit raise DriverError
+pub fn DriverCapability::check_savepoints(Self) -> Unit raise DriverError
 pub fn DriverCapability::postgres() -> Self
 pub fn DriverCapability::sqlite() -> Self
 
@@ -58,6 +73,17 @@ pub(all) enum IsolationLevel {
   ReadCommitted
   Serializable
 }
+
+pub struct PostgresDriver {
+  // private fields
+}
+pub fn PostgresDriver::active_tx_count(Self) -> Int32
+pub fn PostgresDriver::database_name(Self) -> String
+pub fn PostgresDriver::in_flight_count(Self) -> Int32
+pub fn PostgresDriver::max_connections(Self) -> Int32
+pub async fn PostgresDriver::open(String, max_connections? : Int32) -> Self raise DriverError
+pub fn PostgresDriver::url(Self) -> String
+pub impl DatabaseDriver for PostgresDriver
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SqlRow {
@@ -107,6 +133,7 @@ pub(open) trait DatabaseDriver {
 }
 
 pub(open) trait TransactionConn {
+  fn tx_id(Self) -> Int64
   fn dialect(Self) -> Dialect
   async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
   async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError

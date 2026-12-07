@@ -1,16 +1,27 @@
 import {
   "moonbitlang/core/async",
+  "moonbitlang/core/encoding/utf8",
 }
 
-#cfg(target="native")
+#cfg(target="js")
 import {
-  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/async/js_async",
 }
 
 supported_targets = "native+js"
 
 options(
-  "native-stub": [ "sqlite_stub.c" ],
-  targets: { "sqlite_native.mbt": [ "native" ], "sqlite_js.mbt": [ "js" ] },
-  link: { "native": { "cc-link-flags": "-lsqlite3" } },
+  "native-stub": [ "sqlite_stub.c", "pg_stub.c" ],
+  targets: {
+    "sqlite_native.mbt": [ "native" ],
+    "sqlite_js.mbt": [ "js" ],
+    "pg_native.mbt": [ "native" ],
+    "pg_js.mbt": [ "js" ],
+  },
+  link: {
+    "native": {
+      "stub-cc-flags": "-I/opt/homebrew/opt/libpq/include",
+      "cc-link-flags": "-lsqlite3 -L/opt/homebrew/opt/libpq/lib -lpq",
+    },
+  },
 )
