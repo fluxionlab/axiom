@@ -9,16 +9,30 @@ import {
 }
 
 // Values
-pub fn build_computation_handle(String, @runtime.ComputationTarget, @core.ComputationSpec) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+pub fn build_computation_handle(String, @runtime.ComputationTarget, @core.ComputationSpec, schema? : @core.Schema?, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+
+pub fn builtin_computation_registry(@core.Schema, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> @runtime.ComputationRegistry
+
+pub fn register_builtin_computations(@runtime.ComputationRegistry, @core.Schema, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit
+
+pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit
 
 // Errors
 
 // Types and methods
+pub struct ComputationCallbacks {
+  // private fields
+}
+pub fn ComputationCallbacks::new() -> Self
+pub fn ComputationCallbacks::register_count_predicate(Self, String, (@storage.Record) -> Bool) -> Unit
+pub fn ComputationCallbacks::register_state_target(Self, String, async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError) -> Unit
+pub fn ComputationCallbacks::register_state_value(Self, String, (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
+
 pub struct CountHandle {
   trace : ExecutionTrace
   // private fields
 }
-pub fn CountHandle::new(String, @runtime.ComputationTarget, @core.CountSpec) -> Self
+pub fn CountHandle::new(String, @runtime.ComputationTarget, @core.CountSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
 pub impl @runtime.ComputationHandle for CountHandle
 
 pub struct ExecutionTrace {
@@ -30,16 +44,31 @@ pub fn ExecutionTrace::new() -> Self
 pub fn ExecutionTrace::record_full_recompute(Self) -> Unit
 pub fn ExecutionTrace::record_incremental(Self) -> Unit
 pub fn ExecutionTrace::record_skip(Self) -> Unit
+pub fn ExecutionTrace::reset(Self) -> Unit
 pub fn ExecutionTrace::skip_count(Self) -> Int32
+
+pub struct ExecutionTraceBook {
+  // private fields
+}
+pub fn ExecutionTraceBook::get(Self, String) -> ExecutionTrace?
+pub fn ExecutionTraceBook::get_or_create(Self, String) -> ExecutionTrace
+pub fn ExecutionTraceBook::ids(Self) -> Array[String]
+pub fn ExecutionTraceBook::new() -> Self
+pub fn ExecutionTraceBook::reset_all(Self) -> Unit
 
 pub struct StateMachineHandle {
   trace : ExecutionTrace
   // private fields
 }
 pub fn StateMachineHandle::initial_state(Self) -> String
-pub fn StateMachineHandle::new(String, @runtime.ComputationTarget, @core.StateMachineSpec) -> Self
+pub fn StateMachineHandle::new(String, @runtime.ComputationTarget, @core.StateMachineSpec, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
 pub impl @runtime.ComputationHandle for StateMachineHandle
 
 // Type aliases
+pub type CountPredicateFn = (@storage.Record) -> Bool
+
+pub type StateTargetFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError
+
+pub type StateValueFn = (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError
 
 // Traits
