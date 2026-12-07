@@ -1,9 +1,6 @@
 # fluxionlab/axiom
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fluxionlab/axiom/main/docs/brand/axiom-white.png">
-  <img src="https://raw.githubusercontent.com/fluxionlab/axiom/main/docs/brand/axiom.png" alt="axiom logo" width="112" height="112">
-</picture>
+<img src="https://raw.githubusercontent.com/fluxionlab/axiom/refs/heads/main/docs/brand/axiom.png" alt="axiom logo" width="112" height="112">
 
 > **Declare invariants, not mutations.** Reactive entity-relation & transactional state engine in MoonBit 1.0, built for humans and AI agents.
 
