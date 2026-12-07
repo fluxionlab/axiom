@@ -1,0 +1,45 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/computations"
+
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/runtime",
+  "fluxionlab/axiom/storage",
+}
+
+// Values
+pub fn build_computation_handle(String, @runtime.ComputationTarget, @core.ComputationSpec) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+
+// Errors
+
+// Types and methods
+pub struct CountHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn CountHandle::new(String, @runtime.ComputationTarget, @core.CountSpec) -> Self
+pub impl @runtime.ComputationHandle for CountHandle
+
+pub struct ExecutionTrace {
+  // private fields
+}
+pub fn ExecutionTrace::full_recompute_count(Self) -> Int32
+pub fn ExecutionTrace::incremental_count(Self) -> Int32
+pub fn ExecutionTrace::new() -> Self
+pub fn ExecutionTrace::record_full_recompute(Self) -> Unit
+pub fn ExecutionTrace::record_incremental(Self) -> Unit
+pub fn ExecutionTrace::record_skip(Self) -> Unit
+pub fn ExecutionTrace::skip_count(Self) -> Int32
+
+pub struct StateMachineHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn StateMachineHandle::initial_state(Self) -> String
+pub fn StateMachineHandle::new(String, @runtime.ComputationTarget, @core.StateMachineSpec) -> Self
+pub impl @runtime.ComputationHandle for StateMachineHandle
+
+// Type aliases
+
+// Traits

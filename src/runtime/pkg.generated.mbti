@@ -1,0 +1,153 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/runtime"
+
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror RuntimeError {
+  UnknownInteraction(String)
+  InvalidPayload(interaction~ : String, detail~ : String)
+  AdmissionDenied(interaction~ : String, condition~ : String, reason~ : String)
+  ActionFailed(interaction~ : String, message~ : String)
+  DerivedFieldWriteForbidden(entity~ : String, field~ : String)
+  CyclicComputationDependency(Array[String])
+  Storage(@storage.StorageError)
+  Driver(@driver.DriverError)
+  ComputationFailed(computation~ : String, message~ : String)
+  Unsupported(String)
+}
+
+// Types and methods
+pub struct ActionWriteContext {
+  // private fields
+}
+pub async fn ActionWriteContext::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub async fn ActionWriteContext::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+pub async fn ActionWriteContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn ActionWriteContext::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+
+pub(all) struct ComputationContext {
+  storage : @storage.ERStorage
+  tx : &@driver.TransactionConn
+  now_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ComputationKind {
+  DataBased
+  EventBased
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ComputationOutput {
+  Value(@driver.SqlValue)
+  Skip
+  AsyncScheduled(@json.Json)
+  FullRecomputeFallback(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ComputationTarget {
+  Global(String)
+  Entity(String)
+  Property(entity~ : String, property~ : String)
+  Relation(String)
+}
+
+pub struct ConditionCheckContext {
+  interaction_ctx : InteractionContext
+  // private fields
+}
+pub async fn ConditionCheckContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+
+pub struct Controller {
+  schema : @core.Schema
+  storage : @storage.ERStorage
+  derived_guard : DerivedFieldGuard
+  // private fields
+}
+pub fn Controller::computation_count(Self) -> Int32
+pub async fn Controller::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub async fn Controller::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
+pub async fn Controller::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock) -> Self
+pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit
+pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
+pub fn Controller::register_condition(Self, String, async (ConditionCheckContext) -> Bool) -> Unit
+pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+pub async fn Controller::setup(Self) -> Unit raise RuntimeError
+
+pub struct DerivedFieldGuard {
+  // private fields
+}
+pub fn DerivedFieldGuard::check_delete(Self, String) -> Unit raise RuntimeError
+pub fn DerivedFieldGuard::check_write(Self, String, Map[String, @driver.SqlValue]) -> Unit raise RuntimeError
+pub fn DerivedFieldGuard::from_schema(@core.Schema) -> Self
+pub fn DerivedFieldGuard::is_derived_entity(Self, String) -> Bool
+pub fn DerivedFieldGuard::is_derived_field(Self, String, String) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DispatchResult {
+  event_id : String
+  interaction_name : String
+  mutations : Array[@storage.RecordMutationEvent]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IncrementalPlan {
+  Incremental(Array[String], Bool)
+  FullRecompute(String)
+  Skip(String)
+  Async(@json.Json)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InteractionContext {
+  user_id : String?
+  payload : Map[String, @driver.SqlValue]
+  metadata : Map[String, @driver.SqlValue]
+}
+pub fn InteractionContext::new(user_id? : String?, payload? : Map[String, @driver.SqlValue], metadata? : Map[String, @driver.SqlValue]) -> Self
+
+pub struct ManualClock {
+  // private fields
+}
+pub fn ManualClock::advance(Self, Int64) -> Unit
+pub fn ManualClock::new(initial_ms? : Int64) -> Self
+pub fn ManualClock::set(Self, Int64) -> Unit
+pub impl Clock for ManualClock
+
+// Type aliases
+
+// Traits
+pub(open) trait Clock {
+  fn now_ms(Self) -> Int64
+}
+
+pub(open) trait ComputationHandle {
+  fn id(Self) -> String
+  fn target(Self) -> ComputationTarget
+  fn kind(Self) -> ComputationKind
+  fn data_dep_sources(Self) -> Array[String]
+  fn event_dep_sources(Self) -> Array[String]
+  fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
+  async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError
+  async fn compute_incremental(Self, ComputationContext, @storage.RecordMutationEvent, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
+  async fn apply_event(Self, ComputationContext, @storage.RecordMutationEvent) -> ComputationOutput raise RuntimeError
+}
+
+pub(open) trait RuntimeHook {
+  async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+  async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+  async fn after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+  async fn on_async_scheduled(Self, String, @json.Json) -> Unit raise RuntimeError
+}

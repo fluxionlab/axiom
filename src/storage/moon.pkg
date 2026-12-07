@@ -1,0 +1,10 @@
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+}
+
+import {
+  "moonbitlang/core/async",
+} for "test"
+
+supported_targets = "native+js"

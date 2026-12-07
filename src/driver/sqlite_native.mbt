@@ -1,0 +1,418 @@
+///|
+priv type SqliteDbHandle
+
+///|
+priv type SqliteStmtHandle
+
+///|
+#borrow(path_utf8)
+extern "C" fn c_sqlite_open(path_utf8 : Bytes) -> SqliteDbHandle = "axiom_sqlite_open"
+
+///|
+#borrow(h)
+extern "C" fn c_sqlite_is_open(h : SqliteDbHandle) -> Int32 = "axiom_sqlite_is_open"
+
+///|
+#borrow(h)
+extern "C" fn c_sqlite_close(h : SqliteDbHandle) -> Unit = "axiom_sqlite_close"
+
+///|
+#borrow(h)
+extern "C" fn c_sqlite_last_err_code(h : SqliteDbHandle) -> Int32 = "axiom_sqlite_last_err_code"
+
+///|
+#borrow(h)
+extern "C" fn c_sqlite_last_err_msg(h : SqliteDbHandle) -> Bytes = "axiom_sqlite_last_err_msg"
+
+///|
+#borrow(h, sql_utf8)
+extern "C" fn c_sqlite_prepare(
+  h : SqliteDbHandle,
+  sql_utf8 : Bytes,
+) -> SqliteStmtHandle = "axiom_sqlite_prepare"
+
+///|
+#borrow(s)
+extern "C" fn c_sqlite_stmt_is_valid(s : SqliteStmtHandle) -> Int32 = "axiom_sqlite_stmt_is_valid"
+
+///|
+#borrow(s)
+extern "C" fn c_sqlite_stmt_finalize(s : SqliteStmtHandle) -> Unit = "axiom_sqlite_stmt_finalize"
+
+///|
+#borrow(h, s)
+extern "C" fn c_sqlite_bind_null(
+  h : SqliteDbHandle,
+  s : SqliteStmtHandle,
+  idx : Int32,
+) -> Int32 = "axiom_sqlite_bind_null"
+
+///|
+#borrow(h, s)
+extern "C" fn c_sqlite_bind_int64(
+  h : SqliteDbHandle,
+  s : SqliteStmtHandle,
+  idx : Int32,
+  val : Int64,
+) -> Int32 = "axiom_sqlite_bind_int64"
+
+///|
+#borrow(h, s)
+extern "C" fn c_sqlite_bind_double(
+  h : SqliteDbHandle,
+  s : SqliteStmtHandle,
+  idx : Int32,
+  val : Double,
+) -> Int32 = "axiom_sqlite_bind_double"
+
+///|
+#borrow(h, s, bytes)
+extern "C" fn c_sqlite_bind_text(
+  h : SqliteDbHandle,
+  s : SqliteStmtHandle,
+  idx : Int32,
+  bytes : Bytes,
+) -> Int32 = "axiom_sqlite_bind_text"
+
+///|
+#borrow(h, s, bytes)
+extern "C" fn c_sqlite_bind_blob(
+  h : SqliteDbHandle,
+  s : SqliteStmtHandle,
+  idx : Int32,
+  bytes : Bytes,
+) -> Int32 = "axiom_sqlite_bind_blob"
+
+///|
+#borrow(h, s)
+extern "C" fn c_sqlite_step(h : SqliteDbHandle, s : SqliteStmtHandle) -> Int32 = "axiom_sqlite_step"
+
+///|
+#borrow(s)
+extern "C" fn c_sqlite_column_count(s : SqliteStmtHandle) -> Int32 = "axiom_sqlite_column_count"
+
+///|
+#borrow(s)
+extern "C" fn c_sqlite_column_name(s : SqliteStmtHandle, col : Int32) -> Bytes = "axiom_sqlite_column_name"
+
+///|
+#borrow(s)
+extern "C" fn c_sqlite_column_type(s : SqliteStmtHandle, col : Int32) -> Int32 = "axiom_sqlite_column_type"
+
+///|
+#borrow(s)
+extern "C" fn c_sqlite_column_int64(s : SqliteStmtHandle, col : Int32) -> Int64 = "axiom_sqlite_column_int64"
+
+///|
+#borrow(s)
+extern "C" fn c_sqlite_column_double(
+  s : SqliteStmtHandle,
+  col : Int32,
+) -> Double = "axiom_sqlite_column_double"
+
+///|
+#borrow(s)
+extern "C" fn c_sqlite_column_text(s : SqliteStmtHandle, col : Int32) -> Bytes = "axiom_sqlite_column_text"
+
+///|
+#borrow(s)
+extern "C" fn c_sqlite_column_blob(s : SqliteStmtHandle, col : Int32) -> Bytes = "axiom_sqlite_column_blob"
+
+///|
+#borrow(h)
+extern "C" fn c_sqlite_changes(h : SqliteDbHandle) -> Int64 = "axiom_sqlite_changes"
+
+///|
+#borrow(h)
+extern "C" fn c_sqlite_last_insert_rowid(h : SqliteDbHandle) -> Int64 = "axiom_sqlite_last_insert_rowid"
+
+///|
+/// Native SQLite database driver backed by macOS system `-lsqlite3`.
+pub struct SqliteDriver {
+  priv handle : SqliteDbHandle
+  priv mut closed : Bool
+  priv mut in_tx : Bool
+  priv mut tx_seq : Int64
+}
+
+///|
+priv struct SqliteTxConn {
+  driver : SqliteDriver
+  tx_id : Int64
+}
+
+///|
+/// Opens an in-memory SQLite database.
+pub fn SqliteDriver::open_memory() -> SqliteDriver raise DriverError {
+  SqliteDriver::open(":memory:")
+}
+
+///|
+/// Opens a SQLite database at `path` (or `":memory:"`).
+pub fn SqliteDriver::open(path : String) -> SqliteDriver raise DriverError {
+  let h = c_sqlite_open(@utf8.encode(path))
+  if c_sqlite_is_open(h) == 0 {
+    let msg = @utf8.decode_lossy(c_sqlite_last_err_msg(h)[:])
+    raise DriverError::ConnectionFailed(msg)
+  }
+  { handle: h, closed: false, in_tx: false, tx_seq: 0L, }
+}
+
+///|
+fn SqliteDriver::ensure_open(self : SqliteDriver) -> Unit raise DriverError {
+  if self.closed || c_sqlite_is_open(self.handle) == 0 {
+    raise DriverError::Closed
+  }
+}
+
+///|
+fn SqliteDriver::raise_last_error(
+  self : SqliteDriver,
+) -> Unit raise DriverError {
+  let code = c_sqlite_last_err_code(self.handle)
+  let msg = @utf8.decode_lossy(c_sqlite_last_err_msg(self.handle)[:])
+  raise classify_sqlite_error(code, msg)
+}
+
+///|
+fn SqliteDriver::bind_params(
+  self : SqliteDriver,
+  stmt : SqliteStmtHandle,
+  params : Array[SqlValue],
+) -> Unit raise DriverError {
+  for i = 0; i < params.length(); i = i + 1 {
+    let idx = i + 1
+    let rc = match params[i] {
+      SqlValue::Null => c_sqlite_bind_null(self.handle, stmt, idx)
+      SqlValue::Int(v) => c_sqlite_bind_int64(self.handle, stmt, idx, v)
+      SqlValue::Float(v) => c_sqlite_bind_double(self.handle, stmt, idx, v)
+      SqlValue::Text(s) =>
+        c_sqlite_bind_text(self.handle, stmt, idx, @utf8.encode(s))
+      SqlValue::Bool(b) =>
+        c_sqlite_bind_int64(self.handle, stmt, idx, if b { 1L } else { 0L })
+      SqlValue::Bytes(b) => c_sqlite_bind_blob(self.handle, stmt, idx, b)
+    }
+    if rc != 0 {
+      c_sqlite_stmt_finalize(stmt)
+      self.raise_last_error()
+    }
+  }
+}
+
+///|
+fn SqliteDriver::run_query(
+  self : SqliteDriver,
+  sql : String,
+  params : Array[SqlValue],
+) -> Array[SqlRow] raise DriverError {
+  self.ensure_open()
+  let stmt = c_sqlite_prepare(self.handle, @utf8.encode(sql))
+  if c_sqlite_stmt_is_valid(stmt) == 0 {
+    c_sqlite_stmt_finalize(stmt)
+    self.raise_last_error()
+  }
+  self.bind_params(stmt, params)
+  let col_count = c_sqlite_column_count(stmt)
+  let columns : Array[String] = []
+  for c = 0; c < col_count; c = c + 1 {
+    columns.push(@utf8.decode_lossy(c_sqlite_column_name(stmt, c)[:]))
+  }
+  let rows : Array[SqlRow] = []
+  while true {
+    let step_rc = c_sqlite_step(self.handle, stmt)
+    if step_rc == 1 {
+      let values : Array[SqlValue] = []
+      for c = 0; c < col_count; c = c + 1 {
+        let col_type = c_sqlite_column_type(stmt, c)
+        let val = match col_type {
+          1 => SqlValue::Int(c_sqlite_column_int64(stmt, c))
+          2 => SqlValue::Float(c_sqlite_column_double(stmt, c))
+          3 =>
+            SqlValue::Text(@utf8.decode_lossy(c_sqlite_column_text(stmt, c)[:]))
+          4 => SqlValue::Bytes(c_sqlite_column_blob(stmt, c))
+          _ => SqlValue::Null
+        }
+        values.push(val)
+      }
+      rows.push(SqlRow::new(columns.copy(), values))
+    } else if step_rc == 0 {
+      break
+    } else {
+      c_sqlite_stmt_finalize(stmt)
+      self.raise_last_error()
+    }
+  }
+  c_sqlite_stmt_finalize(stmt)
+  rows
+}
+
+///|
+fn SqliteDriver::run_execute(
+  self : SqliteDriver,
+  sql : String,
+  params : Array[SqlValue],
+) -> ExecResult raise DriverError {
+  self.ensure_open()
+  let stmt = c_sqlite_prepare(self.handle, @utf8.encode(sql))
+  if c_sqlite_stmt_is_valid(stmt) == 0 {
+    c_sqlite_stmt_finalize(stmt)
+    self.raise_last_error()
+  }
+  self.bind_params(stmt, params)
+  while true {
+    let step_rc = c_sqlite_step(self.handle, stmt)
+    if step_rc == 1 {
+      continue
+    } else if step_rc == 0 {
+      break
+    } else {
+      c_sqlite_stmt_finalize(stmt)
+      self.raise_last_error()
+    }
+  }
+  c_sqlite_stmt_finalize(stmt)
+  ExecResult::new(
+    rows_affected=c_sqlite_changes(self.handle),
+    last_insert_rowid=Some(c_sqlite_last_insert_rowid(self.handle)),
+  )
+}
+
+///|
+fn SqliteTxConn::ensure_active(self : SqliteTxConn) -> Unit raise DriverError {
+  if !self.driver.in_tx || self.driver.tx_seq != self.tx_id {
+    raise DriverError::TransactionCapability("transaction is no longer active")
+  }
+}
+
+///|
+impl TransactionConn for SqliteTxConn with fn dialect(_self) {
+  Dialect::Sqlite
+}
+
+///|
+impl TransactionConn for SqliteTxConn with fn query(self, sql, params) {
+  self.ensure_active()
+  self.driver.run_query(sql, params)
+}
+
+///|
+impl TransactionConn for SqliteTxConn with fn execute(self, sql, params) {
+  self.ensure_active()
+  self.driver.run_execute(sql, params)
+}
+
+///|
+impl TransactionConn for SqliteTxConn with fn savepoint(self, name) {
+  self.ensure_active()
+  if !is_valid_savepoint_name(name) {
+    raise DriverError::QueryFailed(
+      sqlstate=None,
+      message="invalid savepoint identifier: " + name,
+    )
+  }
+  let _ = self.driver.run_execute(
+    "SAVEPOINT " + Dialect::Sqlite.quote_identifier(name),
+    [],
+  )
+}
+
+///|
+impl TransactionConn for SqliteTxConn with fn release_savepoint(self, name) {
+  self.ensure_active()
+  if !is_valid_savepoint_name(name) {
+    raise DriverError::QueryFailed(
+      sqlstate=None,
+      message="invalid savepoint identifier: " + name,
+    )
+  }
+  let _ = self.driver.run_execute(
+    "RELEASE SAVEPOINT " + Dialect::Sqlite.quote_identifier(name),
+    [],
+  )
+}
+
+///|
+impl TransactionConn for SqliteTxConn with fn rollback_to_savepoint(self, name) {
+  self.ensure_active()
+  if !is_valid_savepoint_name(name) {
+    raise DriverError::QueryFailed(
+      sqlstate=None,
+      message="invalid savepoint identifier: " + name,
+    )
+  }
+  let _ = self.driver.run_execute(
+    "ROLLBACK TO SAVEPOINT " + Dialect::Sqlite.quote_identifier(name),
+    [],
+  )
+}
+
+///|
+pub impl DatabaseDriver for SqliteDriver with fn dialect(_self) {
+  Dialect::Sqlite
+}
+
+///|
+pub impl DatabaseDriver for SqliteDriver with fn capabilities(_self) {
+  DriverCapability::sqlite()
+}
+
+///|
+pub impl DatabaseDriver for SqliteDriver with fn query(self, sql, params) {
+  self.run_query(sql, params)
+}
+
+///|
+pub impl DatabaseDriver for SqliteDriver with fn execute(self, sql, params) {
+  self.run_execute(sql, params)
+}
+
+///|
+pub impl DatabaseDriver for SqliteDriver with fn begin_transaction(
+  self,
+  _isolation,
+) {
+  self.ensure_open()
+  if self.in_tx {
+    raise DriverError::TransactionCapability(
+      "nested transaction is already active on SQLite connection; use savepoint",
+    )
+  }
+  let _ = self.run_execute("BEGIN IMMEDIATE", [])
+  self.tx_seq = self.tx_seq + 1L
+  self.in_tx = true
+  SqliteTxConn::{ driver: self, tx_id: self.tx_seq, }
+}
+
+///|
+pub impl DatabaseDriver for SqliteDriver with fn commit(self, _tx) {
+  self.ensure_open()
+  if !self.in_tx {
+    raise DriverError::TransactionCapability("no active transaction to commit")
+  }
+  let _ = self.run_execute("COMMIT", [])
+  self.in_tx = false
+}
+
+///|
+pub impl DatabaseDriver for SqliteDriver with fn rollback(self, _tx) {
+  self.ensure_open()
+  if !self.in_tx {
+    raise DriverError::TransactionCapability(
+      "no active transaction to rollback",
+    )
+  }
+  errdefer {
+    self.in_tx = false
+  }
+  let _ = self.run_execute("ROLLBACK", [])
+  self.in_tx = false
+}
+
+///|
+pub impl DatabaseDriver for SqliteDriver with fn close(self) {
+  if !self.closed {
+    self.in_tx = false
+    self.closed = true
+    c_sqlite_close(self.handle)
+  }
+}

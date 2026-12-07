@@ -1,1 +1,12 @@
 // Root package of fluxionlab/axiom.
+
+import {
+  "moonbitlang/core/async",
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/runtime",
+  "fluxionlab/axiom/computations",
+} for "test"
+
+supported_targets = "native+js"
