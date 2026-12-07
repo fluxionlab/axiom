@@ -7,6 +7,31 @@ pub(all) enum IdempotencyErrorCode {
 }
 
 ///|
+/// Boundary error codes for `run_in_business_transaction` ownership and
+/// transaction path uniqueness (`REQ-07`, `D-05`).
+#derive(Eq, Debug)
+pub(all) enum BusinessTransactionBoundaryCode {
+  NestedStorageTransaction
+  Reentrant
+  SavepointUnsupported
+  Aborted
+  TransactionsUnsupported
+  DispatchInNonBtTransaction
+}
+
+///|
+/// Validation error codes for explicit post-commit obligation rerun APIs
+/// (`rerun_post_commit` / `rerun_create_mutation_side_effects`, `REQ-08`, `D-05`).
+#derive(Eq, Debug)
+pub(all) enum PostCommitRerunErrorCode {
+  InvalidInput
+  UnknownRecordName
+  RecordNotFound
+  UnsupportedMutationType
+  InBusinessTransaction
+}
+
+///|
 /// Structured errors emitted by the Axiom runtime scheduler and controller.
 #derive(Eq, Debug)
 pub(all) suberror RuntimeError {
@@ -34,6 +59,23 @@ pub(all) suberror RuntimeError {
     scope_namespace~ : String,
     idempotency_key~ : String,
     interaction~ : String,
+    message~ : String,
+  )
+  NestedDispatch(
+    outer_interaction~ : String,
+    nested_interaction~ : String,
+    message~ : String,
+  )
+  BusinessTransactionBoundary(
+    code~ : BusinessTransactionBoundaryCode,
+    business_transaction_name~ : String?,
+    message~ : String,
+  )
+  PostCommitRerun(
+    code~ : PostCommitRerunErrorCode,
+    record_name~ : String?,
+    record_id~ : String?,
+    business_transaction_name~ : String?,
     message~ : String,
   )
 }

@@ -90,6 +90,31 @@ fn decode_idempotency_event_id(result_json : String?) -> String {
 }
 
 ///|
+fn encode_idempotency_after_context(after_ctx : Map[String, Json]) -> String {
+  Json::object(after_ctx).stringify()
+}
+
+///|
+fn decode_idempotency_after_context(
+  context_json : String?,
+) -> Map[String, Json] {
+  let out : Map[String, Json] = Map([])
+  match context_json {
+    None => out
+    Some(raw) => {
+      let parsed = @json.parse(raw) catch { _ => return out }
+      match parsed {
+        Object(map) => {
+          map.each(fn(k, v) { out.set(k, v) })
+          out
+        }
+        _ => out
+      }
+    }
+  }
+}
+
+///|
 /// Loads an entry from `_DispatchIdempotency_` inside an active transaction.
 pub async fn Controller::load_idempotency_in_tx(
   self : Controller,

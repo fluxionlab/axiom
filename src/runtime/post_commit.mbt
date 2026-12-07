@@ -1,0 +1,721 @@
+///|
+/// Completion status of Stage P (`post_commit` handlers + `RecordMutationSideEffect`s).
+#derive(Eq, Debug)
+pub(all) enum PostCommitPhaseStatus {
+  Complete
+  Failed
+  NotRun
+}
+
+///|
+/// Single structured failure captured during Stage P without rolling back committed facts.
+#derive(Eq, Debug)
+pub(all) struct PostCommitPhaseFailure {
+  name : String
+  record_name : String?
+  record_id : String?
+  mutation_kind : @core.MutationEventKind?
+  message : String
+}
+
+///|
+/// Aggregate Stage P (`post_commit` + `RecordMutationSideEffect`) outcome on `DispatchResult`
+/// and `PostCommitRerunResult`.
+#derive(Eq, Debug)
+pub(all) struct PostCommitPhase {
+  status : PostCommitPhaseStatus
+  failures : Array[PostCommitPhaseFailure]
+}
+
+///|
+pub fn PostCommitPhase::complete() -> PostCommitPhase {
+  { status: PostCommitPhaseStatus::Complete, failures: [], }
+}
+
+///|
+pub fn PostCommitPhase::not_run() -> PostCommitPhase {
+  { status: PostCommitPhaseStatus::NotRun, failures: [], }
+}
+
+///|
+pub fn PostCommitPhase::is_complete(self : PostCommitPhase) -> Bool {
+  self.status == PostCommitPhaseStatus::Complete
+}
+
+///|
+/// Official predicate: this `DispatchResult`'s Stage P ran to completion with zero failures.
+pub fn is_post_commit_phase_complete(result : DispatchResult) -> Bool {
+  result.post_commit_phase.is_complete()
+}
+
+///|
+/// Independent execution outcome of a single post-commit handler or `RecordMutationSideEffect`.
+#derive(Eq, Debug)
+pub(all) enum SideEffectExecutionOutcome {
+  Succeeded(Json?)
+  Failed(String)
+}
+
+///|
+/// Per-effect structured outcome entry recorded in `DispatchResult.side_effect_results`
+/// and `PostCommitRerunResult.side_effect_results`.
+#derive(Eq, Debug)
+pub(all) struct SideEffectResultEntry {
+  name : String
+  record_name : String?
+  record_id : String?
+  mutation_kind : @core.MutationEventKind?
+  outcome : SideEffectExecutionOutcome
+}
+
+///|
+/// Outcome returned by explicit compensation entry points
+/// `Controller::rerun_post_commit` and `Controller::rerun_create_mutation_side_effects`.
+#derive(Eq, Debug)
+pub(all) struct PostCommitRerunResult {
+  effects : Array[@storage.RecordMutationEvent]
+  side_effect_results : Array[SideEffectResultEntry]
+  post_commit_phase : PostCommitPhase
+}
+
+///|
+/// Transactional context passed to `after_dispatch` handlers inside the main transaction
+/// before `COMMIT`. Any error raised from an `after_dispatch` handler rolls back the
+/// entire transaction (or `SAVEPOINT` inside a business transaction) and skips Stage P.
+pub struct AfterDispatchContext {
+  priv tx : &@driver.TransactionConn
+  priv storage : @storage.ERStorage
+  priv current_ms : Int64
+  priv isolation : @driver.IsolationLevel
+  priv interaction_name : String
+  event_id : String
+  interaction_ctx : InteractionContext
+  mutations : Array[@storage.RecordMutationEvent]
+}
+
+///|
+pub fn AfterDispatchContext::now_ms(self : AfterDispatchContext) -> Int64 {
+  self.current_ms
+}
+
+///|
+pub fn AfterDispatchContext::current_isolation(
+  self : AfterDispatchContext,
+) -> @driver.IsolationLevel {
+  self.isolation
+}
+
+///|
+pub async fn AfterDispatchContext::find_records(
+  self : AfterDispatchContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.storage.find_in_tx(self.tx, entity_name, match_exp~, query~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn AfterDispatchContext::find_one(
+  self : AfterDispatchContext,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> @storage.Record? raise RuntimeError {
+  self.storage.find_one_in_tx(self.tx, entity_name, match_exp, query~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn AfterDispatchContext::find_relations(
+  self : AfterDispatchContext,
+  relation_name : String,
+  source_id~ : String? = None,
+  target_id~ : String? = None,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.storage.find_relations_in_tx(
+    self.tx,
+    relation_name,
+    source_id~,
+    target_id~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn AfterDispatchContext::get_global_value(
+  self : AfterDispatchContext,
+  key : String,
+) -> @driver.SqlValue? raise RuntimeError {
+  self.storage.get_global_value_in_tx(self.tx, key) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Explicitly rejects nested `dispatch` calls from within `after_dispatch` handlers (`D-05`).
+pub fn AfterDispatchContext::dispatch(
+  self : AfterDispatchContext,
+  nested_interaction_name : String,
+  _ctx : InteractionContext,
+) -> DispatchResult raise RuntimeError {
+  raise RuntimeError::NestedDispatch(
+    outer_interaction=self.interaction_name,
+    nested_interaction=nested_interaction_name,
+    message="Nested dispatch is not supported inside after_dispatch (outer=" +
+      self.interaction_name +
+      ", nested=" +
+      nested_interaction_name +
+      ")",
+  )
+}
+
+///|
+/// Non-transactional context passed to `post_commit` handlers strictly after `COMMIT`.
+pub struct PostCommitContext {
+  priv driver : &@driver.DatabaseDriver
+  priv storage : @storage.ERStorage
+  priv current_ms : Int64
+  interaction_name : String
+  event_id : String
+  interaction_ctx : InteractionContext
+  mutations : Array[@storage.RecordMutationEvent]
+  after_dispatch_context : Map[String, Json]
+}
+
+///|
+pub fn PostCommitContext::now_ms(self : PostCommitContext) -> Int64 {
+  self.current_ms
+}
+
+///|
+pub async fn PostCommitContext::find_records(
+  self : PostCommitContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.storage.find(self.driver, entity_name, match_exp~, query~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn PostCommitContext::find_one(
+  self : PostCommitContext,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> @storage.Record? raise RuntimeError {
+  self.storage.find_one(self.driver, entity_name, match_exp, query~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn PostCommitContext::find_relations(
+  self : PostCommitContext,
+  relation_name : String,
+  source_id~ : String? = None,
+  target_id~ : String? = None,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.storage.find_relations(
+    self.driver,
+    relation_name,
+    source_id~,
+    target_id~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn PostCommitContext::get_global_value(
+  self : PostCommitContext,
+  key : String,
+) -> @driver.SqlValue? raise RuntimeError {
+  self.storage.get_global_value(self.driver, key) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Non-transactional context passed to `RecordMutationSideEffect` handlers after `COMMIT`.
+pub struct SideEffectContext {
+  priv driver : &@driver.DatabaseDriver
+  priv storage : @storage.ERStorage
+  priv current_ms : Int64
+  side_effect_name : String
+}
+
+///|
+pub fn SideEffectContext::now_ms(self : SideEffectContext) -> Int64 {
+  self.current_ms
+}
+
+///|
+pub async fn SideEffectContext::find_records(
+  self : SideEffectContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.storage.find(self.driver, entity_name, match_exp~, query~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn SideEffectContext::find_one(
+  self : SideEffectContext,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> @storage.Record? raise RuntimeError {
+  self.storage.find_one(self.driver, entity_name, match_exp, query~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn SideEffectContext::find_relations(
+  self : SideEffectContext,
+  relation_name : String,
+  source_id~ : String? = None,
+  target_id~ : String? = None,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.storage.find_relations(
+    self.driver,
+    relation_name,
+    source_id~,
+    target_id~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn SideEffectContext::get_global_value(
+  self : SideEffectContext,
+  key : String,
+) -> @driver.SqlValue? raise RuntimeError {
+  self.storage.get_global_value(self.driver, key) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+priv struct PostCommitHandlerEntry {
+  name : String
+  handler : async (PostCommitContext) -> Json?
+}
+
+///|
+/// Registers an in-transaction `after_dispatch` handler for `interaction_name`.
+/// Runs inside the main transaction before `COMMIT`; raising an error rolls back the transaction.
+pub fn Controller::register_after_dispatch(
+  self : Controller,
+  interaction_name : String,
+  handler : async (AfterDispatchContext) -> Map[String, Json],
+) -> Unit {
+  match self.after_dispatch_handlers.get(interaction_name) {
+    Some(list) => list.push(handler)
+    None => self.after_dispatch_handlers.set(interaction_name, [handler])
+  }
+}
+
+///|
+/// Registers a post-commit handler for `interaction_name`.
+/// Runs strictly after the owning transaction commits; failures never roll back committed facts.
+pub fn Controller::register_post_commit(
+  self : Controller,
+  interaction_name : String,
+  handler : async (PostCommitContext) -> Json?,
+  name~ : String = "__postCommit",
+) -> Unit {
+  let entry : PostCommitHandlerEntry = { name, handler, }
+  match self.post_commit_handlers.get(interaction_name) {
+    Some(list) => list.push(entry)
+    None => self.post_commit_handlers.set(interaction_name, [entry])
+  }
+}
+
+///|
+/// Registers the async handler implementation for a `RecordMutationSideEffect` declared in `Schema.side_effects`.
+pub fn Controller::register_side_effect_handler(
+  self : Controller,
+  handler_name : String,
+  handler : async (SideEffectContext, @storage.RecordMutationEvent) -> Json?,
+) -> Unit {
+  self.side_effect_handlers.set(handler_name, handler)
+}
+
+///|
+/// Registers an additional `RecordMutationSideEffect` descriptor and its handler directly on the controller.
+pub fn Controller::register_record_mutation_side_effect(
+  self : Controller,
+  spec : @core.RecordMutationSideEffect,
+  handler : async (SideEffectContext, @storage.RecordMutationEvent) -> Json?,
+) -> Unit {
+  self.extra_side_effects.push(spec)
+  self.side_effect_handlers.set(spec.handler_name, handler)
+}
+
+///|
+fn mutation_kind_matches(
+  declared : Array[@core.MutationEventKind],
+  actual : @core.MutationEventKind,
+) -> Bool {
+  for kind in declared {
+    if kind == @core.MutationEventKind::Any || kind == actual {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn Controller::collect_side_effect_specs(
+  self : Controller,
+) -> Array[@core.RecordMutationSideEffect] {
+  let out : Array[@core.RecordMutationSideEffect] = []
+  let seen : Map[String, Bool] = Map([])
+  for se in self.schema.side_effects {
+    if !seen.contains(se.name) {
+      seen.set(se.name, true)
+      out.push(se)
+    }
+  }
+  for se in self.extra_side_effects {
+    if !seen.contains(se.name) {
+      seen.set(se.name, true)
+      out.push(se)
+    }
+  }
+  out
+}
+
+///|
+async fn Controller::run_post_commit_handlers(
+  self : Controller,
+  interaction_name : String,
+  ctx : InteractionContext,
+  event_id : String,
+  mutations : Array[@storage.RecordMutationEvent],
+  after_dispatch_context : Map[String, Json],
+  results : Array[SideEffectResultEntry],
+  failures : Array[PostCommitPhaseFailure],
+) -> Unit noraise {
+  match self.post_commit_handlers.get(interaction_name) {
+    None => ()
+    Some(entries) => {
+      let now_ms = self.clock.now_ms()
+      let pc_ctx : PostCommitContext = {
+        driver: self.driver,
+        storage: self.storage,
+        current_ms: now_ms,
+        interaction_name,
+        event_id,
+        interaction_ctx: ctx,
+        mutations,
+        after_dispatch_context,
+      }
+      for entry in entries {
+        try {
+          let value = (entry.handler)(pc_ctx)
+          results.push({
+            name: entry.name,
+            record_name: None,
+            record_id: None,
+            mutation_kind: None,
+            outcome: SideEffectExecutionOutcome::Succeeded(value),
+          })
+        } catch {
+          err => {
+            let msg = err.to_string()
+            results.push({
+              name: entry.name,
+              record_name: None,
+              record_id: None,
+              mutation_kind: None,
+              outcome: SideEffectExecutionOutcome::Failed(msg),
+            })
+            failures.push({
+              name: entry.name,
+              record_name: None,
+              record_id: None,
+              mutation_kind: None,
+              message: msg,
+            })
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
+async fn Controller::run_record_mutation_side_effects(
+  self : Controller,
+  mutations : Array[@storage.RecordMutationEvent],
+  results : Array[SideEffectResultEntry],
+  failures : Array[PostCommitPhaseFailure],
+) -> Unit noraise {
+  let specs = self.collect_side_effect_specs()
+  if specs.length() == 0 || mutations.length() == 0 {
+    return
+  }
+  let now_ms = self.clock.now_ms()
+  for ev in mutations {
+    for spec in specs {
+      if spec.record_name != ev.record_name {
+        continue
+      }
+      if !mutation_kind_matches(spec.mutation_types, ev.kind) {
+        continue
+      }
+      match self.side_effect_handlers.get(spec.handler_name) {
+        None => {
+          let msg = "unregistered side-effect handler: " + spec.handler_name
+          results.push({
+            name: spec.name,
+            record_name: Some(ev.record_name),
+            record_id: Some(ev.record_id),
+            mutation_kind: Some(ev.kind),
+            outcome: SideEffectExecutionOutcome::Failed(msg),
+          })
+          failures.push({
+            name: spec.name,
+            record_name: Some(ev.record_name),
+            record_id: Some(ev.record_id),
+            mutation_kind: Some(ev.kind),
+            message: msg,
+          })
+        }
+        Some(handler) => {
+          let se_ctx : SideEffectContext = {
+            driver: self.driver,
+            storage: self.storage,
+            current_ms: now_ms,
+            side_effect_name: spec.name,
+          }
+          try {
+            let value = handler(se_ctx, ev)
+            results.push({
+              name: spec.name,
+              record_name: Some(ev.record_name),
+              record_id: Some(ev.record_id),
+              mutation_kind: Some(ev.kind),
+              outcome: SideEffectExecutionOutcome::Succeeded(value),
+            })
+          } catch {
+            err => {
+              let msg = err.to_string()
+              results.push({
+                name: spec.name,
+                record_name: Some(ev.record_name),
+                record_id: Some(ev.record_id),
+                mutation_kind: Some(ev.kind),
+                outcome: SideEffectExecutionOutcome::Failed(msg),
+              })
+              failures.push({
+                name: spec.name,
+                record_name: Some(ev.record_name),
+                record_id: Some(ev.record_id),
+                mutation_kind: Some(ev.kind),
+                message: msg,
+              })
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
+/// Executes Stage P (`post_commit` handlers -> `RecordMutationSideEffect`s -> `RuntimeHook::after_commit`)
+/// outside the committed database transaction and returns the structured phase summary.
+async fn Controller::run_post_commit_phase(
+  self : Controller,
+  interaction_name : String,
+  ctx : InteractionContext,
+  event_id : String,
+  mutations : Array[@storage.RecordMutationEvent],
+  after_dispatch_context : Map[String, Json],
+) -> (PostCommitPhase, Array[SideEffectResultEntry]) raise RuntimeError {
+  let results : Array[SideEffectResultEntry] = []
+  let failures : Array[PostCommitPhaseFailure] = []
+  self.run_post_commit_handlers(
+    interaction_name, ctx, event_id, mutations, after_dispatch_context, results,
+    failures,
+  )
+  self.run_record_mutation_side_effects(mutations, results, failures)
+  for hook in self.hooks {
+    hook.after_commit(event_id, mutations)
+  }
+  let phase : PostCommitPhase = {
+    status: if failures.length() == 0 {
+      PostCommitPhaseStatus::Complete
+    } else {
+      PostCommitPhaseStatus::Failed
+    },
+    failures,
+  }
+  (phase, results)
+}
+
+///|
+/// Explicitly reruns the `post_commit` handlers for `interaction_name` outside any
+/// active transaction. Does NOT run `RecordMutationSideEffect`s.
+/// Fails fast with `RuntimeError::PostCommitRerun` on invalid or unknown interaction names.
+pub async fn Controller::rerun_post_commit(
+  self : Controller,
+  interaction_name : String,
+  ctx : InteractionContext,
+  event_id~ : String = "",
+  mutations~ : Array[@storage.RecordMutationEvent] = [],
+  after_dispatch_context~ : Map[String, Json] = Map([]),
+) -> PostCommitRerunResult raise RuntimeError {
+  if interaction_name.trim().length() == 0 {
+    raise RuntimeError::PostCommitRerun(
+      code=PostCommitRerunErrorCode::InvalidInput,
+      record_name=Some(interaction_name),
+      record_id=None,
+      business_transaction_name=None,
+      message="rerun_post_commit requires a non-empty interaction_name",
+    )
+  }
+  match self.schema.find_interaction(interaction_name) {
+    None =>
+      raise RuntimeError::PostCommitRerun(
+        code=PostCommitRerunErrorCode::UnknownRecordName,
+        record_name=Some(interaction_name),
+        record_id=None,
+        business_transaction_name=None,
+        message="interaction '" +
+          interaction_name +
+          "' is not declared in the schema",
+      )
+    Some(_) => ()
+  }
+  let results : Array[SideEffectResultEntry] = []
+  let failures : Array[PostCommitPhaseFailure] = []
+  self.run_post_commit_handlers(
+    interaction_name, ctx, event_id, mutations, after_dispatch_context, results,
+    failures,
+  )
+  let phase : PostCommitPhase = {
+    status: if failures.length() == 0 {
+      PostCommitPhaseStatus::Complete
+    } else {
+      PostCommitPhaseStatus::Failed
+    },
+    failures,
+  }
+  { effects: [], side_effect_results: results, post_commit_phase: phase, }
+}
+
+///|
+/// Reconstructs a `Create` mutation event from the currently persisted entity or relation row
+/// and reruns every matching `RecordMutationSideEffect` registered for `record_name`.
+/// Does NOT run `post_commit` handlers.
+/// Fails fast with `RuntimeError::PostCommitRerun` for invalid input, non-`Create` mutation kinds,
+/// unknown record names, or nonexistent record IDs without polluting any failure ledger.
+pub async fn Controller::rerun_create_mutation_side_effects(
+  self : Controller,
+  record_name : String,
+  record_id : String,
+  mutation_kind~ : @core.MutationEventKind = @core.MutationEventKind::Create,
+) -> PostCommitRerunResult raise RuntimeError {
+  if record_name.trim().length() == 0 || record_id.trim().length() == 0 {
+    raise RuntimeError::PostCommitRerun(
+      code=PostCommitRerunErrorCode::InvalidInput,
+      record_name=Some(record_name),
+      record_id=Some(record_id),
+      business_transaction_name=None,
+      message="rerun_create_mutation_side_effects requires non-empty record_name and record_id",
+    )
+  }
+  if mutation_kind != @core.MutationEventKind::Create {
+    raise RuntimeError::PostCommitRerun(
+      code=PostCommitRerunErrorCode::UnsupportedMutationType,
+      record_name=Some(record_name),
+      record_id=Some(record_id),
+      business_transaction_name=None,
+      message="only Create mutation events can be reconstructed for rerun; Update, Delete, and Any are unsupported without stored history",
+    )
+  }
+  let is_entity = self.schema.find_entity(record_name) is Some(_)
+  let is_relation = self.schema.find_relation(record_name) is Some(_)
+  if !is_entity && !is_relation {
+    raise RuntimeError::PostCommitRerun(
+      code=PostCommitRerunErrorCode::UnknownRecordName,
+      record_name=Some(record_name),
+      record_id=Some(record_id),
+      business_transaction_name=None,
+      message="record_name '" +
+        record_name +
+        "' is not in the compiled storage schema",
+    )
+  }
+  let loaded_opt : @storage.Record? = if is_entity {
+    self.storage.find_one(
+      self.driver,
+      record_name,
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  } else {
+    let rels = self.storage.find_relations(self.driver, record_name) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    let mut found : @storage.Record? = None
+    for r in rels {
+      if r.id() == Some(record_id) {
+        found = Some(r)
+        break
+      }
+    }
+    found
+  }
+  let loaded = match loaded_opt {
+    Some(r) => r
+    None =>
+      raise RuntimeError::PostCommitRerun(
+        code=PostCommitRerunErrorCode::RecordNotFound,
+        record_name=Some(record_name),
+        record_id=Some(record_id),
+        business_transaction_name=None,
+        message="no record exists for record_name='" +
+          record_name +
+          "' and id='" +
+          record_id +
+          "'",
+      )
+  }
+  let reconstructed = @storage.RecordMutationEvent::new(
+    kind=@core.MutationEventKind::Create,
+    record_name~,
+    record_id~,
+    record=Some(loaded),
+  )
+  let effects = [reconstructed]
+  let results : Array[SideEffectResultEntry] = []
+  let failures : Array[PostCommitPhaseFailure] = []
+  self.run_record_mutation_side_effects(effects, results, failures)
+  let phase : PostCommitPhase = {
+    status: if failures.length() == 0 {
+      PostCommitPhaseStatus::Complete
+    } else {
+      PostCommitPhaseStatus::Failed
+    },
+    failures,
+  }
+  { effects, side_effect_results: results, post_commit_phase: phase, }
+}

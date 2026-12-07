@@ -38,7 +38,8 @@ pub fn ControllerConfig::new(
 }
 
 ///|
-/// Committed outcome returned by `Controller::dispatch`.
+/// Committed outcome returned by `Controller::dispatch` (or soft-error outcome inside
+/// `BusinessTransactionOnDispatchError::Continue`).
 #derive(Eq, Debug)
 pub(all) struct DispatchResult {
   event_id : String
@@ -48,6 +49,10 @@ pub(all) struct DispatchResult {
   outcome : DispatchOutcome?
   attempts : Int32
   isolation : @driver.IsolationLevel
+  post_commit_phase : PostCommitPhase
+  side_effect_results : Array[SideEffectResultEntry]
+  after_dispatch_context : Map[String, Json]
+  error : RuntimeError?
 }
 
 ///|
@@ -58,6 +63,7 @@ pub struct ConditionCheckContext {
   priv current_ms : Int64
   priv isolation : @driver.IsolationLevel
   priv snapshot : AdmissionSnapshotView
+  priv interaction_name : String
   interaction_ctx : InteractionContext
 }
 
@@ -152,6 +158,24 @@ pub async fn ConditionCheckContext::get_global_value(
 }
 
 ///|
+/// Explicitly rejects nested `dispatch` calls from within admission condition guards (`D-05`).
+pub fn ConditionCheckContext::dispatch(
+  self : ConditionCheckContext,
+  nested_interaction_name : String,
+  _ctx : InteractionContext,
+) -> DispatchResult raise RuntimeError {
+  raise RuntimeError::NestedDispatch(
+    outer_interaction=self.interaction_name,
+    nested_interaction=nested_interaction_name,
+    message="Nested dispatch is not supported inside condition evaluation (outer=" +
+      self.interaction_name +
+      ", nested=" +
+      nested_interaction_name +
+      ")",
+  )
+}
+
+///|
 /// Guarded transactional write context passed to interaction action handlers.
 /// Enforces `DerivedFieldGuard` on every fact and relation mutation.
 pub struct ActionWriteContext {
@@ -162,6 +186,7 @@ pub struct ActionWriteContext {
   priv current_ms : Int64
   priv isolation : @driver.IsolationLevel
   priv supports_for_update : Bool
+  priv interaction_name : String
 }
 
 ///|
@@ -338,6 +363,24 @@ pub async fn ActionWriteContext::atomic_compare_and_set(
 }
 
 ///|
+/// Explicitly rejects nested `dispatch` calls from within interaction action handlers (`D-05`).
+pub fn ActionWriteContext::dispatch(
+  self : ActionWriteContext,
+  nested_interaction_name : String,
+  _ctx : InteractionContext,
+) -> DispatchResult raise RuntimeError {
+  raise RuntimeError::NestedDispatch(
+    outer_interaction=self.interaction_name,
+    nested_interaction=nested_interaction_name,
+    message="Nested dispatch is not supported inside action handler (outer=" +
+      self.interaction_name +
+      ", nested=" +
+      nested_interaction_name +
+      ")",
+  )
+}
+
+///|
 /// Transactional interaction controller coordinating admission, fact writes,
 /// event persistence, topological reactive scheduling, and lifecycle hooks.
 pub struct Controller {
@@ -355,6 +398,16 @@ pub struct Controller {
     String,
     async (ActionWriteContext, InteractionContext) -> Unit,
   ]
+  priv after_dispatch_handlers : Map[
+    String,
+    Array[async (AfterDispatchContext) -> Map[String, Json]],
+  ]
+  priv post_commit_handlers : Map[String, Array[PostCommitHandlerEntry]]
+  priv side_effect_handlers : Map[
+    String,
+    async (SideEffectContext, @storage.RecordMutationEvent) -> Json?,
+  ]
+  priv extra_side_effects : Array[@core.RecordMutationSideEffect]
   priv hooks : Array[&RuntimeHook]
 }
 
@@ -381,6 +434,10 @@ pub fn Controller::new(
     scheduler_dirty: true,
     condition_handlers: Map([]),
     action_handlers: Map([]),
+    after_dispatch_handlers: Map([]),
+    post_commit_handlers: Map([]),
+    side_effect_handlers: Map([]),
+    extra_side_effects: [],
     hooks: [],
   }
 }
@@ -526,6 +583,40 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
         scope_namespace~,
         idempotency_key~,
         interaction~,
+        message~,
+      )
+    RuntimeError::NestedDispatch(
+      outer_interaction~,
+      nested_interaction~,
+      message~,
+    ) =>
+      RuntimeError::NestedDispatch(
+        outer_interaction~,
+        nested_interaction~,
+        message~,
+      )
+    RuntimeError::BusinessTransactionBoundary(
+      code~,
+      business_transaction_name~,
+      message~,
+    ) =>
+      RuntimeError::BusinessTransactionBoundary(
+        code~,
+        business_transaction_name~,
+        message~,
+      )
+    RuntimeError::PostCommitRerun(
+      code~,
+      record_name~,
+      record_id~,
+      business_transaction_name~,
+      message~,
+    ) =>
+      RuntimeError::PostCommitRerun(
+        code~,
+        record_name~,
+        record_id~,
+        business_transaction_name~,
         message~,
       )
     @storage.StorageError::UnknownEntity(e) =>
@@ -816,6 +907,40 @@ async fn Controller::evaluate_conditions(
                     interaction~,
                     message~,
                   )
+                RuntimeError::NestedDispatch(
+                  outer_interaction~,
+                  nested_interaction~,
+                  message~,
+                ) =>
+                  raise RuntimeError::NestedDispatch(
+                    outer_interaction~,
+                    nested_interaction~,
+                    message~,
+                  )
+                RuntimeError::BusinessTransactionBoundary(
+                  code~,
+                  business_transaction_name~,
+                  message~,
+                ) =>
+                  raise RuntimeError::BusinessTransactionBoundary(
+                    code~,
+                    business_transaction_name~,
+                    message~,
+                  )
+                RuntimeError::PostCommitRerun(
+                  code~,
+                  record_name~,
+                  record_id~,
+                  business_transaction_name~,
+                  message~,
+                ) =>
+                  raise RuntimeError::PostCommitRerun(
+                    code~,
+                    record_name~,
+                    record_id~,
+                    business_transaction_name~,
+                    message~,
+                  )
                 @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
                   raise RuntimeError::Driver(
                     @driver.DriverError::RetryableConflict(sqlstate~, message~),
@@ -901,12 +1026,250 @@ pub fn serialize_payload_json(
 }
 
 ///|
+/// Executes one dispatch attempt inside `tx` (shared single authoritative pipeline for both
+/// `Controller::dispatch` and `BusinessTransactionScope::dispatch`).
+async fn Controller::execute_dispatch_attempt_in_tx(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  interaction : @core.Interaction,
+  ctx : InteractionContext,
+  participation : (String, String)?,
+  sched : Scheduler,
+  now_ms : Int64,
+  attempt_isolation : @driver.IsolationLevel,
+  use_for_update : Bool,
+) -> (
+  String,
+  Array[@storage.RecordMutationEvent],
+  DispatchOutcome?,
+  Map[String, Json],
+) raise RuntimeError {
+  let interaction_name = interaction.name
+  let events : Array[@storage.RecordMutationEvent] = []
+  match participation {
+    Some((ns, key)) => {
+      let stored = self.storage.load_dispatch_idempotency_in_tx(
+        tx,
+        ns,
+        key,
+        supports_for_update=Some(use_for_update),
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+      match stored {
+        Some(row) =>
+          match row.state {
+            @storage.DispatchIdempotencyState::Succeeded =>
+              return (
+                decode_idempotency_event_id(row.result_json),
+                [],
+                Some(DispatchOutcome::Replayed),
+                decode_idempotency_after_context(row.context_json),
+              )
+            @storage.DispatchIdempotencyState::InFlight =>
+              raise RuntimeError::Idempotency(
+                code=IdempotencyErrorCode::InFlight,
+                scope_namespace=ns,
+                idempotency_key=key,
+                interaction=interaction_name,
+                message="An attempt with the same idempotency key is already in flight (" +
+                  ns +
+                  "/" +
+                  key +
+                  ")",
+              )
+          }
+        None => ()
+      }
+      let claim = self.storage.claim_dispatch_idempotency_in_tx(
+        tx,
+        ns,
+        key,
+        now_ms,
+        supports_for_update=Some(use_for_update),
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+      match claim {
+        @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
+        @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) =>
+          return (
+            decode_idempotency_event_id(row.result_json),
+            [],
+            Some(DispatchOutcome::Replayed),
+            decode_idempotency_after_context(row.context_json),
+          )
+        @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
+          raise RuntimeError::Idempotency(
+            code=IdempotencyErrorCode::InFlight,
+            scope_namespace=ns,
+            idempotency_key=key,
+            interaction=interaction_name,
+            message="An attempt with the same idempotency key is already in flight (" +
+              ns +
+              "/" +
+              key +
+              ")",
+          )
+      }
+    }
+    None => ()
+  }
+
+  let snapshot = acquire_admission_snapshot(
+    self.storage,
+    tx,
+    interaction,
+    ctx,
+    use_for_update,
+  )
+  match interaction.conditions {
+    Some(conds) => {
+      let check_ctx : ConditionCheckContext = {
+        tx,
+        storage: self.storage,
+        current_ms: now_ms,
+        isolation: attempt_isolation,
+        snapshot,
+        interaction_name,
+        interaction_ctx: ctx,
+      }
+      let (admitted, failed_cond) = self.evaluate_conditions(
+        interaction_name, conds, check_ctx,
+      )
+      if !admitted {
+        raise RuntimeError::AdmissionDenied(
+          interaction=interaction_name,
+          condition=failed_cond,
+          reason="admission condition evaluated to false",
+        )
+      }
+    }
+    None => ()
+  }
+
+  let event_data : Map[String, @driver.SqlValue] = Map([])
+  event_data.set("interaction_name", @driver.SqlValue::Text(interaction_name))
+  event_data.set(
+    "user_id",
+    match ctx.user_id {
+      Some(u) => @driver.SqlValue::Text(u)
+      None => @driver.SqlValue::Null
+    },
+  )
+  event_data.set(
+    "payload_json",
+    @driver.SqlValue::Text(serialize_payload_json(ctx.payload)),
+  )
+  event_data.set("created_at", @driver.SqlValue::Int(now_ms))
+
+  let event_rec = self.storage.create_in_tx(
+    tx,
+    interaction.event_entity_name,
+    event_data,
+    events,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  let ev_id = match event_rec.id() {
+    Some(id) => id
+    None => ""
+  }
+
+  match self.action_handlers.get(interaction_name) {
+    Some(action_fn) => {
+      let write_ctx : ActionWriteContext = {
+        tx,
+        storage: self.storage,
+        derived_guard: self.derived_guard,
+        events,
+        current_ms: now_ms,
+        isolation: attempt_isolation,
+        supports_for_update: use_for_update,
+        interaction_name,
+      }
+      action_fn(write_ctx, ctx) catch {
+        err => raise lift_runtime_error(interaction_name, err)
+      }
+    }
+    None => ()
+  }
+
+  sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+
+  let after_dispatch_context : Map[String, Json] = Map([])
+  match self.after_dispatch_handlers.get(interaction_name) {
+    Some(handlers) => {
+      let after_ctx : AfterDispatchContext = {
+        tx,
+        storage: self.storage,
+        current_ms: now_ms,
+        isolation: attempt_isolation,
+        interaction_name,
+        event_id: ev_id,
+        interaction_ctx: ctx,
+        mutations: events.copy(),
+      }
+      for handler in handlers {
+        let partial = handler(after_ctx) catch {
+          err => raise lift_runtime_error(interaction_name, err)
+        }
+        partial.each(fn(k, v) { after_dispatch_context.set(k, v) })
+      }
+    }
+    None => ()
+  }
+
+  match participation {
+    Some((ns, key)) => {
+      let res_json = encode_idempotency_result_json(ev_id, interaction_name)
+      let ctx_json = encode_idempotency_after_context(after_dispatch_context)
+      let ok = self.storage.finish_dispatch_idempotency_in_tx(
+        tx,
+        ns,
+        key,
+        Some(res_json),
+        Some(ctx_json),
+        now_ms,
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+      if !ok {
+        raise RuntimeError::Idempotency(
+          code=IdempotencyErrorCode::Conflict,
+          scope_namespace=ns,
+          idempotency_key=key,
+          interaction=interaction_name,
+          message="Failed to finalize in-flight idempotency key (" +
+            ns +
+            "/" +
+            key +
+            ")",
+        )
+      }
+    }
+    None => ()
+  }
+
+  for hook in self.hooks {
+    hook.before_commit(tx, events)
+  }
+  let outcome = match participation {
+    Some(_) => Some(DispatchOutcome::Applied)
+    None => None
+  }
+  (ev_id, events, outcome, after_dispatch_context)
+}
+
+///|
 /// Dispatches an interaction inside a retryable atomic database transaction:
 /// payload validation -> idempotency check/claim -> `AdmissionSnapshot` locking ->
 /// admission conditions -> `_InteractionEvent_` insert -> guarded action execution ->
-/// topological `Scheduler` propagation -> idempotency finish -> `before_commit` hooks ->
+/// topological `Scheduler` propagation -> in-transaction `after_dispatch` ->
+/// idempotency finish -> `before_commit` hooks ->
 /// commit (or full rollback + clean retry on retryable conflicts / `RequireSerializableRetry`) ->
-/// `after_commit` hooks (skipped on idempotent replay) -> optional post-dispatch retention hook.
+/// Stage P (`post_commit` handlers + `RecordMutationSideEffect` + `after_commit` hooks,
+/// skipped on idempotent replay) -> optional post-dispatch retention hook.
 pub async fn Controller::dispatch(
   self : Controller,
   interaction_name : String,
@@ -927,8 +1290,17 @@ pub async fn Controller::dispatch(
   let now_ms = self.clock.now_ms()
   let use_for_update = self.driver.capabilities().supports_for_update
 
-  let ((event_id, events, outcome), attempts, committed_isolation) : (
-    (String, Array[@storage.RecordMutationEvent], DispatchOutcome?),
+  let (
+    (event_id, events, outcome, after_dispatch_context),
+    attempts,
+    committed_isolation,
+  ) : (
+    (
+      String,
+      Array[@storage.RecordMutationEvent],
+      DispatchOutcome?,
+      Map[String, Json],
+    ),
     Int32,
     @driver.IsolationLevel,
   ) = run_with_transaction_retry(self.driver, interaction_name, options, async fn(
@@ -936,191 +1308,9 @@ pub async fn Controller::dispatch(
     attempt_isolation,
     _attempt_num,
   ) {
-    let events : Array[@storage.RecordMutationEvent] = []
-    match participation {
-      Some((ns, key)) => {
-        let stored = self.storage.load_dispatch_idempotency_in_tx(
-          tx,
-          ns,
-          key,
-          supports_for_update=Some(use_for_update),
-        ) catch {
-          err => raise RuntimeError::Storage(err)
-        }
-        match stored {
-          Some(row) =>
-            match row.state {
-              @storage.DispatchIdempotencyState::Succeeded =>
-                return (
-                  decode_idempotency_event_id(row.result_json),
-                  [],
-                  Some(DispatchOutcome::Replayed),
-                )
-              @storage.DispatchIdempotencyState::InFlight =>
-                raise RuntimeError::Idempotency(
-                  code=IdempotencyErrorCode::InFlight,
-                  scope_namespace=ns,
-                  idempotency_key=key,
-                  interaction=interaction_name,
-                  message="An attempt with the same idempotency key is already in flight (" +
-                    ns +
-                    "/" +
-                    key +
-                    ")",
-                )
-            }
-          None => ()
-        }
-        let claim = self.storage.claim_dispatch_idempotency_in_tx(
-          tx,
-          ns,
-          key,
-          now_ms,
-          supports_for_update=Some(use_for_update),
-        ) catch {
-          err => raise RuntimeError::Storage(err)
-        }
-        match claim {
-          @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
-          @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) =>
-            return (
-              decode_idempotency_event_id(row.result_json),
-              [],
-              Some(DispatchOutcome::Replayed),
-            )
-          @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
-            raise RuntimeError::Idempotency(
-              code=IdempotencyErrorCode::InFlight,
-              scope_namespace=ns,
-              idempotency_key=key,
-              interaction=interaction_name,
-              message="An attempt with the same idempotency key is already in flight (" +
-                ns +
-                "/" +
-                key +
-                ")",
-            )
-        }
-      }
-      None => ()
-    }
-
-    let snapshot = acquire_admission_snapshot(
-      self.storage,
-      tx,
-      interaction,
-      ctx,
-      use_for_update,
+    self.execute_dispatch_attempt_in_tx(
+      tx, interaction, ctx, participation, sched, now_ms, attempt_isolation, use_for_update,
     )
-    match interaction.conditions {
-      Some(conds) => {
-        let check_ctx : ConditionCheckContext = {
-          tx,
-          storage: self.storage,
-          current_ms: now_ms,
-          isolation: attempt_isolation,
-          snapshot,
-          interaction_ctx: ctx,
-        }
-        let (admitted, failed_cond) = self.evaluate_conditions(
-          interaction_name, conds, check_ctx,
-        )
-        if !admitted {
-          raise RuntimeError::AdmissionDenied(
-            interaction=interaction_name,
-            condition=failed_cond,
-            reason="admission condition evaluated to false",
-          )
-        }
-      }
-      None => ()
-    }
-
-    let event_data : Map[String, @driver.SqlValue] = Map([])
-    event_data.set("interaction_name", @driver.SqlValue::Text(interaction_name))
-    event_data.set(
-      "user_id",
-      match ctx.user_id {
-        Some(u) => @driver.SqlValue::Text(u)
-        None => @driver.SqlValue::Null
-      },
-    )
-    event_data.set(
-      "payload_json",
-      @driver.SqlValue::Text(serialize_payload_json(ctx.payload)),
-    )
-    event_data.set("created_at", @driver.SqlValue::Int(now_ms))
-
-    let event_rec = self.storage.create_in_tx(
-      tx,
-      interaction.event_entity_name,
-      event_data,
-      events,
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
-    let ev_id = match event_rec.id() {
-      Some(id) => id
-      None => ""
-    }
-
-    match self.action_handlers.get(interaction_name) {
-      Some(action_fn) => {
-        let write_ctx : ActionWriteContext = {
-          tx,
-          storage: self.storage,
-          derived_guard: self.derived_guard,
-          events,
-          current_ms: now_ms,
-          isolation: attempt_isolation,
-          supports_for_update: use_for_update,
-        }
-        action_fn(write_ctx, ctx)
-      }
-      None => ()
-    }
-
-    sched.propagate(self.storage, tx, now_ms, events, self.hooks)
-
-    match participation {
-      Some((ns, key)) => {
-        let res_json = encode_idempotency_result_json(ev_id, interaction_name)
-        let ctx_json = serialize_payload_json(ctx.metadata)
-        let ok = self.storage.finish_dispatch_idempotency_in_tx(
-          tx,
-          ns,
-          key,
-          Some(res_json),
-          Some(ctx_json),
-          now_ms,
-        ) catch {
-          err => raise RuntimeError::Storage(err)
-        }
-        if !ok {
-          raise RuntimeError::Idempotency(
-            code=IdempotencyErrorCode::Conflict,
-            scope_namespace=ns,
-            idempotency_key=key,
-            interaction=interaction_name,
-            message="Failed to finalize in-flight idempotency key (" +
-              ns +
-              "/" +
-              key +
-              ")",
-          )
-        }
-      }
-      None => ()
-    }
-
-    for hook in self.hooks {
-      hook.before_commit(tx, events)
-    }
-    let outcome = match participation {
-      Some(_) => Some(DispatchOutcome::Applied)
-      None => None
-    }
-    (ev_id, events, outcome)
   })
 
   if outcome == Some(DispatchOutcome::Replayed) {
@@ -1132,12 +1322,17 @@ pub async fn Controller::dispatch(
       outcome,
       attempts,
       isolation: committed_isolation,
+      post_commit_phase: PostCommitPhase::not_run(),
+      side_effect_results: [],
+      after_dispatch_context,
+      error: None,
     }
   }
 
-  for hook in self.hooks {
-    hook.after_commit(event_id, events)
-  }
+  let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+    interaction_name, ctx, event_id, events, after_dispatch_context,
+  )
+
   let entity_retention : EntityRetentionHookOutcome? = if self.config.run_retention_after_dispatch {
     let ret_outcome = try {
       let report = self.maintain_entity_retention()
@@ -1163,6 +1358,10 @@ pub async fn Controller::dispatch(
     outcome,
     attempts,
     isolation: committed_isolation,
+    post_commit_phase,
+    side_effect_results,
+    after_dispatch_context,
+    error: None,
   }
 }
 

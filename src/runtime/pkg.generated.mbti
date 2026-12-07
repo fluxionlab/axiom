@@ -14,6 +14,10 @@ pub fn computation_spec_kind_key(@core.ComputationSpec) -> String
 
 pub let dispatch_idempotency_table_name : String
 
+pub fn is_bt_savepoint_retryable_error(RuntimeError) -> Bool
+
+pub fn is_post_commit_phase_complete(DispatchResult) -> Bool
+
 pub fn is_require_serializable_retry(RuntimeError) -> Bool
 
 pub fn is_retryable_runtime_error(RuntimeError) -> Bool
@@ -40,6 +44,9 @@ pub(all) suberror RuntimeError {
   RequireSerializableRetry(reason~ : String)
   TransactionRetryExhausted(operation~ : String, attempts~ : Int32, isolation~ : @driver.IsolationLevel, last_error~ : String)
   Idempotency(code~ : IdempotencyErrorCode, scope_namespace~ : String, idempotency_key~ : String, interaction~ : String, message~ : String)
+  NestedDispatch(outer_interaction~ : String, nested_interaction~ : String, message~ : String)
+  BusinessTransactionBoundary(code~ : BusinessTransactionBoundaryCode, business_transaction_name~ : String?, message~ : String)
+  PostCommitRerun(code~ : PostCommitRerunErrorCode, record_name~ : String?, record_id~ : String?, business_transaction_name~ : String?, message~ : String)
 }
 
 // Types and methods
@@ -53,6 +60,7 @@ pub async fn ActionWriteContext::create_relation(Self, String, String, String, p
 pub fn ActionWriteContext::current_isolation(Self) -> @driver.IsolationLevel
 pub async fn ActionWriteContext::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
 pub async fn ActionWriteContext::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+pub fn ActionWriteContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
 pub async fn ActionWriteContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
 pub async fn ActionWriteContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn ActionWriteContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
@@ -69,6 +77,80 @@ pub fn AdmissionSnapshotView::is_sealed(Self) -> Bool
 pub fn AdmissionSnapshotView::new() -> Self
 pub fn AdmissionSnapshotView::put(Self, String, @storage.Record) -> Unit raise RuntimeError
 pub fn AdmissionSnapshotView::seal(Self) -> Unit
+
+pub struct AfterDispatchContext {
+  event_id : String
+  interaction_ctx : InteractionContext
+  mutations : Array[@storage.RecordMutationEvent]
+  // private fields
+}
+pub fn AfterDispatchContext::current_isolation(Self) -> @driver.IsolationLevel
+pub fn AfterDispatchContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
+pub async fn AfterDispatchContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn AfterDispatchContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn AfterDispatchContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+pub async fn AfterDispatchContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub fn AfterDispatchContext::now_ms(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BusinessTransactionBoundaryCode {
+  NestedStorageTransaction
+  Reentrant
+  SavepointUnsupported
+  Aborted
+  TransactionsUnsupported
+  DispatchInNonBtTransaction
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BusinessTransactionOnDispatchError {
+  Abort
+  Continue
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BusinessTransactionOptions {
+  name : String
+  isolation : @driver.IsolationLevel
+  on_dispatch_error : BusinessTransactionOnDispatchError
+  max_retries : Int32
+  retry_backoff_ms : Array[Int32]
+}
+pub fn BusinessTransactionOptions::default() -> Self
+pub fn BusinessTransactionOptions::new(name? : String, isolation? : @driver.IsolationLevel, on_dispatch_error? : BusinessTransactionOnDispatchError, max_retries? : Int32, retry_backoff_ms? : Array[Int32]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BusinessTransactionResult[T] {
+  value : T
+  dispatch_results : Array[DispatchResult]
+  entity_retention : EntityRetentionHookOutcome?
+}
+
+pub struct BusinessTransactionScope {
+  name : String
+  isolation : @driver.IsolationLevel
+  on_dispatch_error : BusinessTransactionOnDispatchError
+  // private fields
+}
+pub async fn BusinessTransactionScope::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+pub async fn BusinessTransactionScope::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
+pub async fn BusinessTransactionScope::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub async fn BusinessTransactionScope::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub fn BusinessTransactionScope::current_isolation(Self) -> @driver.IsolationLevel
+pub fn BusinessTransactionScope::deferred_count(Self) -> Int32
+pub async fn BusinessTransactionScope::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+pub async fn BusinessTransactionScope::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+pub async fn BusinessTransactionScope::dispatch(Self, String, InteractionContext, max_retries? : Int32?) -> DispatchResult raise RuntimeError
+pub async fn BusinessTransactionScope::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn BusinessTransactionScope::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn BusinessTransactionScope::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+pub async fn BusinessTransactionScope::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub fn BusinessTransactionScope::is_aborted(Self) -> Bool
+pub fn BusinessTransactionScope::is_active(Self) -> Bool
+pub fn BusinessTransactionScope::rerun_create_mutation_side_effects(Self, String, String, mutation_kind? : @core.MutationEventKind) -> PostCommitRerunResult raise RuntimeError
+pub fn BusinessTransactionScope::rerun_post_commit(Self, String, InteractionContext, event_id? : String, mutations? : Array[@storage.RecordMutationEvent], after_dispatch_context? : Map[String, @json.Json]) -> PostCommitRerunResult raise RuntimeError
+pub fn[T] BusinessTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (Self) -> T) -> BusinessTransactionResult[T] raise RuntimeError
+pub async fn BusinessTransactionScope::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
 
 pub(all) struct ComputationContext {
   storage : @storage.ERStorage
@@ -149,6 +231,7 @@ pub struct ConditionCheckContext {
   // private fields
 }
 pub fn ConditionCheckContext::current_isolation(Self) -> @driver.IsolationLevel
+pub fn ConditionCheckContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
 pub async fn ConditionCheckContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
 pub async fn ConditionCheckContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn ConditionCheckContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
@@ -184,11 +267,19 @@ pub async fn Controller::load_idempotency_in_tx(Self, &@driver.TransactionConn, 
 pub async fn Controller::maintain_entity_retention(Self, now_ms? : Int64?, entity_names? : Array[String]?, batch_size? : Int32?) -> RetentionReport raise RuntimeError
 pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig) -> Self
 pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit
+pub fn Controller::register_after_dispatch(Self, String, async (AfterDispatchContext) -> Map[String, @json.Json]) -> Unit
 pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
 pub fn Controller::register_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_condition(Self, String, async (ConditionCheckContext) -> Bool) -> Unit
 pub fn Controller::register_custom_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+pub fn Controller::register_post_commit(Self, String, async (PostCommitContext) -> @json.Json?, name? : String) -> Unit
+pub fn Controller::register_record_mutation_side_effect(Self, @core.RecordMutationSideEffect, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit
+pub fn Controller::register_side_effect_handler(Self, String, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit
+pub async fn Controller::rerun_create_mutation_side_effects(Self, String, String, mutation_kind? : @core.MutationEventKind) -> PostCommitRerunResult raise RuntimeError
+pub async fn Controller::rerun_post_commit(Self, String, InteractionContext, event_id? : String, mutations? : Array[@storage.RecordMutationEvent], after_dispatch_context? : Map[String, @json.Json]) -> PostCommitRerunResult raise RuntimeError
+pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) -> T) -> BusinessTransactionResult[T] raise RuntimeError
+pub async fn[T] Controller::run_in_storage_transaction(Self, async (StorageTransactionScope) -> T, isolation? : @driver.IsolationLevel) -> T raise RuntimeError
 pub async fn Controller::setup(Self) -> Unit raise RuntimeError
 pub async fn Controller::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
 
@@ -236,6 +327,10 @@ pub(all) struct DispatchResult {
   outcome : DispatchOutcome?
   attempts : Int32
   isolation : @driver.IsolationLevel
+  post_commit_phase : PostCommitPhase
+  side_effect_results : Array[SideEffectResultEntry]
+  after_dispatch_context : Map[String, @json.Json]
+  error : RuntimeError?
 }
 
 #derive(Eq, @debug.Debug)
@@ -279,6 +374,61 @@ pub(all) struct NodeId {
   index : Int32
 }
 
+pub struct PostCommitContext {
+  interaction_name : String
+  event_id : String
+  interaction_ctx : InteractionContext
+  mutations : Array[@storage.RecordMutationEvent]
+  after_dispatch_context : Map[String, @json.Json]
+  // private fields
+}
+pub async fn PostCommitContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn PostCommitContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn PostCommitContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+pub async fn PostCommitContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub fn PostCommitContext::now_ms(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PostCommitPhase {
+  status : PostCommitPhaseStatus
+  failures : Array[PostCommitPhaseFailure]
+}
+pub fn PostCommitPhase::complete() -> Self
+pub fn PostCommitPhase::is_complete(Self) -> Bool
+pub fn PostCommitPhase::not_run() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PostCommitPhaseFailure {
+  name : String
+  record_name : String?
+  record_id : String?
+  mutation_kind : @core.MutationEventKind?
+  message : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PostCommitPhaseStatus {
+  Complete
+  Failed
+  NotRun
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PostCommitRerunErrorCode {
+  InvalidInput
+  UnknownRecordName
+  RecordNotFound
+  UnsupportedMutationType
+  InBusinessTransaction
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PostCommitRerunResult {
+  effects : Array[@storage.RecordMutationEvent]
+  side_effect_results : Array[SideEffectResultEntry]
+  post_commit_phase : PostCommitPhase
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct RetentionEntityReport {
   entity_name : String
@@ -298,6 +448,42 @@ pub struct Scheduler {
 pub async fn Scheduler::initialize_all(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
 pub fn Scheduler::new(Array[&ComputationHandle]) -> Self raise RuntimeError
 pub async fn Scheduler::propagate(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+
+pub struct SideEffectContext {
+  side_effect_name : String
+  // private fields
+}
+pub async fn SideEffectContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn SideEffectContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn SideEffectContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+pub async fn SideEffectContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub fn SideEffectContext::now_ms(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SideEffectExecutionOutcome {
+  Succeeded(@json.Json?)
+  Failed(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SideEffectResultEntry {
+  name : String
+  record_name : String?
+  record_id : String?
+  mutation_kind : @core.MutationEventKind?
+  outcome : SideEffectExecutionOutcome
+}
+
+pub struct StorageTransactionScope {
+  isolation : @driver.IsolationLevel
+  // private fields
+}
+pub async fn StorageTransactionScope::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub fn StorageTransactionScope::dispatch(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub async fn StorageTransactionScope::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn StorageTransactionScope::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub fn StorageTransactionScope::is_active(Self) -> Bool
+pub fn[T] StorageTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) -> T) -> BusinessTransactionResult[T] raise RuntimeError
 
 pub struct SystemClock {
   // private fields

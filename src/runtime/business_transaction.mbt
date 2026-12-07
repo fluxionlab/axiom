@@ -1,0 +1,958 @@
+///|
+/// Failure propagation mode for `bt.dispatch(...)` inside `Controller::run_in_business_transaction`.
+/// - `Abort`: dispatch raises, marks the business transaction aborted, and rolls back the outer transaction.
+/// - `Continue`: failed dispatch rolls back its own `SAVEPOINT` and returns a `DispatchResult` with `error = Some(...)`.
+#derive(Eq, Debug)
+pub(all) enum BusinessTransactionOnDispatchError {
+  Abort
+  Continue
+}
+
+///|
+/// Options controlling `Controller::run_in_business_transaction` (`REQ-07`, `D-05`).
+#derive(Eq, Debug)
+pub(all) struct BusinessTransactionOptions {
+  name : String
+  isolation : @driver.IsolationLevel
+  on_dispatch_error : BusinessTransactionOnDispatchError
+  max_retries : Int32
+  retry_backoff_ms : Array[Int32]
+}
+
+///|
+pub fn BusinessTransactionOptions::default() -> BusinessTransactionOptions {
+  {
+    name: "business_transaction",
+    isolation: @driver.IsolationLevel::ReadCommitted,
+    on_dispatch_error: BusinessTransactionOnDispatchError::Abort,
+    max_retries: 5,
+    retry_backoff_ms: [2, 5, 10, 25, 50],
+  }
+}
+
+///|
+pub fn BusinessTransactionOptions::new(
+  name~ : String = "business_transaction",
+  isolation~ : @driver.IsolationLevel = @driver.IsolationLevel::ReadCommitted,
+  on_dispatch_error~ : BusinessTransactionOnDispatchError = BusinessTransactionOnDispatchError::Abort,
+  max_retries~ : Int32 = 5,
+  retry_backoff_ms~ : Array[Int32] = [2, 5, 10, 25, 50],
+) -> BusinessTransactionOptions {
+  { name, isolation, on_dispatch_error, max_retries, retry_backoff_ms, }
+}
+
+///|
+/// Final committed outcome returned by `Controller::run_in_business_transaction`.
+/// `dispatch_results` carries each applied dispatch after its deferred Stage P
+/// (`post_commit` + `RecordMutationSideEffect`) has been flushed post-commit.
+#derive(Eq, Debug)
+pub(all) struct BusinessTransactionResult[T] {
+  value : T
+  dispatch_results : Array[DispatchResult]
+  entity_retention : EntityRetentionHookOutcome?
+}
+
+///|
+/// Returns `true` ONLY for same-connection SAVEPOINT-retryable errors inside a business
+/// transaction: `40001` (`serialization_failure`), `40P01` (`deadlock_detected`), and
+/// `RuntimeError::RetryableWriteConflict`.
+/// Connection-fatal errors (`Closed`, `ConnectionFailed`, `57P01`, `SQLITE_BUSY`) and
+/// `RuntimeError::RequireSerializableRetry` MUST fail fast without SAVEPOINT retry.
+pub fn is_bt_savepoint_retryable_error(err : RuntimeError) -> Bool {
+  match err {
+    RuntimeError::RetryableWriteConflict(..) => true
+    RuntimeError::Driver(
+      @driver.DriverError::RetryableConflict(sqlstate=Some(code), ..),
+    ) => code == "40001" || code == "40P01"
+    RuntimeError::Storage(
+      @storage.StorageError::Driver(
+        @driver.DriverError::RetryableConflict(sqlstate=Some(code), ..),
+      ),
+    ) => code == "40001" || code == "40P01"
+    _ => false
+  }
+}
+
+///|
+priv struct DeferredPostCommitItem {
+  interaction_name : String
+  ctx : InteractionContext
+  event_id : String
+  mutations : Array[@storage.RecordMutationEvent]
+  after_dispatch_context : Map[String, Json]
+  outcome : DispatchOutcome?
+  attempts : Int32
+  isolation : @driver.IsolationLevel
+}
+
+///|
+/// Explicit scoped capability handle passed into `Controller::run_in_business_transaction`.
+/// Owns a single database transaction connection without any reverse reference from `Controller`
+/// (acyclic for Perceus safety and safe for concurrent business transactions on one `Controller`).
+pub struct BusinessTransactionScope {
+  priv controller : Controller
+  priv tx : &@driver.TransactionConn
+  name : String
+  isolation : @driver.IsolationLevel
+  on_dispatch_error : BusinessTransactionOnDispatchError
+  priv max_retries : Int32
+  priv retry_backoff_ms : Array[Int32]
+  priv deferred : Array[DeferredPostCommitItem]
+  priv mut active : Bool
+  priv mut aborted : Bool
+  priv mut savepoint_seq : Int32
+}
+
+///|
+pub fn BusinessTransactionScope::is_active(
+  self : BusinessTransactionScope,
+) -> Bool {
+  self.active
+}
+
+///|
+pub fn BusinessTransactionScope::is_aborted(
+  self : BusinessTransactionScope,
+) -> Bool {
+  self.aborted
+}
+
+///|
+pub fn BusinessTransactionScope::current_isolation(
+  self : BusinessTransactionScope,
+) -> @driver.IsolationLevel {
+  self.isolation
+}
+
+///|
+pub fn BusinessTransactionScope::deferred_count(
+  self : BusinessTransactionScope,
+) -> Int32 {
+  self.deferred.length()
+}
+
+///|
+fn BusinessTransactionScope::assert_usable(
+  self : BusinessTransactionScope,
+) -> Unit raise RuntimeError {
+  if !self.active || self.aborted {
+    raise RuntimeError::BusinessTransactionBoundary(
+      code=BusinessTransactionBoundaryCode::Aborted,
+      business_transaction_name=Some(self.name),
+      message="business transaction '" +
+        self.name +
+        "' is already aborted or closed; further operations are rejected",
+    )
+  }
+}
+
+///|
+/// Explicitly rejects re-entering `run_in_business_transaction` inside an active business transaction.
+pub fn[T] BusinessTransactionScope::run_in_business_transaction(
+  self : BusinessTransactionScope,
+  _options : BusinessTransactionOptions,
+  _f : async (BusinessTransactionScope) -> T,
+) -> BusinessTransactionResult[T] raise RuntimeError {
+  raise RuntimeError::BusinessTransactionBoundary(
+    code=BusinessTransactionBoundaryCode::Reentrant,
+    business_transaction_name=Some(self.name),
+    message="run_in_business_transaction cannot be nested or re-entered (active=" +
+      self.name +
+      ")",
+  )
+}
+
+///|
+/// Explicitly rejects `rerun_post_commit` while inside an active business transaction (`REQ-08`).
+pub fn BusinessTransactionScope::rerun_post_commit(
+  self : BusinessTransactionScope,
+  interaction_name : String,
+  _ctx : InteractionContext,
+  event_id~ : String = "",
+  mutations~ : Array[@storage.RecordMutationEvent] = [],
+  after_dispatch_context~ : Map[String, Json] = Map([]),
+) -> PostCommitRerunResult raise RuntimeError {
+  let _ = event_id
+  let _ = mutations
+  let _ = after_dispatch_context
+  if !self.active {
+    raise RuntimeError::BusinessTransactionBoundary(
+      code=BusinessTransactionBoundaryCode::Aborted,
+      business_transaction_name=Some(self.name),
+      message="business transaction '" + self.name + "' is already closed",
+    )
+  }
+  raise RuntimeError::PostCommitRerun(
+    code=PostCommitRerunErrorCode::InBusinessTransaction,
+    record_name=Some(interaction_name),
+    record_id=None,
+    business_transaction_name=Some(self.name),
+    message="rerun_post_commit cannot run inside an active business transaction (" +
+      self.name +
+      ")",
+  )
+}
+
+///|
+/// Explicitly rejects `rerun_create_mutation_side_effects` while inside an active business transaction (`REQ-08`).
+pub fn BusinessTransactionScope::rerun_create_mutation_side_effects(
+  self : BusinessTransactionScope,
+  record_name : String,
+  record_id : String,
+  mutation_kind~ : @core.MutationEventKind = @core.MutationEventKind::Create,
+) -> PostCommitRerunResult raise RuntimeError {
+  let _ = mutation_kind
+  if !self.active {
+    raise RuntimeError::BusinessTransactionBoundary(
+      code=BusinessTransactionBoundaryCode::Aborted,
+      business_transaction_name=Some(self.name),
+      message="business transaction '" + self.name + "' is already closed",
+    )
+  }
+  raise RuntimeError::PostCommitRerun(
+    code=PostCommitRerunErrorCode::InBusinessTransaction,
+    record_name=Some(record_name),
+    record_id=Some(record_id),
+    business_transaction_name=Some(self.name),
+    message="rerun_create_mutation_side_effects cannot run inside an active business transaction (" +
+      self.name +
+      ")",
+  )
+}
+
+///|
+/// Dispatches an interaction inside this business transaction using a dedicated `SAVEPOINT`
+/// per attempt. Defers Stage P (`post_commit` + `RecordMutationSideEffect`) until the outer
+/// business transaction commits.
+pub async fn BusinessTransactionScope::dispatch(
+  self : BusinessTransactionScope,
+  interaction_name : String,
+  ctx : InteractionContext,
+  max_retries~ : Int32? = None,
+) -> DispatchResult raise RuntimeError {
+  self.assert_usable()
+  let effective_max_retries = match max_retries {
+    Some(r) => r
+    None => self.max_retries
+  }
+  if effective_max_retries < 0 {
+    raise RuntimeError::Unsupported(
+      "dispatch max_retries must be non-negative (got " +
+      effective_max_retries.to_string() +
+      ")",
+    )
+  }
+  let mut attempts_done = 0
+  try {
+    let interaction = match
+      self.controller.schema.find_interaction(interaction_name) {
+      Some(i) => i
+      None => raise RuntimeError::UnknownInteraction(interaction_name)
+    }
+    validate_payload(interaction, ctx)
+    let participation = resolve_idempotency_participation(
+      self.controller.schema,
+      interaction,
+      ctx,
+    )
+    let sched = self.controller.ensure_scheduler()
+    let now_ms = self.controller.clock.now_ms()
+    let use_for_update = self.controller.driver.capabilities().supports_for_update
+    let max_attempts = effective_max_retries + 1
+
+    let mut final_ev_id = ""
+    let mut final_events : Array[@storage.RecordMutationEvent] = []
+    let mut final_outcome : DispatchOutcome? = None
+    let mut final_after_ctx : Map[String, Json] = Map([])
+
+    for ;; {
+      attempts_done = attempts_done + 1
+      self.savepoint_seq = self.savepoint_seq + 1
+      let sp_name = "axiom_bt_sp_" + self.savepoint_seq.to_string()
+      self.tx.savepoint(sp_name) catch {
+        err => raise RuntimeError::Driver(err)
+      }
+      try {
+        let (ev_id, events, outcome, after_ctx) = self.controller.execute_dispatch_attempt_in_tx(
+          self.tx,
+          interaction,
+          ctx,
+          participation,
+          sched,
+          now_ms,
+          self.isolation,
+          use_for_update,
+        )
+        self.tx.release_savepoint(sp_name) catch {
+          err => raise RuntimeError::Driver(err)
+        }
+        final_ev_id = ev_id
+        final_events = events
+        final_outcome = outcome
+        final_after_ctx = after_ctx
+        break
+      } catch {
+        err => {
+          let mut sp_rollback_ok = true
+          self.tx.rollback_to_savepoint(sp_name) catch {
+            _ => sp_rollback_ok = false
+          }
+          if sp_rollback_ok {
+            self.tx.release_savepoint(sp_name) catch {
+              _ => ()
+            }
+          }
+          let lifted = lift_runtime_error(interaction_name, err)
+          if sp_rollback_ok && is_bt_savepoint_retryable_error(lifted) {
+            if attempts_done < max_attempts {
+              let delay = retry_backoff_delay_ms(
+                self.retry_backoff_ms,
+                attempts_done - 1,
+              )
+              if delay > 0 {
+                @async.sleep(delay)
+              }
+              continue
+            }
+            let generic : Error = lifted
+            raise RuntimeError::TransactionRetryExhausted(
+              operation=interaction_name,
+              attempts=attempts_done,
+              isolation=self.isolation,
+              last_error=generic.to_string(),
+            )
+          }
+          raise lifted
+        }
+      }
+    }
+
+    if final_outcome != Some(DispatchOutcome::Replayed) {
+      self.deferred.push({
+        interaction_name,
+        ctx,
+        event_id: final_ev_id,
+        mutations: final_events,
+        after_dispatch_context: final_after_ctx,
+        outcome: final_outcome,
+        attempts: attempts_done,
+        isolation: self.isolation,
+      })
+    }
+    {
+      event_id: final_ev_id,
+      interaction_name,
+      mutations: final_events,
+      entity_retention: None,
+      outcome: final_outcome,
+      attempts: attempts_done,
+      isolation: self.isolation,
+      post_commit_phase: PostCommitPhase::not_run(),
+      side_effect_results: [],
+      after_dispatch_context: final_after_ctx,
+      error: None,
+    }
+  } catch {
+    err => {
+      let lifted = lift_runtime_error(interaction_name, err)
+      match self.on_dispatch_error {
+        BusinessTransactionOnDispatchError::Abort => {
+          self.aborted = true
+          raise lifted
+        }
+        BusinessTransactionOnDispatchError::Continue =>
+          {
+            event_id: "",
+            interaction_name,
+            mutations: [],
+            entity_retention: None,
+            outcome: None,
+            attempts: if attempts_done == 0 {
+              1
+            } else {
+              attempts_done
+            },
+            isolation: self.isolation,
+            post_commit_phase: PostCommitPhase::not_run(),
+            side_effect_results: [],
+            after_dispatch_context: Map([]),
+            error: Some(lifted),
+          }
+      }
+    }
+  }
+}
+
+///|
+pub async fn BusinessTransactionScope::create_fact(
+  self : BusinessTransactionScope,
+  entity_name : String,
+  data : Map[String, @driver.SqlValue],
+) -> @storage.Record raise RuntimeError {
+  self.assert_usable()
+  self.controller.derived_guard.check_write(entity_name, data)
+  let sched = self.controller.ensure_scheduler()
+  let now_ms = self.controller.clock.now_ms()
+  let events : Array[@storage.RecordMutationEvent] = []
+  let rec = self.controller.storage.create_in_tx(
+    self.tx,
+    entity_name,
+    data,
+    events,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  sched.propagate(
+    self.controller.storage,
+    self.tx,
+    now_ms,
+    events,
+    self.controller.hooks,
+  )
+  rec
+}
+
+///|
+pub async fn BusinessTransactionScope::update_fact(
+  self : BusinessTransactionScope,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  patch : Map[String, @driver.SqlValue],
+) -> Array[@storage.Record] raise RuntimeError {
+  self.assert_usable()
+  self.controller.derived_guard.check_write(entity_name, patch)
+  let sched = self.controller.ensure_scheduler()
+  let now_ms = self.controller.clock.now_ms()
+  let events : Array[@storage.RecordMutationEvent] = []
+  let updated = self.controller.storage.update_in_tx(
+    self.tx,
+    entity_name,
+    match_exp,
+    patch,
+    events,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  sched.propagate(
+    self.controller.storage,
+    self.tx,
+    now_ms,
+    events,
+    self.controller.hooks,
+  )
+  updated
+}
+
+///|
+pub async fn BusinessTransactionScope::delete_fact(
+  self : BusinessTransactionScope,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.assert_usable()
+  self.controller.derived_guard.check_delete(entity_name)
+  let sched = self.controller.ensure_scheduler()
+  let now_ms = self.controller.clock.now_ms()
+  let events : Array[@storage.RecordMutationEvent] = []
+  let deleted = self.controller.storage.delete_in_tx(
+    self.tx,
+    entity_name,
+    match_exp,
+    events,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  sched.propagate(
+    self.controller.storage,
+    self.tx,
+    now_ms,
+    events,
+    self.controller.hooks,
+  )
+  deleted
+}
+
+///|
+pub async fn BusinessTransactionScope::create_relation(
+  self : BusinessTransactionScope,
+  relation_name : String,
+  source_id : String,
+  target_id : String,
+  properties~ : Map[String, @driver.SqlValue] = Map([]),
+) -> @storage.Record raise RuntimeError {
+  self.assert_usable()
+  self.controller.derived_guard.check_relation_write(relation_name, properties)
+  let sched = self.controller.ensure_scheduler()
+  let now_ms = self.controller.clock.now_ms()
+  let events : Array[@storage.RecordMutationEvent] = []
+  let rec = self.controller.storage.create_relation_in_tx(
+    self.tx,
+    relation_name,
+    source_id,
+    target_id,
+    events,
+    properties~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  sched.propagate(
+    self.controller.storage,
+    self.tx,
+    now_ms,
+    events,
+    self.controller.hooks,
+  )
+  rec
+}
+
+///|
+pub async fn BusinessTransactionScope::delete_relation(
+  self : BusinessTransactionScope,
+  relation_name : String,
+  source_id : String,
+  target_id : String,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.assert_usable()
+  self.controller.derived_guard.check_relation_delete(relation_name)
+  let sched = self.controller.ensure_scheduler()
+  let now_ms = self.controller.clock.now_ms()
+  let events : Array[@storage.RecordMutationEvent] = []
+  let deleted = self.controller.storage.delete_relation_in_tx(
+    self.tx,
+    relation_name,
+    source_id,
+    target_id,
+    events,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  sched.propagate(
+    self.controller.storage,
+    self.tx,
+    now_ms,
+    events,
+    self.controller.hooks,
+  )
+  deleted
+}
+
+///|
+pub async fn BusinessTransactionScope::find_records(
+  self : BusinessTransactionScope,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.assert_usable()
+  self.controller.storage.find_in_tx(self.tx, entity_name, match_exp~, query~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn BusinessTransactionScope::find_one(
+  self : BusinessTransactionScope,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> @storage.Record? raise RuntimeError {
+  self.assert_usable()
+  self.controller.storage.find_one_in_tx(
+    self.tx,
+    entity_name,
+    match_exp,
+    query~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn BusinessTransactionScope::find_relations(
+  self : BusinessTransactionScope,
+  relation_name : String,
+  source_id~ : String? = None,
+  target_id~ : String? = None,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.assert_usable()
+  self.controller.storage.find_relations_in_tx(
+    self.tx,
+    relation_name,
+    source_id~,
+    target_id~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn BusinessTransactionScope::get_global_value(
+  self : BusinessTransactionScope,
+  key : String,
+) -> @driver.SqlValue? raise RuntimeError {
+  self.assert_usable()
+  self.controller.storage.get_global_value_in_tx(self.tx, key) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn BusinessTransactionScope::atomic_increment(
+  self : BusinessTransactionScope,
+  target : @storage.AtomicTarget,
+  delta : @driver.SqlValue,
+) -> @driver.SqlValue raise RuntimeError {
+  self.assert_usable()
+  self.controller.storage.atomic_increment_in_tx(self.tx, target, delta) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn BusinessTransactionScope::atomic_compare_and_set(
+  self : BusinessTransactionScope,
+  target : @storage.AtomicTarget,
+  expected : @driver.SqlValue,
+  next : @driver.SqlValue,
+  default_value~ : @driver.SqlValue? = None,
+) -> Bool raise RuntimeError {
+  self.assert_usable()
+  let use_for_update = self.controller.driver.capabilities().supports_for_update
+  self.controller.storage.atomic_compare_and_set_in_tx(
+    self.tx,
+    target,
+    expected,
+    next,
+    default_value~,
+    supports_for_update=Some(use_for_update),
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Explicit capability handle for a non-business-transaction storage transaction opened via
+/// `Controller::run_in_storage_transaction`.
+/// Rejects `dispatch` (`DispatchInNonBtTransaction`) and `run_in_business_transaction`
+/// (`NestedStorageTransaction`) to enforce transaction path uniqueness (`REQ-07`, `D-05`).
+pub struct StorageTransactionScope {
+  priv controller : Controller
+  priv tx : &@driver.TransactionConn
+  isolation : @driver.IsolationLevel
+  priv mut active : Bool
+}
+
+///|
+pub fn StorageTransactionScope::is_active(
+  self : StorageTransactionScope,
+) -> Bool {
+  self.active
+}
+
+///|
+fn StorageTransactionScope::assert_active(
+  self : StorageTransactionScope,
+) -> Unit raise RuntimeError {
+  if !self.active {
+    raise RuntimeError::BusinessTransactionBoundary(
+      code=BusinessTransactionBoundaryCode::Aborted,
+      business_transaction_name=None,
+      message="storage transaction scope is no longer active",
+    )
+  }
+}
+
+///|
+/// Explicitly rejects `dispatch` inside a non-BT storage transaction (`DispatchInNonBtTransaction`).
+pub fn StorageTransactionScope::dispatch(
+  self : StorageTransactionScope,
+  interaction_name : String,
+  _ctx : InteractionContext,
+  options~ : DispatchOptions = DispatchOptions::default(),
+) -> DispatchResult raise RuntimeError {
+  let _ = self
+  let _ = options
+  raise RuntimeError::BusinessTransactionBoundary(
+    code=BusinessTransactionBoundaryCode::DispatchInNonBtTransaction,
+    business_transaction_name=None,
+    message="dispatch ('" +
+      interaction_name +
+      "') cannot run inside a non-business storage transaction; use Controller::run_in_business_transaction instead",
+  )
+}
+
+///|
+/// Explicitly rejects starting `run_in_business_transaction` inside an existing storage transaction
+/// (`NestedStorageTransaction`).
+pub fn[T] StorageTransactionScope::run_in_business_transaction(
+  self : StorageTransactionScope,
+  options : BusinessTransactionOptions,
+  _f : async (BusinessTransactionScope) -> T,
+) -> BusinessTransactionResult[T] raise RuntimeError {
+  let _ = self
+  raise RuntimeError::BusinessTransactionBoundary(
+    code=BusinessTransactionBoundaryCode::NestedStorageTransaction,
+    business_transaction_name=Some(options.name),
+    message="run_in_business_transaction ('" +
+      options.name +
+      "') must own the outermost storage transaction; it cannot start inside run_in_storage_transaction",
+  )
+}
+
+///|
+pub async fn StorageTransactionScope::create_fact(
+  self : StorageTransactionScope,
+  entity_name : String,
+  data : Map[String, @driver.SqlValue],
+) -> @storage.Record raise RuntimeError {
+  self.assert_active()
+  self.controller.derived_guard.check_write(entity_name, data)
+  let sched = self.controller.ensure_scheduler()
+  let now_ms = self.controller.clock.now_ms()
+  let events : Array[@storage.RecordMutationEvent] = []
+  let rec = self.controller.storage.create_in_tx(
+    self.tx,
+    entity_name,
+    data,
+    events,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  sched.propagate(
+    self.controller.storage,
+    self.tx,
+    now_ms,
+    events,
+    self.controller.hooks,
+  )
+  rec
+}
+
+///|
+pub async fn StorageTransactionScope::find_records(
+  self : StorageTransactionScope,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.assert_active()
+  self.controller.storage.find_in_tx(self.tx, entity_name, match_exp~, query~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn StorageTransactionScope::find_one(
+  self : StorageTransactionScope,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+) -> @storage.Record? raise RuntimeError {
+  self.assert_active()
+  self.controller.storage.find_one_in_tx(
+    self.tx,
+    entity_name,
+    match_exp,
+    query~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Opens a pure non-BT storage transaction returning a `StorageTransactionScope` that
+/// strictly forbids `dispatch` (`DispatchInNonBtTransaction`) and nested
+/// `run_in_business_transaction` (`NestedStorageTransaction`).
+pub async fn[T] Controller::run_in_storage_transaction(
+  self : Controller,
+  f : async (StorageTransactionScope) -> T,
+  isolation~ : @driver.IsolationLevel = @driver.IsolationLevel::ReadCommitted,
+) -> T raise RuntimeError {
+  let caps = self.driver.capabilities()
+  caps.check_isolation(isolation) catch {
+    err => raise RuntimeError::Driver(err)
+  }
+  let mut scope_opt : StorageTransactionScope? = None
+  let value : T = @driver.with_transaction(self.driver, isolation~, async fn(
+    tx,
+  ) {
+    let scope : StorageTransactionScope = {
+      controller: self,
+      tx,
+      isolation,
+      active: true,
+    }
+    scope_opt = Some(scope)
+    f(scope)
+  }) catch {
+    err => {
+      match scope_opt {
+        Some(s) => s.active = false
+        None => ()
+      }
+      raise lift_runtime_error("run_in_storage_transaction", err)
+    }
+  }
+  match scope_opt {
+    Some(s) => s.active = false
+    None => ()
+  }
+  value
+}
+
+///|
+/// Multi-step atomic business transaction boundary owning the outermost `BEGIN`/`COMMIT`.
+/// Each `bt.dispatch(...)` inside `f` runs within its own `SAVEPOINT`.
+/// Stage P (`post_commit` + `RecordMutationSideEffect` + `RuntimeHook::after_commit`) is
+/// deferred until the outermost transaction commits, and discarded completely on rollback.
+pub async fn[T] Controller::run_in_business_transaction(
+  self : Controller,
+  options : BusinessTransactionOptions,
+  f : async (BusinessTransactionScope) -> T,
+) -> BusinessTransactionResult[T] raise RuntimeError {
+  let caps = self.driver.capabilities()
+  if !caps.supports_transactions {
+    raise RuntimeError::BusinessTransactionBoundary(
+      code=BusinessTransactionBoundaryCode::TransactionsUnsupported,
+      business_transaction_name=Some(options.name),
+      message="run_in_business_transaction requires a driver with transaction support",
+    )
+  }
+  if !caps.supports_savepoints {
+    raise RuntimeError::BusinessTransactionBoundary(
+      code=BusinessTransactionBoundaryCode::SavepointUnsupported,
+      business_transaction_name=Some(options.name),
+      message="run_in_business_transaction requires SAVEPOINT support on the active driver",
+    )
+  }
+  caps.check_isolation(options.isolation) catch {
+    err => raise RuntimeError::Driver(err)
+  }
+  if options.max_retries < 0 {
+    raise RuntimeError::Unsupported(
+      "business transaction max_retries must be non-negative (got " +
+      options.max_retries.to_string() +
+      ")",
+    )
+  }
+  let mut scope_opt : BusinessTransactionScope? = None
+  let value : T = @driver.with_transaction(
+    self.driver,
+    isolation=options.isolation,
+    async fn(tx) {
+      let bt : BusinessTransactionScope = {
+        controller: self,
+        tx,
+        name: options.name,
+        isolation: options.isolation,
+        on_dispatch_error: options.on_dispatch_error,
+        max_retries: options.max_retries,
+        retry_backoff_ms: options.retry_backoff_ms,
+        deferred: [],
+        active: true,
+        aborted: false,
+        savepoint_seq: 0,
+      }
+      scope_opt = Some(bt)
+      let res = f(bt)
+      if bt.aborted {
+        raise RuntimeError::BusinessTransactionBoundary(
+          code=BusinessTransactionBoundaryCode::Aborted,
+          business_transaction_name=Some(bt.name),
+          message="business transaction '" +
+            bt.name +
+            "' was aborted by a failed dispatch and cannot commit",
+        )
+      }
+      res
+    },
+  ) catch {
+    err => {
+      match scope_opt {
+        Some(bt) => {
+          bt.active = false
+          bt.aborted = true
+          bt.deferred.clear()
+        }
+        None => ()
+      }
+      raise lift_runtime_error(options.name, err)
+    }
+  }
+
+  let deferred_items : Array[DeferredPostCommitItem] = match scope_opt {
+    Some(bt) => {
+      bt.active = false
+      let drained = bt.deferred.copy()
+      bt.deferred.clear()
+      drained
+    }
+    None => []
+  }
+
+  let finalized_results : Array[DispatchResult] = []
+  for item in deferred_items {
+    let (phase, se_results) = self.run_post_commit_phase(
+      item.interaction_name,
+      item.ctx,
+      item.event_id,
+      item.mutations,
+      item.after_dispatch_context,
+    )
+    finalized_results.push({
+      event_id: item.event_id,
+      interaction_name: item.interaction_name,
+      mutations: item.mutations,
+      entity_retention: None,
+      outcome: item.outcome,
+      attempts: item.attempts,
+      isolation: item.isolation,
+      post_commit_phase: phase,
+      side_effect_results: se_results,
+      after_dispatch_context: item.after_dispatch_context,
+      error: None,
+    })
+  }
+
+  let entity_retention : EntityRetentionHookOutcome? = if finalized_results.length() >
+    0 &&
+    self.config.run_retention_after_dispatch {
+    let ret_outcome = try {
+      let report = self.maintain_entity_retention()
+      EntityRetentionHookOutcome::Complete(report)
+    } catch {
+      err => {
+        let generic : Error = err
+        EntityRetentionHookOutcome::Failed(
+          error=err,
+          message=generic.to_string(),
+        )
+      }
+    }
+    Some(ret_outcome)
+  } else {
+    None
+  }
+
+  let dispatch_results : Array[DispatchResult] = match entity_retention {
+    None => finalized_results
+    Some(_) =>
+      finalized_results.map(fn(r) {
+        {
+          event_id: r.event_id,
+          interaction_name: r.interaction_name,
+          mutations: r.mutations,
+          entity_retention,
+          outcome: r.outcome,
+          attempts: r.attempts,
+          isolation: r.isolation,
+          post_commit_phase: r.post_commit_phase,
+          side_effect_results: r.side_effect_results,
+          after_dispatch_context: r.after_dispatch_context,
+          error: r.error,
+        }
+      })
+  }
+
+  { value, dispatch_results, entity_retention, }
+}
