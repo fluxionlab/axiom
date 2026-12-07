@@ -65,6 +65,7 @@ pub(all) struct EntityMapping {
   identity : IdentityMapping?
   managed_constraints : Array[ManagedConstraintSpec]
   has_discriminator : Bool
+  is_synthetic_base : Bool
 }
 
 ///|
@@ -101,6 +102,8 @@ pub(all) struct RelationMapping {
   column_by_property : Map[String, ColumnMapping]
   managed_constraints : Array[ManagedConstraintSpec]
   has_discriminator : Bool
+  is_synthetic_base : Bool
+  reliance_input_types : Array[String]
 }
 
 ///|
@@ -434,6 +437,7 @@ fn build_entity_mapping(entity : @core.Entity) -> EntityMapping {
     identity,
     managed_constraints,
     has_discriminator: false,
+    is_synthetic_base: false,
   }
 }
 
@@ -505,6 +509,7 @@ fn build_default_interaction_event_mapping() -> EntityMapping {
     identity: None,
     managed_constraints: [],
     has_discriminator: false,
+    is_synthetic_base: false,
   }
 }
 
@@ -1384,6 +1389,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       identity: None,
       managed_constraints,
       has_discriminator: true,
+      is_synthetic_base: phys_name != top_name,
     })
     entity_order.push(phys_name)
     entity_base_of.set(phys_name, phys_name)
@@ -1934,6 +1940,15 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       }
     }
 
+    let reliance_input_types : Array[String] = []
+    for cname in grp.concrete_roots {
+      match raw_relations.get(cname) {
+        Some(cr) if cr.is_target_reliance || top_rel.is_target_reliance =>
+          push_unique_string(reliance_input_types, cname)
+        _ => ()
+      }
+    }
+
     relations.set(phys_rel_name, {
       relation_name: phys_rel_name,
       source_entity: phys_src,
@@ -1942,7 +1957,8 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       target_property: top_rel.target_property,
       cardinality: top_rel.cardinality,
       is_symmetric: top_rel.is_symmetric,
-      is_target_reliance: top_rel.is_target_reliance,
+      is_target_reliance: top_rel.is_target_reliance ||
+      reliance_input_types.length() > 0,
       layout: RelationLayout::JoinTable(
         table_name~,
         source_column="source_id",
@@ -1952,6 +1968,8 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       column_by_property: col_map,
       managed_constraints: rel_managed_constraints,
       has_discriminator: true,
+      is_synthetic_base: phys_rel_name != top_name,
+      reliance_input_types,
     })
     relation_order.push(phys_rel_name)
     rel_base_of.set(phys_rel_name, phys_rel_name)
@@ -2350,6 +2368,8 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       column_by_property: rel_col_map,
       managed_constraints: rel_managed_constraints,
       has_discriminator: false,
+      is_synthetic_base: false,
+      reliance_input_types: [],
     })
     relation_order.push(rel.name)
   }
@@ -2897,6 +2917,24 @@ pub fn EntityToTableMap::is_abstract_relation(
 }
 
 ///|
+/// Returns true if `name` is an internal synthetic physical base table (`__<Name>_base`)
+/// created for a `MergedEntity` / `MergedRelation` with filtered inputs. Synthetic names
+/// are never declared in `Schema` and MUST NOT be emitted in public `RecordMutationEvent`s.
+pub fn EntityToTableMap::is_synthetic_record(
+  self : EntityToTableMap,
+  name : String,
+) -> Bool {
+  match self.entities.get(name) {
+    Some(em) => if em.is_synthetic_base { return true }
+    None => ()
+  }
+  match self.relations.get(name) {
+    Some(rm) => rm.is_synthetic_base
+    None => false
+  }
+}
+
+///|
 /// Returns the `MergedInputMapping` if `name` is a concrete input entity of a `MergedEntity`.
 pub fn EntityToTableMap::get_merged_entity_input(
   self : EntityToTableMap,
@@ -2906,12 +2944,62 @@ pub fn EntityToTableMap::get_merged_entity_input(
 }
 
 ///|
+/// Single authoritative transitive resolver: maps a concrete merged input entity OR any
+/// arbitrary-depth `FilteredEntity` chain over a concrete merged input entity to its
+/// `MergedInputMapping`. Returns `None` for ordinary entities, abstract `MergedEntity`,
+/// or any `FilteredEntity` chain whose base is an abstract `MergedEntity`.
+pub fn EntityToTableMap::resolve_merged_entity_input(
+  self : EntityToTableMap,
+  name : String,
+) -> MergedInputMapping? {
+  let mut curr = name
+  let max_steps = self.views.length() + 1
+  for _step = 0; _step < max_steps; _step = _step + 1 {
+    match self.merged_entity_inputs.get(curr) {
+      Some(inp) => return Some(inp)
+      None =>
+        match self.views.get(curr) {
+          Some(v) if v.is_entity_view() && v.direct_base_name != curr =>
+            curr = v.direct_base_name
+          _ => return None
+        }
+    }
+  }
+  None
+}
+
+///|
 /// Returns the `MergedInputMapping` if `name` is a concrete input relation of a `MergedRelation`.
 pub fn EntityToTableMap::get_merged_relation_input(
   self : EntityToTableMap,
   name : String,
 ) -> MergedInputMapping? {
   self.merged_relation_inputs.get(name)
+}
+
+///|
+/// Single authoritative transitive resolver: maps a concrete merged input relation OR any
+/// arbitrary-depth `FilteredRelation` chain over a concrete merged input relation to its
+/// `MergedInputMapping`. Returns `None` for ordinary relations, abstract `MergedRelation`,
+/// or any `FilteredRelation` chain whose base is an abstract `MergedRelation`.
+pub fn EntityToTableMap::resolve_merged_relation_input(
+  self : EntityToTableMap,
+  name : String,
+) -> MergedInputMapping? {
+  let mut curr = name
+  let max_steps = self.views.length() + 1
+  for _step = 0; _step < max_steps; _step = _step + 1 {
+    match self.merged_relation_inputs.get(curr) {
+      Some(inp) => return Some(inp)
+      None =>
+        match self.views.get(curr) {
+          Some(v) if v.is_relation_view() && v.direct_base_name != curr =>
+            curr = v.direct_base_name
+          _ => return None
+        }
+    }
+  }
+  None
 }
 
 ///|

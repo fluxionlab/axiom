@@ -1329,3 +1329,817 @@ async test "[Q03-C2-M2] MergedRelation STI, Filtered* over Merged*, and 4 merged
     verify_m2_merged_relation_and_regressions_suite(pg)
   })
 }
+
+///|
+/// Regression suite for DEF-C5-02 (abstract MergedEntity update_with_relations sibling JoinTable/InlineFK
+/// pollution, >=2-level nested FilteredEntity/FilteredRelation over concrete merged inputs incl. 0-row fail-fast,
+/// direct create_relation sibling endpoint guard), DEF-C5-04 (MergedRelation per-input is_target_reliance cascade +
+/// Schema::new conflict fail-fast), and DEF-C5-05 (zero "__<Name>_base" synthetic record_name event leakage).
+async fn verify_c5_storage_regressions_suite(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  // ---- Part A: DEF-C5-02 (abstract JoinTable/InlineFK pollution + 2/3-level nested Filtered*) ----
+  let person = @core.Entity::new("Person", properties=[
+    @core.Property::string("name", nullable=false),
+    @core.Property::boolean(
+      "isActive",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+    ),
+    @core.Property::boolean(
+      "isVip",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+    ),
+    @core.Property::int(
+      "tier",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+    ),
+    @core.Property::string("nick"),
+  ])
+  let org = @core.Entity::new("Org", properties=[
+    @core.Property::string("name", nullable=false),
+    @core.Property::boolean(
+      "isActive",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+    ),
+    @core.Property::boolean(
+      "isVip",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+    ),
+    @core.Property::string("orgCode", nullable=false),
+  ])
+  let actor = @core.Entity::merged("Actor", input_entities=["Person", "Org"])
+  let active_person = @core.Entity::filtered(
+    "ActivePerson",
+    base_entity="Person",
+    match_exp=@core.BoolExp::atom(
+      "isActive",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let vip_active_person = @core.Entity::filtered(
+    "VipActivePerson",
+    base_entity="ActivePerson",
+    match_exp=@core.BoolExp::atom(
+      "isVip",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let super_vip_person = @core.Entity::filtered(
+    "SuperVipPerson",
+    base_entity="VipActivePerson",
+    match_exp=@core.BoolExp::atom("tier", @core.MatchOp::Gte(Json::number(2.0))),
+  )
+  let active_actor = @core.Entity::filtered(
+    "ActiveActor",
+    base_entity="Actor",
+    match_exp=@core.BoolExp::atom(
+      "isActive",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let vip_active_actor = @core.Entity::filtered(
+    "VipActiveActor",
+    base_entity="ActiveActor",
+    match_exp=@core.BoolExp::atom(
+      "isVip",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let book = @core.Entity::new("Book", properties=[
+    @core.Property::string("title", nullable=false),
+  ])
+  let contract = @core.Entity::new("Contract", properties=[
+    @core.Property::string("code", nullable=false),
+  ])
+  let dept = @core.Entity::new("Dept", properties=[
+    @core.Property::string("title", nullable=false),
+  ])
+  let person_books = @core.Relation::new(
+    name=Some("PersonBooks"),
+    source="Person",
+    source_property="books",
+    target="Book",
+    target_property="readers",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+  let org_contracts = @core.Relation::new(
+    name=Some("OrgContracts"),
+    source="Org",
+    source_property="contracts",
+    target="Contract",
+    target_property="orgs",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+  let person_dept = @core.Relation::new(
+    name=Some("PersonDept"),
+    source="Person",
+    source_property="dept",
+    target="Dept",
+    target_property="members",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let like_rel = @core.Relation::new(
+    name=Some("LikeRel"),
+    source="Actor",
+    source_property="likedActors",
+    target="Actor",
+    target_property="likedByActors",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::boolean(
+        "active",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      ),
+      @core.Property::int(
+        "stars",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      ),
+    ],
+  )
+  let mute_rel = @core.Relation::new(
+    name=Some("MuteRel"),
+    source="Actor",
+    source_property="mutedActors",
+    target="Actor",
+    target_property="mutedByActors",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::string("muteReason")],
+  )
+  let all_social = @core.Relation::merged(
+    name="AllSocial",
+    source="Actor",
+    source_property="allSocials",
+    target="Actor",
+    target_property="allSocialOf",
+    cardinality=@core.Cardinality::ManyToMany,
+    input_relations=["LikeRel", "MuteRel"],
+  )
+  let active_like_rel = @core.Relation::filtered(
+    name="ActiveLikeRel",
+    base_relation="LikeRel",
+    source="Actor",
+    source_property="activeLiked",
+    target="Actor",
+    target_property="activeLikedBy",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::atom(
+      "active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let star_active_like_rel = @core.Relation::filtered(
+    name="StarActiveLikeRel",
+    base_relation="ActiveLikeRel",
+    source="Actor",
+    source_property="starActiveLiked",
+    target="Actor",
+    target_property="starActiveLikedBy",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::atom(
+      "stars",
+      @core.MatchOp::Gte(Json::number(3.0)),
+    ),
+  )
+  let top_star_like_rel = @core.Relation::filtered(
+    name="TopStarLikeRel",
+    base_relation="StarActiveLikeRel",
+    source="Actor",
+    source_property="topStarLiked",
+    target="Actor",
+    target_property="topStarLikedBy",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::atom(
+      "stars",
+      @core.MatchOp::Gte(Json::number(5.0)),
+    ),
+  )
+
+  let schema_a = @core.Schema::new(
+    entities=[
+      person, org, actor, active_person, vip_active_person, super_vip_person, active_actor,
+      vip_active_actor, book, contract, dept,
+    ],
+    relations=[
+      person_books, org_contracts, person_dept, like_rel, mute_rel, all_social, active_like_rel,
+      star_active_like_rel, top_star_like_rel,
+    ],
+  )
+  let storage_a = @storage.ERStorage::new(schema_a, driver.dialect())
+  storage_a.setup(driver)
+
+  let p1 = storage_a.create(
+    driver,
+    "Person",
+    Map([
+      ("name", @driver.SqlValue::Text("Alice")),
+      ("isVip", @driver.SqlValue::Bool(true)),
+      ("tier", @driver.SqlValue::Int(3L)),
+    ]),
+    [],
+  )
+  let p1_id = p1.id().unwrap()
+  let o1 = storage_a.create(
+    driver,
+    "Org",
+    Map([
+      ("name", @driver.SqlValue::Text("Acme")),
+      ("isVip", @driver.SqlValue::Bool(true)),
+      ("orgCode", @driver.SqlValue::Text("ORG-1")),
+    ]),
+    [],
+  )
+  let o1_id = o1.id().unwrap()
+  let b1 = storage_a.create(
+    driver,
+    "Book",
+    Map([("title", @driver.SqlValue::Text("MoonBit"))]),
+    [],
+  )
+  let b1_id = b1.id().unwrap()
+  let c1 = storage_a.create(
+    driver,
+    "Contract",
+    Map([("code", @driver.SqlValue::Text("C-1"))]),
+    [],
+  )
+  let c1_id = c1.id().unwrap()
+  let d1 = storage_a.create(
+    driver,
+    "Dept",
+    Map([("title", @driver.SqlValue::Text("Eng"))]),
+    [],
+  )
+  let d1_id = d1.id().unwrap()
+
+  // 1. Abstract MergedEntity update_with_relations MUST reject sibling JoinTable relation (`books` on Org)
+  let blocked_abs_jt = try {
+    let _ = storage_a.update_with_relations(
+      driver,
+      "Actor",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
+      @storage.WriteWithRelations::new(
+        relations=Map([
+          (
+            "books",
+            @storage.RelationWriteOp::LinkId(id=b1_id, properties=Map([])),
+          ),
+        ]),
+      ),
+      [],
+    )
+    false
+  } catch {
+    @storage.StorageError::UnknownRelation(owner="Org", relation="books") =>
+      true
+    _ => false
+  }
+  assert_true(blocked_abs_jt)
+  assert_eq(storage_a.find_relations(driver, "PersonBooks").length(), 0)
+
+  // 2. 2-level abstract FilteredEntity (VipActiveActor) MUST also reject sibling JoinTable & InlineFK relations
+  let blocked_2lvl_abs_jt = try {
+    let _ = storage_a.update_with_relations(
+      driver,
+      "VipActiveActor",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
+      @storage.WriteWithRelations::new(
+        relations=Map([
+          (
+            "books",
+            @storage.RelationWriteOp::LinkId(id=b1_id, properties=Map([])),
+          ),
+        ]),
+      ),
+      [],
+    )
+    false
+  } catch {
+    @storage.StorageError::UnknownRelation(owner="Org", relation="books") =>
+      true
+    _ => false
+  }
+  assert_true(blocked_2lvl_abs_jt)
+
+  let blocked_abs_fk = try {
+    let _ = storage_a.update_with_relations(
+      driver,
+      "Actor",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
+      @storage.WriteWithRelations::new(
+        relations=Map([
+          (
+            "dept",
+            @storage.RelationWriteOp::LinkId(id=d1_id, properties=Map([])),
+          ),
+        ]),
+      ),
+      [],
+    )
+    false
+  } catch {
+    @storage.StorageError::UnknownRelation(owner="Org", relation="dept") => true
+    _ => false
+  }
+  assert_true(blocked_abs_fk)
+
+  // 3. Direct create_relation MUST reject sibling-type source/target endpoint pollution
+  let blocked_direct_cr = try {
+    let _ = storage_a.create_relation(driver, "PersonBooks", o1_id, b1_id, [])
+    false
+  } catch {
+    @storage.StorageError::InvalidRecord(_) => true
+    _ => false
+  }
+  assert_true(blocked_direct_cr)
+  assert_eq(storage_a.find_relations(driver, "PersonBooks").length(), 0)
+
+  // 4. 2-level & 3-level nested FilteredEntity over concrete merged input MUST reject sibling relation & property (incl. 0-row match)
+  let blocked_2lvl_rel = try {
+    let _ = storage_a.update_with_relations(
+      driver,
+      "VipActivePerson",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      @storage.WriteWithRelations::new(
+        relations=Map([
+          (
+            "contracts",
+            @storage.RelationWriteOp::LinkId(id=c1_id, properties=Map([])),
+          ),
+        ]),
+      ),
+      [],
+    )
+    false
+  } catch {
+    @storage.StorageError::UnknownRelation(
+      owner="VipActivePerson",
+      relation="contracts",
+    ) => true
+    _ => false
+  }
+  assert_true(blocked_2lvl_rel)
+  assert_eq(storage_a.find_relations(driver, "OrgContracts").length(), 0)
+
+  let blocked_3lvl_0row_prop = try {
+    let _ = storage_a.update(
+      driver,
+      "SuperVipPerson",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("no_such_row")),
+      Map([("orgCode", @driver.SqlValue::Text("HACK"))]),
+      [],
+    )
+    false
+  } catch {
+    @storage.StorageError::UnknownProperty(
+      entity="SuperVipPerson",
+      property="orgCode",
+    ) => true
+    _ => false
+  }
+  assert_true(blocked_3lvl_0row_prop)
+
+  // 5. 2-level & 3-level nested FilteredRelation over concrete merged input MUST fail-fast on sibling property even on 0 matching rows
+  let blocked_2lvl_frel = try {
+    let _ = storage_a.update_relation(
+      driver,
+      "StarActiveLikeRel",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("no_such_link")),
+      Map([("muteReason", @driver.SqlValue::Text("bad"))]),
+      [],
+    )
+    false
+  } catch {
+    @storage.StorageError::UnknownProperty(
+      entity="StarActiveLikeRel",
+      property="muteReason",
+    ) => true
+    _ => false
+  }
+  assert_true(blocked_2lvl_frel)
+
+  let blocked_3lvl_frel_by_id = try {
+    let _ = storage_a.update_relation_by_id(
+      driver,
+      "TopStarLikeRel",
+      "no_such_link",
+      Map([("muteReason", @driver.SqlValue::Text("bad"))]),
+      [],
+    )
+    false
+  } catch {
+    @storage.StorageError::UnknownProperty(
+      entity="TopStarLikeRel",
+      property="muteReason",
+    ) => true
+    _ => false
+  }
+  assert_true(blocked_3lvl_frel_by_id)
+
+  // ---- Part B: DEF-C5-04 (MergedRelation per-input is_target_reliance cascade + conflict fail-fast) ----
+  let folder = @core.Entity::new("Folder", properties=[
+    @core.Property::string("name", nullable=false),
+  ])
+  let item = @core.Entity::new("Item", properties=[
+    @core.Property::string("label", nullable=false),
+  ])
+  let owned_link = @core.Relation::new(
+    name=Some("OwnedLink"),
+    source="Folder",
+    source_property="ownedItems",
+    target="Item",
+    target_property="ownerFolder",
+    cardinality=@core.Cardinality::OneToMany,
+    is_target_reliance=true,
+  )
+  let ref_link = @core.Relation::new(
+    name=Some("RefLink"),
+    source="Folder",
+    source_property="refItems",
+    target="Item",
+    target_property="refFolder",
+    cardinality=@core.Cardinality::OneToMany,
+    is_target_reliance=false,
+  )
+  let all_folder_items = @core.Relation::merged(
+    name="AllFolderItems",
+    source="Folder",
+    source_property="allItems",
+    target="Item",
+    target_property="allFolder",
+    cardinality=@core.Cardinality::OneToMany,
+    input_relations=["OwnedLink", "RefLink"],
+    is_target_reliance=false,
+  )
+  // Conflicting top is_target_reliance=true with input is_target_reliance=false MUST fail-fast in Schema::new
+  let conflict_reliance_rejected = try {
+    let bad_rel = @core.Relation::merged(
+      name="BadAllItems",
+      source="Folder",
+      source_property="badItems",
+      target="Item",
+      target_property="badFolder",
+      cardinality=@core.Cardinality::OneToMany,
+      input_relations=["OwnedLink", "RefLink"],
+      is_target_reliance=true,
+    )
+    let _ = @core.Schema::new(entities=[folder, item], relations=[
+      owned_link, ref_link, bad_rel,
+    ])
+    false
+  } catch {
+    @core.SchemaError::ConflictingDeclaration(kind="MergedRelation", ..) => true
+    _ => false
+  }
+  assert_true(conflict_reliance_rejected)
+
+  let schema_b = @core.Schema::new(entities=[folder, item], relations=[
+    owned_link, ref_link, all_folder_items,
+  ])
+  let storage_b = @storage.ERStorage::new(schema_b, driver.dialect())
+  storage_b.setup(driver)
+
+  let f1 = storage_b.create(
+    driver,
+    "Folder",
+    Map([("name", @driver.SqlValue::Text("Root"))]),
+    [],
+  )
+  let f1_id = f1.id().unwrap()
+  let owned_item = storage_b.create(
+    driver,
+    "Item",
+    Map([("label", @driver.SqlValue::Text("OwnedDoc"))]),
+    [],
+  )
+  let owned_item_id = owned_item.id().unwrap()
+  let ref_item = storage_b.create(
+    driver,
+    "Item",
+    Map([("label", @driver.SqlValue::Text("SharedDoc"))]),
+    [],
+  )
+  let ref_item_id = ref_item.id().unwrap()
+  let _ = storage_b.create_relation(driver, "OwnedLink", f1_id, owned_item_id, [])
+  let _ = storage_b.create_relation(driver, "RefLink", f1_id, ref_item_id, [])
+
+  let ev_del_folder : Array[@storage.RecordMutationEvent] = []
+  let _ = storage_b.delete(
+    driver,
+    "Folder",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(f1_id)),
+    ev_del_folder,
+  )
+  // OwnedLink target MUST be cascade-deleted, while RefLink target MUST survive!
+  assert_true(
+    storage_b.find_one(
+      driver,
+      "Item",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(owned_item_id)),
+    )
+    is None,
+  )
+  assert_true(
+    storage_b.find_one(
+      driver,
+      "Item",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ref_item_id)),
+    )
+    is Some(_),
+  )
+  assert_eq(storage_b.find_relations(driver, "AllFolderItems").length(), 0)
+  assert_eq(
+    count_events_by_name_and_kind(
+      ev_del_folder,
+      "Item",
+      @core.MutationEventKind::Delete,
+    ),
+    1,
+  )
+  assert_eq(
+    count_events_by_name_and_kind(
+      ev_del_folder,
+      "OwnedLink",
+      @core.MutationEventKind::Delete,
+    ),
+    1,
+  )
+  assert_eq(
+    count_events_by_name_and_kind(
+      ev_del_folder,
+      "RefLink",
+      @core.MutationEventKind::Delete,
+    ),
+    1,
+  )
+
+  // ---- Part C: DEF-C5-05 (Zero "__<Name>_base" synthetic record_name event leakage on filtered-input MergedEntity & MergedRelation) ----
+  let fi_person = @core.Entity::new("FiPerson", properties=[
+    @core.Property::string("name", nullable=false),
+    @core.Property::boolean(
+      "active",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+    ),
+  ])
+  let fi_org = @core.Entity::new("FiOrg", properties=[
+    @core.Property::string("name", nullable=false),
+  ])
+  let fi_active_person = @core.Entity::filtered(
+    "FiActivePerson",
+    base_entity="FiPerson",
+    match_exp=@core.BoolExp::atom(
+      "active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let fi_active_actor = @core.Entity::merged("FiActiveActor", input_entities=[
+    "FiActivePerson", "FiOrg",
+  ])
+  let fi_follow = @core.Relation::new(
+    name=Some("FiFollow"),
+    source="FiActiveActor",
+    source_property="fiFollows",
+    target="FiActiveActor",
+    target_property="fiFollowedBy",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::boolean(
+        "enabled",
+        default_value=Some(
+          @core.DefaultValueSpec::Literal(Json::boolean(false)),
+        ),
+      ),
+    ],
+  )
+  let fi_active_follow = @core.Relation::filtered(
+    name="FiActiveFollow",
+    base_relation="FiFollow",
+    source="FiActiveActor",
+    source_property="fiActiveFollows",
+    target="FiActiveActor",
+    target_property="fiActiveFollowedBy",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::atom(
+      "enabled",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let fi_mute = @core.Relation::new(
+    name=Some("FiMute"),
+    source="FiActiveActor",
+    source_property="fiMutes",
+    target="FiActiveActor",
+    target_property="fiMutedBy",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+  let fi_active_social = @core.Relation::merged(
+    name="FiActiveSocial",
+    source="FiActiveActor",
+    source_property="fiActiveSocials",
+    target="FiActiveActor",
+    target_property="fiActiveSocialOf",
+    cardinality=@core.Cardinality::ManyToMany,
+    input_relations=["FiActiveFollow", "FiMute"],
+  )
+  let schema_c = @core.Schema::new(
+    entities=[fi_person, fi_org, fi_active_person, fi_active_actor],
+    relations=[fi_follow, fi_active_follow, fi_mute, fi_active_social],
+  )
+  let declared_names : Map[String, Bool] = Map([])
+  for e in schema_c.entities {
+    declared_names.set(e.name, true)
+  }
+  for r in schema_c.relations {
+    declared_names.set(r.name, true)
+  }
+  let assert_no_synthetic_events = fn(
+    evs : Array[@storage.RecordMutationEvent],
+  ) -> Unit raise {
+    for ev in evs {
+      assert_true(!ev.record_name.has_prefix("__"))
+      assert_true(declared_names.contains(ev.record_name))
+    }
+  }
+  let storage_c = @storage.ERStorage::new(schema_c, driver.dialect())
+  storage_c.setup(driver)
+  // Confirm internal physical base IS marked synthetic
+  assert_true(storage_c.table_map.is_synthetic_record("__FiActiveActor_base"))
+  assert_true(storage_c.table_map.is_synthetic_record("__FiActiveSocial_base"))
+
+  let all_evs : Array[@storage.RecordMutationEvent] = []
+  let fo = storage_c.create(
+    driver,
+    "FiOrg",
+    Map([("name", @driver.SqlValue::Text("Org1"))]),
+    all_evs,
+  )
+  assert_no_synthetic_events(all_evs)
+  assert_eq(
+    count_events_by_name_and_kind(
+      all_evs,
+      "FiOrg",
+      @core.MutationEventKind::Create,
+    ),
+    1,
+  )
+  assert_eq(
+    count_events_by_name_and_kind(
+      all_evs,
+      "FiActiveActor",
+      @core.MutationEventKind::Create,
+    ),
+    1,
+  )
+
+  let fp_evs : Array[@storage.RecordMutationEvent] = []
+  let fp = storage_c.create(
+    driver,
+    "FiPerson",
+    Map([("name", @driver.SqlValue::Text("Bob"))]),
+    fp_evs,
+  )
+  assert_no_synthetic_events(fp_evs)
+  assert_eq(
+    count_events_by_name_and_kind(
+      fp_evs,
+      "FiPerson",
+      @core.MutationEventKind::Create,
+    ),
+    1,
+  )
+  assert_eq(
+    count_events_by_name_and_kind(
+      fp_evs,
+      "FiActiveActor",
+      @core.MutationEventKind::Create,
+    ),
+    0,
+  )
+
+  let fp_upd_evs : Array[@storage.RecordMutationEvent] = []
+  let _ = storage_c.update(
+    driver,
+    "FiPerson",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fp.id().unwrap())),
+    Map([("active", @driver.SqlValue::Bool(true))]),
+    fp_upd_evs,
+  )
+  assert_no_synthetic_events(fp_upd_evs)
+  assert_eq(
+    count_events_by_name_and_kind(
+      fp_upd_evs,
+      "FiActivePerson",
+      @core.MutationEventKind::Create,
+    ),
+    1,
+  )
+  assert_eq(
+    count_events_by_name_and_kind(
+      fp_upd_evs,
+      "FiActiveActor",
+      @core.MutationEventKind::Create,
+    ),
+    1,
+  )
+
+  // Relation create / update / delete with synthetic "__FiActiveSocial_base"
+  let rel_cr_evs : Array[@storage.RecordMutationEvent] = []
+  let fl = storage_c.create_relation(
+    driver,
+    "FiFollow",
+    fo.id().unwrap(),
+    fp.id().unwrap(),
+    rel_cr_evs,
+  )
+  assert_no_synthetic_events(rel_cr_evs)
+  assert_eq(
+    count_events_by_name_and_kind(
+      rel_cr_evs,
+      "FiFollow",
+      @core.MutationEventKind::Create,
+    ),
+    1,
+  )
+  assert_eq(
+    count_events_by_name_and_kind(
+      rel_cr_evs,
+      "FiActiveSocial",
+      @core.MutationEventKind::Create,
+    ),
+    0,
+  )
+
+  let rel_upd_evs : Array[@storage.RecordMutationEvent] = []
+  let _ = storage_c.update_relation_by_id(
+    driver,
+    "FiFollow",
+    fl.id().unwrap(),
+    Map([("enabled", @driver.SqlValue::Bool(true))]),
+    rel_upd_evs,
+  )
+  assert_no_synthetic_events(rel_upd_evs)
+  assert_eq(
+    count_events_by_name_and_kind(
+      rel_upd_evs,
+      "FiActiveFollow",
+      @core.MutationEventKind::Create,
+    ),
+    1,
+  )
+  assert_eq(
+    count_events_by_name_and_kind(
+      rel_upd_evs,
+      "FiActiveSocial",
+      @core.MutationEventKind::Create,
+    ),
+    1,
+  )
+
+  let rel_del_evs : Array[@storage.RecordMutationEvent] = []
+  let _ = storage_c.delete_relation(
+    driver,
+    "FiFollow",
+    fo.id().unwrap(),
+    fp.id().unwrap(),
+    rel_del_evs,
+  )
+  assert_no_synthetic_events(rel_del_evs)
+  assert_eq(
+    count_events_by_name_and_kind(
+      rel_del_evs,
+      "FiActiveSocial",
+      @core.MutationEventKind::Delete,
+    ),
+    1,
+  )
+
+  let del_org_evs : Array[@storage.RecordMutationEvent] = []
+  let _ = storage_c.delete(
+    driver,
+    "FiOrg",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fo.id().unwrap())),
+    del_org_evs,
+  )
+  assert_no_synthetic_events(del_org_evs)
+  assert_eq(
+    count_events_by_name_and_kind(
+      del_org_evs,
+      "FiActiveActor",
+      @core.MutationEventKind::Delete,
+    ),
+    1,
+  )
+}
+
+///|
+async test "[Q03-C2-M2] DEF-C5-02/04/05 regressions (abstract JoinTable/InlineFK pollution, 2/3-level Filtered*, per-input reliance, zero synthetic base event leak) on SQLite" {
+  let db = @driver.SqliteDriver::open_memory()
+  verify_c5_storage_regressions_suite(db)
+  @driver.DatabaseDriver::close(db)
+}
+
+///|
+async test "[Q03-C2-M2] DEF-C5-02/04/05 regressions (abstract JoinTable/InlineFK pollution, 2/3-level Filtered*, per-input reliance, zero synthetic base event leak) on PostgreSQL" {
+  @driver.with_isolated_pg_db("q03_c2_c5_stor", async fn(pg) {
+    verify_c5_storage_regressions_suite(pg)
+  })
+}

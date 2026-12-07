@@ -1176,3 +1176,652 @@ async test "[Q03-C2-M2] Controller MergedRelation concrete-input Scheduler prope
     verify_m2_merged_relation_and_common_derived_suite(pg)
   })
 }
+
+///|
+/// Custom handle computing `doubledWeight = weight * 2` on a MergedRelation common_property.
+priv struct RelDoubledWeightHandle {
+  handle_id : String
+  relation_name : String
+  property_name : String
+}
+
+///|
+impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn target(self) {
+  @runtime.ComputationTarget::Property(
+    entity=self.relation_name,
+    property=self.property_name,
+  )
+}
+
+///|
+impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn data_dep_sources(
+  self,
+) {
+  [self.relation_name, self.relation_name + ".weight"]
+}
+
+///|
+impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn event_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn plan_incremental(
+  self,
+  event,
+) {
+  if event.record_name != self.relation_name {
+    return @runtime.IncrementalPlan::Skip("unrelated")
+  }
+  match event.kind {
+    @core.MutationEventKind::Update =>
+      if event.changed_keys.contains("weight") {
+        @runtime.IncrementalPlan::Incremental(["weight"], true)
+      } else {
+        @runtime.IncrementalPlan::Skip("weight unchanged")
+      }
+    _ => @runtime.IncrementalPlan::Skip("phase A")
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn resolve_target_ids(
+  self,
+  _ctx,
+  event,
+) {
+  if event.record_name == self.relation_name && event.record_id.length() > 0 {
+    [event.record_id]
+  } else {
+    []
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn compute_full(
+  self,
+  ctx,
+  host_id,
+) {
+  match host_id {
+    Some(lid) =>
+      match ctx.find_relation_by_id(self.relation_name, lid) {
+        Some(rec) => {
+          let w = match rec.get("weight") {
+            Some(@driver.SqlValue::Int(n)) => n
+            _ => 0L
+          }
+          @runtime.ComputationOutput::Value(@driver.SqlValue::Int(w * 2L))
+        }
+        None => @runtime.ComputationOutput::Skip
+      }
+    None => @runtime.ComputationOutput::Skip
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn compute_incremental(
+  self,
+  ctx,
+  _event,
+  host_id,
+  _last_value,
+) {
+  @runtime.ComputationHandle::compute_full(self, ctx, host_id)
+}
+
+///|
+impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _current,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+/// Regression suite for DEF-C5-01 (`MergedRelation.common_properties` derived property across
+/// `Schema::derived_fields`, `ComputationRegistry::resolve_schema_handles(strict=true)`,
+/// `DerivedFieldGuard`, and `Controller` execution), DEF-C5-03 (`CountHandle` `InlineFkHost`
+/// on `MergedEntity` concrete input and `FilteredEntity` host), and DEF-C5-05 (Controller
+/// `Count` convergence with zero synthetic base-table event leakage).
+async fn verify_c5_runtime_and_count_regressions_suite(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  // ---- Part A: DEF-C5-01 (MergedRelation.common_properties derived field) ----
+  let node = @core.Entity::new("Node", properties=[
+    @core.Property::string("name", nullable=false),
+  ])
+  let rel_a = @core.Relation::new(
+    name=Some("RelA"),
+    source="Node",
+    source_property="outA",
+    target="Node",
+    target_property="inA",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::string("tagA")],
+  )
+  let rel_b = @core.Relation::new(
+    name=Some("RelB"),
+    source="Node",
+    source_property="outB",
+    target="Node",
+    target_property="inB",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::string("tagB")],
+  )
+  let all_links = @core.Relation::merged(
+    name="AllLinks",
+    source="Node",
+    source_property="allOut",
+    target="Node",
+    target_property="allIn",
+    cardinality=@core.Cardinality::ManyToMany,
+    input_relations=["RelA", "RelB"],
+    common_properties=[
+      @core.Property::int(
+        "weight",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      ),
+      @core.Property::int(
+        "doubledWeight",
+        computation=Some(
+          @core.ComputationSpec::Custom({
+            name: "rel_doubled_weight",
+            data_deps: [],
+            event_deps: [],
+            attribute_query: ["weight"],
+            use_last_value: false,
+            async_config: None,
+            config: None,
+          }),
+        ),
+      ),
+    ],
+  )
+  let schema_a = @core.Schema::new(entities=[node], relations=[
+    rel_a, rel_b, all_links,
+  ])
+  // 1. Schema::derived_fields MUST include MergedRelation.common_properties derived field
+  assert_true(schema_a.derived_fields().contains(("AllLinks", "doubledWeight")))
+  // 2. DerivedFieldGuard MUST protect AllLinks AND its concrete inputs RelA / RelB
+  let guard_a = @runtime.DerivedFieldGuard::from_schema(schema_a)
+  assert_true(guard_a.is_derived_field("AllLinks", "doubledWeight"))
+  assert_true(guard_a.is_derived_field("RelA", "doubledWeight"))
+  assert_true(guard_a.is_derived_field("RelB", "doubledWeight"))
+  // 3. ComputationRegistry::resolve_schema_handles(strict=true) MUST resolve common_properties handle
+  let reg_a = @runtime.ComputationRegistry::new()
+  reg_a.register_custom_factory("rel_doubled_weight", (id, target, _spec) => {
+    match target {
+      @runtime.ComputationTarget::Property(entity~, property~) =>
+        (
+          { handle_id: id, relation_name: entity, property_name: property, } :
+          RelDoubledWeightHandle)
+      _ => raise @runtime.RuntimeError::Unsupported("expected property target")
+    }
+  })
+  let resolved_handles = reg_a.resolve_schema_handles(schema_a, strict=true)
+  assert_eq(resolved_handles.length(), 1)
+  assert_eq(resolved_handles[0].id(), "AllLinks.doubledWeight")
+
+  let ctrl_a = @runtime.Controller::new(schema_a, driver, registry=reg_a)
+  ctrl_a.setup()
+  let n1 = ctrl_a.create_fact(
+    "Node",
+    Map([("name", @driver.SqlValue::Text("N1"))]),
+  )
+  let n2 = ctrl_a.create_fact(
+    "Node",
+    Map([("name", @driver.SqlValue::Text("N2"))]),
+  )
+  // External write to RelA.doubledWeight MUST be rejected by DerivedFieldGuard
+  let blocked_create_derived = try {
+    let _ = ctrl_a.create_relation(
+      "RelA",
+      n1.id().unwrap(),
+      n2.id().unwrap(),
+      properties=Map([("doubledWeight", @driver.SqlValue::Int(999L))]),
+    )
+    false
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="RelA",
+      field="doubledWeight",
+    ) => true
+    _ => false
+  }
+  assert_true(blocked_create_derived)
+
+  let la = ctrl_a.create_relation(
+    "RelA",
+    n1.id().unwrap(),
+    n2.id().unwrap(),
+    properties=Map([("weight", @driver.SqlValue::Int(7L))]),
+  )
+  let la_id = la.id().unwrap()
+  let la_after = ctrl_a.storage
+    .find_relation_by_id(driver, "RelA", la_id)
+    .unwrap()
+  assert_eq(la_after.get("doubledWeight"), Some(@driver.SqlValue::Int(14L)))
+
+  let lb = ctrl_a.create_relation(
+    "RelB",
+    n1.id().unwrap(),
+    n2.id().unwrap(),
+    properties=Map([("weight", @driver.SqlValue::Int(3L))]),
+  )
+  let lb_after = ctrl_a.storage
+    .find_relation_by_id(driver, "RelB", lb.id().unwrap())
+    .unwrap()
+  assert_eq(lb_after.get("doubledWeight"), Some(@driver.SqlValue::Int(6L)))
+
+  let blocked_upd_derived = try {
+    let _ = ctrl_a.update_relation(
+      "RelA",
+      la_id,
+      Map([("doubledWeight", @driver.SqlValue::Int(888L))]),
+    )
+    false
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="RelA",
+      field="doubledWeight",
+    ) => true
+    _ => false
+  }
+  assert_true(blocked_upd_derived)
+
+  let _ = ctrl_a.update_relation(
+    "RelA",
+    la_id,
+    Map([("weight", @driver.SqlValue::Int(20L))]),
+  )
+  let la_upd = ctrl_a.storage
+    .find_relation_by_id(driver, "RelA", la_id)
+    .unwrap()
+  assert_eq(la_upd.get("doubledWeight"), Some(@driver.SqlValue::Int(40L)))
+
+  // ---- Part B: DEF-C5-03 (CountHandle InlineFkHost on MergedEntity concrete input & FilteredEntity host) ----
+  let dept = @core.Entity::new("C5Dept", properties=[
+    @core.Property::string("title", nullable=false),
+    @core.Property::boolean(
+      "isActive",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+    ),
+    @core.Property::int(
+      "memberCount",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="C5Person",
+            property_name=Some("members"),
+          ),
+        ),
+      ),
+    ),
+  ])
+  let active_dept = @core.Entity::filtered(
+    "C5ActiveDept",
+    base_entity="C5Dept",
+    match_exp=@core.BoolExp::atom(
+      "isActive",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let person = @core.Entity::new("C5Person", properties=[
+    @core.Property::string("name", nullable=false),
+    @core.Property::int(
+      "deptCount",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(record_name="C5Dept", property_name=Some("dept")),
+        ),
+      ),
+    ),
+    @core.Property::int(
+      "activeDeptCount",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="C5ActiveDept",
+            property_name=Some("dept"),
+          ),
+        ),
+      ),
+    ),
+  ])
+  let org = @core.Entity::new("C5Org", properties=[
+    @core.Property::string("name", nullable=false),
+    @core.Property::string("code", nullable=false),
+  ])
+  let actor = @core.Entity::merged("C5Actor", input_entities=[
+    "C5Person", "C5Org",
+  ])
+  let person_dept = @core.Relation::new(
+    name=Some("C5PersonDept"),
+    source="C5Person",
+    source_property="dept",
+    target="C5Dept",
+    target_property="members",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  // Also test FilteredEntity host (`C5ActiveUser`) mounting an InlineFkHost Count handle directly
+  let team = @core.Entity::new("C5Team", properties=[
+    @core.Property::string("title", nullable=false),
+  ])
+  let user = @core.Entity::new("C5User", properties=[
+    @core.Property::string("name", nullable=false),
+    @core.Property::boolean(
+      "active",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+    ),
+    @core.Property::int("teamCount"),
+  ])
+  let active_user = @core.Entity::filtered(
+    "C5ActiveUser",
+    base_entity="C5User",
+    match_exp=@core.BoolExp::atom(
+      "active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let user_team = @core.Relation::new(
+    name=Some("C5UserTeam"),
+    source="C5User",
+    source_property="team",
+    target="C5Team",
+    target_property="users",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+
+  let schema_b = @core.Schema::new(
+    entities=[dept, active_dept, person, org, actor, team, user, active_user],
+    relations=[person_dept, user_team],
+  )
+  let reg_b = @runtime.ComputationRegistry::new()
+  @computations.register_builtin_computations(reg_b, schema_b)
+  // Mount CountHandle directly on FilteredEntity host `C5ActiveUser.teamCount`
+  let active_user_team_count = @computations.CountHandle::new(
+    "C5ActiveUser.teamCount",
+    @runtime.ComputationTarget::Property(
+      entity="C5ActiveUser",
+      property="teamCount",
+    ),
+    @core.CountSpec::new(record_name="C5Team", property_name=Some("team")),
+    schema=Some(schema_b),
+  )
+  reg_b.register_handle(active_user_team_count)
+  let ctrl_b = @runtime.Controller::new(schema_b, driver, registry=reg_b)
+  ctrl_b.setup()
+
+  let d1 = ctrl_b.create_fact(
+    "C5Dept",
+    Map([("title", @driver.SqlValue::Text("Engineering"))]),
+  )
+  let d1_id = d1.id().unwrap()
+  let d2 = ctrl_b.create_fact(
+    "C5Dept",
+    Map([
+      ("title", @driver.SqlValue::Text("Archive")),
+      ("isActive", @driver.SqlValue::Bool(false)),
+    ]),
+  )
+  let d2_id = d2.id().unwrap()
+
+  // Create Person linked to active Dept d1 -> deptCount=1, activeDeptCount=1, d1.memberCount=1
+  let p1 = ctrl_b.create_fact(
+    "C5Person",
+    Map([
+      ("name", @driver.SqlValue::Text("Alice")),
+      ("dept", @driver.SqlValue::Text(d1_id)),
+    ]),
+  )
+  let p1_id = p1.id().unwrap()
+  let p1_r1 = ctrl_b
+    .find_one(
+      "C5Person",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    )
+    .unwrap()
+  assert_eq(p1_r1.get("deptCount"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(p1_r1.get("activeDeptCount"), Some(@driver.SqlValue::Int(1L)))
+  let d1_r1 = ctrl_b
+    .find_one(
+      "C5Dept",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1_id)),
+    )
+    .unwrap()
+  assert_eq(d1_r1.get("memberCount"), Some(@driver.SqlValue::Int(1L)))
+
+  // Rebind Person to inactive Dept d2 -> deptCount=1, activeDeptCount=0, d1.memberCount=0, d2.memberCount=1
+  let _ = ctrl_b.update_fact(
+    "C5Person",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    Map([("dept", @driver.SqlValue::Text(d2_id))]),
+  )
+  let p1_r2 = ctrl_b
+    .find_one(
+      "C5Person",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    )
+    .unwrap()
+  assert_eq(p1_r2.get("deptCount"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(p1_r2.get("activeDeptCount"), Some(@driver.SqlValue::Int(0L)))
+  let d1_r2 = ctrl_b
+    .find_one(
+      "C5Dept",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1_id)),
+    )
+    .unwrap()
+  let d2_r2 = ctrl_b
+    .find_one(
+      "C5Dept",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d2_id)),
+    )
+    .unwrap()
+  assert_eq(d1_r2.get("memberCount"), Some(@driver.SqlValue::Int(0L)))
+  assert_eq(d2_r2.get("memberCount"), Some(@driver.SqlValue::Int(1L)))
+
+  // Activate d2 -> activeDeptCount becomes 1
+  let _ = ctrl_b.update_fact(
+    "C5Dept",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d2_id)),
+    Map([("isActive", @driver.SqlValue::Bool(true))]),
+  )
+  let p1_r3 = ctrl_b
+    .find_one(
+      "C5Person",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    )
+    .unwrap()
+  assert_eq(p1_r3.get("activeDeptCount"), Some(@driver.SqlValue::Int(1L)))
+
+  // Unbind dept -> deptCount=0, activeDeptCount=0
+  let _ = ctrl_b.update_fact(
+    "C5Person",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    Map([("dept", @driver.SqlValue::Null)]),
+  )
+  let p1_r4 = ctrl_b
+    .find_one(
+      "C5Person",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    )
+    .unwrap()
+  assert_eq(p1_r4.get("deptCount"), Some(@driver.SqlValue::Int(0L)))
+  assert_eq(p1_r4.get("activeDeptCount"), Some(@driver.SqlValue::Int(0L)))
+
+  // FilteredEntity host `C5ActiveUser.teamCount` (InlineFkHost) convergence
+  let t1 = ctrl_b.create_fact(
+    "C5Team",
+    Map([("title", @driver.SqlValue::Text("Core"))]),
+  )
+  let t1_id = t1.id().unwrap()
+  let u1 = ctrl_b.create_fact(
+    "C5User",
+    Map([
+      ("name", @driver.SqlValue::Text("Bob")),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("team", @driver.SqlValue::Text(t1_id)),
+    ]),
+  )
+  let u1_id = u1.id().unwrap()
+  let u1_r1 = ctrl_b
+    .find_one(
+      "C5ActiveUser",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+    )
+    .unwrap()
+  assert_eq(u1_r1.get("teamCount"), Some(@driver.SqlValue::Int(1L)))
+  let _ = ctrl_b.update_fact(
+    "C5User",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+    Map([("team", @driver.SqlValue::Null)]),
+  )
+  let u1_r2 = ctrl_b
+    .find_one(
+      "C5ActiveUser",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+    )
+    .unwrap()
+  assert_eq(u1_r2.get("teamCount"), Some(@driver.SqlValue::Int(0L)))
+
+  // ---- Part C: DEF-C5-05 (Controller Count convergence + zero synthetic base events in DispatchResult) ----
+  let fi_p = @core.Entity::new("C5FiPerson", properties=[
+    @core.Property::string("name", nullable=false),
+    @core.Property::boolean(
+      "active",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+    ),
+  ])
+  let fi_o = @core.Entity::new("C5FiOrg", properties=[
+    @core.Property::string("name", nullable=false),
+  ])
+  let fi_ap = @core.Entity::filtered(
+    "C5FiActivePerson",
+    base_entity="C5FiPerson",
+    match_exp=@core.BoolExp::atom(
+      "active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let fi_aa = @core.Entity::merged("C5FiActiveActor", input_entities=[
+    "C5FiActivePerson", "C5FiOrg",
+  ])
+  let cnt_aa = @core.RealDictionary::new(
+    "c5ActiveActorCount",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Count(
+        @core.CountSpec::new(record_name="C5FiActiveActor"),
+      ),
+    ),
+  )
+  let cnt_ap = @core.RealDictionary::new(
+    "c5ActivePersonCount",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Count(
+        @core.CountSpec::new(record_name="C5FiActivePerson"),
+      ),
+    ),
+  )
+  let schema_c = @core.Schema::new(
+    entities=[fi_p, fi_o, fi_ap, fi_aa],
+    dictionaries=[cnt_aa, cnt_ap],
+    interactions=[
+      @core.Interaction::new(
+        name="createFiOrg",
+        action=@core.Action::new("create"),
+      ),
+    ],
+  )
+  let reg_c = @runtime.ComputationRegistry::new()
+  @computations.register_builtin_computations(reg_c, schema_c)
+  let ctrl_c = @runtime.Controller::new(schema_c, driver, registry=reg_c)
+  ctrl_c.register_action("createFiOrg", async fn(wctx, ictx) {
+    let _ = wctx.create_fact(
+      "C5FiOrg",
+      Map([("name", ictx.payload.get("name").unwrap())]),
+    )
+  })
+  ctrl_c.setup()
+  let d_res = ctrl_c.dispatch(
+    "createFiOrg",
+    @runtime.InteractionContext::new(
+      payload=Map([("name", @driver.SqlValue::Text("OrgX"))]),
+    ),
+  )
+  for ev in d_res.mutations {
+    assert_true(!ev.record_name.has_prefix("__"))
+  }
+  assert_eq(
+    ctrl_c.get_global_value("c5ActiveActorCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    ctrl_c.get_global_value("c5ActivePersonCount"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  let fp1 = ctrl_c.create_fact(
+    "C5FiPerson",
+    Map([("name", @driver.SqlValue::Text("Carol"))]),
+  )
+  assert_eq(
+    ctrl_c.get_global_value("c5ActiveActorCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  let _ = ctrl_c.update_fact(
+    "C5FiPerson",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fp1.id().unwrap())),
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  assert_eq(
+    ctrl_c.get_global_value("c5ActiveActorCount"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+  assert_eq(
+    ctrl_c.get_global_value("c5ActivePersonCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  let _ = ctrl_c.delete_fact(
+    "C5FiPerson",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fp1.id().unwrap())),
+  )
+  assert_eq(
+    ctrl_c.get_global_value("c5ActiveActorCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    ctrl_c.get_global_value("c5ActivePersonCount"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+}
+
+///|
+async test "[Q03-C2-M1] DEF-C5-01/03/05 regressions (MergedRelation.common_properties derived, InlineFkHost Count on merged input & FilteredEntity, zero synthetic base leak) on SQLite" {
+  let db = @driver.SqliteDriver::open_memory()
+  verify_c5_runtime_and_count_regressions_suite(db)
+  @driver.DatabaseDriver::close(db)
+}
+
+///|
+async test "[Q03-C2-M1] DEF-C5-01/03/05 regressions (MergedRelation.common_properties derived, InlineFkHost Count on merged input & FilteredEntity, zero synthetic base leak) on PostgreSQL" {
+  @driver.with_isolated_pg_db("q03_c2_c5_rt", async fn(pg) {
+    verify_c5_runtime_and_count_regressions_suite(pg)
+  })
+}

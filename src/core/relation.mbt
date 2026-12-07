@@ -184,3 +184,42 @@ pub fn Relation::is_derived(self : Relation) -> Bool {
   self.filtered is Some(_) ||
   self.merged is Some(_)
 }
+
+///|
+/// Returns all properties declared directly on this relation, including `merged.common_properties`
+/// (deduplicated by property name, preserving declaration order).
+pub fn Relation::declared_properties(self : Relation) -> Array[Property] {
+  let out : Array[Property] = []
+  let seen : Map[String, Bool] = Map([])
+  for p in self.properties {
+    if !seen.contains(p.name) {
+      seen.set(p.name, true)
+      out.push(p)
+    }
+  }
+  match self.merged {
+    Some(mspec) =>
+      for p in mspec.common_properties {
+        if !seen.contains(p.name) {
+          seen.set(p.name, true)
+          out.push(p)
+        }
+      }
+    None => ()
+  }
+  out
+}
+
+///|
+/// Looks up a declared property on this relation by name (including `merged.common_properties`).
+pub fn Relation::find_property(
+  self : Relation,
+  prop_name : String,
+) -> Property? {
+  for p in self.declared_properties() {
+    if p.name == prop_name {
+      return Some(p)
+    }
+  }
+  None
+}

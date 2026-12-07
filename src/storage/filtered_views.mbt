@@ -1373,7 +1373,8 @@ async fn ERStorage::settle_before_view_checks_in_tx(
       if !was_member && is_member {
         match current_records.get(id) {
           Some(rec) =>
-            events.push(
+            self.push_mutation_event(
+              events,
               RecordMutationEvent::new(
                 kind=@core.MutationEventKind::Create,
                 record_name=ec.view_name,
@@ -1390,7 +1391,8 @@ async fn ERStorage::settle_before_view_checks_in_tx(
           Some(r) => Some(r.clone())
           None => current_records.get(id).map(fn(r) { r.clone() })
         }
-        events.push(
+        self.push_mutation_event(
+          events,
           RecordMutationEvent::new(
             kind=@core.MutationEventKind::Delete,
             record_name=ec.view_name,
@@ -1405,7 +1407,8 @@ async fn ERStorage::settle_before_view_checks_in_tx(
           Some((upd_ent, old_rec, new_rec, changed_keys)) if upd_ent ==
             ec.base_entity_name &&
             changed_keys.length() > 0 =>
-            events.push(
+            self.push_mutation_event(
+              events,
               RecordMutationEvent::new(
                 kind=@core.MutationEventKind::Update,
                 record_name=ec.view_name,
@@ -1461,7 +1464,8 @@ async fn ERStorage::settle_before_view_checks_in_tx(
         if !was_member && is_member {
           match current_records.get(lid) {
             Some(rec) =>
-              events.push(
+              self.push_mutation_event(
+                events,
                 RecordMutationEvent::new(
                   kind=@core.MutationEventKind::Create,
                   record_name=rc.view_name,
@@ -1478,7 +1482,8 @@ async fn ERStorage::settle_before_view_checks_in_tx(
             Some(r) => Some(r.clone())
             None => current_records.get(lid).map(fn(r) { r.clone() })
           }
-          events.push(
+          self.push_mutation_event(
+            events,
             RecordMutationEvent::new(
               kind=@core.MutationEventKind::Delete,
               record_name=rc.view_name,
@@ -1493,7 +1498,8 @@ async fn ERStorage::settle_before_view_checks_in_tx(
             Some((upd_rel, old_rec, new_rec, changed_keys)) if upd_rel ==
               rc.base_relation_name &&
               changed_keys.length() > 0 =>
-              events.push(
+              self.push_mutation_event(
+                events,
                 RecordMutationEvent::new(
                   kind=@core.MutationEventKind::Update,
                   record_name=rc.view_name,
@@ -1531,7 +1537,8 @@ async fn ERStorage::settle_before_view_checks_in_tx(
         }
         if !was_member && is_member {
           let rec = make_inline_link_record(pair.0, pair.1)
-          events.push(
+          self.push_mutation_event(
+            events,
             RecordMutationEvent::new(
               kind=@core.MutationEventKind::Create,
               record_name=rc.view_name,
@@ -1546,7 +1553,8 @@ async fn ERStorage::settle_before_view_checks_in_tx(
             Some(r) => r.clone()
             None => make_inline_link_record(pair.0, pair.1)
           }
-          events.push(
+          self.push_mutation_event(
+            events,
             RecordMutationEvent::new(
               kind=@core.MutationEventKind::Delete,
               record_name=rc.view_name,
@@ -1584,7 +1592,8 @@ async fn ERStorage::emit_creation_view_events_in_tx(
         let is_member = matched.contains(record_id)
         let was_member = ledger.get(v.view_name, record_id).unwrap_or(false)
         if is_member && !was_member {
-          events.push(
+          self.push_mutation_event(
+            events,
             RecordMutationEvent::new(
               kind=@core.MutationEventKind::Create,
               record_name=v.view_name,
@@ -1632,7 +1641,8 @@ async fn ERStorage::emit_creation_view_events_in_tx(
                         .get(rv.view_name, lk)
                         .unwrap_or(false)
                       if is_member && !was_member {
-                        events.push(
+                        self.push_mutation_event(
+                          events,
                           RecordMutationEvent::new(
                             kind=@core.MutationEventKind::Create,
                             record_name=rv.view_name,
@@ -1682,7 +1692,8 @@ async fn ERStorage::emit_creation_join_rel_view_events_in_tx(
         let is_member = matched.contains(link_id)
         let was_member = ledger.get(rv.view_name, link_id).unwrap_or(false)
         if is_member && !was_member {
-          events.push(
+          self.push_mutation_event(
+            events,
             RecordMutationEvent::new(
               kind=@core.MutationEventKind::Create,
               record_name=rv.view_name,
@@ -1859,7 +1870,8 @@ async fn ERStorage::settle_inline_fk_transitions_in_tx(
                 None => tr.old_members_by_view.contains(rv.view_name)
               }
               if was_member {
-                events.push(
+                self.push_mutation_event(
+                  events,
                   RecordMutationEvent::new(
                     kind=@core.MutationEventKind::Delete,
                     record_name=rv.view_name,
@@ -1887,7 +1899,8 @@ async fn ERStorage::settle_inline_fk_transitions_in_tx(
               let is_member = matched.contains(new_lk)
               let was_member = ledger.get(rv.view_name, new_lk).unwrap_or(false)
               if is_member && !was_member {
-                events.push(
+                self.push_mutation_event(
+                  events,
                   RecordMutationEvent::new(
                     kind=@core.MutationEventKind::Create,
                     record_name=rv.view_name,
@@ -1948,7 +1961,8 @@ async fn ERStorage::collect_direct_join_rel_view_checks_in_tx(
 
 ///|
 /// Emits `Delete` events for direct `FilteredRelation` views on JoinTable links that were deleted.
-fn emit_deleted_join_rel_view_events(
+fn ERStorage::emit_deleted_join_rel_view_events(
+  self : ERStorage,
   checks : BeforeViewChecks,
   link_id : String,
   old_link : Record,
@@ -1961,7 +1975,8 @@ fn emit_deleted_join_rel_view_events(
       None => rc.before_members.contains(link_id)
     }
     if was_member {
-      events.push(
+      self.push_mutation_event(
+        events,
         RecordMutationEvent::new(
           kind=@core.MutationEventKind::Delete,
           record_name=rc.view_name,

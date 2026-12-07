@@ -882,6 +882,7 @@ fn empty_relation_link_mapping(relation_name : String) -> EntityMapping {
     identity: None,
     managed_constraints: [],
     has_discriminator: false,
+    is_synthetic_base: false,
   }
 }
 

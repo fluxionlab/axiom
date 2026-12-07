@@ -261,6 +261,7 @@ pub(all) struct Entity {
   filtered : FilteredEntitySpec?
   merged : MergedEntitySpec?
 }
+pub fn Entity::declared_properties(Self) -> Array[Property]
 pub fn Entity::filtered(String, base_entity~ : String, match_exp~ : BoolExp, properties? : Array[Property]) -> Self
 pub fn Entity::find_property(Self, String) -> Property?
 pub fn Entity::is_derived(Self) -> Bool
@@ -505,8 +506,10 @@ pub(all) struct Relation {
   filtered : FilteredRelationSpec?
   merged : MergedRelationSpec?
 }
+pub fn Relation::declared_properties(Self) -> Array[Property]
 pub fn Relation::default_name(String, String, String, String) -> String
 pub fn Relation::filtered(name~ : String, base_relation~ : String, source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, match_exp~ : BoolExp, is_target_reliance? : Bool) -> Self
+pub fn Relation::find_property(Self, String) -> Property?
 pub fn Relation::is_derived(Self) -> Bool
 pub fn Relation::merged(name~ : String, input_relations~ : Array[String], source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, common_properties? : Array[Property], is_symmetric? : Bool, is_target_reliance? : Bool) -> Self
 pub fn Relation::new(source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, name? : String?, is_symmetric? : Bool, is_target_reliance? : Bool, properties? : Array[Property], constraints? : Array[UniqueConstraint], computation? : ComputationSpec?, filtered? : FilteredRelationSpec?, merged? : MergedRelationSpec?) -> Self

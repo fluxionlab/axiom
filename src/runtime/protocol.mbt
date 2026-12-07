@@ -339,7 +339,7 @@ pub fn ComputationRegistry::resolve_schema_handles(
         try_add("entity:" + e.name, ComputationTarget::Entity(e.name), spec)
       None => ()
     }
-    for p in e.properties {
+    for p in e.declared_properties() {
       match p.computation {
         Some(spec) =>
           try_add(
@@ -350,21 +350,6 @@ pub fn ComputationRegistry::resolve_schema_handles(
         None => ()
       }
     }
-    match e.merged {
-      Some(mspec) =>
-        for p in mspec.common_properties {
-          match p.computation {
-            Some(spec) =>
-              try_add(
-                e.name + "." + p.name,
-                ComputationTarget::Property(entity=e.name, property=p.name),
-                spec,
-              )
-            None => ()
-          }
-        }
-      None => ()
-    }
   }
   for r in schema.relations {
     match r.computation {
@@ -372,7 +357,7 @@ pub fn ComputationRegistry::resolve_schema_handles(
         try_add("relation:" + r.name, ComputationTarget::Relation(r.name), spec)
       None => ()
     }
-    for p in r.properties {
+    for p in r.declared_properties() {
       match p.computation {
         Some(spec) =>
           try_add(
@@ -455,16 +440,9 @@ pub fn DerivedFieldGuard::from_schema(
   let table_map = @storage.EntityToTableMap::from_schema(schema)
   for e in schema.entities {
     match e.merged {
-      Some(mspec) => {
+      Some(_) => {
         let members = table_map.merged_entity_member_names(e.name)
-        for p in e.properties {
-          if p.is_derived() {
-            for m in members {
-              add_derived_field(m, p.name)
-            }
-          }
-        }
-        for p in mspec.common_properties {
+        for p in e.declared_properties() {
           if p.is_derived() {
             for m in members {
               add_derived_field(m, p.name)
@@ -479,7 +457,7 @@ pub fn DerivedFieldGuard::from_schema(
     match r.merged {
       Some(_) => {
         let members = table_map.merged_relation_member_names(r.name)
-        for p in r.properties {
+        for p in r.declared_properties() {
           if p.is_derived() {
             for m in members {
               add_derived_field(m, p.name)

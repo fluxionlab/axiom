@@ -58,6 +58,75 @@ fn parse_auto_id_num(id : String) -> Int64? {
 }
 
 ///|
+/// Central mutation-event emission gate: suppresses internal synthetic base-table names
+/// (`__<Name>_base`) so public `RecordMutationEvent` streams only ever contain schema-declared names.
+fn ERStorage::push_mutation_event(
+  self : ERStorage,
+  events : Array[RecordMutationEvent],
+  event : RecordMutationEvent,
+) -> Unit {
+  if !self.table_map.is_synthetic_record(event.record_name) {
+    events.push(event)
+  }
+}
+
+///|
+/// Unified per-row `__type` anti-pollution guard for updates targeting a discriminator-bearing
+/// physical table (including abstract `MergedEntity` and arbitrary-depth `FilteredEntity` chains).
+/// Validates BOTH scalar `patch` properties AND `relation_keys` (InlineFK + JoinTable) against
+/// each matched row's concrete input whitelist BEFORE any physical mutation executes.
+fn ERStorage::validate_matched_entity_rows_anti_pollution(
+  self : ERStorage,
+  mapping : EntityMapping,
+  matched_rows : Array[Record],
+  patch : Map[String, @driver.SqlValue],
+  relation_keys : Array[String],
+) -> Unit raise StorageError {
+  if !mapping.has_discriminator {
+    return
+  }
+  let patch_keys : Array[String] = []
+  patch.each(fn(k, _v) { patch_keys.push(k) })
+  for old_rec in matched_rows {
+    match old_rec.get(merged_type_column_name) {
+      Some(@driver.SqlValue::Text(row_type)) =>
+        match self.table_map.resolve_merged_entity_input(row_type) {
+          Some(row_inp) => {
+            for k in patch_keys {
+              if !row_inp.writable_properties.contains(k) {
+                raise StorageError::UnknownProperty(entity=row_type, property=k)
+              }
+              if row_inp.required_properties.contains(k) {
+                match patch.get(k) {
+                  Some(@driver.SqlValue::Null) =>
+                    raise StorageError::InvalidRecord(
+                      "cannot set required property '" +
+                      k +
+                      "' to null on entity '" +
+                      row_type +
+                      "'",
+                    )
+                  _ => ()
+                }
+              }
+            }
+            for rel_prop in relation_keys {
+              if !row_inp.writable_relations.contains(rel_prop) {
+                raise StorageError::UnknownRelation(
+                  owner=row_type,
+                  relation=rel_prop,
+                )
+              }
+            }
+          }
+          None => ()
+        }
+      _ => ()
+    }
+  }
+}
+
+///|
 fn ERStorage::all_physical_table_names(self : ERStorage) -> Array[String] {
   let tables : Array[String] = []
   self.table_map.entities.each(fn(_k, m) { tables.push(m.table_name) })
@@ -650,7 +719,8 @@ async fn ERStorage::create_in_tx_with_ledger(
           self.observe_explicit_id_in_tx(tx, record_id)
         }
         let created = Record::new(fields=stored_fields)
-        events.push(
+        self.push_mutation_event(
+          events,
           RecordMutationEvent::new(
             kind=@core.MutationEventKind::Create,
             record_name=phys_entity_name,
@@ -710,7 +780,8 @@ async fn ERStorage::create_in_tx_with_ledger(
         self.observe_explicit_id_in_tx(tx, record_id)
       }
       let created = Record::new(fields=stored_fields)
-      events.push(
+      self.push_mutation_event(
+        events,
         RecordMutationEvent::new(
           kind=@core.MutationEventKind::Create,
           record_name=phys_entity_name,
@@ -1894,15 +1965,7 @@ async fn ERStorage::update_in_tx_with_ledger(
   if patch_keys.length() == 0 {
     return []
   }
-  let target_input_opt : MergedInputMapping? = match
-    self.table_map.get_merged_entity_input(entity_name) {
-    Some(inp) => Some(inp)
-    None =>
-      match self.table_map.get_view(entity_name) {
-        Some(v) => self.table_map.get_merged_entity_input(v.direct_base_name)
-        None => None
-      }
-  }
+  let target_input_opt = self.table_map.resolve_merged_entity_input(entity_name)
   for k in patch_keys {
     if k == "id" {
       raise StorageError::InvalidRecord(
@@ -1945,41 +2008,9 @@ async fn ERStorage::update_in_tx_with_ledger(
   if existing.length() == 0 {
     return []
   }
-  // When updating through an abstract MergedEntity (or FilteredEntity over one),
+  // When updating through an abstract MergedEntity (or any-depth FilteredEntity over one),
   // enforce each matched row's concrete input writable/required whitelist before mutating.
-  if mapping.has_discriminator {
-    for old_rec in existing {
-      match old_rec.get(merged_type_column_name) {
-        Some(@driver.SqlValue::Text(row_type)) =>
-          match self.table_map.get_merged_entity_input(row_type) {
-            Some(row_inp) =>
-              for k in patch_keys {
-                if !row_inp.writable_properties.contains(k) {
-                  raise StorageError::UnknownProperty(
-                    entity=row_type,
-                    property=k,
-                  )
-                }
-                if row_inp.required_properties.contains(k) {
-                  match patch.get(k) {
-                    Some(@driver.SqlValue::Null) =>
-                      raise StorageError::InvalidRecord(
-                        "cannot set required property '" +
-                        k +
-                        "' to null on entity '" +
-                        row_type +
-                        "'",
-                      )
-                    _ => ()
-                  }
-                }
-              }
-            None => ()
-          }
-        _ => ()
-      }
-    }
-  }
+  self.validate_matched_entity_rows_anti_pollution(mapping, existing, patch, [])
   let existing_ids : Array[String] = []
   for r in existing {
     match r.id() {
@@ -2072,7 +2103,8 @@ async fn ERStorage::update_in_tx_with_ledger(
           new_rec.fields,
         )
     }
-    events.push(
+    self.push_mutation_event(
+      events,
       RecordMutationEvent::new(
         kind=@core.MutationEventKind::Update,
         record_name=base_entity_name,
@@ -2264,28 +2296,63 @@ async fn ERStorage::delete_in_tx_with_ledger(
               table_name~,
               source_column~,
               target_column~,
-            ) => {
-              let q = "SELECT " +
-                self.dialect.quote_identifier(target_column) +
-                " FROM " +
-                self.dialect.quote_identifier(table_name) +
-                " WHERE " +
-                self.dialect.quote_identifier(source_column) +
-                " = " +
-                self.dialect.placeholder(1) +
-                " ORDER BY " +
-                self.dialect.quote_identifier("id") +
-                " ASC"
-              let rows = tx.query(q, [@driver.SqlValue::Text(cur_id)]) catch {
-                err => raise StorageError::Driver(err)
-              }
-              for row in rows {
-                match row.get_at(0) {
-                  Some(@driver.SqlValue::Text(tid)) => dependent_ids.push(tid)
-                  _ => ()
+            ) =>
+              if rel.has_discriminator {
+                if rel.reliance_input_types.length() > 0 {
+                  let q_params : Array[@driver.SqlValue] = [
+                    @driver.SqlValue::Text(cur_id),
+                  ]
+                  let type_phs : Array[String] = []
+                  for rtype in rel.reliance_input_types {
+                    q_params.push(@driver.SqlValue::Text(rtype))
+                    type_phs.push(self.dialect.placeholder(q_params.length()))
+                  }
+                  let q = "SELECT " +
+                    self.dialect.quote_identifier(target_column) +
+                    " FROM " +
+                    self.dialect.quote_identifier(table_name) +
+                    " WHERE " +
+                    self.dialect.quote_identifier(source_column) +
+                    " = " +
+                    self.dialect.placeholder(1) +
+                    " AND " +
+                    self.dialect.quote_identifier(merged_type_column_name) +
+                    " IN (" +
+                    type_phs.join(", ") +
+                    ") ORDER BY " +
+                    self.dialect.quote_identifier("id") +
+                    " ASC"
+                  let rows = self.checked_query_tx(tx, q, q_params)
+                  for row in rows {
+                    match row.get_at(0) {
+                      Some(@driver.SqlValue::Text(tid)) =>
+                        dependent_ids.push(tid)
+                      _ => ()
+                    }
+                  }
+                }
+              } else {
+                let q = "SELECT " +
+                  self.dialect.quote_identifier(target_column) +
+                  " FROM " +
+                  self.dialect.quote_identifier(table_name) +
+                  " WHERE " +
+                  self.dialect.quote_identifier(source_column) +
+                  " = " +
+                  self.dialect.placeholder(1) +
+                  " ORDER BY " +
+                  self.dialect.quote_identifier("id") +
+                  " ASC"
+                let rows = self.checked_query_tx(tx, q, [
+                  @driver.SqlValue::Text(cur_id),
+                ])
+                for row in rows {
+                  match row.get_at(0) {
+                    Some(@driver.SqlValue::Text(tid)) => dependent_ids.push(tid)
+                    _ => ()
+                  }
                 }
               }
-            }
           }
           for tid in dependent_ids {
             let tkey = dying_record_key(rel.target_entity, tid)
@@ -2546,10 +2613,11 @@ async fn ERStorage::delete_in_tx_with_ledger(
         }
         for pair in to_delete_links {
           let (link_id, link_rec) = pair
-          emit_deleted_join_rel_view_events(
+          self.emit_deleted_join_rel_view_events(
             direct_rel_checks, link_id, link_rec, events, ledger,
           )
-          events.push(
+          self.push_mutation_event(
+            events,
             RecordMutationEvent::new(
               kind=@core.MutationEventKind::Delete,
               record_name=rel.relation_name,
@@ -2722,7 +2790,8 @@ async fn ERStorage::delete_in_tx_with_ledger(
     let (vname, lk, old_rec) = item
     let was_member = ledger.get(vname, lk).unwrap_or(true)
     if was_member {
-      events.push(
+      self.push_mutation_event(
+        events,
         RecordMutationEvent::new(
           kind=@core.MutationEventKind::Delete,
           record_name=vname,
@@ -2746,7 +2815,8 @@ async fn ERStorage::delete_in_tx_with_ledger(
             for vname in vnames {
               let was_member = ledger.get(vname, dying_id).unwrap_or(true)
               if was_member {
-                events.push(
+                self.push_mutation_event(
+                  events,
                   RecordMutationEvent::new(
                     kind=@core.MutationEventKind::Delete,
                     record_name=vname,
@@ -2761,7 +2831,8 @@ async fn ERStorage::delete_in_tx_with_ledger(
             }
           None => ()
         }
-        events.push(
+        self.push_mutation_event(
+          events,
           RecordMutationEvent::new(
             kind=@core.MutationEventKind::Delete,
             record_name=dying_ent,
@@ -2859,6 +2930,49 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
     }
   }
   let phys_rel_name = rel.relation_name
+  // Enforce logical endpoint membership when declared source/target is a concrete merged input
+  // or filtered entity view (prevents sibling-type pollution via direct create_relation).
+  match self.schema.find_relation(relation_name) {
+    Some(decl_rel) => {
+      if self.table_map.get_view(decl_rel.source) is Some(_) {
+        if self.find_one_in_tx(
+            tx,
+            decl_rel.source,
+            MatchExp::Eq("id", @driver.SqlValue::Text(source_id)),
+          )
+          is None {
+          raise StorageError::InvalidRecord(
+            "source record '" +
+            source_id +
+            "' does not belong to declared source entity '" +
+            decl_rel.source +
+            "' of relation '" +
+            relation_name +
+            "'",
+          )
+        }
+      }
+      if self.table_map.get_view(decl_rel.target) is Some(_) {
+        if self.find_one_in_tx(
+            tx,
+            decl_rel.target,
+            MatchExp::Eq("id", @driver.SqlValue::Text(target_id)),
+          )
+          is None {
+          raise StorageError::InvalidRecord(
+            "target record '" +
+            target_id +
+            "' does not belong to declared target entity '" +
+            decl_rel.target +
+            "' of relation '" +
+            relation_name +
+            "'",
+          )
+        }
+      }
+    }
+    None => ()
+  }
   match rel.layout {
     RelationLayout::InlineForeignKey(host_entity~, fk_property~, ..) => {
       let extra_keys : Array[String] = []
@@ -3068,7 +3182,8 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
           )
       }
       let link_rec = Record::new(fields=stored_fields)
-      events.push(
+      self.push_mutation_event(
+        events,
         RecordMutationEvent::new(
           kind=@core.MutationEventKind::Create,
           record_name=phys_rel_name,
@@ -3293,10 +3408,11 @@ async fn ERStorage::delete_relation_in_tx_with_ledger(
         } catch {
           err => raise StorageError::Driver(err)
         }
-        emit_deleted_join_rel_view_events(
+        self.emit_deleted_join_rel_view_events(
           direct_rel_checks, link_id, old_link, events, ledger,
         )
-        events.push(
+        self.push_mutation_event(
+          events,
           RecordMutationEvent::new(
             kind=@core.MutationEventKind::Delete,
             record_name=rel.relation_name,

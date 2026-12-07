@@ -13,6 +13,7 @@ fn relation_as_entity_mapping(rel : RelationMapping) -> EntityMapping? {
         identity: None,
         managed_constraints: rel.managed_constraints,
         has_discriminator: rel.has_discriminator,
+        is_synthetic_base: rel.is_synthetic_base,
       })
     RelationLayout::InlineForeignKey(..) => None
   }
@@ -218,16 +219,9 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
 ) -> Array[Record] raise StorageError {
   let (rel, rel_view_opt) = self.resolve_relation_target(relation_name)
   let base_rel_name = rel.relation_name
-  let target_rel_input_opt : MergedInputMapping? = match
-    self.table_map.get_merged_relation_input(relation_name) {
-    Some(inp) => Some(inp)
-    None =>
-      match rel_view_opt {
-        Some(rv) =>
-          self.table_map.get_merged_relation_input(rv.direct_base_name)
-        None => None
-      }
-  }
+  let target_rel_input_opt = self.table_map.resolve_merged_relation_input(
+    relation_name,
+  )
   validate_relation_property_map(
     relation_name,
     rel,
@@ -359,7 +353,7 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
     for old_rec in old_links {
       match old_rec.get(merged_type_column_name) {
         Some(@driver.SqlValue::Text(row_type)) =>
-          match self.table_map.get_merged_relation_input(row_type) {
+          match self.table_map.resolve_merged_relation_input(row_type) {
             Some(row_inp) =>
               validate_relation_property_map(
                 row_type,
@@ -435,7 +429,8 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
           new_rec.fields,
         )
     }
-    events.push(
+    self.push_mutation_event(
+      events,
       RecordMutationEvent::new(
         kind=@core.MutationEventKind::Update,
         record_name=base_rel_name,
@@ -520,17 +515,10 @@ async fn ERStorage::update_relation_by_id_in_tx_with_ledger(
   events : Array[RecordMutationEvent],
   ledger : MembershipLedger,
 ) -> Record raise StorageError {
-  let (rel, rel_view_opt) = self.resolve_relation_target(relation_name)
-  let target_rel_input_opt : MergedInputMapping? = match
-    self.table_map.get_merged_relation_input(relation_name) {
-    Some(inp) => Some(inp)
-    None =>
-      match rel_view_opt {
-        Some(rv) =>
-          self.table_map.get_merged_relation_input(rv.direct_base_name)
-        None => None
-      }
-  }
+  let (rel, _) = self.resolve_relation_target(relation_name)
+  let target_rel_input_opt = self.table_map.resolve_merged_relation_input(
+    relation_name,
+  )
   validate_relation_property_map(
     relation_name,
     rel,
@@ -595,7 +583,11 @@ fn ERStorage::validate_nested_write_node(
   is_update : Bool,
   visiting : Map[Int32, Bool],
 ) -> Unit raise StorageError {
-  let ent_input_opt = self.table_map.get_merged_entity_input(entity_name)
+  let ent_input_opt = if is_update {
+    self.table_map.resolve_merged_entity_input(entity_name)
+  } else {
+    self.table_map.get_merged_entity_input(entity_name)
+  }
   if !is_update {
     if self.table_map.is_abstract_entity(entity_name) {
       raise StorageError::InvalidRecord(
@@ -637,10 +629,24 @@ fn ERStorage::validate_nested_write_node(
       )
     }
     match ent_input_opt {
-      Some(inp) =>
+      Some(inp) => {
         if !inp.writable_properties.contains(k) {
           raise StorageError::UnknownProperty(entity=entity_name, property=k)
         }
+        if is_update && inp.required_properties.contains(k) {
+          match fields.get(k) {
+            Some(@driver.SqlValue::Null) =>
+              raise StorageError::InvalidRecord(
+                "cannot set required property '" +
+                k +
+                "' to null on entity '" +
+                entity_name +
+                "'",
+              )
+            _ => ()
+          }
+        }
+      }
       None => ()
     }
     let _ = require_column(mapping, k)
@@ -1371,6 +1377,14 @@ pub async fn ERStorage::update_with_relations_in_tx(
   let rel_keys : Array[String] = []
   input.relations.each(fn(k, _v) { rel_keys.push(k) })
   rel_keys.sort()
+  // Unified per-row `__type` anti-pollution guard for BOTH scalar fields AND all relations
+  // (InlineForeignKey + JoinTable) before any physical write occurs.
+  self.validate_matched_entity_rows_anti_pollution(
+    base_mapping,
+    existing,
+    input.fields,
+    rel_keys,
+  )
 
   let updated_out : Array[Record] = []
   for old_rec in existing {

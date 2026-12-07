@@ -110,23 +110,14 @@ pub fn Schema::relation_names(self : Schema) -> Array[String] {
 pub fn Schema::derived_fields(self : Schema) -> Array[(String, String)] {
   let out : Array[(String, String)] = []
   for e in self.entities {
-    for p in e.properties {
+    for p in e.declared_properties() {
       if p.is_derived() {
         out.push((e.name, p.name))
       }
     }
-    match e.merged {
-      Some(mspec) =>
-        for p in mspec.common_properties {
-          if p.is_derived() {
-            out.push((e.name, p.name))
-          }
-        }
-      None => ()
-    }
   }
   for r in self.relations {
-    for p in r.properties {
+    for p in r.declared_properties() {
       if p.is_derived() {
         out.push((r.name, p.name))
       }
@@ -2274,7 +2265,7 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
                 ref_kind="Relation",
                 ref_name=inp,
               )
-            Some(inp_rel) =>
+            Some(inp_rel) => {
               if !entity_is_compatible_with_endpoint(
                   inp_rel.source,
                   r.source,
@@ -2295,6 +2286,14 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
                   detail="merged relation input '\{inp}' must share compatible source, target, cardinality, and symmetry",
                 )
               }
+              if r.is_target_reliance && !inp_rel.is_target_reliance {
+                raise SchemaError::ConflictingDeclaration(
+                  kind="MergedRelation",
+                  name=r.name,
+                  detail="merged relation declares is_target_reliance=true but input '\{inp}' has is_target_reliance=false",
+                )
+              }
+            }
           }
         }
         let _ = validate_properties(
@@ -2630,7 +2629,7 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
         )
       None => ()
     }
-    for p in e.properties {
+    for p in e.declared_properties() {
       match p.computation {
         Some(comp) =>
           validate_computation_spec(
@@ -2664,7 +2663,7 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
         )
       None => ()
     }
-    for p in r.properties {
+    for p in r.declared_properties() {
       match p.computation {
         Some(comp) =>
           validate_computation_spec(

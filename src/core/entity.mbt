@@ -195,9 +195,34 @@ pub fn Entity::is_derived(self : Entity) -> Bool {
 }
 
 ///|
-/// Looks up a declared property on this entity by name.
-pub fn Entity::find_property(self : Entity, prop_name : String) -> Property? {
+/// Returns all properties declared directly on this entity, including `merged.common_properties`
+/// (deduplicated by property name, preserving declaration order).
+pub fn Entity::declared_properties(self : Entity) -> Array[Property] {
+  let out : Array[Property] = []
+  let seen : Map[String, Bool] = Map([])
   for p in self.properties {
+    if !seen.contains(p.name) {
+      seen.set(p.name, true)
+      out.push(p)
+    }
+  }
+  match self.merged {
+    Some(mspec) =>
+      for p in mspec.common_properties {
+        if !seen.contains(p.name) {
+          seen.set(p.name, true)
+          out.push(p)
+        }
+      }
+    None => ()
+  }
+  out
+}
+
+///|
+/// Looks up a declared property on this entity by name (including `merged.common_properties`).
+pub fn Entity::find_property(self : Entity, prop_name : String) -> Property? {
+  for p in self.declared_properties() {
     if p.name == prop_name {
       return Some(p)
     }

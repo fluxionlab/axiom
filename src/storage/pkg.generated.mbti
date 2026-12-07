@@ -176,6 +176,7 @@ pub(all) struct EntityMapping {
   identity : IdentityMapping?
   managed_constraints : Array[ManagedConstraintSpec]
   has_discriminator : Bool
+  is_synthetic_base : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -206,11 +207,14 @@ pub fn EntityToTableMap::is_abstract_entity(Self, String) -> Bool
 pub fn EntityToTableMap::is_abstract_relation(Self, String) -> Bool
 pub fn EntityToTableMap::is_entity_or_entity_view(Self, String) -> Bool
 pub fn EntityToTableMap::is_relation_or_relation_view(Self, String) -> Bool
+pub fn EntityToTableMap::is_synthetic_record(Self, String) -> Bool
 pub fn EntityToTableMap::managed_constraints(Self) -> Array[ManagedConstraintSpec]
 pub fn EntityToTableMap::merged_entity_member_names(Self, String) -> Array[String]
 pub fn EntityToTableMap::merged_relation_member_names(Self, String) -> Array[String]
 pub fn EntityToTableMap::resolve_base_entity_name(Self, String) -> String
 pub fn EntityToTableMap::resolve_base_relation_name(Self, String) -> String
+pub fn EntityToTableMap::resolve_merged_entity_input(Self, String) -> MergedInputMapping?
+pub fn EntityToTableMap::resolve_merged_relation_input(Self, String) -> MergedInputMapping?
 pub fn EntityToTableMap::view_transitive_dependencies(Self, String) -> (Array[String], Array[String], Array[(String, String)])?
 
 #derive(Eq, @debug.Debug)
@@ -466,6 +470,8 @@ pub(all) struct RelationMapping {
   column_by_property : Map[String, ColumnMapping]
   managed_constraints : Array[ManagedConstraintSpec]
   has_discriminator : Bool
+  is_synthetic_base : Bool
+  reliance_input_types : Array[String]
 }
 
 #derive(Eq, @debug.Debug)

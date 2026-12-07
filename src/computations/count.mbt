@@ -24,6 +24,40 @@ priv enum CountRelationBinding {
 }
 
 ///|
+/// Compares two entity/view names by their underlying physical base table name.
+/// Used exclusively for physical storage layout ownership checks (e.g. inline FK owner),
+/// never to collapse logical view/merged-input subscription or query targets.
+fn same_physical_entity(
+  tm : @storage.EntityToTableMap,
+  a : String,
+  b : String,
+) -> Bool {
+  tm.resolve_base_entity_name(a) == tm.resolve_base_entity_name(b)
+}
+
+///|
+/// Resolves the logical entity/view name to subscribe to and query for a relation endpoint,
+/// preserving view/merged-input specificity and never falling back to a raw physical table name.
+fn choose_logical_entity(
+  tm : @storage.EntityToTableMap,
+  spec_record_name : String,
+  endpoint_entity : String,
+  physical_name : String,
+) -> String {
+  if same_physical_entity(tm, spec_record_name, physical_name) {
+    if tm.get_view(spec_record_name) is Some(_) {
+      spec_record_name
+    } else if tm.get_view(endpoint_entity) is Some(_) {
+      endpoint_entity
+    } else {
+      spec_record_name
+    }
+  } else {
+    endpoint_entity
+  }
+}
+
+///|
 fn resolve_count_binding(
   target : @runtime.ComputationTarget,
   spec : @core.CountSpec,
@@ -47,44 +81,29 @@ fn resolve_count_binding(
                   target_entity=fk_target,
                   ..
                 ) =>
-                  if fk_owner == host_entity && fk_property == rel_prop {
-                    let eff_target = if tm.resolve_base_entity_name(
-                        spec.record_name,
-                      ) ==
-                      fk_target {
-                      if tm.get_view(spec.record_name) is Some(_) {
-                        spec.record_name
-                      } else if tm.get_view(ep.target_entity) is Some(_) {
-                        ep.target_entity
-                      } else {
-                        spec.record_name
-                      }
-                    } else {
-                      ep.target_entity
-                    }
+                  if same_physical_entity(tm, fk_owner, host_entity) &&
+                    fk_property == rel_prop {
+                    let eff_target = choose_logical_entity(
+                      tm,
+                      spec.record_name,
+                      ep.target_entity,
+                      fk_target,
+                    )
                     let target_is_view = tm.get_view(eff_target) is Some(_)
                     CountRelationBinding::InlineFkHost(
-                      host_entity=fk_owner,
+                      host_entity~,
                       fk_property~,
                       target_entity=eff_target,
                       relation_name=ep.relation_name,
                       target_is_view~,
                     )
                   } else {
-                    let eff_child = if tm.resolve_base_entity_name(
-                        spec.record_name,
-                      ) ==
-                      fk_owner {
-                      if tm.get_view(spec.record_name) is Some(_) {
-                        spec.record_name
-                      } else if tm.get_view(ep.target_entity) is Some(_) {
-                        ep.target_entity
-                      } else {
-                        spec.record_name
-                      }
-                    } else {
-                      fk_owner
-                    }
+                    let eff_child = choose_logical_entity(
+                      tm,
+                      spec.record_name,
+                      ep.target_entity,
+                      fk_owner,
+                    )
                     CountRelationBinding::InlineFkChild(
                       child_entity=eff_child,
                       fk_property~,
@@ -93,21 +112,17 @@ fn resolve_count_binding(
                   }
                 @storage.RelationLayout::JoinTable(..) => {
                   let is_sym = rel_map.is_symmetric &&
-                    rel_map.source_entity == rel_map.target_entity
-                  let eff_target = if tm.resolve_base_entity_name(
-                      spec.record_name,
-                    ) ==
-                    tm.resolve_base_entity_name(ep.target_entity) {
-                    if tm.get_view(spec.record_name) is Some(_) {
-                      spec.record_name
-                    } else if tm.get_view(ep.target_entity) is Some(_) {
-                      ep.target_entity
-                    } else {
-                      spec.record_name
-                    }
-                  } else {
-                    ep.target_entity
-                  }
+                    same_physical_entity(
+                      tm,
+                      rel_map.source_entity,
+                      rel_map.target_entity,
+                    )
+                  let eff_target = choose_logical_entity(
+                    tm,
+                    spec.record_name,
+                    ep.target_entity,
+                    ep.target_entity,
+                  )
                   let target_is_view = tm.get_view(eff_target) is Some(_)
                   let filter_on_target = (
                       spec.record_name == eff_target || target_is_view
@@ -129,22 +144,17 @@ fn resolve_count_binding(
             None =>
               match tm.get_view(ep.relation_name) {
                 Some(rv) if rv.is_relation_view() => {
-                  let is_sym = rv.is_symmetric &&
-                    rv.source_entity == rv.target_entity
-                  let eff_target = if tm.resolve_base_entity_name(
-                      spec.record_name,
-                    ) ==
-                    tm.resolve_base_entity_name(ep.target_entity) {
-                    if tm.get_view(spec.record_name) is Some(_) {
-                      spec.record_name
-                    } else if tm.get_view(ep.target_entity) is Some(_) {
-                      ep.target_entity
-                    } else {
-                      spec.record_name
-                    }
-                  } else {
-                    ep.target_entity
+                  let same_ends = match (rv.source_entity, rv.target_entity) {
+                    (Some(se), Some(te)) => same_physical_entity(tm, se, te)
+                    _ => false
                   }
+                  let is_sym = rv.is_symmetric && same_ends
+                  let eff_target = choose_logical_entity(
+                    tm,
+                    spec.record_name,
+                    ep.target_entity,
+                    ep.target_entity,
+                  )
                   let target_is_view = tm.get_view(eff_target) is Some(_)
                   let filter_on_target = (
                       spec.record_name == eff_target || target_is_view
@@ -219,10 +229,17 @@ fn resolve_nested_filter_deps(
                           fk_property~,
                           ..
                         ) => {
+                          let logical_fk_owner = if same_physical_entity(
+                              tm, cur_entity, fk_owner,
+                            ) {
+                            cur_entity
+                          } else {
+                            ep.target_entity
+                          }
                           push_unique_nested_rule(
                             out,
                             NestedDepRule::EntityField(
-                              entity=fk_owner,
+                              entity=logical_fk_owner,
                               field=fk_property,
                             ),
                           )
@@ -883,18 +900,18 @@ pub impl @runtime.ComputationHandle for CountHandle with fn resolve_target_ids(
       ids
     }
     CountRelationBinding::InlineFkHost(
-      host_entity=fk_owner,
+      host_entity=logical_host,
       fk_property~,
       target_entity~,
       ..
     ) => {
       let ids : Array[String] = []
-      if event.record_name == fk_owner && event.record_id.length() > 0 {
+      if event.record_name == logical_host && event.record_id.length() > 0 {
         push_unique_str(ids, event.record_id)
       }
       if event.record_name == target_entity && event.record_id.length() > 0 {
         let rows = ctx.find_records(
-          fk_owner,
+          logical_host,
           match_exp=@storage.MatchExp::Eq(
             fk_property,
             @driver.SqlValue::Text(event.record_id),
