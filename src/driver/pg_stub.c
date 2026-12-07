@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/select.h>
 #include <unistd.h>
 
 typedef struct {
@@ -497,11 +498,22 @@ int32_t axiom_pg_poll_read(axiom_pg_conn_t *c) {
       axiom_pg_set_conn_err(c, g_pq_api.error_message(c->conn));
       return -1;
     }
-    struct pollfd pfd;
-    pfd.fd = fd;
-    pfd.events = POLLIN;
-    pfd.revents = 0;
-    int pr = poll(&pfd, 1, 0);
+    int pr = 0;
+    if (spin == 0 && fd < FD_SETSIZE) {
+      fd_set rfds;
+      FD_ZERO(&rfds);
+      FD_SET(fd, &rfds);
+      struct timeval tv;
+      tv.tv_sec = 0;
+      tv.tv_usec = 400;
+      pr = select(fd + 1, &rfds, NULL, NULL, &tv);
+    } else {
+      struct pollfd pfd;
+      pfd.fd = fd;
+      pfd.events = POLLIN;
+      pfd.revents = 0;
+      pr = poll(&pfd, 1, 0);
+    }
     if (pr < 0) {
       if (errno == EINTR) continue;
       axiom_pg_set_conn_err(c, "poll() failed reading PostgreSQL socket");
