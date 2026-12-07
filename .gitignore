@@ -1,0 +1,14 @@
+_build/
+target/
+.mooncakes/
+.moonagent/
+.deps/
+node_modules/
+.DS_Store
+prompt/output/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.log
