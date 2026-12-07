@@ -188,12 +188,73 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn data_dep_sour
 }
 
 ///|
+fn extract_event_dep_field(raw_key : String) -> String? {
+  let stripped = if raw_key.has_prefix("old_record.") {
+    raw_key[11:].to_owned()
+  } else if raw_key.has_prefix("record.") {
+    raw_key[7:].to_owned()
+  } else {
+    raw_key
+  }
+  if stripped.length() == 0 ||
+    stripped == "payload" ||
+    stripped.has_prefix("payload.") {
+    return None
+  }
+  let root = if stripped.contains(".") {
+    split_dotted(stripped)[0]
+  } else {
+    stripped
+  }
+  if root.length() == 0 ||
+    root == "id" ||
+    root == "record_id" ||
+    root == "record_name" ||
+    root == "payload" {
+    return None
+  }
+  Some(root)
+}
+
+///|
+fn StateMachineHandle::is_self_property_dep(
+  self : StateMachineHandle,
+  record_name : String,
+  field : String,
+) -> Bool {
+  match self.target_scope {
+    @runtime.ComputationTarget::Property(entity~, property~) =>
+      record_name == entity && field == property
+    _ => false
+  }
+}
+
+///|
 pub impl @runtime.ComputationHandle for StateMachineHandle with fn event_dep_sources(
   self,
 ) {
   let sources : Array[String] = []
+  let add_prop_dep = fn(record_name : String, raw_key : String) -> Unit {
+    match extract_event_dep_field(raw_key) {
+      Some(field) =>
+        if !self.is_self_property_dep(record_name, field) {
+          push_unique_str(sources, record_name + "." + field)
+        }
+      None => ()
+    }
+  }
   for tr in self.spec.transfers {
     push_unique_str(sources, tr.trigger_record)
+    for k in tr.trigger_keys {
+      add_prop_dep(tr.trigger_record, k)
+    }
+    match tr.trigger_match {
+      Some(expr) =>
+        for rk in expr.referenced_keys() {
+          add_prop_dep(tr.trigger_record, rk)
+        }
+      None => ()
+    }
   }
   sources
 }

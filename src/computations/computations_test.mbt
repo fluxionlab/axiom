@@ -2190,3 +2190,526 @@ async test "Same-transaction host+child creation avoids double counting and Stat
 
   driver.close()
 }
+
+///|
+async test "D-C6-01 Probe A: StateMachine declared before sibling derived Count builds topological edge and transitions" {
+  let status_sm = @core.ComputationSpec::StateMachine(
+    @core.StateMachineSpec::new(
+      states=[
+        @core.StateNodeSpec::new("pending"),
+        @core.StateNodeSpec::new("approved"),
+      ],
+      initial_state="pending",
+      transfers=[
+        @core.StateTransferSpec::new(
+          current="pending",
+          next="approved",
+          trigger_record="Post",
+          trigger_mutation=@core.MutationEventKind::Update,
+          trigger_keys=["approval_count"],
+          trigger_match=Some(
+            @core.BoolExp::atom(
+              "approval_count",
+              @core.MatchOp::Gte(Json::number(2.0)),
+            ),
+          ),
+          target_id_path="id",
+        ),
+      ],
+    ),
+  )
+  let approval_cnt = @core.ComputationSpec::Count(
+    @core.CountSpec::new(
+      record_name="Approval",
+      property_name=Some("approvals"),
+    ),
+  )
+  // Deliberately declare `status` BEFORE sibling `approval_count`
+  let post = @core.Entity::new("Post", properties=[
+    @core.Property::string("title"),
+    @core.Property::string("status", computation=Some(status_sm)),
+    @core.Property::int("approval_count", computation=Some(approval_cnt)),
+  ])
+  let approval = @core.Entity::new("Approval", properties=[
+    @core.Property::string("reviewer"),
+  ])
+  let rel = @core.Relation::new(
+    name=Some("PostApprovals"),
+    source="Approval",
+    source_property="post",
+    target="Post",
+    target_property="approvals",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+
+  let schema = @core.Schema::new(entities=[post, approval], relations=[rel])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let registry = @computations.builtin_computation_registry(schema)
+  let controller = @runtime.Controller::new(schema, driver, registry~)
+  controller.setup()
+
+  let p = controller.create_fact(
+    "Post",
+    Map([("title", @driver.SqlValue::Text("RFC-1"))]),
+  )
+  let p_id = p.id().unwrap()
+  assert_eq(
+    controller
+    .find_one("Post", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p_id)))
+    .unwrap()
+    .get("status"),
+    Some(@driver.SqlValue::Text("pending")),
+  )
+
+  let _ = controller.create_fact(
+    "Approval",
+    Map([
+      ("reviewer", @driver.SqlValue::Text("alice")),
+      ("post", @driver.SqlValue::Text(p_id)),
+    ]),
+  )
+  assert_eq(
+    controller
+    .find_one("Post", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p_id)))
+    .unwrap()
+    .get("status"),
+    Some(@driver.SqlValue::Text("pending")),
+  )
+
+  let _ = controller.create_fact(
+    "Approval",
+    Map([
+      ("reviewer", @driver.SqlValue::Text("bob")),
+      ("post", @driver.SqlValue::Text(p_id)),
+    ]),
+  )
+  let p_after = controller
+    .find_one("Post", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p_id)))
+    .unwrap()
+  assert_eq(p_after.get("approval_count"), Some(@driver.SqlValue::Int(2L)))
+  assert_eq(p_after.get("status"), Some(@driver.SqlValue::Text("approved")))
+
+  // Verify true sibling cycle (Post.status <-> Post.approval_count) is still caught as CyclicComputationDependency
+  let cyclic_cnt = @core.ComputationSpec::Count(
+    @core.CountSpec::new(
+      record_name="Approval",
+      property_name=Some("approvals"),
+      match_exp=Some(
+        @core.BoolExp::atom(
+          "post.status",
+          @core.MatchOp::Eq(Json::string("approved")),
+        ),
+      ),
+    ),
+  )
+  let cyclic_post = @core.Entity::new("Post", properties=[
+    @core.Property::string("title"),
+    @core.Property::string("status", computation=Some(status_sm)),
+    @core.Property::int("approval_count", computation=Some(cyclic_cnt)),
+  ])
+  let cyclic_schema = @core.Schema::new(entities=[cyclic_post, approval], relations=[
+    rel,
+  ])
+  let cyclic_driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let cyclic_reg = @computations.builtin_computation_registry(cyclic_schema)
+  let cyclic_ctrl = @runtime.Controller::new(
+    cyclic_schema,
+    cyclic_driver,
+    registry=cyclic_reg,
+  )
+  let mut saw_cycle = false
+  try {
+    let _ = cyclic_ctrl.build_source_map()
+  } catch {
+    @runtime.RuntimeError::CyclicComputationDependency(_) => saw_cycle = true
+    _ => ()
+  }
+  assert_true(saw_cycle)
+  cyclic_driver.close()
+  driver.close()
+}
+
+///|
+async test "D-C6-02 Probe B: Global Count with ManyToMany nested filter tracks join-table link mutations" {
+  let post = @core.Entity::new("Post", properties=[
+    @core.Property::string("title"),
+  ])
+  let tag = @core.Entity::new("Tag", properties=[
+    @core.Property::string("name"),
+    @core.Property::boolean("active"),
+  ])
+  let rel = @core.Relation::new(
+    name=Some("PostTag"),
+    source="Post",
+    source_property="tags",
+    target="Tag",
+    target_property="posts",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+  let active_tagged_posts = @core.RealDictionary::new(
+    "active_tagged_post_count",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Count(
+        @core.CountSpec::new(
+          record_name="Post",
+          match_exp=Some(
+            @core.BoolExp::atom(
+              "tags.active",
+              @core.MatchOp::Eq(Json::boolean(true)),
+            ),
+          ),
+        ),
+      ),
+    ),
+  )
+  let schema = @core.Schema::new(entities=[post, tag], relations=[rel], dictionaries=[
+    active_tagged_posts,
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let registry = @computations.builtin_computation_registry(schema)
+  let controller = @runtime.Controller::new(schema, driver, registry~)
+  controller.setup()
+
+  let p1 = controller.create_fact(
+    "Post",
+    Map([("title", @driver.SqlValue::Text("P1"))]),
+  )
+  let t1 = controller.create_fact(
+    "Tag",
+    Map([
+      ("name", @driver.SqlValue::Text("moonbit")),
+      ("active", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let p1_id = p1.id().unwrap()
+  let t1_id = t1.id().unwrap()
+  assert_eq(
+    controller.get_global_value("active_tagged_post_count"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+
+  // Linking active tag via PostTag must update Global Count 0 -> 1
+  let _ = controller.create_relation("PostTag", p1_id, t1_id)
+  assert_eq(
+    controller.get_global_value("active_tagged_post_count"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  // Deactivating tag updates 1 -> 0; reactivating updates 0 -> 1
+  let _ = controller.update_fact(
+    "Tag",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  assert_eq(
+    controller.get_global_value("active_tagged_post_count"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  let _ = controller.update_fact(
+    "Tag",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  assert_eq(
+    controller.get_global_value("active_tagged_post_count"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  // Unlinking PostTag updates 1 -> 0
+  let _ = controller.delete_relation("PostTag", p1_id, t1_id)
+  assert_eq(
+    controller.get_global_value("active_tagged_post_count"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+
+  driver.close()
+}
+
+///|
+async test "D-C6-02 Probe D: Global Count with OneToMany inverse nested filter tracks child FK bind and rebind" {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+  let post = @core.Entity::new("Post", properties=[
+    @core.Property::string("title"),
+    @core.Property::string("status"),
+  ])
+  let rel = @core.Relation::new(
+    name=Some("UserPosts"),
+    source="User",
+    source_property="posts",
+    target="Post",
+    target_property="author",
+    cardinality=@core.Cardinality::OneToMany,
+  )
+  let authors_with_pub = @core.RealDictionary::new(
+    "authors_with_published_posts",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Count(
+        @core.CountSpec::new(
+          record_name="User",
+          match_exp=Some(
+            @core.BoolExp::atom(
+              "posts.status",
+              @core.MatchOp::Eq(Json::string("published")),
+            ),
+          ),
+        ),
+      ),
+    ),
+  )
+  let schema = @core.Schema::new(entities=[user, post], relations=[rel], dictionaries=[
+    authors_with_pub,
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let tracer = @computations.ExecutionTraceBook::new()
+  let registry = @computations.builtin_computation_registry(
+    schema,
+    tracer=Some(tracer),
+  )
+  let controller = @runtime.Controller::new(schema, driver, registry~)
+  controller.setup()
+
+  let u1 = controller.create_fact(
+    "User",
+    Map([("name", @driver.SqlValue::Text("Alice"))]),
+  )
+  let u2 = controller.create_fact(
+    "User",
+    Map([("name", @driver.SqlValue::Text("Bob"))]),
+  )
+  let p1 = controller.create_fact(
+    "Post",
+    Map([
+      ("title", @driver.SqlValue::Text("Post1")),
+      ("status", @driver.SqlValue::Text("published")),
+    ]),
+  )
+  let p2 = controller.create_fact(
+    "Post",
+    Map([
+      ("title", @driver.SqlValue::Text("Post2")),
+      ("status", @driver.SqlValue::Text("published")),
+    ]),
+  )
+  let u1_id = u1.id().unwrap()
+  let u2_id = u2.id().unwrap()
+  let p1_id = p1.id().unwrap()
+  let p2_id = p2.id().unwrap()
+  assert_eq(
+    controller.get_global_value("authors_with_published_posts"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+
+  // Bind p1.author = u1 -> 1 author has a published post
+  let _ = controller.update_fact(
+    "Post",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    Map([("author", @driver.SqlValue::Text(u1_id))]),
+  )
+  assert_eq(
+    controller.get_global_value("authors_with_published_posts"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  // Bind p2.author = u1 -> still 1 distinct author; then rebind p2.author = u2 -> 2 authors!
+  let _ = controller.update_fact(
+    "Post",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
+    Map([("author", @driver.SqlValue::Text(u1_id))]),
+  )
+  assert_eq(
+    controller.get_global_value("authors_with_published_posts"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  let _ = controller.update_fact(
+    "Post",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
+    Map([("author", @driver.SqlValue::Text(u2_id))]),
+  )
+  assert_eq(
+    controller.get_global_value("authors_with_published_posts"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+
+  // Unrelated Post.title update still Skips cleanly
+  let trace = tracer.get("global:authors_with_published_posts").unwrap()
+  let skips_before = trace.skip_count()
+  let _ = controller.update_fact(
+    "Post",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    Map([("title", @driver.SqlValue::Text("Renamed"))]),
+  )
+  assert_true(trace.skip_count() > skips_before)
+
+  driver.close()
+}
+
+///|
+async test "D-C6-02 Probes C1 & C2: Self-referencing InlineFkHost Property Count and nested Global Count" {
+  let status_sm = @core.ComputationSpec::StateMachine(
+    @core.StateMachineSpec::new(
+      states=[
+        @core.StateNodeSpec::new("inactive"),
+        @core.StateNodeSpec::new("active"),
+      ],
+      initial_state="inactive",
+      transfers=[
+        @core.StateTransferSpec::new(
+          current="inactive",
+          next="active",
+          trigger_record=@core.interaction_event_entity_name,
+          target_id_path="payload.employee_id",
+          trigger_match=Some(
+            @core.BoolExp::atom(
+              "interaction_name",
+              @core.MatchOp::Eq(Json::string("ActivateEmployee")),
+            ),
+          ),
+        ),
+      ],
+    ),
+  )
+  // Deliberately declare active_manager_count BEFORE sibling status StateMachine (Probe C1)
+  let emp = @core.Entity::new("Employee", properties=[
+    @core.Property::string("name"),
+    @core.Property::string("role"),
+    @core.Property::int(
+      "active_manager_count",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="Employee",
+            property_name=Some("manager"),
+            match_exp=Some(
+              @core.BoolExp::atom(
+                "status",
+                @core.MatchOp::Eq(Json::string("active")),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    @core.Property::string("status", computation=Some(status_sm)),
+  ])
+  let mgr_rel = @core.Relation::new(
+    name=Some("EmployeeManager"),
+    source="Employee",
+    source_property="manager",
+    target="Employee",
+    target_property="reports",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  // Probe C2: self-referencing nested filter Global Count
+  let senior_managed = @core.RealDictionary::new(
+    "senior_managed_count",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Count(
+        @core.CountSpec::new(
+          record_name="Employee",
+          match_exp=Some(
+            @core.BoolExp::atom(
+              "manager.role",
+              @core.MatchOp::Eq(Json::string("senior")),
+            ),
+          ),
+        ),
+      ),
+    ),
+  )
+  let activate_ix = @core.Interaction::new(
+    name="ActivateEmployee",
+    action=@core.Action::new(
+      "activateEmployee",
+      kind=@core.ActionKind::Custom("activateEmployee"),
+    ),
+  )
+
+  let schema = @core.Schema::new(
+    entities=[emp],
+    relations=[mgr_rel],
+    dictionaries=[senior_managed],
+    interactions=[activate_ix],
+  )
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let registry = @computations.builtin_computation_registry(schema)
+  let controller = @runtime.Controller::new(schema, driver, registry~)
+  controller.setup()
+
+  let mgr = controller.create_fact(
+    "Employee",
+    Map([
+      ("name", @driver.SqlValue::Text("Boss")),
+      ("role", @driver.SqlValue::Text("senior")),
+    ]),
+  )
+  let sub = controller.create_fact(
+    "Employee",
+    Map([
+      ("name", @driver.SqlValue::Text("Dev")),
+      ("role", @driver.SqlValue::Text("junior")),
+    ]),
+  )
+  let mgr_id = mgr.id().unwrap()
+  let sub_id = sub.id().unwrap()
+
+  assert_eq(
+    controller.get_global_value("senior_managed_count"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    controller
+    .find_one(
+      "Employee",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sub_id)),
+    )
+    .unwrap()
+    .get("active_manager_count"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+
+  // Probe C2: updating sub.manager = mgr_id must update senior_managed_count 0 -> 1
+  let _ = controller.update_fact(
+    "Employee",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sub_id)),
+    Map([("manager", @driver.SqlValue::Text(mgr_id))]),
+  )
+  assert_eq(
+    controller.get_global_value("senior_managed_count"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  // Probe C1: activating mgr via StateMachine must propagate to subordinate sub.active_manager_count 0 -> 1!
+  let _ = controller.dispatch(
+    "ActivateEmployee",
+    @runtime.InteractionContext::new(
+      payload=Map([("employee_id", @driver.SqlValue::Text(mgr_id))]),
+    ),
+  )
+  assert_eq(
+    controller
+    .find_one(
+      "Employee",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(mgr_id)),
+    )
+    .unwrap()
+    .get("status"),
+    Some(@driver.SqlValue::Text("active")),
+  )
+  assert_eq(
+    controller
+    .find_one(
+      "Employee",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sub_id)),
+    )
+    .unwrap()
+    .get("active_manager_count"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  driver.close()
+}

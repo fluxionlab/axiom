@@ -82,27 +82,81 @@ fn resolve_count_binding(
 }
 
 ///|
+/// Structural and leaf-field dependency rule derived from nested relation paths in `Count.match_exp`.
+#derive(Eq)
+priv enum NestedDepRule {
+  RelationRecord(String)
+  EntityField(entity~ : String, field~ : String)
+}
+
+///|
+fn push_unique_nested_rule(
+  rules : Array[NestedDepRule],
+  rule : NestedDepRule,
+) -> Unit {
+  if !rules.contains(rule) {
+    rules.push(rule)
+  }
+}
+
+///|
 fn resolve_nested_filter_deps(
   base_entity : String,
   match_exp : @core.BoolExp?,
   table_map : @storage.EntityToTableMap?,
-) -> Array[(String, String)] {
-  let out : Array[(String, String)] = []
+) -> Array[NestedDepRule] {
+  let out : Array[NestedDepRule] = []
   match (match_exp, table_map) {
     (Some(expr), Some(tm)) =>
       for key in expr.referenced_keys() {
         if key.contains(".") {
           let segs = split_dotted(key)
           if segs.length() >= 2 {
-            match tm.get_relation_endpoint(base_entity, segs[0]) {
-              Some(ep) => {
-                let leaf = segs[segs.length() - 1]
-                let pair = (ep.target_entity, leaf)
-                if !out.contains(pair) {
-                  out.push(pair)
+            let mut cur_entity = base_entity
+            let mut walked_hops = 0
+            for i = 0; i < segs.length() - 1; i = i + 1 {
+              match tm.get_relation_endpoint(cur_entity, segs[i]) {
+                Some(ep) => {
+                  match tm.get_relation(ep.relation_name) {
+                    Some(rel_map) =>
+                      match rel_map.layout {
+                        @storage.RelationLayout::JoinTable(..) =>
+                          push_unique_nested_rule(
+                            out,
+                            NestedDepRule::RelationRecord(ep.relation_name),
+                          )
+                        @storage.RelationLayout::InlineForeignKey(
+                          host_entity=fk_owner,
+                          fk_property~,
+                          ..
+                        ) => {
+                          push_unique_nested_rule(
+                            out,
+                            NestedDepRule::EntityField(
+                              entity=fk_owner,
+                              field=fk_property,
+                            ),
+                          )
+                          push_unique_nested_rule(
+                            out,
+                            NestedDepRule::RelationRecord(ep.relation_name),
+                          )
+                        }
+                      }
+                    None => ()
+                  }
+                  cur_entity = ep.target_entity
+                  walked_hops = walked_hops + 1
                 }
+                None => break
               }
-              None => ()
+            }
+            if walked_hops > 0 {
+              let leaf = segs[segs.length() - 1]
+              push_unique_nested_rule(
+                out,
+                NestedDepRule::EntityField(entity=cur_entity, field=leaf),
+              )
             }
           }
         }
@@ -122,8 +176,9 @@ pub struct CountHandle {
   priv spec : @core.CountSpec
   priv binding : CountRelationBinding
   priv filter_keys : Array[String]
+  priv local_filter_keys : Array[String]
   priv filter_is_local : Bool
-  priv nested_filter_deps : Array[(String, String)]
+  priv nested_filter_deps : Array[NestedDepRule]
   priv callbacks : ComputationCallbacks?
   trace : ExecutionTrace
 }
@@ -138,9 +193,18 @@ fn CountHandle::from_table_map(
   callbacks : ComputationCallbacks?,
 ) -> CountHandle {
   let binding = resolve_count_binding(target, spec, table_map)
-  let (filter_keys, filter_is_local) = match spec.match_exp {
-    None => ([], true)
-    Some(expr) => (expr.referenced_keys(), bool_exp_is_local(expr))
+  let (filter_keys, local_filter_keys, filter_is_local) = match spec.match_exp {
+    None => ([], [], true)
+    Some(expr) => {
+      let all_keys = expr.referenced_keys()
+      let locals : Array[String] = []
+      for k in all_keys {
+        if !k.contains(".") {
+          locals.push(k)
+        }
+      }
+      (all_keys, locals, bool_exp_is_local(expr))
+    }
   }
   let filter_base = match binding {
     CountRelationBinding::InlineFkChild(child_entity~, ..) => child_entity
@@ -164,6 +228,7 @@ fn CountHandle::from_table_map(
     spec,
     binding,
     filter_keys,
+    local_filter_keys,
     filter_is_local,
     nested_filter_deps,
     callbacks,
@@ -253,23 +318,30 @@ fn CountHandle::resolve_callback_predicate(
 }
 
 ///|
-fn CountHandle::nested_dep_matches_event(
+fn CountHandle::nested_dep_triggers_event(
   self : CountHandle,
   event : @storage.RecordMutationEvent,
-) -> (Bool, Bool) {
-  let mut matched_entity = false
-  let mut matched_field = false
-  for pair in self.nested_filter_deps {
-    let (dep_entity, dep_field) = pair
-    if event.record_name == dep_entity {
-      matched_entity = true
-      if event.changed_keys.length() == 0 ||
-        event.changed_keys.contains(dep_field) {
-        matched_field = true
-      }
+) -> Bool {
+  for rule in self.nested_filter_deps {
+    match rule {
+      NestedDepRule::RelationRecord(rel_name) =>
+        if event.record_name == rel_name {
+          return true
+        }
+      NestedDepRule::EntityField(entity~, field~) =>
+        if event.record_name == entity {
+          match event.kind {
+            @core.MutationEventKind::Update =>
+              if event.changed_keys.length() == 0 ||
+                event.changed_keys.contains(field) {
+                return true
+              }
+            _ => return true
+          }
+        }
     }
   }
-  (matched_entity, matched_field)
+  false
 }
 
 ///|
@@ -331,6 +403,9 @@ pub impl @runtime.ComputationHandle for CountHandle with fn data_dep_sources(
       add_dep(host_entity + "." + fk_property)
       if self.spec.match_exp is Some(_) || self.spec.callback_name is Some(_) {
         add_dep(target_entity)
+        for fk in self.local_filter_keys {
+          add_dep(target_entity + "." + fk)
+        }
       }
     }
     CountRelationBinding::JoinTableLink(
@@ -342,24 +417,24 @@ pub impl @runtime.ComputationHandle for CountHandle with fn data_dep_sources(
       add_dep(relation_name)
       if filter_on_target {
         add_dep(target_entity)
-        for fk in self.filter_keys {
-          if !fk.contains(".") {
-            add_dep(target_entity + "." + fk)
-          }
+        for fk in self.local_filter_keys {
+          add_dep(target_entity + "." + fk)
         }
       } else {
-        for fk in self.filter_keys {
-          if !fk.contains(".") {
-            add_dep(relation_name + "." + fk)
-          }
+        for fk in self.local_filter_keys {
+          add_dep(relation_name + "." + fk)
         }
       }
     }
   }
-  for pair in self.nested_filter_deps {
-    let (dep_entity, dep_field) = pair
-    add_dep(dep_entity)
-    add_dep(dep_entity + "." + dep_field)
+  for rule in self.nested_filter_deps {
+    match rule {
+      NestedDepRule::RelationRecord(rel_name) => add_dep(rel_name)
+      NestedDepRule::EntityField(entity~, field~) => {
+        add_dep(entity)
+        add_dep(entity + "." + field)
+      }
+    }
   }
   deps
 }
@@ -376,18 +451,10 @@ pub impl @runtime.ComputationHandle for CountHandle with fn plan_incremental(
   self,
   event,
 ) {
-  let (nested_ent, nested_field) = self.nested_dep_matches_event(event)
-  if nested_ent {
-    return match event.kind {
-      @core.MutationEventKind::Update if !nested_field =>
-        self.record_plan_skip(
-          "related entity update does not affect nested count filter",
-        )
-      _ =>
-        @runtime.IncrementalPlan::FullRecompute(
-          "nested relation filter target changed",
-        )
-    }
+  if self.nested_dep_triggers_event(event) {
+    return @runtime.IncrementalPlan::FullRecompute(
+      "nested relation filter dependency changed",
+    )
   }
 
   if self.spec.callback_name is Some(_) {
@@ -420,9 +487,15 @@ pub impl @runtime.ComputationHandle for CountHandle with fn plan_incremental(
         return self.record_plan_skip("unrelated record")
       }
       if !self.filter_is_local {
-        return @runtime.IncrementalPlan::FullRecompute(
-          "count filter references nested relation path",
-        )
+        return match event.kind {
+          @core.MutationEventKind::Update if event.changed_keys.length() > 0 &&
+            !keys_intersect(event.changed_keys, self.local_filter_keys) =>
+            self.record_plan_skip("update does not affect nested count filter")
+          _ =>
+            @runtime.IncrementalPlan::FullRecompute(
+              "count filter references nested relation path",
+            )
+        }
       }
       match event.kind {
         @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
@@ -450,9 +523,18 @@ pub impl @runtime.ComputationHandle for CountHandle with fn plan_incremental(
         return self.record_plan_skip("unrelated record")
       }
       if !self.filter_is_local {
-        return @runtime.IncrementalPlan::FullRecompute(
-          "count filter references nested relation path",
-        )
+        return match event.kind {
+          @core.MutationEventKind::Update if event.changed_keys.length() > 0 &&
+            !event.changed_keys.contains(fk_property) &&
+            !keys_intersect(event.changed_keys, self.local_filter_keys) =>
+            self.record_plan_skip(
+              "update does not affect relation fk or nested count filter",
+            )
+          _ =>
+            @runtime.IncrementalPlan::FullRecompute(
+              "count filter references nested relation path",
+            )
+        }
       }
       match event.kind {
         @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
@@ -486,13 +568,34 @@ pub impl @runtime.ComputationHandle for CountHandle with fn plan_incremental(
     ) =>
       match self.spec.match_exp {
         Some(_) =>
-          if event.record_name == host_entity ||
-            event.record_name == target_entity {
-            @runtime.IncrementalPlan::FullRecompute(
-              "inline host count with target filter",
-            )
-          } else {
+          if event.record_name != host_entity &&
+            event.record_name != target_entity {
             self.record_plan_skip("unrelated record")
+          } else {
+            match event.kind {
+              @core.MutationEventKind::Update if event.changed_keys.length() > 0 => {
+                let touches_host_fk = event.record_name == host_entity &&
+                  event.changed_keys.contains(fk_property)
+                let touches_target_filter = event.record_name == target_entity &&
+                  (
+                    !self.filter_is_local ||
+                    keys_intersect(event.changed_keys, self.local_filter_keys)
+                  )
+                if !touches_host_fk && !touches_target_filter {
+                  self.record_plan_skip(
+                    "update does not affect inline host fk or target filter",
+                  )
+                } else {
+                  @runtime.IncrementalPlan::FullRecompute(
+                    "inline host count with target filter",
+                  )
+                }
+              }
+              _ =>
+                @runtime.IncrementalPlan::FullRecompute(
+                  "inline host count with target filter",
+                )
+            }
           }
         None => {
           if event.record_name != host_entity {
@@ -633,8 +736,7 @@ pub impl @runtime.ComputationHandle for CountHandle with fn resolve_target_ids(
     _ => return []
   }
 
-  let (nested_ent, _) = self.nested_dep_matches_event(event)
-  if nested_ent {
+  if self.nested_dep_triggers_event(event) {
     let all_hosts = ctx.find_records(
       host_entity,
       query=@storage.AttributeQuery::Fields(["id"]),
@@ -675,11 +777,12 @@ pub impl @runtime.ComputationHandle for CountHandle with fn resolve_target_ids(
       fk_property~,
       target_entity~,
       ..
-    ) =>
+    ) => {
+      let ids : Array[String] = []
       if event.record_name == fk_owner && event.record_id.length() > 0 {
-        [event.record_id]
-      } else if event.record_name == target_entity &&
-        event.record_id.length() > 0 {
+        push_unique_str(ids, event.record_id)
+      }
+      if event.record_name == target_entity && event.record_id.length() > 0 {
         let rows = ctx.find_records(
           fk_owner,
           match_exp=@storage.MatchExp::Eq(
@@ -688,17 +791,15 @@ pub impl @runtime.ComputationHandle for CountHandle with fn resolve_target_ids(
           ),
           query=@storage.AttributeQuery::Fields(["id"]),
         )
-        let ids : Array[String] = []
         for r in rows {
           match r.id() {
             Some(rid) => push_unique_str(ids, rid)
             None => ()
           }
         }
-        ids
-      } else {
-        []
       }
+      ids
+    }
     CountRelationBinding::JoinTableLink(
       relation_name~,
       direction~,
