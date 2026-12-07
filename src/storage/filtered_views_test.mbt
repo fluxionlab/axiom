@@ -1023,3 +1023,525 @@ async test "[Q03-C2-F2] Cross-entity FilteredEntity & FilteredRelation rewrite, 
     verify_f2_cross_entity_and_filtered_rel_suite(driver)
   })
 }
+
+///|
+fn build_f2_defects_c3_01_02_03_schema() -> @core.Schema raise @core.SchemaError {
+  let team = @core.Entity::new("Team", properties=[
+    @core.Property::string("name"),
+    @core.Property::boolean("active"),
+    @core.Property::string("tier"),
+  ])
+  let gold_team = @core.Entity::filtered(
+    "GoldTeam",
+    base_entity="Team",
+    match_exp=@core.BoolExp::atom(
+      "tier",
+      @core.MatchOp::Eq(@json.Json::string("gold")),
+    ),
+  )
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+    @core.Property::int("level"),
+  ])
+  let project = @core.Entity::new("Project", properties=[
+    @core.Property::string("title"),
+    @core.Property::string("status"),
+  ])
+  // Composed FilteredEntity views declared BEFORE relations to test arbitrary declaration order
+  let busy_user = @core.Entity::filtered(
+    "BusyUser",
+    base_entity="User",
+    match_exp=@core.BoolExp::atom("open_projects.id", @core.MatchOp::IsNotNull),
+  )
+  let gold_team_user = @core.Entity::filtered(
+    "GoldTeamUser",
+    base_entity="User",
+    match_exp=@core.BoolExp::atom("gold_team.id", @core.MatchOp::IsNotNull),
+  )
+
+  let user_team_rel = @core.Relation::new(
+    name=Some("UserTeamRel"),
+    source="User",
+    source_property="team",
+    target="Team",
+    target_property="members",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let active_team_rel = @core.Relation::filtered(
+    name="ActiveTeamRel",
+    base_relation="UserTeamRel",
+    source="User",
+    source_property="active_team",
+    target="Team",
+    target_property="active_members",
+    cardinality=@core.Cardinality::ManyToOne,
+    match_exp=@core.BoolExp::and_(
+      @core.BoolExp::atom(
+        "target.active",
+        @core.MatchOp::Eq(@json.Json::boolean(true)),
+      ),
+      @core.BoolExp::atom(
+        "target.tier",
+        @core.MatchOp::Eq(@json.Json::string("gold")),
+      ),
+    ),
+  )
+  let user_gold_rel = @core.Relation::new(
+    name=Some("UserGoldRel"),
+    source="User",
+    source_property="gold_team",
+    target="GoldTeam",
+    target_property="gold_members",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let membership_rel = @core.Relation::new(
+    name=Some("Membership"),
+    source="User",
+    source_property="projects",
+    target="Project",
+    target_property="members",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::int("weight"),
+      @core.Property::boolean("active"),
+      @core.Property::string("note"),
+    ],
+  )
+  let open_membership_rel = @core.Relation::filtered(
+    name="OpenMembership",
+    base_relation="Membership",
+    source="User",
+    source_property="open_projects",
+    target="Project",
+    target_property="open_members",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::and_(
+      @core.BoolExp::atom(
+        "weight",
+        @core.MatchOp::Gte(@json.Json::number(10.0)),
+      ),
+      @core.BoolExp::atom(
+        "target.status",
+        @core.MatchOp::Eq(@json.Json::string("open")),
+      ),
+    ),
+  )
+  let senior_open_membership_rel = @core.Relation::filtered(
+    name="SeniorOpenMembership",
+    base_relation="OpenMembership",
+    source="User",
+    source_property="senior_open_projects",
+    target="Project",
+    target_property="senior_open_members",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::and_(
+      @core.BoolExp::atom(
+        "source.level",
+        @core.MatchOp::Gte(@json.Json::number(3.0)),
+      ),
+      @core.BoolExp::atom(
+        "active",
+        @core.MatchOp::Eq(@json.Json::boolean(true)),
+      ),
+    ),
+  )
+  @core.Schema::new(
+    entities=[busy_user, gold_team_user, gold_team, team, user, project],
+    relations=[
+      senior_open_membership_rel, open_membership_rel, active_team_rel, membership_rel,
+      user_team_rel, user_gold_rel,
+    ],
+  )
+}
+
+///|
+async fn verify_f2_defects_c3_01_02_03(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let schema = build_f2_defects_c3_01_02_03_schema()
+  let storage = @storage.ERStorage::new(schema, driver.dialect())
+  storage.setup(driver)
+  let seed_events : Array[@storage.RecordMutationEvent] = []
+
+  let _ = storage.create(
+    driver,
+    "Team",
+    Map([
+      ("id", @driver.SqlValue::Text("tm_gold")),
+      ("name", @driver.SqlValue::Text("CoreGold")),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("tier", @driver.SqlValue::Text("gold")),
+    ]),
+    seed_events,
+  )
+  let _ = storage.create(
+    driver,
+    "Team",
+    Map([
+      ("id", @driver.SqlValue::Text("tm_silver")),
+      ("name", @driver.SqlValue::Text("SilverOps")),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("tier", @driver.SqlValue::Text("silver")),
+    ]),
+    seed_events,
+  )
+  let _ = storage.create(
+    driver,
+    "User",
+    Map([
+      ("id", @driver.SqlValue::Text("u1")),
+      ("name", @driver.SqlValue::Text("Alice")),
+      ("level", @driver.SqlValue::Int(4L)),
+      ("team", @driver.SqlValue::Text("tm_gold")),
+      ("gold_team", @driver.SqlValue::Text("tm_gold")),
+    ]),
+    seed_events,
+  )
+  let _ = storage.create(
+    driver,
+    "User",
+    Map([
+      ("id", @driver.SqlValue::Text("u2")),
+      ("name", @driver.SqlValue::Text("Bob")),
+      ("level", @driver.SqlValue::Int(2L)),
+      ("team", @driver.SqlValue::Text("tm_silver")),
+      ("gold_team", @driver.SqlValue::Text("tm_silver")),
+    ]),
+    seed_events,
+  )
+  let _ = storage.create(
+    driver,
+    "Project",
+    Map([
+      ("id", @driver.SqlValue::Text("p_open")),
+      ("title", @driver.SqlValue::Text("Alpha")),
+      ("status", @driver.SqlValue::Text("open")),
+    ]),
+    seed_events,
+  )
+  let _ = storage.create(
+    driver,
+    "Project",
+    Map([
+      ("id", @driver.SqlValue::Text("p_closed")),
+      ("title", @driver.SqlValue::Text("Beta")),
+      ("status", @driver.SqlValue::Text("closed")),
+    ]),
+    seed_events,
+  )
+
+  let link_ok = storage.create_relation(
+    driver,
+    "Membership",
+    "u1",
+    "p_open",
+    seed_events,
+    properties=Map([
+      ("weight", @driver.SqlValue::Int(15L)),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("note", @driver.SqlValue::Text("init")),
+    ]),
+  )
+  let link_ok_id = link_ok.id().unwrap()
+  let link_low = storage.create_relation(
+    driver,
+    "Membership",
+    "u2",
+    "p_closed",
+    seed_events,
+    properties=Map([
+      ("weight", @driver.SqlValue::Int(5L)),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("note", @driver.SqlValue::Text("low")),
+    ]),
+  )
+  let link_low_id = link_low.id().unwrap()
+
+  // --- DEF-C3-01: update_relation_by_id & update_relation directly targeting parameterized FilteredRelation ---
+  let ev_upd1 : Array[@storage.RecordMutationEvent] = []
+  let upd1 = storage.update_relation_by_id(
+    driver,
+    "OpenMembership",
+    link_ok_id,
+    Map([("note", @driver.SqlValue::Text("via_open"))]),
+    ev_upd1,
+  )
+  assert_eq(upd1.get("note"), Some(@driver.SqlValue::Text("via_open")))
+  assert_eq(filter_events_for(ev_upd1, "Membership"), [
+    (@core.MutationEventKind::Update, link_ok_id),
+  ])
+  assert_eq(filter_events_for(ev_upd1, "OpenMembership"), [
+    (@core.MutationEventKind::Update, link_ok_id),
+  ])
+  assert_eq(filter_events_for(ev_upd1, "SeniorOpenMembership"), [
+    (@core.MutationEventKind::Update, link_ok_id),
+  ])
+
+  // Nested multi-parameter FilteredRelation (SeniorOpenMembership -> OpenMembership)
+  let ev_upd2 : Array[@storage.RecordMutationEvent] = []
+  let upd2 = storage.update_relation_by_id(
+    driver,
+    "SeniorOpenMembership",
+    link_ok_id,
+    Map([("note", @driver.SqlValue::Text("via_nested"))]),
+    ev_upd2,
+  )
+  assert_eq(upd2.get("note"), Some(@driver.SqlValue::Text("via_nested")))
+
+  // Multi-parameter user_where + multi-parameter view predicate on update_relation
+  let ev_upd3 : Array[@storage.RecordMutationEvent] = []
+  let upd3 = storage.update_relation(
+    driver,
+    "OpenMembership",
+    @storage.MatchExp::And(
+      @storage.MatchExp::Eq("note", @driver.SqlValue::Text("via_nested")),
+      @storage.MatchExp::Gte("weight", @driver.SqlValue::Int(12L)),
+    ),
+    Map([("note", @driver.SqlValue::Text("via_where"))]),
+    ev_upd3,
+  )
+  assert_eq(upd3.length(), 1)
+  assert_eq(upd3[0].id(), Some(link_ok_id))
+  assert_eq(upd3[0].get("note"), Some(@driver.SqlValue::Text("via_where")))
+
+  // Non-member link must NOT be updated through FilteredRelation
+  let mut not_found_on_non_member = false
+  try {
+    let _ = storage.update_relation_by_id(
+      driver,
+      "OpenMembership",
+      link_low_id,
+      Map([("note", @driver.SqlValue::Text("must_not_apply"))]),
+      [],
+    )
+  } catch {
+    @storage.StorageError::RecordNotFound(..) => not_found_on_non_member = true
+    _ =>
+      fail(
+        "expected RecordNotFound when updating non-member via FilteredRelation",
+      )
+  }
+  assert_true(not_found_on_non_member)
+  let ev_upd_non_member : Array[@storage.RecordMutationEvent] = []
+  let upd_nm = storage.update_relation(
+    driver,
+    "OpenMembership",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(link_low_id)),
+    Map([("note", @driver.SqlValue::Text("noop"))]),
+    ev_upd_non_member,
+  )
+  assert_eq(upd_nm.length(), 0)
+  assert_eq(ev_upd_non_member.length(), 0)
+  let link_low_after = storage.find_relations(
+    driver,
+    "Membership",
+    source_id=Some("u2"),
+    target_id=Some("p_closed"),
+  )
+  assert_eq(link_low_after[0].get("note"), Some(@driver.SqlValue::Text("low")))
+
+  // --- DEF-C3-02: empty In([]) / NotIn([]) over x:1 FilteredRelation & FilteredEntity paths (zero param leak) ---
+  assert_eq(
+    rec_ids(
+      storage.find(
+        driver,
+        "User",
+        match_exp=@storage.MatchExp::In("active_team.name", []),
+      ),
+    ),
+    [],
+  )
+  assert_eq(
+    rec_ids(
+      storage.find(
+        driver,
+        "User",
+        match_exp=@storage.MatchExp::NotIn("active_team.name", []),
+      ),
+    ),
+    ["u1", "u2"],
+  )
+  // Combined with trailing parameterized conditions
+  assert_eq(
+    rec_ids(
+      storage.find(
+        driver,
+        "User",
+        match_exp=@storage.MatchExp::And(
+          @storage.MatchExp::In("active_team.name", []),
+          @storage.MatchExp::Eq("name", @driver.SqlValue::Text("Alice")),
+        ),
+      ),
+    ),
+    [],
+  )
+  assert_eq(
+    rec_ids(
+      storage.find(
+        driver,
+        "User",
+        match_exp=@storage.MatchExp::Or(
+          @storage.MatchExp::In("active_team.name", []),
+          @storage.MatchExp::Eq("name", @driver.SqlValue::Text("Alice")),
+        ),
+      ),
+    ),
+    ["u1"],
+  )
+  assert_eq(
+    rec_ids(
+      storage.find(
+        driver,
+        "User",
+        match_exp=@storage.MatchExp::And(
+          @storage.MatchExp::NotIn("active_team.name", []),
+          @storage.MatchExp::Eq("name", @driver.SqlValue::Text("Alice")),
+        ),
+      ),
+    ),
+    ["u1"],
+  )
+  assert_eq(
+    rec_ids(
+      storage.find(
+        driver,
+        "User",
+        match_exp=@storage.MatchExp::And(
+          @storage.MatchExp::Not(@storage.MatchExp::In("gold_team.name", [])),
+          @storage.MatchExp::Eq("level", @driver.SqlValue::Int(4L)),
+        ),
+      ),
+    ),
+    ["u1"],
+  )
+  // To-many FilteredRelation empty In / NotIn
+  assert_eq(
+    rec_ids(
+      storage.find(
+        driver,
+        "User",
+        match_exp=@storage.MatchExp::In("open_projects.title", []),
+      ),
+    ),
+    [],
+  )
+  assert_eq(
+    rec_ids(
+      storage.find(
+        driver,
+        "User",
+        match_exp=@storage.MatchExp::NotIn("open_projects.title", []),
+      ),
+    ),
+    ["u1"],
+  )
+  // Fail-fast unknown leaf property still rejected even when values is empty
+  let mut rejected_bad_leaf = false
+  try {
+    let _ = storage.find(
+      driver,
+      "User",
+      match_exp=@storage.MatchExp::In("active_team.nonexistent_col", []),
+    )
+  } catch {
+    @storage.StorageError::UnknownProperty(..) => rejected_bad_leaf = true
+    _ => fail("expected UnknownProperty on empty In with bad leaf")
+  }
+  assert_true(rejected_bad_leaf)
+
+  // --- DEF-C3-03: Composed FilteredEntity traversing FilteredRelation & FilteredEntity endpoints ---
+  // Raise link_low weight to 15 (p_closed is still "closed", so u2 is NOT yet in BusyUser)
+  let ev_w : Array[@storage.RecordMutationEvent] = []
+  let _ = storage.update_relation_by_id(
+    driver,
+    "Membership",
+    link_low_id,
+    Map([("weight", @driver.SqlValue::Int(15L))]),
+    ev_w,
+  )
+  assert_eq(rec_ids(storage.find(driver, "BusyUser")), ["u1"])
+  assert_eq(filter_events_for(ev_w, "BusyUser"), [])
+
+  // Update p_closed.status: "closed" -> "open" => link_low ENTERS OpenMembership AND u2 ENTERS BusyUser!
+  let ev_open_proj : Array[@storage.RecordMutationEvent] = []
+  let _ = storage.update(
+    driver,
+    "Project",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p_closed")),
+    Map([("status", @driver.SqlValue::Text("open"))]),
+    ev_open_proj,
+  )
+  assert_eq(rec_ids(storage.find(driver, "BusyUser")), ["u1", "u2"])
+  assert_eq(filter_events_for(ev_open_proj, "OpenMembership"), [
+    (@core.MutationEventKind::Create, link_low_id),
+  ])
+  assert_eq(filter_events_for(ev_open_proj, "BusyUser"), [
+    (@core.MutationEventKind::Create, "u2"),
+  ])
+
+  // Update p_closed.status: "open" -> "closed" => link_low LEAVES OpenMembership AND u2 LEAVES BusyUser!
+  let ev_close_proj : Array[@storage.RecordMutationEvent] = []
+  let _ = storage.update(
+    driver,
+    "Project",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p_closed")),
+    Map([("status", @driver.SqlValue::Text("closed"))]),
+    ev_close_proj,
+  )
+  assert_eq(rec_ids(storage.find(driver, "BusyUser")), ["u1"])
+  assert_eq(filter_events_for(ev_close_proj, "OpenMembership"), [
+    (@core.MutationEventKind::Delete, link_low_id),
+  ])
+  assert_eq(filter_events_for(ev_close_proj, "BusyUser"), [
+    (@core.MutationEventKind::Delete, "u2"),
+  ])
+
+  // FilteredEntity endpoint traversal: GoldTeamUser (via gold_team -> GoldTeam where tier = 'gold')
+  assert_eq(rec_ids(storage.find(driver, "GoldTeamUser")), ["u1"])
+  let ev_promote_team : Array[@storage.RecordMutationEvent] = []
+  let _ = storage.update(
+    driver,
+    "Team",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("tm_silver")),
+    Map([("tier", @driver.SqlValue::Text("gold"))]),
+    ev_promote_team,
+  )
+  assert_eq(rec_ids(storage.find(driver, "GoldTeamUser")), ["u1", "u2"])
+  assert_eq(filter_events_for(ev_promote_team, "GoldTeam"), [
+    (@core.MutationEventKind::Create, "tm_silver"),
+  ])
+  assert_eq(filter_events_for(ev_promote_team, "GoldTeamUser"), [
+    (@core.MutationEventKind::Create, "u2"),
+  ])
+
+  let ev_demote_team : Array[@storage.RecordMutationEvent] = []
+  let _ = storage.update(
+    driver,
+    "Team",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("tm_silver")),
+    Map([("tier", @driver.SqlValue::Text("bronze"))]),
+    ev_demote_team,
+  )
+  assert_eq(rec_ids(storage.find(driver, "GoldTeamUser")), ["u1"])
+  assert_eq(filter_events_for(ev_demote_team, "GoldTeam"), [
+    (@core.MutationEventKind::Delete, "tm_silver"),
+  ])
+  assert_eq(filter_events_for(ev_demote_team, "GoldTeamUser"), [
+    (@core.MutationEventKind::Delete, "u2"),
+  ])
+}
+
+///|
+async test "[Q03-C2-F2] DEF-C3-01/02/03 regression: FilteredRelation update_relation, empty In/NotIn on x:1 view paths, and composed view diff events on SQLite" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_f2_defects_c3_01_02_03(driver)
+  driver.close()
+}
+
+///|
+async test "[Q03-C2-F2] DEF-C3-01/02/03 regression: FilteredRelation update_relation, empty In/NotIn on x:1 view paths, and composed view diff events on PostgreSQL" {
+  @driver.with_isolated_pg_db("q03_c2_f2_def", async fn(pg) {
+    let driver : &@driver.DatabaseDriver = pg
+    verify_f2_defects_c3_01_02_03(driver)
+  })
+}

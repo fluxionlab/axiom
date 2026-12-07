@@ -904,3 +904,435 @@ async test "[Q03-C2-F3] FilteredEntity/FilteredRelation reactive Count cascade, 
     verify_f3_filtered_views_reactive_cascade(driver)
   })
 }
+
+///|
+fn build_f3_defect_c3_04_schema() -> @core.Schema raise @core.SchemaError {
+  // Reverse declaration order: views & Count consumer User declared BEFORE StateMachine producers!
+  let active_dept = @core.Entity::filtered(
+    "ActiveDept",
+    base_entity="Department",
+    match_exp=@core.BoolExp::atom(
+      "status",
+      @core.MatchOp::Eq(@json.Json::string("active")),
+    ),
+  )
+  let active_badge = @core.Entity::filtered(
+    "ActiveBadge",
+    base_entity="Badge",
+    match_exp=@core.BoolExp::atom(
+      "status",
+      @core.MatchOp::Eq(@json.Json::string("active")),
+    ),
+  )
+  let active_project = @core.Entity::filtered(
+    "ActiveProject",
+    base_entity="Project",
+    match_exp=@core.BoolExp::atom(
+      "status",
+      @core.MatchOp::Eq(@json.Json::string("active")),
+    ),
+  )
+
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+    // InlineFkHost (ManyToOne) counting FilteredEntity with match_exp = None
+    @core.Property::int(
+      "active_dept_count",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="ActiveDept",
+            property_name=Some("dept"),
+          ),
+        ),
+      ),
+    ),
+    // InlineFkHost (OneToOne) counting FilteredEntity with match_exp = None
+    @core.Property::int(
+      "active_badge_count",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="ActiveBadge",
+            property_name=Some("badge"),
+          ),
+        ),
+      ),
+    ),
+    // JoinTableLink (ManyToMany) counting FilteredEntity with match_exp = None
+    @core.Property::int(
+      "active_proj_count",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="ActiveProject",
+            property_name=Some("projects"),
+          ),
+        ),
+      ),
+    ),
+    // JoinTableLink (ManyToMany) counting FilteredEntity with additional match_exp = Some(...)
+    @core.Property::int(
+      "filtered_active_proj_count",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="ActiveProject",
+            property_name=Some("projects"),
+            match_exp=Some(
+              @core.BoolExp::atom(
+                "priority",
+                @core.MatchOp::Gte(@json.Json::number(2.0)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  ])
+
+  let make_toggle_sm = fn(
+    activate_ix : String,
+    deactivate_ix : String,
+    id_field : String,
+  ) -> @core.ComputationSpec {
+    @core.ComputationSpec::StateMachine(
+      @core.StateMachineSpec::new(
+        states=[
+          @core.StateNodeSpec::new("inactive"),
+          @core.StateNodeSpec::new("active"),
+        ],
+        initial_state="inactive",
+        transfers=[
+          @core.StateTransferSpec::new(
+            current="inactive",
+            next="active",
+            trigger_record=@core.interaction_event_entity_name,
+            target_id_path="payload." + id_field,
+            trigger_match=Some(
+              @core.BoolExp::atom(
+                "interaction_name",
+                @core.MatchOp::Eq(@json.Json::string(activate_ix)),
+              ),
+            ),
+          ),
+          @core.StateTransferSpec::new(
+            current="active",
+            next="inactive",
+            trigger_record=@core.interaction_event_entity_name,
+            target_id_path="payload." + id_field,
+            trigger_match=Some(
+              @core.BoolExp::atom(
+                "interaction_name",
+                @core.MatchOp::Eq(@json.Json::string(deactivate_ix)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    )
+  }
+
+  let department = @core.Entity::new("Department", properties=[
+    @core.Property::string("name"),
+    @core.Property::string(
+      "status",
+      computation=Some(
+        make_toggle_sm("activate_dept", "deactivate_dept", "dept_id"),
+      ),
+    ),
+  ])
+  let badge = @core.Entity::new("Badge", properties=[
+    @core.Property::string("code"),
+    @core.Property::string(
+      "status",
+      computation=Some(
+        make_toggle_sm("activate_badge", "deactivate_badge", "badge_id"),
+      ),
+    ),
+  ])
+  let project = @core.Entity::new("Project", properties=[
+    @core.Property::string("title"),
+    @core.Property::int("priority"),
+    @core.Property::string(
+      "status",
+      computation=Some(
+        make_toggle_sm("activate_project", "deactivate_project", "project_id"),
+      ),
+    ),
+  ])
+  let event_entity = @core.Entity::new(@core.interaction_event_entity_name, properties=[
+    @core.Property::string("interaction_name"),
+    @core.Property::string("user_id", nullable=true),
+    @core.Property::string("payload_json"),
+    @core.Property::timestamp("created_at"),
+  ])
+
+  let user_dept_rel = @core.Relation::new(
+    name=Some("UserDeptRel"),
+    source="User",
+    source_property="dept",
+    target="Department",
+    target_property="users",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let user_badge_rel = @core.Relation::new(
+    name=Some("UserBadgeRel"),
+    source="User",
+    source_property="badge",
+    target="Badge",
+    target_property="owner",
+    cardinality=@core.Cardinality::OneToOne,
+  )
+  let user_proj_rel = @core.Relation::new(
+    name=Some("UserProjRel"),
+    source="User",
+    source_property="projects",
+    target="Project",
+    target_property="members",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+
+  let mk_ix = fn(ix_name : String, id_field : String) -> @core.Interaction {
+    @core.Interaction::new(
+      name=ix_name,
+      action=@core.Action::new(ix_name, kind=@core.ActionKind::Update),
+      payload=Some(
+        @core.Payload::new([
+          @core.PayloadItem::new(
+            id_field,
+            @core.PayloadItemType::Scalar(@core.ScalarType::String),
+            required=true,
+          ),
+        ]),
+      ),
+    )
+  }
+
+  @core.Schema::new(
+    entities=[
+      active_dept, active_badge, active_project, user, department, badge, project,
+      event_entity,
+    ],
+    relations=[user_dept_rel, user_badge_rel, user_proj_rel],
+    interactions=[
+      mk_ix("activate_dept", "dept_id"),
+      mk_ix("deactivate_dept", "dept_id"),
+      mk_ix("activate_badge", "badge_id"),
+      mk_ix("deactivate_badge", "badge_id"),
+      mk_ix("activate_project", "project_id"),
+      mk_ix("deactivate_project", "project_id"),
+    ],
+  )
+}
+
+///|
+async fn verify_f3_defect_c3_04_count_all_bindings(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let schema = build_f3_defect_c3_04_schema()
+  let clock = @runtime.ManualClock::new(initial_ms=30000L)
+  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  @computations.register_builtin_computations_on_controller(ctrl)
+
+  ctrl.register_action("activate_dept", fn(_w, _ic) { () })
+  ctrl.register_action("deactivate_dept", fn(_w, _ic) { () })
+  ctrl.register_action("activate_badge", fn(_w, _ic) { () })
+  ctrl.register_action("deactivate_badge", fn(_w, _ic) { () })
+  ctrl.register_action("activate_project", fn(_w, _ic) { () })
+  ctrl.register_action("deactivate_project", fn(_w, _ic) { () })
+
+  // Verify schema-aware topo order puts all upstream StateMachines BEFORE downstream User.* Counts
+  let topo = ctrl.build_source_map().topo_order_ids()
+  assert_true(
+    find_index_str(topo, "Department.status") <
+    find_index_str(topo, "User.active_dept_count"),
+  )
+  assert_true(
+    find_index_str(topo, "Badge.status") <
+    find_index_str(topo, "User.active_badge_count"),
+  )
+  assert_true(
+    find_index_str(topo, "Project.status") <
+    find_index_str(topo, "User.active_proj_count"),
+  )
+  assert_true(
+    find_index_str(topo, "Project.status") <
+    find_index_str(topo, "User.filtered_active_proj_count"),
+  )
+
+  ctrl.setup()
+
+  let _ = ctrl.create_fact(
+    "Department",
+    Map([
+      ("id", @driver.SqlValue::Text("d1")),
+      ("name", @driver.SqlValue::Text("Eng")),
+    ]),
+  )
+  let _ = ctrl.create_fact(
+    "Department",
+    Map([
+      ("id", @driver.SqlValue::Text("d2")),
+      ("name", @driver.SqlValue::Text("Ops")),
+    ]),
+  )
+  let _ = ctrl.create_fact(
+    "Badge",
+    Map([
+      ("id", @driver.SqlValue::Text("b1")),
+      ("code", @driver.SqlValue::Text("GOLD")),
+    ]),
+  )
+  let _ = ctrl.create_fact(
+    "Project",
+    Map([
+      ("id", @driver.SqlValue::Text("p1")),
+      ("title", @driver.SqlValue::Text("LowPri")),
+      ("priority", @driver.SqlValue::Int(1L)),
+    ]),
+  )
+  let _ = ctrl.create_fact(
+    "Project",
+    Map([
+      ("id", @driver.SqlValue::Text("p2")),
+      ("title", @driver.SqlValue::Text("HighPri")),
+      ("priority", @driver.SqlValue::Int(3L)),
+    ]),
+  )
+
+  // Create u1 already linked to INACTIVE d1 (n:1) and b1 (1:1), then link to INACTIVE p1 (n:n)
+  let _ = ctrl.create_fact(
+    "User",
+    Map([
+      ("id", @driver.SqlValue::Text("u1")),
+      ("name", @driver.SqlValue::Text("Alice")),
+      ("dept", @driver.SqlValue::Text("d1")),
+      ("badge", @driver.SqlValue::Text("b1")),
+    ]),
+  )
+  let _ = ctrl.create_relation("UserProjRel", "u1", "p1")
+
+  let assert_u1_counts = async fn(
+    exp_dept : Int64,
+    exp_badge : Int64,
+    exp_proj : Int64,
+    exp_filt_proj : Int64,
+  ) {
+    let u = ctrl.find_one(
+      "User",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u1")),
+    )
+    let rec = u.unwrap()
+    assert_eq(
+      rec.get("active_dept_count"),
+      Some(@driver.SqlValue::Int(exp_dept)),
+    )
+    assert_eq(
+      rec.get("active_badge_count"),
+      Some(@driver.SqlValue::Int(exp_badge)),
+    )
+    assert_eq(
+      rec.get("active_proj_count"),
+      Some(@driver.SqlValue::Int(exp_proj)),
+    )
+    assert_eq(
+      rec.get("filtered_active_proj_count"),
+      Some(@driver.SqlValue::Int(exp_filt_proj)),
+    )
+  }
+
+  // All targets are inactive => all 4 counts MUST be 0 (not 1!)
+  assert_u1_counts(0L, 0L, 0L, 0L)
+
+  // Activate d1 -> InlineFkHost (ManyToOne) converges 0 -> 1 in a single transaction
+  let r1 = ctrl.dispatch(
+    "activate_dept",
+    @runtime.InteractionContext::new(
+      payload=Map([("dept_id", @driver.SqlValue::Text("d1"))]),
+    ),
+  )
+  assert_eq(r1.error, None)
+  assert_u1_counts(1L, 0L, 0L, 0L)
+
+  // Activate b1 -> InlineFkHost (OneToOne) converges 0 -> 1 in a single transaction
+  let r2 = ctrl.dispatch(
+    "activate_badge",
+    @runtime.InteractionContext::new(
+      payload=Map([("badge_id", @driver.SqlValue::Text("b1"))]),
+    ),
+  )
+  assert_eq(r2.error, None)
+  assert_u1_counts(1L, 1L, 0L, 0L)
+
+  // Activate p1 (priority=1) -> JoinTableLink (match_exp=None) converges 0 -> 1; filtered stays 0
+  let r3 = ctrl.dispatch(
+    "activate_project",
+    @runtime.InteractionContext::new(
+      payload=Map([("project_id", @driver.SqlValue::Text("p1"))]),
+    ),
+  )
+  assert_eq(r3.error, None)
+  assert_u1_counts(1L, 1L, 1L, 0L)
+
+  // Link u1 <-> inactive p2 (priority=3) => counts stay (1, 1, 1, 0)
+  let _ = ctrl.create_relation("UserProjRel", "u1", "p2")
+  assert_u1_counts(1L, 1L, 1L, 0L)
+
+  // Activate p2 -> both JoinTableLink counts converge (1 -> 2, 0 -> 1) in a single transaction
+  let r4 = ctrl.dispatch(
+    "activate_project",
+    @runtime.InteractionContext::new(
+      payload=Map([("project_id", @driver.SqlValue::Text("p2"))]),
+    ),
+  )
+  assert_eq(r4.error, None)
+  assert_u1_counts(1L, 1L, 2L, 1L)
+
+  // Rebind u1.dept: d1 (active) -> d2 (inactive) => active_dept_count drops 1 -> 0
+  let _ = ctrl.update_fact(
+    "User",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u1")),
+    Map([("dept", @driver.SqlValue::Text("d2"))]),
+  )
+  assert_u1_counts(0L, 1L, 2L, 1L)
+
+  // Deactivate b1 => active_badge_count drops 1 -> 0
+  let r5 = ctrl.dispatch(
+    "deactivate_badge",
+    @runtime.InteractionContext::new(
+      payload=Map([("badge_id", @driver.SqlValue::Text("b1"))]),
+    ),
+  )
+  assert_eq(r5.error, None)
+  assert_u1_counts(0L, 0L, 2L, 1L)
+
+  // Deactivate p2 => active_proj_count 2 -> 1, filtered_active_proj_count 1 -> 0
+  let r6 = ctrl.dispatch(
+    "deactivate_project",
+    @runtime.InteractionContext::new(
+      payload=Map([("project_id", @driver.SqlValue::Text("p2"))]),
+    ),
+  )
+  assert_eq(r6.error, None)
+  assert_u1_counts(0L, 0L, 1L, 0L)
+
+  // Unlink u1 <-> p1 => active_proj_count drops 1 -> 0
+  let _ = ctrl.delete_relation("UserProjRel", "u1", "p1")
+  assert_u1_counts(0L, 0L, 0L, 0L)
+}
+
+///|
+async test "[Q03-C2-F3] DEF-C3-04 regression: CountHandle InlineFkHost (n:1 & 1:1) and JoinTableLink (n:n) on FilteredEntity with match_exp=None and reverse order on SQLite" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_f3_defect_c3_04_count_all_bindings(driver)
+  driver.close()
+}
+
+///|
+async test "[Q03-C2-F3] DEF-C3-04 regression: CountHandle InlineFkHost (n:1 & 1:1) and JoinTableLink (n:n) on FilteredEntity with match_exp=None and reverse order on PostgreSQL" {
+  @driver.with_isolated_pg_db("q03_c2_f3_def", async fn(pg) {
+    let driver : &@driver.DatabaseDriver = pg
+    verify_f3_defect_c3_04_count_all_bindings(driver)
+  })
+}

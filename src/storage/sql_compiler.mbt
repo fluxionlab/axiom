@@ -1120,95 +1120,163 @@ fn ERStorage::compile_match_exp_with_alias(
           (sql_expr + " IS NOT NULL", na)
       }
     MatchExp::In(field, values) =>
-      match
-        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
-        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
-          self.compile_match_exp_with_alias(
-            mapping,
-            wrap_to_many_chain(segments, MatchExp::In(leaf_field, values)),
-            alias_name,
-            params,
-            next_alias,
-          )
-        ResolvedScalarPath::DirectOrToOne(
-          sql_expr~,
-          entity_name~,
-          col~,
-          next_alias=na,
-        ) => {
-          match col.logical_kind {
-            ColumnLogicalKind::Custom(type_name) =>
-              raise StorageError::InvalidQuery(
-                "custom property type '" +
-                type_name +
-                "' on " +
-                entity_name +
-                "." +
-                col.property_name +
-                " does not support match operator 'in'",
-              )
-            _ => ()
+      if values.length() == 0 {
+        // Validate path, target column, and custom-type restriction without leaking
+        // any correlated subquery view predicate parameters into caller `params`.
+        let probe_params : Array[@driver.SqlValue] = []
+        match
+          self.resolve_scalar_path(
+            mapping, field, alias_name, probe_params, next_alias,
+          ) {
+          ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+            self.compile_match_exp_with_alias(
+              mapping,
+              wrap_to_many_chain(segments, MatchExp::In(leaf_field, values)),
+              alias_name,
+              params,
+              next_alias,
+            )
+          ResolvedScalarPath::DirectOrToOne(entity_name~, col~, ..) => {
+            match col.logical_kind {
+              ColumnLogicalKind::Custom(type_name) =>
+                raise StorageError::InvalidQuery(
+                  "custom property type '" +
+                  type_name +
+                  "' on " +
+                  entity_name +
+                  "." +
+                  col.property_name +
+                  " does not support match operator 'in'",
+                )
+              _ => ()
+            }
+            ("1 = 0", next_alias)
           }
-          if values.length() == 0 {
-            return ("1 = 0", na)
-          }
-          let items : Array[String] = []
-          for v in values {
-            match v {
-              @driver.SqlValue::Null => items.push("NULL")
-              _ => {
-                params.push(normalize_value_for_column(col, v))
-                items.push(self.dialect.placeholder(params.length()))
+        }
+      } else {
+        match
+          self.resolve_scalar_path(
+            mapping, field, alias_name, params, next_alias,
+          ) {
+          ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+            self.compile_match_exp_with_alias(
+              mapping,
+              wrap_to_many_chain(segments, MatchExp::In(leaf_field, values)),
+              alias_name,
+              params,
+              next_alias,
+            )
+          ResolvedScalarPath::DirectOrToOne(
+            sql_expr~,
+            entity_name~,
+            col~,
+            next_alias=na,
+          ) => {
+            match col.logical_kind {
+              ColumnLogicalKind::Custom(type_name) =>
+                raise StorageError::InvalidQuery(
+                  "custom property type '" +
+                  type_name +
+                  "' on " +
+                  entity_name +
+                  "." +
+                  col.property_name +
+                  " does not support match operator 'in'",
+                )
+              _ => ()
+            }
+            let items : Array[String] = []
+            for v in values {
+              match v {
+                @driver.SqlValue::Null => items.push("NULL")
+                _ => {
+                  params.push(normalize_value_for_column(col, v))
+                  items.push(self.dialect.placeholder(params.length()))
+                }
               }
             }
+            (sql_expr + " IN (" + items.join(", ") + ")", na)
           }
-          (sql_expr + " IN (" + items.join(", ") + ")", na)
         }
       }
     MatchExp::NotIn(field, values) =>
-      match
-        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
-        ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
-          self.compile_match_exp_with_alias(
-            mapping,
-            wrap_to_many_chain(segments, MatchExp::NotIn(leaf_field, values)),
-            alias_name,
-            params,
-            next_alias,
-          )
-        ResolvedScalarPath::DirectOrToOne(
-          sql_expr~,
-          entity_name~,
-          col~,
-          next_alias=na,
-        ) => {
-          match col.logical_kind {
-            ColumnLogicalKind::Custom(type_name) =>
-              raise StorageError::InvalidQuery(
-                "custom property type '" +
-                type_name +
-                "' on " +
-                entity_name +
-                "." +
-                col.property_name +
-                " does not support match operator 'not in'",
-              )
-            _ => ()
+      if values.length() == 0 {
+        // Validate path, target column, and custom-type restriction without leaking
+        // any correlated subquery view predicate parameters into caller `params`.
+        let probe_params : Array[@driver.SqlValue] = []
+        match
+          self.resolve_scalar_path(
+            mapping, field, alias_name, probe_params, next_alias,
+          ) {
+          ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+            self.compile_match_exp_with_alias(
+              mapping,
+              wrap_to_many_chain(segments, MatchExp::NotIn(leaf_field, values)),
+              alias_name,
+              params,
+              next_alias,
+            )
+          ResolvedScalarPath::DirectOrToOne(entity_name~, col~, ..) => {
+            match col.logical_kind {
+              ColumnLogicalKind::Custom(type_name) =>
+                raise StorageError::InvalidQuery(
+                  "custom property type '" +
+                  type_name +
+                  "' on " +
+                  entity_name +
+                  "." +
+                  col.property_name +
+                  " does not support match operator 'not in'",
+                )
+              _ => ()
+            }
+            ("1 = 1", next_alias)
           }
-          if values.length() == 0 {
-            return ("1 = 1", na)
-          }
-          let items : Array[String] = []
-          for v in values {
-            match v {
-              @driver.SqlValue::Null => items.push("NULL")
-              _ => {
-                params.push(normalize_value_for_column(col, v))
-                items.push(self.dialect.placeholder(params.length()))
+        }
+      } else {
+        match
+          self.resolve_scalar_path(
+            mapping, field, alias_name, params, next_alias,
+          ) {
+          ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
+            self.compile_match_exp_with_alias(
+              mapping,
+              wrap_to_many_chain(segments, MatchExp::NotIn(leaf_field, values)),
+              alias_name,
+              params,
+              next_alias,
+            )
+          ResolvedScalarPath::DirectOrToOne(
+            sql_expr~,
+            entity_name~,
+            col~,
+            next_alias=na,
+          ) => {
+            match col.logical_kind {
+              ColumnLogicalKind::Custom(type_name) =>
+                raise StorageError::InvalidQuery(
+                  "custom property type '" +
+                  type_name +
+                  "' on " +
+                  entity_name +
+                  "." +
+                  col.property_name +
+                  " does not support match operator 'not in'",
+                )
+              _ => ()
+            }
+            let items : Array[String] = []
+            for v in values {
+              match v {
+                @driver.SqlValue::Null => items.push("NULL")
+                _ => {
+                  params.push(normalize_value_for_column(col, v))
+                  items.push(self.dialect.placeholder(params.length()))
+                }
               }
             }
+            (sql_expr + " NOT IN (" + items.join(", ") + ")", na)
           }
-          (sql_expr + " NOT IN (" + items.join(", ") + ")", na)
         }
       }
     MatchExp::Like(field, pattern) =>
@@ -2253,5 +2321,136 @@ fn ERStorage::build_select_sql_for_props(
     order_sql +
     limit_offset_sql +
     lock_sql
+  validate_compiled_sql(self.dialect, sql, params)
   (sql, params)
+}
+
+///|
+/// Structural SQL/parameter consistency invariant enforced across all storage SQL builders:
+/// - For SQLite (`?`): the exact count of unquoted `?` placeholders must equal `params.length()`.
+/// - For PostgreSQL (`$k`): unquoted placeholders must appear in strictly sequential order
+///   `$1, $2, ..., $N` where `N == params.length()`, preventing PostgreSQL's numbered placeholders
+///   from masking positional parameter inversions or leaked early-return parameters.
+fn validate_compiled_sql(
+  dialect : @driver.Dialect,
+  sql : String,
+  params : Array[@driver.SqlValue],
+) -> Unit raise StorageError {
+  let chars = sql.to_array()
+  let n = chars.length()
+  let mut i = 0
+  let mut in_single = false
+  let mut in_double = false
+  let mut expected_pg = 1
+  let mut sqlite_count = 0
+  while i < n {
+    let ch = chars[i]
+    if in_single {
+      if ch == '\'' {
+        if i + 1 < n && chars[i + 1] == '\'' {
+          i = i + 2
+          continue
+        }
+        in_single = false
+      }
+      i = i + 1
+      continue
+    }
+    if in_double {
+      if ch == '"' {
+        if i + 1 < n && chars[i + 1] == '"' {
+          i = i + 2
+          continue
+        }
+        in_double = false
+      }
+      i = i + 1
+      continue
+    }
+    if ch == '\'' {
+      in_single = true
+      i = i + 1
+      continue
+    }
+    if ch == '"' {
+      in_double = true
+      i = i + 1
+      continue
+    }
+    match dialect {
+      @driver.Dialect::Sqlite =>
+        if ch == '?' {
+          sqlite_count = sqlite_count + 1
+        }
+      @driver.Dialect::Postgres =>
+        if ch == '$' && i + 1 < n && chars[i + 1] >= '0' && chars[i + 1] <= '9' {
+          let mut num = 0
+          let mut j = i + 1
+          while j < n && chars[j] >= '0' && chars[j] <= '9' {
+            num = num * 10 + (chars[j].to_int() - '0'.to_int())
+            j = j + 1
+          }
+          if num != expected_pg {
+            raise StorageError::InvalidQuery(
+              "SQL placeholder order mismatch (postgres): expected $" +
+              expected_pg.to_string() +
+              ", found $" +
+              num.to_string(),
+            )
+          }
+          expected_pg = expected_pg + 1
+          i = j
+          continue
+        }
+    }
+    i = i + 1
+  }
+  match dialect {
+    @driver.Dialect::Sqlite =>
+      if sqlite_count != params.length() {
+        raise StorageError::InvalidQuery(
+          "SQL placeholder count mismatch (sqlite): expected " +
+          params.length().to_string() +
+          " params, found " +
+          sqlite_count.to_string() +
+          " placeholders",
+        )
+      }
+    @driver.Dialect::Postgres =>
+      if expected_pg - 1 != params.length() {
+        raise StorageError::InvalidQuery(
+          "SQL placeholder count mismatch (postgres): expected " +
+          params.length().to_string() +
+          " params, found " +
+          (expected_pg - 1).to_string() +
+          " placeholders",
+        )
+      }
+  }
+}
+
+///|
+async fn ERStorage::checked_query_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  sql : String,
+  params : Array[@driver.SqlValue],
+) -> Array[@driver.SqlRow] raise StorageError {
+  validate_compiled_sql(self.dialect, sql, params)
+  tx.query(sql, params) catch {
+    err => raise StorageError::Driver(err)
+  }
+}
+
+///|
+async fn ERStorage::checked_run_query(
+  self : ERStorage,
+  run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow],
+  sql : String,
+  params : Array[@driver.SqlValue],
+) -> Array[@driver.SqlRow] raise StorageError {
+  validate_compiled_sql(self.dialect, sql, params)
+  run_query(sql, params) catch {
+    err => raise lift_driver_or_storage_error(err)
+  }
 }

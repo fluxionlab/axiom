@@ -106,9 +106,7 @@ async fn ERStorage::find_relation_by_id_with_query_fn(
         " = " +
         self.dialect.placeholder(1) +
         view_clause
-      let rows = run_query(sql, params) catch {
-        err => raise lift_driver_or_storage_error(err)
-      }
+      let rows = self.checked_run_query(run_query, sql, params)
       if rows.length() == 0 {
         None
       } else {
@@ -212,12 +210,11 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
         self.dialect.quote_identifier(c.property_name)
       })
       let params : Array[@driver.SqlValue] = []
-      let (user_where, na1) = self.compile_match_exp_with_alias(
-        rel_mapping, match_exp, join_alias, params, 1,
-      )
       let src_m = self.require_entity(rel.source_entity)
       let tgt_m = self.require_entity(rel.target_entity)
-      let (rv_sql, _) = self.compile_relation_match_exp_with_aliases(
+      // Compile `rv_sql` BEFORE `user_where` to match the left-to-right SQL clause order
+      // `WHERE (rv_sql) AND (user_where)` for SQLite positional `?` and PG `$1..$N`.
+      let (rv_sql, na1) = self.compile_relation_match_exp_with_aliases(
         rel,
         src_m,
         tgt_m,
@@ -226,7 +223,10 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
         "s0",
         "v0",
         params,
-        na1,
+        1,
+      )
+      let (user_where, _) = self.compile_match_exp_with_alias(
+        rel_mapping, match_exp, join_alias, params, na1,
       )
       if patch.length() == 0 {
         return []
@@ -260,9 +260,7 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
         ") ORDER BY " +
         self.qualified_col(join_alias, "id") +
         " ASC"
-      tx.query(sel_sql, params) catch {
-        err => raise StorageError::Driver(err)
-      }
+      self.checked_query_tx(tx, sel_sql, params)
     }
     _ => {
       let all_props = rel.columns.map(fn(c) { c.property_name })
@@ -355,6 +353,7 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
       self.dialect.quote_identifier("id") +
       " = " +
       self.dialect.placeholder(params.length())
+    validate_compiled_sql(self.dialect, upd_sql, params)
     try {
       let _ = tx.execute(upd_sql, params)
     } catch {

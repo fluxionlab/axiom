@@ -12,6 +12,7 @@ priv enum CountRelationBinding {
     fk_property~ : String,
     target_entity~ : String,
     relation_name~ : String,
+    target_is_view~ : Bool,
   )
   JoinTableLink(
     relation_name~ : String,
@@ -51,22 +52,36 @@ fn resolve_count_binding(
                         spec.record_name,
                       ) ==
                       fk_target {
-                      spec.record_name
+                      if tm.get_view(spec.record_name) is Some(_) {
+                        spec.record_name
+                      } else if tm.get_view(ep.target_entity) is Some(_) {
+                        ep.target_entity
+                      } else {
+                        spec.record_name
+                      }
                     } else {
-                      fk_target
+                      ep.target_entity
                     }
+                    let target_is_view = tm.get_view(eff_target) is Some(_)
                     CountRelationBinding::InlineFkHost(
                       host_entity=fk_owner,
                       fk_property~,
                       target_entity=eff_target,
                       relation_name=ep.relation_name,
+                      target_is_view~,
                     )
                   } else {
                     let eff_child = if tm.resolve_base_entity_name(
                         spec.record_name,
                       ) ==
                       fk_owner {
-                      spec.record_name
+                      if tm.get_view(spec.record_name) is Some(_) {
+                        spec.record_name
+                      } else if tm.get_view(ep.target_entity) is Some(_) {
+                        ep.target_entity
+                      } else {
+                        spec.record_name
+                      }
                     } else {
                       fk_owner
                     }
@@ -83,12 +98,25 @@ fn resolve_count_binding(
                       spec.record_name,
                     ) ==
                     tm.resolve_base_entity_name(ep.target_entity) {
-                    spec.record_name
+                    if tm.get_view(spec.record_name) is Some(_) {
+                      spec.record_name
+                    } else if tm.get_view(ep.target_entity) is Some(_) {
+                      ep.target_entity
+                    } else {
+                      spec.record_name
+                    }
                   } else {
                     ep.target_entity
                   }
-                  let filter_on_target = spec.record_name == eff_target &&
-                    (spec.match_exp is Some(_) || spec.callback_name is Some(_))
+                  let target_is_view = tm.get_view(eff_target) is Some(_)
+                  let filter_on_target = (
+                      spec.record_name == eff_target || target_is_view
+                    ) &&
+                    (
+                      spec.match_exp is Some(_) ||
+                      spec.callback_name is Some(_) ||
+                      target_is_view
+                    )
                   CountRelationBinding::JoinTableLink(
                     relation_name=ep.relation_name,
                     direction=ep.direction,
@@ -107,12 +135,25 @@ fn resolve_count_binding(
                       spec.record_name,
                     ) ==
                     tm.resolve_base_entity_name(ep.target_entity) {
-                    spec.record_name
+                    if tm.get_view(spec.record_name) is Some(_) {
+                      spec.record_name
+                    } else if tm.get_view(ep.target_entity) is Some(_) {
+                      ep.target_entity
+                    } else {
+                      spec.record_name
+                    }
                   } else {
                     ep.target_entity
                   }
-                  let filter_on_target = spec.record_name == eff_target &&
-                    (spec.match_exp is Some(_) || spec.callback_name is Some(_))
+                  let target_is_view = tm.get_view(eff_target) is Some(_)
+                  let filter_on_target = (
+                      spec.record_name == eff_target || target_is_view
+                    ) &&
+                    (
+                      spec.match_exp is Some(_) ||
+                      spec.callback_name is Some(_) ||
+                      target_is_view
+                    )
                   CountRelationBinding::JoinTableLink(
                     relation_name=ep.relation_name,
                     direction=ep.direction,
@@ -445,11 +486,14 @@ pub impl @runtime.ComputationHandle for CountHandle with fn data_dep_sources(
       fk_property~,
       target_entity~,
       relation_name~,
+      target_is_view~,
     ) => {
       add_dep(host_entity)
       add_dep(relation_name)
       add_dep(host_entity + "." + fk_property)
-      if self.spec.match_exp is Some(_) || self.spec.callback_name is Some(_) {
+      if self.spec.match_exp is Some(_) ||
+        self.spec.callback_name is Some(_) ||
+        target_is_view {
         add_dep(target_entity)
         for fk in self.local_filter_keys {
           add_dep(target_entity + "." + fk)
@@ -612,56 +656,62 @@ pub impl @runtime.ComputationHandle for CountHandle with fn plan_incremental(
       host_entity~,
       fk_property~,
       target_entity~,
+      target_is_view~,
       ..
     ) =>
-      match self.spec.match_exp {
-        Some(_) =>
-          if event.record_name != host_entity &&
-            event.record_name != target_entity {
-            self.record_plan_skip("unrelated record")
-          } else {
-            match event.kind {
-              @core.MutationEventKind::Update if event.changed_keys.length() > 0 => {
-                let touches_host_fk = event.record_name == host_entity &&
-                  event.changed_keys.contains(fk_property)
-                let touches_target_filter = event.record_name == target_entity &&
-                  (
-                    !self.filter_is_local ||
-                    keys_intersect(event.changed_keys, self.local_filter_keys)
-                  )
-                if !touches_host_fk && !touches_target_filter {
-                  self.record_plan_skip(
-                    "update does not affect inline host fk or target filter",
-                  )
-                } else {
-                  @runtime.IncrementalPlan::FullRecompute(
-                    "inline host count with target filter",
-                  )
-                }
-              }
-              _ =>
+      if self.spec.match_exp is Some(_) || target_is_view {
+        if event.record_name != host_entity &&
+          event.record_name != target_entity {
+          self.record_plan_skip("unrelated record")
+        } else {
+          match event.kind {
+            @core.MutationEventKind::Update if event.changed_keys.length() > 0 => {
+              let touches_host_fk = event.record_name == host_entity &&
+                event.changed_keys.contains(fk_property)
+              let touches_target_filter = event.record_name == target_entity &&
+                self.spec.match_exp is Some(_) &&
+                (
+                  !self.filter_is_local ||
+                  keys_intersect(event.changed_keys, self.local_filter_keys)
+                )
+              if !touches_host_fk && !touches_target_filter {
+                self.record_plan_skip(
+                  "update does not affect inline host fk or target filter",
+                )
+              } else {
                 @runtime.IncrementalPlan::FullRecompute(
                   "inline host count with target filter",
                 )
-            }
-          }
-        None => {
-          if event.record_name != host_entity {
-            return self.record_plan_skip("unrelated record")
-          }
-          match event.kind {
-            @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
-              @runtime.IncrementalPlan::Incremental([fk_property], true)
-            @core.MutationEventKind::Update =>
-              if event.changed_keys.length() > 0 &&
-                !event.changed_keys.contains(fk_property) {
-                self.record_plan_skip("update does not affect relation fk")
-              } else {
-                @runtime.IncrementalPlan::Incremental([fk_property], true)
               }
-            @core.MutationEventKind::Any =>
-              @runtime.IncrementalPlan::FullRecompute("generic mutation event")
+            }
+            @core.MutationEventKind::Update if event.record_name ==
+              target_entity &&
+              self.spec.match_exp is None =>
+              self.record_plan_skip(
+                "target view update without extra filter does not change membership",
+              )
+            _ =>
+              @runtime.IncrementalPlan::FullRecompute(
+                "inline host count with target filter",
+              )
           }
+        }
+      } else {
+        if event.record_name != host_entity {
+          return self.record_plan_skip("unrelated record")
+        }
+        match event.kind {
+          @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
+            @runtime.IncrementalPlan::Incremental([fk_property], true)
+          @core.MutationEventKind::Update =>
+            if event.changed_keys.length() > 0 &&
+              !event.changed_keys.contains(fk_property) {
+              self.record_plan_skip("update does not affect relation fk")
+            } else {
+              @runtime.IncrementalPlan::Incremental([fk_property], true)
+            }
+          @core.MutationEventKind::Any =>
+            @runtime.IncrementalPlan::FullRecompute("generic mutation event")
         }
       }
     CountRelationBinding::JoinTableLink(
@@ -685,7 +735,11 @@ pub impl @runtime.ComputationHandle for CountHandle with fn plan_incremental(
         } else if event.record_name == target_entity {
           match event.kind {
             @core.MutationEventKind::Update =>
-              if event.changed_keys.length() > 0 &&
+              if self.spec.match_exp is None {
+                self.record_plan_skip(
+                  "target view update without extra filter does not change membership",
+                )
+              } else if event.changed_keys.length() > 0 &&
                 !keys_intersect(event.changed_keys, self.filter_keys) {
                 self.record_plan_skip(
                   "target update does not affect count filter",
@@ -1334,7 +1388,12 @@ pub impl @runtime.ComputationHandle for CountHandle with fn compute_incremental(
           )
       }
     }
-    CountRelationBinding::InlineFkHost(fk_property~, ..) => {
+    CountRelationBinding::InlineFkHost(fk_property~, target_is_view~, ..) => {
+      if target_is_view {
+        return @runtime.ComputationOutput::FullRecomputeFallback(
+          "inline host target is view",
+        )
+      }
       let has_fk = fn(rec : @storage.Record) -> Bool {
         record_field_id(rec, fk_property) is Some(_)
       }

@@ -472,9 +472,7 @@ async fn ERStorage::check_join_link_ids_match_view_in_tx(
           ") AND (" +
           view_sql +
           ")"
-        let rows = tx.query(sql, params) catch {
-          err => raise StorageError::Driver(err)
-        }
+        let rows = self.checked_query_tx(tx, sql, params)
         for row in rows {
           match row.get_at(0) {
             Some(@driver.SqlValue::Text(id)) => matched.set(id, true)
@@ -584,9 +582,7 @@ async fn ERStorage::check_inline_links_match_view_in_tx(
           ") AND (" +
           view_sql +
           ")"
-        let rows = tx.query(sql, params) catch {
-          err => raise StorageError::Driver(err)
-        }
+        let rows = self.checked_query_tx(tx, sql, params)
         for row in rows {
           match (row.get_at(0), row.get_at(1)) {
             (
@@ -608,7 +604,10 @@ async fn ERStorage::check_inline_links_match_view_in_tx(
 }
 
 ///|
-/// Reverse-queries base entity record IDs reachable along `path` from `changed_ids`.
+/// Reverse-queries physical base entity record IDs reachable along `path` from `changed_ids`
+/// by walking backwards hop-by-hop across UNFILTERED physical FK columns / join tables.
+/// Never applies intermediate FilteredRelation or FilteredEntity predicates so records about to
+/// ENTER a composed view are always captured in the pre-mutation candidate set.
 async fn ERStorage::find_affected_entity_ids_by_path_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -622,27 +621,179 @@ async fn ERStorage::find_affected_entity_ids_by_path_in_tx(
   if path.length() == 0 {
     return changed_ids.copy()
   }
-  let base_mapping = self.require_entity(base_entity_name)
-  let match_key = path.join(".") + ".id"
-  let out : Array[String] = []
-  for chunk in chunk_strings(changed_ids, 200) {
-    let id_vals = chunk.map(fn(s) { @driver.SqlValue::Text(s) })
-    let (sql, params) = self.build_select_sql_for_props(
-      base_mapping,
-      ["id"],
-      MatchExp::In(match_key, id_vals),
+  let hops : Array[
+    (EntityMapping, RelationMapping, RelationDirection, EntityMapping),
+  ] = []
+  let mut cur_ent_name = self.table_map.resolve_base_entity_name(
+    base_entity_name,
+  )
+  for seg in path {
+    let cur_m = self.require_entity(cur_ent_name)
+    let ep = self.require_relation_endpoint(cur_ent_name, seg)
+    let phys_rel_name = self.table_map.resolve_base_relation_name(
+      ep.relation_name,
     )
-    let rows = tx.query(sql, params) catch {
-      err => raise StorageError::Driver(err)
+    let phys_rel = self.require_relation(phys_rel_name)
+    let next_ent_name = self.table_map.resolve_base_entity_name(
+      ep.target_entity,
+    )
+    let next_m = self.require_entity(next_ent_name)
+    hops.push((cur_m, phys_rel, ep.direction, next_m))
+    cur_ent_name = next_ent_name
+  }
+  let mut frontier = changed_ids.copy()
+  for i = hops.length() - 1; i >= 0; i = i - 1 {
+    if frontier.length() == 0 {
+      return []
     }
-    for row in rows {
-      match row.get_at(0) {
-        Some(@driver.SqlValue::Text(id)) => append_unique_str(out, id)
-        _ => ()
+    let (cur_m, phys_rel, direction, next_m) = hops[i]
+    let next_frontier : Array[String] = []
+    match phys_rel.layout {
+      RelationLayout::InlineForeignKey(fk_column~, ..) =>
+        if is_fk_on_outer(phys_rel, direction) {
+          for chunk in chunk_strings(frontier, 200) {
+            let params : Array[@driver.SqlValue] = []
+            let ph : Array[String] = []
+            for nid in chunk {
+              params.push(@driver.SqlValue::Text(nid))
+              ph.push(self.dialect.placeholder(params.length()))
+            }
+            let sql = "SELECT " +
+              self.dialect.quote_identifier("id") +
+              " FROM " +
+              self.dialect.quote_identifier(cur_m.table_name) +
+              " WHERE " +
+              self.dialect.quote_identifier(fk_column) +
+              " IN (" +
+              ph.join(", ") +
+              ")"
+            let rows = self.checked_query_tx(tx, sql, params)
+            for row in rows {
+              match row.get_at(0) {
+                Some(@driver.SqlValue::Text(cid)) =>
+                  append_unique_str(next_frontier, cid)
+                _ => ()
+              }
+            }
+          }
+        } else {
+          for chunk in chunk_strings(frontier, 200) {
+            let params : Array[@driver.SqlValue] = []
+            let ph : Array[String] = []
+            for nid in chunk {
+              params.push(@driver.SqlValue::Text(nid))
+              ph.push(self.dialect.placeholder(params.length()))
+            }
+            let sql = "SELECT " +
+              self.dialect.quote_identifier(fk_column) +
+              " FROM " +
+              self.dialect.quote_identifier(next_m.table_name) +
+              " WHERE " +
+              self.dialect.quote_identifier("id") +
+              " IN (" +
+              ph.join(", ") +
+              ") AND " +
+              self.dialect.quote_identifier(fk_column) +
+              " IS NOT NULL"
+            let rows = self.checked_query_tx(tx, sql, params)
+            for row in rows {
+              match row.get_at(0) {
+                Some(@driver.SqlValue::Text(cid)) =>
+                  append_unique_str(next_frontier, cid)
+                _ => ()
+              }
+            }
+          }
+        }
+      RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
+        let is_sym = phys_rel.is_symmetric &&
+          phys_rel.source_entity == phys_rel.target_entity
+        if is_sym {
+          for chunk in chunk_strings(frontier, 200) {
+            let params : Array[@driver.SqlValue] = []
+            let ph1 : Array[String] = []
+            for nid in chunk {
+              params.push(@driver.SqlValue::Text(nid))
+              ph1.push(self.dialect.placeholder(params.length()))
+            }
+            let ph2 : Array[String] = []
+            for nid in chunk {
+              params.push(@driver.SqlValue::Text(nid))
+              ph2.push(self.dialect.placeholder(params.length()))
+            }
+            let frontier_set : Map[String, Bool] = Map([])
+            for nid in chunk {
+              frontier_set.set(nid, true)
+            }
+            let sql = "SELECT " +
+              self.dialect.quote_identifier(source_column) +
+              ", " +
+              self.dialect.quote_identifier(target_column) +
+              " FROM " +
+              self.dialect.quote_identifier(table_name) +
+              " WHERE " +
+              self.dialect.quote_identifier(source_column) +
+              " IN (" +
+              ph1.join(", ") +
+              ") OR " +
+              self.dialect.quote_identifier(target_column) +
+              " IN (" +
+              ph2.join(", ") +
+              ")"
+            let rows = self.checked_query_tx(tx, sql, params)
+            for row in rows {
+              match (row.get_at(0), row.get_at(1)) {
+                (
+                  Some(@driver.SqlValue::Text(s)),
+                  Some(@driver.SqlValue::Text(t)),
+                ) => {
+                  if frontier_set.contains(s) {
+                    append_unique_str(next_frontier, t)
+                  }
+                  if frontier_set.contains(t) {
+                    append_unique_str(next_frontier, s)
+                  }
+                }
+                _ => ()
+              }
+            }
+          }
+        } else {
+          let (cur_col, next_col) = match direction {
+            RelationDirection::SourceToTarget => (source_column, target_column)
+            RelationDirection::TargetToSource => (target_column, source_column)
+          }
+          for chunk in chunk_strings(frontier, 200) {
+            let params : Array[@driver.SqlValue] = []
+            let ph : Array[String] = []
+            for nid in chunk {
+              params.push(@driver.SqlValue::Text(nid))
+              ph.push(self.dialect.placeholder(params.length()))
+            }
+            let sql = "SELECT " +
+              self.dialect.quote_identifier(cur_col) +
+              " FROM " +
+              self.dialect.quote_identifier(table_name) +
+              " WHERE " +
+              self.dialect.quote_identifier(next_col) +
+              " IN (" +
+              ph.join(", ") +
+              ")"
+            let rows = self.checked_query_tx(tx, sql, params)
+            for row in rows {
+              match row.get_at(0) {
+                Some(@driver.SqlValue::Text(cid)) =>
+                  append_unique_str(next_frontier, cid)
+                _ => ()
+              }
+            }
+          }
+        }
       }
     }
+    frontier = next_frontier
   }
-  out
+  frontier
 }
 
 ///|
@@ -730,9 +881,7 @@ async fn ERStorage::find_affected_relation_links_by_path_in_tx(
           " ORDER BY " +
           self.dialect.quote_identifier("id") +
           " ASC"
-        let rows = tx.query(sql, params) catch {
-          err => raise StorageError::Driver(err)
-        }
+        let rows = self.checked_query_tx(tx, sql, params)
         for row in rows {
           let decoded = self.decode_row_to_fields(
             base_rel.column_by_property,
@@ -927,9 +1076,7 @@ async fn ERStorage::fetch_join_link_records_map_in_tx(
           ") ORDER BY " +
           self.dialect.quote_identifier("id") +
           " ASC"
-        let rows = tx.query(sql, params) catch {
-          err => raise StorageError::Driver(err)
-        }
+        let rows = self.checked_query_tx(tx, sql, params)
         for row in rows {
           let decoded = self.decode_row_to_fields(
             base_rel.column_by_property,

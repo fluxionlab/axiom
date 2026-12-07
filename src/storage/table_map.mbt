@@ -726,6 +726,18 @@ fn extract_entity_path_deps(
             let phys_rel_name = rel_base_of
               .get(ep.relation_name)
               .unwrap_or(ep.relation_name)
+            let phys_seg = match relations.get(phys_rel_name) {
+              Some(rm) =>
+                match ep.direction {
+                  RelationDirection::SourceToTarget => rm.source_property
+                  RelationDirection::TargetToSource => rm.target_property
+                }
+              None => seg
+            }
+            if phys_seg != seg {
+              add_view_dep_path(dep_paths, cur_entity, prefix, phys_seg)
+              push_unique_prop_pair(dep_properties, cur_entity, phys_seg)
+            }
             push_unique_string(dep_relations, phys_rel_name)
             register_view_trigger(
               views_by_trigger_relation, phys_rel_name, view_name,
@@ -750,7 +762,9 @@ fn extract_entity_path_deps(
                 }
               None => ()
             }
-            // If this hop traverses a FilteredRelation, also inherit its transitive deps
+            let next_prefix = prefix.copy()
+            next_prefix.push(phys_seg)
+            // If this hop traverses a FilteredRelation, inherit both its transitive deps and composed dep_paths
             match views.get(ep.relation_name) {
               Some(fr_view) => {
                 for de in fr_view.dep_entities {
@@ -766,19 +780,78 @@ fn extract_entity_path_deps(
                 for dp in fr_view.dep_properties {
                   push_unique_prop_pair(dep_properties, dp.0, dp.1)
                 }
+                let is_sym_self = fr_view.is_symmetric &&
+                  fr_view.source_entity == fr_view.target_entity
+                let (near_side, far_side) = match ep.direction {
+                  RelationDirection::SourceToTarget => ("source", "target")
+                  RelationDirection::TargetToSource => ("target", "source")
+                }
+                for sub_dp in fr_view.dep_paths {
+                  if sub_dp.path.length() > 0 {
+                    let head = sub_dp.path[0]
+                    if is_sym_self && (head == "source" || head == "target") {
+                      let composed_near = prefix.copy()
+                      let composed_far = next_prefix.copy()
+                      for k = 1; k < sub_dp.path.length(); k = k + 1 {
+                        composed_near.push(sub_dp.path[k])
+                        composed_far.push(sub_dp.path[k])
+                      }
+                      for attr in sub_dp.attributes {
+                        add_view_dep_path(
+                          dep_paths,
+                          sub_dp.entity_name,
+                          composed_near,
+                          attr,
+                        )
+                        add_view_dep_path(
+                          dep_paths,
+                          sub_dp.entity_name,
+                          composed_far,
+                          attr,
+                        )
+                      }
+                    } else if head == far_side {
+                      let composed = next_prefix.copy()
+                      for k = 1; k < sub_dp.path.length(); k = k + 1 {
+                        composed.push(sub_dp.path[k])
+                      }
+                      for attr in sub_dp.attributes {
+                        add_view_dep_path(
+                          dep_paths,
+                          sub_dp.entity_name,
+                          composed,
+                          attr,
+                        )
+                      }
+                    } else if head == near_side {
+                      let composed = prefix.copy()
+                      for k = 1; k < sub_dp.path.length(); k = k + 1 {
+                        composed.push(sub_dp.path[k])
+                      }
+                      for attr in sub_dp.attributes {
+                        add_view_dep_path(
+                          dep_paths,
+                          sub_dp.entity_name,
+                          composed,
+                          attr,
+                        )
+                      }
+                    }
+                  }
+                }
               }
               None => ()
             }
             let next_entity = entity_base_of
               .get(ep.target_entity)
               .unwrap_or(ep.target_entity)
-            prefix.push(seg)
+            prefix.push(phys_seg)
             cur_entity = next_entity
             push_unique_string(dep_entities, cur_entity)
             register_view_trigger(
               views_by_trigger_entity, cur_entity, view_name,
             )
-            // If endpoint target is a FilteredEntity, also inherit its transitive deps
+            // If endpoint target is a FilteredEntity, inherit both its transitive deps and composed dep_paths
             match views.get(ep.target_entity) {
               Some(fe_view) => {
                 for de in fe_view.dep_entities {
@@ -793,6 +866,20 @@ fn extract_entity_path_deps(
                 }
                 for dp in fe_view.dep_properties {
                   push_unique_prop_pair(dep_properties, dp.0, dp.1)
+                }
+                for sub_dp in fe_view.dep_paths {
+                  let composed = prefix.copy()
+                  for seg2 in sub_dp.path {
+                    composed.push(seg2)
+                  }
+                  for attr in sub_dp.attributes {
+                    add_view_dep_path(
+                      dep_paths,
+                      sub_dp.entity_name,
+                      composed,
+                      attr,
+                    )
+                  }
                 }
               }
               None => ()
@@ -1235,128 +1322,240 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     }
   }
 
-  // 5. Dependency extraction pass across all compiled views (in topological view_order)
-  for vname in view_order {
-    match views.get(vname) {
-      None => ()
-      Some(v) => {
-        let keys : Array[String] = []
-        collect_match_exp_keys(v.resolved_match_exp, "", keys)
-        match v.kind {
-          ViewKind::FilteredRelation => {
-            push_unique_string(v.dep_relations, v.resolved_base_name)
-            register_view_trigger(
-              views_by_trigger_relation,
-              v.resolved_base_name,
-              v.view_name,
-            )
-            match relations.get(v.resolved_base_name) {
-              Some(base_rel) => {
-                match base_rel.layout {
-                  RelationLayout::InlineForeignKey(
-                    host_entity~,
-                    fk_property~,
-                    ..
-                  ) => {
-                    push_unique_string(v.dep_entities, host_entity)
-                    push_unique_prop_pair(
-                      v.dep_properties,
-                      host_entity,
-                      fk_property,
-                    )
-                    register_view_trigger(
-                      views_by_trigger_entity,
-                      host_entity,
-                      v.view_name,
-                    )
-                  }
-                  RelationLayout::JoinTable(..) => ()
-                }
-                for key in keys {
-                  if key.has_prefix("source.") {
-                    let sub_key = key[7:].to_owned()
-                    extract_entity_path_deps(
-                      base_rel.source_entity,
-                      ["source"],
-                      sub_key,
-                      entities,
-                      relations,
-                      views,
-                      entity_base_of,
-                      rel_base_of,
-                      v.view_name,
-                      v.dep_paths,
-                      v.dep_entities,
-                      v.dep_relations,
-                      v.dep_properties,
-                      views_by_trigger_entity,
-                      views_by_trigger_relation,
-                    )
-                  } else if key.has_prefix("target.") {
-                    let sub_key = key[7:].to_owned()
-                    extract_entity_path_deps(
-                      base_rel.target_entity,
-                      ["target"],
-                      sub_key,
-                      entities,
-                      relations,
-                      views,
-                      entity_base_of,
-                      rel_base_of,
-                      v.view_name,
-                      v.dep_paths,
-                      v.dep_entities,
-                      v.dep_relations,
-                      v.dep_properties,
-                      views_by_trigger_entity,
-                      views_by_trigger_relation,
-                    )
-                  } else {
-                    add_view_dep_path(
-                      v.dep_paths,
-                      v.resolved_base_name,
-                      [],
-                      key,
-                    )
-                    push_unique_prop_pair(
-                      v.dep_properties,
-                      v.resolved_base_name,
-                      key,
-                    )
-                  }
-                }
-              }
-              None => ()
-            }
+  // 5. Dependency extraction pass across all compiled views (fixed-point loop so arbitrary
+  // composition order across FilteredEntity <-> FilteredRelation propagates all transitive dep_paths)
+  let total_view_dep_size = fn() -> Int32 {
+    let mut total = 0
+    for vname in view_order {
+      match views.get(vname) {
+        Some(v) => {
+          total = total +
+            v.dep_entities.length() +
+            v.dep_relations.length() +
+            v.dep_properties.length()
+          for dp in v.dep_paths {
+            total = total + dp.attributes.length()
           }
-          ViewKind::FilteredEntity => {
-            push_unique_string(v.dep_entities, v.resolved_base_name)
-            register_view_trigger(
-              views_by_trigger_entity,
-              v.resolved_base_name,
-              v.view_name,
-            )
-            for key in keys {
-              extract_entity_path_deps(
-                v.resolved_base_name,
-                [],
-                key,
-                entities,
-                relations,
-                views,
-                entity_base_of,
-                rel_base_of,
-                v.view_name,
-                v.dep_paths,
-                v.dep_entities,
-                v.dep_relations,
-                v.dep_properties,
-                views_by_trigger_entity,
+        }
+        None => ()
+      }
+    }
+    total
+  }
+  let mut prev_dep_size = -1
+  for _pass = 0; _pass <= view_order.length() + 1; _pass = _pass + 1 {
+    let cur_size = total_view_dep_size()
+    if cur_size == prev_dep_size {
+      break
+    }
+    prev_dep_size = cur_size
+    for vname in view_order {
+      match views.get(vname) {
+        None => ()
+        Some(v) => {
+          let keys : Array[String] = []
+          collect_match_exp_keys(v.resolved_match_exp, "", keys)
+          match v.kind {
+            ViewKind::FilteredRelation => {
+              push_unique_string(v.dep_relations, v.resolved_base_name)
+              register_view_trigger(
                 views_by_trigger_relation,
+                v.resolved_base_name,
+                v.view_name,
               )
+              match relations.get(v.resolved_base_name) {
+                Some(base_rel) => {
+                  match base_rel.layout {
+                    RelationLayout::InlineForeignKey(
+                      host_entity~,
+                      fk_property~,
+                      ..
+                    ) => {
+                      push_unique_string(v.dep_entities, host_entity)
+                      push_unique_prop_pair(
+                        v.dep_properties,
+                        host_entity,
+                        fk_property,
+                      )
+                      register_view_trigger(
+                        views_by_trigger_entity,
+                        host_entity,
+                        v.view_name,
+                      )
+                    }
+                    RelationLayout::JoinTable(..) => ()
+                  }
+                  // Also inherit deps if the relation's declared source or target is a FilteredEntity
+                  match v.source_entity {
+                    Some(se_name) =>
+                      match views.get(se_name) {
+                        Some(fe_view) => {
+                          for de in fe_view.dep_entities {
+                            push_unique_string(v.dep_entities, de)
+                            register_view_trigger(
+                              views_by_trigger_entity,
+                              de,
+                              v.view_name,
+                            )
+                          }
+                          for dr in fe_view.dep_relations {
+                            push_unique_string(v.dep_relations, dr)
+                            register_view_trigger(
+                              views_by_trigger_relation,
+                              dr,
+                              v.view_name,
+                            )
+                          }
+                          for dp in fe_view.dep_properties {
+                            push_unique_prop_pair(v.dep_properties, dp.0, dp.1)
+                          }
+                          for sub_dp in fe_view.dep_paths {
+                            let composed = ["source"]
+                            for s in sub_dp.path {
+                              composed.push(s)
+                            }
+                            for attr in sub_dp.attributes {
+                              add_view_dep_path(
+                                v.dep_paths,
+                                sub_dp.entity_name,
+                                composed,
+                                attr,
+                              )
+                            }
+                          }
+                        }
+                        None => ()
+                      }
+                    None => ()
+                  }
+                  match v.target_entity {
+                    Some(te_name) =>
+                      match views.get(te_name) {
+                        Some(fe_view) => {
+                          for de in fe_view.dep_entities {
+                            push_unique_string(v.dep_entities, de)
+                            register_view_trigger(
+                              views_by_trigger_entity,
+                              de,
+                              v.view_name,
+                            )
+                          }
+                          for dr in fe_view.dep_relations {
+                            push_unique_string(v.dep_relations, dr)
+                            register_view_trigger(
+                              views_by_trigger_relation,
+                              dr,
+                              v.view_name,
+                            )
+                          }
+                          for dp in fe_view.dep_properties {
+                            push_unique_prop_pair(v.dep_properties, dp.0, dp.1)
+                          }
+                          for sub_dp in fe_view.dep_paths {
+                            let composed = ["target"]
+                            for s in sub_dp.path {
+                              composed.push(s)
+                            }
+                            for attr in sub_dp.attributes {
+                              add_view_dep_path(
+                                v.dep_paths,
+                                sub_dp.entity_name,
+                                composed,
+                                attr,
+                              )
+                            }
+                          }
+                        }
+                        None => ()
+                      }
+                    None => ()
+                  }
+                  for key in keys {
+                    if key.has_prefix("source.") {
+                      let sub_key = key[7:].to_owned()
+                      extract_entity_path_deps(
+                        base_rel.source_entity,
+                        ["source"],
+                        sub_key,
+                        entities,
+                        relations,
+                        views,
+                        entity_base_of,
+                        rel_base_of,
+                        v.view_name,
+                        v.dep_paths,
+                        v.dep_entities,
+                        v.dep_relations,
+                        v.dep_properties,
+                        views_by_trigger_entity,
+                        views_by_trigger_relation,
+                      )
+                    } else if key.has_prefix("target.") {
+                      let sub_key = key[7:].to_owned()
+                      extract_entity_path_deps(
+                        base_rel.target_entity,
+                        ["target"],
+                        sub_key,
+                        entities,
+                        relations,
+                        views,
+                        entity_base_of,
+                        rel_base_of,
+                        v.view_name,
+                        v.dep_paths,
+                        v.dep_entities,
+                        v.dep_relations,
+                        v.dep_properties,
+                        views_by_trigger_entity,
+                        views_by_trigger_relation,
+                      )
+                    } else {
+                      add_view_dep_path(
+                        v.dep_paths,
+                        v.resolved_base_name,
+                        [],
+                        key,
+                      )
+                      push_unique_prop_pair(
+                        v.dep_properties,
+                        v.resolved_base_name,
+                        key,
+                      )
+                    }
+                  }
+                }
+                None => ()
+              }
             }
+            ViewKind::FilteredEntity => {
+              push_unique_string(v.dep_entities, v.resolved_base_name)
+              register_view_trigger(
+                views_by_trigger_entity,
+                v.resolved_base_name,
+                v.view_name,
+              )
+              for key in keys {
+                extract_entity_path_deps(
+                  v.resolved_base_name,
+                  [],
+                  key,
+                  entities,
+                  relations,
+                  views,
+                  entity_base_of,
+                  rel_base_of,
+                  v.view_name,
+                  v.dep_paths,
+                  v.dep_entities,
+                  v.dep_relations,
+                  v.dep_properties,
+                  views_by_trigger_entity,
+                  views_by_trigger_relation,
+                )
+              }
+            }
+            ViewKind::MergedEntity | ViewKind::MergedRelation => ()
           }
-          ViewKind::MergedEntity | ViewKind::MergedRelation => ()
         }
       }
     }

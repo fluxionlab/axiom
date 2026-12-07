@@ -960,9 +960,7 @@ async fn ERStorage::fetch_relation_batch(
             inner_sql +
             ")" +
             order_sql
-          let rows = run_query(sql, params) catch {
-            err => raise lift_driver_or_storage_error(err)
-          }
+          let rows = self.checked_run_query(run_query, sql, params)
           let grouped : Map[
             String,
             Array[
@@ -1336,9 +1334,7 @@ async fn ERStorage::fetch_relation_batch(
           self.dialect.quote_identifier("u0") +
           " ORDER BY " +
           outer_ob_clauses.join(", ")
-        run_query(sql, params) catch {
-          err => raise lift_driver_or_storage_error(err)
-        }
+        self.checked_run_query(run_query, sql, params)
       } else {
         let (outer_join_col, target_join_col) = match endpoint.direction {
           RelationDirection::SourceToTarget => (source_column, target_column)
@@ -1430,9 +1426,7 @@ async fn ERStorage::fetch_relation_batch(
           inner_sql +
           ")" +
           order_sql
-        run_query(sql, params) catch {
-          err => raise lift_driver_or_storage_error(err)
-        }
+        self.checked_run_query(run_query, sql, params)
       }
 
       for row in rows {
@@ -1928,6 +1922,7 @@ async fn ERStorage::update_in_tx_with_ledger(
       self.dialect.quote_identifier("id") +
       " = " +
       self.dialect.placeholder(params.length())
+    validate_compiled_sql(self.dialect, sql, params)
     try {
       let _ = tx.execute(sql, params)
     } catch {
@@ -3041,9 +3036,7 @@ async fn ERStorage::delete_relation_in_tx_with_ledger(
         " ORDER BY " +
         self.qualified_col(join_alias, "id") +
         " ASC"
-      let rows = tx.query(sel_sql, params) catch {
-        err => raise StorageError::Driver(err)
-      }
+      let rows = self.checked_query_tx(tx, sel_sql, params)
       if rows.length() == 0 {
         return []
       }
@@ -3268,9 +3261,7 @@ async fn ERStorage::find_relations_with_query_fn(
         " ORDER BY " +
         self.qualified_col(join_alias, "id") +
         " ASC"
-      let rows = run_query(sql, params) catch {
-        err => raise lift_driver_or_storage_error(err)
-      }
+      let rows = self.checked_run_query(run_query, sql, params)
       let out : Array[Record] = []
       for row in rows {
         out.push(
@@ -3367,9 +3358,7 @@ async fn ERStorage::find_relations_with_query_fn(
             " ORDER BY " +
             order_col +
             " ASC"
-          let rows = run_query(sql, params) catch {
-            err => raise lift_driver_or_storage_error(err)
-          }
+          let rows = self.checked_run_query(run_query, sql, params)
           let out : Array[Record] = []
           for row in rows {
             match (row.get_at(0), row.get_at(1)) {
