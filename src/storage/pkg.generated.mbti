@@ -14,6 +14,7 @@ import {
 pub(all) suberror StorageError {
   UnknownEntity(String)
   UnknownProperty(entity~ : String, property~ : String)
+  UnknownRelation(owner~ : String, relation~ : String)
   RecordNotFound(entity~ : String, id~ : String)
   Driver(@driver.DriverError)
   InvalidRecord(String)
@@ -26,6 +27,17 @@ pub(all) suberror StorageError {
 pub(all) enum AttributeQuery {
   All
   Fields(Array[String])
+  Tree(fields~ : Array[String], relations~ : Array[RelationQuery])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ColumnLogicalKind {
+  Text
+  Int
+  Float
+  Bool
+  Bytes
+  Json
 }
 
 #derive(Eq, @debug.Debug)
@@ -34,8 +46,12 @@ pub(all) struct ColumnMapping {
   column_name : String
   sqlite_type : String
   postgres_type : String
+  logical_kind : ColumnLogicalKind
   nullable : Bool
   is_primary_key : Bool
+  is_foreign_key : Bool
+  references_table : String?
+  default_value : @driver.SqlValue?
 }
 
 pub struct ERStorage {
@@ -44,14 +60,23 @@ pub struct ERStorage {
   dialect : @driver.Dialect
   // private fields
 }
+pub async fn ERStorage::create(Self, &@driver.DatabaseDriver, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::create_in_tx(Self, &@driver.TransactionConn, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
+pub async fn ERStorage::create_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent], properties? : Map[String, @driver.SqlValue]) -> Record raise StorageError
+pub async fn ERStorage::create_relation_in_tx(Self, &@driver.TransactionConn, String, String, String, Array[RecordMutationEvent], properties? : Map[String, @driver.SqlValue]) -> Record raise StorageError
+pub async fn ERStorage::delete(Self, &@driver.DatabaseDriver, String, MatchExp, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
+pub async fn ERStorage::delete_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
+pub async fn ERStorage::delete_relation_in_tx(Self, &@driver.TransactionConn, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_one(Self, &@driver.DatabaseDriver, String, MatchExp, query? : AttributeQuery) -> Record? raise StorageError
 pub async fn ERStorage::find_one_in_tx(Self, &@driver.TransactionConn, String, MatchExp, query? : AttributeQuery) -> Record? raise StorageError
+pub async fn ERStorage::find_relations(Self, &@driver.DatabaseDriver, String, source_id? : String?, target_id? : String?) -> Array[Record] raise StorageError
+pub async fn ERStorage::find_relations_in_tx(Self, &@driver.TransactionConn, String, source_id? : String?, target_id? : String?) -> Array[Record] raise StorageError
 pub fn ERStorage::new(@core.Schema, @driver.Dialect) -> Self
 pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver) -> Unit raise StorageError
+pub async fn ERStorage::update(Self, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::update_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 
 #derive(Eq, @debug.Debug)
@@ -60,6 +85,9 @@ pub(all) struct EntityMapping {
   table_name : String
   columns : Array[ColumnMapping]
   column_by_property : Map[String, ColumnMapping]
+  relation_endpoints : Map[String, RelationEndpoint]
+  unique_indexes : Array[(String, Array[String])]
+  fk_indexes : Array[(String, String)]
 }
 
 #derive(Eq, @debug.Debug)
@@ -70,6 +98,13 @@ pub(all) struct EntityToTableMap {
 pub fn EntityToTableMap::from_schema(@core.Schema) -> Self
 pub fn EntityToTableMap::get_entity(Self, String) -> EntityMapping?
 pub fn EntityToTableMap::get_relation(Self, String) -> RelationMapping?
+pub fn EntityToTableMap::get_relation_endpoint(Self, String, String) -> RelationEndpoint?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HydratedRelation {
+  One(RelatedRecord?)
+  Many(Array[RelatedRecord])
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MatchExp {
@@ -82,6 +117,8 @@ pub(all) enum MatchExp {
   Lte(String, @driver.SqlValue)
   IsNull(String)
   IsNotNull(String)
+  In(String, Array[@driver.SqlValue])
+  RelationMatch(String, MatchExp)
   And(MatchExp, MatchExp)
   Or(MatchExp, MatchExp)
   Not(MatchExp)
@@ -90,11 +127,15 @@ pub(all) enum MatchExp {
 #derive(Eq, @debug.Debug)
 pub(all) struct Record {
   fields : Map[String, @driver.SqlValue]
+  relations : Map[String, HydratedRelation]
 }
 pub fn Record::clone(Self) -> Self
 pub fn Record::get(Self, String) -> @driver.SqlValue?
+pub fn Record::get_related_many(Self, String) -> Array[RelatedRecord]?
+pub fn Record::get_related_one(Self, String) -> RelatedRecord?
+pub fn Record::get_relation(Self, String) -> HydratedRelation?
 pub fn Record::id(Self) -> String?
-pub fn Record::new(fields? : Map[String, @driver.SqlValue]) -> Self
+pub fn Record::new(fields? : Map[String, @driver.SqlValue], relations? : Map[String, HydratedRelation]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RecordMutationEvent {
@@ -108,8 +149,32 @@ pub(all) struct RecordMutationEvent {
 pub fn RecordMutationEvent::new(kind~ : @core.MutationEventKind, record_name~ : String, record_id~ : String, record? : Record?, old_record? : Record?, changed_keys? : Array[String]) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct RelatedRecord {
+  fields : Map[String, @driver.SqlValue]
+}
+pub fn RelatedRecord::clone(Self) -> Self
+pub fn RelatedRecord::get(Self, String) -> @driver.SqlValue?
+pub fn RelatedRecord::id(Self) -> String?
+pub fn RelatedRecord::new(fields? : Map[String, @driver.SqlValue]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RelationDirection {
+  SourceToTarget
+  TargetToSource
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RelationEndpoint {
+  relation_name : String
+  direction : RelationDirection
+  property_name : String
+  target_entity : String
+  is_to_many : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum RelationLayout {
-  InlineForeignKey(host_entity~ : String, fk_column~ : String)
+  InlineForeignKey(host_entity~ : String, fk_property~ : String, fk_column~ : String, target_entity~ : String)
   JoinTable(table_name~ : String, source_column~ : String, target_column~ : String)
 }
 
@@ -121,8 +186,19 @@ pub(all) struct RelationMapping {
   target_entity : String
   target_property : String
   cardinality : @core.Cardinality
+  is_symmetric : Bool
   layout : RelationLayout
+  columns : Array[ColumnMapping]
+  column_by_property : Map[String, ColumnMapping]
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RelationQuery {
+  property : String
+  fields : Array[String]
+  match_exp : MatchExp
+}
+pub fn RelationQuery::new(String, fields? : Array[String], match_exp? : MatchExp) -> Self
 
 // Type aliases
 
