@@ -366,3 +366,17 @@ async test "sqlite driver handles primary key conflict, invalid open path, inval
   db.rollback(tx2)
   db.close()
 }
+
+///|
+async test "SQLite enables case_sensitive_like by default and get_env reads environment variables" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let rows_upper = db.query("SELECT ('Abc' LIKE 'A%') AS m", [])
+  let rows_lower = db.query("SELECT ('Abc' LIKE 'a%') AS m", [])
+  assert_eq(rows_upper[0].get("m"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(rows_lower[0].get("m"), Some(@driver.SqlValue::Int(0L)))
+  db.close()
+
+  // get_env returns Some for PATH and None for an unset variable
+  assert_true(@driver.get_env("PATH") is Some(_))
+  assert_eq(@driver.get_env("AXIOM_DEFINITELY_UNSET_ENV_VAR_Q03"), None)
+}

@@ -88,6 +88,7 @@ pub(all) struct RelationMapping {
   target_property : String
   cardinality : @core.Cardinality
   is_symmetric : Bool
+  is_target_reliance : Bool
   layout : RelationLayout
   columns : Array[ColumnMapping]
   column_by_property : Map[String, ColumnMapping]
@@ -473,27 +474,37 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     if rel.filtered is Some(_) || rel.merged is Some(_) {
       continue
     }
-    let layout = match rel.cardinality {
-      @core.Cardinality::ManyToOne | @core.Cardinality::OneToOne =>
-        RelationLayout::InlineForeignKey(
-          host_entity=rel.source,
-          fk_property=rel.source_property,
-          fk_column="fk_" + rel.source_property + "_id",
-          target_entity=rel.target,
-        )
-      @core.Cardinality::OneToMany =>
-        RelationLayout::InlineForeignKey(
-          host_entity=rel.target,
-          fk_property=rel.target_property,
-          fk_column="fk_" + rel.target_property + "_id",
-          target_entity=rel.source,
-        )
-      @core.Cardinality::ManyToMany =>
-        RelationLayout::JoinTable(
-          table_name="rel_" + rel.name,
-          source_column="source_id",
-          target_column="target_id",
-        )
+    let use_join_table = rel.cardinality == @core.Cardinality::ManyToMany ||
+      rel.properties.length() > 0
+    let layout = if use_join_table {
+      RelationLayout::JoinTable(
+        table_name="rel_" + rel.name,
+        source_column="source_id",
+        target_column="target_id",
+      )
+    } else {
+      match rel.cardinality {
+        @core.Cardinality::ManyToOne | @core.Cardinality::OneToOne =>
+          RelationLayout::InlineForeignKey(
+            host_entity=rel.source,
+            fk_property=rel.source_property,
+            fk_column="fk_" + rel.source_property + "_id",
+            target_entity=rel.target,
+          )
+        @core.Cardinality::OneToMany =>
+          RelationLayout::InlineForeignKey(
+            host_entity=rel.target,
+            fk_property=rel.target_property,
+            fk_column="fk_" + rel.target_property + "_id",
+            target_entity=rel.source,
+          )
+        @core.Cardinality::ManyToMany =>
+          RelationLayout::JoinTable(
+            table_name="rel_" + rel.name,
+            source_column="source_id",
+            target_column="target_id",
+          )
+      }
     }
 
     let (rel_columns, rel_col_map) = match layout {
@@ -640,6 +651,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       target_property: rel.target_property,
       cardinality: rel.cardinality,
       is_symmetric: rel.is_symmetric,
+      is_target_reliance: rel.is_target_reliance,
       layout,
       columns: rel_columns,
       column_by_property: rel_col_map,

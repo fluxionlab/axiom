@@ -897,7 +897,14 @@ async fn ERStorage::hydrate_relation(
             }
           _ => []
         }
-        records[i].relations.set(rq.property, HydratedRelation::Many(list))
+        let hydrated = if endpoint.is_to_many {
+          HydratedRelation::Many(list)
+        } else if list.length() > 0 {
+          HydratedRelation::One(Some(list[0]))
+        } else {
+          HydratedRelation::One(None)
+        }
+        records[i].relations.set(rq.property, hydrated)
       }
     }
   }
@@ -1139,21 +1146,211 @@ pub async fn ERStorage::update_in_tx(
 }
 
 ///|
-async fn ERStorage::cleanup_relations_for_deleted_record(
+fn dying_record_key(entity_name : String, record_id : String) -> String {
+  entity_name + "\u0000" + record_id
+}
+
+///|
+fn chunk_strings(
+  items : Array[String],
+  chunk_size : Int32,
+) -> Array[Array[String]] {
+  let chunks : Array[Array[String]] = []
+  let mut i = 0
+  while i < items.length() {
+    let end = if i + chunk_size < items.length() {
+      i + chunk_size
+    } else {
+      items.length()
+    }
+    let chunk : Array[String] = []
+    for j = i; j < end; j = j + 1 {
+      chunk.push(items[j])
+    }
+    chunks.push(chunk)
+    i = end
+  }
+  chunks
+}
+
+///|
+/// Deletes matching records inside an active transaction, iteratively discovering and
+/// cascade-deleting multi-hop `is_target_reliance` dependents (with cycle termination and
+/// O(1) call-stack depth), cleaning up join-table links and referencing inline foreign keys,
+/// and appending relation unlink/delete events followed by dependent and root `Delete` events.
+pub async fn ERStorage::delete_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
   entity_name : String,
-  rec_id : String,
+  match_exp : MatchExp,
   events : Array[RecordMutationEvent],
-) -> Unit raise StorageError {
-  let rels : Array[RelationMapping] = []
-  self.table_map.relations.each(fn(_k, r) { rels.push(r) })
-  for rel in rels {
+) -> Array[Record] raise StorageError {
+  let _ = self.require_entity(entity_name)
+  let existing = self.find_in_tx(tx, entity_name, match_exp~)
+  if existing.length() == 0 {
+    return []
+  }
+
+  // Phase 1: Iterative BFS discovery of all records to delete via `is_target_reliance`.
+  let queue : Array[(String, String)] = []
+  let visited : Map[String, Bool] = Map([])
+  let root_ids : Array[String] = []
+  for initial_rec in existing {
+    let rec_id = match initial_rec.id() {
+      Some(id) => id
+      None =>
+        raise StorageError::InvalidRecord(
+          "stored record missing id in entity " + entity_name,
+        )
+    }
+    root_ids.push(rec_id)
+    let key = dying_record_key(entity_name, rec_id)
+    if !visited.contains(key) {
+      visited.set(key, true)
+      queue.push((entity_name, rec_id))
+    }
+  }
+
+  let reliance_by_source : Map[String, Array[RelationMapping]] = Map([])
+  for rname in self.table_map.relation_order {
+    match self.table_map.relations.get(rname) {
+      Some(rel) if rel.is_target_reliance => {
+        let bucket = match reliance_by_source.get(rel.source_entity) {
+          Some(arr) => arr
+          None => {
+            let arr : Array[RelationMapping] = []
+            reliance_by_source.set(rel.source_entity, arr)
+            arr
+          }
+        }
+        bucket.push(rel)
+      }
+      _ => ()
+    }
+  }
+
+  let ordered_targets : Array[(String, String)] = []
+  let mut head = 0
+  while head < queue.length() {
+    let (cur_entity, cur_id) = queue[head]
+    head = head + 1
+    ordered_targets.push((cur_entity, cur_id))
+    match reliance_by_source.get(cur_entity) {
+      None => ()
+      Some(rel_list) =>
+        for rel in rel_list {
+          let dependent_ids : Array[String] = []
+          match rel.layout {
+            RelationLayout::InlineForeignKey(host_entity~, fk_column~, ..) =>
+              if rel.cardinality == @core.Cardinality::OneToMany {
+                let target_mapping = self.require_entity(host_entity)
+                let q = "SELECT " +
+                  self.dialect.quote_identifier("id") +
+                  " FROM " +
+                  self.dialect.quote_identifier(target_mapping.table_name) +
+                  " WHERE " +
+                  self.dialect.quote_identifier(fk_column) +
+                  " = " +
+                  self.dialect.placeholder(1) +
+                  " ORDER BY " +
+                  self.dialect.quote_identifier("id") +
+                  " ASC"
+                let rows = tx.query(q, [@driver.SqlValue::Text(cur_id)]) catch {
+                  err => raise StorageError::Driver(err)
+                }
+                for row in rows {
+                  match row.get_at(0) {
+                    Some(@driver.SqlValue::Text(tid)) => dependent_ids.push(tid)
+                    _ => ()
+                  }
+                }
+              } else {
+                let source_mapping = self.require_entity(host_entity)
+                let q = "SELECT " +
+                  self.dialect.quote_identifier(fk_column) +
+                  " FROM " +
+                  self.dialect.quote_identifier(source_mapping.table_name) +
+                  " WHERE " +
+                  self.dialect.quote_identifier("id") +
+                  " = " +
+                  self.dialect.placeholder(1)
+                let rows = tx.query(q, [@driver.SqlValue::Text(cur_id)]) catch {
+                  err => raise StorageError::Driver(err)
+                }
+                for row in rows {
+                  match row.get_at(0) {
+                    Some(@driver.SqlValue::Text(tid)) => dependent_ids.push(tid)
+                    _ => ()
+                  }
+                }
+              }
+            RelationLayout::JoinTable(
+              table_name~,
+              source_column~,
+              target_column~,
+            ) => {
+              let q = "SELECT " +
+                self.dialect.quote_identifier(target_column) +
+                " FROM " +
+                self.dialect.quote_identifier(table_name) +
+                " WHERE " +
+                self.dialect.quote_identifier(source_column) +
+                " = " +
+                self.dialect.placeholder(1) +
+                " ORDER BY " +
+                self.dialect.quote_identifier("id") +
+                " ASC"
+              let rows = tx.query(q, [@driver.SqlValue::Text(cur_id)]) catch {
+                err => raise StorageError::Driver(err)
+              }
+              for row in rows {
+                match row.get_at(0) {
+                  Some(@driver.SqlValue::Text(tid)) => dependent_ids.push(tid)
+                  _ => ()
+                }
+              }
+            }
+          }
+          for tid in dependent_ids {
+            let tkey = dying_record_key(rel.target_entity, tid)
+            if !visited.contains(tkey) {
+              visited.set(tkey, true)
+              queue.push((rel.target_entity, tid))
+            }
+          }
+        }
+    }
+  }
+
+  let dying_ids_by_entity : Map[String, Array[String]] = Map([])
+  let dying_entity_order : Array[String] = []
+  for pair in ordered_targets {
+    let (ent, id) = pair
+    match dying_ids_by_entity.get(ent) {
+      Some(arr) => arr.push(id)
+      None => {
+        dying_ids_by_entity.set(ent, [id])
+        dying_entity_order.push(ent)
+      }
+    }
+  }
+
+  // Phase 2a: Clean up all join-table links and surviving inline FK references touching dying records.
+  // Dying-to-dying inline FKs are collected to be cleared after pre-delete snapshots are captured.
+  let dying_fk_clears : Map[String, (String, String, Array[String])] = Map([])
+  let dying_fk_clear_keys : Array[String] = []
+  let chunk_sz : Int32 = 200
+
+  for rname in self.table_map.relation_order {
+    let rel = match self.table_map.relations.get(rname) {
+      Some(r) => r
+      None => continue
+    }
     match rel.layout {
       RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
-        let touches_src = rel.source_entity == entity_name
-        let touches_tgt = rel.target_entity == entity_name
-        if !touches_src && !touches_tgt {
+        let src_ids = dying_ids_by_entity.get(rel.source_entity).unwrap_or([])
+        let tgt_ids = dying_ids_by_entity.get(rel.target_entity).unwrap_or([])
+        if src_ids.length() == 0 && tgt_ids.length() == 0 {
           continue
         }
         let select_cols = rel.columns.map(fn(c) {
@@ -1161,54 +1358,76 @@ async fn ERStorage::cleanup_relations_for_deleted_record(
           " AS " +
           self.dialect.quote_identifier(c.property_name)
         })
-        let params : Array[@driver.SqlValue] = []
-        let conds : Array[String] = []
-        if touches_src {
-          params.push(@driver.SqlValue::Text(rec_id))
-          conds.push(
-            self.dialect.quote_identifier(source_column) +
-            " = " +
-            self.dialect.placeholder(params.length()),
-          )
+        let seen_link_ids : Map[String, Bool] = Map([])
+        let to_delete_links : Array[(String, Record)] = []
+
+        let collect_links_for_col = async fn(
+          col_name : String,
+          ids : Array[String],
+        ) -> Unit raise StorageError {
+          for chunk in chunk_strings(ids, chunk_sz) {
+            let params : Array[@driver.SqlValue] = []
+            let placeholders : Array[String] = []
+            for id in chunk {
+              params.push(@driver.SqlValue::Text(id))
+              placeholders.push(self.dialect.placeholder(params.length()))
+            }
+            let sel_sql = "SELECT " +
+              select_cols.join(", ") +
+              " FROM " +
+              self.dialect.quote_identifier(table_name) +
+              " WHERE " +
+              self.dialect.quote_identifier(col_name) +
+              " IN (" +
+              placeholders.join(", ") +
+              ") ORDER BY " +
+              self.dialect.quote_identifier("id") +
+              " ASC"
+            let rows = tx.query(sel_sql, params) catch {
+              err => raise StorageError::Driver(err)
+            }
+            for row in rows {
+              let decoded = decode_row_to_fields(rel.column_by_property, row)
+              let link_rec = Record::new(fields=decoded)
+              let link_id = link_rec.id().unwrap_or("")
+              if !seen_link_ids.contains(link_id) {
+                seen_link_ids.set(link_id, true)
+                to_delete_links.push((link_id, link_rec))
+              }
+            }
+          }
         }
-        if touches_tgt {
-          params.push(@driver.SqlValue::Text(rec_id))
-          conds.push(
-            self.dialect.quote_identifier(target_column) +
-            " = " +
-            self.dialect.placeholder(params.length()),
-          )
+
+        if src_ids.length() > 0 {
+          collect_links_for_col(source_column, src_ids)
         }
-        let sel_sql = "SELECT " +
-          select_cols.join(", ") +
-          " FROM " +
-          self.dialect.quote_identifier(table_name) +
-          " WHERE " +
-          conds.join(" OR ") +
-          " ORDER BY " +
-          self.dialect.quote_identifier("id") +
-          " ASC"
-        let rows = tx.query(sel_sql, params) catch {
-          err => raise StorageError::Driver(err)
+        if tgt_ids.length() > 0 {
+          collect_links_for_col(target_column, tgt_ids)
         }
-        for row in rows {
-          let decoded = decode_row_to_fields(rel.column_by_property, row)
-          let link_rec = Record::new(fields=decoded)
-          let link_id = match link_rec.id() {
-            Some(id) => id
-            None => ""
+        to_delete_links.sort_by(fn(a, b) { a.0.compare(b.0) })
+        let all_link_ids = to_delete_links.map(fn(p) { p.0 })
+        for chunk in chunk_strings(all_link_ids, chunk_sz) {
+          let params : Array[@driver.SqlValue] = []
+          let placeholders : Array[String] = []
+          for lid in chunk {
+            params.push(@driver.SqlValue::Text(lid))
+            placeholders.push(self.dialect.placeholder(params.length()))
           }
           let del_sql = "DELETE FROM " +
             self.dialect.quote_identifier(table_name) +
             " WHERE " +
             self.dialect.quote_identifier("id") +
-            " = " +
-            self.dialect.placeholder(1)
+            " IN (" +
+            placeholders.join(", ") +
+            ")"
           try {
-            let _ = tx.execute(del_sql, [@driver.SqlValue::Text(link_id)])
+            let _ = tx.execute(del_sql, params)
           } catch {
             err => raise StorageError::Driver(err)
           }
+        }
+        for pair in to_delete_links {
+          let (link_id, link_rec) = pair
           events.push(
             RecordMutationEvent::new(
               kind=@core.MutationEventKind::Delete,
@@ -1224,77 +1443,183 @@ async fn ERStorage::cleanup_relations_for_deleted_record(
       RelationLayout::InlineForeignKey(
         host_entity~,
         fk_property~,
+        fk_column~,
         target_entity~,
-        ..
-      ) =>
-        if target_entity == entity_name {
+      ) => {
+        let tgt_ids = dying_ids_by_entity.get(target_entity).unwrap_or([])
+        if tgt_ids.length() == 0 {
+          continue
+        }
+        let host_mapping = self.require_entity(host_entity)
+        let surviving_host_ids : Array[String] = []
+        let dying_host_ids : Array[String] = []
+        let seen_hosts : Map[String, Bool] = Map([])
+        for chunk in chunk_strings(tgt_ids, chunk_sz) {
+          let params : Array[@driver.SqlValue] = []
+          let placeholders : Array[String] = []
+          for tid in chunk {
+            params.push(@driver.SqlValue::Text(tid))
+            placeholders.push(self.dialect.placeholder(params.length()))
+          }
+          let sel_sql = "SELECT " +
+            self.dialect.quote_identifier("id") +
+            " FROM " +
+            self.dialect.quote_identifier(host_mapping.table_name) +
+            " WHERE " +
+            self.dialect.quote_identifier(fk_column) +
+            " IN (" +
+            placeholders.join(", ") +
+            ") ORDER BY " +
+            self.dialect.quote_identifier("id") +
+            " ASC"
+          let rows = tx.query(sel_sql, params) catch {
+            err => raise StorageError::Driver(err)
+          }
+          for row in rows {
+            match row.get_at(0) {
+              Some(@driver.SqlValue::Text(hid)) if !seen_hosts.contains(hid) => {
+                seen_hosts.set(hid, true)
+                if visited.contains(dying_record_key(host_entity, hid)) {
+                  dying_host_ids.push(hid)
+                } else {
+                  surviving_host_ids.push(hid)
+                }
+              }
+              _ => ()
+            }
+          }
+        }
+        if surviving_host_ids.length() > 0 {
           let patch : Map[String, @driver.SqlValue] = Map([])
           patch.set(fk_property, @driver.SqlValue::Null)
-          let _ = self.update_in_tx(
-            tx,
-            host_entity,
-            MatchExp::Eq(fk_property, @driver.SqlValue::Text(rec_id)),
-            patch,
-            events,
-          )
+          for chunk in chunk_strings(surviving_host_ids, chunk_sz) {
+            let id_vals = chunk.map(fn(s) { @driver.SqlValue::Text(s) })
+            let _ = self.update_in_tx(
+              tx,
+              host_entity,
+              MatchExp::In("id", id_vals),
+              patch,
+              events,
+            )
+          }
         }
+        if dying_host_ids.length() > 0 {
+          let ck = host_mapping.table_name + "\u0000" + fk_column
+          match dying_fk_clears.get(ck) {
+            Some((_, _, arr)) =>
+              for hid in dying_host_ids {
+                append_unique_str(arr, hid)
+              }
+            None => {
+              dying_fk_clears.set(
+                ck,
+                (host_mapping.table_name, fk_column, dying_host_ids),
+              )
+              dying_fk_clear_keys.push(ck)
+            }
+          }
+        }
+      }
     }
   }
-}
 
-///|
-/// Deletes matching records inside an active transaction, consistently cleaning up
-/// join-table links and referencing inline foreign keys, and appends `Delete` (and unlink) events.
-pub async fn ERStorage::delete_in_tx(
-  self : ERStorage,
-  tx : &@driver.TransactionConn,
-  entity_name : String,
-  match_exp : MatchExp,
-  events : Array[RecordMutationEvent],
-) -> Array[Record] raise StorageError {
-  let mapping = self.require_entity(entity_name)
-  let existing = self.find_in_tx(tx, entity_name, match_exp~)
-  let deleted_snapshots : Array[Record] = []
-  for initial_rec in existing {
-    let rec_id = match initial_rec.id() {
-      Some(id) => id
-      None =>
-        raise StorageError::InvalidRecord(
-          "stored record missing id in entity " + entity_name,
+  // Phase 2b: Capture exact pre-delete snapshots of all dying records before breaking dying-to-dying FKs.
+  let snapshots : Map[String, Record] = Map([])
+  for ent in dying_entity_order {
+    let ids = dying_ids_by_entity.get(ent).unwrap_or([])
+    for chunk in chunk_strings(ids, chunk_sz) {
+      let id_vals = chunk.map(fn(s) { @driver.SqlValue::Text(s) })
+      let recs = self.find_in_tx(tx, ent, match_exp=MatchExp::In("id", id_vals))
+      for r in recs {
+        match r.id() {
+          Some(rid) => snapshots.set(dying_record_key(ent, rid), r)
+          None => ()
+        }
+      }
+    }
+  }
+
+  // Phase 2c: Silently null dying-to-dying inline FKs so physical DELETE cannot fail on FK constraints
+  // (covers 1:1 reliance where source holds FK, deep self-chains, and mutual reliance cycles).
+  for ck in dying_fk_clear_keys {
+    match dying_fk_clears.get(ck) {
+      Some((table_name, fk_column, host_ids)) =>
+        for chunk in chunk_strings(host_ids, chunk_sz) {
+          let params : Array[@driver.SqlValue] = []
+          let placeholders : Array[String] = []
+          for hid in chunk {
+            params.push(@driver.SqlValue::Text(hid))
+            placeholders.push(self.dialect.placeholder(params.length()))
+          }
+          let clear_sql = "UPDATE " +
+            self.dialect.quote_identifier(table_name) +
+            " SET " +
+            self.dialect.quote_identifier(fk_column) +
+            " = NULL WHERE " +
+            self.dialect.quote_identifier("id") +
+            " IN (" +
+            placeholders.join(", ") +
+            ")"
+          try {
+            let _ = tx.execute(clear_sql, params)
+          } catch {
+            err => raise StorageError::Driver(err)
+          }
+        }
+      None => ()
+    }
+  }
+
+  // Phase 3: Execute physical DELETEs and emit Delete events in reverse discovery order (dependents first, roots last).
+  for ent in dying_entity_order {
+    let ent_mapping = self.require_entity(ent)
+    let ids = dying_ids_by_entity.get(ent).unwrap_or([])
+    for chunk in chunk_strings(ids, chunk_sz) {
+      let params : Array[@driver.SqlValue] = []
+      let placeholders : Array[String] = []
+      for id in chunk {
+        params.push(@driver.SqlValue::Text(id))
+        placeholders.push(self.dialect.placeholder(params.length()))
+      }
+      let del_sql = "DELETE FROM " +
+        self.dialect.quote_identifier(ent_mapping.table_name) +
+        " WHERE " +
+        self.dialect.quote_identifier("id") +
+        " IN (" +
+        placeholders.join(", ") +
+        ")"
+      try {
+        let _ = tx.execute(del_sql, params)
+      } catch {
+        err => raise StorageError::Driver(err)
+      }
+    }
+  }
+
+  for i = ordered_targets.length() - 1; i >= 0; i = i - 1 {
+    let (dying_ent, dying_id) = ordered_targets[i]
+    match snapshots.get(dying_record_key(dying_ent, dying_id)) {
+      Some(snap) =>
+        events.push(
+          RecordMutationEvent::new(
+            kind=@core.MutationEventKind::Delete,
+            record_name=dying_ent,
+            record_id=dying_id,
+            record=None,
+            old_record=Some(snap.clone()),
+            changed_keys=[],
+          ),
         )
+      None => ()
     }
-    self.cleanup_relations_for_deleted_record(tx, entity_name, rec_id, events)
-    let snapshot_rec = match
-      self.find_one_in_tx(
-        tx,
-        entity_name,
-        MatchExp::Eq("id", @driver.SqlValue::Text(rec_id)),
-      ) {
-      Some(fresh) => fresh
-      None => continue
+  }
+
+  let deleted_snapshots : Array[Record] = []
+  for rid in root_ids {
+    match snapshots.get(dying_record_key(entity_name, rid)) {
+      Some(snap) => deleted_snapshots.push(snap)
+      None => ()
     }
-    let sql = "DELETE FROM " +
-      self.dialect.quote_identifier(mapping.table_name) +
-      " WHERE " +
-      self.dialect.quote_identifier("id") +
-      " = " +
-      self.dialect.placeholder(1)
-    try {
-      let _ = tx.execute(sql, [@driver.SqlValue::Text(rec_id)])
-    } catch {
-      err => raise StorageError::Driver(err)
-    }
-    events.push(
-      RecordMutationEvent::new(
-        kind=@core.MutationEventKind::Delete,
-        record_name=entity_name,
-        record_id=rec_id,
-        record=None,
-        old_record=Some(snapshot_rec.clone()),
-        changed_keys=[],
-      ),
-    )
-    deleted_snapshots.push(snapshot_rec)
   }
   deleted_snapshots
 }
@@ -1341,7 +1666,7 @@ pub async fn ERStorage::create_relation_in_tx(
       }
       updated[0]
     }
-    RelationLayout::JoinTable(table_name~, ..) => {
+    RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
       let supplied_keys : Array[String] = []
       properties.each(fn(k, _v) { supplied_keys.push(k) })
       for k in supplied_keys {
@@ -1355,6 +1680,50 @@ pub async fn ERStorage::create_relation_in_tx(
         }
         if !rel.column_by_property.contains(k) {
           raise StorageError::UnknownProperty(entity=relation_name, property=k)
+        }
+      }
+      if rel.is_symmetric && rel.source_entity == rel.target_entity {
+        let dup_sql = "SELECT " +
+          self.dialect.quote_identifier("id") +
+          " FROM " +
+          self.dialect.quote_identifier(table_name) +
+          " WHERE (" +
+          self.dialect.quote_identifier(source_column) +
+          " = " +
+          self.dialect.placeholder(1) +
+          " AND " +
+          self.dialect.quote_identifier(target_column) +
+          " = " +
+          self.dialect.placeholder(2) +
+          ") OR (" +
+          self.dialect.quote_identifier(source_column) +
+          " = " +
+          self.dialect.placeholder(3) +
+          " AND " +
+          self.dialect.quote_identifier(target_column) +
+          " = " +
+          self.dialect.placeholder(4) +
+          ") LIMIT 1"
+        let dup_rows = tx.query(dup_sql, [
+          @driver.SqlValue::Text(source_id),
+          @driver.SqlValue::Text(target_id),
+          @driver.SqlValue::Text(target_id),
+          @driver.SqlValue::Text(source_id),
+        ]) catch {
+          err => raise StorageError::Driver(err)
+        }
+        if dup_rows.length() > 0 {
+          raise StorageError::Driver(
+            @driver.DriverError::UniqueViolation(
+              constraint=Some("uq_sym_" + table_name),
+              message="duplicate symmetric relation link between '" +
+                source_id +
+                "' and '" +
+                target_id +
+                "' in " +
+                relation_name,
+            ),
+          )
         }
       }
       let link_id = self.allocate_id_in_tx(tx)
@@ -1567,33 +1936,98 @@ async fn ERStorage::find_relations_with_query_fn(
         self.dialect.quote_identifier(c.property_name)
       })
       let params : Array[@driver.SqlValue] = []
-      let conds : Array[String] = []
-      match source_id {
-        Some(sid) => {
-          params.push(@driver.SqlValue::Text(sid))
-          conds.push(
+      let is_sym_self = rel.is_symmetric &&
+        rel.source_entity == rel.target_entity
+      let where_sql = if is_sym_self {
+        match (source_id, target_id) {
+          (Some(sid), Some(tid)) => {
+            params.push(@driver.SqlValue::Text(sid))
+            let p1 = self.dialect.placeholder(params.length())
+            params.push(@driver.SqlValue::Text(tid))
+            let p2 = self.dialect.placeholder(params.length())
+            params.push(@driver.SqlValue::Text(tid))
+            let p3 = self.dialect.placeholder(params.length())
+            params.push(@driver.SqlValue::Text(sid))
+            let p4 = self.dialect.placeholder(params.length())
+            "(" +
             self.dialect.quote_identifier(source_column) +
             " = " +
-            self.dialect.placeholder(params.length()),
-          )
-        }
-        None => ()
-      }
-      match target_id {
-        Some(tid) => {
-          params.push(@driver.SqlValue::Text(tid))
-          conds.push(
+            p1 +
+            " AND " +
             self.dialect.quote_identifier(target_column) +
             " = " +
-            self.dialect.placeholder(params.length()),
-          )
+            p2 +
+            ") OR (" +
+            self.dialect.quote_identifier(source_column) +
+            " = " +
+            p3 +
+            " AND " +
+            self.dialect.quote_identifier(target_column) +
+            " = " +
+            p4 +
+            ")"
+          }
+          (Some(sid), None) => {
+            params.push(@driver.SqlValue::Text(sid))
+            let p1 = self.dialect.placeholder(params.length())
+            params.push(@driver.SqlValue::Text(sid))
+            let p2 = self.dialect.placeholder(params.length())
+            "(" +
+            self.dialect.quote_identifier(source_column) +
+            " = " +
+            p1 +
+            " OR " +
+            self.dialect.quote_identifier(target_column) +
+            " = " +
+            p2 +
+            ")"
+          }
+          (None, Some(tid)) => {
+            params.push(@driver.SqlValue::Text(tid))
+            let p1 = self.dialect.placeholder(params.length())
+            params.push(@driver.SqlValue::Text(tid))
+            let p2 = self.dialect.placeholder(params.length())
+            "(" +
+            self.dialect.quote_identifier(target_column) +
+            " = " +
+            p1 +
+            " OR " +
+            self.dialect.quote_identifier(source_column) +
+            " = " +
+            p2 +
+            ")"
+          }
+          (None, None) => "1 = 1"
         }
-        None => ()
-      }
-      let where_sql = if conds.length() == 0 {
-        "1 = 1"
       } else {
-        conds.join(" AND ")
+        let conds : Array[String] = []
+        match source_id {
+          Some(sid) => {
+            params.push(@driver.SqlValue::Text(sid))
+            conds.push(
+              self.dialect.quote_identifier(source_column) +
+              " = " +
+              self.dialect.placeholder(params.length()),
+            )
+          }
+          None => ()
+        }
+        match target_id {
+          Some(tid) => {
+            params.push(@driver.SqlValue::Text(tid))
+            conds.push(
+              self.dialect.quote_identifier(target_column) +
+              " = " +
+              self.dialect.placeholder(params.length()),
+            )
+          }
+          None => ()
+        }
+        if conds.length() == 0 {
+          "1 = 1"
+        } else {
+          conds.join(" AND ")
+        }
       }
       let sql = "SELECT " +
         select_cols.join(", ") +

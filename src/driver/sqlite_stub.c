@@ -215,6 +215,7 @@ axiom_sqlite_db_t *axiom_sqlite_open(moonbit_bytes_t path_utf8) {
   g_sqlite_api.extended_result_codes(db, 1);
   g_sqlite_api.busy_timeout(db, 5000);
   g_sqlite_api.exec(db, "PRAGMA foreign_keys = ON;", NULL, NULL, NULL);
+  g_sqlite_api.exec(db, "PRAGMA case_sensitive_like = ON;", NULL, NULL, NULL);
   h->db = db;
   return h;
 }

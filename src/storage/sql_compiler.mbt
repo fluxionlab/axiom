@@ -306,22 +306,42 @@ fn ERStorage::compile_join_table_sql(
         " (" +
         parts.join(", ") +
         ")"
+      let src_unique = rel.cardinality == @core.Cardinality::OneToOne ||
+        rel.cardinality == @core.Cardinality::ManyToOne
+      let tgt_unique = rel.cardinality == @core.Cardinality::OneToOne ||
+        rel.cardinality == @core.Cardinality::OneToMany
       let src_idx_name = self.schema_dialect.bounded_index_name(
-        "idx",
-        "idx_" + table_name + "_source",
+        if src_unique {
+          "uq"
+        } else {
+          "idx"
+        },
+        (if src_unique { "uq_" } else { "idx_" }) + table_name + "_source",
       )
       let tgt_idx_name = self.schema_dialect.bounded_index_name(
-        "idx",
-        "idx_" + table_name + "_target",
+        if tgt_unique {
+          "uq"
+        } else {
+          "idx"
+        },
+        (if tgt_unique { "uq_" } else { "idx_" }) + table_name + "_target",
       )
-      let idx_src = "CREATE INDEX IF NOT EXISTS " +
+      let idx_src = (if src_unique {
+          "CREATE UNIQUE INDEX IF NOT EXISTS "
+        } else {
+          "CREATE INDEX IF NOT EXISTS "
+        }) +
         self.dialect.quote_identifier(src_idx_name) +
         " ON " +
         qtable +
         " (" +
         self.dialect.quote_identifier(source_column) +
         ")"
-      let idx_tgt = "CREATE INDEX IF NOT EXISTS " +
+      let idx_tgt = (if tgt_unique {
+          "CREATE UNIQUE INDEX IF NOT EXISTS "
+        } else {
+          "CREATE INDEX IF NOT EXISTS "
+        }) +
         self.dialect.quote_identifier(tgt_idx_name) +
         " ON " +
         qtable +
@@ -329,6 +349,37 @@ fn ERStorage::compile_join_table_sql(
         self.dialect.quote_identifier(target_column) +
         ")"
       let out : Array[String] = [create_sql, idx_src, idx_tgt]
+      if rel.is_symmetric && rel.source_entity == rel.target_entity {
+        let sym_idx_name = self.schema_dialect.bounded_index_name(
+          "uq_sym",
+          "uq_sym_" + table_name,
+        )
+        let qsrc = self.dialect.quote_identifier(source_column)
+        let qtgt = self.dialect.quote_identifier(target_column)
+        let sym_expr = match self.dialect {
+          @driver.Dialect::Sqlite =>
+            "min(" + qsrc + ", " + qtgt + "), max(" + qsrc + ", " + qtgt + ")"
+          @driver.Dialect::Postgres =>
+            "LEAST(" +
+            qsrc +
+            ", " +
+            qtgt +
+            "), GREATEST(" +
+            qsrc +
+            ", " +
+            qtgt +
+            ")"
+        }
+        out.push(
+          "CREATE UNIQUE INDEX IF NOT EXISTS " +
+          self.dialect.quote_identifier(sym_idx_name) +
+          " ON " +
+          qtable +
+          " (" +
+          sym_expr +
+          ")",
+        )
+      }
       for mc in rel.managed_constraints {
         if mc.object_type == ManagedConstraintObjectType::Index {
           out.push(

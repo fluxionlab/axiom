@@ -21,6 +21,7 @@ extern "js" fn js_sqlite_open(path : String) -> JsSqliteHandle =
   #|   try {
   #|     const db = new DatabaseSync(path);
   #|     db.exec("PRAGMA foreign_keys = ON;");
+  #|     db.exec("PRAGMA case_sensitive_like = ON;");
   #|     db.exec("PRAGMA busy_timeout = 5000;");
   #|     return { db, closed: false, errCode: 0, errMsg: "" };
   #|   } catch (e) {

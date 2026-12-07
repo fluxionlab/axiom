@@ -214,3 +214,94 @@ pub(all) enum AttributeQuery {
   Fields(Array[String])
   Tree(fields~ : Array[String], relations~ : Array[RelationQuery])
 }
+
+///|
+/// Specifies how a single relation endpoint is bound, created, rebound, or unlinked
+/// during `create_with_relations*` or `update_with_relations*`.
+#derive(Eq, Debug)
+pub(all) enum RelationWriteOp {
+  LinkId(id~ : String, properties~ : Map[String, @driver.SqlValue])
+  LinkManyIds(Array[(String, Map[String, @driver.SqlValue])])
+  CreateNested(node_index~ : Int32, properties~ : Map[String, @driver.SqlValue])
+  CreateNestedMany(Array[(Int32, Map[String, @driver.SqlValue])])
+  Unlink
+}
+
+///|
+pub fn RelationWriteOp::link(
+  id : String,
+  properties~ : Map[String, @driver.SqlValue] = Map([]),
+) -> RelationWriteOp {
+  RelationWriteOp::LinkId(id~, properties~)
+}
+
+///|
+pub fn RelationWriteOp::link_many(ids : Array[String]) -> RelationWriteOp {
+  RelationWriteOp::LinkManyIds(ids.map(fn(id) { (id, Map([])) }))
+}
+
+///|
+pub fn RelationWriteOp::link_many_with_props(
+  entries : Array[(String, Map[String, @driver.SqlValue])],
+) -> RelationWriteOp {
+  RelationWriteOp::LinkManyIds(entries)
+}
+
+///|
+pub fn RelationWriteOp::create_nested(
+  node_index : Int32,
+  properties~ : Map[String, @driver.SqlValue] = Map([]),
+) -> RelationWriteOp {
+  RelationWriteOp::CreateNested(node_index~, properties~)
+}
+
+///|
+pub fn RelationWriteOp::create_nested_many(
+  entries : Array[(Int32, Map[String, @driver.SqlValue])],
+) -> RelationWriteOp {
+  RelationWriteOp::CreateNestedMany(entries)
+}
+
+///|
+/// A single node in an acyclic Arena-encoded nested entity write tree.
+#derive(Eq, Debug)
+pub(all) struct NestedWriteNode {
+  fields : Map[String, @driver.SqlValue]
+  relations : Map[String, RelationWriteOp]
+}
+
+///|
+pub fn NestedWriteNode::new(
+  fields~ : Map[String, @driver.SqlValue] = Map([]),
+  relations~ : Map[String, RelationWriteOp] = Map([]),
+) -> NestedWriteNode {
+  { fields, relations, }
+}
+
+///|
+/// Acyclic Arena representation of an entity create/update payload with arbitrary-depth nested relations.
+#derive(Eq, Debug)
+pub(all) struct WriteWithRelations {
+  fields : Map[String, @driver.SqlValue]
+  relations : Map[String, RelationWriteOp]
+  nested_nodes : Array[NestedWriteNode]
+}
+
+///|
+pub fn WriteWithRelations::new(
+  fields~ : Map[String, @driver.SqlValue] = Map([]),
+  relations~ : Map[String, RelationWriteOp] = Map([]),
+  nested_nodes~ : Array[NestedWriteNode] = [],
+) -> WriteWithRelations {
+  { fields, relations, nested_nodes, }
+}
+
+///|
+pub fn WriteWithRelations::add_nested(
+  self : WriteWithRelations,
+  node : NestedWriteNode,
+) -> Int32 {
+  let idx = self.nested_nodes.length()
+  self.nested_nodes.push(node)
+  idx
+}

@@ -10,6 +10,8 @@ pub fn classify_postgres_error(String?, String?, String?, String) -> DriverError
 
 pub fn current_time_ms() -> Int64
 
+pub fn get_env(String) -> String?
+
 pub fn open_postgres_placeholder(String) -> &DatabaseDriver raise DriverError
 
 pub fn test_pg_base_url() -> String raise DriverError

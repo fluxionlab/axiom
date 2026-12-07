@@ -119,6 +119,8 @@ pub async fn ERStorage::create(Self, &@driver.DatabaseDriver, String, Map[String
 pub async fn ERStorage::create_in_tx(Self, &@driver.TransactionConn, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::create_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent], properties? : Map[String, @driver.SqlValue]) -> Record raise StorageError
 pub async fn ERStorage::create_relation_in_tx(Self, &@driver.TransactionConn, String, String, String, Array[RecordMutationEvent], properties? : Map[String, @driver.SqlValue]) -> Record raise StorageError
+pub async fn ERStorage::create_with_relations(Self, &@driver.DatabaseDriver, String, WriteWithRelations, Array[RecordMutationEvent]) -> Record raise StorageError
+pub async fn ERStorage::create_with_relations_in_tx(Self, &@driver.TransactionConn, String, WriteWithRelations, Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::delete(Self, &@driver.DatabaseDriver, String, MatchExp, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
@@ -128,6 +130,8 @@ pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? :
 pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, for_update? : Bool) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_one(Self, &@driver.DatabaseDriver, String, MatchExp, query? : AttributeQuery) -> Record? raise StorageError
 pub async fn ERStorage::find_one_in_tx(Self, &@driver.TransactionConn, String, MatchExp, query? : AttributeQuery, for_update? : Bool) -> Record? raise StorageError
+pub async fn ERStorage::find_relation_by_id(Self, &@driver.DatabaseDriver, String, String) -> Record? raise StorageError
+pub async fn ERStorage::find_relation_by_id_in_tx(Self, &@driver.TransactionConn, String, String) -> Record? raise StorageError
 pub async fn ERStorage::find_relations(Self, &@driver.DatabaseDriver, String, source_id? : String?, target_id? : String?) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_relations_in_tx(Self, &@driver.TransactionConn, String, source_id? : String?, target_id? : String?) -> Array[Record] raise StorageError
 pub async fn ERStorage::finish_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, String?, String?, Int64) -> Bool raise StorageError
@@ -140,6 +144,12 @@ pub async fn ERStorage::set_global_value_in_tx(Self, &@driver.TransactionConn, S
 pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver) -> Unit raise StorageError
 pub async fn ERStorage::update(Self, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::update_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Array[Record] raise StorageError
+pub async fn ERStorage::update_relation(Self, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Array[Record] raise StorageError
+pub async fn ERStorage::update_relation_by_id(Self, &@driver.DatabaseDriver, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
+pub async fn ERStorage::update_relation_by_id_in_tx(Self, &@driver.TransactionConn, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
+pub async fn ERStorage::update_relation_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Array[Record] raise StorageError
+pub async fn ERStorage::update_with_relations(Self, &@driver.DatabaseDriver, String, MatchExp, WriteWithRelations, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
+pub async fn ERStorage::update_with_relations_in_tx(Self, &@driver.TransactionConn, String, MatchExp, WriteWithRelations, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct EntityMapping {
@@ -228,6 +238,13 @@ pub(all) enum MatchExp {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct NestedWriteNode {
+  fields : Map[String, @driver.SqlValue]
+  relations : Map[String, RelationWriteOp]
+}
+pub fn NestedWriteNode::new(fields? : Map[String, @driver.SqlValue], relations? : Map[String, RelationWriteOp]) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Record {
   fields : Map[String, @driver.SqlValue]
   relations : Map[String, HydratedRelation]
@@ -290,6 +307,7 @@ pub(all) struct RelationMapping {
   target_property : String
   cardinality : @core.Cardinality
   is_symmetric : Bool
+  is_target_reliance : Bool
   layout : RelationLayout
   columns : Array[ColumnMapping]
   column_by_property : Map[String, ColumnMapping]
@@ -303,6 +321,20 @@ pub(all) struct RelationQuery {
   match_exp : MatchExp
 }
 pub fn RelationQuery::new(String, fields? : Array[String], match_exp? : MatchExp) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RelationWriteOp {
+  LinkId(id~ : String, properties~ : Map[String, @driver.SqlValue])
+  LinkManyIds(Array[(String, Map[String, @driver.SqlValue])])
+  CreateNested(node_index~ : Int32, properties~ : Map[String, @driver.SqlValue])
+  CreateNestedMany(Array[(Int32, Map[String, @driver.SqlValue])])
+  Unlink
+}
+pub fn RelationWriteOp::create_nested(Int32, properties? : Map[String, @driver.SqlValue]) -> Self
+pub fn RelationWriteOp::create_nested_many(Array[(Int32, Map[String, @driver.SqlValue])]) -> Self
+pub fn RelationWriteOp::link(String, properties? : Map[String, @driver.SqlValue]) -> Self
+pub fn RelationWriteOp::link_many(Array[String]) -> Self
+pub fn RelationWriteOp::link_many_with_props(Array[(String, Map[String, @driver.SqlValue])]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SchemaDialect {
@@ -321,6 +353,15 @@ pub fn SchemaDialect::postgres() -> Self
 pub fn SchemaDialect::quote_identifier(Self, String) -> String
 pub fn SchemaDialect::sqlite() -> Self
 pub fn SchemaDialect::validate_identifier_length(Self, String, String) -> Unit raise StorageError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WriteWithRelations {
+  fields : Map[String, @driver.SqlValue]
+  relations : Map[String, RelationWriteOp]
+  nested_nodes : Array[NestedWriteNode]
+}
+pub fn WriteWithRelations::add_nested(Self, NestedWriteNode) -> Int32
+pub fn WriteWithRelations::new(fields? : Map[String, @driver.SqlValue], relations? : Map[String, RelationWriteOp], nested_nodes? : Array[NestedWriteNode]) -> Self
 
 // Type aliases
 
