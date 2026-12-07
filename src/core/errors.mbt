@@ -49,6 +49,23 @@ pub fn is_valid_identifier(name : String) -> Bool {
 }
 
 ///|
+/// Checks whether `name` is either a valid SQL-safe identifier (`ident`) or a
+/// single-colon namespaced identifier (`ident:ident`, e.g. `<activityName>:<interactionName>`).
+pub fn is_valid_namespaced_identifier(name : String) -> Bool {
+  if !name.contains(":") {
+    return is_valid_identifier(name)
+  }
+  let parts : Array[String] = []
+  for seg in name.split(":") {
+    parts.push(seg.to_owned())
+  }
+  if parts.length() != 2 {
+    return false
+  }
+  is_valid_identifier(parts[0]) && is_valid_identifier(parts[1])
+}
+
+///|
 /// Checks whether `path` is a dot-separated sequence of valid identifiers (e.g. `payload.postId`).
 pub fn is_valid_dotted_path(path : String) -> Bool {
   if path.length() == 0 {
@@ -73,6 +90,20 @@ fn assert_valid_identifier(
       kind~,
       name~,
       detail="identifier must match [A-Za-z_][A-Za-z0-9_]*",
+    )
+  }
+}
+
+///|
+fn assert_valid_namespaced_identifier(
+  kind : String,
+  name : String,
+) -> Unit raise SchemaError {
+  if !is_valid_namespaced_identifier(name) {
+    raise SchemaError::InvalidIdentifier(
+      kind~,
+      name~,
+      detail="identifier must match [A-Za-z_][A-Za-z0-9_]* or <namespace>:<name>",
     )
   }
 }

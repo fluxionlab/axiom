@@ -60,8 +60,8 @@ fn dep_matches_producer(
       if dep == e + "." + p || dep == "property:" + e + "." + p {
         return true
       }
-      if dep == e || dep == "entity:" + e {
-        // Avoid false cycles between sibling properties mounted on the same entity
+      if dep == e || dep == "entity:" + e || dep == "relation:" + e {
+        // Avoid false cycles between sibling properties mounted on the same entity/relation
         // unless one explicitly depends on the other's dotted property key.
         match consumer.target {
           ComputationTarget::Property(entity=ce, ..) => ce != e
@@ -113,6 +113,41 @@ fn view_dep_matches_producer(
   table_map : @storage.EntityToTableMap,
 ) -> Bool {
   let (rec_name, prop_opt) = extract_dep_record_and_prop(dep)
+  // Handle top-level physical MergedEntity / MergedRelation whose concrete inputs produce rows
+  let ent_members = table_map.merged_entity_member_names(rec_name)
+  if ent_members.length() > 0 {
+    match producer.target {
+      ComputationTarget::Entity(pe) =>
+        if pe == rec_name || ent_members.contains(pe) {
+          return true
+        }
+      ComputationTarget::Property(entity=pe, property=pp) =>
+        if pe == rec_name || ent_members.contains(pe) {
+          match prop_opt {
+            Some(cp) => if pp == cp { return true }
+            None => ()
+          }
+        }
+      _ => ()
+    }
+  }
+  let rel_members = table_map.merged_relation_member_names(rec_name)
+  if rel_members.length() > 0 {
+    match producer.target {
+      ComputationTarget::Relation(pr) =>
+        if pr == rec_name || rel_members.contains(pr) {
+          return true
+        }
+      ComputationTarget::Property(entity=pr, property=pp) =>
+        if pr == rec_name || rel_members.contains(pr) {
+          match prop_opt {
+            Some(cp) => if pp == cp { return true }
+            None => ()
+          }
+        }
+      _ => ()
+    }
+  }
   let view = match table_map.get_view(rec_name) {
     Some(v) => v
     None => return false
@@ -122,14 +157,31 @@ fn view_dep_matches_producer(
     Some((dep_entities, dep_relations, dep_properties)) =>
       match producer.target {
         ComputationTarget::Global(_) => false
-        ComputationTarget::Entity(pe) => dep_entities.contains(pe)
-        ComputationTarget::Relation(pr) => dep_relations.contains(pr)
+        ComputationTarget::Entity(pe) => {
+          let pe_base = table_map.resolve_base_entity_name(pe)
+          dep_entities.contains(pe) || dep_entities.contains(pe_base)
+        }
+        ComputationTarget::Relation(pr) => {
+          let pr_base = table_map.resolve_base_relation_name(pr)
+          dep_relations.contains(pr) || dep_relations.contains(pr_base)
+        }
         ComputationTarget::Property(entity=pe, property=pp) => {
-          if dep_properties.contains((pe, pp)) {
+          let pe_base = if table_map.is_relation_or_relation_view(pe) {
+            table_map.resolve_base_relation_name(pe)
+          } else {
+            table_map.resolve_base_entity_name(pe)
+          }
+          if dep_properties.contains((pe, pp)) ||
+            dep_properties.contains((pe_base, pp)) {
             return true
           }
           match prop_opt {
-            Some(cp) => pe == view.resolved_base_name && pp == cp
+            Some(cp) =>
+              (
+                pe == view.resolved_base_name ||
+                pe_base == view.resolved_base_name
+              ) &&
+              pp == cp
             None => false
           }
         }
@@ -562,12 +614,20 @@ async fn read_target_current_value(
     ComputationTarget::Property(entity~, property~) =>
       match host_id {
         Some(rid) => {
-          let row = ctx.storage.find_one_in_tx(
-            ctx.tx,
-            entity,
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-          ) catch {
-            err => raise RuntimeError::Storage(err)
+          let row = if ctx.storage.table_map.is_relation_or_relation_view(
+              entity,
+            ) {
+            ctx.storage.find_relation_by_id_in_tx(ctx.tx, entity, rid) catch {
+              err => raise RuntimeError::Storage(err)
+            }
+          } else {
+            ctx.storage.find_one_in_tx(
+              ctx.tx,
+              entity,
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+            ) catch {
+              err => raise RuntimeError::Storage(err)
+            }
           }
           match row {
             Some(rec) => rec.get(property)
@@ -664,32 +724,58 @@ async fn apply_computation_output(
         }
         ComputationTarget::Property(entity~, property~) =>
           match host_id {
-            Some(rid) => {
-              let existing = ctx.storage.find_one_in_tx(
-                ctx.tx,
-                entity,
-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-              ) catch {
-                err => raise RuntimeError::Storage(err)
-              }
-              match existing {
-                None => ()
-                Some(rec) =>
-                  if rec.get(property) != Some(new_val) {
-                    let patch : Map[String, @driver.SqlValue] = Map([])
-                    patch.set(property, new_val)
-                    let _ = ctx.storage.update_in_tx(
-                      ctx.tx,
-                      entity,
-                      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                      patch,
-                      emitted_out,
-                    ) catch {
-                      err => raise RuntimeError::Storage(err)
+            Some(rid) =>
+              if ctx.storage.table_map.is_relation_or_relation_view(entity) {
+                let existing = ctx.storage.find_relation_by_id_in_tx(
+                  ctx.tx,
+                  entity,
+                  rid,
+                ) catch {
+                  err => raise RuntimeError::Storage(err)
+                }
+                match existing {
+                  None => ()
+                  Some(rec) =>
+                    if rec.get(property) != Some(new_val) {
+                      let patch : Map[String, @driver.SqlValue] = Map([])
+                      patch.set(property, new_val)
+                      let _ = ctx.storage.update_relation_by_id_in_tx(
+                        ctx.tx,
+                        entity,
+                        rid,
+                        patch,
+                        emitted_out,
+                      ) catch {
+                        err => raise RuntimeError::Storage(err)
+                      }
                     }
-                  }
+                }
+              } else {
+                let existing = ctx.storage.find_one_in_tx(
+                  ctx.tx,
+                  entity,
+                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+                ) catch {
+                  err => raise RuntimeError::Storage(err)
+                }
+                match existing {
+                  None => ()
+                  Some(rec) =>
+                    if rec.get(property) != Some(new_val) {
+                      let patch : Map[String, @driver.SqlValue] = Map([])
+                      patch.set(property, new_val)
+                      let _ = ctx.storage.update_in_tx(
+                        ctx.tx,
+                        entity,
+                        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+                        patch,
+                        emitted_out,
+                      ) catch {
+                        err => raise RuntimeError::Storage(err)
+                      }
+                    }
+                }
               }
-            }
             None => ()
           }
         ComputationTarget::Entity(_) | ComputationTarget::Relation(_) => ()
@@ -722,8 +808,14 @@ pub async fn Scheduler::initialize_all(
         }
       }
       ComputationTarget::Property(entity~, property~) => {
-        let rows = storage.find_in_tx(tx, entity) catch {
-          err => raise RuntimeError::Storage(err)
+        let rows = if storage.table_map.is_relation_or_relation_view(entity) {
+          storage.find_relations_in_tx(tx, entity) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+        } else {
+          storage.find_in_tx(tx, entity) catch {
+            err => raise RuntimeError::Storage(err)
+          }
         }
         for row in rows {
           match row.id() {
@@ -817,12 +909,20 @@ pub async fn Scheduler::propagate(
         match created_by_entity.get(entity) {
           Some(new_ids) =>
             for rid in new_ids {
-              let existing = storage.find_one_in_tx(
-                tx,
-                entity,
-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-              ) catch {
-                err => raise RuntimeError::Storage(err)
+              let existing = if storage.table_map.is_relation_or_relation_view(
+                  entity,
+                ) {
+                storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
+                  err => raise RuntimeError::Storage(err)
+                }
+              } else {
+                storage.find_one_in_tx(
+                  tx,
+                  entity,
+                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+                ) catch {
+                  err => raise RuntimeError::Storage(err)
+                }
               }
               match existing {
                 Some(rec) =>

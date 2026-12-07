@@ -450,28 +450,58 @@ async fn ERStorage::create_in_tx_with_ledger(
   events : Array[RecordMutationEvent],
   ledger : MembershipLedger,
 ) -> Record raise StorageError {
-  match self.table_map.get_view(entity_name) {
-    Some(v) if v.kind == ViewKind::FilteredEntity =>
-      raise StorageError::InvalidRecord(
-        "cannot directly create record on filtered entity '" +
-        entity_name +
-        "'; create on base entity '" +
-        v.resolved_base_name +
-        "' instead",
-      )
-    _ => ()
+  if self.table_map.is_abstract_entity(entity_name) {
+    raise StorageError::InvalidRecord(
+      "cannot directly create record on merged (abstract) entity '" +
+      entity_name +
+      "'; create via a concrete input entity instead",
+    )
   }
-  let mapping = self.require_entity(entity_name)
+  let merged_input_opt = self.table_map.get_merged_entity_input(entity_name)
+  let mapping = match merged_input_opt {
+    Some(inp) => self.require_entity(inp.physical_base_name)
+    None => {
+      match self.table_map.get_view(entity_name) {
+        Some(v) if v.is_entity_view() =>
+          raise StorageError::InvalidRecord(
+            "cannot directly create record on filtered entity '" +
+            entity_name +
+            "'; create on base entity '" +
+            v.resolved_base_name +
+            "' instead",
+          )
+        _ => ()
+      }
+      self.require_entity(entity_name)
+    }
+  }
+  let phys_entity_name = mapping.entity_name
   let insert_cols : Array[String] = []
   let placeholders : Array[String] = []
   let params : Array[@driver.SqlValue] = []
   let stored_fields : Map[String, @driver.SqlValue] = Map([])
   let changed_keys : Array[String] = []
 
-  // Validate all supplied property names up front
+  // Validate all supplied property names up front (including discriminator & sibling-column guards)
   let supplied_keys : Array[String] = []
   data.each(fn(k, _v) { supplied_keys.push(k) })
   for k in supplied_keys {
+    if mapping.has_discriminator && k == merged_type_column_name {
+      raise StorageError::InvalidRecord(
+        "cannot explicitly set discriminator column '" +
+        merged_type_column_name +
+        "' on entity '" +
+        entity_name +
+        "'",
+      )
+    }
+    match merged_input_opt {
+      Some(inp) =>
+        if !inp.writable_properties.contains(k) {
+          raise StorageError::UnknownProperty(entity=entity_name, property=k)
+        }
+      None => ()
+    }
     let _ = require_column(mapping, k)
   }
 
@@ -495,13 +525,27 @@ async fn ERStorage::create_in_tx_with_ledger(
   for col in mapping.columns {
     let (raw_value, was_populated) = if col.property_name == "id" {
       (@driver.SqlValue::Text(record_id), true)
+    } else if mapping.has_discriminator &&
+      col.property_name == merged_type_column_name {
+      match merged_input_opt {
+        Some(inp) => (@driver.SqlValue::Text(inp.discriminator_value), true)
+        None => (@driver.SqlValue::Text(entity_name), true)
+      }
     } else {
       match data.get(col.property_name) {
         Some(v) => (v, true)
         None =>
-          match col.default_value {
-            Some(dv) => (dv, true)
-            None => (@driver.SqlValue::Null, false)
+          match merged_input_opt {
+            Some(inp) =>
+              match inp.default_values.get(col.property_name) {
+                Some(dv) => (dv, true)
+                None => (@driver.SqlValue::Null, false)
+              }
+            None =>
+              match col.default_value {
+                Some(dv) => (dv, true)
+                None => (@driver.SqlValue::Null, false)
+              }
           }
       }
     }
@@ -516,6 +560,25 @@ async fn ERStorage::create_in_tx_with_ledger(
     }
   }
 
+  // Enforce per-concrete-input required (non-nullable) properties on STI tables
+  match merged_input_opt {
+    Some(inp) =>
+      for req_prop in inp.required_properties {
+        match stored_fields.get(req_prop) {
+          None | Some(@driver.SqlValue::Null) =>
+            raise StorageError::InvalidRecord(
+              "missing required property '" +
+              req_prop +
+              "' on entity '" +
+              entity_name +
+              "'",
+            )
+          Some(_) => ()
+        }
+      }
+    None => ()
+  }
+
   // Collect cross-entity view before-checks for any populated inline FKs pointing to existing records
   let before_fk_checks = BeforeViewChecks::empty()
   for rname in self.table_map.relation_order {
@@ -523,7 +586,7 @@ async fn ERStorage::create_in_tx_with_ledger(
       Some(rel) =>
         match rel.layout {
           RelationLayout::InlineForeignKey(host_entity~, fk_property~, ..) if host_entity ==
-            entity_name =>
+            phys_entity_name =>
             match stored_fields.get(fk_property) {
               Some(@driver.SqlValue::Text(ref_id)) if ref_id.length() > 0 => {
                 let (src_ids, tgt_ids) = if rel.cardinality ==
@@ -576,7 +639,7 @@ async fn ERStorage::create_in_tx_with_ledger(
         err =>
           raise classify_managed_write_error(
             self.dialect,
-            entity_name,
+            phys_entity_name,
             mapping.managed_constraints,
             err,
             stored_fields,
@@ -590,7 +653,7 @@ async fn ERStorage::create_in_tx_with_ledger(
         events.push(
           RecordMutationEvent::new(
             kind=@core.MutationEventKind::Create,
-            record_name=entity_name,
+            record_name=phys_entity_name,
             record_id~,
             record=Some(created.clone()),
             old_record=None,
@@ -598,7 +661,7 @@ async fn ERStorage::create_in_tx_with_ledger(
           ),
         )
         self.emit_creation_view_events_in_tx(
-          tx, entity_name, record_id, created, events, ledger,
+          tx, phys_entity_name, record_id, created, events, ledger,
         )
         self.settle_before_view_checks_in_tx(
           tx, before_fk_checks, events, ledger,
@@ -613,7 +676,7 @@ async fn ERStorage::create_in_tx_with_ledger(
           let atom = MatchExp::Eq(pname, val)
           match_exp = if i == 0 { atom } else { MatchExp::And(match_exp, atom) }
         }
-        match self.find_one_in_tx(tx, entity_name, match_exp) {
+        match self.find_one_in_tx(tx, phys_entity_name, match_exp) {
           Some(existing) => existing
           None =>
             raise StorageError::InvalidRecord(
@@ -637,7 +700,7 @@ async fn ERStorage::create_in_tx_with_ledger(
         err =>
           raise classify_managed_write_error(
             self.dialect,
-            entity_name,
+            phys_entity_name,
             mapping.managed_constraints,
             err,
             stored_fields,
@@ -650,7 +713,7 @@ async fn ERStorage::create_in_tx_with_ledger(
       events.push(
         RecordMutationEvent::new(
           kind=@core.MutationEventKind::Create,
-          record_name=entity_name,
+          record_name=phys_entity_name,
           record_id~,
           record=Some(created.clone()),
           old_record=None,
@@ -658,7 +721,7 @@ async fn ERStorage::create_in_tx_with_ledger(
         ),
       )
       self.emit_creation_view_events_in_tx(
-        tx, entity_name, record_id, created, events, ledger,
+        tx, phys_entity_name, record_id, created, events, ledger,
       )
       self.settle_before_view_checks_in_tx(tx, before_fk_checks, events, ledger)
       created
@@ -1831,17 +1894,91 @@ async fn ERStorage::update_in_tx_with_ledger(
   if patch_keys.length() == 0 {
     return []
   }
+  let target_input_opt : MergedInputMapping? = match
+    self.table_map.get_merged_entity_input(entity_name) {
+    Some(inp) => Some(inp)
+    None =>
+      match self.table_map.get_view(entity_name) {
+        Some(v) => self.table_map.get_merged_entity_input(v.direct_base_name)
+        None => None
+      }
+  }
   for k in patch_keys {
     if k == "id" {
       raise StorageError::InvalidRecord(
         "cannot mutate primary key 'id' on entity " + entity_name,
       )
     }
+    if mapping.has_discriminator && k == merged_type_column_name {
+      raise StorageError::InvalidRecord(
+        "cannot mutate discriminator column '" +
+        merged_type_column_name +
+        "' on entity '" +
+        entity_name +
+        "'",
+      )
+    }
+    match target_input_opt {
+      Some(inp) => {
+        if !inp.writable_properties.contains(k) {
+          raise StorageError::UnknownProperty(entity=entity_name, property=k)
+        }
+        if inp.required_properties.contains(k) {
+          match patch.get(k) {
+            Some(@driver.SqlValue::Null) =>
+              raise StorageError::InvalidRecord(
+                "cannot set required property '" +
+                k +
+                "' to null on entity '" +
+                entity_name +
+                "'",
+              )
+            _ => ()
+          }
+        }
+      }
+      None => ()
+    }
     let _ = require_column(mapping, k)
   }
   let existing = self.find_in_tx(tx, entity_name, match_exp~)
   if existing.length() == 0 {
     return []
+  }
+  // When updating through an abstract MergedEntity (or FilteredEntity over one),
+  // enforce each matched row's concrete input writable/required whitelist before mutating.
+  if mapping.has_discriminator {
+    for old_rec in existing {
+      match old_rec.get(merged_type_column_name) {
+        Some(@driver.SqlValue::Text(row_type)) =>
+          match self.table_map.get_merged_entity_input(row_type) {
+            Some(row_inp) =>
+              for k in patch_keys {
+                if !row_inp.writable_properties.contains(k) {
+                  raise StorageError::UnknownProperty(
+                    entity=row_type,
+                    property=k,
+                  )
+                }
+                if row_inp.required_properties.contains(k) {
+                  match patch.get(k) {
+                    Some(@driver.SqlValue::Null) =>
+                      raise StorageError::InvalidRecord(
+                        "cannot set required property '" +
+                        k +
+                        "' to null on entity '" +
+                        row_type +
+                        "'",
+                      )
+                    _ => ()
+                  }
+                }
+              }
+            None => ()
+          }
+        _ => ()
+      }
+    }
   }
   let existing_ids : Array[String] = []
   for r in existing {
@@ -2182,8 +2319,7 @@ async fn ERStorage::delete_in_tx_with_ledger(
     let ids = dying_ids_by_entity.get(ent).unwrap_or([])
     for vname in self.table_map.view_order {
       match self.table_map.get_view(vname) {
-        Some(v) if v.kind == ViewKind::FilteredEntity &&
-          v.resolved_base_name == ent => {
+        Some(v) if v.is_entity_view() && v.resolved_base_name == ent => {
           let matched = self.check_entity_ids_match_view_in_tx(tx, v, ids)
           for id in ids {
             if matched.contains(id) {
@@ -2220,7 +2356,7 @@ async fn ERStorage::delete_in_tx_with_ledger(
         let rel_views : Array[ViewMapping] = []
         for vname in self.table_map.view_order {
           match self.table_map.get_view(vname) {
-            Some(rv) if rv.kind == ViewKind::FilteredRelation &&
+            Some(rv) if rv.is_relation_view() &&
               rv.resolved_base_name == rel.relation_name => rel_views.push(rv)
             _ => ()
           }
@@ -2695,18 +2831,34 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
   ledger : MembershipLedger,
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> Record raise StorageError {
-  match self.table_map.get_view(relation_name) {
-    Some(v) if v.kind == ViewKind::FilteredRelation =>
-      raise StorageError::InvalidRecord(
-        "cannot directly create link on filtered relation '" +
-        relation_name +
-        "'; create on base relation '" +
-        v.resolved_base_name +
-        "' instead",
-      )
-    _ => ()
+  if self.table_map.is_abstract_relation(relation_name) {
+    raise StorageError::InvalidRecord(
+      "cannot directly create link on merged (abstract) relation '" +
+      relation_name +
+      "'; create via a concrete input relation instead",
+    )
   }
-  let rel = self.require_relation(relation_name)
+  let merged_rel_input_opt = self.table_map.get_merged_relation_input(
+    relation_name,
+  )
+  let rel = match merged_rel_input_opt {
+    Some(inp) => self.require_relation(inp.physical_base_name)
+    None => {
+      match self.table_map.get_view(relation_name) {
+        Some(v) if v.is_relation_view() =>
+          raise StorageError::InvalidRecord(
+            "cannot directly create link on filtered relation '" +
+            relation_name +
+            "'; create on base relation '" +
+            v.resolved_base_name +
+            "' instead",
+          )
+        _ => ()
+      }
+      self.require_relation(relation_name)
+    }
+  }
+  let phys_rel_name = rel.relation_name
   match rel.layout {
     RelationLayout::InlineForeignKey(host_entity~, fk_property~, ..) => {
       let extra_keys : Array[String] = []
@@ -2748,16 +2900,51 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
             relation_name,
           )
         }
+        if rel.has_discriminator && k == merged_type_column_name {
+          raise StorageError::InvalidRecord(
+            "cannot explicitly set discriminator column '" +
+            merged_type_column_name +
+            "' on relation '" +
+            relation_name +
+            "'",
+          )
+        }
+        match merged_rel_input_opt {
+          Some(inp) =>
+            if !inp.writable_properties.contains(k) {
+              raise StorageError::UnknownProperty(
+                entity=relation_name,
+                property=k,
+              )
+            }
+          None => ()
+        }
         if !rel.column_by_property.contains(k) {
           raise StorageError::UnknownProperty(entity=relation_name, property=k)
         }
       }
       if rel.is_symmetric && rel.source_entity == rel.target_entity {
+        let dup_params : Array[@driver.SqlValue] = [
+          @driver.SqlValue::Text(source_id),
+          @driver.SqlValue::Text(target_id),
+          @driver.SqlValue::Text(target_id),
+          @driver.SqlValue::Text(source_id),
+        ]
+        let type_filter_sql = match merged_rel_input_opt {
+          Some(inp) => {
+            dup_params.push(@driver.SqlValue::Text(inp.discriminator_value))
+            " AND " +
+            self.dialect.quote_identifier(merged_type_column_name) +
+            " = " +
+            self.dialect.placeholder(dup_params.length())
+          }
+          None => ""
+        }
         let dup_sql = "SELECT " +
           self.dialect.quote_identifier("id") +
           " FROM " +
           self.dialect.quote_identifier(table_name) +
-          " WHERE (" +
+          " WHERE ((" +
           self.dialect.quote_identifier(source_column) +
           " = " +
           self.dialect.placeholder(1) +
@@ -2773,15 +2960,10 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
           self.dialect.quote_identifier(target_column) +
           " = " +
           self.dialect.placeholder(4) +
-          ") LIMIT 1"
-        let dup_rows = tx.query(dup_sql, [
-          @driver.SqlValue::Text(source_id),
-          @driver.SqlValue::Text(target_id),
-          @driver.SqlValue::Text(target_id),
-          @driver.SqlValue::Text(source_id),
-        ]) catch {
-          err => raise StorageError::Driver(err)
-        }
+          "))" +
+          type_filter_sql +
+          " LIMIT 1"
+        let dup_rows = self.checked_query_tx(tx, dup_sql, dup_params)
         if dup_rows.length() > 0 {
           raise StorageError::Driver(
             @driver.DriverError::UniqueViolation(
@@ -2815,13 +2997,27 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
           (@driver.SqlValue::Text(source_id), true)
         } else if col.property_name == "target_id" {
           (@driver.SqlValue::Text(target_id), true)
+        } else if rel.has_discriminator &&
+          col.property_name == merged_type_column_name {
+          match merged_rel_input_opt {
+            Some(inp) => (@driver.SqlValue::Text(inp.discriminator_value), true)
+            None => (@driver.SqlValue::Text(relation_name), true)
+          }
         } else {
           match properties.get(col.property_name) {
             Some(v) => (v, true)
             None =>
-              match col.default_value {
-                Some(dv) => (dv, true)
-                None => (@driver.SqlValue::Null, false)
+              match merged_rel_input_opt {
+                Some(inp) =>
+                  match inp.default_values.get(col.property_name) {
+                    Some(dv) => (dv, true)
+                    None => (@driver.SqlValue::Null, false)
+                  }
+                None =>
+                  match col.default_value {
+                    Some(dv) => (dv, true)
+                    None => (@driver.SqlValue::Null, false)
+                  }
               }
           }
         }
@@ -2834,6 +3030,23 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
         if was_populated {
           changed_keys.push(col.property_name)
         }
+      }
+      match merged_rel_input_opt {
+        Some(inp) =>
+          for req_prop in inp.required_properties {
+            match stored_fields.get(req_prop) {
+              None | Some(@driver.SqlValue::Null) =>
+                raise StorageError::InvalidRecord(
+                  "missing required property '" +
+                  req_prop +
+                  "' on relation '" +
+                  relation_name +
+                  "'",
+                )
+              Some(_) => ()
+            }
+          }
+        None => ()
       }
       let sql = "INSERT INTO " +
         self.dialect.quote_identifier(table_name) +
@@ -2848,7 +3061,7 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
         err =>
           raise classify_managed_write_error(
             self.dialect,
-            relation_name,
+            phys_rel_name,
             rel.managed_constraints,
             err,
             stored_fields,
@@ -2858,7 +3071,7 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
       events.push(
         RecordMutationEvent::new(
           kind=@core.MutationEventKind::Create,
-          record_name=relation_name,
+          record_name=phys_rel_name,
           record_id=link_id,
           record=Some(link_rec.clone()),
           old_record=None,

@@ -346,13 +346,25 @@ fn ERStorage::compile_join_table_sql(
         }
         parts.push(def)
       }
-      parts.push(
-        "UNIQUE (" +
-        self.dialect.quote_identifier(source_column) +
-        ", " +
-        self.dialect.quote_identifier(target_column) +
-        ")",
-      )
+      if rel.has_discriminator {
+        parts.push(
+          "UNIQUE (" +
+          self.dialect.quote_identifier(merged_type_column_name) +
+          ", " +
+          self.dialect.quote_identifier(source_column) +
+          ", " +
+          self.dialect.quote_identifier(target_column) +
+          ")",
+        )
+      } else {
+        parts.push(
+          "UNIQUE (" +
+          self.dialect.quote_identifier(source_column) +
+          ", " +
+          self.dialect.quote_identifier(target_column) +
+          ")",
+        )
+      }
       let qtable = self.dialect.quote_identifier(table_name)
       let create_sql = "CREATE TABLE IF NOT EXISTS " +
         qtable +
@@ -379,6 +391,20 @@ fn ERStorage::compile_join_table_sql(
         },
         (if tgt_unique { "uq_" } else { "idx_" }) + table_name + "_target",
       )
+      let src_cols = if src_unique && rel.has_discriminator {
+        self.dialect.quote_identifier(merged_type_column_name) +
+        ", " +
+        self.dialect.quote_identifier(source_column)
+      } else {
+        self.dialect.quote_identifier(source_column)
+      }
+      let tgt_cols = if tgt_unique && rel.has_discriminator {
+        self.dialect.quote_identifier(merged_type_column_name) +
+        ", " +
+        self.dialect.quote_identifier(target_column)
+      } else {
+        self.dialect.quote_identifier(target_column)
+      }
       let idx_src = (if src_unique {
           "CREATE UNIQUE INDEX IF NOT EXISTS "
         } else {
@@ -388,7 +414,7 @@ fn ERStorage::compile_join_table_sql(
         " ON " +
         qtable +
         " (" +
-        self.dialect.quote_identifier(source_column) +
+        src_cols +
         ")"
       let idx_tgt = (if tgt_unique {
           "CREATE UNIQUE INDEX IF NOT EXISTS "
@@ -399,9 +425,24 @@ fn ERStorage::compile_join_table_sql(
         " ON " +
         qtable +
         " (" +
-        self.dialect.quote_identifier(target_column) +
+        tgt_cols +
         ")"
       let out : Array[String] = [create_sql, idx_src, idx_tgt]
+      if rel.has_discriminator {
+        let type_idx_name = self.schema_dialect.bounded_index_name(
+          "idx",
+          "idx_" + table_name + "_" + merged_type_column_name,
+        )
+        out.push(
+          "CREATE INDEX IF NOT EXISTS " +
+          self.dialect.quote_identifier(type_idx_name) +
+          " ON " +
+          qtable +
+          " (" +
+          self.dialect.quote_identifier(merged_type_column_name) +
+          ")",
+        )
+      }
       if rel.is_symmetric && rel.source_entity == rel.target_entity {
         let sym_idx_name = self.schema_dialect.bounded_index_name(
           "uq_sym",
@@ -409,7 +450,7 @@ fn ERStorage::compile_join_table_sql(
         )
         let qsrc = self.dialect.quote_identifier(source_column)
         let qtgt = self.dialect.quote_identifier(target_column)
-        let sym_expr = match self.dialect {
+        let sym_pair = match self.dialect {
           @driver.Dialect::Sqlite =>
             "min(" + qsrc + ", " + qtgt + "), max(" + qsrc + ", " + qtgt + ")"
           @driver.Dialect::Postgres =>
@@ -422,6 +463,13 @@ fn ERStorage::compile_join_table_sql(
             ", " +
             qtgt +
             ")"
+        }
+        let sym_expr = if rel.has_discriminator {
+          self.dialect.quote_identifier(merged_type_column_name) +
+          ", " +
+          sym_pair
+        } else {
+          sym_pair
         }
         out.push(
           "CREATE UNIQUE INDEX IF NOT EXISTS " +
@@ -833,6 +881,7 @@ fn empty_relation_link_mapping(relation_name : String) -> EntityMapping {
     fk_indexes: [],
     identity: None,
     managed_constraints: [],
+    has_discriminator: false,
   }
 }
 

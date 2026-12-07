@@ -114,6 +114,14 @@ fn validate_mutable_record_atomic_column(
       mapping.entity_name,
     )
   }
+  if mapping.has_discriminator && property == merged_type_column_name {
+    raise StorageError::InvalidRecord(
+      "cannot perform atomic mutation on discriminator column '" +
+      merged_type_column_name +
+      "' on entity " +
+      mapping.entity_name,
+    )
+  }
   let col = require_column(mapping, property)
   match mapping.identity {
     Some(ident) =>

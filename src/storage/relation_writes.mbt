@@ -12,6 +12,7 @@ fn relation_as_entity_mapping(rel : RelationMapping) -> EntityMapping? {
         fk_indexes: [],
         identity: None,
         managed_constraints: rel.managed_constraints,
+        has_discriminator: rel.has_discriminator,
       })
     RelationLayout::InlineForeignKey(..) => None
   }
@@ -19,8 +20,11 @@ fn relation_as_entity_mapping(rel : RelationMapping) -> EntityMapping? {
 
 ///|
 fn validate_relation_property_map(
+  logical_name : String,
   rel : RelationMapping,
   properties : Map[String, @driver.SqlValue],
+  merged_input_opt~ : MergedInputMapping? = None,
+  check_null_required~ : Bool = false,
 ) -> Unit raise StorageError {
   let keys : Array[String] = []
   properties.each(fn(k, _v) { keys.push(k) })
@@ -30,11 +34,41 @@ fn validate_relation_property_map(
         "cannot override or mutate reserved relation column '" +
         k +
         "' on relation " +
-        rel.relation_name,
+        logical_name,
       )
     }
+    if rel.has_discriminator && k == merged_type_column_name {
+      raise StorageError::InvalidRecord(
+        "cannot override or mutate discriminator column '" +
+        merged_type_column_name +
+        "' on relation '" +
+        logical_name +
+        "'",
+      )
+    }
+    match merged_input_opt {
+      Some(inp) => {
+        if !inp.writable_properties.contains(k) {
+          raise StorageError::UnknownProperty(entity=logical_name, property=k)
+        }
+        if check_null_required && inp.required_properties.contains(k) {
+          match properties.get(k) {
+            Some(@driver.SqlValue::Null) =>
+              raise StorageError::InvalidRecord(
+                "cannot set required property '" +
+                k +
+                "' to null on relation '" +
+                logical_name +
+                "'",
+              )
+            _ => ()
+          }
+        }
+      }
+      None => ()
+    }
     if !rel.column_by_property.contains(k) {
-      raise StorageError::UnknownProperty(entity=rel.relation_name, property=k)
+      raise StorageError::UnknownProperty(entity=logical_name, property=k)
     }
   }
 }
@@ -184,7 +218,23 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
 ) -> Array[Record] raise StorageError {
   let (rel, rel_view_opt) = self.resolve_relation_target(relation_name)
   let base_rel_name = rel.relation_name
-  validate_relation_property_map(rel, patch)
+  let target_rel_input_opt : MergedInputMapping? = match
+    self.table_map.get_merged_relation_input(relation_name) {
+    Some(inp) => Some(inp)
+    None =>
+      match rel_view_opt {
+        Some(rv) =>
+          self.table_map.get_merged_relation_input(rv.direct_base_name)
+        None => None
+      }
+  }
+  validate_relation_property_map(
+    relation_name,
+    rel,
+    patch,
+    merged_input_opt=target_rel_input_opt,
+    check_null_required=true,
+  )
   let rel_mapping = match relation_as_entity_mapping(rel) {
     Some(m) => m
     None =>
@@ -303,6 +353,25 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
     match old_rec.get("target_id") {
       Some(@driver.SqlValue::Text(tid)) => append_unique_str(tgt_ids, tid)
       _ => ()
+    }
+  }
+  if rel.has_discriminator {
+    for old_rec in old_links {
+      match old_rec.get(merged_type_column_name) {
+        Some(@driver.SqlValue::Text(row_type)) =>
+          match self.table_map.get_merged_relation_input(row_type) {
+            Some(row_inp) =>
+              validate_relation_property_map(
+                row_type,
+                rel,
+                patch,
+                merged_input_opt=Some(row_inp),
+                check_null_required=true,
+              )
+            None => ()
+          }
+        _ => ()
+      }
     }
   }
   let direct_rel_checks = self.collect_direct_join_rel_view_checks_in_tx(
@@ -451,8 +520,24 @@ async fn ERStorage::update_relation_by_id_in_tx_with_ledger(
   events : Array[RecordMutationEvent],
   ledger : MembershipLedger,
 ) -> Record raise StorageError {
-  let (rel, _) = self.resolve_relation_target(relation_name)
-  validate_relation_property_map(rel, patch)
+  let (rel, rel_view_opt) = self.resolve_relation_target(relation_name)
+  let target_rel_input_opt : MergedInputMapping? = match
+    self.table_map.get_merged_relation_input(relation_name) {
+    Some(inp) => Some(inp)
+    None =>
+      match rel_view_opt {
+        Some(rv) =>
+          self.table_map.get_merged_relation_input(rv.direct_base_name)
+        None => None
+      }
+  }
+  validate_relation_property_map(
+    relation_name,
+    rel,
+    patch,
+    merged_input_opt=target_rel_input_opt,
+    check_null_required=true,
+  )
   let existing = match
     self.find_relation_by_id_in_tx(tx, relation_name, link_id) {
     Some(r) => r
@@ -510,17 +595,27 @@ fn ERStorage::validate_nested_write_node(
   is_update : Bool,
   visiting : Map[Int32, Bool],
 ) -> Unit raise StorageError {
+  let ent_input_opt = self.table_map.get_merged_entity_input(entity_name)
   if !is_update {
-    match self.table_map.get_view(entity_name) {
-      Some(v) if v.kind == ViewKind::FilteredEntity =>
-        raise StorageError::InvalidRecord(
-          "cannot directly create record on filtered entity '" +
-          entity_name +
-          "'; create on base entity '" +
-          v.resolved_base_name +
-          "' instead",
-        )
-      _ => ()
+    if self.table_map.is_abstract_entity(entity_name) {
+      raise StorageError::InvalidRecord(
+        "cannot directly create record on merged (abstract) entity '" +
+        entity_name +
+        "'; create via a concrete input entity instead",
+      )
+    }
+    if ent_input_opt is None {
+      match self.table_map.get_view(entity_name) {
+        Some(v) if v.is_entity_view() =>
+          raise StorageError::InvalidRecord(
+            "cannot directly create record on filtered entity '" +
+            entity_name +
+            "'; create on base entity '" +
+            v.resolved_base_name +
+            "' instead",
+          )
+        _ => ()
+      }
     }
   }
   let (mapping, _) = self.resolve_entity_target(entity_name)
@@ -531,6 +626,22 @@ fn ERStorage::validate_nested_write_node(
       raise StorageError::InvalidRecord(
         "cannot mutate primary key 'id' on entity " + entity_name,
       )
+    }
+    if mapping.has_discriminator && k == merged_type_column_name {
+      raise StorageError::InvalidRecord(
+        "cannot explicitly set or mutate discriminator column '" +
+        merged_type_column_name +
+        "' on entity '" +
+        entity_name +
+        "'",
+      )
+    }
+    match ent_input_opt {
+      Some(inp) =>
+        if !inp.writable_properties.contains(k) {
+          raise StorageError::UnknownProperty(entity=entity_name, property=k)
+        }
+      None => ()
     }
     let _ = require_column(mapping, k)
   }
@@ -545,21 +656,48 @@ fn ERStorage::validate_nested_write_node(
         entity_name,
       )
     }
-    let endpoint = self.require_relation_endpoint(entity_name, rel_prop)
-    match self.table_map.get_view(endpoint.relation_name) {
-      Some(rv) if rv.kind == ViewKind::FilteredRelation =>
-        raise StorageError::InvalidRecord(
-          "cannot write relation links through filtered relation property '" +
-          rel_prop +
-          "' (" +
-          endpoint.relation_name +
-          "); write through base relation '" +
-          rv.resolved_base_name +
-          "' instead",
-        )
-      _ => ()
+    match ent_input_opt {
+      Some(inp) =>
+        if !inp.writable_relations.contains(rel_prop) {
+          raise StorageError::UnknownRelation(
+            owner=entity_name,
+            relation=rel_prop,
+          )
+        }
+      None => ()
     }
-    let rel = self.require_relation(endpoint.relation_name)
+    let endpoint = self.require_relation_endpoint(entity_name, rel_prop)
+    let rel_input_opt = self.table_map.get_merged_relation_input(
+      endpoint.relation_name,
+    )
+    if self.table_map.is_abstract_relation(endpoint.relation_name) {
+      match relations.get(rel_prop) {
+        Some(RelationWriteOp::Unlink) => ()
+        _ =>
+          raise StorageError::InvalidRecord(
+            "cannot write relation links through merged (abstract) relation property '" +
+            rel_prop +
+            "' (" +
+            endpoint.relation_name +
+            "); write through a concrete input relation instead",
+          )
+      }
+    } else if rel_input_opt is None {
+      match self.table_map.get_view(endpoint.relation_name) {
+        Some(rv) if rv.is_relation_view() =>
+          raise StorageError::InvalidRecord(
+            "cannot write relation links through filtered relation property '" +
+            rel_prop +
+            "' (" +
+            endpoint.relation_name +
+            "); write through base relation '" +
+            rv.resolved_base_name +
+            "' instead",
+          )
+        _ => ()
+      }
+    }
+    let (rel, _) = self.resolve_relation_target(endpoint.relation_name)
     match relations.get(rel_prop) {
       None => ()
       Some(op) =>
@@ -574,7 +712,12 @@ fn ERStorage::validate_nested_write_node(
                 entity_name,
               )
             }
-            validate_relation_property_map(rel, properties)
+            validate_relation_property_map(
+              endpoint.relation_name,
+              rel,
+              properties,
+              merged_input_opt=rel_input_opt,
+            )
           }
           RelationWriteOp::LinkManyIds(entries) => {
             if !endpoint.is_to_many {
@@ -595,11 +738,21 @@ fn ERStorage::validate_nested_write_node(
                   entity_name,
                 )
               }
-              validate_relation_property_map(rel, props)
+              validate_relation_property_map(
+                endpoint.relation_name,
+                rel,
+                props,
+                merged_input_opt=rel_input_opt,
+              )
             }
           }
           RelationWriteOp::CreateNested(node_index~, properties~) => {
-            validate_relation_property_map(rel, properties)
+            validate_relation_property_map(
+              endpoint.relation_name,
+              rel,
+              properties,
+              merged_input_opt=rel_input_opt,
+            )
             if node_index < 0 || node_index >= nested_nodes.length() {
               raise StorageError::InvalidRecord(
                 "nested_nodes index out of range (" +
@@ -639,7 +792,12 @@ fn ERStorage::validate_nested_write_node(
             }
             for entry in entries {
               let (node_index, props) = entry
-              validate_relation_property_map(rel, props)
+              validate_relation_property_map(
+                endpoint.relation_name,
+                rel,
+                props,
+                merged_input_opt=rel_input_opt,
+              )
               if node_index < 0 || node_index >= nested_nodes.length() {
                 raise StorageError::InvalidRecord(
                   "nested_nodes index out of range (" +
@@ -698,6 +856,7 @@ async fn ERStorage::ensure_record_exists_in_tx(
 async fn ERStorage::unbind_exclusive_conflicts_for_link_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
+  logical_rel_name : String,
   rel : RelationMapping,
   source_id : String,
   target_id : String,
@@ -742,19 +901,14 @@ async fn ERStorage::unbind_exclusive_conflicts_for_link_in_tx(
       if source_is_exclusive {
         let existing_from_src = self.find_relations_in_tx(
           tx,
-          rel.relation_name,
+          logical_rel_name,
           source_id=Some(source_id),
         )
         for link in existing_from_src {
           match link.get("target_id") {
             Some(@driver.SqlValue::Text(old_tid)) if old_tid != target_id => {
               let _ = self.delete_relation_in_tx_with_ledger(
-                tx,
-                rel.relation_name,
-                source_id,
-                old_tid,
-                events,
-                ledger,
+                tx, logical_rel_name, source_id, old_tid, events, ledger,
               )
             }
             _ => ()
@@ -764,19 +918,14 @@ async fn ERStorage::unbind_exclusive_conflicts_for_link_in_tx(
       if target_is_exclusive {
         let existing_to_tgt = self.find_relations_in_tx(
           tx,
-          rel.relation_name,
+          logical_rel_name,
           target_id=Some(target_id),
         )
         for link in existing_to_tgt {
           match link.get("source_id") {
             Some(@driver.SqlValue::Text(old_sid)) if old_sid != source_id => {
               let _ = self.delete_relation_in_tx_with_ledger(
-                tx,
-                rel.relation_name,
-                old_sid,
-                target_id,
-                events,
-                ledger,
+                tx, logical_rel_name, old_sid, target_id, events, ledger,
               )
             }
             _ => ()
@@ -867,12 +1016,13 @@ async fn ERStorage::prune_existing_links_for_owner_in_tx(
         }
       }
     RelationLayout::JoinTable(..) => {
+      let logical_rel_name = endpoint.relation_name
       let is_sym_self = rel.is_symmetric &&
         rel.source_entity == rel.target_entity
       let links = if is_sym_self {
         self.find_relations_in_tx(
           tx,
-          rel.relation_name,
+          logical_rel_name,
           source_id=Some(owner_id),
         )
       } else {
@@ -880,13 +1030,13 @@ async fn ERStorage::prune_existing_links_for_owner_in_tx(
           RelationDirection::SourceToTarget =>
             self.find_relations_in_tx(
               tx,
-              rel.relation_name,
+              logical_rel_name,
               source_id=Some(owner_id),
             )
           RelationDirection::TargetToSource =>
             self.find_relations_in_tx(
               tx,
-              rel.relation_name,
+              logical_rel_name,
               target_id=Some(owner_id),
             )
         }
@@ -917,12 +1067,7 @@ async fn ERStorage::prune_existing_links_for_owner_in_tx(
           kept.set(other_id, lid)
         } else {
           let _ = self.delete_relation_in_tx_with_ledger(
-            tx,
-            rel.relation_name,
-            sid,
-            tid,
-            events,
-            ledger,
+            tx, logical_rel_name, sid, tid, events, ledger,
           )
         }
       }
@@ -961,7 +1106,7 @@ async fn ERStorage::create_nested_node_in_tx(
       None => continue
     }
     let endpoint = self.require_relation_endpoint(entity_name, rel_prop)
-    let rel = self.require_relation(endpoint.relation_name)
+    let (rel, _) = self.resolve_relation_target(endpoint.relation_name)
     let is_outer_fk = match rel.layout {
       RelationLayout::InlineForeignKey(..) =>
         is_fk_on_outer(rel, endpoint.direction)
@@ -976,7 +1121,13 @@ async fn ERStorage::create_nested_node_in_tx(
           if rel.cardinality == @core.Cardinality::OneToOne {
             // Free exclusive target if currently claimed by another source.
             self.unbind_exclusive_conflicts_for_link_in_tx(
-              tx, rel, "", id, events, ledger,
+              tx,
+              endpoint.relation_name,
+              rel,
+              "",
+              id,
+              events,
+              ledger,
             )
           }
           effective_fields.set(rel_prop, @driver.SqlValue::Text(id))
@@ -1112,11 +1263,17 @@ async fn ERStorage::create_nested_node_in_tx(
         RelationDirection::TargetToSource => (related_id, owner_id)
       }
       self.unbind_exclusive_conflicts_for_link_in_tx(
-        tx, rel, src_id, tgt_id, events, ledger,
+        tx,
+        endpoint.relation_name,
+        rel,
+        src_id,
+        tgt_id,
+        events,
+        ledger,
       )
       let _ = self.create_relation_in_tx_with_ledger(
         tx,
-        rel.relation_name,
+        endpoint.relation_name,
         src_id,
         tgt_id,
         events,
@@ -1237,8 +1394,8 @@ pub async fn ERStorage::update_with_relations_in_tx(
         Some(o) => o
         None => continue
       }
-      let endpoint = self.require_relation_endpoint(base_entity_name, rel_prop)
-      let rel = self.require_relation(endpoint.relation_name)
+      let endpoint = self.require_relation_endpoint(entity_name, rel_prop)
+      let (rel, _) = self.resolve_relation_target(endpoint.relation_name)
       let is_outer_fk = match rel.layout {
         RelationLayout::InlineForeignKey(..) =>
           is_fk_on_outer(rel, endpoint.direction)
@@ -1257,7 +1414,13 @@ pub async fn ERStorage::update_with_relations_in_tx(
               Some(@driver.SqlValue::Text(id))
             if !already_linked {
               self.unbind_exclusive_conflicts_for_link_in_tx(
-                tx, rel, owner_id, id, events, ledger,
+                tx,
+                endpoint.relation_name,
+                rel,
+                owner_id,
+                id,
+                events,
+                ledger,
               )
               combined_patch.set(rel_prop, @driver.SqlValue::Text(id))
             }
@@ -1287,7 +1450,7 @@ pub async fn ERStorage::update_with_relations_in_tx(
     if combined_patch.length() > 0 {
       let _ = self.update_in_tx_with_ledger(
         tx,
-        base_entity_name,
+        entity_name,
         MatchExp::Eq("id", @driver.SqlValue::Text(owner_id)),
         combined_patch,
         events,
@@ -1368,7 +1531,7 @@ pub async fn ERStorage::update_with_relations_in_tx(
             if existing_link_id.length() > 0 && props.length() > 0 {
               let _ = self.update_relation_by_id_in_tx_with_ledger(
                 tx,
-                rel.relation_name,
+                endpoint.relation_name,
                 existing_link_id,
                 props,
                 events,
@@ -1381,11 +1544,17 @@ pub async fn ERStorage::update_with_relations_in_tx(
               RelationDirection::TargetToSource => (related_id, owner_id)
             }
             self.unbind_exclusive_conflicts_for_link_in_tx(
-              tx, rel, src_id, tgt_id, events, ledger,
+              tx,
+              endpoint.relation_name,
+              rel,
+              src_id,
+              tgt_id,
+              events,
+              ledger,
             )
             let _ = self.create_relation_in_tx_with_ledger(
               tx,
-              rel.relation_name,
+              endpoint.relation_name,
               src_id,
               tgt_id,
               events,

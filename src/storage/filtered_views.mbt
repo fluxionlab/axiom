@@ -68,7 +68,7 @@ fn ERStorage::resolve_entity_target(
     Some(m) => (m, None)
     None =>
       match self.table_map.get_view(entity_name) {
-        Some(v) if v.kind == ViewKind::FilteredEntity =>
+        Some(v) if v.is_entity_view() =>
           (
             self.require_entity(v.resolved_base_name),
             Some(v.resolved_match_exp),
@@ -89,7 +89,7 @@ fn ERStorage::resolve_relation_target(
     Some(r) => (r, None)
     None =>
       match self.table_map.get_view(relation_name) {
-        Some(v) if v.kind == ViewKind::FilteredRelation =>
+        Some(v) if v.is_relation_view() =>
           (self.require_relation(v.resolved_base_name), Some(v))
         _ =>
           raise StorageError::UnknownRelation(
@@ -1122,7 +1122,7 @@ async fn ERStorage::collect_entity_trigger_checks_in_tx(
       None => continue
     }
     match view.kind {
-      ViewKind::FilteredEntity => {
+      ViewKind::FilteredEntity | ViewKind::MergedEntity => {
         let candidate_ids : Array[String] = []
         if include_self_stay && view.resolved_base_name == base_ent {
           for id in changed_ids {
@@ -1167,7 +1167,7 @@ async fn ERStorage::collect_entity_trigger_checks_in_tx(
           })
         }
       }
-      ViewKind::FilteredRelation => {
+      ViewKind::FilteredRelation | ViewKind::MergedRelation => {
         let base_rel = self.require_relation(view.resolved_base_name)
         let is_join = match base_rel.layout {
           RelationLayout::JoinTable(..) => true
@@ -1227,7 +1227,6 @@ async fn ERStorage::collect_entity_trigger_checks_in_tx(
           })
         }
       }
-      ViewKind::MergedEntity | ViewKind::MergedRelation => ()
     }
   }
   checks
@@ -1244,7 +1243,7 @@ fn ERStorage::relation_endpoint_props_for_base(
   let tgt_props : Array[String] = [base_rel.target_property]
   for vname in self.table_map.view_order {
     match self.table_map.get_view(vname) {
-      Some(v) if v.kind == ViewKind::FilteredRelation &&
+      Some(v) if v.is_relation_view() &&
         v.resolved_base_name == base_rel.relation_name => {
         match v.source_property {
           Some(sp) => append_unique_str(src_props, sp)
@@ -1580,8 +1579,7 @@ async fn ERStorage::emit_creation_view_events_in_tx(
   // 1. Direct FilteredEntity views on entity_name (in topological view_order)
   for vname in self.table_map.view_order {
     match self.table_map.get_view(vname) {
-      Some(v) if v.kind == ViewKind::FilteredEntity &&
-        v.resolved_base_name == entity_name => {
+      Some(v) if v.is_entity_view() && v.resolved_base_name == entity_name => {
         let matched = self.check_entity_ids_match_view_in_tx(tx, v, [record_id])
         let is_member = matched.contains(record_id)
         let was_member = ledger.get(v.view_name, record_id).unwrap_or(false)
@@ -1621,7 +1619,7 @@ async fn ERStorage::emit_creation_view_events_in_tx(
                 let lk = inline_link_key(sid, tid)
                 for vname in self.table_map.view_order {
                   match self.table_map.get_view(vname) {
-                    Some(rv) if rv.kind == ViewKind::FilteredRelation &&
+                    Some(rv) if rv.is_relation_view() &&
                       rv.resolved_base_name == rel.relation_name => {
                       let matched = self.check_inline_links_match_view_in_tx(
                         tx,
@@ -1673,7 +1671,7 @@ async fn ERStorage::emit_creation_join_rel_view_events_in_tx(
 ) -> Unit raise StorageError {
   for vname in self.table_map.view_order {
     match self.table_map.get_view(vname) {
-      Some(rv) if rv.kind == ViewKind::FilteredRelation &&
+      Some(rv) if rv.is_relation_view() &&
         rv.resolved_base_name == base_rel.relation_name => {
         let matched = self.check_join_link_ids_match_view_in_tx(
           tx,
@@ -1742,7 +1740,7 @@ async fn ERStorage::collect_inline_fk_transition_checks_in_tx(
         let rel_views : Array[ViewMapping] = []
         for vname in self.table_map.view_order {
           match self.table_map.get_view(vname) {
-            Some(rv) if rv.kind == ViewKind::FilteredRelation &&
+            Some(rv) if rv.is_relation_view() &&
               rv.resolved_base_name == rel.relation_name => rel_views.push(rv)
             _ => ()
           }
@@ -1850,7 +1848,7 @@ async fn ERStorage::settle_inline_fk_transitions_in_tx(
     let rel = self.require_relation(tr.relation_name)
     for vname in self.table_map.view_order {
       match self.table_map.get_view(vname) {
-        Some(rv) if rv.kind == ViewKind::FilteredRelation &&
+        Some(rv) if rv.is_relation_view() &&
           rv.resolved_base_name == tr.relation_name => {
           // Old edge disappeared -> Delete if it was a member
           match tr.old_pair {
@@ -1927,7 +1925,7 @@ async fn ERStorage::collect_direct_join_rel_view_checks_in_tx(
   }
   for vname in self.table_map.view_order {
     match self.table_map.get_view(vname) {
-      Some(rv) if rv.kind == ViewKind::FilteredRelation &&
+      Some(rv) if rv.is_relation_view() &&
         rv.resolved_base_name == base_rel.relation_name => {
         let before_members = self.check_join_link_ids_match_view_in_tx(
           tx, rv, base_rel, link_ids,

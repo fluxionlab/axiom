@@ -17,6 +17,8 @@ pub fn is_valid_dotted_path(String) -> Bool
 
 pub fn is_valid_identifier(String) -> Bool
 
+pub fn is_valid_namespaced_identifier(String) -> Bool
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror SchemaError {
@@ -506,7 +508,7 @@ pub(all) struct Relation {
 pub fn Relation::default_name(String, String, String, String) -> String
 pub fn Relation::filtered(name~ : String, base_relation~ : String, source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, match_exp~ : BoolExp, is_target_reliance? : Bool) -> Self
 pub fn Relation::is_derived(Self) -> Bool
-pub fn Relation::merged(name~ : String, input_relations~ : Array[String], source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, common_properties? : Array[Property], is_target_reliance? : Bool) -> Self
+pub fn Relation::merged(name~ : String, input_relations~ : Array[String], source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, common_properties? : Array[Property], is_symmetric? : Bool, is_target_reliance? : Bool) -> Self
 pub fn Relation::new(source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, name? : String?, is_symmetric? : Bool, is_target_reliance? : Bool, properties? : Array[Property], constraints? : Array[UniqueConstraint], computation? : ComputationSpec?, filtered? : FilteredRelationSpec?, merged? : MergedRelationSpec?) -> Self
 
 #derive(Eq, @debug.Debug)

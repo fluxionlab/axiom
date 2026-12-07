@@ -123,6 +123,18 @@ pub async fn ComputationContext::find_relations(
 }
 
 ///|
+/// Queries a single join-table relation link by its `id` inside the active transaction.
+pub async fn ComputationContext::find_relation_by_id(
+  self : ComputationContext,
+  relation_name : String,
+  link_id : String,
+) -> @storage.Record? raise RuntimeError {
+  self.storage.find_relation_by_id_in_tx(self.tx, relation_name, link_id) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
 /// Pluggable computation handle protocol implemented by `src/computations` (`Q-04`)
 /// and cross-transaction asynchronous computation adapters (`Q-06`).
 pub(open) trait ComputationHandle {
@@ -338,6 +350,21 @@ pub fn ComputationRegistry::resolve_schema_handles(
         None => ()
       }
     }
+    match e.merged {
+      Some(mspec) =>
+        for p in mspec.common_properties {
+          match p.computation {
+            Some(spec) =>
+              try_add(
+                e.name + "." + p.name,
+                ComputationTarget::Property(entity=e.name, property=p.name),
+                spec,
+              )
+            None => ()
+          }
+        }
+      None => ()
+    }
   }
   for r in schema.relations {
     match r.computation {
@@ -423,6 +450,45 @@ pub fn DerivedFieldGuard::from_schema(
   for pair in schema.derived_fields() {
     let (entity_name, prop_name) = pair
     add_derived_field(entity_name, prop_name)
+  }
+  // Propagate any derived fields declared on MergedEntity / MergedRelation onto their concrete inputs.
+  let table_map = @storage.EntityToTableMap::from_schema(schema)
+  for e in schema.entities {
+    match e.merged {
+      Some(mspec) => {
+        let members = table_map.merged_entity_member_names(e.name)
+        for p in e.properties {
+          if p.is_derived() {
+            for m in members {
+              add_derived_field(m, p.name)
+            }
+          }
+        }
+        for p in mspec.common_properties {
+          if p.is_derived() {
+            for m in members {
+              add_derived_field(m, p.name)
+            }
+          }
+        }
+      }
+      None => ()
+    }
+  }
+  for r in schema.relations {
+    match r.merged {
+      Some(_) => {
+        let members = table_map.merged_relation_member_names(r.name)
+        for p in r.properties {
+          if p.is_derived() {
+            for m in members {
+              add_derived_field(m, p.name)
+            }
+          }
+        }
+      }
+      None => ()
+    }
   }
   // Also guard inline foreign-key properties mapped onto host entities by derived relations
   // (`OneToOne`/`ManyToOne` -> source.source_property; `OneToMany` -> target.target_property).

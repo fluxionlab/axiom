@@ -10,6 +10,8 @@ import {
 }
 
 // Values
+pub let clock_tick_event_record_name : String
+
 pub fn computation_spec_kind_key(@core.ComputationSpec) -> String
 
 pub let dispatch_idempotency_table_name : String
@@ -161,6 +163,7 @@ pub(all) struct ComputationContext {
 }
 pub async fn ComputationContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
 pub async fn ComputationContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn ComputationContext::find_relation_by_id(Self, String, String) -> @storage.Record? raise RuntimeError
 pub async fn ComputationContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn ComputationContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
 
@@ -269,6 +272,8 @@ pub async fn Controller::get_global_value(Self, String) -> @driver.SqlValue? rai
 pub async fn Controller::load_idempotency_in_tx(Self, &@driver.TransactionConn, String, String) -> @storage.DispatchIdempotencyRow? raise RuntimeError
 pub async fn Controller::maintain_entity_retention(Self, now_ms? : Int64?, entity_names? : Array[String]?, batch_size? : Int32?) -> RetentionReport raise RuntimeError
 pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig) -> Self
+pub fn Controller::now_ms(Self) -> Int64
+pub async fn Controller::recompute_time_dependent(Self) -> Array[@storage.RecordMutationEvent] raise RuntimeError
 pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit
 pub fn Controller::register_after_dispatch(Self, String, async (AfterDispatchContext) -> Map[String, @json.Json]) -> Unit
 pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit

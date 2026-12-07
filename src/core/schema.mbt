@@ -115,6 +115,15 @@ pub fn Schema::derived_fields(self : Schema) -> Array[(String, String)] {
         out.push((e.name, p.name))
       }
     }
+    match e.merged {
+      Some(mspec) =>
+        for p in mspec.common_properties {
+          if p.is_derived() {
+            out.push((e.name, p.name))
+          }
+        }
+      None => ()
+    }
   }
   for r in self.relations {
     for p in r.properties {
@@ -256,6 +265,7 @@ fn collect_entity_known_fields(
       }
       match e.merged {
         Some(m) => {
+          out["__type"] = true
           for cp in m.common_properties {
             out[cp.name] = true
           }
@@ -306,6 +316,7 @@ fn collect_relation_known_fields(
       }
       match r.merged {
         Some(m) => {
+          out["__type"] = true
           for cp in m.common_properties {
             out[cp.name] = true
           }
@@ -319,6 +330,326 @@ fn collect_relation_known_fields(
       }
     }
     None => ()
+  }
+}
+
+///|
+fn merge_compatible_property_entry(
+  owner_kind : String,
+  owner_name : String,
+  source_name : String,
+  prop : Property,
+  merged : Map[String, Property],
+) -> Unit raise SchemaError {
+  if prop.name == "__type" {
+    raise SchemaError::ConflictingDeclaration(
+      kind=owner_kind,
+      name=owner_name,
+      detail="property '__type' on '\{source_name}' collides with merged discriminator column '__type'",
+    )
+  }
+  match merged.get(prop.name) {
+    Some(existing) =>
+      if existing.kind != prop.kind || existing.collection != prop.collection {
+        raise SchemaError::ConflictingDeclaration(
+          kind=owner_kind,
+          name=owner_name,
+          detail="property '\{prop.name}' on input '\{source_name}' conflicts with existing merged property declaration (type or collection mismatch)",
+        )
+      }
+    None => merged[prop.name] = prop
+  }
+}
+
+///|
+fn check_entity_derivation_cycle(
+  start_name : String,
+  cur_name : String,
+  entity_map : Map[String, Entity],
+  visiting : Map[String, Bool],
+) -> Unit raise SchemaError {
+  if visiting.contains(cur_name) {
+    raise SchemaError::ConflictingDeclaration(
+      kind="Entity",
+      name=start_name,
+      detail="cyclic filtered/merged entity reference chain detected at '\{cur_name}'",
+    )
+  }
+  visiting[cur_name] = true
+  match entity_map.get(cur_name) {
+    Some(ent) => {
+      match ent.filtered {
+        Some(f) =>
+          check_entity_derivation_cycle(
+            start_name,
+            f.base_entity,
+            entity_map,
+            visiting,
+          )
+        None => ()
+      }
+      match ent.merged {
+        Some(m) =>
+          for inp in m.input_entities {
+            check_entity_derivation_cycle(start_name, inp, entity_map, visiting)
+          }
+        None => ()
+      }
+    }
+    None => ()
+  }
+  visiting.remove(cur_name)
+}
+
+///|
+fn check_relation_derivation_cycle(
+  start_name : String,
+  cur_name : String,
+  relation_map : Map[String, Relation],
+  visiting : Map[String, Bool],
+) -> Unit raise SchemaError {
+  if visiting.contains(cur_name) {
+    raise SchemaError::ConflictingDeclaration(
+      kind="Relation",
+      name=start_name,
+      detail="cyclic filtered/merged relation reference chain detected at '\{cur_name}'",
+    )
+  }
+  visiting[cur_name] = true
+  match relation_map.get(cur_name) {
+    Some(rel) => {
+      match rel.filtered {
+        Some(f) =>
+          check_relation_derivation_cycle(
+            start_name,
+            f.base_relation,
+            relation_map,
+            visiting,
+          )
+        None => ()
+      }
+      match rel.merged {
+        Some(m) =>
+          for inp in m.input_relations {
+            check_relation_derivation_cycle(
+              start_name, inp, relation_map, visiting,
+            )
+          }
+        None => ()
+      }
+    }
+    None => ()
+  }
+  visiting.remove(cur_name)
+}
+
+///|
+fn collect_merged_entity_properties_checked(
+  owner_name : String,
+  cur_name : String,
+  entity_map : Map[String, Entity],
+  visited : Map[String, Bool],
+  merged : Map[String, Property],
+) -> Unit raise SchemaError {
+  if visited.contains(cur_name) {
+    return
+  }
+  visited[cur_name] = true
+  match entity_map.get(cur_name) {
+    None => ()
+    Some(ent) => {
+      for p in ent.properties {
+        merge_compatible_property_entry(
+          "MergedEntity",
+          owner_name,
+          ent.name,
+          p,
+          merged,
+        )
+      }
+      match ent.filtered {
+        Some(f) =>
+          collect_merged_entity_properties_checked(
+            owner_name,
+            f.base_entity,
+            entity_map,
+            visited,
+            merged,
+          )
+        None => ()
+      }
+      match ent.merged {
+        Some(m) => {
+          for cp in m.common_properties {
+            merge_compatible_property_entry(
+              "MergedEntity",
+              owner_name,
+              ent.name,
+              cp,
+              merged,
+            )
+          }
+          for inp in m.input_entities {
+            collect_merged_entity_properties_checked(
+              owner_name, inp, entity_map, visited, merged,
+            )
+          }
+        }
+        None => ()
+      }
+    }
+  }
+}
+
+///|
+fn collect_merged_relation_properties_checked(
+  owner_name : String,
+  cur_name : String,
+  relation_map : Map[String, Relation],
+  visited : Map[String, Bool],
+  merged : Map[String, Property],
+) -> Unit raise SchemaError {
+  if visited.contains(cur_name) {
+    return
+  }
+  visited[cur_name] = true
+  match relation_map.get(cur_name) {
+    None => ()
+    Some(rel) => {
+      for p in rel.properties {
+        merge_compatible_property_entry(
+          "MergedRelation",
+          owner_name,
+          rel.name,
+          p,
+          merged,
+        )
+      }
+      match rel.filtered {
+        Some(f) =>
+          collect_merged_relation_properties_checked(
+            owner_name,
+            f.base_relation,
+            relation_map,
+            visited,
+            merged,
+          )
+        None => ()
+      }
+      match rel.merged {
+        Some(m) => {
+          for cp in m.common_properties {
+            merge_compatible_property_entry(
+              "MergedRelation",
+              owner_name,
+              rel.name,
+              cp,
+              merged,
+            )
+          }
+          for inp in m.input_relations {
+            collect_merged_relation_properties_checked(
+              owner_name, inp, relation_map, visited, merged,
+            )
+          }
+        }
+        None => ()
+      }
+    }
+  }
+}
+
+///|
+fn collect_concrete_entity_roots(
+  cur_name : String,
+  entity_map : Map[String, Entity],
+  visited : Map[String, Bool],
+  out : Array[String],
+) -> Unit {
+  if visited.contains(cur_name) {
+    return
+  }
+  visited[cur_name] = true
+  match entity_map.get(cur_name) {
+    None => ()
+    Some(ent) =>
+      match (ent.filtered, ent.merged) {
+        (Some(f), _) =>
+          collect_concrete_entity_roots(f.base_entity, entity_map, visited, out)
+        (None, Some(m)) =>
+          for inp in m.input_entities {
+            collect_concrete_entity_roots(inp, entity_map, visited, out)
+          }
+        (None, None) => if !out.contains(ent.name) { out.push(ent.name) }
+      }
+  }
+}
+
+///|
+fn collect_concrete_relation_roots(
+  cur_name : String,
+  relation_map : Map[String, Relation],
+  visited : Map[String, Bool],
+  out : Array[String],
+) -> Unit {
+  if visited.contains(cur_name) {
+    return
+  }
+  visited[cur_name] = true
+  match relation_map.get(cur_name) {
+    None => ()
+    Some(rel) =>
+      match (rel.filtered, rel.merged) {
+        (Some(f), _) =>
+          collect_concrete_relation_roots(
+            f.base_relation,
+            relation_map,
+            visited,
+            out,
+          )
+        (None, Some(m)) =>
+          for inp in m.input_relations {
+            collect_concrete_relation_roots(inp, relation_map, visited, out)
+          }
+        (None, None) => if !out.contains(rel.name) { out.push(rel.name) }
+      }
+  }
+}
+
+///|
+fn entity_is_compatible_with_endpoint(
+  candidate : String,
+  endpoint : String,
+  entity_map : Map[String, Entity],
+  entity_top_merged : Map[String, String],
+) -> Bool {
+  if candidate == endpoint {
+    return true
+  }
+  let cand_top = entity_top_merged.get(candidate)
+  let ep_top = entity_top_merged.get(endpoint)
+  match (cand_top, ep_top) {
+    (Some(ct), Some(et)) if ct == et => return true
+    _ => ()
+  }
+  let visited : Map[String, Bool] = Map([])
+  let mut cur = candidate
+  for ;; {
+    if cur == endpoint {
+      return true
+    }
+    if visited.contains(cur) {
+      return false
+    }
+    visited[cur] = true
+    match entity_map.get(cur) {
+      Some(e) =>
+        match e.filtered {
+          Some(f) => cur = f.base_entity
+          None => return false
+        }
+      None => return false
+    }
   }
 }
 
@@ -1602,6 +1933,116 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
     }
   }
 
+  // 2c. Validate cycles, property type/collection compatibility, discriminator collisions,
+  // and single-table-inheritance top-level merge ownership across all MergedEntity trees.
+  let merged_entity_parents : Map[String, Array[String]] = Map([])
+  for e in schema.entities {
+    if e.filtered is Some(_) || e.merged is Some(_) {
+      check_entity_derivation_cycle(e.name, e.name, entity_map, Map([]))
+    }
+    match e.merged {
+      None => ()
+      Some(m) => {
+        let merged_props : Map[String, Property] = Map([])
+        for cp in m.common_properties {
+          merge_compatible_property_entry(
+            "MergedEntity",
+            e.name,
+            e.name,
+            cp,
+            merged_props,
+          )
+        }
+        for p in e.properties {
+          merge_compatible_property_entry(
+            "MergedEntity",
+            e.name,
+            e.name,
+            p,
+            merged_props,
+          )
+        }
+        let visited_props : Map[String, Bool] = Map([])
+        visited_props[e.name] = true
+        for inp in m.input_entities {
+          collect_merged_entity_properties_checked(
+            e.name,
+            inp,
+            entity_map,
+            visited_props,
+            merged_props,
+          )
+          // Track which MergedEntities reference another MergedEntity (via direct or filtered input)
+          let mut root = inp
+          for ;; {
+            match entity_map.get(root) {
+              Some(re) =>
+                match re.filtered {
+                  Some(f) => root = f.base_entity
+                  None => break
+                }
+              None => break
+            }
+          }
+          match merged_entity_parents.get(root) {
+            Some(arr) => if !arr.contains(e.name) { arr.push(e.name) }
+            None => merged_entity_parents[root] = [e.name]
+          }
+        }
+      }
+    }
+  }
+  let entity_top_merged : Map[String, String] = Map([])
+  for e in schema.entities {
+    match e.merged {
+      None => ()
+      Some(_) => {
+        let is_top = match merged_entity_parents.get(e.name) {
+          Some(ps) => ps.length() == 0
+          None => true
+        }
+        if is_top {
+          let roots : Array[String] = []
+          collect_concrete_entity_roots(e.name, entity_map, Map([]), roots)
+          entity_top_merged[e.name] = e.name
+          for rname in roots {
+            match entity_top_merged.get(rname) {
+              Some(other_top) if other_top != e.name =>
+                raise SchemaError::ConflictingDeclaration(
+                  kind="MergedEntity",
+                  name=e.name,
+                  detail="entity '\{rname}' cannot belong to two unrelated top-level merged entities ('\{other_top}' and '\{e.name}')",
+                )
+              _ => entity_top_merged[rname] = e.name
+            }
+          }
+        }
+      }
+    }
+  }
+  for e in schema.entities {
+    if !entity_top_merged.contains(e.name) {
+      let mut cur = e.name
+      for ;; {
+        match entity_top_merged.get(cur) {
+          Some(top) => {
+            entity_top_merged[e.name] = top
+            break
+          }
+          None =>
+            match entity_map.get(cur) {
+              Some(ce) =>
+                match ce.filtered {
+                  Some(f) => cur = f.base_entity
+                  None => break
+                }
+              None => break
+            }
+        }
+      }
+    }
+  }
+
   // 3. Index and validate relations
   let relation_map : Map[String, Relation] = Map([])
   let relation_prop_maps : Map[String, Map[String, Property]] = Map([])
@@ -1834,13 +2275,24 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
                 ref_name=inp,
               )
             Some(inp_rel) =>
-              if inp_rel.source != r.source ||
-                inp_rel.target != r.target ||
-                inp_rel.cardinality != r.cardinality {
+              if !entity_is_compatible_with_endpoint(
+                  inp_rel.source,
+                  r.source,
+                  entity_map,
+                  entity_top_merged,
+                ) ||
+                !entity_is_compatible_with_endpoint(
+                  inp_rel.target,
+                  r.target,
+                  entity_map,
+                  entity_top_merged,
+                ) ||
+                inp_rel.cardinality != r.cardinality ||
+                inp_rel.is_symmetric != r.is_symmetric {
                 raise SchemaError::ConflictingDeclaration(
                   kind="MergedRelation",
                   name=r.name,
-                  detail="merged relation input '\{inp}' must share source, target, and cardinality",
+                  detail="merged relation input '\{inp}' must share compatible source, target, cardinality, and symmetry",
                 )
               }
           }
@@ -1852,6 +2304,92 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
           true,
           custom_types,
         )
+      }
+    }
+  }
+
+  // 3b2. Validate cycles, property compatibility, discriminator collisions, and STI ownership for MergedRelation
+  let merged_rel_parents : Map[String, Array[String]] = Map([])
+  for r in schema.relations {
+    if r.filtered is Some(_) || r.merged is Some(_) {
+      check_relation_derivation_cycle(r.name, r.name, relation_map, Map([]))
+    }
+    match r.merged {
+      None => ()
+      Some(m) => {
+        let merged_props : Map[String, Property] = Map([])
+        for cp in m.common_properties {
+          merge_compatible_property_entry(
+            "MergedRelation",
+            r.name,
+            r.name,
+            cp,
+            merged_props,
+          )
+        }
+        for p in r.properties {
+          merge_compatible_property_entry(
+            "MergedRelation",
+            r.name,
+            r.name,
+            p,
+            merged_props,
+          )
+        }
+        let visited_props : Map[String, Bool] = Map([])
+        visited_props[r.name] = true
+        for inp in m.input_relations {
+          collect_merged_relation_properties_checked(
+            r.name,
+            inp,
+            relation_map,
+            visited_props,
+            merged_props,
+          )
+          let mut root = inp
+          for ;; {
+            match relation_map.get(root) {
+              Some(rr) =>
+                match rr.filtered {
+                  Some(f) => root = f.base_relation
+                  None => break
+                }
+              None => break
+            }
+          }
+          match merged_rel_parents.get(root) {
+            Some(arr) => if !arr.contains(r.name) { arr.push(r.name) }
+            None => merged_rel_parents[root] = [r.name]
+          }
+        }
+      }
+    }
+  }
+  let rel_top_merged : Map[String, String] = Map([])
+  for r in schema.relations {
+    match r.merged {
+      None => ()
+      Some(_) => {
+        let is_top = match merged_rel_parents.get(r.name) {
+          Some(ps) => ps.length() == 0
+          None => true
+        }
+        if is_top {
+          let roots : Array[String] = []
+          collect_concrete_relation_roots(r.name, relation_map, Map([]), roots)
+          rel_top_merged[r.name] = r.name
+          for rname in roots {
+            match rel_top_merged.get(rname) {
+              Some(other_top) if other_top != r.name =>
+                raise SchemaError::ConflictingDeclaration(
+                  kind="MergedRelation",
+                  name=r.name,
+                  detail="relation '\{rname}' cannot belong to two unrelated top-level merged relations ('\{other_top}' and '\{r.name}')",
+                )
+              _ => rel_top_merged[rname] = r.name
+            }
+          }
+        }
       }
     }
   }
@@ -1895,7 +2433,7 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
   // 5. Event sources
   let event_source_map : Map[String, EventSource] = Map([])
   for es in schema.event_sources {
-    assert_valid_identifier("EventSource", es.name)
+    assert_valid_namespaced_identifier("EventSource", es.name)
     if event_source_map.contains(es.name) {
       raise SchemaError::DuplicateName(kind="EventSource", name=es.name)
     }
@@ -1922,7 +2460,7 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
   // 6. Interactions
   let interaction_map : Map[String, Interaction] = Map([])
   for it in schema.interactions {
-    assert_valid_identifier("Interaction", it.name)
+    assert_valid_namespaced_identifier("Interaction", it.name)
     if interaction_map.contains(it.name) {
       raise SchemaError::DuplicateName(kind="Interaction", name=it.name)
     }

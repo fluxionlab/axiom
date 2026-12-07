@@ -161,6 +161,7 @@ pub fn Relation::merged(
   target_property~ : String,
   cardinality~ : Cardinality,
   common_properties~ : Array[Property] = [],
+  is_symmetric~ : Bool = false,
   is_target_reliance~ : Bool = false,
 ) -> Relation {
   Relation::new(
@@ -170,6 +171,7 @@ pub fn Relation::merged(
     target~,
     target_property~,
     cardinality~,
+    is_symmetric~,
     is_target_reliance~,
     merged=Some(MergedRelationSpec::new(input_relations~, common_properties~)),
   )

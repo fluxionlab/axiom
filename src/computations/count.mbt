@@ -128,7 +128,7 @@ fn resolve_count_binding(
               }
             None =>
               match tm.get_view(ep.relation_name) {
-                Some(rv) if rv.kind == @storage.ViewKind::FilteredRelation => {
+                Some(rv) if rv.is_relation_view() => {
                   let is_sym = rv.is_symmetric &&
                     rv.source_entity == rv.target_entity
                   let eff_target = if tm.resolve_base_entity_name(
@@ -232,7 +232,15 @@ fn resolve_nested_filter_deps(
                           )
                         }
                       }
-                    None => ()
+                    None =>
+                      match tm.get_view(ep.relation_name) {
+                        Some(rv) if rv.is_relation_view() =>
+                          push_unique_nested_rule(
+                            out,
+                            NestedDepRule::RelationRecord(ep.relation_name),
+                          )
+                        _ => ()
+                      }
                   }
                   cur_entity = ep.target_entity
                   walked_hops = walked_hops + 1

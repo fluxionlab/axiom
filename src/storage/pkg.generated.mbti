@@ -21,6 +21,8 @@ pub fn managed_non_null_check_name(String, String, String) -> String
 
 pub fn managed_unique_index_name(String, String, Array[String]) -> String
 
+pub let merged_type_column_name : String
+
 pub let postgres_id_sequence_name : String
 
 pub let real_dictionary_table_name : String
@@ -173,6 +175,7 @@ pub(all) struct EntityMapping {
   fk_indexes : Array[(String, String)]
   identity : IdentityMapping?
   managed_constraints : Array[ManagedConstraintSpec]
+  has_discriminator : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -185,15 +188,27 @@ pub(all) struct EntityToTableMap {
   view_order : Array[String]
   views_by_trigger_entity : Map[String, Array[String]]
   views_by_trigger_relation : Map[String, Array[String]]
+  abstract_entities : Map[String, Bool]
+  abstract_relations : Map[String, Bool]
+  merged_entity_inputs : Map[String, MergedInputMapping]
+  merged_relation_inputs : Map[String, MergedInputMapping]
+  merged_entity_members : Map[String, Array[String]]
+  merged_relation_members : Map[String, Array[String]]
 }
 pub fn EntityToTableMap::from_schema(@core.Schema) -> Self
 pub fn EntityToTableMap::get_entity(Self, String) -> EntityMapping?
+pub fn EntityToTableMap::get_merged_entity_input(Self, String) -> MergedInputMapping?
+pub fn EntityToTableMap::get_merged_relation_input(Self, String) -> MergedInputMapping?
 pub fn EntityToTableMap::get_relation(Self, String) -> RelationMapping?
 pub fn EntityToTableMap::get_relation_endpoint(Self, String, String) -> RelationEndpoint?
 pub fn EntityToTableMap::get_view(Self, String) -> ViewMapping?
+pub fn EntityToTableMap::is_abstract_entity(Self, String) -> Bool
+pub fn EntityToTableMap::is_abstract_relation(Self, String) -> Bool
 pub fn EntityToTableMap::is_entity_or_entity_view(Self, String) -> Bool
 pub fn EntityToTableMap::is_relation_or_relation_view(Self, String) -> Bool
 pub fn EntityToTableMap::managed_constraints(Self) -> Array[ManagedConstraintSpec]
+pub fn EntityToTableMap::merged_entity_member_names(Self, String) -> Array[String]
+pub fn EntityToTableMap::merged_relation_member_names(Self, String) -> Array[String]
 pub fn EntityToTableMap::resolve_base_entity_name(Self, String) -> String
 pub fn EntityToTableMap::resolve_base_relation_name(Self, String) -> String
 pub fn EntityToTableMap::view_transitive_dependencies(Self, String) -> (Array[String], Array[String], Array[(String, String)])?
@@ -292,6 +307,18 @@ pub(all) enum MatchExp {
   And(MatchExp, MatchExp)
   Or(MatchExp, MatchExp)
   Not(MatchExp)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MergedInputMapping {
+  input_name : String
+  physical_base_name : String
+  discriminator_value : String
+  is_relation : Bool
+  writable_properties : Array[String]
+  writable_relations : Array[String]
+  required_properties : Array[String]
+  default_values : Map[String, @driver.SqlValue]
 }
 
 #derive(Eq, @debug.Debug)
@@ -438,6 +465,7 @@ pub(all) struct RelationMapping {
   columns : Array[ColumnMapping]
   column_by_property : Map[String, ColumnMapping]
   managed_constraints : Array[ManagedConstraintSpec]
+  has_discriminator : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -527,6 +555,8 @@ pub(all) struct ViewMapping {
   dep_relations : Array[String]
   dep_properties : Array[(String, String)]
 }
+pub fn ViewMapping::is_entity_view(Self) -> Bool
+pub fn ViewMapping::is_relation_view(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WriteWithRelations {

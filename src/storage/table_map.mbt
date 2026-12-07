@@ -47,6 +47,11 @@ pub(all) struct RelationEndpoint {
 }
 
 ///|
+/// Framework-managed Single Table Inheritance (STI) discriminator column name
+/// for `MergedEntity` and `MergedRelation` physical tables.
+pub let merged_type_column_name : String = "__type"
+
+///|
 /// Physical table descriptor for an entity (acyclic, string-keyed).
 #derive(Eq, Debug)
 pub(all) struct EntityMapping {
@@ -59,6 +64,7 @@ pub(all) struct EntityMapping {
   fk_indexes : Array[(String, String)]
   identity : IdentityMapping?
   managed_constraints : Array[ManagedConstraintSpec]
+  has_discriminator : Bool
 }
 
 ///|
@@ -94,6 +100,22 @@ pub(all) struct RelationMapping {
   columns : Array[ColumnMapping]
   column_by_property : Map[String, ColumnMapping]
   managed_constraints : Array[ManagedConstraintSpec]
+  has_discriminator : Bool
+}
+
+///|
+/// Acyclic per-concrete-input metadata for an entity or relation participating in a
+/// Single Table Inheritance `MergedEntity` / `MergedRelation` physical table.
+#derive(Eq, Debug)
+pub(all) struct MergedInputMapping {
+  input_name : String
+  physical_base_name : String
+  discriminator_value : String
+  is_relation : Bool
+  writable_properties : Array[String]
+  writable_relations : Array[String]
+  required_properties : Array[String]
+  default_values : Map[String, @driver.SqlValue]
 }
 
 ///|
@@ -142,6 +164,17 @@ pub(all) struct ViewMapping {
 }
 
 ///|
+pub fn ViewMapping::is_entity_view(self : ViewMapping) -> Bool {
+  self.kind == ViewKind::FilteredEntity || self.kind == ViewKind::MergedEntity
+}
+
+///|
+pub fn ViewMapping::is_relation_view(self : ViewMapping) -> Bool {
+  self.kind == ViewKind::FilteredRelation ||
+  self.kind == ViewKind::MergedRelation
+}
+
+///|
 /// Immutable, acyclic entity-to-table physical mapping compiled from `@core.Schema`.
 #derive(Eq, Debug)
 pub(all) struct EntityToTableMap {
@@ -153,6 +186,12 @@ pub(all) struct EntityToTableMap {
   view_order : Array[String]
   views_by_trigger_entity : Map[String, Array[String]]
   views_by_trigger_relation : Map[String, Array[String]]
+  abstract_entities : Map[String, Bool]
+  abstract_relations : Map[String, Bool]
+  merged_entity_inputs : Map[String, MergedInputMapping]
+  merged_relation_inputs : Map[String, MergedInputMapping]
+  merged_entity_members : Map[String, Array[String]]
+  merged_relation_members : Map[String, Array[String]]
 }
 
 ///|
@@ -238,6 +277,22 @@ fn build_id_column() -> ColumnMapping {
     logical_kind: ColumnLogicalKind::Text,
     nullable: false,
     is_primary_key: true,
+    is_foreign_key: false,
+    references_table: None,
+    default_value: None,
+  }
+}
+
+///|
+fn build_discriminator_column() -> ColumnMapping {
+  {
+    property_name: merged_type_column_name,
+    column_name: merged_type_column_name,
+    sqlite_type: "TEXT",
+    postgres_type: "TEXT",
+    logical_kind: ColumnLogicalKind::Text,
+    nullable: false,
+    is_primary_key: false,
     is_foreign_key: false,
     references_table: None,
     default_value: None,
@@ -378,6 +433,7 @@ fn build_entity_mapping(entity : @core.Entity) -> EntityMapping {
     fk_indexes: [],
     identity,
     managed_constraints,
+    has_discriminator: false,
   }
 }
 
@@ -448,6 +504,7 @@ fn build_default_interaction_event_mapping() -> EntityMapping {
     fk_indexes: [],
     identity: None,
     managed_constraints: [],
+    has_discriminator: false,
   }
 }
 
@@ -898,10 +955,132 @@ fn extract_entity_path_deps(
 }
 
 ///|
+priv struct CompiledMergedGroup {
+  has_filtered_input : Bool
+  member_condition : MatchExp
+  concrete_roots : Array[String]
+  filtered_inputs : Array[(String, String, MatchExp)]
+  merged_descendants : Array[String]
+}
+
+///|
+fn unwrap_entity_filter_chain(
+  name : String,
+  raw_entities : Map[String, @core.Entity],
+) -> (String, MatchExp?) {
+  let preds : Array[MatchExp] = []
+  let mut cur = name
+  let mut hops = 0
+  let max_hops = raw_entities.length() + 1
+  while hops <= max_hops {
+    match raw_entities.get(cur) {
+      Some(ent) =>
+        match ent.filtered {
+          Some(f) => {
+            preds.push(bool_exp_to_match_exp(f.match_exp))
+            cur = f.base_entity
+            hops = hops + 1
+          }
+          None => break
+        }
+      None => break
+    }
+  }
+  if preds.length() == 0 {
+    (cur, None)
+  } else {
+    let mut acc = preds[preds.length() - 1]
+    for i = preds.length() - 2; i >= 0; i = i - 1 {
+      acc = MatchExp::And(acc, preds[i])
+    }
+    (cur, Some(acc))
+  }
+}
+
+///|
+fn unwrap_relation_filter_chain(
+  name : String,
+  raw_relations : Map[String, @core.Relation],
+) -> (String, MatchExp?) {
+  let preds : Array[MatchExp] = []
+  let mut cur = name
+  let mut hops = 0
+  let max_hops = raw_relations.length() + 1
+  while hops <= max_hops {
+    match raw_relations.get(cur) {
+      Some(rel) =>
+        match rel.filtered {
+          Some(f) => {
+            preds.push(bool_exp_to_match_exp(f.match_exp))
+            cur = f.base_relation
+            hops = hops + 1
+          }
+          None => break
+        }
+      None => break
+    }
+  }
+  if preds.length() == 0 {
+    (cur, None)
+  } else {
+    let mut acc = preds[preds.length() - 1]
+    for i = preds.length() - 2; i >= 0; i = i - 1 {
+      acc = MatchExp::And(acc, preds[i])
+    }
+    (cur, Some(acc))
+  }
+}
+
+///|
+fn combine_match_or(items : Array[MatchExp]) -> MatchExp {
+  if items.length() == 0 {
+    return MatchExp::Not(MatchExp::All)
+  }
+  let mut acc = items[0]
+  for i = 1; i < items.length(); i = i + 1 {
+    acc = MatchExp::Or(acc, items[i])
+  }
+  acc
+}
+
+///|
+fn register_input_relation_prop_for_entity(
+  decl_entity : String,
+  rel_prop : String,
+  is_inline_fk : Bool,
+  raw_entities : Map[String, @core.Entity],
+  merged_entity_inputs : Map[String, MergedInputMapping],
+  merged_entity_members : Map[String, Array[String]],
+) -> Unit {
+  let (root_name, _) = unwrap_entity_filter_chain(decl_entity, raw_entities)
+  let targets : Array[String] = match merged_entity_members.get(root_name) {
+    Some(members) => members.copy()
+    None =>
+      if merged_entity_inputs.contains(root_name) {
+        [root_name]
+      } else {
+        []
+      }
+  }
+  for t in targets {
+    match merged_entity_inputs.get(t) {
+      Some(inp) => {
+        push_unique_string(inp.writable_relations, rel_prop)
+        if is_inline_fk {
+          push_unique_string(inp.writable_properties, rel_prop)
+        }
+      }
+      None => ()
+    }
+  }
+}
+
+///|
 /// Compiles a validated `@core.Schema` into an acyclic `EntityToTableMap`.
 /// Maps `n:1`/`1:1`/`1:n` relations without attached properties to inline foreign key columns
 /// on their host entity table, `n:n` or property-bearing relations to join tables `rel_<relationName>`,
-/// and all `FilteredEntity` / `FilteredRelation` declarations into stateless `ViewMapping` descriptors.
+/// `MergedEntity` / `MergedRelation` groups to Single Table Inheritance (`__type` discriminator),
+/// and all `FilteredEntity` / `FilteredRelation` / `Merged*` views into stateless `ViewMapping` descriptors.
 pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap {
   let entities : Map[String, EntityMapping] = Map([])
   let relations : Map[String, RelationMapping] = Map([])
@@ -911,8 +1090,14 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
   let view_order : Array[String] = []
   let views_by_trigger_entity : Map[String, Array[String]] = Map([])
   let views_by_trigger_relation : Map[String, Array[String]] = Map([])
+  let abstract_entities : Map[String, Bool] = Map([])
+  let abstract_relations : Map[String, Bool] = Map([])
+  let merged_entity_inputs : Map[String, MergedInputMapping] = Map([])
+  let merged_relation_inputs : Map[String, MergedInputMapping] = Map([])
+  let merged_entity_members : Map[String, Array[String]] = Map([])
+  let merged_relation_members : Map[String, Array[String]] = Map([])
 
-  // 0. Index raw schema declarations and resolve transitive physical base names
+  // 0. Index raw schema declarations
   let raw_entities : Map[String, @core.Entity] = Map([])
   for e in schema.entities {
     raw_entities.set(e.name, e)
@@ -921,48 +1106,457 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
   for r in schema.relations {
     raw_relations.set(r.name, r)
   }
-  let entity_base_of : Map[String, String] = Map([])
+
+  // 0a. Compile MergedEntity groups in topological order (inner merged before outer merged)
+  let merged_ent_list : Array[@core.Entity] = []
+  let merged_ent_has_parent : Map[String, Bool] = Map([])
   for e in schema.entities {
-    let mut cur = e.name
-    let mut hops = 0
-    while hops <= schema.entities.length() {
-      match raw_entities.get(cur) {
-        Some(ent) =>
-          match ent.filtered {
-            Some(f) => {
-              cur = f.base_entity
-              hops = hops + 1
-            }
-            None => break
-          }
-        None => break
-      }
+    if e.merged is Some(_) {
+      merged_ent_list.push(e)
     }
-    entity_base_of.set(e.name, cur)
   }
-  let rel_base_of : Map[String, String] = Map([])
-  for r in schema.relations {
-    let mut cur = r.name
-    let mut hops = 0
-    while hops <= schema.relations.length() {
-      match raw_relations.get(cur) {
-        Some(rel) =>
-          match rel.filtered {
-            Some(f) => {
-              cur = f.base_relation
-              hops = hops + 1
+  let compiled_merged_ents : Map[String, CompiledMergedGroup] = Map([])
+  let merged_ent_order : Array[String] = []
+  let mut progress = true
+  while progress {
+    progress = false
+    for e in merged_ent_list {
+      if compiled_merged_ents.contains(e.name) {
+        continue
+      }
+      match e.merged {
+        None => ()
+        Some(m) => {
+          let mut ready = true
+          for inp in m.input_entities {
+            let (root_name, _) = unwrap_entity_filter_chain(inp, raw_entities)
+            match raw_entities.get(root_name) {
+              Some(re) if re.merged is Some(_) &&
+                !compiled_merged_ents.contains(root_name) => ready = false
+              _ => ()
             }
-            None => break
           }
-        None => break
+          if !ready {
+            continue
+          }
+          let mut has_filtered_input = false
+          let conds : Array[MatchExp] = []
+          let concrete_roots : Array[String] = []
+          let filtered_inputs : Array[(String, String, MatchExp)] = []
+          let merged_descendants : Array[String] = [e.name]
+          for inp in m.input_entities {
+            let (root_name, filter_opt) = unwrap_entity_filter_chain(
+              inp, raw_entities,
+            )
+            match compiled_merged_ents.get(root_name) {
+              Some(inner) => {
+                merged_ent_has_parent.set(root_name, true)
+                if inner.has_filtered_input || filter_opt is Some(_) {
+                  has_filtered_input = true
+                }
+                for cr in inner.concrete_roots {
+                  push_unique_string(concrete_roots, cr)
+                }
+                for fi in inner.filtered_inputs {
+                  filtered_inputs.push(fi)
+                }
+                for md in inner.merged_descendants {
+                  push_unique_string(merged_descendants, md)
+                }
+                let mc = match filter_opt {
+                  Some(fp) => {
+                    let combined = MatchExp::And(inner.member_condition, fp)
+                    filtered_inputs.push((inp, root_name, combined))
+                    combined
+                  }
+                  None => inner.member_condition
+                }
+                conds.push(mc)
+              }
+              None => {
+                push_unique_string(concrete_roots, root_name)
+                let type_atom = MatchExp::Eq(
+                  merged_type_column_name,
+                  @driver.SqlValue::Text(root_name),
+                )
+                match filter_opt {
+                  Some(fp) => {
+                    has_filtered_input = true
+                    let combined = MatchExp::And(type_atom, fp)
+                    filtered_inputs.push((inp, root_name, combined))
+                    conds.push(combined)
+                  }
+                  None => conds.push(type_atom)
+                }
+              }
+            }
+          }
+          compiled_merged_ents.set(e.name, {
+            has_filtered_input,
+            member_condition: combine_match_or(conds),
+            concrete_roots,
+            filtered_inputs,
+            merged_descendants,
+          })
+          merged_ent_order.push(e.name)
+          progress = true
+        }
       }
     }
-    rel_base_of.set(r.name, cur)
   }
 
-  // 1. Physical entities
+  let entity_base_of : Map[String, String] = Map([])
+  let absorbed_concrete_entities : Map[String, Bool] = Map([])
+
+  // Build physical STI table + concrete input views + nested/filtered merged views for each top-level MergedEntity
+  for top_name in merged_ent_order {
+    if merged_ent_has_parent.contains(top_name) {
+      continue
+    }
+    let grp = match compiled_merged_ents.get(top_name) {
+      Some(g) => g
+      None => continue
+    }
+    let phys_name = if grp.has_filtered_input {
+      "__" + top_name + "_base"
+    } else {
+      top_name
+    }
+    let table_name = top_name
+
+    // Collect merged columns, per-input required/defaults, and common properties
+    let columns : Array[ColumnMapping] = []
+    let col_map : Map[String, ColumnMapping] = Map([])
+    let id_col = build_id_column()
+    columns.push(id_col)
+    col_map.set("id", id_col)
+    let disc_col = build_discriminator_column()
+    columns.push(disc_col)
+    col_map.set(merged_type_column_name, disc_col)
+
+    // Collect common_properties + merged properties across all merged entities in this group
+    let group_common_props : Map[String, @core.Property] = Map([])
+    let group_common_prop_order : Array[String] = []
+    for mname in grp.merged_descendants {
+      match raw_entities.get(mname) {
+        Some(me) => {
+          match me.merged {
+            Some(ms) =>
+              for cp in ms.common_properties {
+                if !group_common_props.contains(cp.name) {
+                  group_common_props.set(cp.name, cp)
+                  group_common_prop_order.push(cp.name)
+                }
+              }
+            None => ()
+          }
+          for p in me.properties {
+            if !group_common_props.contains(p.name) {
+              group_common_props.set(p.name, p)
+              group_common_prop_order.push(p.name)
+            }
+          }
+        }
+        None => ()
+      }
+    }
+
+    // Track property presence & non-nullability across all concrete inputs
+    let prop_decl_count : Map[String, Int32] = Map([])
+    let prop_non_null_count : Map[String, Int32] = Map([])
+    let prop_sample : Map[String, @core.Property] = Map([])
+    let prop_order : Array[String] = []
+    for pname in group_common_prop_order {
+      match group_common_props.get(pname) {
+        Some(cp) => {
+          prop_sample.set(pname, cp)
+          prop_order.push(pname)
+        }
+        None => ()
+      }
+    }
+    for cname in grp.concrete_roots {
+      match raw_entities.get(cname) {
+        Some(ce) =>
+          for prop in ce.properties {
+            if prop.name == "id" || prop.name == merged_type_column_name {
+              continue
+            }
+            if !prop_sample.contains(prop.name) {
+              prop_sample.set(prop.name, prop)
+              prop_order.push(prop.name)
+            }
+            prop_decl_count.set(
+              prop.name,
+              prop_decl_count.get(prop.name).unwrap_or(0) + 1,
+            )
+            if !prop.nullable && !prop.is_derived() {
+              prop_non_null_count.set(
+                prop.name,
+                prop_non_null_count.get(prop.name).unwrap_or(0) + 1,
+              )
+            }
+          }
+        None => ()
+      }
+    }
+    let num_concrete = grp.concrete_roots.length()
+    for pname in prop_order {
+      match prop_sample.get(pname) {
+        Some(prop) => {
+          let raw_col = build_property_column(prop)
+          let all_non_null = num_concrete > 0 &&
+            prop_decl_count.get(pname).unwrap_or(0) == num_concrete &&
+            prop_non_null_count.get(pname).unwrap_or(0) == num_concrete
+          // Non-common or nullable sibling columns are physically nullable; defaults are dispatched per input.
+          let col : ColumnMapping = {
+            ..raw_col,
+            nullable: !all_non_null,
+            default_value: None,
+          }
+          columns.push(col)
+          col_map.set(pname, col)
+        }
+        None => ()
+      }
+    }
+
+    // Compile per-concrete-input UniqueConstraints as partial unique indexes scoped by `__type = cname`
+    let managed_constraints : Array[ManagedConstraintSpec] = []
+    for cname in grp.concrete_roots {
+      match raw_entities.get(cname) {
+        Some(ce) =>
+          for c in ce.constraints {
+            if c.properties.length() > 0 {
+              let col_names : Array[String] = []
+              let mut all_present = true
+              for pname in c.properties {
+                match col_map.get(pname) {
+                  Some(col) => col_names.push(col.column_name)
+                  None => all_present = false
+                }
+              }
+              if all_present {
+                let type_pred = @core.BoolExp::atom(
+                  merged_type_column_name,
+                  @core.MatchOp::Eq(Json::string(cname)),
+                )
+                let combined_where = match c.where_clause {
+                  Some(w) => @core.BoolExp::and_(type_pred, w)
+                  None => type_pred
+                }
+                managed_constraints.push({
+                  kind: ManagedConstraintKind::PartialUnique,
+                  object_type: ManagedConstraintObjectType::Index,
+                  record_name: phys_name,
+                  table_name,
+                  constraint_name: cname + "_" + c.name,
+                  physical_name: managed_unique_index_name(
+                    table_name,
+                    cname + "_" + c.name,
+                    col_names,
+                  ),
+                  properties: c.properties.copy(),
+                  columns: col_names,
+                  where_clause: Some(combined_where),
+                  violation_code: c.violation_code,
+                })
+              }
+            }
+          }
+        None => ()
+      }
+    }
+
+    entities.set(phys_name, {
+      entity_name: phys_name,
+      table_name,
+      columns,
+      column_by_property: col_map,
+      relation_endpoints: Map([]),
+      unique_indexes: [],
+      fk_indexes: [
+        (
+          "idx_" + table_name + "_" + merged_type_column_name,
+          merged_type_column_name,
+        ),
+      ],
+      identity: None,
+      managed_constraints,
+      has_discriminator: true,
+    })
+    entity_order.push(phys_name)
+    entity_base_of.set(phys_name, phys_name)
+    if phys_name != top_name {
+      abstract_entities.set(phys_name, true)
+    }
+
+    // Register every concrete root entity as a merged input + STI view (`__type = cname`)
+    for cname in grp.concrete_roots {
+      absorbed_concrete_entities.set(cname, true)
+      entity_base_of.set(cname, phys_name)
+      let writable_properties : Array[String] = ["id"]
+      let required_properties : Array[String] = []
+      let default_values : Map[String, @driver.SqlValue] = Map([])
+      match raw_entities.get(cname) {
+        Some(ce) => {
+          for prop in ce.properties {
+            if prop.name == "id" || prop.name == merged_type_column_name {
+              continue
+            }
+            push_unique_string(writable_properties, prop.name)
+            let (_, _, lk) = sql_types_and_kind_for_property(prop)
+            match default_sql_value_for_property(prop, lk) {
+              Some(dv) => default_values.set(prop.name, dv)
+              None =>
+                if !prop.nullable && !prop.is_derived() {
+                  push_unique_string(required_properties, prop.name)
+                }
+            }
+          }
+          for nn in ce.non_null_constraints {
+            push_unique_string(required_properties, nn.property)
+          }
+        }
+        None => ()
+      }
+      for pname in group_common_prop_order {
+        push_unique_string(writable_properties, pname)
+        if !default_values.contains(pname) {
+          match group_common_props.get(pname) {
+            Some(cp) => {
+              let (_, _, lk) = sql_types_and_kind_for_property(cp)
+              match default_sql_value_for_property(cp, lk) {
+                Some(dv) => default_values.set(pname, dv)
+                None => ()
+              }
+            }
+            None => ()
+          }
+        }
+      }
+      merged_entity_inputs.set(cname, {
+        input_name: cname,
+        physical_base_name: phys_name,
+        discriminator_value: cname,
+        is_relation: false,
+        writable_properties,
+        writable_relations: [],
+        required_properties,
+        default_values,
+      })
+      let type_match = MatchExp::Eq(
+        merged_type_column_name,
+        @driver.SqlValue::Text(cname),
+      )
+      views.set(cname, {
+        view_name: cname,
+        kind: ViewKind::FilteredEntity,
+        direct_base_name: phys_name,
+        resolved_base_name: phys_name,
+        raw_match_exp: type_match,
+        resolved_match_exp: type_match,
+        base_is_relation: false,
+        source_entity: None,
+        target_entity: None,
+        source_property: None,
+        target_property: None,
+        cardinality: None,
+        is_symmetric: false,
+        dep_paths: [],
+        dep_entities: [],
+        dep_relations: [],
+        dep_properties: [],
+      })
+      view_order.push(cname)
+    }
+
+    // Register filtered inputs used directly inside this merge tree
+    for fi in grp.filtered_inputs {
+      let (fi_name, fi_base, fi_cond) = fi
+      entity_base_of.set(fi_name, phys_name)
+      if !views.contains(fi_name) {
+        let raw_match = match raw_entities.get(fi_name) {
+          Some(fe) =>
+            match fe.filtered {
+              Some(f) => bool_exp_to_match_exp(f.match_exp)
+              None => fi_cond
+            }
+          None => fi_cond
+        }
+        views.set(fi_name, {
+          view_name: fi_name,
+          kind: ViewKind::FilteredEntity,
+          direct_base_name: fi_base,
+          resolved_base_name: phys_name,
+          raw_match_exp: raw_match,
+          resolved_match_exp: fi_cond,
+          base_is_relation: false,
+          source_entity: None,
+          target_entity: None,
+          source_property: None,
+          target_property: None,
+          cardinality: None,
+          is_symmetric: false,
+          dep_paths: [],
+          dep_entities: [],
+          dep_relations: [],
+          dep_properties: [],
+        })
+        view_order.push(fi_name)
+      }
+    }
+
+    // Register abstract metadata & views for all MergedEntities in this tree (including top_name)
+    for mname in grp.merged_descendants {
+      abstract_entities.set(mname, true)
+      entity_base_of.set(mname, phys_name)
+      match compiled_merged_ents.get(mname) {
+        Some(mg) => {
+          merged_entity_members.set(mname, mg.concrete_roots.copy())
+          if mname != phys_name && !views.contains(mname) {
+            views.set(mname, {
+              view_name: mname,
+              kind: ViewKind::MergedEntity,
+              direct_base_name: phys_name,
+              resolved_base_name: phys_name,
+              raw_match_exp: mg.member_condition,
+              resolved_match_exp: mg.member_condition,
+              base_is_relation: false,
+              source_entity: None,
+              target_entity: None,
+              source_property: None,
+              target_property: None,
+              cardinality: None,
+              is_symmetric: false,
+              dep_paths: [],
+              dep_entities: [],
+              dep_relations: [],
+              dep_properties: [],
+            })
+            view_order.push(mname)
+          }
+        }
+        None => ()
+      }
+    }
+  }
+
+  // Resolve transitive physical base names for all remaining entities (ordinary + FilteredEntity)
+  for e in schema.entities {
+    if entity_base_of.contains(e.name) {
+      continue
+    }
+    let (root_name, _) = unwrap_entity_filter_chain(e.name, raw_entities)
+    let phys = entity_base_of.get(root_name).unwrap_or(root_name)
+    entity_base_of.set(e.name, phys)
+  }
+
+  // 1. Ordinary physical entities (excluding filtered, merged, and merged-absorbed concrete inputs)
   for entity in schema.entities {
-    if entity.filtered is Some(_) || entity.merged is Some(_) {
+    if entity.filtered is Some(_) ||
+      entity.merged is Some(_) ||
+      absorbed_concrete_entities.contains(entity.name) {
       continue
     }
     entities.set(entity.name, build_entity_mapping(entity))
@@ -976,9 +1570,570 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     entity_order.push(@core.interaction_event_entity_name)
   }
 
-  // 2. Physical relations (resolving physical base entity tables if an endpoint is a FilteredEntity)
+  // 1b. Compile MergedRelation groups in topological order (inner merged before outer merged)
+  let merged_rel_list : Array[@core.Relation] = []
+  let merged_rel_has_parent : Map[String, Bool] = Map([])
+  for r in schema.relations {
+    if r.merged is Some(_) {
+      merged_rel_list.push(r)
+    }
+  }
+  let compiled_merged_rels : Map[String, CompiledMergedGroup] = Map([])
+  let merged_rel_order : Array[String] = []
+  progress = true
+  while progress {
+    progress = false
+    for r in merged_rel_list {
+      if compiled_merged_rels.contains(r.name) {
+        continue
+      }
+      match r.merged {
+        None => ()
+        Some(m) => {
+          let mut ready = true
+          for inp in m.input_relations {
+            let (root_name, _) = unwrap_relation_filter_chain(
+              inp, raw_relations,
+            )
+            match raw_relations.get(root_name) {
+              Some(rr) if rr.merged is Some(_) &&
+                !compiled_merged_rels.contains(root_name) => ready = false
+              _ => ()
+            }
+          }
+          if !ready {
+            continue
+          }
+          let mut has_filtered_input = false
+          let conds : Array[MatchExp] = []
+          let concrete_roots : Array[String] = []
+          let filtered_inputs : Array[(String, String, MatchExp)] = []
+          let merged_descendants : Array[String] = [r.name]
+          for inp in m.input_relations {
+            let (root_name, filter_opt) = unwrap_relation_filter_chain(
+              inp, raw_relations,
+            )
+            match compiled_merged_rels.get(root_name) {
+              Some(inner) => {
+                merged_rel_has_parent.set(root_name, true)
+                if inner.has_filtered_input || filter_opt is Some(_) {
+                  has_filtered_input = true
+                }
+                for cr in inner.concrete_roots {
+                  push_unique_string(concrete_roots, cr)
+                }
+                for fi in inner.filtered_inputs {
+                  filtered_inputs.push(fi)
+                }
+                for md in inner.merged_descendants {
+                  push_unique_string(merged_descendants, md)
+                }
+                let mc = match filter_opt {
+                  Some(fp) => {
+                    let combined = MatchExp::And(inner.member_condition, fp)
+                    filtered_inputs.push((inp, root_name, combined))
+                    combined
+                  }
+                  None => inner.member_condition
+                }
+                conds.push(mc)
+              }
+              None => {
+                push_unique_string(concrete_roots, root_name)
+                let type_atom = MatchExp::Eq(
+                  merged_type_column_name,
+                  @driver.SqlValue::Text(root_name),
+                )
+                match filter_opt {
+                  Some(fp) => {
+                    has_filtered_input = true
+                    let combined = MatchExp::And(type_atom, fp)
+                    filtered_inputs.push((inp, root_name, combined))
+                    conds.push(combined)
+                  }
+                  None => conds.push(type_atom)
+                }
+              }
+            }
+          }
+          compiled_merged_rels.set(r.name, {
+            has_filtered_input,
+            member_condition: combine_match_or(conds),
+            concrete_roots,
+            filtered_inputs,
+            merged_descendants,
+          })
+          merged_rel_order.push(r.name)
+          progress = true
+        }
+      }
+    }
+  }
+
+  let rel_base_of : Map[String, String] = Map([])
+  let absorbed_concrete_relations : Map[String, Bool] = Map([])
+
+  // Helper to register relation endpoints on physical source/target entities
+  let bind_rel_endpoints = fn(
+    rel_name : String,
+    decl_rel : @core.Relation,
+  ) -> Unit {
+    let phys_src = entity_base_of
+      .get(decl_rel.source)
+      .unwrap_or(decl_rel.source)
+    let phys_tgt = entity_base_of
+      .get(decl_rel.target)
+      .unwrap_or(decl_rel.target)
+    let src_to_many = match decl_rel.cardinality {
+      @core.Cardinality::OneToMany | @core.Cardinality::ManyToMany => true
+      @core.Cardinality::OneToOne | @core.Cardinality::ManyToOne => false
+    }
+    let tgt_to_many = match decl_rel.cardinality {
+      @core.Cardinality::ManyToOne | @core.Cardinality::ManyToMany => true
+      @core.Cardinality::OneToOne | @core.Cardinality::OneToMany => false
+    }
+    match entities.get(phys_src) {
+      Some(src_mapping) =>
+        src_mapping.relation_endpoints.set(decl_rel.source_property, {
+          relation_name: rel_name,
+          direction: RelationDirection::SourceToTarget,
+          property_name: decl_rel.source_property,
+          target_entity: decl_rel.target,
+          is_to_many: src_to_many,
+        })
+      None => ()
+    }
+    if !(phys_src == phys_tgt &&
+      decl_rel.source_property == decl_rel.target_property) {
+      match entities.get(phys_tgt) {
+        Some(tgt_mapping) =>
+          tgt_mapping.relation_endpoints.set(decl_rel.target_property, {
+            relation_name: rel_name,
+            direction: RelationDirection::TargetToSource,
+            property_name: decl_rel.target_property,
+            target_entity: decl_rel.source,
+            is_to_many: tgt_to_many,
+          })
+        None => ()
+      }
+    }
+    register_input_relation_prop_for_entity(
+      decl_rel.source,
+      decl_rel.source_property,
+      false,
+      raw_entities,
+      merged_entity_inputs,
+      merged_entity_members,
+    )
+    register_input_relation_prop_for_entity(
+      decl_rel.target,
+      decl_rel.target_property,
+      false,
+      raw_entities,
+      merged_entity_inputs,
+      merged_entity_members,
+    )
+  }
+
+  // Build physical STI JoinTable + concrete input relation views + merged relation views for each top-level MergedRelation
+  for top_name in merged_rel_order {
+    if merged_rel_has_parent.contains(top_name) {
+      continue
+    }
+    let grp = match compiled_merged_rels.get(top_name) {
+      Some(g) => g
+      None => continue
+    }
+    let top_rel = match raw_relations.get(top_name) {
+      Some(r) => r
+      None => continue
+    }
+    let phys_rel_name = if grp.has_filtered_input {
+      "__" + top_name + "_base"
+    } else {
+      top_name
+    }
+    let table_name = "rel_" + top_name
+    let phys_src = entity_base_of.get(top_rel.source).unwrap_or(top_rel.source)
+    let phys_tgt = entity_base_of.get(top_rel.target).unwrap_or(top_rel.target)
+    let src_table = match entities.get(phys_src) {
+      Some(sm) => sm.table_name
+      None => phys_src
+    }
+    let tgt_table = match entities.get(phys_tgt) {
+      Some(tm) => tm.table_name
+      None => phys_tgt
+    }
+
+    let columns : Array[ColumnMapping] = []
+    let col_map : Map[String, ColumnMapping] = Map([])
+    let id_col = build_id_column()
+    let src_col : ColumnMapping = {
+      property_name: "source_id",
+      column_name: "source_id",
+      sqlite_type: "TEXT",
+      postgres_type: "TEXT",
+      logical_kind: ColumnLogicalKind::Text,
+      nullable: false,
+      is_primary_key: false,
+      is_foreign_key: true,
+      references_table: Some(src_table),
+      default_value: None,
+    }
+    let tgt_col : ColumnMapping = {
+      property_name: "target_id",
+      column_name: "target_id",
+      sqlite_type: "TEXT",
+      postgres_type: "TEXT",
+      logical_kind: ColumnLogicalKind::Text,
+      nullable: false,
+      is_primary_key: false,
+      is_foreign_key: true,
+      references_table: Some(tgt_table),
+      default_value: None,
+    }
+    let disc_col = build_discriminator_column()
+    columns.push(id_col)
+    col_map.set("id", id_col)
+    columns.push(src_col)
+    col_map.set("source_id", src_col)
+    columns.push(tgt_col)
+    col_map.set("target_id", tgt_col)
+    columns.push(disc_col)
+    col_map.set(merged_type_column_name, disc_col)
+
+    let group_common_props : Map[String, @core.Property] = Map([])
+    let group_common_prop_order : Array[String] = []
+    for mname in grp.merged_descendants {
+      match raw_relations.get(mname) {
+        Some(mr) => {
+          match mr.merged {
+            Some(ms) =>
+              for cp in ms.common_properties {
+                if !group_common_props.contains(cp.name) {
+                  group_common_props.set(cp.name, cp)
+                  group_common_prop_order.push(cp.name)
+                }
+              }
+            None => ()
+          }
+          for p in mr.properties {
+            if !group_common_props.contains(p.name) {
+              group_common_props.set(p.name, p)
+              group_common_prop_order.push(p.name)
+            }
+          }
+        }
+        None => ()
+      }
+    }
+    let prop_decl_count : Map[String, Int32] = Map([])
+    let prop_non_null_count : Map[String, Int32] = Map([])
+    let prop_sample : Map[String, @core.Property] = Map([])
+    let prop_order : Array[String] = []
+    for pname in group_common_prop_order {
+      match group_common_props.get(pname) {
+        Some(cp) => {
+          prop_sample.set(pname, cp)
+          prop_order.push(pname)
+        }
+        None => ()
+      }
+    }
+    for cname in grp.concrete_roots {
+      match raw_relations.get(cname) {
+        Some(cr) =>
+          for prop in cr.properties {
+            if prop.name == "id" ||
+              prop.name == "source_id" ||
+              prop.name == "target_id" ||
+              prop.name == merged_type_column_name {
+              continue
+            }
+            if !prop_sample.contains(prop.name) {
+              prop_sample.set(prop.name, prop)
+              prop_order.push(prop.name)
+            }
+            prop_decl_count.set(
+              prop.name,
+              prop_decl_count.get(prop.name).unwrap_or(0) + 1,
+            )
+            if !prop.nullable && !prop.is_derived() {
+              prop_non_null_count.set(
+                prop.name,
+                prop_non_null_count.get(prop.name).unwrap_or(0) + 1,
+              )
+            }
+          }
+        None => ()
+      }
+    }
+    let num_concrete = grp.concrete_roots.length()
+    for pname in prop_order {
+      match prop_sample.get(pname) {
+        Some(prop) => {
+          let raw_col = build_property_column(prop)
+          let all_non_null = num_concrete > 0 &&
+            prop_decl_count.get(pname).unwrap_or(0) == num_concrete &&
+            prop_non_null_count.get(pname).unwrap_or(0) == num_concrete
+          let col : ColumnMapping = {
+            ..raw_col,
+            nullable: !all_non_null,
+            default_value: None,
+          }
+          columns.push(col)
+          col_map.set(pname, col)
+        }
+        None => ()
+      }
+    }
+
+    let rel_managed_constraints : Array[ManagedConstraintSpec] = []
+    for cname in grp.concrete_roots {
+      match raw_relations.get(cname) {
+        Some(cr) =>
+          for c in cr.constraints {
+            if c.properties.length() > 0 {
+              let col_names : Array[String] = []
+              let mut all_present = true
+              for pname in c.properties {
+                match col_map.get(pname) {
+                  Some(col) => col_names.push(col.column_name)
+                  None => all_present = false
+                }
+              }
+              if all_present {
+                let type_pred = @core.BoolExp::atom(
+                  merged_type_column_name,
+                  @core.MatchOp::Eq(Json::string(cname)),
+                )
+                let combined_where = match c.where_clause {
+                  Some(w) => @core.BoolExp::and_(type_pred, w)
+                  None => type_pred
+                }
+                rel_managed_constraints.push({
+                  kind: ManagedConstraintKind::PartialUnique,
+                  object_type: ManagedConstraintObjectType::Index,
+                  record_name: phys_rel_name,
+                  table_name,
+                  constraint_name: cname + "_" + c.name,
+                  physical_name: managed_unique_index_name(
+                    table_name,
+                    cname + "_" + c.name,
+                    col_names,
+                  ),
+                  properties: c.properties.copy(),
+                  columns: col_names,
+                  where_clause: Some(combined_where),
+                  violation_code: c.violation_code,
+                })
+              }
+            }
+          }
+        None => ()
+      }
+    }
+
+    relations.set(phys_rel_name, {
+      relation_name: phys_rel_name,
+      source_entity: phys_src,
+      source_property: top_rel.source_property,
+      target_entity: phys_tgt,
+      target_property: top_rel.target_property,
+      cardinality: top_rel.cardinality,
+      is_symmetric: top_rel.is_symmetric,
+      is_target_reliance: top_rel.is_target_reliance,
+      layout: RelationLayout::JoinTable(
+        table_name~,
+        source_column="source_id",
+        target_column="target_id",
+      ),
+      columns,
+      column_by_property: col_map,
+      managed_constraints: rel_managed_constraints,
+      has_discriminator: true,
+    })
+    relation_order.push(phys_rel_name)
+    rel_base_of.set(phys_rel_name, phys_rel_name)
+    if phys_rel_name != top_name {
+      abstract_relations.set(phys_rel_name, true)
+    }
+
+    // Register every concrete input relation as merged input + view + endpoint
+    for cname in grp.concrete_roots {
+      absorbed_concrete_relations.set(cname, true)
+      rel_base_of.set(cname, phys_rel_name)
+      let writable_properties : Array[String] = []
+      let required_properties : Array[String] = []
+      let default_values : Map[String, @driver.SqlValue] = Map([])
+      match raw_relations.get(cname) {
+        Some(cr) => {
+          for prop in cr.properties {
+            if prop.name == "id" ||
+              prop.name == "source_id" ||
+              prop.name == "target_id" ||
+              prop.name == merged_type_column_name {
+              continue
+            }
+            push_unique_string(writable_properties, prop.name)
+            let (_, _, lk) = sql_types_and_kind_for_property(prop)
+            match default_sql_value_for_property(prop, lk) {
+              Some(dv) => default_values.set(prop.name, dv)
+              None =>
+                if !prop.nullable && !prop.is_derived() {
+                  push_unique_string(required_properties, prop.name)
+                }
+            }
+          }
+          bind_rel_endpoints(cname, cr)
+        }
+        None => ()
+      }
+      for pname in group_common_prop_order {
+        push_unique_string(writable_properties, pname)
+        if !default_values.contains(pname) {
+          match group_common_props.get(pname) {
+            Some(cp) => {
+              let (_, _, lk) = sql_types_and_kind_for_property(cp)
+              match default_sql_value_for_property(cp, lk) {
+                Some(dv) => default_values.set(pname, dv)
+                None => ()
+              }
+            }
+            None => ()
+          }
+        }
+      }
+      merged_relation_inputs.set(cname, {
+        input_name: cname,
+        physical_base_name: phys_rel_name,
+        discriminator_value: cname,
+        is_relation: true,
+        writable_properties,
+        writable_relations: [],
+        required_properties,
+        default_values,
+      })
+      let type_match = MatchExp::Eq(
+        merged_type_column_name,
+        @driver.SqlValue::Text(cname),
+      )
+      match raw_relations.get(cname) {
+        Some(cr) => {
+          views.set(cname, {
+            view_name: cname,
+            kind: ViewKind::FilteredRelation,
+            direct_base_name: phys_rel_name,
+            resolved_base_name: phys_rel_name,
+            raw_match_exp: type_match,
+            resolved_match_exp: type_match,
+            base_is_relation: true,
+            source_entity: Some(cr.source),
+            target_entity: Some(cr.target),
+            source_property: Some(cr.source_property),
+            target_property: Some(cr.target_property),
+            cardinality: Some(cr.cardinality),
+            is_symmetric: cr.is_symmetric,
+            dep_paths: [],
+            dep_entities: [],
+            dep_relations: [],
+            dep_properties: [],
+          })
+          view_order.push(cname)
+        }
+        None => ()
+      }
+    }
+
+    // Register filtered relation inputs used directly in this merge tree
+    for fi in grp.filtered_inputs {
+      let (fi_name, fi_base, fi_cond) = fi
+      rel_base_of.set(fi_name, phys_rel_name)
+      match raw_relations.get(fi_name) {
+        Some(fr) => {
+          bind_rel_endpoints(fi_name, fr)
+          if !views.contains(fi_name) {
+            let raw_match = match fr.filtered {
+              Some(f) => bool_exp_to_match_exp(f.match_exp)
+              None => fi_cond
+            }
+            views.set(fi_name, {
+              view_name: fi_name,
+              kind: ViewKind::FilteredRelation,
+              direct_base_name: fi_base,
+              resolved_base_name: phys_rel_name,
+              raw_match_exp: raw_match,
+              resolved_match_exp: fi_cond,
+              base_is_relation: true,
+              source_entity: Some(fr.source),
+              target_entity: Some(fr.target),
+              source_property: Some(fr.source_property),
+              target_property: Some(fr.target_property),
+              cardinality: Some(fr.cardinality),
+              is_symmetric: fr.is_symmetric,
+              dep_paths: [],
+              dep_entities: [],
+              dep_relations: [],
+              dep_properties: [],
+            })
+            view_order.push(fi_name)
+          }
+        }
+        None => ()
+      }
+    }
+
+    // Register abstract metadata, endpoints, and views for all MergedRelations in this tree
+    for mname in grp.merged_descendants {
+      abstract_relations.set(mname, true)
+      rel_base_of.set(mname, phys_rel_name)
+      match (compiled_merged_rels.get(mname), raw_relations.get(mname)) {
+        (Some(mg), Some(mr)) => {
+          merged_relation_members.set(mname, mg.concrete_roots.copy())
+          bind_rel_endpoints(mname, mr)
+          if mname != phys_rel_name && !views.contains(mname) {
+            views.set(mname, {
+              view_name: mname,
+              kind: ViewKind::MergedRelation,
+              direct_base_name: phys_rel_name,
+              resolved_base_name: phys_rel_name,
+              raw_match_exp: mg.member_condition,
+              resolved_match_exp: mg.member_condition,
+              base_is_relation: true,
+              source_entity: Some(mr.source),
+              target_entity: Some(mr.target),
+              source_property: Some(mr.source_property),
+              target_property: Some(mr.target_property),
+              cardinality: Some(mr.cardinality),
+              is_symmetric: mr.is_symmetric,
+              dep_paths: [],
+              dep_entities: [],
+              dep_relations: [],
+              dep_properties: [],
+            })
+            view_order.push(mname)
+          }
+        }
+        _ => ()
+      }
+    }
+  }
+
+  // Resolve transitive physical base names for remaining relations
+  for r in schema.relations {
+    if rel_base_of.contains(r.name) {
+      continue
+    }
+    let (root_name, _) = unwrap_relation_filter_chain(r.name, raw_relations)
+    let phys = rel_base_of.get(root_name).unwrap_or(root_name)
+    rel_base_of.set(r.name, phys)
+  }
+
+  // 2. Ordinary physical relations (resolving physical base entity tables if endpoints are views/merged)
   for rel in schema.relations {
-    if rel.filtered is Some(_) || rel.merged is Some(_) {
+    if rel.filtered is Some(_) ||
+      rel.merged is Some(_) ||
+      absorbed_concrete_relations.contains(rel.name) {
       continue
     }
     let phys_src = entity_base_of.get(rel.source).unwrap_or(rel.source)
@@ -1152,6 +2307,35 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       RelationLayout::InlineForeignKey(..) => ()
     }
 
+    // Record relation properties & inline FK properties on any merged input endpoint entities
+    let is_src_inline = match layout {
+      RelationLayout::InlineForeignKey(..) =>
+        rel.cardinality == @core.Cardinality::OneToOne ||
+        rel.cardinality == @core.Cardinality::ManyToOne
+      RelationLayout::JoinTable(..) => false
+    }
+    let is_tgt_inline = match layout {
+      RelationLayout::InlineForeignKey(..) =>
+        rel.cardinality == @core.Cardinality::OneToMany
+      RelationLayout::JoinTable(..) => false
+    }
+    register_input_relation_prop_for_entity(
+      rel.source,
+      rel.source_property,
+      is_src_inline,
+      raw_entities,
+      merged_entity_inputs,
+      merged_entity_members,
+    )
+    register_input_relation_prop_for_entity(
+      rel.target,
+      rel.target_property,
+      is_tgt_inline,
+      raw_entities,
+      merged_entity_inputs,
+      merged_entity_members,
+    )
+
     relations.set(rel.name, {
       relation_name: rel.name,
       source_entity: phys_src,
@@ -1165,6 +2349,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       columns: rel_columns,
       column_by_property: rel_col_map,
       managed_constraints: rel_managed_constraints,
+      has_discriminator: false,
     })
     relation_order.push(rel.name)
   }
@@ -1176,7 +2361,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       pending_frels.push(r)
     }
   }
-  let mut progress = true
+  progress = true
   while progress {
     progress = false
     for r in pending_frels {
@@ -1258,6 +2443,9 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
             dep_relations: [],
             dep_properties: [],
           })
+          if abstract_relations.contains(f.base_relation) {
+            abstract_relations.set(r.name, true)
+          }
           view_order.push(r.name)
           progress = true
         }
@@ -1315,6 +2503,9 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
             dep_relations: [],
             dep_properties: [],
           })
+          if abstract_entities.contains(f.base_entity) {
+            abstract_entities.set(e.name, true)
+          }
           view_order.push(e.name)
           progress = true
         }
@@ -1356,7 +2547,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
           let keys : Array[String] = []
           collect_match_exp_keys(v.resolved_match_exp, "", keys)
           match v.kind {
-            ViewKind::FilteredRelation => {
+            ViewKind::FilteredRelation | ViewKind::MergedRelation => {
               push_unique_string(v.dep_relations, v.resolved_base_name)
               register_view_trigger(
                 views_by_trigger_relation,
@@ -1527,7 +2718,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                 None => ()
               }
             }
-            ViewKind::FilteredEntity => {
+            ViewKind::FilteredEntity | ViewKind::MergedEntity => {
               push_unique_string(v.dep_entities, v.resolved_base_name)
               register_view_trigger(
                 views_by_trigger_entity,
@@ -1554,7 +2745,6 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                 )
               }
             }
-            ViewKind::MergedEntity | ViewKind::MergedRelation => ()
           }
         }
       }
@@ -1570,6 +2760,12 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     view_order,
     views_by_trigger_entity,
     views_by_trigger_relation,
+    abstract_entities,
+    abstract_relations,
+    merged_entity_inputs,
+    merged_relation_inputs,
+    merged_entity_members,
+    merged_relation_members,
   }
 }
 
@@ -1663,7 +2859,7 @@ pub fn EntityToTableMap::resolve_base_entity_name(
   name : String,
 ) -> String {
   match self.views.get(name) {
-    Some(v) if v.kind == ViewKind::FilteredEntity => v.resolved_base_name
+    Some(v) if v.is_entity_view() => v.resolved_base_name
     _ => name
   }
 }
@@ -1675,8 +2871,70 @@ pub fn EntityToTableMap::resolve_base_relation_name(
   name : String,
 ) -> String {
   match self.views.get(name) {
-    Some(v) if v.kind == ViewKind::FilteredRelation => v.resolved_base_name
+    Some(v) if v.is_relation_view() => v.resolved_base_name
     _ => name
+  }
+}
+
+///|
+/// Returns true if `name` is an abstract entity (`MergedEntity` or a `FilteredEntity`
+/// over a `MergedEntity`) that forbids direct record creation.
+pub fn EntityToTableMap::is_abstract_entity(
+  self : EntityToTableMap,
+  name : String,
+) -> Bool {
+  self.abstract_entities.contains(name)
+}
+
+///|
+/// Returns true if `name` is an abstract relation (`MergedRelation` or a `FilteredRelation`
+/// over a `MergedRelation`) that forbids direct link creation.
+pub fn EntityToTableMap::is_abstract_relation(
+  self : EntityToTableMap,
+  name : String,
+) -> Bool {
+  self.abstract_relations.contains(name)
+}
+
+///|
+/// Returns the `MergedInputMapping` if `name` is a concrete input entity of a `MergedEntity`.
+pub fn EntityToTableMap::get_merged_entity_input(
+  self : EntityToTableMap,
+  name : String,
+) -> MergedInputMapping? {
+  self.merged_entity_inputs.get(name)
+}
+
+///|
+/// Returns the `MergedInputMapping` if `name` is a concrete input relation of a `MergedRelation`.
+pub fn EntityToTableMap::get_merged_relation_input(
+  self : EntityToTableMap,
+  name : String,
+) -> MergedInputMapping? {
+  self.merged_relation_inputs.get(name)
+}
+
+///|
+/// Returns concrete input entity names belonging to `MergedEntity` `name`, or empty array.
+pub fn EntityToTableMap::merged_entity_member_names(
+  self : EntityToTableMap,
+  name : String,
+) -> Array[String] {
+  match self.merged_entity_members.get(name) {
+    Some(arr) => arr.copy()
+    None => []
+  }
+}
+
+///|
+/// Returns concrete input relation names belonging to `MergedRelation` `name`, or empty array.
+pub fn EntityToTableMap::merged_relation_member_names(
+  self : EntityToTableMap,
+  name : String,
+) -> Array[String] {
+  match self.merged_relation_members.get(name) {
+    Some(arr) => arr.copy()
+    None => []
   }
 }
 

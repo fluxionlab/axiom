@@ -1245,3 +1245,196 @@ test "Schema rejects multi-hop FilteredEntity and FilteredRelation base cycles" 
     ),
   )
 }
+
+///|
+test "namespaced identifiers accepted on EventSource/Interaction and rejected on SQL schema concepts" {
+  assert_true(@core.is_valid_namespaced_identifier("approveOrder"))
+  assert_true(@core.is_valid_namespaced_identifier("OrderFlow:approve"))
+  assert_true(@core.is_valid_namespaced_identifier("_Flow1:_Step2"))
+  assert_true(!@core.is_valid_namespaced_identifier(""))
+  assert_true(!@core.is_valid_namespaced_identifier(":approve"))
+  assert_true(!@core.is_valid_namespaced_identifier("OrderFlow:"))
+  assert_true(!@core.is_valid_namespaced_identifier("A:B:C"))
+  assert_true(!@core.is_valid_namespaced_identifier("1Flow:approve"))
+  assert_true(!@core.is_valid_namespaced_identifier("Flow:1approve"))
+
+  let doc = @core.Entity::new("Doc", properties=[
+    @core.Property::string("title"),
+  ])
+  let schema = @core.Schema::new(
+    entities=[doc],
+    event_sources=[
+      @core.EventSource::new(
+        "ApprovalFlow:submitEvent", @core.interaction_event_entity_name,
+      ),
+    ],
+    interactions=[
+      @core.Interaction::new(
+        name="ApprovalFlow:submit",
+        action=@core.Action::new("submit"),
+      ),
+    ],
+  )
+  assert_true(schema.find_event_source("ApprovalFlow:submitEvent") is Some(_))
+  assert_true(schema.find_interaction("ApprovalFlow:submit") is Some(_))
+
+  // SQL-backed concepts MUST continue rejecting colon ':'
+  let bad_ent = capture_schema_error(() => {
+    @core.Schema::new(entities=[@core.Entity::new("Flow:Doc")])
+  })
+  assert_true(
+    bad_ent is Some(@core.SchemaError::InvalidIdentifier(kind="Entity", ..)),
+  )
+
+  let bad_prop = capture_schema_error(() => {
+    @core.Schema::new(entities=[
+      @core.Entity::new("Doc", properties=[@core.Property::string("ns:title")]),
+    ])
+  })
+  assert_true(
+    bad_prop is Some(@core.SchemaError::InvalidIdentifier(kind="Property", ..)),
+  )
+
+  let bad_rel = capture_schema_error(() => {
+    @core.Schema::new(entities=[doc], relations=[
+      @core.Relation::new(
+        name=Some("Flow:Links"),
+        source="Doc",
+        source_property="links",
+        target="Doc",
+        target_property="linkedBy",
+        cardinality=@core.Cardinality::ManyToMany,
+      ),
+    ])
+  })
+  assert_true(
+    bad_rel is Some(@core.SchemaError::InvalidIdentifier(kind="Relation", ..)),
+  )
+
+  let bad_dict = capture_schema_error(() => {
+    @core.Schema::new(dictionaries=[
+      @core.RealDictionary::new("Flow:total", @core.ScalarType::Int),
+    ])
+  })
+  assert_true(
+    bad_dict
+    is Some(@core.SchemaError::InvalidIdentifier(kind="RealDictionary", ..)),
+  )
+
+  let bad_it = capture_schema_error(() => {
+    @core.Schema::new(interactions=[
+      @core.Interaction::new(name="A:B:C", action=@core.Action::new("act")),
+    ])
+  })
+  assert_true(
+    bad_it is Some(@core.SchemaError::InvalidIdentifier(kind="Interaction", ..)),
+  )
+}
+
+///|
+test "MergedEntity and MergedRelation schema conflict and cycle validation" {
+  // 1. Cross-input property type conflict fails fast
+  let a = @core.Entity::new("A", properties=[@core.Property::string("score")])
+  let b = @core.Entity::new("B", properties=[@core.Property::int("score")])
+  let m_conflict = @core.Entity::merged("M", input_entities=["A", "B"])
+  let err_type = capture_schema_error(() => {
+    @core.Schema::new(entities=[a, b, m_conflict])
+  })
+  assert_true(
+    err_type
+    is Some(@core.SchemaError::ConflictingDeclaration(kind="MergedEntity", ..)),
+  )
+
+  // 2. common_properties type conflict fails fast
+  let a_ok = @core.Entity::new("A", properties=[@core.Property::string("code")])
+  let b_ok = @core.Entity::new("B", properties=[@core.Property::string("code")])
+  let m_cp_conflict = @core.Entity::merged("M", input_entities=["A", "B"], common_properties=[
+    @core.Property::int("code"),
+  ])
+  let err_cp = capture_schema_error(() => {
+    @core.Schema::new(entities=[a_ok, b_ok, m_cp_conflict])
+  })
+  assert_true(
+    err_cp
+    is Some(@core.SchemaError::ConflictingDeclaration(kind="MergedEntity", ..)),
+  )
+
+  // 3. User property named "__type" on merged input fails fast
+  let bad_disc = @core.Entity::new("BadDisc", properties=[
+    @core.Property::string("__type"),
+  ])
+  let m_disc = @core.Entity::merged("MDisc", input_entities=["BadDisc", "B"])
+  let err_disc = capture_schema_error(() => {
+    @core.Schema::new(entities=[bad_disc, b_ok, m_disc])
+  })
+  assert_true(
+    err_disc
+    is Some(@core.SchemaError::ConflictingDeclaration(kind="MergedEntity", ..)),
+  )
+
+  // 4. Cyclic MergedEntity <-> FilteredEntity fails fast
+  let m_cyc = @core.Entity::merged("MCyc", input_entities=["FCyc"])
+  let f_cyc = @core.Entity::filtered(
+    "FCyc",
+    base_entity="MCyc",
+    match_exp=@core.BoolExp::True,
+  )
+  let err_cyc = capture_schema_error(() => {
+    @core.Schema::new(entities=[m_cyc, f_cyc])
+  })
+  assert_true(err_cyc is Some(@core.SchemaError::ConflictingDeclaration(..)))
+
+  // 5. Same concrete entity in two unrelated top-level MergedEntities fails fast
+  let c_ent = @core.Entity::new("C", properties=[
+    @core.Property::string("label"),
+  ])
+  let m1 = @core.Entity::merged("M1", input_entities=["A", "B"])
+  let m2 = @core.Entity::merged("M2", input_entities=["A", "C"])
+  let err_multi = capture_schema_error(() => {
+    @core.Schema::new(entities=[a_ok, b_ok, c_ent, m1, m2])
+  })
+  assert_true(
+    err_multi
+    is Some(@core.SchemaError::ConflictingDeclaration(kind="MergedEntity", ..)),
+  )
+
+  // 6. MergedRelation property type conflict fails fast
+  let u = @core.Entity::new("U", properties=[@core.Property::string("name")])
+  let p = @core.Entity::new("P", properties=[@core.Property::string("title")])
+  let r1 = @core.Relation::new(
+    name=Some("R1"),
+    source="U",
+    source_property="p1",
+    target="P",
+    target_property="u1",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::int("weight")],
+  )
+  let r2 = @core.Relation::new(
+    name=Some("R2"),
+    source="U",
+    source_property="p2",
+    target="P",
+    target_property="u2",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::string("weight")],
+  )
+  let mr = @core.Relation::merged(
+    name="MR",
+    input_relations=["R1", "R2"],
+    source="U",
+    source_property="allP",
+    target="P",
+    target_property="allU",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+  let err_mr = capture_schema_error(() => {
+    @core.Schema::new(entities=[u, p], relations=[r1, r2, mr])
+  })
+  assert_true(
+    err_mr
+    is Some(
+      @core.SchemaError::ConflictingDeclaration(kind="MergedRelation", ..),
+    ),
+  )
+}

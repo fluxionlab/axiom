@@ -1,4 +1,9 @@
 ///|
+/// Synthetic clock-tick record name emitted internally by `Controller::recompute_time_dependent`
+/// to trigger time-dependent (`RealTime`) computations subscribing to `"_ClockTick_"`.
+pub let clock_tick_event_record_name : String = "_ClockTick_"
+
+///|
 /// Input payload and actor metadata passed to `Controller::dispatch`.
 #derive(Eq, Debug)
 pub(all) struct InteractionContext {
@@ -514,6 +519,54 @@ pub fn Controller::register_hook(
   hook : &RuntimeHook,
 ) -> Unit {
   self.hooks.push(hook)
+}
+
+///|
+/// Returns the current timestamp in Unix epoch milliseconds from this controller's injected `Clock`.
+pub fn Controller::now_ms(self : Controller) -> Int64 {
+  self.clock.now_ms()
+}
+
+///|
+/// Triggers time-dependent computations (such as `RealTime` handles subscribing to
+/// `clock_tick_event_record_name` / `"_ClockTick_"`) inside a single atomic transaction
+/// using the controller's injected `Clock`, returning all resulting derived mutation events.
+pub async fn Controller::recompute_time_dependent(
+  self : Controller,
+) -> Array[@storage.RecordMutationEvent] raise RuntimeError {
+  let sched = self.ensure_scheduler()
+  let now_ms = self.clock.now_ms()
+  let events : Array[@storage.RecordMutationEvent] = @driver.with_transaction(
+    self.driver,
+    async fn(tx) {
+      let tick_fields : Map[String, @driver.SqlValue] = Map([])
+      tick_fields.set("now_ms", @driver.SqlValue::Int(now_ms))
+      let tick_event = @storage.RecordMutationEvent::new(
+        kind=@core.MutationEventKind::Update,
+        record_name=clock_tick_event_record_name,
+        record_id=now_ms.to_string(),
+        record=Some(@storage.Record::new(fields=tick_fields)),
+        old_record=None,
+        changed_keys=["now_ms"],
+      )
+      let tx_events : Array[@storage.RecordMutationEvent] = [tick_event]
+      sched.propagate(self.storage, tx, now_ms, tx_events, self.hooks)
+      let derived_events : Array[@storage.RecordMutationEvent] = []
+      for i = 1; i < tx_events.length(); i = i + 1 {
+        derived_events.push(tx_events[i])
+      }
+      for hook in self.hooks {
+        hook.before_commit(tx, derived_events)
+      }
+      derived_events
+    },
+  ) catch {
+    err => raise lift_runtime_error("recompute_time_dependent", err)
+  }
+  for hook in self.hooks {
+    hook.after_commit("recompute_time_dependent", events)
+  }
+  events
 }
 
 ///|
