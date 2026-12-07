@@ -4,6 +4,8 @@ version = "0.1.0"
 
 source = "src"
 
+preferred_target = "native"
+
 readme = "README.mbt.md"
 
 repository = "https://github.com/fluxionlab/axiom"

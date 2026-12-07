@@ -16,19 +16,34 @@ export AXIOM_PG_URL="${AXIOM_PG_URL:-postgresql://${AXIOM_PG_USER}:${AXIOM_PG_PA
 echo "==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (${AXIOM_PG_HOST}:${AXIOM_PG_PORT})..."
 bash scripts/ensure-deps.sh "$ROOT_DIR"
 
-echo "==> [1/6] Checking formatting (moon fmt --check ./src)..."
-moon fmt --check ./src
+echo "==> [1/6] Checking formatting (moon fmt --check)..."
+moon fmt --check
 
 echo "==> [2/6] Updating & verifying package interfaces (.mbti)..."
-moon info ./src
-if ! git diff --exit-code -- 'src/*.mbti' 'src/**/*.mbti'; then
-  echo "error: .mbti interface files under src/ are out of date. Run 'moon info ./src && moon fmt ./src' and commit the updated .mbti files." >&2
+moon info
+MBTI_STATUS=$(git status --porcelain -- 'src/*.mbti' 'src/**/*.mbti')
+if [[ -n "$MBTI_STATUS" ]]; then
+  echo "error: .mbti interface files under src/ are untracked or out of date:" >&2
+  echo "$MBTI_STATUS" >&2
+  echo "Run 'moon info && moon fmt' and commit the updated .mbti files." >&2
+  exit 1
+fi
+JS_INFO_OUT=$(moon info --target js 2>&1)
+if printf '%s\n' "$JS_INFO_OUT" | grep -Eq 'has (diverging|requested) interfaces|^\+\+\+ |^--- '; then
+  echo "error: native vs js .mbti interface divergence detected:" >&2
+  printf '%s\n' "$JS_INFO_OUT" >&2
+  exit 1
+fi
+MBTI_POST_JS_STATUS=$(git status --porcelain -- 'src/*.mbti' 'src/**/*.mbti')
+if [[ -n "$MBTI_POST_JS_STATUS" ]]; then
+  echo "error: moon info --target js modified .mbti interface files:" >&2
+  echo "$MBTI_POST_JS_STATUS" >&2
   exit 1
 fi
 
 echo "==> [3/6] Typechecking across native & js targets (moon check --deny-warn)..."
-moon check --deny-warn --target native ./src
-moon check --deny-warn --target js ./src
+moon check --deny-warn --target native
+moon check --deny-warn --target js
 
 echo "==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)..."
 PURE_PKGS=()
@@ -38,8 +53,10 @@ for d in src/core src/sql; do
   fi
 done
 if [[ ${#PURE_PKGS[@]} -gt 0 ]]; then
-  moon check --deny-warn --target wasm-gc "${PURE_PKGS[@]}"
-  moon test --target wasm-gc "${PURE_PKGS[@]}"
+  for p in "${PURE_PKGS[@]}"; do
+    moon check --deny-warn --target wasm-gc "$p"
+    moon test --target wasm-gc "$p"
+  done
 else
   echo "  (no pure FFI-free src/core or src/sql subpackage yet; verifying root package on wasm-gc if FFI-free)"
   if [[ ! -d "src/driver" ]]; then
@@ -48,10 +65,10 @@ else
   fi
 fi
 
-echo "==> [5/6] Running MoonBit Native test suites (moon test --target native ./src)..."
-moon test --target native ./src
+echo "==> [5/6] Running MoonBit Native test suites (moon test --target native)..."
+moon test --target native
 
-echo "==> [6/6] Running MoonBit JS test suites (moon test --target js ./src)..."
-NODE_PATH="$ROOT_DIR/node_modules" moon test --target js ./src
+echo "==> [6/6] Running MoonBit JS test suites (moon test --target js)..."
+NODE_PATH="$ROOT_DIR/node_modules" moon test --target js
 
 echo "==> All axiom CI gates passed."

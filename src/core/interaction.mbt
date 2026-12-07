@@ -1,0 +1,223 @@
+///|
+/// System entity name used by `Controller` to persist dispatched interaction events.
+pub let interaction_event_entity_name : String = "_InteractionEvent_"
+
+///|
+/// Action kind performed by an `Interaction`.
+#derive(Eq, Debug)
+pub(all) enum ActionKind {
+  Create
+  Update
+  Delete
+  Get
+  Custom(String)
+}
+
+///|
+/// Declarative action descriptor on an `Interaction`.
+#derive(Eq, Debug)
+pub(all) struct Action {
+  name : String
+  kind : ActionKind
+}
+
+///|
+pub fn Action::new(
+  name : String,
+  kind~ : ActionKind = ActionKind::Custom("action"),
+) -> Action {
+  { name, kind, }
+}
+
+///|
+/// Allowed logical type for a `PayloadItem`.
+#derive(Eq, Debug)
+pub(all) enum PayloadItemType {
+  Scalar(ScalarType)
+  EntityRef(String)
+  RelationRef(String)
+}
+
+///|
+/// Single field declaration inside an `Interaction`'s `Payload`.
+#derive(Eq, Debug)
+pub(all) struct PayloadItem {
+  name : String
+  item_type : PayloadItemType
+  is_ref : Bool
+  required : Bool
+  is_collection : Bool
+}
+
+///|
+pub fn PayloadItem::new(
+  name : String,
+  item_type : PayloadItemType,
+  is_ref~ : Bool = false,
+  required~ : Bool = false,
+  is_collection~ : Bool = false,
+) -> PayloadItem {
+  { name, item_type, is_ref, required, is_collection, }
+}
+
+///|
+/// Declarative payload schema for an `Interaction`.
+#derive(Eq, Debug)
+pub(all) struct Payload {
+  items : Array[PayloadItem]
+}
+
+///|
+pub fn Payload::new(items : Array[PayloadItem]) -> Payload {
+  { items, }
+}
+
+///|
+/// Lock acquisition mode for `AdmissionSnapshot`.
+#derive(Eq, Debug)
+pub(all) enum AdmissionLockMode {
+  RecordLock(
+    record_name~ : String,
+    id_path~ : String,
+    attribute_query~ : Array[String],
+  )
+  MatchLock(
+    record_name~ : String,
+    match_exp~ : BoolExp,
+    attribute_query~ : Array[String],
+  )
+}
+
+///|
+/// Declarative admission snapshot locking policy executed before condition guards run.
+#derive(Eq, Debug)
+pub(all) struct AdmissionSnapshot {
+  locks : Array[AdmissionLockMode]
+  seal_before_conditions : Bool
+}
+
+///|
+pub fn AdmissionSnapshot::new(
+  locks : Array[AdmissionLockMode],
+  seal_before_conditions~ : Bool = true,
+) -> AdmissionSnapshot {
+  { locks, seal_before_conditions, }
+}
+
+///|
+/// Single declarative admission guard condition.
+#derive(Eq, Debug)
+pub(all) struct Condition {
+  name : String
+  predicate : BoolExp?
+  handler_name : String?
+  admission_snapshot : AdmissionSnapshot?
+}
+
+///|
+pub fn Condition::new(
+  name : String,
+  predicate~ : BoolExp? = None,
+  handler_name~ : String? = None,
+  admission_snapshot~ : AdmissionSnapshot? = None,
+) -> Condition {
+  { name, predicate, handler_name, admission_snapshot, }
+}
+
+///|
+/// Composable boolean tree of admission guard `Condition`s.
+#derive(Eq, Debug)
+pub(all) enum Conditions {
+  Single(Condition)
+  And(Conditions, Conditions)
+  Or(Conditions, Conditions)
+  Not(Conditions)
+}
+
+///|
+pub fn Conditions::single(condition : Condition) -> Conditions {
+  Conditions::Single(condition)
+}
+
+///|
+pub fn Conditions::and_(lhs : Conditions, rhs : Conditions) -> Conditions {
+  Conditions::And(lhs, rhs)
+}
+
+///|
+pub fn Conditions::or_(lhs : Conditions, rhs : Conditions) -> Conditions {
+  Conditions::Or(lhs, rhs)
+}
+
+///|
+pub fn Conditions::not_(inner : Conditions) -> Conditions {
+  Conditions::Not(inner)
+}
+
+///|
+/// Declarative read policy attached to `Data` on a read interaction.
+#derive(Eq, Debug)
+pub(all) struct DataPolicy {
+  match_exp : BoolExp?
+  attribute_query : Array[String]
+  modifier : Json?
+}
+
+///|
+pub fn DataPolicy::new(
+  match_exp~ : BoolExp? = None,
+  attribute_query~ : Array[String] = [],
+  modifier~ : Json? = None,
+) -> DataPolicy {
+  { match_exp, attribute_query, modifier, }
+}
+
+///|
+/// Declarative data target and read guard specification for an `Interaction`.
+#derive(Eq, Debug)
+pub(all) struct Data {
+  record_name : String
+  policy : DataPolicy?
+}
+
+///|
+pub fn Data::new(record_name : String, policy~ : DataPolicy? = None) -> Data {
+  { record_name, policy, }
+}
+
+///|
+/// Immutable declarative user/system interaction specification.
+#derive(Eq, Debug)
+pub(all) struct Interaction {
+  name : String
+  action : Action
+  payload : Payload?
+  conditions : Conditions?
+  data : Data?
+  admission_snapshot : AdmissionSnapshot?
+  idempotency : IdempotencySpec?
+  event_entity_name : String
+}
+
+///|
+pub fn Interaction::new(
+  name~ : String,
+  action~ : Action,
+  payload~ : Payload? = None,
+  conditions~ : Conditions? = None,
+  data~ : Data? = None,
+  admission_snapshot~ : AdmissionSnapshot? = None,
+  idempotency~ : IdempotencySpec? = None,
+  event_entity_name~ : String = interaction_event_entity_name,
+) -> Interaction {
+  {
+    name,
+    action,
+    payload,
+    conditions,
+    data,
+    admission_snapshot,
+    idempotency,
+    event_entity_name,
+  }
+}

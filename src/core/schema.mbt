@@ -1,0 +1,1708 @@
+///|
+/// Immutable validated container of all declarative domain concepts.
+/// Replaces legacy global static registries with explicit, isolated schema values.
+#derive(Eq, Debug)
+pub(all) struct Schema {
+  entities : Array[Entity]
+  relations : Array[Relation]
+  dictionaries : Array[RealDictionary]
+  event_sources : Array[EventSource]
+  interactions : Array[Interaction]
+  side_effects : Array[RecordMutationSideEffect]
+  custom_property_types : Array[CustomPropertyTypeDesc]
+}
+
+///|
+/// Validates and constructs an immutable `Schema`, failing fast on duplicate names,
+/// invalid identifiers, unknown references, invalid cardinalities, or conflicting declarations.
+pub fn Schema::new(
+  entities~ : Array[Entity] = [],
+  relations~ : Array[Relation] = [],
+  dictionaries~ : Array[RealDictionary] = [],
+  event_sources~ : Array[EventSource] = [],
+  interactions~ : Array[Interaction] = [],
+  side_effects~ : Array[RecordMutationSideEffect] = [],
+  custom_property_types~ : Array[CustomPropertyTypeDesc] = [],
+) -> Schema raise SchemaError {
+  let schema : Schema = {
+    entities,
+    relations,
+    dictionaries,
+    event_sources,
+    interactions,
+    side_effects,
+    custom_property_types,
+  }
+  validate_schema(schema)
+  schema
+}
+
+///|
+/// Looks up an entity by name.
+pub fn Schema::find_entity(self : Schema, name : String) -> Entity? {
+  for e in self.entities {
+    if e.name == name {
+      return Some(e)
+    }
+  }
+  None
+}
+
+///|
+/// Looks up a relation by name.
+pub fn Schema::find_relation(self : Schema, name : String) -> Relation? {
+  for r in self.relations {
+    if r.name == name {
+      return Some(r)
+    }
+  }
+  None
+}
+
+///|
+/// Looks up a real dictionary by name.
+pub fn Schema::find_dictionary(self : Schema, name : String) -> RealDictionary? {
+  for d in self.dictionaries {
+    if d.name == name {
+      return Some(d)
+    }
+  }
+  None
+}
+
+///|
+/// Looks up an event source by name.
+pub fn Schema::find_event_source(self : Schema, name : String) -> EventSource? {
+  for es in self.event_sources {
+    if es.name == name {
+      return Some(es)
+    }
+  }
+  None
+}
+
+///|
+/// Looks up an interaction by name.
+pub fn Schema::find_interaction(self : Schema, name : String) -> Interaction? {
+  for it in self.interactions {
+    if it.name == name {
+      return Some(it)
+    }
+  }
+  None
+}
+
+///|
+/// Returns all declared entity names in declaration order.
+pub fn Schema::entity_names(self : Schema) -> Array[String] {
+  self.entities.map(fn(e) { e.name })
+}
+
+///|
+/// Returns all declared relation names in declaration order.
+pub fn Schema::relation_names(self : Schema) -> Array[String] {
+  self.relations.map(fn(r) { r.name })
+}
+
+///|
+/// Returns all `(record_name, property_name)` pairs owned by reactive computations
+/// or row-local computed expressions. Used by `runtime` to enforce derived-field write guards.
+pub fn Schema::derived_fields(self : Schema) -> Array[(String, String)] {
+  let out : Array[(String, String)] = []
+  for e in self.entities {
+    for p in e.properties {
+      if p.is_derived() {
+        out.push((e.name, p.name))
+      }
+    }
+  }
+  for r in self.relations {
+    for p in r.properties {
+      if p.is_derived() {
+        out.push((r.name, p.name))
+      }
+    }
+  }
+  out
+}
+
+///|
+/// Returns all entity names whose rows are derived (computed, filtered, or merged).
+pub fn Schema::derived_entities(self : Schema) -> Array[String] {
+  let out : Array[String] = []
+  for e in self.entities {
+    if e.is_derived() {
+      out.push(e.name)
+    }
+  }
+  out
+}
+
+///|
+fn is_reserved_entity_property_name(name : String) -> Bool {
+  name == "id" || name == "_rowId"
+}
+
+///|
+fn is_reserved_relation_property_name(name : String) -> Bool {
+  name == "id" || name == "_rowId" || name == "source" || name == "target"
+}
+
+///|
+fn validate_custom_property_type(
+  owner_prop : String,
+  desc : CustomPropertyTypeDesc,
+) -> Unit raise SchemaError {
+  if !is_valid_identifier(desc.name) {
+    raise SchemaError::InvalidPropertyType(
+      property=owner_prop,
+      type_name=desc.name,
+      detail="custom property type name must be a valid identifier",
+    )
+  }
+  if is_reserved_property_type_name(desc.name) {
+    raise SchemaError::InvalidPropertyType(
+      property=owner_prop,
+      type_name=desc.name,
+      detail="custom property type name collides with built-in or reserved type",
+    )
+  }
+  if desc.sqlite_type.length() == 0 || desc.postgres_type.length() == 0 {
+    raise SchemaError::InvalidPropertyType(
+      property=owner_prop,
+      type_name=desc.name,
+      detail="custom property type must declare non-empty sqlite_type and postgres_type",
+    )
+  }
+}
+
+///|
+fn validate_bool_exp_keys(
+  owner_kind : String,
+  owner_name : String,
+  exp : BoolExp,
+) -> Unit raise SchemaError {
+  for key in exp.referenced_keys() {
+    if !is_valid_dotted_path(key) {
+      raise SchemaError::InvalidIdentifier(
+        kind="\{owner_kind}.BoolExp",
+        name=key,
+        detail="predicate key '\{key}' on '\{owner_name}' must be a valid dotted identifier path",
+      )
+    }
+  }
+}
+
+///|
+fn validate_properties(
+  owner_kind : String,
+  owner_name : String,
+  properties : Array[Property],
+  is_relation : Bool,
+  custom_types : Map[String, CustomPropertyTypeDesc],
+) -> Map[String, Property] raise SchemaError {
+  let seen : Map[String, Property] = Map([])
+  for p in properties {
+    assert_valid_identifier("Property", p.name)
+    let reserved = if is_relation {
+      is_reserved_relation_property_name(p.name)
+    } else {
+      is_reserved_entity_property_name(p.name)
+    }
+    if reserved {
+      raise SchemaError::InvalidIdentifier(
+        kind="Property",
+        name=p.name,
+        detail="property name '\{p.name}' on \{owner_kind} '\{owner_name}' is reserved by the framework",
+      )
+    }
+    if seen.contains(p.name) {
+      raise SchemaError::DuplicateName(
+        kind="Property",
+        name="\{owner_name}.\{p.name}",
+      )
+    }
+    if p.computed_expr is Some(_) && p.computation is Some(_) {
+      raise SchemaError::ConflictingDeclaration(
+        kind="Property",
+        name="\{owner_name}.\{p.name}",
+        detail="cannot declare both computed_expr and computation",
+      )
+    }
+    if p.default_value is Some(_) && p.computation is Some(_) {
+      raise SchemaError::ConflictingDeclaration(
+        kind="Property",
+        name="\{owner_name}.\{p.name}",
+        detail="cannot declare both default_value and computation",
+      )
+    }
+    match p.kind {
+      Custom(desc) => {
+        validate_custom_property_type("\{owner_name}.\{p.name}", desc)
+        match custom_types.get(desc.name) {
+          Some(reg) =>
+            if reg.sqlite_type != desc.sqlite_type ||
+              reg.postgres_type != desc.postgres_type {
+              raise SchemaError::ConflictingDeclaration(
+                kind="CustomPropertyType",
+                name="\{owner_name}.\{p.name}",
+                detail="custom property type '\{desc.name}' disagrees with schema-registered dialect mappings",
+              )
+            }
+          None => ()
+        }
+      }
+      _ => ()
+    }
+    seen[p.name] = p
+  }
+  seen
+}
+
+///|
+fn validate_unique_constraints(
+  owner_name : String,
+  constraints : Array[UniqueConstraint],
+  prop_map : Map[String, Property],
+) -> Map[String, Bool] raise SchemaError {
+  let seen_names : Map[String, Bool] = Map([])
+  for c in constraints {
+    assert_valid_identifier("UniqueConstraint", c.name)
+    if seen_names.contains(c.name) {
+      raise SchemaError::DuplicateName(
+        kind="UniqueConstraint",
+        name="\{owner_name}.\{c.name}",
+      )
+    }
+    seen_names[c.name] = true
+    if c.properties.length() == 0 {
+      raise SchemaError::InvalidConstraint(
+        owner=owner_name,
+        constraint=c.name,
+        detail="unique constraint must declare at least one property",
+      )
+    }
+    let seen_props : Map[String, Bool] = Map([])
+    for pname in c.properties {
+      if seen_props.contains(pname) {
+        raise SchemaError::InvalidConstraint(
+          owner=owner_name,
+          constraint=c.name,
+          detail="duplicate property '\{pname}' in unique constraint",
+        )
+      }
+      seen_props[pname] = true
+      if !prop_map.contains(pname) {
+        raise SchemaError::UnknownReference(
+          owner_kind="UniqueConstraint",
+          owner_name="\{owner_name}.\{c.name}",
+          ref_kind="Property",
+          ref_name=pname,
+        )
+      }
+    }
+    match c.where_clause {
+      None => ()
+      Some(expr) =>
+        for key in expr.referenced_keys() {
+          if !prop_map.contains(key) {
+            raise SchemaError::UnknownReference(
+              owner_kind="UniqueConstraintWhere",
+              owner_name="\{owner_name}.\{c.name}",
+              ref_kind="Property",
+              ref_name=key,
+            )
+          }
+        }
+    }
+  }
+  seen_names
+}
+
+///|
+fn validate_entity_identity(
+  entity : Entity,
+  prop_map : Map[String, Property],
+) -> Unit raise SchemaError {
+  match entity.identity {
+    None => ()
+    Some(id_spec) => {
+      if entity.filtered is Some(_) || entity.merged is Some(_) {
+        raise SchemaError::InvalidIdentity(
+          entity=entity.name,
+          detail="filtered or merged entity cannot declare identity",
+        )
+      }
+      assert_valid_identifier("EntityIdentity", id_spec.name)
+      if id_spec.properties.length() == 0 {
+        raise SchemaError::InvalidIdentity(
+          entity=entity.name,
+          detail="identity must declare at least one property",
+        )
+      }
+      let seen : Map[String, Bool] = Map([])
+      for pname in id_spec.properties {
+        if seen.contains(pname) {
+          raise SchemaError::InvalidIdentity(
+            entity=entity.name,
+            detail="duplicate property '\{pname}' in identity",
+          )
+        }
+        seen[pname] = true
+        match prop_map.get(pname) {
+          None =>
+            raise SchemaError::UnknownReference(
+              owner_kind="EntityIdentity",
+              owner_name=entity.name,
+              ref_kind="Property",
+              ref_name=pname,
+            )
+          Some(prop) => {
+            if prop.collection {
+              raise SchemaError::InvalidIdentity(
+                entity=entity.name,
+                detail="identity property '\{pname}' cannot be a collection",
+              )
+            }
+            if prop.computation is Some(_) {
+              raise SchemaError::InvalidIdentity(
+                entity=entity.name,
+                detail="identity property '\{pname}' cannot be owned by a computation",
+              )
+            }
+            match prop.kind {
+              Scalar(String | Int | Float | Boolean | Timestamp | Id) => ()
+              _ =>
+                raise SchemaError::InvalidIdentity(
+                  entity=entity.name,
+                  detail="identity property '\{pname}' must be a scalar comparable type",
+                )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
+fn validate_retention_ttl(
+  entity_name : String,
+  ttl : RetentionTtl,
+  prop_map : Map[String, Property],
+) -> Unit raise SchemaError {
+  if ttl.max_age_ms <= 0L {
+    raise SchemaError::InvalidRetention(
+      entity=entity_name,
+      detail="retention ttl.max_age_ms must be positive",
+    )
+  }
+  match prop_map.get(ttl.timestamp_property) {
+    None =>
+      raise SchemaError::UnknownReference(
+        owner_kind="EntityRetention",
+        owner_name=entity_name,
+        ref_kind="Property",
+        ref_name=ttl.timestamp_property,
+      )
+    Some(prop) =>
+      match prop.kind {
+        Scalar(Int | Timestamp) => ()
+        _ =>
+          raise SchemaError::InvalidRetention(
+            entity=entity_name,
+            detail="retention ttl.timestamp_property '\{ttl.timestamp_property}' must have Int or Timestamp scalar type",
+          )
+      }
+  }
+}
+
+///|
+fn validate_entity_retention(
+  entity : Entity,
+  prop_map : Map[String, Property],
+) -> Unit raise SchemaError {
+  match entity.retention {
+    None => ()
+    Some(ret) => {
+      if entity.filtered is Some(_) || entity.merged is Some(_) {
+        raise SchemaError::InvalidRetention(
+          entity=entity.name,
+          detail="filtered or merged entity cannot declare retention",
+        )
+      }
+      if prop_map.contains(hard_deletion_property_name) {
+        raise SchemaError::InvalidRetention(
+          entity=entity.name,
+          detail="entity cannot combine retention with hard-deletion property '\{hard_deletion_property_name}'",
+        )
+      }
+      match ret {
+        Forever => ()
+        Cap(partition_by~, retain_latest~, order_by~, ttl~) => {
+          if retain_latest <= 0 {
+            raise SchemaError::InvalidRetention(
+              entity=entity.name,
+              detail="retention cap.retain_latest must be positive",
+            )
+          }
+          if order_by.length() == 0 {
+            raise SchemaError::InvalidRetention(
+              entity=entity.name,
+              detail="retention cap.order_by must be non-empty",
+            )
+          }
+          for key in order_by {
+            if !prop_map.contains(key) {
+              raise SchemaError::UnknownReference(
+                owner_kind="EntityRetention",
+                owner_name=entity.name,
+                ref_kind="Property",
+                ref_name=key,
+              )
+            }
+          }
+          for key in partition_by {
+            if !prop_map.contains(key) {
+              raise SchemaError::UnknownReference(
+                owner_kind="EntityRetention",
+                owner_name=entity.name,
+                ref_kind="Property",
+                ref_name=key,
+              )
+            }
+          }
+          match ttl {
+            Some(t) => validate_retention_ttl(entity.name, t, prop_map)
+            None => ()
+          }
+        }
+        Ttl(partition_by~, ttl~) => {
+          for key in partition_by {
+            if !prop_map.contains(key) {
+              raise SchemaError::UnknownReference(
+                owner_kind="EntityRetention",
+                owner_name=entity.name,
+                ref_kind="Property",
+                ref_name=key,
+              )
+            }
+          }
+          validate_retention_ttl(entity.name, ttl, prop_map)
+        }
+      }
+    }
+  }
+}
+
+///|
+fn validate_async_config(
+  owner : String,
+  cfg : AsyncConfig?,
+) -> Unit raise SchemaError {
+  match cfg {
+    None => ()
+    Some(c) => {
+      if c.max_retries < 0 {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="async_config.max_retries must be non-negative",
+        )
+      }
+      match c.timeout_ms {
+        Some(t) if t <= 0L =>
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="async_config.timeout_ms must be positive",
+          )
+        _ => ()
+      }
+      match c.retention_ms {
+        Some(r) if r <= 0L =>
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="async_config.retention_ms must be positive",
+          )
+        _ => ()
+      }
+      if c.task_record_name.length() > 0 &&
+        !is_valid_identifier(c.task_record_name) {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="async_config.task_record_name must be a valid identifier when specified",
+        )
+      }
+    }
+  }
+}
+
+///|
+fn is_known_record(
+  name : String,
+  entity_map : Map[String, Entity],
+  relation_map : Map[String, Relation],
+) -> Bool {
+  entity_map.contains(name) ||
+  relation_map.contains(name) ||
+  name == interaction_event_entity_name
+}
+
+///|
+fn validate_data_deps(
+  owner : String,
+  deps : Array[DataDepSpec],
+  entity_map : Map[String, Entity],
+  relation_map : Map[String, Relation],
+  dict_map : Map[String, RealDictionary],
+) -> Unit raise SchemaError {
+  let seen : Map[String, Bool] = Map([])
+  for d in deps {
+    assert_valid_identifier("DataDepSpec", d.alias_name)
+    if seen.contains(d.alias_name) {
+      raise SchemaError::DuplicateName(
+        kind="DataDepSpec",
+        name="\{owner}.\{d.alias_name}",
+      )
+    }
+    seen[d.alias_name] = true
+    match d.dep {
+      RecordDep(record_name~, ..) =>
+        if !is_known_record(record_name, entity_map, relation_map) {
+          raise SchemaError::UnknownReference(
+            owner_kind="Computation",
+            owner_name=owner,
+            ref_kind="Record",
+            ref_name=record_name,
+          )
+        }
+      PropertyDep(property_path~) =>
+        if !is_valid_dotted_path(property_path) {
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="invalid property_path '\{property_path}' in data dep",
+          )
+        }
+      DictionaryDep(dictionary_name~) =>
+        if !dict_map.contains(dictionary_name) {
+          raise SchemaError::UnknownReference(
+            owner_kind="Computation",
+            owner_name=owner,
+            ref_kind="RealDictionary",
+            ref_name=dictionary_name,
+          )
+        }
+    }
+  }
+}
+
+///|
+fn validate_event_deps(
+  owner : String,
+  deps : Array[EventDepSpec],
+  entity_map : Map[String, Entity],
+  relation_map : Map[String, Relation],
+) -> Unit raise SchemaError {
+  let seen : Map[String, Bool] = Map([])
+  for d in deps {
+    assert_valid_identifier("EventDepSpec", d.alias_name)
+    if seen.contains(d.alias_name) {
+      raise SchemaError::DuplicateName(
+        kind="EventDepSpec",
+        name="\{owner}.\{d.alias_name}",
+      )
+    }
+    seen[d.alias_name] = true
+    if !is_known_record(d.record_name, entity_map, relation_map) {
+      raise SchemaError::UnknownReference(
+        owner_kind="Computation",
+        owner_name=owner,
+        ref_kind="Record",
+        ref_name=d.record_name,
+      )
+    }
+  }
+}
+
+///|
+fn validate_relation_property_ref(
+  owner_kind : String,
+  owner : String,
+  owner_record : String?,
+  property_name : String?,
+  entity_rel_props : Map[String, Map[String, String]],
+) -> Unit raise SchemaError {
+  match property_name {
+    None => ()
+    Some(rel_prop) =>
+      match owner_record {
+        None =>
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="\{owner_kind} cannot declare relation property_name '\{rel_prop}' on a global dictionary computation",
+          )
+        Some(rec_name) => {
+          let exists = match entity_rel_props.get(rec_name) {
+            Some(rmap) => rmap.contains(rel_prop)
+            None => false
+          }
+          if !exists {
+            raise SchemaError::UnknownReference(
+              owner_kind~,
+              owner_name=owner,
+              ref_kind="RelationProperty",
+              ref_name="\{rec_name}.\{rel_prop}",
+            )
+          }
+        }
+      }
+  }
+}
+
+///|
+fn validate_computation_spec(
+  owner : String,
+  owner_record : String?,
+  spec : ComputationSpec,
+  entity_map : Map[String, Entity],
+  relation_map : Map[String, Relation],
+  entity_rel_props : Map[String, Map[String, String]],
+  dict_map : Map[String, RealDictionary],
+) -> Unit raise SchemaError {
+  validate_async_config(owner, spec.async_config())
+  match spec {
+    Count(c) => {
+      if !is_known_record(c.record_name, entity_map, relation_map) {
+        raise SchemaError::UnknownReference(
+          owner_kind="Count",
+          owner_name=owner,
+          ref_kind="Record",
+          ref_name=c.record_name,
+        )
+      }
+      validate_relation_property_ref(
+        "Count",
+        owner,
+        owner_record,
+        c.property_name,
+        entity_rel_props,
+      )
+      match c.match_exp {
+        Some(expr) => validate_bool_exp_keys("Count", owner, expr)
+        None => ()
+      }
+    }
+    Summation(s) => {
+      if !is_known_record(s.record_name, entity_map, relation_map) {
+        raise SchemaError::UnknownReference(
+          owner_kind="Summation",
+          owner_name=owner,
+          ref_kind="Record",
+          ref_name=s.record_name,
+        )
+      }
+      validate_relation_property_ref(
+        "Summation",
+        owner,
+        owner_record,
+        s.property_name,
+        entity_rel_props,
+      )
+      if !is_valid_dotted_path(s.value_field) {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="Summation requires a valid value_field path",
+        )
+      }
+      match s.match_exp {
+        Some(expr) => validate_bool_exp_keys("Summation", owner, expr)
+        None => ()
+      }
+    }
+    WeightedSummation(ws) => {
+      if !is_known_record(ws.record_name, entity_map, relation_map) {
+        raise SchemaError::UnknownReference(
+          owner_kind="WeightedSummation",
+          owner_name=owner,
+          ref_kind="Record",
+          ref_name=ws.record_name,
+        )
+      }
+      validate_relation_property_ref(
+        "WeightedSummation",
+        owner,
+        owner_record,
+        ws.property_name,
+        entity_rel_props,
+      )
+      if !is_valid_dotted_path(ws.weight_field) ||
+        !is_valid_dotted_path(ws.value_field) {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="WeightedSummation requires valid weight_field and value_field paths",
+        )
+      }
+      match ws.match_exp {
+        Some(expr) => validate_bool_exp_keys("WeightedSummation", owner, expr)
+        None => ()
+      }
+    }
+    Average(avg) => {
+      if !is_known_record(avg.record_name, entity_map, relation_map) {
+        raise SchemaError::UnknownReference(
+          owner_kind="Average",
+          owner_name=owner,
+          ref_kind="Record",
+          ref_name=avg.record_name,
+        )
+      }
+      validate_relation_property_ref(
+        "Average",
+        owner,
+        owner_record,
+        avg.property_name,
+        entity_rel_props,
+      )
+      if !is_valid_dotted_path(avg.value_field) {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="Average requires a valid value_field path",
+        )
+      }
+      match avg.match_exp {
+        Some(expr) => validate_bool_exp_keys("Average", owner, expr)
+        None => ()
+      }
+    }
+    Every(ev) => {
+      if !is_known_record(ev.record_name, entity_map, relation_map) {
+        raise SchemaError::UnknownReference(
+          owner_kind="Every",
+          owner_name=owner,
+          ref_kind="Record",
+          ref_name=ev.record_name,
+        )
+      }
+      validate_relation_property_ref(
+        "Every",
+        owner,
+        owner_record,
+        ev.property_name,
+        entity_rel_props,
+      )
+      match ev.match_exp {
+        Some(expr) => validate_bool_exp_keys("Every", owner, expr)
+        None => ()
+      }
+    }
+    Any(an) => {
+      if !is_known_record(an.record_name, entity_map, relation_map) {
+        raise SchemaError::UnknownReference(
+          owner_kind="Any",
+          owner_name=owner,
+          ref_kind="Record",
+          ref_name=an.record_name,
+        )
+      }
+      validate_relation_property_ref(
+        "Any",
+        owner,
+        owner_record,
+        an.property_name,
+        entity_rel_props,
+      )
+      match an.match_exp {
+        Some(expr) => validate_bool_exp_keys("Any", owner, expr)
+        None => ()
+      }
+    }
+    Transform(t) => {
+      if t.callback_name.length() == 0 {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="Transform requires a non-empty callback_name",
+        )
+      }
+      match t.track {
+        DataTrack(record_name~, ..) =>
+          if !is_known_record(record_name, entity_map, relation_map) {
+            raise SchemaError::UnknownReference(
+              owner_kind="Transform",
+              owner_name=owner,
+              ref_kind="Record",
+              ref_name=record_name,
+            )
+          }
+        EventTrack(event_deps~) => {
+          if event_deps.length() == 0 {
+            raise SchemaError::InvalidComputation(
+              owner~,
+              detail="EventTrack Transform requires at least one event dependency",
+            )
+          }
+          validate_event_deps(owner, event_deps, entity_map, relation_map)
+        }
+      }
+    }
+    StateMachine(sm) => {
+      if sm.states.length() == 0 {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="StateMachine requires a non-empty states list",
+        )
+      }
+      let state_set : Map[String, Bool] = Map([])
+      for st in sm.states {
+        assert_valid_identifier("StateNode", st.name)
+        if state_set.contains(st.name) {
+          raise SchemaError::DuplicateName(
+            kind="StateNode",
+            name="\{owner}.\{st.name}",
+          )
+        }
+        state_set[st.name] = true
+      }
+      if !state_set.contains(sm.initial_state) {
+        raise SchemaError::UnknownReference(
+          owner_kind="StateMachine",
+          owner_name=owner,
+          ref_kind="StateNode",
+          ref_name=sm.initial_state,
+        )
+      }
+      for tr in sm.transfers {
+        if !state_set.contains(tr.current) {
+          raise SchemaError::UnknownReference(
+            owner_kind="StateTransfer",
+            owner_name=owner,
+            ref_kind="StateNode",
+            ref_name=tr.current,
+          )
+        }
+        if !state_set.contains(tr.next) {
+          raise SchemaError::UnknownReference(
+            owner_kind="StateTransfer",
+            owner_name=owner,
+            ref_kind="StateNode",
+            ref_name=tr.next,
+          )
+        }
+        if !is_known_record(tr.trigger_record, entity_map, relation_map) {
+          raise SchemaError::UnknownReference(
+            owner_kind="StateTransfer",
+            owner_name=owner,
+            ref_kind="Record",
+            ref_name=tr.trigger_record,
+          )
+        }
+        if !is_valid_dotted_path(tr.target_id_path) {
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="StateTransfer target_id_path '\{tr.target_id_path}' must be a valid dotted path",
+          )
+        }
+        match tr.trigger_match {
+          Some(expr) => validate_bool_exp_keys("StateTransfer", owner, expr)
+          None => ()
+        }
+      }
+    }
+    RealTime(rt) => {
+      if rt.callback_name.length() == 0 {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="RealTime requires a non-empty callback_name",
+        )
+      }
+      validate_data_deps(
+        owner,
+        rt.data_deps,
+        entity_map,
+        relation_map,
+        dict_map,
+      )
+    }
+    ScopedSequence(seq) => {
+      assert_valid_identifier("ScopedSequence", seq.name)
+      if seq.scope.length() == 0 {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="ScopedSequence requires a non-empty scope",
+        )
+      }
+      if seq.step <= 0L {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="ScopedSequence step must be positive",
+        )
+      }
+      let scope_names : Map[String, Bool] = Map([])
+      for item in seq.scope {
+        match item {
+          ScalarScope(name~, path~, ..) => {
+            assert_valid_identifier("ScopedSequenceScopeItem", name)
+            if scope_names.contains(name) {
+              raise SchemaError::DuplicateName(
+                kind="ScopedSequenceScopeItem",
+                name="\{seq.name}.\{name}",
+              )
+            }
+            scope_names[name] = true
+            if !is_valid_dotted_path(path) {
+              raise SchemaError::InvalidComputation(
+                owner~,
+                detail="ScopedSequence scope path '\{path}' is invalid",
+              )
+            }
+          }
+          RefScope(name~, base_entity~, path~) => {
+            assert_valid_identifier("ScopedSequenceScopeItem", name)
+            if scope_names.contains(name) {
+              raise SchemaError::DuplicateName(
+                kind="ScopedSequenceScopeItem",
+                name="\{seq.name}.\{name}",
+              )
+            }
+            scope_names[name] = true
+            if !entity_map.contains(base_entity) {
+              raise SchemaError::UnknownReference(
+                owner_kind="ScopedSequence",
+                owner_name=owner,
+                ref_kind="Entity",
+                ref_name=base_entity,
+              )
+            }
+            if !is_valid_dotted_path(path) {
+              raise SchemaError::InvalidComputation(
+                owner~,
+                detail="ScopedSequence scope path '\{path}' is invalid",
+              )
+            }
+          }
+        }
+      }
+      match seq.initialize_from {
+        None => ()
+        Some(init) => {
+          if !entity_map.contains(init.record_name) {
+            raise SchemaError::UnknownReference(
+              owner_kind="ScopedSequenceInitializer",
+              owner_name=owner,
+              ref_kind="Entity",
+              ref_name=init.record_name,
+            )
+          }
+          if !is_valid_dotted_path(init.value_path) {
+            raise SchemaError::InvalidComputation(
+              owner~,
+              detail="ScopedSequence initializer value_path '\{init.value_path}' is invalid",
+            )
+          }
+        }
+      }
+    }
+    RealDictionary(dc) => {
+      if !dict_map.contains(dc.dictionary_name) {
+        raise SchemaError::UnknownReference(
+          owner_kind="RealDictionaryComputation",
+          owner_name=owner,
+          ref_kind="RealDictionary",
+          ref_name=dc.dictionary_name,
+        )
+      }
+      validate_data_deps(
+        owner,
+        dc.data_deps,
+        entity_map,
+        relation_map,
+        dict_map,
+      )
+    }
+    Custom(cc) => {
+      assert_valid_identifier("CustomComputation", cc.name)
+      validate_data_deps(
+        owner,
+        cc.data_deps,
+        entity_map,
+        relation_map,
+        dict_map,
+      )
+      validate_event_deps(owner, cc.event_deps, entity_map, relation_map)
+    }
+  }
+}
+
+///|
+fn validate_admission_snapshot(
+  owner_kind : String,
+  owner_name : String,
+  snap : AdmissionSnapshot?,
+  entity_map : Map[String, Entity],
+  relation_map : Map[String, Relation],
+) -> Unit raise SchemaError {
+  match snap {
+    None => ()
+    Some(s) =>
+      for lock_mode in s.locks {
+        match lock_mode {
+          RecordLock(record_name~, id_path~, ..) => {
+            if !is_known_record(record_name, entity_map, relation_map) {
+              raise SchemaError::UnknownReference(
+                owner_kind~,
+                owner_name~,
+                ref_kind="Record",
+                ref_name=record_name,
+              )
+            }
+            if !is_valid_dotted_path(id_path) {
+              raise SchemaError::InvalidInteraction(
+                interaction=owner_name,
+                detail="RecordLock id_path '\{id_path}' must be a valid dotted path",
+              )
+            }
+          }
+          MatchLock(record_name~, match_exp~, ..) => {
+            if !is_known_record(record_name, entity_map, relation_map) {
+              raise SchemaError::UnknownReference(
+                owner_kind~,
+                owner_name~,
+                ref_kind="Record",
+                ref_name=record_name,
+              )
+            }
+            validate_bool_exp_keys(owner_kind, owner_name, match_exp)
+          }
+        }
+      }
+  }
+}
+
+///|
+fn validate_conditions(
+  interaction_name : String,
+  conds : Conditions,
+  entity_map : Map[String, Entity],
+  relation_map : Map[String, Relation],
+) -> Unit raise SchemaError {
+  match conds {
+    Single(c) => {
+      assert_valid_identifier("Condition", c.name)
+      if c.predicate is None && c.handler_name is None {
+        raise SchemaError::InvalidInteraction(
+          interaction=interaction_name,
+          detail="Condition '\{c.name}' must declare at least a predicate or handler_name",
+        )
+      }
+      match c.predicate {
+        Some(expr) =>
+          validate_bool_exp_keys(
+            "Condition",
+            "\{interaction_name}.\{c.name}",
+            expr,
+          )
+        None => ()
+      }
+      validate_admission_snapshot(
+        "Condition",
+        "\{interaction_name}.\{c.name}",
+        c.admission_snapshot,
+        entity_map,
+        relation_map,
+      )
+    }
+    And(l, r) | Or(l, r) => {
+      validate_conditions(interaction_name, l, entity_map, relation_map)
+      validate_conditions(interaction_name, r, entity_map, relation_map)
+    }
+    Not(inner) =>
+      validate_conditions(interaction_name, inner, entity_map, relation_map)
+  }
+}
+
+///|
+fn validate_schema(schema : Schema) -> Unit raise SchemaError {
+  // 1. Validate schema-level custom property type registry
+  let custom_types : Map[String, CustomPropertyTypeDesc] = Map([])
+  for ct in schema.custom_property_types {
+    validate_custom_property_type(ct.name, ct)
+    if custom_types.contains(ct.name) {
+      raise SchemaError::DuplicateName(kind="CustomPropertyType", name=ct.name)
+    }
+    custom_types[ct.name] = ct
+  }
+
+  // 2. Index and validate entities
+  let entity_map : Map[String, Entity] = Map([])
+  let entity_prop_maps : Map[String, Map[String, Property]] = Map([])
+  for e in schema.entities {
+    assert_valid_identifier("Entity", e.name)
+    if entity_map.contains(e.name) {
+      raise SchemaError::DuplicateName(kind="Entity", name=e.name)
+    }
+    if e.filtered is Some(_) && e.merged is Some(_) {
+      raise SchemaError::ConflictingDeclaration(
+        kind="Entity",
+        name=e.name,
+        detail="entity cannot declare both filtered and merged specifications",
+      )
+    }
+    let prop_map = validate_properties(
+      "Entity",
+      e.name,
+      e.properties,
+      false,
+      custom_types,
+    )
+    let _ = validate_unique_constraints(e.name, e.constraints, prop_map)
+    let nn_names : Map[String, Bool] = Map([])
+    for nn in e.non_null_constraints {
+      assert_valid_identifier("NonNullConstraint", nn.name)
+      if nn_names.contains(nn.name) {
+        raise SchemaError::DuplicateName(
+          kind="NonNullConstraint",
+          name="\{e.name}.\{nn.name}",
+        )
+      }
+      nn_names[nn.name] = true
+      if !prop_map.contains(nn.property) {
+        raise SchemaError::UnknownReference(
+          owner_kind="NonNullConstraint",
+          owner_name="\{e.name}.\{nn.name}",
+          ref_kind="Property",
+          ref_name=nn.property,
+        )
+      }
+    }
+    validate_entity_identity(e, prop_map)
+    validate_entity_retention(e, prop_map)
+    entity_map[e.name] = e
+    entity_prop_maps[e.name] = prop_map
+  }
+
+  // 2b. Cross-entity filtered / merged reference validation
+  for e in schema.entities {
+    match e.filtered {
+      None => ()
+      Some(f) => {
+        if f.base_entity == e.name {
+          raise SchemaError::ConflictingDeclaration(
+            kind="FilteredEntity",
+            name=e.name,
+            detail="filtered entity cannot reference itself as base_entity",
+          )
+        }
+        if !entity_map.contains(f.base_entity) {
+          raise SchemaError::UnknownReference(
+            owner_kind="FilteredEntity",
+            owner_name=e.name,
+            ref_kind="Entity",
+            ref_name=f.base_entity,
+          )
+        }
+        validate_bool_exp_keys("FilteredEntity", e.name, f.match_exp)
+      }
+    }
+    match e.merged {
+      None => ()
+      Some(m) => {
+        if m.input_entities.length() == 0 {
+          raise SchemaError::ConflictingDeclaration(
+            kind="MergedEntity",
+            name=e.name,
+            detail="merged entity must declare at least one input entity",
+          )
+        }
+        let seen_inputs : Map[String, Bool] = Map([])
+        for inp in m.input_entities {
+          if inp == e.name {
+            raise SchemaError::ConflictingDeclaration(
+              kind="MergedEntity",
+              name=e.name,
+              detail="merged entity cannot include itself in input_entities",
+            )
+          }
+          if seen_inputs.contains(inp) {
+            raise SchemaError::DuplicateName(
+              kind="MergedEntityInput",
+              name="\{e.name}.\{inp}",
+            )
+          }
+          seen_inputs[inp] = true
+          if !entity_map.contains(inp) {
+            raise SchemaError::UnknownReference(
+              owner_kind="MergedEntity",
+              owner_name=e.name,
+              ref_kind="Entity",
+              ref_name=inp,
+            )
+          }
+        }
+        let _ = validate_properties(
+          "MergedEntity",
+          e.name,
+          m.common_properties,
+          false,
+          custom_types,
+        )
+      }
+    }
+  }
+
+  // 3. Index and validate relations
+  let relation_map : Map[String, Relation] = Map([])
+  let entity_rel_props : Map[String, Map[String, String]] = Map([])
+  for r in schema.relations {
+    assert_valid_identifier("Relation", r.name)
+    if entity_map.contains(r.name) || relation_map.contains(r.name) {
+      raise SchemaError::DuplicateName(kind="Relation", name=r.name)
+    }
+    if r.filtered is Some(_) && r.merged is Some(_) {
+      raise SchemaError::ConflictingDeclaration(
+        kind="Relation",
+        name=r.name,
+        detail="relation cannot declare both filtered and merged specifications",
+      )
+    }
+    assert_valid_identifier("RelationSourceProperty", r.source_property)
+    assert_valid_identifier("RelationTargetProperty", r.target_property)
+    let is_self_same_prop = r.source == r.target &&
+      r.source_property == r.target_property
+    if r.is_symmetric && !is_self_same_prop {
+      raise SchemaError::InvalidCardinality(
+        relation=r.name,
+        detail="symmetric relation requires source == target and source_property == target_property",
+      )
+    }
+    if (r.is_symmetric || is_self_same_prop) &&
+      r.cardinality != Cardinality::ManyToMany {
+      raise SchemaError::InvalidCardinality(
+        relation=r.name,
+        detail="symmetric relation is only supported for ManyToMany cardinality",
+      )
+    }
+    if r.is_target_reliance && !r.cardinality.source_is_one() {
+      raise SchemaError::InvalidCardinality(
+        relation=r.name,
+        detail="is_target_reliance requires source cardinality 1 (OneToOne or OneToMany)",
+      )
+    }
+    let rel_prop_map = validate_properties(
+      "Relation",
+      r.name,
+      r.properties,
+      true,
+      custom_types,
+    )
+    let _ = validate_unique_constraints(r.name, r.constraints, rel_prop_map)
+    relation_map[r.name] = r
+  }
+
+  // 3b. Validate relation endpoint references, property collisions, filtered/merged relations
+  for r in schema.relations {
+    if !entity_map.contains(r.source) && !relation_map.contains(r.source) {
+      raise SchemaError::UnknownReference(
+        owner_kind="Relation",
+        owner_name=r.name,
+        ref_kind="Entity",
+        ref_name=r.source,
+      )
+    }
+    if !entity_map.contains(r.target) && !relation_map.contains(r.target) {
+      raise SchemaError::UnknownReference(
+        owner_kind="Relation",
+        owner_name=r.name,
+        ref_kind="Entity",
+        ref_name=r.target,
+      )
+    }
+    // Check collision with scalar properties on source / target entities
+    match entity_prop_maps.get(r.source) {
+      Some(pm) if pm.contains(r.source_property) =>
+        raise SchemaError::ConflictingDeclaration(
+          kind="Relation",
+          name=r.name,
+          detail="source_property '\{r.source_property}' collides with scalar property on '\{r.source}'",
+        )
+      _ => ()
+    }
+    match entity_prop_maps.get(r.target) {
+      Some(pm) if pm.contains(r.target_property) =>
+        raise SchemaError::ConflictingDeclaration(
+          kind="Relation",
+          name=r.name,
+          detail="target_property '\{r.target_property}' collides with scalar property on '\{r.target}'",
+        )
+      _ => ()
+    }
+    // Check relation property name uniqueness per endpoint entity
+    let src_map = match entity_rel_props.get(r.source) {
+      Some(m) => m
+      None => {
+        let m : Map[String, String] = Map([])
+        entity_rel_props[r.source] = m
+        m
+      }
+    }
+    if src_map.contains(r.source_property) {
+      raise SchemaError::DuplicateName(
+        kind="RelationProperty",
+        name="\{r.source}.\{r.source_property}",
+      )
+    }
+    src_map[r.source_property] = r.name
+
+    let is_self_same_prop = r.source == r.target &&
+      r.source_property == r.target_property
+    if !is_self_same_prop {
+      let tgt_map = match entity_rel_props.get(r.target) {
+        Some(m) => m
+        None => {
+          let m : Map[String, String] = Map([])
+          entity_rel_props[r.target] = m
+          m
+        }
+      }
+      if tgt_map.contains(r.target_property) {
+        raise SchemaError::DuplicateName(
+          kind="RelationProperty",
+          name="\{r.target}.\{r.target_property}",
+        )
+      }
+      tgt_map[r.target_property] = r.name
+    }
+
+    match r.filtered {
+      None => ()
+      Some(f) => {
+        if f.base_relation == r.name {
+          raise SchemaError::ConflictingDeclaration(
+            kind="FilteredRelation",
+            name=r.name,
+            detail="filtered relation cannot reference itself as base_relation",
+          )
+        }
+        match relation_map.get(f.base_relation) {
+          None =>
+            raise SchemaError::UnknownReference(
+              owner_kind="FilteredRelation",
+              owner_name=r.name,
+              ref_kind="Relation",
+              ref_name=f.base_relation,
+            )
+          Some(base_rel) =>
+            if base_rel.source != r.source ||
+              base_rel.target != r.target ||
+              base_rel.cardinality != r.cardinality {
+              raise SchemaError::ConflictingDeclaration(
+                kind="FilteredRelation",
+                name=r.name,
+                detail="filtered relation must match source, target, and cardinality of base_relation '\{f.base_relation}'",
+              )
+            }
+        }
+        validate_bool_exp_keys("FilteredRelation", r.name, f.match_exp)
+      }
+    }
+
+    match r.merged {
+      None => ()
+      Some(m) => {
+        if m.input_relations.length() == 0 {
+          raise SchemaError::ConflictingDeclaration(
+            kind="MergedRelation",
+            name=r.name,
+            detail="merged relation must declare at least one input relation",
+          )
+        }
+        let seen_inputs : Map[String, Bool] = Map([])
+        for inp in m.input_relations {
+          if inp == r.name {
+            raise SchemaError::ConflictingDeclaration(
+              kind="MergedRelation",
+              name=r.name,
+              detail="merged relation cannot include itself in input_relations",
+            )
+          }
+          if seen_inputs.contains(inp) {
+            raise SchemaError::DuplicateName(
+              kind="MergedRelationInput",
+              name="\{r.name}.\{inp}",
+            )
+          }
+          seen_inputs[inp] = true
+          match relation_map.get(inp) {
+            None =>
+              raise SchemaError::UnknownReference(
+                owner_kind="MergedRelation",
+                owner_name=r.name,
+                ref_kind="Relation",
+                ref_name=inp,
+              )
+            Some(inp_rel) =>
+              if inp_rel.source != r.source ||
+                inp_rel.target != r.target ||
+                inp_rel.cardinality != r.cardinality {
+                raise SchemaError::ConflictingDeclaration(
+                  kind="MergedRelation",
+                  name=r.name,
+                  detail="merged relation input '\{inp}' must share source, target, and cardinality",
+                )
+              }
+          }
+        }
+        let _ = validate_properties(
+          "MergedRelation",
+          r.name,
+          m.common_properties,
+          true,
+          custom_types,
+        )
+      }
+    }
+  }
+
+  // 4. Dictionaries
+  let dict_map : Map[String, RealDictionary] = Map([])
+  for d in schema.dictionaries {
+    assert_valid_identifier("RealDictionary", d.name)
+    if dict_map.contains(d.name) {
+      raise SchemaError::DuplicateName(kind="RealDictionary", name=d.name)
+    }
+    if d.default_value is Some(_) && d.computation is Some(_) {
+      raise SchemaError::ConflictingDeclaration(
+        kind="RealDictionary",
+        name=d.name,
+        detail="dictionary cannot declare both default_value and computation",
+      )
+    }
+    dict_map[d.name] = d
+  }
+
+  // 5. Event sources
+  let event_source_map : Map[String, EventSource] = Map([])
+  for es in schema.event_sources {
+    assert_valid_identifier("EventSource", es.name)
+    if event_source_map.contains(es.name) {
+      raise SchemaError::DuplicateName(kind="EventSource", name=es.name)
+    }
+    if !entity_map.contains(es.entity_name) &&
+      es.entity_name != interaction_event_entity_name {
+      raise SchemaError::UnknownReference(
+        owner_kind="EventSource",
+        owner_name=es.name,
+        ref_kind="Entity",
+        ref_name=es.entity_name,
+      )
+    }
+    match es.idempotency {
+      Some(idem) if !is_valid_dotted_path(idem.key_path) =>
+        raise SchemaError::InvalidEventSource(
+          event_source=es.name,
+          detail="idempotency.key_path '\{idem.key_path}' must be a valid dotted path",
+        )
+      _ => ()
+    }
+    event_source_map[es.name] = es
+  }
+
+  // 6. Interactions
+  let interaction_map : Map[String, Interaction] = Map([])
+  for it in schema.interactions {
+    assert_valid_identifier("Interaction", it.name)
+    if interaction_map.contains(it.name) {
+      raise SchemaError::DuplicateName(kind="Interaction", name=it.name)
+    }
+    assert_valid_identifier("Action", it.action.name)
+    if !entity_map.contains(it.event_entity_name) &&
+      it.event_entity_name != interaction_event_entity_name {
+      raise SchemaError::UnknownReference(
+        owner_kind="Interaction",
+        owner_name=it.name,
+        ref_kind="Entity",
+        ref_name=it.event_entity_name,
+      )
+    }
+    match it.payload {
+      None => ()
+      Some(pl) => {
+        let seen_items : Map[String, Bool] = Map([])
+        for item in pl.items {
+          assert_valid_identifier("PayloadItem", item.name)
+          if seen_items.contains(item.name) {
+            raise SchemaError::DuplicateName(
+              kind="PayloadItem",
+              name="\{it.name}.\{item.name}",
+            )
+          }
+          seen_items[item.name] = true
+          match item.item_type {
+            Scalar(_) => ()
+            EntityRef(ename) =>
+              if !entity_map.contains(ename) {
+                raise SchemaError::UnknownReference(
+                  owner_kind="PayloadItem",
+                  owner_name="\{it.name}.\{item.name}",
+                  ref_kind="Entity",
+                  ref_name=ename,
+                )
+              }
+            RelationRef(rname) =>
+              if !relation_map.contains(rname) {
+                raise SchemaError::UnknownReference(
+                  owner_kind="PayloadItem",
+                  owner_name="\{it.name}.\{item.name}",
+                  ref_kind="Relation",
+                  ref_name=rname,
+                )
+              }
+          }
+        }
+      }
+    }
+    match it.conditions {
+      None => ()
+      Some(conds) =>
+        validate_conditions(it.name, conds, entity_map, relation_map)
+    }
+    match it.data {
+      None => ()
+      Some(ds) =>
+        if !entity_map.contains(ds.record_name) &&
+          !relation_map.contains(ds.record_name) {
+          raise SchemaError::UnknownReference(
+            owner_kind="InteractionData",
+            owner_name=it.name,
+            ref_kind="Record",
+            ref_name=ds.record_name,
+          )
+        }
+    }
+    validate_admission_snapshot(
+      "Interaction",
+      it.name,
+      it.admission_snapshot,
+      entity_map,
+      relation_map,
+    )
+    match it.idempotency {
+      Some(idem) if !is_valid_dotted_path(idem.key_path) =>
+        raise SchemaError::InvalidInteraction(
+          interaction=it.name,
+          detail="idempotency.key_path '\{idem.key_path}' must be a valid dotted path",
+        )
+      _ => ()
+    }
+    interaction_map[it.name] = it
+  }
+
+  // 7. RecordMutationSideEffects
+  let side_effect_map : Map[String, Bool] = Map([])
+  for se in schema.side_effects {
+    assert_valid_identifier("RecordMutationSideEffect", se.name)
+    if side_effect_map.contains(se.name) {
+      raise SchemaError::DuplicateName(
+        kind="RecordMutationSideEffect",
+        name=se.name,
+      )
+    }
+    side_effect_map[se.name] = true
+    if !is_known_record(se.record_name, entity_map, relation_map) {
+      raise SchemaError::UnknownReference(
+        owner_kind="RecordMutationSideEffect",
+        owner_name=se.name,
+        ref_kind="Record",
+        ref_name=se.record_name,
+      )
+    }
+    if se.mutation_types.length() == 0 {
+      raise SchemaError::ConflictingDeclaration(
+        kind="RecordMutationSideEffect",
+        name=se.name,
+        detail="side effect must subscribe to at least one mutation type",
+      )
+    }
+    if se.handler_name.length() == 0 {
+      raise SchemaError::ConflictingDeclaration(
+        kind="RecordMutationSideEffect",
+        name=se.name,
+        detail="side effect requires a non-empty handler_name",
+      )
+    }
+  }
+
+  // 8. Validate all attached ComputationSpecs
+  for e in schema.entities {
+    match e.computation {
+      Some(comp) =>
+        validate_computation_spec(
+          e.name,
+          Some(e.name),
+          comp,
+          entity_map,
+          relation_map,
+          entity_rel_props,
+          dict_map,
+        )
+      None => ()
+    }
+    for p in e.properties {
+      match p.computation {
+        Some(comp) =>
+          validate_computation_spec(
+            "\{e.name}.\{p.name}",
+            Some(e.name),
+            comp,
+            entity_map,
+            relation_map,
+            entity_rel_props,
+            dict_map,
+          )
+        None => ()
+      }
+    }
+  }
+  for r in schema.relations {
+    match r.computation {
+      Some(comp) =>
+        validate_computation_spec(
+          r.name,
+          Some(r.name),
+          comp,
+          entity_map,
+          relation_map,
+          entity_rel_props,
+          dict_map,
+        )
+      None => ()
+    }
+    for p in r.properties {
+      match p.computation {
+        Some(comp) =>
+          validate_computation_spec(
+            "\{r.name}.\{p.name}",
+            Some(r.name),
+            comp,
+            entity_map,
+            relation_map,
+            entity_rel_props,
+            dict_map,
+          )
+        None => ()
+      }
+    }
+  }
+  for d in schema.dictionaries {
+    match d.computation {
+      Some(comp) =>
+        validate_computation_spec(
+          d.name,
+          None,
+          comp,
+          entity_map,
+          relation_map,
+          entity_rel_props,
+          dict_map,
+        )
+      None => ()
+    }
+  }
+}

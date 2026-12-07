@@ -1,0 +1,176 @@
+///|
+/// Cardinality of a relation between `source` and `target`.
+#derive(Eq, Debug)
+pub(all) enum Cardinality {
+  OneToOne
+  OneToMany
+  ManyToOne
+  ManyToMany
+}
+
+///|
+pub fn Cardinality::as_str(self : Cardinality) -> String {
+  match self {
+    OneToOne => "1:1"
+    OneToMany => "1:n"
+    ManyToOne => "n:1"
+    ManyToMany => "n:n"
+  }
+}
+
+///|
+/// Returns true if each target belongs to at most one source (`1:1` or `1:n`).
+pub fn Cardinality::source_is_one(self : Cardinality) -> Bool {
+  match self {
+    OneToOne | OneToMany => true
+    ManyToOne | ManyToMany => false
+  }
+}
+
+///|
+/// Filtered relation view specification over a base relation.
+#derive(Eq, Debug)
+pub(all) struct FilteredRelationSpec {
+  base_relation : String
+  match_exp : BoolExp
+}
+
+///|
+pub fn FilteredRelationSpec::new(
+  base_relation~ : String,
+  match_exp~ : BoolExp,
+) -> FilteredRelationSpec {
+  { base_relation, match_exp, }
+}
+
+///|
+/// Merged relation union specification across multiple input relations.
+#derive(Eq, Debug)
+pub(all) struct MergedRelationSpec {
+  input_relations : Array[String]
+  common_properties : Array[Property]
+}
+
+///|
+pub fn MergedRelationSpec::new(
+  input_relations~ : Array[String],
+  common_properties~ : Array[Property] = [],
+) -> MergedRelationSpec {
+  { input_relations, common_properties, }
+}
+
+///|
+/// Immutable declarative relation connecting two entities (or relations) by name.
+#derive(Eq, Debug)
+pub(all) struct Relation {
+  name : String
+  source : String
+  source_property : String
+  target : String
+  target_property : String
+  cardinality : Cardinality
+  is_symmetric : Bool
+  is_target_reliance : Bool
+  properties : Array[Property]
+  constraints : Array[UniqueConstraint]
+  computation : ComputationSpec?
+  filtered : FilteredRelationSpec?
+  merged : MergedRelationSpec?
+}
+
+///|
+/// Canonical default relation name derived from endpoints and property names.
+pub fn Relation::default_name(
+  source : String,
+  source_property : String,
+  target_property : String,
+  target : String,
+) -> String {
+  "\{source}_\{source_property}_\{target_property}_\{target}"
+}
+
+///|
+pub fn Relation::new(
+  source~ : String,
+  source_property~ : String,
+  target~ : String,
+  target_property~ : String,
+  cardinality~ : Cardinality,
+  name~ : String? = None,
+  is_symmetric~ : Bool = false,
+  is_target_reliance~ : Bool = false,
+  properties~ : Array[Property] = [],
+  constraints~ : Array[UniqueConstraint] = [],
+  computation~ : ComputationSpec? = None,
+  filtered~ : FilteredRelationSpec? = None,
+  merged~ : MergedRelationSpec? = None,
+) -> Relation {
+  let resolved_name = match name {
+    Some(n) => n
+    None =>
+      Relation::default_name(source, source_property, target_property, target)
+  }
+  {
+    name: resolved_name,
+    source,
+    source_property,
+    target,
+    target_property,
+    cardinality,
+    is_symmetric,
+    is_target_reliance,
+    properties,
+    constraints,
+    computation,
+    filtered,
+    merged,
+  }
+}
+
+///|
+pub fn Relation::filtered(
+  name~ : String,
+  base_relation~ : String,
+  source~ : String,
+  source_property~ : String,
+  target~ : String,
+  target_property~ : String,
+  cardinality~ : Cardinality,
+  match_exp~ : BoolExp,
+  is_target_reliance~ : Bool = false,
+) -> Relation {
+  Relation::new(
+    name=Some(name),
+    source~,
+    source_property~,
+    target~,
+    target_property~,
+    cardinality~,
+    is_target_reliance~,
+    filtered=Some(FilteredRelationSpec::new(base_relation~, match_exp~)),
+  )
+}
+
+///|
+pub fn Relation::merged(
+  name~ : String,
+  input_relations~ : Array[String],
+  source~ : String,
+  source_property~ : String,
+  target~ : String,
+  target_property~ : String,
+  cardinality~ : Cardinality,
+  common_properties~ : Array[Property] = [],
+  is_target_reliance~ : Bool = false,
+) -> Relation {
+  Relation::new(
+    name=Some(name),
+    source~,
+    source_property~,
+    target~,
+    target_property~,
+    cardinality~,
+    is_target_reliance~,
+    merged=Some(MergedRelationSpec::new(input_relations~, common_properties~)),
+  )
+}

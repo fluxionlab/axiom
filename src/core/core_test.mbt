@@ -1,0 +1,947 @@
+///|
+test "valid full schema covers all downstream concepts and isolates independent schemas" {
+  let vector_type = @core.CustomPropertyTypeDesc::new(
+    "embedding_vec",
+    sqlite_type="BLOB",
+    postgres_type="VECTOR(1536)",
+    args=Some(Json::number(1536.0)),
+  )
+
+  let user_entity = @core.Entity::new(
+    "User",
+    properties=[
+      @core.Property::string("email", nullable=false),
+      @core.Property::string("name", nullable=false),
+      @core.Property::string(
+        "role",
+        default_value=Some(
+          @core.DefaultValueSpec::Literal(Json::string("member")),
+        ),
+      ),
+      @core.Property::boolean(
+        "active",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      ),
+      @core.Property::json("profile"),
+      @core.Property::custom("avatarVec", vector_type),
+      @core.Property::int(
+        "postCount",
+        computation=Some(
+          @core.ComputationSpec::Count(
+            @core.CountSpec::new(
+              record_name="Post",
+              property_name=Some("posts"),
+            ),
+          ),
+        ),
+      ),
+      @core.Property::float(
+        "totalScore",
+        computation=Some(
+          @core.ComputationSpec::Summation({
+            record_name: "Post",
+            property_name: Some("posts"),
+            value_field: "score",
+            match_exp: None,
+            attribute_query: ["score"],
+            callback_name: None,
+          }),
+        ),
+      ),
+      @core.Property::float(
+        "weightedScore",
+        computation=Some(
+          @core.ComputationSpec::WeightedSummation({
+            record_name: "Post",
+            property_name: Some("posts"),
+            weight_field: "weight",
+            value_field: "score",
+            match_exp: None,
+            attribute_query: ["score", "weight"],
+            callback_name: None,
+          }),
+        ),
+      ),
+      @core.Property::float(
+        "avgScore",
+        computation=Some(
+          @core.ComputationSpec::Average({
+            record_name: "Post",
+            property_name: Some("posts"),
+            value_field: "score",
+            match_exp: None,
+            attribute_query: ["score"],
+            callback_name: None,
+          }),
+        ),
+      ),
+      @core.Property::boolean(
+        "allPublished",
+        computation=Some(
+          @core.ComputationSpec::Every({
+            record_name: "Post",
+            property_name: Some("posts"),
+            match_exp: Some(
+              @core.BoolExp::atom(
+                "status",
+                @core.MatchOp::Eq(Json::string("published")),
+              ),
+            ),
+            attribute_query: ["status"],
+            callback_name: None,
+            not_empty: true,
+          }),
+        ),
+      ),
+      @core.Property::boolean(
+        "hasPublished",
+        computation=Some(
+          @core.ComputationSpec::Any({
+            record_name: "Post",
+            property_name: Some("posts"),
+            match_exp: Some(
+              @core.BoolExp::atom(
+                "status",
+                @core.MatchOp::Eq(Json::string("published")),
+              ),
+            ),
+            attribute_query: ["status"],
+            callback_name: None,
+          }),
+        ),
+      ),
+    ],
+    identity=Some(@core.EntityIdentity::new("user_email_identity", ["email"])),
+    constraints=[
+      @core.UniqueConstraint::new(
+        "uniq_active_name",
+        ["name"],
+        where_clause=Some(
+          @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+        ),
+        violation_code=Some("USER_NAME_TAKEN"),
+      ),
+    ],
+    non_null_constraints=[@core.NonNullConstraint::new("nn_email", "email")],
+  )
+
+  let post_sm = @core.StateMachineSpec::new(
+    states=[
+      @core.StateNodeSpec::new("draft"),
+      @core.StateNodeSpec::new("published"),
+      @core.StateNodeSpec::new(
+        "archived",
+        compute_value_name=Some("archive_state_val"),
+      ),
+    ],
+    initial_state="draft",
+    transfers=[
+      @core.StateTransferSpec::new(
+        current="draft",
+        next="published",
+        trigger_record=@core.interaction_event_entity_name,
+        target_id_path="payload.postId",
+        trigger_match=Some(
+          @core.BoolExp::atom(
+            "interactionName",
+            @core.MatchOp::Eq(Json::string("publishPost")),
+          ),
+        ),
+      ),
+      @core.StateTransferSpec::new(
+        current="published",
+        next="archived",
+        trigger_record=@core.interaction_event_entity_name,
+        target_id_path="payload.postId",
+        compute_target_name=Some("resolve_archive_target"),
+      ),
+    ],
+  )
+
+  let post_seq = @core.ScopedSequenceSpec::new(
+    name="post_seq_per_author",
+    scope=[
+      @core.ScopedSequenceScopeItem::RefScope(
+        name="author",
+        base_entity="User",
+        path="author.id",
+      ),
+    ],
+    initial_value=1L,
+    step=1L,
+  )
+
+  let post_entity = @core.Entity::new(
+    "Post",
+    properties=[
+      @core.Property::string("title", nullable=false),
+      @core.Property::float(
+        "score",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      ),
+      @core.Property::float(
+        "weight",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      ),
+      @core.Property::timestamp(
+        "createdAt",
+        default_value=Some(@core.DefaultValueSpec::NowMs),
+      ),
+      @core.Property::string(
+        "status",
+        computation=Some(@core.ComputationSpec::StateMachine(post_sm)),
+      ),
+      @core.Property::int(
+        "seqNo",
+        computation=Some(@core.ComputationSpec::ScopedSequence(post_seq)),
+      ),
+      @core.Property::boolean(
+        "isExpired",
+        computation=Some(
+          @core.ComputationSpec::RealTime({
+            data_deps: [
+              @core.DataDepSpec::new(
+                "self_created",
+                @core.DataDepKind::PropertyDep(property_path="createdAt"),
+              ),
+            ],
+            attribute_query: ["createdAt"],
+            callback_name: "check_post_expired",
+            next_recompute_name: Some("next_expiry_ms"),
+          }),
+        ),
+      ),
+      @core.Property::string(
+        "aiSummary",
+        computation=Some(
+          @core.ComputationSpec::Custom({
+            name: "generate_ai_summary",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "title_dep",
+                @core.DataDepKind::PropertyDep(property_path="title"),
+              ),
+            ],
+            event_deps: [],
+            attribute_query: ["title"],
+            use_last_value: false,
+            async_config: Some(
+              @core.AsyncConfig::new(
+                task_record_name="_AsyncSummaryTask_",
+                max_retries=3,
+                timeout_ms=Some(30000L),
+                retention_ms=Some(86400000L),
+              ),
+            ),
+            config: Some(Json::string("v1")),
+          }),
+        ),
+      ),
+    ],
+    retention=Some(
+      @core.EntityRetention::Cap(
+        partition_by=["title"],
+        retain_latest=100,
+        order_by=["createdAt"],
+        ttl=Some(
+          @core.RetentionTtl::new(
+            timestamp_property="createdAt",
+            max_age_ms=86400000L,
+          ),
+        ),
+      ),
+    ),
+  )
+
+  let tag_entity = @core.Entity::new("Tag", properties=[
+    @core.Property::string("label"),
+  ])
+  let audit_entity = @core.Entity::new(
+    "AuditLog",
+    properties=[
+      @core.Property::string("summary"),
+      @core.Property::timestamp("loggedAt"),
+    ],
+    computation=Some(
+      @core.ComputationSpec::Transform({
+        track: @core.TransformTrack::EventTrack(event_deps=[
+          @core.EventDepSpec::new(
+            "post_created",
+            "Post",
+            mutation_type=@core.MutationEventKind::Create,
+          ),
+        ]),
+        callback_name: "build_audit_log",
+        async_config: None,
+      }),
+    ),
+    retention=Some(
+      @core.EntityRetention::Ttl(
+        partition_by=[],
+        ttl=@core.RetentionTtl::new(
+          timestamp_property="loggedAt",
+          max_age_ms=3600000L,
+        ),
+      ),
+    ),
+  )
+
+  let published_posts = @core.Entity::filtered(
+    "PublishedPost",
+    base_entity="Post",
+    match_exp=@core.BoolExp::atom(
+      "status",
+      @core.MatchOp::Eq(Json::string("published")),
+    ),
+  )
+
+  let feed_item = @core.Entity::merged(
+    "FeedItem",
+    input_entities=["Post", "AuditLog"],
+    common_properties=[@core.Property::string("kind")],
+  )
+
+  let user_posts_rel = @core.Relation::new(
+    source="User",
+    source_property="posts",
+    target="Post",
+    target_property="author",
+    cardinality=@core.Cardinality::OneToMany,
+    is_target_reliance=true,
+  )
+
+  let post_tags_rel = @core.Relation::new(
+    source="Post",
+    source_property="tags",
+    target="Tag",
+    target_property="posts",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::int("rank")],
+  )
+
+  let friends_rel = @core.Relation::new(
+    name=Some("UserFriends"),
+    source="User",
+    source_property="friends",
+    target="User",
+    target_property="friends",
+    cardinality=@core.Cardinality::ManyToMany,
+    is_symmetric=true,
+  )
+
+  let featured_tags_rel = @core.Relation::filtered(
+    name="FeaturedPostTags",
+    base_relation=post_tags_rel.name,
+    source="Post",
+    source_property="featuredTags",
+    target="Tag",
+    target_property="featuredPosts",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::atom(
+      "rank",
+      @core.MatchOp::Gte(Json::number(10.0)),
+    ),
+  )
+
+  let all_post_tags_rel = @core.Relation::merged(
+    name="AllPostTags",
+    input_relations=[post_tags_rel.name, featured_tags_rel.name],
+    source="Post",
+    source_property="allTags",
+    target="Tag",
+    target_property="allPosts",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+
+  let total_posts_dict = @core.RealDictionary::new(
+    "totalPosts",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Count(@core.CountSpec::new(record_name="Post")),
+    ),
+  )
+
+  let mirrored_dict = @core.RealDictionary::new(
+    "mirroredTotalPosts",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::RealDictionary({
+        dictionary_name: "totalPosts",
+        data_deps: [
+          @core.DataDepSpec::new(
+            "tp",
+            @core.DataDepKind::DictionaryDep(dictionary_name="totalPosts"),
+          ),
+        ],
+        callback_name: "mirror_dict",
+      }),
+    ),
+  )
+
+  let publish_interaction = @core.Interaction::new(
+    name="publishPost",
+    action=@core.Action::new("publish", kind=@core.ActionKind::Update),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "postId",
+          @core.PayloadItemType::EntityRef("Post"),
+          is_ref=true,
+          required=true,
+        ),
+      ]),
+    ),
+    conditions=Some(
+      @core.Conditions::and_(
+        @core.Conditions::single(
+          @core.Condition::new(
+            "is_author",
+            handler_name=Some("check_post_author"),
+          ),
+        ),
+        @core.Conditions::single(
+          @core.Condition::new(
+            "is_draft",
+            predicate=Some(
+              @core.BoolExp::atom(
+                "status",
+                @core.MatchOp::Eq(Json::string("draft")),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    data=Some(
+      @core.Data::new(
+        "Post",
+        policy=Some(@core.DataPolicy::new(attribute_query=["title", "status"])),
+      ),
+    ),
+    admission_snapshot=Some(
+      @core.AdmissionSnapshot::new([
+        @core.AdmissionLockMode::RecordLock(
+          record_name="Post",
+          id_path="payload.postId",
+          attribute_query=["status"],
+        ),
+      ]),
+    ),
+    idempotency=Some(
+      @core.IdempotencySpec::new(
+        "context.requestId",
+        scope=@core.IdempotencyScope::InteractionScope,
+      ),
+    ),
+  )
+
+  let event_src = @core.EventSource::new(
+    "postEvents",
+    @core.interaction_event_entity_name,
+    idempotency=Some(@core.IdempotencySpec::new("context.idempotencyKey")),
+  )
+
+  let side_effect = @core.RecordMutationSideEffect::new(
+    name="notifyOnPublish",
+    record_name="Post",
+    handler_name="send_publish_webhook",
+    mutation_types=[@core.MutationEventKind::Update],
+  )
+
+  let schema_a = @core.Schema::new(
+    entities=[
+      user_entity, post_entity, tag_entity, audit_entity, published_posts, feed_item,
+    ],
+    relations=[
+      user_posts_rel, post_tags_rel, friends_rel, featured_tags_rel, all_post_tags_rel,
+    ],
+    dictionaries=[total_posts_dict, mirrored_dict],
+    event_sources=[event_src],
+    interactions=[publish_interaction],
+    side_effects=[side_effect],
+    custom_property_types=[vector_type],
+  )
+
+  // Verify isolation: constructing a second independent Schema with identical names must succeed
+  let schema_b = @core.Schema::new(entities=[user_entity, post_entity], relations=[
+    user_posts_rel,
+  ])
+
+  assert_eq(schema_a.entity_names().length(), 6)
+  assert_eq(schema_a.relation_names().length(), 5)
+  assert_true(schema_a.find_entity("User") is Some(_))
+  assert_true(schema_a.find_relation("UserFriends") is Some(_))
+  assert_true(schema_a.find_dictionary("totalPosts") is Some(_))
+  assert_true(schema_a.find_event_source("postEvents") is Some(_))
+  assert_true(schema_a.find_interaction("publishPost") is Some(_))
+  assert_eq(schema_b.entity_names().length(), 2)
+
+  // Derived fields & derived entities helpers
+  let derived_fields = schema_a.derived_fields()
+  assert_true(derived_fields.contains(("User", "postCount")))
+  assert_true(derived_fields.contains(("Post", "status")))
+  assert_false(derived_fields.contains(("Post", "title")))
+
+  let derived_entities = schema_a.derived_entities()
+  assert_true(derived_entities.contains("AuditLog"))
+  assert_true(derived_entities.contains("PublishedPost"))
+  assert_true(derived_entities.contains("FeedItem"))
+  assert_false(derived_entities.contains("User"))
+
+  // ComputationSpec helpers
+  assert_true(@core.ComputationSpec::StateMachine(post_sm).is_event_based())
+  assert_true(@core.ComputationSpec::ScopedSequence(post_seq).is_event_based())
+  assert_false(
+    @core.ComputationSpec::Count(@core.CountSpec::new(record_name="Post")).is_event_based(),
+  )
+}
+
+///|
+test "bool_exp combinators and referenced_keys" {
+  let e1 = @core.BoolExp::atom(
+    "status",
+    @core.MatchOp::Eq(Json::string("open")),
+  )
+  let e2 = @core.BoolExp::atom(
+    "priority",
+    @core.MatchOp::Gte(Json::number(2.0)),
+  )
+  let e3 = @core.BoolExp::atom(
+    "status",
+    @core.MatchOp::Ne(Json::string("closed")),
+  )
+  let combined = @core.BoolExp::all([
+    e1,
+    @core.BoolExp::or_(e2, @core.BoolExp::not_(e3)),
+  ])
+  assert_eq(combined.referenced_keys(), ["status", "priority"])
+  assert_eq(@core.BoolExp::all([]), @core.BoolExp::True)
+  assert_eq(@core.BoolExp::any([]), @core.BoolExp::False)
+}
+
+///|
+fn capture_schema_error(
+  build : () -> @core.Schema raise @core.SchemaError,
+) -> @core.SchemaError? {
+  try {
+    let _ = build()
+    None
+  } catch {
+    e => Some(e)
+  }
+}
+
+///|
+test "rejects duplicate entity and property names and reserved property names" {
+  let u1 = @core.Entity::new("User", properties=[@core.Property::string("name")])
+  let dup_entity_err = capture_schema_error(() => {
+    @core.Schema::new(entities=[u1, u1])
+  })
+  assert_true(
+    dup_entity_err
+    is Some(@core.SchemaError::DuplicateName(kind="Entity", name="User")),
+  )
+
+  let dup_prop = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+    @core.Property::string("name"),
+  ])
+  let dup_prop_err = capture_schema_error(() => {
+    @core.Schema::new(entities=[dup_prop])
+  })
+  assert_true(
+    dup_prop_err is Some(@core.SchemaError::DuplicateName(kind="Property", ..)),
+  )
+
+  let reserved_id = @core.Entity::new("User", properties=[
+    @core.Property::string("id"),
+  ])
+  let reserved_err = capture_schema_error(() => {
+    @core.Schema::new(entities=[reserved_id])
+  })
+  assert_true(
+    reserved_err
+    is Some(
+      @core.SchemaError::InvalidIdentifier(kind="Property", name="id", ..),
+    ),
+  )
+
+  let bad_name = @core.Entity::new("123BadName")
+  let bad_name_err = capture_schema_error(() => {
+    @core.Schema::new(entities=[bad_name])
+  })
+  assert_true(
+    bad_name_err
+    is Some(@core.SchemaError::InvalidIdentifier(kind="Entity", ..)),
+  )
+
+  // Relation reserved property name 'source' rejected
+  let post = @core.Entity::new("Post", properties=[
+    @core.Property::string("title"),
+  ])
+  let bad_rel_prop = @core.Relation::new(
+    source="User",
+    source_property="posts",
+    target="Post",
+    target_property="author",
+    cardinality=@core.Cardinality::OneToMany,
+    properties=[@core.Property::string("source")],
+  )
+  let rel_reserved_err = capture_schema_error(() => {
+    @core.Schema::new(entities=[u1, post], relations=[bad_rel_prop])
+  })
+  assert_true(
+    rel_reserved_err
+    is Some(
+      @core.SchemaError::InvalidIdentifier(kind="Property", name="source", ..),
+    ),
+  )
+}
+
+///|
+test "rejects unknown references across relations, views, constraints, computations, and interactions" {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+
+  // Relation with unknown target
+  let bad_rel = @core.Relation::new(
+    source="User",
+    source_property="posts",
+    target="MissingPost",
+    target_property="author",
+    cardinality=@core.Cardinality::OneToMany,
+  )
+  let r1 = capture_schema_error(() => {
+    @core.Schema::new(entities=[user], relations=[bad_rel])
+  })
+  assert_true(
+    r1 is Some(@core.SchemaError::UnknownReference(ref_name="MissingPost", ..)),
+  )
+
+  // FilteredEntity referencing missing base
+  let bad_filtered = @core.Entity::filtered(
+    "ActiveUser",
+    base_entity="Ghost",
+    match_exp=@core.BoolExp::True,
+  )
+  let r2 = capture_schema_error(() => {
+    @core.Schema::new(entities=[user, bad_filtered])
+  })
+  assert_true(
+    r2 is Some(@core.SchemaError::UnknownReference(ref_name="Ghost", ..)),
+  )
+
+  // UniqueConstraint referencing unknown property in properties and where_clause
+  let bad_uc = @core.Entity::new(
+    "User",
+    properties=[@core.Property::string("name")],
+    constraints=[@core.UniqueConstraint::new("u_missing", ["email"])],
+  )
+  let r3 = capture_schema_error(() => @core.Schema::new(entities=[bad_uc]))
+  assert_true(
+    r3 is Some(@core.SchemaError::UnknownReference(ref_name="email", ..)),
+  )
+
+  let bad_uc_where = @core.Entity::new(
+    "User",
+    properties=[@core.Property::string("name")],
+    constraints=[
+      @core.UniqueConstraint::new(
+        "u_where",
+        ["name"],
+        where_clause=Some(
+          @core.BoolExp::atom("deletedAt", @core.MatchOp::IsNull),
+        ),
+      ),
+    ],
+  )
+  let r3b = capture_schema_error(() => {
+    @core.Schema::new(entities=[bad_uc_where])
+  })
+  assert_true(
+    r3b is Some(@core.SchemaError::UnknownReference(ref_name="deletedAt", ..)),
+  )
+
+  // Count referencing unknown relation property
+  let bad_count_prop = @core.Entity::new("User", properties=[
+    @core.Property::int(
+      "postCount",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="User",
+            property_name=Some("nonExistentRel"),
+          ),
+        ),
+      ),
+    ),
+  ])
+  let r4 = capture_schema_error(() => {
+    @core.Schema::new(entities=[bad_count_prop])
+  })
+  assert_true(
+    r4
+    is Some(
+      @core.SchemaError::UnknownReference(ref_kind="RelationProperty", ..),
+    ),
+  )
+
+  // Interaction payload referencing unknown entity
+  let bad_inter = @core.Interaction::new(
+    name="createOrder",
+    action=@core.Action::new("create", kind=@core.ActionKind::Create),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new("item", @core.PayloadItemType::EntityRef("Item")),
+      ]),
+    ),
+  )
+  let r5 = capture_schema_error(() => {
+    @core.Schema::new(entities=[user], interactions=[bad_inter])
+  })
+  assert_true(
+    r5 is Some(@core.SchemaError::UnknownReference(ref_name="Item", ..)),
+  )
+}
+
+///|
+test "rejects invalid cardinalities, conflicting declarations, and invalid identity or retention" {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+  let post = @core.Entity::new("Post", properties=[
+    @core.Property::string("title"),
+  ])
+
+  // Symmetric relation must be ManyToMany
+  let bad_sym = @core.Relation::new(
+    source="User",
+    source_property="spouse",
+    target="User",
+    target_property="spouse",
+    cardinality=@core.Cardinality::OneToOne,
+    is_symmetric=true,
+  )
+  let c1 = capture_schema_error(() => {
+    @core.Schema::new(entities=[user], relations=[bad_sym])
+  })
+  assert_true(c1 is Some(@core.SchemaError::InvalidCardinality(..)))
+
+  // Target reliance requires 1:1 or 1:n (not n:1 or n:n)
+  let bad_rel = @core.Relation::new(
+    source="Post",
+    source_property="author",
+    target="User",
+    target_property="posts",
+    cardinality=@core.Cardinality::ManyToOne,
+    is_target_reliance=true,
+  )
+  let c2 = capture_schema_error(() => {
+    @core.Schema::new(entities=[user, post], relations=[bad_rel])
+  })
+  assert_true(c2 is Some(@core.SchemaError::InvalidCardinality(..)))
+
+  // Entity declaring both filtered and merged
+  let dual_mode = @core.Entity::new(
+    "Dual",
+    filtered=Some(
+      @core.FilteredEntitySpec::new(
+        base_entity="User",
+        match_exp=@core.BoolExp::True,
+      ),
+    ),
+    merged=Some(@core.MergedEntitySpec::new(input_entities=["User"])),
+  )
+  let c3 = capture_schema_error(() => {
+    @core.Schema::new(entities=[user, dual_mode])
+  })
+  assert_true(
+    c3 is Some(@core.SchemaError::ConflictingDeclaration(kind="Entity", ..)),
+  )
+
+  // Property declaring both default_value and computation
+  let conflict_prop = @core.Entity::new("Counter", properties=[
+    @core.Property::int(
+      "n",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      computation=Some(
+        @core.ComputationSpec::Count(@core.CountSpec::new(record_name="User")),
+      ),
+    ),
+  ])
+  let c4 = capture_schema_error(() => {
+    @core.Schema::new(entities=[user, conflict_prop])
+  })
+  assert_true(
+    c4 is Some(@core.SchemaError::ConflictingDeclaration(kind="Property", ..)),
+  )
+
+  // Identity on JSON property rejected
+  let bad_id_entity = @core.Entity::new(
+    "Doc",
+    properties=[@core.Property::json("meta")],
+    identity=Some(@core.EntityIdentity::new("doc_id", ["meta"])),
+  )
+  let c5 = capture_schema_error(() => {
+    @core.Schema::new(entities=[bad_id_entity])
+  })
+  assert_true(c5 is Some(@core.SchemaError::InvalidIdentity(..)))
+
+  // Retention combined with _isDeleted_ rejected
+  let bad_ret = @core.Entity::new(
+    "Log",
+    properties=[
+      @core.Property::boolean(@core.hard_deletion_property_name),
+      @core.Property::timestamp("ts"),
+    ],
+    retention=Some(
+      @core.EntityRetention::Ttl(
+        partition_by=[],
+        ttl=@core.RetentionTtl::new(timestamp_property="ts", max_age_ms=1000L),
+      ),
+    ),
+  )
+  let c6 = capture_schema_error(() => @core.Schema::new(entities=[bad_ret]))
+  assert_true(c6 is Some(@core.SchemaError::InvalidRetention(..)))
+
+  // Custom property type colliding with builtin name rejected
+  let bad_custom = @core.CustomPropertyTypeDesc::new(
+    "string",
+    sqlite_type="TEXT",
+    postgres_type="TEXT",
+  )
+  let c7 = capture_schema_error(() => {
+    @core.Schema::new(custom_property_types=[bad_custom])
+  })
+  assert_true(c7 is Some(@core.SchemaError::InvalidPropertyType(..)))
+
+  // FilteredRelation with mismatched cardinality rejected
+  let base_rel = @core.Relation::new(
+    name=Some("UserPosts"),
+    source="User",
+    source_property="posts",
+    target="Post",
+    target_property="author",
+    cardinality=@core.Cardinality::OneToMany,
+  )
+  let bad_frel = @core.Relation::filtered(
+    name="PinnedUserPosts",
+    base_relation="UserPosts",
+    source="User",
+    source_property="pinnedPosts",
+    target="Post",
+    target_property="pinnedAuthor",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::True,
+  )
+  let c8 = capture_schema_error(() => {
+    @core.Schema::new(entities=[user, post], relations=[base_rel, bad_frel])
+  })
+  assert_true(
+    c8
+    is Some(
+      @core.SchemaError::ConflictingDeclaration(kind="FilteredRelation", ..),
+    ),
+  )
+}
+
+///|
+test "rejects malformed StateMachine, ScopedSequence, AsyncConfig, and unsafe BoolExp keys" {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+
+  // StateMachine with unknown initial_state
+  let bad_sm = @core.Entity::new("Order", properties=[
+    @core.Property::string(
+      "state",
+      computation=Some(
+        @core.ComputationSpec::StateMachine(
+          @core.StateMachineSpec::new(
+            states=[@core.StateNodeSpec::new("pending")],
+            initial_state="unknown_state",
+            transfers=[],
+          ),
+        ),
+      ),
+    ),
+  ])
+  let e1 = capture_schema_error(() => @core.Schema::new(entities=[bad_sm]))
+  assert_true(
+    e1 is Some(@core.SchemaError::UnknownReference(ref_kind="StateNode", ..)),
+  )
+
+  // ScopedSequence with non-positive step
+  let bad_seq = @core.Entity::new("Invoice", properties=[
+    @core.Property::int(
+      "num",
+      computation=Some(
+        @core.ComputationSpec::ScopedSequence(
+          @core.ScopedSequenceSpec::new(
+            name="inv_seq",
+            scope=[
+              @core.ScopedSequenceScopeItem::ScalarScope(
+                name="year",
+                scalar_type=@core.ScalarType::Int,
+                path="year",
+              ),
+            ],
+            step=0L,
+          ),
+        ),
+      ),
+    ),
+  ])
+  let e2 = capture_schema_error(() => @core.Schema::new(entities=[bad_seq]))
+  assert_true(e2 is Some(@core.SchemaError::InvalidComputation(..)))
+
+  // AsyncConfig with negative max_retries
+  let bad_async = @core.Entity::new("Job", properties=[
+    @core.Property::string(
+      "out",
+      computation=Some(
+        @core.ComputationSpec::Custom({
+          name: "async_job",
+          data_deps: [],
+          event_deps: [],
+          attribute_query: [],
+          use_last_value: false,
+          async_config: Some(@core.AsyncConfig::new(max_retries=-1)),
+          config: None,
+        }),
+      ),
+    ),
+  ])
+  let e3 = capture_schema_error(() => @core.Schema::new(entities=[bad_async]))
+  assert_true(e3 is Some(@core.SchemaError::InvalidComputation(..)))
+
+  // Global dictionary Count with property_name rejected
+  let bad_global_count = @core.RealDictionary::new(
+    "globalCount",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Count(
+        @core.CountSpec::new(record_name="User", property_name=Some("posts")),
+      ),
+    ),
+  )
+  let e4 = capture_schema_error(() => {
+    @core.Schema::new(entities=[user], dictionaries=[bad_global_count])
+  })
+  assert_true(e4 is Some(@core.SchemaError::InvalidComputation(..)))
+
+  // Unsafe BoolExp key rejected on FilteredEntity
+  let bad_boolexp = @core.Entity::filtered(
+    "InjectedView",
+    base_entity="User",
+    match_exp=@core.BoolExp::atom(
+      "name; DROP TABLE User",
+      @core.MatchOp::IsNotNull,
+    ),
+  )
+  let e5 = capture_schema_error(() => {
+    @core.Schema::new(entities=[user, bad_boolexp])
+  })
+  assert_true(e5 is Some(@core.SchemaError::InvalidIdentifier(..)))
+}
