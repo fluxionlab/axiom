@@ -76,6 +76,7 @@ pub(all) struct ComputationNode {
 #derive(Eq, @debug.Debug)
 pub(all) enum ComputationOutput {
   Value(@driver.SqlValue)
+  Mutations(Array[@storage.RecordMutationEvent])
   Skip
   AsyncScheduled(@json.Json)
   FullRecomputeFallback(String)

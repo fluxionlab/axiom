@@ -1756,3 +1756,1039 @@ async test "plan_incremental 4 branches, ComputationOutput 4 variants, Computati
 
   driver.close()
 }
+
+///|
+async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations" {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+  let post = @core.Entity::new("Post", properties=[
+    @core.Property::string("title"),
+  ])
+  let profile = @core.Entity::new("Profile", properties=[
+    @core.Property::string("bio"),
+  ])
+
+  let fact_author_rel = @core.Relation::new(
+    name=Some("PostAuthor"),
+    source="Post",
+    source_property="author",
+    target="User",
+    target_property="authored_posts",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let derived_m2o_rel = @core.Relation::new(
+    name=Some("PostPrimaryReviewer"),
+    source="Post",
+    source_property="primary_reviewer",
+    target="User",
+    target_property="reviewed_posts",
+    cardinality=@core.Cardinality::ManyToOne,
+    computation=Some(
+      @core.ComputationSpec::Transform({
+        track: @core.TransformTrack::DataTrack(record_name="Post", attribute_query=[
+          "title",
+        ]),
+        callback_name: "assign_reviewer",
+        async_config: None,
+      }),
+    ),
+  )
+  let derived_o2m_rel = @core.Relation::new(
+    name=Some("UserFeaturedPosts"),
+    source="User",
+    source_property="featured_posts",
+    target="Post",
+    target_property="featured_owner",
+    cardinality=@core.Cardinality::OneToMany,
+    computation=Some(
+      @core.ComputationSpec::Transform({
+        track: @core.TransformTrack::DataTrack(record_name="Post", attribute_query=[
+          "title",
+        ]),
+        callback_name: "assign_featured_owner",
+        async_config: None,
+      }),
+    ),
+  )
+  let derived_o2o_rel = @core.Relation::new(
+    name=Some("UserPrimaryProfile"),
+    source="User",
+    source_property="primary_profile",
+    target="Profile",
+    target_property="profile_owner",
+    cardinality=@core.Cardinality::OneToOne,
+    computation=Some(
+      @core.ComputationSpec::Transform({
+        track: @core.TransformTrack::DataTrack(record_name="Profile", attribute_query=[
+          "bio",
+        ]),
+        callback_name: "assign_primary_profile",
+        async_config: None,
+      }),
+    ),
+  )
+
+  let tamper_fk_create = @core.Interaction::new(
+    name="TamperDerivedFkCreate",
+    action=@core.Action::new("tamperFkCreate", kind=@core.ActionKind::Create),
+  )
+  let tamper_fk_update = @core.Interaction::new(
+    name="TamperDerivedFkUpdate",
+    action=@core.Action::new("tamperFkUpdate", kind=@core.ActionKind::Update),
+  )
+
+  let schema = @core.Schema::new(
+    entities=[user, post, profile],
+    relations=[
+      fact_author_rel, derived_m2o_rel, derived_o2m_rel, derived_o2o_rel,
+    ],
+    interactions=[tamper_fk_create, tamper_fk_update],
+  )
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let controller = @runtime.Controller::new(schema, driver)
+  controller.setup()
+
+  // Verify guard metadata covers all three inline FK cardinalities and excludes ordinary fact FK
+  assert_true(
+    controller.derived_guard.is_derived_field("Post", "primary_reviewer"),
+  )
+  assert_true(
+    controller.derived_guard.is_derived_field("Post", "featured_owner"),
+  )
+  assert_true(
+    controller.derived_guard.is_derived_field("User", "primary_profile"),
+  )
+  assert_false(controller.derived_guard.is_derived_field("Post", "author"))
+
+  let u_rec = controller.create_fact(
+    "User",
+    Map([("name", @driver.SqlValue::Text("Alice"))]),
+  )
+  let uid = u_rec.id().unwrap()
+  let prof_rec = controller.create_fact(
+    "Profile",
+    Map([("bio", @driver.SqlValue::Text("Engineer"))]),
+  )
+  let prof_id = prof_rec.id().unwrap()
+
+  // Ordinary fact inline FK write succeeds
+  let ok_post = controller.create_fact(
+    "Post",
+    Map([
+      ("title", @driver.SqlValue::Text("Legit Post")),
+      ("author", @driver.SqlValue::Text(uid)),
+    ]),
+  )
+  let pid = ok_post.id().unwrap()
+  assert_eq(ok_post.get("author"), Some(@driver.SqlValue::Text(uid)))
+
+  // 1. ManyToOne derived inline FK blocked on create_fact and update_fact
+  let mut blocked_m2o_create = false
+  try {
+    let _ = controller.create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("P_M2O")),
+        ("primary_reviewer", @driver.SqlValue::Text(uid)),
+      ]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="Post",
+      field="primary_reviewer",
+    ) => blocked_m2o_create = true
+    _ => ()
+  }
+  assert_true(blocked_m2o_create)
+
+  let mut blocked_m2o_update = false
+  try {
+    let _ = controller.update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+      Map([("primary_reviewer", @driver.SqlValue::Text(uid))]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="Post",
+      field="primary_reviewer",
+    ) => blocked_m2o_update = true
+    _ => ()
+  }
+  assert_true(blocked_m2o_update)
+
+  // 2. OneToMany derived inline FK (on target entity) blocked on create_fact and update_fact
+  let mut blocked_o2m_create = false
+  try {
+    let _ = controller.create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("P_O2M")),
+        ("featured_owner", @driver.SqlValue::Text(uid)),
+      ]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="Post",
+      field="featured_owner",
+    ) => blocked_o2m_create = true
+    _ => ()
+  }
+  assert_true(blocked_o2m_create)
+
+  let mut blocked_o2m_update = false
+  try {
+    let _ = controller.update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+      Map([("featured_owner", @driver.SqlValue::Text(uid))]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="Post",
+      field="featured_owner",
+    ) => blocked_o2m_update = true
+    _ => ()
+  }
+  assert_true(blocked_o2m_update)
+
+  // 3. OneToOne derived inline FK blocked on create_fact and update_fact
+  let mut blocked_o2o_create = false
+  try {
+    let _ = controller.create_fact(
+      "User",
+      Map([
+        ("name", @driver.SqlValue::Text("Bob")),
+        ("primary_profile", @driver.SqlValue::Text(prof_id)),
+      ]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="User",
+      field="primary_profile",
+    ) => blocked_o2o_create = true
+    _ => ()
+  }
+  assert_true(blocked_o2o_create)
+
+  let mut blocked_o2o_update = false
+  try {
+    let _ = controller.update_fact(
+      "User",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(uid)),
+      Map([("primary_profile", @driver.SqlValue::Text(prof_id))]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="User",
+      field="primary_profile",
+    ) => blocked_o2o_update = true
+    _ => ()
+  }
+  assert_true(blocked_o2o_update)
+
+  // 4. Inside ActionWriteContext: prior valid fact write + _InteractionEvent_ roll back atomically
+  controller.register_action("TamperDerivedFkCreate", async fn(
+    write_ctx,
+    _ictx,
+  ) {
+    let _ = write_ctx.create_fact(
+      "Post",
+      Map([("title", @driver.SqlValue::Text("ShouldRollbackCreate"))]),
+    )
+    let _ = write_ctx.create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("BadFk")),
+        ("primary_reviewer", @driver.SqlValue::Text(uid)),
+      ]),
+    )
+  })
+  let mut blocked_action_create = false
+  try {
+    let _ = controller.dispatch(
+      "TamperDerivedFkCreate",
+      @runtime.InteractionContext::new(user_id=Some("mallory")),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="Post",
+      field="primary_reviewer",
+    ) => blocked_action_create = true
+    _ => ()
+  }
+  assert_true(blocked_action_create)
+  assert_eq(controller.find_records("Post").length(), 1)
+  assert_eq(
+    controller.find_records(@core.interaction_event_entity_name).length(),
+    0,
+  )
+
+  controller.register_action("TamperDerivedFkUpdate", async fn(
+    write_ctx,
+    _ictx,
+  ) {
+    let _ = write_ctx.create_fact(
+      "Post",
+      Map([("title", @driver.SqlValue::Text("ShouldRollbackUpdate"))]),
+    )
+    let _ = write_ctx.update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+      Map([("featured_owner", @driver.SqlValue::Text(uid))]),
+    )
+  })
+  let mut blocked_action_update = false
+  try {
+    let _ = controller.dispatch(
+      "TamperDerivedFkUpdate",
+      @runtime.InteractionContext::new(user_id=Some("mallory")),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="Post",
+      field="featured_owner",
+    ) => blocked_action_update = true
+    _ => ()
+  }
+  assert_true(blocked_action_update)
+  assert_eq(controller.find_records("Post").length(), 1)
+  assert_eq(
+    controller.find_records(@core.interaction_event_entity_name).length(),
+    0,
+  )
+  driver.close()
+}
+
+///|
+/// Mock `Entity`-scoped Transform handle creating an `AuditLog` row for each created `Post`
+/// and returning `ComputationOutput::Mutations(emitted)`.
+priv struct MockAuditLogEntityHandle {
+  handle_id : String
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn target(
+  _self,
+) {
+  @runtime.ComputationTarget::Entity("AuditLog")
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn data_dep_sources(
+  _self,
+) {
+  ["Post"]
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn event_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn plan_incremental(
+  _self,
+  event,
+) {
+  if event.record_name == "Post" &&
+    event.kind == @core.MutationEventKind::Create {
+    @runtime.IncrementalPlan::Incremental([], false)
+  } else {
+    @runtime.IncrementalPlan::Skip("only reacts to Post creation")
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _event,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn compute_full(
+  _self,
+  _ctx,
+  _host_id,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn compute_incremental(
+  _self,
+  ctx,
+  event,
+  _host_id,
+  _last_value,
+) {
+  let title = event_title(event)
+  let emitted : Array[@storage.RecordMutationEvent] = []
+  let _ = ctx.storage.create_in_tx(
+    ctx.tx,
+    "AuditLog",
+    Map([("note", @driver.SqlValue::Text("audit:" + title))]),
+    emitted,
+  ) catch {
+    err => raise @runtime.RuntimeError::Storage(err)
+  }
+  @runtime.ComputationOutput::Mutations(emitted)
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _current_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+/// Mock `Property`-scoped handle on derived entity `AuditLog.severity_badge` with NO explicit
+/// data_dep_sources — relies on structural ownership edge `Entity("AuditLog") -> Property("AuditLog", *)`
+/// and Phase A initialization when `Entity("AuditLog")` dynamically emits a `Create` mutation.
+priv struct MockAuditSeverityHandle {
+  handle_id : String
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn target(
+  _self,
+) {
+  @runtime.ComputationTarget::Property(
+    entity="AuditLog",
+    property="severity_badge",
+  )
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn kind(_self) {
+  @runtime.ComputationKind::EventBased
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn data_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn event_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn plan_incremental(
+  _self,
+  _event,
+) {
+  @runtime.IncrementalPlan::Skip("event-based")
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _event,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn compute_full(
+  _self,
+  ctx,
+  host_id,
+) {
+  match host_id {
+    Some(rid) => {
+      let row = ctx.find_one(
+        "AuditLog",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+      )
+      let note = match row {
+        Some(r) =>
+          match r.get("note") {
+            Some(@driver.SqlValue::Text(s)) => s
+            _ => ""
+          }
+        None => ""
+      }
+      let badge = if note.contains("URGENT") { "HIGH" } else { "NORMAL" }
+      @runtime.ComputationOutput::Value(@driver.SqlValue::Text(badge))
+    }
+    None => @runtime.ComputationOutput::Skip
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn compute_incremental(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _last_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _current_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+/// Mock downstream Global handle counting `AuditLog` rows (and optionally failing on a trigger note).
+priv struct MockAuditCountHandle {
+  handle_id : String
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditCountHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditCountHandle with fn target(_self) {
+  @runtime.ComputationTarget::Global("audit_count")
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditCountHandle with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditCountHandle with fn data_dep_sources(
+  _self,
+) {
+  ["AuditLog"]
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditCountHandle with fn event_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditCountHandle with fn plan_incremental(
+  _self,
+  event,
+) {
+  if event.record_name == "AuditLog" {
+    @runtime.IncrementalPlan::FullRecompute("recount AuditLog")
+  } else {
+    @runtime.IncrementalPlan::Skip("unrelated")
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditCountHandle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _event,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditCountHandle with fn compute_full(
+  self,
+  ctx,
+  _host_id,
+) {
+  let rows = ctx.find_records("AuditLog")
+  for row in rows {
+    match row.get("note") {
+      Some(@driver.SqlValue::Text(s)) if s.contains("BOOM_DOWNSTREAM") =>
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=self.handle_id,
+          message="simulated downstream failure on AuditLog",
+        )
+      _ => ()
+    }
+  }
+  @runtime.ComputationOutput::Value(
+    @driver.SqlValue::Int(rows.length().to_int64()),
+  )
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditCountHandle with fn compute_incremental(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _last_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for MockAuditCountHandle with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _current_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+/// Mock `Relation`-scoped Transform handle automatically linking created `Post` records
+/// to a default `Tag` via `PostAutoTags` and returning `ComputationOutput::Mutations(emitted)`.
+priv struct MockAutoTagRelationHandle {
+  handle_id : String
+  default_tag_id : String
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn target(
+  _self,
+) {
+  @runtime.ComputationTarget::Relation("PostAutoTags")
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn kind(
+  _self,
+) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn data_dep_sources(
+  _self,
+) {
+  ["Post"]
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn event_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn plan_incremental(
+  _self,
+  event,
+) {
+  if event.record_name == "Post" &&
+    event.kind == @core.MutationEventKind::Create {
+    @runtime.IncrementalPlan::Incremental([], false)
+  } else {
+    @runtime.IncrementalPlan::Skip("only reacts to Post creation")
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _event,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn compute_full(
+  _self,
+  _ctx,
+  _host_id,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn compute_incremental(
+  self,
+  ctx,
+  event,
+  _host_id,
+  _last_value,
+) {
+  let emitted : Array[@storage.RecordMutationEvent] = []
+  let _ = ctx.storage.create_relation_in_tx(
+    ctx.tx,
+    "PostAutoTags",
+    event.record_id,
+    self.default_tag_id,
+    emitted,
+  ) catch {
+    err => raise @runtime.RuntimeError::Storage(err)
+  }
+  @runtime.ComputationOutput::Mutations(emitted)
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _current_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+/// Mock downstream Global handle counting `PostAutoTags` relation links.
+priv struct MockAutoTagCountHandle {
+  handle_id : String
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn target(_self) {
+  @runtime.ComputationTarget::Global("auto_tag_count")
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn data_dep_sources(
+  _self,
+) {
+  ["PostAutoTags"]
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn event_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn plan_incremental(
+  _self,
+  event,
+) {
+  if event.record_name == "PostAutoTags" {
+    @runtime.IncrementalPlan::FullRecompute("recount PostAutoTags")
+  } else {
+    @runtime.IncrementalPlan::Skip("unrelated")
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _event,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn compute_full(
+  _self,
+  ctx,
+  _host_id,
+) {
+  let links = ctx.find_relations("PostAutoTags")
+  @runtime.ComputationOutput::Value(
+    @driver.SqlValue::Int(links.length().to_int64()),
+  )
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn compute_incremental(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _last_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _current_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+async test "Entity and Relation computation handles propagate Mutations downstream, initialize derived properties, and roll back atomically" {
+  let post = @core.Entity::new("Post", properties=[
+    @core.Property::string("title"),
+  ])
+  let tag = @core.Entity::new("Tag", properties=[
+    @core.Property::string("label"),
+  ])
+  let severity_sm = @core.ComputationSpec::StateMachine(
+    @core.StateMachineSpec::new(
+      states=[
+        @core.StateNodeSpec::new("NORMAL"),
+        @core.StateNodeSpec::new("HIGH"),
+      ],
+      initial_state="NORMAL",
+      transfers=[],
+    ),
+  )
+  let audit = @core.Entity::new(
+    "AuditLog",
+    properties=[
+      @core.Property::string("note"),
+      @core.Property::string("severity_badge", computation=Some(severity_sm)),
+    ],
+    computation=Some(
+      @core.ComputationSpec::Transform({
+        track: @core.TransformTrack::DataTrack(record_name="Post", attribute_query=[
+          "title",
+        ]),
+        callback_name: "derive_audit_log",
+        async_config: None,
+      }),
+    ),
+  )
+  let auto_tags = @core.Relation::new(
+    name=Some("PostAutoTags"),
+    source="Post",
+    source_property="auto_tags",
+    target="Tag",
+    target_property="auto_posts",
+    cardinality=@core.Cardinality::ManyToMany,
+    computation=Some(
+      @core.ComputationSpec::Transform({
+        track: @core.TransformTrack::DataTrack(record_name="Post", attribute_query=[
+          "title",
+        ]),
+        callback_name: "derive_auto_tags",
+        async_config: None,
+      }),
+    ),
+  )
+  let create_post = @core.Interaction::new(
+    name="CreatePostWithAudit",
+    action=@core.Action::new(
+      "createPostWithAudit",
+      kind=@core.ActionKind::Create,
+    ),
+  )
+  let schema = @core.Schema::new(
+    entities=[post, tag, audit],
+    relations=[auto_tags],
+    interactions=[create_post],
+  )
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let controller = @runtime.Controller::new(schema, driver)
+  controller.setup()
+
+  // Seed default tag for Relation computation
+  let default_tag = controller.create_fact(
+    "Tag",
+    Map([("label", @driver.SqlValue::Text("auto"))]),
+  )
+  let default_tag_id = default_tag.id().unwrap()
+
+  // Register handles deliberately in REVERSE topological order
+  let h_audit_count : MockAuditCountHandle = {
+    handle_id: "global:audit_count",
+  }
+  let h_severity : MockAuditSeverityHandle = {
+    handle_id: "AuditLog.severity_badge",
+  }
+  let h_audit_entity : MockAuditLogEntityHandle = {
+    handle_id: "entity:AuditLog",
+  }
+  let h_tag_count : MockAutoTagCountHandle = {
+    handle_id: "global:auto_tag_count",
+  }
+  let h_auto_tag_rel : MockAutoTagRelationHandle = {
+    handle_id: "relation:PostAutoTags",
+    default_tag_id,
+  }
+  controller.register_computation(h_audit_count)
+  controller.register_computation(h_severity)
+  controller.register_computation(h_audit_entity)
+  controller.register_computation(h_tag_count)
+  controller.register_computation(h_auto_tag_rel)
+
+  // Verify Kahn topological ordering places Entity/Relation producers strictly before their downstream Property & Global consumers
+  let smap = controller.build_source_map()
+  let order = smap.topo_order_ids()
+  let mut idx_audit_entity = -1
+  let mut idx_severity = -1
+  let mut idx_audit_count = -1
+  let mut idx_tag_rel = -1
+  let mut idx_tag_count = -1
+  for i = 0; i < order.length(); i = i + 1 {
+    if order[i] == "entity:AuditLog" {
+      idx_audit_entity = i
+    } else if order[i] == "AuditLog.severity_badge" {
+      idx_severity = i
+    } else if order[i] == "global:audit_count" {
+      idx_audit_count = i
+    } else if order[i] == "relation:PostAutoTags" {
+      idx_tag_rel = i
+    } else if order[i] == "global:auto_tag_count" {
+      idx_tag_count = i
+    }
+  }
+  assert_true(idx_audit_entity >= 0 && idx_severity > idx_audit_entity)
+  assert_true(idx_audit_count > idx_audit_entity)
+  assert_true(idx_tag_rel >= 0 && idx_tag_count > idx_tag_rel)
+
+  controller.register_action("CreatePostWithAudit", async fn(write_ctx, ictx) {
+    let title = match ictx.payload.get("title") {
+      Some(v) => v
+      None => @driver.SqlValue::Text("")
+    }
+    let _ = write_ctx.create_fact("Post", Map([("title", title)]))
+  })
+
+  // Initialize globals to 0
+  controller.setup()
+  assert_eq(
+    controller.get_global_value("audit_count"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    controller.get_global_value("auto_tag_count"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+
+  // 1. Happy path: Post -> Entity("AuditLog") -> AuditLog.severity_badge Phase A init & Global("audit_count") = 1
+  //                Post -> Relation("PostAutoTags") -> Global("auto_tag_count") = 1
+  let res = controller.dispatch(
+    "CreatePostWithAudit",
+    @runtime.InteractionContext::new(
+      user_id=Some("alice"),
+      payload=Map([("title", @driver.SqlValue::Text("URGENT outage"))]),
+    ),
+  )
+  let audit_rows = controller.find_records("AuditLog")
+  assert_eq(audit_rows.length(), 1)
+  assert_eq(
+    audit_rows[0].get("note"),
+    Some(@driver.SqlValue::Text("audit:URGENT outage")),
+  )
+  assert_eq(
+    audit_rows[0].get("severity_badge"),
+    Some(@driver.SqlValue::Text("HIGH")),
+  )
+  assert_eq(
+    controller.get_global_value("audit_count"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(controller.find_relations("PostAutoTags").length(), 1)
+  assert_eq(
+    controller.get_global_value("auto_tag_count"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  // Verify emitted mutations include AuditLog create, severity_badge update, and PostAutoTags create
+  let mut saw_audit_create = false
+  let mut saw_severity_update = false
+  let mut saw_rel_create = false
+  for m in res.mutations {
+    if m.record_name == "AuditLog" && m.kind == @core.MutationEventKind::Create {
+      saw_audit_create = true
+    }
+    if m.record_name == "AuditLog" &&
+      m.kind == @core.MutationEventKind::Update &&
+      m.changed_keys.contains("severity_badge") {
+      saw_severity_update = true
+    }
+    if m.record_name == "PostAutoTags" &&
+      m.kind == @core.MutationEventKind::Create {
+      saw_rel_create = true
+    }
+  }
+  assert_true(saw_audit_create)
+  assert_true(saw_severity_update)
+  assert_true(saw_rel_create)
+
+  // 2. Downstream failure in Global("audit_count") rolls back EVERYTHING:
+  //    Post, _InteractionEvent_, AuditLog, PostAutoTags, audit_count, and auto_tag_count!
+  let mut saw_downstream_fail = false
+  try {
+    let _ = controller.dispatch(
+      "CreatePostWithAudit",
+      @runtime.InteractionContext::new(
+        user_id=Some("alice"),
+        payload=Map([("title", @driver.SqlValue::Text("BOOM_DOWNSTREAM"))]),
+      ),
+    )
+  } catch {
+    @runtime.RuntimeError::ComputationFailed(
+      computation="global:audit_count",
+      ..
+    ) => saw_downstream_fail = true
+    _ => ()
+  }
+  assert_true(saw_downstream_fail)
+  assert_eq(controller.find_records("Post").length(), 1)
+  assert_eq(controller.find_records("AuditLog").length(), 1)
+  assert_eq(controller.find_relations("PostAutoTags").length(), 1)
+  assert_eq(
+    controller.find_records(@core.interaction_event_entity_name).length(),
+    1,
+  )
+  assert_eq(
+    controller.get_global_value("audit_count"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    controller.get_global_value("auto_tag_count"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  driver.close()
+}

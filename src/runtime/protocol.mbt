@@ -43,9 +43,17 @@ pub fn ComputationTarget::source_key(self : ComputationTarget) -> String {
 
 ///|
 /// Result emitted by a computation invocation.
+/// - `Value(v)`: scalar/column result persisted by the scheduler to a `Global` or `Property` target.
+/// - `Mutations(events)`: transactional `RecordMutationEvent`s produced by an `Entity` or `Relation`
+///   computation handle so the scheduler propagates them downstream and initializes derived properties
+///   on newly created records.
+/// - `Skip`: no state change.
+/// - `AsyncScheduled(payload)`: defer execution via `RuntimeHook::on_async_scheduled`.
+/// - `FullRecomputeFallback(reason)`: fall back to `compute_full`.
 #derive(Eq, Debug)
 pub(all) enum ComputationOutput {
   Value(@driver.SqlValue)
+  Mutations(Array[@storage.RecordMutationEvent])
   Skip
   AsyncScheduled(Json)
   FullRecomputeFallback(String)
@@ -400,14 +408,30 @@ pub fn DerivedFieldGuard::from_schema(
     derived_relations.set(name, true)
   }
   let derived_fields : Map[String, Map[String, Bool]] = Map([])
-  for pair in schema.derived_fields() {
-    let (entity_name, prop_name) = pair
+  let add_derived_field = fn(entity_name : String, prop_name : String) -> Unit {
     match derived_fields.get(entity_name) {
       Some(field_map) => field_map.set(prop_name, true)
       None => {
         let field_map : Map[String, Bool] = Map([])
         field_map.set(prop_name, true)
         derived_fields.set(entity_name, field_map)
+      }
+    }
+  }
+  for pair in schema.derived_fields() {
+    let (entity_name, prop_name) = pair
+    add_derived_field(entity_name, prop_name)
+  }
+  // Also guard inline foreign-key properties mapped onto host entities by derived relations
+  // (`OneToOne`/`ManyToOne` -> source.source_property; `OneToMany` -> target.target_property).
+  for rel in schema.relations {
+    if rel.is_derived() {
+      match rel.cardinality {
+        @core.Cardinality::OneToOne | @core.Cardinality::ManyToOne =>
+          add_derived_field(rel.source, rel.source_property)
+        @core.Cardinality::OneToMany =>
+          add_derived_field(rel.target, rel.target_property)
+        @core.Cardinality::ManyToMany => ()
       }
     }
   }

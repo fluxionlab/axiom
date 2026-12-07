@@ -333,6 +333,16 @@ fn consumer_depends_on_producer(
   consumer : ComputationNode,
   producer : ComputationNode,
 ) -> Bool {
+  // Structural ownership edge: an Entity/Relation computation producing rows
+  // must always execute before any Property computation mounted on that Entity/Relation
+  // so dynamically created rows undergo Phase A derived-property initialization.
+  match (producer.target, consumer.target) {
+    (ComputationTarget::Entity(pe), ComputationTarget::Property(entity=ce, ..)) if pe ==
+      ce => return true
+    (ComputationTarget::Relation(pr), ComputationTarget::Property(entity=ce, ..)
+    ) if pr == ce => return true
+    _ => ()
+  }
   for dep in consumer.data_dep_sources {
     if dep_matches_producer(dep, producer, consumer) {
       return true
@@ -634,8 +644,14 @@ fn Scheduler::route_event(
   min_topo_rank : Int32,
   is_initial_wave : Bool,
   pending : Array[Array[(@storage.RecordMutationEvent, Bool)]],
+  extra_source_keys~ : Array[String] = [],
 ) -> Unit {
   let source_keys = collect_event_source_keys(event)
+  for extra in extra_source_keys {
+    if !source_keys.contains(extra) {
+      source_keys.push(extra)
+    }
+  }
   let routed_nodes : Map[Int32, Bool] = Map([])
   for sk in source_keys {
     match self.source_map.data_source_subscribers.get(sk) {
@@ -733,6 +749,10 @@ async fn apply_computation_output(
     ComputationOutput::AsyncScheduled(payload) =>
       for hook in hooks {
         hook.on_async_scheduled(ctx, handle.id(), target, host_id, payload)
+      }
+    ComputationOutput::Mutations(muts) =>
+      for m in muts {
+        emitted_out.push(m)
       }
     ComputationOutput::Value(new_val) =>
       match target {
@@ -878,8 +898,7 @@ pub async fn Scheduler::propagate(
 
   // Index newly created record IDs by entity name so Property computations initialize them.
   let created_by_entity : Map[String, Array[String]] = Map([])
-  for i = 0; i < initial_count; i = i + 1 {
-    let ev = events[i]
+  let record_created = fn(ev : @storage.RecordMutationEvent) -> Unit {
     if ev.kind == @core.MutationEventKind::Create && ev.record_id.length() > 0 {
       match created_by_entity.get(ev.record_name) {
         Some(list) =>
@@ -889,6 +908,9 @@ pub async fn Scheduler::propagate(
         None => created_by_entity.set(ev.record_name, [ev.record_id])
       }
     }
+  }
+  for i = 0; i < initial_count; i = i + 1 {
+    record_created(events[i])
   }
 
   let pending : Array[Array[(@storage.RecordMutationEvent, Bool)]] = []
@@ -944,6 +966,7 @@ pub async fn Scheduler::propagate(
                       full_recomputed_hosts.set(rid, true)
                       for em in emitted {
                         events.push(em)
+                        record_created(em)
                         self.route_event(em, rank + 1, false, pending)
                       }
                     }
@@ -1042,9 +1065,21 @@ pub async fn Scheduler::propagate(
           }
         }
       }
+      let extra_keys = match target {
+        ComputationTarget::Relation(rel_name) =>
+          [rel_name, "relation:" + rel_name]
+        _ => []
+      }
       for em in emitted {
         events.push(em)
-        self.route_event(em, rank + 1, false, pending)
+        record_created(em)
+        self.route_event(
+          em,
+          rank + 1,
+          false,
+          pending,
+          extra_source_keys=extra_keys,
+        )
       }
     }
   }
