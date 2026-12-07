@@ -114,7 +114,7 @@ ${范围}，深度求证其中指出的所有问题，如果问题存在就进�
 
 | id | 优先级 | 状态 | 类型 | 任务名 | 依赖 | 隔离 | 范围 |
 |---|---|---|---|---|---|---|---|
-| Q-01 | P0 | 修复中 | 编排 | axiom-vertical-spine | 无 | main | 阅读本文 Q-01 正文 |
+| Q-01 | P0 | 已修复 | 编排 | axiom-vertical-spine | 无 | main | 阅读本文 Q-01 正文 |
 | Q-02 | P0 | 未修复 | 编排 | axiom-pg-and-transactions | Q-01 | main | 阅读本文 Q-02 正文 |
 | Q-03 | P0 | 未修复 | 编排 | axiom-erstorage-views-and-fuzz | Q-02 | main | 阅读本文 Q-03 正文 |
 | Q-04 | P1 | 未修复 | 编排 | axiom-computations-full | Q-03 | worktree | 阅读本文 Q-04 正文 |
