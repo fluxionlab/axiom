@@ -510,6 +510,7 @@ fn ERStorage::resolve_scalar_path(
   mapping : EntityMapping,
   field_path : String,
   alias_name : String,
+  params : Array[@driver.SqlValue],
   next_alias : Int32,
 ) -> ResolvedScalarPath raise StorageError {
   let segs = split_field_path(field_path)
@@ -527,20 +528,24 @@ fn ERStorage::resolve_scalar_path(
     rel_segs.push(segs[i])
   }
   let leaf_field = segs[segs.length() - 1]
-  let hops : Array[(RelationEndpoint, RelationMapping, EntityMapping)] = []
+  let hops : Array[
+    (RelationEndpoint, RelationMapping, ViewMapping?, EntityMapping, MatchExp?),
+  ] = []
   let mut cur_entity = mapping.entity_name
   let mut has_to_many = false
   for seg in rel_segs {
     let ep = self.require_relation_endpoint(cur_entity, seg)
-    let rel = self.require_relation(ep.relation_name)
-    let target = self.require_entity(ep.target_entity)
+    let (rel, rel_view_opt) = self.resolve_relation_target(ep.relation_name)
+    let (target, target_view_match_opt) = self.resolve_entity_target(
+      ep.target_entity,
+    )
     if ep.is_to_many {
       has_to_many = true
     }
-    hops.push((ep, rel, target))
+    hops.push((ep, rel, rel_view_opt, target, target_view_match_opt))
     cur_entity = ep.target_entity
   }
-  let final_mapping = self.require_entity(cur_entity)
+  let (final_mapping, _) = self.resolve_entity_target(cur_entity)
   let leaf_col = require_column(final_mapping, leaf_field)
   if has_to_many {
     return ResolvedScalarPath::ToManyChain(segments=rel_segs, leaf_field~)
@@ -548,10 +553,11 @@ fn ERStorage::resolve_scalar_path(
   // All hops are x:1: compile correlated scalar subquery preserving exact LEFT JOIN 3-valued NULL semantics
   // without adding JOINs to the outer FROM clause (guarantees zero duplicate root IDs).
   let mut cur_a = next_alias
-  let (ep0, rel0, target0) = hops[0]
+  let (ep0, rel0, rel_view0, target0, target_view_match0) = hops[0]
   let t0_alias = "s" + cur_a.to_string()
   cur_a = cur_a + 1
-  let (from_sql, where_sql) = match rel0.layout {
+  let where_parts : Array[String] = []
+  let (from_sql, link0_alias_opt) = match rel0.layout {
     RelationLayout::InlineForeignKey(fk_column~, ..) => {
       let from_s = "FROM " +
         self.dialect.quote_identifier(target0.table_name) +
@@ -566,7 +572,8 @@ fn ERStorage::resolve_scalar_path(
         " = " +
         self.qualified_col(alias_name, "id")
       }
-      (from_s, cond_s)
+      where_parts.push(cond_s)
+      (from_s, None)
     }
     RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
       let j0_alias = "j" + cur_a.to_string()
@@ -587,19 +594,55 @@ fn ERStorage::resolve_scalar_path(
         self.qualified_col(t0_alias, "id") +
         " = " +
         self.qualified_col(j0_alias, target_col)
-      let cond_s = self.qualified_col(j0_alias, outer_col) +
+      where_parts.push(
+        self.qualified_col(j0_alias, outer_col) +
         " = " +
-        self.qualified_col(alias_name, "id")
-      (from_s, cond_s)
+        self.qualified_col(alias_name, "id"),
+      )
+      (from_s, Some(j0_alias))
     }
+  }
+  match rel_view0 {
+    Some(rv) => {
+      let src_m = self.require_entity(rel0.source_entity)
+      let tgt_m = self.require_entity(rel0.target_entity)
+      let (src_a, tgt_a) = match ep0.direction {
+        RelationDirection::SourceToTarget => (alias_name, t0_alias)
+        RelationDirection::TargetToSource => (t0_alias, alias_name)
+      }
+      let (rv_sql, na) = self.compile_relation_match_exp_with_aliases(
+        rel0,
+        src_m,
+        tgt_m,
+        rv.resolved_match_exp,
+        link0_alias_opt,
+        src_a,
+        tgt_a,
+        params,
+        cur_a,
+      )
+      cur_a = na
+      where_parts.push("(" + rv_sql + ")")
+    }
+    None => ()
+  }
+  match target_view_match0 {
+    Some(tvm) => {
+      let (tv_sql, na) = self.compile_match_exp_with_alias(
+        target0, tvm, t0_alias, params, cur_a,
+      )
+      cur_a = na
+      where_parts.push("(" + tv_sql + ")")
+    }
+    None => ()
   }
   let mut joins_sql = ""
   let mut prev_alias = t0_alias
   for i = 1; i < hops.length(); i = i + 1 {
-    let (epi, reli, targeti) = hops[i]
+    let (epi, reli, rel_viewi, targeti, target_view_matchi) = hops[i]
     let ti_alias = "s" + cur_a.to_string()
     cur_a = cur_a + 1
-    match reli.layout {
+    let linki_alias_opt : String? = match reli.layout {
       RelationLayout::InlineForeignKey(fk_column~, ..) => {
         let on_cond = if is_fk_on_outer(reli, epi.direction) {
           self.qualified_col(ti_alias, "id") +
@@ -617,6 +660,7 @@ fn ERStorage::resolve_scalar_path(
           self.dialect.quote_identifier(ti_alias) +
           " ON " +
           on_cond
+        None
       }
       RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
         let ji_alias = "j" + cur_a.to_string()
@@ -642,7 +686,42 @@ fn ERStorage::resolve_scalar_path(
           self.qualified_col(ti_alias, "id") +
           " = " +
           self.qualified_col(ji_alias, target_col)
+        Some(ji_alias)
       }
+    }
+    match rel_viewi {
+      Some(rv) => {
+        let src_m = self.require_entity(reli.source_entity)
+        let tgt_m = self.require_entity(reli.target_entity)
+        let (src_a, tgt_a) = match epi.direction {
+          RelationDirection::SourceToTarget => (prev_alias, ti_alias)
+          RelationDirection::TargetToSource => (ti_alias, prev_alias)
+        }
+        let (rv_sql, na) = self.compile_relation_match_exp_with_aliases(
+          reli,
+          src_m,
+          tgt_m,
+          rv.resolved_match_exp,
+          linki_alias_opt,
+          src_a,
+          tgt_a,
+          params,
+          cur_a,
+        )
+        cur_a = na
+        where_parts.push("(" + rv_sql + ")")
+      }
+      None => ()
+    }
+    match target_view_matchi {
+      Some(tvm) => {
+        let (tv_sql, na) = self.compile_match_exp_with_alias(
+          targeti, tvm, ti_alias, params, cur_a,
+        )
+        cur_a = na
+        where_parts.push("(" + tv_sql + ")")
+      }
+      None => ()
     }
     prev_alias = ti_alias
   }
@@ -652,11 +731,11 @@ fn ERStorage::resolve_scalar_path(
     from_sql +
     joins_sql +
     " WHERE " +
-    where_sql +
+    where_parts.join(" AND ") +
     " LIMIT 1)"
   ResolvedScalarPath::DirectOrToOne(
     sql_expr=scalar_sql,
-    entity_name=cur_entity,
+    entity_name=final_mapping.entity_name,
     col=leaf_col,
     next_alias=cur_a,
   )
@@ -769,7 +848,8 @@ fn ERStorage::compile_match_exp_with_alias(
   match exp {
     MatchExp::All => ("1 = 1", next_alias)
     MatchExp::Eq(field, val) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -806,7 +886,8 @@ fn ERStorage::compile_match_exp_with_alias(
           }
       }
     MatchExp::Ne(field, val) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -845,7 +926,8 @@ fn ERStorage::compile_match_exp_with_alias(
           }
       }
     MatchExp::Gt(field, val) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -884,7 +966,8 @@ fn ERStorage::compile_match_exp_with_alias(
         }
       }
     MatchExp::Gte(field, val) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -926,7 +1009,8 @@ fn ERStorage::compile_match_exp_with_alias(
         }
       }
     MatchExp::Lt(field, val) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -965,7 +1049,8 @@ fn ERStorage::compile_match_exp_with_alias(
         }
       }
     MatchExp::Lte(field, val) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -1007,7 +1092,8 @@ fn ERStorage::compile_match_exp_with_alias(
         }
       }
     MatchExp::IsNull(field) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -1020,7 +1106,8 @@ fn ERStorage::compile_match_exp_with_alias(
           (sql_expr + " IS NULL", na)
       }
     MatchExp::IsNotNull(field) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -1033,7 +1120,8 @@ fn ERStorage::compile_match_exp_with_alias(
           (sql_expr + " IS NOT NULL", na)
       }
     MatchExp::In(field, values) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -1078,7 +1166,8 @@ fn ERStorage::compile_match_exp_with_alias(
         }
       }
     MatchExp::NotIn(field, values) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -1123,7 +1212,8 @@ fn ERStorage::compile_match_exp_with_alias(
         }
       }
     MatchExp::Like(field, pattern) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -1165,7 +1255,8 @@ fn ERStorage::compile_match_exp_with_alias(
           }
       }
     MatchExp::NotLike(field, pattern) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -1207,7 +1298,8 @@ fn ERStorage::compile_match_exp_with_alias(
           }
       }
     MatchExp::Contains(field, needle) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -1251,7 +1343,8 @@ fn ERStorage::compile_match_exp_with_alias(
           }
       }
     MatchExp::StartsWith(field, prefix) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -1298,7 +1391,8 @@ fn ERStorage::compile_match_exp_with_alias(
           }
       }
     MatchExp::EndsWith(field, suffix) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -1342,7 +1436,8 @@ fn ERStorage::compile_match_exp_with_alias(
           }
       }
     MatchExp::Between(field, lo, hi) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -1387,7 +1482,9 @@ fn ERStorage::compile_match_exp_with_alias(
       }
     MatchExp::FieldRef(left_field, op, right_field) => {
       let (l_sql, l_ent, l_col, na1) = match
-        self.resolve_scalar_path(mapping, left_field, alias_name, next_alias) {
+        self.resolve_scalar_path(
+          mapping, left_field, alias_name, params, next_alias,
+        ) {
         ResolvedScalarPath::DirectOrToOne(
           sql_expr~,
           entity_name~,
@@ -1402,7 +1499,7 @@ fn ERStorage::compile_match_exp_with_alias(
           )
       }
       let (r_sql, r_ent, r_col, na2) = match
-        self.resolve_scalar_path(mapping, right_field, alias_name, na1) {
+        self.resolve_scalar_path(mapping, right_field, alias_name, params, na1) {
         ResolvedScalarPath::DirectOrToOne(
           sql_expr~,
           entity_name~,
@@ -1453,7 +1550,8 @@ fn ERStorage::compile_match_exp_with_alias(
       ("(" + l_sql + " " + op_str + " " + r_sql + ")", na2)
     }
     MatchExp::CustomOp(field, op_name, val) =>
-      match self.resolve_scalar_path(mapping, field, alias_name, next_alias) {
+      match
+        self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
         ResolvedScalarPath::ToManyChain(segments~, leaf_field~) =>
           self.compile_match_exp_with_alias(
             mapping,
@@ -1506,16 +1604,17 @@ fn ERStorage::compile_match_exp_with_alias(
         mapping.entity_name,
         single_prop,
       )
-      let rel_mapping = self.require_relation(endpoint.relation_name)
-      let target_mapping = self.require_entity(endpoint.target_entity)
-      let target_alias = "t" + next_alias.to_string()
-      let (inner_sql, after_inner_alias) = self.compile_match_exp_with_alias(
-        target_mapping,
-        inner_match,
-        target_alias,
-        params,
-        next_alias + 1,
+      let (rel_mapping, rel_view_opt) = self.resolve_relation_target(
+        endpoint.relation_name,
       )
+      let (target_mapping, target_view_match_opt) = self.resolve_entity_target(
+        endpoint.target_entity,
+      )
+      let effective_inner = match target_view_match_opt {
+        Some(tvm) => MatchExp::And(tvm, inner_match)
+        None => inner_match
+      }
+      let target_alias = "t" + next_alias.to_string()
       match rel_mapping.layout {
         RelationLayout::InlineForeignKey(fk_column~, ..) => {
           let join_cond = if is_fk_on_outer(rel_mapping, endpoint.direction) {
@@ -1527,23 +1626,50 @@ fn ERStorage::compile_match_exp_with_alias(
             " = " +
             self.qualified_col(alias_name, "id")
           }
+          let (view_clause, after_view_alias) = match rel_view_opt {
+            Some(rv) => {
+              let src_m = self.require_entity(rel_mapping.source_entity)
+              let tgt_m = self.require_entity(rel_mapping.target_entity)
+              let (src_a, tgt_a) = match endpoint.direction {
+                RelationDirection::SourceToTarget => (alias_name, target_alias)
+                RelationDirection::TargetToSource => (target_alias, alias_name)
+              }
+              let (rv_sql, na) = self.compile_relation_match_exp_with_aliases(
+                rel_mapping,
+                src_m,
+                tgt_m,
+                rv.resolved_match_exp,
+                None,
+                src_a,
+                tgt_a,
+                params,
+                next_alias + 1,
+              )
+              (" AND (" + rv_sql + ")", na)
+            }
+            None => ("", next_alias + 1)
+          }
+          let (inner_sql, final_alias) = self.compile_match_exp_with_alias(
+            target_mapping, effective_inner, target_alias, params, after_view_alias,
+          )
           let sql = "EXISTS (SELECT 1 FROM " +
             self.dialect.quote_identifier(target_mapping.table_name) +
             " AS " +
             self.dialect.quote_identifier(target_alias) +
             " WHERE " +
             join_cond +
+            view_clause +
             " AND (" +
             inner_sql +
             "))"
-          (sql, after_inner_alias)
+          (sql, final_alias)
         }
         RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
-          let join_alias = "j" + after_inner_alias.to_string()
-          let next_a = after_inner_alias + 1
+          let join_alias = "j" + (next_alias + 1).to_string()
+          let mut next_a = next_alias + 2
           let sql = if rel_mapping.is_symmetric &&
             rel_mapping.source_entity == rel_mapping.target_entity {
-            let cond_fwd = "(" +
+            let mut cond_fwd = "(" +
               self.qualified_col(join_alias, source_column) +
               " = " +
               self.qualified_col(alias_name, "id") +
@@ -1552,7 +1678,7 @@ fn ERStorage::compile_match_exp_with_alias(
               " = " +
               self.qualified_col(join_alias, target_column) +
               ")"
-            let cond_rev = "(" +
+            let mut cond_rev = "(" +
               self.qualified_col(join_alias, target_column) +
               " = " +
               self.qualified_col(alias_name, "id") +
@@ -1561,6 +1687,42 @@ fn ERStorage::compile_match_exp_with_alias(
               " = " +
               self.qualified_col(join_alias, source_column) +
               ")"
+            match rel_view_opt {
+              Some(rv) => {
+                let src_m = self.require_entity(rel_mapping.source_entity)
+                let tgt_m = self.require_entity(rel_mapping.target_entity)
+                let (rv_fwd, na1) = self.compile_relation_match_exp_with_aliases(
+                  rel_mapping,
+                  src_m,
+                  tgt_m,
+                  rv.resolved_match_exp,
+                  Some(join_alias),
+                  alias_name,
+                  target_alias,
+                  params,
+                  next_a,
+                )
+                let (rv_rev, na2) = self.compile_relation_match_exp_with_aliases(
+                  rel_mapping,
+                  src_m,
+                  tgt_m,
+                  rv.resolved_match_exp,
+                  Some(join_alias),
+                  target_alias,
+                  alias_name,
+                  params,
+                  na1,
+                )
+                next_a = na2
+                cond_fwd = "(" + cond_fwd + " AND (" + rv_fwd + "))"
+                cond_rev = "(" + cond_rev + " AND (" + rv_rev + "))"
+              }
+              None => ()
+            }
+            let (inner_sql, na_inner) = self.compile_match_exp_with_alias(
+              target_mapping, effective_inner, target_alias, params, next_a,
+            )
+            next_a = na_inner
             "EXISTS (SELECT 1 FROM " +
             self.dialect.quote_identifier(table_name) +
             " AS " +
@@ -1583,6 +1745,36 @@ fn ERStorage::compile_match_exp_with_alias(
               RelationDirection::TargetToSource =>
                 (target_column, source_column)
             }
+            let view_clause = match rel_view_opt {
+              Some(rv) => {
+                let src_m = self.require_entity(rel_mapping.source_entity)
+                let tgt_m = self.require_entity(rel_mapping.target_entity)
+                let (src_a, tgt_a) = match endpoint.direction {
+                  RelationDirection::SourceToTarget =>
+                    (alias_name, target_alias)
+                  RelationDirection::TargetToSource =>
+                    (target_alias, alias_name)
+                }
+                let (rv_sql, na) = self.compile_relation_match_exp_with_aliases(
+                  rel_mapping,
+                  src_m,
+                  tgt_m,
+                  rv.resolved_match_exp,
+                  Some(join_alias),
+                  src_a,
+                  tgt_a,
+                  params,
+                  next_a,
+                )
+                next_a = na
+                " AND (" + rv_sql + ")"
+              }
+              None => ""
+            }
+            let (inner_sql, na_inner) = self.compile_match_exp_with_alias(
+              target_mapping, effective_inner, target_alias, params, next_a,
+            )
+            next_a = na_inner
             "EXISTS (SELECT 1 FROM " +
             self.dialect.quote_identifier(table_name) +
             " AS " +
@@ -1599,6 +1791,7 @@ fn ERStorage::compile_match_exp_with_alias(
             self.qualified_col(join_alias, outer_col) +
             " = " +
             self.qualified_col(alias_name, "id") +
+            view_clause +
             " AND (" +
             inner_sql +
             "))"
@@ -1627,22 +1820,19 @@ fn ERStorage::compile_match_exp_with_alias(
         mapping.entity_name,
         single_prop,
       )
-      let rel_mapping = self.require_relation(endpoint.relation_name)
-      let target_mapping = self.require_entity(endpoint.target_entity)
+      let (rel_mapping, rel_view_opt) = self.resolve_relation_target(
+        endpoint.relation_name,
+      )
+      let (target_mapping, target_view_match_opt) = self.resolve_entity_target(
+        endpoint.target_entity,
+      )
+      let effective_target = match target_view_match_opt {
+        Some(tvm) => MatchExp::And(tvm, target_match)
+        None => target_match
+      }
       let target_alias = "t" + next_alias.to_string()
       match rel_mapping.layout {
         RelationLayout::InlineForeignKey(fk_column~, ..) => {
-          let empty_rel = empty_relation_link_mapping(rel_mapping.relation_name)
-          let (link_sql, after_link_alias) = self.compile_match_exp_with_alias(
-            empty_rel,
-            link_match,
-            target_alias,
-            params,
-            next_alias + 1,
-          )
-          let (target_sql, after_target_alias) = self.compile_match_exp_with_alias(
-            target_mapping, target_match, target_alias, params, after_link_alias,
-          )
           let join_cond = if is_fk_on_outer(rel_mapping, endpoint.direction) {
             self.qualified_col(target_alias, "id") +
             " = " +
@@ -1652,18 +1842,49 @@ fn ERStorage::compile_match_exp_with_alias(
             " = " +
             self.qualified_col(alias_name, "id")
           }
+          let (view_clause, after_view_alias) = match rel_view_opt {
+            Some(rv) => {
+              let src_m = self.require_entity(rel_mapping.source_entity)
+              let tgt_m = self.require_entity(rel_mapping.target_entity)
+              let (src_a, tgt_a) = match endpoint.direction {
+                RelationDirection::SourceToTarget => (alias_name, target_alias)
+                RelationDirection::TargetToSource => (target_alias, alias_name)
+              }
+              let (rv_sql, na) = self.compile_relation_match_exp_with_aliases(
+                rel_mapping,
+                src_m,
+                tgt_m,
+                rv.resolved_match_exp,
+                None,
+                src_a,
+                tgt_a,
+                params,
+                next_alias + 1,
+              )
+              (" AND (" + rv_sql + ")", na)
+            }
+            None => ("", next_alias + 1)
+          }
+          let empty_rel = empty_relation_link_mapping(rel_mapping.relation_name)
+          let (link_sql, after_link_alias) = self.compile_match_exp_with_alias(
+            empty_rel, link_match, target_alias, params, after_view_alias,
+          )
+          let (target_sql, final_alias) = self.compile_match_exp_with_alias(
+            target_mapping, effective_target, target_alias, params, after_link_alias,
+          )
           let sql = "EXISTS (SELECT 1 FROM " +
             self.dialect.quote_identifier(target_mapping.table_name) +
             " AS " +
             self.dialect.quote_identifier(target_alias) +
             " WHERE " +
             join_cond +
+            view_clause +
             " AND (" +
             link_sql +
             ") AND (" +
             target_sql +
             "))"
-          (sql, after_target_alias)
+          (sql, final_alias)
         }
         RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
           let join_alias = "j" + (next_alias + 1).to_string()
@@ -1671,19 +1892,10 @@ fn ERStorage::compile_match_exp_with_alias(
             Some(m) => m
             None => empty_relation_link_mapping(rel_mapping.relation_name)
           }
-          let (link_sql, after_link_alias) = self.compile_match_exp_with_alias(
-            rel_entity,
-            link_match,
-            join_alias,
-            params,
-            next_alias + 2,
-          )
-          let (target_sql, after_target_alias) = self.compile_match_exp_with_alias(
-            target_mapping, target_match, target_alias, params, after_link_alias,
-          )
+          let mut next_a = next_alias + 2
           let sql = if rel_mapping.is_symmetric &&
             rel_mapping.source_entity == rel_mapping.target_entity {
-            let cond_fwd = "(" +
+            let mut cond_fwd = "(" +
               self.qualified_col(join_alias, source_column) +
               " = " +
               self.qualified_col(alias_name, "id") +
@@ -1692,7 +1904,7 @@ fn ERStorage::compile_match_exp_with_alias(
               " = " +
               self.qualified_col(join_alias, target_column) +
               ")"
-            let cond_rev = "(" +
+            let mut cond_rev = "(" +
               self.qualified_col(join_alias, target_column) +
               " = " +
               self.qualified_col(alias_name, "id") +
@@ -1701,6 +1913,45 @@ fn ERStorage::compile_match_exp_with_alias(
               " = " +
               self.qualified_col(join_alias, source_column) +
               ")"
+            match rel_view_opt {
+              Some(rv) => {
+                let src_m = self.require_entity(rel_mapping.source_entity)
+                let tgt_m = self.require_entity(rel_mapping.target_entity)
+                let (rv_fwd, na1) = self.compile_relation_match_exp_with_aliases(
+                  rel_mapping,
+                  src_m,
+                  tgt_m,
+                  rv.resolved_match_exp,
+                  Some(join_alias),
+                  alias_name,
+                  target_alias,
+                  params,
+                  next_a,
+                )
+                let (rv_rev, na2) = self.compile_relation_match_exp_with_aliases(
+                  rel_mapping,
+                  src_m,
+                  tgt_m,
+                  rv.resolved_match_exp,
+                  Some(join_alias),
+                  target_alias,
+                  alias_name,
+                  params,
+                  na1,
+                )
+                next_a = na2
+                cond_fwd = "(" + cond_fwd + " AND (" + rv_fwd + "))"
+                cond_rev = "(" + cond_rev + " AND (" + rv_rev + "))"
+              }
+              None => ()
+            }
+            let (link_sql, after_link_alias) = self.compile_match_exp_with_alias(
+              rel_entity, link_match, join_alias, params, next_a,
+            )
+            let (target_sql, after_target_alias) = self.compile_match_exp_with_alias(
+              target_mapping, effective_target, target_alias, params, after_link_alias,
+            )
+            next_a = after_target_alias
             "EXISTS (SELECT 1 FROM " +
             self.dialect.quote_identifier(table_name) +
             " AS " +
@@ -1725,6 +1976,39 @@ fn ERStorage::compile_match_exp_with_alias(
               RelationDirection::TargetToSource =>
                 (target_column, source_column)
             }
+            let view_clause = match rel_view_opt {
+              Some(rv) => {
+                let src_m = self.require_entity(rel_mapping.source_entity)
+                let tgt_m = self.require_entity(rel_mapping.target_entity)
+                let (src_a, tgt_a) = match endpoint.direction {
+                  RelationDirection::SourceToTarget =>
+                    (alias_name, target_alias)
+                  RelationDirection::TargetToSource =>
+                    (target_alias, alias_name)
+                }
+                let (rv_sql, na) = self.compile_relation_match_exp_with_aliases(
+                  rel_mapping,
+                  src_m,
+                  tgt_m,
+                  rv.resolved_match_exp,
+                  Some(join_alias),
+                  src_a,
+                  tgt_a,
+                  params,
+                  next_a,
+                )
+                next_a = na
+                " AND (" + rv_sql + ")"
+              }
+              None => ""
+            }
+            let (link_sql, after_link_alias) = self.compile_match_exp_with_alias(
+              rel_entity, link_match, join_alias, params, next_a,
+            )
+            let (target_sql, after_target_alias) = self.compile_match_exp_with_alias(
+              target_mapping, effective_target, target_alias, params, after_link_alias,
+            )
+            next_a = after_target_alias
             "EXISTS (SELECT 1 FROM " +
             self.dialect.quote_identifier(table_name) +
             " AS " +
@@ -1741,13 +2025,14 @@ fn ERStorage::compile_match_exp_with_alias(
             self.qualified_col(join_alias, outer_col) +
             " = " +
             self.qualified_col(alias_name, "id") +
+            view_clause +
             " AND (" +
             link_sql +
             ") AND (" +
             target_sql +
             "))"
           }
-          (sql, after_target_alias)
+          (sql, next_a)
         }
       }
     }
@@ -1802,13 +2087,14 @@ fn ERStorage::compile_order_by_sql(
   mapping : EntityMapping,
   order_by : Array[OrderBy],
   alias_name : String,
+  params : Array[@driver.SqlValue],
   next_alias : Int32,
 ) -> (String, Int32) raise StorageError {
   let clauses : Array[String] = []
   let mut cur_a = next_alias
   for ob in order_by {
     let (expr_sql, na) = match
-      self.resolve_scalar_path(mapping, ob.property, alias_name, cur_a) {
+      self.resolve_scalar_path(mapping, ob.property, alias_name, params, cur_a) {
       ResolvedScalarPath::DirectOrToOne(sql_expr~, next_alias=n, ..) =>
         (sql_expr, n)
       ResolvedScalarPath::ToManyChain(..) =>
@@ -1865,7 +2151,14 @@ fn ERStorage::validate_modifier(
     None => ()
     Some(m) => {
       let _ = self.compile_limit_offset_sql(m.limit, m.offset)
-      let _ = self.compile_order_by_sql(mapping, m.order_by, "t0", 1)
+      let dummy_params : Array[@driver.SqlValue] = []
+      let _ = self.compile_order_by_sql(
+        mapping,
+        m.order_by,
+        "t0",
+        dummy_params,
+        1,
+      )
     }
   }
 }
@@ -1929,7 +2222,7 @@ fn ERStorage::build_select_sql_for_props(
     None => []
   }
   let (order_sql, _) = self.compile_order_by_sql(
-    mapping, order_by, root_alias, after_where_alias,
+    mapping, order_by, root_alias, params, after_where_alias,
   )
   let eff_limit = match modifier {
     Some(m) =>

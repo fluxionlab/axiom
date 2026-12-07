@@ -506,6 +506,37 @@ pub async fn BusinessTransactionScope::create_relation(
 }
 
 ///|
+pub async fn BusinessTransactionScope::update_relation(
+  self : BusinessTransactionScope,
+  relation_name : String,
+  link_id : String,
+  properties : Map[String, @driver.SqlValue],
+) -> @storage.Record raise RuntimeError {
+  self.assert_usable()
+  self.controller.derived_guard.check_relation_write(relation_name, properties)
+  let sched = self.controller.ensure_scheduler()
+  let now_ms = self.controller.clock.now_ms()
+  let events : Array[@storage.RecordMutationEvent] = []
+  let rec = self.controller.storage.update_relation_by_id_in_tx(
+    self.tx,
+    relation_name,
+    link_id,
+    properties,
+    events,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  sched.propagate(
+    self.controller.storage,
+    self.tx,
+    now_ms,
+    events,
+    self.controller.hooks,
+  )
+  rec
+}
+
+///|
 pub async fn BusinessTransactionScope::delete_relation(
   self : BusinessTransactionScope,
   relation_name : String,

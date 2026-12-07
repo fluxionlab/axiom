@@ -260,6 +260,25 @@ pub async fn ActionWriteContext::create_relation(
 }
 
 ///|
+pub async fn ActionWriteContext::update_relation(
+  self : ActionWriteContext,
+  relation_name : String,
+  link_id : String,
+  properties : Map[String, @driver.SqlValue],
+) -> @storage.Record raise RuntimeError {
+  self.derived_guard.check_relation_write(relation_name, properties)
+  self.storage.update_relation_by_id_in_tx(
+    self.tx,
+    relation_name,
+    link_id,
+    properties,
+    self.events,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
 pub async fn ActionWriteContext::delete_relation(
   self : ActionWriteContext,
   relation_name : String,
@@ -515,7 +534,7 @@ fn Controller::ensure_scheduler(
     Some(sched) if !self.scheduler_dirty && !strict => sched
     _ => {
       let handles = self.registry.resolve_schema_handles(self.schema, strict~)
-      let sched = Scheduler::new(handles)
+      let sched = Scheduler::new_with_schema(handles, self.schema)
       self.scheduler = Some(sched)
       self.scheduler_dirty = false
       sched
@@ -1505,6 +1524,46 @@ pub async fn Controller::create_relation(
     },
   ) catch {
     err => raise lift_runtime_error("create_relation", err)
+  }
+  let ev_id = match rec.id() {
+    Some(id) => id
+    None => ""
+  }
+  for hook in self.hooks {
+    hook.after_commit(ev_id, events)
+  }
+  rec
+}
+
+///|
+/// Updates attached properties on a relation link outside an interaction inside a single
+/// transaction while strictly enforcing `DerivedFieldGuard` and propagating reactive computations.
+pub async fn Controller::update_relation(
+  self : Controller,
+  relation_name : String,
+  link_id : String,
+  properties : Map[String, @driver.SqlValue],
+) -> @storage.Record raise RuntimeError {
+  self.derived_guard.check_relation_write(relation_name, properties)
+  let sched = self.ensure_scheduler()
+  let now_ms = self.clock.now_ms()
+  let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = @driver.with_transaction(
+    self.driver,
+    async fn(tx) {
+      let events : Array[@storage.RecordMutationEvent] = []
+      let rec = self.storage.update_relation_by_id_in_tx(
+        tx, relation_name, link_id, properties, events,
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+      sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+      for hook in self.hooks {
+        hook.before_commit(tx, events)
+      }
+      (rec, events)
+    },
+  ) catch {
+    err => raise lift_runtime_error("update_relation", err)
   }
   let ev_id = match rec.id() {
     Some(id) => id

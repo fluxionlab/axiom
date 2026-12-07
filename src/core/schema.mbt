@@ -1532,6 +1532,27 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
             ref_name=f.base_entity,
           )
         }
+        let visiting : Map[String, Bool] = Map([])
+        visiting[e.name] = true
+        let mut cur_base = f.base_entity
+        for ;; {
+          if visiting.contains(cur_base) {
+            raise SchemaError::ConflictingDeclaration(
+              kind="FilteredEntity",
+              name=e.name,
+              detail="cyclic base_entity reference chain detected for filtered entity '\{e.name}'",
+            )
+          }
+          visiting[cur_base] = true
+          match entity_map.get(cur_base) {
+            Some(base_ent) =>
+              match base_ent.filtered {
+                Some(bf) => cur_base = bf.base_entity
+                None => break
+              }
+            None => break
+          }
+        }
         validate_bool_exp_keys("FilteredEntity", e.name, f.match_exp)
       }
     }
@@ -1742,6 +1763,27 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
                 detail="filtered relation must match source, target, and cardinality of base_relation '\{f.base_relation}'",
               )
             }
+        }
+        let visiting : Map[String, Bool] = Map([])
+        visiting[r.name] = true
+        let mut cur_base = f.base_relation
+        for ;; {
+          if visiting.contains(cur_base) {
+            raise SchemaError::ConflictingDeclaration(
+              kind="FilteredRelation",
+              name=r.name,
+              detail="cyclic base_relation reference chain detected for filtered relation '\{r.name}'",
+            )
+          }
+          visiting[cur_base] = true
+          match relation_map.get(cur_base) {
+            Some(base_rel) =>
+              match base_rel.filtered {
+                Some(bf) => cur_base = bf.base_relation
+                None => break
+              }
+            None => break
+          }
         }
         validate_record_match_exp(
           "FilteredRelation",

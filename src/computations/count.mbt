@@ -38,7 +38,6 @@ fn resolve_count_binding(
         None => CountRelationBinding::None
         Some(ep) =>
           match tm.get_relation(ep.relation_name) {
-            None => CountRelationBinding::None
             Some(rel_map) =>
               match rel_map.layout {
                 @storage.RelationLayout::InlineForeignKey(
@@ -48,15 +47,31 @@ fn resolve_count_binding(
                   ..
                 ) =>
                   if fk_owner == host_entity && fk_property == rel_prop {
+                    let eff_target = if tm.resolve_base_entity_name(
+                        spec.record_name,
+                      ) ==
+                      fk_target {
+                      spec.record_name
+                    } else {
+                      fk_target
+                    }
                     CountRelationBinding::InlineFkHost(
                       host_entity=fk_owner,
                       fk_property~,
-                      target_entity=fk_target,
+                      target_entity=eff_target,
                       relation_name=ep.relation_name,
                     )
                   } else {
+                    let eff_child = if tm.resolve_base_entity_name(
+                        spec.record_name,
+                      ) ==
+                      fk_owner {
+                      spec.record_name
+                    } else {
+                      fk_owner
+                    }
                     CountRelationBinding::InlineFkChild(
-                      child_entity=fk_owner,
+                      child_entity=eff_child,
                       fk_property~,
                       relation_name=ep.relation_name,
                     )
@@ -64,16 +79,49 @@ fn resolve_count_binding(
                 @storage.RelationLayout::JoinTable(..) => {
                   let is_sym = rel_map.is_symmetric &&
                     rel_map.source_entity == rel_map.target_entity
-                  let filter_on_target = spec.record_name == ep.target_entity &&
+                  let eff_target = if tm.resolve_base_entity_name(
+                      spec.record_name,
+                    ) ==
+                    tm.resolve_base_entity_name(ep.target_entity) {
+                    spec.record_name
+                  } else {
+                    ep.target_entity
+                  }
+                  let filter_on_target = spec.record_name == eff_target &&
                     (spec.match_exp is Some(_) || spec.callback_name is Some(_))
                   CountRelationBinding::JoinTableLink(
                     relation_name=ep.relation_name,
                     direction=ep.direction,
-                    target_entity=ep.target_entity,
+                    target_entity=eff_target,
                     is_symmetric=is_sym,
                     filter_on_target~,
                   )
                 }
+              }
+            None =>
+              match tm.get_view(ep.relation_name) {
+                Some(rv) if rv.kind == @storage.ViewKind::FilteredRelation => {
+                  let is_sym = rv.is_symmetric &&
+                    rv.source_entity == rv.target_entity
+                  let eff_target = if tm.resolve_base_entity_name(
+                      spec.record_name,
+                    ) ==
+                    tm.resolve_base_entity_name(ep.target_entity) {
+                    spec.record_name
+                  } else {
+                    ep.target_entity
+                  }
+                  let filter_on_target = spec.record_name == eff_target &&
+                    (spec.match_exp is Some(_) || spec.callback_name is Some(_))
+                  CountRelationBinding::JoinTableLink(
+                    relation_name=ep.relation_name,
+                    direction=ep.direction,
+                    target_entity=eff_target,
+                    is_symmetric=is_sym,
+                    filter_on_target~,
+                  )
+                }
+                _ => CountRelationBinding::None
               }
           }
       }
@@ -929,40 +977,37 @@ pub impl @runtime.ComputationHandle for CountHandle with fn compute_full(
   let callback = self.resolve_callback_predicate()
   let total : Int64 = match self.binding {
     CountRelationBinding::None =>
-      match ctx.storage.table_map.get_entity(self.spec.record_name) {
-        Some(_) =>
-          match self.spec.match_exp {
-            None => {
-              let rows = ctx.find_records(self.spec.record_name)
-              count_matching_rows(rows, None, callback)
-            }
-            Some(expr) =>
-              match compile_bool_exp_to_match_exp(expr) {
-                Some(sql_match) => {
-                  let rows = ctx.find_records(
-                    self.spec.record_name,
-                    match_exp=sql_match,
-                  )
-                  count_matching_rows(rows, None, callback)
-                }
-                None => {
-                  let rows = ctx.find_records(self.spec.record_name)
-                  count_matching_rows(rows, Some(expr), callback)
-                }
+      if ctx.storage.table_map.is_entity_or_entity_view(self.spec.record_name) {
+        match self.spec.match_exp {
+          None => {
+            let rows = ctx.find_records(self.spec.record_name)
+            count_matching_rows(rows, None, callback)
+          }
+          Some(expr) =>
+            match compile_bool_exp_to_match_exp(expr) {
+              Some(sql_match) => {
+                let rows = ctx.find_records(
+                  self.spec.record_name,
+                  match_exp=sql_match,
+                )
+                count_matching_rows(rows, None, callback)
               }
-          }
-        None =>
-          match ctx.storage.table_map.get_relation(self.spec.record_name) {
-            Some(_) => {
-              let rows = ctx.find_relations(self.spec.record_name)
-              count_matching_rows(rows, self.spec.match_exp, callback)
+              None => {
+                let rows = ctx.find_records(self.spec.record_name)
+                count_matching_rows(rows, Some(expr), callback)
+              }
             }
-            None =>
-              raise @runtime.RuntimeError::ComputationFailed(
-                computation=self.handle_id,
-                message="unknown Count source record: " + self.spec.record_name,
-              )
-          }
+        }
+      } else if ctx.storage.table_map.is_relation_or_relation_view(
+          self.spec.record_name,
+        ) {
+        let rows = ctx.find_relations(self.spec.record_name)
+        count_matching_rows(rows, self.spec.match_exp, callback)
+      } else {
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=self.handle_id,
+          message="unknown Count source record: " + self.spec.record_name,
+        )
       }
     CountRelationBinding::InlineFkChild(child_entity~, fk_property~, ..) =>
       match host_id {
@@ -1013,7 +1058,9 @@ pub impl @runtime.ComputationHandle for CountHandle with fn compute_full(
               match record_field_id(host_rec, fk_property) {
                 None => 0L
                 Some(target_id) =>
-                  if self.spec.match_exp is None && callback is None {
+                  if self.spec.match_exp is None &&
+                    callback is None &&
+                    !ctx.storage.table_map.views.contains(target_entity) {
                     1L
                   } else {
                     let id_match = @storage.MatchExp::Eq(

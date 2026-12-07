@@ -67,6 +67,7 @@ pub async fn ActionWriteContext::find_relations(Self, String, source_id? : Strin
 pub async fn ActionWriteContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
 pub fn ActionWriteContext::now_ms(Self) -> Int64
 pub async fn ActionWriteContext::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+pub async fn ActionWriteContext::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 
 pub struct AdmissionSnapshotView {
   // private fields
@@ -151,6 +152,7 @@ pub fn BusinessTransactionScope::rerun_create_mutation_side_effects(Self, String
 pub fn BusinessTransactionScope::rerun_post_commit(Self, String, InteractionContext, event_id? : String, mutations? : Array[@storage.RecordMutationEvent], after_dispatch_context? : Map[String, @json.Json]) -> PostCommitRerunResult raise RuntimeError
 pub fn[T] BusinessTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (Self) -> T) -> BusinessTransactionResult[T] raise RuntimeError
 pub async fn BusinessTransactionScope::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+pub async fn BusinessTransactionScope::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 
 pub(all) struct ComputationContext {
   storage : @storage.ERStorage
@@ -211,6 +213,7 @@ pub(all) struct ComputationSourceMap {
   event_source_subscribers : Map[String, Array[Int32]]
 }
 pub fn ComputationSourceMap::build(Array[&ComputationHandle]) -> Self raise RuntimeError
+pub fn ComputationSourceMap::build_with_schema(Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
 pub fn ComputationSourceMap::find_node(Self, String) -> ComputationNode?
 pub fn ComputationSourceMap::node_count(Self) -> Int32
 pub fn ComputationSourceMap::subscribers_for_data_source(Self, String) -> Array[Int32]
@@ -282,6 +285,7 @@ pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactio
 pub async fn[T] Controller::run_in_storage_transaction(Self, async (StorageTransactionScope) -> T, isolation? : @driver.IsolationLevel) -> T raise RuntimeError
 pub async fn Controller::setup(Self) -> Unit raise RuntimeError
 pub async fn Controller::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+pub async fn Controller::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ControllerConfig {
@@ -447,6 +451,7 @@ pub struct Scheduler {
 }
 pub async fn Scheduler::initialize_all(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
 pub fn Scheduler::new(Array[&ComputationHandle]) -> Self raise RuntimeError
+pub fn Scheduler::new_with_schema(Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
 pub async fn Scheduler::propagate(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
 
 pub struct SideEffectContext {

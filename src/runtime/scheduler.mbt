@@ -75,9 +75,73 @@ fn dep_matches_producer(
 }
 
 ///|
+fn extract_dep_record_and_prop(dep : String) -> (String, String?) {
+  let stripped = if dep.has_prefix("property:") {
+    dep[9:].to_owned()
+  } else if dep.has_prefix("entity:") {
+    dep[7:].to_owned()
+  } else if dep.has_prefix("relation:") {
+    dep[9:].to_owned()
+  } else if dep.has_prefix("global:") {
+    dep[7:].to_owned()
+  } else if dep.has_prefix("dict:") {
+    dep[5:].to_owned()
+  } else {
+    dep
+  }
+  let mut dot_idx = -1
+  let chars = stripped.to_array()
+  for i = 0; i < chars.length(); i = i + 1 {
+    if chars[i] == '.' {
+      dot_idx = i
+      break
+    }
+  }
+  if dot_idx > 0 {
+    let rec = stripped[:dot_idx].to_owned()
+    let prop = stripped[dot_idx + 1:].to_owned()
+    (rec, Some(prop))
+  } else {
+    (stripped, None)
+  }
+}
+
+///|
+fn view_dep_matches_producer(
+  dep : String,
+  producer : ComputationNode,
+  table_map : @storage.EntityToTableMap,
+) -> Bool {
+  let (rec_name, prop_opt) = extract_dep_record_and_prop(dep)
+  let view = match table_map.get_view(rec_name) {
+    Some(v) => v
+    None => return false
+  }
+  match table_map.view_transitive_dependencies(rec_name) {
+    None => false
+    Some((dep_entities, dep_relations, dep_properties)) =>
+      match producer.target {
+        ComputationTarget::Global(_) => false
+        ComputationTarget::Entity(pe) => dep_entities.contains(pe)
+        ComputationTarget::Relation(pr) => dep_relations.contains(pr)
+        ComputationTarget::Property(entity=pe, property=pp) => {
+          if dep_properties.contains((pe, pp)) {
+            return true
+          }
+          match prop_opt {
+            Some(cp) => pe == view.resolved_base_name && pp == cp
+            None => false
+          }
+        }
+      }
+  }
+}
+
+///|
 fn consumer_depends_on_producer(
   consumer : ComputationNode,
   producer : ComputationNode,
+  table_map : @storage.EntityToTableMap?,
 ) -> Bool {
   // Structural ownership edge: an Entity/Relation computation producing rows
   // must always execute before any Property computation mounted on that Entity/Relation
@@ -89,14 +153,39 @@ fn consumer_depends_on_producer(
     ) if pr == ce => return true
     _ => ()
   }
+  match table_map {
+    Some(tm) =>
+      match consumer.target {
+        ComputationTarget::Property(entity=ce, ..) =>
+          if view_dep_matches_producer(ce, producer, tm) {
+            return true
+          }
+        _ => ()
+      }
+    None => ()
+  }
   for dep in consumer.data_dep_sources {
     if dep_matches_producer(dep, producer, consumer) {
       return true
+    }
+    match table_map {
+      Some(tm) =>
+        if view_dep_matches_producer(dep, producer, tm) {
+          return true
+        }
+      None => ()
     }
   }
   for dep in consumer.event_dep_sources {
     if dep_matches_producer(dep, producer, consumer) {
       return true
+    }
+    match table_map {
+      Some(tm) =>
+        if view_dep_matches_producer(dep, producer, tm) {
+          return true
+        }
+      None => ()
     }
   }
   false
@@ -175,11 +264,9 @@ fn add_subscriber(
 }
 
 ///|
-/// Builds and validates an acyclic Arena-indexed `ComputationSourceMap` using
-/// Kahn's topological sort. Rejects duplicate computation IDs and raises
-/// `RuntimeError::CyclicComputationDependency` on any dependency cycle.
-pub fn ComputationSourceMap::build(
+fn build_source_map_impl(
   handles : Array[&ComputationHandle],
+  table_map : @storage.EntityToTableMap?,
 ) -> ComputationSourceMap raise RuntimeError {
   let n = handles.length()
   let nodes : Array[ComputationNode] = []
@@ -220,7 +307,7 @@ pub fn ComputationSourceMap::build(
 
   for u = 0; u < n; u = u + 1 {
     for v = 0; v < n; v = v + 1 {
-      if consumer_depends_on_producer(nodes[v], nodes[u]) {
+      if consumer_depends_on_producer(nodes[v], nodes[u], table_map) {
         edges[u].push(v)
         reverse_edges[v].push(u)
         in_degree[v] = in_degree[v] + 1
@@ -266,6 +353,30 @@ pub fn ComputationSourceMap::build(
     data_source_subscribers,
     event_source_subscribers,
   }
+}
+
+///|
+/// Builds and validates an acyclic Arena-indexed `ComputationSourceMap` using
+/// Kahn's topological sort. Rejects duplicate computation IDs and raises
+/// `RuntimeError::CyclicComputationDependency` on any dependency cycle.
+pub fn ComputationSourceMap::build(
+  handles : Array[&ComputationHandle],
+) -> ComputationSourceMap raise RuntimeError {
+  build_source_map_impl(handles, None)
+}
+
+///|
+/// Builds a schema-aware `ComputationSourceMap` that expands all declarative views
+/// (`FilteredEntity`, `FilteredRelation`, `MergedEntity`, `MergedRelation`) to their
+/// transitive physical entity/relation/property dependencies when computing topological edges
+/// (preserving exact event subscription keys so downstream view consumers always run after
+/// any upstream producer of base or cross-entity data).
+pub fn ComputationSourceMap::build_with_schema(
+  handles : Array[&ComputationHandle],
+  schema : @core.Schema,
+) -> ComputationSourceMap raise RuntimeError {
+  let table_map = @storage.EntityToTableMap::from_schema(schema)
+  build_source_map_impl(handles, Some(table_map))
 }
 
 ///|
@@ -332,6 +443,16 @@ pub fn Scheduler::new(
   handles : Array[&ComputationHandle],
 ) -> Scheduler raise RuntimeError {
   let source_map = ComputationSourceMap::build(handles)
+  { source_map, handles: handles.copy(), }
+}
+
+///|
+/// Constructs a schema-aware `Scheduler` that expands view dependencies into topological edges.
+pub fn Scheduler::new_with_schema(
+  handles : Array[&ComputationHandle],
+  schema : @core.Schema,
+) -> Scheduler raise RuntimeError {
+  let source_map = ComputationSourceMap::build_with_schema(handles, schema)
   { source_map, handles: handles.copy(), }
 }
 

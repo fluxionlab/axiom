@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub fn bool_exp_to_match_exp(@core.BoolExp) -> MatchExp
+
 pub fn compile_managed_constraint_ddl(SchemaDialect, ManagedConstraintSpec, Map[String, ColumnMapping]) -> String raise StorageError
 
 pub let dispatch_idempotency_table_name : String
@@ -179,12 +181,22 @@ pub(all) struct EntityToTableMap {
   relations : Map[String, RelationMapping]
   entity_order : Array[String]
   relation_order : Array[String]
+  views : Map[String, ViewMapping]
+  view_order : Array[String]
+  views_by_trigger_entity : Map[String, Array[String]]
+  views_by_trigger_relation : Map[String, Array[String]]
 }
 pub fn EntityToTableMap::from_schema(@core.Schema) -> Self
 pub fn EntityToTableMap::get_entity(Self, String) -> EntityMapping?
 pub fn EntityToTableMap::get_relation(Self, String) -> RelationMapping?
 pub fn EntityToTableMap::get_relation_endpoint(Self, String, String) -> RelationEndpoint?
+pub fn EntityToTableMap::get_view(Self, String) -> ViewMapping?
+pub fn EntityToTableMap::is_entity_or_entity_view(Self, String) -> Bool
+pub fn EntityToTableMap::is_relation_or_relation_view(Self, String) -> Bool
 pub fn EntityToTableMap::managed_constraints(Self) -> Array[ManagedConstraintSpec]
+pub fn EntityToTableMap::resolve_base_entity_name(Self, String) -> String
+pub fn EntityToTableMap::resolve_base_relation_name(Self, String) -> String
+pub fn EntityToTableMap::view_transitive_dependencies(Self, String) -> (Array[String], Array[String], Array[(String, String)])?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FieldRefOp {
@@ -478,6 +490,42 @@ pub fn SchemaDialect::validate_identifier_length(Self, String, String) -> Unit r
 pub(all) enum SortDirection {
   Asc
   Desc
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ViewDepPath {
+  entity_name : String
+  path : Array[String]
+  attributes : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ViewKind {
+  FilteredEntity
+  FilteredRelation
+  MergedEntity
+  MergedRelation
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ViewMapping {
+  view_name : String
+  kind : ViewKind
+  direct_base_name : String
+  resolved_base_name : String
+  raw_match_exp : MatchExp
+  resolved_match_exp : MatchExp
+  base_is_relation : Bool
+  source_entity : String?
+  target_entity : String?
+  source_property : String?
+  target_property : String?
+  cardinality : @core.Cardinality?
+  is_symmetric : Bool
+  dep_paths : Array[ViewDepPath]
+  dep_entities : Array[String]
+  dep_relations : Array[String]
+  dep_properties : Array[(String, String)]
 }
 
 #derive(Eq, @debug.Debug)

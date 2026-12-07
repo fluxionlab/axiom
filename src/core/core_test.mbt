@@ -1161,3 +1161,87 @@ test "rejects computation combined with filtered/merged and unknown nested match
   ])
   assert_eq(ok_schema.derived_relations(), ["FeaturedUserPosts"])
 }
+
+///|
+test "Schema rejects multi-hop FilteredEntity and FilteredRelation base cycles" {
+  let base_user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+  let base_post = @core.Entity::new("Post", properties=[
+    @core.Property::string("title"),
+  ])
+  let cyc_a = @core.Entity::filtered(
+    "ViewA",
+    base_entity="ViewB",
+    match_exp=@core.BoolExp::True,
+  )
+  let cyc_b = @core.Entity::filtered(
+    "ViewB",
+    base_entity="ViewA",
+    match_exp=@core.BoolExp::True,
+  )
+  let err_ent_2hop = capture_schema_error(() => {
+    @core.Schema::new(entities=[base_user, cyc_a, cyc_b])
+  })
+  assert_true(
+    err_ent_2hop
+    is Some(
+      @core.SchemaError::ConflictingDeclaration(kind="FilteredEntity", ..),
+    ),
+  )
+
+  let cyc_1 = @core.Entity::filtered(
+    "C1",
+    base_entity="C2",
+    match_exp=@core.BoolExp::True,
+  )
+  let cyc_2 = @core.Entity::filtered(
+    "C2",
+    base_entity="C3",
+    match_exp=@core.BoolExp::True,
+  )
+  let cyc_3 = @core.Entity::filtered(
+    "C3",
+    base_entity="C1",
+    match_exp=@core.BoolExp::True,
+  )
+  let err_ent_3hop = capture_schema_error(() => {
+    @core.Schema::new(entities=[base_user, cyc_1, cyc_2, cyc_3])
+  })
+  assert_true(
+    err_ent_3hop
+    is Some(
+      @core.SchemaError::ConflictingDeclaration(kind="FilteredEntity", ..),
+    ),
+  )
+
+  let rel_a = @core.Relation::filtered(
+    name="RelA",
+    base_relation="RelB",
+    source="User",
+    source_property="postsA",
+    target="Post",
+    target_property="authorA",
+    cardinality=@core.Cardinality::OneToMany,
+    match_exp=@core.BoolExp::True,
+  )
+  let rel_b = @core.Relation::filtered(
+    name="RelB",
+    base_relation="RelA",
+    source="User",
+    source_property="postsB",
+    target="Post",
+    target_property="authorB",
+    cardinality=@core.Cardinality::OneToMany,
+    match_exp=@core.BoolExp::True,
+  )
+  let err_rel_2hop = capture_schema_error(() => {
+    @core.Schema::new(entities=[base_user, base_post], relations=[rel_a, rel_b])
+  })
+  assert_true(
+    err_rel_2hop
+    is Some(
+      @core.SchemaError::ConflictingDeclaration(kind="FilteredRelation", ..),
+    ),
+  )
+}
