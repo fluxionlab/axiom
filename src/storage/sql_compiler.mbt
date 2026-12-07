@@ -680,6 +680,7 @@ fn ERStorage::build_select_sql_for_props(
   mapping : EntityMapping,
   prop_names : Array[String],
   match_exp : MatchExp,
+  limit~ : Int32? = None,
 ) -> (String, Array[@driver.SqlValue]) raise StorageError {
   let root_alias = "t0"
   let selected_cols : Array[String] = []
@@ -695,6 +696,15 @@ fn ERStorage::build_select_sql_for_props(
   let (where_sql, _) = self.compile_match_exp_with_alias(
     mapping, match_exp, root_alias, params, 1,
   )
+  let limit_sql = match limit {
+    None => ""
+    Some(n) => {
+      if n < 0 {
+        raise StorageError::InvalidQuery("query limit must be non-negative")
+      }
+      " LIMIT " + n.to_string()
+    }
+  }
   let sql = "SELECT " +
     selected_cols.join(", ") +
     " FROM " +
@@ -705,6 +715,7 @@ fn ERStorage::build_select_sql_for_props(
     where_sql +
     " ORDER BY " +
     self.qualified_col(root_alias, "id") +
-    " ASC"
+    " ASC" +
+    limit_sql
   (sql, params)
 }

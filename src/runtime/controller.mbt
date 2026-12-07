@@ -17,12 +17,34 @@ pub fn InteractionContext::new(
 }
 
 ///|
+/// Runtime configuration for `Controller` lifecycle behavior (such as post-dispatch retention).
+#derive(Eq, Debug)
+pub(all) struct ControllerConfig {
+  run_retention_after_dispatch : Bool
+  retention_batch_size : Int32
+}
+
+///|
+pub fn ControllerConfig::default() -> ControllerConfig {
+  { run_retention_after_dispatch: false, retention_batch_size: 500, }
+}
+
+///|
+pub fn ControllerConfig::new(
+  run_retention_after_dispatch~ : Bool = false,
+  retention_batch_size~ : Int32 = 500,
+) -> ControllerConfig {
+  { run_retention_after_dispatch, retention_batch_size, }
+}
+
+///|
 /// Committed outcome returned by `Controller::dispatch`.
 #derive(Eq, Debug)
 pub(all) struct DispatchResult {
   event_id : String
   interaction_name : String
   mutations : Array[@storage.RecordMutationEvent]
+  entity_retention : EntityRetentionHookOutcome?
 }
 
 ///|
@@ -85,7 +107,9 @@ pub async fn ConditionCheckContext::get_global_value(
   self : ConditionCheckContext,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  get_global_value_in_tx(self.tx, key)
+  self.storage.get_global_value_in_tx(self.tx, key) catch {
+    err => raise RuntimeError::Storage(err)
+  }
 }
 
 ///|
@@ -227,7 +251,9 @@ pub async fn ActionWriteContext::get_global_value(
   self : ActionWriteContext,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  get_global_value_in_tx(self.tx, key)
+  self.storage.get_global_value_in_tx(self.tx, key) catch {
+    err => raise RuntimeError::Storage(err)
+  }
 }
 
 ///|
@@ -237,6 +263,7 @@ pub struct Controller {
   schema : @core.Schema
   storage : @storage.ERStorage
   derived_guard : DerivedFieldGuard
+  config : ControllerConfig
   priv driver : &@driver.DatabaseDriver
   priv clock : &Clock
   priv registry : ComputationRegistry
@@ -251,12 +278,13 @@ pub struct Controller {
 }
 
 ///|
-/// Constructs a new `Controller` bound to `schema`, `driver`, `clock`, and `registry`.
+/// Constructs a new `Controller` bound to `schema`, `driver`, `clock`, `registry`, and `config`.
 pub fn Controller::new(
   schema : @core.Schema,
   driver : &@driver.DatabaseDriver,
   clock~ : &Clock = ManualClock::new(),
   registry~ : ComputationRegistry = ComputationRegistry::new(),
+  config~ : ControllerConfig = ControllerConfig::default(),
 ) -> Controller {
   let storage = @storage.ERStorage::new(schema, driver.dialect())
   let derived_guard = DerivedFieldGuard::from_schema(schema)
@@ -264,6 +292,7 @@ pub fn Controller::new(
     schema,
     storage,
     derived_guard,
+    config,
     driver,
     clock,
     registry,
@@ -476,7 +505,6 @@ pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
   self.storage.setup(self.driver) catch {
     err => raise RuntimeError::Storage(err)
   }
-  setup_real_dictionary_table(self.driver)
   for hook in self.hooks {
     hook.on_setup(self.storage, self.driver)
   }
@@ -838,7 +866,24 @@ pub async fn Controller::dispatch(
   for hook in self.hooks {
     hook.after_commit(event_id, events)
   }
-  { event_id, interaction_name, mutations: events, }
+  let entity_retention : EntityRetentionHookOutcome? = if self.config.run_retention_after_dispatch {
+    let outcome = try {
+      let report = self.maintain_entity_retention()
+      EntityRetentionHookOutcome::Complete(report)
+    } catch {
+      err => {
+        let generic : Error = err
+        EntityRetentionHookOutcome::Failed(
+          error=err,
+          message=generic.to_string(),
+        )
+      }
+    }
+    Some(outcome)
+  } else {
+    None
+  }
+  { event_id, interaction_name, mutations: events, entity_retention, }
 }
 
 ///|
@@ -1077,5 +1122,39 @@ pub async fn Controller::get_global_value(
   self : Controller,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  get_global_value_with_driver(self.driver, key)
+  self.storage.get_global_value(self.driver, key) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Atomically increments a numeric record field or `_RealDictionary_` global key via `ERStorage`.
+pub async fn Controller::atomic_increment(
+  self : Controller,
+  target : @storage.AtomicTarget,
+  delta : @driver.SqlValue,
+) -> @driver.SqlValue raise RuntimeError {
+  self.storage.atomic_increment(self.driver, target, delta) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Atomically compares and sets a record field or `_RealDictionary_` global key via `ERStorage`.
+pub async fn Controller::atomic_compare_and_set(
+  self : Controller,
+  target : @storage.AtomicTarget,
+  expected : @driver.SqlValue,
+  next : @driver.SqlValue,
+  default_value~ : @driver.SqlValue? = None,
+) -> Bool raise RuntimeError {
+  self.storage.atomic_compare_and_set(
+    self.driver,
+    target,
+    expected,
+    next,
+    default_value~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
 }

@@ -135,8 +135,11 @@ pub struct Controller {
   schema : @core.Schema
   storage : @storage.ERStorage
   derived_guard : DerivedFieldGuard
+  config : ControllerConfig
   // private fields
 }
+pub async fn Controller::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+pub async fn Controller::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
 pub fn Controller::build_source_map(Self, strict? : Bool) -> ComputationSourceMap raise RuntimeError
 pub fn Controller::computation_count(Self) -> Int32
 pub async fn Controller::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
@@ -148,7 +151,8 @@ pub async fn Controller::find_one(Self, String, @storage.MatchExp, query? : @sto
 pub async fn Controller::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
-pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry) -> Self
+pub async fn Controller::maintain_entity_retention(Self, now_ms? : Int64?, entity_names? : Array[String]?, batch_size? : Int32?) -> RetentionReport raise RuntimeError
+pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig) -> Self
 pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit
 pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
 pub fn Controller::register_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
@@ -157,6 +161,14 @@ pub fn Controller::register_custom_computation_factory(Self, String, (String, Co
 pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
 pub async fn Controller::setup(Self) -> Unit raise RuntimeError
 pub async fn Controller::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ControllerConfig {
+  run_retention_after_dispatch : Bool
+  retention_batch_size : Int32
+}
+pub fn ControllerConfig::default() -> Self
+pub fn ControllerConfig::new(run_retention_after_dispatch? : Bool, retention_batch_size? : Int32) -> Self
 
 pub struct DerivedFieldGuard {
   // private fields
@@ -175,6 +187,13 @@ pub(all) struct DispatchResult {
   event_id : String
   interaction_name : String
   mutations : Array[@storage.RecordMutationEvent]
+  entity_retention : EntityRetentionHookOutcome?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EntityRetentionHookOutcome {
+  Complete(RetentionReport)
+  Failed(error~ : RuntimeError, message~ : String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -204,6 +223,18 @@ pub impl Clock for ManualClock
 #derive(Eq, @debug.Debug)
 pub(all) struct NodeId {
   index : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RetentionEntityReport {
+  entity_name : String
+  removed : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RetentionReport {
+  entities : Array[RetentionEntityReport]
+  removed : Int32
 }
 
 pub struct Scheduler {

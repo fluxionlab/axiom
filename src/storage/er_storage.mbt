@@ -379,6 +379,7 @@ pub async fn ERStorage::setup(
       None => ()
     }
   }
+  setup_real_dictionary_table(driver)
   match self.dialect {
     @driver.Dialect::Postgres => {
       let seq_ddl = "CREATE SEQUENCE IF NOT EXISTS " +
@@ -908,6 +909,7 @@ async fn ERStorage::find_with_query_fn(
   entity_name : String,
   match_exp : MatchExp,
   query : AttributeQuery,
+  limit~ : Int32? = None,
 ) -> Array[Record] raise StorageError {
   let mapping = self.require_entity(entity_name)
   let (visible_props, rel_queries) : (Array[String], Array[RelationQuery]) = match
@@ -959,7 +961,10 @@ async fn ERStorage::find_with_query_fn(
   }
 
   let (sql, params) = self.build_select_sql_for_props(
-    mapping, internal_select_props, match_exp,
+    mapping,
+    internal_select_props,
+    match_exp,
+    limit~,
   )
   let rows = run_query(sql, params) catch {
     err => raise lift_driver_or_storage_error(err)
@@ -987,12 +992,14 @@ pub async fn ERStorage::find_in_tx(
   entity_name : String,
   match_exp~ : MatchExp = MatchExp::All,
   query~ : AttributeQuery = AttributeQuery::All,
+  limit~ : Int32? = None,
 ) -> Array[Record] raise StorageError {
   self.find_with_query_fn(
     async fn(sql, params) { tx.query(sql, params) },
     entity_name,
     match_exp,
     query,
+    limit~,
   )
 }
 
@@ -1720,12 +1727,14 @@ pub async fn ERStorage::find(
   entity_name : String,
   match_exp~ : MatchExp = MatchExp::All,
   query~ : AttributeQuery = AttributeQuery::All,
+  limit~ : Int32? = None,
 ) -> Array[Record] raise StorageError {
   self.find_with_query_fn(
     async fn(sql, params) { driver.query(sql, params) },
     entity_name,
     match_exp,
     query,
+    limit~,
   )
 }
 

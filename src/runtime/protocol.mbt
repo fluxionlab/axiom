@@ -73,7 +73,9 @@ pub async fn ComputationContext::get_global_value(
   self : ComputationContext,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  get_global_value_in_tx(self.tx, key)
+  self.storage.get_global_value_in_tx(self.tx, key) catch {
+    err => raise RuntimeError::Storage(err)
+  }
 }
 
 ///|
