@@ -99,6 +99,22 @@ fn extract_json_path_from_text(
 }
 
 ///|
+/// Single authoritative mapping from schema-level relation endpoint ID paths
+/// (`source.id`, `target.id`, plus wrapped `link.`/`&.` aliases) to flat storage
+/// relation columns (`source_id`, `target_id`).
+fn relation_endpoint_storage_key(path : String) -> String? {
+  if path == "source.id" || path == "link.source.id" || path == "&.source.id" {
+    Some("source_id")
+  } else if path == "target.id" ||
+    path == "link.target.id" ||
+    path == "&.target.id" {
+    Some("target_id")
+  } else {
+    None
+  }
+}
+
+///|
 fn extract_field_from_record(
   rec : @storage.Record,
   path : String,
@@ -110,6 +126,14 @@ fn extract_field_from_record(
   }
   match rec.get(normalized) {
     Some(v) => return Some(v)
+    None => ()
+  }
+  match relation_endpoint_storage_key(normalized) {
+    Some(storage_key) =>
+      match rec.get(storage_key) {
+        Some(v) => return Some(v)
+        None => ()
+      }
     None => ()
   }
   if normalized.has_prefix("payload.") {
@@ -212,25 +236,6 @@ fn extract_ids_from_record_path(
   rec : @storage.Record,
   path : String,
 ) -> Array[String] {
-  if path == "source.id" {
-    match rec.get("source_id") {
-      Some(v) =>
-        match sql_value_to_id_string(v) {
-          Some(s) => return [s]
-          None => ()
-        }
-      None => ()
-    }
-  } else if path == "target.id" {
-    match rec.get("target_id") {
-      Some(v) =>
-        match sql_value_to_id_string(v) {
-          Some(s) => return [s]
-          None => ()
-        }
-      None => ()
-    }
-  }
   if path.has_prefix("payload.") {
     let rest = path[8:].to_owned()
     match rec.get("payload_json") {
@@ -608,23 +613,50 @@ fn eval_event_bool_exp(
     if key.has_prefix("old_record.") {
       let rest = key[11:].to_owned()
       return match event.old_record {
-        Some(rec) => extract_field_from_record(rec, rest)
+        Some(rec) =>
+          match extract_field_from_record(rec, rest) {
+            Some(v) => Some(v)
+            None =>
+              if rest == "id" && event.record_id.length() > 0 {
+                Some(@driver.SqlValue::Text(event.record_id))
+              } else {
+                None
+              }
+          }
         None => None
       }
     }
     if key.has_prefix("record.") {
       let rest = key[7:].to_owned()
       return match event.record {
-        Some(rec) => extract_field_from_record(rec, rest)
+        Some(rec) =>
+          match extract_field_from_record(rec, rest) {
+            Some(v) => Some(v)
+            None =>
+              if rest == "id" && event.record_id.length() > 0 {
+                Some(@driver.SqlValue::Text(event.record_id))
+              } else {
+                None
+              }
+          }
         None => None
       }
     }
-    match event.record {
+    let val = match event.record {
       Some(rec) => extract_field_from_record(rec, key)
       None =>
         match event.old_record {
           Some(old_rec) => extract_field_from_record(old_rec, key)
           None => None
+        }
+    }
+    match val {
+      Some(v) => Some(v)
+      None =>
+        if key == "id" && event.record_id.length() > 0 {
+          Some(@driver.SqlValue::Text(event.record_id))
+        } else {
+          None
         }
     }
   }

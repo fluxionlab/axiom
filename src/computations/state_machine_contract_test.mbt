@@ -2401,3 +2401,745 @@ async test "[Q04-C2-S1] StateMachine deterministic reference-model combination s
     verify_state_machine_reference_sweep(pg)
   })
 }
+
+///|
+/// Regression suite for `D-C14-01`:
+/// Verifies single authoritative relation-endpoint ID field resolution (`source.id`,
+/// `target.id`, `record.source.id`, `old_record.target.id`, and compound `And`/`Or`/`Not`)
+/// across `Relation` (JoinTable + InlineFK), `FilteredRelation`, and `MergedRelation`
+/// (`Create`, `Update`, `Delete` events) triggering `StateMachine` across all 4 scopes
+/// (`Property`, `Global`, `Entity`, `Relation`), with matching & non-matching controls.
+async fn verify_d_c14_01_relation_endpoint_trigger_match(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let special_child = "d14_child_special"
+  let other_child = "d14_child_other"
+  let special_parent = "d14_parent_special"
+  let other_parent = "d14_parent_other"
+
+  let parent = @core.Entity::new("D14Parent", properties=[
+    @core.Property::string("label", nullable=false),
+    // Property-scoped SM triggered by JoinTable Relation Create/Update/Delete matching target.id & source.id
+    @core.Property::string(
+      "jt_state",
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::StateMachine({
+          initial_state: "empty",
+          states: [
+            @core.StateNodeSpec::new("empty"),
+            @core.StateNodeSpec::new("linked_special"),
+            @core.StateNodeSpec::new("updated_special"),
+            @core.StateNodeSpec::new("unlinked_special"),
+          ],
+          transfers: [
+            @core.StateTransferSpec::new(
+              current="empty",
+              next="linked_special",
+              trigger_record="D14JtRel",
+              trigger_mutation=@core.MutationEventKind::Create,
+              target_id_path="source.id",
+              trigger_match=Some(
+                @core.BoolExp::And(
+                  @core.BoolExp::atom(
+                    "target.id",
+                    @core.MatchOp::Eq(Json::string(special_child)),
+                  ),
+                  @core.BoolExp::Not(
+                    @core.BoolExp::atom(
+                      "source.id",
+                      @core.MatchOp::Eq(Json::string("forbidden_parent")),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            @core.StateTransferSpec::new(
+              current="linked_special",
+              next="updated_special",
+              trigger_record="D14JtRel",
+              trigger_mutation=@core.MutationEventKind::Update,
+              trigger_keys=["tag"],
+              target_id_path="source.id",
+              trigger_match=Some(
+                @core.BoolExp::And(
+                  @core.BoolExp::atom(
+                    "target.id",
+                    @core.MatchOp::Eq(Json::string(special_child)),
+                  ),
+                  @core.BoolExp::atom(
+                    "tag",
+                    @core.MatchOp::Eq(Json::string("gold")),
+                  ),
+                ),
+              ),
+            ),
+            @core.StateTransferSpec::new(
+              current="updated_special",
+              next="unlinked_special",
+              trigger_record="D14JtRel",
+              trigger_mutation=@core.MutationEventKind::Delete,
+              target_id_path="source.id",
+              trigger_match=Some(
+                @core.BoolExp::atom(
+                  "target.id",
+                  @core.MatchOp::Eq(Json::string(special_child)),
+                ),
+              ),
+            ),
+          ],
+        }),
+      ),
+    ),
+    // Property-scoped SM triggered by FilteredRelation (over JoinTable) & InlineFK FilteredRelation
+    @core.Property::string(
+      "fr_state",
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::StateMachine({
+          initial_state: "idle",
+          states: [
+            @core.StateNodeSpec::new("idle"),
+            @core.StateNodeSpec::new("fr_hit"),
+            @core.StateNodeSpec::new("fr_gone"),
+          ],
+          transfers: [
+            @core.StateTransferSpec::new(
+              current="idle",
+              next="fr_hit",
+              trigger_record="D14ActiveJtRel",
+              trigger_mutation=@core.MutationEventKind::Create,
+              target_id_path="source.id",
+              trigger_match=Some(
+                @core.BoolExp::atom(
+                  "target.id",
+                  @core.MatchOp::Eq(Json::string(special_child)),
+                ),
+              ),
+            ),
+            @core.StateTransferSpec::new(
+              current="fr_hit",
+              next="fr_gone",
+              trigger_record="D14ActiveJtRel",
+              trigger_mutation=@core.MutationEventKind::Delete,
+              target_id_path="source.id",
+              trigger_match=Some(
+                @core.BoolExp::atom(
+                  "target.id",
+                  @core.MatchOp::Eq(Json::string(special_child)),
+                ),
+              ),
+            ),
+          ],
+        }),
+      ),
+    ),
+    // Property-scoped SM triggered by InlineFK Relation Create/Delete matching source.id & target.id
+    @core.Property::string(
+      "fk_state",
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::StateMachine({
+          initial_state: "detached",
+          states: [
+            @core.StateNodeSpec::new("detached"),
+            @core.StateNodeSpec::new("attached"),
+            @core.StateNodeSpec::new("released"),
+          ],
+          transfers: [
+            @core.StateTransferSpec::new(
+              current="detached",
+              next="attached",
+              trigger_record="D14ActiveFkRel",
+              trigger_mutation=@core.MutationEventKind::Create,
+              target_id_path="source.id",
+              trigger_match=Some(
+                @core.BoolExp::Or(
+                  @core.BoolExp::atom(
+                    "target.id",
+                    @core.MatchOp::Eq(Json::string(special_child)),
+                  ),
+                  @core.BoolExp::atom(
+                    "source.id",
+                    @core.MatchOp::Eq(Json::string("never_id")),
+                  ),
+                ),
+              ),
+            ),
+            @core.StateTransferSpec::new(
+              current="attached",
+              next="released",
+              trigger_record="D14ActiveFkRel",
+              trigger_mutation=@core.MutationEventKind::Delete,
+              target_id_path="source.id",
+              trigger_match=Some(
+                @core.BoolExp::atom(
+                  "target.id",
+                  @core.MatchOp::Eq(Json::string(special_child)),
+                ),
+              ),
+            ),
+          ],
+        }),
+      ),
+    ),
+  ])
+
+  let child = @core.Entity::new("D14Child", properties=[
+    @core.Property::string("code", nullable=false),
+    @core.Property::boolean("active", nullable=false),
+  ])
+
+  let jt_rel = @core.Relation::new(
+    name=Some("D14JtRel"),
+    source="D14Parent",
+    source_property="jt_children",
+    target="D14Child",
+    target_property="jt_parents",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::boolean("active", nullable=false),
+      @core.Property::string("tag", nullable=true),
+    ],
+  )
+  let active_jt_rel = @core.Relation::filtered(
+    name="D14ActiveJtRel",
+    base_relation="D14JtRel",
+    source="D14Parent",
+    source_property="active_jt_children",
+    target="D14Child",
+    target_property="active_jt_parents",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::atom(
+      "active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+
+  let fk_rel = @core.Relation::new(
+    name=Some("D14FkRel"),
+    source="D14Parent",
+    source_property="primary_child",
+    target="D14Child",
+    target_property="fk_parents",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let active_fk_rel = @core.Relation::filtered(
+    name="D14ActiveFkRel",
+    base_relation="D14FkRel",
+    source="D14Parent",
+    source_property="active_primary_child",
+    target="D14Child",
+    target_property="active_fk_parents",
+    cardinality=@core.Cardinality::ManyToOne,
+    match_exp=@core.BoolExp::atom(
+      "target.active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+
+  // MergedRelation inputs + merged relation triggering Global, Entity, and Relation SMs
+  let mr_in_a = @core.Relation::new(
+    name=Some("D14MrA"),
+    source="D14Parent",
+    source_property="mra_children",
+    target="D14Child",
+    target_property="mra_parents",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::string("kind", nullable=true)],
+  )
+  let mr_in_b = @core.Relation::new(
+    name=Some("D14MrB"),
+    source="D14Parent",
+    source_property="mrb_children",
+    target="D14Child",
+    target_property="mrb_parents",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::string("kind", nullable=true)],
+  )
+  let merged_rel = @core.Relation::merged(
+    name="D14MergedRel",
+    input_relations=["D14MrA", "D14MrB"],
+    source="D14Parent",
+    source_property="all_mr_children",
+    target="D14Child",
+    target_property="all_mr_parents",
+    cardinality=@core.Cardinality::ManyToMany,
+    common_properties=[@core.Property::string("kind", nullable=true)],
+  )
+
+  // Entity-scoped SM triggered by MergedRelation source.id + target.id
+  let audit_ent = @core.Entity::new(
+    "D14AuditEnt",
+    properties=[@core.Property::string("note", nullable=false)],
+    computation=Some(
+      @core.ComputationSpec::StateMachine({
+        initial_state: "none",
+        states: [
+          @core.StateNodeSpec::new("none"),
+          @core.StateNodeSpec::new(
+            "matched",
+            compute_value_name=Some("d14_ent_mut"),
+          ),
+        ],
+        transfers: [
+          @core.StateTransferSpec::new(
+            current="none",
+            next="matched",
+            trigger_record="D14MergedRel",
+            trigger_mutation=@core.MutationEventKind::Create,
+            target_id_path="id",
+            trigger_match=Some(
+              @core.BoolExp::And(
+                @core.BoolExp::atom(
+                  "source.id",
+                  @core.MatchOp::Eq(Json::string(special_parent)),
+                ),
+                @core.BoolExp::atom(
+                  "target.id",
+                  @core.MatchOp::Eq(Json::string(special_child)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      }),
+    ),
+  )
+
+  // Relation-scoped SM triggered by MergedRelation Delete matching source.id & target.id
+  let derived_rel = @core.Relation::new(
+    name=Some("D14DerivedRel"),
+    source="D14Parent",
+    source_property="derived_children",
+    target="D14Child",
+    target_property="derived_parents",
+    cardinality=@core.Cardinality::ManyToMany,
+    computation=Some(
+      @core.ComputationSpec::StateMachine({
+        initial_state: "clear",
+        states: [
+          @core.StateNodeSpec::new("clear"),
+          @core.StateNodeSpec::new(
+            "mirrored",
+            compute_value_name=Some("d14_rel_mut"),
+          ),
+        ],
+        transfers: [
+          @core.StateTransferSpec::new(
+            current="clear",
+            next="mirrored",
+            trigger_record="D14MergedRel",
+            trigger_mutation=@core.MutationEventKind::Delete,
+            target_id_path="id",
+            trigger_match=Some(
+              @core.BoolExp::And(
+                @core.BoolExp::atom(
+                  "source.id",
+                  @core.MatchOp::Eq(Json::string(special_parent)),
+                ),
+                @core.BoolExp::atom(
+                  "target.id",
+                  @core.MatchOp::Eq(Json::string(special_child)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      }),
+    ),
+  )
+
+  // Global-scoped SM triggered by MergedRelation source.id & target.id
+  let global_mr = @core.RealDictionary::new(
+    "d14_global_mr_state",
+    @core.ScalarType::String,
+    computation=Some(
+      @core.ComputationSpec::StateMachine({
+        initial_state: "g_init",
+        states: [
+          @core.StateNodeSpec::new("g_init"),
+          @core.StateNodeSpec::new("g_created"),
+          @core.StateNodeSpec::new("g_deleted"),
+        ],
+        transfers: [
+          @core.StateTransferSpec::new(
+            current="g_init",
+            next="g_created",
+            trigger_record="D14MergedRel",
+            trigger_mutation=@core.MutationEventKind::Create,
+            target_id_path="id",
+            trigger_match=Some(
+              @core.BoolExp::And(
+                @core.BoolExp::atom(
+                  "source.id",
+                  @core.MatchOp::Eq(Json::string(special_parent)),
+                ),
+                @core.BoolExp::atom(
+                  "target.id",
+                  @core.MatchOp::Eq(Json::string(special_child)),
+                ),
+              ),
+            ),
+          ),
+          @core.StateTransferSpec::new(
+            current="g_created",
+            next="g_deleted",
+            trigger_record="D14MergedRel",
+            trigger_mutation=@core.MutationEventKind::Delete,
+            target_id_path="id",
+            trigger_match=Some(
+              @core.BoolExp::atom(
+                "target.id",
+                @core.MatchOp::Eq(Json::string(special_child)),
+              ),
+            ),
+          ),
+        ],
+      }),
+    ),
+  )
+
+  let schema = @core.Schema::new(
+    entities=[parent, child, audit_ent],
+    relations=[
+      jt_rel, active_jt_rel, fk_rel, active_fk_rel, mr_in_a, mr_in_b, merged_rel,
+      derived_rel,
+    ],
+    dictionaries=[global_mr],
+  )
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_state_mutation("d14_ent_mut", async fn(
+    ctx,
+    _prev,
+    _next,
+    _ev,
+  ) raise @runtime.RuntimeError {
+    let emitted : Array[@storage.RecordMutationEvent] = []
+    let _ = ctx.storage.create_in_tx(
+      ctx.tx,
+      "D14AuditEnt",
+      Map([("note", @driver.SqlValue::Text("matched_pair"))]),
+      emitted,
+    ) catch {
+      err => raise @runtime.RuntimeError::Storage(err)
+    }
+    emitted
+  })
+  callbacks.register_state_mutation("d14_rel_mut", async fn(
+    ctx,
+    _prev,
+    _next,
+    _ev,
+  ) raise @runtime.RuntimeError {
+    let emitted : Array[@storage.RecordMutationEvent] = []
+    let _ = ctx.storage.create_relation_in_tx(
+      ctx.tx,
+      "D14DerivedRel",
+      special_parent,
+      special_child,
+      emitted,
+    ) catch {
+      err => raise @runtime.RuntimeError::Storage(err)
+    }
+    emitted
+  })
+
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let _ = @computations.register_builtin_computations_on_controller(
+    ctrl,
+    callbacks=Some(callbacks),
+  )
+  ctrl.setup()
+
+  let _ = ctrl.create_fact(
+    "D14Parent",
+    Map([
+      ("id", @driver.SqlValue::Text(special_parent)),
+      ("label", @driver.SqlValue::Text("sp")),
+    ]),
+  )
+  let _ = ctrl.create_fact(
+    "D14Parent",
+    Map([
+      ("id", @driver.SqlValue::Text(other_parent)),
+      ("label", @driver.SqlValue::Text("op")),
+    ]),
+  )
+  let _ = ctrl.create_fact(
+    "D14Child",
+    Map([
+      ("id", @driver.SqlValue::Text(special_child)),
+      ("code", @driver.SqlValue::Text("SC")),
+      ("active", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let _ = ctrl.create_fact(
+    "D14Child",
+    Map([
+      ("id", @driver.SqlValue::Text(other_child)),
+      ("code", @driver.SqlValue::Text("OC")),
+      ("active", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+
+  // 1. Negative control on JoinTable + FilteredRelation: link to other_child must NOT trigger!
+  let _ = ctrl.create_relation(
+    "D14JtRel",
+    special_parent,
+    other_child,
+    properties=Map([
+      ("active", @driver.SqlValue::Bool(true)),
+      ("tag", @driver.SqlValue::Text("gold")),
+    ]),
+  )
+  let sp1 = ctrl
+    .find_one(
+      "D14Parent",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(special_parent)),
+    )
+    .unwrap()
+  assert_eq(sp1.get("jt_state"), Some(@driver.SqlValue::Text("empty")))
+  assert_eq(sp1.get("fr_state"), Some(@driver.SqlValue::Text("idle")))
+
+  // 2. Positive JoinTable + FilteredRelation Create matching target.id == special_child
+  let jt_link = ctrl.create_relation(
+    "D14JtRel",
+    special_parent,
+    special_child,
+    properties=Map([
+      ("active", @driver.SqlValue::Bool(true)),
+      ("tag", @driver.SqlValue::Text("silver")),
+    ]),
+  )
+  let jt_link_id = jt_link.id().unwrap()
+  let sp2 = ctrl
+    .find_one(
+      "D14Parent",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(special_parent)),
+    )
+    .unwrap()
+  assert_eq(sp2.get("jt_state"), Some(@driver.SqlValue::Text("linked_special")))
+  assert_eq(sp2.get("fr_state"), Some(@driver.SqlValue::Text("fr_hit")))
+
+  // 3. JoinTable Update matching target.id == special_child & tag == "gold"
+  let _ = ctrl.update_relation(
+    "D14JtRel",
+    jt_link_id,
+    Map([("tag", @driver.SqlValue::Text("gold"))]),
+  )
+  let sp3 = ctrl
+    .find_one(
+      "D14Parent",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(special_parent)),
+    )
+    .unwrap()
+  assert_eq(
+    sp3.get("jt_state"),
+    Some(@driver.SqlValue::Text("updated_special")),
+  )
+
+  // 4. JoinTable Delete matching target.id == special_child (also fires FilteredRelation Delete)
+  let _ = ctrl.delete_relation("D14JtRel", special_parent, special_child)
+  let sp4 = ctrl
+    .find_one(
+      "D14Parent",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(special_parent)),
+    )
+    .unwrap()
+  assert_eq(
+    sp4.get("jt_state"),
+    Some(@driver.SqlValue::Text("unlinked_special")),
+  )
+  assert_eq(sp4.get("fr_state"), Some(@driver.SqlValue::Text("fr_gone")))
+
+  // 5. InlineFK FilteredRelation Create/Delete negative + positive controls
+  let _ = ctrl.create_relation("D14FkRel", other_parent, other_child)
+  let op1 = ctrl
+    .find_one(
+      "D14Parent",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(other_parent)),
+    )
+    .unwrap()
+  assert_eq(op1.get("fk_state"), Some(@driver.SqlValue::Text("detached")))
+
+  let _ = ctrl.create_relation("D14FkRel", special_parent, special_child)
+  let sp5 = ctrl
+    .find_one(
+      "D14Parent",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(special_parent)),
+    )
+    .unwrap()
+  assert_eq(sp5.get("fk_state"), Some(@driver.SqlValue::Text("attached")))
+
+  let _ = ctrl.delete_relation("D14FkRel", special_parent, special_child)
+  let sp6 = ctrl
+    .find_one(
+      "D14Parent",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(special_parent)),
+    )
+    .unwrap()
+  assert_eq(sp6.get("fk_state"), Some(@driver.SqlValue::Text("released")))
+
+  // 6. MergedRelation Create/Delete triggering Global, Entity, and Relation SMs
+  // Negative control: wrong parent -> none of Global/Entity/Relation SMs fire
+  let _ = ctrl.create_relation(
+    "D14MrA",
+    other_parent,
+    special_child,
+    properties=Map([("kind", @driver.SqlValue::Text("a"))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d14_global_mr_state"),
+    Some(@driver.SqlValue::Text("g_init")),
+  )
+  assert_eq(ctrl.find_records("D14AuditEnt").length(), 0)
+
+  // Positive control: special_parent -> special_child on D14MrB (MergedRelation D14MergedRel)
+  let _ = ctrl.create_relation(
+    "D14MrB",
+    special_parent,
+    special_child,
+    properties=Map([("kind", @driver.SqlValue::Text("b"))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d14_global_mr_state"),
+    Some(@driver.SqlValue::Text("g_created")),
+  )
+  let audits = ctrl.find_records("D14AuditEnt")
+  assert_eq(audits.length(), 1)
+  assert_eq(audits[0].get("note"), Some(@driver.SqlValue::Text("matched_pair")))
+  assert_eq(ctrl.find_relations("D14DerivedRel").length(), 0)
+
+  // Delete MergedRelation link -> triggers Global & Relation SMs
+  let _ = ctrl.delete_relation("D14MrB", special_parent, special_child)
+  assert_eq(
+    ctrl.get_global_value("d14_global_mr_state"),
+    Some(@driver.SqlValue::Text("g_deleted")),
+  )
+  let drels = ctrl.find_relations("D14DerivedRel")
+  assert_eq(drels.length(), 1)
+  assert_eq(
+    drels[0].get("source_id"),
+    Some(@driver.SqlValue::Text(special_parent)),
+  )
+  assert_eq(
+    drels[0].get("target_id"),
+    Some(@driver.SqlValue::Text(special_child)),
+  )
+
+  // 7. Direct unit check of `record.source.id` & `old_record.target.id` through
+  //    StateMachineHandle::new (`eval_event_bool_exp` + `extract_ids_from_record_path`).
+  let direct_sm = @computations.StateMachineHandle::new(
+    "direct_rel_prefix_sm",
+    @runtime.ComputationTarget::Property(
+      entity="D14Parent",
+      property="jt_state",
+    ),
+    {
+      initial_state: "s0",
+      states: [@core.StateNodeSpec::new("s0"), @core.StateNodeSpec::new("s1")],
+      transfers: [
+        @core.StateTransferSpec::new(
+          current="s0",
+          next="s1",
+          trigger_record="D14JtRel",
+          trigger_mutation=@core.MutationEventKind::Update,
+          target_id_path="record.source.id",
+          trigger_match=Some(
+            @core.BoolExp::And(
+              @core.BoolExp::atom(
+                "record.source.id",
+                @core.MatchOp::Eq(Json::string(special_parent)),
+              ),
+              @core.BoolExp::atom(
+                "old_record.target.id",
+                @core.MatchOp::Eq(Json::string(special_child)),
+              ),
+            ),
+          ),
+        ),
+      ],
+    },
+  )
+  let synthetic_ev = @storage.RecordMutationEvent::new(
+    kind=@core.MutationEventKind::Update,
+    record_name="D14JtRel",
+    record_id="syn_1",
+    record=Some(
+      @storage.Record::new(
+        fields=Map([
+          ("id", @driver.SqlValue::Text("syn_1")),
+          ("source_id", @driver.SqlValue::Text(special_parent)),
+          ("target_id", @driver.SqlValue::Text(other_child)),
+        ]),
+      ),
+    ),
+    old_record=Some(
+      @storage.Record::new(
+        fields=Map([
+          ("id", @driver.SqlValue::Text("syn_1")),
+          ("source_id", @driver.SqlValue::Text(special_parent)),
+          ("target_id", @driver.SqlValue::Text(special_child)),
+        ]),
+      ),
+    ),
+    changed_keys=["target_id"],
+  )
+  let non_matching_ev = @storage.RecordMutationEvent::new(
+    kind=@core.MutationEventKind::Update,
+    record_name="D14JtRel",
+    record_id="syn_2",
+    record=Some(
+      @storage.Record::new(
+        fields=Map([
+          ("id", @driver.SqlValue::Text("syn_2")),
+          ("source_id", @driver.SqlValue::Text(special_parent)),
+          ("target_id", @driver.SqlValue::Text(other_child)),
+        ]),
+      ),
+    ),
+    old_record=Some(
+      @storage.Record::new(
+        fields=Map([
+          ("id", @driver.SqlValue::Text("syn_2")),
+          ("source_id", @driver.SqlValue::Text(special_parent)),
+          ("target_id", @driver.SqlValue::Text(other_child)),
+        ]),
+      ),
+    ),
+    changed_keys=["target_id"],
+  )
+  let (resolved_match, resolved_miss) = @driver.with_transaction(driver, async fn(
+    tx,
+  ) {
+    let ctx : @runtime.ComputationContext = {
+      storage: ctrl.storage,
+      tx,
+      now_ms: 0L,
+    }
+    let m = @runtime.ComputationHandle::resolve_target_ids(
+      direct_sm, ctx, synthetic_ev,
+    )
+    let nm = @runtime.ComputationHandle::resolve_target_ids(
+      direct_sm, ctx, non_matching_ev,
+    )
+    (m, nm)
+  })
+  assert_eq(resolved_match, [special_parent])
+  assert_eq(resolved_miss, [])
+}
+
+///|
+async test "[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on SQLite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_d_c14_01_relation_endpoint_trigger_match(db)
+  db.close()
+}
+
+///|
+async test "[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c2_s1_d_c14_01", async fn(pg) {
+    verify_d_c14_01_relation_endpoint_trigger_match(pg)
+  })
+}

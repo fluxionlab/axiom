@@ -2560,3 +2560,1394 @@ async test "[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-mo
     verify_scoped_sequence_and_custom_reference_sweep(pg)
   })
 }
+
+///|
+/// Regression suite for `D-C14-02`:
+/// Verifies single authoritative `spec.use_last_value` clamping across BOTH `DataBased`
+/// (`compute_incremental`) and `EventBased` (`apply_event`) `Custom` computations on
+/// `Global`, `Property` (Entity & Relation hosts), `Entity`, and `Relation` scopes.
+async fn verify_d_c14_02_custom_use_last_value_clamp(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let seen_ev_global_false : Array[@driver.SqlValue?] = []
+  let seen_ev_global_true : Array[@driver.SqlValue?] = []
+  let seen_ev_prop_false : Array[@driver.SqlValue?] = []
+  let seen_ev_prop_true : Array[@driver.SqlValue?] = []
+  let seen_ev_rel_prop_false : Array[@driver.SqlValue?] = []
+  let seen_ev_rel_prop_true : Array[@driver.SqlValue?] = []
+  let seen_ev_ent_false : Array[@driver.SqlValue?] = []
+  let seen_ev_rel_false : Array[@driver.SqlValue?] = []
+  let seen_data_global_false : Array[@driver.SqlValue?] = []
+  let seen_data_global_true : Array[@driver.SqlValue?] = []
+  let seen_data_prop_false : Array[@driver.SqlValue?] = []
+  let seen_data_prop_true : Array[@driver.SqlValue?] = []
+
+  let item = @core.Entity::new("D14CItem", properties=[
+    @core.Property::int("val", nullable=false),
+    @core.Property::int(
+      "ev_no_last",
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::Custom({
+          name: "d14_ev_prop_false",
+          data_deps: [],
+          event_deps: [
+            @core.EventDepSpec::new(
+              "upd_val",
+              "D14CItem",
+              mutation_type=@core.MutationEventKind::Update,
+              keys=["val"],
+            ),
+          ],
+          attribute_query: [],
+          use_last_value: false,
+          async_config: None,
+          config: None,
+        }),
+      ),
+    ),
+    @core.Property::int(
+      "ev_with_last",
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::Custom({
+          name: "d14_ev_prop_true",
+          data_deps: [],
+          event_deps: [
+            @core.EventDepSpec::new(
+              "upd_val",
+              "D14CItem",
+              mutation_type=@core.MutationEventKind::Update,
+              keys=["val"],
+            ),
+          ],
+          attribute_query: [],
+          use_last_value: true,
+          async_config: None,
+          config: None,
+        }),
+      ),
+    ),
+    @core.Property::int(
+      "data_no_last",
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::Custom({
+          name: "d14_data_prop_false",
+          data_deps: [
+            @core.DataDepSpec::new(
+              "val",
+              @core.DataDepKind::PropertyDep(property_path="val"),
+            ),
+          ],
+          event_deps: [],
+          attribute_query: ["val"],
+          use_last_value: false,
+          async_config: None,
+          config: None,
+        }),
+      ),
+    ),
+    @core.Property::int(
+      "data_with_last",
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::Custom({
+          name: "d14_data_prop_true",
+          data_deps: [
+            @core.DataDepSpec::new(
+              "val",
+              @core.DataDepKind::PropertyDep(property_path="val"),
+            ),
+          ],
+          event_deps: [],
+          attribute_query: ["val"],
+          use_last_value: true,
+          async_config: None,
+          config: None,
+        }),
+      ),
+    ),
+  ])
+
+  let tag = @core.Entity::new("D14CTag", properties=[
+    @core.Property::string("label", nullable=false),
+  ])
+
+  let link = @core.Relation::new(
+    name=Some("D14CLink"),
+    source="D14CItem",
+    source_property="tags",
+    target="D14CTag",
+    target_property="items",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::int("weight", nullable=false),
+      @core.Property::int(
+        "rel_ev_no_last",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::Custom({
+            name: "d14_ev_rel_prop_false",
+            data_deps: [],
+            event_deps: [
+              @core.EventDepSpec::new(
+                "upd_weight",
+                "D14CLink",
+                mutation_type=@core.MutationEventKind::Update,
+                keys=["weight"],
+              ),
+            ],
+            attribute_query: [],
+            use_last_value: false,
+            async_config: None,
+            config: None,
+          }),
+        ),
+      ),
+      @core.Property::int(
+        "rel_ev_with_last",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::Custom({
+            name: "d14_ev_rel_prop_true",
+            data_deps: [],
+            event_deps: [
+              @core.EventDepSpec::new(
+                "upd_weight",
+                "D14CLink",
+                mutation_type=@core.MutationEventKind::Update,
+                keys=["weight"],
+              ),
+            ],
+            attribute_query: [],
+            use_last_value: true,
+            async_config: None,
+            config: None,
+          }),
+        ),
+      ),
+    ],
+  )
+
+  let ev_ent = @core.Entity::new(
+    "D14CEvEnt",
+    properties=[@core.Property::string("msg", nullable=false)],
+    computation=Some(
+      @core.ComputationSpec::Custom({
+        name: "d14_ev_ent_false",
+        data_deps: [],
+        event_deps: [
+          @core.EventDepSpec::new(
+            "upd_val",
+            "D14CItem",
+            mutation_type=@core.MutationEventKind::Update,
+            keys=["val"],
+          ),
+        ],
+        attribute_query: [],
+        use_last_value: false,
+        async_config: None,
+        config: None,
+      }),
+    ),
+  )
+
+  let ev_rel = @core.Relation::new(
+    name=Some("D14CEvRel"),
+    source="D14CItem",
+    source_property="ev_tags",
+    target="D14CTag",
+    target_property="ev_items",
+    cardinality=@core.Cardinality::ManyToMany,
+    computation=Some(
+      @core.ComputationSpec::Custom({
+        name: "d14_ev_rel_false",
+        data_deps: [],
+        event_deps: [
+          @core.EventDepSpec::new(
+            "upd_weight",
+            "D14CLink",
+            mutation_type=@core.MutationEventKind::Update,
+            keys=["weight"],
+          ),
+        ],
+        attribute_query: [],
+        use_last_value: false,
+        async_config: None,
+        config: None,
+      }),
+    ),
+  )
+
+  let g_ev_false = @core.RealDictionary::new(
+    "d14_g_ev_false",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Custom({
+        name: "d14_ev_global_false",
+        data_deps: [],
+        event_deps: [
+          @core.EventDepSpec::new(
+            "upd_val",
+            "D14CItem",
+            mutation_type=@core.MutationEventKind::Update,
+            keys=["val"],
+          ),
+        ],
+        attribute_query: [],
+        use_last_value: false,
+        async_config: None,
+        config: None,
+      }),
+    ),
+  )
+  let g_ev_true = @core.RealDictionary::new(
+    "d14_g_ev_true",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Custom({
+        name: "d14_ev_global_true",
+        data_deps: [],
+        event_deps: [
+          @core.EventDepSpec::new(
+            "upd_val",
+            "D14CItem",
+            mutation_type=@core.MutationEventKind::Update,
+            keys=["val"],
+          ),
+        ],
+        attribute_query: [],
+        use_last_value: true,
+        async_config: None,
+        config: None,
+      }),
+    ),
+  )
+  let g_data_false = @core.RealDictionary::new(
+    "d14_g_data_false",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Custom({
+        name: "d14_data_global_false",
+        data_deps: [
+          @core.DataDepSpec::new(
+            "items",
+            @core.DataDepKind::RecordDep(
+              record_name="D14CItem",
+              attribute_query=["val"],
+              match_exp=None,
+            ),
+          ),
+        ],
+        event_deps: [],
+        attribute_query: [],
+        use_last_value: false,
+        async_config: None,
+        config: None,
+      }),
+    ),
+  )
+  let g_data_true = @core.RealDictionary::new(
+    "d14_g_data_true",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Custom({
+        name: "d14_data_global_true",
+        data_deps: [
+          @core.DataDepSpec::new(
+            "items",
+            @core.DataDepKind::RecordDep(
+              record_name="D14CItem",
+              attribute_query=["val"],
+              match_exp=None,
+            ),
+          ),
+        ],
+        event_deps: [],
+        attribute_query: [],
+        use_last_value: true,
+        async_config: None,
+        config: None,
+      }),
+    ),
+  )
+
+  let schema = @core.Schema::new(
+    entities=[item, tag, ev_ent],
+    relations=[link, ev_rel],
+    dictionaries=[g_ev_false, g_ev_true, g_data_false, g_data_true],
+  )
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_custom_handlers(
+    "d14_ev_global_false",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(77L))
+      }),
+      apply_event=Some(fn(_ctx, _ev, _hid, cur) {
+        seen_ev_global_false.push(cur)
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(88L))
+      }),
+    ),
+  )
+  callbacks.register_custom_handlers(
+    "d14_ev_global_true",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(77L))
+      }),
+      apply_event=Some(fn(_ctx, _ev, _hid, cur) {
+        seen_ev_global_true.push(cur)
+        let next = match cur {
+          Some(@driver.SqlValue::Int(n)) => n + 10L
+          _ => 1L
+        }
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(next))
+      }),
+    ),
+  )
+  callbacks.register_custom_handlers(
+    "d14_ev_prop_false",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(42L))
+      }),
+      apply_event=Some(fn(_ctx, _ev, _hid, cur) {
+        seen_ev_prop_false.push(cur)
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(43L))
+      }),
+    ),
+  )
+  callbacks.register_custom_handlers(
+    "d14_ev_prop_true",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(42L))
+      }),
+      apply_event=Some(fn(_ctx, _ev, _hid, cur) {
+        seen_ev_prop_true.push(cur)
+        let next = match cur {
+          Some(@driver.SqlValue::Int(n)) => n + 5L
+          _ => 0L
+        }
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(next))
+      }),
+    ),
+  )
+  callbacks.register_custom_handlers(
+    "d14_ev_rel_prop_false",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(55L))
+      }),
+      apply_event=Some(fn(_ctx, _ev, _hid, cur) {
+        seen_ev_rel_prop_false.push(cur)
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(56L))
+      }),
+    ),
+  )
+  callbacks.register_custom_handlers(
+    "d14_ev_rel_prop_true",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(55L))
+      }),
+      apply_event=Some(fn(_ctx, _ev, _hid, cur) {
+        seen_ev_rel_prop_true.push(cur)
+        let next = match cur {
+          Some(@driver.SqlValue::Int(n)) => n + 3L
+          _ => 0L
+        }
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(next))
+      }),
+    ),
+  )
+  callbacks.register_custom_handlers(
+    "d14_ev_ent_false",
+    @computations.CustomComputationHandlers::new(
+      apply_event=Some(async fn(
+        ctx,
+        _ev,
+        _hid,
+        cur,
+      ) raise @runtime.RuntimeError {
+        seen_ev_ent_false.push(cur)
+        let emitted : Array[@storage.RecordMutationEvent] = []
+        let _ = ctx.storage.create_in_tx(
+          ctx.tx,
+          "D14CEvEnt",
+          Map([("msg", @driver.SqlValue::Text("ok"))]),
+          emitted,
+        ) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
+        @runtime.ComputationOutput::Mutations(emitted)
+      }),
+    ),
+  )
+  callbacks.register_custom_handlers(
+    "d14_ev_rel_false",
+    @computations.CustomComputationHandlers::new(
+      apply_event=Some(async fn(
+        ctx,
+        ev,
+        _hid,
+        cur,
+      ) raise @runtime.RuntimeError {
+        seen_ev_rel_false.push(cur)
+        let sid = match ev.record {
+          Some(r) =>
+            match r.get("source_id") {
+              Some(@driver.SqlValue::Text(s)) => s
+              _ => ""
+            }
+          None => ""
+        }
+        let tid = match ev.record {
+          Some(r) =>
+            match r.get("target_id") {
+              Some(@driver.SqlValue::Text(s)) => s
+              _ => ""
+            }
+          None => ""
+        }
+        if sid.length() > 0 && tid.length() > 0 {
+          let emitted : Array[@storage.RecordMutationEvent] = []
+          let _ = ctx.storage.create_relation_in_tx(
+            ctx.tx,
+            "D14CEvRel",
+            sid,
+            tid,
+            emitted,
+          ) catch {
+            err => raise @runtime.RuntimeError::Storage(err)
+          }
+          @runtime.ComputationOutput::Mutations(emitted)
+        } else {
+          @runtime.ComputationOutput::Skip
+        }
+      }),
+    ),
+  )
+  callbacks.register_custom_handlers(
+    "d14_data_prop_false",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(11L))
+      }),
+      plan_incremental=Some(fn(_ev) {
+        // Deliberately request needs_last_value=true to verify authoritative spec clamp!
+        @runtime.IncrementalPlan::Incremental(["val"], true)
+      }),
+      compute_incremental=Some(fn(_ctx, _ev, _hid, last, _deps) {
+        seen_data_prop_false.push(last)
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(12L))
+      }),
+    ),
+  )
+  callbacks.register_custom_handlers(
+    "d14_data_prop_true",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(11L))
+      }),
+      compute_incremental=Some(fn(_ctx, _ev, _hid, last, _deps) {
+        seen_data_prop_true.push(last)
+        let next = match last {
+          Some(@driver.SqlValue::Int(n)) => n + 1L
+          _ => 0L
+        }
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(next))
+      }),
+    ),
+  )
+  callbacks.register_custom_handlers(
+    "d14_data_global_false",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(91L))
+      }),
+      plan_incremental=Some(fn(ev) {
+        if ev.kind == @core.MutationEventKind::Create ||
+          ev.changed_keys.contains("val") {
+          @runtime.IncrementalPlan::Incremental(["items"], true)
+        } else {
+          @runtime.IncrementalPlan::Skip("unrelated derived property update")
+        }
+      }),
+      compute_incremental=Some(fn(_ctx, _ev, _hid, last, _deps) {
+        seen_data_global_false.push(last)
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(92L))
+      }),
+    ),
+  )
+  callbacks.register_custom_handlers(
+    "d14_data_global_true",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(91L))
+      }),
+      compute_incremental=Some(fn(_ctx, _ev, _hid, last, _deps) {
+        seen_data_global_true.push(last)
+        let next = match last {
+          Some(@driver.SqlValue::Int(n)) => n + 1L
+          _ => 0L
+        }
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(next))
+      }),
+    ),
+  )
+
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let _ = @computations.register_builtin_computations_on_controller(
+    ctrl,
+    callbacks=Some(callbacks),
+  )
+  ctrl.setup()
+
+  let it = ctrl.create_fact(
+    "D14CItem",
+    Map([("val", @driver.SqlValue::Int(1L))]),
+  )
+  let it_id = it.id().unwrap()
+  let tg = ctrl.create_fact(
+    "D14CTag",
+    Map([("label", @driver.SqlValue::Text("t1"))]),
+  )
+  let tg_id = tg.id().unwrap()
+  let lk = ctrl.create_relation(
+    "D14CLink",
+    it_id,
+    tg_id,
+    properties=Map([("weight", @driver.SqlValue::Int(5L))]),
+  )
+  let lk_id = lk.id().unwrap()
+
+  // Update item twice -> EventBased & DataBased handlers fire with persisted values in DB
+  let _ = ctrl.update_fact(
+    "D14CItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it_id)),
+    Map([("val", @driver.SqlValue::Int(2L))]),
+  )
+  let _ = ctrl.update_fact(
+    "D14CItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it_id)),
+    Map([("val", @driver.SqlValue::Int(3L))]),
+  )
+  // Update relation weight -> Relation Property + Relation-scope EventBased handlers fire
+  let _ = ctrl.update_relation(
+    "D14CLink",
+    lk_id,
+    Map([("weight", @driver.SqlValue::Int(9L))]),
+  )
+
+  // EventBased Global: false MUST receive None every time; true receives persisted 77 -> 87
+  assert_eq(seen_ev_global_false, [None, None])
+  assert_eq(seen_ev_global_true, [
+    Some(@driver.SqlValue::Int(77L)),
+    Some(@driver.SqlValue::Int(87L)),
+  ])
+  // EventBased Entity Property: false receives None every time; true receives 42 -> 47
+  assert_eq(seen_ev_prop_false, [None, None])
+  assert_eq(seen_ev_prop_true, [
+    Some(@driver.SqlValue::Int(42L)),
+    Some(@driver.SqlValue::Int(47L)),
+  ])
+  // EventBased Relation Property: false receives None; true receives 55
+  assert_eq(seen_ev_rel_prop_false, [None])
+  assert_eq(seen_ev_rel_prop_true, [Some(@driver.SqlValue::Int(55L))])
+  // EventBased Entity & Relation scopes: false receives None
+  assert_eq(seen_ev_ent_false, [None, None])
+  assert_eq(seen_ev_rel_false, [None])
+  assert_eq(ctrl.find_records("D14CEvEnt").length(), 2)
+  assert_eq(ctrl.find_relations("D14CEvRel").length(), 1)
+  // DataBased Property & Global parity: false MUST receive None despite plan requesting true!
+  assert_eq(seen_data_prop_false, [None, None])
+  assert_eq(seen_data_prop_true, [
+    Some(@driver.SqlValue::Int(11L)),
+    Some(@driver.SqlValue::Int(12L)),
+  ])
+  assert_eq(seen_data_global_false, [None, None, None])
+  assert_eq(seen_data_global_true, [
+    Some(@driver.SqlValue::Int(91L)),
+    Some(@driver.SqlValue::Int(92L)),
+    Some(@driver.SqlValue::Int(93L)),
+  ])
+  // Direct handle call verification for CustomHandle::apply_event with synthetic non-None current_value
+  let direct_handle = @computations.CustomHandle::new(
+    "direct_ev_clamp",
+    @runtime.ComputationTarget::Global("d14_g_ev_false"),
+    {
+      name: "d14_ev_global_false",
+      data_deps: [],
+      event_deps: [
+        @core.EventDepSpec::new(
+          "upd_item",
+          "D14CItem",
+          mutation_type=@core.MutationEventKind::Update,
+        ),
+      ],
+      attribute_query: [],
+      use_last_value: false,
+      async_config: None,
+      config: None,
+    },
+    callbacks=Some(callbacks),
+  )
+  let _ = @driver.with_transaction(driver, async fn(tx) {
+    let ctx : @runtime.ComputationContext = {
+      storage: ctrl.storage,
+      tx,
+      now_ms: 0L,
+    }
+    let ev = @storage.RecordMutationEvent::new(
+      kind=@core.MutationEventKind::Update,
+      record_name="D14CItem",
+      record_id=it_id,
+      record=None,
+      old_record=None,
+      changed_keys=["val"],
+    )
+    @runtime.ComputationHandle::apply_event(
+      direct_handle,
+      ctx,
+      ev,
+      None,
+      Some(@driver.SqlValue::Int(999L)),
+    )
+  })
+  assert_eq(seen_ev_global_false, [None, None, None])
+}
+
+///|
+async test "[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on SQLite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_d_c14_02_custom_use_last_value_clamp(db)
+  db.close()
+}
+
+///|
+async test "[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c2_q2_d_c14_02", async fn(pg) {
+    verify_d_c14_02_custom_use_last_value_clamp(pg)
+  })
+}
+
+///|
+/// Regression suite for `D-C14-03`:
+/// Verifies complete view `ScopedSequence` allocation state model (actual allocated value
+/// + physical deletion lifecycle termination) across BOTH `FilteredEntity` (Int & Float)
+/// and `FilteredRelation` (JoinTable), including:
+/// 1. Legitimate leave -> unmodified re-entry preserves allocated value without burning counter;
+/// 2. Leave -> tamper outside view -> re-entry is REJECTED & rolled back (`allow_manual_value=false`);
+/// 3. Physical delete (both while inside view AND while outside view) -> same-ID recreate with
+///    illegal manual value (both != old value AND == exact old allocated value!) is REJECTED & rolled back;
+/// 4. Rollback of a physical delete transaction preserves the allocation marker atomically;
+/// 5. Single-transaction physical delete + same-ID recreate (manual rejected; empty freshly allocated
+///    and subsequently protected on leave/re-entry & tamper);
+/// 6. Sibling derived properties + Global summation mirror feedback on BOTH base and view entities/relations
+///    compile cleanly with ZERO false `CyclicComputationDependency` cycles;
+/// 7. `allow_manual_value=true` control allows valid finite numeric tamper on re-entry without burning
+///    counter and rejects non-numeric tamper.
+async fn verify_d_c14_03_view_scoped_sequence_lifecycle(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let base_item = @core.Entity::new("D14VItem", properties=[
+    @core.Property::string("tenant", nullable=false),
+    @core.Property::boolean("active", nullable=false),
+    @core.Property::int("vseq", nullable=true),
+    @core.Property::float("fseq", nullable=true),
+    @core.Property::int("mseq", nullable=true),
+    // Sibling derived mirror on BASE entity reading Global sum over FilteredEntity.vseq
+    @core.Property::float(
+      "base_mirror_sum",
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::Custom({
+          name: "d14_v_base_mirror",
+          data_deps: [
+            @core.DataDepSpec::new(
+              "vsum",
+              @core.DataDepKind::DictionaryDep(dictionary_name="d14_vseq_sum"),
+            ),
+          ],
+          event_deps: [],
+          attribute_query: [],
+          use_last_value: false,
+          async_config: None,
+          config: None,
+        }),
+      ),
+    ),
+  ])
+  let active_item = @core.Entity::filtered(
+    "D14ActiveItem",
+    base_entity="D14VItem",
+    match_exp=@core.BoolExp::atom(
+      "active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+    properties=[
+      @core.Property::int(
+        "vseq",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::ScopedSequence({
+            name: "d14_active_item_vseq",
+            scope: [
+              @core.ScopedSequenceScopeItem::ScalarScope(
+                name="tenant",
+                path="tenant",
+                scalar_type=@core.ScalarType::String,
+              ),
+            ],
+            initial_value: 1L,
+            step: 1L,
+            allow_manual_value: false,
+            match_exp: None,
+            initialize_from: None,
+          }),
+        ),
+      ),
+      @core.Property::float(
+        "fseq",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::ScopedSequence({
+            name: "d14_active_item_fseq",
+            scope: [
+              @core.ScopedSequenceScopeItem::ScalarScope(
+                name="tenant",
+                path="tenant",
+                scalar_type=@core.ScalarType::String,
+              ),
+            ],
+            initial_value: 10L,
+            step: 2L,
+            allow_manual_value: false,
+            match_exp: None,
+            initialize_from: None,
+          }),
+        ),
+      ),
+      @core.Property::int(
+        "mseq",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::ScopedSequence({
+            name: "d14_active_item_mseq",
+            scope: [
+              @core.ScopedSequenceScopeItem::ScalarScope(
+                name="tenant",
+                path="tenant",
+                scalar_type=@core.ScalarType::String,
+              ),
+            ],
+            initial_value: 100L,
+            step: 5L,
+            allow_manual_value: true,
+            match_exp: None,
+            initialize_from: None,
+          }),
+        ),
+      ),
+    ],
+  )
+
+  let tag = @core.Entity::new("D14VTag", properties=[
+    @core.Property::string("code", nullable=false),
+  ])
+
+  let base_rel = @core.Relation::new(
+    name=Some("D14VLink"),
+    source="D14VItem",
+    source_property="vtags",
+    target="D14VTag",
+    target_property="vitems",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::string("bucket", nullable=false),
+      @core.Property::boolean("active", nullable=false),
+      @core.Property::int("rseq", nullable=true),
+      // Sibling derived mirror on BASE relation reading Global sum over FilteredRelation.rseq
+      @core.Property::float(
+        "rel_mirror_sum",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::Custom({
+            name: "d14_v_rel_mirror",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "rsum",
+                @core.DataDepKind::DictionaryDep(dictionary_name="d14_rseq_sum"),
+              ),
+            ],
+            event_deps: [],
+            attribute_query: [],
+            use_last_value: false,
+            async_config: None,
+            config: None,
+          }),
+        ),
+      ),
+    ],
+  )
+  let active_rel = @core.Relation::new(
+    name=Some("D14ActiveVLink"),
+    source="D14VItem",
+    source_property="active_vtags",
+    target="D14VTag",
+    target_property="active_vitems",
+    cardinality=@core.Cardinality::ManyToMany,
+    filtered=Some(
+      @core.FilteredRelationSpec::new(
+        base_relation="D14VLink",
+        match_exp=@core.BoolExp::atom(
+          "active",
+          @core.MatchOp::Eq(Json::boolean(true)),
+        ),
+      ),
+    ),
+    properties=[
+      @core.Property::int(
+        "rseq",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::ScopedSequence({
+            name: "d14_active_rel_rseq",
+            scope: [
+              @core.ScopedSequenceScopeItem::ScalarScope(
+                name="bucket",
+                path="bucket",
+                scalar_type=@core.ScalarType::String,
+              ),
+            ],
+            initial_value: 1L,
+            step: 1L,
+            allow_manual_value: false,
+            match_exp: None,
+            initialize_from: None,
+          }),
+        ),
+      ),
+    ],
+  )
+
+  let g_vsum = @core.RealDictionary::new(
+    "d14_vseq_sum",
+    @core.ScalarType::Float,
+    computation=Some(
+      @core.ComputationSpec::Summation({
+        record_name: "D14ActiveItem",
+        property_name: None,
+        value_field: "vseq",
+        match_exp: None,
+        attribute_query: [],
+        callback_name: None,
+      }),
+    ),
+  )
+  let g_rsum = @core.RealDictionary::new(
+    "d14_rseq_sum",
+    @core.ScalarType::Float,
+    computation=Some(
+      @core.ComputationSpec::Summation({
+        record_name: "D14ActiveVLink",
+        property_name: None,
+        value_field: "rseq",
+        match_exp: None,
+        attribute_query: [],
+        callback_name: None,
+      }),
+    ),
+  )
+
+  let schema = @core.Schema::new(
+    entities=[base_item, active_item, tag],
+    relations=[base_rel, active_rel],
+    dictionaries=[g_vsum, g_rsum],
+  )
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_custom_handlers(
+    "d14_v_base_mirror",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, deps) {
+        let v = match deps.get("vsum") {
+          Some(@computations.ResolvedDataDep::Value(Some(sv))) => sv
+          _ => @driver.SqlValue::Float(0.0)
+        }
+        @runtime.ComputationOutput::Value(v)
+      }),
+    ),
+  )
+  callbacks.register_custom_handlers(
+    "d14_v_rel_mirror",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, deps) {
+        let v = match deps.get("rsum") {
+          Some(@computations.ResolvedDataDep::Value(Some(sv))) => sv
+          _ => @driver.SqlValue::Float(0.0)
+        }
+        @runtime.ComputationOutput::Value(v)
+      }),
+    ),
+  )
+
+  // Must build acyclic Scheduler with ZERO false CyclicComputationDependency!
+  let reg = @computations.builtin_computation_registry(
+    schema,
+    callbacks=Some(callbacks),
+  )
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let _ = @computations.register_builtin_computations_on_controller(
+    ctrl,
+    callbacks=Some(callbacks),
+  )
+  ctrl.setup()
+
+  let run_propagated_tx = async fn(
+    work : async (&@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise Error,
+  ) -> Bool {
+    try {
+      let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+        let evs : Array[@storage.RecordMutationEvent] = []
+        work(tx, evs)
+        let sched = @runtime.Scheduler::new_with_schema(
+          reg.resolve_schema_handles(schema, strict=true),
+          schema,
+        )
+        sched.propagate(ctrl.storage, tx, 100L, evs, [])
+      })
+      true
+    } catch {
+      _ => false
+    }
+  }
+
+  // === PART A: FilteredEntity lifecycle (Int + Float + allow_manual_value=true control) ===
+  let _ = ctrl.create_fact(
+    "D14VItem",
+    Map([
+      ("id", @driver.SqlValue::Text("vi_1")),
+      ("tenant", @driver.SqlValue::Text("tA")),
+      ("active", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let r1 = ctrl
+    .find_one(
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+    )
+    .unwrap()
+  assert_eq(r1.get("vseq"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(r1.get("fseq"), Some(@driver.SqlValue::Float(10.0)))
+  assert_eq(r1.get("mseq"), Some(@driver.SqlValue::Int(100L)))
+  assert_eq(
+    ctrl.get_global_value("d14_vseq_sum"),
+    Some(@driver.SqlValue::Float(1.0)),
+  )
+
+  // A1. Leave view -> unmodified re-entry MUST preserve vseq=1, fseq=10.0, mseq=100 without burning counter
+  let _ = ctrl.update_fact(
+    "D14VItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d14_vseq_sum"),
+    Some(@driver.SqlValue::Float(0.0)),
+  )
+  let _ = ctrl.update_fact(
+    "D14VItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  let r1_re = ctrl
+    .find_one(
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+    )
+    .unwrap()
+  assert_eq(r1_re.get("vseq"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(r1_re.get("fseq"), Some(@driver.SqlValue::Float(10.0)))
+  assert_eq(r1_re.get("mseq"), Some(@driver.SqlValue::Int(100L)))
+  assert_eq(r1_re.get("base_mirror_sum"), Some(@driver.SqlValue::Float(1.0)))
+
+  // A2. Leave view -> tamper vseq=999 outside view -> re-enter MUST FAIL & roll back!
+  let _ = ctrl.update_fact(
+    "D14VItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  let ok_tamper_vseq = run_propagated_tx(async fn(tx, evs) {
+    let _ = ctrl.storage.update_in_tx(
+      tx,
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+      Map([
+        ("vseq", @driver.SqlValue::Int(999L)),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+      evs,
+    )
+  })
+  assert_false(ok_tamper_vseq)
+  let after_tamper_v = ctrl
+    .find_one(
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+    )
+    .unwrap()
+  assert_eq(after_tamper_v.get("active"), Some(@driver.SqlValue::Bool(false)))
+  assert_eq(after_tamper_v.get("vseq"), Some(@driver.SqlValue::Int(1L)))
+
+  // A2b. Tamper Float fseq=99.0 outside view -> re-enter MUST ALSO FAIL & roll back!
+  let ok_tamper_fseq = run_propagated_tx(async fn(tx, evs) {
+    let _ = ctrl.storage.update_in_tx(
+      tx,
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+      Map([
+        ("fseq", @driver.SqlValue::Float(99.0)),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+      evs,
+    )
+  })
+  assert_false(ok_tamper_fseq)
+
+  // A2c. Control allow_manual_value=true (mseq): tamper mseq=500 while preserving vseq=1/fseq=10.0 SUCCEEDS without burning mseq counter!
+  let ok_manual_mseq = run_propagated_tx(async fn(tx, evs) {
+    let _ = ctrl.storage.update_in_tx(
+      tx,
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+      Map([
+        ("mseq", @driver.SqlValue::Int(500L)),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+      evs,
+    )
+  })
+  assert_true(ok_manual_mseq)
+  let after_mseq = ctrl
+    .find_one(
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+    )
+    .unwrap()
+  assert_eq(after_mseq.get("mseq"), Some(@driver.SqlValue::Int(500L)))
+
+  // A3. Rollback of physical delete transaction MUST keep marker intact!
+  let aborted_del = run_propagated_tx(async fn(tx, evs) {
+    let _ = ctrl.storage.delete_in_tx(
+      tx,
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+      evs,
+    )
+    let sched = @runtime.Scheduler::new_with_schema(
+      reg.resolve_schema_handles(schema, strict=true),
+      schema,
+    )
+    sched.propagate(ctrl.storage, tx, 100L, evs, [])
+    fail("abort delete tx")
+  })
+  assert_false(aborted_del)
+  // After aborted delete, leave + unmodified re-entry still succeeds!
+  let _ = ctrl.update_fact(
+    "D14VItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  let _ = ctrl.update_fact(
+    "D14VItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+
+  // A4. Physical delete while INSIDE view -> same-ID recreate with manual vseq=999 AND vseq=1 (exact old value!) BOTH MUST FAIL!
+  let _ = ctrl.delete_fact(
+    "D14VItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+  )
+  let ok_recreate_diff = run_propagated_tx(async fn(tx, evs) {
+    let _ = ctrl.storage.create_in_tx(
+      tx,
+      "D14VItem",
+      Map([
+        ("id", @driver.SqlValue::Text("vi_1")),
+        ("tenant", @driver.SqlValue::Text("tA")),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("vseq", @driver.SqlValue::Int(999L)),
+      ]),
+      evs,
+    )
+  })
+  assert_false(ok_recreate_diff)
+  let ok_recreate_same_old_val = run_propagated_tx(async fn(tx, evs) {
+    let _ = ctrl.storage.create_in_tx(
+      tx,
+      "D14VItem",
+      Map([
+        ("id", @driver.SqlValue::Text("vi_1")),
+        ("tenant", @driver.SqlValue::Text("tA")),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("vseq", @driver.SqlValue::Int(1L)),
+      ]),
+      evs,
+    )
+  })
+  assert_false(ok_recreate_same_old_val)
+  assert_eq(
+    ctrl.find_one(
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_1")),
+    ),
+    None,
+  )
+
+  // A5. Physical delete while OUTSIDE view -> same-ID recreate with exact old vseq=2 MUST FAIL!
+  let _ = ctrl.create_fact(
+    "D14VItem",
+    Map([
+      ("id", @driver.SqlValue::Text("vi_2")),
+      ("tenant", @driver.SqlValue::Text("tA")),
+      ("active", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let r2 = ctrl
+    .find_one(
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_2")),
+    )
+    .unwrap()
+  assert_eq(r2.get("vseq"), Some(@driver.SqlValue::Int(2L)))
+  assert_eq(r2.get("fseq"), Some(@driver.SqlValue::Float(12.0)))
+  // Counter for mseq was NOT burned by manual 500 earlier -> next is 105!
+  assert_eq(r2.get("mseq"), Some(@driver.SqlValue::Int(105L)))
+  let _ = ctrl.update_fact(
+    "D14VItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_2")),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  let _ = ctrl.delete_fact(
+    "D14VItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_2")),
+  )
+  let ok_recreate_outside_del = run_propagated_tx(async fn(tx, evs) {
+    let _ = ctrl.storage.create_in_tx(
+      tx,
+      "D14VItem",
+      Map([
+        ("id", @driver.SqlValue::Text("vi_2")),
+        ("tenant", @driver.SqlValue::Text("tA")),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("vseq", @driver.SqlValue::Int(2L)),
+      ]),
+      evs,
+    )
+  })
+  assert_false(ok_recreate_outside_del)
+
+  // A6. Single-transaction physical delete + same-ID recreate:
+  let _ = ctrl.create_fact(
+    "D14VItem",
+    Map([
+      ("id", @driver.SqlValue::Text("vi_3")),
+      ("tenant", @driver.SqlValue::Text("tA")),
+      ("active", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let r3 = ctrl
+    .find_one(
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_3")),
+    )
+    .unwrap()
+  assert_eq(r3.get("vseq"), Some(@driver.SqlValue::Int(3L)))
+  // A6a. Same-tx delete + recreate with manual vseq=3 MUST FAIL & roll back!
+  let ok_same_tx_manual = run_propagated_tx(async fn(tx, evs) {
+    let _ = ctrl.storage.delete_in_tx(
+      tx,
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_3")),
+      evs,
+    )
+    let _ = ctrl.storage.create_in_tx(
+      tx,
+      "D14VItem",
+      Map([
+        ("id", @driver.SqlValue::Text("vi_3")),
+        ("tenant", @driver.SqlValue::Text("tA")),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("vseq", @driver.SqlValue::Int(3L)),
+      ]),
+      evs,
+    )
+  })
+  assert_false(ok_same_tx_manual)
+  // A6b. Same-tx delete + recreate with EMPTY vseq allocates fresh 4, and subsequent leave/re-entry preserves 4 while tamper fails!
+  let ok_same_tx_empty = run_propagated_tx(async fn(tx, evs) {
+    let _ = ctrl.storage.delete_in_tx(
+      tx,
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_3")),
+      evs,
+    )
+    let _ = ctrl.storage.create_in_tx(
+      tx,
+      "D14VItem",
+      Map([
+        ("id", @driver.SqlValue::Text("vi_3")),
+        ("tenant", @driver.SqlValue::Text("tA")),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+      evs,
+    )
+  })
+  assert_true(ok_same_tx_empty)
+  let r3_new = ctrl
+    .find_one(
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_3")),
+    )
+    .unwrap()
+  assert_eq(r3_new.get("vseq"), Some(@driver.SqlValue::Int(4L)))
+  // Leave + unmodified re-entry preserves 4
+  let _ = ctrl.update_fact(
+    "D14VItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_3")),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  let _ = ctrl.update_fact(
+    "D14VItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_3")),
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  // Leave + tamper 888 fails
+  let _ = ctrl.update_fact(
+    "D14VItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_3")),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  let ok_r3_tamper = run_propagated_tx(async fn(tx, evs) {
+    let _ = ctrl.storage.update_in_tx(
+      tx,
+      "D14VItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("vi_3")),
+      Map([
+        ("vseq", @driver.SqlValue::Int(888L)),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+      evs,
+    )
+  })
+  assert_false(ok_r3_tamper)
+
+  // === PART B: FilteredRelation lifecycle (tamper outside view + physical delete marker cleanup) ===
+  let tg = ctrl.create_fact(
+    "D14VTag",
+    Map([
+      ("id", @driver.SqlValue::Text("vt_1")),
+      ("code", @driver.SqlValue::Text("T1")),
+    ]),
+  )
+  let tg_id = tg.id().unwrap()
+  let rl1 = ctrl.create_relation(
+    "D14VLink",
+    "vi_3",
+    tg_id,
+    properties=Map([
+      ("bucket", @driver.SqlValue::Text("b1")),
+      ("active", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let rl1_id = rl1.id().unwrap()
+  let rl1_loaded = ctrl.find_relations("D14ActiveVLink", source_id=Some("vi_3"))[0]
+  assert_eq(rl1_loaded.get("rseq"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(
+    ctrl.get_global_value("d14_rseq_sum"),
+    Some(@driver.SqlValue::Float(1.0)),
+  )
+
+  // B1. Leave FilteredRelation -> unmodified re-entry preserves rseq=1 without burning counter
+  let _ = ctrl.update_relation(
+    "D14VLink",
+    rl1_id,
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  let _ = ctrl.update_relation(
+    "D14VLink",
+    rl1_id,
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  let rl1_re = ctrl.find_relations("D14ActiveVLink", source_id=Some("vi_3"))[0]
+  assert_eq(rl1_re.get("rseq"), Some(@driver.SqlValue::Int(1L)))
+
+  // B2. Leave FilteredRelation -> tamper rseq=777 outside view -> re-enter MUST FAIL & roll back!
+  let _ = ctrl.update_relation(
+    "D14VLink",
+    rl1_id,
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  let ok_rel_tamper = run_propagated_tx(async fn(tx, evs) {
+    let _ = ctrl.storage.update_relation_by_id_in_tx(
+      tx,
+      "D14VLink",
+      rl1_id,
+      Map([
+        ("rseq", @driver.SqlValue::Int(777L)),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+      evs,
+    )
+  })
+  assert_false(ok_rel_tamper)
+  assert_eq(ctrl.find_relations("D14ActiveVLink").length(), 0)
+
+  // B3. Physical relation delete while OUTSIDE FilteredRelation clears its marker cleanly!
+  let _ = ctrl.delete_relation("D14VLink", "vi_3", tg_id)
+  // Verify synthetic Create on FilteredRelation reusing exact deleted link ID & old rseq=1 MUST FAIL!
+  let ok_rel_recreate_same_id = run_propagated_tx(fn(_tx, evs) {
+    evs.push(
+      @storage.RecordMutationEvent::new(
+        kind=@core.MutationEventKind::Create,
+        record_name="D14ActiveVLink",
+        record_id=rl1_id,
+        record=Some(
+          @storage.Record::new(
+            fields=Map([
+              ("id", @driver.SqlValue::Text(rl1_id)),
+              ("source_id", @driver.SqlValue::Text("vi_3")),
+              ("target_id", @driver.SqlValue::Text(tg_id)),
+              ("bucket", @driver.SqlValue::Text("b1")),
+              ("active", @driver.SqlValue::Bool(true)),
+              ("rseq", @driver.SqlValue::Int(1L)),
+            ]),
+          ),
+        ),
+        old_record=None,
+        changed_keys=[
+          "id", "source_id", "target_id", "bucket", "active", "rseq",
+        ],
+      ),
+    )
+  })
+  assert_false(ok_rel_recreate_same_id)
+}
+
+///|
+async test "[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on SQLite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_d_c14_03_view_scoped_sequence_lifecycle(db)
+  db.close()
+}
+
+///|
+async test "[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c2_q1_d_c14_03", async fn(pg) {
+    verify_d_c14_03_view_scoped_sequence_lifecycle(pg)
+  })
+}

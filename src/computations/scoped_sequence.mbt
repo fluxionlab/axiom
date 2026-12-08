@@ -17,6 +17,8 @@ pub struct ScopedSequenceHandle {
   priv target_scope : @runtime.ComputationTarget
   priv host_entity : String
   priv host_property : String
+  priv view_base_record : String?
+  priv view_base_is_relation : Bool
   priv spec : @core.ScopedSequenceSpec
   trace : ExecutionTrace
 }
@@ -26,7 +28,7 @@ fn ScopedSequenceHandle::from_table_map(
   id : String,
   target : @runtime.ComputationTarget,
   spec : @core.ScopedSequenceSpec,
-  _table_map : @storage.EntityToTableMap?,
+  table_map : @storage.EntityToTableMap?,
   trace : ExecutionTrace,
 ) -> ScopedSequenceHandle raise @runtime.RuntimeError {
   let (host_entity, host_property) = match target {
@@ -78,11 +80,26 @@ fn ScopedSequenceHandle::from_table_map(
       }
     None => ()
   }
+  let (view_base_record, view_base_is_relation) = match table_map {
+    Some(tm) =>
+      match tm.get_view(host_entity) {
+        Some(v) =>
+          if v.resolved_base_name != host_entity {
+            (Some(v.resolved_base_name), v.base_is_relation)
+          } else {
+            (None, false)
+          }
+        None => (None, false)
+      }
+    None => (None, false)
+  }
   {
     handle_id: id,
     target_scope: target,
     host_entity,
     host_property,
+    view_base_record,
+    view_base_is_relation,
     spec,
     trace,
   }
@@ -169,17 +186,6 @@ fn extract_ref_scope_value(
   rec : @storage.Record,
   path : String,
 ) -> @driver.SqlValue? {
-  if path == "source" {
-    match rec.get("source_id") {
-      Some(v) => return Some(v)
-      None => ()
-    }
-  } else if path == "target" {
-    match rec.get("target_id") {
-      Some(v) => return Some(v)
-      None => ()
-    }
-  }
   match extract_value_from_hydrated_record(rec, path) {
     Some(v) => return Some(v)
     None => ()
@@ -823,10 +829,134 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn data_dep_so
 }
 
 ///|
+fn parse_decimal_int64(raw : String) -> Int64? {
+  let chars = raw.to_array()
+  if chars.length() == 0 {
+    return None
+  }
+  let mut idx = 0
+  let mut neg = false
+  if chars[0] == '-' {
+    if chars.length() == 1 {
+      return None
+    }
+    neg = true
+    idx = 1
+  }
+  let mut acc = 0L
+  for i = idx; i < chars.length(); i = i + 1 {
+    let c = chars[i]
+    if c < '0' || c > '9' {
+      return None
+    }
+    let digit = (c.to_int() - '0'.to_int()).to_int64()
+    acc = if neg { acc * 10L - digit } else { acc * 10L + digit }
+  }
+  Some(acc)
+}
+
+///|
+/// Parses a view allocation marker stored under `__axiom_seq_alloc__:<handle_id>:<rid>`.
+/// Returns `Some((is_pending_phase_b, allocated_value))` when live, or `None` when absent/cleared.
+fn parse_view_alloc_marker(val : @driver.SqlValue?) -> (Bool, Int64)? {
+  match val {
+    Some(@driver.SqlValue::Text(s)) =>
+      if s.has_prefix("p:") {
+        match parse_decimal_int64(s[2:].to_owned()) {
+          Some(parsed) => Some((true, parsed))
+          None => None
+        }
+      } else if s.has_prefix("c:") {
+        match parse_decimal_int64(s[2:].to_owned()) {
+          Some(parsed) => Some((false, parsed))
+          None => None
+        }
+      } else {
+        None
+      }
+    _ => None
+  }
+}
+
+///|
+async fn read_view_alloc_marker_in_tx(
+  ctx : @runtime.ComputationContext,
+  handle_id : String,
+  rid : String,
+) -> (Bool, Int64)? raise @runtime.RuntimeError {
+  parse_view_alloc_marker(
+    ctx.get_global_value(seq_view_alloc_marker_key(handle_id, rid)),
+  )
+}
+
+///|
+async fn write_view_alloc_marker_in_tx(
+  ctx : @runtime.ComputationContext,
+  handle_id : String,
+  rid : String,
+  is_pending : Bool,
+  allocated : Int64,
+) -> Unit raise @runtime.RuntimeError {
+  let prefix = if is_pending { "p:" } else { "c:" }
+  set_internal_state_in_tx(
+    ctx,
+    seq_view_alloc_marker_key(handle_id, rid),
+    @driver.SqlValue::Text(prefix + allocated.to_string()),
+  )
+}
+
+///|
+async fn clear_view_alloc_marker_in_tx(
+  ctx : @runtime.ComputationContext,
+  handle_id : String,
+  rid : String,
+) -> Unit raise @runtime.RuntimeError {
+  set_internal_state_in_tx(
+    ctx,
+    seq_view_alloc_marker_key(handle_id, rid),
+    @driver.SqlValue::Null,
+  )
+}
+
+///|
+/// Checks whether `val` (read from a DB column or Create event snapshot) matches
+/// the exact integer value previously allocated by this `ScopedSequence` (allowing
+/// lossless `Float` representation when the sequence is mounted on a `Float` column).
+fn sql_value_matches_allocated_int(
+  val : @driver.SqlValue,
+  allocated : Int64,
+) -> Bool {
+  match val {
+    @driver.SqlValue::Int(i) => i == allocated
+    @driver.SqlValue::Float(f) =>
+      !f.is_nan() &&
+      !f.is_inf() &&
+      f == allocated.to_double() &&
+      f.to_int64() == allocated
+    _ => false
+  }
+}
+
+///|
 pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn event_dep_sources(
   self,
 ) {
-  [self.host_entity]
+  let sources : Array[String] = [self.host_entity]
+  match self.view_base_record {
+    Some(base_rec) =>
+      // Subscribe strictly to fine-grained lifecycle keys of the underlying physical
+      // entity/relation so physical deletions terminate the view allocation marker
+      // without ever introducing bare-record dependency cycles with sibling properties.
+      if self.view_base_is_relation {
+        push_unique_str(sources, base_rec + ".id")
+        push_unique_str(sources, base_rec + ".source_id")
+        push_unique_str(sources, base_rec + ".target_id")
+      } else {
+        push_unique_str(sources, base_rec + ".id")
+      }
+    None => ()
+  }
+  sources
 }
 
 ///|
@@ -848,10 +978,17 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn resolve_tar
   if event.kind == @core.MutationEventKind::Create &&
     event.record_name == self.host_entity &&
     event.record_id.length() > 0 {
-    [event.record_id]
-  } else {
-    []
+    return [event.record_id]
   }
+  if event.kind == @core.MutationEventKind::Delete &&
+    event.record_id.length() > 0 {
+    match self.view_base_record {
+      Some(base_rec) if event.record_name == base_rec =>
+        return [event.record_id]
+      _ => ()
+    }
+  }
+  []
 }
 
 ///|
@@ -902,11 +1039,7 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_ful
   )
   let allocated = self.allocate_next_in_tx(ctx, canonical_scope_json)
   if ctx.storage.table_map.get_view(self.host_entity) is Some(_) {
-    set_internal_state_in_tx(
-      ctx,
-      seq_view_alloc_marker_key(self.handle_id, rid),
-      @driver.SqlValue::Bool(true),
-    )
+    write_view_alloc_marker_in_tx(ctx, self.handle_id, rid, true, allocated)
   }
   self.trace.record_full_recompute()
   @runtime.ComputationOutput::Value(@driver.SqlValue::Int(allocated))
@@ -932,6 +1065,40 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event
   host_id,
   _current_value,
 ) {
+  if event.kind == @core.MutationEventKind::Delete {
+    match self.view_base_record {
+      Some(base_rec) if event.record_name == base_rec => {
+        let del_rid = match host_id {
+          Some(id) if id.length() > 0 => id
+          _ => event.record_id
+        }
+        if del_rid.length() > 0 {
+          match read_view_alloc_marker_in_tx(ctx, self.handle_id, del_rid) {
+            Some((is_pending, _allocated)) => {
+              let still_exists = load_property_host_record(
+                  ctx,
+                  base_rec,
+                  del_rid,
+                  [],
+                )
+                is Some(_)
+              // Always clear on normal physical deletion (row absent from DB) or when
+              // same-tx delete + manual recreate did NOT run Phase A (!is_pending).
+              // Preserve only a fresh Phase A allocation (is_pending && still_exists)
+              // written for a same-tx delete + empty-value recreate.
+              if !still_exists || !is_pending {
+                clear_view_alloc_marker_in_tx(ctx, self.handle_id, del_rid)
+              }
+            }
+            None => ()
+          }
+        }
+        self.trace.record_skip()
+        return @runtime.ComputationOutput::Skip
+      }
+      _ => ()
+    }
+  }
   if event.kind != @core.MutationEventKind::Create ||
     event.record_name != self.host_entity {
     self.trace.record_skip()
@@ -959,19 +1126,49 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event
   }
   match manual_val_opt {
     None => {
-      // Normal empty-value create already handled by Phase A; never double-allocate.
+      // Normal empty-value create already handled by Phase A; promote pending view
+      // allocation marker to committed state and never double-allocate.
+      if ctx.storage.table_map.get_view(self.host_entity) is Some(_) {
+        match read_view_alloc_marker_in_tx(ctx, self.handle_id, rid) {
+          Some((true, allocated)) =>
+            write_view_alloc_marker_in_tx(
+              ctx,
+              self.handle_id,
+              rid,
+              false,
+              allocated,
+            )
+          _ => ()
+        }
+      }
       self.trace.record_skip()
       @runtime.ComputationOutput::Skip
     }
     Some(manual_val) => {
-      // If mounted on a FilteredEntity / FilteredRelation view and this record was
-      // already legitimately allocated by this ScopedSequence on an earlier view entry,
-      // re-entry emits Create with the previously allocated value -> skip cleanly!
-      if ctx.storage.table_map.get_view(self.host_entity) is Some(_) &&
-        ctx.get_global_value(seq_view_alloc_marker_key(self.handle_id, rid)) ==
-        Some(@driver.SqlValue::Bool(true)) {
-        self.trace.record_skip()
-        return @runtime.ComputationOutput::Skip
+      // If mounted on a FilteredEntity / FilteredRelation view and this live record
+      // was legitimately allocated by this ScopedSequence on an earlier view entry
+      // AND its value still matches the exact allocated number (neither tampered
+      // outside the view nor physically deleted), re-entry skips cleanly without
+      // burning the sequence counter.
+      if ctx.storage.table_map.get_view(self.host_entity) is Some(_) {
+        match read_view_alloc_marker_in_tx(ctx, self.handle_id, rid) {
+          Some((is_pending, allocated)) if sql_value_matches_allocated_int(
+              manual_val, allocated,
+            ) => {
+            if is_pending {
+              write_view_alloc_marker_in_tx(
+                ctx,
+                self.handle_id,
+                rid,
+                false,
+                allocated,
+              )
+            }
+            self.trace.record_skip()
+            return @runtime.ComputationOutput::Skip
+          }
+          _ => ()
+        }
       }
       let hydrate_paths = collect_scope_hydrate_paths(
         self.spec.scope,

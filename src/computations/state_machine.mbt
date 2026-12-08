@@ -78,8 +78,22 @@ fn transfer_keys_match_changed(
   changed_keys : Array[String],
 ) -> Bool {
   for k in trigger_keys {
-    let top = top_level_segment(k)
-    if changed_keys.contains(k) || changed_keys.contains(top) {
+    let stripped = if k.has_prefix("record.") {
+      k[7:].to_owned()
+    } else if k.has_prefix("old_record.") {
+      k[11:].to_owned()
+    } else {
+      k
+    }
+    let top = top_level_segment(stripped)
+    let ep_hit = match relation_endpoint_storage_key(stripped) {
+      Some(sk) => changed_keys.contains(sk)
+      None => false
+    }
+    if changed_keys.contains(k) ||
+      changed_keys.contains(stripped) ||
+      changed_keys.contains(top) ||
+      ep_hit {
       return true
     }
   }
@@ -323,16 +337,31 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn event_dep_sou
 ) {
   let sources : Array[String] = []
   let add_prop_dep = fn(record_name : String, raw_key : String) -> Bool {
+    let stripped = if raw_key.has_prefix("old_record.") {
+      raw_key[11:].to_owned()
+    } else if raw_key.has_prefix("record.") {
+      raw_key[7:].to_owned()
+    } else {
+      raw_key
+    }
+    let mut added = false
+    match relation_endpoint_storage_key(stripped) {
+      Some(sk) =>
+        if !self.is_self_property_dep(record_name, sk) {
+          push_unique_str(sources, record_name + "." + sk)
+          added = true
+        }
+      None => ()
+    }
     match extract_event_dep_field(raw_key) {
       Some(field) =>
         if !self.is_self_property_dep(record_name, field) {
           push_unique_str(sources, record_name + "." + field)
-          true
-        } else {
-          false
+          added = true
         }
-      None => false
+      None => ()
     }
+    added
   }
   for tr in self.spec.transfers {
     let mut added_specific_update_key = false

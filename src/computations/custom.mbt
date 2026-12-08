@@ -94,6 +94,21 @@ fn CustomHandle::require_handlers(
 }
 
 ///|
+/// Single authoritative enforcement of `CustomComputationSpec.use_last_value`
+/// shared across both `DataBased` (`compute_incremental`) and `EventBased`
+/// (`apply_event`) callback invocations.
+fn CustomHandle::clamp_last_value(
+  self : CustomHandle,
+  val : @driver.SqlValue?,
+) -> @driver.SqlValue? {
+  if self.spec.use_last_value {
+    val
+  } else {
+    None
+  }
+}
+
+///|
 pub impl @runtime.ComputationHandle for CustomHandle with fn id(self) {
   self.handle_id
 }
@@ -361,11 +376,7 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn compute_incremental
         self.spec.attribute_query,
         Some(selected_keys),
       )
-      let effective_last = if self.spec.use_last_value {
-        last_value
-      } else {
-        None
-      }
+      let effective_last = self.clamp_last_value(last_value)
       let out = inc_fn(ctx, event, host_id, effective_last, resolved)
       match out {
         @runtime.ComputationOutput::Skip => self.trace.record_skip()
@@ -403,7 +414,8 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn apply_event(
           "' is missing required apply_event handler",
       )
     Some(ev_fn) => {
-      let out = ev_fn(ctx, event, host_id, current_value)
+      let effective_current = self.clamp_last_value(current_value)
+      let out = ev_fn(ctx, event, host_id, effective_current)
       match out {
         @runtime.ComputationOutput::Skip => self.trace.record_skip()
         @runtime.ComputationOutput::FullRecomputeFallback(_) => ()
