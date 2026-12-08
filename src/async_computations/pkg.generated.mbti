@@ -38,6 +38,16 @@ pub(all) struct AsyncCleanupFailure {
   error : String
 }
 
+pub(all) struct AsyncCleanupHookContext {
+  storage : @storage.ERStorage
+  tx : &@driver.TransactionConn
+  isolation : @driver.IsolationLevel
+  attempt : Int32
+  computation_id : String
+  task_table_name : String
+  deleted_tasks : Array[AsyncTaskRecord]
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct AsyncCleanupTableReport {
   computation_id : String
@@ -62,6 +72,7 @@ pub struct AsyncComputationEngine {
   // private fields
 }
 pub fn AsyncComputationEngine::attach(Self, @runtime.Controller) -> Unit
+pub async fn AsyncComputationEngine::cleanup_async_tasks(Self, @runtime.Controller, statuses? : Array[AsyncTaskStatus], options? : @runtime.DispatchOptions, on_tasks_deleted? : (async (AsyncCleanupHookContext) -> Unit)?) -> Array[AsyncCleanupTableReport] raise AsyncError
 pub async fn AsyncComputationEngine::complete_task_as_worker(Self, &@driver.DatabaseDriver, String, Int64, @json.Json) -> Int64 raise AsyncError
 pub async fn AsyncComputationEngine::find_task(Self, &@driver.DatabaseDriver, String, Int64) -> AsyncTaskRecord? raise AsyncError
 pub async fn AsyncComputationEngine::handle_async_return(Self, @runtime.Controller, String, Int64, options? : @runtime.DispatchOptions) -> AsyncReturnOutcome raise AsyncError

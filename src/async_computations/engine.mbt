@@ -873,3 +873,434 @@ pub async fn AsyncComputationEngine::handle_async_return(
   }
   outcome
 }
+
+///|
+fn build_placeholder_list(
+  d : @driver.Dialect,
+  start_idx : Int32,
+  count : Int32,
+) -> String {
+  let parts : Array[String] = []
+  for i = 0; i < count; i = i + 1 {
+    parts.push(d.placeholder(start_idx + i))
+  }
+  parts.join(", ")
+}
+
+///|
+fn task_record_to_storage_record(
+  target : @runtime.ComputationTarget,
+  task : AsyncTaskRecord,
+) -> @storage.Record {
+  let fields : Map[String, @driver.SqlValue] = Map([])
+  fields.set("id", @driver.SqlValue::Int(task.id))
+  fields.set("status", @driver.SqlValue::Text(task.status.to_db_string()))
+  fields.set("args", @driver.SqlValue::Text(task.args.stringify()))
+  match task.result {
+    Some(r) => fields.set("result", @driver.SqlValue::Text(r.stringify()))
+    None => fields.set("result", @driver.SqlValue::Null)
+  }
+  fields.set("freshness_key", @driver.SqlValue::Text(task.freshness_key))
+  match target {
+    @runtime.ComputationTarget::Property(..) =>
+      match task.host_record_id {
+        Some(hid) => fields.set("host_record_id", @driver.SqlValue::Text(hid))
+        None => fields.set("host_record_id", @driver.SqlValue::Null)
+      }
+    @runtime.ComputationTarget::Global(_) =>
+      match task.global_key {
+        Some(gk) => fields.set("global_key", @driver.SqlValue::Text(gk))
+        None => fields.set("global_key", @driver.SqlValue::Null)
+      }
+    @runtime.ComputationTarget::Entity(_) =>
+      match task.entity_name {
+        Some(en) => fields.set("entity_name", @driver.SqlValue::Text(en))
+        None => fields.set("entity_name", @driver.SqlValue::Null)
+      }
+    @runtime.ComputationTarget::Relation(_) =>
+      match task.relation_name {
+        Some(rn) => fields.set("relation_name", @driver.SqlValue::Text(rn))
+        None => fields.set("relation_name", @driver.SqlValue::Null)
+      }
+  }
+  @storage.Record::new(fields~)
+}
+
+///|
+async fn cleanup_single_task_table_in_tx(
+  controller : @runtime.Controller,
+  entry : AsyncComputationEntry,
+  statuses : Array[AsyncTaskStatus],
+  use_for_update : Bool,
+  on_tasks_deleted : (async (AsyncCleanupHookContext) -> Unit)?,
+  tx : &@driver.TransactionConn,
+  isolation : @driver.IsolationLevel,
+  attempt : Int32,
+) -> (Int64, Array[@storage.RecordMutationEvent]) raise @runtime.RuntimeError {
+  let d = tx.dialect()
+  let qtable = d.quote_identifier(entry.task_table_name)
+  let qid = d.quote_identifier("id")
+  let qstatus = d.quote_identifier("status")
+  let qfk = d.quote_identifier("freshness_key")
+
+  // Step A: Snapshot all `freshness_key` partitions that still contain any undelivered
+  // protocol row (`pending` or `success`). Removing terminal rows from such a partition
+  // would allow an older undelivered row to become the partition MAX(id) and resurrect.
+  let live_sql = if use_for_update {
+    "SELECT " +
+    qid +
+    ", " +
+    qfk +
+    " FROM " +
+    qtable +
+    " WHERE " +
+    qstatus +
+    " IN ('pending', 'success') ORDER BY " +
+    qid +
+    " ASC FOR UPDATE"
+  } else {
+    "SELECT DISTINCT " +
+    qfk +
+    " FROM " +
+    qtable +
+    " WHERE " +
+    qstatus +
+    " IN ('pending', 'success')"
+  }
+  let live_rows = tx.query(live_sql, []) catch {
+    err => raise @runtime.RuntimeError::Driver(err)
+  }
+  let live_key_set : Map[String, Bool] = Map([])
+  let live_keys : Array[String] = []
+  for row in live_rows {
+    match row.get("freshness_key") {
+      Some(@driver.SqlValue::Text(fk)) =>
+        if !live_key_set.contains(fk) {
+          live_key_set.set(fk, true)
+          live_keys.push(fk)
+        }
+      _ => ()
+    }
+  }
+
+  // Step B: Delete only requested terminal rows in partitions with zero undelivered rows.
+  let params : Array[@driver.SqlValue] = []
+  for st in statuses {
+    params.push(@driver.SqlValue::Text(st.to_db_string()))
+  }
+  let mut where_sql = qstatus +
+    " IN (" +
+    build_placeholder_list(d, 1, statuses.length()) +
+    ")"
+  if live_keys.length() > 0 {
+    if live_keys.length() <= 250 {
+      let fk_start = params.length() + 1
+      for fk in live_keys {
+        params.push(@driver.SqlValue::Text(fk))
+      }
+      where_sql = where_sql +
+        " AND " +
+        qfk +
+        " NOT IN (" +
+        build_placeholder_list(d, fk_start, live_keys.length()) +
+        ")"
+    } else {
+      let live_alias = d.quote_identifier("__axiom_live")
+      where_sql = where_sql +
+        " AND NOT EXISTS (SELECT 1 FROM " +
+        qtable +
+        " AS " +
+        live_alias +
+        " WHERE " +
+        live_alias +
+        "." +
+        qfk +
+        " = " +
+        qtable +
+        "." +
+        qfk +
+        " AND " +
+        live_alias +
+        "." +
+        qstatus +
+        " IN ('pending', 'success'))"
+    }
+  }
+
+  let ret_cols = build_select_task_columns(d, entry.def.target)
+  let deleted_tasks : Array[AsyncTaskRecord] = []
+  if use_for_update {
+    // Acquire row locks in ascending `id` order across candidate terminal rows (disjoint
+    // partitions from live rows), guaranteeing deadlock freedom with `handle_async_return`.
+    let lock_sql = "SELECT " +
+      qid +
+      " FROM " +
+      qtable +
+      " WHERE " +
+      where_sql +
+      " ORDER BY " +
+      qid +
+      " ASC FOR UPDATE"
+    let cand_rows = tx.query(lock_sql, params) catch {
+      err => raise @runtime.RuntimeError::Driver(err)
+    }
+    let cand_ids : Array[Int64] = []
+    for row in cand_rows {
+      match row.get("id") {
+        Some(@driver.SqlValue::Int(id)) => cand_ids.push(id)
+        _ => ()
+      }
+    }
+    let chunk_size = 500
+    let mut offset = 0
+    while offset < cand_ids.length() {
+      let end_idx = if offset + chunk_size < cand_ids.length() {
+        offset + chunk_size
+      } else {
+        cand_ids.length()
+      }
+      let chunk_params : Array[@driver.SqlValue] = []
+      for i = offset; i < end_idx; i = i + 1 {
+        chunk_params.push(@driver.SqlValue::Int(cand_ids[i]))
+      }
+      let del_sql = "DELETE FROM " +
+        qtable +
+        " WHERE " +
+        qid +
+        " IN (" +
+        build_placeholder_list(d, 1, chunk_params.length()) +
+        ") RETURNING " +
+        ret_cols
+      let del_rows = tx.query(del_sql, chunk_params) catch {
+        err => raise @runtime.RuntimeError::Driver(err)
+      }
+      for row in del_rows {
+        let rec = decode_async_task_row(entry.def.target, row) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
+        deleted_tasks.push(rec)
+      }
+      offset = end_idx
+    }
+  } else {
+    let del_sql = "DELETE FROM " +
+      qtable +
+      " WHERE " +
+      where_sql +
+      " RETURNING " +
+      ret_cols
+    let del_rows = tx.query(del_sql, params) catch {
+      err => raise @runtime.RuntimeError::Driver(err)
+    }
+    for row in del_rows {
+      let rec = decode_async_task_row(entry.def.target, row) catch {
+        err => raise @runtime.RuntimeError::Storage(err)
+      }
+      deleted_tasks.push(rec)
+    }
+  }
+
+  deleted_tasks.sort_by(fn(a, b) { a.id.compare(b.id) })
+
+  // Step C: Emit task-row Delete mutation events and invoke delete hooks / downstream
+  // computations inside the same retryable transaction (supporting SERIALIZABLE upgrade).
+  let deleted_events : Array[@storage.RecordMutationEvent] = []
+  if deleted_tasks.length() > 0 {
+    for task in deleted_tasks {
+      deleted_events.push(
+        @storage.RecordMutationEvent::new(
+          kind=@core.MutationEventKind::Delete,
+          record_name=entry.task_table_name,
+          record_id=task.id.to_string(),
+          record=None,
+          old_record=Some(task_record_to_storage_record(entry.def.target, task)),
+          changed_keys=[],
+        ),
+      )
+    }
+    match on_tasks_deleted {
+      Some(cb) => {
+        let hook_ctx : AsyncCleanupHookContext = {
+          storage: controller.storage,
+          tx,
+          isolation,
+          attempt,
+          computation_id: entry.def.id,
+          task_table_name: entry.task_table_name,
+          deleted_tasks,
+        }
+        cb(hook_ctx) catch {
+          err => raise lift_async_callback_error(entry.def.id, err)
+        }
+      }
+      None => ()
+    }
+    controller.propagate_mutations_in_tx(
+      tx,
+      deleted_events,
+      run_before_commit=true,
+    )
+  }
+
+  (deleted_tasks.length().to_int64(), deleted_events)
+}
+
+///|
+fn format_cleanup_error(err : @runtime.RuntimeError) -> String {
+  match err {
+    @runtime.RuntimeError::ComputationFailed(computation~, message~) =>
+      "ComputationFailed(" + computation + "): " + message
+    @runtime.RuntimeError::TransactionRetryExhausted(
+      operation~,
+      attempts~,
+      isolation~,
+      last_error~,
+    ) => {
+      let iso_str = match isolation {
+        @driver.IsolationLevel::ReadCommitted => "ReadCommitted"
+        @driver.IsolationLevel::Serializable => "Serializable"
+      }
+      "TransactionRetryExhausted(operation=" +
+      operation +
+      ", attempts=" +
+      attempts.to_string() +
+      ", isolation=" +
+      iso_str +
+      ", last_error=" +
+      last_error +
+      ")"
+    }
+    @runtime.RuntimeError::RetryableWriteConflict(reason~) =>
+      "RetryableWriteConflict: " + reason
+    @runtime.RuntimeError::RequireSerializableRetry(reason~) =>
+      "RequireSerializableRetry: " + reason
+    @runtime.RuntimeError::Unsupported(msg) => "Unsupported: " + msg
+    @runtime.RuntimeError::Driver(derr) =>
+      match derr {
+        @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
+          "DriverError::RetryableConflict(sqlstate=" +
+          sqlstate.unwrap_or("none") +
+          ", message=" +
+          message +
+          ")"
+        @driver.DriverError::QueryFailed(sqlstate~, message~) =>
+          "DriverError::QueryFailed(sqlstate=" +
+          sqlstate.unwrap_or("none") +
+          ", message=" +
+          message +
+          ")"
+        @driver.DriverError::TransactionCapability(msg) =>
+          "DriverError::TransactionCapability: " + msg
+        @driver.DriverError::ConnectionFailed(msg) =>
+          "DriverError::ConnectionFailed: " + msg
+        _ => {
+          let g : Error = derr
+          g.to_string()
+        }
+      }
+    @runtime.RuntimeError::Storage(serr) =>
+      match serr {
+        @storage.StorageError::InvalidRecord(msg) =>
+          "StorageError::InvalidRecord: " + msg
+        @storage.StorageError::InvalidQuery(msg) =>
+          "StorageError::InvalidQuery: " + msg
+        @storage.StorageError::Unsupported(msg) =>
+          "StorageError::Unsupported: " + msg
+        _ => {
+          let g : Error = serr
+          g.to_string()
+        }
+      }
+    _ => {
+      let g : Error = err
+      g.to_string()
+    }
+  }
+}
+
+///|
+/// Explicitly cleans up terminal async task rows (`Applied` / `Skipped`) across all
+/// registered async computation task tables (`D-05`):
+/// - Rejects empty status arrays or any live protocol status (`Pending` / `Success`)
+///   immediately with `AsyncError::InvalidCleanupStatus` before starting any transaction.
+/// - Skips all terminal rows in any `freshness_key` partition that still contains at
+///   least one undelivered (`Pending` / `Success`) row (anti-stale-resurrection protection).
+/// - Executes each task table inside its own independent retryable framework transaction
+///   (supporting `RequireSerializableRetry` automatic upgrade to `SERIALIZABLE`).
+/// - Isolates per-table failures: a failing table rolls back only its own transaction
+///   while remaining tables continue; once all tables have run, any collected failures
+///   are reported via `AsyncError::MaintenanceFailed` alongside all committed reports.
+pub async fn AsyncComputationEngine::cleanup_async_tasks(
+  self : AsyncComputationEngine,
+  controller : @runtime.Controller,
+  statuses~ : Array[AsyncTaskStatus] = [
+    AsyncTaskStatus::Applied,
+    AsyncTaskStatus::Skipped,
+  ],
+  options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
+  on_tasks_deleted~ : (async (AsyncCleanupHookContext) -> Unit)? = None,
+) -> Array[AsyncCleanupTableReport] raise AsyncError {
+  if statuses.length() == 0 {
+    raise AsyncError::InvalidCleanupStatus([])
+  }
+  let illegal : Array[AsyncTaskStatus] = []
+  let dedup_statuses : Array[AsyncTaskStatus] = []
+  for st in statuses {
+    if !st.is_terminal() {
+      illegal.push(st)
+    } else if !dedup_statuses.contains(st) {
+      dedup_statuses.push(st)
+    }
+  }
+  if illegal.length() > 0 {
+    raise AsyncError::InvalidCleanupStatus(illegal)
+  }
+
+  let use_for_update = controller.capabilities().supports_for_update
+  let reports : Array[AsyncCleanupTableReport] = []
+  let failures : Array[AsyncCleanupFailure] = []
+
+  for entry in self.entries {
+    let op_name = "cleanup_async_tasks:" + entry.task_table_name
+    try {
+      let ((removed, deleted_events), _attempts, _iso) : (
+        (Int64, Array[@storage.RecordMutationEvent]),
+        Int32,
+        @driver.IsolationLevel,
+      ) = controller.run_in_retryable_framework_transaction(
+        op_name,
+        async fn(tx, isolation, attempt) {
+          cleanup_single_task_table_in_tx(
+            controller, entry, dedup_statuses, use_for_update, on_tasks_deleted,
+            tx, isolation, attempt,
+          )
+        },
+        options~,
+      )
+      reports.push({
+        computation_id: entry.def.id,
+        task_table_name: entry.task_table_name,
+        removed,
+      })
+      if deleted_events.length() > 0 {
+        controller.notify_after_commit(op_name, deleted_events)
+      }
+    } catch {
+      err =>
+        failures.push({
+          computation_id: entry.def.id,
+          task_table_name: entry.task_table_name,
+          error: format_cleanup_error(err),
+        })
+    }
+  }
+
+  if failures.length() > 0 {
+    raise AsyncError::MaintenanceFailed(
+      operation="cleanup_async_tasks",
+      report=reports,
+      failures~,
+    )
+  }
+  reports
+}

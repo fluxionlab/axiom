@@ -161,6 +161,19 @@ pub(all) struct AsyncCleanupFailure {
 }
 
 ///|
+/// Transactional execution context passed to `on_tasks_deleted` callbacks inside each
+/// per-table retryable transaction of `AsyncComputationEngine::cleanup_async_tasks`.
+pub(all) struct AsyncCleanupHookContext {
+  storage : @storage.ERStorage
+  tx : &@driver.TransactionConn
+  isolation : @driver.IsolationLevel
+  attempt : Int32
+  computation_id : String
+  task_table_name : String
+  deleted_tasks : Array[AsyncTaskRecord]
+}
+
+///|
 /// Scope selector for explicit unapplied task invalidation (`PropertyHost` vs whole table `All`).
 #derive(Eq, Debug)
 pub(all) enum AsyncInvalidationScope {
