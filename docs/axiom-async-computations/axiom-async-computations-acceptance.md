@@ -2,66 +2,87 @@
 
 ## 未闭合缺陷
 
-无（首次立项评审刚通过，尚未进入实现圈）。
+无（Cycle 1 在提交 `2341a2e` / 代码提交 `51f2f1c` 的干净克隆上独立复验 `M-01 Step 1.1` 通过，未发现阻塞性实现缺陷或验证缺口；结论：**接受**，`M-01` 按计划保持 `开放`）。
 
 ## 根因与范围
 
-无（尚无实现缺陷或验证缺口）。
+无（本圈无实现缺陷或验证缺口）。
+
+- **Cycle 1 预期逐条核对（干净克隆独立实测）**：
+  1. **推进预期**（`Q06-C1-S1..S3` 在 `native`/`js` 双后端及 SQLite + 真实 PG 等量通过，`q06ContractCellsPassing >= 3` 且 `unknownCount == 0`）：**命中** — 独立复验 `check_q06_contracts.mjs . --contract 1` 报 `q06ContractCellsPassing = 3`，`passedCells = [Q06-C1-S1 (1/1), Q06-C1-S2 (1/1), Q06-C1-S3 (1/1)]`，`unknownCount = 0`，`failedCells = [Q06-C1-S4, Q06-C1-S5]`（预期留待 `Step 1.2`）。
+  2. **兼容与隔离预期**（`src/runtime/pkg.generated.mbti` 既有公开签名零删改，`check_q06_gates.mjs .` 退出码 `0`）：**命中** — `git diff d61f6a0..HEAD -- src/runtime/pkg.generated.mbti` 既有行删除数为 `0`；`check_q06_gates.mjs . --base-ref main` 退出码 `0`（`9/9` 通过，`writeBoundary.violations = []`，`orphanDbsForWorktree = []`，`totalAxiomTestDbs = 0`）。
+  3. **门禁预期**（`bash scripts/ci.sh` 退出码 `0`，既有 `113/113` 零退化 + 新增通过）：**命中** — 干净克隆运行 `bash scripts/ci.sh` 退出码 `0`（`moon fmt --check` 通过、`moon info` 零漂移、`moon check --deny-warn` `native`/`js` 双过、`wasm-gc 10/10`、`native 117/117`、`js 117/117`），跑后再次校验 `check_q06_gates.mjs` 确认 `0` 孤儿 PG 库。
+- **对抗性代码审查结论**：逐文件核验 `src/runtime/{async_hook,scheduler,controller,business_transaction,retention}.mbt`（含全部 17 处 `propagate_with_async_hooks` 调用点）与 `src/async_computations/{types,ddl,handle,engine,async_lifecycle_test}.mbt` 对齐 `D-01..D-04` 与 `interaqt` 语义基线，并核实立项评审 `N-01..N-03` 均已落位；未发现阻塞性问题。
 
 ## 下一步要达成的结果
 
-- **目标步**：`M-01 Step 1.1`（`M-01` 仍保持 `开放`，本步完成后交独立验收者核验）。
-- **要成立的不变量与范围**：
-  1. `src/runtime/` 仅作纯增量向后兼容扩展（`D-02`）：新增 `AsyncTaskLifecycleHook`、`Controller::register_async_hook`、`run_in_retryable_framework_transaction`、`propagate_mutations_in_tx`、`notify_after_commit`、`dialect`、`capabilities` 及 `Scheduler::initialize_all_with_async_hooks` / `propagate_with_async_hooks`（覆盖 `src/runtime/{controller,business_transaction,retention}.mbt` 全部 `propagate` 调用点，且 `handles` 为空时亦不跳过 `on_mutations_propagated`）；`src/runtime/pkg.generated.mbti` 对既有公开签名零破坏。
-  2. 新建 `src/async_computations/` 子包（`supported_targets = "native+js"`，遵守 `ALLOWED_DAG`、零 FFI、零全局可变状态、Perceus 无环，提交最新 `pkg.generated.mbti`），实现：
-     - 覆盖 `property`（实体属性与关系属性）、`global`、`entity`、`relation` 四类作用域的每计算独立 SQL 任务表自动建表（SQLite `INTEGER PRIMARY KEY AUTOINCREMENT` / PG `BIGSERIAL PRIMARY KEY`，表名与衍生索引名经 `SchemaDialect::validate_identifier_length` 或有界命名避免 PG 63 字节截断）并在 `Controller::setup` 自动建表；
-     - `global` / `entity` / `relation` 自定义异步计算在 `setup` 期不盲目触发初始计算；
-     - 实体/关系更新中依赖属性无真实值变化（同值写入或仅改无关字段）时不误触发重复异步任务；
-     - 单次计算在 `Sync` / `Resolved` / `Async` / `Skip` 四种结果间动态交错，以及基础 `handle_async_return`（含将 `applied` 写入并经 `Scheduler` 传播至下游同步/派生计算）。
+- **目标步**：`M-01 Step 1.2`（完成本步并通过全部 `M-01` 验收命令与坏真值自查后，将 `M-01` 标为 `待审`，交独立验收者执行完整 `M-01` 里程碑验收与 `R-04` 风险退休核验）。
+- **要成立的不变量与输入范围**：
+  1. **新鲜度分区与数据上下文物理作废解耦（`REQ-03` / `REQ-04` / `Q06-C1-S4`）**：
+     - `Sync` 或 `Resolved` 产出即时结果（**包含计算输出值与宿主/全局当前存储值完全相等的情形**）时，按数据上下文身份（`Property` 仅删该宿主当前持链的 `pending`/`success` 行；`Global`/`Entity`/`Relation` 删本计算整张任务表的 `pending`/`success` 行）物理删除未投递行，**不受自定义 `freshnessKey` 影响**；
+     - 外部 worker 对已被物理作废的任务行执行按 `id` 盲写（`complete_task_as_worker` / `staleBlindWrite`）必须命中 `0` 行且不复活，随后 `handle_async_return` 返回 `missing-task`；
+     - `handle_async_return` 的最新性判定严格按同 `freshnessKey` 分区**全部存活行**（跨记录共享自定义 `freshnessKey`、含终态 `applied`/`skipped` 行与无宿主链接孤儿行）的最大数值 `id` 校验：非最新者（无论 `pending` 或 `success`）标记 `skipped` 返回 `stale-task`；最新但仍为 `pending` 者保持 `pending` 不变返回 `task-not-success`；终态 `applied`/`skipped` 重入幂等短路返回 `already-handled`；缺失行返回 `missing-task`。
+  2. **1:1 宿主持链置换与全写路径删宿主孤儿停放（`REQ-02` / `REQ-04` / `Q06-C1-S5`）**：
+     - `Property` 作用域（实体属性与关系属性）同一宿主连续调度新异步任务时，旧任务 `host_record_id` 被置换为 `NULL` 脱链；
+     - 宿主删除覆盖全部写路径——`dispatch`、`delete_fact`、`delete_relation`、`maintain_entity_retention` 以及 `run_in_business_transaction`（含内层 `SAVEPOINT` 局部回滚时**不误脱链**、外层删宿主提交后**正确脱链**）——均在事务内将持链任务脱链（遵守 `ParkOrphanedRecord` 默认停放语义，并验证 `DeleteOnHostDelete` 如被触发时的行为边界）；
+     - 对脱链/宿主已删的 `Property` 任务调用 `handle_async_return`：优先于 `stale-task` 与 `async_return` 回调拦截，标记 `skipped` 返回 `orphaned-record`；再次投递返回 `already-handled`；即便外部 worker 事后对已停放的孤儿行盲写复活为 `success`，再次投递仍被孤儿守卫拦截并返回 `orphaned-record`（永不崩溃或误 apply）。
+  3. **真实生产代码坏真值自查（`M-01` 量反映不了的完成条件）**：
+     - 至少执行 2 项覆盖核心不变量的真实生产代码坏真值探针（例如：(a) 移除 `apply_computation_output` 值相等短路前的 `on_sync_output_produced` 调用或按默认 `freshnessKey` 代替上下文作废；(b) 将孤儿守卫置后于最新性判定或 `async_return`），证明双后端（`native` 与 `js`）均精准变红，还原后全绿，完整留证于 `docs/axiom-async-computations/evidence/cycle-2/`。
 - **判定标准与完成条件**：
-  - 契约单元 `Q06-C1-S1`、`Q06-C1-S2`、`Q06-C1-S3` 在 `--target native` 与 `--target js` 双后端及 SQLite + 真实 PostgreSQL（`127.0.0.1:55439`，使用 `axiom_test_<wt_hash>_*` 隔离库且测试后零残留）上等量通过（`nativeOk == jsOk > 0`, `nativeFail == jsFail == 0`, `unknownCount == 0`）；
-  - `check_q06_gates.mjs .` 全部通过（`failedCount == 0`, `unknownCount == 0`, `writeBoundary.violations == []`, `orphanDbsForWorktree == []`）；
-  - `moon fmt --check`、`moon info` / `moon info --target js` 零漂移零分歧、`moon check --deny-warn --target native/js` 全绿；
-  - 形成检查点提交并推送至 `origin axiom-async-computations`，输出留证至 `docs/axiom-async-computations/evidence/cycle-1/`，写入「工作者提案」。
-- **下一圈（Cycle 1）可二元判定预期**：
-  1. **推进预期**：`check_q06_contracts.mjs . --contract 1` 报告 `Q06-C1-S1`、`Q06-C1-S2`、`Q06-C1-S3` 三项在 `native` 与 `js` 双后端等量通过（`q06ContractCellsPassing >= 3` 且 `unknownCount == 0`），覆盖 SQLite 与真实 PostgreSQL 四类作用域；
-  2. **兼容与隔离预期**：`src/runtime/pkg.generated.mbti` 相对基线 `d61f6a0` 无任何既有公开签名删改，且 `check_q06_gates.mjs .` 退出码为 `0`（零写边界违例、零 DAG/Perceus/全局状态违例、零孤儿 PG 库）；
-  3. **门禁预期**：`bash scripts/ci.sh` 在检查点提交上退出码为 `0`（既有 `113/113` 零退化 + 新增 `src/async_computations` 全部通过）。
-- **预计投入**：工作者活动墙钟 `20–25 min`（参照 `Q-03` 新功能步均值 `22.3 min/步`）；独立验收者 `7–10 min`（参照 `Q-03` 均值 `8.3 min/圈`）。
+  - `node docs/axiom-async-computations/reference/check_q06_contracts.mjs . --contract 1` 退出码 `0`（`Q06-C1-S1..S5` 全部 `5/5` 在 `native` 与 `js` 双后端及 SQLite + 真实 PG 等量通过，`unknownCount == 0`，`gatesExit == 0`）；
+  - `bash scripts/ci.sh` 退出码 `0`（全量零退化、`moon fmt --check` / `moon info` / `moon check --deny-warn` / `wasm-gc` / `native` / `js` 全绿）；
+  - `src/runtime/pkg.generated.mbti` 相对基线 `d61f6a0` 零既有签名破坏，`check_q06_gates.mjs .` 退出码 `0`（`0` 写边界违例、`0` 孤儿 PG 库）；
+  - 推送检查点至 `origin axiom-async-computations`，将 `M-01` 标为 `待审`，留证至 `docs/axiom-async-computations/evidence/cycle-2/` 并填写「工作者提案」。
+- **下一圈（Cycle 2）可二元判定预期**：
+  1. **推进预期**：`check_q06_contracts.mjs . --contract 1` 退出码 `0`，`Q06-C1-S1..S5` 全部 `5/5` 在 `native` 与 `js` 双后端及 SQLite + 真实 PG 等量通过（`q06ContractCellsPassing >= 5`, `unknownCount == 0`）；
+  2. **坏真值敏感性与兼容隔离预期**：至少 2 项针对上下文作废/孤儿守卫的真实坏真值探针双后端必红留证，`src/runtime/pkg.generated.mbti` 既有签名零删改，`check_q06_gates.mjs .` 退出码 `0`（`0` 写边界违例、`0` 孤儿 PG 库）；
+  3. **门禁预期**：`bash scripts/ci.sh` 在检查点提交上退出码 `0`，且 `M-01` 具备标为 `已完成` 与退休 `R-04` 的全部条件。
+- **预计投入**：工作者活动墙钟 `15–20 min`；独立验收者 `7–10 min`。
 
 ## 门禁
 
-- **当前应红**（本步后仍预期红，待 `M-01 Step 1.2` / `M-02` / `M-03` 补齐）：
-  - `node docs/axiom-async-computations/reference/check_q06_contracts.mjs . --contract 1`（`Q06-C1-S4, Q06-C1-S5` 留待 `Step 1.2`）
+- **当前应红**（待 `M-02` / `M-03` 补齐）：
+  - `node docs/axiom-async-computations/reference/check_q06_contracts.mjs . --contract 2`
+  - `node docs/axiom-async-computations/reference/check_q06_contracts.mjs . --contract 3`
   - `node docs/axiom-async-computations/reference/check_q06_contracts.mjs . --contract all`
-- **本步完成应绿**（`M-01 Step 1.1`）：
-  - `node docs/axiom-async-computations/reference/check_q06_gates.mjs .`
-  - `node docs/axiom-async-computations/reference/check_q06_contracts.mjs . --contract 1` 中 `Q06-C1-S1`, `Q06-C1-S2`, `Q06-C1-S3` 进入 `passedCells` 且 `unknownCount == 0`, `gatesExit == 0`
+- **本步完成应绿**（`M-01 Step 1.2` / `M-01 待审`）：
+  - `node docs/axiom-async-computations/reference/check_q06_gates.mjs .`（`failedCount == 0`, `unknownCount == 0`, `writeBoundary.violations == []`, `orphanDbsForWorktree == []`）
+  - `node docs/axiom-async-computations/reference/check_q06_contracts.mjs . --contract 1`（退出码 `0`，`5/5` 通过，`unknownCount == 0`, `gatesExit == 0`）
 - **不得退化**：
-  - `bash scripts/ci.sh`（退出码 `0`，`wasm-gc 10/10`、`native >= 113`、`js >= 113` 零失败）
+  - `bash scripts/ci.sh`（退出码 `0`，`wasm-gc 10/10`、`native >= 117`、`js >= 117` 零失败）
 
 ## 工作者提案
 
-- **本步（`M-01 Step 1.1`）完成了什么**：
-  1. 在 `src/runtime/` 完成纯增量向后兼容扩展（`D-02` + `N-02` + `N-03`）：
-     - 新增 `src/runtime/async_hook.mbt` 定义 `AsyncTaskLifecycleHook`（`on_setup`、`should_skip_setup_init`、`on_sync_output_produced`、`on_async_scheduled`、`on_mutations_propagated`）；
-     - 在 `src/runtime/scheduler.mbt` 新增 `Scheduler::initialize_all_with_async_hooks` 与 `Scheduler::propagate_with_async_hooks`（原 `initialize_all` / `propagate` 签名与语义保持 100% 不变）：`Global`/`Entity`/`Relation` 尊重 `should_skip_setup_init`；`ComputationOutput::Value` 在值相等短路之前无条件调用 `on_sync_output_produced`；`handles` 为空时仍调用 `on_mutations_propagated`（`N-02`）；支持 `start_rank` 从生产者下游开始传播防止自触发环；
-     - 在 `src/runtime/controller.mbt` 新增 `register_async_hook`、`dialect`、`capabilities`、`run_in_retryable_framework_transaction`、`propagate_mutations_in_tx`（支持 `from_computation_id` 与 `run_before_commit` 拆步以支持 `N-03`）、`notify_before_commit_in_tx`、`notify_after_commit`，并将 `controller.mbt`、`business_transaction.mbt`（含 `StorageTransactionScope::create_fact`）与 `retention.mbt` 全部 17 处 `sched.propagate` 调用统一收口至 `propagate_with_async_hooks`；
-     - 新增 `src/runtime/async_hook_test.mbt` 验证零计算句柄场景下 `create_fact` / `delete_fact` / `StorageTransactionScope::create_fact` / `BusinessTransactionScope` / `maintain_entity_retention` 均稳定送达 `on_mutations_propagated`。
-  2. 新建 `src/async_computations/` 子包（`supported_targets = "native+js"`，遵守 `ALLOWED_DAG`、零 FFI、零全局可变状态、Perceus 无环，提交最新 `pkg.generated.mbti`）：
-     - `types.mbt`：定义 `AsyncTaskStatus`、`AsyncReturnSkipReason`、`AsyncReturnOutcome`、`AsyncRelationLink`、`AsyncReturnApplyResult`、`AsyncComputeOutcome`、`AsyncReturnContext`、`AsyncTaskRecord`、`AsyncInvalidationScope`、`AsyncCleanupTableReport`、`AsyncCleanupFailure`、`AsyncError` 与不可变 `AsyncComputationDef`；
-     - `ddl.mbt`：实现四作用域专用 SQL 任务表 DDL（SQLite `INTEGER PRIMARY KEY AUTOINCREMENT` / PostgreSQL `BIGSERIAL PRIMARY KEY`）、PG 63 字节 NAMEDATALEN 有界索引命名 `bounded_async_index_name`（`N-01`）及 `freshnessKey` 决议顺序（`D-03`）；
-     - `handle.mbt`：实现无反向引用的 `AsyncComputationHandle` 适配器、同值/无关字段更新过滤及 `Resolved`/`SyncEntityRecords`/`SyncRelationLinks`/`handle_async_return` 共享单一写路径 `apply_return_result_in_tx`；
-     - `engine.mbt`：实现 `AsyncComputationEngine`（Arena 无环索引）、`AsyncTaskLifecycleHook` 完整挂接（建表、跳过非属性 `setup` 盲跑、上下文物理作废、1:1 宿主持链置换、宿主删除脱链）及 7 步 `handle_async_return`（含 PG 分区升序 `ORDER BY id ASC FOR UPDATE` 行锁、在 `before_commit` 前更新 `status='applied'` 满足 `N-03`、下游拓扑传播与 `after_commit` 通知）；
-     - `async_lifecycle_test.mbt`：实现覆盖 SQLite + 真实 PostgreSQL（`127.0.0.1:55439`，隔离库前缀 `axiom_test_<wt_hash>_*`）的 `[Q06-C1-S1]`、`[Q06-C1-S2]`、`[Q06-C1-S3]` 全套契约测试（含实体与关系宿主属性、长表名 PG 有界索引、4 模式动态交错、同值/无关字段无重复任务、`dispatch` 交互路径、`setup` 零盲跑、整表上下文作废、派生实体/关系替换与补丁写回及下游同步传播）。
-  3. 自查（坏真值探针）：临时破坏 `should_skip_setup_init` 与调换 `before_commit` / `mark_applied` 顺序，确认 `native` 与 `js` 双后端均精准变红，还原后全绿（证据：`docs/axiom-async-computations/evidence/cycle-1/self_check_bad_truth.log`）。
-- **检查点提交**：代码与接口提交 `51f2f1c`（及本轮证据/记录提交，均已推送至 `origin axiom-async-computations`）。
-- **实际投入**：工作者活动墙钟约 19 分钟（低于预计 20–25 分钟）。
+- **本步完成内容（`M-01 Step 1.2`，代码检查点提交 `4ea6eab`）**：
+  1. **系统核实并落地 `Q06-C1-S4`（新鲜度分区 vs 数据上下文物理作废解耦、`REQ-03` / `REQ-04`）**（`src/async_computations/async_freshness_and_orphan_test.mbt`）：
+     - 在 SQLite 与真实 PostgreSQL（`127.0.0.1:55439`，`axiom_test_<wt_hash>_q06_c1_s4_*`）× `native` / `js` 双后端上系统验证：
+       - `Property` 作用域：`Sync` 与 `Resolved` 产出即时结果（包含新产出值与当前已存值完全相等的情形，以及任务已处 `success` 状态的情形）均按宿主身份物理删除未投递行，**不受自定义 `freshnessKey` 影响**，且绝不误删共享同一自定义 `freshnessKey` 的另一宿主任务；终态 `applied`/`skipped` 行在同步作废后完整保留；
+       - `Global` / `Entity` / `Relation` 作用域：等值 `Sync` / `Resolved` / `Resolved(NoOp)` / 空 `SyncRelationLinks([])` 均按整表身份物理删除不同自定义 `freshnessKey` 下的全部 `pending`/`success` 行，并保留终态行；
+       - 外部 worker 对已物理作废任务行执行盲写（`complete_task_as_worker` / `staleBlindWrite`）返回 `0` 行受影响且永不复活，随后 `handle_async_return` 返回 `Skipped(MissingTask)`（`missing-task`）；
+       - 表全局 `freshnessKey` 最大数值 ID 判定覆盖跨记录共享分区、`pending` / `applied` / `skipped` / 孤儿行全量存活行：非最新者（无论 `success` 还是 `pending`）一律标记 `skipped` 返回 `stale-task`；最新但 `pending` 者保持不变返回 `task-not-success`；终态重入返回 `already-handled`；不存在 ID 返回 `missing-task`；
+       - 验证「1:1 置换脱链 + 同步物理作废」双机制合围（被置换旧任务经孤儿守卫中和，当前持链任务经物理删除中和）及显式 `invalidate_unapplied_tasks(PropertyHost | All)` API 边界。
+  2. **系统核实并落地 `Q06-C1-S5`（1:1 宿主持链置换、全写路径删宿主孤儿停放与 `DeleteOnHostDelete` 边界、`REQ-02` / `REQ-04`）**（`src/async_computations/async_freshness_and_orphan_test.mbt`）：
+     - 在 SQLite 与真实 PostgreSQL × `native` / `js` 双后端上系统验证：
+       - `Property` 作用域（实体属性与关系属性）同一宿主连续调度新任务时，旧任务 `host_record_id` 置换为 `NULL` 脱链；
+       - 孤儿守卫严格优先于 `stale-task` 与 `async_return` 回调（同时满足脱链与非最新时返回 `orphaned-record` 且 `async_return` 调用次数 `0` 增量），重投递短路 `already-handled`，即便外部 worker 盲写将已停放孤儿复活为 `success`，再次投递仍拦截返回 `orphaned-record` 且不调用 `async_return`；同时验证绕过钩子直接 SQL 删宿主的防御性 Step 4 兜底路径；
+       - 覆盖全部宿主删除写路径：`controller.dispatch`、`controller.delete_fact`、`controller.delete_relation`（含端点实体删除级联删关系）、`controller.maintain_entity_retention`（TTL 淘汰）以及 `controller.run_in_business_transaction`（验证 `after_dispatch` 在 `propagate_with_async_hooks` 已执行脱链 SQL 后抛错触发内层 `SAVEPOINT` 回滚时**原子恢复 `host_record_id` 不误脱链**、外层 BT 提交正确脱链、外层 BT 中止完整回滚脱链）；
+       - 验证 `OrphanTaskPolicy::DeleteOnHostDelete` 边界：宿主删除时物理删除未投递（`pending`/`success`）行、保留并脱链终态（`applied`）行。
+  3. **真实生产代码坏真值自查（3 项双后端探针，留证于 `docs/axiom-async-computations/evidence/cycle-2/self_check_bad_truth.log`）**：
+     - 探针 1（`src/runtime/scheduler.mbt` 将 `on_sync_output_produced` 移入 `rec.get(property) != Some(new_val)` 之后，破坏等值同步产出作废）：`native` 与 `js` 均立即变红（`Q06-C1-S4` 等 3 项失败，`exitCode=2`）；
+     - 探针 2（`src/async_computations/engine.mbt` 将 `PropertyHost` 作废改为按 `freshness_key = host_id` 过滤，破坏上下文与分区解耦）：`native` 与 `js` 均立即变红（`Q06-C1-S4` 失败，`exitCode=2`）；
+     - 探针 3（`src/async_computations/engine.mbt` 将 Step 4 孤儿守卫移至 Step 5 最新性检查之后）：`native` 与 `js` 均立即变红（`Q06-C1-S5` 失败：`Skipped(StaleTask) != Skipped(OrphanedRecord)`，`exitCode=2`）；
+     - 还原后 `native` 与 `js` 均 `5/5` 全绿。
+  4. **全量验收命令、兼容检查与门禁自测**：
+     - `git diff d61f6a0 -- src/runtime/pkg.generated.mbti`：既有公开行删除数 `0`（`evidence/cycle-2/runtime_mbti_diff.log`）；
+     - `node docs/axiom-async-computations/reference/check_q06_contracts.mjs . --contract 1`：退出码 `0`，`q06ContractCellsPassing = 5/12`，Contract 1 `5/5`（`Q06-C1-S1..S5` 均 `nativeOk=1, jsOk=1`），`unknownCount = 0`，`gatesExit = 0`（`evidence/cycle-2/check_q06_contracts_c1.log`）；
+     - `bash scripts/ci.sh`：退出码 `0`（`moon fmt --check`、`moon info` 零漂移、`moon check --deny-warn` `native`/`js`、`wasm-gc 10/10`、`native 119/119`、`js 119/119`）（`evidence/cycle-2/ci.log`）；
+     - `node docs/axiom-async-computations/reference/check_q06_gates.mjs .`：退出码 `0`（`9/9` 通过，`writeBoundary.violations = []`，`orphanDbsForWorktree = []`，`totalAxiomTestDbs = 0`）（`evidence/cycle-2/check_q06_gates.log`）。
+- **实际投入**：活动墙钟约 `12 min`（在预计 `15–20 min` 之内）。
 - **对照预期的完成情况**：
-  1. 推进预期：`check_q06_contracts.mjs . --contract 1` 报告 `Q06-C1-S1`、`Q06-C1-S2`、`Q06-C1-S3` 三项在 `native` 与 `js` 双后端等量通过（`nativeOk=1, jsOk=1`），`q06ContractCellsPassing = 3`，`unknownCount = 0`（证据：`docs/axiom-async-computations/evidence/cycle-1/check_q06_contracts_c1.log`）；
-  2. 兼容与隔离预期：`src/runtime/pkg.generated.mbti` 相对基线 `d61f6a0` 删除既有行数为 `0`（证据：`docs/axiom-async-computations/evidence/cycle-1/runtime_mbti_diff.log`），`check_q06_gates.mjs .` 退出码 `0`（`9/9` 通过，0 写边界违例，0 孤儿 PG 库；证据：`docs/axiom-async-computations/evidence/cycle-1/check_q06_gates.log`）；
-  3. 门禁预期：`bash scripts/ci.sh` 退出码 `0`（`moon fmt --check`、`moon info` / `moon info --target js` 零分歧、`moon check --deny-warn` 双后端、`wasm-gc 10/10`、`native 117/117`、`js 117/117` 全绿；证据：`docs/axiom-async-computations/evidence/cycle-1/ci.log`）。
-- **进度量的本步值及来源**：`q06-contract-cells-passing = 3`（来源：`docs/axiom-async-computations/evidence/cycle-1/check_q06_contracts_c1.log`；`M-01` 仍保持 `开放`，待 `Step 1.2` 完成 `Q06-C1-S4, S5` 后标 `待审`）。
-- **下一步提案及理由**：进入 `M-01 Step 1.2`——补齐并系统验证 `Q06-C1-S4`（`freshnessKey` 分区全局最大 ID 最新性跨记录/终态/孤儿行判定 vs 数据上下文物理作废解耦，含同值同步输出亦作废、`staleBlindWrite` no-op、`stale-task`/`task-not-success`/`already-handled`/`missing-task` 全返回码）与 `Q06-C1-S5`（1:1 宿主持链置换与 `dispatch`/`delete_fact`/`delete_relation`/`maintain_entity_retention`/`BT` savepoint 回滚等全写路径删宿主孤儿停放、`orphaned-record` 优先于 `stale-task` 与 `already-handled` 重入幂等），完成 `M-01` 坏真值自查并将 `M-01` 标为 `待审`。
-- **复评或换量提案**：无（进度量准确反映当前里程碑剩余工作，决定与估算均成立）。
-- **向主 agent 提过的问题及得到的回答**：无（Task、设计与项目规则已清晰覆盖本步全部契约与细节）。
+  1. 推进预期（`check_q06_contracts.mjs . --contract 1` 退出码 `0`，`Q06-C1-S1..S5` `5/5` 等量通过，`unknownCount == 0`）：自测达成（`5/5`，`unknownCount = 0`）；
+  2. 坏真值敏感性与兼容隔离预期（>=2 项真实坏真值探针双后端必红留证、`src/runtime/pkg.generated.mbti` 零删改、`check_q06_gates.mjs .` 退出码 `0`）：自测达成（3 项探针全红后还原全绿、`RUNTIME_MBTI_REMOVED_LINES=0`、`gatesExit=0`、`0` 孤儿库）；
+  3. 门禁预期（`bash scripts/ci.sh` 退出码 `0`，`M-01` 标为 `待审`）：自测达成，已在设计文档里程碑表将 `M-01` 标为 `待审`。
+- **进度量的本步值及来源**：`q06-contract-cells-passing = 5`（来源：`docs/axiom-async-computations/evidence/cycle-2/check_q06_contracts_c1.log`；由独立验收者在干净克隆上独立复跑并调用 `progress append` 记账）。
+- **下一步提案及理由**：提案在 Cycle 2 独立验收者核验 `M-01` 完成并退休 `R-04` 后，进入 `M-02 Step 2.1`（真实 PostgreSQL 多连接并发 `handle_async_return` 投递防覆写零死锁验证与 `RequireSerializableRetry` 升级/冲突重试收敛，达成 `Q06-C2-P1, Q06-C2-P2`，`progress: 5 -> 7`）。理由：`M-01` 核心单连接四作用域生命周期、新鲜度/作废解耦与孤儿停放契约已 100% 闭环，下一步直接消解 `R-05` 高风险真实 PG 多连接并发面。
+- **复评或换量提案**：无（进度量 `q06-contract-cells-passing` 准确反映当前剩余契约单元，前两步投入均优于预期，无需复评或换量）。
+- **向主 agent 提过的问题及得到的回答**：无（本步无未决设计歧义）。

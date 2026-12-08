@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 0/3
-cycle: 0/7
+cycle: 1/7
 current-milestone: M-01
 milestones: 0/3
 risks: 3/6
-progress: q06-contract-cells-passing(up): 0
+progress: q06-contract-cells-passing(up): 0, 3
 reentries: 0
-next-step: M-01 Step 1.1: 实现 src/runtime/ 纯增量向后兼容异步钩子与框架事务辅助接口（D-02），并在 src/async_computations/ 建成四作用域异步任务表、单调主键、AsyncComputationHandle 适配器与基础 handle_async_return 及下游传播，达成 Q06-C1-S1, Q06-C1-S2, Q06-C1-S3（progress: 0 -> 3），推送检查点至 origin axiom-async-computations。
+next-step: M-01 Step 1.2: 补齐并系统验证 freshnessKey 全局最新性 vs 上下文物理作废解耦（含同值同步产出亦作废、staleBlindWrite 零复活、全返回码）、1:1 宿主持链置换及全写路径删宿主孤儿停放（含 BT savepoint 回滚），达成 Q06-C1-S4, Q06-C1-S5（progress: 3 -> 5），完成 M-01 坏真值自查并标 M-01 为待审。
 ```
 
 # 设计文档：axiom-async-computations（跨事务异步计算任务队列引擎与生成式防线）
@@ -184,7 +184,7 @@ next-step: M-01 Step 1.1: 实现 src/runtime/ 纯增量向后兼容异步钩子�
 
 | 里程碑 | 状态 | 覆盖要求 | 前置 | 退休风险 | 进度量目标 | 预计圈数 |
 |---|---|---|---|---|---|---|
-| `M-01` | `开放` | `REQ-01..04, REQ-08, REQ-09` | 无 | `R-04` | `q06-contract-cells-passing`: `0 -> 5` | 2 圈 |
+| `M-01` | `待审` | `REQ-01..04, REQ-08, REQ-09` | 无 | `R-04` | `q06-contract-cells-passing`: `0 -> 5` | 2 圈 |
 | `M-02` | `开放` | `REQ-05, REQ-06, REQ-08, REQ-09` | `M-01` | `R-05` | `q06-contract-cells-passing`: `5 -> 9` | 2 圈 |
 | `M-03` | `开放` | `REQ-07..REQ-10` | `M-02` | `R-06` | `q06-contract-cells-passing`: `9 -> 12` | 2–3 圈 |
 
