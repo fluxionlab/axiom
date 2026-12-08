@@ -1,11 +1,11 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 0/7
+cycle: 1/7
 current-milestone: M-01
 milestones: 0/3
 risks: 3/6
-progress: q07-contract-cells-passing(up): 0
+progress: q07-contract-cells-passing(up): 0, 2
 reentries: 0
 next-step: M-01 Step 1.1
 ```
