@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 0/3
-cycle: 2/7
+cycle: 3/7
 current-milestone: M-02
 milestones: 1/3
 risks: 4/6
-progress: q06-contract-cells-passing(up): 0, 3, 5
+progress: q06-contract-cells-passing(up): 0, 3, 5, 7
 reentries: 0
-next-step: M-02 Step 2.1: 落地并验证真实 PostgreSQL 多连接并发 handle_async_return 投递防覆写零死锁（同任务竞态与同分区新旧任务双序竞态，@async.with_task_group + max_connections >= 8）以及 RequireSerializableRetry 自动升级 SERIALIZABLE 与冲突重试收敛，达成 Q06-C2-P1, Q06-C2-P2（progress: 5 -> 7），推送检查点至 origin axiom-async-computations。
+next-step: M-02 Step 2.2: 实现并验证 cleanup_async_tasks 全套契约（终态过滤、活跃态 fail-fast、防陈旧复活分区跳过、删除触发 SERIALIZABLE 升级、逐表独立可重试事务隔离与结构化 MaintenanceFailed 报告），达成 Q06-C2-R1, Q06-C2-R2（progress: 7 -> 9），完成真实坏真值自查，推送检查点至 origin axiom-async-computations 并标 M-02 为 待审。
 ```
 
 # 设计文档：axiom-async-computations（跨事务异步计算任务队列引擎与生成式防线）
@@ -185,7 +185,7 @@ next-step: M-02 Step 2.1: 落地并验证真实 PostgreSQL 多连接并发 handl
 | 里程碑 | 状态 | 覆盖要求 | 前置 | 退休风险 | 进度量目标 | 预计圈数 |
 |---|---|---|---|---|---|---|
 | `M-01` | `已完成` | `REQ-01..04, REQ-08, REQ-09` | 无 | `R-04` | `q06-contract-cells-passing`: `0 -> 5` | 2 圈 |
-| `M-02` | `开放` | `REQ-05, REQ-06, REQ-08, REQ-09` | `M-01` | `R-05` | `q06-contract-cells-passing`: `5 -> 9` | 2 圈 |
+| `M-02` | `待审` | `REQ-05, REQ-06, REQ-08, REQ-09` | `M-01` | `R-05` | `q06-contract-cells-passing`: `5 -> 9` | 2 圈 |
 | `M-03` | `开放` | `REQ-07..REQ-10` | `M-02` | `R-06` | `q06-contract-cells-passing`: `9 -> 12` | 2–3 圈 |
 
 ### M-01（竖切核心：运行时异步钩子、全作用域任务引擎、混合交错与孤儿停放）
