@@ -524,3 +524,79 @@
 - **本轮用量**：无（执行环境未报告 token/费用明细）。
 - **活动墙钟**：约 10 分钟（不含等待运行期复评的挂起时间）。
 - **下一步**：交由 Cycle 7 独立验收者在 `origin/main`（`f1fa9c2`）干净克隆上完成 `M-03` 最终全量核验并退休 `R-06`。
+
+---
+
+## [Cycle 7 / M-03 Step 3.2] 主 agent — 派发独立验收者（终态核验）
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：已核对工作者严格按 `[c6]` 独立评审裁决完成 `check_q06_gates.mjs` 修订与 6/6 资格化留证、不带 `--skip-gates` 跑通全量门禁与 150 种子压测、提交检查点（`74217b9`，已为 `origin/main` 祖先 `f1fa9c2b` via PR #2）与记录提交（`1952f6b`，已推送 `origin axiom-async-computations`），将 `M-03` 标为 `待审` 并填写「工作者提案」。现派发 Cycle 7 独立验收者在 `origin/main` 的干净克隆上执行 `M-03` 完整待审复验与全任务终态核验。
+- **上一轮预期核对**：工作者已按裁决完成全部交付与 PR #2 合入，终态核验与 `M-03`/`R-06` 裁定待独立验收者判定。
+- **本轮预期与预计投入**：独立验收者在 `origin/main` 干净克隆上复验 `check_q06_gates.mjs --skip-boundary`、`check_q06_contracts.mjs --contract all --skip-boundary`、`--contract 3 --pkg src/async_computations --fuzz-seeds 150 --skip-boundary` 与全量 `bash scripts/ci.sh`，核验 `OOS-01` 透明呈现及 `m03-main-integration-gates-remaining` 归零；预计验收活动墙钟 8–12 分钟。
+- **偏离说明**：无。
+- **证据位置**：PR #2（merge commit `f1fa9c2bbd7dd90790fe5607810c44466ace3121`）、commits `74217b9` / `1952f6b`、`docs/axiom-async-computations/axiom-async-computations-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 7 独立验收者返回终态结论。
+
+
+## [Cycle 7 / M-03 Step 3.2] 独立验收者 — `origin/main` 干净克隆最终全量核验与任务完成判定
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`已完成`（在已合入 PR #2 的 `origin/main` 合并提交 `f1fa9c2bbd7dd90790fe5607810c44466ace3121` 的干净克隆上独立完成 `M-03` 待审复验与全任务最终核验，全部核心目标契约 `12/12`、`AXIOM_ASYNC_FUZZ_SEEDS=150` 扩展种子压测、`bash scripts/ci.sh` 全量门禁、`check_q06_gates.mjs` `7/7` 独立正负对抗对照及 PR 合并拓扑核验全部通过，0 实现缺陷、0 验证缺口；`progress` 追加 `0`（`m03-main-integration-gates-remaining(down): 0, 3, 5, 7, 9, 12 || 4, 0`），`M-03` 标为 `已完成`（`milestones: 3/3`），`R-06` 标为 `已退休`（`risks: 6/6`），`cycle` 推进至 `7/7`，`status` 置为 `已完成`）。
+- **上一轮预期核对**：
+  1. 主干合入与门禁资格化预期（PR #2 经 `gh pr merge --merge` 合入 `origin/main`，`check_q06_gates.mjs` 按 `[c6]` 裁决修订并通过 4 负向 + 1 正向资格化，`origin/main` 干净克隆 `check_q06_gates.mjs . --skip-boundary` 退出码 `0` 且 `outOfScopeBaselineNotes.length == 2`、`0` 孤儿 PG 库）：**命中**（`git ls-remote origin refs/heads/main == origin/main == f1fa9c2bbd7dd90790fe5607810c44466ace3121`；`gh pr view 2` 确认 `state=MERGED`、`mergeCommit=f1fa9c2...`；`f1fa9c2` 与 `611beb0` 均为双父合并提交且 `74217b9` 为 `origin/main` 祖先；`src/runtime/pkg.generated.mbti` 相对 `9841612` 为 `+17/-0` 行；干净克隆 `/tmp/axiom-q06-verify-c7-55854` `PRE_GATES_EXIT=0` 与 `POST_GATES_EXIT=0`（`9/9`, `failedCount=0`, `unknownCount=0`, `outOfScopeBaselineNotesCount=2`, `orphanDbsForWorktree=[]`）；独立运行 `7/7` 门禁正负对抗对照 `allPassed=true`）。
+  2. 契约与扩展模糊压测预期（`origin/main` 干净克隆 `check_q06_contracts.mjs . --contract all --skip-boundary` 与 `--contract 3 --pkg src/async_computations --fuzz-seeds 150 --skip-boundary` 均不带 `--skip-gates` 退出码 `0`，`12/12` 等量通过、`unknownCount == 0`、`gatesExit == 0`）：**命中**（干净克隆 `C_ALL_EXIT=0`：`12/12` 全单元 `nativeOk=1, jsOk=1`、`native 151/151` `28.84s`、`js 151/151` `18.89s`、`unknownCount=0`、`gatesExit=0`、`totalAxiomTestDbs=0`；`C_150_EXIT=0`：`fuzzSeeds=150`、`3/3` 全通过、`native 12/12` `10.98s`、`js 12/12` `10.75s`、`unknownCount=0`、`gatesExit=0`、`totalAxiomTestDbs=0`）。
+  3. 最终门禁与收口预期（`origin/main` 干净克隆 `bash scripts/ci.sh` 退出码 `0`，`m03-main-integration-gates-remaining` 归 `0`，满足 `M-03` 完成、`R-06` 退休与任务 `已完成` 全部条件）：**命中**（干净克隆 `CI_EXIT=0`：`moon fmt --check`、`moon info` 零漂移、`moon check --deny-warn` `native`/`js`、`wasm-gc 10/10`、`native 151/151`、`js 151/151` 全绿；临时克隆已彻底删除 `CLONE_CLEANED=YES`，确认 `c5a48051` 与 `21a67212` 均零残留 PG 测试库）。
+  4. 投入与估算核对（工作者 `10–15 min`，验收者 `8–12 min`，总圈数 `C = 7`）：**命中**（工作者约 `10 min`，验收者约 `4.5 min`，实际总圈数 `7/7` 命中 `C = 7`）。
+  5. 偏离核对：无偏离。
+- **本轮写下的预期与预计投入**：无（任务已进入终态 `已完成`）。
+- **偏离说明**：无。
+- **证据位置**：
+  - `docs/axiom-async-computations/axiom-async-computations.md`（状态头：`status: 已完成`, `cycle: 7/7`, `milestones: 3/3`, `risks: 6/6`, `progress: m03-main-integration-gates-remaining(down): 0, 3, 5, 7, 9, 12 || 4, 0`；`M-03`=`已完成`、`R-06`=`已退休`）
+  - `docs/axiom-async-computations/axiom-async-computations-acceptance.md`
+  - PR #2（`https://github.com/fluxionlab/axiom/pull/2`，`origin/main` merge commit `f1fa9c2bbd7dd90790fe5607810c44466ace3121`）
+  - 干净克隆 `/tmp/axiom-q06-verify-c7-55854`（核验与独立对抗对照后已清理）全量实测：`PRE_GATES_EXIT=0 (9/9, outOfScopeBaselineNotes=2, orphanDbs=[])`、`C_ALL_EXIT=0 (12/12, native 151/151, js 151/151, unknown=0, gatesExit=0)`、`C_150_EXIT=0 (3/3, fuzzSeeds=150, native 12/12, js 12/12, unknown=0, gatesExit=0)`、`CI_EXIT=0 (wasm-gc 10/10, native 151/151, js 151/151)`、`POST_GATES_EXIT=0 (totalAxiomTestDbs=0)`、独立 7/7 门禁正负对抗对照 `allPassed=true`、工作树 `check_q06_gates.mjs . --base-ref 9841612` `WT_GATES_EXIT=0 (10/10, violations=[], orphanDbsForWorktree=[])`。
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 4.5 分钟。
+- **下一步**：交由主 agent 按「运行记录」补充终止总结、将终态记录提交合入 `main`、向用户报告并执行队列接力。
+
+---
+
+## 任务终止总结（主 agent）
+
+- **终止状态与原因**：`status: 已完成`（`next-step: 无（全部里程碑已完成、全部风险已退休，任务已完成）`）。全部 3 份核心目标契约（`12/12` 单元，`unknownCount = 0`，`native`/`js` × SQLite/真实 PG 等量通过）、全部 10 条编号要求（`REQ-01..REQ-10`）、全部 6 条风险（`R-01..R-06` 已退休）、全部 3 个里程碑（`M-01..M-03` 均经独立验收者在干净克隆上复验为 `已完成`，`M-03` 经 PR #2 `https://github.com/fluxionlab/axiom/pull/2` 合入 `origin/main` `f1fa9c2b` 并在 `origin/main` 干净克隆上全量通过 `bash scripts/ci.sh`、`check_q06_contracts.mjs --contract all --skip-boundary`、`--fuzz-seeds 150 --skip-boundary` 与 `check_q06_gates.mjs --skip-boundary`）均完整满足完成定义。
+- **立项轮数、圈数与各里程碑最终状态**：
+  - 立项轮数：`design-round: 0/3`（`d0` 首次立项一次 `通过`）。
+  - 执行圈数：`cycle: 7/7`（与立项估算 `C = 7` 精确一致：6 个实现验收圈全部一次 `接受`/`已完成` + 1 圈运行期复评 `继续`）。
+  - 里程碑最终状态（`milestones: 3/3`）：
+    - `M-01`（竖切核心：运行时纯增量异步钩子、四作用域任务引擎、混合交错、新鲜度/作废解耦与孤儿停放）：`已完成`（Cycle 2，代码提交 `51f2f1c` / `4ea6eab`，退休 `R-04`）。
+    - `M-02`（真实 PostgreSQL 多连接并发投递防覆写零死锁、`SERIALIZABLE` 升级重试与 `cleanup_async_tasks` 防陈旧复活清理）：`已完成`（Cycle 4，代码提交 `91b4611` / `c13c1a1`，退休 `R-05`）。
+    - `M-03`（`async_computation_generative_fuzz` 40/150 种子预言机防线、5 类坏真值资格化、并行目录卫生与 PR #2 合入 `main`）：`已完成`（Cycle 7，代码提交 `ec748ac` / `74217b9`，PR #2 合入提交 `f1fa9c2b`，退休 `R-06`）。
+  - 风险最终状态（`risks: 6/6`）：`R-01`（d0）、`R-02`（d0）、`R-03`（d0）、`R-04`（Cycle 2）、`R-05`（Cycle 4）、`R-06`（Cycle 7）全部 `已退休`。
+- **预期核对的命中情况**：
+  - 立项评审（`d0`）：1/1 命中（首次通过，墙钟 `4.5 min` 落入 `3–5 min` 预计区间）。
+  - 实现与验收（Cycle 1–5、Cycle 7 共 6 圈）及运行期复评（Cycle 6）：推进预期、坏真值敏感性与目录隔离预期、门禁预期及投入预期 **100% 全部命中**（零未命中、零返工）。
+- **评审账本统计**（`docs/axiom-async-computations/axiom-async-computations-review.md`）：
+  - 阻塞问题（`blocking`）：`0` 项；
+  - 注意事项（`note`）：`3` 项（`N-01..N-03`，已于 `M-01 Step 1.1` 全部主动落位）；
+  - 驳回（`rebutted`）：`0` 项；转换为风险：`0` 项；
+  - 范围外发现（`out-of-scope`）：`1` 项（`OOS-01`：`origin/main` `9841612` 既有包 `src/activity` 两处无 `mut`/无 `Ref` 递归容器树声明，按概念 8 判为范围外不阻塞，登记给 `src/activity` / `Q-05` 后续 Perceus 卫生跟进，并在 `check_q06_gates.mjs` 顶层 `outOfScopeBaselineNotes` 透明呈现）。
+- **再入次数与原因**：`reentries: 0`（Cycle 6 运行期复评结论为 `继续`，未触发实质技术再设计）。
+- **实现缺陷、验证缺口与结构性修改**：
+  - 验收检出阻塞实现缺陷：`0` 项；
+  - 验证缺口：`0` 项（Cycle 6 合并并行任务 `Q-05` 合入主干的 `src/activity` 后，经独立评审授权将 `check_q06_gates.mjs` 升级为 `directMutable` vs `containerOnly` 分级口径并完成 6/6 + 7/7 独立正负对照资格化，零削弱、零隐藏）；
+  - 逃逸类别分布：A 类 `0`、B 类 `0`、C 类 `0`；无复发「机制·模块」与结构性补救需求。
+- **进度量完整序列**：`m03-main-integration-gates-remaining(down): 0, 3, 5, 7, 9, 12 || 4, 0`（Cycle 1–5 沿 `q06-contract-cells-passing(up)` 从 `0` 单调推进至终点 `12/12`，Cycle 5 按「进度量」规则换量为 `m03-main-integration-gates-remaining(down) = 4`，Cycle 7 核验 `origin/main` 干净克隆全绿后归 `0`）。
+- **主干既有缺陷及登记**：基线 `d61f6a0` 全绿（`0` 失败）；`M-03 Step 3.2` 合并 `origin/main`（`9841612`）后识别 `src/activity` 2 处范围外容器递归树静态门禁提示，已登记为 `OOS-01`（`docs/axiom-async-computations/axiom-async-computations-review.md`，owner：`src/activity` / `Q-05` 后续 Perceus 卫生跟进）。
+- **对编号要求的全部取舍、理由与证据位置**：`0` 项要求削减或降级（`REQ-01..REQ-10` 与 3 条核心目标 100% 按原始口径达成；仅 `check_q06_gates.mjs` 静态检测证明口径经 Cycle 6 独立评审授权区分 `directMutable` 与并行兄弟包 `containerOnly`，证据见 `axiom-async-computations-review.md`、`evidence/cycle-6/check_q06_gates_controls.log` 与 `axiom-async-computations-acceptance.md`）。
+- **各角色用量合计与实测单位成本**（供下一个任务估算引用）：
+  - Token / 费用：无（执行环境未报告明细）；外部付费调用：`0`（硬预算 `0`）。
+  - 主 agent：立项 `d0` `10 min` + 派发/答复/提请复评/终态合入约 `5 min` ≈ `15 min`。
+  - 独立评审：2 轮合计 `10.5 min`（`d0` `4.5 min` + `c6` 运行期复评 `6 min`），均值 **`5.25 min/轮`**；**复评次数 / 圈数 = `1/7 = 0.14`**。
+  - 工作者：6 步合计 **`87 min`**（C1 `19` + C2 `12` + C3 `15` + C4 `17` + C5 `14` + C7 `10`），均值 **`14.5 min/步`**（零续用修复步）。
+  - 独立验收者：6 圈合计 **`29 min`**（C1 `4.5` + C2 `5` + C3 `4` + C4 `5` + C5 `6` + C7 `4.5`），均值 **`4.83 min/圈`**。
+- **人工介入次数**：`0` 次（全程无人值守一次收敛至终态 `已完成`）。
+- **对协议的改进建议（附证据）**：
+  1. **并行 worktree 静态门禁在立项期即应区分“本任务写域”与“外部并行兄弟包基线”**：Cycle 6 合并 `Q-05` 合入主干的 `src/activity` 时触发 `check_q06_gates.mjs` 跨包静态口径分歧（证据：`axiom-async-computations-review.md` `OOS-01`），需额外 1 圈运行期复评校准；建议后续并行队列项（如 `Q-07`）在立项期 `check_*_gates.mjs` 即显式区分全仓硬约束（`mut`/`Ref` 环、DAG、FFI、5432）与本任务写域严格约束，同时透明输出范围外基线说明。
+  2. **保持“每里程碑真实生产代码坏真值双后端自查 + 验收者独立追加坏真值探针”制度**：本任务 `Cycle 1..5` 与 `Cycle 7` 在每一圈均执行真实生产代码坏真值突变（累计 15+ 组双后端探针，含 PG 单行锁 TOCTOU、`IN ('pending')` 缩窄、5/5 模糊测试故障类别），全程实现零返工与零逃逸缺陷（证据：`evidence/cycle-{1..6}/` 与 `axiom-async-computations-acceptance.md`）。

@@ -1,13 +1,13 @@
 ```text
-status: 实现中
+status: 已完成
 design-round: 0/3
-cycle: 6/7
+cycle: 7/7
 current-milestone: M-03
-milestones: 2/3
-risks: 5/6
-progress: m03-main-integration-gates-remaining(down): 0, 3, 5, 7, 9, 12 || 4
+milestones: 3/3
+risks: 6/6
+progress: m03-main-integration-gates-remaining(down): 0, 3, 5, 7, 9, 12 || 4, 0
 reentries: 0
-next-step: M-03 Step 3.2: 基于已完成的 origin/main 合并提交 611beb0，按 [c6] 运行期复评裁决修订 check_q06_gates.mjs（区分 directMutable 与 containerOnly 环并透明输出 OOS-01 至 outOfScopeBaselineNotes），在 /tmp 完成 4 负向 + 1 正向资格化留证（evidence/cycle-6/check_q06_gates_controls.log），通过全量 bash scripts/ci.sh、check_q06_gates.mjs .、check_q06_contracts.mjs --contract all 与 --fuzz-seeds 150（不带 --skip-gates），推送 origin axiom-async-computations 并经 gh pr create --fill 与 gh pr merge --merge 合入 main，标 M-03 为待审交由 Cycle 7 独立验收者在 origin/main 干净克隆上完成最终核验并退休 R-06。
+next-step: 无（全部里程碑已完成、全部风险已退休，任务已完成）
 ```
 
 # 设计文档：axiom-async-computations（跨事务异步计算任务队列引擎与生成式防线）
@@ -142,7 +142,7 @@ next-step: M-03 Step 3.2: 基于已完成的 origin/main 合并提交 611beb0，
 | `R-03` | `async_computation_generative_fuzz` 40/150 种子在真实 PG 上通过 `DROP SCHEMA public CASCADE; CREATE SCHEMA public;` 重置是否满足耗时预算与零孤儿库 | `D-06` | **立项期义务**：在 `axiom-pg-test` 实测 40 与 150 种子 schema 重置 + 建表 + 读写基准；若超 30s 则改为每批次 `TRUNCATE` + `RESTART IDENTITY`。**已实测验证**：40 种子 `149.54 ms`、150 种子 `462.84 ms`、`orphanDbs=[]`（`evidence/d0/r03_pg_fuzz_reset_benchmark.log`）。 | `已退休` |
 | `R-04` | 四类数据上下文（含关系属性）、混合返回交错、同值更新过滤及全写路径宿主删除脱链（含 BT `SAVEPOINT` 回滚）在 SQLite/PG × `native`/`js` 上是否零分歧 | `D-02`, `D-03` | 消解于 `M-01`：以 `Q06-C1-S1..S5` 在双库双后端端到端实测收敛；若发现某写路径漏发 `Delete` 事件，在 `src/runtime/` 统一收口至 `propagate_with_async_hooks`。**已于 Cycle 2 干净克隆独立验证通过**：`Q06-C1-S1..S5` 全部 `5/5` 在 SQLite + 真实 PG × `native`/`js` 等量通过，`bash scripts/ci.sh` `119/119` 全绿，4 项真实坏真值探针双后端均精准变红。 | `已退休` |
 | `R-05` | 真实 PostgreSQL 多连接并发 `handle_async_return` 在 MoonBit `native` (`libpq` 多连接池) 与 `js` (`pg` 异步池) 下是否均能通过 `@async.with_task_group` 稳定复现并发锁争用并零死锁收敛，且 `cleanup_async_tasks` 逐表隔离正确 | `D-04`, `D-05` | 消解于 `M-02`：以 `Q06-C2-P1..P2, R1..R2` 在 `axiom-pg-test` 上开启 `max_connections >= 4` 真实并发验证；若 `native` 驱动连接池参数需显式配置则在测试夹具使用 `with_isolated_pg_db(..., max_connections=8)`。**已于 Cycle 3–4 干净克隆独立验证通过**：`Q06-C2-P1..P2`（真实 PG `max_connections=10` 多连接并发与 SSI `40001` 重试）与 `Q06-C2-R1..R2`（4 作用域防陈旧复活清理、PG 并发清理/投递竞态、`SERIALIZABLE` 升级与逐表独立事务 `MaintenanceFailed` 报告）全部 `4/4` 在 `native`/`js` 双后端等量通过，`bash scripts/ci.sh` `123/123` 全绿，独立坏真值探针全部精准变红，PG 零孤儿库。 | `已退休` |
-| `R-06` | `async_computation_generative_fuzz` 150 种子扩展压测、5 类坏真值敏感性及合并最新 `origin/main`（可能已合入 `Q-04`/`Q-05`）后是否零冲突通过全量 CI | `D-06` | 消解于 `M-03`：在 `M-03 Step 3.1` 跑通 150 种子与 5 类坏真值，在 `M-03 Step 3.2` 执行 `git merge origin/main`、`bash scripts/ci.sh` 与 PR 合入，并在 `origin/main` 干净克隆由独立验收者复验。 | `开放` |
+| `R-06` | `async_computation_generative_fuzz` 150 种子扩展压测、5 类坏真值敏感性及合并最新 `origin/main`（可能已合入 `Q-04`/`Q-05`）后是否零冲突通过全量 CI | `D-06` | 消解于 `M-03`：在 `M-03 Step 3.1` 跑通 150 种子与 5 类坏真值，在 `M-03 Step 3.2` 执行 `git merge origin/main`、`bash scripts/ci.sh` 与 PR 合入，并在 `origin/main` 干净克隆由独立验收者复验。**已于 Cycle 7 `origin/main`（`f1fa9c2`）干净克隆独立验证通过**：PR #2 经 `gh pr merge --merge` 合入 `main`，在干净克隆上 `check_q06_gates.mjs . --skip-boundary`（`9/9`, `outOfScopeBaselineNotes=2` 透明输出 `OOS-01`, `0` 孤儿 PG 库）、`check_q06_contracts.mjs . --contract all --skip-boundary`（`12/12`, `native 151/151`, `js 151/151`, `gatesExit=0`）、`--fuzz-seeds 150 --skip-boundary`（`3/3`, `native 12/12`, `js 12/12`, `gatesExit=0`）与 `bash scripts/ci.sh`（`wasm-gc 10/10`, `native 151/151`, `js 151/151`）全部退出码 `0`，且 7/7 独立门禁正负对照全部命中。 | `已退休` |
 
 ## 5. 验收契约
 
@@ -186,7 +186,7 @@ next-step: M-03 Step 3.2: 基于已完成的 origin/main 合并提交 611beb0，
 |---|---|---|---|---|---|---|
 | `M-01` | `已完成` | `REQ-01..04, REQ-08, REQ-09` | 无 | `R-04` | `q06-contract-cells-passing`: `0 -> 5` | 2 圈 |
 | `M-02` | `已完成` | `REQ-05, REQ-06, REQ-08, REQ-09` | `M-01` | `R-05` | `q06-contract-cells-passing`: `5 -> 9` | 2 圈 |
-| `M-03` | `待审` | `REQ-07..REQ-10` | `M-02` | `R-06` | `q06-contract-cells-passing`: `9 -> 12` | 2–3 圈 |
+| `M-03` | `已完成` | `REQ-07..REQ-10` | `M-02` | `R-06` | `q06-contract-cells-passing`: `9 -> 12`；`m03-main-integration-gates-remaining`: `4 -> 0` | 2–3 圈 |
 
 ### M-01（竖切核心：运行时异步钩子、全作用域任务引擎、混合交错与孤儿停放）
 
