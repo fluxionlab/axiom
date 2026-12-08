@@ -1,0 +1,86 @@
+{
+  "repoDir": "/Users/camus/Work/fluxionlab/axiom-activity-workflows",
+  "totalGates": 7,
+  "passedCount": 6,
+  "failedCount": 0,
+  "unknownCount": 1,
+  "gates": [
+    {
+      "id": "G1",
+      "name": "exclusive-write-boundary",
+      "status": "passed",
+      "durationMs": 25,
+      "detail": {
+        "baseRef": "origin/main",
+        "allowedCount": 7,
+        "unknownOrOutOfScope": []
+      }
+    },
+    {
+      "id": "G2",
+      "name": "activity-static-hygiene",
+      "status": "unknown",
+      "durationMs": 0,
+      "detail": {
+        "scannedCount": 0,
+        "scannedFiles": [],
+        "violations": []
+      }
+    },
+    {
+      "id": "G3",
+      "name": "moon-fmt-check",
+      "status": "passed",
+      "durationMs": 5,
+      "detail": {
+        "code": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "id": "G4",
+      "name": "mbti-zero-drift",
+      "status": "passed",
+      "durationMs": 452,
+      "detail": {
+        "nativeDirty": "",
+        "jsDirty": "",
+        "jsDiverge": false
+      }
+    },
+    {
+      "id": "G5",
+      "name": "moon-check-deny-warn",
+      "status": "passed",
+      "durationMs": 427,
+      "detail": {
+        "nativeOk": true,
+        "jsOk": true,
+        "error": ""
+      }
+    },
+    {
+      "id": "G6",
+      "name": "core-wasm-gc",
+      "status": "passed",
+      "durationMs": 44,
+      "detail": {
+        "checkOk": true,
+        "testOk": true
+      }
+    },
+    {
+      "id": "G7",
+      "name": "pg-zero-orphan-dbs",
+      "status": "passed",
+      "durationMs": 25,
+      "detail": {
+        "ok": true,
+        "unknown": false,
+        "wtHash": "57ab5e6b",
+        "orphanDbsForWorktree": [],
+        "allAxiomTestDbs": []
+      }
+    }
+  ]
+}
