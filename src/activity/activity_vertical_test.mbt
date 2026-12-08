@@ -657,26 +657,6 @@ async fn run_c2_z4_cas_contract(driver : &@driver.DatabaseDriver) -> Unit {
     }
   })
   manager.bind_controller(ctrl)
-  // User-declared cross-step condition: approver must not be the original submitter
-  ctrl.register_condition("not_self_approver", async fn(check_ctx) {
-    let aid = match @activity.extract_activity_id(check_ctx.interaction_ctx) {
-      Some(id) => id
-      None => return false
-    }
-    let prior_submits = @activity.find_activity_events_in_condition(
-      check_ctx,
-      aid,
-      interaction_name=Some("orderFlow:submit"),
-    )
-    if prior_submits.length() != 1 {
-      return false
-    }
-    let submitter = prior_submits[0].get("user_id")
-    match (submitter, check_ctx.interaction_ctx.user_id) {
-      (Some(@driver.SqlValue::Text(s)), Some(u)) => s != u
-      _ => false
-    }
-  })
   ctrl.setup()
 
   // Step 1 succeeds: stateVersion 0 -> 1

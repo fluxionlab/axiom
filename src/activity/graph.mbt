@@ -395,6 +395,15 @@ fn validate_and_pair_gateways_in_seq(
             nodes,
             transfers,
           )
+          if internal_ids.is_empty() {
+            raise ActivityError::InvalidGateway(
+              activity=root_activity_name,
+              gateway=node.name,
+              detail="ParallelSplit cannot connect directly to ParallelJoin '" +
+                nodes[join_id.index.to_int()].name +
+                "' without an intermediate node",
+            )
+          }
           match expected_join {
             None => expected_join = Some(join_id)
             Some(prev_join) =>
@@ -502,6 +511,45 @@ fn validate_and_pair_gateways_in_seq(
 }
 
 ///|
+fn check_no_contextless_exclusive_split(
+  root_activity_name : String,
+  node_id : NodeId,
+  nodes : Array[GraphNode],
+  seqs : Array[ActivitySeq],
+  transfers : Array[CompiledTransfer],
+) -> Unit raise ActivityError {
+  let node = nodes[node_id.index.to_int()]
+  match node.kind {
+    GraphNodeKind::Interaction(_) => ()
+    GraphNodeKind::Group(child_seqs~, ..) =>
+      for cseq_id in child_seqs {
+        let cseq = seqs[cseq_id.index.to_int()]
+        check_no_contextless_exclusive_split(
+          root_activity_name,
+          cseq.head,
+          nodes,
+          seqs,
+          transfers,
+        )
+      }
+    GraphNodeKind::Gateway(GatewayKind::ParallelSplit) =>
+      for tid in node.outgoing {
+        let target = transfers[tid.index.to_int()].target
+        check_no_contextless_exclusive_split(
+          root_activity_name, target, nodes, seqs, transfers,
+        )
+      }
+    GraphNodeKind::Gateway(GatewayKind::ExclusiveSplit) =>
+      raise ActivityError::InvalidGateway(
+        activity=root_activity_name,
+        gateway=node.name,
+        detail="ExclusiveSplit is reachable from activity entry without a preceding Interaction to provide routing context",
+      )
+    GraphNodeKind::Gateway(_) => ()
+  }
+}
+
+///|
 /// Compiles an immutable declarative `Activity` into a validated, Arena-indexed,
 /// cycle-free `ActivityCall` graph.
 pub fn ActivityCall::compile(
@@ -514,12 +562,21 @@ pub fn ActivityCall::compile(
   let transfers : Array[CompiledTransfer] = []
   let node_by_name : Map[String, NodeId] = Map([])
   let interaction_by_name : Map[String, NodeId] = Map([])
+  let pending_seqs : Array[
+    (SeqId, Activity, Map[String, NodeId], Array[NodeId], NodeId?),
+  ] = []
 
-  fn compile_seq(
+  // Pass 1: Register all nodes across the entire activity tree so cross-level
+  // transfer detection sees parent interactions, parent gateways, sibling branches,
+  // and descendants regardless of declaration order.
+  fn register_seq_nodes(
     act : Activity,
     parent_group : NodeId?,
   ) -> SeqId raise ActivityError {
     assert_valid_activity_ident("Activity", act.name)
+    for ev in act.events {
+      assert_valid_activity_ident("ActivityEvent", ev.name)
+    }
     if act.interactions.is_empty() &&
       act.groups.is_empty() &&
       act.gateways.is_empty() {
@@ -539,9 +596,8 @@ pub fn ActivityCall::compile(
 
     let level_nodes : Map[String, NodeId] = Map([])
     let seq_node_ids : Array[NodeId] = []
-    let seq_transfer_ids : Array[TransferId] = []
 
-    // 1. Register interactions at this level
+    // 1a. Register interactions at this level
     for inter in act.interactions {
       assert_valid_activity_ident("Interaction", inter.name)
       if interaction_by_name.contains(inter.name) {
@@ -573,7 +629,29 @@ pub fn ActivityCall::compile(
       seq_node_ids.push(nid)
     }
 
-    // 2. Register groups and recursively compile their branch sub-activities
+    // 1b. Register gateways at this level before descending into child groups
+    for gw in act.gateways {
+      assert_valid_activity_ident("Gateway", gw.name)
+      if node_by_name.contains(gw.name) {
+        raise ActivityError::DuplicateNodeName(activity=root_name, node=gw.name)
+      }
+      let gwid : NodeId = { index: nodes.length(), }
+      nodes.push({
+        id: gwid,
+        name: gw.name,
+        kind: GraphNodeKind::Gateway(gw.kind),
+        parent_seq: seq_id,
+        parent_group,
+        incoming: [],
+        outgoing: [],
+        paired_gateway: None,
+      })
+      node_by_name.set(gw.name, gwid)
+      level_nodes.set(gw.name, gwid)
+      seq_node_ids.push(gwid)
+    }
+
+    // 1c. Register groups and recursively register their branch sub-activities
     for group in act.groups {
       assert_valid_activity_ident("ActivityGroup", group.name)
       if node_by_name.contains(group.name) {
@@ -602,7 +680,7 @@ pub fn ActivityCall::compile(
 
       let child_seqs : Array[SeqId] = []
       for sub in group.activities {
-        let sub_seq = compile_seq(sub, Some(gid))
+        let sub_seq = register_seq_nodes(sub, Some(gid))
         child_seqs.push(sub_seq)
       }
       let prev_node = nodes[gid.index.to_int()]
@@ -612,37 +690,35 @@ pub fn ActivityCall::compile(
       }
     }
 
-    // 3. Register gateways at this level
-    for gw in act.gateways {
-      assert_valid_activity_ident("Gateway", gw.name)
-      if node_by_name.contains(gw.name) {
-        raise ActivityError::DuplicateNodeName(activity=root_name, node=gw.name)
-      }
-      if gw.kind == GatewayKind::Unconfigured {
+    pending_seqs.push((seq_id, act, level_nodes, seq_node_ids, parent_group))
+    seq_id
+  }
+
+  let root_seq = register_seq_nodes(activity, None)
+
+  // Fail-fast on any Unconfigured gateway anywhere in the activity before
+  // reporting secondary start/end or transfer errors.
+  for node in nodes {
+    match node.kind {
+      GraphNodeKind::Gateway(GatewayKind::Unconfigured) =>
         raise ActivityError::InvalidGateway(
           activity=root_name,
-          gateway=gw.name,
+          gateway=node.name,
           detail="gateway is unconfigured",
         )
-      }
-      let gwid : NodeId = { index: nodes.length(), }
-      nodes.push({
-        id: gwid,
-        name: gw.name,
-        kind: GraphNodeKind::Gateway(gw.kind),
-        parent_seq: seq_id,
-        parent_group,
-        incoming: [],
-        outgoing: [],
-        paired_gateway: None,
-      })
-      node_by_name.set(gw.name, gwid)
-      level_nodes.set(gw.name, gwid)
-      seq_node_ids.push(gwid)
+      _ => ()
     }
+  }
 
-    // 4. Process transfers strictly within this sequence level
+  // Pass 2: Process transfers, detect cycles, check start/end/reachability,
+  // and validate/pair gateways for every sequence.
+  for entry in pending_seqs {
+    let (seq_id, act, level_nodes, seq_node_ids, parent_group) = entry
+    let seq_transfer_ids : Array[TransferId] = []
+    let seen_edges : Map[String, Bool] = Map([])
+
     for tr in act.transfers {
+      assert_valid_activity_ident("Transfer", tr.name)
       let src_id = match level_nodes.get(tr.source) {
         Some(id) => id
         None =>
@@ -683,15 +759,53 @@ pub fn ActivityCall::compile(
       }
       let src_node = nodes[src_id.index.to_int()]
       match src_node.kind {
-        GraphNodeKind::Interaction(_) | GraphNodeKind::Group(..) =>
+        GraphNodeKind::Interaction(_) | GraphNodeKind::Group(..) => {
           if !src_node.outgoing.is_empty() {
             raise ActivityError::MultipleOutgoingTransfers(
               activity=root_name,
               source=src_node.name,
             )
           }
+          match tr.condition {
+            TransferCondition::Unconditional => ()
+            _ =>
+              raise ActivityError::InvalidGateway(
+                activity=root_name,
+                gateway=src_node.name,
+                detail="conditional or default transfer '" +
+                  tr.name +
+                  "' is only allowed on ExclusiveSplit gateways",
+              )
+          }
+        }
+        GraphNodeKind::Gateway(GatewayKind::ExclusiveJoin)
+        | GraphNodeKind::Gateway(GatewayKind::ParallelJoin) =>
+          match tr.condition {
+            TransferCondition::Unconditional => ()
+            _ =>
+              raise ActivityError::InvalidGateway(
+                activity=root_name,
+                gateway=src_node.name,
+                detail="Join gateway outgoing transfer '" +
+                  tr.name +
+                  "' must be Unconditional",
+              )
+          }
         GraphNodeKind::Gateway(_) => ()
       }
+      let edge_key = src_id.index.to_string() + "->" + tgt_id.index.to_string()
+      if seen_edges.contains(edge_key) {
+        raise ActivityError::InvalidGateway(
+          activity=root_name,
+          gateway=src_node.name,
+          detail="duplicate transfer between '" +
+            src_node.name +
+            "' and '" +
+            nodes[tgt_id.index.to_int()].name +
+            "'",
+        )
+      }
+      seen_edges.set(edge_key, true)
       let tid : TransferId = { index: transfers.length(), }
       transfers.push({
         id: tid,
@@ -706,10 +820,10 @@ pub fn ActivityCall::compile(
       seq_transfer_ids.push(tid)
     }
 
-    // 5. Cycle detection (before start/end checks so pure cycles report CyclicGraph clearly)
+    // Cycle detection (before start/end checks so pure cycles report CyclicGraph clearly)
     detect_cycle_in_seq(root_name, seq_node_ids, nodes, transfers)
 
-    // 6. Validate unique start & unique end node
+    // Validate unique start & unique end node
     let starts : Array[NodeId] = []
     let ends : Array[NodeId] = []
     for nid in seq_node_ids {
@@ -736,7 +850,7 @@ pub fn ActivityCall::compile(
     let head = starts[0]
     let tail = ends[0]
 
-    // 7. Reachability: every node in this level must be reachable from head and reach tail
+    // Reachability: every node in this level must be reachable from head and reach tail
     let fwd = collect_reachable_forward(head, nodes, transfers)
     let bwd = collect_reachable_backward(tail, nodes, transfers)
     for nid in seq_node_ids {
@@ -748,7 +862,7 @@ pub fn ActivityCall::compile(
       }
     }
 
-    // 8. Validate gateway rules & pair ParallelSplit / ParallelJoin
+    // Validate gateway rules & pair ParallelSplit / ParallelJoin
     validate_and_pair_gateways_in_seq(root_name, seq_node_ids, nodes, transfers)
 
     seqs[seq_id.index.to_int()] = {
@@ -760,10 +874,16 @@ pub fn ActivityCall::compile(
       transfer_ids: seq_transfer_ids,
       parent_group,
     }
-    seq_id
   }
 
-  let root_seq = compile_seq(activity, None)
+  // Pass 3: Reject any ExclusiveSplit reachable from root entry without a
+  // preceding Interaction (e.g., ParallelSplit as root head leading directly
+  // into ExclusiveSplit, which has no InteractionContext at initial_state()).
+  let root_head = seqs[root_seq.index.to_int()].head
+  check_no_contextless_exclusive_split(
+    root_name, root_head, nodes, seqs, transfers,
+  )
+
   {
     activity,
     root_seq,

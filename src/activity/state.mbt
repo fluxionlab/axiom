@@ -284,14 +284,52 @@ pub fn ActivityStateData::parse_json_string(
 }
 
 ///|
+fn collect_parallel_branch_nodes(
+  call : ActivityCall,
+  branch_start : NodeId,
+  join_id : NodeId,
+) -> Map[Int32, Bool] {
+  let visited : Map[Int32, Bool] = Map([])
+  let queue : Array[NodeId] = [branch_start]
+  let mut head = 0
+  while head < queue.length() {
+    let cur = queue[head]
+    head = head + 1
+    if cur == join_id || visited.contains(cur.index) {
+      continue
+    }
+    visited.set(cur.index, true)
+    let node = call.node(cur)
+    for tid in node.outgoing {
+      let next = call.transfer(tid).target
+      if next != join_id && !visited.contains(next.index) {
+        queue.push(next)
+      }
+    }
+  }
+  visited
+}
+
+///|
+fn node_state_primary_name(node_state : NodeStateData) -> String {
+  match node_state {
+    NodeStateData::Interaction(node_name~) => node_name
+    NodeStateData::Group(node_name~, ..) => node_name
+    NodeStateData::Parallel(split_name~, ..) => split_name
+  }
+}
+
+///|
 fn validate_seq_state(
   call : ActivityCall,
   seq : SeqStateData,
+  expected_seq_id : SeqId,
   activity_id : String,
 ) -> Unit raise ActivityStateError {
   match seq.current {
     None => ()
-    Some(node_state) => validate_node_state(call, node_state, activity_id)
+    Some(node_state) =>
+      validate_node_state(call, node_state, expected_seq_id, activity_id)
   }
 }
 
@@ -299,13 +337,14 @@ fn validate_seq_state(
 fn validate_node_state(
   call : ActivityCall,
   node_state : NodeStateData,
+  expected_seq_id : SeqId,
   activity_id : String,
 ) -> Unit raise ActivityStateError {
   let act_name = call.activity.name
   match node_state {
     NodeStateData::Interaction(node_name~) =>
       match call.find_node_by_name(node_name) {
-        Some(node) =>
+        Some(node) => {
           match node.kind {
             GraphNodeKind::Interaction(_) => ()
             _ =>
@@ -317,6 +356,16 @@ fn validate_node_state(
                   "' is no longer an Interaction in the current activity definition",
               )
           }
+          if node.parent_seq != expected_seq_id {
+            raise ActivityStateError::DefinitionDrift(
+              activity=act_name,
+              activity_id~,
+              detail="interaction '" +
+                node_name +
+                "' does not belong to the expected workflow sequence",
+            )
+          }
+        }
         None =>
           raise ActivityStateError::DefinitionDrift(
             activity=act_name,
@@ -328,7 +377,16 @@ fn validate_node_state(
       }
     NodeStateData::Group(node_name~, children~) =>
       match call.find_node_by_name(node_name) {
-        Some(node) =>
+        Some(node) => {
+          if node.parent_seq != expected_seq_id {
+            raise ActivityStateError::DefinitionDrift(
+              activity=act_name,
+              activity_id~,
+              detail="group '" +
+                node_name +
+                "' does not belong to the expected workflow sequence",
+            )
+          }
           match node.kind {
             GraphNodeKind::Group(kind~, child_seqs~) => {
               let declared = child_seqs.length()
@@ -349,8 +407,101 @@ fn validate_node_state(
                     declared.to_string(),
                 )
               }
-              for child in children {
-                validate_seq_state(call, child, activity_id)
+              if all_seqs_completed(children) {
+                raise ActivityStateError::CorruptedState(
+                  activity=act_name,
+                  activity_id~,
+                  detail="active group '" +
+                    node_name +
+                    "' has all child branches already completed",
+                )
+              }
+              match kind {
+                GroupKind::Every =>
+                  for i = 0; i < children.length(); i = i + 1 {
+                    validate_seq_state(
+                      call,
+                      children[i],
+                      child_seqs[i],
+                      activity_id,
+                    )
+                  }
+                GroupKind::Race =>
+                  for i = 0; i < children.length(); i = i + 1 {
+                    if children[i].current is None {
+                      raise ActivityStateError::CorruptedState(
+                        activity=act_name,
+                        activity_id~,
+                        detail="active Race group '" +
+                          node_name +
+                          "' contains an already completed branch",
+                      )
+                    }
+                    validate_seq_state(
+                      call,
+                      children[i],
+                      child_seqs[i],
+                      activity_id,
+                    )
+                  }
+                GroupKind::Any => {
+                  let seen_child_seqs : Map[Int32, Bool] = Map([])
+                  for child in children {
+                    match child.current {
+                      None =>
+                        raise ActivityStateError::CorruptedState(
+                          activity=act_name,
+                          activity_id~,
+                          detail="active Any group '" +
+                            node_name +
+                            "' contains an already completed branch",
+                        )
+                      Some(child_ns) => {
+                        let primary = node_state_primary_name(child_ns)
+                        let cnode = match call.find_node_by_name(primary) {
+                          Some(n) => n
+                          None =>
+                            raise ActivityStateError::DefinitionDrift(
+                              activity=act_name,
+                              activity_id~,
+                              detail="node '" +
+                                primary +
+                                "' inside Any group '" +
+                                node_name +
+                                "' does not exist in the current activity definition",
+                            )
+                        }
+                        if !child_seqs.contains(cnode.parent_seq) {
+                          raise ActivityStateError::DefinitionDrift(
+                            activity=act_name,
+                            activity_id~,
+                            detail="node '" +
+                              primary +
+                              "' does not belong to any branch of Any group '" +
+                              node_name +
+                              "'",
+                          )
+                        }
+                        if seen_child_seqs.contains(cnode.parent_seq.index) {
+                          raise ActivityStateError::CorruptedState(
+                            activity=act_name,
+                            activity_id~,
+                            detail="Any group '" +
+                              node_name +
+                              "' contains duplicate branch state",
+                          )
+                        }
+                        seen_child_seqs.set(cnode.parent_seq.index, true)
+                        validate_node_state(
+                          call,
+                          child_ns,
+                          cnode.parent_seq,
+                          activity_id,
+                        )
+                      }
+                    }
+                  }
+                }
               }
             }
             _ =>
@@ -362,6 +513,7 @@ fn validate_node_state(
                   "' is no longer an ActivityGroup in the current activity definition",
               )
           }
+        }
         None =>
           raise ActivityStateError::DefinitionDrift(
             activity=act_name,
@@ -382,6 +534,15 @@ fn validate_node_state(
               split_name +
               "' does not exist in the current activity definition",
           )
+      }
+      if split_node.parent_seq != expected_seq_id {
+        raise ActivityStateError::DefinitionDrift(
+          activity=act_name,
+          activity_id~,
+          detail="parallel split '" +
+            split_name +
+            "' does not belong to the expected workflow sequence",
+        )
       }
       match split_node.kind {
         GraphNodeKind::Gateway(GatewayKind::ParallelSplit) => ()
@@ -431,8 +592,59 @@ fn validate_node_state(
             split_node.outgoing.length().to_string(),
         )
       }
-      for branch in branches {
-        validate_seq_state(call, branch, activity_id)
+      if all_seqs_completed(branches) {
+        raise ActivityStateError::CorruptedState(
+          activity=act_name,
+          activity_id~,
+          detail="active parallel block '" +
+            split_name +
+            "' has all branches already completed",
+        )
+      }
+      for i = 0; i < branches.length(); i = i + 1 {
+        let branch = branches[i]
+        match branch.current {
+          None => ()
+          Some(branch_ns) => {
+            let primary = node_state_primary_name(branch_ns)
+            let bnode = match call.find_node_by_name(primary) {
+              Some(n) => n
+              None =>
+                raise ActivityStateError::DefinitionDrift(
+                  activity=act_name,
+                  activity_id~,
+                  detail="node '" +
+                    primary +
+                    "' in parallel split '" +
+                    split_name +
+                    "' does not exist in the current activity definition",
+                )
+            }
+            let branch_start = call.transfer(split_node.outgoing[i]).target
+            let allowed_nodes = collect_parallel_branch_nodes(
+              call, branch_start, paired_join_id,
+            )
+            if !allowed_nodes.contains(bnode.id.index) {
+              raise ActivityStateError::DefinitionDrift(
+                activity=act_name,
+                activity_id~,
+                detail="node '" +
+                  primary +
+                  "' does not belong to branch " +
+                  i.to_string() +
+                  " of parallel split '" +
+                  split_name +
+                  "'",
+              )
+            }
+            validate_node_state(
+              call,
+              branch_ns,
+              split_node.parent_seq,
+              activity_id,
+            )
+          }
+        }
       }
     }
   }
@@ -440,13 +652,14 @@ fn validate_node_state(
 
 ///|
 /// Validates a persisted `ActivityStateData` against this compiled `ActivityCall`,
-/// failing fast with `ActivityStateError::DefinitionDrift` if nodes or branch counts drifted.
+/// failing fast with `ActivityStateError::DefinitionDrift` or `CorruptedState` if
+/// nodes, branch counts, or branch memberships drifted.
 pub fn ActivityCall::validate_state(
   self : ActivityCall,
   state : ActivityStateData,
   activity_id~ : String = "",
 ) -> Unit raise ActivityStateError {
-  validate_seq_state(self, state.root, activity_id)
+  validate_seq_state(self, state.root, self.root_seq, activity_id)
 }
 
 ///|
@@ -546,20 +759,40 @@ fn eval_transfer_bool_exp(
             Some(v) => v > n
             None => false
           }
+        @core.MatchOp::Gt(String(target)) =>
+          match actual {
+            Some(@driver.SqlValue::Text(s)) => s > target
+            _ => false
+          }
         @core.MatchOp::Gte(Number(n, ..)) =>
           match sql_value_as_number_act(actual) {
             Some(v) => v >= n
             None => false
+          }
+        @core.MatchOp::Gte(String(target)) =>
+          match actual {
+            Some(@driver.SqlValue::Text(s)) => s >= target
+            _ => false
           }
         @core.MatchOp::Lt(Number(n, ..)) =>
           match sql_value_as_number_act(actual) {
             Some(v) => v < n
             None => false
           }
+        @core.MatchOp::Lt(String(target)) =>
+          match actual {
+            Some(@driver.SqlValue::Text(s)) => s < target
+            _ => false
+          }
         @core.MatchOp::Lte(Number(n, ..)) =>
           match sql_value_as_number_act(actual) {
             Some(v) => v <= n
             None => false
+          }
+        @core.MatchOp::Lte(String(target)) =>
+          match actual {
+            Some(@driver.SqlValue::Text(s)) => s <= target
+            _ => false
           }
         @core.MatchOp::In(items) => {
           for item in items {
