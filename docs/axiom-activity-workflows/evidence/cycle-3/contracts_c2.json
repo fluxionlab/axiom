@@ -1,0 +1,103 @@
+{
+  "repoDir": "/Users/camus/Work/fluxionlab/axiom-activity-workflows",
+  "contractFilter": "2",
+  "fuzzSeeds": "default(40)",
+  "hasActivityPkg": true,
+  "runHealth": {
+    "healthy": true,
+    "reasons": []
+  },
+  "totalCells": 5,
+  "passedCount": 5,
+  "failedCount": 0,
+  "unknownCount": 0,
+  "nativeTestRun": {
+    "ok": true,
+    "code": 0,
+    "durationMs": 502,
+    "totalTests": 22,
+    "totalPassed": 22,
+    "totalFailed": 0
+  },
+  "jsTestRun": {
+    "ok": true,
+    "code": 0,
+    "durationMs": 450,
+    "totalTests": 22,
+    "totalPassed": 22,
+    "totalFailed": 0
+  },
+  "unknownTaggedTests": [],
+  "cells": [
+    {
+      "id": "Q05-C2-Z1",
+      "contract": 2,
+      "desc": "ActivityManager schema/eventSource output, Controller::dispatch integration & idempotency replay",
+      "status": "passed",
+      "native": {
+        "passed": 2,
+        "failed": 0
+      },
+      "js": {
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C2-Z2",
+      "contract": 2,
+      "desc": "Admission rejection & atomic rollback matrix (missing/unknown/mismatched activityId, drift, unavailable step, userRef/role)",
+      "status": "passed",
+      "native": {
+        "passed": 2,
+        "failed": 0
+      },
+      "js": {
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C2-Z3",
+      "contract": 2,
+      "desc": "End-to-end multi-role business workflows (friend request, approval, order fulfillment) on SQLite + PG",
+      "status": "passed",
+      "native": {
+        "passed": 2,
+        "failed": 0
+      },
+      "js": {
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C2-Z4",
+      "contract": 2,
+      "desc": "stateVersion monotonic increment & stale-version CAS failure rollback",
+      "status": "passed",
+      "native": {
+        "passed": 2,
+        "failed": 0
+      },
+      "js": {
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C2-Z5",
+      "contract": 2,
+      "desc": "Real PostgreSQL two-connection concurrent step race CAS & SERIALIZABLE convergence",
+      "status": "passed",
+      "native": {
+        "passed": 2,
+        "failed": 0
+      },
+      "js": {
+        "passed": 2,
+        "failed": 0
+      }
+    }
+  ]
+}
