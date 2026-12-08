@@ -1,0 +1,129 @@
+=== Timestamp (UTC) ===
+2026-12-08T17:52:46Z
+=== gh pr merge 3 --merge ===
+=== git fetch origin ===
+From https://github.com/fluxionlab/axiom
+   f70192e..1a9dfe0  main       -> origin/main
+=== gh pr view 3 ===
+{"baseRefName":"main","headRefName":"axiom-computations-full","headRefOid":"2da6e0fd65967eba67781cb66dfdd218e90f4132","mergeCommit":{"oid":"1a9dfe092de1e3c054d39a7c5a21db69493dc824"},"mergedAt":"2026-12-08T17:52:50Z","number":3,"state":"MERGED","url":"https://github.com/fluxionlab/axiom/pull/3"}
+=== origin/main top 5 commits ===
+1a9dfe0 (origin/main, origin/HEAD) Merge pull request #3 from fluxionlab/axiom-computations-full
+2da6e0f (HEAD -> axiom-computations-full, origin/axiom-computations-full) docs(axiom-computations-full): record M-03 Step 3.2 pre-merge CI and 150-seed evidence
+a021b41 docs(axiom-computations-full): record Cycle 23 M-03 Step 3.1 acceptance and dispatch Step 3.2
+1f826a3 docs(axiom-computations-full): record Cycle 23 verifier dispatch
+1a85992 docs(axiom-computations-full): track Cycle 23 evidence logs for clean-clone verification
+=== origin/main full rev ===
+1a9dfe092de1e3c054d39a7c5a21db69493dc824
+=== verify PR head commit 2da6e0f is ancestor of origin/main ===
+ANCESTOR_CHECK=OK
+=== verify tree parity between tested HEAD (2da6e0f) and merged origin/main ===
+TREE_DIFF_LEN=0
+TREE_PARITY=EXACT_MATCH
+=== paginated PR #3 complete file write-boundary audit ===
+{
+  "totalPrFiles": 185,
+  "srcFileCount": 29,
+  "docsFileCount": 156,
+  "mbtiFiles": [
+    "src/computations/pkg.generated.mbti"
+  ],
+  "srcFiles": [
+    "src/computations/agg_common.mbt",
+    "src/computations/agg_differential_oracle_test.mbt",
+    "src/computations/average.mbt",
+    "src/computations/bool_agg.mbt",
+    "src/computations/bool_agg_contract_test.mbt",
+    "src/computations/computation_generative_fuzz_test.mbt",
+    "src/computations/computations.mbt",
+    "src/computations/computations_test.mbt",
+    "src/computations/count.mbt",
+    "src/computations/custom.mbt",
+    "src/computations/deps_common.mbt",
+    "src/computations/deps_common_wbtest.mbt",
+    "src/computations/event_computation_generative_fuzz_test.mbt",
+    "src/computations/expr_eval.mbt",
+    "src/computations/fuzz_common_test.mbt",
+    "src/computations/numeric_agg_contract_test.mbt",
+    "src/computations/pkg.generated.mbti",
+    "src/computations/real_dictionary.mbt",
+    "src/computations/real_time.mbt",
+    "src/computations/realtime_dict_custom_contract_test.mbt",
+    "src/computations/scoped_sequence.mbt",
+    "src/computations/scoped_sequence_contract_test.mbt",
+    "src/computations/scoped_sequence_host_boundary_test.mbt",
+    "src/computations/state_machine.mbt",
+    "src/computations/state_machine_contract_test.mbt",
+    "src/computations/summation.mbt",
+    "src/computations/trace_and_callbacks.mbt",
+    "src/computations/transform.mbt",
+    "src/computations/transform_contract_test.mbt"
+  ],
+  "violations": []
+}
+=== verify origin/main diff against pre-PR main (f70192e) ===
+ORIGIN_MAIN_DIFF_VIOLATIONS=(none)
+
+=== Clean-clone origin/main self-check (check_q04_gates.mjs + moon fmt + mbti) ===
+CLONE_HEAD=1a9dfe092de1e3c054d39a7c5a21db69493dc824
+CLONE_HEAD_MATCHES_MERGE=OK
+{
+  "repoRoot": "/private/tmp/axiom-c24-worker-selfcheck",
+  "discoveredCount": 8,
+  "discovered": [
+    "src",
+    "src/activity",
+    "src/async_computations",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/runtime",
+    "src/storage"
+  ],
+  "passedCount": 10,
+  "passed": [
+    "src",
+    "src/activity",
+    "src/async_computations",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/runtime",
+    "src/storage",
+    "git:write-boundary",
+    "pg:isolation"
+  ],
+  "failedCount": 0,
+  "failed": [],
+  "unknownCount": 0,
+  "unknown": [],
+  "perMemberMs": {
+    "src": 8.09,
+    "src/activity": 11.77,
+    "src/async_computations": 7.57,
+    "src/computations": 100.1,
+    "src/core": 3.33,
+    "src/driver": 5.2,
+    "src/runtime": 6.74,
+    "src/storage": 16.98
+  },
+  "medianPkgMs": 7.83,
+  "writeBoundary": {
+    "checked": true,
+    "baseRef": "origin/main",
+    "mergeBase": "1a9dfe092de1e3c054d39a7c5a21db69493dc824",
+    "changedCount": 0,
+    "violations": [],
+    "elapsedMs": 57.56
+  },
+  "pgIsolation": {
+    "checked": true,
+    "endpoint": "127.0.0.1:55439/axiom_default",
+    "wtHash": "917d44b4",
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0,
+    "elapsedMs": 53.71
+  },
+  "elapsedMs": 271.85
+}
+Finished. moon: ran 10 tasks, now up to date
+CLONE_SELFCHECK_EXIT=0

@@ -68,4 +68,46 @@
 
 ## 工作者提案
 
-（待 `M-03 Step 3.2` 工作者完成后填写。）
+### 本步做了什么（`M-03 Step 3.2`，Cycle 24）
+1. **上游同步与写边界审计（无 rebase）**：
+   - 执行 `git fetch origin && git merge --no-edit origin/main`（`origin/main = f70192e4b7ef476f03080d64657f1490aa0d4cf9`，`Already up to date.`，`merge-base = f70192e4b7ef476f03080d64657f1490aa0d4cf9`）；
+   - 确认相对 `origin/main` 无任何 `src/computations/**` 与 `docs/axiom-computations-full/**` 之外改动，且未触碰队列文档 `docs/axiom-roadmap/axiom-roadmap.md`（证据：`docs/axiom-computations-full/evidence/cycle-24/sync_origin_main.log`）。
+2. **合入 `main` 前全量门禁与 `150` 种子扩展复验（全绿退出码 `0`）**：
+   - 预检结构门禁 `node docs/axiom-computations-full/reference/check_q04_gates.mjs .`：`10/10 pass`、`writeBoundary.violations = []`、`orphanDbsForWorktree = []`、`totalAxiomTestDbs = 0`（`docs/axiom-computations-full/evidence/cycle-24/gates_pre.json`）；
+   - 格式与 `.mbti` 跨端一致性校验：`moon fmt --check ./src` 通过、`moon info --target native ./src` 与 `moon info --target js ./src` 零漂移零分歧（双端 `src/computations/pkg.generated.mbti` SHA-256 同为 `c597b4a282f899f408d778b4bfb0f66bc469e854fcb700cfb6c958b60c10104d`），相对 `origin/main` 仅 `src/computations/pkg.generated.mbti` 变更（`docs/axiom-computations-full/evidence/cycle-24/mbti_parity.log`）；
+   - 全仓 CI `bash scripts/ci.sh`：全部 6 阶段退出码 `0`，耗时 **`116s`**（`wasm-gc 10/10`、`native 238/238`、`js 238/238`，零编译警告，`docs/axiom-computations-full/evidence/cycle-24/ci_full.log`）；
+   - 全契约矩阵（默认 `40` 种子）`node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract all`：退出码 `0`（`103.8s`），**`18/18 pass`**（`native 99/99 58.2s`、`js 99/99 45.3s`、`unknownCount = 0`、`gatesExit = 0`，`docs/axiom-computations-full/evidence/cycle-24/contracts_all_seeds40.json`）；
+   - 扩展压测 `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 3 --fuzz-seeds 150`：退出码 `0`（`314.7s`），**`6/6 pass`**（`q04ContractCellsPassing = 18/18`、`native 99/99 163.8s`、`js 99/99 150.6s`、`unknownCount = 0`、`gatesExit = 0`，`docs/axiom-computations-full/evidence/cycle-24/contracts_c3_seeds150.json`）；
+   - 测后结构门禁 `node docs/axiom-computations-full/reference/check_q04_gates.mjs .`：`10/10 pass`、`writeBoundary.violations = []`、`orphanDbsForWorktree = []`、`totalAxiomTestDbs = 0`（`docs/axiom-computations-full/evidence/cycle-24/gates_post.json`）；
+   - 提交合入前证据检查点 **`2da6e0f`**（`docs(axiom-computations-full): record M-03 Step 3.2 pre-merge CI and 150-seed evidence`）并推送至 `origin axiom-computations-full`。
+3. **GitHub PR 创建、全量文件写边界审计、合入 `main` 与干净克隆自查**：
+   - 经 `gh pr create --fill --base main --head axiom-computations-full` 创建 **PR #3**（`https://github.com/fluxionlab/axiom/pull/3`，head `2da6e0fd65967eba67781cb66dfdd218e90f4132`）；
+   - 通过 `gh api --paginate repos/fluxionlab/axiom/pulls/3/files` 分页审计 PR #3 全部 **`185`** 个变更文件（`src/computations/` `29` 个 + `docs/axiom-computations-full/` `156` 个，`.mbti` 仅 `src/computations/pkg.generated.mbti`，`violations = []`）；
+   - 经 `gh pr merge 3 --merge` 成功合入 `main`（`state = MERGED`，`mergedAt = 2026-12-08T17:52:50Z`，合入提交 SHA **`1a9dfe092de1e3c054d39a7c5a21db69493dc824`** / `1a9dfe0`，保留分支 `axiom-computations-full`）；
+   - 执行 `git fetch origin` 确认 `origin/main = 1a9dfe0`，`git merge-base --is-ancestor 2da6e0f origin/main` 为真，已测分支树 `2da6e0f` 与合入后 `origin/main` 树差异为空（`TREE_PARITY=EXACT_MATCH`），且 `f70192e..origin/main` 零写边界越界；
+   - 交验前独立自查：在独立临时克隆 `/tmp/axiom-c24-worker-selfcheck`（`git clone --branch main`、`HEAD = 1a9dfe0`）运行 `check_q04_gates.mjs`（`10/10 pass`、`writeBoundary.violations = []`、`totalAxiomTestDbs = 0`）与 `moon fmt --check ./src` 全绿后彻底清理临时克隆（证据：`docs/axiom-computations-full/evidence/cycle-24/pr_merge.log`）。
+4. **标 `M-03` 为 `待审` 与记录提交**：
+   - 将 `docs/axiom-computations-full/axiom-computations-full.md` §6 中 `M-03` 状态标为 **`待审`**（严格不改状态头、不标 `已完成`、不改 `R-06`），填写本「工作者提案」并追加 `retro.md`，校验工作树 `check_q04_gates.mjs .` `10/10` 后推送记录提交至 `origin axiom-computations-full`。
+
+### 实际投入
+- **活动墙钟**：约 **15 分钟**（`2026-12-08T17:40:21Z` – `2026-12-08T17:55Z`，命中预计投入 `12–18 min`）。
+
+### 对照预期的完成情况
+- **完成条件 1（`git fetch origin && git merge origin/main` 无 rebase、零冲突、零越界）**：已完成（`sync_origin_main.log`）。
+- **完成条件 2（合入前分支全量 `check_q04_gates.mjs` `10/10`、`bash scripts/ci.sh` `238/238`、`--contract all` `18/18`、`--contract 3 --fuzz-seeds 150` `6/6`、零 `.mbti` 分歧、零孤儿库并留存 `evidence/cycle-24/`）**：已完成（`gates_pre.json`、`mbti_parity.log`、`ci_full.log`、`contracts_all_seeds40.json`、`contracts_c3_seeds150.json`、`gates_post.json`）。
+- **完成条件 3（GitHub PR 已创建并合入 `main`，`state == MERGED`，`origin/main` 包含合入提交且 PR diff 严格限于写边界）**：已完成（PR #3 `https://github.com/fluxionlab/axiom/pull/3`、`MERGED`、合入提交 `1a9dfe092de1e3c054d39a7c5a21db69493dc824`、分页审计 `185` 文件 `violations = []`，`pr_merge.log`）。
+- **完成条件 4（设计文档 §6 `M-03` 标为 `待审`、状态头未改动、提案与 `retro.md` 落盘并推送 `origin axiom-computations-full`）**：已完成。
+
+### 进度量的本步值及来源
+- **`q04-contract-cells-passing`**：**`18 / 18`**（`unknownCount = 0`、`gatesExit = 0`），来源：`docs/axiom-computations-full/evidence/cycle-24/contracts_all_seeds40.json` 与 `contracts_c3_seeds150.json`。
+- **量反映不了的 `REQ-11` / `R-06` 收口状态**：PR #3 已合入 `origin/main`（`1a9dfe0`），`M-03` 已标为 `待审`，待 Cycle 24 独立验收者在 `origin/main` 干净克隆上完成终态全量复验后退休 `R-06` 与闭合 `M-03`。
+
+### 下一步提案及理由
+- **提案**：立即派发 **Cycle 24 独立验收者**，在 **`origin/main`（提交 `1a9dfe092de1e3c054d39a7c5a21db69493dc824`）的干净克隆** 上独立复验全仓 `bash scripts/ci.sh`、`check_q04_contracts.mjs . --contract all`（`18/18`）、`check_q04_contracts.mjs . --contract 3 --fuzz-seeds 150`（`6/6`）、`check_q04_gates.mjs .`（`10/10`）、跨端 `.mbti` 零分歧、PR #3 写边界审计及零 `axiom_test_*` 孤儿库；若全部通过，则退休 `R-06`（`risks: 6/6`）、将 `M-03` 标为 `已完成`（`milestones: 3/3`）并将状态头置为 `status: 已完成`。
+- **理由**：合入前全量门禁、`150` 种子压测、PR #3 分页写边界审计及 `origin/main` 树一致性自查已全部零失败通过，具备直接进入终态独立验收的全部条件。
+
+### 复评或换量提案
+- 无（当前方案、估算与进度量均按计划收敛，无阻塞或失真）。
+
+### 向主 agent 提过的问题及得到的回答
+- 无。

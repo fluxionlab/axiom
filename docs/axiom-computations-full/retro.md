@@ -1778,3 +1778,21 @@
 - **本轮用量**：无。
 - **活动墙钟**：< 2 分钟。
 - **下一步**：等待 `Worker M-03 Step 3.2` 完成 `origin/main` 合并、全量门禁与 PR 合入 `main` 并标 `M-03` `待审` 后，核对检查点提交与「工作者提案」，再派发 Cycle 24 独立验收者在 `origin/main` 干净克隆上执行终态复验。
+
+## [Cycle 24 / M-03 Step 3.2] 工作者 — 同步 origin/main、合入前全量 CI 与 150 种子复验、PR #3 合入 main 并标 M-03 待审
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`，Cycle 24 全新工作者）
+- **结论**：完成 `M-03 Step 3.2` 全部工作与交验前自查：执行 `git fetch origin && git merge --no-edit origin/main`（`origin/main = f70192e`，无 rebase，零冲突，写边界 `violations = []`）；在分支上完整复跑 `check_q04_gates.mjs .`（预检/测后均 `10/10`）、`moon fmt --check ./src` 与 `moon info --target native/js`（零漂移零跨端分歧，相对 `origin/main` 仅 `src/computations/pkg.generated.mbti` 变更）、全仓 `bash scripts/ci.sh`（`116s`，`wasm-gc 10/10`、`native 238/238`、`js 238/238`）、`check_q04_contracts.mjs . --contract all`（`18/18 pass`，`unknownCount = 0`）与 `check_q04_contracts.mjs . --contract 3 --fuzz-seeds 150`（`6/6 pass`，`150` 种子双端零失败）全部退出码 `0` 且 `totalAxiomTestDbs = 0`；提交合入前证据检查点 `2da6e0f` 并推送至 `origin axiom-computations-full`；经 `gh pr create --fill` 创建 **PR #3**（`https://github.com/fluxionlab/axiom/pull/3`），分页审计全部 `185` 个 PR 变更文件（`src/computations/` `29` + `docs/axiom-computations-full/` `156`，`violations = []`）后经 `gh pr merge 3 --merge` 合入 `main`（`state = MERGED`，合入提交 **`1a9dfe092de1e3c054d39a7c5a21db69493dc824`** / `1a9dfe0`，保留分支 `axiom-computations-full`）；验证 `2da6e0f` 与 `origin/main` 树完全一致（`TREE_PARITY=EXACT_MATCH`）并在独立临时克隆 `/tmp/axiom-c24-worker-selfcheck` 上自查 `check_q04_gates.mjs` `10/10` 与 `moon fmt --check` 通过后清理；已将 `axiom-computations-full.md` §6 `M-03` 标为 **`待审`**（不改状态头、不标 `已完成`），填写「工作者提案」并推送至 `origin axiom-computations-full`。
+- **上一轮预期核对**（自查对照，最终裁定交独立验收者）：
+  - **推进预期 1（合并最新 `origin/main`、通过全量分支门禁与 `150` 种子扩展测试、经 PR 合入 `main` 并标 `M-03` `待审`）**：工作者部分全部达标——`sync_origin_main.log`（无 rebase 零越界）、`ci_full.log`（`116s`，`238/238`）、`contracts_all_seeds40.json`（`18/18`）、`contracts_c3_seeds150.json`（`6/6`，`150` 种子零失败）、PR #3 `MERGED`（`1a9dfe0`）、`M-03 -> 待审`；终态退休 `R-06` 与闭合 `M-03` 交 Cycle 24 独立验收者在 `origin/main` 干净克隆上核验裁定。
+  - **门禁预期 2（`bash scripts/ci.sh`、`--contract all` `18/18`、`--contract 3 --fuzz-seeds 150` `6/6`、`check_q04_gates.mjs` `10/10`、跨端 `.mbti` 零分歧、零 `axiom_test_*` 孤儿库）**：分支合入前全量实测全部退出码 `0`，且 `origin/main` 树与已测 `2da6e0f` 完全一致、临时干净克隆 `check_q04_gates.mjs` `10/10` & `moon fmt --check` 通过。
+  - **投入核对**：Cycle 23 验收者预计工作者 `12–18 min`，实测约 `15 min`（命中）。
+- **本轮写下的预期与预计投入**：交付 Cycle 24 独立验收者在 `origin/main`（`1a9dfe092de1e3c054d39a7c5a21db69493dc824`）干净克隆上完成终态全量复验（全仓 CI、`18/18` 契约、`150` 种子扩展、结构门禁、PR #3 写边界审计与零孤儿库），预期退休 `R-06`（`risks: 6/6`）、将 `M-03` 标为 `已完成`（`milestones: 3/3`）并置状态头 `status: 已完成`，预计独立验收活动墙钟 `12–16 min`。
+- **偏离说明**：无。
+- **证据位置**：
+  - 合入前证据检查点（PR #3 head）：`2da6e0f`（`docs/axiom-computations-full/evidence/cycle-24/{sync_origin_main.log,gates_pre.json,mbti_parity.log,ci_full.log,contracts_all_seeds40.json,contracts_c3_seeds150.json,gates_post.json}`）
+  - PR #3 合入与 `origin/main` 干净克隆自查日志：`docs/axiom-computations-full/evidence/cycle-24/pr_merge.log`（PR #3 `https://github.com/fluxionlab/axiom/pull/3`，`MERGED`，`mergeCommit = 1a9dfe092de1e3c054d39a7c5a21db69493dc824`）
+  - 工作者提案与 `M-03 待审` 标记：`docs/axiom-computations-full/axiom-computations-full-acceptance.md` 末尾「工作者提案」段、`docs/axiom-computations-full/axiom-computations-full.md` §6
+- **本轮用量**：无。
+- **活动墙钟**：约 15 分钟（`2026-12-08T17:40:21Z` – `2026-12-08T17:55Z`）。
+- **下一步**：交付 Cycle 24 独立验收者在 `origin/main`（`1a9dfe0`）干净克隆上执行终态全量复验。
