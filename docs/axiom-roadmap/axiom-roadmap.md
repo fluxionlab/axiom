@@ -117,7 +117,7 @@ ${范围}，深度求证其中指出的所有问题，如果问题存在就进�
 | Q-01 | P0 | 已修复 | 编排 | axiom-vertical-spine | 无 | main | 阅读本文 Q-01 正文 |
 | Q-02 | P0 | 已修复 | 编排 | axiom-pg-and-transactions | Q-01 | main | 阅读本文 Q-02 正文 |
 | Q-03 | P0 | 已修复 | 编排 | axiom-erstorage-views-and-fuzz | Q-02 | main | 阅读本文 Q-03 正文 |
-| Q-04 | P1 | 已终止 | 编排 | axiom-computations-full | Q-03 | worktree | 阅读本文 Q-04 正文 |
+| Q-04 | P1 | 修复中 | 编排 | axiom-computations-full | Q-03 | worktree | 阅读本文 Q-04 正文 |
 | Q-05 | P1 | 已修复 | 编排 | axiom-activity-workflows | Q-03 | worktree | 阅读本文 Q-05 正文 |
 | Q-06 | P1 | 修复中 | 编排 | axiom-async-computations | Q-03 | worktree | 阅读本文 Q-06 正文 |
 | Q-07 | P1 | 未修复 | 编排 | axiom-schema-migration | Q-04, Q-06 | worktree | 阅读本文 Q-07 正文 |
