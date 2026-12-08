@@ -69,4 +69,30 @@
 
 ## 工作者提案
 
-（待 `M-03 Step 3.2` 工作者按 `[c6]` 复评结论完成后覆盖填写。）
+- **本步做了什么（`M-03 Step 3.2`）**：
+  1. 提交 Cycle 5 验收与 Cycle 6 派发状态文档（`e696c9b`），严格执行 `git fetch origin && git merge --no-edit origin/main`（禁用 rebase，生成标准双父合并提交 `611beb0`，无冲突引入 `origin/main` `9841612` 及 `Q-05` `src/activity/**`）；核验 `src/runtime/pkg.generated.mbti` 相对 `origin/main` 既有行删除数为 `0`（仅新增 `+17` 行），写边界严格限定在允许目录内（零修改 `src/activity/**` 等禁止路径）。
+  2. 合并后发现原 `check_q06_gates.mjs` 对 `origin/main` 范围外包 `src/activity` 的 2 处无 `mut`/无 `Ref` 递归容器树报 `PERCEUS_MUTABLE_CYCLE`，按「对话边界」向主 agent 提问并等待运行期复评（`[c6]`）具约束力裁决，绝未擅自修改 `src/activity/**` 或未经授权改动冻结判定器。
+  3. 严格按 `[c6]` 独立评审裁决修订 `docs/axiom-async-computations/reference/check_q06_gates.mjs`：在 `findPerceusMutableCycles` 区分 `directMutable`（`mut` 字段或 `Ref[...]`，全量 `src/**` 硬阻断）与 `containerOnly`（`Array`/`FixedArray`/`Map`/`HashMap`/`HashSet`/`Set`，`Q-06` 包与基础包及任何被改动的兄弟包硬阻断，仅未改动的并行兄弟包 `src/activity`/`src/computations`/`src/migration` 透明记录至顶层 `outOfScopeBaselineNotes` 附 `code: "OUT_OF_SCOPE_CONTAINER_TREE_CYCLE"`、`member`、`detail`、`owner`、`nonBlockingBasis`）。
+  4. 在隔离 `/tmp` 克隆完成 `4` 负向（细分为 `6` 项：`src/async_computations` 注入 `Array` 环、`src/runtime` 注入 `Array` 环、`src/activity` 分别注入 `mut` 环与 `Ref[...]` 环且用 `--skip-boundary` 隔离校验、修改 `src/activity/types.mbt` 触发写边界与环检查）+ `1` 正向（默认与 `--skip-boundary` 双口径 `exit=0`, `failedCount=0`, `unknownCount=0`, `outOfScopeBaselineNotes.length == 2`）资格化对照并留证 `docs/axiom-async-computations/evidence/cycle-6/check_q06_gates_controls.log`（`allPassed: true`, `6/6`）。
+  5. 不带 `--skip-gates` 完整执行并通过全部门禁与回归测试，确认 `origin/main` 无新提交后在设计文档中将 `M-03` 标为 `待审`（未标 `已完成`，未提前退休 `R-06`），提交检查点 `74217b9` 并推送至 `origin axiom-async-computations`。
+  6. 执行 `gh pr create --fill --base main --head axiom-async-computations` 创建 PR #2（`https://github.com/fluxionlab/axiom/pull/2`），经 `gh pr merge --merge` 合入 `main`：
+     - **已合入 `origin/main` 合并提交 SHA**：`f1fa9c2bbd7dd90790fe5607810c44466ace3121`（`f1fa9c2 Merge pull request #2 from fluxionlab/axiom-async-computations`）
+     - **合入分支顶端检查点 SHA**：`74217b9dbdff3ba78b1ea703bc12ad9d5b12abfe`（已核实 `git merge-base --is-ancestor 74217b9 origin/main` 成立）
+     - **合并 `origin/main` 双父提交 SHA**：`611beb0`
+- **实际投入**：活动墙钟约 `10 min`（不含等待主 agent / 运行期复评的 ~8 min 挂起时间；在预计 `10–15 min` 内）。
+- **对照预期的完成情况**（全部留证于 `docs/axiom-async-computations/evidence/cycle-6/`）：
+  - `check_q06_gates_controls.log`：`allPassed = true`（`6/6` 负向 + 正向对照全命中）；
+  - `check_q06_gates.log`：退出码 `0`（`passedCount = 10`, `failedCount = 0`, `unknownCount = 0`, `outOfScopeBaselineNotesCount = 2` 透明输出 `OOS-01`, `writeBoundary.violations = []`, `orphanDbsForWorktree = []`, `totalAxiomTestDbs = 0`）；
+  - `check_q06_contracts_all.log`（不带 `--skip-gates`）：退出码 `0`（`12/12` 通过，`native 151/151`, `js 151/151`, `unknownCount = 0`, `gatesExit = 0`）；
+  - `check_q06_contracts_c3_150seeds.log`（不带 `--skip-gates`）：退出码 `0`（`fuzzSeeds = 150`, `3/3` 通过，`native 12/12`, `js 12/12`, `unknownCount = 0`, `gatesExit = 0`）；
+  - `ci.log`（`bash scripts/ci.sh`）：退出码 `0`（`moon fmt --check` 通过、`moon info` 零漂移、`moon check --deny-warn` `native`/`js` 双过、`wasm-gc 10/10`、`native 151/151`、`js 151/151`）；
+  - `runtime_mbti_diff.log`：`src/runtime/pkg.generated.mbti` 相对 `origin/main` 既有行删除数 `0`；
+  - PR #2 已通过 `gh pr merge --merge` 合入 `origin/main`（`f1fa9c2`），`M-03` 已标为 `待审`。
+- **进度量的本步值及来源**：
+  - `m03-main-integration-gates-remaining(down)`：由 `4` 推进至 `1`（4 项主干集成门禁中，前 3 项——合并 `origin/main` 并推送、修订与资格化 `check_q06_gates.mjs` 并通过全量 CI/`12/12` 契约/`150` 种子压测、经 PR #2 `gh pr merge --merge` 合入 `main`——已由本步实测完成；剩余第 4 项交由 Cycle 7 独立验收者在 `origin/main` `f1fa9c2` 干净克隆上复验并归 `0`）。
+- **下一步提案及理由**：
+  - 提案交由 **Cycle 7 独立验收者** 在 `origin/main`（`f1fa9c2`）的干净克隆上执行最终全量核验（`check_q06_gates.mjs . --skip-boundary`、`check_q06_contracts.mjs . --contract all --skip-boundary`、`check_q06_contracts.mjs . --contract 3 --pkg src/async_computations --fuzz-seeds 150 --skip-boundary`、`bash scripts/ci.sh` 与门禁控件核验），全部通过后将 `m03-main-integration-gates-remaining` 归 `0`、将 `M-03` 标为 `已完成`、退休 `R-06` 并将任务状态置为 `已完成`。
+- **复评或换量提案**：无。
+- **向主 agent 提过的问题及得到的回答**：
+  - **问题**：合并 `origin/main`（`611beb0`）引入范围外并行包 `src/activity` 后，冻结判定器 `check_q06_gates.mjs` 对 `src/activity/{state,types}.mbt` 的 2 处无 `mut`/无 `Ref` 递归容器树报 `PERCEUS_MUTABLE_CYCLE`，询问如何处置。
+  - **回答**：主 agent 按「对话边界」提请独立评审（Cycle 6 运行期复评）并转达具约束力裁决：严禁修改 `src/activity/**`（记为范围外基线 `OOS-01`），按 `directMutable` vs `containerOnly` 精确修订 `check_q06_gates.mjs`（透明输出 `outOfScopeBaselineNotes`），先在 `/tmp` 完成 `4` 负向 + `1` 正向资格化对照，再不带 `--skip-gates` 重跑全量门禁、契约、150 种子压测与 CI 后合入 PR。本步已严格按裁决逐项落实。

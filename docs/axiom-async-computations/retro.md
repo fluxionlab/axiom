@@ -503,3 +503,24 @@
 - **本轮用量**：无。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：通过 `send_message` 将独立评审裁决转发给等待中的工作者（`b8550e06-0336-4dad-a2a9-13e9b950ad28`），等待其完成 `M-03 Step 3.2`、合入 PR 并标 `M-03` 为 `待审`。
+
+
+## [Cycle 7 / M-03 Step 3.2] 工作者 — 合并 `origin/main`、`[c6]` 门禁修订与资格化、PR #2 合入 `main` 与标 `M-03` 为 `待审`
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-03 Step 3.2`：执行 `git fetch origin && git merge --no-edit origin/main`（双父合并提交 `611beb0`，无冲突引入 `origin/main` `9841612` / `Q-05` `src/activity/**`）；遇到冻结判定器 `check_q06_gates.mjs` 对范围外 `src/activity` 不可变递归容器树报错后按「对话边界」向主 agent 提问，严格按 `[c6]` 运行期复评具约束力裁决修订 `check_q06_gates.mjs`（区分 `directMutable` 与 `containerOnly` 环并透明输出 `OOS-01` 至 `outOfScopeBaselineNotes`，严禁修改 `src/activity/**`）；在隔离 `/tmp` 克隆通过 `6/6`（`4` 负向类别 + `1` 正向双口径）资格化对照（`evidence/cycle-6/check_q06_gates_controls.log`）；不带 `--skip-gates` 通过全量 `check_q06_gates.mjs .`（`10/10`, `failedCount=0`, `unknownCount=0`, `outOfScopeBaselineNotesCount=2`, `violations=[]`, `orphanDbsForWorktree=[]`, `totalAxiomTestDbs=0`）、`check_q06_contracts.mjs . --contract all`（`12/12`, `native 151/151`, `js 151/151`, `gatesExit=0`）、`--contract 3 --pkg src/async_computations --fuzz-seeds 150`（`3/3`, `native 12/12`, `js 12/12`, `gatesExit=0`）与 `bash scripts/ci.sh`（`wasm-gc 10/10`, `native 151/151`, `js 151/151`）；将 `M-03` 标为 `待审` 并提交推送检查点 `74217b9` 至 `origin axiom-async-computations`，经 `gh pr create --fill` 与 `gh pr merge --merge` 合入 PR #2（`https://github.com/fluxionlab/axiom/pull/2`，`origin/main` 合并提交 `f1fa9c2bbd7dd90790fe5607810c44466ace3121`，确认 `74217b9` 为 `origin/main` 祖先）。
+- **上一轮预期核对**：本轮为工作者执行步，预期核对由 Cycle 7 独立验收者在 `origin/main`（`f1fa9c2`）干净克隆上独立完成（分支端自测已全部达成）。
+- **本轮写下的预期与预计投入**：提案由 Cycle 7 独立验收者在 `origin/main`（`f1fa9c2`）干净克隆上复验全部最终门禁与契约，全部通过后将 `m03-main-integration-gates-remaining` 归 `0`、将 `M-03` 标为 `已完成`、退休 `R-06` 并将任务状态置为 `已完成`；预计验收活动墙钟 `8–12 min`。
+- **偏离说明**：无。
+- **证据位置**：
+  - PR #2：`https://github.com/fluxionlab/axiom/pull/2`（`origin/main` 合并提交 `f1fa9c2bbd7dd90790fe5607810c44466ace3121`；分支合入前顶端检查点 `74217b9`；`origin/main` 合并提交 `611beb0`）
+  - `docs/axiom-async-computations/axiom-async-computations-acceptance.md`（「工作者提案」段）
+  - `docs/axiom-async-computations/evidence/cycle-6/check_q06_gates_controls.log`
+  - `docs/axiom-async-computations/evidence/cycle-6/check_q06_gates.log`
+  - `docs/axiom-async-computations/evidence/cycle-6/check_q06_contracts_all.log`
+  - `docs/axiom-async-computations/evidence/cycle-6/check_q06_contracts_c3_150seeds.log`
+  - `docs/axiom-async-computations/evidence/cycle-6/ci.log`
+  - `docs/axiom-async-computations/evidence/cycle-6/runtime_mbti_diff.log`
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 10 分钟（不含等待运行期复评的挂起时间）。
+- **下一步**：交由 Cycle 7 独立验收者在 `origin/main`（`f1fa9c2`）干净克隆上完成 `M-03` 最终全量核验并退休 `R-06`。
