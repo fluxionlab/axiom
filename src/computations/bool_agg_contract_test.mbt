@@ -5023,10 +5023,1401 @@ async test "[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity a
 }
 
 ///|
+/// Regression test for `D-C7-01`: single authoritative `@storage.bool_exp_to_match_exp`
+/// compilation across ALL 6 aggregation operators (`Count`, `Summation`,
+/// `WeightedSummation`, `Average`, `Every(not_empty=false/true)`, `Any`) and ALL 4
+/// bindings (`Unbound`, `InlineFkChild`, `InlineFkHost`, `JoinTableLink`) on nested
+/// relation paths and mixed nested+local `And`/`Or`/`Not` predicates using `NotIn`
+/// (including `[]` and `[..., Null]` 3VL), `Contains` (with `%`/`_`/`\` literal escape
+/// and case-sensitivity), `StartsWith`, `EndsWith`, plus `Gt/Gte/Lt/Lte(Null)` safety
+/// without `InvalidQuery`, reconciled against authoritative `ERStorage::find` SQL and
+/// a fresh-DB full-recompute oracle on SQLite & PostgreSQL.
+async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
+  driver : &@driver.DatabaseDriver,
+  fresh_driver : &@driver.DatabaseDriver,
+) -> Unit raise Error {
+  let e_nested_not_in = @core.BoolExp::atom(
+    "vendor.tier",
+    @core.MatchOp::NotIn([Json::string("blocked")]),
+  )
+  let e_nested_not_in_empty = @core.BoolExp::atom(
+    "vendor.tier",
+    @core.MatchOp::NotIn([]),
+  )
+  let e_nested_not_in_null = @core.BoolExp::atom(
+    "vendor.tier",
+    @core.MatchOp::NotIn([Json::string("blocked"), Json::null()]),
+  )
+  let e_nested_contains = @core.BoolExp::atom(
+    "vendor.name",
+    @core.MatchOp::Contains("vip_100%\\"),
+  )
+  let e_nested_starts_with = @core.BoolExp::atom(
+    "vendor.name",
+    @core.MatchOp::StartsWith("eu_"),
+  )
+  let e_nested_ends_with = @core.BoolExp::atom(
+    "vendor.name",
+    @core.MatchOp::EndsWith("_hq"),
+  )
+  let e_mixed_and = @core.BoolExp::And(
+    @core.BoolExp::atom("vendor.tier", @core.MatchOp::Eq(Json::string("gold"))),
+    @core.BoolExp::atom("note", @core.MatchOp::Contains("urgent")),
+  )
+  let e_mixed_or_not = @core.BoolExp::Or(
+    @core.BoolExp::Not(
+      @core.BoolExp::atom(
+        "vendor.tier",
+        @core.MatchOp::NotIn([Json::string("blocked")]),
+      ),
+    ),
+    @core.BoolExp::atom("note", @core.MatchOp::EndsWith("!ok")),
+  )
+  let e_nested_contains_vip = @core.BoolExp::atom(
+    "vendor.name",
+    @core.MatchOp::Contains("vip"),
+  )
+  let e_cust_mixed = @core.BoolExp::And(
+    @core.BoolExp::atom(
+      "vendor.tier",
+      @core.MatchOp::NotIn([Json::string("blocked")]),
+    ),
+    @core.BoolExp::atom("note", @core.MatchOp::Contains("urgent")),
+  )
+  let e_gt_gte_null = @core.BoolExp::And(
+    @core.BoolExp::atom("score", @core.MatchOp::Gt(Json::null())),
+    @core.BoolExp::atom("score", @core.MatchOp::Gte(Json::null())),
+  )
+  let e_lt_lte_null = @core.BoolExp::Or(
+    @core.BoolExp::atom("score", @core.MatchOp::Lt(Json::null())),
+    @core.BoolExp::atom("score", @core.MatchOp::Lte(Json::null())),
+  )
+  let e_o2m_contains = @core.BoolExp::atom(
+    "orders.note",
+    @core.MatchOp::Contains("urgent"),
+  )
+  let e_m2m_2hop_ew = @core.BoolExp::atom(
+    "tags.vendor.name",
+    @core.MatchOp::EndsWith("_hq"),
+  )
+
+  let org = @core.Entity::new("D7Org", properties=[
+    @core.Property::string("tier", nullable=true),
+    @core.Property::string("label", nullable=true),
+  ])
+  let account = @core.Entity::new("D7Account", properties=[
+    @core.Property::string("name", nullable=true),
+    @core.Property::float("credit", nullable=false),
+  ])
+  let vendor = @core.Entity::new("D7Vendor", properties=[
+    @core.Property::string("name", nullable=true),
+    @core.Property::string("tier", nullable=true),
+  ])
+  let customer = @core.Entity::new("D7Customer", properties=[
+    @core.Property::string("name", nullable=true),
+    // InlineFkChild aggregates on D7Customer.orders (all 6 operators)
+    @core.Property::int(
+      "c_cnt_mixed",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D7Order",
+          property_name: Some("orders"),
+          match_exp: Some(e_cust_mixed),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::float(
+      "c_sum_sw",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "D7Order",
+          property_name: Some("orders"),
+          value_field: "amount",
+          match_exp: Some(e_nested_starts_with),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::float(
+      "c_wsum_ew",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::WeightedSummation({
+          record_name: "D7Order",
+          property_name: Some("orders"),
+          weight_field: "weight",
+          value_field: "amount",
+          match_exp: Some(e_nested_ends_with),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::float(
+      "c_avg_contains",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Average({
+          record_name: "D7Order",
+          property_name: Some("orders"),
+          value_field: "amount",
+          match_exp: Some(e_nested_contains),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "c_any_not_in_null",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Any({
+          record_name: "D7Order",
+          property_name: Some("orders"),
+          match_exp: Some(e_nested_not_in_null),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "c_every_ne_not_in",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D7Order",
+          property_name: Some("orders"),
+          match_exp: Some(e_nested_not_in),
+          attribute_query: [],
+          callback_name: None,
+          not_empty: true,
+        }),
+      ),
+    ),
+  ])
+  let order = @core.Entity::new("D7Order", properties=[
+    @core.Property::float("amount", nullable=false),
+    @core.Property::float("weight", nullable=false),
+    @core.Property::string("note", nullable=true),
+    @core.Property::int("score", nullable=true),
+    // InlineFkHost aggregates on D7Order.account -> D7Account -> D7Org
+    @core.Property::int(
+      "h_cnt_org_contains",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D7Account",
+          property_name: Some("account"),
+          match_exp: Some(
+            @core.BoolExp::atom(
+              "org.label",
+              @core.MatchOp::Contains("vip_100%\\"),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "h_any_org_not_in",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Any({
+          record_name: "D7Account",
+          property_name: Some("account"),
+          match_exp: Some(
+            @core.BoolExp::atom(
+              "org.tier",
+              @core.MatchOp::NotIn([Json::string("banned")]),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "h_every_ne_org_sw",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D7Account",
+          property_name: Some("account"),
+          match_exp: Some(
+            @core.BoolExp::atom("org.label", @core.MatchOp::StartsWith("HQ_")),
+          ),
+          attribute_query: [],
+          callback_name: None,
+          not_empty: true,
+        }),
+      ),
+    ),
+    @core.Property::float(
+      "h_sum_org_ew_mixed",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "D7Account",
+          property_name: Some("account"),
+          value_field: "credit",
+          match_exp: Some(
+            @core.BoolExp::And(
+              @core.BoolExp::atom("org.label", @core.MatchOp::EndsWith("_pro")),
+              @core.BoolExp::atom(
+                "name",
+                @core.MatchOp::NotIn([Json::string("blocked_cust")]),
+              ),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+  ])
+  let tag = @core.Entity::new("D7Tag", properties=[
+    @core.Property::string("label", nullable=true),
+    @core.Property::float("amount", nullable=false),
+    @core.Property::float("weight", nullable=false),
+  ])
+  let project = @core.Entity::new("D7Project", properties=[
+    @core.Property::string("title", nullable=false),
+    // JoinTableLink aggregates on D7Project.tags -> D7Tag -> D7Vendor (all 6 operators + Not 3VL)
+    @core.Property::int(
+      "p_cnt_nested_not_in",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D7ProjTag",
+          property_name: Some("tags"),
+          match_exp: Some(
+            @core.BoolExp::atom(
+              "target.vendor.tier",
+              @core.MatchOp::NotIn([Json::string("blocked")]),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::float(
+      "p_sum_mixed_contains",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "D7ProjTag",
+          property_name: Some("tags"),
+          value_field: "target.amount",
+          match_exp: Some(
+            @core.BoolExp::And(
+              @core.BoolExp::atom(
+                "target.vendor.name",
+                @core.MatchOp::Contains("vip_100%\\"),
+              ),
+              @core.BoolExp::atom(
+                "target.label",
+                @core.MatchOp::StartsWith("core_"),
+              ),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::float(
+      "p_wsum_nested_ew",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::WeightedSummation({
+          record_name: "D7ProjTag",
+          property_name: Some("tags"),
+          weight_field: "target.weight",
+          value_field: "target.amount",
+          match_exp: Some(
+            @core.BoolExp::atom(
+              "target.vendor.name",
+              @core.MatchOp::EndsWith("_hq"),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::float(
+      "p_avg_not_in_empty",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Average({
+          record_name: "D7ProjTag",
+          property_name: Some("tags"),
+          value_field: "target.amount",
+          match_exp: Some(
+            @core.BoolExp::atom("target.vendor.tier", @core.MatchOp::NotIn([])),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "p_any_not_in_null",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Any({
+          record_name: "D7ProjTag",
+          property_name: Some("tags"),
+          match_exp: Some(
+            @core.BoolExp::atom(
+              "target.vendor.tier",
+              @core.MatchOp::NotIn([Json::string("blocked"), Json::null()]),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "p_every_ne_not_eq",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D7ProjTag",
+          property_name: Some("tags"),
+          match_exp: Some(
+            @core.BoolExp::Not(
+              @core.BoolExp::atom(
+                "target.vendor.tier",
+                @core.MatchOp::Eq(Json::string("blocked")),
+              ),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+          not_empty: true,
+        }),
+      ),
+    ),
+    @core.Property::int(
+      "p_cnt_not_in_null_3vl",
+      nullable=false,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D7ProjTag",
+          property_name: Some("tags"),
+          match_exp: Some(
+            @core.BoolExp::Not(
+              @core.BoolExp::atom(
+                "target.vendor.tier",
+                @core.MatchOp::In([Json::string("blocked"), Json::null()]),
+              ),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+  ])
+
+  let rel_acc_org = @core.Relation::new(
+    name=Some("D7AccOrg"),
+    source="D7Account",
+    source_property="org",
+    target="D7Org",
+    target_property="accounts",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let rel_ord_acc = @core.Relation::new(
+    name=Some("D7OrderAcc"),
+    source="D7Order",
+    source_property="account",
+    target="D7Account",
+    target_property="orders",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let rel_ord_cust = @core.Relation::new(
+    name=Some("D7OrderCust"),
+    source="D7Order",
+    source_property="customer",
+    target="D7Customer",
+    target_property="orders",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let rel_ord_vendor = @core.Relation::new(
+    name=Some("D7OrderVendor"),
+    source="D7Order",
+    source_property="vendor",
+    target="D7Vendor",
+    target_property="orders",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let rel_tag_vendor = @core.Relation::new(
+    name=Some("D7TagVendor"),
+    source="D7Tag",
+    source_property="vendor",
+    target="D7Vendor",
+    target_property="tags",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let rel_proj_tag = @core.Relation::new(
+    name=Some("D7ProjTag"),
+    source="D7Project",
+    source_property="tags",
+    target="D7Tag",
+    target_property="projects",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+
+  let dictionaries = [
+    @core.RealDictionary::new(
+      "g_cnt_nested_not_in",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D7Order",
+          property_name: None,
+          match_exp: Some(e_nested_not_in),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "g_cnt_nested_not_in_empty",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D7Order",
+          property_name: None,
+          match_exp: Some(e_nested_not_in_empty),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "g_cnt_nested_not_in_null",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D7Order",
+          property_name: None,
+          match_exp: Some(e_nested_not_in_null),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "g_sum_nested_contains",
+      @core.ScalarType::Float,
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "D7Order",
+          property_name: None,
+          value_field: "amount",
+          match_exp: Some(e_nested_contains),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "g_wsum_nested_sw",
+      @core.ScalarType::Float,
+      computation=Some(
+        @core.ComputationSpec::WeightedSummation({
+          record_name: "D7Order",
+          property_name: None,
+          weight_field: "weight",
+          value_field: "amount",
+          match_exp: Some(e_nested_starts_with),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "g_avg_nested_ew",
+      @core.ScalarType::Float,
+      computation=Some(
+        @core.ComputationSpec::Average({
+          record_name: "D7Order",
+          property_name: None,
+          value_field: "amount",
+          match_exp: Some(e_nested_ends_with),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "g_any_mixed_and",
+      @core.ScalarType::Boolean,
+      computation=Some(
+        @core.ComputationSpec::Any({
+          record_name: "D7Order",
+          property_name: None,
+          match_exp: Some(e_mixed_and),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "g_every_vac_mixed_or_not",
+      @core.ScalarType::Boolean,
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D7Order",
+          property_name: None,
+          match_exp: Some(e_mixed_or_not),
+          attribute_query: [],
+          callback_name: None,
+          not_empty: false,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "g_every_ne_contains_vip",
+      @core.ScalarType::Boolean,
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D7Order",
+          property_name: None,
+          match_exp: Some(e_nested_contains_vip),
+          attribute_query: [],
+          callback_name: None,
+          not_empty: true,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "g_cnt_gt_gte_null_safe",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D7Order",
+          property_name: None,
+          match_exp: Some(e_gt_gte_null),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "g_cnt_lt_lte_null_safe",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D7Order",
+          property_name: None,
+          match_exp: Some(e_lt_lte_null),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "g_cnt_o2m_orders_contains",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D7Customer",
+          property_name: None,
+          match_exp: Some(e_o2m_contains),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "g_cnt_m2m_2hop_tags_vendor_ew",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D7Project",
+          property_name: None,
+          match_exp: Some(e_m2m_2hop_ew),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+  ]
+
+  let schema = @core.Schema::new(
+    entities=[org, account, vendor, customer, order, tag, project],
+    relations=[
+      rel_acc_org, rel_ord_acc, rel_ord_cust, rel_ord_vendor, rel_tag_vendor, rel_proj_tag,
+    ],
+    dictionaries~,
+  )
+
+  let controller = @runtime.Controller::new(schema, driver)
+  @computations.register_builtin_computations_on_controller(controller)
+  controller.setup()
+
+  // --- Seed entities covering %, _, \ literal escape, case sensitivity, Null tier/FK ---
+  let org_vip = controller
+    .create_fact(
+      "D7Org",
+      Map([
+        ("tier", @driver.SqlValue::Text("gold")),
+        ("label", @driver.SqlValue::Text("HQ_vip_100%\\_pro")),
+      ]),
+    )
+    .id()
+    .unwrap()
+  let org_ban = controller
+    .create_fact(
+      "D7Org",
+      Map([
+        ("tier", @driver.SqlValue::Text("banned")),
+        ("label", @driver.SqlValue::Text("hq_VIPX100ZZ_std")),
+      ]),
+    )
+    .id()
+    .unwrap()
+
+  // v_match matches: NotIn(["blocked"]), Contains("vip_100%\\"), StartsWith("eu_"), EndsWith("_hq")
+  let v_match = controller
+    .create_fact(
+      "D7Vendor",
+      Map([
+        ("name", @driver.SqlValue::Text("eu_vip_100%\\_hq")),
+        ("tier", @driver.SqlValue::Text("gold")),
+      ]),
+    )
+    .id()
+    .unwrap()
+  // v_upper fails case-sensitive Contains("vip_100%\\"), StartsWith("eu_"), EndsWith("_hq")
+  let v_upper = controller
+    .create_fact(
+      "D7Vendor",
+      Map([
+        ("name", @driver.SqlValue::Text("EU_VIP_100%\\_HQ")),
+        ("tier", @driver.SqlValue::Text("silver")),
+      ]),
+    )
+    .id()
+    .unwrap()
+  // v_wild probes LIKE wildcard escaping: '_' and '%' must NOT match 'X' or 'ZZ'
+  let v_wild = controller
+    .create_fact(
+      "D7Vendor",
+      Map([
+        ("name", @driver.SqlValue::Text("eu_vipX100ZZ_std")),
+        ("tier", @driver.SqlValue::Text("blocked")),
+      ]),
+    )
+    .id()
+    .unwrap()
+  // v_null has NULL tier & NULL name (3VL Unknown)
+  let v_null = controller
+    .create_fact(
+      "D7Vendor",
+      Map([("name", @driver.SqlValue::Null), ("tier", @driver.SqlValue::Null)]),
+    )
+    .id()
+    .unwrap()
+
+  let a1 = controller
+    .create_fact(
+      "D7Account",
+      Map([
+        ("name", @driver.SqlValue::Text("acme")),
+        ("credit", @driver.SqlValue::Float(40.0)),
+        ("org", @driver.SqlValue::Text(org_vip)),
+      ]),
+    )
+    .id()
+    .unwrap()
+  let a2 = controller
+    .create_fact(
+      "D7Account",
+      Map([
+        ("name", @driver.SqlValue::Text("blocked_cust")),
+        ("credit", @driver.SqlValue::Float(90.0)),
+        ("org", @driver.SqlValue::Text(org_ban)),
+      ]),
+    )
+    .id()
+    .unwrap()
+  let c1 = controller
+    .create_fact("D7Customer", Map([("name", @driver.SqlValue::Text("acme"))]))
+    .id()
+    .unwrap()
+  let c2 = controller
+    .create_fact(
+      "D7Customer",
+      Map([("name", @driver.SqlValue::Text("blocked_cust"))]),
+    )
+    .id()
+    .unwrap()
+
+  let o1 = controller
+    .create_fact(
+      "D7Order",
+      Map([
+        ("amount", @driver.SqlValue::Float(10.0)),
+        ("weight", @driver.SqlValue::Float(2.0)),
+        ("note", @driver.SqlValue::Text("urgent_ship!ok")),
+        ("score", @driver.SqlValue::Int(5L)),
+        ("account", @driver.SqlValue::Text(a1)),
+        ("customer", @driver.SqlValue::Text(c1)),
+        ("vendor", @driver.SqlValue::Text(v_match)),
+      ]),
+    )
+    .id()
+    .unwrap()
+  let o2 = controller
+    .create_fact(
+      "D7Order",
+      Map([
+        ("amount", @driver.SqlValue::Float(30.0)),
+        ("weight", @driver.SqlValue::Float(3.0)),
+        ("note", @driver.SqlValue::Text("urgent_upper")),
+        ("score", @driver.SqlValue::Int(10L)),
+        ("account", @driver.SqlValue::Text(a1)),
+        ("customer", @driver.SqlValue::Text(c1)),
+        ("vendor", @driver.SqlValue::Text(v_upper)),
+      ]),
+    )
+    .id()
+    .unwrap()
+  let o3 = controller
+    .create_fact(
+      "D7Order",
+      Map([
+        ("amount", @driver.SqlValue::Float(50.0)),
+        ("weight", @driver.SqlValue::Float(4.0)),
+        ("note", @driver.SqlValue::Text("urgent_blocked")),
+        ("score", @driver.SqlValue::Null),
+        ("account", @driver.SqlValue::Text(a2)),
+        ("customer", @driver.SqlValue::Text(c2)),
+        ("vendor", @driver.SqlValue::Text(v_wild)),
+      ]),
+    )
+    .id()
+    .unwrap()
+  let o4 = controller
+    .create_fact(
+      "D7Order",
+      Map([
+        ("amount", @driver.SqlValue::Float(70.0)),
+        ("weight", @driver.SqlValue::Float(5.0)),
+        ("note", @driver.SqlValue::Text("no_vendor!ok")),
+        ("score", @driver.SqlValue::Int(15L)),
+        ("account", @driver.SqlValue::Text(a2)),
+        ("customer", @driver.SqlValue::Text(c2)),
+        ("vendor", @driver.SqlValue::Null),
+      ]),
+    )
+    .id()
+    .unwrap()
+
+  // Projects & Tags (JoinTableLink)
+  let t1 = controller
+    .create_fact(
+      "D7Tag",
+      Map([
+        ("label", @driver.SqlValue::Text("core_alpha")),
+        ("amount", @driver.SqlValue::Float(12.0)),
+        ("weight", @driver.SqlValue::Float(2.0)),
+        ("vendor", @driver.SqlValue::Text(v_match)),
+      ]),
+    )
+    .id()
+    .unwrap()
+  let t2 = controller
+    .create_fact(
+      "D7Tag",
+      Map([
+        ("label", @driver.SqlValue::Text("core_blocked")),
+        ("amount", @driver.SqlValue::Float(25.0)),
+        ("weight", @driver.SqlValue::Float(3.0)),
+        ("vendor", @driver.SqlValue::Text(v_wild)),
+      ]),
+    )
+    .id()
+    .unwrap()
+  let t3 = controller
+    .create_fact(
+      "D7Tag",
+      Map([
+        ("label", @driver.SqlValue::Text("core_unlinked")),
+        ("amount", @driver.SqlValue::Float(40.0)),
+        ("weight", @driver.SqlValue::Float(1.0)),
+        ("vendor", @driver.SqlValue::Null),
+      ]),
+    )
+    .id()
+    .unwrap()
+  let p1 = controller
+    .create_fact("D7Project", Map([("title", @driver.SqlValue::Text("P1"))]))
+    .id()
+    .unwrap()
+  let p2 = controller
+    .create_fact("D7Project", Map([("title", @driver.SqlValue::Text("P2"))]))
+    .id()
+    .unwrap()
+  let _ = controller.create_relation("D7ProjTag", p1, t1)
+  let _ = controller.create_relation("D7ProjTag", p1, t3)
+  let _ = controller.create_relation("D7ProjTag", p2, t1)
+  let _ = controller.create_relation("D7ProjTag", p2, t2)
+
+  // --- Phase 1 assertions: exact values + direct ERStorage::find SQL reconciliation ---
+  // Unbound (Global) on D7Order:
+  // o1(v_match: gold, "eu_vip_100%\\_hq", note="urgent_ship!ok", 10, w=2)
+  // o2(v_upper: silver, "EU_VIP_100%\\_HQ", note="urgent_upper", 30, w=3)
+  // o3(v_wild: blocked, "eu_vipX100ZZ_std", note="urgent_blocked", 50, w=4)
+  // o4(v=Null, note="no_vendor!ok", 70, w=5)
+  assert_eq(
+    controller.get_global_value("g_cnt_nested_not_in"),
+    Some(@driver.SqlValue::Int(2L)),
+  ) // o1, o2 (o3 is blocked, o4 has NULL vendor -> UNKNOWN)
+  assert_eq(
+    controller.get_global_value("g_cnt_nested_not_in_empty"),
+    Some(@driver.SqlValue::Int(4L)),
+  ) // NotIn([]) -> 1 = 1 on DirectOrToOne (matches ERStorage::find)
+  assert_eq(
+    controller.get_global_value("g_cnt_nested_not_in_null"),
+    Some(@driver.SqlValue::Int(0L)),
+  ) // SQL 3VL: x NOT IN ('blocked', NULL) is never TRUE
+  assert_eq(
+    controller.get_global_value("g_sum_nested_contains"),
+    Some(@driver.SqlValue::Float(10.0)),
+  ) // ONLY o1 (v_upper fails case sensitivity; v_wild fails literal %/\_ escape!)
+  assert_eq(
+    controller.get_global_value("g_wsum_nested_sw"),
+    Some(@driver.SqlValue::Float(220.0)),
+  ) // o1(10*2=20) + o3(50*4=200) = 220 (v_upper is "EU_", case sensitive)
+  assert_eq(
+    controller.get_global_value("g_avg_nested_ew"),
+    Some(@driver.SqlValue::Float(10.0)),
+  ) // ONLY o1 ends with "_hq" (v_upper ends with "_HQ")
+  assert_eq(
+    controller.get_global_value("g_any_mixed_and"),
+    Some(@driver.SqlValue::Bool(true)),
+  ) // o1: vendor.tier="gold" AND note contains "urgent"
+  assert_eq(
+    controller.get_global_value("g_every_vac_mixed_or_not"),
+    Some(@driver.SqlValue::Bool(false)),
+  ) // o2 has vendor.tier="silver" -> Not(NotIn(["blocked"]))=False, note doesn't end with "!ok"
+  assert_eq(
+    controller.get_global_value("g_every_ne_contains_vip"),
+    Some(@driver.SqlValue::Bool(false)),
+  )
+  assert_eq(
+    controller.get_global_value("g_cnt_gt_gte_null_safe"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    controller.get_global_value("g_cnt_lt_lte_null_safe"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    controller.get_global_value("g_cnt_o2m_orders_contains"),
+    Some(@driver.SqlValue::Int(2L)),
+  ) // c1(o1,o2) & c2(o3) both have an order with note containing "urgent"
+  assert_eq(
+    controller.get_global_value("g_cnt_m2m_2hop_tags_vendor_ew"),
+    Some(@driver.SqlValue::Int(2L)),
+  ) // p1 & p2 both link t1 whose vendor.name ends with "_hq"
+
+  // Direct reconciliation against authoritative ERStorage::find SQL for Unbound predicates
+  assert_eq(
+    controller
+    .find_records(
+      "D7Order",
+      match_exp=@storage.bool_exp_to_match_exp(e_nested_not_in),
+    )
+    .length()
+    .to_int64(),
+    2L,
+  )
+  assert_eq(
+    controller
+    .find_records(
+      "D7Order",
+      match_exp=@storage.bool_exp_to_match_exp(e_nested_not_in_empty),
+    )
+    .length()
+    .to_int64(),
+    4L,
+  )
+  assert_eq(
+    controller
+    .find_records(
+      "D7Order",
+      match_exp=@storage.bool_exp_to_match_exp(e_nested_not_in_null),
+    )
+    .length()
+    .to_int64(),
+    0L,
+  )
+  assert_eq(
+    controller
+    .find_records(
+      "D7Order",
+      match_exp=@storage.bool_exp_to_match_exp(e_nested_contains),
+    )
+    .length()
+    .to_int64(),
+    1L,
+  )
+  assert_eq(
+    controller
+    .find_records(
+      "D7Order",
+      match_exp=@storage.bool_exp_to_match_exp(e_mixed_and),
+    )
+    .length()
+    .to_int64(),
+    1L,
+  )
+
+  // InlineFkChild on c1 (orders o1, o2):
+  let c1_r1 = controller
+    .find_one(
+      "D7Customer",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1)),
+    )
+    .unwrap()
+  assert_eq(c1_r1.get("c_cnt_mixed"), Some(@driver.SqlValue::Int(2L))) // o1, o2
+  assert_eq(c1_r1.get("c_sum_sw"), Some(@driver.SqlValue::Float(10.0))) // o1
+  assert_eq(c1_r1.get("c_wsum_ew"), Some(@driver.SqlValue::Float(20.0))) // o1 (10*2)
+  assert_eq(c1_r1.get("c_avg_contains"), Some(@driver.SqlValue::Float(10.0))) // o1
+  assert_eq(c1_r1.get("c_any_not_in_null"), Some(@driver.SqlValue::Bool(false)))
+  assert_eq(c1_r1.get("c_every_ne_not_in"), Some(@driver.SqlValue::Bool(true))) // both o1, o2 not blocked
+
+  // InlineFkHost on o1 (c1 -> org_vip) vs o3 (c2 -> org_ban):
+  let o1_r1 = controller
+    .find_one(
+      "D7Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1)),
+    )
+    .unwrap()
+  assert_eq(o1_r1.get("h_cnt_org_contains"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(o1_r1.get("h_any_org_not_in"), Some(@driver.SqlValue::Bool(true)))
+  assert_eq(o1_r1.get("h_every_ne_org_sw"), Some(@driver.SqlValue::Bool(true)))
+  assert_eq(
+    o1_r1.get("h_sum_org_ew_mixed"),
+    Some(@driver.SqlValue::Float(40.0)),
+  )
+  let o3_r1 = controller
+    .find_one(
+      "D7Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o3)),
+    )
+    .unwrap()
+  assert_eq(o3_r1.get("h_cnt_org_contains"), Some(@driver.SqlValue::Int(0L)))
+  assert_eq(o3_r1.get("h_any_org_not_in"), Some(@driver.SqlValue::Bool(false)))
+  assert_eq(o3_r1.get("h_every_ne_org_sw"), Some(@driver.SqlValue::Bool(false)))
+  assert_eq(o3_r1.get("h_sum_org_ew_mixed"), Some(@driver.SqlValue::Float(0.0)))
+
+  // JoinTableLink on p1 (t1[gold], t3[vendor=Null]) and p2 (t1[gold], t2[blocked]):
+  let p1_r1 = controller
+    .find_one(
+      "D7Project",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1)),
+    )
+    .unwrap()
+  assert_eq(p1_r1.get("p_cnt_nested_not_in"), Some(@driver.SqlValue::Int(1L))) // only t1; t3 has NULL vendor
+  assert_eq(
+    p1_r1.get("p_sum_mixed_contains"),
+    Some(@driver.SqlValue::Float(12.0)),
+  )
+  assert_eq(p1_r1.get("p_wsum_nested_ew"), Some(@driver.SqlValue::Float(24.0))) // t1: 12*2
+  assert_eq(
+    p1_r1.get("p_avg_not_in_empty"),
+    Some(@driver.SqlValue::Float(26.0)),
+  ) // (12 + 40) / 2 = 26
+  assert_eq(p1_r1.get("p_any_not_in_null"), Some(@driver.SqlValue::Bool(false)))
+  // SQL 3VL under Not: t3 has vendor=Null -> Not(Null = 'blocked') = Unknown -> p_every_ne_not_eq MUST be false!
+  assert_eq(p1_r1.get("p_every_ne_not_eq"), Some(@driver.SqlValue::Bool(false)))
+  // SQL 3VL under Not: t1 has tier='gold' -> 'gold' IN ('blocked', NULL) = Unknown -> Not(Unknown) = Unknown -> 0!
+  assert_eq(p1_r1.get("p_cnt_not_in_null_3vl"), Some(@driver.SqlValue::Int(0L)))
+
+  // --- Phase 2 mutations: nested target updates, local field updates, FK rebinds, delete ---
+  // 1) Update v_wild: unblock & make its name match "eu_vip_100%\\_hq"
+  let _ = controller.update_fact(
+    "D7Vendor",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v_wild)),
+    Map([
+      ("tier", @driver.SqlValue::Text("gold")),
+      ("name", @driver.SqlValue::Text("eu_vip_100%\\_hq")),
+    ]),
+  )
+  assert_eq(
+    controller.get_global_value("g_cnt_nested_not_in"),
+    Some(@driver.SqlValue::Int(3L)),
+  ) // o1, o2, o3
+  assert_eq(
+    controller.get_global_value("g_sum_nested_contains"),
+    Some(@driver.SqlValue::Float(60.0)),
+  ) // o1(10) + o3(50)
+  assert_eq(
+    controller.get_global_value("g_avg_nested_ew"),
+    Some(@driver.SqlValue::Float(30.0)),
+  ) // (10 + 50) / 2 = 30
+  let p2_r2 = controller
+    .find_one(
+      "D7Project",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2)),
+    )
+    .unwrap()
+  assert_eq(p2_r2.get("p_cnt_nested_not_in"), Some(@driver.SqlValue::Int(2L))) // t1, t2
+  assert_eq(
+    p2_r2.get("p_sum_mixed_contains"),
+    Some(@driver.SqlValue::Float(37.0)),
+  ) // t1(12) + t2(25)
+  assert_eq(p2_r2.get("p_every_ne_not_eq"), Some(@driver.SqlValue::Bool(true))) // both t1, t2 have non-null tier != "blocked"
+
+  // 2) Update local note on o1 (drops "urgent") and update org_ban (InlineFkHost nested dep)
+  let _ = controller.update_fact(
+    "D7Order",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1)),
+    Map([("note", @driver.SqlValue::Text("normal!ok"))]),
+  )
+  let _ = controller.update_fact(
+    "D7Org",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(org_ban)),
+    Map([
+      ("tier", @driver.SqlValue::Text("silver")),
+      ("label", @driver.SqlValue::Text("HQ_vip_100%\\_pro")),
+    ]),
+  )
+  let c1_r2 = controller
+    .find_one(
+      "D7Customer",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1)),
+    )
+    .unwrap()
+  assert_eq(c1_r2.get("c_cnt_mixed"), Some(@driver.SqlValue::Int(1L))) // o1 dropped "urgent", o2 still matches
+  let o3_r2 = controller
+    .find_one(
+      "D7Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o3)),
+    )
+    .unwrap()
+  assert_eq(o3_r2.get("h_cnt_org_contains"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(o3_r2.get("h_any_org_not_in"), Some(@driver.SqlValue::Bool(true)))
+  assert_eq(o3_r2.get("h_every_ne_org_sw"), Some(@driver.SqlValue::Bool(true)))
+  // c2.name == "blocked_cust" fails NotIn(["blocked_cust"]) even though org_ban now ends with "_pro"
+  assert_eq(o3_r2.get("h_sum_org_ew_mixed"), Some(@driver.SqlValue::Float(0.0)))
+
+  // 3) Rebind t3.vendor -> v_null (still Null tier) then -> v_match; delete o4; rebind o2.vendor -> v_match
+  let _ = controller.update_fact(
+    "D7Tag",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t3)),
+    Map([("vendor", @driver.SqlValue::Text(v_null))]),
+  )
+  let p1_r3 = controller
+    .find_one(
+      "D7Project",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1)),
+    )
+    .unwrap()
+  // v_null.tier is NULL -> Not(NULL = 'blocked') is STILL Unknown -> false!
+  assert_eq(p1_r3.get("p_every_ne_not_eq"), Some(@driver.SqlValue::Bool(false)))
+  let _ = controller.update_fact(
+    "D7Tag",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t3)),
+    Map([("vendor", @driver.SqlValue::Text(v_match))]),
+  )
+  let p1_r4 = controller
+    .find_one(
+      "D7Project",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1)),
+    )
+    .unwrap()
+  assert_eq(p1_r4.get("p_every_ne_not_eq"), Some(@driver.SqlValue::Bool(true)))
+  assert_eq(p1_r4.get("p_cnt_nested_not_in"), Some(@driver.SqlValue::Int(2L)))
+  let _ = controller.update_fact(
+    "D7Order",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o2)),
+    Map([("vendor", @driver.SqlValue::Text(v_match))]),
+  )
+  let _ = controller.delete_fact(
+    "D7Order",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o4)),
+  )
+
+  // --- Phase 3: Reconcile against BOTH ERStorage::find SQL AND fresh-DB full-recompute oracle ---
+  assert_eq(
+    controller.get_global_value("g_cnt_nested_not_in"),
+    Some(
+      @driver.SqlValue::Int(
+        controller
+        .find_records(
+          "D7Order",
+          match_exp=@storage.bool_exp_to_match_exp(e_nested_not_in),
+        )
+        .length()
+        .to_int64(),
+      ),
+    ),
+  )
+  assert_eq(
+    controller.get_global_value("g_cnt_nested_not_in_empty"),
+    Some(
+      @driver.SqlValue::Int(
+        controller
+        .find_records(
+          "D7Order",
+          match_exp=@storage.bool_exp_to_match_exp(e_nested_not_in_empty),
+        )
+        .length()
+        .to_int64(),
+      ),
+    ),
+  )
+  assert_eq(
+    controller.get_global_value("g_cnt_nested_not_in_null"),
+    Some(
+      @driver.SqlValue::Int(
+        controller
+        .find_records(
+          "D7Order",
+          match_exp=@storage.bool_exp_to_match_exp(e_nested_not_in_null),
+        )
+        .length()
+        .to_int64(),
+      ),
+    ),
+  )
+  assert_eq(
+    controller.get_global_value("g_any_mixed_and"),
+    Some(
+      @driver.SqlValue::Bool(
+        controller
+        .find_records(
+          "D7Order",
+          match_exp=@storage.bool_exp_to_match_exp(e_mixed_and),
+        )
+        .length() >
+        0,
+      ),
+    ),
+  )
+  assert_eq(
+    controller.get_global_value("g_cnt_o2m_orders_contains"),
+    Some(
+      @driver.SqlValue::Int(
+        controller
+        .find_records(
+          "D7Customer",
+          match_exp=@storage.bool_exp_to_match_exp(e_o2m_contains),
+        )
+        .length()
+        .to_int64(),
+      ),
+    ),
+  )
+  assert_eq(
+    controller.get_global_value("g_cnt_m2m_2hop_tags_vendor_ew"),
+    Some(
+      @driver.SqlValue::Int(
+        controller
+        .find_records(
+          "D7Project",
+          match_exp=@storage.bool_exp_to_match_exp(e_m2m_2hop_ew),
+        )
+        .length()
+        .to_int64(),
+      ),
+    ),
+  )
+
+  let raw = @storage.ERStorage::new(schema, fresh_driver.dialect())
+  raw.setup(fresh_driver)
+  let mut_sink : Array[@storage.RecordMutationEvent] = []
+  for row in controller.find_records("D7Org") {
+    let f : Map[String, @driver.SqlValue] = Map([
+      ("id", row.get("id").unwrap()),
+      ("tier", row.get("tier").unwrap_or(@driver.SqlValue::Null)),
+      ("label", row.get("label").unwrap_or(@driver.SqlValue::Null)),
+    ])
+    let _ = raw.create(fresh_driver, "D7Org", f, mut_sink)
+  }
+  for row in controller.find_records("D7Vendor") {
+    let f : Map[String, @driver.SqlValue] = Map([
+      ("id", row.get("id").unwrap()),
+      ("name", row.get("name").unwrap_or(@driver.SqlValue::Null)),
+      ("tier", row.get("tier").unwrap_or(@driver.SqlValue::Null)),
+    ])
+    let _ = raw.create(fresh_driver, "D7Vendor", f, mut_sink)
+  }
+  for row in controller.find_records("D7Account") {
+    let f : Map[String, @driver.SqlValue] = Map([
+      ("id", row.get("id").unwrap()),
+      ("name", row.get("name").unwrap_or(@driver.SqlValue::Null)),
+      ("credit", row.get("credit").unwrap()),
+      ("org", row.get("org").unwrap_or(@driver.SqlValue::Null)),
+    ])
+    let _ = raw.create(fresh_driver, "D7Account", f, mut_sink)
+  }
+  for row in controller.find_records("D7Customer") {
+    let f : Map[String, @driver.SqlValue] = Map([
+      ("id", row.get("id").unwrap()),
+      ("name", row.get("name").unwrap_or(@driver.SqlValue::Null)),
+    ])
+    let _ = raw.create(fresh_driver, "D7Customer", f, mut_sink)
+  }
+  for row in controller.find_records("D7Order") {
+    let f : Map[String, @driver.SqlValue] = Map([
+      ("id", row.get("id").unwrap()),
+      ("amount", row.get("amount").unwrap()),
+      ("weight", row.get("weight").unwrap()),
+      ("note", row.get("note").unwrap_or(@driver.SqlValue::Null)),
+      ("score", row.get("score").unwrap_or(@driver.SqlValue::Null)),
+      ("account", row.get("account").unwrap_or(@driver.SqlValue::Null)),
+      ("customer", row.get("customer").unwrap_or(@driver.SqlValue::Null)),
+      ("vendor", row.get("vendor").unwrap_or(@driver.SqlValue::Null)),
+    ])
+    let _ = raw.create(fresh_driver, "D7Order", f, mut_sink)
+  }
+  for row in controller.find_records("D7Tag") {
+    let f : Map[String, @driver.SqlValue] = Map([
+      ("id", row.get("id").unwrap()),
+      ("label", row.get("label").unwrap_or(@driver.SqlValue::Null)),
+      ("amount", row.get("amount").unwrap()),
+      ("weight", row.get("weight").unwrap()),
+      ("vendor", row.get("vendor").unwrap_or(@driver.SqlValue::Null)),
+    ])
+    let _ = raw.create(fresh_driver, "D7Tag", f, mut_sink)
+  }
+  for row in controller.find_records("D7Project") {
+    let f : Map[String, @driver.SqlValue] = Map([
+      ("id", row.get("id").unwrap()),
+      ("title", row.get("title").unwrap()),
+    ])
+    let _ = raw.create(fresh_driver, "D7Project", f, mut_sink)
+  }
+  for rel in controller.find_relations("D7ProjTag") {
+    let sid = match rel.get("source_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let tid = match rel.get("target_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let _ = raw.create_relation(fresh_driver, "D7ProjTag", sid, tid, mut_sink)
+  }
+
+  let oracle = @runtime.Controller::new(schema, fresh_driver)
+  @computations.register_builtin_computations_on_controller(oracle)
+  oracle.setup()
+
+  for
+    gkey in [
+      "g_cnt_nested_not_in", "g_cnt_nested_not_in_empty", "g_cnt_nested_not_in_null",
+      "g_sum_nested_contains", "g_wsum_nested_sw", "g_avg_nested_ew", "g_any_mixed_and",
+      "g_every_vac_mixed_or_not", "g_every_ne_contains_vip", "g_cnt_gt_gte_null_safe",
+      "g_cnt_lt_lte_null_safe", "g_cnt_o2m_orders_contains", "g_cnt_m2m_2hop_tags_vendor_ew",
+    ] {
+    assert_eq(controller.get_global_value(gkey), oracle.get_global_value(gkey))
+  }
+  for cid in [c1, c2] {
+    let inc_c = controller
+      .find_one(
+        "D7Customer",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
+      )
+      .unwrap()
+    let ora_c = oracle
+      .find_one(
+        "D7Customer",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
+      )
+      .unwrap()
+    for
+      f in [
+        "c_cnt_mixed", "c_sum_sw", "c_wsum_ew", "c_avg_contains", "c_any_not_in_null",
+        "c_every_ne_not_in",
+      ] {
+      assert_eq(inc_c.get(f), ora_c.get(f))
+    }
+  }
+  for oid in [o1, o2, o3] {
+    let inc_o = controller
+      .find_one(
+        "D7Order",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
+      )
+      .unwrap()
+    let ora_o = oracle
+      .find_one(
+        "D7Order",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
+      )
+      .unwrap()
+    for
+      f in [
+        "h_cnt_org_contains", "h_any_org_not_in", "h_every_ne_org_sw", "h_sum_org_ew_mixed",
+      ] {
+      assert_eq(inc_o.get(f), ora_o.get(f))
+    }
+  }
+  for pid in [p1, p2] {
+    let inc_p = controller
+      .find_one(
+        "D7Project",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+      )
+      .unwrap()
+    let ora_p = oracle
+      .find_one(
+        "D7Project",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+      )
+      .unwrap()
+    for
+      f in [
+        "p_cnt_nested_not_in", "p_sum_mixed_contains", "p_wsum_nested_ew", "p_avg_not_in_empty",
+        "p_any_not_in_null", "p_every_ne_not_eq", "p_cnt_not_in_null_3vl",
+      ] {
+      assert_eq(inc_p.get(f), ora_p.get(f))
+    }
+  }
+}
+
+///|
 async test "[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_a4_dc602_main", async fn(drv) {
     @driver.with_isolated_pg_db("q04_c1_a4_dc602_oracle", async fn(fresh) {
       run_c1_a4_d_c6_02_in_null_3vl_scenario(drv, fresh)
+    })
+  })
+}
+
+///|
+async test "[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on SQLite" {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_c1_a4_d_c7_01_nested_match_ops_scenario(drv, fresh)
+  drv.close()
+  fresh.close()
+}
+
+///|
+async test "[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c1_a4_dc701_main", async fn(drv) {
+    @driver.with_isolated_pg_db("q04_c1_a4_dc701_oracle", async fn(fresh) {
+      run_c1_a4_d_c7_01_nested_match_ops_scenario(drv, fresh)
     })
   })
 }

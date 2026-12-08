@@ -1335,24 +1335,26 @@ async fn write_sum_count_state(
 ///|
 fn collect_bool_exp_atoms(
   exp : @core.BoolExp,
-  out : Array[@core.MatchAtom],
+  under_not : Bool,
+  out : Array[(@core.MatchAtom, Bool)],
 ) -> Unit {
   match exp {
     @core.BoolExp::True | @core.BoolExp::False => ()
-    @core.BoolExp::Not(inner) => collect_bool_exp_atoms(inner, out)
+    @core.BoolExp::Not(inner) => collect_bool_exp_atoms(inner, true, out)
     @core.BoolExp::And(l, r) | @core.BoolExp::Or(l, r) => {
-      collect_bool_exp_atoms(l, out)
-      collect_bool_exp_atoms(r, out)
+      collect_bool_exp_atoms(l, under_not, out)
+      collect_bool_exp_atoms(r, under_not, out)
     }
-    @core.BoolExp::Atom(atom) => out.push(atom)
+    @core.BoolExp::Atom(atom) => out.push((atom, under_not))
   }
 }
 
 ///|
 /// Pre-evaluates any nested relation-path atoms targeting `target_entity` across `other_ids`
-/// via one batched SQL `IN` query per nested atom, returning a parallel array indexed in
-/// deterministic pre-order so mixed link + local target + nested target `BoolExp` trees
-/// evaluate cleanly with exact 3VL semantics and zero invalid cross-table SQL pushes.
+/// via batched SQL `IN` queries per nested atom, returning a parallel array of
+/// `(true_ids, false_ids_opt)` pairs indexed in deterministic pre-order so mixed link +
+/// local target + nested target `BoolExp` trees (including negated `Not(...)` atoms under
+/// SQL 3VL) evaluate cleanly with exact semantics and zero invalid cross-table SQL pushes.
 async fn precompute_join_nested_atoms(
   ctx : @runtime.ComputationContext,
   target_entity : String,
@@ -1360,14 +1362,15 @@ async fn precompute_join_nested_atoms(
   direction : @storage.RelationDirection,
   is_symmetric : Bool,
   expr : @core.BoolExp,
-) -> Array[Map[String, Bool]?] raise @runtime.RuntimeError {
-  let atoms : Array[@core.MatchAtom] = []
-  collect_bool_exp_atoms(expr, atoms)
-  let results : Array[Map[String, Bool]?] = []
+) -> Array[(Map[String, Bool], Map[String, Bool]?)?] raise @runtime.RuntimeError {
+  let atoms : Array[(@core.MatchAtom, Bool)] = []
+  collect_bool_exp_atoms(expr, false, atoms)
+  let results : Array[(Map[String, Bool], Map[String, Bool]?)?] = []
   let in_vals = other_ids.map(fn(s) { @driver.SqlValue::Text(s) })
   let in_match = @storage.MatchExp::In("id", in_vals)
   let tm = ctx.storage.table_map
-  for atom in atoms {
+  for entry in atoms {
+    let (atom, under_not) = entry
     let (side, inner) = parse_field_prefix(atom.key)
     let is_target_side = is_other_endpoint_prefix(side, direction, is_symmetric) ||
       side == ""
@@ -1382,14 +1385,34 @@ async fn precompute_join_nested_atoms(
               match_exp=@storage.MatchExp::And(in_match, sql_atom),
               query=@storage.AttributeQuery::Fields(["id"]),
             )
-            let mset : Map[String, Bool] = Map([])
+            let true_set : Map[String, Bool] = Map([])
             for r in matched_rows {
               match r.id() {
-                Some(id) => mset.set(id, true)
+                Some(id) => true_set.set(id, true)
                 None => ()
               }
             }
-            results.push(Some(mset))
+            let false_set_opt : Map[String, Bool]? = if under_not {
+              let negated_rows = ctx.find_records(
+                target_entity,
+                match_exp=@storage.MatchExp::And(
+                  in_match,
+                  @storage.MatchExp::Not(sql_atom),
+                ),
+                query=@storage.AttributeQuery::Fields(["id"]),
+              )
+              let fset : Map[String, Bool] = Map([])
+              for r in negated_rows {
+                match r.id() {
+                  Some(id) => fset.set(id, true)
+                  None => ()
+                }
+              }
+              Some(fset)
+            } else {
+              None
+            }
+            results.push(Some((true_set, false_set_opt)))
             continue
           }
           None => ()
@@ -2481,7 +2504,9 @@ async fn compute_agg_full_summary(
               }
             }
             let targets_by_id : Map[String, @storage.Record] = Map([])
-            let mut nested_atom_sets : Array[Map[String, Bool]?] = []
+            let mut nested_atom_sets : Array[
+              (Map[String, Bool], Map[String, Bool]?)?,
+            ] = []
             if other_ids.length() > 0 {
               let in_vals = other_ids.map(fn(s) { @driver.SqlValue::Text(s) })
               let in_match = @storage.MatchExp::In("id", in_vals)
@@ -2530,11 +2555,19 @@ async fn compute_agg_full_summary(
                               idx = idx + 1
                               if cur < nested_atom_sets.length() {
                                 match nested_atom_sets[cur] {
-                                  Some(mset) =>
-                                    if mset.contains(oid) {
+                                  Some((true_set, false_set_opt)) =>
+                                    if true_set.contains(oid) {
                                       return TriBool::True
                                     } else {
-                                      return TriBool::False
+                                      match false_set_opt {
+                                        Some(false_set) =>
+                                          if false_set.contains(oid) {
+                                            return TriBool::False
+                                          } else {
+                                            return TriBool::Unknown
+                                          }
+                                        None => return TriBool::False
+                                      }
                                     }
                                   None => ()
                                 }

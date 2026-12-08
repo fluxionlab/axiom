@@ -616,97 +616,36 @@ fn eval_event_bool_exp(
 }
 
 ///|
-fn compile_atom_to_match_exp(
-  field : String,
-  op : @core.MatchOp,
-) -> @storage.MatchExp? {
-  match op {
-    @core.MatchOp::Eq(j) =>
-      Some(@storage.MatchExp::Eq(field, json_to_sql_value(j)))
-    @core.MatchOp::Ne(j) =>
-      Some(@storage.MatchExp::Ne(field, json_to_sql_value(j)))
-    @core.MatchOp::Gt(j) =>
-      if j is Null {
-        None
-      } else {
-        Some(@storage.MatchExp::Gt(field, json_to_sql_value(j)))
+/// Returns `true` if `exp` contains any ordered comparison against `Null`
+/// (`Gt`/`Gte`/`Lt`/`Lte(Null)`), which `sql_compiler.mbt` rejects with
+/// `StorageError::InvalidQuery`.
+fn bool_exp_has_null_order_cmp(exp : @core.BoolExp) -> Bool {
+  match exp {
+    @core.BoolExp::True | @core.BoolExp::False => false
+    @core.BoolExp::Not(inner) => bool_exp_has_null_order_cmp(inner)
+    @core.BoolExp::And(l, r) | @core.BoolExp::Or(l, r) =>
+      bool_exp_has_null_order_cmp(l) || bool_exp_has_null_order_cmp(r)
+    @core.BoolExp::Atom(atom) =>
+      match atom.op {
+        @core.MatchOp::Gt(Null)
+        | @core.MatchOp::Gte(Null)
+        | @core.MatchOp::Lt(Null)
+        | @core.MatchOp::Lte(Null) => true
+        _ => false
       }
-    @core.MatchOp::Gte(j) =>
-      if j is Null {
-        None
-      } else {
-        Some(@storage.MatchExp::Gte(field, json_to_sql_value(j)))
-      }
-    @core.MatchOp::Lt(j) =>
-      if j is Null {
-        None
-      } else {
-        Some(@storage.MatchExp::Lt(field, json_to_sql_value(j)))
-      }
-    @core.MatchOp::Lte(j) =>
-      if j is Null {
-        None
-      } else {
-        Some(@storage.MatchExp::Lte(field, json_to_sql_value(j)))
-      }
-    @core.MatchOp::IsNull => Some(@storage.MatchExp::IsNull(field))
-    @core.MatchOp::IsNotNull => Some(@storage.MatchExp::IsNotNull(field))
-    @core.MatchOp::In(items) => {
-      let vals = items.map(json_to_sql_value)
-      Some(@storage.MatchExp::In(field, vals))
-    }
-    @core.MatchOp::NotIn(_)
-    | @core.MatchOp::Contains(_)
-    | @core.MatchOp::StartsWith(_)
-    | @core.MatchOp::EndsWith(_) => None
   }
 }
 
 ///|
-/// Compiles a `@core.BoolExp` into a `@storage.MatchExp` (including nested relation
-/// path atoms like `"author.role"` -> `RelationMatch("author", ...)`), returning `None`
-/// if an operator requires in-memory post-filtering (e.g., `Contains`).
+/// Compiles a `@core.BoolExp` into a `@storage.MatchExp` by delegating strictly
+/// to the single upstream authoritative compiler `@storage.bool_exp_to_match_exp`,
+/// returning `None` only when ordered-vs-`Null` comparisons (`Gt/Gte/Lt/Lte(Null)`)
+/// are present so SQL compilation does not raise `StorageError::InvalidQuery`.
 fn compile_bool_exp_to_match_exp(exp : @core.BoolExp) -> @storage.MatchExp? {
-  match exp {
-    @core.BoolExp::True => Some(@storage.MatchExp::All)
-    @core.BoolExp::False => Some(@storage.MatchExp::Not(@storage.MatchExp::All))
-    @core.BoolExp::Not(inner) =>
-      match compile_bool_exp_to_match_exp(inner) {
-        Some(m) => Some(@storage.MatchExp::Not(m))
-        None => None
-      }
-    @core.BoolExp::And(l, r) =>
-      match
-        (compile_bool_exp_to_match_exp(l), compile_bool_exp_to_match_exp(r)) {
-        (Some(ml), Some(mr)) => Some(@storage.MatchExp::And(ml, mr))
-        _ => None
-      }
-    @core.BoolExp::Or(l, r) =>
-      match
-        (compile_bool_exp_to_match_exp(l), compile_bool_exp_to_match_exp(r)) {
-        (Some(ml), Some(mr)) => Some(@storage.MatchExp::Or(ml, mr))
-        _ => None
-      }
-    @core.BoolExp::Atom(atom) => {
-      let segs = split_dotted(atom.key)
-      if segs.length() == 1 {
-        compile_atom_to_match_exp(atom.key, atom.op)
-      } else {
-        let leaf = segs[segs.length() - 1]
-        match compile_atom_to_match_exp(leaf, atom.op) {
-          None => None
-          Some(leaf_match) => {
-            let mut acc = leaf_match
-            let mut idx = segs.length() - 2
-            while idx >= 0 {
-              acc = @storage.MatchExp::RelationMatch(segs[idx], acc)
-              idx = idx - 1
-            }
-            Some(acc)
-          }
-        }
-      }
-    }
+  if bool_exp_has_null_order_cmp(exp) {
+    None
+  } else {
+    Some(@storage.bool_exp_to_match_exp(exp))
   }
 }
 

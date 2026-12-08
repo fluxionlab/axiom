@@ -627,11 +627,69 @@ for (const pkg of discovered) {
     const bindingOwners = [];
     const joinStateOwners = [];
     const aggOperatorFiles = [];
+    const extractTopLevelFns = (cleanSrc) => {
+      const lines = cleanSrc.split("\n");
+      const fns = [];
+      let depth = 0;
+      for (let i = 0; i < lines.length; i++) {
+        const trimmed = lines[i].trim();
+        const m =
+          depth === 0 &&
+          trimmed.match(
+            /^(?:(?:pub(?:\([^)]*\))?|priv)\s+)?(?:async\s+)?fn\s+([A-Za-z0-9_:]+)\s*\(/
+          );
+        if (m) {
+          const name = m[1];
+          let sig = "";
+          let body = "";
+          let braceDepth = 0;
+          let sawBrace = false;
+          let j = i;
+          while (j < lines.length) {
+            const l = lines[j];
+            if (!sawBrace) {
+              const idx = l.indexOf("{");
+              if (idx >= 0) {
+                sig += l.slice(0, idx);
+                const rest = l.slice(idx);
+                body += rest + "\n";
+                for (const ch of rest) {
+                  if (ch === "{") braceDepth++;
+                  else if (ch === "}") braceDepth--;
+                }
+                sawBrace = true;
+              } else {
+                sig += l + "\n";
+              }
+            } else {
+              body += l + "\n";
+              for (const ch of l) {
+                if (ch === "{") braceDepth++;
+                else if (ch === "}") braceDepth--;
+              }
+            }
+            j++;
+            if (sawBrace && braceDepth <= 0) break;
+          }
+          fns.push({ name, sig, body });
+          i = j - 1;
+          continue;
+        }
+        for (const ch of lines[i]) {
+          if (ch === "{") depth++;
+          else if (ch === "}") depth = Math.max(0, depth - 1);
+        }
+      }
+      return fns;
+    };
+
+    const prodFiles = [];
     for (const f of mbtFiles) {
       if (f.endsWith("_test.mbt") || f.endsWith("_wbtest.mbt")) continue;
       const rawContent = fs.readFileSync(path.join(dirFull, f), "utf8");
       const keepStrings = stripCommentsKeepStrings(rawContent);
       const noStrings = stripCommentsAndStrings(rawContent);
+      prodFiles.push({ f, keepStrings, noStrings, fns: extractTopLevelFns(noStrings) });
 
       const hasBindingDispatch =
         /\bAggRelationBinding::[A-Z]/.test(noStrings) ||
@@ -653,6 +711,56 @@ for (const pkg of discovered) {
       if (isAggOperatorFile) {
         aggOperatorFiles.push({ f, noStrings });
       }
+    }
+
+    // Structural single-authority invariant for BoolExp -> @storage.MatchExp compilation
+    // (closes D-C7-01 hand-rolled MatchOp -> MatchExp translation drift):
+    // 1. `src/computations` MUST delegate BoolExp -> MatchExp compilation to the single
+    //    upstream authoritative compiler `@storage.bool_exp_to_match_exp`.
+    // 2. NO production file in `src/computations` may hand-construct predicate-operator
+    //    `MatchExp::` variants (Ne/Gt/Gte/Lt/Lte/IsNull/IsNotNull/NotIn/Like/NotLike/
+    //    Contains/StartsWith/EndsWith/Between/FieldRef/RelationMatch/RelationLinkMatch/CustomOp).
+    // 3. NO top-level function in `src/computations` (regardless of name/file) may return
+    //    `@storage.MatchExp`/`MatchExp?` while constructing `MatchExp::` directly, nor both
+    //    match `@core.MatchOp::` and construct any `MatchExp::` variant.
+    let authoritativeMatchCompilerCalls = 0;
+    const forbiddenMatchExpOpRe =
+      /(?:@storage\.)?MatchExp::(?:Ne|Gt|Gte|Lt|Lte|IsNull|IsNotNull|NotIn|Like|NotLike|Contains|StartsWith|EndsWith|Between|FieldRef|RelationMatch|RelationLinkMatch|CustomOp)\b/;
+    for (const pf of prodFiles) {
+      if (/@storage\.bool_exp_to_match_exp\s*\(/.test(pf.noStrings)) {
+        authoritativeMatchCompilerCalls++;
+      }
+      const opMatch = pf.noStrings.match(forbiddenMatchExpOpRe);
+      if (opMatch) {
+        pkgIssues.push({
+          code: "SINGLE_BOOL_EXP_MATCH_COMPILER",
+          detail: `${pkg}/${pf.f} hand-constructs ${opMatch[0]} instead of delegating to @storage.bool_exp_to_match_exp`,
+        });
+      }
+      for (const fn of pf.fns) {
+        const returnsMatchExp = /->\s*(?:@storage\.)?MatchExp\b/.test(fn.sig);
+        const constructsMatchExp = /(?:@storage\.)?MatchExp::[A-Z]/.test(
+          fn.body
+        );
+        const matchesMatchOp = /(?:@core\.)?MatchOp::[A-Z]/.test(fn.body);
+        if (returnsMatchExp && constructsMatchExp) {
+          pkgIssues.push({
+            code: "SINGLE_BOOL_EXP_MATCH_COMPILER",
+            detail: `${pkg}/${pf.f} function ${fn.name} constructs MatchExp directly instead of delegating to @storage.bool_exp_to_match_exp`,
+          });
+        } else if (matchesMatchOp && constructsMatchExp) {
+          pkgIssues.push({
+            code: "SINGLE_BOOL_EXP_MATCH_COMPILER",
+            detail: `${pkg}/${pf.f} function ${fn.name} hand-translates @core.MatchOp into @storage.MatchExp instead of delegating to @storage.bool_exp_to_match_exp`,
+          });
+        }
+      }
+    }
+    if (authoritativeMatchCompilerCalls < 1) {
+      pkgIssues.push({
+        code: "SINGLE_BOOL_EXP_MATCH_COMPILER",
+        detail: `${pkg} must delegate BoolExp -> @storage.MatchExp compilation to @storage.bool_exp_to_match_exp (found 0 calls)`,
+      });
     }
 
     if (bindingOwners.length !== 1) {
@@ -701,78 +809,21 @@ for (const pkg of discovered) {
     }
 
     // Structural single-authority invariant for InlineFkHost planning & incremental execution
-    // (closes D-C6-01 internal bool-vs-numeric fork drift):
-    // 1. Exactly ONE `plan_*` function across `src/computations` may implement InlineFkHost
-    //    host/target event relevance routing (`event.record_name == host_entity` / `target_entity`).
+    // (closes D-C6-01 internal bool-vs-numeric fork drift + Cycle 7 EXP-C7-6/7 variants):
+    // 1. Exactly ONE non-target-resolver, non-step-executor function across `src/computations`
+    //    may route InlineFkHost host/target event relevance (`event.record_name == host_entity`).
     // 2. Exactly ONE incremental execution function may match `AggRelationBinding::InlineFkHost`,
     //    and it must not carry a boolean-only bypass flag or skip the authoritative PK lookup.
     if (ownerFile) {
-      const ownerNoStrings = stripCommentsAndStrings(
-        fs.readFileSync(path.join(dirFull, ownerFile), "utf8")
-      );
-      const extractTopLevelFns = (cleanSrc) => {
-        const lines = cleanSrc.split("\n");
-        const fns = [];
-        let depth = 0;
-        for (let i = 0; i < lines.length; i++) {
-          const trimmed = lines[i].trim();
-          const m =
-            depth === 0 &&
-            trimmed.match(
-              /^(?:(?:pub(?:\([^)]*\))?|priv)\s+)?(?:async\s+)?fn\s+([A-Za-z0-9_:]+)\s*\(/
-            );
-          if (m) {
-            const name = m[1];
-            let sig = "";
-            let body = "";
-            let braceDepth = 0;
-            let sawBrace = false;
-            let j = i;
-            while (j < lines.length) {
-              const l = lines[j];
-              if (!sawBrace) {
-                const idx = l.indexOf("{");
-                if (idx >= 0) {
-                  sig += l.slice(0, idx);
-                  const rest = l.slice(idx);
-                  body += rest + "\n";
-                  for (const ch of rest) {
-                    if (ch === "{") braceDepth++;
-                    else if (ch === "}") braceDepth--;
-                  }
-                  sawBrace = true;
-                } else {
-                  sig += l + "\n";
-                }
-              } else {
-                body += l + "\n";
-                for (const ch of l) {
-                  if (ch === "{") braceDepth++;
-                  else if (ch === "}") braceDepth--;
-                }
-              }
-              j++;
-              if (sawBrace && braceDepth <= 0) break;
-            }
-            fns.push({ name, sig, body });
-            i = j - 1;
-            continue;
-          }
-          for (const ch of lines[i]) {
-            if (ch === "{") depth++;
-            else if (ch === "}") depth = Math.max(0, depth - 1);
-          }
-        }
-        return fns;
-      };
-
-      const ownerFns = extractTopLevelFns(ownerNoStrings);
+      const ownerEntry = prodFiles.find((pf) => pf.f === ownerFile);
+      const ownerFns = ownerEntry ? ownerEntry.fns : [];
       const inlineHostPlanners = ownerFns.filter(
         (fn) =>
-          (fn.name.startsWith("plan_") || /IncrementalPlan/.test(fn.sig)) &&
           /\bevent\.record_name\s*==\s*(?:host_entity|logical_host)\b/.test(
             fn.body
-          )
+          ) &&
+          !/->\s*Array\[String\]/.test(fn.sig) &&
+          !/->\s*AggIncrementalStep\b/.test(fn.sig)
       );
       if (inlineHostPlanners.length !== 1) {
         pkgIssues.push({
@@ -783,9 +834,12 @@ for (const pkg of discovered) {
 
       const inlineHostIncFns = ownerFns.filter(
         (fn) =>
-          /incremental|delta/.test(fn.name) &&
           !fn.name.startsWith("plan_") &&
-          /\bAggRelationBinding::InlineFkHost\b/.test(fn.body)
+          /\bAggRelationBinding::InlineFkHost\b/.test(fn.body) &&
+          (/incremental|delta/.test(fn.name) ||
+            /\b(?:AggIncrementalStep|AggDelta|IncrementalResult|ExactSingle|FullRecomputeFallback)\b/.test(
+              fn.sig + "\n" + fn.body
+            ))
       );
       if (inlineHostIncFns.length !== 1) {
         pkgIssues.push({
