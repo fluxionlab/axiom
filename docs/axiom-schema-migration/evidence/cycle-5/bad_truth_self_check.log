@@ -1,0 +1,75 @@
+=== BT-1: disable apply_pre_recompute_constraint_cleanup_in_tx (E1) ===
+native exit=2
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:1081 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.SchemaSuperset
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:3032 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") ok
+[fluxionlab/axiom] test migration/manifest_contract_test.mbt:430 ("[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-computation mutation sensitivity, and SQLite+PG manifest persistence") ok
+[fluxionlab/axiom] test migration/setup_acceptance_contract_test.mbt:1023 ("[Q07-C1-A1] setup acceptance, declared read compatibility, accept_model_hashes validation, and logical+catalog SchemaSupersetError on SQLite & PG") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3517 ("[Q07-C1-D2] specialized diff and approval contracts (computation-takeover, empty-fact-record-removal, scoped-sequence seed/no-seed, state-graph-mapping, custom PropertyType) on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3502 ("[Q07-C1-D1] two-phase generate_migration_diff, validate_approved_diff, compatibility, constraint fingerprint drift, and blocking errors on SQLite and PostgreSQL") ok
+Total tests: 6, passed: 5, failed: 1.
+js exit=2
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:1081 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.SchemaSuperset
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:3032 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") ok
+[fluxionlab/axiom] test migration/manifest_contract_test.mbt:430 ("[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-computation mutation sensitivity, and SQLite+PG manifest persistence") ok
+[fluxionlab/axiom] test migration/setup_acceptance_contract_test.mbt:1023 ("[Q07-C1-A1] setup acceptance, declared read compatibility, accept_model_hashes validation, and logical+catalog SchemaSupersetError on SQLite & PG") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3517 ("[Q07-C1-D2] specialized diff and approval contracts (computation-takeover, empty-fact-record-removal, scoped-sequence seed/no-seed, state-graph-mapping, custom PropertyType) on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3502 ("[Q07-C1-D1] two-phase generate_migration_diff, validate_approved_diff, compatibility, constraint fingerprint drift, and blocking errors on SQLite and PostgreSQL") ok
+Total tests: 6, passed: 5, failed: 1.
+DETECTED_BOTH=true
+
+=== BT-2: disable backfill_new_fact_property_defaults_in_tx (E2) ===
+native exit=2
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:3032 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") failed: src/migration/execution_contract_test.mbt:2202:3-2202:71@fluxionlab/axiom FAILED: `Some(Null) != Some(Text("silver"))`
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:1081 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.Driver
+[fluxionlab/axiom] test migration/manifest_contract_test.mbt:430 ("[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-computation mutation sensitivity, and SQLite+PG manifest persistence") ok
+[fluxionlab/axiom] test migration/setup_acceptance_contract_test.mbt:1023 ("[Q07-C1-A1] setup acceptance, declared read compatibility, accept_model_hashes validation, and logical+catalog SchemaSupersetError on SQLite & PG") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3517 ("[Q07-C1-D2] specialized diff and approval contracts (computation-takeover, empty-fact-record-removal, scoped-sequence seed/no-seed, state-graph-mapping, custom PropertyType) on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3502 ("[Q07-C1-D1] two-phase generate_migration_diff, validate_approved_diff, compatibility, constraint fingerprint drift, and blocking errors on SQLite and PostgreSQL") ok
+Total tests: 6, passed: 4, failed: 2.
+js exit=2
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:3032 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") failed: src/migration/execution_contract_test.mbt:2202:3-2202:71@fluxionlab/axiom FAILED: `Some(Null) != Some(Text("silver"))`
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:1081 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.Driver
+[fluxionlab/axiom] test migration/manifest_contract_test.mbt:430 ("[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-computation mutation sensitivity, and SQLite+PG manifest persistence") ok
+[fluxionlab/axiom] test migration/setup_acceptance_contract_test.mbt:1023 ("[Q07-C1-A1] setup acceptance, declared read compatibility, accept_model_hashes validation, and logical+catalog SchemaSupersetError on SQLite & PG") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3517 ("[Q07-C1-D2] specialized diff and approval contracts (computation-takeover, empty-fact-record-removal, scoped-sequence seed/no-seed, state-graph-mapping, custom PropertyType) on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3502 ("[Q07-C1-D1] two-phase generate_migration_diff, validate_approved_diff, compatibility, constraint fingerprint drift, and blocking errors on SQLite and PostgreSQL") ok
+Total tests: 6, passed: 4, failed: 2.
+DETECTED_BOTH=true
+
+=== BT-3: disable invalidate_async_tasks_for_target_in_tx (E2) ===
+native exit=2
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:3032 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") failed: src/migration/execution_contract_test.mbt:2962:3-2962:54@fluxionlab/axiom FAILED: `0 != 2`
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:1081 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") ok
+[fluxionlab/axiom] test migration/manifest_contract_test.mbt:430 ("[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-computation mutation sensitivity, and SQLite+PG manifest persistence") ok
+[fluxionlab/axiom] test migration/setup_acceptance_contract_test.mbt:1023 ("[Q07-C1-A1] setup acceptance, declared read compatibility, accept_model_hashes validation, and logical+catalog SchemaSupersetError on SQLite & PG") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3517 ("[Q07-C1-D2] specialized diff and approval contracts (computation-takeover, empty-fact-record-removal, scoped-sequence seed/no-seed, state-graph-mapping, custom PropertyType) on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3502 ("[Q07-C1-D1] two-phase generate_migration_diff, validate_approved_diff, compatibility, constraint fingerprint drift, and blocking errors on SQLite and PostgreSQL") ok
+Total tests: 6, passed: 5, failed: 1.
+js exit=2
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:3032 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") failed: src/migration/execution_contract_test.mbt:2962:3-2962:54@fluxionlab/axiom FAILED: `0 != 2`
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:1081 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") ok
+[fluxionlab/axiom] test migration/manifest_contract_test.mbt:430 ("[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-computation mutation sensitivity, and SQLite+PG manifest persistence") ok
+[fluxionlab/axiom] test migration/setup_acceptance_contract_test.mbt:1023 ("[Q07-C1-A1] setup acceptance, declared read compatibility, accept_model_hashes validation, and logical+catalog SchemaSupersetError on SQLite & PG") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3517 ("[Q07-C1-D2] specialized diff and approval contracts (computation-takeover, empty-fact-record-removal, scoped-sequence seed/no-seed, state-graph-mapping, custom PropertyType) on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3502 ("[Q07-C1-D1] two-phase generate_migration_diff, validate_approved_diff, compatibility, constraint fingerprint drift, and blocking errors on SQLite and PostgreSQL") ok
+Total tests: 6, passed: 5, failed: 1.
+DETECTED_BOTH=true
+
+=== RESTORED VERIFICATION ===
+native exit=0
+[fluxionlab/axiom] test migration/manifest_contract_test.mbt:430 ("[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-computation mutation sensitivity, and SQLite+PG manifest persistence") ok
+[fluxionlab/axiom] test migration/setup_acceptance_contract_test.mbt:1023 ("[Q07-C1-A1] setup acceptance, declared read compatibility, accept_model_hashes validation, and logical+catalog SchemaSupersetError on SQLite & PG") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3517 ("[Q07-C1-D2] specialized diff and approval contracts (computation-takeover, empty-fact-record-removal, scoped-sequence seed/no-seed, state-graph-mapping, custom PropertyType) on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3502 ("[Q07-C1-D1] two-phase generate_migration_diff, validate_approved_diff, compatibility, constraint fingerprint drift, and blocking errors on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:1081 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") ok
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:3032 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") ok
+Total tests: 6, passed: 6, failed: 0.
+js exit=0
+[fluxionlab/axiom] test migration/manifest_contract_test.mbt:430 ("[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-computation mutation sensitivity, and SQLite+PG manifest persistence") ok
+[fluxionlab/axiom] test migration/setup_acceptance_contract_test.mbt:1023 ("[Q07-C1-A1] setup acceptance, declared read compatibility, accept_model_hashes validation, and logical+catalog SchemaSupersetError on SQLite & PG") ok
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:1081 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") ok
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:3032 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3517 ("[Q07-C1-D2] specialized diff and approval contracts (computation-takeover, empty-fact-record-removal, scoped-sequence seed/no-seed, state-graph-mapping, custom PropertyType) on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3502 ("[Q07-C1-D1] two-phase generate_migration_diff, validate_approved_diff, compatibility, constraint fingerprint drift, and blocking errors on SQLite and PostgreSQL") ok
+Total tests: 6, passed: 6, failed: 0.
+ALL_BAD_TRUTHS_DETECTED=true
