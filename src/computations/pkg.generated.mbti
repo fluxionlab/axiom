@@ -20,13 +20,23 @@ pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? 
 // Errors
 
 // Types and methods
+pub struct AverageHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn AverageHandle::new(String, @runtime.ComputationTarget, @core.AverageSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for AverageHandle
+
 pub struct ComputationCallbacks {
   // private fields
 }
 pub fn ComputationCallbacks::new() -> Self
+pub fn ComputationCallbacks::register_average_callback(Self, String, (@storage.Record) -> Double) -> Unit
 pub fn ComputationCallbacks::register_count_predicate(Self, String, (@storage.Record) -> Bool) -> Unit
 pub fn ComputationCallbacks::register_state_target(Self, String, async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_state_value(Self, String, (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
+pub fn ComputationCallbacks::register_summation_callback(Self, String, (@storage.Record) -> Double) -> Unit
+pub fn ComputationCallbacks::register_weighted_summation_callback(Self, String, (@storage.Record) -> (Double, Double)) -> Unit
 
 pub struct CountHandle {
   trace : ExecutionTrace
@@ -64,11 +74,29 @@ pub fn StateMachineHandle::initial_state(Self) -> String
 pub fn StateMachineHandle::new(String, @runtime.ComputationTarget, @core.StateMachineSpec, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
 pub impl @runtime.ComputationHandle for StateMachineHandle
 
+pub struct SummationHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn SummationHandle::new(String, @runtime.ComputationTarget, @core.SummationSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for SummationHandle
+
+pub struct WeightedSummationHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn WeightedSummationHandle::new(String, @runtime.ComputationTarget, @core.WeightedSummationSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for WeightedSummationHandle
+
 // Type aliases
 pub type CountPredicateFn = (@storage.Record) -> Bool
 
 pub type StateTargetFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError
 
 pub type StateValueFn = (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError
+
+pub type ValueExtractorFn = (@storage.Record) -> Double
+
+pub type WeightedValueFn = (@storage.Record) -> (Double, Double)
 
 // Traits

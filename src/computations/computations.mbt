@@ -16,6 +16,21 @@ fn build_handle_with_table_map(
       (
         CountHandle::from_table_map(id, target, c, table_map, trace, callbacks) :
         &@runtime.ComputationHandle)
+    @core.ComputationSpec::Summation(s) =>
+      (
+        SummationHandle::from_table_map(
+          id, target, s, table_map, trace, callbacks,
+        ) : &@runtime.ComputationHandle)
+    @core.ComputationSpec::WeightedSummation(ws) =>
+      (
+        WeightedSummationHandle::from_table_map(
+          id, target, ws, table_map, trace, callbacks,
+        ) : &@runtime.ComputationHandle)
+    @core.ComputationSpec::Average(a) =>
+      (
+        AverageHandle::from_table_map(
+          id, target, a, table_map, trace, callbacks,
+        ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::StateMachine(sm) =>
       (
         StateMachineHandle::new(id, target, sm, trace=Some(trace), callbacks~) :
@@ -63,12 +78,15 @@ pub fn register_builtin_computations(
     build_handle_with_table_map(id, target, spec, table_map, tracer, callbacks)
   }
   registry.register_factory("Count", factory)
+  registry.register_factory("Summation", factory)
+  registry.register_factory("WeightedSummation", factory)
+  registry.register_factory("Average", factory)
   registry.register_factory("StateMachine", factory)
 }
 
 ///|
 /// Creates a new `@runtime.ComputationRegistry` pre-populated with built-in
-/// `Count` and `StateMachine` factories bound to `schema`.
+/// computation factories bound to `schema`.
 pub fn builtin_computation_registry(
   schema : @core.Schema,
   tracer~ : ExecutionTraceBook? = None,
@@ -80,8 +98,8 @@ pub fn builtin_computation_registry(
 }
 
 ///|
-/// Registers built-in `Count` and `StateMachine` computation factories directly
-/// onto an existing `@runtime.Controller` using `controller.schema`.
+/// Registers built-in computation factories directly onto an existing
+/// `@runtime.Controller` using `controller.schema`.
 pub fn register_builtin_computations_on_controller(
   controller : @runtime.Controller,
   tracer~ : ExecutionTraceBook? = None,
@@ -98,5 +116,8 @@ pub fn register_builtin_computations_on_controller(
     build_handle_with_table_map(id, target, spec, table_map, tracer, callbacks)
   }
   controller.register_computation_factory("Count", factory)
+  controller.register_computation_factory("Summation", factory)
+  controller.register_computation_factory("WeightedSummation", factory)
+  controller.register_computation_factory("Average", factory)
   controller.register_computation_factory("StateMachine", factory)
 }

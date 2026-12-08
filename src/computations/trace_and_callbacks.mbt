@@ -105,6 +105,14 @@ pub fn ExecutionTraceBook::reset_all(self : ExecutionTraceBook) -> Unit {
 pub type CountPredicateFn = (@storage.Record) -> Bool
 
 ///|
+/// Optional numeric extractor callback for `SummationSpec.callback_name` and `AverageSpec.callback_name`.
+pub type ValueExtractorFn = (@storage.Record) -> Double
+
+///|
+/// Optional `(weight, value)` extractor callback for `WeightedSummationSpec.callback_name`.
+pub type WeightedValueFn = (@storage.Record) -> (Double, Double)
+
+///|
 /// Optional state value computation callback for `StateNodeSpec.compute_value_name`.
 pub type StateValueFn = (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError
 
@@ -116,17 +124,26 @@ pub type StateTargetFn = async (
 ) -> Array[String] raise @runtime.RuntimeError
 
 ///|
-/// Per-controller callback registry for optional named computation hooks
-/// (`Count.callback_name`, `StateNode.compute_value_name`, `StateTransfer.compute_target_name`).
+/// Per-controller callback registry for optional named computation hooks.
 pub struct ComputationCallbacks {
   priv count_predicates : Map[String, CountPredicateFn]
+  priv summation_callbacks : Map[String, ValueExtractorFn]
+  priv weighted_summation_callbacks : Map[String, WeightedValueFn]
+  priv average_callbacks : Map[String, ValueExtractorFn]
   priv state_values : Map[String, StateValueFn]
   priv state_targets : Map[String, StateTargetFn]
 }
 
 ///|
 pub fn ComputationCallbacks::new() -> ComputationCallbacks {
-  { count_predicates: Map([]), state_values: Map([]), state_targets: Map([]), }
+  {
+    count_predicates: Map([]),
+    summation_callbacks: Map([]),
+    weighted_summation_callbacks: Map([]),
+    average_callbacks: Map([]),
+    state_values: Map([]),
+    state_targets: Map([]),
+  }
 }
 
 ///|
@@ -136,6 +153,33 @@ pub fn ComputationCallbacks::register_count_predicate(
   predicate : CountPredicateFn,
 ) -> Unit {
   self.count_predicates.set(name, predicate)
+}
+
+///|
+pub fn ComputationCallbacks::register_summation_callback(
+  self : ComputationCallbacks,
+  name : String,
+  extractor : ValueExtractorFn,
+) -> Unit {
+  self.summation_callbacks.set(name, extractor)
+}
+
+///|
+pub fn ComputationCallbacks::register_weighted_summation_callback(
+  self : ComputationCallbacks,
+  name : String,
+  extractor : WeightedValueFn,
+) -> Unit {
+  self.weighted_summation_callbacks.set(name, extractor)
+}
+
+///|
+pub fn ComputationCallbacks::register_average_callback(
+  self : ComputationCallbacks,
+  name : String,
+  extractor : ValueExtractorFn,
+) -> Unit {
+  self.average_callbacks.set(name, extractor)
 }
 
 ///|
@@ -162,6 +206,30 @@ fn ComputationCallbacks::get_count_predicate(
   name : String,
 ) -> CountPredicateFn? {
   self.count_predicates.get(name)
+}
+
+///|
+fn ComputationCallbacks::get_summation_callback(
+  self : ComputationCallbacks,
+  name : String,
+) -> ValueExtractorFn? {
+  self.summation_callbacks.get(name)
+}
+
+///|
+fn ComputationCallbacks::get_weighted_summation_callback(
+  self : ComputationCallbacks,
+  name : String,
+) -> WeightedValueFn? {
+  self.weighted_summation_callbacks.get(name)
+}
+
+///|
+fn ComputationCallbacks::get_average_callback(
+  self : ComputationCallbacks,
+  name : String,
+) -> ValueExtractorFn? {
+  self.average_callbacks.get(name)
 }
 
 ///|

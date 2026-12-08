@@ -67,26 +67,20 @@ async test "CountHandle direct incremental delta contract and unimplemented Q-04
   controller.register_computation(sm_handle)
   assert_eq(controller.computation_count(), 2)
 
-  // Unimplemented Q-04 operator returns typed Unsupported error via both build_computation_handle and strict registry
-  let mut saw_unsupported = false
-  try {
-    let _ = @computations.build_computation_handle(
-      "avg_likes",
-      @runtime.ComputationTarget::Global("avg_likes"),
-      @core.ComputationSpec::Average({
-        record_name: "Post",
-        property_name: None,
-        value_field: "likes",
-        match_exp: None,
-        attribute_query: [],
-        callback_name: None,
-      }),
-    )
-  } catch {
-    @runtime.RuntimeError::Unsupported(_) => saw_unsupported = true
-    _ => ()
-  }
-  assert_true(saw_unsupported)
+  // Average is now built-in and resolves cleanly via both build_computation_handle and strict registry
+  let avg_handle = @computations.build_computation_handle(
+    "avg_likes",
+    @runtime.ComputationTarget::Global("avg_likes"),
+    @core.ComputationSpec::Average({
+      record_name: "Post",
+      property_name: None,
+      value_field: "likes",
+      match_exp: None,
+      attribute_query: [],
+      callback_name: None,
+    }),
+  )
+  assert_eq(avg_handle.id(), "avg_likes")
 
   let avg_schema = @core.Schema::new(
     entities=[
@@ -109,10 +103,52 @@ async test "CountHandle direct incremental delta contract and unimplemented Q-04
       ),
     ],
   )
-  let reg = @computations.builtin_computation_registry(avg_schema)
+  let avg_reg = @computations.builtin_computation_registry(avg_schema)
+  let resolved_avg = avg_reg.resolve_schema_handles(avg_schema, strict=true)
+  assert_eq(resolved_avg.length(), 1)
+
+  // Unimplemented operator (RealTime, scheduled for M-02) returns typed Unsupported error
+  let mut saw_unsupported = false
+  try {
+    let _ = @computations.build_computation_handle(
+      "rt_check",
+      @runtime.ComputationTarget::Global("rt_check"),
+      @core.ComputationSpec::RealTime({
+        data_deps: [],
+        attribute_query: [],
+        callback_name: "check_time",
+        next_recompute_name: None,
+      }),
+    )
+  } catch {
+    @runtime.RuntimeError::Unsupported(_) => saw_unsupported = true
+    _ => ()
+  }
+  assert_true(saw_unsupported)
+
+  let rt_schema = @core.Schema::new(
+    entities=[
+      @core.Entity::new("Item", properties=[@core.Property::int("score")]),
+    ],
+    dictionaries=[
+      @core.RealDictionary::new(
+        "rt_flag",
+        @core.ScalarType::Boolean,
+        computation=Some(
+          @core.ComputationSpec::RealTime({
+            data_deps: [],
+            attribute_query: [],
+            callback_name: "check_time",
+            next_recompute_name: None,
+          }),
+        ),
+      ),
+    ],
+  )
+  let rt_reg = @computations.builtin_computation_registry(rt_schema)
   let mut saw_strict_unsupported = false
   try {
-    let _ = reg.resolve_schema_handles(avg_schema, strict=true)
+    let _ = rt_reg.resolve_schema_handles(rt_schema, strict=true)
   } catch {
     @runtime.RuntimeError::Unsupported(_) => saw_strict_unsupported = true
     _ => ()
