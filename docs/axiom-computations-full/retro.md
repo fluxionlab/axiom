@@ -533,3 +533,84 @@
 - **本轮用量**：无。
 - **活动墙钟**：约 19 分钟。
 - **下一步**：提交独立验收者进行 Cycle 6（`M-01` 待审）干净克隆复验与结构性第二路径核验。
+
+---
+
+## [Cycle 6 / M-01 Step 1.2] 主 agent — 派发独立验收者（M-01 待审复验）
+
+- **模型与强度**：Gemini 4 Neon (XHigh)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：已核对恢复后的 `M-01 Step 1.2` 工作者完成结构性修复并推送检查点至 `origin axiom-computations-full`（代码与结构门禁提交 `aaf1792`，文档与 Cycle 6 证据提交 `07b9e32`），设计文档中 `M-01` 已标为 **`待审`** 且「工作者提案」齐备。现派发全新 Cycle 6 独立验收者在干净克隆上执行 `M-01` 完整待审复验与结构性修改核验。
+- **上一轮预期核对**：工作者已交付结构性修改、`Q04-C1-A1..A4` 全绿、完整 `bash scripts/ci.sh` 退出码 `0` 与 `M-01` `待审` 标记；具体是否闭合 `D-C4-01`、退休 `R-03` 并将 `M-01` 标为 `已完成` 待独立验收者判定。
+- **本轮预期与预计投入**：独立验收者在干净克隆上复验 `Q04-C1-A1..A4`、完整 `bash scripts/ci.sh`、`check_q04_gates.mjs`、跨后端 `.mbti` 零分歧、结构性修改第二路径变红实验与对抗性审查；预计验收活动墙钟 `8–12 min`。
+- **偏离说明**：无。
+- **证据位置**：commit `07b9e32`（代码 `aaf1792`）、`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 6 独立验收者返回 `M-01` 待审验收结论。
+
+
+---
+
+## [Cycle 6 / M-01 Step 1.2（待审复验）] 验收者 — 干净克隆全量复验、结构门禁核验与对抗性审查
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：**`不接受`**（`cycle` 推进至 `6/12`，`progress` 追加实测值 `4`（序列 `0, 3, 3, 3, 4, 4`），`D-C4-01` 复验闭合，但对抗性审查新检出 2 项范围内阻塞实现缺陷 `D-C6-01` 与 `D-C6-02`；`M-01` 由 `待审` 恢复为 `开放`，`next-step` 维持 `M-01 Step 1.2` 交回续用工作者闭合后重交待审）。
+- **上一轮预期核对**：
+  - 预期 1（结构性闭合 `D-C4-01`、全部 6 个聚合算子复用 `agg_common.mbt` 单一权威每边状态、`Q04-C1-A1..A4` `4/4 pass`、`unknownCount == 0`、`M-01` 标 `待审`）：**命中**（干净克隆 commit `07b9e32` / 代码 `aaf1792` 实测 `check_q04_contracts.mjs . --contract 1` 报告 `Q04-C1-A1..A4` `4/4 pass`、`nativeOk == jsOk == 6`、`native 36/36`、`js 36/36`、`unknownCount = 0`、`q04ContractCellsPassing = 4/18`；独立 `ADV-C6 Probe 3` 覆盖同事务建宿主+建边+改对端、建+改同边、改+删同边、`FilteredRelation` 双向写序入视图+改对端及 `JoinTableLink` 回调与 `ADV-C6 Complete Sweep` 覆盖 `MergedEntity`+`MergedRelation` 单事务双写全部在 SQLite & 真实 PG × `native` & `js` 通过；结构门禁 `EXP 2`/`EXP 3` 二路变红成立；另记 `EXP 4` 未列出无 `impl` 辅助文件构造变体未掩盖当前树任何成员，供独立评审备忘，不作为不接受理由；证据 `docs/axiom-computations-full/evidence/cycle-6/verifier_cycle6.log` 第 1–3.1 节）。
+  - 预期 2（完整 `bash scripts/ci.sh`、`check_q04_gates.mjs .` 与 `moon info --target native/js` 零 `.mbti` 分歧全部退出码 `0`）：**命中**（干净克隆实测 `bash scripts/ci.sh` `CI_EXIT=0`、`wasm-gc 10/10`、`native 162/162`、`js 162/162`、`check_q04_gates.mjs .` `9/9` `GATES_EXIT=0`、`writeBoundary.violations=[]`、`orphanDbsForWorktree=[]`、`totalAxiomTestDbs=0`、`MBTI_NATIVE_EXIT=0`、`MBTI_JS_EXIT=0` 且仅 `src/computations/pkg.generated.mbti` 相对 `origin/main` 变更；证据 `verifier_cycle6.log` 第 1 节）。
+  - 投入核对：工作者预计 `10–15 min`、实测 `19 min`（略超 4 min）；验收者预计 `8–12 min`、实测约 `14 min`（含全量 CI + 3 组双库双后端对抗探针 + 结构门禁二路实验）。
+  - 对抗性审查新检出 2 项逃逸类别 B（用例不足）的范围内阻塞实现缺陷，故判 **`不接受`**：
+    1. **`D-C6-01`（`多副本漂移` · `src/computations`，结构性复现 `D-C1-01`/`D-C4-01`）**：`agg_common.mbt:2051-2095`（`plan_bool_agg_incremental` 用互斥 `if is_host / else` 遮蔽 `is_target`）与 `agg_common.mbt:2767-2799`（`compute_agg_incremental_step` 保留 `exact_single_on_inline_host_target = false` 布尔专用旁路）导致自引用 `InlineFkHost`（`Employee.manager -> Employee`）下 `Every(not_empty=false/true)` 与 `Any` 在 Case A/B/C/D（更新对端属性、绑定至活跃/非活跃对端、自环绑定与翻转）全部 10 项断言在 SQLite & 真实 PG × `native` & `js` 四组合 100% 失败，而同表 `Count`/`Summation(Int)`/`WeightedSummation`/`Average` 全部通过（证据 `verifier_cycle6.log` 第 3.2 节）。
+    2. **`D-C6-02`（`多副本漂移` · `src/computations`）**：`expr_eval.mbt:443-469` 的 `MatchOp::In` 违反 SQL 3VL（对 `NULL IN (10, NULL)` 返回 `True` 且对 `20 IN (10, NULL)` 返回 `False` 致 `Not(In)` 翻成 `True`），在 SQLite & 真实 PG × `native` & `js` 四组合上实测与 SQL 全量重算漂移（`cnt_in_null DRIFT: inc=Int(1) vs full=Int(0)`、`cnt_not_in_null DRIFT: inc=Int(1) vs full=Int(0)`；证据 `verifier_cycle6.log` 第 3.3 节）。
+- **本轮预期与预计投入**（写入 `axiom-computations-full-acceptance.md`「下一步要达成的结果」）：
+  - 预期 1：`D-C6-01`（自引用 `InlineFkHost` Case A/B/C/D 含自环与 `ExecutionTrace`）与 `D-C6-02`（`In`/`Not(In)` 含 `Null` 3VL 增量与全量对账）在 SQLite & 真实 PG × `native` & `js` 全部通过，`agg_common.mbt` 中 `InlineFkHost` 消除布尔专用宿主/对端分叉与旁路；`Q04-C1-A1..A4` `4/4 pass`、`unknownCount == 0`、`M-01` 标为 `待审`。
+  - 预期 2：完整 `bash scripts/ci.sh`、`check_q04_gates.mjs .`（`writeBoundary.violations == []`、`orphanDbsForWorktree == []`）与 `moon info --target native/js` 零 `.mbti` 跨端分歧全部退出码 `0`。
+  - 预计投入：工作者续用修复 1 步 `6–10 min` + 验收者 1 圈 `6–9 min`。
+- **偏离说明**：无（完整遵循干净克隆复验、双库双后端对抗探针、结构门禁二路实验与零孤儿库清理纪律）。
+- **证据位置**：
+  - 验收记录与 `D-C6-01`/`D-C6-02` 缺陷卡片：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+  - 干净克隆全量复验、结构二路实验与对抗复现日志：`docs/axiom-computations-full/evidence/cycle-6/verifier_cycle6.log`
+  - 状态头与里程碑更新：`docs/axiom-computations-full/axiom-computations-full.md`（`cycle: 6/12`、`progress: 0, 3, 3, 3, 4, 4`、`M-01` 恢复 `开放`、`next-step: M-01 Step 1.2`）
+- **本轮用量**：无。
+- **活动墙钟**：约 14 分钟。
+- **下一步**：主 agent 按「派发一步」第 5 步续用 `M-01 Step 1.2` 工作者（第 1 次续用），转述验收记录「未闭合缺陷」（`D-C6-01`、`D-C6-02`）与「下一步要达成的结果」，结构性闭合后重标 `M-01` `待审` 交验。
+
+---
+
+## [Cycle 7 / M-01 Step 1.2（第 1 次续用）] 主 agent — 续用工作者
+
+- **模型与强度**：Gemini 4 Neon (XHigh)（续用同一步工作者 `7daa6a30-5415-490f-b023-6c861296ceae`）
+- **结论**：Cycle 6 独立验收确认 `D-C4-01` 已闭合且全量 `bash scripts/ci.sh` 与 `Q04-C1-A1..A4` 全绿，但对抗审查新检出 2 项阻塞实现缺陷：`D-C6-01`（`多副本漂移 · src/computations`：`agg_common.mbt` 内部仍对 `InlineFkHost` 保留布尔专用宿主/对端分叉与旁路，导致自引用 `InlineFkHost` 下 `Every`/`Any` 4 类操作 10 项断言失败）与 `D-C6-02`（`多副本漂移 · src/computations`：`expr_eval.mbt:443-469` `MatchOp::In` 含 `Null` 偏离 SQL 3VL 致增量与全量重算漂移），结论 **`不接受`**（`cycle: 6/12`、`progress: 0, 3, 3, 3, 4, 4`、`M-01` 恢复为 `开放`、`next-step: M-01 Step 1.2`）。按协议续用同一工作者（第 1 次续用），转述验收记录「未闭合缺陷」与「下一步要达成的结果」。
+- **上一轮预期核对**：Cycle 6 既有预期与 `D-C4-01` 闭合核验均命中，但独立对抗审查新捕获 `D-C6-01` 与 `D-C6-02`，严格遵照验收者结论不放行。
+- **本轮预期与预计投入**：续用工作者结构性闭合 `D-C6-01` 与 `D-C6-02`、补充双库双后端回归与先红后绿/坏真值证据至 `evidence/cycle-7/`、通过全量 `bash scripts/ci.sh` 后重标 `M-01` 为 `待审` 并推送检查点至 `origin axiom-computations-full`；预计工作者活动墙钟 `6–10 min`。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`、`docs/axiom-computations-full/evidence/cycle-6/verifier_cycle6.log`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待续用工作者闭合 `D-C6-01`/`D-C6-02`、重标 `M-01` 为 `待审`、推送检查点并填写「工作者提案」。
+
+---
+
+## [Cycle 7 / M-01 Step 1.2（第 1 次续用）] 工作者 — 消除 InlineFkHost 内部布尔分叉（D-C6-01）与对齐 MatchOp::In SQL 3VL（D-C6-02）并重标 M-01 待审
+
+- **模型与强度**：Gemini 4 Neon (High)（续用同一步工作者）
+- **结论**：完成 `D-C6-01` 与 `D-C6-02` 根因与结构性闭合、结构机检扩展、先红后绿与坏真值自查及全量门禁，已将设计文档 `M-01` 重新标为 **`待审`**（代码检查点 `2ae60c1`，随后提交文档与 Cycle 7 日志并推送至 `origin axiom-computations-full`）：
+  1. `D-C6-01`：在 `src/computations/agg_common.mbt` 建立全部 6 个聚合算子共用的单一权威 `plan_inline_fk_host_incremental`（独立判定 `host_fk_actually_changed` 与 `touches_target`，消除互斥 `if is_host / else`），并在 `compute_agg_incremental_step` 中彻底删除 `exact_single_on_inline_host_target` 参数及其布尔专用旁路（同步精简 `bool_agg.mbt` 调用点），同时在无过滤 `!inline_host_needs_target && !target_is_view` 分支补齐 `hid != event.record_id` 保护。
+  2. `D-C6-02`：在 `src/computations/expr_eval.mbt` 修复 `MatchOp::In` 严格遵循 SQL 3VL（`Null` 与含 `Null` 未命中均返回 `TriBool::Unknown`），并将 `MatchOp::NotIn` 统一定义为 `tri_not(eval_match_op_tri(actual, @core.MatchOp::In(items)))`。
+  3. 在 `src/computations/bool_agg_contract_test.mbt` 新增 4 项 `[Q04-C1-A4]` 双库（SQLite + 真实 PG）回归测试（覆盖 `D-C6-01` Cases A–E、自环、回滚、`ExecutionTrace` 与全新库全量对账，以及 `D-C6-02` 全 6 算子 `In`/`Not(In)`/`NotIn` 含 `Null` 3VL 与 SQL 全量对账），先红（`36/40`）后绿（`40/40`）。
+  4. 在 `docs/axiom-computations-full/reference/check_q04_gates.mjs` 新增 `SINGLE_INLINE_FK_HOST_PLANNER` 与 `SINGLE_INLINE_FK_HOST_EXECUTION` 结构单权威机检，完成 3 组结构负向注入资格化（`S-C7-NEG-1..3` 全红）及 2 组生产代码坏真值对照（`BAD-TRUTH-C7-1..2` 在 `native`/`js` 同步变红、还原 `40/40` 全绿）。
+  5. 全量复跑 `moon info --target native/js` 零 `.mbti` 漂移与分歧、`check_q04_gates.mjs .`（`9/9` exit 0、`writeBoundary.violations=[]`、`orphanDbsForWorktree=[]`、`totalAxiomTestDbs=0`）、`check_q04_contracts.mjs . --contract 1`（`Q04-C1-A1..A4` `4/4 pass`，`nativeOk == jsOk`: `6, 6, 6, 10`，`unknownCount=0`）与全仓 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 166/166`、`js 166/166`、`CI_EXIT=0`）。
+- **上一轮预期核对**（自查对照，最终裁定交独立验收者）：
+  - 预期 1（`D-C6-01` 与 `D-C6-02` 在 SQLite & 真实 PG × `native` & `js` 全绿、`agg_common.mbt` 消除 `InlineFkHost` 布尔专用分叉与旁路、`Q04-C1-A1..A4` `4/4 pass`、`unknownCount == 0`、`M-01` 标 `待审`）：自测全部命中（证据 `evidence/cycle-7/repro_d_c6_01_02_red_green.log`、`evidence/cycle-7/contracts_c1_c7.json`、`evidence/cycle-7/bad_truth_and_structural_gate_c7.log`）。
+  - 预期 2（完整 `bash scripts/ci.sh`、`check_q04_gates.mjs .` 与 `moon info --target native/js` 零 `.mbti` 分歧全部退出码 `0`）：自测全部命中（证据 `evidence/cycle-7/ci_and_checks_c7.log`、`evidence/cycle-7/gates_c7.json`）。
+- **本轮预期与预计投入**：交付 Cycle 7 独立验收者执行 `M-01` 待审完整干净克隆复验；提案验收通过后关闭 `M-01`、退休 `R-03` 并进入 `M-02 Step 2.1`，预计验收墙钟 `6–9 min`。
+- **偏离说明**：无（严格遵守独占写边界与不标 `已完成` 约束）。
+- **证据位置**：
+  - 代码与结构门禁检查点提交：`2ae60c1`
+  - 验收记录工作者提案：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+  - 先红后绿复现日志：`docs/axiom-computations-full/evidence/cycle-7/repro_d_c6_01_02_red_green.log`
+  - 结构门禁资格化与坏真值对照日志：`docs/axiom-computations-full/evidence/cycle-7/bad_truth_and_structural_gate_c7.log`
+  - 门禁、契约与全量 CI 日志：`docs/axiom-computations-full/evidence/cycle-7/gates_c7.json`、`docs/axiom-computations-full/evidence/cycle-7/contracts_c1_c7.json`、`docs/axiom-computations-full/evidence/cycle-7/ci_and_checks_c7.log`
+- **本轮用量**：无。
+- **活动墙钟**：约 8 分钟。
+- **下一步**：提交独立验收者进行 Cycle 7（`M-01` 待审）干净克隆复验。
