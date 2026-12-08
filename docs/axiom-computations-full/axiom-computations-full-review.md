@@ -10,6 +10,9 @@
 | N-02 | d0 | note | D-06（Custom 同时声明 data_deps 与 event_deps 时的调度归类） | src/core/computation.mbt:400 定义 Custom 仅在 event_deps 非空且 data_deps 为空时 is_event_based()=true，而 src/runtime/scheduler.mbt:576-599 按 kind() 仅路由单一订阅表；实现 CustomHandle 时对双非空声明需明确归类策略（合并进 data_dep_sources 或显式 fail-fast 报错），避免 event_deps 静默不触发。 | note | |
 | B-02 | c4 | blocking | R-02 | 立项设计 §1（第 21 行）与 R-02（第 150 行）声称全仓仅 src/computations/computations_test.mbt:74 存在 Q-01 Unsupported 占位断言，但独立复评亲自复跑 moon test -v --target native src/vertical_spine_e2e_test.mbt（EXIT=2，4/5 pass，第 2728 行失败）并核查 origin/main（7bcc2fc）证实：根包 src/vertical_spine_e2e_test.mbt:2597-2765（Q-01 提交 439ed55）显式断言全部 10 个 Q-04 算子在 @computations.build_computation_handle 以及常规 Order/Summation Schema 在 @computations.builtin_computation_registry + Controller::build_source_map(strict=true) 上返回 RuntimeError::Unsupported。后果：核心目标 1/2 与 REQ-01..07（实现全部 12 算子且 strict=true 零 Unsupported）、核心目标 3 与 REQ-10/REQ-11（全仓 bash scripts/ci.sh 退出码 0 并合入 main）、以及核心目标 3/REQ-10/Task 价值判断第 4-5 条/设计 §7 硬预算（严禁修改根包 src/*.mbt，其它子包文件改动硬上限为 0）三者形成严格逻辑互斥，在不改变用户范围授权或前置更新 origin/main 的情况下无法完成任务，按固定约束 1 与 5 须判停止尝试交负责人裁决。 | closed | 负责人授权按方案 A 恢复：主仓 origin/main 提交 9841612 已将 src/vertical_spine_e2e_test.mbt:2611-2764 解耦为空 ComputationRegistry 严格 Unsupported 校验（保留原契约意图），并合入本分支 axiom-computations-full；全仓按符号普查确认无其它根包/子包 Q-04 Unsupported 占位断言，check_q04_gates.mjs writeBoundary.violations=[] 且全仓 bash scripts/ci.sh 通过。 |
 | O-02 | c4 | out-of-scope | src/vertical_spine_e2e_test.mbt:2611-2764（根包 Q-01 遗留占位测试阻碍 Q-04 通过全仓 bash scripts/ci.sh） | 根包 src/vertical_spine_e2e_test.mbt:2611-2764 断言全部 10 个 Q-04 算子及 Summation 严格注册返回 RuntimeError::Unsupported，而 Q-04 独占写边界与硬预算（0）严禁改动根包 src/*.mbt；核实 Q-05 已合入 main（7bcc2fc）且在途并行任务 Q-06（axiom-async-computations）未改动根包 src/，零并行文件冲突。恢复须由负责人二选一：（方案 A 推荐）在 origin/main 先行清理或更新该过时 Q-01 占位断言后再让 Q-04 merge origin/main 恢复；或（方案 B）在 Task 与硬预算中显式授予 Q-04 修改单文件 src/vertical_spine_e2e_test.mbt 的范围豁免（同步更新 check_q04_gates.mjs）。 | note | |
+| N-03 | c8 | note | check_q04_gates.mjs（Cycle 8 备忘 EXP-C8-7 未列出构造形态） | Cycle 8 验收者构造的未列出变体 EXP-C8-7（返回元组 (Bool, @storage.MatchExp) 且未匹配 MatchOp:: 而直构 MatchExp::Eq）经全包生产源码检索确认掩盖当前树 0 成员（全部 21 处 MatchExp:: 均为 id/fk 结构查询与 Not(sql_atom)）。依协议「复现与结构性修改」关闭为有界残余，不再在 check_q04_gates.mjs 中追逐开放文本人口的合成 AST 写法，转由前移的聚合差分全量预言机守护语义正确性。 | note | |
+| N-04 | c8 | note | src/computations/agg_common.mbt（Cycle 9 复评源码普查发现的 2 处同源状态模型缺维度隐患） | Cycle 9 独立复评核查 agg_common.mbt 发现除 D-C8-01 与 D-C8-02 外尚有 2 处同源状态模型维度缺口：(1) walk_nested_relation_path（agg_common.mbt:558-564）对关系跳后接 JSON 路径（如 customer.meta.tag）取 segs[segs.length()-1] 而非 segs[walked_hops]，导致漏订阅 JSON 顶层列 meta；(2) analyze_agg_filter（agg_common.mbt:621-626）对本地 JSON 点路径（非关系跳）未将 top_level_segment(inner) 纳入 locals，导致 plan_agg_incremental/plan_bool_agg_incremental 在 Update 时将 JSON 列变更误判为 Skip。已一并纳入 M-01 Step 1.2 同类一次处理范围。 | note | |
+| N-05 | c8 | note | R-06（上游 origin/main 已合入 Q-06 c9bf008 兼容性核实） | Cycle 9 独立复评核查 git diff 9841612..origin/main 证实 Q-06（src/async_computations/** 及 src/runtime/ 新增 AsyncTaskLifecycleHook 等纯增量导出）已合入 origin/main（c9bf008），对 src/computations/** 与既有 ComputationHandle 协议零破坏性改动；M-03 Step 3.2 合并 origin/main 风险显著降低。 | note | |
 
 ## [Design Round 0] 独立评审结论：`需要修订`
 
@@ -93,3 +96,63 @@
 - **交负责人的恢复建议（二选一，零并行冲突）**：
   - **建议方案 A（推荐，完全保住 Q-04 独占写边界）**：在主仓 `origin/main` 上提交 1 个前置清理提交，将 `src/vertical_spine_e2e_test.mbt:2611-2764` 中已过时的 Q-04 算子 `RuntimeError::Unsupported` 占位断言移除或限定为尚未实现的外部未知算子名（保留第 2598–2609 行 `open_postgres_placeholder` 断言，或由主仓清理该测试块）；随后让 `axiom-computations-full` 执行 `git merge origin/main`，重置状态头 `status: 实现中`、`next-step: M-01 Step 1.2` 从闭合 `D-C4-01` 恢复。
   - **建议方案 B（显式授予单文件范围豁免）**：由负责人修订 `docs/axiom-computations-full/axiom-computations-full-task.md`（`REQ-10`、价值判断第 4/5 条）与设计 §7 硬预算，明确授权 Q-04 更新单文件 `src/vertical_spine_e2e_test.mbt`（将 Q-04 占位断言更新为验证 Q-04 算子注册），同步在 `check_q04_gates.mjs` 白名单加入该单文件后从 `M-01 Step 1.2` 恢复（核实 `Q-05` 已合入、`Q-06` 未修改根包 `src/`，零合并冲突）。
+
+
+## [Cycle 9 运行期复评] 独立评审结论：`继续`
+
+### 1. 历次预期核对、偏离、决定与 `EXP-C8-7` 审计
+- **上一圈预期核对（Cycle 8 验收者 & Cycle 9 派发）**：
+  - 预期 1（运行期独立评审审计全任务历史、9 张 `M-01` 缺陷卡片、结构门禁备忘 `EXP-C8-7` 与 `D-C8-01`/`D-C8-02` 收口边界，作出明确可执行裁决并同步落盘至评审账本、设计文档含 `snapshot review-c8` 与 `C` 修正及状态头）：**命中**（本轮亲自核验门禁、源码、`origin/main` 与 `M-01` 全部 9 张卡片，完成快照 `review-c8` 与全部文件同步落盘）。
+- **历次核对结果分离分析（区分「已知缺陷修复/门禁预期」vs「里程碑推进预期」）**：
+  - **已知缺陷修复与门禁预期**：`100%` 命中（除 Cycle 4 遇外部根包 `src/vertical_spine_e2e_test.mbt` 硬约束冲突外，Cycle 1/2/3/6/7/8 每次交付已知缺陷 `D-C1-01/02`、`D-C2-01`、`D-C4-01`、`D-C6-01/02`、`D-C7-01` 均在**紧邻下一圈一次性彻底闭合**，`Q04-C1-A1..A4` 与全仓 `bash scripts/ci.sh` `168/168`、`check_q04_gates.mjs` `9/9`、`.mbti` 跨端零分歧与 PG 零孤儿库均稳定通过）。
+  - **里程碑推进预期**：连续失准——`M-01` 原预计 `2–3` 圈（Cycle 5 恢复后预计 Cycle 6 闭合），实际历 `8/12` 圈仍为 `milestones: 0/3`，`progress` 连续 `5` 圈停在 `4`（`0, 3, 3, 3, 4, 4, 4, 4`），`Step 1.2` 已历 4 圈（含同一步 2 次续用上限）并累计 **9 张阻塞卡片**。
+- **偏离与主 agent 决定审计（Cycles 6–8）**：
+  - Cycle 6 主 agent 在负责人授权下执行方案 A 恢复（合并 `origin/main` `9841612` 解耦 `src/vertical_spine_e2e_test.mbt`、闭合 `B-02`、重退休 `R-02`、校准 `C = 12`），并对 `check_q04_gates.mjs:610-614` 区分外包（`src/activity`/`src/async_computations`/`src/migration`）纯不可变递归 `Array` 树与真实可变 `Ref`/`mut` 环（对 `src/computations` 及核心层保持最严格全容器检测不变）：满足 Perceus 零可变环目的，未放宽核心目标与质量标准，未修改产品代码，合规。
+  - 注：Cycle 6–7 `retro.md` 主 agent 自记强度写作 `XHigh`（Task 模型放置表为 `High`，子角色均保持 `High`），属日志口径微差，无协议违例；此后统一按模型放置表记录。
+  - Cycles 6–8 工作者与验收者全程无越权改动（`writeBoundary.violations = []`）、无孤儿库（`totalAxiomTestDbs = 0`）、干净克隆复验与先红后绿纪律均严格执行。
+- **`EXP-C8-7` 备忘处置（记入 `N-03`）**：
+  - 依「复现与结构性修改」条款：Cycle 8 验收者构造的未列出合成变体 `EXP-C8-7` 经全包检索 `MatchExp::` 证实掩盖当前生产树 **`0` 成员**，故**关闭为有界残余、不作为后续完成条件**。不再在 `check_q04_gates.mjs` 中无限追逐开放文本人口的合成 AST 正则写法，将验证重心转回**行为级差分预言机**。
+
+### 2. 独立复验与 9 张 `M-01` 缺陷卡片结构性根因诊断
+本轮亲自复跑并核查源码与仓态：
+1. **门禁与上游主干核实**：
+   - 亲跑 `node docs/axiom-computations-full/reference/check_q04_gates.mjs .` 退出码 `0`（`discovered=7`、`passed=9/9`、`failed=0`、`unknown=0`、`medianPkgMs=8.21ms`、`writeBoundary.violations=[]`、`orphanDbsForWorktree=[]`、`totalAxiomTestDbs=0`）。
+   - 核实 `origin/main`（`c9bf008`，`git diff 9841612..origin/main -- src/`）：并行任务 `Q-06`（`src/async_computations/**` 与 `src/runtime/` 纯增量 `AsyncTaskLifecycleHook` 导出）已合入 `main`，对 `src/computations/**` 与既有 `ComputationHandle` 契约**零破坏性改动**（记入 `N-05`）。
+2. **为何 `M-01` 连续 4 圈反复出现新缺陷——两处结构性症结**：
+   - **症结 A（验证顺序倒置：在 `M-01` 盲造高维引擎、把差分全量预言机推迟到 `M-03`）**：
+     - 统计全部 9 张 `M-01` 缺陷卡片（`D-C1-01`, `D-C1-02`, `D-C2-01`, `D-C4-01`, `D-C6-01`, `D-C6-02`, `D-C7-01`, `D-C8-01`, `D-C8-02`），**`9/9`（100%）均为逃逸类别 B（用例不足）**，且全部 9 项均属于「增量调度结果 vs 独立全新库全量重算 / SQL 语义」的直接行为漂移！
+     - 第一大机制 `多副本漂移`（5 张：`D-C1-01`, `D-C4-01`, `D-C6-01`, `D-C6-02`, `D-C7-01`）已通过将 6 个聚合算子收口至 `agg_common.mbt` 单一引擎与 `@storage.bool_exp_to_match_exp` 单一编译器全部闭合。
+     - 当前剩余机制 `状态模型缺维度`（3 张：`D-C2-01`, `D-C8-01`, `D-C8-02`）全部位于 `src/computations/agg_common.mbt` 对有限组合空间（`Binding` 布局 × `NestedDepRule` 跳数与视图 × `analyze_agg_filter` 路径分类）的建模缺口上。因为 `M-01` 缺乏系统化差分全量预言机，每圈只能靠工作者手写局部样例 + 新验收者人工构造 2–3 个新组合探针，把一次系统扫雷拖成每圈耗时 30–35 分钟的串行打地鼠！
+   - **症结 B（`agg_common.mbt` 源码普查证实尚存 2 处同源隐藏缺口，记入 `N-04`）**：
+     - 独立评审亲自核查 `src/computations/agg_common.mbt` 与 `src/core/schema.mbt:277-295`、`src/storage/er_storage.mbt:2988-3015,3615-3760`，除确认 `D-C8-01`（`agg_common.mbt:494-568` `walk_nested_relation_path` 缺失中间跳 `ep.target_entity` 生命周期依赖）与 `D-C8-02`（`agg_common.mbt:6-30,340-491,2425-2435` `AggRelationBinding::Unbound` 混同实体与 `JoinTable`/`InlineForeignKey` 关系，未订阅物理外键宿主与端点实体、未按需水合 `source.*`/`target.*`）完全属实外，**同时检出另外 2 处同源 `状态模型缺维度` 隐患**：
+       1. `agg_common.mbt:558-564`：`walk_nested_relation_path` 在关系跳后接 JSON 列路径（如 `customer.meta.tag`，`walked_hops=1`、`segs.length()=3`）时取 `segs[segs.length()-1]`（`"tag"`）而非 `segs[walked_hops]`（`"meta"`），导致修改 `Customer.meta` 漏触发；
+       2. `agg_common.mbt:621-626`：`analyze_agg_filter` 在非 `JoinTableLink` 绑定上遇到本地 JSON 点路径（非关系跳，如 `meta.tag`）时未将 `top_level_segment(inner)` 写入 `locals`，导致 `plan_agg_incremental` / `plan_bool_agg_incremental`（`1568-1578`、`1958-1968`）在 `Update` 时将 JSON 列变更误判为 `Skip`。
+     - 若本轮仅要求修 `D-C8-01` 与 `D-C8-02` 而不改变推进方式，下一圈验收大概率会再次因上述同源缺口或相近维度被拒。
+
+### 3. 「复评与停止」两问裁决与出口选择
+- **问题 1：当前的完成条件是否仍能以有界的工作达成？**
+  - **在维持旧的「逐圈手写单点修复 + 等下一圈验收者人工排雷」模式下：否**（已实证在 `M-01 Step 1.2` 连续 4 圈不收敛）。
+  - **在固定约束 1 允许范围内修正验证方法与工作组织后：是。** 理由：
+    1. 硬约束全部畅通（`B-02` 已闭、`Q-05`/`Q-06` 均已合入 `origin/main` 且与 `src/computations` 零冲突、全部硬预算已用量 `0/0`）；
+    2. `M-01` 主体资产已高度成熟（6 个算子统一于 `agg_common.mbt`、`42/42` 计算测试与 `168/168` 全仓 CI 双后端全绿、`多副本漂移` 5 张卡片全部结构闭合）；
+    3. 剩余 `状态模型缺维度` 属于 `agg_common.mbt` 内部严格有限、可完整枚举的状态空间（`Unbound` 实体 vs 关系布局、`NestedDepRule` 中间跳生命周期与叶段索引、本地 JSON 路径、以及 `FilteredRelation`/`MergedRelation` 覆盖 `InlineForeignKey`/`JoinTable`），且**将系统化「`M-01` 聚合差分全量预言机扫雷」前移至本步（交验前自扫全部维度并复用为 `M-03` 预言机底座）**，可将开放人工排雷转化为一次有界收口；
+    4. 后续 `M-02` 其余 6 个算子与 `agg_common.mbt` 解耦，沿用「交验前参考模型/差分矩阵自扫」纪律即可避免重演多圈返工。
+- **问题 2：按修正后的推进方式继续推进，是否仍是达成任务目标的合理投入？**
+  - **是。** 负责人已明确授权完成 Q-04 且未设硬圈数上限；按 Cycle 1–8 实测单位成本（工作者均值 `14.9 min/步`、验收者均值 `12.9 min/圈`），剩余 `7` 圈（`M-01` 收口 `1` 圈 + `M-02` `2–3` 圈 + `M-03` `2–3` 圈，总 `C` 校准至 `16`）即可在不放宽任何核心目标与 `REQ-01..REQ-11` 的前提下交付完整 Q-04。
+- **为何判 `继续` 而非 `再设计` / `停止尝试` / `不可实现`**：
+  - 既有核心技术决定 `D-01..D-07` 全部成立，无需颠覆架构进入 `再设计`；本次属于计划、验证方法（前移聚合差分预言机扫雷、停止合成正则追逐）、完成条件边界与估算 `C` 的修正，均在独立评审直接权责之内，故判 **`继续`**。
+
+### 4. 计划、完成条件、验证方法与估算修正（已存快照 `review-c8` 并同步写入设计文档与验收记录）
+1. **强制起新工作者执行 `M-01 Step 1.2`**：原 `M-01 Step 1.2` 工作者已在 Cycle 7、Cycle 8 续用 2 次（达到「派发一步」第 5 步续用上限），下一圈必须派发**全新工作者**。
+2. **一次性闭合 `状态模型缺维度 · src/computations` 全部同类（含 `D-C8-01`、`D-C8-02` 与 `N-04`）**：
+   - 补齐多跳嵌套路径中间跳实体生命周期依赖（`Create`/`Delete`/`Any`）与关系跳后接 JSON 列的叶段解析；
+   - 补齐本地 JSON 点路径的字段监听，杜绝 `Update` 误 `Skip`；
+   - 消除 `Unbound` 对「实体/实体视图」与「关系/关系视图（`JoinTable`、`InlineForeignKey`、`FilteredRelation`、`MergedRelation`）」的混同，正确订阅物理外键宿主与端点实体并按需水合 `source.*`/`target.*` 及嵌套端点路径（跨实体/全局复杂端点更新允许依 `D-02` 显式返回 `IncrementalPlan::FullRecompute`，纯本地/纯连接表列保持严格 `Incremental`；覆盖 `Global` 与 `Property(property_name=None)`）。
+3. **验证方法前移（打破串行手工排雷循环）**：
+   - 在 `M-01 Step 1.2` 内建成并运行 **`M-01` 聚合差分全量预言机扫雷套件**（归入 `[Q04-C1-A4]` 或 `Q04-C1-A1..A4`）：对全部绑定形态（`Unbound` 实体/视图、`Global` `JoinTable`/`InlineForeignKey`/`FilteredRelation`/`MergedRelation`、`InlineFkChild`、`InlineFkHost` 含自引用、`JoinTableLink` 正向/反向/对称/视图）× 全部 6 个聚合算子 × 关键谓词形态（3VL `Null`、全算子、JSON 点路径、1–2 跳含中间 `FilteredEntity`、`source.*`/`target.*` 前缀、`Not`/`And`/`Or`、单事务多写与回滚）执行确定性序列操作，每步与**独立全新库全量重算预言机**（及 `ERStorage::find` / `find_relations` 权威查询）在 SQLite & 真实 PG × `native` & `js` 上逐字段对账，零漂移且留存坏真值敏感性自检日志。该预言机骨架同时作为 `M-03` `computation_generative_fuzz` 的直接复用底座。
+   - 不再扩展 `check_q04_gates.mjs` 的合成 AST 写法正则规则（维持现有 `9/9` 门禁全绿即可）；Cycle 10 独立验收聚焦语义对账与上述完成条件核验。
+   - `M-02`（`Step 2.1` / `Step 2.2`）沿用同一「交验前系统化参考模型/组合矩阵自扫」纪律，避免重演 `M-01` 多圈返工。
+4. **进度量与估算 `C` 校准**：
+   - 保持 `progress: q04-contract-cells-passing(up)` 不做无意义换量（避免在 `M-01` 收口前 1 圈人为制造 `||` 换量噪音；`M-01` 于 Cycle 10 关闭后即在 `M-02` 恢复 `4 -> 8 -> 12 -> 18` 推进），`M-01` 剩余完成条件在设计 §6.1 与验收记录逐条二元核对。
+   - 将预计总圈数 `C` 由 `12` 修正为 **`16`**（保留历史 `8 -> 12 -> 16`）：`9`（含本轮复评）+ `1`（Cycle 10 `M-01` 收口）+ `3`（Cycles 11–13 `M-02`）+ `3`（Cycles 14–16 `M-03` 含 `origin/main` 合并与干净克隆终态验收）。
+   - **明确核对点**：**Cycle 10 结束时 `M-01` 必须达成 `已完成` 且 `R-03` `已退休`**；若 Cycle 10 仍未闭合 `M-01`，须再次提请独立评审而不得继续盲目续跑。

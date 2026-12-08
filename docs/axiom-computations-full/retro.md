@@ -694,3 +694,130 @@
 - **本轮用量**：无。
 - **活动墙钟**：约 14 分钟。
 - **下一步**：提交独立验收者执行 Cycle 8 `M-01` 待审干净克隆全量复验；验收通过后推进至 `M-02`。
+
+
+---
+
+## [Cycle 8 / M-01 Step 1.2] 主 agent — 派发独立验收者（M-01 待审复验）
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：已核对第 2 次续用工作者完成 `D-C7-01` 结构性收口与全量验证并推送检查点至 `origin axiom-computations-full`（代码与结构门禁提交 `3c11b59`，文档与 Cycle 8 证据提交 `b0a91d8`），设计文档中 `M-01` 已重标为 **`待审`** 且「工作者提案」齐备。现按「派发一步」第 4 步派发全新 Cycle 8 独立验收者在干净克隆上执行 `M-01` 完整待审复验。
+- **上一轮预期核对**：第 2 次续用工作者已按步交付并留存先红后绿、结构负向与生产坏真值证据；具体是否闭合 `D-C7-01`、退休 `R-03` 并将 `M-01` 标为 `已完成` 待独立验收者判定。
+- **本轮预期与预计投入**：独立验收者在干净克隆上复验 `D-C7-01`、`Q04-C1-A1..A4`、完整 `bash scripts/ci.sh`、`check_q04_gates.mjs` 与结构门禁二路验证；预计验收活动墙钟 `6–8 min`。
+- **偏离说明**：无。
+- **证据位置**：commit `b0a91d8`（代码 `3c11b59`）、`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 8 独立验收者返回 `M-01` 待审验收结论。
+
+
+---
+
+## [Cycle 8 / M-01 Step 1.2（待审复验）] 验收者 — 干净克隆全量复验、结构门禁核验、对抗审查与提请复评
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：**`提请复评`**（`cycle` 推进至 `8/12`，`progress` 追加实测值 `4`（序列 `0, 3, 3, 3, 4, 4, 4, 4`），`D-C7-01` 复验闭合，但对抗性审查新检出 2 项 `状态模型缺维度 · src/computations` 复现阻塞实现缺陷 `D-C8-01` 与 `D-C8-02`；`M-01` 由 `待审` 恢复为 `开放`，`next-step` 置为 `复评：M-01 已历 8 圈（progress 连续 5 圈停留在 4、Step 1.2 已历 4 圈且累出 9 张阻塞卡片，本次再检出状态模型缺维度复现 D-C8-01 与 D-C8-02），估算 C=12 不再可信且需审视 M-01 推进与收口策略；恢复点：M-01 开放（Step 1.2，progress=4，D-C7-01 已闭合）`）。
+- **上一轮预期核对**：
+  - 预期 1（`D-C7-01` 闭合与结构性收口、`check_q04_gates.mjs` 机检守护、`Q04-C1-A1..A4` `4/4 pass`、`unknownCount == 0`、`M-01` 标为 `待审`）：**命中**（干净克隆 commit `b0a91d8` / 代码 `3c11b59` 上实测 `check_q04_contracts.mjs . --contract 1` 报告 `Q04-C1-A1..A4` `4/4 pass`、`nativeOk == jsOk`: `6, 6, 6, 12`、`native 42/42`、`js 42/42`、`unknownCount = 0`、`q04ContractCellsPassing = 4/18`；独立 `ADV-C8 Probe 1` 验证 `Not(And)`/`Not(Or)`/`Not(Not)`/反向 `TargetToSource` `NotIn([..., Null])`/`StartsWith`/`Unbound` `Not(Contains)` SQL 3VL 在 SQLite & 真实 PG × `native` & `js` 全部通过；结构门禁二路实验 `EXP-C8-1..6`（含 Cycle 7 备忘 `EXP-C7-6/7`）全部 `exit=1` 精准报错，另记未列出变体 `EXP-C8-7` 经全包检索 `MatchExp::` 证实掩盖当前树 `0` 成员，供独立评审备忘，不作为拒绝理由；证据 `docs/axiom-computations-full/evidence/cycle-8/verifier_cycle8.log` 第 1–3.1 节）。
+  - 预期 2（完整 `bash scripts/ci.sh`、`check_q04_gates.mjs .` 与 `moon info --target native/js` 零 `.mbti` 跨端分歧全部退出码 `0`）：**命中**（干净克隆实测 `bash scripts/ci.sh` `CI_EXIT=0`、`wasm-gc 10/10`、`native 168/168`、`js 168/168`、`check_q04_gates.mjs .` `9/9` `GATES_EXIT=0`、`writeBoundary.violations=[]`、`orphanDbsForWorktree=[]`、`totalAxiomTestDbs=0`、`MBTI_NATIVE_EXIT=0`/`MBTI_JS_EXIT=0` 且仅 `src/computations/pkg.generated.mbti` 相对 `origin/main...HEAD` 变更；证据 `verifier_cycle8.log` 第 1 节）。
+  - 投入核对：工作者预计 `5–8 min`、实测 `14 min`（超出 6 min，因补齐 `JoinTableLink` `under_not` 3VL 与收紧 `EXP-C7-6/7`）；验收者预计 `6–8 min`、实测约 `20 min`（含完整干净克隆 CI、7 组结构门禁二路实验与多组双库双后端对抗探针，检出 `D-C8-01`/`D-C8-02`）。
+  - 偏离核查：工作者本步无偏离。
+- **本圈核心独立对抗发现与 `提请复评` 依据**：
+  1. **`D-C8-01`（`状态模型缺维度 · src/computations`，结构性复现 `D-C2-01`）**：`agg_common.mbt:494-568` `walk_nested_relation_path` 未为中间跳目标实体 `ep.target_entity` 产出生命周期依赖（`Create`/`Delete`）。对经过中间 `FilteredEntity` 且下一跳为 `ManyToMany` `JoinTable`（`active_customer.tags.name Contains "vip"`）或子表外键 `OneToMany`（`active_customer.reviews.note Contains "great"`）的 2 跳嵌套谓词，翻转中间实体过滤字段离开视图后全部聚合算子永不重算（`ADV-C8 Probe 2` 5/5 断言在 SQLite & 真实 PG × `native` & `js` 100% 复现：`g_cnt_m2m_fv=1 vs sql=0`、`g_cnt_o2m_fv=1 vs sql=0`、`store.cnt_o2m_fv=1 vs sql=0`、`store.sum_m2m_fv=50 vs 0`、`store.every_m2m_fv=true vs false`；证据 `verifier_cycle8.log` 第 3.2 节）。
+  2. **`D-C8-02`（`状态模型缺维度 · src/computations`，结构性复现 `D-C2-01`）**：`agg_common.mbt:6-30,340-491` `AggRelationBinding::Unbound` 混同了 `Global`/未绑定「实体」与「`JoinTable`/`InlineForeignKey` 关系」，导致 `Global` 聚合直接作用于 `JoinTable` 关系含 `target.*`/`source.*` 过滤时静默返回 `0`（应为 `1`），作用于 `InlineForeignKey` 关系时因未订阅外键宿主实体永久停留在 `0`（`find_relations=1`）（`ADV-C8 Probe 3` 2/2 断言在 SQLite & 真实 PG × `native` & `js` 100% 复现；证据 `verifier_cycle8.log` 第 3.3 节）。
+  3. **触发「何时复评」**：`M-01` 已历 `8/12` 圈（`progress` 连续 5 圈停留在 `4`、`Step 1.2` 已历 4 圈且同一步已续用 2 次、`M-01` 累计 9 张阻塞卡片：`5 多副本漂移` + `3 状态模型缺维度` + `1 跨边界丢字段`），`C = 12` 已不再可信，且命中 Cycle 7 验收记录预设的复评条件，故依协议判 **`提请复评`**。
+- **本轮预期与预计投入**：
+  - 预期 1：运行期独立评审审计全任务历史与 9 张 `M-01` 缺陷卡片分布，对 `M-01` 收口策略（含 `D-C8-01`/`D-C8-02` 结构性闭合边界、是否引入结构化组合自检/前置聚合预言机终结逐圈手工排雷、`EXP-C8-7` 备忘及 `C` 估算重校准）作出明确可执行裁决并同步落盘至账本、设计文档与状态头。
+  - 预计投入：运行期独立评审 1 轮，预计活动墙钟 `5–8 min`。
+- **偏离说明**：无（完整遵循干净克隆全量复验、结构门禁二路实验、双库双后端对抗探针、临时克隆清理与零孤儿库核验纪律）。
+- **证据位置**：
+  - 验收记录与 `D-C8-01`/`D-C8-02` 缺陷卡片：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+  - 干净克隆复验、结构门禁二路实验与对抗复现日志：`docs/axiom-computations-full/evidence/cycle-8/verifier_cycle8.log`
+  - 状态头与里程碑更新：`docs/axiom-computations-full/axiom-computations-full.md`（`cycle: 8/12`、`progress: 0, 3, 3, 3, 4, 4, 4, 4`、`M-01` 恢复 `开放`、`next-step: 复评：...`）
+- **本轮用量**：无。
+- **活动墙钟**：约 20 分钟。
+- **下一步**：主 agent 按「派发一步」第 5 步起独立评审（进入方式：运行期复评）。
+
+
+---
+
+## [Cycle 9 / 运行期复评] 主 agent — 派发独立评审（运行期复评）
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：Cycle 8 独立验收确认 `D-C7-01` 复验闭合且 Cycle 7 全部 2 条预期命中（`bash scripts/ci.sh` `168/168`、`check_q04_gates.mjs` `9/9`、`Q04-C1-A1..A4` `4/4 pass`），但对抗审查在 `src/computations/agg_common.mbt` 中新检出 2 项 `状态模型缺维度 · src/computations` 阻塞缺陷（`D-C8-01`、`D-C8-02`），且 `M-01` 已历 `8/12` 圈（`progress` 连续 5 圈停留在 `4`、`Step 1.2` 已历 4 圈并达同一步续用 2 次上限、累计 9 张阻塞卡片），验收结论为 **`提请复评`**（`cycle: 8/12`、`M-01` 恢复 `开放`）。按「派发一步」第 5 步现派发全新独立评审（进入方式：`运行期复评`）。
+- **上一轮预期核对**：Cycle 8 独立验收已产出完整干净克隆复验与对抗审查证据，并触发 `提请复评`。
+- **本轮预期与预计投入**：独立评审按「复评与停止」审计全任务进展、9 张 `M-01` 卡片、结构门禁备忘（`EXP-C8-7`）与 `D-C8-01`/`D-C8-02` 收口边界，作出明确可执行裁决并同步落盘至评审账本、设计文档（含 `snapshot review-c8` 与 `C` 修正）及状态头；预计评审活动墙钟 `5–8 min`。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`、`docs/axiom-computations-full/evidence/cycle-8/verifier_cycle8.log`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待运行期独立评审返回结论并按「执行独立评审的结论」执行。
+
+
+---
+
+## [Cycle 9 / 运行期复评] 独立评审 — 9 张卡片根因诊断、前移聚合差分预言机扫雷与 C 校准（继续）
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：**`继续`**（`cycle` 推进并校准为 `9/16`、`status` 维持 `实现中`、`next-step` 置为 `M-01 Step 1.2`，快照 `review-c8` 已落盘，账本新增 `N-03`/`N-04`/`N-05` 并写入 `[Cycle 9 运行期复评]` 结论，设计文档 §4/§6/§7 与验收记录「下一步要达成的结果」已同步修订）。
+- **上一轮预期核对**：
+  - Cycle 8 验收者 & Cycle 9 派发预期 1（运行期独立评审审计全任务历史、9 张 `M-01` 卡片、`EXP-C8-7` 备忘与 `D-C8-01`/`D-C8-02` 收口边界，作出明确可执行裁决并同步落盘至账本、设计文档含 `snapshot review-c8` 与 `C` 修正及状态头）：**命中**（本轮亲自复跑 `check_q04_gates.mjs .`、核查 `src/computations/agg_common.mbt`、`src/core/schema.mbt`、`src/storage/er_storage.mbt` 及上游 `origin/main` `c9bf008`，确认 9/9 历史卡片均属 B 类「用例不足」且 `agg_common.mbt` 尚存 2 处同源 `状态模型缺维度` 隐患 `N-04`，作出前移 `M-01` 聚合差分全量预言机扫雷、起新工作者一次性收口 `M-01` 并将 `C` 由 `12` 校准为 `16` 的 `继续` 裁决并全量落盘；预计投入 `5–8 min`，实际约 `8 min`）。
+  - 历次预期核对、偏离与决定审计：已知缺陷修复与门禁预期在 Cycles 1–8 `100%` 命中（`多副本漂移` 5 张卡片全部结构闭合），但里程碑推进预期连续失准（根因在于验证顺序倒置：将差分全量预言机推迟至 `M-03` 导致 `M-01` 陷入串行手工排雷）；Cycle 6 主 agent 按负责人授权执行方案 A 恢复并精准化 `check_q04_gates.mjs` 外包不可变树检测合规（附注：Cycle 6–7 主 agent 日志强弱写为 `XHigh`，此后统一按模型放置表记 `High`）；`EXP-C8-7` 经证实掩盖当前生产树 `0` 成员，已按 `N-03` 关闭为有界残余。
+- **本轮写下的预期与预计投入**（写入 `axiom-computations-full-acceptance.md`「下一步要达成的结果」）：
+  - 推进与收口预期 1（**Cycle 10 核对点**）：新起工作者一次性结构闭合 `D-C8-01`、`D-C8-02`、`N-04`（关系跳后接 JSON 列 + 本地 JSON 点路径），建成并跑通 **`M-01` 聚合差分全量预言机扫雷套件**（SQLite & 真实 PG × `native` & `js` 零漂移 + 先红后绿/坏真值证据），`Q04-C1-A1..A4` `4/4 pass`（`unknownCount == 0`），`M-01` 标 `待审` 并经 Cycle 10 独立验收闭合为 **`已完成`**（`milestones: 0/3 -> 1/3`、`risks: 2/6 -> 3/6` 退休 `R-03`、`next-step -> M-02 Step 2.1`）。
+  - 门禁预期 2：全量 `bash scripts/ci.sh`、`check_q04_gates.mjs .`（`9/9` exit 0、`writeBoundary.violations == []`、`orphanDbsForWorktree == []`、`totalAxiomTestDbs == 0`）与 `moon info --target native/js` 零 `.mbti` 跨端分歧全部退出码 `0`。
+  - 预计投入：全新工作者 1 步 `18–25 min` + 独立验收者 1 圈 `10–14 min`。
+- **偏离说明**：无（未放宽任何核心目标、`REQ-01..REQ-11` 与硬预算；保留 `progress: q04-contract-cells-passing(up)` 不作短命换量，待 Cycle 10 关闭 `M-01` 后即在 `M-02` 恢复 `4 -> 8 -> 12 -> 18` 推进）。
+- **证据位置**：
+  - 快照：`docs/axiom-computations-full/evidence/snapshots/review-c8/`
+  - 评审账本与完整复评结论：`docs/axiom-computations-full/axiom-computations-full-review.md`（`N-03`、`N-04`、`N-05` 与 `[Cycle 9 运行期复评]`）
+  - 设计文档与状态头：`docs/axiom-computations-full/axiom-computations-full.md`（`cycle: 9/16`、`next-step: M-01 Step 1.2`、§4/§6/§7 修订）
+  - 验收记录：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`（Cycle 10 `M-01 Step 1.2` 完成条件、验收口径与预期）
+  - 源码与仓态实证：`src/computations/agg_common.mbt:6-30,494-632,1566-1584,1956-1974,2425-2435`、`src/core/schema.mbt:277-295`、`src/storage/er_storage.mbt:2988-3015,3615-3760`、`check_q04_gates.mjs .`（`9/9` exit 0，`medianPkgMs=8.21ms`）、`origin/main` `c9bf008`（Q-06 增量兼容性核实）。
+- **本轮用量**：无。
+- **活动墙钟**：约 8 分钟。
+- **下一步**：主 agent 核对状态头与验收记录一致后，**派发全新工作者**执行 `M-01 Step 1.2`（原工作者已续用 2 次达上限）。
+
+
+---
+
+## [Cycle 10 / M-01 Step 1.2（新工作者）] 主 agent — 派发工作者
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`，全新工作者）
+- **结论**：Cycle 9 运行期独立评审结论为 **`继续`**（`cycle: 9/16`，`C` 校准为 `16`，快照 `evidence/snapshots/review-c8/`，`next-step: M-01 Step 1.2`），裁定起全新工作者一次性结构闭合 `状态模型缺维度` 全部同类（`D-C8-01`、`D-C8-02`、`N-04`）并前移 `M-01` 聚合差分全量预言机扫雷套件。已核对状态头与验收记录「下一步要达成的结果」一致，现派发全新工作者执行 `M-01 Step 1.2`。
+- **上一轮预期核对**：Cycle 9 独立评审完整审计历次预期、9 张缺陷卡片与代码普查并产出可执行裁决及新核对点，预期命中。
+- **本轮预期与预计投入**：按验收记录「下一步要达成的结果」一次性闭合 `D-C8-01`、`D-C8-02`、`N-04` 并建成 `M-01` 聚合差分全量预言机扫雷套件（SQLite & 真实 PG × `native` & `js` 零漂移），留存先红后绿与坏真值证据至 `evidence/cycle-10/`，通过完整 `bash scripts/ci.sh` 后重标 `M-01` 为 `待审` 并推送检查点至 `origin axiom-computations-full`；预计工作者活动墙钟 `18–25 min`。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-computations-full/axiom-computations-full-review.md`、`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 10 全新工作者完成 `M-01 Step 1.2`、标 `M-01` 为 `待审`、推送检查点并填写「工作者提案」。
+
+
+---
+
+## [Cycle 10 / M-01 Step 1.2（新工作者）] 工作者 — 一次性闭合 D-C8-01/D-C8-02/N-04、建成 M-01 聚合差分全量预言机并标 M-01 待审
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`，全新工作者）
+- **结论**：完成 Cycle 9 复评裁定的 `M-01 Step 1.2` 全部收口目标，推送检查点并将设计文档 §6 `M-01` 标为 **`待审`**（不标 `已完成`）：
+  1. 先红后绿：在生产改动前建立 3 组 6 项双库（SQLite & 真实 PG）复现用例，于 `native` & `js` 均捕获 6/6 RED（`evidence/cycle-10/pre_fix_repro.log`）。
+  2. 结构闭合 `状态模型缺维度 · src/computations` 全部同类（`src/computations/agg_common.mbt`，commit `ff3c86f`）：
+     - `D-C8-01` & `N-04(1)`：`NestedDepRule` 新增 `EntityLifecycle(String)`，对路径遍历的每个中间跳 `ep.target_entity` 统一订阅并触发 `Create`/`Delete` 生命周期；关系跳后接 JSON 点路径取 `segs[walked_hops]` 追踪顶层 JSON 列并经 `@storage.AttributeQuery::Tree` 水合 + 严格 SQL 3VL 求值。
+     - `N-04(2)`：`analyze_agg_filter` 将本地 JSON 点路径顶层列纳入 `locals` 保持 `filter_is_local = true` 且经 `bool_exp_all_atoms_sql_compilable` 路由避免 `sql_compiler.mbt` 误报 `UnknownRelation`，实现 SQLite & PG 统一 O(1) 增量求值。
+     - `D-C8-02`：新增 `AggRelationBinding::UnboundRelation(...)` 彻底解耦实体/实体视图与 `JoinTable`/`InlineForeignKey`/`FilteredRelation`/`MergedRelation` 关系聚合（覆盖 `Global` 与 `Property(property_name=None)`），按需订阅物理外键宿主与端点实体、水合 `source.*`/`target.*`/`link.*`/`&.` 及嵌套路径，纯连接表/纯内联外键保持严格 `Incremental`，跨实体/端点或嵌套路径显式返回 `IncrementalPlan::FullRecompute`；同步补齐 `canonical_link_id` 与 `wrap_link_record_prefixes` 统一 `FilteredRelation` over `InlineForeignKey` 每边状态与链接前缀。
+  3. 前移建成 `M-01` 聚合差分全量预言机扫雷套件（`src/computations/agg_differential_oracle_test.mbt`，归入 `[Q04-C1-A4]`）：确定性 `mulberry32` 扫雷（SQLite 8 种子 × 25 步 + 真实 PG 4 种子 × 20 步）覆盖 47 项并发聚合（全绑定 × 6 算子 × 全 13 `MatchOp` × 3VL/JSON/中间 `FilteredEntity` 多跳/自引用自环/单事务多写与失败事务回滚），每步对照独立全新库原始 `ERStorage` 回放全量重算预言机零漂移，同时断言纯增量句柄全程 `full_recompute_count <= 1` 且 `incremental_count > 0`。
+  4. 生产代码坏真值敏感性自检：5 组探针（`BT-1..BT-5` 覆盖 `D-C8-01`/`N-04(1)`/`N-04(2)`/`D-C8-02`/`InlineFkChild` 增量漏扣旧值）在 SQLite & 真实 PG × `native` & `js` 上 5/5 均被专项测试与差分预言机扫雷 100% 精准捕获，还原后全绿（`evidence/cycle-10/bad_truth_sensitivity.log`）。
+- **上一轮预期核对**（自查对照，最终裁定交独立验收者）：
+  - 预期 1（闭合 `D-C8-01`/`D-C8-02`/`N-04` + 建成 `M-01` 聚合差分预言机扫雷 + 先红后绿与坏真值证据 + `Q04-C1-A1..A4` `4/4 pass`、`unknownCount=0`、`M-01` 标 `待审`）：自测全部命中（`contracts_c1.json`：`Q04-C1-A1..A4` `4/4 pass`，`nativeOk == jsOk`：`6, 6, 6, 20`，`src/computations` 双端 `50/50`，`unknownCount = 0`）。
+  - 预期 2（全量 `bash scripts/ci.sh`、`check_q04_gates.mjs .` `9/9`、`writeBoundary.violations=[]`、`orphanDbsForWorktree=[]`、`totalAxiomTestDbs=0`、`moon info --target native/js` 零 `.mbti` 跨端分歧）：自测全部退出码 `0`（`ci_full.log`：`wasm-gc 10/10`、`native 176/176`、`js 176/176`；`gates.json`：`9/9` exit 0、`writeBoundary.violations=[]`、`totalAxiomTestDbs=0`）。
+  - 投入核对：预计 `18–25 min`，实际活动墙钟约 `56 min`（因同时完成统一 `AttributeQuery::Tree` 关系+JSON 水合、`UnboundRelation` 全布局建模、47 项并发聚合差分预言机扫雷与 5 组双端坏真值对照）。
+- **本轮预期与预计投入**：交付 Cycle 10 独立验收者在干净克隆上执行 `M-01` 待审验收；预计验收墙钟 `10–14 min`，通过后关闭 `M-01`、退休 `R-03` 并进入 `M-02 Step 2.1`。
+- **偏离说明**：无（严守 `src/computations/**` 与 `docs/axiom-computations-full/**` 独占写边界，遵守 `N-03` 未扩写 `check_q04_gates.mjs` 合成 AST 正则，未触碰宿主机 `5432` 或其他子包）。
+- **证据位置**：
+  - 代码、测试与证据检查点：`ff3c86f`（随后补充提案、`M-01` 标 `待审` 与本运行记录提交并推送 `origin axiom-computations-full`）
+  - 验收记录工作者提案：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+  - 设计文档 §6 `M-01` 标 `待审`：`docs/axiom-computations-full/axiom-computations-full.md`
+  - Cycle 10 实证文件：`docs/axiom-computations-full/evidence/cycle-10/{pre_fix_repro.log,post_fix_verification.log,bad_truth_sensitivity.log,gates.json,contracts_c1.json,ci_full.log}`
+- **本轮用量**：无。
+- **活动墙钟**：约 56 分钟（`2026-12-08T05:48:10Z` – `2026-12-08T06:45Z`）。
+- **下一步**：提交验收者进行 Cycle 10 干净克隆独立验收；验收通过后将 `M-01` 标为 `已完成`、退休 `R-03` 并进入 `M-02 Step 2.1`。

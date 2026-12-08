@@ -1,11 +1,11 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 7/12
+cycle: 9/16
 current-milestone: M-01
 milestones: 0/3
 risks: 2/6
-progress: q04-contract-cells-passing(up): 0, 3, 3, 3, 4, 4, 4
+progress: q04-contract-cells-passing(up): 0, 3, 3, 3, 4, 4, 4, 4
 reentries: 0
 next-step: M-01 Step 1.2
 ```
@@ -148,10 +148,10 @@ next-step: M-01 Step 1.2
 |---|---|---|---|---|
 | `R-01` | `已退休` | `_RealDictionary_` 冒号命名空间键在事务回滚、并发原子操作与零事件污染上是否满足所有有状态算子需求（立项期义务） | `D-01`, `D-04`, `D-05`, `D-06` | **立项期已退休**：源码核实 `src/core/errors.mbt:26-49` 禁 `:`、`src/storage/global_state.mbt:265-276` 无事件副作用、实跑 `storage/atomic_test.mbt`（`[Q02-C2-S6]`）在 SQLite & 真实 PG 通过（`evidence/d0/runtime_frozen_interfaces.log`）。 |
 | `R-02` | `已退休` | 冻结的 `src/core/`、`src/storage/`、`src/runtime/` 及根包 `src/` 接口与既有测试能否不经修改即承载全部 12 算子并使 `bash scripts/ci.sh` 通过（立项期义务；Cycle 5 因 `B-02` 重开，经负责人授权按方案 A 于 `origin/main` `9841612` 解除后重退休） | `D-02`, `D-03`, `D-04`, `D-05`, `D-06` | **已退休（恢复后全仓符号普查 + `origin/main` `9841612` 合并实证）**：（1）冻结运行时子包（`src/core/`、`src/storage/`、`src/runtime/`）12 算子触发与可达性核查成立（`evidence/d0/runtime_frozen_interfaces.log`、`evidence/d1/frozen_12_operators_audit.log`，`O-01` 仍有效）；（2）负责人授权执行 Cycle 5 推荐方案 A：主仓 `origin/main` 提交 `9841612` 已将 `src/vertical_spine_e2e_test.mbt:2611-2764` 解耦为空 `ComputationRegistry` 严格 `Unsupported` 校验（并同步在 `axiom-roadmap.md` 恢复 `Q-04` 为 `修复中`），已合并进 `axiom-computations-full`（零冲突、`git:write-boundary` `violations=[]`）；（3）全仓按符号普查确认无其它根包或非 `src/computations` 子包断言 Q-04 算子返回 `Unsupported`，`src/vertical_spine_e2e_test.mbt` `5/5` 通过且全量 `bash scripts/ci.sh` 通过；因合入已完工的 Q-05 `src/activity` 含纯不可变递归树 ADT，已同步精准化 `check_q04_gates.mjs` 对外包纯不可变 `Array` 树与真实可变 `mut`/`Ref` 环的区分（对 `src/computations` 及核心层保持最严格全容器检测不变）。 |
-| `R-03` | `开放` | 数值/布尔聚合在复杂拓扑（`InlineFkChild` FK 改绑、多对多对称关系 + 链接权重更新、`Filtered*`/`Merged*` 离开-外变-重入、多层聚合套聚合、`Every`/`Any` 不可逆边界）下，是否存在增量漏触、双算或 `Average` 事务回滚残留 | `D-02` | **消除里程碑：`M-01`**。通过 `Q04-C1-A1..A4` 双库双后端契约矩阵、`ExecutionTrace` 增量/全量显式断言与坏真值自查退休；若某边缘拓扑无法安全局部增量，按 `D-02` 在 `plan_incremental` 显式返回 `FullRecompute` 并写明理由。 |
-| `R-04` | `开放` | `ScopedSequence` 两阶段 `CAS + atomic_increment` 在真实 PG 高并发抢占全新作用域与回滚场景下是否零撞号/无死锁重试耗尽；`Transform` 派生实体/关系更新删除是否触发完整下游级联且无孤儿行；`StateMachine` 动态 `compute_value` 与 `Entity`/`Relation` 作用域是否零状态漂移 | `D-01`, `D-03`, `D-04`, `D-05`, `D-06` | **消除里程碑：`M-02`**。通过 `Q04-C1-T1/R1/D1` 与 `Q04-C2-S1/S2/T2/Q1/Q2`（含真实 PG 多连接并发测试）退休；若 PG `SERIALIZABLE` 下并发首插触发可重试冲突，确认 `Controller.dispatch` 自动重试收敛且回滚不留脏号。 |
+| `R-03` | `开放` | 数值/布尔聚合在复杂拓扑（`InlineFkChild` FK 改绑、多对多对称关系 + 链接权重更新、`Filtered*`/`Merged*` 离开-外变-重入、多层聚合套聚合、`Every`/`Any` 不可逆边界、多跳中间视图与全局关系布局及 JSON 点路径）下，是否存在增量漏触、双算或 `Average` 事务回滚残留 | `D-02` | **消除里程碑：`M-01`**。通过 `Q04-C1-A1..A4` 双库双后端契约矩阵、`ExecutionTrace` 增量/全量显式断言、坏真值自查，以及 **Cycle 9 复评前移的 `M-01` 聚合差分全量预言机扫雷**（覆盖全部绑定形态 × 6 算子 × 谓词/嵌套/JSON/视图/全局关系组合与独立全新库全量重算对账）退休；若某边缘拓扑无法安全局部增量，按 `D-02` 在 `plan_incremental` 显式返回 `FullRecompute` 并写明理由。 |
+| `R-04` | `开放` | `ScopedSequence` 两阶段 `CAS + atomic_increment` 在真实 PG 高并发抢占全新作用域与回滚场景下是否零撞号/无死锁重试耗尽；`Transform` 派生实体/关系更新删除是否触发完整下游级联且无孤儿行；`StateMachine` 动态 `compute_value` 与 `Entity`/`Relation` 作用域是否零状态漂移 | `D-01`, `D-03`, `D-04`, `D-05`, `D-06` | **消除里程碑：`M-02`**。通过 `Q04-C1-T1/R1/D1` 与 `Q04-C2-S1/S2/T2/Q1/Q2`（含真实 PG 多连接并发测试）及交验前参考模型/组合矩阵自扫退休；若 PG `SERIALIZABLE` 下并发首插触发可重试冲突，确认 `Controller.dispatch` 自动重试收敛且回滚不留脏号。 |
 | `R-05` | `开放` | 两大生成式模糊套件在真实 PostgreSQL 上跑 `40` 种子常驻 CI 与 `150` 种子扩展验收时的执行耗时（`bash scripts/ci.sh` 控制在合理秒级内）及预言机对隐蔽增量/事件缺陷的检出敏感性 | `D-07` | **消除里程碑：`M-03`（`Step 3.1`）**。单库内按种子 `DROP SCHEMA public CASCADE; CREATE SCHEMA public;` 复用隔离库避免建库风暴，完成 `Q04-C3-F1..E3` 双库双后端 `40` / `150` 种子实测与生产代码坏真值注入验证退休；若单套件 40 种子 PG 耗时偏高，在保持 `40` 种子与 `30..60` 步下限不变前提下优化每步重置方式。 |
-| `R-06` | `开放` | 并行执行期间 `Q-05`/`Q-06` 可能先行合入 `main`，最终合并 `origin/main` 并经 PR 合入后是否出现跨包交互回归或 `.mbti`/文件冲突 | `D-01`, `D-07` | **消除里程碑：`M-03`（`Step 3.2`）**。全程通过 `check_q04_gates.mjs` 的 `git:write-boundary` 强制隔离写目录至 `src/computations/**` 与 `docs/axiom-computations-full/**`；`Step 3.2` 执行 `git merge origin/main` + 全量 `bash scripts/ci.sh` + PR 合入，并由独立验收者在 `origin/main` 干净克隆上全量复验退休。 |
+| `R-06` | `开放` | 并行执行期间 `Q-05`/`Q-06` 可能先行合入 `main`，最终合并 `origin/main` 并经 PR 合入后是否出现跨包交互回归或 `.mbti`/文件冲突 | `D-01`, `D-07` | **消除里程碑：`M-03`（`Step 3.2`）**。全程通过 `check_q04_gates.mjs` 的 `git:write-boundary` 强制隔离写目录至 `src/computations/**` 与 `docs/axiom-computations-full/**`；Cycle 9 核实 `Q-05` 与 `Q-06`（`origin/main` `c9bf008`，含 `src/async_computations/**` 与纯增量 `src/runtime/` 钩子）均已合入主干且对 `src/computations/**` 零破坏性冲突（`N-05`）；`Step 3.2` 执行 `git merge origin/main` + 全量 `bash scripts/ci.sh` + PR 合入，并由独立验收者在 `origin/main` 干净克隆上全量复验退休。 |
 
 ## 5. 验收契约
 
@@ -192,44 +192,55 @@ next-step: M-01 Step 1.2
 
 | 里程碑 | 状态 | 前置 | 可观察结果 | 覆盖要求 | 退休风险 | 进度量 | 预计圈数及依据 |
 |---|---|---|---|---|---|---|---|
-| `M-01` | `待审` | 无 | 竖切闭环：共享聚合绑定引擎 + 全部 6 个数值与布尔聚合算子（`Count`、`Summation`、`WeightedSummation`、`Average`、`Every`、`Any`）严格落实 `plan_incremental` 与不可逆边界显式 `FullRecompute`，在 SQLite & 真实 PG × `native` & `js` 通过 `Q04-C1-A1..A4` | `REQ-01`, `REQ-02`, `REQ-10`（部分） | `R-03` | `q04-contract-cells-passing(up)`: `0 -> 4` | 预计 `2–3` 圈（2 步 + 至多 1 圈对抗缺陷修复；参考 Q-03 同类复杂度步骤） |
-| `M-02` | `开放` | `M-01` | 剩余 6 个内置算子全面闭环：`Transform`（`DataTrack` + `EventTrack`）、`RealTime`、`RealDictionary`、`Custom`、全作用域 `StateMachine`（事务持久化 `current_state` + 关系属性 + 歧义拦截）与并发安全 `ScopedSequence`（含真实 PG 多连接并发零撞号）；全部 12 算子严格注册零 `Unsupported`，通过 `Q04-C1-T1/R1/D1` 与 `Q04-C2-S1/S2/T2/Q1/Q2` | `REQ-03`, `REQ-04`, `REQ-05`, `REQ-06`, `REQ-07`, `REQ-10`（部分） | `R-04` | `q04-contract-cells-passing(up)`: `4 -> 12` | 预计 `2–3` 圈（2 步 + 至多 1 圈并发/多作用域对抗修复） |
-| `M-03` | `开放` | `M-02` | 双轨生成式模糊防线（`computation_generative_fuzz` + `event_computation_generative_fuzz`）在 SQLite & 真实 PG 通过 `40` 种子 CI 与 `150` 种子扩展压测及生产代码坏真值对照（`12 -> 18`）；合并最新 `origin/main`、通过全量 `bash scripts/ci.sh` 后经 PR 合入 `main`，并在 `origin/main` 干净克隆上全量复验通过 | `REQ-08`, `REQ-09`, `REQ-10`, `REQ-11` | `R-05`, `R-06` | `q04-contract-cells-passing(up)`: `12 -> 18` | 预计 `2` 圈（`Step 3.1` 建模糊套件并在分支验收，`Step 3.2` 合入 `origin/main` 并在 `origin/main` 干净克隆终态复验） |
+| `M-01` | `待审` | 无 | 竖切闭环：共享聚合绑定引擎 + 全部 6 个数值与布尔聚合算子（`Count`、`Summation`、`WeightedSummation`、`Average`、`Every`、`Any`）严格落实 `plan_incremental` 与不可逆边界显式 `FullRecompute`，并在 `M-01` 聚合差分全量预言机扫雷及 SQLite & 真实 PG × `native` & `js` 通过 `Q04-C1-A1..A4` | `REQ-01`, `REQ-02`, `REQ-10`（部分） | `R-03` | `q04-contract-cells-passing(up)`: `0 -> 4` | 原预计 `2–3` 圈（Cycle 5 校准预计第 6 圈闭合）；实测至 Cycle 8 已用 8 圈（含 Cycle 5 外部阻塞停止），**Cycle 9 复评校准为剩余 `1` 圈（Cycle 10 闭合）**，通过一次性闭合 `状态模型缺维度` 全部同类并前移聚合差分全量预言机扫雷终止串行手工排雷 |
+| `M-02` | `开放` | `M-01` | 剩余 6 个内置算子全面闭环：`Transform`（`DataTrack` + `EventTrack`）、`RealTime`、`RealDictionary`、`Custom`、全作用域 `StateMachine`（事务持久化 `current_state` + 关系属性 + 歧义拦截）与并发安全 `ScopedSequence`（含真实 PG 多连接并发零撞号）；全部 12 算子严格注册零 `Unsupported`，通过 `Q04-C1-T1/R1/D1` 与 `Q04-C2-S1/S2/T2/Q1/Q2` | `REQ-03`, `REQ-04`, `REQ-05`, `REQ-06`, `REQ-07`, `REQ-10`（部分） | `R-04` | `q04-contract-cells-passing(up)`: `4 -> 12` | 预计 `2–3` 圈（Cycles 11–13；2 步 + 至多 1 圈缓冲，沿用交验前参考模型/组合矩阵自扫纪律） |
+| `M-03` | `开放` | `M-02` | 双轨生成式模糊防线（`computation_generative_fuzz` + `event_computation_generative_fuzz`）在 SQLite & 真实 PG 通过 `40` 种子 CI 与 `150` 种子扩展压测及生产代码坏真值对照（`12 -> 18`）；合并最新 `origin/main`、通过全量 `bash scripts/ci.sh` 后经 PR 合入 `main`，并在 `origin/main` 干净克隆上全量复验通过 | `REQ-08`, `REQ-09`, `REQ-10`, `REQ-11` | `R-05`, `R-06` | `q04-contract-cells-passing(up)`: `12 -> 18` | 预计 `2–3` 圈（Cycles 14–16；`Step 3.1` 复用 `M-01` 聚合预言机底座建成双轨模糊套件并在分支验收，`Step 3.2` 合入 `origin/main` 并在 `origin/main` 干净克隆终态复验，含至多 1 圈缓冲） |
 
 ### 6.1 验收命令与量反映不了的完成条件
 
 - **`M-01` 验收命令**：
   - `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 1`（`Q04-C1-A1..A4` `4/4` 等量通过，`unknownCount = 0`，`gatesExit = 0`）
   - `bash scripts/ci.sh`（待审时全量运行）与 `moon info --target native ./src && moon info --target js ./src`（仅 `src/computations/pkg.generated.mbti` 变更且跨后端零分歧）
-  - 量反映不了的完成条件：所有 `Q04-C1-A1..A4` 测试均同时覆盖 SQLite 与真实 PG（`127.0.0.1:55439`）；显式断言 `ExecutionTrace` 增量命中与 `Every`/`Any` 不可逆边界 `FullRecompute`；零增量内偷查全表；留存 `M-01` 生产代码坏真值自查日志；检查点已推送至 `origin axiom-computations-full`。
+  - 量反映不了的完成条件（含 Cycle 9 运行期复评修订）：
+    1. 所有 `Q04-C1-A1..A4` 测试均同时覆盖 SQLite 与真实 PG（`127.0.0.1:55439`）；显式断言 `ExecutionTrace` 增量命中与 `Every`/`Any` 不可逆边界 `FullRecompute`；零增量内偷查全表；留存 `M-01` 生产代码坏真值自查日志；检查点已推送至 `origin axiom-computations-full`。
+    2. **Cycle 9 复评补充的结构性收口条件（一次性闭合 `状态模型缺维度 · src/computations` 全部同类）**：闭合 `D-C8-01`（多跳嵌套路径中间跳实体生命周期依赖）、`D-C8-02`（消除 `Unbound` 对实体与 `JoinTable`/`InlineForeignKey`/`FilteredRelation`/`MergedRelation` 关系的混同，含 `source.*`/`target.*`/嵌套端点路径与物理外键宿主订阅，覆盖 `Global` 与 `Property(property_name=None)`）与 `N-04`（关系跳后接 JSON 列的叶段解析 + 本地 JSON 点路径字段监听防误 `Skip`）。
+    3. **Cycle 9 复评前移的验证方法（终结串行手工排雷）**：`M-01 Step 1.2` 必须建成并运行 **`M-01` 聚合差分全量预言机扫雷套件**（覆盖全部绑定形态 × 6 聚合算子 × 3VL/全算子/JSON 点路径/1–2 跳含中间 `FilteredEntity`/`source.*`/`target.*`/单事务多写与回滚，每步与独立全新库全量重算预言机及权威查询在 SQLite & 真实 PG × `native` & `js` 上零漂移，并留存坏真值敏感性自检日志，同时作为 `M-03` `computation_generative_fuzz` 可复用底座）。
+    4. **有界门禁口径（`N-03`）**：维持既有 `check_q04_gates.mjs` `9/9` 全绿，不再追逐 `EXP-C8-7` 这类掩盖当前树 `0` 成员的开放文本合成 AST 正则写法。
 - **`M-02` 验收命令**：
   - `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 1`（`7/7` 退出码 `0`）
   - `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 2`（`5/5` 退出码 `0`）
   - `bash scripts/ci.sh`（待审时全量运行）与 `moon info --target native/js` 零跨后端分歧
-  - 量反映不了的完成条件：全部 12 算子均经 `resolve_schema_handles(..., strict=true)` 零 `Unsupported` 通过；`ScopedSequence` 真实 PG 多连接并发测试零撞号且事务回滚无脏号；`StateMachine` 覆盖动态计数器 `compute_value`、关系属性宿主与歧义 fail-fast；留存 `M-02` 生产代码坏真值自查日志；检查点已推送至 `origin axiom-computations-full`。
+  - 量反映不了的完成条件：全部 12 算子均经 `resolve_schema_handles(..., strict=true)` 零 `Unsupported` 通过；`ScopedSequence` 真实 PG 多连接并发测试零撞号且事务回滚无脏号；`StateMachine` 覆盖动态计数器 `compute_value`、关系属性宿主与歧义 fail-fast；**沿用 Cycle 9 复评纪律，每步交验前完成覆盖全作用域/全转移与回滚路径的参考模型/组合矩阵自扫**；留存 `M-02` 生产代码坏真值自查日志；检查点已推送至 `origin axiom-computations-full`。
 - **`M-03` 验收命令**：
   - `Step 3.1`（分支复验）：`node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract all`（`18/18` 退出码 `0`）、`node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 3 --fuzz-seeds 150`（`6/6` 退出码 `0`）、`bash scripts/ci.sh`（退出码 `0`）与生产代码坏真值对照日志。
   - `Step 3.2`（合入 `main` 与终态复验）：工作者先执行 `git fetch origin && git merge origin/main`（禁用 rebase）、通过全量 `bash scripts/ci.sh` 与 `150` 种子扩展测试后推送 `origin axiom-computations-full`、执行 `gh pr create --fill` 与 `gh pr merge --merge`；独立验收者在 **`origin/main` 干净克隆** 上复跑 `bash scripts/ci.sh`、`node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract all`、`node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 3 --fuzz-seeds 150`、`node docs/axiom-computations-full/reference/check_q04_gates.mjs .` 与 `moon info --target native/js` 零分歧，全部退出码 `0` 且 `axiom_test_<wt_hash>_*` 零孤儿库。
 
 ### 6.2 初始步划分
 
-- **`M-01 Step 1.1`**：抽离共享聚合绑定引擎 `agg_common.mbt`，加固 `Count` 全作用域/视图/嵌套聚合，实现 `Summation`、`WeightedSummation` 与 `Average`（事务内 `_RealDictionary_` sum/count 持久化与回滚），扩展 `ComputationCallbacks` 与工厂注册，完成 `Q04-C1-A1`、`Q04-C1-A2`、`Q04-C1-A3` 双库双后端测试并推送检查点至 `origin axiom-computations-full`（`M-01` 保持 `开放`）。
-- **`M-01 Step 1.2`**：实现 `Every`（`not_empty=false/true`）与 `Any`（严格短路 `Incremental` vs 不可逆边界显式 `FullRecompute` / `FullRecomputeFallback` 与 FK 改绑安全），更新 `computations_test.mbt` 中过时的 Q-01 `Average` `Unsupported` 占位断言，完成 `Q04-C1-A4` 双库双后端测试与 `M-01` 生产代码坏真值自查，跑通 `bash scripts/ci.sh`，推送检查点并标 `M-01` 为 `待审`。
-- **`M-02 Step 2.1`**：实现 `Transform`（`DataTrack` + `EventTrack` 全作用域投影对齐、`_RealDictionary_` 映射追踪、多 `event_deps` 重叠去重）、`RealTime`（全局+属性、`_ClockTick_`、持久化 `last`/`next_recompute_time`）、`RealDictionary` 与 `Custom`（数据/事件双轨与 `Async` 透传），完成 `Q04-C1-T1`、`Q04-C1-R1`、`Q04-C1-D1` 与 `Q04-C2-T2`（Contract 1 达 `7/7`），推送检查点（`M-02` 保持 `开放`）。
-- **`M-02 Step 2.2`**：升级全作用域 `StateMachine`（事务持久化 `current_state`、动态 `compute_value`、关系属性宿主修复、歧义 fail-fast、`Entity`/`Relation` 作用域输出）并实现 `ScopedSequence`（多维作用域、`match_exp`、`initialize_from`、两阶段 `CAS+increment` 真实 PG 并发防撞号，以及按 `D-05` 的 Phase B `allow_manual_value` 校验在 `ERStorage::create_in_tx` + `Scheduler::propagate` 与 `Controller::create_fact` 双路径测试），补齐全部 12 算子严格注册，完成 `Q04-C2-S1`、`Q04-C2-S2`、`Q04-C2-Q1`、`Q04-C2-Q2`（Contract 1 `7/7` + Contract 2 `5/5`）与 `M-02` 坏真值自查，跑通 `bash scripts/ci.sh`，推送检查点并标 `M-02` 为 `待审`。
-- **`M-03 Step 3.1`**：建成 `computation_generative_fuzz`（独立全新库全量重算预言机）与 `event_computation_generative_fuzz`（独立事件折叠预言机），完成 SQLite + 真实 PG × `native` + `js` `40` 种子 CI 与 `AXIOM_FUZZ_SEEDS=150` 扩展压测、生产代码坏真值注入对照日志与 `Q04-C3-F1..E3` 全部 `6/6`（总进度 `18/18`），推送检查点至 `origin axiom-computations-full`（`M-03` 保持 `开放`，先在分支完成独立验收后再合入 `main`）。
+- **`M-01 Step 1.1`**：抽离共享聚合绑定引擎 `agg_common.mbt`，加固 `Count` 全作用域/视图/嵌套聚合，实现 `Summation`、`WeightedSummation` 与 `Average`（事务内 `_RealDictionary_` sum/count 持久化与回滚），扩展 `ComputationCallbacks` 与工厂注册，完成 `Q04-C1-A1`、`Q04-C1-A2`、`Q04-C1-A3` 双库双后端测试并推送检查点至 `origin axiom-computations-full`（`M-01` 保持 `开放`；Cycle 3 已验收 `接受`）。
+- **`M-01 Step 1.2`**（Cycle 9 复评修订收口步，**须起新工作者**）：在已完成 `Every`/`Any`、单权威引擎收口（`D-C4-01`/`D-C6-01`/`D-C6-02`/`D-C7-01`）基础上，一次性结构闭合 `状态模型缺维度` 全部同类（`D-C8-01`、`D-C8-02`、`N-04`），建成并跑通 **`M-01` 聚合差分全量预言机扫雷套件**（SQLite & 真实 PG × `native` & `js` 零漂移 + 坏真值敏感性自查），通过全量 `bash scripts/ci.sh`、`check_q04_gates.mjs` 与 `Q04-C1-A1..A4`，推送检查点并标 `M-01` 为 `待审`。
+- **`M-02 Step 2.1`**：实现 `Transform`（`DataTrack` + `EventTrack` 全作用域投影对齐、`_RealDictionary_` 映射追踪、多 `event_deps` 重叠去重）、`RealTime`（全局+属性、`_ClockTick_`、持久化 `last`/`next_recompute_time`）、`RealDictionary` 与 `Custom`（数据/事件双轨与 `Async` 透传），通过覆盖全作用域/多事件/时间边界/回滚的组合参考自扫完成 `Q04-C1-T1`、`Q04-C1-R1`、`Q04-C1-D1` 与 `Q04-C2-T2`（Contract 1 达 `7/7`），推送检查点（`M-02` 保持 `开放`）。
+- **`M-02 Step 2.2`**：升级全作用域 `StateMachine`（事务持久化 `current_state`、动态 `compute_value`、关系属性宿主修复、歧义 fail-fast、`Entity`/`Relation` 作用域输出）并实现 `ScopedSequence`（多维作用域、`match_exp`、`initialize_from`、两阶段 `CAS+increment` 真实 PG 并发防撞号，以及按 `D-05` 的 Phase B `allow_manual_value` 校验在 `ERStorage::create_in_tx` + `Scheduler::propagate` 与 `Controller::create_fact` 双路径测试），补齐全部 12 算子严格注册，通过状态转移/并发发号参考自扫完成 `Q04-C2-S1`、`Q04-C2-S2`、`Q04-C2-Q1`、`Q04-C2-Q2`（Contract 1 `7/7` + Contract 2 `5/5`）与 `M-02` 坏真值自查，跑通 `bash scripts/ci.sh`，推送检查点并标 `M-02` 为 `待审`。
+- **`M-03 Step 3.1`**：复用 `M-01` 聚合预言机底座建成完整 `computation_generative_fuzz`（独立全新库全量重算预言机，含聚合套聚合、Filtered 视图套聚合、Transform 派生实体再聚合）与 `event_computation_generative_fuzz`（独立事件折叠预言机），完成 SQLite + 真实 PG × `native` + `js` `40` 种子 CI 与 `AXIOM_FUZZ_SEEDS=150` 扩展压测、生产代码坏真值注入对照日志与 `Q04-C3-F1..E3` 全部 `6/6`（总进度 `18/18`），推送检查点至 `origin axiom-computations-full`（`M-03` 保持 `开放`，先在分支完成独立验收后再合入 `main`）。
 - **`M-03 Step 3.2`**：拉取并合并最新 `origin/main`（`git merge origin/main`，禁用 rebase），全量复跑 `bash scripts/ci.sh`、`check_q04_contracts.mjs --contract all` 与 `AXIOM_FUZZ_SEEDS=150` 全绿后推送分支，执行 `gh pr create --fill` 与 `gh pr merge --merge` 合入 `main`，标 `M-03` 为 `待审` 交由独立验收者在 `origin/main` 干净克隆上完成终态核验。
 
 ## 7. 估算与硬预算
 
-- **预计总圈数 `C = 12`**（原立项估算 `8`；负责人授权按 Cycle 5 独立评审建议恢复执行，将 `C` 由 `8` 校准为 `12`：已用 5 圈 + 剩余 `M-01 Step 1.2` 1 圈 + `M-02` 2–3 圈 + `M-03` 2–3 圈）。
-- **实测单位成本参考**（取自本项目上一已完成任务 `Q-03` `docs/axiom-erstorage-views-and-fuzz/retro.md:863-868` 实测均值，以及本任务 `d=0` 基线测量）：
-  - 工作者均值：`18.3 min/步`（新功能步均值 `22.3 min/步`，修复续用均值 `10.3 min/步`）→ `6` 新功能步 + `2` 缓冲续用步 ≈ `154 min`。
-  - 独立验收者均值：`8.3 min/圈` → `8` 圈 ≈ `66 min`。
-  - 独立评审均值：`4.75 min/轮`；运行期复评频率 `0/9 = 0.00`。
-  - 本地判定器开销：`check_q04_gates.mjs` `140 ms`（单包中位 `7.15 ms`），`src/computations` 双后端快速测试 `359 ms`，全量 `bash scripts/ci.sh` 约 `40 s`。
-- **假设与下一次核对点**：假设 `Q-05`/`Q-06` 在合并期间与 `src/computations/**` 零源码冲突（由独占写目录保障）；下一次估算核对点为 `M-01` 验收结束时（预计 `cycle <= 3`），核对实测单步墙钟与缺陷复现率。
-  - **Cycle 5 运行期复评估算实测核对**：`M-01` 已用 4 圈仍未闭合（剩余 `D-C4-01` 1 圈，预计 `M-01` 实际需 `5` 圈；加上 Cycle 5 复评 1 圈，若负责人解除 `B-02`/`O-02` 阻塞后恢复执行，剩余 `M-01` 1 圈 + `M-02` 3 圈 + `M-03` 2–3 圈，恢复后建议将 `C` 由原 `8` 修正为 `11–12`；本次因结论为 `停止尝试` 保持 `cycle` 分母原值 `8` 供终止总结对照）。
+- **预计总圈数 `C = 16`**（历史演变：`8`（立项 `d0`）→ `12`（Cycle 5 复评恢复校准）→ **`16`（Cycle 9 运行期复评依 Cycles 1–8 实测校准）**：已用 `9` 圈（含 Cycle 5 与 Cycle 9 两次运行期复评）+ 剩余 `M-01` 收口 `1` 圈（Cycle 10）+ `M-02` `2–3` 圈（Cycles 11–13）+ `M-03` `2–3` 圈（Cycles 14–16））。
+- **实测单位成本（立项参考 vs 本任务 Cycles 1–8 实测）**：
+  - 立项参考（`Q-03` 实测均值）：工作者 `18.3 min/步`、验收者 `8.3 min/圈`、独立评审 `4.75 min/轮`、复评率 `0.00`。
+  - **本任务 Cycles 1–8 实测**：
+    - 工作者（7 步合计 `104 min`）：均值 **`14.9 min/步`**（新功能步均值 `23.0 min/步`，修复步均值 `11.6 min/步`）。
+    - 独立验收者（7 圈合计 `90 min`）：均值 **`12.9 min/圈`**（含干净克隆全量 CI 与双库双后端对抗探针）。
+    - 独立评审（立项 2 轮 + 运行期 2 轮）：均值 **`5.3 min/轮`**；运行期复评频率 `2/9 = 0.22`。
+    - 本地判定器开销：`check_q04_gates.mjs` `167 ms`（单包中位 `8.21 ms`），`src/computations` 双后端测试 `4.5 s`（42 项），全量 `bash scripts/ci.sh` 约 `45 s`。
+- **假设与下一次核对点**：
+  - 进度量维持 `q04-contract-cells-passing(up)`（`M-01` 仅余 1 圈收口，不作无意义换量；`M-01` 闭合后立即在 `M-02` 恢复 `4 -> 8 -> 12 -> 18` 推进）。
+  - 核对点 1（原立项 `cycle <= 3` 与 Cycle 5 恢复核对均已越过，**Cycle 9 重设为 `Cycle 10` 结束**）：**`Cycle 10` 结束时 `M-01` 必须达成 `已完成` 且 `R-03` `已退休`**；若届时仍未闭合 `M-01`，须立即提请独立评审而非盲目续跑。
+  - 核对点 2（`Cycle 13` 结束）：`M-02` 达成 `已完成` 且 `R-04` `已退休`（`progress = 12/18`）。
+  - 核对点 3（`Cycle 16` 结束）：`M-03` 达成 `已完成`（`progress = 18/18`）且于 `origin/main` 干净克隆终态复验通过。
+  - **Cycle 5 运行期复评估算实测核对（历史保留）**：`M-01` 已用 4 圈仍未闭合，建议恢复后将 `C` 由原 `8` 修正为 `11–12`。
+  - **Cycle 9 运行期复评估算实测核对**：`M-01` 历 8 圈累出 9 张 B 类（用例不足）卡片，根因在于验证顺序倒置（差分全量预言机推迟至 `M-03`）致串行手工排雷；本次前移 `M-01` 聚合差分预言机扫雷并起新工作者一次性收口 `状态模型缺维度` 全部同类，将 `C` 由 `12` 校准为 `16`（剩余 `7` 圈约 `3–3.5 h` 活动墙钟）。
 - **硬预算**（与估算独立）：
   - 付费外部 API 调用硬上限：`0`（来源：Task 价值判断；已用量：`0`）。
   - 宿主机 `127.0.0.1:5432` 与非自身测试库触碰上限：`0`（来源：`AGENTS.md` 与 Task 价值判断；已用量：`0`）。
