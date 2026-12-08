@@ -520,10 +520,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     include_relation_sm=true,
     rel_states=[("waiting", None), ("active", None), ("done", None)],
     rel_initial="waiting",
-    rel_transfers=[
-      ("waiting", "active", "start"),
-      ("active", "done", "finish"),
-    ],
+    rel_transfers=[("waiting", "active", "start"), ("active", "done", "finish")],
   )
   let c2 = @runtime.Controller::new(s2, driver, clock~)
   @computations.register_builtin_computations_on_controller(c2)
@@ -681,10 +678,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     include_relation_sm=true,
     rel_states=[("waiting", None), ("active", None), ("done", None)],
     rel_initial="waiting",
-    rel_transfers=[
-      ("waiting", "active", "start"),
-      ("active", "done", "finish"),
-    ],
+    rel_transfers=[("waiting", "active", "start"), ("active", "done", "finish")],
   )
   let c3 = @runtime.Controller::new(s3, driver, clock~)
   @computations.register_builtin_computations_on_controller(c3)
@@ -899,10 +893,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ),
   )
   let sv_map : Map[String, @migration.StateValueMigrationFn] = Map([
-    (
-      "val_vetting",
-      fn(_prev, _ev) { @driver.SqlValue::Text("CODE:vetting") },
-    ),
+    ("val_vetting", fn(_prev, _ev) { @driver.SqlValue::Text("CODE:vetting") }),
   ])
   let _ = engine.migrate(
     c_cv2,
@@ -978,9 +969,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     Some(cv_t_id),
     "corrupt_ghost",
   )
-  let hash_before_corrupt = @migration.load_migration_manifest(driver)
-    .unwrap()
-    .model_hash
+  let hash_before_corrupt = @migration.load_migration_manifest(driver).unwrap().model_hash
 
   // v3: vetting -> verified (triggers StateGraphMapping for vetting, while cv_t has "corrupt_ghost")
   let scv3 = build_sm_schema(
@@ -1045,7 +1034,9 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
       caught_so_invalid = true
     }
     err =>
-      fail("expected InvalidPersistedState under state-only, got: " + err.message())
+      fail(
+        "expected InvalidPersistedState under state-only, got: " + err.message(),
+      )
   }
   assert_true(caught_so_invalid)
   // Verify atomic rollback: valid_t was NOT remapped and manifest hash is still v2!
@@ -1105,13 +1096,20 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
       caught_ch_invalid = true
     }
     err =>
-      fail("expected InvalidPersistedState under Changed, got: " + err.message())
+      fail(
+        "expected InvalidPersistedState under Changed, got: " + err.message(),
+      )
   }
   assert_true(caught_ch_invalid)
   assert_false(handler_ran_on_corrupt)
 
   // (4c) Repair Property state, corrupt Global state -> fail-fast on Global under state-only!
-  write_corrupt_sm_persisted_state(driver, "Ticket.status", Some(cv_t_id), "done")
+  write_corrupt_sm_persisted_state(
+    driver,
+    "Ticket.status",
+    Some(cv_t_id),
+    "done",
+  )
   write_corrupt_sm_persisted_state(
     driver,
     "global:workflowPhase",
@@ -1154,7 +1152,12 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
 
   // (4d) Repair Global state -> retry succeeds cleanly!
-  write_corrupt_sm_persisted_state(driver, "global:workflowPhase", None, "vetting")
+  write_corrupt_sm_persisted_state(
+    driver,
+    "global:workflowPhase",
+    None,
+    "vetting",
+  )
   let _ = engine.migrate(
     c_cv3,
     options=@migration.MigrationOptions::new(
@@ -1287,6 +1290,8 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   // Cycle 8 regression suite for DEF-C7-02
   run_c2_e3_def_c7_02_regressions(driver)
+  // Cycle 10 structural regression suite for DEF-C8-01
+  run_c2_e3_def_c8_01_regressions(driver)
 }
 
 ///|
@@ -1353,10 +1358,9 @@ async fn run_c2_e3_def_c7_02_regressions(
       properties=[@core.Property::string("label")],
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="Task",
-            attribute_query=["title", "status"],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="Task", attribute_query=[
+            "title", "status",
+          ]),
           callback_name: "build_approved_card",
           async_config: None,
         }),
@@ -1375,10 +1379,9 @@ async fn run_c2_e3_def_c7_02_regressions(
         }),
       ),
     )
-    @core.Schema::new(
-      entities=[task_ent, task_sig, pending_task, task_card],
-      dictionaries=[pending_count],
-    )
+    @core.Schema::new(entities=[task_ent, task_sig, pending_task, task_card], dictionaries=[
+      pending_count,
+    ])
   }
   let make_card_cbs = fn() {
     let cbs = @computations.ComputationCallbacks::new()
@@ -1702,10 +1705,9 @@ async fn run_c2_e3_def_c7_02_regressions(
         nullable=true,
         computation=Some(
           @core.ComputationSpec::Transform({
-            track: @core.TransformTrack::DataTrack(
-              record_name="DelJob",
-              attribute_query=["status"],
-            ),
+            track: @core.TransformTrack::DataTrack(record_name="DelJob", attribute_query=[
+              "status",
+            ]),
             callback_name: "delete_doomed_job",
             async_config: None,
           }),
@@ -2189,7 +2191,7 @@ priv struct SimSpyHook {
 }
 
 ///|
-impl @runtime.RuntimeHook for SimSpyHook with on_setup(
+impl @runtime.RuntimeHook for SimSpyHook with fn on_setup(
   _self,
   _storage,
   _driver,
@@ -2198,7 +2200,7 @@ impl @runtime.RuntimeHook for SimSpyHook with on_setup(
 }
 
 ///|
-impl @runtime.RuntimeHook for SimSpyHook with before_commit(
+impl @runtime.RuntimeHook for SimSpyHook with fn before_commit(
   self,
   _tx,
   _events,
@@ -2207,7 +2209,7 @@ impl @runtime.RuntimeHook for SimSpyHook with before_commit(
 }
 
 ///|
-impl @runtime.RuntimeHook for SimSpyHook with after_commit(
+impl @runtime.RuntimeHook for SimSpyHook with fn after_commit(
   self,
   _interaction,
   _events,
@@ -2216,7 +2218,7 @@ impl @runtime.RuntimeHook for SimSpyHook with after_commit(
 }
 
 ///|
-impl @runtime.RuntimeHook for SimSpyHook with on_async_scheduled(
+impl @runtime.RuntimeHook for SimSpyHook with fn on_async_scheduled(
   _self,
   _ctx,
   _comp_id,
@@ -2237,25 +2239,19 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   //    plus simulation rollback zero-residue / zero-hook verification & twin equivalence!
   // =========================================================================
   sm_reset_driver_tables(driver)
-  let build_chain_schema = fn(
-    add_extra_table : Bool,
-  ) -> @core.Schema raise {
+  let build_chain_schema = fn(add_extra_table : Bool) -> @core.Schema raise {
     let order = @core.Entity::new("Order", properties=[
       @core.Property::string("code"),
       @core.Property::int("amount"),
     ])
     let bonus = @core.Entity::new(
       "Bonus",
-      properties=[
-        @core.Property::string("tag"),
-        @core.Property::int("pts"),
-      ],
+      properties=[@core.Property::string("tag"), @core.Property::int("pts")],
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="Order",
-            attribute_query=["code", "amount"],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="Order", attribute_query=[
+            "code", "amount",
+          ]),
           callback_name: "order_to_bonus",
           async_config: None,
         }),
@@ -2264,17 +2260,19 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     let high_bonus = @core.Entity::filtered(
       "HighBonus",
       base_entity="Bonus",
-      match_exp=@core.BoolExp::atom("pts", @core.MatchOp::Gte(Json::number(50.0))),
+      match_exp=@core.BoolExp::atom(
+        "pts",
+        @core.MatchOp::Gte(Json::number(50.0)),
+      ),
     )
     let vip_reward = @core.Entity::new(
       "VipReward",
       properties=[@core.Property::string("label")],
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="HighBonus",
-            attribute_query=["tag", "pts"],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="HighBonus", attribute_query=[
+            "tag", "pts",
+          ]),
           callback_name: "high_bonus_to_vip",
           async_config: None,
         }),
@@ -2323,12 +2321,13 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   })
 
   let engine_ch_v1 = @migration.MigrationEngine::new(
-    function_versions=Map([
-      ("entity:Bonus", "v1"),
-      ("entity:VipReward", "v1"),
-    ]),
+    function_versions=Map([("entity:Bonus", "v1"), ("entity:VipReward", "v1")]),
   )
-  let c_ch1 = @runtime.Controller::new(build_chain_schema(false), driver, clock~)
+  let c_ch1 = @runtime.Controller::new(
+    build_chain_schema(false),
+    driver,
+    clock~,
+  )
   @computations.register_builtin_computations_on_controller(
     c_ch1,
     callbacks=Some(cbs_ch_v1),
@@ -2407,17 +2406,14 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ]
   })
   let engine_ch_v2 = @migration.MigrationEngine::new(
-    function_versions=Map([
-      ("entity:Bonus", "v2"),
-      ("entity:VipReward", "v1"),
-    ]),
+    function_versions=Map([("entity:Bonus", "v2"), ("entity:VipReward", "v1")]),
   )
   let c_ch2 = @runtime.Controller::new(build_chain_schema(true), driver, clock~)
   @computations.register_builtin_computations_on_controller(
     c_ch2,
     callbacks=Some(cbs_ch_v2),
   )
-  let spy_hook : SimSpyHook = { before_commit_calls: 0, after_commit_calls: 0 }
+  let spy_hook : SimSpyHook = { before_commit_calls: 0, after_commit_calls: 0, }
   c_ch2.register_hook(spy_hook)
 
   let diff_ch = engine_ch_v2.generate_migration_diff(c_ch2)
@@ -2556,12 +2552,12 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   twin_bonus_pairs.sort()
   assert_eq(mig_bonus_pairs, twin_bonus_pairs)
   assert_eq(
-    c_ch2.find_records("VipReward").map(fn(r) {
-      r.get("label").bind(@driver.SqlValue::as_text).unwrap_or("")
-    }),
-    twin_ch.find_records("VipReward").map(fn(r) {
-      r.get("label").bind(@driver.SqlValue::as_text).unwrap_or("")
-    }),
+    c_ch2
+    .find_records("VipReward")
+    .map(fn(r) { r.get("label").bind(@driver.SqlValue::as_text).unwrap_or("") }),
+    twin_ch
+    .find_records("VipReward")
+    .map(fn(r) { r.get("label").bind(@driver.SqlValue::as_text).unwrap_or("") }),
   )
   assert_eq(
     c_ch2.get_global_value("vipRewardCount"),
@@ -2626,7 +2622,10 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let engine = @migration.MigrationEngine::new()
   let c_r1 = @runtime.Controller::new(s_rel_v1, driver, clock~)
   @computations.register_builtin_computations_on_controller(c_r1)
-  let _ = engine.setup(c_r1, options=@migration.SetupMigrationOptions::install())
+  let _ = engine.setup(
+    c_r1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
 
   let p_arch = c_r1.create_fact(
     "Project",
@@ -2696,10 +2695,9 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
       nullable=true,
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="Project",
-            attribute_query=["state"],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="Project", attribute_query=[
+            "state",
+          ]),
           callback_name: "proj_is_archived",
           async_config: None,
         }),
@@ -2720,10 +2718,9 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
         nullable=true,
         computation=Some(
           @core.ComputationSpec::Transform({
-            track: @core.TransformTrack::DataTrack(
-              record_name="Membership",
-              attribute_query=["expired"],
-            ),
+            track: @core.TransformTrack::DataTrack(record_name="Membership", attribute_query=[
+              "expired",
+            ]),
             callback_name: "mem_is_expired",
             async_config: None,
           }),
@@ -2831,7 +2828,10 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     clock~,
   )
   @computations.register_builtin_computations_on_controller(c_m1)
-  let _ = engine.setup(c_m1, options=@migration.SetupMigrationOptions::install())
+  let _ = engine.setup(
+    c_m1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
   for lbl in ["keep-1", "gone-1", "keep-2", "gone-2"] {
     let _ = c_m1.create_fact(
       "MirrorSrc",
@@ -2849,10 +2849,9 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
         nullable=true,
         computation=Some(
           @core.ComputationSpec::Transform({
-            track: @core.TransformTrack::DataTrack(
-              record_name="Mirror",
-              attribute_query=["label"],
-            ),
+            track: @core.TransformTrack::DataTrack(record_name="Mirror", attribute_query=[
+              "label",
+            ]),
             callback_name: "mirror_is_gone",
             async_config: None,
           }),
@@ -2861,10 +2860,9 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ],
     computation=Some(
       @core.ComputationSpec::Transform({
-        track: @core.TransformTrack::DataTrack(
-          record_name="MirrorSrc",
-          attribute_query=["label"],
-        ),
+        track: @core.TransformTrack::DataTrack(record_name="MirrorSrc", attribute_query=[
+          "label",
+        ]),
         callback_name: "src_to_mirror",
         async_config: None,
       }),
@@ -2951,10 +2949,9 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
       nullable=true,
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="MirrorSrc",
-            attribute_query=["label"],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="MirrorSrc", attribute_query=[
+            "label",
+          ]),
           callback_name: "mirror_is_gone",
           async_config: None,
         }),
@@ -3067,7 +3064,10 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     clock~,
   )
   @computations.register_builtin_computations_on_controller(c_g1)
-  let _ = engine.setup(c_g1, options=@migration.SetupMigrationOptions::install())
+  let _ = engine.setup(
+    c_g1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
   let ga = c_g1.create_fact(
     "GuardHost",
     Map([("name", @driver.SqlValue::Text("stored-a"))]),
@@ -3404,7 +3404,10 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     clock~,
   )
   @computations.register_builtin_computations_on_controller(c_tk1)
-  let _ = engine.setup(c_tk1, options=@migration.SetupMigrationOptions::install())
+  let _ = engine.setup(
+    c_tk1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
   let s1 = c_tk1.create_fact(
     "TkSrc",
     Map([("code", @driver.SqlValue::Text("A"))]),
@@ -3440,10 +3443,9 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     properties=[@core.Property::string("label")],
     computation=Some(
       @core.ComputationSpec::Transform({
-        track: @core.TransformTrack::DataTrack(
-          record_name="TkSrc",
-          attribute_query=["code"],
-        ),
+        track: @core.TransformTrack::DataTrack(record_name="TkSrc", attribute_query=[
+          "code",
+        ]),
         callback_name: "tk_build_sum",
         async_config: None,
       }),
@@ -3458,10 +3460,9 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     cardinality=@core.Cardinality::ManyToMany,
     computation=Some(
       @core.ComputationSpec::Transform({
-        track: @core.TransformTrack::DataTrack(
-          record_name="TkSrc",
-          attribute_query=["code"],
-        ),
+        track: @core.TransformTrack::DataTrack(record_name="TkSrc", attribute_query=[
+          "code",
+        ]),
         callback_name: "tk_build_link",
         async_config: None,
       }),
@@ -3478,7 +3479,12 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   })
   cbs_tk2.register_transform_data("tk_build_link", fn(_ctx, rec) {
     let sid = rec.id().unwrap_or("")
-    [@computations.TransformRowOutput::relation(source_id=sid, target_id=tg1_id)]
+    [
+      @computations.TransformRowOutput::relation(
+        source_id=sid,
+        target_id=tg1_id,
+      ),
+    ]
   })
   let c_tk2 = @runtime.Controller::new(
     @core.Schema::new(entities=[tk_src, tk_ent_v2, tk_tag], relations=[
@@ -3543,7 +3549,9 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     let _ = engine.migrate(
       c_tk2,
       options=@migration.MigrationOptions::new(
-        approved_diff=Some(@migration.approve_migration_diff(diff_tk, bad_tk_decs)),
+        approved_diff=Some(
+          @migration.approve_migration_diff(diff_tk, bad_tk_decs),
+        ),
       ),
     )
   } catch {
@@ -3580,6 +3588,8 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   // Cycle 8 regression suite for DEF-C7-01
   run_c2_e4_def_c7_01_regressions(driver)
+  // Cycle 10 structural regression suite for DEF-C8-02
+  run_c2_e4_def_c8_02_regressions(driver)
 }
 
 ///|
@@ -3604,10 +3614,9 @@ async fn run_c2_e4_def_c7_01_regressions(
       properties=[@core.Property::string("code")],
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="RelSrc",
-            attribute_query=["code"],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="RelSrc", attribute_query=[
+            "code",
+          ]),
           callback_name: cb_name,
           async_config: None,
         }),
@@ -3619,7 +3628,10 @@ async fn run_c2_e4_def_c7_01_regressions(
     let active_child = @core.Entity::filtered(
       "ActiveRelChild",
       base_entity="RelChild",
-      match_exp=@core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+      match_exp=@core.BoolExp::atom(
+        "active",
+        @core.MatchOp::Eq(Json::boolean(true)),
+      ),
     )
     let pc_rel = @core.Relation::new(
       name=Some("RelParentChild"),
@@ -3767,10 +3779,9 @@ async fn run_c2_e4_def_c7_01_regressions(
           nullable=true,
           computation=Some(
             @core.ComputationSpec::Transform({
-              track: @core.TransformTrack::DataTrack(
-                record_name="HdParent",
-                attribute_query=["code"],
-              ),
+              track: @core.TransformTrack::DataTrack(record_name="HdParent", attribute_query=[
+                "code",
+              ]),
               callback_name: "drop_parent_del",
               async_config: None,
             }),
@@ -3785,7 +3796,10 @@ async fn run_c2_e4_def_c7_01_regressions(
     let active_child = @core.Entity::filtered(
       "ActiveHdChild",
       base_entity="HdChild",
-      match_exp=@core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+      match_exp=@core.BoolExp::atom(
+        "active",
+        @core.MatchOp::Eq(Json::boolean(true)),
+      ),
     )
     let rel = @core.Relation::new(
       name=Some("HdParentChild"),
@@ -3928,10 +3942,9 @@ async fn run_c2_e4_def_c7_01_regressions(
       properties=[@core.Property::string("tag")],
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="Child1d",
-            attribute_query=["tag"],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="Child1d", attribute_query=[
+            "tag",
+          ]),
           callback_name: "mirror_child_1d",
           async_config: None,
         }),
@@ -3945,10 +3958,9 @@ async fn run_c2_e4_def_c7_01_regressions(
       properties=[@core.Property::string("code")],
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="Root1d",
-            attribute_query=["code"],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="Root1d", attribute_query=[
+            "code",
+          ]),
           callback_name: "root_to_mid_1d",
           async_config: None,
         }),
@@ -3960,10 +3972,9 @@ async fn run_c2_e4_def_c7_01_regressions(
       properties=[@core.Property::string("code")],
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="Mid1d",
-            attribute_query=["code"],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="Mid1d", attribute_query=[
+            "code",
+          ]),
           callback_name: parent_cb,
           async_config: None,
         }),
@@ -4189,6 +4200,1467 @@ async fn run_c2_e4_def_c7_01_regressions(
     c_1d_v2.get_global_value("aMirror1dCount"),
   )
   @driver.DatabaseDriver::close(twin_drv)
+}
+
+///|
+async fn run_c2_e3_def_c8_01_regressions(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let clock = @runtime.ManualClock::new(initial_ms=1700000400000L)
+  let engine = @migration.MigrationEngine::new()
+
+  let make_del_sm_callbacks = fn() -> @computations.ComputationCallbacks {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_state_value("val_false", fn(_p, _e) {
+      @driver.SqlValue::Bool(false)
+    })
+    cbs.register_state_value("val_true", fn(_p, _e) {
+      @driver.SqlValue::Bool(true)
+    })
+    cbs
+  }
+  let sv_handlers : Map[String, @computations.StateValueFn] = Map([
+    ("val_false", fn(_p, _e) { @driver.SqlValue::Bool(false) }),
+    ("val_true", fn(_p, _e) { @driver.SqlValue::Bool(true) }),
+  ])
+
+  // =========================================================================
+  // DEF-C8-01(a) Probe D: Entity `_isDeleted_` `StateOnly + StateGraphMapping`
+  //   - Mapping removed state to a deleting state (`purged` -> Bool(true))
+  //     WITHOUT DestructiveScope MUST fail fast with DestructiveComputedOutput
+  //     and roll back the SERIALIZABLE transaction (zero silent row loss).
+  //   - Mapping removed state to a non-deleting state (`active` -> Bool(false))
+  //     WITHOUT DestructiveScope MUST succeed with 0 deletions & no superfluous
+  //     DestructiveScope requirement (`REQ-06`).
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let build_probe_d_schema = fn(include_legacy : Bool) -> @core.Schema raise {
+    let nodes : Array[@core.StateNodeSpec] = [
+      @core.StateNodeSpec::new("active", compute_value_name=Some("val_false")),
+      @core.StateNodeSpec::new("purged", compute_value_name=Some("val_true")),
+    ]
+    let transfers : Array[@core.StateTransferSpec] = [
+      @core.StateTransferSpec::new(
+        current="active",
+        next="purged",
+        trigger_record="DocCmd",
+        trigger_mutation=@core.MutationEventKind::Create,
+        trigger_match=Some(
+          @core.BoolExp::atom(
+            "action",
+            @core.MatchOp::Eq(Json::string("purge")),
+          ),
+        ),
+        target_id_path="record.doc_id",
+      ),
+    ]
+    if include_legacy {
+      nodes.push(
+        @core.StateNodeSpec::new(
+          "legacy_hold",
+          compute_value_name=Some("val_false"),
+        ),
+      )
+      transfers.push(
+        @core.StateTransferSpec::new(
+          current="active",
+          next="legacy_hold",
+          trigger_record="DocCmd",
+          trigger_mutation=@core.MutationEventKind::Create,
+          trigger_match=Some(
+            @core.BoolExp::atom(
+              "action",
+              @core.MatchOp::Eq(Json::string("hold")),
+            ),
+          ),
+          target_id_path="record.doc_id",
+        ),
+      )
+    }
+    let doc_ent = @core.Entity::new("SmDoc", properties=[
+      @core.Property::string("title"),
+      @core.Property::boolean(
+        @core.hard_deletion_property_name,
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::StateMachine(
+            @core.StateMachineSpec::new(
+              states=nodes,
+              transfers~,
+              initial_state="active",
+            ),
+          ),
+        ),
+      ),
+    ])
+    let cmd_ent = @core.Entity::new("DocCmd", properties=[
+      @core.Property::string("doc_id"),
+      @core.Property::string("action"),
+    ])
+    @core.Schema::new(entities=[doc_ent, cmd_ent])
+  }
+
+  let s_d1 = build_probe_d_schema(true)
+  let c_d1 = @runtime.Controller::new(s_d1, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_d1,
+    callbacks=Some(make_del_sm_callbacks()),
+  )
+  let _ = engine.setup(
+    c_d1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let doc1 = c_d1.create_fact(
+    "SmDoc",
+    Map([("title", @driver.SqlValue::Text("doc-1"))]),
+  )
+  let doc1_id = doc1.id().unwrap_or("")
+  let doc2 = c_d1.create_fact(
+    "SmDoc",
+    Map([("title", @driver.SqlValue::Text("doc-2"))]),
+  )
+  let doc2_id = doc2.id().unwrap_or("")
+  let _ = c_d1.create_fact(
+    "DocCmd",
+    Map([
+      ("doc_id", @driver.SqlValue::Text(doc1_id)),
+      ("action", @driver.SqlValue::Text("hold")),
+    ]),
+  )
+  assert_eq(c_d1.find_records("SmDoc").length(), 2)
+  assert_eq(
+    read_sm_persisted_state(
+      c_d1,
+      "SmDoc." + @core.hard_deletion_property_name,
+      Some(doc1_id),
+    ),
+    Some("legacy_hold"),
+  )
+  let hash_d1 = @migration.load_migration_manifest(driver).unwrap().model_hash
+
+  let s_d2 = build_probe_d_schema(false)
+  let c_d2 = @runtime.Controller::new(s_d2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_d2,
+    callbacks=Some(make_del_sm_callbacks()),
+  )
+  let diff_d = engine.generate_migration_diff(c_d2)
+  let del_ctx = "SmDoc." + @core.hard_deletion_property_name
+  // Approve StateOnly + StateGraphMapping("legacy_hold" -> Some("purged")) WITHOUT DestructiveScope
+  let decs_d_purge = sm_test_build_decisions(
+    diff_d,
+    comp_overrides=Map([
+      (del_ctx, @migration.ComputationDecisionKind::StateOnly),
+    ]),
+    state_mappings=Map([(del_ctx, Map([("legacy_hold", Some("purged"))]))]),
+  )
+  let appr_d_purge = @migration.approve_migration_diff(diff_d, decs_d_purge)
+  let mut rejected_d_purge = false
+  try {
+    let _ = engine.migrate(
+      c_d2,
+      options=@migration.MigrationOptions::new(
+        approved_diff=Some(appr_d_purge),
+        handlers=@migration.MigrationHandlers::new(state_values=sv_handlers),
+      ),
+    )
+  } catch {
+    @migration.MigrationError::DestructiveComputedOutput(data_context~, ..) => {
+      assert_eq(data_context, del_ctx)
+      rejected_d_purge = true
+    }
+    other =>
+      fail(
+        "Probe D expected DestructiveComputedOutput, got: " + other.message(),
+      )
+  }
+  assert_true(rejected_d_purge)
+  // Full rollback: zero rows lost & manifest unchanged!
+  assert_eq(c_d1.find_records("SmDoc").length(), 2)
+  assert_eq(
+    @migration.load_migration_manifest(driver).unwrap().model_hash,
+    hash_d1,
+  )
+
+  // Non-deleting StateOnly + StateGraphMapping("legacy_hold" -> Some("active")):
+  // MUST succeed with ZERO DestructiveScope decision and keep both rows intact.
+  let decs_d_safe = sm_test_build_decisions(
+    diff_d,
+    comp_overrides=Map([
+      (del_ctx, @migration.ComputationDecisionKind::StateOnly),
+    ]),
+    state_mappings=Map([(del_ctx, Map([("legacy_hold", Some("active"))]))]),
+  )
+  let appr_d_safe = @migration.approve_migration_diff(diff_d, decs_d_safe)
+  let _ = engine.migrate(
+    c_d2,
+    options=@migration.MigrationOptions::new(
+      approved_diff=Some(appr_d_safe),
+      handlers=@migration.MigrationHandlers::new(state_values=sv_handlers),
+    ),
+  )
+  assert_eq(c_d2.find_records("SmDoc").length(), 2)
+  assert_eq(
+    read_sm_persisted_state(c_d2, del_ctx, Some(doc1_id)),
+    Some("active"),
+  )
+  assert_eq(
+    read_sm_persisted_state(c_d2, del_ctx, Some(doc2_id)),
+    Some("active"),
+  )
+
+  // =========================================================================
+  // DEF-C8-01(b) Probe D2: Entity `_isDeleted_` `Changed + StateGraphMapping + EventRebuildHandler`
+  //   - When `item.rebuild_output == true`, `apply_state_graph_mapping_in_tx` MUST ONLY
+  //     migrate persisted `__axiom_sm__` state and NEVER pre-delete rows before
+  //     `EventRebuildHandler` runs.
+  //   - (1) Approved DestructiveScope(ids=[]) + handler returning Bool(false) for all rows:
+  //         handler sees BOTH rows (with remapped persisted_state="purged" on doc1) and
+  //         migration commits with remaining SmDoc == 2!
+  //   - (2) Approved DestructiveScope(ids=[]) + handler returning Bool(true) on "purged":
+  //         MUST fail fast with DestructiveComputedOutput and roll back (remaining == 2)!
+  //   - (3) Approved DestructiveScope(ids=[doc1_id]) + handler returning Bool(true) on "purged":
+  //         deletes ONLY doc1 and commits cleanly (remaining == 1)!
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let s_d2_v1 = build_probe_d_schema(true)
+  let c_d2_v1 = @runtime.Controller::new(s_d2_v1, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_d2_v1,
+    callbacks=Some(make_del_sm_callbacks()),
+  )
+  let _ = engine.setup(
+    c_d2_v1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let d2_r1 = c_d2_v1.create_fact(
+    "SmDoc",
+    Map([("title", @driver.SqlValue::Text("d2-hold"))]),
+  )
+  let d2_r1_id = d2_r1.id().unwrap_or("")
+  let d2_r2 = c_d2_v1.create_fact(
+    "SmDoc",
+    Map([("title", @driver.SqlValue::Text("d2-active"))]),
+  )
+  let d2_r2_id = d2_r2.id().unwrap_or("")
+  let _ = c_d2_v1.create_fact(
+    "DocCmd",
+    Map([
+      ("doc_id", @driver.SqlValue::Text(d2_r1_id)),
+      ("action", @driver.SqlValue::Text("hold")),
+    ]),
+  )
+
+  let s_d2_v2 = build_probe_d_schema(false)
+  let c_d2_v2 = @runtime.Controller::new(s_d2_v2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_d2_v2,
+    callbacks=Some(make_del_sm_callbacks()),
+  )
+  let diff_d2 = engine.generate_migration_diff(c_d2_v2)
+
+  // (D2-2 first, so DB stays at v1 via rollback): approved ids=[] but handler returns Bool(true) for "purged"
+  let base_d2_decs = sm_test_build_decisions(
+    diff_d2,
+    event_handler_ref="d2_handler",
+    comp_overrides=Map([(del_ctx, @migration.ComputationDecisionKind::Changed)]),
+    state_mappings=Map([(del_ctx, Map([("legacy_hold", Some("purged"))]))]),
+  )
+  let decs_d2_empty_scope = base_d2_decs.map(fn(d) {
+    match d {
+      @migration.MigrationDecision::DestructiveScope(
+        data_context~,
+        record_name~,
+        reason~,
+        ..
+      ) =>
+        @migration.MigrationDecision::DestructiveScope(
+          data_context~,
+          record_name~,
+          ids=[],
+          reason~,
+        )
+      other => other
+    }
+  })
+  let appr_d2_empty = @migration.approve_migration_diff(
+    diff_d2, decs_d2_empty_scope,
+  )
+  let mut rejected_d2_unapproved = false
+  try {
+    let _ = engine.migrate(
+      c_d2_v2,
+      options=@migration.MigrationOptions::new(
+        approved_diff=Some(appr_d2_empty),
+        handlers=@migration.MigrationHandlers::new(
+          event_rebuild=Map([
+            (
+              "d2_handler",
+              fn(hctx) {
+                let _ = hctx.controller.now_ms()
+                Some(
+                  @driver.SqlValue::Bool(hctx.persisted_state == Some("purged")),
+                )
+              },
+            ),
+          ]),
+          state_values=sv_handlers,
+        ),
+      ),
+    )
+  } catch {
+    @migration.MigrationError::DestructiveComputedOutput(
+      data_context~,
+      unexpected_ids~,
+      missing_ids~,
+      ..
+    ) => {
+      assert_eq(data_context, del_ctx)
+      assert_true(
+        unexpected_ids.contains(d2_r1_id) || missing_ids.contains(d2_r1_id),
+      )
+      rejected_d2_unapproved = true
+    }
+    other =>
+      fail(
+        "Probe D2 unapproved delete expected DestructiveComputedOutput, got: " +
+        other.message(),
+      )
+  }
+  assert_true(rejected_d2_unapproved)
+  assert_eq(c_d2_v1.find_records("SmDoc").length(), 2)
+
+  // (D2-1): approved ids=[] AND handler returns Bool(false) for every row!
+  let observed_d2 : Array[String] = []
+  let _ = engine.migrate(
+    c_d2_v2,
+    options=@migration.MigrationOptions::new(
+      approved_diff=Some(appr_d2_empty),
+      handlers=@migration.MigrationHandlers::new(
+        event_rebuild=Map([
+          (
+            "d2_handler",
+            fn(hctx) {
+              let _ = hctx.controller.now_ms()
+              let rid = match hctx.record {
+                Some(r) => r.id().unwrap_or("")
+                None => ""
+              }
+              let pst = hctx.persisted_state.unwrap_or("none")
+              let entry = rid + ":" + pst
+              if !observed_d2.contains(entry) {
+                observed_d2.push(entry)
+              }
+              Some(@driver.SqlValue::Bool(false))
+            },
+          ),
+        ]),
+        state_values=sv_handlers,
+      ),
+    ),
+  )
+  assert_eq(c_d2_v2.find_records("SmDoc").length(), 2)
+  assert_true(observed_d2.contains(d2_r1_id + ":purged"))
+  assert_true(observed_d2.contains(d2_r2_id + ":active"))
+
+  // (D2-3): Fresh v1 -> v2 with approved DestructiveScope(ids=[r1]) and handler deleting "purged"
+  sm_reset_driver_tables(driver)
+  let c_d2b_v1 = @runtime.Controller::new(s_d2_v1, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_d2b_v1,
+    callbacks=Some(make_del_sm_callbacks()),
+  )
+  let _ = engine.setup(
+    c_d2b_v1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let b_r1 = c_d2b_v1.create_fact(
+    "SmDoc",
+    Map([("title", @driver.SqlValue::Text("b-hold"))]),
+  )
+  let b_r1_id = b_r1.id().unwrap_or("")
+  let b_r2 = c_d2b_v1.create_fact(
+    "SmDoc",
+    Map([("title", @driver.SqlValue::Text("b-active"))]),
+  )
+  let b_r2_id = b_r2.id().unwrap_or("")
+  let _ = c_d2b_v1.create_fact(
+    "DocCmd",
+    Map([
+      ("doc_id", @driver.SqlValue::Text(b_r1_id)),
+      ("action", @driver.SqlValue::Text("hold")),
+    ]),
+  )
+  let c_d2b_v2 = @runtime.Controller::new(s_d2_v2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_d2b_v2,
+    callbacks=Some(make_del_sm_callbacks()),
+  )
+  let diff_d2b = engine.generate_migration_diff(c_d2b_v2)
+  let decs_d2b = sm_test_build_decisions(
+    diff_d2b,
+    event_handler_ref="d2_del_purged",
+    comp_overrides=Map([(del_ctx, @migration.ComputationDecisionKind::Changed)]),
+    state_mappings=Map([(del_ctx, Map([("legacy_hold", Some("purged"))]))]),
+  ).map(fn(d) {
+    match d {
+      @migration.MigrationDecision::DestructiveScope(
+        data_context~,
+        record_name~,
+        reason~,
+        ..
+      ) =>
+        @migration.MigrationDecision::DestructiveScope(
+          data_context~,
+          record_name~,
+          ids=[b_r1_id],
+          reason~,
+        )
+      other => other
+    }
+  })
+  let appr_d2b = @migration.approve_migration_diff(diff_d2b, decs_d2b)
+  let _ = engine.migrate(
+    c_d2b_v2,
+    options=@migration.MigrationOptions::new(
+      approved_diff=Some(appr_d2b),
+      handlers=@migration.MigrationHandlers::new(
+        event_rebuild=Map([
+          (
+            "d2_del_purged",
+            fn(hctx) {
+              let _ = hctx.controller.now_ms()
+              Some(
+                @driver.SqlValue::Bool(hctx.persisted_state == Some("purged")),
+              )
+            },
+          ),
+        ]),
+        state_values=sv_handlers,
+      ),
+    ),
+  )
+  let rem_b = c_d2b_v2.find_records("SmDoc")
+  assert_eq(rem_b.length(), 1)
+  assert_eq(rem_b[0].id(), Some(b_r2_id))
+
+  // =========================================================================
+  // DEF-C8-01(c) Unlisted Structural Variant: Relation-host `_isDeleted_`
+  //   `StateMachine + StateGraphMapping` (JoinTable `SmTeamLink._isDeleted_`)
+  //   + downstream `SmTeam.linkCount = Count(property_name="members")`!
+  //   Verifies BOTH `StateOnly` unapproved-delete rejection AND `Changed`
+  //   EventRebuildHandler ownership + downstream Count convergence!
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let build_rel_del_sm_schema = fn(
+    include_legacy : Bool,
+  ) -> @core.Schema raise {
+    let nodes : Array[@core.StateNodeSpec] = [
+      @core.StateNodeSpec::new("active", compute_value_name=Some("val_false")),
+      @core.StateNodeSpec::new("revoked", compute_value_name=Some("val_true")),
+    ]
+    let transfers : Array[@core.StateTransferSpec] = [
+      @core.StateTransferSpec::new(
+        current="active",
+        next="revoked",
+        trigger_record="LinkCmd",
+        trigger_mutation=@core.MutationEventKind::Create,
+        trigger_match=Some(
+          @core.BoolExp::atom(
+            "action",
+            @core.MatchOp::Eq(Json::string("revoke")),
+          ),
+        ),
+        target_id_path="record.link_id",
+      ),
+    ]
+    if include_legacy {
+      nodes.push(
+        @core.StateNodeSpec::new(
+          "legacy_suspended",
+          compute_value_name=Some("val_false"),
+        ),
+      )
+      transfers.push(
+        @core.StateTransferSpec::new(
+          current="active",
+          next="legacy_suspended",
+          trigger_record="LinkCmd",
+          trigger_mutation=@core.MutationEventKind::Create,
+          trigger_match=Some(
+            @core.BoolExp::atom(
+              "action",
+              @core.MatchOp::Eq(Json::string("suspend")),
+            ),
+          ),
+          target_id_path="record.link_id",
+        ),
+      )
+    }
+    let team_ent = @core.Entity::new("SmTeam", properties=[
+      @core.Property::string("name"),
+      @core.Property::int(
+        "linkCount",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::Count({
+            record_name: "SmTeam",
+            property_name: Some("members"),
+            attribute_query: [],
+            match_exp: None,
+            callback_name: None,
+          }),
+        ),
+      ),
+    ])
+    let user_ent = @core.Entity::new("SmUser", properties=[
+      @core.Property::string("name"),
+    ])
+    let link_cmd = @core.Entity::new("LinkCmd", properties=[
+      @core.Property::string("link_id"),
+      @core.Property::string("action"),
+    ])
+    let team_link = @core.Relation::new(
+      name=Some("SmTeamLink"),
+      source="SmTeam",
+      source_property="members",
+      target="SmUser",
+      target_property="teams",
+      cardinality=@core.Cardinality::ManyToMany,
+      properties=[
+        @core.Property::boolean(
+          @core.hard_deletion_property_name,
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::StateMachine(
+              @core.StateMachineSpec::new(
+                states=nodes,
+                transfers~,
+                initial_state="active",
+              ),
+            ),
+          ),
+        ),
+      ],
+    )
+    @core.Schema::new(entities=[team_ent, user_ent, link_cmd], relations=[
+      team_link,
+    ])
+  }
+
+  let s_rd1 = build_rel_del_sm_schema(true)
+  let c_rd1 = @runtime.Controller::new(s_rd1, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_rd1,
+    callbacks=Some(make_del_sm_callbacks()),
+  )
+  let _ = engine.setup(
+    c_rd1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let tm = c_rd1.create_fact(
+    "SmTeam",
+    Map([("name", @driver.SqlValue::Text("core"))]),
+  )
+  let tm_id = tm.id().unwrap_or("")
+  let u1 = c_rd1.create_fact(
+    "SmUser",
+    Map([("name", @driver.SqlValue::Text("alice"))]),
+  )
+  let u2 = c_rd1.create_fact(
+    "SmUser",
+    Map([("name", @driver.SqlValue::Text("bob"))]),
+  )
+  let lnk1 = c_rd1.create_relation("SmTeamLink", tm_id, u1.id().unwrap_or(""))
+  let lnk1_id = lnk1.id().unwrap_or("")
+  let lnk2 = c_rd1.create_relation("SmTeamLink", tm_id, u2.id().unwrap_or(""))
+  let lnk2_id = lnk2.id().unwrap_or("")
+  let _ = c_rd1.create_fact(
+    "LinkCmd",
+    Map([
+      ("link_id", @driver.SqlValue::Text(lnk1_id)),
+      ("action", @driver.SqlValue::Text("suspend")),
+    ]),
+  )
+  assert_eq(c_rd1.find_relations("SmTeamLink").length(), 2)
+  assert_eq(
+    c_rd1
+    .find_one(
+      "SmTeam",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tm_id)),
+    )
+    .unwrap()
+    .get("linkCount"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+
+  let s_rd2 = build_rel_del_sm_schema(false)
+  let c_rd2 = @runtime.Controller::new(s_rd2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_rd2,
+    callbacks=Some(make_del_sm_callbacks()),
+  )
+  let diff_rd = engine.generate_migration_diff(c_rd2)
+  let rel_del_ctx = "SmTeamLink." + @core.hard_deletion_property_name
+
+  // (c1) StateOnly + mapping to revoked (Bool(true)) without DestructiveScope MUST fail & roll back!
+  let decs_rd_so = sm_test_build_decisions(
+    diff_rd,
+    comp_overrides=Map([
+      (rel_del_ctx, @migration.ComputationDecisionKind::StateOnly),
+    ]),
+    state_mappings=Map([
+      (rel_del_ctx, Map([("legacy_suspended", Some("revoked"))])),
+    ]),
+  )
+  let appr_rd_so = @migration.approve_migration_diff(diff_rd, decs_rd_so)
+  let mut rejected_rd_so = false
+  try {
+    let _ = engine.migrate(
+      c_rd2,
+      options=@migration.MigrationOptions::new(
+        approved_diff=Some(appr_rd_so),
+        handlers=@migration.MigrationHandlers::new(state_values=sv_handlers),
+      ),
+    )
+  } catch {
+    @migration.MigrationError::DestructiveComputedOutput(data_context~, ..) => {
+      assert_eq(data_context, rel_del_ctx)
+      rejected_rd_so = true
+    }
+    other =>
+      fail(
+        "Relation _isDeleted_ StateOnly expected DestructiveComputedOutput, got: " +
+        other.message(),
+      )
+  }
+  assert_true(rejected_rd_so)
+  assert_eq(c_rd1.find_relations("SmTeamLink").length(), 2)
+
+  // (c2) Changed + mapping to revoked + EventRebuildHandler returning Bool(true) on revoked
+  //      with approved DestructiveScope(ids=[lnk1_id]): deletes lnk1 AND converges SmTeam.linkCount -> 1!
+  let decs_rd_ch = sm_test_build_decisions(
+    diff_rd,
+    event_handler_ref="rel_del_revoked",
+    comp_overrides=Map([
+      (rel_del_ctx, @migration.ComputationDecisionKind::Changed),
+    ]),
+    state_mappings=Map([
+      (rel_del_ctx, Map([("legacy_suspended", Some("revoked"))])),
+    ]),
+  ).map(fn(d) {
+    match d {
+      @migration.MigrationDecision::DestructiveScope(
+        data_context~,
+        record_name~,
+        reason~,
+        ..
+      ) =>
+        @migration.MigrationDecision::DestructiveScope(
+          data_context~,
+          record_name~,
+          ids=[lnk1_id],
+          reason~,
+        )
+      other => other
+    }
+  })
+  let appr_rd_ch = @migration.approve_migration_diff(diff_rd, decs_rd_ch)
+  let _ = engine.migrate(
+    c_rd2,
+    options=@migration.MigrationOptions::new(
+      approved_diff=Some(appr_rd_ch),
+      handlers=@migration.MigrationHandlers::new(
+        event_rebuild=Map([
+          (
+            "rel_del_revoked",
+            fn(hctx) {
+              let _ = hctx.controller.now_ms()
+              Some(
+                @driver.SqlValue::Bool(hctx.persisted_state == Some("revoked")),
+              )
+            },
+          ),
+        ]),
+        state_values=sv_handlers,
+      ),
+    ),
+  )
+  let rem_links = c_rd2.find_relations("SmTeamLink")
+  assert_eq(rem_links.length(), 1)
+  assert_eq(rem_links[0].id(), Some(lnk2_id))
+  assert_eq(
+    c_rd2
+    .find_one(
+      "SmTeam",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tm_id)),
+    )
+    .unwrap()
+    .get("linkCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+}
+
+///|
+async fn run_c2_e4_def_c8_02_regressions(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let clock = @runtime.ManualClock::new(initial_ms=1700000500000L)
+  let engine = @migration.MigrationEngine::new()
+
+  // =========================================================================
+  // DEF-C8-02(a) Probe E: Cross-property-entity star reliance topology
+  //   - `AOwner` (declared FIRST) has fact `code` + derived `childCount = Count(AOwnerChildE)`.
+  //   - `ZDerivedParent` (declared LAST) is Entity Transform(record_name="AOwner",
+  //     attribute_query=["code"]) (disjoint from `childCount`!) with `is_target_reliance`
+  //     relation to `ChildE`.
+  //   - v2 shrinks `ZDerivedParent`, cascade-deleting 1 `ChildE`.
+  //   - `AOwner.childCount` MUST run AFTER `ZDerivedParent` and converge to 1 (NOT stale 2!),
+  //     matching a fresh-install twin!
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let build_probe_e_schema = fn(cb_name : String) -> @core.Schema raise {
+    let owner_ent = @core.Entity::new("AOwner", properties=[
+      @core.Property::string("code"),
+      @core.Property::int(
+        "childCount",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::Count({
+            record_name: "AOwner",
+            property_name: Some("children"),
+            attribute_query: [],
+            match_exp: None,
+            callback_name: None,
+          }),
+        ),
+      ),
+    ])
+    let child_ent = @core.Entity::new("ChildE", properties=[
+      @core.Property::string("tag"),
+    ])
+    let parent_ent = @core.Entity::new(
+      "ZDerivedParent",
+      properties=[@core.Property::string("code")],
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(record_name="AOwner", attribute_query=[
+            "code",
+          ]),
+          callback_name: cb_name,
+          async_config: None,
+        }),
+      ),
+    )
+    let owner_child_rel = @core.Relation::new(
+      name=Some("AOwnerChildE"),
+      source="AOwner",
+      source_property="children",
+      target="ChildE",
+      target_property="owner",
+      cardinality=@core.Cardinality::OneToMany,
+    )
+    let parent_child_rel = @core.Relation::new(
+      name=Some("ParentChildRel"),
+      source="ZDerivedParent",
+      source_property="reliantChildren",
+      target="ChildE",
+      target_property="derivedParent",
+      cardinality=@core.Cardinality::OneToMany,
+      is_target_reliance=true,
+    )
+    @core.Schema::new(entities=[owner_ent, child_ent, parent_ent], relations=[
+      owner_child_rel, parent_child_rel,
+    ])
+  }
+
+  let make_probe_e_cbs = fn() -> @computations.ComputationCallbacks {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_transform_data("parent_v1", fn(_ctx, rec) {
+      let code = rec.get("code").bind(@driver.SqlValue::as_text).unwrap_or("")
+      [
+        @computations.TransformRowOutput::entity(
+          Map([("code", @driver.SqlValue::Text(code))]),
+        ),
+      ]
+    })
+    cbs.register_transform_data("parent_v2", fn(_ctx, rec) {
+      let code = rec.get("code").bind(@driver.SqlValue::as_text).unwrap_or("")
+      if code == "keep" {
+        [
+          @computations.TransformRowOutput::entity(
+            Map([("code", @driver.SqlValue::Text(code))]),
+          ),
+        ]
+      } else {
+        []
+      }
+    })
+    cbs
+  }
+
+  let s_e1 = build_probe_e_schema("parent_v1")
+  let c_e1 = @runtime.Controller::new(s_e1, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_e1,
+    callbacks=Some(make_probe_e_cbs()),
+  )
+  let _ = engine.setup(
+    c_e1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let own_keep = c_e1.create_fact(
+    "AOwner",
+    Map([("code", @driver.SqlValue::Text("keep"))]),
+  )
+  let own_keep_id = own_keep.id().unwrap_or("")
+  let _ = c_e1.create_fact(
+    "AOwner",
+    Map([("code", @driver.SqlValue::Text("drop"))]),
+  )
+  let zps = c_e1.find_records("ZDerivedParent")
+  assert_eq(zps.length(), 2)
+  let mut zp_keep_id = ""
+  let mut zp_drop_id = ""
+  for zp in zps {
+    match zp.get("code") {
+      Some(@driver.SqlValue::Text("keep")) => zp_keep_id = zp.id().unwrap_or("")
+      Some(@driver.SqlValue::Text("drop")) => zp_drop_id = zp.id().unwrap_or("")
+      _ => ()
+    }
+  }
+  let ch1 = c_e1.create_fact(
+    "ChildE",
+    Map([("tag", @driver.SqlValue::Text("c-keep"))]),
+  )
+  let ch2 = c_e1.create_fact(
+    "ChildE",
+    Map([("tag", @driver.SqlValue::Text("c-drop"))]),
+  )
+  let _ = c_e1.create_relation(
+    "AOwnerChildE",
+    own_keep_id,
+    ch1.id().unwrap_or(""),
+  )
+  let _ = c_e1.create_relation(
+    "AOwnerChildE",
+    own_keep_id,
+    ch2.id().unwrap_or(""),
+  )
+  let _ = c_e1.create_relation(
+    "ParentChildRel",
+    zp_keep_id,
+    ch1.id().unwrap_or(""),
+  )
+  let _ = c_e1.create_relation(
+    "ParentChildRel",
+    zp_drop_id,
+    ch2.id().unwrap_or(""),
+  )
+  assert_eq(
+    c_e1
+    .find_one(
+      "AOwner",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(own_keep_id)),
+    )
+    .unwrap()
+    .get("childCount"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+
+  let s_e2 = build_probe_e_schema("parent_v2")
+  let c_e2 = @runtime.Controller::new(s_e2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_e2,
+    callbacks=Some(make_probe_e_cbs()),
+  )
+  let diff_e = engine.generate_migration_diff(c_e2)
+  let appr_e = @migration.approve_migration_diff(
+    diff_e,
+    sm_test_build_decisions(diff_e),
+  )
+  let _ = engine.migrate(
+    c_e2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr_e)),
+  )
+  assert_eq(c_e2.find_records("ZDerivedParent").length(), 1)
+  assert_eq(c_e2.find_records("ChildE").length(), 1)
+  assert_eq(
+    c_e2
+    .find_one(
+      "AOwner",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(own_keep_id)),
+    )
+    .unwrap()
+    .get("childCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  // Fresh-install twin equivalence for Probe E
+  let twin_e_drv = @driver.SqliteDriver::open_memory()
+  let twin_e = @runtime.Controller::new(s_e2, twin_e_drv, clock~)
+  @computations.register_builtin_computations_on_controller(
+    twin_e,
+    callbacks=Some(make_probe_e_cbs()),
+  )
+  let _ = engine.setup(
+    twin_e,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let t_own = twin_e.create_fact(
+    "AOwner",
+    Map([("code", @driver.SqlValue::Text("keep"))]),
+  )
+  let _ = twin_e.create_fact(
+    "AOwner",
+    Map([("code", @driver.SqlValue::Text("drop"))]),
+  )
+  let t_zps = twin_e.find_records("ZDerivedParent")
+  assert_eq(t_zps.length(), 1)
+  let t_ch = twin_e.create_fact(
+    "ChildE",
+    Map([("tag", @driver.SqlValue::Text("c-keep"))]),
+  )
+  let _ = twin_e.create_relation(
+    "AOwnerChildE",
+    t_own.id().unwrap_or(""),
+    t_ch.id().unwrap_or(""),
+  )
+  let _ = twin_e.create_relation(
+    "ParentChildRel",
+    t_zps[0].id().unwrap_or(""),
+    t_ch.id().unwrap_or(""),
+  )
+  assert_eq(
+    twin_e
+    .find_one(
+      "AOwner",
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(t_own.id().unwrap_or("")),
+      ),
+    )
+    .unwrap()
+    .get("childCount"),
+    c_e2
+    .find_one(
+      "AOwner",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(own_keep_id)),
+    )
+    .unwrap()
+    .get("childCount"),
+  )
+  @driver.DatabaseDriver::close(twin_e_drv)
+
+  // =========================================================================
+  // DEF-C8-02(b) Unlisted Structural Variant: 2-hop star reliance +
+  //   FilteredEntity (`GoldGrandView` filtering on computed `GrandNode2.tier`
+  //   StateMachine `StateOnly + StateGraphMapping`) + disjoint `ZParent2`
+  //   Transform(AOwner2, attribute_query=["code"]) + `AOwner2.goldGrandCount`!
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let build_2hop_star_schema = fn(
+    cb_name : String,
+    include_legacy_tier : Bool,
+  ) -> @core.Schema raise {
+    let tier_nodes : Array[@core.StateNodeSpec] = [
+      @core.StateNodeSpec::new("silver"),
+      @core.StateNodeSpec::new("gold"),
+    ]
+    let tier_transfers : Array[@core.StateTransferSpec] = [
+      @core.StateTransferSpec::new(
+        current="silver",
+        next="gold",
+        trigger_record="TierCmd",
+        trigger_mutation=@core.MutationEventKind::Create,
+        trigger_match=Some(
+          @core.BoolExp::atom(
+            "action",
+            @core.MatchOp::Eq(Json::string("promote")),
+          ),
+        ),
+        target_id_path="record.grand_id",
+      ),
+    ]
+    if include_legacy_tier {
+      tier_nodes.push(@core.StateNodeSpec::new("legacy_vip"))
+      tier_transfers.push(
+        @core.StateTransferSpec::new(
+          current="silver",
+          next="legacy_vip",
+          trigger_record="TierCmd",
+          trigger_mutation=@core.MutationEventKind::Create,
+          trigger_match=Some(
+            @core.BoolExp::atom(
+              "action",
+              @core.MatchOp::Eq(Json::string("vip")),
+            ),
+          ),
+          target_id_path="record.grand_id",
+        ),
+      )
+    }
+    let owner2 = @core.Entity::new("AOwner2", properties=[
+      @core.Property::string("code"),
+      @core.Property::int(
+        "goldGrandCount",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::Count({
+            record_name: "GrandNode2",
+            property_name: Some("grands"),
+            attribute_query: [],
+            match_exp: Some(
+              @core.BoolExp::atom(
+                "tier",
+                @core.MatchOp::Eq(Json::string("gold")),
+              ),
+            ),
+            callback_name: None,
+          }),
+        ),
+      ),
+    ])
+    let mid2 = @core.Entity::new("MidNode2", properties=[
+      @core.Property::string("label"),
+    ])
+    let grand2 = @core.Entity::new("GrandNode2", properties=[
+      @core.Property::string("label"),
+      @core.Property::string(
+        "tier",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::StateMachine(
+            @core.StateMachineSpec::new(
+              states=tier_nodes,
+              transfers=tier_transfers,
+              initial_state="silver",
+            ),
+          ),
+        ),
+      ),
+    ])
+    let gold_view = @core.Entity::filtered(
+      "GoldGrandView",
+      base_entity="GrandNode2",
+      match_exp=@core.BoolExp::atom(
+        "tier",
+        @core.MatchOp::Eq(Json::string("gold")),
+      ),
+    )
+    let tier_cmd = @core.Entity::new("TierCmd", properties=[
+      @core.Property::string("grand_id"),
+      @core.Property::string("action"),
+    ])
+    let parent2 = @core.Entity::new(
+      "ZParent2",
+      properties=[@core.Property::string("code")],
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(record_name="AOwner2", attribute_query=[
+            "code",
+          ]),
+          callback_name: cb_name,
+          async_config: None,
+        }),
+      ),
+    )
+    let owner_grand_rel = @core.Relation::new(
+      name=Some("AOwner2Grand"),
+      source="AOwner2",
+      source_property="grands",
+      target="GrandNode2",
+      target_property="owner",
+      cardinality=@core.Cardinality::OneToMany,
+    )
+    let p_mid_rel = @core.Relation::new(
+      name=Some("ZParent2Mid"),
+      source="ZParent2",
+      source_property="mids",
+      target="MidNode2",
+      target_property="parent",
+      cardinality=@core.Cardinality::OneToMany,
+      is_target_reliance=true,
+    )
+    let mid_grand_rel = @core.Relation::new(
+      name=Some("Mid2Grand"),
+      source="MidNode2",
+      source_property="grands",
+      target="GrandNode2",
+      target_property="mid",
+      cardinality=@core.Cardinality::OneToMany,
+      is_target_reliance=true,
+    )
+    let global_gold_cnt = @core.RealDictionary::new(
+      "aGlobalGoldCount",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "GoldGrandView",
+          property_name: None,
+          attribute_query: [],
+          match_exp: None,
+          callback_name: None,
+        }),
+      ),
+    )
+    @core.Schema::new(
+      entities=[owner2, mid2, grand2, gold_view, tier_cmd, parent2],
+      relations=[owner_grand_rel, p_mid_rel, mid_grand_rel],
+      dictionaries=[global_gold_cnt],
+    )
+  }
+
+  let s_2h1 = build_2hop_star_schema("parent_v1", true)
+  let c_2h1 = @runtime.Controller::new(s_2h1, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_2h1,
+    callbacks=Some(make_probe_e_cbs()),
+  )
+  let _ = engine.setup(
+    c_2h1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let o2_keep = c_2h1.create_fact(
+    "AOwner2",
+    Map([("code", @driver.SqlValue::Text("keep"))]),
+  )
+  let o2_keep_id = o2_keep.id().unwrap_or("")
+  let _ = c_2h1.create_fact(
+    "AOwner2",
+    Map([("code", @driver.SqlValue::Text("drop"))]),
+  )
+  let mut p2_keep_id = ""
+  let mut p2_drop_id = ""
+  for p in c_2h1.find_records("ZParent2") {
+    match p.get("code") {
+      Some(@driver.SqlValue::Text("keep")) => p2_keep_id = p.id().unwrap_or("")
+      Some(@driver.SqlValue::Text("drop")) => p2_drop_id = p.id().unwrap_or("")
+      _ => ()
+    }
+  }
+  let m_keep = c_2h1.create_fact(
+    "MidNode2",
+    Map([("label", @driver.SqlValue::Text("m-keep"))]),
+  )
+  let m_drop = c_2h1.create_fact(
+    "MidNode2",
+    Map([("label", @driver.SqlValue::Text("m-drop"))]),
+  )
+  let _ = c_2h1.create_relation(
+    "ZParent2Mid",
+    p2_keep_id,
+    m_keep.id().unwrap_or(""),
+  )
+  let _ = c_2h1.create_relation(
+    "ZParent2Mid",
+    p2_drop_id,
+    m_drop.id().unwrap_or(""),
+  )
+  // g1 (under keep): silver -> legacy_vip (v2 remaps legacy_vip -> gold!)
+  // g2 (under drop): silver -> gold (v2 2-hop reliance deletes g2!)
+  // g3 (under drop): silver -> gold (v2 2-hop reliance deletes g3!)
+  let g1 = c_2h1.create_fact(
+    "GrandNode2",
+    Map([("label", @driver.SqlValue::Text("g-vip-keep"))]),
+  )
+  let g2 = c_2h1.create_fact(
+    "GrandNode2",
+    Map([("label", @driver.SqlValue::Text("g-gold-drop-1"))]),
+  )
+  let g3 = c_2h1.create_fact(
+    "GrandNode2",
+    Map([("label", @driver.SqlValue::Text("g-gold-drop-2"))]),
+  )
+  let _ = c_2h1.create_relation(
+    "Mid2Grand",
+    m_keep.id().unwrap_or(""),
+    g1.id().unwrap_or(""),
+  )
+  let _ = c_2h1.create_relation(
+    "Mid2Grand",
+    m_drop.id().unwrap_or(""),
+    g2.id().unwrap_or(""),
+  )
+  let _ = c_2h1.create_relation(
+    "Mid2Grand",
+    m_drop.id().unwrap_or(""),
+    g3.id().unwrap_or(""),
+  )
+  let _ = c_2h1.create_relation(
+    "AOwner2Grand",
+    o2_keep_id,
+    g1.id().unwrap_or(""),
+  )
+  let _ = c_2h1.create_relation(
+    "AOwner2Grand",
+    o2_keep_id,
+    g2.id().unwrap_or(""),
+  )
+  let _ = c_2h1.create_relation(
+    "AOwner2Grand",
+    o2_keep_id,
+    g3.id().unwrap_or(""),
+  )
+  let _ = c_2h1.create_fact(
+    "TierCmd",
+    Map([
+      ("grand_id", @driver.SqlValue::Text(g1.id().unwrap_or(""))),
+      ("action", @driver.SqlValue::Text("vip")),
+    ]),
+  )
+  let _ = c_2h1.create_fact(
+    "TierCmd",
+    Map([
+      ("grand_id", @driver.SqlValue::Text(g2.id().unwrap_or(""))),
+      ("action", @driver.SqlValue::Text("promote")),
+    ]),
+  )
+  let _ = c_2h1.create_fact(
+    "TierCmd",
+    Map([
+      ("grand_id", @driver.SqlValue::Text(g3.id().unwrap_or(""))),
+      ("action", @driver.SqlValue::Text("promote")),
+    ]),
+  )
+  // Before v2: g1 is legacy_vip, g2 & g3 are gold => goldGrandCount=2, aGlobalGoldCount=2
+  assert_eq(
+    c_2h1
+    .find_one(
+      "AOwner2",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o2_keep_id)),
+    )
+    .unwrap()
+    .get("goldGrandCount"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+  assert_eq(
+    c_2h1.get_global_value("aGlobalGoldCount"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+
+  // v2: ZParent2 drops "drop" (2-hop reliance deletes g2 & g3) AND GrandNode2.tier remaps legacy_vip -> gold (StateOnly)!
+  // Surviving g1 becomes gold, g2 & g3 deleted => goldGrandCount MUST converge 2 -> 1, aGlobalGoldCount MUST converge 2 -> 1!
+  let s_2h2 = build_2hop_star_schema("parent_v2", false)
+  let c_2h2 = @runtime.Controller::new(s_2h2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_2h2,
+    callbacks=Some(make_probe_e_cbs()),
+  )
+  let diff_2h = engine.generate_migration_diff(c_2h2)
+  let decs_2h = sm_test_build_decisions(
+    diff_2h,
+    comp_overrides=Map([
+      ("GrandNode2.tier", @migration.ComputationDecisionKind::StateOnly),
+    ]),
+    state_mappings=Map([
+      ("GrandNode2.tier", Map([("legacy_vip", Some("gold"))])),
+    ]),
+  ).map(fn(d) {
+    match d {
+      @migration.MigrationDecision::DestructiveScope(
+        data_context~,
+        record_name~,
+        reason~,
+        ..
+      ) if data_context == "entity:ZParent2" =>
+        @migration.MigrationDecision::DestructiveScope(
+          data_context~,
+          record_name~,
+          ids=[p2_drop_id],
+          reason~,
+        )
+      other => other
+    }
+  })
+  let appr_2h = @migration.approve_migration_diff(diff_2h, decs_2h)
+  let _ = engine.migrate(
+    c_2h2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr_2h)),
+  )
+  let rem_grands = c_2h2.find_records("GrandNode2")
+  assert_eq(rem_grands.length(), 1)
+  assert_eq(rem_grands[0].id(), g1.id())
+  assert_eq(rem_grands[0].get("tier"), Some(@driver.SqlValue::Text("gold")))
+  assert_eq(
+    c_2h2
+    .find_one(
+      "AOwner2",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o2_keep_id)),
+    )
+    .unwrap()
+    .get("goldGrandCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    c_2h2.get_global_value("aGlobalGoldCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  // =========================================================================
+  // DEF-C8-02(c) Unlisted Structural Variant: Wildcard `Transform` (`["*"]`)
+  //   MUST still consume `prop:WOwner.*` so changing `WOwner.badge` dirties
+  //   and precedes `AWildcardCard` (even when `AWildcardCard` is declared first!).
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let build_wildcard_schema = fn(badge_cb : String) -> @core.Schema raise {
+    let card_ent = @core.Entity::new(
+      "AWildcardCard",
+      properties=[@core.Property::string("summary")],
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(record_name="WOwner", attribute_query=[
+            "*",
+          ]),
+          callback_name: "card_from_owner",
+          async_config: None,
+        }),
+      ),
+    )
+    let owner_ent = @core.Entity::new("WOwner", properties=[
+      @core.Property::int("points"),
+      @core.Property::string(
+        "badge",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::Custom({
+            name: badge_cb,
+            data_deps: [],
+            event_deps: [],
+            attribute_query: ["points"],
+            use_last_value: false,
+            async_config: None,
+            config: None,
+          }),
+        ),
+      ),
+    ])
+    @core.Schema::new(entities=[card_ent, owner_ent])
+  }
+
+  let make_wildcard_cbs = fn() -> @computations.ComputationCallbacks {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_transform_data("card_from_owner", fn(_ctx, rec) {
+      let b = rec.get("badge").bind(@driver.SqlValue::as_text).unwrap_or("none")
+      [
+        @computations.TransformRowOutput::entity(
+          Map([("summary", @driver.SqlValue::Text("card:" + b))]),
+        ),
+      ]
+    })
+    cbs.register_custom_handlers(
+      "badge_v1",
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some(async fn(
+          ctx,
+          host_opt,
+          _deps,
+        ) raise @runtime.RuntimeError {
+          let pts = match host_opt {
+            Some(hid) => {
+              let found = ctx.storage.find_one_in_tx(
+                ctx.tx,
+                "WOwner",
+                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+              ) catch {
+                err => raise @runtime.RuntimeError::Storage(err)
+              }
+              match found {
+                Some(r) =>
+                  r.get("points").bind(@driver.SqlValue::as_int).unwrap_or(0L)
+                None => 0L
+              }
+            }
+            None => 0L
+          }
+          @runtime.ComputationOutput::Value(
+            @driver.SqlValue::Text(if pts >= 10L { "v1-pro" } else { "v1-std" }),
+          )
+        }),
+      ),
+    )
+    cbs.register_custom_handlers(
+      "badge_v2",
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some(async fn(
+          ctx,
+          host_opt,
+          _deps,
+        ) raise @runtime.RuntimeError {
+          let pts = match host_opt {
+            Some(hid) => {
+              let found = ctx.storage.find_one_in_tx(
+                ctx.tx,
+                "WOwner",
+                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+              ) catch {
+                err => raise @runtime.RuntimeError::Storage(err)
+              }
+              match found {
+                Some(r) =>
+                  r.get("points").bind(@driver.SqlValue::as_int).unwrap_or(0L)
+                None => 0L
+              }
+            }
+            None => 0L
+          }
+          @runtime.ComputationOutput::Value(
+            @driver.SqlValue::Text(
+              if pts >= 10L {
+                "v2-elite"
+              } else {
+                "v2-basic"
+              },
+            ),
+          )
+        }),
+      ),
+    )
+    cbs
+  }
+
+  let s_w1 = build_wildcard_schema("badge_v1")
+  let c_w1 = @runtime.Controller::new(s_w1, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_w1,
+    callbacks=Some(make_wildcard_cbs()),
+  )
+  let _ = engine.setup(
+    c_w1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let _ = c_w1.create_fact(
+    "WOwner",
+    Map([("points", @driver.SqlValue::Int(20L))]),
+  )
+  let cards_w1 = c_w1.find_records("AWildcardCard")
+  assert_eq(cards_w1.length(), 1)
+  assert_eq(
+    cards_w1[0].get("summary"),
+    Some(@driver.SqlValue::Text("card:v1-pro")),
+  )
+
+  let s_w2 = build_wildcard_schema("badge_v2")
+  let c_w2 = @runtime.Controller::new(s_w2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_w2,
+    callbacks=Some(make_wildcard_cbs()),
+  )
+  let diff_w = engine.generate_migration_diff(c_w2)
+  let appr_w = @migration.approve_migration_diff(
+    diff_w,
+    sm_test_build_decisions(diff_w),
+  )
+  let _ = engine.migrate(
+    c_w2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr_w)),
+  )
+  let cards_w2 = c_w2.find_records("AWildcardCard")
+  assert_eq(cards_w2.length(), 1)
+  assert_eq(
+    cards_w2[0].get("summary"),
+    Some(@driver.SqlValue::Text("card:v2-elite")),
+  )
 }
 
 ///|

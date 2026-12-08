@@ -17,7 +17,7 @@ pub async fn apply_pre_recompute_ddl(@storage.ERStorage, &@driver.DatabaseDriver
 
 pub async fn apply_pre_recompute_ddl_in_tx(@storage.ERStorage, &@driver.TransactionConn, MigrationSchemaPlan, DatabaseCatalog) -> Unit raise MigrationError
 
-pub async fn apply_state_graph_mapping_in_tx(@runtime.Controller, &@driver.TransactionConn, String, @runtime.ComputationTarget, @core.StateMachineSpec, Map[String, String?], MigrationHandlers, Array[@storage.RecordMutationEvent]) -> Int32 raise MigrationError
+pub async fn apply_state_graph_mapping_in_tx(@runtime.Controller, &@driver.TransactionConn, String, @runtime.ComputationTarget, @core.StateMachineSpec, Map[String, String?], MigrationHandlers, Array[@storage.RecordMutationEvent], align_output? : Bool) -> Int32 raise MigrationError
 
 pub fn approve_migration_diff(MigrationDiff, Array[MigrationDecision]) -> MigrationDiff
 

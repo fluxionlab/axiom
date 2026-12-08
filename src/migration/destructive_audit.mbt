@@ -28,7 +28,7 @@ pub struct MigrationDeletionAudit {
 pub fn MigrationDeletionAudit::new(
   mode : MigrationAuditMode,
 ) -> MigrationDeletionAudit {
-  { mode, collected: Map([]) }
+  { mode, collected: Map([]), }
 }
 
 ///|
@@ -48,16 +48,8 @@ pub fn MigrationDeletionAudit::record_deletion(
   }
   let key = audit_scope_key(data_context, Some(record_name))
   match self.collected.get(key) {
-    Some(entry) =>
-      if !entry.ids.contains(id) {
-        entry.ids.push(id)
-      }
-    None =>
-      self.collected.set(key, {
-        data_context,
-        record_name,
-        ids: [id],
-      })
+    Some(entry) => if !entry.ids.contains(id) { entry.ids.push(id) }
+    None => self.collected.set(key, { data_context, record_name, ids: [id], })
   }
 }
 
@@ -94,18 +86,15 @@ pub(all) struct CascadeDeletionScopeResult {
 }
 
 ///|
-/// Single source of truth for destructive-scope applicability (`REQ-06`, `D-07`):
-/// A rebuild item can destroy pre-existing stored rows if and only if:
-/// 1. `item.rebuild_output == true` (`state-only` and `unchanged` cannot delete rows);
-/// 2. Its output can delete records (`entity`/`relation` output or `_isDeleted_` property);
-/// 3. The deletable record type already existed in `previous_manifest` (records created in
-///    the same migration have zero pre-existing rows and never require destructive approval).
-pub fn get_destructive_scope_record_name(
+/// Returns the pre-existing target record name whose actual `Delete` mutations produced
+/// by `comp` MUST be audited regardless of `item.rebuild_output` (`DEF-C8-01`, `N-04`).
+/// Applies to `entity`/`relation` outputs and `_isDeleted_` properties on records that
+/// already existed in `previous_manifest` (excluding `ScopedSequence`).
+fn get_auditable_deletion_record_name(
   comp : ComputationManifest,
-  item : ComputationRebuildItem,
   previous_manifest : MigrationManifest,
 ) -> String? {
-  if !item.rebuild_output || comp.computation_type == "ScopedSequence" {
+  if comp.computation_type == "ScopedSequence" {
     return None
   }
   let candidate : String? = if comp.target_kind == "entity" ||
@@ -129,25 +118,45 @@ pub fn get_destructive_scope_record_name(
 }
 
 ///|
+/// Single source of truth for upfront destructive-scope approval applicability (`REQ-06`, `D-07`):
+/// A rebuild item requires upfront destructive-scope surfacing even on 0 deletions if and only if:
+/// 1. `item.rebuild_output == true` (`state-only` and `unchanged` do not surface superfluous
+///    0-row approval prompts when they delete nothing);
+/// 2. Its output can delete records (`entity`/`relation` output or `_isDeleted_` property);
+/// 3. The deletable record type already existed in `previous_manifest` (records created in
+///    the same migration have zero pre-existing rows and never require destructive approval).
+pub fn get_destructive_scope_record_name(
+  comp : ComputationManifest,
+  item : ComputationRebuildItem,
+  previous_manifest : MigrationManifest,
+) -> String? {
+  if !item.rebuild_output {
+    return None
+  }
+  get_auditable_deletion_record_name(comp, previous_manifest)
+}
+
+///|
 fn created_row_key(record_name : String, record_id : String) -> String {
   record_name + "\u0000" + record_id
 }
 
 ///|
-/// Records computation output deletions from `events` into `audit`, strictly scoped to
-/// `get_destructive_scope_record_name` (excluding filtered-view exits, incidental link
-/// cleanups, and ephemeral rows created earlier in the same migration transaction).
+/// Records computation output deletions from `events` into `audit`, covering EVERY
+/// computation targeting a pre-existing `entity`/`relation` or `_isDeleted_` property
+/// regardless of `item.rebuild_output` (`DEF-C8-01`, `N-04`), while excluding filtered-view
+/// exits, incidental link cleanups, and ephemeral rows created earlier in the same migration.
 pub fn collect_audited_deletions(
   audit : MigrationDeletionAudit,
   storage : @storage.ERStorage,
   comp : ComputationManifest,
-  item : ComputationRebuildItem,
+  _item : ComputationRebuildItem,
   events : Array[@storage.RecordMutationEvent],
   previous_manifest : MigrationManifest,
   created_in_migration~ : Map[String, Bool] = Map([]),
 ) -> Unit {
   let record_name = match
-    get_destructive_scope_record_name(comp, item, previous_manifest) {
+    get_auditable_deletion_record_name(comp, previous_manifest) {
     Some(rn) => rn
     None => return
   }
@@ -160,8 +169,11 @@ pub fn collect_audited_deletions(
     ) {
     Some(rm) =>
       match rm.layout {
-        @storage.RelationLayout::InlineForeignKey(host_entity~, fk_property~, ..) =>
-          Some((host_entity, fk_property))
+        @storage.RelationLayout::InlineForeignKey(
+          host_entity~,
+          fk_property~,
+          ..
+        ) => Some((host_entity, fk_property))
         _ => None
       }
     None => None
@@ -171,7 +183,9 @@ pub fn collect_audited_deletions(
     if ev.kind == @core.MutationEventKind::Delete &&
       ev.record_name == record_name &&
       ev.record_id.length() > 0 {
-      if !created_in_migration.contains(created_row_key(record_name, ev.record_id)) {
+      if !created_in_migration.contains(
+          created_row_key(record_name, ev.record_id),
+        ) {
         audit.record_deletion(comp.data_context, record_name, ev.record_id)
       }
     } else {
@@ -202,7 +216,11 @@ pub fn collect_audited_deletions(
               !created_in_migration.contains(
                 created_row_key(record_name, ev.record_id),
               ) {
-              audit.record_deletion(comp.data_context, record_name, ev.record_id)
+              audit.record_deletion(
+                comp.data_context,
+                record_name,
+                ev.record_id,
+              )
             }
           }
         None => ()
@@ -241,7 +259,10 @@ pub fn assert_destructive_scope_allowed(
 
   let actual_map : Map[String, DestructiveScopeEntry] = Map([])
   for entry in actual_scope {
-    actual_map.set(audit_scope_key(entry.data_context, entry.record_name), entry)
+    actual_map.set(
+      audit_scope_key(entry.data_context, entry.record_name),
+      entry,
+    )
   }
 
   if id_exactness {
@@ -407,7 +428,7 @@ fn make_simulation_diff(
     changes: [],
     required_decisions: [],
     decisions,
-    safety: { blocking_changes: [], destructive_scopes: [] },
+    safety: { blocking_changes: [], destructive_scopes: [], },
     compatibility: {
       from_model_hash: previous_manifest.model_hash,
       compatible: true,
@@ -536,8 +557,8 @@ pub async fn simulate_cascade_deletion_scope(
                 ids: [],
                 count: 0,
                 reason: "hard deletion computed property on existing record '" +
-                  rec_name +
-                  "' (cascade-aware simulation found 0 deletions)",
+                rec_name +
+                "' (cascade-aware simulation found 0 deletions)",
               })
             }
           }
@@ -598,8 +619,8 @@ pub async fn get_destructive_deletion_scope(
                 ids: [],
                 count: live_ids.length(),
                 reason: "hard-deletion computed property on existing record '" +
-                  rec_name +
-                  "' requires approved destructive-scope decision (analytic estimate; exact IDs verified at execution)",
+                rec_name +
+                "' requires approved destructive-scope decision (analytic estimate; exact IDs verified at execution)",
               })
             } else if live_ids.length() > 0 {
               out.push({
@@ -608,10 +629,10 @@ pub async fn get_destructive_deletion_scope(
                 ids: live_ids.copy(),
                 count: live_ids.length(),
                 reason: "computed record output '" +
-                  c.data_context +
-                  "' may delete existing records in '" +
-                  rec_name +
-                  "' (analytic fallback)",
+                c.data_context +
+                "' may delete existing records in '" +
+                rec_name +
+                "' (analytic fallback)",
               })
             }
           }
@@ -641,11 +662,35 @@ pub async fn get_cascade_aware_deletion_scope(
   for c in next_manifest.computations {
     comp_by_id.set(c.id, c)
   }
+  let state_remap_ctxs : Map[String, Bool] = Map([])
+  match approved_diff {
+    Some(d) =>
+      for dec in d.decisions {
+        match dec {
+          MigrationDecision::StateGraphMapping(data_context~, ..) =>
+            state_remap_ctxs.set(data_context, true)
+          _ => ()
+        }
+      }
+    None =>
+      for dec in provisional_decisions {
+        match dec {
+          MigrationDecision::StateGraphMapping(data_context~, ..) =>
+            state_remap_ctxs.set(data_context, true)
+          _ => ()
+        }
+      }
+  }
   let mut may_delete = false
   for item in rebuild_plan {
     match comp_by_id.get(item.computation_id) {
       Some(c) if get_destructive_scope_record_name(c, item, previous_manifest)
-        is Some(_) => {
+        is Some(_) ||
+        (
+          !item.rebuild_output &&
+          state_remap_ctxs.contains(c.data_context) &&
+          get_auditable_deletion_record_name(c, previous_manifest) is Some(_)
+        ) => {
         may_delete = true
         break
       }
@@ -653,7 +698,7 @@ pub async fn get_cascade_aware_deletion_scope(
     }
   }
   if !may_delete {
-    return { entries: [], exact: true }
+    return { entries: [], exact: true, }
   }
   match
     simulate_cascade_deletion_scope(
@@ -667,7 +712,7 @@ pub async fn get_cascade_aware_deletion_scope(
       handlers~,
       dropped_tables~,
     ) {
-    Some(entries) => { entries, exact: true }
+    Some(entries) => { entries, exact: true, }
     None => {
       let fallback = get_destructive_deletion_scope(
         controller.driver(),
@@ -675,7 +720,7 @@ pub async fn get_cascade_aware_deletion_scope(
         next_manifest,
         rebuild_plan,
       )
-      { entries: fallback, exact: false }
+      { entries: fallback, exact: false, }
     }
   }
 }

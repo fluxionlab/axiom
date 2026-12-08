@@ -81,12 +81,17 @@ fn resolve_remapped_sm_output_value(
 
 ///|
 /// Applies an approved `StateGraphMapping` to a `StateMachine`'s persisted state in
-/// `_RealDictionary_` inside `tx` (`REQ-05`, `D-06`):
+/// `_RealDictionary_` inside `tx` (`REQ-05`, `D-06`, `DEF-C8-01`):
 /// - Remaps only records/global state whose persisted state name is a key in `mapping`
 ///   (`Some(target)` -> `target`, `None` -> `sm_spec.initial_state`);
 /// - Leaves records already in legal states untouched;
-/// - Aligns property/global output values for remapped entries (plain state names directly,
-///   or via `handlers.state_values` when `compute_value_name` is declared).
+/// - When `align_output == true` (`StateOnly`), aligns property/global output values for
+///   remapped entries (plain state names directly, or via `handlers.state_values` when
+///   `compute_value_name` is declared) and emits real storage events into `emitted_out`
+///   for routing through the single audited sink `finalize_item_events`;
+/// - When `align_output == false` (`Changed` / `rebuild_output == true`), migrates ONLY
+///   persisted `__axiom_sm__` state and leaves output writing & hard deletion exclusively
+///   to the subsequent rebuild channel (`EventRebuildHandler`).
 pub async fn apply_state_graph_mapping_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
@@ -96,6 +101,7 @@ pub async fn apply_state_graph_mapping_in_tx(
   mapping : Map[String, String?],
   handlers : MigrationHandlers,
   emitted_out : Array[@storage.RecordMutationEvent],
+  align_output~ : Bool = true,
 ) -> Int32 raise MigrationError {
   let storage = controller.storage
   let node_by_name : Map[String, @core.StateNodeSpec] = Map([])
@@ -147,23 +153,25 @@ pub async fn apply_state_graph_mapping_in_tx(
               next_state,
             )
             remapped_count = remapped_count + 1
-            match
-              resolve_remapped_sm_output_value(
-                node_by_name,
-                next_state,
-                rec.get(property),
-                handlers,
-              ) {
-              Some(out_val) =>
-                write_migration_scalar_value_in_tx(
-                  storage,
-                  tx,
-                  target,
-                  Some(rid),
-                  out_val,
-                  emitted_out,
-                )
-              None => ()
+            if align_output {
+              match
+                resolve_remapped_sm_output_value(
+                  node_by_name,
+                  next_state,
+                  rec.get(property),
+                  handlers,
+                ) {
+                Some(out_val) =>
+                  write_migration_scalar_value_in_tx(
+                    storage,
+                    tx,
+                    target,
+                    Some(rid),
+                    out_val,
+                    emitted_out,
+                  )
+                None => ()
+              }
             }
           }
           _ => ()
@@ -171,7 +179,12 @@ pub async fn apply_state_graph_mapping_in_tx(
       }
     }
     @runtime.ComputationTarget::Global(dict_name) => {
-      let persisted = read_persisted_sm_state_in_tx(storage, tx, handle_id, None)
+      let persisted = read_persisted_sm_state_in_tx(
+        storage,
+        tx,
+        handle_id,
+        None,
+      )
       let prev_dict_val = storage.get_global_value_in_tx(tx, dict_name) catch {
         err => raise MigrationError::Storage(err)
       }
@@ -189,17 +202,30 @@ pub async fn apply_state_graph_mapping_in_tx(
             Some(Some(t)) => t
             _ => sm_spec.initial_state
           }
-          write_persisted_sm_state_in_tx(storage, tx, handle_id, None, next_state)
+          write_persisted_sm_state_in_tx(
+            storage,
+            tx,
+            handle_id,
+            None,
+            next_state,
+          )
           remapped_count = remapped_count + 1
-          match
-            resolve_remapped_sm_output_value(
-              node_by_name, next_state, prev_dict_val, handlers,
-            ) {
-            Some(out_val) =>
-              write_migration_scalar_value_in_tx(
-                storage, tx, target, None, out_val, emitted_out,
-              )
-            None => ()
+          if align_output {
+            match
+              resolve_remapped_sm_output_value(
+                node_by_name, next_state, prev_dict_val, handlers,
+              ) {
+              Some(out_val) =>
+                write_migration_scalar_value_in_tx(
+                  storage,
+                  tx,
+                  target,
+                  None,
+                  out_val,
+                  emitted_out,
+                )
+              None => ()
+            }
           }
         }
         _ => ()
@@ -207,14 +233,25 @@ pub async fn apply_state_graph_mapping_in_tx(
     }
     @runtime.ComputationTarget::Entity(_)
     | @runtime.ComputationTarget::Relation(_) => {
-      let persisted = read_persisted_sm_state_in_tx(storage, tx, handle_id, None)
+      let persisted = read_persisted_sm_state_in_tx(
+        storage,
+        tx,
+        handle_id,
+        None,
+      )
       match persisted {
         Some(cur_state) if mapping.contains(cur_state) => {
           let next_state = match mapping.get(cur_state) {
             Some(Some(t)) => t
             _ => sm_spec.initial_state
           }
-          write_persisted_sm_state_in_tx(storage, tx, handle_id, None, next_state)
+          write_persisted_sm_state_in_tx(
+            storage,
+            tx,
+            handle_id,
+            None,
+            next_state,
+          )
           remapped_count = remapped_count + 1
         }
         _ => ()

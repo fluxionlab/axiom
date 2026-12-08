@@ -604,7 +604,10 @@ pub type AsyncCompletionHandlerFn = async (MigrationHandlerContext) -> @driver.S
 pub type DefaultGeneratorFn = (String, String, @storage.Record, Int64) -> @driver.SqlValue raise MigrationError
 
 ///|
-pub type StateValueMigrationFn = (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError
+pub type StateValueMigrationFn = (
+  @driver.SqlValue?,
+  @storage.RecordMutationEvent?,
+) -> @driver.SqlValue raise @runtime.RuntimeError
 
 ///|
 /// External handler callbacks supplied to `validate_approved_diff` and `migrate`.
@@ -3134,331 +3137,8 @@ async fn read_live_takeover_scope(
 }
 
 ///|
-fn collect_entity_view_ancestors(
-  manifest : MigrationManifest,
-  entity_name : String,
-) -> Array[String] {
-  let out : Array[String] = [entity_name]
-  let mut idx = 0
-  while idx < out.length() {
-    let cur = out[idx]
-    idx = idx + 1
-    for e in manifest.entities {
-      if e.name == cur {
-        match e.filtered_json {
-          Some(Json::Object(obj)) =>
-            match obj.get("base_entity") {
-              Some(Json::String(base)) =>
-                if !out.contains(base) {
-                  out.push(base)
-                }
-              _ => ()
-            }
-          _ => ()
-        }
-        match e.merged_json {
-          Some(Json::Object(obj)) =>
-            match obj.get("input_entities") {
-              Some(Json::Array(arr)) =>
-                for item in arr {
-                  match item {
-                    Json::String(inp) => if !out.contains(inp) { out.push(inp) }
-                    _ => ()
-                  }
-                }
-              _ => ()
-            }
-          _ => ()
-        }
-      }
-    }
-  }
-  out
-}
-
-///|
-fn resolve_relation_endpoint_deps(
-  manifest : MigrationManifest,
-  host_record : String,
-  prop_name : String,
-  add : (String) -> Unit,
-) -> Unit {
-  if host_record.length() == 0 || prop_name.length() == 0 {
-    return
-  }
-  let host_candidates = collect_entity_view_ancestors(manifest, host_record)
-  for r in manifest.relations {
-    let matches_source = host_candidates.contains(r.source) &&
-      r.source_property == prop_name
-    let matches_target = host_candidates.contains(r.target) &&
-      r.target_property == prop_name
-    let matches_symmetric = r.is_symmetric &&
-      (host_candidates.contains(r.source) || host_candidates.contains(r.target)) &&
-      (r.source_property == prop_name || r.target_property == prop_name)
-    if matches_source || matches_target || matches_symmetric {
-      add("record:" + r.name)
-      if matches_source {
-        add("record:" + r.target)
-      }
-      if matches_target {
-        add("record:" + r.source)
-      }
-    }
-  }
-}
-
-///|
-fn extract_computation_dep_records(
-  manifest : MigrationManifest,
-  comp : ComputationManifest,
-) -> Array[String] {
-  let out : Array[String] = []
-  let add = fn(s : String) -> Unit {
-    if s.length() > 0 && !out.contains(s) {
-      out.push(s)
-    }
-  }
-  match comp.spec_json {
-    Json::Object(spec_obj) =>
-      match spec_obj.get("data_deps") {
-        Some(Json::Object(dd)) => {
-          let mut dep_record_opt : String? = None
-          match dd.get("record_name") {
-            Some(Json::String(rn)) => {
-              dep_record_opt = Some(rn)
-              add("record:" + rn)
-            }
-            _ => ()
-          }
-          // Property-level aggregations (Count/Summation/WeightedSummation/Average/Every/Any)
-          // bind a relation endpoint via `property_name` on the host record (`DEF-C3-02`).
-          match dd.get("property_name") {
-            Some(Json::String(prop_name)) if prop_name.length() > 0 => {
-              let host = comp.target_record
-              add("prop:" + host + "." + prop_name)
-              resolve_relation_endpoint_deps(manifest, host, prop_name, add)
-            }
-            _ => ()
-          }
-          // Resolve relation endpoints traversed in attribute_query paths
-          match dd.get("attribute_query") {
-            Some(Json::Array(arr)) => {
-              let base_rec = match dep_record_opt {
-                Some(rn) => rn
-                None => comp.target_record
-              }
-              for item in arr {
-                match item {
-                  Json::String(path_str) => {
-                    let parts = path_str.split(".").collect()
-                    if parts.length() > 0 {
-                      let seg = parts[0].to_owned()
-                      if base_rec.length() > 0 && seg.length() > 0 {
-                        add("prop:" + base_rec + "." + seg)
-                      }
-                      resolve_relation_endpoint_deps(
-                        manifest, base_rec, seg, add,
-                      )
-                    }
-                  }
-                  _ => ()
-                }
-              }
-            }
-            _ => ()
-          }
-          match dd.get("data_deps") {
-            Some(Json::Array(arr)) =>
-              for item in arr {
-                match item {
-                  Json::Object(dep_obj) =>
-                    match dep_obj.get("dep") {
-                      Some(Json::Object(kind_obj)) =>
-                        match kind_obj.get("tag") {
-                          Some(Json::String("RecordDep")) =>
-                            match kind_obj.get("record_name") {
-                              Some(Json::String(rn)) => add("record:" + rn)
-                              _ => ()
-                            }
-                          Some(Json::String("PropertyDep")) =>
-                            match kind_obj.get("property_path") {
-                              Some(Json::String(pp)) => {
-                                add("prop:" + pp)
-                                let parts = pp.split(".").collect()
-                                if parts.length() >= 2 {
-                                  let rec_part = parts[0].to_owned()
-                                  let prop_part = parts[1].to_owned()
-                                  add("record:" + rec_part)
-                                  resolve_relation_endpoint_deps(
-                                    manifest, rec_part, prop_part, add,
-                                  )
-                                } else if parts.length() == 1 {
-                                  let seg = parts[0].to_owned()
-                                  add("record:" + seg)
-                                  if comp.target_kind == "property" {
-                                    add(
-                                      "prop:" + comp.target_record + "." + seg,
-                                    )
-                                    resolve_relation_endpoint_deps(
-                                      manifest,
-                                      comp.target_record,
-                                      seg,
-                                      add,
-                                    )
-                                  }
-                                }
-                              }
-                              _ => ()
-                            }
-                          Some(Json::String("DictionaryDep")) =>
-                            match kind_obj.get("dictionary_name") {
-                              Some(Json::String(dn)) => add("dict:" + dn)
-                              _ => ()
-                            }
-                          _ => ()
-                        }
-                      _ => ()
-                    }
-                  _ => ()
-                }
-              }
-            _ => ()
-          }
-        }
-        _ => ()
-      }
-    _ => ()
-  }
-  out
-}
-
-///|
-/// Extracts all view-to-source dependency edges across `FilteredEntity`, `MergedEntity`,
-/// `FilteredRelation`, and `MergedRelation` (`DEF-C3-02`).
-fn extract_view_dep_edges(
-  manifest : MigrationManifest,
-) -> Array[(String, String)] {
-  // Returns pairs of (view_name, source_name)
-  let pairs : Array[(String, String)] = []
-  for e in manifest.entities {
-    match e.filtered_json {
-      Some(Json::Object(obj)) =>
-        match obj.get("base_entity") {
-          Some(Json::String(base)) => pairs.push((e.name, base))
-          _ => ()
-        }
-      _ => ()
-    }
-    match e.merged_json {
-      Some(Json::Object(obj)) =>
-        match obj.get("input_entities") {
-          Some(Json::Array(arr)) =>
-            for item in arr {
-              match item {
-                Json::String(inp) => pairs.push((e.name, inp))
-                _ => ()
-              }
-            }
-          _ => ()
-        }
-      _ => ()
-    }
-  }
-  for r in manifest.relations {
-    match r.filtered_json {
-      Some(Json::Object(obj)) =>
-        match obj.get("base_relation") {
-          Some(Json::String(base)) => pairs.push((r.name, base))
-          _ => ()
-        }
-      _ => ()
-    }
-    match r.merged_json {
-      Some(Json::Object(obj)) =>
-        match obj.get("input_relations") {
-          Some(Json::Array(arr)) =>
-            for item in arr {
-              match item {
-                Json::String(inp) => pairs.push((r.name, inp))
-                _ => ()
-              }
-            }
-          _ => ()
-        }
-      _ => ()
-    }
-  }
-  pairs
-}
-
-///|
-/// Computes the complete set of logical nodes (`record:*`, `prop:*`, `dict:*`)
-/// reachable from executing `comp`, including multi-hop `is_target_reliance`
-/// cascade targets/relations (for `Entity` computations and `_isDeleted_` properties)
-/// and arbitrarily nested `Filtered*` / `Merged*` view descendants (`DEF-C7-01`).
-fn collect_computation_output_reach(
-  manifest : MigrationManifest,
-  comp : ComputationManifest,
-  view_edges : Array[(String, String)],
-) -> Map[String, Bool] {
-  let reach : Map[String, Bool] = Map([])
-  let deleting_records : Map[String, Bool] = Map([])
-  match comp.target_kind {
-    "global" => reach.set("dict:" + comp.target_record, true)
-    "entity" => {
-      reach.set("record:" + comp.target_record, true)
-      deleting_records.set(comp.target_record, true)
-    }
-    "relation" => reach.set("record:" + comp.target_record, true)
-    "property" => {
-      reach.set("record:" + comp.target_record, true)
-      match comp.target_property {
-        Some(p) => {
-          reach.set("prop:" + comp.target_record + "." + p, true)
-          if p == @core.hard_deletion_property_name {
-            deleting_records.set(comp.target_record, true)
-          }
-        }
-        None => ()
-      }
-    }
-    _ => ()
-  }
-  let mut progress = true
-  while progress {
-    progress = false
-    for rel in manifest.relations {
-      if rel.is_target_reliance && deleting_records.contains(rel.source) {
-        if !reach.contains("record:" + rel.target) {
-          reach.set("record:" + rel.target, true)
-          progress = true
-        }
-        if !reach.contains("record:" + rel.name) {
-          reach.set("record:" + rel.name, true)
-          progress = true
-        }
-        if !deleting_records.contains(rel.target) {
-          deleting_records.set(rel.target, true)
-          progress = true
-        }
-      }
-    }
-    for pair in view_edges {
-      let (view_name, source_name) = pair
-      if reach.contains("record:" + source_name) &&
-        !reach.contains("record:" + view_name) {
-        reach.set("record:" + view_name, true)
-        if deleting_records.contains(source_name) {
-          deleting_records.set(view_name, true)
-        }
-        progress = true
-      }
-    }
-  }
-  reach
-}
-
-///|
+/// Propagates dirty computation seeds using the single authoritative property-level
+/// `MigrationDependencyGraph` (`dependency_graph.mbt`, `DEF-C8-02`, `N-04`).
 fn build_affected_rebuild_plan_from_seeds(
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
@@ -3466,9 +3146,10 @@ fn build_affected_rebuild_plan_from_seeds(
   seed_state_only_ids : Map[String, Bool],
   seed_state_remap_ids~ : Map[String, Bool] = Map([]),
 ) -> Array[ComputationRebuildItem] {
-  let dirty_nodes : Map[String, Bool] = Map([])
+  let graph = MigrationDependencyGraph::from_manifest(next_manifest)
+  let dirty = ChannelClosure::new()
 
-  // Seed dirty nodes from changed/added filtered & merged views (entities and relations)
+  // Seed dirty lifecycle channels from added/changed filtered & merged views (entities and relations)
   let prev_entities : Map[String, EntityManifest] = Map([])
   for e in previous_manifest.entities {
     prev_entities.set(e.name, e)
@@ -3476,19 +3157,23 @@ fn build_affected_rebuild_plan_from_seeds(
   for e in next_manifest.entities {
     if e.filtered_json is Some(_) {
       match prev_entities.get(e.name) {
-        None => dirty_nodes.set("record:" + e.name, true)
+        None => {
+          let _ = dirty.add_channel("lifecycle:" + e.name)
+        }
         Some(prev_e) =>
           if prev_e.filtered_json != e.filtered_json {
-            dirty_nodes.set("record:" + e.name, true)
+            let _ = dirty.add_channel("lifecycle:" + e.name)
           }
       }
     }
     if e.merged_json is Some(_) {
       match prev_entities.get(e.name) {
-        None => dirty_nodes.set("record:" + e.name, true)
+        None => {
+          let _ = dirty.add_channel("lifecycle:" + e.name)
+        }
         Some(prev_e) =>
           if prev_e.merged_json != e.merged_json {
-            dirty_nodes.set("record:" + e.name, true)
+            let _ = dirty.add_channel("lifecycle:" + e.name)
           }
       }
     }
@@ -3500,19 +3185,23 @@ fn build_affected_rebuild_plan_from_seeds(
   for r in next_manifest.relations {
     if r.filtered_json is Some(_) {
       match prev_rels.get(r.name) {
-        None => dirty_nodes.set("record:" + r.name, true)
+        None => {
+          let _ = dirty.add_channel("lifecycle:" + r.name)
+        }
         Some(prev_r) =>
           if prev_r.filtered_json != r.filtered_json {
-            dirty_nodes.set("record:" + r.name, true)
+            let _ = dirty.add_channel("lifecycle:" + r.name)
           }
       }
     }
     if r.merged_json is Some(_) {
       match prev_rels.get(r.name) {
-        None => dirty_nodes.set("record:" + r.name, true)
+        None => {
+          let _ = dirty.add_channel("lifecycle:" + r.name)
+        }
         Some(prev_r) =>
           if prev_r.merged_json != r.merged_json {
-            dirty_nodes.set("record:" + r.name, true)
+            let _ = dirty.add_channel("lifecycle:" + r.name)
           }
       }
     }
@@ -3521,91 +3210,35 @@ fn build_affected_rebuild_plan_from_seeds(
   let output_rebuild : Map[String, Bool] = Map([])
   let state_rebuild : Map[String, Bool] = Map([])
   let is_seed_map : Map[String, Bool] = Map([])
-  let deleting_records : Map[String, Bool] = Map([])
-
-  let mark_comp_output_dirty = fn(
-    c : ComputationManifest,
-    include_deleting : Bool,
-  ) -> Unit {
-    match c.target_kind {
-      "global" => dirty_nodes.set("dict:" + c.target_record, true)
-      "entity" => {
-        dirty_nodes.set("record:" + c.target_record, true)
-        if include_deleting {
-          deleting_records.set(c.target_record, true)
-        }
-      }
-      "relation" => dirty_nodes.set("record:" + c.target_record, true)
-      "property" => {
-        dirty_nodes.set("record:" + c.target_record, true)
-        match c.target_property {
-          Some(p) => {
-            dirty_nodes.set("prop:" + c.target_record + "." + p, true)
-            if include_deleting && p == @core.hard_deletion_property_name {
-              deleting_records.set(c.target_record, true)
-            }
-          }
-          None => ()
-        }
-      }
-      _ => ()
-    }
-  }
 
   for c in next_manifest.computations {
     if seed_output_ids.contains(c.id) {
       output_rebuild.set(c.id, true)
       state_rebuild.set(c.id, true)
       is_seed_map.set(c.id, true)
-      mark_comp_output_dirty(c, true)
+      let _ = graph.seed_computation_output(c, dirty, include_deleting=true)
     } else if seed_state_only_ids.contains(c.id) {
       state_rebuild.set(c.id, true)
       is_seed_map.set(c.id, true)
-      // DEF-C7-02: StateOnly + StateGraphMapping aligns persisted state AND property/global
-      // output columns/dictionaries without invoking EventRebuildHandler (`rebuild_output=false`),
-      // so downstream views and data computations MUST observe its output as dirty!
+      // DEF-C7-02 / DEF-C8-01: StateOnly + StateGraphMapping aligns persisted state AND
+      // property/global output columns/dictionaries without invoking EventRebuildHandler
+      // (`rebuild_output=false`), so downstream views and data computations MUST observe its
+      // exact output channel (`prop:<R>.<P>`, `dict:<D>`, or `lifecycle:<R>` for `_isDeleted_`).
       // Pure StateOnly (without StateGraphMapping) leaves outputs untouched and does not dirty downstream.
       if seed_state_remap_ids.contains(c.id) &&
         (c.target_kind == "property" || c.target_kind == "global") {
-        mark_comp_output_dirty(c, false)
+        let _ = graph.seed_computation_output(c, dirty, include_deleting=true)
       }
     }
   }
 
-  let view_edges = extract_view_dep_edges(next_manifest)
-
-  // Fixpoint propagation across all views (Filtered*/Merged*), reliance cascades,
-  // and downstream data-based computations
+  // Fixpoint propagation across the single authoritative three-channel graph:
+  // multi-hop reliance cascades, Filtered*/Merged* view triggers & property projections,
+  // and downstream data-based computations.
   let mut progress = true
   while progress {
     progress = false
-    for rel in next_manifest.relations {
-      if rel.is_target_reliance && deleting_records.contains(rel.source) {
-        if !dirty_nodes.contains("record:" + rel.target) {
-          dirty_nodes.set("record:" + rel.target, true)
-          progress = true
-        }
-        if !dirty_nodes.contains("record:" + rel.name) {
-          dirty_nodes.set("record:" + rel.name, true)
-          progress = true
-        }
-        if !deleting_records.contains(rel.target) {
-          deleting_records.set(rel.target, true)
-          progress = true
-        }
-      }
-    }
-    for pair in view_edges {
-      let (view_name, source_name) = pair
-      if dirty_nodes.contains("record:" + source_name) &&
-        !dirty_nodes.contains("record:" + view_name) {
-        dirty_nodes.set("record:" + view_name, true)
-        if deleting_records.contains(source_name) {
-          deleting_records.set(view_name, true)
-        }
-        progress = true
-      }
-    }
+    graph.expand_channel_closure(dirty)
     for c in next_manifest.computations {
       if output_rebuild.contains(c.id) {
         continue
@@ -3616,18 +3249,10 @@ fn build_affected_rebuild_plan_from_seeds(
         !seed_output_ids.contains(c.id) {
         continue
       }
-      let deps = extract_computation_dep_records(next_manifest, c)
-      let mut affected = false
-      for dep in deps {
-        if dirty_nodes.contains(dep) {
-          affected = true
-          break
-        }
-      }
-      if affected {
+      if graph.is_computation_dirtied(c, dirty) {
         output_rebuild.set(c.id, true)
         state_rebuild.set(c.id, true)
-        mark_comp_output_dirty(c, true)
+        let _ = graph.seed_computation_output(c, dirty, include_deleting=true)
         progress = true
       }
     }
@@ -3664,7 +3289,7 @@ fn build_provisional_rebuild_plan(
         change_type~,
         detected~,
         recommendation~,
-        ..,
+        ..
       ) =>
         if recommendation != ComputationRecommendation::Ignore {
           if detected.state_graph_changed {
