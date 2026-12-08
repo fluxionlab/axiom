@@ -36,6 +36,7 @@ pub(all) struct MigrationPlan {
   rebuild_plan : Array[ComputationRebuildItem]
   fact_property_backfills : Array[FactPropertyBackfillPlan]
   compatibility : MigrationCompatibility
+  deletion_scope : Array[DestructiveScopeEntry]
   dropped_empty_tables : Array[String]
   invalidated_async_task_count : Int64
   seeded_sequence_scopes : Int32
@@ -105,6 +106,7 @@ pub async fn MigrationEngine::migrate(
       rebuild_plan: validated.rebuild_plan,
       fact_property_backfills: validated.schema_plan.fact_property_backfills,
       compatibility: validated.final_compatibility,
+      deletion_scope: validated.deletion_scope,
       dropped_empty_tables: [],
       invalidated_async_task_count: 0L,
       seeded_sequence_scopes: 0,
@@ -113,14 +115,6 @@ pub async fn MigrationEngine::migrate(
 
   // Suspend live reactive listeners during controlled migration recomputation
   controller.reset_scheduler()
-
-  // Apply idempotent pre-recompute additive DDL (new entity tables, join tables, new columns)
-  apply_pre_recompute_ddl(
-    controller.storage,
-    driver,
-    validated.schema_plan,
-    pre_catalog,
-  )
 
   let updated_manifest = declare_migration_compatibility(
     next_manifest,
@@ -132,6 +126,16 @@ pub async fn MigrationEngine::migrate(
     driver,
     isolation=@driver.IsolationLevel::Serializable,
     async fn(tx) {
+      // 0. Apply idempotent pre-recompute additive DDL inside the SERIALIZABLE transaction
+      //    so any validation/audit/constraint/state-legality abort rolls back DDL atomically too.
+      let tx_pre_catalog = introspect_database_catalog_in_tx(tx)
+      apply_pre_recompute_ddl_in_tx(
+        controller.storage,
+        tx,
+        validated.schema_plan,
+        tx_pre_catalog,
+      )
+
       // 1. Pre-recompute managed constraint cleanup (drop removed/redefined constraints)
       apply_pre_recompute_constraint_cleanup_in_tx(
         tx,
@@ -160,7 +164,10 @@ pub async fn MigrationEngine::migrate(
       // 4. Re-verify computation-takeover live counts inside transaction
       assert_computation_takeover_in_tx(controller.storage, tx, approved_diff)
 
-      // 5. Execute topological recomputation of affected computations
+      // 5. Execute topological recomputation of affected computations with bidirectional deletion audit
+      let enforce_audit = MigrationDeletionAudit::new(
+        MigrationAuditMode::Enforce,
+      )
       let recompute_out = run_migration_recomputations_in_tx(
         controller,
         tx,
@@ -170,7 +177,11 @@ pub async fn MigrationEngine::migrate(
         validated.rebuild_plan,
         options.handlers,
         initial_events,
+        audit=Some(enforce_audit),
       )
+
+      // 5b. Bidirectional execution-time deletion audit before commit (REQ-06, D-07)
+      assert_executed_deletions_approved(approved_diff, enforce_audit)
 
       // 6. Seed ScopedSequence initializers (Max / Replace) and enforce no-seed assertions
       let seeded = seed_scoped_sequences_in_tx(controller, tx, approved_diff)
@@ -344,6 +355,7 @@ pub async fn MigrationEngine::migrate(
     rebuild_plan: validated.rebuild_plan,
     fact_property_backfills: validated.schema_plan.fact_property_backfills,
     compatibility: validated.final_compatibility,
+    deletion_scope: validated.deletion_scope,
     dropped_empty_tables,
     invalidated_async_task_count,
     seeded_sequence_scopes,

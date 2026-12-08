@@ -1,0 +1,332 @@
+///|
+/// Builds the `_RealDictionary_` key storing persisted `StateMachine` state, matching
+/// `src/computations/state_machine.mbt` (`__axiom_sm__:<handle_id>:<host_id|__global__>`).
+pub fn sm_migration_state_key(handle_id : String, host_id : String?) -> String {
+  match host_id {
+    Some(hid) => "__axiom_sm__:" + handle_id + ":" + hid
+    None => "__axiom_sm__:" + handle_id + ":__global__"
+  }
+}
+
+///|
+/// Derives the default computation handle ID matching `ComputationRegistry::resolve_schema_handles`.
+fn default_handle_id_for_target(target : @runtime.ComputationTarget) -> String {
+  match target {
+    @runtime.ComputationTarget::Global(name) => "global:" + name
+    @runtime.ComputationTarget::Entity(name) => "entity:" + name
+    @runtime.ComputationTarget::Relation(name) => "relation:" + name
+    @runtime.ComputationTarget::Property(entity~, property~) =>
+      entity + "." + property
+  }
+}
+
+///|
+/// Reads a `StateMachine`'s persisted state name from `_RealDictionary_` inside `tx`.
+pub async fn read_persisted_sm_state_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  handle_id : String,
+  host_id : String?,
+) -> String? raise MigrationError {
+  let key = sm_migration_state_key(handle_id, host_id)
+  let val = storage.get_global_value_in_tx(tx, key) catch {
+    err => raise MigrationError::Storage(err)
+  }
+  match val {
+    Some(@driver.SqlValue::Text(s)) if s.length() > 0 => Some(s)
+    _ => None
+  }
+}
+
+///|
+/// Writes a `StateMachine`'s persisted state name into `_RealDictionary_` inside `tx`.
+pub async fn write_persisted_sm_state_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  handle_id : String,
+  host_id : String?,
+  state_name : String,
+) -> Unit raise MigrationError {
+  let key = sm_migration_state_key(handle_id, host_id)
+  storage.set_global_value_in_tx(tx, key, @driver.SqlValue::Text(state_name)) catch {
+    err => raise MigrationError::Storage(err)
+  }
+}
+
+///|
+fn resolve_remapped_sm_output_value(
+  node_by_name : Map[String, @core.StateNodeSpec],
+  next_state : String,
+  prev_val : @driver.SqlValue?,
+  handlers : MigrationHandlers,
+) -> @driver.SqlValue? raise MigrationError {
+  match node_by_name.get(next_state) {
+    Some(node) =>
+      match node.compute_value_name {
+        None => Some(@driver.SqlValue::Text(node.name))
+        Some(fn_name) =>
+          match handlers.state_values.get(fn_name) {
+            Some(val_fn) => {
+              let computed = val_fn(prev_val, None) catch {
+                err => raise MigrationError::Runtime(err)
+              }
+              Some(computed)
+            }
+            None => None
+          }
+      }
+    None => Some(@driver.SqlValue::Text(next_state))
+  }
+}
+
+///|
+/// Applies an approved `StateGraphMapping` to a `StateMachine`'s persisted state in
+/// `_RealDictionary_` inside `tx` (`REQ-05`, `D-06`):
+/// - Remaps only records/global state whose persisted state name is a key in `mapping`
+///   (`Some(target)` -> `target`, `None` -> `sm_spec.initial_state`);
+/// - Leaves records already in legal states untouched;
+/// - Aligns property/global output values for remapped entries (plain state names directly,
+///   or via `handlers.state_values` when `compute_value_name` is declared).
+pub async fn apply_state_graph_mapping_in_tx(
+  controller : @runtime.Controller,
+  tx : &@driver.TransactionConn,
+  handle_id : String,
+  target : @runtime.ComputationTarget,
+  sm_spec : @core.StateMachineSpec,
+  mapping : Map[String, String?],
+  handlers : MigrationHandlers,
+  emitted_out : Array[@storage.RecordMutationEvent],
+) -> Int32 raise MigrationError {
+  let storage = controller.storage
+  let node_by_name : Map[String, @core.StateNodeSpec] = Map([])
+  for st in sm_spec.states {
+    node_by_name.set(st.name, st)
+  }
+  let mut remapped_count : Int32 = 0
+  match target {
+    @runtime.ComputationTarget::Property(entity~, property~) => {
+      let rows = if storage.table_map.is_relation_or_relation_view(entity) {
+        storage.find_relations_in_tx(tx, entity) catch {
+          err => raise MigrationError::Storage(err)
+        }
+      } else {
+        storage.find_in_tx(tx, entity) catch {
+          err => raise MigrationError::Storage(err)
+        }
+      }
+      for rec in rows {
+        let rid = rec.id().unwrap_or("")
+        if rid.length() == 0 {
+          continue
+        }
+        let persisted = read_persisted_sm_state_in_tx(
+          storage,
+          tx,
+          handle_id,
+          Some(rid),
+        )
+        let current_opt = match persisted {
+          Some(s) => Some(s)
+          None =>
+            match rec.get(property) {
+              Some(@driver.SqlValue::Text(s)) if mapping.contains(s) => Some(s)
+              _ => None
+            }
+        }
+        match current_opt {
+          Some(cur_state) if mapping.contains(cur_state) => {
+            let next_state = match mapping.get(cur_state) {
+              Some(Some(t)) => t
+              _ => sm_spec.initial_state
+            }
+            write_persisted_sm_state_in_tx(
+              storage,
+              tx,
+              handle_id,
+              Some(rid),
+              next_state,
+            )
+            remapped_count = remapped_count + 1
+            match
+              resolve_remapped_sm_output_value(
+                node_by_name,
+                next_state,
+                rec.get(property),
+                handlers,
+              ) {
+              Some(out_val) =>
+                write_migration_scalar_value_in_tx(
+                  storage,
+                  tx,
+                  target,
+                  Some(rid),
+                  out_val,
+                  emitted_out,
+                )
+              None => ()
+            }
+          }
+          _ => ()
+        }
+      }
+    }
+    @runtime.ComputationTarget::Global(dict_name) => {
+      let persisted = read_persisted_sm_state_in_tx(storage, tx, handle_id, None)
+      let prev_dict_val = storage.get_global_value_in_tx(tx, dict_name) catch {
+        err => raise MigrationError::Storage(err)
+      }
+      let current_opt = match persisted {
+        Some(s) => Some(s)
+        None =>
+          match prev_dict_val {
+            Some(@driver.SqlValue::Text(s)) if mapping.contains(s) => Some(s)
+            _ => None
+          }
+      }
+      match current_opt {
+        Some(cur_state) if mapping.contains(cur_state) => {
+          let next_state = match mapping.get(cur_state) {
+            Some(Some(t)) => t
+            _ => sm_spec.initial_state
+          }
+          write_persisted_sm_state_in_tx(storage, tx, handle_id, None, next_state)
+          remapped_count = remapped_count + 1
+          match
+            resolve_remapped_sm_output_value(
+              node_by_name, next_state, prev_dict_val, handlers,
+            ) {
+            Some(out_val) =>
+              write_migration_scalar_value_in_tx(
+                storage, tx, target, None, out_val, emitted_out,
+              )
+            None => ()
+          }
+        }
+        _ => ()
+      }
+    }
+    @runtime.ComputationTarget::Entity(_)
+    | @runtime.ComputationTarget::Relation(_) => {
+      let persisted = read_persisted_sm_state_in_tx(storage, tx, handle_id, None)
+      match persisted {
+        Some(cur_state) if mapping.contains(cur_state) => {
+          let next_state = match mapping.get(cur_state) {
+            Some(Some(t)) => t
+            _ => sm_spec.initial_state
+          }
+          write_persisted_sm_state_in_tx(storage, tx, handle_id, None, next_state)
+          remapped_count = remapped_count + 1
+        }
+        _ => ()
+      }
+    }
+  }
+  remapped_count
+}
+
+///|
+/// Enforces the persisted state-name legality invariant (`REQ-05`, `D-06`) for every
+/// `StateMachine` touched by the migration rebuild plan (including `state-only` items where
+/// `rebuild_output == false`). Raises `MigrationError::InvalidPersistedState` on the first
+/// persisted state outside the target state graph so the surrounding transaction rolls back.
+pub async fn assert_persisted_states_legal_in_tx(
+  controller : @runtime.Controller,
+  tx : &@driver.TransactionConn,
+  data_context : String,
+  handle_id : String,
+  target : @runtime.ComputationTarget,
+  sm_spec : @core.StateMachineSpec,
+) -> Unit raise MigrationError {
+  let storage = controller.storage
+  let allowed_set : Map[String, Bool] = Map([])
+  let allowed_states : Array[String] = []
+  let mut all_nodes_plain_text = true
+  for st in sm_spec.states {
+    if !allowed_set.contains(st.name) {
+      allowed_set.set(st.name, true)
+      allowed_states.push(st.name)
+    }
+    if st.compute_value_name is Some(_) {
+      all_nodes_plain_text = false
+    }
+  }
+  allowed_states.sort()
+  if allowed_states.length() == 0 {
+    return
+  }
+
+  let check_state = fn(
+    host_id : String,
+    persisted_state : String,
+  ) -> Unit raise MigrationError {
+    if !allowed_set.contains(persisted_state) {
+      raise MigrationError::InvalidPersistedState(
+        data_context~,
+        host_id~,
+        persisted_state~,
+        allowed_states~,
+        message="StateMachine " +
+          data_context +
+          " (host '" +
+          host_id +
+          "') has persisted state '" +
+          persisted_state +
+          "' outside the target state graph [" +
+          allowed_states.join(", ") +
+          "]. Provide a state-graph-mapping decision covering every removed state or fix the corrupted persisted state before migrating.",
+      )
+    }
+  }
+
+  match target {
+    @runtime.ComputationTarget::Property(entity~, property~) => {
+      let rows = if storage.table_map.is_relation_or_relation_view(entity) {
+        storage.find_relations_in_tx(tx, entity) catch {
+          err => raise MigrationError::Storage(err)
+        }
+      } else {
+        storage.find_in_tx(tx, entity) catch {
+          err => raise MigrationError::Storage(err)
+        }
+      }
+      for rec in rows {
+        let rid = rec.id().unwrap_or("")
+        if rid.length() == 0 {
+          continue
+        }
+        match read_persisted_sm_state_in_tx(storage, tx, handle_id, Some(rid)) {
+          Some(s) => check_state(rid, s)
+          None =>
+            if all_nodes_plain_text {
+              match rec.get(property) {
+                Some(@driver.SqlValue::Text(s)) if s.length() > 0 =>
+                  check_state(rid, s)
+                _ => ()
+              }
+            }
+        }
+      }
+    }
+    @runtime.ComputationTarget::Global(dict_name) =>
+      match read_persisted_sm_state_in_tx(storage, tx, handle_id, None) {
+        Some(s) => check_state("__global__", s)
+        None =>
+          if all_nodes_plain_text {
+            let gval = storage.get_global_value_in_tx(tx, dict_name) catch {
+              err => raise MigrationError::Storage(err)
+            }
+            match gval {
+              Some(@driver.SqlValue::Text(s)) if s.length() > 0 =>
+                check_state("__global__", s)
+              _ => ()
+            }
+          }
+      }
+    @runtime.ComputationTarget::Entity(_)
+    | @runtime.ComputationTarget::Relation(_) =>
+      match read_persisted_sm_state_in_tx(storage, tx, handle_id, None) {
+        Some(s) => check_state("__global__", s)
+        None => ()
+      }
+  }
+}

@@ -1708,6 +1708,19 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ]),
   )
   let pu1_id = pu1.id().unwrap_or("")
+  let pt1 = c_p_v1.create_fact(
+    "PTeam",
+    Map([("title", @driver.SqlValue::Text("Core"))]),
+  )
+  let pt1_id = pt1.id().unwrap_or("")
+  // In v1 (`role == "admin"`), this `owner` link does not match `PAdminTeam` so `pu1` survives;
+  // in v2 (`role == "owner"`), `pu1` enters `adminTeams`, so `PUser._isDeleted_` actually deletes `pu1`!
+  let _ = c_p_v1.create_relation(
+    "PUserTeam",
+    pu1_id,
+    pt1_id,
+    properties=Map([("role", @driver.SqlValue::Text("owner"))]),
+  )
 
   // Change FilteredRelation PAdminTeam predicate: role == "admin" -> role == "owner"
   let p_admin_v2 = @core.Relation::filtered(
@@ -1961,11 +1974,9 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
         @core.ComputationSpec::Any({
           record_name: "D3Item",
           property_name: None,
-          match_exp: Some(
-            @core.BoolExp::atom("name", @core.MatchOp::Eq(Json::string("del"))),
-          ),
-          attribute_query: [],
-          callback_name: None,
+          match_exp: None,
+          attribute_query: ["name"],
+          callback_name: Some("d3_should_del"),
         }),
       ),
     ),
@@ -1984,7 +1995,13 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let d3_schema = @core.Schema::new(entities=[d3_item, d3_owner], relations=[
     d3_inline_rel,
   ])
-  let c_d3_v1 = make_controller_with_builtins(driver, d3_schema)
+  let d3_cbs_v1 = @computations.ComputationCallbacks::new()
+  d3_cbs_v1.register_any_predicate("d3_should_del", fn(_rec) { false })
+  let c_d3_v1 = @runtime.Controller::new(d3_schema, driver)
+  @computations.register_builtin_computations_on_controller(
+    c_d3_v1,
+    callbacks=Some(d3_cbs_v1),
+  )
   let _ = engine.setup(
     c_d3_v1,
     options=@migration.SetupMigrationOptions::install(),
@@ -2009,8 +2026,16 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let live_item_ids = [it1_id, it2_id]
   live_item_ids.sort()
 
-  // Same schema v2: D3Item._isDeleted_ is unchanged in provisional diff (required_decisions == [])
-  let c_d3_v2 = make_controller_with_builtins(driver, d3_schema)
+  // Same schema v2 (callback body changed in-place without bumping function_version):
+  // D3Item._isDeleted_ is unchanged in provisional diff (required_decisions == []),
+  // and manually forcing rebuild triggers real cascade simulation deleting [it1_id, it2_id]!
+  let d3_cbs_v2 = @computations.ComputationCallbacks::new()
+  d3_cbs_v2.register_any_predicate("d3_should_del", fn(_rec) { true })
+  let c_d3_v2 = @runtime.Controller::new(d3_schema, driver)
+  @computations.register_builtin_computations_on_controller(
+    c_d3_v2,
+    callbacks=Some(d3_cbs_v2),
+  )
   let diff_d3 = engine.generate_migration_diff(c_d3_v2)
   assert_eq(diff_d3.required_decisions.length(), 0)
 

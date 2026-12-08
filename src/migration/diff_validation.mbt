@@ -97,10 +97,12 @@ fn build_approved_rebuild_plan(
     }
   }
 
-  // Every newly added computation must be approved as Changed (except ScopedSequence
-  // approved as Unrebuildable with a valid seed or no-seed decision).
+  // Every newly added computation must be approved as Changed or StateOnly (except
+  // ScopedSequence approved as Unrebuildable with a valid seed or no-seed decision).
   for c in next_manifest.computations {
-    if !prev_comp_ids.contains(c.id) && !seed_output.contains(c.id) {
+    if !prev_comp_ids.contains(c.id) &&
+      !seed_output.contains(c.id) &&
+      !seed_state_only.contains(c.id) {
       if c.computation_type == "ScopedSequence" {
         let mut approved_unrebuildable = false
         for d in approved_diff.decisions {
@@ -146,6 +148,8 @@ fn effective_requirements_for_approved_plan(
   next_manifest : MigrationManifest,
   approved_rebuild_plan : Array[ComputationRebuildItem],
   live_destructive_ids : Map[String, Array[String]],
+  live_destructive_scopes~ : Array[DestructiveScopeEntry] = [],
+  use_simulated_scopes~ : Bool = false,
 ) -> Array[MigrationDecisionRequirement] {
   let output_rebuild_contexts : Map[String, Bool] = Map([])
   for item in approved_rebuild_plan {
@@ -170,12 +174,31 @@ fn effective_requirements_for_approved_plan(
       MigrationDecisionRequirement::AsyncCompletionHandler(data_context~, ..) =>
         output_rebuild_contexts.contains(data_context)
       MigrationDecisionRequirement::DestructiveScope(data_context~, ..) =>
-        takeover_contexts.contains(data_context) ||
-        output_rebuild_contexts.contains(data_context)
+        if use_simulated_scopes {
+          takeover_contexts.contains(data_context)
+        } else {
+          takeover_contexts.contains(data_context) ||
+          output_rebuild_contexts.contains(data_context)
+        }
       _ => true
     }
     if keep {
       out_map.set(requirement_key(req), req)
+    }
+  }
+
+  if use_simulated_scopes {
+    for entry in live_destructive_scopes {
+      let req = MigrationDecisionRequirement::DestructiveScope(
+        data_context=entry.data_context,
+        record_name=entry.record_name,
+        ids=entry.ids.copy(),
+        reason=entry.reason,
+      )
+      let k = requirement_key(req)
+      if !out_map.contains(k) {
+        out_map.set(k, req)
+      }
     }
   }
 
@@ -214,7 +237,8 @@ fn effective_requirements_for_approved_plan(
             out_map.set(k, req)
           }
         }
-        if c.target_kind == "property" &&
+        if !use_simulated_scopes &&
+          c.target_kind == "property" &&
           c.target_property == Some(@core.hard_deletion_property_name) &&
           record_existed_in_manifest(previous_manifest, c.target_record) {
           let k = "destructive-scope:" + c.data_context + ":" + c.target_record
@@ -483,6 +507,9 @@ pub fn validate_approved_diff_pure(
   handlers : MigrationHandlers,
   expected_diff : MigrationDiff,
   live_destructive_ids~ : Map[String, Array[String]] = Map([]),
+  live_destructive_scopes~ : Array[DestructiveScopeEntry] = [],
+  use_simulated_scopes~ : Bool = false,
+  destructive_scope_exact~ : Bool = true,
 ) -> Array[ComputationRebuildItem] raise MigrationError {
   let approved_diff = match approved_diff_opt {
     Some(d) => d
@@ -562,8 +589,23 @@ pub fn validate_approved_diff_pure(
     previous_manifest, next_manifest, approved_diff,
   )
 
+  let takeover_contexts : Map[String, Bool] = Map([])
+  for req in expected_diff.required_decisions {
+    match req {
+      MigrationDecisionRequirement::ComputationTakeover(data_context~, ..) =>
+        takeover_contexts.set(data_context, true)
+      _ => ()
+    }
+  }
+
   let effective_reqs = effective_requirements_for_approved_plan(
-    expected_diff, previous_manifest, next_manifest, rebuild_plan, live_destructive_ids,
+    expected_diff,
+    previous_manifest,
+    next_manifest,
+    rebuild_plan,
+    live_destructive_ids,
+    live_destructive_scopes~,
+    use_simulated_scopes~,
   )
   let req_map : Map[String, MigrationDecisionRequirement] = Map([])
   for req in effective_reqs {
@@ -1028,24 +1070,31 @@ pub fn validate_approved_diff_pure(
       }
       MigrationDecision::DestructiveScope(data_context~, record_name~, ids~, ..) =>
         match req_map.get(k) {
-          Some(MigrationDecisionRequirement::DestructiveScope(ids=req_ids, ..)) => {
-            let (unexpected, missing) = diff_id_sets(ids, req_ids)
-            if unexpected.length() > 0 || missing.length() > 0 {
+          Some(MigrationDecisionRequirement::DestructiveScope(ids=req_ids, ..)) =>
+            if destructive_scope_exact || takeover_contexts.contains(data_context) {
+              let (unexpected, missing) = diff_id_sets(ids, req_ids)
+              if unexpected.length() > 0 || missing.length() > 0 {
+                raise MigrationError::DestructiveComputedOutput(
+                  data_context~,
+                  record_name~,
+                  unexpected_ids=unexpected,
+                  missing_ids=missing,
+                  reason="Destructive-scope decision IDs do not match expected deletion scope for " +
+                    data_context,
+                )
+              }
+            }
+          _ =>
+            if ids.length() > 0 {
               raise MigrationError::DestructiveComputedOutput(
                 data_context~,
                 record_name~,
-                unexpected_ids=unexpected,
-                missing_ids=missing,
-                reason="Destructive-scope decision IDs do not match expected deletion scope for " +
+                unexpected_ids=sorted_strings(ids),
+                missing_ids=[],
+                reason="Destructive-scope decision approves deletions that will not execute for " +
                   data_context,
               )
             }
-          }
-          _ =>
-            raise MigrationError::InvalidApprovedDiff(
-              message="Destructive-scope decision does not match a required review item: " +
-                data_context,
-            )
         }
     }
   }
@@ -1190,35 +1239,80 @@ pub async fn MigrationEngine::validate_approved_diff(
     ScopedSequenceSeedMode::Max,
   )
   let expected_diff = enrich_diff_with_live_db(
-    driver,
+    controller,
     previous_manifest,
     next_manifest,
     schema_plan,
     base_diff,
-    GenerateMigrationDiffOptions::default(),
+    GenerateMigrationDiffOptions::new(include_destructive_scope=false),
+    handlers~,
   )
-  let live_destructive_ids : Map[String, Array[String]] = Map([])
-  for c in next_manifest.computations {
-    if c.target_kind == "property" &&
-      c.target_property == Some(@core.hard_deletion_property_name) &&
-      record_existed_in_manifest(previous_manifest, c.target_record) {
-      let ids = query_live_record_ids(
-        driver,
-        previous_manifest,
-        c.target_record,
-      )
-      live_destructive_ids.set(c.data_context, ids)
+
+  // Fast-path structural header & duplicate-decision checks before running rolled-back
+  // simulation so missing/stale/tampered/duplicate approved diffs fail immediately.
+  let can_simulate = match approved_diff {
+    Some(d) => {
+      let header_ok = d.version == 2 &&
+        d.generator_version == migration_manifest_generator_version &&
+        d.status == MigrationDiffStatus::Approved &&
+        d.from_model_hash == previous_manifest.model_hash &&
+        d.to_model_hash == next_manifest.model_hash &&
+        d.diff_hash == compute_migration_diff_hash(d)
+      if !header_ok {
+        false
+      } else {
+        let seen_keys : Map[String, Bool] = Map([])
+        let mut no_dups = true
+        for dec in d.decisions {
+          let dk = decision_key(dec)
+          if seen_keys.contains(dk) {
+            no_dups = false
+            break
+          }
+          seen_keys.set(dk, true)
+        }
+        no_dups
+      }
     }
+    None => false
   }
+
+  let (scope_entries, scope_exact, use_sim) = if can_simulate {
+    let d = approved_diff.unwrap()
+    let planned = build_approved_rebuild_plan(
+      previous_manifest, next_manifest, d,
+    )
+    let scope_res = get_cascade_aware_deletion_scope(
+      controller,
+      previous_manifest,
+      next_manifest,
+      schema_plan,
+      planned,
+      approved_diff=Some(d),
+      handlers~,
+      dropped_tables=collect_approved_dropped_tables(d),
+    )
+    (scope_res.entries, scope_res.exact, true)
+  } else {
+    ([], true, false)
+  }
+
   let rebuild_plan = validate_approved_diff_pure(
     approved_diff,
     previous_manifest,
     next_manifest,
     handlers,
     expected_diff,
-    live_destructive_ids~,
+    live_destructive_scopes=scope_entries,
+    use_simulated_scopes=use_sim,
+    destructive_scope_exact=scope_exact,
   )
   let verified_diff = approved_diff.unwrap()
+  assert_destructive_scope_allowed(
+    verified_diff,
+    scope_entries,
+    id_exactness=scope_exact,
+  )
   let final_compatibility = classify_migration_compatibility(
     previous_manifest,
     next_manifest,
@@ -1233,5 +1327,6 @@ pub async fn MigrationEngine::validate_approved_diff(
     rebuild_plan,
     blocking_changes: [],
     final_compatibility,
+    deletion_scope: scope_entries,
   }
 }

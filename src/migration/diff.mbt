@@ -581,6 +581,7 @@ pub(all) struct MigrationHandlerContext {
   controller : @runtime.Controller
   data_context : String
   record : @storage.Record?
+  persisted_state : String?
 }
 
 ///|
@@ -588,8 +589,9 @@ pub fn MigrationHandlerContext::new(
   controller : @runtime.Controller,
   data_context : String,
   record~ : @storage.Record? = None,
+  persisted_state~ : String? = None,
 ) -> MigrationHandlerContext {
-  { controller, data_context, record, }
+  { controller, data_context, record, persisted_state, }
 }
 
 ///|
@@ -602,11 +604,15 @@ pub type AsyncCompletionHandlerFn = async (MigrationHandlerContext) -> @driver.S
 pub type DefaultGeneratorFn = (String, String, @storage.Record, Int64) -> @driver.SqlValue raise MigrationError
 
 ///|
+pub type StateValueMigrationFn = (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError
+
+///|
 /// External handler callbacks supplied to `validate_approved_diff` and `migrate`.
 pub(all) struct MigrationHandlers {
   event_rebuild : Map[String, EventRebuildHandlerFn]
   async_completion : Map[String, AsyncCompletionHandlerFn]
   default_generators : Map[String, DefaultGeneratorFn]
+  state_values : Map[String, StateValueMigrationFn]
 }
 
 ///|
@@ -615,6 +621,7 @@ pub fn MigrationHandlers::empty() -> MigrationHandlers {
     event_rebuild: Map([]),
     async_completion: Map([]),
     default_generators: Map([]),
+    state_values: Map([]),
   }
 }
 
@@ -623,8 +630,9 @@ pub fn MigrationHandlers::new(
   event_rebuild~ : Map[String, EventRebuildHandlerFn] = Map([]),
   async_completion~ : Map[String, AsyncCompletionHandlerFn] = Map([]),
   default_generators~ : Map[String, DefaultGeneratorFn] = Map([]),
+  state_values~ : Map[String, StateValueMigrationFn] = Map([]),
 ) -> MigrationHandlers {
-  { event_rebuild, async_completion, default_generators, }
+  { event_rebuild, async_completion, default_generators, state_values, }
 }
 
 ///|
@@ -647,6 +655,7 @@ pub(all) struct DryRunPlan {
   rebuild_plan : Array[ComputationRebuildItem]
   blocking_changes : Array[StorageBlockingChange]
   final_compatibility : MigrationCompatibility
+  deletion_scope : Array[DestructiveScopeEntry]
 }
 
 ///|
@@ -3438,16 +3447,25 @@ fn build_affected_rebuild_plan_from_seeds(
   let output_rebuild : Map[String, Bool] = Map([])
   let state_rebuild : Map[String, Bool] = Map([])
   let is_seed_map : Map[String, Bool] = Map([])
+  let deleting_records : Map[String, Bool] = Map([])
 
   let mark_comp_output_dirty = fn(c : ComputationManifest) -> Unit {
     match c.target_kind {
       "global" => dirty_nodes.set("dict:" + c.target_record, true)
-      "entity" | "relation" =>
+      "entity" => {
         dirty_nodes.set("record:" + c.target_record, true)
+        deleting_records.set(c.target_record, true)
+      }
+      "relation" => dirty_nodes.set("record:" + c.target_record, true)
       "property" => {
         dirty_nodes.set("record:" + c.target_record, true)
         match c.target_property {
-          Some(p) => dirty_nodes.set("prop:" + c.target_record + "." + p, true)
+          Some(p) => {
+            dirty_nodes.set("prop:" + c.target_record + "." + p, true)
+            if p == @core.hard_deletion_property_name {
+              deleting_records.set(c.target_record, true)
+            }
+          }
           None => ()
         }
       }
@@ -3469,10 +3487,27 @@ fn build_affected_rebuild_plan_from_seeds(
 
   let view_edges = extract_view_dep_edges(next_manifest)
 
-  // Fixpoint propagation across all views (Filtered*/Merged*) and downstream data-based computations
+  // Fixpoint propagation across all views (Filtered*/Merged*), reliance cascades,
+  // and downstream data-based computations
   let mut progress = true
   while progress {
     progress = false
+    for rel in next_manifest.relations {
+      if rel.is_target_reliance && deleting_records.contains(rel.source) {
+        if !dirty_nodes.contains("record:" + rel.target) {
+          dirty_nodes.set("record:" + rel.target, true)
+          progress = true
+        }
+        if !dirty_nodes.contains("record:" + rel.name) {
+          dirty_nodes.set("record:" + rel.name, true)
+          progress = true
+        }
+        if !deleting_records.contains(rel.target) {
+          deleting_records.set(rel.target, true)
+          progress = true
+        }
+      }
+    }
     for pair in view_edges {
       let (view_name, source_name) = pair
       if dirty_nodes.contains("record:" + source_name) &&
@@ -3567,11 +3602,13 @@ fn record_existed_in_manifest(
 ///|
 /// Generates a complete two-phase `MigrationDiff` comparing the database's stored
 /// `_MigrationManifest_` and live catalog against `controller.schema` (`REQ-03`, `D-04`).
-/// Never mutates the database (`dry_run` preview).
+/// Never mutates the database (`dry_run` preview; any cascade deletion scope simulation
+/// executes inside a rolled-back `SERIALIZABLE` transaction).
 pub async fn MigrationEngine::generate_migration_diff(
   self : MigrationEngine,
   controller : @runtime.Controller,
   options~ : GenerateMigrationDiffOptions = GenerateMigrationDiffOptions::default(),
+  handlers~ : MigrationHandlers = MigrationHandlers::empty(),
 ) -> MigrationDiff raise MigrationError {
   let driver = controller.driver()
   let previous_manifest = match load_migration_manifest(driver) {
@@ -3596,23 +3633,33 @@ pub async fn MigrationEngine::generate_migration_diff(
     options.seed_mode,
   )
   enrich_diff_with_live_db(
-    driver, previous_manifest, next_manifest, schema_plan, base_diff, options,
+    controller,
+    previous_manifest,
+    next_manifest,
+    schema_plan,
+    base_diff,
+    options,
+    handlers~,
   )
 }
 
 ///|
 async fn enrich_diff_with_live_db(
-  driver : &@driver.DatabaseDriver,
+  controller : @runtime.Controller,
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   schema_plan : MigrationSchemaPlan,
   base_diff : MigrationDiff,
   options : GenerateMigrationDiffOptions,
+  handlers~ : MigrationHandlers = MigrationHandlers::empty(),
 ) -> MigrationDiff raise MigrationError {
+  let driver = controller.driver()
   let changes = base_diff.changes.copy()
   let required_decisions = base_diff.required_decisions.copy()
   let mut blocking_changes = base_diff.safety.blocking_changes.copy()
   let destructive_scopes = base_diff.safety.destructive_scopes.copy()
+  let provisional_decisions : Array[MigrationDecision] = []
+  let approved_empty_tables : Map[String, Bool] = Map([])
 
   // 1. Convert 0-row exclusive removed fact records from blocking to empty-fact-record-removal review
   let approved_empty_candidates : Map[String, Bool] = Map([])
@@ -3629,6 +3676,7 @@ async fn enrich_diff_with_live_db(
         let count = query_table_row_count(driver, tbl_name)
         if count == 0 {
           approved_empty_candidates.set(rec_name, true)
+          approved_empty_tables.set(tbl_name, true)
           let reason = "empty fact record was removed from the new schema and requires explicit approval before cleanup"
           changes.push(
             MigrationChange::EmptyFactRecordRemoval(
@@ -3641,6 +3689,14 @@ async fn enrich_diff_with_live_db(
           )
           required_decisions.push(
             MigrationDecisionRequirement::EmptyFactRecordRemoval(
+              record_name=rec_name,
+              table_name=tbl_name,
+              expected_count=0,
+              reason~,
+            ),
+          )
+          provisional_decisions.push(
+            MigrationDecision::EmptyFactRecordRemoval(
               record_name=rec_name,
               table_name=tbl_name,
               expected_count=0,
@@ -3718,6 +3774,7 @@ async fn enrich_diff_with_live_db(
   }
 
   // 3. Fact-to-computation takeover review (property / entity / relation)
+  let takeover_scope_keys : Map[String, Bool] = Map([])
   for c in next_manifest.computations {
     if !is_fact_to_computation_takeover(previous_manifest, next_manifest, c) {
       continue
@@ -3755,8 +3812,24 @@ async fn enrich_diff_with_live_db(
         reason~,
       ),
     )
+    provisional_decisions.push(
+      MigrationDecision::ComputationTakeover(
+        data_context=c.data_context,
+        computation_id=c.id,
+        target_type~,
+        old_data_strategy="discard-and-rebuild",
+        expected_existing_count=existing_count,
+        expected_host_count=host_count,
+        destructive_scope_ref~,
+        reason~,
+      ),
+    )
     if target_type != TakeoverTargetType::Property {
       let scope_reason = "fact output records will be discarded during computation takeover"
+      takeover_scope_keys.set(
+        audit_scope_key(c.data_context, Some(c.target_record)),
+        true,
+      )
       destructive_scopes.push({
         data_context: c.data_context,
         record_name: Some(c.target_record),
@@ -3775,7 +3848,7 @@ async fn enrich_diff_with_live_db(
     }
   }
 
-  // 4. Provisional rebuild plan -> handler requirements & existing-host hard-deletion scope
+  // 4. Provisional rebuild plan -> handler requirements & cascade-aware destructive scope
   let rebuild_plan = build_provisional_rebuild_plan(
     previous_manifest, next_manifest, changes,
   )
@@ -3800,6 +3873,15 @@ async fn enrich_diff_with_live_db(
               reason="event-based computation needs an external migration rebuild handler",
             ),
           )
+          if handlers.event_rebuild.contains(c.data_context) {
+            provisional_decisions.push(
+              MigrationDecision::EventRebuildHandler(
+                data_context=c.data_context,
+                handler_ref=c.data_context,
+                reason="provisional simulation",
+              ),
+            )
+          }
         }
         if c.is_async {
           required_decisions.push(
@@ -3808,36 +3890,45 @@ async fn enrich_diff_with_live_db(
               reason="async computation needs an external migration completion handler",
             ),
           )
-        }
-        if options.include_destructive_scope &&
-          c.target_kind == "property" &&
-          c.target_property == Some(@core.hard_deletion_property_name) &&
-          record_existed_in_manifest(previous_manifest, c.target_record) {
-          let ids = query_live_record_ids(
-            driver,
-            previous_manifest,
-            c.target_record,
-          )
-          let scope_reason = "hard-deletion computed property on existing record '" +
-            c.target_record +
-            "' requires approved destructive-scope decision"
-          destructive_scopes.push({
-            data_context: c.data_context,
-            record_name: Some(c.target_record),
-            ids: ids.copy(),
-            count: ids.length(),
-            reason: scope_reason,
-          })
-          required_decisions.push(
-            MigrationDecisionRequirement::DestructiveScope(
-              data_context=c.data_context,
-              record_name=Some(c.target_record),
-              ids~,
-              reason=scope_reason,
-            ),
-          )
+          if handlers.async_completion.contains(c.data_context) {
+            provisional_decisions.push(
+              MigrationDecision::AsyncCompletionHandler(
+                data_context=c.data_context,
+                handler_ref=c.data_context,
+                reason="provisional simulation",
+              ),
+            )
+          }
         }
       }
+    }
+  }
+
+  if options.include_destructive_scope {
+    let scope_res = get_cascade_aware_deletion_scope(
+      controller,
+      previous_manifest,
+      next_manifest,
+      schema_plan,
+      rebuild_plan,
+      provisional_decisions~,
+      handlers~,
+      dropped_tables=approved_empty_tables,
+    )
+    for entry in scope_res.entries {
+      let key = audit_scope_key(entry.data_context, entry.record_name)
+      if takeover_scope_keys.contains(key) {
+        continue
+      }
+      destructive_scopes.push(entry)
+      required_decisions.push(
+        MigrationDecisionRequirement::DestructiveScope(
+          data_context=entry.data_context,
+          record_name=entry.record_name,
+          ids=entry.ids.copy(),
+          reason=entry.reason,
+        ),
+      )
     }
   }
 

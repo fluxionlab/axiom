@@ -1445,6 +1445,7 @@ pub async fn run_migration_recomputations_in_tx(
   rebuild_plan : Array[ComputationRebuildItem],
   handlers : MigrationHandlers,
   initial_events : Array[@storage.RecordMutationEvent],
+  audit~ : MigrationDeletionAudit? = None,
 ) -> RecomputeExecutionOutcome raise MigrationError {
   let emitted : Array[@storage.RecordMutationEvent] = initial_events.copy()
   let catalog_in_tx = introspect_database_catalog_in_tx(tx)
@@ -1477,7 +1478,10 @@ pub async fn run_migration_recomputations_in_tx(
     handle_by_ctx.set(ctx_key, h)
     handle_by_id.set(h.id(), h)
     match source_map.node_index.get(h.id()) {
-      Some(idx) => rank_by_ctx.set(ctx_key, source_map.topo_rank[idx])
+      Some(idx) => {
+        rank_by_ctx.set(ctx_key, source_map.topo_rank[idx])
+        rank_by_ctx.set(h.id(), source_map.topo_rank[idx])
+      }
       None => ()
     }
   }
@@ -1494,6 +1498,8 @@ pub async fn run_migration_recomputations_in_tx(
   let takeover_by_ctx : Map[String, TakeoverTargetType] = Map([])
   let event_handler_by_ctx : Map[String, String] = Map([])
   let async_handler_by_ctx : Map[String, String] = Map([])
+  let state_graph_mapping_by_ctx : Map[String, Map[String, String?]] = Map([])
+  let approved_destructive_ctxs : Map[String, Bool] = Map([])
   for dec in approved_diff.decisions {
     match dec {
       MigrationDecision::ComputationTakeover(data_context~, target_type~, ..) =>
@@ -1502,11 +1508,76 @@ pub async fn run_migration_recomputations_in_tx(
         event_handler_by_ctx.set(data_context, handler_ref)
       MigrationDecision::AsyncCompletionHandler(data_context~, handler_ref~, ..) =>
         async_handler_by_ctx.set(data_context, handler_ref)
+      MigrationDecision::StateGraphMapping(data_context~, mapping~, ..) =>
+        state_graph_mapping_by_ctx.set(data_context, mapping)
+      MigrationDecision::DestructiveScope(data_context~, ..) =>
+        approved_destructive_ctxs.set(data_context, true)
       _ => ()
     }
   }
 
-  // Sort rebuild_plan strictly by ComputationSourceMap topological rank
+  // Boost ranks along `is_target_reliance` cascade edges from Entity computations so
+  // downstream consumers of reliance-cascaded children run strictly after the parent Entity.
+  let mut rank_changed = true
+  let mut rank_iters = 0
+  while rank_changed && rank_iters < 32 {
+    rank_changed = false
+    rank_iters = rank_iters + 1
+    for item_a in rebuild_plan {
+      match comp_by_id.get(item_a.computation_id) {
+        Some(ca) if ca.target_kind == "entity" => {
+          let ra = rank_by_ctx.get(item_a.data_context).unwrap_or(0)
+          // BFS reliance descendants of ca.target_record
+          let desc : Map[String, Bool] = Map([])
+          let q : Array[String] = [ca.target_record]
+          let mut qi = 0
+          while qi < q.length() {
+            let cur = q[qi]
+            qi = qi + 1
+            for rel in next_manifest.relations {
+              if rel.is_target_reliance && rel.source == cur {
+                desc.set("record:" + rel.target, true)
+                desc.set("record:" + rel.name, true)
+                if !q.contains(rel.target) {
+                  q.push(rel.target)
+                }
+              }
+            }
+          }
+          if desc.length() > 0 {
+            for item_b in rebuild_plan {
+              if item_b.data_context == item_a.data_context {
+                continue
+              }
+              match comp_by_id.get(item_b.computation_id) {
+                Some(cb) => {
+                  let deps = extract_computation_dep_records(next_manifest, cb)
+                  let mut hits = false
+                  for d in deps {
+                    if desc.contains(d) {
+                      hits = true
+                      break
+                    }
+                  }
+                  if hits {
+                    let rb = rank_by_ctx.get(item_b.data_context).unwrap_or(0)
+                    if rb <= ra {
+                      rank_by_ctx.set(item_b.data_context, ra + 1)
+                      rank_changed = true
+                    }
+                  }
+                }
+                None => ()
+              }
+            }
+          }
+        }
+        _ => ()
+      }
+    }
+  }
+
+  // Sort rebuild_plan strictly by ComputationSourceMap topological rank (plus reliance boosts)
   let sorted_plan = rebuild_plan.copy()
   sorted_plan.sort_by(fn(a, b) {
     let ra = rank_by_ctx.get(a.data_context).unwrap_or(1000000)
@@ -1602,12 +1673,37 @@ pub async fn run_migration_recomputations_in_tx(
     tx,
     now_ms: controller.now_ms(),
   }
+  let created_in_migration : Map[String, Bool] = Map([])
+  let finalize_item_events = fn(
+    comp_manifest : ComputationManifest,
+    item : ComputationRebuildItem,
+    item_events : Array[@storage.RecordMutationEvent],
+  ) -> Unit {
+    match audit {
+      Some(a) =>
+        collect_audited_deletions(
+          a,
+          controller.storage,
+          comp_manifest,
+          item,
+          item_events,
+          previous_manifest,
+          created_in_migration~,
+        )
+      None => ()
+    }
+    for ev in item_events {
+      if ev.kind == @core.MutationEventKind::Create && ev.record_id.length() > 0 {
+        created_in_migration.set(
+          created_row_key(ev.record_name, ev.record_id),
+          true,
+        )
+      }
+      emitted.push(ev)
+    }
+  }
 
   for item in sorted_plan {
-    // State-only and Unchanged items MUST NOT rebuild outputs.
-    if !item.rebuild_output {
-      continue
-    }
     let comp_manifest = match comp_by_id.get(item.computation_id) {
       Some(c) => c
       None => continue
@@ -1626,8 +1722,82 @@ pub async fn run_migration_recomputations_in_tx(
       Some(h) => h.target()
       None => computation_target_from_manifest(comp_manifest)
     }
+    let handle_id = match handle_opt {
+      Some(h) => h.id()
+      None => default_handle_id_for_target(target)
+    }
+    let schema_spec_opt = find_schema_computation_spec(
+      controller.schema,
+      target,
+    )
+
+    // StateMachine state-graph mapping & persisted-state legality guard (`REQ-05`, `D-06`):
+    // MUST execute BEFORE `!item.rebuild_output` so `state-only` items also apply approved
+    // remappings and fail fast on illegal persisted states.
+    match schema_spec_opt {
+      Some(@core.ComputationSpec::StateMachine(sm_spec)) => {
+        let remap_events : Array[@storage.RecordMutationEvent] = []
+        match state_graph_mapping_by_ctx.get(item.data_context) {
+          Some(mapping) => {
+            let _ = apply_state_graph_mapping_in_tx(
+              controller, tx, handle_id, target, sm_spec, mapping, handlers, remap_events,
+            )
+          }
+          None => ()
+        }
+        for rev in remap_events {
+          emitted.push(rev)
+        }
+        if item.rebuild_state || item.rebuild_output {
+          assert_persisted_states_legal_in_tx(
+            controller,
+            tx,
+            item.data_context,
+            handle_id,
+            target,
+            sm_spec,
+          )
+        }
+      }
+      _ => ()
+    }
+
+    // State-only and Unchanged items MUST NOT rebuild outputs.
+    if !item.rebuild_output {
+      continue
+    }
+
+    // Enforce-mode existence gate for hard-deletion properties on pre-existing hosts (`D-07`).
+    match audit {
+      Some(a) if a.mode == MigrationAuditMode::Enforce =>
+        if comp_manifest.target_kind == "property" &&
+          comp_manifest.target_property ==
+          Some(@core.hard_deletion_property_name) {
+          match
+            get_destructive_scope_record_name(
+              comp_manifest, item, previous_manifest,
+            ) {
+            Some(rec_name) if !approved_destructive_ctxs.contains(
+                item.data_context,
+              ) =>
+              raise MigrationError::DestructiveComputedOutput(
+                data_context=item.data_context,
+                record_name=Some(rec_name),
+                unexpected_ids=[],
+                missing_ids=[],
+                reason="Migration refuses to recompute destructive property " +
+                  item.data_context +
+                  " without an approved destructive-scope decision",
+              )
+            _ => ()
+          }
+        }
+      _ => ()
+    }
+
     let is_prop_takeover = takeover_by_ctx.get(item.data_context) ==
       Some(TakeoverTargetType::Property)
+    let item_events : Array[@storage.RecordMutationEvent] = []
 
     // 1. Async computations: physically invalidate unapplied old-epoch tasks inside tx,
     //    then apply the approved AsyncCompletionHandler output.
@@ -1698,7 +1868,7 @@ pub async fn run_migration_recomputations_in_tx(
                   target,
                   Some(rid),
                   val,
-                  emitted,
+                  item_events,
                 )
               None =>
                 if is_prop_takeover {
@@ -1708,7 +1878,7 @@ pub async fn run_migration_recomputations_in_tx(
                     target,
                     Some(rid),
                     @driver.SqlValue::Null,
-                    emitted,
+                    item_events,
                   )
                 }
             }
@@ -1728,7 +1898,7 @@ pub async fn run_migration_recomputations_in_tx(
                 target,
                 None,
                 val,
-                emitted,
+                item_events,
               )
             None => ()
           }
@@ -1743,6 +1913,7 @@ pub async fn run_migration_recomputations_in_tx(
           let _ = handler_fn(hctx)
         }
       }
+      finalize_item_events(comp_manifest, item, item_events)
       continue
     }
 
@@ -1770,6 +1941,10 @@ pub async fn run_migration_recomputations_in_tx(
               item.data_context,
           )
       }
+      let is_state_machine = match schema_spec_opt {
+        Some(@core.ComputationSpec::StateMachine(_)) => true
+        _ => false
+      }
       match target {
         @runtime.ComputationTarget::Property(entity~, property~) => {
           let rows = if controller.storage.table_map.is_relation_or_relation_view(
@@ -1793,10 +1968,21 @@ pub async fn run_migration_recomputations_in_tx(
             } else {
               rec
             }
+            let pstate = if is_state_machine {
+              read_persisted_sm_state_in_tx(
+                controller.storage,
+                tx,
+                handle_id,
+                Some(rid),
+              )
+            } else {
+              None
+            }
             let hctx = MigrationHandlerContext::new(
               controller,
               item.data_context,
               record=Some(handler_rec),
+              persisted_state=pstate,
             )
             match handler_fn(hctx) {
               Some(val) =>
@@ -1806,7 +1992,7 @@ pub async fn run_migration_recomputations_in_tx(
                   target,
                   Some(rid),
                   val,
-                  emitted,
+                  item_events,
                 )
               None =>
                 if is_prop_takeover {
@@ -1816,17 +2002,28 @@ pub async fn run_migration_recomputations_in_tx(
                     target,
                     Some(rid),
                     @driver.SqlValue::Null,
-                    emitted,
+                    item_events,
                   )
                 }
             }
           }
         }
         @runtime.ComputationTarget::Global(_) => {
+          let pstate = if is_state_machine {
+            read_persisted_sm_state_in_tx(
+              controller.storage,
+              tx,
+              handle_id,
+              None,
+            )
+          } else {
+            None
+          }
           let hctx = MigrationHandlerContext::new(
             controller,
             item.data_context,
             record=None,
+            persisted_state=pstate,
           )
           match handler_fn(hctx) {
             Some(val) =>
@@ -1836,21 +2033,33 @@ pub async fn run_migration_recomputations_in_tx(
                 target,
                 None,
                 val,
-                emitted,
+                item_events,
               )
             None => ()
           }
         }
         @runtime.ComputationTarget::Entity(_)
         | @runtime.ComputationTarget::Relation(_) => {
+          let pstate = if is_state_machine {
+            read_persisted_sm_state_in_tx(
+              controller.storage,
+              tx,
+              handle_id,
+              None,
+            )
+          } else {
+            None
+          }
           let hctx = MigrationHandlerContext::new(
             controller,
             item.data_context,
             record=None,
+            persisted_state=pstate,
           )
           let _ = handler_fn(hctx)
         }
       }
+      finalize_item_events(comp_manifest, item, item_events)
       continue
     }
 
@@ -1893,7 +2102,7 @@ pub async fn run_migration_recomputations_in_tx(
             tx,
             ename,
             @storage.MatchExp::All,
-            emitted,
+            item_events,
           ) catch {
             err => raise MigrationError::Storage(err)
           }
@@ -1921,7 +2130,7 @@ pub async fn run_migration_recomputations_in_tx(
               ) {
               (Some(sid), Some(tid)) => {
                 let _ = controller.storage.delete_relation_in_tx(
-                  tx, rname, sid, tid, emitted,
+                  tx, rname, sid, tid, item_events,
                 ) catch {
                   err => raise MigrationError::Storage(err)
                 }
@@ -1950,7 +2159,7 @@ pub async fn run_migration_recomputations_in_tx(
           None,
           out,
           false,
-          emitted,
+          item_events,
         )
       }
       @runtime.ComputationTarget::Property(entity~, ..) => {
@@ -1982,11 +2191,12 @@ pub async fn run_migration_recomputations_in_tx(
             Some(rid),
             out,
             is_prop_takeover,
-            emitted,
+            item_events,
           )
         }
       }
     }
+    finalize_item_events(comp_manifest, item, item_events)
   }
 
   { emitted_events: emitted, invalidated_async_task_count: invalidated_async_tasks }

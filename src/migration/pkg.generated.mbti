@@ -17,13 +17,21 @@ pub async fn apply_pre_recompute_ddl(@storage.ERStorage, &@driver.DatabaseDriver
 
 pub async fn apply_pre_recompute_ddl_in_tx(@storage.ERStorage, &@driver.TransactionConn, MigrationSchemaPlan, DatabaseCatalog) -> Unit raise MigrationError
 
+pub async fn apply_state_graph_mapping_in_tx(@runtime.Controller, &@driver.TransactionConn, String, @runtime.ComputationTarget, @core.StateMachineSpec, Map[String, String?], MigrationHandlers, Array[@storage.RecordMutationEvent]) -> Int32 raise MigrationError
+
 pub fn approve_migration_diff(MigrationDiff, Array[MigrationDecision]) -> MigrationDiff
 
 pub async fn assert_and_drop_empty_fact_tables_in_tx(&@driver.TransactionConn, MigrationDiff) -> Array[String] raise MigrationError
 
 pub async fn assert_computation_takeover_in_tx(@storage.ERStorage, &@driver.TransactionConn, MigrationDiff) -> Unit raise MigrationError
 
+pub fn assert_destructive_scope_allowed(MigrationDiff, Array[DestructiveScopeEntry], id_exactness? : Bool) -> Unit raise MigrationError
+
 pub fn assert_dialect_capabilities_for_schema_plan(@driver.Dialect, MigrationSchemaPlan, DatabaseCatalog, dropped_tables? : Map[String, Bool]) -> Unit raise MigrationError
+
+pub fn assert_executed_deletions_approved(MigrationDiff, MigrationDeletionAudit) -> Unit raise MigrationError
+
+pub async fn assert_persisted_states_legal_in_tx(@runtime.Controller, &@driver.TransactionConn, String, String, @runtime.ComputationTarget, @core.StateMachineSpec) -> Unit raise MigrationError
 
 pub async fn backfill_new_fact_property_defaults_in_tx(@runtime.Controller, &@driver.TransactionConn, Array[FactPropertyBackfillPlan], MigrationHandlers, Array[@storage.RecordMutationEvent]) -> Unit raise MigrationError
 
@@ -42,6 +50,8 @@ pub fn classify_managed_index_name(String, String) -> @storage.ManagedConstraint
 pub fn classify_migration_compatibility(MigrationManifest, MigrationManifest, Array[MigrationConstraintChange], Array[MigrationDecisionRequirement], Array[MigrationDecision]?, Array[FactPropertyBackfillPlan]) -> MigrationCompatibility
 
 pub fn collect_approved_dropped_tables(MigrationDiff) -> Map[String, Bool]
+
+pub fn collect_audited_deletions(MigrationDeletionAudit, @storage.ERStorage, ComputationManifest, ComputationRebuildItem, Array[@storage.RecordMutationEvent], MigrationManifest, created_in_migration? : Map[String, Bool]) -> Unit
 
 pub fn compute_migration_diff_hash(MigrationDiff) -> String
 
@@ -62,6 +72,12 @@ pub async fn find_catalog_superset_violations(@storage.ERStorage, &@driver.Datab
 pub fn find_constraint_reconciliation_violations(@storage.ERStorage, DatabaseCatalog) -> Array[SchemaSupersetViolation] raise MigrationError
 
 pub fn find_model_superset_violations(MigrationManifest, MigrationManifest) -> Array[SchemaSupersetViolation]
+
+pub async fn get_cascade_aware_deletion_scope(@runtime.Controller, MigrationManifest, MigrationManifest, MigrationSchemaPlan, Array[ComputationRebuildItem], approved_diff? : MigrationDiff?, provisional_decisions? : Array[MigrationDecision], handlers? : MigrationHandlers, dropped_tables? : Map[String, Bool]) -> CascadeDeletionScopeResult raise MigrationError
+
+pub async fn get_destructive_deletion_scope(&@driver.DatabaseDriver, MigrationManifest, MigrationManifest, Array[ComputationRebuildItem]) -> Array[DestructiveScopeEntry] raise MigrationError
+
+pub fn get_destructive_scope_record_name(ComputationManifest, ComputationRebuildItem, MigrationManifest) -> String?
 
 pub fn get_state_graph_change(ComputationManifest?, ComputationManifest) -> StateGraphChange?
 
@@ -91,6 +107,8 @@ pub fn plan_migration_schema(MigrationManifest, MigrationManifest, @storage.ERSt
 
 pub fn postgres_type_lookup_name(String) -> String
 
+pub async fn read_persisted_sm_state_in_tx(@storage.ERStorage, &@driver.TransactionConn, String, String?) -> String? raise MigrationError
+
 pub async fn recompute_filtered_memberships_in_tx(@runtime.Controller, &@driver.TransactionConn, MigrationManifest, MigrationManifest) -> Array[@storage.RecordMutationEvent] raise MigrationError
 
 pub async fn reconcile_post_recompute_constraints_in_tx(@storage.ERStorage, &@driver.TransactionConn) -> Unit raise MigrationError
@@ -103,7 +121,7 @@ pub async fn resolve_pg_regtype(&@driver.DatabaseDriver, String) -> String raise
 
 pub fn resolve_setup_acceptance(SetupMigrationOptions) -> SetupAcceptance raise MigrationError
 
-pub async fn run_migration_recomputations_in_tx(@runtime.Controller, &@driver.TransactionConn, MigrationManifest, MigrationManifest, MigrationDiff, Array[ComputationRebuildItem], MigrationHandlers, Array[@storage.RecordMutationEvent]) -> RecomputeExecutionOutcome raise MigrationError
+pub async fn run_migration_recomputations_in_tx(@runtime.Controller, &@driver.TransactionConn, MigrationManifest, MigrationManifest, MigrationDiff, Array[ComputationRebuildItem], MigrationHandlers, Array[@storage.RecordMutationEvent], audit? : MigrationDeletionAudit?) -> RecomputeExecutionOutcome raise MigrationError
 
 pub async fn save_migration_manifest(&@driver.DatabaseDriver, MigrationManifest, Int64) -> Unit raise MigrationError
 
@@ -115,9 +133,15 @@ pub fn sha256_canonical_json(@json.Json) -> String
 
 pub fn sha256_hex(String) -> String
 
+pub async fn simulate_cascade_deletion_scope(@runtime.Controller, MigrationManifest, MigrationManifest, MigrationSchemaPlan, Array[ComputationRebuildItem], approved_diff? : MigrationDiff?, provisional_decisions? : Array[MigrationDecision], handlers? : MigrationHandlers, dropped_tables? : Map[String, Bool]) -> Array[DestructiveScopeEntry]? noraise
+
+pub fn sm_migration_state_key(String, String?) -> String
+
 pub fn strip_column_constraint_clauses(String) -> String
 
-pub fn validate_approved_diff_pure(MigrationDiff?, MigrationManifest, MigrationManifest, MigrationHandlers, MigrationDiff, live_destructive_ids? : Map[String, Array[String]]) -> Array[ComputationRebuildItem] raise MigrationError
+pub fn validate_approved_diff_pure(MigrationDiff?, MigrationManifest, MigrationManifest, MigrationHandlers, MigrationDiff, live_destructive_ids? : Map[String, Array[String]], live_destructive_scopes? : Array[DestructiveScopeEntry], use_simulated_scopes? : Bool, destructive_scope_exact? : Bool) -> Array[ComputationRebuildItem] raise MigrationError
+
+pub async fn write_persisted_sm_state_in_tx(@storage.ERStorage, &@driver.TransactionConn, String, String?, String) -> Unit raise MigrationError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -151,6 +175,13 @@ pub(all) enum AdditiveDDLOp {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct AuditedDeletionEntry {
+  data_context : String
+  record_name : String
+  ids : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum BlockingChangeKind {
   PhysicalPathMove
   UnsupportedDestructiveSchemaChange
@@ -159,6 +190,12 @@ pub(all) enum BlockingChangeKind {
   DestructiveComputedOutput
 }
 pub fn BlockingChangeKind::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CascadeDeletionScopeResult {
+  entries : Array[DestructiveScopeEntry]
+  exact : Bool
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CatalogCheckConstraint {
@@ -334,6 +371,7 @@ pub(all) struct DryRunPlan {
   rebuild_plan : Array[ComputationRebuildItem]
   blocking_changes : Array[StorageBlockingChange]
   final_compatibility : MigrationCompatibility
+  deletion_scope : Array[DestructiveScopeEntry]
 }
 
 #derive(Eq, @debug.Debug)
@@ -379,6 +417,12 @@ pub(all) struct ManagedConstraintManifest {
   columns : Array[String]
   where_clause_json : @json.Json?
   violation_code : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MigrationAuditMode {
+  Simulate
+  Enforce
 }
 
 #derive(Eq, @debug.Debug)
@@ -445,6 +489,14 @@ pub(all) enum MigrationDecisionRequirement {
   ConstraintRemoval(table_name~ : String, physical_name~ : String, constraint_kind~ : @storage.ManagedConstraintKind, previous_definition~ : String, record_name~ : String?, constraint_name~ : String?, reason~ : String)
 }
 
+pub struct MigrationDeletionAudit {
+  mode : MigrationAuditMode
+  collected : Map[String, AuditedDeletionEntry]
+}
+pub fn MigrationDeletionAudit::entries(Self) -> Array[AuditedDeletionEntry]
+pub fn MigrationDeletionAudit::new(MigrationAuditMode) -> Self
+pub fn MigrationDeletionAudit::record_deletion(Self, String, String, String) -> Unit
+
 #derive(Eq, @debug.Debug)
 pub(all) struct MigrationDiff {
   version : Int32
@@ -482,7 +534,7 @@ pub struct MigrationEngine {
 pub fn MigrationEngine::as_setup_hook(Self, options? : SetupMigrationOptions) -> MigrationSetupHook
 pub fn MigrationEngine::build_manifest(Self, @core.Schema) -> MigrationManifest
 pub async fn MigrationEngine::create_migration_baseline(Self, @runtime.Controller) -> MigrationManifest raise MigrationError
-pub async fn MigrationEngine::generate_migration_diff(Self, @runtime.Controller, options? : GenerateMigrationDiffOptions) -> MigrationDiff raise MigrationError
+pub async fn MigrationEngine::generate_migration_diff(Self, @runtime.Controller, options? : GenerateMigrationDiffOptions, handlers? : MigrationHandlers) -> MigrationDiff raise MigrationError
 pub async fn MigrationEngine::migrate(Self, @runtime.Controller, options? : MigrationOptions) -> MigrationPlan raise MigrationError
 pub fn MigrationEngine::new(function_versions? : Map[String, String]) -> Self
 pub async fn MigrationEngine::setup(Self, @runtime.Controller, options? : SetupMigrationOptions) -> SetupOutcome raise MigrationError
@@ -492,16 +544,18 @@ pub(all) struct MigrationHandlerContext {
   controller : @runtime.Controller
   data_context : String
   record : @storage.Record?
+  persisted_state : String?
 }
-pub fn MigrationHandlerContext::new(@runtime.Controller, String, record? : @storage.Record?) -> Self
+pub fn MigrationHandlerContext::new(@runtime.Controller, String, record? : @storage.Record?, persisted_state? : String?) -> Self
 
 pub(all) struct MigrationHandlers {
   event_rebuild : Map[String, async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError]
   async_completion : Map[String, async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError]
   default_generators : Map[String, (String, String, @storage.Record, Int64) -> @driver.SqlValue raise MigrationError]
+  state_values : Map[String, (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError]
 }
 pub fn MigrationHandlers::empty() -> Self
-pub fn MigrationHandlers::new(event_rebuild? : Map[String, async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError], async_completion? : Map[String, async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError], default_generators? : Map[String, (String, String, @storage.Record, Int64) -> @driver.SqlValue raise MigrationError]) -> Self
+pub fn MigrationHandlers::new(event_rebuild? : Map[String, async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError], async_completion? : Map[String, async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError], default_generators? : Map[String, (String, String, @storage.Record, Int64) -> @driver.SqlValue raise MigrationError], state_values? : Map[String, (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MigrationManifest {
@@ -540,6 +594,7 @@ pub(all) struct MigrationPlan {
   rebuild_plan : Array[ComputationRebuildItem]
   fact_property_backfills : Array[FactPropertyBackfillPlan]
   compatibility : MigrationCompatibility
+  deletion_scope : Array[DestructiveScopeEntry]
   dropped_empty_tables : Array[String]
   invalidated_async_task_count : Int64
   seeded_sequence_scopes : Int32
@@ -792,5 +847,7 @@ pub type AsyncCompletionHandlerFn = async (MigrationHandlerContext) -> @driver.S
 pub type DefaultGeneratorFn = (String, String, @storage.Record, Int64) -> @driver.SqlValue raise MigrationError
 
 pub type EventRebuildHandlerFn = async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError
+
+pub type StateValueMigrationFn = (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError
 
 // Traits
