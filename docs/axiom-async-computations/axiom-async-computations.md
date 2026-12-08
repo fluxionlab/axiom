@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 0/3
-cycle: 4/7
+cycle: 5/7
 current-milestone: M-03
 milestones: 2/3
 risks: 5/6
-progress: q06-contract-cells-passing(up): 0, 3, 5, 7, 9
+progress: m03-main-integration-gates-remaining(down): 0, 3, 5, 7, 9, 12 || 4
 reentries: 0
-next-step: M-03 Step 3.1: 实现 async_computation_generative_fuzz 确定性生成式模糊测试与独立状态模型预言机、5 类坏真值敏感性资格化及并行目录卫生/向后兼容测试，达成 Q06-C3-Z1, Q06-C3-Z2, Q06-C3-Z3（progress: 9 -> 12），并在 AXIOM_ASYNC_FUZZ_SEEDS=150 下双后端 SQLite + 真实 PG 零失败验证，推送检查点至 origin axiom-async-computations（M-03 保持开放，待 Step 3.2 合入 main）。
+next-step: M-03 Step 3.2: 执行 git fetch origin && git merge origin/main（禁用 rebase），无损解决冲突后通过全量 bash scripts/ci.sh、check_q06_contracts.mjs --contract all、--contract 3 --pkg src/async_computations --fuzz-seeds 150 与 check_q06_gates.mjs，推送 origin axiom-async-computations 并经 gh pr create --fill 与 gh pr merge --merge 合入 main，标 M-03 为待审交由独立验收者在 origin/main 干净克隆上完成最终核验并退休 R-06。
 ```
 
 # 设计文档：axiom-async-computations（跨事务异步计算任务队列引擎与生成式防线）

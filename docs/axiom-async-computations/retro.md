@@ -383,3 +383,57 @@
 - **本轮用量**：无（执行环境未报告 token/费用明细）。
 - **活动墙钟**：约 14 分钟。
 - **下一步**：交由 Cycle 5 独立验收者在干净克隆上复验 `M-03 Step 3.1`。
+
+---
+
+## [Cycle 5 / M-03 Step 3.1] 主 agent — 派发独立验收者
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：已核对工作者完成检查点提交（`ec748ac`、`b314307`，已推送至 `origin axiom-async-computations`）并填写「工作者提案」（`M-03` 按计划保持 `开放`），现派发 Cycle 5 独立验收者在干净克隆上复验 `M-03 Step 3.1`（含 `12/12` 契约全量与 `AXIOM_ASYNC_FUZZ_SEEDS=150` 扩展种子压测）。
+- **上一轮预期核对**：工作者已按步交付并留证，具体结论与进度量待独立验收者判定。
+- **本轮预期与预计投入**：独立验收者在干净克隆上复验 `check_q06_contracts.mjs --contract all`、`--contract 3 --pkg src/async_computations --fuzz-seeds 150`、`check_q06_gates.mjs`、`bash scripts/ci.sh` 及对抗性审查；预计验收活动墙钟 8–12 分钟。
+- **偏离说明**：无。
+- **证据位置**：commits `ec748ac` / `b314307`、`docs/axiom-async-computations/axiom-async-computations-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 5 独立验收者返回结论。
+
+
+## [Cycle 5 / M-03 Step 3.1] 独立验收者 — 干净克隆全量复验、150 种子压测、独立坏真值探针与对抗审查
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`（在提交 `b314307` / 代码提交 `ec748ac` 的干净克隆上独立复验 `12/12` 契约单元、`AXIOM_ASYNC_FUZZ_SEEDS=150` 扩展种子压测、`bash scripts/ci.sh`、2 项独立真实生产代码坏真值探针与对抗性代码审查，全部预期命中，未发现阻塞性实现缺陷或验证缺口；`progress` 先追加实测终点 `12`（`0, 3, 5, 7, 9, 12`），再按「进度量」换量为 `m03-main-integration-gates-remaining(down): 4`，`cycle` 推进至 `5/7`，`M-03` 按计划保持 `开放`，`next-step` 推进至 `M-03 Step 3.2`）。
+- **上一轮预期核对**：
+  1. 推进预期（`check_q06_contracts.mjs . --contract all` 退出码 `0`，`12/12` 在 `native`/`js` 等量通过，`q06ContractCellsPassing == 12`, `unknownCount == 0`；且 `--contract 3 --pkg src/async_computations --fuzz-seeds 150` 退出码 `0`）：**命中**（干净克隆 `/tmp/axiom-q06-verify-c5-37102` 实测 `CONTRACTS_ALL_EXIT=0`，`q06ContractCellsPassing = 12/12`，`perContract = {"1": 5/5, "2": 4/4, "3": 3/3}`，全部 12 单元 `nativeOk=1, jsOk=1`，`unknownCount = 0`，`gatesExit = 0`，`native 126/126` `27.74s`、`js 126/126` `19.08s`；`CONTRACTS_C3_150_EXIT=0`，`fuzzSeeds = 150`，`3/3` 通过，`native 12/12` `11.37s`、`js 12/12` `11.42s`，`unknownCount = 0`，`gatesExit = 0`）。
+  2. 坏真值敏感性与目录隔离预期（`Q06-C3-Z2` 5 类坏真值双后端均输出精确 `seed`/`step` 并被捕获，`check_q06_gates.mjs .` 退出码 `0`、0 写边界违例、0 孤儿 PG 库、`src/runtime/pkg.generated.mbti` 既有行零删除）：**命中**（`Q06-C3-Z2` 在 SQLite + 真实 PG × `native`/`js` 双后端等量通过；核验工作者 3 项真实生产代码探针 `evidence/cycle-5/self_check_bad_truth.log`，并独立在干净克隆 `/tmp/axiom-q06-verify-c5-probes4-40631` 运行剩余 2 项真实生产代码坏真值探针——Probe A 将 `engine.mbt` `invalidate_unapplied_in_tx` 改为按 `freshness_key` 作废命中 `[Q06-C3-Z1]` `seed=7 step=15`、Probe B 绕过 `handle_async_return` `host_record_id=None` 孤儿守卫命中 `[Q06-C3-Z1]` `seed=2 step=39 customKeys=true`——`native`/`js` 均精准变红 `exit=2`；`RUNTIME_MBTI_REMOVED_LINES = 0`；`check_q06_gates.mjs` 干净克隆前后、探针后及原工作树均退出码 `0`，`9/9` 通过，`violations = []`，`orphanDbsForWorktree = []`，`totalAxiomTestDbs = 0`）。
+  3. 门禁预期（`bash scripts/ci.sh` 退出码 `0`，`wasm-gc 10/10`、`native >= 126`、`js >= 126`，零退化）：**命中**（干净克隆 `CI_EXIT=0`，`wasm-gc 10/10`、`native 126/126`、`js 126/126`）。
+  4. 投入预期（工作者 `20–25 min`，验收者 `8–12 min`）：**命中**（工作者约 `14 min` 且全部主要预期命中；验收者约 `6 min`）。
+  5. 偏离核对：工作者无偏离。
+- **进度量换量理由**：`q06-contract-cells-passing(up)` 本圈实测已到达终点 `12/12`（序列 `0, 3, 5, 7, 9, 12`），而 `M-03` 仍余 `Step 3.2` 主干合并、PR 合入与 `origin/main` 干净克隆终验工作；按「进度量」规范换量为 `m03-main-integration-gates-remaining(down)`（初值 `4`：合并 `origin/main` 并推送、分支全量 CI+150 种子通过、PR 合入 `main`、`origin/main` 干净克隆终验），旧序列完整保留在 `||` 之前。
+- **本轮写下的预期与预计投入**（面向 Cycle 6 `M-03 Step 3.2`）：
+  - 预期 1（主干合入）：`origin/main` 包含经 `gh pr merge --merge` 合入的完整 `Q-06` 交付，干净克隆上 `check_q06_gates.mjs . --skip-boundary` 退出码 `0`（0 违例、0 孤儿 PG 库）；
+  - 预期 2（契约与扩展压测）：`origin/main` 干净克隆上 `check_q06_contracts.mjs . --contract all --skip-boundary` 退出码 `0`（`12/12`, `unknownCount == 0`），且 `--contract 3 --pkg src/async_computations --fuzz-seeds 150 --skip-boundary` 退出码 `0`；
+  - 预期 3（最终门禁与收口）：`origin/main` 干净克隆上 `bash scripts/ci.sh` 退出码 `0`，`m03-main-integration-gates-remaining` 归 `0`，具备标 `M-03` 为 `已完成`、退休 `R-06` 与将状态置为 `已完成` 的全部条件；
+  - 预计投入：工作者 `12–18 min`，独立验收者 `8–12 min`。
+- **偏离说明**：无。
+- **证据位置**：
+  - `docs/axiom-async-computations/axiom-async-computations.md`（状态头：`cycle: 5/7`, `current-milestone: M-03`, `milestones: 2/3`, `risks: 5/6`, `progress: m03-main-integration-gates-remaining(down): 0, 3, 5, 7, 9, 12 || 4`, `next-step: M-03 Step 3.2`）
+  - `docs/axiom-async-computations/axiom-async-computations-acceptance.md`
+  - 干净克隆 `/tmp/axiom-q06-verify-c5-37102` 与 `/tmp/axiom-q06-verify-c5-probes4-40631`（核验后均已清理）全量实测：`RUNTIME_MBTI_REMOVED_LINES=0`、`PRE_GATES_EXIT=0 (9/9)`、`CONTRACTS_ALL_EXIT=0 (12/12, native 126/126, js 126/126, unknown=0, gatesExit=0)`、`CONTRACTS_C3_150_EXIT=0 (3/3, fuzzSeeds=150, native 12/12, js 12/12, unknown=0, gatesExit=0)`、`CI_EXIT=0`、`POST_GATES_EXIT=0`、独立坏真值探针 Probe A & Probe B 均 `native`/`js` 双红 `exit=2`、`WT_GATES_EXIT=0 (totalAxiomTestDbs=0)`。
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 6 分钟。
+- **下一步**：`M-03 Step 3.2`（由主 agent 派发新工作者执行）。
+
+---
+
+## [Cycle 6 / M-03 Step 3.2] 主 agent — 派发工作者
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：Cycle 5 独立验收结论为 `接受`（`cycle: 5/7`、`progress` 达到终点 `12/12` 并换量为 `m03-main-integration-gates-remaining(down): 0, 3, 5, 7, 9, 12 || 4`，5/5 真实生产代码坏真值全命中，`0` 缺陷）；核对状态头与验收记录「下一步要达成的结果」完全一致（均指向 `M-03 Step 3.2`），现派发全新工作者执行 `M-03 Step 3.2`。
+- **上一轮预期核对**：Cycle 5 全部预期命中且验收墙钟约 6 分钟。
+- **本轮预期与预计投入**：按验收记录「下一步要达成的结果」推进 `M-03 Step 3.2`（`git fetch origin && git merge origin/main`、通过全量 `bash scripts/ci.sh` / `12/12` 契约 / `150` 种子扩展压测 / `check_q06_gates.mjs`、推送 `origin axiom-async-computations`、经 `gh pr create --fill` 与 `gh pr merge --merge` 合入 `main`、留证并将 `M-03` 标为 `待审`）；预计工作者活动墙钟 12–18 分钟。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-async-computations/axiom-async-computations-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待工作者完成 `M-03 Step 3.2`、合入 PR、标 `M-03` 为 `待审` 并写入「工作者提案」。
