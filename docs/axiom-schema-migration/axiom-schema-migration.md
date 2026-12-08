@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 5/7
+cycle: 6/7
 current-milestone: M-02
 milestones: 1/3
 risks: 4/6
-progress: q07-contract-cells-passing(up): 0, 2, 2, 4, 4, 6
+progress: q07-contract-cells-passing(up): 0, 2, 2, 4, 4, 6, 6
 reentries: 0
-next-step: M-02 Step 2.1
+next-step: M-02 Step 2.2
 ```
 
 # 设计文档：axiom-schema-migration（在线 Schema 迁移、声明式兼容验收与回填重算引擎）
