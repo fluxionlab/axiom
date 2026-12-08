@@ -1,0 +1,875 @@
+///|
+priv struct AsyncComputationEntry {
+  def : AsyncComputationDef
+  task_table_name : String
+}
+
+///|
+/// Cross-transaction asynchronous computation task queue engine (`Q-06`).
+/// Owns task table DDL, transactional task scheduling/invalidation/detachment via
+/// `@runtime.AsyncTaskLifecycleHook`, and transactional `handle_async_return` delivery.
+/// Holds zero back-references to `@runtime.Controller` (strictly acyclic for Perceus RC).
+pub struct AsyncComputationEngine {
+  priv entries : Array[AsyncComputationEntry]
+  priv index_by_id : Map[String, Int32]
+  priv table_owners : Map[String, String]
+  priv property_entries_by_host : Map[String, Array[Int32]]
+}
+
+///|
+/// Creates an empty `AsyncComputationEngine`.
+pub fn AsyncComputationEngine::new() -> AsyncComputationEngine {
+  {
+    entries: [],
+    index_by_id: Map([]),
+    table_owners: Map([]),
+    property_entries_by_host: Map([]),
+  }
+}
+
+///|
+/// Registers an `AsyncComputationDef` with this engine, resolving and validating
+/// uniqueness of its computation ID and dedicated SQL task table name.
+pub fn AsyncComputationEngine::register(
+  self : AsyncComputationEngine,
+  def : AsyncComputationDef,
+) -> Unit raise AsyncError {
+  if def.id.length() == 0 {
+    raise AsyncError::InvalidConfiguration(
+      "async computation id must not be empty",
+    )
+  }
+  if self.index_by_id.contains(def.id) {
+    raise AsyncError::DuplicateComputation(def.id)
+  }
+  let task_table_name = resolve_task_table_name(def.target, def.config)
+  match self.table_owners.get(task_table_name) {
+    Some(existing_id) =>
+      raise AsyncError::InvalidConfiguration(
+        "async task table '" +
+        task_table_name +
+        "' is already claimed by computation '" +
+        existing_id +
+        "'",
+      )
+    None => ()
+  }
+  let idx = self.entries.length()
+  self.entries.push({ def, task_table_name, })
+  self.index_by_id.set(def.id, idx)
+  self.table_owners.set(task_table_name, def.id)
+  match def.target {
+    @runtime.ComputationTarget::Property(entity~, ..) =>
+      match self.property_entries_by_host.get(entity) {
+        Some(list) => list.push(idx)
+        None => self.property_entries_by_host.set(entity, [idx])
+      }
+    _ => ()
+  }
+}
+
+///|
+/// Attaches this engine to `controller`: registers the engine as an
+/// `@runtime.AsyncTaskLifecycleHook` and registers immutable `AsyncComputationHandle`
+/// adapters for every registered async computation definition.
+pub fn AsyncComputationEngine::attach(
+  self : AsyncComputationEngine,
+  controller : @runtime.Controller,
+) -> Unit {
+  controller.register_async_hook(self)
+  for entry in self.entries {
+    controller.register_computation(AsyncComputationHandle::new(entry.def))
+  }
+}
+
+///|
+fn AsyncComputationEngine::require_entry(
+  self : AsyncComputationEngine,
+  computation_id : String,
+) -> AsyncComputationEntry raise AsyncError {
+  match self.index_by_id.get(computation_id) {
+    Some(idx) => self.entries[idx]
+    None => raise AsyncError::UnknownComputation(computation_id)
+  }
+}
+
+///|
+/// Returns the dedicated physical SQL task table name for `computation_id`.
+pub fn AsyncComputationEngine::task_table_name(
+  self : AsyncComputationEngine,
+  computation_id : String,
+) -> String raise AsyncError {
+  self.require_entry(computation_id).task_table_name
+}
+
+///|
+/// Returns all registered computation IDs in registration order.
+pub fn AsyncComputationEngine::registered_computation_ids(
+  self : AsyncComputationEngine,
+) -> Array[String] {
+  self.entries.map(fn(e) { e.def.id })
+}
+
+///|
+async fn invalidate_unapplied_in_tx(
+  tx : &@driver.TransactionConn,
+  entry : AsyncComputationEntry,
+  scope : AsyncInvalidationScope,
+) -> Int64 raise @runtime.RuntimeError {
+  let d = tx.dialect()
+  let qtable = d.quote_identifier(entry.task_table_name)
+  let qstatus = d.quote_identifier("status")
+  match (scope, entry.def.target) {
+    (
+      AsyncInvalidationScope::PropertyHost(host_id),
+      @runtime.ComputationTarget::Property(..),
+    ) => {
+      if host_id.length() == 0 {
+        return 0L
+      }
+      let sql = "DELETE FROM " +
+        qtable +
+        " WHERE " +
+        d.quote_identifier("host_record_id") +
+        " = " +
+        d.placeholder(1) +
+        " AND " +
+        qstatus +
+        " IN ('pending', 'success')"
+      let res = tx.execute(sql, [@driver.SqlValue::Text(host_id)]) catch {
+        err => raise @runtime.RuntimeError::Driver(err)
+      }
+      res.rows_affected
+    }
+    _ => {
+      let sql = "DELETE FROM " +
+        qtable +
+        " WHERE " +
+        qstatus +
+        " IN ('pending', 'success')"
+      let res = tx.execute(sql, []) catch {
+        err => raise @runtime.RuntimeError::Driver(err)
+      }
+      res.rows_affected
+    }
+  }
+}
+
+///|
+async fn insert_pending_task_in_tx(
+  tx : &@driver.TransactionConn,
+  entry : AsyncComputationEntry,
+  host_id : String?,
+  args : Json,
+  freshness_key : String,
+) -> Int64 raise @runtime.RuntimeError {
+  let d = tx.dialect()
+  let qtable = d.quote_identifier(entry.task_table_name)
+  let args_text = args.stringify()
+  match entry.def.target {
+    @runtime.ComputationTarget::Property(..) => {
+      // 1:1 host link displacement: detach any previously linked task for this host
+      // before linking the newly scheduled task.
+      match host_id {
+        Some(rid) if rid.length() > 0 => {
+          let detach_sql = "UPDATE " +
+            qtable +
+            " SET " +
+            d.quote_identifier("host_record_id") +
+            " = NULL WHERE " +
+            d.quote_identifier("host_record_id") +
+            " = " +
+            d.placeholder(1)
+          let _ = tx.execute(detach_sql, [@driver.SqlValue::Text(rid)]) catch {
+            err => raise @runtime.RuntimeError::Driver(err)
+          }
+        }
+        _ => ()
+      }
+      let host_val = match host_id {
+        Some(rid) if rid.length() > 0 => @driver.SqlValue::Text(rid)
+        _ => @driver.SqlValue::Null
+      }
+      let ins_sql = "INSERT INTO " +
+        qtable +
+        " (" +
+        d.quote_identifier("status") +
+        ", " +
+        d.quote_identifier("args") +
+        ", " +
+        d.quote_identifier("result") +
+        ", " +
+        d.quote_identifier("freshness_key") +
+        ", " +
+        d.quote_identifier("host_record_id") +
+        ") VALUES (" +
+        d.placeholder(1) +
+        ", " +
+        d.placeholder(2) +
+        ", NULL, " +
+        d.placeholder(3) +
+        ", " +
+        d.placeholder(4) +
+        ") RETURNING " +
+        d.quote_identifier("id")
+      let rows = tx.query(ins_sql, [
+        @driver.SqlValue::Text(AsyncTaskStatus::Pending.to_db_string()),
+        @driver.SqlValue::Text(args_text),
+        @driver.SqlValue::Text(freshness_key),
+        host_val,
+      ]) catch {
+        err => raise @runtime.RuntimeError::Driver(err)
+      }
+      if rows.length() == 0 {
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=entry.def.id,
+          message="INSERT async task returned no id row",
+        )
+      }
+      match rows[0].get("id") {
+        Some(@driver.SqlValue::Int(id)) => id
+        _ =>
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=entry.def.id,
+            message="INSERT async task returned non-integer id",
+          )
+      }
+    }
+    @runtime.ComputationTarget::Global(ctx_name)
+    | @runtime.ComputationTarget::Entity(ctx_name)
+    | @runtime.ComputationTarget::Relation(ctx_name) => {
+      let ctx_col = scope_context_column_name(entry.def.target)
+      let ins_sql = "INSERT INTO " +
+        qtable +
+        " (" +
+        d.quote_identifier("status") +
+        ", " +
+        d.quote_identifier("args") +
+        ", " +
+        d.quote_identifier("result") +
+        ", " +
+        d.quote_identifier("freshness_key") +
+        ", " +
+        d.quote_identifier(ctx_col) +
+        ") VALUES (" +
+        d.placeholder(1) +
+        ", " +
+        d.placeholder(2) +
+        ", NULL, " +
+        d.placeholder(3) +
+        ", " +
+        d.placeholder(4) +
+        ") RETURNING " +
+        d.quote_identifier("id")
+      let rows = tx.query(ins_sql, [
+        @driver.SqlValue::Text(AsyncTaskStatus::Pending.to_db_string()),
+        @driver.SqlValue::Text(args_text),
+        @driver.SqlValue::Text(freshness_key),
+        @driver.SqlValue::Text(ctx_name),
+      ]) catch {
+        err => raise @runtime.RuntimeError::Driver(err)
+      }
+      if rows.length() == 0 {
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=entry.def.id,
+          message="INSERT async task returned no id row",
+        )
+      }
+      match rows[0].get("id") {
+        Some(@driver.SqlValue::Int(id)) => id
+        _ =>
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=entry.def.id,
+            message="INSERT async task returned non-integer id",
+          )
+      }
+    }
+  }
+}
+
+///|
+async fn detach_host_tasks_on_delete_in_tx(
+  tx : &@driver.TransactionConn,
+  entry : AsyncComputationEntry,
+  host_record_id : String,
+) -> Unit raise @runtime.RuntimeError {
+  let d = tx.dialect()
+  let qtable = d.quote_identifier(entry.task_table_name)
+  let qhost = d.quote_identifier("host_record_id")
+  match entry.def.config.orphan_policy {
+    @core.OrphanTaskPolicy::DeleteOnHostDelete => {
+      let del_sql = "DELETE FROM " +
+        qtable +
+        " WHERE " +
+        qhost +
+        " = " +
+        d.placeholder(1) +
+        " AND " +
+        d.quote_identifier("status") +
+        " IN ('pending', 'success')"
+      let _ = tx.execute(del_sql, [@driver.SqlValue::Text(host_record_id)]) catch {
+        err => raise @runtime.RuntimeError::Driver(err)
+      }
+      let upd_sql = "UPDATE " +
+        qtable +
+        " SET " +
+        qhost +
+        " = NULL WHERE " +
+        qhost +
+        " = " +
+        d.placeholder(1)
+      let _ = tx.execute(upd_sql, [@driver.SqlValue::Text(host_record_id)]) catch {
+        err => raise @runtime.RuntimeError::Driver(err)
+      }
+    }
+    @core.OrphanTaskPolicy::ParkOrphanedRecord => {
+      let upd_sql = "UPDATE " +
+        qtable +
+        " SET " +
+        qhost +
+        " = NULL WHERE " +
+        qhost +
+        " = " +
+        d.placeholder(1)
+      let _ = tx.execute(upd_sql, [@driver.SqlValue::Text(host_record_id)]) catch {
+        err => raise @runtime.RuntimeError::Driver(err)
+      }
+    }
+  }
+}
+
+///|
+pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_setup(
+  self,
+  storage,
+  driver,
+) {
+  for entry in self.entries {
+    setup_async_task_table(
+      storage.schema_dialect,
+      driver,
+      entry.def.target,
+      entry.task_table_name,
+    )
+  }
+}
+
+///|
+pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn should_skip_setup_init(
+  self,
+  computation_id,
+  _target,
+) {
+  match self.index_by_id.get(computation_id) {
+    Some(idx) => self.entries[idx].def.skip_setup_init
+    None => false
+  }
+}
+
+///|
+pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_sync_output_produced(
+  self,
+  ctx,
+  computation_id,
+  _target,
+  host_id,
+) {
+  match self.index_by_id.get(computation_id) {
+    None => ()
+    Some(idx) => {
+      let entry = self.entries[idx]
+      let scope = match entry.def.target {
+        @runtime.ComputationTarget::Property(..) =>
+          match host_id {
+            Some(rid) => AsyncInvalidationScope::PropertyHost(rid)
+            None => return
+          }
+        @runtime.ComputationTarget::Global(_)
+        | @runtime.ComputationTarget::Entity(_)
+        | @runtime.ComputationTarget::Relation(_) => AsyncInvalidationScope::All
+      }
+      let _ = invalidate_unapplied_in_tx(ctx.tx, entry, scope)
+    }
+  }
+}
+
+///|
+pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_async_scheduled(
+  self,
+  ctx,
+  computation_id,
+  _target,
+  host_id,
+  payload,
+) {
+  match self.index_by_id.get(computation_id) {
+    None => ()
+    Some(idx) => {
+      let entry = self.entries[idx]
+      let (args, freshness_key) = decode_async_schedule_envelope(
+        payload,
+        entry.def.target,
+        entry.def.config,
+        host_id,
+      )
+      let _ = insert_pending_task_in_tx(
+        ctx.tx,
+        entry,
+        host_id,
+        args,
+        freshness_key,
+      )
+    }
+  }
+}
+
+///|
+pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_mutations_propagated(
+  self,
+  ctx,
+  events,
+) {
+  let seen : Map[String, Bool] = Map([])
+  for ev in events {
+    if ev.kind != @core.MutationEventKind::Delete || ev.record_id.length() == 0 {
+      continue
+    }
+    let pair_key = ev.record_name + "\u{0001}" + ev.record_id
+    if seen.contains(pair_key) {
+      continue
+    }
+    seen.set(pair_key, true)
+    match self.property_entries_by_host.get(ev.record_name) {
+      Some(entry_indices) =>
+        for idx in entry_indices {
+          detach_host_tasks_on_delete_in_tx(
+            ctx.tx,
+            self.entries[idx],
+            ev.record_id,
+          )
+        }
+      None => ()
+    }
+  }
+}
+
+///|
+fn build_select_task_columns(
+  d : @driver.Dialect,
+  target : @runtime.ComputationTarget,
+) -> String {
+  d.quote_identifier("id") +
+  ", " +
+  d.quote_identifier("status") +
+  ", " +
+  d.quote_identifier("args") +
+  ", " +
+  d.quote_identifier("result") +
+  ", " +
+  d.quote_identifier("freshness_key") +
+  ", " +
+  d.quote_identifier(scope_context_column_name(target))
+}
+
+///|
+/// Lists all persisted task rows for `computation_id` ordered deterministically by `id ASC`.
+pub async fn AsyncComputationEngine::list_tasks(
+  self : AsyncComputationEngine,
+  driver : &@driver.DatabaseDriver,
+  computation_id : String,
+) -> Array[AsyncTaskRecord] raise AsyncError {
+  let entry = self.require_entry(computation_id)
+  let d = driver.dialect()
+  let sql = "SELECT " +
+    build_select_task_columns(d, entry.def.target) +
+    " FROM " +
+    d.quote_identifier(entry.task_table_name) +
+    " ORDER BY " +
+    d.quote_identifier("id") +
+    " ASC"
+  let rows = driver.query(sql, []) catch {
+    err => raise AsyncError::Driver(err)
+  }
+  let out : Array[AsyncTaskRecord] = []
+  for row in rows {
+    let task = decode_async_task_row(entry.def.target, row) catch {
+      err => raise AsyncError::Storage(err)
+    }
+    out.push(task)
+  }
+  out
+}
+
+///|
+/// Loads a single persisted task row by numeric `task_id` for `computation_id`.
+pub async fn AsyncComputationEngine::find_task(
+  self : AsyncComputationEngine,
+  driver : &@driver.DatabaseDriver,
+  computation_id : String,
+  task_id : Int64,
+) -> AsyncTaskRecord? raise AsyncError {
+  let entry = self.require_entry(computation_id)
+  let d = driver.dialect()
+  let sql = "SELECT " +
+    build_select_task_columns(d, entry.def.target) +
+    " FROM " +
+    d.quote_identifier(entry.task_table_name) +
+    " WHERE " +
+    d.quote_identifier("id") +
+    " = " +
+    d.placeholder(1)
+  let rows = driver.query(sql, [@driver.SqlValue::Int(task_id)]) catch {
+    err => raise AsyncError::Driver(err)
+  }
+  if rows.length() == 0 {
+    return None
+  }
+  let task = decode_async_task_row(entry.def.target, rows[0]) catch {
+    err => raise AsyncError::Storage(err)
+  }
+  Some(task)
+}
+
+///|
+/// Simulates an external worker completing a task by blind-writing `result` and `status = 'success'`
+/// by numeric `task_id`. Returns `rows_affected` (`0L` when the task was physically invalidated).
+pub async fn AsyncComputationEngine::complete_task_as_worker(
+  self : AsyncComputationEngine,
+  driver : &@driver.DatabaseDriver,
+  computation_id : String,
+  task_id : Int64,
+  result : Json,
+) -> Int64 raise AsyncError {
+  let entry = self.require_entry(computation_id)
+  let d = driver.dialect()
+  let sql = "UPDATE " +
+    d.quote_identifier(entry.task_table_name) +
+    " SET " +
+    d.quote_identifier("result") +
+    " = " +
+    d.placeholder(1) +
+    ", " +
+    d.quote_identifier("status") +
+    " = " +
+    d.placeholder(2) +
+    " WHERE " +
+    d.quote_identifier("id") +
+    " = " +
+    d.placeholder(3)
+  let res = driver.execute(sql, [
+    @driver.SqlValue::Text(result.stringify()),
+    @driver.SqlValue::Text(AsyncTaskStatus::Success.to_db_string()),
+    @driver.SqlValue::Int(task_id),
+  ]) catch {
+    err => raise AsyncError::Driver(err)
+  }
+  res.rows_affected
+}
+
+///|
+/// Explicitly invalidates (physically deletes) all unapplied (`pending`/`success`) tasks
+/// for `computation_id` within `scope` inside a retryable framework transaction.
+pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(
+  self : AsyncComputationEngine,
+  controller : @runtime.Controller,
+  computation_id : String,
+  scope : AsyncInvalidationScope,
+  options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
+) -> Int64 raise AsyncError {
+  let entry = self.require_entry(computation_id)
+  let (removed, _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+    "invalidateAsyncTasks:" + entry.task_table_name,
+    async fn(tx, _iso, _attempt) {
+      invalidate_unapplied_in_tx(tx, entry, scope)
+    },
+    options~,
+  ) catch {
+    err => raise AsyncError::Runtime(err)
+  }
+  removed
+}
+
+///|
+async fn mark_task_status_in_tx(
+  tx : &@driver.TransactionConn,
+  task_table_name : String,
+  task_id : Int64,
+  status : AsyncTaskStatus,
+) -> Unit raise @runtime.RuntimeError {
+  let d = tx.dialect()
+  let sql = "UPDATE " +
+    d.quote_identifier(task_table_name) +
+    " SET " +
+    d.quote_identifier("status") +
+    " = " +
+    d.placeholder(1) +
+    " WHERE " +
+    d.quote_identifier("id") +
+    " = " +
+    d.placeholder(2)
+  let _ = tx.execute(sql, [
+    @driver.SqlValue::Text(status.to_db_string()),
+    @driver.SqlValue::Int(task_id),
+  ]) catch {
+    err => raise @runtime.RuntimeError::Driver(err)
+  }
+}
+
+///|
+/// Delivers a persisted async task inside an independent retryable framework transaction
+/// following the 7-step freshness, locking, orphan guard, and downstream propagation protocol (`D-04`):
+/// 1. Pre-read `freshness_key`; missing -> `Skipped(MissingTask)`.
+/// 2. On drivers supporting `FOR UPDATE` (PostgreSQL), lock all surviving rows in the same
+///    `freshness_key` partition in `ORDER BY id ASC FOR UPDATE` order (deadlock-free serialization).
+/// 3. Re-read target task under lock; missing -> `MissingTask`; terminal -> `AlreadyHandled`.
+/// 4. For `Property` scope, verify `host_record_id` is linked and the host record still exists;
+///    otherwise mark `skipped` and return `Skipped(OrphanedRecord)`.
+/// 5. Check table-global partition freshness (`MAX(id)` across all surviving rows for `freshness_key`,
+///    including terminal and orphan rows); non-latest -> mark `skipped` and return `Skipped(StaleTask)`.
+/// 6. If status != `Success` (still `Pending`) -> no-op, return `Skipped(TaskNotSuccess)`.
+/// 7. Invoke `async_return`, write result to target scope, propagate downstream via `Scheduler`,
+///    mark task `applied` prior to `before_commit`, invoke `before_commit`, commit, and notify `after_commit`.
+pub async fn AsyncComputationEngine::handle_async_return(
+  self : AsyncComputationEngine,
+  controller : @runtime.Controller,
+  computation_id : String,
+  task_id : Int64,
+  options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
+) -> AsyncReturnOutcome raise AsyncError {
+  let entry = self.require_entry(computation_id)
+  let use_for_update = controller.capabilities().supports_for_update
+  let op_name = "asyncReturn:" + entry.task_table_name
+  let ((outcome, emitted), _attempts, _iso) : (
+    (AsyncReturnOutcome, Array[@storage.RecordMutationEvent]),
+    Int32,
+    @driver.IsolationLevel,
+  ) = controller.run_in_retryable_framework_transaction(
+    op_name,
+    async fn(tx, isolation, attempt) {
+      let d = tx.dialect()
+      let qtable = d.quote_identifier(entry.task_table_name)
+      let qid = d.quote_identifier("id")
+      let qfk = d.quote_identifier("freshness_key")
+
+      // Step 1: Pre-read freshness_key without lock
+      let pre_sql = "SELECT " +
+        qfk +
+        " FROM " +
+        qtable +
+        " WHERE " +
+        qid +
+        " = " +
+        d.placeholder(1)
+      let pre_rows = tx.query(pre_sql, [@driver.SqlValue::Int(task_id)]) catch {
+        err => raise @runtime.RuntimeError::Driver(err)
+      }
+      if pre_rows.length() == 0 {
+        return (
+          AsyncReturnOutcome::Skipped(AsyncReturnSkipReason::MissingTask),
+          [],
+        )
+      }
+      let pre_fk = match pre_rows[0].get("freshness_key") {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ =>
+          raise @runtime.RuntimeError::Storage(
+            @storage.StorageError::InvalidRecord(
+              "async task row missing freshness_key",
+            ),
+          )
+      }
+
+      // Step 2: Lock entire freshness_key partition in ascending id order on PG
+      if use_for_update {
+        let lock_sql = "SELECT " +
+          qid +
+          " FROM " +
+          qtable +
+          " WHERE " +
+          qfk +
+          " = " +
+          d.placeholder(1) +
+          " ORDER BY " +
+          qid +
+          " ASC FOR UPDATE"
+        let _ = tx.query(lock_sql, [@driver.SqlValue::Text(pre_fk)]) catch {
+          err => raise @runtime.RuntimeError::Driver(err)
+        }
+      }
+
+      // Step 3: Re-read full task row under lock
+      let read_sql = "SELECT " +
+        build_select_task_columns(d, entry.def.target) +
+        " FROM " +
+        qtable +
+        " WHERE " +
+        qid +
+        " = " +
+        d.placeholder(1)
+      let rows = tx.query(read_sql, [@driver.SqlValue::Int(task_id)]) catch {
+        err => raise @runtime.RuntimeError::Driver(err)
+      }
+      if rows.length() == 0 {
+        return (
+          AsyncReturnOutcome::Skipped(AsyncReturnSkipReason::MissingTask),
+          [],
+        )
+      }
+      let task = decode_async_task_row(entry.def.target, rows[0]) catch {
+        err => raise @runtime.RuntimeError::Storage(err)
+      }
+      if task.status.is_terminal() {
+        return (
+          AsyncReturnOutcome::Skipped(AsyncReturnSkipReason::AlreadyHandled),
+          [],
+        )
+      }
+
+      // Step 4: Orphaned-record guard for Property scope (prior to freshness check and async_return)
+      match entry.def.target {
+        @runtime.ComputationTarget::Property(entity~, ..) =>
+          match task.host_record_id {
+            None => {
+              mark_task_status_in_tx(
+                tx,
+                entry.task_table_name,
+                task_id,
+                AsyncTaskStatus::Skipped,
+              )
+              return (
+                AsyncReturnOutcome::Skipped(
+                  AsyncReturnSkipReason::OrphanedRecord,
+                ),
+                [],
+              )
+            }
+            Some(rid) => {
+              let host_row = if controller.storage.table_map.is_relation_or_relation_view(
+                  entity,
+                ) {
+                controller.storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
+                  err => raise @runtime.RuntimeError::Storage(err)
+                }
+              } else {
+                controller.storage.find_one_in_tx(
+                  tx,
+                  entity,
+                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+                ) catch {
+                  err => raise @runtime.RuntimeError::Storage(err)
+                }
+              }
+              if host_row is None {
+                mark_task_status_in_tx(
+                  tx,
+                  entry.task_table_name,
+                  task_id,
+                  AsyncTaskStatus::Skipped,
+                )
+                return (
+                  AsyncReturnOutcome::Skipped(
+                    AsyncReturnSkipReason::OrphanedRecord,
+                  ),
+                  [],
+                )
+              }
+            }
+          }
+        _ => ()
+      }
+
+      // Step 5: Table-global freshness check across ALL surviving rows in the partition
+      let latest_sql = "SELECT " +
+        qid +
+        " FROM " +
+        qtable +
+        " WHERE " +
+        qfk +
+        " = " +
+        d.placeholder(1) +
+        " ORDER BY " +
+        qid +
+        " DESC LIMIT 1"
+      let latest_rows = tx.query(latest_sql, [
+        @driver.SqlValue::Text(task.freshness_key),
+      ]) catch {
+        err => raise @runtime.RuntimeError::Driver(err)
+      }
+      let is_latest = if latest_rows.length() == 0 {
+        false
+      } else {
+        match latest_rows[0].get("id") {
+          Some(@driver.SqlValue::Int(latest_id)) => latest_id == task_id
+          _ => false
+        }
+      }
+      if !is_latest {
+        mark_task_status_in_tx(
+          tx,
+          entry.task_table_name,
+          task_id,
+          AsyncTaskStatus::Skipped,
+        )
+        return (
+          AsyncReturnOutcome::Skipped(AsyncReturnSkipReason::StaleTask),
+          [],
+        )
+      }
+
+      // Step 6: Must be in `success` status to apply
+      if task.status != AsyncTaskStatus::Success {
+        return (
+          AsyncReturnOutcome::Skipped(AsyncReturnSkipReason::TaskNotSuccess),
+          [],
+        )
+      }
+
+      // Step 7: Invoke async_return, apply result, propagate downstream, mark `applied`, before_commit
+      let comp_ctx : @runtime.ComputationContext = {
+        storage: controller.storage,
+        tx,
+        now_ms: controller.now_ms(),
+      }
+      let rctx : AsyncReturnContext = {
+        comp_ctx,
+        isolation,
+        attempt,
+        host_id: task.host_record_id,
+      }
+      let apply_res = (entry.def.async_return)(rctx, task.result, task.args) catch {
+        err => raise lift_async_callback_error(entry.def.id, err)
+      }
+      let emitted : Array[@storage.RecordMutationEvent] = []
+      apply_return_result_in_tx(
+        comp_ctx,
+        entry.def.target,
+        task.host_record_id,
+        apply_res,
+        emitted,
+      )
+      controller.propagate_mutations_in_tx(
+        tx,
+        emitted,
+        from_computation_id=Some(entry.def.id),
+        run_before_commit=false,
+      )
+      mark_task_status_in_tx(
+        tx,
+        entry.task_table_name,
+        task_id,
+        AsyncTaskStatus::Applied,
+      )
+      controller.notify_before_commit_in_tx(tx, emitted)
+      (AsyncReturnOutcome::Applied, emitted)
+    },
+    options~,
+  ) catch {
+    err => raise AsyncError::Runtime(err)
+  }
+  if outcome == AsyncReturnOutcome::Applied {
+    controller.notify_after_commit(op_name + ":" + task_id.to_string(), emitted) catch {
+      err => raise AsyncError::Runtime(err)
+    }
+  }
+  outcome
+}

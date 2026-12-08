@@ -1,0 +1,165 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/async_computations"
+
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/runtime",
+  "fluxionlab/axiom/storage",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn bounded_async_index_name(@storage.SchemaDialect, String, String) -> String
+
+pub fn resolve_freshness_key(@runtime.ComputationTarget, @core.AsyncConfig, String?, @json.Json, String?) -> String
+
+pub fn resolve_task_table_name(@runtime.ComputationTarget, @core.AsyncConfig) -> String
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror AsyncError {
+  UnknownComputation(String)
+  DuplicateComputation(String)
+  InvalidConfiguration(String)
+  InvalidCleanupStatus(Array[AsyncTaskStatus])
+  MaintenanceFailed(operation~ : String, report~ : Array[AsyncCleanupTableReport], failures~ : Array[AsyncCleanupFailure])
+  Runtime(@runtime.RuntimeError)
+  Storage(@storage.StorageError)
+  Driver(@driver.DriverError)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AsyncCleanupFailure {
+  computation_id : String
+  task_table_name : String
+  error : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AsyncCleanupTableReport {
+  computation_id : String
+  task_table_name : String
+  removed : Int64
+}
+
+pub struct AsyncComputationDef {
+  id : String
+  target : @runtime.ComputationTarget
+  config : @core.AsyncConfig
+  data_dep_sources : Array[String]
+  watched_properties : Map[String, Array[String]]
+  skip_setup_init : Bool
+  resolve_target_ids : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String])?
+  compute : async (@runtime.ComputationContext, String?) -> AsyncComputeOutcome
+  async_return : async (AsyncReturnContext, @json.Json?, @json.Json) -> AsyncReturnApplyResult
+}
+pub fn AsyncComputationDef::new(String, @runtime.ComputationTarget, data_dep_sources? : Array[String], watched_properties? : Map[String, Array[String]], config? : @core.AsyncConfig, skip_setup_init? : Bool?, resolve_target_ids? : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String])?, compute~ : async (@runtime.ComputationContext, String?) -> AsyncComputeOutcome, async_return~ : async (AsyncReturnContext, @json.Json?, @json.Json) -> AsyncReturnApplyResult) -> Self
+
+pub struct AsyncComputationEngine {
+  // private fields
+}
+pub fn AsyncComputationEngine::attach(Self, @runtime.Controller) -> Unit
+pub async fn AsyncComputationEngine::complete_task_as_worker(Self, &@driver.DatabaseDriver, String, Int64, @json.Json) -> Int64 raise AsyncError
+pub async fn AsyncComputationEngine::find_task(Self, &@driver.DatabaseDriver, String, Int64) -> AsyncTaskRecord? raise AsyncError
+pub async fn AsyncComputationEngine::handle_async_return(Self, @runtime.Controller, String, Int64, options? : @runtime.DispatchOptions) -> AsyncReturnOutcome raise AsyncError
+pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(Self, @runtime.Controller, String, AsyncInvalidationScope, options? : @runtime.DispatchOptions) -> Int64 raise AsyncError
+pub async fn AsyncComputationEngine::list_tasks(Self, &@driver.DatabaseDriver, String) -> Array[AsyncTaskRecord] raise AsyncError
+pub fn AsyncComputationEngine::new() -> Self
+pub fn AsyncComputationEngine::register(Self, AsyncComputationDef) -> Unit raise AsyncError
+pub fn AsyncComputationEngine::registered_computation_ids(Self) -> Array[String]
+pub fn AsyncComputationEngine::task_table_name(Self, String) -> String raise AsyncError
+pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine
+
+pub struct AsyncComputationHandle {
+  // private fields
+}
+pub fn AsyncComputationHandle::new(AsyncComputationDef) -> Self
+pub impl @runtime.ComputationHandle for AsyncComputationHandle
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AsyncComputeOutcome {
+  SyncValue(@driver.SqlValue)
+  SyncEntityRecords(Array[Map[String, @driver.SqlValue]])
+  SyncRelationLinks(Array[AsyncRelationLink])
+  SyncMutations(Array[@storage.RecordMutationEvent])
+  Resolved(result~ : @json.Json, args~ : @json.Json)
+  Async(args~ : @json.Json, freshness_key~ : String?)
+  Skip
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AsyncInvalidationScope {
+  PropertyHost(String)
+  All
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AsyncRelationLink {
+  source_id : String
+  target_id : String
+  properties : Map[String, @driver.SqlValue]
+}
+pub fn AsyncRelationLink::new(String, String, properties? : Map[String, @driver.SqlValue]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AsyncReturnApplyResult {
+  Value(@driver.SqlValue)
+  EntityRecords(Array[Map[String, @driver.SqlValue]])
+  RelationLinks(Array[AsyncRelationLink])
+  Mutations(Array[@storage.RecordMutationEvent])
+  NoOp
+}
+
+pub(all) struct AsyncReturnContext {
+  comp_ctx : @runtime.ComputationContext
+  isolation : @driver.IsolationLevel
+  attempt : Int32
+  host_id : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AsyncReturnOutcome {
+  Applied
+  Skipped(AsyncReturnSkipReason)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AsyncReturnSkipReason {
+  MissingTask
+  AlreadyHandled
+  OrphanedRecord
+  StaleTask
+  TaskNotSuccess
+}
+pub fn AsyncReturnSkipReason::to_reason_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AsyncTaskRecord {
+  id : Int64
+  status : AsyncTaskStatus
+  args : @json.Json
+  result : @json.Json?
+  freshness_key : String
+  host_record_id : String?
+  global_key : String?
+  entity_name : String?
+  relation_name : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AsyncTaskStatus {
+  Pending
+  Success
+  Applied
+  Skipped
+}
+pub fn AsyncTaskStatus::from_db_string(String) -> Self?
+pub fn AsyncTaskStatus::is_terminal(Self) -> Bool
+pub fn AsyncTaskStatus::to_db_string(Self) -> String
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,245 @@
+///|
+/// Lifecycle status of a persisted asynchronous computation task row.
+#derive(Eq, Debug)
+pub(all) enum AsyncTaskStatus {
+  Pending
+  Success
+  Applied
+  Skipped
+}
+
+///|
+/// Encodes `AsyncTaskStatus` to its canonical database text value.
+pub fn AsyncTaskStatus::to_db_string(self : AsyncTaskStatus) -> String {
+  match self {
+    Pending => "pending"
+    Success => "success"
+    Applied => "applied"
+    Skipped => "skipped"
+  }
+}
+
+///|
+/// Decodes a canonical database status string into `AsyncTaskStatus`.
+pub fn AsyncTaskStatus::from_db_string(raw : String) -> AsyncTaskStatus? {
+  match raw {
+    "pending" => Some(Pending)
+    "success" => Some(Success)
+    "applied" => Some(Applied)
+    "skipped" => Some(Skipped)
+    _ => None
+  }
+}
+
+///|
+/// Returns true when the task status is terminal (`Applied` or `Skipped`).
+pub fn AsyncTaskStatus::is_terminal(self : AsyncTaskStatus) -> Bool {
+  match self {
+    Applied | Skipped => true
+    Pending | Success => false
+  }
+}
+
+///|
+/// Structured skip reason returned by `AsyncComputationEngine::handle_async_return`.
+#derive(Eq, Debug)
+pub(all) enum AsyncReturnSkipReason {
+  MissingTask
+  AlreadyHandled
+  OrphanedRecord
+  StaleTask
+  TaskNotSuccess
+}
+
+///|
+/// Canonical wire/log reason string matching the async return protocol contract.
+pub fn AsyncReturnSkipReason::to_reason_string(
+  self : AsyncReturnSkipReason,
+) -> String {
+  match self {
+    MissingTask => "missing-task"
+    AlreadyHandled => "already-handled"
+    OrphanedRecord => "orphaned-record"
+    StaleTask => "stale-task"
+    TaskNotSuccess => "task-not-success"
+  }
+}
+
+///|
+/// Result of attempting to deliver a persisted async task via `handle_async_return`.
+#derive(Eq, Debug)
+pub(all) enum AsyncReturnOutcome {
+  Applied
+  Skipped(AsyncReturnSkipReason)
+}
+
+///|
+/// Relation link payload emitted by a `Relation`-scope sync or async computation.
+#derive(Eq, Debug)
+pub(all) struct AsyncRelationLink {
+  source_id : String
+  target_id : String
+  properties : Map[String, @driver.SqlValue]
+}
+
+///|
+pub fn AsyncRelationLink::new(
+  source_id : String,
+  target_id : String,
+  properties~ : Map[String, @driver.SqlValue] = Map([]),
+) -> AsyncRelationLink {
+  { source_id, target_id, properties, }
+}
+
+///|
+/// Concrete output produced by an async computation's `async_return` callback
+/// (for both `Resolved` synchronous short-circuit and `handle_async_return` delivery).
+#derive(Eq, Debug)
+pub(all) enum AsyncReturnApplyResult {
+  Value(@driver.SqlValue)
+  EntityRecords(Array[Map[String, @driver.SqlValue]])
+  RelationLinks(Array[AsyncRelationLink])
+  Mutations(Array[@storage.RecordMutationEvent])
+  NoOp
+}
+
+///|
+/// Dynamic outcome returned by an async computation's `compute` callback on each trigger.
+/// Supports arbitrary per-execution interleaving across synchronous direct values,
+/// resolved short-circuit (`async_return` in-tx), deferred async task scheduling, and no-op skip.
+#derive(Eq, Debug)
+pub(all) enum AsyncComputeOutcome {
+  SyncValue(@driver.SqlValue)
+  SyncEntityRecords(Array[Map[String, @driver.SqlValue]])
+  SyncRelationLinks(Array[AsyncRelationLink])
+  SyncMutations(Array[@storage.RecordMutationEvent])
+  Resolved(result~ : Json, args~ : Json)
+  Async(args~ : Json, freshness_key~ : String?)
+  Skip
+}
+
+///|
+/// Transactional execution context passed to `async_return` callbacks.
+pub(all) struct AsyncReturnContext {
+  comp_ctx : @runtime.ComputationContext
+  isolation : @driver.IsolationLevel
+  attempt : Int32
+  host_id : String?
+}
+
+///|
+/// Persisted row loaded from a computation's dedicated SQL async task table.
+#derive(Eq, Debug)
+pub(all) struct AsyncTaskRecord {
+  id : Int64
+  status : AsyncTaskStatus
+  args : Json
+  result : Json?
+  freshness_key : String
+  host_record_id : String?
+  global_key : String?
+  entity_name : String?
+  relation_name : String?
+}
+
+///|
+/// Per-table committed cleanup summary produced by `cleanup_async_tasks`.
+#derive(Eq, Debug)
+pub(all) struct AsyncCleanupTableReport {
+  computation_id : String
+  task_table_name : String
+  removed : Int64
+}
+
+///|
+/// Per-table error entry collected when a single task table fails during `cleanup_async_tasks`.
+#derive(Eq, Debug)
+pub(all) struct AsyncCleanupFailure {
+  computation_id : String
+  task_table_name : String
+  error : String
+}
+
+///|
+/// Scope selector for explicit unapplied task invalidation (`PropertyHost` vs whole table `All`).
+#derive(Eq, Debug)
+pub(all) enum AsyncInvalidationScope {
+  PropertyHost(String)
+  All
+}
+
+///|
+/// Structured errors emitted by the asynchronous computation task queue engine.
+#derive(Eq, Debug)
+pub(all) suberror AsyncError {
+  UnknownComputation(String)
+  DuplicateComputation(String)
+  InvalidConfiguration(String)
+  InvalidCleanupStatus(Array[AsyncTaskStatus])
+  MaintenanceFailed(
+    operation~ : String,
+    report~ : Array[AsyncCleanupTableReport],
+    failures~ : Array[AsyncCleanupFailure],
+  )
+  Runtime(@runtime.RuntimeError)
+  Storage(@storage.StorageError)
+  Driver(@driver.DriverError)
+}
+
+///|
+/// Immutable definition of a cross-transaction asynchronous computation mounted on any
+/// of the four Axiom scopes (`Property`, `Global`, `Entity`, `Relation`).
+pub struct AsyncComputationDef {
+  id : String
+  target : @runtime.ComputationTarget
+  config : @core.AsyncConfig
+  data_dep_sources : Array[String]
+  watched_properties : Map[String, Array[String]]
+  skip_setup_init : Bool
+  resolve_target_ids : (async (
+    @runtime.ComputationContext,
+    @storage.RecordMutationEvent,
+  ) -> Array[String])?
+  compute : async (@runtime.ComputationContext, String?) -> AsyncComputeOutcome
+  async_return : async (AsyncReturnContext, Json?, Json) -> AsyncReturnApplyResult
+}
+
+///|
+/// Constructs an `AsyncComputationDef` with sensible scope-aware defaults:
+/// - `skip_setup_init` defaults to `false` for `Property` and `true` for `Global`/`Entity`/`Relation`.
+pub fn AsyncComputationDef::new(
+  id : String,
+  target : @runtime.ComputationTarget,
+  data_dep_sources~ : Array[String] = [],
+  watched_properties~ : Map[String, Array[String]] = Map([]),
+  config~ : @core.AsyncConfig = @core.AsyncConfig::new(),
+  skip_setup_init~ : Bool? = None,
+  resolve_target_ids~ : (async (
+    @runtime.ComputationContext,
+    @storage.RecordMutationEvent,
+  ) -> Array[String])? = None,
+  compute~ : async (@runtime.ComputationContext, String?) -> AsyncComputeOutcome,
+  async_return~ : async (AsyncReturnContext, Json?, Json) -> AsyncReturnApplyResult,
+) -> AsyncComputationDef {
+  let effective_skip_setup = match skip_setup_init {
+    Some(v) => v
+    None =>
+      match target {
+        @runtime.ComputationTarget::Property(..) => false
+        @runtime.ComputationTarget::Global(_)
+        | @runtime.ComputationTarget::Entity(_)
+        | @runtime.ComputationTarget::Relation(_) => true
+      }
+  }
+  {
+    id,
+    target,
+    config,
+    data_dep_sources: data_dep_sources.copy(),
+    watched_properties,
+    skip_setup_init: effective_skip_setup,
+    resolve_target_ids,
+    compute,
+    async_return,
+  }
+}
