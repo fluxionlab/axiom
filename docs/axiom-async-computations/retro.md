@@ -70,3 +70,22 @@
 - **本轮用量**：无。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待工作者完成 `M-01 Step 1.1`、推送检查点并写入「工作者提案」。
+
+
+## [Cycle 1 / M-01 Step 1.1] 工作者 — 实现与检查点提交
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-01 Step 1.1`（`src/runtime/` 纯增量向后兼容异步钩子与可重试框架事务辅助接口 + `src/async_computations/` 四作用域任务表、混合交错返回、基础 `handle_async_return` 与下游传播），达成 `Q06-C1-S1`、`Q06-C1-S2`、`Q06-C1-S3` 双后端双库等量通过（`q06-contract-cells-passing: 0 -> 3`），`check_q06_gates.mjs` `9/9` 通过，`bash scripts/ci.sh` 退出码 `0`（`117/117`），2 项坏真值自查双后端必红；`M-01` 保持 `开放`，提交并推送检查点至 `origin axiom-async-computations`。
+- **上一轮预期核对**：本轮为工作者执行步，预期核对由 Cycle 1 独立验收者完成（自测显示 3 项预期均已达成）。
+- **本轮写下的预期与预计投入**：提案下一步 `M-01 Step 1.2`（达成 `Q06-C1-S4, Q06-C1-S5`，`progress: 3 -> 5` 并标 `M-01` 为 `待审`），预计工作者 `15–20 min`、独立验收者 `7–10 min`。
+- **偏离说明**：无（并已同步落实立项评审注意事项 `N-01` PG 63 字节有界索引命名、`N-02` 空 `handles` 下 `on_mutations_propagated` 与全部 17 处 `propagate` 收口、`N-03` `before_commit` 前更新任务状态为 `applied`）。
+- **证据位置**：
+  - `docs/axiom-async-computations/axiom-async-computations-acceptance.md`（「工作者提案」段）
+  - `docs/axiom-async-computations/evidence/cycle-1/runtime_mbti_diff.log`
+  - `docs/axiom-async-computations/evidence/cycle-1/self_check_bad_truth.log`
+  - `docs/axiom-async-computations/evidence/cycle-1/check_q06_gates.log`
+  - `docs/axiom-async-computations/evidence/cycle-1/check_q06_contracts_c1.log`
+  - `docs/axiom-async-computations/evidence/cycle-1/ci.log`
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 19 分钟。
+- **下一步**：交由 Cycle 1 独立验收者核验 `M-01 Step 1.1`。
