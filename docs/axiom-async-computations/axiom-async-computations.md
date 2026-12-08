@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 0/3
-cycle: 3/7
-current-milestone: M-02
-milestones: 1/3
-risks: 4/6
-progress: q06-contract-cells-passing(up): 0, 3, 5, 7
+cycle: 4/7
+current-milestone: M-03
+milestones: 2/3
+risks: 5/6
+progress: q06-contract-cells-passing(up): 0, 3, 5, 7, 9
 reentries: 0
-next-step: M-02 Step 2.2: 实现并验证 cleanup_async_tasks 全套契约（终态过滤、活跃态 fail-fast、防陈旧复活分区跳过、删除触发 SERIALIZABLE 升级、逐表独立可重试事务隔离与结构化 MaintenanceFailed 报告），达成 Q06-C2-R1, Q06-C2-R2（progress: 7 -> 9），完成真实坏真值自查，推送检查点至 origin axiom-async-computations 并标 M-02 为 待审。
+next-step: M-03 Step 3.1: 实现 async_computation_generative_fuzz 确定性生成式模糊测试与独立状态模型预言机、5 类坏真值敏感性资格化及并行目录卫生/向后兼容测试，达成 Q06-C3-Z1, Q06-C3-Z2, Q06-C3-Z3（progress: 9 -> 12），并在 AXIOM_ASYNC_FUZZ_SEEDS=150 下双后端 SQLite + 真实 PG 零失败验证，推送检查点至 origin axiom-async-computations（M-03 保持开放，待 Step 3.2 合入 main）。
 ```
 
 # 设计文档：axiom-async-computations（跨事务异步计算任务队列引擎与生成式防线）
@@ -141,7 +141,7 @@ next-step: M-02 Step 2.2: 实现并验证 cleanup_async_tasks 全套契约（终
 | `R-02` | `src/runtime/` 纯增量新增 `AsyncTaskLifecycleHook` 与新建 `src/async_computations/` 是否满足既有 `.mbti` 零破坏、双后端 `--deny-warn` 零警告、Perceus 无环与写目录边界 | `D-02` | **立项期义务**：在独立 `/tmp` 克隆注入原型并运行 `moon info`、`moon check --deny-warn`（`native`/`js`）及 `check_q06_gates.mjs`；若触及既有接口则改用无侵扰适配方案。**已实测验证**：`supported_targets = "native+js"` 下双后端 `check=0`、既有 `.mbti` 零行删除、`gatesExit=0`（`evidence/d0/r02_runtime_hook_backward_compat_probe.log`）。 | `已退休` |
 | `R-03` | `async_computation_generative_fuzz` 40/150 种子在真实 PG 上通过 `DROP SCHEMA public CASCADE; CREATE SCHEMA public;` 重置是否满足耗时预算与零孤儿库 | `D-06` | **立项期义务**：在 `axiom-pg-test` 实测 40 与 150 种子 schema 重置 + 建表 + 读写基准；若超 30s 则改为每批次 `TRUNCATE` + `RESTART IDENTITY`。**已实测验证**：40 种子 `149.54 ms`、150 种子 `462.84 ms`、`orphanDbs=[]`（`evidence/d0/r03_pg_fuzz_reset_benchmark.log`）。 | `已退休` |
 | `R-04` | 四类数据上下文（含关系属性）、混合返回交错、同值更新过滤及全写路径宿主删除脱链（含 BT `SAVEPOINT` 回滚）在 SQLite/PG × `native`/`js` 上是否零分歧 | `D-02`, `D-03` | 消解于 `M-01`：以 `Q06-C1-S1..S5` 在双库双后端端到端实测收敛；若发现某写路径漏发 `Delete` 事件，在 `src/runtime/` 统一收口至 `propagate_with_async_hooks`。**已于 Cycle 2 干净克隆独立验证通过**：`Q06-C1-S1..S5` 全部 `5/5` 在 SQLite + 真实 PG × `native`/`js` 等量通过，`bash scripts/ci.sh` `119/119` 全绿，4 项真实坏真值探针双后端均精准变红。 | `已退休` |
-| `R-05` | 真实 PostgreSQL 多连接并发 `handle_async_return` 在 MoonBit `native` (`libpq` 多连接池) 与 `js` (`pg` 异步池) 下是否均能通过 `@async.with_task_group` 稳定复现并发锁争用并零死锁收敛，且 `cleanup_async_tasks` 逐表隔离正确 | `D-04`, `D-05` | 消解于 `M-02`：以 `Q06-C2-P1..P2, R1..R2` 在 `axiom-pg-test` 上开启 `max_connections >= 4` 真实并发验证；若 `native` 驱动连接池参数需显式配置则在测试夹具使用 `with_isolated_pg_db(..., max_connections=8)`。 | `开放` |
+| `R-05` | 真实 PostgreSQL 多连接并发 `handle_async_return` 在 MoonBit `native` (`libpq` 多连接池) 与 `js` (`pg` 异步池) 下是否均能通过 `@async.with_task_group` 稳定复现并发锁争用并零死锁收敛，且 `cleanup_async_tasks` 逐表隔离正确 | `D-04`, `D-05` | 消解于 `M-02`：以 `Q06-C2-P1..P2, R1..R2` 在 `axiom-pg-test` 上开启 `max_connections >= 4` 真实并发验证；若 `native` 驱动连接池参数需显式配置则在测试夹具使用 `with_isolated_pg_db(..., max_connections=8)`。**已于 Cycle 3–4 干净克隆独立验证通过**：`Q06-C2-P1..P2`（真实 PG `max_connections=10` 多连接并发与 SSI `40001` 重试）与 `Q06-C2-R1..R2`（4 作用域防陈旧复活清理、PG 并发清理/投递竞态、`SERIALIZABLE` 升级与逐表独立事务 `MaintenanceFailed` 报告）全部 `4/4` 在 `native`/`js` 双后端等量通过，`bash scripts/ci.sh` `123/123` 全绿，独立坏真值探针全部精准变红，PG 零孤儿库。 | `已退休` |
 | `R-06` | `async_computation_generative_fuzz` 150 种子扩展压测、5 类坏真值敏感性及合并最新 `origin/main`（可能已合入 `Q-04`/`Q-05`）后是否零冲突通过全量 CI | `D-06` | 消解于 `M-03`：在 `M-03 Step 3.1` 跑通 150 种子与 5 类坏真值，在 `M-03 Step 3.2` 执行 `git merge origin/main`、`bash scripts/ci.sh` 与 PR 合入，并在 `origin/main` 干净克隆由独立验收者复验。 | `开放` |
 
 ## 5. 验收契约
@@ -185,7 +185,7 @@ next-step: M-02 Step 2.2: 实现并验证 cleanup_async_tasks 全套契约（终
 | 里程碑 | 状态 | 覆盖要求 | 前置 | 退休风险 | 进度量目标 | 预计圈数 |
 |---|---|---|---|---|---|---|
 | `M-01` | `已完成` | `REQ-01..04, REQ-08, REQ-09` | 无 | `R-04` | `q06-contract-cells-passing`: `0 -> 5` | 2 圈 |
-| `M-02` | `待审` | `REQ-05, REQ-06, REQ-08, REQ-09` | `M-01` | `R-05` | `q06-contract-cells-passing`: `5 -> 9` | 2 圈 |
+| `M-02` | `已完成` | `REQ-05, REQ-06, REQ-08, REQ-09` | `M-01` | `R-05` | `q06-contract-cells-passing`: `5 -> 9` | 2 圈 |
 | `M-03` | `开放` | `REQ-07..REQ-10` | `M-02` | `R-06` | `q06-contract-cells-passing`: `9 -> 12` | 2–3 圈 |
 
 ### M-01（竖切核心：运行时异步钩子、全作用域任务引擎、混合交错与孤儿停放）
