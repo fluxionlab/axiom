@@ -821,3 +821,84 @@
 - **本轮用量**：无。
 - **活动墙钟**：约 56 分钟（`2026-12-08T05:48:10Z` – `2026-12-08T06:45Z`）。
 - **下一步**：提交验收者进行 Cycle 10 干净克隆独立验收；验收通过后将 `M-01` 标为 `已完成`、退休 `R-03` 并进入 `M-02 Step 2.1`。
+
+
+---
+
+## [Cycle 10 / M-01 Step 1.2] 主 agent — 派发独立验收者（M-01 待审复验）
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：已核对 Cycle 10 全新工作者完成 `D-C8-01`、`D-C8-02`、`N-04` 结构性闭合与前移 `M-01` 聚合差分全量预言机扫雷套件并推送检查点至 `origin axiom-computations-full`（代码与证据提交 `ff3c86f`，提案与运行记录提交 `5f042fb`），设计文档中 `M-01` 已重标为 **`待审`** 且「工作者提案」齐备。现按「派发一步」第 4 步派发全新 Cycle 10 独立验收者在干净克隆上执行 `M-01` 完整待审复验。
+- **上一轮预期核对**：工作者已按 Cycle 9 复评裁决交付检查点、先红后绿、5 组坏真值敏感性自检与全量 CI/门禁日志；具体是否闭合 `D-C8-01`/`D-C8-02`/`N-04`、退休 `R-03` 并将 `M-01` 标为 `已完成` 待独立验收者判定。
+- **本轮预期与预计投入**：独立验收者在干净克隆上按 Cycle 10 核验口径复验 `D-C8-01`/`D-C8-02`/`N-04`、`M-01` 聚合差分全量预言机套件、`Q04-C1-A1..A4`、完整 `bash scripts/ci.sh` 与 `check_q04_gates.mjs`；预计验收活动墙钟 `10–14 min`。
+- **偏离说明**：无。
+- **证据位置**：commit `5f042fb`（代码 `ff3c86f`）、`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 10 独立验收者返回 `M-01` 待审验收结论。
+
+
+---
+
+## [Cycle 10 / M-01 Step 1.2（待审复验）] 验收者 — 干净克隆全量复验、独立对抗审查与 M-01 正式闭合
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：**`接受`**（`cycle` 推进至 `10/16`，`progress` 追加实测值 `4`（序列 `0, 3, 3, 3, 4, 4, 4, 4, 4`），`D-C8-01`、`D-C8-02`、`N-04(1)`、`N-04(2)` 全部复验闭合；**`M-01` 标为 `已完成`**、**`R-03` 标为 `已退休`**，`milestones: 0/3 -> 1/3`、`risks: 2/6 -> 3/6`、`current-milestone: M-01 -> M-02`、`next-step -> M-02 Step 2.1`；命中 Cycle 9 独立评审设定的 Cycle 10 核对点 1）。
+- **上一轮预期核对（Cycle 9 独立评审预期）**：
+  - 推进与收口预期 1（闭合 `D-C8-01`/`D-C8-02`/`N-04`、建成并跑通 `M-01` 聚合差分全量预言机扫雷且零漂移 + 先红后绿与坏真值证据、`Q04-C1-A1..A4` `4/4 pass`、`unknownCount == 0`、`M-01` 标 `待审` 并在 Cycle 10 独立验收闭合为 `已完成`、退休 `R-03`、推进至 `M-02 Step 2.1`）：**命中**（干净克隆 commit `5f042fb` / 代码 `ff3c86f` 实测 `check_q04_contracts.mjs . --contract 1` 报告 `Q04-C1-A1..A4` `4/4 pass`、`nativeOk == jsOk`: `6, 6, 6, 20`、`src/computations` 双端 `50/50`、`unknownCount = 0`、`q04ContractCellsPassing = 4/18`；核验 `pre_fix_repro.log`（6/6 RED）与 `bad_truth_sensitivity.log`（5/5 坏真值精准捕获并还原）属实；独立构建并运行 4 组双库双后端对抗探针 `ADV-C10 Probes 1..4`——覆盖合成基表 `MergedEntity` + `InlineFK` `UnboundRelation`、纯 `InlineFK` `Every`/`Any`、纯链接与全端 JSON 点路径、3 跳中间 `FilteredEntity` + `FilteredRelation` + JSON + `Not(...)`、2 跳 `MergedRelation`/`Symmetric` + JSON、直接 3VL 真值断言、关系宿主属性、自聚合 `Property(property_name=None)`、冲突 `meta` 列与 `UnboundRelation` 回调——在 SQLite & 真实 PG × `native` & `js` 上 **`6/6` 全部通过**；独立坏真值注入 `ADV-BT-B` 立即被扫雷与回归 `4/8` 捕获；证据 `docs/axiom-computations-full/evidence/cycle-10/verifier_cycle10.log`）。
+  - 门禁预期 2（全量 `bash scripts/ci.sh`、`check_q04_gates.mjs .` `9/9` exit 0、`writeBoundary.violations == []`、`orphanDbsForWorktree == []`、`totalAxiomTestDbs == 0`、`moon info --target native/js` 零 `.mbti` 跨端分歧全部退出码 `0`）：**命中**（干净克隆实测 `bash scripts/ci.sh` `CI_EXIT=0`、`wasm-gc 10/10`、`native 176/176`、`js 176/176`；`check_q04_gates.mjs .` `9/9` `GATES_EXIT=0`、`writeBoundary.violations = []`、`orphanDbsForWorktree = []`、`totalAxiomTestDbs = 0`；`MBTI_NATIVE_EXIT=0`、`MBTI_JS_EXIT=0` 且相对 `origin/main...HEAD` 仅 `src/computations/pkg.generated.mbti` 变更；清理后原工作树 `check_q04_gates.mjs .` 复核 `9/9`、`totalAxiomTestDbs = 0`；证据 `verifier_cycle10.log` 第 1、5 节）。
+  - 投入与偏离核对：工作者预计 `18–25 min`、实测 `56 min`（因同步落地统一 `AttributeQuery::Tree` 关系+JSON 水合、`UnboundRelation` 全布局、47 项并发聚合差分预言机扫雷与 5 组坏真值，达成一次性闭合 `M-01` 目标）；验收者预计 `10–14 min`、实测约 `17 min`；工作者无偏离（遵守独占写边界与 `N-03` 有界门禁口径）。
+  - 附加验证备忘（`ADV-BT-A`）：独立破坏 `hydrate_relation_path_atom` 的 `under_not` 3VL 返回值时，因 `inc` 与新鲜库 `setup()` 预言机共享同一 `compute_full` 路径而未被差分对账捕获（生产 3VL 正确性已由 `ADV-C10 Probe 2` 与专项直接真值断言确立）；已记入验收记录供 `M-03` 建成 `computation_generative_fuzz` 时按 `D-07` 叠加独立参考真值校验。
+- **本轮写下的预期与预计投入**（写入 `axiom-computations-full-acceptance.md`「下一步要达成的结果」）：
+  - 推进预期 1：`M-02 Step 2.1` 完成后，`check_q04_contracts.mjs . --contract 1` 退出码 **`0`**（Contract 1 达 **`7/7 pass`**：新增 `Q04-C1-T1`/`R1`/`D1`），`--contract 2` 中 `Q04-C2-T2` `pass`（`q04ContractCellsPassing: 4 -> 8`、`nativeOk == jsOk >= 1`、`unknownCount == 0`），覆盖 SQLite & 真实 PG、组合参考矩阵自扫与坏真值自查证据（`M-02` 保持 `开放`）。
+  - 门禁预期 2：`check_q04_gates.mjs .`（`9/9` exit 0、`writeBoundary.violations == []`、`orphanDbsForWorktree == []`、`totalAxiomTestDbs == 0`）、`moon fmt --check ./src`、`moon check --deny-warn --target native/js ./src`、`moon info --target native/js` 零 `.mbti` 跨端分歧与 `moon test --target native/js ./src/computations`（含根包 `src/vertical_spine_e2e_test.mbt` 无回归）全部退出码 `0`。
+  - 预计投入：工作者 1 步 `22–30 min` + 独立验收者 1 圈 `10–14 min`。
+- **偏离说明**：`M-01 -> M-02` 里程碑切换沿用同一连续进度量 `q04-contract-cells-passing(up)`（`4 -> 12`），遵循 Cycle 9 独立评审裁定不执行无意义的 `progress redefine`，保持进度序列连贯且目标边界清晰，目的仍被满足。
+- **证据位置**：
+  - 干净克隆全量复验、4 组独立对抗探针与独立坏真值日志：`docs/axiom-computations-full/evidence/cycle-10/verifier_cycle10.log`
+  - 验收记录更新（`M-01` 闭合汇总与 `M-02 Step 2.1` 下一步要求）：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+  - 设计文档与状态头更新：`docs/axiom-computations-full/axiom-computations-full.md`（`cycle: 10/16`、`current-milestone: M-02`、`milestones: 1/3`、`risks: 3/6`、`R-03 已退休`、`M-01 已完成`、`progress: 0, 3, 3, 3, 4, 4, 4, 4, 4`、`next-step: M-02 Step 2.1`）
+- **本轮用量**：无。
+- **活动墙钟**：约 17 分钟。
+- **下一步**：主 agent 核对状态头与验收记录一致后，起新工作者执行 **`M-02 Step 2.1`**（`Transform` 双轨、`RealTime`、`RealDictionary`、`Custom` 与组合参考矩阵自扫）。
+
+
+---
+
+## [Cycle 11 / M-02 Step 2.1] 主 agent — 派发工作者
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`，全新工作者）
+- **结论**：Cycle 10 独立验收结论为 **`接受`**（`M-01` 正式闭合为 **`已完成`**，`R-03` `已退休`，`cycle: 10/16`、`current-milestone: M-02`、`milestones: 1/3`、`risks: 3/6`、`progress: 0, 3, 3, 3, 4, 4, 4, 4, 4`、`next-step: M-02 Step 2.1`）。已核对状态头与验收记录「下一步要达成的结果」完全一致，现按「派发一步」第 1–2 步派发全新工作者执行 `M-02 Step 2.1`。
+- **上一轮预期核对**：Cycle 9 独立评审两条预期（`D-C8-01`/`D-C8-02`/`N-04` 与 `M-01` 差分全量预言机扫雷及全量 CI/门禁）全部命中，达成 §7 核对点 1。
+- **本轮预期与预计投入**：按验收记录「下一步要达成的结果」实现 `Transform`（`DataTrack` + `EventTrack`，含 `N-01`）、`RealTime`、`RealDictionary` 与 `Custom`（含 `N-02`），完成 SQLite & 真实 PG × `native` & `js` 的 `Q04-C1-T1`、`Q04-C1-R1`、`Q04-C1-D1`、`Q04-C2-T2` 与组合参考矩阵自扫及生产坏真值自查（使 Contract 1 达 `7/7`、`q04ContractCellsPassing: 4 -> 8`），推送检查点至 `origin axiom-computations-full`（`M-02` 保持 `开放`）并填写「工作者提案」；预计工作者活动墙钟 `22–30 min`。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`、`docs/axiom-computations-full/evidence/cycle-10/verifier_cycle10.log`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 `M-02 Step 2.1` 工作者完成实现、留存 `evidence/cycle-11/`、推送检查点并填写「工作者提案」。
+
+---
+
+## [Cycle 11 / M-02 Step 2.1] 工作者 — 实现 Transform 双轨、RealTime、RealDictionary、Custom 与组合参考扫雷
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`，全新工作者）
+- **结论**：完成 `M-02 Step 2.1` 全部实现、11/12 内置算子注册、双库（SQLite & 真实 PG）× 双后端（`native` & `js`）契约测试与组合参考矩阵自扫及 5 组生产代码坏真值敏感性自检，推送检查点至 `origin axiom-computations-full` 并填写「工作者提案」（按要求保持 **`M-02` 为 `开放`**，不标 `待审`）：
+  1. 共享依赖解析与回调扩展（`src/computations/deps_common.mbt`、`src/computations/trace_and_callbacks.mbt`）：向后兼容新增 `TransformRowOutput`、`ResolvedDataDeps`、`CustomComputationHandlers` 及 4 算子全部类型化回调接口；统一 `RecordDep`/`PropertyDep`/`DictionaryDep` 与 `EventDepSpec` 订阅、局部依赖读取、点路径关系水合与重叠 `event_deps` 短路去重。
+  2. `Transform` 双轨（`src/computations/transform.mbt`，`Q04-C1-T1` & `Q04-C2-T2`，`REQ-03`、`D-03`、`N-01`）：`DataTrack` 支持 `Entity`、`Relation`（三阶段增量对齐同时适配 `JoinTable` 与 `InlineForeignKey`，`_RealDictionary_` `__axiom_tf__` / `__axiom_tf_idx__` 映射追踪与孤儿行/边精确清理）与 `Property`、`FilteredEntity`/`FilteredRelation`-over-`InlineFK`、下游链式聚合与事务回滚；`EventTrack` `compute_full` 严格 `Skip`、重叠 `event_deps` 去重单次触发、跨实体目标解析与事务回滚；缺失回调或作用域错配严格 fail-fast。
+  3. `RealTime`（`src/computations/real_time.mbt`，`Q04-C1-R1`，`REQ-06`、`D-06`）：支持 `Global` 与实体/关系 `Property` 多宿主独立阈值、`_ClockTick_` 与 `data_deps` 订阅、事务内 `_RealDictionary_` 持久化 `last`/`next_recompute_time`、未到期/终止后严格 `Skip`（`ExecutionTrace.skip_count` 递增）、跨阈值与数据变更精确重算及回滚。
+  4. `RealDictionary` & `Custom`（`src/computations/real_dictionary.mbt`、`src/computations/custom.mbt`，`Q04-C1-D1`，`REQ-07`、`D-06`、`N-02`）：`RealDictionary` 完整支持三类 `data_deps` 级联与自环保护；`Custom` 支持全 4 作用域、`N-02` 双非空 `data_deps`+`event_deps` fail-fast、`plan_incremental` 4 分支含 `Async` 透传至 `RuntimeHook::on_async_scheduled` 与 `use_last_value` 钳位；`computations.mbt` 注册至 11/12 内置算子（仅剩 `ScopedSequence` 留待 Step 2.2）。
+  5. 上游同步：就 `src/vertical_spine_e2e_test.mbt:1995` Q-01 模拟 `Transform` 缺少回调向主 agent 澄清，依答复保持严格 fail-fast 并以 `git merge --no-edit origin/main`（`8771a19`）干净吸收上游修复 `f70192e`（及已合入的 `Q-06`），严守 `writeBoundary.violations == []` 且根包 `15/15` 双端全绿。
+  6. 组合参考矩阵扫雷与坏真值敏感性自查：`transform_contract_test.mbt`（6 项，含 `DataTrack` `8×22` SQLite / `4×18` PG + 全新库全量预言机对账与 `EventTrack` `24`/`18` 步事件折叠预言机）与 `realtime_dict_custom_contract_test.mbt`（4 项，含 `RealTime` 16 步与 `Custom` 14 步参考扫雷 + 11 算子 13 句柄严格注册）；5 组生产代码坏真值探针（`BT-C11-1..5`）在 SQLite & 真实 PG × `native` & `js` 上 5/5 立即捕获、还原全绿。
+- **上一轮预期核对**（自查对照，最终裁定交独立验收者）：
+  - 推进预期 1（`check_q04_contracts.mjs . --contract 1` 退出码 `0`、`7/7 pass`、`--contract 2` `Q04-C2-T2 pass`、`q04ContractCellsPassing: 4 -> 8`、`unknownCount == 0`、双库双后端组合扫雷与坏真值证据）：自测全部命中（`contracts_c1.json`: exit 0, `7/7 pass`, `native 60/60`, `js 60/60`, `q04ContractCellsPassing = 8`, `unknownCount = 0`; `contracts_c2.json`: `Q04-C2-T2 pass` `2/2`, `unknownCount = 0`; `bad_truth_sensitivity.log`: `5/5 caught`, restored green）。
+  - 门禁预期 2（`check_q04_gates.mjs .` exit 0、`writeBoundary.violations == []`、`orphanDbsForWorktree == []`、`totalAxiomTestDbs == 0`、`moon fmt --check`、`moon check --deny-warn --target native/js`、`moon info --target native/js` 零 `.mbti` 分歧及 `src/computations` 与根包 `src/vertical_spine_e2e_test.mbt` 无回归全部 exit 0）：自测全部命中（`gates.json`: exit 0, `10/10 pass`（含合入后的 `src/async_computations`）, `violations = []`, `orphanDbsForWorktree = []`, `totalAxiomTestDbs = 0`; `checks_step2_1.log`: 全部 `EXIT=0`, 根包 `15/15` 双端通过, 仅 `src/computations/pkg.generated.mbti` 变化）。
+  - 投入核对：预计 `22–30 min`，实际活动墙钟约 `37 min`（含中途向主 agent 澄清、同步合并 `origin/main` `f70192e` 与 5 组双端坏真值探针及组合参考扫雷）。
+- **本轮预期与预计投入**：交付 Cycle 11 独立验收者在干净克隆上复验 `M-02 Step 2.1`；提案验收通过后进入 `M-02 Step 2.2`（全作用域 `StateMachine`、`ScopedSequence` 与 12/12 严格注册并标 `M-02` `待审`），预计验收墙钟 `10–14 min`。
+- **偏离说明**：无（严守 `src/computations/**` 与 `docs/axiom-computations-full/**` 独占写边界，保持 `M-02` 为 `开放`，禁用 rebase，零 `axiom_test_*` 孤儿库）。
+- **证据位置**：
+  - 上游合并提交：`8771a19`（吸收 `origin/main` `f70192e`）；代码、测试与证据检查点提交：`74452e3`（随后提交提案与本运行记录并推送 `origin axiom-computations-full`）
+  - 验收记录工作者提案：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+  - Cycle 11 实证文件：`docs/axiom-computations-full/evidence/cycle-11/{contracts_c1.json,contracts_c2.json,gates.json,checks_step2_1.log,bad_truth_sensitivity.log}`
+- **本轮用量**：无。
+- **活动墙钟**：约 37 分钟（`2026-12-08T07:04:38Z` – `2026-12-08T07:42Z`）。
+- **下一步**：提交独立验收者进行 Cycle 11 干净克隆复验；验收通过后进入 `M-02 Step 2.2`。
