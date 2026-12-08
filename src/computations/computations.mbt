@@ -31,6 +31,14 @@ fn build_handle_with_table_map(
         AverageHandle::from_table_map(
           id, target, a, table_map, trace, callbacks,
         ) : &@runtime.ComputationHandle)
+    @core.ComputationSpec::Every(e) =>
+      (
+        EveryHandle::from_table_map(id, target, e, table_map, trace, callbacks) :
+        &@runtime.ComputationHandle)
+    @core.ComputationSpec::Any(a) =>
+      (
+        AnyHandle::from_table_map(id, target, a, table_map, trace, callbacks) :
+        &@runtime.ComputationHandle)
     @core.ComputationSpec::StateMachine(sm) =>
       (
         StateMachineHandle::new(id, target, sm, trace=Some(trace), callbacks~) :
@@ -61,7 +69,7 @@ pub fn build_computation_handle(
 }
 
 ///|
-/// Registers built-in `Count` and `StateMachine` computation factories into `registry`
+/// Registers built-in computation factories into `registry`
 /// using physical relation mappings compiled from `schema`.
 pub fn register_builtin_computations(
   registry : @runtime.ComputationRegistry,
@@ -81,6 +89,8 @@ pub fn register_builtin_computations(
   registry.register_factory("Summation", factory)
   registry.register_factory("WeightedSummation", factory)
   registry.register_factory("Average", factory)
+  registry.register_factory("Every", factory)
+  registry.register_factory("Any", factory)
   registry.register_factory("StateMachine", factory)
 }
 
@@ -119,5 +129,7 @@ pub fn register_builtin_computations_on_controller(
   controller.register_computation_factory("Summation", factory)
   controller.register_computation_factory("WeightedSummation", factory)
   controller.register_computation_factory("Average", factory)
+  controller.register_computation_factory("Every", factory)
+  controller.register_computation_factory("Any", factory)
   controller.register_computation_factory("StateMachine", factory)
 }

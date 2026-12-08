@@ -105,6 +105,10 @@ pub fn ExecutionTraceBook::reset_all(self : ExecutionTraceBook) -> Unit {
 pub type CountPredicateFn = (@storage.Record) -> Bool
 
 ///|
+/// Optional boolean predicate callback for `EverySpec.callback_name` and `AnySpec.callback_name`.
+pub type BoolPredicateFn = (@storage.Record) -> Bool
+
+///|
 /// Optional numeric extractor callback for `SummationSpec.callback_name` and `AverageSpec.callback_name`.
 pub type ValueExtractorFn = (@storage.Record) -> Double
 
@@ -127,6 +131,8 @@ pub type StateTargetFn = async (
 /// Per-controller callback registry for optional named computation hooks.
 pub struct ComputationCallbacks {
   priv count_predicates : Map[String, CountPredicateFn]
+  priv every_predicates : Map[String, BoolPredicateFn]
+  priv any_predicates : Map[String, BoolPredicateFn]
   priv summation_callbacks : Map[String, ValueExtractorFn]
   priv weighted_summation_callbacks : Map[String, WeightedValueFn]
   priv average_callbacks : Map[String, ValueExtractorFn]
@@ -138,6 +144,8 @@ pub struct ComputationCallbacks {
 pub fn ComputationCallbacks::new() -> ComputationCallbacks {
   {
     count_predicates: Map([]),
+    every_predicates: Map([]),
+    any_predicates: Map([]),
     summation_callbacks: Map([]),
     weighted_summation_callbacks: Map([]),
     average_callbacks: Map([]),
@@ -153,6 +161,24 @@ pub fn ComputationCallbacks::register_count_predicate(
   predicate : CountPredicateFn,
 ) -> Unit {
   self.count_predicates.set(name, predicate)
+}
+
+///|
+pub fn ComputationCallbacks::register_every_predicate(
+  self : ComputationCallbacks,
+  name : String,
+  predicate : BoolPredicateFn,
+) -> Unit {
+  self.every_predicates.set(name, predicate)
+}
+
+///|
+pub fn ComputationCallbacks::register_any_predicate(
+  self : ComputationCallbacks,
+  name : String,
+  predicate : BoolPredicateFn,
+) -> Unit {
+  self.any_predicates.set(name, predicate)
 }
 
 ///|
@@ -206,6 +232,22 @@ fn ComputationCallbacks::get_count_predicate(
   name : String,
 ) -> CountPredicateFn? {
   self.count_predicates.get(name)
+}
+
+///|
+fn ComputationCallbacks::get_every_predicate(
+  self : ComputationCallbacks,
+  name : String,
+) -> BoolPredicateFn? {
+  self.every_predicates.get(name)
+}
+
+///|
+fn ComputationCallbacks::get_any_predicate(
+  self : ComputationCallbacks,
+  name : String,
+) -> BoolPredicateFn? {
+  self.any_predicates.get(name)
 }
 
 ///|

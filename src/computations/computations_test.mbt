@@ -82,7 +82,7 @@ async test "CountHandle direct incremental delta contract and unimplemented Q-04
   )
   assert_eq(avg_handle.id(), "avg_likes")
 
-  let avg_schema = @core.Schema::new(
+  let agg_schema = @core.Schema::new(
     entities=[
       @core.Entity::new("Item", properties=[@core.Property::int("score")]),
     ],
@@ -101,11 +101,45 @@ async test "CountHandle direct incremental delta contract and unimplemented Q-04
           }),
         ),
       ),
+      @core.RealDictionary::new(
+        "every_pos",
+        @core.ScalarType::Boolean,
+        computation=Some(
+          @core.ComputationSpec::Every({
+            record_name: "Item",
+            property_name: None,
+            match_exp: Some(
+              @core.BoolExp::atom("score", @core.MatchOp::Gt(Json::number(0.0))),
+            ),
+            attribute_query: ["score"],
+            callback_name: None,
+            not_empty: false,
+          }),
+        ),
+      ),
+      @core.RealDictionary::new(
+        "any_high",
+        @core.ScalarType::Boolean,
+        computation=Some(
+          @core.ComputationSpec::Any({
+            record_name: "Item",
+            property_name: None,
+            match_exp: Some(
+              @core.BoolExp::atom(
+                "score",
+                @core.MatchOp::Gte(Json::number(100.0)),
+              ),
+            ),
+            attribute_query: ["score"],
+            callback_name: None,
+          }),
+        ),
+      ),
     ],
   )
-  let avg_reg = @computations.builtin_computation_registry(avg_schema)
-  let resolved_avg = avg_reg.resolve_schema_handles(avg_schema, strict=true)
-  assert_eq(resolved_avg.length(), 1)
+  let agg_reg = @computations.builtin_computation_registry(agg_schema)
+  let resolved_agg = agg_reg.resolve_schema_handles(agg_schema, strict=true)
+  assert_eq(resolved_agg.length(), 3)
 
   // Unimplemented operator (RealTime, scheduled for M-02) returns typed Unsupported error
   let mut saw_unsupported = false

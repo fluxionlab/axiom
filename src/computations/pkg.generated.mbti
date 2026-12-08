@@ -20,6 +20,13 @@ pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? 
 // Errors
 
 // Types and methods
+pub struct AnyHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn AnyHandle::new(String, @runtime.ComputationTarget, @core.AnySpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for AnyHandle
+
 pub struct AverageHandle {
   trace : ExecutionTrace
   // private fields
@@ -31,8 +38,10 @@ pub struct ComputationCallbacks {
   // private fields
 }
 pub fn ComputationCallbacks::new() -> Self
+pub fn ComputationCallbacks::register_any_predicate(Self, String, (@storage.Record) -> Bool) -> Unit
 pub fn ComputationCallbacks::register_average_callback(Self, String, (@storage.Record) -> Double) -> Unit
 pub fn ComputationCallbacks::register_count_predicate(Self, String, (@storage.Record) -> Bool) -> Unit
+pub fn ComputationCallbacks::register_every_predicate(Self, String, (@storage.Record) -> Bool) -> Unit
 pub fn ComputationCallbacks::register_state_target(Self, String, async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_state_value(Self, String, (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_summation_callback(Self, String, (@storage.Record) -> Double) -> Unit
@@ -44,6 +53,13 @@ pub struct CountHandle {
 }
 pub fn CountHandle::new(String, @runtime.ComputationTarget, @core.CountSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
 pub impl @runtime.ComputationHandle for CountHandle
+
+pub struct EveryHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn EveryHandle::new(String, @runtime.ComputationTarget, @core.EverySpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for EveryHandle
 
 pub struct ExecutionTrace {
   // private fields
@@ -89,6 +105,8 @@ pub fn WeightedSummationHandle::new(String, @runtime.ComputationTarget, @core.We
 pub impl @runtime.ComputationHandle for WeightedSummationHandle
 
 // Type aliases
+pub type BoolPredicateFn = (@storage.Record) -> Bool
+
 pub type CountPredicateFn = (@storage.Record) -> Bool
 
 pub type StateTargetFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError
