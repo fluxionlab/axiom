@@ -20,9 +20,8 @@
 - **补救与结构性修改要求**：因本卡片与 `M-01` 既有已闭合卡片 `D-C1-01` 具有**完全相同的「机制·模块」（`多副本漂移 · src/computations`）**，按「复现与结构性修改」已确认原因为**结构性**（`agg_common.mbt` 将跨实体 `JoinTableLink` 的 `_RealDictionary_` 每边持久化状态写死在数值专用 `compute_agg_full`/`compute_agg_delta` 中，导致 `bool_agg.mbt` 另起一套副本并退回用已变更 DB 行拼接 `old_link`/`old_target`）。补救须将跨实体 `JoinTableLink`（`needs_target_record == true`）的每边事务内状态读写与变更提取统一收口至 `agg_common.mbt` 的单一权威路径，消除 `bool_agg.mbt:1232-1388` 中跨实体快照拼接副本，并在 `Q04-C1-A4` 补齐单事务 `link + target` 双写（`Any AND`、`Every OR`、`Every AND`、`FilteredEntity` 退出 + `link` 更新，SQLite & PG × `native` & `js`）及全新库全量重算对账。
 - **阻塞判断与依据**：**阻塞（范围内）**——位于本步新建的 `src/computations/bool_agg.mbt` 中，直接违反核心目标 1、`REQ-02` 及 Task 价值判断（增量调度结果与从零全量重算 0 残余等价）。
 
-### 冻结约束冲突（非 `src/computations` 实现缺陷，触发运行期复评）
-- **事实与证据**：干净克隆 `fc1b386` 上运行 `bash scripts/ci.sh`，`[0/6]..[4/6]` 及全部 5 个子包（`core 10/10`、`driver 12/12`、`storage 42/42`、`runtime 12/12`、`computations 34/34`）在 `native` 与 `js` 均 100% 通过，**唯一失败**为根包 `src/vertical_spine_e2e_test.mbt:2597`（第 2728 行，native `134/135`、JS 根包 `24/25`，日志 `evidence/cycle-4/verifier_cycle4.log` 第 2 节）。
-- **冲突根因**：根包 `src/vertical_spine_e2e_test.mbt:2597-2765`（Q-01 提交 `439ed55`，且在当前最新 `origin/main` `7bcc2fc` 上仍原样存在，`git diff 40e6404..origin/main -- src/vertical_spine_e2e_test.mbt` 为 0 行）显式断言全部 10 个 Q-04 算子在 `@computations.build_computation_handle` 及 `Summation` 在 `Controller::build_source_map(strict=true)` 返回 `RuntimeError::Unsupported`。这直接证伪了设计文档 §1（第 21 行）与 `R-02`（第 150 行）关于「其它子包零 Q-01 `Unsupported` 占位断言」的假设，并与冻结的 `REQ-10` 并行独占写边界（禁改 `src/*.mbt`、`check_q04_gates.mjs` `git:write-boundary`）及 `M-01`/`M-02`/`REQ-10` 要求的 `bash scripts/ci.sh` 退出码 `0` 形成直接互斥，无法由工作者或验收者单方面绕过，须交**运行期独立评审**裁决。
+### 冻结约束冲突（已于恢复前置步骤闭合）
+- **已闭合**：经负责人授权按 Cycle 5 独立评审方案 A 处置，主仓 `origin/main` 提交 `9841612` 已将 `src/vertical_spine_e2e_test.mbt:2611-2764` 解耦为空 `ComputationRegistry` 严格 `Unsupported` 校验并已合并入本分支，`B-02` 闭合、`R-02` 重退休；`check_q04_gates.mjs`（`9/9` 通过，`writeBoundary.violations=[]`）与全仓 `bash scripts/ci.sh` 均恢复绿灯，零越界修改 `src/computations/**` 以外文件。
 
 ### 当前里程碑已闭合缺陷历史（保留用于复现跟踪）
 - **`D-C1-01`（`已闭合` · Cycle 2 复验通过）**：`多副本漂移` · `src/computations`——Cycle 1 的 4 类 `JoinTableLink` 过滤/方向前缀/混合谓词/`FilteredEntity` 目标+非同名连接表谓词复现及 `CountHandle` 重复实现已在 commit `4b89abd` 统一收口并复验通过。
@@ -38,32 +37,34 @@
 
 ## 下一步要达成的结果
 
-- **待运行期独立评审裁决（`next-step` 已置为 `复评`）**：
-  1. **裁决 `src/vertical_spine_e2e_test.mbt:2597-2765` 与 `REQ-10` 独占写边界 / `bash scripts/ci.sh` 的冻结约束冲突**：
-     - 明确 `M-01`、`M-02` 与 `M-03 Step 3.1` 在分支并行期的门禁口径（例如：保持严格独占写边界禁改 `src/*.mbt`，将 5 个子包 `native`/`js` 全绿 + `src` 根包除已知 Q-01 `Unsupported` 占位测试 `src/vertical_spine_e2e_test.mbt:2597` 外全绿作为并行期分支门禁，并在 `M-03 Step 3.2` 合并 `origin/main` 与 PR 合入阶段统一更新 `src/vertical_spine_e2e_test.mbt` 使 `main` 上完整 `bash scripts/ci.sh` 退出码 `0`；或由独立评审审定其它等价方案并同步修订设计文档与判定器）。
-     - 核查 `R-02` 与设计 §1 偏差并更新账本/设计文档。
-  2. **审定 `M-01 Step 1.2` 下一步完成条件（闭合 `D-C4-01` 并标 `M-01` 为 `待审`）**：
-     - **不变量**：跨实体 `JoinTableLink`（`needs_target_record == true`）在全部 6 个聚合算子（`Count`/`Summation`/`WeightedSummation`/`Average`/`Every`/`Any`）中共享 `agg_common.mbt` 单一权威的事务内每边状态追踪（`_RealDictionary_` 冒号命名空间，随事务原子回滚，零全表扫描），在单次 `Controller.dispatch` 事务内同时更新连接表字段与对端实体字段（含对端进出 `FilteredEntity` 视图、`Any AND`、`Every OR`、`Every AND`、`Every(not_empty=true)`）时，`Every`/`Any` 终态与独立全新库从零全量重算 100% 等价，且 `ExecutionTrace` 严格维持短路增量与不可逆边界显式 `FullRecompute`/`FullRecomputeFallback`。
-     - **输入范围**：SQLite + 隔离容器真实 PostgreSQL（`127.0.0.1:55439`）× `--target native` + `--target js`，覆盖正向/反向/对称 `JoinTableLink` 与 `FilteredEntity` 目标的单事务双写、事务回滚与 `compute_full` 预填充对账。
-     - **估算校准**：依据 `M-01` 实测 4 圈与剩余 `M-02`/`M-03` 工作量，由独立评审按实测更新 `C` 与下一步预期。
-- **下一圈（运行期复评）可二元判定的预期**：
-  1. **复评裁决预期 1**：独立评审对 `src/vertical_spine_e2e_test.mbt:2597` 冻结约束冲突作出可执行裁决并同步落盘至评审账本、设计文档（含 `C` 估算修正）与状态头，写明 `M-01 Step 1.2` 闭合 `D-C4-01` 并标 `M-01` `待审` 的明确门禁与下一步预期。
-  2. **预计投入**：运行期独立评审 1 轮，预计活动墙钟 `4–6 min`。
+- **目标步**：`M-01 Step 1.2`（恢复执行，结构性闭合 `D-C4-01` 并完成 `M-01` 待审交付；完成后将 `M-01` 标为 **`待审`**，不标 `已完成`）。
+- **要成立的不变量**：
+  1. **结构性闭合 `D-C4-01`（`多副本漂移 · src/computations`）**：将跨实体 `JoinTableLink`（`needs_target_record == true`）的事务内每边持久化状态（`_RealDictionary_` 冒号命名空间 `__axiom_agg_item__`，随事务原子回滚、零全表扫描）与前后状态提取统一收口至 `agg_common.mbt` 单一权威写者与推导位置，彻底消除 `bool_agg.mbt` 中跨实体用已变更 DB 行拼接旧快照的副本路径；在单次 `Controller.dispatch` 事务内同时更新连接表字段与对端实体字段（含对端进出 `FilteredEntity` 视图、`Any AND`、`Every OR`、`Every AND`、`Every(not_empty=true)`、正向/反向/对称 `JoinTableLink`）时，`Every`/`Any` 终态与独立全新库从零全量重算 100% 等价，且 `ExecutionTrace` 严格维持短路增量与不可逆边界显式 `FullRecompute`/`FullRecomputeFallback`。
+  2. **`M-01` 全部契约、全量 CI 与坏真值门禁全绿**：`Q04-C1-A1..A4`（含 `D-C4-01` 双库双后端回归及既有 `D-C1-01`/`D-C1-02`/`D-C2-01` 回归）在 SQLite + 隔离容器真实 PostgreSQL（`127.0.0.1:55439`）× `--target native` + `--target js` 全部通过；完整 `bash scripts/ci.sh`、`check_q04_gates.mjs .`（`writeBoundary.violations == []`、`orphanDbsForWorktree == []`）与 `moon info --target native/js` 零 `.mbti` 跨端分歧全部退出码 `0`。
+- **输入范围**：
+  - 双数据库（SQLite + 真实 PG `127.0.0.1:55439`）× 双后端（`native` + `js`），覆盖 `D-C4-01` 全部单事务跨表双写场景（含 `Any AND`、`Every OR`、`Every AND`、`Every(not_empty=true)`、`FilteredEntity` 视图退出+连接表更新、反向 `TargetToSource` 与事务回滚），并做全新库全量重算对账。
+- **判定标准与完成条件**：
+  1. `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 1` 报告 `Q04-C1-A1..A4` `4/4 pass`（`q04ContractCellsPassing == 4`，`nativeOk == jsOk >= 1`，`unknownCount == 0`，`gatesExit == 0`）。
+  2. 完整 `bash scripts/ci.sh` 退出码 `0`；`node docs/axiom-computations-full/reference/check_q04_gates.mjs .` 退出码 `0`；`moon info --target native ./src` 与 `moon info --target js ./src` 零 `.mbti` 分歧。
+  3. 交验前对 `D-C4-01` 结构性修复完成先红后绿及生产代码坏真值对照并留存证据至 `docs/axiom-computations-full/evidence/cycle-6/`；将设计文档中 `M-01` 状态标为 **`待审`**；提交检查点并推送至 `origin axiom-computations-full`；覆盖填写本文末尾「工作者提案」并在 `retro.md` 追加记录。
+- **下一圈可二元判定的预期**：
+  1. **结构性闭合与待审预期 1**：`D-C4-01`（全部单事务 `link + target` 双写与视图退出场景）在 SQLite & 真实 PG × `native` & `js` 全部通过且 `agg_common.mbt` 单一权威每边状态被 `Count`/`Summation`/`WeightedSummation`/`Average`/`Every`/`Any` 全部 6 个算子复用；`Q04-C1-A1..A4` `4/4 pass`、`unknownCount == 0`、`M-01` 标为 `待审`。
+  2. **全量门禁预期 2**：完整 `bash scripts/ci.sh`、`check_q04_gates.mjs .`（`writeBoundary.violations == []`、`orphanDbsForWorktree == []`）与 `moon info --target native/js` 零 `.mbti` 分歧全部退出码 `0`。
+- **预计投入**：工作者 1 步预计活动墙钟 `10–15 min`；验收者 1 圈（`M-01` 待审完整复验 + 结构性修改第二路径验证）预计活动墙钟 `8–12 min`。
 
 ## 门禁
 
-- **当前应红（待复评裁决及 `D-C4-01` 闭合）**：
-  - 独立对抗场景：单次 `Controller.dispatch` 事务同时更新 `JoinTableLink` 字段与对端实体字段/视图成员（`Any AND`、`Every OR`、`Any` 经 `FilteredEntity` 目标 + 连接表更新）在 SQLite & PG × `native` & `js` 均失败（`D-C4-01`）
-  - `bash scripts/ci.sh`（根包 `src/vertical_spine_e2e_test.mbt:2597` 断言 Q-04 算子返回 `Unsupported`，退出码 `2`，待复评裁决门禁口径）
-  - `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 1`（`Q04-C1-T1/R1/D1` 属 `M-02`，整条契约退出码非 0；`Q04-C1-A1..A4` 已 `4/4 pass`）
-- **当前已绿（不得退化）**：
-  - `node docs/axiom-computations-full/reference/check_q04_gates.mjs .`（`8/8` 退出码 `0`，`writeBoundary.violations == []`、`orphanDbsForWorktree == []`）
-  - `moon fmt --check ./src`
-  - `moon info --target native ./src` & `moon info --target js ./src`（零 `.mbti` 跨端分歧与漂移）
-  - `moon check --deny-warn --target native ./src` & `--target js ./src`
-  - `moon test --target wasm-gc ./src/core`（`10/10`）
-  - 全部 5 个子包（`src/core`、`src/driver`、`src/storage`、`src/runtime`、`src/computations`）在 `native` 与 `js` 全部测试通过（含 `Q04-C1-A1..A4` `4/4 pass`、`native 34/34`、`js 34/34`、`unknownCount == 0`）
+- **当前应红（待后续步达成）**：
+  - 独立对抗场景：`D-C4-01` 单事务 `JoinTableLink` + 对端实体双写（本步修复后应绿）
+  - `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 1`（`Q04-C1-T1/R1/D1` 属 `M-02`，整条契约退出码仍非 0；`Q04-C1-A1..A4` 须 `4/4 pass`）
+- **本步完成应绿（`M-01` 标 `待审` 必跑全量）**：
+  - `bash scripts/ci.sh`（退出码 `0`）
+  - `node docs/axiom-computations-full/reference/check_q04_gates.mjs .`（退出码 `0`）
+  - `moon fmt --check ./src`、`moon check --deny-warn --target native/js ./src`、`moon info --target native/js` 零分歧
+- **不得退化**：
+  - `Q04-C1-A1..A4` 既有全部场景与仓库全部子包（含刚合入的 `src/activity`）测试保持 `failed == 0`
+  - 独占写边界（仅 `src/computations/**` 与 `docs/axiom-computations-full/**`）与 `axiom_test_<wt_hash>_*` 零孤儿库
 
 ## 工作者提案
 
-（待运行期复评结论与下一轮工作者填写。）
+（待恢复后的 `M-01 Step 1.2` 工作者闭合 `D-C4-01` 并标 `M-01` 为 `待审` 后覆盖填写）

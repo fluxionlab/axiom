@@ -1,13 +1,13 @@
 ```text
-status: 停止尝试
+status: 实现中
 design-round: 1/3
-cycle: 5/8
+cycle: 5/12
 current-milestone: M-01
 milestones: 0/3
-risks: 1/6
+risks: 2/6
 progress: q04-contract-cells-passing(up): 0, 3, 3, 3, 4
 reentries: 0
-next-step: 停止尝试：src/vertical_spine_e2e_test.mbt:2597-2765 与 REQ-10 独占写边界（硬预算 0）及 bash scripts/ci.sh 退出码 0 互斥；须负责人清理 origin/main 或授权单文件豁免后从 M-01 Step 1.2（闭合 D-C4-01）恢复
+next-step: M-01 Step 1.2
 ```
 
 # Q-04 设计文档：全量内置同步计算算子、严格增量计划协议与双轨生成式模糊防线
@@ -147,7 +147,7 @@ next-step: 停止尝试：src/vertical_spine_e2e_test.mbt:2597-2765 与 REQ-10 �
 | 编号 | 状态 | 不确定的量 | 依赖它的决定 | 消除方式与分支 |
 |---|---|---|---|---|
 | `R-01` | `已退休` | `_RealDictionary_` 冒号命名空间键在事务回滚、并发原子操作与零事件污染上是否满足所有有状态算子需求（立项期义务） | `D-01`, `D-04`, `D-05`, `D-06` | **立项期已退休**：源码核实 `src/core/errors.mbt:26-49` 禁 `:`、`src/storage/global_state.mbt:265-276` 无事件副作用、实跑 `storage/atomic_test.mbt`（`[Q02-C2-S6]`）在 SQLite & 真实 PG 通过（`evidence/d0/runtime_frozen_interfaces.log`）。 |
-| `R-02` | `开放` | 冻结的 `src/core/`、`src/storage/`、`src/runtime/` 及根包 `src/` 接口与既有测试能否不经修改即承载全部 12 算子并使 `bash scripts/ci.sh` 通过（立项期义务；Cycle 5 复评因 `B-02` 重开） | `D-02`, `D-03`, `D-04`, `D-05`, `D-06` | **Cycle 5 运行期复评证伪重开（`B-02`、`O-02`）**：冻结运行时子包（`src/core/`、`src/storage/`、`src/runtime/`）的 12 算子触发与可达性路径核查仍成立（`evidence/d0/runtime_frozen_interfaces.log`、`evidence/d1/frozen_12_operators_audit.log`，`O-01` 仍有效）；但原称「全仓仅 `src/computations/computations_test.mbt:74` 存在旧 Q-01 `Unsupported` 占位断言」已被实测证伪——根包 `src/vertical_spine_e2e_test.mbt:2597-2765` 显式断言全部 10 个 Q-04 算子及 `Summation` 严格注册返回 `RuntimeError::Unsupported`，导致在不改动 `src/vertical_spine_e2e_test.mbt`（`REQ-10` 硬预算 `0`）的前提下 `bash scripts/ci.sh` 必然以退出码 `2` 失败。消除方式：由负责人在 `origin/main` 前置清理/更新 `src/vertical_spine_e2e_test.mbt:2611-2764` 后由本分支 `git merge origin/main`，或由负责人显式修订 Task 授权与硬预算允许修改单文件 `src/vertical_spine_e2e_test.mbt`。 |
+| `R-02` | `已退休` | 冻结的 `src/core/`、`src/storage/`、`src/runtime/` 及根包 `src/` 接口与既有测试能否不经修改即承载全部 12 算子并使 `bash scripts/ci.sh` 通过（立项期义务；Cycle 5 因 `B-02` 重开，经负责人授权按方案 A 于 `origin/main` `9841612` 解除后重退休） | `D-02`, `D-03`, `D-04`, `D-05`, `D-06` | **已退休（恢复后全仓符号普查 + `origin/main` `9841612` 合并实证）**：（1）冻结运行时子包（`src/core/`、`src/storage/`、`src/runtime/`）12 算子触发与可达性核查成立（`evidence/d0/runtime_frozen_interfaces.log`、`evidence/d1/frozen_12_operators_audit.log`，`O-01` 仍有效）；（2）负责人授权执行 Cycle 5 推荐方案 A：主仓 `origin/main` 提交 `9841612` 已将 `src/vertical_spine_e2e_test.mbt:2611-2764` 解耦为空 `ComputationRegistry` 严格 `Unsupported` 校验（并同步在 `axiom-roadmap.md` 恢复 `Q-04` 为 `修复中`），已合并进 `axiom-computations-full`（零冲突、`git:write-boundary` `violations=[]`）；（3）全仓按符号普查确认无其它根包或非 `src/computations` 子包断言 Q-04 算子返回 `Unsupported`，`src/vertical_spine_e2e_test.mbt` `5/5` 通过且全量 `bash scripts/ci.sh` 通过；因合入已完工的 Q-05 `src/activity` 含纯不可变递归树 ADT，已同步精准化 `check_q04_gates.mjs` 对外包纯不可变 `Array` 树与真实可变 `mut`/`Ref` 环的区分（对 `src/computations` 及核心层保持最严格全容器检测不变）。 |
 | `R-03` | `开放` | 数值/布尔聚合在复杂拓扑（`InlineFkChild` FK 改绑、多对多对称关系 + 链接权重更新、`Filtered*`/`Merged*` 离开-外变-重入、多层聚合套聚合、`Every`/`Any` 不可逆边界）下，是否存在增量漏触、双算或 `Average` 事务回滚残留 | `D-02` | **消除里程碑：`M-01`**。通过 `Q04-C1-A1..A4` 双库双后端契约矩阵、`ExecutionTrace` 增量/全量显式断言与坏真值自查退休；若某边缘拓扑无法安全局部增量，按 `D-02` 在 `plan_incremental` 显式返回 `FullRecompute` 并写明理由。 |
 | `R-04` | `开放` | `ScopedSequence` 两阶段 `CAS + atomic_increment` 在真实 PG 高并发抢占全新作用域与回滚场景下是否零撞号/无死锁重试耗尽；`Transform` 派生实体/关系更新删除是否触发完整下游级联且无孤儿行；`StateMachine` 动态 `compute_value` 与 `Entity`/`Relation` 作用域是否零状态漂移 | `D-01`, `D-03`, `D-04`, `D-05`, `D-06` | **消除里程碑：`M-02`**。通过 `Q04-C1-T1/R1/D1` 与 `Q04-C2-S1/S2/T2/Q1/Q2`（含真实 PG 多连接并发测试）退休；若 PG `SERIALIZABLE` 下并发首插触发可重试冲突，确认 `Controller.dispatch` 自动重试收敛且回滚不留脏号。 |
 | `R-05` | `开放` | 两大生成式模糊套件在真实 PostgreSQL 上跑 `40` 种子常驻 CI 与 `150` 种子扩展验收时的执行耗时（`bash scripts/ci.sh` 控制在合理秒级内）及预言机对隐蔽增量/事件缺陷的检出敏感性 | `D-07` | **消除里程碑：`M-03`（`Step 3.1`）**。单库内按种子 `DROP SCHEMA public CASCADE; CREATE SCHEMA public;` 复用隔离库避免建库风暴，完成 `Q04-C3-F1..E3` 双库双后端 `40` / `150` 种子实测与生产代码坏真值注入验证退休；若单套件 40 种子 PG 耗时偏高，在保持 `40` 种子与 `30..60` 步下限不变前提下优化每步重置方式。 |
@@ -222,7 +222,7 @@ next-step: 停止尝试：src/vertical_spine_e2e_test.mbt:2597-2765 与 REQ-10 �
 
 ## 7. 估算与硬预算
 
-- **预计总圈数 `C = 8`**（初始基准 `6` 步 + `2` 圈对抗审查缺陷修复缓冲）。
+- **预计总圈数 `C = 12`**（原立项估算 `8`；负责人授权按 Cycle 5 独立评审建议恢复执行，将 `C` 由 `8` 校准为 `12`：已用 5 圈 + 剩余 `M-01 Step 1.2` 1 圈 + `M-02` 2–3 圈 + `M-03` 2–3 圈）。
 - **实测单位成本参考**（取自本项目上一已完成任务 `Q-03` `docs/axiom-erstorage-views-and-fuzz/retro.md:863-868` 实测均值，以及本任务 `d=0` 基线测量）：
   - 工作者均值：`18.3 min/步`（新功能步均值 `22.3 min/步`，修复续用均值 `10.3 min/步`）→ `6` 新功能步 + `2` 缓冲续用步 ≈ `154 min`。
   - 独立验收者均值：`8.3 min/圈` → `8` 圈 ≈ `66 min`。

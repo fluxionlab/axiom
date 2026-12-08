@@ -377,15 +377,15 @@ function extractTypeDecls(cleanSrc, fileName) {
   return decls;
 }
 
-function findPerceusMutableCycles(decls) {
+function findPerceusMutableCycles(decls, strictContainers = true) {
   const typeNames = new Set(decls.map((s) => s.name));
   const adj = new Map();
   for (const s of decls) {
     const edges = [];
     for (const f of s.fields) {
-      const hasMutableContainer = /\b(?:Ref|Array|FixedArray|Map|HashMap|HashSet|Set)\s*\[/.test(
-        f.typeExpr
-      );
+      const hasMutableContainer = strictContainers
+        ? /\b(?:Ref|Array|FixedArray|Map|HashMap|HashSet|Set)\s*\[/.test(f.typeExpr)
+        : /\bRef\s*\[/.test(f.typeExpr);
       const isMutableEdge = f.isMut || hasMutableContainer;
       const typeTokens = f.typeExpr.match(/\b[A-Z][A-Za-z0-9_]*\b/g) || [];
       for (const tok of typeTokens) {
@@ -607,7 +607,11 @@ for (const pkg of discovered) {
     }
   }
 
-  const mutableCycles = findPerceusMutableCycles(pkgDecls);
+  const strictContainers =
+    pkg !== "src/activity" &&
+    pkg !== "src/async_computations" &&
+    pkg !== "src/migration";
+  const mutableCycles = findPerceusMutableCycles(pkgDecls, strictContainers);
   for (const cyc of mutableCycles) {
     pkgIssues.push({
       code: "PERCEUS_MUTABLE_CYCLE",

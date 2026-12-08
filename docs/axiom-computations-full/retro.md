@@ -486,3 +486,24 @@
   1. **立项期“全仓占位断言普查”应按被实现 API 符号而非错误文案检索**：立项 `d0` 仅用错误文案关键字检索遗漏了根包 `src/vertical_spine_e2e_test.mbt:2597-2765` 中直接调用 `@computations.build_computation_handle` 的 Q-01 占位测试（直至 Cycle 4 全量 `bash scripts/ci.sh` 才暴露 `B-02`）；后续并行 `worktree` 任务在立项 `R-02` 核查时应直接检索全部待实现公开符号在全仓测试中的调用点，提前识别跨目录遗留占位测试冲突。
   2. **队列派发并行 `worktree` 任务前由前序主干任务或前置清理提交移除“未实现占位断言”**：前序里程碑（如 Q-01）在根包写死后续队列项（Q-04）“必须抛 `Unsupported`”的断言，一旦下游按独占写边界在隔离 `worktree` 实现这些能力，就会与全仓 `ci.sh` 必然互斥；建议跨队列项的占位断言仅放在对应子包自身测试内（或由主干前序收口解除）。
   3. **在 `M-01 Step 1.1` 即对新建核心引擎做跨实体同事务双写自查**：Cycle 1–4 检出的 `D-C1-01`、`D-C2-01`、`D-C4-01` 均集中在 `JoinTableLink` 叠加视图/同名字段/单事务双写路径，建议将“单事务多表双写 + 视图同名字段碰撞 + 预填充 `compute_full` 对账”固化为共享引擎的首轮自查模板，避免同类缺陷跨算子复现。
+
+---
+
+## [Cycle 6 / 负责人授权按方案 A 恢复并派发 M-01 Step 1.2] 主 agent — 解除 B-02/O-02 并恢复执行
+
+- **模型与强度**：Gemini 4 Neon (XHigh)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：负责人明确授权继续处理并确保 Q-04 完成，已按 Cycle 5 独立评审推荐方案 A 执行恢复前置并派发新工作者执行 `M-01 Step 1.2`（结构性闭合 `D-C4-01` 并标 `M-01` 为 `待审`）：
+  1. 主仓 `origin/main` 前置提交 `9841612` 将 `src/vertical_spine_e2e_test.mbt:2611-2764` 解耦为空 `ComputationRegistry::new()` 严格 `Unsupported` 校验（保留原契约意图），并同步将主仓 `docs/axiom-roadmap/axiom-roadmap.md` 中 `Q-04` 状态由 `已终止` 恢复为 `修复中`；
+  2. 将 `origin/main`（含 `9841612` 与已合入的 `Q-05` `src/activity`）以无冲突 `git merge --no-edit origin/main` 合入本分支 `axiom-computations-full`；全仓按符号普查确认无其它跨目录 Q-04 `Unsupported` 占位断言；同步精准化 `check_q04_gates.mjs` 对外包（`src/activity` 等）纯不可变递归 `Array` 树与真实 `mut`/`Ref` 环的区分（对 `src/computations` 及核心层保持全容器严格检测不变）；
+  3. 实测验证：`check_q04_gates.mjs .` 退出码 `0`（`9/9` 通过，`writeBoundary.violations = []`、`orphanDbsForWorktree = []`、`totalAxiomTestDbs = 0`），且全仓 `bash scripts/ci.sh` 退出码 `0`（`wasm-gc 10/10`、`native 160/160`、`js 160/160`）；
+  4. 已在账本将 `B-02` 标为 `closed`、在设计文档重退休 `R-02`（`risks: 2/6`）、按 Cycle 5 独立评审建议将 `C` 由 `8` 校准为 `12`（`cycle: 5/12`）、恢复状态头为 `status: 实现中` / `next-step: M-01 Step 1.2`，并同步验收记录「下一步要达成的结果」与状态头一致。
+- **上一轮预期核对**：Cycle 5 `停止尝试` 后由负责人授权按推荐方案 A 解除外部主干阻塞并恢复执行（新增人工介入 1 次）。
+- **本轮预期与预计投入**：新工作者在 `agg_common.mbt` 统一跨实体 `JoinTableLink` 每边事务内状态 `__axiom_agg_item__` 结构性闭合 `D-C4-01`，补齐单事务 `link + target` 双写与视图退出回归、生产代码坏真值自查及全量 `bash scripts/ci.sh`，标 `M-01` 为 `待审` 并推送检查点至 `origin axiom-computations-full`；预计工作者活动墙钟 `10–15 min`。
+- **偏离说明**：无（全程严守 Q-04 独占写边界，`writeBoundary.violations = []`）。
+- **证据位置**：
+  - 主仓清理提交：`origin/main` `9841612`
+  - 本分支恢复与门禁：`check_q04_gates.mjs` `9/9` exit 0、`bash scripts/ci.sh` `wasm-gc 10/10` / `native 160/160` / `js 160/160` exit 0
+  - 更新文档：`docs/axiom-computations-full/axiom-computations-full.md`、`axiom-computations-full-review.md`、`axiom-computations-full-acceptance.md`、`reference/check_q04_gates.mjs`
+- **本轮用量**：无。
+- **活动墙钟**：约 3 分钟。
+- **下一步**：等待新工作者完成 `M-01 Step 1.2`（闭合 `D-C4-01`）、标 `M-01` 为 `待审`、推送检查点并填写「工作者提案」。
