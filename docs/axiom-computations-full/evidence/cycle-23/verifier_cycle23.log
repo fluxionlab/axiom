@@ -1,0 +1,377 @@
+=== Cycle 23 Independent Verifier Report (M-03 Step 3.1 Clean-Clone Verification) ===
+Verified Commit: 1f826a31229feab4ad68949f5976ef660346672a (code checkpoint: c9b748f)
+origin/main: f70192e4b7ef476f03080d64657f1490aa0d4cf9 (HEAD..origin/main: empty)
+Clean Clone Path: /tmp/axiom-c23-verify-clone (deleted after verification)
+
+--- [1] Full Repository CI & .mbti Diff (clean clone) ---
+=== [1] FULL CI (bash scripts/ci.sh) ===
+==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+==> [1/6] Checking formatting (moon fmt --check)...
+Finished. moon: ran 127 tasks, now up to date
+==> [2/6] Updating & verifying package interfaces (.mbti)...
+Finished. moon: ran 16 tasks, now up to date
+==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+Finished. moon: ran 17 tasks, now up to date
+Finished. moon: ran 17 tasks, now up to date
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Finished. moon: ran 2 tasks, now up to date
+Total tests: 10, passed: 10, failed: 0.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+Total tests: 238, passed: 238, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+Total tests: 238, passed: 238, failed: 0.
+==> All axiom CI gates passed.
+CI_EXIT=0 ELAPSED=131s
+=== [2] MBTI DIFF VS origin/main ===
+src/computations/pkg.generated.mbti
+
+--- [2] Contract Matrix --contract all (40 seeds, clean clone) ---
+{
+  "contractFilter": "all",
+  "fuzzSeeds": 40,
+  "nativeSummary": {
+    "exitCode": 0,
+    "total": 99,
+    "passed": 99,
+    "failed": 0,
+    "elapsedMs": 59167.9,
+    "stderrTail": ""
+  },
+  "jsSummary": {
+    "exitCode": 0,
+    "total": 99,
+    "passed": 99,
+    "failed": 0,
+    "elapsedMs": 47905.25,
+    "stderrTail": ""
+  },
+  "selectedCellCount": 18,
+  "passedCells": 18,
+  "failedCells": 0,
+  "q04ContractCellsPassing": 18,
+  "q04ContractCellsTotal": 18,
+  "unknownCount": 0,
+  "cells": [
+    {
+      "id": "Q04-C1-A1",
+      "status": "pass",
+      "nativeOk": 6,
+      "jsOk": 6
+    },
+    {
+      "id": "Q04-C1-A2",
+      "status": "pass",
+      "nativeOk": 6,
+      "jsOk": 6
+    },
+    {
+      "id": "Q04-C1-A3",
+      "status": "pass",
+      "nativeOk": 6,
+      "jsOk": 6
+    },
+    {
+      "id": "Q04-C1-A4",
+      "status": "pass",
+      "nativeOk": 20,
+      "jsOk": 20
+    },
+    {
+      "id": "Q04-C1-T1",
+      "status": "pass",
+      "nativeOk": 6,
+      "jsOk": 6
+    },
+    {
+      "id": "Q04-C1-R1",
+      "status": "pass",
+      "nativeOk": 4,
+      "jsOk": 4
+    },
+    {
+      "id": "Q04-C1-D1",
+      "status": "pass",
+      "nativeOk": 9,
+      "jsOk": 9
+    },
+    {
+      "id": "Q04-C2-S1",
+      "status": "pass",
+      "nativeOk": 6,
+      "jsOk": 6
+    },
+    {
+      "id": "Q04-C2-S2",
+      "status": "pass",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q04-C2-T2",
+      "status": "pass",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q04-C2-Q1",
+      "status": "pass",
+      "nativeOk": 10,
+      "jsOk": 10
+    },
+    {
+      "id": "Q04-C2-Q2",
+      "status": "pass",
+      "nativeOk": 4,
+      "jsOk": 4
+    },
+    {
+      "id": "Q04-C3-F1",
+      "status": "pass",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q04-C3-F2",
+      "status": "pass",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q04-C3-F3",
+      "status": "pass",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q04-C3-E1",
+      "status": "pass",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q04-C3-E2",
+      "status": "pass",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q04-C3-E3",
+      "status": "pass",
+      "nativeOk": 1,
+      "jsOk": 1
+    }
+  ],
+  "gatesExit": 0,
+  "gatesSummary": {
+    "discoveredCount": 8,
+    "passedCount": 10,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "writeBoundary": {
+      "checked": true,
+      "baseRef": "origin/main",
+      "mergeBase": "f70192e4b7ef476f03080d64657f1490aa0d4cf9",
+      "changedCount": 177,
+      "violations": [],
+      "elapsedMs": 56.91
+    },
+    "pgIsolation": {
+      "checked": true,
+      "endpoint": "127.0.0.1:55439/axiom_default",
+      "wtHash": "33d4f023",
+      "orphanDbsForWorktree": [],
+      "totalAxiomTestDbs": 0,
+      "elapsedMs": 42.88
+    }
+  },
+  "elapsedMs": 107377.84
+}
+
+--- [3] Extended Contract 3 --contract 3 --fuzz-seeds 150 (clean clone) ---
+{
+  "contractFilter": "3",
+  "fuzzSeeds": 150,
+  "nativeSummary": {
+    "exitCode": 0,
+    "total": 99,
+    "passed": 99,
+    "failed": 0,
+    "elapsedMs": 168644.69,
+    "stderrTail": ""
+  },
+  "jsSummary": {
+    "exitCode": 0,
+    "total": 99,
+    "passed": 99,
+    "failed": 0,
+    "elapsedMs": 151541.06,
+    "stderrTail": ""
+  },
+  "selectedCellCount": 6,
+  "passedCells": 6,
+  "failedCells": 0,
+  "q04ContractCellsPassing": 18,
+  "q04ContractCellsTotal": 18,
+  "unknownCount": 0,
+  "cells": [
+    {
+      "id": "Q04-C3-F1",
+      "status": "pass",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q04-C3-F2",
+      "status": "pass",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q04-C3-F3",
+      "status": "pass",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q04-C3-E1",
+      "status": "pass",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q04-C3-E2",
+      "status": "pass",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q04-C3-E3",
+      "status": "pass",
+      "nativeOk": 1,
+      "jsOk": 1
+    }
+  ],
+  "gatesExit": 0,
+  "gatesSummary": {
+    "discoveredCount": 8,
+    "passedCount": 10,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "writeBoundary": {
+      "checked": true,
+      "baseRef": "origin/main",
+      "mergeBase": "f70192e4b7ef476f03080d64657f1490aa0d4cf9",
+      "changedCount": 177,
+      "violations": [],
+      "elapsedMs": 48.76
+    },
+    "pgIsolation": {
+      "checked": true,
+      "endpoint": "127.0.0.1:55439/axiom_default",
+      "wtHash": "33d4f023",
+      "orphanDbsForWorktree": [],
+      "totalAxiomTestDbs": 0,
+      "elapsedMs": 42.18
+    }
+  },
+  "elapsedMs": 320481.75
+}
+
+--- [4] Independent Production-Code Bad-Truth Sensitivity Qualification (ADV-BT-C23-1..8, native & js, SQLite & PG) ---
+=== Independent Cycle 23 Verifier Production-Code Bad-Truth Sensitivity (ADV-BT-C23-1..8) ===
+
+--- [ADV-BT-C23-1_N07_3vl_under_not] (src/computations/agg_common.mbt) ---
+  [native] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3042 ("[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [sqlite comp-fuzz seed=1 step=5 (create_item(rec_5))] recent_ops=[1:create_org(rec_1); 2:create_store(rec_2); 3:create_tag(rec_3); 4:create_vendor(rec_4); 5:create_item(rec_5)] PURE-ORACLE MISMATCH: pure.dict.g_3vl_toone_not_json_cnt: actual=Int(1) ref=Int(0) | pure.dict.g_3vl_2hop_not_json_cnt: actual=Int(1) ref=Int(0)
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3088 ("[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [postgres comp-fuzz seed=1 step=5 (create_item(rec_5))] recent_ops=[1:create_org(rec_1); 2:create_store(rec_2); 3:create_tag(rec_3); 4:create_vendor(rec_4); 5:create_item(rec_5)] PURE-ORACLE MISMATCH: pure.dict.g_3vl_toone_not_json_cnt: actual=Int(1) ref=Int(0) | pure.dict.g_3vl_2hop_not_json_cnt: actual=Int(1) ref=Int(0)
+    Total tests: 3, passed: 1, failed: 2.
+  [js] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3042 ("[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [sqlite comp-fuzz seed=1 step=5 (create_item(rec_5))] recent_ops=[1:create_org(rec_1); 2:create_store(rec_2); 3:create_tag(rec_3); 4:create_vendor(rec_4); 5:create_item(rec_5)] PURE-ORACLE MISMATCH: pure.dict.g_3vl_toone_not_json_cnt: actual=Int(1) ref=Int(0) | pure.dict.g_3vl_2hop_not_json_cnt: actual=Int(1) ref=Int(0)
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3088 ("[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [postgres comp-fuzz seed=1 step=5 (create_item(rec_5))] recent_ops=[1:create_org(rec_1); 2:create_store(rec_2); 3:create_tag(rec_3); 4:create_vendor(rec_4); 5:create_item(rec_5)] PURE-ORACLE MISMATCH: pure.dict.g_3vl_toone_not_json_cnt: actual=Int(1) ref=Int(0) | pure.dict.g_3vl_2hop_not_json_cnt: actual=Int(1) ref=Int(0)
+    Total tests: 3, passed: 1, failed: 2.
+
+--- [ADV-BT-C23-2_weighted_summation_product] (src/computations/summation.mbt) ---
+  [native] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3042 ("[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [sqlite comp-fuzz seed=1 step=19 (link_item_tag(rec_13->rec_3))] recent_ops=[12:create_item(rec_10); 13:delete_store(rec_8); 14:dispatch_abort_rollback; 15:update_org(rec_9); 16:delete_item(rec_10); 17:create_item(rec_13); 18:update_item(rec_13); 19:link_item_tag(rec_13->rec_3)] PURE-ORACLE MISMATCH: pure.dict.g_heavy_link_wsum: actual=Float(60.5) ref=Float(30)
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3088 ("[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [postgres comp-fuzz seed=1 step=19 (link_item_tag(rec_13->rec_3))] recent_ops=[12:create_item(rec_10); 13:delete_store(rec_8); 14:dispatch_abort_rollback; 15:update_org(rec_9); 16:delete_item(rec_10); 17:create_item(rec_13); 18:update_item(rec_13); 19:link_item_tag(rec_13->rec_3)] PURE-ORACLE MISMATCH: pure.dict.g_heavy_link_wsum: actual=Float(60.5) ref=Float(30)
+    Total tests: 3, passed: 1, failed: 2.
+  [js] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3042 ("[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [sqlite comp-fuzz seed=1 step=19 (link_item_tag(rec_13->rec_3))] recent_ops=[12:create_item(rec_10); 13:delete_store(rec_8); 14:dispatch_abort_rollback; 15:update_org(rec_9); 16:delete_item(rec_10); 17:create_item(rec_13); 18:update_item(rec_13); 19:link_item_tag(rec_13->rec_3)] PURE-ORACLE MISMATCH: pure.dict.g_heavy_link_wsum: actual=Float(60.5) ref=Float(30)
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3088 ("[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [postgres comp-fuzz seed=1 step=19 (link_item_tag(rec_13->rec_3))] recent_ops=[12:create_item(rec_10); 13:delete_store(rec_8); 14:dispatch_abort_rollback; 15:update_org(rec_9); 16:delete_item(rec_10); 17:create_item(rec_13); 18:update_item(rec_13); 19:link_item_tag(rec_13->rec_3)] PURE-ORACLE MISMATCH: pure.dict.g_heavy_link_wsum: actual=Float(60.5) ref=Float(30)
+    Total tests: 3, passed: 1, failed: 2.
+
+--- [ADV-BT-C23-3_transform_datatrack_skip_inplace_update] (src/computations/transform.mbt) ---
+  [native] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3042 ("[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [sqlite comp-fuzz seed=1 step=8 (update_item(rec_5))] recent_ops=[1:create_org(rec_1); 2:create_store(rec_2); 3:create_tag(rec_3); 4:create_vendor(rec_4); 5:create_item(rec_5); 6:create_vendor(rec_7); 7:create_store(rec_8); 8:update_item(rec_5)] PURE-ORACLE MISMATCH: pure.CfLedger.multiset: actual=[rec_5|warm|305000|true] ref=[rec_5|warm|0|false] | pure.dict.g_ledger_sum: actual=Float(30.5) ref=Float(0) | pure.dict.g_ledger_every: actual=Bool(true) ref=Bool(false)
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3088 ("[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [postgres comp-fuzz seed=1 step=8 (update_item(rec_5))] recent_ops=[1:create_org(rec_1); 2:create_store(rec_2); 3:create_tag(rec_3); 4:create_vendor(rec_4); 5:create_item(rec_5); 6:create_vendor(rec_7); 7:create_store(rec_8); 8:update_item(rec_5)] PURE-ORACLE MISMATCH: pure.CfLedger.multiset: actual=[rec_5|warm|305000|true] ref=[rec_5|warm|0|false] | pure.dict.g_ledger_sum: actual=Float(30.5) ref=Float(0) | pure.dict.g_ledger_every: actual=Bool(true) ref=Bool(false)
+    Total tests: 3, passed: 1, failed: 2.
+  [js] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3042 ("[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [sqlite comp-fuzz seed=1 step=8 (update_item(rec_5))] recent_ops=[1:create_org(rec_1); 2:create_store(rec_2); 3:create_tag(rec_3); 4:create_vendor(rec_4); 5:create_item(rec_5); 6:create_vendor(rec_7); 7:create_store(rec_8); 8:update_item(rec_5)] PURE-ORACLE MISMATCH: pure.CfLedger.multiset: actual=[rec_5|warm|305000|true] ref=[rec_5|warm|0|false] | pure.dict.g_ledger_sum: actual=Float(30.5) ref=Float(0) | pure.dict.g_ledger_every: actual=Bool(true) ref=Bool(false)
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3088 ("[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [postgres comp-fuzz seed=1 step=8 (update_item(rec_5))] recent_ops=[1:create_org(rec_1); 2:create_store(rec_2); 3:create_tag(rec_3); 4:create_vendor(rec_4); 5:create_item(rec_5); 6:create_vendor(rec_7); 7:create_store(rec_8); 8:update_item(rec_5)] PURE-ORACLE MISMATCH: pure.CfLedger.multiset: actual=[rec_5|warm|305000|true] ref=[rec_5|warm|0|false] | pure.dict.g_ledger_sum: actual=Float(30.5) ref=Float(0) | pure.dict.g_ledger_every: actual=Bool(true) ref=Bool(false)
+    Total tests: 3, passed: 1, failed: 2.
+
+--- [ADV-BT-C23-4_every_not_empty_empty_set_true] (src/computations/bool_agg.mbt) ---
+  [native] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3042 ("[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [sqlite comp-fuzz seed=1 step=0 (after_setup)] recent_ops=[] PURE-ORACLE MISMATCH: pure.dict.g_ledger_every: actual=Bool(true) ref=Bool(false)
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3088 ("[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [postgres comp-fuzz seed=1 step=0 (after_setup)] recent_ops=[] PURE-ORACLE MISMATCH: pure.dict.g_ledger_every: actual=Bool(true) ref=Bool(false)
+    Total tests: 3, passed: 1, failed: 2.
+  [js] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3042 ("[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [sqlite comp-fuzz seed=1 step=0 (after_setup)] recent_ops=[] PURE-ORACLE MISMATCH: pure.dict.g_ledger_every: actual=Bool(true) ref=Bool(false)
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3088 ("[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2092:5-2092:72@fluxionlab/axiom FAILED: [postgres comp-fuzz seed=1 step=0 (after_setup)] recent_ops=[] PURE-ORACLE MISMATCH: pure.dict.g_ledger_every: actual=Bool(true) ref=Bool(false)
+    Total tests: 3, passed: 1, failed: 2.
+
+--- [ADV-BT-C23-5_state_machine_ignore_trigger_keys] (src/computations/state_machine.mbt) ---
+  [native] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/event_computation_generative_fuzz_test.mbt:2145 ("[Q04-C3-E1] event_computation_generative_fuzz on SQLite (mulberry32, multi-node StateMachine name+counter + ScopedSequence + EventTrack Transform + rollback vs pure event-folding oracle)") failed: src/computations/event_computation_generative_fuzz_test.mbt:1708:5-1708:73@fluxionlab/axiom FAILED: [sqlite event-comp-fuzz seed=4 step=1 (create_EvA(rec_3,hot,eu/free))] recent_ops=[1:create_EvA(rec_3,hot,eu/free)] EVENT-ORACLE MISMATCH: sm:EvA.sm_a0[rec_3]: actual=Text("s0") model=Text("s1")
+    [fluxionlab/axiom] test computations/event_computation_generative_fuzz_test.mbt:2167 ("[Q04-C3-E2] event_computation_generative_fuzz on PostgreSQL (mulberry32, multi-node StateMachine name+counter + ScopedSequence + EventTrack Transform + rollback vs pure event-folding oracle)") failed: src/computations/event_computation_generative_fuzz_test.mbt:1708:5-1708:73@fluxionlab/axiom FAILED: [postgres event-comp-fuzz seed=4 step=1 (create_EvA(rec_3,hot,eu/free))] recent_ops=[1:create_EvA(rec_3,hot,eu/free)] EVENT-ORACLE MISMATCH: sm:EvA.sm_a0[rec_3]: actual=Text("s0") model=Text("s1")
+    Total tests: 3, passed: 1, failed: 2.
+  [js] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/event_computation_generative_fuzz_test.mbt:2145 ("[Q04-C3-E1] event_computation_generative_fuzz on SQLite (mulberry32, multi-node StateMachine name+counter + ScopedSequence + EventTrack Transform + rollback vs pure event-folding oracle)") failed: src/computations/event_computation_generative_fuzz_test.mbt:1708:5-1708:73@fluxionlab/axiom FAILED: [sqlite event-comp-fuzz seed=4 step=1 (create_EvA(rec_3,hot,eu/free))] recent_ops=[1:create_EvA(rec_3,hot,eu/free)] EVENT-ORACLE MISMATCH: sm:EvA.sm_a0[rec_3]: actual=Text("s0") model=Text("s1")
+    [fluxionlab/axiom] test computations/event_computation_generative_fuzz_test.mbt:2167 ("[Q04-C3-E2] event_computation_generative_fuzz on PostgreSQL (mulberry32, multi-node StateMachine name+counter + ScopedSequence + EventTrack Transform + rollback vs pure event-folding oracle)") failed: src/computations/event_computation_generative_fuzz_test.mbt:1708:5-1708:73@fluxionlab/axiom FAILED: [postgres event-comp-fuzz seed=4 step=1 (create_EvA(rec_3,hot,eu/free))] recent_ops=[1:create_EvA(rec_3,hot,eu/free)] EVENT-ORACLE MISMATCH: sm:EvA.sm_a0[rec_3]: actual=Text("s0") model=Text("s1")
+    Total tests: 3, passed: 1, failed: 2.
+
+--- [ADV-BT-C23-6_scoped_sequence_collapse_ref_scope] (src/computations/scoped_sequence.mbt) ---
+  [native] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/event_computation_generative_fuzz_test.mbt:2145 ("[Q04-C3-E1] event_computation_generative_fuzz on SQLite (mulberry32, multi-node StateMachine name+counter + ScopedSequence + EventTrack Transform + rollback vs pure event-folding oracle)") failed: src/computations/event_computation_generative_fuzz_test.mbt:1708:5-1708:73@fluxionlab/axiom FAILED: [sqlite event-comp-fuzz seed=1 step=8 (create_EvB(rec_8,hot,org=rec_1))] recent_ops=[1:create_EvA(rec_3,cold,eu/free); 2:create_EvB(rec_4,hot,org=rec_2); 3:dispatch(EvIxB0,rec_4); 4:dispatch_bogus_denied(EvIxA1); 5:dispatch(EvIxPlain); 6:dispatch_bogus_denied(EvIxA1); 7:dispatch(EvIxA1,rec_3); 8:create_EvB(rec_8,hot,org=rec_1)] EVENT-ORACLE MISMATCH: seq:EvB[rec_8].seq_b: actual=Int(15) model=Int(10)
+    [fluxionlab/axiom] test computations/event_computation_generative_fuzz_test.mbt:2167 ("[Q04-C3-E2] event_computation_generative_fuzz on PostgreSQL (mulberry32, multi-node StateMachine name+counter + ScopedSequence + EventTrack Transform + rollback vs pure event-folding oracle)") failed: src/computations/event_computation_generative_fuzz_test.mbt:1708:5-1708:73@fluxionlab/axiom FAILED: [postgres event-comp-fuzz seed=1 step=8 (create_EvB(rec_8,hot,org=rec_1))] recent_ops=[1:create_EvA(rec_3,cold,eu/free); 2:create_EvB(rec_4,hot,org=rec_2); 3:dispatch(EvIxB0,rec_4); 4:dispatch_bogus_denied(EvIxA1); 5:dispatch(EvIxPlain); 6:dispatch_bogus_denied(EvIxA1); 7:dispatch(EvIxA1,rec_3); 8:create_EvB(rec_8,hot,org=rec_1)] EVENT-ORACLE MISMATCH: seq:EvB[rec_8].seq_b: actual=Int(15) model=Int(10)
+    Total tests: 3, passed: 1, failed: 2.
+  [js] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/event_computation_generative_fuzz_test.mbt:2145 ("[Q04-C3-E1] event_computation_generative_fuzz on SQLite (mulberry32, multi-node StateMachine name+counter + ScopedSequence + EventTrack Transform + rollback vs pure event-folding oracle)") failed: src/computations/event_computation_generative_fuzz_test.mbt:1708:5-1708:73@fluxionlab/axiom FAILED: [sqlite event-comp-fuzz seed=1 step=8 (create_EvB(rec_8,hot,org=rec_1))] recent_ops=[1:create_EvA(rec_3,cold,eu/free); 2:create_EvB(rec_4,hot,org=rec_2); 3:dispatch(EvIxB0,rec_4); 4:dispatch_bogus_denied(EvIxA1); 5:dispatch(EvIxPlain); 6:dispatch_bogus_denied(EvIxA1); 7:dispatch(EvIxA1,rec_3); 8:create_EvB(rec_8,hot,org=rec_1)] EVENT-ORACLE MISMATCH: seq:EvB[rec_8].seq_b: actual=Int(15) model=Int(10)
+    [fluxionlab/axiom] test computations/event_computation_generative_fuzz_test.mbt:2167 ("[Q04-C3-E2] event_computation_generative_fuzz on PostgreSQL (mulberry32, multi-node StateMachine name+counter + ScopedSequence + EventTrack Transform + rollback vs pure event-folding oracle)") failed: src/computations/event_computation_generative_fuzz_test.mbt:1708:5-1708:73@fluxionlab/axiom FAILED: [postgres event-comp-fuzz seed=1 step=8 (create_EvB(rec_8,hot,org=rec_1))] recent_ops=[1:create_EvA(rec_3,cold,eu/free); 2:create_EvB(rec_4,hot,org=rec_2); 3:dispatch(EvIxB0,rec_4); 4:dispatch_bogus_denied(EvIxA1); 5:dispatch(EvIxPlain); 6:dispatch_bogus_denied(EvIxA1); 7:dispatch(EvIxA1,rec_3); 8:create_EvB(rec_8,hot,org=rec_1)] EVENT-ORACLE MISMATCH: seq:EvB[rec_8].seq_b: actual=Int(15) model=Int(10)
+    Total tests: 3, passed: 1, failed: 2.
+
+--- [ADV-BT-C23-7_oracle_b_standalone_fresh_db_catches_inc_drift] (src/computations/summation.mbt) ---
+  [native] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3042 ("[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2354:7-2354:78@fluxionlab/axiom FAILED: [sqlite comp-fuzz seed=1 step=5 (create_item(rec_5))] recent_ops=[1:create_org(rec_1); 2:create_store(rec_2); 3:create_tag(rec_3); 4:create_vendor(rec_4); 5:create_item(rec_5)] FRESH-DB ORACLE MISMATCH: fresh.dict.g_ledger_sum: inc=Float(31.5) ora=Float(30.5) | fresh.CfStore[rec_2].st_item_sum: inc=Float(31.5) ora=Float(30.5)
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3088 ("[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2354:7-2354:78@fluxionlab/axiom FAILED: [postgres comp-fuzz seed=1 step=5 (create_item(rec_5))] recent_ops=[1:create_org(rec_1); 2:create_store(rec_2); 3:create_tag(rec_3); 4:create_vendor(rec_4); 5:create_item(rec_5)] FRESH-DB ORACLE MISMATCH: fresh.dict.g_ledger_sum: inc=Float(31.5) ora=Float(30.5) | fresh.CfStore[rec_2].st_item_sum: inc=Float(31.5) ora=Float(30.5)
+    Total tests: 3, passed: 1, failed: 2.
+  [js] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3042 ("[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2354:7-2354:78@fluxionlab/axiom FAILED: [sqlite comp-fuzz seed=1 step=5 (create_item(rec_5))] recent_ops=[1:create_org(rec_1); 2:create_store(rec_2); 3:create_tag(rec_3); 4:create_vendor(rec_4); 5:create_item(rec_5)] FRESH-DB ORACLE MISMATCH: fresh.dict.g_ledger_sum: inc=Float(31.5) ora=Float(30.5) | fresh.CfStore[rec_2].st_item_sum: inc=Float(31.5) ora=Float(30.5)
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3088 ("[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:2354:7-2354:78@fluxionlab/axiom FAILED: [postgres comp-fuzz seed=1 step=5 (create_item(rec_5))] recent_ops=[1:create_org(rec_1); 2:create_store(rec_2); 3:create_tag(rec_3); 4:create_vendor(rec_4); 5:create_item(rec_5)] FRESH-DB ORACLE MISMATCH: fresh.dict.g_ledger_sum: inc=Float(31.5) ora=Float(30.5) | fresh.CfStore[rec_2].st_item_sum: inc=Float(31.5) ora=Float(30.5)
+    Total tests: 3, passed: 1, failed: 2.
+
+--- [ADV-BT-C23-8_trace_transform_degraded_to_full_recompute] (src/computations/transform.mbt) ---
+  [native] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3042 ("[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:3081:3-3084:4@fluxionlab/axiom FAILED: expected DataTrack Transform to execute incremental alignment
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3088 ("[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:3132:3-3135:4@fluxionlab/axiom FAILED: pg: expected DataTrack Transform to execute incremental alignment
+    Total tests: 3, passed: 1, failed: 2.
+  [js] exit=2 caught=True both_dbs=True marker_hit=True
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3042 ("[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:3081:3-3084:4@fluxionlab/axiom FAILED: expected DataTrack Transform to execute incremental alignment
+    [fluxionlab/axiom] test computations/computation_generative_fuzz_test.mbt:3088 ("[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)") failed: src/computations/computation_generative_fuzz_test.mbt:3132:3-3135:4@fluxionlab/axiom FAILED: pg: expected DataTrack Transform to execute incremental alignment
+    Total tests: 3, passed: 1, failed: 2.
+
+=== ADV-BT SUMMARY: mutations=8 allCaughtBothTargetsBothDbs=True ===
+
+--- [5] 40-Seed Trace Breakdown & Executed-Op Diagnostic (ADV-DIAG-C23, clean clone) ---
+SEED_1_TRACES: cnt_inc=6 sum_inc=6 wsum_inc=0 avg_inc=3 global_bool_fb=6
+SEED_2_TRACES: cnt_inc=8 sum_inc=6 wsum_inc=3 avg_inc=0 global_bool_fb=0
+SEED_3_TRACES: cnt_inc=6 sum_inc=4 wsum_inc=3 avg_inc=6 global_bool_fb=4
+SEED_4_TRACES: cnt_inc=8 sum_inc=8 wsum_inc=0 avg_inc=5 global_bool_fb=9
+SEED_5_TRACES: cnt_inc=7 sum_inc=8 wsum_inc=0 avg_inc=8 global_bool_fb=5
+ADV_DIAG_40_SEEDS: data_exec=[29..40] ev_exec=[30..45] inc_numeric=1276 inc_bool=680 full_bool_fb=530 inc_tf=357
+DIAG_EXIT=0
+
+--- [6] Post-Cleanup Workspace Gates ---
+CLONE_PRE_GATES_EXIT=0 (10/10, medianPkgMs=8.36, violations=[], orphanDbsForWorktree=[], totalAxiomTestDbs=0)
+CLONE_POST_GATES_EXIT=0 (10/10, medianPkgMs=8.53, violations=[], orphanDbsForWorktree=[], totalAxiomTestDbs=0)
+WORKSPACE_GATES_EXIT=0 (10/10, medianPkgMs=12.27, violations=[], orphanDbsForWorktree=[], totalAxiomTestDbs=0)
