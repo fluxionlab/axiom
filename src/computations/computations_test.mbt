@@ -67,28 +67,22 @@ async test "CountHandle direct incremental delta contract and unimplemented Q-04
   controller.register_computation(sm_handle)
   assert_eq(controller.computation_count(), 2)
 
-  // Unimplemented Q-04 operator returns typed Unsupported error via both build_computation_handle and strict registry
-  let mut saw_unsupported = false
-  try {
-    let _ = @computations.build_computation_handle(
-      "avg_likes",
-      @runtime.ComputationTarget::Global("avg_likes"),
-      @core.ComputationSpec::Average({
-        record_name: "Post",
-        property_name: None,
-        value_field: "likes",
-        match_exp: None,
-        attribute_query: [],
-        callback_name: None,
-      }),
-    )
-  } catch {
-    @runtime.RuntimeError::Unsupported(_) => saw_unsupported = true
-    _ => ()
-  }
-  assert_true(saw_unsupported)
+  // Average is now built-in and resolves cleanly via both build_computation_handle and strict registry
+  let avg_handle = @computations.build_computation_handle(
+    "avg_likes",
+    @runtime.ComputationTarget::Global("avg_likes"),
+    @core.ComputationSpec::Average({
+      record_name: "Post",
+      property_name: None,
+      value_field: "likes",
+      match_exp: None,
+      attribute_query: [],
+      callback_name: None,
+    }),
+  )
+  assert_eq(avg_handle.id(), "avg_likes")
 
-  let avg_schema = @core.Schema::new(
+  let agg_schema = @core.Schema::new(
     entities=[
       @core.Entity::new("Item", properties=[@core.Property::int("score")]),
     ],
@@ -107,17 +101,86 @@ async test "CountHandle direct incremental delta contract and unimplemented Q-04
           }),
         ),
       ),
+      @core.RealDictionary::new(
+        "every_pos",
+        @core.ScalarType::Boolean,
+        computation=Some(
+          @core.ComputationSpec::Every({
+            record_name: "Item",
+            property_name: None,
+            match_exp: Some(
+              @core.BoolExp::atom("score", @core.MatchOp::Gt(Json::number(0.0))),
+            ),
+            attribute_query: ["score"],
+            callback_name: None,
+            not_empty: false,
+          }),
+        ),
+      ),
+      @core.RealDictionary::new(
+        "any_high",
+        @core.ScalarType::Boolean,
+        computation=Some(
+          @core.ComputationSpec::Any({
+            record_name: "Item",
+            property_name: None,
+            match_exp: Some(
+              @core.BoolExp::atom(
+                "score",
+                @core.MatchOp::Gte(Json::number(100.0)),
+              ),
+            ),
+            attribute_query: ["score"],
+            callback_name: None,
+          }),
+        ),
+      ),
     ],
   )
-  let reg = @computations.builtin_computation_registry(avg_schema)
-  let mut saw_strict_unsupported = false
-  try {
-    let _ = reg.resolve_schema_handles(avg_schema, strict=true)
-  } catch {
-    @runtime.RuntimeError::Unsupported(_) => saw_strict_unsupported = true
-    _ => ()
-  }
-  assert_true(saw_strict_unsupported)
+  let agg_reg = @computations.builtin_computation_registry(agg_schema)
+  let resolved_agg = agg_reg.resolve_schema_handles(agg_schema, strict=true)
+  assert_eq(resolved_agg.length(), 3)
+
+  // ScopedSequence is now built-in (M-02 Step 2.2) and resolves cleanly via both
+  // build_computation_handle and strict registry (all 12/12 operators zero Unsupported).
+  let seq_handle = @computations.build_computation_handle(
+    "seq_check",
+    @runtime.ComputationTarget::Property(entity="Item", property="seq"),
+    @core.ComputationSpec::ScopedSequence(
+      @core.ScopedSequenceSpec::new(name="item_seq", scope=[
+        @core.ScopedSequenceScopeItem::ScalarScope(
+          name="tenant",
+          scalar_type=@core.ScalarType::String,
+          path="tenant",
+        ),
+      ]),
+    ),
+  )
+  assert_eq(seq_handle.id(), "seq_check")
+
+  let seq_schema = @core.Schema::new(entities=[
+    @core.Entity::new("Item", properties=[
+      @core.Property::string("tenant"),
+      @core.Property::int(
+        "seq",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::ScopedSequence(
+            @core.ScopedSequenceSpec::new(name="item_seq", scope=[
+              @core.ScopedSequenceScopeItem::ScalarScope(
+                name="tenant",
+                scalar_type=@core.ScalarType::String,
+                path="tenant",
+              ),
+            ]),
+          ),
+        ),
+      ),
+    ]),
+  ])
+  let seq_reg = @computations.builtin_computation_registry(seq_schema)
+  let resolved_seq = seq_reg.resolve_schema_handles(seq_schema, strict=true)
+  assert_eq(resolved_seq.length(), 1)
   driver.close()
 }
 

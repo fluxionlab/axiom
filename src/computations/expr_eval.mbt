@@ -99,6 +99,22 @@ fn extract_json_path_from_text(
 }
 
 ///|
+/// Single authoritative mapping from schema-level relation endpoint ID paths
+/// (`source.id`, `target.id`, plus wrapped `link.`/`&.` aliases) to flat storage
+/// relation columns (`source_id`, `target_id`).
+fn relation_endpoint_storage_key(path : String) -> String? {
+  if path == "source.id" || path == "link.source.id" || path == "&.source.id" {
+    Some("source_id")
+  } else if path == "target.id" ||
+    path == "link.target.id" ||
+    path == "&.target.id" {
+    Some("target_id")
+  } else {
+    None
+  }
+}
+
+///|
 fn extract_field_from_record(
   rec : @storage.Record,
   path : String,
@@ -110,6 +126,14 @@ fn extract_field_from_record(
   }
   match rec.get(normalized) {
     Some(v) => return Some(v)
+    None => ()
+  }
+  match relation_endpoint_storage_key(normalized) {
+    Some(storage_key) =>
+      match rec.get(storage_key) {
+        Some(v) => return Some(v)
+        None => ()
+      }
     None => ()
   }
   if normalized.has_prefix("payload.") {
@@ -127,6 +151,17 @@ fn extract_field_from_record(
   }
   if normalized.contains(".") {
     let segs = split_dotted(normalized)
+    if segs.length() >= 3 {
+      let prefixed_col = segs[0] + "." + segs[1]
+      match rec.get(prefixed_col) {
+        Some(@driver.SqlValue::Text(raw_json)) =>
+          match extract_json_path_from_text(raw_json, segs, 2) {
+            Some(j) => return Some(json_to_sql_value(j))
+            None => ()
+          }
+        _ => ()
+      }
+    }
     if segs.length() >= 2 {
       match rec.get(segs[0]) {
         Some(@driver.SqlValue::Text(raw_json)) =>
@@ -440,48 +475,23 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
         }
       }
       match actual {
-        None | Some(@driver.SqlValue::Null) =>
-          if has_null {
-            TriBool::True
-          } else {
-            TriBool::Unknown
-          }
+        None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) => {
           for item in items {
             if !(item is Null) && sql_value_equals_json_non_null(v, item) {
               return TriBool::True
             }
           }
-          TriBool::False
-        }
-      }
-    }
-    @core.MatchOp::NotIn(items) => {
-      if items.length() == 0 {
-        return TriBool::True
-      }
-      let mut has_null = false
-      for item in items {
-        if item is Null {
-          has_null = true
-        }
-      }
-      match actual {
-        None | Some(@driver.SqlValue::Null) => TriBool::Unknown
-        Some(v) => {
-          for item in items {
-            if !(item is Null) && sql_value_equals_json_non_null(v, item) {
-              return TriBool::False
-            }
-          }
           if has_null {
             TriBool::Unknown
           } else {
-            TriBool::True
+            TriBool::False
           }
         }
       }
     }
+    @core.MatchOp::NotIn(items) =>
+      tri_not(eval_match_op_tri(actual, @core.MatchOp::In(items)))
     @core.MatchOp::Contains(sub) =>
       match actual {
         Some(@driver.SqlValue::Text(s)) =>
@@ -543,6 +553,41 @@ fn eval_bool_exp_with_lookup(
 }
 
 ///|
+fn eval_bool_exp_with_atom_tri(
+  exp : @core.BoolExp,
+  eval_atom : (@core.MatchAtom) -> TriBool,
+) -> TriBool {
+  match exp {
+    @core.BoolExp::True => TriBool::True
+    @core.BoolExp::False => TriBool::False
+    @core.BoolExp::Not(inner) =>
+      tri_not(eval_bool_exp_with_atom_tri(inner, eval_atom))
+    @core.BoolExp::And(l, r) =>
+      tri_and(
+        eval_bool_exp_with_atom_tri(l, eval_atom),
+        eval_bool_exp_with_atom_tri(r, eval_atom),
+      )
+    @core.BoolExp::Or(l, r) =>
+      tri_or(
+        eval_bool_exp_with_atom_tri(l, eval_atom),
+        eval_bool_exp_with_atom_tri(r, eval_atom),
+      )
+    @core.BoolExp::Atom(atom) => eval_atom(atom)
+  }
+}
+
+///|
+fn eval_bool_exp_with_atom_eval(
+  exp : @core.BoolExp,
+  eval_atom : (@core.MatchAtom) -> TriBool,
+) -> Bool {
+  match eval_bool_exp_with_atom_tri(exp, eval_atom) {
+    TriBool::True => true
+    _ => false
+  }
+}
+
+///|
 fn eval_record_bool_exp(exp : @core.BoolExp, rec : @storage.Record) -> Bool {
   match
     eval_bool_exp_with_lookup(exp, fn(key) {
@@ -568,23 +613,50 @@ fn eval_event_bool_exp(
     if key.has_prefix("old_record.") {
       let rest = key[11:].to_owned()
       return match event.old_record {
-        Some(rec) => extract_field_from_record(rec, rest)
+        Some(rec) =>
+          match extract_field_from_record(rec, rest) {
+            Some(v) => Some(v)
+            None =>
+              if rest == "id" && event.record_id.length() > 0 {
+                Some(@driver.SqlValue::Text(event.record_id))
+              } else {
+                None
+              }
+          }
         None => None
       }
     }
     if key.has_prefix("record.") {
       let rest = key[7:].to_owned()
       return match event.record {
-        Some(rec) => extract_field_from_record(rec, rest)
+        Some(rec) =>
+          match extract_field_from_record(rec, rest) {
+            Some(v) => Some(v)
+            None =>
+              if rest == "id" && event.record_id.length() > 0 {
+                Some(@driver.SqlValue::Text(event.record_id))
+              } else {
+                None
+              }
+          }
         None => None
       }
     }
-    match event.record {
+    let val = match event.record {
       Some(rec) => extract_field_from_record(rec, key)
       None =>
         match event.old_record {
           Some(old_rec) => extract_field_from_record(old_rec, key)
           None => None
+        }
+    }
+    match val {
+      Some(v) => Some(v)
+      None =>
+        if key == "id" && event.record_id.length() > 0 {
+          Some(@driver.SqlValue::Text(event.record_id))
+        } else {
+          None
         }
     }
   }
@@ -595,107 +667,36 @@ fn eval_event_bool_exp(
 }
 
 ///|
-fn bool_exp_is_local(exp : @core.BoolExp) -> Bool {
-  for key in exp.referenced_keys() {
-    if key.contains(".") {
-      return false
-    }
-  }
-  true
-}
-
-///|
-fn compile_atom_to_match_exp(
-  field : String,
-  op : @core.MatchOp,
-) -> @storage.MatchExp? {
-  match op {
-    @core.MatchOp::Eq(j) =>
-      Some(@storage.MatchExp::Eq(field, json_to_sql_value(j)))
-    @core.MatchOp::Ne(j) =>
-      Some(@storage.MatchExp::Ne(field, json_to_sql_value(j)))
-    @core.MatchOp::Gt(j) =>
-      if j is Null {
-        None
-      } else {
-        Some(@storage.MatchExp::Gt(field, json_to_sql_value(j)))
-      }
-    @core.MatchOp::Gte(j) =>
-      if j is Null {
-        None
-      } else {
-        Some(@storage.MatchExp::Gte(field, json_to_sql_value(j)))
-      }
-    @core.MatchOp::Lt(j) =>
-      if j is Null {
-        None
-      } else {
-        Some(@storage.MatchExp::Lt(field, json_to_sql_value(j)))
-      }
-    @core.MatchOp::Lte(j) =>
-      if j is Null {
-        None
-      } else {
-        Some(@storage.MatchExp::Lte(field, json_to_sql_value(j)))
-      }
-    @core.MatchOp::IsNull => Some(@storage.MatchExp::IsNull(field))
-    @core.MatchOp::IsNotNull => Some(@storage.MatchExp::IsNotNull(field))
-    @core.MatchOp::In(items) => {
-      let vals = items.map(json_to_sql_value)
-      Some(@storage.MatchExp::In(field, vals))
-    }
-    @core.MatchOp::NotIn(_)
-    | @core.MatchOp::Contains(_)
-    | @core.MatchOp::StartsWith(_)
-    | @core.MatchOp::EndsWith(_) => None
-  }
-}
-
-///|
-/// Compiles a `@core.BoolExp` into a `@storage.MatchExp` (including nested relation
-/// path atoms like `"author.role"` -> `RelationMatch("author", ...)`), returning `None`
-/// if an operator requires in-memory post-filtering (e.g., `Contains`).
-fn compile_bool_exp_to_match_exp(exp : @core.BoolExp) -> @storage.MatchExp? {
+/// Returns `true` if `exp` contains any ordered comparison against `Null`
+/// (`Gt`/`Gte`/`Lt`/`Lte(Null)`), which `sql_compiler.mbt` rejects with
+/// `StorageError::InvalidQuery`.
+fn bool_exp_has_null_order_cmp(exp : @core.BoolExp) -> Bool {
   match exp {
-    @core.BoolExp::True => Some(@storage.MatchExp::All)
-    @core.BoolExp::False => Some(@storage.MatchExp::Not(@storage.MatchExp::All))
-    @core.BoolExp::Not(inner) =>
-      match compile_bool_exp_to_match_exp(inner) {
-        Some(m) => Some(@storage.MatchExp::Not(m))
-        None => None
+    @core.BoolExp::True | @core.BoolExp::False => false
+    @core.BoolExp::Not(inner) => bool_exp_has_null_order_cmp(inner)
+    @core.BoolExp::And(l, r) | @core.BoolExp::Or(l, r) =>
+      bool_exp_has_null_order_cmp(l) || bool_exp_has_null_order_cmp(r)
+    @core.BoolExp::Atom(atom) =>
+      match atom.op {
+        @core.MatchOp::Gt(Null)
+        | @core.MatchOp::Gte(Null)
+        | @core.MatchOp::Lt(Null)
+        | @core.MatchOp::Lte(Null) => true
+        _ => false
       }
-    @core.BoolExp::And(l, r) =>
-      match
-        (compile_bool_exp_to_match_exp(l), compile_bool_exp_to_match_exp(r)) {
-        (Some(ml), Some(mr)) => Some(@storage.MatchExp::And(ml, mr))
-        _ => None
-      }
-    @core.BoolExp::Or(l, r) =>
-      match
-        (compile_bool_exp_to_match_exp(l), compile_bool_exp_to_match_exp(r)) {
-        (Some(ml), Some(mr)) => Some(@storage.MatchExp::Or(ml, mr))
-        _ => None
-      }
-    @core.BoolExp::Atom(atom) => {
-      let segs = split_dotted(atom.key)
-      if segs.length() == 1 {
-        compile_atom_to_match_exp(atom.key, atom.op)
-      } else {
-        let leaf = segs[segs.length() - 1]
-        match compile_atom_to_match_exp(leaf, atom.op) {
-          None => None
-          Some(leaf_match) => {
-            let mut acc = leaf_match
-            let mut idx = segs.length() - 2
-            while idx >= 0 {
-              acc = @storage.MatchExp::RelationMatch(segs[idx], acc)
-              idx = idx - 1
-            }
-            Some(acc)
-          }
-        }
-      }
-    }
+  }
+}
+
+///|
+/// Compiles a `@core.BoolExp` into a `@storage.MatchExp` by delegating strictly
+/// to the single upstream authoritative compiler `@storage.bool_exp_to_match_exp`,
+/// returning `None` only when ordered-vs-`Null` comparisons (`Gt/Gte/Lt/Lte(Null)`)
+/// are present so SQL compilation does not raise `StorageError::InvalidQuery`.
+fn compile_bool_exp_to_match_exp(exp : @core.BoolExp) -> @storage.MatchExp? {
+  if bool_exp_has_null_order_cmp(exp) {
+    None
+  } else {
+    Some(@storage.bool_exp_to_match_exp(exp))
   }
 }
 

@@ -1,0 +1,34 @@
+=== PRE-FIX RED REPRODUCTION (native) ===
+Warning: [0098]
+     ╭─[ /Users/camus/Work/fluxionlab/axiom-computations-full/src/computations/agg_differential_oracle_test.mbt:227:13 ]
+     │
+ 227 │       defer fresh_drv.close()
+     │             ────────┬────────  
+     │                     ╰────────── Warning (cancellable_defer): This `defer`/`errdefer` contain cancellable `async` code. If this block is triggered by cancellation, async operations inside it would be immediately cancelled as well. Consider protecting code inside `defer`/`errdefer` with `@async.protect_from_cancel`.
+─────╯
+./_build/native/debug/test/computations/computations.blackbox_test.exe agg_differential_oracle_test.mbt:0-6
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:1729 ("[Q04-C1-A4] D-C8-01 & N-04(1) intermediate FilteredEntity multi-hop and relation-plus-JSON leaf path on SQLite") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:1746 ("[Q04-C1-A4] N-04(2) local JSON dot-path monitoring and SQLite full/incremental parity across all bindings") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:1763 ("[Q04-C1-A4] D-C8-02 unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on SQLite") failed: src/computations/agg_differential_oracle_test.mbt:205:5-205:69@fluxionlab/axiom FAILED: ur_step1_create_order_inline_fks oracle mismatch: dict.g_inline_m2o_cnt: inc=Int(0) ora=Int(1) | dict.g_inline_o2o_fview_cnt: inc=Int(0) ora=Int(1) | URSummary[rec_1].prop_inline_rel_cnt: inc=Int(0) ora=Int(1)
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:1736 ("[Q04-C1-A4] D-C8-01 & N-04(1) intermediate FilteredEntity multi-hop and relation-plus-JSON leaf path on PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:1753 ("[Q04-C1-A4] N-04(2) local JSON dot-path monitoring and PostgreSQL full/incremental parity across all bindings") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:1773 ("[Q04-C1-A4] D-C8-02 unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on PostgreSQL") failed: src/computations/agg_differential_oracle_test.mbt:205:5-205:69@fluxionlab/axiom FAILED: ur_step1_create_order_inline_fks oracle mismatch: dict.g_inline_m2o_cnt: inc=Int(0) ora=Int(1) | dict.g_inline_o2o_fview_cnt: inc=Int(0) ora=Int(1) | URSummary[rec_1].prop_inline_rel_cnt: inc=Int(0) ora=Int(1)
+Total tests: 6, passed: 0, failed: 6.
+NATIVE_EXIT=2
+=== PRE-FIX RED REPRODUCTION (js) ===
+Warning: [0098]
+     ╭─[ /Users/camus/Work/fluxionlab/axiom-computations-full/src/computations/agg_differential_oracle_test.mbt:227:13 ]
+     │
+ 227 │       defer fresh_drv.close()
+     │             ────────┬────────  
+     │                     ╰────────── Warning (cancellable_defer): This `defer`/`errdefer` contain cancellable `async` code. If this block is triggered by cancellation, async operations inside it would be immediately cancelled as well. Consider protecting code inside `defer`/`errdefer` with `@async.protect_from_cancel`.
+─────╯
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js agg_differential_oracle_test.mbt:0-6
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:1729 ("[Q04-C1-A4] D-C8-01 & N-04(1) intermediate FilteredEntity multi-hop and relation-plus-JSON leaf path on SQLite") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:1746 ("[Q04-C1-A4] N-04(2) local JSON dot-path monitoring and SQLite full/incremental parity across all bindings") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:1763 ("[Q04-C1-A4] D-C8-02 unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on SQLite") failed: src/computations/agg_differential_oracle_test.mbt:205:5-205:69@fluxionlab/axiom FAILED: ur_step1_create_order_inline_fks oracle mismatch: dict.g_inline_m2o_cnt: inc=Int(0) ora=Int(1) | dict.g_inline_o2o_fview_cnt: inc=Int(0) ora=Int(1) | URSummary[rec_1].prop_inline_rel_cnt: inc=Int(0) ora=Int(1)
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:1753 ("[Q04-C1-A4] N-04(2) local JSON dot-path monitoring and PostgreSQL full/incremental parity across all bindings") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:1736 ("[Q04-C1-A4] D-C8-01 & N-04(1) intermediate FilteredEntity multi-hop and relation-plus-JSON leaf path on PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:1773 ("[Q04-C1-A4] D-C8-02 unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on PostgreSQL") failed: src/computations/agg_differential_oracle_test.mbt:205:5-205:69@fluxionlab/axiom FAILED: ur_step1_create_order_inline_fks oracle mismatch: dict.g_inline_m2o_cnt: inc=Int(0) ora=Int(1) | dict.g_inline_o2o_fview_cnt: inc=Int(0) ora=Int(1) | URSummary[rec_1].prop_inline_rel_cnt: inc=Int(0) ora=Int(1)
+Total tests: 6, passed: 0, failed: 6.
+JS_EXIT=2

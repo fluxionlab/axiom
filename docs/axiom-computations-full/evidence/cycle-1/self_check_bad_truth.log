@@ -1,0 +1,43 @@
+=== Self-Check Bad-Truth Probe 1: Break AverageHandle NULL/count delta ===
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2246 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on SQLite") failed: src/computations/numeric_agg_contract_test.mbt:11:9-19:10@fluxionlab/axiom FAILED: float mismatch: expected 15, got 20 (diff=5)
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2253 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on PostgreSQL") failed: src/computations/numeric_agg_contract_test.mbt:11:9-19:10@fluxionlab/axiom FAILED: float mismatch: expected 15, got 20 (diff=5)
+Total tests: 18, passed: 16, failed: 2.
+probe1_native_exit=0
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2246 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on SQLite") failed: src/computations/numeric_agg_contract_test.mbt:11:9-19:10@fluxionlab/axiom FAILED: float mismatch: expected 15, got 20 (diff=5)
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2253 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on PostgreSQL") failed: src/computations/numeric_agg_contract_test.mbt:11:9-19:10@fluxionlab/axiom FAILED: float mismatch: expected 15, got 20 (diff=5)
+Total tests: 18, passed: 16, failed: 2.
+probe1_js_exit=0
+
+=== Self-Check Bad-Truth Probe 2: Break SummationHandle JoinTableLink incremental plan (force FullRecompute) ===
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1646 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on SQLite") failed: src/computations/numeric_agg_contract_test.mbt:1563:3-1563:80@fluxionlab/axiom FAILED: `4 != 1`
+diff:
+-4 +1
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2246 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on SQLite") failed: src/computations/numeric_agg_contract_test.mbt:2235:3-2235:60@fluxionlab/axiom FAILED: `5 != 1`
+diff:
+-5 +1
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1653 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on PostgreSQL") failed: src/computations/numeric_agg_contract_test.mbt:1563:3-1563:80@fluxionlab/axiom FAILED: `4 != 1`
+diff:
+-4 +1
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2253 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on PostgreSQL") failed: src/computations/numeric_agg_contract_test.mbt:2235:3-2235:60@fluxionlab/axiom FAILED: `5 != 1`
+diff:
+-5 +1
+Total tests: 18, passed: 14, failed: 4.
+probe2_native_exit=0
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1646 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on SQLite") failed: src/computations/numeric_agg_contract_test.mbt:1563:3-1563:80@fluxionlab/axiom FAILED: `4 != 1`
+diff:
+-4 +1
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2246 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on SQLite") failed: src/computations/numeric_agg_contract_test.mbt:2235:3-2235:60@fluxionlab/axiom FAILED: `5 != 1`
+diff:
+-5 +1
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1653 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on PostgreSQL") failed: src/computations/numeric_agg_contract_test.mbt:1563:3-1563:80@fluxionlab/axiom FAILED: `4 != 1`
+diff:
+-4 +1
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2253 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on PostgreSQL") failed: src/computations/numeric_agg_contract_test.mbt:2235:3-2235:60@fluxionlab/axiom FAILED: `5 != 1`
+diff:
+-5 +1
+Total tests: 18, passed: 14, failed: 4.
+probe2_js_exit=0
+
+=== Restored Clean Verification ===
+Total tests: 18, passed: 18, failed: 0.
+Total tests: 18, passed: 18, failed: 0.

@@ -1,0 +1,58 @@
+=== Cycle 15 Post-Fix Green Verification (D-C14-01, D-C14-02, D-C14-03) ===
+--- moon check --deny-warn (native & js) ---
+Finished. moon: ran 2 tasks, now up to date
+CHECK_NATIVE_EXIT=0
+Finished. moon: ran 2 tasks, now up to date
+CHECK_JS_EXIT=0
+--- state_machine_contract_test.mbt (native) ---
+./_build/native/debug/test/computations/computations.blackbox_test.exe state_machine_contract_test.mbt:0-8
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1374 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2073 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2392 ("[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on SQLite") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:3122 ("[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on SQLite") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2399 ("[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2080 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1381 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:3129 ("[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on PostgreSQL") ok
+Total tests: 8, passed: 8, failed: 0.
+SM_NATIVE_EXIT=0
+--- state_machine_contract_test.mbt (js) ---
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js state_machine_contract_test.mbt:0-8
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1374 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2073 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2392 ("[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on SQLite") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:3122 ("[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on SQLite") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2080 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:3129 ("[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on PostgreSQL") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1381 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2399 ("[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on PostgreSQL") ok
+Total tests: 8, passed: 8, failed: 0.
+SM_JS_EXIT=0
+--- scoped_sequence_contract_test.mbt (native) ---
+./_build/native/debug/test/computations/computations.blackbox_test.exe scoped_sequence_contract_test.mbt:0-10
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1246 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1907 ("[Q04-C2-Q2] Custom EventBased (4 scopes, overlapping event_deps dedup, fail-fast, rollback) & 12/12 strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2551 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3224 ("[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3944 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2558 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3951 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1253 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3231 ("[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1914 ("[Q04-C2-Q2] ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL") ok
+Total tests: 10, passed: 10, failed: 0.
+SS_NATIVE_EXIT=0
+--- scoped_sequence_contract_test.mbt (js) ---
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js scoped_sequence_contract_test.mbt:0-10
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1246 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1907 ("[Q04-C2-Q2] Custom EventBased (4 scopes, overlapping event_deps dedup, fail-fast, rollback) & 12/12 strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2551 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3224 ("[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3944 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3231 ("[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2558 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1253 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3951 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1914 ("[Q04-C2-Q2] ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL") ok
+Total tests: 10, passed: 10, failed: 0.
+SS_JS_EXIT=0

@@ -6,6 +6,7 @@ import {
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/storage",
+  "moonbitlang/core/debug",
 }
 
 // Values
@@ -20,13 +21,43 @@ pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? 
 // Errors
 
 // Types and methods
+pub struct AnyHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn AnyHandle::new(String, @runtime.ComputationTarget, @core.AnySpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for AnyHandle
+
+pub struct AverageHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn AverageHandle::new(String, @runtime.ComputationTarget, @core.AverageSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for AverageHandle
+
 pub struct ComputationCallbacks {
   // private fields
 }
 pub fn ComputationCallbacks::new() -> Self
+pub fn ComputationCallbacks::register_any_predicate(Self, String, (@storage.Record) -> Bool) -> Unit
+pub fn ComputationCallbacks::register_average_callback(Self, String, (@storage.Record) -> Double) -> Unit
 pub fn ComputationCallbacks::register_count_predicate(Self, String, (@storage.Record) -> Bool) -> Unit
+pub fn ComputationCallbacks::register_custom_handlers(Self, String, CustomComputationHandlers) -> Unit
+pub fn ComputationCallbacks::register_dictionary_compute(Self, String, async (@runtime.ComputationContext, ResolvedDataDeps) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
+pub fn ComputationCallbacks::register_dictionary_incremental(Self, String, async (@runtime.ComputationContext, @storage.RecordMutationEvent, @driver.SqlValue?, ResolvedDataDeps) -> @runtime.ComputationOutput raise @runtime.RuntimeError, plan_fn? : ((@storage.RecordMutationEvent) -> @runtime.IncrementalPlan)?) -> Unit
+pub fn ComputationCallbacks::register_every_predicate(Self, String, (@storage.Record) -> Bool) -> Unit
+pub fn ComputationCallbacks::register_realtime_next(Self, String, async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> Int64? raise @runtime.RuntimeError) -> Unit
+pub fn ComputationCallbacks::register_realtime_value(Self, String, async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
+pub fn ComputationCallbacks::register_state_mutation(Self, String, async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_state_target(Self, String, async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_state_value(Self, String, (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
+pub fn ComputationCallbacks::register_summation_callback(Self, String, (@storage.Record) -> Double) -> Unit
+pub fn ComputationCallbacks::register_transform_data(Self, String, async (@runtime.ComputationContext, @storage.Record) -> Array[TransformRowOutput] raise @runtime.RuntimeError) -> Unit
+pub fn ComputationCallbacks::register_transform_event(Self, String, async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[TransformRowOutput] raise @runtime.RuntimeError) -> Unit
+pub fn ComputationCallbacks::register_transform_event_property(Self, String, async (@runtime.ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> @driver.SqlValue? raise @runtime.RuntimeError) -> Unit
+pub fn ComputationCallbacks::register_transform_event_target(Self, String, async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError) -> Unit
+pub fn ComputationCallbacks::register_transform_property(Self, String, async (@runtime.ComputationContext, @storage.Record?) -> @driver.SqlValue? raise @runtime.RuntimeError) -> Unit
+pub fn ComputationCallbacks::register_weighted_summation_callback(Self, String, (@storage.Record) -> (Double, Double)) -> Unit
 
 pub struct CountHandle {
   trace : ExecutionTrace
@@ -34,6 +65,29 @@ pub struct CountHandle {
 }
 pub fn CountHandle::new(String, @runtime.ComputationTarget, @core.CountSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
 pub impl @runtime.ComputationHandle for CountHandle
+
+pub struct CustomComputationHandlers {
+  plan_incremental : ((@storage.RecordMutationEvent) -> @runtime.IncrementalPlan)?
+  compute_full : (async (@runtime.ComputationContext, String?, ResolvedDataDeps) -> @runtime.ComputationOutput raise @runtime.RuntimeError)?
+  compute_incremental : (async (@runtime.ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?, ResolvedDataDeps) -> @runtime.ComputationOutput raise @runtime.RuntimeError)?
+  apply_event : (async (@runtime.ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> @runtime.ComputationOutput raise @runtime.RuntimeError)?
+  resolve_target_ids : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError)?
+}
+pub fn CustomComputationHandlers::new(plan_incremental? : ((@storage.RecordMutationEvent) -> @runtime.IncrementalPlan)?, compute_full? : (async (@runtime.ComputationContext, String?, ResolvedDataDeps) -> @runtime.ComputationOutput raise @runtime.RuntimeError)?, compute_incremental? : (async (@runtime.ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?, ResolvedDataDeps) -> @runtime.ComputationOutput raise @runtime.RuntimeError)?, apply_event? : (async (@runtime.ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> @runtime.ComputationOutput raise @runtime.RuntimeError)?, resolve_target_ids? : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError)?) -> Self
+
+pub struct CustomHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn CustomHandle::new(String, @runtime.ComputationTarget, @core.CustomComputationSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self raise @runtime.RuntimeError
+pub impl @runtime.ComputationHandle for CustomHandle
+
+pub struct EveryHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn EveryHandle::new(String, @runtime.ComputationTarget, @core.EverySpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for EveryHandle
 
 pub struct ExecutionTrace {
   // private fields
@@ -56,6 +110,47 @@ pub fn ExecutionTraceBook::ids(Self) -> Array[String]
 pub fn ExecutionTraceBook::new() -> Self
 pub fn ExecutionTraceBook::reset_all(Self) -> Unit
 
+pub struct RealDictionaryHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn RealDictionaryHandle::new(String, @runtime.ComputationTarget, @core.DictionaryComputationSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self raise @runtime.RuntimeError
+pub impl @runtime.ComputationHandle for RealDictionaryHandle
+
+pub struct RealTimeHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn RealTimeHandle::new(String, @runtime.ComputationTarget, @core.RealTimeSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self raise @runtime.RuntimeError
+pub impl @runtime.ComputationHandle for RealTimeHandle
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ResolvedDataDep {
+  Records(Array[@storage.Record])
+  Value(@driver.SqlValue?)
+  PropertyValues(records~ : Array[@storage.Record], values~ : Array[@driver.SqlValue?])
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ResolvedDataDeps {
+  // private fields
+}
+pub fn ResolvedDataDeps::empty(host? : @storage.Record?) -> Self
+pub fn ResolvedDataDeps::get(Self, String) -> ResolvedDataDep?
+pub fn ResolvedDataDeps::get_property_values(Self, String) -> Array[@driver.SqlValue?]
+pub fn ResolvedDataDeps::get_records(Self, String) -> Array[@storage.Record]
+pub fn ResolvedDataDeps::get_value(Self, String) -> @driver.SqlValue?
+pub fn ResolvedDataDeps::host_record(Self) -> @storage.Record?
+pub fn ResolvedDataDeps::keys(Self) -> Array[String]
+pub fn ResolvedDataDeps::new(Map[String, ResolvedDataDep], host? : @storage.Record?) -> Self
+
+pub struct ScopedSequenceHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn ScopedSequenceHandle::new(String, @runtime.ComputationTarget, @core.ScopedSequenceSpec, schema? : @core.Schema?, trace? : ExecutionTrace?) -> Self raise @runtime.RuntimeError
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle
+
 pub struct StateMachineHandle {
   trace : ExecutionTrace
   // private fields
@@ -64,11 +159,78 @@ pub fn StateMachineHandle::initial_state(Self) -> String
 pub fn StateMachineHandle::new(String, @runtime.ComputationTarget, @core.StateMachineSpec, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
 pub impl @runtime.ComputationHandle for StateMachineHandle
 
+pub struct SummationHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn SummationHandle::new(String, @runtime.ComputationTarget, @core.SummationSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for SummationHandle
+
+pub struct TransformHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn TransformHandle::new(String, @runtime.ComputationTarget, @core.TransformSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for TransformHandle
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TransformRowOutput {
+  EntityRow(Map[String, @driver.SqlValue])
+  RelationLink(source_id~ : String, target_id~ : String, properties~ : Map[String, @driver.SqlValue])
+}
+pub fn TransformRowOutput::entity(Map[String, @driver.SqlValue]) -> Self
+pub fn TransformRowOutput::relation(source_id~ : String, target_id~ : String, properties? : Map[String, @driver.SqlValue]) -> Self
+
+pub struct WeightedSummationHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn WeightedSummationHandle::new(String, @runtime.ComputationTarget, @core.WeightedSummationSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for WeightedSummationHandle
+
 // Type aliases
+pub type BoolPredicateFn = (@storage.Record) -> Bool
+
 pub type CountPredicateFn = (@storage.Record) -> Bool
+
+pub type CustomEventFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> @runtime.ComputationOutput raise @runtime.RuntimeError
+
+pub type CustomFullFn = async (@runtime.ComputationContext, String?, ResolvedDataDeps) -> @runtime.ComputationOutput raise @runtime.RuntimeError
+
+pub type CustomIncrementalFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?, ResolvedDataDeps) -> @runtime.ComputationOutput raise @runtime.RuntimeError
+
+pub type CustomPlanFn = (@storage.RecordMutationEvent) -> @runtime.IncrementalPlan
+
+pub type CustomTargetFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError
+
+pub type DictionaryComputeFn = async (@runtime.ComputationContext, ResolvedDataDeps) -> @driver.SqlValue raise @runtime.RuntimeError
+
+pub type DictionaryIncrementalFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent, @driver.SqlValue?, ResolvedDataDeps) -> @runtime.ComputationOutput raise @runtime.RuntimeError
+
+pub type DictionaryPlanFn = (@storage.RecordMutationEvent) -> @runtime.IncrementalPlan
+
+pub type RealTimeNextFn = async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> Int64? raise @runtime.RuntimeError
+
+pub type RealTimeValueFn = async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> @driver.SqlValue raise @runtime.RuntimeError
+
+pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
 
 pub type StateTargetFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError
 
 pub type StateValueFn = (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError
+
+pub type TransformDataFn = async (@runtime.ComputationContext, @storage.Record) -> Array[TransformRowOutput] raise @runtime.RuntimeError
+
+pub type TransformEventFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[TransformRowOutput] raise @runtime.RuntimeError
+
+pub type TransformEventPropertyFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> @driver.SqlValue? raise @runtime.RuntimeError
+
+pub type TransformEventTargetFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError
+
+pub type TransformPropertyFn = async (@runtime.ComputationContext, @storage.Record?) -> @driver.SqlValue? raise @runtime.RuntimeError
+
+pub type ValueExtractorFn = (@storage.Record) -> Double
+
+pub type WeightedValueFn = (@storage.Record) -> (Double, Double)
 
 // Traits

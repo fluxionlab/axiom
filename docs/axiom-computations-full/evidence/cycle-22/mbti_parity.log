@@ -1,0 +1,15 @@
+=== FMT CHECK ===
+Finished. moon: ran 26 tasks, now up to date
+FMT_CHECK_EXIT=0
+=== MBTI PARITY ===
+Finished. moon: ran 8 tasks, now up to date
+INFO_NAT_EXIT=0
+MBTI_NAT_DRIFT=0
+Finished. moon: ran 8 tasks, now up to date
+INFO_JS_EXIT=0
+MBTI_JS_DRIFT=0
+MBTI_CROSS_DIFF=0
+=== MBTI CHANGED VS ORIGIN/MAIN ===
+src/computations/pkg.generated.mbti
+=== ZERO LEGACY SYMBOLS IN PROD ===
+LEGACY_SYMBOL_FOUND=0

@@ -1,0 +1,15 @@
+=== moon fmt --check ./src ===
+Finished. moon: no work to do
+FMT_CHECK_EXIT=0
+=== moon info --target native ./src ===
+Finished. moon: ran 1 task, now up to date
+MBTI_NAT_DRIFT_LEN=0
+NAT_MBTI_SHA=c597b4a282f899f408d778b4bfb0f66bc469e854fcb700cfb6c958b60c10104d  src/computations/pkg.generated.mbti
+=== moon info --target js ./src ===
+Finished. moon: ran 1 task, now up to date
+MBTI_JS_DRIFT_LEN=0
+JS_MBTI_SHA=c597b4a282f899f408d778b4bfb0f66bc469e854fcb700cfb6c958b60c10104d  src/computations/pkg.generated.mbti
+MBTI_CROSS_DIFF=0
+=== Changed .mbti relative to origin/main ===
+src/computations/pkg.generated.mbti
+MBTI_PARITY_OK=1

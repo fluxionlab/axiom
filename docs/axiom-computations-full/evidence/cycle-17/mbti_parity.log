@@ -1,0 +1,11 @@
+=== MBTI CROSS-TARGET PARITY CHECK (Cycle 17) ===
+Finished. moon: no work to do
+FMT_CHECK_EXIT=0
+Finished. moon: ran 1 task, now up to date
+INFO_NAT_EXIT=0
+Finished. moon: ran 1 task, now up to date
+INFO_JS_EXIT=0
+MBTI_CROSS_DIFF_EXIT=0
+MBTI_WORKTREE_DRIFT_EXIT=0
+--- .mbti changed vs origin/main ---
+src/computations/pkg.generated.mbti

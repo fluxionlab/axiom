@@ -1,0 +1,87 @@
+=== M-02 Step 2.1 (Cycle 12) Targeted Production Code Bad-Truth Sensitivity Self-Check ===
+Timestamp: 2026-12-08T08:26:49.712Z
+
+[BT-C12-1] Break multi-hop shared-prefix deduplication in build_entity_attribute_query
+  file: src/computations/deps_common.mbt
+  native exit=2 | js exit=2 | caught=true
+  native failures:
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3233 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on SQLite") failed: src/computations/transform_contract_test.mbt:2735:3-2735:84@fluxionlab/axiom FAILED: `Some(Text("MISSING_ORG_NODE|MISSING_REG_NODE|gold")) != Some(Text("Acme|US|gold"))`
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3240 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on PostgreSQL") failed: src/computations/transform_contract_test.mbt:2735:3-2735:84@fluxionlab/axiom FAILED: `Some(Text("MISSING_ORG_NODE|MISSING_REG_NODE|gold")) != Some(Text("Acme|US|gold"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3084 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:2885:3-2888:4@fluxionlab/axiom FAILED: `Some(Text("MISSING_ORG_NODE|MISSING_REG_NODE|gold")) != Some(Text("Acme|US|gold"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3091 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:2885:3-2888:4@fluxionlab/axiom FAILED: `Some(Text("MISSING_ORG_NODE|MISSING_REG_NODE|gold")) != Some(Text("Acme|US|gold"))`
+    Total tests: 16, passed: 12, failed: 4.
+  js failures:
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3233 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on SQLite") failed: src/computations/transform_contract_test.mbt:2735:3-2735:84@fluxionlab/axiom FAILED: `Some(Text("MISSING_ORG_NODE|MISSING_REG_NODE|gold")) != Some(Text("Acme|US|gold"))`
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3240 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on PostgreSQL") failed: src/computations/transform_contract_test.mbt:2735:3-2735:84@fluxionlab/axiom FAILED: `Some(Text("MISSING_ORG_NODE|MISSING_REG_NODE|gold")) != Some(Text("Acme|US|gold"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3084 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:2885:3-2888:4@fluxionlab/axiom FAILED: `Some(Text("MISSING_ORG_NODE|MISSING_REG_NODE|gold")) != Some(Text("Acme|US|gold"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3091 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:2885:3-2888:4@fluxionlab/axiom FAILED: `Some(Text("MISSING_ORG_NODE|MISSING_REG_NODE|gold")) != Some(Text("Acme|US|gold"))`
+    Total tests: 16, passed: 12, failed: 4.
+
+[BT-C12-2] Reintroduce same_physical_entity single-host / Delete-skip mis-pruning in resolve_property_data_dep_target_ids
+  file: src/computations/deps_common.mbt
+  native exit=2 | js exit=2 | caught=true
+  native failures:
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3233 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on SQLite") failed: src/computations/transform_contract_test.mbt:3054:3-3054:85@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3240 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on PostgreSQL") failed: src/computations/transform_contract_test.mbt:3054:3-3054:85@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2128 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:1919:3-1919:83@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3084 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:2935:3-2938:4@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2135 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:1919:3-1919:83@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3091 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:2935:3-2938:4@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+    Total tests: 16, passed: 10, failed: 6.
+  js failures:
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3233 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on SQLite") failed: src/computations/transform_contract_test.mbt:3054:3-3054:85@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3240 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on PostgreSQL") failed: src/computations/transform_contract_test.mbt:3054:3-3054:85@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2128 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:1919:3-1919:83@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3084 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:2935:3-2938:4@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2135 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:1919:3-1919:83@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3091 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:2935:3-2938:4@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+    Total tests: 16, passed: 10, failed: 6.
+
+[BT-C12-3] Drop InlineForeignKey symmetry for qualified PropertyDep in classify_data_dep_event_impact
+  file: src/computations/deps_common.mbt
+  native exit=2 | js exit=2 | caught=true
+  native failures:
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3084 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:2854:3-2857:4@fluxionlab/axiom FAILED: `Some(Text("0:NONE")) != Some(Text("1:Bob"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3091 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:2854:3-2857:4@fluxionlab/axiom FAILED: `Some(Text("0:NONE")) != Some(Text("1:Bob"))`
+    Total tests: 8, passed: 6, failed: 2.
+  js failures:
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3084 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:2854:3-2857:4@fluxionlab/axiom FAILED: `Some(Text("0:NONE")) != Some(Text("1:Bob"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3091 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:2854:3-2857:4@fluxionlab/axiom FAILED: `Some(Text("0:NONE")) != Some(Text("1:Bob"))`
+    Total tests: 8, passed: 6, failed: 2.
+
+[BT-C12-4] Disable relation source.*/target.* endpoint hop relevance in classify_path_relation_hop_impact
+  file: src/computations/deps_common.mbt
+  native exit=2 | js exit=2 | caught=true
+  native failures:
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3233 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on SQLite") failed: src/computations/transform_contract_test.mbt:2743:3-2746:4@fluxionlab/axiom FAILED: `Some(Text("O1:Acme:S1x3")) != Some(Text("O2:Acme:S1x3"))`
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3240 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on PostgreSQL") failed: src/computations/transform_contract_test.mbt:2743:3-2746:4@fluxionlab/axiom FAILED: `Some(Text("O1:Acme:S1x3")) != Some(Text("O2:Acme:S1x3"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2128 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:1946:3-1949:4@fluxionlab/axiom FAILED: `Some(Text("Root:T1")) != Some(Text("RootV2:T1"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3084 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:2822:3-2825:4@fluxionlab/axiom FAILED: `Some(Text("1:Bob/Hello|0:NONE")) != Some(Text("1:Bob/Hello|1:Acme/Hello"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3091 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:2822:3-2825:4@fluxionlab/axiom FAILED: `Some(Text("1:Bob/Hello|0:NONE")) != Some(Text("1:Bob/Hello|1:Acme/Hello"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2135 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:1946:3-1949:4@fluxionlab/axiom FAILED: `Some(Text("Root:T1")) != Some(Text("RootV2:T1"))`
+    Total tests: 16, passed: 10, failed: 6.
+  js failures:
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3233 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on SQLite") failed: src/computations/transform_contract_test.mbt:2743:3-2746:4@fluxionlab/axiom FAILED: `Some(Text("O1:Acme:S1x3")) != Some(Text("O2:Acme:S1x3"))`
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3240 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on PostgreSQL") failed: src/computations/transform_contract_test.mbt:2743:3-2746:4@fluxionlab/axiom FAILED: `Some(Text("O1:Acme:S1x3")) != Some(Text("O2:Acme:S1x3"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2128 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:1946:3-1949:4@fluxionlab/axiom FAILED: `Some(Text("Root:T1")) != Some(Text("RootV2:T1"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3084 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:2822:3-2825:4@fluxionlab/axiom FAILED: `Some(Text("1:Bob/Hello|0:NONE")) != Some(Text("1:Bob/Hello|1:Acme/Hello"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3091 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:2822:3-2825:4@fluxionlab/axiom FAILED: `Some(Text("1:Bob/Hello|0:NONE")) != Some(Text("1:Bob/Hello|1:Acme/Hello"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2135 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:1946:3-1949:4@fluxionlab/axiom FAILED: `Some(Text("Root:T1")) != Some(Text("RootV2:T1"))`
+    Total tests: 16, passed: 10, failed: 6.
+
+[BT-C12-5] Reintroduce mutually-exclusive shadowing of self-ref relation hops in Entity/Relation Transform plan_incremental
+  file: src/computations/transform.mbt
+  native exit=2 | js exit=2 | caught=true
+  native failures:
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3233 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on SQLite") failed: src/computations/transform_contract_test.mbt:3063:3-3063:83@fluxionlab/axiom FAILED: `Some(Text("L5")) != Some(Text("L6"))`
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3240 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on PostgreSQL") failed: src/computations/transform_contract_test.mbt:3063:3-3063:83@fluxionlab/axiom FAILED: `Some(Text("L5")) != Some(Text("L6"))`
+    Total tests: 8, passed: 6, failed: 2.
+  js failures:
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3233 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on SQLite") failed: src/computations/transform_contract_test.mbt:3063:3-3063:83@fluxionlab/axiom FAILED: `Some(Text("L5")) != Some(Text("L6"))`
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:3240 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on PostgreSQL") failed: src/computations/transform_contract_test.mbt:3063:3-3063:83@fluxionlab/axiom FAILED: `Some(Text("L5")) != Some(Text("L6"))`
+    Total tests: 8, passed: 6, failed: 2.
+
+=== Post-Restore Verification ===
+native exit=0 (Total tests: 16, passed: 16, failed: 0.)
+js exit=0 (Total tests: 16, passed: 16, failed: 0.)
+ALL_5_PROBES_CAUGHT=true RESTORED_GREEN=true

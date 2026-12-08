@@ -1,0 +1,107 @@
+# Cycle 19 Pre-Fix RED Reproduction Log (on code commit ce302d3 before removing phase_a_view_allocs)
+Generated: 2026-12-08T14:49:24Z
+
+=== [1] check_q04_gates.mjs D-01 machine check (MUST FAIL RED on ce302d3) ===
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom-computations-full",
+  "discoveredCount": 8,
+  "discovered": [
+    "src",
+    "src/activity",
+    "src/async_computations",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/runtime",
+    "src/storage"
+  ],
+  "passedCount": 9,
+  "passed": [
+    "src",
+    "src/activity",
+    "src/async_computations",
+    "src/core",
+    "src/driver",
+    "src/runtime",
+    "src/storage",
+    "git:write-boundary",
+    "pg:isolation"
+  ],
+  "failedCount": 5,
+  "failed": [
+    {
+      "member": "src/computations",
+      "code": "D01_HANDLE_NESTED_MUTABLE_CONTAINER",
+      "detail": "src/computations/scoped_sequence.mbt:84 handle ScopedSequenceHandle.phase_a_view_allocs (Map[Int64, Map[String, PhaseAViewAlloc]]) holds a nested mutable container in violation of D-01"
+    },
+    {
+      "member": "src/computations",
+      "code": "D01_HANDLE_MUTABLE_SUBSTRUCT",
+      "detail": "src/computations/scoped_sequence.mbt:84 handle ScopedSequenceHandle.phase_a_view_allocs transitively holds mutable struct field PhaseAViewAlloc.prev_marker in violation of D-01"
+    },
+    {
+      "member": "src/computations",
+      "code": "D01_HANDLE_MUTABLE_SUBSTRUCT",
+      "detail": "src/computations/scoped_sequence.mbt:84 handle ScopedSequenceHandle.phase_a_view_allocs transitively holds mutable struct field PhaseAViewAlloc.saw_empty_create in violation of D-01"
+    },
+    {
+      "member": "src/computations",
+      "code": "D01_HANDLE_MUTABLE_SUBSTRUCT",
+      "detail": "src/computations/scoped_sequence.mbt:84 handle ScopedSequenceHandle.phase_a_view_allocs transitively holds mutable struct field PhaseAViewAlloc.restore_after_delete in violation of D-01"
+    },
+    {
+      "member": "src/computations",
+      "code": "D01_HANDLE_RUNTIME_MUTATED_CONTAINER",
+      "detail": "src/computations/scoped_sequence.mbt accesses handle map/set field ScopedSequenceHandle.phase_a_view_allocs outside strict read-only lookup (potential runtime mutation/aliasing in violation of D-01)"
+    }
+  ],
+  "unknownCount": 0,
+  "unknown": [],
+  "perMemberMs": {
+    "src": 8.38,
+    "src/activity": 12.36,
+    "src/async_computations": 7.22,
+    "src/computations": 104.19,
+    "src/core": 3.66,
+    "src/driver": 4.38,
+    "src/runtime": 7.83,
+    "src/storage": 18.67
+  },
+  "medianPkgMs": 8.11,
+  "writeBoundary": {
+    "checked": true,
+    "baseRef": "origin/main",
+    "mergeBase": "f70192e4b7ef476f03080d64657f1490aa0d4cf9",
+    "changedCount": 139,
+    "violations": [],
+    "elapsedMs": 42.13
+  },
+  "pgIsolation": {
+    "checked": true,
+    "endpoint": "127.0.0.1:55439/axiom_default",
+    "wtHash": "dec526a5",
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0,
+    "elapsedMs": 44.78
+  },
+  "elapsedMs": 254.33
+}
+GATES_PRE_FIX_EXIT=1
+
+=== [2] scoped_sequence_d_c17_01_test.mbt --target native (MUST FAIL RED on ce302d3) ===
+./_build/native/debug/test/computations/computations.blackbox_test.exe scoped_sequence_d_c17_01_test.mbt:0-4
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:1857 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on SQLite") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:222:3-222:21@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:1871 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on SQLite") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1172:7-1180:8@fluxionlab/axiom FAILED: seed=7 step=3 op=9 rid=r0 tenant=tC force_rb=false: marker mismatch on r0 exp=None got=Some(1)
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:1864 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on PostgreSQL") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:222:3-222:21@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:1878 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on PostgreSQL") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1172:7-1180:8@fluxionlab/axiom FAILED: seed=7 step=3 op=9 rid=r0 tenant=tC force_rb=false: marker mismatch on r0 exp=None got=Some(1)
+Total tests: 4, passed: 0, failed: 4.
+TEST_PRE_FIX_NATIVE_EXIT=2
+
+=== [3] scoped_sequence_d_c17_01_test.mbt --target js (MUST FAIL RED on ce302d3) ===
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js scoped_sequence_d_c17_01_test.mbt:0-4
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:1857 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on SQLite") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:222:3-222:21@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:1871 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on SQLite") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1172:7-1180:8@fluxionlab/axiom FAILED: seed=7 step=3 op=9 rid=r0 tenant=tC force_rb=false: marker mismatch on r0 exp=None got=Some(1)
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:1864 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on PostgreSQL") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:222:3-222:21@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:1878 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on PostgreSQL") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1172:7-1180:8@fluxionlab/axiom FAILED: seed=7 step=3 op=9 rid=r0 tenant=tC force_rb=false: marker mismatch on r0 exp=None got=Some(1)
+Total tests: 4, passed: 0, failed: 4.
+TEST_PRE_FIX_JS_EXIT=2

@@ -1,0 +1,75 @@
+=== [RED] D-C7-01 BEFORE FIX (native) ===
+./_build/native/debug/test/computations/computations.blackbox_test.exe bool_agg_contract_test.mbt:0-12
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2557 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2575 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3914 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:4999 ("[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:5017 ("[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:6329 ("[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on SQLite") failed: src/computations/bool_agg_contract_test.mbt:5852:3-5855:4@fluxionlab/axiom FAILED: `Some(Int(0)) != Some(Int(2))`
+diff:
+Some(Int(-0 +2))
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:5008 ("[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:6320 ("[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:6338 ("[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:5852:3-5855:4@fluxionlab/axiom FAILED: `Some(Int(0)) != Some(Int(2))`
+diff:
+Some(Int(-0 +2))
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3923 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2566 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2584 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL") ok
+Total tests: 12, passed: 10, failed: 2.
+NATIVE_RED_EXIT=2
+
+=== [RED] D-C7-01 BEFORE FIX (js) ===
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js bool_agg_contract_test.mbt:0-12
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2557 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2575 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3914 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:4999 ("[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:5017 ("[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:6329 ("[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on SQLite") failed: src/computations/bool_agg_contract_test.mbt:5852:3-5855:4@fluxionlab/axiom FAILED: `Some(Int(0)) != Some(Int(2))`
+diff:
+Some(Int(-0 +2))
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:6320 ("[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2566 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2584 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:6338 ("[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:5852:3-5855:4@fluxionlab/axiom FAILED: `Some(Int(0)) != Some(Int(2))`
+diff:
+Some(Int(-0 +2))
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:5008 ("[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3923 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL") ok
+Total tests: 12, passed: 10, failed: 2.
+JS_RED_EXIT=2
+
+=== [GREEN] D-C7-01 AFTER FIX (native) ===
+./_build/native/debug/test/computations/computations.blackbox_test.exe bool_agg_contract_test.mbt:0-12
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2557 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2575 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3914 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:4999 ("[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:5017 ("[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:6338 ("[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:6329 ("[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:5008 ("[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2566 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3923 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2584 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:6347 ("[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on PostgreSQL") ok
+Total tests: 12, passed: 12, failed: 0.
+NATIVE_GREEN_EXIT=0
+
+=== [GREEN] D-C7-01 AFTER FIX (js) ===
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js bool_agg_contract_test.mbt:0-12
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2557 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2575 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3914 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:4999 ("[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:5017 ("[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:6338 ("[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:6329 ("[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2566 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2584 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:5008 ("[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3923 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:6347 ("[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on PostgreSQL") ok
+Total tests: 12, passed: 12, failed: 0.
+JS_GREEN_EXIT=0

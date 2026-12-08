@@ -1,9 +1,10 @@
 ///|
-/// Event-based `StateMachine` computation handle supporting `Property`-level
-/// (and `Global`) state machines with initial state assignment, multi-step
-/// transitions, `trigger_match` / `trigger_keys` validation, `target_id_path`
-/// (including `payload.*` JSON extraction), optional `compute_value` /
-/// `compute_target` callbacks, and strict rejection (skip) of illegal transitions.
+/// Event-based `StateMachine` computation handle supporting all 4 target scopes
+/// (`Property` on Entity and Relation hosts, `Global`, `Entity`, and `Relation`)
+/// with transactional persisted `current_state` in `_RealDictionary_`, dynamic
+/// `compute_value` / `StateMutationFn`, `trigger_match` / `trigger_keys` validation,
+/// `target_id_path` & `compute_target` routing, strict skip of illegal transitions,
+/// and fail-fast rejection of ambiguous transitions leading to distinct target states.
 pub struct StateMachineHandle {
   priv handle_id : String
   priv target_scope : @runtime.ComputationTarget
@@ -38,6 +39,68 @@ pub fn StateMachineHandle::initial_state(self : StateMachineHandle) -> String {
 }
 
 ///|
+fn sm_state_key(handle_id : String, host_id : String?) -> String {
+  match host_id {
+    Some(hid) => "__axiom_sm__:" + handle_id + ":" + hid
+    None => "__axiom_sm__:" + handle_id + ":__global__"
+  }
+}
+
+///|
+async fn read_persisted_sm_state(
+  ctx : @runtime.ComputationContext,
+  handle_id : String,
+  host_id : String?,
+) -> String? raise @runtime.RuntimeError {
+  match ctx.get_global_value(sm_state_key(handle_id, host_id)) {
+    Some(@driver.SqlValue::Text(s)) if s.length() > 0 => Some(s)
+    _ => None
+  }
+}
+
+///|
+async fn write_persisted_sm_state(
+  ctx : @runtime.ComputationContext,
+  handle_id : String,
+  host_id : String?,
+  state_name : String,
+) -> Unit raise @runtime.RuntimeError {
+  set_internal_state_in_tx(
+    ctx,
+    sm_state_key(handle_id, host_id),
+    @driver.SqlValue::Text(state_name),
+  )
+}
+
+///|
+fn transfer_keys_match_changed(
+  trigger_keys : Array[String],
+  changed_keys : Array[String],
+) -> Bool {
+  for k in trigger_keys {
+    let stripped = if k.has_prefix("record.") {
+      k[7:].to_owned()
+    } else if k.has_prefix("old_record.") {
+      k[11:].to_owned()
+    } else {
+      k
+    }
+    let top = top_level_segment(stripped)
+    let ep_hit = match relation_endpoint_storage_key(stripped) {
+      Some(sk) => changed_keys.contains(sk)
+      None => false
+    }
+    if changed_keys.contains(k) ||
+      changed_keys.contains(stripped) ||
+      changed_keys.contains(top) ||
+      ep_hit {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn transfer_matches_event(
   tr : @core.StateTransferSpec,
   event : @storage.RecordMutationEvent,
@@ -51,7 +114,7 @@ fn transfer_matches_event(
     return false
   }
   if tr.trigger_keys.length() > 0 &&
-    !keys_intersect(tr.trigger_keys, event.changed_keys) {
+    !transfer_keys_match_changed(tr.trigger_keys, event.changed_keys) {
     return false
   }
   match tr.trigger_match {
@@ -127,6 +190,31 @@ fn StateMachineHandle::resolve_state_value(
 }
 
 ///|
+fn StateMachineHandle::require_state_mutation(
+  self : StateMachineHandle,
+  fn_name : String,
+) -> StateMutationFn raise @runtime.RuntimeError {
+  match self.callbacks {
+    Some(cbs) =>
+      match cbs.get_state_mutation(fn_name) {
+        Some(mut_fn) => mut_fn
+        None =>
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=self.handle_id,
+            message="unregistered StateMachine compute_mutation callback: " +
+              fn_name,
+          )
+      }
+    None =>
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation=self.handle_id,
+        message="unregistered StateMachine compute_mutation callback: " +
+          fn_name,
+      )
+  }
+}
+
+///|
 fn StateMachineHandle::identify_current_state(
   self : StateMachineHandle,
   current_value : @driver.SqlValue?,
@@ -163,6 +251,20 @@ fn StateMachineHandle::identify_current_state(
       None
     }
   }
+}
+
+///|
+fn join_state_names(names : Array[String]) -> String {
+  let buf = StringBuilder()
+  for i = 0; i < names.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_string(", ")
+    }
+    buf.write_char('\'')
+    buf.write_string(names[i])
+    buf.write_char('\'')
+  }
+  buf.to_string()
 }
 
 ///|
@@ -234,24 +336,53 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn event_dep_sou
   self,
 ) {
   let sources : Array[String] = []
-  let add_prop_dep = fn(record_name : String, raw_key : String) -> Unit {
+  let add_prop_dep = fn(record_name : String, raw_key : String) -> Bool {
+    let stripped = if raw_key.has_prefix("old_record.") {
+      raw_key[11:].to_owned()
+    } else if raw_key.has_prefix("record.") {
+      raw_key[7:].to_owned()
+    } else {
+      raw_key
+    }
+    let mut added = false
+    match relation_endpoint_storage_key(stripped) {
+      Some(sk) =>
+        if !self.is_self_property_dep(record_name, sk) {
+          push_unique_str(sources, record_name + "." + sk)
+          added = true
+        }
+      None => ()
+    }
     match extract_event_dep_field(raw_key) {
       Some(field) =>
         if !self.is_self_property_dep(record_name, field) {
           push_unique_str(sources, record_name + "." + field)
+          added = true
         }
       None => ()
     }
+    added
   }
   for tr in self.spec.transfers {
-    push_unique_str(sources, tr.trigger_record)
-    for k in tr.trigger_keys {
-      add_prop_dep(tr.trigger_record, k)
+    let mut added_specific_update_key = false
+    if tr.trigger_mutation == @core.MutationEventKind::Update &&
+      tr.trigger_keys.length() > 0 {
+      for k in tr.trigger_keys {
+        if add_prop_dep(tr.trigger_record, k) {
+          added_specific_update_key = true
+        }
+      }
+    }
+    if !added_specific_update_key {
+      push_unique_str(sources, tr.trigger_record)
+      for k in tr.trigger_keys {
+        let _ = add_prop_dep(tr.trigger_record, k)
+      }
     }
     match tr.trigger_match {
       Some(expr) =>
         for rk in expr.referenced_keys() {
-          add_prop_dep(tr.trigger_record, rk)
+          let _ = add_prop_dep(tr.trigger_record, rk)
         }
       None => ()
     }
@@ -300,16 +431,56 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn resolve_targe
 ///|
 pub impl @runtime.ComputationHandle for StateMachineHandle with fn compute_full(
   self,
-  _ctx,
-  _host_id,
+  ctx,
+  host_id,
 ) {
-  self.trace.record_full_recompute()
-  let initial_val = self.resolve_state_value(
-    self.spec.initial_state,
-    None,
-    None,
-  )
-  @runtime.ComputationOutput::Value(initial_val)
+  match self.target_scope {
+    @runtime.ComputationTarget::Entity(_)
+    | @runtime.ComputationTarget::Relation(_) =>
+      match read_persisted_sm_state(ctx, self.handle_id, None) {
+        Some(_) => {
+          // Idempotent across repeated setup/initialize_all calls.
+          self.trace.record_skip()
+          @runtime.ComputationOutput::Skip
+        }
+        None => {
+          let init_state = self.spec.initial_state
+          let mut_fn_opt = match self.state_map.get(init_state) {
+            Some(node) =>
+              match node.compute_value_name {
+                Some(fn_name) => Some(self.require_state_mutation(fn_name))
+                None => None
+              }
+            None => None
+          }
+          write_persisted_sm_state(ctx, self.handle_id, None, init_state)
+          self.trace.record_full_recompute()
+          match mut_fn_opt {
+            Some(mut_fn) => {
+              let emitted = mut_fn(ctx, None, init_state, None)
+              @runtime.ComputationOutput::Mutations(emitted)
+            }
+            None => @runtime.ComputationOutput::Skip
+          }
+        }
+      }
+    @runtime.ComputationTarget::Global(_)
+    | @runtime.ComputationTarget::Property(..) => {
+      let initial_val = self.resolve_state_value(
+        self.spec.initial_state,
+        None,
+        None,
+      )
+      write_persisted_sm_state(
+        ctx,
+        self.handle_id,
+        host_id,
+        self.spec.initial_state,
+      )
+      self.trace.record_full_recompute()
+      @runtime.ComputationOutput::Value(initial_val)
+    }
+  }
 }
 
 ///|
@@ -332,28 +503,65 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn apply_event(
   host_id,
   current_value,
 ) {
-  match (self.target_scope, host_id, current_value) {
-    (@runtime.ComputationTarget::Property(entity~, ..), Some(hid), None) => {
-      let exists = ctx.find_one(
-        entity,
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
-      )
-      if exists is None {
-        self.trace.record_skip()
-        return @runtime.ComputationOutput::Skip
+  match self.target_scope {
+    @runtime.ComputationTarget::Property(entity~, ..) =>
+      match host_id {
+        None => {
+          self.trace.record_skip()
+          return @runtime.ComputationOutput::Skip
+        }
+        Some(hid) =>
+          if current_value is None {
+            let exists = if ctx.storage.table_map.is_relation_or_relation_view(
+                entity,
+              ) {
+              ctx.find_relation_by_id(entity, hid)
+            } else {
+              ctx.find_one(
+                entity,
+                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+              )
+            }
+            if exists is None {
+              self.trace.record_skip()
+              return @runtime.ComputationOutput::Skip
+            }
+          }
       }
-    }
     _ => ()
   }
 
-  let current_state = match self.identify_current_state(current_value) {
-    Some(s) => s
-    None => {
-      self.trace.record_skip()
-      return @runtime.ComputationOutput::Skip
-    }
+  let effective_host_id = match self.target_scope {
+    @runtime.ComputationTarget::Property(..) => host_id
+    _ => None
   }
 
+  let current_state = match
+    read_persisted_sm_state(ctx, self.handle_id, effective_host_id) {
+    Some(s) =>
+      if self.state_map.contains(s) {
+        s
+      } else {
+        self.trace.record_skip()
+        return @runtime.ComputationOutput::Skip
+      }
+    None =>
+      match self.target_scope {
+        @runtime.ComputationTarget::Entity(_)
+        | @runtime.ComputationTarget::Relation(_) => self.spec.initial_state
+        _ =>
+          match self.identify_current_state(current_value) {
+            Some(s) => s
+            None => {
+              self.trace.record_skip()
+              return @runtime.ComputationOutput::Skip
+            }
+          }
+      }
+  }
+
+  // Scan ALL matching outgoing transfers from `current_state` to detect ambiguity.
+  let distinct_nexts : Array[String] = []
   for tr in self.spec.transfers {
     if tr.current != current_state {
       continue
@@ -372,11 +580,62 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn apply_event(
     if !target_ok {
       continue
     }
-    let next_val = self.resolve_state_value(tr.next, current_value, Some(event))
-    self.trace.record_incremental()
-    return @runtime.ComputationOutput::Value(next_val)
+    push_unique_str(distinct_nexts, tr.next)
   }
 
-  self.trace.record_skip()
-  @runtime.ComputationOutput::Skip
+  if distinct_nexts.length() == 0 {
+    self.trace.record_skip()
+    return @runtime.ComputationOutput::Skip
+  }
+  if distinct_nexts.length() > 1 {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=self.handle_id,
+      message="ambiguous StateMachine transition from state '" +
+        current_state +
+        "' on event '" +
+        event.record_name +
+        "': matched multiple distinct target states [" +
+        join_state_names(distinct_nexts) +
+        "]",
+    )
+  }
+
+  let next_state = distinct_nexts[0]
+  match self.target_scope {
+    @runtime.ComputationTarget::Entity(_)
+    | @runtime.ComputationTarget::Relation(_) => {
+      let mut_fn_opt = match self.state_map.get(next_state) {
+        Some(node) =>
+          match node.compute_value_name {
+            Some(fn_name) => Some(self.require_state_mutation(fn_name))
+            None => None
+          }
+        None => None
+      }
+      write_persisted_sm_state(ctx, self.handle_id, None, next_state)
+      let emitted = match mut_fn_opt {
+        Some(mut_fn) =>
+          mut_fn(ctx, Some(current_state), next_state, Some(event))
+        None => []
+      }
+      self.trace.record_incremental()
+      @runtime.ComputationOutput::Mutations(emitted)
+    }
+    @runtime.ComputationTarget::Global(_)
+    | @runtime.ComputationTarget::Property(..) => {
+      let next_val = self.resolve_state_value(
+        next_state,
+        current_value,
+        Some(event),
+      )
+      write_persisted_sm_state(
+        ctx,
+        self.handle_id,
+        effective_host_id,
+        next_state,
+      )
+      self.trace.record_incremental()
+      @runtime.ComputationOutput::Value(next_val)
+    }
+  }
 }

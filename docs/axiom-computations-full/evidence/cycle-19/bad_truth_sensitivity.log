@@ -1,0 +1,75 @@
+# Cycle 19 Production Code Bad-Truth Sensitivity Log
+Generated: 2026-12-08T14:57:58.985Z
+
+=== [BT-C19-1-disable-Confirmed-multi-propagate-cleanup] ===
+NATIVE_EXIT=2 JS_EXIT=2 STATUS=CAUGHT_BOTH_TARGETS
+--- native ---
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2042 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on SQLite") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:462:3-462:54@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Null)`
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2056 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on SQLite") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1357:7-1365:8@fluxionlab/axiom FAILED: seed=1 step=17 op=9 rid=r0 tenant=tB force_rb=false: marker mismatch on r0 exp=None got=Some(1)
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2063 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on PostgreSQL") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1357:7-1365:8@fluxionlab/axiom FAILED: seed=3 step=6 op=9 rid=r0 tenant=tA force_rb=false: marker mismatch on r0 exp=None got=Some(1)
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2049 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on PostgreSQL") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:462:3-462:54@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Null)`
+Total tests: 4, passed: 0, failed: 4.
+--- js ---
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2042 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on SQLite") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:462:3-462:54@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Null)`
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2056 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on SQLite") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1357:7-1365:8@fluxionlab/axiom FAILED: seed=1 step=17 op=9 rid=r0 tenant=tB force_rb=false: marker mismatch on r0 exp=None got=Some(1)
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2049 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on PostgreSQL") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:462:3-462:54@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Null)`
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2063 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on PostgreSQL") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1357:7-1365:8@fluxionlab/axiom FAILED: seed=3 step=6 op=9 rid=r0 tenant=tA force_rb=false: marker mismatch on r0 exp=None got=Some(1)
+Total tests: 4, passed: 0, failed: 4.
+
+=== [BT-C19-2-skip-physical-delete-marker-clear] ===
+NATIVE_EXIT=2 JS_EXIT=2 STATUS=CAUGHT_BOTH_TARGETS
+--- native ---
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2042 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on SQLite") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:462:3-462:54@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Null)`
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2056 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on SQLite") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1869:5-1875:6@fluxionlab/axiom FAILED: seed=1 step=3 op=7 rid=r1 tenant=tC force_rb=true: propagate outcome mismatch exp=false got=true
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2063 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on PostgreSQL") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1869:5-1875:6@fluxionlab/axiom FAILED: seed=1 step=3 op=7 rid=r1 tenant=tC force_rb=true: propagate outcome mismatch exp=false got=true
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2049 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on PostgreSQL") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:462:3-462:54@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Null)`
+Total tests: 4, passed: 0, failed: 4.
+--- js ---
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2042 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on SQLite") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:462:3-462:54@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Null)`
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2056 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on SQLite") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1869:5-1875:6@fluxionlab/axiom FAILED: seed=1 step=3 op=7 rid=r1 tenant=tC force_rb=true: propagate outcome mismatch exp=false got=true
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2063 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on PostgreSQL") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1869:5-1875:6@fluxionlab/axiom FAILED: seed=1 step=3 op=7 rid=r1 tenant=tC force_rb=true: propagate outcome mismatch exp=false got=true
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2049 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on PostgreSQL") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:462:3-462:54@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Null)`
+Total tests: 4, passed: 0, failed: 4.
+
+=== [BT-C19-3-break-same-tx-initialize-all-AssumedInit] ===
+NATIVE_EXIT=2 JS_EXIT=2 STATUS=CAUGHT_BOTH_TARGETS
+--- native ---
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2042 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on SQLite") failed: fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2056 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on SQLite") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1869:5-1875:6@fluxionlab/axiom FAILED: seed=3 step=1 op=10 rid=r0 tenant=tC force_rb=true: propagate outcome mismatch exp=true got=false
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2063 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on PostgreSQL") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1869:5-1875:6@fluxionlab/axiom FAILED: seed=3 step=1 op=10 rid=r0 tenant=tC force_rb=true: propagate outcome mismatch exp=true got=false
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2049 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+Total tests: 4, passed: 0, failed: 4.
+--- js ---
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2042 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on SQLite") failed: fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2056 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on SQLite") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1869:5-1875:6@fluxionlab/axiom FAILED: seed=3 step=1 op=10 rid=r0 tenant=tC force_rb=true: propagate outcome mismatch exp=true got=false
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2049 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2063 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on PostgreSQL") failed: src/computations/scoped_sequence_d_c17_01_test.mbt:1869:5-1875:6@fluxionlab/axiom FAILED: seed=3 step=1 op=10 rid=r0 tenant=tC force_rb=true: propagate outcome mismatch exp=true got=false
+Total tests: 4, passed: 0, failed: 4.
+
+=== [BT-C19-4-disable-AttackZ-fail-closed-guard] ===
+NATIVE_EXIT=2 JS_EXIT=2 STATUS=CAUGHT_BOTH_TARGETS
+--- native ---
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2042 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on SQLite") failed: src/computations/scoped_sequence_view_lifecycle_test.mbt:30:5-30:68@fluxionlab/axiom FAILED: expected transaction failure but succeeded at: Attack Z
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2049 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on PostgreSQL") failed: src/computations/scoped_sequence_view_lifecycle_test.mbt:30:5-30:68@fluxionlab/axiom FAILED: expected transaction failure but succeeded at: Attack Z
+Total tests: 4, passed: 2, failed: 2.
+--- js ---
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2042 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on SQLite") failed: src/computations/scoped_sequence_view_lifecycle_test.mbt:30:5-30:68@fluxionlab/axiom FAILED: expected transaction failure but succeeded at: Attack Z
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2049 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on PostgreSQL") failed: src/computations/scoped_sequence_view_lifecycle_test.mbt:30:5-30:68@fluxionlab/axiom FAILED: expected transaction failure but succeeded at: Attack Z
+Total tests: 4, passed: 2, failed: 2.
+
+=== [Restored Clean Code Verification] ===
+NATIVE_EXIT=0 JS_EXIT=0
+--- native ---
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2042 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2056 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2049 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2063 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on PostgreSQL") ok
+Total tests: 4, passed: 4, failed: 0.
+--- js ---
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2042 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2056 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2049 ("[Q04-C2-Q1] D-C17-01 ADV-C17-P1/P2/P3, same-tx initialize_all->propagate & Attack-Z regressions on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_d_c17_01_test.mbt:2063 ("[Q04-C2-Q1] D-C17-01 deterministic view-lifecycle reference-model sweeper (multi-scope + SAVEPOINT + multi-propagate + initialize_all) on PostgreSQL") ok
+Total tests: 4, passed: 4, failed: 0.
+
+SUMMARY: allCaught=true restoredOk=true

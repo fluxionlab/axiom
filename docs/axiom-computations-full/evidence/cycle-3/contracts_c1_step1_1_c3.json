@@ -1,0 +1,146 @@
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom-computations-full",
+  "contractFilter": "1",
+  "pkgArg": "src/computations",
+  "fuzzSeeds": 40,
+  "nativeSummary": {
+    "exitCode": 0,
+    "total": 30,
+    "passed": 30,
+    "failed": 0,
+    "elapsedMs": 1275.47,
+    "stderrTail": ""
+  },
+  "jsSummary": {
+    "exitCode": 0,
+    "total": 30,
+    "passed": 30,
+    "failed": 0,
+    "elapsedMs": 920.76,
+    "stderrTail": ""
+  },
+  "selectedCellCount": 7,
+  "passedCells": 3,
+  "failedCells": 4,
+  "q04ContractCellsPassing": 3,
+  "q04ContractCellsTotal": 18,
+  "unknownCount": 0,
+  "unknownTags": {},
+  "cells": [
+    {
+      "id": "Q04-C1-A1",
+      "contract": "1",
+      "status": "pass",
+      "nativeOk": 6,
+      "nativeFail": 0,
+      "jsOk": 6,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on SQLite",
+        "[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on SQLite",
+        "[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (SQLite)",
+        "[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (PostgreSQL)",
+        "[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on PostgreSQL",
+        "[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C1-A2",
+      "contract": "1",
+      "status": "pass",
+      "nativeOk": 6,
+      "nativeFail": 0,
+      "jsOk": 6,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on SQLite",
+        "[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on SQLite",
+        "[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (SQLite)",
+        "[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (PostgreSQL)",
+        "[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on PostgreSQL",
+        "[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C1-A3",
+      "contract": "1",
+      "status": "pass",
+      "nativeOk": 6,
+      "nativeFail": 0,
+      "jsOk": 6,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on SQLite",
+        "[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on SQLite",
+        "[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (SQLite)",
+        "[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on PostgreSQL",
+        "[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on PostgreSQL",
+        "[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (PostgreSQL)"
+      ]
+    },
+    {
+      "id": "Q04-C1-A4",
+      "contract": "1",
+      "status": "missing",
+      "nativeOk": 0,
+      "nativeFail": 0,
+      "jsOk": 0,
+      "jsFail": 0,
+      "tests": []
+    },
+    {
+      "id": "Q04-C1-T1",
+      "contract": "1",
+      "status": "missing",
+      "nativeOk": 0,
+      "nativeFail": 0,
+      "jsOk": 0,
+      "jsFail": 0,
+      "tests": []
+    },
+    {
+      "id": "Q04-C1-R1",
+      "contract": "1",
+      "status": "missing",
+      "nativeOk": 0,
+      "nativeFail": 0,
+      "jsOk": 0,
+      "jsFail": 0,
+      "tests": []
+    },
+    {
+      "id": "Q04-C1-D1",
+      "contract": "1",
+      "status": "missing",
+      "nativeOk": 0,
+      "nativeFail": 0,
+      "jsOk": 0,
+      "jsFail": 0,
+      "tests": []
+    }
+  ],
+  "gatesExit": 0,
+  "gatesSummary": {
+    "discoveredCount": 6,
+    "passedCount": 8,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "writeBoundary": {
+      "checked": true,
+      "baseRef": "origin/main",
+      "mergeBase": "40e6404cecb441959203af53261ecd43f10c4f9e",
+      "changedCount": 35,
+      "violations": [],
+      "elapsedMs": 37.87
+    },
+    "pgIsolation": {
+      "checked": true,
+      "endpoint": "127.0.0.1:55439/axiom_default",
+      "wtHash": "dec526a5",
+      "orphanDbsForWorktree": [],
+      "totalAxiomTestDbs": 0,
+      "elapsedMs": 37.53
+    }
+  },
+  "elapsedMs": 2369.11
+}

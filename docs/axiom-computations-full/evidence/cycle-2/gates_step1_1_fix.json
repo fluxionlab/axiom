@@ -1,0 +1,53 @@
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom-computations-full",
+  "discoveredCount": 6,
+  "discovered": [
+    "src",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/runtime",
+    "src/storage"
+  ],
+  "passedCount": 8,
+  "passed": [
+    "src",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/runtime",
+    "src/storage",
+    "git:write-boundary",
+    "pg:isolation"
+  ],
+  "failedCount": 0,
+  "failed": [],
+  "unknownCount": 0,
+  "unknown": [],
+  "perMemberMs": {
+    "src": 8.03,
+    "src/computations": 10.79,
+    "src/core": 5.16,
+    "src/driver": 4.06,
+    "src/runtime": 10.06,
+    "src/storage": 21.52
+  },
+  "medianPkgMs": 9.04,
+  "writeBoundary": {
+    "checked": true,
+    "baseRef": "origin/main",
+    "mergeBase": "40e6404cecb441959203af53261ecd43f10c4f9e",
+    "changedCount": 30,
+    "violations": [],
+    "elapsedMs": 34.55
+  },
+  "pgIsolation": {
+    "checked": true,
+    "endpoint": "127.0.0.1:55439/axiom_default",
+    "wtHash": "dec526a5",
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0,
+    "elapsedMs": 37.56
+  },
+  "elapsedMs": 132.31
+}

@@ -1,0 +1,8 @@
+=== Cycle 14 .mbti Cross-Target Parity Check ===
+CHANGED_MBTI_VS_ORIGIN_MAIN:
+src/computations/pkg.generated.mbti
+INFO_NATIVE_EXIT=0
+MBTI_NATIVE_DRIFT_EXIT=0
+INFO_JS_EXIT=0
+MBTI_JS_DRIFT_EXIT=0
+MBTI_CROSS_DIFF_EXIT=0

@@ -1,0 +1,24 @@
+=== CHECK NATIVE ===
+Finished. moon: ran 1 task, now up to date
+=== CHECK JS ===
+Finished. moon: ran 1 task, now up to date
+=== POST-FIX HOST BOUNDARY (native) ===
+./_build/native/debug/test/computations/computations.blackbox_test.exe scoped_sequence_host_boundary_test.mbt:0-6
+[fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3286 ("[Q04-C2-Q1] D-05 allowed host topologies end-to-end (ordinary/relation/Transform/concrete-merged/nested-pure-merged/top-pure-merged + Case X1 + SAVEPOINT + tx_id restart) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3304 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3318 ("[Q04-C2-Q1] D-05 deterministic allowed-host reference-model sweeper (Case X1 + SAVEPOINT + manual dual-path + tx_id restart) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3311 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3325 ("[Q04-C2-Q1] D-05 deterministic allowed-host reference-model sweeper (Case X1 + SAVEPOINT + manual dual-path + tx_id restart) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3293 ("[Q04-C2-Q1] D-05 allowed host topologies end-to-end (ordinary/relation/Transform/concrete-merged/nested-pure-merged/top-pure-merged + Case X1 + SAVEPOINT + tx_id restart) on PostgreSQL") ok
+Total tests: 6, passed: 6, failed: 0.
+POST_NATIVE_EXIT=0
+=== POST-FIX HOST BOUNDARY (js) ===
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js scoped_sequence_host_boundary_test.mbt:0-6
+[fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3286 ("[Q04-C2-Q1] D-05 allowed host topologies end-to-end (ordinary/relation/Transform/concrete-merged/nested-pure-merged/top-pure-merged + Case X1 + SAVEPOINT + tx_id restart) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3304 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3318 ("[Q04-C2-Q1] D-05 deterministic allowed-host reference-model sweeper (Case X1 + SAVEPOINT + manual dual-path + tx_id restart) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3311 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3293 ("[Q04-C2-Q1] D-05 allowed host topologies end-to-end (ordinary/relation/Transform/concrete-merged/nested-pure-merged/top-pure-merged + Case X1 + SAVEPOINT + tx_id restart) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3325 ("[Q04-C2-Q1] D-05 deterministic allowed-host reference-model sweeper (Case X1 + SAVEPOINT + manual dual-path + tx_id restart) on PostgreSQL") ok
+Total tests: 6, passed: 6, failed: 0.
+POST_JS_EXIT=0

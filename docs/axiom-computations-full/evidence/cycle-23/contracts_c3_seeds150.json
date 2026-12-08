@@ -1,0 +1,127 @@
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom-computations-full",
+  "contractFilter": "3",
+  "pkgArg": "src/computations",
+  "fuzzSeeds": 150,
+  "nativeSummary": {
+    "exitCode": 0,
+    "total": 99,
+    "passed": 99,
+    "failed": 0,
+    "elapsedMs": 178652.64,
+    "stderrTail": ""
+  },
+  "jsSummary": {
+    "exitCode": 0,
+    "total": 99,
+    "passed": 99,
+    "failed": 0,
+    "elapsedMs": 155203.91,
+    "stderrTail": ""
+  },
+  "selectedCellCount": 6,
+  "passedCells": 6,
+  "failedCells": 0,
+  "q04ContractCellsPassing": 18,
+  "q04ContractCellsTotal": 18,
+  "unknownCount": 0,
+  "unknownTags": {},
+  "cells": [
+    {
+      "id": "Q04-C3-F1",
+      "contract": "3",
+      "status": "pass",
+      "nativeOk": 1,
+      "nativeFail": 0,
+      "jsOk": 1,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)"
+      ]
+    },
+    {
+      "id": "Q04-C3-F2",
+      "contract": "3",
+      "status": "pass",
+      "nativeOk": 1,
+      "nativeFail": 0,
+      "jsOk": 1,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)"
+      ]
+    },
+    {
+      "id": "Q04-C3-F3",
+      "contract": "3",
+      "status": "pass",
+      "nativeOk": 1,
+      "nativeFail": 0,
+      "jsOk": 1,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C3-F3] computation_generative_fuzz bad-truth sensitivity qualification (incremental delta, stale average, Every/Any boundary, N-07 3VL Not-Null, Transform drop, trace)"
+      ]
+    },
+    {
+      "id": "Q04-C3-E1",
+      "contract": "3",
+      "status": "pass",
+      "nativeOk": 1,
+      "nativeFail": 0,
+      "jsOk": 1,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C3-E1] event_computation_generative_fuzz on SQLite (mulberry32, multi-node StateMachine name+counter + ScopedSequence + EventTrack Transform + rollback vs pure event-folding oracle)"
+      ]
+    },
+    {
+      "id": "Q04-C3-E2",
+      "contract": "3",
+      "status": "pass",
+      "nativeOk": 1,
+      "nativeFail": 0,
+      "jsOk": 1,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C3-E2] event_computation_generative_fuzz on PostgreSQL (mulberry32, multi-node StateMachine name+counter + ScopedSequence + EventTrack Transform + rollback vs pure event-folding oracle)"
+      ]
+    },
+    {
+      "id": "Q04-C3-E3",
+      "contract": "3",
+      "status": "pass",
+      "nativeOk": 1,
+      "nativeFail": 0,
+      "jsOk": 1,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C3-E3] event_computation_generative_fuzz bad-truth sensitivity qualification (missing transition, stale counter state, duplicate event-dep fire, sequence collision, match_exp burn, chained count)"
+      ]
+    }
+  ],
+  "gatesExit": 0,
+  "gatesSummary": {
+    "discoveredCount": 8,
+    "passedCount": 10,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "writeBoundary": {
+      "checked": true,
+      "baseRef": "origin/main",
+      "mergeBase": "f70192e4b7ef476f03080d64657f1490aa0d4cf9",
+      "changedCount": 173,
+      "violations": [],
+      "elapsedMs": 45.25
+    },
+    "pgIsolation": {
+      "checked": true,
+      "endpoint": "127.0.0.1:55439/axiom_default",
+      "wtHash": "dec526a5",
+      "orphanDbsForWorktree": [],
+      "totalAxiomTestDbs": 0,
+      "elapsedMs": 40.46
+    }
+  },
+  "elapsedMs": 334150.16
+}

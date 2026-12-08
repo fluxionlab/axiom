@@ -1,0 +1,20 @@
+=== Post-Fix Verification (native) ===
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:2881 ("[Q04-C1-A4] M-01 Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback) on SQLite") ok
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:3864 ("[Q04-C1-A4] D-C8-01 & N-04(1) intermediate FilteredEntity multi-hop and relation-plus-JSON leaf path on SQLite") ok
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:3881 ("[Q04-C1-A4] N-04(2) local JSON dot-path monitoring and SQLite full/incremental parity across all bindings") ok
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:3898 ("[Q04-C1-A4] D-C8-02 unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on SQLite") ok
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:3888 ("[Q04-C1-A4] N-04(2) local JSON dot-path monitoring and PostgreSQL full/incremental parity across all bindings") ok
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:3871 ("[Q04-C1-A4] D-C8-01 & N-04(1) intermediate FilteredEntity multi-hop and relation-plus-JSON leaf path on PostgreSQL") ok
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:3908 ("[Q04-C1-A4] D-C8-02 unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:2895 ("[Q04-C1-A4] M-01 Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback) on PostgreSQL") ok
+Total tests: 8, passed: 8, failed: 0.
+=== Post-Fix Verification (js) ===
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:2881 ("[Q04-C1-A4] M-01 Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback) on SQLite") ok
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:3864 ("[Q04-C1-A4] D-C8-01 & N-04(1) intermediate FilteredEntity multi-hop and relation-plus-JSON leaf path on SQLite") ok
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:3881 ("[Q04-C1-A4] N-04(2) local JSON dot-path monitoring and SQLite full/incremental parity across all bindings") ok
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:3898 ("[Q04-C1-A4] D-C8-02 unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on SQLite") ok
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:3888 ("[Q04-C1-A4] N-04(2) local JSON dot-path monitoring and PostgreSQL full/incremental parity across all bindings") ok
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:3871 ("[Q04-C1-A4] D-C8-01 & N-04(1) intermediate FilteredEntity multi-hop and relation-plus-JSON leaf path on PostgreSQL") ok
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:3908 ("[Q04-C1-A4] D-C8-02 unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/agg_differential_oracle_test.mbt:2895 ("[Q04-C1-A4] M-01 Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback) on PostgreSQL") ok
+Total tests: 8, passed: 8, failed: 0.

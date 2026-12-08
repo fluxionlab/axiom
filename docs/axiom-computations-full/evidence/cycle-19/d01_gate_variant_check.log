@@ -1,0 +1,29 @@
+# Cycle 19 D-01 Structural Gate Variant Qualification Log
+Generated: 2026-12-08T14:57:38.530Z
+
+=== [0] Clean fixed tree baseline ===
+EXIT=0 passedCount=10 failedCount=0
+
+=== [V1-CountHandle-runtime-mutated-flat-Map] ===
+EXIT=1 d01Violations=1
+  - D01_HANDLE_RUNTIME_MUTATED_CONTAINER: src/computations/count.mbt accesses handle map/set field CountHandle.scratch_memo outside strict read-only lookup (potential runtime mutation/aliasing in violation of D-01)
+
+=== [V2-RealTimeHandle-mutable-substruct] ===
+EXIT=1 d01Violations=1
+  - D01_HANDLE_MUTABLE_SUBSTRUCT: src/computations/real_time.mbt:12 handle RealTimeHandle.tick_cache transitively holds mutable struct field UnlistedTickCache.last_seen in violation of D-01
+
+=== [V3-AverageHandle-Ref-field] ===
+EXIT=1 d01Violations=1
+  - D01_HANDLE_REF_FIELD: src/computations/average.mbt:16 handle AverageHandle.tx_memo holds Ref[...] in violation of D-01
+
+=== [V4-TransformHandle-wrapper-struct-hiding-Map] ===
+EXIT=1 d01Violations=1
+  - D01_HANDLE_NESTED_MUTABLE_CONTAINER: src/computations/transform.mbt:11 handle TransformHandle.box_cache transitively wraps mutable map/set container UnlistedCacheBox.entries (Map[String, String]) in violation of D-01
+
+=== [V5-ScopedSequenceHandle-array-alias-mutation] ===
+EXIT=1 d01Violations=1
+  - D01_HANDLE_RUNTIME_MUTATED_CONTAINER: src/computations/scoped_sequence.mbt mutates handle array field ScopedSequenceHandle.view_delete_sources via local alias/destructuring in violation of D-01
+
+=== [Final] Restored clean tree check ===
+EXIT=0 passedCount=10 failedCount=0
+SUMMARY: allVariantsCaught=true restoredOk=true

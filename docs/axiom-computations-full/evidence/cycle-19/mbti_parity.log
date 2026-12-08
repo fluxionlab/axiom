@@ -1,0 +1,13 @@
+# Cycle 19 Cross-Target .mbti Parity & Diff vs origin/main
+Generated: 2026-12-08T15:01:10Z
+Finished. moon: ran 125 tasks, now up to date
+FMT_CHECK_EXIT=0
+Finished. moon: no work to do
+INFO_NATIVE_EXIT=0
+MBTI_NATIVE_DRIFT=0
+Finished. moon: ran 8 tasks, now up to date
+INFO_JS_EXIT=0
+MBTI_JS_DRIFT=0
+MBTI_CROSS_DIFF_EXIT=0
+--- .mbti files changed vs origin/main ---
+src/computations/pkg.generated.mbti

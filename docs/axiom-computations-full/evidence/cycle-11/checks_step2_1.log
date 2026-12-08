@@ -1,0 +1,24 @@
+=== 1. moon info & fmt (ALL packages) ===
+Finished. moon: ran 11 tasks, now up to date
+Finished. moon: ran 119 tasks, now up to date
+Finished. moon: ran 119 tasks, now up to date
+FMT_CHECK_EXIT=0
+=== 2. cross-target .mbti parity (native vs js, ALL packages) ===
+Finished. moon: ran 2 tasks, now up to date
+MBTI_NATIVE_DIFF_EXIT=0
+Finished. moon: ran 11 tasks, now up to date
+MBTI_JS_DIFF_EXIT=0
+Changed .mbti files relative to origin/main:
+src/computations/pkg.generated.mbti
+
+=== 3. moon check --deny-warn (ALL packages, native & js) ===
+Finished. moon: ran 13 tasks, now up to date
+CHECK_NATIVE_EXIT=0
+Finished. moon: ran 13 tasks, now up to date
+CHECK_JS_EXIT=0
+
+=== 4. Root vertical_spine_e2e_test.mbt & merged_and_downstream_freeze_test.mbt (native & js) ===
+Total tests: 15, passed: 15, failed: 0.
+ROOT_NATIVE_EXIT=0
+Total tests: 15, passed: 15, failed: 0.
+ROOT_JS_EXIT=0

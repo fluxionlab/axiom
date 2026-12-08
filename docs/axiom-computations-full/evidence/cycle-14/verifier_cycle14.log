@@ -1,0 +1,308 @@
+================================================================================
+Cycle 14 Independent Verifier Log (M-02 Pending Review / Step 2.2)
+Verified Commit: cf43c57 (Code Commit: 9c8fc3a, Origin/Main: f70192e)
+================================================================================
+
+=== SECTION 1: Clean-Clone Verification (Gates, Contract 1, Contract 2, MBTI, Full CI) ===
+=== START 2026-12-08T12:06:46Z CLONE_DIR=/tmp/axiom-verify-c14-43233 ===
+HEAD=cf43c57 ORIGIN_MAIN=f70192e
+--- STEP 1: ensure-deps ---
+ENSURE_DEPS_EXIT=0
+--- STEP 2: check_q04_gates.mjs ---
+GATES_EXIT=0
+  "passedCount": 10,
+  "passed": [
+  "failedCount": 0,
+  "failed": [],
+  "unknownCount": 0,
+  "medianPkgMs": 9.23,
+    "violations": [],
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0,
+--- STEP 3: check_q04_contracts.mjs --contract 1 ---
+C1_EXIT=0
+    "passed": 83,
+    "failed": 0,
+    "passed": 83,
+    "failed": 0,
+  "passedCells": 7,
+  "failedCells": 0,
+  "q04ContractCellsPassing": 12,
+  "unknownCount": 0,
+    "passedCount": 10,
+    "failedCount": 0,
+    "unknownCount": 0,
+      "violations": [],
+      "orphanDbsForWorktree": [],
+      "totalAxiomTestDbs": 0,
+--- STEP 4: check_q04_contracts.mjs --contract 2 ---
+C2_EXIT=0
+    "passed": 83,
+    "failed": 0,
+    "passed": 83,
+    "failed": 0,
+  "passedCells": 5,
+  "failedCells": 0,
+  "q04ContractCellsPassing": 12,
+  "unknownCount": 0,
+    "passedCount": 10,
+    "failedCount": 0,
+    "unknownCount": 0,
+      "violations": [],
+      "orphanDbsForWorktree": [],
+      "totalAxiomTestDbs": 0,
+--- STEP 5: mbti cross-target parity ---
+INFO_NAT_EXIT=0 MBTI_NAT_DRIFT=0 INFO_JS_EXIT=0 MBTI_JS_DRIFT=0 MBTI_CROSS_DIFF=0 CHANGED_MBTI=[src/computations/pkg.generated.mbti]
+--- STEP 6: full bash scripts/ci.sh ---
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Total tests: 10, passed: 10, failed: 0.
+Total tests: 222, passed: 222, failed: 0.
+Total tests: 222, passed: 222, failed: 0.
+==> All axiom CI gates passed.
+CI_EXIT=0
+--- STEP 7: post-CI check_q04_gates.mjs (verify zero orphan DBs) ---
+GATES_POST_EXIT=0
+  "passedCount": 10,
+  "passed": [
+  "failedCount": 0,
+  "failed": [],
+  "unknownCount": 0,
+  "medianPkgMs": 9.11,
+    "violations": [],
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0,
+=== DONE 2026-12-08T12:09:22Z CLONE_DIR=/tmp/axiom-verify-c14-43233 ===
+
+=== SECTION 1B: Post-CI Gates JSON ===
+{
+  "repoRoot": "/private/tmp/axiom-verify-c14-43233",
+  "discoveredCount": 8,
+  "discovered": [
+    "src",
+    "src/activity",
+    "src/async_computations",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/runtime",
+    "src/storage"
+  ],
+  "passedCount": 10,
+  "passed": [
+    "src",
+    "src/activity",
+    "src/async_computations",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/runtime",
+    "src/storage",
+    "git:write-boundary",
+    "pg:isolation"
+  ],
+  "failedCount": 0,
+  "failed": [],
+  "unknownCount": 0,
+  "unknown": [],
+  "perMemberMs": {
+    "src": 8.99,
+    "src/activity": 13.47,
+    "src/async_computations": 7.98,
+    "src/computations": 37.81,
+    "src/core": 5.42,
+    "src/driver": 4.34,
+    "src/runtime": 9.22,
+    "src/storage": 19.48
+  },
+  "medianPkgMs": 9.11,
+  "writeBoundary": {
+    "checked": true,
+    "baseRef": "origin/main",
+    "mergeBase": "f70192e4b7ef476f03080d64657f1490aa0d4cf9",
+    "changedCount": 112,
+    "violations": [],
+    "elapsedMs": 49.03
+  },
+  "pgIsolation": {
+    "checked": true,
+    "endpoint": "127.0.0.1:55439/axiom_default",
+    "wtHash": "46abe461",
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0,
+    "elapsedMs": 40.56
+  },
+  "elapsedMs": 197.08
+}
+
+=== SECTION 2: Independent Adversarial Probes Round 1 (ADV-C14-P1a, P1b, P1c, P2a, P2b, P2c, P3, P4) ===
+--- Round 1 (Run 1: P1a, P2b, P2c passed; P2a & P3 reproduced failures) ---
+=== NATIVE ===
+./_build/native/debug/test/computations/computations.blackbox_test.exe adv_c14_verifier_probe_test.mbt:0-12
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:765 ("ADV-C14-P1a FilteredEntity StateMachine on SQLite") ok
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:779 ("ADV-C14-P1b Relation trigger target.id match + Delete + recreate ID on SQLite") failed: fluxionlab/axiom/core.SchemaError.UnknownReference
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:793 ("ADV-C14-P2a FilteredEntity ScopedSequence + delete/recreate same ID manual on SQLite") failed: src/computations/adv_c14_verifier_probe_test.mbt:450:3-450:41@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:807 ("ADV-C14-P2b Float ScopedSequence + JoinTable 2-hop RefScope + JSON ScalarScope on SQLite") ok
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:821 ("ADV-C14-P2c MergedEntity ScopedSequence + setup initialize_all batch seed on SQLite") ok
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:835 ("ADV-C14-P3 Custom EventBased use_last_value=false clamp on SQLite") failed: src/computations/adv_c14_verifier_probe_test.mbt:759:3-759:39@fluxionlab/axiom FAILED: `Some(Int(77)) != None`
+diff:
+-Some(Int(77)) +None
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:786 ("ADV-C14-P1b Relation trigger target.id match + Delete + recreate ID on PG") failed: fluxionlab/axiom/core.SchemaError.UnknownReference
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:842 ("ADV-C14-P3 Custom EventBased use_last_value=false clamp on PG") failed: src/computations/adv_c14_verifier_probe_test.mbt:759:3-759:39@fluxionlab/axiom FAILED: `Some(Int(77)) != None`
+diff:
+-Some(Int(77)) +None
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:772 ("ADV-C14-P1a FilteredEntity StateMachine on PG") ok
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:828 ("ADV-C14-P2c MergedEntity ScopedSequence + setup initialize_all batch seed on PG") ok
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:814 ("ADV-C14-P2b Float ScopedSequence + JoinTable 2-hop RefScope + JSON ScalarScope on PG") ok
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:800 ("ADV-C14-P2a FilteredEntity ScopedSequence + delete/recreate same ID manual on PG") failed: src/computations/adv_c14_verifier_probe_test.mbt:450:3-450:41@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 12, passed: 6, failed: 6.
+NATIVE_EXIT=2
+=== JS ===
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js adv_c14_verifier_probe_test.mbt:0-12
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:765 ("ADV-C14-P1a FilteredEntity StateMachine on SQLite") ok
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:779 ("ADV-C14-P1b Relation trigger target.id match + Delete + recreate ID on SQLite") failed: fluxionlab/axiom/core.SchemaError.UnknownReference
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:793 ("ADV-C14-P2a FilteredEntity ScopedSequence + delete/recreate same ID manual on SQLite") failed: src/computations/adv_c14_verifier_probe_test.mbt:450:3-450:41@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:807 ("ADV-C14-P2b Float ScopedSequence + JoinTable 2-hop RefScope + JSON ScalarScope on SQLite") ok
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:821 ("ADV-C14-P2c MergedEntity ScopedSequence + setup initialize_all batch seed on SQLite") ok
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:835 ("ADV-C14-P3 Custom EventBased use_last_value=false clamp on SQLite") failed: src/computations/adv_c14_verifier_probe_test.mbt:759:3-759:39@fluxionlab/axiom FAILED: `Some(Int(77)) != None`
+diff:
+-Some(Int(77)) +None
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:786 ("ADV-C14-P1b Relation trigger target.id match + Delete + recreate ID on PG") failed: fluxionlab/axiom/core.SchemaError.UnknownReference
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:842 ("ADV-C14-P3 Custom EventBased use_last_value=false clamp on PG") failed: src/computations/adv_c14_verifier_probe_test.mbt:759:3-759:39@fluxionlab/axiom FAILED: `Some(Int(77)) != None`
+diff:
+-Some(Int(77)) +None
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:772 ("ADV-C14-P1a FilteredEntity StateMachine on PG") ok
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:800 ("ADV-C14-P2a FilteredEntity ScopedSequence + delete/recreate same ID manual on PG") failed: src/computations/adv_c14_verifier_probe_test.mbt:450:3-450:41@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:814 ("ADV-C14-P2b Float ScopedSequence + JoinTable 2-hop RefScope + JSON ScalarScope on PG") ok
+[fluxionlab/axiom] test computations/adv_c14_verifier_probe_test.mbt:828 ("ADV-C14-P2c MergedEntity ScopedSequence + setup initialize_all batch seed on PG") ok
+Total tests: 12, passed: 6, failed: 6.
+JS_EXIT=2
+
+--- Round 1 (Run 2: P1a, P1c, P4 passed; P1b, P2a, P3 reproduced failures on SQLite & PG x native & js) ---
+(Captured in step 112: P1a SQLite/PG ok, P1c SQLite/PG ok, P4 SQLite/PG ok; P1b SQLite/PG FAILED 'Some(Text("empty")) != Some(Text("linked"))' on native & js; P2a SQLite/PG FAILED 'false is not true' on native & js; P3 SQLite/PG FAILED 'Some(Int(77)) != None' on native & js)
+
+=== SECTION 3: Independent Adversarial Probes Round 2 (ADV-C14-P2d, P2e, P5a, P5b, P5c) ===
+=== ROUND2 NATIVE ===
+./_build/native/debug/test/computations/computations.blackbox_test.exe adv_c14_round2_probe_test.mbt:0-10
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:598 ("ADV-C14-P2d Relation ScopedSequence initialize_from Entity + 3VL Not(Eq) on SQLite") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:612 ("ADV-C14-P2e FilteredEntity ScopedSequence tamper outside view without ID reuse on SQLite") failed: src/computations/adv_c14_round2_probe_test.mbt:203:3-203:31@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:626 ("ADV-C14-P5a FilteredRelation over InlineFK trigger + multi-host ambiguity rollback on SQLite") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:640 ("ADV-C14-P5b ScalarScope all scalar types (Id/Timestamp/Bytes/Float -0.0) on SQLite") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:654 ("ADV-C14-P5c FilteredRelation Property StateMachine on SQLite") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:647 ("ADV-C14-P5b ScalarScope all scalar types (Id/Timestamp/Bytes/Float -0.0) on PG") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:605 ("ADV-C14-P2d Relation ScopedSequence initialize_from Entity + 3VL Not(Eq) on PG") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:633 ("ADV-C14-P5a FilteredRelation over InlineFK trigger + multi-host ambiguity rollback on PG") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:661 ("ADV-C14-P5c FilteredRelation Property StateMachine on PG") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:619 ("ADV-C14-P2e FilteredEntity ScopedSequence tamper outside view without ID reuse on PG") failed: src/computations/adv_c14_round2_probe_test.mbt:203:3-203:31@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 10, passed: 8, failed: 2.
+NATIVE_EXIT=2
+=== ROUND2 JS ===
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js adv_c14_round2_probe_test.mbt:0-10
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:598 ("ADV-C14-P2d Relation ScopedSequence initialize_from Entity + 3VL Not(Eq) on SQLite") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:612 ("ADV-C14-P2e FilteredEntity ScopedSequence tamper outside view without ID reuse on SQLite") failed: src/computations/adv_c14_round2_probe_test.mbt:203:3-203:31@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:626 ("ADV-C14-P5a FilteredRelation over InlineFK trigger + multi-host ambiguity rollback on SQLite") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:640 ("ADV-C14-P5b ScalarScope all scalar types (Id/Timestamp/Bytes/Float -0.0) on SQLite") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:654 ("ADV-C14-P5c FilteredRelation Property StateMachine on SQLite") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:647 ("ADV-C14-P5b ScalarScope all scalar types (Id/Timestamp/Bytes/Float -0.0) on PG") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:633 ("ADV-C14-P5a FilteredRelation over InlineFK trigger + multi-host ambiguity rollback on PG") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:619 ("ADV-C14-P2e FilteredEntity ScopedSequence tamper outside view without ID reuse on PG") failed: src/computations/adv_c14_round2_probe_test.mbt:203:3-203:31@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:661 ("ADV-C14-P5c FilteredRelation Property StateMachine on PG") ok
+[fluxionlab/axiom] test computations/adv_c14_round2_probe_test.mbt:605 ("ADV-C14-P2d Relation ScopedSequence initialize_from Entity + 3VL Not(Eq) on PG") ok
+Total tests: 10, passed: 8, failed: 2.
+JS_EXIT=2
+
+=== SECTION 4: Independent Production Bad-Truth Sensitivity Probes (ADV-BT-C14-A & B) ===
+=== ADV-BT-C14-A: Break initialize_from per-scope isolation ===
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1246 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite") failed: src/computations/scoped_sequence_contract_test.mbt:416:3-416:75@fluxionlab/axiom FAILED: `Some(Int(36)) != Some(Int(10))`
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1907 ("[Q04-C2-Q2] Custom EventBased (4 scopes, overlapping event_deps dedup, fail-fast, rollback) & 12/12 strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2551 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1253 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:416:3-416:75@fluxionlab/axiom FAILED: `Some(Int(36)) != Some(Int(10))`
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2558 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1914 ("[Q04-C2-Q2] ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:2192:5-2192:49@fluxionlab/axiom FAILED: `[255, 260, 265, 270] != [100, 105, 110, 115]`
+Total tests: 6, passed: 3, failed: 3.
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1246 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite") failed: src/computations/scoped_sequence_contract_test.mbt:416:3-416:75@fluxionlab/axiom FAILED: `Some(Int(36)) != Some(Int(10))`
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1907 ("[Q04-C2-Q2] Custom EventBased (4 scopes, overlapping event_deps dedup, fail-fast, rollback) & 12/12 strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2551 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1253 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:416:3-416:75@fluxionlab/axiom FAILED: `Some(Int(36)) != Some(Int(10))`
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1914 ("[Q04-C2-Q2] ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:2192:5-2192:49@fluxionlab/axiom FAILED: `[255, 260, 265, 270] != [100, 105, 110, 115]`
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2558 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on PostgreSQL") ok
+Total tests: 6, passed: 3, failed: 3.
+ADV-BT-C14-A: native_exit=2 js_exit=2
+=== ADV-BT-C14-B: Break Entity/Relation StateMachine compute_full idempotency ===
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1374 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2073 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on SQLite") failed: src/computations/state_machine_contract_test.mbt:1883:3-1883:60@fluxionlab/axiom FAILED: `2 != 1`
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2392 ("[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on SQLite") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2080 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on PostgreSQL") failed: src/computations/state_machine_contract_test.mbt:1883:3-1883:60@fluxionlab/axiom FAILED: `2 != 1`
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2399 ("[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1381 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on PostgreSQL") ok
+Total tests: 6, passed: 4, failed: 2.
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1374 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2073 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on SQLite") failed: src/computations/state_machine_contract_test.mbt:1883:3-1883:60@fluxionlab/axiom FAILED: `2 != 1`
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2392 ("[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on SQLite") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2080 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on PostgreSQL") failed: src/computations/state_machine_contract_test.mbt:1883:3-1883:60@fluxionlab/axiom FAILED: `2 != 1`
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1381 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2399 ("[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on PostgreSQL") ok
+Total tests: 6, passed: 4, failed: 2.
+ADV-BT-C14-B: native_exit=2 js_exit=2
+=== RESTORE VERIFY ===
+
+=== SECTION 5: Post-Cleanup Workspace Gates & Zero-Orphan-DB Check ===
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom-computations-full",
+  "discoveredCount": 8,
+  "discovered": [
+    "src",
+    "src/activity",
+    "src/async_computations",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/runtime",
+    "src/storage"
+  ],
+  "passedCount": 10,
+  "passed": [
+    "src",
+    "src/activity",
+    "src/async_computations",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/runtime",
+    "src/storage",
+    "git:write-boundary",
+    "pg:isolation"
+  ],
+  "failedCount": 0,
+  "failed": [],
+  "unknownCount": 0,
+  "unknown": [],
+  "perMemberMs": {
+    "src": 8.7,
+    "src/activity": 13.66,
+    "src/async_computations": 7.64,
+    "src/computations": 36.29,
+    "src/core": 4.97,
+    "src/driver": 4.39,
+    "src/runtime": 9.6,
+    "src/storage": 18.98
+  },
+  "medianPkgMs": 9.15,
+  "writeBoundary": {
+    "checked": true,
+    "baseRef": "origin/main",
+    "mergeBase": "f70192e4b7ef476f03080d64657f1490aa0d4cf9",
+    "changedCount": 112,
+    "violations": [],
+    "elapsedMs": 43.4
+  },
+  "pgIsolation": {
+    "checked": true,
+    "endpoint": "127.0.0.1:55439/axiom_default",
+    "wtHash": "dec526a5",
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0,
+    "elapsedMs": 44.05
+  },
+  "elapsedMs": 192.46
+}
+CLEANUP_GATES_EXIT=

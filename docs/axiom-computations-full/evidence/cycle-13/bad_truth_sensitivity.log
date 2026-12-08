@@ -1,0 +1,174 @@
+=== Cycle 13 Targeted Production Bad-Truth Probes (2026-12-08T09:06:14Z) ===
+--- Probe BT-C13-1: Revert qualified PropertyDep RootSubMode::LifecycleKeys -> HostLocalOnly ---
+./_build/native/debug/test/computations/computations.blackbox_test.exe realtime_dict_custom_contract_test.mbt:0-12
+./_build/native/debug/test/computations/computations.whitebox_test.exe deps_common_wbtest.mbt:0-1
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:593 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1682 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2157 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3134 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:2898:3-2901:4@fluxionlab/axiom FAILED: `Some(Text("0:NONE")) != Some(Text("1:Bob"))`
+diff:
+Some(Text(-"0:NONE" +"1:Bob"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4099 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:3629:3-3632:4@fluxionlab/axiom FAILED: `Some(Text("|")) != Some(Text("O1|S1"))`
+diff:
+Some(Text(-"|" +"O1|S1"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4113 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:4054:3-4057:4@fluxionlab/axiom FAILED: `Some(Text("O1;;O1;")) != Some(Text("O1;VIP;O1;Bob"))`
+diff:
+Some(Text(-"O1;;O1;" +"O1;VIP;O1;Bob"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:600 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2164 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1689 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4120 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:4054:3-4057:4@fluxionlab/axiom FAILED: `Some(Text("O1;;O1;")) != Some(Text("O1;VIP;O1;Bob"))`
+diff:
+Some(Text(-"O1;;O1;" +"O1;VIP;O1;Bob"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3141 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:2898:3-2901:4@fluxionlab/axiom FAILED: `Some(Text("0:NONE")) != Some(Text("1:Bob"))`
+diff:
+Some(Text(-"0:NONE" +"1:Bob"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4106 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:3629:3-3632:4@fluxionlab/axiom FAILED: `Some(Text("|")) != Some(Text("O1|S1"))`
+diff:
+Some(Text(-"|" +"O1|S1"))
+[fluxionlab/axiom] test computations/deps_common_wbtest.mbt:67 ("[Q04-C1-D1] D-C12-01 subscription-relevance symmetry across DataDepSpec & attribute_query matrix") failed: src/computations/deps_common_wbtest.mbt:668:9-682:10@fluxionlab/axiom FAILED: Invariant #3 symmetry violation in [Global PropertyDep JoinTable source.code]: event (SymOrdItem, kind=Create, changed=[]) classified non-Irrelevant but Scheduler keys [SymOrdItem,entity:SymOrdItem,relation:SymOrdItem,SymOrdItem.id,property:SymOrdItem.id,SymOrdItem.source_id,property:SymOrdItem.source_id,SymOrdItem.target_id,property:SymOrdItem.target_id] do NOT intersect subscribed [SymOrd.id,SymOrd.code]
+Total tests: 13, passed: 6, failed: 7.
+BT_C13_1_NATIVE_EXIT=2
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js realtime_dict_custom_contract_test.mbt:0-12
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.whitebox_test.js deps_common_wbtest.mbt:0-1
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:593 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1682 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2157 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3134 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:2898:3-2901:4@fluxionlab/axiom FAILED: `Some(Text("0:NONE")) != Some(Text("1:Bob"))`
+diff:
+Some(Text(-"0:NONE" +"1:Bob"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4099 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:3629:3-3632:4@fluxionlab/axiom FAILED: `Some(Text("|")) != Some(Text("O1|S1"))`
+diff:
+Some(Text(-"|" +"O1|S1"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4113 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:4054:3-4057:4@fluxionlab/axiom FAILED: `Some(Text("O1;;O1;")) != Some(Text("O1;VIP;O1;Bob"))`
+diff:
+Some(Text(-"O1;;O1;" +"O1;VIP;O1;Bob"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4106 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:3629:3-3632:4@fluxionlab/axiom FAILED: `Some(Text("|")) != Some(Text("O1|S1"))`
+diff:
+Some(Text(-"|" +"O1|S1"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4120 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:4054:3-4057:4@fluxionlab/axiom FAILED: `Some(Text("O1;;O1;")) != Some(Text("O1;VIP;O1;Bob"))`
+diff:
+Some(Text(-"O1;;O1;" +"O1;VIP;O1;Bob"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3141 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:2898:3-2901:4@fluxionlab/axiom FAILED: `Some(Text("0:NONE")) != Some(Text("1:Bob"))`
+diff:
+Some(Text(-"0:NONE" +"1:Bob"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:600 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1689 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2164 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/deps_common_wbtest.mbt:67 ("[Q04-C1-D1] D-C12-01 subscription-relevance symmetry across DataDepSpec & attribute_query matrix") failed: src/computations/deps_common_wbtest.mbt:668:9-682:10@fluxionlab/axiom FAILED: Invariant #3 symmetry violation in [Global PropertyDep JoinTable source.code]: event (SymOrdItem, kind=Create, changed=[]) classified non-Irrelevant but Scheduler keys [SymOrdItem,entity:SymOrdItem,relation:SymOrdItem,SymOrdItem.id,property:SymOrdItem.id,SymOrdItem.source_id,property:SymOrdItem.source_id,SymOrdItem.target_id,property:SymOrdItem.target_id] do NOT intersect subscribed [SymOrd.id,SymOrd.code]
+Total tests: 13, passed: 6, failed: 7.
+BT_C13_1_JS_EXIT=2
+--- Probe BT-C13-2: Weaken qualified PropertyDep RootSubMode::LifecycleKeys -> FullRecord (spurious cycle) ---
+./_build/native/debug/test/computations/computations.blackbox_test.exe realtime_dict_custom_contract_test.mbt:0-12
+./_build/native/debug/test/computations/computations.whitebox_test.exe deps_common_wbtest.mbt:0-1
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:593 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1682 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2157 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3134 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4099 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4113 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on SQLite") failed: fluxionlab/axiom/runtime.RuntimeError.CyclicComputationDependency
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4120 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.CyclicComputationDependency
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1689 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:600 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2164 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4106 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3141 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/deps_common_wbtest.mbt:67 ("[Q04-C1-D1] D-C12-01 subscription-relevance symmetry across DataDepSpec & attribute_query matrix") failed: src/computations/deps_common_wbtest.mbt:623:11-631:12@fluxionlab/axiom FAILED: Invariant #2 violation in [Global PropertyDep JoinTable source.code]: subscribed contains bare record key 'SymOrdItem' (causes spurious cycle with sibling derived properties); subscribed=[SymOrdItem,SymOrd.id,SymOrd.code]
+Total tests: 13, passed: 10, failed: 3.
+BT_C13_2_NATIVE_EXIT=2
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js realtime_dict_custom_contract_test.mbt:0-12
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.whitebox_test.js deps_common_wbtest.mbt:0-1
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:593 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1682 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2157 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3134 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4099 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4113 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on SQLite") failed: fluxionlab/axiom/runtime.RuntimeError.CyclicComputationDependency
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4120 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.CyclicComputationDependency
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4106 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:600 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1689 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2164 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3141 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/deps_common_wbtest.mbt:67 ("[Q04-C1-D1] D-C12-01 subscription-relevance symmetry across DataDepSpec & attribute_query matrix") failed: src/computations/deps_common_wbtest.mbt:623:11-631:12@fluxionlab/axiom FAILED: Invariant #2 violation in [Global PropertyDep JoinTable source.code]: subscribed contains bare record key 'SymOrdItem' (causes spurious cycle with sibling derived properties); subscribed=[SymOrdItem,SymOrd.id,SymOrd.code]
+Total tests: 13, passed: 10, failed: 3.
+BT_C13_2_JS_EXIT=2
+--- Probe BT-C13-3: Omit relation .source_id/.target_id in add_record_lifecycle_keys ---
+./_build/native/debug/test/computations/computations.blackbox_test.exe realtime_dict_custom_contract_test.mbt:0-12
+./_build/native/debug/test/computations/computations.whitebox_test.exe deps_common_wbtest.mbt:0-1
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:593 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1682 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2157 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3134 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4099 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:3629:3-3632:4@fluxionlab/axiom FAILED: `Some(Text("|")) != Some(Text("O1|S1"))`
+diff:
+Some(Text(-"|" +"O1|S1"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4113 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4120 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:600 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2164 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4106 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:3629:3-3632:4@fluxionlab/axiom FAILED: `Some(Text("|")) != Some(Text("O1|S1"))`
+diff:
+Some(Text(-"|" +"O1|S1"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1689 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3141 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/deps_common_wbtest.mbt:67 ("[Q04-C1-D1] D-C12-01 subscription-relevance symmetry across DataDepSpec & attribute_query matrix") failed: src/computations/deps_common_wbtest.mbt:668:9-682:10@fluxionlab/axiom FAILED: Invariant #3 symmetry violation in [Global PropertyDep JoinTable source.code]: event (SymOrdItem, kind=Create, changed=[]) classified non-Irrelevant but Scheduler keys [SymOrdItem,entity:SymOrdItem,relation:SymOrdItem,SymOrdItem.id,property:SymOrdItem.id,SymOrdItem.source_id,property:SymOrdItem.source_id,SymOrdItem.target_id,property:SymOrdItem.target_id] do NOT intersect subscribed [SymOrd.id,SymOrd.code]
+Total tests: 13, passed: 10, failed: 3.
+BT_C13_3_NATIVE_EXIT=2
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js realtime_dict_custom_contract_test.mbt:0-12
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.whitebox_test.js deps_common_wbtest.mbt:0-1
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:593 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1682 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2157 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3134 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4099 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:3629:3-3632:4@fluxionlab/axiom FAILED: `Some(Text("|")) != Some(Text("O1|S1"))`
+diff:
+Some(Text(-"|" +"O1|S1"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4113 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4106 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:3629:3-3632:4@fluxionlab/axiom FAILED: `Some(Text("|")) != Some(Text("O1|S1"))`
+diff:
+Some(Text(-"|" +"O1|S1"))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4120 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:600 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1689 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2164 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3141 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/deps_common_wbtest.mbt:67 ("[Q04-C1-D1] D-C12-01 subscription-relevance symmetry across DataDepSpec & attribute_query matrix") failed: src/computations/deps_common_wbtest.mbt:668:9-682:10@fluxionlab/axiom FAILED: Invariant #3 symmetry violation in [Global PropertyDep JoinTable source.code]: event (SymOrdItem, kind=Create, changed=[]) classified non-Irrelevant but Scheduler keys [SymOrdItem,entity:SymOrdItem,relation:SymOrdItem,SymOrdItem.id,property:SymOrdItem.id,SymOrdItem.source_id,property:SymOrdItem.source_id,SymOrdItem.target_id,property:SymOrdItem.target_id] do NOT intersect subscribed [SymOrd.id,SymOrd.code]
+Total tests: 13, passed: 10, failed: 3.
+BT_C13_3_JS_EXIT=2
+--- Restore clean deps_common.mbt & verify ---
+RESTORE_VERIFIED=OK
+./_build/native/debug/test/computations/computations.blackbox_test.exe realtime_dict_custom_contract_test.mbt:0-12
+./_build/native/debug/test/computations/computations.whitebox_test.exe deps_common_wbtest.mbt:0-1
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:593 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1682 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2157 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3134 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4099 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4113 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1689 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:600 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2164 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4120 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3141 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4106 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/deps_common_wbtest.mbt:67 ("[Q04-C1-D1] D-C12-01 subscription-relevance symmetry across DataDepSpec & attribute_query matrix") ok
+Total tests: 13, passed: 13, failed: 0.
+CLEAN_NATIVE_EXIT=0
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js realtime_dict_custom_contract_test.mbt:0-12
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.whitebox_test.js deps_common_wbtest.mbt:0-1
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:593 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1682 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2157 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3134 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4099 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4113 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4120 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:4106 ("[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:600 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1689 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2164 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3141 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/deps_common_wbtest.mbt:67 ("[Q04-C1-D1] D-C12-01 subscription-relevance symmetry across DataDepSpec & attribute_query matrix") ok
+Total tests: 13, passed: 13, failed: 0.
+CLEAN_JS_EXIT=0
