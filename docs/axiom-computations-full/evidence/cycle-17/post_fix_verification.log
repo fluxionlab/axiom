@@ -1,0 +1,49 @@
+=== POST-FIX GREEN VERIFICATION (Cycle 17 / D-C15-01) ===
+--- NATIVE: scoped_sequence_view_lifecycle_test.mbt ---
+./_build/native/debug/test/computations/computations.blackbox_test.exe scoped_sequence_view_lifecycle_test.mbt:0-6
+[fluxionlab/axiom] test computations/scoped_sequence_view_lifecycle_test.mbt:1556 ("[Q04-C2-Q1] D-C15-01 FilteredEntity & 2-level FilteredEntity setup()+runtime ScopedSequence lifecycle matrix on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_view_lifecycle_test.mbt:2137 ("[Q04-C2-Q1] D-C15-01 FilteredRelation setup()+runtime ScopedSequence & JoinTable endpoint cascade delete matrix on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_view_lifecycle_test.mbt:3084 ("[Q04-C2-Q1] D-C15-01 MergedEntity concrete input & FilteredEntity-over-MergedEntity setup()+runtime ScopedSequence matrix on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_view_lifecycle_test.mbt:3091 ("[Q04-C2-Q1] D-C15-01 MergedEntity concrete input & FilteredEntity-over-MergedEntity setup()+runtime ScopedSequence matrix on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_view_lifecycle_test.mbt:2144 ("[Q04-C2-Q1] D-C15-01 FilteredRelation setup()+runtime ScopedSequence & JoinTable endpoint cascade delete matrix on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_view_lifecycle_test.mbt:1563 ("[Q04-C2-Q1] D-C15-01 FilteredEntity & 2-level FilteredEntity setup()+runtime ScopedSequence lifecycle matrix on PostgreSQL") ok
+Total tests: 6, passed: 6, failed: 0.
+POST_FIX_NAT_LIFE_EXIT=0
+--- NATIVE: scoped_sequence_contract_test.mbt ---
+./_build/native/debug/test/computations/computations.blackbox_test.exe scoped_sequence_contract_test.mbt:0-10
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1246 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1907 ("[Q04-C2-Q2] Custom EventBased (4 scopes, overlapping event_deps dedup, fail-fast, rollback) & 12/12 strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2551 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3224 ("[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3942 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2558 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3949 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3231 ("[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1253 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1914 ("[Q04-C2-Q2] ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL") ok
+Total tests: 10, passed: 10, failed: 0.
+POST_FIX_NAT_CON_EXIT=0
+--- JS: scoped_sequence_view_lifecycle_test.mbt ---
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js scoped_sequence_view_lifecycle_test.mbt:0-6
+[fluxionlab/axiom] test computations/scoped_sequence_view_lifecycle_test.mbt:1556 ("[Q04-C2-Q1] D-C15-01 FilteredEntity & 2-level FilteredEntity setup()+runtime ScopedSequence lifecycle matrix on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_view_lifecycle_test.mbt:2137 ("[Q04-C2-Q1] D-C15-01 FilteredRelation setup()+runtime ScopedSequence & JoinTable endpoint cascade delete matrix on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_view_lifecycle_test.mbt:3084 ("[Q04-C2-Q1] D-C15-01 MergedEntity concrete input & FilteredEntity-over-MergedEntity setup()+runtime ScopedSequence matrix on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_view_lifecycle_test.mbt:2144 ("[Q04-C2-Q1] D-C15-01 FilteredRelation setup()+runtime ScopedSequence & JoinTable endpoint cascade delete matrix on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_view_lifecycle_test.mbt:3091 ("[Q04-C2-Q1] D-C15-01 MergedEntity concrete input & FilteredEntity-over-MergedEntity setup()+runtime ScopedSequence matrix on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_view_lifecycle_test.mbt:1563 ("[Q04-C2-Q1] D-C15-01 FilteredEntity & 2-level FilteredEntity setup()+runtime ScopedSequence lifecycle matrix on PostgreSQL") ok
+Total tests: 6, passed: 6, failed: 0.
+POST_FIX_JS_LIFE_EXIT=0
+--- JS: scoped_sequence_contract_test.mbt ---
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js scoped_sequence_contract_test.mbt:0-10
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1246 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1907 ("[Q04-C2-Q2] Custom EventBased (4 scopes, overlapping event_deps dedup, fail-fast, rollback) & 12/12 strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2551 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3224 ("[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3942 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on SQLite") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3231 ("[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2558 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1253 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3949 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on PostgreSQL") ok
+[fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1914 ("[Q04-C2-Q2] ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL") ok
+Total tests: 10, passed: 10, failed: 0.
+POST_FIX_JS_CON_EXIT=0
