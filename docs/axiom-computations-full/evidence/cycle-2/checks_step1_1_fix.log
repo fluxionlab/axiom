@@ -1,0 +1,6 @@
+=== moon fmt --check ./src ===
+=== moon check --deny-warn --target native ./src ===
+=== moon check --deny-warn --target js ./src ===
+=== mbti native vs js parity ===
+mbti_parity=OK
+=== git diff --name-only mbti vs HEAD ===

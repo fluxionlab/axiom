@@ -22,7 +22,6 @@ priv enum AggRelationBinding {
     direction~ : @storage.RelationDirection,
     target_entity~ : String,
     is_symmetric~ : Bool,
-    filter_on_target~ : Bool,
     needs_target_record~ : Bool,
     prefer_target_fields~ : Bool,
     link_watched_fields~ : Array[String],
@@ -32,7 +31,7 @@ priv enum AggRelationBinding {
 
 ///|
 /// Structural and leaf-field dependency rule derived from nested relation paths
-/// in an aggregation's `match_exp` or value field path.
+/// in an aggregation's `match_exp`.
 #derive(Eq)
 priv enum NestedDepRule {
   RelationRecord(String)
@@ -170,8 +169,8 @@ fn agg_is_self_target_key(
 }
 
 ///|
-/// Strips explicit join-table field prefixes (`&.`, `link.`, `target.`) and returns
-/// `(explicit_side, raw_field_path)` where `explicit_side` is `"link"`, `"target"`, or `""`.
+/// Strips explicit join-table field prefixes (`&.`, `link.`, `target.`, `source.`) and returns
+/// `(explicit_side, raw_field_path)` where `explicit_side` is `"link"`, `"target"`, `"source"`, or `""`.
 fn parse_field_prefix(field : String) -> (String, String) {
   if field.has_prefix("&.") {
     ("link", field[2:].to_owned())
@@ -179,8 +178,31 @@ fn parse_field_prefix(field : String) -> (String, String) {
     ("link", field[5:].to_owned())
   } else if field.has_prefix("target.") {
     ("target", field[7:].to_owned())
+  } else if field.has_prefix("source.") {
+    ("source", field[7:].to_owned())
   } else {
     ("", field)
+  }
+}
+
+///|
+fn other_endpoint_prefix(direction : @storage.RelationDirection) -> String {
+  match direction {
+    @storage.RelationDirection::SourceToTarget => "target"
+    @storage.RelationDirection::TargetToSource => "source"
+  }
+}
+
+///|
+fn is_other_endpoint_prefix(
+  side : String,
+  direction : @storage.RelationDirection,
+  is_symmetric : Bool,
+) -> Bool {
+  if is_symmetric {
+    side == "target" || side == "source"
+  } else {
+    side == other_endpoint_prefix(direction)
   }
 }
 
@@ -225,26 +247,28 @@ fn table_map_entity_has_field(
 }
 
 ///|
-/// Classifies fields for a `JoinTableLink` binding into link-side vs target-side watched fields,
-/// and determines whether the target entity record must be read.
+/// Single authoritative field classifier for `JoinTableLink` across all aggregation operators.
+/// Handles direction-aware `target.*` / `source.*` / `link.*` / `&.` prefixes, mixed link+other
+/// predicates, nested relation hops on the opposite endpoint, `FilteredEntity` targets, and callbacks.
 fn classify_join_table_fields(
   tm : @storage.EntityToTableMap,
   relation_name : String,
+  direction : @storage.RelationDirection,
   target_entity : String,
+  is_symmetric : Bool,
   spec_record_name : String,
   target_is_view : Bool,
   match_exp : @core.BoolExp?,
   value_fields : Array[String],
   attribute_query : Array[String],
   has_callback : Bool,
-) -> (Bool, Bool, Bool, Array[String], Array[String]) {
+) -> (Bool, Bool, Array[String], Array[String]) {
   let prefer_target = spec_record_name == target_entity || target_is_view
   let link_watched : Array[String] = []
   let target_watched : Array[String] = []
   let mut needs_target = target_is_view
-  let mut filter_on_target = false
 
-  let classify_one = fn(raw_field : String, is_filter : Bool) -> Unit {
+  let classify_one = fn(raw_field : String) -> Unit {
     if raw_field.length() == 0 {
       return
     }
@@ -254,29 +278,29 @@ fn classify_join_table_fields(
       push_unique_str(link_watched, root)
       return
     }
-    if explicit_side == "target" {
-      push_unique_str(target_watched, root)
+    if is_other_endpoint_prefix(explicit_side, direction, is_symmetric) {
       needs_target = true
-      if is_filter {
-        filter_on_target = true
+      if !inner.contains(".") ||
+        tm.get_relation_endpoint(target_entity, root) is None {
+        push_unique_str(target_watched, root)
       }
       return
     }
     let on_link = table_map_relation_has_field(tm, relation_name, root)
-    let on_target = table_map_entity_has_field(tm, target_entity, root)
-    if on_target && !on_link {
-      push_unique_str(target_watched, root)
+    let on_target_col = table_map_entity_has_field(tm, target_entity, root)
+    let on_target_rel = inner.contains(".") &&
+      tm.get_relation_endpoint(target_entity, root) is Some(_)
+    if (on_target_col || on_target_rel) && !on_link {
       needs_target = true
-      if is_filter {
-        filter_on_target = true
+      if !on_target_rel {
+        push_unique_str(target_watched, root)
       }
-    } else if on_link && !on_target {
+    } else if on_link && !on_target_col && !on_target_rel {
       push_unique_str(link_watched, root)
     } else if prefer_target {
-      push_unique_str(target_watched, root)
       needs_target = true
-      if is_filter {
-        filter_on_target = true
+      if !on_target_rel {
+        push_unique_str(target_watched, root)
       }
     } else {
       push_unique_str(link_watched, root)
@@ -286,24 +310,20 @@ fn classify_join_table_fields(
   match match_exp {
     Some(expr) =>
       for k in expr.referenced_keys() {
-        classify_one(k, true)
+        classify_one(k)
       }
     None => ()
   }
   for vf in value_fields {
-    classify_one(vf, false)
+    classify_one(vf)
   }
   for aq in attribute_query {
-    classify_one(aq, false)
+    classify_one(aq)
   }
   if has_callback && prefer_target {
     needs_target = true
-    filter_on_target = true
   }
-  if target_is_view {
-    filter_on_target = true
-  }
-  (filter_on_target, needs_target, prefer_target, link_watched, target_watched)
+  (needs_target, prefer_target, link_watched, target_watched)
 }
 
 ///|
@@ -379,7 +399,6 @@ fn resolve_agg_binding(
                   )
                   let target_is_view = tm.get_view(eff_target) is Some(_)
                   let (
-                    filter_on_target,
                     needs_target_record,
                     prefer_target_fields,
                     link_watched_fields,
@@ -387,7 +406,9 @@ fn resolve_agg_binding(
                   ) = classify_join_table_fields(
                     tm,
                     ep.relation_name,
+                    ep.direction,
                     eff_target,
+                    is_sym,
                     record_name,
                     target_is_view,
                     match_exp,
@@ -400,7 +421,6 @@ fn resolve_agg_binding(
                     direction=ep.direction,
                     target_entity=eff_target,
                     is_symmetric=is_sym,
-                    filter_on_target~,
                     needs_target_record~,
                     prefer_target_fields~,
                     link_watched_fields~,
@@ -424,7 +444,6 @@ fn resolve_agg_binding(
                   )
                   let target_is_view = tm.get_view(eff_target) is Some(_)
                   let (
-                    filter_on_target,
                     needs_target_record,
                     prefer_target_fields,
                     link_watched_fields,
@@ -432,7 +451,9 @@ fn resolve_agg_binding(
                   ) = classify_join_table_fields(
                     tm,
                     ep.relation_name,
+                    ep.direction,
                     eff_target,
+                    is_sym,
                     record_name,
                     target_is_view,
                     match_exp,
@@ -445,7 +466,6 @@ fn resolve_agg_binding(
                     direction=ep.direction,
                     target_entity=eff_target,
                     is_symmetric=is_sym,
-                    filter_on_target~,
                     needs_target_record~,
                     prefer_target_fields~,
                     link_watched_fields~,
@@ -461,86 +481,144 @@ fn resolve_agg_binding(
 }
 
 ///|
-fn resolve_nested_filter_deps(
-  base_entity : String,
-  match_exp : @core.BoolExp?,
-  table_map : @storage.EntityToTableMap?,
-) -> Array[NestedDepRule] {
-  let out : Array[NestedDepRule] = []
-  match (match_exp, table_map) {
-    (Some(expr), Some(tm)) =>
-      for key in expr.referenced_keys() {
-        let (_side, inner) = parse_field_prefix(key)
-        if inner.contains(".") {
-          let segs = split_dotted(inner)
-          if segs.length() >= 2 {
-            let mut cur_entity = base_entity
-            let mut walked_hops = 0
-            for i = 0; i < segs.length() - 1; i = i + 1 {
-              match tm.get_relation_endpoint(cur_entity, segs[i]) {
-                Some(ep) => {
-                  match tm.get_relation(ep.relation_name) {
-                    Some(rel_map) =>
-                      match rel_map.layout {
-                        @storage.RelationLayout::JoinTable(..) =>
-                          push_unique_nested_rule(
-                            out,
-                            NestedDepRule::RelationRecord(ep.relation_name),
-                          )
-                        @storage.RelationLayout::InlineForeignKey(
-                          host_entity=fk_owner,
-                          fk_property~,
-                          ..
-                        ) => {
-                          let logical_fk_owner = if same_physical_entity(
-                              tm, cur_entity, fk_owner,
-                            ) {
-                            cur_entity
-                          } else {
-                            ep.target_entity
-                          }
-                          push_unique_nested_rule(
-                            out,
-                            NestedDepRule::EntityField(
-                              entity=logical_fk_owner,
-                              field=fk_property,
-                            ),
-                          )
-                          push_unique_nested_rule(
-                            out,
-                            NestedDepRule::RelationRecord(ep.relation_name),
-                          )
-                        }
-                      }
-                    None =>
-                      match tm.get_view(ep.relation_name) {
-                        Some(rv) if rv.is_relation_view() =>
-                          push_unique_nested_rule(
-                            out,
-                            NestedDepRule::RelationRecord(ep.relation_name),
-                          )
-                        _ => ()
-                      }
-                  }
-                  cur_entity = ep.target_entity
-                  walked_hops = walked_hops + 1
+fn walk_nested_relation_path(
+  tm : @storage.EntityToTableMap,
+  start_entity : String,
+  path : String,
+  out : Array[NestedDepRule],
+) -> Bool {
+  let segs = split_dotted(path)
+  if segs.length() < 2 {
+    return false
+  }
+  let mut cur_entity = start_entity
+  let mut walked_hops = 0
+  for i = 0; i < segs.length() - 1; i = i + 1 {
+    match tm.get_relation_endpoint(cur_entity, segs[i]) {
+      Some(ep) => {
+        match tm.get_relation(ep.relation_name) {
+          Some(rel_map) =>
+            match rel_map.layout {
+              @storage.RelationLayout::JoinTable(..) =>
+                push_unique_nested_rule(
+                  out,
+                  NestedDepRule::RelationRecord(ep.relation_name),
+                )
+              @storage.RelationLayout::InlineForeignKey(
+                host_entity=fk_owner,
+                fk_property~,
+                ..
+              ) => {
+                let logical_fk_owner = if same_physical_entity(
+                    tm, cur_entity, fk_owner,
+                  ) {
+                  cur_entity
+                } else {
+                  ep.target_entity
                 }
-                None => break
+                push_unique_nested_rule(
+                  out,
+                  NestedDepRule::EntityField(
+                    entity=logical_fk_owner,
+                    field=fk_property,
+                  ),
+                )
+                push_unique_nested_rule(
+                  out,
+                  NestedDepRule::RelationRecord(ep.relation_name),
+                )
               }
             }
-            if walked_hops > 0 {
-              let leaf = segs[segs.length() - 1]
-              push_unique_nested_rule(
-                out,
-                NestedDepRule::EntityField(entity=cur_entity, field=leaf),
-              )
+          None =>
+            match tm.get_view(ep.relation_name) {
+              Some(rv) if rv.is_relation_view() =>
+                push_unique_nested_rule(
+                  out,
+                  NestedDepRule::RelationRecord(ep.relation_name),
+                )
+              _ => ()
+            }
+        }
+        cur_entity = ep.target_entity
+        walked_hops = walked_hops + 1
+      }
+      None => break
+    }
+  }
+  if walked_hops > 0 {
+    let leaf = segs[segs.length() - 1]
+    push_unique_nested_rule(
+      out,
+      NestedDepRule::EntityField(entity=cur_entity, field=leaf),
+    )
+    true
+  } else {
+    false
+  }
+}
+
+///|
+/// Single authoritative filter analyzer for all aggregation handles.
+/// Returns `(local_filter_keys, filter_is_local, nested_filter_deps)`.
+fn analyze_agg_filter(
+  binding : AggRelationBinding,
+  record_name : String,
+  match_exp : @core.BoolExp?,
+  table_map : @storage.EntityToTableMap?,
+) -> (Array[String], Bool, Array[NestedDepRule]) {
+  let locals : Array[String] = []
+  let nested : Array[NestedDepRule] = []
+  let mut all_local = true
+  match match_exp {
+    None => ()
+    Some(expr) =>
+      for key in expr.referenced_keys() {
+        let (side, inner) = parse_field_prefix(key)
+        if !inner.contains(".") {
+          push_unique_str(locals, inner)
+          continue
+        }
+        // Dotted inner path: distinguish nested relation traversal vs JSON column path.
+        match (binding, table_map) {
+          (
+            AggRelationBinding::JoinTableLink(
+              target_entity~,
+              direction~,
+              is_symmetric~,
+              ..
+            ),
+            Some(tm),
+          ) => {
+            let check_on_target = is_other_endpoint_prefix(
+                side, direction, is_symmetric,
+              ) ||
+              side == ""
+            if check_on_target &&
+              walk_nested_relation_path(tm, target_entity, inner, nested) {
+              all_local = false
+            } else {
+              push_unique_str(locals, top_level_segment(inner))
             }
           }
+          (_, Some(tm)) => {
+            let base = match binding {
+              AggRelationBinding::InlineFkChild(child_entity~, ..) =>
+                child_entity
+              AggRelationBinding::InlineFkHost(target_entity~, ..) =>
+                target_entity
+              _ => record_name
+            }
+            if walk_nested_relation_path(tm, base, inner, nested) {
+              all_local = false
+            } else {
+              all_local = false
+            }
+          }
+          (_, None) => all_local = false
         }
       }
-    _ => ()
   }
-  out
+  (locals, all_local, nested)
 }
 
 ///|
@@ -876,35 +954,45 @@ fn collect_agg_data_dep_sources(
 }
 
 ///|
-/// Merges a join-table link record with its target entity record so filters, field
-/// extractors, and callbacks can inspect both link properties and target properties.
+/// Merges a join-table link record with its opposite-endpoint record so filters, field
+/// extractors, and callbacks can inspect link fields, unprefixed fields, and direction-aware
+/// `target.*` / `source.*` / `link.*` / `&.` prefixed fields consistently.
 fn merge_link_and_target_record(
   link : @storage.Record,
-  target : @storage.Record,
+  other_rec : @storage.Record,
+  direction : @storage.RelationDirection,
+  is_symmetric : Bool,
   prefer_target : Bool,
 ) -> @storage.Record {
   let fields : Map[String, @driver.SqlValue] = Map([])
   if prefer_target {
     link.fields.each(fn(k, v) { fields.set(k, v) })
-    target.fields.each(fn(k, v) { fields.set(k, v) })
+    other_rec.fields.each(fn(k, v) { fields.set(k, v) })
   } else {
-    target.fields.each(fn(k, v) { fields.set(k, v) })
+    other_rec.fields.each(fn(k, v) { fields.set(k, v) })
     link.fields.each(fn(k, v) { fields.set(k, v) })
   }
-  // Always expose explicit disambiguated aliases alongside unprefixed fields.
   link.fields.each(fn(k, v) {
     fields.set("&." + k, v)
     fields.set("link." + k, v)
   })
-  target.fields.each(fn(k, v) { fields.set("target." + k, v) })
+  if is_symmetric {
+    other_rec.fields.each(fn(k, v) {
+      fields.set("target." + k, v)
+      fields.set("source." + k, v)
+    })
+  } else {
+    let ep_prefix = other_endpoint_prefix(direction) + "."
+    other_rec.fields.each(fn(k, v) { fields.set(ep_prefix + k, v) })
+  }
   @storage.Record::new(fields~)
 }
 
 ///|
-/// Extracts a numeric field from a record, normalizing explicit `&.`/`link.`/`target.`
-/// prefixes and treating `Null`/missing/non-finite values as `0.0`.
+/// Extracts a numeric field from a record, supporting `&.`/`link.`/`target.`/`source.`
+/// prefixes and normalizing `Null`/missing/non-finite values to `0.0`.
 fn extract_numeric_field(rec : @storage.Record, field : String) -> Double {
-  match rec.get(field) {
+  match extract_field_from_record(rec, field) {
     Some(v) => return sql_value_to_finite_double(Some(v))
     None => ()
   }
@@ -931,47 +1019,6 @@ fn extract_local_keys_from_fields(
     }
   }
   out
-}
-
-///|
-fn extract_filter_metadata(
-  match_exp : @core.BoolExp?,
-) -> (Array[String], Array[String], Bool) {
-  match match_exp {
-    None => ([], [], true)
-    Some(expr) => {
-      let all_keys = expr.referenced_keys()
-      let locals : Array[String] = []
-      let mut all_local = true
-      for k in all_keys {
-        let (_side, inner) = parse_field_prefix(k)
-        if inner.contains(".") {
-          all_local = false
-        } else {
-          push_unique_str(locals, inner)
-        }
-      }
-      (all_keys, locals, all_local)
-    }
-  }
-}
-
-///|
-fn binding_filter_base_entity(
-  binding : AggRelationBinding,
-  record_name : String,
-) -> String {
-  match binding {
-    AggRelationBinding::InlineFkChild(child_entity~, ..) => child_entity
-    AggRelationBinding::InlineFkHost(target_entity~, ..) => target_entity
-    AggRelationBinding::JoinTableLink(
-      relation_name~,
-      target_entity~,
-      filter_on_target~,
-      ..
-    ) => if filter_on_target { target_entity } else { relation_name }
-    AggRelationBinding::Unbound => record_name
-  }
 }
 
 ///|
@@ -1192,20 +1239,87 @@ async fn write_sum_count_state(
 }
 
 ///|
-/// Shared `plan_incremental` for numeric aggregations (`Summation`, `WeightedSummation`, `Average`).
-/// Guarantees zero hidden full scans: returns `Incremental` whenever O(1) snapshot or
-/// single-row/single-edge point-lookup updates are exact, `Skip` on unrelated updates,
-/// and explicit `FullRecompute` only on nested relation-path filters or generic `Any` events.
-fn plan_numeric_agg_incremental(
+fn collect_bool_exp_atoms(
+  exp : @core.BoolExp,
+  out : Array[@core.MatchAtom],
+) -> Unit {
+  match exp {
+    @core.BoolExp::True | @core.BoolExp::False => ()
+    @core.BoolExp::Not(inner) => collect_bool_exp_atoms(inner, out)
+    @core.BoolExp::And(l, r) | @core.BoolExp::Or(l, r) => {
+      collect_bool_exp_atoms(l, out)
+      collect_bool_exp_atoms(r, out)
+    }
+    @core.BoolExp::Atom(atom) => out.push(atom)
+  }
+}
+
+///|
+/// Pre-evaluates any nested relation-path atoms targeting `target_entity` across `other_ids`
+/// via one batched SQL `IN` query per nested atom, returning a parallel array indexed in
+/// deterministic pre-order so mixed link + local target + nested target `BoolExp` trees
+/// evaluate cleanly with exact 3VL semantics and zero invalid cross-table SQL pushes.
+async fn precompute_join_nested_atoms(
+  ctx : @runtime.ComputationContext,
+  target_entity : String,
+  other_ids : Array[String],
+  direction : @storage.RelationDirection,
+  is_symmetric : Bool,
+  expr : @core.BoolExp,
+) -> Array[Map[String, Bool]?] raise @runtime.RuntimeError {
+  let atoms : Array[@core.MatchAtom] = []
+  collect_bool_exp_atoms(expr, atoms)
+  let results : Array[Map[String, Bool]?] = []
+  let in_vals = other_ids.map(fn(s) { @driver.SqlValue::Text(s) })
+  let in_match = @storage.MatchExp::In("id", in_vals)
+  let tm = ctx.storage.table_map
+  for atom in atoms {
+    let (side, inner) = parse_field_prefix(atom.key)
+    let is_target_side = is_other_endpoint_prefix(side, direction, is_symmetric) ||
+      side == ""
+    if is_target_side && inner.contains(".") {
+      let root = top_level_segment(inner)
+      if tm.get_relation_endpoint(target_entity, root) is Some(_) {
+        let stripped_exp = @core.BoolExp::Atom({ key: inner, op: atom.op, })
+        match compile_bool_exp_to_match_exp(stripped_exp) {
+          Some(sql_atom) => {
+            let matched_rows = ctx.find_records(
+              target_entity,
+              match_exp=@storage.MatchExp::And(in_match, sql_atom),
+              query=@storage.AttributeQuery::Fields(["id"]),
+            )
+            let mset : Map[String, Bool] = Map([])
+            for r in matched_rows {
+              match r.id() {
+                Some(id) => mset.set(id, true)
+                None => ()
+              }
+            }
+            results.push(Some(mset))
+            continue
+          }
+          None => ()
+        }
+      }
+    }
+    results.push(None)
+  }
+  results
+}
+
+///|
+/// Single authoritative `plan_incremental` shared across `Count`, `Summation`,
+/// `WeightedSummation`, and `Average`.
+fn plan_agg_incremental(
   record_name : String,
   binding : AggRelationBinding,
-  match_exp : @core.BoolExp?,
   local_filter_keys : Array[String],
   local_value_fields : Array[String],
   attribute_query : Array[String],
   has_callback : Bool,
   filter_is_local : Bool,
   nested_filter_deps : Array[NestedDepRule],
+  inline_host_needs_target : Bool,
   trace : ExecutionTrace,
   event : @storage.RecordMutationEvent,
 ) -> @runtime.IncrementalPlan {
@@ -1240,8 +1354,13 @@ fn plan_numeric_agg_incremental(
       if !filter_is_local {
         return match event.kind {
           @core.MutationEventKind::Update if !callback_unbounded_fields &&
-            event.changed_keys.length() > 0 &&
-            !keys_intersect(event.changed_keys, watched_local) =>
+            (
+              watched_local.length() == 0 ||
+              (
+                event.changed_keys.length() > 0 &&
+                !keys_intersect(event.changed_keys, watched_local)
+              )
+            ) =>
             record_skip(
               "update does not affect nested aggregate filter or value",
             )
@@ -1256,8 +1375,13 @@ fn plan_numeric_agg_incremental(
           @runtime.IncrementalPlan::Incremental([], true)
         @core.MutationEventKind::Update =>
           if !callback_unbounded_fields &&
-            event.changed_keys.length() > 0 &&
-            !keys_intersect(event.changed_keys, watched_local) {
+            (
+              watched_local.length() == 0 ||
+              (
+                event.changed_keys.length() > 0 &&
+                !keys_intersect(event.changed_keys, watched_local)
+              )
+            ) {
             record_skip(
               "update does not affect aggregate filter or value field",
             )
@@ -1294,8 +1418,13 @@ fn plan_numeric_agg_incremental(
           let touches_fk = event.changed_keys.length() == 0 ||
             event.changed_keys.contains(fk_property)
           let touches_val_or_filter = callback_unbounded_fields ||
-            event.changed_keys.length() == 0 ||
-            keys_intersect(event.changed_keys, watched_local)
+            (
+              watched_local.length() > 0 &&
+              (
+                event.changed_keys.length() == 0 ||
+                keys_intersect(event.changed_keys, watched_local)
+              )
+            )
           if !touches_fk && !touches_val_or_filter {
             record_skip(
               "update does not affect relation fk, filter, or value field",
@@ -1312,10 +1441,12 @@ fn plan_numeric_agg_incremental(
       host_entity~,
       fk_property~,
       target_entity~,
+      target_is_view~,
       ..
     ) => {
+      let needs_target = inline_host_needs_target || target_is_view
       let is_host = event.record_name == host_entity
-      let is_target = event.record_name == target_entity
+      let is_target = needs_target && event.record_name == target_entity
       if !is_host && !is_target {
         return record_skip("unrelated record")
       }
@@ -1336,8 +1467,13 @@ fn plan_numeric_agg_incremental(
           let touches_target = is_target &&
             (
               callback_unbounded_fields ||
-              event.changed_keys.length() == 0 ||
-              keys_intersect(event.changed_keys, watched_local)
+              (
+                watched_local.length() > 0 &&
+                (
+                  event.changed_keys.length() == 0 ||
+                  keys_intersect(event.changed_keys, watched_local)
+                )
+              )
             )
           if !touches_host_fk && !touches_target {
             record_skip(
@@ -1359,27 +1495,45 @@ fn plan_numeric_agg_incremental(
       target_watched_fields~,
       ..
     ) => {
+      let is_rel = event.record_name == relation_name
+      let is_target = needs_target_record && event.record_name == target_entity
+      if !is_rel && !is_target {
+        return record_skip("unrelated record")
+      }
       if !filter_is_local {
-        if event.record_name != relation_name &&
-          (!needs_target_record || event.record_name != target_entity) {
-          return record_skip("unrelated record")
+        match event.kind {
+          @core.MutationEventKind::Update if !callback_unbounded_fields &&
+            event.changed_keys.length() > 0 => {
+            let rel_hit = is_rel &&
+              link_watched_fields.length() > 0 &&
+              keys_intersect(event.changed_keys, link_watched_fields)
+            let tgt_hit = is_target &&
+              target_watched_fields.length() > 0 &&
+              keys_intersect(event.changed_keys, target_watched_fields)
+            if !rel_hit && !tgt_hit {
+              return record_skip(
+                "update does not affect nested join-table aggregate fields",
+              )
+            }
+          }
+          _ => ()
         }
         return @runtime.IncrementalPlan::FullRecompute(
           "join-table aggregate filter references nested relation path",
         )
       }
-      if event.record_name == relation_name {
+      if is_rel {
         match event.kind {
           @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
             @runtime.IncrementalPlan::Incremental([], true)
           @core.MutationEventKind::Update => {
             let link_relevant = callback_unbounded_fields ||
-              event.changed_keys.length() == 0 ||
-              keys_intersect(event.changed_keys, link_watched_fields) ||
               (
-                match_exp is Some(_) &&
-                link_watched_fields.length() == 0 &&
-                !needs_target_record
+                link_watched_fields.length() > 0 &&
+                (
+                  event.changed_keys.length() == 0 ||
+                  keys_intersect(event.changed_keys, link_watched_fields)
+                )
               )
             if !link_relevant {
               record_skip(
@@ -1395,14 +1549,19 @@ fn plan_numeric_agg_incremental(
           @core.MutationEventKind::Any =>
             @runtime.IncrementalPlan::FullRecompute("generic mutation event")
         }
-      } else if needs_target_record && event.record_name == target_entity {
+      } else {
         match event.kind {
           @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
             @runtime.IncrementalPlan::Incremental([], true)
           @core.MutationEventKind::Update => {
             let target_relevant = callback_unbounded_fields ||
-              event.changed_keys.length() == 0 ||
-              keys_intersect(event.changed_keys, target_watched_fields)
+              (
+                target_watched_fields.length() > 0 &&
+                (
+                  event.changed_keys.length() == 0 ||
+                  keys_intersect(event.changed_keys, target_watched_fields)
+                )
+              )
             if !target_relevant {
               record_skip(
                 "join-table target update does not affect aggregate fields",
@@ -1417,25 +1576,25 @@ fn plan_numeric_agg_incremental(
           @core.MutationEventKind::Any =>
             @runtime.IncrementalPlan::FullRecompute("generic mutation event")
         }
-      } else {
-        record_skip("unrelated record")
       }
     }
   }
 }
 
 ///|
-/// Collects all matching `(sum, count)` over the full aggregation population for `compute_full`.
-/// For `JoinTableLink` with `needs_target_record`, also initializes per-link item states in
-/// `_RealDictionary_` inside `ctx.tx` so subsequent incremental updates remain exact even
-/// under simultaneous link+target mutations or cascade deletes.
-async fn compute_numeric_agg_full(
+/// Unified `compute_full` engine shared across `Count`, `Summation`, `WeightedSummation`,
+/// and `Average`. Returns `(sum, count)` over all matching items, and for `JoinTableLink`
+/// with `needs_target_record` initializes per-link item states in `_RealDictionary_`.
+async fn compute_agg_full(
   handle_id : String,
   record_name : String,
   binding : AggRelationBinding,
   match_exp : @core.BoolExp?,
+  filter_is_local : Bool,
+  inline_host_needs_target : Bool,
   ctx : @runtime.ComputationContext,
   host_id : String?,
+  item_predicate : (@storage.Record) -> Bool,
   eval_value : (@storage.Record) -> Double,
 ) -> (Double, Int64) raise @runtime.RuntimeError {
   let eval_rows = fn(
@@ -1445,11 +1604,11 @@ async fn compute_numeric_agg_full(
     let mut total = 0.0
     let mut cnt = 0L
     for row in rows {
-      let ok = match in_memory_filter {
+      let ok_filter = match in_memory_filter {
         None => true
         Some(expr) => eval_record_bool_exp(expr, row)
       }
-      if ok {
+      if ok_filter && item_predicate(row) {
         total = sanitize_double(total + sanitize_double(eval_value(row)))
         cnt = cnt + 1L
       }
@@ -1517,6 +1676,7 @@ async fn compute_numeric_agg_full(
       host_entity~,
       fk_property~,
       target_entity~,
+      target_is_view~,
       ..
     ) =>
       match host_id {
@@ -1531,37 +1691,43 @@ async fn compute_numeric_agg_full(
             Some(host_rec) =>
               match record_field_id(host_rec, fk_property) {
                 None => (0.0, 0L)
-                Some(target_id) => {
-                  let id_match = @storage.MatchExp::Eq(
-                    "id",
-                    @driver.SqlValue::Text(target_id),
-                  )
-                  match match_exp {
-                    None =>
-                      eval_rows(
-                        ctx.find_records(target_entity, match_exp=id_match),
-                        None,
-                      )
-                    Some(expr) =>
-                      match compile_bool_exp_to_match_exp(expr) {
-                        Some(sql_filter) =>
-                          eval_rows(
-                            ctx.find_records(
-                              target_entity,
-                              match_exp=@storage.MatchExp::And(
-                                id_match, sql_filter,
+                Some(target_id) =>
+                  if !inline_host_needs_target && !target_is_view {
+                    (1.0, 1L)
+                  } else {
+                    let id_match = @storage.MatchExp::Eq(
+                      "id",
+                      @driver.SqlValue::Text(target_id),
+                    )
+                    match match_exp {
+                      None =>
+                        eval_rows(
+                          ctx.find_records(target_entity, match_exp=id_match),
+                          None,
+                        )
+                      Some(expr) =>
+                        match compile_bool_exp_to_match_exp(expr) {
+                          Some(sql_filter) =>
+                            eval_rows(
+                              ctx.find_records(
+                                target_entity,
+                                match_exp=@storage.MatchExp::And(
+                                  id_match, sql_filter,
+                                ),
                               ),
-                            ),
-                            None,
-                          )
-                        None =>
-                          eval_rows(
-                            ctx.find_records(target_entity, match_exp=id_match),
-                            Some(expr),
-                          )
-                      }
+                              None,
+                            )
+                          None =>
+                            eval_rows(
+                              ctx.find_records(
+                                target_entity,
+                                match_exp=id_match,
+                              ),
+                              Some(expr),
+                            )
+                        }
+                    }
                   }
-                }
               }
           }
       }
@@ -1570,7 +1736,6 @@ async fn compute_numeric_agg_full(
       direction~,
       target_entity~,
       is_symmetric~,
-      filter_on_target~,
       needs_target_record~,
       prefer_target_fields~,
       ..
@@ -1594,35 +1759,30 @@ async fn compute_numeric_agg_full(
               }
             }
             let targets_by_id : Map[String, @storage.Record] = Map([])
+            let mut nested_atom_sets : Array[Map[String, Bool]?] = []
             if other_ids.length() > 0 {
               let in_vals = other_ids.map(fn(s) { @driver.SqlValue::Text(s) })
               let in_match = @storage.MatchExp::In("id", in_vals)
-              // When a non-local nested filter targets `target_entity`, let SQL evaluate it.
-              let fetched_targets = match match_exp {
-                Some(expr) if filter_on_target && !bool_exp_is_local(expr) =>
-                  match compile_bool_exp_to_match_exp(expr) {
-                    Some(sql_filter) =>
-                      ctx.find_records(
-                        target_entity,
-                        match_exp=@storage.MatchExp::And(in_match, sql_filter),
-                      )
-                    None => ctx.find_records(target_entity, match_exp=in_match)
-                  }
-                _ => ctx.find_records(target_entity, match_exp=in_match)
-              }
+              // Fetch all linked target rows without pushing link/prefixed predicates onto target SQL.
+              let fetched_targets = ctx.find_records(
+                target_entity,
+                match_exp=in_match,
+              )
               for t in fetched_targets {
                 match t.id() {
                   Some(tid) => targets_by_id.set(tid, t)
                   None => ()
                 }
               }
-            }
-            let apply_in_mem_filter = match match_exp {
-              Some(expr) =>
-                !(filter_on_target &&
-                !bool_exp_is_local(expr) &&
-                compile_bool_exp_to_match_exp(expr) is Some(_))
-              None => false
+              if !filter_is_local {
+                match match_exp {
+                  Some(expr) =>
+                    nested_atom_sets = precompute_join_nested_atoms(
+                      ctx, target_entity, other_ids, direction, is_symmetric, expr,
+                    )
+                  None => ()
+                }
+              }
             }
             let mut total = 0.0
             let mut cnt = 0L
@@ -1633,17 +1793,37 @@ async fn compute_numeric_agg_full(
                   match targets_by_id.get(oid) {
                     Some(t_rec) => {
                       let merged = merge_link_and_target_record(
-                        l, t_rec, prefer_target_fields,
+                        l, t_rec, direction, is_symmetric, prefer_target_fields,
                       )
-                      let ok = if apply_in_mem_filter {
-                        match match_exp {
-                          Some(expr) => eval_record_bool_exp(expr, merged)
-                          None => true
-                        }
-                      } else {
-                        true
+                      let ok_filter = match match_exp {
+                        None => true
+                        Some(expr) =>
+                          if filter_is_local {
+                            eval_record_bool_exp(expr, merged)
+                          } else {
+                            let mut idx = 0
+                            eval_bool_exp_with_atom_eval(expr, fn(atom) {
+                              let cur = idx
+                              idx = idx + 1
+                              if cur < nested_atom_sets.length() {
+                                match nested_atom_sets[cur] {
+                                  Some(mset) =>
+                                    if mset.contains(oid) {
+                                      return TriBool::True
+                                    } else {
+                                      return TriBool::False
+                                    }
+                                  None => ()
+                                }
+                              }
+                              eval_match_op_tri(
+                                extract_field_from_record(merged, atom.key),
+                                atom.op,
+                              )
+                            })
+                          }
                       }
-                      if ok {
+                      if ok_filter && item_predicate(merged) {
                         (sanitize_double(eval_value(merged)), 1L)
                       } else {
                         (0.0, 0L)
@@ -1674,7 +1854,7 @@ async fn compute_numeric_agg_full(
 }
 
 ///|
-/// Outcome of attempting an O(1) incremental numeric delta update.
+/// Outcome of attempting an O(1) incremental delta update.
 priv enum NumericIncrementalDelta {
   Delta(sum_delta~ : Double, count_delta~ : Int64)
   ExactSingle(sum~ : Double, count~ : Int64)
@@ -1682,22 +1862,25 @@ priv enum NumericIncrementalDelta {
 }
 
 ///|
-/// Computes an O(1) incremental `(sum_delta, count_delta)` (or exact 0/1 single-item value for
-/// `InlineFkHost`) without EVER performing a table scan.
-async fn compute_numeric_agg_delta(
+/// Unified O(1) incremental delta engine shared across `Count`, `Summation`,
+/// `WeightedSummation`, and `Average`. Never performs a table scan.
+async fn compute_agg_delta(
   handle_id : String,
   binding : AggRelationBinding,
   match_exp : @core.BoolExp?,
+  inline_host_needs_target : Bool,
   ctx : @runtime.ComputationContext,
   event : @storage.RecordMutationEvent,
   host_id : String?,
+  item_predicate : (@storage.Record) -> Bool,
   eval_value : (@storage.Record) -> Double,
 ) -> NumericIncrementalDelta raise @runtime.RuntimeError {
   let matches_local = fn(rec : @storage.Record) -> Bool {
-    match match_exp {
+    let ok_filter = match match_exp {
       None => true
       Some(expr) => eval_record_bool_exp(expr, rec)
     }
+    ok_filter && item_predicate(rec)
   }
 
   match binding {
@@ -1715,9 +1898,13 @@ async fn compute_numeric_agg_delta(
                 NumericIncrementalDelta::Delta(sum_delta=0.0, count_delta=0L)
               }
             None =>
-              NumericIncrementalDelta::Fallback(
-                "missing created record snapshot",
-              )
+              if match_exp is None && !inline_host_needs_target {
+                NumericIncrementalDelta::Delta(sum_delta=1.0, count_delta=1L)
+              } else {
+                NumericIncrementalDelta::Fallback(
+                  "missing created record snapshot",
+                )
+              }
           }
         @core.MutationEventKind::Delete =>
           match event.old_record {
@@ -1731,9 +1918,13 @@ async fn compute_numeric_agg_delta(
                 NumericIncrementalDelta::Delta(sum_delta=0.0, count_delta=0L)
               }
             None =>
-              NumericIncrementalDelta::Fallback(
-                "missing deleted record snapshot",
-              )
+              if match_exp is None && !inline_host_needs_target {
+                NumericIncrementalDelta::Delta(sum_delta=-1.0, count_delta=-1L)
+              } else {
+                NumericIncrementalDelta::Fallback(
+                  "missing deleted record snapshot",
+                )
+              }
           }
         @core.MutationEventKind::Update =>
           match (event.old_record, event.record) {
@@ -1844,8 +2035,48 @@ async fn compute_numeric_agg_delta(
       host_entity~,
       fk_property~,
       target_entity~,
+      target_is_view~,
       ..
     ) => {
+      if !inline_host_needs_target && !target_is_view {
+        // Pure zero-query FK presence delta (unfiltered non-view Count on InlineFkHost).
+        let has_fk = fn(rec : @storage.Record) -> Bool {
+          record_field_id(rec, fk_property) is Some(_)
+        }
+        let (was_in, is_in) : (Bool, Bool) = match event.kind {
+          @core.MutationEventKind::Create =>
+            match event.record {
+              Some(r) => (false, has_fk(r))
+              None =>
+                return NumericIncrementalDelta::Fallback(
+                  "missing created host snapshot",
+                )
+            }
+          @core.MutationEventKind::Delete =>
+            match event.old_record {
+              Some(r) => (has_fk(r), false)
+              None =>
+                return NumericIncrementalDelta::Fallback(
+                  "missing deleted host snapshot",
+                )
+            }
+          @core.MutationEventKind::Update =>
+            match (event.old_record, event.record) {
+              (Some(o), Some(n)) => (has_fk(o), has_fk(n))
+              _ =>
+                return NumericIncrementalDelta::Fallback(
+                  "missing before/after host snapshots",
+                )
+            }
+          @core.MutationEventKind::Any =>
+            return NumericIncrementalDelta::Fallback("generic mutation event")
+        }
+        let dc = (if is_in { 1L } else { 0L }) - (if was_in { 1L } else { 0L })
+        return NumericIncrementalDelta::Delta(
+          sum_delta=dc.to_double(),
+          count_delta=dc,
+        )
+      }
       let hid = match host_id {
         Some(h) => h
         None =>
@@ -2054,7 +2285,7 @@ async fn compute_numeric_agg_delta(
                         ) {
                         Some(t_rec) => {
                           let merged = merge_link_and_target_record(
-                            link_rec, t_rec, prefer_target_fields,
+                            link_rec, t_rec, direction, is_symmetric, prefer_target_fields,
                           )
                           if matches_local(merged) {
                             (sanitize_double(eval_value(merged)), 1L)
@@ -2130,7 +2361,7 @@ async fn compute_numeric_agg_delta(
           let (new_v, new_c) : (Double, Int64) = match target_rec_opt {
             Some(t_rec) => {
               let merged = merge_link_and_target_record(
-                edge, t_rec, prefer_target_fields,
+                edge, t_rec, direction, is_symmetric, prefer_target_fields,
               )
               if matches_local(merged) {
                 (sanitize_double(eval_value(merged)), 1L)

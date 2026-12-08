@@ -2255,3 +2255,1369 @@ async test "[Q04-C1-A3] Average transactional sum/count persistence, atomic roll
     verify_q04_c1_a3_average_suite(pg)
   })
 }
+
+///|
+/// Builds the `JoinTableLink` multi-direction / mixed-predicate / nested-path / FilteredEntity-target
+/// regression schema covering `Count`, `Summation`, `WeightedSummation`, and `Average` on both
+/// `SourceToTarget` (`target.*`) and `TargetToSource` (`source.*`).
+fn build_join_table_filter_regression_schema() -> @core.Schema raise Error {
+  let category = @core.Entity::new("Cat", properties=[
+    @core.Property::string("name", nullable=false),
+  ])
+  let sku = @core.Entity::new("Sku", properties=[
+    @core.Property::string("code", nullable=false),
+    @core.Property::float("price", nullable=true),
+    @core.Property::boolean("active", nullable=false),
+  ])
+  let rev_cart = @core.Entity::new("RevCart", properties=[
+    @core.Property::string("label", nullable=false),
+    @core.Property::boolean("paid", nullable=false),
+    @core.Property::float("tier_mult", nullable=false),
+  ])
+  let rev_sku = @core.Entity::new("RevSku", properties=[
+    @core.Property::string("code", nullable=false),
+    // Reverse TargetToSource aggregations referencing `source.*`
+    @core.Property::int(
+      "paid_line_count",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="RevLine",
+            property_name=Some("lines"),
+            match_exp=Some(
+              @core.BoolExp::and_(
+                @core.BoolExp::atom(
+                  "enabled",
+                  @core.MatchOp::Eq(Json::boolean(true)),
+                ),
+                @core.BoolExp::atom(
+                  "source.paid",
+                  @core.MatchOp::Eq(Json::boolean(true)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    @core.Property::float(
+      "paid_qty_sum",
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "RevLine",
+          property_name: Some("lines"),
+          value_field: "qty",
+          match_exp: Some(
+            @core.BoolExp::atom(
+              "source.paid",
+              @core.MatchOp::Eq(Json::boolean(true)),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::float(
+      "paid_weighted_sum",
+      computation=Some(
+        @core.ComputationSpec::WeightedSummation({
+          record_name: "RevLine",
+          property_name: Some("lines"),
+          weight_field: "qty",
+          value_field: "source.tier_mult",
+          match_exp: Some(
+            @core.BoolExp::and_(
+              @core.BoolExp::atom(
+                "enabled",
+                @core.MatchOp::Eq(Json::boolean(true)),
+              ),
+              @core.BoolExp::atom(
+                "source.paid",
+                @core.MatchOp::Eq(Json::boolean(true)),
+              ),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::float(
+      "paid_qty_avg",
+      computation=Some(
+        @core.ComputationSpec::Average({
+          record_name: "RevLine",
+          property_name: Some("lines"),
+          value_field: "qty",
+          match_exp: Some(
+            @core.BoolExp::atom(
+              "source.paid",
+              @core.MatchOp::Eq(Json::boolean(true)),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+  ])
+  let active_sku = @core.Entity::filtered(
+    "ActiveSku",
+    base_entity="Sku",
+    match_exp=@core.BoolExp::atom(
+      "active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let cart = @core.Entity::new("Cart", properties=[
+    @core.Property::string("label", nullable=false),
+    @core.Property::boolean("paid", nullable=false),
+    @core.Property::float("tier_mult", nullable=false),
+    // Forward Count with mixed link + target.* predicate
+    @core.Property::int(
+      "enabled_active_count",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="CartLine",
+            property_name=Some("lines"),
+            match_exp=Some(
+              @core.BoolExp::and_(
+                @core.BoolExp::atom(
+                  "enabled",
+                  @core.MatchOp::Eq(Json::boolean(true)),
+                ),
+                @core.BoolExp::atom(
+                  "target.active",
+                  @core.MatchOp::Eq(Json::boolean(true)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    // Forward Count on FilteredEntity target + link predicate + callback reading target price
+    @core.Property::int(
+      "filtered_target_link_count",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="ActiveCartLine",
+            property_name=Some("active_lines"),
+            match_exp=Some(
+              @core.BoolExp::atom(
+                "enabled",
+                @core.MatchOp::Eq(Json::boolean(true)),
+              ),
+            ),
+            attribute_query=["price"],
+            callback_name=Some("sku_price_at_least_5"),
+          ),
+        ),
+      ),
+    ),
+    // Forward Count with mixed link + nested target relation path (`target.category.name`)
+    @core.Property::int(
+      "enabled_book_count",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="CartLine",
+            property_name=Some("lines"),
+            match_exp=Some(
+              @core.BoolExp::and_(
+                @core.BoolExp::atom(
+                  "enabled",
+                  @core.MatchOp::Eq(Json::boolean(true)),
+                ),
+                @core.BoolExp::atom(
+                  "target.category.name",
+                  @core.MatchOp::Eq(Json::string("books")),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    // Forward Summation with `target.*` value_field and `target.*` match_exp
+    @core.Property::float(
+      "active_price_sum",
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "CartLine",
+          property_name: Some("lines"),
+          value_field: "target.price",
+          match_exp: Some(
+            @core.BoolExp::atom(
+              "target.active",
+              @core.MatchOp::Eq(Json::boolean(true)),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    // Forward WeightedSummation with mixed link + `target.*` predicate & `target.price`
+    @core.Property::float(
+      "enabled_active_weighted",
+      computation=Some(
+        @core.ComputationSpec::WeightedSummation({
+          record_name: "CartLine",
+          property_name: Some("lines"),
+          weight_field: "qty",
+          value_field: "target.price",
+          match_exp: Some(
+            @core.BoolExp::and_(
+              @core.BoolExp::atom(
+                "enabled",
+                @core.MatchOp::Eq(Json::boolean(true)),
+              ),
+              @core.BoolExp::atom(
+                "target.active",
+                @core.MatchOp::Eq(Json::boolean(true)),
+              ),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    // Forward Average with mixed link + `target.*` predicate & `target.price`
+    @core.Property::float(
+      "enabled_active_avg_price",
+      computation=Some(
+        @core.ComputationSpec::Average({
+          record_name: "CartLine",
+          property_name: Some("lines"),
+          value_field: "target.price",
+          match_exp: Some(
+            @core.BoolExp::and_(
+              @core.BoolExp::atom(
+                "enabled",
+                @core.MatchOp::Eq(Json::boolean(true)),
+              ),
+              @core.BoolExp::atom(
+                "target.active",
+                @core.MatchOp::Eq(Json::boolean(true)),
+              ),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    // Forward Average on FilteredEntity target + link predicate (`enabled == true`)
+    @core.Property::float(
+      "filtered_enabled_avg_price",
+      computation=Some(
+        @core.ComputationSpec::Average({
+          record_name: "ActiveCartLine",
+          property_name: Some("active_lines"),
+          value_field: "price",
+          match_exp: Some(
+            @core.BoolExp::atom(
+              "enabled",
+              @core.MatchOp::Eq(Json::boolean(true)),
+            ),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+  ])
+  let sku_cat = @core.Relation::new(
+    name=Some("SkuCategory"),
+    source="Sku",
+    source_property="category",
+    target="Cat",
+    target_property="skus",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let cart_line = @core.Relation::new(
+    name=Some("CartLine"),
+    source="Cart",
+    source_property="lines",
+    target="Sku",
+    target_property="lines",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::float("qty", nullable=true),
+      @core.Property::boolean("enabled", nullable=false),
+      @core.Property::string("note", nullable=true),
+    ],
+  )
+  let active_cart_line = @core.Relation::new(
+    name=Some("ActiveCartLine"),
+    source="Cart",
+    source_property="active_lines",
+    target="ActiveSku",
+    target_property="active_carts",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::boolean("enabled", nullable=false)],
+  )
+  let rev_line = @core.Relation::new(
+    name=Some("RevLine"),
+    source="RevCart",
+    source_property="lines",
+    target="RevSku",
+    target_property="lines",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::float("qty", nullable=true),
+      @core.Property::boolean("enabled", nullable=false),
+      @core.Property::string("note", nullable=true),
+    ],
+  )
+  @core.Schema::new(
+    entities=[category, sku, active_sku, cart, rev_cart, rev_sku],
+    relations=[sku_cat, cart_line, active_cart_line, rev_line],
+  )
+}
+
+///|
+fn make_join_table_regression_callbacks() -> @computations.ComputationCallbacks {
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_count_predicate("sku_price_at_least_5", fn(rec) {
+    match rec.get("price") {
+      Some(@driver.SqlValue::Float(p)) => p >= 5.0
+      Some(@driver.SqlValue::Int(i)) => i >= 5L
+      _ => false
+    }
+  })
+  cbs
+}
+
+///|
+async fn verify_join_table_filter_regression(
+  driver : &@driver.DatabaseDriver,
+  verify_kind : String,
+) -> Unit {
+  let schema = build_join_table_filter_regression_schema()
+  let tracer = @computations.ExecutionTraceBook::new()
+  let cbs = make_join_table_regression_callbacks()
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      tracer=Some(tracer),
+      callbacks=Some(cbs),
+    ),
+  )
+  ctrl.setup()
+
+  let cat_books = ctrl.create_fact(
+    "Cat",
+    Map([("name", @driver.SqlValue::Text("books"))]),
+  )
+  let cat_toys = ctrl.create_fact(
+    "Cat",
+    Map([("name", @driver.SqlValue::Text("toys"))]),
+  )
+  let cat_books_id = cat_books.id().unwrap()
+  let cat_toys_id = cat_toys.id().unwrap()
+
+  let s1 = ctrl.create_fact(
+    "Sku",
+    Map([
+      ("code", @driver.SqlValue::Text("B1")),
+      ("price", @driver.SqlValue::Float(10.0)),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("category", @driver.SqlValue::Text(cat_books_id)),
+    ]),
+  )
+  let s2 = ctrl.create_fact(
+    "Sku",
+    Map([
+      ("code", @driver.SqlValue::Text("T1")),
+      ("price", @driver.SqlValue::Float(4.0)),
+      ("active", @driver.SqlValue::Bool(false)),
+      ("category", @driver.SqlValue::Text(cat_toys_id)),
+    ]),
+  )
+  let s1_id = s1.id().unwrap()
+  let s2_id = s2.id().unwrap()
+
+  let c1 = ctrl.create_fact(
+    "Cart",
+    Map([
+      ("label", @driver.SqlValue::Text("C1")),
+      ("paid", @driver.SqlValue::Bool(true)),
+      ("tier_mult", @driver.SqlValue::Float(2.0)),
+    ]),
+  )
+  let c2 = ctrl.create_fact(
+    "Cart",
+    Map([
+      ("label", @driver.SqlValue::Text("C2")),
+      ("paid", @driver.SqlValue::Bool(false)),
+      ("tier_mult", @driver.SqlValue::Float(3.0)),
+    ]),
+  )
+  let c1_id = c1.id().unwrap()
+  let c2_id = c2.id().unwrap()
+
+  let rs1 = ctrl.create_fact(
+    "RevSku",
+    Map([("code", @driver.SqlValue::Text("RB1"))]),
+  )
+  let rc1 = ctrl.create_fact(
+    "RevCart",
+    Map([
+      ("label", @driver.SqlValue::Text("RC1")),
+      ("paid", @driver.SqlValue::Bool(true)),
+      ("tier_mult", @driver.SqlValue::Float(2.0)),
+    ]),
+  )
+  let rc2 = ctrl.create_fact(
+    "RevCart",
+    Map([
+      ("label", @driver.SqlValue::Text("RC2")),
+      ("paid", @driver.SqlValue::Bool(false)),
+      ("tier_mult", @driver.SqlValue::Float(3.0)),
+    ]),
+  )
+  let rs1_id = rs1.id().unwrap()
+  let rc1_id = rc1.id().unwrap()
+  let rc2_id = rc2.id().unwrap()
+
+  let tr_c_mixed = tracer.get("Cart.enabled_active_count").unwrap()
+  let tr_c_rev = tracer.get("RevSku.paid_line_count").unwrap()
+  let tr_s_fwd = tracer.get("Cart.active_price_sum").unwrap()
+  let tr_ws_fwd = tracer.get("Cart.enabled_active_weighted").unwrap()
+  let tr_s_rev = tracer.get("RevSku.paid_qty_sum").unwrap()
+  let tr_ws_rev = tracer.get("RevSku.paid_weighted_sum").unwrap()
+  let tr_a_fwd = tracer.get("Cart.enabled_active_avg_price").unwrap()
+  let tr_a_flt = tracer.get("Cart.filtered_enabled_avg_price").unwrap()
+  let tr_a_rev = tracer.get("RevSku.paid_qty_avg").unwrap()
+
+  let full_c_mixed = tr_c_mixed.full_recompute_count()
+  let full_c_rev = tr_c_rev.full_recompute_count()
+  let full_s_fwd = tr_s_fwd.full_recompute_count()
+  let full_ws_fwd = tr_ws_fwd.full_recompute_count()
+  let full_s_rev = tr_s_rev.full_recompute_count()
+  let full_ws_rev = tr_ws_rev.full_recompute_count()
+  let full_a_fwd = tr_a_fwd.full_recompute_count()
+  let full_a_flt = tr_a_flt.full_recompute_count()
+  let full_a_rev = tr_a_rev.full_recompute_count()
+
+  // Link c1(paid=true, mult=2) -> s1(active=true, price=10, cat=books) with qty=3, enabled=true
+  let l1 = ctrl.create_relation(
+    "CartLine",
+    c1_id,
+    s1_id,
+    properties=Map([
+      ("qty", @driver.SqlValue::Float(3.0)),
+      ("enabled", @driver.SqlValue::Bool(true)),
+      ("note", @driver.SqlValue::Text("init")),
+    ]),
+  )
+  // Link c1 -> s2(active=false, price=4, cat=toys) with qty=2, enabled=true
+  let l2 = ctrl.create_relation(
+    "CartLine",
+    c1_id,
+    s2_id,
+    properties=Map([
+      ("qty", @driver.SqlValue::Float(2.0)),
+      ("enabled", @driver.SqlValue::Bool(true)),
+      ("note", @driver.SqlValue::Text("toy")),
+    ]),
+  )
+  // Link c2(paid=false, mult=3) -> s1 with qty=5, enabled=true
+  let _l3 = ctrl.create_relation(
+    "CartLine",
+    c2_id,
+    s1_id,
+    properties=Map([
+      ("qty", @driver.SqlValue::Float(5.0)),
+      ("enabled", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  // Also link ActiveCartLine (target=ActiveSku) for FilteredEntity target + link predicate tests
+  let al1 = ctrl.create_relation(
+    "ActiveCartLine",
+    c1_id,
+    s1_id,
+    properties=Map([("enabled", @driver.SqlValue::Bool(true))]),
+  )
+  let s3 = ctrl.create_fact(
+    "Sku",
+    Map([
+      ("code", @driver.SqlValue::Text("A3")),
+      ("price", @driver.SqlValue::Float(20.0)),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("category", @driver.SqlValue::Text(cat_toys_id)),
+    ]),
+  )
+  let s3_id = s3.id().unwrap()
+  let al2 = ctrl.create_relation(
+    "ActiveCartLine",
+    c1_id,
+    s3_id,
+    properties=Map([("enabled", @driver.SqlValue::Bool(true))]),
+  )
+  // Deactivate s3 -> exits ActiveSku view!
+  let _ = ctrl.update_fact(
+    "Sku",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s3_id)),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  // Reverse links: rc1(paid=true, mult=2) -> rs1(qty=3, enabled=true), rc2(paid=false, mult=3) -> rs1(qty=5, enabled=true)
+  let rl1 = ctrl.create_relation(
+    "RevLine",
+    rc1_id,
+    rs1_id,
+    properties=Map([
+      ("qty", @driver.SqlValue::Float(3.0)),
+      ("enabled", @driver.SqlValue::Bool(true)),
+      ("note", @driver.SqlValue::Text("r1")),
+    ]),
+  )
+  let _rl2 = ctrl.create_relation(
+    "RevLine",
+    rc2_id,
+    rs1_id,
+    properties=Map([
+      ("qty", @driver.SqlValue::Float(5.0)),
+      ("enabled", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let l1_id = l1.id().unwrap()
+  let l2_id = l2.id().unwrap()
+  let al1_id = al1.id().unwrap()
+  let al2_id = al2.id().unwrap()
+  let rl1_id = rl1.id().unwrap()
+
+  // Toggle unrelated link.note -> must Skip on all local handles!
+  let skip_before = tr_ws_fwd.skip_count()
+  let _ = ctrl.update_relation(
+    "CartLine",
+    l1_id,
+    Map([("note", @driver.SqlValue::Text("renamed"))]),
+  )
+  assert_true(tr_ws_fwd.skip_count() > skip_before)
+
+  // Toggle l1.enabled true -> false -> true (verifies Count & numeric handles don't skip link updates!)
+  let _ = ctrl.update_relation(
+    "CartLine",
+    l1_id,
+    Map([("enabled", @driver.SqlValue::Bool(false))]),
+  )
+  let _ = ctrl.update_relation(
+    "ActiveCartLine",
+    al1_id,
+    Map([("enabled", @driver.SqlValue::Bool(false))]),
+  )
+  let _ = ctrl.update_relation(
+    "RevLine",
+    rl1_id,
+    Map([("enabled", @driver.SqlValue::Bool(false))]),
+  )
+  if verify_kind == "count" {
+    assert_eq(
+      ctrl
+      .find_one(
+        "Cart",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
+      )
+      .unwrap()
+      .get("enabled_active_count"),
+      Some(@driver.SqlValue::Int(0L)),
+    )
+    assert_eq(
+      ctrl
+      .find_one(
+        "Cart",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
+      )
+      .unwrap()
+      .get("filtered_target_link_count"),
+      Some(@driver.SqlValue::Int(0L)),
+    )
+    assert_eq(
+      ctrl
+      .find_one(
+        "RevSku",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rs1_id)),
+      )
+      .unwrap()
+      .get("paid_line_count"),
+      Some(@driver.SqlValue::Int(0L)),
+    )
+  }
+  let _ = ctrl.update_relation(
+    "CartLine",
+    l1_id,
+    Map([("enabled", @driver.SqlValue::Bool(true))]),
+  )
+  let _ = ctrl.update_relation(
+    "ActiveCartLine",
+    al1_id,
+    Map([("enabled", @driver.SqlValue::Bool(true))]),
+  )
+  let _ = ctrl.update_relation(
+    "RevLine",
+    rl1_id,
+    Map([("enabled", @driver.SqlValue::Bool(true))]),
+  )
+
+  // Activate s2 (active=true, price=4 -> 20) & promote cat_toys -> "books" & mark c2 paid=true!
+  let _ = ctrl.update_fact(
+    "Sku",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s2_id)),
+    Map([
+      ("active", @driver.SqlValue::Bool(true)),
+      ("price", @driver.SqlValue::Float(20.0)),
+    ]),
+  )
+  let _ = ctrl.update_fact(
+    "Cat",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cat_toys_id)),
+    Map([("name", @driver.SqlValue::Text("books"))]),
+  )
+  let _ = ctrl.update_fact(
+    "RevCart",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rc2_id)),
+    Map([("paid", @driver.SqlValue::Bool(true))]),
+  )
+
+  // Reactivate s3 -> re-enters ActiveSku view!
+  let _ = ctrl.update_fact(
+    "Sku",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s3_id)),
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  // Disable l2 & al2 so mixed predicates exclude them while target-only active_price_sum includes s2!
+  let _ = ctrl.update_relation(
+    "CartLine",
+    l2_id,
+    Map([("enabled", @driver.SqlValue::Bool(false))]),
+  )
+  let _ = ctrl.update_relation(
+    "ActiveCartLine",
+    al2_id,
+    Map([("enabled", @driver.SqlValue::Bool(false))]),
+  )
+
+  // Expected final state:
+  // - c1 links: l1(s1: active=true, price=10, qty=3, enabled=true, cat=books),
+  //             l2(s2: active=true, price=20, qty=2, enabled=false, cat=books)
+  //   * c1.enabled_active_count = 1
+  //   * c1.filtered_target_link_count = 1 (s1 active & price>=5 & enabled)
+  //   * c1.enabled_book_count = 1 (l1 enabled & books; l2 disabled)
+  //   * c1.active_price_sum = 10 + 20 = 30.0 (target.active only, ignores enabled)
+  //   * c1.enabled_active_weighted = 3 * 10 = 30.0
+  //   * c1.enabled_active_avg_price = 10.0
+  //   * c1.filtered_enabled_avg_price = 10.0
+  // - s1 links: l1(c1: paid=true, mult=2, qty=3, enabled=true),
+  //             l3(c2: paid=true, mult=3, qty=5, enabled=true)
+  //   * s1.paid_line_count = 2
+  //   * s1.paid_qty_sum = 3 + 5 = 8.0
+  //   * s1.paid_weighted_sum = 3*2 + 5*3 = 21.0
+  //   * s1.paid_qty_avg = (3 + 5) / 2 = 4.0
+  let c1_final = ctrl
+    .find_one(
+      "Cart",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
+    )
+    .unwrap()
+  let s1_final = ctrl
+    .find_one(
+      "RevSku",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rs1_id)),
+    )
+    .unwrap()
+
+  if verify_kind == "count" {
+    assert_eq(
+      c1_final.get("enabled_active_count"),
+      Some(@driver.SqlValue::Int(1L)),
+    )
+    assert_eq(
+      c1_final.get("filtered_target_link_count"),
+      Some(@driver.SqlValue::Int(1L)),
+    )
+    assert_eq(
+      c1_final.get("enabled_book_count"),
+      Some(@driver.SqlValue::Int(1L)),
+    )
+    assert_eq(s1_final.get("paid_line_count"), Some(@driver.SqlValue::Int(2L)))
+    assert_eq(tr_c_mixed.full_recompute_count(), full_c_mixed)
+    assert_eq(tr_c_rev.full_recompute_count(), full_c_rev)
+    assert_true(tr_c_mixed.incremental_count() >= 4)
+    assert_true(tr_c_rev.incremental_count() >= 4)
+  } else if verify_kind == "summation" {
+    assert_float_close(c1_final.get("active_price_sum"), 30.0)
+    assert_float_close(c1_final.get("enabled_active_weighted"), 30.0)
+    assert_float_close(s1_final.get("paid_qty_sum"), 8.0)
+    assert_float_close(s1_final.get("paid_weighted_sum"), 21.0)
+    assert_eq(tr_s_fwd.full_recompute_count(), full_s_fwd)
+    assert_eq(tr_ws_fwd.full_recompute_count(), full_ws_fwd)
+    assert_eq(tr_s_rev.full_recompute_count(), full_s_rev)
+    assert_eq(tr_ws_rev.full_recompute_count(), full_ws_rev)
+    assert_true(tr_s_fwd.incremental_count() >= 2)
+    assert_true(tr_ws_fwd.incremental_count() >= 4)
+    assert_true(tr_s_rev.incremental_count() >= 2)
+    assert_true(tr_ws_rev.incremental_count() >= 4)
+  } else {
+    assert_float_close(c1_final.get("enabled_active_avg_price"), 10.0)
+    assert_float_close(c1_final.get("filtered_enabled_avg_price"), 10.0)
+    assert_float_close(s1_final.get("paid_qty_avg"), 4.0)
+    assert_eq(tr_a_fwd.full_recompute_count(), full_a_fwd)
+    assert_eq(tr_a_flt.full_recompute_count(), full_a_flt)
+    assert_eq(tr_a_rev.full_recompute_count(), full_a_rev)
+    assert_true(tr_a_fwd.incremental_count() >= 4)
+    assert_true(tr_a_flt.incremental_count() >= 4)
+    assert_true(tr_a_rev.incremental_count() >= 2)
+  }
+
+  // CRITICAL: Populated-DB from-scratch `compute_full` reconciliation!
+  // Seed exact final facts into a fresh DB BEFORE running `ctrl.setup()` so EVERY computation
+  // exercises `compute_full` on populated rows and must match 100% without crashing!
+  let oracle_db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let oracle_schema = build_join_table_filter_regression_schema()
+  let oracle_storage = @storage.ERStorage::new(
+    oracle_schema,
+    oracle_db.dialect(),
+  )
+  oracle_storage.setup(oracle_db)
+  let evs : Array[@storage.RecordMutationEvent] = []
+  let ocat1 = oracle_storage.create(
+    oracle_db,
+    "Cat",
+    Map([("name", @driver.SqlValue::Text("books"))]),
+    evs,
+  )
+  let ocat2 = oracle_storage.create(
+    oracle_db,
+    "Cat",
+    Map([("name", @driver.SqlValue::Text("books"))]),
+    evs,
+  )
+  let os1 = oracle_storage.create(
+    oracle_db,
+    "Sku",
+    Map([
+      ("code", @driver.SqlValue::Text("B1")),
+      ("price", @driver.SqlValue::Float(10.0)),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("category", @driver.SqlValue::Text(ocat1.id().unwrap())),
+    ]),
+    evs,
+  )
+  let os2 = oracle_storage.create(
+    oracle_db,
+    "Sku",
+    Map([
+      ("code", @driver.SqlValue::Text("T1")),
+      ("price", @driver.SqlValue::Float(20.0)),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("category", @driver.SqlValue::Text(ocat2.id().unwrap())),
+    ]),
+    evs,
+  )
+  let oc1 = oracle_storage.create(
+    oracle_db,
+    "Cart",
+    Map([
+      ("label", @driver.SqlValue::Text("C1")),
+      ("paid", @driver.SqlValue::Bool(true)),
+      ("tier_mult", @driver.SqlValue::Float(2.0)),
+    ]),
+    evs,
+  )
+  let oc2 = oracle_storage.create(
+    oracle_db,
+    "Cart",
+    Map([
+      ("label", @driver.SqlValue::Text("C2")),
+      ("paid", @driver.SqlValue::Bool(true)),
+      ("tier_mult", @driver.SqlValue::Float(3.0)),
+    ]),
+    evs,
+  )
+  let _ = oracle_storage.create_relation(
+    oracle_db,
+    "CartLine",
+    oc1.id().unwrap(),
+    os1.id().unwrap(),
+    evs,
+    properties=Map([
+      ("qty", @driver.SqlValue::Float(3.0)),
+      ("enabled", @driver.SqlValue::Bool(true)),
+      ("note", @driver.SqlValue::Text("renamed")),
+    ]),
+  )
+  let _ = oracle_storage.create_relation(
+    oracle_db,
+    "CartLine",
+    oc1.id().unwrap(),
+    os2.id().unwrap(),
+    evs,
+    properties=Map([
+      ("qty", @driver.SqlValue::Float(2.0)),
+      ("enabled", @driver.SqlValue::Bool(false)),
+      ("note", @driver.SqlValue::Text("toy")),
+    ]),
+  )
+  let _ = oracle_storage.create_relation(
+    oracle_db,
+    "CartLine",
+    oc2.id().unwrap(),
+    os1.id().unwrap(),
+    evs,
+    properties=Map([
+      ("qty", @driver.SqlValue::Float(5.0)),
+      ("enabled", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let os3 = oracle_storage.create(
+    oracle_db,
+    "Sku",
+    Map([
+      ("code", @driver.SqlValue::Text("A3")),
+      ("price", @driver.SqlValue::Float(20.0)),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("category", @driver.SqlValue::Text(ocat2.id().unwrap())),
+    ]),
+    evs,
+  )
+  let _ = oracle_storage.create_relation(
+    oracle_db,
+    "ActiveCartLine",
+    oc1.id().unwrap(),
+    os1.id().unwrap(),
+    evs,
+    properties=Map([("enabled", @driver.SqlValue::Bool(true))]),
+  )
+  let _ = oracle_storage.create_relation(
+    oracle_db,
+    "ActiveCartLine",
+    oc1.id().unwrap(),
+    os3.id().unwrap(),
+    evs,
+    properties=Map([("enabled", @driver.SqlValue::Bool(false))]),
+  )
+  let ors1 = oracle_storage.create(
+    oracle_db,
+    "RevSku",
+    Map([("code", @driver.SqlValue::Text("RB1"))]),
+    evs,
+  )
+  let orc1 = oracle_storage.create(
+    oracle_db,
+    "RevCart",
+    Map([
+      ("label", @driver.SqlValue::Text("RC1")),
+      ("paid", @driver.SqlValue::Bool(true)),
+      ("tier_mult", @driver.SqlValue::Float(2.0)),
+    ]),
+    evs,
+  )
+  let orc2 = oracle_storage.create(
+    oracle_db,
+    "RevCart",
+    Map([
+      ("label", @driver.SqlValue::Text("RC2")),
+      ("paid", @driver.SqlValue::Bool(true)),
+      ("tier_mult", @driver.SqlValue::Float(3.0)),
+    ]),
+    evs,
+  )
+  let _ = oracle_storage.create_relation(
+    oracle_db,
+    "RevLine",
+    orc1.id().unwrap(),
+    ors1.id().unwrap(),
+    evs,
+    properties=Map([
+      ("qty", @driver.SqlValue::Float(3.0)),
+      ("enabled", @driver.SqlValue::Bool(true)),
+      ("note", @driver.SqlValue::Text("r1")),
+    ]),
+  )
+  let _ = oracle_storage.create_relation(
+    oracle_db,
+    "RevLine",
+    orc2.id().unwrap(),
+    ors1.id().unwrap(),
+    evs,
+    properties=Map([
+      ("qty", @driver.SqlValue::Float(5.0)),
+      ("enabled", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let oracle_ctrl = @runtime.Controller::new(
+    oracle_schema,
+    oracle_db,
+    registry=@computations.builtin_computation_registry(
+      oracle_schema,
+      callbacks=Some(make_join_table_regression_callbacks()),
+    ),
+  )
+  oracle_ctrl.setup()
+
+  let oc1_final = oracle_ctrl
+    .find_one(
+      "Cart",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oc1.id().unwrap())),
+    )
+    .unwrap()
+  let os1_final = oracle_ctrl
+    .find_one(
+      "RevSku",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ors1.id().unwrap())),
+    )
+    .unwrap()
+
+  assert_eq(
+    c1_final.get("enabled_active_count"),
+    oc1_final.get("enabled_active_count"),
+  )
+  assert_eq(
+    c1_final.get("filtered_target_link_count"),
+    oc1_final.get("filtered_target_link_count"),
+  )
+  assert_eq(
+    c1_final.get("enabled_book_count"),
+    oc1_final.get("enabled_book_count"),
+  )
+  assert_eq(s1_final.get("paid_line_count"), os1_final.get("paid_line_count"))
+  assert_eq(c1_final.get("active_price_sum"), oc1_final.get("active_price_sum"))
+  assert_eq(
+    c1_final.get("enabled_active_weighted"),
+    oc1_final.get("enabled_active_weighted"),
+  )
+  assert_eq(s1_final.get("paid_qty_sum"), os1_final.get("paid_qty_sum"))
+  assert_eq(
+    s1_final.get("paid_weighted_sum"),
+    os1_final.get("paid_weighted_sum"),
+  )
+  assert_eq(
+    c1_final.get("enabled_active_avg_price"),
+    oc1_final.get("enabled_active_avg_price"),
+  )
+  assert_eq(
+    c1_final.get("filtered_enabled_avg_price"),
+    oc1_final.get("filtered_enabled_avg_price"),
+  )
+  assert_eq(s1_final.get("paid_qty_avg"), os1_final.get("paid_qty_avg"))
+  oracle_db.close()
+}
+
+///|
+async fn verify_int_target_fractional_sum_regression(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let build_schema = fn() -> @core.Schema raise Error {
+    let box_ent = @core.Entity::new("Box", properties=[
+      @core.Property::string("name", nullable=false),
+      @core.Property::int(
+        "int_sum_frac",
+        computation=Some(
+          @core.ComputationSpec::Summation({
+            record_name: "Parcel",
+            property_name: Some("parcels"),
+            value_field: "amount",
+            match_exp: None,
+            attribute_query: [],
+            callback_name: None,
+          }),
+        ),
+      ),
+      @core.Property::int(
+        "int_wsum_frac",
+        computation=Some(
+          @core.ComputationSpec::WeightedSummation({
+            record_name: "Parcel",
+            property_name: Some("parcels"),
+            weight_field: "weight",
+            value_field: "score",
+            match_exp: None,
+            attribute_query: [],
+            callback_name: None,
+          }),
+        ),
+      ),
+    ])
+    let parcel = @core.Entity::new("Parcel", properties=[
+      @core.Property::float("amount", nullable=true),
+      @core.Property::float("weight", nullable=true),
+      @core.Property::int("score", nullable=true),
+    ])
+    let box_parcels = @core.Relation::new(
+      name=Some("BoxParcels"),
+      source="Parcel",
+      source_property="box",
+      target="Box",
+      target_property="parcels",
+      cardinality=@core.Cardinality::ManyToOne,
+    )
+    let add_ix = @core.Interaction::new(
+      name="AddParcelMaybeAbort",
+      action=@core.Action::new("addParcel", kind=@core.ActionKind::Create),
+    )
+    @core.Schema::new(entities=[box_ent, parcel], relations=[box_parcels], interactions=[
+      add_ix,
+    ])
+  }
+
+  let schema = build_schema()
+  let tracer = @computations.ExecutionTraceBook::new()
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      tracer=Some(tracer),
+    ),
+  )
+  ctrl.register_action("AddParcelMaybeAbort", async fn(wctx, ictx) {
+    let bid = match ictx.payload.get("box_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let _ = wctx.create_fact(
+      "Parcel",
+      Map([
+        ("box", @driver.SqlValue::Text(bid)),
+        (
+          "amount",
+          ictx.payload.get("amount").unwrap_or(@driver.SqlValue::Float(0.0)),
+        ),
+        (
+          "weight",
+          ictx.payload.get("weight").unwrap_or(@driver.SqlValue::Float(0.0)),
+        ),
+        (
+          "score",
+          ictx.payload.get("score").unwrap_or(@driver.SqlValue::Int(0L)),
+        ),
+      ]),
+    )
+    if ictx.payload.get("abort") == Some(@driver.SqlValue::Bool(true)) {
+      raise @runtime.RuntimeError::ActionFailed(
+        interaction="AddParcelMaybeAbort",
+        message="abort fractional sum tx",
+      )
+    }
+  })
+  ctrl.setup()
+
+  let tr_sum = tracer.get("Box.int_sum_frac").unwrap()
+  let tr_wsum = tracer.get("Box.int_wsum_frac").unwrap()
+
+  let b = ctrl.create_fact("Box", Map([("name", @driver.SqlValue::Text("B1"))]))
+  let b_id = b.id().unwrap()
+  let full_sum_base = tr_sum.full_recompute_count()
+  let full_wsum_base = tr_wsum.full_recompute_count()
+
+  // Two fractional items: amount=1.5 + 1.5 = 3.0 -> 3L; weighted=0.5*3 + 0.5*3 = 3.0 -> 3L (NOT 2L!)
+  let p1 = ctrl.create_fact(
+    "Parcel",
+    Map([
+      ("box", @driver.SqlValue::Text(b_id)),
+      ("amount", @driver.SqlValue::Float(1.5)),
+      ("weight", @driver.SqlValue::Float(0.5)),
+      ("score", @driver.SqlValue::Int(3L)),
+    ]),
+  )
+  let p2 = ctrl.create_fact(
+    "Parcel",
+    Map([
+      ("box", @driver.SqlValue::Text(b_id)),
+      ("amount", @driver.SqlValue::Float(1.5)),
+      ("weight", @driver.SqlValue::Float(0.5)),
+      ("score", @driver.SqlValue::Int(3L)),
+    ]),
+  )
+  let p1_id = p1.id().unwrap()
+  let p2_id = p2.id().unwrap()
+  assert_eq(
+    ctrl
+    .find_one("Box", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_id)))
+    .unwrap()
+    .get("int_sum_frac"),
+    Some(@driver.SqlValue::Int(3L)),
+  )
+  assert_eq(
+    ctrl
+    .find_one("Box", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_id)))
+    .unwrap()
+    .get("int_wsum_frac"),
+    Some(@driver.SqlValue::Int(3L)),
+  )
+
+  // Add +0.4, +0.4 -> running exact = 3.8 (Int 3L); then aborted +0.6 must NOT advance running sum!
+  let p3 = ctrl.create_fact(
+    "Parcel",
+    Map([
+      ("box", @driver.SqlValue::Text(b_id)),
+      ("amount", @driver.SqlValue::Float(0.4)),
+      ("weight", @driver.SqlValue::Float(0.4)),
+      ("score", @driver.SqlValue::Int(1L)),
+    ]),
+  )
+  let _p4 = ctrl.create_fact(
+    "Parcel",
+    Map([
+      ("box", @driver.SqlValue::Text(b_id)),
+      ("amount", @driver.SqlValue::Float(0.4)),
+      ("weight", @driver.SqlValue::Float(0.4)),
+      ("score", @driver.SqlValue::Int(1L)),
+    ]),
+  )
+  assert_eq(
+    ctrl
+    .find_one("Box", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_id)))
+    .unwrap()
+    .get("int_sum_frac"),
+    Some(@driver.SqlValue::Int(3L)),
+  )
+
+  let mut saw_abort = false
+  try {
+    let _ = ctrl.dispatch(
+      "AddParcelMaybeAbort",
+      @runtime.InteractionContext::new(
+        payload=Map([
+          ("box_id", @driver.SqlValue::Text(b_id)),
+          ("amount", @driver.SqlValue::Float(0.6)),
+          ("weight", @driver.SqlValue::Float(0.6)),
+          ("score", @driver.SqlValue::Int(1L)),
+          ("abort", @driver.SqlValue::Bool(true)),
+        ]),
+      ),
+    )
+  } catch {
+    @runtime.RuntimeError::ActionFailed(..) => saw_abort = true
+    _ => ()
+  }
+  assert_true(saw_abort)
+  assert_eq(
+    ctrl
+    .find_one("Box", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_id)))
+    .unwrap()
+    .get("int_sum_frac"),
+    Some(@driver.SqlValue::Int(3L)),
+  )
+
+  // Now commit +0.3 -> 3.8 + 0.3 = 4.1 -> Int(4L)!
+  let _ = ctrl.dispatch(
+    "AddParcelMaybeAbort",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("box_id", @driver.SqlValue::Text(b_id)),
+        ("amount", @driver.SqlValue::Float(0.3)),
+        ("weight", @driver.SqlValue::Float(0.3)),
+        ("score", @driver.SqlValue::Int(1L)),
+      ]),
+    ),
+  )
+  assert_eq(
+    ctrl
+    .find_one("Box", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_id)))
+    .unwrap()
+    .get("int_sum_frac"),
+    Some(@driver.SqlValue::Int(4L)),
+  )
+  assert_eq(
+    ctrl
+    .find_one("Box", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_id)))
+    .unwrap()
+    .get("int_wsum_frac"),
+    Some(@driver.SqlValue::Int(4L)),
+  )
+
+  // Update p1 to negative -1.2 (delta = -2.7 -> 4.1 - 2.7 = 1.4 -> Int 1L) and delete p2 (1.4 - 1.5 = -0.1 -> Int 0L)
+  let _ = ctrl.update_fact(
+    "Parcel",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    Map([
+      ("amount", @driver.SqlValue::Float(-1.2)),
+      ("weight", @driver.SqlValue::Float(-0.4)),
+      ("score", @driver.SqlValue::Int(3L)),
+    ]),
+  )
+  let _ = ctrl.delete_fact(
+    "Parcel",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
+  )
+  // Delete p3 (0.4) -> -0.1 - 0.4 = -0.5 -> Int(0L); add -0.6 -> -1.1 -> Int(-1L)
+  let _ = ctrl.delete_fact(
+    "Parcel",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p3.id().unwrap())),
+  )
+  let _ = ctrl.create_fact(
+    "Parcel",
+    Map([
+      ("box", @driver.SqlValue::Text(b_id)),
+      ("amount", @driver.SqlValue::Float(-0.6)),
+      ("weight", @driver.SqlValue::Float(-0.6)),
+      ("score", @driver.SqlValue::Int(1L)),
+    ]),
+  )
+  assert_eq(
+    ctrl
+    .find_one("Box", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_id)))
+    .unwrap()
+    .get("int_sum_frac"),
+    Some(@driver.SqlValue::Int(-1L)),
+  )
+  assert_eq(
+    ctrl
+    .find_one("Box", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_id)))
+    .unwrap()
+    .get("int_wsum_frac"),
+    Some(@driver.SqlValue::Int(-1L)),
+  )
+
+  // Reconcile against populated-DB compute_full oracle
+  let oracle_db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let oracle_schema = build_schema()
+  let oracle_storage = @storage.ERStorage::new(
+    oracle_schema,
+    oracle_db.dialect(),
+  )
+  oracle_storage.setup(oracle_db)
+  let evs : Array[@storage.RecordMutationEvent] = []
+  let ob = oracle_storage.create(
+    oracle_db,
+    "Box",
+    Map([("name", @driver.SqlValue::Text("B1"))]),
+    evs,
+  )
+  let ob_id = ob.id().unwrap()
+  let _ = oracle_storage.create(
+    oracle_db,
+    "Parcel",
+    Map([
+      ("box", @driver.SqlValue::Text(ob_id)),
+      ("amount", @driver.SqlValue::Float(-1.2)),
+      ("weight", @driver.SqlValue::Float(-0.4)),
+      ("score", @driver.SqlValue::Int(3L)),
+    ]),
+    evs,
+  )
+  let _ = oracle_storage.create(
+    oracle_db,
+    "Parcel",
+    Map([
+      ("box", @driver.SqlValue::Text(ob_id)),
+      ("amount", @driver.SqlValue::Float(0.4)),
+      ("weight", @driver.SqlValue::Float(0.4)),
+      ("score", @driver.SqlValue::Int(1L)),
+    ]),
+    evs,
+  )
+  let _ = oracle_storage.create(
+    oracle_db,
+    "Parcel",
+    Map([
+      ("box", @driver.SqlValue::Text(ob_id)),
+      ("amount", @driver.SqlValue::Float(0.3)),
+      ("weight", @driver.SqlValue::Float(0.3)),
+      ("score", @driver.SqlValue::Int(1L)),
+    ]),
+    evs,
+  )
+  let _ = oracle_storage.create(
+    oracle_db,
+    "Parcel",
+    Map([
+      ("box", @driver.SqlValue::Text(ob_id)),
+      ("amount", @driver.SqlValue::Float(-0.6)),
+      ("weight", @driver.SqlValue::Float(-0.6)),
+      ("score", @driver.SqlValue::Int(1L)),
+    ]),
+    evs,
+  )
+  let oracle_ctrl = @runtime.Controller::new(
+    oracle_schema,
+    oracle_db,
+    registry=@computations.builtin_computation_registry(oracle_schema),
+  )
+  oracle_ctrl.setup()
+  assert_eq(
+    ctrl
+    .find_one("Box", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_id)))
+    .unwrap()
+    .get("int_sum_frac"),
+    oracle_ctrl
+    .find_one("Box", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ob_id)))
+    .unwrap()
+    .get("int_sum_frac"),
+  )
+  assert_eq(
+    ctrl
+    .find_one("Box", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_id)))
+    .unwrap()
+    .get("int_wsum_frac"),
+    oracle_ctrl
+    .find_one("Box", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ob_id)))
+    .unwrap()
+    .get("int_wsum_frac"),
+  )
+  oracle_db.close()
+
+  // Strict ExecutionTrace assertions: ZERO full recomputations after Box creation!
+  assert_eq(tr_sum.full_recompute_count(), full_sum_base)
+  assert_eq(tr_wsum.full_recompute_count(), full_wsum_base)
+  assert_true(tr_sum.incremental_count() >= 9)
+  assert_true(tr_wsum.incremental_count() >= 9)
+}
+
+///|
+async test "[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on SQLite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_join_table_filter_regression(db, "count")
+  db.close()
+}
+
+///|
+async test "[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c1_a1_jt", async fn(pg) {
+    verify_join_table_filter_regression(pg, "count")
+  })
+}
+
+///|
+async test "[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on SQLite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_join_table_filter_regression(db, "summation")
+  db.close()
+  let db2 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_int_target_fractional_sum_regression(db2)
+  db2.close()
+}
+
+///|
+async test "[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c1_a2_jt", async fn(pg) {
+    verify_join_table_filter_regression(pg, "summation")
+  })
+  @driver.with_isolated_pg_db("q04_c1_a2_int", async fn(pg) {
+    verify_int_target_fractional_sum_regression(pg)
+  })
+}
+
+///|
+async test "[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on SQLite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_join_table_filter_regression(db, "average")
+  db.close()
+}
+
+///|
+async test "[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c1_a3_jt", async fn(pg) {
+    verify_join_table_filter_regression(pg, "average")
+  })
+}

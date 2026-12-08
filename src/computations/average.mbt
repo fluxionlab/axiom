@@ -51,16 +51,13 @@ fn AverageHandle::from_table_map(
     spec.callback_name is Some(_),
     table_map,
   )
-  let (_all_fkeys, local_filter_keys, filter_is_local) = extract_filter_metadata(
-    spec.match_exp,
-  )
-  let local_value_fields = extract_local_keys_from_fields(value_fields, [])
-  let filter_base = binding_filter_base_entity(binding, spec.record_name)
-  let nested_filter_deps = resolve_nested_filter_deps(
-    filter_base,
+  let (local_filter_keys, filter_is_local, nested_filter_deps) = analyze_agg_filter(
+    binding,
+    spec.record_name,
     spec.match_exp,
     table_map,
   )
+  let local_value_fields = extract_local_keys_from_fields(value_fields, [])
   let output_is_int = resolve_target_column_is_int(target, table_map)
   {
     handle_id: id,
@@ -169,16 +166,16 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn plan_incremental(
   self,
   event,
 ) {
-  plan_numeric_agg_incremental(
+  plan_agg_incremental(
     self.spec.record_name,
     self.binding,
-    self.spec.match_exp,
     self.local_filter_keys,
     self.local_value_fields,
     self.spec.attribute_query,
     self.spec.callback_name is Some(_),
     self.filter_is_local,
     self.nested_filter_deps,
+    true,
     self.trace,
     event,
   )
@@ -207,13 +204,16 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_full(
 ) {
   self.trace.record_full_recompute()
   let eval_value = self.resolve_evaluator()
-  let (sum, count) = compute_numeric_agg_full(
+  let (sum, count) = compute_agg_full(
     self.handle_id,
     self.spec.record_name,
     self.binding,
     self.spec.match_exp,
+    self.filter_is_local,
+    true,
     ctx,
     host_id,
+    fn(_rec) { true },
     eval_value,
   )
   let clean_sum = if count <= 0L { 0.0 } else { sanitize_double(sum) }
@@ -255,13 +255,15 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
   }
   let eval_value = self.resolve_evaluator()
   match
-    compute_numeric_agg_delta(
+    compute_agg_delta(
       self.handle_id,
       self.binding,
       self.spec.match_exp,
+      true,
       ctx,
       event,
       host_id,
+      fn(_rec) { true },
       eval_value,
     ) {
     NumericIncrementalDelta::Fallback(reason) =>

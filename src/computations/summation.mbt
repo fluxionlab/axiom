@@ -1,4 +1,189 @@
 ///|
+fn sum_state_key(handle_id : String, host_id : String?) -> String {
+  let host_key = match host_id {
+    Some(hid) => hid
+    None => "__global__"
+  }
+  "__axiom_sum__:" + handle_id + ":" + host_key
+}
+
+///|
+/// Shared full-recompute execution for `Summation` and `WeightedSummation`.
+/// When mounted on an `Int` target column (`output_is_int == true`), persists the exact
+/// un-truncated `(sum, count)` in `_RealDictionary_` inside `ctx.tx` (`D-01`) so subsequent
+/// incremental updates accumulate exact `Double` totals without cumulative truncation drift.
+async fn execute_sum_full(
+  handle_id : String,
+  record_name : String,
+  binding : AggRelationBinding,
+  match_exp : @core.BoolExp?,
+  filter_is_local : Bool,
+  output_is_int : Bool,
+  trace : ExecutionTrace,
+  ctx : @runtime.ComputationContext,
+  host_id : String?,
+  eval_value : (@storage.Record) -> Double,
+) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+  trace.record_full_recompute()
+  let (sum, count) = compute_agg_full(
+    handle_id,
+    record_name,
+    binding,
+    match_exp,
+    filter_is_local,
+    true,
+    ctx,
+    host_id,
+    fn(_rec) { true },
+    eval_value,
+  )
+  let clean_sum = if count <= 0L { 0.0 } else { sanitize_double(sum) }
+  if output_is_int {
+    write_sum_count_state(
+      ctx,
+      sum_state_key(handle_id, host_id),
+      clean_sum,
+      count,
+    )
+  }
+  @runtime.ComputationOutput::Value(
+    encode_numeric_output(clean_sum, output_is_int),
+  )
+}
+
+///|
+/// Shared O(1) incremental execution for `Summation` and `WeightedSummation`.
+/// On `Int` target columns, reads and updates the transactional exact `(sum, count)`
+/// state in `_RealDictionary_` before converting to `Int64`, guaranteeing 100% parity
+/// with `compute_full` under fractional values, deletions, and transaction rollbacks.
+async fn execute_sum_incremental(
+  handle_id : String,
+  target_scope : @runtime.ComputationTarget,
+  binding : AggRelationBinding,
+  match_exp : @core.BoolExp?,
+  output_is_int : Bool,
+  trace : ExecutionTrace,
+  ctx : @runtime.ComputationContext,
+  event : @storage.RecordMutationEvent,
+  host_id : String?,
+  last_value : @driver.SqlValue?,
+  eval_value : (@storage.Record) -> Double,
+) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+  if output_is_int {
+    match (target_scope, last_value) {
+      (@runtime.ComputationTarget::Property(..), None) => {
+        trace.record_skip()
+        return @runtime.ComputationOutput::Skip
+      }
+      _ => ()
+    }
+    let state_key = sum_state_key(handle_id, host_id)
+    let (old_sum, old_count) = match read_sum_count_state(ctx, state_key) {
+      Some(prev) => prev
+      None =>
+        return @runtime.ComputationOutput::FullRecomputeFallback(
+          "missing persisted exact sum state for Int target column",
+        )
+    }
+    match
+      compute_agg_delta(
+        handle_id,
+        binding,
+        match_exp,
+        true,
+        ctx,
+        event,
+        host_id,
+        fn(_rec) { true },
+        eval_value,
+      ) {
+      NumericIncrementalDelta::Fallback(reason) =>
+        @runtime.ComputationOutput::FullRecomputeFallback(reason)
+      NumericIncrementalDelta::Delta(sum_delta~, count_delta~) => {
+        if sum_delta == 0.0 && count_delta == 0L {
+          trace.record_skip()
+          return @runtime.ComputationOutput::Skip
+        }
+        let new_count = old_count + count_delta
+        if new_count < 0L {
+          return @runtime.ComputationOutput::FullRecomputeFallback(
+            "negative count detected in incremental Int summation",
+          )
+        }
+        let new_sum = if new_count == 0L {
+          0.0
+        } else {
+          sanitize_double(old_sum + sum_delta)
+        }
+        write_sum_count_state(ctx, state_key, new_sum, new_count)
+        trace.record_incremental()
+        @runtime.ComputationOutput::Value(encode_numeric_output(new_sum, true))
+      }
+      NumericIncrementalDelta::ExactSingle(sum~, count~) => {
+        let clean_sum = if count <= 0L { 0.0 } else { sanitize_double(sum) }
+        if clean_sum == old_sum && count == old_count {
+          trace.record_skip()
+          return @runtime.ComputationOutput::Skip
+        }
+        write_sum_count_state(ctx, state_key, clean_sum, count)
+        trace.record_incremental()
+        @runtime.ComputationOutput::Value(
+          encode_numeric_output(clean_sum, true),
+        )
+      }
+    }
+  } else {
+    let base = match (target_scope, last_value) {
+      (_, Some(@driver.SqlValue::Float(v))) => sanitize_double(v)
+      (_, Some(@driver.SqlValue::Int(i))) => sanitize_double(i.to_double())
+      (@runtime.ComputationTarget::Property(..), None) => {
+        trace.record_skip()
+        return @runtime.ComputationOutput::Skip
+      }
+      _ =>
+        return @runtime.ComputationOutput::FullRecomputeFallback(
+          "missing persisted numeric baseline for incremental summation",
+        )
+    }
+    match
+      compute_agg_delta(
+        handle_id,
+        binding,
+        match_exp,
+        true,
+        ctx,
+        event,
+        host_id,
+        fn(_rec) { true },
+        eval_value,
+      ) {
+      NumericIncrementalDelta::Fallback(reason) =>
+        @runtime.ComputationOutput::FullRecomputeFallback(reason)
+      NumericIncrementalDelta::Delta(sum_delta~, ..) =>
+        if sum_delta == 0.0 {
+          trace.record_skip()
+          @runtime.ComputationOutput::Skip
+        } else {
+          trace.record_incremental()
+          @runtime.ComputationOutput::Value(
+            encode_numeric_output(base + sum_delta, false),
+          )
+        }
+      NumericIncrementalDelta::ExactSingle(sum~, ..) => {
+        let clean = sanitize_double(sum)
+        if clean == base {
+          trace.record_skip()
+          @runtime.ComputationOutput::Skip
+        } else {
+          trace.record_incremental()
+          @runtime.ComputationOutput::Value(encode_numeric_output(clean, false))
+        }
+      }
+    }
+  }
+}
+
+///|
 /// Data-based `Summation` computation handle supporting `Global` and `Property`
 /// (entity & relation hosts, `InlineFkChild`, `InlineFkHost`, `JoinTableLink`,
 /// `Filtered*`/`Merged*` views, custom callbacks, and multi-level agg-over-agg),
@@ -41,16 +226,13 @@ fn SummationHandle::from_table_map(
     spec.callback_name is Some(_),
     table_map,
   )
-  let (_all_fkeys, local_filter_keys, filter_is_local) = extract_filter_metadata(
-    spec.match_exp,
-  )
-  let local_value_fields = extract_local_keys_from_fields(value_fields, [])
-  let filter_base = binding_filter_base_entity(binding, spec.record_name)
-  let nested_filter_deps = resolve_nested_filter_deps(
-    filter_base,
+  let (local_filter_keys, filter_is_local, nested_filter_deps) = analyze_agg_filter(
+    binding,
+    spec.record_name,
     spec.match_exp,
     table_map,
   )
+  let local_value_fields = extract_local_keys_from_fields(value_fields, [])
   let output_is_int = resolve_target_column_is_int(target, table_map)
   {
     handle_id: id,
@@ -159,16 +341,16 @@ pub impl @runtime.ComputationHandle for SummationHandle with fn plan_incremental
   self,
   event,
 ) {
-  plan_numeric_agg_incremental(
+  plan_agg_incremental(
     self.spec.record_name,
     self.binding,
-    self.spec.match_exp,
     self.local_filter_keys,
     self.local_value_fields,
     self.spec.attribute_query,
     self.spec.callback_name is Some(_),
     self.filter_is_local,
     self.nested_filter_deps,
+    true,
     self.trace,
     event,
   )
@@ -195,19 +377,18 @@ pub impl @runtime.ComputationHandle for SummationHandle with fn compute_full(
   ctx,
   host_id,
 ) {
-  self.trace.record_full_recompute()
   let eval_value = self.resolve_evaluator()
-  let (sum, _count) = compute_numeric_agg_full(
+  execute_sum_full(
     self.handle_id,
     self.spec.record_name,
     self.binding,
     self.spec.match_exp,
+    self.filter_is_local,
+    self.output_is_int,
+    self.trace,
     ctx,
     host_id,
     eval_value,
-  )
-  @runtime.ComputationOutput::Value(
-    encode_numeric_output(sum, self.output_is_int),
   )
 }
 
@@ -219,54 +400,20 @@ pub impl @runtime.ComputationHandle for SummationHandle with fn compute_incremen
   host_id,
   last_value,
 ) {
-  let base = match (self.target_scope, last_value) {
-    (_, Some(@driver.SqlValue::Float(v))) => sanitize_double(v)
-    (_, Some(@driver.SqlValue::Int(i))) => sanitize_double(i.to_double())
-    (@runtime.ComputationTarget::Property(..), None) => {
-      self.trace.record_skip()
-      return @runtime.ComputationOutput::Skip
-    }
-    _ =>
-      return @runtime.ComputationOutput::FullRecomputeFallback(
-        "missing persisted numeric baseline for incremental summation",
-      )
-  }
   let eval_value = self.resolve_evaluator()
-  match
-    compute_numeric_agg_delta(
-      self.handle_id,
-      self.binding,
-      self.spec.match_exp,
-      ctx,
-      event,
-      host_id,
-      eval_value,
-    ) {
-    NumericIncrementalDelta::Fallback(reason) =>
-      @runtime.ComputationOutput::FullRecomputeFallback(reason)
-    NumericIncrementalDelta::Delta(sum_delta~, ..) =>
-      if sum_delta == 0.0 {
-        self.trace.record_skip()
-        @runtime.ComputationOutput::Skip
-      } else {
-        self.trace.record_incremental()
-        @runtime.ComputationOutput::Value(
-          encode_numeric_output(base + sum_delta, self.output_is_int),
-        )
-      }
-    NumericIncrementalDelta::ExactSingle(sum~, ..) => {
-      let clean = sanitize_double(sum)
-      if clean == base {
-        self.trace.record_skip()
-        @runtime.ComputationOutput::Skip
-      } else {
-        self.trace.record_incremental()
-        @runtime.ComputationOutput::Value(
-          encode_numeric_output(clean, self.output_is_int),
-        )
-      }
-    }
-  }
+  execute_sum_incremental(
+    self.handle_id,
+    self.target_scope,
+    self.binding,
+    self.spec.match_exp,
+    self.output_is_int,
+    self.trace,
+    ctx,
+    event,
+    host_id,
+    last_value,
+    eval_value,
+  )
 }
 
 ///|
@@ -326,16 +473,13 @@ fn WeightedSummationHandle::from_table_map(
     spec.callback_name is Some(_),
     table_map,
   )
-  let (_all_fkeys, local_filter_keys, filter_is_local) = extract_filter_metadata(
-    spec.match_exp,
-  )
-  let local_value_fields = extract_local_keys_from_fields(value_fields, [])
-  let filter_base = binding_filter_base_entity(binding, spec.record_name)
-  let nested_filter_deps = resolve_nested_filter_deps(
-    filter_base,
+  let (local_filter_keys, filter_is_local, nested_filter_deps) = analyze_agg_filter(
+    binding,
+    spec.record_name,
     spec.match_exp,
     table_map,
   )
+  let local_value_fields = extract_local_keys_from_fields(value_fields, [])
   let output_is_int = resolve_target_column_is_int(target, table_map)
   {
     handle_id: id,
@@ -463,16 +607,16 @@ pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn plan_inc
   self,
   event,
 ) {
-  plan_numeric_agg_incremental(
+  plan_agg_incremental(
     self.spec.record_name,
     self.binding,
-    self.spec.match_exp,
     self.local_filter_keys,
     self.local_value_fields,
     self.spec.attribute_query,
     self.spec.callback_name is Some(_),
     self.filter_is_local,
     self.nested_filter_deps,
+    true,
     self.trace,
     event,
   )
@@ -499,19 +643,18 @@ pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn compute_
   ctx,
   host_id,
 ) {
-  self.trace.record_full_recompute()
   let eval_value = self.resolve_evaluator()
-  let (sum, _count) = compute_numeric_agg_full(
+  execute_sum_full(
     self.handle_id,
     self.spec.record_name,
     self.binding,
     self.spec.match_exp,
+    self.filter_is_local,
+    self.output_is_int,
+    self.trace,
     ctx,
     host_id,
     eval_value,
-  )
-  @runtime.ComputationOutput::Value(
-    encode_numeric_output(sum, self.output_is_int),
   )
 }
 
@@ -523,54 +666,20 @@ pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn compute_
   host_id,
   last_value,
 ) {
-  let base = match (self.target_scope, last_value) {
-    (_, Some(@driver.SqlValue::Float(v))) => sanitize_double(v)
-    (_, Some(@driver.SqlValue::Int(i))) => sanitize_double(i.to_double())
-    (@runtime.ComputationTarget::Property(..), None) => {
-      self.trace.record_skip()
-      return @runtime.ComputationOutput::Skip
-    }
-    _ =>
-      return @runtime.ComputationOutput::FullRecomputeFallback(
-        "missing persisted numeric baseline for incremental weighted summation",
-      )
-  }
   let eval_value = self.resolve_evaluator()
-  match
-    compute_numeric_agg_delta(
-      self.handle_id,
-      self.binding,
-      self.spec.match_exp,
-      ctx,
-      event,
-      host_id,
-      eval_value,
-    ) {
-    NumericIncrementalDelta::Fallback(reason) =>
-      @runtime.ComputationOutput::FullRecomputeFallback(reason)
-    NumericIncrementalDelta::Delta(sum_delta~, ..) =>
-      if sum_delta == 0.0 {
-        self.trace.record_skip()
-        @runtime.ComputationOutput::Skip
-      } else {
-        self.trace.record_incremental()
-        @runtime.ComputationOutput::Value(
-          encode_numeric_output(base + sum_delta, self.output_is_int),
-        )
-      }
-    NumericIncrementalDelta::ExactSingle(sum~, ..) => {
-      let clean = sanitize_double(sum)
-      if clean == base {
-        self.trace.record_skip()
-        @runtime.ComputationOutput::Skip
-      } else {
-        self.trace.record_incremental()
-        @runtime.ComputationOutput::Value(
-          encode_numeric_output(clean, self.output_is_int),
-        )
-      }
-    }
-  }
+  execute_sum_incremental(
+    self.handle_id,
+    self.target_scope,
+    self.binding,
+    self.spec.match_exp,
+    self.output_is_int,
+    self.trace,
+    ctx,
+    event,
+    host_id,
+    last_value,
+    eval_value,
+  )
 }
 
 ///|

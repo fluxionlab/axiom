@@ -127,6 +127,17 @@ fn extract_field_from_record(
   }
   if normalized.contains(".") {
     let segs = split_dotted(normalized)
+    if segs.length() >= 3 {
+      let prefixed_col = segs[0] + "." + segs[1]
+      match rec.get(prefixed_col) {
+        Some(@driver.SqlValue::Text(raw_json)) =>
+          match extract_json_path_from_text(raw_json, segs, 2) {
+            Some(j) => return Some(json_to_sql_value(j))
+            None => ()
+          }
+        _ => ()
+      }
+    }
     if segs.length() >= 2 {
       match rec.get(segs[0]) {
         Some(@driver.SqlValue::Text(raw_json)) =>
@@ -543,6 +554,41 @@ fn eval_bool_exp_with_lookup(
 }
 
 ///|
+fn eval_bool_exp_with_atom_tri(
+  exp : @core.BoolExp,
+  eval_atom : (@core.MatchAtom) -> TriBool,
+) -> TriBool {
+  match exp {
+    @core.BoolExp::True => TriBool::True
+    @core.BoolExp::False => TriBool::False
+    @core.BoolExp::Not(inner) =>
+      tri_not(eval_bool_exp_with_atom_tri(inner, eval_atom))
+    @core.BoolExp::And(l, r) =>
+      tri_and(
+        eval_bool_exp_with_atom_tri(l, eval_atom),
+        eval_bool_exp_with_atom_tri(r, eval_atom),
+      )
+    @core.BoolExp::Or(l, r) =>
+      tri_or(
+        eval_bool_exp_with_atom_tri(l, eval_atom),
+        eval_bool_exp_with_atom_tri(r, eval_atom),
+      )
+    @core.BoolExp::Atom(atom) => eval_atom(atom)
+  }
+}
+
+///|
+fn eval_bool_exp_with_atom_eval(
+  exp : @core.BoolExp,
+  eval_atom : (@core.MatchAtom) -> TriBool,
+) -> Bool {
+  match eval_bool_exp_with_atom_tri(exp, eval_atom) {
+    TriBool::True => true
+    _ => false
+  }
+}
+
+///|
 fn eval_record_bool_exp(exp : @core.BoolExp, rec : @storage.Record) -> Bool {
   match
     eval_bool_exp_with_lookup(exp, fn(key) {
@@ -592,16 +638,6 @@ fn eval_event_bool_exp(
     TriBool::True => true
     _ => false
   }
-}
-
-///|
-fn bool_exp_is_local(exp : @core.BoolExp) -> Bool {
-  for key in exp.referenced_keys() {
-    if key.contains(".") {
-      return false
-    }
-  }
-  true
 }
 
 ///|
