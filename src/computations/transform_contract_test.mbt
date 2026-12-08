@@ -2384,3 +2384,887 @@ async test "[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, ov
     verify_q04_c2_t2_event_track_suite(pg, 18)
   })
 }
+
+///|
+async fn verify_d_c11_transform_regressions(
+  db : &@driver.DatabaseDriver,
+  sweep_steps : Int32,
+) -> Unit {
+  // -------------------------------------------------------------------------
+  // Part A: D-C11-01 (5B + P1E) — Relation source.*/target.* (JoinTable,
+  // FilteredRelation, InlineForeignKey, relation-hosted Property) + shared
+  // multi-hop prefix hydration without deeper-node overwrite
+  // -------------------------------------------------------------------------
+  let schema_a = @core.Schema::new(
+    entities=[
+      @core.Entity::new("C12Region", properties=[@core.Property::string("code")]),
+      @core.Entity::new("C12Org", properties=[@core.Property::string("name")]),
+      @core.Entity::new("C12Cust", properties=[@core.Property::string("tier")]),
+      @core.Entity::new("C12Ord", properties=[
+        @core.Property::string("code"),
+        @core.Property::string("note", nullable=true),
+      ]),
+      @core.Entity::new("C12Item", properties=[@core.Property::string("sku")]),
+      @core.Entity::new("C12Line", properties=[@core.Property::string("tag")]),
+      @core.Entity::new(
+        "C12OrdItemView",
+        properties=[@core.Property::string("summary")],
+        computation=Some(
+          @core.ComputationSpec::Transform({
+            track: @core.TransformTrack::DataTrack(record_name="C12OrdItem", attribute_query=[
+              "qty", "source.code", "source.customer.org.name", "target.sku",
+            ]),
+            callback_name: "c12_ord_item_view",
+            async_config: None,
+          }),
+        ),
+      ),
+      @core.Entity::new(
+        "C12BigOrdView",
+        properties=[@core.Property::string("summary")],
+        computation=Some(
+          @core.ComputationSpec::Transform({
+            track: @core.TransformTrack::DataTrack(
+              record_name="C12BigOrdItem",
+              attribute_query=["qty", "source.code", "target.sku"],
+            ),
+            callback_name: "c12_big_ord_view",
+            async_config: None,
+          }),
+        ),
+      ),
+      @core.Entity::new(
+        "C12InlineRelView",
+        properties=[@core.Property::string("summary")],
+        computation=Some(
+          @core.ComputationSpec::Transform({
+            track: @core.TransformTrack::DataTrack(record_name="C12OrdCust", attribute_query=[
+              "source.code", "target.tier",
+            ]),
+            callback_name: "c12_inline_rel_view",
+            async_config: None,
+          }),
+        ),
+      ),
+      @core.Entity::new(
+        "C12LineSnapshot",
+        properties=[
+          @core.Property::string("line_id"),
+          @core.Property::string("label"),
+        ],
+        computation=Some(
+          @core.ComputationSpec::Transform({
+            track: @core.TransformTrack::DataTrack(
+              record_name="C12Line",
+              // Deep-first shared multi-hop prefix + sibling branch:
+              attribute_query=[
+                "order.customer.org.name", "order.customer.region.code", "order.customer.tier",
+              ],
+            ),
+            callback_name: "c12_line_snapshot",
+            async_config: None,
+          }),
+        ),
+      ),
+    ],
+    relations=[
+      @core.Relation::new(
+        name=Some("C12CustOrg"),
+        source="C12Cust",
+        target="C12Org",
+        source_property="org",
+        target_property="customers",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+      @core.Relation::new(
+        name=Some("C12CustRegion"),
+        source="C12Cust",
+        target="C12Region",
+        source_property="region",
+        target_property="customers",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+      @core.Relation::new(
+        name=Some("C12OrdCust"),
+        source="C12Ord",
+        target="C12Cust",
+        source_property="customer",
+        target_property="orders",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+      @core.Relation::new(
+        name=Some("C12LineOrd"),
+        source="C12Line",
+        target="C12Ord",
+        source_property="order",
+        target_property="lines",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+      @core.Relation::new(
+        name=Some("C12OrdItem"),
+        source="C12Ord",
+        target="C12Item",
+        source_property="items",
+        target_property="orders",
+        cardinality=@core.Cardinality::ManyToMany,
+        properties=[
+          @core.Property::int("qty"),
+          @core.Property::string(
+            "rel_label",
+            nullable=true,
+            computation=Some(
+              @core.ComputationSpec::Transform({
+                track: @core.TransformTrack::DataTrack(
+                  record_name="C12OrdItem",
+                  attribute_query=["qty", "source.code", "target.sku"],
+                ),
+                callback_name: "c12_ord_item_prop",
+                async_config: None,
+              }),
+            ),
+          ),
+        ],
+      ),
+      @core.Relation::filtered(
+        name="C12BigOrdItem",
+        base_relation="C12OrdItem",
+        source="C12Ord",
+        source_property="big_items",
+        target="C12Item",
+        target_property="big_orders",
+        cardinality=@core.Cardinality::ManyToMany,
+        match_exp=@core.BoolExp::atom(
+          "qty",
+          @core.MatchOp::Gte(Json::number(2.0)),
+        ),
+      ),
+    ],
+  )
+
+  let cbs_a = @computations.ComputationCallbacks::new()
+  cbs_a.register_transform_data("c12_ord_item_view", fn(_ctx, rec) {
+    let scode = tf_sql_text(rec.get("source.code"))
+    let org_name = match rec.get_related_one("source") {
+      Some(srr) =>
+        match srr.get_nested_one("customer") {
+          Some(cnode) =>
+            match srr.get_child_one(cnode, "org") {
+              Some(onode) => tf_sql_text(onode.get("name"))
+              None => "NO_ORG"
+            }
+          None => "NO_CUST"
+        }
+      None => "NO_SRC"
+    }
+    let tsku = tf_sql_text(rec.get("target.sku"))
+    let qty = tf_sql_int(rec.get("qty"))
+    [
+      @computations.TransformRowOutput::entity(
+        Map([
+          (
+            "summary",
+            @driver.SqlValue::Text(
+              scode + ":" + org_name + ":" + tsku + "x" + qty.to_string(),
+            ),
+          ),
+        ]),
+      ),
+    ]
+  })
+  cbs_a.register_transform_data("c12_big_ord_view", fn(_ctx, rec) {
+    let scode = tf_sql_text(rec.get("source.code"))
+    let tsku = tf_sql_text(rec.get("target.sku"))
+    let qty = tf_sql_int(rec.get("qty"))
+    [
+      @computations.TransformRowOutput::entity(
+        Map([
+          (
+            "summary",
+            @driver.SqlValue::Text(scode + ":" + tsku + "x" + qty.to_string()),
+          ),
+        ]),
+      ),
+    ]
+  })
+  cbs_a.register_transform_property("c12_ord_item_prop", fn(_ctx, host_opt) {
+    match host_opt {
+      None => None
+      Some(rec) => {
+        let scode = tf_sql_text(rec.get("source.code"))
+        let tsku = tf_sql_text(rec.get("target.sku"))
+        let qty = tf_sql_int(rec.get("qty"))
+        Some(@driver.SqlValue::Text(scode + ":" + tsku + "x" + qty.to_string()))
+      }
+    }
+  })
+  cbs_a.register_transform_data("c12_inline_rel_view", fn(_ctx, rec) {
+    let scode = tf_sql_text(rec.get("source.code"))
+    let tier = tf_sql_text(rec.get("target.tier"))
+    [
+      @computations.TransformRowOutput::entity(
+        Map([("summary", @driver.SqlValue::Text(scode + ":" + tier))]),
+      ),
+    ]
+  })
+  cbs_a.register_transform_data("c12_line_snapshot", fn(_ctx, rec) {
+    let lid = rec.id().unwrap_or("")
+    let label = match rec.get_related_one("order") {
+      None => "NO_ORD"
+      Some(orr) =>
+        match orr.get_nested_one("customer") {
+          None => "NO_CUST"
+          Some(cnode) => {
+            let org_name = match orr.get_child_one(cnode, "org") {
+              Some(onode) => tf_sql_text(onode.get("name"))
+              None => "MISSING_ORG_NODE"
+            }
+            let reg_code = match orr.get_child_one(cnode, "region") {
+              Some(rnode) => tf_sql_text(rnode.get("code"))
+              None => "MISSING_REG_NODE"
+            }
+            let tier = tf_sql_text(cnode.get("tier"))
+            org_name + "|" + reg_code + "|" + tier
+          }
+        }
+    }
+    [
+      @computations.TransformRowOutput::entity(
+        Map([
+          ("line_id", @driver.SqlValue::Text(lid)),
+          ("label", @driver.SqlValue::Text(label)),
+        ]),
+      ),
+    ]
+  })
+
+  let ctrl_a = @runtime.Controller::new(
+    schema_a,
+    db,
+    registry=@computations.builtin_computation_registry(
+      schema_a,
+      callbacks=Some(cbs_a),
+    ),
+  )
+  ctrl_a.setup()
+
+  let r_us = ctrl_a.create_fact(
+    "C12Region",
+    Map([("code", @driver.SqlValue::Text("US"))]),
+  )
+  let r_us_id = r_us.id().unwrap()
+  let org1 = ctrl_a.create_fact(
+    "C12Org",
+    Map([("name", @driver.SqlValue::Text("Acme"))]),
+  )
+  let org1_id = org1.id().unwrap()
+  let org2 = ctrl_a.create_fact(
+    "C12Org",
+    Map([("name", @driver.SqlValue::Text("Beta"))]),
+  )
+  let org2_id = org2.id().unwrap()
+  let cust1 = ctrl_a.create_fact(
+    "C12Cust",
+    Map([("tier", @driver.SqlValue::Text("gold"))]),
+  )
+  let cust1_id = cust1.id().unwrap()
+  let cust2 = ctrl_a.create_fact(
+    "C12Cust",
+    Map([("tier", @driver.SqlValue::Text("silver"))]),
+  )
+  let cust2_id = cust2.id().unwrap()
+  let _ = ctrl_a.create_relation("C12CustOrg", cust1_id, org1_id)
+  let _ = ctrl_a.create_relation("C12CustRegion", cust1_id, r_us_id)
+  let _ = ctrl_a.create_relation("C12CustOrg", cust2_id, org2_id)
+  let _ = ctrl_a.create_relation("C12CustRegion", cust2_id, r_us_id)
+
+  let o1 = ctrl_a.create_fact(
+    "C12Ord",
+    Map([
+      ("code", @driver.SqlValue::Text("O1")),
+      ("note", @driver.SqlValue::Text("n0")),
+    ]),
+  )
+  let o1_id = o1.id().unwrap()
+  let o2 = ctrl_a.create_fact(
+    "C12Ord",
+    Map([
+      ("code", @driver.SqlValue::Text("O2X")),
+      ("note", @driver.SqlValue::Text("n0")),
+    ]),
+  )
+  let o2_id = o2.id().unwrap()
+  let _ = ctrl_a.create_relation("C12OrdCust", o1_id, cust1_id)
+  let _ = ctrl_a.create_relation("C12OrdCust", o2_id, cust2_id)
+
+  let it1 = ctrl_a.create_fact(
+    "C12Item",
+    Map([("sku", @driver.SqlValue::Text("S1"))]),
+  )
+  let it1_id = it1.id().unwrap()
+  let link1 = ctrl_a.create_relation(
+    "C12OrdItem",
+    o1_id,
+    it1_id,
+    properties=Map([("qty", @driver.SqlValue::Int(3L))]),
+  )
+  let link1_id = link1.id().unwrap()
+
+  let ln1 = ctrl_a.create_fact(
+    "C12Line",
+    Map([("tag", @driver.SqlValue::Text("L1"))]),
+  )
+  let ln1_id = ln1.id().unwrap()
+  let _ = ctrl_a.create_relation("C12LineOrd", ln1_id, o1_id)
+
+  // Initial assertions (5B + P1E)
+  let v_items0 = ctrl_a.find_records("C12OrdItemView")
+  assert_eq(v_items0.length(), 1)
+  assert_eq(
+    v_items0[0].get("summary"),
+    Some(@driver.SqlValue::Text("O1:Acme:S1x3")),
+  )
+  let v_big0 = ctrl_a.find_records("C12BigOrdView")
+  assert_eq(v_big0.length(), 1)
+  assert_eq(v_big0[0].get("summary"), Some(@driver.SqlValue::Text("O1:S1x3")))
+  let rel0 = ctrl_a.find_relations("C12OrdItem")
+  assert_eq(rel0.length(), 1)
+  assert_eq(rel0[0].get("rel_label"), Some(@driver.SqlValue::Text("O1:S1x3")))
+  let v_snaps0 = ctrl_a.find_records("C12LineSnapshot")
+  assert_eq(v_snaps0.length(), 1)
+  assert_eq(
+    v_snaps0[0].get("label"),
+    Some(@driver.SqlValue::Text("Acme|US|gold")),
+  )
+
+  // Update source.code: "O1" -> "O2"
+  let _ = ctrl_a.update_fact(
+    "C12Ord",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
+    Map([("code", @driver.SqlValue::Text("O2"))]),
+  )
+  assert_eq(
+    ctrl_a.find_records("C12OrdItemView")[0].get("summary"),
+    Some(@driver.SqlValue::Text("O2:Acme:S1x3")),
+  )
+  assert_eq(
+    ctrl_a.find_records("C12BigOrdView")[0].get("summary"),
+    Some(@driver.SqlValue::Text("O2:S1x3")),
+  )
+  assert_eq(
+    ctrl_a.find_relations("C12OrdItem")[0].get("rel_label"),
+    Some(@driver.SqlValue::Text("O2:S1x3")),
+  )
+  let inline_summaries_1 = ctrl_a
+    .find_records("C12InlineRelView")
+    .map(fn(r) { tf_sql_text(r.get("summary")) })
+  assert_true(inline_summaries_1.contains("O2:gold"))
+
+  // Update deeper endpoint hop source.customer.org.name: "Acme" -> "Globex"
+  let _ = ctrl_a.update_fact(
+    "C12Org",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(org1_id)),
+    Map([("name", @driver.SqlValue::Text("Globex"))]),
+  )
+  assert_eq(
+    ctrl_a.find_records("C12OrdItemView")[0].get("summary"),
+    Some(@driver.SqlValue::Text("O2:Globex:S1x3")),
+  )
+  assert_eq(
+    ctrl_a.find_records("C12LineSnapshot")[0].get("label"),
+    Some(@driver.SqlValue::Text("Globex|US|gold")),
+  )
+
+  // Update sibling hop order.customer.region.code: "US" -> "EU"
+  let _ = ctrl_a.update_fact(
+    "C12Region",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r_us_id)),
+    Map([("code", @driver.SqlValue::Text("EU"))]),
+  )
+  assert_eq(
+    ctrl_a.find_records("C12LineSnapshot")[0].get("label"),
+    Some(@driver.SqlValue::Text("Globex|EU|gold")),
+  )
+
+  // Update target.tier on InlineForeignKey relation source + shallow shared prefix leaf
+  let _ = ctrl_a.update_fact(
+    "C12Cust",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cust1_id)),
+    Map([("tier", @driver.SqlValue::Text("platinum"))]),
+  )
+  assert_eq(
+    ctrl_a.find_records("C12LineSnapshot")[0].get("label"),
+    Some(@driver.SqlValue::Text("Globex|EU|platinum")),
+  )
+  let inline_summaries_2 = ctrl_a
+    .find_records("C12InlineRelView")
+    .map(fn(r) { tf_sql_text(r.get("summary")) })
+  assert_true(inline_summaries_2.contains("O2:platinum"))
+
+  // Update target.sku: "S1" -> "S9"
+  let _ = ctrl_a.update_fact(
+    "C12Item",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it1_id)),
+    Map([("sku", @driver.SqlValue::Text("S9"))]),
+  )
+  assert_eq(
+    ctrl_a.find_records("C12OrdItemView")[0].get("summary"),
+    Some(@driver.SqlValue::Text("O2:Globex:S9x3")),
+  )
+  assert_eq(
+    ctrl_a.find_records("C12BigOrdView")[0].get("summary"),
+    Some(@driver.SqlValue::Text("O2:S9x3")),
+  )
+  assert_eq(
+    ctrl_a.find_relations("C12OrdItem")[0].get("rel_label"),
+    Some(@driver.SqlValue::Text("O2:S9x3")),
+  )
+
+  // Rebind C12Line.order InlineFK from o1 -> o2 (must update C12LineSnapshot!)
+  let _ = ctrl_a.delete_relation("C12LineOrd", ln1_id, o1_id)
+  let _ = ctrl_a.create_relation("C12LineOrd", ln1_id, o2_id)
+  assert_eq(
+    ctrl_a.find_records("C12LineSnapshot")[0].get("label"),
+    Some(@driver.SqlValue::Text("Beta|EU|silver")),
+  )
+
+  // Update link qty 3 -> 1 (exits C12BigOrdItem FilteredRelation)
+  let _ = ctrl_a.update_relation(
+    "C12OrdItem",
+    link1_id,
+    Map([("qty", @driver.SqlValue::Int(1L))]),
+  )
+  assert_eq(ctrl_a.find_records("C12BigOrdView").length(), 0)
+  assert_eq(
+    ctrl_a.find_records("C12OrdItemView")[0].get("summary"),
+    Some(@driver.SqlValue::Text("O2:Globex:S9x1")),
+  )
+
+  // -------------------------------------------------------------------------
+  // Part B: D-C11-02 (6A + P2-Transform + FilteredEntity Property Transform)
+  // + deterministic combinational sweep over self-ref Entity/Property Transform
+  // -------------------------------------------------------------------------
+  let schema_b = @core.Schema::new(
+    entities=[
+      @core.Entity::new("C12Emp", properties=[
+        @core.Property::string("name"),
+        @core.Property::string("tier"),
+        @core.Property::string("unrelated", nullable=true),
+        @core.Property::string(
+          "tf_eff",
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::Transform({
+              track: @core.TransformTrack::DataTrack(record_name="C12Emp", attribute_query=[
+                "name", "mgr.name",
+              ]),
+              callback_name: "c12_emp_tf_eff",
+              async_config: None,
+            }),
+          ),
+        ),
+        @core.Property::int(
+          "tf_active_cnt",
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::Transform({
+              track: @core.TransformTrack::DataTrack(
+                record_name="C12ActiveEmp",
+                attribute_query=["tier"],
+              ),
+              callback_name: "c12_emp_active_cnt",
+              async_config: None,
+            }),
+          ),
+        ),
+      ]),
+      @core.Entity::filtered(
+        "C12ActiveEmp",
+        base_entity="C12Emp",
+        match_exp=@core.BoolExp::atom(
+          "tier",
+          @core.MatchOp::Ne(Json::string("off")),
+        ),
+      ),
+      @core.Entity::new(
+        "C12EmpCard",
+        properties=[
+          @core.Property::string("emp_id"),
+          @core.Property::string("emp_name"),
+          @core.Property::string("mgr_tier"),
+        ],
+        computation=Some(
+          @core.ComputationSpec::Transform({
+            track: @core.TransformTrack::DataTrack(record_name="C12Emp", attribute_query=[
+              "name", "mgr.tier",
+            ]),
+            callback_name: "c12_emp_card",
+            async_config: None,
+          }),
+        ),
+      ),
+      @core.Entity::new(
+        "C12EmpNameCard",
+        properties=[
+          @core.Property::string("emp_id"),
+          @core.Property::string("pair_name"),
+        ],
+        computation=Some(
+          @core.ComputationSpec::Transform({
+            track: @core.TransformTrack::DataTrack(record_name="C12Emp", attribute_query=[
+              "name", "mgr.name",
+            ]),
+            callback_name: "c12_emp_name_card",
+            async_config: None,
+          }),
+        ),
+      ),
+    ],
+    relations=[
+      @core.Relation::new(
+        name=Some("C12EmpMgr"),
+        source="C12Emp",
+        target="C12Emp",
+        source_property="mgr",
+        target_property="reports",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+    ],
+  )
+
+  let cbs_b = @computations.ComputationCallbacks::new()
+  cbs_b.register_transform_data("c12_emp_card", fn(_ctx, rec) {
+    let eid = rec.id().unwrap_or("")
+    let name = tf_sql_text(rec.get("name"))
+    let mgr_tier = match rec.get_related_one("mgr") {
+      Some(m) => tf_sql_text(m.get("tier"))
+      None => "NONE"
+    }
+    [
+      @computations.TransformRowOutput::entity(
+        Map([
+          ("emp_id", @driver.SqlValue::Text(eid)),
+          ("emp_name", @driver.SqlValue::Text(name)),
+          ("mgr_tier", @driver.SqlValue::Text(mgr_tier)),
+        ]),
+      ),
+    ]
+  })
+  cbs_b.register_transform_data("c12_emp_name_card", fn(_ctx, rec) {
+    let eid = rec.id().unwrap_or("")
+    let name = tf_sql_text(rec.get("name"))
+    let mgr_name = match rec.get_related_one("mgr") {
+      Some(m) => tf_sql_text(m.get("name"))
+      None => "NONE"
+    }
+    [
+      @computations.TransformRowOutput::entity(
+        Map([
+          ("emp_id", @driver.SqlValue::Text(eid)),
+          ("pair_name", @driver.SqlValue::Text(name + "@" + mgr_name)),
+        ]),
+      ),
+    ]
+  })
+  cbs_b.register_transform_property("c12_emp_tf_eff", fn(_ctx, host_opt) {
+    match host_opt {
+      None => None
+      Some(rec) => {
+        let name = tf_sql_text(rec.get("name"))
+        let mgr_name = match rec.get_related_one("mgr") {
+          Some(m) => tf_sql_text(m.get("name"))
+          None => "NONE"
+        }
+        Some(@driver.SqlValue::Text(name + "@" + mgr_name))
+      }
+    }
+  })
+  cbs_b.register_transform_property("c12_emp_active_cnt", async fn(
+    ctx,
+    _host_opt,
+  ) raise @runtime.RuntimeError {
+    let actives = ctx.find_records("C12ActiveEmp")
+    Some(@driver.SqlValue::Int(actives.length().to_int64()))
+  })
+
+  let traces_b = @computations.ExecutionTraceBook::new()
+  let ctrl_b = @runtime.Controller::new(
+    schema_b,
+    db,
+    registry=@computations.builtin_computation_registry(
+      schema_b,
+      tracer=Some(traces_b),
+      callbacks=Some(cbs_b),
+    ),
+  )
+  ctrl_b.setup()
+
+  let boss = ctrl_b.create_fact(
+    "C12Emp",
+    Map([
+      ("name", @driver.SqlValue::Text("Root")),
+      ("tier", @driver.SqlValue::Text("L5")),
+      ("unrelated", @driver.SqlValue::Text("u0")),
+    ]),
+  )
+  let boss_id = boss.id().unwrap()
+  let dev = ctrl_b.create_fact(
+    "C12Emp",
+    Map([
+      ("name", @driver.SqlValue::Text("Child")),
+      ("tier", @driver.SqlValue::Text("L3")),
+      ("unrelated", @driver.SqlValue::Text("u0")),
+    ]),
+  )
+  let dev_id = dev.id().unwrap()
+  let _ = ctrl_b.create_relation("C12EmpMgr", dev_id, boss_id)
+
+  let find_card = async fn(eid : String) -> @storage.Record {
+    ctrl_b
+    .find_one(
+      "C12EmpCard",
+      @storage.MatchExp::Eq("emp_id", @driver.SqlValue::Text(eid)),
+    )
+    .unwrap()
+  }
+  let find_name_card = async fn(eid : String) -> @storage.Record {
+    ctrl_b
+    .find_one(
+      "C12EmpNameCard",
+      @storage.MatchExp::Eq("emp_id", @driver.SqlValue::Text(eid)),
+    )
+    .unwrap()
+  }
+  let find_emp = async fn(eid : String) -> @storage.Record {
+    ctrl_b
+    .find_one(
+      "C12Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
+    )
+    .unwrap()
+  }
+
+  // Initial assertions
+  assert_eq(
+    find_card(dev_id).get("mgr_tier"),
+    Some(@driver.SqlValue::Text("L5")),
+  )
+  assert_eq(
+    find_name_card(dev_id).get("pair_name"),
+    Some(@driver.SqlValue::Text("Child@Root")),
+  )
+  assert_eq(
+    find_emp(dev_id).get("tf_eff"),
+    Some(@driver.SqlValue::Text("Child@Root")),
+  )
+  assert_eq(
+    find_emp(boss_id).get("tf_active_cnt"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+  assert_eq(
+    find_emp(dev_id).get("tf_active_cnt"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+
+  // 6A: Update boss.tier ("L5" -> "L6") — only relation hop leaf in C12EmpCard!
+  let _ = ctrl_b.update_fact(
+    "C12Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+    Map([("tier", @driver.SqlValue::Text("L6"))]),
+  )
+  assert_eq(
+    find_card(dev_id).get("mgr_tier"),
+    Some(@driver.SqlValue::Text("L6")),
+  )
+
+  // P2-Transform: Update boss.name ("Root" -> "RootV2") — both local & hop leaf!
+  let _ = ctrl_b.update_fact(
+    "C12Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+    Map([("name", @driver.SqlValue::Text("RootV2"))]),
+  )
+  assert_eq(
+    find_name_card(dev_id).get("pair_name"),
+    Some(@driver.SqlValue::Text("Child@RootV2")),
+  )
+  assert_eq(
+    find_emp(dev_id).get("tf_eff"),
+    Some(@driver.SqlValue::Text("Child@RootV2")),
+  )
+  assert_eq(
+    find_emp(boss_id).get("tf_eff"),
+    Some(@driver.SqlValue::Text("RootV2@NONE")),
+  )
+
+  // Unrelated column update must still Skip on C12EmpCard & C12Emp.tf_eff
+  let card_trace = traces_b.get("entity:C12EmpCard").unwrap()
+  let eff_trace = traces_b.get("C12Emp.tf_eff").unwrap()
+  let card_skip_before = card_trace.skip_count()
+  let eff_skip_before = eff_trace.skip_count()
+  let _ = ctrl_b.update_fact(
+    "C12Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(dev_id)),
+    Map([("unrelated", @driver.SqlValue::Text("u1"))]),
+  )
+  assert_true(card_trace.skip_count() > card_skip_before)
+  assert_true(eff_trace.skip_count() > eff_skip_before)
+
+  // FilteredEntity peer leave-view & delete updates surviving hosts
+  let _ = ctrl_b.update_fact(
+    "C12Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(dev_id)),
+    Map([("tier", @driver.SqlValue::Text("off"))]),
+  )
+  assert_eq(
+    find_emp(boss_id).get("tf_active_cnt"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    find_emp(dev_id).get("tf_active_cnt"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  // Delete boss -> dev's mgr_tier & tf_eff & tf_active_cnt all update, boss cards cleaned
+  let _ = ctrl_b.delete_fact(
+    "C12Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+  )
+  assert_eq(ctrl_b.find_records("C12EmpCard").length(), 1)
+  assert_eq(
+    find_card(dev_id).get("mgr_tier"),
+    Some(@driver.SqlValue::Text("NONE")),
+  )
+  assert_eq(
+    find_emp(dev_id).get("tf_eff"),
+    Some(@driver.SqlValue::Text("Child@NONE")),
+  )
+  assert_eq(
+    find_emp(dev_id).get("tf_active_cnt"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+
+  // Deterministic combinational sweep on self-referencing C12Emp
+  let rng = TfMulberry32::new(1201U)
+  let ids : Array[String] = [dev_id]
+  let names : Map[String, String] = Map([(dev_id, "Child")])
+  let tiers : Map[String, String] = Map([(dev_id, "off")])
+  let mgrs : Map[String, String?] = Map([(dev_id, None)])
+  let tier_pool = ["L1", "L2", "L5", "off"]
+
+  for step = 0; step < sweep_steps; step = step + 1 {
+    let op = rng.next_int(5)
+    if op == 0 || ids.length() < 2 {
+      let n = "E" + step.to_string()
+      let t = tier_pool[rng.next_int(tier_pool.length())]
+      let rec = ctrl_b.create_fact(
+        "C12Emp",
+        Map([
+          ("name", @driver.SqlValue::Text(n)),
+          ("tier", @driver.SqlValue::Text(t)),
+        ]),
+      )
+      let nid = rec.id().unwrap()
+      ids.push(nid)
+      names.set(nid, n)
+      tiers.set(nid, t)
+      mgrs.set(nid, None)
+      if ids.length() >= 2 && rng.next_int(2) == 0 {
+        let mid = ids[rng.next_int(ids.length() - 1)]
+        let _ = ctrl_b.create_relation("C12EmpMgr", nid, mid)
+        mgrs.set(nid, Some(mid))
+      }
+    } else if op == 1 {
+      let target_id = ids[rng.next_int(ids.length())]
+      let new_name = "N" + step.to_string()
+      let _ = ctrl_b.update_fact(
+        "C12Emp",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_id)),
+        Map([("name", @driver.SqlValue::Text(new_name))]),
+      )
+      names.set(target_id, new_name)
+    } else if op == 2 {
+      let target_id = ids[rng.next_int(ids.length())]
+      let new_tier = tier_pool[rng.next_int(tier_pool.length())]
+      let _ = ctrl_b.update_fact(
+        "C12Emp",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_id)),
+        Map([("tier", @driver.SqlValue::Text(new_tier))]),
+      )
+      tiers.set(target_id, new_tier)
+    } else if op == 3 {
+      let target_id = ids[rng.next_int(ids.length())]
+      match mgrs.get(target_id).unwrap_or(None) {
+        Some(old_m) => {
+          let _ = ctrl_b.delete_relation("C12EmpMgr", target_id, old_m)
+          mgrs.set(target_id, None)
+        }
+        None => ()
+      }
+      if rng.next_int(3) != 0 {
+        let new_m = ids[rng.next_int(ids.length())]
+        let _ = ctrl_b.create_relation("C12EmpMgr", target_id, new_m)
+        mgrs.set(target_id, Some(new_m))
+      }
+    } else if ids.length() > 2 {
+      let del_idx = rng.next_int(ids.length())
+      let del_id = ids.remove(del_idx)
+      let _ = ctrl_b.delete_fact(
+        "C12Emp",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(del_id)),
+      )
+      names.remove(del_id)
+      tiers.remove(del_id)
+      mgrs.remove(del_id)
+      for eid in ids {
+        if mgrs.get(eid).unwrap_or(None) == Some(del_id) {
+          mgrs.set(eid, None)
+        }
+      }
+    }
+    // Reconcile every C12Emp & derived card against reference model
+    let mut expected_active : Int64 = 0L
+    for eid in ids {
+      if tiers.get(eid).unwrap_or("") != "off" {
+        expected_active = expected_active + 1L
+      }
+    }
+    let actual_cards = ctrl_b.find_records("C12EmpCard")
+    assert_eq(actual_cards.length(), ids.length())
+    for eid in ids {
+      let emp = find_emp(eid)
+      let card = find_card(eid)
+      let ncard = find_name_card(eid)
+      let ename = names.get(eid).unwrap()
+      let (exp_mtier, exp_mname) = match mgrs.get(eid).unwrap_or(None) {
+        Some(mid) => (tiers.get(mid).unwrap(), names.get(mid).unwrap())
+        None => ("NONE", "NONE")
+      }
+      assert_eq(card.get("mgr_tier"), Some(@driver.SqlValue::Text(exp_mtier)))
+      assert_eq(
+        ncard.get("pair_name"),
+        Some(@driver.SqlValue::Text(ename + "@" + exp_mname)),
+      )
+      assert_eq(
+        emp.get("tf_eff"),
+        Some(@driver.SqlValue::Text(ename + "@" + exp_mname)),
+      )
+      assert_eq(
+        emp.get("tf_active_cnt"),
+        Some(@driver.SqlValue::Int(expected_active)),
+      )
+    }
+  }
+}
+
+///|
+async test "[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on SQLite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_d_c11_transform_regressions(db, 20)
+  db.close()
+}
+
+///|
+async test "[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c1_t1_dc11", async fn(pg) {
+    verify_d_c11_transform_regressions(pg, 14)
+  })
+}

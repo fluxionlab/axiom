@@ -716,7 +716,8 @@ async fn TransformHandle::load_data_source_records(
   attribute_query : Array[String],
 ) -> Array[@storage.Record] raise @runtime.RuntimeError {
   if ctx.storage.table_map.is_relation_or_relation_view(record_name) {
-    ctx.find_relations(record_name)
+    let links = ctx.find_relations(record_name)
+    hydrate_relation_records_in_tx(ctx, record_name, links, attribute_query)
   } else {
     let q = build_entity_attribute_query(
       ctx.storage.table_map,
@@ -736,7 +737,22 @@ async fn TransformHandle::load_single_data_source_record(
   attribute_query : Array[String],
 ) -> @storage.Record? raise @runtime.RuntimeError {
   if ctx.storage.table_map.is_relation_or_relation_view(record_name) {
-    ctx.find_relation_by_id(record_name, record_id)
+    match ctx.find_relation_by_id(record_name, record_id) {
+      Some(link) => {
+        let hydrated = hydrate_relation_records_in_tx(
+          ctx,
+          record_name,
+          [link],
+          attribute_query,
+        )
+        if hydrated.length() > 0 {
+          Some(hydrated[0])
+        } else {
+          None
+        }
+      }
+      None => None
+    }
   } else {
     let q = build_entity_attribute_query(
       ctx.storage.table_map,
@@ -813,47 +829,103 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn plan_incremental
         "EventTrack Transform executes via apply_event",
       )
     }
-    @core.TransformTrack::DataTrack(record_name~, attribute_query~) => {
-      let self_prop = match self.target_scope {
-        @runtime.ComputationTarget::Property(entity~, property~) if entity ==
-          record_name => Some(property)
-        _ => None
-      }
-      if event.record_name == record_name {
-        match self.target_scope {
-          @runtime.ComputationTarget::Global(_) =>
-            @runtime.IncrementalPlan::FullRecompute(
-              "Global DataTrack Transform recomputes full value",
-            )
-          @runtime.ComputationTarget::Property(entity~, ..) => {
-            if entity == record_name &&
-              event.kind == @core.MutationEventKind::Delete {
+    @core.TransformTrack::DataTrack(record_name~, attribute_query~) =>
+      match self.target_scope {
+        @runtime.ComputationTarget::Property(..) => {
+          let (eff_deps, eff_aq) = transform_data_track_as_deps(
+            self.target_scope,
+            record_name,
+            attribute_query,
+          )
+          match
+            classify_data_dep_event_impact(
+              self.target_scope,
+              self.table_map,
+              eff_deps,
+              eff_aq,
+              event,
+            ) {
+            DataDepEventImpact::Irrelevant => {
               self.trace.record_skip()
-              return @runtime.IncrementalPlan::Skip(
-                "Property Transform host deleted",
-              )
+              @runtime.IncrementalPlan::Skip("unrelated event for Transform")
             }
-            if event.kind == @core.MutationEventKind::Update &&
-              attribute_query.length() > 0 &&
-              !changed_keys_match_paths(
-                event.changed_keys,
-                attribute_query,
-                self_prop,
-              ) {
-              self.trace.record_skip()
-              return @runtime.IncrementalPlan::Skip(
-                "unrelated source fields updated",
+            DataDepEventImpact::SingleHost(_) =>
+              @runtime.IncrementalPlan::Incremental([], false)
+            DataDepEventImpact::AllHosts =>
+              @runtime.IncrementalPlan::FullRecompute(
+                "Transform property dependency affects multiple hosts",
               )
-            }
-            @runtime.IncrementalPlan::Incremental([], false)
           }
-          @runtime.ComputationTarget::Entity(_)
-          | @runtime.ComputationTarget::Relation(_) => {
-            if inline_fk_host_info(self.table_map, record_name) is Some(_) {
-              return @runtime.IncrementalPlan::FullRecompute(
-                "InlineForeignKey relation source uses compute_full",
-              )
+        }
+        @runtime.ComputationTarget::Global(_) => {
+          let (eff_deps, eff_aq) = transform_data_track_as_deps(
+            self.target_scope,
+            record_name,
+            attribute_query,
+          )
+          match
+            classify_data_dep_event_impact(
+              self.target_scope,
+              self.table_map,
+              eff_deps,
+              eff_aq,
+              event,
+            ) {
+            DataDepEventImpact::Irrelevant => {
+              self.trace.record_skip()
+              @runtime.IncrementalPlan::Skip("unrelated record mutation")
             }
+            DataDepEventImpact::SingleHost(_) | DataDepEventImpact::AllHosts =>
+              @runtime.IncrementalPlan::FullRecompute(
+                "Global DataTrack Transform recomputes full value",
+              )
+          }
+        }
+        @runtime.ComputationTarget::Entity(_)
+        | @runtime.ComputationTarget::Relation(_) => {
+          if inline_fk_host_info(self.table_map, record_name) is Some(_) {
+            let (eff_deps, eff_aq) = transform_data_track_as_deps(
+              self.target_scope,
+              record_name,
+              attribute_query,
+            )
+            match
+              classify_data_dep_event_impact(
+                self.target_scope,
+                self.table_map,
+                eff_deps,
+                eff_aq,
+                event,
+              ) {
+              DataDepEventImpact::Irrelevant => {
+                self.trace.record_skip()
+                return @runtime.IncrementalPlan::Skip(
+                  "unrelated record mutation",
+                )
+              }
+              _ =>
+                return @runtime.IncrementalPlan::FullRecompute(
+                  "InlineForeignKey relation source uses compute_full",
+                )
+            }
+          }
+          // Non-exclusive relation-hop check FIRST: hitting any cross-row
+          // relation hop (including self-referencing entities or relation
+          // `source.*`/`target.*` endpoints) MUST fall back to FullRecompute.
+          let hop_impact = classify_path_relation_hop_impact(
+            self.table_map,
+            record_name,
+            attribute_query,
+            event,
+          )
+          match hop_impact {
+            DataDepEventImpact::AllHosts =>
+              return @runtime.IncrementalPlan::FullRecompute(
+                "related attribute_query dependency changed",
+              )
+            _ => ()
+          }
+          if event.record_name == record_name {
             if event.kind == @core.MutationEventKind::Update &&
               attribute_query.length() > 0 &&
               !changed_keys_match_paths(
@@ -861,40 +933,32 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn plan_incremental
                 attribute_query,
                 None,
               ) {
-              self.trace.record_skip()
-              return @runtime.IncrementalPlan::Skip(
-                "unrelated source fields updated",
-              )
+              match hop_impact {
+                DataDepEventImpact::SingleHost(_) =>
+                  return @runtime.IncrementalPlan::Incremental([], false)
+                _ => {
+                  self.trace.record_skip()
+                  return @runtime.IncrementalPlan::Skip(
+                    "unrelated source fields updated",
+                  )
+                }
+              }
             }
             @runtime.IncrementalPlan::Incremental([], false)
+          } else {
+            match hop_impact {
+              DataDepEventImpact::SingleHost(_) =>
+                @runtime.IncrementalPlan::FullRecompute(
+                  "related attribute_query dependency changed",
+                )
+              _ => {
+                self.trace.record_skip()
+                @runtime.IncrementalPlan::Skip("unrelated record mutation")
+              }
+            }
           }
         }
-      } else {
-        match inline_fk_host_info(self.table_map, record_name) {
-          Some((fk_host, fk_prop)) if event.record_name == fk_host =>
-            if event.kind != @core.MutationEventKind::Update ||
-              event.changed_keys.length() == 0 ||
-              event.changed_keys.contains(fk_prop) {
-              return @runtime.IncrementalPlan::FullRecompute(
-                "inline FK source relation changed",
-              )
-            }
-          _ => ()
-        }
-        if event_hits_path_relation_hop(
-            self.table_map,
-            record_name,
-            attribute_query,
-            event,
-          ) {
-          return @runtime.IncrementalPlan::FullRecompute(
-            "related attribute_query dependency changed",
-          )
-        }
-        self.trace.record_skip()
-        @runtime.IncrementalPlan::Skip("unrelated record mutation")
       }
-    }
   }
 }
 
@@ -907,22 +971,20 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn resolve_target_i
   match self.target_scope {
     @runtime.ComputationTarget::Property(entity~, ..) =>
       match self.spec.track {
-        @core.TransformTrack::DataTrack(record_name~, ..) =>
-          if event.record_name == record_name &&
-            (
-              record_name == entity ||
-              same_physical_entity(ctx.storage.table_map, record_name, entity)
-            ) {
-            if event.kind == @core.MutationEventKind::Delete {
-              []
-            } else if event.record_id.length() > 0 {
-              [event.record_id]
-            } else {
-              []
-            }
-          } else {
-            find_all_host_ids(ctx, entity)
-          }
+        @core.TransformTrack::DataTrack(record_name~, attribute_query~) => {
+          let (eff_deps, eff_aq) = transform_data_track_as_deps(
+            self.target_scope,
+            record_name,
+            attribute_query,
+          )
+          resolve_property_data_dep_target_ids(
+            ctx,
+            self.target_scope,
+            eff_deps,
+            eff_aq,
+            event,
+          )
+        }
         @core.TransformTrack::EventTrack(event_deps~) => {
           if !event_matches_any_dep(event_deps, event) {
             self.trace.record_skip()
@@ -936,66 +998,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn resolve_target_i
               }
             None => ()
           }
-          if event.record_name == entity ||
-            same_physical_entity(
-              ctx.storage.table_map,
-              event.record_name,
-              entity,
-            ) {
-            if event.kind == @core.MutationEventKind::Delete {
-              []
-            } else if event.record_id.length() > 0 {
-              [event.record_id]
-            } else {
-              []
-            }
-          } else if ctx.storage.table_map.is_relation_or_relation_view(
-              event.record_name,
-            ) {
-            let base_rel = ctx.storage.table_map.resolve_base_relation_name(
-              event.record_name,
-            )
-            match ctx.storage.table_map.get_relation(base_rel) {
-              Some(rm) => {
-                let ids : Array[String] = []
-                let rec_opt = match event.record {
-                  Some(r) => Some(r)
-                  None => event.old_record
-                }
-                match rec_opt {
-                  Some(rec) => {
-                    if rm.source_entity == entity ||
-                      same_physical_entity(
-                        ctx.storage.table_map,
-                        rm.source_entity,
-                        entity,
-                      ) {
-                      match record_field_id(rec, "source_id") {
-                        Some(sid) => push_unique_str(ids, sid)
-                        None => ()
-                      }
-                    }
-                    if rm.target_entity == entity ||
-                      same_physical_entity(
-                        ctx.storage.table_map,
-                        rm.target_entity,
-                        entity,
-                      ) {
-                      match record_field_id(rec, "target_id") {
-                        Some(tid) => push_unique_str(ids, tid)
-                        None => ()
-                      }
-                    }
-                  }
-                  None => ()
-                }
-                ids
-              }
-              None => find_all_host_ids(ctx, entity)
-            }
-          } else {
-            find_all_host_ids(ctx, entity)
-          }
+          resolve_event_property_default_target_ids(ctx, entity, event)
         }
       }
     _ => []
@@ -1112,12 +1115,12 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
           let prop_fn = self.require_property_fn()
           let host_rec = match host_id {
             Some(rid) => {
-              let aq = if record_name == entity ||
-                same_physical_entity(ctx.storage.table_map, record_name, entity) {
-                attribute_query
-              } else {
-                []
-              }
+              let aq = transform_host_attribute_query(
+                ctx.storage.table_map,
+                entity,
+                record_name,
+                attribute_query,
+              )
               load_property_host_record(ctx, entity, rid, aq)
             }
             None => None
@@ -1229,12 +1232,12 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremen
           let prop_fn = self.require_property_fn()
           let host_rec = match host_id {
             Some(rid) => {
-              let aq = if record_name == entity ||
-                same_physical_entity(ctx.storage.table_map, record_name, entity) {
-                attribute_query
-              } else {
-                []
-              }
+              let aq = transform_host_attribute_query(
+                ctx.storage.table_map,
+                entity,
+                record_name,
+                attribute_query,
+              )
               load_property_host_record(ctx, entity, rid, aq)
             }
             None => None

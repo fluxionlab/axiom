@@ -218,25 +218,27 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn resolve_target_ids(
         self.trace.record_skip()
         return []
       }
-      match self.lookup_handlers() {
-        Some(h) =>
+      let has_custom_plan = match self.lookup_handlers() {
+        Some(h) => {
           match h.resolve_target_ids {
             Some(resolver) => return resolver(ctx, event)
             None => ()
           }
-        None => ()
-      }
-      if event.record_name == entity ||
-        same_physical_entity(ctx.storage.table_map, event.record_name, entity) {
-        if event.kind == @core.MutationEventKind::Delete {
-          []
-        } else if event.record_id.length() > 0 {
-          [event.record_id]
-        } else {
-          []
+          h.plan_incremental is Some(_)
         }
+        None => false
+      }
+      if self.is_event_track {
+        resolve_event_property_default_target_ids(ctx, entity, event)
       } else {
-        find_all_host_ids(ctx, entity)
+        resolve_property_data_dep_target_ids(
+          ctx,
+          self.target_scope,
+          self.spec.data_deps,
+          self.spec.attribute_query,
+          event,
+          fallback_all_on_irrelevant=has_custom_plan,
+        )
       }
     }
     _ => []

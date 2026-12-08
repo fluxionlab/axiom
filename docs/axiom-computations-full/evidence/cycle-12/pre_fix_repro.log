@@ -1,0 +1,66 @@
+=== Cycle 12 Pre-Fix Red-First Reproduction (D-C11-01 & D-C11-02) ===
+Timestamp: 2026-12-08T08:21:56Z
+--- NATIVE: transform_contract_test.mbt (6 existing + 2 new D-C11) ---
+./_build/native/debug/test/computations/computations.blackbox_test.exe transform_contract_test.mbt:0-8
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:1084 ("[Q04-C1-T1] Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on SQLite") ok
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:1712 ("[Q04-C1-T1] Transform DataTrack combinational reference sweep (8 seeds x 22 steps) on SQLite") ok
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:2375 ("[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on SQLite") ok
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:3233 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on SQLite") failed: src/computations/transform_contract_test.mbt:2726:3-2726:86@fluxionlab/axiom FAILED: `Some(Text(":NO_SRC:x3")) != Some(Text("O1:Acme:S1x3"))`
+diff:
+Some(Text(-":NO_SRC:x3" +"O1:Acme:S1x3"))
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:2382 ("[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:1091 ("[Q04-C1-T1] Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:3240 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on PostgreSQL") failed: src/computations/transform_contract_test.mbt:2726:3-2726:86@fluxionlab/axiom FAILED: `Some(Text(":NO_SRC:x3")) != Some(Text("O1:Acme:S1x3"))`
+diff:
+Some(Text(-":NO_SRC:x3" +"O1:Acme:S1x3"))
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:1719 ("[Q04-C1-T1] Transform DataTrack combinational reference sweep (4 seeds x 18 steps) on PostgreSQL") ok
+Total tests: 8, passed: 6, failed: 2.
+NATIVE_TF_EXIT=2
+--- NATIVE: realtime_dict_custom_contract_test.mbt (4 existing + 4 new D-C11) ---
+./_build/native/debug/test/computations/computations.blackbox_test.exe realtime_dict_custom_contract_test.mbt:0-8
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:593 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1682 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2128 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:1919:3-1919:83@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+diff:
+Some(Int(-1 +2))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3084 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1689 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2135 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:1919:3-1919:83@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+diff:
+Some(Int(-1 +2))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:600 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3091 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 8, passed: 4, failed: 4.
+NATIVE_RTDC_EXIT=2
+--- JS: transform_contract_test.mbt (6 existing + 2 new D-C11) ---
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js transform_contract_test.mbt:0-8
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:1084 ("[Q04-C1-T1] Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on SQLite") ok
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:1712 ("[Q04-C1-T1] Transform DataTrack combinational reference sweep (8 seeds x 22 steps) on SQLite") ok
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:2375 ("[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on SQLite") ok
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:3233 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on SQLite") failed: src/computations/transform_contract_test.mbt:2726:3-2726:86@fluxionlab/axiom FAILED: `Some(Text(":NO_SRC:x3")) != Some(Text("O1:Acme:S1x3"))`
+diff:
+Some(Text(-":NO_SRC:x3" +"O1:Acme:S1x3"))
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:3240 ("[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on PostgreSQL") failed: src/computations/transform_contract_test.mbt:2726:3-2726:86@fluxionlab/axiom FAILED: `Some(Text(":NO_SRC:x3")) != Some(Text("O1:Acme:S1x3"))`
+diff:
+Some(Text(-":NO_SRC:x3" +"O1:Acme:S1x3"))
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:2382 ("[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on PostgreSQL") ok
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:1091 ("[Q04-C1-T1] Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on PostgreSQL") ok
+[fluxionlab/axiom] test computations/transform_contract_test.mbt:1719 ("[Q04-C1-T1] Transform DataTrack combinational reference sweep (4 seeds x 18 steps) on PostgreSQL") ok
+Total tests: 8, passed: 6, failed: 2.
+JS_TF_EXIT=2
+--- JS: realtime_dict_custom_contract_test.mbt (4 existing + 4 new D-C11) ---
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js realtime_dict_custom_contract_test.mbt:0-8
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:593 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1682 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2128 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:1919:3-1919:83@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+diff:
+Some(Int(-1 +2))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3084 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:3091 ("[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:2135 ("[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:1919:3-1919:83@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(2))`
+diff:
+Some(Int(-1 +2))
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1689 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL") ok
+[fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:600 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL") ok
+Total tests: 8, passed: 4, failed: 4.
+JS_RTDC_EXIT=2

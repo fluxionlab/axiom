@@ -1,0 +1,108 @@
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom-computations-full",
+  "contractFilter": "2",
+  "pkgArg": "src/computations",
+  "fuzzSeeds": 40,
+  "nativeSummary": {
+    "exitCode": 0,
+    "total": 66,
+    "passed": 66,
+    "failed": 0,
+    "elapsedMs": 21076.83,
+    "stderrTail": ""
+  },
+  "jsSummary": {
+    "exitCode": 0,
+    "total": 66,
+    "passed": 66,
+    "failed": 0,
+    "elapsedMs": 16632.59,
+    "stderrTail": ""
+  },
+  "selectedCellCount": 5,
+  "passedCells": 1,
+  "failedCells": 4,
+  "q04ContractCellsPassing": 8,
+  "q04ContractCellsTotal": 18,
+  "unknownCount": 0,
+  "unknownTags": {},
+  "cells": [
+    {
+      "id": "Q04-C2-S1",
+      "contract": "2",
+      "status": "missing",
+      "nativeOk": 0,
+      "nativeFail": 0,
+      "jsOk": 0,
+      "jsFail": 0,
+      "tests": []
+    },
+    {
+      "id": "Q04-C2-S2",
+      "contract": "2",
+      "status": "missing",
+      "nativeOk": 0,
+      "nativeFail": 0,
+      "jsOk": 0,
+      "jsFail": 0,
+      "tests": []
+    },
+    {
+      "id": "Q04-C2-T2",
+      "contract": "2",
+      "status": "pass",
+      "nativeOk": 2,
+      "nativeFail": 0,
+      "jsOk": 2,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on SQLite",
+        "[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C2-Q1",
+      "contract": "2",
+      "status": "missing",
+      "nativeOk": 0,
+      "nativeFail": 0,
+      "jsOk": 0,
+      "jsFail": 0,
+      "tests": []
+    },
+    {
+      "id": "Q04-C2-Q2",
+      "contract": "2",
+      "status": "missing",
+      "nativeOk": 0,
+      "nativeFail": 0,
+      "jsOk": 0,
+      "jsFail": 0,
+      "tests": []
+    }
+  ],
+  "gatesExit": 0,
+  "gatesSummary": {
+    "discoveredCount": 8,
+    "passedCount": 10,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "writeBoundary": {
+      "checked": true,
+      "baseRef": "origin/main",
+      "mergeBase": "f70192e4b7ef476f03080d64657f1490aa0d4cf9",
+      "changedCount": 88,
+      "violations": [],
+      "elapsedMs": 42.76
+    },
+    "pgIsolation": {
+      "checked": true,
+      "endpoint": "127.0.0.1:55439/axiom_default",
+      "wtHash": "dec526a5",
+      "orphanDbsForWorktree": [],
+      "totalAxiomTestDbs": 0,
+      "elapsedMs": 37.83
+    }
+  },
+  "elapsedMs": 37923.02
+}

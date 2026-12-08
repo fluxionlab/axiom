@@ -1,0 +1,28 @@
+=== 1. Structural single-authority check (D-C11-02) ===
+Occurrences of same_physical_entity in transform.mbt/real_time.mbt/real_dictionary.mbt/custom.mbt:
+ZERO_DUPLICATES (0 matches)
+Authoritative DataBased Property target resolver callers:
+src/computations/custom.mbt:234:        resolve_property_data_dep_target_ids(
+src/computations/deps_common.mbt:1149:async fn resolve_property_data_dep_target_ids(
+src/computations/real_time.mbt:276:        resolve_property_data_dep_target_ids(
+src/computations/transform.mbt:980:          resolve_property_data_dep_target_ids(
+
+=== 2. moon fmt --check ===
+FMT_CHECK_EXIT=0
+
+=== 3. cross-target .mbti parity (native vs js, ALL packages) ===
+MBTI_NATIVE_DIFF_EXIT=0
+MBTI_JS_DIFF_EXIT=0
+MBTI_CROSS_DIFF_EXIT=0
+Changed .mbti files relative to origin/main:
+src/computations/pkg.generated.mbti
+
+=== 4. moon check --deny-warn (ALL packages, native & js) ===
+CHECK_NATIVE_EXIT=0
+CHECK_JS_EXIT=0
+
+=== 5. Root vertical_spine_e2e_test.mbt & merged_and_downstream_freeze_test.mbt (native & js) ===
+Total tests: 15, passed: 15, failed: 0.
+ROOT_NATIVE_EXIT=0
+Total tests: 15, passed: 15, failed: 0.
+ROOT_JS_EXIT=0

@@ -233,26 +233,22 @@ pub impl @runtime.ComputationHandle for RealTimeHandle with fn plan_incremental(
   if event.record_name == @runtime.clock_tick_event_record_name {
     return @runtime.IncrementalPlan::Incremental([], false)
   }
-  match self.target_scope {
-    @runtime.ComputationTarget::Property(entity~, ..) if event.record_name ==
-      entity &&
-      event.kind == @core.MutationEventKind::Delete => {
-      self.trace.record_skip()
-      return @runtime.IncrementalPlan::Skip("RealTime host record deleted")
-    }
-    _ => ()
-  }
-  if data_deps_event_relevant(
+  match
+    classify_data_dep_event_impact(
       self.target_scope,
       self.table_map,
       self.spec.data_deps,
       self.spec.attribute_query,
       event,
     ) {
-    @runtime.IncrementalPlan::FullRecompute("RealTime data dependency changed")
-  } else {
-    self.trace.record_skip()
-    @runtime.IncrementalPlan::Skip("unrelated event for RealTime")
+    DataDepEventImpact::Irrelevant => {
+      self.trace.record_skip()
+      @runtime.IncrementalPlan::Skip("unrelated event for RealTime")
+    }
+    DataDepEventImpact::SingleHost(_) | DataDepEventImpact::AllHosts =>
+      @runtime.IncrementalPlan::FullRecompute(
+        "RealTime data dependency changed",
+      )
   }
 }
 
@@ -276,17 +272,14 @@ pub impl @runtime.ComputationHandle for RealTimeHandle with fn resolve_target_id
           self.trace.record_skip()
         }
         due_ids
-      } else if event.record_name == entity ||
-        same_physical_entity(ctx.storage.table_map, event.record_name, entity) {
-        if event.kind == @core.MutationEventKind::Delete {
-          []
-        } else if event.record_id.length() > 0 {
-          [event.record_id]
-        } else {
-          []
-        }
       } else {
-        find_all_host_ids(ctx, entity)
+        resolve_property_data_dep_target_ids(
+          ctx,
+          self.target_scope,
+          self.spec.data_deps,
+          self.spec.attribute_query,
+          event,
+        )
       }
     _ => []
   }

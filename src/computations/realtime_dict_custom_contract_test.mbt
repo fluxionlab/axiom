@@ -1691,3 +1691,1455 @@ async test "[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep casc
     verify_q04_c1_d1_dict_and_custom_suite(pg)
   })
 }
+
+///|
+async fn verify_d_c11_realtime_regressions(
+  db : &@driver.DatabaseDriver,
+  sweep_steps : Int32,
+) -> Unit {
+  let schema = @core.Schema::new(
+    entities=[
+      @core.Entity::new("C12RtEmp", properties=[
+        @core.Property::string("name"),
+        @core.Property::int("grace_ms"),
+        @core.Property::boolean("active"),
+        @core.Property::int(
+          "rt_mgr_grace",
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::RealTime({
+              callback_name: "c12_rt_mgr_grace",
+              next_recompute_name: None,
+              data_deps: [],
+              attribute_query: ["mgr.grace_ms"],
+            }),
+          ),
+        ),
+        @core.Property::boolean(
+          "rt_due",
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::RealTime({
+              callback_name: "c12_rt_due",
+              next_recompute_name: Some("c12_rt_due_next"),
+              data_deps: [],
+              attribute_query: ["name", "mgr.name"],
+            }),
+          ),
+        ),
+        @core.Property::int(
+          "rt_peer_cnt",
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::RealTime({
+              callback_name: "c12_rt_peer_cnt",
+              next_recompute_name: None,
+              data_deps: [
+                @core.DataDepSpec::new(
+                  "peers",
+                  @core.DataDepKind::RecordDep(
+                    record_name="C12RtEmp",
+                    attribute_query=["id"],
+                    match_exp=None,
+                  ),
+                ),
+              ],
+              attribute_query: [],
+            }),
+          ),
+        ),
+        @core.Property::int(
+          "rt_active_peer_cnt",
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::RealTime({
+              callback_name: "c12_rt_active_peer_cnt",
+              next_recompute_name: None,
+              data_deps: [
+                @core.DataDepSpec::new(
+                  "active_peers",
+                  @core.DataDepKind::RecordDep(
+                    record_name="C12RtActiveEmp",
+                    attribute_query=["id"],
+                    match_exp=None,
+                  ),
+                ),
+              ],
+              attribute_query: [],
+            }),
+          ),
+        ),
+      ]),
+      @core.Entity::filtered(
+        "C12RtActiveEmp",
+        base_entity="C12RtEmp",
+        match_exp=@core.BoolExp::atom(
+          "active",
+          @core.MatchOp::Eq(Json::boolean(true)),
+        ),
+      ),
+      @core.Entity::new("C12RtTag", properties=[@core.Property::string("code")]),
+    ],
+    relations=[
+      @core.Relation::new(
+        name=Some("C12RtEmpMgr"),
+        source="C12RtEmp",
+        target="C12RtEmp",
+        source_property="mgr",
+        target_property="reports",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+      @core.Relation::new(
+        name=Some("C12RtEmpTag"),
+        source="C12RtEmp",
+        target="C12RtTag",
+        source_property="tags",
+        target_property="emps",
+        cardinality=@core.Cardinality::ManyToMany,
+        properties=[
+          @core.Property::string(
+            "rt_src_name",
+            nullable=true,
+            computation=Some(
+              @core.ComputationSpec::RealTime({
+                callback_name: "c12_rt_link_src_name",
+                next_recompute_name: None,
+                data_deps: [],
+                attribute_query: ["source.name", "target.code"],
+              }),
+            ),
+          ),
+        ],
+      ),
+    ],
+  )
+
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_realtime_value("c12_rt_mgr_grace", fn(_ctx, _now, deps) {
+    match deps.host_record() {
+      Some(h) =>
+        match h.get_related_one("mgr") {
+          Some(m) => @driver.SqlValue::Int(tf_sql_int(m.get("grace_ms")))
+          None => @driver.SqlValue::Int(-1L)
+        }
+      None => @driver.SqlValue::Int(-1L)
+    }
+  })
+  cbs.register_realtime_value("c12_rt_due", fn(_ctx, now_ms, deps) {
+    match deps.host_record() {
+      Some(h) => {
+        let mname = match h.get_related_one("mgr") {
+          Some(m) => tf_sql_text(m.get("name"))
+          None => ""
+        }
+        let is_v2 = mname.has_suffix("V2")
+        @driver.SqlValue::Bool(is_v2 || now_ms >= 5000L)
+      }
+      None => @driver.SqlValue::Bool(false)
+    }
+  })
+  cbs.register_realtime_next("c12_rt_due_next", fn(_ctx, now_ms, deps) {
+    match deps.host_record() {
+      Some(h) => {
+        let mname = match h.get_related_one("mgr") {
+          Some(m) => tf_sql_text(m.get("name"))
+          None => ""
+        }
+        if mname.has_suffix("V2") || now_ms >= 5000L {
+          None
+        } else {
+          Some(5000L)
+        }
+      }
+      None => None
+    }
+  })
+  cbs.register_realtime_value("c12_rt_peer_cnt", fn(_ctx, _now, deps) {
+    @driver.SqlValue::Int(deps.get_records("peers").length().to_int64())
+  })
+  cbs.register_realtime_value("c12_rt_active_peer_cnt", fn(_ctx, _now, deps) {
+    @driver.SqlValue::Int(deps.get_records("active_peers").length().to_int64())
+  })
+  cbs.register_realtime_value("c12_rt_link_src_name", fn(_ctx, _now, deps) {
+    match deps.host_record() {
+      Some(h) =>
+        @driver.SqlValue::Text(
+          tf_sql_text(h.get("source.name")) +
+          ":" +
+          tf_sql_text(h.get("target.code")),
+        )
+      None => @driver.SqlValue::Text("")
+    }
+  })
+
+  let clock = @runtime.ManualClock::new(initial_ms=1000L)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    db,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+    clock~,
+  )
+  ctrl.setup()
+
+  let find_emp = async fn(eid : String) -> @storage.Record {
+    ctrl
+    .find_one(
+      "C12RtEmp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
+    )
+    .unwrap()
+  }
+
+  let boss = ctrl.create_fact(
+    "C12RtEmp",
+    Map([
+      ("name", @driver.SqlValue::Text("Root")),
+      ("grace_ms", @driver.SqlValue::Int(100L)),
+      ("active", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let boss_id = boss.id().unwrap()
+  let dev = ctrl.create_fact(
+    "C12RtEmp",
+    Map([
+      ("name", @driver.SqlValue::Text("Child")),
+      ("grace_ms", @driver.SqlValue::Int(50L)),
+      ("active", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let dev_id = dev.id().unwrap()
+  let _ = ctrl.create_relation("C12RtEmpMgr", dev_id, boss_id)
+
+  let tag1 = ctrl.create_fact(
+    "C12RtTag",
+    Map([("code", @driver.SqlValue::Text("T1"))]),
+  )
+  let tag1_id = tag1.id().unwrap()
+  let _ = ctrl.create_relation("C12RtEmpTag", boss_id, tag1_id)
+
+  // 5G: Creating dev must have updated boss's rt_peer_cnt and rt_active_peer_cnt to 2
+  assert_eq(
+    find_emp(boss_id).get("rt_peer_cnt"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+  assert_eq(
+    find_emp(boss_id).get("rt_active_peer_cnt"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+  assert_eq(
+    find_emp(dev_id).get("rt_mgr_grace"),
+    Some(@driver.SqlValue::Int(100L)),
+  )
+  assert_eq(find_emp(dev_id).get("rt_due"), Some(@driver.SqlValue::Bool(false)))
+  assert_eq(
+    ctrl.find_relations("C12RtEmpTag")[0].get("rt_src_name"),
+    Some(@driver.SqlValue::Text("Root:T1")),
+  )
+
+  // 6B: Update boss.grace_ms 100 -> 999 (self-ref hop ONLY, must NOT be shadowed to Skip)
+  let _ = ctrl.update_fact(
+    "C12RtEmp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+    Map([("grace_ms", @driver.SqlValue::Int(999L))]),
+  )
+  assert_eq(
+    find_emp(dev_id).get("rt_mgr_grace"),
+    Some(@driver.SqlValue::Int(999L)),
+  )
+
+  // P2-RealTime: Update boss.name "Root" -> "RootV2" (self-ref + relation-hosted Property!)
+  let _ = ctrl.update_fact(
+    "C12RtEmp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+    Map([("name", @driver.SqlValue::Text("RootV2"))]),
+  )
+  assert_eq(find_emp(dev_id).get("rt_due"), Some(@driver.SqlValue::Bool(true)))
+  assert_eq(
+    ctrl.find_relations("C12RtEmpTag")[0].get("rt_src_name"),
+    Some(@driver.SqlValue::Text("RootV2:T1")),
+  )
+
+  // Update tag1.code "T1" -> "T2" updates relation-hosted RealTime Property
+  let _ = ctrl.update_fact(
+    "C12RtTag",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tag1_id)),
+    Map([("code", @driver.SqlValue::Text("T2"))]),
+  )
+  assert_eq(
+    ctrl.find_relations("C12RtEmpTag")[0].get("rt_src_name"),
+    Some(@driver.SqlValue::Text("RootV2:T2")),
+  )
+
+  // 6C: Peer active toggle and delete must update surviving hosts
+  let extra = ctrl.create_fact(
+    "C12RtEmp",
+    Map([
+      ("name", @driver.SqlValue::Text("Peer3")),
+      ("grace_ms", @driver.SqlValue::Int(200L)),
+      ("active", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let extra_id = extra.id().unwrap()
+  assert_eq(
+    find_emp(boss_id).get("rt_peer_cnt"),
+    Some(@driver.SqlValue::Int(3L)),
+  )
+  assert_eq(
+    find_emp(boss_id).get("rt_active_peer_cnt"),
+    Some(@driver.SqlValue::Int(3L)),
+  )
+  let _ = ctrl.update_fact(
+    "C12RtEmp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(extra_id)),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  assert_eq(
+    find_emp(boss_id).get("rt_peer_cnt"),
+    Some(@driver.SqlValue::Int(3L)),
+  )
+  assert_eq(
+    find_emp(boss_id).get("rt_active_peer_cnt"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+  let _ = ctrl.delete_fact(
+    "C12RtEmp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(extra_id)),
+  )
+  assert_eq(
+    find_emp(boss_id).get("rt_peer_cnt"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+  assert_eq(
+    find_emp(boss_id).get("rt_active_peer_cnt"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+
+  // Delete boss -> dev.rt_mgr_grace resets to -1, rt_peer_cnt -> 1, rt_due resets false before clock threshold
+  let _ = ctrl.delete_fact(
+    "C12RtEmp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+  )
+  assert_eq(
+    find_emp(dev_id).get("rt_mgr_grace"),
+    Some(@driver.SqlValue::Int(-1L)),
+  )
+  assert_eq(
+    find_emp(dev_id).get("rt_peer_cnt"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    find_emp(dev_id).get("rt_active_peer_cnt"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(find_emp(dev_id).get("rt_due"), Some(@driver.SqlValue::Bool(false)))
+
+  // Advance clock across threshold 5000 -> dev.rt_due flips true
+  clock.set(4999L)
+  let _ = ctrl.recompute_time_dependent()
+  assert_eq(find_emp(dev_id).get("rt_due"), Some(@driver.SqlValue::Bool(false)))
+  clock.set(5000L)
+  let _ = ctrl.recompute_time_dependent()
+  assert_eq(find_emp(dev_id).get("rt_due"), Some(@driver.SqlValue::Bool(true)))
+
+  // Combinational sweep over C12RtEmp self-ref + same-entity + FilteredEntity RecordDep
+  clock.set(1000L)
+  let rng = TfMulberry32::new(1202U)
+  let ids : Array[String] = [dev_id]
+  let names : Map[String, String] = Map([(dev_id, "Child")])
+  let graces : Map[String, Int64] = Map([(dev_id, 50L)])
+  let actives : Map[String, Bool] = Map([(dev_id, true)])
+  let mgrs : Map[String, String?] = Map([(dev_id, None)])
+
+  for step = 0; step < sweep_steps; step = step + 1 {
+    let op = rng.next_int(5)
+    if op == 0 || ids.length() < 2 {
+      let n = if rng.next_int(2) == 0 {
+        "U" + step.to_string() + "V2"
+      } else {
+        "U" + step.to_string()
+      }
+      let g = (rng.next_int(9) + 1).to_int64() * 100L
+      let act = rng.next_int(2) == 0
+      let r = ctrl.create_fact(
+        "C12RtEmp",
+        Map([
+          ("name", @driver.SqlValue::Text(n)),
+          ("grace_ms", @driver.SqlValue::Int(g)),
+          ("active", @driver.SqlValue::Bool(act)),
+        ]),
+      )
+      let nid = r.id().unwrap()
+      ids.push(nid)
+      names.set(nid, n)
+      graces.set(nid, g)
+      actives.set(nid, act)
+      mgrs.set(nid, None)
+      if ids.length() >= 2 && rng.next_int(2) == 0 {
+        let mid = ids[rng.next_int(ids.length() - 1)]
+        let _ = ctrl.create_relation("C12RtEmpMgr", nid, mid)
+        mgrs.set(nid, Some(mid))
+      }
+    } else if op == 1 {
+      let tid = ids[rng.next_int(ids.length())]
+      let g = (rng.next_int(20) + 1).to_int64() * 50L
+      let _ = ctrl.update_fact(
+        "C12RtEmp",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+        Map([("grace_ms", @driver.SqlValue::Int(g))]),
+      )
+      graces.set(tid, g)
+    } else if op == 2 {
+      let tid = ids[rng.next_int(ids.length())]
+      let act = !actives.get(tid).unwrap_or(true)
+      let _ = ctrl.update_fact(
+        "C12RtEmp",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+        Map([("active", @driver.SqlValue::Bool(act))]),
+      )
+      actives.set(tid, act)
+    } else if op == 3 {
+      let tid = ids[rng.next_int(ids.length())]
+      let n = if rng.next_int(2) == 0 {
+        "R" + step.to_string() + "V2"
+      } else {
+        "R" + step.to_string()
+      }
+      let _ = ctrl.update_fact(
+        "C12RtEmp",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+        Map([("name", @driver.SqlValue::Text(n))]),
+      )
+      names.set(tid, n)
+    } else if ids.length() > 2 {
+      let didx = rng.next_int(ids.length())
+      let did = ids.remove(didx)
+      let _ = ctrl.delete_fact(
+        "C12RtEmp",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(did)),
+      )
+      names.remove(did)
+      graces.remove(did)
+      actives.remove(did)
+      mgrs.remove(did)
+      for eid in ids {
+        if mgrs.get(eid).unwrap_or(None) == Some(did) {
+          mgrs.set(eid, None)
+        }
+      }
+    }
+    let exp_peers = ids.length().to_int64()
+    let mut exp_active : Int64 = 0L
+    for eid in ids {
+      if actives.get(eid).unwrap_or(false) {
+        exp_active = exp_active + 1L
+      }
+    }
+    for eid in ids {
+      let row = find_emp(eid)
+      let exp_g = match mgrs.get(eid).unwrap_or(None) {
+        Some(mid) => graces.get(mid).unwrap()
+        None => -1L
+      }
+      assert_eq(row.get("rt_mgr_grace"), Some(@driver.SqlValue::Int(exp_g)))
+      assert_eq(row.get("rt_peer_cnt"), Some(@driver.SqlValue::Int(exp_peers)))
+      assert_eq(
+        row.get("rt_active_peer_cnt"),
+        Some(@driver.SqlValue::Int(exp_active)),
+      )
+    }
+  }
+}
+
+///|
+async test "[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_d_c11_realtime_regressions(db, 14)
+  db.close()
+}
+
+///|
+async test "[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c1_r1_dc11", async fn(pg) {
+    verify_d_c11_realtime_regressions(pg, 10)
+  })
+}
+
+///|
+async fn verify_d_c11_deps_and_custom_regressions(
+  db : &@driver.DatabaseDriver,
+  sweep_steps : Int32,
+) -> Unit {
+  let schema = @core.Schema::new(
+    entities=[
+      // P1A + P1B: JSON match_exp, relation-plus-JSON match_exp, ordered Null match_exp
+      @core.Entity::new("P1Owner", properties=[
+        @core.Property::string("name"),
+        @core.Property::json("meta", nullable=true),
+      ]),
+      @core.Entity::new("P1Item", properties=[
+        @core.Property::string("code"),
+        @core.Property::int("score"),
+        @core.Property::boolean("active"),
+        @core.Property::json("meta", nullable=true),
+      ]),
+      // P1C + P1D + P1E: Relation RecordDep source.*, InlineFK PropertyDep, shared multi-hop prefix
+      @core.Entity::new("P1Reg", properties=[@core.Property::string("code")]),
+      @core.Entity::new("P1Org", properties=[
+        @core.Property::string("name"),
+        @core.Property::string("tier"),
+      ]),
+      @core.Entity::new("P1User", properties=[
+        @core.Property::string("name"),
+        @core.Property::boolean("vip"),
+        @core.Property::string("tier"),
+      ]),
+      @core.Entity::new("P1Post", properties=[@core.Property::string("title")]),
+      @core.Entity::new("P1Order", properties=[
+        @core.Property::string("code"),
+        @core.Property::string("note", nullable=true),
+      ]),
+      @core.Entity::new("P1Line", properties=[@core.Property::string("tag")]),
+      // P2-Custom: same-physical-table FilteredEntity RecordDep, self-ref PropertyDep, qualified same-entity PropertyDep
+      @core.Entity::new("P2CTask", properties=[
+        @core.Property::string("name"),
+        @core.Property::boolean("active"),
+        @core.Property::int("score"),
+        @core.Property::int(
+          "custom_peer_cnt",
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::Custom({
+              name: "p2c_peer_cnt",
+              data_deps: [
+                @core.DataDepSpec::new(
+                  "actives",
+                  @core.DataDepKind::RecordDep(
+                    record_name="P2CActiveTask",
+                    attribute_query=["id"],
+                    match_exp=None,
+                  ),
+                ),
+              ],
+              event_deps: [],
+              attribute_query: [],
+              use_last_value: false,
+              async_config: None,
+              config: None,
+            }),
+          ),
+        ),
+        @core.Property::string(
+          "custom_self_label",
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::Custom({
+              name: "p2c_self_label",
+              data_deps: [
+                @core.DataDepSpec::new(
+                  "pname",
+                  @core.DataDepKind::PropertyDep(property_path="parent.name"),
+                ),
+              ],
+              event_deps: [],
+              attribute_query: ["name"],
+              use_last_value: false,
+              async_config: None,
+              config: None,
+            }),
+          ),
+        ),
+        @core.Property::int(
+          "custom_score_sum",
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::Custom({
+              name: "p2c_score_sum",
+              data_deps: [
+                @core.DataDepSpec::new(
+                  "all_scores",
+                  @core.DataDepKind::PropertyDep(property_path="P2CTask.score"),
+                ),
+              ],
+              event_deps: [],
+              attribute_query: [],
+              use_last_value: false,
+              async_config: None,
+              config: None,
+            }),
+          ),
+        ),
+      ]),
+      @core.Entity::filtered(
+        "P2CActiveTask",
+        base_entity="P2CTask",
+        match_exp=@core.BoolExp::atom(
+          "active",
+          @core.MatchOp::Eq(Json::boolean(true)),
+        ),
+      ),
+    ],
+    relations=[
+      @core.Relation::new(
+        name=Some("P1ItemOwner"),
+        source="P1Item",
+        target="P1Owner",
+        source_property="owner",
+        target_property="items",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+      @core.Relation::new(
+        name=Some("P1UserOrg"),
+        source="P1User",
+        target="P1Org",
+        source_property="org",
+        target_property="users",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+      @core.Relation::new(
+        name=Some("P1UserReg"),
+        source="P1User",
+        target="P1Reg",
+        source_property="region",
+        target_property="users",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+      @core.Relation::new(
+        name=Some("P1UserPost"),
+        source="P1User",
+        target="P1Post",
+        source_property="posts",
+        target_property="authors",
+        cardinality=@core.Cardinality::ManyToMany,
+        properties=[@core.Property::int("weight")],
+      ),
+      @core.Relation::filtered(
+        name="P1HotPost",
+        base_relation="P1UserPost",
+        source="P1User",
+        source_property="hot_posts",
+        target="P1Post",
+        target_property="hot_authors",
+        cardinality=@core.Cardinality::ManyToMany,
+        match_exp=@core.BoolExp::atom(
+          "weight",
+          @core.MatchOp::Gte(Json::number(5.0)),
+        ),
+      ),
+      @core.Relation::new(
+        name=Some("P1OrderCust"),
+        source="P1Order",
+        target="P1User",
+        source_property="customer",
+        target_property="orders",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+      @core.Relation::new(
+        name=Some("P1LineOrder"),
+        source="P1Line",
+        target="P1Order",
+        source_property="order",
+        target_property="lines",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+      @core.Relation::new(
+        name=Some("P2CTaskParent"),
+        source="P2CTask",
+        target="P2CTask",
+        source_property="parent",
+        target_property="children",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+    ],
+    dictionaries=[
+      // P1A: local JSON match_exp
+      @core.RealDictionary::new(
+        "d_p1a_vip_cnt",
+        @core.ScalarType::Int,
+        computation=Some(
+          @core.ComputationSpec::RealDictionary({
+            dictionary_name: "d_p1a_vip_cnt",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "vip_items",
+                @core.DataDepKind::RecordDep(
+                  record_name="P1Item",
+                  attribute_query=["id", "meta"],
+                  match_exp=Some(
+                    @core.BoolExp::atom(
+                      "meta.tier",
+                      @core.MatchOp::Eq(Json::string("vip")),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            callback_name: "p1a_vip_cnt",
+          }),
+        ),
+      ),
+      // P1A-2: relation-plus-JSON match_exp with Not 3VL
+      @core.RealDictionary::new(
+        "d_p1a_rel_json_cnt",
+        @core.ScalarType::Int,
+        computation=Some(
+          @core.ComputationSpec::RealDictionary({
+            dictionary_name: "d_p1a_rel_json_cnt",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "owner_vip_items",
+                @core.DataDepKind::RecordDep(
+                  record_name="P1Item",
+                  attribute_query=["id"],
+                  match_exp=Some(
+                    @core.BoolExp::atom(
+                      "owner.meta.tier",
+                      @core.MatchOp::Eq(Json::string("vip")),
+                    ),
+                  ),
+                ),
+              ),
+              @core.DataDepSpec::new(
+                "not_vip_items",
+                @core.DataDepKind::RecordDep(
+                  record_name="P1Item",
+                  attribute_query=["id"],
+                  match_exp=Some(
+                    @core.BoolExp::not_(
+                      @core.BoolExp::atom(
+                        "meta.tier",
+                        @core.MatchOp::Eq(Json::string("vip")),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            callback_name: "p1a_rel_json_cnt",
+          }),
+        ),
+      ),
+      // P1B: ordered Null comparison match_exp (Gt(Null), Not(Gt(Null)), Or(Gt(Null), active=true))
+      @core.RealDictionary::new(
+        "d_p1b_null_cmp",
+        @core.ScalarType::String,
+        computation=Some(
+          @core.ComputationSpec::RealDictionary({
+            dictionary_name: "d_p1b_null_cmp",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "gt_null",
+                @core.DataDepKind::RecordDep(
+                  record_name="P1Item",
+                  attribute_query=["id"],
+                  match_exp=Some(
+                    @core.BoolExp::atom(
+                      "score",
+                      @core.MatchOp::Gt(Json::null()),
+                    ),
+                  ),
+                ),
+              ),
+              @core.DataDepSpec::new(
+                "not_gt_null",
+                @core.DataDepKind::RecordDep(
+                  record_name="P1Item",
+                  attribute_query=["id"],
+                  match_exp=Some(
+                    @core.BoolExp::not_(
+                      @core.BoolExp::atom(
+                        "score",
+                        @core.MatchOp::Gt(Json::null()),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              @core.DataDepSpec::new(
+                "or_gt_null",
+                @core.DataDepKind::RecordDep(
+                  record_name="P1Item",
+                  attribute_query=["id"],
+                  match_exp=Some(
+                    @core.BoolExp::or_(
+                      @core.BoolExp::atom(
+                        "score",
+                        @core.MatchOp::Gt(Json::null()),
+                      ),
+                      @core.BoolExp::atom(
+                        "active",
+                        @core.MatchOp::Eq(Json::boolean(true)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            callback_name: "p1b_null_cmp",
+          }),
+        ),
+      ),
+      // P1C: Relation RecordDep with source.vip & deeper source.org.tier & FilteredRelation
+      @core.RealDictionary::new(
+        "d_p1c_rel_src",
+        @core.ScalarType::String,
+        computation=Some(
+          @core.ComputationSpec::RealDictionary({
+            dictionary_name: "d_p1c_rel_src",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "vip_links",
+                @core.DataDepKind::RecordDep(
+                  record_name="P1UserPost",
+                  attribute_query=["source.name", "target.title"],
+                  match_exp=Some(
+                    @core.BoolExp::atom(
+                      "source.vip",
+                      @core.MatchOp::Eq(Json::boolean(true)),
+                    ),
+                  ),
+                ),
+              ),
+              @core.DataDepSpec::new(
+                "gold_org_links",
+                @core.DataDepKind::RecordDep(
+                  record_name="P1HotPost",
+                  attribute_query=["source.org.name", "target.title"],
+                  match_exp=Some(
+                    @core.BoolExp::atom(
+                      "source.org.tier",
+                      @core.MatchOp::Eq(Json::string("gold")),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            callback_name: "p1c_rel_src",
+          }),
+        ),
+      ),
+      // P1D: Qualified PropertyDep on InlineForeignKey relation (target_id + target.name)
+      @core.RealDictionary::new(
+        "d_p1d_inline_fk_prop",
+        @core.ScalarType::String,
+        computation=Some(
+          @core.ComputationSpec::RealDictionary({
+            dictionary_name: "d_p1d_inline_fk_prop",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "linked_tids",
+                @core.DataDepKind::PropertyDep(
+                  property_path="P1OrderCust.target_id",
+                ),
+              ),
+              @core.DataDepSpec::new(
+                "linked_names",
+                @core.DataDepKind::PropertyDep(
+                  property_path="P1OrderCust.target.name",
+                ),
+              ),
+            ],
+            callback_name: "p1d_inline_fk_prop",
+          }),
+        ),
+      ),
+      // P1E: Shared multi-hop prefix attribute_query on Custom Global RecordDep
+      @core.RealDictionary::new(
+        "d_p1e_shared_prefix",
+        @core.ScalarType::String,
+        computation=Some(
+          @core.ComputationSpec::Custom({
+            name: "p1e_shared_prefix",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "lines",
+                @core.DataDepKind::RecordDep(
+                  record_name="P1Line",
+                  attribute_query=[
+                    "order.customer.org.name", "order.customer.region.code", "order.customer.tier",
+                  ],
+                  match_exp=None,
+                ),
+              ),
+            ],
+            event_deps: [],
+            attribute_query: [],
+            use_last_value: false,
+            async_config: None,
+            config: None,
+          }),
+        ),
+      ),
+    ],
+  )
+
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_dictionary_compute("p1a_vip_cnt", fn(_ctx, deps) {
+    @driver.SqlValue::Int(deps.get_records("vip_items").length().to_int64())
+  })
+  cbs.register_dictionary_compute("p1a_rel_json_cnt", fn(_ctx, deps) {
+    let a = deps.get_records("owner_vip_items").length()
+    let b = deps.get_records("not_vip_items").length()
+    @driver.SqlValue::Int((a * 100 + b).to_int64())
+  })
+  cbs.register_dictionary_compute("p1b_null_cmp", fn(_ctx, deps) {
+    let g = deps.get_records("gt_null").length()
+    let ng = deps.get_records("not_gt_null").length()
+    let og = deps.get_records("or_gt_null").length()
+    @driver.SqlValue::Text(
+      g.to_string() + ":" + ng.to_string() + ":" + og.to_string(),
+    )
+  })
+  cbs.register_dictionary_compute("p1c_rel_src", fn(_ctx, deps) {
+    let vlinks = deps.get_records("vip_links")
+    let glinks = deps.get_records("gold_org_links")
+    let v_summary = if vlinks.length() > 0 {
+      tf_sql_text(vlinks[0].get("source.name")) +
+      "/" +
+      tf_sql_text(vlinks[0].get("target.title"))
+    } else {
+      "NONE"
+    }
+    let g_summary = if glinks.length() > 0 {
+      let oname = match glinks[0].get_related_one("source") {
+        Some(srr) =>
+          match srr.get_nested_one("org") {
+            Some(on) => tf_sql_text(on.get("name"))
+            None => "NO_ORG"
+          }
+        None => "NO_SRC"
+      }
+      oname + "/" + tf_sql_text(glinks[0].get("target.title"))
+    } else {
+      "NONE"
+    }
+    @driver.SqlValue::Text(
+      vlinks.length().to_string() +
+      ":" +
+      v_summary +
+      "|" +
+      glinks.length().to_string() +
+      ":" +
+      g_summary,
+    )
+  })
+  cbs.register_dictionary_compute("p1d_inline_fk_prop", fn(_ctx, deps) {
+    let tids = deps.get_property_values("linked_tids")
+    let names = deps.get_property_values("linked_names")
+    let mut non_null = 0
+    for tv in tids {
+      match tv {
+        Some(@driver.SqlValue::Text(s)) if s.length() > 0 =>
+          non_null = non_null + 1
+        _ => ()
+      }
+    }
+    let first_name = if names.length() > 0 {
+      tf_sql_text(names[0])
+    } else {
+      "NONE"
+    }
+    @driver.SqlValue::Text(non_null.to_string() + ":" + first_name)
+  })
+  cbs.register_custom_handlers(
+    "p1e_shared_prefix",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _host_id, deps) {
+        let lines = deps.get_records("lines")
+        if lines.length() == 0 {
+          return @runtime.ComputationOutput::Value(
+            @driver.SqlValue::Text("EMPTY"),
+          )
+        }
+        let rec = lines[0]
+        let label = match rec.get_related_one("order") {
+          None => "NO_ORD"
+          Some(orr) =>
+            match orr.get_nested_one("customer") {
+              None => "NO_CUST"
+              Some(cnode) => {
+                let org_name = match orr.get_child_one(cnode, "org") {
+                  Some(onode) => tf_sql_text(onode.get("name"))
+                  None => "MISSING_ORG_NODE"
+                }
+                let reg_code = match orr.get_child_one(cnode, "region") {
+                  Some(rnode) => tf_sql_text(rnode.get("code"))
+                  None => "MISSING_REG_NODE"
+                }
+                let tier = tf_sql_text(cnode.get("tier"))
+                org_name + "|" + reg_code + "|" + tier
+              }
+            }
+        }
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Text(label))
+      }),
+    ),
+  )
+  cbs.register_custom_handlers(
+    "p2c_peer_cnt",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _host_id, deps) {
+        @runtime.ComputationOutput::Value(
+          @driver.SqlValue::Int(deps.get_records("actives").length().to_int64()),
+        )
+      }),
+    ),
+  )
+  cbs.register_custom_handlers(
+    "p2c_self_label",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _host_id, deps) {
+        let own = match deps.host_record() {
+          Some(h) => tf_sql_text(h.get("name"))
+          None => ""
+        }
+        let pn = tf_sql_text(deps.get_value("pname"))
+        let ptxt = if pn.length() > 0 { pn } else { "NONE" }
+        @runtime.ComputationOutput::Value(
+          @driver.SqlValue::Text(own + "@" + ptxt),
+        )
+      }),
+    ),
+  )
+  cbs.register_custom_handlers(
+    "p2c_score_sum",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _host_id, deps) {
+        let mut s : Int64 = 0L
+        for v in deps.get_property_values("all_scores") {
+          s = s + tf_sql_int(v)
+        }
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Int(s))
+      }),
+    ),
+  )
+
+  let traces = @computations.ExecutionTraceBook::new()
+  let ctrl = @runtime.Controller::new(
+    schema,
+    db,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      tracer=Some(traces),
+      callbacks=Some(cbs),
+    ),
+  )
+  // Must not raise UnknownRelation or InvalidQuery during setup!
+  ctrl.setup()
+
+  // ---- Verify P1A & P1B ----
+  assert_eq(
+    ctrl.get_global_value("d_p1a_vip_cnt"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_p1b_null_cmp"),
+    Some(@driver.SqlValue::Text("0:0:0")),
+  )
+  let ow1 = ctrl.create_fact(
+    "P1Owner",
+    Map([
+      ("name", @driver.SqlValue::Text("Alice")),
+      ("meta", @driver.SqlValue::Text("{\"tier\":\"std\"}")),
+    ]),
+  )
+  let ow1_id = ow1.id().unwrap()
+  let it1 = ctrl.create_fact(
+    "P1Item",
+    Map([
+      ("code", @driver.SqlValue::Text("I1")),
+      ("score", @driver.SqlValue::Int(10L)),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("meta", @driver.SqlValue::Text("{\"tier\":\"vip\"}")),
+    ]),
+  )
+  let it1_id = it1.id().unwrap()
+  let it2 = ctrl.create_fact(
+    "P1Item",
+    Map([
+      ("code", @driver.SqlValue::Text("I2")),
+      ("score", @driver.SqlValue::Int(5L)),
+      ("active", @driver.SqlValue::Bool(false)),
+      ("meta", @driver.SqlValue::Text("{\"tier\":\"std\"}")),
+    ]),
+  )
+  let it2_id = it2.id().unwrap()
+  let _ = ctrl.create_fact(
+    "P1Item",
+    Map([
+      ("code", @driver.SqlValue::Text("I3")),
+      ("score", @driver.SqlValue::Int(1L)),
+      ("active", @driver.SqlValue::Bool(false)),
+      // meta is Null -> SQL 3VL: meta.tier = "vip" is Unknown, Not(meta.tier = "vip") is ALSO Unknown!
+    ]),
+  )
+  let _ = ctrl.create_relation("P1ItemOwner", it1_id, ow1_id)
+
+  // P1A: it1 is vip -> 1; Not(meta.tier = "vip") matches only it2 ("std"), NOT it3 (Null)!
+  assert_eq(
+    ctrl.get_global_value("d_p1a_vip_cnt"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_p1a_rel_json_cnt"),
+    Some(@driver.SqlValue::Int(1L)), // 0 * 100 + 1
+  )
+  // P1B: Gt(Null) -> 0, Not(Gt(Null)) -> 0 (3VL!), Or(Gt(Null), active=true) -> 1 (it1)
+  assert_eq(
+    ctrl.get_global_value("d_p1b_null_cmp"),
+    Some(@driver.SqlValue::Text("0:0:1")),
+  )
+  // Update it2 JSON meta to vip + update owner JSON meta to vip -> both must recompute!
+  let _ = ctrl.update_fact(
+    "P1Item",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it2_id)),
+    Map([("meta", @driver.SqlValue::Text("{\"tier\":\"vip\"}"))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_p1a_vip_cnt"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_p1a_rel_json_cnt"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  let _ = ctrl.update_fact(
+    "P1Owner",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ow1_id)),
+    Map([("meta", @driver.SqlValue::Text("{\"tier\":\"vip\"}"))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_p1a_rel_json_cnt"),
+    Some(@driver.SqlValue::Int(100L)), // 1 * 100 + 0
+  )
+
+  // ---- Verify P1C, P1D, P1E ----
+  let reg1 = ctrl.create_fact(
+    "P1Reg",
+    Map([("code", @driver.SqlValue::Text("US"))]),
+  )
+  let reg1_id = reg1.id().unwrap()
+  let org1 = ctrl.create_fact(
+    "P1Org",
+    Map([
+      ("name", @driver.SqlValue::Text("Acme")),
+      ("tier", @driver.SqlValue::Text("std")),
+    ]),
+  )
+  let org1_id = org1.id().unwrap()
+  let u1 = ctrl.create_fact(
+    "P1User",
+    Map([
+      ("name", @driver.SqlValue::Text("Bob")),
+      ("vip", @driver.SqlValue::Bool(true)),
+      ("tier", @driver.SqlValue::Text("gold")),
+    ]),
+  )
+  let u1_id = u1.id().unwrap()
+  let _ = ctrl.create_relation("P1UserOrg", u1_id, org1_id)
+  let _ = ctrl.create_relation("P1UserReg", u1_id, reg1_id)
+  let post1 = ctrl.create_fact(
+    "P1Post",
+    Map([("title", @driver.SqlValue::Text("Hello"))]),
+  )
+  let post1_id = post1.id().unwrap()
+  let _ = ctrl.create_relation(
+    "P1UserPost",
+    u1_id,
+    post1_id,
+    properties=Map([("weight", @driver.SqlValue::Int(10L))]),
+  )
+
+  // P1C: vip_links = 1 ("Bob/Hello"), gold_org_links = 0
+  assert_eq(
+    ctrl.get_global_value("d_p1c_rel_src"),
+    Some(@driver.SqlValue::Text("1:Bob/Hello|0:NONE")),
+  )
+  // Flip org1.tier -> "gold" (deeper source.org.tier!) & u1.vip -> false
+  let _ = ctrl.update_fact(
+    "P1Org",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(org1_id)),
+    Map([("tier", @driver.SqlValue::Text("gold"))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_p1c_rel_src"),
+    Some(@driver.SqlValue::Text("1:Bob/Hello|1:Acme/Hello")),
+  )
+  let _ = ctrl.update_fact(
+    "P1User",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+    Map([("vip", @driver.SqlValue::Bool(false))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_p1c_rel_src"),
+    Some(@driver.SqlValue::Text("0:NONE|1:Acme/Hello")),
+  )
+
+  // P1D: Qualified PropertyDep on InlineForeignKey relation P1OrderCust
+  assert_eq(
+    ctrl.get_global_value("d_p1d_inline_fk_prop"),
+    Some(@driver.SqlValue::Text("0:NONE")),
+  )
+  let ord1 = ctrl.create_fact(
+    "P1Order",
+    Map([
+      ("code", @driver.SqlValue::Text("ORD1")),
+      ("note", @driver.SqlValue::Text("n0")),
+    ]),
+  )
+  let ord1_id = ord1.id().unwrap()
+  assert_eq(
+    ctrl.get_global_value("d_p1d_inline_fk_prop"),
+    Some(@driver.SqlValue::Text("0:NONE")),
+  )
+  let _ = ctrl.create_relation("P1OrderCust", ord1_id, u1_id)
+  assert_eq(
+    ctrl.get_global_value("d_p1d_inline_fk_prop"),
+    Some(@driver.SqlValue::Text("1:Bob")),
+  )
+  // Update target.name -> "Robert" must trigger recomputation!
+  let _ = ctrl.update_fact(
+    "P1User",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+    Map([("name", @driver.SqlValue::Text("Robert"))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_p1d_inline_fk_prop"),
+    Some(@driver.SqlValue::Text("1:Robert")),
+  )
+  // Unrelated field P1Order.note must Skip d_p1d_inline_fk_prop
+  let p1d_trace = traces.get("global:d_p1d_inline_fk_prop").unwrap()
+  let p1d_full_before = p1d_trace.full_recompute_count()
+  let _ = ctrl.update_fact(
+    "P1Order",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
+    Map([("note", @driver.SqlValue::Text("n1"))]),
+  )
+  assert_eq(p1d_trace.full_recompute_count(), p1d_full_before)
+
+  // P1E: Shared multi-hop prefix on Custom Global RecordDep
+  let ln1 = ctrl.create_fact(
+    "P1Line",
+    Map([("tag", @driver.SqlValue::Text("L1"))]),
+  )
+  let ln1_id = ln1.id().unwrap()
+  let _ = ctrl.create_relation("P1LineOrder", ln1_id, ord1_id)
+  assert_eq(
+    ctrl.get_global_value("d_p1e_shared_prefix"),
+    Some(@driver.SqlValue::Text("Acme|US|gold")),
+  )
+  let _ = ctrl.update_fact(
+    "P1Org",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(org1_id)),
+    Map([("name", @driver.SqlValue::Text("Zenith"))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_p1e_shared_prefix"),
+    Some(@driver.SqlValue::Text("Zenith|US|gold")),
+  )
+  // Unlink P1OrderCust -> P1D resets to 0:NONE
+  let _ = ctrl.delete_relation("P1OrderCust", ord1_id, u1_id)
+  assert_eq(
+    ctrl.get_global_value("d_p1d_inline_fk_prop"),
+    Some(@driver.SqlValue::Text("0:NONE")),
+  )
+
+  // ---- Verify P2-Custom (same-physical-table FilteredEntity RecordDep, self-ref PropertyDep, qualified same-entity PropertyDep) ----
+  let find_task = async fn(tid : String) -> @storage.Record {
+    ctrl
+    .find_one(
+      "P2CTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+    )
+    .unwrap()
+  }
+  let t1 = ctrl.create_fact(
+    "P2CTask",
+    Map([
+      ("name", @driver.SqlValue::Text("Root")),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("score", @driver.SqlValue::Int(10L)),
+    ]),
+  )
+  let t1_id = t1.id().unwrap()
+  let t2 = ctrl.create_fact(
+    "P2CTask",
+    Map([
+      ("name", @driver.SqlValue::Text("Child")),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("score", @driver.SqlValue::Int(20L)),
+    ]),
+  )
+  let t2_id = t2.id().unwrap()
+  let _ = ctrl.create_relation("P2CTaskParent", t2_id, t1_id)
+
+  // Peer create MUST update t1.custom_peer_cnt to 2 and t1.custom_score_sum to 30!
+  assert_eq(
+    find_task(t1_id).get("custom_peer_cnt"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+  assert_eq(
+    find_task(t2_id).get("custom_peer_cnt"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+  assert_eq(
+    find_task(t1_id).get("custom_score_sum"),
+    Some(@driver.SqlValue::Int(30L)),
+  )
+  assert_eq(
+    find_task(t2_id).get("custom_self_label"),
+    Some(@driver.SqlValue::Text("Child@Root")),
+  )
+
+  // Parent name update MUST update child's custom_self_label!
+  let _ = ctrl.update_fact(
+    "P2CTask",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+    Map([("name", @driver.SqlValue::Text("RootV2"))]),
+  )
+  assert_eq(
+    find_task(t2_id).get("custom_self_label"),
+    Some(@driver.SqlValue::Text("Child@RootV2")),
+  )
+
+  // Delete peer t1 MUST update surviving t2.custom_peer_cnt (2 -> 1), custom_score_sum (30 -> 20), custom_self_label ("Child@NONE")!
+  let _ = ctrl.delete_fact(
+    "P2CTask",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+  )
+  assert_eq(
+    find_task(t2_id).get("custom_peer_cnt"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    find_task(t2_id).get("custom_score_sum"),
+    Some(@driver.SqlValue::Int(20L)),
+  )
+  assert_eq(
+    find_task(t2_id).get("custom_self_label"),
+    Some(@driver.SqlValue::Text("Child@NONE")),
+  )
+
+  // Combinational sweep over P2CTask (FilteredEntity RecordDep + self-ref PropertyDep + qualified PropertyDep)
+  let rng = TfMulberry32::new(1203U)
+  let tids : Array[String] = [t2_id]
+  let tnames : Map[String, String] = Map([(t2_id, "Child")])
+  let tactives : Map[String, Bool] = Map([(t2_id, true)])
+  let tscores : Map[String, Int64] = Map([(t2_id, 20L)])
+  let tparents : Map[String, String?] = Map([(t2_id, None)])
+
+  for step = 0; step < sweep_steps; step = step + 1 {
+    let op = rng.next_int(5)
+    if op == 0 || tids.length() < 2 {
+      let n = "T" + step.to_string()
+      let act = rng.next_int(2) == 0
+      let sc = (rng.next_int(10) + 1).to_int64() * 5L
+      let rec = ctrl.create_fact(
+        "P2CTask",
+        Map([
+          ("name", @driver.SqlValue::Text(n)),
+          ("active", @driver.SqlValue::Bool(act)),
+          ("score", @driver.SqlValue::Int(sc)),
+        ]),
+      )
+      let nid = rec.id().unwrap()
+      tids.push(nid)
+      tnames.set(nid, n)
+      tactives.set(nid, act)
+      tscores.set(nid, sc)
+      tparents.set(nid, None)
+      if tids.length() >= 2 && rng.next_int(2) == 0 {
+        let pid = tids[rng.next_int(tids.length() - 1)]
+        let _ = ctrl.create_relation("P2CTaskParent", nid, pid)
+        tparents.set(nid, Some(pid))
+      }
+    } else if op == 1 {
+      let tid = tids[rng.next_int(tids.length())]
+      let n = "TN" + step.to_string()
+      let _ = ctrl.update_fact(
+        "P2CTask",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+        Map([("name", @driver.SqlValue::Text(n))]),
+      )
+      tnames.set(tid, n)
+    } else if op == 2 {
+      let tid = tids[rng.next_int(tids.length())]
+      let act = !tactives.get(tid).unwrap_or(true)
+      let _ = ctrl.update_fact(
+        "P2CTask",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+        Map([("active", @driver.SqlValue::Bool(act))]),
+      )
+      tactives.set(tid, act)
+    } else if op == 3 {
+      let tid = tids[rng.next_int(tids.length())]
+      let sc = (rng.next_int(15) + 1).to_int64() * 3L
+      let _ = ctrl.update_fact(
+        "P2CTask",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+        Map([("score", @driver.SqlValue::Int(sc))]),
+      )
+      tscores.set(tid, sc)
+    } else if tids.length() > 2 {
+      let didx = rng.next_int(tids.length())
+      let did = tids.remove(didx)
+      let _ = ctrl.delete_fact(
+        "P2CTask",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(did)),
+      )
+      tnames.remove(did)
+      tactives.remove(did)
+      tscores.remove(did)
+      tparents.remove(did)
+      for id in tids {
+        if tparents.get(id).unwrap_or(None) == Some(did) {
+          tparents.set(id, None)
+        }
+      }
+    }
+    let mut exp_act : Int64 = 0L
+    let mut exp_sum : Int64 = 0L
+    for id in tids {
+      if tactives.get(id).unwrap_or(false) {
+        exp_act = exp_act + 1L
+      }
+      exp_sum = exp_sum + tscores.get(id).unwrap_or(0L)
+    }
+    for id in tids {
+      let row = find_task(id)
+      let exp_p = match tparents.get(id).unwrap_or(None) {
+        Some(pid) => tnames.get(pid).unwrap()
+        None => "NONE"
+      }
+      let exp_lbl = tnames.get(id).unwrap() + "@" + exp_p
+      assert_eq(
+        row.get("custom_peer_cnt"),
+        Some(@driver.SqlValue::Int(exp_act)),
+      )
+      assert_eq(
+        row.get("custom_score_sum"),
+        Some(@driver.SqlValue::Int(exp_sum)),
+      )
+      assert_eq(
+        row.get("custom_self_label"),
+        Some(@driver.SqlValue::Text(exp_lbl)),
+      )
+    }
+  }
+}
+
+///|
+async test "[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_d_c11_deps_and_custom_regressions(db, 16)
+  db.close()
+}
+
+///|
+async test "[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c1_d1_dc11", async fn(pg) {
+    verify_d_c11_deps_and_custom_regressions(pg, 12)
+  })
+}
