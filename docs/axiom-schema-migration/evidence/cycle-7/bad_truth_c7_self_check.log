@@ -1,0 +1,51 @@
+========================================================================
+CASE: BT-C7-1 (Q07-C2-E3): skip assert_persisted_states_legal_in_tx on state-only (!item.rebuild_output)
+EXPECTED KILL TARGET: [Q07-C2-E3]
+  [native] exit=2 killed=True
+    [fluxionlab/axiom] test migration/state_machine_and_audit_contract_test.mbt:2687 ("[Q07-C2-E3] StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality guard on SQLite and real PostgreSQL") failed: src/migration/state_machine_and_audit_contract_test.mbt:1050:3-1050:33@fluxionlab/axiom FAILED: `false` is not true
+    Total tests: 8, passed: 7, failed: 1.
+  [js] exit=2 killed=True
+    [fluxionlab/axiom] test migration/state_machine_and_audit_contract_test.mbt:2687 ("[Q07-C2-E3] StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality guard on SQLite and real PostgreSQL") failed: src/migration/state_machine_and_audit_contract_test.mbt:1050:3-1050:33@fluxionlab/axiom FAILED: `false` is not true
+    Total tests: 8, passed: 7, failed: 1.
+========================================================================
+CASE: BT-C7-2 (Q07-C2-E3): skip write_persisted_sm_state_in_tx in apply_state_graph_mapping_in_tx (column-only rewrite)
+EXPECTED KILL TARGET: [Q07-C2-E3]
+  [native] exit=2 killed=True
+    [fluxionlab/axiom] test migration/state_machine_and_audit_contract_test.mbt:2687 ("[Q07-C2-E3] StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality guard on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.InvalidPersistedState
+    Total tests: 8, passed: 7, failed: 1.
+  [js] exit=2 killed=True
+    [fluxionlab/axiom] test migration/state_machine_and_audit_contract_test.mbt:2687 ("[Q07-C2-E3] StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality guard on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.InvalidPersistedState
+    Total tests: 8, passed: 7, failed: 1.
+========================================================================
+CASE: BT-C7-3 (Q07-C2-E4): skip rollback sentinel in simulate_cascade_deletion_scope (leak simulation DDL/DML)
+EXPECTED KILL TARGET: [Q07-C2-E4]
+  [native] exit=2 killed=True
+    [fluxionlab/axiom] test migration/state_machine_and_audit_contract_test.mbt:2698 ("[Q07-C2-E4] cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional audit on SQLite and real PostgreSQL") failed: src/migration/state_machine_and_audit_contract_test.mbt:1533:3-1533:63@fluxionlab/axiom FAILED: `true` is not false
+    [fluxionlab/axiom] test migration/execution_contract_test.mbt:1404 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.DestructiveComputedOutput
+    [fluxionlab/axiom] test migration/execution_contract_test.mbt:3821 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.InvalidApprovedDiff
+    [fluxionlab/axiom] test migration/diff_contract_test.mbt:3527 ("[Q07-C1-D1] two-phase generate_migration_diff, validate_approved_diff, compatibility, constraint fingerprint drift, and blocking errors on SQLite and PostgreSQL") failed: src/migration/diff_contract_test.mbt:1317:9-1317:35@fluxionlab/axiom FAILED: `0 != 1`
+    [fluxionlab/axiom] test migration/diff_contract_test.mbt:3542 ("[Q07-C1-D2] specialized diff and approval contracts (computation-takeover, empty-fact-record-removal, scoped-sequence seed/no-seed, state-graph-mapping, custom PropertyType) on SQLite and PostgreSQL") failed: src/migration/diff_contract_test.mbt:2484:7-2487:8@fluxionlab/axiom FAILED: expected DestructiveComputedOutput for entity takeover missing scope, got: Computation takeover count mismatch for Order.total: approved existing=2 vs live existing=3
+    Total tests: 8, passed: 3, failed: 5.
+  [js] exit=2 killed=True
+    [fluxionlab/axiom] test migration/state_machine_and_audit_contract_test.mbt:2698 ("[Q07-C2-E4] cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional audit on SQLite and real PostgreSQL") failed: src/migration/state_machine_and_audit_contract_test.mbt:1533:3-1533:63@fluxionlab/axiom FAILED: `true` is not false
+    [fluxionlab/axiom] test migration/execution_contract_test.mbt:1404 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.DestructiveComputedOutput
+    [fluxionlab/axiom] test migration/execution_contract_test.mbt:3821 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.InvalidApprovedDiff
+    [fluxionlab/axiom] test migration/diff_contract_test.mbt:3527 ("[Q07-C1-D1] two-phase generate_migration_diff, validate_approved_diff, compatibility, constraint fingerprint drift, and blocking errors on SQLite and PostgreSQL") failed: src/migration/diff_contract_test.mbt:1317:9-1317:35@fluxionlab/axiom FAILED: `0 != 1`
+    [fluxionlab/axiom] test migration/diff_contract_test.mbt:3542 ("[Q07-C1-D2] specialized diff and approval contracts (computation-takeover, empty-fact-record-removal, scoped-sequence seed/no-seed, state-graph-mapping, custom PropertyType) on SQLite and PostgreSQL") failed: src/migration/diff_contract_test.mbt:2484:7-2487:8@fluxionlab/axiom FAILED: expected DestructiveComputedOutput for entity takeover missing scope, got: Computation takeover count mismatch for Order.total: approved existing=2 vs live existing=3
+    Total tests: 8, passed: 3, failed: 5.
+========================================================================
+CASE: BT-C7-4 (Q07-C2-E4): disable assert_executed_deletions_approved in migrate.mbt (allow unapproved TOCTOU deletions)
+EXPECTED KILL TARGET: [Q07-C2-E4]
+  [native] exit=2 killed=True
+    [fluxionlab/axiom] test migration/state_machine_and_audit_contract_test.mbt:2698 ("[Q07-C2-E4] cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional audit on SQLite and real PostgreSQL") failed: src/migration/state_machine_and_audit_contract_test.mbt:2346:3-2346:29@fluxionlab/axiom FAILED: `false` is not true
+    Total tests: 8, passed: 7, failed: 1.
+  [js] exit=2 killed=True
+    [fluxionlab/axiom] test migration/state_machine_and_audit_contract_test.mbt:2698 ("[Q07-C2-E4] cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional audit on SQLite and real PostgreSQL") failed: src/migration/state_machine_and_audit_contract_test.mbt:2346:3-2346:29@fluxionlab/axiom FAILED: `false` is not true
+    Total tests: 8, passed: 7, failed: 1.
+========================================================================
+VERIFY RESTORED BASELINE:
+  [native] exit=0
+    Total tests: 8, passed: 8, failed: 0.
+  [js] exit=0
+    Total tests: 8, passed: 8, failed: 0.
+ALL_BAD_TRUTH_MUTANTS_KILLED=True
