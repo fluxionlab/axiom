@@ -1332,6 +1332,7 @@ async fn ERStorage::fetch_relation_batch(
 
       let rows = if is_sym_self {
         let params : Array[@driver.SqlValue] = []
+        let ob_is_text : Array[Bool] = Array::make(order_by.length(), false)
         let build_branch = fn(
           outer_join_col : String,
           target_join_col : String,
@@ -1353,7 +1354,7 @@ async fn ERStorage::fetch_relation_batch(
           let mut next_a = 1
           for k = 0; k < order_by.length(); k = k + 1 {
             let ob = order_by[k]
-            let (expr_sql, na) = match
+            let (expr_sql, col, na) = match
               self.resolve_scalar_path(
                 target_mapping,
                 ob.property,
@@ -1361,8 +1362,12 @@ async fn ERStorage::fetch_relation_batch(
                 params,
                 next_a,
               ) {
-              ResolvedScalarPath::DirectOrToOne(sql_expr~, next_alias=n, ..) =>
-                (sql_expr, n)
+              ResolvedScalarPath::DirectOrToOne(
+                sql_expr~,
+                col~,
+                next_alias=n,
+                ..
+              ) => (sql_expr, col, n)
               ResolvedScalarPath::ToManyChain(..) =>
                 raise StorageError::InvalidQuery(
                   "OrderBy does not support to-many relation path '" +
@@ -1370,6 +1375,7 @@ async fn ERStorage::fetch_relation_batch(
                   "'",
                 )
             }
+            ob_is_text[k] = col.logical_kind == ColumnLogicalKind::Text
             next_a = na
             cols.push(
               expr_sql +
@@ -1449,16 +1455,21 @@ async fn ERStorage::fetch_relation_batch(
         let b2 = build_branch(target_column, source_column, false)
         let outer_ob_clauses : Array[String] = []
         for k = 0; k < order_by.length(); k = k + 1 {
-          outer_ob_clauses.push(
+          let ob_expr = if self.dialect == @driver.Dialect::Postgres &&
+            ob_is_text[k] {
             self.qualified_col("u0", "__axiom_ob_" + k.to_string()) +
-            " " +
-            order_by_direction_and_nulls_sql(order_by[k]),
+            " COLLATE \"C\""
+          } else {
+            self.qualified_col("u0", "__axiom_ob_" + k.to_string())
+          }
+          outer_ob_clauses.push(
+            ob_expr + " " + order_by_direction_and_nulls_sql(order_by[k]),
           )
         }
         let needs_tiebreaker = order_by.length() == 0 ||
           order_by[order_by.length() - 1].property != "id"
         if needs_tiebreaker {
-          outer_ob_clauses.push(self.qualified_col("u0", "id") + " ASC")
+          outer_ob_clauses.push(self.collated_id_expr("u0") + " ASC")
         }
         let sql = "SELECT * FROM (" +
           b1 +

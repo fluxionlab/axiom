@@ -1010,7 +1010,12 @@ fn ERStorage::compile_match_exp_with_alias(
               )
             _ => {
               params.push(normalize_value_for_column(col, val))
-              (sql_expr + " > " + self.dialect.placeholder(params.length()), na)
+              (
+                self.collated_order_expr(sql_expr, col) +
+                " > " +
+                self.dialect.placeholder(params.length()),
+                na,
+              )
             }
           }
         }
@@ -1051,7 +1056,9 @@ fn ERStorage::compile_match_exp_with_alias(
             _ => {
               params.push(normalize_value_for_column(col, val))
               (
-                sql_expr + " >= " + self.dialect.placeholder(params.length()),
+                self.collated_order_expr(sql_expr, col) +
+                " >= " +
+                self.dialect.placeholder(params.length()),
                 na,
               )
             }
@@ -1093,7 +1100,12 @@ fn ERStorage::compile_match_exp_with_alias(
               )
             _ => {
               params.push(normalize_value_for_column(col, val))
-              (sql_expr + " < " + self.dialect.placeholder(params.length()), na)
+              (
+                self.collated_order_expr(sql_expr, col) +
+                " < " +
+                self.dialect.placeholder(params.length()),
+                na,
+              )
             }
           }
         }
@@ -1134,7 +1146,9 @@ fn ERStorage::compile_match_exp_with_alias(
             _ => {
               params.push(normalize_value_for_column(col, val))
               (
-                sql_expr + " <= " + self.dialect.placeholder(params.length()),
+                self.collated_order_expr(sql_expr, col) +
+                " <= " +
+                self.dialect.placeholder(params.length()),
                 na,
               )
             }
@@ -1595,7 +1609,16 @@ fn ERStorage::compile_match_exp_with_alias(
           let p1 = self.dialect.placeholder(params.length())
           params.push(normalize_value_for_column(col, hi))
           let p2 = self.dialect.placeholder(params.length())
-          ("(" + sql_expr + " BETWEEN " + p1 + " AND " + p2 + ")", na)
+          (
+            "(" +
+            self.collated_order_expr(sql_expr, col) +
+            " BETWEEN " +
+            p1 +
+            " AND " +
+            p2 +
+            ")",
+            na,
+          )
         }
       }
     MatchExp::FieldRef(left_field, op, right_field) => {
@@ -1657,15 +1680,25 @@ fn ERStorage::compile_match_exp_with_alias(
           )
         _ => ()
       }
-      let op_str = match op {
-        FieldRefOp::Eq => "="
-        FieldRefOp::Ne => "<>"
-        FieldRefOp::Gt => ">"
-        FieldRefOp::Gte => ">="
-        FieldRefOp::Lt => "<"
-        FieldRefOp::Lte => "<="
+      let (op_str, is_range_op) = match op {
+        FieldRefOp::Eq => ("=", false)
+        FieldRefOp::Ne => ("<>", false)
+        FieldRefOp::Gt => (">", true)
+        FieldRefOp::Gte => (">=", true)
+        FieldRefOp::Lt => ("<", true)
+        FieldRefOp::Lte => ("<=", true)
       }
-      ("(" + l_sql + " " + op_str + " " + r_sql + ")", na2)
+      let lhs_cmp = if is_range_op {
+        self.collated_order_expr(l_sql, l_col)
+      } else {
+        l_sql
+      }
+      let rhs_cmp = if is_range_op {
+        self.collated_order_expr(r_sql, r_col)
+      } else {
+        r_sql
+      }
+      ("(" + lhs_cmp + " " + op_str + " " + rhs_cmp + ")", na2)
     }
     MatchExp::CustomOp(field, op_name, val) =>
       match
@@ -2182,6 +2215,33 @@ fn ERStorage::compile_match_exp_with_alias(
 }
 
 ///|
+/// Appends PostgreSQL `COLLATE "C"` when ordering or range-comparing a `Text`
+/// column so PostgreSQL uses deterministic UTF-8 codepoint ordering matching
+/// SQLite `BINARY` collation regardless of server `LC_COLLATE` locale.
+fn ERStorage::collated_order_expr(
+  self : ERStorage,
+  sql_expr : String,
+  col : ColumnMapping,
+) -> String {
+  if self.dialect == @driver.Dialect::Postgres &&
+    col.logical_kind == ColumnLogicalKind::Text {
+    sql_expr + " COLLATE \"C\""
+  } else {
+    sql_expr
+  }
+}
+
+///|
+fn ERStorage::collated_id_expr(self : ERStorage, alias_name : String) -> String {
+  let id_sql = self.qualified_col(alias_name, "id")
+  if self.dialect == @driver.Dialect::Postgres {
+    id_sql + " COLLATE \"C\""
+  } else {
+    id_sql
+  }
+}
+
+///|
 fn order_by_direction_and_nulls_sql(ob : OrderBy) -> String {
   let dir_sql = match ob.direction {
     SortDirection::Asc => "ASC"
@@ -2211,22 +2271,26 @@ fn ERStorage::compile_order_by_sql(
   let clauses : Array[String] = []
   let mut cur_a = next_alias
   for ob in order_by {
-    let (expr_sql, na) = match
+    let (expr_sql, col, na) = match
       self.resolve_scalar_path(mapping, ob.property, alias_name, params, cur_a) {
-      ResolvedScalarPath::DirectOrToOne(sql_expr~, next_alias=n, ..) =>
-        (sql_expr, n)
+      ResolvedScalarPath::DirectOrToOne(sql_expr~, col~, next_alias=n, ..) =>
+        (sql_expr, col, n)
       ResolvedScalarPath::ToManyChain(..) =>
         raise StorageError::InvalidQuery(
           "OrderBy does not support to-many relation path '" + ob.property + "'",
         )
     }
     cur_a = na
-    clauses.push(expr_sql + " " + order_by_direction_and_nulls_sql(ob))
+    clauses.push(
+      self.collated_order_expr(expr_sql, col) +
+      " " +
+      order_by_direction_and_nulls_sql(ob),
+    )
   }
   let needs_tiebreaker = order_by.length() == 0 ||
     order_by[order_by.length() - 1].property != "id"
   if needs_tiebreaker {
-    clauses.push(self.qualified_col(alias_name, "id") + " ASC")
+    clauses.push(self.collated_id_expr(alias_name) + " ASC")
   }
   (" ORDER BY " + clauses.join(", "), cur_a)
 }

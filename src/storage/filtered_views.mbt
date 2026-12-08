@@ -253,7 +253,7 @@ fn ERStorage::compile_relation_match_exp_with_aliases(
       let resolve_rel_field = fn(
         k : String,
         na_in : Int32,
-      ) -> (String, Int32) raise StorageError {
+      ) -> (String, Bool, Int32) raise StorageError {
         if k.has_prefix("source.") {
           match
             self.resolve_scalar_path(
@@ -263,8 +263,12 @@ fn ERStorage::compile_relation_match_exp_with_aliases(
               params,
               na_in,
             ) {
-            ResolvedScalarPath::DirectOrToOne(sql_expr~, next_alias=na, ..) =>
-              (sql_expr, na)
+            ResolvedScalarPath::DirectOrToOne(
+              sql_expr~,
+              col~,
+              next_alias=na,
+              ..
+            ) => (sql_expr, col.logical_kind == ColumnLogicalKind::Text, na)
             ResolvedScalarPath::ToManyChain(..) =>
               raise StorageError::InvalidQuery(
                 "FieldRef does not support to-many relation path '" + k + "'",
@@ -279,8 +283,12 @@ fn ERStorage::compile_relation_match_exp_with_aliases(
               params,
               na_in,
             ) {
-            ResolvedScalarPath::DirectOrToOne(sql_expr~, next_alias=na, ..) =>
-              (sql_expr, na)
+            ResolvedScalarPath::DirectOrToOne(
+              sql_expr~,
+              col~,
+              next_alias=na,
+              ..
+            ) => (sql_expr, col.logical_kind == ColumnLogicalKind::Text, na)
             ResolvedScalarPath::ToManyChain(..) =>
               raise StorageError::InvalidQuery(
                 "FieldRef does not support to-many relation path '" + k + "'",
@@ -290,8 +298,12 @@ fn ERStorage::compile_relation_match_exp_with_aliases(
           match (link_alias_opt, relation_as_entity_mapping(base_rel)) {
             (Some(la), Some(rel_ent)) =>
               match self.resolve_scalar_path(rel_ent, k, la, params, na_in) {
-                ResolvedScalarPath::DirectOrToOne(sql_expr~, next_alias=na, ..) =>
-                  (sql_expr, na)
+                ResolvedScalarPath::DirectOrToOne(
+                  sql_expr~,
+                  col~,
+                  next_alias=na,
+                  ..
+                ) => (sql_expr, col.logical_kind == ColumnLogicalKind::Text, na)
                 ResolvedScalarPath::ToManyChain(..) =>
                   raise StorageError::InvalidQuery(
                     "FieldRef does not support to-many relation path '" +
@@ -301,9 +313,9 @@ fn ERStorage::compile_relation_match_exp_with_aliases(
               }
             _ =>
               if k == "source_id" {
-                (self.qualified_col(src_alias, "id"), na_in)
+                (self.qualified_col(src_alias, "id"), true, na_in)
               } else if k == "target_id" {
-                (self.qualified_col(tgt_alias, "id"), na_in)
+                (self.qualified_col(tgt_alias, "id"), true, na_in)
               } else {
                 raise StorageError::UnknownProperty(
                   entity=base_rel.relation_name,
@@ -313,17 +325,31 @@ fn ERStorage::compile_relation_match_exp_with_aliases(
           }
         }
       }
-      let (l_sql, na1) = resolve_rel_field(left_k, next_alias)
-      let (r_sql, na2) = resolve_rel_field(right_k, na1)
-      let op_str = match op {
-        FieldRefOp::Eq => "="
-        FieldRefOp::Ne => "<>"
-        FieldRefOp::Gt => ">"
-        FieldRefOp::Gte => ">="
-        FieldRefOp::Lt => "<"
-        FieldRefOp::Lte => "<="
+      let (l_sql, l_is_text, na1) = resolve_rel_field(left_k, next_alias)
+      let (r_sql, r_is_text, na2) = resolve_rel_field(right_k, na1)
+      let (op_str, is_range_op) = match op {
+        FieldRefOp::Eq => ("=", false)
+        FieldRefOp::Ne => ("<>", false)
+        FieldRefOp::Gt => (">", true)
+        FieldRefOp::Gte => (">=", true)
+        FieldRefOp::Lt => ("<", true)
+        FieldRefOp::Lte => ("<=", true)
       }
-      ("(" + l_sql + " " + op_str + " " + r_sql + ")", na2)
+      let lhs_cmp = if is_range_op &&
+        self.dialect == @driver.Dialect::Postgres &&
+        l_is_text {
+        l_sql + " COLLATE \"C\""
+      } else {
+        l_sql
+      }
+      let rhs_cmp = if is_range_op &&
+        self.dialect == @driver.Dialect::Postgres &&
+        r_is_text {
+        r_sql + " COLLATE \"C\""
+      } else {
+        r_sql
+      }
+      ("(" + lhs_cmp + " " + op_str + " " + rhs_cmp + ")", na2)
     }
     _ =>
       match extract_single_atom_key(exp) {
