@@ -46,18 +46,9 @@ fn build_approved_rebuild_plan(
   for c in previous_manifest.computations {
     prev_comp_ids.set(c.id, true)
   }
-
-  for dec in approved_diff.decisions {
-    match dec {
-      MigrationDecision::Computation(id~, decision~, ..) =>
-        match decision {
-          ComputationDecisionKind::Changed => seed_output.set(id, true)
-          ComputationDecisionKind::StateOnly => seed_state_only.set(id, true)
-          ComputationDecisionKind::Unchanged
-          | ComputationDecisionKind::Unrebuildable => ()
-        }
-      _ => ()
-    }
+  let next_comp_by_id : Map[String, ComputationManifest] = Map([])
+  for c in next_manifest.computations {
+    next_comp_by_id.set(c.id, c)
   }
 
   let has_scoped_seq_approval = fn(comp_id : String) -> Bool {
@@ -71,6 +62,39 @@ fn build_approved_rebuild_plan(
       }
     }
     false
+  }
+
+  for dec in approved_diff.decisions {
+    match dec {
+      MigrationDecision::Computation(id~, decision~, ..) =>
+        match decision {
+          ComputationDecisionKind::Changed => seed_output.set(id, true)
+          ComputationDecisionKind::StateOnly => seed_state_only.set(id, true)
+          ComputationDecisionKind::Unchanged => ()
+          ComputationDecisionKind::Unrebuildable =>
+            match next_comp_by_id.get(id) {
+              Some(comp) => {
+                let exempt_scoped_seq = comp.computation_type ==
+                  "ScopedSequence" &&
+                  has_scoped_seq_approval(id)
+                if !exempt_scoped_seq {
+                  raise MigrationError::UnrebuildableComputation(
+                    data_context=comp.data_context,
+                    computation_id=comp.id,
+                    reason="Computation '" +
+                      comp.id +
+                      "' (" +
+                      comp.data_context +
+                      ") was marked unrebuildable and blocks migration",
+                  )
+                }
+              }
+              // Unknown computation IDs are rejected with InvalidApprovedDiff in the decision loop
+              None => ()
+            }
+        }
+      _ => ()
+    }
   }
 
   // Every newly added computation must be approved as Changed (except ScopedSequence
@@ -121,6 +145,7 @@ fn effective_requirements_for_approved_plan(
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   approved_rebuild_plan : Array[ComputationRebuildItem],
+  live_destructive_ids : Map[String, Array[String]],
 ) -> Array[MigrationDecisionRequirement] {
   let output_rebuild_contexts : Map[String, Bool] = Map([])
   for item in approved_rebuild_plan {
@@ -194,12 +219,16 @@ fn effective_requirements_for_approved_plan(
           record_existed_in_manifest(previous_manifest, c.target_record) {
           let k = "destructive-scope:" + c.data_context + ":" + c.target_record
           if !out_map.contains(k) {
+            let live_ids = match live_destructive_ids.get(c.data_context) {
+              Some(ids) => ids.copy()
+              None => []
+            }
             out_map.set(
               k,
               MigrationDecisionRequirement::DestructiveScope(
                 data_context=c.data_context,
                 record_name=Some(c.target_record),
-                ids=[],
+                ids=live_ids,
                 reason="hard-deletion computed property on existing record '" +
                   c.target_record +
                   "' requires approved destructive-scope decision",
@@ -453,6 +482,7 @@ pub fn validate_approved_diff_pure(
   next_manifest : MigrationManifest,
   handlers : MigrationHandlers,
   expected_diff : MigrationDiff,
+  live_destructive_ids~ : Map[String, Array[String]] = Map([]),
 ) -> Array[ComputationRebuildItem] raise MigrationError {
   let approved_diff = match approved_diff_opt {
     Some(d) => d
@@ -533,7 +563,7 @@ pub fn validate_approved_diff_pure(
   )
 
   let effective_reqs = effective_requirements_for_approved_plan(
-    expected_diff, previous_manifest, next_manifest, rebuild_plan,
+    expected_diff, previous_manifest, next_manifest, rebuild_plan, live_destructive_ids,
   )
   let req_map : Map[String, MigrationDecisionRequirement] = Map([])
   for req in effective_reqs {
@@ -1167,8 +1197,26 @@ pub async fn MigrationEngine::validate_approved_diff(
     base_diff,
     GenerateMigrationDiffOptions::default(),
   )
+  let live_destructive_ids : Map[String, Array[String]] = Map([])
+  for c in next_manifest.computations {
+    if c.target_kind == "property" &&
+      c.target_property == Some(@core.hard_deletion_property_name) &&
+      record_existed_in_manifest(previous_manifest, c.target_record) {
+      let ids = query_live_record_ids(
+        driver,
+        previous_manifest,
+        c.target_record,
+      )
+      live_destructive_ids.set(c.data_context, ids)
+    }
+  }
   let rebuild_plan = validate_approved_diff_pure(
-    approved_diff, previous_manifest, next_manifest, handlers, expected_diff,
+    approved_diff,
+    previous_manifest,
+    next_manifest,
+    handlers,
+    expected_diff,
+    live_destructive_ids~,
   )
   let verified_diff = approved_diff.unwrap()
   let final_compatibility = classify_migration_compatibility(

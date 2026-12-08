@@ -3057,6 +3057,35 @@ fn find_storage_record(
 }
 
 ///|
+/// Single authoritative live host row-ID reader shared by computation takeover,
+/// provisional diff enrichment, and post-approval `_isDeleted_` validation (`DEF-C3-03`).
+/// For `InlineForeignKey` relations, filters to rows where the foreign-key column is non-null.
+async fn query_live_record_ids(
+  driver : &@driver.DatabaseDriver,
+  manifest : MigrationManifest,
+  record_name : String,
+) -> Array[String] raise MigrationError {
+  match find_storage_record(manifest, record_name) {
+    None => []
+    Some(srec) =>
+      match srec.table_name {
+        None => []
+        Some(tbl) =>
+          if srec.layout_kind == Some("InlineForeignKey") &&
+            srec.attributes.length() > 0 {
+            query_table_row_ids(
+              driver,
+              tbl,
+              where_not_null_col=Some(srec.attributes[0].column_name),
+            )
+          } else {
+            query_table_row_ids(driver, tbl)
+          }
+      }
+  }
+}
+
+///|
 async fn read_live_takeover_scope(
   driver : &@driver.DatabaseDriver,
   previous_manifest : MigrationManifest,
@@ -3084,20 +3113,11 @@ async fn read_live_takeover_scope(
           (existing_count, Some(host_count), [])
         }
         _ => {
-          let tbl = match srec.table_name {
-            Some(t) => t
-            None => return (0, None, [])
-          }
-          let ids = if srec.layout_kind == Some("InlineForeignKey") &&
-            srec.attributes.length() > 0 {
-            query_table_row_ids(
-              driver,
-              tbl,
-              where_not_null_col=Some(srec.attributes[0].column_name),
-            )
-          } else {
-            query_table_row_ids(driver, tbl)
-          }
+          let ids = query_live_record_ids(
+            driver,
+            previous_manifest,
+            comp.target_record,
+          )
           (ids.length(), None, ids)
         }
       }
@@ -3105,7 +3125,84 @@ async fn read_live_takeover_scope(
 }
 
 ///|
-fn extract_computation_dep_records(comp : ComputationManifest) -> Array[String] {
+fn collect_entity_view_ancestors(
+  manifest : MigrationManifest,
+  entity_name : String,
+) -> Array[String] {
+  let out : Array[String] = [entity_name]
+  let mut idx = 0
+  while idx < out.length() {
+    let cur = out[idx]
+    idx = idx + 1
+    for e in manifest.entities {
+      if e.name == cur {
+        match e.filtered_json {
+          Some(Json::Object(obj)) =>
+            match obj.get("base_entity") {
+              Some(Json::String(base)) =>
+                if !out.contains(base) {
+                  out.push(base)
+                }
+              _ => ()
+            }
+          _ => ()
+        }
+        match e.merged_json {
+          Some(Json::Object(obj)) =>
+            match obj.get("input_entities") {
+              Some(Json::Array(arr)) =>
+                for item in arr {
+                  match item {
+                    Json::String(inp) => if !out.contains(inp) { out.push(inp) }
+                    _ => ()
+                  }
+                }
+              _ => ()
+            }
+          _ => ()
+        }
+      }
+    }
+  }
+  out
+}
+
+///|
+fn resolve_relation_endpoint_deps(
+  manifest : MigrationManifest,
+  host_record : String,
+  prop_name : String,
+  add : (String) -> Unit,
+) -> Unit {
+  if host_record.length() == 0 || prop_name.length() == 0 {
+    return
+  }
+  let host_candidates = collect_entity_view_ancestors(manifest, host_record)
+  for r in manifest.relations {
+    let matches_source = host_candidates.contains(r.source) &&
+      r.source_property == prop_name
+    let matches_target = host_candidates.contains(r.target) &&
+      r.target_property == prop_name
+    let matches_symmetric = r.is_symmetric &&
+      (host_candidates.contains(r.source) || host_candidates.contains(r.target)) &&
+      (r.source_property == prop_name || r.target_property == prop_name)
+    if matches_source || matches_target || matches_symmetric {
+      add("record:" + r.name)
+      if matches_source {
+        add("record:" + r.target)
+      }
+      if matches_target {
+        add("record:" + r.source)
+      }
+    }
+  }
+}
+
+///|
+fn extract_computation_dep_records(
+  manifest : MigrationManifest,
+  comp : ComputationManifest,
+) -> Array[String] {
   let out : Array[String] = []
   let add = fn(s : String) -> Unit {
     if s.length() > 0 && !out.contains(s) {
@@ -3116,8 +3213,46 @@ fn extract_computation_dep_records(comp : ComputationManifest) -> Array[String] 
     Json::Object(spec_obj) =>
       match spec_obj.get("data_deps") {
         Some(Json::Object(dd)) => {
+          let mut dep_record_opt : String? = None
           match dd.get("record_name") {
-            Some(Json::String(rn)) => add("record:" + rn)
+            Some(Json::String(rn)) => {
+              dep_record_opt = Some(rn)
+              add("record:" + rn)
+            }
+            _ => ()
+          }
+          // Property-level aggregations (Count/Summation/WeightedSummation/Average/Every/Any)
+          // bind a relation endpoint via `property_name` on the host record (`DEF-C3-02`).
+          match dd.get("property_name") {
+            Some(Json::String(prop_name)) if prop_name.length() > 0 => {
+              let host = comp.target_record
+              add("prop:" + host + "." + prop_name)
+              resolve_relation_endpoint_deps(manifest, host, prop_name, add)
+            }
+            _ => ()
+          }
+          // Resolve relation endpoints traversed in attribute_query paths
+          match dd.get("attribute_query") {
+            Some(Json::Array(arr)) => {
+              let base_rec = match dep_record_opt {
+                Some(rn) => rn
+                None => comp.target_record
+              }
+              for item in arr {
+                match item {
+                  Json::String(path_str) => {
+                    let parts = path_str.split(".").collect()
+                    if parts.length() > 0 {
+                      let seg = parts[0].to_owned()
+                      resolve_relation_endpoint_deps(
+                        manifest, base_rec, seg, add,
+                      )
+                    }
+                  }
+                  _ => ()
+                }
+              }
+            }
             _ => ()
           }
           match dd.get("data_deps") {
@@ -3137,10 +3272,25 @@ fn extract_computation_dep_records(comp : ComputationManifest) -> Array[String] 
                             match kind_obj.get("property_path") {
                               Some(Json::String(pp)) => {
                                 add("prop:" + pp)
-                                // Also depend on the record prefix
                                 let parts = pp.split(".").collect()
-                                if parts.length() > 0 {
-                                  add("record:" + parts[0].to_owned())
+                                if parts.length() >= 2 {
+                                  let rec_part = parts[0].to_owned()
+                                  let prop_part = parts[1].to_owned()
+                                  add("record:" + rec_part)
+                                  resolve_relation_endpoint_deps(
+                                    manifest, rec_part, prop_part, add,
+                                  )
+                                } else if parts.length() == 1 {
+                                  let seg = parts[0].to_owned()
+                                  add("record:" + seg)
+                                  if comp.target_kind == "property" {
+                                    resolve_relation_endpoint_deps(
+                                      manifest,
+                                      comp.target_record,
+                                      seg,
+                                      add,
+                                    )
+                                  }
                                 }
                               }
                               _ => ()
@@ -3168,10 +3318,12 @@ fn extract_computation_dep_records(comp : ComputationManifest) -> Array[String] 
 }
 
 ///|
-fn extract_filtered_view_bases(
+/// Extracts all view-to-source dependency edges across `FilteredEntity`, `MergedEntity`,
+/// `FilteredRelation`, and `MergedRelation` (`DEF-C3-02`).
+fn extract_view_dep_edges(
   manifest : MigrationManifest,
 ) -> Array[(String, String)] {
-  // Returns pairs of (view_name, base_name)
+  // Returns pairs of (view_name, source_name)
   let pairs : Array[(String, String)] = []
   for e in manifest.entities {
     match e.filtered_json {
@@ -3182,12 +3334,40 @@ fn extract_filtered_view_bases(
         }
       _ => ()
     }
+    match e.merged_json {
+      Some(Json::Object(obj)) =>
+        match obj.get("input_entities") {
+          Some(Json::Array(arr)) =>
+            for item in arr {
+              match item {
+                Json::String(inp) => pairs.push((e.name, inp))
+                _ => ()
+              }
+            }
+          _ => ()
+        }
+      _ => ()
+    }
   }
   for r in manifest.relations {
     match r.filtered_json {
       Some(Json::Object(obj)) =>
         match obj.get("base_relation") {
           Some(Json::String(base)) => pairs.push((r.name, base))
+          _ => ()
+        }
+      _ => ()
+    }
+    match r.merged_json {
+      Some(Json::Object(obj)) =>
+        match obj.get("input_relations") {
+          Some(Json::Array(arr)) =>
+            for item in arr {
+              match item {
+                Json::String(inp) => pairs.push((r.name, inp))
+                _ => ()
+              }
+            }
           _ => ()
         }
       _ => ()
@@ -3205,7 +3385,7 @@ fn build_affected_rebuild_plan_from_seeds(
 ) -> Array[ComputationRebuildItem] {
   let dirty_nodes : Map[String, Bool] = Map([])
 
-  // Seed dirty nodes from changed filtered view predicates
+  // Seed dirty nodes from changed/added filtered & merged views (entities and relations)
   let prev_entities : Map[String, EntityManifest] = Map([])
   for e in previous_manifest.entities {
     prev_entities.set(e.name, e)
@@ -3216,6 +3396,15 @@ fn build_affected_rebuild_plan_from_seeds(
         None => dirty_nodes.set("record:" + e.name, true)
         Some(prev_e) =>
           if prev_e.filtered_json != e.filtered_json {
+            dirty_nodes.set("record:" + e.name, true)
+          }
+      }
+    }
+    if e.merged_json is Some(_) {
+      match prev_entities.get(e.name) {
+        None => dirty_nodes.set("record:" + e.name, true)
+        Some(prev_e) =>
+          if prev_e.merged_json != e.merged_json {
             dirty_nodes.set("record:" + e.name, true)
           }
       }
@@ -3231,6 +3420,15 @@ fn build_affected_rebuild_plan_from_seeds(
         None => dirty_nodes.set("record:" + r.name, true)
         Some(prev_r) =>
           if prev_r.filtered_json != r.filtered_json {
+            dirty_nodes.set("record:" + r.name, true)
+          }
+      }
+    }
+    if r.merged_json is Some(_) {
+      match prev_rels.get(r.name) {
+        None => dirty_nodes.set("record:" + r.name, true)
+        Some(prev_r) =>
+          if prev_r.merged_json != r.merged_json {
             dirty_nodes.set("record:" + r.name, true)
           }
       }
@@ -3269,15 +3467,15 @@ fn build_affected_rebuild_plan_from_seeds(
     }
   }
 
-  let view_bases = extract_filtered_view_bases(next_manifest)
+  let view_edges = extract_view_dep_edges(next_manifest)
 
-  // Fixpoint propagation across filtered views and downstream data-based computations
+  // Fixpoint propagation across all views (Filtered*/Merged*) and downstream data-based computations
   let mut progress = true
   while progress {
     progress = false
-    for pair in view_bases {
-      let (view_name, base_name) = pair
-      if dirty_nodes.contains("record:" + base_name) &&
+    for pair in view_edges {
+      let (view_name, source_name) = pair
+      if dirty_nodes.contains("record:" + source_name) &&
         !dirty_nodes.contains("record:" + view_name) {
         dirty_nodes.set("record:" + view_name, true)
         progress = true
@@ -3287,7 +3485,7 @@ fn build_affected_rebuild_plan_from_seeds(
       if output_rebuild.contains(c.id) {
         continue
       }
-      let deps = extract_computation_dep_records(c)
+      let deps = extract_computation_dep_records(next_manifest, c)
       let mut affected = false
       for dep in deps {
         if dirty_nodes.contains(dep) {
@@ -3615,15 +3813,11 @@ async fn enrich_diff_with_live_db(
           c.target_kind == "property" &&
           c.target_property == Some(@core.hard_deletion_property_name) &&
           record_existed_in_manifest(previous_manifest, c.target_record) {
-          let ids = match
-            find_storage_record(previous_manifest, c.target_record) {
-            Some(srec) =>
-              match srec.table_name {
-                Some(tbl) => query_table_row_ids(driver, tbl)
-                None => []
-              }
-            None => []
-          }
+          let ids = query_live_record_ids(
+            driver,
+            previous_manifest,
+            c.target_record,
+          )
           let scope_reason = "hard-deletion computed property on existing record '" +
             c.target_record +
             "' requires approved destructive-scope decision"

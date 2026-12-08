@@ -1402,6 +1402,855 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
       ),
     ),
   )
+
+  // =========================================================================
+  // 4. DEF-C3-01 regression: Unrebuildable decision on ANY non-ScopedSequence
+  //    computation (existing Count, StateMachine, Async; both live and pure)
+  //    must raise MigrationError::UnrebuildableComputation!
+  // =========================================================================
+  reset_driver_tables(driver)
+  let order_u1 = @core.Entity::new("UOrder", properties=[
+    @core.Property::string("status"),
+    @core.Property::string(
+      "smState",
+      computation=Some(
+        @core.ComputationSpec::StateMachine(
+          @core.StateMachineSpec::new(
+            states=[
+              @core.StateNodeSpec::new("open"),
+              @core.StateNodeSpec::new("closed"),
+            ],
+            initial_state="open",
+            transfers=[
+              @core.StateTransferSpec::new(
+                current="open",
+                next="closed",
+                trigger_record="UOrder",
+                target_id_path="id",
+                trigger_mutation=@core.MutationEventKind::Update,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+    @core.Property::int(
+      "asyncVal",
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::Custom({
+          name: "async_scorer",
+          data_deps: [],
+          event_deps: [],
+          attribute_query: [],
+          use_last_value: false,
+          async_config: Some(
+            @core.AsyncConfig::new(task_record_name="UOrderAsyncTask"),
+          ),
+          config: None,
+        }),
+      ),
+    ),
+  ])
+  let u_count_v1 = @core.RealDictionary::new(
+    "uOrderCount",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Count(@core.CountSpec::new(record_name="UOrder")),
+    ),
+  )
+  let u_schema_v1 = @core.Schema::new(entities=[order_u1], dictionaries=[
+    u_count_v1,
+  ])
+  let c_u_v1 = make_controller_with_builtins(driver, u_schema_v1)
+  let _ = engine.setup(
+    c_u_v1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+
+  // Bump function versions on existing Count, StateMachine, and Async computations
+  let engine_u_v2 = @migration.MigrationEngine::new(
+    function_versions=Map([
+      ("global:uOrderCount", "v2"),
+      ("UOrder.smState", "v2"),
+      ("UOrder.asyncVal", "v2"),
+    ]),
+  )
+  let c_u_v2 = make_controller_with_builtins(driver, u_schema_v1)
+  let diff_u = engine_u_v2.generate_migration_diff(c_u_v2)
+
+  // (a) Existing Count marked Unrebuildable -> UnrebuildableComputation (live & pure)
+  let u_count_unreb = @migration.approve_migration_diff(diff_u, [
+    @migration.MigrationDecision::Computation(
+      id="global:uOrderCount",
+      data_context="global:uOrderCount",
+      decision=@migration.ComputationDecisionKind::Unrebuildable,
+      reason="cannot rebuild count",
+    ),
+    @migration.MigrationDecision::Computation(
+      id="UOrder.smState",
+      data_context="UOrder.smState",
+      decision=@migration.ComputationDecisionKind::Unchanged,
+      reason="unchanged",
+    ),
+    @migration.MigrationDecision::Computation(
+      id="UOrder.asyncVal",
+      data_context="UOrder.asyncVal",
+      decision=@migration.ComputationDecisionKind::Unchanged,
+      reason="unchanged",
+    ),
+  ])
+  let mut got_unreb_count = false
+  try {
+    let _ = engine_u_v2.validate_approved_diff(c_u_v2, Some(u_count_unreb))
+  } catch {
+    @migration.MigrationError::UnrebuildableComputation(
+      computation_id="global:uOrderCount",
+      ..
+    ) => got_unreb_count = true
+    err =>
+      fail(
+        "expected UnrebuildableComputation for Count marked Unrebuildable, got: " +
+        err.message(),
+      )
+  }
+  assert_true(got_unreb_count)
+
+  // Verify pure validator also rejects Unrebuildable directly
+  let m_u_v1 = @migration.load_migration_manifest(driver).unwrap()
+  let m_u_v2 = engine_u_v2.build_manifest(u_schema_v1)
+  let mut got_unreb_pure = false
+  try {
+    let _ = @migration.validate_approved_diff_pure(
+      Some(u_count_unreb),
+      m_u_v1,
+      m_u_v2,
+      @migration.MigrationHandlers::empty(),
+      diff_u,
+    )
+  } catch {
+    @migration.MigrationError::UnrebuildableComputation(
+      computation_id="global:uOrderCount",
+      ..
+    ) => got_unreb_pure = true
+    err =>
+      fail(
+        "expected UnrebuildableComputation from validate_approved_diff_pure, got: " +
+        err.message(),
+      )
+  }
+  assert_true(got_unreb_pure)
+
+  // (b) Existing StateMachine marked Unrebuildable -> UnrebuildableComputation
+  let u_sm_unreb = @migration.approve_migration_diff(diff_u, [
+    @migration.MigrationDecision::Computation(
+      id="global:uOrderCount",
+      data_context="global:uOrderCount",
+      decision=@migration.ComputationDecisionKind::Unchanged,
+      reason="unchanged",
+    ),
+    @migration.MigrationDecision::Computation(
+      id="UOrder.smState",
+      data_context="UOrder.smState",
+      decision=@migration.ComputationDecisionKind::Unrebuildable,
+      reason="cannot rebuild sm",
+    ),
+    @migration.MigrationDecision::Computation(
+      id="UOrder.asyncVal",
+      data_context="UOrder.asyncVal",
+      decision=@migration.ComputationDecisionKind::Unchanged,
+      reason="unchanged",
+    ),
+  ])
+  let mut got_unreb_sm = false
+  try {
+    let _ = engine_u_v2.validate_approved_diff(c_u_v2, Some(u_sm_unreb))
+  } catch {
+    @migration.MigrationError::UnrebuildableComputation(
+      computation_id="UOrder.smState",
+      ..
+    ) => got_unreb_sm = true
+    err =>
+      fail(
+        "expected UnrebuildableComputation for StateMachine marked Unrebuildable, got: " +
+        err.message(),
+      )
+  }
+  assert_true(got_unreb_sm)
+
+  // (c) Existing Async computation marked Unrebuildable -> UnrebuildableComputation
+  let u_async_unreb = @migration.approve_migration_diff(diff_u, [
+    @migration.MigrationDecision::Computation(
+      id="global:uOrderCount",
+      data_context="global:uOrderCount",
+      decision=@migration.ComputationDecisionKind::Unchanged,
+      reason="unchanged",
+    ),
+    @migration.MigrationDecision::Computation(
+      id="UOrder.smState",
+      data_context="UOrder.smState",
+      decision=@migration.ComputationDecisionKind::Unchanged,
+      reason="unchanged",
+    ),
+    @migration.MigrationDecision::Computation(
+      id="UOrder.asyncVal",
+      data_context="UOrder.asyncVal",
+      decision=@migration.ComputationDecisionKind::Unrebuildable,
+      reason="cannot rebuild async",
+    ),
+  ])
+  let mut got_unreb_async = false
+  try {
+    let _ = engine_u_v2.validate_approved_diff(c_u_v2, Some(u_async_unreb))
+  } catch {
+    @migration.MigrationError::UnrebuildableComputation(
+      computation_id="UOrder.asyncVal",
+      ..
+    ) => got_unreb_async = true
+    err =>
+      fail(
+        "expected UnrebuildableComputation for Async marked Unrebuildable, got: " +
+        err.message(),
+      )
+  }
+  assert_true(got_unreb_async)
+
+  // =========================================================================
+  // 5. DEF-C3-02 regression:
+  //    (a) FilteredRelation predicate change propagates to property-level
+  //        aggregations on BOTH source_property and target_property AND
+  //        relation-bound _isDeleted_ DestructiveScope!
+  //    (b) MergedEntity & MergedRelation propagate derived input changes
+  //        through multi-level views to downstream Count, property-level
+  //        aggregation, and Async completion handler requirements!
+  // =========================================================================
+  reset_driver_tables(driver)
+  let p_user_v1 = @core.Entity::new("PUser", properties=[
+    @core.Property::string("name"),
+    @core.Property::int("score", nullable=true),
+    @core.Property::int(
+      "adminTeamCount",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="PTeam",
+            property_name=Some("adminTeams"),
+          ),
+        ),
+      ),
+    ),
+    @core.Property::boolean(
+      @core.hard_deletion_property_name,
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::Any({
+          record_name: "PTeam",
+          property_name: Some("adminTeams"),
+          match_exp: None,
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+  ])
+  let p_team_v1 = @core.Entity::new("PTeam", properties=[
+    @core.Property::string("title"),
+    @core.Property::float(
+      "adminAvgScore",
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::Average({
+          record_name: "PUser",
+          property_name: Some("admins"),
+          value_field: "score",
+          match_exp: None,
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+  ])
+  let p_mem_v1 = @core.Relation::new(
+    name=Some("PUserTeam"),
+    source="PUser",
+    source_property="teams",
+    target="PTeam",
+    target_property="members",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::string("role", nullable=true)],
+  )
+  let p_admin_v1 = @core.Relation::filtered(
+    name="PAdminTeam",
+    base_relation="PUserTeam",
+    source="PUser",
+    source_property="adminTeams",
+    target="PTeam",
+    target_property="admins",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::atom(
+      "role",
+      @core.MatchOp::Eq(Json::string("admin")),
+    ),
+  )
+  let p_schema_v1 = @core.Schema::new(entities=[p_user_v1, p_team_v1], relations=[
+    p_mem_v1, p_admin_v1,
+  ])
+  let c_p_v1 = make_controller_with_builtins(driver, p_schema_v1)
+  let _ = engine.setup(
+    c_p_v1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let pu1 = c_p_v1.create_fact(
+    "PUser",
+    Map([
+      ("name", @driver.SqlValue::Text("Alice")),
+      ("score", @driver.SqlValue::Int(10L)),
+    ]),
+  )
+  let pu1_id = pu1.id().unwrap_or("")
+
+  // Change FilteredRelation PAdminTeam predicate: role == "admin" -> role == "owner"
+  let p_admin_v2 = @core.Relation::filtered(
+    name="PAdminTeam",
+    base_relation="PUserTeam",
+    source="PUser",
+    source_property="adminTeams",
+    target="PTeam",
+    target_property="admins",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::atom(
+      "role",
+      @core.MatchOp::Eq(Json::string("owner")),
+    ),
+  )
+  let c_p_v2 = make_controller_with_builtins(
+    driver,
+    @core.Schema::new(entities=[p_user_v1, p_team_v1], relations=[
+      p_mem_v1, p_admin_v2,
+    ]),
+  )
+  let diff_p = engine.generate_migration_diff(c_p_v2)
+  // Downstream _isDeleted_ on PUser (bound via property_name="adminTeams") MUST require DestructiveScope with pu1_id!
+  let mut saw_puser_hdel_scope = false
+  for req in diff_p.required_decisions {
+    match req {
+      @migration.MigrationDecisionRequirement::DestructiveScope(
+        data_context="PUser._isDeleted_",
+        record_name=Some("PUser"),
+        ids~,
+        ..
+      ) => {
+        assert_eq(ids, [pu1_id])
+        saw_puser_hdel_scope = true
+      }
+      _ => ()
+    }
+  }
+  assert_true(saw_puser_hdel_scope)
+  let plan_p = engine.validate_approved_diff(
+    c_p_v2,
+    Some(
+      @migration.approve_migration_diff(diff_p, build_default_decisions(diff_p)),
+    ),
+  )
+  let mut saw_src_agg = false
+  let mut saw_tgt_agg = false
+  let mut saw_hdel_agg = false
+  for item in plan_p.rebuild_plan {
+    if item.computation_id == "PUser.adminTeamCount" && item.rebuild_output {
+      saw_src_agg = true
+    }
+    if item.computation_id == "PTeam.adminAvgScore" && item.rebuild_output {
+      saw_tgt_agg = true
+    }
+    if item.computation_id == "PUser._isDeleted_" && item.rebuild_output {
+      saw_hdel_agg = true
+    }
+  }
+  assert_true(saw_src_agg)
+  assert_true(saw_tgt_agg)
+  assert_true(saw_hdel_agg)
+
+  // 5b. MergedEntity + FilteredEntity-over-MergedEntity + MergedRelation propagation
+  //     to downstream Count, property-level Count, and Async completion handler!
+  reset_driver_tables(driver)
+  let m_src = @core.Entity::new("MSrc", properties=[
+    @core.Property::string("name"),
+  ])
+  let m_target = @core.Entity::new("MTarget", properties=[
+    @core.Property::string("title"),
+    @core.Property::int(
+      "mergedRelCount",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="MSrc",
+            property_name=Some("mergedLinksIn"),
+          ),
+        ),
+      ),
+    ),
+  ])
+  let m_derived_a = @core.Entity::new(
+    "MDerivedA",
+    properties=[@core.Property::string("label")],
+    computation=Some(
+      @core.ComputationSpec::Transform({
+        track: @core.TransformTrack::DataTrack(record_name="MSrc", attribute_query=[]),
+        callback_name: "identity_tx",
+        async_config: None,
+      }),
+    ),
+  )
+  let m_plain_b = @core.Entity::new("MPlainB", properties=[
+    @core.Property::string("label"),
+  ])
+  let m_merged_ab = @core.Entity::merged(
+    "MMergedAB",
+    input_entities=["MDerivedA", "MPlainB"],
+    common_properties=[@core.Property::string("label")],
+  )
+  let m_filtered_merged = @core.Entity::filtered(
+    "MFilteredMergedAB",
+    base_entity="MMergedAB",
+    match_exp=@core.BoolExp::atom(
+      "label",
+      @core.MatchOp::Ne(Json::string("skip")),
+    ),
+  )
+  let m_derived_rel_a = @core.Relation::new(
+    name=Some("MDerivedRelA"),
+    source="MSrc",
+    source_property="dLinksOut",
+    target="MTarget",
+    target_property="dLinksIn",
+    cardinality=@core.Cardinality::ManyToMany,
+    computation=Some(
+      @core.ComputationSpec::Transform({
+        track: @core.TransformTrack::DataTrack(record_name="MSrc", attribute_query=[]),
+        callback_name: "link_tx",
+        async_config: None,
+      }),
+    ),
+  )
+  let m_plain_rel_b = @core.Relation::new(
+    name=Some("MPlainRelB"),
+    source="MSrc",
+    source_property="pLinksOut",
+    target="MTarget",
+    target_property="pLinksIn",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+  let m_merged_rel = @core.Relation::merged(
+    name="MMergedRelAB",
+    input_relations=["MDerivedRelA", "MPlainRelB"],
+    source="MSrc",
+    source_property="mergedLinksOut",
+    target="MTarget",
+    target_property="mergedLinksIn",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+  let m_count_dict = @core.RealDictionary::new(
+    "mergedFilteredCount",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Count(
+        @core.CountSpec::new(record_name="MFilteredMergedAB"),
+      ),
+    ),
+  )
+  let m_async_dict = @core.RealDictionary::new(
+    "mergedAsyncScore",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Custom({
+        name: "async_scorer",
+        data_deps: [
+          {
+            alias_name: "merged",
+            dep: @core.DataDepKind::RecordDep(
+              record_name="MMergedAB",
+              attribute_query=["label"],
+              match_exp=None,
+            ),
+          },
+        ],
+        event_deps: [],
+        attribute_query: [],
+        use_last_value: false,
+        async_config: Some(
+          @core.AsyncConfig::new(task_record_name="MergedAsyncTask"),
+        ),
+        config: None,
+      }),
+    ),
+  )
+  let m_schema = @core.Schema::new(
+    entities=[
+      m_src, m_target, m_derived_a, m_plain_b, m_merged_ab, m_filtered_merged,
+    ],
+    relations=[m_derived_rel_a, m_plain_rel_b, m_merged_rel],
+    dictionaries=[m_count_dict, m_async_dict],
+  )
+  let c_m_v1 = make_controller_with_builtins(driver, m_schema)
+  let _ = engine.setup(
+    c_m_v1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+
+  // Bump function versions on MDerivedA and MDerivedRelA
+  let engine_m_v2 = @migration.MigrationEngine::new(
+    function_versions=Map([
+      ("entity:MDerivedA", "v2"),
+      ("relation:MDerivedRelA", "v2"),
+    ]),
+  )
+  let c_m_v2 = make_controller_with_builtins(driver, m_schema)
+  let diff_m = engine_m_v2.generate_migration_diff(c_m_v2)
+  // Downstream global:mergedAsync MUST require AsyncCompletionHandler!
+  let mut saw_merged_async_req = false
+  for req in diff_m.required_decisions {
+    match req {
+      @migration.MigrationDecisionRequirement::AsyncCompletionHandler(
+        data_context="global:mergedAsyncScore",
+        ..
+      ) => saw_merged_async_req = true
+      _ => ()
+    }
+  }
+  assert_true(saw_merged_async_req)
+  let plan_m = engine_m_v2.validate_approved_diff(
+    c_m_v2,
+    Some(
+      @migration.approve_migration_diff(diff_m, build_default_decisions(diff_m)),
+    ),
+    handlers=make_default_test_handlers(),
+  )
+  let mut saw_merged_count = false
+  let mut saw_merged_async = false
+  let mut saw_merged_rel_count = false
+  for item in plan_m.rebuild_plan {
+    if item.computation_id == "global:mergedFilteredCount" &&
+      item.rebuild_output {
+      saw_merged_count = true
+    }
+    if item.computation_id == "global:mergedAsyncScore" && item.rebuild_output {
+      saw_merged_async = true
+    }
+    if item.computation_id == "MTarget.mergedRelCount" && item.rebuild_output {
+      saw_merged_rel_count = true
+    }
+  }
+  assert_true(saw_merged_count)
+  assert_true(saw_merged_async)
+  assert_true(saw_merged_rel_count)
+
+  // =========================================================================
+  // 6. DEF-C3-03 regression: Manual/newly-promoted rebuild of existing-host
+  //    `_isDeleted_` MUST reconcile against LIVE DB row IDs (accept real IDs,
+  //    reject fake empty [] / partial / extra IDs with DestructiveComputedOutput),
+  //    including InlineForeignKey relation filtered to non-null FK rows!
+  // =========================================================================
+  reset_driver_tables(driver)
+  let d3_item = @core.Entity::new("D3Item", properties=[
+    @core.Property::string("name"),
+    @core.Property::boolean(
+      @core.hard_deletion_property_name,
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::Any({
+          record_name: "D3Item",
+          property_name: None,
+          match_exp: Some(
+            @core.BoolExp::atom("name", @core.MatchOp::Eq(Json::string("del"))),
+          ),
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+  ])
+  let d3_owner = @core.Entity::new("D3Owner", properties=[
+    @core.Property::string("label"),
+  ])
+  let d3_inline_rel = @core.Relation::new(
+    name=Some("D3ItemOwner"),
+    source="D3Item",
+    source_property="owner",
+    target="D3Owner",
+    target_property="items",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let d3_schema = @core.Schema::new(entities=[d3_item, d3_owner], relations=[
+    d3_inline_rel,
+  ])
+  let c_d3_v1 = make_controller_with_builtins(driver, d3_schema)
+  let _ = engine.setup(
+    c_d3_v1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let own1 = c_d3_v1.create_fact(
+    "D3Owner",
+    Map([("label", @driver.SqlValue::Text("O1"))]),
+  )
+  let it1 = c_d3_v1.create_fact(
+    "D3Item",
+    Map([("name", @driver.SqlValue::Text("keep1"))]),
+  )
+  let it2 = c_d3_v1.create_fact(
+    "D3Item",
+    Map([("name", @driver.SqlValue::Text("keep2"))]),
+  )
+  let it1_id = it1.id().unwrap_or("")
+  let it2_id = it2.id().unwrap_or("")
+  let own1_id = own1.id().unwrap_or("")
+  // Link ONLY it1 -> own1 (so InlineForeignKey relation D3ItemOwner has 1 linked row, NOT 2!)
+  let _ = c_d3_v1.create_relation("D3ItemOwner", it1_id, own1_id)
+  let live_item_ids = [it1_id, it2_id]
+  live_item_ids.sort()
+
+  // Same schema v2: D3Item._isDeleted_ is unchanged in provisional diff (required_decisions == [])
+  let c_d3_v2 = make_controller_with_builtins(driver, d3_schema)
+  let diff_d3 = engine.generate_migration_diff(c_d3_v2)
+  assert_eq(diff_d3.required_decisions.length(), 0)
+
+  // (a) Manual force-rebuild with FAKE EMPTY ids=[] -> MUST REJECT with DestructiveComputedOutput!
+  let mut rejected_d3_empty = false
+  try {
+    let _ = engine.validate_approved_diff(
+      c_d3_v2,
+      Some(
+        @migration.approve_migration_diff(diff_d3, [
+          @migration.MigrationDecision::Computation(
+            id="D3Item._isDeleted_",
+            data_context="D3Item._isDeleted_",
+            decision=@migration.ComputationDecisionKind::Changed,
+            reason="force rebuild",
+          ),
+          @migration.MigrationDecision::DestructiveScope(
+            data_context="D3Item._isDeleted_",
+            record_name=Some("D3Item"),
+            ids=[],
+            reason="fake empty scope",
+          ),
+        ]),
+      ),
+    )
+  } catch {
+    @migration.MigrationError::DestructiveComputedOutput(
+      unexpected_ids~,
+      missing_ids~,
+      ..
+    ) => {
+      assert_eq(unexpected_ids, [])
+      assert_eq(missing_ids, live_item_ids)
+      rejected_d3_empty = true
+    }
+    err =>
+      fail(
+        "expected DestructiveComputedOutput for fake empty ids on forced _isDeleted_, got: " +
+        err.message(),
+      )
+  }
+  assert_true(rejected_d3_empty)
+
+  // (b) Manual force-rebuild with PARTIAL ids ([live_item_ids[0]]) -> MUST REJECT with missing_ids=[live_item_ids[1]]!
+  let mut rejected_d3_partial = false
+  try {
+    let _ = engine.validate_approved_diff(
+      c_d3_v2,
+      Some(
+        @migration.approve_migration_diff(diff_d3, [
+          @migration.MigrationDecision::Computation(
+            id="D3Item._isDeleted_",
+            data_context="D3Item._isDeleted_",
+            decision=@migration.ComputationDecisionKind::Changed,
+            reason="force rebuild",
+          ),
+          @migration.MigrationDecision::DestructiveScope(
+            data_context="D3Item._isDeleted_",
+            record_name=Some("D3Item"),
+            ids=[live_item_ids[0]],
+            reason="partial scope",
+          ),
+        ]),
+      ),
+    )
+  } catch {
+    @migration.MigrationError::DestructiveComputedOutput(
+      unexpected_ids~,
+      missing_ids~,
+      ..
+    ) => {
+      assert_eq(unexpected_ids, [])
+      assert_eq(missing_ids, [live_item_ids[1]])
+      rejected_d3_partial = true
+    }
+    err =>
+      fail(
+        "expected DestructiveComputedOutput for partial ids on forced _isDeleted_, got: " +
+        err.message(),
+      )
+  }
+  assert_true(rejected_d3_partial)
+
+  // (c) Manual force-rebuild with EXTRA id -> MUST REJECT with unexpected_ids=["bogus"]!
+  let extra_ids = live_item_ids.copy()
+  extra_ids.push("bogus")
+  let mut rejected_d3_extra = false
+  try {
+    let _ = engine.validate_approved_diff(
+      c_d3_v2,
+      Some(
+        @migration.approve_migration_diff(diff_d3, [
+          @migration.MigrationDecision::Computation(
+            id="D3Item._isDeleted_",
+            data_context="D3Item._isDeleted_",
+            decision=@migration.ComputationDecisionKind::Changed,
+            reason="force rebuild",
+          ),
+          @migration.MigrationDecision::DestructiveScope(
+            data_context="D3Item._isDeleted_",
+            record_name=Some("D3Item"),
+            ids=extra_ids,
+            reason="extra id scope",
+          ),
+        ]),
+      ),
+    )
+  } catch {
+    @migration.MigrationError::DestructiveComputedOutput(
+      unexpected_ids~,
+      missing_ids~,
+      ..
+    ) => {
+      assert_eq(unexpected_ids, ["bogus"])
+      assert_eq(missing_ids, [])
+      rejected_d3_extra = true
+    }
+    err =>
+      fail(
+        "expected DestructiveComputedOutput for extra id on forced _isDeleted_, got: " +
+        err.message(),
+      )
+  }
+  assert_true(rejected_d3_extra)
+
+  // (d) Manual force-rebuild with EXACT LIVE IDs -> ACCEPTED!
+  let plan_d3_ok = engine.validate_approved_diff(
+    c_d3_v2,
+    Some(
+      @migration.approve_migration_diff(diff_d3, [
+        @migration.MigrationDecision::Computation(
+          id="D3Item._isDeleted_",
+          data_context="D3Item._isDeleted_",
+          decision=@migration.ComputationDecisionKind::Changed,
+          reason="force rebuild",
+        ),
+        @migration.MigrationDecision::DestructiveScope(
+          data_context="D3Item._isDeleted_",
+          record_name=Some("D3Item"),
+          ids=live_item_ids,
+          reason="exact live scope",
+        ),
+      ]),
+    ),
+  )
+  let mut saw_d3_in_plan = false
+  for item in plan_d3_ok.rebuild_plan {
+    if item.computation_id == "D3Item._isDeleted_" && item.rebuild_output {
+      saw_d3_in_plan = true
+    }
+  }
+  assert_true(saw_d3_in_plan)
+
+  // (e) InlineForeignKey relation takeover: ONLY the 1 linked row (it1_id) is in live scope
+  //     (unlinked host row it2_id MUST NOT be included)!
+  let d3_inline_rel_v2 = @core.Relation::new(
+    name=Some("D3ItemOwner"),
+    source="D3Item",
+    source_property="owner",
+    target="D3Owner",
+    target_property="items",
+    cardinality=@core.Cardinality::ManyToOne,
+    computation=Some(
+      @core.ComputationSpec::Transform({
+        track: @core.TransformTrack::DataTrack(record_name="D3Owner", attribute_query=[]),
+        callback_name: "link_tx",
+        async_config: None,
+      }),
+    ),
+  )
+  let c_d3_rel_v2 = make_controller_with_builtins(
+    driver,
+    @core.Schema::new(entities=[d3_item, d3_owner], relations=[d3_inline_rel_v2]),
+  )
+  let diff_d3_rel = engine.generate_migration_diff(c_d3_rel_v2)
+  let mut saw_inline_rel_single_id = false
+  for req in diff_d3_rel.required_decisions {
+    match req {
+      @migration.MigrationDecisionRequirement::DestructiveScope(
+        data_context="relation:D3ItemOwner",
+        record_name=Some("D3ItemOwner"),
+        ids~,
+        ..
+      ) => {
+        assert_eq(ids, [it1_id])
+        saw_inline_rel_single_id = true
+      }
+      _ => ()
+    }
+  }
+  assert_true(saw_inline_rel_single_id)
+  let bad_inline_decs = build_default_decisions(diff_d3_rel).map(fn(d) {
+    match d {
+      @migration.MigrationDecision::DestructiveScope(
+        data_context="relation:D3ItemOwner",
+        record_name~,
+        reason~,
+        ..
+      ) =>
+        @migration.MigrationDecision::DestructiveScope(
+          data_context="relation:D3ItemOwner",
+          record_name~,
+          ids=live_item_ids,
+          reason~,
+        )
+      other => other
+    }
+  })
+  let mut rejected_inline_all_rows = false
+  try {
+    let _ = engine.validate_approved_diff(
+      c_d3_rel_v2,
+      Some(@migration.approve_migration_diff(diff_d3_rel, bad_inline_decs)),
+    )
+  } catch {
+    @migration.MigrationError::DestructiveComputedOutput(
+      unexpected_ids~,
+      missing_ids~,
+      ..
+    ) => {
+      assert_eq(unexpected_ids, [it2_id])
+      assert_eq(missing_ids, [])
+      rejected_inline_all_rows = true
+    }
+    err =>
+      fail(
+        "expected DestructiveComputedOutput for InlineForeignKey unlinked row, got: " +
+        err.message(),
+      )
+  }
+  assert_true(rejected_inline_all_rows)
+  let _ = engine.validate_approved_diff(
+    c_d3_rel_v2,
+    Some(
+      @migration.approve_migration_diff(
+        diff_d3_rel,
+        build_default_decisions(diff_d3_rel),
+      ),
+    ),
+  )
 }
 
 ///|

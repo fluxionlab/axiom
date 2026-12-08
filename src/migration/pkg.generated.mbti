@@ -89,7 +89,7 @@ pub fn sha256_hex(String) -> String
 
 pub fn strip_column_constraint_clauses(String) -> String
 
-pub fn validate_approved_diff_pure(MigrationDiff?, MigrationManifest, MigrationManifest, MigrationHandlers, MigrationDiff) -> Array[ComputationRebuildItem] raise MigrationError
+pub fn validate_approved_diff_pure(MigrationDiff?, MigrationManifest, MigrationManifest, MigrationHandlers, MigrationDiff, live_destructive_ids? : Map[String, Array[String]]) -> Array[ComputationRebuildItem] raise MigrationError
 
 // Errors
 #derive(Eq, @debug.Debug)
