@@ -804,3 +804,85 @@
 - **本轮用量**：无（执行环境未报告 token/费用明细）。
 - **活动墙钟**：约 14 分钟。
 - **下一步**：提交文档与证据并推送至 `origin axiom-schema-migration`，交由主 agent 派发 Cycle 10 独立验收者复验。
+
+---
+
+## [Cycle 10 / M-02 Step 2.2] 主 agent — 派发独立验收者
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：已核对 Cycle 10 新工作者完成两项结构性修改（单一受审计写/删汇点 + `src/migration/dependency_graph.mbt` 三通道属性级权威依赖图，零改动 `src/runtime/**`）、Probe D/D2/E 及独立结构性变体回归与 2/2 坏真值自查的检查点提交（`13a8b27`、`149aa3e`，已推送至 `origin axiom-schema-migration`）并完整填写「工作者提案」（`M-02` 保持 `开放`），现派发全新的 Cycle 10 独立验收者在干净克隆上复验。
+- **上一轮预期核对**：新工作者在约 14 分钟内完成全部两项结构性修改、先红后绿复现与 2/2 坏真值自查（略快于预计 15–22 分钟），具体结论待独立验收者判定。
+- **本轮预期与预计投入**：独立验收者在干净克隆上复验 `DEF-C8-01`/`DEF-C8-02` 结构性闭合、构造未列名拓扑变体检验、`check_q07_gates.mjs`、`Contract 1` `4/4`、`Contract 2` `Q07-C2-E1..E4` 与 `src/runtime` `15/15`；预计验收活动墙钟 8–12 分钟。
+- **偏离说明**：无。
+- **证据位置**：commits `13a8b27` / `149aa3e`、`docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 10 独立验收者返回结论。
+
+
+---
+
+## [Cycle 10 / M-02 Step 2.2] 独立验收者 — 干净克隆复验与未列名结构变体对抗审查
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`不接受`。在最后一个代码提交 `13a8b2758e513ac3f682d3203afe04cee12f46dc` 的独立干净克隆 `/tmp/axiom-q07-verify-c10`（复验完毕已清理，PG 零孤儿库）上独立复验：
+  - `src/runtime/` 与 `src/computations/` 零改动，`moon fmt --check`、`moon info`（`native`/`js` 零分歧）、`moon check --deny-warn`、`check_q07_gates.mjs .`（`12/12`、`0` 越界、`0` 孤儿库）、`Contract 1`（`4/4` 零退化）、`Contract 2` `Q07-C2-E1..E4`（双后端双库全绿、`unknownCount=0`）与 `src/runtime` `15/15` 全部通过；
+  - `DEF-C8-01`（单一受审计写/删汇点）经全包 13 处写/删/推送调用点逐一审计与独立未列名变体 Probe V2（`StateOnly + StateGraphMapping(legacy_hold -> None)` 回退至 `initial_state="purged"` `Bool(true)`）双库双后端确认**彻底闭合**；
+  - `DEF-C8-02` 的三副本漂移与 `sm_reaches` 硬边覆盖已消除且 Probe E 与独立变体 Probe V3（`dict:<D>` 星型拓扑）双库双后端通过，但在新建唯一权威图 `src/migration/dependency_graph.mbt` 中经未列名 `MergedEntity` 变体 100% 复现 `1` 项阻塞实现缺陷 **`DEF-C10-01`（`状态模型缺维度` · `src/migration/dependency_graph.mbt`）**：`expand_channel_closure` 将 `Merged*` 与 `Filtered*` 混入同一无向 `view_parents`/`view_children` 不动点，导致 `A -> Merged -> B` 反弹泄露——Probe V1a 构造假环导致拓扑序反转（`AA_Host.cnt = 2 != 1`）、Probe V1b 虚假标脏无关兄弟异步计算 `SideB.asyncNote`。
+  - 因 `多副本漂移 · src/migration/recompute_executor.mbt` 已结构性闭合、`DEF-C10-01` 为新建单点模块局部缺维度缺陷且未触及复评条件，已实测追加 `progress = 8`、推进 `cycle: 10/16`、保持 `M-02` 为 `开放` 与 `next-step: M-02 Step 2.2（结构性闭合 DEF-C8-01 与 DEF-C8-02）`，建议续用同一工作者一次闭合 `DEF-C10-01`。
+- **上一轮预期核对**：
+  1. 预期 1（干净克隆上 Probe D/D2/E 回归用例及 Cycle 10 独立验收者构造的未列名结构性拓扑变体在 SQLite + 真实 PG × `native`/`js` 双后端全部通过）：**未命中（部分通过）** — Probe D/D2/E、工作者新增变体及验收者独立变体 Probe V2（`DEF-C8-01`）/ Probe V3（`dict:<D>` 星型）全部双库双后端通过；但独立未列名变体 Probe V1a（`MergedEntity` 共享属性名星型拓扑反转：`Some(Int(2)) != Some(Int(1))`）与 Probe V1b（`MergedEntity` 兄弟未变更异步计算虚假标脏）在 SQLite + 真实 PG × `native`/`js` 双后端 100% 失败（`evidence/cycle-10/verifier_adversarial_probes.log`）。
+  2. 预期 2（`check_q07_gates.mjs .` 退出码 `0` `12/12`、`0` 越界、`src/runtime` 零改动、`0` 孤儿库，`Contract 1` 保持 `4/4`，`Contract 2` `Q07-C2-E1..E4` 双后端全绿、`unknownCount=0`，`src/runtime` `15/15` 零回归，`fmt`/`info`/`check` 全绿）：**命中** — 干净克隆实测全部满足（`evidence/cycle-10/verifier_clean_clone.log`）。
+  3. 预期 3（Cycle 10 独立验收无新增阻塞缺陷，判 `接受` 并推进 `next-step` 至 `M-02 Step 2.3`）：**未命中** — 发现阻塞实现缺陷 `DEF-C10-01`（逃逸类别 B），判 `不接受`。
+  4. 偏离与自查核对：工作者无偏离；`evidence/cycle-10/red_repro.log` 与 `evidence/cycle-10/bad_truth_def_c8_self_check.log`（`2/2` 双后端 `exit=2`）核验真实有效。
+  5. 预计投入核对：新工作者约 `14 分钟`（低于预计 `15–22 分钟`，但主要预期 1 未完全命中，按「可核对的预期」不计入投入准确）；独立验收者约 `9 分钟`（命中预计 `8–12 分钟`）。
+- **本轮预期与预计投入（`cycle 11` / `M-02 Step 2.2` 闭合 `DEF-C10-01`）**：
+  1. 在最新代码检查点的干净克隆上，Probe V1a、Probe V1b、`MergedRelation` 兄弟隔离回归用例及独立验收者复跑的全部未列名变体在 SQLite + 真实 PG × `native`/`js` 双后端全部通过；
+  2. `check_q07_gates.mjs .` 退出码 `0`（`12/12`、`0` 越界、`src/runtime` 零改动、`0` 孤儿库），`Contract 1` 保持 `4/4`、`Contract 2` `Q07-C2-E1..E4` 双后端全绿（`unknownCount=0`），`src/runtime` `15/15` 零回归，`moon fmt --check` / `moon info`（双后端零分歧）/ `moon check --deny-warn` 全绿；
+  3. Cycle 11 独立验收无新增阻塞缺陷，判 `接受` 并将 `next-step` 推进至 `M-02 Step 2.3`；
+  - 预计投入：续用工作者活动墙钟 `6–10 分钟`，独立验收者活动墙钟 `5–8 分钟`。
+- **偏离说明**：无。
+- **证据位置**：
+  - `docs/axiom-schema-migration/evidence/cycle-10/verifier_clean_clone.log`
+  - `docs/axiom-schema-migration/evidence/cycle-10/verifier_adversarial_probes.log`
+  - `docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`（`DEF-C10-01` 缺陷卡片、已闭合卡片历史与下一步不变量）
+  - `docs/axiom-schema-migration/axiom-schema-migration.md`（状态头已更新为 `cycle: 10/16`、`progress: 0, 2, 2, 4, 4, 6, 6, 8, 8, 8`、`next-step: M-02 Step 2.2（结构性闭合 DEF-C8-01 与 DEF-C8-02）`）
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 9 分钟。
+- **下一步**：主 agent 按「派发一步」第 5 步续用同一工作者（第 1/2 次续用）闭合 `DEF-C10-01`（保持 `M-02 Step 2.2`），提交新检查点并更新「工作者提案」后派发 `Cycle 11` 独立验收者复验。
+
+---
+
+## [Cycle 11 / M-02 Step 2.2] 主 agent — 续用工作者（第 1/2 次续用，处置 `DEF-C10-01`）
+
+- **模型与强度**：Gemini 4 Neon (High)（续用原工作者 `a53e8e50-649e-4ea2-b78a-ac41c7c591b3` via `send_message`）
+- **结论**：Cycle 10 独立验收者结论为 `不接受`（`DEF-C8-01` 已彻底闭合，`DEF-C8-02` 三副本漂移已消除且 Probe V2/V3 全过，但在新建 `src/migration/dependency_graph.mbt` 中复现 1 项阻塞实现缺陷 `DEF-C10-01`——`Merged*` 视图兄弟通道反弹泄露；非同机制复现、不触发复评；`cycle: 10/16`, `progress: 0, 2, 2, 4, 4, 6, 6, 8, 8, 8`, `next-step: M-02 Step 2.2（结构性闭合 DEF-C8-01 与 DEF-C8-02）`）。按「派发一步」第 5 步续用同一工作者（第 1 次续用）并转述验收记录中的「下一步要达成的结果」与「未闭合缺陷」。
+- **上一轮预期核对**：Cycle 10 独立验收者在约 9 分钟内完成干净克隆复验与未列名对抗变体检验（命中预计 8–12 分钟），精准定位 `dependency_graph.mbt` 视图方向反弹边界。
+- **本轮预期与预计投入**：续用工作者在 `src/migration/dependency_graph.mbt` 内一次闭合 `DEF-C10-01` 并补齐 Probe V1a/V1b 与 `MergedRelation` 兄弟隔离双库双后端回归及坏真值自查、推送检查点并填写「工作者提案」（保持 `M-02` 为 `开放`）；预计工作者活动墙钟 6–10 分钟。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`、`docs/axiom-schema-migration/evidence/cycle-10/verifier_adversarial_probes.log`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待续用工作者完成 `DEF-C10-01` 修复、推送检查点并填写「工作者提案」。
+
+---
+
+## [Cycle 11 / M-02 Step 2.2] 续用工作者 — 闭合 `DEF-C10-01`（`MergedEntity` / `MergedRelation` 兄弟通道严格隔离）
+
+- **模型与强度**：Gemini 4 Neon (High)（同一步续用）
+- **结论**：已完成 `DEF-C10-01` 修复（代码检查点 `ec6f5e297ddb9026e2ad499fa92ef19c976a003e`；保持 `M-02` 为 `开放` 交 Cycle 11 独立验收者复验）：在 [dependency_graph.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/dependency_graph.mbt) 中将视图向上物理源解析收口为 `seed_computation_output`（及 `is_target_reliance` 直接 `rel.target`）的一次性目标展开，并在 `expand_channel_closure` 中彻底移除 `deleting_records` 与 `prop:*.*` 投影的 `view_parents` 无向反弹，改为严格单向向下沿 `view_children` 传播；零改动 `src/runtime/**`、`src/computations/**` 与 `src/migration/pkg.generated.mbti`。
+- **上一轮预期核对**：
+  1. 先红后绿复现：`docs/axiom-schema-migration/evidence/cycle-11/red_repro.log` 在修复前稳定复现 `[Q07-C2-E4]` Probe V1a 失败（`Some(Int(2)) != Some(Int(1))`, `exit=2`），修复后 Probe V1a（含全新建库双胞胎对账）、Probe V1b（未变更兄弟 `SideB.asyncNote` 零虚假标脏 + 向下 `combinedSideCount` 收敛）与 `MergedRelation([RelA, RelB])` 兄弟隔离（未变更兄弟 `RelB.asyncTag` 零虚假标脏 + 向下 `allLinksTotalWeight` 收敛）在 SQLite + 真实 PG × `native`/`js` 全部通过；
+  2. 双后端坏真值自查（`docs/axiom-schema-migration/evidence/cycle-11/bad_truth_def_c10_self_check.log`）：`BT1_NATIVE=2`, `BT1_JS=2`（`prop` `view_parents` 反弹），`BT2_NATIVE=2`, `BT2_JS=2`（`deleting_records` `view_parents` 反弹），还原后全绿；
+  3. 全量受影响门禁（`docs/axiom-schema-migration/evidence/cycle-11/step_2_2_verification.log`）：`moon fmt --check` (`0`)、`moon info` + `moon info --target js` 零分歧 (`0`)、`moon check --deny-warn --target native/js` (`0`)、`check_q07_gates.mjs .` (`12/12`, `0` 越界, `0` PG 孤儿库)、`Contract 1` `4/4`、`Contract 2` `Q07-C2-E1..E4` 双后端全绿（`unknownCount=0`）、`src/runtime` `15/15` 双后端零回归。
+- **本轮预期与预计投入**：交付 Cycle 11 独立验收者在干净克隆上复验（预计独立验收者墙钟 5–8 分钟）。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点提交：`ec6f5e297ddb9026e2ad499fa92ef19c976a003e`
+  - 修复前红态复现：`docs/axiom-schema-migration/evidence/cycle-11/red_repro.log`
+  - 双后端坏真值自查：`docs/axiom-schema-migration/evidence/cycle-11/bad_truth_def_c10_self_check.log`
+  - 完整验证与门禁输出：`docs/axiom-schema-migration/evidence/cycle-11/step_2_2_verification.log`
+  - 工作者提案：`docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`（「工作者提案」段）
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 5 分钟（对照预计 6–10 分钟）。
+- **下一步**：提交文档与证据并推送至 `origin axiom-schema-migration`，交由主 agent 派发 Cycle 11 独立验收者复验。
