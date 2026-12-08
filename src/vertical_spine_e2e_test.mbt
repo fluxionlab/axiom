@@ -2608,7 +2608,8 @@ async test "e2e vertical spine: REQ-07 scope boundary typed errors for reserved 
   }
   assert_true(saw_pg_unsupported)
 
-  // 2. All reserved Q-04 / Q-06 ComputationSpec operators return typed RuntimeError::Unsupported
+  // 2. Empty ComputationRegistry rejects unregistered ComputationSpec operators with typed RuntimeError::Unsupported
+  let empty_registry = @runtime.ComputationRegistry::new()
   let reserved_specs : Array[(String, @core.ComputationSpec)] = [
     (
       "sum",
@@ -2716,7 +2717,7 @@ async test "e2e vertical spine: REQ-07 scope boundary typed errors for reserved 
     let (label, spec) = pair
     let mut saw_unsupported = false
     try {
-      let _ = @computations.build_computation_handle(
+      let _ = empty_registry.build_handle(
         "reserved_" + label,
         @runtime.ComputationTarget::Global(label),
         spec,
@@ -2728,7 +2729,7 @@ async test "e2e vertical spine: REQ-07 scope boundary typed errors for reserved 
     assert_true(saw_unsupported)
   }
 
-  // 3. Strict Controller::build_source_map rejects unimplemented Q-04 operator with RuntimeError::Unsupported
+  // 3. Strict Controller::build_source_map rejects schema operator lacking a registered factory with RuntimeError::Unsupported
   let sum_schema = @core.Schema::new(
     entities=[
       @core.Entity::new("Order", properties=[@core.Property::int("amount")]),
@@ -2751,7 +2752,7 @@ async test "e2e vertical spine: REQ-07 scope boundary typed errors for reserved 
     ],
   )
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let registry = @computations.builtin_computation_registry(sum_schema)
+  let registry = @runtime.ComputationRegistry::new()
   let controller = @runtime.Controller::new(sum_schema, driver, registry~)
   let mut saw_strict_err = false
   try {

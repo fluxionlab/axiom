@@ -1,0 +1,229 @@
+{
+  "repoDir": "/Users/camus/Work/fluxionlab/axiom-activity-workflows",
+  "contractFilter": "all",
+  "fuzzSeeds": "150",
+  "hasActivityPkg": true,
+  "runHealth": {
+    "healthy": true,
+    "reasons": []
+  },
+  "totalCells": 15,
+  "passedCount": 14,
+  "failedCount": 0,
+  "unknownCount": 1,
+  "nativeTestRun": {
+    "ok": true,
+    "code": 0,
+    "durationMs": 4779,
+    "totalTests": 25,
+    "totalPassed": 25,
+    "totalFailed": 0
+  },
+  "jsTestRun": {
+    "ok": true,
+    "code": 0,
+    "durationMs": 4822,
+    "totalTests": 25,
+    "totalPassed": 25,
+    "totalFailed": 0
+  },
+  "unknownTaggedTests": [],
+  "cells": [
+    {
+      "id": "Q05-C1-Z1",
+      "contract": 1,
+      "desc": "Arena acyclic constructors, NodeId/SeqId graph & canonical state JSON",
+      "status": "passed",
+      "native": {
+        "passed": 1,
+        "failed": 0
+      },
+      "js": {
+        "passed": 1,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C1-Z2",
+      "contract": 1,
+      "desc": "Compile-time fail-fast validation matrix (duplicates, empty group, cross-level transfer, cycles, invalid gateway)",
+      "status": "passed",
+      "native": {
+        "passed": 3,
+        "failed": 0
+      },
+      "js": {
+        "passed": 3,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C1-Z3",
+      "contract": 1,
+      "desc": "ActivityGroup semantics (Any pruning, Every join, Race first-end, multi-level nesting, group-as-root)",
+      "status": "passed",
+      "native": {
+        "passed": 4,
+        "failed": 0
+      },
+      "js": {
+        "passed": 4,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C1-Z4",
+      "contract": 1,
+      "desc": "Gateway ExclusiveSplit / ExclusiveJoin conditional & default routing semantics",
+      "status": "passed",
+      "native": {
+        "passed": 2,
+        "failed": 0
+      },
+      "js": {
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C1-Z5",
+      "contract": 1,
+      "desc": "Gateway ParallelSplit / ParallelJoin fork-join & mixed Group/Gateway nesting",
+      "status": "passed",
+      "native": {
+        "passed": 2,
+        "failed": 0
+      },
+      "js": {
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C2-Z1",
+      "contract": 2,
+      "desc": "ActivityManager schema/eventSource output, Controller::dispatch integration & idempotency replay",
+      "status": "passed",
+      "native": {
+        "passed": 2,
+        "failed": 0
+      },
+      "js": {
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C2-Z2",
+      "contract": 2,
+      "desc": "Admission rejection & atomic rollback matrix (missing/unknown/mismatched activityId, drift, unavailable step, userRef/role)",
+      "status": "passed",
+      "native": {
+        "passed": 2,
+        "failed": 0
+      },
+      "js": {
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C2-Z3",
+      "contract": 2,
+      "desc": "End-to-end multi-role business workflows (friend request, approval, order fulfillment) on SQLite + PG",
+      "status": "passed",
+      "native": {
+        "passed": 2,
+        "failed": 0
+      },
+      "js": {
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C2-Z4",
+      "contract": 2,
+      "desc": "stateVersion monotonic increment & stale-version CAS failure rollback",
+      "status": "passed",
+      "native": {
+        "passed": 2,
+        "failed": 0
+      },
+      "js": {
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C2-Z5",
+      "contract": 2,
+      "desc": "Real PostgreSQL two-connection concurrent step race CAS & SERIALIZABLE convergence",
+      "status": "passed",
+      "native": {
+        "passed": 2,
+        "failed": 0
+      },
+      "js": {
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C3-Z1",
+      "contract": 3,
+      "desc": "activity_generative_fuzz deterministic 40-seed SQLite oracle parity (native + js)",
+      "status": "passed",
+      "native": {
+        "passed": 1,
+        "failed": 0
+      },
+      "js": {
+        "passed": 1,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C3-Z2",
+      "contract": 3,
+      "desc": "activity_generative_fuzz real PostgreSQL oracle parity (native + js)",
+      "status": "passed",
+      "native": {
+        "passed": 1,
+        "failed": 0
+      },
+      "js": {
+        "passed": 1,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C3-Z3",
+      "contract": 3,
+      "desc": "Extended-seed (>=150) fuzz support & bad-truth sensitivity verification",
+      "status": "passed",
+      "native": {
+        "passed": 1,
+        "failed": 0
+      },
+      "js": {
+        "passed": 1,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C3-Z4",
+      "contract": 3,
+      "desc": "Exclusive write boundary, static hygiene, zero .mbti drift & zero PG orphan DBs",
+      "status": "passed",
+      "durationMs": 1138
+    },
+    {
+      "id": "Q05-C3-Z5",
+      "contract": 3,
+      "desc": "Merged into origin/main & clean-clone full bash scripts/ci.sh pass",
+      "status": "unknown",
+      "reason": "not yet merged into origin/main"
+    }
+  ]
+}

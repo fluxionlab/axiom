@@ -1,0 +1,99 @@
+{
+  "mode": "self-test-negative",
+  "allPassed": true,
+  "probes": [
+    {
+      "name": "neg-missing-cell-is-unknown",
+      "rejected": true,
+      "result": {
+        "status": "unknown",
+        "native": {
+          "passed": 0,
+          "failed": 0
+        },
+        "js": {
+          "passed": 0,
+          "failed": 0
+        },
+        "reason": "missing executed test coverage in native or js target"
+      }
+    },
+    {
+      "name": "neg-single-target-missing-js-is-unknown",
+      "rejected": true,
+      "result": {
+        "status": "unknown",
+        "native": {
+          "passed": 1,
+          "failed": 0,
+          "tests": [
+            "activity/a_test.mbt:1:ok"
+          ]
+        },
+        "js": {
+          "passed": 0,
+          "failed": 0
+        },
+        "reason": "missing executed test coverage in native or js target"
+      }
+    },
+    {
+      "name": "neg-target-failure-is-failed",
+      "rejected": true,
+      "result": {
+        "status": "failed",
+        "native": {
+          "passed": 1,
+          "failed": 0
+        },
+        "js": {
+          "passed": 0,
+          "failed": 1
+        },
+        "reason": "one or more contract tests failed"
+      }
+    },
+    {
+      "name": "neg-native-js-count-divergence-rejected",
+      "rejected": true,
+      "result": {
+        "status": "failed",
+        "native": {
+          "passed": 2,
+          "failed": 0
+        },
+        "js": {
+          "passed": 1,
+          "failed": 0
+        },
+        "reason": "native vs js test count divergence (2 vs 1)"
+      }
+    },
+    {
+      "name": "neg-unknown-tag-detected",
+      "rejected": true,
+      "result": [
+        {
+          "tag": "Q05-C9-Z99",
+          "loc": "activity/a_test.mbt:1",
+          "name": "[Q05-C9-Z99] rogue tag"
+        }
+      ]
+    },
+    {
+      "name": "pos-both-targets-pass-parity",
+      "rejected": true,
+      "result": {
+        "status": "passed",
+        "native": {
+          "passed": 1,
+          "failed": 0
+        },
+        "js": {
+          "passed": 1,
+          "failed": 0
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "sampleCount": 8,
+  "medianSuiteMs": 194.9,
+  "medianPerTestMs": 16.3,
+  "rows": [
+    {
+      "name": "core-native",
+      "ok": true,
+      "ms": 36,
+      "tests": 10,
+      "passed": 10,
+      "failed": 0,
+      "msPerTest": 3.6
+    },
+    {
+      "name": "core-js",
+      "ok": true,
+      "ms": 51.2,
+      "tests": 10,
+      "passed": 10,
+      "failed": 0,
+      "msPerTest": 5.1
+    },
+    {
+      "name": "driver-native",
+      "ok": true,
+      "ms": 246.3,
+      "tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "msPerTest": 20.5
+    },
+    {
+      "name": "driver-js",
+      "ok": true,
+      "ms": 250.4,
+      "tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "msPerTest": 20.9
+    },
+    {
+      "name": "computations-native",
+      "ok": true,
+      "ms": 47.6,
+      "tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "msPerTest": 4
+    },
+    {
+      "name": "computations-js",
+      "ok": true,
+      "ms": 143.6,
+      "tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "msPerTest": 12
+    },
+    {
+      "name": "runtime-native",
+      "ok": true,
+      "ms": 491.3,
+      "tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "msPerTest": 40.9
+    },
+    {
+      "name": "runtime-js",
+      "ok": true,
+      "ms": 512.9,
+      "tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "msPerTest": 42.7
+    }
+  ]
+}
