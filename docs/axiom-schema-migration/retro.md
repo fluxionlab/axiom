@@ -796,7 +796,7 @@
 - **本轮预期与预计投入**：交付 Cycle 10 独立验收者在干净克隆上复验（预计独立验收者墙钟 8–12 分钟）。
 - **偏离说明**：无。
 - **证据位置**：
-  - 代码检查点提交：`c14cb6caa423a8b0f9df3958be608997124927f3`
+  - 代码检查点提交：`13a8b2758e513ac3f682d3203afe04cee12f46dc`（含 `c14cb6caa423a8b0f9df3958be608997124927f3`）
   - 修复前红态复现：`docs/axiom-schema-migration/evidence/cycle-10/red_repro.log`
   - 双后端坏真值注入自查：`docs/axiom-schema-migration/evidence/cycle-10/bad_truth_def_c8_self_check.log`
   - 完整验证与门禁输出：`docs/axiom-schema-migration/evidence/cycle-10/step_2_2_verification.log`

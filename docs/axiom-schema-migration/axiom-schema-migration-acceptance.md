@@ -121,7 +121,7 @@
 
 ## 工作者提案
 
-- **检查点提交**：`c14cb6caa423a8b0f9df3958be608997124927f3`（代码检查点，随后同分支追加本提案与证据提交并推送至 `origin axiom-schema-migration`）；`M-02` 按指示保持 `开放` 交 Cycle 10 独立验收者复验。
+- **检查点提交**：`13a8b2758e513ac3f682d3203afe04cee12f46dc`（结构修复提交 `c14cb6caa423a8b0f9df3958be608997124927f3` + `moon fmt` 格式化补齐提交 `13a8b27`，已推送至 `origin axiom-schema-migration`）；`M-02` 按指示保持 `开放` 交 Cycle 10 独立验收者复验。
 - **本步完成了什么**：
   1. **结构性修改 1（闭合 `DEF-C8-01` — 单一受审计输出写与硬删除汇点）**：
      - 在 [state_machine_migration.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/state_machine_migration.mbt) 为 `apply_state_graph_mapping_in_tx` 增加向后兼容可选参数 `align_output~ : Bool = true`（`src/migration/pkg.generated.mbti` 仅此 1 行可选参数增量，双后端零分歧）：当 `item.rebuild_output == true`（`Changed`）时由调用方传入 `align_output=false`，仅迁移持久化 `__axiom_sm__` 状态而不再抢先写输出/硬删除，输出写与硬删除唯一归属随后的 `EventRebuildHandler` 通道；
