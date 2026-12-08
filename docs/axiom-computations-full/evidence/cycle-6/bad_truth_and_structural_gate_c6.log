@@ -1,0 +1,36 @@
+=== PART 1: STRUCTURAL GATE SECOND-PATH QUALIFICATION (check_q04_gates.mjs) ===
+[BASELINE CLEAN] exit=0 failedCount=0
+[S-NEG-1: bool_agg.mbt JoinTableLink + ctx.find_one] exit=1 codes=['SINGLE_AGG_BINDING_OWNER', 'AGG_OPERATOR_DIRECT_DB_BYPASS']
+[S-NEG-2: new file writing __axiom_agg_item__] exit=1 codes=['SINGLE_JOIN_ITEM_STATE_OWNER']
+[S-NEG-3: brand-new EverySpec handle bypassing agg_common.mbt] exit=1 codes=['AGG_OPERATOR_DIRECT_DB_BYPASS', 'AGG_OPERATOR_MISSING_SHARED_ENGINE']
+[S-NEG-4: brand-new file matching RelationLayout::JoinTable] exit=1 codes=['SINGLE_AGG_BINDING_OWNER']
+
+=== PART 2: PRODUCTION CODE BAD-TRUTH SENSITIVITY (native & js) ===
+[BAD-TRUTH-1 (native): DB-stitched old_state on link event] exit=2
+  [fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1646 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on SQLite") failed: src/computations/numeric_agg_contract_test.mbt:11:9-19:10@fluxionlab/axiom FAILED: float mismatch: expected 45, got 35 (diff=10)
+  [fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1653 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on PostgreSQL") failed: src/computations/numeric_agg_contract_test.mbt:11:9-19:10@fluxionlab/axiom FAILED: float mismatch: expected 45, got 35 (diff=10)
+  [fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3912 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite") failed: src/computations/bool_agg_contract_test.mbt:3144:3-3144:75@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(0))`
+  [fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3921 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:3144:3-3144:75@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(0))`
+  Total tests: 36, passed: 32, failed: 4.
+[BAD-TRUTH-1 (js): DB-stitched old_state on link event] exit=2
+  [fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1646 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on SQLite") failed: src/computations/numeric_agg_contract_test.mbt:11:9-19:10@fluxionlab/axiom FAILED: float mismatch: expected 45, got 35 (diff=10)
+  [fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1653 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on PostgreSQL") failed: src/computations/numeric_agg_contract_test.mbt:11:9-19:10@fluxionlab/axiom FAILED: float mismatch: expected 45, got 35 (diff=10)
+  [fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3912 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite") failed: src/computations/bool_agg_contract_test.mbt:3144:3-3144:75@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(0))`
+  [fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3921 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:3144:3-3144:75@fluxionlab/axiom FAILED: `Some(Int(1)) != Some(Int(0))`
+  Total tests: 36, passed: 32, failed: 4.
+[BAD-TRUTH-2 (native): Every false->true PreserveLast] exit=2
+  [fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2575 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: filtered rel now ready: expected Bool(true), got Bool(false)
+  [fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3912 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: D-C4-01 Case 2: Every OR vac dual (1,false)->(10,true) MUST restore true: expected Bool(true), got Bool(false)
+  [fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2584 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: filtered rel now ready: expected Bool(true), got Bool(false)
+  [fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3921 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: D-C4-01 Case 2: Every OR vac dual (1,false)->(10,true) MUST restore true: expected Bool(true), got Bool(false)
+  Total tests: 36, passed: 32, failed: 4.
+[BAD-TRUTH-2 (js): Every false->true PreserveLast] exit=2
+  [fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2575 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: filtered rel now ready: expected Bool(true), got Bool(false)
+  [fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3912 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: D-C4-01 Case 2: Every OR vac dual (1,false)->(10,true) MUST restore true: expected Bool(true), got Bool(false)
+  [fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2584 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: filtered rel now ready: expected Bool(true), got Bool(false)
+  [fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3921 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: D-C4-01 Case 2: Every OR vac dual (1,false)->(10,true) MUST restore true: expected Bool(true), got Bool(false)
+  Total tests: 36, passed: 32, failed: 4.
+[RESTORED CLEAN (native)] exit=0 ['Total tests: 36, passed: 36, failed: 0.']
+[RESTORED CLEAN (js)] exit=0 ['Total tests: 36, passed: 36, failed: 0.']
+
+ALL STRUCTURAL QUALIFICATION & BAD-TRUTH CHECKS PASSED!

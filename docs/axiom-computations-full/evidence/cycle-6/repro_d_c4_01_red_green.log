@@ -1,0 +1,164 @@
+=== D-C4-01 RED REPRODUCTION (BEFORE FIX) ===
+--- native ---
+./_build/native/debug/test/computations/computations.blackbox_test.exe numeric_agg_contract_test.mbt:0-18/computations_test.mbt:0-12/bool_agg_contract_test.mbt:0-6
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:819 ("[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1646 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2246 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3578 ("[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3592 ("[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3612 ("[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4280 ("[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (SQLite)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4294 ("[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (SQLite)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4308 ("[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (SQLite)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4315 ("[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (PostgreSQL)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1653 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4287 ("[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (PostgreSQL)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2253 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4301 ("[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (PostgreSQL)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3619 ("[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3585 ("[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:826 ("[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3602 ("[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on PostgreSQL") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2 ("CountHandle direct incremental delta contract and unimplemented Q-04 operator Unsupported error") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:195 ("Global Count auto-assembled via registry: unfiltered, 3VL filtered, skip, and rollback zero-drift") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:502 ("Property Count on ManyToOne and OneToMany inline FK relations: incremental CRUD, FK rebind, unlink, and rollback") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:900 ("Property Count on ManyToMany join-table relations: incremental links, target filter, symmetric friends, and cascade cleanup") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:1185 ("Count nested relation filter and custom callback fall back to FullRecompute cleanly") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:1310 ("StateMachine property lifecycle: initialization, multi-step flow, illegal transition rejection, no double-step, and rollback") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:1849 ("StateMachine trigger_keys, compute_value, compute_target, and Global StateMachine") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2060 ("Same-transaction host+child creation avoids double counting and StateMachine routes distinct target_id_paths on one event") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2265 ("D-C6-01 Probe A: StateMachine declared before sibling derived Count builds topological edge and transitions") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2403 ("D-C6-02 Probe B: Global Count with ManyToMany nested filter tracks join-table link mutations") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2500 ("D-C6-02 Probe D: Global Count with OneToMany inverse nested filter tracks child FK bind and rebind") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2621 ("D-C6-02 Probes C1 & C2: Self-referencing InlineFkHost Property Count and nested Global Count") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2557 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2575 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3751 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: D-C4-01 Case 1: Any AND dual (10,true)->(1,false) MUST become false: expected Bool(false), got Bool(true)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2566 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3760 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: D-C4-01 Case 1: Any AND dual (10,true)->(1,false) MUST become false: expected Bool(false), got Bool(true)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2584 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL") ok
+Total tests: 36, passed: 34, failed: 2.
+NATIVE_EXIT=2
+--- js ---
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js numeric_agg_contract_test.mbt:0-18/computations_test.mbt:0-12/bool_agg_contract_test.mbt:0-6
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:819 ("[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1646 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2246 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3578 ("[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3592 ("[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3612 ("[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4280 ("[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (SQLite)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4294 ("[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (SQLite)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4308 ("[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (SQLite)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4315 ("[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (PostgreSQL)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4301 ("[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (PostgreSQL)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:826 ("[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4287 ("[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (PostgreSQL)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1653 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3619 ("[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3585 ("[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2253 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3602 ("[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on PostgreSQL") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2 ("CountHandle direct incremental delta contract and unimplemented Q-04 operator Unsupported error") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:195 ("Global Count auto-assembled via registry: unfiltered, 3VL filtered, skip, and rollback zero-drift") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:502 ("Property Count on ManyToOne and OneToMany inline FK relations: incremental CRUD, FK rebind, unlink, and rollback") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:900 ("Property Count on ManyToMany join-table relations: incremental links, target filter, symmetric friends, and cascade cleanup") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:1185 ("Count nested relation filter and custom callback fall back to FullRecompute cleanly") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:1310 ("StateMachine property lifecycle: initialization, multi-step flow, illegal transition rejection, no double-step, and rollback") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:1849 ("StateMachine trigger_keys, compute_value, compute_target, and Global StateMachine") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2060 ("Same-transaction host+child creation avoids double counting and StateMachine routes distinct target_id_paths on one event") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2265 ("D-C6-01 Probe A: StateMachine declared before sibling derived Count builds topological edge and transitions") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2403 ("D-C6-02 Probe B: Global Count with ManyToMany nested filter tracks join-table link mutations") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2500 ("D-C6-02 Probe D: Global Count with OneToMany inverse nested filter tracks child FK bind and rebind") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2621 ("D-C6-02 Probes C1 & C2: Self-referencing InlineFkHost Property Count and nested Global Count") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2557 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2575 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3751 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: D-C4-01 Case 1: Any AND dual (10,true)->(1,false) MUST become false: expected Bool(false), got Bool(true)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2566 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3760 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: D-C4-01 Case 1: Any AND dual (10,true)->(1,false) MUST become false: expected Bool(false), got Bool(true)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2584 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL") ok
+Total tests: 36, passed: 34, failed: 2.
+JS_EXIT=2
+
+=== D-C4-01 GREEN VERIFICATION (AFTER STRUCTURAL UNIFICATION + MULTI-EDGE CASE 3B) ===
+--- check native & js ---
+Finished. moon: ran 1 task, now up to date
+Finished. moon: ran 1 task, now up to date
+--- test native ---
+./_build/native/debug/test/computations/computations.blackbox_test.exe numeric_agg_contract_test.mbt:0-18/computations_test.mbt:0-12/bool_agg_contract_test.mbt:0-6
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:819 ("[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1646 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2246 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3578 ("[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3592 ("[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3612 ("[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4280 ("[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (SQLite)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4294 ("[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (SQLite)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4308 ("[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (SQLite)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2253 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4301 ("[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (PostgreSQL)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3585 ("[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4287 ("[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (PostgreSQL)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1653 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4315 ("[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (PostgreSQL)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3619 ("[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:826 ("[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3602 ("[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on PostgreSQL") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2 ("CountHandle direct incremental delta contract and unimplemented Q-04 operator Unsupported error") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:195 ("Global Count auto-assembled via registry: unfiltered, 3VL filtered, skip, and rollback zero-drift") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:502 ("Property Count on ManyToOne and OneToMany inline FK relations: incremental CRUD, FK rebind, unlink, and rollback") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:900 ("Property Count on ManyToMany join-table relations: incremental links, target filter, symmetric friends, and cascade cleanup") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:1185 ("Count nested relation filter and custom callback fall back to FullRecompute cleanly") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:1310 ("StateMachine property lifecycle: initialization, multi-step flow, illegal transition rejection, no double-step, and rollback") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:1849 ("StateMachine trigger_keys, compute_value, compute_target, and Global StateMachine") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2060 ("Same-transaction host+child creation avoids double counting and StateMachine routes distinct target_id_paths on one event") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2265 ("D-C6-01 Probe A: StateMachine declared before sibling derived Count builds topological edge and transitions") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2403 ("D-C6-02 Probe B: Global Count with ManyToMany nested filter tracks join-table link mutations") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2500 ("D-C6-02 Probe D: Global Count with OneToMany inverse nested filter tracks child FK bind and rebind") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2621 ("D-C6-02 Probes C1 & C2: Self-referencing InlineFkHost Property Count and nested Global Count") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2557 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2575 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3912 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2566 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2584 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3921 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL") ok
+Total tests: 36, passed: 36, failed: 0.
+--- test js ---
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js numeric_agg_contract_test.mbt:0-18/computations_test.mbt:0-12/bool_agg_contract_test.mbt:0-6
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:819 ("[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1646 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2246 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3578 ("[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3592 ("[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3612 ("[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on SQLite") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4280 ("[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (SQLite)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4294 ("[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (SQLite)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4308 ("[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (SQLite)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4301 ("[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (PostgreSQL)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4287 ("[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (PostgreSQL)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:4315 ("[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (PostgreSQL)") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:826 ("[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:1653 ("[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3619 ("[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3585 ("[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:2253 ("[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/numeric_agg_contract_test.mbt:3602 ("[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on PostgreSQL") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2 ("CountHandle direct incremental delta contract and unimplemented Q-04 operator Unsupported error") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:195 ("Global Count auto-assembled via registry: unfiltered, 3VL filtered, skip, and rollback zero-drift") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:502 ("Property Count on ManyToOne and OneToMany inline FK relations: incremental CRUD, FK rebind, unlink, and rollback") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:900 ("Property Count on ManyToMany join-table relations: incremental links, target filter, symmetric friends, and cascade cleanup") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:1185 ("Count nested relation filter and custom callback fall back to FullRecompute cleanly") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:1310 ("StateMachine property lifecycle: initialization, multi-step flow, illegal transition rejection, no double-step, and rollback") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:1849 ("StateMachine trigger_keys, compute_value, compute_target, and Global StateMachine") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2060 ("Same-transaction host+child creation avoids double counting and StateMachine routes distinct target_id_paths on one event") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2265 ("D-C6-01 Probe A: StateMachine declared before sibling derived Count builds topological edge and transitions") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2403 ("D-C6-02 Probe B: Global Count with ManyToMany nested filter tracks join-table link mutations") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2500 ("D-C6-02 Probe D: Global Count with OneToMany inverse nested filter tracks child FK bind and rebind") ok
+[fluxionlab/axiom] test computations/computations_test.mbt:2621 ("D-C6-02 Probes C1 & C2: Self-referencing InlineFkHost Property Count and nested Global Count") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2557 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2575 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3912 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2566 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2584 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL") ok
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:3921 ("[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL") ok
+Total tests: 36, passed: 36, failed: 0.

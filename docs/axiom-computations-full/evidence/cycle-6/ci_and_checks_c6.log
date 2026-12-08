@@ -1,0 +1,238 @@
+=== 1. moon info cross-target .mbti parity ===
+Finished. moon: no work to do
+MBTI_NATIVE_CLEAN=OK
+Finished. moon: ran 6 tasks, now up to date
+MBTI_JS_CLEAN=OK
+
+=== 2. check_q04_gates.mjs ===
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom-computations-full",
+  "discoveredCount": 7,
+  "discovered": [
+    "src",
+    "src/activity",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/runtime",
+    "src/storage"
+  ],
+  "passedCount": 9,
+  "passed": [
+    "src",
+    "src/activity",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/runtime",
+    "src/storage",
+    "git:write-boundary",
+    "pg:isolation"
+  ],
+  "failedCount": 0,
+  "failed": [],
+  "unknownCount": 0,
+  "unknown": [],
+  "perMemberMs": {
+    "src": 8.04,
+    "src/activity": 11.81,
+    "src/computations": 14.84,
+    "src/core": 3.49,
+    "src/driver": 3.68,
+    "src/runtime": 6.73,
+    "src/storage": 17.64
+  },
+  "medianPkgMs": 8.04,
+  "writeBoundary": {
+    "checked": true,
+    "baseRef": "origin/main",
+    "mergeBase": "9841612d52808f354f4cf86aef6a6c62184fcb05",
+    "changedCount": 50,
+    "violations": [],
+    "elapsedMs": 38.75
+  },
+  "pgIsolation": {
+    "checked": true,
+    "endpoint": "127.0.0.1:55439/axiom_default",
+    "wtHash": "dec526a5",
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0,
+    "elapsedMs": 38.75
+  },
+  "elapsedMs": 144.4
+}
+
+=== 3. check_q04_contracts.mjs --contract 1 ===
+CONTRACTS_C1_EXIT=1 (expected non-zero because M-02 cells T1/R1/D1 are missing)
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom-computations-full",
+  "contractFilter": "1",
+  "pkgArg": "src/computations",
+  "fuzzSeeds": 40,
+  "nativeSummary": {
+    "exitCode": 0,
+    "total": 36,
+    "passed": 36,
+    "failed": 0,
+    "elapsedMs": 5749.65,
+    "stderrTail": ""
+  },
+  "jsSummary": {
+    "exitCode": 0,
+    "total": 36,
+    "passed": 36,
+    "failed": 0,
+    "elapsedMs": 1754.29,
+    "stderrTail": ""
+  },
+  "selectedCellCount": 7,
+  "passedCells": 4,
+  "failedCells": 3,
+  "q04ContractCellsPassing": 4,
+  "q04ContractCellsTotal": 18,
+  "unknownCount": 0,
+  "unknownTags": {},
+  "cells": [
+    {
+      "id": "Q04-C1-A1",
+      "contract": "1",
+      "status": "pass",
+      "nativeOk": 6,
+      "nativeFail": 0,
+      "jsOk": 6,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on SQLite",
+        "[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on SQLite",
+        "[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (SQLite)",
+        "[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (PostgreSQL)",
+        "[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on PostgreSQL",
+        "[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C1-A2",
+      "contract": "1",
+      "status": "pass",
+      "nativeOk": 6,
+      "nativeFail": 0,
+      "jsOk": 6,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on SQLite",
+        "[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on SQLite",
+        "[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (SQLite)",
+        "[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (PostgreSQL)",
+        "[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on PostgreSQL",
+        "[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C1-A3",
+      "contract": "1",
+      "status": "pass",
+      "nativeOk": 6,
+      "nativeFail": 0,
+      "jsOk": 6,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on SQLite",
+        "[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on SQLite",
+        "[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (SQLite)",
+        "[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on PostgreSQL",
+        "[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on PostgreSQL",
+        "[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (PostgreSQL)"
+      ]
+    },
+    {
+      "id": "Q04-C1-A4",
+      "contract": "1",
+      "status": "pass",
+      "nativeOk": 6,
+      "nativeFail": 0,
+      "jsOk": 6,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite",
+        "[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite",
+        "[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite",
+        "[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL",
+        "[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL",
+        "[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C1-T1",
+      "contract": "1",
+      "status": "missing",
+      "nativeOk": 0,
+      "nativeFail": 0,
+      "jsOk": 0,
+      "jsFail": 0,
+      "tests": []
+    },
+    {
+      "id": "Q04-C1-R1",
+      "contract": "1",
+      "status": "missing",
+      "nativeOk": 0,
+      "nativeFail": 0,
+      "jsOk": 0,
+      "jsFail": 0,
+      "tests": []
+    },
+    {
+      "id": "Q04-C1-D1",
+      "contract": "1",
+      "status": "missing",
+      "nativeOk": 0,
+      "nativeFail": 0,
+      "jsOk": 0,
+      "jsFail": 0,
+      "tests": []
+    }
+  ],
+  "gatesExit": 0,
+  "gatesSummary": {
+    "discoveredCount": 7,
+    "passedCount": 9,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "writeBoundary": {
+      "checked": true,
+      "baseRef": "origin/main",
+      "mergeBase": "9841612d52808f354f4cf86aef6a6c62184fcb05",
+      "changedCount": 50,
+      "violations": [],
+      "elapsedMs": 37.7
+    },
+    "pgIsolation": {
+      "checked": true,
+      "endpoint": "127.0.0.1:55439/axiom_default",
+      "wtHash": "dec526a5",
+      "orphanDbsForWorktree": [],
+      "totalAxiomTestDbs": 0,
+      "elapsedMs": 33.87
+    }
+  },
+  "elapsedMs": 7672.54
+}
+
+=== 4. Full bash scripts/ci.sh ===
+==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+==> [1/6] Checking formatting (moon fmt --check)...
+Finished. moon: ran 13 tasks, now up to date
+==> [2/6] Updating & verifying package interfaces (.mbti)...
+Finished. moon: ran 1 task, now up to date
+==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+Finished. moon: ran 9 tasks, now up to date
+Finished. moon: ran 9 tasks, now up to date
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Finished. moon: no work to do
+Total tests: 10, passed: 10, failed: 0.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+Total tests: 162, passed: 162, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+Total tests: 162, passed: 162, failed: 0.
+==> All axiom CI gates passed.
+CI_EXIT=0

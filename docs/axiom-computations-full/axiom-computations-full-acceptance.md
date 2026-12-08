@@ -67,4 +67,19 @@
 
 ## 工作者提案
 
-（待恢复后的 `M-01 Step 1.2` 工作者闭合 `D-C4-01` 并标 `M-01` 为 `待审` 后覆盖填写）
+- **本步做了什么（`M-01 Step 1.2` 恢复执行 · 结构性闭合 `D-C4-01` 并交付 `M-01` 待审）**：
+  1. **先红后绿复现 `D-C4-01`**：在修改生产代码前，于 `src/computations/bool_agg_contract_test.mbt` 新增 `[Q04-C1-A4] D-C4-01` 单事务跨实体双写回归套件（覆盖正向 `Any AND`、`Every OR (not_empty=false/true)`、`Every AND (not_empty=false/true)`、多边宿主 `Case 3B`、`FilteredEntity` 视图退出与重入（link-first 与 target-first 双向写序）、反向 `TargetToSource`、对称 `JoinTableLink`、`after_dispatch` 阶段事务回滚及回滚后二次双写验证，以及全新库全量重算预言机逐字段对账），在 SQLite & 真实 PG（`127.0.0.1:55439`）× `native` & `js` 上稳定复现失败（`expected Bool(false), got Bool(true)`，日志 `evidence/cycle-6/repro_d_c4_01_red_green.log`）。
+  2. **结构性收口消除 `多副本漂移 · src/computations`**：
+     - 在 `src/computations/agg_common.mbt` 建立全部 6 个聚合算子（`Count`、`Summation`、`WeightedSummation`、`Average`、`Every`、`Any`）共用的统一每边事务持久化状态 `AggJoinItemState { present, matched, value }`（`_RealDictionary_` 冒号命名空间 `__axiom_agg_item__:<handle_id>:<host_id>:<link_id>`，随事务原子回滚、零表扫描），统一为单一权威 `compute_agg_full_summary`（全量扫描 + 持久化每边状态）、`compute_agg_incremental_step`（O(1) 增量推导 + 持久化每边状态读写）及 `plan_bool_agg_incremental`（含 `plan_agg_incremental` 补齐 `endpoints_changed` 保护）。
+     - 在 `src/computations/bool_agg.mbt` 彻底删除 1,214 行重复的跨实体 `JoinTableLink` 全量/增量 DB 查询与旧快照拼接副本；`EveryHandle` 与 `AnyHandle` 仅保留纯布尔短路/不可逆真值表并完全委托 `agg_common.mbt` 单一权威引擎。全包 `src/computations/` 中 `AggRelationBinding::*`、`RelationLayout::JoinTable`、`__axiom_agg_item__`、`merge_link_and_target_record`、`fetch_join_links_*` 与聚合 DB 查询现仅存于唯一文件 `agg_common.mbt`。
+  3. **结构性质机检固化与双轨自查**：
+     - 在 `docs/axiom-computations-full/reference/check_q04_gates.mjs` 为 `src/computations` 固化 4 项结构性单权威机检规则（`SINGLE_AGG_BINDING_OWNER`、`SINGLE_JOIN_ITEM_STATE_OWNER`、`AGG_OPERATOR_DIRECT_DB_BYPASS`、`AGG_OPERATOR_MISSING_SHARED_ENGINE`），并在隔离临时副本完成 4 组第二路径负向注入资格化（`S-NEG-1..S-NEG-4` 全部返回非零退出码）及 2 组生产代码坏真值对照（`BAD-TRUTH-1` 破坏 `agg_common.mbt` 每边持久化状态、`BAD-TRUTH-2` 破坏 `Every` 不可逆转移，均在 `native` & `js` 同步变红，还原后 `36/36` 全绿；日志 `evidence/cycle-6/bad_truth_and_structural_gate_c6.log`）。
+  4. **全量门禁与待审落盘**：`moon fmt --check`、跨后端 `moon info --target native/js` 零 `.mbti` 漂移与分歧、`check_q04_gates.mjs .`（`9/9` pass、`writeBoundary.violations=[]`、`orphanDbsForWorktree=[]`、`totalAxiomTestDbs=0`）、`check_q04_contracts.mjs . --contract 1`（`Q04-C1-A1..A4` `4/4 pass`，`nativeOk == jsOk`: `6, 6, 6, 6`）与全仓 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 162/162`、`js 162/162`）全部退出码 `0`；已将设计文档 §6 中 `M-01` 标为 **`待审`**（代码检查点 `aaf1792`）。
+- **实际投入**：活动墙钟约 `19 min`。
+- **对照预期的完成情况**：
+  - 预期 1（结构性闭合 `D-C4-01`、全部 6 个聚合算子复用 `agg_common.mbt` 单一权威每边状态、`Q04-C1-A1..A4` `4/4 pass`、`unknownCount == 0`、`M-01` 标 `待审`）：自测已全部达成（`native 36/36`、`js 36/36`，`Q04-C1-A1..A4` 均 `nativeOk=jsOk=6`，`unknownCount=0`，证据 `evidence/cycle-6/contracts_c1_c6.json`、`evidence/cycle-6/repro_d_c4_01_red_green.log`、`evidence/cycle-6/bad_truth_and_structural_gate_c6.log`）。
+  - 预期 2（完整 `bash scripts/ci.sh`、`check_q04_gates.mjs .` 与 `moon info --target native/js` 零 `.mbti` 分歧全部退出码 `0`）：自测已全部达成（`CI_EXIT=0`、`gates 9/9`、`MBTI_NATIVE_CLEAN=OK`、`MBTI_JS_CLEAN=OK`，证据 `evidence/cycle-6/ci_and_checks_c6.log`、`evidence/cycle-6/gates_c6.json`）。
+- **进度量的本步值及来源**：`q04-contract-cells-passing = 4`（来源：`node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 1`，`evidence/cycle-6/contracts_c1_c6.json`，`Q04-C1-A1..A4` 4/4 pass，每单元 `nativeOk=6, jsOk=6, fail=0`；最终数字待独立验收者复跑确认）。
+- **下一步提案及理由**：交由独立验收者执行 `M-01` 待审完整干净克隆复验与结构性修改第二路径验证；若验收通过，将 `M-01` 标为 `已完成`、退休 `R-03` 并推进 `next-step` 至 **`M-02 Step 2.1`**（实现 `Transform` `DataTrack`/`EventTrack`、`RealTime`、`RealDictionary`、`Custom` 并交付 `Q04-C1-T1/R1/D1` 与 `Q04-C2-T2`）。
+- **复评或换量提案**：无。
+- **向主 agent 提过的问题及得到的回答**：无。

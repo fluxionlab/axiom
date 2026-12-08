@@ -507,3 +507,29 @@
 - **本轮用量**：无。
 - **活动墙钟**：约 3 分钟。
 - **下一步**：等待新工作者完成 `M-01 Step 1.2`（闭合 `D-C4-01`）、标 `M-01` 为 `待审`、推送检查点并填写「工作者提案」。
+
+---
+
+## [Cycle 6 / M-01 Step 1.2（恢复执行）] 工作者 — 统一跨实体 JoinTableLink 每边状态结构性闭合 D-C4-01 并交付 M-01 待审
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：完成 `D-C4-01`（`多副本漂移 · src/computations`）结构性收口、结构单权威门禁固化与全部 `M-01` 待审验收命令，已将设计文档 `M-01` 标为 **`待审`**（代码检查点 `aaf1792`，随后提交文档与证据日志并推送至 `origin axiom-computations-full`）：
+  1. 在 `src/computations/agg_common.mbt` 建立 `AggJoinItemState { present, matched, value }`、单一权威全量引擎 `compute_agg_full_summary`、单一权威 O(1) 增量引擎 `compute_agg_incremental_step`（统一读写 `_RealDictionary_` `__axiom_agg_item__`）及 `plan_bool_agg_incremental`，供 `Count`/`Summation`/`WeightedSummation`/`Average`/`Every`/`Any` 全部 6 个聚合算子复用。
+  2. 在 `src/computations/bool_agg.mbt` 彻底移除 1,214 行重复跨实体 `JoinTableLink` 全量/增量 DB 查询与旧快照拼接副本，使全包聚合关系绑定、每边状态持久化与存储查询仅保留 `agg_common.mbt` 单一权威写者与推导位置。
+  3. 在 `src/computations/bool_agg_contract_test.mbt` 补齐 `D-C4-01` 双库双后端回归套件（正向 `Any AND`/`Every OR`/`Every AND`、多边宿主、双向写序 `FilteredEntity` 视图退出与重入、反向 `TargetToSource`、对称 `JoinTableLink`、`after_dispatch` 回滚原子性与全新库全量重算对账），先红（`34/36`，复现 `expected Bool(false), got Bool(true)`）后绿（`36/36`）。
+  4. 在 `docs/axiom-computations-full/reference/check_q04_gates.mjs` 固化结构性单权威机检（`SINGLE_AGG_BINDING_OWNER`、`SINGLE_JOIN_ITEM_STATE_OWNER`、`AGG_OPERATOR_DIRECT_DB_BYPASS`、`AGG_OPERATOR_MISSING_SHARED_ENGINE`），完成 4 组第二路径负向注入资格化（`S-NEG-1..4` 全红）与 2 组生产代码坏真值对照（`BAD-TRUTH-1..2` 在 `native` & `js` 全红、还原全绿）。
+  5. 全量复跑 `moon info --target native/js` 零 `.mbti` 分歧、`check_q04_gates.mjs .`（`9/9` exit 0，`writeBoundary.violations=[]`，`orphanDbsForWorktree=[]`，`totalAxiomTestDbs=0`）、`check_q04_contracts.mjs . --contract 1`（`Q04-C1-A1..A4` `4/4 pass`，`nativeOk == jsOk`: `6, 6, 6, 6`，`unknownCount=0`）与全仓 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 162/162`、`js 162/162`，`CI_EXIT=0`）。
+- **上一轮预期核对**（自查对照，最终裁定交独立验收者）：
+  - 预期 1（结构性闭合 `D-C4-01`、全部 6 个聚合算子复用 `agg_common.mbt` 单一权威每边状态、`Q04-C1-A1..A4` `4/4 pass`、`unknownCount == 0`、`M-01` 标 `待审`）：自测全部命中（证据 `evidence/cycle-6/repro_d_c4_01_red_green.log`、`evidence/cycle-6/contracts_c1_c6.json`、`evidence/cycle-6/bad_truth_and_structural_gate_c6.log`）。
+  - 预期 2（完整 `bash scripts/ci.sh`、`check_q04_gates.mjs .` 与 `moon info --target native/js` 零 `.mbti` 分歧全部退出码 `0`）：自测全部命中（证据 `evidence/cycle-6/ci_and_checks_c6.log`、`evidence/cycle-6/gates_c6.json`）。
+- **本轮预期与预计投入**：交付 Cycle 6 独立验收者执行 `M-01` 待审完整干净克隆复验与结构性修改第二路径验证；提案验收通过后关闭 `M-01`、退休 `R-03` 并进入 `M-02 Step 2.1`，预计验收墙钟 `8–12 min`。
+- **偏离说明**：无（严格遵守独占写目录 `src/computations/**` 与 `docs/axiom-computations-full/**`，并将 `M-01` 仅标为 `待审`）。
+- **证据位置**：
+  - 代码与结构门禁检查点提交：`aaf1792`
+  - 验收记录工作者提案：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+  - 先红后绿复现日志：`docs/axiom-computations-full/evidence/cycle-6/repro_d_c4_01_red_green.log`
+  - 结构门禁第二路径资格化与坏真值对照日志：`docs/axiom-computations-full/evidence/cycle-6/bad_truth_and_structural_gate_c6.log`
+  - 门禁、契约与全量 CI 日志：`docs/axiom-computations-full/evidence/cycle-6/gates_c6.json`、`docs/axiom-computations-full/evidence/cycle-6/contracts_c1_c6.json`、`docs/axiom-computations-full/evidence/cycle-6/ci_and_checks_c6.log`
+- **本轮用量**：无。
+- **活动墙钟**：约 19 分钟。
+- **下一步**：提交独立验收者进行 Cycle 6（`M-01` 待审）干净克隆复验与结构性第二路径核验。
