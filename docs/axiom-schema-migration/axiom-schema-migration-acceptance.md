@@ -4,90 +4,130 @@
 
 ## 未闭合缺陷
 
-无（当前里程碑 `M-01` 既有阻塞缺陷 `DEF-C1-01` 与 `DEF-C1-02` 均已于 Cycle 2 经提交 `a75a73886a226d02eb316c11e29aa620d3b68f74` 干净克隆独立复验闭合）。
+当前里程碑 `M-01` 存在 **3 项阻塞实现缺陷**（均在 commit `95aeae2d2dee1db588d7a3d2c64a50781889ade6` 干净克隆上于 `native` 与 `js` 双后端独立复现；`M-01` 已由 `待审` 恢复为 `开放`）：
+
+1. **`DEF-C3-01`（阻塞 · 实现缺陷）**：`validate_approved_diff` 对非 `ScopedSequence` 既有计算标记 `ComputationDecisionKind::Unrebuildable` 时静默放行而非抛出 `UnrebuildableComputation`
+   - **现象与当前失败证据**：当已有变更计算（例如 `global:orderCount` 的 `Count`、`StateMachine` 或 `Async` 计算）在 `approved_diff.decisions` 中被标记为 `ComputationDecisionKind::Unrebuildable` 时，`validate_approved_diff` 静默返回成功且 `rebuild_plan` 为空（`evidence/cycle-3/verifier_adversarial_probes.log`：`PROBE_1_UNREBUILDABLE=ACCEPTED(rebuild_len=0)`，`native` 与 `js` 一致），同时绕过 `EventRebuildHandler` / `AsyncCompletionHandler` / `DestructiveScope` 门禁。
+   - **阻塞判断与依据**：**阻塞（范围内）** — 直接违反 `REQ-03` 与 `D-04`（不可重建计算必须抛出 `UnrebuildableComputation` 阻断迁移，残余容忍为 `0`；对照权威参考 `interaqt/src/runtime/migration.ts:2553-2560`），位于本步新建的 `src/migration/diff_validation.mbt`。
+
+2. **`DEF-C3-02`（阻塞 · 实现缺陷）**：受影响计算下游拓扑传播遗漏「属性级关联聚合依赖 `FilteredRelation`/派生关系」与「`MergedEntity`/`MergedRelation` 输入派生实体/关系」两类传播边
+   - **现象与当前失败证据**：在 `src/migration/diff.mbt` 的受影响重算传播计划中：
+     - (a) 当 `FilteredRelation`（`AdminUserTeam`，`source_property="adminTeams"`）谓词变更时，绑定在该关系端点属性上的属性级聚合 `User.adminTeamCount = Count(record_name="Team", property_name=Some("adminTeams"))` 未被纳入 `DryRunPlan.rebuild_plan`（`evidence/cycle-3/verifier_adversarial_probes.log`：`PROBE_2A_FILTERED_REL_PROP_COUNT=false`，`native` 与 `js` 一致）；
+     - (b) 当 `MergedEntity`（`MergedAB`，输入 `["DerivedA", "PlainB"]`）的派生输入实体 `DerivedA`（`Transform`）变更并批准重算时，下游依赖 `MergedAB` 的 `global:mergedCount` 未被纳入 `DryRunPlan.rebuild_plan`（`evidence/cycle-3/verifier_adversarial_probes.log`：`PROBE_2B_MERGED_ENTITY_PROPAGATION=false`，`native` 与 `js` 一致）。
+   - **阻塞判断与依据**：**阻塞（范围内）** — `generate_migration_diff` 与 `validate_approved_diff` 依赖受影响重算计划判定全部下游处理器与破坏性范围需求（`REQ-03`、`D-04`），遗漏这两类依赖边会导致下游 `Async`/`Event`/`_isDeleted_` 需求与 `DryRunPlan.rebuild_plan` 静默缺项并在 `M-02` 遗漏重算，位于本步新建的 `src/migration/diff.mbt`。
+
+3. **`DEF-C3-03`（阻塞 · 实现缺陷）**：操作者显式批准重建既有宿主上的 `_isDeleted_` 计算（或由批准计划新晋进入 `rebuild_output=true`）时，`validate_approved_diff` 使用硬编码空集 `ids=[]` 对账，反向拒绝真实存量 ID 并放行虚假空集
+   - **现象与当前失败证据**：在 `Item` 表存在 `2` 行真实存量记录且 `_isDeleted_` 计算未触发临时自动重建时，操作者显式提交 `Computation(Changed)` + `DestructiveScope(ids=live_ids)` 被错误拒绝，而提交虚假的 `DestructiveScope(ids=[])` 反而被错误放行（`evidence/cycle-3/verifier_adversarial_probes.log`：`PROBE_3_COMP_ID=Item._isDeleted_ LIVE_IDS_LEN=2`、`PROBE_3_FORCE_HARD_DELETE_REAL_IDS=REJECTED(...)`、`PROBE_3_FORCE_HARD_DELETE_EMPTY_IDS=ACCEPTED`，`native` 与 `js` 一致）。
+   - **阻塞判断与依据**：**阻塞（范围内）** — 直接违反 `REQ-03`、`D-04` 与价值判断中「未授权破坏性变更拦截残余容忍为 0」的硬约束，且允许空破坏性审批绕过既有存量硬删除门禁，位于本步新建的 `src/migration/diff_validation.mbt`（`effective_requirements_for_approved_plan`）。
 
 ## 根因与范围
+
+### 本圈新增阻塞缺陷卡片（Cycle 3）
+
+#### `DEF-C3-01`（开放 · 阻塞 · 实现缺陷）：非 `ScopedSequence` 计算的 `ComputationDecisionKind::Unrebuildable` 决策未转换为阻塞错误
+- **现象**：对已有变更计算（`Count`/`Summation`/`Transform`/`StateMachine`/`Async` 等）提交 `decision = ComputationDecisionKind::Unrebuildable` 时，`validate_approved_diff` 返回 `Ok(DryRunPlan)` 且 `rebuild_plan` 与 `blocking_changes` 均为空。
+- **证据**：`evidence/cycle-3/verifier_adversarial_probes.log`（`PROBE_1_UNREBUILDABLE=ACCEPTED(rebuild_len=0)`，`native` & `js`）；源码 `src/migration/diff_validation.mbt:50-61` 与 `src/migration/diff_validation.mbt:228-380`。
+- **根因机制与模块**：`失败通道丢失` · `src/migration`（`src/migration/diff_validation.mbt`）。
+- **能否在任务基线上复现**：否（`M-01 Step 1.2` 新建引入）。
+- **逃逸证明**：在修复前代码上运行工作者声称通过的 `Q07-C1-D1` / `Q07-C1-D2`（`4/4` 通过），没有任何用例测试对非 `ScopedSequence` 既有变更计算提交 `ComputationDecisionKind::Unrebuildable` 的拒绝路径 → **B 用例不足**。
+- **同类普查**：普查 `ComputationDecisionKind` 全部 4 个枚举变体（`Changed`、`Unchanged`、`StateOnly`、`Unrebuildable`）在 `build_approved_rebuild_plan`、`effective_requirements_for_approved_plan` 与 `get_recompute_blocking_changes` 中的处置，确认除 `ScopedSequence` 已配齐 `ScopedSequenceSeed`/`ScopedSequenceNoSeed` 的合法特例外，任何 `Unrebuildable` 决策（含新增与已有计算）均不得被静默吞掉。
+- **补救**：使任何未由合法 `ScopedSequence` 种子/无种子决策豁免的 `ComputationDecisionKind::Unrebuildable` 决策在校验阶段稳定抛出 `MigrationError::UnrebuildableComputation`，并在 `[Q07-C1-D1]` 补齐双库双后端负向回归断言与坏真值自查。
+- **复现判断**：当前里程碑 `M-01` 首次出现 `失败通道丢失 · src/migration`，无跨圈机制复现。
+- **阻塞判断与依据**：阻塞（`REQ-03`、`D-04` 核心契约）。
+
+#### `DEF-C3-02`（开放 · 阻塞 · 实现缺陷）：受影响计算依赖传播遗漏属性级关系绑定与 `MergedEntity`/`MergedRelation` 视图边
+- **现象**：(1) `FilteredRelation` 谓词变更或派生关系变更未能传播至按 `property_name` 绑定该关系端点的属性级聚合计算（`Count`/`Summation`/`WeightedSummation`/`Average`/`Every`/`Any`）；(2) 派生实体/关系变更未能经由 `MergedEntity`/`MergedRelation` 传播至依赖该合并视图的下游计算。
+- **证据**：`evidence/cycle-3/verifier_adversarial_probes.log`（`PROBE_2A_FILTERED_REL_PROP_COUNT=false`、`PROBE_2B_MERGED_ENTITY_PROPAGATION=false`，`native` & `js`）；源码 `src/migration/diff.mbt:3108-3198,3272-3305`。
+- **根因机制与模块**：`手工注册表遗漏` · `src/migration`（`src/migration/diff.mbt`）。
+- **能否在任务基线上复现**：否（`M-01 Step 1.2` 新建引入）。
+- **逃逸证明**：`Q07-C1-D1` 仅测试了直接以 `record_name = "ActiveUser"` 声明的全局 `Count` 传播，未测试绑定关系端点 `property_name` 的属性级聚合传播与经过 `MergedEntity`/`MergedRelation` 的下游传播 → **B 用例不足**。
+- **同类普查**：普查 `MigrationManifest` 中全部视图与依赖载体——`FilteredEntity`、`FilteredRelation`、`MergedEntity`（`input_entities`）、`MergedRelation`（`input_relations`），以及全部 12 类 `ComputationSpec` 的数据依赖字段（`record_name` + 结合宿主实体/关系查表解析的 `property_name` 关系端点、`data_deps` 中 `RecordDep`/`PropertyDep`/`DictionaryDep`），确保无任何视图类型或属性级聚合关系端点被遗漏。
+- **补救**：在受影响重算传播逻辑中完整覆盖全部视图类型（`Filtered*` 与 `Merged*`）以及属性级聚合的 `property_name` 关系端点解析，并在 `[Q07-C1-D1]` 补齐双库双后端传播与下游需求断言。
+- **复现判断**：当前里程碑 `M-01` 首次出现 `手工注册表遗漏 · src/migration`，无跨圈机制复现。
+- **阻塞判断与依据**：阻塞（`REQ-03`、`D-04` 核心规划不变量）。
+
+#### `DEF-C3-03`（开放 · 阻塞 · 实现缺陷）：`effective_requirements_for_approved_plan` 对新晋进入重建计划的 `_isDeleted_` 计算硬编码 `ids=[]`
+- **现象**：当既有宿主上的 `_isDeleted_` 计算在 `generate_migration_diff` 临时计划中未被重建（例如结构未变但操作者手动批准 `Computation(Changed)`，或由其他手动批准的计算级联进入 `rebuild_output=true`），`validate_approved_diff` 构造的 `DestructiveScope` 要求使用硬编码空数组 `ids=[]` 而不是实时数据库存量 ID，导致合法真实 ID 被拒而虚假空集被放行。
+- **证据**：`evidence/cycle-3/verifier_adversarial_probes.log`（`PROBE_3_COMP_ID=Item._isDeleted_ LIVE_IDS_LEN=2`、`PROBE_3_FORCE_HARD_DELETE_REAL_IDS=REJECTED(...)`、`PROBE_3_FORCE_HARD_DELETE_EMPTY_IDS=ACCEPTED`，`native` & `js`）；源码 `src/migration/diff_validation.mbt:192-210` 与 `src/migration/diff.mbt:3614-3645`。
+- **根因机制与模块**：`多副本漂移` · `src/migration`（`src/migration/diff_validation.mbt` / `src/migration/diff.mbt`）。
+- **能否在任务基线上复现**：否（`M-01 Step 1.2` 新建引入）。
+- **逃逸证明**：`Q07-C1-D1` 仅测试了新添加 `_isDeleted_`（天然已在临时计划内）的 `DestructiveScope`，未测试操作者手动覆盖/下游新晋触发既有宿主 `_isDeleted_` 时的实时 ID 对账 → **B 用例不足**。
+- **同类普查**：同时核查 `diff.mbt` 与 `diff_validation.mbt` 中所有需要读取既有宿主实时行 ID 的位置（`read_live_takeover_scope`、`enrich_diff_with_live_db` 的 `_isDeleted_` 与 `validate_approved_diff` 批准后新晋 `_isDeleted_`），统一实时行 ID 读取语义（含对 `InlineForeignKey` 关系使用非空外键过滤，避免混入未关联宿主行）。
+- **补救**：确保所有进入最终批准重建计划（`rebuild_output=true`）且作用于既有记录的 `_isDeleted_` 计算均使用实时数据库存量 ID 集合进行双向对账，并在 `[Q07-C1-D1]` 补齐双库双后端正负向回归断言（真实 ID 通过、空集/漏 ID/多 ID 均抛 `DestructiveComputedOutput`）。
+- **复现判断**：当前里程碑 `M-01` 首次出现 `多副本漂移 · src/migration`，无跨圈机制复现。
+- **阻塞判断与依据**：阻塞（`REQ-03`、`D-04` 与破坏性范围零容忍红线）。
 
 ### 当前里程碑（`M-01`）已闭合缺陷卡片存档
 
 #### `DEF-C1-01`（已于 Cycle 2 闭合 · 曾阻塞 · 实现缺陷）：PostgreSQL `PartialUnique` 目录谓词对账误报不匹配且括号剥离引发布尔优先级碰撞
-- **现象与闭验证据**：Cycle 1 实测 PG `PartialUnique` 使用 `In`/`NotIn`/`Contains`/`StartsWith`/`EndsWith` 时报 `ConstraintMismatch::Different`（`PG_VIOLS=3`），且无条件剥离括号导致 `(a = 1 AND b = 2) OR c = 3` 与 `a = 1 AND (b = 2 OR c = 3)` 碰撞。Cycle 2 在 `a75a738` 干净克隆上复验：`[Q07-C1-A1]` 覆盖 SQLite 全合法 `MatchOp` 与 PG 全 `MatchOp`（含 `In`/`NotIn`/`Contains`/`StartsWith`/`EndsWith`）及 5 类漂移断言在 `native` 与 `js` 均通过；验收者额外对抗探针覆盖右结合 `And`/`Or`、负整/浮点 `In`、`Bool` `Eq`/`Ne`、`NOT` 原子、混合大小写列名 `orderStatus`、`BoolExp::True`/`NotIn([])`、特殊转义 `Contains("100%_a\\b'c")` 与 `NonNullConstraint`，在 SQLite 与真实 PG 均 `0` 违规（`evidence/cycle-2/verifier_clean_clone.log`）。
-- **根因机制与模块**：`上游契约不符` · `src/migration`（`src/migration/catalog.mbt`）。
-- **能否在任务基线上复现**：否（`M-01 Step 1.1` 新建引入）。
-- **逃逸证明与逃逸类别**：Cycle 1 `Q07-C1-A1` 仅用单个 `MatchOp::Eq` 构造 `PartialUnique` → **B 用例不足**；已按 `compile_constraint_bool_exp` 权威操作集补齐正负向用例并通过坏真值自查（`evidence/cycle-2/bad_truth_def_c1_self_check.log`）。
-- **同类普查与复现判断**：已遍历 `src/storage/schema_dialect.mbt` 全部 13 种 `MatchOp` 与 `And`/`Or`/`Not` 组合并在 SQLite 与 PG 实测；首次出现，无结构性复现。
+- **根因机制与模块**：`上游契约不符` · `src/migration`（`src/migration/catalog.mbt`）；Cycle 2 干净克隆复验闭合。
 
 #### `DEF-C1-02`（已于 Cycle 2 闭合 · 曾阻塞 · 实现缺陷）：`StateMachine` 多条同 `(current, next, trigger_record)` 转移的 `function_signature` 与 `model_hash` 顺序敏感且覆写丢失回调名
-- **现象与闭验证据**：Cycle 1 实测共享 `(current, next, trigger_record)` 的多条转移逆序后 `model_hash` 不同且 `function_signature` 丢失回调。Cycle 2 在 `a75a738` 干净克隆上复验：`src/migration/manifest.mbt` 改用按全 8 字段规范 JSON 排序的无碰撞数组 `state_callbacks`/`transfer_callbacks`，`[Q07-C1-M1]` 覆盖 3 转移全排列顺序无关与前/中/后任一 `compute_target_name` 变更必触发 `function_signature` 与 `model_hash` 变化，在 `native` 与 `js` 双后端均通过且坏真值自查精准变红（`evidence/cycle-2/verifier_clean_clone.log`、`evidence/cycle-2/bad_truth_def_c1_self_check.log`）。
-- **根因机制与模块**：`跨边界丢字段` · `src/migration`（`src/migration/manifest.mbt`）。
-- **能否在任务基线上复现**：否（`M-01 Step 1.1` 新建引入）。
-- **逃逸证明与逃逸类别**：Cycle 1 `Q07-C1-M1` 仅测单转移 `StateMachine` → **B 用例不足**；已补齐多条同三元组转移顺序无关与逐条回调变更敏感性断言。
-- **同类普查与复现判断**：已复核 `manifest.mbt` 全部集合排序与签名构造，无其他同类非唯一键覆写；首次出现，无结构性复现。
+- **根因机制与模块**：`跨边界丢字段` · `src/migration`（`src/migration/manifest.mbt`）；Cycle 2 干净克隆复验闭合。
 
-### 已验收通过成果（`M-01 Step 1.1` 全部达成，不得退化）
-- `src/runtime/` 纯增量向后兼容钩子/访问器（`runtimeMbtiCompat.removedCount = 0`）与 `_isDeleted_` 硬删除运行时契约（`src/runtime` `15/15` 双后端零回归）；
-- `src/migration/` 规范 `_MigrationManifest_` & 纯 MoonBit SHA-256 `modelHash`（`Q07-C1-M1`）与 `setup` 兼容验收、声明式只读兼容、双库实时目录超集检查（`Q07-C1-A1`）。
+### 本圈已核验通过部分（不得退化）
+- 干净克隆 `95aeae2d2dee1db588d7a3d2c64a50781889ade6` 上 `check_q07_gates.mjs .`（`12/12`、`0` 失败、`0` 未知、`runtimeMbtiCompat.removedCount = 0`、`writeBoundary.violations = []`、`orphanDbsForWorktree = []`）、`check_q07_contracts.mjs . --contract 1 --pkg src/migration`（`4/4` 双后端通过）、`moon fmt --check`、`moon info`（`native`/`js` 零分歧）与全量 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 244/244`、`js 244/244`）均已通过（`evidence/cycle-3/verifier_clean_clone.log`）。
 
 ## 下一步要达成的结果
 
-- **当前步**：`M-01 Step 1.2`（完成 `M-01` 剩余两项契约单元 `Q07-C1-D1`、`Q07-C1-D2` 并标 `M-01` `待审`；里程碑 `M-01` 当前状态：`开放`，退休风险：`R-04`）
-- **要成立的不变量与输入范围（对应 `REQ-03`, `D-04`, `Q07-C1-D1`, `Q07-C1-D2`）**：
-  1. **两阶段 `generate_migration_diff`（含 `dry_run` 预演）与兼容性分类不变量（`Q07-C1-D1`）**：
-     - 输入范围：覆盖 SQLite 与真实 PostgreSQL 双方言上任意从 `v1`（已持久化 `_MigrationManifest_` + 实时数据库状态/目录）到 `v2`（目标 `Schema`）的演进：新增/移除/变更实体、属性（含默认值、可空性、类型与自定义 `PropertyType`）、关系（含基数、从属级联与内联外键/连接表物理布局）、`RealDictionary`、托管约束（`Unique`/`PartialUnique`/`Entity.identity`/`NonNull` 含同物理名改定义与移除）、`Filtered*`/`Merged*` 视图、以及全部 12 类同步/异步 `Computation`；
-     - 不可变与确定性：产出的 `MigrationDiff` 必须包含确定性 `from_model_hash`、`to_model_hash`、`diff_hash`、`changes`、`required_decisions`、`blocking_changes`、`compatibility`（含 `provisional` 与结合审批后的最终 `classify_migration_compatibility` 单跳兼容分类）与 `summary`，相同 `(v1, v2, db_state)` 在 `native` 与 `js` 双后端上产出逐字段等价的 `diff_hash` 与决策需求集；
-     - 阻塞错误精确分类：不兼容物理布局变更（列类型变更、内联外键 ↔ 连接表物理布局迁移、非空事实表删除）必须识别并抛出 `PhysicalLayoutChange`；不可重建事件计算缺失重建处理器必须识别并抛出 `UnrebuildableComputation`；异步迁移计算缺失完成处理器必须识别并抛出 `AsyncMigrationComputation`；未批准或越界的破坏性删除范围必须识别并抛出 `DestructiveComputedOutput`；无清单且存在既有数据表/行时必须抛出 `MigrationBaseline`。
-  2. **`validate_approved_diff` 强校验不变量（`Q07-C1-D1`）**：
-     - 必须拒绝缺失审批、`from_model_hash` 与当前数据库清单不匹配（过期 diff）、`to_model_hash` 与当前目标模型不匹配（目标漂移）、`diff_hash` 被篡改、缺失任一必选决策、多余/不合法决策、以及约束移除审阅的实时目录物理定义指纹漂移（抛出具名错误而非静默放行）。
-  3. **全部专项差异与决策契约不变量（`Q07-C1-D2`）**：
-     - **`computation-takeover`**：覆盖 `property`、`entity`、`relation` 三类作用域的事实到计算接管；diff 必须采集并要求审阅存量记录数，校验期存量计数漂移或缺失接管决策必须拒绝；
-     - **`empty-fact-record-removal`**：仅当独占事实表当前存量行数为 `0` 时允许生成该决策并放行审批，非空事实表移除一律按 `PhysicalLayoutChange` 阻塞；
-     - **`scoped-sequence-seed` 与 `scoped-sequence-no-seed`**：新增或作用域变更的 `ScopedSequence` 按宿主存量计数区分要求 `seed`（`max` / `replace`）或 `no-seed` 决策；校验期存量与决策前提不符时必须拒绝；
-     - **`state-graph-mapping`**：`StateMachine` 节点移除、新增或初始态变更时，审批映射的键集合必须恰好等于全部 `removed_state_names`（缺键或多余键均拒绝），每个映射值必须属于 `next_node_names` 或 `None`（映射到新初始态）；
-     - **自定义 `PropertyType` 扩展迁移**：自定义类型新增、方言列类型变更、参数/编解码配置变更在 SQLite 与真实 PG 上必须正确产差异、区分兼容/不兼容物理布局并受 `validate_approved_diff` 保护。
-  4. **收口 `M-01` 并满足量反映不了的完成条件**：
-     - 退休 `R-04`：全部 12 类 `ComputationSpec` 清单签名、双库 `setup` 超集校验与两阶段 diff/审批规划均在 SQLite 与真实 PG 双后端闭环；
-     - `src/runtime/pkg.generated.mbti` 相对基线保持 `removedCount = 0`；
-     - 写目录边界严守 `REQ-08`（零越界修改），零 PG 孤儿库；
-     - 交付前执行坏真值自查（至少针对 `validate_approved_diff` 过期哈希/缺决策/约束指纹漂移、或 `StateMachine` 映射缺键校验做坏真值注入，在 `native` 与 `js` 双后端必红、还原后全绿并留证）。
+- **当前步**：`M-01 Step 1.2`（续用同一工作者一次闭合 `DEF-C3-01`、`DEF-C3-02`、`DEF-C3-03` 全部 3 项阻塞实现缺陷，并重新将 `M-01` 标为 `待审`；里程碑 `M-01` 当前状态：`开放`，待退休风险：`R-04`）
+- **要成立的不变量与输入范围**：
+  1. **闭合 `DEF-C3-01`（`Unrebuildable` 阻断不变量）**：
+     - 对任何非 `ScopedSequence`（或未同时配备合法 `ScopedSequenceSeed`/`ScopedSequenceNoSeed` 的 `ScopedSequence`）计算，只要 `approved_diff.decisions` 中给出 `ComputationDecisionKind::Unrebuildable`（无论该计算是新增还是已在 `v1` 存在，覆盖同步聚合、事件计算、`StateMachine` 与异步计算），`validate_approved_diff` 与 `validate_approved_diff_pure` 必须在 SQLite 与真实 PG 双后端均抛出 `MigrationError::UnrebuildableComputation`，绝不静默返回空重建计划；
+     - 既有 `ScopedSequence` + 合法 `ScopedSequenceSeed`/`ScopedSequenceNoSeed` 的 `Unrebuildable` 组合保持正常放行。
+  2. **闭合 `DEF-C3-02`（视图与属性级关系聚合完整拓扑传播不变量）**：
+     - 受影响计算传播必须同时覆盖全部视图类型（`FilteredEntity`、`FilteredRelation`、`MergedEntity`、`MergedRelation` 含多级级联）以及全部 6 类属性级聚合（`Count`、`Summation`、`WeightedSummation`、`Average`、`Every`、`Any`）经由 `property_name` 绑定的关系端点（无论源侧 `source_property` 或目标侧 `target_property`，含普通关系、`FilteredRelation` 与 `MergedRelation`）；
+     - 上述拓扑下，当上游 `FilteredRelation` 谓词变更或 `MergedEntity`/`MergedRelation` 任一派生输入变更时，下游属性级聚合或依赖合并视图的计算必须进入 `DryRunPlan.rebuild_plan`，且若该下游为 `Async`/事件/`_isDeleted_` 计算，其对应处理器与破坏性范围需求必须在 `generate_migration_diff` 与 `validate_approved_diff` 中被准确要求与强制校验。
+  3. **闭合 `DEF-C3-03`（新晋 `_isDeleted_` 实时存量 ID 精确对账不变量）**：
+     - 任何进入最终批准重建计划（`rebuild_output=true`）且宿主记录已在 `v1` 清单中存在的 `_isDeleted_` 硬删除计算——包括临时 diff 中已在计划内的项、操作者手动批准 `Computation(Changed)` 覆盖未变/`state-only` 的项、以及经下游传播新晋进入重建计划的项——都必须对照**实时数据库存量 ID 集合**（若为 `InlineForeignKey` 关系按非空外键过滤）执行双向精确对账：
+       - 提供与实时存量一致的 ID 集合必须通过校验；
+       - 提供空集（当存量非空时）、漏 ID 或多 ID 必须抛出 `MigrationError::DestructiveComputedOutput` 并携带准确的 `unexpected_ids`/`missing_ids`。
+  4. **回归与坏真值自查**：
+     - 在 `src/migration/diff_contract_test.mbt`（`[Q07-C1-D1]` / `[Q07-C1-D2]`）中补充覆盖 `DEF-C3-01`、`DEF-C3-02`（属性级关系聚合 + `MergedEntity`/`MergedRelation` 传播）与 `DEF-C3-03`（手动强制重建既有宿主 `_isDeleted_` 真实 ID 通过、虚假空集/缺 ID 拒绝）的双库（SQLite + 真实 PG）双后端（`native` + `js`）回归测试；
+     - 对新增守卫执行坏真值自查（双后端必红、还原后全绿并留证于 `evidence/cycle-4/`）；
+     - 严守写目录边界（零越界修改，`src/runtime/pkg.generated.mbti` 相对基线 `removedCount = 0`，PG 零孤儿库）。
 - **判定标准与完成条件**：
-  - `node docs/axiom-schema-migration/reference/check_q07_gates.mjs .` 退出码 `0`（`failedCount = 0`, `unknownCount = 0`, `runtimeMbtiCompat.removedCount = 0`, `writeBoundary.violations = []`, `orphanDbsForWorktree = []`）；
-  - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 1 --pkg src/migration` 退出码 `0`（`Q07-C1-M1`, `Q07-C1-A1`, `Q07-C1-D1`, `Q07-C1-D2` `4/4` 在 `native` 与 `js` 双后端及 SQLite + 真实 PG 全绿，`unknownCount = 0`）；
-  - 因本步准备标 `M-01` 为 `待审`，必须完整运行一次全量 `bash scripts/ci.sh` 且退出码 `0`；
-  - 产出代码检查点提交与 `evidence/cycle-3/` 证据输出（含坏真值自查日志），在设计文档把 `M-01` 标为 `待审`（不标 `已完成`），并在本文末尾填写「工作者提案」。
-- **下一圈可二元判定的预期（`cycle 3`）**：
-  1. 在最新代码提交的干净克隆上，`check_q07_contracts.mjs . --contract 1 --pkg src/migration` 退出码 `0`（`4/4` 单元 `Q07-C1-M1`/`A1`/`D1`/`D2` 在 `native` 与 `js` 双后端及 SQLite + 真实 PG 全通过，`unknownCount = 0`，`progress: 2 -> 4`）；
-  2. `check_q07_gates.mjs .` 退出码 `0`（`12/12` 通过、`0` 失败、`0` 未知、`runtimeMbtiCompat.removedCount = 0`、`writeBoundary.violations = []`、`orphanDbsForWorktree = []`）；
-  3. 完整 `bash scripts/ci.sh` 在干净克隆上退出码 `0`（`wasm-gc`、`native`、`js` 全量包零警告零漂移零回归），且独立对抗性审查无阻塞实现缺陷，可确认 `M-01` `已完成` 并退休 `R-04`。
-- **预计投入**：工作者活动墙钟 `20–28 分钟`；独立验收者活动墙钟 `8–12 分钟`。
+  - `node docs/axiom-schema-migration/reference/check_q07_gates.mjs .` 退出码 `0`（`12/12`、`0` 失败、`0` 未知、`runtimeMbtiCompat.removedCount = 0`、`writeBoundary.violations = []`、`orphanDbsForWorktree = []`）；
+  - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 1 --pkg src/migration` 退出码 `0`（`4/4` 在 `native` 与 `js` 双后端及 SQLite + 真实 PG 全通，`unknownCount = 0`）；
+  - 完整运行一次 `bash scripts/ci.sh` 且退出码 `0`（含 `moon info` 与 `moon info --target js` 零分歧）；
+  - 提交并推送代码检查点至 `origin axiom-schema-migration`，在设计文档重新将 `M-01` 标为 `待审`（不标 `已完成`），填写「工作者提案」并追加 `retro.md`。
+- **下一圈可二元判定的预期（`cycle 4`）**：
+  1. 在新检查点提交的干净克隆上，`DEF-C3-01`（非 `ScopedSequence` 计算 `Unrebuildable` 决策抛 `UnrebuildableComputation`）、`DEF-C3-02`（`FilteredRelation` 属性级聚合 + `MergedEntity`/`MergedRelation` 下游传播进入 `rebuild_plan` 及对应需求）、`DEF-C3-03`（手动强制重建既有宿主 `_isDeleted_` 接受真实 ID 且拒绝空集/漏 ID）在 `native` 与 `js` 双后端及 SQLite + 真实 PG 全部通过；
+  2. `check_q07_gates.mjs .` 退出码 `0`（`12/12`、`0` 越界、`0` 孤儿库）且 `check_q07_contracts.mjs . --contract 1 --pkg src/migration` 退出码 `0`（`4/4` 双后端通过、`unknownCount = 0`）；
+  3. 完整 `bash scripts/ci.sh` 在干净克隆上退出码 `0` 且对抗性审查无新增阻塞缺陷，可确认 `M-01` `已完成` 并退休 `R-04`。
+- **预计投入**：续用工作者活动墙钟 `8–12 分钟`；独立验收者活动墙钟 `6–9 分钟`。
 
 ## 门禁
 
-- **当前应红（完成 `M-01 Step 1.2` 后应全绿）**：
-  - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 1 --pkg src/migration`
-- **完成本步（标 `M-01` `待审`）应绿**：
+- **当前应红（修复 `DEF-C3-01`、`DEF-C3-02`、`DEF-C3-03` 后应全绿）**：
+  - 针对 `DEF-C3-01`、`DEF-C3-02`、`DEF-C3-03` 的新增双库双后端回归断言（见 `evidence/cycle-3/verifier_adversarial_probes.log`）
+- **完成本步（重新标 `M-01` `待审`）应绿**：
   - `node docs/axiom-schema-migration/reference/check_q07_gates.mjs .`
   - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 1 --pkg src/migration`
   - `bash scripts/ci.sh`
   - `moon info ./src && moon info --target js ./src`（无跨后端 `.mbti` 漂移）
-- **不得退化（既有基线与 Step 1.1 成果）**：
-  - `Q07-C1-M1`、`Q07-C1-A1`（含 `DEF-C1-01`/`DEF-C1-02` 全部回归断言）、`src/runtime` `15/15` 双后端测试、全量既有 `238/238` 测试及 `bash scripts/ci.sh`
+- **不得退化**：
+  - `Q07-C1-M1`、`Q07-C1-A1`（含 `DEF-C1-01`/`DEF-C1-02` 回归）、`Q07-C1-D1`、`Q07-C1-D2` 既有全部断言、`src/runtime` `15/15`、全量 `244/244` 测试及 `bash scripts/ci.sh`
 
 ## 工作者提案
 
-- **本步做了什么（`M-01 Step 1.2`）**：
-  - 在 `src/migration/` 新增并格式化导出两阶段迁移规划、兼容性分类与审批强校验完整实现（未改动 `src/runtime/` 或任何越界目录）：
-    - `src/migration/diff.mbt`：实现 `MigrationSchemaPlan` / `plan_migration_schema`（增量 DDL、SQLite & PG 实时目录托管约束对账 `Added`/`Removed`/`Changed`、存量事实属性默认值回填计划）、`get_storage_blocking_changes`（表变更、`InlineForeignKey <-> JoinTable` 物理布局迁移、事实/计算属性类型与 `collection` 变更、自定义 `PropertyType` 方言列类型变更、非空事实表删除）、`classify_migration_compatibility`（复复用 `find_model_superset_violations` 实现 provisional 与 post-approval 单跳只读兼容分类）、`get_state_graph_change` / `requires_state_graph_mapping`、`MigrationDiff` 与纯 MoonBit SHA-256 `compute_migration_diff_hash`、基于依赖拓扑的 `build_provisional_rebuild_plan`、以及带实时库对账的 `MigrationEngine::generate_migration_diff`（覆盖 `empty-fact-record-removal`、`scoped-sequence-seed`/`no-seed`、`computation-takeover` 全三类作用域、`state-graph-mapping`、`constraint-removal` 实时指纹、`event-rebuild-handler`、`async-completion-handler` 与现有宿主 `_isDeleted_` `destructive-scope`）；
-    - `src/migration/diff_validation.mbt`：实现 `approve_migration_diff`、`validate_approved_diff_pure` 与 `MigrationEngine::validate_approved_diff`（干跑预演 + 全维度强校验：拒缺审/未批状态/过期 `from_model_hash`/目标漂移 `to_model_hash`/篡改 `diff_hash`/篡改 `changes` 并重算哈希/重复决策/未知计算/缺失决策/约束实时指纹漂移/`StateMachine` 映射缺键·多余键·非法目标·与 `Unchanged` 矛盾/接管与空表与无种子实时行数漂移/缺失事件或异步处理器，并精确抛出 `MigrationBaseline`、`InvalidApprovedDiff`、`PhysicalLayoutChange`、`UnrebuildableComputation`、`AsyncMigrationComputation`、`DestructiveComputedOutput`）；
-    - `src/migration/diff_contract_test.mbt` & `src/migration/moon.pkg`（仅测试引入 `fluxionlab/axiom/computations`）：建成 `[Q07-C1-D1]` 与 `[Q07-C1-D2]` 端到端双库（SQLite + 真实 PostgreSQL `127.0.0.1:55439`）双后端（`native` + `js`）契约测试套件，覆盖全部要求项与负向拒绝矩阵；
-    - 更新并校对 `src/migration/pkg.generated.mbti`（`moon info` 与 `moon info --target js` 零分歧）。
-  - 代码检查点提交：`95aeae2d2dee1db588d7a3d2c64a50781889ade6`（已推送至 `origin axiom-schema-migration`）；已在设计文档将 `M-01` 标为 `待审`（未标 `已完成`，交由独立验收者在干净克隆上复验判定并退休 `R-04`）。
-- **实际投入**：活动墙钟约 `21 分钟`（在预计 `20–28 分钟` 内）。
+- **本步做了什么（`M-01 Step 1.2` / Cycle 4 续用第 1 次：一次闭合 `DEF-C3-01`、`DEF-C3-02`、`DEF-C3-03`）**：
+  - **`DEF-C3-01`（`src/migration/diff_validation.mbt`）**：在 `build_approved_rebuild_plan` 中显式校验全部 `ComputationDecisionKind::Unrebuildable` 决策——除 `ScopedSequence` 且已同时配齐 `ScopedSequenceSeed` 或 `ScopedSequenceNoSeed` 的合法特例外，任何新增或既有计算标记 `Unrebuildable`（覆盖 `Count`/`Summation`/`Transform`/`StateMachine`/`Async` 等）均立即在 `validate_approved_diff` 与 `validate_approved_diff_pure` 抛出 `MigrationError::UnrebuildableComputation`，杜绝静默放行与门禁绕过。
+  - **`DEF-C3-02`（`src/migration/diff.mbt`）**：
+    - 以 `extract_view_dep_edges` 统一覆盖全部 4 类视图边（`FilteredEntity.base_entity`、`FilteredRelation.base_relation`、`MergedEntity.input_entities`、`MergedRelation.input_relations`）并在 `build_affected_rebuild_plan_from_seeds` 纳入新增/变更的 `MergedEntity`/`MergedRelation` 脏节点种子，支持多级级联传播；
+    - 升级 `extract_computation_dep_records(manifest, comp)`，通过 `resolve_relation_endpoint_deps` 与 `collect_entity_view_ancestors` 解析全部 6 类属性级聚合（`Count`/`Summation`/`WeightedSummation`/`Average`/`Every`/`Any`）的 `property_name` 关系端点（源侧、目标侧与对称关系，覆盖普通/`FilteredRelation`/`MergedRelation`）、`PropertyDep` 与 `attribute_query` 关联路径，使受影响下游计算及其 `Async`/事件/`_isDeleted_` 需求准确进入 `generate_migration_diff`、`validate_approved_diff` 与 `DryRunPlan.rebuild_plan`。
+  - **`DEF-C3-03`（`src/migration/diff.mbt` & `src/migration/diff_validation.mbt`）**：
+    - 抽出单一权威实时行 ID 读取函数 `query_live_record_ids`（对 `InlineForeignKey` 关系自动按非空外键列过滤，供接管范围、临时 diff 富化与批准校验三处共用，消除多副本漂移）；
+    - `MigrationEngine::validate_approved_diff` 为所有作用于 `v1` 既有宿主的 `_isDeleted_` 计算读取实时存量 ID 映射 `live_destructive_ids` 并传入 `validate_approved_diff_pure` / `effective_requirements_for_approved_plan`，彻底移除硬编码 `ids=[]`，确保无论是临时计划内、操作者手动 `Changed` 强制重建还是经下游传播新晋进入 `rebuild_output=true` 的既有宿主 `_isDeleted_` 均严格按实时存量 ID 双向对账（真实 ID 通过；虚假空集/漏 ID/多 ID 均抛 `MigrationError::DestructiveComputedOutput` 并携带精确 `unexpected_ids`/`missing_ids`）。
+  - **双库双后端回归与坏真值自查（`src/migration/diff_contract_test.mbt`）**：在 `[Q07-C1-D1]` 补齐上述 3 项（含 `Count`/`StateMachine`/`Async` 的 `Unrebuildable` 阻断、`FilteredRelation` 源侧/目标侧属性聚合与关联 `_isDeleted_`、`MergedEntity`→`FilteredEntity`→`Count`/`Async` 与 `MergedRelation`→属性 `Count` 多级传播、手动强制重建既有宿主 `_isDeleted_` 的空集/部分/多 ID/精确 ID 对账及 `InlineForeignKey` 非空外键过滤）在 SQLite 与真实 PG（`127.0.0.1:55439`）及 `native`/`js` 双后端的全量正负向回归；4 组针对新增守卫的双后端坏真值自查均以 `exit=2` 变红、还原后 4/4 全绿。
+  - 代码检查点提交：`16ebd2f3f3a28d621a048498349817cd9af9b42b`（已推送至 `origin axiom-schema-migration`）；已在设计文档重新将 `M-01` 标为 `待审`（未标 `已完成`，交由 Cycle 4 独立验收者在干净克隆上复验判定并退休 `R-04`）。
+- **实际投入**：活动墙钟约 `9 分钟`（命中预计 `8–12 分钟`）。
 - **对照预期的完成情况**：
-  1. `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 1 --pkg src/migration` 退出码 `0`：`Q07-C1-M1`/`A1`/`D1`/`D2` `4/4` 在 `native`（`4/4`, `859.49 ms`）与 `js`（`4/4`, `711.09 ms`）双后端及 SQLite + 真实 PG 全通，`failedCount = 0`, `unknownCount = 0`, `gatesExit = 0`（`evidence/cycle-3/check_q07_contracts_c1.log`）；
-  2. `node docs/axiom-schema-migration/reference/check_q07_gates.mjs .` 退出码 `0`：`12/12` 通过、`0` 失败、`0` 未知、`runtimeMbtiCompat.removedCount = 0`、`writeBoundary.violations = []`、`pgIsolation.orphanDbsForWorktree = []`、`totalAxiomTestDbs = 0`（`evidence/cycle-3/check_q07_gates.log`）；
-  3. 完整 `bash scripts/ci.sh` 退出码 `0`：`moon fmt --check`、`moon info` + `moon info --target js` 零漂移、`moon check --deny-warn` 双目标零警告、`wasm-gc 10/10`、`native 244/244`、`js 244/244` 全绿零回归（`evidence/cycle-3/full_ci.log`）；
-  4. 3 组双后端坏真值自查（`BT-01` 禁用过期 `from_model_hash` 守卫、`BT-02` 移除 `constraint_removal_fingerprint_key` 实时定义指纹、`BT-03` 禁用 `StateGraphMapping` 缺键守卫）在 `native` 与 `js` 均精准以 `exit=2` 变红，还原后 4/4 全绿（`evidence/cycle-3/bad_truth_step1_2_self_check.log`）。其中首轮自查主动暴露并补强了过期哈希用例未重算 `diff_hash` 的掩盖风险。
-- **进度量的本步值及来源**：`q07-contract-cells-passing(up) = 4`（由 `check_q07_contracts.mjs . --contract 1 --pkg src/migration` 实测，待独立验收者干净克隆复跑确认 `2 -> 4`）。
-- **下一步提案及理由**：待独立验收者复验通过并确认 `M-01` `已完成`、退休 `R-04` 后，按圈计划推进至 **`M-02 Step 2.1`**（双方言结构 DDL 与托管约束目录对账 `Q07-C2-E1` + 默认值回填、过滤视图差分、拓扑重算、计算接管、`ScopedSequence` 种子与异步旧纪元任务作废 `Q07-C2-E2`，目标 `progress: 4 -> 6`）。
-- **复评或换量提案**：无（当前进度量 `q07-contract-cells-passing(up)` 与 `M-02` 剩余工作一致，无方案被证伪或估算失准）。
-- **向主 agent 提过的问题及得到的回答**：无（本步未遇到设计/规则未覆盖的决策歧义）。
+  1. `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 1 --pkg src/migration` 退出码 `0`：`Q07-C1-M1`/`A1`/`D1`/`D2` `4/4` 在 `native`（`4/4`, `1028.46 ms`）与 `js`（`4/4`, `839.75 ms`）双后端及 SQLite + 真实 PG 全通、`failedCount = 0`、`unknownCount = 0`、`gatesExit = 0`（`evidence/cycle-4/check_q07_contracts_c1.log`）；
+  2. `node docs/axiom-schema-migration/reference/check_q07_gates.mjs .` 退出码 `0`：`12/12` 通过、`0` 失败、`0` 未知、`runtimeMbtiCompat.removedCount = 0`、`writeBoundary.violations = []`、`pgIsolation.orphanDbsForWorktree = []`、`totalAxiomTestDbs = 0`（`evidence/cycle-4/check_q07_gates.log`）；
+  3. 完整 `bash scripts/ci.sh` 退出码 `0`：`moon fmt --check`、`moon info` + `moon info --target js` 零漂移、`moon check --deny-warn` 双目标零警告、`wasm-gc 10/10`、`native 244/244`、`js 244/244` 全绿零回归（`evidence/cycle-4/full_ci.log`）；
+  4. 4 组双后端坏真值自查（`BT-C3-01` 禁用 `Unrebuildable` 守卫、`BT-C3-02a` 禁用 `resolve_relation_endpoint_deps`、`BT-C3-02b` 禁用 `MergedEntity`/`MergedRelation` 视图边、`BT-C3-03` 恢复新晋 `_isDeleted_` 硬编码 `ids=[]`）在 `native` 与 `js` 均精准以 `exit=2` 变红、还原后全绿（`evidence/cycle-4/bad_truth_def_c3_self_check.log`）。
+- **进度量的本步值及来源**：`q07-contract-cells-passing(up) = 4`（由 `check_q07_contracts.mjs . --contract 1 --pkg src/migration` 实测，与 Cycle 3 实测 `4/4` 一致并已闭合全部 3 项阻塞缺陷）。
+- **下一步提案及理由**：待 Cycle 4 独立验收者在干净克隆复验 `DEF-C3-01`/`02`/`03` 闭合、`M-01` `已完成` 并退休 `R-04` 后，按圈计划推进至 **`M-02 Step 2.1`**（双方言结构 DDL 与托管约束目录对账 `Q07-C2-E1` + 默认值回填、过滤视图差分、拓扑重算、计算接管、`ScopedSequence` 种子与异步旧纪元任务作废 `Q07-C2-E2`，目标 `progress: 4 -> 6`）。
+- **复评或换量提案**：无。
+- **向主 agent 提过的问题及得到的回答**：无。
