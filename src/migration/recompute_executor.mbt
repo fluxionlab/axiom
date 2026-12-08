@@ -1429,6 +1429,341 @@ pub(all) struct RecomputeExecutionOutcome {
 }
 
 ///|
+fn json_mentions_property_field(json : Json, prop_name : String) -> Bool {
+  match json {
+    Json::Object(obj) => {
+      match obj.get("field") {
+        Some(Json::String(f)) if f == prop_name => return true
+        _ => ()
+      }
+      match obj.get("property") {
+        Some(Json::String(f)) if f == prop_name => return true
+        _ => ()
+      }
+      let mut found = false
+      obj.each(fn(_k, v) {
+        if !found && json_mentions_property_field(v, prop_name) {
+          found = true
+        }
+      })
+      found
+    }
+    Json::Array(arr) => {
+      for v in arr {
+        if json_mentions_property_field(v, prop_name) {
+          return true
+        }
+      }
+      false
+    }
+    _ => false
+  }
+}
+
+///|
+/// Returns true if `comp`'s manifest spec explicitly references property `prop_name`
+/// on `entity_name` (via `attribute_query`, `property_name`, `PropertyDep`, or `args`).
+fn comp_spec_references_property(
+  comp : ComputationManifest,
+  entity_name : String,
+  prop_name : String,
+) -> Bool {
+  if prop_name.length() == 0 {
+    return false
+  }
+  let qualified = entity_name + "." + prop_name
+  match comp.spec_json {
+    Json::Object(spec_obj) => {
+      match spec_obj.get("data_deps") {
+        Some(Json::Object(dd)) => {
+          match dd.get("property_name") {
+            Some(Json::String(p)) if p == prop_name => return true
+            _ => ()
+          }
+          match dd.get("attribute_query") {
+            Some(Json::Array(arr)) =>
+              for item in arr {
+                match item {
+                  Json::String(path_str) => {
+                    let parts = path_str.split(".").collect()
+                    if parts.length() > 0 && parts[0].to_owned() == prop_name {
+                      return true
+                    }
+                  }
+                  _ => ()
+                }
+              }
+            _ => ()
+          }
+          match dd.get("data_deps") {
+            Some(Json::Array(arr)) =>
+              for item in arr {
+                match item {
+                  Json::Object(dep_obj) =>
+                    match dep_obj.get("dep") {
+                      Some(Json::Object(kind_obj)) =>
+                        match kind_obj.get("tag") {
+                          Some(Json::String("PropertyDep")) =>
+                            match kind_obj.get("property_path") {
+                              Some(Json::String(pp)) if pp == prop_name ||
+                                pp == qualified => return true
+                              _ => ()
+                            }
+                          _ => ()
+                        }
+                      _ => ()
+                    }
+                  _ => ()
+                }
+              }
+            _ => ()
+          }
+        }
+        _ => ()
+      }
+      match spec_obj.get("args") {
+        Some(Json::Object(args_obj)) => {
+          match args_obj.get("value_field") {
+            Some(Json::String(vf)) if vf == prop_name => return true
+            _ => ()
+          }
+          match args_obj.get("weight_field") {
+            Some(Json::String(wf)) if wf == prop_name => return true
+            _ => ()
+          }
+          match args_obj.get("match_exp") {
+            Some(me) if json_mentions_property_field(me, prop_name) =>
+              return true
+            _ => ()
+          }
+        }
+        _ => ()
+      }
+      false
+    }
+    _ => false
+  }
+}
+
+///|
+/// Full-graph topological ordering over `rebuild_plan` unifying (`DEF-C7-01`, `DEF-C7-02`):
+/// 1. All direct and transitive runtime `ComputationSourceMap` dependency edges;
+/// 2. All deletion/reliance cascade sources (`Entity` derived/takeover & `_isDeleted_` hard
+///    deletion) across single/multi-hop `is_target_reliance` relations;
+/// 3. Arbitrarily nested `Filtered*` / `Merged*` view descendants;
+/// 4. `StateMachine` (`Property` entity/relation & `Global`) `StateGraphMapping` output
+///    updates feeding downstream views, aggregations, `Transform`, and `_isDeleted_`;
+/// 5. Arbitrary-depth transitive downstream chains regardless of declaration order or
+///    original `topo_rank`.
+fn sort_rebuild_plan_topologically(
+  rebuild_plan : Array[ComputationRebuildItem],
+  next_manifest : MigrationManifest,
+  comp_by_id : Map[String, ComputationManifest],
+  handle_by_ctx : Map[String, &@runtime.ComputationHandle],
+  handle_by_id : Map[String, &@runtime.ComputationHandle],
+  source_map : @runtime.ComputationSourceMap,
+  rank_by_ctx : Map[String, Int32],
+) -> Array[ComputationRebuildItem] {
+  let n = rebuild_plan.length()
+  if n <= 1 {
+    return rebuild_plan.copy()
+  }
+
+  let view_edges = extract_view_dep_edges(next_manifest)
+  let orig_rank : Array[Int32] = []
+  let sm_node : Array[Int32?] = []
+  let comp_opt : Array[ComputationManifest?] = []
+  let reach_arr : Array[Map[String, Bool]] = []
+  let deps_arr : Array[Array[String]] = []
+  let sm_reaches_arr : Array[Map[Int32, Bool]] = []
+
+  for item in rebuild_plan {
+    orig_rank.push(rank_by_ctx.get(item.data_context).unwrap_or(1000000))
+    let h_opt : (&@runtime.ComputationHandle)? = match
+      handle_by_ctx.get(item.data_context) {
+      Some(h) => Some(h)
+      None => handle_by_id.get(item.computation_id)
+    }
+    let node_idx : Int32? = match h_opt {
+      Some(h) => source_map.node_index.get(h.id())
+      None => None
+    }
+    sm_node.push(node_idx)
+
+    let reachable : Map[Int32, Bool] = Map([])
+    match node_idx {
+      Some(start_idx) => {
+        let q : Array[Int32] = [start_idx]
+        let mut qi = 0
+        while qi < q.length() {
+          let cur = q[qi]
+          qi = qi + 1
+          let ci = cur.to_int()
+          if ci >= 0 && ci < source_map.edges.length() {
+            for nxt in source_map.edges[ci] {
+              if !reachable.contains(nxt) {
+                reachable.set(nxt, true)
+                q.push(nxt)
+              }
+            }
+          }
+        }
+      }
+      None => ()
+    }
+    sm_reaches_arr.push(reachable)
+
+    match comp_by_id.get(item.computation_id) {
+      Some(c) => {
+        comp_opt.push(Some(c))
+        reach_arr.push(
+          collect_computation_output_reach(next_manifest, c, view_edges),
+        )
+        deps_arr.push(extract_computation_dep_records(next_manifest, c))
+      }
+      None => {
+        comp_opt.push(None)
+        reach_arr.push(Map([]))
+        deps_arr.push([])
+      }
+    }
+  }
+
+  let sm_reaches = fn(i : Int, j : Int) -> Bool {
+    match sm_node[j] {
+      Some(nj) => sm_reaches_arr[i].contains(nj)
+      None => false
+    }
+  }
+
+  let adj : Array[Array[Int]] = []
+  let in_deg : Array[Int] = []
+  for _i in 0..<n {
+    adj.push([])
+    in_deg.push(0)
+  }
+
+  for i in 0..<n {
+    for j in 0..<n {
+      if i == j {
+        continue
+      }
+      let mut has_edge = false
+      if sm_reaches(i, j) {
+        has_edge = true
+      } else if !sm_reaches(j, i) {
+        match (comp_opt[i], comp_opt[j]) {
+          (Some(ca), Some(cb)) =>
+            if ca.target_kind == "property" &&
+              cb.target_kind == "property" &&
+              ca.target_record == cb.target_record {
+              let same_rec_key = "record:" + ca.target_record
+              for d in deps_arr[j] {
+                if d != same_rec_key && reach_arr[i].contains(d) {
+                  has_edge = true
+                  break
+                }
+              }
+              if !has_edge &&
+                deps_arr[j].contains(same_rec_key) &&
+                !deps_arr[i].contains(same_rec_key) {
+                has_edge = true
+              }
+              if !has_edge {
+                match ca.target_property {
+                  Some(p) =>
+                    if comp_spec_references_property(cb, ca.target_record, p) {
+                      has_edge = true
+                    }
+                  None => ()
+                }
+              }
+            } else if (
+                ca.target_kind == "entity" ||
+                ca.target_kind == "relation" ||
+                (
+                  ca.target_kind == "property" &&
+                  ca.target_property == Some(@core.hard_deletion_property_name) &&
+                  ca.target_record != cb.target_record
+                )
+              ) &&
+              cb.target_kind == "property" &&
+              reach_arr[i].contains("record:" + cb.target_record) {
+              has_edge = true
+            } else {
+              for d in deps_arr[j] {
+                if reach_arr[i].contains(d) {
+                  has_edge = true
+                  break
+                }
+              }
+            }
+          _ => ()
+        }
+      }
+      if has_edge {
+        adj[i].push(j)
+        in_deg[j] = in_deg[j] + 1
+      }
+    }
+  }
+
+  // Deterministic Kahn's topological sort breaking ties by (orig_rank, data_context).
+  let placed : Array[Bool] = []
+  for _i in 0..<n {
+    placed.push(false)
+  }
+  let out : Array[ComputationRebuildItem] = []
+  while out.length() < n {
+    let mut best = -1
+    for u in 0..<n {
+      if placed[u] || in_deg[u] != 0 {
+        continue
+      }
+      if best == -1 {
+        best = u
+      } else if orig_rank[u] < orig_rank[best] ||
+        (
+          orig_rank[u] == orig_rank[best] &&
+          rebuild_plan[u].data_context.compare(rebuild_plan[best].data_context) <
+          0
+        ) {
+        best = u
+      }
+    }
+    // Defensive fallback if an explicit cycle exists in user declarations
+    if best == -1 {
+      for u in 0..<n {
+        if placed[u] {
+          continue
+        }
+        if best == -1 {
+          best = u
+        } else if orig_rank[u] < orig_rank[best] ||
+          (
+            orig_rank[u] == orig_rank[best] &&
+            rebuild_plan[u].data_context.compare(
+              rebuild_plan[best].data_context,
+            ) <
+            0
+          ) {
+          best = u
+        }
+      }
+    }
+    if best == -1 {
+      break
+    }
+    placed[best] = true
+    out.push(rebuild_plan[best])
+    for v in adj[best] {
+      in_deg[v] = in_deg[v] - 1
+    }
+  }
+  out
+}
+
+///|
 /// Executes affected computations in topological order (`ComputationSourceMap::topo_rank`)
 /// inside `tx` (`REQ-05`, `D-06`), enforcing:
 /// - `rebuild_output == false` (`Unchanged`/`StateOnly`) never recomputes outputs;
@@ -1516,78 +1851,19 @@ pub async fn run_migration_recomputations_in_tx(
     }
   }
 
-  // Boost ranks along `is_target_reliance` cascade edges from Entity computations so
-  // downstream consumers of reliance-cascaded children run strictly after the parent Entity.
-  let mut rank_changed = true
-  let mut rank_iters = 0
-  while rank_changed && rank_iters < 32 {
-    rank_changed = false
-    rank_iters = rank_iters + 1
-    for item_a in rebuild_plan {
-      match comp_by_id.get(item_a.computation_id) {
-        Some(ca) if ca.target_kind == "entity" => {
-          let ra = rank_by_ctx.get(item_a.data_context).unwrap_or(0)
-          // BFS reliance descendants of ca.target_record
-          let desc : Map[String, Bool] = Map([])
-          let q : Array[String] = [ca.target_record]
-          let mut qi = 0
-          while qi < q.length() {
-            let cur = q[qi]
-            qi = qi + 1
-            for rel in next_manifest.relations {
-              if rel.is_target_reliance && rel.source == cur {
-                desc.set("record:" + rel.target, true)
-                desc.set("record:" + rel.name, true)
-                if !q.contains(rel.target) {
-                  q.push(rel.target)
-                }
-              }
-            }
-          }
-          if desc.length() > 0 {
-            for item_b in rebuild_plan {
-              if item_b.data_context == item_a.data_context {
-                continue
-              }
-              match comp_by_id.get(item_b.computation_id) {
-                Some(cb) => {
-                  let deps = extract_computation_dep_records(next_manifest, cb)
-                  let mut hits = false
-                  for d in deps {
-                    if desc.contains(d) {
-                      hits = true
-                      break
-                    }
-                  }
-                  if hits {
-                    let rb = rank_by_ctx.get(item_b.data_context).unwrap_or(0)
-                    if rb <= ra {
-                      rank_by_ctx.set(item_b.data_context, ra + 1)
-                      rank_changed = true
-                    }
-                  }
-                }
-                None => ()
-              }
-            }
-          }
-        }
-        _ => ()
-      }
-    }
-  }
-
-  // Sort rebuild_plan strictly by ComputationSourceMap topological rank (plus reliance boosts)
-  let sorted_plan = rebuild_plan.copy()
-  sorted_plan.sort_by(fn(a, b) {
-    let ra = rank_by_ctx.get(a.data_context).unwrap_or(1000000)
-    let rb = rank_by_ctx.get(b.data_context).unwrap_or(1000000)
-    if ra != rb {
-      ra.compare(rb)
-    } else {
-      a.data_context.compare(b.data_context)
-    }
-  })
+  // Full-graph topological ordering covering ComputationSourceMap edges, all deletion/reliance
+  // sources (Entity derived/takeover & `_isDeleted_`), multi-hop `is_target_reliance`,
+  // arbitrarily nested `Filtered*`/`Merged*` view descendants, `StateMachine` remapping outputs,
+  // and arbitrary-depth transitive downstream dependencies (`DEF-C7-01`, `DEF-C7-02`).
+  let sorted_plan = sort_rebuild_plan_topologically(
+    rebuild_plan,
+    next_manifest,
+    comp_by_id,
+    handle_by_ctx,
+    handle_by_id,
+    source_map,
+    rank_by_ctx,
+  )
 
   // Ensure EntityIdentity unique indexes exist before recomputation so ON CONFLICT works
   // when Transform/computed writes insert into entities whose Entity.identity was added or

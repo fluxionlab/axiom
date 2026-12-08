@@ -42,13 +42,16 @@ fn build_approved_rebuild_plan(
 ) -> Array[ComputationRebuildItem] raise MigrationError {
   let seed_output : Map[String, Bool] = Map([])
   let seed_state_only : Map[String, Bool] = Map([])
+  let seed_state_remap : Map[String, Bool] = Map([])
   let prev_comp_ids : Map[String, Bool] = Map([])
   for c in previous_manifest.computations {
     prev_comp_ids.set(c.id, true)
   }
   let next_comp_by_id : Map[String, ComputationManifest] = Map([])
+  let next_comp_by_ctx : Map[String, ComputationManifest] = Map([])
   for c in next_manifest.computations {
     next_comp_by_id.set(c.id, c)
+    next_comp_by_ctx.set(c.data_context, c)
   }
 
   let has_scoped_seq_approval = fn(comp_id : String) -> Bool {
@@ -92,6 +95,11 @@ fn build_approved_rebuild_plan(
               // Unknown computation IDs are rejected with InvalidApprovedDiff in the decision loop
               None => ()
             }
+        }
+      MigrationDecision::StateGraphMapping(data_context~, ..) =>
+        match next_comp_by_ctx.get(data_context) {
+          Some(c) => seed_state_remap.set(c.id, true)
+          None => ()
         }
       _ => ()
     }
@@ -137,7 +145,11 @@ fn build_approved_rebuild_plan(
   }
 
   build_affected_rebuild_plan_from_seeds(
-    previous_manifest, next_manifest, seed_output, seed_state_only,
+    previous_manifest,
+    next_manifest,
+    seed_output,
+    seed_state_only,
+    seed_state_remap_ids=seed_state_remap,
   )
 }
 

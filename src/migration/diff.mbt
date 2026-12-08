@@ -3253,6 +3253,9 @@ fn extract_computation_dep_records(
                     let parts = path_str.split(".").collect()
                     if parts.length() > 0 {
                       let seg = parts[0].to_owned()
+                      if base_rec.length() > 0 && seg.length() > 0 {
+                        add("prop:" + base_rec + "." + seg)
+                      }
                       resolve_relation_endpoint_deps(
                         manifest, base_rec, seg, add,
                       )
@@ -3293,6 +3296,9 @@ fn extract_computation_dep_records(
                                   let seg = parts[0].to_owned()
                                   add("record:" + seg)
                                   if comp.target_kind == "property" {
+                                    add(
+                                      "prop:" + comp.target_record + "." + seg,
+                                    )
                                     resolve_relation_endpoint_deps(
                                       manifest,
                                       comp.target_record,
@@ -3386,11 +3392,79 @@ fn extract_view_dep_edges(
 }
 
 ///|
+/// Computes the complete set of logical nodes (`record:*`, `prop:*`, `dict:*`)
+/// reachable from executing `comp`, including multi-hop `is_target_reliance`
+/// cascade targets/relations (for `Entity` computations and `_isDeleted_` properties)
+/// and arbitrarily nested `Filtered*` / `Merged*` view descendants (`DEF-C7-01`).
+fn collect_computation_output_reach(
+  manifest : MigrationManifest,
+  comp : ComputationManifest,
+  view_edges : Array[(String, String)],
+) -> Map[String, Bool] {
+  let reach : Map[String, Bool] = Map([])
+  let deleting_records : Map[String, Bool] = Map([])
+  match comp.target_kind {
+    "global" => reach.set("dict:" + comp.target_record, true)
+    "entity" => {
+      reach.set("record:" + comp.target_record, true)
+      deleting_records.set(comp.target_record, true)
+    }
+    "relation" => reach.set("record:" + comp.target_record, true)
+    "property" => {
+      reach.set("record:" + comp.target_record, true)
+      match comp.target_property {
+        Some(p) => {
+          reach.set("prop:" + comp.target_record + "." + p, true)
+          if p == @core.hard_deletion_property_name {
+            deleting_records.set(comp.target_record, true)
+          }
+        }
+        None => ()
+      }
+    }
+    _ => ()
+  }
+  let mut progress = true
+  while progress {
+    progress = false
+    for rel in manifest.relations {
+      if rel.is_target_reliance && deleting_records.contains(rel.source) {
+        if !reach.contains("record:" + rel.target) {
+          reach.set("record:" + rel.target, true)
+          progress = true
+        }
+        if !reach.contains("record:" + rel.name) {
+          reach.set("record:" + rel.name, true)
+          progress = true
+        }
+        if !deleting_records.contains(rel.target) {
+          deleting_records.set(rel.target, true)
+          progress = true
+        }
+      }
+    }
+    for pair in view_edges {
+      let (view_name, source_name) = pair
+      if reach.contains("record:" + source_name) &&
+        !reach.contains("record:" + view_name) {
+        reach.set("record:" + view_name, true)
+        if deleting_records.contains(source_name) {
+          deleting_records.set(view_name, true)
+        }
+        progress = true
+      }
+    }
+  }
+  reach
+}
+
+///|
 fn build_affected_rebuild_plan_from_seeds(
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   seed_output_ids : Map[String, Bool],
   seed_state_only_ids : Map[String, Bool],
+  seed_state_remap_ids~ : Map[String, Bool] = Map([]),
 ) -> Array[ComputationRebuildItem] {
   let dirty_nodes : Map[String, Bool] = Map([])
 
@@ -3449,12 +3523,17 @@ fn build_affected_rebuild_plan_from_seeds(
   let is_seed_map : Map[String, Bool] = Map([])
   let deleting_records : Map[String, Bool] = Map([])
 
-  let mark_comp_output_dirty = fn(c : ComputationManifest) -> Unit {
+  let mark_comp_output_dirty = fn(
+    c : ComputationManifest,
+    include_deleting : Bool,
+  ) -> Unit {
     match c.target_kind {
       "global" => dirty_nodes.set("dict:" + c.target_record, true)
       "entity" => {
         dirty_nodes.set("record:" + c.target_record, true)
-        deleting_records.set(c.target_record, true)
+        if include_deleting {
+          deleting_records.set(c.target_record, true)
+        }
       }
       "relation" => dirty_nodes.set("record:" + c.target_record, true)
       "property" => {
@@ -3462,7 +3541,7 @@ fn build_affected_rebuild_plan_from_seeds(
         match c.target_property {
           Some(p) => {
             dirty_nodes.set("prop:" + c.target_record + "." + p, true)
-            if p == @core.hard_deletion_property_name {
+            if include_deleting && p == @core.hard_deletion_property_name {
               deleting_records.set(c.target_record, true)
             }
           }
@@ -3478,10 +3557,18 @@ fn build_affected_rebuild_plan_from_seeds(
       output_rebuild.set(c.id, true)
       state_rebuild.set(c.id, true)
       is_seed_map.set(c.id, true)
-      mark_comp_output_dirty(c)
+      mark_comp_output_dirty(c, true)
     } else if seed_state_only_ids.contains(c.id) {
       state_rebuild.set(c.id, true)
       is_seed_map.set(c.id, true)
+      // DEF-C7-02: StateOnly + StateGraphMapping aligns persisted state AND property/global
+      // output columns/dictionaries without invoking EventRebuildHandler (`rebuild_output=false`),
+      // so downstream views and data computations MUST observe its output as dirty!
+      // Pure StateOnly (without StateGraphMapping) leaves outputs untouched and does not dirty downstream.
+      if seed_state_remap_ids.contains(c.id) &&
+        (c.target_kind == "property" || c.target_kind == "global") {
+        mark_comp_output_dirty(c, false)
+      }
     }
   }
 
@@ -3513,11 +3600,20 @@ fn build_affected_rebuild_plan_from_seeds(
       if dirty_nodes.contains("record:" + source_name) &&
         !dirty_nodes.contains("record:" + view_name) {
         dirty_nodes.set("record:" + view_name, true)
+        if deleting_records.contains(source_name) {
+          deleting_records.set(view_name, true)
+        }
         progress = true
       }
     }
     for c in next_manifest.computations {
       if output_rebuild.contains(c.id) {
+        continue
+      }
+      // Keep a StateOnly+StateGraphMapping StateMachine at rebuild_output=false (never self-promote)
+      if seed_state_remap_ids.contains(c.id) &&
+        seed_state_only_ids.contains(c.id) &&
+        !seed_output_ids.contains(c.id) {
         continue
       }
       let deps = extract_computation_dep_records(next_manifest, c)
@@ -3531,7 +3627,7 @@ fn build_affected_rebuild_plan_from_seeds(
       if affected {
         output_rebuild.set(c.id, true)
         state_rebuild.set(c.id, true)
-        mark_comp_output_dirty(c)
+        mark_comp_output_dirty(c, true)
         progress = true
       }
     }
@@ -3560,10 +3656,20 @@ fn build_provisional_rebuild_plan(
 ) -> Array[ComputationRebuildItem] {
   let seed_output : Map[String, Bool] = Map([])
   let seed_state_only : Map[String, Bool] = Map([])
+  let seed_state_remap : Map[String, Bool] = Map([])
   for ch in changes {
     match ch {
-      MigrationChange::Computation(id~, change_type~, recommendation~, ..) =>
+      MigrationChange::Computation(
+        id~,
+        change_type~,
+        detected~,
+        recommendation~,
+        ..,
+      ) =>
         if recommendation != ComputationRecommendation::Ignore {
+          if detected.state_graph_changed {
+            seed_state_remap.set(id, true)
+          }
           match change_type {
             ComputationChangeType::StateOnly => seed_state_only.set(id, true)
             ComputationChangeType::Added
@@ -3577,7 +3683,11 @@ fn build_provisional_rebuild_plan(
     }
   }
   build_affected_rebuild_plan_from_seeds(
-    previous_manifest, next_manifest, seed_output, seed_state_only,
+    previous_manifest,
+    next_manifest,
+    seed_output,
+    seed_state_only,
+    seed_state_remap_ids=seed_state_remap,
   )
 }
 

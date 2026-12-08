@@ -1284,6 +1284,902 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     Some(@driver.SqlValue::Text("archived")),
   )
   @driver.DatabaseDriver::close(twin_drv)
+
+  // Cycle 8 regression suite for DEF-C7-02
+  run_c2_e3_def_c7_02_regressions(driver)
+}
+
+///|
+async fn run_c2_e3_def_c7_02_regressions(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let clock = @runtime.ManualClock::new(initial_ms=1700000200000L)
+  let engine = @migration.MigrationEngine::new()
+
+  // =========================================================================
+  // DEF-C7-02(a): Property StateMachine `StateOnly + StateGraphMapping` (NO EventRebuildHandler)
+  //   -> unchanged FilteredEntity(PendingTask) -> Count(PendingTask) + downstream Transform(TaskCard)
+  //   -> post-migration transition converges Count to 0 (never -1!) + twin equivalence.
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let build_task_schema = fn(
+    states : Array[String],
+    initial_state : String,
+    transfers : Array[(String, String, String)],
+  ) -> @core.Schema raise {
+    let nodes = states.map(fn(s) { @core.StateNodeSpec::new(s) })
+    let trs = transfers.map(fn(t) {
+      @core.StateTransferSpec::new(
+        current=t.0,
+        next=t.1,
+        trigger_record="TaskSignal",
+        trigger_mutation=@core.MutationEventKind::Create,
+        trigger_match=Some(
+          @core.BoolExp::atom("action", @core.MatchOp::Eq(Json::string(t.2))),
+        ),
+        target_id_path="record.task_id",
+      )
+    })
+    let task_ent = @core.Entity::new("Task", properties=[
+      @core.Property::string("title"),
+      @core.Property::string(
+        "status",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::StateMachine(
+            @core.StateMachineSpec::new(
+              states=nodes,
+              transfers=trs,
+              initial_state~,
+            ),
+          ),
+        ),
+      ),
+    ])
+    let task_sig = @core.Entity::new("TaskSignal", properties=[
+      @core.Property::string("task_id"),
+      @core.Property::string("action"),
+    ])
+    let pending_task = @core.Entity::filtered(
+      "PendingTask",
+      base_entity="Task",
+      match_exp=@core.BoolExp::atom(
+        "status",
+        @core.MatchOp::Eq(Json::string("pending")),
+      ),
+    )
+    let task_card = @core.Entity::new(
+      "TaskCard",
+      properties=[@core.Property::string("label")],
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(
+            record_name="Task",
+            attribute_query=["title", "status"],
+          ),
+          callback_name: "build_approved_card",
+          async_config: None,
+        }),
+      ),
+    )
+    let pending_count = @core.RealDictionary::new(
+      "pendingCount",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "PendingTask",
+          property_name: None,
+          attribute_query: [],
+          match_exp: None,
+          callback_name: None,
+        }),
+      ),
+    )
+    @core.Schema::new(
+      entities=[task_ent, task_sig, pending_task, task_card],
+      dictionaries=[pending_count],
+    )
+  }
+  let make_card_cbs = fn() {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_transform_data("build_approved_card", fn(_ctx, rec) {
+      let st = rec.get("status").bind(@driver.SqlValue::as_text).unwrap_or("")
+      let title = rec.get("title").bind(@driver.SqlValue::as_text).unwrap_or("")
+      if st == "approved" {
+        [
+          @computations.TransformRowOutput::entity(
+            Map([("label", @driver.SqlValue::Text(title + ":" + st))]),
+          ),
+        ]
+      } else {
+        []
+      }
+    })
+    cbs
+  }
+
+  let s_task_v1 = build_task_schema(
+    ["draft", "approved", "pending", "archived"],
+    "draft",
+    [
+      ("draft", "approved", "approve"),
+      ("draft", "pending", "pend"),
+      ("approved", "archived", "archive"),
+      ("pending", "archived", "archive"),
+    ],
+  )
+  let c_task1 = @runtime.Controller::new(s_task_v1, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_task1,
+    callbacks=Some(make_card_cbs()),
+  )
+  let _ = engine.setup(
+    c_task1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let t1 = c_task1.create_fact(
+    "Task",
+    Map([("title", @driver.SqlValue::Text("alpha"))]),
+  )
+  let t1_id = t1.id().unwrap_or("")
+  let t2 = c_task1.create_fact(
+    "Task",
+    Map([("title", @driver.SqlValue::Text("beta"))]),
+  )
+  let t2_id = t2.id().unwrap_or("")
+  let _ = c_task1.create_fact(
+    "TaskSignal",
+    Map([
+      ("task_id", @driver.SqlValue::Text(t1_id)),
+      ("action", @driver.SqlValue::Text("approve")),
+    ]),
+  )
+  assert_eq(
+    c_task1.get_global_value("pendingCount"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  let cards_v1 = c_task1.find_records("TaskCard")
+  assert_eq(cards_v1.length(), 1)
+  let card1_id = cards_v1[0].id().unwrap_or("")
+
+  // v2 removes "approved" and sets initial_state = "pending"; approve Task.status as StateOnly + StateGraphMapping(approved -> None = pending)
+  let s_task_v2 = build_task_schema(
+    ["draft", "pending", "archived"],
+    "pending",
+    [("draft", "pending", "pend"), ("pending", "archived", "archive")],
+  )
+  let c_task2 = @runtime.Controller::new(s_task_v2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_task2,
+    callbacks=Some(make_card_cbs()),
+  )
+  let diff_task = engine.generate_migration_diff(c_task2)
+  let mut saw_card_scope_req = false
+  for req in diff_task.required_decisions {
+    match req {
+      @migration.MigrationDecisionRequirement::DestructiveScope(
+        data_context="entity:TaskCard",
+        ..
+      ) => saw_card_scope_req = true
+      _ => ()
+    }
+  }
+  assert_true(saw_card_scope_req)
+
+  let task_overrides : Map[String, @migration.ComputationDecisionKind] = Map([
+    ("Task.status", @migration.ComputationDecisionKind::StateOnly),
+  ])
+  let task_sm_maps : Map[String, Map[String, String?]] = Map([
+    ("Task.status", Map([("approved", None)])),
+  ])
+  let task_decs_exact = sm_test_build_decisions(
+    diff_task,
+    comp_overrides=task_overrides,
+    state_mappings=task_sm_maps,
+  ).map(fn(d) {
+    match d {
+      @migration.MigrationDecision::DestructiveScope(
+        data_context="entity:TaskCard",
+        record_name~,
+        reason~,
+        ..
+      ) =>
+        @migration.MigrationDecision::DestructiveScope(
+          data_context="entity:TaskCard",
+          record_name~,
+          ids=[card1_id],
+          reason~,
+        )
+      other => other
+    }
+  })
+  // Dry-run must prove: Task.status is rebuild_output=false (no EventRebuildHandler!),
+  // downstream global:pendingCount & entity:TaskCard are rebuild_output=true,
+  // and exact cascade deletion scope identifies [card1_id]!
+  let appr_task = @migration.approve_migration_diff(diff_task, task_decs_exact)
+  let task_dry = engine.migrate(
+    c_task2,
+    options=@migration.MigrationOptions::new(
+      approved_diff=Some(appr_task),
+      dry_run=true,
+    ),
+  )
+  let mut saw_sm_state_only = false
+  let mut saw_pending_rebuild = false
+  let mut saw_card_rebuild = false
+  for item in task_dry.rebuild_plan {
+    if item.data_context == "Task.status" {
+      assert_eq(item.rebuild_state, true)
+      assert_eq(item.rebuild_output, false)
+      saw_sm_state_only = true
+    } else if item.data_context == "global:pendingCount" {
+      assert_eq(item.rebuild_output, true)
+      saw_pending_rebuild = true
+    } else if item.data_context == "entity:TaskCard" {
+      assert_eq(item.rebuild_output, true)
+      saw_card_rebuild = true
+    }
+  }
+  assert_true(saw_sm_state_only)
+  assert_true(saw_pending_rebuild)
+  assert_true(saw_card_rebuild)
+  let mut saw_card_dry_id = false
+  for ds in task_dry.deletion_scope {
+    if ds.data_context == "entity:TaskCard" {
+      assert_eq(ds.ids, [card1_id])
+      saw_card_dry_id = true
+    }
+  }
+  assert_true(saw_card_dry_id)
+
+  // Wrong DestructiveScope IDs for downstream Transform must be rejected and rolled back!
+  let bad_task_decs = task_decs_exact.map(fn(d) {
+    match d {
+      @migration.MigrationDecision::DestructiveScope(
+        data_context="entity:TaskCard",
+        record_name~,
+        reason~,
+        ..
+      ) =>
+        @migration.MigrationDecision::DestructiveScope(
+          data_context="entity:TaskCard",
+          record_name~,
+          ids=[],
+          reason~,
+        )
+      other => other
+    }
+  })
+  let mut rejected_card_bad_ids = false
+  try {
+    let _ = engine.migrate(
+      c_task2,
+      options=@migration.MigrationOptions::new(
+        approved_diff=Some(
+          @migration.approve_migration_diff(diff_task, bad_task_decs),
+        ),
+      ),
+    )
+  } catch {
+    @migration.MigrationError::DestructiveComputedOutput(
+      data_context="entity:TaskCard",
+      ..
+    ) => rejected_card_bad_ids = true
+    err =>
+      fail(
+        "expected DestructiveComputedOutput for downstream TaskCard bad ids, got: " +
+        err.message(),
+      )
+  }
+  assert_true(rejected_card_bad_ids)
+  assert_eq(c_task1.find_records("TaskCard").length(), 1)
+
+  // Execute approved migration WITHOUT any EventRebuildHandler!
+  let _ = engine.migrate(
+    c_task2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr_task)),
+  )
+  assert_eq(
+    c_task2
+    .find_one(
+      "Task",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+    )
+    .unwrap()
+    .get("status"),
+    Some(@driver.SqlValue::Text("pending")),
+  )
+  assert_eq(
+    c_task2
+    .find_one(
+      "Task",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t2_id)),
+    )
+    .unwrap()
+    .get("status"),
+    Some(@driver.SqlValue::Text("draft")),
+  )
+  assert_eq(
+    c_task2.get_global_value("pendingCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(c_task2.find_records("TaskCard").length(), 0)
+
+  // Post-migration transition pending -> archived MUST converge pendingCount to 0 (NOT -1!)
+  let _ = c_task2.create_fact(
+    "TaskSignal",
+    Map([
+      ("task_id", @driver.SqlValue::Text(t1_id)),
+      ("action", @driver.SqlValue::Text("archive")),
+    ]),
+  )
+  assert_eq(
+    c_task2
+    .find_one(
+      "Task",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+    )
+    .unwrap()
+    .get("status"),
+    Some(@driver.SqlValue::Text("archived")),
+  )
+  assert_eq(
+    c_task2.get_global_value("pendingCount"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+
+  // Fresh-install twin equivalence check for DEF-C7-02(a)
+  let twin_drv = @driver.SqliteDriver::open_memory()
+  let twin_c = @runtime.Controller::new(s_task_v2, twin_drv, clock~)
+  @computations.register_builtin_computations_on_controller(
+    twin_c,
+    callbacks=Some(make_card_cbs()),
+  )
+  let _ = engine.setup(
+    twin_c,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let tt1 = twin_c.create_fact(
+    "Task",
+    Map([("title", @driver.SqlValue::Text("alpha"))]),
+  )
+  let _ = twin_c.create_fact(
+    "TaskSignal",
+    Map([
+      ("task_id", @driver.SqlValue::Text(tt1.id().unwrap_or(""))),
+      ("action", @driver.SqlValue::Text("archive")),
+    ]),
+  )
+  assert_eq(
+    twin_c.get_global_value("pendingCount"),
+    c_task2.get_global_value("pendingCount"),
+  )
+  assert_eq(
+    twin_c.find_records("TaskCard").length(),
+    c_task2.find_records("TaskCard").length(),
+  )
+  @driver.DatabaseDriver::close(twin_drv)
+
+  // =========================================================================
+  // DEF-C7-02(b): StateOnly + StateGraphMapping -> unchanged downstream `_isDeleted_`
+  //   -> `is_target_reliance` SubTask -> Count(SubTask), with exact simulation & audit!
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let build_del_sm_schema = fn(
+    states : Array[String],
+    transfers : Array[(String, String, String)],
+  ) -> @core.Schema raise {
+    let nodes = states.map(fn(s) { @core.StateNodeSpec::new(s) })
+    let trs = transfers.map(fn(t) {
+      @core.StateTransferSpec::new(
+        current=t.0,
+        next=t.1,
+        trigger_record="DelSignal",
+        trigger_mutation=@core.MutationEventKind::Create,
+        trigger_match=Some(
+          @core.BoolExp::atom("action", @core.MatchOp::Eq(Json::string(t.2))),
+        ),
+        target_id_path="record.job_id",
+      )
+    })
+    let job_ent = @core.Entity::new("DelJob", properties=[
+      @core.Property::string("name"),
+      @core.Property::string(
+        "status",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::StateMachine(
+            @core.StateMachineSpec::new(
+              states=nodes,
+              transfers=trs,
+              initial_state="active",
+            ),
+          ),
+        ),
+      ),
+      @core.Property::boolean(
+        @core.hard_deletion_property_name,
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::Transform({
+            track: @core.TransformTrack::DataTrack(
+              record_name="DelJob",
+              attribute_query=["status"],
+            ),
+            callback_name: "delete_doomed_job",
+            async_config: None,
+          }),
+        ),
+      ),
+    ])
+    let sub_ent = @core.Entity::new("DelSub", properties=[
+      @core.Property::string("label"),
+    ])
+    let sig_ent = @core.Entity::new("DelSignal", properties=[
+      @core.Property::string("job_id"),
+      @core.Property::string("action"),
+    ])
+    let job_sub_rel = @core.Relation::new(
+      name=Some("DelJobSub"),
+      source="DelJob",
+      source_property="subs",
+      target="DelSub",
+      target_property="job",
+      cardinality=@core.Cardinality::OneToMany,
+      is_target_reliance=true,
+    )
+    let sub_cnt = @core.RealDictionary::new(
+      "delSubCount",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "DelSub",
+          property_name: None,
+          attribute_query: [],
+          match_exp: None,
+          callback_name: None,
+        }),
+      ),
+    )
+    @core.Schema::new(
+      entities=[job_ent, sub_ent, sig_ent],
+      relations=[job_sub_rel],
+      dictionaries=[sub_cnt],
+    )
+  }
+  let make_del_job_cbs = fn() {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_transform_property("delete_doomed_job", fn(_ctx, rec_opt) {
+      let st = match rec_opt {
+        Some(r) => r.get("status").bind(@driver.SqlValue::as_text).unwrap_or("")
+        None => ""
+      }
+      Some(@driver.SqlValue::Bool(st == "doomed"))
+    })
+    cbs
+  }
+
+  let s_del_v1 = build_del_sm_schema(["active", "legacy_bad", "doomed"], [
+    ("active", "legacy_bad", "flag"),
+    ("active", "doomed", "doom"),
+  ])
+  let c_del1 = @runtime.Controller::new(s_del_v1, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_del1,
+    callbacks=Some(make_del_job_cbs()),
+  )
+  let _ = engine.setup(
+    c_del1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let j1 = c_del1.create_fact(
+    "DelJob",
+    Map([("name", @driver.SqlValue::Text("bad-job"))]),
+  )
+  let j1_id = j1.id().unwrap_or("")
+  let j2 = c_del1.create_fact(
+    "DelJob",
+    Map([("name", @driver.SqlValue::Text("good-job"))]),
+  )
+  let j2_id = j2.id().unwrap_or("")
+  let sb1 = c_del1.create_fact(
+    "DelSub",
+    Map([("label", @driver.SqlValue::Text("sub-1"))]),
+  )
+  let sb2 = c_del1.create_fact(
+    "DelSub",
+    Map([("label", @driver.SqlValue::Text("sub-2"))]),
+  )
+  let _ = c_del1.create_relation("DelJobSub", j1_id, sb1.id().unwrap_or(""))
+  let _ = c_del1.create_relation("DelJobSub", j2_id, sb2.id().unwrap_or(""))
+  let _ = c_del1.create_fact(
+    "DelSignal",
+    Map([
+      ("job_id", @driver.SqlValue::Text(j1_id)),
+      ("action", @driver.SqlValue::Text("flag")),
+    ]),
+  )
+  assert_eq(c_del1.find_records("DelJob").length(), 2)
+  assert_eq(
+    c_del1.get_global_value("delSubCount"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+
+  // v2 removes "legacy_bad"; map legacy_bad -> Some("doomed") with StateOnly!
+  let s_del_v2 = build_del_sm_schema(["active", "doomed"], [
+    ("active", "doomed", "doom"),
+  ])
+  let c_del2 = @runtime.Controller::new(s_del_v2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_del2,
+    callbacks=Some(make_del_job_cbs()),
+  )
+  let diff_del = engine.generate_migration_diff(c_del2)
+  let del_overrides : Map[String, @migration.ComputationDecisionKind] = Map([
+    ("DelJob.status", @migration.ComputationDecisionKind::StateOnly),
+  ])
+  let del_sm_maps : Map[String, Map[String, String?]] = Map([
+    ("DelJob.status", Map([("legacy_bad", Some("doomed"))])),
+  ])
+  let del_decs_wrong = sm_test_build_decisions(
+    diff_del,
+    comp_overrides=del_overrides,
+    state_mappings=del_sm_maps,
+  ).map(fn(d) {
+    match d {
+      @migration.MigrationDecision::DestructiveScope(
+        data_context="DelJob._isDeleted_",
+        record_name~,
+        reason~,
+        ..
+      ) =>
+        @migration.MigrationDecision::DestructiveScope(
+          data_context="DelJob._isDeleted_",
+          record_name~,
+          ids=[],
+          reason~,
+        )
+      other => other
+    }
+  })
+  let mut rejected_del_wrong = false
+  try {
+    let _ = engine.migrate(
+      c_del2,
+      options=@migration.MigrationOptions::new(
+        approved_diff=Some(
+          @migration.approve_migration_diff(diff_del, del_decs_wrong),
+        ),
+      ),
+    )
+  } catch {
+    @migration.MigrationError::DestructiveComputedOutput(
+      data_context="DelJob._isDeleted_",
+      ..
+    ) => rejected_del_wrong = true
+    err =>
+      fail(
+        "expected DestructiveComputedOutput for DelJob._isDeleted_, got: " +
+        err.message(),
+      )
+  }
+  assert_true(rejected_del_wrong)
+  assert_eq(c_del1.find_records("DelJob").length(), 2)
+  assert_eq(c_del1.find_records("DelSub").length(), 2)
+
+  let del_decs_exact = del_decs_wrong.map(fn(d) {
+    match d {
+      @migration.MigrationDecision::DestructiveScope(
+        data_context="DelJob._isDeleted_",
+        record_name~,
+        reason~,
+        ..
+      ) =>
+        @migration.MigrationDecision::DestructiveScope(
+          data_context="DelJob._isDeleted_",
+          record_name~,
+          ids=[j1_id],
+          reason~,
+        )
+      other => other
+    }
+  })
+  let appr_del = @migration.approve_migration_diff(diff_del, del_decs_exact)
+  let del_dry = engine.migrate(
+    c_del2,
+    options=@migration.MigrationOptions::new(
+      approved_diff=Some(appr_del),
+      dry_run=true,
+    ),
+  )
+  let mut saw_del_exact_id = false
+  for ds in del_dry.deletion_scope {
+    if ds.data_context == "DelJob._isDeleted_" {
+      assert_eq(ds.ids, [j1_id])
+      saw_del_exact_id = true
+    }
+  }
+  assert_true(saw_del_exact_id)
+
+  let _ = engine.migrate(
+    c_del2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr_del)),
+  )
+  let remaining_jobs = c_del2.find_records("DelJob")
+  assert_eq(remaining_jobs.length(), 1)
+  assert_eq(remaining_jobs[0].id(), Some(j2_id))
+  assert_eq(c_del2.find_records("DelSub").length(), 1)
+  assert_eq(
+    c_del2.get_global_value("delSubCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  // =========================================================================
+  // DEF-C7-02(c): Relation Property StateMachine -> FilteredRelation -> Count,
+  //   Global StateMachine -> DictionaryDep RealDictionary,
+  //   AND pure StateOnly (NO StateGraphMapping) negative control!
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let build_rel_global_sm_schema = fn(
+    rel_states : Array[String],
+    rel_transfers : Array[(String, String, String)],
+    global_states : Array[String],
+    global_initial : String,
+    global_transfers : Array[(String, String, String)],
+  ) -> @core.Schema raise {
+    let member_ent = @core.Entity::new("Member", properties=[
+      @core.Property::string("name"),
+    ])
+    let team_ent = @core.Entity::new("Team", properties=[
+      @core.Property::string("name"),
+    ])
+    let mem_sig = @core.Entity::new("MemSignal", properties=[
+      @core.Property::string("link_id"),
+      @core.Property::string("action"),
+    ])
+    let mode_sig = @core.Entity::new("ModeSignal", properties=[
+      @core.Property::string("action"),
+    ])
+    let r_nodes = rel_states.map(fn(s) { @core.StateNodeSpec::new(s) })
+    let r_trs = rel_transfers.map(fn(t) {
+      @core.StateTransferSpec::new(
+        current=t.0,
+        next=t.1,
+        trigger_record="MemSignal",
+        trigger_mutation=@core.MutationEventKind::Create,
+        trigger_match=Some(
+          @core.BoolExp::atom("action", @core.MatchOp::Eq(Json::string(t.2))),
+        ),
+        target_id_path="record.link_id",
+      )
+    })
+    let mem_rel = @core.Relation::new(
+      name=Some("Membership"),
+      source="Member",
+      source_property="teams",
+      target="Team",
+      target_property="members",
+      cardinality=@core.Cardinality::ManyToMany,
+      properties=[
+        @core.Property::string(
+          "role",
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::StateMachine(
+              @core.StateMachineSpec::new(
+                states=r_nodes,
+                transfers=r_trs,
+                initial_state="member",
+              ),
+            ),
+          ),
+        ),
+      ],
+    )
+    let lead_rel = @core.Relation::filtered(
+      name="LeadMembership",
+      base_relation="Membership",
+      source="Member",
+      source_property="leadTeams",
+      target="Team",
+      target_property="leads",
+      cardinality=@core.Cardinality::ManyToMany,
+      match_exp=@core.BoolExp::atom(
+        "role",
+        @core.MatchOp::Eq(Json::string("lead")),
+      ),
+    )
+    let g_nodes = global_states.map(fn(s) { @core.StateNodeSpec::new(s) })
+    let g_trs = global_transfers.map(fn(t) {
+      @core.StateTransferSpec::new(
+        current=t.0,
+        next=t.1,
+        trigger_record="ModeSignal",
+        trigger_mutation=@core.MutationEventKind::Create,
+        trigger_match=Some(
+          @core.BoolExp::atom("action", @core.MatchOp::Eq(Json::string(t.2))),
+        ),
+        target_id_path="id",
+      )
+    })
+    let mode_dict = @core.RealDictionary::new(
+      "appMode",
+      @core.ScalarType::String,
+      computation=Some(
+        @core.ComputationSpec::StateMachine(
+          @core.StateMachineSpec::new(
+            states=g_nodes,
+            transfers=g_trs,
+            initial_state=global_initial,
+          ),
+        ),
+      ),
+    )
+    let banner_dict = @core.RealDictionary::new(
+      "modeBanner",
+      @core.ScalarType::String,
+      computation=Some(
+        @core.ComputationSpec::RealDictionary({
+          dictionary_name: "modeBanner",
+          data_deps: [
+            @core.DataDepSpec::new(
+              "mode",
+              @core.DataDepKind::DictionaryDep(dictionary_name="appMode"),
+            ),
+          ],
+          callback_name: "compute_mode_banner",
+        }),
+      ),
+    )
+    let lead_cnt = @core.RealDictionary::new(
+      "leadCount",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "LeadMembership",
+          property_name: None,
+          attribute_query: [],
+          match_exp: None,
+          callback_name: None,
+        }),
+      ),
+    )
+    @core.Schema::new(
+      entities=[member_ent, team_ent, mem_sig, mode_sig],
+      relations=[mem_rel, lead_rel],
+      dictionaries=[mode_dict, banner_dict, lead_cnt],
+    )
+  }
+  let make_banner_cbs = fn() {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_dictionary_compute("compute_mode_banner", fn(_ctx, deps) {
+      let cur = match deps.get_value("mode") {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ => "none"
+      }
+      @driver.SqlValue::Text("banner:" + cur)
+    })
+    cbs
+  }
+
+  let s_rg_v1 = build_rel_global_sm_schema(
+    ["member", "legacy_lead", "lead"],
+    [("member", "legacy_lead", "promote_old"), ("member", "lead", "promote")],
+    ["v1_beta", "prod"],
+    "v1_beta",
+    [("v1_beta", "prod", "go_prod")],
+  )
+  let c_rg1 = @runtime.Controller::new(s_rg_v1, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_rg1,
+    callbacks=Some(make_banner_cbs()),
+  )
+  let _ = engine.setup(
+    c_rg1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let m1 = c_rg1.create_fact(
+    "Member",
+    Map([("name", @driver.SqlValue::Text("Alice"))]),
+  )
+  let tm1 = c_rg1.create_fact(
+    "Team",
+    Map([("name", @driver.SqlValue::Text("Core"))]),
+  )
+  let link1 = c_rg1.create_relation(
+    "Membership",
+    m1.id().unwrap_or(""),
+    tm1.id().unwrap_or(""),
+  )
+  let _ = c_rg1.create_fact(
+    "MemSignal",
+    Map([
+      ("link_id", @driver.SqlValue::Text(link1.id().unwrap_or(""))),
+      ("action", @driver.SqlValue::Text("promote_old")),
+    ]),
+  )
+  assert_eq(
+    c_rg1.get_global_value("leadCount"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    c_rg1.get_global_value("modeBanner"),
+    Some(@driver.SqlValue::Text("banner:v1_beta")),
+  )
+
+  // v2 removes legacy_lead & v1_beta; approve BOTH as StateOnly + StateGraphMapping (NO EventRebuildHandler!)
+  let s_rg_v2 = build_rel_global_sm_schema(
+    ["member", "lead"],
+    [("member", "lead", "promote")],
+    ["prod", "maintenance"],
+    "prod",
+    [("prod", "maintenance", "maint")],
+  )
+  let c_rg2 = @runtime.Controller::new(s_rg_v2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_rg2,
+    callbacks=Some(make_banner_cbs()),
+  )
+  let diff_rg = engine.generate_migration_diff(c_rg2)
+  let rg_overrides : Map[String, @migration.ComputationDecisionKind] = Map([
+    ("Membership.role", @migration.ComputationDecisionKind::StateOnly),
+    ("global:appMode", @migration.ComputationDecisionKind::StateOnly),
+  ])
+  let rg_maps : Map[String, Map[String, String?]] = Map([
+    ("Membership.role", Map([("legacy_lead", Some("lead"))])),
+    ("global:appMode", Map([("v1_beta", Some("prod"))])),
+  ])
+  let appr_rg = @migration.approve_migration_diff(
+    diff_rg,
+    sm_test_build_decisions(
+      diff_rg,
+      comp_overrides=rg_overrides,
+      state_mappings=rg_maps,
+    ),
+  )
+  let _ = engine.migrate(
+    c_rg2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr_rg)),
+  )
+  assert_eq(
+    c_rg2.get_global_value("leadCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    c_rg2.get_global_value("modeBanner"),
+    Some(@driver.SqlValue::Text("banner:prod")),
+  )
+
+  // Pure StateOnly (WITHOUT StateGraphMapping): add new state & transfer only ->
+  // MUST NOT trigger downstream global:leadCount or global:modeBanner rebuilds!
+  let s_rg_v3 = build_rel_global_sm_schema(
+    ["member", "lead", "super_lead"],
+    [("member", "lead", "promote"), ("lead", "super_lead", "elevate")],
+    ["prod", "maintenance", "drain"],
+    "prod",
+    [("prod", "maintenance", "maint"), ("maintenance", "drain", "drain")],
+  )
+  let c_rg3 = @runtime.Controller::new(s_rg_v3, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_rg3,
+    callbacks=Some(make_banner_cbs()),
+  )
+  let diff_rg3 = engine.generate_migration_diff(c_rg3)
+  let appr_rg3 = @migration.approve_migration_diff(
+    diff_rg3,
+    sm_test_build_decisions(diff_rg3, comp_overrides=rg_overrides),
+  )
+  let dry_rg3 = engine.migrate(
+    c_rg3,
+    options=@migration.MigrationOptions::new(
+      approved_diff=Some(appr_rg3),
+      dry_run=true,
+    ),
+  )
+  for item in dry_rg3.rebuild_plan {
+    assert_true(item.data_context != "global:leadCount")
+    assert_true(item.data_context != "global:modeBanner")
+  }
 }
 
 ///|
@@ -2681,6 +3577,618 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let new_links = c_tk2.find_relations("TkLink")
   assert_eq(new_links.length(), 2)
   ignore(s2)
+
+  // Cycle 8 regression suite for DEF-C7-01
+  run_c2_e4_def_c7_01_regressions(driver)
+}
+
+///|
+async fn run_c2_e4_def_c7_01_regressions(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let clock = @runtime.ManualClock::new(initial_ms=1700000300000L)
+  let engine = @migration.MigrationEngine::new()
+
+  // =========================================================================
+  // DEF-C7-01(a1): Entity Transform shrink -> `is_target_reliance` ChildEnt
+  //   -> FilteredEntity(ActiveChildEnt) -> Count(ActiveChildEnt)
+  //   (must converge to 1, NOT stale 2!)
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let build_rel_view_schema = fn(cb_name : String) -> @core.Schema raise {
+    let src_ent = @core.Entity::new("RelSrc", properties=[
+      @core.Property::string("code"),
+    ])
+    let parent_ent = @core.Entity::new(
+      "RelParent",
+      properties=[@core.Property::string("code")],
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(
+            record_name="RelSrc",
+            attribute_query=["code"],
+          ),
+          callback_name: cb_name,
+          async_config: None,
+        }),
+      ),
+    )
+    let child_ent = @core.Entity::new("RelChild", properties=[
+      @core.Property::boolean("active"),
+    ])
+    let active_child = @core.Entity::filtered(
+      "ActiveRelChild",
+      base_entity="RelChild",
+      match_exp=@core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+    )
+    let pc_rel = @core.Relation::new(
+      name=Some("RelParentChild"),
+      source="RelParent",
+      source_property="children",
+      target="RelChild",
+      target_property="parent",
+      cardinality=@core.Cardinality::OneToMany,
+      is_target_reliance=true,
+    )
+    let active_cnt = @core.RealDictionary::new(
+      "activeRelChildCount",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "ActiveRelChild",
+          property_name: None,
+          attribute_query: [],
+          match_exp: None,
+          callback_name: None,
+        }),
+      ),
+    )
+    @core.Schema::new(
+      entities=[src_ent, parent_ent, child_ent, active_child],
+      relations=[pc_rel],
+      dictionaries=[active_cnt],
+    )
+  }
+  let make_rel_view_cbs = fn() {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_transform_data("rel_parent_all", fn(_ctx, rec) {
+      let code = rec.get("code").bind(@driver.SqlValue::as_text).unwrap_or("")
+      [
+        @computations.TransformRowOutput::entity(
+          Map([("code", @driver.SqlValue::Text(code))]),
+        ),
+      ]
+    })
+    cbs.register_transform_data("rel_parent_keep", fn(_ctx, rec) {
+      let code = rec.get("code").bind(@driver.SqlValue::as_text).unwrap_or("")
+      if code == "keep" {
+        [
+          @computations.TransformRowOutput::entity(
+            Map([("code", @driver.SqlValue::Text(code))]),
+          ),
+        ]
+      } else {
+        []
+      }
+    })
+    cbs
+  }
+
+  let c_rv1 = @runtime.Controller::new(
+    build_rel_view_schema("rel_parent_all"),
+    driver,
+    clock~,
+  )
+  @computations.register_builtin_computations_on_controller(
+    c_rv1,
+    callbacks=Some(make_rel_view_cbs()),
+  )
+  let _ = engine.setup(
+    c_rv1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let _ = c_rv1.create_fact(
+    "RelSrc",
+    Map([("code", @driver.SqlValue::Text("keep"))]),
+  )
+  let _ = c_rv1.create_fact(
+    "RelSrc",
+    Map([("code", @driver.SqlValue::Text("drop"))]),
+  )
+  let parents_rv1 = c_rv1.find_records("RelParent")
+  assert_eq(parents_rv1.length(), 2)
+  let mut drop_parent_id = ""
+  for p in parents_rv1 {
+    let pid = p.id().unwrap_or("")
+    let code = p.get("code").bind(@driver.SqlValue::as_text).unwrap_or("")
+    if code == "drop" {
+      drop_parent_id = pid
+    }
+    let ch = c_rv1.create_fact(
+      "RelChild",
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
+    let _ = c_rv1.create_relation("RelParentChild", pid, ch.id().unwrap_or(""))
+  }
+  assert_eq(
+    c_rv1.get_global_value("activeRelChildCount"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+
+  let s_rv2 = build_rel_view_schema("rel_parent_keep")
+  let c_rv2 = @runtime.Controller::new(s_rv2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_rv2,
+    callbacks=Some(make_rel_view_cbs()),
+  )
+  let diff_rv = engine.generate_migration_diff(c_rv2)
+  let mut saw_rv_drop = false
+  for req in diff_rv.required_decisions {
+    match req {
+      @migration.MigrationDecisionRequirement::DestructiveScope(
+        data_context="entity:RelParent",
+        ids~,
+        ..
+      ) => {
+        assert_eq(ids, [drop_parent_id])
+        saw_rv_drop = true
+      }
+      _ => ()
+    }
+  }
+  assert_true(saw_rv_drop)
+  let appr_rv = @migration.approve_migration_diff(
+    diff_rv,
+    sm_test_build_decisions(diff_rv),
+  )
+  let _ = engine.migrate(
+    c_rv2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr_rv)),
+  )
+  assert_eq(c_rv2.find_records("RelParent").length(), 1)
+  assert_eq(c_rv2.find_records("RelChild").length(), 1)
+  assert_eq(c_rv2.find_records("ActiveRelChild").length(), 1)
+  assert_eq(
+    c_rv2.get_global_value("activeRelChildCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  // =========================================================================
+  // DEF-C7-01(a2): `_isDeleted_` hard deletion -> `is_target_reliance` Child
+  //   -> FilteredEntity(ActiveDelChild) -> Count(ActiveDelChild)
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let build_hard_del_rel_schema = fn(with_del : Bool) -> @core.Schema raise {
+    let p_props : Array[@core.Property] = [@core.Property::string("code")]
+    if with_del {
+      p_props.push(
+        @core.Property::boolean(
+          @core.hard_deletion_property_name,
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::Transform({
+              track: @core.TransformTrack::DataTrack(
+                record_name="HdParent",
+                attribute_query=["code"],
+              ),
+              callback_name: "drop_parent_del",
+              async_config: None,
+            }),
+          ),
+        ),
+      )
+    }
+    let parent_ent = @core.Entity::new("HdParent", properties=p_props)
+    let child_ent = @core.Entity::new("HdChild", properties=[
+      @core.Property::boolean("active"),
+    ])
+    let active_child = @core.Entity::filtered(
+      "ActiveHdChild",
+      base_entity="HdChild",
+      match_exp=@core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+    )
+    let rel = @core.Relation::new(
+      name=Some("HdParentChild"),
+      source="HdParent",
+      source_property="children",
+      target="HdChild",
+      target_property="parent",
+      cardinality=@core.Cardinality::OneToMany,
+      is_target_reliance=true,
+    )
+    let cnt = @core.RealDictionary::new(
+      "activeHdChildCount",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "ActiveHdChild",
+          property_name: None,
+          attribute_query: [],
+          match_exp: None,
+          callback_name: None,
+        }),
+      ),
+    )
+    @core.Schema::new(
+      entities=[parent_ent, child_ent, active_child],
+      relations=[rel],
+      dictionaries=[cnt],
+    )
+  }
+  let make_hd_cbs = fn() {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_transform_property("drop_parent_del", fn(_ctx, rec_opt) {
+      let code = match rec_opt {
+        Some(r) => r.get("code").bind(@driver.SqlValue::as_text).unwrap_or("")
+        None => ""
+      }
+      Some(@driver.SqlValue::Bool(code == "drop"))
+    })
+    cbs
+  }
+
+  let c_hd1 = @runtime.Controller::new(
+    build_hard_del_rel_schema(false),
+    driver,
+    clock~,
+  )
+  @computations.register_builtin_computations_on_controller(c_hd1)
+  let _ = engine.setup(
+    c_hd1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let hp_keep = c_hd1.create_fact(
+    "HdParent",
+    Map([("code", @driver.SqlValue::Text("keep"))]),
+  )
+  let hp_drop = c_hd1.create_fact(
+    "HdParent",
+    Map([("code", @driver.SqlValue::Text("drop"))]),
+  )
+  let hp_drop_id = hp_drop.id().unwrap_or("")
+  let hc1 = c_hd1.create_fact(
+    "HdChild",
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  let hc2 = c_hd1.create_fact(
+    "HdChild",
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  let _ = c_hd1.create_relation(
+    "HdParentChild",
+    hp_keep.id().unwrap_or(""),
+    hc1.id().unwrap_or(""),
+  )
+  let _ = c_hd1.create_relation(
+    "HdParentChild",
+    hp_drop_id,
+    hc2.id().unwrap_or(""),
+  )
+  assert_eq(
+    c_hd1.get_global_value("activeHdChildCount"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+
+  let c_hd2 = @runtime.Controller::new(
+    build_hard_del_rel_schema(true),
+    driver,
+    clock~,
+  )
+  @computations.register_builtin_computations_on_controller(
+    c_hd2,
+    callbacks=Some(make_hd_cbs()),
+  )
+  let diff_hd = engine.generate_migration_diff(c_hd2)
+  let mut saw_hd_scope = false
+  for req in diff_hd.required_decisions {
+    match req {
+      @migration.MigrationDecisionRequirement::DestructiveScope(
+        data_context="HdParent._isDeleted_",
+        ids~,
+        ..
+      ) => {
+        assert_eq(ids, [hp_drop_id])
+        saw_hd_scope = true
+      }
+      _ => ()
+    }
+  }
+  assert_true(saw_hd_scope)
+  let appr_hd = @migration.approve_migration_diff(
+    diff_hd,
+    sm_test_build_decisions(diff_hd),
+  )
+  let _ = engine.migrate(
+    c_hd2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr_hd)),
+  )
+  assert_eq(c_hd2.find_records("HdParent").length(), 1)
+  assert_eq(c_hd2.find_records("HdChild").length(), 1)
+  assert_eq(c_hd2.find_records("ActiveHdChild").length(), 1)
+  assert_eq(
+    c_hd2.get_global_value("activeHdChildCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  // =========================================================================
+  // DEF-C7-01(b): Reversed declaration order transitive reliance chain:
+  //   Root1d -> Mid1d -> ZParent1d(rank 3) -> is_target_reliance Child1d
+  //   -> AChildMirror1d(orig rank 0) -> aMirror1dCount(orig rank 2)
+  //   Verifies BOTH simulation & execution preserve strict topological order
+  //   ZParent1d -> AChildMirror1d -> aMirror1dCount regardless of orig_rank!
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let build_rev_chain_schema = fn(parent_cb : String) -> @core.Schema raise {
+    let child_1d = @core.Entity::new("Child1d", properties=[
+      @core.Property::string("tag"),
+    ])
+    // Declared FIRST alphabetically -> orig_rank 0 in ComputationSourceMap
+    let mirror_1d = @core.Entity::new(
+      "AChildMirror1d",
+      properties=[@core.Property::string("tag")],
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(
+            record_name="Child1d",
+            attribute_query=["tag"],
+          ),
+          callback_name: "mirror_child_1d",
+          async_config: None,
+        }),
+      ),
+    )
+    let root_1d = @core.Entity::new("Root1d", properties=[
+      @core.Property::string("code"),
+    ])
+    let mid_1d = @core.Entity::new(
+      "Mid1d",
+      properties=[@core.Property::string("code")],
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(
+            record_name="Root1d",
+            attribute_query=["code"],
+          ),
+          callback_name: "root_to_mid_1d",
+          async_config: None,
+        }),
+      ),
+    )
+    // Higher orig_rank (depends on Mid1d <- Root1d) than BOTH AChildMirror1d & aMirror1dCount!
+    let zparent_1d = @core.Entity::new(
+      "ZParent1d",
+      properties=[@core.Property::string("code")],
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(
+            record_name="Mid1d",
+            attribute_query=["code"],
+          ),
+          callback_name: parent_cb,
+          async_config: None,
+        }),
+      ),
+    )
+    let rel_1d = @core.Relation::new(
+      name=Some("ZParentChild1d"),
+      source="ZParent1d",
+      source_property="children",
+      target="Child1d",
+      target_property="parent",
+      cardinality=@core.Cardinality::OneToMany,
+      is_target_reliance=true,
+    )
+    let mirror_cnt = @core.RealDictionary::new(
+      "aMirror1dCount",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "AChildMirror1d",
+          property_name: None,
+          attribute_query: [],
+          match_exp: None,
+          callback_name: None,
+        }),
+      ),
+    )
+    @core.Schema::new(
+      entities=[child_1d, mirror_1d, root_1d, mid_1d, zparent_1d],
+      relations=[rel_1d],
+      dictionaries=[mirror_cnt],
+    )
+  }
+  let make_rev_chain_cbs = fn() {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_transform_data("mirror_child_1d", fn(_ctx, rec) {
+      let tag = rec.get("tag").bind(@driver.SqlValue::as_text).unwrap_or("")
+      [
+        @computations.TransformRowOutput::entity(
+          Map([("tag", @driver.SqlValue::Text("m:" + tag))]),
+        ),
+      ]
+    })
+    cbs.register_transform_data("root_to_mid_1d", fn(_ctx, rec) {
+      let code = rec.get("code").bind(@driver.SqlValue::as_text).unwrap_or("")
+      [
+        @computations.TransformRowOutput::entity(
+          Map([("code", @driver.SqlValue::Text(code))]),
+        ),
+      ]
+    })
+    cbs.register_transform_data("mid_to_zparent_all", fn(_ctx, rec) {
+      let code = rec.get("code").bind(@driver.SqlValue::as_text).unwrap_or("")
+      [
+        @computations.TransformRowOutput::entity(
+          Map([("code", @driver.SqlValue::Text(code))]),
+        ),
+      ]
+    })
+    cbs.register_transform_data("mid_to_zparent_keep", fn(_ctx, rec) {
+      let code = rec.get("code").bind(@driver.SqlValue::as_text).unwrap_or("")
+      if code == "keep" {
+        [
+          @computations.TransformRowOutput::entity(
+            Map([("code", @driver.SqlValue::Text(code))]),
+          ),
+        ]
+      } else {
+        []
+      }
+    })
+    cbs
+  }
+
+  let c_1d_v1 = @runtime.Controller::new(
+    build_rev_chain_schema("mid_to_zparent_all"),
+    driver,
+    clock~,
+  )
+  @computations.register_builtin_computations_on_controller(
+    c_1d_v1,
+    callbacks=Some(make_rev_chain_cbs()),
+  )
+  let _ = engine.setup(
+    c_1d_v1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let _ = c_1d_v1.create_fact(
+    "Root1d",
+    Map([("code", @driver.SqlValue::Text("keep"))]),
+  )
+  let _ = c_1d_v1.create_fact(
+    "Root1d",
+    Map([("code", @driver.SqlValue::Text("drop"))]),
+  )
+  let zparents_v1 = c_1d_v1.find_records("ZParent1d")
+  assert_eq(zparents_v1.length(), 2)
+  let mut drop_zp_id = ""
+  for zp in zparents_v1 {
+    let zpid = zp.id().unwrap_or("")
+    let code = zp.get("code").bind(@driver.SqlValue::as_text).unwrap_or("")
+    if code == "drop" {
+      drop_zp_id = zpid
+    }
+    let ch = c_1d_v1.create_fact(
+      "Child1d",
+      Map([("tag", @driver.SqlValue::Text(code))]),
+    )
+    let _ = c_1d_v1.create_relation(
+      "ZParentChild1d",
+      zpid,
+      ch.id().unwrap_or(""),
+    )
+  }
+  let mirrors_v1 = c_1d_v1.find_records("AChildMirror1d")
+  assert_eq(mirrors_v1.length(), 2)
+  let mut drop_mirror_id = ""
+  for mr in mirrors_v1 {
+    if mr.get("tag") == Some(@driver.SqlValue::Text("m:drop")) {
+      drop_mirror_id = mr.id().unwrap_or("")
+    }
+  }
+  assert_true(drop_zp_id.length() > 0)
+  assert_true(drop_mirror_id.length() > 0)
+  assert_eq(
+    c_1d_v1.get_global_value("aMirror1dCount"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+
+  let s_1d_v2 = build_rev_chain_schema("mid_to_zparent_keep")
+  let c_1d_v2 = @runtime.Controller::new(s_1d_v2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_1d_v2,
+    callbacks=Some(make_rev_chain_cbs()),
+  )
+  let diff_1d = engine.generate_migration_diff(c_1d_v2)
+  let mut saw_zp_scope = false
+  let mut saw_mirror_scope = false
+  for req in diff_1d.required_decisions {
+    match req {
+      @migration.MigrationDecisionRequirement::DestructiveScope(
+        data_context="entity:ZParent1d",
+        ids~,
+        ..
+      ) => {
+        assert_eq(ids, [drop_zp_id])
+        saw_zp_scope = true
+      }
+      @migration.MigrationDecisionRequirement::DestructiveScope(
+        data_context="entity:AChildMirror1d",
+        ids~,
+        ..
+      ) => {
+        assert_eq(ids, [drop_mirror_id])
+        saw_mirror_scope = true
+      }
+      _ => ()
+    }
+  }
+  assert_true(saw_zp_scope)
+  assert_true(saw_mirror_scope)
+
+  let appr_1d = @migration.approve_migration_diff(
+    diff_1d,
+    sm_test_build_decisions(diff_1d),
+  )
+  let _ = engine.migrate(
+    c_1d_v2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr_1d)),
+  )
+  assert_eq(c_1d_v2.find_records("ZParent1d").length(), 1)
+  assert_eq(c_1d_v2.find_records("Child1d").length(), 1)
+  assert_eq(c_1d_v2.find_records("AChildMirror1d").length(), 1)
+  assert_eq(
+    c_1d_v2.get_global_value("aMirror1dCount"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  // Fresh-install twin equivalence check for DEF-C7-01(b)
+  let twin_drv = @driver.SqliteDriver::open_memory()
+  let twin_c = @runtime.Controller::new(s_1d_v2, twin_drv, clock~)
+  @computations.register_builtin_computations_on_controller(
+    twin_c,
+    callbacks=Some(make_rev_chain_cbs()),
+  )
+  let _ = engine.setup(
+    twin_c,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let _ = twin_c.create_fact(
+    "Root1d",
+    Map([("code", @driver.SqlValue::Text("keep"))]),
+  )
+  let _ = twin_c.create_fact(
+    "Root1d",
+    Map([("code", @driver.SqlValue::Text("drop"))]),
+  )
+  let twin_zps = twin_c.find_records("ZParent1d")
+  assert_eq(twin_zps.length(), 1)
+  let twin_ch = twin_c.create_fact(
+    "Child1d",
+    Map([("tag", @driver.SqlValue::Text("keep"))]),
+  )
+  let _ = twin_c.create_relation(
+    "ZParentChild1d",
+    twin_zps[0].id().unwrap_or(""),
+    twin_ch.id().unwrap_or(""),
+  )
+  assert_eq(
+    twin_c.find_records("ZParent1d").length(),
+    c_1d_v2.find_records("ZParent1d").length(),
+  )
+  assert_eq(
+    twin_c.find_records("Child1d").length(),
+    c_1d_v2.find_records("Child1d").length(),
+  )
+  assert_eq(
+    twin_c.find_records("AChildMirror1d").length(),
+    c_1d_v2.find_records("AChildMirror1d").length(),
+  )
+  assert_eq(
+    twin_c.get_global_value("aMirror1dCount"),
+    c_1d_v2.get_global_value("aMirror1dCount"),
+  )
+  @driver.DatabaseDriver::close(twin_drv)
 }
 
 ///|
