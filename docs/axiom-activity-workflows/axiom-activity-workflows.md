@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 0/6
-current-milestone: M-01
-milestones: 0/3
-risks: 1/5
-progress: q05-contract-cells-passing(up): 0
+cycle: 1/6
+current-milestone: M-02
+milestones: 1/3
+risks: 2/5
+progress: q05-contract-cells-passing(up): 0, 4
 reentries: 0
-next-step: M-01 Step 1.1: 端到端竖切片（Arena 基础声明/编译 → ActivityManager → Controller::dispatch → SQLite/PG 持久化、CAS 与幂等重放 + G1..G7 门禁）
+next-step: M-02 Step 2.1: 编译期 fail-fast 非法拓扑拒绝矩阵 + 完整 ActivityGroup (Any/Every/Race/嵌套) + 完整 Gateway (Exclusive/Parallel) 编排，达成契约 1 (5/5)
 ```
 
 # Activity 多步交互工作流、Gateway 编排与工作流生成式模糊测试（Q-05）— 设计文档
@@ -107,7 +107,7 @@ next-step: M-01 Step 1.1: 端到端竖切片（Arena 基础声明/编译 → Act
 |---|---|---|---|---|
 | **R-01** | Q-03 冻结的 `core`/`storage`/`runtime` 接口是否足以在不修改独占目录外文件的前提下支撑 `ActivityManager` 全功能（含 `OneToMany` 关联 `_InteractionEvent_`、CAS 与幂等重放） | `D-04`, `D-05` | **已退休** | 立项 `d1` 经隔离克隆真实代码实验退休（`evidence/d1/d04_vertical_experiment.log`：SQLite + 真实隔离 PG `127.0.0.1:55439`，`native 2/2 ok`、`js 2/2 ok`，零警告、零修改 `src/`）。 |
 | **R-02** | 复杂嵌套 `Gateway`（`Exclusive`/`Parallel`）与 `ActivityGroup` 混编在 Arena 图上的编译判环、良构配对校验与漂移检测是否存在漏判 | `D-01`, `D-02`, `D-03` | 开放 | 在 **M-02** 通过 `Q05-C1-Z2..Z5` 全矩阵测试消除；若某类非良构交叉并行图无法安全表示，收紧编译期配对检查并抛出 `ActivityError::InvalidGateway`。 |
-| **R-03** | 事务内通过 `interaction_name = scoped_name AND activity IS NULL` 定位并绑定 `activityInteraction` 在竖切真实工作流与 `BusinessTransactionScope` 多步事务下是否严格唯一且兼容下游 `Scheduler` | `D-04` | 开放 | 在 **M-01（端到端竖切）** 优先通过 `Q05-C2-Z1` 与 `Q05-C2-Z4` 在 SQLite 与真实 PG 实测消除（`M-02` 在并发场景进一步复核）；若在单事务连续多步场景发现歧义，改为同事务取最新未绑定事件并断言唯一性。 |
+| **R-03** | 事务内通过 `interaction_name = scoped_name AND activity IS NULL` 定位并绑定 `activityInteraction` 在竖切真实工作流与 `BusinessTransactionScope` 多步事务下是否严格唯一且兼容下游 `Scheduler` | `D-04` | **已退休** | Cycle 1 独立验收在 commit `9be74ed` 干净克隆上经 `Q05-C2-Z1`（单步 `Controller::dispatch` + 多步 `BusinessTransactionScope`）与 `Q05-C2-Z4` 在 SQLite 与真实隔离 PostgreSQL（`127.0.0.1:55439`）及 `native`/`js` 双后端实测全部通过、零未绑定事件残留而退休（`M-02 Step 2.2` 并发场景进一步复核 `R-04`）。 |
 | **R-04** | 真实 PostgreSQL（`127.0.0.1:55439`）双连接多轮并发抢占同一步骤在 `native` (`libpq`) 与 `js` (`pg`) 双后端下的 `READ COMMITTED` CAS 竞争与 `SERIALIZABLE` 重试收敛表现 | `D-04`, `D-05` | 开放 | 在 **M-02** 通过 `Q05-C2-Z5` 双后端多轮（≥6 轮）双连接并发测试消除；若 `js` 并发连接池出现时序竞态，复核连接池上限与事务释放路径。 |
 | **R-05** | `activity_generative_fuzz` 40 种子常驻 CI 耗时、150 种子扩展耗时，以及最终合并最新 `origin/main`（可能含并行 `Q-04`/`Q-06` 提交）时的零冲突与零回归 | `D-06` | 开放 | 在 **M-03** 实测并调优 PG 隔离库复用策略（常驻 CI 单套件 `< 15s`），合入 `origin/main` 后跑通全量 `bash scripts/ci.sh` 与干净克隆复验。 |
 
@@ -133,7 +133,7 @@ next-step: M-01 Step 1.1: 端到端竖切片（Arena 基础声明/编译 → Act
 
 | 里程碑 | 状态 | 覆盖要求 | 前置 | 退休风险 | 进度量目标 | 估算圈数及依据 | 量反映不了的完成条件 |
 |---|---|---|---|---|---|---|---|
-| **M-01** | `待审` | `REQ-01`, `REQ-04`, `REQ-06`(单步 CAS), `REQ-09` | 无（`R-01` 已退休） | `R-03` | `0 -> 4`（`Q05-C1-Z1`, `Q05-C2-Z1`, `Q05-C2-Z4`, `Q05-C3-Z4`） | **1–2 圈**（端到端竖切片：Arena 声明+基础线性/`Any` 编译 → `ActivityManager` → `Controller::dispatch` → SQLite & 真实 PG 持久化/CAS/幂等重放 + `G1..G7` 门禁） | 零双向引用环、零全局可变注册表、零 `computations` 依赖经 `G2` 与对抗审查确认；`src/activity/pkg.generated.mbti` 公共 API 清晰且双目标一致 |
+| **M-01** | `已完成` | `REQ-01`, `REQ-04`, `REQ-06`(单步 CAS), `REQ-09` | 无（`R-01` 已退休） | `R-03` | `0 -> 4`（`Q05-C1-Z1`, `Q05-C2-Z1`, `Q05-C2-Z4`, `Q05-C3-Z4`） | **1–2 圈**（端到端竖切片：Arena 声明+基础线性/`Any` 编译 → `ActivityManager` → `Controller::dispatch` → SQLite & 真实 PG 持久化/CAS/幂等重放 + `G1..G7` 门禁） | 零双向引用环、零全局可变注册表、零 `computations` 依赖经 `G2` 与对抗审查确认；`src/activity/pkg.generated.mbti` 公共 API 清晰且双目标一致 |
 | **M-02** | `开放` | `REQ-02`, `REQ-03`, `REQ-05`, `REQ-06`(并发), `REQ-07`, `REQ-09` | `M-01` | `R-02`, `R-04` | `4 -> 11`（`Q05-C1-Z2..Z5`, `Q05-C2-Z2`, `Q05-C2-Z3`, `Q05-C2-Z5`） | **2 圈**（2 步：Step 2.1 全量编译校验+Group/Gateway 编排；Step 2.2 准入拒绝全矩阵+三大经典业务流+真实 PG 双连接并发 CAS & `SERIALIZABLE`） | 真实 PG 双连接并发抢占在 `native` 与 `js` 均发生真实竞争且严格仅 1 赢家、零脏写、零孤儿库；三大业务流使用 `@runtime.ComputationHandle` 零耦合 `computations` |
 | **M-03** | `开放` | `REQ-08`, `REQ-09`, `REQ-10` | `M-02` | `R-05` | `11 -> 15`（`Q05-C3-Z1..Z3`, `Q05-C3-Z5`） | **2–3 圈**（2 步：Step 3.1 `activity_generative_fuzz`+150 种子+坏真值自检；Step 3.2 合并 `origin/main` + PR 合入 `main`） | 生产代码独立坏真值注入被预言机立即捕获；`origin/main` 干净克隆上 `bash scripts/ci.sh` 与 `15/15` 全绿且 `psql` 零孤儿库 |
 
