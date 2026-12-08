@@ -900,23 +900,165 @@ fn parse_index_columns_and_where(def : String) -> (Array[String], String?) {
 }
 
 ///|
-/// Normalizes a SQL boolean predicate (index WHERE or CHECK clause) across SQLite and PostgreSQL
-/// catalog formatting differences (stripping PG `::type` casts, identifier double-quotes,
-/// redundant grouping parentheses, and normalizing whitespace and keyword casing).
-pub fn normalize_sql_predicate(raw : String) -> String {
+priv enum PredToken {
+  LParen
+  RParen
+  LBracket
+  RBracket
+  Comma
+  Ident(String)
+  Str(String)
+  Num(String)
+  Op(String)
+}
+
+///|
+fn is_digit_char(c : Char) -> Bool {
+  c >= '0' && c <= '9'
+}
+
+///|
+fn is_numeric_literal_str(s : String) -> Bool {
+  let chars = s.to_array()
+  let n = chars.length()
+  if n == 0 {
+    return false
+  }
+  let mut i = 0
+  if chars[0] == '-' || chars[0] == '+' {
+    i = 1
+    if i >= n {
+      return false
+    }
+  }
+  let mut digits = 0
+  let mut saw_dot = false
+  while i < n {
+    let c = chars[i]
+    if is_digit_char(c) {
+      digits = digits + 1
+    } else if c == '.' && !saw_dot {
+      saw_dot = true
+    } else {
+      return false
+    }
+    i = i + 1
+  }
+  digits > 0
+}
+
+///|
+fn is_pg_numeric_cast_type(cast_lower : String) -> Bool {
+  match cast_lower {
+    "integer"
+    | "int"
+    | "int2"
+    | "int4"
+    | "int8"
+    | "bigint"
+    | "smallint"
+    | "numeric"
+    | "decimal"
+    | "real"
+    | "double precision"
+    | "float4"
+    | "float8" => true
+    _ => false
+  }
+}
+
+///|
+fn format_sql_str_literal(val : String) -> String {
+  "'" + val.replace_all(old="'", new="''") + "'"
+}
+
+///|
+fn tokenize_sql_predicate(raw : String) -> Array[PredToken] {
   let chars = raw.to_array()
   let n = chars.length()
-  let buf = StringBuilder()
+  let tokens : Array[PredToken] = []
   let mut i = 0
   while i < n {
     let c = chars[i]
-    // Preserve single-quoted string literals verbatim
-    if c == '\'' {
-      buf.write_char('\'')
+    if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
       i = i + 1
+      continue
+    }
+    // PostgreSQL type cast: ::type [precision|varying] [(...)] [[]]
+    if c == ':' && i + 1 < n && chars[i + 1] == ':' {
+      i = i + 2
+      while i < n && (chars[i] == ' ' || chars[i] == '\t') {
+        i = i + 1
+      }
+      let type_start = i
+      while i < n && is_ident_char(chars[i]) {
+        i = i + 1
+      }
+      let mut cast_name = ascii_to_lower(raw[type_start:i].to_owned())
+      // Check two-word PG type names ("double precision", "character varying")
+      let mut peek = i
+      while peek < n && chars[peek] == ' ' {
+        peek = peek + 1
+      }
+      let w2_start = peek
+      while peek < n && is_ident_char(chars[peek]) {
+        peek = peek + 1
+      }
+      let w2 = ascii_to_lower(raw[w2_start:peek].to_owned())
+      if w2 == "precision" || w2 == "varying" {
+        cast_name = cast_name + " " + w2
+        i = peek
+      }
+      // Optional type modifier (...)
+      if i < n && chars[i] == '(' {
+        let mut depth = 0
+        while i < n {
+          if chars[i] == '(' {
+            depth = depth + 1
+          } else if chars[i] == ')' {
+            depth = depth - 1
+            if depth == 0 {
+              i = i + 1
+              break
+            }
+          }
+          i = i + 1
+        }
+      }
+      // Optional array brackets []
+      while i + 1 < n && chars[i] == '[' && chars[i + 1] == ']' {
+        i = i + 2
+      }
+      // If PG encoded a negative/typed numeric literal as '-5'::integer, upgrade Str to Num
+      if is_pg_numeric_cast_type(cast_name) && tokens.length() > 0 {
+        let last_idx = tokens.length() - 1
+        match tokens[last_idx] {
+          PredToken::Str(s) if is_numeric_literal_str(s) =>
+            tokens[last_idx] = PredToken::Num(s)
+          _ => ()
+        }
+      }
+      continue
+    }
+    // PostgreSQL E'...' escape string literal
+    if (c == 'E' || c == 'e') && i + 1 < n && chars[i + 1] == '\'' {
+      i = i + 2
+      let buf = StringBuilder()
       while i < n {
         let ch = chars[i]
-        buf.write_char(ch)
+        if ch == '\\' && i + 1 < n {
+          let next_ch = chars[i + 1]
+          match next_ch {
+            '\\' => buf.write_char('\\')
+            '\'' => buf.write_char('\'')
+            'n' => buf.write_char('\n')
+            'r' => buf.write_char('\r')
+            't' => buf.write_char('\t')
+            _ => buf.write_char(next_ch)
+          }
+          i = i + 2
+          continue
+        }
         if ch == '\'' {
           if i + 1 < n && chars[i + 1] == '\'' {
             buf.write_char('\'')
@@ -926,37 +1068,40 @@ pub fn normalize_sql_predicate(raw : String) -> String {
           i = i + 1
           break
         }
+        buf.write_char(ch)
         i = i + 1
       }
+      tokens.push(PredToken::Str(buf.to_string()))
       continue
     }
-    // Strip PG explicit type casts like ::text, ::bigint, ::double precision, ::character varying
-    if c == ':' && i + 1 < n && chars[i + 1] == ':' {
-      i = i + 2
-      while i < n &&
-            (is_ident_char(chars[i]) || chars[i] == '[' || chars[i] == ']') {
+    // Standard SQL single-quoted string literal
+    if c == '\'' {
+      i = i + 1
+      let buf = StringBuilder()
+      while i < n {
+        let ch = chars[i]
+        if ch == '\'' {
+          if i + 1 < n && chars[i + 1] == '\'' {
+            buf.write_char('\'')
+            i = i + 2
+            continue
+          }
+          i = i + 1
+          break
+        }
+        buf.write_char(ch)
         i = i + 1
       }
-      // Handle two-word PG type names like "double precision" or "character varying"
-      let mut peek = i
-      while peek < n && chars[peek] == ' ' {
-        peek = peek + 1
-      }
-      let word_start = peek
-      while peek < n && is_ident_char(chars[peek]) {
-        peek = peek + 1
-      }
-      let next_word = ascii_to_lower(raw[word_start:peek].to_owned())
-      if next_word == "precision" || next_word == "varying" {
-        i = peek
-      }
+      tokens.push(PredToken::Str(buf.to_string()))
       continue
     }
-    // Unquote double-quoted identifiers
+    // Double-quoted SQL identifier
     if c == '\u{22}' {
       i = i + 1
+      let buf = StringBuilder()
       while i < n {
-        if chars[i] == '\u{22}' {
+        let ch = chars[i]
+        if ch == '\u{22}' {
           if i + 1 < n && chars[i + 1] == '\u{22}' {
             buf.write_char('\u{22}')
             i = i + 2
@@ -965,73 +1110,467 @@ pub fn normalize_sql_predicate(raw : String) -> String {
           i = i + 1
           break
         }
-        buf.write_char(chars[i])
+        buf.write_char(ch)
         i = i + 1
       }
+      tokens.push(PredToken::Ident(buf.to_string()))
       continue
     }
-    // Strip parentheses around grouping expressions (PG aggressively parenthesizes WHERE/CHECK)
-    if c == '(' || c == ')' {
-      buf.write_char(' ')
+    if c == '(' {
+      tokens.push(PredToken::LParen)
       i = i + 1
       continue
     }
-    buf.write_char(c)
+    if c == ')' {
+      tokens.push(PredToken::RParen)
+      i = i + 1
+      continue
+    }
+    if c == '[' {
+      tokens.push(PredToken::LBracket)
+      i = i + 1
+      continue
+    }
+    if c == ']' {
+      tokens.push(PredToken::RBracket)
+      i = i + 1
+      continue
+    }
+    if c == ',' {
+      tokens.push(PredToken::Comma)
+      i = i + 1
+      continue
+    }
+    // Multi-char operators: !~~, ~~, <>, !=, <=, >=
+    if c == '!' && i + 2 < n && chars[i + 1] == '~' && chars[i + 2] == '~' {
+      tokens.push(PredToken::Op("!~~"))
+      i = i + 3
+      continue
+    }
+    if c == '~' && i + 1 < n && chars[i + 1] == '~' {
+      tokens.push(PredToken::Op("~~"))
+      i = i + 2
+      continue
+    }
+    if (c == '<' && i + 1 < n && chars[i + 1] == '>') ||
+      (c == '!' && i + 1 < n && chars[i + 1] == '=') {
+      tokens.push(PredToken::Op("<>"))
+      i = i + 2
+      continue
+    }
+    if c == '<' && i + 1 < n && chars[i + 1] == '=' {
+      tokens.push(PredToken::Op("<="))
+      i = i + 2
+      continue
+    }
+    if c == '>' && i + 1 < n && chars[i + 1] == '=' {
+      tokens.push(PredToken::Op(">="))
+      i = i + 2
+      continue
+    }
+    if c == '=' || c == '<' || c == '>' {
+      tokens.push(PredToken::Op(raw[i:i + 1].to_owned()))
+      i = i + 1
+      continue
+    }
+    // Numeric literal (including optional leading '-' when unary)
+    if is_digit_char(c) ||
+      (c == '-' && i + 1 < n && is_digit_char(chars[i + 1])) {
+      let start = i
+      if c == '-' {
+        i = i + 1
+      }
+      while i < n && is_digit_char(chars[i]) {
+        i = i + 1
+      }
+      if i < n && chars[i] == '.' && i + 1 < n && is_digit_char(chars[i + 1]) {
+        i = i + 1
+        while i < n && is_digit_char(chars[i]) {
+          i = i + 1
+        }
+      }
+      tokens.push(PredToken::Num(raw[start:i].to_owned()))
+      continue
+    }
+    // Unquoted identifier or keyword
+    if is_ident_char(c) {
+      let start = i
+      while i < n && is_ident_char(chars[i]) {
+        i = i + 1
+      }
+      tokens.push(PredToken::Ident(raw[start:i].to_owned()))
+      continue
+    }
+    // Preserve any unexpected character as a distinct operator token so unknown syntax never collides
+    tokens.push(PredToken::Op(raw[i:i + 1].to_owned()))
     i = i + 1
   }
-  // Uppercase SQL keywords outside string literals and collapse spaces
-  let cleaned = collapse_whitespace(buf.to_string())
-  let c2 = cleaned.to_array()
-  let m = c2.length()
-  let out = StringBuilder()
-  let mut j = 0
-  while j < m {
-    if c2[j] == '\'' {
-      out.write_char('\'')
-      j = j + 1
-      while j < m {
-        out.write_char(c2[j])
-        if c2[j] == '\'' {
-          if j + 1 < m && c2[j + 1] == '\'' {
-            out.write_char('\'')
-            j = j + 2
-            continue
-          }
-          j = j + 1
-          break
-        }
-        j = j + 1
-      }
-      continue
-    }
-    if is_ident_char(c2[j]) {
-      let start = j
-      while j < m && is_ident_char(c2[j]) {
-        j = j + 1
-      }
-      let tok = cleaned[start:j].to_owned()
-      let upper = ascii_to_upper(tok)
-      match upper {
-        "AND"
-        | "OR"
-        | "NOT"
-        | "IS"
-        | "NULL"
-        | "IN"
-        | "LIKE"
-        | "TRUE"
-        | "FALSE"
-        | "CHECK" => out.write_string(upper)
-        _ => out.write_string(tok)
-      }
-      continue
-    }
-    out.write_char(c2[j])
-    j = j + 1
+  tokens
+}
+
+///|
+priv struct PredParser {
+  tokens : Array[PredToken]
+  mut pos : Int32
+}
+
+///|
+fn PredParser::peek(self : PredParser) -> PredToken? {
+  if self.pos < self.tokens.length() {
+    Some(self.tokens[self.pos])
+  } else {
+    None
   }
-  let res = collapse_whitespace(out.to_string())
-  // Normalize PG `<>` vs `!=`
-  res.replace_all(old="<>", new="!=")
+}
+
+///|
+fn PredParser::peek_at(self : PredParser, offset : Int32) -> PredToken? {
+  let idx = self.pos + offset
+  if idx >= 0 && idx < self.tokens.length() {
+    Some(self.tokens[idx])
+  } else {
+    None
+  }
+}
+
+///|
+fn PredParser::advance(self : PredParser) -> PredToken? {
+  if self.pos < self.tokens.length() {
+    let t = self.tokens[self.pos]
+    self.pos = self.pos + 1
+    Some(t)
+  } else {
+    None
+  }
+}
+
+///|
+fn PredParser::is_kw(self : PredParser, kw_upper : String) -> Bool {
+  match self.peek() {
+    Some(PredToken::Ident(s)) => ascii_to_upper(s) == kw_upper
+    _ => false
+  }
+}
+
+///|
+fn PredParser::consume_kw(self : PredParser, kw_upper : String) -> Bool {
+  if self.is_kw(kw_upper) {
+    self.pos = self.pos + 1
+    true
+  } else {
+    false
+  }
+}
+
+///|
+fn PredParser::consume_lparen(self : PredParser) -> Bool {
+  match self.peek() {
+    Some(PredToken::LParen) => {
+      self.pos = self.pos + 1
+      true
+    }
+    _ => false
+  }
+}
+
+///|
+fn PredParser::consume_rparen(self : PredParser) -> Bool {
+  match self.peek() {
+    Some(PredToken::RParen) => {
+      self.pos = self.pos + 1
+      true
+    }
+    _ => false
+  }
+}
+
+///|
+fn PredParser::consume_comma(self : PredParser) -> Bool {
+  match self.peek() {
+    Some(PredToken::Comma) => {
+      self.pos = self.pos + 1
+      true
+    }
+    _ => false
+  }
+}
+
+///|
+fn PredParser::next_starts_comparison(self : PredParser) -> Bool {
+  match self.peek() {
+    Some(PredToken::Op(_)) => true
+    Some(PredToken::Ident(s)) => {
+      let u = ascii_to_upper(s)
+      if u == "IS" || u == "IN" || u == "LIKE" {
+        true
+      } else if u == "NOT" {
+        match self.peek_at(1) {
+          Some(PredToken::Ident(s2)) => {
+            let u2 = ascii_to_upper(s2)
+            u2 == "IN" || u2 == "LIKE"
+          }
+          _ => false
+        }
+      } else {
+        false
+      }
+    }
+    _ => false
+  }
+}
+
+///|
+fn PredParser::parse_scalar_value(self : PredParser) -> String {
+  if self.consume_lparen() {
+    let inner = self.parse_scalar_value()
+    let _ = self.consume_rparen()
+    return inner
+  }
+  match self.advance() {
+    Some(PredToken::Str(s)) => format_sql_str_literal(s)
+    Some(PredToken::Num(num)) => num
+    Some(PredToken::Ident(id)) => {
+      let u = ascii_to_upper(id)
+      match u {
+        "TRUE" | "FALSE" | "NULL" => u
+        _ => id
+      }
+    }
+    Some(PredToken::Op(op)) => op
+    Some(PredToken::LParen) => "("
+    Some(PredToken::RParen) => ")"
+    Some(PredToken::LBracket) => "["
+    Some(PredToken::RBracket) => "]"
+    Some(PredToken::Comma) => ","
+    None => ""
+  }
+}
+
+///|
+fn PredParser::parse_paren_value_list(self : PredParser) -> Array[String] {
+  let vals : Array[String] = []
+  let _ = self.consume_lparen()
+  while self.pos < self.tokens.length() {
+    match self.peek() {
+      Some(PredToken::RParen) => {
+        self.pos = self.pos + 1
+        break
+      }
+      _ => {
+        vals.push(self.parse_scalar_value())
+        let _ = self.consume_comma()
+      }
+    }
+  }
+  vals
+}
+
+///|
+fn PredParser::parse_pg_array_values(self : PredParser) -> Array[String] {
+  let vals : Array[String] = []
+  let _ = self.consume_lparen()
+  let _ = self.consume_kw("ARRAY")
+  match self.peek() {
+    Some(PredToken::LBracket) => self.pos = self.pos + 1
+    _ => ()
+  }
+  while self.pos < self.tokens.length() {
+    match self.peek() {
+      Some(PredToken::RBracket) => {
+        self.pos = self.pos + 1
+        break
+      }
+      _ => {
+        vals.push(self.parse_scalar_value())
+        let _ = self.consume_comma()
+      }
+    }
+  }
+  let _ = self.consume_rparen()
+  vals
+}
+
+///|
+fn PredParser::parse_comparison_tail(self : PredParser, lhs : String) -> String {
+  if self.consume_kw("IS") {
+    if self.consume_kw("NOT") {
+      let _ = self.consume_kw("NULL")
+      return lhs + " IS NOT NULL"
+    }
+    let _ = self.consume_kw("NULL")
+    return lhs + " IS NULL"
+  }
+  if self.consume_kw("IN") {
+    let vals = self.parse_paren_value_list()
+    if vals.length() == 1 {
+      return lhs + " = " + vals[0]
+    }
+    return lhs + " IN (" + vals.join(", ") + ")"
+  }
+  if self.is_kw("NOT") {
+    match self.peek_at(1) {
+      Some(PredToken::Ident(s2)) => {
+        let u2 = ascii_to_upper(s2)
+        if u2 == "IN" {
+          self.pos = self.pos + 2
+          let vals = self.parse_paren_value_list()
+          if vals.length() == 1 {
+            return lhs + " <> " + vals[0]
+          }
+          return lhs + " NOT IN (" + vals.join(", ") + ")"
+        } else if u2 == "LIKE" {
+          self.pos = self.pos + 2
+          let pat = self.parse_scalar_value()
+          if self.consume_kw("ESCAPE") {
+            let esc = self.parse_scalar_value()
+            return lhs + " NOT LIKE " + pat + " ESCAPE " + esc
+          }
+          return lhs + " NOT LIKE " + pat
+        }
+      }
+      _ => ()
+    }
+  }
+  if self.consume_kw("LIKE") {
+    let pat = self.parse_scalar_value()
+    if self.consume_kw("ESCAPE") {
+      let esc = self.parse_scalar_value()
+      return lhs + " LIKE " + pat + " ESCAPE " + esc
+    }
+    return lhs + " LIKE " + pat
+  }
+  match self.peek() {
+    Some(PredToken::Op("~~")) => {
+      self.pos = self.pos + 1
+      if self.consume_kw("LIKE_ESCAPE") {
+        let _ = self.consume_lparen()
+        let pat = self.parse_scalar_value()
+        let _ = self.consume_comma()
+        let esc = self.parse_scalar_value()
+        let _ = self.consume_rparen()
+        return lhs + " LIKE " + pat + " ESCAPE " + esc
+      }
+      let pat = self.parse_scalar_value()
+      lhs + " LIKE " + pat
+    }
+    Some(PredToken::Op("!~~")) => {
+      self.pos = self.pos + 1
+      if self.consume_kw("LIKE_ESCAPE") {
+        let _ = self.consume_lparen()
+        let pat = self.parse_scalar_value()
+        let _ = self.consume_comma()
+        let esc = self.parse_scalar_value()
+        let _ = self.consume_rparen()
+        return lhs + " NOT LIKE " + pat + " ESCAPE " + esc
+      }
+      let pat = self.parse_scalar_value()
+      lhs + " NOT LIKE " + pat
+    }
+    Some(PredToken::Op("=")) => {
+      self.pos = self.pos + 1
+      if self.consume_kw("ANY") {
+        let vals = self.parse_pg_array_values()
+        if vals.length() == 1 {
+          return lhs + " = " + vals[0]
+        }
+        return lhs + " IN (" + vals.join(", ") + ")"
+      }
+      let rhs = self.parse_scalar_value()
+      lhs + " = " + rhs
+    }
+    Some(PredToken::Op("<>")) => {
+      self.pos = self.pos + 1
+      if self.consume_kw("ALL") {
+        let vals = self.parse_pg_array_values()
+        if vals.length() == 1 {
+          return lhs + " <> " + vals[0]
+        }
+        return lhs + " NOT IN (" + vals.join(", ") + ")"
+      }
+      let rhs = self.parse_scalar_value()
+      lhs + " <> " + rhs
+    }
+    Some(PredToken::Op(op)) => {
+      self.pos = self.pos + 1
+      let rhs = self.parse_scalar_value()
+      lhs + " " + op + " " + rhs
+    }
+    _ => lhs
+  }
+}
+
+///|
+fn PredParser::parse_primary(self : PredParser) -> String {
+  if self.consume_lparen() {
+    let inner = self.parse_or()
+    let _ = self.consume_rparen()
+    if self.next_starts_comparison() {
+      return self.parse_comparison_tail(inner)
+    }
+    return inner
+  }
+  let lhs = self.parse_scalar_value()
+  if self.next_starts_comparison() {
+    self.parse_comparison_tail(lhs)
+  } else {
+    lhs
+  }
+}
+
+///|
+fn PredParser::parse_not(self : PredParser) -> String {
+  if self.consume_kw("NOT") {
+    let inner = self.parse_not()
+    "(NOT " + inner + ")"
+  } else {
+    self.parse_primary()
+  }
+}
+
+///|
+fn PredParser::parse_and(self : PredParser) -> String {
+  let mut left = self.parse_not()
+  while self.consume_kw("AND") {
+    let right = self.parse_not()
+    left = "(" + left + " AND " + right + ")"
+  }
+  left
+}
+
+///|
+fn PredParser::parse_or(self : PredParser) -> String {
+  let mut left = self.parse_and()
+  while self.consume_kw("OR") {
+    let right = self.parse_and()
+    left = "(" + left + " OR " + right + ")"
+  }
+  left
+}
+
+///|
+/// Parses and canonicalizes a SQL boolean predicate (index `WHERE` or table `CHECK` clause)
+/// across SQLite and PostgreSQL catalog formatting differences while strictly preserving
+/// boolean operator precedence (`NOT` > `AND` > `OR`).
+/// Rewrites PostgreSQL catalog deparsings (`= ANY (ARRAY[...])`, `<> ALL (ARRAY[...])`,
+/// `~~ like_escape(pat, esc)`, `'-5'::integer`, `(1.5)::double precision`, single-element `IN`/`NOT IN`)
+/// to a single canonical form without stripping semantically meaningful parentheses.
+pub fn normalize_sql_predicate(raw : String) -> String {
+  let tokens = tokenize_sql_predicate(raw)
+  if tokens.length() == 0 {
+    return ""
+  }
+  let parser : PredParser = { tokens, pos: 0, }
+  let _ = parser.consume_kw("CHECK")
+  let parsed = parser.parse_or()
+  // Preserve any trailing unconsumed tokens so malformed/unknown syntax never falsely matches
+  if parser.pos < parser.tokens.length() {
+    let extra : Array[String] = [parsed]
+    while parser.pos < parser.tokens.length() {
+      extra.push(parser.parse_scalar_value())
+    }
+    return extra.join(" ")
+  }
+  parsed
 }
 
 ///|

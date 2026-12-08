@@ -741,6 +741,282 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
     )
     assert_eq(syn_viols.length(), 0)
   }
+
+  // 8. DEF-C1-01 regression: full MatchOp + compound And/Or/Not PartialUnique catalog reconciliation
+  // on freshly Controller::setup()'d SQLite & real PostgreSQL (0 false positives + strict drift detection)
+  let pred_constraints : Array[@core.UniqueConstraint] = [
+    @core.UniqueConstraint::new(
+      "pu_eq_ne",
+      ["k1"],
+      where_clause=Some(
+        @core.BoolExp::and_(
+          @core.BoolExp::atom(
+            "status",
+            @core.MatchOp::Eq(Json::string("active")),
+          ),
+          @core.BoolExp::atom(
+            "status",
+            @core.MatchOp::Ne(Json::string("deleted")),
+          ),
+        ),
+      ),
+    ),
+    @core.UniqueConstraint::new(
+      "pu_num_cmp",
+      ["k2"],
+      where_clause=Some(
+        @core.BoolExp::all([
+          @core.BoolExp::atom("score", @core.MatchOp::Gt(Json::number(-5.0))),
+          @core.BoolExp::atom("score", @core.MatchOp::Gte(Json::number(0.0))),
+          @core.BoolExp::atom("score", @core.MatchOp::Lt(Json::number(100.0))),
+          @core.BoolExp::atom("score", @core.MatchOp::Lte(Json::number(99.0))),
+          @core.BoolExp::atom("ratio", @core.MatchOp::Gt(Json::number(1.5))),
+        ]),
+      ),
+    ),
+    @core.UniqueConstraint::new(
+      "pu_in_multi",
+      ["k3"],
+      where_clause=Some(
+        @core.BoolExp::atom(
+          "status",
+          @core.MatchOp::In([Json::string("a"), Json::string("b")]),
+        ),
+      ),
+    ),
+    @core.UniqueConstraint::new(
+      "pu_in_single_and_int",
+      ["k4"],
+      where_clause=Some(
+        @core.BoolExp::and_(
+          @core.BoolExp::atom(
+            "status",
+            @core.MatchOp::In([Json::string("only")]),
+          ),
+          @core.BoolExp::atom(
+            "score",
+            @core.MatchOp::In([
+              Json::number(1.0),
+              Json::number(2.0),
+              Json::number(-3.0),
+            ]),
+          ),
+        ),
+      ),
+    ),
+    @core.UniqueConstraint::new(
+      "pu_notin_multi",
+      ["k5"],
+      where_clause=Some(
+        @core.BoolExp::atom(
+          "status",
+          @core.MatchOp::NotIn([Json::string("x"), Json::string("y")]),
+        ),
+      ),
+    ),
+    @core.UniqueConstraint::new(
+      "pu_notin_single_and_null",
+      ["k6"],
+      where_clause=Some(
+        @core.BoolExp::and_(
+          @core.BoolExp::atom(
+            "status",
+            @core.MatchOp::NotIn([Json::string("gone")]),
+          ),
+          @core.BoolExp::atom("note", @core.MatchOp::IsNotNull),
+        ),
+      ),
+    ),
+    @core.UniqueConstraint::new(
+      "pu_isnull_and_bool",
+      ["k7"],
+      where_clause=Some(
+        @core.BoolExp::and_(
+          @core.BoolExp::atom("note", @core.MatchOp::IsNull),
+          @core.BoolExp::atom("enabled", @core.MatchOp::Eq(Json::boolean(true))),
+        ),
+      ),
+    ),
+    @core.UniqueConstraint::new(
+      "pu_prec_and_or",
+      ["k9"],
+      where_clause=Some(
+        @core.BoolExp::or_(
+          @core.BoolExp::and_(
+            @core.BoolExp::atom("score", @core.MatchOp::Eq(Json::number(1.0))),
+            @core.BoolExp::atom("tier", @core.MatchOp::Eq(Json::number(2.0))),
+          ),
+          @core.BoolExp::atom("rank", @core.MatchOp::Eq(Json::number(3.0))),
+        ),
+      ),
+    ),
+    @core.UniqueConstraint::new(
+      "pu_prec_not_and",
+      ["k10"],
+      where_clause=Some(
+        @core.BoolExp::not_(
+          @core.BoolExp::and_(
+            @core.BoolExp::atom("score", @core.MatchOp::Eq(Json::number(1.0))),
+            @core.BoolExp::atom("tier", @core.MatchOp::Eq(Json::number(2.0))),
+          ),
+        ),
+      ),
+    ),
+    @core.UniqueConstraint::new(
+      "pu_in_with_null",
+      ["k11"],
+      where_clause=Some(
+        @core.BoolExp::atom(
+          "status",
+          @core.MatchOp::In([Json::string("a"), Json::null()]),
+        ),
+      ),
+    ),
+    @core.UniqueConstraint::new(
+      "pu_notin_with_null",
+      ["k12"],
+      where_clause=Some(
+        @core.BoolExp::atom(
+          "status",
+          @core.MatchOp::NotIn([Json::string("x"), Json::null()]),
+        ),
+      ),
+    ),
+  ]
+  // SQLite rejects LIKE inside partial index WHERE clauses as non-deterministic;
+  // PostgreSQL supports LIKE ... ESCAPE (deparsed as ~~ like_escape(...)) in partial indexes.
+  if driver.dialect() == @driver.Dialect::Postgres {
+    pred_constraints.push(
+      @core.UniqueConstraint::new(
+        "pu_like_ops",
+        ["k8"],
+        where_clause=Some(
+          @core.BoolExp::all([
+            @core.BoolExp::atom("status", @core.MatchOp::Contains("foo")),
+            @core.BoolExp::atom("note", @core.MatchOp::StartsWith("pre")),
+            @core.BoolExp::atom("code", @core.MatchOp::EndsWith("suf")),
+          ]),
+        ),
+      ),
+    )
+  }
+  let pred_entity = @core.Entity::new(
+    "PredProbe",
+    properties=[
+      @core.Property::string("k1"),
+      @core.Property::string("k2"),
+      @core.Property::string("k3"),
+      @core.Property::string("k4"),
+      @core.Property::string("k5"),
+      @core.Property::string("k6"),
+      @core.Property::string("k7"),
+      @core.Property::string("k8"),
+      @core.Property::string("k9"),
+      @core.Property::string("k10"),
+      @core.Property::string("k11"),
+      @core.Property::string("k12"),
+      @core.Property::string("status"),
+      @core.Property::string("note"),
+      @core.Property::string("code"),
+      @core.Property::int("score"),
+      @core.Property::int("tier"),
+      @core.Property::int("rank"),
+      @core.Property::float("ratio"),
+      @core.Property::boolean("enabled"),
+    ],
+    constraints=pred_constraints,
+  )
+  let pred_schema = @core.Schema::new(entities=[pred_entity])
+  let pred_ctrl = @runtime.Controller::new(pred_schema, driver)
+  pred_ctrl.setup()
+  let pred_manifest = engine.build_manifest(pred_schema)
+  let pred_viols = @migration.find_catalog_superset_violations(
+    pred_ctrl.storage,
+    driver,
+    pred_manifest,
+  )
+  assert_eq(pred_viols.length(), 0)
+  // create_migration_baseline must also succeed with 0 violations on freshly setup() DB
+  let _ = engine.create_migration_baseline(pred_ctrl)
+
+  // Negative drift assertions: semantically distinct precedence / value-set / LIKE patterns MUST report Different
+  let verify_drift = async fn(
+    idx_name : String,
+    col_name : String,
+    drifted_where : String,
+  ) -> Unit {
+    let _ = driver.execute("DROP INDEX " + d.quote_identifier(idx_name), [])
+    let _ = driver.execute(
+      "CREATE UNIQUE INDEX " +
+      d.quote_identifier(idx_name) +
+      " ON " +
+      d.quote_identifier("PredProbe") +
+      " (" +
+      d.quote_identifier(col_name) +
+      ") WHERE " +
+      drifted_where,
+      [],
+    )
+    let viols = @migration.find_catalog_superset_violations(
+      pred_ctrl.storage,
+      driver,
+      pred_manifest,
+    )
+    let mut saw_diff = false
+    for v in viols {
+      if v.kind == @migration.SchemaSupersetViolationKind::ConstraintMismatch &&
+        v.constraint_status ==
+        Some(@migration.ConstraintMismatchStatus::Different) &&
+        v.physical_name == Some(idx_name) {
+        saw_diff = true
+      }
+    }
+    assert_true(saw_diff)
+  }
+
+  // Flip (score = 1 AND tier = 2) OR rank = 3  ==>  score = 1 AND (tier = 2 OR rank = 3)
+  let idx_and_or = @storage.managed_unique_index_name(
+    "PredProbe",
+    "pu_prec_and_or",
+    ["k9"],
+  )
+  verify_drift(
+    idx_and_or, "k9", "(\"score\" = 1 AND (\"tier\" = 2 OR \"rank\" = 3))",
+  )
+
+  // Flip NOT (score = 1 AND tier = 2)  ==>  (NOT (score = 1)) AND tier = 2
+  let idx_not_and = @storage.managed_unique_index_name(
+    "PredProbe",
+    "pu_prec_not_and",
+    ["k10"],
+  )
+  verify_drift(idx_not_and, "k10", "((NOT (\"score\" = 1)) AND \"tier\" = 2)")
+
+  // Change In value set ('a', 'b') ==> ('a', 'c')
+  let idx_in = @storage.managed_unique_index_name("PredProbe", "pu_in_multi", [
+    "k3",
+  ])
+  verify_drift(idx_in, "k3", "\"status\" IN ('a', 'c')")
+
+  // Change NotIn value set ('x', 'y') ==> ('x', 'z')
+  let idx_notin = @storage.managed_unique_index_name(
+    "PredProbe",
+    "pu_notin_multi",
+    ["k5"],
+  )
+  verify_drift(idx_notin, "k5", "\"status\" NOT IN ('x', 'z')")
+
+  // Change LIKE pattern '%foo%' ==> '%bar%' (PostgreSQL partial index supports LIKE ... ESCAPE)
+  if driver.dialect() == @driver.Dialect::Postgres {
+    let idx_like = @storage.managed_unique_index_name(
+      "PredProbe",
+      "pu_like_ops",
+      ["k8"],
+    )
+    verify_drift(
+      idx_like, "k8", "((\"status\" LIKE '%bar%' ESCAPE '\\' AND \"note\" LIKE 'pre%' ESCAPE '\\') AND \"code\" LIKE '%suf' ESCAPE '\\')",
+    )
+  }
 }
 
 ///|
@@ -768,6 +1044,40 @@ async test "[Q07-C1-A1] setup acceptance, declared read compatibility, accept_mo
     }
     assert_true(rejected)
   }
+
+  // 1b. Direct SQL predicate canonicalizer precedence & PG deparse invariants (DEF-C1-01)
+  assert_true(
+    @migration.normalize_sql_predicate("(a = 1 AND b = 2) OR c = 3") !=
+    @migration.normalize_sql_predicate("a = 1 AND (b = 2 OR c = 3)"),
+  )
+  assert_true(
+    @migration.normalize_sql_predicate("NOT (a = 1 AND b = 2)") !=
+    @migration.normalize_sql_predicate("(NOT a = 1) AND b = 2"),
+  )
+  assert_eq(
+    @migration.normalize_sql_predicate(
+      "((\"a\" = 1 AND \"b\" = 2) OR \"c\" = 3)",
+    ),
+    @migration.normalize_sql_predicate("(((a = 1) AND (b = 2)) OR (c = 3))"),
+  )
+  assert_eq(
+    @migration.normalize_sql_predicate("\"s\" IN ('a', 'b')"),
+    @migration.normalize_sql_predicate(
+      "(s = ANY (ARRAY['a'::text, 'b'::text]))",
+    ),
+  )
+  assert_eq(
+    @migration.normalize_sql_predicate("\"s\" NOT IN ('x', 'y')"),
+    @migration.normalize_sql_predicate(
+      "(s <> ALL (ARRAY['x'::text, 'y'::text]))",
+    ),
+  )
+  assert_eq(
+    @migration.normalize_sql_predicate("\"s\" LIKE '%foo%' ESCAPE '\\'"),
+    @migration.normalize_sql_predicate(
+      "(s ~~ like_escape('%foo%'::text, '\\'::text))",
+    ),
+  )
 
   // 2. Logical model superset violations (physical-path-move & computed-physical-path-move)
   let a = @core.Entity::new("A", properties=[@core.Property::string("name")])

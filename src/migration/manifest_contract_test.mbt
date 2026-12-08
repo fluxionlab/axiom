@@ -720,6 +720,114 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
   )
   assert_eq(expected_pinned_rich_hash.length(), 64)
 
+  // DEF-C1-02 regression: multiple StateMachine transfers sharing (current, next, trigger_record)
+  // must be strictly order-invariant AND preserve every transfer's compute_target_name in function_signature.
+  let make_multi_transfer_sm = fn(
+    transfers : Array[@core.StateTransferSpec],
+  ) -> @migration.MigrationManifest raise @core.SchemaError {
+    let ev = @core.Entity::new("AuditEvent", properties=[
+      @core.Property::string("orderId"),
+      @core.Property::string("altOrderId"),
+      @core.Property::string("action"),
+    ])
+    let ord = @core.Entity::new("Order", properties=[
+      @core.Property::string(
+        "state",
+        computation=Some(
+          @core.ComputationSpec::StateMachine(
+            @core.StateMachineSpec::new(
+              states=[
+                @core.StateNodeSpec::new("pending"),
+                @core.StateNodeSpec::new("approved"),
+              ],
+              initial_state="pending",
+              transfers~,
+            ),
+          ),
+        ),
+      ),
+    ])
+    @migration.build_migration_manifest(@core.Schema::new(entities=[ev, ord]))
+  }
+  let tr1 = @core.StateTransferSpec::new(
+    current="pending",
+    next="approved",
+    trigger_record="AuditEvent",
+    target_id_path="orderId",
+    trigger_mutation=@core.MutationEventKind::Create,
+    compute_target_name=Some("resolveOnCreate"),
+  )
+  let tr2 = @core.StateTransferSpec::new(
+    current="pending",
+    next="approved",
+    trigger_record="AuditEvent",
+    target_id_path="orderId",
+    trigger_mutation=@core.MutationEventKind::Update,
+    trigger_keys=["action"],
+    compute_target_name=Some("resolveOnUpdate"),
+  )
+  let tr3 = @core.StateTransferSpec::new(
+    current="pending",
+    next="approved",
+    trigger_record="AuditEvent",
+    target_id_path="altOrderId",
+    trigger_mutation=@core.MutationEventKind::Delete,
+    compute_target_name=Some("resolveOnDelete"),
+  )
+  let sm_m1 = make_multi_transfer_sm([tr1, tr2, tr3])
+  let sm_m2 = make_multi_transfer_sm([tr3, tr2, tr1])
+  let sm_m3 = make_multi_transfer_sm([tr2, tr3, tr1])
+  assert_eq(sm_m1.model_hash, sm_m2.model_hash)
+  assert_eq(sm_m1.model_hash, sm_m3.model_hash)
+  assert_eq(
+    sm_m1.computations[0].function_signature,
+    sm_m2.computations[0].function_signature,
+  )
+  assert_eq(
+    sm_m1.computations[0].function_signature,
+    sm_m3.computations[0].function_signature,
+  )
+  assert_eq(sm_m1.computations[0].signature, sm_m2.computations[0].signature)
+
+  // Mutating compute_target_name on ANY transfer (front, middle, or back) must change function_signature & model_hash
+  let tr1_mod = @core.StateTransferSpec::new(
+    current="pending",
+    next="approved",
+    trigger_record="AuditEvent",
+    target_id_path="orderId",
+    trigger_mutation=@core.MutationEventKind::Create,
+    compute_target_name=Some("resolveOnCreateV2"),
+  )
+  let tr2_mod = @core.StateTransferSpec::new(
+    current="pending",
+    next="approved",
+    trigger_record="AuditEvent",
+    target_id_path="orderId",
+    trigger_mutation=@core.MutationEventKind::Update,
+    trigger_keys=["action"],
+    compute_target_name=Some("resolveOnUpdateV2"),
+  )
+  let tr3_mod = @core.StateTransferSpec::new(
+    current="pending",
+    next="approved",
+    trigger_record="AuditEvent",
+    target_id_path="altOrderId",
+    trigger_mutation=@core.MutationEventKind::Delete,
+    compute_target_name=Some("resolveOnDeleteV2"),
+  )
+  for
+    mod_manifest in [
+      make_multi_transfer_sm([tr1_mod, tr2, tr3]),
+      make_multi_transfer_sm([tr1, tr2_mod, tr3]),
+      make_multi_transfer_sm([tr1, tr2, tr3_mod]),
+    ] {
+    assert_true(
+      mod_manifest.computations[0].function_signature !=
+      sm_m1.computations[0].function_signature,
+    )
+    assert_true(mod_manifest.model_hash != sm_m1.model_hash)
+  }
+
   // 5. compatible_from metadata annotation does NOT alter model_hash
   let annotated = @migration.declare_migration_compatibility(
     m_base,

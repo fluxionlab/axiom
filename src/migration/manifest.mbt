@@ -989,29 +989,55 @@ fn build_computation_manifest(
       args_obj.set("transfers", transfers_json)
       event_deps_obj.set("transfers", transfers_json)
 
-      let cb_obj : Map[String, Json] = Map([])
+      let state_cbs : Array[Json] = []
       for st in sorted_nodes {
         match st.compute_value_name {
-          Some(cv) => cb_obj.set("state:" + st.name, Json::string(cv))
+          Some(cv) => {
+            let sc : Map[String, Json] = Map([])
+            sc.set("state", Json::string(st.name))
+            sc.set("compute_value_name", Json::string(cv))
+            state_cbs.push(Json::object(sc))
+          }
           None => ()
         }
       }
+      let transfer_cbs : Array[(String, Json)] = []
       for tr in s.transfers {
         match tr.compute_target_name {
-          Some(ct) =>
-            cb_obj.set(
-              "transfer:" +
-              tr.current +
-              "->" +
-              tr.next +
-              ":" +
-              tr.trigger_record,
-              Json::string(ct),
+          Some(ct) => {
+            let tc : Map[String, Json] = Map([])
+            tc.set("current", Json::string(tr.current))
+            tc.set("next", Json::string(tr.next))
+            tc.set("trigger_record", Json::string(tr.trigger_record))
+            tc.set(
+              "trigger_mutation",
+              Json::string(mutation_event_kind_str(tr.trigger_mutation)),
             )
+            tc.set(
+              "trigger_match",
+              match tr.trigger_match {
+                Some(tm) => encode_bool_exp(tm)
+                None => Json::null()
+              },
+            )
+            tc.set(
+              "trigger_keys",
+              string_array_to_json(sorted_strings(tr.trigger_keys)),
+            )
+            tc.set("target_id_path", Json::string(tr.target_id_path))
+            tc.set("compute_target_name", Json::string(ct))
+            let tcj = Json::object(tc)
+            transfer_cbs.push((canonical_json_stringify(tcj), tcj))
+          }
           None => ()
         }
       }
-      fn_obj.set("callbacks", Json::object(cb_obj))
+      transfer_cbs.sort_by(fn(a, b) { a.0.compare(b.0) })
+      fn_obj.set("state_callbacks", Json::array(state_cbs))
+      fn_obj.set(
+        "transfer_callbacks",
+        Json::array(transfer_cbs.map(fn(p) { p.1 })),
+      )
       state_graph = Some({ node_names, initial_state_name: s.initial_state, })
     }
     @core.ComputationSpec::RealTime(s) => {
