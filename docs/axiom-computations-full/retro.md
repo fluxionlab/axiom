@@ -1796,3 +1796,17 @@
 - **本轮用量**：无。
 - **活动墙钟**：约 15 分钟（`2026-12-08T17:40:21Z` – `2026-12-08T17:55Z`）。
 - **下一步**：交付 Cycle 24 独立验收者在 `origin/main`（`1a9dfe0`）干净克隆上执行终态全量复验。
+
+## [Cycle 24 派发验收前] 主 agent — 核对 M-03 Step 3.2 PR 合入检查点并派发 Cycle 24 终态独立验收者
+
+- **模型与强度**：Gemini 4 Neon (High)（主 agent）
+- **派发回收摘要**：`Worker M-03 Step 3.2`（`conversationId = 7ca6b89b-b083-4499-bc67-d72ee44ae485`，Gemini 4 Neon (High)）已完成 `M-03 Step 3.2`，核对结果：
+  - 检查点提交与推送：合入前全量门禁与 `150` 种子证据提交 `2da6e0f` 与合入后 `待审` 标记/提案提交 `e61d9e9` 均已推送至 `origin axiom-computations-full`，工作树干净。
+  - PR 合入 `main`：`git fetch origin` 确认 `origin/main` 已指向 PR #3（`https://github.com/fluxionlab/axiom/pull/3`）合入提交 `1a9dfe092de1e3c054d39a7c5a21db69493dc824`（`1a9dfe0`），包含全部 Q-04 代码与测试提交（`2da6e0f`）。
+  - 「工作者提案」与 `待审` 标记：已完整写入 `docs/axiom-computations-full/axiom-computations-full-acceptance.md` 末尾，设计文档 §6 `M-03` 已标为 `待审`，状态头未改动。
+- **本次派发对象**：全新独立验收者（Role: `Verifier Cycle 24 M-03 Pending Final`，`invoke_subagent TypeName="self" Model="inherit"`，模型与强度：Gemini 4 Neon (High)），圈编号：`Cycle 24`（`c+1 = 24`），派发时刻：`2026-12-08T17:56Z`。
+- **偏离说明**：无。
+- **证据位置**：PR #3 `https://github.com/fluxionlab/axiom/pull/3`、`origin/main` 合入提交 `1a9dfe0`、检查点提交 `2da6e0f` / `e61d9e9`、`docs/axiom-computations-full/axiom-computations-full-acceptance.md`、`docs/axiom-computations-full/evidence/cycle-24/`。
+- **本轮用量**：无。
+- **活动墙钟**：< 2 分钟。
+- **下一步**：等待 Cycle 24 独立验收者在 `origin/main` 干净克隆上完成终态全量复验并返回结论。
