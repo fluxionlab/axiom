@@ -14,11 +14,27 @@
 ///   ever occurs.
 
 ///|
-priv struct PhaseAViewAlloc {
+/// Transactional Phase-A -> Phase-B coordination state persisted strictly inside
+/// `_RealDictionary_` (`__axiom_seq_pa__:<handle_id>:<rid>`, per `D-01`) so every
+/// SQL `ROLLBACK` and `ROLLBACK TO SAVEPOINT` rolls it back atomically with zero
+/// in-memory state on `ScopedSequenceHandle`.
+#derive(Eq)
+priv enum ViewPhaseAState {
+  Untouched
+  Pending
+  Restorable
+  Confirmed
+  ConfirmedDirty
+  AssumedInit
+  AssumedInitUsed
+}
+
+///|
+priv struct ViewPhaseANote {
+  tx_id : Int64
   allocated : Int64
-  mut prev_marker : Int64?
-  mut saw_empty_create : Bool
-  mut restore_after_delete : Bool
+  prev_marker : Int64?
+  state : ViewPhaseAState
 }
 
 ///|
@@ -89,7 +105,6 @@ pub struct ScopedSequenceHandle {
   priv view_delete_sources : Array[String]
   priv view_base_is_relation : Bool
   priv spec : @core.ScopedSequenceSpec
-  priv phase_a_view_allocs : Map[Int64, Map[String, PhaseAViewAlloc]]
   trace : ExecutionTrace
 }
 
@@ -166,7 +181,6 @@ fn ScopedSequenceHandle::from_table_map(
     view_delete_sources,
     view_base_is_relation,
     spec,
-    phase_a_view_allocs: Map([]),
     trace,
   }
 }
@@ -585,6 +599,11 @@ fn seq_view_alloc_marker_key(handle_id : String, rid : String) -> String {
 }
 
 ///|
+fn seq_view_pa_note_key(handle_id : String, rid : String) -> String {
+  "__axiom_seq_pa__:" + handle_id + ":" + rid
+}
+
+///|
 fn collect_scope_hydrate_paths(
   scope : Array[@core.ScopedSequenceScopeItem],
   match_exp : @core.BoolExp?,
@@ -938,66 +957,176 @@ async fn clear_view_alloc_marker_in_tx(
 }
 
 ///|
-fn ScopedSequenceHandle::record_phase_a_view_alloc(
-  self : ScopedSequenceHandle,
-  tx_id : Int64,
-  rid : String,
-  allocated : Int64,
-  prev_marker : Int64?,
-) -> Unit {
-  if self.phase_a_view_allocs.length() > 256 {
-    let stale_tids : Array[Int64] = []
-    self.phase_a_view_allocs.each(fn(tid, _m) {
-      if tid < tx_id - 256L {
-        stale_tids.push(tid)
-      }
-    })
-    for tid in stale_tids {
-      self.phase_a_view_allocs.remove(tid)
-    }
+fn view_pa_state_to_str(st : ViewPhaseAState) -> String {
+  match st {
+    Untouched => "U"
+    Pending => "P"
+    Restorable => "R"
+    Confirmed => "C"
+    ConfirmedDirty => "CD"
+    AssumedInit => "AI"
+    AssumedInitUsed => "AIU"
   }
-  let per_tx = match self.phase_a_view_allocs.get(tx_id) {
-    Some(m) => m
-    None => {
-      let m : Map[String, PhaseAViewAlloc] = Map([])
-      self.phase_a_view_allocs.set(tx_id, m)
-      m
-    }
-  }
-  per_tx.set(rid, {
-    allocated,
-    prev_marker,
-    saw_empty_create: false,
-    restore_after_delete: false,
-  })
 }
 
 ///|
-fn ScopedSequenceHandle::get_phase_a_view_alloc(
-  self : ScopedSequenceHandle,
-  tx_id : Int64,
+fn view_pa_state_from_str(s : String) -> ViewPhaseAState? {
+  match s {
+    "U" => Some(ViewPhaseAState::Untouched)
+    "P" => Some(ViewPhaseAState::Pending)
+    "R" => Some(ViewPhaseAState::Restorable)
+    "C" => Some(ViewPhaseAState::Confirmed)
+    "CD" => Some(ViewPhaseAState::ConfirmedDirty)
+    "AI" => Some(ViewPhaseAState::AssumedInit)
+    "AIU" => Some(ViewPhaseAState::AssumedInitUsed)
+    _ => None
+  }
+}
+
+///|
+fn parse_decimal_i64(s : String) -> Int64? {
+  let chars = s.to_array()
+  if chars.length() == 0 {
+    return None
+  }
+  let mut idx = 0
+  let mut neg = false
+  if chars[0] == '-' {
+    neg = true
+    idx = 1
+    if chars.length() == 1 {
+      return None
+    }
+  }
+  let mut acc : Int64 = 0L
+  while idx < chars.length() {
+    let ch = chars[idx]
+    if ch < '0' || ch > '9' {
+      return None
+    }
+    let digit = (ch.to_int() - '0'.to_int()).to_int64()
+    acc = acc * 10L + digit
+    idx = idx + 1
+  }
+  Some(if neg { -acc } else { acc })
+}
+
+///|
+fn parse_json_i64_field(obj : Map[String, Json], key : String) -> Int64? {
+  match obj.get(key) {
+    Some(Json::String(s)) => parse_decimal_i64(s)
+    Some(Json::Number(n, ..)) => Some(n.to_int64())
+    _ => None
+  }
+}
+
+///|
+async fn read_view_pa_note_in_tx(
+  ctx : @runtime.ComputationContext,
+  handle_id : String,
   rid : String,
-) -> PhaseAViewAlloc? {
-  match self.phase_a_view_allocs.get(tx_id) {
-    Some(per_tx) => per_tx.get(rid)
+) -> ViewPhaseANote? raise @runtime.RuntimeError {
+  match ctx.get_global_value(seq_view_pa_note_key(handle_id, rid)) {
+    Some(@driver.SqlValue::Text(raw)) => {
+      let parsed = @json.parse(raw) catch { _ => return None }
+      match parsed {
+        Json::Object(obj) => {
+          let tx_id = match parse_json_i64_field(obj, "tx") {
+            Some(t) => t
+            None => return None
+          }
+          // Strictly ignore coordination notes from earlier committed transactions
+          // so cross-transaction operations never see any pending state (`D-C15-01`).
+          if tx_id != ctx.tx.tx_id() {
+            return None
+          }
+          let allocated = match parse_json_i64_field(obj, "alloc") {
+            Some(a) => a
+            None => return None
+          }
+          let prev_marker = parse_json_i64_field(obj, "prev")
+          let state = match obj.get("st") {
+            Some(Json::String(st_s)) =>
+              match view_pa_state_from_str(st_s) {
+                Some(st) => st
+                None => return None
+              }
+            _ => return None
+          }
+          Some({ tx_id, allocated, prev_marker, state, })
+        }
+        _ => None
+      }
+    }
+    _ => None
+  }
+}
+
+///|
+async fn write_view_pa_note_in_tx(
+  ctx : @runtime.ComputationContext,
+  handle_id : String,
+  rid : String,
+  note : ViewPhaseANote,
+) -> Unit raise @runtime.RuntimeError {
+  let obj : Map[String, Json] = Map([])
+  obj.set("tx", Json::string(note.tx_id.to_string()))
+  obj.set("alloc", Json::string(note.allocated.to_string()))
+  match note.prev_marker {
+    Some(p) => obj.set("prev", Json::string(p.to_string()))
+    None => obj.set("prev", Json::null())
+  }
+  obj.set("st", Json::string(view_pa_state_to_str(note.state)))
+  set_internal_state_in_tx(
+    ctx,
+    seq_view_pa_note_key(handle_id, rid),
+    @driver.SqlValue::Text(Json::object(obj).stringify()),
+  )
+}
+
+///|
+async fn clear_view_pa_note_in_tx(
+  ctx : @runtime.ComputationContext,
+  handle_id : String,
+  rid : String,
+) -> Unit raise @runtime.RuntimeError {
+  set_internal_state_in_tx(
+    ctx,
+    seq_view_pa_note_key(handle_id, rid),
+    @driver.SqlValue::Null,
+  )
+}
+
+///|
+fn event_record_non_null_prop(
+  rec_opt : @storage.Record?,
+  prop : String,
+) -> @driver.SqlValue? {
+  match rec_opt {
+    Some(rec) =>
+      match rec.get(prop) {
+        None | Some(@driver.SqlValue::Null) => None
+        Some(v) => Some(v)
+      }
     None => None
   }
 }
 
 ///|
-fn ScopedSequenceHandle::remove_phase_a_view_alloc(
-  self : ScopedSequenceHandle,
-  tx_id : Int64,
+async fn host_currently_holds_allocated_in_tx(
+  ctx : @runtime.ComputationContext,
+  host_entity : String,
+  host_property : String,
   rid : String,
-) -> Unit {
-  match self.phase_a_view_allocs.get(tx_id) {
-    Some(per_tx) => {
-      per_tx.remove(rid)
-      if per_tx.length() == 0 {
-        self.phase_a_view_allocs.remove(tx_id)
+  allocated : Int64,
+) -> Bool raise @runtime.RuntimeError {
+  match load_property_host_record(ctx, host_entity, rid, []) {
+    Some(live_host) =>
+      match live_host.get(host_property) {
+        Some(v) => sql_value_matches_allocated_int(v, allocated)
+        None => false
       }
-    }
-    None => ()
+    None => false
   }
 }
 
@@ -1057,25 +1186,33 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn resolve_tar
   ctx,
   event,
 ) {
+  if event.record_id.length() == 0 {
+    return []
+  }
   if event.kind == @core.MutationEventKind::Create &&
-    event.record_name == self.host_entity &&
-    event.record_id.length() > 0 {
+    event.record_name == self.host_entity {
     return [event.record_id]
   }
-  if event.kind == @core.MutationEventKind::Delete &&
-    event.record_id.length() > 0 {
-    match
-      view_delete_sources_for_host(ctx.storage.table_map, self.host_entity) {
-      Some((del_sources, _)) =>
-        if del_sources.contains(event.record_name) ||
-          (
-            self.view_delete_sources.length() == 0 &&
-            event.record_name == self.host_entity
-          ) {
-          return [event.record_id]
-        }
-      None => ()
-    }
+  match view_delete_sources_for_host(ctx.storage.table_map, self.host_entity) {
+    Some((del_sources, _)) =>
+      match event.kind {
+        @core.MutationEventKind::Delete =>
+          if del_sources.contains(event.record_name) ||
+            event.record_name == self.host_entity {
+            return [event.record_id]
+          }
+        @core.MutationEventKind::Update =>
+          if event.record_name == self.host_entity &&
+            event.changed_keys.contains(self.host_property) {
+            return [event.record_id]
+          }
+        @core.MutationEventKind::Create =>
+          if del_sources.contains(event.record_name) {
+            return [event.record_id]
+          }
+        _ => ()
+      }
+    None => ()
   }
   []
 }
@@ -1131,7 +1268,12 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_ful
     is Some(_) {
     let prev_marker = read_view_alloc_marker_in_tx(ctx, self.handle_id, rid)
     write_view_alloc_marker_in_tx(ctx, self.handle_id, rid, allocated)
-    self.record_phase_a_view_alloc(ctx.tx.tx_id(), rid, allocated, prev_marker)
+    write_view_pa_note_in_tx(ctx, self.handle_id, rid, {
+      tx_id: ctx.tx.tx_id(),
+      allocated,
+      prev_marker,
+      state: ViewPhaseAState::Untouched,
+    })
   }
   self.trace.record_full_recompute()
   @runtime.ComputationOutput::Value(@driver.SqlValue::Int(allocated))
@@ -1150,6 +1292,40 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_inc
 }
 
 ///|
+async fn ScopedSequenceHandle::matches_spec_for_event(
+  self : ScopedSequenceHandle,
+  ctx : @runtime.ComputationContext,
+  event : @storage.RecordMutationEvent,
+  rid : String,
+) -> Bool raise @runtime.RuntimeError {
+  match self.spec.match_exp {
+    None => true
+    Some(expr) => {
+      let hydrate_paths = collect_scope_hydrate_paths(
+        self.spec.scope,
+        self.spec.match_exp,
+      )
+      match
+        load_property_host_record(ctx, self.host_entity, rid, hydrate_paths) {
+        Some(db_rec) =>
+          record_matches_bool_exp_in_tx(
+            ctx,
+            self.host_entity,
+            db_rec,
+            rid,
+            expr,
+          )
+        None =>
+          match event.record {
+            Some(ev_rec) => eval_record_bool_exp(expr, ev_rec)
+            None => false
+          }
+      }
+    }
+  }
+}
+
+///|
 pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event(
   self,
   ctx,
@@ -1161,151 +1337,317 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event
     ctx.storage.table_map,
     self.host_entity,
   )
-  let tx_id = ctx.tx.tx_id()
-  if event.kind == @core.MutationEventKind::Delete {
-    match view_del_opt {
-      Some((del_sources, _)) => {
-        let is_physical_base_delete = del_sources.contains(event.record_name)
-        let is_no_schema_view_delete = self.view_delete_sources.length() == 0 &&
-          event.record_name == self.host_entity
-        if is_physical_base_delete || is_no_schema_view_delete {
-          let del_rid = match host_id {
-            Some(id) if id.length() > 0 => id
-            _ => event.record_id
-          }
-          if del_rid.length() > 0 {
-            if is_no_schema_view_delete {
-              // Fallback when constructed with schema=None (only subscribed to host_entity):
-              // clear only when the physical record is actually absent from all backing sources.
-              let mut any_exists = false
-              for src_name in del_sources {
-                if load_property_host_record(ctx, src_name, del_rid, [])
-                  is Some(_) {
-                  any_exists = true
-                  break
-                }
-              }
-              if !any_exists {
-                clear_view_alloc_marker_in_tx(ctx, self.handle_id, del_rid)
-                self.remove_phase_a_view_alloc(tx_id, del_rid)
-              }
+  let rid = match host_id {
+    Some(id) if id.length() > 0 => id
+    _ => event.record_id
+  }
+  if rid.length() == 0 {
+    self.trace.record_skip()
+    return @runtime.ComputationOutput::Skip
+  }
+
+  // Handle view-lifecycle coordination events strictly inside `_RealDictionary_` (`D-01`).
+  match view_del_opt {
+    Some((del_sources, _)) => {
+      let is_del_src = del_sources.contains(event.record_name)
+      let is_view_host = event.record_name == self.host_entity
+
+      // 1. Physical base record Create (`Cb`): guarantees a brand-new row in this batch,
+      //    so an `Untouched` Phase-A note cannot belong to a prior `initialize_all`.
+      if event.kind == @core.MutationEventKind::Create &&
+        is_del_src &&
+        !is_view_host {
+        match read_view_pa_note_in_tx(ctx, self.handle_id, rid) {
+          Some(note) if note.state == ViewPhaseAState::Untouched =>
+            write_view_pa_note_in_tx(ctx, self.handle_id, rid, {
+              ..note,
+              state: ViewPhaseAState::Pending,
+            })
+          _ => ()
+        }
+        self.trace.record_skip()
+        return @runtime.ComputationOutput::Skip
+      }
+
+      // 2. Physical base record Delete (`Db`): UNCONDITIONALLY terminate persisted marker.
+      if event.kind == @core.MutationEventKind::Delete && is_del_src {
+        clear_view_alloc_marker_in_tx(ctx, self.handle_id, rid)
+        match read_view_pa_note_in_tx(ctx, self.handle_id, rid) {
+          Some(note) => {
+            let holds_alloc = host_currently_holds_allocated_in_tx(
+              ctx,
+              self.host_entity,
+              self.host_property,
+              rid,
+              note.allocated,
+            )
+            if !holds_alloc {
+              clear_view_pa_note_in_tx(ctx, self.handle_id, rid)
             } else {
-              // Authoritative physical record deletion: UNCONDITIONALLY terminate
-              // the persisted view allocation marker in _RealDictionary_.
-              let db_marker_before = read_view_alloc_marker_in_tx(
-                ctx,
-                self.handle_id,
-                del_rid,
-              )
-              clear_view_alloc_marker_in_tx(ctx, self.handle_id, del_rid)
-              match self.get_phase_a_view_alloc(tx_id, del_rid) {
-                Some(note) => {
-                  let old_val_opt = match event.old_record {
-                    Some(old_rec) =>
-                      match old_rec.get(self.host_property) {
-                        None | Some(@driver.SqlValue::Null) => None
-                        Some(v) => Some(v)
-                      }
-                    None => None
+              match note.state {
+                ViewPhaseAState::Untouched
+                | ViewPhaseAState::Pending
+                | ViewPhaseAState::Restorable
+                | ViewPhaseAState::ConfirmedDirty
+                | ViewPhaseAState::AssumedInit
+                | ViewPhaseAState::AssumedInitUsed =>
+                  write_view_pa_note_in_tx(ctx, self.handle_id, rid, {
+                    ..note,
+                    prev_marker: None,
+                    state: ViewPhaseAState::Restorable,
+                  })
+                ViewPhaseAState::Confirmed =>
+                  match
+                    event_record_non_null_prop(
+                      event.old_record,
+                      self.host_property,
+                    ) {
+                    None =>
+                      write_view_pa_note_in_tx(ctx, self.handle_id, rid, {
+                        ..note,
+                        prev_marker: None,
+                        state: ViewPhaseAState::Restorable,
+                      })
+                    Some(_) =>
+                      clear_view_pa_note_in_tx(ctx, self.handle_id, rid)
                   }
-                  let host_currently_holds_alloc = match
-                    load_property_host_record(ctx, self.host_entity, del_rid, []) {
-                    Some(live_host) =>
-                      match live_host.get(self.host_property) {
-                        Some(v) =>
-                          sql_value_matches_allocated_int(v, note.allocated)
-                        None => false
-                      }
-                    None => false
-                  }
-                  // Only mark `restore_after_delete` when:
-                  // 1) DB cross-check confirms Phase A's marker is still live (not rolled back by a savepoint);
-                  // 2) the live host row currently holds `note.allocated`; and
-                  // 3) either Phase B has not yet seen an empty Create for `note`, OR `old_val_opt is None`
-                  //    (same-propagate `Create(empty) -> Delete -> Create(empty)` where the deleted row had not
-                  //    been populated by an earlier propagate()).
-                  if db_marker_before == Some(note.allocated) &&
-                    host_currently_holds_alloc &&
-                    (!note.saw_empty_create || old_val_opt is None) {
-                    note.prev_marker = None
-                    note.restore_after_delete = true
-                  } else {
-                    self.remove_phase_a_view_alloc(tx_id, del_rid)
-                  }
-                }
-                None => ()
               }
             }
           }
-          self.trace.record_skip()
-          return @runtime.ComputationOutput::Skip
+          None => ()
         }
+        self.trace.record_skip()
+        return @runtime.ComputationOutput::Skip
       }
-      None => ()
+
+      // 3. View host Delete (`Dv` — leaving view, view part of physical delete, or schema=None fallback).
+      if event.kind == @core.MutationEventKind::Delete && is_view_host {
+        if self.view_delete_sources.length() == 0 {
+          // Fallback when constructed with schema=None (only subscribed to host_entity):
+          // clear marker & coordination note when physically absent from all backing sources.
+          let mut any_exists = false
+          for src_name in del_sources {
+            if load_property_host_record(ctx, src_name, rid, []) is Some(_) {
+              any_exists = true
+              break
+            }
+          }
+          if !any_exists {
+            clear_view_alloc_marker_in_tx(ctx, self.handle_id, rid)
+            clear_view_pa_note_in_tx(ctx, self.handle_id, rid)
+            self.trace.record_skip()
+            return @runtime.ComputationOutput::Skip
+          }
+        }
+        match read_view_pa_note_in_tx(ctx, self.handle_id, rid) {
+          None => ()
+          Some(note) => {
+            let holds_alloc = host_currently_holds_allocated_in_tx(
+              ctx,
+              self.host_entity,
+              self.host_property,
+              rid,
+              note.allocated,
+            )
+            if !holds_alloc {
+              clear_view_pa_note_in_tx(ctx, self.handle_id, rid)
+            } else {
+              let old_val_opt = event_record_non_null_prop(
+                event.old_record,
+                self.host_property,
+              )
+              match note.state {
+                ViewPhaseAState::Untouched => {
+                  let old_matches_alloc = match old_val_opt {
+                    Some(v) =>
+                      sql_value_matches_allocated_int(v, note.allocated)
+                    None => false
+                  }
+                  if old_matches_alloc &&
+                    note.prev_marker != Some(note.allocated) {
+                    write_view_pa_note_in_tx(ctx, self.handle_id, rid, {
+                      ..note,
+                      state: ViewPhaseAState::AssumedInit,
+                    })
+                  } else {
+                    write_view_pa_note_in_tx(ctx, self.handle_id, rid, {
+                      ..note,
+                      state: ViewPhaseAState::Pending,
+                    })
+                  }
+                }
+                ViewPhaseAState::Confirmed =>
+                  match old_val_opt {
+                    None => {
+                      // Row left view with Null sequence property -> earlier empty Create
+                      // did not remain in view for Phase A; clear marker and arm restore.
+                      clear_view_alloc_marker_in_tx(ctx, self.handle_id, rid)
+                      write_view_pa_note_in_tx(ctx, self.handle_id, rid, {
+                        ..note,
+                        prev_marker: None,
+                        state: ViewPhaseAState::Restorable,
+                      })
+                    }
+                    Some(_) =>
+                      // Non-null sequence property on leave after Confirmed proves the
+                      // Confirmed note belonged to an earlier propagate() call.
+                      clear_view_pa_note_in_tx(ctx, self.handle_id, rid)
+                  }
+                ViewPhaseAState::ConfirmedDirty =>
+                  write_view_pa_note_in_tx(ctx, self.handle_id, rid, {
+                    ..note,
+                    prev_marker: None,
+                    state: ViewPhaseAState::Restorable,
+                  })
+                ViewPhaseAState::Pending
+                | ViewPhaseAState::Restorable
+                | ViewPhaseAState::AssumedInit
+                | ViewPhaseAState::AssumedInitUsed => ()
+              }
+            }
+          }
+        }
+        self.trace.record_skip()
+        return @runtime.ComputationOutput::Skip
+      }
+
+      // 4. External in-view Update modifying `host_property` (`Uv`):
+      //    Phase A's own writeback is routed at `min_topo_rank = rank + 1`, so any
+      //    Update arriving here is guaranteed to be an external caller modification.
+      if event.kind == @core.MutationEventKind::Update &&
+        is_view_host &&
+        event.changed_keys.contains(self.host_property) {
+        let old_val_opt = event_record_non_null_prop(
+          event.old_record,
+          self.host_property,
+        )
+        match read_view_pa_note_in_tx(ctx, self.handle_id, rid) {
+          None => ()
+          Some(note) =>
+            match note.state {
+              ViewPhaseAState::Untouched =>
+                write_view_pa_note_in_tx(ctx, self.handle_id, rid, {
+                  ..note,
+                  state: ViewPhaseAState::Pending,
+                })
+              ViewPhaseAState::Confirmed =>
+                match old_val_opt {
+                  None => {
+                    // External overwrite of an empty-created row inside the same batch:
+                    // clear the restored/eager marker and mark dirty for any subsequent
+                    // same-batch Delete + Create(empty) restoration.
+                    clear_view_alloc_marker_in_tx(ctx, self.handle_id, rid)
+                    write_view_pa_note_in_tx(ctx, self.handle_id, rid, {
+                      ..note,
+                      prev_marker: None,
+                      state: ViewPhaseAState::ConfirmedDirty,
+                    })
+                  }
+                  Some(_) =>
+                    // Row already held a non-null sequence value before this Update:
+                    // Confirmed note belonged to an earlier propagate() call.
+                    clear_view_pa_note_in_tx(ctx, self.handle_id, rid)
+                }
+              ViewPhaseAState::Pending
+              | ViewPhaseAState::Restorable
+              | ViewPhaseAState::ConfirmedDirty
+              | ViewPhaseAState::AssumedInit
+              | ViewPhaseAState::AssumedInitUsed => ()
+            }
+        }
+        self.trace.record_skip()
+        return @runtime.ComputationOutput::Skip
+      }
     }
+    None => ()
   }
+
   if event.kind != @core.MutationEventKind::Create ||
     event.record_name != self.host_entity {
     self.trace.record_skip()
     return @runtime.ComputationOutput::Skip
   }
-  let rid = match host_id {
-    Some(id) if id.length() > 0 => id
-    _ =>
-      if event.record_id.length() > 0 {
-        event.record_id
-      } else {
-        self.trace.record_skip()
-        return @runtime.ComputationOutput::Skip
-      }
-  }
-  // Inspect the original Create event snapshot (not current_value which Phase A
-  // already populated for normal empty-value creates) per D-05 Phase B protocol.
-  let manual_val_opt = match event.record {
-    Some(rec) =>
-      match rec.get(self.host_property) {
-        None | Some(@driver.SqlValue::Null) => None
-        Some(v) => Some(v)
-      }
-    None => None
-  }
+
+  // 5. View/entity Create (`Cv`): inspect the original Create event snapshot (not
+  //    `current_value`, which Phase A already populated for normal empty creates)
+  //    per `D-05` Phase B protocol.
+  let manual_val_opt = event_record_non_null_prop(
+    event.record,
+    self.host_property,
+  )
   match manual_val_opt {
     None => {
-      // Normal empty-value create already handled by Phase A.
-      // If a preceding physical Delete in this same propagate() cleared the marker
-      // written eagerly by Phase A, restore the committed allocated value now
-      // after cross-checking DB state against savepoint rollbacks.
       if view_del_opt is Some(_) {
-        match self.get_phase_a_view_alloc(tx_id, rid) {
+        match read_view_pa_note_in_tx(ctx, self.handle_id, rid) {
           Some(note) => {
-            let db_marker = read_view_alloc_marker_in_tx(
-              ctx,
-              self.handle_id,
-              rid,
-            )
-            if note.restore_after_delete {
-              let cur_matches = match current_value {
-                Some(cv) => sql_value_matches_allocated_int(cv, note.allocated)
-                None => false
-              }
-              if db_marker is None && cur_matches {
-                write_view_alloc_marker_in_tx(
+            let cur_matches = match current_value {
+              Some(cv) => sql_value_matches_allocated_int(cv, note.allocated)
+              None => false
+            }
+            match note.state {
+              ViewPhaseAState::AssumedInitUsed =>
+                if cur_matches {
+                  clear_view_pa_note_in_tx(ctx, self.handle_id, rid)
+                  raise @runtime.RuntimeError::ComputationFailed(
+                    computation=self.handle_id,
+                    message="ScopedSequence property " +
+                      self.host_entity +
+                      "." +
+                      self.host_property +
+                      " cannot be set manually (allow_manual_value=false)",
+                  )
+                } else {
+                  clear_view_pa_note_in_tx(ctx, self.handle_id, rid)
+                }
+              ViewPhaseAState::Restorable => {
+                let db_marker = read_view_alloc_marker_in_tx(
                   ctx,
                   self.handle_id,
                   rid,
-                  note.allocated,
                 )
-                note.restore_after_delete = false
-                note.prev_marker = Some(note.allocated)
-                note.saw_empty_create = true
-              } else {
-                self.remove_phase_a_view_alloc(tx_id, rid)
+                if db_marker is None && cur_matches {
+                  write_view_alloc_marker_in_tx(
+                    ctx,
+                    self.handle_id,
+                    rid,
+                    note.allocated,
+                  )
+                  write_view_pa_note_in_tx(ctx, self.handle_id, rid, {
+                    ..note,
+                    prev_marker: Some(note.allocated),
+                    state: ViewPhaseAState::Confirmed,
+                  })
+                } else {
+                  clear_view_pa_note_in_tx(ctx, self.handle_id, rid)
+                }
               }
-            } else if db_marker == Some(note.allocated) {
-              note.prev_marker = Some(note.allocated)
-              note.saw_empty_create = true
-            } else {
-              self.remove_phase_a_view_alloc(tx_id, rid)
+              ViewPhaseAState::Untouched
+              | ViewPhaseAState::Pending
+              | ViewPhaseAState::AssumedInit
+              | ViewPhaseAState::Confirmed
+              | ViewPhaseAState::ConfirmedDirty =>
+                if cur_matches {
+                  let db_marker = read_view_alloc_marker_in_tx(
+                    ctx,
+                    self.handle_id,
+                    rid,
+                  )
+                  if db_marker != Some(note.allocated) {
+                    write_view_alloc_marker_in_tx(
+                      ctx,
+                      self.handle_id,
+                      rid,
+                      note.allocated,
+                    )
+                  }
+                  write_view_pa_note_in_tx(ctx, self.handle_id, rid, {
+                    ..note,
+                    prev_marker: Some(note.allocated),
+                    state: ViewPhaseAState::Confirmed,
+                  })
+                } else {
+                  clear_view_pa_note_in_tx(ctx, self.handle_id, rid)
+                }
             }
           }
           None => ()
@@ -1315,22 +1657,61 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event
       @runtime.ComputationOutput::Skip
     }
     Some(manual_val) => {
-      // If mounted on a dynamically filterable view host and this live record was
-      // legitimately allocated by this ScopedSequence on an earlier view entry AND
-      // its value still matches the exact allocated number (neither tampered outside
-      // the view nor physically deleted), re-entry skips cleanly without burning counter.
       if view_del_opt is Some(_) {
         let db_marker = read_view_alloc_marker_in_tx(ctx, self.handle_id, rid)
-        let effective_marker = match self.get_phase_a_view_alloc(tx_id, rid) {
-          Some(note) if !note.saw_empty_create =>
-            if db_marker == Some(note.allocated) ||
-              (note.restore_after_delete && db_marker is None) {
-              note.prev_marker
-            } else {
-              self.remove_phase_a_view_alloc(tx_id, rid)
-              db_marker
+        let pa_opt = read_view_pa_note_in_tx(ctx, self.handle_id, rid)
+        let mut effective_marker = db_marker
+        match pa_opt {
+          None => ()
+          Some(note) =>
+            match note.state {
+              ViewPhaseAState::Untouched => {
+                effective_marker = note.prev_marker
+                match effective_marker {
+                  Some(allocated) if sql_value_matches_allocated_int(
+                      manual_val, allocated,
+                    ) => {
+                    write_view_pa_note_in_tx(ctx, self.handle_id, rid, {
+                      ..note,
+                      state: ViewPhaseAState::Pending,
+                    })
+                    self.trace.record_skip()
+                    return @runtime.ComputationOutput::Skip
+                  }
+                  _ => ()
+                }
+              }
+              ViewPhaseAState::Pending
+              | ViewPhaseAState::Restorable
+              | ViewPhaseAState::ConfirmedDirty =>
+                effective_marker = note.prev_marker
+              ViewPhaseAState::Confirmed => effective_marker = db_marker
+              ViewPhaseAState::AssumedInit | ViewPhaseAState::AssumedInitUsed =>
+                if sql_value_matches_allocated_int(manual_val, note.allocated) {
+                  if self.spec.allow_manual_value {
+                    validate_manual_sequence_value(
+                      self.handle_id,
+                      self.host_entity,
+                      self.host_property,
+                      manual_val,
+                    )
+                    self.trace.record_skip()
+                    return @runtime.ComputationOutput::Skip
+                  }
+                  if !self.matches_spec_for_event(ctx, event, rid) {
+                    self.trace.record_skip()
+                    return @runtime.ComputationOutput::Skip
+                  }
+                  write_view_pa_note_in_tx(ctx, self.handle_id, rid, {
+                    ..note,
+                    state: ViewPhaseAState::AssumedInitUsed,
+                  })
+                  self.trace.record_skip()
+                  return @runtime.ComputationOutput::Skip
+                } else {
+                  effective_marker = note.prev_marker
+                }
             }
-          _ => db_marker
         }
         match effective_marker {
           Some(allocated) if sql_value_matches_allocated_int(
@@ -1342,42 +1723,11 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event
           _ => ()
         }
       }
-      let hydrate_paths = collect_scope_hydrate_paths(
-        self.spec.scope,
-        self.spec.match_exp,
-      )
-      let db_rec_opt = load_property_host_record(
-        ctx,
-        self.host_entity,
-        rid,
-        hydrate_paths,
-      )
-      match self.spec.match_exp {
-        Some(expr) => {
-          let matched = match db_rec_opt {
-            Some(db_rec) =>
-              record_matches_bool_exp_in_tx(
-                ctx,
-                self.host_entity,
-                db_rec,
-                rid,
-                expr,
-              )
-            None =>
-              match event.record {
-                Some(ev_rec) => eval_record_bool_exp(expr, ev_rec)
-                None => false
-              }
-          }
-          if !matched {
-            self.trace.record_skip()
-            return @runtime.ComputationOutput::Skip
-          }
-        }
-        None => ()
+      if !self.matches_spec_for_event(ctx, event, rid) {
+        self.trace.record_skip()
+        return @runtime.ComputationOutput::Skip
       }
       if !self.spec.allow_manual_value {
-        self.remove_phase_a_view_alloc(tx_id, rid)
         raise @runtime.RuntimeError::ComputationFailed(
           computation=self.handle_id,
           message="ScopedSequence property " +

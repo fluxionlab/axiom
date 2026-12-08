@@ -874,6 +874,329 @@ for (const pkg of discovered) {
         }
       }
     }
+
+    // Structural D-01 invariant for all `impl @runtime.ComputationHandle` structs in
+    // `src/computations` (closes D-C17-01 Handle in-memory transactional state drift):
+    // 1. Structurally discover every type implementing `@runtime.ComputationHandle`.
+    // 2. Reject any non-exempt Handle field (exempt: pure observation `ExecutionTrace`
+    //    and construction-time `ComputationCallbacks`) that:
+    //    - is declared `mut`,
+    //    - wraps `Ref[...]` directly or transitively,
+    //    - transitively references any local struct with a `mut` field or `Map`/`HashMap`/`HashSet`/`Set`,
+    //    - declares a nested mutable container (e.g. `Map[_, Map[...]]`, `Array[Map[...]]`),
+    //    - uses a `Map`/`HashMap`/`HashSet`/`Set` field in any non-read-only way (mutation,
+    //      aliasing, destructuring, or passing to helper functions), or
+    //    - mutates an `Array`/`FixedArray` field (directly, via alias/destructuring, or via
+    //      a mutating helper function).
+    const discoveredHandleTypes = new Set();
+    for (const pf of prodFiles) {
+      const implRe = /\bimpl\s+(?:@runtime\.)?ComputationHandle\s+for\s+([A-Z][A-Za-z0-9_]*)\b/g;
+      for (const m of pf.noStrings.matchAll(implRe)) {
+        discoveredHandleTypes.add(m[1]);
+      }
+    }
+    if (discoveredHandleTypes.size === 0) {
+      pkgIssues.push({
+        code: "D01_NO_COMPUTATION_HANDLES",
+        detail: `${pkg} must declare at least one impl @runtime.ComputationHandle struct`,
+      });
+    }
+
+    const declByName = new Map();
+    for (const d of pkgDecls) {
+      declByName.set(d.name, d);
+    }
+
+    const hasNestedMutableContainer = (typeExpr) => {
+      const containerRe = /\b(?:Map|HashMap|HashSet|Set|Array|FixedArray|Ref)\s*\[/g;
+      let m;
+      while ((m = containerRe.exec(typeExpr)) !== null) {
+        let depth = 1;
+        let idx = m.index + m[0].length;
+        const startInner = idx;
+        while (idx < typeExpr.length && depth > 0) {
+          if (typeExpr[idx] === "[") depth++;
+          else if (typeExpr[idx] === "]") depth--;
+          idx++;
+        }
+        const inner = typeExpr.slice(startInner, Math.max(startInner, idx - 1));
+        if (/\b(?:Map|HashMap|HashSet|Set|Array|FixedArray|Ref)\s*\[/.test(inner)) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const MUTATOR_METHOD_RE_SRC =
+      "(?:set|remove|clear|push|pop|append|drain|insert|add|retain|resize|truncate|swap|reverse|sort|sort_by|sort_by_key|fill|set_with|update|unsafe_set)";
+    const READONLY_MAP_METHOD_RE =
+      /^\s*\.\s*(?:get|contains|length|is_empty|each|eachi|iter|iter2|keys|values)\s*\(/;
+
+    // Precompute parameter names mutated inside every top-level helper function in src/computations
+    const fnMutatedParamPositions = new Map();
+    for (const pf of prodFiles) {
+      for (const fn of pf.fns) {
+        const paramStart = fn.sig.indexOf("(");
+        const paramEnd = fn.sig.lastIndexOf(")");
+        if (paramStart < 0 || paramEnd <= paramStart) continue;
+        const rawParams = fn.sig.slice(paramStart + 1, paramEnd);
+        const params = [];
+        let cur = "";
+        let pDepth = 0;
+        for (const ch of rawParams) {
+          if (ch === "[" || ch === "(" || ch === "{") pDepth++;
+          else if (ch === "]" || ch === ")" || ch === "}") pDepth--;
+          if (ch === "," && pDepth === 0) {
+            if (cur.trim()) params.push(cur.trim());
+            cur = "";
+          } else {
+            cur += ch;
+          }
+        }
+        if (cur.trim()) params.push(cur.trim());
+        const mutatedIndices = new Set();
+        params.forEach((p, idx) => {
+          const pm = p.match(/^([a-zA-Z_][a-zA-Z0-9_]*)~?\s*:/);
+          if (!pm) return;
+          const pname = pm[1];
+          const mutRe = new RegExp(
+            `\\b${pname}\\s*(?:\\.\\s*${MUTATOR_METHOD_RE_SRC}\\s*\\(|\\[[^\\]]+\\]\\s*=)`
+          );
+          if (mutRe.test(fn.body)) {
+            mutatedIndices.add(idx);
+          }
+        });
+        if (mutatedIndices.size > 0) {
+          fnMutatedParamPositions.set(fn.name, mutatedIndices);
+        }
+      }
+    }
+
+    const extractCodeBlocks = (cleanSrc) => {
+      const blocks = [];
+      const lines = cleanSrc.split("\n");
+      let i = 0;
+      let depth = 0;
+      while (i < lines.length) {
+        const trimmed = lines[i].trim();
+        if (
+          depth === 0 &&
+          /^(?:(?:pub(?:\([^)]*\))?|priv)\s+)?(?:(?:async\s+)?fn\b|impl\b)/.test(trimmed)
+        ) {
+          let text = "";
+          let braceDepth = 0;
+          let sawBrace = false;
+          let j = i;
+          while (j < lines.length) {
+            const l = lines[j];
+            text += l + "\n";
+            for (const ch of l) {
+              if (ch === "{") {
+                braceDepth++;
+                sawBrace = true;
+              } else if (ch === "}") {
+                braceDepth--;
+              }
+            }
+            j++;
+            if (sawBrace && braceDepth <= 0) break;
+          }
+          blocks.push(text);
+          i = j;
+          continue;
+        }
+        for (const ch of lines[i]) {
+          if (ch === "{") depth++;
+          else if (ch === "}") depth = Math.max(0, depth - 1);
+        }
+        i++;
+      }
+      return blocks;
+    };
+
+    const allProdBlocks = prodFiles.flatMap((pf) =>
+      extractCodeBlocks(pf.noStrings).map((block) => ({ file: pf.f, block }))
+    );
+
+    for (const handleName of [...discoveredHandleTypes].sort()) {
+      const hDecl = declByName.get(handleName);
+      if (!hDecl || hDecl.kind !== "struct") {
+        pkgIssues.push({
+          code: "D01_UNKNOWN_HANDLE_STRUCT",
+          detail: `${pkg} implements @runtime.ComputationHandle for '${handleName}' but its struct declaration could not be resolved`,
+        });
+        continue;
+      }
+
+      for (const field of hDecl.fields) {
+        const tExpr = field.typeExpr.trim();
+        if (/^(?:ExecutionTrace|ComputationCallbacks)\??$/.test(tExpr)) {
+          continue;
+        }
+
+        if (field.isMut) {
+          pkgIssues.push({
+            code: "D01_HANDLE_MUTABLE_FIELD",
+            detail: `${pkg}/${hDecl.fileName}:${hDecl.line} handle ${handleName}.${field.name} declares mutable field in violation of D-01`,
+          });
+        }
+
+        if (/\bRef\s*\[/.test(tExpr)) {
+          pkgIssues.push({
+            code: "D01_HANDLE_REF_FIELD",
+            detail: `${pkg}/${hDecl.fileName}:${hDecl.line} handle ${handleName}.${field.name} holds Ref[...] in violation of D-01`,
+          });
+        }
+
+        if (hasNestedMutableContainer(tExpr)) {
+          pkgIssues.push({
+            code: "D01_HANDLE_NESTED_MUTABLE_CONTAINER",
+            detail: `${pkg}/${hDecl.fileName}:${hDecl.line} handle ${handleName}.${field.name} (${tExpr}) holds a nested mutable container in violation of D-01`,
+          });
+        }
+
+        // Transitive local type inspection
+        const visited = new Set();
+        const queue = [...(tExpr.match(/\b[A-Z][A-Za-z0-9_]*\b/g) || [])];
+        let reachesLocalArrayStruct = false;
+        while (queue.length > 0) {
+          const tok = queue.pop();
+          if (visited.has(tok)) continue;
+          visited.add(tok);
+          const subDecl = declByName.get(tok);
+          if (!subDecl) continue;
+          for (const sf of subDecl.fields) {
+            if (subDecl.kind === "struct" && sf.isMut) {
+              pkgIssues.push({
+                code: "D01_HANDLE_MUTABLE_SUBSTRUCT",
+                detail: `${pkg}/${hDecl.fileName}:${hDecl.line} handle ${handleName}.${field.name} transitively holds mutable struct field ${subDecl.name}.${sf.name} in violation of D-01`,
+              });
+            }
+            if (/\bRef\s*\[/.test(sf.typeExpr)) {
+              pkgIssues.push({
+                code: "D01_HANDLE_REF_FIELD",
+                detail: `${pkg}/${hDecl.fileName}:${hDecl.line} handle ${handleName}.${field.name} transitively holds Ref[...] in ${subDecl.name}.${sf.name} in violation of D-01`,
+              });
+            }
+            if (/\b(?:Map|HashMap|HashSet|Set)\s*\[/.test(sf.typeExpr)) {
+              pkgIssues.push({
+                code: "D01_HANDLE_NESTED_MUTABLE_CONTAINER",
+                detail: `${pkg}/${hDecl.fileName}:${hDecl.line} handle ${handleName}.${field.name} transitively wraps mutable map/set container ${subDecl.name}.${sf.name} (${sf.typeExpr}) in violation of D-01`,
+              });
+            }
+            if (subDecl.kind === "struct" && /\b(?:Array|FixedArray)\s*\[/.test(sf.typeExpr)) {
+              reachesLocalArrayStruct = true;
+            }
+            for (const subTok of sf.typeExpr.match(/\b[A-Z][A-Za-z0-9_]*\b/g) || []) {
+              if (!visited.has(subTok)) queue.push(subTok);
+            }
+          }
+        }
+
+        const isMapLike = /\b(?:Map|HashMap|HashSet|Set)\s*\[/.test(tExpr);
+        const isArrayLike =
+          /\b(?:Array|FixedArray)\s*\[/.test(tExpr) || reachesLocalArrayStruct;
+
+        if (isMapLike) {
+          // Any Map/HashMap/HashSet/Set field on a Handle must be strictly read-only at runtime:
+          // every dot-access `.<field>` must be immediately followed by a read-only lookup method,
+          // and the field must never be destructured out of a Handle value.
+          const dotRe = new RegExp(`\\.\\s*${field.name}\\b`, "g");
+          const destructRe = new RegExp(
+            `(?:\\blet\\s*\\{[^}]*\\b${field.name}\\b[^}]*\\}\\s*=|\\{[^}]*\\b${field.name}\\b[^}]*\\}\\s*=>)`
+          );
+          for (const pf of prodFiles) {
+            for (const m of pf.noStrings.matchAll(dotRe)) {
+              const tail = pf.noStrings.slice(m.index + m[0].length);
+              if (!READONLY_MAP_METHOD_RE.test(tail)) {
+                pkgIssues.push({
+                  code: "D01_HANDLE_RUNTIME_MUTATED_CONTAINER",
+                  detail: `${pkg}/${pf.f} accesses handle map/set field ${handleName}.${field.name} outside strict read-only lookup (potential runtime mutation/aliasing in violation of D-01)`,
+                });
+                break;
+              }
+            }
+            if (destructRe.test(pf.noStrings)) {
+              pkgIssues.push({
+                code: "D01_HANDLE_RUNTIME_MUTATED_CONTAINER",
+                detail: `${pkg}/${pf.f} destructures handle map/set field ${handleName}.${field.name} (potential runtime mutation in violation of D-01)`,
+              });
+            }
+          }
+        } else if (isArrayLike) {
+          // Array/FixedArray config fields on Handles must never be mutated at runtime
+          // (directly, via local alias/destructuring, or via passing to a mutating helper).
+          const directMutRe = new RegExp(
+            `\\.\\s*${field.name}\\s*(?:\\.\\s*${MUTATOR_METHOD_RE_SRC}\\s*\\(|\\[[^\\]]+\\]\\s*=)`
+          );
+          const aliasRe = new RegExp(
+            `\\blet\\s+(?:mut\\s+)?([a-zA-Z_][a-zA-Z0-9_]*)\\s*=[^\\n;]*\\.\\s*${field.name}\\b`,
+            "g"
+          );
+          const destructRe = new RegExp(
+            `(?:\\blet\\s*\\{[^}]*\\b${field.name}(?:\\s*:\\s*([a-zA-Z_][a-zA-Z0-9_]*))?[^}]*\\}\\s*=|\\{[^}]*\\b${field.name}(?:\\s*:\\s*([a-zA-Z_][a-zA-Z0-9_]*))?[^}]*\\}\\s*=>)`,
+            "g"
+          );
+          for (const { file, block } of allProdBlocks) {
+            if (directMutRe.test(block)) {
+              pkgIssues.push({
+                code: "D01_HANDLE_RUNTIME_MUTATED_CONTAINER",
+                detail: `${pkg}/${file} mutates handle array field ${handleName}.${field.name} at runtime in violation of D-01`,
+              });
+              break;
+            }
+            const aliases = new Set();
+            for (const am of block.matchAll(aliasRe)) aliases.add(am[1]);
+            for (const dm of block.matchAll(destructRe)) {
+              aliases.add(dm[1] || dm[2] || field.name);
+            }
+            let aliasMutated = false;
+            for (const alias of aliases) {
+              const aMutRe = new RegExp(
+                `\\b${alias}\\s*(?:\\.\\s*${MUTATOR_METHOD_RE_SRC}\\s*\\(|\\[[^\\]]+\\]\\s*=)`
+              );
+              if (aMutRe.test(block)) {
+                aliasMutated = true;
+                break;
+              }
+            }
+            if (aliasMutated) {
+              pkgIssues.push({
+                code: "D01_HANDLE_RUNTIME_MUTATED_CONTAINER",
+                detail: `${pkg}/${file} mutates handle array field ${handleName}.${field.name} via local alias/destructuring in violation of D-01`,
+              });
+              break;
+            }
+            // Check calls to local helpers that mutate the corresponding parameter
+            for (const [fnName, mutIdxs] of fnMutatedParamPositions.entries()) {
+              const escaped = fnName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+              const callRe = new RegExp(`\\b${escaped}\\s*\\(([^)]*)\\)`, "g");
+              let passedToMutator = false;
+              for (const cm of block.matchAll(callRe)) {
+                const args = cm[1].split(",");
+                for (const idx of mutIdxs) {
+                  if (
+                    idx < args.length &&
+                    new RegExp(`\\.\\s*${field.name}\\b`).test(args[idx])
+                  ) {
+                    passedToMutator = true;
+                    break;
+                  }
+                }
+                if (passedToMutator) break;
+              }
+              if (passedToMutator) {
+                pkgIssues.push({
+                  code: "D01_HANDLE_RUNTIME_MUTATED_CONTAINER",
+                  detail: `${pkg}/${file} passes handle array field ${handleName}.${field.name} to mutating helper '${fnName}' in violation of D-01`,
+                });
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   if (prodFileCount === 0) {
