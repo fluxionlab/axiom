@@ -448,3 +448,71 @@
 - **本轮用量**：无（执行环境未报告 token/费用明细）。
 - **活动墙钟**：约 5 分钟。
 - **下一步**：交回主 agent 核对 PR #1 合入、`M-03: 待审` 与「工作者提案」后，派发 Cycle 5 独立验收者在 `origin/main` 干净克隆上执行终态核验。
+
+---
+
+## [Cycle 5 / M-03 Step 3.2 终态验收派发] 主 agent → 独立验收者
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：已核对 PR #1（`https://github.com/fluxionlab/axiom/pull/1`）已合入 `origin/main`（`a99999dd43bfe9df2000584ec983ee98b50ff268`）、`origin/main:src/activity/moon.pkg` 存在、`git diff origin/main..HEAD -- src/` 为空、`M-03` 已标 `待审`、`evidence/cycle-5/` 证据与「工作者提案」齐备（commit `d4712db`）；已派发 Cycle 5 独立验收者在 `origin/main` 干净克隆上执行终态全量核验。
+- **上一轮预期核对**：无（由 Cycle 5 独立验收者独立核对终态预期）。
+- **本轮预期与预计投入**：等待独立验收者在 `origin/main` 干净克隆上复验 `15/15` 合同单元（40 种子 + 150 种子）、`G1..G7`、双判定器负向自测与全量 `bash scripts/ci.sh` 并返回终态结论；预计验收耗时 `6–9 分钟`。
+- **偏离说明**：无。
+- **证据位置**：PR #1（`a99999d`）、commit `d4712db`、`docs/axiom-activity-workflows/axiom-activity-workflows-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 5 独立验收者返回终态结论。
+
+
+---
+
+## [Cycle 5 / M-03 Step 3.2 终态验收] 独立验收者 — origin/main 干净克隆全量核验通过与任务完成
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：**`已完成`** — `R-05` 标为 `已退休`（`risks: 4/5 -> 5/5`），`M-03` 由 `待审` 标为 `已完成`（`milestones: 2/3 -> 3/3`），进度量 `q05-contract-cells-passing(up)` 追加实测值 `15`（`0, 4, 8, 11, 14, 15`），`cycle: 4/6 -> 5/6`，最终核验（核心目标 1–3、`REQ-01..REQ-10`、全部里程碑与全部风险、`origin/main` 干净克隆全量 `bash scripts/ci.sh`）全部通过，状态头置为 `status: 已完成`。
+- **上一轮预期核对**（核对 `axiom-activity-workflows-acceptance.md` 中 Cycle 4 写下的 Cycle 5 预期）：
+  - 预期 1（`origin/main` 干净克隆全量 15/15 契约通过：`--contract all` 与 `--contract all --fuzz-seeds 150` 均退出码 `0`、`passedCount == 15`、`failedCount == 0`、`unknownCount == 0`、`runHealth.healthy == true`，进度量 `14 -> 15`）：**命中** — 直接从 GitHub 远端克隆 `origin/main`（PR #1 合并提交 `a99999dd43bfe9df2000584ec983ee98b50ff268`）至 `/tmp/axiom-q05-verify-c5` 实测：`--contract all`（默认 40 种子）退出码 `0`（`passedCount = 15`、`failedCount = 0`、`unknownCount = 0`、`runHealth.healthy = true`、`unknownTaggedTests = []`、`Q05-C3-Z5 = passed`、`native 25/25 (8151 ms cold)` / `js 25/25 (3078 ms)`）；`--contract all --fuzz-seeds 150` 退出码 `0`（`passedCount = 15`、`failedCount = 0`、`unknownCount = 0`、`runHealth.healthy = true`、`fuzzSeeds = "150"`、`native 25/25 (4847 ms warm)` / `js 25/25 (5141 ms)`）。
+  - 预期 2（`origin/main` 干净克隆全量门禁与 CI 全绿：`check_q05_gates.mjs .` 7/7、双判定器 `--self-test-negative` 8/8 + 8/8、全量 `bash scripts/ci.sh` 退出码 `0`，清理后 PG 孤儿库为 `0`）：**命中** — `/tmp/axiom-q05-verify-c5` 上实测 `check_q05_gates.mjs .` 退出码 `0`（`G1..G7` 7/7 `passed`）、`check_q05_gates.mjs . --base 'origin/main^1' --skip-build` 核验 PR #1 合并差异 56 文件零越界（`unknownOrOutOfScope = []`）、双判定器 `--self-test-negative` 均退出码 `0`（8/8 + 8/8）、全量 `bash scripts/ci.sh` 退出码 `0`（`wasm-gc 10/10`、`native 138/138`、`js 138/138`）；清理临时克隆后 `psql` 确认本克隆（`axiom_test_dbfba264_*`）与本工作树（`axiom_test_7cee2017_*`）孤儿库均为 `0`（不触碰并行兄弟 worktree 的活跃测试库）。
+  - 预期 3（全部里程碑完成与风险退休：`R-05` 退休、`risks: 5/5`、`M-03` 标为 `已完成`、`milestones: 3/3`、状态头置为 `status: 已完成`）：**命中** — 已核实无 rebase 合入历史、`git diff origin/main..HEAD -- src/` 为空、全部核心目标与 `REQ-01..REQ-10` 达成，已更新 `R-05`、`M-03` 与状态头至 `已完成`。
+  - 预计投入核对：工作者 `M-03 Step 3.2` 预计 `8–12 分钟`，实际 `~5 分钟`（命中且全部 3 条主要预期命中）；验收者 `Cycle 5` 预计 `6–9 分钟`，实际约 `7 分钟`（命中）。
+  - 偏离核对：工作者无偏离；Cycle 1–4 沿用连续进度量序列之偏离目的（剩余工作持续可见、无跨口径歧义）至终态 `0, 4, 8, 11, 14, 15` 始终成立。
+- **本轮预期与预计投入**：终态 `已完成`，无下一圈预期（交主 agent 完成终止总结、文档记录同步合入 `main` 与队列接力）。
+- **偏离说明**：无。
+- **证据位置**：
+  - 验证对象：`origin/main` 合并提交 `a99999dd43bfe9df2000584ec983ee98b50ff268`（PR #1 `https://github.com/fluxionlab/axiom/pull/1`，`MERGED`）之远端干净克隆 `/tmp/axiom-q05-verify-c5`（已删除，本克隆/工作树 PG 孤儿库实测为 `0`）
+  - 更新后的设计文档与状态头：`docs/axiom-activity-workflows/axiom-activity-workflows.md`（`status: 已完成`、`cycle: 5/6`、`milestones: 3/3`、`risks: 5/5`、`progress: 0, 4, 8, 11, 14, 15`）
+  - 更新后的验收记录：`docs/axiom-activity-workflows/axiom-activity-workflows-acceptance.md`
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 7 分钟。
+- **下一步**：交回主 agent 补充任务终止总结、向用户报告、合入终态文档记录至 `main` 并执行队列接力。
+
+---
+
+## 任务终止总结（主 agent）
+
+- **终止状态与原因**：`status: 已完成`（`next-step: 已完成：M-01..M-03 全部通过、R-01..R-05 全部退休、PR #1 已合入 origin/main 并通过干净克隆全量核验`）。3 条核心目标、`REQ-01..REQ-10` 全部编号要求、15/15 合同单元（40 种子与 150 种子）、`G1..G7` 门禁及全量 `bash scripts/ci.sh` 在 `origin/main`（`a99999dd43bfe9df2000584ec983ee98b50ff268`，PR #1 `https://github.com/fluxionlab/axiom/pull/1`）干净克隆上全部通过。
+- **立项轮数、圈数与各里程碑最终状态**：
+  - 立项轮数：`design-round: 1/3`（`d0` 独立评审返回 `需要修订`，`d1` 独立评审 `通过`）。
+  - 执行圈数：`cycle: 5/6`（实测 5 圈完成全部 3 个里程碑，低于估算 `C = 6`）。
+  - 各里程碑最终状态：`M-01` `已完成`（Cycle 1）、`M-02` `已完成`（Cycle 3）、`M-03` `已完成`（Cycle 5），合计 `milestones: 3/3`；风险 `R-01..R-05` 全部标为 `已退休`（`risks: 5/5`）。
+- **预期核对的命中情况**：
+  - 实现阶段 Cycle 1–5 共 15 条验收预期：**15/15 全部命中**（每圈 3/3，无退回、无续用）。
+  - 立项阶段：`d0` 评审结果预期命中、耗时略超预计（实测 8 min vs 预计 4–7 min）；`d1` 修订与评审通过预期全部命中。
+- **评审账本统计**：阻塞问题 **`3`** 项（`L-01`、`L-02`、`L-03`，全部在 `d1` 修复闭合 `closed`），注意事项 **`1`** 项（`L-04`，已在 `D-04` 与 `M-01` 实现中采纳），驳回 **`0`** 项，转换为风险 **`0`** 项。
+- **再入次数与原因**：`reentries: 0`（无运行期再设计）。
+- **实现缺陷、验证缺口、逃逸分布与结构性修改**：
+  - 实现期阻塞实现缺陷：**`0`** 项；实现期验证缺口：**`0`** 项；逃逸类别分布：`A 类: 0`、`B 类: 0`、`C 类: 0`；「机制·模块」分布与结构性修改：**`0`** 项（立项期 `d0` 评审前置拦截了 `src/activity/moon.pkg` 依赖冲突、`G7` `fnv1a32_hex` 一致性与 `check_q05_contracts.mjs` `runHealth` 缺口，并在 `d1` 经真实隔离克隆实验提前暴露并固化了 PostgreSQL `JSONB` 空格规范化须经 `@json.parse` 解析的跨方言规则，避免实现期返工）。
+- **进度量完整序列**：`q05-contract-cells-passing(up): 0, 4, 8, 11, 14, 15`（全程未换量）。
+- **主干既有缺陷及登记**：**`0`** 项（基线 `2a88bf4` 与合入后 `origin/main` `a99999d` 全量 `bash scripts/ci.sh` 全绿，零范围外既有失败）。
+- **对编号要求的全部取舍、理由与证据位置**：**`0`** 项取舍降级（`REQ-01..REQ-10` 与 3 条核心目标全部按原始完整口径达成；证据见 `axiom-activity-workflows-acceptance.md` 与 `evidence/cycle-1/`..`evidence/cycle-5/`）。
+- **各角色用量合计与实测单位成本**（供后续队列任务估算引用）：
+  - Token / 费用：无（执行环境未报告明细）；付费外部调用：`0`（硬预算 `0`）。
+  - 主 agent：立项 `d0` `8 min` + `d1` 再设计 `7 min` + 派发与终态归档约 `5 min` ≈ **`20 min`**。
+  - 独立评审：2 轮合计 **`11 min`**（`d0` `8 min` + `d1` `3 min`），均值 **`5.5 min/轮`**；运行期复评 `0` 次（**复评次数 / 圈数 = `0/5 = 0.00`**）。
+  - 工作者：5 步合计 **`63 min`**（C1 `18` + C2 `13` + C3 `13` + C4 `14` + C5 `5`），均值 **`12.6 min/步`**（功能与模糊测试步 4 次均值 `14.5 min/步`，PR 合入步 `5 min`）。
+  - 独立验收者：5 圈合计 **`23 min`**（C1 `4` + C2 `4` + C3 `4` + C4 `4` + C5 `7`），均值 **`4.6 min/圈`**。
+- **人工介入次数**：**`0`** 次（全程无人值守一次性收敛至终态）。
+- **对协议的改进建议（附证据）**：
+  1. **立项期零侵占集成实验优先采用隔离临时克隆而非仅静态读源码**：`d0` 评审 `L-03` 要求对 `D-04` 做真实代码实验后，`d1` 在 `/tmp/axiom-d1-exp` 仅用 3 秒即发现 PostgreSQL `JSONB` 空格规范化差异（`evidence/d1/d04_vertical_experiment.log`），直接消除了整个实现期的跨方言返工；建议后续并行 `worktree` 任务（`Q-06`/`Q-07`）立项期均以隔离克隆做一次最小实测。
+  2. **仓库内并行 `worktree` 门禁脚本复用共享 FNV-1a worktree 哈希实现**：`d0` `L-02` 暴露新建判定器手工改写 `sha256` 导致与 `src/driver/pg_common.mbt` 的 `fnv1a32_hex` 不一致；建议在仓库 `scripts/` 或 `docs/` 下提供统一哈希口径注释，避免每个队列项重复抄写哈希算法。
+  3. **多 `worktree` 并行期验收孤儿库检查应始终按 worktree 前缀精确隔离**：Cycle 5 验收期间并行兄弟 `worktree` 正在 `127.0.0.1:55439` 上活跃运行测试库，`G7` 按 `axiom_test_<fnv1a32_hex>_*` 精确隔离本 worktree 与验收克隆前缀，成功做到零误报、零互相干扰，值得在 `Q-06`/`Q-07` 继续沿用。
