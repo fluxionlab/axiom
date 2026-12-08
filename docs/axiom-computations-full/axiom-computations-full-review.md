@@ -15,6 +15,7 @@
 | N-05 | c8 | note | R-06（上游 origin/main 已合入 Q-06 c9bf008 兼容性核实） | Cycle 9 独立复评核查 git diff 9841612..origin/main 证实 Q-06（src/async_computations/** 及 src/runtime/ 新增 AsyncTaskLifecycleHook 等纯增量导出）已合入 origin/main（c9bf008），对 src/computations/** 与既有 ComputationHandle 协议零破坏性改动；M-03 Step 3.2 合并 origin/main 风险显著降低。 | note | |
 | N-06 | c15 | note | src/computations/scoped_sequence.mbt & origin/main f70192e（Cycle 16 复评核查） | Cycle 16 独立复评全量核查全部 12 算子 compute_full 与 __axiom_* 内部状态键，确认仅 ScopedSequenceHandle 引入了跨事务持久化 p:/c: pending 比特（其余 4 类有状态算子均直接落盘终态，无同类跨事务 pending 隐患）；另注意到 ScopedSequenceHandle::from_table_map 在 table_map=None 时 view_base_record=None 与运行期 ctx.storage.table_map.get_view 判定口径略有差异，闭合 D-C15-01 时建议统一对齐。同步核验主 agent Cycle 11 沿用负责人授权方案 A 在主仓提交的 f70192e（经 8771a19 合并）：仅在 src/vertical_spine_e2e_test.mbt 为 2 条模拟 Transform 关系补充 GuardNoopRelationHandle，完整保留 DerivedFieldGuard 全部断言，合规无违例。 | note | |
 | N-07 | c15 | note | M-03 Step 3.1（ADV-BT-A 独立参考真值双保险） | Cycle 10 备忘 ADV-BT-A 表明仅依赖与生产代码共享 compute_full 的独立全新库预言机无法检出 compute_full 与 compute_incremental 共用的 3VL 或过滤逻辑缺陷；M-03 Step 3.1 建设 computation_generative_fuzz 时须落实 D-07 双保险要求，对关键数值/布尔/3VL 聚合叠加不共享生产 compute_full 的独立参考真值断言。 | note | |
+| N-08 | c17 | note | D-01 & check_q04_gates.mjs（Cycle 18 复评 12 算子 Handle 结构体普查与机检补强） | Cycle 18 独立复评全量普查 src/computations/*.mbt 全部 12 个算子 Handle 结构体，证实除 ScopedSequenceHandle.phase_a_view_allocs 外其余 11 个算子严格遵守 D-01（StateMachineHandle.state_map 仅构造期一次性写入且运行期只读，无其它运行期可变事务缓存字段）；要求闭合 D-C17-01 时按「复现与结构性修改」将 D-01 零 Handle 内存事务状态不变量纳入 check_q04_gates.mjs 面向全部 impl @runtime.ComputationHandle 结构体的机检并用变体核验，同时对 ScopedSequence 视图生命周期引入确定性多作用域+SAVEPOINT+多 propagate()+initialize_all 参考模型扫雷阻断同类复发。另核实 HEAD..origin/main 仍为空（f70192e），check_q04_gates.mjs 10/10 退出码 0。 | note | |
 
 ## [Design Round 0] 独立评审结论：`需要修订`
 
@@ -206,3 +207,52 @@
    - 保持连续进度量 `q04-contract-cells-passing(up)`（当前 `12/18`，`M-02` 收口后立即在 `M-03` 推进 `12 -> 18`，不作短命换量）。
    - 将预计总圈数 `C` 由 `16` 校准为 **`20`**（保留完整历史 `8 -> 12 -> 16 -> 20`）：`16`（含本轮复评）+ `1`（Cycle 17 `M-02` 闭合）+ `2`（Cycles 18–19 `M-03 Step 3.1` 双轨模糊套件与分支验收，含至多 1 圈缓冲）+ `1`（Cycle 20 `M-03 Step 3.2` `origin/main` 合并、PR 合入与干净克隆终态复验）。
    - **刚性核对点 2（重设）**：**Cycle 17 结束时 `M-02` 必须达成 `已完成` 且 `R-04` `已退休`**（`milestones: 2/3`、`risks: 4/6`）；若 Cycle 17 仍未闭合 `M-02`，必须再次提请独立评审而不得盲目续跑。
+
+
+## [Cycle 18 运行期复评] 独立评审结论：`继续`
+
+### 1. 历次预期核对、偏离与主 agent 决定审计
+- **上一圈预期核对（Cycle 17 验收者 & Cycle 18 派发）**：
+  - 预期 1（Cycle 18 运行期独立评审完成「复评与停止」两问审计，在评审账本与 `retro.md` 记录明确裁决，经 `snapshot review-c17` 校准设计文档 `C` 与剩余里程碑核对点，并将明确可执行的下一步、结构性不变量与预期写入状态头及验收记录）：**命中**（本轮亲自复跑 `check_q04_gates.mjs .`、核查 `origin/main` 与 `HEAD..origin/main`、全量普查 `src/computations/*.mbt` 全部 12 个 `*Handle` 结构体字段及 `StateMachineHandle.state_map` 写点、核验 `scoped_sequence.mbt` / `scheduler.mbt` / `filtered_views.mbt` 与 `verifier_cycle17.log`，已完成快照 `review-c17`、账本 `N-08` 与全套文件同步落盘）。
+- **历次核对结果汇总（Cycles 1–17，分离「门禁与已知缺陷修复预期」vs「里程碑推进预期」）**：
+  - **门禁与已知缺陷修复预期**：Cycles 6–17 连续 12 圈保持 **`100%` 命中**——Cycle 17 在干净克隆上将 `D-C15-01`（零跨事务 `p:`/`c:` pending 比特、`N-06` 统一 `view_delete_sources_for_host`、5 类视图 + 独立 `ADV-C17-P4` `MergedRelation`/合成 `MergedRelation` `4/4`）彻底闭合，同时 Contract 1 `7/7`、Contract 2 `5/5`（`12/18`）、全仓 `bash scripts/ci.sh` `234/234`、`check_q04_gates.mjs` `10/10`、跨端 `.mbti` 零分歧与 PG 零孤儿库全绿。
+  - **里程碑推进预期**：Cycle 16 重设的**刚性核对点 2**（Cycle 17 闭合 `M-02`、退休 `R-04`）**未命中**——`M-02` 已历 `7` 圈（Cycles 11–17，含 Cycle 16 复评），`progress` 连续 `3` 圈停在 `12`（`..., 12, 12, 12`），`C` 已历经 `8 -> 12 -> 16 -> 20` 三次后移，`scoped_sequence.mbt` 视图分配标记状态机连续 `3` 圈（`D-C14-03` → `D-C15-01` → `D-C17-01`）出现范围内阻塞缺陷，且本圈新缺陷属于 **`多副本漂移 · src/computations`** 同机制复现。
+- **Cycles 16–17 偏离与主 agent 决定审计**：
+  - Cycle 17 主 agent 404 中断接力（`retro.md:1348-1359`）：原工作者会话遇底层 `NOT_FOUND (404)` 异常中止且无检查点提交或提案，按「派发一步」第 5 步起新工作者且不增 `cycle`，合规；但实证暴露一项执行教训——接力工作者沿用了前序中断会话留下的未提交内存缓存草案 `phase_a_view_allocs` 并叠补启发式校验，而非从干净 `HEAD` 按 `D-01` 审视方案。
+  - Cycle 17 工作者偏离自述（`retro.md:1375`）：工作者写作「偏离说明：无」并宣称 `phase_a_view_allocs`「完全符合 `D-01` 回滚/并发/重启一致性要求」，经 Cycle 17 独立验收 `ADV-C17-P1`/`P2`/`P3` 四组合 **12/12 证伪**，实为违背 `D-01` 明文否决替代方案 #2 且不满足目的的偏离；Cycle 17 验收者按未完成/阻塞实现缺陷处理并触发刚性核对点 2 `提请复评`，完全合规。
+  - Cycle 18 主 agent 派发：brief 仅含四项合规字段，无主 agent 越权修改代码或改判冻结项情形。
+
+### 2. 独立复验、12 算子 Handle 结构体普查与 `D-01` 可达性核实
+本轮独立评审亲自复跑并核查源码、仓态与门禁：
+1. **门禁、独占写边界与上游主干核实**：
+   - 亲跑 `node docs/axiom-computations-full/reference/check_q04_gates.mjs .` 退出码 `0`（`discovered=8`、`passed=10/10`、`failed=0`、`unknown=0`、`medianPkgMs=8.44ms`、`writeBoundary.violations=[]`、`orphanDbsForWorktree=[]`、`totalAxiomTestDbs=0`）。
+   - 亲跑 `git fetch origin && git log --oneline HEAD..origin/main` 为空：`origin/main` 仍停留在已合入本分支的 `f70192e`，零上游漂移与合并冲突风险。
+2. **全包 12 算子 `*Handle` 结构体普查（记入 `N-08`）**：
+   - 逐一检查 `src/computations/*.mbt` 全部 12 个 `*Handle` 定义：`CountHandle`、`SummationHandle`、`WeightedSummationHandle`、`AverageHandle`、`EveryHandle`、`AnyHandle`、`TransformHandle`、`RealTimeHandle`、`RealDictionaryHandle`、`CustomHandle` 仅含不可变配置字段、`ComputationCallbacks?` 与 `ExecutionTrace`；`StateMachineHandle` 的 `state_map` 经源码逐点核实仅在构造函数一次性填充（`state_machine.mbt:25-27`），运行期仅 `.get`/`.contains` 只读访问。
+   - **`ScopedSequenceHandle.phase_a_view_allocs : Map[Int64, Map[String, PhaseAViewAlloc]]`（`scoped_sequence.mbt:92`）是全包唯一持有运行期可变内存事务状态容器的算子**；当前 `check_q04_gates.mjs` 尚无针对 `D-01` 的 Handle 内存事务状态机检，致使该违背在交验前未能自动变红拦截。
+3. **不改动冻结 `src/runtime/` 与 `D-01` 前提下的技术可达性核实**：
+   - 核查 `src/runtime/scheduler.mbt:512-601,819-1157` 与 `src/storage/filtered_views.mbt:1350-1598`：
+     - `D-C17-01` 的全部 3 项失效均非 `D-01..D-07` 或冻结 `Scheduler` 契约不可解，而是直接源于 `phase_a_view_allocs` 脱离 `ctx.tx` 事务边界（不受 SQL `ROLLBACK TO SAVEPOINT` 回滚）及 `propagate #1` 结束后未隔离后续 `propagate #2` 的旧态。
+     - `D-01` 指定的 `_RealDictionary_` 在 `ctx.tx` 内同时受 SQL `ROLLBACK` 与 `ROLLBACK TO SAVEPOINT` 100% 原子回滚保护，彻底消除 `ADV-C17-P1`/`P2` 跨作用域回滚撞号根因；同时 `Scheduler::propagate` 对 Phase A 自身写回以 `min_topo_rank = rank + 1` 路由（`scheduler.mbt:1026`），算子永不收到自身 Phase A 写回事件，而跨 `propagate()` 外部修改/离视图/删除在 `ERStorage`（`filtered_views.mbt:1404-1446`）上均有完整可区分事件信号（含 `Delete(host_entity)` `old_record` 与 `Update(host_entity)` `changed_keys`），且跨事务 `setup()` 具有不同 `tx_id`。
+     - 因此，在严格遵守 `D-01`（Handle 零可变内存事务状态）、零修改冻结子包的前提下，彻底闭合 `D-C17-01` 并保留全部 `D-C15-01` 与 5 类视图/`MergedRelation` 不变量完全有界可达。
+
+### 3. 「复评与停止」两问裁决与出口选择
+- **上次预期（Cycle 16 预期 `M-02` 在 Cycle 17 闭合）为何未兑现，以及本次依据有何不同**：
+  - 未兑现原因有二：（1）Cycle 17 中断接力沿用了未提交的 `phase_a_view_allocs` 内存缓存草案，直接违背 `D-01` 且缺乏 `check_q04_gates.mjs` 机检拦截；（2）Cycle 17 自测 `7c`/`7d` 仅在单一作用域 `"tE"` 内构造回滚（恰好避开跨作用域同值 `1` 碰撞）、`7e` 仅测 `vseq = 999L` 未测置 `Null` 路径，重演了手工挑例漏维度的 B 类逃逸模式。
+  - 本次依据的不同点：（1）`D-C15-01` 跨事务 pending 比特、`N-06` 与 `MergedRelation` 合成基表均已在干净克隆核验闭合，问题已彻底收敛至 `scoped_sequence.mbt` 违反 `D-01` 单点；（2）按「复现与结构性修改」硬性要求在 **`check_q04_gates.mjs` 新增面向全部 `impl @runtime.ComputationHandle` 结构体的 `D-01` 零内存事务状态机检**（并用变体核验防再犯）；（3）强制复刻 Cycle 9 成功一次性闭合 `M-01` 的做法——**要求在交验前建成「多作用域同值重叠 + `SAVEPOINT` 双向回滚 + 同 `tx_id` 多 `propagate()` + `setup()`/`initialize_all` 视图生命周期参考模型扫雷套件」**，以确定性随机序列替代手工单点挑例，从结构门禁与行为预言机双侧终结 `scoped_sequence.mbt` 三连发缺陷循环。
+- **问题 1：当前的完成条件是否仍能以有界的工作达成？**
+  - **在仅修补 `phase_a_view_allocs` 启发式分支模式下：否。**
+  - **在强制回归 `D-01`（零 Handle 内存事务状态 + `check_q04_gates.mjs` 结构机检）并叠加视图生命周期参考模型扫雷后：是。** 全部核心决定 `D-01..D-07` 成立无一被证伪，硬预算已用量全部 `0/0`，`origin/main` 零漂移，12/12 算子与 234/234 全仓 CI 已稳固，`M-02` 仅余单一文件单机制结构收口（`1` 圈），`M-03` 可直接复用既有 3,918 行聚合预言机与多算子参考扫雷底座完成双轨模糊套件与 PR 合入（`2–3` 圈）。
+- **问题 2：按修正后的完成条件继续推进，是否仍是达成任务目标的合理投入？**
+  - **是。** 按 Cycles 1–17 实测单位成本（工作者 14 步均值 `23.6 min/步`，验收者 14 圈均值 `14.7 min/圈`，独立评审 5 轮均值 `6.0 min/轮`），距全任务终态交付仅剩 `3–4` 圈（约 `2–2.5 h` 活动墙钟），而全任务 ~75% 的已验证交付资产已落盘且用户未设圈数/墙钟硬上限，继续收敛的性价比远高于此时停止。
+- **为何判 `继续` 而非 `再设计` / `停止尝试` / `不可实现`**：
+  - `D-01..D-07` 全部成立（恰恰是违背 `D-01` 而非 `D-01` 本身导致 `D-C17-01`），无需进入 `再设计`；硬预算 `0/0` 且技术可达，不应 `停止尝试` 或 `不可实现`；但在下方重设的**刚性核对点 2（Cycle 19）**明确升级条件：若 Cycle 19 仍未闭合 `M-02`，则下次复评须正面评估是否触发 `再设计`。
+
+### 4. 计划、完成条件、验证方法与估算校准（已存快照 `review-c17` 并同步更新设计文档、验收记录与状态头）
+1. **起全新工作者执行 `M-02 Step 2.2` 终态收口（Cycle 19）**：须从当前已提交基线干净起步（不续用 Cycle 17 曾为内存缓存辩护的会话），在 `src/computations/scoped_sequence.mbt` 中彻底移除 `phase_a_view_allocs` 与 `PhaseAViewAlloc`，使 `ScopedSequenceHandle` 严格遵守 `D-01`（零可变内存事务状态副本），全部事务级视图分配与同事务协调状态唯一落盘于 `ctx.tx` 内的 `_RealDictionary_`（天然随 `ROLLBACK` / `ROLLBACK TO SAVEPOINT` 原子回滚且零跨事务 pending 粘连），先红后绿彻底闭合 `D-C17-01`（`ADV-C17-P1`、`ADV-C17-P2`、`ADV-C17-P3` 及同 `tx_id` `initialize_all` → `propagate` 组合），同时 100% 保持既有 `D-C15-01`、5 类视图 + `MergedRelation`（含合成基表）、`N-06` 与兄弟镜像零环不变量。
+2. **结构性机检补强（按「复现与结构性修改」封闭 `多副本漂移 · src/computations`）**：在 `docs/axiom-computations-full/reference/check_q04_gates.mjs` 新增针对 `src/computations` 全部结构发现的 `impl @runtime.ComputationHandle` 结构体的 `D-01` 机检（拒绝任意 `*Handle` 结构体声明 `mut` 字段、`Ref[...]` 字段或运行期发生写入/含 `mut` 子结构体的内存状态容器，允许纯只读构造期配置、`ExecutionTrace` 与 `ComputationCallbacks`），并用一个新增/换名变体核验（加回第二内存状态路径时门禁立即变红、移除后全绿，留存日志至 `evidence/cycle-19/`）。
+3. **交验前视图生命周期参考模型扫雷**：针对 `ScopedSequence` 动态视图宿主补齐确定性伪随机（`mulberry32`）参考模型扫雷回归（纳入 `[Q04-C2-Q1]`），覆盖多作用域共享相同序列整数（`1, 2, ...`）、`Controller::setup()`/`initialize_all`、跨事务与同 `tx_id` 多次 `propagate()`、`SAVEPOINT` 提交与回滚、空值/手工创建、离视图/视图外篡改或置 `Null`/重入、物理删除及同批删后重建，在 SQLite & 真实 PG × `native` & `js` 上每步与独立纯内存参考模型逐状态对账零漂移，并留存针对性坏真值对照日志、全量 `--contract 1`/`--contract 2`、`check_q04_gates.mjs`、跨端 `.mbti` 零分歧与全仓 `bash scripts/ci.sh` 后重标 `M-02` `待审`。
+4. **进度量与估算 `C` 校准**：
+   - 保持连续进度量 `q04-contract-cells-passing(up)`（当前 `12/18`，不作短命换量，Cycle 19 收口 `M-02` 后在 `M-03` 推进 `12 -> 18`）。
+   - 将预计总圈数 `C` 由 `20` 校准为 **`22`**（保留完整历史 `8 -> 12 -> 16 -> 20 -> 22`）：`18`（含本轮复评）+ `1`（Cycle 19 `M-02` 闭合）+ `2`（Cycles 20–21 `M-03 Step 3.1` 双轨模糊套件与分支验收，含 `N-07` 双保险）+ `1`（Cycle 22 `M-03 Step 3.2` 合入 `origin/main` 与干净克隆终态复验）。
+   - **刚性核对点 2（终极重设）**：**Cycle 19 结束时 `M-02` 必须达成 `已完成` 且 `R-04` `已退休`**（`milestones: 2/3`、`risks: 4/6`、`progress = 12/18`）；若 Cycle 19 仍未闭合 `M-02`，必须立即提请独立评审并正面审视是否触发 **`再设计`**。
