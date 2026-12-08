@@ -442,3 +442,85 @@
 - **本轮用量**：无（执行环境未报告 token/费用明细）。
 - **活动墙钟**：约 25 分钟。
 - **下一步**：提交并推送文档/证据检查点至 `origin axiom-schema-migration`，交由 Cycle 5 独立验收者核验。
+
+---
+
+## [Cycle 5 / M-02 Step 2.1] 主 agent — 派发独立验收者
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：已核对工作者完成 `M-02 Step 2.1` 检查点提交（`47bc614`、`fd06dca`、`00cf8fb`，已推送至 `origin axiom-schema-migration`）并完整填写「工作者提案」（`M-02` 按计划保持 `开放`），现派发全新的 Cycle 5 独立验收者在干净克隆上复验 `M-02 Step 2.1`。
+- **上一轮预期核对**：工作者在约 25 分钟内完成交付、双后端双库测试与 3 组坏真值自查（在预计 22–30 分钟内），具体结论与进度量待独立验收者判定。
+- **本轮预期与预计投入**：独立验收者在干净克隆上复验 `Q07-C2-E1`/`Q07-C2-E2`、`check_q07_contracts.mjs --contract 1` 零退化、`check_q07_gates.mjs` 与对抗性审查；预计验收活动墙钟 8–12 分钟。
+- **偏离说明**：无。
+- **证据位置**：commits `47bc614` / `fd06dca` / `00cf8fb`、`docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 5 独立验收者返回结论。
+
+
+---
+
+## [Cycle 5 / M-02 Step 2.1] 独立验收者 — 干净克隆复验与对抗性审查
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`不接受`。在最后一个代码提交 `47bc614b0aabf2ac2b084b665c7b6c4c641093ee` 的独立干净克隆 `/tmp/axiom-q07-verify-c5`（复验完毕已清理，PG 零孤儿库）上独立复验：`moon fmt --check`、`moon info`（`native`/`js` 零分歧）、`moon check --deny-warn`、`check_q07_gates.mjs .`（`12/12`、`0` 越界、`0` 孤儿库）、`Contract 1`（`4/4` 零退化）、`Contract 2` 的 `Q07-C2-E1` 与 `Q07-C2-E2` 表层测试及 `src/runtime` `15/15` 均通过，但独立对抗性审查与 5 组独立探针在 `src/migration/{ddl_executor,recompute_executor,migrate}.mbt` 中复现 `4` 项阻塞实现缺陷（`DEF-C5-01` SQLite 移除带 `NonNullConstraint` 的空事实表误抛 `DialectCapability`、`DEF-C5-02` 已有表新增/变更 `Entity.identity` 同迁移 `Transform` 写入因索引滞后导致 `ON CONFLICT` 报错、`DEF-C5-03` `clear_computation_internal_cache_in_tx` 未转义 SQL `LIKE` `_` 通配符误删无关计算内部缓存、`DEF-C5-04` 新增异步计算未创建任务表且异步切同步/改名/移除未作废旧任务表未投递任务），全部在 `native` 与 `js` 双后端及 SQLite + 真实 PostgreSQL 稳定复现。已实测追加进度 `progress: 0, 2, 2, 4, 4, 6`，推进 `cycle: 5/7`，保持 `M-02` 为 `开放` 与 `next-step: M-02 Step 2.1`，否决推进至 `M-02 Step 2.2` 的提案，要求续用同一工作者一次闭合 4 项阻塞缺陷。
+- **上一轮预期核对**：
+  1. 预期 1（干净克隆上 `check_q07_gates.mjs .` 退出码 `0` `12/12`、`0` 越界、`0` 孤儿库，且 `check_q07_contracts.mjs . --contract 1 --pkg src/migration` 保持 `4/4` 退出码 `0`）：**命中** — 干净克隆实测 `gates` `12/12` 通过、`failedCount=0`、`unknownCount=0`、`writeBoundary.violations=[]`、`runtimeMbtiCompat.removedCount=0`（`+25/-0`）、`orphanDbsForWorktree=[]`、`totalAxiomTestDbs=0`；`Contract 1` `4/4` 双后端通过（`evidence/cycle-5/verifier_clean_clone.log`）。
+  2. 预期 2（`check_q07_contracts.mjs . --contract 2 --pkg src/migration` 中 `Q07-C2-E1` 与 `Q07-C2-E2` 在 `native` 与 `js` 双后端及 SQLite + 真实 PG 均通过、`unknownCount=0`，`q07ContractCellsPassing: 4 -> 6`）：**命中（表层契约通过；但对抗性审查在 `E1`/`E2` 覆盖范围内复现 4 项阻塞实现缺陷 `DEF-C5-01`..`DEF-C5-04`，逃逸类别均为 B）** — 已实测追加 `progress = 6`（`evidence/cycle-5/verifier_clean_clone.log`、`evidence/cycle-5/verifier_adversarial_probes.log`）。
+  3. 预期 3（独立对抗性审查无阻塞实现缺陷）：**未命中** — 5 组独立对抗性探针在 `native` 与 `js` 双后端 `5/5` 全部复现真实阻塞缺陷（归并为 4 张缺陷卡片 `DEF-C5-01`..`DEF-C5-04`，4 种不同根因机制，零跨圈复现）。
+  4. 偏离与自查核对：工作者无偏离；`evidence/cycle-5/bad_truth_self_check.log` 中 3 组双后端坏真值自查真实有效。
+  5. 预计投入核对：工作者约 `25 分钟`（在预计 `22–30 分钟` 内，但存在 4 项未闭合阻塞缺陷，按「可核对的预期」不计入投入准确）；独立验收者约 `9 分钟`（命中 `8–12 分钟`）。
+- **本轮预期与预计投入（`cycle 6` / `M-02 Step 2.1` 缺陷修复）**：
+  1. 在新代码检查点的干净克隆上，`DEF-C5-01`、`DEF-C5-02`、`DEF-C5-03`、`DEF-C5-04` 对应双库双后端回归断言与独立探针全部通过；
+  2. `check_q07_gates.mjs .` 退出码 `0`（`12/12`、`0` 越界、`0` 孤儿库），`check_q07_contracts.mjs . --contract 1 --pkg src/migration` 保持 `4/4` 退出码 `0`，`--contract 2 --pkg src/migration` 中 `Q07-C2-E1` 与 `Q07-C2-E2` 双后端双库全通、`unknownCount=0`；
+  3. 独立对抗性复查未发现新阻塞实现缺陷，可接受推进至 `M-02 Step 2.2`；
+  - 预计投入：续用工作者活动墙钟 `10–16 分钟`，独立验收者活动墙钟 `6–10 分钟`。
+- **偏离说明**：无。
+- **证据位置**：
+  - `docs/axiom-schema-migration/evidence/cycle-5/verifier_clean_clone.log`
+  - `docs/axiom-schema-migration/evidence/cycle-5/verifier_adversarial_probes.log`
+  - `docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`（`DEF-C5-01`..`DEF-C5-04` 缺陷卡片与下一步不变量）
+  - `docs/axiom-schema-migration/axiom-schema-migration.md`（状态头已更新为 `cycle: 5/7`、`progress: 0, 2, 2, 4, 4, 6`、`next-step: M-02 Step 2.1`）
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 9 分钟。
+- **下一步**：主 agent 按「派发一步」第 5 步续用同一工作者（第 1/2 次续用）修复 `DEF-C5-01`、`DEF-C5-02`、`DEF-C5-03`、`DEF-C5-04`（保持 `M-02 Step 2.1` 与 `M-02` `开放`），提交推送新检查点并更新「工作者提案」后派发 `Cycle 6` 独立验收者复验。
+
+---
+
+## [Cycle 6 / M-02 Step 2.1] 主 agent — 续用工作者（第 1/2 次续用，处置 `DEF-C5-01`..`DEF-C5-04`）
+
+- **模型与强度**：Gemini 4 Neon (High)（续用原工作者 `d67d9ce1-b40b-44ca-aeaf-0a120ee3f499` via `send_message`）
+- **结论**：Cycle 5 独立验收者结论为 `不接受`（基础门禁、`M-01` `4/4` 零退化、`Q07-C2-E1`/`E2` 表层测试与 `src/runtime` `15/15` 均通过，但对抗审查稳定复现 4 项阻塞实现缺陷 `DEF-C5-01`..`DEF-C5-04`；`cycle: 5/7`, `progress: 0, 2, 2, 4, 4, 6`, `next-step: M-02 Step 2.1`）。按「派发一步」第 5 步续用同一工作者（第 1 次续用）并转述验收记录中的「下一步要达成的结果」与「未闭合缺陷」。
+- **上一轮预期核对**：Cycle 5 独立验收者在约 10 分钟内完成干净克隆复验与深度对抗审查（在预计 8–12 分钟内），发现 4 项真实高价值缺陷（机制各异，无跨圈复现）。
+- **本轮预期与预计投入**：续用工作者一次闭合 `DEF-C5-01`..`DEF-C5-04` 并补齐 SQLite + 真实 PG 双后端回归与坏真值自查、推送检查点并填写「工作者提案」（保持 `M-02` 为 `开放`）；预计工作者活动墙钟 10–16 分钟。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`、`docs/axiom-schema-migration/evidence/cycle-5/verifier_adversarial_probes.log`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待续用工作者完成 `M-02 Step 2.1` 缺陷修复、推送检查点并填写「工作者提案」。
+
+
+---
+
+## [Cycle 6 / M-02 Step 2.1] 工作者（续用第 1 次）— 闭合 `DEF-C5-01`..`DEF-C5-04`
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：一次性闭合 Cycle 5 独立验收者发现的全部 4 项阻塞实现缺陷并推送新代码检查点 `36549b00c1ce5d2bffaf8990c914ba69a60ca7c2`（保持 `M-02` 为 `开放` 交 Cycle 6 独立验收者复验与判定）：
+  - `DEF-C5-01`：`src/migration/ddl_executor.mbt` 新增 `collect_approved_dropped_tables` 并在 `assert_dialect_capabilities_for_schema_plan` / `apply_pre_recompute_constraint_cleanup_in_tx` 对已通过 `EmptyFactRecordRemoval` 审批待 `DROP TABLE` 的表跳过其移除 `Check`（`NonNullConstraint`）约束，保留已有表上新增/移除/改定义 `NonNullConstraint` 仍严格抛 `DialectCapability`；
+  - `DEF-C5-02`：`src/migration/ddl_executor.mbt` 新增 `ensure_entity_identity_index_for_entity_in_tx` / `ensure_entity_identity_indexes_in_tx`，`src/migration/recompute_executor.mbt` 在重算写入前确保已有表新增/变更的 `EntityIdentity` 唯一索引就绪，并对 `Entity` 接管及 `Entity.identity` 变更的同步 `Entity` 重算先清旧行/旧跟踪状态再建索引后运行 `compute_full`，普通 `UniqueConstraint`/`PartialUnique` 仍保持重算前放宽、重算后重建；
+  - `DEF-C5-03`：`src/migration/recompute_executor.mbt` 为 `clear_computation_internal_cache_in_tx` 新增 `escape_sql_like_literal` 与 `ESCAPE '\'`（普查 `src/migration/` 确认为唯一动态 `LIKE` 拼接点），彻底消除 `_`/`%` 通配符误删无关计算内部缓存；
+  - `DEF-C5-04`：`src/migration/ddl_executor.mbt` 在预重算 DDL 中按 `src/async_computations/ddl.mbt` 结构幂等建全所有目标 `_AsyncTask_*` 表及索引；`src/migration/recompute_executor.mbt` 在 `run_migration_recomputations_in_tx` 入口新增 `invalidate_retired_async_task_tables_in_tx`（早于空 `rebuild_plan` 返回），对异步切同步、改 `task_record_name` 及异步移除场景于事务内物理作废旧任务表全部 `pending`/`success` 行并累加至 `MigrationPlan.invalidated_async_task_count`。
+  - 双库（SQLite + 真实 PG）双后端（`native` + `js`）回归已全部纳入 `[Q07-C2-E1]`/`[Q07-C2-E2]`，`5/5` 双后端坏真值自查全被击杀，`check_q07_gates.mjs .` `12/12` 全绿、`Contract 1` `4/4` 零退化、`Contract 2` `Q07-C2-E1`/`E2` 全绿、`src/runtime` `15/15` 零回归、`src/migration/pkg.generated.mbti` 双后端零分歧。
+- **上一轮预期核对**：工作者不判定自身完成，留待 Cycle 6 独立验收者在干净克隆上逐条核对。
+- **本轮预期与预计投入**：预期 Cycle 6 独立验收者在干净克隆上复验 `DEF-C5-01`..`DEF-C5-04` 全部闭合、基础门禁与契约全绿后判 `接受` 并推进至 `M-02 Step 2.2`；预计验收活动墙钟 `6–10 分钟`。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点提交：`36549b00c1ce5d2bffaf8990c914ba69a60ca7c2`
+  - 验收提案：`docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`（「工作者提案」段）
+  - `docs/axiom-schema-migration/evidence/cycle-6/check_q07_gates.json`
+  - `docs/axiom-schema-migration/evidence/cycle-6/check_q07_contract1.json`
+  - `docs/axiom-schema-migration/evidence/cycle-6/check_q07_contract2.json`
+  - `docs/axiom-schema-migration/evidence/cycle-6/bad_truth_def_c5_self_check.log`
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 13 分钟。
+- **下一步**：交由主 agent 派发 Cycle 6 独立验收者复验。
