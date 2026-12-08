@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 0/3
-cycle: 5/7
+cycle: 6/7
 current-milestone: M-03
 milestones: 2/3
 risks: 5/6
 progress: m03-main-integration-gates-remaining(down): 0, 3, 5, 7, 9, 12 || 4
 reentries: 0
-next-step: M-03 Step 3.2: 执行 git fetch origin && git merge origin/main（禁用 rebase），无损解决冲突后通过全量 bash scripts/ci.sh、check_q06_contracts.mjs --contract all、--contract 3 --pkg src/async_computations --fuzz-seeds 150 与 check_q06_gates.mjs，推送 origin axiom-async-computations 并经 gh pr create --fill 与 gh pr merge --merge 合入 main，标 M-03 为待审交由独立验收者在 origin/main 干净克隆上完成最终核验并退休 R-06。
+next-step: M-03 Step 3.2: 基于已完成的 origin/main 合并提交 611beb0，按 [c6] 运行期复评裁决修订 check_q06_gates.mjs（区分 directMutable 与 containerOnly 环并透明输出 OOS-01 至 outOfScopeBaselineNotes），在 /tmp 完成 4 负向 + 1 正向资格化留证（evidence/cycle-6/check_q06_gates_controls.log），通过全量 bash scripts/ci.sh、check_q06_gates.mjs .、check_q06_contracts.mjs --contract all 与 --fuzz-seeds 150（不带 --skip-gates），推送 origin axiom-async-computations 并经 gh pr create --fill 与 gh pr merge --merge 合入 main，标 M-03 为待审交由 Cycle 7 独立验收者在 origin/main 干净克隆上完成最终核验并退休 R-06。
 ```
 
 # 设计文档：axiom-async-computations（跨事务异步计算任务队列引擎与生成式防线）
@@ -41,7 +41,7 @@ next-step: M-03 Step 3.2: 执行 git fetch origin && git merge origin/main（禁
 | `REQ-05` | 核心目标 2 | `Q06-C2-P1`, `Q06-C2-P2`（真实 PG 多连接并发同任务/同分区投递零死锁零覆写、`SERIALIZABLE` 升级与冲突重试） |
 | `REQ-06` | 核心目标 2 | `Q06-C2-R1`, `Q06-C2-R2`（终态清理、活跃态 fail-fast、防陈旧复活分区跳过、删除升级与逐表隔离错误报告） |
 | `REQ-07` | 核心目标 3 | `Q06-C3-Z1`, `Q06-C3-Z2`（`mulberry32` 40 CI / 150 扩展种子预言机对账 + 5 类坏真值敏感性资格化） |
-| `REQ-08` | 核心目标 3 | `Q06-C3-Z3` + `check_q06_gates.mjs`（写目录边界、DAG、零 FFI 越界、零全局可变状态、Perceus 无环、向后兼容） |
+| `REQ-08` | 核心目标 3 | `Q06-C3-Z3` + `check_q06_gates.mjs`（写目录边界、DAG、零 FFI 越界、零全局可变状态、Perceus 无环、向后兼容）。**[c6 复评取舍口径（概念 4 / 概念 8 / `OOS-01`）]**：全量 `src/**` 包维持 `directMutable`（`mut`/`Ref[...]`）环与全部通用门禁硬阻断；`containerOnly`（无 `mut`/无 `Ref`，仅 `Array`/`FixedArray`/`Map`/`HashMap`/`HashSet`/`Set`）环在 `Q-06` 可写包（`src/async_computations`、`src/runtime`）及基础包（`src`、`src/core`、`src/driver`、`src/storage`）维持硬阻断，在 `REQ-08` 禁止修改的未改动并行兄弟包（`src/activity`、`src/computations`、`src/migration`）中透明记入 `outOfScopeBaselineNotes` 不阻断。理由：`origin/main`（`9841612`）既有 `src/activity` 的两处无 `mut`/无 `Ref` 递归值树在纯净 `origin/main` 上原样复现且禁止越界修改（证据：`axiom-async-computations-review.md` `[c6]`、`OOS-01`、`evidence/snapshots/review-c5`）。 |
 | `REQ-09` | 核心目标 1/2/3 | `check_q06_contracts.mjs`（强制 `nativeOk == jsOk > 0`）+ `bash scripts/ci.sh` + `check_q06_gates.mjs`（`0` 孤儿 PG 库） |
 | `REQ-10` | 核心目标 3 | `M-03 Step 3.2`（`git merge origin/main`、`bash scripts/ci.sh`、PR 合入 `main`、独立验收者在 `origin/main` 干净克隆核验） |
 
@@ -175,7 +175,7 @@ next-step: M-03 Step 3.2: 执行 git fetch origin && git merge origin/main（禁
 - **信任基**：同契约 1，外加独立实现的纯内存状态模型预言机（须在 `Q06-C3-Z2` 通过 5 类坏真值注入敏感性验证）。
 - **未知即失败**：同契约 1（越界文件、未知包、未知 `[Q06-*]` 标签、任何孤儿 `axiom_test_<wt_hash>_*` 库均失败）。
 - **残余容忍**：`0`（抄录自 Task「价值判断」；40 CI 种子与 `>= 150` 扩展种子均零失败）。
-- **资格化方式**：`check_q06_gates.mjs` 与 `check_q06_contracts.mjs` 已完成正负对照；`Q06-C3-Z2` 在 `M-03` 中以 5 类真实坏真值注入（跳过作废、错按默认键作废、允许陈旧 apply、允许孤儿 apply、清理缺分区保护）逐项证明预言机双后端必红。
+- **资格化方式**：`check_q06_gates.mjs` 与 `check_q06_contracts.mjs` 已于立项期完成正负对照（保留旧基线 `evidence/d0/check_q06_gates_controls.log`）；`Q06-C3-Z2` 已在 `M-03 Step 3.1` 完成 5 类真实坏真值敏感性资格化；按 `[c6]` 运行期复评裁决修订 `check_q06_gates.mjs` 的 `directMutable` vs `containerOnly` 跨并行目录分级后，须于 `M-03 Step 3.2` 合入 PR 前在 `/tmp` 副本补做 `4` 负向 + `1` 正向对照并留证 `evidence/cycle-6/check_q06_gates_controls.log`（证明 `src/async_computations` 与 `src/runtime` 的 `Array` 环、`src/activity` 的 `mut`/`Ref` 环及越界写入均 `exit=1` 拒绝，当前合并树 `exit=0` 且 `outOfScopeBaselineNotes.length == 2` 透明输出 `OOS-01`）。
 - **真实切片首次运行结果**（`evidence/d0/check_q06_contracts_slice.log` 与 `evidence/d0/r03_pg_fuzz_reset_benchmark.log`）：
   - Contract 3 计数：`passed = 0`，`failed = 3`（`Q06-C3-Z1..Z3` 均 `MISSING_NATIVE, MISSING_JS`），`unknown = 0`，`gatesExit = 0`。
   - 实际处理样本与单位成本：全量 `12` 单元 `3280.32 ms/单元`；真实 PG 种子重置基准 `3.74 ms/种子`（40 种子）/ `3.09 ms/种子`（150 种子）。
@@ -186,7 +186,7 @@ next-step: M-03 Step 3.2: 执行 git fetch origin && git merge origin/main（禁
 |---|---|---|---|---|---|---|
 | `M-01` | `已完成` | `REQ-01..04, REQ-08, REQ-09` | 无 | `R-04` | `q06-contract-cells-passing`: `0 -> 5` | 2 圈 |
 | `M-02` | `已完成` | `REQ-05, REQ-06, REQ-08, REQ-09` | `M-01` | `R-05` | `q06-contract-cells-passing`: `5 -> 9` | 2 圈 |
-| `M-03` | `开放` | `REQ-07..REQ-10` | `M-02` | `R-06` | `q06-contract-cells-passing`: `9 -> 12` | 2–3 圈 |
+| `M-03` | `待审` | `REQ-07..REQ-10` | `M-02` | `R-06` | `q06-contract-cells-passing`: `9 -> 12` | 2–3 圈 |
 
 ### M-01（竖切核心：运行时异步钩子、全作用域任务引擎、混合交错与孤儿停放）
 
@@ -224,10 +224,11 @@ next-step: M-03 Step 3.2: 执行 git fetch origin && git merge origin/main（禁
   - `bash scripts/ci.sh`（合入 `main` 后在 `origin/main` 干净克隆上复验退出码 `0`，并运行 `check_q06_gates.mjs . --skip-boundary` 验证 `0` 架构违例与 `0` 孤儿库）
 - **量反映不了的完成条件**：
   - 5 类坏真值注入均打印精确 `seed` 与 `step` 且双后端必红；
+  - `check_q06_gates.mjs` 经 `[c6]` 复评口径修订后通过 `4` 负向 + `1` 正向对照（留证 `evidence/cycle-6/check_q06_gates_controls.log`），对 `OOS-01`（`src/activity` 2 项无 `mut`/无 `Ref` 递归值树）在 `outOfScopeBaselineNotes` 中透明呈现而非隐藏；
   - `git merge origin/main`（禁用 rebase）零冲突残留，`gh pr merge --merge` 已将分支合入 `main`，`git merge-base --is-ancestor HEAD origin/main` 在合入提交上成立（终态记录提交留待主 agent 终态合入）。
 - **初始步划分**：
   - **`M-03 Step 3.1`**：实现 `async_computation_generative_fuzz`、独立状态模型预言机、5 类坏真值资格化测试与并行目录卫生/向后兼容测试，达成 `Q06-C3-Z1, Q06-C3-Z2, Q06-C3-Z3`（`progress: 9 -> 12`），并在 `AXIOM_ASYNC_FUZZ_SEEDS=150` 下双后端零失败验证。
-  - **`M-03 Step 3.2`**：执行 `git fetch origin && git merge origin/main`（如 `origin/main` 已合入 `Q-04`/`Q-05`，按仓库规则无损解决冲突并重跑全量 `bash scripts/ci.sh` 与 `AXIOM_ASYNC_FUZZ_SEEDS=150`）、推送 `origin axiom-async-computations`、`gh pr create --fill` 并 `gh pr merge --merge` 合入 `main`，标 `M-03` 为 `待审` 交由独立验收者在 `origin/main` 干净克隆上执行最终全量核验。
+  - **`M-03 Step 3.2`**：执行 `git fetch origin && git merge origin/main`（如 `origin/main` 已合入 `Q-04`/`Q-05`，按仓库规则无损解决冲突）、按 `[c6]` 运行期复评裁决修订并资格化 `check_q06_gates.mjs`（留证 `evidence/cycle-6/check_q06_gates_controls.log`）、重跑全量 `bash scripts/ci.sh`、`check_q06_gates.mjs .`、`check_q06_contracts.mjs . --contract all` 与 `--fuzz-seeds 150`、推送 `origin axiom-async-computations`、`gh pr create --fill` 并 `gh pr merge --merge` 合入 `main`，标 `M-03` 为 `待审` 交由独立验收者在 `origin/main` 干净克隆上执行最终全量核验。
 
 ## 7. 估算与硬预算
 
@@ -240,7 +241,7 @@ next-step: M-03 Step 3.2: 执行 git fetch origin && git merge origin/main（禁
   - `6` 个规划步（`M-01` 2 步 + `M-02` 2 步 + `M-03` 2 步）+ `1` 圈对抗审查/合并修复缓冲 = `7` 圈；
   - 预计总活动墙钟：工作者 `~130 min` + 验收者 `~58 min` + 立项/评审 `~18 min` ≈ `206 min`；
   - **关键假设**：`origin/main` 上并发合入的 `Q-04`/`Q-05` 不修改 `src/runtime/` 既有内部文件（符合路线图各自独占写目录边界），且 `M-02` PG 并发测试不触发 `libpq` 驱动底层缺陷。
-  - **下一次估算核对点**：`M-01` 标为 `已完成` 时对照实际圈数与单步耗时校核 `C`。
+  - **下一次估算核对点**：`M-01` 标为 `已完成` 时对照实际圈数与单步耗时校核 `C`（已于 Cycle 2 校核命中；Cycle 6 运行期复评复核实测：前 5 圈全部一次通过且 `M-01`/`M-02` 已完成、Cycle 6 为本次复评、Cycle 7 为 `origin/main` 干净克隆终验，合计正好 `7` 圈，`C = 7` 无需上调）。
 - **硬预算**：
   - 外部付费调用预算上限：`0`（来源：Task「价值判断」；已用量：`0`）；
   - 时间与圈数硬上限：无用户给定硬上限（`C = 7` 仅为参照估算，到达不触发停止）。

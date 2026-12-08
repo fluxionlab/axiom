@@ -378,41 +378,80 @@ function extractTypeDecls(cleanSrc, fileName) {
   return decls;
 }
 
+const OUT_OF_SCOPE_SIBLING_PKGS = new Map([
+  [
+    "src/activity",
+    {
+      owner: "Q-05 (src/activity)",
+      nonBlockingBasis:
+        "REQ-08 forbids Q-06 edits to src/activity/**; pre-existing on origin/main without mut/Ref fields (OOS-01, concept 8)",
+    },
+  ],
+  [
+    "src/computations",
+    {
+      owner: "Q-04 (src/computations)",
+      nonBlockingBasis:
+        "REQ-08 forbids Q-06 edits to src/computations/**; out-of-scope parallel sibling package (concept 8)",
+    },
+  ],
+  [
+    "src/migration",
+    {
+      owner: "Q-07 (src/migration)",
+      nonBlockingBasis:
+        "REQ-08 forbids Q-06 edits to src/migration/**; out-of-scope parallel sibling package (concept 8)",
+    },
+  ],
+]);
+
 function findPerceusMutableCycles(decls) {
   const typeNames = new Set(decls.map((s) => s.name));
   const adj = new Map();
   for (const s of decls) {
     const edges = [];
     for (const f of s.fields) {
-      const hasMutableContainer = /\b(?:Ref|Array|FixedArray|Map|HashMap|HashSet|Set)\s*\[/.test(
+      const hasRef = /\bRef\s*\[/.test(f.typeExpr);
+      const isDirectMutable = f.isMut || hasRef;
+      const hasContainer = /\b(?:Array|FixedArray|Map|HashMap|HashSet|Set)\s*\[/.test(
         f.typeExpr
       );
-      const isMutableEdge = f.isMut || hasMutableContainer;
       const typeTokens = f.typeExpr.match(/\b[A-Z][A-Za-z0-9_]*\b/g) || [];
       for (const tok of typeTokens) {
         if (typeNames.has(tok)) {
-          edges.push({ to: tok, mutable: isMutableEdge, field: f.name });
+          edges.push({
+            to: tok,
+            directMutable: isDirectMutable,
+            containerMutable: hasContainer,
+            field: f.name,
+          });
         }
       }
     }
     adj.set(s.name, edges);
   }
 
-  const cycles = [];
-  const reported = new Set();
+  const cycleByKey = new Map();
 
   for (const start of typeNames) {
-    const stack = [{ node: start, path: [start], hasMut: false }];
+    const stack = [
+      { node: start, path: [start], hasDirectMut: false, hasContainerMut: false },
+    ];
     while (stack.length > 0) {
       const cur = stack.pop();
       for (const edge of adj.get(cur.node) || []) {
-        const nextMut = cur.hasMut || edge.mutable;
+        const nextDirectMut = cur.hasDirectMut || edge.directMutable;
+        const nextContainerMut = cur.hasContainerMut || edge.containerMutable;
         if (edge.to === start) {
-          if (nextMut) {
+          if (nextDirectMut || nextContainerMut) {
+            const kind = nextDirectMut ? "directMutable" : "containerOnly";
             const key = [...cur.path].sort().join(",");
-            if (!reported.has(key)) {
-              reported.add(key);
-              cycles.push(`${cur.path.join(" -> ")} -> ${start} (via field '${edge.field}')`);
+            const existing = cycleByKey.get(key);
+            if (!existing || (kind === "directMutable" && existing.kind !== "directMutable")) {
+              cycleByKey.set(key, {
+                kind,
+                summary: `${cur.path.join(" -> ")} -> ${start} (via field '${edge.field}')`,
+              });
             }
           }
           continue;
@@ -421,13 +460,14 @@ function findPerceusMutableCycles(decls) {
           stack.push({
             node: edge.to,
             path: [...cur.path, edge.to],
-            hasMut: nextMut,
+            hasDirectMut: nextDirectMut,
+            hasContainerMut: nextContainerMut,
           });
         }
       }
     }
   }
-  return cycles;
+  return [...cycleByKey.values()];
 }
 
 function median(nums) {
@@ -450,7 +490,105 @@ const discovered = walkMoonPkgs(srcRoot);
 const passed = [];
 const failed = [];
 const unknown = [];
+const outOfScopeBaselineNotes = [];
 const perMemberMs = {};
+
+// Pre-compute branch changed files for write-boundary & modified-package checks
+let writeBoundary = { checked: false };
+const modifiedSiblingPkgs = new Set();
+if (!skipBoundary) {
+  const b0 = performance.now();
+  try {
+    let resolvedBase = baseRef;
+    if (!resolvedBase) {
+      for (const candidate of ["origin/main", "main"]) {
+        const probe = spawnSync("git", ["rev-parse", "--verify", candidate], {
+          cwd: repoRoot,
+          encoding: "utf8",
+        });
+        if (probe.status === 0) {
+          resolvedBase = candidate;
+          break;
+        }
+      }
+    }
+    if (!resolvedBase) {
+      failed.push({
+        member: "boundary:write-scope",
+        code: "BASE_REF_NOT_FOUND",
+        detail: "Could not resolve base ref (origin/main or main) for write-boundary check",
+      });
+    } else {
+      const mb = execFileSync("git", ["merge-base", resolvedBase, "HEAD"], {
+        cwd: repoRoot,
+        encoding: "utf8",
+      }).trim();
+      const committedOut = execFileSync("git", ["diff", "--name-only", `${mb}..HEAD`], {
+        cwd: repoRoot,
+        encoding: "utf8",
+      });
+      const workingOut = execFileSync("git", ["diff", "--name-only"], {
+        cwd: repoRoot,
+        encoding: "utf8",
+      });
+      const cachedOut = execFileSync("git", ["diff", "--cached", "--name-only"], {
+        cwd: repoRoot,
+        encoding: "utf8",
+      });
+      const untrackedOut = execFileSync(
+        "git",
+        ["ls-files", "--others", "--exclude-standard"],
+        { cwd: repoRoot, encoding: "utf8" }
+      );
+      const changedSet = new Set(
+        [committedOut, workingOut, cachedOut, untrackedOut]
+          .join("\n")
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      );
+      const changedFiles = [...changedSet].sort();
+      for (const f of changedFiles) {
+        for (const sib of OUT_OF_SCOPE_SIBLING_PKGS.keys()) {
+          if (f === sib || f.startsWith(`${sib}/`)) {
+            modifiedSiblingPkgs.add(sib);
+          }
+        }
+      }
+      const violations = changedFiles.filter((f) => !isAllowedWritePath(f));
+      writeBoundary = {
+        checked: true,
+        baseRef: resolvedBase,
+        mergeBase: mb,
+        changedCount: changedFiles.length,
+        violations,
+        elapsedMs: Number((performance.now() - b0).toFixed(2)),
+      };
+      if (violations.length > 0) {
+        for (const v of violations) {
+          failed.push({
+            member: "boundary:write-scope",
+            code: "WRITE_BOUNDARY_VIOLATION",
+            detail: `File '${v}' is outside Q-06 allowed write paths (src/async_computations/**, src/runtime/**, docs/axiom-async-computations/**)`,
+          });
+        }
+      } else {
+        passed.push("boundary:write-scope");
+      }
+    }
+  } catch (err) {
+    writeBoundary = {
+      checked: true,
+      error: String(err.message || err),
+      elapsedMs: Number((performance.now() - b0).toFixed(2)),
+    };
+    failed.push({
+      member: "boundary:write-scope",
+      code: "WRITE_BOUNDARY_CHECK_ERROR",
+      detail: `Failed to evaluate write boundary: ${err.message}`,
+    });
+  }
+}
 
 for (const req of REQUIRED_PKGS) {
   if (!discovered.includes(req)) {
@@ -625,13 +763,29 @@ for (const pkg of discovered) {
     }
   }
 
-  // 4f. Perceus mutable struct/enum reference cycles
+  // 4f. Perceus mutable struct/enum reference cycles (differentiating directMutable vs containerOnly per [c6] review)
   const mutableCycles = findPerceusMutableCycles(pkgDecls);
   for (const cyc of mutableCycles) {
-    pkgIssues.push({
-      code: "PERCEUS_MUTABLE_CYCLE",
-      detail: `${pkg} contains mutable type reference cycle: ${cyc}`,
-    });
+    if (cyc.kind === "directMutable") {
+      pkgIssues.push({
+        code: "PERCEUS_MUTABLE_CYCLE",
+        detail: `${pkg} contains direct mutable (mut/Ref) type reference cycle: ${cyc.summary}`,
+      });
+    } else if (OUT_OF_SCOPE_SIBLING_PKGS.has(pkg) && !modifiedSiblingPkgs.has(pkg)) {
+      const meta = OUT_OF_SCOPE_SIBLING_PKGS.get(pkg);
+      outOfScopeBaselineNotes.push({
+        member: pkg,
+        code: "OUT_OF_SCOPE_CONTAINER_TREE_CYCLE",
+        detail: `${pkg} contains container-only recursive tree cycle (no mut/Ref): ${cyc.summary}`,
+        owner: meta.owner,
+        nonBlockingBasis: meta.nonBlockingBasis,
+      });
+    } else {
+      pkgIssues.push({
+        code: "PERCEUS_MUTABLE_CYCLE",
+        detail: `${pkg} contains mutable type reference cycle: ${cyc.summary}`,
+      });
+    }
   }
 
   if (prodFileCount === 0) {
@@ -655,95 +809,6 @@ for (const pkg of discovered) {
     for (const iss of pkgIssues) {
       failed.push({ member: pkg, ...iss });
     }
-  }
-}
-
-// Parallel worktree write-boundary check
-let writeBoundary = { checked: false };
-if (!skipBoundary) {
-  const b0 = performance.now();
-  try {
-    let resolvedBase = baseRef;
-    if (!resolvedBase) {
-      for (const candidate of ["origin/main", "main"]) {
-        const probe = spawnSync("git", ["rev-parse", "--verify", candidate], {
-          cwd: repoRoot,
-          encoding: "utf8",
-        });
-        if (probe.status === 0) {
-          resolvedBase = candidate;
-          break;
-        }
-      }
-    }
-    if (!resolvedBase) {
-      failed.push({
-        member: "boundary:write-scope",
-        code: "BASE_REF_NOT_FOUND",
-        detail: "Could not resolve base ref (origin/main or main) for write-boundary check",
-      });
-    } else {
-      const mb = execFileSync("git", ["merge-base", resolvedBase, "HEAD"], {
-        cwd: repoRoot,
-        encoding: "utf8",
-      }).trim();
-      const committedOut = execFileSync("git", ["diff", "--name-only", `${mb}..HEAD`], {
-        cwd: repoRoot,
-        encoding: "utf8",
-      });
-      const workingOut = execFileSync("git", ["diff", "--name-only"], {
-        cwd: repoRoot,
-        encoding: "utf8",
-      });
-      const cachedOut = execFileSync("git", ["diff", "--cached", "--name-only"], {
-        cwd: repoRoot,
-        encoding: "utf8",
-      });
-      const untrackedOut = execFileSync(
-        "git",
-        ["ls-files", "--others", "--exclude-standard"],
-        { cwd: repoRoot, encoding: "utf8" }
-      );
-      const changedSet = new Set(
-        [committedOut, workingOut, cachedOut, untrackedOut]
-          .join("\n")
-          .split("\n")
-          .map((s) => s.trim())
-          .filter(Boolean)
-      );
-      const changedFiles = [...changedSet].sort();
-      const violations = changedFiles.filter((f) => !isAllowedWritePath(f));
-      writeBoundary = {
-        checked: true,
-        baseRef: resolvedBase,
-        mergeBase: mb,
-        changedCount: changedFiles.length,
-        violations,
-        elapsedMs: Number((performance.now() - b0).toFixed(2)),
-      };
-      if (violations.length > 0) {
-        for (const v of violations) {
-          failed.push({
-            member: "boundary:write-scope",
-            code: "WRITE_BOUNDARY_VIOLATION",
-            detail: `File '${v}' is outside Q-06 allowed write paths (src/async_computations/**, src/runtime/**, docs/axiom-async-computations/**)`,
-          });
-        }
-      } else {
-        passed.push("boundary:write-scope");
-      }
-    }
-  } catch (err) {
-    writeBoundary = {
-      checked: true,
-      error: String(err.message || err),
-      elapsedMs: Number((performance.now() - b0).toFixed(2)),
-    };
-    failed.push({
-      member: "boundary:write-scope",
-      code: "WRITE_BOUNDARY_CHECK_ERROR",
-      detail: `Failed to evaluate write boundary: ${err.message}`,
-    });
   }
 }
 
@@ -851,6 +916,8 @@ const report = {
   failed,
   unknownCount: unknown.length,
   unknown,
+  outOfScopeBaselineNotesCount: outOfScopeBaselineNotes.length,
+  outOfScopeBaselineNotes,
   perMemberMs,
   medianPkgMs: Number(median(pkgLatencies).toFixed(2)),
   writeBoundary,

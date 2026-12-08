@@ -437,3 +437,69 @@
 - **本轮用量**：无。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待工作者完成 `M-03 Step 3.2`、合入 PR、标 `M-03` 为 `待审` 并写入「工作者提案」。
+
+---
+
+## [Cycle 6 / M-03 Step 3.2] 主 agent — 收到工作者提问并提请运行期复评（涉及冻结判定器 `check_q06_gates.mjs`）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **工作者问题摘要**：
+  - 工作者已完成 `git fetch origin && git merge --no-edit origin/main`（合并提交 `611beb0`，零冲突引入并行任务 `Q-05` 合入主干的 `src/activity/**`），合并后 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 151/151`、`js 151/151`）、`check_q06_contracts.mjs --contract all --skip-gates`（`12/12`）、`--fuzz-seeds 150 --skip-gates`（`3/3`）、`src/runtime/pkg.generated.mbti` 零删改、写边界 `0` 违例及 PG 隔离 `0` 孤儿库均全部通过。
+  - 阻塞点：`docs/axiom-async-computations/reference/check_q06_gates.mjs` 对合并进来的 `origin/main` 范围外包 `src/activity`（`REQ-08` 严禁本任务修改）报 2 项 `PERCEUS_MUTABLE_CYCLE`：
+    1. `SeqStateData -> NodeStateData -> SeqStateData (via field 'Group')`（`src/activity/state.mbt` L5–20，无 `mut`/无 `Ref`，递归子状态树 `Array[SeqStateData]`）
+    2. `ActivityGroup -> Activity -> ActivityGroup (via field 'groups')`（`src/activity/types.mbt` L201–256，无 `mut`/无 `Ref`，不可变递归声明树 `Array[Activity]` / `Array[ActivityGroup]`）
+  - 工作者询问如何处置该冻结判定器对 `origin/main` 范围外既有包 `src/activity` 的误报（是否允许修正冻结判定器 `check_q06_gates.mjs` 或按概念 8 明确处置口径）。
+- **主 agent 处置（按「对话边界」与「固定约束 6」）**：
+  - 修改 `check_q06_gates.mjs` 或调整验收契约口径均触及冻结项，主 agent 不直接回答或修改，按协议暂缓回复工作者（`b8550e06-0336-4dad-a2a9-13e9b950ad28`），先派发**独立评审（运行期复评）**独立核查 `611beb0` 与 `src/activity/{state,types}.mbt`、`check_q06_gates.mjs` 后给出具约束力的裁决。
+- **证据位置**：
+  - 合并提交 `611beb0`、`src/activity/state.mbt` L1–35、`src/activity/types.mbt` L197–265
+  - `docs/axiom-async-computations/reference/check_q06_gates.mjs` L370–420, L606–614
+  - `docs/axiom-async-computations/evidence/cycle-6/`
+- **本轮用量**：无。
+- **活动墙钟**：约 1 分钟。
+- **下一步**：等待独立评审（运行期复评）结论，按结论回复工作者继续 `M-03 Step 3.2`。
+
+
+## [Cycle 6 / 运行期复评] 独立评审 — `check_q06_gates.mjs` 跨并行目录 Perceus 分级口径裁决与 `OOS-01` 范围外登记
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`继续`（不触发 `再设计`；登记 `OOS-01` 范围外基线发现，按概念 4、概念 8 与「替换证明方法与附加要求」授权修订 `check_q06_gates.mjs` 并在 `/tmp` 完成 `4` 负向 + `1` 正向资格化对照后继续完成 `M-03 Step 3.2`；已存快照 `evidence/snapshots/review-c5`，同步修订设计文档 §2.1/§5/§6/§7、评审账本、验收记录并推进 `cycle: 6/7`，维持预计总圈数 `C = 7`）。
+- **上一轮与历次预期核对**：
+  - `d0` 至 `Cycle 5` 共 5 圈实现/验收预期 **100% 全部命中**，`0` 实现缺陷、`0` 验证缺口、`0` 次再入，`M-01`/`M-02` 已完成；Cycle 2/4 保持连续进度量并在 Cycle 5 达 `12/12` 终点后换量 `m03-main-integration-gates-remaining(down): 4`，符合「进度量」目的；主 agent 未擅自答复触及冻结判定器的问题，严格遵守「对话边界」与「固定约束 6」。
+  - `Cycle 6` 合并提交 `611beb0` 实测核验：标准双父合并（`e696c9b` + `origin/main` `9841612`），`git diff --name-status origin/main..HEAD` 仅含 `26` 个允许路径文件，`src/activity/` 改动 `0` 行，`src/runtime/pkg.generated.mbti` 仅新增 `+17` 行且零删除；`evidence/cycle-6/` 显示合并后 `bash scripts/ci.sh` 全绿（`151/151`）、`12/12` 契约与 `150` 种子压测全绿。
+  - 独立复现基线证据：在纯净未修改 `origin/main`（`9841612`）临时导出目录运行 `check_q06_gates.mjs --skip-boundary --skip-pg`（`MAIN_GATES_EXIT=1`）及在当前树运行 `origin/main` 既有 `check_q03_gates.mjs . --skip-pg`（`Q03_EXIT=1`），均原样复现完全一致的 2 项 `src/activity` `PERCEUS_MUTABLE_CYCLE`（`SeqStateData <-> NodeStateData` 与 `Activity <-> ActivityGroup`）；逐行代码审计证实两者均无 `mut`/无 `Ref[...]`，`ActivityCall` 为严格 Arena 整数索引图，`state.mbt` 采用 `children.copy()`/`branches.copy()` 函数式构造；按概念 8 判为**范围外不阻塞**并登记为 `OOS-01`（owner：`src/activity` / `Q-05` 后续 Perceus 卫生跟进，目标 v1 发布前评估 `ReadOnlyArray` 或 Arena 化）。
+- **本轮写下的预期与预计投入**（面向继续完成 `M-03 Step 3.2` 及 Cycle 7 终验）：
+  - 预期 1（主干合入与门禁资格化）：`check_q06_gates.mjs` 按 `[c6]` 裁决修订并留证 `evidence/cycle-6/check_q06_gates_controls.log`（`4` 负向 + `1` 正向全命中），经 `gh pr merge --merge` 合入 `origin/main`，在 `origin/main` 干净克隆上 `check_q06_gates.mjs . --skip-boundary` 退出码 `0`（`failedCount == 0`, `unknownCount == 0`, `outOfScopeBaselineNotes.length == 2`, `0` 孤儿 PG 库）；
+  - 预期 2（契约与扩展模糊压测）：在 `origin/main` 干净克隆上 `check_q06_contracts.mjs . --contract all --skip-boundary`（不带 `--skip-gates`）退出码 `0`（`12/12`, `unknownCount == 0`, `gatesExit == 0`），且 `--contract 3 --pkg src/async_computations --fuzz-seeds 150 --skip-boundary` 退出码 `0`；
+  - 预期 3（最终门禁与收口）：在 `origin/main` 干净克隆上 `bash scripts/ci.sh` 退出码 `0`，`m03-main-integration-gates-remaining` 归 `0`，满足将 `M-03` 标为 `已完成`、退休 `R-06` 与置状态为 `已完成` 的全部条件；
+  - 预计投入：工作者继续完成 `M-03 Step 3.2` `10–15 min`；Cycle 7 独立验收者（`origin/main` 干净克隆终验）`8–12 min`。
+- **偏离说明**：无。
+- **证据位置**：
+  - `docs/axiom-async-computations/evidence/snapshots/review-c5/`
+  - `docs/axiom-async-computations/axiom-async-computations-review.md`（`OOS-01` 与 `[c6]` 结论）
+  - `docs/axiom-async-computations/axiom-async-computations.md`（状态头 `cycle: 6/7` 与 §2.1/§5/§6/§7 修订）
+  - `docs/axiom-async-computations/axiom-async-computations-acceptance.md`（「下一步要达成的结果」与「门禁」更新）
+  - 独立实测命令：`check_q06_gates.mjs .`（`EXIT=1`，除 `src/activity` 2 项外 `9/9` 全绿）、`git archive origin/main` 临时目录 `check_q06_gates.mjs --skip-boundary --skip-pg`（`MAIN_GATES_EXIT=1`，同 2 项复现）、`check_q03_gates.mjs . --skip-pg`（`Q03_EXIT=1`，同 2 项复现）、`git diff origin/main..HEAD -- src/activity/`（`0` 行）、`git diff origin/main..HEAD -- src/runtime/pkg.generated.mbti`（`+17/-0` 行）。
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 6 分钟。
+- **下一步**：主 agent 依 `[c6]` 复评结论回复在途工作者继续完成 `M-03 Step 3.2`，完成后派发 Cycle 7 独立验收者在 `origin/main` 干净克隆执行最终全量核验。
+
+
+---
+
+## [Cycle 6 -> 7 / M-03 Step 3.2] 主 agent — 按运行期复评结论答复工作者
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **问题**：合并 `origin/main`（`611beb0`）引入范围外并行包 `src/activity` 后，冻结判定器 `check_q06_gates.mjs` 对 `src/activity/{state,types}.mbt` 的 2 处无 `mut`/无 `Ref` 递归容器树报 `PERCEUS_MUTABLE_CYCLE`，询问如何处置。
+- **回答（严格遵照独立评审 Cycle 6 具约束力裁决）**：
+  1. **严禁修改 `src/activity/**`**（已按概念 8 登记为范围外不阻塞基线项 `OOS-01`）；
+  2. **按独立评审裁决精确修订 `docs/axiom-async-computations/reference/check_q06_gates.mjs`**：
+     - 区分 `directMutable`（含 `mut` 字段或 `Ref[...]`）与 `containerOnly`（仅 `Array`/`FixedArray`/`Map`/`HashMap`/`HashSet`/`Set`）；
+     - `directMutable` 环对 `src/**` 全部包（含 `src/activity`/`src/computations`/`src/migration`）维持 HARD FAIL（`PERCEUS_MUTABLE_CYCLE`）；
+     - `containerOnly` 环对 `Q-06` 包（`src/async_computations`、`src/runtime`）及基础包（`src`、`src/core`、`src/driver`、`src/storage`）维持 HARD FAIL（`PERCEUS_MUTABLE_CYCLE`）；仅对未遭本任务改动的并行兄弟包（`src/activity`、`src/computations`、`src/migration`）透明记录至顶层 `outOfScopeBaselineNotes`（`code: "OUT_OF_SCOPE_CONTAINER_TREE_CYCLE"`，附 `member`、`detail`、`owner`、`nonBlockingBasis`），不计入 `failed`；
+  3. **PR 前完成资格化与全量门禁**：在 `/tmp` 隔离副本跑通 `4` 负向 + `1` 正向对照并留证 `docs/axiom-async-computations/evidence/cycle-6/check_q06_gates_controls.log`，随后不带 `--skip-gates` 重跑 `check_q06_gates.mjs .`、`check_q06_contracts.mjs . --contract all`、`check_q06_contracts.mjs . --contract 3 --pkg src/async_computations --fuzz-seeds 150` 与 `bash scripts/ci.sh`，全部退出码 `0` 后推送 `origin axiom-async-computations`、经 `gh pr create --fill` 与 `gh pr merge --merge` 合入 `main`，在设计文档将 `M-03` 标为 `待审` 并填写「工作者提案」。
+- **是否构成决定**：是（由独立评审通过运行期复评授权修订冻结契约与判定器并记入 `axiom-async-computations-review.md` 与 `axiom-async-computations.md` §2.1/§5/§6/§7，不另新增独立 `D-n`）。
+- **证据位置**：`docs/axiom-async-computations/axiom-async-computations-review.md`、`docs/axiom-async-computations/axiom-async-computations-acceptance.md`、`docs/axiom-async-computations/evidence/snapshots/review-c5/`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：通过 `send_message` 将独立评审裁决转发给等待中的工作者（`b8550e06-0336-4dad-a2a9-13e9b950ad28`），等待其完成 `M-03 Step 3.2`、合入 PR 并标 `M-03` 为 `待审`。

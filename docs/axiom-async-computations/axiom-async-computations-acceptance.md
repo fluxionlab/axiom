@@ -21,31 +21,38 @@
 
 ## 下一步要达成的结果
 
-- **目标步**：`M-03 Step 3.2`（`M-03` 最终步：合并最新 `origin/main`、通过全量 CI 与 150 种子压测、经 PR 合入 `main`，并标 `M-03` 为 `待审` 交由 Cycle 6 独立验收者在 `origin/main` 干净克隆上完成最终核验并退休 `R-06`）。
+- **目标步**：`M-03 Step 3.2`（`M-03` 最终步：基于已完成的 `origin/main` 合并提交 `611beb0`，按 `[c6]` 运行期复评裁决修订并资格化 `check_q06_gates.mjs`、重跑全量 CI / 契约 / 150 种子压测、经 PR 合入 `main`，并标 `M-03` 为 `待审` 交由 Cycle 7 独立验收者在 `origin/main` 干净克隆上完成最终核验并退休 `R-06`）。
 - **进度量换量口径（`m03-main-integration-gates-remaining(down)`，初值 `4 -> 0`）**：
   - `q06-contract-cells-passing(up)` 已达到终点 `12/12`，按「进度量」规则换量为剩余的 4 项 `M-03` 主干集成与终验二元门禁：
     1. 分支已执行 `git fetch origin && git merge origin/main`（禁用 rebase），按仓库规则无损解决冲突并推送 `origin axiom-async-computations`；
-    2. 合并后在分支上通过全量 `bash scripts/ci.sh`、`check_q06_contracts.mjs . --contract all`（`12/12`）、`check_q06_contracts.mjs . --contract 3 --pkg src/async_computations --fuzz-seeds 150` 与 `check_q06_gates.mjs .`（`0` 写边界违例、`0` 孤儿 PG 库、`src/runtime/pkg.generated.mbti` 既有行零删除）；
-    3. 已通过 `gh pr create --fill` 与 `gh pr merge --merge` 将分支合入 `main`（合入后 `git fetch origin` 下 `origin/main` 包含完整 `Q-06` 交付代码与文档）；
-    4. 独立验收者在 `origin/main` 的干净克隆上核验全量 `bash scripts/ci.sh`、`check_q06_contracts.mjs . --contract all --skip-boundary`、`check_q06_contracts.mjs . --contract 3 --pkg src/async_computations --fuzz-seeds 150 --skip-boundary` 与 `check_q06_gates.mjs . --skip-boundary` 全部退出码 `0`（由 Cycle 6 验收者完成并退休 `R-06`）。
+    2. 合并后在分支上完成 `check_q06_gates.mjs` 按 `[c6]` 复评口径的精确修订与 `4` 负向 + `1` 正向资格化对照（留证 `evidence/cycle-6/check_q06_gates_controls.log`），并通过全量 `bash scripts/ci.sh`、`check_q06_contracts.mjs . --contract all`（`12/12`, `gatesExit=0`）、`check_q06_contracts.mjs . --contract 3 --pkg src/async_computations --fuzz-seeds 150`（`gatesExit=0`）与 `check_q06_gates.mjs .`（`0` 阻塞失败、`0` 写边界违例、`0` 孤儿 PG 库、`outOfScopeBaselineNotes` 透明呈现 `OOS-01`、`src/runtime/pkg.generated.mbti` 既有行零删除）；
+    3. 已通过 `gh pr create --fill` 与 `gh pr merge --merge` 将分支合入 `main`（合入后 `git fetch origin` 下 `origin/main` 包含完整 `Q-06` 交付代码、测试与修订后的 `check_q06_gates.mjs`）；
+    4. 独立验收者在 `origin/main` 的干净克隆上核验全量 `bash scripts/ci.sh`、`check_q06_contracts.mjs . --contract all --skip-boundary`、`check_q06_contracts.mjs . --contract 3 --pkg src/async_computations --fuzz-seeds 150 --skip-boundary` 与 `check_q06_gates.mjs . --skip-boundary` 全部退出码 `0`（由 Cycle 7 验收者完成并退休 `R-06`）。
 - **要成立的不变量与输入范围**：
-  1. **合并策略与隔离约束（`REQ-08` / `REQ-10`）**：
-     - 严格执行 `git fetch origin && git merge origin/main`（**严禁** `rebase`）；若 `origin/main` 已合入 `Q-04`/`Q-05` 等并行任务导致共享清单或文档冲突，按仓库规则无损解决（共享台账与清单取并集），不丢弃主干已有测试、包或功能；不改动主仓库根目录的队列文档 `docs/axiom-roadmap/axiom-roadmap.md`；
-     - 合并后 `check_q06_gates.mjs .`（相对于新 `merge-base(origin/main, HEAD)`）必须零写边界违例（仅含 `src/async_computations/**`、`src/runtime/**` 与 `docs/axiom-async-computations/**`）、零 DAG/Perceus/FFI 违例、零孤儿 PG 库，且 `src/runtime/pkg.generated.mbti` 相对合并后 `origin/main` 零破坏既有签名。
+  1. **合并策略与隔离约束（`REQ-08` / `REQ-10` / `[c6]` 复评裁决 `OOS-01`）**：
+     - 严格执行 `git fetch origin && git merge origin/main`（**严禁** `rebase`）；严禁修改 `src/activity/**` 等禁止目录及主仓库根队列文档 `docs/axiom-roadmap/axiom-roadmap.md`；若在合并 PR 前 `origin/main` 有新提交，再次执行 `git fetch origin && git merge origin/main` 后重跑全部门禁；
+     - 按 `[c6]` 独立评审裁决精确修订 `docs/axiom-async-computations/reference/check_q06_gates.mjs`：
+       - `findPerceusMutableCycles` 区分 `directMutable`（含 `mut` 字段或 `Ref[...]`）与 `containerOnly`（无 `mut`/无 `Ref`，仅 `Array`/`FixedArray`/`Map`/`HashMap`/`HashSet`/`Set`）；
+       - `directMutable` 环及全部通用门禁（DAG、FFI、`5432`、全局可变状态、deprecated derive、`src/core` 不可变、`EMPTY_PACKAGE`、`MISSING_MBTI`、写目录边界、PG 零孤儿库）在 `src/**` **全部发现包**上维持硬阻断（`failed`）；
+       - `containerOnly` 环在 `Q-06` 可写包（`src/async_computations`、`src/runtime`）与基础包（`src`、`src/core`、`src/driver`、`src/storage`）维持硬阻断（`failed`）；
+       - 仅对 `REQ-08` 禁止修改且未被本任务改动的并行兄弟包（`src/activity`、`src/computations`、`src/migration`）中的 `containerOnly` 递归值树，透明输出至顶层 JSON 字段 `outOfScopeBaselineNotes`（`code: "OUT_OF_SCOPE_CONTAINER_TREE_CYCLE"`，附 `member`、`detail`、`owner`、`nonBlockingBasis`），绝不隐藏、不计入 `failed`；
+     - 在隔离 `/tmp` 副本上对修订后的 `check_q06_gates.mjs` 执行 `4` 负向 + `1` 正向资格化对照并留证 `docs/axiom-async-computations/evidence/cycle-6/check_q06_gates_controls.log`：(a) `src/async_computations` 注入 `Array[...]` 环 → `exit=1` (`PERCEUS_MUTABLE_CYCLE`)；(b) `src/runtime` 注入 `Array[...]` 环 → `exit=1` (`PERCEUS_MUTABLE_CYCLE`)；(c) `src/activity` 注入 `mut`/`Ref[...]` 环 → `exit=1` (`PERCEUS_MUTABLE_CYCLE`)；(d) 修改 `src/activity` 任意文件 → `exit=1` (`WRITE_BOUNDARY_VIOLATION`)；(e) 当前合并树正向运行 → `exit=0`、`failedCount=0`、`unknownCount=0`、`outOfScopeBaselineNotes.length == 2`；
+     - 合并后 `check_q06_gates.mjs .` 必须退出码 `0`（`failedCount == 0`, `unknownCount == 0`, `writeBoundary.violations == []`, `orphanDbsForWorktree == []`），且 `src/runtime/pkg.generated.mbti` 相对合并后 `origin/main` 零破坏既有签名。
   2. **合并后全量回归与扩展压测（`REQ-07` / `REQ-09`）**：
-     - 在合并最新 `origin/main` 后的提交上通过 `bash scripts/ci.sh`（覆盖主干全量既有包 + `src/async_computations` 在 `wasm-gc` / `native` / `js` 双库全绿）、`check_q06_contracts.mjs . --contract all`（`12/12`, `unknownCount = 0`, `gatesExit = 0`）以及 `check_q06_contracts.mjs . --contract 3 --pkg src/async_computations --fuzz-seeds 150`（150 种子 SQLite + 真实 PG 双后端零失败）。
+     - 在合并最新 `origin/main` 且包含修订后 `check_q06_gates.mjs` 的提交上通过 `bash scripts/ci.sh`（覆盖主干全量既有包 + `src/async_computations` 在 `wasm-gc` / `native` / `js` 双库全绿）、`check_q06_contracts.mjs . --contract all`（不带 `--skip-gates`，`12/12`, `unknownCount = 0`, `gatesExit = 0`）以及 `check_q06_contracts.mjs . --contract 3 --pkg src/async_computations --fuzz-seeds 150`（不带 `--skip-gates`，150 种子 SQLite + 真实 PG 双后端零失败，`gatesExit = 0`）。
   3. **PR 合入 `main` 与标 `M-03` 为 `待审`（`REQ-10`）**：
-     - 推送最新检查点至 `origin axiom-async-computations`，在设计文档中将 `M-03` 状态标为 `待审`，留证至 `docs/axiom-async-computations/evidence/cycle-6/` 并填写「工作者提案」，在合并提交通过全部门禁后经 `gh pr create --fill` 与 `gh pr merge --merge` 合入 `main`（注意：PR 合入前应把 `M-03` 的代码、证据与检查点提交推送完备；若 PR 合并后再提交 `retro.md`/提案记录，确保主分支 `origin/main` 上已包含全部可验收的产品代码、测试、判定器与 `M-03` `待审` 前的代码提交，且明确记录已合入 `origin/main` 的 merge commit SHA 与 PR 编号供独立验收者核验）。
+     - 推送最新检查点至 `origin axiom-async-computations`，在设计文档中将 `M-03` 状态标为 `待审`，留证至 `docs/axiom-async-computations/evidence/cycle-6/` 并填写「工作者提案」，在合并提交通过全部门禁后经 `gh pr create --fill` 与 `gh pr merge --merge` 合入 `main`（确保 `origin/main` 上已包含全部可验收的产品代码、测试、修订后的判定器 `check_q06_gates.mjs` 与 `M-03` 交付提交，且明确记录已合入 `origin/main` 的 merge commit SHA 与 PR 编号供独立验收者核验）。
 - **判定标准与完成条件**：
-  - `git fetch origin` 后确认 PR 已通过 `gh pr merge --merge` 合入 `origin/main`（`git log --merges -n 5 origin/main` 可见合并提交，代码提交为 `origin/main` 祖先）；
-  - 合并前分支在 `check_q06_gates.mjs .`、`check_q06_contracts.mjs . --contract all`、`--fuzz-seeds 150` 与 `bash scripts/ci.sh` 上全部退出码 `0` 并留证至 `docs/axiom-async-computations/evidence/cycle-6/`；
-  - `M-03` 标为 `待审`（不标 `已完成`，不标 `R-06` 为 `已退休`，由 Cycle 6 独立验收者在 `origin/main` 干净克隆核验后更新）；
+  - `git fetch origin` 后确认 PR 已通过 `gh pr merge --merge` 合入 `origin/main`（`git log --merges -n 5 origin/main` 可见合并提交，代码与修订后的 `check_q06_gates.mjs` 提交为 `origin/main` 祖先）；
+  - `docs/axiom-async-computations/evidence/cycle-6/check_q06_gates_controls.log` 证实 `4` 负向 + `1` 正向对照全部命中；
+  - 合并前分支在 `check_q06_gates.mjs .`、`check_q06_contracts.mjs . --contract all`、`--fuzz-seeds 150`（均不带 `--skip-gates`）与 `bash scripts/ci.sh` 上全部退出码 `0` 并留证至 `docs/axiom-async-computations/evidence/cycle-6/`；
+  - `M-03` 标为 `待审`（不标 `已完成`，不标 `R-06` 为 `已退休`，由 Cycle 7 独立验收者在 `origin/main` 干净克隆核验后更新）；
   - 推送检查点至 `origin axiom-async-computations` 并填写「工作者提案」。
-- **下一圈（Cycle 6）可二元判定预期**：
-  1. **主干合入预期**：`origin/main` 已包含通过 `gh pr merge --merge` 合入的完整 `Q-06` 代码与测试（非 rebase 线性覆盖），在 `origin/main` 干净克隆上 `check_q06_gates.mjs . --skip-boundary` 退出码 `0`（`0` 架构/Perceus/DAG/FFI 违例、`0` 孤儿 PG 库）；
-  2. **契约与扩展模糊压测预期**：在 `origin/main` 干净克隆上 `check_q06_contracts.mjs . --contract all --skip-boundary` 退出码 `0`（`12/12` 单元在 `native`/`js` 双后端等量通过，`unknownCount == 0`, `gatesExit == 0`），且 `check_q06_contracts.mjs . --contract 3 --pkg src/async_computations --fuzz-seeds 150 --skip-boundary` 退出码 `0`（150 种子 SQLite + 真实 PG 双后端零失败）；
+- **下一圈（Cycle 7）可二元判定预期**：
+  1. **主干合入与门禁资格化预期**：`origin/main` 已包含经 `gh pr merge --merge` 合入的完整 `Q-06` 代码、测试与修订后的 `check_q06_gates.mjs`（非 rebase 线性覆盖）；`check_q06_gates_controls.log` 4 负向 + 1 正向对照成立且经验收者独立核验；在 `origin/main` 干净克隆上 `check_q06_gates.mjs . --skip-boundary` 退出码 `0`（`failedCount == 0`, `unknownCount == 0`, `outOfScopeBaselineNotes.length == 2` 透明呈现 `OOS-01`, `0` 孤儿 PG 库）；
+  2. **契约与扩展模糊压测预期**：在 `origin/main` 干净克隆上 `check_q06_contracts.mjs . --contract all --skip-boundary`（不带 `--skip-gates`）退出码 `0`（`12/12` 单元在 `native`/`js` 双后端等量通过，`unknownCount == 0`, `gatesExit == 0`），且 `check_q06_contracts.mjs . --contract 3 --pkg src/async_computations --fuzz-seeds 150 --skip-boundary`（不带 `--skip-gates`）退出码 `0`（150 种子 SQLite + 真实 PG 双后端零失败，`gatesExit == 0`）；
   3. **最终门禁与收口预期**：在 `origin/main` 干净克隆上 `bash scripts/ci.sh` 退出码 `0`（`moon fmt --check`、`moon info` 零漂移、`moon check --deny-warn`、`wasm-gc`、`native`、`js` 全绿），`m03-main-integration-gates-remaining` 归零（`0`），满足将 `M-03` 标为 `已完成`、退休 `R-06` 并将任务状态置为 `已完成` 的全部条件。
-- **预计投入**：工作者活动墙钟 `12–18 min`；独立验收者（`origin/main` 干净克隆最终核验）`8–12 min`。
+- **预计投入**：工作者继续完成 `M-03 Step 3.2` 活动墙钟 `10–15 min`；独立验收者（Cycle 7 `origin/main` 干净克隆最终核验）`8–12 min`。
 
 ## 门禁
 
@@ -54,12 +61,12 @@
   - `node docs/axiom-async-computations/reference/check_q06_contracts.mjs . --contract all`（退出码 `0`，`12/12` 通过，`unknownCount == 0`, `gatesExit == 0`）
   - `node docs/axiom-async-computations/reference/check_q06_contracts.mjs . --contract 3 --pkg src/async_computations --fuzz-seeds 150`（退出码 `0`，`3/3` 通过，`0` 失败）
   - `bash scripts/ci.sh`（退出码 `0`，零失败）
-- **合入 `main` 后在 `origin/main` 干净克隆上最终应绿**（Cycle 6 验收）：
-  - `node docs/axiom-async-computations/reference/check_q06_gates.mjs . --skip-boundary`（退出码 `0`，`0` 违例、`0` 孤儿 PG 库）
-  - `node docs/axiom-async-computations/reference/check_q06_contracts.mjs . --contract all --skip-boundary`（退出码 `0`，`12/12` 通过，`unknownCount == 0`）
-  - `node docs/axiom-async-computations/reference/check_q06_contracts.mjs . --contract 3 --pkg src/async_computations --fuzz-seeds 150 --skip-boundary`（退出码 `0`，150 种子零失败）
+- **合入 `main` 后在 `origin/main` 干净克隆上最终应绿**（Cycle 7 验收）：
+  - `node docs/axiom-async-computations/reference/check_q06_gates.mjs . --skip-boundary`（退出码 `0`，`failedCount == 0`、`unknownCount == 0`、`outOfScopeBaselineNotes.length == 2` 透明输出 `OOS-01`、`0` 孤儿 PG 库）
+  - `node docs/axiom-async-computations/reference/check_q06_contracts.mjs . --contract all --skip-boundary`（退出码 `0`，`12/12` 通过，`unknownCount == 0`, `gatesExit == 0`）
+  - `node docs/axiom-async-computations/reference/check_q06_contracts.mjs . --contract 3 --pkg src/async_computations --fuzz-seeds 150 --skip-boundary`（退出码 `0`，150 种子零失败，`gatesExit == 0`）
   - `bash scripts/ci.sh`（退出码 `0`，全量包 `wasm-gc` / `native` / `js` 全绿）
 
 ## 工作者提案
 
-（待 Cycle 6 `M-03 Step 3.2` 工作者完成后覆盖填写。）
+（待 `M-03 Step 3.2` 工作者按 `[c6]` 复评结论完成后覆盖填写。）
