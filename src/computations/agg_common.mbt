@@ -5,6 +5,21 @@
 ///|
 priv enum AggRelationBinding {
   Unbound
+  UnboundRelation(
+    relation_name~ : String,
+    is_view~ : Bool,
+    is_inline_fk~ : Bool,
+    inline_fk_owner~ : String,
+    inline_fk_property~ : String,
+    inline_fk_cardinality~ : @core.Cardinality,
+    source_entity~ : String,
+    target_entity~ : String,
+    needs_source_record~ : Bool,
+    needs_target_record~ : Bool,
+    link_watched_fields~ : Array[String],
+    source_watched_fields~ : Array[String],
+    target_watched_fields~ : Array[String],
+  )
   InlineFkChild(
     child_entity~ : String,
     fk_property~ : String,
@@ -35,7 +50,93 @@ priv enum AggRelationBinding {
 #derive(Eq)
 priv enum NestedDepRule {
   RelationRecord(String)
+  EntityLifecycle(String)
   EntityField(entity~ : String, field~ : String)
+}
+
+///|
+/// Classification of a dotted field path starting from a logical entity/view.
+priv enum EntityPathKind {
+  DirectColumn
+  LocalJsonPath
+  RelationScalar(
+    hop_segs~ : Array[String],
+    leaf_column~ : String,
+    has_to_many~ : Bool,
+  )
+  RelationJsonPath(
+    hop_segs~ : Array[String],
+    leaf_column~ : String,
+    leaf_json_path~ : String,
+    has_to_many~ : Bool,
+  )
+}
+
+///|
+fn classify_entity_dotted_path(
+  tm : @storage.EntityToTableMap,
+  start_entity : String,
+  path : String,
+) -> EntityPathKind {
+  let segs = split_dotted(path)
+  if segs.length() <= 1 {
+    return EntityPathKind::DirectColumn
+  }
+  let hop_segs : Array[String] = []
+  let mut cur = start_entity
+  let mut has_to_many = false
+  for i = 0; i < segs.length() - 1; i = i + 1 {
+    match tm.get_relation_endpoint(cur, segs[i]) {
+      Some(ep) => {
+        if ep.is_to_many {
+          has_to_many = true
+        }
+        hop_segs.push(segs[i])
+        cur = ep.target_entity
+      }
+      None => break
+    }
+  }
+  let n_hops = hop_segs.length()
+  if n_hops == 0 {
+    EntityPathKind::LocalJsonPath
+  } else if n_hops == segs.length() - 1 {
+    EntityPathKind::RelationScalar(
+      hop_segs~,
+      leaf_column=segs[n_hops],
+      has_to_many~,
+    )
+  } else {
+    let tail : Array[String] = []
+    for j = n_hops; j < segs.length(); j = j + 1 {
+      tail.push(segs[j])
+    }
+    EntityPathKind::RelationJsonPath(
+      hop_segs~,
+      leaf_column=segs[n_hops],
+      leaf_json_path=tail.join("."),
+      has_to_many~,
+    )
+  }
+}
+
+///|
+fn bool_exp_all_atoms_sql_compilable(
+  tm : @storage.EntityToTableMap,
+  entity_name : String,
+  exp : @core.BoolExp,
+) -> Bool {
+  if bool_exp_has_null_order_cmp(exp) {
+    return false
+  }
+  for key in exp.referenced_keys() {
+    match classify_entity_dotted_path(tm, entity_name, key) {
+      EntityPathKind::LocalJsonPath | EntityPathKind::RelationJsonPath(..) =>
+        return false
+      EntityPathKind::DirectColumn | EntityPathKind::RelationScalar(..) => ()
+    }
+  }
+  true
 }
 
 ///|
@@ -337,6 +438,198 @@ fn classify_join_table_fields(
 }
 
 ///|
+/// Resolves the logical (view-preserving) `(source_entity, target_entity)` pair for
+/// a physical relation or relation view (`FilteredRelation` / `MergedRelation`).
+fn resolve_relation_logical_endpoints(
+  tm : @storage.EntityToTableMap,
+  relation_name : String,
+) -> (String, String) {
+  let base_rel_name = tm.resolve_base_relation_name(relation_name)
+  let base_src = match tm.get_relation(base_rel_name) {
+    Some(rm) => rm.source_entity
+    None => ""
+  }
+  let base_tgt = match tm.get_relation(base_rel_name) {
+    Some(rm) => rm.target_entity
+    None => ""
+  }
+  match tm.get_view(relation_name) {
+    Some(rv) if rv.is_relation_view() =>
+      (
+        rv.source_entity.unwrap_or(base_src),
+        rv.target_entity.unwrap_or(base_tgt),
+      )
+    _ =>
+      match tm.get_relation(relation_name) {
+        Some(rm) => {
+          let logical_tgt = match
+            tm.get_relation_endpoint(rm.source_entity, rm.source_property) {
+            Some(ep) if ep.relation_name == relation_name => ep.target_entity
+            _ => rm.target_entity
+          }
+          let logical_src = if rm.source_entity == rm.target_entity &&
+            rm.source_property == rm.target_property {
+            logical_tgt
+          } else {
+            match
+              tm.get_relation_endpoint(rm.target_entity, rm.target_property) {
+              Some(ep) if ep.relation_name == relation_name => ep.target_entity
+              _ => rm.source_entity
+            }
+          }
+          (logical_src, logical_tgt)
+        }
+        None => (base_src, base_tgt)
+      }
+  }
+}
+
+///|
+/// Classifies fields referenced by an unbound (`Global` or `Property(property_name=None)`)
+/// aggregation over a relation (`JoinTable`, `InlineForeignKey`, `FilteredRelation`,
+/// `MergedRelation`) into link, source-endpoint, and target-endpoint watch sets.
+fn classify_unbound_relation_fields(
+  tm : @storage.EntityToTableMap,
+  source_entity : String,
+  target_entity : String,
+  source_is_view : Bool,
+  target_is_view : Bool,
+  is_inline_fk : Bool,
+  match_exp : @core.BoolExp?,
+  value_fields : Array[String],
+  attribute_query : Array[String],
+  has_callback : Bool,
+) -> (Bool, Bool, Array[String], Array[String], Array[String]) {
+  let mut needs_source = source_is_view
+  let mut needs_target = target_is_view
+  let link_watched : Array[String] = []
+  let source_watched : Array[String] = []
+  let target_watched : Array[String] = []
+
+  let classify_one = fn(raw_field : String) -> Unit {
+    if raw_field.length() == 0 {
+      return
+    }
+    let (explicit_side, inner) = parse_field_prefix(raw_field)
+    let root = top_level_segment(inner)
+    if explicit_side == "source" {
+      needs_source = true
+      if !inner.contains(".") ||
+        tm.get_relation_endpoint(source_entity, root) is None {
+        push_unique_str(source_watched, root)
+      }
+    } else if explicit_side == "target" {
+      needs_target = true
+      if !inner.contains(".") ||
+        tm.get_relation_endpoint(target_entity, root) is None {
+        push_unique_str(target_watched, root)
+      }
+    } else {
+      push_unique_str(link_watched, root)
+    }
+  }
+
+  match match_exp {
+    Some(expr) =>
+      for k in expr.referenced_keys() {
+        classify_one(k)
+      }
+    None => ()
+  }
+  for vf in value_fields {
+    classify_one(vf)
+  }
+  for aq in attribute_query {
+    classify_one(aq)
+  }
+  if is_inline_fk && has_callback && attribute_query.length() == 0 {
+    needs_source = true
+    needs_target = true
+  }
+  (needs_source, needs_target, link_watched, source_watched, target_watched)
+}
+
+///|
+/// Builds an `UnboundRelation` binding if `record_name` names a relation or relation view,
+/// or `Unbound` for an entity/entity-view.
+fn resolve_unbound_binding(
+  record_name : String,
+  match_exp : @core.BoolExp?,
+  value_fields : Array[String],
+  attribute_query : Array[String],
+  has_callback : Bool,
+  table_map : @storage.EntityToTableMap?,
+) -> AggRelationBinding {
+  match table_map {
+    Some(tm) if tm.is_relation_or_relation_view(record_name) => {
+      let base_rel_name = tm.resolve_base_relation_name(record_name)
+      match tm.get_relation(base_rel_name) {
+        None => AggRelationBinding::Unbound
+        Some(base_rel) => {
+          let is_view = tm.get_view(record_name) is Some(_)
+          let (source_entity, target_entity) = resolve_relation_logical_endpoints(
+            tm, record_name,
+          )
+          let source_is_view = tm.get_view(source_entity) is Some(_)
+          let target_is_view = tm.get_view(target_entity) is Some(_)
+          let (
+            is_inline_fk,
+            inline_fk_owner,
+            inline_fk_property,
+            inline_fk_cardinality,
+          ) = match base_rel.layout {
+            @storage.RelationLayout::InlineForeignKey(
+              host_entity=fk_owner_phys,
+              fk_property~,
+              ..
+            ) => {
+              let eff_owner = if tm.is_synthetic_record(fk_owner_phys) {
+                if base_rel.cardinality == @core.Cardinality::OneToMany {
+                  target_entity
+                } else {
+                  source_entity
+                }
+              } else {
+                fk_owner_phys
+              }
+              (true, eff_owner, fk_property, base_rel.cardinality)
+            }
+            @storage.RelationLayout::JoinTable(..) =>
+              (false, "", "", base_rel.cardinality)
+          }
+          let (
+            needs_source_record,
+            needs_target_record,
+            link_watched_fields,
+            source_watched_fields,
+            target_watched_fields,
+          ) = classify_unbound_relation_fields(
+            tm, source_entity, target_entity, source_is_view, target_is_view, is_inline_fk,
+            match_exp, value_fields, attribute_query, has_callback,
+          )
+          AggRelationBinding::UnboundRelation(
+            relation_name=record_name,
+            is_view~,
+            is_inline_fk~,
+            inline_fk_owner~,
+            inline_fk_property~,
+            inline_fk_cardinality~,
+            source_entity~,
+            target_entity~,
+            needs_source_record~,
+            needs_target_record~,
+            link_watched_fields~,
+            source_watched_fields~,
+            target_watched_fields~,
+          )
+        }
+      }
+    }
+    _ => AggRelationBinding::Unbound
+  }
+}
+
+///|
 fn resolve_agg_binding(
   target : @runtime.ComputationTarget,
   record_name : String,
@@ -354,7 +647,11 @@ fn resolve_agg_binding(
       Some(tm),
     ) =>
       match tm.get_relation_endpoint(host_entity, rel_prop) {
-        None => AggRelationBinding::Unbound
+        None =>
+          resolve_unbound_binding(
+            record_name, match_exp, value_fields, attribute_query, has_callback,
+            table_map,
+          )
         Some(ep) =>
           match tm.get_relation(ep.relation_name) {
             Some(rel_map) =>
@@ -482,11 +779,18 @@ fn resolve_agg_binding(
                     target_watched_fields~,
                   )
                 }
-                _ => AggRelationBinding::Unbound
+                _ =>
+                  resolve_unbound_binding(
+                    record_name, match_exp, value_fields, attribute_query, has_callback,
+                    table_map,
+                  )
               }
           }
       }
-    _ => AggRelationBinding::Unbound
+    _ =>
+      resolve_unbound_binding(
+        record_name, match_exp, value_fields, attribute_query, has_callback, table_map,
+      )
   }
 }
 
@@ -549,6 +853,12 @@ fn walk_nested_relation_path(
               _ => ()
             }
         }
+        // Record lifecycle (`Create`/`Delete`) dependency on every traversed hop target
+        // (closes D-C8-01 intermediate FilteredEntity/MergedEntity/Entity hops).
+        push_unique_nested_rule(
+          out,
+          NestedDepRule::EntityLifecycle(ep.target_entity),
+        )
         cur_entity = ep.target_entity
         walked_hops = walked_hops + 1
       }
@@ -556,7 +866,10 @@ fn walk_nested_relation_path(
     }
   }
   if walked_hops > 0 {
-    let leaf = segs[segs.length() - 1]
+    // Use `segs[walked_hops]` (the actual column on `cur_entity`) rather than
+    // `segs[segs.length() - 1]` so relation hops ending in a JSON column path
+    // (e.g. `customer.meta.tag`) track the top-level JSON column `meta` (closes N-04(1)).
+    let leaf = segs[walked_hops]
     push_unique_nested_rule(
       out,
       NestedDepRule::EntityField(entity=cur_entity, field=leaf),
@@ -584,12 +897,28 @@ fn analyze_agg_filter(
     Some(expr) =>
       for key in expr.referenced_keys() {
         let (side, inner) = parse_field_prefix(key)
-        if !inner.contains(".") {
-          push_unique_str(locals, inner)
-          continue
-        }
-        // Dotted inner path: distinguish nested relation traversal vs JSON column path.
         match (binding, table_map) {
+          (
+            AggRelationBinding::UnboundRelation(
+              source_entity~,
+              target_entity~,
+              ..
+            ),
+            Some(tm),
+          ) =>
+            if side == "source" {
+              if inner.contains(".") &&
+                walk_nested_relation_path(tm, source_entity, inner, nested) {
+                all_local = false
+              }
+            } else if side == "target" {
+              if inner.contains(".") &&
+                walk_nested_relation_path(tm, target_entity, inner, nested) {
+                all_local = false
+              }
+            } else {
+              push_unique_str(locals, top_level_segment(inner))
+            }
           (
             AggRelationBinding::JoinTableLink(
               target_entity~,
@@ -598,33 +927,46 @@ fn analyze_agg_filter(
               ..
             ),
             Some(tm),
-          ) => {
-            let check_on_target = is_other_endpoint_prefix(
-                side, direction, is_symmetric,
-              ) ||
-              side == ""
-            if check_on_target &&
-              walk_nested_relation_path(tm, target_entity, inner, nested) {
-              all_local = false
+          ) =>
+            if !inner.contains(".") {
+              push_unique_str(locals, inner)
             } else {
-              push_unique_str(locals, top_level_segment(inner))
+              let check_on_target = is_other_endpoint_prefix(
+                  side, direction, is_symmetric,
+                ) ||
+                side == ""
+              if check_on_target &&
+                walk_nested_relation_path(tm, target_entity, inner, nested) {
+                all_local = false
+              } else {
+                push_unique_str(locals, top_level_segment(inner))
+              }
+            }
+          (_, Some(tm)) =>
+            if !inner.contains(".") {
+              push_unique_str(locals, inner)
+            } else {
+              let base = match binding {
+                AggRelationBinding::InlineFkChild(child_entity~, ..) =>
+                  child_entity
+                AggRelationBinding::InlineFkHost(target_entity~, ..) =>
+                  target_entity
+                _ => record_name
+              }
+              if walk_nested_relation_path(tm, base, inner, nested) {
+                all_local = false
+              } else {
+                // Local JSON dot path (e.g. `meta.tag` on `base`): watch its top-level column
+                // and remain local for O(1) incremental evaluation (closes N-04(2)).
+                push_unique_str(locals, top_level_segment(inner))
+              }
+            }
+          (_, None) => {
+            push_unique_str(locals, top_level_segment(inner))
+            if inner.contains(".") {
+              all_local = false
             }
           }
-          (_, Some(tm)) => {
-            let base = match binding {
-              AggRelationBinding::InlineFkChild(child_entity~, ..) =>
-                child_entity
-              AggRelationBinding::InlineFkHost(target_entity~, ..) =>
-                target_entity
-              _ => record_name
-            }
-            if walk_nested_relation_path(tm, base, inner, nested) {
-              all_local = false
-            } else {
-              all_local = false
-            }
-          }
-          (_, None) => all_local = false
         }
       }
   }
@@ -641,6 +983,13 @@ fn nested_deps_trigger_event(
       NestedDepRule::RelationRecord(rel_name) =>
         if event.record_name == rel_name {
           return true
+        }
+      NestedDepRule::EntityLifecycle(entity) =>
+        if event.record_name == entity {
+          match event.kind {
+            @core.MutationEventKind::Update => ()
+            _ => return true
+          }
         }
       NestedDepRule::EntityField(entity~, field~) =>
         if event.record_name == entity {
@@ -852,7 +1201,8 @@ async fn resolve_agg_target_ids(
       } else {
         []
       }
-    AggRelationBinding::Unbound => find_all_host_ids(ctx, host_entity)
+    AggRelationBinding::Unbound | AggRelationBinding::UnboundRelation(..) =>
+      find_all_host_ids(ctx, host_entity)
   }
 }
 
@@ -886,6 +1236,44 @@ fn collect_agg_data_dep_sources(
       for aq in attribute_query {
         let (_s, inner) = parse_field_prefix(aq)
         add_dep(record_name + "." + top_level_segment(inner))
+      }
+    }
+    AggRelationBinding::UnboundRelation(
+      relation_name~,
+      is_view~,
+      is_inline_fk~,
+      inline_fk_owner~,
+      inline_fk_property~,
+      source_entity~,
+      target_entity~,
+      needs_source_record~,
+      needs_target_record~,
+      link_watched_fields~,
+      source_watched_fields~,
+      target_watched_fields~,
+      ..
+    ) => {
+      add_dep(relation_name)
+      for lf in link_watched_fields {
+        add_dep(relation_name + "." + lf)
+      }
+      if is_inline_fk && !is_view && inline_fk_owner.length() > 0 {
+        add_dep(inline_fk_owner)
+        if inline_fk_property.length() > 0 {
+          add_dep(inline_fk_owner + "." + inline_fk_property)
+        }
+      }
+      if needs_source_record && source_entity.length() > 0 {
+        add_dep(source_entity)
+        for sf in source_watched_fields {
+          add_dep(source_entity + "." + sf)
+        }
+      }
+      if needs_target_record && target_entity.length() > 0 {
+        add_dep(target_entity)
+        for tf in target_watched_fields {
+          add_dep(target_entity + "." + tf)
+        }
       }
     }
     AggRelationBinding::InlineFkChild(
@@ -954,6 +1342,7 @@ fn collect_agg_data_dep_sources(
   for rule in nested_filter_deps {
     match rule {
       NestedDepRule::RelationRecord(rel_name) => add_dep(rel_name)
+      NestedDepRule::EntityLifecycle(entity) => add_dep(entity)
       NestedDepRule::EntityField(entity~, field~) => {
         add_dep(entity)
         add_dep(entity + "." + field)
@@ -961,6 +1350,90 @@ fn collect_agg_data_dep_sources(
     }
   }
   deps
+}
+
+///|
+/// Canonical edge identifier matching both physical JoinTable `id` and `ERStorage`
+/// inline-FK relation view keys (`source_id->target_id`).
+fn canonical_link_id(rec : @storage.Record, fallback_id : String) -> String {
+  match rec.id() {
+    Some(id) if id.length() > 0 => id
+    _ =>
+      match
+        (record_field_id(rec, "source_id"), record_field_id(rec, "target_id")) {
+        (Some(sid), Some(tid)) => sid + "->" + tid
+        _ => fallback_id
+      }
+  }
+}
+
+///|
+/// Wraps a pure link record with `&.` and `link.` field aliases so explicit link prefixes
+/// (including link JSON paths such as `link.meta.tag`) evaluate identically whether or not
+/// endpoint records are hydrated.
+fn wrap_link_record_prefixes(link : @storage.Record) -> @storage.Record {
+  let fields : Map[String, @driver.SqlValue] = Map([])
+  link.fields.each(fn(k, v) {
+    fields.set(k, v)
+    fields.set("&." + k, v)
+    fields.set("link." + k, v)
+  })
+  @storage.Record::new(fields~)
+}
+
+///|
+/// Builds a synthetic wrapped link record (`source_id`, `target_id`) from a physical
+/// `InlineForeignKey` owner entity row when its FK column is non-null.
+fn extract_inline_link_record(
+  owner_rec : @storage.Record,
+  fk_property : String,
+  cardinality : @core.Cardinality,
+) -> @storage.Record? {
+  match (owner_rec.id(), record_field_id(owner_rec, fk_property)) {
+    (Some(owner_id), Some(ref_id)) => {
+      let (sid, tid) = if cardinality == @core.Cardinality::OneToMany {
+        (ref_id, owner_id)
+      } else {
+        (owner_id, ref_id)
+      }
+      let fields : Map[String, @driver.SqlValue] = Map([])
+      let sv = @driver.SqlValue::Text(sid)
+      let tv = @driver.SqlValue::Text(tid)
+      fields.set("source_id", sv)
+      fields.set("target_id", tv)
+      fields.set("&.source_id", sv)
+      fields.set("&.target_id", tv)
+      fields.set("link.source_id", sv)
+      fields.set("link.target_id", tv)
+      Some(@storage.Record::new(fields~))
+    }
+    _ => None
+  }
+}
+
+///|
+/// Merges a relation link record with optional hydrated `source` and `target` endpoint
+/// records for unbound (`Global` / `Property(property_name=None)`) relation aggregations.
+fn merge_unbound_relation_record(
+  link : @storage.Record,
+  src_opt : @storage.Record?,
+  tgt_opt : @storage.Record?,
+) -> @storage.Record {
+  let fields : Map[String, @driver.SqlValue] = Map([])
+  link.fields.each(fn(k, v) {
+    fields.set(k, v)
+    fields.set("&." + k, v)
+    fields.set("link." + k, v)
+  })
+  match src_opt {
+    Some(src) => src.fields.each(fn(k, v) { fields.set("source." + k, v) })
+    None => ()
+  }
+  match tgt_opt {
+    Some(tgt) => tgt.fields.each(fn(k, v) { fields.set("target." + k, v) })
+    None => ()
+  }
+  @storage.Record::new(fields~)
 }
 
 ///|
@@ -1006,8 +1479,12 @@ fn extract_numeric_field(rec : @storage.Record, field : String) -> Double {
     Some(v) => return sql_value_to_finite_double(Some(v))
     None => ()
   }
-  let (_side, inner) = parse_field_prefix(field)
-  sql_value_to_finite_double(extract_field_from_record(rec, inner))
+  let (side, inner) = parse_field_prefix(field)
+  if side == "link" {
+    sql_value_to_finite_double(extract_field_from_record(rec, inner))
+  } else {
+    0.0
+  }
 }
 
 ///|
@@ -1350,11 +1827,265 @@ fn collect_bool_exp_atoms(
 }
 
 ///|
+/// Hydrates a relation chain `hop_segs` ending in `leaf_column` via `AttributeQuery::Tree`
+/// (which natively respects `FilteredEntity` / `FilteredRelation` / `Merged*` at every hop)
+/// and evaluates `leaf_json_path <op>` with exact SQL 3VL semantics (`DirectOrToOne`
+/// LEFT JOIN 3VL when all hops are to-one; 2-valued SQL `EXISTS` when any hop is to-many).
+async fn hydrate_relation_path_atom(
+  ctx : @runtime.ComputationContext,
+  entity_name : String,
+  ids : Array[String],
+  hop_segs : Array[String],
+  leaf_column : String,
+  leaf_json_path : String,
+  has_to_many : Bool,
+  op : @core.MatchOp,
+  under_not : Bool,
+) -> (Map[String, Bool], Map[String, Bool]?) raise @runtime.RuntimeError {
+  let true_set : Map[String, Bool] = Map([])
+  let false_set : Map[String, Bool] = Map([])
+  if ids.length() == 0 || hop_segs.length() == 0 {
+    return (true_set, if under_not { Some(false_set) } else { None })
+  }
+  let k = hop_segs.length()
+  let rq = if k == 1 {
+    @storage.RelationQuery::new(hop_segs[0], fields=["id", leaf_column])
+  } else {
+    let q = @storage.RelationQuery::new(hop_segs[0], fields=["id"])
+    let mut parent_idx : Int32 = -1
+    for i = 1; i < k; i = i + 1 {
+      let flds = if i == k - 1 { ["id", leaf_column] } else { ["id"] }
+      let node = @storage.NestedRelationQueryNode::new(hop_segs[i], fields=flds)
+      if parent_idx < 0 {
+        parent_idx = q.add_child(node)
+      } else {
+        parent_idx = q.add_nested_child(parent_idx, node) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
+      }
+    }
+    q
+  }
+  let in_vals = ids.map(fn(s) { @driver.SqlValue::Text(s) })
+  let hydrated = ctx.find_records(
+    entity_name,
+    match_exp=@storage.MatchExp::In("id", in_vals),
+    query=@storage.AttributeQuery::Tree(fields=["id"], relations=[rq]),
+  )
+  for r in hydrated {
+    let rid = match r.id() {
+      Some(id) => id
+      None => continue
+    }
+    let hop0_recs : Array[@storage.RelatedRecord] = match
+      r.get_relation(hop_segs[0]) {
+      Some(@storage.HydratedRelation::One(Some(rr))) => [rr]
+      Some(@storage.HydratedRelation::Many(rrs)) => rrs
+      _ => []
+    }
+    let leaf_maps : Array[Map[String, @driver.SqlValue]] = []
+    if k == 1 {
+      for rr in hop0_recs {
+        leaf_maps.push(rr.fields)
+      }
+    } else {
+      for rr in hop0_recs {
+        let mut cur_nodes : Array[@storage.HydratedNode] = match
+          rr.nested_links.get(hop_segs[1]) {
+          Some(@storage.HydratedNodeLinks::One(Some(idx))) =>
+            match rr.get_nested_node(idx) {
+              Some(n) => [n]
+              None => []
+            }
+          Some(@storage.HydratedNodeLinks::Many(indices)) => {
+            let acc : Array[@storage.HydratedNode] = []
+            for idx in indices {
+              match rr.get_nested_node(idx) {
+                Some(n) => acc.push(n)
+                None => ()
+              }
+            }
+            acc
+          }
+          _ => []
+        }
+        for i = 2; i < k; i = i + 1 {
+          let next_nodes : Array[@storage.HydratedNode] = []
+          for cn in cur_nodes {
+            match cn.links.get(hop_segs[i]) {
+              Some(@storage.HydratedNodeLinks::One(Some(idx))) =>
+                match rr.get_nested_node(idx) {
+                  Some(n) => next_nodes.push(n)
+                  None => ()
+                }
+              Some(@storage.HydratedNodeLinks::Many(indices)) =>
+                for idx in indices {
+                  match rr.get_nested_node(idx) {
+                    Some(n) => next_nodes.push(n)
+                    None => ()
+                  }
+                }
+              _ => ()
+            }
+          }
+          cur_nodes = next_nodes
+        }
+        for leaf_node in cur_nodes {
+          leaf_maps.push(leaf_node.fields)
+        }
+      }
+    }
+    if has_to_many {
+      let mut any_true = false
+      for fm in leaf_maps {
+        let leaf_rec = @storage.Record::new(fields=fm)
+        if eval_match_op_tri(
+            extract_field_from_record(leaf_rec, leaf_json_path),
+            op,
+          )
+          is TriBool::True {
+          any_true = true
+          break
+        }
+      }
+      if any_true {
+        true_set.set(rid, true)
+      } else if under_not {
+        false_set.set(rid, true)
+      }
+    } else {
+      let tri = if leaf_maps.length() == 0 {
+        eval_match_op_tri(None, op)
+      } else {
+        let leaf_rec = @storage.Record::new(fields=leaf_maps[0])
+        eval_match_op_tri(
+          extract_field_from_record(leaf_rec, leaf_json_path),
+          op,
+        )
+      }
+      match tri {
+        TriBool::True => true_set.set(rid, true)
+        TriBool::False => if under_not { false_set.set(rid, true) }
+        TriBool::Unknown => ()
+      }
+    }
+  }
+  (true_set, if under_not { Some(false_set) } else { None })
+}
+
+///|
+/// Unified per-atom nested relation precomputer shared across `eval_entity_rows`,
+/// `JoinTableLink`, and `UnboundRelation`. Handles both SQL-compilable relation-scalar
+/// paths (delegating to `@storage.bool_exp_to_match_exp`) and relation-plus-JSON paths
+/// (via `hydrate_relation_path_atom`). Returns `None` for direct/local-JSON atoms.
+async fn precompute_single_entity_atom(
+  ctx : @runtime.ComputationContext,
+  entity_name : String,
+  ids : Array[String],
+  inner_key : String,
+  op : @core.MatchOp,
+  under_not : Bool,
+) -> (Map[String, Bool], Map[String, Bool]?)? raise @runtime.RuntimeError {
+  if ids.length() == 0 {
+    return None
+  }
+  let tm = ctx.storage.table_map
+  match classify_entity_dotted_path(tm, entity_name, inner_key) {
+    EntityPathKind::DirectColumn | EntityPathKind::LocalJsonPath => None
+    EntityPathKind::RelationScalar(hop_segs~, leaf_column~, has_to_many~) => {
+      let stripped_exp = @core.BoolExp::Atom({ key: inner_key, op, })
+      match compile_bool_exp_to_match_exp(stripped_exp) {
+        Some(sql_atom) => {
+          let in_vals = ids.map(fn(s) { @driver.SqlValue::Text(s) })
+          let in_match = @storage.MatchExp::In("id", in_vals)
+          let matched_rows = ctx.find_records(
+            entity_name,
+            match_exp=@storage.MatchExp::And(in_match, sql_atom),
+            query=@storage.AttributeQuery::Fields(["id"]),
+          )
+          let true_set : Map[String, Bool] = Map([])
+          for r in matched_rows {
+            match r.id() {
+              Some(id) => true_set.set(id, true)
+              None => ()
+            }
+          }
+          let false_set_opt : Map[String, Bool]? = if under_not {
+            let negated_rows = ctx.find_records(
+              entity_name,
+              match_exp=@storage.MatchExp::And(
+                in_match,
+                @storage.MatchExp::Not(sql_atom),
+              ),
+              query=@storage.AttributeQuery::Fields(["id"]),
+            )
+            let fset : Map[String, Bool] = Map([])
+            for r in negated_rows {
+              match r.id() {
+                Some(id) => fset.set(id, true)
+                None => ()
+              }
+            }
+            Some(fset)
+          } else {
+            None
+          }
+          Some((true_set, false_set_opt))
+        }
+        None =>
+          Some(
+            hydrate_relation_path_atom(
+              ctx, entity_name, ids, hop_segs, leaf_column, leaf_column, has_to_many,
+              op, under_not,
+            ),
+          )
+      }
+    }
+    EntityPathKind::RelationJsonPath(
+      hop_segs~,
+      leaf_column~,
+      leaf_json_path~,
+      has_to_many~,
+    ) =>
+      Some(
+        hydrate_relation_path_atom(
+          ctx, entity_name, ids, hop_segs, leaf_column, leaf_json_path, has_to_many,
+          op, under_not,
+        ),
+      )
+  }
+}
+
+///|
+/// Pre-evaluates all nested relation atoms in `expr` for entity `entity_name` across `ids`.
+async fn precompute_entity_atoms(
+  ctx : @runtime.ComputationContext,
+  entity_name : String,
+  ids : Array[String],
+  expr : @core.BoolExp,
+) -> Array[(Map[String, Bool], Map[String, Bool]?)?] raise @runtime.RuntimeError {
+  let atoms : Array[(@core.MatchAtom, Bool)] = []
+  collect_bool_exp_atoms(expr, false, atoms)
+  let results : Array[(Map[String, Bool], Map[String, Bool]?)?] = []
+  for entry in atoms {
+    let (atom, under_not) = entry
+    results.push(
+      precompute_single_entity_atom(
+        ctx,
+        entity_name,
+        ids,
+        atom.key,
+        atom.op,
+        under_not,
+      ),
+    )
+  }
+  results
+}
+
+///|
 /// Pre-evaluates any nested relation-path atoms targeting `target_entity` across `other_ids`
-/// via batched SQL `IN` queries per nested atom, returning a parallel array of
-/// `(true_ids, false_ids_opt)` pairs indexed in deterministic pre-order so mixed link +
-/// local target + nested target `BoolExp` trees (including negated `Not(...)` atoms under
-/// SQL 3VL) evaluate cleanly with exact semantics and zero invalid cross-table SQL pushes.
+/// (both pure SQL relation paths and relation-plus-JSON paths) indexed in deterministic pre-order.
 async fn precompute_join_nested_atoms(
   ctx : @runtime.ComputationContext,
   target_entity : String,
@@ -1366,62 +2097,405 @@ async fn precompute_join_nested_atoms(
   let atoms : Array[(@core.MatchAtom, Bool)] = []
   collect_bool_exp_atoms(expr, false, atoms)
   let results : Array[(Map[String, Bool], Map[String, Bool]?)?] = []
-  let in_vals = other_ids.map(fn(s) { @driver.SqlValue::Text(s) })
-  let in_match = @storage.MatchExp::In("id", in_vals)
-  let tm = ctx.storage.table_map
   for entry in atoms {
     let (atom, under_not) = entry
     let (side, inner) = parse_field_prefix(atom.key)
     let is_target_side = is_other_endpoint_prefix(side, direction, is_symmetric) ||
       side == ""
     if is_target_side && inner.contains(".") {
-      let root = top_level_segment(inner)
-      if tm.get_relation_endpoint(target_entity, root) is Some(_) {
-        let stripped_exp = @core.BoolExp::Atom({ key: inner, op: atom.op, })
-        match compile_bool_exp_to_match_exp(stripped_exp) {
-          Some(sql_atom) => {
-            let matched_rows = ctx.find_records(
-              target_entity,
-              match_exp=@storage.MatchExp::And(in_match, sql_atom),
-              query=@storage.AttributeQuery::Fields(["id"]),
-            )
-            let true_set : Map[String, Bool] = Map([])
-            for r in matched_rows {
-              match r.id() {
-                Some(id) => true_set.set(id, true)
-                None => ()
-              }
-            }
-            let false_set_opt : Map[String, Bool]? = if under_not {
-              let negated_rows = ctx.find_records(
-                target_entity,
-                match_exp=@storage.MatchExp::And(
-                  in_match,
-                  @storage.MatchExp::Not(sql_atom),
-                ),
-                query=@storage.AttributeQuery::Fields(["id"]),
-              )
-              let fset : Map[String, Bool] = Map([])
-              for r in negated_rows {
-                match r.id() {
-                  Some(id) => fset.set(id, true)
-                  None => ()
-                }
-              }
-              Some(fset)
-            } else {
-              None
-            }
-            results.push(Some((true_set, false_set_opt)))
-            continue
+      results.push(
+        precompute_single_entity_atom(
+          ctx,
+          target_entity,
+          other_ids,
+          inner,
+          atom.op,
+          under_not,
+        ),
+      )
+    } else {
+      results.push(None)
+    }
+  }
+  results
+}
+
+///|
+/// Pre-evaluates nested relation-path atoms on `source.*` and `target.*` endpoints
+/// for `UnboundRelation`, tagging each entry with its endpoint side (`"source"` / `"target"`).
+async fn precompute_unbound_relation_nested_atoms(
+  ctx : @runtime.ComputationContext,
+  source_entity : String,
+  src_ids : Array[String],
+  target_entity : String,
+  tgt_ids : Array[String],
+  expr : @core.BoolExp,
+) -> Array[(String, (Map[String, Bool], Map[String, Bool]?))?] raise @runtime.RuntimeError {
+  let atoms : Array[(@core.MatchAtom, Bool)] = []
+  collect_bool_exp_atoms(expr, false, atoms)
+  let results : Array[(String, (Map[String, Bool], Map[String, Bool]?))?] = []
+  for entry in atoms {
+    let (atom, under_not) = entry
+    let (side, inner) = parse_field_prefix(atom.key)
+    if side == "source" && inner.contains(".") {
+      match
+        precompute_single_entity_atom(
+          ctx,
+          source_entity,
+          src_ids,
+          inner,
+          atom.op,
+          under_not,
+        ) {
+        Some(pair) => results.push(Some(("source", pair)))
+        None => results.push(None)
+      }
+    } else if side == "target" && inner.contains(".") {
+      match
+        precompute_single_entity_atom(
+          ctx,
+          target_entity,
+          tgt_ids,
+          inner,
+          atom.op,
+          under_not,
+        ) {
+        Some(pair) => results.push(Some(("target", pair)))
+        None => results.push(None)
+      }
+    } else {
+      results.push(None)
+    }
+  }
+  results
+}
+
+///|
+fn lookup_precomputed_atom_tri(
+  sets : (Map[String, Bool], Map[String, Bool]?),
+  id : String,
+) -> TriBool {
+  let (true_set, false_set_opt) = sets
+  if true_set.contains(id) {
+    TriBool::True
+  } else {
+    match false_set_opt {
+      Some(false_set) =>
+        if false_set.contains(id) {
+          TriBool::False
+        } else {
+          TriBool::Unknown
+        }
+      None => TriBool::False
+    }
+  }
+}
+
+///|
+/// Single authoritative `plan_incremental` router for `AggRelationBinding::UnboundRelation`
+/// shared across ALL 6 aggregation operators (`Count`, `Summation`, `WeightedSummation`,
+/// `Average`, `Every`, `Any`). Evaluates relation-row, physical inline-FK owner, source
+/// endpoint, and target endpoint roles independently so shared/self-relation endpoints never
+/// drop updates. Keeps pure link-table / pure inline-FK-presence aggregations on strict O(1)
+/// `Incremental`, while explicitly returning `IncrementalPlan::FullRecompute` whenever endpoint
+/// hydration or nested paths are required (`D-02`, `REQ-01`, `REQ-02`).
+fn plan_unbound_relation_incremental(
+  relation_name : String,
+  is_view : Bool,
+  is_inline_fk : Bool,
+  inline_fk_owner : String,
+  inline_fk_property : String,
+  inline_fk_cardinality : @core.Cardinality,
+  source_entity : String,
+  target_entity : String,
+  needs_source_record : Bool,
+  needs_target_record : Bool,
+  link_watched_fields : Array[String],
+  source_watched_fields : Array[String],
+  target_watched_fields : Array[String],
+  filter_is_local : Bool,
+  callback_unbounded_fields : Bool,
+  bool_mode_and_pred : (BoolAggMode, ((@storage.Record) -> Bool)?)?,
+  trace : ExecutionTrace,
+  event : @storage.RecordMutationEvent,
+) -> @runtime.IncrementalPlan {
+  let record_skip = fn(reason : String) -> @runtime.IncrementalPlan {
+    trace.record_skip()
+    @runtime.IncrementalPlan::Skip(reason)
+  }
+  let is_rel_ev = event.record_name == relation_name
+  let is_inline_owner_ev = is_inline_fk &&
+    !is_view &&
+    inline_fk_owner.length() > 0 &&
+    event.record_name == inline_fk_owner
+  let is_src_ev = needs_source_record &&
+    source_entity.length() > 0 &&
+    event.record_name == source_entity
+  let is_tgt_ev = needs_target_record &&
+    target_entity.length() > 0 &&
+    event.record_name == target_entity
+  if !is_rel_ev && !is_inline_owner_ev && !is_src_ev && !is_tgt_ev {
+    return record_skip("unrelated record")
+  }
+
+  let rel_relevant = if !is_rel_ev {
+    false
+  } else {
+    match event.kind {
+      @core.MutationEventKind::Create
+      | @core.MutationEventKind::Delete
+      | @core.MutationEventKind::Any => true
+      @core.MutationEventKind::Update => {
+        let endpoints_changed = match (event.old_record, event.record) {
+          (Some(o), Some(n)) =>
+            record_field_id(o, "source_id") != record_field_id(n, "source_id") ||
+            record_field_id(o, "target_id") != record_field_id(n, "target_id")
+          _ => false
+        }
+        endpoints_changed ||
+        callback_unbounded_fields ||
+        (
+          link_watched_fields.length() > 0 &&
+          (
+            event.changed_keys.length() == 0 ||
+            keys_intersect(event.changed_keys, link_watched_fields)
+          )
+        )
+      }
+    }
+  }
+
+  let inline_fk_relevant = if !is_inline_owner_ev {
+    false
+  } else {
+    match event.kind {
+      @core.MutationEventKind::Create =>
+        match event.record {
+          Some(r) => record_field_id(r, inline_fk_property) is Some(_)
+          None => true
+        }
+      @core.MutationEventKind::Delete =>
+        match event.old_record {
+          Some(r) => record_field_id(r, inline_fk_property) is Some(_)
+          None => true
+        }
+      @core.MutationEventKind::Update => {
+        let touches_fk = event.changed_keys.length() == 0 ||
+          event.changed_keys.contains(inline_fk_property)
+        if !touches_fk {
+          false
+        } else {
+          match (event.old_record, event.record) {
+            (Some(o), Some(n)) =>
+              record_field_id(o, inline_fk_property) !=
+              record_field_id(n, inline_fk_property)
+            _ => true
           }
-          None => ()
+        }
+      }
+      @core.MutationEventKind::Any => true
+    }
+  }
+
+  let src_relevant = if !is_src_ev {
+    false
+  } else {
+    match event.kind {
+      @core.MutationEventKind::Create
+      | @core.MutationEventKind::Delete
+      | @core.MutationEventKind::Any => true
+      @core.MutationEventKind::Update =>
+        callback_unbounded_fields ||
+        (
+          source_watched_fields.length() > 0 &&
+          (
+            event.changed_keys.length() == 0 ||
+            keys_intersect(event.changed_keys, source_watched_fields)
+          )
+        )
+    }
+  }
+
+  let tgt_relevant = if !is_tgt_ev {
+    false
+  } else {
+    match event.kind {
+      @core.MutationEventKind::Create
+      | @core.MutationEventKind::Delete
+      | @core.MutationEventKind::Any => true
+      @core.MutationEventKind::Update =>
+        callback_unbounded_fields ||
+        (
+          target_watched_fields.length() > 0 &&
+          (
+            event.changed_keys.length() == 0 ||
+            keys_intersect(event.changed_keys, target_watched_fields)
+          )
+        )
+    }
+  }
+
+  if !rel_relevant && !inline_fk_relevant && !src_relevant && !tgt_relevant {
+    return record_skip("update does not affect unbound relation aggregate")
+  }
+
+  if needs_source_record || needs_target_record || !filter_is_local {
+    return @runtime.IncrementalPlan::FullRecompute(
+      "unbound relation aggregate requires endpoint hydration or nested path",
+    )
+  }
+
+  if event.kind == @core.MutationEventKind::Any {
+    return @runtime.IncrementalPlan::FullRecompute("generic mutation event")
+  }
+
+  // Pure link-level or pure physical inline-FK presence aggregation: strict O(1) Incremental!
+  if is_inline_fk && !is_view {
+    match bool_mode_and_pred {
+      None => @runtime.IncrementalPlan::Incremental([inline_fk_property], true)
+      Some((_, None)) =>
+        @runtime.IncrementalPlan::FullRecompute(
+          "unregistered bool aggregate callback",
+        )
+      Some((mode, Some(pred))) => {
+        let eval_owner_bool = fn(rec_opt : @storage.Record?) -> Bool? {
+          match rec_opt {
+            None => None
+            Some(r) =>
+              match
+                extract_inline_link_record(
+                  r, inline_fk_property, inline_fk_cardinality,
+                ) {
+                Some(lrec) => Some(pred(lrec))
+                None => None
+              }
+          }
+        }
+        let (old_st, new_st) : (Bool?, Bool?) = match event.kind {
+          @core.MutationEventKind::Create =>
+            match event.record {
+              None =>
+                return @runtime.IncrementalPlan::FullRecompute(
+                  "missing created inline-fk owner snapshot",
+                )
+              Some(_) => (None, eval_owner_bool(event.record))
+            }
+          @core.MutationEventKind::Delete =>
+            match event.old_record {
+              None =>
+                return @runtime.IncrementalPlan::FullRecompute(
+                  "missing deleted inline-fk owner snapshot",
+                )
+              Some(_) => (eval_owner_bool(event.old_record), None)
+            }
+          @core.MutationEventKind::Update =>
+            match (event.old_record, event.record) {
+              (Some(_), Some(_)) =>
+                (
+                  eval_owner_bool(event.old_record),
+                  eval_owner_bool(event.record),
+                )
+              _ =>
+                return @runtime.IncrementalPlan::FullRecompute(
+                  "missing before/after inline-fk owner snapshots",
+                )
+            }
+          @core.MutationEventKind::Any =>
+            return @runtime.IncrementalPlan::FullRecompute(
+              "generic mutation event",
+            )
+        }
+        match (old_st, new_st) {
+          (None, None) =>
+            record_skip("inline relation edge absent before and after")
+          (Some(true), Some(true)) | (Some(false), Some(false)) =>
+            record_skip("inline relation member predicate unchanged")
+          (None, Some(false)) =>
+            match mode {
+              BoolAggMode::Every(_) =>
+                @runtime.IncrementalPlan::Incremental(
+                  [inline_fk_property],
+                  true,
+                )
+              BoolAggMode::Any =>
+                record_skip("Any: created false inline link cannot flip result")
+            }
+          (Some(true), Some(false)) =>
+            match mode {
+              BoolAggMode::Every(_) =>
+                @runtime.IncrementalPlan::Incremental(
+                  [inline_fk_property],
+                  true,
+                )
+              BoolAggMode::Any =>
+                @runtime.IncrementalPlan::FullRecompute(
+                  "Any: inline link transitioned true -> false",
+                )
+            }
+          (None, Some(true)) =>
+            @runtime.IncrementalPlan::Incremental([inline_fk_property], true)
+          (Some(false), Some(true)) =>
+            match mode {
+              BoolAggMode::Every(_) =>
+                @runtime.IncrementalPlan::FullRecompute(
+                  "Every: inline link transitioned false -> true",
+                )
+              BoolAggMode::Any =>
+                @runtime.IncrementalPlan::Incremental(
+                  [inline_fk_property],
+                  true,
+                )
+            }
+          (Some(true), None) =>
+            match mode {
+              BoolAggMode::Every(not_empty~) =>
+                if not_empty {
+                  @runtime.IncrementalPlan::FullRecompute(
+                    "Every(not_empty): removed true inline link may empty collection",
+                  )
+                } else {
+                  @runtime.IncrementalPlan::Incremental(
+                    [inline_fk_property],
+                    true,
+                  )
+                }
+              BoolAggMode::Any =>
+                @runtime.IncrementalPlan::FullRecompute(
+                  "Any: removed true inline link may clear match",
+                )
+            }
+          (Some(false), None) =>
+            match mode {
+              BoolAggMode::Every(_) =>
+                @runtime.IncrementalPlan::FullRecompute(
+                  "Every: removed false inline link may restore truth",
+                )
+              BoolAggMode::Any =>
+                record_skip("Any: removed false inline link cannot flip result")
+            }
         }
       }
     }
-    results.push(None)
+  } else {
+    let dep_keys = if event.kind == @core.MutationEventKind::Update {
+      link_watched_fields.copy()
+    } else {
+      []
+    }
+    match bool_mode_and_pred {
+      None => @runtime.IncrementalPlan::Incremental(dep_keys, true)
+      Some((_, None)) =>
+        @runtime.IncrementalPlan::FullRecompute(
+          "unregistered bool aggregate callback",
+        )
+      Some((mode, Some(pred))) => {
+        let wrapped_pred = fn(rec : @storage.Record) -> Bool {
+          pred(wrap_link_record_prefixes(rec))
+        }
+        plan_single_bool_event(mode, dep_keys, wrapped_pred, trace, event)
+      }
+    }
   }
-  results
 }
 
 ///|
@@ -1604,6 +2678,41 @@ fn plan_agg_incremental(
           @runtime.IncrementalPlan::FullRecompute("generic mutation event")
       }
     }
+    AggRelationBinding::UnboundRelation(
+      relation_name~,
+      is_view~,
+      is_inline_fk~,
+      inline_fk_owner~,
+      inline_fk_property~,
+      inline_fk_cardinality~,
+      source_entity~,
+      target_entity~,
+      needs_source_record~,
+      needs_target_record~,
+      link_watched_fields~,
+      source_watched_fields~,
+      target_watched_fields~,
+    ) =>
+      plan_unbound_relation_incremental(
+        relation_name,
+        is_view,
+        is_inline_fk,
+        inline_fk_owner,
+        inline_fk_property,
+        inline_fk_cardinality,
+        source_entity,
+        target_entity,
+        needs_source_record,
+        needs_target_record,
+        link_watched_fields,
+        source_watched_fields,
+        target_watched_fields,
+        filter_is_local,
+        callback_unbounded_fields,
+        None,
+        trace,
+        event,
+      )
     AggRelationBinding::InlineFkChild(child_entity~, fk_property~, ..) => {
       if event.record_name != child_entity {
         return record_skip("unrelated record")
@@ -1998,6 +3107,41 @@ fn plan_bool_agg_incremental(
         }
       }
     }
+    AggRelationBinding::UnboundRelation(
+      relation_name~,
+      is_view~,
+      is_inline_fk~,
+      inline_fk_owner~,
+      inline_fk_property~,
+      inline_fk_cardinality~,
+      source_entity~,
+      target_entity~,
+      needs_source_record~,
+      needs_target_record~,
+      link_watched_fields~,
+      source_watched_fields~,
+      target_watched_fields~,
+    ) =>
+      plan_unbound_relation_incremental(
+        relation_name,
+        is_view,
+        is_inline_fk,
+        inline_fk_owner,
+        inline_fk_property,
+        inline_fk_cardinality,
+        source_entity,
+        target_entity,
+        needs_source_record,
+        needs_target_record,
+        link_watched_fields,
+        source_watched_fields,
+        target_watched_fields,
+        filter_is_local,
+        callback_unbounded_fields,
+        Some((mode, local_pred_opt)),
+        trace,
+        event,
+      )
     AggRelationBinding::InlineFkChild(child_entity~, fk_property~, ..) => {
       if event.record_name != child_entity {
         return record_skip("unrelated record")
@@ -2208,10 +3352,13 @@ fn plan_bool_agg_incremental(
             )
           }
         }
+        let wrapped_pred = fn(rec : @storage.Record) -> Bool {
+          pred(wrap_link_record_prefixes(rec))
+        }
         plan_single_bool_event(
           mode,
           link_watched_fields.copy(),
-          pred,
+          wrapped_pred,
           trace,
           event,
         )
@@ -2341,24 +3488,76 @@ async fn compute_agg_full_summary(
     entity_name : String,
     scope_match : @storage.MatchExp,
   ) -> AggFullSummary raise @runtime.RuntimeError {
+    let tm = ctx.storage.table_map
+    let eval_with_precomputed_atoms = async fn(
+      all_rows : Array[@storage.Record],
+      expr : @core.BoolExp,
+    ) -> AggFullSummary raise @runtime.RuntimeError {
+      let row_ids : Array[String] = []
+      for r in all_rows {
+        match r.id() {
+          Some(rid) => push_unique_str(row_ids, rid)
+          None => ()
+        }
+      }
+      let atom_sets = precompute_entity_atoms(ctx, entity_name, row_ids, expr)
+      let mut sum = 0.0
+      let mut total_count = 0L
+      let mut matched_count = 0L
+      for row in all_rows {
+        total_count = total_count + 1L
+        let rid = row.id().unwrap_or("")
+        let mut idx = 0
+        let ok_filter = eval_bool_exp_with_atom_eval(expr, fn(atom) {
+          let cur = idx
+          idx = idx + 1
+          if cur < atom_sets.length() {
+            match atom_sets[cur] {
+              Some(sets) => return lookup_precomputed_atom_tri(sets, rid)
+              None => ()
+            }
+          }
+          eval_match_op_tri(extract_field_from_record(row, atom.key), atom.op)
+        })
+        if ok_filter && item_predicate(row) {
+          sum = sanitize_double(sum + sanitize_double(eval_value(row)))
+          matched_count = matched_count + 1L
+        }
+      }
+      { sum, total_count, matched_count, }
+    }
     if !count_all_members {
       match match_exp {
         None =>
           eval_rows(ctx.find_records(entity_name, match_exp=scope_match), None)
         Some(expr) =>
-          match compile_bool_exp_to_match_exp(expr) {
-            Some(sql_filter) => {
-              let combined = match scope_match {
-                @storage.MatchExp::All => sql_filter
-                _ => @storage.MatchExp::And(scope_match, sql_filter)
+          if bool_exp_all_atoms_sql_compilable(tm, entity_name, expr) {
+            match compile_bool_exp_to_match_exp(expr) {
+              Some(sql_filter) => {
+                let combined = match scope_match {
+                  @storage.MatchExp::All => sql_filter
+                  _ => @storage.MatchExp::And(scope_match, sql_filter)
+                }
+                eval_rows(
+                  ctx.find_records(entity_name, match_exp=combined),
+                  None,
+                )
               }
-              eval_rows(ctx.find_records(entity_name, match_exp=combined), None)
+              None =>
+                eval_rows(
+                  ctx.find_records(entity_name, match_exp=scope_match),
+                  Some(expr),
+                )
             }
-            None =>
-              eval_rows(
-                ctx.find_records(entity_name, match_exp=scope_match),
-                Some(expr),
-              )
+          } else {
+            let all_rows = ctx.find_records(entity_name, match_exp=scope_match)
+            if all_rows.length() == 0 {
+              { sum: 0.0, total_count: 0L, matched_count: 0L, }
+            } else if filter_is_local {
+              eval_rows(all_rows, Some(expr))
+            } else {
+              eval_with_precomputed_atoms(all_rows, expr)
+            }
           }
       }
     } else {
@@ -2371,7 +3570,7 @@ async fn compute_agg_full_summary(
         Some(expr) =>
           if filter_is_local {
             eval_rows(all_rows, Some(expr))
-          } else {
+          } else if bool_exp_all_atoms_sql_compilable(tm, entity_name, expr) {
             match compile_bool_exp_to_match_exp(expr) {
               Some(sql_filter) => {
                 let combined = match scope_match {
@@ -2410,6 +3609,8 @@ async fn compute_agg_full_summary(
               }
               None => eval_rows(all_rows, Some(expr))
             }
+          } else {
+            eval_with_precomputed_atoms(all_rows, expr)
           }
       }
     }
@@ -2426,13 +3627,155 @@ async fn compute_agg_full_summary(
       if ctx.storage.table_map.is_entity_or_entity_view(record_name) {
         eval_entity_rows(record_name, @storage.MatchExp::All)
       } else if ctx.storage.table_map.is_relation_or_relation_view(record_name) {
-        eval_rows(ctx.find_relations(record_name), match_exp)
+        let wrapped = ctx
+          .find_relations(record_name)
+          .map(fn(l) { wrap_link_record_prefixes(l) })
+        eval_rows(wrapped, match_exp)
       } else {
         raise @runtime.RuntimeError::ComputationFailed(
           computation=handle_id,
           message="unknown aggregation source record: " + record_name,
         )
       }
+    AggRelationBinding::UnboundRelation(
+      relation_name~,
+      source_entity~,
+      target_entity~,
+      needs_source_record~,
+      needs_target_record~,
+      ..
+    ) => {
+      let links = ctx.find_relations(relation_name)
+      if links.length() == 0 {
+        return zero_summary
+      }
+      if !needs_source_record && !needs_target_record && filter_is_local {
+        let wrapped = links.map(fn(l) { wrap_link_record_prefixes(l) })
+        return eval_rows(wrapped, match_exp)
+      }
+      let src_ids : Array[String] = []
+      let tgt_ids : Array[String] = []
+      for l in links {
+        if needs_source_record {
+          match record_field_id(l, "source_id") {
+            Some(sid) => push_unique_str(src_ids, sid)
+            None => ()
+          }
+        }
+        if needs_target_record {
+          match record_field_id(l, "target_id") {
+            Some(tid) => push_unique_str(tgt_ids, tid)
+            None => ()
+          }
+        }
+      }
+      let sources_by_id : Map[String, @storage.Record] = Map([])
+      if needs_source_record && src_ids.length() > 0 {
+        let vals = src_ids.map(fn(s) { @driver.SqlValue::Text(s) })
+        let rows = ctx.find_records(
+          source_entity,
+          match_exp=@storage.MatchExp::In("id", vals),
+        )
+        for r in rows {
+          match r.id() {
+            Some(id) => sources_by_id.set(id, r)
+            None => ()
+          }
+        }
+      }
+      let targets_by_id : Map[String, @storage.Record] = Map([])
+      if needs_target_record && tgt_ids.length() > 0 {
+        let vals = tgt_ids.map(fn(s) { @driver.SqlValue::Text(s) })
+        let rows = ctx.find_records(
+          target_entity,
+          match_exp=@storage.MatchExp::In("id", vals),
+        )
+        for r in rows {
+          match r.id() {
+            Some(id) => targets_by_id.set(id, r)
+            None => ()
+          }
+        }
+      }
+      let mut nested_atom_sets : Array[
+        (String, (Map[String, Bool], Map[String, Bool]?))?,
+      ] = []
+      if !filter_is_local {
+        match match_exp {
+          Some(expr) =>
+            nested_atom_sets = precompute_unbound_relation_nested_atoms(
+              ctx, source_entity, src_ids, target_entity, tgt_ids, expr,
+            )
+          None => ()
+        }
+      }
+      let mut sum = 0.0
+      let mut total_count = 0L
+      let mut matched_count = 0L
+      for l in links {
+        let sid_opt = record_field_id(l, "source_id")
+        let tid_opt = record_field_id(l, "target_id")
+        let src_rec_opt : @storage.Record? = if needs_source_record {
+          match sid_opt {
+            Some(sid) =>
+              match sources_by_id.get(sid) {
+                Some(sr) => Some(sr)
+                None => continue
+              }
+            None => continue
+          }
+        } else {
+          None
+        }
+        let tgt_rec_opt : @storage.Record? = if needs_target_record {
+          match tid_opt {
+            Some(tid) =>
+              match targets_by_id.get(tid) {
+                Some(tr) => Some(tr)
+                None => continue
+              }
+            None => continue
+          }
+        } else {
+          None
+        }
+        total_count = total_count + 1L
+        let merged = merge_unbound_relation_record(l, src_rec_opt, tgt_rec_opt)
+        let ok_filter = match match_exp {
+          None => true
+          Some(expr) =>
+            if filter_is_local {
+              eval_record_bool_exp(expr, merged)
+            } else {
+              let sid = sid_opt.unwrap_or("")
+              let tid = tid_opt.unwrap_or("")
+              let mut idx = 0
+              eval_bool_exp_with_atom_eval(expr, fn(atom) {
+                let cur = idx
+                idx = idx + 1
+                if cur < nested_atom_sets.length() {
+                  match nested_atom_sets[cur] {
+                    Some((side, sets)) => {
+                      let ep_id = if side == "source" { sid } else { tid }
+                      return lookup_precomputed_atom_tri(sets, ep_id)
+                    }
+                    None => ()
+                  }
+                }
+                eval_match_op_tri(
+                  extract_field_from_record(merged, atom.key),
+                  atom.op,
+                )
+              })
+            }
+        }
+        if ok_filter && item_predicate(merged) {
+          sum = sanitize_double(sum + sanitize_double(eval_value(merged)))
+          matched_count = matched_count + 1L
+        }
+      }
+      { sum, total_count, matched_count, }
+    }
     AggRelationBinding::InlineFkChild(child_entity~, fk_property~, ..) =>
       match host_id {
         None => zero_summary
@@ -2492,7 +3835,8 @@ async fn compute_agg_full_summary(
             ctx, relation_name, direction, is_symmetric, hid,
           )
           if !needs_target_record {
-            eval_rows(links, match_exp)
+            let wrapped = links.map(fn(l) { wrap_link_record_prefixes(l) })
+            eval_rows(wrapped, match_exp)
           } else if links.length() == 0 {
             zero_summary
           } else {
@@ -2593,12 +3937,9 @@ async fn compute_agg_full_summary(
                   }
                 None => absent_agg_join_item_state()
               }
-              match l.id() {
-                Some(lid) if lid.length() > 0 =>
-                  write_agg_join_item_state(
-                    ctx, handle_id, hid, lid, item_state,
-                  )
-                _ => ()
+              let lid = canonical_link_id(l, "")
+              if lid.length() > 0 {
+                write_agg_join_item_state(ctx, handle_id, hid, lid, item_state)
               }
               if item_state.present {
                 total_count = total_count + 1L
@@ -2724,6 +4065,106 @@ async fn compute_agg_incremental_step(
         @core.MutationEventKind::Any =>
           AggIncrementalStep::Fallback("generic mutation event")
       }
+    AggRelationBinding::UnboundRelation(
+      is_view~,
+      is_inline_fk~,
+      inline_fk_property~,
+      inline_fk_cardinality~,
+      needs_source_record~,
+      needs_target_record~,
+      ..
+    ) => {
+      if needs_source_record || needs_target_record {
+        return AggIncrementalStep::Fallback(
+          "unbound relation requires endpoint hydration",
+        )
+      }
+      if is_inline_fk && !is_view {
+        let eval_owner_link = fn(rec : @storage.Record) -> AggJoinItemState {
+          match
+            extract_inline_link_record(
+              rec, inline_fk_property, inline_fk_cardinality,
+            ) {
+            Some(lrec) => eval_present(lrec)
+            None => absent
+          }
+        }
+        match event.kind {
+          @core.MutationEventKind::Create =>
+            match event.record {
+              Some(rec) =>
+                AggIncrementalStep::Transitions([(absent, eval_owner_link(rec))])
+              None =>
+                AggIncrementalStep::Fallback(
+                  "missing created inline-fk owner snapshot",
+                )
+            }
+          @core.MutationEventKind::Delete =>
+            match event.old_record {
+              Some(rec) =>
+                AggIncrementalStep::Transitions([(eval_owner_link(rec), absent)])
+              None =>
+                AggIncrementalStep::Fallback(
+                  "missing deleted inline-fk owner snapshot",
+                )
+            }
+          @core.MutationEventKind::Update =>
+            match (event.old_record, event.record) {
+              (Some(old_rec), Some(new_rec)) =>
+                AggIncrementalStep::Transitions([
+                  (eval_owner_link(old_rec), eval_owner_link(new_rec)),
+                ])
+              _ =>
+                AggIncrementalStep::Fallback(
+                  "missing before/after inline-fk owner snapshots",
+                )
+            }
+          @core.MutationEventKind::Any =>
+            AggIncrementalStep::Fallback("generic mutation event")
+        }
+      } else {
+        match event.kind {
+          @core.MutationEventKind::Create =>
+            match event.record {
+              Some(rec) =>
+                AggIncrementalStep::Transitions([
+                  (absent, eval_present(wrap_link_record_prefixes(rec))),
+                ])
+              None =>
+                AggIncrementalStep::Fallback(
+                  "missing created unbound relation link snapshot",
+                )
+            }
+          @core.MutationEventKind::Delete =>
+            match event.old_record {
+              Some(rec) =>
+                AggIncrementalStep::Transitions([
+                  (eval_present(wrap_link_record_prefixes(rec)), absent),
+                ])
+              None =>
+                AggIncrementalStep::Fallback(
+                  "missing deleted unbound relation link snapshot",
+                )
+            }
+          @core.MutationEventKind::Update =>
+            match (event.old_record, event.record) {
+              (Some(old_rec), Some(new_rec)) =>
+                AggIncrementalStep::Transitions([
+                  (
+                    eval_present(wrap_link_record_prefixes(old_rec)),
+                    eval_present(wrap_link_record_prefixes(new_rec)),
+                  ),
+                ])
+              _ =>
+                AggIncrementalStep::Fallback(
+                  "missing before/after unbound relation link snapshots",
+                )
+            }
+          @core.MutationEventKind::Any =>
+            AggIncrementalStep::Fallback("generic mutation event")
+        }
+      }
+    }
     AggRelationBinding::InlineFkChild(fk_property~, ..) => {
       let hid = match host_id {
         Some(h) => h
@@ -2907,7 +4348,7 @@ async fn compute_agg_incremental_step(
         // Pure zero-DB-query link snapshot evaluation.
         let eval_link = fn(rec : @storage.Record) -> AggJoinItemState {
           if link_belongs_to_host(rec, hid, direction, is_symmetric) {
-            eval_present(rec)
+            eval_present(wrap_link_record_prefixes(rec))
           } else {
             absent
           }
@@ -2947,10 +4388,10 @@ async fn compute_agg_incremental_step(
           event.record_id
         } else {
           match event.record {
-            Some(r) => r.id().unwrap_or("")
+            Some(r) => canonical_link_id(r, "")
             None =>
               match event.old_record {
-                Some(r) => r.id().unwrap_or("")
+                Some(r) => canonical_link_id(r, "")
                 None => ""
               }
           }
@@ -3040,7 +4481,7 @@ async fn compute_agg_incremental_step(
         }
         let transitions : Array[(AggJoinItemState, AggJoinItemState)] = []
         for edge in edges {
-          let lid = edge.id().unwrap_or("")
+          let lid = canonical_link_id(edge, "")
           if lid.length() == 0 {
             return AggIncrementalStep::Fallback(
               "missing edge id during target incremental update",
