@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 3/7
-current-milestone: M-01
-milestones: 0/3
-risks: 3/6
-progress: q07-contract-cells-passing(up): 0, 2, 2, 4
+cycle: 4/7
+current-milestone: M-02
+milestones: 1/3
+risks: 4/6
+progress: q07-contract-cells-passing(up): 0, 2, 2, 4, 4
 reentries: 0
-next-step: M-01 Step 1.2
+next-step: M-02 Step 2.1
 ```
 
 # 设计文档：axiom-schema-migration（在线 Schema 迁移、声明式兼容验收与回填重算引擎）
@@ -135,7 +135,7 @@ next-step: M-01 Step 1.2
 | `R-01` | **已退休**（`d0`） | SQLite 与真实 PG（`127.0.0.1:55439`）事务性 DDL 回滚与实时目录（列类型/索引/CHECK）内省能力 | `D-03`, `D-05`, `D-07` | 已于 `d0` 实测（`evidence/d0/r01_dual_dialect_ddl_catalog_probe.log`）：双方言均支持事务内 `CREATE TABLE`/`ALTER TABLE`/`DELETE` 完整 `ROLLBACK`；SQLite `sqlite_master`/`PRAGMA table_info` 与 PG `information_schema`/`pg_indexes`/`pg_constraint`/`to_regtype` 全通。 |
 | `R-02` | **已退休**（`d0`） | `src/runtime/` 纯增量钩子零破坏 `.mbti` 兼容、`src/migration/` 导入全部 6 上游子包双后端零警告编译及全仓已有测试冲突扫描 | `D-01`, `D-02`, `REQ-08` | 已于 `d0` 在独立 `/tmp` 克隆实测（`evidence/d0/r02_runtime_hook_and_pkg_dag_probe.log`）：`RUNTIME_MBTI_REMOVED=0`, `RUNTIME_MBTI_ADDED=5`，`moon check --deny-warn --target native/js` 与 `moon info --target js` 零警告，全仓零冲突测试；同步发现 SQLite 驱动开启了 `PRAGMA foreign_keys = ON`，已固化进 `D-05`。 |
 | `R-03` | **已退休**（`d0`） | 真实 PG 隔离库执行 `40` / `100` 种子 Schema 演进 + `DROP SCHEMA public CASCADE` 复位 + 事务回滚重放的吞吐与零孤儿库 | `D-08`, `REQ-07`, `REQ-09` | 已于 `d0` 实测（`evidence/d0/r03_pg_migration_fuzz_benchmark.log`）：`40` 种子 `84.63 ms`（`2.12 ms/种子`），`100` 种子 `171.40 ms`（`1.71 ms/种子`），`orphanDbs = []`，完全在预算内。 |
-| `R-04` | 开放（排入 `M-01`） | 全部 12 类 `ComputationSpec`（尤其 `StateMachine` 状态图、`ScopedSequence` 作用域、自定义 `PropertyType`）的规范清单签名完备性与双库 `setup` 超集校验等价性 | `D-02`, `D-03`, `D-04` | 在 `M-01` 经 `Q07-C1-M1`/`A1`/`D1`/`D2` 双后端双库逐项验证；若某 `PropertyType` PG `to_regtype` 别名与 `SchemaDialect` 存在差异，在 `src/migration/` 目录比对层统一通过 PG `to_regtype(...)` 服务端归一化解歧义。 |
+| `R-04` | **已退休**（`cycle 4`） | 全部 12 类 `ComputationSpec`（尤其 `StateMachine` 状态图、`ScopedSequence` 作用域、自定义 `PropertyType`）的规范清单签名完备性与双库 `setup` 超集校验等价性 | `D-02`, `D-03`, `D-04` | 已于 `M-01`（`cycle 4`）在提交 `16ebd2f` 干净克隆经 `Q07-C1-M1`/`A1`/`D1`/`D2` 双后端双库与全量 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 244/244`、`js 244/244`）复验退休（`evidence/cycle-4/verifier_clean_clone.log`、`verifier_adversarial_probes.log`）。 |
 | `R-05` | 开放（排入 `M-02`） | `simulate_cascade_deletion_scope` 与真实重算在复杂链式视图/硬删除/接管/异步作废下的精确一致，以及跨全新 `Controller` 任意阶段故障注入 kill-resume 幂等收敛 | `D-05`, `D-06`, `D-07`, `D-08` | 在 `M-02` 经 `Q07-C2-E1..E4` 与 `Q07-C2-K1` 在 SQLite 与真实 PG 双后端全阶段注错验证；若某阶段 DDL 在 SQLite 触发锁/幂等边角，在 `_MigrationOpLog_` + 目录存在性双重守卫下根因修复。 |
 | `R-06` | 开放（排入 `M-03`） | 两大生成式模糊套件（`40` CI / `100` 扩展种子）双后端双库零失败与坏真值敏感性、以及 `git merge origin/main` + PR 合入 `main` 后 `origin/main` 干净克隆全绿 | `REQ-07`, `REQ-10` | 在 `M-03` 运行 `Q07-C3-F1`/`F2`/`Q1`、`--fuzz-seeds 100` 与 `origin/main` 干净克隆全量门禁；若合入前 `origin/main` 有新提交，按规则 `git merge origin/main` 解决并重跑全量 `bash scripts/ci.sh`。 |
 
@@ -164,7 +164,7 @@ next-step: M-01 Step 1.2
 ## 6. 圈计划
 
 ### `M-01`（竖切片：最小 `src/runtime` 衔接 + 清单/哈希、`setup` 兼容验收与两阶段 Diff/审批）
-- **状态**：`待审`
+- **状态**：`已完成`
 - **前置里程碑**：无
 - **覆盖要求**：`REQ-01`, `REQ-02`, `REQ-03`, `REQ-08`, `REQ-09`
 - **退休风险**：`R-04`
