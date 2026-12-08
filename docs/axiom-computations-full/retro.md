@@ -126,3 +126,81 @@
 - **本轮用量**：无。
 - **活动墙钟**：约 24 分钟。
 - **下一步**：提交验收者进行 Cycle 1 独立复验；验收通过后进入 `M-01 Step 1.2`。
+
+---
+
+## [Cycle 1 / M-01 Step 1.1] 主 agent — 派发独立验收者
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：已核对工作者完成检查点提交并推送至 `origin axiom-computations-full`（代码提交 `0167913`、证据与提案提交 `7075bb0`），且已填写「工作者提案」（`M-01` 按计划保持 `开放`），现派发 Cycle 1 独立验收者在干净克隆上复验 `M-01 Step 1.1`。
+- **上一轮预期核对**：工作者已按步交付并留证，具体结论与实测进度量待独立验收者判定。
+- **本轮预期与预计投入**：独立验收者在干净克隆上复验 `Q04-C1-A1..A3`、`check_q04_gates.mjs`、跨后端 `.mbti` 一致性与对抗性审查；预计验收活动墙钟 `7–10 min`。
+- **偏离说明**：无。
+- **证据位置**：commit `7075bb0`（代码 `0167913`）、`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 1 独立验收者返回结论。
+
+---
+
+## [Cycle 1 / M-01 Step 1.1] 验收者 — 干净克隆独立复验与对抗性审查
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：**`不接受`**（`cycle` 推进至 `1/8`，`progress` 追加实测值 `3`，`M-01` 保持 `开放`，`next-step` 维持 `M-01 Step 1.1` 交回同一步工作者闭合 2 项阻塞实现缺陷 `D-C1-01` 与 `D-C1-02`）。
+- **上一轮预期核对**：
+  - 推进预期 1（`check_q04_contracts.mjs . --contract 1` 中 `Q04-C1-A1/A2/A3` 全部 `pass`、`q04ContractCellsPassing: 0 -> 3`、`nativeOk == jsOk >= 1`、`unknownCount == 0` 且覆盖 SQLite + 真实 PG 与 `ExecutionTrace`）：**命中**（干净克隆 commit `7075bb0` 上实测 `Q04-C1-A1/A2/A3` 均 `nativeOk=2, jsOk=2, fail=0`，`q04ContractCellsPassing=3/18`，`unknownCount=0`，`native 18/18`、`js 18/18`；证据 `docs/axiom-computations-full/evidence/cycle-1/verifier_cycle1.log` 第 1 节）。
+  - 门禁预期 2（`check_q04_gates.mjs .`、`moon fmt --check`、`moon check --deny-warn` 双后端、`.mbti` 跨端零分歧与零孤儿库）：**命中**（干净克隆实测 `gates 8/8` 退出码 `0`、`writeBoundary.violations=[]`、`pgIsolation.orphanDbsForWorktree=[]`、`totalAxiomTestDbs=0`、`moon fmt --check`、`moon check --deny-warn` 与 `moon info --target native/js` 均退出码 `0`；证据 `docs/axiom-computations-full/evidence/cycle-1/verifier_cycle1.log` 第 1 节）。
+  - 投入核对：工作者预计 `18–25 min`、实测 `24 min`（命中）；验收者预计 `7–10 min`、实测约 `10 min`（命中）。
+  - 对抗性审查发现 2 项逃逸类别 B（用例不足）的阻塞实现缺陷，故虽上述两项既有契约门禁命中仍判 **`不接受`**：
+    1. **`D-C1-01`（`多副本漂移` · `src/computations`）**：`JoinTableLink` 场景下（1）`agg_common.mbt:1602,1623` 误用未剥离前缀的 `bool_exp_is_local` 导致 `target.*` 与混合连接表+对端谓词在 `compute_full` 抛出 `RuntimeError::Storage`；（2）`count.mbt:349-386,611-671` 未统一连接表+对端合并与 `link_watched_fields`，导致混合谓词或 `FilteredEntity` 目标+连接表谓词在 `compute_full` 报错且 `plan_incremental` 静默跳过连接表更新；（3）`agg_common.mbt:175-185,881-901` 缺失反向 `TargetToSource` 的 `source.*` 前缀支持，静默返回 `0.0` 而非 `7.0`。
+    2. **`D-C1-02`（`跨边界丢字段` · `src/computations`）**：`summation.mbt:222-269,526-573` 在 `Int` 目标列上对浮点值/权重累加时，增量路径读回截断后的 `Int` 列作为 `Double` 基线，产生累积截断漂移（`0.5*3 + 0.5*3` 全量 `3L` vs 增量 `2L`）。
+- **本轮预期与预计投入**（写入 `axiom-computations-full-acceptance.md`「下一步要达成的结果」）：
+  - 缺陷闭合预期 1：`D-C1-01`（4 类 `JoinTableLink` 过滤/反向前缀/混合谓词场景在 `Count`/`Summation`/`WeightedSummation`/`Average` 增量与预填充 `compute_full` 对账）与 `D-C1-02`（`Int` 目标列 `Summation`/`WeightedSummation` 浮点累加与回滚无漂移）在 SQLite & 真实 PG × `native` & `js` 全绿且保持 `ExecutionTrace` 增量断言成立。
+  - 门禁预期 2：`check_q04_contracts.mjs . --contract 1`（`Q04-C1-A1..A3` `3/3` pass、`unknownCount == 0`）、`check_q04_gates.mjs .`（`8/8` exit 0）、`moon fmt --check`、`moon check --deny-warn`（`native`/`js`）与 `.mbti` 跨端零分歧全绿。
+  - 预计投入：工作者续用修复 `8–12 min` + 验收者 1 圈 `6–8 min`。
+- **偏离说明**：无（完整遵循干净克隆复验与无孤儿库清理纪律）。
+- **证据位置**：
+  - 验收记录与缺陷卡片：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+  - 干净克隆复验与对抗复现日志：`docs/axiom-computations-full/evidence/cycle-1/verifier_cycle1.log`
+  - 状态头更新：`docs/axiom-computations-full/axiom-computations-full.md`（`cycle: 1/8`, `progress: 0, 3`, `next-step: M-01 Step 1.1`）
+- **本轮用量**：无。
+- **活动墙钟**：约 10 分钟。
+- **下一步**：主 agent 按「派发一步」第 5 步续用 `M-01 Step 1.1` 工作者，转述验收记录「下一步要达成的结果」与「未闭合缺陷」（`D-C1-01`、`D-C1-02`）闭合后重新交验。
+
+---
+
+## [Cycle 2 / M-01 Step 1.1（第 1 次续用）] 主 agent — 续用工作者
+
+- **模型与强度**：Gemini 4 Neon (High)（续用同一步工作者 `b40a13eb-6135-4dca-a366-1d89aba91abe`）
+- **结论**：Cycle 1 独立验收结论为 **`不接受`**（`cycle: 1/8`、`progress: 0, 3`、`M-01` 保持 `开放`、`next-step` 仍为 `M-01 Step 1.1`），对抗性审查检出 2 项阻塞实现缺陷：`D-C1-01`（`多副本漂移 · src/computations`：`JoinTableLink` `target.*`/`source.*`/混合谓词/`FilteredEntity` 目标+连接表过滤）与 `D-C1-02`（`跨边界丢字段 · src/computations`：`Int` 目标列上的 `Summation`/`WeightedSummation` 浮点累加截断漂移）。按协议续用同一工作者（第 1 次续用），转述验收记录「未闭合缺陷」与「下一步要达成的结果」。
+- **上一轮预期核对**：Cycle 1 既有契约与门禁预期命中，但独立对抗审查捕获 2 项真实阻塞实现缺陷，严格遵照验收者结论不放行。
+- **本轮预期与预计投入**：续用工作者闭合 `D-C1-01` 与 `D-C1-02`、补充双库双后端回归及先红后绿/坏真值自查并留存 `evidence/cycle-2/` 与推送检查点至 `origin axiom-computations-full`；预计工作者活动墙钟 `8–12 min`。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`、`docs/axiom-computations-full/evidence/cycle-1/verifier_cycle1.log`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待续用工作者完成修复、推送检查点并填写「工作者提案」。
+
+
+---
+
+## [Cycle 2 / M-01 Step 1.1 修复续用] 工作者 — 结构性闭合 D-C1-01 与 D-C1-02
+
+- **模型与强度**：Gemini 4 Neon (High)（续用同一步工作者）
+- **结论**：完成 `D-C1-01` 与 `D-C1-02` 结构性修复与双库双后端回归测试（`M-01` 保持 `开放`）：
+  1. `D-C1-01`：在 `agg_common.mbt` 统一方向感知前缀（`target.*`/`source.*`/`link.*`/`&.`）、单一权威过滤分析 `analyze_agg_filter`（删除分歧的 `bool_exp_is_local`）、`JoinTableLink` 链接+对端合并与按嵌套原子批量 `IN` 预求值 3VL 组合求值，并将 `Count`/`Summation`/`WeightedSummation`/`Average` 全部收敛至单一权威 `plan_agg_incremental`/`compute_agg_full`/`compute_agg_delta`。
+  2. `D-C1-02`：在 `summation.mbt` 中对 `output_is_int == true` 的 `SummationHandle` 与 `WeightedSummationHandle` 统一在 `_RealDictionary_`（`__axiom_sum__:<handle_id>:<host_key>`）事务内持久化精确 `(sum, count)` 状态，彻底消除截断漂移并保障事务回滚与 O(1) 增量零表扫描。
+  3. 新增 6 项双库双后端回归测试（`native 24/24`、`js 24/24`，`Q04-C1-A1/A2/A3` 均 `nativeOk=jsOk=4`）并完成 `D-C1-01`/`D-C1-02` 双探针生产代码坏真值自查。
+- **上一轮预期核对**（自查对照，最终裁定交独立验收者）：
+  - 缺陷闭合预期 1（`D-C1-01` 4 类 `JoinTableLink` 场景与预填充 `compute_full`、`D-C1-02` `Int` 目标列浮点累加与回滚无漂移，SQLite & PG × `native` & `js` 全绿且 `ExecutionTrace` 成立）：自测全部通过（`24/24`，证据 `evidence/cycle-2/contracts_c1_step1_1_fix.json`、`evidence/cycle-2/self_check_d_c1_01_02.log`）。
+  - 门禁预期 2（`check_q04_contracts.mjs . --contract 1` 3/3 pass、`check_q04_gates.mjs .` 8/8 exit 0、`moon fmt --check`、`moon check --deny-warn` 双后端与 `.mbti` 跨端零分歧）：自测全绿（证据 `evidence/cycle-2/gates_step1_1_fix.json`、`evidence/cycle-2/checks_step1_1_fix.log`）。
+- **本轮预期与预计投入**：交付独立验收者执行 Cycle 2 干净克隆复验；提案验收通过后进入 `M-01 Step 1.2`（`Every`/`Any` + `Q04-C1-A4` + `bash scripts/ci.sh` 后标 `M-01` `待审`），预计验收墙钟 `6–8 min`。
+- **偏离说明**：无（`Int` 目标列精确累加状态复用 `D-01` `_RealDictionary_` 冒号命名空间 `__axiom_sum__:<handle_id>:<host_key>` 与既有 `read_sum_count_state`/`write_sum_count_state`，严格遵守零表扫描、事务回滚原子性与独占写边界）。
+- **证据位置**：
+  - 验收记录工作者提案：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+  - 门禁与契约输出：`docs/axiom-computations-full/evidence/cycle-2/gates_step1_1_fix.json`、`docs/axiom-computations-full/evidence/cycle-2/contracts_c1_step1_1_fix.json`、`docs/axiom-computations-full/evidence/cycle-2/checks_step1_1_fix.log`
+  - 坏真值自查对照：`docs/axiom-computations-full/evidence/cycle-2/self_check_d_c1_01_02.log`
+  - 修复检查点提交：`4b89abd`（随后补充提案与 `retro.md` 提交并推送 `origin axiom-computations-full`）
+- **本轮用量**：无。
+- **活动墙钟**：约 14 分钟。
+- **下一步**：提交验收者进行 Cycle 2 独立复验；验收通过后进入 `M-01 Step 1.2`。
