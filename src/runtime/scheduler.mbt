@@ -670,21 +670,36 @@ async fn apply_computation_output(
   host_id : String?,
   output : ComputationOutput,
   hooks : Array[&RuntimeHook],
+  async_hooks : Array[&AsyncTaskLifecycleHook],
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
   let target = handle.target()
   match output {
     ComputationOutput::Skip => ()
     ComputationOutput::FullRecomputeFallback(_) => ()
-    ComputationOutput::AsyncScheduled(payload) =>
+    ComputationOutput::AsyncScheduled(payload) => {
       for hook in hooks {
         hook.on_async_scheduled(ctx, handle.id(), target, host_id, payload)
       }
-    ComputationOutput::Mutations(muts) =>
+      for ahook in async_hooks {
+        ahook.on_async_scheduled(ctx, handle.id(), target, host_id, payload)
+      }
+    }
+    ComputationOutput::Mutations(muts) => {
+      for ahook in async_hooks {
+        ahook.on_sync_output_produced(ctx, handle.id(), target, host_id)
+      }
       for m in muts {
         emitted_out.push(m)
       }
-    ComputationOutput::Value(new_val) =>
+    }
+    ComputationOutput::Value(new_val) => {
+      // Unconditionally notify async hooks BEFORE any equal-value short-circuit so
+      // pending/success tasks for this data context are physically invalidated even when
+      // the newly computed synchronous/resolved value equals the previously stored value.
+      for ahook in async_hooks {
+        ahook.on_sync_output_produced(ctx, handle.id(), target, host_id)
+      }
       match target {
         ComputationTarget::Global(key) => {
           let old_val = ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {
@@ -780,31 +795,59 @@ async fn apply_computation_output(
           }
         ComputationTarget::Entity(_) | ComputationTarget::Relation(_) => ()
       }
+    }
   }
 }
 
 ///|
+fn any_async_hook_skips_setup(
+  async_hooks : Array[&AsyncTaskLifecycleHook],
+  computation_id : String,
+  target : ComputationTarget,
+) -> Bool {
+  for ahook in async_hooks {
+    if ahook.should_skip_setup_init(computation_id, target) {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// Initializes all registered computations in Kahn topological order inside `tx`
-/// during `Controller::setup`. Idempotent across repeated `setup` calls.
-pub async fn Scheduler::initialize_all(
+/// during `Controller::setup`, honoring `AsyncTaskLifecycleHook::should_skip_setup_init`.
+pub async fn Scheduler::initialize_all_with_async_hooks(
   self : Scheduler,
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   now_ms : Int64,
   hooks : Array[&RuntimeHook],
+  async_hooks : Array[&AsyncTaskLifecycleHook],
 ) -> Unit raise RuntimeError {
   let ctx : ComputationContext = { storage, tx, now_ms, }
   for node_idx in self.source_map.topo_order {
     let handle = self.handles[node_idx]
+    let target = handle.target()
     let emitted : Array[@storage.RecordMutationEvent] = []
-    match handle.target() {
+    match target {
       ComputationTarget::Global(key) => {
+        if any_async_hook_skips_setup(async_hooks, handle.id(), target) {
+          continue
+        }
         let existing = storage.get_global_value_in_tx(tx, key) catch {
           err => raise RuntimeError::Storage(err)
         }
         if existing is None {
           let out = handle.compute_full(ctx, None)
-          apply_computation_output(handle, ctx, None, out, hooks, emitted)
+          apply_computation_output(
+            handle,
+            ctx,
+            None,
+            out,
+            hooks,
+            async_hooks,
+            emitted,
+          )
         }
       }
       ComputationTarget::Property(entity~, property~) => {
@@ -829,6 +872,7 @@ pub async fn Scheduler::initialize_all(
                     Some(rid),
                     out,
                     hooks,
+                    async_hooks,
                     emitted,
                   )
                 }
@@ -839,10 +883,276 @@ pub async fn Scheduler::initialize_all(
         }
       }
       ComputationTarget::Entity(_) | ComputationTarget::Relation(_) => {
+        if any_async_hook_skips_setup(async_hooks, handle.id(), target) {
+          continue
+        }
         let out = handle.compute_full(ctx, None)
-        apply_computation_output(handle, ctx, None, out, hooks, emitted)
+        apply_computation_output(
+          handle,
+          ctx,
+          None,
+          out,
+          hooks,
+          async_hooks,
+          emitted,
+        )
       }
     }
+  }
+}
+
+///|
+/// Initializes all registered computations in Kahn topological order inside `tx`
+/// during `Controller::setup`. Idempotent across repeated `setup` calls.
+pub async fn Scheduler::initialize_all(
+  self : Scheduler,
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  now_ms : Int64,
+  hooks : Array[&RuntimeHook],
+) -> Unit raise RuntimeError {
+  self.initialize_all_with_async_hooks(storage, tx, now_ms, hooks, [])
+}
+
+///|
+/// Propagates all mutation events recorded in `events` forward along the validated
+/// topological DAG inside `tx` starting at `start_rank`, invoking `async_hooks` on
+/// sync outputs, async task scheduling, and final propagated mutations (even when no
+/// computation handles are registered).
+pub async fn Scheduler::propagate_with_async_hooks(
+  self : Scheduler,
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  now_ms : Int64,
+  events : Array[@storage.RecordMutationEvent],
+  hooks : Array[&RuntimeHook],
+  async_hooks : Array[&AsyncTaskLifecycleHook],
+  start_rank~ : Int32 = 0,
+) -> Unit raise RuntimeError {
+  let ctx : ComputationContext = { storage, tx, now_ms, }
+  let n = self.handles.length()
+  let effective_start = if start_rank < 0 { 0 } else { start_rank }
+  if n > 0 && effective_start < self.source_map.topo_order.length() {
+    let initial_count = events.length()
+
+    // Index newly created record IDs by entity name so Property computations initialize them.
+    let created_by_entity : Map[String, Array[String]] = Map([])
+    let record_created = fn(ev : @storage.RecordMutationEvent) -> Unit {
+      if ev.kind == @core.MutationEventKind::Create && ev.record_id.length() > 0 {
+        match created_by_entity.get(ev.record_name) {
+          Some(list) =>
+            if !list.contains(ev.record_id) {
+              list.push(ev.record_id)
+            }
+          None => created_by_entity.set(ev.record_name, [ev.record_id])
+        }
+      }
+    }
+    for i = 0; i < initial_count; i = i + 1 {
+      record_created(events[i])
+    }
+
+    let pending : Array[Array[(@storage.RecordMutationEvent, Bool)]] = []
+    for i = 0; i < n; i = i + 1 {
+      ignore(i)
+      pending.push([])
+    }
+    for i = 0; i < initial_count; i = i + 1 {
+      self.route_event(events[i], effective_start, true, pending)
+    }
+
+    for rank = effective_start
+        rank < self.source_map.topo_order.length()
+        rank = rank + 1 {
+      let node_idx = self.source_map.topo_order[rank]
+      let handle = self.handles[node_idx]
+      let target = handle.target()
+      let initialized_hosts : Map[String, Bool] = Map([])
+      let full_recomputed_hosts : Map[String, Bool] = Map([])
+      let host_key_of = fn(hid : String?) -> String {
+        match hid {
+          Some(rid) => rid
+          None => "__global__"
+        }
+      }
+
+      // Phase A: Initialize derived properties on newly created host records.
+      match target {
+        ComputationTarget::Property(entity~, property~) =>
+          match created_by_entity.get(entity) {
+            Some(new_ids) => {
+              let is_view_reentry_recompute = handle.kind() ==
+                ComputationKind::DataBased &&
+                storage.table_map.get_view(entity) is Some(_)
+              for rid in new_ids {
+                let existing = if storage.table_map.is_relation_or_relation_view(
+                    entity,
+                  ) {
+                  storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
+                    err => raise RuntimeError::Storage(err)
+                  }
+                } else {
+                  storage.find_one_in_tx(
+                    tx,
+                    entity,
+                    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+                  ) catch {
+                    err => raise RuntimeError::Storage(err)
+                  }
+                }
+                match existing {
+                  Some(rec) => {
+                    let needs_init = match rec.get(property) {
+                      None | Some(@driver.SqlValue::Null) => true
+                      Some(_) => is_view_reentry_recompute
+                    }
+                    if needs_init {
+                      let out = handle.compute_full(ctx, Some(rid))
+                      let emitted : Array[@storage.RecordMutationEvent] = []
+                      apply_computation_output(
+                        handle,
+                        ctx,
+                        Some(rid),
+                        out,
+                        hooks,
+                        async_hooks,
+                        emitted,
+                      )
+                      initialized_hosts.set(rid, true)
+                      full_recomputed_hosts.set(rid, true)
+                      for em in emitted {
+                        events.push(em)
+                        record_created(em)
+                        self.route_event(em, rank + 1, false, pending)
+                      }
+                    }
+                  }
+                  None => ()
+                }
+              }
+            }
+            None => ()
+          }
+        _ => ()
+      }
+
+      // Phase B: Process routed events for this computation node.
+      for item in pending[node_idx] {
+        let (ev, is_initial_wave) = item
+        let emitted : Array[@storage.RecordMutationEvent] = []
+        match handle.kind() {
+          ComputationKind::DataBased => {
+            let plan = handle.plan_incremental(ev)
+            match plan {
+              IncrementalPlan::Skip(_) => ()
+              IncrementalPlan::Async(payload) => {
+                let hosts = resolve_target_hosts(handle, ctx, ev)
+                for host_id in hosts {
+                  for hook in hooks {
+                    hook.on_async_scheduled(
+                      ctx,
+                      handle.id(),
+                      target,
+                      host_id,
+                      payload,
+                    )
+                  }
+                  for ahook in async_hooks {
+                    ahook.on_async_scheduled(
+                      ctx,
+                      handle.id(),
+                      target,
+                      host_id,
+                      payload,
+                    )
+                  }
+                }
+              }
+              IncrementalPlan::FullRecompute(_) => {
+                let hosts = resolve_target_hosts(handle, ctx, ev)
+                for host_id in hosts {
+                  let hk = host_key_of(host_id)
+                  if full_recomputed_hosts.contains(hk) {
+                    continue
+                  }
+                  let out = handle.compute_full(ctx, host_id)
+                  full_recomputed_hosts.set(hk, true)
+                  apply_computation_output(
+                    handle, ctx, host_id, out, hooks, async_hooks, emitted,
+                  )
+                }
+              }
+              IncrementalPlan::Incremental(_dep_keys, needs_last_value) => {
+                let hosts = resolve_target_hosts(handle, ctx, ev)
+                for host_id in hosts {
+                  match host_id {
+                    Some(rid) if is_initial_wave &&
+                      initialized_hosts.contains(rid) => continue
+                    _ => ()
+                  }
+                  let hk = host_key_of(host_id)
+                  if full_recomputed_hosts.contains(hk) {
+                    continue
+                  }
+                  let last_val = if needs_last_value {
+                    read_target_current_value(ctx, target, host_id)
+                  } else {
+                    None
+                  }
+                  let mut out = handle.compute_incremental(
+                    ctx, ev, host_id, last_val,
+                  )
+                  match out {
+                    ComputationOutput::FullRecomputeFallback(_) => {
+                      out = handle.compute_full(ctx, host_id)
+                      full_recomputed_hosts.set(hk, true)
+                    }
+                    _ => ()
+                  }
+                  apply_computation_output(
+                    handle, ctx, host_id, out, hooks, async_hooks, emitted,
+                  )
+                }
+              }
+            }
+          }
+          ComputationKind::EventBased => {
+            let hosts = resolve_target_hosts(handle, ctx, ev)
+            for host_id in hosts {
+              let current_val = read_target_current_value(ctx, target, host_id)
+              let mut out = handle.apply_event(ctx, ev, host_id, current_val)
+              match out {
+                ComputationOutput::FullRecomputeFallback(_) =>
+                  out = handle.compute_full(ctx, host_id)
+                _ => ()
+              }
+              apply_computation_output(
+                handle, ctx, host_id, out, hooks, async_hooks, emitted,
+              )
+            }
+          }
+        }
+        let extra_keys = match target {
+          ComputationTarget::Relation(rel_name) =>
+            [rel_name, "relation:" + rel_name]
+          _ => []
+        }
+        for em in emitted {
+          events.push(em)
+          record_created(em)
+          self.route_event(
+            em,
+            rank + 1,
+            false,
+            pending,
+            extra_source_keys=extra_keys,
+          )
+        }
+      }
+    }
+  }
+  for ahook in async_hooks {
+    ahook.on_mutations_propagated(ctx, events)
   }
 }
 
@@ -857,217 +1167,5 @@ pub async fn Scheduler::propagate(
   events : Array[@storage.RecordMutationEvent],
   hooks : Array[&RuntimeHook],
 ) -> Unit raise RuntimeError {
-  let n = self.handles.length()
-  if n == 0 {
-    return
-  }
-  let ctx : ComputationContext = { storage, tx, now_ms, }
-  let initial_count = events.length()
-
-  // Index newly created record IDs by entity name so Property computations initialize them.
-  let created_by_entity : Map[String, Array[String]] = Map([])
-  let record_created = fn(ev : @storage.RecordMutationEvent) -> Unit {
-    if ev.kind == @core.MutationEventKind::Create && ev.record_id.length() > 0 {
-      match created_by_entity.get(ev.record_name) {
-        Some(list) =>
-          if !list.contains(ev.record_id) {
-            list.push(ev.record_id)
-          }
-        None => created_by_entity.set(ev.record_name, [ev.record_id])
-      }
-    }
-  }
-  for i = 0; i < initial_count; i = i + 1 {
-    record_created(events[i])
-  }
-
-  let pending : Array[Array[(@storage.RecordMutationEvent, Bool)]] = []
-  for i = 0; i < n; i = i + 1 {
-    ignore(i)
-    pending.push([])
-  }
-  for i = 0; i < initial_count; i = i + 1 {
-    self.route_event(events[i], 0, true, pending)
-  }
-
-  for rank = 0; rank < self.source_map.topo_order.length(); rank = rank + 1 {
-    let node_idx = self.source_map.topo_order[rank]
-    let handle = self.handles[node_idx]
-    let target = handle.target()
-    let initialized_hosts : Map[String, Bool] = Map([])
-    let full_recomputed_hosts : Map[String, Bool] = Map([])
-    let host_key_of = fn(hid : String?) -> String {
-      match hid {
-        Some(rid) => rid
-        None => "__global__"
-      }
-    }
-
-    // Phase A: Initialize derived properties on newly created host records.
-    // For DataBased properties mounted on a view (FilteredEntity / FilteredRelation / Merged*),
-    // a view `Create` event may represent a record re-entering the view while the underlying
-    // physical row still retains a stale non-null value from prior membership; always run
-    // `compute_full` on view entry/re-entry and mark `initialized_hosts` / `full_recomputed_hosts`
-    // so Phase B does not apply a duplicate incremental delta on the same `Create` event.
-    match target {
-      ComputationTarget::Property(entity~, property~) =>
-        match created_by_entity.get(entity) {
-          Some(new_ids) => {
-            let is_view_reentry_recompute = handle.kind() ==
-              ComputationKind::DataBased &&
-              storage.table_map.get_view(entity) is Some(_)
-            for rid in new_ids {
-              let existing = if storage.table_map.is_relation_or_relation_view(
-                  entity,
-                ) {
-                storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
-                  err => raise RuntimeError::Storage(err)
-                }
-              } else {
-                storage.find_one_in_tx(
-                  tx,
-                  entity,
-                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                ) catch {
-                  err => raise RuntimeError::Storage(err)
-                }
-              }
-              match existing {
-                Some(rec) => {
-                  let needs_init = match rec.get(property) {
-                    None | Some(@driver.SqlValue::Null) => true
-                    Some(_) => is_view_reentry_recompute
-                  }
-                  if needs_init {
-                    let out = handle.compute_full(ctx, Some(rid))
-                    let emitted : Array[@storage.RecordMutationEvent] = []
-                    apply_computation_output(
-                      handle,
-                      ctx,
-                      Some(rid),
-                      out,
-                      hooks,
-                      emitted,
-                    )
-                    initialized_hosts.set(rid, true)
-                    full_recomputed_hosts.set(rid, true)
-                    for em in emitted {
-                      events.push(em)
-                      record_created(em)
-                      self.route_event(em, rank + 1, false, pending)
-                    }
-                  }
-                }
-                None => ()
-              }
-            }
-          }
-          None => ()
-        }
-      _ => ()
-    }
-
-    // Phase B: Process routed events for this computation node.
-    for item in pending[node_idx] {
-      let (ev, is_initial_wave) = item
-      let emitted : Array[@storage.RecordMutationEvent] = []
-      match handle.kind() {
-        ComputationKind::DataBased => {
-          let plan = handle.plan_incremental(ev)
-          match plan {
-            IncrementalPlan::Skip(_) => ()
-            IncrementalPlan::Async(payload) => {
-              let hosts = resolve_target_hosts(handle, ctx, ev)
-              for host_id in hosts {
-                for hook in hooks {
-                  hook.on_async_scheduled(
-                    ctx,
-                    handle.id(),
-                    target,
-                    host_id,
-                    payload,
-                  )
-                }
-              }
-            }
-            IncrementalPlan::FullRecompute(_) => {
-              let hosts = resolve_target_hosts(handle, ctx, ev)
-              for host_id in hosts {
-                let hk = host_key_of(host_id)
-                if full_recomputed_hosts.contains(hk) {
-                  continue
-                }
-                let out = handle.compute_full(ctx, host_id)
-                full_recomputed_hosts.set(hk, true)
-                apply_computation_output(
-                  handle, ctx, host_id, out, hooks, emitted,
-                )
-              }
-            }
-            IncrementalPlan::Incremental(_dep_keys, needs_last_value) => {
-              let hosts = resolve_target_hosts(handle, ctx, ev)
-              for host_id in hosts {
-                match host_id {
-                  Some(rid) if is_initial_wave &&
-                    initialized_hosts.contains(rid) => continue
-                  _ => ()
-                }
-                let hk = host_key_of(host_id)
-                if full_recomputed_hosts.contains(hk) {
-                  continue
-                }
-                let last_val = if needs_last_value {
-                  read_target_current_value(ctx, target, host_id)
-                } else {
-                  None
-                }
-                let mut out = handle.compute_incremental(
-                  ctx, ev, host_id, last_val,
-                )
-                match out {
-                  ComputationOutput::FullRecomputeFallback(_) => {
-                    out = handle.compute_full(ctx, host_id)
-                    full_recomputed_hosts.set(hk, true)
-                  }
-                  _ => ()
-                }
-                apply_computation_output(
-                  handle, ctx, host_id, out, hooks, emitted,
-                )
-              }
-            }
-          }
-        }
-        ComputationKind::EventBased => {
-          let hosts = resolve_target_hosts(handle, ctx, ev)
-          for host_id in hosts {
-            let current_val = read_target_current_value(ctx, target, host_id)
-            let mut out = handle.apply_event(ctx, ev, host_id, current_val)
-            match out {
-              ComputationOutput::FullRecomputeFallback(_) =>
-                out = handle.compute_full(ctx, host_id)
-              _ => ()
-            }
-            apply_computation_output(handle, ctx, host_id, out, hooks, emitted)
-          }
-        }
-      }
-      let extra_keys = match target {
-        ComputationTarget::Relation(rel_name) =>
-          [rel_name, "relation:" + rel_name]
-        _ => []
-      }
-      for em in emitted {
-        events.push(em)
-        record_created(em)
-        self.route_event(
-          em,
-          rank + 1,
-          false,
-          pending,
-          extra_source_keys=extra_keys,
-        )
-      }
-    }
-  }
+  self.propagate_with_async_hooks(storage, tx, now_ms, events, hooks, [])
 }

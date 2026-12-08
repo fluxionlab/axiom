@@ -328,7 +328,14 @@ async fn Controller::delete_expired_by_ttl(
       ) catch {
         err => raise RuntimeError::Storage(err)
       }
-      sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+      sched.propagate_with_async_hooks(
+        self.storage,
+        tx,
+        now_ms,
+        events,
+        self.hooks,
+        self.async_hooks,
+      )
       for hook in self.hooks {
         hook.before_commit(tx, events)
       }
@@ -438,7 +445,14 @@ async fn Controller::delete_beyond_cap(
       ) catch {
         err => raise RuntimeError::Storage(err)
       }
-      sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+      sched.propagate_with_async_hooks(
+        self.storage,
+        tx,
+        now_ms,
+        events,
+        self.hooks,
+        self.async_hooks,
+      )
       for hook in self.hooks {
         hook.before_commit(tx, events)
       }

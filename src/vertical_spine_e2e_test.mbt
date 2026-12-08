@@ -188,6 +188,91 @@ impl @runtime.ComputationHandle for FaultInjectingAuditHandle with fn apply_even
 }
 
 ///|
+/// Lightweight no-op handle for derived relations declared solely to verify
+/// `DerivedFieldGuard` enforcement on inline FKs without executing external callbacks.
+priv struct GuardNoopRelationHandle {
+  handle_id : String
+  relation_name : String
+}
+
+///|
+impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn target(self) {
+  @runtime.ComputationTarget::Relation(self.relation_name)
+}
+
+///|
+impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn data_dep_sources(
+  _self,
+) {
+  ["Post"]
+}
+
+///|
+impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn event_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn plan_incremental(
+  _self,
+  _event,
+) {
+  @runtime.IncrementalPlan::Skip("noop guard test handle")
+}
+
+///|
+impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _event,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn compute_full(
+  _self,
+  _ctx,
+  _host_id,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn compute_incremental(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _last_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _current_value,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
 /// Builds the shared editorial publishing platform schema exercising:
 /// - `User`, `Post`, `Like`, `Tag` entities
 /// - `ManyToOne` (`PostAuthor`, `LikePost`, `LikeUser`) and `ManyToMany` (`PostTag`) relations
@@ -2134,6 +2219,19 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let registry = @computations.builtin_computation_registry(schema)
   let controller = @runtime.Controller::new(schema, driver, registry~)
+  // Provide explicit no-op handles for the mock Transform relations declared solely
+  // to test DerivedFieldGuard on inline FKs (preventing unregistered-callback fail-fast
+  // once built-in Transform factories are registered).
+  let noop_reviewer : GuardNoopRelationHandle = {
+    handle_id: "relation:PostPrimaryReviewer",
+    relation_name: "PostPrimaryReviewer",
+  }
+  let noop_featured : GuardNoopRelationHandle = {
+    handle_id: "relation:UserFeaturedPosts",
+    relation_name: "UserFeaturedPosts",
+  }
+  controller.register_computation(noop_reviewer)
+  controller.register_computation(noop_featured)
 
   controller.register_action("TamperPropAction", async fn(wctx, ictx) {
     // First perform a valid fact write to prove full rollback on subsequent guard violation

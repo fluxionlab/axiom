@@ -402,12 +402,13 @@ pub async fn BusinessTransactionScope::create_fact(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
-  sched.propagate(
+  sched.propagate_with_async_hooks(
     self.controller.storage,
     self.tx,
     now_ms,
     events,
     self.controller.hooks,
+    self.controller.async_hooks,
   )
   rec
 }
@@ -433,12 +434,13 @@ pub async fn BusinessTransactionScope::update_fact(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
-  sched.propagate(
+  sched.propagate_with_async_hooks(
     self.controller.storage,
     self.tx,
     now_ms,
     events,
     self.controller.hooks,
+    self.controller.async_hooks,
   )
   updated
 }
@@ -462,12 +464,13 @@ pub async fn BusinessTransactionScope::delete_fact(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
-  sched.propagate(
+  sched.propagate_with_async_hooks(
     self.controller.storage,
     self.tx,
     now_ms,
     events,
     self.controller.hooks,
+    self.controller.async_hooks,
   )
   deleted
 }
@@ -495,12 +498,13 @@ pub async fn BusinessTransactionScope::create_relation(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
-  sched.propagate(
+  sched.propagate_with_async_hooks(
     self.controller.storage,
     self.tx,
     now_ms,
     events,
     self.controller.hooks,
+    self.controller.async_hooks,
   )
   rec
 }
@@ -526,12 +530,13 @@ pub async fn BusinessTransactionScope::update_relation(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
-  sched.propagate(
+  sched.propagate_with_async_hooks(
     self.controller.storage,
     self.tx,
     now_ms,
     events,
     self.controller.hooks,
+    self.controller.async_hooks,
   )
   rec
 }
@@ -557,12 +562,13 @@ pub async fn BusinessTransactionScope::delete_relation(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
-  sched.propagate(
+  sched.propagate_with_async_hooks(
     self.controller.storage,
     self.tx,
     now_ms,
     events,
     self.controller.hooks,
+    self.controller.async_hooks,
   )
   deleted
 }
@@ -749,12 +755,13 @@ pub async fn StorageTransactionScope::create_fact(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
-  sched.propagate(
+  sched.propagate_with_async_hooks(
     self.controller.storage,
     self.tx,
     now_ms,
     events,
     self.controller.hooks,
+    self.controller.async_hooks,
   )
   rec
 }
