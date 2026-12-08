@@ -85,12 +85,14 @@ pub async fn MigrationEngine::migrate(
   )
   let approved_diff = validated.diff
   let approved_diff_hash = compute_migration_diff_hash(approved_diff)
+  let dropped_tables = collect_approved_dropped_tables(approved_diff)
 
   // Fail fast before any DDL if target dialect cannot safely execute planned constraint changes
   assert_dialect_capabilities_for_schema_plan(
     controller.dialect(),
     validated.schema_plan,
     pre_catalog,
+    dropped_tables~,
   )
 
   if options.dry_run {
@@ -131,7 +133,11 @@ pub async fn MigrationEngine::migrate(
     isolation=@driver.IsolationLevel::Serializable,
     async fn(tx) {
       // 1. Pre-recompute managed constraint cleanup (drop removed/redefined constraints)
-      apply_pre_recompute_constraint_cleanup_in_tx(tx, validated.schema_plan)
+      apply_pre_recompute_constraint_cleanup_in_tx(
+        tx,
+        validated.schema_plan,
+        dropped_tables~,
+      )
 
       // 2. Backfill declared default values on newly added fact properties
       let initial_events : Array[@storage.RecordMutationEvent] = []

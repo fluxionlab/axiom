@@ -428,14 +428,32 @@ fn find_column_mapping_on_table(
 }
 
 ///|
+/// Collects physical table names scheduled for approved `EmptyFactRecordRemoval` (`DROP TABLE`).
+pub fn collect_approved_dropped_tables(
+  approved_diff : MigrationDiff,
+) -> Map[String, Bool] {
+  let out : Map[String, Bool] = Map([])
+  for dec in approved_diff.decisions {
+    match dec {
+      MigrationDecision::EmptyFactRecordRemoval(table_name~, ..) =>
+        out.set(table_name, true)
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
 /// Enforces explicit dialect capabilities before mutating the database (`D-05`, `REQ-04`).
-/// On SQLite, adding, removing, or redefining a `NonNullConstraint` CHECK constraint on an
-/// already-existing table is explicitly rejected with `MigrationError::DialectCapability`
-/// (brand-new tables inline the CHECK in `CREATE TABLE`, and unchanged CHECK constraints are skipped).
+/// On SQLite, adding, removing, or redefining a `NonNullConstraint` CHECK constraint on a
+/// retained already-existing table is explicitly rejected with `MigrationError::DialectCapability`
+/// (brand-new tables inline the CHECK in `CREATE TABLE`, unchanged CHECK constraints are skipped,
+/// and removed CHECK constraints on tables scheduled for approved `DROP TABLE` are destroyed with the table).
 pub fn assert_dialect_capabilities_for_schema_plan(
   dialect : @driver.Dialect,
   schema_plan : MigrationSchemaPlan,
   pre_catalog : DatabaseCatalog,
+  dropped_tables~ : Map[String, Bool] = Map([]),
 ) -> Unit raise MigrationError {
   if dialect != @driver.Dialect::Sqlite {
     return
@@ -443,6 +461,10 @@ pub fn assert_dialect_capabilities_for_schema_plan(
   for ch in schema_plan.constraint_changes {
     if ch.object_type == @storage.ManagedConstraintObjectType::Check &&
       pre_catalog.tables.contains(ch.table_name) {
+      if ch.change_type == ChangeType::Removed &&
+        dropped_tables.contains(ch.table_name) {
+        continue
+      }
       let op = match ch.change_type {
         ChangeType::Added => "add-non-null-constraint"
         ChangeType::Removed => "drop-non-null-constraint"
@@ -460,6 +482,168 @@ pub fn assert_dialect_capabilities_for_schema_plan(
       )
     }
   }
+}
+
+///|
+fn collect_schema_async_task_targets(
+  schema : @core.Schema,
+) -> Array[(@runtime.ComputationTarget, String)] {
+  let out : Array[(@runtime.ComputationTarget, String)] = []
+  let seen : Map[String, Bool] = Map([])
+  let try_add = fn(
+    target : @runtime.ComputationTarget,
+    spec_opt : @core.ComputationSpec?,
+  ) -> Unit {
+    match spec_opt {
+      Some(spec) =>
+        match spec.async_config() {
+          Some(ac) => {
+            let tbl = @async_computations.resolve_task_table_name(target, ac)
+            if !seen.contains(tbl) {
+              seen.set(tbl, true)
+              out.push((target, tbl))
+            }
+          }
+          None => ()
+        }
+      None => ()
+    }
+  }
+  for d in schema.dictionaries {
+    try_add(@runtime.ComputationTarget::Global(d.name), d.computation)
+  }
+  for e in schema.entities {
+    try_add(@runtime.ComputationTarget::Entity(e.name), e.computation)
+    for p in e.declared_properties() {
+      try_add(
+        @runtime.ComputationTarget::Property(entity=e.name, property=p.name),
+        p.computation,
+      )
+    }
+  }
+  for r in schema.relations {
+    try_add(@runtime.ComputationTarget::Relation(r.name), r.computation)
+    for p in r.declared_properties() {
+      try_add(
+        @runtime.ComputationTarget::Property(entity=r.name, property=p.name),
+        p.computation,
+      )
+    }
+  }
+  out
+}
+
+///|
+/// Compiles idempotent `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` DDL
+/// for an async computation task table, matching `src/async_computations/ddl.mbt` verbatim.
+fn compile_migration_async_task_table_ddl(
+  schema_dialect : @storage.SchemaDialect,
+  dialect : @driver.Dialect,
+  target : @runtime.ComputationTarget,
+  task_table_name : String,
+) -> Array[String] raise MigrationError {
+  schema_dialect.validate_identifier_length("async task table", task_table_name) catch {
+    err => raise MigrationError::Storage(err)
+  }
+  let qtable = dialect.quote_identifier(task_table_name)
+  let id_col_ddl = match dialect {
+    @driver.Dialect::Sqlite =>
+      dialect.quote_identifier("id") + " INTEGER PRIMARY KEY AUTOINCREMENT"
+    @driver.Dialect::Postgres =>
+      dialect.quote_identifier("id") + " BIGSERIAL PRIMARY KEY"
+  }
+  let scope_col_ddl = match target {
+    @runtime.ComputationTarget::Property(..) =>
+      dialect.quote_identifier("host_record_id") + " TEXT"
+    @runtime.ComputationTarget::Global(_) =>
+      dialect.quote_identifier("global_key") + " TEXT NOT NULL"
+    @runtime.ComputationTarget::Entity(_) =>
+      dialect.quote_identifier("entity_name") + " TEXT NOT NULL"
+    @runtime.ComputationTarget::Relation(_) =>
+      dialect.quote_identifier("relation_name") + " TEXT NOT NULL"
+  }
+  let create_sql = "CREATE TABLE IF NOT EXISTS " +
+    qtable +
+    " (" +
+    id_col_ddl +
+    ", " +
+    dialect.quote_identifier("status") +
+    " TEXT NOT NULL, " +
+    dialect.quote_identifier("args") +
+    " TEXT NOT NULL, " +
+    dialect.quote_identifier("result") +
+    " TEXT, " +
+    dialect.quote_identifier("freshness_key") +
+    " TEXT NOT NULL, " +
+    scope_col_ddl +
+    ")"
+  let ddls : Array[String] = [create_sql]
+
+  let freshness_idx = @async_computations.bounded_async_index_name(
+    schema_dialect,
+    "idx_atf",
+    "idx_" + task_table_name + "_freshness_id",
+  )
+  schema_dialect.validate_identifier_length("async task index", freshness_idx) catch {
+    err => raise MigrationError::Storage(err)
+  }
+  ddls.push(
+    "CREATE INDEX IF NOT EXISTS " +
+    dialect.quote_identifier(freshness_idx) +
+    " ON " +
+    qtable +
+    " (" +
+    dialect.quote_identifier("freshness_key") +
+    ", " +
+    dialect.quote_identifier("id") +
+    " DESC)",
+  )
+
+  let status_idx = @async_computations.bounded_async_index_name(
+    schema_dialect,
+    "idx_ats",
+    "idx_" + task_table_name + "_status_fk",
+  )
+  schema_dialect.validate_identifier_length("async task index", status_idx) catch {
+    err => raise MigrationError::Storage(err)
+  }
+  ddls.push(
+    "CREATE INDEX IF NOT EXISTS " +
+    dialect.quote_identifier(status_idx) +
+    " ON " +
+    qtable +
+    " (" +
+    dialect.quote_identifier("status") +
+    ", " +
+    dialect.quote_identifier("freshness_key") +
+    ")",
+  )
+
+  match target {
+    @runtime.ComputationTarget::Property(..) => {
+      let host_idx = @async_computations.bounded_async_index_name(
+        schema_dialect,
+        "idx_ath",
+        "idx_" + task_table_name + "_host_status",
+      )
+      schema_dialect.validate_identifier_length("async task index", host_idx) catch {
+        err => raise MigrationError::Storage(err)
+      }
+      ddls.push(
+        "CREATE INDEX IF NOT EXISTS " +
+        dialect.quote_identifier(host_idx) +
+        " ON " +
+        qtable +
+        " (" +
+        dialect.quote_identifier("host_record_id") +
+        ", " +
+        dialect.quote_identifier("status") +
+        ")",
+      )
+    }
+    _ => ()
+  }
+  ddls
 }
 
 ///|
@@ -673,6 +857,19 @@ async fn apply_pre_recompute_ddl_with_exec(
       " START WITH 1 INCREMENT BY 1"
     execute_ddl_stmt(exec, seq_sql)
   }
+
+  // 5. Ensure all declared async computation task tables & indexes exist idempotently
+  for pair in collect_schema_async_task_targets(storage.schema) {
+    let (target, task_table_name) = pair
+    for ddl in compile_migration_async_task_table_ddl(
+      storage.schema_dialect,
+      storage.dialect,
+      target,
+      task_table_name,
+    ) {
+      execute_ddl_stmt(exec, ddl)
+    }
+  }
 }
 
 ///|
@@ -714,9 +911,12 @@ pub async fn apply_pre_recompute_ddl_in_tx(
 ///|
 /// Drops removed or redefined managed constraints INSIDE the migration transaction BEFORE
 /// recomputation so relaxed/redefined constraints never block new recomputed writes (`D-05`).
+/// Removed CHECK constraints on tables scheduled for approved `EmptyFactRecordRemoval` (`DROP TABLE`)
+/// are skipped here and destroyed atomically with the table in `assert_and_drop_empty_fact_tables_in_tx`.
 pub async fn apply_pre_recompute_constraint_cleanup_in_tx(
   tx : &@driver.TransactionConn,
   schema_plan : MigrationSchemaPlan,
+  dropped_tables~ : Map[String, Bool] = Map([]),
 ) -> Unit raise MigrationError {
   let d = tx.dialect()
   for ch in schema_plan.constraint_changes {
@@ -730,7 +930,11 @@ pub async fn apply_pre_recompute_constraint_cleanup_in_tx(
               err => raise MigrationError::Driver(err)
             }
           }
-          @storage.ManagedConstraintObjectType::Check =>
+          @storage.ManagedConstraintObjectType::Check => {
+            if ch.change_type == ChangeType::Removed &&
+              dropped_tables.contains(ch.table_name) {
+              continue
+            }
             match d {
               @driver.Dialect::Postgres => {
                 let sql = "ALTER TABLE " +
@@ -752,8 +956,75 @@ pub async fn apply_pre_recompute_constraint_cleanup_in_tx(
                     "'",
                 )
             }
+          }
         }
       ChangeType::Added | ChangeType::Blocked => ()
+    }
+  }
+}
+
+///|
+/// Ensures the `EntityIdentity` unique index for `entity_name` exists inside `tx` so
+/// `ERStorage::create_in_tx`'s `INSERT ... ON CONFLICT (<identity_cols>) DO NOTHING`
+/// succeeds on both SQLite and PostgreSQL when recomputation writes into an entity
+/// whose `Entity.identity` was newly added or changed in this migration (`DEF-C5-02`).
+pub async fn ensure_entity_identity_index_for_entity_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  entity_name : String,
+) -> Unit raise MigrationError {
+  let base_ent = storage.table_map.resolve_base_entity_name(entity_name)
+  let mapping = match storage.table_map.get_entity(base_ent) {
+    Some(m) => m
+    None => return
+  }
+  for mc in mapping.managed_constraints {
+    if mc.kind == @storage.ManagedConstraintKind::EntityIdentity {
+      let create_sql = @storage.compile_managed_constraint_ddl(
+        storage.schema_dialect,
+        mc,
+        mapping.column_by_property,
+      ) catch {
+        err => raise MigrationError::Storage(err)
+      }
+      let _ = tx.execute(create_sql, []) catch {
+        err => raise MigrationError::Driver(err)
+      }
+    }
+  }
+}
+
+///|
+/// Ensures all declared `EntityIdentity` unique indexes (except those deferred for
+/// `skip_entities`, such as `Entity` takeovers whose old fact rows are deleted first)
+/// exist inside `tx` prior to recomputation (`DEF-C5-02`). Ordinary `UniqueConstraint`
+/// and `PartialUnique` indexes are NOT created here and remain in post-recompute reconciliation.
+pub async fn ensure_entity_identity_indexes_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  skip_entities~ : Map[String, Bool] = Map([]),
+) -> Unit raise MigrationError {
+  for ename in storage.table_map.entity_order {
+    if skip_entities.contains(ename) {
+      continue
+    }
+    match storage.table_map.entities.get(ename) {
+      Some(mapping) =>
+        for mc in mapping.managed_constraints {
+          if mc.kind == @storage.ManagedConstraintKind::EntityIdentity {
+            let create_sql = @storage.compile_managed_constraint_ddl(
+              storage.schema_dialect,
+              mc,
+              mapping.column_by_property,
+            ) catch {
+              err => raise MigrationError::Storage(err)
+            }
+            let _ = tx.execute(create_sql, []) catch {
+              err => raise MigrationError::Driver(err)
+            }
+          }
+        }
+      None => ()
     }
   }
 }

@@ -11,7 +11,7 @@ import {
 }
 
 // Values
-pub async fn apply_pre_recompute_constraint_cleanup_in_tx(&@driver.TransactionConn, MigrationSchemaPlan) -> Unit raise MigrationError
+pub async fn apply_pre_recompute_constraint_cleanup_in_tx(&@driver.TransactionConn, MigrationSchemaPlan, dropped_tables? : Map[String, Bool]) -> Unit raise MigrationError
 
 pub async fn apply_pre_recompute_ddl(@storage.ERStorage, &@driver.DatabaseDriver, MigrationSchemaPlan, DatabaseCatalog) -> Unit raise MigrationError
 
@@ -23,7 +23,7 @@ pub async fn assert_and_drop_empty_fact_tables_in_tx(&@driver.TransactionConn, M
 
 pub async fn assert_computation_takeover_in_tx(@storage.ERStorage, &@driver.TransactionConn, MigrationDiff) -> Unit raise MigrationError
 
-pub fn assert_dialect_capabilities_for_schema_plan(@driver.Dialect, MigrationSchemaPlan, DatabaseCatalog) -> Unit raise MigrationError
+pub fn assert_dialect_capabilities_for_schema_plan(@driver.Dialect, MigrationSchemaPlan, DatabaseCatalog, dropped_tables? : Map[String, Bool]) -> Unit raise MigrationError
 
 pub async fn backfill_new_fact_property_defaults_in_tx(@runtime.Controller, &@driver.TransactionConn, Array[FactPropertyBackfillPlan], MigrationHandlers, Array[@storage.RecordMutationEvent]) -> Unit raise MigrationError
 
@@ -41,11 +41,17 @@ pub fn classify_managed_index_name(String, String) -> @storage.ManagedConstraint
 
 pub fn classify_migration_compatibility(MigrationManifest, MigrationManifest, Array[MigrationConstraintChange], Array[MigrationDecisionRequirement], Array[MigrationDecision]?, Array[FactPropertyBackfillPlan]) -> MigrationCompatibility
 
+pub fn collect_approved_dropped_tables(MigrationDiff) -> Map[String, Bool]
+
 pub fn compute_migration_diff_hash(MigrationDiff) -> String
 
 pub fn constraint_removal_fingerprint_key(String, String, String) -> String
 
 pub fn declare_migration_compatibility(MigrationManifest, MigrationManifest, MigrationCompatibility) -> MigrationManifest
+
+pub async fn ensure_entity_identity_index_for_entity_in_tx(@storage.ERStorage, &@driver.TransactionConn, String) -> Unit raise MigrationError
+
+pub async fn ensure_entity_identity_indexes_in_tx(@storage.ERStorage, &@driver.TransactionConn, skip_entities? : Map[String, Bool]) -> Unit raise MigrationError
 
 pub async fn ensure_migration_manifest_table(&@driver.DatabaseDriver) -> Unit raise MigrationError
 

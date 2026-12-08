@@ -1078,13 +1078,350 @@ async fn run_e1_suite_on_driver(
 }
 
 ///|
+/// Regression for DEF-C5-01: dropping an approved empty fact table that declared a
+/// NonNullConstraint (and a UniqueConstraint) MUST succeed on both SQLite and PostgreSQL
+/// without raising DialectCapability, while retained-table NonNullConstraint changes on
+/// SQLite still raise DialectCapability.
+async fn run_e1_drop_empty_table_with_non_null_on_driver(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let clock = @runtime.ManualClock::new(initial_ms=1700000060000L)
+  let engine = @migration.MigrationEngine::new()
+  let v1 = @core.Schema::new(entities=[
+    @core.Entity::new(
+      "ActiveItem",
+      properties=[@core.Property::string("code", nullable=false)],
+      non_null_constraints=[@core.NonNullConstraint::new("active_code_nn", "code")],
+    ),
+    @core.Entity::new(
+      "LegacyCode",
+      properties=[@core.Property::string("code", nullable=false)],
+      constraints=[@core.UniqueConstraint::new("legacy_code_uq", ["code"])],
+      non_null_constraints=[@core.NonNullConstraint::new("legacy_code_nn", "code")],
+    ),
+  ])
+  let ctrl1 = @runtime.Controller::new(v1, driver, clock~)
+  let _ = engine.setup(ctrl1, options=@migration.SetupMigrationOptions::install())
+  let _ = ctrl1.create_fact(
+    "ActiveItem",
+    Map([("code", @driver.SqlValue::Text("A1"))]),
+  )
+
+  // v2 removes empty LegacyCode (which has NonNullConstraint + UniqueConstraint) and retains ActiveItem
+  let v2 = @core.Schema::new(entities=[
+    @core.Entity::new(
+      "ActiveItem",
+      properties=[@core.Property::string("code", nullable=false)],
+      non_null_constraints=[@core.NonNullConstraint::new("active_code_nn", "code")],
+    ),
+  ])
+  let ctrl2 = @runtime.Controller::new(v2, driver, clock~)
+  let diff = engine.generate_migration_diff(ctrl2)
+  let appr = @migration.approve_migration_diff(
+    diff,
+    exec_test_build_decisions(diff),
+  )
+  let plan = engine.migrate(
+    ctrl2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr)),
+  )
+  assert_eq(plan.dropped_empty_tables, ["LegacyCode"])
+  let cat = @migration.introspect_database_catalog(driver)
+  assert_false(cat.tables.contains("LegacyCode"))
+  assert_true(cat.tables.contains("ActiveItem"))
+  assert_eq(
+    @migration.find_constraint_reconciliation_violations(ctrl2.storage, cat).length(),
+    0,
+  )
+}
+
+///|
+/// Regression for DEF-C5-02: adding/changing Entity.identity on an existing entity while
+/// a same-migration Transform or Entity takeover writes rows into it via ON CONFLICT MUST
+/// succeed on both SQLite and real PostgreSQL and match fresh-install twin catalog.
+async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let clock = @runtime.ManualClock::new(initial_ms=1700000070000L)
+  let engine_v1 = @migration.MigrationEngine::new(
+    function_versions=Map([("entity:DerivedTag", "v1")]),
+  )
+  let v1 = @core.Schema::new(entities=[
+    @core.Entity::new("Source", properties=[
+      @core.Property::string("tag_code", nullable=false),
+    ]),
+    @core.Entity::new(
+      "DerivedTag",
+      properties=[
+        @core.Property::string("code", nullable=false),
+        @core.Property::string("scope", nullable=false),
+      ],
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(
+            record_name="Source",
+            attribute_query=["tag_code"],
+          ),
+          callback_name: "emit_tags",
+          async_config: None,
+        }),
+      ),
+    ),
+    // Plain fact entity with duplicate codes in v1 that will undergo Entity takeover + new Entity.identity in v2
+    @core.Entity::new("TakeoverTag", properties=[
+      @core.Property::string("code", nullable=false),
+    ]),
+  ])
+  let cbs_v1 = @computations.ComputationCallbacks::new()
+  cbs_v1.register_transform_data("emit_tags", fn(_ctx, rec) {
+    let code = rec.get("tag_code").bind(@driver.SqlValue::as_text).unwrap_or("")
+    [
+      @computations.TransformRowOutput::entity(
+        Map([
+          ("code", @driver.SqlValue::Text(code)),
+          ("scope", @driver.SqlValue::Text("v1")),
+        ]),
+      ),
+    ]
+  })
+  let ctrl1 = @runtime.Controller::new(v1, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    ctrl1,
+    callbacks=Some(cbs_v1),
+  )
+  let _ = engine_v1.setup(
+    ctrl1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let _ = ctrl1.create_fact(
+    "Source",
+    Map([("tag_code", @driver.SqlValue::Text("alpha"))]),
+  )
+  let _ = ctrl1.create_fact(
+    "Source",
+    Map([("tag_code", @driver.SqlValue::Text("beta"))]),
+  )
+  // Seed duplicate manual rows into TakeoverTag (Entity takeover must discard them BEFORE creating new identity index!)
+  let _ = ctrl1.create_fact(
+    "TakeoverTag",
+    Map([("code", @driver.SqlValue::Text("dup_legacy"))]),
+  )
+  let _ = ctrl1.create_fact(
+    "TakeoverTag",
+    Map([("code", @driver.SqlValue::Text("dup_legacy"))]),
+  )
+
+  // v2: add Entity.identity on DerivedTag (["code", "scope"]) AND emit new rows via Transform,
+  // PLUS Entity takeover + new Entity.identity(["code"]) on TakeoverTag!
+  let v2 = @core.Schema::new(entities=[
+    @core.Entity::new("Source", properties=[
+      @core.Property::string("tag_code", nullable=false),
+    ]),
+    @core.Entity::new(
+      "DerivedTag",
+      properties=[
+        @core.Property::string("code", nullable=false),
+        @core.Property::string("scope", nullable=false),
+      ],
+      identity=Some(
+        @core.EntityIdentity::new("derived_tag_id", ["code", "scope"]),
+      ),
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(
+            record_name="Source",
+            attribute_query=["tag_code"],
+          ),
+          callback_name: "emit_tags",
+          async_config: None,
+        }),
+      ),
+    ),
+    @core.Entity::new(
+      "TakeoverTag",
+      properties=[@core.Property::string("code", nullable=false)],
+      identity=Some(@core.EntityIdentity::new("takeover_tag_id", ["code"])),
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(
+            record_name="Source",
+            attribute_query=["tag_code"],
+          ),
+          callback_name: "emit_takeover_tags",
+          async_config: None,
+        }),
+      ),
+    ),
+  ])
+  let cbs_v2 = @computations.ComputationCallbacks::new()
+  cbs_v2.register_transform_data("emit_tags", fn(_ctx, rec) {
+    let code = rec.get("tag_code").bind(@driver.SqlValue::as_text).unwrap_or("")
+    [
+      @computations.TransformRowOutput::entity(
+        Map([
+          ("code", @driver.SqlValue::Text(code)),
+          ("scope", @driver.SqlValue::Text("v2_a")),
+        ]),
+      ),
+      @computations.TransformRowOutput::entity(
+        Map([
+          ("code", @driver.SqlValue::Text(code)),
+          ("scope", @driver.SqlValue::Text("v2_b")),
+        ]),
+      ),
+    ]
+  })
+  cbs_v2.register_transform_data("emit_takeover_tags", fn(_ctx, rec) {
+    let code = rec.get("tag_code").bind(@driver.SqlValue::as_text).unwrap_or("")
+    [
+      @computations.TransformRowOutput::entity(
+        Map([("code", @driver.SqlValue::Text("tk_" + code))]),
+      ),
+    ]
+  })
+  let engine_v2 = @migration.MigrationEngine::new(
+    function_versions=Map([
+      ("entity:DerivedTag", "v2"),
+      ("entity:TakeoverTag", "v2"),
+    ]),
+  )
+  let ctrl2 = @runtime.Controller::new(v2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    ctrl2,
+    callbacks=Some(cbs_v2),
+  )
+  let diff2 = engine_v2.generate_migration_diff(ctrl2)
+  let appr2 = @migration.approve_migration_diff(
+    diff2,
+    exec_test_build_decisions(diff2),
+  )
+  let _ = engine_v2.migrate(
+    ctrl2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr2)),
+  )
+  assert_eq(ctrl2.find_records("DerivedTag").length(), 4)
+  assert_eq(ctrl2.find_records("TakeoverTag").length(), 2)
+
+  // Also test CHANGING (narrowing) Entity.identity column set on DerivedTag
+  // (["code", "scope"] -> ["code"]) in v2 -> v3 while v2 had 2 rows per code and
+  // v3 Transform emits duplicate-code outputs that ON CONFLICT (code) DO NOTHING converges!
+  let v3 = @core.Schema::new(entities=[
+    @core.Entity::new("Source", properties=[
+      @core.Property::string("tag_code", nullable=false),
+    ]),
+    @core.Entity::new(
+      "DerivedTag",
+      properties=[
+        @core.Property::string("code", nullable=false),
+        @core.Property::string("scope", nullable=false),
+      ],
+      identity=Some(@core.EntityIdentity::new("derived_tag_code_id", ["code"])),
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(
+            record_name="Source",
+            attribute_query=["tag_code"],
+          ),
+          callback_name: "emit_tags",
+          async_config: None,
+        }),
+      ),
+    ),
+    @core.Entity::new(
+      "TakeoverTag",
+      properties=[@core.Property::string("code", nullable=false)],
+      identity=Some(@core.EntityIdentity::new("takeover_tag_id", ["code"])),
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(
+            record_name="Source",
+            attribute_query=["tag_code"],
+          ),
+          callback_name: "emit_takeover_tags",
+          async_config: None,
+        }),
+      ),
+    ),
+  ])
+  let cbs_v3 = @computations.ComputationCallbacks::new()
+  cbs_v3.register_transform_data("emit_tags", fn(_ctx, rec) {
+    let code = rec.get("tag_code").bind(@driver.SqlValue::as_text).unwrap_or("")
+    // Emit two rows with the SAME natural key `code`: ON CONFLICT (code) DO NOTHING
+    // must converge both to a single row per Source!
+    [
+      @computations.TransformRowOutput::entity(
+        Map([
+          ("code", @driver.SqlValue::Text(code)),
+          ("scope", @driver.SqlValue::Text("v3_primary")),
+        ]),
+      ),
+      @computations.TransformRowOutput::entity(
+        Map([
+          ("code", @driver.SqlValue::Text(code)),
+          ("scope", @driver.SqlValue::Text("v3_dup")),
+        ]),
+      ),
+    ]
+  })
+  cbs_v3.register_transform_data("emit_takeover_tags", fn(_ctx, rec) {
+    let code = rec.get("tag_code").bind(@driver.SqlValue::as_text).unwrap_or("")
+    [
+      @computations.TransformRowOutput::entity(
+        Map([("code", @driver.SqlValue::Text("tk_" + code))]),
+      ),
+    ]
+  })
+  let engine_v3 = @migration.MigrationEngine::new(
+    function_versions=Map([
+      ("entity:DerivedTag", "v3"),
+      ("entity:TakeoverTag", "v2"),
+    ]),
+  )
+  let ctrl3 = @runtime.Controller::new(v3, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    ctrl3,
+    callbacks=Some(cbs_v3),
+  )
+  let diff3 = engine_v3.generate_migration_diff(ctrl3)
+  let appr3 = @migration.approve_migration_diff(
+    diff3,
+    exec_test_build_decisions(diff3),
+  )
+  let _ = engine_v3.migrate(
+    ctrl3,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr3)),
+  )
+  assert_eq(ctrl3.find_records("DerivedTag").length(), 2)
+  assert_eq(ctrl3.find_records("TakeoverTag").length(), 2)
+  let cat3 = @migration.introspect_database_catalog(driver)
+  assert_eq(
+    @migration.find_constraint_reconciliation_violations(ctrl3.storage, cat3).length(),
+    0,
+  )
+}
+
+///|
 async test "[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL" {
   let sqlite_drv = @driver.SqliteDriver::open_memory()
   run_e1_suite_on_driver(sqlite_drv, false)
   @driver.DatabaseDriver::close(sqlite_drv)
 
+  let sqlite_drop_nn = @driver.SqliteDriver::open_memory()
+  run_e1_drop_empty_table_with_non_null_on_driver(sqlite_drop_nn)
+  @driver.DatabaseDriver::close(sqlite_drop_nn)
+
+  let sqlite_ident = @driver.SqliteDriver::open_memory()
+  run_e1_entity_identity_on_conflict_recompute_on_driver(sqlite_ident)
+  @driver.DatabaseDriver::close(sqlite_ident)
+
   @driver.with_isolated_pg_db("mig_c2_e1", async fn(pg_drv) {
     run_e1_suite_on_driver(pg_drv, true)
+  })
+  @driver.with_isolated_pg_db("mig_c2_e1_dropnn", async fn(pg_drv) {
+    run_e1_drop_empty_table_with_non_null_on_driver(pg_drv)
+  })
+  @driver.with_isolated_pg_db("mig_c2_e1_ident", async fn(pg_drv) {
+    run_e1_entity_identity_on_conflict_recompute_on_driver(pg_drv)
   })
 
   // Also verify same-migration relax + recompute + post-recompute rebuild & rollback atomicity on real PostgreSQL!
@@ -3029,6 +3366,458 @@ async fn run_e2_async_invalidation_on_driver(
 }
 
 ///|
+/// Regression for DEF-C5-03: recomputing a computation whose handle_id contains SQL LIKE
+/// wildcard characters (`_`, `%`) MUST NOT delete persisted `_RealDictionary_` internal
+/// incremental caches belonging to unrelated unchanged computations (e.g. `Bucket.avg_1`
+/// vs `Bucket.avgX1`), and post-migration incremental updates on the unrelated computation
+/// MUST match fresh-install ground truth.
+async fn run_e2_like_wildcard_cache_isolation_on_driver(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let clock = @runtime.ManualClock::new(initial_ms=1700000500000L)
+  let make_schema = fn(min_v1 : Double) -> @core.Schema raise @core.SchemaError {
+    let bucket = @core.Entity::new("Bucket", properties=[
+      @core.Property::string("name", nullable=false),
+      @core.Property::float(
+        "avg_1",
+        computation=Some(
+          @core.ComputationSpec::Average({
+            record_name: "Sample",
+            property_name: Some("samples"),
+            value_field: "val",
+            match_exp: Some(
+              @core.BoolExp::atom("val", @core.MatchOp::Gte(Json::number(min_v1))),
+            ),
+            attribute_query: [],
+            callback_name: None,
+          }),
+        ),
+      ),
+      @core.Property::float(
+        "avgX1",
+        computation=Some(
+          @core.ComputationSpec::Average({
+            record_name: "Sample",
+            property_name: Some("samples"),
+            value_field: "val",
+            match_exp: None,
+            attribute_query: [],
+            callback_name: None,
+          }),
+        ),
+      ),
+    ])
+    let sample = @core.Entity::new("Sample", properties=[
+      @core.Property::float("val", nullable=false),
+    ])
+    let rel = @core.Relation::new(
+      name=Some("BucketSample"),
+      source="Bucket",
+      source_property="samples",
+      target="Sample",
+      target_property="bucket",
+      cardinality=@core.Cardinality::OneToMany,
+    )
+    @core.Schema::new(entities=[bucket, sample], relations=[rel])
+  }
+
+  let engine = @migration.MigrationEngine::new()
+  let ctrl1 = @runtime.Controller::new(make_schema(0.0), driver, clock~)
+  @computations.register_builtin_computations_on_controller(ctrl1)
+  let _ = engine.setup(ctrl1, options=@migration.SetupMigrationOptions::install())
+
+  let b = ctrl1.create_fact(
+    "Bucket",
+    Map([("name", @driver.SqlValue::Text("b1"))]),
+  )
+  let bid = b.id().unwrap()
+  let _ = ctrl1.create_fact(
+    "Sample",
+    Map([
+      ("val", @driver.SqlValue::Float(10.0)),
+      ("bucket", @driver.SqlValue::Text(bid)),
+    ]),
+  )
+  let _ = ctrl1.create_fact(
+    "Sample",
+    Map([
+      ("val", @driver.SqlValue::Float(30.0)),
+      ("bucket", @driver.SqlValue::Text(bid)),
+    ]),
+  )
+
+  let unrelated_cache_key = "__axiom_avg__:Bucket.avgX1:" + bid
+  assert_true(ctrl1.get_global_value(unrelated_cache_key) is Some(_))
+
+  // Migrate: change ONLY Bucket.avg_1's filter threshold (0.0 -> 20.0); Bucket.avgX1 is UNCHANGED!
+  let ctrl2 = @runtime.Controller::new(make_schema(20.0), driver, clock~)
+  @computations.register_builtin_computations_on_controller(ctrl2)
+  let diff = engine.generate_migration_diff(ctrl2)
+  let appr = @migration.approve_migration_diff(
+    diff,
+    exec_test_build_decisions(diff),
+  )
+  let _ = engine.migrate(
+    ctrl2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr)),
+  )
+
+  // Unrelated computation Bucket.avgX1's persisted incremental cache MUST still exist!
+  assert_true(ctrl2.get_global_value(unrelated_cache_key) is Some(_))
+  let b_after = ctrl2
+    .find_one("Bucket", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid)))
+    .unwrap()
+  assert_eq(b_after.get("avg_1"), Some(@driver.SqlValue::Float(30.0)))
+  assert_eq(b_after.get("avgX1"), Some(@driver.SqlValue::Float(20.0)))
+
+  // Post-migration incremental write must update Bucket.avgX1 accurately via its preserved cache
+  let _ = ctrl2.create_fact(
+    "Sample",
+    Map([
+      ("val", @driver.SqlValue::Float(50.0)),
+      ("bucket", @driver.SqlValue::Text(bid)),
+    ]),
+  )
+  let b_inc = ctrl2
+    .find_one("Bucket", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid)))
+    .unwrap()
+  assert_eq(b_inc.get("avg_1"), Some(@driver.SqlValue::Float(40.0)))
+  assert_eq(b_inc.get("avgX1"), Some(@driver.SqlValue::Float(30.0)))
+}
+
+///|
+/// Regression for DEF-C5-04:
+/// (a) v1 -> v2 adding a brand-new async computation creates its `_AsyncTask_*` table & indexes
+///     idempotently so post-migration writes enqueue and deliver tasks immediately;
+/// (b) v1 async -> v2 renamed `task_record_name` creates the new task table AND invalidates old tasks;
+/// (c) v1 async -> v2 sync invalidates old unapplied (`pending`/`success`) tasks inside tx & reports count;
+/// (d) v1 async -> v2 removed (empty rebuild_plan!) still invalidates old unapplied tasks inside tx.
+async fn run_e2_async_lifecycle_transitions_on_driver(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let clock = @runtime.ManualClock::new(initial_ms=1700000600000L)
+  let engine = @migration.MigrationEngine::new()
+
+  let make_ae_for_prop = fn(
+    prop : String,
+    task_table : String,
+  ) -> @async_computations.AsyncComputationEngine raise @async_computations.AsyncError {
+    let ae = @async_computations.AsyncComputationEngine::new()
+    ae.register(
+      @async_computations.AsyncComputationDef::new(
+        "Note." + prop,
+        @runtime.ComputationTarget::Property(entity="Note", property=prop),
+        data_dep_sources=["Note", "Note.body"],
+        config=@core.AsyncConfig::new(task_record_name=task_table),
+        compute=async fn(ctx, host_id) {
+          let hid = host_id.unwrap_or("")
+          let rec = ctx.find_one(
+            "Note",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+          )
+          let body = match rec {
+            Some(r) =>
+              r.get("body").bind(@driver.SqlValue::as_text).unwrap_or("")
+            None => ""
+          }
+          @async_computations.AsyncComputeOutcome::Async(
+            args=Json::string(body),
+            freshness_key=None,
+          )
+        },
+        async_return=fn(_rctx, result_opt, _args) {
+          match result_opt {
+            Some(String(s)) =>
+              @async_computations.AsyncReturnApplyResult::Value(
+                @driver.SqlValue::Text(s),
+              )
+            _ => @async_computations.AsyncReturnApplyResult::NoOp
+          }
+        },
+      ),
+    )
+    ae
+  }
+
+  // Step A: Install v1 with plain fact Note (no async computation yet)
+  let s_v1 = @core.Schema::new(entities=[
+    @core.Entity::new("Note", properties=[
+      @core.Property::string("body", nullable=false),
+    ]),
+  ])
+  let ctrl1 = @runtime.Controller::new(s_v1, driver, clock~)
+  let _ = engine.setup(ctrl1, options=@migration.SetupMigrationOptions::install())
+  let n1 = ctrl1.create_fact(
+    "Note",
+    Map([("body", @driver.SqlValue::Text("first"))]),
+  )
+  let n1_id = n1.id().unwrap()
+
+  // Step B (DEF-C5-04a): v1 -> v2 ADDS brand-new async property Note.ai_tag (_AsyncTask_Note_ai_tag_v2)
+  let s_v2 = @core.Schema::new(entities=[
+    @core.Entity::new("Note", properties=[
+      @core.Property::string("body", nullable=false),
+      @core.Property::string(
+        "ai_tag",
+        computation=Some(
+          @core.ComputationSpec::Custom({
+            name: "note_ai_tag",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "notes",
+                @core.DataDepKind::RecordDep(
+                  record_name="Note",
+                  attribute_query=["body"],
+                  match_exp=None,
+                ),
+              ),
+            ],
+            event_deps: [],
+            attribute_query: ["body"],
+            use_last_value: false,
+            async_config: Some(
+              @core.AsyncConfig::new(
+                task_record_name="_AsyncTask_Note_ai_tag_v2",
+              ),
+            ),
+            config: Some(Json::string("v2")),
+          }),
+        ),
+      ),
+    ]),
+  ])
+  let ctrl2 = @runtime.Controller::new(s_v2, driver, clock~)
+  let ae2 = make_ae_for_prop("ai_tag", "_AsyncTask_Note_ai_tag_v2")
+  ae2.attach(ctrl2)
+  let diff2 = engine.generate_migration_diff(ctrl2)
+  let appr2 = @migration.approve_migration_diff(
+    diff2,
+    exec_test_build_decisions(diff2, async_handler_ref="fill_ai_tag"),
+  )
+  let ah2 : Map[
+    String,
+    async (@migration.MigrationHandlerContext) -> @driver.SqlValue? raise @migration.MigrationError,
+  ] = Map([
+    (
+      "fill_ai_tag",
+      fn(hctx) {
+        let body = match hctx.record {
+          Some(r) => r.get("body").bind(@driver.SqlValue::as_text).unwrap_or("")
+          None => ""
+        }
+        Some(@driver.SqlValue::Text("mig_" + body))
+      },
+    ),
+  ])
+  let _ = engine.migrate(
+    ctrl2,
+    options=@migration.MigrationOptions::new(
+      approved_diff=Some(appr2),
+      handlers=@migration.MigrationHandlers::new(async_completion=ah2),
+    ),
+  )
+  // Verify migrated existing row
+  assert_eq(
+    ctrl2
+      .find_one("Note", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n1_id)))
+      .unwrap()
+      .get("ai_tag"),
+    Some(@driver.SqlValue::Text("mig_first")),
+  )
+  // Post-migration write MUST succeed immediately against the newly created _AsyncTask_Note_ai_tag_v2 table!
+  let n2 = ctrl2.create_fact(
+    "Note",
+    Map([("body", @driver.SqlValue::Text("second"))]),
+  )
+  let n2_id = n2.id().unwrap()
+  let tasks_v2 = ae2.list_tasks(driver, "Note.ai_tag")
+  assert_eq(tasks_v2.length(), 1)
+  let t_v2_id = tasks_v2[0].id
+  let _ = ae2.complete_task_as_worker(
+    driver,
+    "Note.ai_tag",
+    t_v2_id,
+    Json::string("worker_second"),
+  )
+  // Leave t_v2_id in status='success' (unapplied) so Step C can verify rename invalidation!
+
+  // Step C (DEF-C5-04a+b): v2 -> v3 RENAMES task_record_name to _AsyncTask_Note_ai_tag_v3
+  let s_v3 = @core.Schema::new(entities=[
+    @core.Entity::new("Note", properties=[
+      @core.Property::string("body", nullable=false),
+      @core.Property::string(
+        "ai_tag",
+        computation=Some(
+          @core.ComputationSpec::Custom({
+            name: "note_ai_tag",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "notes",
+                @core.DataDepKind::RecordDep(
+                  record_name="Note",
+                  attribute_query=["body"],
+                  match_exp=None,
+                ),
+              ),
+            ],
+            event_deps: [],
+            attribute_query: ["body"],
+            use_last_value: false,
+            async_config: Some(
+              @core.AsyncConfig::new(
+                task_record_name="_AsyncTask_Note_ai_tag_v3",
+              ),
+            ),
+            config: Some(Json::string("v3")),
+          }),
+        ),
+      ),
+    ]),
+  ])
+  let ctrl3 = @runtime.Controller::new(s_v3, driver, clock~)
+  let ae3 = make_ae_for_prop("ai_tag", "_AsyncTask_Note_ai_tag_v3")
+  ae3.attach(ctrl3)
+  let diff3 = engine.generate_migration_diff(ctrl3)
+  let appr3 = @migration.approve_migration_diff(
+    diff3,
+    exec_test_build_decisions(diff3, async_handler_ref="fill_ai_tag"),
+  )
+  let plan3 = engine.migrate(
+    ctrl3,
+    options=@migration.MigrationOptions::new(
+      approved_diff=Some(appr3),
+      handlers=@migration.MigrationHandlers::new(async_completion=ah2),
+    ),
+  )
+  // Old table's unapplied 'success' task MUST be physically invalidated!
+  assert_eq(plan3.invalidated_async_task_count, 1L)
+  assert_eq(ae2.list_tasks(driver, "Note.ai_tag").length(), 0)
+  // New v3 task table MUST be usable immediately!
+  let n3 = ctrl3.create_fact(
+    "Note",
+    Map([("body", @driver.SqlValue::Text("third"))]),
+  )
+  let n3_id = n3.id().unwrap()
+  let tasks_v3 = ae3.list_tasks(driver, "Note.ai_tag")
+  assert_eq(tasks_v3.length(), 1)
+  let t_v3_id = tasks_v3[0].id
+
+  // Step D (DEF-C5-04b): v3 async -> v4 SYNCHRONOUS Transform MUST invalidate pending task in _AsyncTask_Note_ai_tag_v3!
+  let s_v4 = @core.Schema::new(entities=[
+    @core.Entity::new("Note", properties=[
+      @core.Property::string("body", nullable=false),
+      @core.Property::string(
+        "ai_tag",
+        computation=Some(
+          @core.ComputationSpec::Transform({
+            track: @core.TransformTrack::DataTrack(
+              record_name="Note",
+              attribute_query=[],
+            ),
+            callback_name: "sync_ai_tag",
+            async_config: None,
+          }),
+        ),
+      ),
+    ]),
+  ])
+  let cbs_v4 = @computations.ComputationCallbacks::new()
+  cbs_v4.register_transform_property("sync_ai_tag", fn(_ctx, host_opt) {
+    match host_opt {
+      Some(r) => {
+        let body = r.get("body").bind(@driver.SqlValue::as_text).unwrap_or("")
+        Some(@driver.SqlValue::Text("sync_" + body))
+      }
+      None => None
+    }
+  })
+  let ctrl4 = @runtime.Controller::new(s_v4, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    ctrl4,
+    callbacks=Some(cbs_v4),
+  )
+  let diff4 = engine.generate_migration_diff(ctrl4)
+  let appr4 = @migration.approve_migration_diff(
+    diff4,
+    exec_test_build_decisions(diff4),
+  )
+  let plan4 = engine.migrate(
+    ctrl4,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr4)),
+  )
+  assert_eq(plan4.invalidated_async_task_count, 1L)
+  assert_eq(ae3.list_tasks(driver, "Note.ai_tag").length(), 0)
+  // Old worker attempting late completion on t_v3_id MUST affect 0 rows!
+  assert_eq(
+    ae3.complete_task_as_worker(
+      driver,
+      "Note.ai_tag",
+      t_v3_id,
+      Json::string("stale_v3"),
+    ),
+    0L,
+  )
+  assert_eq(
+    ctrl4
+      .find_one("Note", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n2_id)))
+      .unwrap()
+      .get("ai_tag"),
+    Some(@driver.SqlValue::Text("sync_second")),
+  )
+  assert_eq(
+    ctrl4
+      .find_one("Note", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n3_id)))
+      .unwrap()
+      .get("ai_tag"),
+    Some(@driver.SqlValue::Text("sync_third")),
+  )
+
+  // Step E (DEF-C5-04b empty rebuild_plan): v4 -> v5 re-adds async Note.ai_tag, creates a pending task,
+  // then v5 -> v6 REMOVES the async computation (turning Note.ai_tag back into plain fact / removing computation so rebuild_plan is empty!)
+  let s_v5 = s_v3
+  let ctrl5 = @runtime.Controller::new(s_v5, driver, clock~)
+  let ae5 = make_ae_for_prop("ai_tag", "_AsyncTask_Note_ai_tag_v3")
+  ae5.attach(ctrl5)
+  let diff5 = engine.generate_migration_diff(ctrl5)
+  let appr5 = @migration.approve_migration_diff(
+    diff5,
+    exec_test_build_decisions(diff5, async_handler_ref="fill_ai_tag"),
+  )
+  let _ = engine.migrate(
+    ctrl5,
+    options=@migration.MigrationOptions::new(
+      approved_diff=Some(appr5),
+      handlers=@migration.MigrationHandlers::new(async_completion=ah2),
+    ),
+  )
+  let _ = ctrl5.create_fact(
+    "Note",
+    Map([("body", @driver.SqlValue::Text("fourth"))]),
+  )
+  assert_eq(ae5.list_tasks(driver, "Note.ai_tag").length(), 1)
+
+  let s_v6 = @core.Schema::new(entities=[
+    @core.Entity::new("Note", properties=[
+      @core.Property::string("body", nullable=false),
+      @core.Property::string("ai_tag"),
+    ]),
+  ])
+  let ctrl6 = @runtime.Controller::new(s_v6, driver, clock~)
+  let diff6 = engine.generate_migration_diff(ctrl6)
+  let appr6 = @migration.approve_migration_diff(
+    diff6,
+    exec_test_build_decisions(diff6),
+  )
+  let plan6 = engine.migrate(
+    ctrl6,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr6)),
+  )
+  assert_eq(plan6.rebuild_plan.length(), 0)
+  assert_eq(plan6.invalidated_async_task_count, 1L)
+  assert_eq(ae5.list_tasks(driver, "Note.ai_tag").length(), 0)
+}
+
+///|
 async test "[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL" {
   // 1. SQLite
   let sq1 = @driver.SqliteDriver::open_memory()
@@ -3047,6 +3836,14 @@ async test "[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation
   run_e2_async_invalidation_on_driver(sq4)
   @driver.DatabaseDriver::close(sq4)
 
+  let sq5 = @driver.SqliteDriver::open_memory()
+  run_e2_like_wildcard_cache_isolation_on_driver(sq5)
+  @driver.DatabaseDriver::close(sq5)
+
+  let sq6 = @driver.SqliteDriver::open_memory()
+  run_e2_async_lifecycle_transitions_on_driver(sq6)
+  @driver.DatabaseDriver::close(sq6)
+
   // 2. Real PostgreSQL (isolated databases on 127.0.0.1:55439)
   @driver.with_isolated_pg_db("mig_c2_e2a", async fn(pg_drv) {
     run_e2_backfill_and_filtered_on_driver(pg_drv)
@@ -3059,5 +3856,11 @@ async test "[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation
   })
   @driver.with_isolated_pg_db("mig_c2_e2d", async fn(pg_drv) {
     run_e2_async_invalidation_on_driver(pg_drv)
+  })
+  @driver.with_isolated_pg_db("mig_c2_e2e", async fn(pg_drv) {
+    run_e2_like_wildcard_cache_isolation_on_driver(pg_drv)
+  })
+  @driver.with_isolated_pg_db("mig_c2_e2f", async fn(pg_drv) {
+    run_e2_async_lifecycle_transitions_on_driver(pg_drv)
   })
 }

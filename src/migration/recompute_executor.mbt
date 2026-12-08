@@ -1034,27 +1034,45 @@ fn computation_target_from_manifest(
 }
 
 ///|
-/// Physically invalidates unapplied (`pending`/`success`) async tasks directly inside the
-/// active migration transaction `tx` using `@async_computations.resolve_task_table_name`
-/// and live catalog existence (never opening a nested transaction — `N-01`, `D-06`).
-async fn invalidate_async_tasks_for_target_in_tx(
-  schema : @core.Schema,
-  tx : &@driver.TransactionConn,
-  target : @runtime.ComputationTarget,
-  catalog : DatabaseCatalog,
-) -> Int64 raise MigrationError {
-  let ac = match find_schema_computation_spec(schema, target) {
-    Some(spec) =>
-      match spec.async_config() {
-        Some(cfg) => cfg
-        None => return 0L
-      }
-    None => return 0L
+/// Extracts the resolved physical async task table name from a `ComputationManifest`'s
+/// canonical `spec_json` (`spec_json.args.async_config.task_table_name`), if present.
+fn extract_manifest_async_task_table(c : ComputationManifest) -> String? {
+  if !c.is_async {
+    return None
   }
-  let task_table = @async_computations.resolve_task_table_name(target, ac)
-  if !catalog.tables.contains(task_table) {
+  match c.spec_json {
+    Object(spec_obj) =>
+      match spec_obj.get("args") {
+        Some(Object(args_obj)) =>
+          match args_obj.get("async_config") {
+            Some(Object(ac_obj)) =>
+              match ac_obj.get("task_table_name") {
+                Some(String(tbl)) if tbl.length() > 0 => Some(tbl)
+                _ => None
+              }
+            _ => None
+          }
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+/// Physically invalidates unapplied (`pending`/`success`) rows in `task_table` directly inside
+/// the active migration transaction `tx` (never opening a nested transaction — `N-01`, `D-06`),
+/// deduplicated per table via `invalidated_tables`.
+async fn invalidate_async_task_table_by_name_in_tx(
+  tx : &@driver.TransactionConn,
+  task_table : String,
+  catalog : DatabaseCatalog,
+  invalidated_tables : Map[String, Bool],
+) -> Int64 raise MigrationError {
+  if invalidated_tables.contains(task_table) ||
+    !catalog.tables.contains(task_table) {
     return 0L
   }
+  invalidated_tables.set(task_table, true)
   let d = tx.dialect()
   let sql = "DELETE FROM " +
     d.quote_identifier(task_table) +
@@ -1065,6 +1083,88 @@ async fn invalidate_async_tasks_for_target_in_tx(
     err => raise MigrationError::Driver(err)
   }
   res.rows_affected
+}
+
+///|
+/// Physically invalidates unapplied (`pending`/`success`) async tasks directly inside the
+/// active migration transaction `tx` using `@async_computations.resolve_task_table_name`
+/// and live catalog existence (never opening a nested transaction — `N-01`, `D-06`).
+async fn invalidate_async_tasks_for_target_in_tx(
+  schema : @core.Schema,
+  tx : &@driver.TransactionConn,
+  target : @runtime.ComputationTarget,
+  catalog : DatabaseCatalog,
+  invalidated_tables : Map[String, Bool],
+) -> Int64 raise MigrationError {
+  let ac = match find_schema_computation_spec(schema, target) {
+    Some(spec) =>
+      match spec.async_config() {
+        Some(cfg) => cfg
+        None => return 0L
+      }
+    None => return 0L
+  }
+  let task_table = @async_computations.resolve_task_table_name(target, ac)
+  invalidate_async_task_table_by_name_in_tx(
+    tx, task_table, catalog, invalidated_tables,
+  )
+}
+
+///|
+/// Invalidates old unapplied (`pending`/`success`) tasks for every v1 async computation that
+/// was removed, switched to synchronous, or moved to a different `task_record_name` in v2
+/// (`DEF-C5-04`). Runs even when `rebuild_plan` is empty (e.g., async computation removal).
+async fn invalidate_retired_async_task_tables_in_tx(
+  tx : &@driver.TransactionConn,
+  previous_manifest : MigrationManifest,
+  next_manifest : MigrationManifest,
+  catalog : DatabaseCatalog,
+  invalidated_tables : Map[String, Bool],
+) -> Int64 raise MigrationError {
+  let next_by_ctx : Map[String, ComputationManifest] = Map([])
+  for c in next_manifest.computations {
+    next_by_ctx.set(c.data_context, c)
+  }
+  let mut total : Int64 = 0L
+  for prev_c in previous_manifest.computations {
+    if !prev_c.is_async {
+      continue
+    }
+    let old_tbl = match extract_manifest_async_task_table(prev_c) {
+      Some(t) => t
+      None => continue
+    }
+    let should_invalidate = match next_by_ctx.get(prev_c.data_context) {
+      None => true
+      Some(next_c) =>
+        if !next_c.is_async {
+          true
+        } else {
+          extract_manifest_async_task_table(next_c) != Some(old_tbl)
+        }
+    }
+    if should_invalidate {
+      total = total +
+        invalidate_async_task_table_by_name_in_tx(
+          tx, old_tbl, catalog, invalidated_tables,
+        )
+    }
+  }
+  total
+}
+
+///|
+/// Escapes SQL `LIKE` wildcard characters (`\`, `%`, `_`) using `\` as the ESCAPE character
+/// so prefix cleanup in `_RealDictionary_` never matches unrelated computation IDs (`DEF-C5-03`).
+fn escape_sql_like_literal(raw : String) -> String {
+  let buf = StringBuilder()
+  for c in raw.to_array() {
+    if c == '\\' || c == '%' || c == '_' {
+      buf.write_char('\\')
+    }
+    buf.write_char(c)
+  }
+  buf.to_string()
 }
 
 ///|
@@ -1080,22 +1180,24 @@ async fn clear_computation_internal_cache_in_tx(
   let qdict = d.quote_identifier(@storage.real_dictionary_table_name)
   let qkey = d.quote_identifier("key")
   let prefixes : Array[String] = [
-    "__axiom_agg_item__:" + handle_id + ":%",
-    "__axiom_sum__:" + handle_id + ":%",
-    "__axiom_avg__:" + handle_id + ":%",
-    "__axiom_rt__:" + handle_id + ":%",
+    "__axiom_agg_item__:" + handle_id + ":",
+    "__axiom_sum__:" + handle_id + ":",
+    "__axiom_avg__:" + handle_id + ":",
+    "__axiom_rt__:" + handle_id + ":",
   ]
   if clear_transform_state {
-    prefixes.push("__axiom_tf__:" + handle_id + ":%")
+    prefixes.push("__axiom_tf__:" + handle_id + ":")
   }
-  for pat in prefixes {
+  for pfx in prefixes {
+    let escaped_pat = escape_sql_like_literal(pfx) + "%"
     let sql = "DELETE FROM " +
       qdict +
       " WHERE " +
       qkey +
       " LIKE " +
-      d.placeholder(1)
-    let _ = tx.execute(sql, [@driver.SqlValue::Text(pat)]) catch {
+      d.placeholder(1) +
+      " ESCAPE '\\'"
+    let _ = tx.execute(sql, [@driver.SqlValue::Text(escaped_pat)]) catch {
       err => raise MigrationError::Driver(err)
     }
   }
@@ -1345,7 +1447,13 @@ pub async fn run_migration_recomputations_in_tx(
   initial_events : Array[@storage.RecordMutationEvent],
 ) -> RecomputeExecutionOutcome raise MigrationError {
   let emitted : Array[@storage.RecordMutationEvent] = initial_events.copy()
-  let mut invalidated_async_tasks : Int64 = 0L
+  let catalog_in_tx = introspect_database_catalog_in_tx(tx)
+  let invalidated_tables : Map[String, Bool] = Map([])
+  // Always invalidate old unapplied tasks for v1 async computations that were removed,
+  // switched to synchronous, or moved to a new task_record_name — even when rebuild_plan is empty.
+  let mut invalidated_async_tasks : Int64 = invalidate_retired_async_task_tables_in_tx(
+    tx, previous_manifest, next_manifest, catalog_in_tx, invalidated_tables,
+  )
 
   if rebuild_plan.length() == 0 {
     return {
@@ -1410,7 +1518,85 @@ pub async fn run_migration_recomputations_in_tx(
     }
   })
 
-  let catalog_in_tx = introspect_database_catalog_in_tx(tx)
+  // Ensure EntityIdentity unique indexes exist before recomputation so ON CONFLICT works
+  // when Transform/computed writes insert into entities whose Entity.identity was added or
+  // changed in this migration (DEF-C5-02). Defer:
+  // - entities undergoing Entity takeover (whose legacy fact rows must be wiped first);
+  // - sync DataBased Entity computations in sorted_plan whose Entity.identity was added or
+  //   modified (stale derived rows from the old identity epoch may violate the new unique
+  //   index until discarded right before compute_full);
+  // - entities whose identity column is itself being rebuilt by a Property computation.
+  let prev_entity_identity_by_name : Map[String, Json?] = Map([])
+  for pe in previous_manifest.entities {
+    prev_entity_identity_by_name.set(pe.name, pe.identity_json)
+  }
+  let identity_changed_entities : Map[String, Bool] = Map([])
+  for ne in next_manifest.entities {
+    if ne.identity_json is Some(_) {
+      let prev_id = prev_entity_identity_by_name.get(ne.name).unwrap_or(None)
+      if prev_id != ne.identity_json {
+        identity_changed_entities.set(
+          controller.storage.table_map.resolve_base_entity_name(ne.name),
+          true,
+        )
+      }
+    }
+  }
+  let deferred_identity_entities : Map[String, Bool] = Map([])
+  let reset_for_identity_change : Map[String, Bool] = Map([])
+  takeover_by_ctx.each(fn(dc, tt) {
+    if tt == TakeoverTargetType::Entity {
+      let ename = if dc.has_prefix("entity:") { dc[7:].to_owned() } else { dc }
+      deferred_identity_entities.set(
+        controller.storage.table_map.resolve_base_entity_name(ename),
+        true,
+      )
+    }
+  })
+  for item in sorted_plan {
+    if !item.rebuild_output {
+      continue
+    }
+    match comp_by_id.get(item.computation_id) {
+      Some(cm) if cm.target_kind == "entity" &&
+        !cm.is_async &&
+        !cm.is_event_based &&
+        cm.computation_type != "ScopedSequence" => {
+        let base_e = controller.storage.table_map.resolve_base_entity_name(
+          cm.target_record,
+        )
+        if identity_changed_entities.contains(base_e) {
+          deferred_identity_entities.set(base_e, true)
+          reset_for_identity_change.set(item.data_context, true)
+        }
+      }
+      Some(cm) if cm.target_kind == "property" =>
+        match cm.target_property {
+          Some(prop_name) => {
+            let base_e = controller.storage.table_map.resolve_base_entity_name(
+              cm.target_record,
+            )
+            match controller.storage.table_map.get_entity(base_e) {
+              Some(em) =>
+                match em.identity {
+                  Some(ident) if ident.properties.contains(prop_name) =>
+                    deferred_identity_entities.set(base_e, true)
+                  _ => ()
+                }
+              None => ()
+            }
+          }
+          None => ()
+        }
+      _ => ()
+    }
+  }
+  ensure_entity_identity_indexes_in_tx(
+    controller.storage,
+    tx,
+    skip_entities=deferred_identity_entities,
+  )
+
   let comp_ctx : @runtime.ComputationContext = {
     storage: controller.storage,
     tx,
@@ -1451,6 +1637,7 @@ pub async fn run_migration_recomputations_in_tx(
         tx,
         target,
         catalog_in_tx,
+        invalidated_tables,
       )
       invalidated_async_tasks = invalidated_async_tasks + deleted_tasks
       let handler_ref = match async_handler_by_ctx.get(item.data_context) {
@@ -1679,12 +1866,16 @@ pub async fn run_migration_recomputations_in_tx(
         )
     }
     let takeover_opt = takeover_by_ctx.get(item.data_context)
+    let is_entity_identity_reset = reset_for_identity_change.contains(
+      item.data_context,
+    )
     let comp_type_replaced = match prev_comp_by_ctx.get(item.data_context) {
       Some(prev_c) => prev_c.computation_type != comp_manifest.computation_type
       None => false
     }
     let clear_tf = takeover_opt == Some(TakeoverTargetType::Entity) ||
       takeover_opt == Some(TakeoverTargetType::Relation) ||
+      is_entity_identity_reset ||
       (comp_type_replaced && comp_manifest.computation_type != "Transform")
     clear_computation_internal_cache_in_tx(
       tx,
@@ -1692,48 +1883,55 @@ pub async fn run_migration_recomputations_in_tx(
       clear_transform_state=clear_tf,
     )
 
-    // Entity/Relation takeover: discard all pre-existing fact rows/links before rebuilding
-    match takeover_opt {
-      Some(TakeoverTargetType::Entity) =>
-        match target {
-          @runtime.ComputationTarget::Entity(ename) => {
-            let _ = controller.storage.delete_in_tx(
-              tx,
-              ename,
-              @storage.MatchExp::All,
-              emitted,
-            ) catch {
-              err => raise MigrationError::Storage(err)
-            }
+    // Entity/Relation takeover (or Entity recomputation whose Entity.identity changed):
+    // discard pre-existing rows before creating the new EntityIdentity unique index and rebuilding.
+    if takeover_opt == Some(TakeoverTargetType::Entity) ||
+      is_entity_identity_reset {
+      match target {
+        @runtime.ComputationTarget::Entity(ename) => {
+          let _ = controller.storage.delete_in_tx(
+            tx,
+            ename,
+            @storage.MatchExp::All,
+            emitted,
+          ) catch {
+            err => raise MigrationError::Storage(err)
           }
-          _ => ()
+          // Now that stale/legacy rows have been discarded, ensure any newly added or
+          // changed Entity.identity unique index exists before compute_full inserts rows.
+          ensure_entity_identity_index_for_entity_in_tx(
+            controller.storage,
+            tx,
+            ename,
+          )
         }
-      Some(TakeoverTargetType::Relation) =>
-        match target {
-          @runtime.ComputationTarget::Relation(rname) => {
-            let old_links = controller.storage.find_relations_in_tx(tx, rname) catch {
-              err => raise MigrationError::Storage(err)
-            }
-            for link in old_links {
-              match
-                (
-                  link.get("source_id").bind(@driver.SqlValue::as_text),
-                  link.get("target_id").bind(@driver.SqlValue::as_text),
-                ) {
-                (Some(sid), Some(tid)) => {
-                  let _ = controller.storage.delete_relation_in_tx(
-                    tx, rname, sid, tid, emitted,
-                  ) catch {
-                    err => raise MigrationError::Storage(err)
-                  }
+        _ => ()
+      }
+    } else if takeover_opt == Some(TakeoverTargetType::Relation) {
+      match target {
+        @runtime.ComputationTarget::Relation(rname) => {
+          let old_links = controller.storage.find_relations_in_tx(tx, rname) catch {
+            err => raise MigrationError::Storage(err)
+          }
+          for link in old_links {
+            match
+              (
+                link.get("source_id").bind(@driver.SqlValue::as_text),
+                link.get("target_id").bind(@driver.SqlValue::as_text),
+              ) {
+              (Some(sid), Some(tid)) => {
+                let _ = controller.storage.delete_relation_in_tx(
+                  tx, rname, sid, tid, emitted,
+                ) catch {
+                  err => raise MigrationError::Storage(err)
                 }
-                _ => ()
               }
+              _ => ()
             }
           }
-          _ => ()
         }
-      _ => ()
+        _ => ()
+      }
     }
 
     match target {
