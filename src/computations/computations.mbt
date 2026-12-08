@@ -63,19 +63,16 @@ fn build_handle_with_table_map(
         CustomHandle::from_table_map(
           id, target, cc, table_map, trace, callbacks,
         ) : &@runtime.ComputationHandle)
-    @core.ComputationSpec::ScopedSequence(_) =>
-      raise @runtime.RuntimeError::Unsupported(
-        "computation operator 'ScopedSequence' scheduled for M-02 Step 2.2 (id=" +
-        id +
-        ")",
-      )
+    @core.ComputationSpec::ScopedSequence(sq) =>
+      (
+        ScopedSequenceHandle::from_table_map(id, target, sq, table_map, trace) :
+        &@runtime.ComputationHandle)
   }
 }
 
 ///|
-/// Constructs a built-in `&@runtime.ComputationHandle` from a declarative `ComputationSpec`.
-/// Built-in operators covered through M-02 Step 2.1 resolve directly; `ScopedSequence`
-/// (scheduled for M-02 Step 2.2) returns a typed `RuntimeError::Unsupported`.
+/// Constructs a built-in `&@runtime.ComputationHandle` from a declarative `ComputationSpec`
+/// across all 12 synchronous built-in operators.
 pub fn build_computation_handle(
   id : String,
   target : @runtime.ComputationTarget,
@@ -117,6 +114,7 @@ pub fn register_builtin_computations(
   registry.register_factory("StateMachine", factory)
   registry.register_factory("Transform", factory)
   registry.register_factory("RealTime", factory)
+  registry.register_factory("ScopedSequence", factory)
   registry.register_factory("RealDictionary", factory)
   registry.register_factory("Custom", factory)
 }
@@ -161,6 +159,7 @@ pub fn register_builtin_computations_on_controller(
   controller.register_computation_factory("StateMachine", factory)
   controller.register_computation_factory("Transform", factory)
   controller.register_computation_factory("RealTime", factory)
+  controller.register_computation_factory("ScopedSequence", factory)
   controller.register_computation_factory("RealDictionary", factory)
   controller.register_computation_factory("Custom", factory)
 }

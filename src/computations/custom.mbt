@@ -213,10 +213,25 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn resolve_target_ids(
 ) {
   match self.target_scope {
     @runtime.ComputationTarget::Property(entity~, ..) => {
-      if self.is_event_track &&
-        !event_matches_any_dep(self.spec.event_deps, event) {
-        self.trace.record_skip()
-        return []
+      if self.is_event_track {
+        if !event_matches_any_dep(self.spec.event_deps, event) {
+          self.trace.record_skip()
+          return []
+        }
+        let h = self.require_handlers()
+        if h.apply_event is None {
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=self.handle_id,
+            message="Custom EventBased computation '" +
+              self.spec.name +
+              "' is missing required apply_event handler",
+          )
+        }
+        match h.resolve_target_ids {
+          Some(resolver) => return resolver(ctx, event)
+          None =>
+            return resolve_event_property_default_target_ids(ctx, entity, event)
+        }
       }
       let has_custom_plan = match self.lookup_handlers() {
         Some(h) => {
@@ -228,18 +243,14 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn resolve_target_ids(
         }
         None => false
       }
-      if self.is_event_track {
-        resolve_event_property_default_target_ids(ctx, entity, event)
-      } else {
-        resolve_property_data_dep_target_ids(
-          ctx,
-          self.target_scope,
-          self.spec.data_deps,
-          self.spec.attribute_query,
-          event,
-          fallback_all_on_irrelevant=has_custom_plan,
-        )
-      }
+      resolve_property_data_dep_target_ids(
+        ctx,
+        self.target_scope,
+        self.spec.data_deps,
+        self.spec.attribute_query,
+        event,
+        fallback_all_on_irrelevant=has_custom_plan,
+      )
     }
     _ => []
   }

@@ -48,6 +48,7 @@ pub fn ComputationCallbacks::register_dictionary_incremental(Self, String, async
 pub fn ComputationCallbacks::register_every_predicate(Self, String, (@storage.Record) -> Bool) -> Unit
 pub fn ComputationCallbacks::register_realtime_next(Self, String, async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> Int64? raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_realtime_value(Self, String, async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
+pub fn ComputationCallbacks::register_state_mutation(Self, String, async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_state_target(Self, String, async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_state_value(Self, String, (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_summation_callback(Self, String, (@storage.Record) -> Double) -> Unit
@@ -143,6 +144,13 @@ pub fn ResolvedDataDeps::host_record(Self) -> @storage.Record?
 pub fn ResolvedDataDeps::keys(Self) -> Array[String]
 pub fn ResolvedDataDeps::new(Map[String, ResolvedDataDep], host? : @storage.Record?) -> Self
 
+pub struct ScopedSequenceHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn ScopedSequenceHandle::new(String, @runtime.ComputationTarget, @core.ScopedSequenceSpec, schema? : @core.Schema?, trace? : ExecutionTrace?) -> Self raise @runtime.RuntimeError
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle
+
 pub struct StateMachineHandle {
   trace : ExecutionTrace
   // private fields
@@ -204,6 +212,8 @@ pub type DictionaryPlanFn = (@storage.RecordMutationEvent) -> @runtime.Increment
 pub type RealTimeNextFn = async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> Int64? raise @runtime.RuntimeError
 
 pub type RealTimeValueFn = async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> @driver.SqlValue raise @runtime.RuntimeError
+
+pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
 
 pub type StateTargetFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError
 

@@ -1,0 +1,1031 @@
+///|
+/// Built-in `ScopedSequence` computation handle (`D-05`, `REQ-05`):
+/// - Event-based monotonic sequence allocator mounted on `ComputationTarget::Property`.
+/// - Phase A (`compute_full`): checks `match_exp`, resolves multi-dimensional `scope`
+///   (`ScalarScope` with strict scalar typing & `RefScope` with dotted/relation path
+///   resolution), optionally seeds from `initialize_from` on first encounter of a scope,
+///   and atomically allocates the next monotonic number via `ERStorage`'s transactional
+///   `atomic_compare_and_set_global_in_tx` + `atomic_increment_global_in_tx` primitives
+///   under `__axiom_seq__:<seq_name>:<canonical_scope_json>`.
+/// - Phase B (`resolve_target_ids` + `apply_event`): inspects the original `Create`
+///   event snapshot to enforce `allow_manual_value` (rejecting manual values when false
+///   and validating finite numeric manual values without consuming the sequence counter
+///   when true) while strictly skipping normal empty-value creates so no double allocation
+///   ever occurs.
+pub struct ScopedSequenceHandle {
+  priv handle_id : String
+  priv target_scope : @runtime.ComputationTarget
+  priv host_entity : String
+  priv host_property : String
+  priv spec : @core.ScopedSequenceSpec
+  trace : ExecutionTrace
+}
+
+///|
+fn ScopedSequenceHandle::from_table_map(
+  id : String,
+  target : @runtime.ComputationTarget,
+  spec : @core.ScopedSequenceSpec,
+  _table_map : @storage.EntityToTableMap?,
+  trace : ExecutionTrace,
+) -> ScopedSequenceHandle raise @runtime.RuntimeError {
+  let (host_entity, host_property) = match target {
+    @runtime.ComputationTarget::Property(entity~, property~) =>
+      (entity, property)
+    _ =>
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation=id,
+        message="ScopedSequence '" +
+          spec.name +
+          "' must be mounted on a Property target",
+      )
+  }
+  if spec.name.length() == 0 {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=id,
+      message="ScopedSequence requires a non-empty name",
+    )
+  }
+  if spec.scope.length() == 0 {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=id,
+      message="ScopedSequence '" + spec.name + "' requires a non-empty scope",
+    )
+  }
+  if spec.step <= 0L {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=id,
+      message="ScopedSequence '" +
+        spec.name +
+        "' step must be strictly positive (> 0)",
+    )
+  }
+  match spec.match_exp {
+    Some(expr) =>
+      for rk in expr.referenced_keys() {
+        if top_level_segment(rk) == host_property {
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=id,
+            message="ScopedSequence.match_exp for " +
+              host_entity +
+              "." +
+              host_property +
+              " cannot reference target sequence property '" +
+              host_property +
+              "'",
+          )
+        }
+      }
+    None => ()
+  }
+  {
+    handle_id: id,
+    target_scope: target,
+    host_entity,
+    host_property,
+    spec,
+    trace,
+  }
+}
+
+///|
+pub fn ScopedSequenceHandle::new(
+  id : String,
+  target : @runtime.ComputationTarget,
+  spec : @core.ScopedSequenceSpec,
+  schema~ : @core.Schema? = None,
+  trace~ : ExecutionTrace? = None,
+) -> ScopedSequenceHandle raise @runtime.RuntimeError {
+  let table_map = match schema {
+    Some(s) => Some(@storage.EntityToTableMap::from_schema(s))
+    None => None
+  }
+  let resolved_trace = match trace {
+    Some(t) => t
+    None => ExecutionTrace::new()
+  }
+  ScopedSequenceHandle::from_table_map(
+    id, target, spec, table_map, resolved_trace,
+  )
+}
+
+///|
+fn canonicalize_json_for_scope(val : Json) -> Json {
+  match val {
+    Object(map) => {
+      let keys : Array[String] = []
+      map.each(fn(k, _v) { keys.push(k) })
+      keys.sort()
+      let sorted : Map[String, Json] = Map([])
+      for k in keys {
+        match map.get(k) {
+          Some(v) => sorted.set(k, canonicalize_json_for_scope(v))
+          None => ()
+        }
+      }
+      Json::object(sorted)
+    }
+    Array(items) => Json::array(items.map(canonicalize_json_for_scope))
+    Number(n, ..) => if n == 0.0 { Json::number(0.0) } else { Json::number(n) }
+    other => other
+  }
+}
+
+///|
+fn hex_nibble(n : Int32) -> Char {
+  match n {
+    0 => '0'
+    1 => '1'
+    2 => '2'
+    3 => '3'
+    4 => '4'
+    5 => '5'
+    6 => '6'
+    7 => '7'
+    8 => '8'
+    9 => '9'
+    10 => 'a'
+    11 => 'b'
+    12 => 'c'
+    13 => 'd'
+    14 => 'e'
+    _ => 'f'
+  }
+}
+
+///|
+fn bytes_to_hex(bs : Bytes) -> String {
+  let buf = StringBuilder()
+  for b in bs {
+    let iv = b.to_int()
+    buf.write_char(hex_nibble((iv >> 4) & 0xf))
+    buf.write_char(hex_nibble(iv & 0xf))
+  }
+  buf.to_string()
+}
+
+///|
+fn extract_ref_scope_value(
+  rec : @storage.Record,
+  path : String,
+) -> @driver.SqlValue? {
+  if path == "source" {
+    match rec.get("source_id") {
+      Some(v) => return Some(v)
+      None => ()
+    }
+  } else if path == "target" {
+    match rec.get("target_id") {
+      Some(v) => return Some(v)
+      None => ()
+    }
+  }
+  match extract_value_from_hydrated_record(rec, path) {
+    Some(v) => return Some(v)
+    None => ()
+  }
+  if !path.has_suffix(".id") {
+    match extract_value_from_hydrated_record(rec, path + ".id") {
+      Some(v) => return Some(v)
+      None => ()
+    }
+  }
+  None
+}
+
+///|
+fn extract_ref_id_checked(
+  handle_id : String,
+  scope_name : String,
+  raw : @driver.SqlValue?,
+) -> String raise @runtime.RuntimeError {
+  match raw {
+    Some(@driver.SqlValue::Text(s)) => {
+      let trimmed = s.trim().to_owned()
+      if trimmed.has_prefix("{") {
+        let parsed = @json.parse(trimmed) catch {
+          _ =>
+            if s.length() > 0 {
+              return s
+            } else {
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence ref scope '" +
+                  scope_name +
+                  "' must be a non-empty id",
+              )
+            }
+        }
+        match parsed {
+          Object(obj) =>
+            match obj.get("id") {
+              Some(String(id_s)) if id_s.length() > 0 => return id_s
+              Some(Number(n, ..)) => {
+                let iv = n.to_int64()
+                if iv.to_double() == n {
+                  return iv.to_string()
+                }
+                raise @runtime.RuntimeError::ComputationFailed(
+                  computation=handle_id,
+                  message="ScopedSequence ref scope '" +
+                    scope_name +
+                    "' embedded JSON id must be a string or integer",
+                )
+              }
+              _ =>
+                raise @runtime.RuntimeError::ComputationFailed(
+                  computation=handle_id,
+                  message="ScopedSequence ref scope '" +
+                    scope_name +
+                    "' JSON object is missing a valid id field",
+                )
+            }
+          _ =>
+            if s.length() > 0 {
+              return s
+            } else {
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence ref scope '" +
+                  scope_name +
+                  "' must be a non-empty id",
+              )
+            }
+        }
+      }
+      if s.length() == 0 {
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=handle_id,
+          message="ScopedSequence ref scope '" +
+            scope_name +
+            "' must be a non-empty id",
+        )
+      }
+      s
+    }
+    Some(@driver.SqlValue::Int(i)) => i.to_string()
+    None | Some(@driver.SqlValue::Null) =>
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation=handle_id,
+        message="ScopedSequence ref scope '" + scope_name + "' is missing",
+      )
+    Some(_) =>
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation=handle_id,
+        message="ScopedSequence ref scope '" +
+          scope_name +
+          "' must be an id string or integer",
+      )
+  }
+}
+
+///|
+fn encode_scope_item_json(
+  handle_id : String,
+  item : @core.ScopedSequenceScopeItem,
+  rec : @storage.Record,
+  override_path : String?,
+) -> Json raise @runtime.RuntimeError {
+  match item {
+    @core.ScopedSequenceScopeItem::ScalarScope(name~, scalar_type~, path~) => {
+      let eff_path = override_path.unwrap_or(path)
+      let raw = extract_value_from_hydrated_record(rec, eff_path)
+      match raw {
+        None | Some(@driver.SqlValue::Null) =>
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=handle_id,
+            message="ScopedSequence scalar scope '" +
+              name +
+              "' at path '" +
+              eff_path +
+              "' is missing",
+          )
+        Some(v) =>
+          match scalar_type {
+            @core.ScalarType::String =>
+              match v {
+                @driver.SqlValue::Text(s) =>
+                  Json::array([
+                    Json::string(name),
+                    Json::string("string"),
+                    Json::string(s),
+                  ])
+                _ =>
+                  raise @runtime.RuntimeError::ComputationFailed(
+                    computation=handle_id,
+                    message="ScopedSequence scope '" +
+                      name +
+                      "' must be a string",
+                  )
+              }
+            @core.ScalarType::Id =>
+              match v {
+                @driver.SqlValue::Text(s) if s.length() > 0 =>
+                  Json::array([
+                    Json::string(name),
+                    Json::string("id"),
+                    Json::string(s),
+                  ])
+                @driver.SqlValue::Int(i) =>
+                  Json::array([
+                    Json::string(name),
+                    Json::string("id"),
+                    Json::string(i.to_string()),
+                  ])
+                _ =>
+                  raise @runtime.RuntimeError::ComputationFailed(
+                    computation=handle_id,
+                    message="ScopedSequence scope '" +
+                      name +
+                      "' must be a non-empty id",
+                  )
+              }
+            @core.ScalarType::Int | @core.ScalarType::Timestamp =>
+              match v {
+                @driver.SqlValue::Int(i) =>
+                  Json::array([
+                    Json::string(name),
+                    Json::string(scalar_type.as_str()),
+                    Json::string(i.to_string()),
+                  ])
+                _ =>
+                  raise @runtime.RuntimeError::ComputationFailed(
+                    computation=handle_id,
+                    message="ScopedSequence scope '" +
+                      name +
+                      "' must be an integer",
+                  )
+              }
+            @core.ScalarType::Float =>
+              match v {
+                @driver.SqlValue::Float(f) => {
+                  if f.is_nan() || f.is_inf() {
+                    raise @runtime.RuntimeError::ComputationFailed(
+                      computation=handle_id,
+                      message="ScopedSequence scope '" +
+                        name +
+                        "' must be a finite float",
+                    )
+                  }
+                  let norm = if f == 0.0 { 0.0 } else { f }
+                  Json::array([
+                    Json::string(name),
+                    Json::string("float"),
+                    Json::number(norm),
+                  ])
+                }
+                @driver.SqlValue::Int(i) => {
+                  let f = i.to_double()
+                  let norm = if f == 0.0 { 0.0 } else { f }
+                  Json::array([
+                    Json::string(name),
+                    Json::string("float"),
+                    Json::number(norm),
+                  ])
+                }
+                _ =>
+                  raise @runtime.RuntimeError::ComputationFailed(
+                    computation=handle_id,
+                    message="ScopedSequence scope '" +
+                      name +
+                      "' must be a finite number",
+                  )
+              }
+            @core.ScalarType::Boolean =>
+              match v {
+                @driver.SqlValue::Bool(b) =>
+                  Json::array([
+                    Json::string(name),
+                    Json::string("boolean"),
+                    Json::boolean(b),
+                  ])
+                _ =>
+                  raise @runtime.RuntimeError::ComputationFailed(
+                    computation=handle_id,
+                    message="ScopedSequence scope '" +
+                      name +
+                      "' must be a boolean",
+                  )
+              }
+            @core.ScalarType::Json =>
+              match v {
+                @driver.SqlValue::Text(raw_json) => {
+                  let parsed = @json.parse(raw_json) catch {
+                    _ =>
+                      raise @runtime.RuntimeError::ComputationFailed(
+                        computation=handle_id,
+                        message="ScopedSequence scope '" +
+                          name +
+                          "' contains invalid JSON",
+                      )
+                  }
+                  let canonical = canonicalize_json_for_scope(parsed)
+                  Json::array([
+                    Json::string(name),
+                    Json::string("json"),
+                    canonical,
+                  ])
+                }
+                _ =>
+                  raise @runtime.RuntimeError::ComputationFailed(
+                    computation=handle_id,
+                    message="ScopedSequence scope '" +
+                      name +
+                      "' must be a JSON value",
+                  )
+              }
+            @core.ScalarType::Bytes =>
+              match v {
+                @driver.SqlValue::Bytes(bs) =>
+                  Json::array([
+                    Json::string(name),
+                    Json::string("bytes"),
+                    Json::string(bytes_to_hex(bs)),
+                  ])
+                _ =>
+                  raise @runtime.RuntimeError::ComputationFailed(
+                    computation=handle_id,
+                    message="ScopedSequence scope '" + name + "' must be bytes",
+                  )
+              }
+          }
+      }
+    }
+    @core.ScopedSequenceScopeItem::RefScope(name~, base_entity~, path~) => {
+      let eff_path = override_path.unwrap_or(path)
+      let raw = extract_ref_scope_value(rec, eff_path)
+      let id_str = extract_ref_id_checked(handle_id, name, raw)
+      Json::array([
+        Json::string(name),
+        Json::string("ref"),
+        Json::string(base_entity),
+        Json::string(id_str),
+      ])
+    }
+  }
+}
+
+///|
+fn lookup_scope_override_path(
+  scope_paths : Array[(String, String)]?,
+  scope_name : String,
+) -> String? {
+  match scope_paths {
+    None => None
+    Some(pairs) => {
+      for pair in pairs {
+        if pair.0 == scope_name {
+          return Some(pair.1)
+        }
+      }
+      None
+    }
+  }
+}
+
+///|
+fn resolve_canonical_scope_json(
+  handle_id : String,
+  scope : Array[@core.ScopedSequenceScopeItem],
+  rec : @storage.Record,
+  scope_paths_override~ : Array[(String, String)]? = None,
+) -> String raise @runtime.RuntimeError {
+  let encoded : Array[Json] = []
+  for item in scope {
+    let item_name = match item {
+      @core.ScopedSequenceScopeItem::ScalarScope(name~, ..) => name
+      @core.ScopedSequenceScopeItem::RefScope(name~, ..) => name
+    }
+    let ov = lookup_scope_override_path(scope_paths_override, item_name)
+    encoded.push(encode_scope_item_json(handle_id, item, rec, ov))
+  }
+  Json::array(encoded).stringify()
+}
+
+///|
+fn seq_counter_key(seq_name : String, canonical_scope_json : String) -> String {
+  "__axiom_seq__:" + seq_name + ":" + canonical_scope_json
+}
+
+///|
+fn seq_view_alloc_marker_key(handle_id : String, rid : String) -> String {
+  "__axiom_seq_alloc__:" + handle_id + ":" + rid
+}
+
+///|
+fn collect_scope_hydrate_paths(
+  scope : Array[@core.ScopedSequenceScopeItem],
+  match_exp : @core.BoolExp?,
+  scope_paths_override~ : Array[(String, String)]? = None,
+  extra_path~ : String? = None,
+) -> Array[String] {
+  let paths : Array[String] = []
+  for item in scope {
+    match item {
+      @core.ScopedSequenceScopeItem::ScalarScope(name~, path~, ..) => {
+        let eff = lookup_scope_override_path(scope_paths_override, name).unwrap_or(
+          path,
+        )
+        push_unique_str(paths, eff)
+      }
+      @core.ScopedSequenceScopeItem::RefScope(name~, path~, ..) => {
+        let eff = lookup_scope_override_path(scope_paths_override, name).unwrap_or(
+          path,
+        )
+        push_unique_str(paths, eff)
+        if !eff.has_suffix(".id") {
+          push_unique_str(paths, eff + ".id")
+        }
+      }
+    }
+  }
+  match match_exp {
+    Some(expr) =>
+      for rk in expr.referenced_keys() {
+        push_unique_str(paths, rk)
+      }
+    None => ()
+  }
+  match extra_path {
+    Some(p) => push_unique_str(paths, p)
+    None => ()
+  }
+  paths
+}
+
+///|
+/// Evaluates `expr` against a single persisted record `(record_name, rid)` inside
+/// `ctx.tx` with full SQL 3VL fidelity (local columns, JSON dot-paths, to-one/to-many
+/// relation hops, relation `source.*`/`target.*`, and ordered `Null` comparisons).
+async fn record_matches_bool_exp_in_tx(
+  ctx : @runtime.ComputationContext,
+  record_name : String,
+  hydrated_rec : @storage.Record,
+  rid : String,
+  expr : @core.BoolExp,
+) -> Bool raise @runtime.RuntimeError {
+  let tm = ctx.storage.table_map
+  if tm.is_relation_or_relation_view(record_name) {
+    let (source_entity, target_entity) = resolve_relation_logical_endpoints(
+      tm, record_name,
+    )
+    let src_ids : Array[String] = match
+      record_field_id(hydrated_rec, "source_id") {
+      Some(sid) => [sid]
+      None => []
+    }
+    let tgt_ids : Array[String] = match
+      record_field_id(hydrated_rec, "target_id") {
+      Some(tid) => [tid]
+      None => []
+    }
+    let pre = precompute_unbound_relation_nested_atoms(
+      ctx, source_entity, src_ids, target_entity, tgt_ids, expr,
+    )
+    let sid = if src_ids.length() > 0 { src_ids[0] } else { "" }
+    let tid = if tgt_ids.length() > 0 { tgt_ids[0] } else { "" }
+    let wrapped = wrap_link_record_prefixes(hydrated_rec)
+    let mut atom_idx : Int32 = 0
+    eval_bool_exp_with_atom_eval(expr, fn(atom) {
+      let cur = atom_idx
+      atom_idx = atom_idx + 1
+      if cur < pre.length() {
+        match pre[cur] {
+          Some((side, sets)) => {
+            let ep_id = if side == "source" { sid } else { tid }
+            return lookup_precomputed_atom_tri(sets, ep_id)
+          }
+          None => ()
+        }
+      }
+      eval_match_op_tri(extract_field_from_record(wrapped, atom.key), atom.op)
+    })
+  } else if bool_exp_all_atoms_sql_compilable(tm, record_name, expr) {
+    let compiled = @storage.bool_exp_to_match_exp(expr)
+    let combined = @storage.MatchExp::And(
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+      compiled,
+    )
+    ctx.find_one(record_name, combined) is Some(_)
+  } else {
+    let pre = precompute_entity_atoms(ctx, record_name, [rid], expr)
+    let mut atom_idx : Int32 = 0
+    eval_bool_exp_with_atom_eval(expr, fn(atom) {
+      let cur = atom_idx
+      atom_idx = atom_idx + 1
+      if cur < pre.length() {
+        match pre[cur] {
+          Some(sets) => return lookup_precomputed_atom_tri(sets, rid)
+          None => ()
+        }
+      }
+      eval_match_op_tri(
+        extract_field_from_record(hydrated_rec, atom.key),
+        atom.op,
+      )
+    })
+  }
+}
+
+///|
+fn validate_manual_sequence_value(
+  handle_id : String,
+  host_entity : String,
+  host_property : String,
+  val : @driver.SqlValue,
+) -> Unit raise @runtime.RuntimeError {
+  match val {
+    @driver.SqlValue::Int(_) => ()
+    @driver.SqlValue::Float(f) =>
+      if f.is_nan() || f.is_inf() {
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=handle_id,
+          message="ScopedSequence property " +
+            host_entity +
+            "." +
+            host_property +
+            " manual value must be a finite number",
+        )
+      }
+    _ =>
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation=handle_id,
+        message="ScopedSequence property " +
+          host_entity +
+          "." +
+          host_property +
+          " manual value must be a finite number",
+      )
+  }
+}
+
+///|
+async fn ScopedSequenceHandle::compute_seed_from_initializer(
+  self : ScopedSequenceHandle,
+  ctx : @runtime.ComputationContext,
+  init : @core.ScopedSequenceInitializer,
+  target_scope_json : String,
+) -> Int64? raise @runtime.RuntimeError {
+  let tm = ctx.storage.table_map
+  let init_paths = collect_scope_hydrate_paths(
+    self.spec.scope,
+    init.match_exp,
+    scope_paths_override=Some(init.scope_paths),
+    extra_path=Some(init.value_path),
+  )
+  let rows = if tm.is_relation_or_relation_view(init.record_name) {
+    filter_relation_records_in_tx(
+      ctx,
+      init.record_name,
+      init_paths,
+      init.match_exp,
+    )
+  } else {
+    filter_entity_records_in_tx(
+      ctx,
+      init.record_name,
+      init_paths,
+      init.match_exp,
+    )
+  }
+  let mut max_val : Int64? = None
+  for row in rows {
+    let row_scope_opt : String? = Some(
+      resolve_canonical_scope_json(
+        self.handle_id,
+        self.spec.scope,
+        row,
+        scope_paths_override=Some(init.scope_paths),
+      ),
+    ) catch {
+      _ => None
+    }
+    match row_scope_opt {
+      Some(row_scope) if row_scope == target_scope_json => {
+        let num_opt : Int64? = match
+          extract_value_from_hydrated_record(row, init.value_path) {
+          Some(@driver.SqlValue::Int(i)) => Some(i)
+          Some(@driver.SqlValue::Float(f)) if !f.is_nan() && !f.is_inf() =>
+            Some(f.floor().to_int64())
+          _ => None
+        }
+        match num_opt {
+          Some(v) =>
+            match max_val {
+              None => max_val = Some(v)
+              Some(cur) => if v > cur { max_val = Some(v) }
+            }
+          None => ()
+        }
+      }
+      _ => ()
+    }
+  }
+  max_val
+}
+
+///|
+async fn ScopedSequenceHandle::allocate_next_in_tx(
+  self : ScopedSequenceHandle,
+  ctx : @runtime.ComputationContext,
+  canonical_scope_json : String,
+) -> Int64 raise @runtime.RuntimeError {
+  let counter_key = seq_counter_key(self.spec.name, canonical_scope_json)
+  let existing = ctx.get_global_value(counter_key)
+  let mut seeded_by_concurrent_tx = false
+  match existing {
+    Some(@driver.SqlValue::Int(_)) => ()
+    _ => {
+      let mut seed_before_first = self.spec.initial_value - self.spec.step
+      match self.spec.initialize_from {
+        Some(init) =>
+          match
+            self.compute_seed_from_initializer(ctx, init, canonical_scope_json) {
+            Some(max_existing) =>
+              if max_existing > seed_before_first {
+                seed_before_first = max_existing
+              }
+            None => ()
+          }
+        None => ()
+      }
+      // Step A: Atomic first-write seed via INSERT ... ON CONFLICT ("key") DO NOTHING.
+      // Concurrent racers on a brand-new scope block on the PK lock until the first
+      // transaction commits (returning false) or rolls back (letting the next racer seed).
+      let inserted_seed = ctx.storage.atomic_compare_and_set_global_in_tx(
+        ctx.tx,
+        counter_key,
+        @driver.SqlValue::Null,
+        @driver.SqlValue::Int(seed_before_first),
+        default_value=Some(@driver.SqlValue::Null),
+      ) catch {
+        err => raise @runtime.RuntimeError::Storage(err)
+      }
+      if !inserted_seed {
+        seeded_by_concurrent_tx = true
+      }
+    }
+  }
+
+  // Step B: Row-locked atomic increment returning the exact allocated value.
+  let next_val = ctx.storage.atomic_increment_global_in_tx(
+    ctx.tx,
+    counter_key,
+    @driver.SqlValue::Int(self.spec.step),
+  ) catch {
+    @storage.StorageError::InvalidRecord(msg) if seeded_by_concurrent_tx =>
+      // Under PostgreSQL SERIALIZABLE isolation, a concurrent transaction may have
+      // committed the brand-new counter row after this snapshot began, causing Step B's
+      // UPDATE to see 0 rows in the stale snapshot. Surface as RetryableWriteConflict
+      // so Controller::dispatch retries cleanly.
+      raise @runtime.RuntimeError::RetryableWriteConflict(
+        reason="ScopedSequence '" +
+          self.spec.name +
+          "' concurrent scope initialization conflict: " +
+          msg,
+      )
+    err => raise @runtime.RuntimeError::Storage(err)
+  }
+  match next_val {
+    @driver.SqlValue::Int(allocated) => allocated
+    _ =>
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation=self.handle_id,
+        message="ScopedSequence '" +
+          self.spec.name +
+          "' atomic increment returned non-integer value",
+      )
+  }
+}
+
+///|
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn target(
+  self,
+) {
+  self.target_scope
+}
+
+///|
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn kind(_self) {
+  @runtime.ComputationKind::EventBased
+}
+
+///|
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn data_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn event_dep_sources(
+  self,
+) {
+  [self.host_entity]
+}
+
+///|
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn plan_incremental(
+  _self,
+  _event,
+) {
+  @runtime.IncrementalPlan::Skip(
+    "ScopedSequence executes via Phase A compute_full and Phase B apply_event",
+  )
+}
+
+///|
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn resolve_target_ids(
+  self,
+  _ctx,
+  event,
+) {
+  if event.kind == @core.MutationEventKind::Create &&
+    event.record_name == self.host_entity &&
+    event.record_id.length() > 0 {
+    [event.record_id]
+  } else {
+    []
+  }
+}
+
+///|
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_full(
+  self,
+  ctx,
+  host_id,
+) {
+  let rid = match host_id {
+    Some(id) if id.length() > 0 => id
+    _ => {
+      self.trace.record_skip()
+      return @runtime.ComputationOutput::Skip
+    }
+  }
+  let hydrate_paths = collect_scope_hydrate_paths(
+    self.spec.scope,
+    self.spec.match_exp,
+  )
+  let host_rec = match
+    load_property_host_record(ctx, self.host_entity, rid, hydrate_paths) {
+    Some(r) => r
+    None => {
+      self.trace.record_skip()
+      return @runtime.ComputationOutput::Skip
+    }
+  }
+  match self.spec.match_exp {
+    Some(expr) => {
+      let matched = record_matches_bool_exp_in_tx(
+        ctx,
+        self.host_entity,
+        host_rec,
+        rid,
+        expr,
+      )
+      if !matched {
+        self.trace.record_skip()
+        return @runtime.ComputationOutput::Skip
+      }
+    }
+    None => ()
+  }
+  let canonical_scope_json = resolve_canonical_scope_json(
+    self.handle_id,
+    self.spec.scope,
+    host_rec,
+  )
+  let allocated = self.allocate_next_in_tx(ctx, canonical_scope_json)
+  if ctx.storage.table_map.get_view(self.host_entity) is Some(_) {
+    set_internal_state_in_tx(
+      ctx,
+      seq_view_alloc_marker_key(self.handle_id, rid),
+      @driver.SqlValue::Bool(true),
+    )
+  }
+  self.trace.record_full_recompute()
+  @runtime.ComputationOutput::Value(@driver.SqlValue::Int(allocated))
+}
+
+///|
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_incremental(
+  self,
+  _ctx,
+  _event,
+  _host_id,
+  _last_value,
+) {
+  self.trace.record_skip()
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event(
+  self,
+  ctx,
+  event,
+  host_id,
+  _current_value,
+) {
+  if event.kind != @core.MutationEventKind::Create ||
+    event.record_name != self.host_entity {
+    self.trace.record_skip()
+    return @runtime.ComputationOutput::Skip
+  }
+  let rid = match host_id {
+    Some(id) if id.length() > 0 => id
+    _ =>
+      if event.record_id.length() > 0 {
+        event.record_id
+      } else {
+        self.trace.record_skip()
+        return @runtime.ComputationOutput::Skip
+      }
+  }
+  // Inspect the original Create event snapshot (not current_value which Phase A
+  // already populated for normal empty-value creates) per D-05 Phase B protocol.
+  let manual_val_opt = match event.record {
+    Some(rec) =>
+      match rec.get(self.host_property) {
+        None | Some(@driver.SqlValue::Null) => None
+        Some(v) => Some(v)
+      }
+    None => None
+  }
+  match manual_val_opt {
+    None => {
+      // Normal empty-value create already handled by Phase A; never double-allocate.
+      self.trace.record_skip()
+      @runtime.ComputationOutput::Skip
+    }
+    Some(manual_val) => {
+      // If mounted on a FilteredEntity / FilteredRelation view and this record was
+      // already legitimately allocated by this ScopedSequence on an earlier view entry,
+      // re-entry emits Create with the previously allocated value -> skip cleanly!
+      if ctx.storage.table_map.get_view(self.host_entity) is Some(_) &&
+        ctx.get_global_value(seq_view_alloc_marker_key(self.handle_id, rid)) ==
+        Some(@driver.SqlValue::Bool(true)) {
+        self.trace.record_skip()
+        return @runtime.ComputationOutput::Skip
+      }
+      let hydrate_paths = collect_scope_hydrate_paths(
+        self.spec.scope,
+        self.spec.match_exp,
+      )
+      let db_rec_opt = load_property_host_record(
+        ctx,
+        self.host_entity,
+        rid,
+        hydrate_paths,
+      )
+      match self.spec.match_exp {
+        Some(expr) => {
+          let matched = match db_rec_opt {
+            Some(db_rec) =>
+              record_matches_bool_exp_in_tx(
+                ctx,
+                self.host_entity,
+                db_rec,
+                rid,
+                expr,
+              )
+            None =>
+              match event.record {
+                Some(ev_rec) => eval_record_bool_exp(expr, ev_rec)
+                None => false
+              }
+          }
+          if !matched {
+            self.trace.record_skip()
+            return @runtime.ComputationOutput::Skip
+          }
+        }
+        None => ()
+      }
+      if !self.spec.allow_manual_value {
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=self.handle_id,
+          message="ScopedSequence property " +
+            self.host_entity +
+            "." +
+            self.host_property +
+            " cannot be set manually (allow_manual_value=false)",
+        )
+      }
+      validate_manual_sequence_value(
+        self.handle_id,
+        self.host_entity,
+        self.host_property,
+        manual_val,
+      )
+      // Valid finite numeric manual value preserved as written without consuming counter.
+      self.trace.record_skip()
+      @runtime.ComputationOutput::Skip
+    }
+  }
+}

@@ -128,6 +128,18 @@ pub type StateTargetFn = async (
 ) -> Array[String] raise @runtime.RuntimeError
 
 ///|
+/// Optional mutation-producing callback for `Entity`- or `Relation`-scoped
+/// `StateMachine` nodes (`StateNodeSpec.compute_value_name`).
+/// Receives `(ctx, prev_state, next_state, triggering_event)` and returns all
+/// transactional `RecordMutationEvent`s emitted by storage writes in `ctx.tx`.
+pub type StateMutationFn = async (
+  @runtime.ComputationContext,
+  String?,
+  String,
+  @storage.RecordMutationEvent?,
+) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
+
+///|
 /// Output item emitted by a `Transform` callback targeting an `Entity` or `Relation`.
 #derive(Eq, Debug)
 pub(all) enum TransformRowOutput {
@@ -404,6 +416,7 @@ pub struct ComputationCallbacks {
   priv average_callbacks : Map[String, ValueExtractorFn]
   priv state_values : Map[String, StateValueFn]
   priv state_targets : Map[String, StateTargetFn]
+  priv state_mutations : Map[String, StateMutationFn]
   priv transform_data : Map[String, TransformDataFn]
   priv transform_property : Map[String, TransformPropertyFn]
   priv transform_event : Map[String, TransformEventFn]
@@ -428,6 +441,7 @@ pub fn ComputationCallbacks::new() -> ComputationCallbacks {
     average_callbacks: Map([]),
     state_values: Map([]),
     state_targets: Map([]),
+    state_mutations: Map([]),
     transform_data: Map([]),
     transform_property: Map([]),
     transform_event: Map([]),
@@ -512,6 +526,15 @@ pub fn ComputationCallbacks::register_state_target(
   target_fn : StateTargetFn,
 ) -> Unit {
   self.state_targets.set(name, target_fn)
+}
+
+///|
+pub fn ComputationCallbacks::register_state_mutation(
+  self : ComputationCallbacks,
+  name : String,
+  mutation_fn : StateMutationFn,
+) -> Unit {
+  self.state_mutations.set(name, mutation_fn)
 }
 
 ///|
@@ -671,6 +694,14 @@ fn ComputationCallbacks::get_state_target(
   name : String,
 ) -> StateTargetFn? {
   self.state_targets.get(name)
+}
+
+///|
+fn ComputationCallbacks::get_state_mutation(
+  self : ComputationCallbacks,
+  name : String,
+) -> StateMutationFn? {
+  self.state_mutations.get(name)
 }
 
 ///|

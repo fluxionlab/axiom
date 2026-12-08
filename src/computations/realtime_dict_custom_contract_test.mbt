@@ -1482,10 +1482,26 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
   }
   assert_true(non_global_dict_failed)
 
-  // 9. Strict 11/12 built-in operator registry check (all Step 2.1 operators resolve cleanly!)
+  // 9. Strict 12/12 built-in operator registry check (all 12 synchronous operators resolve cleanly!)
   let e_base = @core.Entity::new("RegItem", properties=[
+    @core.Property::string("tenant"),
     @core.Property::int("amount"),
     @core.Property::int("weight"),
+    @core.Property::int(
+      "seq_no",
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::ScopedSequence(
+          @core.ScopedSequenceSpec::new(name="reg_item_seq", scope=[
+            @core.ScopedSequenceScopeItem::ScalarScope(
+              name="tenant",
+              scalar_type=@core.ScalarType::String,
+              path="tenant",
+            ),
+          ]),
+        ),
+      ),
+    ),
     @core.Property::string(
       "stage",
       nullable=true,
@@ -1675,18 +1691,18 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
   )
   let strict_reg = @computations.builtin_computation_registry(reg_all_schema)
   let resolved = strict_reg.resolve_schema_handles(reg_all_schema, strict=true)
-  assert_eq(resolved.length(), 13)
+  assert_eq(resolved.length(), 14)
 }
 
 ///|
-async test "[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite" {
+async test "[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 12-op strict registry on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q04_c1_d1_dict_and_custom_suite(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL" {
+async test "[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 12-op strict registry on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_d1_suite", async fn(pg) {
     verify_q04_c1_d1_dict_and_custom_suite(pg)
   })

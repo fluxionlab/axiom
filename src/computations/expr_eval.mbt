@@ -212,6 +212,25 @@ fn extract_ids_from_record_path(
   rec : @storage.Record,
   path : String,
 ) -> Array[String] {
+  if path == "source.id" {
+    match rec.get("source_id") {
+      Some(v) =>
+        match sql_value_to_id_string(v) {
+          Some(s) => return [s]
+          None => ()
+        }
+      None => ()
+    }
+  } else if path == "target.id" {
+    match rec.get("target_id") {
+      Some(v) =>
+        match sql_value_to_id_string(v) {
+          Some(s) => return [s]
+          None => ()
+        }
+      None => ()
+    }
+  }
   if path.has_prefix("payload.") {
     let rest = path[8:].to_owned()
     match rec.get("payload_json") {
