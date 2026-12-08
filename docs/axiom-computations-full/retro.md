@@ -1648,3 +1648,58 @@
 - **本轮用量**：无。
 - **活动墙钟**：约 23 分钟（`2026-12-08T15:49:42Z` – `2026-12-08T16:13Z`）。
 - **下一步**：提交独立验收者执行 Cycle 22（`M-02` 待审 / 刚性核对点 2）干净克隆复验；通过后闭合 `M-02`、退休 `R-04` 并进入 `M-03 Step 3.1`。
+
+
+---
+
+## [Cycle 22 / M-02 Step 2.2] 主 agent — 派发独立验收者（M-02 待审复验）
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：已核对 Cycle 22 全新工作者按 `design-r1` 修订后的 `D-05` 完成 `M-02 Step 2.2` 收口并推送检查点至 `origin axiom-computations-full`（代码提交 `558ae72`，净删 `602` 行旧动态视图状态机与 `tx_id()` 持久化层并落地单一权威 `is_dynamic_reenterable_view_host` 双入口 `RuntimeError::ComputationFailed` 守卫与 11 类宿主拓扑双库双端回归；文档与 Cycle 22 实证提交 `64dece5`），设计文档 §6 中 `M-02` 已标为 **`待审`** 且「工作者提案」齐备。现按「派发一步」第 4 步派发全新 Cycle 22 独立验收者在干净克隆上执行 `M-02` 完整待审复验（刚性核对点 2）。
+- **上一轮预期核对**：工作者已交付先红后绿、6 组生产坏真值（`6/6 CAUGHT_BOTH_TARGETS`）、`--contract 1` `7/7`、`--contract 2` `5/5`（`12/18`）、`check_q04_gates.mjs` `10/10`、跨端 `.mbti` 零分歧与全仓 `bash scripts/ci.sh`（`232/232`）证据；具体是否闭合 `D-C19-01`/`D-C19-02`、闭合 `M-02`、退休 `R-04` 并推进至 `M-03 Step 3.1` 待独立验收者判定。
+- **本轮预期与预计投入**：独立验收者在干净克隆上复验 `D-C19-01`/`D-C19-02` 根除、11 类宿主拓扑（含 `Case X1`、`SAVEPOINT`、跨进程重启与 20 拒绝类双入口 `ComputationFailed` 零 `Unsupported`）、全量契约与全仓 `bash scripts/ci.sh`；预计验收活动墙钟 `12–16 min`。
+- **偏离说明**：无。
+- **证据位置**：commit `64dece5`（代码 `558ae72`）、`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 22 独立验收者返回 `M-02` 待审验收结论。
+
+
+---
+
+## [Cycle 22 / M-02 Step 2.2（M-02 待审复验 · 刚性核对点 2）] 验收者 — 干净克隆全量复验、独立对抗探针（ADV-C22-P1..P4）、独立坏真值（ADV-BT-C22-1..5）与 M-02 正式闭合
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`，Cycle 22 全新独立验收者）
+- **结论**：**`接受`**（`cycle` 推进至 `22/25`，`progress` 追加实测值 `12`（序列 `0, 3, 3, 3, 4, 4, 4, 4, 4, 8, 8, 8, 12, 12, 12, 12, 12`），`D-C19-01` 与 `D-C19-02` 彻底根除闭合；**`M-02` 正式标为 `已完成`**、**`R-04` 正式标为 `已退休`**，`milestones: 1/3 -> 2/3`、`risks: 3/6 -> 4/6`、`current-milestone: M-02 -> M-03`、`next-step -> M-03 Step 3.1`；命中 Cycle 21 独立评审设定的 Cycle 22 刚性核对点 2）。
+- **上一轮预期核对（Cycle 21 运行期独立评审预期）**：
+  - **推进预期 1（刚性核对点 2：彻底根除 `D-C19-01`/`D-C19-02`、落地单一权威 `is_dynamic_reenterable_view_host` 双入口 `RuntimeError::ComputationFailed` 零 `Unsupported` 守卫、完成 11 类宿主拓扑双库双端回归与坏真值对照，经 Cycle 22 干净克隆复验闭合 `M-02 -> 已完成`、`R-04 -> 已退休` 并推进至 `M-03 Step 3.1`）**：**命中**——在干净克隆（commit `64dece5` / 代码 `558ae72`）核实：
+    1. 生产源码符号审计：`src/computations/*.mbt`（不含 `*_test.mbt`）中 `LEGACY_SYMBOL_FOUND=0`、`tx_id` 引用 `0` 处、`__axiom_seq` 仅余 `scoped_sequence.mbt:606` 的 `"__axiom_seq__:" + seq_name + ":" + canonical_scope_json`；
+    2. 核验工作者先红后绿日志（`pre_fix_repro.log` 双端 `0/6` → `post_fix_host_boundary.log` 双端 `6/6`）与 6 组生产坏真值（`BT-C22-1/2a/2b/3/4/5` `6/6 CAUGHT_BOTH_TARGETS`）属实；
+    3. 独立编写并运行 4 组双库（SQLite & 真实 PG）× 双后端（`native` & `js`）对抗探针 **`ADV-C22-P1..P4`**（真实物理 SQLite 文件关闭重开 & 真实 PG 重连、同时 3 级纯合并实体/关系 `ScopedSequence` + 下游 `Count`/`Summation` + 对称 `JoinTable` 关系 + `Case X1` + `BusinessTransaction` `SAVEPOINT` 回滚 + 重启后幂等 `setup()` + 双路径手工值校验；3 级纯嵌套 vs 深层混合/独立 `__type` 过滤等 7 类异构拒绝拓扑及 `Controller::setup()` 零 `Unsupported`；3VL `match_exp` + 负值 `initial_value=-10, step=3` + 同实体自种子 `initialize_from` + 过滤端点物理 `JoinTable`；`EventTrack` `Transform` → `ScopedSequence` 自动/合法手工/非法手工回滚 → 下游 `Count` + 动态计数器 `StateMachine`），**`16/16` 全绿**（`native 8/8`、`js 8/8`）；
+    4. 独立执行 5 组额外生产代码坏真值注入 **`ADV-BT-C22-1..5`**（分别移除 `compute_full`、`apply_event`、`compute_incremental` 的运行期守卫、改抛 `RuntimeError::Unsupported` 违反 `REQ-07`、及向 `ScopedSequenceHandle` 注入 `D-01` 可变字段），**`5/5` 全部精准拦截**（`ALL_ADV_BT_CAUGHT=true`）；证据 `docs/axiom-computations-full/evidence/cycle-22/verifier_cycle22.log`。
+  - **门禁预期 2（`--contract 1` `7/7`、`--contract 2` `5/5`、`unknownCount = 0`、`check_q04_gates.mjs` `10/10`、跨端 `.mbti` 零分歧、全仓 `bash scripts/ci.sh` 退出码 `0`、零 `axiom_test_*` 孤儿库）**：**命中**——干净克隆实测 `GATES_PRE_EXIT=0`（`10/10`、`medianPkgMs=7.67`）、`C1_EXIT=0`（`7/7 pass`、`native 93/93`、`js 93/93`、`unknownCount=0`）、`C2_EXIT=0`（`5/5 pass`：`S1 6/6`、`S2 2/2`、`T2 2/2`、`Q1 10/10`、`Q2 4/4`，`q04ContractCellsPassing=12/18`，`unknownCount=0`）、`INFO_NAT_EXIT=0` / `MBTI_NAT_DRIFT=0` / `INFO_JS_EXIT=0` / `MBTI_JS_DRIFT=0` / `MBTI_CROSS_DIFF=0`（相对 `origin/main` 仅 `src/computations/pkg.generated.mbti` 变更）、`CI_EXIT=0`（`wasm-gc 10/10`、`native 232/232`、`js 232/232`）、`GATES_POST_EXIT=0`（`10/10`、`medianPkgMs=8.14`）；清理 `/tmp/axiom-c22-verify-clone` 后原工作树 `check_q04_gates.mjs .` 复核 `POST_CLEANUP_GATES_EXIT=0`（`10/10`、`writeBoundary.violations=[]`、`orphanDbsForWorktree=[]`、`totalAxiomTestDbs=0`）；证据 `verifier_cycle22.log` 第 1、4 节。
+  - **投入与偏离核对**：工作者预计 `16–24 min`、实测 `23 min`（命中），无偏离；独立验收者预计 `12–16 min`、实测约 `15 min`（命中）。
+- **本轮写下的预期与预计投入**（写入 `axiom-computations-full-acceptance.md`「下一步要达成的结果」）：
+  - 推进预期 1：`M-03 Step 3.1` 建成 `computation_generative_fuzz`（含 `N-07` / `ADV-BT-A` 独立参考真值双保险）与 `event_computation_generative_fuzz`，使 `check_q04_contracts.mjs . --contract all` 达 **`18/18 pass`**（`Q04-C3-F1..E3` `6/6`、`unknownCount = 0`）、`--contract 3 --fuzz-seeds 150` 双端零失败，并通过生产代码坏真值敏感性对照；经独立验收后退休 `R-05`（`risks: 4/6 -> 5/6`）并推进至 `M-03 Step 3.2`。
+  - 门禁预期 2：`check_q04_gates.mjs .`（`10/10`）、`moon fmt --check`、`moon info --target native/js` 零 `.mbti` 分歧及全仓 `bash scripts/ci.sh`（含常驻 `40` 种子两大模糊套件）全部退出码 `0`，零 `axiom_test_*` 孤儿库。
+  - 预计投入：全新工作者 1 步 `25–35 min` + 独立验收者 1 圈 `14–20 min`。
+- **偏离说明**：`M-02 -> M-03` 里程碑切换沿用同一连续进度量 `q04-contract-cells-passing(up)`（`12 -> 18`），遵循 Cycle 10 与历次独立评审约定不执行冗余 `progress redefine`，保持全任务进度序列连贯且目标边界清晰，目的仍被满足。
+- **证据位置**：
+  - 干净克隆全量复验、`ADV-C22-P1..P4`（`16/16`）与 `ADV-BT-C22-1..5`（`5/5`）完整日志：`docs/axiom-computations-full/evidence/cycle-22/verifier_cycle22.log`
+  - 验收记录更新（`M-02` 闭合汇总与 `M-03 Step 3.1` 要求）：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+  - 设计文档与状态头更新：`docs/axiom-computations-full/axiom-computations-full.md`（`cycle: 22/25`、`current-milestone: M-03`、`milestones: 2/3`、`risks: 4/6`、`R-04 已退休`、`M-02 已完成`、`progress: ..., 12, 12, 12, 12, 12`、`next-step: M-03 Step 3.1`）
+- **本轮用量**：无。
+- **活动墙钟**：约 15 分钟（`2026-12-08T16:14:34Z` – `2026-12-08T16:29Z`）。
+- **下一步**：主 agent 核对状态头与验收记录一致后，起全新工作者执行 **`M-03 Step 3.1`**（双轨生成式模糊防线建设、`N-07` 独立参考真值双保险、`150` 种子扩展压测与坏真值敏感性对照，分支验收期间保持 `M-03` 为 `开放`）。
+
+## [Cycle 22 后 / Cycle 23 前] 主 agent — Cycle 22 验收结论归档与派发 M-03 Step 3.1 全新工作者
+
+- **模型与强度**：Gemini 4 Neon (High)（主 agent）
+- **派发回收摘要**：Cycle 22 独立验收者（`conversationId = 82cc4038-5362-49be-b84c-89b9fdfa44ea`，Gemini 4 Neon (High)）返回 **`接受`**——在提交 `64dece5`（代码 `558ae72`）的干净克隆上独立复验 `check_q04_gates.mjs` `10/10`、`--contract 1` `7/7`、`--contract 2` `5/5`（`12/18`、`unknownCount = 0`）、跨端 `.mbti` 零分歧、全仓 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 232/232`、`js 232/232`）、16/16 独立对抗探针 `ADV-C22-P1..P4` 及 5/5 独立生产坏真值 `ADV-BT-C22-1..5` 全数通过，闭合 `D-C19-01`/`D-C19-02`，`M-02` 正式标为 `已完成`，`R-04` 正式标为 `已退休`（`milestones: 2/3`、`risks: 4/6`、`cycle: 22/25`、`current-milestone: M-03`、`next-step: M-03 Step 3.1`）。
+- **状态核对**：核对 `docs/axiom-computations-full/axiom-computations-full.md` 状态头（`status: 实现中`、`current-milestone: M-03`、`next-step: M-03 Step 3.1`）与 `docs/axiom-computations-full/axiom-computations-full-acceptance.md`「下一步要达成的结果」（`M-03 Step 3.1`）完全一致。
+- **本次派发对象**：全新工作者（Role: `Worker M-03 Step 3.1`，`invoke_subagent TypeName="self" Model="inherit"`，模型与强度：Gemini 4 Neon (High)），步编号：`M-03 Step 3.1`（Cycle 23），派发时刻：`2026-12-08T16:31Z`。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-computations-full/axiom-computations-full.md`、`docs/axiom-computations-full/axiom-computations-full-acceptance.md`、`docs/axiom-computations-full/evidence/cycle-22/verifier_cycle22.log`。
+- **本轮用量**：无。
+- **活动墙钟**：< 2 分钟。
+- **下一步**：等待 `Worker M-03 Step 3.1` 完成后核对检查点提交与「工作者提案」，再派发 Cycle 23 独立验收者。

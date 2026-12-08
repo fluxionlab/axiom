@@ -1,0 +1,242 @@
+# Cycle 22 Independent Clean-Clone Verification Log (commit 64dece5 / code 558ae72)
+Generated: 2026-12-08T16:28:00Z
+
+## Section 1: Official M-02 Clean-Clone Verification Suite (Summary & Exit Codes)
+HEAD_SHA=64dece5d39dfd7ae176e88a247d7264ebbd44eb9 ORIGIN_MAIN_SHA=f70192e4b7ef476f03080d64657f1490aa0d4cf9 CLONE_DIR=/tmp/axiom-c22-verify-clone
+START_AT=2026-12-08T16:15:49Z
+=== [0] LEGACY SYMBOL GREP (src/computations/*.mbt excluding *_test.mbt) ===
+LEGACY_SYMBOL_FOUND=0
+=== [0b] ensure-deps.sh ===
+=== [1] PRE-CHECK check_q04_gates.mjs ===
+  "passedCount": 10,
+  "failedCount": 0,
+  "unknownCount": 0,
+  "medianPkgMs": 7.67,
+GATES_PRE_EXIT=0
+=== [2] check_q04_contracts.mjs --contract 1 ===
+  "selectedCellCount": 7,
+  "passedCells": 7,
+  "failedCells": 0,
+  "q04ContractCellsPassing": 12,
+  "q04ContractCellsTotal": 18,
+  "unknownCount": 0,
+C1_EXIT=0
+=== [3] check_q04_contracts.mjs --contract 2 ===
+  "selectedCellCount": 5,
+  "passedCells": 5,
+  "failedCells": 0,
+  "q04ContractCellsPassing": 12,
+  "q04ContractCellsTotal": 18,
+  "unknownCount": 0,
+C2_EXIT=0
+=== [4] Cross-Target .mbti Parity & Diff vs origin/main ===
+INFO_NAT_EXIT=0
+MBTI_NAT_DRIFT=0
+INFO_JS_EXIT=0
+MBTI_JS_DRIFT=0
+MBTI_CROSS_DIFF=0
+MBTI_CHANGED_VS_ORIGIN_MAIN:
+src/computations/pkg.generated.mbti
+=== [5] FULL bash scripts/ci.sh ===
+Total tests: 10, passed: 10, failed: 0.
+Total tests: 232, passed: 232, failed: 0.
+Total tests: 232, passed: 232, failed: 0.
+CI_EXIT=0
+=== [6] POST-CI check_q04_gates.mjs ===
+  "passedCount": 10,
+  "failedCount": 0,
+  "unknownCount": 0,
+  "medianPkgMs": 8.14,
+GATES_POST_EXIT=0
+DONE_AT=2026-12-08T16:18:17Z
+
+### Section 1a: Clean-Clone Contract 2 Cell Breakdown
+=== [3] check_q04_contracts.mjs --contract 2 ===
+{
+  "repoRoot": "/private/tmp/axiom-c22-verify-clone",
+  "contractFilter": "2",
+  "pkgArg": "src/computations",
+  "fuzzSeeds": 40,
+  "nativeSummary": {
+    "exitCode": 0,
+    "total": 93,
+    "passed": 93,
+    "failed": 0,
+    "elapsedMs": 22838,
+    "stderrTail": ""
+  },
+  "jsSummary": {
+    "exitCode": 0,
+    "total": 93,
+    "passed": 93,
+    "failed": 0,
+    "elapsedMs": 17078.49,
+    "stderrTail": ""
+  },
+  "selectedCellCount": 5,
+  "passedCells": 5,
+  "failedCells": 0,
+  "q04ContractCellsPassing": 12,
+  "q04ContractCellsTotal": 18,
+  "unknownCount": 0,
+  "unknownTags": {},
+  "cells": [
+    {
+      "id": "Q04-C2-S1",
+      "contract": "2",
+      "status": "pass",
+      "nativeOk": 6,
+      "nativeFail": 0,
+      "jsOk": 6,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on SQLite",
+        "[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on SQLite",
+        "[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on SQLite",
+        "[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on PostgreSQL",
+        "[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on PostgreSQL",
+        "[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C2-S2",
+      "contract": "2",
+      "status": "pass",
+      "nativeOk": 2,
+      "nativeFail": 0,
+      "jsOk": 2,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on SQLite",
+        "[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C2-T2",
+      "contract": "2",
+      "status": "pass",
+      "nativeOk": 2,
+      "nativeFail": 0,
+      "jsOk": 2,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on SQLite",
+        "[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C2-Q1",
+      "contract": "2",
+      "status": "pass",
+      "nativeOk": 10,
+      "nativeFail": 0,
+      "jsOk": 10,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C2-Q1] D-05 allowed host topologies end-to-end (ordinary/relation/Transform/concrete-merged/nested-pure-merged/top-pure-merged + Case X1 + SAVEPOINT + tx_id restart) on SQLite",
+        "[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on SQLite",
+        "[Q04-C2-Q1] D-05 deterministic allowed-host reference-model sweeper (Case X1 + SAVEPOINT + manual dual-path + tx_id restart) on SQLite",
+        "[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on PostgreSQL",
+        "[Q04-C2-Q1] D-05 allowed host topologies end-to-end (ordinary/relation/Transform/concrete-merged/nested-pure-merged/top-pure-merged + Case X1 + SAVEPOINT + tx_id restart) on PostgreSQL",
+        "[Q04-C2-Q1] D-05 deterministic allowed-host reference-model sweeper (Case X1 + SAVEPOINT + manual dual-path + tx_id restart) on PostgreSQL",
+        "[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite",
+        "[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on SQLite",
+        "[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on PostgreSQL",
+        "[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C2-Q2",
+      "contract": "2",
+      "status": "pass",
+      "nativeOk": 4,
+      "nativeFail": 0,
+      "jsOk": 4,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C2-Q2] Custom EventBased (4 scopes, overlapping event_deps dedup, fail-fast, rollback) & 12/12 strict registry on SQLite",
+        "[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on SQLite",
+        "[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on PostgreSQL",
+        "[Q04-C2-Q2] ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL"
+      ]
+    }
+  ],
+  "gatesExit": 0,
+  "gatesSummary": {
+    "discoveredCount": 8,
+    "passedCount": 10,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "writeBoundary": {
+      "checked": true,
+      "baseRef": "origin/main",
+      "mergeBase": "f70192e4b7ef476f03080d64657f1490aa0d4cf9",
+      "changedCount": 168,
+      "violations": [],
+      "elapsedMs": 43.4
+    },
+    "pgIsolation": {
+      "checked": true,
+      "endpoint": "127.0.0.1:55439/axiom_default",
+      "wtHash": "37d9cff6",
+      "orphanDbsForWorktree": [],
+      "totalAxiomTestDbs": 0,
+      "elapsedMs": 38.3
+    }
+  },
+  "elapsedMs": 40190.71
+}
+C2_EXIT=0
+
+## Section 2: Production Symbol Audit & Independent Adversarial Probes (`ADV-C22-P1..P4`)
+- Production symbol audit across `src/computations/*.mbt` (excluding `*_test.mbt`):
+  - `tx_id`: 0 occurrences (`NONE (0)`)
+  - `__axiom_seq`: ONLY doc comment (`scoped_sequence.mbt:18`) and `seq_counter_key` (`scoped_sequence.mbt:606`: `"__axiom_seq__:" + seq_name + ":" + canonical_scope_json`)
+  - Legacy symbols (`__axiom_seq_pa__`, `__axiom_seq_alloc__`, `ViewPhaseAState`, `ViewPhaseANote`, `view_delete_sources`, `tx_id(`): `LEGACY_SYMBOL_FOUND=0`
+
+### ADV-C22 Probes Executed in Isolated `/tmp/axiom-c22-verify-clone` (SQLite & Real PostgreSQL x native & js)
+- `ADV-C22-P1`: Real physical SQLite file close+reopen & real PostgreSQL reconnect (2 independent driver instances, `tx_id` reset to `1L`) + simultaneous 3-level `ScopedSequence` on concrete input (`AdvConA`), nested pure `MergedEntity` (`AdvPureMid` with JSON dot-path `match_exp`), and top-level pure `MergedEntity` (`AdvPureTop`, `allow_manual_value=true`) + downstream `Count` & `Summation` over `AdvPureTop.top_seq` + symmetric `JoinTable` `Relation` (`AdvSymRel`) + simultaneous 3-level `ScopedSequence` on `AdvRelA` + `AdvRelMid` + `AdvRelTop` + `Case X1` (entity & relation) + `Controller::run_in_business_transaction` `SAVEPOINT` rollback + idempotent `setup()` post-restart + dual-path manual value (`create(manual)+update(Null)` rejected, valid manual preserved without burning counter) + SQL `_RealDictionary_` ONLY `__axiom_seq__:*`
+- `ADV-C22-P2`: Exotic 3-level nested pure `MergedEntity` (`ExLvl1 -> ExLvl2 -> ExLvl3`), concrete input inside deep mixed merge (`ExMX` in `ExInnerMix` in `ExOuterOverInnerMix`), `ExNPMid` nested pure inside mixed outer — ALL ALLOWED & working; 7 exotic rejected topologies (`ExFiltDiscStandalone` literal `Eq("__type", "ExC1")`, `ExInnerMix`, `ExOuterOverInnerMix`, `ExFiltOverNP`, `ExOuterFiltNP`, `ExMixSRSneaky`, `ExFiltOverMixSR`) + `register_builtin_computations_on_controller` + `Controller::setup()` — ALL fail fast with `RuntimeError::ComputationFailed` (zero `Unsupported`) across construction (`schema=Some`) & all 4 runtime methods (`schema=None`)
+- `ADV-C22-P3`: 3VL `match_exp` (nested relation hop `org.tier == "vip"`, JSON dot-path `meta.ok == true`, `NotIn(["banned"])` with `Null` returning UNKNOWN/false, `Gt(Null)` safe, `Contains`) + negative `initial_value = -10L, step = 3L` + self-seeding `initialize_from` on pre-existing populated vs null rows + physical `JoinTable` relation whose `source` endpoint is a `FilteredEntity`
+- `ADV-C22-P4`: `EventTrack` `Transform` -> derived entity with 2 `ScopedSequence` properties (`allow_manual_value=false` & `true`: auto-alloc, `manual_ok` without consuming counter, `manual_bad` full-tx rollback) -> downstream `Count` + dynamic `compute_value` counter `StateMachine` in a single transaction
+
+Results:
+- `native`: `Total tests: 8, passed: 8, failed: 0.` (`ADV_NATIVE_EXIT=0`)
+- `js`: `Total tests: 8, passed: 8, failed: 0.` (`ADV_JS_EXIT=0`)
+- Combined: **16/16 PASS** (SQLite + real PostgreSQL x native + js)
+
+## Section 3: Independent Production Bad-Truth Sensitivity Checks (`ADV-BT-C22-1..5`)
+=== PRODUCTION SYMBOL AUDIT ===
+tx_id in prod:
+NONE (0)
+__axiom_seq in prod:
+src/computations/scoped_sequence.mbt:18:///   under `__axiom_seq__:<seq_name>:<canonical_scope_json>` (the ONLY persisted state
+src/computations/scoped_sequence.mbt:606:  "__axiom_seq__:" + seq_name + ":" + canonical_scope_json
+[ADV-BT-C22-1] Drop ensure_non_reenterable_host from compute_full only
+  native: exit=2 | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3280 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on SQLite") failed: src/computations/scoped_sequence_host_boundary_test.mbt:2341:7-2341:23@fluxionlab/axiom FAILED: `false` is not true | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3287 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on PostgreSQL") failed: src/computations/scoped_sequence_host_boundary_test.mbt:2341:7-2341:23@fluxionlab/axiom FAILED: `false` is not true | Total tests: 6, passed: 4, failed: 2.
+  js:     exit=2 | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3280 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on SQLite") failed: src/computations/scoped_sequence_host_boundary_test.mbt:2341:7-2341:23@fluxionlab/axiom FAILED: `false` is not true | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3287 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on PostgreSQL") failed: src/computations/scoped_sequence_host_boundary_test.mbt:2341:7-2341:23@fluxionlab/axiom FAILED: `false` is not true | Total tests: 6, passed: 4, failed: 2.
+  verdict: CAUGHT_BOTH_TARGETS
+[ADV-BT-C22-2] Drop ensure_non_reenterable_host from apply_event only
+  native: exit=2 | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3280 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on SQLite") failed: src/computations/scoped_sequence_host_boundary_test.mbt:2421:7-2421:26@fluxionlab/axiom FAILED: `false` is not true | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3287 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on PostgreSQL") failed: src/computations/scoped_sequence_host_boundary_test.mbt:2421:7-2421:26@fluxionlab/axiom FAILED: `false` is not true | Total tests: 6, passed: 4, failed: 2.
+  js:     exit=2 | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3280 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on SQLite") failed: src/computations/scoped_sequence_host_boundary_test.mbt:2421:7-2421:26@fluxionlab/axiom FAILED: `false` is not true | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3287 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on PostgreSQL") failed: src/computations/scoped_sequence_host_boundary_test.mbt:2421:7-2421:26@fluxionlab/axiom FAILED: `false` is not true | Total tests: 6, passed: 4, failed: 2.
+  verdict: CAUGHT_BOTH_TARGETS
+[ADV-BT-C22-3] Drop ensure_non_reenterable_host from compute_incremental only
+  native: exit=2 | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3280 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on SQLite") failed: src/computations/scoped_sequence_host_boundary_test.mbt:2458:7-2458:26@fluxionlab/axiom FAILED: `false` is not true | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3287 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on PostgreSQL") failed: src/computations/scoped_sequence_host_boundary_test.mbt:2458:7-2458:26@fluxionlab/axiom FAILED: `false` is not true | Total tests: 6, passed: 4, failed: 2.
+  js:     exit=2 | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3280 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on SQLite") failed: src/computations/scoped_sequence_host_boundary_test.mbt:2458:7-2458:26@fluxionlab/axiom FAILED: `false` is not true | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3287 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on PostgreSQL") failed: src/computations/scoped_sequence_host_boundary_test.mbt:2458:7-2458:26@fluxionlab/axiom FAILED: `false` is not true | Total tests: 6, passed: 4, failed: 2.
+  verdict: CAUGHT_BOTH_TARGETS
+[ADV-BT-C22-4] Raise RuntimeError::Unsupported instead of ComputationFailed (REQ-07 violation)
+  native: exit=2 | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3280 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on SQLite") failed: src/computations/scoped_sequence_host_boundary_test.mbt:200:7-204:8@fluxionlab/axiom FAILED: ScopedSequenceHandle::new(schema=Some) on RejFilt1: MUST NOT raise RuntimeError::Unsupported (REQ-07), got: ScopedSequence 'rej_RejFilt1' on RejFilt1.seq cannot be mounted on dynamic/re-enterable view host 'RejFilt1' (FilteredEntity); mount ScopedSequence on the concrete base entity/relation and express conditional numbering via ScopedSequenceSpec.match_exp | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3287 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on PostgreSQL") failed: src/computations/scoped_sequence_host_boundary_test.mbt:200:7-204:8@fluxionlab/axiom FAILED: ScopedSequenceHandle::new(schema=Some) on RejFilt1: MUST NOT raise RuntimeError::Unsupported (REQ-07), got: ScopedSequence 'rej_RejFilt1' on RejFilt1.seq cannot be mounted on dynamic/re-enterable view host 'RejFilt1' (FilteredEntity); mount ScopedSequence on the concrete base entity/relation and express conditional numbering via ScopedSequenceSpec.match_exp | Total tests: 6, passed: 4, failed: 2.
+  js:     exit=2 | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3280 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on SQLite") failed: src/computations/scoped_sequence_host_boundary_test.mbt:200:7-204:8@fluxionlab/axiom FAILED: ScopedSequenceHandle::new(schema=Some) on RejFilt1: MUST NOT raise RuntimeError::Unsupported (REQ-07), got: ScopedSequence 'rej_RejFilt1' on RejFilt1.seq cannot be mounted on dynamic/re-enterable view host 'RejFilt1' (FilteredEntity); mount ScopedSequence on the concrete base entity/relation and express conditional numbering via ScopedSequenceSpec.match_exp | [fluxionlab/axiom] test computations/scoped_sequence_host_boundary_test.mbt:3287 ("[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on PostgreSQL") failed: src/computations/scoped_sequence_host_boundary_test.mbt:200:7-204:8@fluxionlab/axiom FAILED: ScopedSequenceHandle::new(schema=Some) on RejFilt1: MUST NOT raise RuntimeError::Unsupported (REQ-07), got: ScopedSequence 'rej_RejFilt1' on RejFilt1.seq cannot be mounted on dynamic/re-enterable view host 'RejFilt1' (FilteredEntity); mount ScopedSequence on the concrete base entity/relation and express conditional numbering via ScopedSequenceSpec.match_exp | Total tests: 6, passed: 4, failed: 2.
+  verdict: CAUGHT_BOTH_TARGETS
+[ADV-BT-C22-5] Inject D-01 mutable state field into ScopedSequenceHandle
+  gates: exit=1 | "code": "D01_HANDLE_MUTABLE_FIELD",
+  verdict: CAUGHT_BY_GATE
+ALL_ADV_BT_CAUGHT=true
+
+## Section 4: Post-Cleanup Main Worktree Gate & PG Isolation Verification
+- Removed `/tmp/axiom-c22-verify-clone` and temporary SQLite files cleanly.
+- Verified `node docs/axiom-computations-full/reference/check_q04_gates.mjs .` on `/Users/camus/Work/fluxionlab/axiom-computations-full`:
+  - `passedCount: 10`, `failedCount: 0`, `unknownCount: 0`, `medianPkgMs: 7.76`
+  - `writeBoundary.violations: []` (baseRef `origin/main`, mergeBase `f70192e4b7ef476f03080d64657f1490aa0d4cf9`)
+  - `pgIsolation.orphanDbsForWorktree: []`, `totalAxiomTestDbs: 0`
+  - `POST_CLEANUP_GATES_EXIT=0`
