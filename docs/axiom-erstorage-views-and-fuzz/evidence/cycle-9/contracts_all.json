@@ -1,0 +1,165 @@
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom",
+  "contractFilter": "all",
+  "pkgArg": null,
+  "fuzzSeeds": "default(40)",
+  "q03ContractCellsPassing": 18,
+  "q03ContractCellsTotal": 18,
+  "perContract": {
+    "1": {
+      "passed": 6,
+      "failed": 0,
+      "total": 6
+    },
+    "2": {
+      "passed": 6,
+      "failed": 0,
+      "total": 6
+    },
+    "3": {
+      "passed": 6,
+      "failed": 0,
+      "total": 6
+    }
+  },
+  "selectedCount": 18,
+  "passedCount": 18,
+  "failedCount": 0,
+  "unknownCount": 0,
+  "unknownTags": [],
+  "passedCells": [
+    {
+      "id": "Q03-C1-R1",
+      "contract": "1",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q03-C1-R2",
+      "contract": "1",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q03-C1-Q1",
+      "contract": "1",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q03-C1-Q2",
+      "contract": "1",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q03-C1-Q3",
+      "contract": "1",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q03-C1-P1",
+      "contract": "1",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q03-C2-F1",
+      "contract": "2",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q03-C2-F2",
+      "contract": "2",
+      "nativeOk": 4,
+      "jsOk": 4
+    },
+    {
+      "id": "Q03-C2-F3",
+      "contract": "2",
+      "nativeOk": 6,
+      "jsOk": 6
+    },
+    {
+      "id": "Q03-C2-M1",
+      "contract": "2",
+      "nativeOk": 6,
+      "jsOk": 6
+    },
+    {
+      "id": "Q03-C2-M2",
+      "contract": "2",
+      "nativeOk": 6,
+      "jsOk": 6
+    },
+    {
+      "id": "Q03-C2-D1",
+      "contract": "2",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q03-C3-Z1",
+      "contract": "3",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q03-C3-Z2",
+      "contract": "3",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q03-C3-Z3",
+      "contract": "3",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q03-C3-Z4",
+      "contract": "3",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q03-C3-Z5",
+      "contract": "3",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q03-C3-Z6",
+      "contract": "3",
+      "nativeOk": 1,
+      "jsOk": 1
+    }
+  ],
+  "failedCells": [],
+  "nativeRun": {
+    "exitCode": 0,
+    "total": 113,
+    "passed": 113,
+    "failed": 0,
+    "elapsedMs": 20081.03
+  },
+  "jsRun": {
+    "exitCode": 0,
+    "total": 113,
+    "passed": 113,
+    "failed": 0,
+    "elapsedMs": 15317.12
+  },
+  "gatesExit": 0,
+  "gatesSummary": {
+    "passedCount": 7,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0
+  },
+  "unitMsPerCell": 1966.56,
+  "elapsedMs": 35533.11
+}

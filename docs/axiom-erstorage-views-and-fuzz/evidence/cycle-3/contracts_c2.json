@@ -1,0 +1,103 @@
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom",
+  "contractFilter": "2",
+  "pkgArg": null,
+  "fuzzSeeds": "default(40)",
+  "q03ContractCellsPassing": 9,
+  "q03ContractCellsTotal": 18,
+  "perContract": {
+    "1": {
+      "passed": 6,
+      "failed": 0,
+      "total": 6
+    },
+    "2": {
+      "passed": 3,
+      "failed": 3,
+      "total": 6
+    },
+    "3": {
+      "passed": 0,
+      "failed": 6,
+      "total": 6
+    }
+  },
+  "selectedCount": 6,
+  "passedCount": 3,
+  "failedCount": 3,
+  "unknownCount": 0,
+  "unknownTags": [],
+  "passedCells": [
+    {
+      "id": "Q03-C2-F1",
+      "contract": "2",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q03-C2-F2",
+      "contract": "2",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q03-C2-F3",
+      "contract": "2",
+      "nativeOk": 2,
+      "jsOk": 2
+    }
+  ],
+  "failedCells": [
+    {
+      "id": "Q03-C2-M1",
+      "contract": "2",
+      "reasons": [
+        "MISSING_NATIVE",
+        "MISSING_JS"
+      ],
+      "desc": "MergedEntity STI (__type discriminator), property conflict fail-fast, unified query, concrete input writes, abstract-name create rejection, __type overwrite & sibling column pollution rejection on SQLite & PG"
+    },
+    {
+      "id": "Q03-C2-M2",
+      "contract": "2",
+      "reasons": [
+        "MISSING_NATIVE",
+        "MISSING_JS"
+      ],
+      "desc": "MergedRelation unified query/writes, Filtered* over Merged*, and all 4 mergedWritePathRegressions (unlink preserves host, unified physical ID sequence, combined create payload+__type, cascade physical+view deletes) on SQLite & PG"
+    },
+    {
+      "id": "Q03-C2-D1",
+      "contract": "2",
+      "reasons": [
+        "MISSING_NATIVE",
+        "MISSING_JS"
+      ],
+      "desc": "Downstream Q-04/Q-05/Q-06 frozen public interface check (namespaced EventSource/Interaction in core + wasm-gc, Scheduler relation-property target read/write, Controller time-dependent recompute entry, driver.get_env)"
+    }
+  ],
+  "nativeRun": {
+    "exitCode": 0,
+    "total": 83,
+    "passed": 83,
+    "failed": 0,
+    "elapsedMs": 2506.7
+  },
+  "jsRun": {
+    "exitCode": 0,
+    "total": 83,
+    "passed": 83,
+    "failed": 0,
+    "elapsedMs": 1110.85
+  },
+  "gatesExit": 0,
+  "gatesSummary": {
+    "passedCount": 7,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0
+  },
+  "unitMsPerCell": 602.92,
+  "elapsedMs": 3733.65
+}

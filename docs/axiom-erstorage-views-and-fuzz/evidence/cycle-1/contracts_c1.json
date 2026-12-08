@@ -1,0 +1,106 @@
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom",
+  "contractFilter": "1",
+  "pkgArg": null,
+  "fuzzSeeds": "default(40)",
+  "q03ContractCellsPassing": 2,
+  "q03ContractCellsTotal": 18,
+  "perContract": {
+    "1": {
+      "passed": 2,
+      "failed": 4,
+      "total": 6
+    },
+    "2": {
+      "passed": 0,
+      "failed": 6,
+      "total": 6
+    },
+    "3": {
+      "passed": 0,
+      "failed": 6,
+      "total": 6
+    }
+  },
+  "selectedCount": 6,
+  "passedCount": 2,
+  "failedCount": 4,
+  "unknownCount": 0,
+  "unknownTags": [],
+  "passedCells": [
+    {
+      "id": "Q03-C1-R1",
+      "contract": "1",
+      "nativeOk": 2,
+      "jsOk": 2
+    },
+    {
+      "id": "Q03-C1-R2",
+      "contract": "1",
+      "nativeOk": 2,
+      "jsOk": 2
+    }
+  ],
+  "failedCells": [
+    {
+      "id": "Q03-C1-Q1",
+      "contract": "1",
+      "reasons": [
+        "MISSING_NATIVE",
+        "MISSING_JS"
+      ],
+      "desc": "Complete MatchExp & Kleene 3-valued NULL logic (Eq/Ne/Gt/Gte/Lt/Lte/IsNull/IsNotNull/In/NotIn/Like/NotLike/Contains/StartsWith/EndsWith/Between/FieldRef/And/Or/Not) on SQLite & PG"
+    },
+    {
+      "id": "Q03-C1-Q2",
+      "contract": "1",
+      "reasons": [
+        "MISSING_NATIVE",
+        "MISSING_JS"
+      ],
+      "desc": "Multi-hop dotted paths & nested RelationMatch / Not(RelationMatch) (incl. relation-property filter, symmetric exist, empty-relation 3VL, zero duplicate root IDs) on SQLite & PG"
+    },
+    {
+      "id": "Q03-C1-Q3",
+      "contract": "1",
+      "reasons": [
+        "MISSING_NATIVE",
+        "MISSING_JS"
+      ],
+      "desc": "Multi-level Perceus-safe AttributeQuery tree hydration (2+ hops) & Modifier (limit/offset/multi-column orderBy with explicit cross-dialect NULLS ordering & paginated hydration) on SQLite & PG"
+    },
+    {
+      "id": "Q03-C1-P1",
+      "contract": "1",
+      "reasons": [
+        "MISSING_NATIVE",
+        "MISSING_JS"
+      ],
+      "desc": "Per-instance custom PropertyType registry/codec (to_db/from_db/custom match, half-wired rejection, unregistered match fail-fast, roundtrip across write/read/hydrate/events) on SQLite & PG"
+    }
+  ],
+  "nativeRun": {
+    "exitCode": 0,
+    "total": 68,
+    "passed": 68,
+    "failed": 0,
+    "elapsedMs": 2373.34
+  },
+  "jsRun": {
+    "exitCode": 0,
+    "total": 68,
+    "passed": 68,
+    "failed": 0,
+    "elapsedMs": 936.64
+  },
+  "gatesExit": 0,
+  "gatesSummary": {
+    "passedCount": 7,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0
+  },
+  "unitMsPerCell": 551.66,
+  "elapsedMs": 3421.09
+}
