@@ -1,0 +1,130 @@
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom-computations-full",
+  "contractFilter": "2",
+  "pkgArg": "src/computations",
+  "fuzzSeeds": 40,
+  "nativeSummary": {
+    "exitCode": 0,
+    "total": 89,
+    "passed": 89,
+    "failed": 0,
+    "elapsedMs": 23222.44,
+    "stderrTail": ""
+  },
+  "jsSummary": {
+    "exitCode": 0,
+    "total": 89,
+    "passed": 89,
+    "failed": 0,
+    "elapsedMs": 19280.93,
+    "stderrTail": ""
+  },
+  "selectedCellCount": 5,
+  "passedCells": 5,
+  "failedCells": 0,
+  "q04ContractCellsPassing": 12,
+  "q04ContractCellsTotal": 18,
+  "unknownCount": 0,
+  "unknownTags": {},
+  "cells": [
+    {
+      "id": "Q04-C2-S1",
+      "contract": "2",
+      "status": "pass",
+      "nativeOk": 6,
+      "nativeFail": 0,
+      "jsOk": 6,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on SQLite",
+        "[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on SQLite",
+        "[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on SQLite",
+        "[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on PostgreSQL",
+        "[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on PostgreSQL",
+        "[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C2-S2",
+      "contract": "2",
+      "status": "pass",
+      "nativeOk": 2,
+      "nativeFail": 0,
+      "jsOk": 2,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on SQLite",
+        "[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C2-T2",
+      "contract": "2",
+      "status": "pass",
+      "nativeOk": 2,
+      "nativeFail": 0,
+      "jsOk": 2,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on SQLite",
+        "[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C2-Q1",
+      "contract": "2",
+      "status": "pass",
+      "nativeOk": 6,
+      "nativeFail": 0,
+      "jsOk": 6,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite",
+        "[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on SQLite",
+        "[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on SQLite",
+        "[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on PostgreSQL",
+        "[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on PostgreSQL",
+        "[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C2-Q2",
+      "contract": "2",
+      "status": "pass",
+      "nativeOk": 4,
+      "nativeFail": 0,
+      "jsOk": 4,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C2-Q2] Custom EventBased (4 scopes, overlapping event_deps dedup, fail-fast, rollback) & 12/12 strict registry on SQLite",
+        "[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on SQLite",
+        "[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on PostgreSQL",
+        "[Q04-C2-Q2] ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL"
+      ]
+    }
+  ],
+  "gatesExit": 0,
+  "gatesSummary": {
+    "discoveredCount": 8,
+    "passedCount": 10,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "writeBoundary": {
+      "checked": true,
+      "baseRef": "origin/main",
+      "mergeBase": "f70192e4b7ef476f03080d64657f1490aa0d4cf9",
+      "changedCount": 114,
+      "violations": [],
+      "elapsedMs": 45.94
+    },
+    "pgIsolation": {
+      "checked": true,
+      "endpoint": "127.0.0.1:55439/axiom_default",
+      "wtHash": "dec526a5",
+      "orphanDbsForWorktree": [],
+      "totalAxiomTestDbs": 0,
+      "elapsedMs": 40.25
+    }
+  },
+  "elapsedMs": 42735.78
+}

@@ -1,0 +1,53 @@
+=== Cycle 15 Targeted Production Bad-Truth Sensitivity Log (BT-C15-1..4) ===
+
+--- BT-C15-1: D-C14-01: Disable target.id -> target_id in relation_endpoint_storage_key (expr_eval.mbt) ---
+  native: exit=2 | Total tests: 8, passed: 6, failed: 2
+    nat> [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:3122 ("[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on SQLite") failed: src/computations/state_machine_contract_test.mbt:2919:3-2919:81@fluxionlab/axiom FAILED: `Some(Text("empty")) != Some(Text("linked_special"))`
+    nat> [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:3129 ("[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on PostgreSQL") failed: src/computations/state_machine_contract_test.mbt:2919:3-2919:81@fluxionlab/axiom FAILED: `Some(Text("empty")) != Some(Text("linked_special"))`
+    nat> Total tests: 8, passed: 6, failed: 2.
+  js:     exit=2 | Total tests: 8, passed: 6, failed: 2
+    js > [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:3122 ("[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on SQLite") failed: src/computations/state_machine_contract_test.mbt:2919:3-2919:81@fluxionlab/axiom FAILED: `Some(Text("empty")) != Some(Text("linked_special"))`
+    js > [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:3129 ("[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on PostgreSQL") failed: src/computations/state_machine_contract_test.mbt:2919:3-2919:81@fluxionlab/axiom FAILED: `Some(Text("empty")) != Some(Text("linked_special"))`
+    js > Total tests: 8, passed: 6, failed: 2.
+  verdict: CAUGHT_BOTH_TARGETS
+
+--- BT-C15-2: D-C14-02: Bypass use_last_value clamp in CustomHandle::clamp_last_value (custom.mbt) ---
+  native: exit=2 | Total tests: 10, passed: 8, failed: 2
+    nat> [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3224 ("[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on SQLite") failed: src/computations/scoped_sequence_contract_test.mbt:3143:3-3143:48@fluxionlab/axiom FAILED: `[Some(Int(77)), Some(Int(88))] != [None, None]`
+    nat> [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3231 ("[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:3143:3-3143:48@fluxionlab/axiom FAILED: `[Some(Int(77)), Some(Int(88))] != [None, None]`
+    nat> Total tests: 10, passed: 8, failed: 2.
+  js:     exit=2 | Total tests: 10, passed: 8, failed: 2
+    js > [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3224 ("[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on SQLite") failed: src/computations/scoped_sequence_contract_test.mbt:3143:3-3143:48@fluxionlab/axiom FAILED: `[Some(Int(77)), Some(Int(88))] != [None, None]`
+    js > [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3231 ("[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:3143:3-3143:48@fluxionlab/axiom FAILED: `[Some(Int(77)), Some(Int(88))] != [None, None]`
+    js > Total tests: 10, passed: 8, failed: 2.
+  verdict: CAUGHT_BOTH_TARGETS
+
+--- BT-C15-3: D-C14-03(a): Degrade view allocation value check sql_value_matches_allocated_int to always true (scoped_sequence.mbt) ---
+  native: exit=2 | Total tests: 10, passed: 8, failed: 2
+    nat> [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3944 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on SQLite") failed: src/computations/scoped_sequence_contract_test.mbt:3597:3-3597:31@fluxionlab/axiom FAILED: `true` is not false
+    nat> [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3951 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:3597:3-3597:31@fluxionlab/axiom FAILED: `true` is not false
+    nat> Total tests: 10, passed: 8, failed: 2.
+  js:     exit=2 | Total tests: 10, passed: 8, failed: 2
+    js > [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3944 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on SQLite") failed: src/computations/scoped_sequence_contract_test.mbt:3597:3-3597:31@fluxionlab/axiom FAILED: `true` is not false
+    js > [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3951 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:3597:3-3597:31@fluxionlab/axiom FAILED: `true` is not false
+    js > Total tests: 10, passed: 8, failed: 2.
+  verdict: CAUGHT_BOTH_TARGETS
+
+--- BT-C15-4: D-C14-03(b): Disable physical-delete marker cleanup clear_view_alloc_marker_in_tx (scoped_sequence.mbt) ---
+  native: exit=2 | Total tests: 10, passed: 8, failed: 2
+    nat> [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3944 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on SQLite") failed: src/computations/scoped_sequence_contract_test.mbt:3704:3-3704:41@fluxionlab/axiom FAILED: `true` is not false
+    nat> [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3951 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:3704:3-3704:41@fluxionlab/axiom FAILED: `true` is not false
+    nat> Total tests: 10, passed: 8, failed: 2.
+  js:     exit=2 | Total tests: 10, passed: 8, failed: 2
+    js > [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3944 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on SQLite") failed: src/computations/scoped_sequence_contract_test.mbt:3704:3-3704:41@fluxionlab/axiom FAILED: `true` is not false
+    js > [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:3951 ("[Q04-C2-Q1] D-C14-03 view ScopedSequence value & delete lifecycle (FilteredEntity/FilteredRelation + zero cycles) on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:3704:3-3704:41@fluxionlab/axiom FAILED: `true` is not false
+    js > Total tests: 10, passed: 8, failed: 2.
+  verdict: CAUGHT_BOTH_TARGETS
+
+=== Restored Clean Verification ===
+  state_machine_contract_test native: exit=0 | Total tests: 8, passed: 8, failed: 0
+  state_machine_contract_test js:     exit=0 | Total tests: 8, passed: 8, failed: 0
+  scoped_sequence_contract_test native: exit=0 | Total tests: 10, passed: 10, failed: 0
+  scoped_sequence_contract_test js:     exit=0 | Total tests: 10, passed: 10, failed: 0
+
+OVERALL: allCaught=true, restoredOk=true
