@@ -1,13 +1,13 @@
 ```text
-status: 实现中
+status: 已完成
 design-round: 1/3
-cycle: 23/25
+cycle: 24/25
 current-milestone: M-03
-milestones: 2/3
-risks: 5/6
-progress: q04-contract-cells-passing(up): 0, 3, 3, 3, 4, 4, 4, 4, 4, 8, 8, 8, 12, 12, 12, 12, 12, 18
+milestones: 3/3
+risks: 6/6
+progress: q04-contract-cells-passing(up): 0, 3, 3, 3, 4, 4, 4, 4, 4, 8, 8, 8, 12, 12, 12, 12, 12, 18, 18
 reentries: 1
-next-step: M-03 Step 3.2
+next-step: 无（全部里程碑已完成）
 ```
 
 # Q-04 设计文档：全量内置同步计算算子、严格增量计划协议与双轨生成式模糊防线
@@ -162,7 +162,7 @@ next-step: M-03 Step 3.2
 | `R-03` | `已退休` | 数值/布尔聚合在复杂拓扑（`InlineFkChild` FK 改绑、多对多对称关系 + 链接权重更新、`Filtered*`/`Merged*` 离开-外变-重入、多层聚合套聚合、`Every`/`Any` 不可逆边界、多跳中间视图与全局关系布局及 JSON 点路径）下，是否存在增量漏触、双算或 `Average` 事务回滚残留 | `D-02` | **Cycle 10 验收已退休**：`M-01` 全部 6 个聚合算子收口于 `agg_common.mbt` 单一权威引擎（含 `UnboundRelation`、`EntityLifecycle` 中间跳与 `AttributeQuery::Tree` 关系+JSON 3VL 水合），在干净克隆通过 `Q04-C1-A1..A4`（`native 50/50`、`js 50/50`）、`M-01` 47 项并发聚合差分全量预言机扫雷（SQLite & 真实 PG）、全量 `bash scripts/ci.sh`（`176/176`）、5 组生产坏真值对照及独立 `ADV-C10 Probes 1..4`（双库双端全过，`verifier_cycle10.log`）。 |
 | `R-04` | `已退休` | `ScopedSequence` 两阶段 `CAS + atomic_increment` 在真实 PG 高并发抢占全新作用域与回滚场景下是否零撞号/无死锁重试耗尽；`Transform` 派生实体/关系更新删除是否触发完整下游级联且无孤儿行；`StateMachine` 动态 `compute_value` 与 `Entity`/`Relation` 作用域是否零状态漂移；`ScopedSequence` 按 `design-r1` 修订后的 `D-05` 宿主边界（允许具体物理表/具体关系/具体合并输入/纯具体合并顶层与嵌套视图，对动态可重入过滤视图双入口统一以 `ComputationFailed` fail-fast）在彻底移除 `__axiom_seq_pa__` / `__axiom_seq_alloc__` / `ViewPhaseAState` / `tx_id()` 后是否跨进程重启、单 `Action` 删后重建与 `SAVEPOINT` 零漂移 | `D-01`, `D-03`, `D-04`, `D-05`, `D-06` | **Cycle 22 验收已退休**：干净克隆（commit `64dece5` / 代码 `558ae72`）实证全包 12 算子严格注册零 `Unsupported`、`check_q04_gates.mjs` `10/10`（含全 Handle `D-01` 机检）、Contract 1 `7/7`、Contract 2 `5/5`（`12/18`，含真实 PG 多连接并发与 `SERIALIZABLE` 重试）、全仓 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 232/232`、`js 232/232`）、生产代码零 `tx_id()`/`__axiom_seq_pa__`/`__axiom_seq_alloc__`/`ViewPhaseAState` 残留、工作者 6 组 + 独立 5 组坏真值（`ADV-BT-C22-1..5`）100% 双端捕获，以及独立对抗探针 `ADV-C22-P1..P4`（真 SQLite 文件 & 真 PG 重连重启、3 级纯合并实体/关系、对称关系、下游聚合、`Case X1`、`BusinessTransaction` `SAVEPOINT` 回滚、3VL `match_exp`、负值自种子化与 `EventTrack` `Transform` → `ScopedSequence` → `StateMachine`/`Count`）`16/16` 全绿（`evidence/cycle-22/verifier_cycle22.log`）。 |
 | `R-05` | `已退休` | 两大生成式模糊套件在真实 PostgreSQL 上跑 `40` 种子常驻 CI 与 `150` 种子扩展验收时的执行耗时（`bash scripts/ci.sh` 控制在合理秒级内）及预言机对隐蔽增量/事件缺陷的检出敏感性 | `D-07` | **Cycle 23 验收已退休**：干净克隆（commit `1f826a3` / 代码 `c9b748f`）实测全仓 `bash scripts/ci.sh`（含常驻 `40` 种子两大模糊套件）退出码 `0` 仅耗时 `131s`（`wasm-gc 10/10`、`native 238/238`、`js 238/238`），`--contract all` `18/18 pass`（`Q04-C3-F1..E3` `6/6`、`native 99/99 59.2s`、`js 99/99 47.9s`、`unknownCount = 0`），`--contract 3 --fuzz-seeds 150` 双端零失败（`native 168.6s`、`js 151.5s`，总 `320.5s`）；单隔离库按种子重置 `public` schema 与 `F2` 偏离（100% 步跑 Oracle A 纯参考 + Oracle B 全新库，PG `ora_pg` 第 0/每 3/终步 + 中间步跨方言全新 SQLite）经复核满足目的且 `totalAxiomTestDbs = 0`；工作者 10 组 + 独立 8 组生产坏真值（`ADV-BT-C23-1..8`，含 `N-07` `ADV-BT-A` 3VL `under_not`、独立 Oracle B `FRESH-DB ORACLE MISMATCH` 与 `Transform` 追踪退化）`8/8` 双库双端 100% 捕获，`ADV-DIAG-C23` 实证 `inc_numeric=1276` / `inc_bool=680` / `full_bool_fb=530` / `inc_tf=357`（`evidence/cycle-23/verifier_cycle23.log`）。 |
-| `R-06` | `开放` | 并行执行期间 `Q-05`/`Q-06` 可能先行合入 `main`，最终合并 `origin/main` 并经 PR 合入后是否出现跨包交互回归或 `.mbti`/文件冲突 | `D-01`, `D-07` | **消除里程碑：`M-03`（`Step 3.2`）**。全程通过 `check_q04_gates.mjs` 的 `git:write-boundary` 强制隔离写目录至 `src/computations/**` 与 `docs/axiom-computations-full/**`；Cycle 11 经 `8771a19` 已合入含 `Q-05`、`Q-06` 与 `f70192e` 的最新 `origin/main`（Cycle 16 核实 `HEAD..origin/main` 为空且全仓 CI `228/228` 通过，`N-05`/`N-06`）；`Step 3.2` 最终拉取同步 `origin/main` + 全量 `bash scripts/ci.sh` + PR 合入，并由独立验收者在 `origin/main` 干净克隆上全量复验退休。 |
+| `R-06` | `已退休` | 并行执行期间 `Q-05`/`Q-06` 可能先行合入 `main`，最终合并 `origin/main` 并经 PR 合入后是否出现跨包交互回归或 `.mbti`/文件冲突 | `D-01`, `D-07` | **Cycle 24 验收已退休**：`M-03 Step 3.2` 同步 `origin/main`（无 rebase，祖先含 `1261a8f`/`8771a19`）并经 PR #3（`https://github.com/fluxionlab/axiom/pull/3`，`MERGED`，合入提交 `1a9dfe092de1e3c054d39a7c5a21db69493dc824`）合入 `main`；Cycle 24 独立验收者在 `origin/main` 干净克隆上复验 PR #3 全量 `185` 文件写边界（`--base HEAD^1` `violations=[]`，仅 `src/computations/pkg.generated.mbti` 变更且 `src/` 字节全同）、`check_q04_gates.mjs` `10/10`、全仓 `bash scripts/ci.sh`（`131s`，`wasm-gc 10/10`、`native 238/238`、`js 238/238`，`.mbti` 跨端 SHA-256 零分歧）、`--contract all` `18/18`、`--contract 3 --fuzz-seeds 150` `6/6`（`150` 种子零失败）及 `totalAxiomTestDbs = 0` 全绿（`evidence/cycle-24/verifier_cycle24.log`）。 |
 
 ## 5. 验收契约
 
@@ -205,7 +205,7 @@ next-step: M-03 Step 3.2
 |---|---|---|---|---|---|---|---|
 | `M-01` | `已完成` | 无 | 竖切闭环：共享聚合绑定引擎 + 全部 6 个数值与布尔聚合算子（`Count`、`Summation`、`WeightedSummation`、`Average`、`Every`、`Any`）严格落实 `plan_incremental` 与不可逆边界显式 `FullRecompute`，并在 `M-01` 聚合差分全量预言机扫雷及 SQLite & 真实 PG × `native` & `js` 通过 `Q04-C1-A1..A4` | `REQ-01`, `REQ-02`, `REQ-10`（部分） | `R-03` | `q04-contract-cells-passing(up)`: `0 -> 4` | 原预计 `2–3` 圈（Cycle 5 校准预计第 6 圈闭合）；Cycle 9 复评校准于 Cycle 10 闭合；**实测于 Cycle 10 干净克隆独立验收 `已完成`**（`R-03` 已退休、`176/176` CI 全绿） |
 | `M-02` | `已完成` | `M-01` | 剩余 6 个内置算子全面闭环：`Transform`（`DataTrack` + `EventTrack`）、`RealTime`、`RealDictionary`、`Custom`、全作用域 `StateMachine`（事务持久化 `current_state` + 关系属性 + 歧义拦截）与并发安全 `ScopedSequence`（含真实 PG 多连接并发零撞号及 `design-r1` 清晰宿主边界）；全部 12 算子严格注册零 `Unsupported`，通过 `Q04-C1-T1/R1/D1` 与 `Q04-C2-S1/S2/T2/Q1/Q2` | `REQ-03`, `REQ-04`, `REQ-05`, `REQ-06`, `REQ-07`, `REQ-10`（部分） | `R-04` | `q04-contract-cells-passing(up)`: `4 -> 12` | 原预计 `2–3` 圈（Cycles 11–13）；Cycles 11–19 闭合 12/12 算子、`12/18` 契约与全 Handle `D-01` 机检；Cycle 20 裁定 `再设计`（`B-03`、`reentries: 1`），`design-r1` 修订 `D-05` 后**实测于 Cycle 22 干净克隆独立验收 `已完成`**（`D-C19-01`/`D-C19-02` 彻底根除、`R-04` 已退休、`232/232` CI 全绿、`ADV-C22-P1..P4` `16/16` 与 `ADV-BT-C22-1..5` `5/5` 全过） |
-| `M-03` | `待审` | `M-02` | 双轨生成式模糊防线（`computation_generative_fuzz` + `event_computation_generative_fuzz`）在 SQLite & 真实 PG 通过 `40` 种子 CI 与 `150` 种子扩展压测及生产代码坏真值对照（`12 -> 18`）；合并最新 `origin/main`、通过全量 `bash scripts/ci.sh` 后经 PR 合入 `main`，并在 `origin/main` 干净克隆上全量复验通过 | `REQ-08`, `REQ-09`, `REQ-10`, `REQ-11` | `R-05`, `R-06` | `q04-contract-cells-passing(up)`: `12 -> 18` | 预计 `2–3` 圈（**Cycle 21 复评确认校准为 Cycles 23–25**：`Step 3.1` 复用 `M-01`/`M-02` 预言机底座建成双轨模糊套件并在分支验收（1–2 圈，含 `N-07` 独立参考真值双保险），`Step 3.2` 合入已同步的 `origin/main` 并在 `origin/main` 干净克隆终态复验（1 圈）） |
+| `M-03` | `已完成` | `M-02` | 双轨生成式模糊防线（`computation_generative_fuzz` + `event_computation_generative_fuzz`）在 SQLite & 真实 PG 通过 `40` 种子 CI 与 `150` 种子扩展压测及生产代码坏真值对照（`12 -> 18`）；合并最新 `origin/main`、通过全量 `bash scripts/ci.sh` 后经 PR 合入 `main`，并在 `origin/main` 干净克隆上全量复验通过 | `REQ-08`, `REQ-09`, `REQ-10`, `REQ-11` | `R-05`, `R-06` | `q04-contract-cells-passing(up)`: `12 -> 18` | 预计 `2–3` 圈（Cycle 21 复评确认校准为 Cycles 23–25）；**实测提前于 Cycle 24 `已完成`**（Cycle 23 验收通过 `Step 3.1` 退休 `R-05`；Cycle 24 于 PR #3 合入 `origin/main` `1a9dfe0` 后在 `origin/main` 干净克隆全量复验 `bash scripts/ci.sh` `238/238`、`18/18` 契约、`150` 种子零失败、`check_q04_gates.mjs` `10/10` 与 `violations=[]` 全部通过，退休 `R-06`） |
 
 ### 6.1 验收命令与量反映不了的完成条件
 
@@ -256,7 +256,7 @@ next-step: M-03 Step 3.2
   - 核对点 1（**已命中**）：`Cycle 10` 结束时 `M-01` 达成 `已完成` 且 `R-03` `已退休`（命中）。
   - 核对点 2（**已命中 · Cycle 22**）：`Cycle 22` 独立验收者在干净克隆上确认 `D-C19-01`/`D-C19-02` 根除、全部 11 类宿主拓扑与 `ADV-C22-P1..P4` / `ADV-BT-C22-1..5` 通过，正式将 `M-02` 标为 `已完成`、`R-04` 标为 `已退休`（`milestones: 2/3`、`risks: 4/6`、`progress = 12/18`、`next-step = M-03 Step 3.1`）（命中）。
   - 核对点 3（**已提前命中 · Cycle 23**，Cycle 21 复评原定 `Cycle 24` 结束）：`M-03 Step 3.1` 于 Cycle 23 干净克隆独立验收通过（`Q04-C3-F1..E3` `6/6`、`progress = 18/18`、`40` 种子 CI `131s` + `150` 种子双端扩展压测零失败 + 工作者 10 组与独立 8 组生产坏真值 100% 捕获，`R-05` `已退休`，`risks: 5/6`，`next-step: M-03 Step 3.2`）。
-  - 核对点 4（**Cycle 21 复评正式定为 `Cycle 25` 结束**）：`M-03 Step 3.2` 完成 `origin/main` 合并、PR 合入 `main` 与 `origin/main` 干净克隆终态全量复验（`R-06` `已退休`、`milestones: 3/3`、`status: 已完成`）。
+  - 核对点 4（**已提前命中 · Cycle 24**，Cycle 21 复评原定 `Cycle 25` 结束）：`M-03 Step 3.2` 完成 `origin/main` 合并与 PR #3 合入 `main`（`1a9dfe0`），经 Cycle 24 独立验收者在 `origin/main` 干净克隆全量终态复验通过（`R-06` `已退休`、`risks: 6/6`、`M-03` `已完成`、`milestones: 3/3`、`progress: 18/18`、`status: 已完成`，低于 `C = 25` 提前 1 圈收官）。
   - **Cycle 20/21 运行期复评与 `design-r1` 再设计核对**：Cycle 20 独立评审以定理 1 证明冻结 `Scheduler` + 进程局部 `tx_id()` 下动态可重入视图 `ScopedSequence` 启发式状态机信息论不可解，裁定 `再设计`（`reentries: 0 -> 1`、`B-03`、`O-03`）；`design-r1` 经最小实验验证 `EntityToTableMap` 11 类宿主拓扑分类（`evidence/r1/d05_redesign_taxonomy_experiment.log`）并修订 `D-05`、`R-04`、§6 与 §7；**Cycle 21 独立评审亲自核验 `diff design-r1`、`table_map.mbt`、`er_storage.mbt`、`relation_writes.mbt`、`filtered_views.mbt`、`protocol.mbt` 与 `scheduler.mbt` 源码后确认 `B-03` 闭合成立，经 `snapshot review-c20` 正式落盘 `C = 25`、推进 `cycle: 21/25` 与 `next-step: M-02 Step 2.2` 裁定 `继续`**。
   - **Cycle 5 运行期复评估算实测核对（历史保留）**：`M-01` 已用 4 圈仍未闭合，建议恢复后将 `C` 由原 `8` 修正为 `11–12`。
   - **Cycle 9 运行期复评估算实测核对（历史保留）**：`M-01` 历 8 圈累出 9 张 B 类卡片，前移 `M-01` 聚合差分预言机扫雷并起新工作者一次性收口，将 `C` 由 `12` 校准为 `16`（于 Cycle 10 成功命中核对点 1）。

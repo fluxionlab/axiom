@@ -1810,3 +1810,85 @@
 - **本轮用量**：无。
 - **活动墙钟**：< 2 分钟。
 - **下一步**：等待 Cycle 24 独立验收者在 `origin/main` 干净克隆上完成终态全量复验并返回结论。
+
+
+---
+
+## [Cycle 24 / M-03 Step 3.2（M-03 待审终态复验 · 核对点 4）] 验收者 — origin/main 干净克隆全量终态核验、退休 R-06、闭合 M-03 并置任务已完成
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`，Cycle 24 全新独立验收者）
+- **结论**：**`已完成`**（`cycle` 推进至 `24/25`，`progress` 追加实测值 `18`（序列 `0, 3, 3, 3, 4, 4, 4, 4, 4, 8, 8, 8, 12, 12, 12, 12, 12, 18, 18`），**`R-06` 正式标为 `已退休`**（`risks: 5/6 -> 6/6`），**`M-03` 正式标为 `已完成`**（`milestones: 2/3 -> 3/3`），状态头置为 **`status: 已完成`**、`next-step: 无（全部里程碑已完成）`；提前 1 圈于估算 `C = 25` 命中核对点 4）。
+- **上一轮预期核对（Cycle 23 验收者预期 & 工作者偏离核对）**：
+  - **推进预期 1（核对点 4：`M-03 Step 3.2` 合并最新 `origin/main`、通过全量分支门禁与 `150` 种子扩展测试并经 GitHub PR 成功合入 `main`，标 `M-03` 为 `待审`；经 Cycle 24 独立验收者在 `origin/main` 干净克隆上全量终态复验通过后退休 `R-06`、将 `M-03` 标为 `已完成` 并置状态头 `status: 已完成`）**：**命中**——核实 PR #3（`https://github.com/fluxionlab/axiom/pull/3`）已 `MERGED` 至 `main`（合入提交 `1a9dfe092de1e3c054d39a7c5a21db69493dc824`、`HEAD^1 = f70192e`、`HEAD^2 = 2da6e0f`，非 rebase 历史含 `1261a8f`/`8771a19`），分页审计全部 `185` 个变更文件（`src/computations/` `29` + `docs/axiom-computations-full/` `156`，`.mbti` 仅 `src/computations/pkg.generated.mbti`，`violations = []`，`docs/axiom-roadmap/` 零触碰），并在直接从远端克隆的 `origin/main` 干净克隆 `/tmp/axiom-c24-origin-main-verify` 上独立复验全部 3 条核心目标、`REQ-01..REQ-11`、全部 3 个里程碑与全部 6 条风险全部成立（`SRC_BYTE_PARITY=EXACT_MATCH`、`LEGACY_HITS=[]`、`UNSUPPORTED_HITS=[]`、`ZERO_SKIPPED_TESTS`；证据 `docs/axiom-computations-full/evidence/cycle-24/verifier_cycle24.log`）。
+  - **门禁预期 2（`origin/main` 干净克隆上 `bash scripts/ci.sh`、`check_q04_contracts.mjs . --contract all` `18/18`、`--contract 3 --fuzz-seeds 150` `6/6`、`check_q04_gates.mjs .` `10/10`、`moon info --target native/js` 零 `.mbti` 分歧及零 `axiom_test_*` 孤儿库全部退出码 `0`）**：**命中**——在 `origin/main`（`1a9dfe0`）干净克隆实测：
+    1. `check_q04_gates.mjs .` 与 `check_q04_gates.mjs . --base HEAD^1`（测前 & 测后）：全部 **`10/10 pass`**，`writeBoundary.violations = []`（`--base HEAD^1` 实查全部 `185` 文件零越界），`orphanDbsForWorktree = []`，`totalAxiomTestDbs = 0`，`CLONE_STATUS = []`；
+    2. 全仓 `bash scripts/ci.sh`：全部 6 阶段退出码 **`0`**，耗时 **`131s`**（`wasm-gc 10/10`、`native 238/238`、`js 238/238`，零编译警告）；显式 `moon info --target native/js ./src` 实证全部 8 包 `.mbti` 跨端 SHA-256 **`EXACT_MATCH`**（`NAT_DRIFT=[]`、`JS_DRIFT=[]`）；
+    3. `check_q04_contracts.mjs . --contract all`（默认 `40` 种子）：退出码 **`0`**，耗时 **`104.34s`**，**`18/18 pass`**（`native 99/99 57.90s`、`js 99/99 46.14s`、`unknownCount = 0`、`gatesExit = 0`）；
+    4. `check_q04_contracts.mjs . --contract 3 --fuzz-seeds 150`：退出码 **`0`**，耗时 **`325.98s`**，**`6/6 pass`**（`q04ContractCellsPassing = 18/18`，`150` 种子零失败，`native 99/99 170.75s`、`js 99/99 154.93s`、`unknownCount = 0`、`gatesExit = 0`）；
+    5. 清理 `/tmp/axiom-c24-origin-main-verify` 后复核工作树 `check_q04_gates.mjs .` **`10/10 pass`**，`writeBoundary.violations = []`，`orphanDbsForWorktree = []`，`totalAxiomTestDbs = 0`（证据 `docs/axiom-computations-full/evidence/cycle-24/verifier_cycle24.log`）。
+  - **投入与偏离核对**：Cycle 23 验收者预计工作者 `12–18 min`、实测 `15 min`（命中），工作者无方法偏离；预计验收者 `12–16 min`、实测约 `13 min`（命中）。
+- **本轮写下的预期与预计投入**：任务已达终态 **`已完成`**，无下一轮工作者或验收预期。
+- **偏离说明**：无（在默认 `check_q04_gates.mjs .` 之外额外于 `origin/main` 干净克隆执行了 `check_q04_gates.mjs . --base HEAD^1` 以独立复查 PR #3 全量 `185` 文件写边界，进一步强化 `REQ-10`/`REQ-11` 终态审计）。
+- **证据位置**：
+  - `origin/main` 干净克隆全量终态核验日志：`docs/axiom-computations-full/evidence/cycle-24/verifier_cycle24.log`
+  - 终态验收记录：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+  - 设计文档与状态头终态更新：`docs/axiom-computations-full/axiom-computations-full.md`（`status: 已完成`、`cycle: 24/25`、`milestones: 3/3`、`risks: 6/6`、`R-06 已退休`、`M-03 已完成`、`progress: ..., 18, 18`、`next-step: 无（全部里程碑已完成）`）
+- **本轮用量**：无。
+- **活动墙钟**：约 13 分钟（`2026-12-08T17:56:39Z` – `2026-12-08T18:10Z`）。
+- **下一步**：交回主 agent 补充 `retro.md` 任务终止总结、按任务特定说明第 2 条将仅含 `docs/axiom-computations-full/` 的终态记录提交合入 `main`（`git fetch origin && git merge --no-edit origin/main && git push origin HEAD:main`）、向用户报告并按任务特定说明第 1 条执行队列接力。
+
+## [终态归档] 主 agent — Q-04（axiom-computations-full）任务终止总结
+
+- **终止状态与原因**：**`status: 已完成`**。全部 3 项核心目标、`REQ-01..REQ-11`（全部 12 种内置同步计算算子、严格 `plan_incremental` 协议与不可逆边界显式 `FullRecompute`、双轨生成式模糊防线、独占写边界与 PR #3 合入 `main`）、全部 3 个里程碑（`M-01..M-03`）及全部 6 条风险（`R-01..R-06`）均已达成；Cycle 24 独立验收者在远端 `origin/main`（提交 `1a9dfe092de1e3c054d39a7c5a21db69493dc824`）干净克隆上复验 `bash scripts/ci.sh`（`131s`，`wasm-gc 10/10`、`native 238/238`、`js 238/238`）、`--contract all`（`18/18 pass`）、`--contract 3 --fuzz-seeds 150`（`6/6 pass`，`150` 种子双端零失败）、`check_q04_gates.mjs`（`10/10 pass`，PR #3 `185` 文件 `violations = []`，`totalAxiomTestDbs = 0`）与跨端 `.mbti` 零分歧全部通过（证据：`docs/axiom-computations-full/evidence/cycle-24/verifier_cycle24.log`）。
+- **立项轮数、圈数与各里程碑最终状态**：
+  - 立项轮数：`design-round = 1/3`（`d0` `需要修订` → `d1` `通过`，共 2 轮首次立项评审）；
+  - 运行总圈数：`cycle = 24/25`（较最终校准估算 `C = 25` 提前 1 圈收口；`C` 历史演变：`8 -> 12 -> 16 -> 20 -> 22 -> 25`）；
+  - 各里程碑最终状态：`M-01 已完成`（Cycle 10）、`M-02 已完成`（Cycle 22）、`M-03 已完成`（Cycle 24）；`milestones: 3/3`、`risks: 6/6`（`R-01..R-06` 全部 `已退休`）。
+- **预期核对的命中情况**：
+  - 首次立项评审（`d0`、`d1`）及 6 次运行期复评（Cycles 5, 9, 16, 18, 20, 21）派发预期：**`8/8`（100%）命中**；
+  - 门禁与已知缺陷修复预期（18 圈独立验收）：**`17/18`（94.4%）命中**（仅 Cycle 4 因外部根包 `src/vertical_spine_e2e_test.mbt` 硬约束冲突导致全仓 CI 预期未命中；Cycles 6–24 连续 15 圈保持 `100%` 命中）；
+  - 里程碑推进/核对点预期：核对点 1（Cycle 10 闭合 `M-01`）**命中**；核对点 2（闭合 `M-02`）在 Cycles 15/17/19 连续 3 次未命中并触发 `design-r1` 后于 Cycle 22 **命中**；核对点 3（`M-03 Step 3.1`，原定 Cycle 24）于 Cycle 23 **提前 1 圈命中**；核对点 4（`M-03 Step 3.2` 合入 `main` 与终态复验，原定 Cycle 25）于 Cycle 24 **提前 1 圈命中**。
+- **评审账本统计**（`docs/axiom-computations-full/axiom-computations-full-review.md`）：
+  - 阻塞问题（`blocking`）：**`3` 项**（`B-01`、`B-02`、`B-03`），全部 **`closed`（`3/3`）**；
+  - 注意事项（`note`）：**`9` 项**（`N-01..N-09`；其中 `N-04` 已于 Cycle 10 修复、`N-07` 已于 Cycle 23 双预言机落地、`N-08` 已于 Cycle 19 门禁落地、`N-03`/`N-09` 关闭为覆盖当前树 `0` 成员的有界残余）；
+  - 范围外上游项（`out-of-scope`）：**`3` 项**（`O-01`、`O-02`、`O-03`；其中 `O-02` 经负责人授权方案 A 在主仓解除，`O-01`/`O-03` 留存待后续 `Q-08` 等具备 `src/runtime`/`src/driver` 写权限阶段处理）；
+  - 驳回（`rebutted`）：**`0` 项**；阻塞问题转换为风险：**`0` 项**。
+- **再入次数与原因**：
+  - 再入次数：**`reentries = 1`**（`design-r1`，Cycle 20 独立评审裁定 `再设计`、Cycle 21 独立复评核验通过）。
+  - 原因：Cycles 14–19 连续 4 圈在 `ScopedSequence` 动态可重入视图（`FilteredEntity`/`FilteredRelation`）启发式状态机爆发阻塞缺陷（`D-C14-03` → `D-C15-01` → `D-C17-01` → `D-C19-01`/`D-C19-02`）；Cycle 20 以定理 1 证明在冻结 `Scheduler`、进程局部 `TransactionConn::tx_id()` 与 `D-01` 下该状态机信息论不可判定且上游 `DerivedFieldGuard` 未传播过滤视图派生列至基表（`B-03`/`O-03`），经 `design-r1` 实质修订 `D-05` 确立与 `interaqt` 对齐的创建期宿主边界并彻底删除旧状态机。
+- **实现缺陷、验证缺口、逃逸分布与完成的结构性修改**：
+  - 阻塞实现缺陷卡片总数：**`19` 张**（`M-01`: `9` 张 `D-C1-01..D-C8-02`；`M-02`: `10` 张 `D-C11-01..D-C19-02`；`M-03`: **`0` 张**），终态开放缺陷 **`0` 张**；
+  - 阻塞验证缺口总数：**`0` 张**（非阻塞门禁备忘 `EXP-C8-7` → `N-03`、`ADV-GATE-V4` → `N-09` 均覆盖当前树 `0` 成员，关闭为有界残余；Cycle 10 备忘 `ADV-BT-A` → `N-07` 已于 Cycle 23 落实纯参考真值双保险彻底消除）；
+  - 逃逸类别分布（19 张实现缺陷卡片）：**A 类（验证体系缺陷）`1` 张**（`D-C17-01`）、**B 类（用例不足）`16` 张**（`D-C1-01/02`, `D-C2-01`, `D-C4-01`, `D-C6-01/02`, `D-C7-01`, `D-C8-01/02`, `D-C11-01/02`, `D-C12-01`, `D-C14-01/02/03`, `D-C15-01`）、**C 类（其他：冻结契约边界/需再入）`2` 张**（`D-C19-01`, `D-C19-02`）；
+  - 「机制·模块」分布（全部位于规范模块根 `src/computations`）：
+    - `状态模型缺维度 · src/computations`：**`9` 张**（`D-C2-01`, `D-C8-01`, `D-C8-02`, `D-C11-01`, `D-C11-02`, `D-C14-03`, `D-C15-01`, `D-C19-01`, `D-C19-02`）；
+    - `多副本漂移 · src/computations`：**`8` 张**（`D-C1-01`, `D-C4-01`, `D-C6-01`, `D-C6-02`, `D-C7-01`, `D-C12-01`, `D-C14-02`, `D-C17-01`）；
+    - `跨边界丢字段 · src/computations`：**`2` 张**（`D-C1-02`, `D-C14-01`）；
+  - 完成的结构性修改：
+    1. 6 大聚合算子收口于 `src/computations/agg_common.mbt` 单一绑定/增量引擎（共享 `_RealDictionary_` `__axiom_agg_item__` 每边状态、统一实体/关系 `Unbound` 与全跳 `NestedDepRule` 及 JSON 叶段监听），删除 `compile_agg_match_exp` 本地副本并委托 `@storage.bool_exp_to_match_exp`（配 `check_q04_gates.mjs` 机检）；
+    2. `Transform`/`RealTime`/`Custom` 共享 `deps_common.mbt` 单一依赖解析器（`DataDepEventImpact` + `resolve_property_data_dep_target_ids` + 3 态 `RootSubMode` 细粒度生命周期订阅键，`0` 处 `same_physical_entity` 副本）、单一端点键函数 `relation_endpoint_storage_key`（`expr_eval.mbt`）与 `CustomHandle::clamp_last_value`；
+    3. `check_q04_gates.mjs` 固化面向全部结构发现 `impl @runtime.ComputationHandle` 结构体的 `D-01` 零内存事务状态机检（`10/10` 门禁全绿）；
+    4. 经 `design-r1` 删除 `scoped_sequence.mbt` 中 602 行旧动态视图状态机及全部 `tx_id()` 持久化层（`LEGACY_SYMBOL_FOUND=0`），确立单一权威 `match_exp_is_pure_discriminator` + `is_dynamic_reenterable_view_host` + `ensure_non_reenterable_host` 构造期/运行期双入口边界守卫；
+    5. 前移 `M-01` 聚合差分预言机扫雷并建成 `M-03` 双轨生成式模糊防线（`computation_generative_fuzz` 纯参考 Oracle A + 新鲜库 Oracle B、`event_computation_generative_fuzz` 独立纯事件折叠模型），`150` 种子零缺陷。
+- **进度量完整序列**：
+  - `q04-contract-cells-passing(up): 0, 3, 3, 3, 4, 4, 4, 4, 4, 8, 8, 8, 12, 12, 12, 12, 12, 18, 18`（全程连续无换量，`0 -> 18/18`）。
+- **主干既有缺陷及登记**：
+  - `O-02`（`B-02`）：根包 `src/vertical_spine_e2e_test.mbt:2597-2765`（Q-01 遗留 Q-04 `Unsupported` 占位测试）及同文件 `:1995`（无回调模拟 `Transform` 关系）——经负责人授权按方案 A 于主仓 `origin/main` 提交 `9841612` 与 `f70192e` 解耦清理并合并至本分支，零独占写边界违例；
+  - `O-01`（`DerivedFieldGuard` 缺少 `ScopedSequence(allow_manual_value=true)` 创建期豁免）与 `O-03`（冻结 `Scheduler` 视图重入批次钩子、`DerivedFieldGuard` 过滤视图派生列基表传播、进程局部 `tx_id()`）——已完整登记于评审账本 `out-of-scope`，待后续具备 `src/runtime`/`src/driver` 写权限阶段（如 `Q-08`）统一补齐。
+- **对编号要求的全部取舍、理由与证据位置**：
+  - 核心目标 1–3 与 `REQ-01..REQ-11` 全部承重结果与质量标准**零放宽**；经独立评审/验收核准的 4 项证明与边界口径：
+    1. `REQ-05` / `Q04-C2-Q1` `allow_manual_value` 独占写边界双路径验证（`Controller::create_fact` 常规发号/守卫拦截 + `ERStorage::create_in_tx` & `Scheduler::propagate` Phase B 覆盖 `false/true` 全分支；理由：衔接 `O-01` 且严守禁改 `src/runtime/`；证据：`axiom-computations-full-review.md` `[Design Round 1]`）；
+    2. `REQ-05` / `D-05` `ScopedSequence` 创建期宿主边界（允许物理实体/关系、具体合并输入、纯判别列顶层/嵌套合并实体/关系与 `Transform` 派生实体/关系，对动态可重入过滤视图以 `RuntimeError::ComputationFailed` 绝非 `Unsupported` 显式拒绝并指引改挂基实体配合 `match_exp`；理由：Cycle 20 定理 1 与 `interaqt` 语义对齐；证据：`evidence/r1/d05_redesign_taxonomy_experiment.log`、`axiom-computations-full-review.md` `[Cycle 20/21]`、`evidence/cycle-22/verifier_cycle22.log`）；
+    3. 有界门禁残余 `N-03`（`EXP-C8-7`）与 `N-09`（`ADV-GATE-V4`）停止合成 AST 正则追逐（理由：均覆盖当前树 `0` 成员，按「复现与结构性修改」转由行为预言机守护；证据：`axiom-computations-full-review.md` `N-03`/`N-09`）；
+    4. `REQ-08` `Q04-C3-F2` PG Oracle B 抽样偏离（PG 增量库每步 100% 运行纯参考 Oracle A + 第 0/每 3/终步真 PG 全量重算 + 中间步全新内存 SQLite 全量重算；理由：保留 100% 双预言机检错力兼得跨方言差分并控制 CI/150 种子耗时；证据：`evidence/cycle-23/verifier_cycle23.log`）。
+- **各角色用量合计与实测单位成本（供下一任务估算引用）**：
+  - Token / 费用：执行环境未报告（均记「无」）；硬预算已用量：付费 API `0/0`、宿主机 `5432`/非自身库 `0/0`、独占写边界外文件改动 `0/0`；
+  - **工作者**：`18` 步合计 **`449 min`**，实测单位成本 **`24.9 min/步`**（`M-01` 8 步 `20.0 min/步`、`M-02` 8 步 `28.5 min/步`、`M-03` 2 步 `30.5 min/步`；另含 2 次宿主/404 中断重启不计步）；
+  - **独立验收者**：`18` 圈干净克隆验收合计 **`266 min`**，实测单位成本 **`14.8 min/圈`**（`M-01` 8 圈 `13.4 min/圈`、`M-02` 8 圈 `16.0 min/圈`、`M-03` 2 圈 `15.5 min/圈`）；
+  - **独立评审**：`8` 轮合计 **`59 min`**，实测单位成本 **`7.4 min/轮`**（立项 2 轮 `10 min` + 运行期复评 6 轮 `49 min`）；**运行期复评与圈数之比 = `6 / 24 = 0.25`**；
+  - **主 agent**：合计约 **`72 min`**（立项 `13 min`、`d1` `3 min`、Cycle 6 恢复 `3 min`、`design-r1` `7 min`、派发与归档约 `46 min`）；全任务总活动墙钟约 **`846 min`（~14.1 h）**。
+- **人工介入次数**：**`1` 次**实质业务/权限裁决介入（Cycle 5 `停止尝试` 后负责人指令按方案 A 在主仓清理过时根包 Q-01 占位测试并继续完成 Q-04），另加 `1` 次纯续跑触发（「continue」，未改变需求、权限或方案）。
+- **对协议的改进建议（三项，附证据）**：
+  1. **立项期冻结边界核验（`R-02`）强制纳入全仓已有测试符号扫描**：本任务立项 `d0`/`d1` 仅核查了本包测试而漏检根包 `src/vertical_spine_e2e_test.mbt:2597-2765` 与 `:1995` 对 Q-04 的旧占位断言，直接造成 Cycle 5 `停止尝试` 与 Cycle 11 阻塞（证据：`axiom-computations-full-review.md` `B-02`/`O-02`/`N-06`）。
+  2. **高维组合引擎应在首里程碑即前移差分/参考预言机扫雷，而非推迟至终里程碑**：`M-01` 前 8 圈因串行人工挑例累计 9 张 B 类卡片，Cycle 9 前移 `agg_differential_oracle_test.mbt` 后 1 圈收口 `M-01`，并使 `M-03` `150` 种子双轨模糊套件对全量 12 算子零缺陷通过（证据：`axiom-computations-full-review.md` `[Cycle 9]`、`evidence/cycle-23/verifier_cycle23.log`）。
+  3. **同一子系统在冻结外部接口上连续 2 圈复发同机制阻塞缺陷时，应即刻强制开展冻结边界可达性证伪而非延续局部补丁**：`ScopedSequence` 动态视图路径在 Cycles 14/15/17/19 连续 4 圈复发，直至 Cycle 20 定理 1 证伪并经 `design-r1` 1 圈彻底收口，提前证伪可节省约 3–4 圈返工（证据：`axiom-computations-full-review.md` `B-03`、`[Cycle 20/21]`、`evidence/cycle-22/verifier_cycle22.log`）。

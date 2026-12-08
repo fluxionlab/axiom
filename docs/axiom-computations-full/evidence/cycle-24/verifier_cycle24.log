@@ -1,0 +1,139 @@
+# Cycle 24 Independent Final Verifier Log (origin/main Clean Clone)
+
+- Verifier Role: Independent Verifier (Cycle 24, M-03 Pending Final / REQ-11 & R-06 Retirement)
+- Start UTC: 2026-12-08T17:56:39Z
+- End Verify UTC: 2026-12-08T18:07:51Z
+- Verified Remote & Branch: `https://github.com/fluxionlab/axiom.git` (`origin/main`)
+- Clean Clone Path: `/tmp/axiom-c24-origin-main-verify` (removed after verification)
+- Verified `origin/main` Commit: `1a9dfe092de1e3c054d39a7c5a21db69493dc824` (`Merge pull request #3 from fluxionlab/axiom-computations-full`)
+- Verified Parents:
+  - `HEAD^1` (pre-PR `main`): `f70192e4b7ef476f03080d64657f1490aa0d4cf9`
+  - `HEAD^2` (PR #3 head on `axiom-computations-full`): `2da6e0fd65967eba67781cb66dfdd218e90f4132`
+- Worktree `HEAD` at dispatch: `70df718d63a7b856b3a9493008341d089d518687` (`origin/main..HEAD` touches only 4 docs files under `docs/axiom-computations-full/`, zero code diff)
+
+================================================================================
+SECTION 1: PR #3 METADATA, NON-REBASE HISTORY, TREE PARITY & WRITE-BOUNDARY AUDIT
+================================================================================
+- PR #3 (`gh pr view 3`):
+  - url: https://github.com/fluxionlab/axiom/pull/3
+  - state: MERGED
+  - mergedAt: 2026-12-08T17:52:50Z
+  - baseRefName: main
+  - headRefName: axiom-computations-full
+  - headRefOid: 2da6e0fd65967eba67781cb66dfdd218e90f4132
+  - mergeCommit: 1a9dfe092de1e3c054d39a7c5a21db69493dc824
+  - changedFiles: 185 (additions: 82620, deletions: 1577)
+- Paginated PR #3 File Audit (`gh api --paginate repos/fluxionlab/axiom/pulls/3/files`):
+  - total: 185
+  - compCount (`src/computations/`): 29
+  - docsCount (`docs/axiom-computations-full/`): 156
+  - mbti: ["src/computations/pkg.generated.mbti"]
+  - violations: []
+- Clone Merge Diff Audit (`git diff --name-only HEAD^1..HEAD`):
+  - total: 185, compCount: 29, docsCount: 156, mbti: ["src/computations/pkg.generated.mbti"], violations: []
+  - `docs/axiom-roadmap/` diff: empty (untouched)
+- Non-Rebase Ancestry Check:
+  - `git log --merges --oneline --first-parent origin/main^2 ^40e6404`:
+    - `8771a19 Merge remote-tracking branch 'origin/main' into axiom-computations-full`
+    - `1261a8f Merge remote-tracking branch 'origin/main' into axiom-computations-full`
+  - `40e6404_IS_ANCESTOR=true`, `f70192e_IS_ANCESTOR=true`, `2da6e0f_IS_ANCESTOR=true`
+- Byte-Level Source Parity (`diff -ruN worktree/src clone/src`):
+  - `SRC_BYTE_PARITY=EXACT_MATCH`
+  - `git diff --stat c9b748f..origin/main -- src/`: empty (zero code drift since Cycle 23 verified code commit `c9b748f`)
+- Production Code Symbol & Hygiene Audit on `origin/main` Clone:
+  - Production files (`src/computations/*.mbt`, excluding `*_test.mbt`/`*_wbtest.mbt`): 15 files
+    (`agg_common.mbt`, `average.mbt`, `bool_agg.mbt`, `computations.mbt`, `count.mbt`, `custom.mbt`, `deps_common.mbt`, `expr_eval.mbt`, `real_dictionary.mbt`, `real_time.mbt`, `scoped_sequence.mbt`, `state_machine.mbt`, `summation.mbt`, `trace_and_callbacks.mbt`, `transform.mbt`)
+  - Legacy symbols (`__axiom_seq_pa__`, `__axiom_seq_alloc__`, `ViewPhaseAState`, `ViewPhaseANote`, `view_delete_sources_for_host`, `phase_a_view_allocs`, `.tx_id()`): `LEGACY_HITS=[]`
+  - `RuntimeError::Unsupported` in production `src/computations/`: `UNSUPPORTED_HITS=[]` (all 12 `@core.ComputationSpec` operators exhaustively matched and registered in `computations.mbt`)
+  - Skipped tests (`skip=`): `ZERO_SKIPPED_TESTS`
+
+================================================================================
+SECTION 2: PRE-RUN STRUCTURAL, WRITE-BOUNDARY & PG ISOLATION GATES (CLEAN CLONE)
+================================================================================
+1. `node docs/axiom-computations-full/reference/check_q04_gates.mjs .`
+   - exit: 0, elapsedMs: 271.33, medianPkgMs: 7.80
+   - discoveredCount: 8 (`src`, `src/activity`, `src/async_computations`, `src/computations`, `src/core`, `src/driver`, `src/runtime`, `src/storage`)
+   - passedCount: 10/10, failedCount: 0, unknownCount: 0
+   - writeBoundary: baseRef=origin/main, mergeBase=1a9dfe092de1e3c054d39a7c5a21db69493dc824, changedCount=0, violations=[]
+   - pgIsolation: endpoint=127.0.0.1:55439/axiom_default, wtHash=d5ef4f2b, orphanDbsForWorktree=[], totalAxiomTestDbs=0
+
+2. `node docs/axiom-computations-full/reference/check_q04_gates.mjs . --base HEAD^1`
+   - exit: 0, elapsedMs: 261.60, medianPkgMs: 8.16
+   - passedCount: 10/10, failedCount: 0, unknownCount: 0
+   - writeBoundary: baseRef=HEAD^1, mergeBase=f70192e4b7ef476f03080d64657f1490aa0d4cf9, changedCount=185, violations=[]
+   - pgIsolation: wtHash=d5ef4f2b, orphanDbsForWorktree=[], totalAxiomTestDbs=0
+
+================================================================================
+SECTION 3: FULL REPOSITORY CI (`bash scripts/ci.sh`) & MBTI CROSS-TARGET PARITY
+================================================================================
+- Command: `bash scripts/ci.sh` in `/tmp/axiom-c24-origin-main-verify`
+- Start UTC: 2026-12-08T17:58:01Z
+- Elapsed: 131s
+- Exit: 0
+- Stage Breakdown:
+  - [0/6] ensure-deps.sh (Node pg modules & isolated PG 127.0.0.1:55439): PASS
+  - [1/6] moon fmt --check: PASS (ran 127 tasks, now up to date)
+  - [2/6] moon info + native vs js .mbti divergence check: PASS (zero drift, zero divergence)
+  - [3/6] moon check --deny-warn --target native & --target js: PASS (0 warnings)
+  - [4/6] wasm-gc check & test (src/core): Total tests: 10, passed: 10, failed: 0
+  - [5/6] moon test --target native (all 8 packages): Total tests: 238, passed: 238, failed: 0
+  - [6/6] moon test --target js (all 8 packages): Total tests: 238, passed: 238, failed: 0
+- Explicit `.mbti` Cross-Target SHA-256 Parity (`moon info --target native ./src` vs `moon info --target js ./src`):
+  - NAT_EXIT=0, JS_EXIT=0, NAT_DRIFT=[], JS_DRIFT=[], MBTI_SHA_PARITY=EXACT_MATCH, CLONE_GIT_STATUS=[]
+  - `cdebe40d610192848ba57550035cc8e86e8f24f6a8d7391af751f5c1bbce7425  src/pkg.generated.mbti`
+  - `5edc48e3708a2f4801d3cdea259339f45d548301ae627dd5c31409168803e25f  src/activity/pkg.generated.mbti`
+  - `f749ce1192c06b603910fcb391f045c44189756cdc44349ee47fb51271e5097f  src/async_computations/pkg.generated.mbti`
+  - `c597b4a282f899f408d778b4bfb0f66bc469e854fcb700cfb6c958b60c10104d  src/computations/pkg.generated.mbti`
+  - `847339d7f2303cc1d04a6ef360be9cf6dd9af3dce0fe927a8b0e6d830612c032  src/core/pkg.generated.mbti`
+  - `c0ef9b6d82d61a26b1b6c8066a932e17320941615319818c886e7d8b1fdeaf65  src/driver/pkg.generated.mbti`
+  - `5d1853313f38e96ad96b56d61ef1cfa3306958b2704cb3dbec06e3ecfd57fe52  src/runtime/pkg.generated.mbti`
+  - `906eab567e4980f92d836917b13eeeb927479bf697ccaab18e0cc6adc3fd9  src/storage/pkg.generated.mbti`
+
+================================================================================
+SECTION 4: Q-04 FULL CONTRACT MATRIX (--contract all, default 40 seeds)
+================================================================================
+- Command: `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract all`
+- Exit: 0, Elapsed: 104.34s (`CONTRACTS_ALL_EXIT=0 ELAPSED=105s`)
+- nativeSummary: exitCode=0, total=99, passed=99, failed=0, elapsedMs=57899.68
+- jsSummary: exitCode=0, total=99, passed=99, failed=0, elapsedMs=46144.31
+- selectedCellCount: 18, passedCells: 18, failedCells: 0
+- q04ContractCellsPassing: 18 / 18, unknownCount: 0, gatesExit: 0
+- Per-Cell Breakdown (all `pass`, `nativeFail=0`, `jsFail=0`):
+  - Contract 1 (7/7): Q04-C1-A1 (6/6), Q04-C1-A2 (6/6), Q04-C1-A3 (6/6), Q04-C1-A4 (20/20), Q04-C1-T1 (6/6), Q04-C1-R1 (4/4), Q04-C1-D1 (9/9)
+  - Contract 2 (5/5): Q04-C2-S1 (6/6), Q04-C2-S2 (2/2), Q04-C2-T2 (2/2), Q04-C2-Q1 (10/10), Q04-C2-Q2 (4/4)
+  - Contract 3 (6/6): Q04-C3-F1 (1/1), Q04-C3-F2 (1/1), Q04-C3-F3 (1/1), Q04-C3-E1 (1/1), Q04-C3-E2 (1/1), Q04-C3-E3 (1/1)
+- gatesSummary: discoveredCount=8, passedCount=10, failedCount=0, unknownCount=0, writeBoundary.violations=[], orphanDbsForWorktree=[], totalAxiomTestDbs=0
+
+================================================================================
+SECTION 5: EXTENDED 150-SEED FUZZ STRESS (--contract 3 --fuzz-seeds 150)
+================================================================================
+- Command: `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 3 --fuzz-seeds 150`
+- Exit: 0, Elapsed: 325.98s (`CONTRACTS_150_EXIT=0 ELAPSED=326s`)
+- fuzzSeeds: 150
+- nativeSummary: exitCode=0, total=99, passed=99, failed=0, elapsedMs=170749.87
+- jsSummary: exitCode=0, total=99, passed=99, failed=0, elapsedMs=154933.23
+- selectedCellCount: 6, passedCells: 6, failedCells: 0
+- q04ContractCellsPassing: 18 / 18, unknownCount: 0, gatesExit: 0
+- Per-Cell Breakdown: Q04-C3-F1 (1/1), Q04-C3-F2 (1/1), Q04-C3-F3 (1/1), Q04-C3-E1 (1/1), Q04-C3-E2 (1/1), Q04-C3-E3 (1/1)
+- gatesSummary: discoveredCount=8, passedCount=10, failedCount=0, unknownCount=0, orphanDbsForWorktree=[], totalAxiomTestDbs=0
+
+================================================================================
+SECTION 6: POST-RUN GATES, CLEANUP & WORKTREE ISOLATION CHECK
+================================================================================
+1. Clone post-run `check_q04_gates.mjs .`:
+   - exit: 0, passedCount: 10/10, failedCount: 0, unknownCount: 0, medianPkgMs: 8.20
+   - writeBoundary.violations: [], orphanDbsForWorktree: [], totalAxiomTestDbs: 0, CLONE_STATUS=[]
+2. Clone post-run `check_q04_gates.mjs . --base HEAD^1`:
+   - exit: 0, passedCount: 10/10, failedCount: 0, unknownCount: 0, medianPkgMs: 8.13
+   - writeBoundary: mergeBase=f70192e4b7ef476f03080d64657f1490aa0d4cf9, changedCount=185, violations=[]
+   - pgIsolation: orphanDbsForWorktree=[], totalAxiomTestDbs=0
+3. `git fetch origin` recheck: `ORIGIN_MAIN_NOW == CLONE_HEAD_NOW == 1a9dfe092de1e3c054d39a7c5a21db69493dc824` (`MATCH_ORIGIN_MAIN=YES`)
+4. Clean clone `/tmp/axiom-c24-origin-main-verify` removed (`CLONE_REMOVED=YES`).
+5. Worktree `/Users/camus/Work/fluxionlab/axiom-computations-full` post-cleanup `check_q04_gates.mjs .`:
+   - exit: 0, passedCount: 10/10, failedCount: 0, unknownCount: 0, medianPkgMs: 8.04
+   - writeBoundary: baseRef=origin/main, mergeBase=2da6e0fd65967eba67781cb66dfdd218e90f4132, changedCount=4, violations=[]
+   - pgIsolation: wtHash=dec526a5, orphanDbsForWorktree=[], totalAxiomTestDbs=0
+
+================================================================================
+FINAL VERDICT: 已完成 (M-03 -> 已完成, R-06 -> 已退休, milestones: 3/3, risks: 6/6, status: 已完成)
+================================================================================
