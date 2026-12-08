@@ -3590,6 +3590,8 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   run_c2_e4_def_c7_01_regressions(driver)
   // Cycle 10 structural regression suite for DEF-C8-02
   run_c2_e4_def_c8_02_regressions(driver)
+  // Cycle 11 regression suite for DEF-C10-01 (MergedEntity / MergedRelation sibling isolation)
+  run_c2_e4_def_c10_01_regressions(driver)
 }
 
 ///|
@@ -5661,6 +5663,717 @@ async fn run_c2_e4_def_c8_02_regressions(
     cards_w2[0].get("summary"),
     Some(@driver.SqlValue::Text("card:v2-elite")),
   )
+}
+
+///|
+async fn run_c2_e4_def_c10_01_regressions(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let clock = @runtime.ManualClock::new(initial_ms=1700000600000L)
+  let engine = @migration.MigrationEngine::new()
+
+  // =========================================================================
+  // DEF-C10-01(a) Probe V1a: MergedEntity([AA_Host, ZMid]) sharing property
+  //   name `cnt` MUST NOT rebound `prop:AA_Host.cnt -> prop:AllNode.cnt ->
+  //   prop:ZMid.cnt` to create a spurious 2-cycle with `ZParent -> AA_Host.cnt`!
+  //   After `ZParent` shrinks and reliance-deletes 1 `ZChild`, `AA_Host.cnt`
+  //   MUST converge to 1 (NOT stale 2) and match a fresh-install twin!
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let build_v1a_schema = fn(parent_cb : String) -> @core.Schema raise {
+    let aa_host = @core.Entity::new("AA_Host", properties=[
+      @core.Property::string("label"),
+      @core.Property::int(
+        "cnt",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::Count({
+            record_name: "ZChild",
+            property_name: Some("children"),
+            attribute_query: [],
+            match_exp: None,
+            callback_name: None,
+          }),
+        ),
+      ),
+    ])
+    let zmid = @core.Entity::new("ZMid", properties=[
+      @core.Property::string("label"),
+      @core.Property::int("cnt"),
+    ])
+    let all_node = @core.Entity::merged(
+      "AllNode",
+      input_entities=["AA_Host", "ZMid"],
+      common_properties=[
+        @core.Property::string("label"),
+        @core.Property::int("cnt", nullable=true),
+      ],
+    )
+    let zchild = @core.Entity::new("ZChild", properties=[
+      @core.Property::string("tag"),
+    ])
+    let zparent = @core.Entity::new(
+      "ZParent",
+      properties=[@core.Property::int("cnt")],
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(record_name="ZMid", attribute_query=[
+            "cnt",
+          ]),
+          callback_name: parent_cb,
+          async_config: None,
+        }),
+      ),
+    )
+    let host_child_rel = @core.Relation::new(
+      name=Some("AA_HostChild"),
+      source="AA_Host",
+      source_property="children",
+      target="ZChild",
+      target_property="host",
+      cardinality=@core.Cardinality::OneToMany,
+    )
+    let parent_child_rel = @core.Relation::new(
+      name=Some("ZParentChild"),
+      source="ZParent",
+      source_property="reliantChildren",
+      target="ZChild",
+      target_property="parent",
+      cardinality=@core.Cardinality::OneToMany,
+      is_target_reliance=true,
+    )
+    @core.Schema::new(entities=[aa_host, zmid, all_node, zchild, zparent], relations=[
+      host_child_rel, parent_child_rel,
+    ])
+  }
+
+  let make_v1a_cbs = fn() -> @computations.ComputationCallbacks {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_transform_data("v1a_parent_v1", fn(_ctx, rec) {
+      let c = rec.get("cnt").bind(@driver.SqlValue::as_int).unwrap_or(0L)
+      [
+        @computations.TransformRowOutput::entity(
+          Map([("cnt", @driver.SqlValue::Int(c))]),
+        ),
+      ]
+    })
+    cbs.register_transform_data("v1a_parent_v2", fn(_ctx, rec) {
+      let c = rec.get("cnt").bind(@driver.SqlValue::as_int).unwrap_or(0L)
+      if c == 10L {
+        [
+          @computations.TransformRowOutput::entity(
+            Map([("cnt", @driver.SqlValue::Int(c))]),
+          ),
+        ]
+      } else {
+        []
+      }
+    })
+    cbs
+  }
+
+  let s_v1a_1 = build_v1a_schema("v1a_parent_v1")
+  let c_v1a_1 = @runtime.Controller::new(s_v1a_1, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_v1a_1,
+    callbacks=Some(make_v1a_cbs()),
+  )
+  let _ = engine.setup(
+    c_v1a_1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let host_rec = c_v1a_1.create_fact(
+    "AA_Host",
+    Map([("label", @driver.SqlValue::Text("host-1"))]),
+  )
+  let host_id = host_rec.id().unwrap_or("")
+  let _ = c_v1a_1.create_fact(
+    "ZMid",
+    Map([
+      ("label", @driver.SqlValue::Text("mid-keep")),
+      ("cnt", @driver.SqlValue::Int(10L)),
+    ]),
+  )
+  let _ = c_v1a_1.create_fact(
+    "ZMid",
+    Map([
+      ("label", @driver.SqlValue::Text("mid-drop")),
+      ("cnt", @driver.SqlValue::Int(20L)),
+    ]),
+  )
+  let mut p_keep_id = ""
+  let mut p_drop_id = ""
+  for p in c_v1a_1.find_records("ZParent") {
+    match p.get("cnt") {
+      Some(@driver.SqlValue::Int(10L)) => p_keep_id = p.id().unwrap_or("")
+      Some(@driver.SqlValue::Int(20L)) => p_drop_id = p.id().unwrap_or("")
+      _ => ()
+    }
+  }
+  let c1 = c_v1a_1.create_fact(
+    "ZChild",
+    Map([("tag", @driver.SqlValue::Text("c-keep"))]),
+  )
+  let c2 = c_v1a_1.create_fact(
+    "ZChild",
+    Map([("tag", @driver.SqlValue::Text("c-drop"))]),
+  )
+  let _ = c_v1a_1.create_relation(
+    "AA_HostChild",
+    host_id,
+    c1.id().unwrap_or(""),
+  )
+  let _ = c_v1a_1.create_relation(
+    "AA_HostChild",
+    host_id,
+    c2.id().unwrap_or(""),
+  )
+  let _ = c_v1a_1.create_relation(
+    "ZParentChild",
+    p_keep_id,
+    c1.id().unwrap_or(""),
+  )
+  let _ = c_v1a_1.create_relation(
+    "ZParentChild",
+    p_drop_id,
+    c2.id().unwrap_or(""),
+  )
+  assert_eq(
+    c_v1a_1
+    .find_one(
+      "AA_Host",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(host_id)),
+    )
+    .unwrap()
+    .get("cnt"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+
+  let s_v1a_2 = build_v1a_schema("v1a_parent_v2")
+  let c_v1a_2 = @runtime.Controller::new(s_v1a_2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_v1a_2,
+    callbacks=Some(make_v1a_cbs()),
+  )
+  let diff_v1a = engine.generate_migration_diff(c_v1a_2)
+  let appr_v1a = @migration.approve_migration_diff(
+    diff_v1a,
+    sm_test_build_decisions(diff_v1a),
+  )
+  let _ = engine.migrate(
+    c_v1a_2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr_v1a)),
+  )
+  assert_eq(c_v1a_2.find_records("ZParent").length(), 1)
+  assert_eq(c_v1a_2.find_records("ZChild").length(), 1)
+  assert_eq(
+    c_v1a_2
+    .find_one(
+      "AA_Host",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(host_id)),
+    )
+    .unwrap()
+    .get("cnt"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+
+  // Fresh-install twin equivalence for Probe V1a
+  let twin_v1a_drv = @driver.SqliteDriver::open_memory()
+  let twin_v1a = @runtime.Controller::new(s_v1a_2, twin_v1a_drv, clock~)
+  @computations.register_builtin_computations_on_controller(
+    twin_v1a,
+    callbacks=Some(make_v1a_cbs()),
+  )
+  let _ = engine.setup(
+    twin_v1a,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let t_host = twin_v1a.create_fact(
+    "AA_Host",
+    Map([("label", @driver.SqlValue::Text("host-1"))]),
+  )
+  let _ = twin_v1a.create_fact(
+    "ZMid",
+    Map([
+      ("label", @driver.SqlValue::Text("mid-keep")),
+      ("cnt", @driver.SqlValue::Int(10L)),
+    ]),
+  )
+  let _ = twin_v1a.create_fact(
+    "ZMid",
+    Map([
+      ("label", @driver.SqlValue::Text("mid-drop")),
+      ("cnt", @driver.SqlValue::Int(20L)),
+    ]),
+  )
+  let t_zps = twin_v1a.find_records("ZParent")
+  assert_eq(t_zps.length(), 1)
+  let t_c1 = twin_v1a.create_fact(
+    "ZChild",
+    Map([("tag", @driver.SqlValue::Text("c-keep"))]),
+  )
+  let _ = twin_v1a.create_relation(
+    "AA_HostChild",
+    t_host.id().unwrap_or(""),
+    t_c1.id().unwrap_or(""),
+  )
+  let _ = twin_v1a.create_relation(
+    "ZParentChild",
+    t_zps[0].id().unwrap_or(""),
+    t_c1.id().unwrap_or(""),
+  )
+  assert_eq(
+    twin_v1a
+    .find_one(
+      "AA_Host",
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(t_host.id().unwrap_or("")),
+      ),
+    )
+    .unwrap()
+    .get("cnt"),
+    c_v1a_2
+    .find_one(
+      "AA_Host",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(host_id)),
+    )
+    .unwrap()
+    .get("cnt"),
+  )
+  @driver.DatabaseDriver::close(twin_v1a_drv)
+
+  // =========================================================================
+  // DEF-C10-01(b) Probe V1b: MergedEntity([SideA, SideB]) when ONLY SideA
+  //   changes MUST NOT rebound `deleting_records: SideA -> Combined -> SideB`
+  //   to falsely dirty untouched sibling `SideB.asyncNote` (or require an
+  //   `AsyncCompletionHandler`), while a consumer of `Combined` (`combinedCount`)
+  //   IS properly dirtied and converged!
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let build_v1b_schema = fn(side_a_cb : String) -> @core.Schema raise {
+    let seed_a = @core.Entity::new("SeedA", properties=[
+      @core.Property::string("code"),
+    ])
+    let side_a = @core.Entity::new(
+      "SideA",
+      properties=[@core.Property::string("title")],
+      computation=Some(
+        @core.ComputationSpec::Transform({
+          track: @core.TransformTrack::DataTrack(record_name="SeedA", attribute_query=[
+            "code",
+          ]),
+          callback_name: side_a_cb,
+          async_config: None,
+        }),
+      ),
+    )
+    let side_b = @core.Entity::new("SideB", properties=[
+      @core.Property::string("title"),
+      @core.Property::string(
+        "asyncNote",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::Custom({
+            name: "side_b_async",
+            data_deps: [],
+            event_deps: [],
+            attribute_query: ["title"],
+            use_last_value: false,
+            async_config: Some(
+              @core.AsyncConfig::new(task_record_name="SideBAsyncTasks"),
+            ),
+            config: None,
+          }),
+        ),
+      ),
+    ])
+    let combined = @core.Entity::merged(
+      "CombinedSide",
+      input_entities=["SideA", "SideB"],
+      common_properties=[@core.Property::string("title")],
+    )
+    let combined_cnt = @core.RealDictionary::new(
+      "combinedSideCount",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "CombinedSide",
+          property_name: None,
+          attribute_query: [],
+          match_exp: None,
+          callback_name: None,
+        }),
+      ),
+    )
+    @core.Schema::new(entities=[seed_a, side_a, side_b, combined], dictionaries=[
+      combined_cnt,
+    ])
+  }
+
+  let make_v1b_cbs = fn() -> @computations.ComputationCallbacks {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_transform_data("side_a_v1", fn(_ctx, rec) {
+      let code = rec.get("code").bind(@driver.SqlValue::as_text).unwrap_or("")
+      [
+        @computations.TransformRowOutput::entity(
+          Map([("title", @driver.SqlValue::Text("a:" + code))]),
+        ),
+      ]
+    })
+    cbs.register_transform_data("side_a_v2", fn(_ctx, rec) {
+      let code = rec.get("code").bind(@driver.SqlValue::as_text).unwrap_or("")
+      if code == "keep" {
+        [
+          @computations.TransformRowOutput::entity(
+            Map([("title", @driver.SqlValue::Text("a2:" + code))]),
+          ),
+        ]
+      } else {
+        []
+      }
+    })
+    cbs.register_custom_handlers(
+      "side_b_async",
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some(fn(_ctx, _hid, _deps) {
+          @runtime.ComputationOutput::Value(
+            @driver.SqlValue::Text("synced-note"),
+          )
+        }),
+      ),
+    )
+    cbs
+  }
+
+  let s_v1b_1 = build_v1b_schema("side_a_v1")
+  let c_v1b_1 = @runtime.Controller::new(s_v1b_1, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_v1b_1,
+    callbacks=Some(make_v1b_cbs()),
+  )
+  let _ = engine.setup(
+    c_v1b_1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let _ = c_v1b_1.create_fact(
+    "SeedA",
+    Map([("code", @driver.SqlValue::Text("keep"))]),
+  )
+  let _ = c_v1b_1.create_fact(
+    "SeedA",
+    Map([("code", @driver.SqlValue::Text("drop"))]),
+  )
+  let sb = c_v1b_1.create_fact(
+    "SideB",
+    Map([("title", @driver.SqlValue::Text("b-1"))]),
+  )
+  let sb_id = sb.id().unwrap_or("")
+  assert_eq(c_v1b_1.find_records("SideA").length(), 2)
+  assert_eq(
+    c_v1b_1.get_global_value("combinedSideCount"),
+    Some(@driver.SqlValue::Int(3L)),
+  )
+
+  let s_v1b_2 = build_v1b_schema("side_a_v2")
+  let c_v1b_2 = @runtime.Controller::new(s_v1b_2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_v1b_2,
+    callbacks=Some(make_v1b_cbs()),
+  )
+  let diff_v1b = engine.generate_migration_diff(c_v1b_2)
+  // MUST NOT require AsyncCompletionHandler for untouched sibling SideB.asyncNote!
+  for req in diff_v1b.required_decisions {
+    match req {
+      @migration.MigrationDecisionRequirement::AsyncCompletionHandler(
+        data_context~,
+        ..
+      ) =>
+        fail(
+          "Untouched sibling falsely required AsyncCompletionHandler: " +
+          data_context,
+        )
+      _ => ()
+    }
+  }
+  let appr_v1b = @migration.approve_migration_diff(
+    diff_v1b,
+    sm_test_build_decisions(diff_v1b),
+  )
+  // Succeeds with ZERO async handlers!
+  let _ = engine.migrate(
+    c_v1b_2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr_v1b)),
+  )
+  assert_eq(c_v1b_2.find_records("SideA").length(), 1)
+  assert_eq(
+    c_v1b_2
+    .find_one(
+      "SideB",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sb_id)),
+    )
+    .unwrap()
+    .get("asyncNote"),
+    Some(@driver.SqlValue::Text("synced-note")),
+  )
+  // Downward propagation into CombinedSide still works: 1 SideA + 1 SideB = 2!
+  assert_eq(
+    c_v1b_2.get_global_value("combinedSideCount"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+
+  // =========================================================================
+  // DEF-C10-01(c) MergedRelation([RelA, RelB]) sibling isolation:
+  //   - Modifying `RelA.weight` (StateOnly + StateGraphMapping OR Custom)
+  //     MUST propagate downward to `AllLinks` (`Summation(AllLinks, weight)`),
+  //     and MUST NOT rebound across `AllLinks` to dirty untouched sibling
+  //     `RelB.asyncTag` (no false `AsyncCompletionHandler`)!
+  // =========================================================================
+  sm_reset_driver_tables(driver)
+  let build_merged_rel_schema = fn(rel_a_cb : String) -> @core.Schema raise {
+    let org = @core.Entity::new("MROrg", properties=[
+      @core.Property::string("name"),
+    ])
+    let usr = @core.Entity::new("MRUser", properties=[
+      @core.Property::string("name"),
+    ])
+    let rel_a = @core.Relation::new(
+      name=Some("RelA"),
+      source="MROrg",
+      source_property="linksA",
+      target="MRUser",
+      target_property="orgsA",
+      cardinality=@core.Cardinality::ManyToMany,
+      properties=[
+        @core.Property::int("baseScore"),
+        @core.Property::int(
+          "weight",
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::Custom({
+              name: rel_a_cb,
+              data_deps: [],
+              event_deps: [],
+              attribute_query: ["baseScore"],
+              use_last_value: false,
+              async_config: None,
+              config: None,
+            }),
+          ),
+        ),
+      ],
+    )
+    let rel_b = @core.Relation::new(
+      name=Some("RelB"),
+      source="MROrg",
+      source_property="linksB",
+      target="MRUser",
+      target_property="orgsB",
+      cardinality=@core.Cardinality::ManyToMany,
+      properties=[
+        @core.Property::int("weight"),
+        @core.Property::string(
+          "asyncTag",
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::Custom({
+              name: "rel_b_async",
+              data_deps: [],
+              event_deps: [],
+              attribute_query: ["weight"],
+              use_last_value: false,
+              async_config: Some(
+                @core.AsyncConfig::new(task_record_name="RelBAsyncTasks"),
+              ),
+              config: None,
+            }),
+          ),
+        ),
+      ],
+    )
+    let all_links = @core.Relation::merged(
+      name="AllLinks",
+      input_relations=["RelA", "RelB"],
+      source="MROrg",
+      source_property="allLinks",
+      target="MRUser",
+      target_property="allOrgs",
+      cardinality=@core.Cardinality::ManyToMany,
+      common_properties=[@core.Property::int("weight", nullable=true)],
+    )
+    let total_weight = @core.RealDictionary::new(
+      "allLinksTotalWeight",
+      @core.ScalarType::Float,
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "AllLinks",
+          property_name: None,
+          attribute_query: [],
+          value_field: "weight",
+          match_exp: None,
+          callback_name: None,
+        }),
+      ),
+    )
+    @core.Schema::new(
+      entities=[org, usr],
+      relations=[rel_a, rel_b, all_links],
+      dictionaries=[total_weight],
+    )
+  }
+
+  let make_mr_cbs = fn() -> @computations.ComputationCallbacks {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_custom_handlers(
+      "rel_a_w1",
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some(async fn(
+          ctx,
+          host_opt,
+          _deps,
+        ) raise @runtime.RuntimeError {
+          let base = match host_opt {
+            Some(hid) => {
+              let found = ctx.storage.find_relation_by_id_in_tx(
+                ctx.tx,
+                "RelA",
+                hid,
+              ) catch {
+                err => raise @runtime.RuntimeError::Storage(err)
+              }
+              match found {
+                Some(r) =>
+                  r
+                  .get("baseScore")
+                  .bind(@driver.SqlValue::as_int)
+                  .unwrap_or(0L)
+                None => 0L
+              }
+            }
+            None => 0L
+          }
+          @runtime.ComputationOutput::Value(@driver.SqlValue::Int(base))
+        }),
+      ),
+    )
+    cbs.register_custom_handlers(
+      "rel_a_w2",
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some(async fn(
+          ctx,
+          host_opt,
+          _deps,
+        ) raise @runtime.RuntimeError {
+          let base = match host_opt {
+            Some(hid) => {
+              let found = ctx.storage.find_relation_by_id_in_tx(
+                ctx.tx,
+                "RelA",
+                hid,
+              ) catch {
+                err => raise @runtime.RuntimeError::Storage(err)
+              }
+              match found {
+                Some(r) =>
+                  r
+                  .get("baseScore")
+                  .bind(@driver.SqlValue::as_int)
+                  .unwrap_or(0L)
+                None => 0L
+              }
+            }
+            None => 0L
+          }
+          @runtime.ComputationOutput::Value(@driver.SqlValue::Int(base * 3L))
+        }),
+      ),
+    )
+    cbs.register_custom_handlers(
+      "rel_b_async",
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some(fn(_ctx, _hid, _deps) {
+          @runtime.ComputationOutput::Value(@driver.SqlValue::Text("b-ok"))
+        }),
+      ),
+    )
+    cbs
+  }
+
+  let s_mr1 = build_merged_rel_schema("rel_a_w1")
+  let c_mr1 = @runtime.Controller::new(s_mr1, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_mr1,
+    callbacks=Some(make_mr_cbs()),
+  )
+  let _ = engine.setup(
+    c_mr1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let org_r = c_mr1.create_fact(
+    "MROrg",
+    Map([("name", @driver.SqlValue::Text("org1"))]),
+  )
+  let usr_r = c_mr1.create_fact(
+    "MRUser",
+    Map([("name", @driver.SqlValue::Text("u1"))]),
+  )
+  let _ = c_mr1.create_relation(
+    "RelA",
+    org_r.id().unwrap_or(""),
+    usr_r.id().unwrap_or(""),
+    properties=Map([("baseScore", @driver.SqlValue::Int(5L))]),
+  )
+  let rb = c_mr1.create_relation(
+    "RelB",
+    org_r.id().unwrap_or(""),
+    usr_r.id().unwrap_or(""),
+    properties=Map([("weight", @driver.SqlValue::Int(7L))]),
+  )
+  let rb_id = rb.id().unwrap_or("")
+  // v1: RelA.weight=5, RelB.weight=7 => allLinksTotalWeight=12.0
+  assert_eq(
+    c_mr1.get_global_value("allLinksTotalWeight"),
+    Some(@driver.SqlValue::Float(12.0)),
+  )
+
+  let s_mr2 = build_merged_rel_schema("rel_a_w2")
+  let c_mr2 = @runtime.Controller::new(s_mr2, driver, clock~)
+  @computations.register_builtin_computations_on_controller(
+    c_mr2,
+    callbacks=Some(make_mr_cbs()),
+  )
+  let diff_mr = engine.generate_migration_diff(c_mr2)
+  // MUST NOT falsely dirty untouched sibling RelB.asyncTag via MergedRelation AllLinks!
+  for req in diff_mr.required_decisions {
+    match req {
+      @migration.MigrationDecisionRequirement::AsyncCompletionHandler(
+        data_context~,
+        ..
+      ) =>
+        fail(
+          "Untouched sibling RelB falsely required AsyncCompletionHandler: " +
+          data_context,
+        )
+      _ => ()
+    }
+  }
+  let appr_mr = @migration.approve_migration_diff(
+    diff_mr,
+    sm_test_build_decisions(diff_mr),
+  )
+  let _ = engine.migrate(
+    c_mr2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(appr_mr)),
+  )
+  // v2: RelA.weight=15, RelB.weight=7 => allLinksTotalWeight=22.0, RelB.asyncTag untouched!
+  assert_eq(
+    c_mr2.get_global_value("allLinksTotalWeight"),
+    Some(@driver.SqlValue::Float(22.0)),
+  )
+  let rb_after = c_mr2.find_relations("RelB")
+  assert_eq(rb_after.length(), 1)
+  assert_eq(rb_after[0].id(), Some(rb_id))
+  assert_eq(rb_after[0].get("asyncTag"), Some(@driver.SqlValue::Text("b-ok")))
 }
 
 ///|

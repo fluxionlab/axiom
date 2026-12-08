@@ -936,14 +936,16 @@ fn MigrationDependencyGraph::from_manifest(
 }
 
 ///|
-/// Seeds the direct output channels of `comp` into `closure`:
-/// - `global` -> `dict:<D>`
-/// - `entity` -> `lifecycle:<E>` + `deleting_records += E` (when `include_deleting`)
-/// - `relation` -> `lifecycle:<R>`
-/// - `property` (`_isDeleted_`) -> `prop:<R>._isDeleted_` + `lifecycle:<R>` + `deleting_records += R`
-/// - `property` (ordinary `P`) -> ONLY `prop:<R>.<P>` (NEVER `lifecycle:<R>`!)
+/// Seeds the direct output channels of `comp` into `closure`, performing ONE-SHOT upward
+/// physical-target resolution (`view_parents` ancestors of `comp.target_record`) ONLY for
+/// the computation's own direct target (`DEF-C10-01`):
+/// - Targeting a physical input `A`: seeds only `A` (never rebounds across `Merged*` to sibling `B`);
+/// - Targeting `Filtered*(V, base=B)` directly: seeds both `V` and `B`;
+/// - Targeting `Merged*(M, inputs=[A, B])` (or a `Filtered*` over `M`) directly: seeds `M` and its
+///   underlying physical inputs `A`, `B`;
+/// - Ordinary `property(T, P)` NEVER seeds `lifecycle:<T>`.
 fn MigrationDependencyGraph::seed_computation_output(
-  _self : MigrationDependencyGraph,
+  self : MigrationDependencyGraph,
   comp : ComputationManifest,
   closure : ChannelClosure,
   include_deleting~ : Bool = true,
@@ -955,30 +957,48 @@ fn MigrationDependencyGraph::seed_computation_output(
         changed = true
       }
     "entity" => {
-      if closure.add_channel("lifecycle:" + comp.target_record) {
-        changed = true
-      }
-      if include_deleting && closure.add_deleting_record(comp.target_record) {
-        changed = true
+      let direct_targets = dep_graph_collect_view_ancestors(
+        self.view_parents,
+        comp.target_record,
+      )
+      for t in direct_targets {
+        if closure.add_channel("lifecycle:" + t) {
+          changed = true
+        }
+        if include_deleting && closure.add_deleting_record(t) {
+          changed = true
+        }
       }
     }
-    "relation" =>
-      if closure.add_channel("lifecycle:" + comp.target_record) {
-        changed = true
+    "relation" => {
+      let direct_targets = dep_graph_collect_view_ancestors(
+        self.view_parents,
+        comp.target_record,
+      )
+      for t in direct_targets {
+        if closure.add_channel("lifecycle:" + t) {
+          changed = true
+        }
       }
+    }
     "property" =>
       match comp.target_property {
         Some(p) => {
-          if closure.add_channel("prop:" + comp.target_record + "." + p) {
-            changed = true
-          }
-          if p == @core.hard_deletion_property_name {
-            if closure.add_channel("lifecycle:" + comp.target_record) {
+          let direct_targets = dep_graph_collect_view_ancestors(
+            self.view_parents,
+            comp.target_record,
+          )
+          for t in direct_targets {
+            if closure.add_channel("prop:" + t + "." + p) {
               changed = true
             }
-            if include_deleting &&
-              closure.add_deleting_record(comp.target_record) {
-              changed = true
+            if p == @core.hard_deletion_property_name {
+              if closure.add_channel("lifecycle:" + t) {
+                changed = true
+              }
+              if include_deleting && closure.add_deleting_record(t) {
+                changed = true
+              }
             }
           }
         }
@@ -990,11 +1010,14 @@ fn MigrationDependencyGraph::seed_computation_output(
 }
 
 ///|
-/// Fixpoint expansion over:
-/// 1. Multi-hop `is_target_reliance` cascade targets & connected relation unlinks;
+/// Strictly-downward fixpoint expansion over (`DEF-C10-01`):
+/// 1. Multi-hop `is_target_reliance` cascade targets (resolving direct `rel.target` ancestors)
+///    & connected relation unlinks, propagating strictly DOWNWARD to `view_children`;
 /// 2. `FilteredEntity` / `FilteredRelation` membership triggers (`lifecycle` + `match_exp` properties);
-/// 3. `MergedEntity` / `MergedRelation` lifecycle propagation;
-/// 4. Property-level view projection (`prop:<R>.<P>` <-> views/parents) without leaking into `lifecycle:*`.
+/// 3. `MergedEntity` / `MergedRelation` lifecycle propagation (`inputs -> merged`);
+/// 4. Property-level view projection (`prop:<R>.<P> -> prop:<child>.<P>`) strictly DOWNWARD via
+///    `view_children`, never rebounding across `MergedEntity`/`MergedRelation` into sibling inputs
+///    and never leaking into `lifecycle:*`.
 fn MigrationDependencyGraph::expand_channel_closure(
   self : MigrationDependencyGraph,
   closure : ChannelClosure,
@@ -1004,7 +1027,7 @@ fn MigrationDependencyGraph::expand_channel_closure(
     progress = false
 
     // 1. Deleting-record cascades (multi-hop `is_target_reliance`, connected relation unlinks,
-    //    and view/base equivalence).
+    //    and strictly-downward `view_children` propagation — zero `view_parents` rebound!).
     let del_snapshot : Array[String] = []
     closure.deleting_records.each(fn(k, _v) { del_snapshot.push(k) })
     for rec in del_snapshot {
@@ -1013,8 +1036,14 @@ fn MigrationDependencyGraph::expand_channel_closure(
           if closure.add_channel("lifecycle:" + rel.name) {
             progress = true
           }
-          if closure.add_deleting_record(rel.target) {
-            progress = true
+          let cascade_targets = dep_graph_collect_view_ancestors(
+            self.view_parents,
+            rel.target,
+          )
+          for ct in cascade_targets {
+            if closure.add_deleting_record(ct) {
+              progress = true
+            }
           }
         }
         if rel.source == rec || rel.target == rec {
@@ -1027,15 +1056,6 @@ fn MigrationDependencyGraph::expand_channel_closure(
         Some(children) =>
           for child in children {
             if closure.add_deleting_record(child) {
-              progress = true
-            }
-          }
-        None => ()
-      }
-      match self.view_parents.get(rec) {
-        Some(parents) =>
-          for parent in parents {
-            if closure.add_deleting_record(parent) {
               progress = true
             }
           }
@@ -1059,7 +1079,7 @@ fn MigrationDependencyGraph::expand_channel_closure(
       }
     }
 
-    // 3. MergedEntity / MergedRelation lifecycle propagation
+    // 3. MergedEntity / MergedRelation lifecycle propagation (strictly inputs -> merged)
     for pair in self.merged_sources {
       let (merged_name, inputs) = pair
       let merged_lc = "lifecycle:" + merged_name
@@ -1075,7 +1095,8 @@ fn MigrationDependencyGraph::expand_channel_closure(
       }
     }
 
-    // 4. Property projection across view hierarchy (strictly prop -> prop; never leaks into lifecycle)
+    // 4. Property projection strictly DOWNWARD to derived views (`view_children` only;
+    //    never rebounds across `Merged*` to disjoint siblings, never leaks into `lifecycle:*`).
     let prop_snapshot : Array[(String, String)] = []
     closure.channels.each(fn(ch, _v) {
       if ch.has_prefix("prop:") {
@@ -1094,15 +1115,6 @@ fn MigrationDependencyGraph::expand_channel_closure(
         Some(children) =>
           for child in children {
             if closure.add_channel("prop:" + child + "." + prop_name) {
-              progress = true
-            }
-          }
-        None => ()
-      }
-      match self.view_parents.get(rec) {
-        Some(parents) =>
-          for parent in parents {
-            if closure.add_channel("prop:" + parent + "." + prop_name) {
               progress = true
             }
           }
