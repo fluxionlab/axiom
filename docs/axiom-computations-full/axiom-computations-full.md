@@ -1,13 +1,13 @@
 ```text
-status: 实现中
+status: 停止尝试
 design-round: 1/3
-cycle: 3/8
+cycle: 5/8
 current-milestone: M-01
 milestones: 0/3
-risks: 2/6
-progress: q04-contract-cells-passing(up): 0, 3, 3, 3
+risks: 1/6
+progress: q04-contract-cells-passing(up): 0, 3, 3, 3, 4
 reentries: 0
-next-step: M-01 Step 1.2
+next-step: 停止尝试：src/vertical_spine_e2e_test.mbt:2597-2765 与 REQ-10 独占写边界（硬预算 0）及 bash scripts/ci.sh 退出码 0 互斥；须负责人清理 origin/main 或授权单文件豁免后从 M-01 Step 1.2（闭合 D-C4-01）恢复
 ```
 
 # Q-04 设计文档：全量内置同步计算算子、严格增量计划协议与双轨生成式模糊防线
@@ -18,7 +18,7 @@ next-step: M-01 Step 1.2
 - **任务开始基线**：
   - Git revision：`40e6404`（`queue: mark Q-04 axiom-computations-full as 修复中`）。
   - 干净基线门禁（`bash scripts/ci.sh`）：全部 6 阶段退出码 `0`——`moon fmt --check` 通过、`.mbti` 零漂移、`moon check --deny-warn`（`native` & `js`）零警告、`src/core` `wasm-gc` `10/10` 通过、`moon test --target native` `113/113` 通过、`moon test --target js` `113/113` 通过。
-  - 当前 `src/computations/` 基线状态：仅实现了 `CountHandle`（`src/computations/count.mbt`）与基础 `StateMachineHandle`（`src/computations/state_machine.mbt`，仅支持 `Property`/`Global` 静态值反推状态名）；`src/computations/computations.mbt` 对其余 10 个内置算子返回 `RuntimeError::Unsupported("computation operator reserved for Q-04 ...")`；现有 `src/computations/computations_test.mbt` 共有 `12` 项测试（`native 12/12` `47.3ms`、`js 12/12` `143.85ms`），其中 `computations_test.mbt:70-120` 仍包含 Q-01 时期断言 `Average` 返回 `Unsupported` 的旧占位断言（核实全仓仅此处存在该占位断言，其它子包零引用）。
+  - 当前 `src/computations/` 基线状态：仅实现了 `CountHandle`（`src/computations/count.mbt`）与基础 `StateMachineHandle`（`src/computations/state_machine.mbt`，仅支持 `Property`/`Global` 静态值反推状态名）；`src/computations/computations.mbt` 对其余 10 个内置算子返回 `RuntimeError::Unsupported("computation operator reserved for Q-04 ...")`；现有 `src/computations/computations_test.mbt` 共有 `12` 项测试（`native 12/12` `47.3ms`、`js 12/12` `143.85ms`），其中 `computations_test.mbt:70-120` 含 Q-01 时期断言 `Average` 返回 `Unsupported` 的旧占位断言。**（Cycle 5 运行期复评更正）**：立项期原称「其它子包零占位断言」已被证伪——根包 `src/vertical_spine_e2e_test.mbt:2597-2765`（Q-01 提交 `439ed55`，且在最新 `origin/main` `7bcc2fc` 上仍原样存在）同样显式断言全部 10 个 Q-04 算子在 `@computations.build_computation_handle` 以及常规 `Order`/`Summation` Schema 在 `@computations.builtin_computation_registry` + `Controller::build_source_map(strict=true)` 上抛出 `RuntimeError::Unsupported`（见账本 `B-02`、`O-02`）。
 - **下游冻结接口与只读边界核实**（实证日志见 `evidence/d0/runtime_frozen_interfaces.log`）：
   - `src/core/computation.mbt` 已完整冻结全部 12 种 `@core.ComputationSpec` 代数数据类型（`Count`、`Summation`、`WeightedSummation`、`Average`、`Every`、`Any`、`Transform`、`StateMachine`、`RealTime`、`ScopedSequence`、`RealDictionary`、`Custom`）及其 `Schema` 校验逻辑。
   - `src/runtime/protocol.mbt`、`src/runtime/scheduler.mbt` 与 `src/runtime/controller.mbt` 已完整冻结 `ComputationHandle` 协议（含 4 分支 `IncrementalPlan`、`ComputationOutput::Mutations`/`Value`/`Skip`/`AsyncScheduled`/`FullRecomputeFallback`）、`Relation`-hosted `Property` 读写、`Controller::recompute_time_dependent`（发射 `clock_tick_event_record_name = "_ClockTick_"`）及 `ComputationSourceMap::build_with_schema` 视图拓扑展开。
@@ -147,7 +147,7 @@ next-step: M-01 Step 1.2
 | 编号 | 状态 | 不确定的量 | 依赖它的决定 | 消除方式与分支 |
 |---|---|---|---|---|
 | `R-01` | `已退休` | `_RealDictionary_` 冒号命名空间键在事务回滚、并发原子操作与零事件污染上是否满足所有有状态算子需求（立项期义务） | `D-01`, `D-04`, `D-05`, `D-06` | **立项期已退休**：源码核实 `src/core/errors.mbt:26-49` 禁 `:`、`src/storage/global_state.mbt:265-276` 无事件副作用、实跑 `storage/atomic_test.mbt`（`[Q02-C2-S6]`）在 SQLite & 真实 PG 通过（`evidence/d0/runtime_frozen_interfaces.log`）。 |
-| `R-02` | `已退休` | 冻结的 `src/core/`、`src/storage/`、`src/runtime/` 接口能否不经修改即承载全部 12 算子（含 `initialize_all`、`propagate` Phase A/B、`DerivedFieldGuard`、空/非空分支可达性、`Entity`/`Relation` `Mutations`、`Relation`-hosted `Property`、`_ClockTick_` 与 `get_env`）（立项期义务） | `D-02`, `D-03`, `D-04`, `D-05`, `D-06` | **立项期已退休（`d1` 补全全部 12 算子逐项冻结路径源码核查）**：（1）实跑 `runtime_test.mbt:2568` 与 `merged_and_downstream_freeze_test.mbt:888,895`（`[Q03-C2-D1]`）验证 `Mutations` 传播、关系属性 4 路径、`_ClockTick_` 与 `get_env`（`evidence/d0/runtime_frozen_interfaces.log`）；（2）逐项核查全部 12 算子在 `scheduler.mbt:59-74,575-601,810-845,912-968,1041-1072`、`core/property.mbt:248-256`、`core/computation.mbt:391-404`、`runtime/protocol.mbt:435-438,517-543` 下的触发与可达性（`evidence/d1/frozen_12_operators_audit.log`）：6 聚合算子均产出非空标量走标准 DataBased Phase A/B；`Transform` 走 `Mutations`/标量路径（派生关系需记录 `(link_id, source_id, target_id)` 适配 `delete_relation_in_tx`）；`StateMachine` 与 `RealTime` / `RealDictionary` 在 `Scheduler` 路径全可达；`Custom` 严格按 `is_event_based()` 单轨路由（双非空组合 fail-fast 防静默丢订阅）；`ScopedSequence` 按修订后 `D-05` 走 `Phase A` 自动发号 + `Phase B` `apply_event` 原始创建快照校验非空手工值，而 `Controller::create_fact` 入口对 `allow_manual_value=true` 的创建期豁免已确认属冻结 `DerivedFieldGuard` 缺口并登记为范围外项 `O-01`（`Q04-C2-Q1` 按 `D-05` 在独占写边界内验证双路径）。全仓仅 `src/computations/computations_test.mbt:74` 存在旧 Q-01 `Average` `Unsupported` 占位断言。 |
+| `R-02` | `开放` | 冻结的 `src/core/`、`src/storage/`、`src/runtime/` 及根包 `src/` 接口与既有测试能否不经修改即承载全部 12 算子并使 `bash scripts/ci.sh` 通过（立项期义务；Cycle 5 复评因 `B-02` 重开） | `D-02`, `D-03`, `D-04`, `D-05`, `D-06` | **Cycle 5 运行期复评证伪重开（`B-02`、`O-02`）**：冻结运行时子包（`src/core/`、`src/storage/`、`src/runtime/`）的 12 算子触发与可达性路径核查仍成立（`evidence/d0/runtime_frozen_interfaces.log`、`evidence/d1/frozen_12_operators_audit.log`，`O-01` 仍有效）；但原称「全仓仅 `src/computations/computations_test.mbt:74` 存在旧 Q-01 `Unsupported` 占位断言」已被实测证伪——根包 `src/vertical_spine_e2e_test.mbt:2597-2765` 显式断言全部 10 个 Q-04 算子及 `Summation` 严格注册返回 `RuntimeError::Unsupported`，导致在不改动 `src/vertical_spine_e2e_test.mbt`（`REQ-10` 硬预算 `0`）的前提下 `bash scripts/ci.sh` 必然以退出码 `2` 失败。消除方式：由负责人在 `origin/main` 前置清理/更新 `src/vertical_spine_e2e_test.mbt:2611-2764` 后由本分支 `git merge origin/main`，或由负责人显式修订 Task 授权与硬预算允许修改单文件 `src/vertical_spine_e2e_test.mbt`。 |
 | `R-03` | `开放` | 数值/布尔聚合在复杂拓扑（`InlineFkChild` FK 改绑、多对多对称关系 + 链接权重更新、`Filtered*`/`Merged*` 离开-外变-重入、多层聚合套聚合、`Every`/`Any` 不可逆边界）下，是否存在增量漏触、双算或 `Average` 事务回滚残留 | `D-02` | **消除里程碑：`M-01`**。通过 `Q04-C1-A1..A4` 双库双后端契约矩阵、`ExecutionTrace` 增量/全量显式断言与坏真值自查退休；若某边缘拓扑无法安全局部增量，按 `D-02` 在 `plan_incremental` 显式返回 `FullRecompute` 并写明理由。 |
 | `R-04` | `开放` | `ScopedSequence` 两阶段 `CAS + atomic_increment` 在真实 PG 高并发抢占全新作用域与回滚场景下是否零撞号/无死锁重试耗尽；`Transform` 派生实体/关系更新删除是否触发完整下游级联且无孤儿行；`StateMachine` 动态 `compute_value` 与 `Entity`/`Relation` 作用域是否零状态漂移 | `D-01`, `D-03`, `D-04`, `D-05`, `D-06` | **消除里程碑：`M-02`**。通过 `Q04-C1-T1/R1/D1` 与 `Q04-C2-S1/S2/T2/Q1/Q2`（含真实 PG 多连接并发测试）退休；若 PG `SERIALIZABLE` 下并发首插触发可重试冲突，确认 `Controller.dispatch` 自动重试收敛且回滚不留脏号。 |
 | `R-05` | `开放` | 两大生成式模糊套件在真实 PostgreSQL 上跑 `40` 种子常驻 CI 与 `150` 种子扩展验收时的执行耗时（`bash scripts/ci.sh` 控制在合理秒级内）及预言机对隐蔽增量/事件缺陷的检出敏感性 | `D-07` | **消除里程碑：`M-03`（`Step 3.1`）**。单库内按种子 `DROP SCHEMA public CASCADE; CREATE SCHEMA public;` 复用隔离库避免建库风暴，完成 `Q04-C3-F1..E3` 双库双后端 `40` / `150` 种子实测与生产代码坏真值注入验证退休；若单套件 40 种子 PG 耗时偏高，在保持 `40` 种子与 `30..60` 步下限不变前提下优化每步重置方式。 |
@@ -229,8 +229,9 @@ next-step: M-01 Step 1.2
   - 独立评审均值：`4.75 min/轮`；运行期复评频率 `0/9 = 0.00`。
   - 本地判定器开销：`check_q04_gates.mjs` `140 ms`（单包中位 `7.15 ms`），`src/computations` 双后端快速测试 `359 ms`，全量 `bash scripts/ci.sh` 约 `40 s`。
 - **假设与下一次核对点**：假设 `Q-05`/`Q-06` 在合并期间与 `src/computations/**` 零源码冲突（由独占写目录保障）；下一次估算核对点为 `M-01` 验收结束时（预计 `cycle <= 3`），核对实测单步墙钟与缺陷复现率。
+  - **Cycle 5 运行期复评估算实测核对**：`M-01` 已用 4 圈仍未闭合（剩余 `D-C4-01` 1 圈，预计 `M-01` 实际需 `5` 圈；加上 Cycle 5 复评 1 圈，若负责人解除 `B-02`/`O-02` 阻塞后恢复执行，剩余 `M-01` 1 圈 + `M-02` 3 圈 + `M-03` 2–3 圈，恢复后建议将 `C` 由原 `8` 修正为 `11–12`；本次因结论为 `停止尝试` 保持 `cycle` 分母原值 `8` 供终止总结对照）。
 - **硬预算**（与估算独立）：
   - 付费外部 API 调用硬上限：`0`（来源：Task 价值判断；已用量：`0`）。
   - 宿主机 `127.0.0.1:5432` 与非自身测试库触碰上限：`0`（来源：`AGENTS.md` 与 Task 价值判断；已用量：`0`）。
-  - 其它子包文件改动硬上限：`0`（来源：Q-04 并行 worktree 独占写边界；已用量：`0`）。
+  - 其它子包文件改动硬上限：`0`（来源：Q-04 并行 worktree 独占写边界；已用量：`0`；**Cycle 5 复评在突破本硬预算前依固定约束 5 判 `停止尝试`**）。
   - 用户未设墙钟或圈数硬上限（遵循固定约束 7，以有界有效推进为准）。
