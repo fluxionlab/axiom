@@ -2588,3 +2588,1342 @@ async test "[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/
     })
   })
 }
+
+///|
+/// Builds the `D-C4-01` regression schema covering single-transaction
+/// `Controller.dispatch` dual updates of `JoinTableLink` + opposite-endpoint
+/// entity fields and `FilteredEntity` view membership across:
+/// - Forward `SourceToTarget`: `Any AND`, `Every OR (not_empty=false/true)`,
+///   `Every AND (not_empty=false/true)`, plus sibling `Count` parity check
+/// - `FilteredEntity` target (`D4ActiveProjTag -> D4ActiveTag`) with link-only
+///   predicate (`needs_target_record == true` via view membership)
+/// - Reverse `TargetToSource`: `Any AND` & `Every OR (not_empty=true)` on `D4Tag`
+/// - Symmetric `JoinTableLink`: `Any AND` & `Every OR (not_empty=true)` on `D4Node`
+/// - `after_dispatch` transaction rollback atomicity for persisted `__axiom_agg_item__`
+fn build_c1_a4_d_c4_01_dual_update_schema() -> @core.Schema raise Error {
+  let score_ge_5 = @core.BoolExp::atom(
+    "score",
+    @core.MatchOp::Gte(Json::number(5.0)),
+  )
+  let target_active = @core.BoolExp::atom(
+    "target.active",
+    @core.MatchOp::Eq(Json::boolean(true)),
+  )
+  let source_enabled = @core.BoolExp::atom(
+    "source.enabled",
+    @core.MatchOp::Eq(Json::boolean(true)),
+  )
+  let weight_ge_5 = @core.BoolExp::atom(
+    "weight",
+    @core.MatchOp::Gte(Json::number(5.0)),
+  )
+  let target_online = @core.BoolExp::atom(
+    "target.online",
+    @core.MatchOp::Eq(Json::boolean(true)),
+  )
+
+  let proj = @core.Entity::new("D4Proj", properties=[
+    @core.Property::string("name", nullable=false),
+    @core.Property::boolean("enabled", nullable=false),
+    // Sibling Count using same agg_common.mbt per-edge item state
+    @core.Property::int(
+      "cnt_and",
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D4ProjTag",
+          property_name: Some("tags"),
+          match_exp: Some(@core.BoolExp::And(score_ge_5, target_active)),
+          attribute_query: ["score", "target.active"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    // Case 1: Any AND (score >= 5 && target.active == true)
+    @core.Property::boolean(
+      "any_and",
+      computation=Some(
+        @core.ComputationSpec::Any({
+          record_name: "D4ProjTag",
+          property_name: Some("tags"),
+          match_exp: Some(@core.BoolExp::And(score_ge_5, target_active)),
+          attribute_query: ["score", "target.active"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    // Case 2: Every OR (not_empty=false & not_empty=true)
+    @core.Property::boolean(
+      "every_or_vac",
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D4ProjTag",
+          property_name: Some("tags"),
+          match_exp: Some(@core.BoolExp::Or(score_ge_5, target_active)),
+          attribute_query: ["score", "target.active"],
+          callback_name: None,
+          not_empty: false,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "every_or_ne",
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D4ProjTag",
+          property_name: Some("tags"),
+          match_exp: Some(@core.BoolExp::Or(score_ge_5, target_active)),
+          attribute_query: ["score", "target.active"],
+          callback_name: None,
+          not_empty: true,
+        }),
+      ),
+    ),
+    // Case 3: Every AND (not_empty=false & not_empty=true)
+    @core.Property::boolean(
+      "every_and_vac",
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D4ProjTag",
+          property_name: Some("tags"),
+          match_exp: Some(@core.BoolExp::And(score_ge_5, target_active)),
+          attribute_query: ["score", "target.active"],
+          callback_name: None,
+          not_empty: false,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "every_and_ne",
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D4ProjTag",
+          property_name: Some("tags"),
+          match_exp: Some(@core.BoolExp::And(score_ge_5, target_active)),
+          attribute_query: ["score", "target.active"],
+          callback_name: None,
+          not_empty: true,
+        }),
+      ),
+    ),
+    // Case 4: FilteredEntity target (D4ActiveProjTag -> D4ActiveTag), link-only score >= 5
+    @core.Property::boolean(
+      "any_active_high",
+      computation=Some(
+        @core.ComputationSpec::Any({
+          record_name: "D4ActiveProjTag",
+          property_name: Some("active_tags"),
+          match_exp: Some(score_ge_5),
+          attribute_query: ["score"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "every_active_high_ne",
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D4ActiveProjTag",
+          property_name: Some("active_tags"),
+          match_exp: Some(score_ge_5),
+          attribute_query: ["score"],
+          callback_name: None,
+          not_empty: true,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "every_active_high_vac",
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D4ActiveProjTag",
+          property_name: Some("active_tags"),
+          match_exp: Some(score_ge_5),
+          attribute_query: ["score"],
+          callback_name: None,
+          not_empty: false,
+        }),
+      ),
+    ),
+  ])
+
+  // Case 5: Reverse TargetToSource aggregations on D4RevTag (separate D4RevProj source to keep DAG acyclic)
+  let rev_proj = @core.Entity::new("D4RevProj", properties=[
+    @core.Property::string("name", nullable=false),
+    @core.Property::boolean("enabled", nullable=false),
+  ])
+  let rev_tag = @core.Entity::new("D4RevTag", properties=[
+    @core.Property::string("label", nullable=false),
+    @core.Property::boolean(
+      "any_rev_and",
+      computation=Some(
+        @core.ComputationSpec::Any({
+          record_name: "D4RevProjTag",
+          property_name: Some("rev_projects"),
+          match_exp: Some(@core.BoolExp::And(score_ge_5, source_enabled)),
+          attribute_query: ["score", "source.enabled"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "every_rev_or_ne",
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D4RevProjTag",
+          property_name: Some("rev_projects"),
+          match_exp: Some(@core.BoolExp::Or(score_ge_5, source_enabled)),
+          attribute_query: ["score", "source.enabled"],
+          callback_name: None,
+          not_empty: true,
+        }),
+      ),
+    ),
+  ])
+
+  let tag = @core.Entity::new("D4Tag", properties=[
+    @core.Property::string("label", nullable=false),
+    @core.Property::boolean("active", nullable=false),
+  ])
+
+  let active_tag = @core.Entity::filtered(
+    "D4ActiveTag",
+    base_entity="D4Tag",
+    match_exp=@core.BoolExp::atom(
+      "active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+
+  // Case 6: Symmetric JoinTableLink entity
+  let node = @core.Entity::new("D4Node", properties=[
+    @core.Property::string("name", nullable=false),
+    @core.Property::boolean("online", nullable=false),
+    @core.Property::boolean(
+      "any_sym_and",
+      computation=Some(
+        @core.ComputationSpec::Any({
+          record_name: "D4NodeLink",
+          property_name: Some("links"),
+          match_exp: Some(@core.BoolExp::And(weight_ge_5, target_online)),
+          attribute_query: ["weight", "target.online"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "every_sym_or_ne",
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D4NodeLink",
+          property_name: Some("links"),
+          match_exp: Some(@core.BoolExp::Or(weight_ge_5, target_online)),
+          attribute_query: ["weight", "target.online"],
+          callback_name: None,
+          not_empty: true,
+        }),
+      ),
+    ),
+  ])
+
+  let proj_tag = @core.Relation::new(
+    name=Some("D4ProjTag"),
+    source="D4Proj",
+    source_property="tags",
+    target="D4Tag",
+    target_property="projects",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::int("score", nullable=false)],
+  )
+  let rev_proj_tag = @core.Relation::new(
+    name=Some("D4RevProjTag"),
+    source="D4RevProj",
+    source_property="rev_tags",
+    target="D4RevTag",
+    target_property="rev_projects",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::int("score", nullable=false)],
+  )
+  let active_proj_tag = @core.Relation::new(
+    name=Some("D4ActiveProjTag"),
+    source="D4Proj",
+    source_property="active_tags",
+    target="D4ActiveTag",
+    target_property="active_projects",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::int("score", nullable=false)],
+  )
+  let node_link = @core.Relation::new(
+    name=Some("D4NodeLink"),
+    source="D4Node",
+    source_property="links",
+    target="D4Node",
+    target_property="links",
+    cardinality=@core.Cardinality::ManyToMany,
+    is_symmetric=true,
+    properties=[@core.Property::int("weight", nullable=false)],
+  )
+
+  let interactions = [
+    @core.Interaction::new(
+      name="dual_link_then_target",
+      action=@core.Action::new("dual_link_then_target"),
+    ),
+    @core.Interaction::new(
+      name="dual_target_then_link",
+      action=@core.Action::new("dual_target_then_link"),
+    ),
+    @core.Interaction::new(
+      name="dual_reverse_link_and_source",
+      action=@core.Action::new("dual_reverse_link_and_source"),
+    ),
+    @core.Interaction::new(
+      name="dual_sym_link_and_peer",
+      action=@core.Action::new("dual_sym_link_and_peer"),
+    ),
+    @core.Interaction::new(
+      name="dual_update_abort_after_dispatch",
+      action=@core.Action::new("dual_update_abort_after_dispatch"),
+    ),
+  ]
+
+  @core.Schema::new(
+    entities=[proj, tag, active_tag, rev_proj, rev_tag, node],
+    relations=[proj_tag, rev_proj_tag, active_proj_tag, node_link],
+    interactions~,
+  )
+}
+
+///|
+async fn run_c1_a4_d_c4_01_dual_update_scenario(
+  driver : &@driver.DatabaseDriver,
+  fresh_driver : &@driver.DatabaseDriver,
+) -> Unit raise Error {
+  let schema = build_c1_a4_d_c4_01_dual_update_schema()
+  let tracer = @computations.ExecutionTraceBook::new()
+  let controller = @runtime.Controller::new(schema, driver)
+  @computations.register_builtin_computations_on_controller(
+    controller,
+    tracer=Some(tracer),
+  )
+
+  controller.register_action("dual_link_then_target", async fn(wctx, ictx) {
+    let rel_name = match ictx.payload.get("rel") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => "D4ProjTag"
+    }
+    let link_id = match ictx.payload.get("link_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let tag_id = match ictx.payload.get("tag_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let next_score = ictx.payload.get("score").unwrap()
+    let next_active = ictx.payload.get("active").unwrap()
+    let _ = wctx.update_relation(
+      rel_name,
+      link_id,
+      Map([("score", next_score)]),
+    )
+    let _ = wctx.update_fact(
+      "D4Tag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tag_id)),
+      Map([("active", next_active)]),
+    )
+  })
+
+  controller.register_action("dual_target_then_link", async fn(wctx, ictx) {
+    let rel_name = match ictx.payload.get("rel") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => "D4ActiveProjTag"
+    }
+    let link_id = match ictx.payload.get("link_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let tag_id = match ictx.payload.get("tag_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let next_score = ictx.payload.get("score").unwrap()
+    let next_active = ictx.payload.get("active").unwrap()
+    let _ = wctx.update_fact(
+      "D4Tag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tag_id)),
+      Map([("active", next_active)]),
+    )
+    let _ = wctx.update_relation(
+      rel_name,
+      link_id,
+      Map([("score", next_score)]),
+    )
+  })
+
+  controller.register_action("dual_reverse_link_and_source", async fn(
+    wctx,
+    ictx,
+  ) {
+    let link_id = match ictx.payload.get("link_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let proj_id = match ictx.payload.get("proj_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let next_score = ictx.payload.get("score").unwrap()
+    let next_enabled = ictx.payload.get("enabled").unwrap()
+    let _ = wctx.update_relation(
+      "D4RevProjTag",
+      link_id,
+      Map([("score", next_score)]),
+    )
+    let _ = wctx.update_fact(
+      "D4RevProj",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(proj_id)),
+      Map([("enabled", next_enabled)]),
+    )
+  })
+
+  controller.register_action("dual_sym_link_and_peer", async fn(wctx, ictx) {
+    let link_id = match ictx.payload.get("link_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let peer_id = match ictx.payload.get("peer_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let next_weight = ictx.payload.get("weight").unwrap()
+    let next_online = ictx.payload.get("online").unwrap()
+    let _ = wctx.update_relation(
+      "D4NodeLink",
+      link_id,
+      Map([("weight", next_weight)]),
+    )
+    let _ = wctx.update_fact(
+      "D4Node",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(peer_id)),
+      Map([("online", next_online)]),
+    )
+  })
+
+  controller.register_action("dual_update_abort_after_dispatch", async fn(
+    wctx,
+    ictx,
+  ) {
+    let link_id = match ictx.payload.get("link_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let tag_id = match ictx.payload.get("tag_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let _ = wctx.update_relation(
+      "D4ProjTag",
+      link_id,
+      Map([("score", @driver.SqlValue::Int(1L))]),
+    )
+    let _ = wctx.update_fact(
+      "D4Tag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tag_id)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
+  })
+  // Abort strictly inside after_dispatch (AFTER Scheduler::propagate wrote __axiom_agg_item__)
+  controller.register_after_dispatch("dual_update_abort_after_dispatch", _adctx => {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation="dual_update_abort_after_dispatch",
+      message="intentional post-propagation rollback for __axiom_agg_item__ verification",
+    )
+  })
+
+  controller.setup()
+
+  let tr_any_and = tracer.get("D4Proj.any_and").unwrap()
+  let tr_every_or_ne = tracer.get("D4Proj.every_or_ne").unwrap()
+  let tr_every_and_ne = tracer.get("D4Proj.every_and_ne").unwrap()
+  let tr_any_active = tracer.get("D4Proj.any_active_high").unwrap()
+
+  // --- Setup Case 1 & Case 3 & Case 5: p1 <-> t1 (score=10, active=true, enabled=true) ---
+  let p1 = controller.create_fact(
+    "D4Proj",
+    Map([
+      ("name", @driver.SqlValue::Text("P1")),
+      ("enabled", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let p1_id = p1.id().unwrap()
+  let t1 = controller.create_fact(
+    "D4Tag",
+    Map([
+      ("label", @driver.SqlValue::Text("T1")),
+      ("active", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let t1_id = t1.id().unwrap()
+  let l1 = controller.create_relation(
+    "D4ProjTag",
+    p1_id,
+    t1_id,
+    properties=Map([("score", @driver.SqlValue::Int(10L))]),
+  )
+  let l1_id = l1.id().unwrap()
+
+  let p1_init = controller
+    .find_one(
+      "D4Proj",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    )
+    .unwrap()
+  assert_eq(p1_init.get("cnt_and"), Some(@driver.SqlValue::Int(1L)))
+  assert_bool_sql(p1_init.get("any_and"), true, "p1 init any_and")
+  assert_bool_sql(p1_init.get("every_and_vac"), true, "p1 init every_and_vac")
+  assert_bool_sql(p1_init.get("every_and_ne"), true, "p1 init every_and_ne")
+  assert_bool_sql(p1_init.get("every_or_vac"), true, "p1 init every_or_vac")
+  assert_bool_sql(p1_init.get("every_or_ne"), true, "p1 init every_or_ne")
+
+  // Case 7 (Rollback atomicity): run dual update that aborts in after_dispatch
+  // (after Scheduler::propagate has already mutated derived fields & __axiom_agg_item__).
+  let mut saw_rollback = false
+  try {
+    let _ = controller.dispatch(
+      "dual_update_abort_after_dispatch",
+      @runtime.InteractionContext::new(
+        payload=Map([
+          ("link_id", @driver.SqlValue::Text(l1_id)),
+          ("tag_id", @driver.SqlValue::Text(t1_id)),
+        ]),
+      ),
+    )
+  } catch {
+    @runtime.RuntimeError::ComputationFailed(..) => saw_rollback = true
+    _ => ()
+  }
+  assert_true(saw_rollback)
+  let p1_after_abort = controller
+    .find_one(
+      "D4Proj",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    )
+    .unwrap()
+  assert_eq(p1_after_abort.get("cnt_and"), Some(@driver.SqlValue::Int(1L)))
+  assert_bool_sql(
+    p1_after_abort.get("any_and"),
+    true,
+    "p1 post-abort any_and still true",
+  )
+  assert_bool_sql(
+    p1_after_abort.get("every_and_ne"),
+    true,
+    "p1 post-abort every_and_ne still true",
+  )
+
+  // Now commit the SAME single-tx dual update (link.score: 10->1 AND tag.active: true->false)!
+  // Proves BOTH Case 1 (Any AND), Case 3 (Every AND short-circuit!), AND Case 7 (__axiom_agg_item__ rolled back cleanly)!
+  tracer.reset_all()
+  let _ = controller.dispatch(
+    "dual_link_then_target",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("rel", @driver.SqlValue::Text("D4ProjTag")),
+        ("link_id", @driver.SqlValue::Text(l1_id)),
+        ("tag_id", @driver.SqlValue::Text(t1_id)),
+        ("score", @driver.SqlValue::Int(1L)),
+        ("active", @driver.SqlValue::Bool(false)),
+      ]),
+    ),
+  )
+  let p1_after_drop = controller
+    .find_one(
+      "D4Proj",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    )
+    .unwrap()
+  assert_eq(p1_after_drop.get("cnt_and"), Some(@driver.SqlValue::Int(0L)))
+  assert_bool_sql(
+    p1_after_drop.get("any_and"),
+    false,
+    "D-C4-01 Case 1: Any AND dual (10,true)->(1,false) MUST become false",
+  )
+  assert_bool_sql(
+    p1_after_drop.get("every_and_vac"),
+    false,
+    "D-C4-01 Case 3: Every AND vac dual -> false",
+  )
+  assert_bool_sql(
+    p1_after_drop.get("every_and_ne"),
+    false,
+    "D-C4-01 Case 3: Every AND ne dual -> false",
+  )
+  assert_bool_sql(
+    p1_after_drop.get("every_or_vac"),
+    false,
+    "D-C4-01 Case 2 prep: Every OR vac -> false",
+  )
+  assert_bool_sql(
+    p1_after_drop.get("every_or_ne"),
+    false,
+    "D-C4-01 Case 2 prep: Every OR ne -> false",
+  )
+  // ExecutionTrace verification:
+  // - Any AND saw irreversible Some(true) -> Some(false) => explicit FullRecomputeFallback!
+  // - Every AND saw short-circuit Some(true) -> Some(false) => Incremental (ZERO full recompute!)
+  assert_true(tr_any_and.full_recompute_count() >= 1)
+  assert_eq(tr_every_and_ne.full_recompute_count(), 0)
+  assert_true(tr_every_and_ne.incremental_count() >= 1)
+
+  // --- Case 2: Every OR dual update (1, false) -> (10, true) in single tx ---
+  let or_full_before = tr_every_or_ne.full_recompute_count()
+  let and_full_before = tr_every_and_ne.full_recompute_count()
+  let any_inc_before = tr_any_and.incremental_count()
+  let any_full_before = tr_any_and.full_recompute_count()
+  let _ = controller.dispatch(
+    "dual_link_then_target",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("rel", @driver.SqlValue::Text("D4ProjTag")),
+        ("link_id", @driver.SqlValue::Text(l1_id)),
+        ("tag_id", @driver.SqlValue::Text(t1_id)),
+        ("score", @driver.SqlValue::Int(10L)),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+    ),
+  )
+  let p1_after_restore = controller
+    .find_one(
+      "D4Proj",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    )
+    .unwrap()
+  assert_eq(p1_after_restore.get("cnt_and"), Some(@driver.SqlValue::Int(1L)))
+  assert_bool_sql(
+    p1_after_restore.get("every_or_vac"),
+    true,
+    "D-C4-01 Case 2: Every OR vac dual (1,false)->(10,true) MUST restore true",
+  )
+  assert_bool_sql(
+    p1_after_restore.get("every_or_ne"),
+    true,
+    "D-C4-01 Case 2: Every OR ne dual (1,false)->(10,true) MUST restore true",
+  )
+  assert_bool_sql(
+    p1_after_restore.get("every_and_vac"),
+    true,
+    "D-C4-01 Case 3: Every AND vac dual (1,false)->(10,true) MUST restore true",
+  )
+  assert_bool_sql(
+    p1_after_restore.get("every_and_ne"),
+    true,
+    "D-C4-01 Case 3: Every AND ne dual (1,false)->(10,true) MUST restore true",
+  )
+  assert_bool_sql(
+    p1_after_restore.get("any_and"),
+    true,
+    "D-C4-01 Case 1 restore: Any AND short-circuits to true",
+  )
+  // ExecutionTrace verification:
+  // - Every OR & Every AND saw irreversible Some(false) -> Some(true) => FullRecomputeFallback!
+  // - Any AND saw short-circuit Some(false) -> Some(true) => Incremental (ZERO full recompute)!
+  assert_true(tr_every_or_ne.full_recompute_count() > or_full_before)
+  assert_true(tr_every_and_ne.full_recompute_count() > and_full_before)
+  assert_eq(tr_any_and.full_recompute_count(), any_full_before)
+  assert_true(tr_any_and.incremental_count() > any_inc_before)
+
+  // --- Case 3B: Multi-edge host (p1 linked to 2 tags t1 & t1b): single-tx dual update on 1st edge ---
+  // While 2nd edge remains (10, true), Any stays true and Every flips false; dropping 2nd edge flips Any false!
+  let t1b = controller.create_fact(
+    "D4Tag",
+    Map([
+      ("label", @driver.SqlValue::Text("T1B")),
+      ("active", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let t1b_id = t1b.id().unwrap()
+  let l1b = controller.create_relation(
+    "D4ProjTag",
+    p1_id,
+    t1b_id,
+    properties=Map([("score", @driver.SqlValue::Int(10L))]),
+  )
+  let l1b_id = l1b.id().unwrap()
+  let _ = controller.dispatch(
+    "dual_link_then_target",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("rel", @driver.SqlValue::Text("D4ProjTag")),
+        ("link_id", @driver.SqlValue::Text(l1_id)),
+        ("tag_id", @driver.SqlValue::Text(t1_id)),
+        ("score", @driver.SqlValue::Int(1L)),
+        ("active", @driver.SqlValue::Bool(false)),
+      ]),
+    ),
+  )
+  let p1_multi_1 = controller
+    .find_one(
+      "D4Proj",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    )
+    .unwrap()
+  assert_eq(p1_multi_1.get("cnt_and"), Some(@driver.SqlValue::Int(1L)))
+  assert_bool_sql(
+    p1_multi_1.get("any_and"),
+    true,
+    "multi-edge: l1b still (10,true) keeps Any true",
+  )
+  assert_bool_sql(
+    p1_multi_1.get("every_and_ne"),
+    false,
+    "multi-edge: l1 (1,false) flips Every AND false",
+  )
+  assert_bool_sql(
+    p1_multi_1.get("every_or_ne"),
+    false,
+    "multi-edge: l1 (1,false) flips Every OR false",
+  )
+  // Now dual-drop 2nd edge l1b/t1b too -> Any MUST flip false!
+  let _ = controller.dispatch(
+    "dual_link_then_target",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("rel", @driver.SqlValue::Text("D4ProjTag")),
+        ("link_id", @driver.SqlValue::Text(l1b_id)),
+        ("tag_id", @driver.SqlValue::Text(t1b_id)),
+        ("score", @driver.SqlValue::Int(1L)),
+        ("active", @driver.SqlValue::Bool(false)),
+      ]),
+    ),
+  )
+  let p1_multi_2 = controller
+    .find_one(
+      "D4Proj",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    )
+    .unwrap()
+  assert_eq(p1_multi_2.get("cnt_and"), Some(@driver.SqlValue::Int(0L)))
+  assert_bool_sql(
+    p1_multi_2.get("any_and"),
+    false,
+    "multi-edge: both edges (1,false) flips Any false",
+  )
+  // Restore l1/t1 -> Any true, Every OR STILL false because l1b/t1b is (1,false)!
+  let _ = controller.dispatch(
+    "dual_link_then_target",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("rel", @driver.SqlValue::Text("D4ProjTag")),
+        ("link_id", @driver.SqlValue::Text(l1_id)),
+        ("tag_id", @driver.SqlValue::Text(t1_id)),
+        ("score", @driver.SqlValue::Int(10L)),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+    ),
+  )
+  let p1_multi_3 = controller
+    .find_one(
+      "D4Proj",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    )
+    .unwrap()
+  assert_eq(p1_multi_3.get("cnt_and"), Some(@driver.SqlValue::Int(1L)))
+  assert_bool_sql(
+    p1_multi_3.get("any_and"),
+    true,
+    "multi-edge: restoring l1 flips Any true",
+  )
+  assert_bool_sql(
+    p1_multi_3.get("every_or_ne"),
+    false,
+    "multi-edge: l1b still (1,false) keeps Every OR false",
+  )
+  // Restore l1b/t1b -> Every OR & Every AND BOTH restore true!
+  let _ = controller.dispatch(
+    "dual_link_then_target",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("rel", @driver.SqlValue::Text("D4ProjTag")),
+        ("link_id", @driver.SqlValue::Text(l1b_id)),
+        ("tag_id", @driver.SqlValue::Text(t1b_id)),
+        ("score", @driver.SqlValue::Int(10L)),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+    ),
+  )
+  let p1_multi_4 = controller
+    .find_one(
+      "D4Proj",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+    )
+    .unwrap()
+  assert_eq(p1_multi_4.get("cnt_and"), Some(@driver.SqlValue::Int(2L)))
+  assert_bool_sql(
+    p1_multi_4.get("every_or_ne"),
+    true,
+    "multi-edge: restoring l1b restores Every OR true",
+  )
+  assert_bool_sql(
+    p1_multi_4.get("every_and_ne"),
+    true,
+    "multi-edge: restoring l1b restores Every AND true",
+  )
+
+  // --- Case 4: FilteredEntity view exit/re-entry + link update in single tx (BOTH mutation orders!) ---
+  let p2 = controller.create_fact(
+    "D4Proj",
+    Map([
+      ("name", @driver.SqlValue::Text("P2_View")),
+      ("enabled", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let p2_id = p2.id().unwrap()
+  let t2 = controller.create_fact(
+    "D4Tag",
+    Map([
+      ("label", @driver.SqlValue::Text("T2_View")),
+      ("active", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let t2_id = t2.id().unwrap()
+  let al1 = controller.create_relation(
+    "D4ActiveProjTag",
+    p2_id,
+    t2_id,
+    properties=Map([("score", @driver.SqlValue::Int(10L))]),
+  )
+  let al1_id = al1.id().unwrap()
+  let p2_init = controller
+    .find_one(
+      "D4Proj",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
+    )
+    .unwrap()
+  assert_bool_sql(p2_init.get("any_active_high"), true, "p2 init any_active")
+  assert_bool_sql(
+    p2_init.get("every_active_high_ne"),
+    true,
+    "p2 init every_active ne",
+  )
+  assert_bool_sql(
+    p2_init.get("every_active_high_vac"),
+    true,
+    "p2 init every_active vac",
+  )
+
+  // Order A: update link (score: 10->1) THEN target exits D4ActiveTag (active: true->false)
+  let active_full_before = tr_any_active.full_recompute_count()
+  let _ = controller.dispatch(
+    "dual_link_then_target",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("rel", @driver.SqlValue::Text("D4ActiveProjTag")),
+        ("link_id", @driver.SqlValue::Text(al1_id)),
+        ("tag_id", @driver.SqlValue::Text(t2_id)),
+        ("score", @driver.SqlValue::Int(1L)),
+        ("active", @driver.SqlValue::Bool(false)),
+      ]),
+    ),
+  )
+  let p2_exited = controller
+    .find_one(
+      "D4Proj",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
+    )
+    .unwrap()
+  assert_bool_sql(
+    p2_exited.get("any_active_high"),
+    false,
+    "D-C4-01 Case 4A: FilteredEntity exit + link drop MUST flip Any to false",
+  )
+  assert_bool_sql(
+    p2_exited.get("every_active_high_ne"),
+    false,
+    "D-C4-01 Case 4A: FilteredEntity exit -> empty -> Every(not_empty=true) false",
+  )
+  assert_bool_sql(
+    p2_exited.get("every_active_high_vac"),
+    true,
+    "D-C4-01 Case 4A: FilteredEntity exit -> empty -> Every(not_empty=false) true",
+  )
+  assert_true(tr_any_active.full_recompute_count() > active_full_before)
+
+  // Order B: target re-enters D4ActiveTag (active: false->true) THEN update link (score: 1->10)
+  let _ = controller.dispatch(
+    "dual_target_then_link",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("rel", @driver.SqlValue::Text("D4ActiveProjTag")),
+        ("link_id", @driver.SqlValue::Text(al1_id)),
+        ("tag_id", @driver.SqlValue::Text(t2_id)),
+        ("score", @driver.SqlValue::Int(10L)),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+    ),
+  )
+  let p2_reentered = controller
+    .find_one(
+      "D4Proj",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
+    )
+    .unwrap()
+  assert_bool_sql(
+    p2_reentered.get("any_active_high"),
+    true,
+    "D-C4-01 Case 4B: FilteredEntity re-entry + link restore -> Any true",
+  )
+  assert_bool_sql(
+    p2_reentered.get("every_active_high_ne"),
+    true,
+    "D-C4-01 Case 4B: FilteredEntity re-entry + link restore -> Every(ne) true",
+  )
+  assert_bool_sql(
+    p2_reentered.get("every_active_high_vac"),
+    true,
+    "D-C4-01 Case 4B: FilteredEntity re-entry + link restore -> Every(vac) true",
+  )
+
+  // Order B reverse: target exits D4ActiveTag FIRST, THEN link score drops 10 -> 1
+  let _ = controller.dispatch(
+    "dual_target_then_link",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("rel", @driver.SqlValue::Text("D4ActiveProjTag")),
+        ("link_id", @driver.SqlValue::Text(al1_id)),
+        ("tag_id", @driver.SqlValue::Text(t2_id)),
+        ("score", @driver.SqlValue::Int(1L)),
+        ("active", @driver.SqlValue::Bool(false)),
+      ]),
+    ),
+  )
+  let p2_exited_rev = controller
+    .find_one(
+      "D4Proj",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
+    )
+    .unwrap()
+  assert_bool_sql(
+    p2_exited_rev.get("any_active_high"),
+    false,
+    "D-C4-01 Case 4C: target-first view exit + link drop -> Any false",
+  )
+  assert_bool_sql(
+    p2_exited_rev.get("every_active_high_ne"),
+    false,
+    "D-C4-01 Case 4C: target-first view exit -> Every(ne) false",
+  )
+  assert_bool_sql(
+    p2_exited_rev.get("every_active_high_vac"),
+    true,
+    "D-C4-01 Case 4C: target-first view exit -> Every(vac) true",
+  )
+
+  // --- Case 5: Reverse TargetToSource dual update (link.score + source D4RevProj.enabled) ---
+  let rp1 = controller.create_fact(
+    "D4RevProj",
+    Map([
+      ("name", @driver.SqlValue::Text("RP1")),
+      ("enabled", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let rp1_id = rp1.id().unwrap()
+  let rt1 = controller.create_fact(
+    "D4RevTag",
+    Map([("label", @driver.SqlValue::Text("RT1"))]),
+  )
+  let rt1_id = rt1.id().unwrap()
+  let rl1 = controller.create_relation(
+    "D4RevProjTag",
+    rp1_id,
+    rt1_id,
+    properties=Map([("score", @driver.SqlValue::Int(10L))]),
+  )
+  let rl1_id = rl1.id().unwrap()
+
+  let t1_before_rev = controller
+    .find_one(
+      "D4RevTag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rt1_id)),
+    )
+    .unwrap()
+  assert_bool_sql(
+    t1_before_rev.get("any_rev_and"),
+    true,
+    "rev init any_rev_and",
+  )
+  assert_bool_sql(
+    t1_before_rev.get("every_rev_or_ne"),
+    true,
+    "rev init every_rev_or_ne",
+  )
+
+  let _ = controller.dispatch(
+    "dual_reverse_link_and_source",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("link_id", @driver.SqlValue::Text(rl1_id)),
+        ("proj_id", @driver.SqlValue::Text(rp1_id)),
+        ("score", @driver.SqlValue::Int(1L)),
+        ("enabled", @driver.SqlValue::Bool(false)),
+      ]),
+    ),
+  )
+  let t1_rev_drop = controller
+    .find_one(
+      "D4RevTag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rt1_id)),
+    )
+    .unwrap()
+  assert_bool_sql(
+    t1_rev_drop.get("any_rev_and"),
+    false,
+    "D-C4-01 Case 5: Reverse TargetToSource Any AND dual (10,true)->(1,false) MUST become false",
+  )
+  assert_bool_sql(
+    t1_rev_drop.get("every_rev_or_ne"),
+    false,
+    "D-C4-01 Case 5: Reverse TargetToSource Every OR dual -> false",
+  )
+
+  let _ = controller.dispatch(
+    "dual_reverse_link_and_source",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("link_id", @driver.SqlValue::Text(rl1_id)),
+        ("proj_id", @driver.SqlValue::Text(rp1_id)),
+        ("score", @driver.SqlValue::Int(10L)),
+        ("enabled", @driver.SqlValue::Bool(true)),
+      ]),
+    ),
+  )
+  let t1_rev_restore = controller
+    .find_one(
+      "D4RevTag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rt1_id)),
+    )
+    .unwrap()
+  assert_bool_sql(
+    t1_rev_restore.get("any_rev_and"),
+    true,
+    "D-C4-01 Case 5: Reverse TargetToSource Any AND dual restore -> true",
+  )
+  assert_bool_sql(
+    t1_rev_restore.get("every_rev_or_ne"),
+    true,
+    "D-C4-01 Case 5: Reverse TargetToSource Every OR dual (1,false)->(10,true) MUST restore true",
+  )
+
+  // --- Case 6: Symmetric JoinTableLink dual update (link.weight + peer.online) ---
+  let n1 = controller.create_fact(
+    "D4Node",
+    Map([
+      ("name", @driver.SqlValue::Text("N1")),
+      ("online", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let n2 = controller.create_fact(
+    "D4Node",
+    Map([
+      ("name", @driver.SqlValue::Text("N2")),
+      ("online", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let n1_id = n1.id().unwrap()
+  let n2_id = n2.id().unwrap()
+  let nl1 = controller.create_relation(
+    "D4NodeLink",
+    n1_id,
+    n2_id,
+    properties=Map([("weight", @driver.SqlValue::Int(10L))]),
+  )
+  let nl1_id = nl1.id().unwrap()
+
+  let _ = controller.dispatch(
+    "dual_sym_link_and_peer",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("link_id", @driver.SqlValue::Text(nl1_id)),
+        ("peer_id", @driver.SqlValue::Text(n2_id)),
+        ("weight", @driver.SqlValue::Int(1L)),
+        ("online", @driver.SqlValue::Bool(false)),
+      ]),
+    ),
+  )
+  let n1_sym_drop = controller
+    .find_one(
+      "D4Node",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n1_id)),
+    )
+    .unwrap()
+  assert_bool_sql(
+    n1_sym_drop.get("any_sym_and"),
+    false,
+    "D-C4-01 Case 6: Symmetric Any AND dual (10,true)->(1,false) MUST become false",
+  )
+  assert_bool_sql(
+    n1_sym_drop.get("every_sym_or_ne"),
+    false,
+    "D-C4-01 Case 6: Symmetric Every OR dual -> false",
+  )
+
+  let _ = controller.dispatch(
+    "dual_sym_link_and_peer",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("link_id", @driver.SqlValue::Text(nl1_id)),
+        ("peer_id", @driver.SqlValue::Text(n2_id)),
+        ("weight", @driver.SqlValue::Int(10L)),
+        ("online", @driver.SqlValue::Bool(true)),
+      ]),
+    ),
+  )
+  let n1_sym_restore = controller
+    .find_one(
+      "D4Node",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n1_id)),
+    )
+    .unwrap()
+  assert_bool_sql(
+    n1_sym_restore.get("any_sym_and"),
+    true,
+    "D-C4-01 Case 6: Symmetric Any AND restore -> true",
+  )
+  assert_bool_sql(
+    n1_sym_restore.get("every_sym_or_ne"),
+    true,
+    "D-C4-01 Case 6: Symmetric Every OR dual (1,false)->(10,true) MUST restore true",
+  )
+
+  // --- Case 8: Fresh-DB full-recompute oracle reconciliation ---
+  let raw = @storage.ERStorage::new(schema, fresh_driver.dialect())
+  raw.setup(fresh_driver)
+  let mut_sink : Array[@storage.RecordMutationEvent] = []
+  for row in controller.find_records("D4Proj") {
+    let _ = raw.create(
+      fresh_driver,
+      "D4Proj",
+      Map([
+        ("id", row.get("id").unwrap()),
+        ("name", row.get("name").unwrap()),
+        ("enabled", row.get("enabled").unwrap()),
+      ]),
+      mut_sink,
+    )
+  }
+  let inactive_tag_ids : Array[String] = []
+  for row in controller.find_records("D4Tag") {
+    let tid = match row.get("id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let is_active = match row.get("active") {
+      Some(@driver.SqlValue::Bool(b)) => b
+      Some(@driver.SqlValue::Int(i)) => i != 0L
+      _ => false
+    }
+    if !is_active {
+      inactive_tag_ids.push(tid)
+    }
+    // Insert active=true first so FilteredEntity relation D4ActiveProjTag links can be replayed,
+    // then flip inactive tags back to active=false before running oracle.setup().
+    let _ = raw.create(
+      fresh_driver,
+      "D4Tag",
+      Map([
+        ("id", row.get("id").unwrap()),
+        ("label", row.get("label").unwrap()),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+      mut_sink,
+    )
+  }
+  for row in controller.find_records("D4RevProj") {
+    let _ = raw.create(
+      fresh_driver,
+      "D4RevProj",
+      Map([
+        ("id", row.get("id").unwrap()),
+        ("name", row.get("name").unwrap()),
+        ("enabled", row.get("enabled").unwrap()),
+      ]),
+      mut_sink,
+    )
+  }
+  for row in controller.find_records("D4RevTag") {
+    let _ = raw.create(
+      fresh_driver,
+      "D4RevTag",
+      Map([("id", row.get("id").unwrap()), ("label", row.get("label").unwrap())]),
+      mut_sink,
+    )
+  }
+  for row in controller.find_records("D4Node") {
+    let _ = raw.create(
+      fresh_driver,
+      "D4Node",
+      Map([
+        ("id", row.get("id").unwrap()),
+        ("name", row.get("name").unwrap()),
+        ("online", row.get("online").unwrap()),
+      ]),
+      mut_sink,
+    )
+  }
+  for row in controller.find_relations("D4ProjTag") {
+    let sid = match row.get("source_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let tid = match row.get("target_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let _ = raw.create_relation(
+      fresh_driver,
+      "D4ProjTag",
+      sid,
+      tid,
+      mut_sink,
+      properties=Map([("score", row.get("score").unwrap())]),
+    )
+  }
+  for row in controller.find_relations("D4RevProjTag") {
+    let sid = match row.get("source_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let tid = match row.get("target_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let _ = raw.create_relation(
+      fresh_driver,
+      "D4RevProjTag",
+      sid,
+      tid,
+      mut_sink,
+      properties=Map([("score", row.get("score").unwrap())]),
+    )
+  }
+  for row in controller.find_relations("D4ActiveProjTag") {
+    let sid = match row.get("source_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let tid = match row.get("target_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let _ = raw.create_relation(
+      fresh_driver,
+      "D4ActiveProjTag",
+      sid,
+      tid,
+      mut_sink,
+      properties=Map([("score", row.get("score").unwrap())]),
+    )
+  }
+  for tid in inactive_tag_ids {
+    let _ = raw.update(
+      fresh_driver,
+      "D4Tag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+      mut_sink,
+    )
+  }
+  for row in controller.find_relations("D4NodeLink") {
+    let sid = match row.get("source_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let tid = match row.get("target_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let _ = raw.create_relation(
+      fresh_driver,
+      "D4NodeLink",
+      sid,
+      tid,
+      mut_sink,
+      properties=Map([("weight", row.get("weight").unwrap())]),
+    )
+  }
+
+  let oracle = @runtime.Controller::new(schema, fresh_driver)
+  @computations.register_builtin_computations_on_controller(oracle)
+  oracle.setup()
+
+  for pid in [p1_id, p2_id] {
+    let inc_p = controller
+      .find_one(
+        "D4Proj",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+      )
+      .unwrap()
+    let ora_p = oracle
+      .find_one(
+        "D4Proj",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+      )
+      .unwrap()
+    for
+      f in [
+        "cnt_and", "any_and", "every_or_vac", "every_or_ne", "every_and_vac", "every_and_ne",
+        "any_active_high", "every_active_high_ne", "every_active_high_vac",
+      ] {
+      assert_eq(inc_p.get(f), ora_p.get(f))
+    }
+  }
+  let inc_rt = controller
+    .find_one(
+      "D4RevTag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rt1_id)),
+    )
+    .unwrap()
+  let ora_rt = oracle
+    .find_one(
+      "D4RevTag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rt1_id)),
+    )
+    .unwrap()
+  for f in ["any_rev_and", "every_rev_or_ne"] {
+    assert_eq(inc_rt.get(f), ora_rt.get(f))
+  }
+  for nid in [n1_id, n2_id] {
+    let inc_n = controller
+      .find_one(
+        "D4Node",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(nid)),
+      )
+      .unwrap()
+    let ora_n = oracle
+      .find_one(
+        "D4Node",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(nid)),
+      )
+      .unwrap()
+    for f in ["any_sym_and", "every_sym_or_ne"] {
+      assert_eq(inc_n.get(f), ora_n.get(f))
+    }
+  }
+}
+
+///|
+async test "[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite" {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_c1_a4_d_c4_01_dual_update_scenario(drv, fresh)
+  drv.close()
+  fresh.close()
+}
+
+///|
+async test "[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c1_a4_dc401_main", async fn(drv) {
+    @driver.with_isolated_pg_db("q04_c1_a4_dc401_oracle", async fn(fresh) {
+      run_c1_a4_d_c4_01_dual_update_scenario(drv, fresh)
+    })
+  })
+}

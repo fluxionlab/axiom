@@ -619,6 +619,88 @@ for (const pkg of discovered) {
     });
   }
 
+  // Structural single-authority invariant for src/computations (closes D-C1-01 / D-C4-01 multi-copy drift):
+  // All 6 aggregation operators (Count, Summation, WeightedSummation, Average, Every, Any) must
+  // route relation-binding dispatch, cross-entity JoinTableLink per-edge state (`__axiom_agg_item__`),
+  // and full/incremental storage queries through a SINGLE authoritative owner file.
+  if (pkg === "src/computations") {
+    const bindingOwners = [];
+    const joinStateOwners = [];
+    const aggOperatorFiles = [];
+    for (const f of mbtFiles) {
+      if (f.endsWith("_test.mbt") || f.endsWith("_wbtest.mbt")) continue;
+      const rawContent = fs.readFileSync(path.join(dirFull, f), "utf8");
+      const keepStrings = stripCommentsKeepStrings(rawContent);
+      const noStrings = stripCommentsAndStrings(rawContent);
+
+      const hasBindingDispatch =
+        /\bAggRelationBinding::[A-Z]/.test(noStrings) ||
+        /\bRelationLayout::JoinTable\b/.test(noStrings);
+      if (hasBindingDispatch) bindingOwners.push(f);
+
+      const hasJoinItemState =
+        /"__axiom_agg_item__/.test(keepStrings) ||
+        /\b(?:agg_item_state_key|read_agg_join_item_state|write_agg_join_item_state|merge_link_and_target_record|fetch_join_links_for_host|fetch_join_links_between|link_belongs_to_host|link_other_endpoint_id|precompute_join_nested_atoms)\b/.test(
+          noStrings
+        );
+      if (hasJoinItemState) joinStateOwners.push(f);
+
+      const isAggOperatorFile =
+        /\bimpl\s+@runtime\.ComputationHandle\b/.test(noStrings) &&
+        /\b(?:AggRelationBinding|resolve_agg_binding|CountSpec|SummationSpec|WeightedSummationSpec|AverageSpec|EverySpec|AnySpec)\b/.test(
+          noStrings
+        );
+      if (isAggOperatorFile) {
+        aggOperatorFiles.push({ f, noStrings });
+      }
+    }
+
+    if (bindingOwners.length !== 1) {
+      pkgIssues.push({
+        code: "SINGLE_AGG_BINDING_OWNER",
+        detail: `${pkg} must have exactly 1 authoritative AggRelationBinding / JoinTable execution owner, found ${bindingOwners.length}: [${bindingOwners.join(", ")}]`,
+      });
+    }
+    if (
+      joinStateOwners.length !== 1 ||
+      (bindingOwners.length === 1 && joinStateOwners[0] !== bindingOwners[0])
+    ) {
+      pkgIssues.push({
+        code: "SINGLE_JOIN_ITEM_STATE_OWNER",
+        detail: `${pkg} must have exactly 1 authoritative cross-entity JoinTableLink per-edge state owner matching the binding owner [${bindingOwners.join(", ")}], found [${joinStateOwners.join(", ")}]`,
+      });
+    }
+
+    const ownerFile = bindingOwners.length === 1 ? bindingOwners[0] : null;
+    for (const op of aggOperatorFiles) {
+      if (op.f === ownerFile) continue;
+      if (
+        /\b(?:find_one|find_records|find_relations|find_relation_by_id|find_in_tx|find_one_in_tx|find_relations_in_tx|find_relation_by_id_in_tx)\s*\(/.test(
+          op.noStrings
+        )
+      ) {
+        pkgIssues.push({
+          code: "AGG_OPERATOR_DIRECT_DB_BYPASS",
+          detail: `${pkg}/${op.f} directly queries storage instead of delegating through single authoritative aggregation engine (${ownerFile || "agg_common.mbt"})`,
+        });
+      }
+      const callsSharedFull =
+        /\b(?:compute_agg_full_summary|compute_agg_full|execute_sum_full)\b/.test(
+          op.noStrings
+        );
+      const callsSharedInc =
+        /\b(?:compute_agg_incremental_step|compute_agg_delta|execute_sum_incremental)\b/.test(
+          op.noStrings
+        );
+      if (!callsSharedFull || !callsSharedInc) {
+        pkgIssues.push({
+          code: "AGG_OPERATOR_MISSING_SHARED_ENGINE",
+          detail: `${pkg}/${op.f} must delegate both full and incremental execution to the shared aggregation engine`,
+        });
+      }
+    }
+  }
+
   if (prodFileCount === 0) {
     pkgIssues.push({
       code: "EMPTY_PACKAGE",

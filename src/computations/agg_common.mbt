@@ -1218,12 +1218,96 @@ fn parse_sum_count_json(raw : String) -> (Double, Int64)? {
 }
 
 ///|
+/// Unified transactional per-edge state persisted in `_RealDictionary_` under
+/// `__axiom_agg_item__:<handle_id>:<host_id>:<link_id>` for ALL cross-entity
+/// `JoinTableLink` (`needs_target_record == true`) aggregation operators
+/// (`Count`, `Summation`, `WeightedSummation`, `Average`, `Every`, `Any`).
+/// Keeping `present`, `matched`, and `value` in a single authoritative state
+/// record lets numeric and boolean aggregations share one exact write/read path
+/// with zero cross-table DB snapshot stitching drift under single-transaction
+/// multi-table updates and atomic rollback.
+priv struct AggJoinItemState {
+  present : Bool
+  matched : Bool
+  value : Double
+}
+
+///|
+fn absent_agg_join_item_state() -> AggJoinItemState {
+  { present: false, matched: false, value: 0.0, }
+}
+
+///|
+fn agg_join_item_to_bool_state(state : AggJoinItemState) -> Bool? {
+  if !state.present {
+    None
+  } else {
+    Some(state.matched)
+  }
+}
+
+///|
+fn serialize_agg_join_item_json(state : AggJoinItemState) -> String {
+  let clean_val = if state.matched { sanitize_double(state.value) } else { 0.0 }
+  let obj : Map[String, Json] = Map([
+    ("present", Json::boolean(state.present)),
+    ("matched", Json::boolean(state.matched)),
+    ("value", Json::number(clean_val)),
+  ])
+  Json::object(obj).stringify()
+}
+
+///|
+fn parse_agg_join_item_json(raw : String) -> AggJoinItemState? {
+  let parsed = @json.parse(raw) catch { _ => return None }
+  match parsed {
+    Object(map) =>
+      match (map.get("present"), map.get("matched"), map.get("value")) {
+        (Some(True), Some(True), Some(Number(v, ..))) =>
+          Some({ present: true, matched: true, value: sanitize_double(v), })
+        (Some(True), Some(False), _) =>
+          Some({ present: true, matched: false, value: 0.0, })
+        (Some(False), _, _) => Some(absent_agg_join_item_state())
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
 fn agg_item_state_key(
   handle_id : String,
   host_id : String,
   link_id : String,
 ) -> String {
   "__axiom_agg_item__:" + handle_id + ":" + host_id + ":" + link_id
+}
+
+///|
+async fn read_agg_join_item_state(
+  ctx : @runtime.ComputationContext,
+  handle_id : String,
+  host_id : String,
+  link_id : String,
+) -> AggJoinItemState? raise @runtime.RuntimeError {
+  let key = agg_item_state_key(handle_id, host_id, link_id)
+  match ctx.get_global_value(key) {
+    Some(@driver.SqlValue::Text(raw)) => parse_agg_join_item_json(raw)
+    _ => None
+  }
+}
+
+///|
+async fn write_agg_join_item_state(
+  ctx : @runtime.ComputationContext,
+  handle_id : String,
+  host_id : String,
+  link_id : String,
+  state : AggJoinItemState,
+) -> Unit raise @runtime.RuntimeError {
+  let key = agg_item_state_key(handle_id, host_id, link_id)
+  let encoded = serialize_agg_join_item_json(state)
+  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
 }
 
 ///|
@@ -1537,6 +1621,19 @@ fn plan_agg_incremental(
           @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
             @runtime.IncrementalPlan::Incremental([], true)
           @core.MutationEventKind::Update => {
+            let endpoints_changed = match (event.old_record, event.record) {
+              (Some(o), Some(n)) =>
+                record_field_id(o, "source_id") !=
+                record_field_id(n, "source_id") ||
+                record_field_id(o, "target_id") !=
+                record_field_id(n, "target_id")
+              _ => false
+            }
+            if endpoints_changed {
+              return @runtime.IncrementalPlan::FullRecompute(
+                "join-table link endpoints changed",
+              )
+            }
             let link_relevant = callback_unbounded_fields ||
               (
                 link_watched_fields.length() > 0 &&
@@ -1592,55 +1689,697 @@ fn plan_agg_incremental(
 }
 
 ///|
-/// Unified `compute_full` engine shared across `Count`, `Summation`, `WeightedSummation`,
-/// and `Average`. Returns `(sum, count)` over all matching items, and for `JoinTableLink`
-/// with `needs_target_record` initializes per-link item states in `_RealDictionary_`.
-async fn compute_agg_full(
+/// Boolean aggregation mode shared between `EveryHandle` and `AnyHandle`.
+priv enum BoolAggMode {
+  Every(not_empty~ : Bool)
+  Any
+}
+
+///|
+/// Plans a single-entity local mutation event where `event.record` / `event.old_record`
+/// directly hold all fields needed to evaluate the local boolean predicate.
+fn plan_single_bool_event(
+  mode : BoolAggMode,
+  dep_keys : Array[String],
+  pred : (@storage.Record) -> Bool,
+  trace : ExecutionTrace,
+  event : @storage.RecordMutationEvent,
+) -> @runtime.IncrementalPlan {
+  let record_skip = fn(reason : String) -> @runtime.IncrementalPlan {
+    trace.record_skip()
+    @runtime.IncrementalPlan::Skip(reason)
+  }
+  match event.kind {
+    @core.MutationEventKind::Create =>
+      match event.record {
+        None =>
+          @runtime.IncrementalPlan::FullRecompute(
+            "missing created record snapshot",
+          )
+        Some(rec) => {
+          let p = pred(rec)
+          match mode {
+            BoolAggMode::Every(_) =>
+              @runtime.IncrementalPlan::Incremental(dep_keys, true)
+            BoolAggMode::Any =>
+              if p {
+                @runtime.IncrementalPlan::Incremental(dep_keys, true)
+              } else {
+                record_skip("Any: created false member cannot flip result")
+              }
+          }
+        }
+      }
+    @core.MutationEventKind::Delete =>
+      match event.old_record {
+        None =>
+          @runtime.IncrementalPlan::FullRecompute(
+            "missing deleted record snapshot",
+          )
+        Some(rec) => {
+          let p = pred(rec)
+          match mode {
+            BoolAggMode::Every(not_empty~) =>
+              if !p {
+                @runtime.IncrementalPlan::FullRecompute(
+                  "Every: deleted false member may restore truth",
+                )
+              } else if not_empty {
+                @runtime.IncrementalPlan::FullRecompute(
+                  "Every(not_empty): deleted true member may empty collection",
+                )
+              } else {
+                @runtime.IncrementalPlan::Incremental(dep_keys, true)
+              }
+            BoolAggMode::Any =>
+              if p {
+                @runtime.IncrementalPlan::FullRecompute(
+                  "Any: deleted true member may clear match",
+                )
+              } else {
+                record_skip("Any: deleted false member cannot flip result")
+              }
+          }
+        }
+      }
+    @core.MutationEventKind::Update =>
+      match (event.old_record, event.record) {
+        (Some(old_rec), Some(new_rec)) => {
+          let old_p = pred(old_rec)
+          let new_p = pred(new_rec)
+          match mode {
+            BoolAggMode::Every(_) =>
+              if old_p && !new_p {
+                @runtime.IncrementalPlan::Incremental(dep_keys, true)
+              } else if !old_p && new_p {
+                @runtime.IncrementalPlan::FullRecompute(
+                  "Every: member transitioned false -> true",
+                )
+              } else {
+                record_skip("Every: member predicate unchanged")
+              }
+            BoolAggMode::Any =>
+              if !old_p && new_p {
+                @runtime.IncrementalPlan::Incremental(dep_keys, true)
+              } else if old_p && !new_p {
+                @runtime.IncrementalPlan::FullRecompute(
+                  "Any: member transitioned true -> false",
+                )
+              } else {
+                record_skip("Any: member predicate unchanged")
+              }
+          }
+        }
+        _ =>
+          @runtime.IncrementalPlan::FullRecompute(
+            "missing before/after snapshots for update",
+          )
+      }
+    @core.MutationEventKind::Any =>
+      @runtime.IncrementalPlan::FullRecompute("generic mutation event")
+  }
+}
+
+///|
+/// Single authoritative `plan_incremental` for boolean aggregations (`Every`, `Any`),
+/// co-located with `AggRelationBinding` in `agg_common.mbt` so all relation-binding
+/// dispatch remains encapsulated in one authoritative module.
+fn plan_bool_agg_incremental(
+  mode : BoolAggMode,
+  record_name : String,
+  binding : AggRelationBinding,
+  match_exp : @core.BoolExp?,
+  local_filter_keys : Array[String],
+  attribute_query : Array[String],
+  has_callback : Bool,
+  opt_callback : ((@storage.Record) -> Bool)?,
+  filter_is_local : Bool,
+  nested_filter_deps : Array[NestedDepRule],
+  inline_host_needs_target : Bool,
+  trace : ExecutionTrace,
+  event : @storage.RecordMutationEvent,
+) -> @runtime.IncrementalPlan {
+  let record_skip = fn(reason : String) -> @runtime.IncrementalPlan {
+    trace.record_skip()
+    @runtime.IncrementalPlan::Skip(reason)
+  }
+  if nested_deps_trigger_event(nested_filter_deps, event) {
+    return @runtime.IncrementalPlan::FullRecompute(
+      "nested relation filter dependency changed",
+    )
+  }
+
+  let watched_local : Array[String] = []
+  for fk in local_filter_keys {
+    push_unique_str(watched_local, fk)
+  }
+  for aq in attribute_query {
+    let (_s, inner) = parse_field_prefix(aq)
+    push_unique_str(watched_local, top_level_segment(inner))
+  }
+  let callback_unbounded_fields = has_callback && attribute_query.length() == 0
+
+  let local_pred_opt : ((@storage.Record) -> Bool)? = if !has_callback {
+    Some(fn(rec) {
+      match match_exp {
+        None => true
+        Some(expr) => eval_record_bool_exp(expr, rec)
+      }
+    })
+  } else {
+    match opt_callback {
+      Some(cb) =>
+        Some(fn(rec) {
+          let ok_exp = match match_exp {
+            None => true
+            Some(expr) => eval_record_bool_exp(expr, rec)
+          }
+          ok_exp && cb(rec)
+        })
+      None => None
+    }
+  }
+
+  match binding {
+    AggRelationBinding::Unbound => {
+      if event.record_name != record_name {
+        return record_skip("unrelated record")
+      }
+      if !filter_is_local {
+        return match event.kind {
+          @core.MutationEventKind::Update if !callback_unbounded_fields &&
+            (
+              watched_local.length() == 0 ||
+              (
+                event.changed_keys.length() > 0 &&
+                !keys_intersect(event.changed_keys, watched_local)
+              )
+            ) =>
+            record_skip(
+              "update does not affect nested bool aggregate predicate",
+            )
+          _ =>
+            @runtime.IncrementalPlan::FullRecompute(
+              "bool aggregate predicate references nested relation path",
+            )
+        }
+      }
+      if event.kind == @core.MutationEventKind::Update &&
+        !callback_unbounded_fields &&
+        (
+          watched_local.length() == 0 ||
+          (
+            event.changed_keys.length() > 0 &&
+            !keys_intersect(event.changed_keys, watched_local)
+          )
+        ) {
+        return record_skip("update does not affect bool aggregate predicate")
+      }
+      match local_pred_opt {
+        None =>
+          @runtime.IncrementalPlan::FullRecompute(
+            "unregistered bool aggregate callback",
+          )
+        Some(pred) => {
+          let dep_keys = if event.kind == @core.MutationEventKind::Update {
+            watched_local
+          } else {
+            []
+          }
+          plan_single_bool_event(mode, dep_keys, pred, trace, event)
+        }
+      }
+    }
+    AggRelationBinding::InlineFkChild(child_entity~, fk_property~, ..) => {
+      if event.record_name != child_entity {
+        return record_skip("unrelated record")
+      }
+      if !filter_is_local {
+        return match event.kind {
+          @core.MutationEventKind::Update if !callback_unbounded_fields &&
+            event.changed_keys.length() > 0 &&
+            !event.changed_keys.contains(fk_property) &&
+            !keys_intersect(event.changed_keys, watched_local) =>
+            record_skip(
+              "update does not affect relation fk or nested bool predicate",
+            )
+          _ =>
+            @runtime.IncrementalPlan::FullRecompute(
+              "bool aggregate predicate references nested relation path",
+            )
+        }
+      }
+      let pred = match local_pred_opt {
+        Some(p) => p
+        None =>
+          return @runtime.IncrementalPlan::FullRecompute(
+            "unregistered bool aggregate callback",
+          )
+      }
+      match event.kind {
+        @core.MutationEventKind::Create =>
+          match event.record {
+            None =>
+              @runtime.IncrementalPlan::FullRecompute(
+                "missing created child snapshot",
+              )
+            Some(rec) =>
+              if record_field_id(rec, fk_property) is None {
+                record_skip("created child has null fk")
+              } else {
+                plan_single_bool_event(mode, [fk_property], pred, trace, event)
+              }
+          }
+        @core.MutationEventKind::Delete =>
+          match event.old_record {
+            None =>
+              @runtime.IncrementalPlan::FullRecompute(
+                "missing deleted child snapshot",
+              )
+            Some(rec) =>
+              if record_field_id(rec, fk_property) is None {
+                record_skip("deleted child had null fk")
+              } else {
+                plan_single_bool_event(mode, [fk_property], pred, trace, event)
+              }
+          }
+        @core.MutationEventKind::Update => {
+          let touches_fk = event.changed_keys.length() == 0 ||
+            event.changed_keys.contains(fk_property)
+          let touches_filter = callback_unbounded_fields ||
+            (
+              watched_local.length() > 0 &&
+              (
+                event.changed_keys.length() == 0 ||
+                keys_intersect(event.changed_keys, watched_local)
+              )
+            )
+          if !touches_fk && !touches_filter {
+            return record_skip(
+              "update does not affect relation fk or bool aggregate predicate",
+            )
+          }
+          match (event.old_record, event.record) {
+            (Some(old_rec), Some(new_rec)) => {
+              let old_fk = record_field_id(old_rec, fk_property)
+              let new_fk = record_field_id(new_rec, fk_property)
+              if old_fk == new_fk {
+                if old_fk is None {
+                  record_skip("child unattached before and after update")
+                } else {
+                  plan_single_bool_event(
+                    mode,
+                    [fk_property],
+                    pred,
+                    trace,
+                    event,
+                  )
+                }
+              } else {
+                let old_p = pred(old_rec)
+                let new_p = pred(new_rec)
+                match mode {
+                  BoolAggMode::Every(not_empty~) =>
+                    if old_fk is Some(_) && (!old_p || not_empty) {
+                      @runtime.IncrementalPlan::FullRecompute(
+                        "Every: fk rebind removed false member or may empty not_empty host",
+                      )
+                    } else {
+                      @runtime.IncrementalPlan::Incremental([fk_property], true)
+                    }
+                  BoolAggMode::Any =>
+                    if old_fk is Some(_) && old_p {
+                      @runtime.IncrementalPlan::FullRecompute(
+                        "Any: fk rebind removed true member from host",
+                      )
+                    } else if new_fk is Some(_) && new_p {
+                      @runtime.IncrementalPlan::Incremental([fk_property], true)
+                    } else {
+                      record_skip("Any: fk rebind only moved false member")
+                    }
+                }
+              }
+            }
+            _ =>
+              @runtime.IncrementalPlan::FullRecompute(
+                "missing before/after child snapshots",
+              )
+          }
+        }
+        @core.MutationEventKind::Any =>
+          @runtime.IncrementalPlan::FullRecompute("generic mutation event")
+      }
+    }
+    AggRelationBinding::InlineFkHost(
+      host_entity~,
+      fk_property~,
+      target_entity~,
+      target_is_view~,
+      ..
+    ) => {
+      let needs_target = inline_host_needs_target || target_is_view
+      let is_host = event.record_name == host_entity
+      let is_target = needs_target && event.record_name == target_entity
+      if !is_host && !is_target {
+        return record_skip("unrelated record")
+      }
+      if !filter_is_local {
+        return @runtime.IncrementalPlan::FullRecompute(
+          "inline host bool aggregate predicate references nested relation path",
+        )
+      }
+      if is_host {
+        match event.kind {
+          @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
+            @runtime.IncrementalPlan::Incremental([fk_property], true)
+          @core.MutationEventKind::Update => {
+            let touches_host_fk = event.changed_keys.length() == 0 ||
+              event.changed_keys.contains(fk_property)
+            if !touches_host_fk {
+              record_skip("update does not affect inline host fk")
+            } else {
+              match (event.old_record, event.record) {
+                (Some(o), Some(n)) if record_field_id(o, fk_property) ==
+                  record_field_id(n, fk_property) =>
+                  record_skip("inline host fk unchanged")
+                _ => @runtime.IncrementalPlan::Incremental([fk_property], true)
+              }
+            }
+          }
+          @core.MutationEventKind::Any =>
+            @runtime.IncrementalPlan::FullRecompute("generic mutation event")
+        }
+      } else {
+        if event.kind == @core.MutationEventKind::Update &&
+          !callback_unbounded_fields &&
+          (
+            watched_local.length() == 0 ||
+            (
+              event.changed_keys.length() > 0 &&
+              !keys_intersect(event.changed_keys, watched_local)
+            )
+          ) {
+          return record_skip(
+            "update does not affect inline host target bool predicate",
+          )
+        }
+        match local_pred_opt {
+          None =>
+            @runtime.IncrementalPlan::FullRecompute(
+              "unregistered bool aggregate callback",
+            )
+          Some(pred) =>
+            plan_single_bool_event(mode, [fk_property], pred, trace, event)
+        }
+      }
+    }
+    AggRelationBinding::JoinTableLink(
+      relation_name~,
+      target_entity~,
+      needs_target_record~,
+      link_watched_fields~,
+      target_watched_fields~,
+      ..
+    ) => {
+      let is_rel = event.record_name == relation_name
+      let is_target = needs_target_record && event.record_name == target_entity
+      if !is_rel && !is_target {
+        return record_skip("unrelated record")
+      }
+      if !filter_is_local {
+        match event.kind {
+          @core.MutationEventKind::Update if !callback_unbounded_fields &&
+            event.changed_keys.length() > 0 => {
+            let rel_hit = is_rel &&
+              link_watched_fields.length() > 0 &&
+              keys_intersect(event.changed_keys, link_watched_fields)
+            let tgt_hit = is_target &&
+              target_watched_fields.length() > 0 &&
+              keys_intersect(event.changed_keys, target_watched_fields)
+            if !rel_hit && !tgt_hit {
+              return record_skip(
+                "update does not affect nested join-table bool predicate",
+              )
+            }
+          }
+          _ => ()
+        }
+        return @runtime.IncrementalPlan::FullRecompute(
+          "join-table bool aggregate predicate references nested relation path",
+        )
+      }
+      if !needs_target_record {
+        // Pure link-table predicate: link snapshot contains all fields needed by plan_incremental.
+        let pred = match local_pred_opt {
+          Some(p) => p
+          None =>
+            return @runtime.IncrementalPlan::FullRecompute(
+              "unregistered bool aggregate callback",
+            )
+        }
+        if event.kind == @core.MutationEventKind::Update {
+          let endpoints_changed = match (event.old_record, event.record) {
+            (Some(o), Some(n)) =>
+              record_field_id(o, "source_id") != record_field_id(n, "source_id") ||
+              record_field_id(o, "target_id") != record_field_id(n, "target_id")
+            _ => false
+          }
+          if endpoints_changed {
+            return @runtime.IncrementalPlan::FullRecompute(
+              "join-table link endpoints changed",
+            )
+          }
+          let link_relevant = callback_unbounded_fields ||
+            (
+              link_watched_fields.length() > 0 &&
+              (
+                event.changed_keys.length() == 0 ||
+                keys_intersect(event.changed_keys, link_watched_fields)
+              )
+            )
+          if !link_relevant {
+            return record_skip(
+              "join-table link update does not affect bool predicate",
+            )
+          }
+        }
+        plan_single_bool_event(
+          mode,
+          link_watched_fields.copy(),
+          pred,
+          trace,
+          event,
+        )
+      } else if is_rel {
+        match event.kind {
+          @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
+            @runtime.IncrementalPlan::Incremental([], true)
+          @core.MutationEventKind::Update => {
+            let endpoints_changed = match (event.old_record, event.record) {
+              (Some(o), Some(n)) =>
+                record_field_id(o, "source_id") !=
+                record_field_id(n, "source_id") ||
+                record_field_id(o, "target_id") !=
+                record_field_id(n, "target_id")
+              _ => false
+            }
+            if endpoints_changed {
+              return @runtime.IncrementalPlan::FullRecompute(
+                "join-table link endpoints changed",
+              )
+            }
+            let link_relevant = callback_unbounded_fields ||
+              (
+                link_watched_fields.length() > 0 &&
+                (
+                  event.changed_keys.length() == 0 ||
+                  keys_intersect(event.changed_keys, link_watched_fields)
+                )
+              )
+            if !link_relevant {
+              record_skip(
+                "join-table link update does not affect bool predicate",
+              )
+            } else {
+              @runtime.IncrementalPlan::Incremental(
+                link_watched_fields.copy(),
+                true,
+              )
+            }
+          }
+          @core.MutationEventKind::Any =>
+            @runtime.IncrementalPlan::FullRecompute("generic mutation event")
+        }
+      } else {
+        match event.kind {
+          @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
+            @runtime.IncrementalPlan::Incremental([], true)
+          @core.MutationEventKind::Update => {
+            let target_relevant = callback_unbounded_fields ||
+              (
+                target_watched_fields.length() > 0 &&
+                (
+                  event.changed_keys.length() == 0 ||
+                  keys_intersect(event.changed_keys, target_watched_fields)
+                )
+              )
+            if !target_relevant {
+              record_skip(
+                "join-table target update does not affect bool predicate",
+              )
+            } else {
+              @runtime.IncrementalPlan::Incremental(
+                target_watched_fields.copy(),
+                true,
+              )
+            }
+          }
+          @core.MutationEventKind::Any =>
+            @runtime.IncrementalPlan::FullRecompute("generic mutation event")
+        }
+      }
+    }
+  }
+}
+
+///|
+/// Unified full-recompute summary returned by the single authoritative full engine
+/// (`compute_agg_full_summary`) for ALL 6 aggregation operators:
+/// `Count`, `Summation`, `WeightedSummation`, `Average`, `Every`, and `Any`.
+priv struct AggFullSummary {
+  sum : Double
+  total_count : Int64
+  matched_count : Int64
+}
+
+///|
+/// Single authoritative `compute_full` engine shared across ALL 6 aggregation
+/// operators (`Count`, `Summation`, `WeightedSummation`, `Average`, `Every`, `Any`).
+/// For `JoinTableLink` with `needs_target_record == true`, persists exact per-edge
+/// `AggJoinItemState` (`present`, `matched`, `value`) into `_RealDictionary_`
+/// inside `ctx.tx` (`__axiom_agg_item__:<handle_id>:<host_id>:<link_id>`).
+async fn compute_agg_full_summary(
   handle_id : String,
   record_name : String,
   binding : AggRelationBinding,
   match_exp : @core.BoolExp?,
   filter_is_local : Bool,
   inline_host_needs_target : Bool,
+  count_all_members : Bool,
   ctx : @runtime.ComputationContext,
   host_id : String?,
   item_predicate : (@storage.Record) -> Bool,
   eval_value : (@storage.Record) -> Double,
-) -> (Double, Int64) raise @runtime.RuntimeError {
+) -> AggFullSummary raise @runtime.RuntimeError {
   let eval_rows = fn(
     rows : Array[@storage.Record],
     in_memory_filter : @core.BoolExp?,
-  ) -> (Double, Int64) {
-    let mut total = 0.0
-    let mut cnt = 0L
+  ) -> AggFullSummary {
+    let mut sum = 0.0
+    let mut total_count = 0L
+    let mut matched_count = 0L
     for row in rows {
+      total_count = total_count + 1L
       let ok_filter = match in_memory_filter {
         None => true
         Some(expr) => eval_record_bool_exp(expr, row)
       }
       if ok_filter && item_predicate(row) {
-        total = sanitize_double(total + sanitize_double(eval_value(row)))
-        cnt = cnt + 1L
+        sum = sanitize_double(sum + sanitize_double(eval_value(row)))
+        matched_count = matched_count + 1L
       }
     }
-    (total, cnt)
+    { sum, total_count, matched_count, }
+  }
+
+  let eval_entity_rows = async fn(
+    entity_name : String,
+    scope_match : @storage.MatchExp,
+  ) -> AggFullSummary raise @runtime.RuntimeError {
+    if !count_all_members {
+      match match_exp {
+        None =>
+          eval_rows(ctx.find_records(entity_name, match_exp=scope_match), None)
+        Some(expr) =>
+          match compile_bool_exp_to_match_exp(expr) {
+            Some(sql_filter) => {
+              let combined = match scope_match {
+                @storage.MatchExp::All => sql_filter
+                _ => @storage.MatchExp::And(scope_match, sql_filter)
+              }
+              eval_rows(ctx.find_records(entity_name, match_exp=combined), None)
+            }
+            None =>
+              eval_rows(
+                ctx.find_records(entity_name, match_exp=scope_match),
+                Some(expr),
+              )
+          }
+      }
+    } else {
+      let all_rows = ctx.find_records(entity_name, match_exp=scope_match)
+      if all_rows.length() == 0 {
+        return { sum: 0.0, total_count: 0L, matched_count: 0L, }
+      }
+      match match_exp {
+        None => eval_rows(all_rows, None)
+        Some(expr) =>
+          if filter_is_local {
+            eval_rows(all_rows, Some(expr))
+          } else {
+            match compile_bool_exp_to_match_exp(expr) {
+              Some(sql_filter) => {
+                let combined = match scope_match {
+                  @storage.MatchExp::All => sql_filter
+                  _ => @storage.MatchExp::And(scope_match, sql_filter)
+                }
+                let matched_rows = ctx.find_records(
+                  entity_name,
+                  match_exp=combined,
+                  query=@storage.AttributeQuery::Fields(["id"]),
+                )
+                let matched_ids : Map[String, Bool] = Map([])
+                for mr in matched_rows {
+                  match mr.id() {
+                    Some(mid) => matched_ids.set(mid, true)
+                    None => ()
+                  }
+                }
+                let mut sum = 0.0
+                let mut total_count = 0L
+                let mut matched_count = 0L
+                for row in all_rows {
+                  total_count = total_count + 1L
+                  let ok_exp = match row.id() {
+                    Some(rid) => matched_ids.contains(rid)
+                    None => false
+                  }
+                  if ok_exp && item_predicate(row) {
+                    sum = sanitize_double(
+                      sum + sanitize_double(eval_value(row)),
+                    )
+                    matched_count = matched_count + 1L
+                  }
+                }
+                { sum, total_count, matched_count, }
+              }
+              None => eval_rows(all_rows, Some(expr))
+            }
+          }
+      }
+    }
+  }
+
+  let zero_summary : AggFullSummary = {
+    sum: 0.0,
+    total_count: 0L,
+    matched_count: 0L,
   }
 
   match binding {
     AggRelationBinding::Unbound =>
       if ctx.storage.table_map.is_entity_or_entity_view(record_name) {
-        match match_exp {
-          None => eval_rows(ctx.find_records(record_name), None)
-          Some(expr) =>
-            match compile_bool_exp_to_match_exp(expr) {
-              Some(sql_match) =>
-                eval_rows(
-                  ctx.find_records(record_name, match_exp=sql_match),
-                  None,
-                )
-              None => eval_rows(ctx.find_records(record_name), Some(expr))
-            }
-        }
+        eval_entity_rows(record_name, @storage.MatchExp::All)
       } else if ctx.storage.table_map.is_relation_or_relation_view(record_name) {
         eval_rows(ctx.find_relations(record_name), match_exp)
       } else {
@@ -1651,35 +2390,13 @@ async fn compute_agg_full(
       }
     AggRelationBinding::InlineFkChild(child_entity~, fk_property~, ..) =>
       match host_id {
-        None => (0.0, 0L)
+        None => zero_summary
         Some(hid) => {
           let fk_match = @storage.MatchExp::Eq(
             fk_property,
             @driver.SqlValue::Text(hid),
           )
-          match match_exp {
-            None =>
-              eval_rows(
-                ctx.find_records(child_entity, match_exp=fk_match),
-                None,
-              )
-            Some(expr) =>
-              match compile_bool_exp_to_match_exp(expr) {
-                Some(sql_filter) =>
-                  eval_rows(
-                    ctx.find_records(
-                      child_entity,
-                      match_exp=@storage.MatchExp::And(fk_match, sql_filter),
-                    ),
-                    None,
-                  )
-                None =>
-                  eval_rows(
-                    ctx.find_records(child_entity, match_exp=fk_match),
-                    Some(expr),
-                  )
-              }
-          }
+          eval_entity_rows(child_entity, fk_match)
         }
       }
     AggRelationBinding::InlineFkHost(
@@ -1690,53 +2407,26 @@ async fn compute_agg_full(
       ..
     ) =>
       match host_id {
-        None => (0.0, 0L)
+        None => zero_summary
         Some(hid) =>
           match
             ctx.find_one(
               host_entity,
               @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
             ) {
-            None => (0.0, 0L)
+            None => zero_summary
             Some(host_rec) =>
               match record_field_id(host_rec, fk_property) {
-                None => (0.0, 0L)
+                None => zero_summary
                 Some(target_id) =>
                   if !inline_host_needs_target && !target_is_view {
-                    (1.0, 1L)
+                    { sum: 1.0, total_count: 1L, matched_count: 1L, }
                   } else {
                     let id_match = @storage.MatchExp::Eq(
                       "id",
                       @driver.SqlValue::Text(target_id),
                     )
-                    match match_exp {
-                      None =>
-                        eval_rows(
-                          ctx.find_records(target_entity, match_exp=id_match),
-                          None,
-                        )
-                      Some(expr) =>
-                        match compile_bool_exp_to_match_exp(expr) {
-                          Some(sql_filter) =>
-                            eval_rows(
-                              ctx.find_records(
-                                target_entity,
-                                match_exp=@storage.MatchExp::And(
-                                  id_match, sql_filter,
-                                ),
-                              ),
-                              None,
-                            )
-                          None =>
-                            eval_rows(
-                              ctx.find_records(
-                                target_entity,
-                                match_exp=id_match,
-                              ),
-                              Some(expr),
-                            )
-                        }
-                    }
+                    eval_entity_rows(target_entity, id_match)
                   }
               }
           }
@@ -1751,7 +2441,7 @@ async fn compute_agg_full(
       ..
     ) =>
       match host_id {
-        None => (0.0, 0L)
+        None => zero_summary
         Some(hid) => {
           let links = fetch_join_links_for_host(
             ctx, relation_name, direction, is_symmetric, hid,
@@ -1759,7 +2449,7 @@ async fn compute_agg_full(
           if !needs_target_record {
             eval_rows(links, match_exp)
           } else if links.length() == 0 {
-            (0.0, 0L)
+            zero_summary
           } else {
             let other_ids : Array[String] = []
             for l in links {
@@ -1794,10 +2484,11 @@ async fn compute_agg_full(
                 }
               }
             }
-            let mut total = 0.0
-            let mut cnt = 0L
+            let mut sum = 0.0
+            let mut total_count = 0L
+            let mut matched_count = 0L
             for l in links {
-              let (item_v, item_c) : (Double, Int64) = match
+              let item_state : AggJoinItemState = match
                 link_other_endpoint_id(l, hid, direction, is_symmetric) {
                 Some(oid) =>
                   match targets_by_id.get(oid) {
@@ -1834,29 +2525,35 @@ async fn compute_agg_full(
                           }
                       }
                       if ok_filter && item_predicate(merged) {
-                        (sanitize_double(eval_value(merged)), 1L)
+                        {
+                          present: true,
+                          matched: true,
+                          value: sanitize_double(eval_value(merged)),
+                        }
                       } else {
-                        (0.0, 0L)
+                        { present: true, matched: false, value: 0.0, }
                       }
                     }
-                    None => (0.0, 0L)
+                    None => absent_agg_join_item_state()
                   }
-                None => (0.0, 0L)
+                None => absent_agg_join_item_state()
               }
               match l.id() {
                 Some(lid) if lid.length() > 0 =>
-                  write_sum_count_state(
-                    ctx,
-                    agg_item_state_key(handle_id, hid, lid),
-                    item_v,
-                    item_c,
+                  write_agg_join_item_state(
+                    ctx, handle_id, hid, lid, item_state,
                   )
                 _ => ()
               }
-              total = sanitize_double(total + item_v)
-              cnt = cnt + item_c
+              if item_state.present {
+                total_count = total_count + 1L
+              }
+              if item_state.matched {
+                sum = sanitize_double(sum + item_state.value)
+                matched_count = matched_count + 1L
+              }
             }
-            (total, cnt)
+            { sum, total_count, matched_count, }
           }
         }
       }
@@ -1864,27 +2561,56 @@ async fn compute_agg_full(
 }
 
 ///|
-/// Outcome of attempting an O(1) incremental delta update.
-priv enum NumericIncrementalDelta {
-  Delta(sum_delta~ : Double, count_delta~ : Int64)
-  ExactSingle(sum~ : Double, count~ : Int64)
+/// Numeric projection of `compute_agg_full_summary` shared across `Count`,
+/// `Summation`, `WeightedSummation`, and `Average`.
+async fn compute_agg_full(
+  handle_id : String,
+  record_name : String,
+  binding : AggRelationBinding,
+  match_exp : @core.BoolExp?,
+  filter_is_local : Bool,
+  inline_host_needs_target : Bool,
+  ctx : @runtime.ComputationContext,
+  host_id : String?,
+  item_predicate : (@storage.Record) -> Bool,
+  eval_value : (@storage.Record) -> Double,
+) -> (Double, Int64) raise @runtime.RuntimeError {
+  let summary = compute_agg_full_summary(
+    handle_id, record_name, binding, match_exp, filter_is_local, inline_host_needs_target,
+    false, ctx, host_id, item_predicate, eval_value,
+  )
+  (summary.sum, summary.matched_count)
+}
+
+///|
+/// Unified O(1) incremental step outcome shared across ALL 6 aggregation
+/// operators (`Count`, `Summation`, `WeightedSummation`, `Average`, `Every`, `Any`).
+priv enum AggIncrementalStep {
+  Transitions(Array[(AggJoinItemState, AggJoinItemState)])
+  ExactSingle(AggJoinItemState)
   Fallback(String)
 }
 
 ///|
-/// Unified O(1) incremental delta engine shared across `Count`, `Summation`,
-/// `WeightedSummation`, and `Average`. Never performs a table scan.
-async fn compute_agg_delta(
+/// Single authoritative O(1) incremental derivation & per-edge state writer
+/// shared across ALL 6 aggregation operators (`Count`, `Summation`,
+/// `WeightedSummation`, `Average`, `Every`, `Any`). Never performs a table scan.
+/// For cross-entity `JoinTableLink` (`needs_target_record == true`), reads and
+/// updates transactional per-edge `AggJoinItemState` in `_RealDictionary_`
+/// (`__axiom_agg_item__`) so single-transaction multi-table mutations never suffer
+/// cross-table snapshot-stitching drift.
+async fn compute_agg_incremental_step(
   handle_id : String,
   binding : AggRelationBinding,
   match_exp : @core.BoolExp?,
   inline_host_needs_target : Bool,
+  exact_single_on_inline_host_target : Bool,
   ctx : @runtime.ComputationContext,
   event : @storage.RecordMutationEvent,
   host_id : String?,
   item_predicate : (@storage.Record) -> Bool,
   eval_value : (@storage.Record) -> Double,
-) -> NumericIncrementalDelta raise @runtime.RuntimeError {
+) -> AggIncrementalStep raise @runtime.RuntimeError {
   let matches_local = fn(rec : @storage.Record) -> Bool {
     let ok_filter = match match_exp {
       None => true
@@ -1892,6 +2618,14 @@ async fn compute_agg_delta(
     }
     ok_filter && item_predicate(rec)
   }
+  let eval_present = fn(rec : @storage.Record) -> AggJoinItemState {
+    if matches_local(rec) {
+      { present: true, matched: true, value: sanitize_double(eval_value(rec)), }
+    } else {
+      { present: true, matched: false, value: 0.0, }
+    }
+  }
+  let absent = absent_agg_join_item_state()
 
   match binding {
     AggRelationBinding::Unbound =>
@@ -1899,146 +2633,86 @@ async fn compute_agg_delta(
         @core.MutationEventKind::Create =>
           match event.record {
             Some(rec) =>
-              if matches_local(rec) {
-                NumericIncrementalDelta::Delta(
-                  sum_delta=sanitize_double(eval_value(rec)),
-                  count_delta=1L,
-                )
-              } else {
-                NumericIncrementalDelta::Delta(sum_delta=0.0, count_delta=0L)
-              }
+              AggIncrementalStep::Transitions([(absent, eval_present(rec))])
             None =>
               if match_exp is None && !inline_host_needs_target {
-                NumericIncrementalDelta::Delta(sum_delta=1.0, count_delta=1L)
+                AggIncrementalStep::Transitions([
+                  (absent, { present: true, matched: true, value: 1.0, }),
+                ])
               } else {
-                NumericIncrementalDelta::Fallback(
-                  "missing created record snapshot",
-                )
+                AggIncrementalStep::Fallback("missing created record snapshot")
               }
           }
         @core.MutationEventKind::Delete =>
           match event.old_record {
             Some(rec) =>
-              if matches_local(rec) {
-                NumericIncrementalDelta::Delta(
-                  sum_delta=-sanitize_double(eval_value(rec)),
-                  count_delta=-1L,
-                )
-              } else {
-                NumericIncrementalDelta::Delta(sum_delta=0.0, count_delta=0L)
-              }
+              AggIncrementalStep::Transitions([(eval_present(rec), absent)])
             None =>
               if match_exp is None && !inline_host_needs_target {
-                NumericIncrementalDelta::Delta(sum_delta=-1.0, count_delta=-1L)
+                AggIncrementalStep::Transitions([
+                  ({ present: true, matched: true, value: 1.0, }, absent),
+                ])
               } else {
-                NumericIncrementalDelta::Fallback(
-                  "missing deleted record snapshot",
-                )
+                AggIncrementalStep::Fallback("missing deleted record snapshot")
               }
           }
         @core.MutationEventKind::Update =>
           match (event.old_record, event.record) {
-            (Some(old_rec), Some(new_rec)) => {
-              let old_in = matches_local(old_rec)
-              let new_in = matches_local(new_rec)
-              let old_v = if old_in {
-                sanitize_double(eval_value(old_rec))
-              } else {
-                0.0
-              }
-              let new_v = if new_in {
-                sanitize_double(eval_value(new_rec))
-              } else {
-                0.0
-              }
-              let dc = (if new_in { 1L } else { 0L }) -
-                (if old_in { 1L } else { 0L })
-              NumericIncrementalDelta::Delta(
-                sum_delta=sanitize_double(new_v - old_v),
-                count_delta=dc,
-              )
-            }
+            (Some(old_rec), Some(new_rec)) =>
+              AggIncrementalStep::Transitions([
+                (eval_present(old_rec), eval_present(new_rec)),
+              ])
             _ =>
-              NumericIncrementalDelta::Fallback(
+              AggIncrementalStep::Fallback(
                 "missing before/after snapshots for update",
               )
           }
         @core.MutationEventKind::Any =>
-          NumericIncrementalDelta::Fallback("generic mutation event")
+          AggIncrementalStep::Fallback("generic mutation event")
       }
     AggRelationBinding::InlineFkChild(fk_property~, ..) => {
       let hid = match host_id {
         Some(h) => h
         None =>
-          return NumericIncrementalDelta::Fallback(
+          return AggIncrementalStep::Fallback(
             "missing host_id for InlineFkChild",
           )
       }
-      let check_in = fn(rec : @storage.Record) -> Bool {
-        record_field_equals_id(rec, fk_property, hid) && matches_local(rec)
+      let eval_for_host = fn(rec : @storage.Record) -> AggJoinItemState {
+        if record_field_equals_id(rec, fk_property, hid) {
+          eval_present(rec)
+        } else {
+          absent
+        }
       }
       match event.kind {
         @core.MutationEventKind::Create =>
           match event.record {
             Some(rec) =>
-              if check_in(rec) {
-                NumericIncrementalDelta::Delta(
-                  sum_delta=sanitize_double(eval_value(rec)),
-                  count_delta=1L,
-                )
-              } else {
-                NumericIncrementalDelta::Delta(sum_delta=0.0, count_delta=0L)
-              }
+              AggIncrementalStep::Transitions([(absent, eval_for_host(rec))])
             None =>
-              NumericIncrementalDelta::Fallback(
-                "missing created child snapshot",
-              )
+              AggIncrementalStep::Fallback("missing created child snapshot")
           }
         @core.MutationEventKind::Delete =>
           match event.old_record {
             Some(rec) =>
-              if check_in(rec) {
-                NumericIncrementalDelta::Delta(
-                  sum_delta=-sanitize_double(eval_value(rec)),
-                  count_delta=-1L,
-                )
-              } else {
-                NumericIncrementalDelta::Delta(sum_delta=0.0, count_delta=0L)
-              }
+              AggIncrementalStep::Transitions([(eval_for_host(rec), absent)])
             None =>
-              NumericIncrementalDelta::Fallback(
-                "missing deleted child snapshot",
-              )
+              AggIncrementalStep::Fallback("missing deleted child snapshot")
           }
         @core.MutationEventKind::Update =>
           match (event.old_record, event.record) {
-            (Some(old_rec), Some(new_rec)) => {
-              let old_in = check_in(old_rec)
-              let new_in = check_in(new_rec)
-              let old_v = if old_in {
-                sanitize_double(eval_value(old_rec))
-              } else {
-                0.0
-              }
-              let new_v = if new_in {
-                sanitize_double(eval_value(new_rec))
-              } else {
-                0.0
-              }
-              let dc = (if new_in { 1L } else { 0L }) -
-                (if old_in { 1L } else { 0L })
-              NumericIncrementalDelta::Delta(
-                sum_delta=sanitize_double(new_v - old_v),
-                count_delta=dc,
-              )
-            }
+            (Some(old_rec), Some(new_rec)) =>
+              AggIncrementalStep::Transitions([
+                (eval_for_host(old_rec), eval_for_host(new_rec)),
+              ])
             _ =>
-              NumericIncrementalDelta::Fallback(
+              AggIncrementalStep::Fallback(
                 "missing before/after child snapshots",
               )
           }
         @core.MutationEventKind::Any =>
-          NumericIncrementalDelta::Fallback("generic mutation event")
+          AggIncrementalStep::Fallback("generic mutation event")
       }
     }
     AggRelationBinding::InlineFkHost(
@@ -2049,50 +2723,79 @@ async fn compute_agg_delta(
       ..
     ) => {
       if !inline_host_needs_target && !target_is_view {
-        // Pure zero-query FK presence delta (unfiltered non-view Count on InlineFkHost).
-        let has_fk = fn(rec : @storage.Record) -> Bool {
-          record_field_id(rec, fk_property) is Some(_)
+        // Pure zero-query FK presence check (unfiltered non-view Count/Every/Any on InlineFkHost).
+        let has_fk = fn(rec : @storage.Record) -> AggJoinItemState {
+          if record_field_id(rec, fk_property) is Some(_) {
+            { present: true, matched: true, value: 1.0, }
+          } else {
+            absent
+          }
         }
-        let (was_in, is_in) : (Bool, Bool) = match event.kind {
+        return match event.kind {
           @core.MutationEventKind::Create =>
             match event.record {
-              Some(r) => (false, has_fk(r))
+              Some(r) => AggIncrementalStep::Transitions([(absent, has_fk(r))])
               None =>
-                return NumericIncrementalDelta::Fallback(
-                  "missing created host snapshot",
-                )
+                AggIncrementalStep::Fallback("missing created host snapshot")
             }
           @core.MutationEventKind::Delete =>
             match event.old_record {
-              Some(r) => (has_fk(r), false)
+              Some(r) => AggIncrementalStep::Transitions([(has_fk(r), absent)])
               None =>
-                return NumericIncrementalDelta::Fallback(
-                  "missing deleted host snapshot",
-                )
+                AggIncrementalStep::Fallback("missing deleted host snapshot")
             }
           @core.MutationEventKind::Update =>
             match (event.old_record, event.record) {
-              (Some(o), Some(n)) => (has_fk(o), has_fk(n))
+              (Some(o), Some(n)) =>
+                AggIncrementalStep::Transitions([(has_fk(o), has_fk(n))])
               _ =>
-                return NumericIncrementalDelta::Fallback(
+                AggIncrementalStep::Fallback(
                   "missing before/after host snapshots",
                 )
             }
           @core.MutationEventKind::Any =>
-            return NumericIncrementalDelta::Fallback("generic mutation event")
+            AggIncrementalStep::Fallback("generic mutation event")
         }
-        let dc = (if is_in { 1L } else { 0L }) - (if was_in { 1L } else { 0L })
-        return NumericIncrementalDelta::Delta(
-          sum_delta=dc.to_double(),
-          count_delta=dc,
-        )
       }
       let hid = match host_id {
         Some(h) => h
         None =>
-          return NumericIncrementalDelta::Fallback(
+          return AggIncrementalStep::Fallback(
             "missing host_id for InlineFkHost",
           )
+      }
+      if !exact_single_on_inline_host_target &&
+        event.record_name == target_entity &&
+        event.record_id.length() > 0 {
+        return match event.kind {
+          @core.MutationEventKind::Create =>
+            match event.record {
+              Some(t_rec) =>
+                AggIncrementalStep::Transitions([(absent, eval_present(t_rec))])
+              None =>
+                AggIncrementalStep::Fallback("missing created target snapshot")
+            }
+          @core.MutationEventKind::Delete =>
+            match event.old_record {
+              Some(t_rec) =>
+                AggIncrementalStep::Transitions([(eval_present(t_rec), absent)])
+              None =>
+                AggIncrementalStep::Fallback("missing deleted target snapshot")
+            }
+          @core.MutationEventKind::Update =>
+            match (event.old_record, event.record) {
+              (Some(old_t), Some(new_t)) =>
+                AggIncrementalStep::Transitions([
+                  (eval_present(old_t), eval_present(new_t)),
+                ])
+              _ =>
+                AggIncrementalStep::Fallback(
+                  "missing before/after target snapshots",
+                )
+            }
+          @core.MutationEventKind::Any =>
+            AggIncrementalStep::Fallback("generic mutation event")
+        }
       }
       // At most ONE related target exists per host: resolve via 1-2 O(1) PK lookups.
       let host_rec_opt = if event.record_name == host_entity &&
@@ -2116,10 +2819,10 @@ async fn compute_agg_delta(
         )
       }
       match host_rec_opt {
-        None => NumericIncrementalDelta::ExactSingle(sum=0.0, count=0L)
+        None => AggIncrementalStep::ExactSingle(absent)
         Some(host_rec) =>
           match record_field_id(host_rec, fk_property) {
-            None => NumericIncrementalDelta::ExactSingle(sum=0.0, count=0L)
+            None => AggIncrementalStep::ExactSingle(absent)
             Some(tid) => {
               let target_rec_opt = if event.record_name == target_entity &&
                 event.record_id == tid {
@@ -2145,12 +2848,9 @@ async fn compute_agg_delta(
                 )
               }
               match target_rec_opt {
-                Some(t_rec) if matches_local(t_rec) =>
-                  NumericIncrementalDelta::ExactSingle(
-                    sum=sanitize_double(eval_value(t_rec)),
-                    count=1L,
-                  )
-                _ => NumericIncrementalDelta::ExactSingle(sum=0.0, count=0L)
+                Some(t_rec) =>
+                  AggIncrementalStep::ExactSingle(eval_present(t_rec))
+                None => AggIncrementalStep::ExactSingle(absent)
               }
             }
           }
@@ -2168,81 +2868,50 @@ async fn compute_agg_delta(
       let hid = match host_id {
         Some(h) => h
         None =>
-          return NumericIncrementalDelta::Fallback(
+          return AggIncrementalStep::Fallback(
             "missing host_id for JoinTableLink",
           )
       }
       if !needs_target_record {
-        // Pure zero-DB-query link snapshot delta.
-        let check_link = fn(rec : @storage.Record) -> Bool {
-          link_belongs_to_host(rec, hid, direction, is_symmetric) &&
-          matches_local(rec)
+        // Pure zero-DB-query link snapshot evaluation.
+        let eval_link = fn(rec : @storage.Record) -> AggJoinItemState {
+          if link_belongs_to_host(rec, hid, direction, is_symmetric) {
+            eval_present(rec)
+          } else {
+            absent
+          }
         }
         match event.kind {
           @core.MutationEventKind::Create =>
             match event.record {
               Some(rec) =>
-                if check_link(rec) {
-                  NumericIncrementalDelta::Delta(
-                    sum_delta=sanitize_double(eval_value(rec)),
-                    count_delta=1L,
-                  )
-                } else {
-                  NumericIncrementalDelta::Delta(sum_delta=0.0, count_delta=0L)
-                }
+                AggIncrementalStep::Transitions([(absent, eval_link(rec))])
               None =>
-                NumericIncrementalDelta::Fallback(
-                  "missing created link snapshot",
-                )
+                AggIncrementalStep::Fallback("missing created link snapshot")
             }
           @core.MutationEventKind::Delete =>
             match event.old_record {
               Some(rec) =>
-                if check_link(rec) {
-                  NumericIncrementalDelta::Delta(
-                    sum_delta=-sanitize_double(eval_value(rec)),
-                    count_delta=-1L,
-                  )
-                } else {
-                  NumericIncrementalDelta::Delta(sum_delta=0.0, count_delta=0L)
-                }
+                AggIncrementalStep::Transitions([(eval_link(rec), absent)])
               None =>
-                NumericIncrementalDelta::Fallback(
-                  "missing deleted link snapshot",
-                )
+                AggIncrementalStep::Fallback("missing deleted link snapshot")
             }
           @core.MutationEventKind::Update =>
             match (event.old_record, event.record) {
-              (Some(old_rec), Some(new_rec)) => {
-                let old_in = check_link(old_rec)
-                let new_in = check_link(new_rec)
-                let old_v = if old_in {
-                  sanitize_double(eval_value(old_rec))
-                } else {
-                  0.0
-                }
-                let new_v = if new_in {
-                  sanitize_double(eval_value(new_rec))
-                } else {
-                  0.0
-                }
-                let dc = (if new_in { 1L } else { 0L }) -
-                  (if old_in { 1L } else { 0L })
-                NumericIncrementalDelta::Delta(
-                  sum_delta=sanitize_double(new_v - old_v),
-                  count_delta=dc,
-                )
-              }
+              (Some(old_rec), Some(new_rec)) =>
+                AggIncrementalStep::Transitions([
+                  (eval_link(old_rec), eval_link(new_rec)),
+                ])
               _ =>
-                NumericIncrementalDelta::Fallback(
+                AggIncrementalStep::Fallback(
                   "missing before/after link snapshots",
                 )
             }
           @core.MutationEventKind::Any =>
-            NumericIncrementalDelta::Fallback("generic mutation event")
+            AggIncrementalStep::Fallback("generic mutation event")
         }
       } else if event.record_name == relation_name {
-        // Cross-entity JoinTableLink: O(1) per-link item state + single-row target PK lookup.
+        // Cross-entity JoinTableLink: O(1) persisted per-edge item state + single-row target PK lookup.
         let link_id = if event.record_id.length() > 0 {
           event.record_id
         } else {
@@ -2256,29 +2925,29 @@ async fn compute_agg_delta(
           }
         }
         if link_id.length() == 0 {
-          return NumericIncrementalDelta::Fallback(
+          return AggIncrementalStep::Fallback(
             "missing link_id for cross-entity join incremental update",
           )
         }
-        let item_key = agg_item_state_key(handle_id, hid, link_id)
-        let (old_v, old_c) = match read_sum_count_state(ctx, item_key) {
+        let old_state = match
+          read_agg_join_item_state(ctx, handle_id, hid, link_id) {
           Some(prev) => prev
           None =>
             if event.kind == @core.MutationEventKind::Create {
-              (0.0, 0L)
+              absent
             } else {
-              return NumericIncrementalDelta::Fallback(
+              return AggIncrementalStep::Fallback(
                 "missing persisted join-item state",
               )
             }
         }
-        let (new_v, new_c) : (Double, Int64) = match event.kind {
-          @core.MutationEventKind::Delete => (0.0, 0L)
+        let new_state : AggJoinItemState = match event.kind {
+          @core.MutationEventKind::Delete => absent
           @core.MutationEventKind::Create | @core.MutationEventKind::Update =>
             match event.record {
               Some(link_rec) =>
                 if !link_belongs_to_host(link_rec, hid, direction, is_symmetric) {
-                  (0.0, 0L)
+                  absent
                 } else {
                   match
                     link_other_endpoint_id(
@@ -2297,33 +2966,24 @@ async fn compute_agg_delta(
                           let merged = merge_link_and_target_record(
                             link_rec, t_rec, direction, is_symmetric, prefer_target_fields,
                           )
-                          if matches_local(merged) {
-                            (sanitize_double(eval_value(merged)), 1L)
-                          } else {
-                            (0.0, 0L)
-                          }
+                          eval_present(merged)
                         }
-                        None => (0.0, 0L)
+                        None => absent
                       }
-                    None => (0.0, 0L)
+                    None => absent
                   }
                 }
               None =>
-                return NumericIncrementalDelta::Fallback(
-                  "missing link snapshot",
-                )
+                return AggIncrementalStep::Fallback("missing link snapshot")
             }
           @core.MutationEventKind::Any =>
-            return NumericIncrementalDelta::Fallback("generic mutation event")
+            return AggIncrementalStep::Fallback("generic mutation event")
         }
-        write_sum_count_state(ctx, item_key, new_v, new_c)
-        NumericIncrementalDelta::Delta(
-          sum_delta=sanitize_double(new_v - old_v),
-          count_delta=new_c - old_c,
-        )
+        write_agg_join_item_state(ctx, handle_id, hid, link_id, new_state)
+        AggIncrementalStep::Transitions([(old_state, new_state)])
       } else if event.record_name == target_entity &&
         event.record_id.length() > 0 {
-        // Target entity mutated: O(1) single-edge lookup between (hid, target_id).
+        // Target entity mutated: O(1) single-edge lookup between (hid, target_id) + persisted per-edge state.
         let edges = fetch_join_links_between(
           ctx,
           relation_name,
@@ -2347,51 +3007,97 @@ async fn compute_agg_delta(
                 )
             }
         }
-        let mut total_dsum = 0.0
-        let mut total_dcnt = 0L
+        let transitions : Array[(AggJoinItemState, AggJoinItemState)] = []
         for edge in edges {
           let lid = edge.id().unwrap_or("")
           if lid.length() == 0 {
-            return NumericIncrementalDelta::Fallback(
+            return AggIncrementalStep::Fallback(
               "missing edge id during target incremental update",
             )
           }
-          let item_key = agg_item_state_key(handle_id, hid, lid)
-          let (old_v, old_c) = match read_sum_count_state(ctx, item_key) {
+          let old_state = match
+            read_agg_join_item_state(ctx, handle_id, hid, lid) {
             Some(prev) => prev
             None =>
               if event.kind == @core.MutationEventKind::Create {
-                (0.0, 0L)
+                absent
               } else {
-                return NumericIncrementalDelta::Fallback(
+                return AggIncrementalStep::Fallback(
                   "missing persisted join-item state on target update",
                 )
               }
           }
-          let (new_v, new_c) : (Double, Int64) = match target_rec_opt {
+          let new_state : AggJoinItemState = match target_rec_opt {
             Some(t_rec) => {
               let merged = merge_link_and_target_record(
                 edge, t_rec, direction, is_symmetric, prefer_target_fields,
               )
-              if matches_local(merged) {
-                (sanitize_double(eval_value(merged)), 1L)
-              } else {
-                (0.0, 0L)
-              }
+              eval_present(merged)
             }
-            None => (0.0, 0L)
+            None => absent
           }
-          write_sum_count_state(ctx, item_key, new_v, new_c)
-          total_dsum = sanitize_double(total_dsum + (new_v - old_v))
-          total_dcnt = total_dcnt + (new_c - old_c)
+          write_agg_join_item_state(ctx, handle_id, hid, lid, new_state)
+          transitions.push((old_state, new_state))
         }
-        NumericIncrementalDelta::Delta(
-          sum_delta=total_dsum,
-          count_delta=total_dcnt,
-        )
+        AggIncrementalStep::Transitions(transitions)
       } else {
-        NumericIncrementalDelta::Delta(sum_delta=0.0, count_delta=0L)
+        AggIncrementalStep::Transitions([])
       }
+    }
+  }
+}
+
+///|
+/// Outcome of attempting an O(1) numeric incremental delta update.
+priv enum NumericIncrementalDelta {
+  Delta(sum_delta~ : Double, count_delta~ : Int64)
+  ExactSingle(sum~ : Double, count~ : Int64)
+  Fallback(String)
+}
+
+///|
+/// Numeric projection of `compute_agg_incremental_step` shared across `Count`,
+/// `Summation`, `WeightedSummation`, and `Average`. Never performs a table scan.
+async fn compute_agg_delta(
+  handle_id : String,
+  binding : AggRelationBinding,
+  match_exp : @core.BoolExp?,
+  inline_host_needs_target : Bool,
+  ctx : @runtime.ComputationContext,
+  event : @storage.RecordMutationEvent,
+  host_id : String?,
+  item_predicate : (@storage.Record) -> Bool,
+  eval_value : (@storage.Record) -> Double,
+) -> NumericIncrementalDelta raise @runtime.RuntimeError {
+  match
+    compute_agg_incremental_step(
+      handle_id, binding, match_exp, inline_host_needs_target, true, ctx, event,
+      host_id, item_predicate, eval_value,
+    ) {
+    AggIncrementalStep::Fallback(reason) =>
+      NumericIncrementalDelta::Fallback(reason)
+    AggIncrementalStep::ExactSingle(item) =>
+      if item.matched {
+        NumericIncrementalDelta::ExactSingle(sum=item.value, count=1L)
+      } else {
+        NumericIncrementalDelta::ExactSingle(sum=0.0, count=0L)
+      }
+    AggIncrementalStep::Transitions(list) => {
+      let mut total_dsum = 0.0
+      let mut total_dcnt = 0L
+      for pair in list {
+        let (old_st, new_st) = pair
+        let old_v = if old_st.matched { old_st.value } else { 0.0 }
+        let new_v = if new_st.matched { new_st.value } else { 0.0 }
+        let old_c = if old_st.matched { 1L } else { 0L }
+        let new_c = if new_st.matched { 1L } else { 0L }
+        total_dsum = sanitize_double(total_dsum + (new_v - old_v))
+        total_dcnt = total_dcnt + (new_c - old_c)
+      }
+      NumericIncrementalDelta::Delta(
+        sum_delta=total_dsum,
+        count_delta=total_dcnt,
+      )
     }
   }
 }
