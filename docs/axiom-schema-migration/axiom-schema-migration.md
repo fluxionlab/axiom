@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 1/7
+cycle: 2/7
 current-milestone: M-01
 milestones: 0/3
 risks: 3/6
-progress: q07-contract-cells-passing(up): 0, 2
+progress: q07-contract-cells-passing(up): 0, 2, 2
 reentries: 0
-next-step: M-01 Step 1.1
+next-step: M-01 Step 1.2
 ```
 
 # 设计文档：axiom-schema-migration（在线 Schema 迁移、声明式兼容验收与回填重算引擎）
@@ -164,7 +164,7 @@ next-step: M-01 Step 1.1
 ## 6. 圈计划
 
 ### `M-01`（竖切片：最小 `src/runtime` 衔接 + 清单/哈希、`setup` 兼容验收与两阶段 Diff/审批）
-- **状态**：`开放`
+- **状态**：`待审`
 - **前置里程碑**：无
 - **覆盖要求**：`REQ-01`, `REQ-02`, `REQ-03`, `REQ-08`, `REQ-09`
 - **退休风险**：`R-04`
