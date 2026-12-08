@@ -1,0 +1,103 @@
+{
+  "repoDir": "/Users/camus/Work/fluxionlab/axiom-activity-workflows",
+  "contractFilter": "1",
+  "fuzzSeeds": "default(40)",
+  "hasActivityPkg": true,
+  "runHealth": {
+    "healthy": true,
+    "reasons": []
+  },
+  "totalCells": 5,
+  "passedCount": 5,
+  "failedCount": 0,
+  "unknownCount": 0,
+  "nativeTestRun": {
+    "ok": true,
+    "code": 0,
+    "durationMs": 2303,
+    "totalTests": 25,
+    "totalPassed": 25,
+    "totalFailed": 0
+  },
+  "jsTestRun": {
+    "ok": true,
+    "code": 0,
+    "durationMs": 2433,
+    "totalTests": 25,
+    "totalPassed": 25,
+    "totalFailed": 0
+  },
+  "unknownTaggedTests": [],
+  "cells": [
+    {
+      "id": "Q05-C1-Z1",
+      "contract": 1,
+      "desc": "Arena acyclic constructors, NodeId/SeqId graph & canonical state JSON",
+      "status": "passed",
+      "native": {
+        "passed": 1,
+        "failed": 0
+      },
+      "js": {
+        "passed": 1,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C1-Z2",
+      "contract": 1,
+      "desc": "Compile-time fail-fast validation matrix (duplicates, empty group, cross-level transfer, cycles, invalid gateway)",
+      "status": "passed",
+      "native": {
+        "passed": 3,
+        "failed": 0
+      },
+      "js": {
+        "passed": 3,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C1-Z3",
+      "contract": 1,
+      "desc": "ActivityGroup semantics (Any pruning, Every join, Race first-end, multi-level nesting, group-as-root)",
+      "status": "passed",
+      "native": {
+        "passed": 4,
+        "failed": 0
+      },
+      "js": {
+        "passed": 4,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C1-Z4",
+      "contract": 1,
+      "desc": "Gateway ExclusiveSplit / ExclusiveJoin conditional & default routing semantics",
+      "status": "passed",
+      "native": {
+        "passed": 2,
+        "failed": 0
+      },
+      "js": {
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    {
+      "id": "Q05-C1-Z5",
+      "contract": 1,
+      "desc": "Gateway ParallelSplit / ParallelJoin fork-join & mixed Group/Gateway nesting",
+      "status": "passed",
+      "native": {
+        "passed": 2,
+        "failed": 0
+      },
+      "js": {
+        "passed": 2,
+        "failed": 0
+      }
+    }
+  ]
+}

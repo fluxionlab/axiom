@@ -1,0 +1,60 @@
+{
+  "mode": "self-test-negative",
+  "allPassed": true,
+  "probes": [
+    {
+      "name": "neg-out-of-scope-path",
+      "expectedRejected": true,
+      "rejected": true,
+      "detail": {
+        "allowed": [
+          "src/activity/types.mbt"
+        ],
+        "unknownOrOutOfScope": [
+          "src/runtime/controller.mbt"
+        ]
+      }
+    },
+    {
+      "name": "neg-ffi-leak",
+      "expectedRejected": true,
+      "rejected": true,
+      "detail": [
+        {
+          "file": "src/activity/bad_ffi.mbt",
+          "rule": "ffi-leak-outside-driver",
+          "detail": "extern C/JS FFI declarations are forbidden outside src/driver/"
+        }
+      ]
+    },
+    {
+      "name": "neg-global-mutable-registry",
+      "expectedRejected": true,
+      "rejected": true,
+      "detail": [
+        {
+          "file": "src/activity/bad_global.mbt",
+          "rule": "global-mutable-registry",
+          "detail": "Top-level mutable global registry/cache is forbidden by pure declarative schema rule"
+        }
+      ]
+    },
+    {
+      "name": "neg-perceus-cycle",
+      "expectedRejected": true,
+      "rejected": true,
+      "detail": [
+        {
+          "file": "src/activity/bad_cycle.mbt",
+          "rule": "perceus-ref-cycle-risk",
+          "detail": "Graph struct InteractionNode contains Ref[...], violating Arena index-based acyclic representation"
+        },
+        {
+          "file": "src/activity/bad_cycle.mbt",
+          "rule": "perceus-self-ref-node",
+          "detail": "Graph struct InteractionNode.next references InteractionNode directly instead of Arena NodeId/SeqId"
+        }
+      ]
+    }
+  ]
+}

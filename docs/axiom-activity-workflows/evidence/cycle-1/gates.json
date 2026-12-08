@@ -1,0 +1,95 @@
+{
+  "repoDir": "/Users/camus/Work/fluxionlab/axiom-activity-workflows",
+  "totalGates": 7,
+  "passedCount": 7,
+  "failedCount": 0,
+  "unknownCount": 0,
+  "gates": [
+    {
+      "id": "G1",
+      "name": "exclusive-write-boundary",
+      "status": "passed",
+      "durationMs": 26,
+      "detail": {
+        "baseRef": "origin/main",
+        "allowedCount": 29,
+        "unknownOrOutOfScope": []
+      }
+    },
+    {
+      "id": "G2",
+      "name": "activity-static-hygiene",
+      "status": "passed",
+      "durationMs": 1,
+      "detail": {
+        "scannedCount": 7,
+        "scannedFiles": [
+          "src/activity/activity_vertical_test.mbt",
+          "src/activity/errors.mbt",
+          "src/activity/graph.mbt",
+          "src/activity/manager.mbt",
+          "src/activity/moon.pkg",
+          "src/activity/state.mbt",
+          "src/activity/types.mbt"
+        ],
+        "violations": []
+      }
+    },
+    {
+      "id": "G3",
+      "name": "moon-fmt-check",
+      "status": "passed",
+      "durationMs": 126,
+      "detail": {
+        "code": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "id": "G4",
+      "name": "mbti-zero-drift",
+      "status": "passed",
+      "durationMs": 484,
+      "detail": {
+        "nativeDirty": "",
+        "jsDirty": "",
+        "jsDiverge": false
+      }
+    },
+    {
+      "id": "G5",
+      "name": "moon-check-deny-warn",
+      "status": "passed",
+      "durationMs": 491,
+      "detail": {
+        "nativeOk": true,
+        "jsOk": true,
+        "error": ""
+      }
+    },
+    {
+      "id": "G6",
+      "name": "core-wasm-gc",
+      "status": "passed",
+      "durationMs": 46,
+      "detail": {
+        "checkOk": true,
+        "testOk": true
+      }
+    },
+    {
+      "id": "G7",
+      "name": "pg-zero-orphan-dbs",
+      "status": "passed",
+      "durationMs": 23,
+      "detail": {
+        "ok": true,
+        "unknown": false,
+        "wtHash": "7cee2017",
+        "prefix": "axiom_test_7cee2017_",
+        "orphanDbsForWorktree": [],
+        "allAxiomTestDbs": []
+      }
+    }
+  ]
+}
