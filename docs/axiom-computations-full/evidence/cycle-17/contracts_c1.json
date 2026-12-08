@@ -1,0 +1,189 @@
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom-computations-full",
+  "contractFilter": "1",
+  "pkgArg": "src/computations",
+  "fuzzSeeds": 40,
+  "nativeSummary": {
+    "exitCode": 0,
+    "total": 95,
+    "passed": 95,
+    "failed": 0,
+    "elapsedMs": 31466.35,
+    "stderrTail": ""
+  },
+  "jsSummary": {
+    "exitCode": 0,
+    "total": 95,
+    "passed": 95,
+    "failed": 0,
+    "elapsedMs": 21422.57,
+    "stderrTail": ""
+  },
+  "selectedCellCount": 7,
+  "passedCells": 7,
+  "failedCells": 0,
+  "q04ContractCellsPassing": 12,
+  "q04ContractCellsTotal": 18,
+  "unknownCount": 0,
+  "unknownTags": {},
+  "cells": [
+    {
+      "id": "Q04-C1-A1",
+      "contract": "1",
+      "status": "pass",
+      "nativeOk": 6,
+      "nativeFail": 0,
+      "jsOk": 6,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on SQLite",
+        "[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on SQLite",
+        "[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (SQLite)",
+        "[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on PostgreSQL",
+        "[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on PostgreSQL",
+        "[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (PostgreSQL)"
+      ]
+    },
+    {
+      "id": "Q04-C1-A2",
+      "contract": "1",
+      "status": "pass",
+      "nativeOk": 6,
+      "nativeFail": 0,
+      "jsOk": 6,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on SQLite",
+        "[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on SQLite",
+        "[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (SQLite)",
+        "[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on PostgreSQL",
+        "[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (PostgreSQL)",
+        "[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C1-A3",
+      "contract": "1",
+      "status": "pass",
+      "nativeOk": 6,
+      "nativeFail": 0,
+      "jsOk": 6,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on SQLite",
+        "[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on SQLite",
+        "[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (SQLite)",
+        "[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on PostgreSQL",
+        "[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (PostgreSQL)",
+        "[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C1-A4",
+      "contract": "1",
+      "status": "pass",
+      "nativeOk": 20,
+      "nativeFail": 0,
+      "jsOk": 20,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite",
+        "[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite",
+        "[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite",
+        "[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on SQLite",
+        "[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on SQLite",
+        "[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on SQLite",
+        "[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on PostgreSQL",
+        "[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL",
+        "[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on PostgreSQL",
+        "[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL",
+        "[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL",
+        "[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on PostgreSQL",
+        "[Q04-C1-A4] M-01 Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback) on SQLite",
+        "[Q04-C1-A4] D-C8-01 & N-04(1) intermediate FilteredEntity multi-hop and relation-plus-JSON leaf path on SQLite",
+        "[Q04-C1-A4] N-04(2) local JSON dot-path monitoring and SQLite full/incremental parity across all bindings",
+        "[Q04-C1-A4] D-C8-02 unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on SQLite",
+        "[Q04-C1-A4] N-04(2) local JSON dot-path monitoring and PostgreSQL full/incremental parity across all bindings",
+        "[Q04-C1-A4] D-C8-01 & N-04(1) intermediate FilteredEntity multi-hop and relation-plus-JSON leaf path on PostgreSQL",
+        "[Q04-C1-A4] D-C8-02 unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on PostgreSQL",
+        "[Q04-C1-A4] M-01 Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback) on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C1-T1",
+      "contract": "1",
+      "status": "pass",
+      "nativeOk": 6,
+      "nativeFail": 0,
+      "jsOk": 6,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C1-T1] Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on SQLite",
+        "[Q04-C1-T1] Transform DataTrack combinational reference sweep (8 seeds x 22 steps) on SQLite",
+        "[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on SQLite",
+        "[Q04-C1-T1] Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on PostgreSQL",
+        "[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on PostgreSQL",
+        "[Q04-C1-T1] Transform DataTrack combinational reference sweep (4 seeds x 18 steps) on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C1-R1",
+      "contract": "1",
+      "status": "pass",
+      "nativeOk": 4,
+      "nativeFail": 0,
+      "jsOk": 4,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite",
+        "[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite",
+        "[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL",
+        "[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL"
+      ]
+    },
+    {
+      "id": "Q04-C1-D1",
+      "contract": "1",
+      "status": "pass",
+      "nativeOk": 9,
+      "nativeFail": 0,
+      "jsOk": 9,
+      "jsFail": 0,
+      "tests": [
+        "[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 12-op strict registry on SQLite",
+        "[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite",
+        "[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on SQLite",
+        "[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on SQLite",
+        "[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 12-op strict registry on PostgreSQL",
+        "[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on PostgreSQL",
+        "[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL",
+        "[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on PostgreSQL",
+        "[Q04-C1-D1] D-C12-01 subscription-relevance symmetry across DataDepSpec & attribute_query matrix"
+      ]
+    }
+  ],
+  "gatesExit": 0,
+  "gatesSummary": {
+    "discoveredCount": 8,
+    "passedCount": 10,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "writeBoundary": {
+      "checked": true,
+      "baseRef": "origin/main",
+      "mergeBase": "f70192e4b7ef476f03080d64657f1490aa0d4cf9",
+      "changedCount": 127,
+      "violations": [],
+      "elapsedMs": 65.49
+    },
+    "pgIsolation": {
+      "checked": true,
+      "endpoint": "127.0.0.1:55439/axiom_default",
+      "wtHash": "dec526a5",
+      "orphanDbsForWorktree": [],
+      "totalAxiomTestDbs": 0,
+      "elapsedMs": 42.85
+    }
+  },
+  "elapsedMs": 53162.55
+}
