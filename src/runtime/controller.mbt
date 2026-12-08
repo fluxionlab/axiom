@@ -433,6 +433,7 @@ pub struct Controller {
   ]
   priv extra_side_effects : Array[@core.RecordMutationSideEffect]
   priv hooks : Array[&RuntimeHook]
+  priv async_hooks : Array[&AsyncTaskLifecycleHook]
 }
 
 ///|
@@ -463,6 +464,7 @@ pub fn Controller::new(
     side_effect_handlers: Map([]),
     extra_side_effects: [],
     hooks: [],
+    async_hooks: [],
   }
 }
 
@@ -522,6 +524,103 @@ pub fn Controller::register_hook(
 }
 
 ///|
+/// Registers a purely additive `AsyncTaskLifecycleHook` for cross-transaction
+/// asynchronous computation engines without affecting existing `RuntimeHook` implementations.
+pub fn Controller::register_async_hook(
+  self : Controller,
+  hook : &AsyncTaskLifecycleHook,
+) -> Unit {
+  self.async_hooks.push(hook)
+}
+
+///|
+/// Returns the SQL dialect of the underlying database driver bound to this controller.
+pub fn Controller::dialect(self : Controller) -> @driver.Dialect {
+  self.driver.dialect()
+}
+
+///|
+/// Returns the driver capabilities of the underlying database driver bound to this controller.
+pub fn Controller::capabilities(self : Controller) -> @driver.DriverCapability {
+  self.driver.capabilities()
+}
+
+///|
+/// Executes `f` inside a retryable framework database transaction reusing the controller's
+/// authoritative isolation upgrade (`RequireSerializableRetry`) and conflict retry engine.
+pub async fn[T] Controller::run_in_retryable_framework_transaction(
+  self : Controller,
+  operation : String,
+  f : async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T,
+  options~ : DispatchOptions = DispatchOptions::default(),
+) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError {
+  run_with_transaction_retry(self.driver, operation, options, f)
+}
+
+///|
+/// Propagates `events` through the controller's topological `Scheduler` inside an active
+/// transaction `tx`. When `from_computation_id` is supplied, propagation starts strictly
+/// downstream of that producer node (`topo_rank + 1`) to prevent self-retriggering loops.
+/// When `run_before_commit` is true (default), invokes `RuntimeHook::before_commit` after
+/// propagation completes.
+pub async fn Controller::propagate_mutations_in_tx(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  events : Array[@storage.RecordMutationEvent],
+  from_computation_id~ : String? = None,
+  run_before_commit~ : Bool = true,
+) -> Unit raise RuntimeError {
+  let sched = self.ensure_scheduler()
+  let now_ms = self.clock.now_ms()
+  let start_rank : Int32 = match from_computation_id {
+    Some(cid) =>
+      match sched.source_map.find_node(cid) {
+        Some(node) => sched.source_map.topo_rank[node.node_id.index] + 1
+        None => 0
+      }
+    None => 0
+  }
+  sched.propagate_with_async_hooks(
+    self.storage,
+    tx,
+    now_ms,
+    events,
+    self.hooks,
+    self.async_hooks,
+    start_rank~,
+  )
+  if run_before_commit {
+    for hook in self.hooks {
+      hook.before_commit(tx, events)
+    }
+  }
+}
+
+///|
+/// Invokes all registered `RuntimeHook::before_commit` callbacks inside an active transaction `tx`.
+pub async fn Controller::notify_before_commit_in_tx(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  events : Array[@storage.RecordMutationEvent],
+) -> Unit raise RuntimeError {
+  for hook in self.hooks {
+    hook.before_commit(tx, events)
+  }
+}
+
+///|
+/// Invokes all registered `RuntimeHook::after_commit` callbacks after a framework transaction commits.
+pub async fn Controller::notify_after_commit(
+  self : Controller,
+  operation_id : String,
+  events : Array[@storage.RecordMutationEvent],
+) -> Unit raise RuntimeError {
+  for hook in self.hooks {
+    hook.after_commit(operation_id, events)
+  }
+}
+
+///|
 /// Returns the current timestamp in Unix epoch milliseconds from this controller's injected `Clock`.
 pub fn Controller::now_ms(self : Controller) -> Int64 {
   self.clock.now_ms()
@@ -550,7 +649,14 @@ pub async fn Controller::recompute_time_dependent(
         changed_keys=["now_ms"],
       )
       let tx_events : Array[@storage.RecordMutationEvent] = [tick_event]
-      sched.propagate(self.storage, tx, now_ms, tx_events, self.hooks)
+      sched.propagate_with_async_hooks(
+        self.storage,
+        tx,
+        now_ms,
+        tx_events,
+        self.hooks,
+        self.async_hooks,
+      )
       let derived_events : Array[@storage.RecordMutationEvent] = []
       for i = 1; i < tx_events.length(); i = i + 1 {
         derived_events.push(tx_events[i])
@@ -782,10 +888,19 @@ pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
   for hook in self.hooks {
     hook.on_setup(self.storage, self.driver)
   }
+  for ahook in self.async_hooks {
+    ahook.on_setup(self.storage, self.driver)
+  }
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   @driver.with_transaction(self.driver, async fn(tx) {
-    sched.initialize_all(self.storage, tx, now_ms, self.hooks)
+    sched.initialize_all_with_async_hooks(
+      self.storage,
+      tx,
+      now_ms,
+      self.hooks,
+      self.async_hooks,
+    )
   }) catch {
     err => raise lift_runtime_error("setup", err)
   }
@@ -1267,7 +1382,14 @@ async fn Controller::execute_dispatch_attempt_in_tx(
     None => ()
   }
 
-  sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+  sched.propagate_with_async_hooks(
+    self.storage,
+    tx,
+    now_ms,
+    events,
+    self.hooks,
+    self.async_hooks,
+  )
 
   let after_dispatch_context : Map[String, Json] = Map([])
   match self.after_dispatch_handlers.get(interaction_name) {
@@ -1455,7 +1577,14 @@ pub async fn Controller::create_fact(
       let rec = self.storage.create_in_tx(tx, entity_name, data, events) catch {
         err => raise RuntimeError::Storage(err)
       }
-      sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+      sched.propagate_with_async_hooks(
+        self.storage,
+        tx,
+        now_ms,
+        events,
+        self.hooks,
+        self.async_hooks,
+      )
       for hook in self.hooks {
         hook.before_commit(tx, events)
       }
@@ -1496,7 +1625,14 @@ pub async fn Controller::update_fact(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
-    sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+    sched.propagate_with_async_hooks(
+      self.storage,
+      tx,
+      now_ms,
+      events,
+      self.hooks,
+      self.async_hooks,
+    )
     for hook in self.hooks {
       hook.before_commit(tx, events)
     }
@@ -1529,7 +1665,14 @@ pub async fn Controller::delete_fact(
     let deleted = self.storage.delete_in_tx(tx, entity_name, match_exp, events) catch {
       err => raise RuntimeError::Storage(err)
     }
-    sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+    sched.propagate_with_async_hooks(
+      self.storage,
+      tx,
+      now_ms,
+      events,
+      self.hooks,
+      self.async_hooks,
+    )
     for hook in self.hooks {
       hook.before_commit(tx, events)
     }
@@ -1569,7 +1712,14 @@ pub async fn Controller::create_relation(
       ) catch {
         err => raise RuntimeError::Storage(err)
       }
-      sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+      sched.propagate_with_async_hooks(
+        self.storage,
+        tx,
+        now_ms,
+        events,
+        self.hooks,
+        self.async_hooks,
+      )
       for hook in self.hooks {
         hook.before_commit(tx, events)
       }
@@ -1609,7 +1759,14 @@ pub async fn Controller::update_relation(
       ) catch {
         err => raise RuntimeError::Storage(err)
       }
-      sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+      sched.propagate_with_async_hooks(
+        self.storage,
+        tx,
+        now_ms,
+        events,
+        self.hooks,
+        self.async_hooks,
+      )
       for hook in self.hooks {
         hook.before_commit(tx, events)
       }
@@ -1649,7 +1806,14 @@ pub async fn Controller::delete_relation(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
-    sched.propagate(self.storage, tx, now_ms, events, self.hooks)
+    sched.propagate_with_async_hooks(
+      self.storage,
+      tx,
+      now_ms,
+      events,
+      self.hooks,
+      self.async_hooks,
+    )
     for hook in self.hooks {
       hook.before_commit(tx, events)
     }
