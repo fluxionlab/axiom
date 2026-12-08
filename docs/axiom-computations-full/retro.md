@@ -105,3 +105,24 @@
 - **本轮用量**：无。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待工作者完成 `M-01 Step 1.1`、推送检查点并填写「工作者提案」。
+
+
+---
+
+## [Cycle 1 / M-01 Step 1.1] 工作者 — 共享聚合引擎、`Count` 加固与 `Summation`/`WeightedSummation`/`Average` 实现
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：完成 `M-01 Step 1.1`（`M-01` 保持 `开放`），交付 `agg_common.mbt`、重构 `count.mbt`、新增 `summation.mbt` / `average.mbt` / `numeric_agg_contract_test.mbt` 并扩展回调与工厂注册；`Q04-C1-A1`、`Q04-C1-A2`、`Q04-C1-A3` 在 SQLite 与真实 PG（`127.0.0.1:55439`）× `native` 与 `js` 全部通过（`q04ContractCellsPassing: 0 -> 3`），`check_q04_gates.mjs` `8/8` 零违例，生产代码坏真值自查全部命中并还原全绿；代码与证据已提交并推送至 `origin axiom-computations-full`。
+- **上一轮预期核对**（自查对照，最终裁定交独立验收者）：
+  - 推进预期 1（`Q04-C1-A1/A2/A3` 全部 `pass`、`q04ContractCellsPassing: 0 -> 3`、`unknownCount=0`）：自测已达标（`nativeOk=jsOk=2` 三项全过，`unknownCount=0`，证据 `evidence/cycle-1/contracts_c1_step1_1.json`）。
+  - 门禁预期 2（`check_q04_gates.mjs`、`moon fmt --check`、`moon check --deny-warn`、`moon test` 双后端与 `.mbti` 跨端零分歧）：自测全绿（`gates 8/8`、`native 18/18`、`js 18/18`、`mbti_parity=OK`，证据 `evidence/cycle-1/gates_step1_1.json`、`evidence/cycle-1/checks_step1_1.log`）。
+- **本轮预期与预计投入**：交付独立验收者执行 Cycle 1 干净克隆复验；提案下一步进入 `M-01 Step 1.2`（`Every`/`Any` + `Q04-C1-A4` + `bash scripts/ci.sh` 并将 `M-01` 标 `待审`），预计验收墙钟 `7–10 min`。
+- **偏离说明**：无（`JoinTableLink` 跨实体增量采用 `_RealDictionary_` 事务内每边状态 `__axiom_agg_item__:<handle_id>:<host_id>:<link_id>`，完全遵守 `D-01` 冒号命名空间与 `D-02` 零全表扫描约束，同时彻底根除同事务 link+target 双更新跨项双算与级联删除缺快照隐患）。
+- **证据位置**：
+  - 验收记录工作者提案：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+  - 门禁与契约输出：`docs/axiom-computations-full/evidence/cycle-1/gates_step1_1.json`、`docs/axiom-computations-full/evidence/cycle-1/contracts_c1_step1_1.json`、`docs/axiom-computations-full/evidence/cycle-1/checks_step1_1.log`
+  - 生产代码坏真值自查：`docs/axiom-computations-full/evidence/cycle-1/self_check_bad_truth.log`
+  - 代码检查点提交：`0167913`（随后补充日志与提案提交并推送 `origin axiom-computations-full`）
+- **本轮用量**：无。
+- **活动墙钟**：约 24 分钟。
+- **下一步**：提交验收者进行 Cycle 1 独立复验；验收通过后进入 `M-01 Step 1.2`。

@@ -47,4 +47,19 @@
 
 ## 工作者提案
 
-（待 `M-01 Step 1.1` 工作者填写）
+- **目标步与里程碑状态**：`M-01 Step 1.1` 完成（`M-01` 保持 `开放`，等待 `Step 1.2` 完成 `Every`/`Any` 与全量 `bash scripts/ci.sh` 后标 `待审`）。
+- **本步做了什么**：
+  1. 抽离共享聚合绑定与严格增量引擎 [agg_common.mbt](file:///Users/camus/Work/fluxionlab/axiom-computations-full/src/computations/agg_common.mbt)：统一承载 `AggRelationBinding`（`Unbound` / `InlineFkChild` / `InlineFkHost` / `JoinTableLink`）、嵌套关系路径依赖提取、实体与关系双宿主 `find_all_host_ids`（修复 `Count` 在关系宿主属性与 `Unbound` 绑定下的目标 ID 解析缺口）、`JoinTableLink` 跨实体字段分类与 `_RealDictionary_` 事务内每边状态（`__axiom_agg_item__:<handle_id>:<host_id>:<link_id>`，消除同事务 link+target 双更新跨项双算与目标级联删除缺快照问题，全程零表扫描）、以及统一 `plan_numeric_agg_incremental` / `compute_numeric_agg_full` / `compute_numeric_agg_delta`。
+  2. 重构 [count.mbt](file:///Users/camus/Work/fluxionlab/axiom-computations-full/src/computations/count.mbt) 复用 `agg_common.mbt`，保持 `CountHandle::new` 签名完全向后兼容。
+  3. 新增 [summation.mbt](file:///Users/camus/Work/fluxionlab/axiom-computations-full/src/computations/summation.mbt)（`SummationHandle`、`WeightedSummationHandle`）与 [average.mbt](file:///Users/camus/Work/fluxionlab/axiom-computations-full/src/computations/average.mbt)（`AverageHandle`，按 `D-01` 在 `_RealDictionary_` 维护 `__axiom_avg__:<handle_id>:<host_key>` 事务级 `{sum, count}` 状态、空集 `0.0` 归零防浮点漂移、`Null`/非有限值按 `0.0` 计入分子并计入分母），扩展 [trace_and_callbacks.mbt](file:///Users/camus/Work/fluxionlab/axiom-computations-full/src/computations/trace_and_callbacks.mbt) 类型化回调（`ValueExtractorFn`、`WeightedValueFn`）并在 [computations.mbt](file:///Users/camus/Work/fluxionlab/axiom-computations-full/src/computations/computations.mbt) 工厂中注册 `Summation`/`WeightedSummation`/`Average`；更新 [computations_test.mbt](file:///Users/camus/Work/fluxionlab/axiom-computations-full/src/computations/computations_test.mbt) 中过时的 Q-01 `Average` `Unsupported` 旧占位断言（验证 `Average` 严格解析通过，并将 `Unsupported` 验证切至尚未实现的 `RealTime`）。
+  4. 新增双库双后端契约测试套件 [numeric_agg_contract_test.mbt](file:///Users/camus/Work/fluxionlab/axiom-computations-full/src/computations/numeric_agg_contract_test.mbt)，覆盖 `Q04-C1-A1`、`Q04-C1-A2`、`Q04-C1-A3`（SQLite + 真实隔离 PG `127.0.0.1:55439` × `native` + `js`），显式校验 `ExecutionTrace` 增量命中、3 级聚合套聚合与新鲜库全量重算对账、同事务 link+target 双更新、`FilteredEntity` 视图退出/外变/重入、`Average` 事务回滚原子性与空集/NULL 边界。
+  5. 完成交付前生产代码坏真值注入自查（`evidence/cycle-1/self_check_bad_truth.log`：注入 `Average` 忽略 `count_delta` 与 `JoinTableLink` 强退 `FullRecompute` 两个故障，在 `native` 与 `js` 的 SQLite/PG 均立即变红，还原后 `18/18` 全绿），并生成更新后的 `src/computations/pkg.generated.mbti`（`native`/`js` 零分歧）。
+- **检查点提交**：`0167913`（代码与初始证据，随同本步日志与提案提交一并推送至 `origin axiom-computations-full`）。
+- **实际投入**：活动墙钟约 `24 min`（位于预计 `18–25 min` 区间内）；执行环境未报告 token/费用明细（用量：无）。
+- **对照预期的完成情况**：
+  1. 推进预期 1（`Q04-C1-A1`、`Q04-C1-A2`、`Q04-C1-A3` 均 `pass`，`q04ContractCellsPassing: 0 -> 3`，`nativeOk == jsOk >= 1`，`unknownCount == 0`）：已达成（三项均 `nativeOk=2, jsOk=2, nativeFail=0, jsFail=0`，`q04ContractCellsPassing=3/18`，`unknownCount=0`，证据 `evidence/cycle-1/contracts_c1_step1_1.json`）。
+  2. 门禁预期 2（`check_q04_gates.mjs`、`moon fmt --check ./src`、`moon check --deny-warn` 双后端、`moon test` 双后端与 `.mbti` 跨端零分歧）：已达成（`check_q04_gates.mjs` `8/8` 退出码 `0`、`writeBoundary.violations=[]`、`pgIsolation.orphanDbsForWorktree=[]`、`native 18/18`、`js 18/18`、仅 `src/computations/pkg.generated.mbti` 变更且 `native/js` diff 为空，证据 `evidence/cycle-1/gates_step1_1.json`、`evidence/cycle-1/checks_step1_1.log`）。
+- **进度量的本步值及来源**：`q04-contract-cells-passing = 3`（来源：`node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 1`，保存于 `docs/axiom-computations-full/evidence/cycle-1/contracts_c1_step1_1.json`）。
+- **下一步提案及理由**：按圈计划进入 **`M-01 Step 1.2`**——基于已抽离的 `agg_common.mbt` 实现 `Every`（`not_empty=false/true`）与 `Any`（严格短路 `Incremental` vs 不可逆边界显式 `IncrementalPlan::FullRecompute` / `FullRecomputeFallback` 与 FK 改绑安全），完成 `Q04-C1-A4` 双库双后端契约测试与 `M-01` 坏真值自查，跑通全量 `bash scripts/ci.sh` 后将 `M-01` 标为 `待审` 并退休 `R-03`。
+- **复评或换量提案**：无（当前设计决定 `D-01`/`D-02`、进度量与估算均准确匹配实测）。
+- **向主 agent 提过的问题及得到的回答**：无（本步所有语义与接口契约均已在设计与冻结源码中明确定义）。
