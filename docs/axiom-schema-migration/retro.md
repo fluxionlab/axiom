@@ -113,3 +113,23 @@
 - **本轮用量**：无。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待工作者完成 `M-01 Step 1.1`、提交并推送检查点、填写「工作者提案」。
+
+---
+
+## [Cycle 1 / M-01 Step 1.1] 工作者 — `src/runtime` 衔接与 `_isDeleted_` 硬删除 + `src/migration` 清单/哈希与 `setup` 验收
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-01 Step 1.1` 全部实现与双库双后端验证（代码检查点提交 `e04734736995e926acac909b673fd8f46b3a2688`；保持 `M-01` 为 `开放` 交独立验收者判定）。`check_q07_gates.mjs .` 退出码 `0`（`12/12` 通过、`runtimeMbtiCompat.removedCount=0`、`writeBoundary.violations=[]`、`orphanDbsForWorktree=[]`）；`check_q07_contracts.mjs . --contract 1 --pkg src/migration` 测得 `Q07-C1-M1` 与 `Q07-C1-A1` 双后端通过（`q07ContractCellsPassing=2`, `unknownCount=0`）；`src/runtime` 在 `native` 与 `js` 均为 `15/15` 通过；2 组双后端坏真值自查均精准变红并在还原后全绿（且在自查中捕获并修复了 `StateMachine` 转移用例因附带 `compute_target_name` 掩盖纯转移断言的测试缺陷）。
+- **上一轮预期核对**：工作者不判定自身完成，留待 Cycle 1 独立验收者逐条核对。
+- **本轮预期与预计投入**：预期独立验收者复验 `M-01 Step 1.1` 通过并推进至 `M-01 Step 1.2`；预计验收活动墙钟 8–12 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 检查点提交：`e04734736995e926acac909b673fd8f46b3a2688`
+  - 验收提案：`docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`（「工作者提案」段）
+  - `docs/axiom-schema-migration/evidence/cycle-1/check_q07_gates.log`
+  - `docs/axiom-schema-migration/evidence/cycle-1/check_q07_contracts_c1.log`
+  - `docs/axiom-schema-migration/evidence/cycle-1/runtime_tests.log`
+  - `docs/axiom-schema-migration/evidence/cycle-1/bad_truth_self_check.log`
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 19 分钟。
+- **下一步**：交由主 agent 派发 Cycle 1 独立验收者复验。
