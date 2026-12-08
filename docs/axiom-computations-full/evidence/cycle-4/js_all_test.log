@@ -1,0 +1,2 @@
+[fluxionlab/axiom] test vertical_spine_e2e_test.mbt:2597 ("e2e vertical spine: REQ-07 scope boundary typed errors for reserved unimplemented capabilities") failed: src/vertical_spine_e2e_test.mbt:2728:5-2728:33@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 135, passed: 134, failed: 1.

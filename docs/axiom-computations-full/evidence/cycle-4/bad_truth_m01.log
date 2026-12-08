@@ -1,0 +1,33 @@
+=== M-01 Step 1.2 Production-Code Bad-Truth Sensitivity Self-Check ===
+
+--- BAD-TRUTH-1: Every(not_empty) suppresses FullRecomputeFallback when last_bool==false on Create(true) ---
+native exit=2 (expected != 0)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2395 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: after i1 ne: expected Bool(true), got Bool(false)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2413 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: pd1 approved=true: expected Bool(true), got Bool(false)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2404 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: after i1 ne: expected Bool(true), got Bool(false)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2422 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: pd1 approved=true: expected Bool(true), got Bool(false)
+Total tests: 34, passed: 30, failed: 4.
+js exit=2 (expected != 0)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2395 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: after i1 ne: expected Bool(true), got Bool(false)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2404 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: after i1 ne: expected Bool(true), got Bool(false)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2413 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: pd1 approved=true: expected Bool(true), got Bool(false)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2422 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: pd1 approved=true: expected Bool(true), got Bool(false)
+Total tests: 34, passed: 30, failed: 4.
+
+--- BAD-TRUTH-2: Any Delete(true) silently returns Skip instead of explicit FullRecompute ---
+native exit=2 (expected != 0)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2395 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite") failed: src/computations/bool_agg_contract_test.mbt:471:3-471:77@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2413 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: global filtered relation Any empty -> false: expected Bool(false), got Bool(true)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2404 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:471:3-471:77@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2422 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: global filtered relation Any empty -> false: expected Bool(false), got Bool(true)
+Total tests: 34, passed: 30, failed: 4.
+js exit=2 (expected != 0)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2395 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite") failed: src/computations/bool_agg_contract_test.mbt:471:3-471:77@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2404 ("[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:471:3-471:77@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2413 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: global filtered relation Any empty -> false: expected Bool(false), got Bool(true)
+[fluxionlab/axiom] test computations/bool_agg_contract_test.mbt:2422 ("[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL") failed: src/computations/bool_agg_contract_test.mbt:10:9-17:10@fluxionlab/axiom FAILED: global filtered relation Any empty -> false: expected Bool(false), got Bool(true)
+Total tests: 34, passed: 30, failed: 4.
+
+--- RESTORED CLEAN ---
+native exit=0: Total tests: 34, passed: 34, failed: 0.
+js exit=0: Total tests: 34, passed: 34, failed: 0.
