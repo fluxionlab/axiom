@@ -66,4 +66,28 @@
 
 ## 工作者提案
 
-（待下一圈 `M-03 Step 3.1` 工作者填写）
+- **检查点提交**：代码提交 `c9b748f`（分支 `axiom-computations-full`，已推送至 `origin axiom-computations-full`；文档/证据/提案提交随后落盘并同步推送）；`M-03` 严格保持 **`开放`**（未改状态头、未发起 PR、未触碰 `main`）。
+- **本步做了什么（`M-03 Step 3.1`，严格遵守 `src/computations/**` 与 `docs/axiom-computations-full/**` 独占写边界）**：
+  1. **共享确定性模糊测试底座（`src/computations/fuzz_common_test.mbt`）**：实现确定性 `mulberry32` 伪随机发生器 `CompFuzzRng`、读取 `AXIOM_FUZZ_SEEDS`（默认 `40`，扩展验收支持 `>= 150`）、PG `public` schema 重置、以及浮点容差/SQL 值比对与近邻操作日志格式化工具。
+  2. **数据驱动生成式模糊防线（`src/computations/computation_generative_fuzz_test.mbt`，覆盖 `[Q04-C3-F1]` SQLite、`[Q04-C3-F2]` 真实 PG、`[Q04-C3-F3]` 坏真值资格化，`REQ-08`、`D-07`、`N-07`）**：
+     - 每种子随机生成严格无环多级拓扑：5 类基础实体（`CfVendor`、`CfOrg`、`CfStore`、`CfTag`、`CfItem`）、多基数关系（`ManyToOne` `InlineForeignKey`、`ManyToMany` 带 `link_weight`/`link_active` 连接表、对称自关系 `CfItemPeer`）、随机谓词的 `FilteredEntity`（`CfActiveItem`、`CfActiveStore`）与 `FilteredRelation`（`CfHeavyItemTag`）、随机正反向 `JoinTableLink`/`FilteredRelation` 聚合方向、随机源（`CfItem` 或 `CfActiveItem`）的 `DataTrack` `Transform` 派生实体 `CfLedger`（`0`/`1`/`2` 行输出）、3 级聚合套聚合（`CfItem -> CfStore -> CfOrg -> Global`）、`FilteredEntity` 套聚合、`Transform` 派生实体套 `Count`/`Summation`/`Average`/`Every`/`Any`，以及 **1-hop / 2-hop to-one 否定关系+JSON 3VL（`Not(store.meta.zone == "us")`、`Not(store.org.meta.zone == "us")`）对比 to-many `NOT EXISTS`（`Not(tags.meta.tier == "prime")`）**；
+     - 每种子执行 `30..40` 步（严守 `30..60` 步要求）随机操作（含 FK 改绑与置 `Null`、JSON 字段更新、关系链接增删改、单事务多写 `CfMultiWriteTx` 及意图回滚 `CfAbortTx`），**每步**同步对账 **双独立预言机**：
+       - **Oracle A（独立纯参考真值预言机，`N-07` / `ADV-BT-A` 双保险）**：不调用任何 `src/computations` 路径，直接基于原始基础表重算全部视图、3VL 否定关系+JSON、`Transform` 多重集及多级聚合；
+       - **Oracle B（独立全新库全量重算预言机）**：在独立数据库（SQLite 每步新建内存库；PG 在独立隔离库 `q04_comp_fuzz_ora` 内每步从零回放，并在第 0 步/每 3 步/终步跑真 PG `ora_pg` 全量重算、中间步叠加跨方言全新内存 SQLite 全量重算，终步完整运行 `Controller::setup()`）从零重算并逐字段对账；
+     - 显式断言 `ExecutionTrace` 证实数值增量命中、`Every`/`Any` 短路增量命中、不可逆边界显式 `FullRecompute` 触发及 `DataTrack` `Transform` 增量对齐命中；`[Q04-C3-F3]` 验证 7 类故障注入（含 `N-07` 3VL `Not(Null)`）均带 `seed=` + `step=` 立即失败。
+  3. **事件驱动生成式模糊防线（`src/computations/event_computation_generative_fuzz_test.mbt`，覆盖 `[Q04-C3-E1]` SQLite、`[Q04-C3-E2]` 真实 PG、`[Q04-C3-E3]` 坏真值资格化，`REQ-09`、`D-07`）**：
+     - 每种子随机生成多节点 `StateMachine`（`EvA`/`EvB` 属性级 + 全局 `g_sm`，同时覆盖 `Name` 状态名流派与动态 `compute_value` 计数器流派含自环/多跳、交互/宿主增改删/关系链接增删触发）、双 `ScopedSequence`（`EvA` 复合 `ScalarScope` + `EvB` `RefScope(EvOrg)` + `ScalarScope`，随机 `initial_value`/`step`/`match_exp` 过滤不烧号 + 下游 `Summation`）及双 `EventTrack` `Transform`（`EvDerived0` 必含重叠 `event_deps` 去重、`EvDerived1` 覆盖链接/交互/删除触发与数组/空跳过 + 链式 `Count`/`Summation`）；
+     - 每种子执行 `30..45` 步随机 `Controller.dispatch`（合法 ref、守卫拦截 bogus ref 返回 `AdmissionDenied`、无 payload 交互及 `EvIxAbort` 事务回滚）与存储增删改/关系操作（含级联删链按 `link_id` 排序事件折叠），**每步**与独立纯内存事件折叠参考预言机 `EventFuzzModel` 逐字段逐记录对账；`[Q04-C3-E3]` 验证 6 类事件故障注入均带 `seed=` + `step=` 立即失败。
+  4. **交验前自查——10 组真实生产代码坏真值敏感性实证（`docs/axiom-computations-full/evidence/cycle-23/bad_truth_sensitivity.log`）**：
+     - 依次真实篡改 `src/computations/{agg_common,summation,average,transform,state_machine,scoped_sequence}.mbt` 共 **10 处生产逻辑**（含 Cycle 10 `ADV-BT-A` 同款 `hydrate_relation_path_atom` 破坏 `under_not` 3VL、增量 `Summation` `+1.0` 偏移、`Average` 陈旧分母、`Every` 删 `false` 跳过 `FullRecompute`、`Any` 删 `true` 跳过 `FullRecompute`、`DataTrack` `Transform` 删行漏清孤儿、`StateMachine` 禁用持久化 `current_state`、`EventTrack` `Transform` 破坏重叠 `event_deps` 去重、`ScopedSequence` 步长归零撞号与绕过 `match_exp` 烧号）；
+     - **10/10** 均在 `native` 与 `js` 双后端、SQLite 与真实 PG 双库上于 `seed=1` 精确 `step=` 立即捕获（其中 `BT-C23-D1_ADV-BT-A` 在 `seed=1 step=5` 经独立纯参考预言机直接报错 `pure.dict.g_3vl_toone_not_json_cnt: actual=Int(1) ref=Int(0)`），SHA-256 逐字节还原后双端全部恢复全绿。
+- **实际投入**：约 `46 min` 活动墙钟（含 3 轮性能实测调优、150 种子双后端完整压测 `5.5 min`、10 组双端真实生产坏真值验证 `2 min` 及全仓 CI `2.2 min`）。
+- **对照预期的完成情况**（最终裁定交独立验收者）：
+  - `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract all`（默认 `40` 种子）：退出码 `0`，**`18/18 pass`**（Contract 3 `Q04-C3-F1..E3` `6/6 pass`，`native 99/99 (60.7s)`、`js 99/99 (48.6s)`，`unknownCount = 0`，`gatesExit = 0`；`evidence/cycle-23/contracts_all_seeds40.json`）。
+  - `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 3 --fuzz-seeds 150`：退出码 `0`，**`6/6 pass`**（`q04ContractCellsPassing = 18/18`，`150` 种子零失败，`native 99/99 (178.7s)`、`js 99/99 (155.2s)`，`unknownCount = 0`，`gatesExit = 0`；`evidence/cycle-23/contracts_c3_seeds150.json`）。
+  - 生产坏真值对照：`10/10` 全部双端双库以精确 `seed=` + `step=` 捕获并逐字节还原验证通过（`evidence/cycle-23/bad_truth_sensitivity.log`）。
+  - 门禁与全仓 CI：`moon fmt --check ./src`、`moon info --target native/js` 零 `.mbti` 漂移与零跨端分歧、`bash scripts/ci.sh`（`wasm-gc 10/10`、`native 238/238`、`js 238/238`、`evidence/cycle-23/ci_full.log`）及 `check_q04_gates.mjs .`（`10/10 pass`，`writeBoundary.violations = []`，`orphanDbsForWorktree = []`，`totalAxiomTestDbs = 0`，`evidence/cycle-23/gates.json`）全部退出码 `0`。
+- **进度量的本步值及来源**：`q04-contract-cells-passing = 18`（来源：`docs/axiom-computations-full/evidence/cycle-23/contracts_all_seeds40.json`，较上一圈 `12` 净增 `+6` 达 `18/18`）。
+- **下一步提案及理由**：提请 Cycle 23 独立验收者在干净克隆上复验 `M-03 Step 3.1`（全量 `18/18` 契约、`--contract 3 --fuzz-seeds 150`、独立生产坏真值验证与全仓 `bash scripts/ci.sh`）；若验收通过，正式退休 **`R-05`**（`risks: 4/6 -> 5/6`）并推进 `next-step` 至 **`M-03 Step 3.2`**（合并最新 `origin/main` → 全量 `bash scripts/ci.sh` 与 `150` 种子复测 → `gh pr create --fill` & `gh pr merge --merge` 合入 `main` → 标 `M-03` `待审` 交由独立验收者在 `origin/main` 干净克隆上完成终态复验）。
+- **复评或换量提案**：无（进度量 `12 -> 18` 准确刻画 `M-03 Step 3.1` 进展，`M-03 Step 3.2` 合入 `main` 与终态复验边界清晰，剩余 1 步即可收口）。
+- **向主 agent 提过的问题及得到的回答**：无（本步无歧义或冻结项冲突）。

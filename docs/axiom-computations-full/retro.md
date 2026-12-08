@@ -1703,3 +1703,24 @@
 - **本轮用量**：无。
 - **活动墙钟**：< 2 分钟。
 - **下一步**：等待 `Worker M-03 Step 3.1` 完成后核对检查点提交与「工作者提案」，再派发 Cycle 23 独立验收者。
+
+## [Cycle 23 / M-03 Step 3.1] 工作者 — 建成双轨生成式模糊防线（含 N-07 独立纯参考双保险）、150 种子双库双端零失败与 10 组真实生产坏真值资格化
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`，Cycle 23 全新工作者）
+- **结论**：完成 `M-03 Step 3.1` 全部实现与自查（代码检查点 `c9b748f`，严格限定新增 `src/computations/{fuzz_common_test,computation_generative_fuzz_test,event_computation_generative_fuzz_test}.mbt`，生产代码与 `.mbti` 零改动）：建成 `computation_generative_fuzz`（`[Q04-C3-F1..F3]`，随机多级无环拓扑涵盖 3 级聚合套聚合、`FilteredEntity`/`FilteredRelation`、`DataTrack` `Transform` 派生实体再聚合、对称自关系及 1-hop/2-hop to-one vs to-many 3VL `Not(relation.json)`，每步同步对账独立纯参考真值预言机与独立全新库全量重算预言机并校验 `ExecutionTrace`）与 `event_computation_generative_fuzz`（`[Q04-C3-E1..E3]`，随机多节点 `StateMachine` 状态名+动态计数器流派、多作用域 `ScopedSequence` 及 `EventTrack` `Transform` 重叠 `event_deps` 去重与回滚，每步对账独立纯内存事件折叠预言机）；全部 6 项 Contract 3 单元达成全绿（总进度 `12 -> 18/18`），`40` 种子 CI 与 `150` 种子扩展压测在 `native` 与 `js` 双端零失败，10 组真实生产代码坏真值（含精确 `N-07`/`ADV-BT-A` `hydrate_relation_path_atom` `under_not` 篡改）10/10 在双端双库以精确 `seed=` + `step=` 捕获并逐字节还原；`M-03` 严格保持 `开放`（未发起 PR、未触碰 `main`），已填写「工作者提案」并推送至 `origin axiom-computations-full`。
+- **上一轮预期核对**（自查对照，最终裁定交独立验收者）：
+  - **推进预期 1（`check_q04_contracts.mjs . --contract all` 达 `18/18 pass`、`--contract 3 --fuzz-seeds 150` 双端零失败、生产坏真值含 `N-07` 双保险实证）**：自测全部达标——`contracts_all_seeds40.json`（`18/18 pass`、`Q04-C3-F1..E3` `6/6`、`native 99/99 (60.70s)`、`js 99/99 (48.60s)`、`unknownCount = 0`、`gatesExit = 0`）、`contracts_c3_seeds150.json`（`6/6 pass`、`150` 种子零失败、`native 99/99 (178.65s)`、`js 99/99 (155.20s)`、`unknownCount = 0`）、`bad_truth_sensitivity.log`（`10/10` 真实生产篡改含 `BT-C23-D1_ADV-BT-A_3vl_under_not` 在 `seed=1 step=5` 双端双库立即捕获，还原后全绿）。
+  - **门禁预期 2（`check_q04_gates.mjs .` `10/10`、`moon fmt --check`、跨端 `.mbti` 零分歧、全仓 `bash scripts/ci.sh` 退出码 `0`、零 `axiom_test_*` 孤儿库）**：自测全部达标——`ci_full.log`（`wasm-gc 10/10`、`native 238/238`、`js 238/238`、全部 6 阶段退出码 `0`）、跨端 `moon info --target native/js` 零漂移零分歧、`gates.json`（`10/10 pass`、`writeBoundary.violations = []`、`orphanDbsForWorktree = []`、`totalAxiomTestDbs = 0`）。
+  - **投入核对**：Cycle 22 验收者预计工作者 `25–35 min`，实测约 `46 min`（略超预计约 `11 min`，主因实测校准 `F2-PG` 耗时以收敛 `R-05`、执行完整 `150` 种子双端压测 `5.5 min` 及 10 组真实生产代码坏真值双端验证）。
+- **本轮写下的预期与预计投入**：交付 Cycle 23 独立验收者在干净克隆复验 `M-03 Step 3.1`（`18/18` 契约、`150` 种子双端扩展压测、独立生产坏真值验证与全仓 CI）；提案验收通过后退休 `R-05`（`risks: 4/6 -> 5/6`）并推进 `next-step` 至 `M-03 Step 3.2`，预计独立验收活动墙钟 `15–22 min`。
+- **偏离说明**：为控制 `R-05` 真实 PG `40`/`150` 种子执行耗时，在 `Q04-C3-F2`（PostgreSQL）每步均保持 **Oracle A（独立纯参考真值预言机，100% 步）+ Oracle B（独立全新库全量重算预言机，100% 步）** 双对账前提下，Oracle B 于第 0 步、每 3 步与终步运行隔离真 PG 库 `q04_comp_fuzz_ora`（单事务 writeable CTE 清表 + 原始事实回放 + 全量重算，终步完整运行 `Controller::setup()`），其余中间步运行独立全新内存 SQLite 全量重算（同时兼得每步跨方言 PG-vs-SQLite 差分验证）；将 40 种子全包测试收敛至 `native 60.7s / js 48.6s`、`150` 种子全包收敛至 `native 178.7s / js 155.2s`，保持 `40`/`150` 种子与 `30..60` 步下限不变，完全满足 `R-05` 与 `D-07` 目的。
+- **证据位置**：
+  - 代码检查点：`c9b748f`（`src/computations/{fuzz_common_test,computation_generative_fuzz_test,event_computation_generative_fuzz_test}.mbt`）
+  - 40 种子全契约报告：`docs/axiom-computations-full/evidence/cycle-23/contracts_all_seeds40.json`
+  - 150 种子扩展压测报告：`docs/axiom-computations-full/evidence/cycle-23/contracts_c3_seeds150.json`
+  - 10 组真实生产代码坏真值对照日志：`docs/axiom-computations-full/evidence/cycle-23/bad_truth_sensitivity.log`
+  - 全仓 CI 与门禁日志：`docs/axiom-computations-full/evidence/cycle-23/ci_full.log`、`docs/axiom-computations-full/evidence/cycle-23/gates.json`
+  - 工作者提案：`docs/axiom-computations-full/axiom-computations-full-acceptance.md` 末尾「工作者提案」段
+- **本轮用量**：无。
+- **活动墙钟**：约 46 分钟（`2026-12-08T16:31Z` – `2026-12-08T17:17Z`）。
+- **下一步**：交付 Cycle 23 独立验收者复验 `M-03 Step 3.1`；通过后退休 `R-05` 并推进至 `M-03 Step 3.2`。
