@@ -1,0 +1,36 @@
+=== src/runtime native ===
+[fluxionlab/axiom] test runtime/setup_hook_and_hard_delete_test.mbt:251 ("SetupAcceptanceHook, SetupMode, and narrow migration accessors work backward-compatibly") ok
+[fluxionlab/axiom] test runtime/setup_hook_and_hard_delete_test.mbt:337 ("_isDeleted_ hard-deletes entity, relation, reliance cascade, and propagates to filtered/merged views regardless of declaration order") ok
+[fluxionlab/axiom] test runtime/runtime_test.mbt:769 ("Controller dispatch commits atomically, escapes payload_json legally, and rolls back on denial or failure") ok
+[fluxionlab/axiom] test runtime/runtime_test.mbt:939 ("DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions") ok
+[fluxionlab/axiom] test runtime/runtime_test.mbt:1175 ("ComputationSourceMap Kahn sort detects cycles and executes multi-hop DAG propagation in order") ok
+[fluxionlab/axiom] test runtime/runtime_test.mbt:1486 ("plan_incremental 4 branches, ComputationOutput 4 variants, ComputationRegistry, and RuntimeHook lifecycle") ok
+[fluxionlab/axiom] test runtime/runtime_test.mbt:1761 ("DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations") ok
+[fluxionlab/axiom] test runtime/runtime_test.mbt:2568 ("Entity and Relation computation handles propagate Mutations downstream, initialize derived properties, and roll back atomically") ok
+[fluxionlab/axiom] test runtime/async_hook_test.mbt:60 ("AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths") ok
+[fluxionlab/axiom] test runtime/pg_business_tx_and_post_commit_test.mbt:1720 ("[Q02-C3-R5] Stage separation: in-tx after_dispatch rollback vs post_commit and RecordMutationSideEffect isolated failures on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test runtime/pg_business_tx_and_post_commit_test.mbt:1731 ("[Q02-C3-R6] Idempotent rerun_post_commit & rerun_create_mutation_side_effects plus all 5 PostCommitRerunError validations on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test runtime/pg_business_tx_and_post_commit_test.mbt:1701 ("[Q02-C3-R4] run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 6 boundary errors on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test runtime/pg_transaction_protocol_test.mbt:520 ("[Q02-C3-R1] Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, TransactionRetryExhausted, and real PG SERIALIZABLE write-skew convergence (>=5 rounds)") ok
+[fluxionlab/axiom] test runtime/pg_transaction_protocol_test.mbt:1540 ("[Q02-C3-R3] Dispatch idempotency protocol (EventSource/Interaction/Custom scopes, Replayed short-circuit, InFlight/Conflict, and real PG concurrent races)") ok
+[fluxionlab/axiom] test runtime/pg_transaction_protocol_test.mbt:902 ("[Q02-C3-R2] AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) stabilizing admission reads before conditions on SQLite & PostgreSQL") ok
+Total tests: 15, passed: 15, failed: 0.
+RUNTIME_NATIVE_EXIT=0
+=== src/runtime js ===
+[fluxionlab/axiom] test runtime/setup_hook_and_hard_delete_test.mbt:251 ("SetupAcceptanceHook, SetupMode, and narrow migration accessors work backward-compatibly") ok
+[fluxionlab/axiom] test runtime/setup_hook_and_hard_delete_test.mbt:337 ("_isDeleted_ hard-deletes entity, relation, reliance cascade, and propagates to filtered/merged views regardless of declaration order") ok
+[fluxionlab/axiom] test runtime/runtime_test.mbt:769 ("Controller dispatch commits atomically, escapes payload_json legally, and rolls back on denial or failure") ok
+[fluxionlab/axiom] test runtime/runtime_test.mbt:939 ("DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions") ok
+[fluxionlab/axiom] test runtime/runtime_test.mbt:1175 ("ComputationSourceMap Kahn sort detects cycles and executes multi-hop DAG propagation in order") ok
+[fluxionlab/axiom] test runtime/runtime_test.mbt:1486 ("plan_incremental 4 branches, ComputationOutput 4 variants, ComputationRegistry, and RuntimeHook lifecycle") ok
+[fluxionlab/axiom] test runtime/runtime_test.mbt:1761 ("DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations") ok
+[fluxionlab/axiom] test runtime/runtime_test.mbt:2568 ("Entity and Relation computation handles propagate Mutations downstream, initialize derived properties, and roll back atomically") ok
+[fluxionlab/axiom] test runtime/async_hook_test.mbt:60 ("AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths") ok
+[fluxionlab/axiom] test runtime/pg_business_tx_and_post_commit_test.mbt:1731 ("[Q02-C3-R6] Idempotent rerun_post_commit & rerun_create_mutation_side_effects plus all 5 PostCommitRerunError validations on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test runtime/pg_business_tx_and_post_commit_test.mbt:1720 ("[Q02-C3-R5] Stage separation: in-tx after_dispatch rollback vs post_commit and RecordMutationSideEffect isolated failures on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test runtime/pg_business_tx_and_post_commit_test.mbt:1701 ("[Q02-C3-R4] run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 6 boundary errors on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test runtime/pg_transaction_protocol_test.mbt:520 ("[Q02-C3-R1] Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, TransactionRetryExhausted, and real PG SERIALIZABLE write-skew convergence (>=5 rounds)") ok
+[fluxionlab/axiom] test runtime/pg_transaction_protocol_test.mbt:902 ("[Q02-C3-R2] AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) stabilizing admission reads before conditions on SQLite & PostgreSQL") ok
+[fluxionlab/axiom] test runtime/pg_transaction_protocol_test.mbt:1540 ("[Q02-C3-R3] Dispatch idempotency protocol (EventSource/Interaction/Custom scopes, Replayed short-circuit, InFlight/Conflict, and real PG concurrent races)") ok
+Total tests: 15, passed: 15, failed: 0.
+RUNTIME_JS_EXIT=0

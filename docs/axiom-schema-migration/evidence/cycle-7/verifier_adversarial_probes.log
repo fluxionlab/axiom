@@ -1,0 +1,162 @@
+=== FINAL VERIFIER ADVERSARIAL PROBES (NATIVE) ===
+Warning: [0067]
+     ╭─[ /private/tmp/axiom-q07-verify-c7/src/migration/verifier_c7_ext_probes_test.mbt:479:9 ]
+     │
+ 479 │         async fn(ctx) -> @driver.SqlValue? raise @migration.MigrationError {
+     │         ──┬──  
+     │           ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+Warning: [0024]
+     ╭─[ /private/tmp/axiom-q07-verify-c7/src/migration/verifier_c7_ext_probes_test.mbt:479:50 ]
+     │
+ 479 │         async fn(ctx) -> @driver.SqlValue? raise @migration.MigrationError {
+     │                                                  ────────────┬────────────  
+     │                                                              ╰────────────── Warning (unused_error_type): The error type of this function is never used.
+─────╯
+./_build/native/debug/test/migration/migration.blackbox_test.exe verifier_c7_probes_test.mbt:0-5/verifier_c7_ext_probes_test.mbt:0-3/state_machine_and_audit_contract_test.mbt:0-2/setup_acceptance_contract_test.mbt:0-1/manifest_contract_test.mbt:0-1/execution_contract_test.mbt:0-2/diff_contract_test.mbt:0-2
+P1C NODE Bucket1c.childCount target=property:Bucket1c.childCount rank=3
+P1C NODE entity:AChildMirror1c target=entity:AChildMirror1c rank=4
+P1C NODE entity:Root1c target=entity:Root1c rank=0
+P1C NODE entity:Mid1c target=entity:Mid1c rank=1
+P1C NODE ZParent1c._isDeleted_ target=property:ZParent1c._isDeleted_ rank=2
+P1C NODE global:aChildCount1c target=global:aChildCount1c rank=5
+P1C NODE global:aActiveChildCount1c target=global:aActiveChildCount1c rank=6
+P1D NODE entity:AChildMirror1d target=entity:AChildMirror1d rank=0
+P1D NODE entity:Root1d target=entity:Root1d rank=1
+P1D NODE entity:ZParent1d target=entity:ZParent1d rank=3
+P1D NODE global:aMirror1dCount target=global:aMirror1dCount rank=2
+P1D REBUILD_PLAN=[
+  {
+    computation_id: "entity:ZParent1d",
+    data_context: "entity:ZParent1d",
+    rebuild_state: true,
+    rebuild_output: true,
+    is_seed: true,
+  },
+  {
+    computation_id: "entity:AChildMirror1d",
+    data_context: "entity:AChildMirror1d",
+    rebuild_state: true,
+    rebuild_output: true,
+    is_seed: false,
+  },
+  {
+    computation_id: "global:aMirror1dCount",
+    data_context: "global:aMirror1dCount",
+    rebuild_state: true,
+    rebuild_output: true,
+    is_seed: false,
+  },
+]
+P1C NODE Bucket1c.childCount target=property:Bucket1c.childCount rank=3
+P1C NODE entity:AChildMirror1c target=entity:AChildMirror1c rank=4
+P1C NODE entity:Root1c target=entity:Root1c rank=0
+P1C NODE entity:Mid1c target=entity:Mid1c rank=1
+P1C NODE ZParent1c._isDeleted_ target=property:ZParent1c._isDeleted_ rank=2
+P1C NODE global:aChildCount1c target=global:aChildCount1c rank=5
+P1C NODE global:aActiveChildCount1c target=global:aActiveChildCount1c rank=6
+[fluxionlab/axiom] test migration/verifier_c7_probes_test.mbt:981 ("verifier_c7_probe1b_entity_reliance_view_and_transitive_rank") failed: src/migration/verifier_c7_probes_test.mbt:498:3-501:4@fluxionlab/axiom FAILED: `Some(Int(2)) != Some(Int(1))`
+diff:
+Some(Int(-2 +1))
+[fluxionlab/axiom] test migration/verifier_c7_probes_test.mbt:991 ("verifier_c7_probe2_sm_state_only_downstream_consistency") failed: src/migration/verifier_c7_probes_test.mbt:657:3-660:4@fluxionlab/axiom FAILED: `Some(Int(0)) != Some(Int(1))`
+diff:
+Some(Int(-0 +1))
+[fluxionlab/axiom] test migration/verifier_c7_probes_test.mbt:971 ("verifier_c7_probe1a_is_deleted_reliance_cascade_ordering") ok
+[fluxionlab/axiom] test migration/verifier_c7_probes_test.mbt:1001 ("verifier_c7_probe3_sm_relation_and_cost_boundary") ok
+[fluxionlab/axiom] test migration/verifier_c7_probes_test.mbt:1011 ("verifier_c7_probe4_inline_fk_relation_transform_shrinkage") ok
+[fluxionlab/axiom] test migration/verifier_c7_ext_probes_test.mbt:580 ("verifier_c7_probe1d_transitive_rank_after_reliance_boost") failed: src/migration/verifier_c7_ext_probes_test.mbt:429:3-432:4@fluxionlab/axiom FAILED: `Some(Int(2)) != Some(Int(1))`
+diff:
+Some(Int(-2 +1))
+[fluxionlab/axiom] test migration/verifier_c7_ext_probes_test.mbt:570 ("verifier_c7_probe1c_is_deleted_rank1_reliance_cascade") ok
+[fluxionlab/axiom] test migration/verifier_c7_ext_probes_test.mbt:590 ("verifier_c7_probe5_event_based_is_deleted_applicability") ok
+[fluxionlab/axiom] test migration/manifest_contract_test.mbt:430 ("[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-computation mutation sensitivity, and SQLite+PG manifest persistence") ok
+[fluxionlab/axiom] test migration/setup_acceptance_contract_test.mbt:1023 ("[Q07-C1-A1] setup acceptance, declared read compatibility, accept_model_hashes validation, and logical+catalog SchemaSupersetError on SQLite & PG") ok
+[fluxionlab/axiom] test migration/state_machine_and_audit_contract_test.mbt:2687 ("[Q07-C2-E3] StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality guard on SQLite and real PostgreSQL") ok
+[fluxionlab/axiom] test migration/state_machine_and_audit_contract_test.mbt:2698 ("[Q07-C2-E4] cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional audit on SQLite and real PostgreSQL") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3542 ("[Q07-C1-D2] specialized diff and approval contracts (computation-takeover, empty-fact-record-removal, scoped-sequence seed/no-seed, state-graph-mapping, custom PropertyType) on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3527 ("[Q07-C1-D1] two-phase generate_migration_diff, validate_approved_diff, compatibility, constraint fingerprint drift, and blocking errors on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:1404 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") ok
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:3821 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") ok
+Total tests: 16, passed: 13, failed: 3.
+FINAL_PROBES_NATIVE_EXIT=2
+=== FINAL VERIFIER ADVERSARIAL PROBES (JS) ===
+Warning: [0067]
+     ╭─[ /private/tmp/axiom-q07-verify-c7/src/migration/verifier_c7_ext_probes_test.mbt:479:9 ]
+     │
+ 479 │         async fn(ctx) -> @driver.SqlValue? raise @migration.MigrationError {
+     │         ──┬──  
+     │           ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+Warning: [0024]
+     ╭─[ /private/tmp/axiom-q07-verify-c7/src/migration/verifier_c7_ext_probes_test.mbt:479:50 ]
+     │
+ 479 │         async fn(ctx) -> @driver.SqlValue? raise @migration.MigrationError {
+     │                                                  ────────────┬────────────  
+     │                                                              ╰────────────── Warning (unused_error_type): The error type of this function is never used.
+─────╯
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/migration/migration.blackbox_test.js verifier_c7_probes_test.mbt:0-5/verifier_c7_ext_probes_test.mbt:0-3/state_machine_and_audit_contract_test.mbt:0-2/setup_acceptance_contract_test.mbt:0-1/manifest_contract_test.mbt:0-1/execution_contract_test.mbt:0-2/diff_contract_test.mbt:0-2
+P1C NODE Bucket1c.childCount target=property:Bucket1c.childCount rank=3
+P1C NODE entity:AChildMirror1c target=entity:AChildMirror1c rank=4
+P1C NODE entity:Root1c target=entity:Root1c rank=0
+P1C NODE entity:Mid1c target=entity:Mid1c rank=1
+P1C NODE ZParent1c._isDeleted_ target=property:ZParent1c._isDeleted_ rank=2
+P1C NODE global:aChildCount1c target=global:aChildCount1c rank=5
+P1C NODE global:aActiveChildCount1c target=global:aActiveChildCount1c rank=6
+P1D NODE entity:AChildMirror1d target=entity:AChildMirror1d rank=0
+P1D NODE entity:Root1d target=entity:Root1d rank=1
+P1D NODE entity:ZParent1d target=entity:ZParent1d rank=3
+P1D NODE global:aMirror1dCount target=global:aMirror1dCount rank=2
+P1D REBUILD_PLAN=[
+  {
+    computation_id: "entity:ZParent1d",
+    data_context: "entity:ZParent1d",
+    rebuild_state: true,
+    rebuild_output: true,
+    is_seed: true,
+  },
+  {
+    computation_id: "entity:AChildMirror1d",
+    data_context: "entity:AChildMirror1d",
+    rebuild_state: true,
+    rebuild_output: true,
+    is_seed: false,
+  },
+  {
+    computation_id: "global:aMirror1dCount",
+    data_context: "global:aMirror1dCount",
+    rebuild_state: true,
+    rebuild_output: true,
+    is_seed: false,
+  },
+]
+P1C NODE Bucket1c.childCount target=property:Bucket1c.childCount rank=3
+P1C NODE entity:AChildMirror1c target=entity:AChildMirror1c rank=4
+P1C NODE entity:Root1c target=entity:Root1c rank=0
+P1C NODE entity:Mid1c target=entity:Mid1c rank=1
+P1C NODE ZParent1c._isDeleted_ target=property:ZParent1c._isDeleted_ rank=2
+P1C NODE global:aChildCount1c target=global:aChildCount1c rank=5
+P1C NODE global:aActiveChildCount1c target=global:aActiveChildCount1c rank=6
+[fluxionlab/axiom] test migration/verifier_c7_probes_test.mbt:981 ("verifier_c7_probe1b_entity_reliance_view_and_transitive_rank") failed: src/migration/verifier_c7_probes_test.mbt:498:3-501:4@fluxionlab/axiom FAILED: `Some(Int(2)) != Some(Int(1))`
+diff:
+Some(Int(-2 +1))
+[fluxionlab/axiom] test migration/verifier_c7_probes_test.mbt:991 ("verifier_c7_probe2_sm_state_only_downstream_consistency") failed: src/migration/verifier_c7_probes_test.mbt:657:3-660:4@fluxionlab/axiom FAILED: `Some(Int(0)) != Some(Int(1))`
+diff:
+Some(Int(-0 +1))
+[fluxionlab/axiom] test migration/verifier_c7_probes_test.mbt:1001 ("verifier_c7_probe3_sm_relation_and_cost_boundary") ok
+[fluxionlab/axiom] test migration/verifier_c7_probes_test.mbt:1011 ("verifier_c7_probe4_inline_fk_relation_transform_shrinkage") ok
+[fluxionlab/axiom] test migration/verifier_c7_probes_test.mbt:971 ("verifier_c7_probe1a_is_deleted_reliance_cascade_ordering") ok
+[fluxionlab/axiom] test migration/verifier_c7_ext_probes_test.mbt:580 ("verifier_c7_probe1d_transitive_rank_after_reliance_boost") failed: src/migration/verifier_c7_ext_probes_test.mbt:429:3-432:4@fluxionlab/axiom FAILED: `Some(Int(2)) != Some(Int(1))`
+diff:
+Some(Int(-2 +1))
+[fluxionlab/axiom] test migration/verifier_c7_ext_probes_test.mbt:590 ("verifier_c7_probe5_event_based_is_deleted_applicability") ok
+[fluxionlab/axiom] test migration/verifier_c7_ext_probes_test.mbt:570 ("verifier_c7_probe1c_is_deleted_rank1_reliance_cascade") ok
+[fluxionlab/axiom] test migration/manifest_contract_test.mbt:430 ("[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-computation mutation sensitivity, and SQLite+PG manifest persistence") ok
+[fluxionlab/axiom] test migration/setup_acceptance_contract_test.mbt:1023 ("[Q07-C1-A1] setup acceptance, declared read compatibility, accept_model_hashes validation, and logical+catalog SchemaSupersetError on SQLite & PG") ok
+[fluxionlab/axiom] test migration/state_machine_and_audit_contract_test.mbt:2687 ("[Q07-C2-E3] StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality guard on SQLite and real PostgreSQL") ok
+[fluxionlab/axiom] test migration/state_machine_and_audit_contract_test.mbt:2698 ("[Q07-C2-E4] cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional audit on SQLite and real PostgreSQL") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3542 ("[Q07-C1-D2] specialized diff and approval contracts (computation-takeover, empty-fact-record-removal, scoped-sequence seed/no-seed, state-graph-mapping, custom PropertyType) on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test migration/diff_contract_test.mbt:3527 ("[Q07-C1-D1] two-phase generate_migration_diff, validate_approved_diff, compatibility, constraint fingerprint drift, and blocking errors on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:1404 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") ok
+[fluxionlab/axiom] test migration/execution_contract_test.mbt:3821 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") ok
+Total tests: 16, passed: 13, failed: 3.
+FINAL_PROBES_JS_EXIT=2

@@ -4,104 +4,125 @@
 
 ## 未闭合缺陷
 
-当前里程碑 `M-02`（状态：`开放`；`Step 2.1` Cycle 6 复验结论：**`接受`**，已推进至 `M-02 Step 2.2`）共有 **`0` 项未闭合阻塞实现缺陷**。以下保留当前里程碑 `M-02` 全部已闭合缺陷卡片供历史追踪：
+当前里程碑 `M-02`（状态：`开放`；`Step 2.2` Cycle 7 复验结论：**`不接受`**，保持 `next-step: M-02 Step 2.2` 续用同一工作者一次闭合）共有 **`2` 项未闭合阻塞实现缺陷**（均在最后代码提交 `7ce4a5f350d9087f2702945652610ed7ad9174f0` 的干净克隆上于 SQLite 与真实 PostgreSQL、以及 `--target native` 与 `--target js` 双后端 100% 复现）：
+
+### `DEF-C7-01`（**阻塞 · 未闭合** · `多副本漂移` · `src/migration/recompute_executor.mbt`）
+- **现象**：当 `Entity` 派生计算（`Transform`）缩容或 `_isDeleted_` 删除父记录并通过 `is_target_reliance` 级联删除子实体（`Child`）时，若下游计算通过视图（`FilteredEntity` / `MergedEntity` / `FilteredRelation` / `MergedRelation`，如 `ActiveChildEnt = FilteredEntity(ChildEnt)` → `Count(ActiveChildEnt)`）消费被级联删除的子实体，或位于被提升秩的下游计算之后（如 `ZParent1d`（rank 3）→ reliance `Child1d` → `AChildMirror1d`（原 rank 0，提升至 4）→ `aMirror1dCount`（原 rank 2）），这些下游计算仍先于父级联删除或先于上游派生重算执行，导致迁移后聚合/派生数据永久陈旧（`2 != 1`）、与全新建库真值失配，且若该路径上存在后续破坏性删除（如 `Transform` 收缩）会同步漏入模拟与执行期审计。
+- **证据**：
+  - 独立对抗探针 `verifier_c7_probe1b_entity_reliance_view_and_transitive_rank`（`ActiveChildEnt` 过滤视图上 `aActiveChildEntCount` 迁移后实测 `Some(Int(2)) != Some(Int(1))`）与 `verifier_c7_probe1d_transitive_rank_after_reliance_boost`（`aMirror1dCount` 在 `ZParent1d` rank 3、`AChildMirror1d` 0→4、`aMirror1dCount` 滞留 rank 2 时实测 `Some(Int(2)) != Some(Int(1))`）在 `native` 与 `js` 双后端及 SQLite + 真实 PG 均稳定失败，见 [verifier_adversarial_probes.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-7/verifier_adversarial_probes.log)；
+  - 代码定位：[recompute_executor.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/recompute_executor.mbt#L1519-L1578) 另行手写了一份不完整的秩提升循环（与 [diff.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/diff.mbt#L3490-L3538) 依赖传播副本漂移）：(1) `desc` 仅收集 `"record:" + rel.target` / `"record:" + rel.name`，遗漏基于 `rel.target`/`rel.name` 的 `Filtered*`/`Merged*` 视图后代；(2) 仅处理 `ca.target_kind == "entity"`，未涵盖 `_isDeleted_` 属性计算；(3) 提升 `item_b` 秩后未沿常规计算依赖边（`ComputationSourceMap` / `extract_computation_dep_records`）向 `item_b` 的下游传递提升，导致 `item_b` 的下游反超 `item_b` 先执行。
+- **能否在任务基线上复现**：否（`src/migration/` 为本任务新建包）。
+- **逃逸证明**：在 `7ce4a5f` 干净克隆上运行工作者声称通过的 `check_q07_contracts.mjs . --contract 2 --pkg src/migration` 与 `[Q07-C2-E4]` 均通过（`8/8`），因 `[Q07-C2-E4]` 未构造“依赖级联子表经 `Filtered*`/`Merged*` 视图消费”以及“声明序导致下游原秩低于提升后秩”的拓扑，故无相关用例拦截。
+- **逃逸类别与补救**：**B（用例不足）**。须在 `src/migration/` 补齐覆盖“父删除 → `is_target_reliance` → `Filtered*`/`Merged*` 视图 → 聚合/派生”及“多级级联后下游传递拓扑保序（含声明序反转场景与 `_isDeleted_` 级联源）”的双库双后端回归用例并纳入 `[Q07-C2-E4]`。
+- **同类普查**：普查 `src/migration/recompute_executor.mbt`、`src/migration/diff.mbt` 与 `src/migration/destructive_audit.mbt` 的全部拓扑传播与排序点：`diff.mbt:3490-3538` 已覆盖 reliance + `view_edges` + `_isDeleted_` + 迭代不动点传播，唯独 `recompute_executor.mbt:1519-1578` 存在独立裁剪副本导致三类边漏传；需一次性保证全图拓扑排序覆盖全部 reliance 源（含 `Entity` 与 `_isDeleted_`）、多级视图后代（`Filtered*`/`Merged*`）与任意深度传递下游依赖。
+- **阻塞判断与依据**：**阻塞（范围内）**。违反 `REQ-05`、`REQ-06`、`D-06`、`D-07` 与 `M-02 Step 2.2`“迁移后存量记录、过滤视图与下游聚合与全新建库真值逐字段一致”及级联破坏性范围完整性不变量，由本步新增代码引入。
+
+### `DEF-C7-02`（**阻塞 · 未闭合** · `状态模型缺维度` · `src/migration/diff.mbt`）
+- **现象**：当 `StateMachine`（如 `Task.status`）状态图变更并批准为 `ComputationDecisionKind::StateOnly` + `StateGraphMapping`（如 `approved -> None` 重置为初始态 `pending`）时，执行层 [state_machine_migration.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/state_machine_migration.mbt#L142-L167) 正确重写了持久化状态 `__axiom_sm__` 与属性列 `Task.status = "pending"`，但规划层把 `StateOnly` 视为“绝不改变可观测输出”而未将重映射产出的属性/全局键标脏，导致未直接变更的下游视图与数据计算（如 `PendingTask = FilteredEntity(Task, status == "pending")` → `Global.pendingCount = Count(PendingTask)`，以及可能依赖该属性的下游 `Transform` 或 `_isDeleted_`）未进入 `rebuild_plan`；迁移后 `Task.status == "pending"` 但 `pendingCount` 仍停留旧值 `0`（预期 `1`），且后续一次正常状态转移 `pending -> archived` 会触发增量扣减将 `pendingCount` 进一步破坏为 `-1`。
+- **证据**：
+  - 独立对抗探针 `verifier_c7_probe2_sm_state_only_downstream_consistency` 在 `native` 与 `js` 双后端及 SQLite + 真实 PG 均稳定失败：`t1.status` 已为 `"pending"`，但 `c2.storage.get_global_value(driver, "pendingCount")` 实测 `Some(Int(0)) != Some(Int(1))`，见 [verifier_adversarial_probes.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-7/verifier_adversarial_probes.log)；
+  - 代码定位：[diff.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/diff.mbt#L3476-L3486) 与 [diff_validation.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/diff_validation.mbt#L38-L142) 在 `seed_state_only` 分支一刀切跳过 `mark_comp_output_dirty(c)`，未区分“无状态图重映射的纯 `StateOnly`”与“携带 `StateGraphMapping` 且对齐改写属性/全局列的 `StateOnly`”（后者虽不重跑 `StateMachine` 自身 `EventRebuildHandler`，但其重映射列变更必须传播给全部下游 `Filtered*`/`Merged*` 视图、聚合、`Transform` 与 `_isDeleted_` 计算，并同步参与破坏性范围模拟与执行期审计）。
+- **能否在任务基线上复现**：否（`src/migration/` 为本任务新建包）。
+- **逃逸证明**：在 `7ce4a5f` 干净克隆上运行 `[Q07-C2-E3]` 与 `check_q07_contracts.mjs . --contract 2 --pkg src/migration` 均通过（`8/8`），因 `[Q07-C2-E3]` 的 `StateOnly + StateGraphMapping` 用例未挂载任何依赖该 `StateMachine` 属性/全局字典的下游 `FilteredEntity`/`Count`/`Transform`/`_isDeleted_` 计算，故无相关用例拦截。
+- **逃逸类别与补救**：**B（用例不足）**。须在 `[Q07-C2-E3]` 补充 `StateOnly + StateGraphMapping` 触发下游 `FilteredEntity` → `Count`（含迁移后再次转移不产生负计数）以及 `Global` `StateMachine` 与破坏性下游（如依赖状态值的 `Transform`/`_isDeleted_`）的完整双库双后端对账用例，同时保持无映射 `StateOnly` 不多余重算下游的边界。
+- **同类普查**：普查 `diff.mbt`、`diff_validation.mbt` 与 `state_machine_migration.mbt` 中 `StateMachine` 四类作用域（`Property`（实体/关系）、`Global`、`Entity`、`Relation`）在 `StateOnly + StateGraphMapping` 下的值改写与传播路径：`Property` 与 `Global` 作用域均会在 `apply_state_graph_mapping_in_tx` 改写输出列/字典值，需在 `build_provisional_rebuild_plan` 与 `build_approved_rebuild_plan`（及 `build_affected_rebuild_plan_from_seeds`）统一传播给下游视图与数据计算，并确保 `StateMachine` 在 `sorted_plan` 中严格先于受影响下游执行。
+- **阻塞判断与依据**：**阻塞（范围内）**。违反 `REQ-05`、`D-06` 与 `M-02 Step 2.2`“迁移后状态对齐、过滤视图与下游聚合与全新建库真值一致及后续事件正常流转”不变量，由本步新增代码引入。
+
+---
+
+以下保留当前里程碑 `M-02` 已闭合缺陷卡片供历史追踪：
 
 ### `DEF-C5-01`（**已闭合 · Cycle 6** · `手工注册表遗漏` · `src/migration/ddl_executor.mbt`）
-- **原现象**：在 SQLite 上移除已通过 `EmptyFactRecordRemoval` 审批的空事实表且该表声明了 `NonNullConstraint` 时，误抛 `MigrationError::DialectCapability`。
-- **闭合验证**：提交 `36549b0` 新增 `collect_approved_dropped_tables` 并在 `assert_dialect_capabilities_for_schema_plan` / `apply_pre_recompute_constraint_cleanup_in_tx` 排除已审批待 `DROP TABLE` 的移除 `Check` 约束；Cycle 6 干净克隆 `[Q07-C2-E1]` 与独立探针 `verifier_c6_probe1_empty_drop_and_retained_non_null` 在 SQLite 与真实 PG 的 `native`/`js` 双后端均通过（同时确认保留表删/改 `NonNullConstraint` 在 SQLite 仍严格抛 `DialectCapability`），见 [verifier_clean_clone.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-6/verifier_clean_clone.log) 与 [verifier_adversarial_probes.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-6/verifier_adversarial_probes.log)。
+- **原现象**：SQLite 移除已通过 `EmptyFactRecordRemoval` 审批的带 `NonNullConstraint` 空事实表时误抛 `DialectCapability`。
+- **闭合验证**：已于 Cycle 6 在提交 `36549b0` 干净克隆复验闭合。
 
 ### `DEF-C5-02`（**已闭合 · Cycle 6** · `多副本漂移` · `src/migration/ddl_executor.mbt`）
-- **原现象**：已有实体新增或变更 `Entity.identity` 且同迁移内重算向该实体插入记录时，`ON CONFLICT` 因 `EntityIdentity` 唯一索引推迟至重算后创建而报错。
-- **闭合验证**：提交 `36549b0` 新增 `ensure_entity_identity_index_for_entity_in_tx` / `ensure_entity_identity_indexes_in_tx`，并在 `run_migration_recomputations_in_tx` 对 `Entity` 接管及 `Entity.identity` 变更的同步 `Entity` 重算先删旧行/旧跟踪状态再建索引后运行 `compute_full`；Cycle 6 干净克隆 `[Q07-C2-E1]` 与独立探针 `verifier_c6_probe2_entity_identity_narrowing_and_takeover`（含 `["code", "scope"] -> ["code"]` 窄化、旧重复行接管、下游 `Count` 与增量写入）在 SQLite 与真实 PG 的 `native`/`js` 均通过。
+- **原现象**：已有实体新增/变更 `Entity.identity` 且同迁移内重算向该实体插入记录时，`ON CONFLICT` 因唯一索引滞后报错。
+- **闭合验证**：已于 Cycle 6 在提交 `36549b0` 干净克隆复验闭合。
 
 ### `DEF-C5-03`（**已闭合 · Cycle 6** · `上游契约不符` · `src/migration/recompute_executor.mbt`）
-- **原现象**：`clear_computation_internal_cache_in_tx` 使用未转义的 SQL `LIKE`，含 `_` 的 `handle_id` 误删无关计算在 `_RealDictionary_` 中的内部增量缓存。
-- **闭合验证**：提交 `36549b0` 新增 `escape_sql_like_literal` 并改用 `LIKE $1 ESCAPE '\'`（全包普查确认为唯一动态 `LIKE` 点）；Cycle 6 干净克隆 `[Q07-C2-E2]` 与独立探针 `verifier_c6_probe3_like_wildcards_percent_and_underscore` 在 SQLite 与真实 PG 的 `native`/`js` 均验证 `Bucket.avgX1` 缓存毫发无损且后续增量精准收敛。
+- **原现象**：`clear_computation_internal_cache_in_tx` 使用未转义 SQL `LIKE` 误删无关计算内部缓存。
+- **闭合验证**：已于 Cycle 6 在提交 `36549b0` 干净克隆复验闭合。
 
 ### `DEF-C5-04`（**已闭合 · Cycle 6** · `生命周期未闭合` · `src/migration`）
-- **原现象**：v1 → v2 新增异步计算未创建 `_AsyncTask_*` 表及索引，且异步切同步/改名/移除未作废旧任务表中的未投递任务。
-- **闭合验证**：提交 `36549b0` 在 `apply_pre_recompute_ddl_with_exec` 幂等创建目标全部 `_AsyncTask_*` 表及索引（与 `src/async_computations/ddl.mbt` 逐字一致），并在 `run_migration_recomputations_in_tx` 入口（早于空 `rebuild_plan` 返回）新增 `invalidate_retired_async_task_tables_in_tx`；Cycle 6 干净克隆 `[Q07-C2-E2]` 与独立探针 `verifier_c6_probe4_global_async_added_and_empty_plan_removal`（覆盖新增 `Global` 异步计算建表入队与空 `rebuild_plan` 移除时同时作废 `pending` + `success` 任务）在 SQLite 与真实 PG 的 `native`/`js` 均通过。
+- **原现象**：新增异步计算未创建任务表，异步切同步/改名/移除未作废旧任务表未投递任务。
+- **闭合验证**：已于 Cycle 6 在提交 `36549b0` 干净克隆复验闭合。
 
 ## 根因与范围
 
-### Cycle 6 干净克隆复验结果（`36549b00c1ce5d2bffaf8990c914ba69a60ca7c2`）
-- **基础门禁与契约复验**（[verifier_clean_clone.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-6/verifier_clean_clone.log)）：
+### Cycle 7 干净克隆复验结果（`7ce4a5f350d9087f2702945652610ed7ad9174f0`）
+- **基础门禁与表层契约复验**（[verifier_clean_clone.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-7/verifier_clean_clone.log)）：
   - `moon fmt --check ./src`、`moon info ./src` + `moon info --target js ./src`（零分歧）、`moon check --deny-warn --target native ./src` 与 `--target js ./src` 全部退出码 `0`；
   - `node docs/axiom-schema-migration/reference/check_q07_gates.mjs .` 退出码 `0`：`12/12` 通过、`0` 失败、`0` 未知、`writeBoundary.violations = []`、`runtimeMbtiCompat.removedCount = 0`（`+25/-0`）、`orphanDbsForWorktree = []`、`totalAxiomTestDbs = 0`；
-  - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 1 --pkg src/migration` 退出码 `0`（`M-01` `4/4` 双后端零退化）；
-  - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 2 --pkg src/migration` 中 `Q07-C2-E1` 与 `Q07-C2-E2` 在 `native`（`2131.39 ms`）与 `js`（`1498.06 ms`）双后端及 SQLite + 真实 PG 全部通过、`unknownCount = 0`（实测 `q07ContractCellsPassing = 6`，已追加至 `progress`）；
-  - `src/runtime` `native 15/15`、`js 15/15` 零回归；工作者 5 组双后端坏真值自查证据（[bad_truth_def_c5_self_check.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-6/bad_truth_def_c5_self_check.log)）核验有效（`5/5` 变体双后端均以 `exit=2` 击杀）。
-- **独立对抗性复查**（[verifier_adversarial_probes.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-6/verifier_adversarial_probes.log)）：
-  - 5 组独立对抗探针（`verifier_c6_probe1`..`probe5`）在 SQLite 与真实 PostgreSQL 的 `native` 与 `js` 双后端全部通过（`11/11`），涵盖：空表含 `NonNull`+`Unique`+`PartialUnique` 销毁与保留表 `NonNull` 变更并存拒绝、`Entity.identity` 窄化与重复旧行接管、`LIKE` 通配符隔离、新增 `Global` 异步计算建表入队 + 空 `rebuild_plan` 移除作废 `pending`/`success`、`NamedGenerator` 回填触发 `FilteredEntity` -> `Count` 链路。
-  - 无新增实现缺陷或验证缺口，无同「机制·模块」复现。
+  - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 1 --pkg src/migration` 退出码 `0`（`M-01` `4/4` 零退化；核实 `diff_contract_test.mbt` 两处测试数据调整系对齐真实级联模拟，未削弱 `M-01` 语义断言）；
+  - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 2 --pkg src/migration` 中 `Q07-C2-E1`、`Q07-C2-E2`、`Q07-C2-E3`、`Q07-C2-E4` 在 `native`（`3210.24 ms`）与 `js`（`1775.91 ms`）双后端及 SQLite + 真实 PG 均通过、`unknownCount = 0`（实测 `q07ContractCellsPassing = 8`，已追加至 `progress`）；
+  - `src/runtime` `native 15/15`、`js 15/15` 零回归；工作者 4 组双后端坏真值自查证据（[bad_truth_c7_self_check.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-7/bad_truth_c7_self_check.log)）真实有效（`4/4` 均在双后端以 `exit=2` 击杀）。
+- **工作者偏离核对**：工作者在 `retro.md` 记录将 `apply_pre_recompute_ddl_in_tx` 纳入主 `SERIALIZABLE` 事务内执行以保证 `InvalidPersistedState` / `DestructiveComputedOutput` 中止时原子回滚 DDL 与数据（SQLite 与 PG 均在 `R-01` 实测支持事务性 DDL），经核对完全满足 `D-07`/`D-08` 原子回滚与幂等续跑目的。
+- **独立对抗性审查与逃逸/复现判定**（[verifier_adversarial_probes.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-7/verifier_adversarial_probes.log)）：
+  - 8 组独立对抗探针在 SQLite 与真实 PG 的 `native`/`js` 双后端运行：5 组通过（含关系属性 `StateMachine` 重映射与 `P5` 成本边界、`Unchanged + StateGraphMapping` `dryRun` 拒斥、`InlineForeignKey` 关系 `Transform` 收缩模拟与审计、事件驱动 `_isDeleted_` 分析回退 → 空估算拒绝 → 精确 ID 放行 → `StateOnly` 边界、以及 `_isDeleted_` 基础级联）；**3 组稳定失败**（`probe1b`、`probe1d` 归并为 `DEF-C7-01`，`probe2` 归并为 `DEF-C7-02`）；
+  - **逃逸类别**：2 项均为 **B（用例不足）**，无契约定义缺陷（无未知标签、无掩盖树中成员的判定器漏判）；
+  - **复现判断**：当前里程碑 `M-02` 已有卡片的「机制·模块」分别为 `手工注册表遗漏 · ddl_executor.mbt`、`多副本漂移 · ddl_executor.mbt`、`上游契约不符 · recompute_executor.mbt`、`生命周期未闭合 · src/migration`，本圈 2 项卡片为 `多副本漂移 · recompute_executor.mbt` 与 `状态模型缺维度 · diff.mbt`，**零同「机制·模块」复现**，无需触发结构性复评；
+  - **阻塞判断**：2 项缺陷均在 `M-02 Step 2.2` 核心不变量与本步改动代码内，判为阻塞，结论 **`不接受`**，保持 `M-02` 为 `开放` 与 `next-step: M-02 Step 2.2`。
 
 ## 下一步要达成的结果
 
-- **当前步**：`M-02 Step 2.2`（执行 `Q07-C2-E3` 与 `Q07-C2-E4`；`M-02` 保持 **`开放`**，待 `Step 2.3` 完成 `Q07-C2-K1` 达成 `9/9` 后再标 `待审`）
+- **当前步**：`M-02 Step 2.2`（续用同一工作者一次闭合 `DEF-C7-01` 与 `DEF-C7-02`；`M-02` 保持 **`开放`**，待接受后再推进 `Step 2.3`）
 - **要成立的不变量与输入范围**：
-  1. **`StateMachine` 状态图迁移映射与持久化合法性守卫（`Q07-C2-E3`，对应 `REQ-05`、`D-06`）**：
-     - 对变更状态图的 `StateMachine`（含 `Property` 与 `Global` 作用域、含带与不带 `compute_value`），在重算前对批准的 `StateGraphMapping` 执行持久化状态重映射：更新 `_RealDictionary_` 中 `__axiom_sm__:<handle_id>:<host|__global__>` 键（映射目标为 `Some(target_state)` 时改写为目标状态名，为 `None` 时重置为新状态图初始态 `initial_state`），并同步对齐无 `compute_value` 的属性列（带 `compute_value` 时按新状态计算并落库对齐）；
-     - 若批准了 `EventRebuildHandler`，按规范流程集成执行事件重建处理器并与映射顺序自洽；
-     - 在所有受影响的 `StateMachine`（覆盖 `rebuild_output = true`、`rebuild_state` 以及 **`state-only`（`rebuild_output = false`）**，严禁因 `!rebuild_output` 跳过）上强制执行持久化状态名合法性扫描：若任意宿主或全局键残留不在新状态图合法状态集合中的状态名，立即抛出 `MigrationError::InvalidPersistedState`（携带结构化 `data_context`、`host_id`、`persisted_state`、`allowed_states`）并整笔事务回滚；
-     - 迁移后向 `StateMachine` 派发后续事件转移必须从迁移后的持久化状态正常流转，并与全新建库行为一致。
-  2. **级联感知的破坏性删除范围模拟与执行期双向审计（`Q07-C2-E4`，对应 `REQ-06`、`D-07`）**：
-     - 实现 `simulate_cascade_deletion_scope`：在隔离的 `SERIALIZABLE` 事务内执行预重算 DDL（`apply_pre_recompute_ddl_in_tx`）+ 约束清理 + 回填 + 过滤差分 + 模拟模式 `MigrationScheduler(Simulate)`，精确采集重算触发的全部级联删除目标记录 ID 集合（覆盖 `Transform` 收缩、`Transform` 值变更引发下游级联、`_isDeleted_` 已有宿主实体与关系硬删除及依赖级联、以及实体/关系 `computation-takeover` 丢弃旧数据），结束后以哨兵错误强制 `ROLLBACK`，确保数据库零残留且不触发任何外部副作用回调；
-     - `generate_migration_diff` 接入精确模拟结果产出 `DestructiveScope` 决策要求，严格遵守**审批必要性不变量**：仅 `v1` 清单中已存在的记录类型允许产生 `DestructiveScope` 要求/决策；同一迁移内新建宿主上的 `_isDeleted_` 计算以及 `state-only` 项零存量删除，严禁产生多余的 `DestructiveScope` 要求；
-     - 在真实 `MigrationEngine::migrate` 重算事务提交前（`MigrationScheduler(Enforce)`），收集全部实际执行的计算输出删除记录 ID，执行双向精确审计对账（`assert_destructive_scope_allowed` / `assert_executed_deletions_approved`）：任意未批准删除（`unexpected_ids`）或与批准集不符的缺漏偏差（`missing_ids`）立即抛出 `MigrationError::DestructiveComputedOutput` 并整笔事务回滚（存量数据、约束与 `_MigrationManifest_` 均零变更）；
-     - 批准精确匹配时迁移原子提交，迁移后存量记录、过滤视图与下游聚合与全新建库真值逐字段一致。
-  3. **双库双后端契约验证、坏真值自查与边界守则**：
-     - 在 `src/migration/` 建成完整黑盒契约测试 `[Q07-C2-E3]` 与 `[Q07-C2-E4]`（不得引入任何未在 `check_q07_contracts.mjs` 注册的 `[Q07-*]` 标签），均同时覆盖 SQLite 与真实 PostgreSQL（`127.0.0.1:55439`，严格使用 `@driver.with_isolated_pg_db` 并零孤儿库）且在 `--target native` 与 `--target js` 双后端全通；
-     - 交付前针对 `Q07-C2-E3` 与 `Q07-C2-E4` 核心不变量至少执行 3 组双后端坏真值自查（如跳过 `state-only` 合法性守卫、跳过模拟事务回滚或放行未批准删除 ID）并留证于 `docs/axiom-schema-migration/evidence/cycle-7/`；
-     - 严守写目录边界（仅允许改动 `src/migration/**` 与 `docs/axiom-schema-migration/**`；零越界修改其他子包及 `src/runtime/pkg.generated.mbti` 零行删除）。
+  1. **闭合 `DEF-C7-01`（全图级联拓扑保序不变量）**：
+     - 凡重算计划中可能删除父记录的计算（包括 `Entity` 派生计算、`Entity` 接管与 `_isDeleted_` 硬删除属性计算），若沿单跳或多跳 `is_target_reliance` 边级联删除子实体/关系，则所有直接或间接依赖这些子实体/关系、以及依赖其之上任意层级 `FilteredEntity` / `MergedEntity` / `FilteredRelation` / `MergedRelation` 视图的下游计算，**以及这些下游计算之后任意深度的传递消费者**，无论实体/字典在 `Schema` 中的声明顺序如何、也无论原 `ComputationSourceMap::topo_rank` 大小如何，在模拟（`simulate_cascade_deletion_scope`）与真实迁移（`run_migration_recomputations_in_tx`）中都必须严格排在父删除计算与全部上游计算之后执行；
+     - 在 `[Q07-C2-E4]` 中补齐 SQLite 与真实 PostgreSQL 双后端回归用例，覆盖：(a) `Entity` 派生缩容 → `is_target_reliance` → `Child` → `FilteredEntity(ActiveChild)` → `Count(ActiveChild)`；(b) 声明序反转导致下游原秩小于提升后秩的链式传递拓扑（`Root → Parent(rank 3) → reliance Child → Mirror(原 rank 0) → Count(Mirror)(原 rank 2)`），验证 `simulate_cascade_deletion_scope` 精确采集全部级联删除 ID 且迁移后全部派生实体与计数与全新建库逐字段等价。
+  2. **闭合 `DEF-C7-02`（`StateOnly + StateGraphMapping` 下游一致性不变量）**：
+     - 当 `StateMachine`（覆盖 `Property`（实体/关系）与 `Global` 作用域）携带批准的 `StateGraphMapping` 且批准决策为 `StateOnly` 时：保持 `StateMachine` 自身 `rebuild_output = false`（不要求也不调用 `EventRebuildHandler`），但因其状态重映射会同步改写属性列/全局字典值，规划阶段（`generate_migration_diff`、`validate_approved_diff`、`build_approved_rebuild_plan`）必须将该输出键标脏并传播给全部下游 `Filtered*`/`Merged*` 视图、数据计算（聚合/`Transform`/`_isDeleted_` 等）及破坏性范围模拟/审计；执行阶段必须保证 `StateMachine` 映射严格先于受影响下游执行；
+     - 无 `StateGraphMapping` 的纯 `StateOnly` 仍保持不触发多余下游重算与零输出改写；
+     - 在 `[Q07-C2-E3]` 中补齐 SQLite 与真实 PostgreSQL 双后端回归用例，覆盖：(a) `Task.status` `StateMachine` 以 `StateOnly + StateGraphMapping(approved -> None = pending)` 重映射时，未变更的下游 `FilteredEntity(PendingTask)` → `Count(PendingTask)` 立即收敛为 `1`，且迁移后再次事件转移 `pending -> archived` 精准收敛为 `0`（绝不出现陈旧 `0` 或扣减成 `-1`）；(b) `StateOnly + StateGraphMapping` 触发依赖该状态值的下游 `Transform` / `_isDeleted_` 时，级联模拟与双向审计准确纳入并收敛至与全新建库一致。
+  3. **坏真值自查与边界守则**：
+     - 交付前至少针对 `DEF-C7-01` 与 `DEF-C7-02` 各执行 1 组双后端（`native` + `js`）坏真值自查并留证于 `docs/axiom-schema-migration/evidence/cycle-8/`；
+     - 严守写目录边界（仅允许改动 `src/migration/**` 与 `docs/axiom-schema-migration/**`；零越界修改、`src/runtime/pkg.generated.mbti` 零行删除、PG 零孤儿库）。
 - **判定标准与完成条件**：
+  - `moon fmt --check ./src`、`moon info ./src` + `moon info --target js ./src`（零分歧）、`moon check --deny-warn --target native ./src` 与 `--target js ./src` 退出码 `0`；
   - `node docs/axiom-schema-migration/reference/check_q07_gates.mjs .` 退出码 `0`（`12/12` 通过、`0` 失败、`0` 未知、`runtimeMbtiCompat.removedCount = 0`、`writeBoundary.violations = []`、`orphanDbsForWorktree = []`）；
   - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 1 --pkg src/migration` 退出码 `0`（`4/4` 零退化）；
-  - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 2 --pkg src/migration` 中 `Q07-C2-E1`、`Q07-C2-E2`、`Q07-C2-E3`、`Q07-C2-E4` 在 `native` 与 `js` 双后端及 SQLite + 真实 PG 全部通过、`unknownCount = 0`（`q07ContractCellsPassing: 6 -> 8`）；
-  - `moon fmt --check ./src`、`moon info ./src` + `moon info --target js ./src`（零分歧）、`moon check --deny-warn --target native ./src` 与 `--target js ./src` 退出码 `0`；
-  - 推送代码检查点提交至 `origin axiom-schema-migration`（保持 `M-02` 为 `开放`），填写「工作者提案」并追加 `retro.md`。
-- **下一圈可二元判定的预期（`cycle 7`）**：
-  1. 在新代码检查点的干净克隆上，`check_q07_gates.mjs .` 退出码 `0`（`12/12`、`0` 越界、`0` 孤儿库）且 `check_q07_contracts.mjs . --contract 1 --pkg src/migration` 保持 `4/4` 退出码 `0`；
-  2. `check_q07_contracts.mjs . --contract 2 --pkg src/migration` 中 `Q07-C2-E1`、`Q07-C2-E2`、`Q07-C2-E3`、`Q07-C2-E4` 在 `native` 与 `js` 双后端及 SQLite + 真实 PG 全部通过、`unknownCount = 0`（`q07ContractCellsPassing: 6 -> 8`）；
-  3. 独立对抗性审查覆盖 `StateMachine` `state-only` 非法残留状态拦截、`None -> initial_state` 重映射对齐、模拟回滚零副作用/零 DDL 残留、`_isDeleted_` 新建宿主零审批与已有宿主级联删除双向审计拦截，无阻塞实现缺陷，可接受推进至 `M-02 Step 2.3`。
-- **预计投入**：工作者活动墙钟 `22–30 分钟`；独立验收者活动墙钟 `8–12 分钟`。
+  - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 2 --pkg src/migration` 中 `Q07-C2-E1`、`Q07-C2-E2`、`Q07-C2-E3`、`Q07-C2-E4` 在 `native` 与 `js` 双后端及 SQLite + 真实 PG 全部通过、`unknownCount = 0`；
+  - `src/runtime` `native 15/15`、`js 15/15` 零回归；
+  - 推送新代码检查点提交至 `origin axiom-schema-migration`（保持 `M-02` 为 `开放`），填写「工作者提案」并追加 `retro.md`。
+- **下一圈可二元判定的预期（`cycle 8` / `M-02 Step 2.2` 缺陷修复）**：
+  1. 在新代码检查点的干净克隆上，`DEF-C7-01`（级联子表经 `Filtered*`/`Merged*` 视图消费与声明序反转传递保序）与 `DEF-C7-02`（`StateOnly + StateGraphMapping` 下游视图/聚合/破坏性计算同步重算与后续转移无负漂移）对应双库双后端回归断言与独立探针全部通过；
+  2. `check_q07_gates.mjs .` 退出码 `0`（`12/12`、`0` 越界、`0` 孤儿库），`Contract 1` 保持 `4/4` 退出码 `0`，`Contract 2` 中 `Q07-C2-E1..E4` 双后端双库全通、`unknownCount = 0`；
+  3. 独立对抗性复查未发现新阻塞实现缺陷，可接受推进至 `M-02 Step 2.3`。
+- **预计投入**：续用工作者活动墙钟 `10–15 分钟`；独立验收者活动墙钟 `6–10 分钟`。
 
 ## 门禁
 
-- **当前应红（本步新建目标，完成后应全绿）**：
-  - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 2 --pkg src/migration` 中的 `Q07-C2-E3` 与 `Q07-C2-E4`
+- **当前应红（本步待闭合阻塞缺陷对应回归，修复后应全绿）**：
+  - `DEF-C7-01` 对应回归用例（`is_target_reliance` → `Filtered*`/`Merged*` 视图下游与多级传递拓扑秩保序）
+  - `DEF-C7-02` 对应回归用例（`StateOnly + StateGraphMapping` 触发下游视图/聚合/派生重算与迁移后增量转移收敛）
 - **完成本步应绿**：
   - `node docs/axiom-schema-migration/reference/check_q07_gates.mjs .`
   - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 1 --pkg src/migration`
   - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 2 --pkg src/migration`（`Q07-C2-E1`、`Q07-C2-E2`、`Q07-C2-E3`、`Q07-C2-E4` 双后端双库全绿，`unknownCount = 0`）
   - `moon fmt --check ./src`、`moon info ./src` + `moon info --target js ./src`（零分歧）、`moon check --deny-warn --target native ./src`、`moon check --deny-warn --target js ./src`
 - **不得退化**：
-  - 已完成里程碑 `M-01` 全部 4 个单元（`Q07-C1-M1`、`Q07-C1-A1`、`Q07-C1-D1`、`Q07-C1-D2`）、`M-02 Step 2.1` 全部 2 个单元（`Q07-C2-E1`、`Q07-C2-E2` 及 `DEF-C5-01`..`DEF-C5-04` 回归）、`src/runtime` `15/15`、`src/runtime/pkg.generated.mbti` 零行删除。
+  - 已完成里程碑 `M-01` 全部 4 个单元（`Q07-C1-M1`、`Q07-C1-A1`、`Q07-C1-D1`、`Q07-C1-D2`）、`M-02 Step 2.1` 全部 2 个单元（`Q07-C2-E1`、`Q07-C2-E2` 及 `DEF-C5-01`..`DEF-C5-04` 回归）、`M-02 Step 2.2` 已有 `Q07-C2-E3`/`Q07-C2-E4` 全部场景、`src/runtime` `15/15`、`src/runtime/pkg.generated.mbti` 零行删除。
 
 ## 工作者提案
 
-- **本步（`M-02 Step 2.2` / Cycle 7）完成了什么**：
-  1. **`StateMachine` 状态图迁移映射与持久化合法性守卫（`Q07-C2-E3`，`REQ-05`、`D-06`）**：
-     - 新增 [state_machine_migration.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/state_machine_migration.mbt)，实现 `sm_migration_state_key`、`read_persisted_sm_state_in_tx`、`write_persisted_sm_state_in_tx`、`apply_state_graph_mapping_in_tx` 与 `assert_persisted_states_legal_in_tx`；
-     - 在 [recompute_executor.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/recompute_executor.mbt) 的 `run_migration_recomputations_in_tx` 中，将 `StateGraphMapping` 重映射与 `assert_persisted_states_legal_in_tx` 前置于 `if !item.rebuild_output { continue }`，确保覆盖 `Property`（实体与关系宿主）、`Global` 与 `Entity`/`Relation` 作用域、`Some(target)` 与 `None -> initial_state` 重映射、无 `compute_value` 属性/字典列直接对齐与带 `compute_value` 通过 `MigrationHandlers.state_values` 计算对齐、以及对 `rebuild_output = true` / `rebuild_state` / **`state-only`（`rebuild_output = false`）** 全量执行持久化状态合法性守卫（非法残留状态立即抛出 `MigrationError::InvalidPersistedState` 并整笔事务回滚）；
-     - 扩展 `MigrationHandlerContext` 新增 `persisted_state : String?`，使 `EventRebuildHandler` 在事务内直接读取重映射后的持久化状态且顺序严格在映射与合法性守卫之后。
-  2. **级联感知破坏性删除范围模拟与执行期双向审计（`Q07-C2-E4`，`REQ-06`、`D-07`）**：
-     - 新增 [destructive_audit.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/destructive_audit.mbt)，实现 `MigrationDeletionAudit`、`get_destructive_scope_record_name`（统一审批必要性不变量：仅 `rebuild_output == true` 且 `v1` 清单已存在的记录类型进入范围；新建宿主与 `state-only` 一律排除）、`collect_audited_deletions`（含 `InlineForeignKey` 关系解绑识别与同迁移新建临时行过滤）、`simulate_cascade_deletion_scope`（在隔离 `SERIALIZABLE` 事务内执行 `apply_pre_recompute_ddl_in_tx` + 约束清理 + 回填 + 过滤差分 + `Simulate` 模式拓扑重算并以哨兵错误强制 `ROLLBACK`，零 DDL/DML/副作用残留）、`get_destructive_deletion_scope`（分析性回退）、`get_cascade_aware_deletion_scope`、`assert_destructive_scope_allowed` 与 `assert_executed_deletions_approved`；
-     - 在 [diff.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/diff.mbt) 与 [diff_validation.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/diff_validation.mbt) 接入级联模拟范围（含 `is_target_reliance` 级联依赖传播、新计算 `StateOnly` 放行与 `takeover` 精确 ID 守卫、以及 `DryRunPlan.deletion_scope`）；
-     - 在 [recompute_executor.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/recompute_executor.mbt) 修复 `rank_by_ctx` 漏登记属性计算 `h.id()` 拓扑秩的问题并增加实体 `is_target_reliance` 秩提升；
-     - 在 [migrate.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/migrate.mbt) 将 `apply_pre_recompute_ddl_in_tx` 纳入主 `SERIALIZABLE` 事务原子回滚边界，并在提交前以 `MigrationDeletionAudit::new(Enforce)` + `assert_executed_deletions_approved` 完成执行期双向精确审计对账（任何 `unexpected_ids` / `missing_ids` 偏差立即抛出 `MigrationError::DestructiveComputedOutput` 并整笔事务回滚）；
-     - 同步调整 [diff_contract_test.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/diff_contract_test.mbt) 中两处 `M-01` 占位测试的数据设置（为 `PUser` 补建匹配 v2 `role == "owner"` 的 `PUserTeam` 链接，为 `D3Item._isDeleted_` 用 `callback_name` 在 v1 返 `false`、v2 返 `true`），使既有 `M-01` 断言与真实级联模拟语义完全对齐。
-  3. **双库双后端黑盒契约测试与坏真值自查**：
-     - 新增 [state_machine_and_audit_contract_test.mbt](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/src/migration/state_machine_and_audit_contract_test.mbt)（`[Q07-C2-E3]` 与 `[Q07-C2-E4]`），在 SQLite 与真实 PostgreSQL（`127.0.0.1:55439`，`@driver.with_isolated_pg_db`）及 `native`/`js` 双后端上全覆盖上述不变量、TOCTOU 双向（`unexpected_ids` + `missing_ids`）执行期回滚及全新建库孪生对账；
-     - 完成 4 组双后端坏真值自查（[bad_truth_c7_self_check.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-7/bad_truth_c7_self_check.log)）：`BT-C7-1`（`state-only` 跳过合法性守卫）、`BT-C7-2`（映射只写属性列不写 `__axiom_sm__`）、`BT-C7-3`（模拟跳过回滚哨兵泄露 DDL/DML）、`BT-C7-4`（禁用 `assert_executed_deletions_approved` 放行未批准 TOCTOU 删除），`4/4` 在 `native` 与 `js` 均以 `exit=2` 击杀，还原后 `8/8` 全绿。
-- **检查点提交**：代码提交 `7ce4a5f350d9087f2702945652610ed7ad9174f0`（已推送至 `origin axiom-schema-migration`，`M-02` 保持 **`开放`**）。
-- **实际投入**：约 `28 分钟`（命中预计 `22–30 分钟`）。
-- **对照预期的完成情况**：
-  - `moon fmt --check ./src`、`moon info ./src` + `moon info --target js ./src`（零分歧）、`moon check --deny-warn --target native ./src` 与 `--target js ./src` 全部退出码 `0`；
-  - `node docs/axiom-schema-migration/reference/check_q07_gates.mjs .` 退出码 `0`（`12/12` 通过、`0` 失败、`0` 未知、`writeBoundary.violations = []`、`runtimeMbtiCompat.removedCount = 0`、`orphanDbsForWorktree = []`、`totalAxiomTestDbs = 0`，见 [check_q07_gates.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-7/check_q07_gates.log)）；
-  - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 1 --pkg src/migration` 退出码 `0`（`4/4` 零退化，见 [check_q07_contracts_c1.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-7/check_q07_contracts_c1.log)）；
-  - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 2 --pkg src/migration` 中 `Q07-C2-E1`、`Q07-C2-E2`、`Q07-C2-E3`、`Q07-C2-E4` 在 `native`（`3222.71 ms`）与 `js`（`1851.51 ms`）双后端及 SQLite + 真实 PG 全通、`unknownCount = 0`（见 [check_q07_contracts_c2.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-7/check_q07_contracts_c2.log)）；
-  - `src/runtime` `native 15/15`、`js 15/15` 零回归（见 [runtime_tests.log](file:///Users/camus/Work/fluxionlab/axiom-schema-migration/docs/axiom-schema-migration/evidence/cycle-7/runtime_tests.log)）。
-- **进度量的本步值及来源**：`q07-contract-cells-passing = 8`（`6 -> 8`，来源：`check_q07_contracts.mjs . --contract 2 --pkg src/migration`，交由 Cycle 7 独立验收者在干净克隆上复核并追加）。
-- **下一步提案及理由**：建议 Cycle 7 独立验收者在干净克隆上复验通过后接受推进至 **`M-02 Step 2.3`**（实现分阶段 `_MigrationRunState_` / `_MigrationOpLog_` 与全阶段/随机调用点故障注入断点续跑 `Q07-C2-K1`，含跨全新 `Controller` 续跑，达成 `9/9` 后标 `M-02` `待审`）。
-- **复评或换量提案**：无（进度量 `q07-contract-cells-passing` 准确反映 `6 -> 8 -> 9` 的剩余契约进度，无方案证伪或停滞）。
-- **向主 agent 提过的问题及得到的回答**：无。
+- **检查点代码提交**：`c5fb5d1de4253b0d24e038ca3dd76a6e41cfecec`（已推送至 `origin axiom-schema-migration`，工作树零未提交代码改动；`M-02` 保持 **`开放`**，待 Cycle 8 独立验收者复验后推进 `next-step` 至 `M-02 Step 2.3`）
+- **本圈变更摘要（闭合 Cycle 7 阻塞实现缺陷 `DEF-C7-01` 与 `DEF-C7-02`）**：
+  1. **闭合 `DEF-C7-01`（全图 Kahn 拓扑排序与完备输出可达闭包）**：
+     - 在 `src/migration/diff.mbt` 新增 `collect_computation_output_reach`，统一计算任意计算的完整逻辑输出可达闭包（覆盖 `Entity` 派生、`Entity` 接管、`_isDeleted_` 硬删除源、单/多跳 `is_target_reliance` 级联目标与关联关系，以及任意嵌套层级的 `Filtered*`/`Merged*` 视图后代），并在 `build_affected_rebuild_plan_from_seeds` 中同步跨 `view_edges` 传递 `deleting_records`，同时在 `extract_computation_dep_records` 补齐 `attribute_query` / 单段 `PropertyDep` 的 `prop:<record>.<prop>` 依赖键；
+     - 在 `src/migration/recompute_executor.mbt` 新增 `comp_spec_references_property` 与 `sort_rebuild_plan_topologically`，以全图确定性 Kahn 拓扑排序替代原局部 `rank_changed` 秩提升循环，统一融合 `ComputationSourceMap` 直接/传递边、`collect_computation_output_reach × extract_computation_dep_records`、同宿实体属性防假环依赖（含 `StateMachine` → 同表 `Transform`/`_isDeleted_`）与 `(orig_rank, data_context)` 确定性打破平局，确保模拟与真实迁移在任意声明序与原 `topo_rank` 下严格保序；
+     - 在 `src/migration/state_machine_and_audit_contract_test.mbt` 的 `[Q07-C2-E4]` 新增 `run_c2_e4_def_c7_01_regressions`（SQLite + 真实 PG，`native` + `js`），覆盖 (a1) `Entity` `Transform` 收缩 → `is_target_reliance` → `FilteredEntity(ActiveRelChild)` → `Count` 收敛为 `1`，(a2) `_isDeleted_` 硬删除 → `is_target_reliance` → `FilteredEntity(ActiveHdChild)` → `Count` 收敛为 `1`，以及 (b) 声明序反转传递链 `Root1d → Mid1d → ZParent1d(rank 3) → is_target_reliance Child1d → AChildMirror1d(原 rank 0) → aMirror1dCount(原 rank 2)`（校验级联模拟同时捕获 `entity:ZParent1d` 与 `entity:AChildMirror1d` 精确删除 ID、`aMirror1dCount` 收敛为 `1` 且与全新建库等价）。
+  2. **闭合 `DEF-C7-02`（`StateOnly + StateGraphMapping` 下游输出标脏传播与保序）**：
+     - 在 `src/migration/diff.mbt` 的 `build_affected_rebuild_plan_from_seeds` 新增 `seed_state_remap_ids` 参数（并在 `build_provisional_rebuild_plan` 由 `detected.state_graph_changed` 注入，在 `src/migration/diff_validation.mbt` 的 `build_approved_rebuild_plan` 由批准的 `MigrationDecision::StateGraphMapping` 注入）：对携带批准 `StateGraphMapping` 且决策为 `StateOnly` 的 `StateMachine`（`Property` 实体/关系及 `Global`），保持其自身 `rebuild_output = false`（不要求也不调用 `EventRebuildHandler`，并在不动点循环中防自提升），但调用 `mark_comp_output_dirty(c, false)` 将其输出键标脏并传播至全部下游 `Filtered*`/`Merged*` 视图、聚合、`Transform`、`_isDeleted_` 及破坏性范围模拟/审计；无 `StateGraphMapping` 的纯 `StateOnly` 保持不触发任何多余下游重算；配合全图 Kahn 排序确保 `StateMachine` 映射严格先于受影响下游执行；
+     - 在 `src/migration/state_machine_and_audit_contract_test.mbt` 的 `[Q07-C2-E3]` 新增 `run_c2_e3_def_c7_02_regressions`（SQLite + 真实 PG，`native` + `js`），覆盖 (a) `Task.status` `StateOnly + StateGraphMapping(approved -> None = pending)`（无 `EventRebuildHandler`）→ `FilteredEntity(PendingTask)` → `Count(PendingTask)` 立即收敛为 `1`、下游 `Transform(TaskCard)` 精确删除模拟与错 ID 回滚拒绝、迁移后事件转移 `pending -> archived` 收敛为 `0`（不变负）及全新建库等价；(b) `DelJob.status` `StateOnly + StateGraphMapping(legacy_bad -> Some("doomed"))` 触发下游 `DelJob._isDeleted_` → `is_target_reliance` `DelSub` → `Count(DelSub)` 的精确模拟、错 ID 回滚拒绝与收敛；(c) 关系属性 `Membership.role` → `FilteredRelation(LeadMembership)` → `Count` 与 `Global` `appMode` → `RealDictionary(DictionaryDep)`，以及无 `StateGraphMapping` 纯 `StateOnly` 零下游重算负向对照。
+- **验证摘要与证据位置**：
+  - `moon fmt --check ./src`、`moon info ./src` + `moon info --target js ./src`（`native`/`js` 零分歧）、`moon check --deny-warn --target native/js ./src` 与 `./src/migration` 全退出码 `0`：`docs/axiom-schema-migration/evidence/cycle-8/fmt_info_check.log`
+  - `node docs/axiom-schema-migration/reference/check_q07_gates.mjs .` 退出码 `0`（`12/12` 通过、`0` 失败、`0` 未知、`writeBoundary.violations = []`、`runtimeMbtiCompat.removedCount = 0`、`orphanDbsForWorktree = []`、`totalAxiomTestDbs = 0`）：`docs/axiom-schema-migration/evidence/cycle-8/check_q07_gates.log`
+  - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 1 --pkg src/migration` 退出码 `0`（`4/4` 零退化，双后端双库）：`docs/axiom-schema-migration/evidence/cycle-8/check_q07_contracts_c1.log`
+  - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 2 --pkg src/migration`：`Q07-C2-E1`、`Q07-C2-E2`、`Q07-C2-E3`、`Q07-C2-E4` 在 `native`（`8/8`）与 `js`（`8/8`）双后端及 SQLite + 真实 PG 全部通过、`unknownCount = 0`、`q07ContractCellsPassing = 8`（仅 `Step 2.3` 单元 `Q07-C2-K1` 尚未实现）：`docs/axiom-schema-migration/evidence/cycle-8/check_q07_contracts_c2.log`
+  - `src/runtime` `native 15/15`、`js 15/15` 零回归：`docs/axiom-schema-migration/evidence/cycle-8/runtime_tests.log`
+  - 坏真值自查（2 组双后端变异体均精准 `exit=2` 击杀，还原后 `8/8` 双后端全绿）：`docs/axiom-schema-migration/evidence/cycle-8/bad_truth_def_c7_self_check.log`
+    - 变异体 1（`DEF-C7-01`：旁路 `sort_rebuild_plan_topologically` 回退为按 `orig_rank` 排序）：`native exit=2`、`js exit=2`（`[Q07-C2-E4]` 失败）；
+    - 变异体 2（`DEF-C7-02`：关闭 `StateOnly + StateGraphMapping` 的 `mark_comp_output_dirty` 传播）：`native exit=2`、`js exit=2`（`[Q07-C2-E3]` 失败）。
+- **偏离说明**：无。
+- **建议验收更新**：请 Cycle 8 独立验收者在代码提交 `c5fb5d1de4253b0d24e038ca3dd76a6e41cfecec` 的干净克隆上独立复验 `DEF-C7-01`/`DEF-C7-02` 闭合、`Q07-C2-E1..E4`、`Contract 1` `4/4`、`check_q07_gates.mjs` 与 `src/runtime` `15/15`，接受本步并推进 `next-step` 至 `M-02 Step 2.3`（保持 `M-02` 为 `开放`）。

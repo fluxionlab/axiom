@@ -1,0 +1,93 @@
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom-schema-migration",
+  "contractFilter": "2",
+  "pkgArg": "src/migration",
+  "fuzzSeeds": "default(40)",
+  "q07ContractCellsPassing": 8,
+  "q07ContractCellsTotal": 12,
+  "perContract": {
+    "1": {
+      "passed": 4,
+      "failed": 0,
+      "total": 4
+    },
+    "2": {
+      "passed": 4,
+      "failed": 1,
+      "total": 5
+    },
+    "3": {
+      "passed": 0,
+      "failed": 3,
+      "total": 3
+    }
+  },
+  "selectedCount": 5,
+  "passedCount": 4,
+  "failedCount": 1,
+  "unknownCount": 0,
+  "unknownTags": [],
+  "passedCells": [
+    {
+      "id": "Q07-C2-E1",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q07-C2-E2",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q07-C2-E3",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q07-C2-E4",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    }
+  ],
+  "failedCells": [
+    {
+      "id": "Q07-C2-K1",
+      "contract": "2",
+      "reasons": [
+        "MISSING_NATIVE",
+        "MISSING_JS"
+      ],
+      "desc": "Phased _MigrationRunState_ & _MigrationOpLog_ fault-injected kill-resume across every phase boundary (pending/schema-applied/computation-applied/constraints-applied/manifest-written), including cross-instance fresh Controller resume on SQLite & real PG converging identically to clean fresh-install & uninterrupted migration"
+    }
+  ],
+  "nativeRun": {
+    "exitCode": 0,
+    "total": 8,
+    "passed": 8,
+    "failed": 0,
+    "elapsedMs": 3713.03
+  },
+  "jsRun": {
+    "exitCode": 0,
+    "total": 8,
+    "passed": 8,
+    "failed": 0,
+    "elapsedMs": 2011.62
+  },
+  "gatesExit": 0,
+  "gatesSummary": {
+    "passedCount": 12,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "writeBoundaryViolations": [],
+    "runtimeMbtiRemoved": 0,
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0
+  },
+  "unitMsPerCell": 1144.93,
+  "elapsedMs": 5978.16
+}
