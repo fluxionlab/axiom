@@ -145,7 +145,13 @@ fn parse_seq_state_json(
       )
   }
   match obj.get("current") {
-    None | Some(Null) => { current: None, }
+    None =>
+      raise ActivityStateError::CorruptedState(
+        activity~,
+        activity_id~,
+        detail="sequence state missing required 'current' field",
+      )
+    Some(Null) => { current: None, }
     Some(cur_json) =>
       { current: Some(parse_node_state_json(cur_json, activity, activity_id)), }
   }
