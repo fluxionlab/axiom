@@ -1,0 +1,987 @@
+///|
+fn ddl_col_type_for_dialect(
+  col : @storage.ColumnMapping,
+  dialect : @driver.Dialect,
+) -> String {
+  match dialect {
+    @driver.Dialect::Sqlite => col.sqlite_type
+    @driver.Dialect::Postgres => col.postgres_type
+  }
+}
+
+///|
+fn ddl_utf8_byte_length(s : String) -> Int32 {
+  let mut total : Int32 = 0
+  for c in s.to_array() {
+    let cp = c.to_int()
+    if cp <= 0x7f {
+      total = total + 1
+    } else if cp <= 0x7ff {
+      total = total + 2
+    } else if cp <= 0xffff {
+      total = total + 3
+    } else {
+      total = total + 4
+    }
+  }
+  total
+}
+
+///|
+fn ddl_hex_nibble(n : Int32) -> Char {
+  match n {
+    0 => '0'
+    1 => '1'
+    2 => '2'
+    3 => '3'
+    4 => '4'
+    5 => '5'
+    6 => '6'
+    7 => '7'
+    8 => '8'
+    9 => '9'
+    10 => 'a'
+    11 => 'b'
+    12 => 'c'
+    13 => 'd'
+    14 => 'e'
+    _ => 'f'
+  }
+}
+
+///|
+fn ddl_fnv1a64_hex(input : String) -> String {
+  let mut h : UInt64 = 0xcbf29ce484222325UL
+  let prime : UInt64 = 0x100000001b3UL
+  let feed = fn(b : Int32) -> Unit { h = (h ^ (b & 0xff).to_uint64()) * prime }
+  for c in input.to_array() {
+    let cp = c.to_int()
+    if cp <= 0x7f {
+      feed(cp)
+    } else if cp <= 0x7ff {
+      feed(0xc0 | (cp >> 6))
+      feed(0x80 | (cp & 0x3f))
+    } else if cp <= 0xffff {
+      feed(0xe0 | (cp >> 12))
+      feed(0x80 | ((cp >> 6) & 0x3f))
+      feed(0x80 | (cp & 0x3f))
+    } else {
+      feed(0xf0 | (cp >> 18))
+      feed(0x80 | ((cp >> 12) & 0x3f))
+      feed(0x80 | ((cp >> 6) & 0x3f))
+      feed(0x80 | (cp & 0x3f))
+    }
+  }
+  let buf = StringBuilder()
+  for shift = 60; shift >= 0; shift = shift - 4 {
+    let nib = ((h >> shift) & 0x0fUL).to_int()
+    buf.write_char(ddl_hex_nibble(nib))
+  }
+  buf.to_string()
+}
+
+///|
+fn ddl_bounded_index_name(
+  schema_dialect : @storage.SchemaDialect,
+  short_prefix : String,
+  raw_name : String,
+) -> String {
+  if !schema_dialect.enforce_max_identifier_length ||
+    ddl_utf8_byte_length(raw_name) <= schema_dialect.max_identifier_length {
+    raw_name
+  } else {
+    short_prefix + "_" + ddl_fnv1a64_hex(raw_name)
+  }
+}
+
+///|
+fn ddl_deferred_fk_name(
+  table_name : String,
+  column_name : String,
+  ref_table : String,
+) -> String {
+  let key = table_name + "\u0000" + column_name + "\u0000" + ref_table
+  "axiom_fk_" + ddl_fnv1a64_hex(key)
+}
+
+///|
+fn compile_migration_deferred_fk_sql(
+  dialect : @driver.Dialect,
+  table_name : String,
+  column_name : String,
+  ref_table : String,
+) -> String {
+  let cname = ddl_deferred_fk_name(table_name, column_name, ref_table)
+  "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '" +
+  cname +
+  "') THEN ALTER TABLE " +
+  dialect.quote_identifier(table_name) +
+  " ADD CONSTRAINT " +
+  dialect.quote_identifier(cname) +
+  " FOREIGN KEY (" +
+  dialect.quote_identifier(column_name) +
+  ") REFERENCES " +
+  dialect.quote_identifier(ref_table) +
+  "(" +
+  dialect.quote_identifier("id") +
+  "); END IF; END $$;"
+}
+
+///|
+fn compile_migration_create_entity_table_sql(
+  storage : @storage.ERStorage,
+  mapping : @storage.EntityMapping,
+  available_tables : Map[String, Bool],
+  deferred_fks : Array[(String, String, String)],
+) -> String raise MigrationError {
+  storage.schema_dialect.validate_identifier_length("table", mapping.table_name) catch {
+    err => raise MigrationError::Storage(err)
+  }
+  let parts : Array[String] = []
+  for col in mapping.columns {
+    storage.schema_dialect.validate_identifier_length("column", col.column_name) catch {
+      err => raise MigrationError::Storage(err)
+    }
+    let qcol = storage.dialect.quote_identifier(col.column_name)
+    let typ = ddl_col_type_for_dialect(col, storage.dialect)
+    let mut def = qcol + " " + typ
+    if col.is_primary_key {
+      def = def + " PRIMARY KEY"
+    } else if !col.nullable {
+      def = def + " NOT NULL"
+    }
+    match col.references_table {
+      Some(ref_table) => {
+        let can_inline = storage.dialect == @driver.Dialect::Sqlite ||
+          ref_table == mapping.table_name ||
+          available_tables.contains(ref_table)
+        if can_inline {
+          def = def +
+            " REFERENCES " +
+            storage.dialect.quote_identifier(ref_table) +
+            "(" +
+            storage.dialect.quote_identifier("id") +
+            ")"
+        } else {
+          deferred_fks.push((mapping.table_name, col.column_name, ref_table))
+        }
+      }
+      None => ()
+    }
+    parts.push(def)
+  }
+  // Inline NonNull CHECK constraints on brand-new tables (required on SQLite, idempotent on PG).
+  for mc in mapping.managed_constraints {
+    if mc.kind == @storage.ManagedConstraintKind::NonNull {
+      let check_clause = @storage.compile_managed_constraint_ddl(
+        storage.schema_dialect,
+        mc,
+        mapping.column_by_property,
+      ) catch {
+        err => raise MigrationError::Storage(err)
+      }
+      parts.push(check_clause)
+    }
+  }
+  "CREATE TABLE IF NOT EXISTS " +
+  storage.dialect.quote_identifier(mapping.table_name) +
+  " (" +
+  parts.join(", ") +
+  ")"
+}
+
+///|
+fn compile_migration_new_entity_pre_indexes_sql(
+  storage : @storage.ERStorage,
+  mapping : @storage.EntityMapping,
+) -> Array[String] raise MigrationError {
+  let ddls : Array[String] = []
+  let qtable = storage.dialect.quote_identifier(mapping.table_name)
+  // On brand-new tables, create EntityIdentity unique index immediately so ON CONFLICT
+  // works if recomputation inserts into the new table during the same migration.
+  for mc in mapping.managed_constraints {
+    if mc.kind == @storage.ManagedConstraintKind::EntityIdentity {
+      let idx_ddl = @storage.compile_managed_constraint_ddl(
+        storage.schema_dialect,
+        mc,
+        mapping.column_by_property,
+      ) catch {
+        err => raise MigrationError::Storage(err)
+      }
+      ddls.push(idx_ddl)
+    }
+  }
+  for pair in mapping.unique_indexes {
+    let (idx_name, cols) = pair
+    let safe_name = ddl_bounded_index_name(
+      storage.schema_dialect,
+      "uq",
+      idx_name,
+    )
+    let qcols = cols.map(fn(c) { storage.dialect.quote_identifier(c) })
+    ddls.push(
+      "CREATE UNIQUE INDEX IF NOT EXISTS " +
+      storage.dialect.quote_identifier(safe_name) +
+      " ON " +
+      qtable +
+      " (" +
+      qcols.join(", ") +
+      ")",
+    )
+  }
+  for pair in mapping.fk_indexes {
+    let (idx_name, col_name) = pair
+    let safe_name = ddl_bounded_index_name(
+      storage.schema_dialect,
+      "idx",
+      idx_name,
+    )
+    ddls.push(
+      "CREATE INDEX IF NOT EXISTS " +
+      storage.dialect.quote_identifier(safe_name) +
+      " ON " +
+      qtable +
+      " (" +
+      storage.dialect.quote_identifier(col_name) +
+      ")",
+    )
+  }
+  ddls
+}
+
+///|
+fn compile_migration_join_table_sql(
+  storage : @storage.ERStorage,
+  rel : @storage.RelationMapping,
+) -> Array[String] raise MigrationError {
+  match rel.layout {
+    @storage.RelationLayout::InlineForeignKey(..) => []
+    @storage.RelationLayout::JoinTable(
+      table_name~,
+      source_column~,
+      target_column~,
+    ) => {
+      storage.schema_dialect.validate_identifier_length(
+        "join table", table_name,
+      ) catch {
+        err => raise MigrationError::Storage(err)
+      }
+      let parts : Array[String] = []
+      for col in rel.columns {
+        storage.schema_dialect.validate_identifier_length(
+          "column",
+          col.column_name,
+        ) catch {
+          err => raise MigrationError::Storage(err)
+        }
+        let qcol = storage.dialect.quote_identifier(col.column_name)
+        let typ = ddl_col_type_for_dialect(col, storage.dialect)
+        let mut def = qcol + " " + typ
+        if col.is_primary_key {
+          def = def + " PRIMARY KEY"
+        } else if !col.nullable {
+          def = def + " NOT NULL"
+        }
+        match col.references_table {
+          Some(ref_table) =>
+            def = def +
+              " REFERENCES " +
+              storage.dialect.quote_identifier(ref_table) +
+              "(" +
+              storage.dialect.quote_identifier("id") +
+              ")"
+          None => ()
+        }
+        parts.push(def)
+      }
+      if rel.has_discriminator {
+        parts.push(
+          "UNIQUE (" +
+          storage.dialect.quote_identifier(@storage.merged_type_column_name) +
+          ", " +
+          storage.dialect.quote_identifier(source_column) +
+          ", " +
+          storage.dialect.quote_identifier(target_column) +
+          ")",
+        )
+      } else {
+        parts.push(
+          "UNIQUE (" +
+          storage.dialect.quote_identifier(source_column) +
+          ", " +
+          storage.dialect.quote_identifier(target_column) +
+          ")",
+        )
+      }
+      let qtable = storage.dialect.quote_identifier(table_name)
+      let create_sql = "CREATE TABLE IF NOT EXISTS " +
+        qtable +
+        " (" +
+        parts.join(", ") +
+        ")"
+      let src_unique = rel.cardinality == @core.Cardinality::OneToOne ||
+        rel.cardinality == @core.Cardinality::ManyToOne
+      let tgt_unique = rel.cardinality == @core.Cardinality::OneToOne ||
+        rel.cardinality == @core.Cardinality::OneToMany
+      let src_idx_name = ddl_bounded_index_name(
+        storage.schema_dialect,
+        if src_unique {
+          "uq"
+        } else {
+          "idx"
+        },
+        table_name + "_src_idx",
+      )
+      let tgt_idx_name = ddl_bounded_index_name(
+        storage.schema_dialect,
+        if tgt_unique {
+          "uq"
+        } else {
+          "idx"
+        },
+        table_name + "_tgt_idx",
+      )
+      let src_kind = if src_unique { "CREATE UNIQUE INDEX" } else { "CREATE INDEX" }
+      let tgt_kind = if tgt_unique { "CREATE UNIQUE INDEX" } else { "CREATE INDEX" }
+      let ddls : Array[String] = [
+        create_sql,
+        src_kind +
+        " IF NOT EXISTS " +
+        storage.dialect.quote_identifier(src_idx_name) +
+        " ON " +
+        qtable +
+        " (" +
+        storage.dialect.quote_identifier(source_column) +
+        ")",
+        tgt_kind +
+        " IF NOT EXISTS " +
+        storage.dialect.quote_identifier(tgt_idx_name) +
+        " ON " +
+        qtable +
+        " (" +
+        storage.dialect.quote_identifier(target_column) +
+        ")",
+      ]
+      ddls
+    }
+  }
+}
+
+///|
+fn find_entity_mapping_by_table(
+  table_map : @storage.EntityToTableMap,
+  table_name : String,
+) -> @storage.EntityMapping? {
+  for ename in table_map.entity_order {
+    match table_map.entities.get(ename) {
+      Some(m) if m.table_name == table_name => return Some(m)
+      _ => ()
+    }
+  }
+  None
+}
+
+///|
+fn find_join_relation_mapping_by_table(
+  table_map : @storage.EntityToTableMap,
+  table_name : String,
+) -> @storage.RelationMapping? {
+  for rname in table_map.relation_order {
+    match table_map.relations.get(rname) {
+      Some(r) =>
+        match r.layout {
+          @storage.RelationLayout::JoinTable(table_name=jt, ..) if jt ==
+            table_name => return Some(r)
+          _ => ()
+        }
+      None => ()
+    }
+  }
+  None
+}
+
+///|
+fn find_column_mapping_on_table(
+  table_map : @storage.EntityToTableMap,
+  table_name : String,
+  column_name : String,
+) -> @storage.ColumnMapping? {
+  match find_entity_mapping_by_table(table_map, table_name) {
+    Some(em) =>
+      for c in em.columns {
+        if c.column_name == column_name {
+          return Some(c)
+        }
+      }
+    None => ()
+  }
+  match find_join_relation_mapping_by_table(table_map, table_name) {
+    Some(rm) =>
+      for c in rm.columns {
+        if c.column_name == column_name {
+          return Some(c)
+        }
+      }
+    None => ()
+  }
+  None
+}
+
+///|
+/// Enforces explicit dialect capabilities before mutating the database (`D-05`, `REQ-04`).
+/// On SQLite, adding, removing, or redefining a `NonNullConstraint` CHECK constraint on an
+/// already-existing table is explicitly rejected with `MigrationError::DialectCapability`
+/// (brand-new tables inline the CHECK in `CREATE TABLE`, and unchanged CHECK constraints are skipped).
+pub fn assert_dialect_capabilities_for_schema_plan(
+  dialect : @driver.Dialect,
+  schema_plan : MigrationSchemaPlan,
+  pre_catalog : DatabaseCatalog,
+) -> Unit raise MigrationError {
+  if dialect != @driver.Dialect::Sqlite {
+    return
+  }
+  for ch in schema_plan.constraint_changes {
+    if ch.object_type == @storage.ManagedConstraintObjectType::Check &&
+      pre_catalog.tables.contains(ch.table_name) {
+      let op = match ch.change_type {
+        ChangeType::Added => "add-non-null-constraint"
+        ChangeType::Removed => "drop-non-null-constraint"
+        ChangeType::Changed => "redefine-non-null-constraint"
+        ChangeType::Blocked => "alter-non-null-constraint"
+      }
+      raise MigrationError::DialectCapability(
+        dialect=@driver.Dialect::Sqlite,
+        operation=op,
+        reason="SQLite does not support in-place ALTER TABLE ADD/DROP CONSTRAINT for NonNullConstraint '" +
+          ch.physical_name +
+          "' on existing table '" +
+          ch.table_name +
+          "' (foreign_keys=ON prevents unsafe table rebuild). Use PostgreSQL or recreate the table in a new entity.",
+      )
+    }
+  }
+}
+
+///|
+async fn execute_ddl_stmt(
+  exec : async (String) -> Unit raise MigrationError,
+  sql : String,
+) -> Unit raise MigrationError {
+  exec(sql)
+}
+
+///|
+async fn apply_pre_recompute_ddl_with_exec(
+  storage : @storage.ERStorage,
+  schema_plan : MigrationSchemaPlan,
+  pre_catalog : DatabaseCatalog,
+  exec : async (String) -> Unit raise MigrationError,
+) -> Unit raise MigrationError {
+  let available_tables : Map[String, Bool] = Map([])
+  for tname in pre_catalog.table_names {
+    available_tables.set(tname, true)
+  }
+
+  let new_table_set : Map[String, Bool] = Map([])
+  for op in schema_plan.pre_recompute_ddl {
+    match op {
+      AdditiveDDLOp::CreateTable(table_name~, ..) =>
+        if !pre_catalog.tables.contains(table_name) {
+          new_table_set.set(table_name, true)
+        }
+      AdditiveDDLOp::AddColumn(..) => ()
+    }
+  }
+
+  // 1. Create new entity tables in foreign-key topological order
+  let deferred_fks : Array[(String, String, String)] = []
+  let created_entity_mappings : Array[@storage.EntityMapping] = []
+  for ename in storage.entity_creation_order() {
+    match storage.table_map.entities.get(ename) {
+      Some(m) =>
+        if new_table_set.contains(m.table_name) &&
+          !available_tables.contains(m.table_name) {
+          let sql = compile_migration_create_entity_table_sql(
+            storage, m, available_tables, deferred_fks,
+          )
+          execute_ddl_stmt(exec, sql)
+          available_tables.set(m.table_name, true)
+          created_entity_mappings.push(m)
+        }
+      None => ()
+    }
+  }
+  for fk in deferred_fks {
+    let (table_name, col_name, ref_table) = fk
+    let fk_sql = compile_migration_deferred_fk_sql(
+      storage.dialect,
+      table_name,
+      col_name,
+      ref_table,
+    )
+    execute_ddl_stmt(exec, fk_sql)
+  }
+  for m in created_entity_mappings {
+    for idx_sql in compile_migration_new_entity_pre_indexes_sql(storage, m) {
+      execute_ddl_stmt(exec, idx_sql)
+    }
+  }
+
+  // 2. Create new join tables
+  for rname in storage.table_map.relation_order {
+    match storage.table_map.relations.get(rname) {
+      Some(r) =>
+        match r.layout {
+          @storage.RelationLayout::JoinTable(table_name~, ..) =>
+            if new_table_set.contains(table_name) &&
+              !available_tables.contains(table_name) {
+              for ddl in compile_migration_join_table_sql(storage, r) {
+                execute_ddl_stmt(exec, ddl)
+              }
+              available_tables.set(table_name, true)
+            }
+          @storage.RelationLayout::InlineForeignKey(..) => ()
+        }
+      None => ()
+    }
+  }
+
+  // 3. Add new columns to already-existing tables (idempotent against pre_catalog)
+  for op in schema_plan.pre_recompute_ddl {
+    match op {
+      AdditiveDDLOp::CreateTable(..) => ()
+      AdditiveDDLOp::AddColumn(
+        table_name~,
+        column_name~,
+        sqlite_type~,
+        postgres_type~,
+        ..
+      ) => {
+        let already_exists = match pre_catalog.tables.get(table_name) {
+          Some(cat_tbl) => cat_tbl.columns.contains(column_name)
+          None => false
+        }
+        if already_exists {
+          continue
+        }
+        storage.schema_dialect.validate_identifier_length("column", column_name) catch {
+          err => raise MigrationError::Storage(err)
+        }
+        let col_type = match storage.dialect {
+          @driver.Dialect::Sqlite => sqlite_type
+          @driver.Dialect::Postgres => postgres_type
+        }
+        let col_opt = find_column_mapping_on_table(
+          storage.table_map,
+          table_name,
+          column_name,
+        )
+        let ref_clause = match col_opt {
+          Some(cm) =>
+            match cm.references_table {
+              Some(ref_table) =>
+                " REFERENCES " +
+                storage.dialect.quote_identifier(ref_table) +
+                "(" +
+                storage.dialect.quote_identifier("id") +
+                ")"
+              None => ""
+            }
+          None => ""
+        }
+        let add_sql = "ALTER TABLE " +
+          storage.dialect.quote_identifier(table_name) +
+          " ADD COLUMN " +
+          storage.dialect.quote_identifier(column_name) +
+          " " +
+          col_type +
+          ref_clause
+        execute_ddl_stmt(exec, add_sql)
+
+        // Create any FK or structural unique index associated with the newly added column
+        match find_entity_mapping_by_table(storage.table_map, table_name) {
+          Some(em) => {
+            let qtable = storage.dialect.quote_identifier(table_name)
+            for pair in em.fk_indexes {
+              let (idx_name, fk_col) = pair
+              if fk_col == column_name {
+                let safe_name = ddl_bounded_index_name(
+                  storage.schema_dialect,
+                  "idx",
+                  idx_name,
+                )
+                execute_ddl_stmt(
+                  exec,
+                  "CREATE INDEX IF NOT EXISTS " +
+                  storage.dialect.quote_identifier(safe_name) +
+                  " ON " +
+                  qtable +
+                  " (" +
+                  storage.dialect.quote_identifier(fk_col) +
+                  ")",
+                )
+              }
+            }
+            for pair in em.unique_indexes {
+              let (idx_name, cols) = pair
+              if cols.contains(column_name) {
+                let safe_name = ddl_bounded_index_name(
+                  storage.schema_dialect,
+                  "uq",
+                  idx_name,
+                )
+                let qcols = cols.map(fn(c) {
+                  storage.dialect.quote_identifier(c)
+                })
+                execute_ddl_stmt(
+                  exec,
+                  "CREATE UNIQUE INDEX IF NOT EXISTS " +
+                  storage.dialect.quote_identifier(safe_name) +
+                  " ON " +
+                  qtable +
+                  " (" +
+                  qcols.join(", ") +
+                  ")",
+                )
+              }
+            }
+          }
+          None => ()
+        }
+      }
+    }
+  }
+
+  // 4. Ensure framework system tables & PG auto-ID sequence exist idempotently
+  let qdict = storage.dialect.quote_identifier(
+    @storage.real_dictionary_table_name,
+  )
+  let dict_sql = "CREATE TABLE IF NOT EXISTS " +
+    qdict +
+    " (" +
+    storage.dialect.quote_identifier("key") +
+    " TEXT PRIMARY KEY, " +
+    storage.dialect.quote_identifier("value_type") +
+    " TEXT NOT NULL, " +
+    storage.dialect.quote_identifier("value_text") +
+    " TEXT)"
+  execute_ddl_stmt(exec, dict_sql)
+
+  if storage.dialect == @driver.Dialect::Postgres {
+    let seq_sql = "CREATE SEQUENCE IF NOT EXISTS " +
+      storage.dialect.quote_identifier(@storage.postgres_id_sequence_name) +
+      " START WITH 1 INCREMENT BY 1"
+    execute_ddl_stmt(exec, seq_sql)
+  }
+}
+
+///|
+/// Applies idempotent pre-recompute additive DDL (new entity tables, new join tables,
+/// new columns, and system tables/sequences) directly over `driver` (`N-02`).
+pub async fn apply_pre_recompute_ddl(
+  storage : @storage.ERStorage,
+  driver : &@driver.DatabaseDriver,
+  schema_plan : MigrationSchemaPlan,
+  pre_catalog : DatabaseCatalog,
+) -> Unit raise MigrationError {
+  apply_pre_recompute_ddl_with_exec(storage, schema_plan, pre_catalog, async fn(
+    sql : String,
+  ) -> Unit raise MigrationError {
+    let _ = driver.execute(sql, []) catch {
+      err => raise MigrationError::Driver(err)
+    }
+  })
+}
+
+///|
+/// Applies idempotent pre-recompute additive DDL inside an active transaction `tx`
+/// (used for rolled-back simulation transactions and transactional migration paths).
+pub async fn apply_pre_recompute_ddl_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  schema_plan : MigrationSchemaPlan,
+  pre_catalog : DatabaseCatalog,
+) -> Unit raise MigrationError {
+  apply_pre_recompute_ddl_with_exec(storage, schema_plan, pre_catalog, async fn(
+    sql : String,
+  ) -> Unit raise MigrationError {
+    let _ = tx.execute(sql, []) catch {
+      err => raise MigrationError::Driver(err)
+    }
+  })
+}
+
+///|
+/// Drops removed or redefined managed constraints INSIDE the migration transaction BEFORE
+/// recomputation so relaxed/redefined constraints never block new recomputed writes (`D-05`).
+pub async fn apply_pre_recompute_constraint_cleanup_in_tx(
+  tx : &@driver.TransactionConn,
+  schema_plan : MigrationSchemaPlan,
+) -> Unit raise MigrationError {
+  let d = tx.dialect()
+  for ch in schema_plan.constraint_changes {
+    match ch.change_type {
+      ChangeType::Removed | ChangeType::Changed =>
+        match ch.object_type {
+          @storage.ManagedConstraintObjectType::Index => {
+            let sql = "DROP INDEX IF EXISTS " +
+              d.quote_identifier(ch.physical_name)
+            let _ = tx.execute(sql, []) catch {
+              err => raise MigrationError::Driver(err)
+            }
+          }
+          @storage.ManagedConstraintObjectType::Check =>
+            match d {
+              @driver.Dialect::Postgres => {
+                let sql = "ALTER TABLE " +
+                  d.quote_identifier(ch.table_name) +
+                  " DROP CONSTRAINT IF EXISTS " +
+                  d.quote_identifier(ch.physical_name)
+                let _ = tx.execute(sql, []) catch {
+                  err => raise MigrationError::Driver(err)
+                }
+              }
+              @driver.Dialect::Sqlite =>
+                raise MigrationError::DialectCapability(
+                  dialect=@driver.Dialect::Sqlite,
+                  operation="drop-non-null-constraint",
+                  reason="SQLite does not support ALTER TABLE DROP CONSTRAINT for NonNullConstraint '" +
+                    ch.physical_name +
+                    "' on '" +
+                    ch.table_name +
+                    "'",
+                )
+            }
+        }
+      ChangeType::Added | ChangeType::Blocked => ()
+    }
+  }
+}
+
+///|
+/// Re-verifies inside `tx` that every approved `EmptyFactRecordRemoval` target table still has
+/// 0 live rows and drops it (`DROP TABLE IF EXISTS`), rolling back if any row appeared (`REQ-04`).
+pub async fn assert_and_drop_empty_fact_tables_in_tx(
+  tx : &@driver.TransactionConn,
+  approved_diff : MigrationDiff,
+) -> Array[String] raise MigrationError {
+  let d = tx.dialect()
+  let catalog = introspect_database_catalog_in_tx(tx)
+  let dropped : Array[String] = []
+  let seen_tables : Map[String, Bool] = Map([])
+  for dec in approved_diff.decisions {
+    match dec {
+      MigrationDecision::EmptyFactRecordRemoval(
+        record_name~,
+        table_name~,
+        expected_count~,
+        ..,
+      ) => {
+        if expected_count != 0 {
+          raise MigrationError::InvalidApprovedDiff(
+            message="Empty fact record removal for '" +
+              record_name +
+              "' requires expected_count == 0",
+          )
+        }
+        if !catalog.tables.contains(table_name) ||
+          seen_tables.contains(table_name) {
+          continue
+        }
+        seen_tables.set(table_name, true)
+        let cnt_sql = "SELECT COUNT(*) AS \"cnt\" FROM " +
+          d.quote_identifier(table_name)
+        let rows = tx.query(cnt_sql, []) catch {
+          err => raise MigrationError::Driver(err)
+        }
+        let live_cnt = if rows.length() > 0 {
+          match rows[0].get_at(0) {
+            Some(v) => sql_value_to_int32(v)
+            None => 0
+          }
+        } else {
+          0
+        }
+        if live_cnt != 0 {
+          raise MigrationError::PhysicalLayoutChange(
+            logical_path=record_name,
+            old_physical_path=Some(table_name),
+            new_physical_path=None,
+            reason="Approved empty fact table '" +
+              table_name +
+              "' for record '" +
+              record_name +
+              "' is no longer empty (live row count=" +
+              live_cnt.to_string() +
+              "); refusing DROP TABLE",
+          )
+        }
+        let drop_sql = "DROP TABLE IF EXISTS " + d.quote_identifier(table_name)
+        let _ = tx.execute(drop_sql, []) catch {
+          err => raise MigrationError::Driver(err)
+        }
+        dropped.push(table_name)
+      }
+      _ => ()
+    }
+  }
+  dropped
+}
+
+///|
+/// Reconciles and verifies all declared managed constraints against the live catalog INSIDE
+/// the migration transaction AFTER recomputation (`D-05`, `REQ-04`):
+/// - Creates missing managed indexes (`Unique`, `PartialUnique`, `EntityIdentity`) on SQLite & PG;
+/// - Creates missing managed `NonNullConstraint` CHECK constraints via `ALTER TABLE ADD CONSTRAINT` on PG
+///   (validating all existing rows) and verifies inline CHECK presence on SQLite;
+/// - Runs `find_constraint_reconciliation_violations` on the post-reconcile catalog to assert zero drift.
+pub async fn reconcile_post_recompute_constraints_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+) -> Unit raise MigrationError {
+  let d = tx.dialect()
+  let catalog = introspect_database_catalog_in_tx(tx)
+  let declared_specs = storage.table_map.managed_constraints()
+
+  for spec in declared_specs {
+    let col_map = resolve_column_map_for_constraint(storage.table_map, spec)
+    let cat_tbl = match catalog.tables.get(spec.table_name) {
+      Some(t) => t
+      None =>
+        raise MigrationError::Storage(
+          @storage.StorageError::InvalidRecord(
+            "Target table '" +
+            spec.table_name +
+            "' missing during post-recompute constraint reconciliation",
+          ),
+        )
+    }
+    match spec.object_type {
+      @storage.ManagedConstraintObjectType::Index =>
+        match cat_tbl.indexes.get(spec.physical_name) {
+          Some(actual_idx) =>
+            if !catalog_index_matches_spec(
+                storage.schema_dialect,
+                spec,
+                col_map,
+                actual_idx,
+              ) {
+              let drop_sql = "DROP INDEX IF EXISTS " +
+                d.quote_identifier(spec.physical_name)
+              let _ = tx.execute(drop_sql, []) catch {
+                err => raise MigrationError::Driver(err)
+              }
+              let create_sql = @storage.compile_managed_constraint_ddl(
+                storage.schema_dialect,
+                spec,
+                col_map,
+              ) catch {
+                err => raise MigrationError::Storage(err)
+              }
+              let _ = tx.execute(create_sql, []) catch {
+                err => raise MigrationError::Driver(err)
+              }
+            }
+          None => {
+            let create_sql = @storage.compile_managed_constraint_ddl(
+              storage.schema_dialect,
+              spec,
+              col_map,
+            ) catch {
+              err => raise MigrationError::Storage(err)
+            }
+            let _ = tx.execute(create_sql, []) catch {
+              err => raise MigrationError::Driver(err)
+            }
+          }
+        }
+      @storage.ManagedConstraintObjectType::Check =>
+        match cat_tbl.checks.get(spec.physical_name) {
+          Some(actual_chk) =>
+            if !catalog_check_matches_spec(spec, actual_chk) {
+              match d {
+                @driver.Dialect::Postgres => {
+                  let drop_sql = "ALTER TABLE " +
+                    d.quote_identifier(spec.table_name) +
+                    " DROP CONSTRAINT IF EXISTS " +
+                    d.quote_identifier(spec.physical_name)
+                  let _ = tx.execute(drop_sql, []) catch {
+                    err => raise MigrationError::Driver(err)
+                  }
+                  let clause = @storage.compile_managed_constraint_ddl(
+                    storage.schema_dialect,
+                    spec,
+                    col_map,
+                  ) catch {
+                    err => raise MigrationError::Storage(err)
+                  }
+                  let add_sql = "ALTER TABLE " +
+                    d.quote_identifier(spec.table_name) +
+                    " ADD " +
+                    clause
+                  let _ = tx.execute(add_sql, []) catch {
+                    err => raise MigrationError::Driver(err)
+                  }
+                }
+                @driver.Dialect::Sqlite =>
+                  raise MigrationError::DialectCapability(
+                    dialect=@driver.Dialect::Sqlite,
+                    operation="redefine-non-null-constraint",
+                    reason="SQLite does not support redefining NonNullConstraint '" +
+                      spec.physical_name +
+                      "' on existing table '" +
+                      spec.table_name +
+                      "'",
+                  )
+              }
+            }
+          None =>
+            match d {
+              @driver.Dialect::Postgres => {
+                let clause = @storage.compile_managed_constraint_ddl(
+                  storage.schema_dialect,
+                  spec,
+                  col_map,
+                ) catch {
+                  err => raise MigrationError::Storage(err)
+                }
+                let add_sql = "ALTER TABLE " +
+                  d.quote_identifier(spec.table_name) +
+                  " ADD " +
+                  clause
+                let _ = tx.execute(add_sql, []) catch {
+                  err => raise MigrationError::Driver(err)
+                }
+              }
+              @driver.Dialect::Sqlite =>
+                raise MigrationError::DialectCapability(
+                  dialect=@driver.Dialect::Sqlite,
+                  operation="add-non-null-constraint",
+                  reason="SQLite does not support adding NonNullConstraint '" +
+                    spec.physical_name +
+                    "' to existing table '" +
+                    spec.table_name +
+                    "'",
+                )
+            }
+        }
+    }
+  }
+
+  // Final post-reconcile catalog verification: assert zero missing/extra/different managed constraints
+  let post_catalog = introspect_database_catalog_in_tx(tx)
+  let violations = find_constraint_reconciliation_violations(
+    storage, post_catalog,
+  )
+  if violations.length() > 0 {
+    let reasons = violations.map(fn(v) { v.reason })
+    raise MigrationError::SchemaSuperset(
+      declared_model_hash="",
+      accepted_model_hash="",
+      manifest_mode=SetupManifestMode::Exact,
+      violations~,
+      message="Post-recompute constraint verification failed: " +
+        reasons.join("; "),
+    )
+  }
+}

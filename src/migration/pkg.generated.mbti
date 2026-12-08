@@ -11,7 +11,21 @@ import {
 }
 
 // Values
+pub async fn apply_pre_recompute_constraint_cleanup_in_tx(&@driver.TransactionConn, MigrationSchemaPlan) -> Unit raise MigrationError
+
+pub async fn apply_pre_recompute_ddl(@storage.ERStorage, &@driver.DatabaseDriver, MigrationSchemaPlan, DatabaseCatalog) -> Unit raise MigrationError
+
+pub async fn apply_pre_recompute_ddl_in_tx(@storage.ERStorage, &@driver.TransactionConn, MigrationSchemaPlan, DatabaseCatalog) -> Unit raise MigrationError
+
 pub fn approve_migration_diff(MigrationDiff, Array[MigrationDecision]) -> MigrationDiff
+
+pub async fn assert_and_drop_empty_fact_tables_in_tx(&@driver.TransactionConn, MigrationDiff) -> Array[String] raise MigrationError
+
+pub async fn assert_computation_takeover_in_tx(@storage.ERStorage, &@driver.TransactionConn, MigrationDiff) -> Unit raise MigrationError
+
+pub fn assert_dialect_capabilities_for_schema_plan(@driver.Dialect, MigrationSchemaPlan, DatabaseCatalog) -> Unit raise MigrationError
+
+pub async fn backfill_new_fact_property_defaults_in_tx(@runtime.Controller, &@driver.TransactionConn, Array[FactPropertyBackfillPlan], MigrationHandlers, Array[@storage.RecordMutationEvent]) -> Unit raise MigrationError
 
 pub fn build_migration_manifest(@core.Schema, function_versions? : Map[String, String]) -> MigrationManifest
 
@@ -71,6 +85,10 @@ pub fn plan_migration_schema(MigrationManifest, MigrationManifest, @storage.ERSt
 
 pub fn postgres_type_lookup_name(String) -> String
 
+pub async fn recompute_filtered_memberships_in_tx(@runtime.Controller, &@driver.TransactionConn, MigrationManifest, MigrationManifest) -> Array[@storage.RecordMutationEvent] raise MigrationError
+
+pub async fn reconcile_post_recompute_constraints_in_tx(@storage.ERStorage, &@driver.TransactionConn) -> Unit raise MigrationError
+
 pub fn requires_state_graph_mapping(StateGraphChange) -> Bool
 
 pub fn resolve_manifest_mode(MigrationManifest, String, Array[String]) -> SetupManifestMode raise MigrationError
@@ -79,9 +97,13 @@ pub async fn resolve_pg_regtype(&@driver.DatabaseDriver, String) -> String raise
 
 pub fn resolve_setup_acceptance(SetupMigrationOptions) -> SetupAcceptance raise MigrationError
 
+pub async fn run_migration_recomputations_in_tx(@runtime.Controller, &@driver.TransactionConn, MigrationManifest, MigrationManifest, MigrationDiff, Array[ComputationRebuildItem], MigrationHandlers, Array[@storage.RecordMutationEvent]) -> RecomputeExecutionOutcome raise MigrationError
+
 pub async fn save_migration_manifest(&@driver.DatabaseDriver, MigrationManifest, Int64) -> Unit raise MigrationError
 
 pub async fn save_migration_manifest_in_tx(&@driver.TransactionConn, MigrationManifest, Int64) -> Unit raise MigrationError
+
+pub async fn seed_scoped_sequences_in_tx(@runtime.Controller, &@driver.TransactionConn, MigrationDiff) -> Int32 raise MigrationError
 
 pub fn sha256_canonical_json(@json.Json) -> String
 
@@ -455,6 +477,7 @@ pub fn MigrationEngine::as_setup_hook(Self, options? : SetupMigrationOptions) ->
 pub fn MigrationEngine::build_manifest(Self, @core.Schema) -> MigrationManifest
 pub async fn MigrationEngine::create_migration_baseline(Self, @runtime.Controller) -> MigrationManifest raise MigrationError
 pub async fn MigrationEngine::generate_migration_diff(Self, @runtime.Controller, options? : GenerateMigrationDiffOptions) -> MigrationDiff raise MigrationError
+pub async fn MigrationEngine::migrate(Self, @runtime.Controller, options? : MigrationOptions) -> MigrationPlan raise MigrationError
 pub fn MigrationEngine::new(function_versions? : Map[String, String]) -> Self
 pub async fn MigrationEngine::setup(Self, @runtime.Controller, options? : SetupMigrationOptions) -> SetupOutcome raise MigrationError
 pub async fn MigrationEngine::validate_approved_diff(Self, @runtime.Controller, MigrationDiff?, handlers? : MigrationHandlers) -> DryRunPlan raise MigrationError
@@ -493,6 +516,29 @@ pub fn MigrationManifest::from_json_string(String) -> Self raise MigrationError
 pub fn MigrationManifest::to_canonical_json_string(Self) -> String
 pub fn MigrationManifest::to_json(Self) -> @json.Json
 
+pub(all) struct MigrationOptions {
+  approved_diff : MigrationDiff?
+  handlers : MigrationHandlers
+  dry_run : Bool
+}
+pub fn MigrationOptions::default() -> Self
+pub fn MigrationOptions::new(approved_diff? : MigrationDiff?, handlers? : MigrationHandlers, dry_run? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationPlan {
+  dry_run : Bool
+  from_model_hash : String
+  to_model_hash : String
+  approved_diff_hash : String
+  schema_plan : MigrationSchemaPlan
+  rebuild_plan : Array[ComputationRebuildItem]
+  fact_property_backfills : Array[FactPropertyBackfillPlan]
+  compatibility : MigrationCompatibility
+  dropped_empty_tables : Array[String]
+  invalidated_async_task_count : Int64
+  seeded_sequence_scopes : Int32
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct MigrationSafetyReview {
   blocking_changes : Array[StorageBlockingChange]
@@ -528,6 +574,12 @@ pub(all) struct PropertyManifest {
   default_value_json : @json.Json?
   computed_expr : String?
   computed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecomputeExecutionOutcome {
+  emitted_events : Array[@storage.RecordMutationEvent]
+  invalidated_async_task_count : Int64
 }
 
 #derive(Eq, @debug.Debug)

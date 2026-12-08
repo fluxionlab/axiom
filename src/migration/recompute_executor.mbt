@@ -1,0 +1,2392 @@
+///|
+fn find_schema_property_def(
+  schema : @core.Schema,
+  record_name : String,
+  property_name : String,
+) -> @core.Property? {
+  for e in schema.entities {
+    if e.name == record_name {
+      for p in e.declared_properties() {
+        if p.name == property_name {
+          return Some(p)
+        }
+      }
+    }
+  }
+  for r in schema.relations {
+    if r.name == record_name {
+      for p in r.declared_properties() {
+        if p.name == property_name {
+          return Some(p)
+        }
+      }
+    }
+  }
+  None
+}
+
+///|
+fn find_column_logical_kind(
+  table_map : @storage.EntityToTableMap,
+  record_name : String,
+  property_name : String,
+) -> @storage.ColumnLogicalKind {
+  let base_ent = table_map.resolve_base_entity_name(record_name)
+  match table_map.get_entity(base_ent) {
+    Some(em) =>
+      match em.column_by_property.get(property_name) {
+        Some(cm) => return cm.logical_kind
+        None => ()
+      }
+    None => ()
+  }
+  let base_rel = table_map.resolve_base_relation_name(record_name)
+  match table_map.get_relation(base_rel) {
+    Some(rm) =>
+      match rm.column_by_property.get(property_name) {
+        Some(cm) => return cm.logical_kind
+        None => ()
+      }
+    None => ()
+  }
+  @storage.ColumnLogicalKind::Text
+}
+
+///|
+fn json_literal_to_sql_value(
+  j : Json,
+  logical_kind : @storage.ColumnLogicalKind,
+) -> @driver.SqlValue {
+  match j {
+    Null => @driver.SqlValue::Null
+    True =>
+      match logical_kind {
+        @storage.ColumnLogicalKind::Json => @driver.SqlValue::Text("true")
+        _ => @driver.SqlValue::Bool(true)
+      }
+    False =>
+      match logical_kind {
+        @storage.ColumnLogicalKind::Json => @driver.SqlValue::Text("false")
+        _ => @driver.SqlValue::Bool(false)
+      }
+    Number(n, ..) =>
+      match logical_kind {
+        @storage.ColumnLogicalKind::Int => @driver.SqlValue::Int(n.to_int64())
+        @storage.ColumnLogicalKind::Float => @driver.SqlValue::Float(n)
+        @storage.ColumnLogicalKind::Json =>
+          @driver.SqlValue::Text(j.stringify())
+        @storage.ColumnLogicalKind::Text => {
+          let iv = n.to_int64()
+          if iv.to_double() == n {
+            @driver.SqlValue::Text(iv.to_string())
+          } else {
+            @driver.SqlValue::Text(n.to_string())
+          }
+        }
+        _ => {
+          let iv = n.to_int64()
+          if iv.to_double() == n {
+            @driver.SqlValue::Int(iv)
+          } else {
+            @driver.SqlValue::Float(n)
+          }
+        }
+      }
+    String(s) =>
+      match logical_kind {
+        @storage.ColumnLogicalKind::Json =>
+          @driver.SqlValue::Text(j.stringify())
+        _ => @driver.SqlValue::Text(s)
+      }
+    Array(_) | Object(_) => @driver.SqlValue::Text(j.stringify())
+  }
+}
+
+///|
+fn resolve_default_backfill_value(
+  schema : @core.Schema,
+  table_map : @storage.EntityToTableMap,
+  record_name : String,
+  property_name : String,
+  rec : @storage.Record,
+  now_ms : Int64,
+  handlers : MigrationHandlers,
+) -> @driver.SqlValue raise MigrationError {
+  let prop = match find_schema_property_def(schema, record_name, property_name) {
+    Some(p) => p
+    None =>
+      raise MigrationError::InvalidApprovedDiff(
+        message="Cannot backfill " +
+          record_name +
+          "." +
+          property_name +
+          ": property definition not found in schema",
+      )
+  }
+  let logical_kind = find_column_logical_kind(
+    table_map, record_name, property_name,
+  )
+  match prop.default_value {
+    Some(@core.DefaultValueSpec::Literal(j)) =>
+      json_literal_to_sql_value(j, logical_kind)
+    Some(@core.DefaultValueSpec::NowMs) => @driver.SqlValue::Int(now_ms)
+    Some(@core.DefaultValueSpec::NamedGenerator(gen_name)) =>
+      match handlers.default_generators.get(gen_name) {
+        Some(gen_fn) => gen_fn(record_name, property_name, rec, now_ms)
+        None =>
+          raise MigrationError::InvalidApprovedDiff(
+            message="Missing registered default_generator '" +
+              gen_name +
+              "' for " +
+              record_name +
+              "." +
+              property_name,
+          )
+      }
+    None =>
+      raise MigrationError::InvalidApprovedDiff(
+        message="Cannot backfill " +
+          record_name +
+          "." +
+          property_name +
+          ": property has no declared default_value",
+      )
+  }
+}
+
+///|
+/// Backfills declared default values (`Literal`, `NowMs`, `NamedGenerator`) on all existing
+/// rows whose newly added fact property column is currently NULL, preserving any already
+/// populated column values and emitting real storage `RecordMutationEvent`s (`REQ-05`, `D-06`).
+pub async fn backfill_new_fact_property_defaults_in_tx(
+  controller : @runtime.Controller,
+  tx : &@driver.TransactionConn,
+  backfills : Array[FactPropertyBackfillPlan],
+  handlers : MigrationHandlers,
+  emitted_out : Array[@storage.RecordMutationEvent],
+) -> Unit raise MigrationError {
+  let storage = controller.storage
+  let tm = storage.table_map
+  let now_ms = controller.now_ms()
+  for bf in backfills {
+    if tm.is_abstract_entity(bf.record_name) ||
+      tm.is_abstract_relation(bf.record_name) {
+      continue
+    }
+    let is_concrete_merged_input = tm.get_merged_entity_input(bf.record_name)
+      is Some(_) ||
+      tm.get_merged_relation_input(bf.record_name) is Some(_)
+    if !is_concrete_merged_input {
+      match tm.get_view(bf.record_name) {
+        Some(_) => continue
+        None => ()
+      }
+    }
+    if tm.is_relation_or_relation_view(bf.record_name) {
+      let links = storage.find_relations_in_tx(tx, bf.record_name) catch {
+        err => raise MigrationError::Storage(err)
+      }
+      for rec in links {
+        match rec.get(bf.property_name) {
+          Some(v) if !v.is_null() => continue
+          _ => ()
+        }
+        match rec.id() {
+          Some(lid) if lid.length() > 0 => {
+            let val = resolve_default_backfill_value(
+              controller.schema,
+              tm,
+              bf.record_name,
+              bf.property_name,
+              rec,
+              now_ms,
+              handlers,
+            )
+            let patch : Map[String, @driver.SqlValue] = Map([])
+            patch.set(bf.property_name, val)
+            let _ = storage.update_relation_by_id_in_tx(
+              tx,
+              bf.record_name,
+              lid,
+              patch,
+              emitted_out,
+            ) catch {
+              err => raise MigrationError::Storage(err)
+            }
+          }
+          _ => ()
+        }
+      }
+    } else {
+      let recs = storage.find_in_tx(tx, bf.record_name) catch {
+        err => raise MigrationError::Storage(err)
+      }
+      for rec in recs {
+        match rec.get(bf.property_name) {
+          Some(v) if !v.is_null() => continue
+          _ => ()
+        }
+        match rec.id() {
+          Some(rid) if rid.length() > 0 => {
+            let val = resolve_default_backfill_value(
+              controller.schema,
+              tm,
+              bf.record_name,
+              bf.property_name,
+              rec,
+              now_ms,
+              handlers,
+            )
+            let patch : Map[String, @driver.SqlValue] = Map([])
+            patch.set(bf.property_name, val)
+            let _ = storage.update_in_tx(
+              tx,
+              bf.record_name,
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+              patch,
+              emitted_out,
+            ) catch {
+              err => raise MigrationError::Storage(err)
+            }
+          }
+          _ => ()
+        }
+      }
+    }
+  }
+}
+
+///|
+fn decode_match_op_json(j : Json) -> @core.MatchOp raise MigrationError {
+  let obj = match j {
+    Object(m) => m
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="Expected JSON object for MatchOp",
+      )
+  }
+  let tag = match obj.get("tag") {
+    Some(String(s)) => s
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="Missing 'tag' in MatchOp JSON",
+      )
+  }
+  let req_val = fn() -> Json raise MigrationError {
+    match obj.get("value") {
+      Some(v) => v
+      None =>
+        raise MigrationError::ManifestCorrupted(
+          message="Missing 'value' in MatchOp '" + tag + "'",
+        )
+    }
+  }
+  let req_str_val = fn() -> String raise MigrationError {
+    match obj.get("value") {
+      Some(String(s)) => s
+      _ =>
+        raise MigrationError::ManifestCorrupted(
+          message="Expected string 'value' in MatchOp '" + tag + "'",
+        )
+    }
+  }
+  let req_arr_val = fn() -> Array[Json] raise MigrationError {
+    match obj.get("values") {
+      Some(Array(vs)) => vs
+      _ =>
+        raise MigrationError::ManifestCorrupted(
+          message="Expected array 'values' in MatchOp '" + tag + "'",
+        )
+    }
+  }
+  match tag {
+    "Eq" => @core.MatchOp::Eq(req_val())
+    "Ne" => @core.MatchOp::Ne(req_val())
+    "Gt" => @core.MatchOp::Gt(req_val())
+    "Gte" => @core.MatchOp::Gte(req_val())
+    "Lt" => @core.MatchOp::Lt(req_val())
+    "Lte" => @core.MatchOp::Lte(req_val())
+    "In" => @core.MatchOp::In(req_arr_val())
+    "NotIn" => @core.MatchOp::NotIn(req_arr_val())
+    "IsNull" => @core.MatchOp::IsNull
+    "IsNotNull" => @core.MatchOp::IsNotNull
+    "Contains" => @core.MatchOp::Contains(req_str_val())
+    "StartsWith" => @core.MatchOp::StartsWith(req_str_val())
+    "EndsWith" => @core.MatchOp::EndsWith(req_str_val())
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="Unknown MatchOp tag '" + tag + "'",
+      )
+  }
+}
+
+///|
+fn decode_bool_exp_json(j : Json) -> @core.BoolExp raise MigrationError {
+  let obj = match j {
+    Object(m) => m
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="Expected JSON object for BoolExp",
+      )
+  }
+  let tag = match obj.get("tag") {
+    Some(String(s)) => s
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="Missing 'tag' in BoolExp JSON",
+      )
+  }
+  match tag {
+    "True" => @core.BoolExp::True
+    "False" => @core.BoolExp::False
+    "Atom" => {
+      let key = match obj.get("key") {
+        Some(String(s)) => s
+        _ =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing 'key' in BoolExp::Atom JSON",
+          )
+      }
+      let op_json = match obj.get("op") {
+        Some(v) => v
+        None =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing 'op' in BoolExp::Atom JSON",
+          )
+      }
+      @core.BoolExp::atom(key, decode_match_op_json(op_json))
+    }
+    "And" => {
+      let l = match obj.get("left") {
+        Some(v) => decode_bool_exp_json(v)
+        None =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing 'left' in BoolExp::And JSON",
+          )
+      }
+      let r = match obj.get("right") {
+        Some(v) => decode_bool_exp_json(v)
+        None =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing 'right' in BoolExp::And JSON",
+          )
+      }
+      @core.BoolExp::and_(l, r)
+    }
+    "Or" => {
+      let l = match obj.get("left") {
+        Some(v) => decode_bool_exp_json(v)
+        None =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing 'left' in BoolExp::Or JSON",
+          )
+      }
+      let r = match obj.get("right") {
+        Some(v) => decode_bool_exp_json(v)
+        None =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing 'right' in BoolExp::Or JSON",
+          )
+      }
+      @core.BoolExp::or_(l, r)
+    }
+    "Not" => {
+      let inner = match obj.get("inner") {
+        Some(v) => decode_bool_exp_json(v)
+        None =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing 'inner' in BoolExp::Not JSON",
+          )
+      }
+      @core.BoolExp::not_(inner)
+    }
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="Unknown BoolExp tag '" + tag + "'",
+      )
+  }
+}
+
+///|
+fn decode_filtered_entity_spec(
+  j : Json,
+) -> @core.FilteredEntitySpec raise MigrationError {
+  let obj = match j {
+    Object(m) => m
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="Expected JSON object for FilteredEntitySpec",
+      )
+  }
+  let base_entity = match obj.get("base_entity") {
+    Some(String(s)) => s
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="Missing 'base_entity' in FilteredEntitySpec JSON",
+      )
+  }
+  let match_exp = match obj.get("match_exp") {
+    Some(v) => decode_bool_exp_json(v)
+    None =>
+      raise MigrationError::ManifestCorrupted(
+        message="Missing 'match_exp' in FilteredEntitySpec JSON",
+      )
+  }
+  { base_entity, match_exp, }
+}
+
+///|
+fn decode_filtered_relation_spec(
+  j : Json,
+) -> @core.FilteredRelationSpec raise MigrationError {
+  let obj = match j {
+    Object(m) => m
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="Expected JSON object for FilteredRelationSpec",
+      )
+  }
+  let base_relation = match obj.get("base_relation") {
+    Some(String(s)) => s
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="Missing 'base_relation' in FilteredRelationSpec JSON",
+      )
+  }
+  let match_exp = match obj.get("match_exp") {
+    Some(v) => decode_bool_exp_json(v)
+    None =>
+      raise MigrationError::ManifestCorrupted(
+        message="Missing 'match_exp' in FilteredRelationSpec JSON",
+      )
+  }
+  { base_relation, match_exp, }
+}
+
+///|
+fn record_populated_keys(rec : @storage.Record) -> Array[String] {
+  let keys : Array[String] = []
+  rec.fields.each(fn(k, v) { if !v.is_null() { keys.push(k) } })
+  keys.sort()
+  keys
+}
+
+///|
+fn canonical_relation_link_id(rec : @storage.Record) -> String {
+  match rec.id() {
+    Some(id) if id.length() > 0 => id
+    _ => {
+      let s = rec
+        .get("source_id")
+        .bind(@driver.SqlValue::as_text)
+        .unwrap_or("")
+      let t = rec
+        .get("target_id")
+        .bind(@driver.SqlValue::as_text)
+        .unwrap_or("")
+      s + "->" + t
+    }
+  }
+}
+
+///|
+/// Builds a temporary read-only `ERStorage` whose filtered entity/relation predicates are
+/// substituted with their previous-manifest definitions so SQL 3VL old-membership queries
+/// run through the exact same `ERStorage` compiler (supporting nested views, `RelationMatch`,
+/// `source.*`/`target.*`, `InlineForeignKey` and `JoinTable`).
+fn build_old_filtered_eval_storage(
+  controller : @runtime.Controller,
+  previous_manifest : MigrationManifest,
+) -> @storage.ERStorage raise MigrationError {
+  let prev_ent_filters : Map[String, @core.FilteredEntitySpec] = Map([])
+  for pe in previous_manifest.entities {
+    match pe.filtered_json {
+      Some(fj) => prev_ent_filters.set(pe.name, decode_filtered_entity_spec(fj))
+      None => ()
+    }
+  }
+  let prev_rel_filters : Map[String, @core.FilteredRelationSpec] = Map([])
+  for pr in previous_manifest.relations {
+    match pr.filtered_json {
+      Some(fj) =>
+        prev_rel_filters.set(pr.name, decode_filtered_relation_spec(fj))
+      None => ()
+    }
+  }
+  let entities : Array[@core.Entity] = []
+  for e in controller.schema.entities {
+    match prev_ent_filters.get(e.name) {
+      Some(old_spec) => entities.push({ ..e, filtered: Some(old_spec), })
+      None => entities.push(e)
+    }
+  }
+  let relations : Array[@core.Relation] = []
+  for r in controller.schema.relations {
+    match prev_rel_filters.get(r.name) {
+      Some(old_spec) => relations.push({ ..r, filtered: Some(old_spec), })
+      None => relations.push(r)
+    }
+  }
+  let temp_schema = @core.Schema::new(
+    entities~,
+    relations~,
+    dictionaries=controller.schema.dictionaries,
+    custom_property_types=controller.schema.custom_property_types,
+  ) catch {
+    err =>
+      raise MigrationError::ManifestCorrupted(
+        message="Failed to construct previous-predicate evaluation schema: " +
+          @debug.to_string(err),
+      )
+  }
+  @storage.ERStorage::new(
+    temp_schema,
+    controller.dialect(),
+    property_types=Some(controller.storage.property_types),
+  )
+}
+
+///|
+/// Computes membership enter/leave `RecordMutationEvent`s for added or predicate-changed
+/// `FilteredEntity` and `FilteredRelation` views inside `tx` (`REQ-05`, `D-06`).
+pub async fn recompute_filtered_memberships_in_tx(
+  controller : @runtime.Controller,
+  tx : &@driver.TransactionConn,
+  previous_manifest : MigrationManifest,
+  next_manifest : MigrationManifest,
+) -> Array[@storage.RecordMutationEvent] raise MigrationError {
+  let events : Array[@storage.RecordMutationEvent] = []
+  let prev_entities : Map[String, EntityManifest] = Map([])
+  for e in previous_manifest.entities {
+    prev_entities.set(e.name, e)
+  }
+  let prev_relations : Map[String, RelationManifest] = Map([])
+  for r in previous_manifest.relations {
+    prev_relations.set(r.name, r)
+  }
+
+  let mut has_predicate_change = false
+  for e in next_manifest.entities {
+    if e.filtered_json is Some(nf) {
+      match prev_entities.get(e.name) {
+        Some(pe) if pe.filtered_json is Some(pf) && pf != nf =>
+          has_predicate_change = true
+        _ => ()
+      }
+    }
+  }
+  for r in next_manifest.relations {
+    if r.filtered_json is Some(nf) {
+      match prev_relations.get(r.name) {
+        Some(pr) if pr.filtered_json is Some(pf) && pf != nf =>
+          has_predicate_change = true
+        _ => ()
+      }
+    }
+  }
+
+  let old_eval_storage : @storage.ERStorage? = if has_predicate_change {
+    Some(build_old_filtered_eval_storage(controller, previous_manifest))
+  } else {
+    None
+  }
+
+  // FilteredEntity membership diffs
+  for e in next_manifest.entities {
+    match e.filtered_json {
+      None => ()
+      Some(nf) =>
+        match prev_entities.get(e.name) {
+          None => {
+            let matched = controller.storage.find_in_tx(tx, e.name) catch {
+              err => raise MigrationError::Storage(err)
+            }
+            for rec in matched {
+              let rid = rec.id().unwrap_or("")
+              if rid.length() > 0 {
+                events.push(
+                  @storage.RecordMutationEvent::new(
+                    kind=@core.MutationEventKind::Create,
+                    record_name=e.name,
+                    record_id=rid,
+                    record=Some(rec),
+                    old_record=None,
+                    changed_keys=record_populated_keys(rec),
+                  ),
+                )
+              }
+            }
+          }
+          Some(pe) =>
+            match pe.filtered_json {
+              None => {
+                let matched = controller.storage.find_in_tx(tx, e.name) catch {
+                  err => raise MigrationError::Storage(err)
+                }
+                for rec in matched {
+                  let rid = rec.id().unwrap_or("")
+                  if rid.length() > 0 {
+                    events.push(
+                      @storage.RecordMutationEvent::new(
+                        kind=@core.MutationEventKind::Create,
+                        record_name=e.name,
+                        record_id=rid,
+                        record=Some(rec),
+                        old_record=None,
+                        changed_keys=record_populated_keys(rec),
+                      ),
+                    )
+                  }
+                }
+              }
+              Some(pf) if pf != nf => {
+                let new_matched = controller.storage.find_in_tx(tx, e.name) catch {
+                  err => raise MigrationError::Storage(err)
+                }
+                let old_matched = match old_eval_storage {
+                  Some(os) =>
+                    os.find_in_tx(tx, e.name) catch {
+                      err => raise MigrationError::Storage(err)
+                    }
+                  None => []
+                }
+                let old_ids : Map[String, Bool] = Map([])
+                for r in old_matched {
+                  match r.id() {
+                    Some(id) if id.length() > 0 => old_ids.set(id, true)
+                    _ => ()
+                  }
+                }
+                let new_ids : Map[String, Bool] = Map([])
+                for r in new_matched {
+                  match r.id() {
+                    Some(id) if id.length() > 0 => new_ids.set(id, true)
+                    _ => ()
+                  }
+                }
+                for rec in new_matched {
+                  let rid = rec.id().unwrap_or("")
+                  if rid.length() > 0 && !old_ids.contains(rid) {
+                    events.push(
+                      @storage.RecordMutationEvent::new(
+                        kind=@core.MutationEventKind::Create,
+                        record_name=e.name,
+                        record_id=rid,
+                        record=Some(rec),
+                        old_record=None,
+                        changed_keys=record_populated_keys(rec),
+                      ),
+                    )
+                  }
+                }
+                for old_rec in old_matched {
+                  let rid = old_rec.id().unwrap_or("")
+                  if rid.length() > 0 && !new_ids.contains(rid) {
+                    events.push(
+                      @storage.RecordMutationEvent::new(
+                        kind=@core.MutationEventKind::Delete,
+                        record_name=e.name,
+                        record_id=rid,
+                        record=None,
+                        old_record=Some(old_rec),
+                        changed_keys=record_populated_keys(old_rec),
+                      ),
+                    )
+                  }
+                }
+              }
+              Some(_) => ()
+            }
+        }
+    }
+  }
+
+  // FilteredRelation membership diffs
+  for r in next_manifest.relations {
+    match r.filtered_json {
+      None => ()
+      Some(nf) =>
+        match prev_relations.get(r.name) {
+          None => {
+            let matched = controller.storage.find_relations_in_tx(tx, r.name) catch {
+              err => raise MigrationError::Storage(err)
+            }
+            for rec in matched {
+              let lid = canonical_relation_link_id(rec)
+              if lid.length() > 0 {
+                events.push(
+                  @storage.RecordMutationEvent::new(
+                    kind=@core.MutationEventKind::Create,
+                    record_name=r.name,
+                    record_id=lid,
+                    record=Some(rec),
+                    old_record=None,
+                    changed_keys=record_populated_keys(rec),
+                  ),
+                )
+              }
+            }
+          }
+          Some(pr) =>
+            match pr.filtered_json {
+              None => {
+                let matched = controller.storage.find_relations_in_tx(
+                  tx,
+                  r.name,
+                ) catch {
+                  err => raise MigrationError::Storage(err)
+                }
+                for rec in matched {
+                  let lid = canonical_relation_link_id(rec)
+                  if lid.length() > 0 {
+                    events.push(
+                      @storage.RecordMutationEvent::new(
+                        kind=@core.MutationEventKind::Create,
+                        record_name=r.name,
+                        record_id=lid,
+                        record=Some(rec),
+                        old_record=None,
+                        changed_keys=record_populated_keys(rec),
+                      ),
+                    )
+                  }
+                }
+              }
+              Some(pf) if pf != nf => {
+                let new_matched = controller.storage.find_relations_in_tx(
+                  tx,
+                  r.name,
+                ) catch {
+                  err => raise MigrationError::Storage(err)
+                }
+                let old_matched = match old_eval_storage {
+                  Some(os) =>
+                    os.find_relations_in_tx(tx, r.name) catch {
+                      err => raise MigrationError::Storage(err)
+                    }
+                  None => []
+                }
+                let old_ids : Map[String, Bool] = Map([])
+                for rec in old_matched {
+                  let lid = canonical_relation_link_id(rec)
+                  if lid.length() > 0 {
+                    old_ids.set(lid, true)
+                  }
+                }
+                let new_ids : Map[String, Bool] = Map([])
+                for rec in new_matched {
+                  let lid = canonical_relation_link_id(rec)
+                  if lid.length() > 0 {
+                    new_ids.set(lid, true)
+                  }
+                }
+                for rec in new_matched {
+                  let lid = canonical_relation_link_id(rec)
+                  if lid.length() > 0 && !old_ids.contains(lid) {
+                    events.push(
+                      @storage.RecordMutationEvent::new(
+                        kind=@core.MutationEventKind::Create,
+                        record_name=r.name,
+                        record_id=lid,
+                        record=Some(rec),
+                        old_record=None,
+                        changed_keys=record_populated_keys(rec),
+                      ),
+                    )
+                  }
+                }
+                for old_rec in old_matched {
+                  let lid = canonical_relation_link_id(old_rec)
+                  if lid.length() > 0 && !new_ids.contains(lid) {
+                    events.push(
+                      @storage.RecordMutationEvent::new(
+                        kind=@core.MutationEventKind::Delete,
+                        record_name=r.name,
+                        record_id=lid,
+                        record=None,
+                        old_record=Some(old_rec),
+                        changed_keys=record_populated_keys(old_rec),
+                      ),
+                    )
+                  }
+                }
+              }
+              Some(_) => ()
+            }
+        }
+    }
+  }
+
+  events
+}
+
+///|
+async fn query_record_count_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  record_name : String,
+) -> Int32 raise MigrationError {
+  if storage.table_map.is_relation_or_relation_view(record_name) {
+    let links = storage.find_relations_in_tx(tx, record_name) catch {
+      err => raise MigrationError::Storage(err)
+    }
+    links.length()
+  } else {
+    let recs = storage.find_in_tx(tx, record_name) catch {
+      err => raise MigrationError::Storage(err)
+    }
+    recs.length()
+  }
+}
+
+///|
+/// Re-verifies inside `tx` that all approved `ComputationTakeover` counts still match the
+/// live database before discarding old fact values or records (`REQ-05`, `D-06`).
+pub async fn assert_computation_takeover_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  approved_diff : MigrationDiff,
+) -> Unit raise MigrationError {
+  for dec in approved_diff.decisions {
+    match dec {
+      MigrationDecision::ComputationTakeover(
+        data_context~,
+        target_type~,
+        expected_existing_count~,
+        expected_host_count~,
+        ..,
+      ) =>
+        match target_type {
+          TakeoverTargetType::Property => {
+            let path = if data_context.has_prefix("property:") {
+              data_context[9:].to_owned()
+            } else {
+              data_context
+            }
+            let (rec_name, prop_name) = split_last_dot_pair(path)
+            let rows = if storage.table_map.is_relation_or_relation_view(
+                rec_name,
+              ) {
+              storage.find_relations_in_tx(tx, rec_name) catch {
+                err => raise MigrationError::Storage(err)
+              }
+            } else {
+              storage.find_in_tx(tx, rec_name) catch {
+                err => raise MigrationError::Storage(err)
+              }
+            }
+            let host_cnt = rows.length()
+            let mut non_null_cnt : Int32 = 0
+            for r in rows {
+              match r.get(prop_name) {
+                Some(v) if !v.is_null() => non_null_cnt = non_null_cnt + 1
+                _ => ()
+              }
+            }
+            if non_null_cnt != expected_existing_count {
+              raise MigrationError::InvalidApprovedDiff(
+                message="Computation takeover live non-null count drifted for " +
+                  data_context +
+                  " (expected " +
+                  expected_existing_count.to_string() +
+                  ", live " +
+                  non_null_cnt.to_string() +
+                  ")",
+              )
+            }
+            match expected_host_count {
+              Some(ehc) if ehc != host_cnt =>
+                raise MigrationError::InvalidApprovedDiff(
+                  message="Computation takeover live host count drifted for " +
+                    data_context +
+                    " (expected " +
+                    ehc.to_string() +
+                    ", live " +
+                    host_cnt.to_string() +
+                    ")",
+                )
+              _ => ()
+            }
+          }
+          TakeoverTargetType::Entity => {
+            let rec_name = if data_context.has_prefix("entity:") {
+              data_context[7:].to_owned()
+            } else {
+              data_context
+            }
+            let live_cnt = query_record_count_in_tx(storage, tx, rec_name)
+            if live_cnt != expected_existing_count {
+              raise MigrationError::InvalidApprovedDiff(
+                message="Computation takeover live entity count drifted for " +
+                  data_context +
+                  " (expected " +
+                  expected_existing_count.to_string() +
+                  ", live " +
+                  live_cnt.to_string() +
+                  ")",
+              )
+            }
+          }
+          TakeoverTargetType::Relation => {
+            let rec_name = if data_context.has_prefix("relation:") {
+              data_context[9:].to_owned()
+            } else {
+              data_context
+            }
+            let live_cnt = query_record_count_in_tx(storage, tx, rec_name)
+            if live_cnt != expected_existing_count {
+              raise MigrationError::InvalidApprovedDiff(
+                message="Computation takeover live relation count drifted for " +
+                  data_context +
+                  " (expected " +
+                  expected_existing_count.to_string() +
+                  ", live " +
+                  live_cnt.to_string() +
+                  ")",
+              )
+            }
+          }
+        }
+      _ => ()
+    }
+  }
+}
+
+///|
+fn split_last_dot_pair(path : String) -> (String, String) {
+  let chars = path.to_array()
+  let mut dot = -1
+  for i = 0; i < chars.length(); i = i + 1 {
+    if chars[i] == '.' {
+      dot = i
+    }
+  }
+  if dot > 0 && dot + 1 < chars.length() {
+    (path[:dot].to_owned(), path[dot + 1:].to_owned())
+  } else {
+    (path, "")
+  }
+}
+
+///|
+fn find_schema_computation_spec(
+  schema : @core.Schema,
+  target : @runtime.ComputationTarget,
+) -> @core.ComputationSpec? {
+  match target {
+    @runtime.ComputationTarget::Global(name) =>
+      for d in schema.dictionaries {
+        if d.name == name {
+          return d.computation
+        }
+      }
+    @runtime.ComputationTarget::Entity(name) =>
+      for e in schema.entities {
+        if e.name == name {
+          return e.computation
+        }
+      }
+    @runtime.ComputationTarget::Relation(name) =>
+      for r in schema.relations {
+        if r.name == name {
+          return r.computation
+        }
+      }
+    @runtime.ComputationTarget::Property(entity~, property~) => {
+      for e in schema.entities {
+        if e.name == entity {
+          for p in e.declared_properties() {
+            if p.name == property {
+              return p.computation
+            }
+          }
+        }
+      }
+      for r in schema.relations {
+        if r.name == entity {
+          for p in r.declared_properties() {
+            if p.name == property {
+              return p.computation
+            }
+          }
+        }
+      }
+    }
+  }
+  None
+}
+
+///|
+fn computation_target_from_manifest(
+  c : ComputationManifest,
+) -> @runtime.ComputationTarget {
+  match c.target_kind {
+    "global" => @runtime.ComputationTarget::Global(c.target_record)
+    "entity" => @runtime.ComputationTarget::Entity(c.target_record)
+    "relation" => @runtime.ComputationTarget::Relation(c.target_record)
+    "property" =>
+      @runtime.ComputationTarget::Property(
+        entity=c.target_record,
+        property=c.target_property.unwrap_or(""),
+      )
+    _ => @runtime.ComputationTarget::Global(c.target_record)
+  }
+}
+
+///|
+/// Physically invalidates unapplied (`pending`/`success`) async tasks directly inside the
+/// active migration transaction `tx` using `@async_computations.resolve_task_table_name`
+/// and live catalog existence (never opening a nested transaction — `N-01`, `D-06`).
+async fn invalidate_async_tasks_for_target_in_tx(
+  schema : @core.Schema,
+  tx : &@driver.TransactionConn,
+  target : @runtime.ComputationTarget,
+  catalog : DatabaseCatalog,
+) -> Int64 raise MigrationError {
+  let ac = match find_schema_computation_spec(schema, target) {
+    Some(spec) =>
+      match spec.async_config() {
+        Some(cfg) => cfg
+        None => return 0L
+      }
+    None => return 0L
+  }
+  let task_table = @async_computations.resolve_task_table_name(target, ac)
+  if !catalog.tables.contains(task_table) {
+    return 0L
+  }
+  let d = tx.dialect()
+  let sql = "DELETE FROM " +
+    d.quote_identifier(task_table) +
+    " WHERE " +
+    d.quote_identifier("status") +
+    " IN ('pending', 'success')"
+  let res = tx.execute(sql, []) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  res.rows_affected
+}
+
+///|
+/// Clears stale internal aggregation/realtime cache rows in `_RealDictionary_` for `handle_id`
+/// before full recomputation (never touches `__axiom_sm__`, `__axiom_seq__`, or `__axiom_tf__`
+/// unless `clear_transform_state` is explicitly requested for entity/relation takeover).
+async fn clear_computation_internal_cache_in_tx(
+  tx : &@driver.TransactionConn,
+  handle_id : String,
+  clear_transform_state~ : Bool = false,
+) -> Unit raise MigrationError {
+  let d = tx.dialect()
+  let qdict = d.quote_identifier(@storage.real_dictionary_table_name)
+  let qkey = d.quote_identifier("key")
+  let prefixes : Array[String] = [
+    "__axiom_agg_item__:" + handle_id + ":%",
+    "__axiom_sum__:" + handle_id + ":%",
+    "__axiom_avg__:" + handle_id + ":%",
+    "__axiom_rt__:" + handle_id + ":%",
+  ]
+  if clear_transform_state {
+    prefixes.push("__axiom_tf__:" + handle_id + ":%")
+  }
+  for pat in prefixes {
+    let sql = "DELETE FROM " +
+      qdict +
+      " WHERE " +
+      qkey +
+      " LIKE " +
+      d.placeholder(1)
+    let _ = tx.execute(sql, [@driver.SqlValue::Text(pat)]) catch {
+      err => raise MigrationError::Driver(err)
+    }
+  }
+  if clear_transform_state {
+    let idx_key = "__axiom_tf_idx__:" + handle_id
+    let sql = "DELETE FROM " + qdict + " WHERE " + qkey + " = " + d.placeholder(1)
+    let _ = tx.execute(sql, [@driver.SqlValue::Text(idx_key)]) catch {
+      err => raise MigrationError::Driver(err)
+    }
+  }
+}
+
+///|
+fn is_migration_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
+  match val {
+    @driver.SqlValue::Bool(true) => true
+    @driver.SqlValue::Int(n) => n != 0L
+    _ => false
+  }
+}
+
+///|
+fn strip_property_from_record(
+  rec : @storage.Record,
+  prop_name : String,
+) -> @storage.Record {
+  let fields : Map[String, @driver.SqlValue] = Map([])
+  rec.fields.each(fn(k, v) { if k != prop_name { fields.set(k, v) } })
+  @storage.Record::new(fields~, relations=rec.relations)
+}
+
+///|
+async fn write_migration_scalar_value_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  target : @runtime.ComputationTarget,
+  host_id : String?,
+  new_val : @driver.SqlValue,
+  emitted_out : Array[@storage.RecordMutationEvent],
+) -> Unit raise MigrationError {
+  match target {
+    @runtime.ComputationTarget::Global(key) => {
+      let old_val = storage.get_global_value_in_tx(tx, key) catch {
+        err => raise MigrationError::Storage(err)
+      }
+      if old_val != Some(new_val) {
+        storage.set_global_value_in_tx(tx, key, new_val) catch {
+          err => raise MigrationError::Storage(err)
+        }
+        let new_fields : Map[String, @driver.SqlValue] = Map([])
+        new_fields.set("key", @driver.SqlValue::Text(key))
+        new_fields.set("value", new_val)
+        let old_rec = match old_val {
+          Some(ov) => {
+            let ofields : Map[String, @driver.SqlValue] = Map([])
+            ofields.set("key", @driver.SqlValue::Text(key))
+            ofields.set("value", ov)
+            Some(@storage.Record::new(fields=ofields))
+          }
+          None => None
+        }
+        let kind = match old_val {
+          None => @core.MutationEventKind::Create
+          Some(_) => @core.MutationEventKind::Update
+        }
+        emitted_out.push(
+          @storage.RecordMutationEvent::new(
+            kind~,
+            record_name=@storage.real_dictionary_table_name,
+            record_id=key,
+            record=Some(@storage.Record::new(fields=new_fields)),
+            old_record=old_rec,
+            changed_keys=["value"],
+          ),
+        )
+      }
+    }
+    @runtime.ComputationTarget::Property(entity~, property~) =>
+      match host_id {
+        Some(rid) =>
+          if property == @core.hard_deletion_property_name &&
+            is_migration_hard_deletion_truthy(new_val) {
+            if storage.table_map.is_relation_or_relation_view(entity) {
+              let existing = storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
+                err => raise MigrationError::Storage(err)
+              }
+              match existing {
+                None => ()
+                Some(rec) =>
+                  match
+                    (
+                      rec.get("source_id").bind(@driver.SqlValue::as_text),
+                      rec.get("target_id").bind(@driver.SqlValue::as_text),
+                    ) {
+                    (Some(src_id), Some(tgt_id)) => {
+                      let _ = storage.delete_relation_in_tx(
+                        tx, entity, src_id, tgt_id, emitted_out,
+                      ) catch {
+                        err => raise MigrationError::Storage(err)
+                      }
+                    }
+                    _ => ()
+                  }
+              }
+            } else {
+              let existing = storage.find_one_in_tx(
+                tx,
+                entity,
+                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+              ) catch {
+                err => raise MigrationError::Storage(err)
+              }
+              match existing {
+                None => ()
+                Some(_) => {
+                  let _ = storage.delete_in_tx(
+                    tx,
+                    entity,
+                    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+                    emitted_out,
+                  ) catch {
+                    err => raise MigrationError::Storage(err)
+                  }
+                }
+              }
+            }
+          } else if storage.table_map.is_relation_or_relation_view(entity) {
+            let existing = storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
+              err => raise MigrationError::Storage(err)
+            }
+            match existing {
+              None => ()
+              Some(rec) =>
+                if rec.get(property) != Some(new_val) {
+                  let patch : Map[String, @driver.SqlValue] = Map([])
+                  patch.set(property, new_val)
+                  let _ = storage.update_relation_by_id_in_tx(
+                    tx, entity, rid, patch, emitted_out,
+                  ) catch {
+                    err => raise MigrationError::Storage(err)
+                  }
+                }
+            }
+          } else {
+            let existing = storage.find_one_in_tx(
+              tx,
+              entity,
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+            ) catch {
+              err => raise MigrationError::Storage(err)
+            }
+            match existing {
+              None => ()
+              Some(rec) =>
+                if rec.get(property) != Some(new_val) {
+                  let patch : Map[String, @driver.SqlValue] = Map([])
+                  patch.set(property, new_val)
+                  let _ = storage.update_in_tx(
+                    tx,
+                    entity,
+                    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+                    patch,
+                    emitted_out,
+                  ) catch {
+                    err => raise MigrationError::Storage(err)
+                  }
+                }
+            }
+          }
+        None => ()
+      }
+    @runtime.ComputationTarget::Entity(_)
+    | @runtime.ComputationTarget::Relation(_) => ()
+  }
+}
+
+///|
+async fn apply_migration_computation_output_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  data_context : String,
+  comp_id : String,
+  target : @runtime.ComputationTarget,
+  host_id : String?,
+  output : @runtime.ComputationOutput,
+  skip_as_null : Bool,
+  emitted_out : Array[@storage.RecordMutationEvent],
+) -> Unit raise MigrationError {
+  match output {
+    @runtime.ComputationOutput::Skip =>
+      if skip_as_null {
+        write_migration_scalar_value_in_tx(
+          storage,
+          tx,
+          target,
+          host_id,
+          @driver.SqlValue::Null,
+          emitted_out,
+        )
+      }
+    @runtime.ComputationOutput::FullRecomputeFallback(_) => ()
+    @runtime.ComputationOutput::AsyncScheduled(_) =>
+      raise MigrationError::AsyncMigrationComputation(
+        data_context~,
+        computation_id=comp_id,
+        reason="Computation '" +
+          comp_id +
+          "' (" +
+          data_context +
+          ") returned AsyncScheduled during migration without an approved async-completion-handler",
+      )
+    @runtime.ComputationOutput::Mutations(muts) =>
+      for m in muts {
+        emitted_out.push(m)
+      }
+    @runtime.ComputationOutput::Value(new_val) =>
+      write_migration_scalar_value_in_tx(
+        storage, tx, target, host_id, new_val, emitted_out,
+      )
+  }
+}
+
+///|
+/// Outcome metrics from running topological migration recomputations inside `tx`.
+#derive(Eq, Debug)
+pub(all) struct RecomputeExecutionOutcome {
+  emitted_events : Array[@storage.RecordMutationEvent]
+  invalidated_async_task_count : Int64
+}
+
+///|
+/// Executes affected computations in topological order (`ComputationSourceMap::topo_rank`)
+/// inside `tx` (`REQ-05`, `D-06`), enforcing:
+/// - `rebuild_output == false` (`Unchanged`/`StateOnly`) never recomputes outputs;
+/// - Pre-rebuild transactional async task invalidation (`N-01`) + `AsyncCompletionHandler`;
+/// - `EventRebuildHandler` for event-based computations;
+/// - Fact-to-computation takeover (`Property`, `Entity`, `Relation`) discard & rebuild;
+/// - Real storage `RecordMutationEvent` emission (including filtered-view enter/leave events).
+pub async fn run_migration_recomputations_in_tx(
+  controller : @runtime.Controller,
+  tx : &@driver.TransactionConn,
+  previous_manifest : MigrationManifest,
+  next_manifest : MigrationManifest,
+  approved_diff : MigrationDiff,
+  rebuild_plan : Array[ComputationRebuildItem],
+  handlers : MigrationHandlers,
+  initial_events : Array[@storage.RecordMutationEvent],
+) -> RecomputeExecutionOutcome raise MigrationError {
+  let emitted : Array[@storage.RecordMutationEvent] = initial_events.copy()
+  let mut invalidated_async_tasks : Int64 = 0L
+
+  if rebuild_plan.length() == 0 {
+    return {
+      emitted_events: emitted,
+      invalidated_async_task_count: invalidated_async_tasks,
+    }
+  }
+
+  let resolved_handles = controller.resolved_handles() catch {
+    err => raise MigrationError::Runtime(err)
+  }
+  let source_map = controller.build_source_map() catch {
+    err => raise MigrationError::Runtime(err)
+  }
+
+  let handle_by_ctx : Map[String, &@runtime.ComputationHandle] = Map([])
+  let handle_by_id : Map[String, &@runtime.ComputationHandle] = Map([])
+  let rank_by_ctx : Map[String, Int32] = Map([])
+  for h in resolved_handles {
+    let ctx_key = h.target().source_key()
+    handle_by_ctx.set(ctx_key, h)
+    handle_by_id.set(h.id(), h)
+    match source_map.node_index.get(h.id()) {
+      Some(idx) => rank_by_ctx.set(ctx_key, source_map.topo_rank[idx])
+      None => ()
+    }
+  }
+
+  let comp_by_id : Map[String, ComputationManifest] = Map([])
+  for c in next_manifest.computations {
+    comp_by_id.set(c.id, c)
+  }
+  let prev_comp_by_ctx : Map[String, ComputationManifest] = Map([])
+  for c in previous_manifest.computations {
+    prev_comp_by_ctx.set(c.data_context, c)
+  }
+
+  let takeover_by_ctx : Map[String, TakeoverTargetType] = Map([])
+  let event_handler_by_ctx : Map[String, String] = Map([])
+  let async_handler_by_ctx : Map[String, String] = Map([])
+  for dec in approved_diff.decisions {
+    match dec {
+      MigrationDecision::ComputationTakeover(data_context~, target_type~, ..) =>
+        takeover_by_ctx.set(data_context, target_type)
+      MigrationDecision::EventRebuildHandler(data_context~, handler_ref~, ..) =>
+        event_handler_by_ctx.set(data_context, handler_ref)
+      MigrationDecision::AsyncCompletionHandler(data_context~, handler_ref~, ..) =>
+        async_handler_by_ctx.set(data_context, handler_ref)
+      _ => ()
+    }
+  }
+
+  // Sort rebuild_plan strictly by ComputationSourceMap topological rank
+  let sorted_plan = rebuild_plan.copy()
+  sorted_plan.sort_by(fn(a, b) {
+    let ra = rank_by_ctx.get(a.data_context).unwrap_or(1000000)
+    let rb = rank_by_ctx.get(b.data_context).unwrap_or(1000000)
+    if ra != rb {
+      ra.compare(rb)
+    } else {
+      a.data_context.compare(b.data_context)
+    }
+  })
+
+  let catalog_in_tx = introspect_database_catalog_in_tx(tx)
+  let comp_ctx : @runtime.ComputationContext = {
+    storage: controller.storage,
+    tx,
+    now_ms: controller.now_ms(),
+  }
+
+  for item in sorted_plan {
+    // State-only and Unchanged items MUST NOT rebuild outputs.
+    if !item.rebuild_output {
+      continue
+    }
+    let comp_manifest = match comp_by_id.get(item.computation_id) {
+      Some(c) => c
+      None => continue
+    }
+    // ScopedSequence is initialized by seed_scoped_sequences_in_tx.
+    if comp_manifest.computation_type == "ScopedSequence" {
+      continue
+    }
+
+    let handle_opt : (&@runtime.ComputationHandle)? = match
+      handle_by_ctx.get(item.data_context) {
+      Some(h) => Some(h)
+      None => handle_by_id.get(item.computation_id)
+    }
+    let target = match handle_opt {
+      Some(h) => h.target()
+      None => computation_target_from_manifest(comp_manifest)
+    }
+    let is_prop_takeover = takeover_by_ctx.get(item.data_context) ==
+      Some(TakeoverTargetType::Property)
+
+    // 1. Async computations: physically invalidate unapplied old-epoch tasks inside tx,
+    //    then apply the approved AsyncCompletionHandler output.
+    if comp_manifest.is_async {
+      let deleted_tasks = invalidate_async_tasks_for_target_in_tx(
+        controller.schema,
+        tx,
+        target,
+        catalog_in_tx,
+      )
+      invalidated_async_tasks = invalidated_async_tasks + deleted_tasks
+      let handler_ref = match async_handler_by_ctx.get(item.data_context) {
+        Some(r) => r
+        None =>
+          raise MigrationError::AsyncMigrationComputation(
+            data_context=item.data_context,
+            computation_id=item.computation_id,
+            reason="Missing approved async-completion-handler decision for " +
+              item.data_context,
+          )
+      }
+      let handler_fn = match handlers.async_completion.get(handler_ref) {
+        Some(f) => f
+        None =>
+          raise MigrationError::AsyncMigrationComputation(
+            data_context=item.data_context,
+            computation_id=item.computation_id,
+            reason="Missing registered async_completion handler '" +
+              handler_ref +
+              "' for " +
+              item.data_context,
+          )
+      }
+      match target {
+        @runtime.ComputationTarget::Property(entity~, property~) => {
+          let rows = if controller.storage.table_map.is_relation_or_relation_view(
+              entity,
+            ) {
+            controller.storage.find_relations_in_tx(tx, entity) catch {
+              err => raise MigrationError::Storage(err)
+            }
+          } else {
+            controller.storage.find_in_tx(tx, entity) catch {
+              err => raise MigrationError::Storage(err)
+            }
+          }
+          for rec in rows {
+            let rid = rec.id().unwrap_or("")
+            if rid.length() == 0 {
+              continue
+            }
+            let handler_rec = if is_prop_takeover {
+              strip_property_from_record(rec, property)
+            } else {
+              rec
+            }
+            let hctx = MigrationHandlerContext::new(
+              controller,
+              item.data_context,
+              record=Some(handler_rec),
+            )
+            match handler_fn(hctx) {
+              Some(val) =>
+                write_migration_scalar_value_in_tx(
+                  controller.storage,
+                  tx,
+                  target,
+                  Some(rid),
+                  val,
+                  emitted,
+                )
+              None =>
+                if is_prop_takeover {
+                  write_migration_scalar_value_in_tx(
+                    controller.storage,
+                    tx,
+                    target,
+                    Some(rid),
+                    @driver.SqlValue::Null,
+                    emitted,
+                  )
+                }
+            }
+          }
+        }
+        @runtime.ComputationTarget::Global(_) => {
+          let hctx = MigrationHandlerContext::new(
+            controller,
+            item.data_context,
+            record=None,
+          )
+          match handler_fn(hctx) {
+            Some(val) =>
+              write_migration_scalar_value_in_tx(
+                controller.storage,
+                tx,
+                target,
+                None,
+                val,
+                emitted,
+              )
+            None => ()
+          }
+        }
+        @runtime.ComputationTarget::Entity(_)
+        | @runtime.ComputationTarget::Relation(_) => {
+          let hctx = MigrationHandlerContext::new(
+            controller,
+            item.data_context,
+            record=None,
+          )
+          let _ = handler_fn(hctx)
+        }
+      }
+      continue
+    }
+
+    // 2. Event-based computations: invoke approved EventRebuildHandler.
+    if comp_manifest.is_event_based {
+      let handler_ref = match event_handler_by_ctx.get(item.data_context) {
+        Some(r) => r
+        None =>
+          raise MigrationError::UnrebuildableComputation(
+            data_context=item.data_context,
+            computation_id=item.computation_id,
+            reason="Missing approved event-rebuild-handler decision for " +
+              item.data_context,
+          )
+      }
+      let handler_fn = match handlers.event_rebuild.get(handler_ref) {
+        Some(f) => f
+        None =>
+          raise MigrationError::UnrebuildableComputation(
+            data_context=item.data_context,
+            computation_id=item.computation_id,
+            reason="Missing registered event_rebuild handler '" +
+              handler_ref +
+              "' for " +
+              item.data_context,
+          )
+      }
+      match target {
+        @runtime.ComputationTarget::Property(entity~, property~) => {
+          let rows = if controller.storage.table_map.is_relation_or_relation_view(
+              entity,
+            ) {
+            controller.storage.find_relations_in_tx(tx, entity) catch {
+              err => raise MigrationError::Storage(err)
+            }
+          } else {
+            controller.storage.find_in_tx(tx, entity) catch {
+              err => raise MigrationError::Storage(err)
+            }
+          }
+          for rec in rows {
+            let rid = rec.id().unwrap_or("")
+            if rid.length() == 0 {
+              continue
+            }
+            let handler_rec = if is_prop_takeover {
+              strip_property_from_record(rec, property)
+            } else {
+              rec
+            }
+            let hctx = MigrationHandlerContext::new(
+              controller,
+              item.data_context,
+              record=Some(handler_rec),
+            )
+            match handler_fn(hctx) {
+              Some(val) =>
+                write_migration_scalar_value_in_tx(
+                  controller.storage,
+                  tx,
+                  target,
+                  Some(rid),
+                  val,
+                  emitted,
+                )
+              None =>
+                if is_prop_takeover {
+                  write_migration_scalar_value_in_tx(
+                    controller.storage,
+                    tx,
+                    target,
+                    Some(rid),
+                    @driver.SqlValue::Null,
+                    emitted,
+                  )
+                }
+            }
+          }
+        }
+        @runtime.ComputationTarget::Global(_) => {
+          let hctx = MigrationHandlerContext::new(
+            controller,
+            item.data_context,
+            record=None,
+          )
+          match handler_fn(hctx) {
+            Some(val) =>
+              write_migration_scalar_value_in_tx(
+                controller.storage,
+                tx,
+                target,
+                None,
+                val,
+                emitted,
+              )
+            None => ()
+          }
+        }
+        @runtime.ComputationTarget::Entity(_)
+        | @runtime.ComputationTarget::Relation(_) => {
+          let hctx = MigrationHandlerContext::new(
+            controller,
+            item.data_context,
+            record=None,
+          )
+          let _ = handler_fn(hctx)
+        }
+      }
+      continue
+    }
+
+    // 3. Data-based computations: resolve handle, clear stale cache, handle takeover, run compute_full.
+    let handle = match handle_opt {
+      Some(h) => h
+      None =>
+        raise MigrationError::UnrebuildableComputation(
+          data_context=item.data_context,
+          computation_id=item.computation_id,
+          reason="No ComputationHandle registered on Controller for " +
+            item.data_context,
+        )
+    }
+    let takeover_opt = takeover_by_ctx.get(item.data_context)
+    let comp_type_replaced = match prev_comp_by_ctx.get(item.data_context) {
+      Some(prev_c) => prev_c.computation_type != comp_manifest.computation_type
+      None => false
+    }
+    let clear_tf = takeover_opt == Some(TakeoverTargetType::Entity) ||
+      takeover_opt == Some(TakeoverTargetType::Relation) ||
+      (comp_type_replaced && comp_manifest.computation_type != "Transform")
+    clear_computation_internal_cache_in_tx(
+      tx,
+      handle.id(),
+      clear_transform_state=clear_tf,
+    )
+
+    // Entity/Relation takeover: discard all pre-existing fact rows/links before rebuilding
+    match takeover_opt {
+      Some(TakeoverTargetType::Entity) =>
+        match target {
+          @runtime.ComputationTarget::Entity(ename) => {
+            let _ = controller.storage.delete_in_tx(
+              tx,
+              ename,
+              @storage.MatchExp::All,
+              emitted,
+            ) catch {
+              err => raise MigrationError::Storage(err)
+            }
+          }
+          _ => ()
+        }
+      Some(TakeoverTargetType::Relation) =>
+        match target {
+          @runtime.ComputationTarget::Relation(rname) => {
+            let old_links = controller.storage.find_relations_in_tx(tx, rname) catch {
+              err => raise MigrationError::Storage(err)
+            }
+            for link in old_links {
+              match
+                (
+                  link.get("source_id").bind(@driver.SqlValue::as_text),
+                  link.get("target_id").bind(@driver.SqlValue::as_text),
+                ) {
+                (Some(sid), Some(tid)) => {
+                  let _ = controller.storage.delete_relation_in_tx(
+                    tx, rname, sid, tid, emitted,
+                  ) catch {
+                    err => raise MigrationError::Storage(err)
+                  }
+                }
+                _ => ()
+              }
+            }
+          }
+          _ => ()
+        }
+      _ => ()
+    }
+
+    match target {
+      @runtime.ComputationTarget::Global(_)
+      | @runtime.ComputationTarget::Entity(_)
+      | @runtime.ComputationTarget::Relation(_) => {
+        let out = handle.compute_full(comp_ctx, None) catch {
+          err => raise MigrationError::Runtime(err)
+        }
+        apply_migration_computation_output_in_tx(
+          controller.storage,
+          tx,
+          item.data_context,
+          item.computation_id,
+          target,
+          None,
+          out,
+          false,
+          emitted,
+        )
+      }
+      @runtime.ComputationTarget::Property(entity~, ..) => {
+        let rows = if controller.storage.table_map.is_relation_or_relation_view(
+            entity,
+          ) {
+          controller.storage.find_relations_in_tx(tx, entity) catch {
+            err => raise MigrationError::Storage(err)
+          }
+        } else {
+          controller.storage.find_in_tx(tx, entity) catch {
+            err => raise MigrationError::Storage(err)
+          }
+        }
+        for rec in rows {
+          let rid = rec.id().unwrap_or("")
+          if rid.length() == 0 {
+            continue
+          }
+          let out = handle.compute_full(comp_ctx, Some(rid)) catch {
+            err => raise MigrationError::Runtime(err)
+          }
+          apply_migration_computation_output_in_tx(
+            controller.storage,
+            tx,
+            item.data_context,
+            item.computation_id,
+            target,
+            Some(rid),
+            out,
+            is_prop_takeover,
+            emitted,
+          )
+        }
+      }
+    }
+  }
+
+  { emitted_events: emitted, invalidated_async_task_count: invalidated_async_tasks }
+}
+
+///|
+fn seq_lookup_override_path(
+  scope_paths : Array[(String, String)],
+  scope_name : String,
+) -> String? {
+  for pair in scope_paths {
+    if pair.0 == scope_name {
+      return Some(pair.1)
+    }
+  }
+  None
+}
+
+///|
+fn seq_split_path(path : String) -> Array[String] {
+  let out : Array[String] = []
+  for part in path.split(".") {
+    let s = part.to_owned()
+    if s.length() > 0 {
+      out.push(s)
+    }
+  }
+  out
+}
+
+///|
+fn seq_extract_record_path(
+  table_map : @storage.EntityToTableMap,
+  record_name : String,
+  rec : @storage.Record,
+  path : String,
+) -> @driver.SqlValue? {
+  match rec.get(path) {
+    Some(v) => return Some(v)
+    None => ()
+  }
+  let segs = seq_split_path(path)
+  if segs.length() == 1 {
+    let seg = segs[0]
+    match rec.get_related_one(seg) {
+      Some(rr) =>
+        match rr.id() {
+          Some(id) => return Some(@driver.SqlValue::Text(id))
+          None => ()
+        }
+      None => ()
+    }
+    match table_map.get_relation_endpoint(record_name, seg) {
+      Some(ep) =>
+        match table_map.get_relation(ep.relation_name) {
+          Some(rm) =>
+            match rm.layout {
+              @storage.RelationLayout::InlineForeignKey(fk_property~, ..) =>
+                return rec.get(fk_property)
+              _ => ()
+            }
+          None => ()
+        }
+      None => ()
+    }
+    return None
+  }
+  if segs.length() == 2 {
+    let rel_seg = segs[0]
+    let leaf = segs[1]
+    match rec.get_related_one(rel_seg) {
+      Some(rr) =>
+        match rr.get(leaf) {
+          Some(v) => return Some(v)
+          None => ()
+        }
+      None => ()
+    }
+    if leaf == "id" {
+      match table_map.get_relation_endpoint(record_name, rel_seg) {
+        Some(ep) =>
+          match table_map.get_relation(ep.relation_name) {
+            Some(rm) =>
+              match rm.layout {
+                @storage.RelationLayout::InlineForeignKey(fk_property~, ..) =>
+                  return rec.get(fk_property)
+                _ => ()
+              }
+            None => ()
+          }
+        None => ()
+      }
+    }
+  }
+  None
+}
+
+///|
+fn seq_canonicalize_json(val : Json) -> Json {
+  match val {
+    Object(map) => {
+      let keys : Array[String] = []
+      map.each(fn(k, _v) { keys.push(k) })
+      keys.sort()
+      let sorted : Map[String, Json] = Map([])
+      for k in keys {
+        match map.get(k) {
+          Some(v) => sorted.set(k, seq_canonicalize_json(v))
+          None => ()
+        }
+      }
+      Json::object(sorted)
+    }
+    Array(items) => Json::array(items.map(seq_canonicalize_json))
+    Number(n, ..) => if n == 0.0 { Json::number(0.0) } else { Json::number(n) }
+    other => other
+  }
+}
+
+///|
+fn seq_bytes_to_hex(bs : Bytes) -> String {
+  let buf = StringBuilder()
+  for b in bs {
+    let iv = b.to_int()
+    buf.write_char(ddl_hex_nibble((iv >> 4) & 0xf))
+    buf.write_char(ddl_hex_nibble(iv & 0xf))
+  }
+  buf.to_string()
+}
+
+///|
+fn seq_encode_scope_json_for_row(
+  table_map : @storage.EntityToTableMap,
+  record_name : String,
+  seq_name : String,
+  scope : Array[@core.ScopedSequenceScopeItem],
+  scope_paths_override : Array[(String, String)],
+  rec : @storage.Record,
+) -> String raise MigrationError {
+  let encoded : Array[Json] = []
+  for item in scope {
+    match item {
+      @core.ScopedSequenceScopeItem::ScalarScope(name~, scalar_type~, path~) => {
+        let eff_path = seq_lookup_override_path(scope_paths_override, name).unwrap_or(
+          path,
+        )
+        let raw = seq_extract_record_path(table_map, record_name, rec, eff_path)
+        let elem = match raw {
+          None | Some(@driver.SqlValue::Null) =>
+            raise MigrationError::InvalidApprovedDiff(
+              message="ScopedSequence '" +
+                seq_name +
+                "' seed scalar scope '" +
+                name +
+                "' at path '" +
+                eff_path +
+                "' is missing",
+            )
+          Some(v) =>
+            match scalar_type {
+              @core.ScalarType::String =>
+                match v {
+                  @driver.SqlValue::Text(s) =>
+                    Json::array([
+                      Json::string(name),
+                      Json::string("string"),
+                      Json::string(s),
+                    ])
+                  _ =>
+                    raise MigrationError::InvalidApprovedDiff(
+                      message="ScopedSequence '" +
+                        seq_name +
+                        "' scope '" +
+                        name +
+                        "' must be a string",
+                    )
+                }
+              @core.ScalarType::Id =>
+                match v {
+                  @driver.SqlValue::Text(s) if s.length() > 0 =>
+                    Json::array([
+                      Json::string(name),
+                      Json::string("id"),
+                      Json::string(s),
+                    ])
+                  @driver.SqlValue::Int(i) =>
+                    Json::array([
+                      Json::string(name),
+                      Json::string("id"),
+                      Json::string(i.to_string()),
+                    ])
+                  _ =>
+                    raise MigrationError::InvalidApprovedDiff(
+                      message="ScopedSequence '" +
+                        seq_name +
+                        "' scope '" +
+                        name +
+                        "' must be a non-empty id",
+                    )
+                }
+              @core.ScalarType::Int | @core.ScalarType::Timestamp =>
+                match v {
+                  @driver.SqlValue::Int(i) =>
+                    Json::array([
+                      Json::string(name),
+                      Json::string(scalar_type.as_str()),
+                      Json::string(i.to_string()),
+                    ])
+                  _ =>
+                    raise MigrationError::InvalidApprovedDiff(
+                      message="ScopedSequence '" +
+                        seq_name +
+                        "' scope '" +
+                        name +
+                        "' must be an integer",
+                    )
+                }
+              @core.ScalarType::Float =>
+                match v {
+                  @driver.SqlValue::Float(f) if !f.is_nan() && !f.is_inf() => {
+                    let norm = if f == 0.0 { 0.0 } else { f }
+                    Json::array([
+                      Json::string(name),
+                      Json::string("float"),
+                      Json::number(norm),
+                    ])
+                  }
+                  @driver.SqlValue::Int(i) => {
+                    let f = i.to_double()
+                    let norm = if f == 0.0 { 0.0 } else { f }
+                    Json::array([
+                      Json::string(name),
+                      Json::string("float"),
+                      Json::number(norm),
+                    ])
+                  }
+                  _ =>
+                    raise MigrationError::InvalidApprovedDiff(
+                      message="ScopedSequence '" +
+                        seq_name +
+                        "' scope '" +
+                        name +
+                        "' must be a finite number",
+                    )
+                }
+              @core.ScalarType::Boolean =>
+                match v {
+                  @driver.SqlValue::Bool(b) =>
+                    Json::array([
+                      Json::string(name),
+                      Json::string("boolean"),
+                      Json::boolean(b),
+                    ])
+                  _ =>
+                    raise MigrationError::InvalidApprovedDiff(
+                      message="ScopedSequence '" +
+                        seq_name +
+                        "' scope '" +
+                        name +
+                        "' must be a boolean",
+                    )
+                }
+              @core.ScalarType::Json =>
+                match v {
+                  @driver.SqlValue::Text(raw_json) => {
+                    let parsed = @json.parse(raw_json) catch {
+                      _ =>
+                        raise MigrationError::InvalidApprovedDiff(
+                          message="ScopedSequence '" +
+                            seq_name +
+                            "' scope '" +
+                            name +
+                            "' contains invalid JSON",
+                        )
+                    }
+                    Json::array([
+                      Json::string(name),
+                      Json::string("json"),
+                      seq_canonicalize_json(parsed),
+                    ])
+                  }
+                  _ =>
+                    raise MigrationError::InvalidApprovedDiff(
+                      message="ScopedSequence '" +
+                        seq_name +
+                        "' scope '" +
+                        name +
+                        "' must be a JSON string",
+                    )
+                }
+              @core.ScalarType::Bytes =>
+                match v {
+                  @driver.SqlValue::Bytes(bs) =>
+                    Json::array([
+                      Json::string(name),
+                      Json::string("bytes"),
+                      Json::string(seq_bytes_to_hex(bs)),
+                    ])
+                  _ =>
+                    raise MigrationError::InvalidApprovedDiff(
+                      message="ScopedSequence '" +
+                        seq_name +
+                        "' scope '" +
+                        name +
+                        "' must be bytes",
+                    )
+                }
+            }
+        }
+        encoded.push(elem)
+      }
+      @core.ScopedSequenceScopeItem::RefScope(name~, base_entity~, path~) => {
+        let eff_path = seq_lookup_override_path(scope_paths_override, name).unwrap_or(
+          path,
+        )
+        let raw = match
+          seq_extract_record_path(table_map, record_name, rec, eff_path) {
+          Some(v) => Some(v)
+          None =>
+            if !eff_path.has_suffix(".id") {
+              seq_extract_record_path(
+                table_map,
+                record_name,
+                rec,
+                eff_path + ".id",
+              )
+            } else {
+              None
+            }
+        }
+        let id_str = match raw {
+          Some(@driver.SqlValue::Text(s)) if s.length() > 0 => s
+          Some(@driver.SqlValue::Int(i)) => i.to_string()
+          _ =>
+            raise MigrationError::InvalidApprovedDiff(
+              message="ScopedSequence '" +
+                seq_name +
+                "' seed ref scope '" +
+                name +
+                "' is missing or empty",
+            )
+        }
+        encoded.push(
+          Json::array([
+            Json::string(name),
+            Json::string("ref"),
+            Json::string(base_entity),
+            Json::string(id_str),
+          ]),
+        )
+      }
+    }
+  }
+  Json::array(encoded).stringify()
+}
+
+///|
+fn build_seq_seed_attribute_query(
+  table_map : @storage.EntityToTableMap,
+  record_name : String,
+  scope : Array[@core.ScopedSequenceScopeItem],
+  scope_paths_override : Array[(String, String)],
+) -> @storage.AttributeQuery {
+  let rel_fields : Map[String, Array[String]] = Map([])
+  for item in scope {
+    let eff_path = match item {
+      @core.ScopedSequenceScopeItem::ScalarScope(name~, path~, ..) =>
+        seq_lookup_override_path(scope_paths_override, name).unwrap_or(path)
+      @core.ScopedSequenceScopeItem::RefScope(name~, path~, ..) =>
+        seq_lookup_override_path(scope_paths_override, name).unwrap_or(path)
+    }
+    let segs = seq_split_path(eff_path)
+    if segs.length() >= 1 &&
+      table_map.get_relation_endpoint(record_name, segs[0]) is Some(_) {
+      let rel_name = segs[0]
+      let leaf = if segs.length() >= 2 { segs[1] } else { "id" }
+      match rel_fields.get(rel_name) {
+        Some(fs) => if !fs.contains(leaf) { fs.push(leaf) }
+        None =>
+          rel_fields.set(
+            rel_name,
+            if leaf == "id" {
+              ["id"]
+            } else {
+              ["id", leaf]
+            },
+          )
+      }
+    }
+  }
+  if rel_fields.length() == 0 {
+    return @storage.AttributeQuery::All
+  }
+  let rel_queries : Array[@storage.RelationQuery] = []
+  rel_fields.each(fn(rel_prop, fs) {
+    rel_queries.push(@storage.RelationQuery::new(rel_prop, fields=fs))
+  })
+  @storage.AttributeQuery::Tree(fields=["*"], relations=rel_queries)
+}
+
+///|
+/// Enforces `ScopedSequenceNoSeed` zero-host assertions and executes `ScopedSequenceSeed`
+/// (`Max` / `Replace`) counter seeding in `_RealDictionary_` under the exact
+/// `__axiom_seq__:<seq_name>:<canonical_scope_json>` key format used by `ScopedSequenceHandle`
+/// (`REQ-05`, `D-06`).
+pub async fn seed_scoped_sequences_in_tx(
+  controller : @runtime.Controller,
+  tx : &@driver.TransactionConn,
+  approved_diff : MigrationDiff,
+) -> Int32 raise MigrationError {
+  let storage = controller.storage
+  let tm = storage.table_map
+  let mut seeded_scopes : Int32 = 0
+
+  // 1. Assert all ScopedSequenceNoSeed hosts are still empty inside tx
+  for dec in approved_diff.decisions {
+    match dec {
+      MigrationDecision::ScopedSequenceNoSeed(
+        sequence_name~,
+        host_record~,
+        expected_host_count~,
+        ..,
+      ) => {
+        if expected_host_count != 0 {
+          raise MigrationError::InvalidApprovedDiff(
+            message="ScopedSequenceNoSeed for '" +
+              sequence_name +
+              "' requires expected_host_count == 0",
+          )
+        }
+        let live_cnt = query_record_count_in_tx(storage, tx, host_record)
+        if live_cnt != 0 {
+          raise MigrationError::InvalidApprovedDiff(
+            message="ScopedSequenceNoSeed for '" +
+              sequence_name +
+              "' failed: host record '" +
+              host_record +
+              "' is no longer empty (live count=" +
+              live_cnt.to_string() +
+              ")",
+          )
+        }
+      }
+      _ => ()
+    }
+  }
+
+  // 2. Seed all approved ScopedSequenceSeed decisions
+  for dec in approved_diff.decisions {
+    match dec {
+      MigrationDecision::ScopedSequenceSeed(
+        sequence_name~,
+        host_record~,
+        target_property~,
+        value_path~,
+        mode~,
+        ..,
+      ) => {
+        let target = @runtime.ComputationTarget::Property(
+          entity=host_record,
+          property=target_property,
+        )
+        let seq_spec = match
+          find_schema_computation_spec(controller.schema, target) {
+          Some(@core.ComputationSpec::ScopedSequence(s)) => s
+          _ =>
+            raise MigrationError::InvalidApprovedDiff(
+              message="ScopedSequenceSeed decision references '" +
+                host_record +
+                "." +
+                target_property +
+                "' which is not a ScopedSequence in schema",
+            )
+        }
+        let init_spec = match seq_spec.initialize_from {
+          Some(init) => init
+          None =>
+            raise MigrationError::InvalidApprovedDiff(
+              message="ScopedSequence '" +
+                sequence_name +
+                "' has no initialize_from declaration",
+            )
+        }
+        if init_spec.record_name != host_record {
+          raise MigrationError::InvalidApprovedDiff(
+            message="ScopedSequence '" +
+              sequence_name +
+              "' initialize_from.record_name must match host record '" +
+              host_record +
+              "'",
+          )
+        }
+        if init_spec.value_path != target_property || value_path != target_property {
+          raise MigrationError::InvalidApprovedDiff(
+            message="ScopedSequence '" +
+              sequence_name +
+              "' initialize_from.value_path must match target property '" +
+              target_property +
+              "'",
+          )
+        }
+
+        let effective_match = match init_spec.match_exp {
+          Some(m) => Some(m)
+          None => seq_spec.match_exp
+        }
+        let rows = if tm.is_relation_or_relation_view(host_record) {
+          storage.find_relations_in_tx(tx, host_record) catch {
+            err => raise MigrationError::Storage(err)
+          }
+        } else {
+          let attr_q = build_seq_seed_attribute_query(
+            tm,
+            host_record,
+            seq_spec.scope,
+            init_spec.scope_paths,
+          )
+          let match_exp = match effective_match {
+            Some(be) => @storage.bool_exp_to_match_exp(be)
+            None => @storage.MatchExp::All
+          }
+          storage.find_in_tx(tx, host_record, match_exp~, query=attr_q) catch {
+            err => raise MigrationError::Storage(err)
+          }
+        }
+
+        let group_max : Map[String, Int64] = Map([])
+        let group_order : Array[String] = []
+        for row in rows {
+          let raw_val = seq_extract_record_path(
+            tm,
+            host_record,
+            row,
+            init_spec.value_path,
+          )
+          let num_val : Int64 = match raw_val {
+            Some(@driver.SqlValue::Int(i)) => i
+            Some(@driver.SqlValue::Float(f)) if !f.is_nan() && !f.is_inf() =>
+              f.floor().to_int64()
+            _ =>
+              raise MigrationError::InvalidApprovedDiff(
+                message="ScopedSequence '" +
+                  sequence_name +
+                  "' initialize_from value_path '" +
+                  init_spec.value_path +
+                  "' must resolve to a finite number for every matched host row",
+              )
+          }
+          let scope_json = seq_encode_scope_json_for_row(
+            tm,
+            host_record,
+            seq_spec.name,
+            seq_spec.scope,
+            init_spec.scope_paths,
+            row,
+          )
+          match group_max.get(scope_json) {
+            None => {
+              group_max.set(scope_json, num_val)
+              group_order.push(scope_json)
+            }
+            Some(cur) =>
+              if num_val > cur {
+                group_max.set(scope_json, num_val)
+              }
+          }
+        }
+
+        let floor_seed = seq_spec.initial_value - seq_spec.step
+        for scope_json in group_order {
+          let raw_max = group_max.get(scope_json).unwrap_or(floor_seed)
+          let seed_val = if raw_max < floor_seed { floor_seed } else { raw_max }
+          let counter_key = "__axiom_seq__:" + seq_spec.name + ":" + scope_json
+          let final_val = match mode {
+            ScopedSequenceSeedMode::Replace => seed_val
+            ScopedSequenceSeedMode::Max => {
+              let existing = storage.get_global_value_in_tx(tx, counter_key) catch {
+                err => raise MigrationError::Storage(err)
+              }
+              match existing {
+                Some(@driver.SqlValue::Int(cur)) if cur > seed_val => cur
+                _ => seed_val
+              }
+            }
+          }
+          storage.set_global_value_in_tx(
+            tx,
+            counter_key,
+            @driver.SqlValue::Int(final_val),
+          ) catch {
+            err => raise MigrationError::Storage(err)
+          }
+          seeded_scopes = seeded_scopes + 1
+        }
+      }
+      _ => ()
+    }
+  }
+
+  seeded_scopes
+}
