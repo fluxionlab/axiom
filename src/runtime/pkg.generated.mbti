@@ -266,11 +266,13 @@ pub async fn Controller::delete_fact(Self, String, @storage.MatchExp) -> Array[@
 pub async fn Controller::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
 pub fn Controller::dialect(Self) -> @driver.Dialect
 pub async fn Controller::dispatch(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
 pub async fn Controller::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
 pub async fn Controller::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::finish_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, result_json? : String?, context_json? : String?, created_at? : Int64?) -> Unit raise RuntimeError
 pub async fn Controller::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub fn Controller::initialize_scheduler_only(Self, strict? : Bool) -> Scheduler raise RuntimeError
 pub async fn Controller::load_idempotency_in_tx(Self, &@driver.TransactionConn, String, String) -> @storage.DispatchIdempotencyRow? raise RuntimeError
 pub async fn Controller::maintain_entity_retention(Self, now_ms? : Int64?, entity_names? : Array[String]?, batch_size? : Int32?) -> RetentionReport raise RuntimeError
 pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig) -> Self
@@ -289,13 +291,17 @@ pub fn Controller::register_custom_computation_factory(Self, String, (String, Co
 pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
 pub fn Controller::register_post_commit(Self, String, async (PostCommitContext) -> @json.Json?, name? : String) -> Unit
 pub fn Controller::register_record_mutation_side_effect(Self, @core.RecordMutationSideEffect, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit
+pub fn Controller::register_setup_hook(Self, &SetupAcceptanceHook) -> Unit
 pub fn Controller::register_side_effect_handler(Self, String, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit
 pub async fn Controller::rerun_create_mutation_side_effects(Self, String, String, mutation_kind? : @core.MutationEventKind) -> PostCommitRerunResult raise RuntimeError
 pub async fn Controller::rerun_post_commit(Self, String, InteractionContext, event_id? : String, mutations? : Array[@storage.RecordMutationEvent], after_dispatch_context? : Map[String, @json.Json]) -> PostCommitRerunResult raise RuntimeError
+pub fn Controller::reset_scheduler(Self) -> Unit
+pub fn Controller::resolved_handles(Self, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
 pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) -> T) -> BusinessTransactionResult[T] raise RuntimeError
 pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
 pub async fn[T] Controller::run_in_storage_transaction(Self, async (StorageTransactionScope) -> T, isolation? : @driver.IsolationLevel) -> T raise RuntimeError
 pub async fn Controller::setup(Self) -> Unit raise RuntimeError
+pub async fn Controller::setup_with_mode(Self, SetupMode) -> Unit raise RuntimeError
 pub async fn Controller::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 
@@ -468,6 +474,20 @@ pub fn Scheduler::new_with_schema(Array[&ComputationHandle], @core.Schema) -> Se
 pub async fn Scheduler::propagate(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
 pub async fn Scheduler::propagate_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32) -> Unit raise RuntimeError
 
+#derive(Eq, @debug.Debug)
+pub(all) enum SetupAction {
+  Proceed
+  SkipInit
+  Handled
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SetupMode {
+  Default
+  Install
+  Attach
+}
+
 pub struct SideEffectContext {
   side_effect_name : String
   // private fields
@@ -544,4 +564,9 @@ pub(open) trait RuntimeHook {
   async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
   async fn after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
   async fn on_async_scheduled(Self, ComputationContext, String, ComputationTarget, String?, @json.Json) -> Unit raise RuntimeError
+}
+
+pub(open) trait SetupAcceptanceHook {
+  async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
+  async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise RuntimeError
 }

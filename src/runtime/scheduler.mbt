@@ -60,6 +60,13 @@ fn dep_matches_producer(
       if dep == e + "." + p || dep == "property:" + e + "." + p {
         return true
       }
+      if p == @core.hard_deletion_property_name &&
+        (dep.has_prefix(e + ".") || dep.has_prefix("property:" + e + ".")) {
+        return match consumer.target {
+          ComputationTarget::Property(entity=ce, ..) => ce != e
+          _ => true
+        }
+      }
       if dep == e || dep == "entity:" + e || dep == "relation:" + e {
         // Avoid false cycles between sibling properties mounted on the same entity/relation
         // unless one explicitly depends on the other's dotted property key.
@@ -110,8 +117,10 @@ fn extract_dep_record_and_prop(dep : String) -> (String, String?) {
 fn view_dep_matches_producer(
   dep : String,
   producer : ComputationNode,
+  consumer : ComputationNode,
   table_map : @storage.EntityToTableMap,
 ) -> Bool {
+  let is_same_node = producer.computation_id == consumer.computation_id
   let (rec_name, prop_opt) = extract_dep_record_and_prop(dep)
   // Handle top-level physical MergedEntity / MergedRelation whose concrete inputs produce rows
   let ent_members = table_map.merged_entity_member_names(rec_name)
@@ -123,6 +132,9 @@ fn view_dep_matches_producer(
         }
       ComputationTarget::Property(entity=pe, property=pp) =>
         if pe == rec_name || ent_members.contains(pe) {
+          if !is_same_node && pp == @core.hard_deletion_property_name {
+            return true
+          }
           match prop_opt {
             Some(cp) => if pp == cp { return true }
             None => ()
@@ -140,6 +152,9 @@ fn view_dep_matches_producer(
         }
       ComputationTarget::Property(entity=pr, property=pp) =>
         if pr == rec_name || rel_members.contains(pr) {
+          if !is_same_node && pp == @core.hard_deletion_property_name {
+            return true
+          }
           match prop_opt {
             Some(cp) => if pp == cp { return true }
             None => ()
@@ -171,6 +186,16 @@ fn view_dep_matches_producer(
           } else {
             table_map.resolve_base_entity_name(pe)
           }
+          if !is_same_node && pp == @core.hard_deletion_property_name {
+            if dep_entities.contains(pe) ||
+              dep_entities.contains(pe_base) ||
+              dep_relations.contains(pe) ||
+              dep_relations.contains(pe_base) ||
+              pe == view.resolved_base_name ||
+              pe_base == view.resolved_base_name {
+              return true
+            }
+          }
           if dep_properties.contains((pe, pp)) ||
             dep_properties.contains((pe_base, pp)) {
             return true
@@ -190,6 +215,108 @@ fn view_dep_matches_producer(
 }
 
 ///|
+fn collect_reliance_cascade_targets(
+  root_record : String,
+  table_map : @storage.EntityToTableMap,
+) -> (Array[String], Array[String]) {
+  let entities : Array[String] = []
+  let relations : Array[String] = []
+  if table_map.is_relation_or_relation_view(root_record) {
+    let base_rel = table_map.resolve_base_relation_name(root_record)
+    relations.push(base_rel)
+    if base_rel != root_record {
+      relations.push(root_record)
+    }
+    return (entities, relations)
+  }
+  let base_ent = table_map.resolve_base_entity_name(root_record)
+  let queue : Array[String] = [base_ent]
+  let visited : Map[String, Bool] = Map([])
+  visited.set(base_ent, true)
+  let mut head = 0
+  while head < queue.length() {
+    let cur = queue[head]
+    head = head + 1
+    entities.push(cur)
+    for rname in table_map.relation_order {
+      match table_map.relations.get(rname) {
+        Some(rel) => {
+          if rel.source_entity == cur || rel.target_entity == cur {
+            if !relations.contains(rname) {
+              relations.push(rname)
+            }
+          }
+          if rel.is_target_reliance && rel.source_entity == cur {
+            let next_ent = rel.target_entity
+            if !visited.contains(next_ent) {
+              visited.set(next_ent, true)
+              queue.push(next_ent)
+            }
+          }
+        }
+        None => ()
+      }
+    }
+  }
+  (entities, relations)
+}
+
+///|
+fn hard_deletion_cascade_matches_dep(
+  dep : String,
+  producer_entity : String,
+  consumer : ComputationNode,
+  table_map : @storage.EntityToTableMap,
+) -> Bool {
+  let (casc_entities, casc_relations) = collect_reliance_cascade_targets(
+    producer_entity, table_map,
+  )
+  // Never create an edge back to a property mounted on the deleted host or its
+  // reliance-cascaded targets (avoids false cycles when `_isDeleted_` reads child properties).
+  match consumer.target {
+    ComputationTarget::Property(entity=ce, ..) =>
+      if ce == producer_entity ||
+        casc_entities.contains(ce) ||
+        casc_relations.contains(ce) {
+        return false
+      }
+    _ => ()
+  }
+  let (rec_name, _) = extract_dep_record_and_prop(dep)
+  if casc_entities.contains(rec_name) || casc_relations.contains(rec_name) {
+    return true
+  }
+  let ent_members = table_map.merged_entity_member_names(rec_name)
+  for em in ent_members {
+    if casc_entities.contains(em) {
+      return true
+    }
+  }
+  let rel_members = table_map.merged_relation_member_names(rec_name)
+  for rm in rel_members {
+    if casc_relations.contains(rm) {
+      return true
+    }
+  }
+  match table_map.view_transitive_dependencies(rec_name) {
+    Some((dep_entities, dep_relations, _)) => {
+      for de in dep_entities {
+        if casc_entities.contains(de) {
+          return true
+        }
+      }
+      for dr in dep_relations {
+        if casc_relations.contains(dr) {
+          return true
+        }
+      }
+      false
+    }
+    None => false
+  }
+}
+
+///|
 fn consumer_depends_on_producer(
   consumer : ComputationNode,
   producer : ComputationNode,
@@ -205,26 +332,46 @@ fn consumer_depends_on_producer(
     ) if pr == ce => return true
     _ => ()
   }
-  match table_map {
-    Some(tm) =>
-      match consumer.target {
-        ComputationTarget::Property(entity=ce, ..) =>
-          if view_dep_matches_producer(ce, producer, tm) {
-            return true
-          }
-        _ => ()
-      }
-    None => ()
+  let is_hard_delete_producer : String? = if producer.computation_id !=
+    consumer.computation_id {
+    match producer.target {
+      ComputationTarget::Property(entity=pe, property=pp) if pp ==
+        @core.hard_deletion_property_name => Some(pe)
+      _ => None
+    }
+  } else {
+    None
+  }
+  if producer.computation_id != consumer.computation_id {
+    match table_map {
+      Some(tm) =>
+        match consumer.target {
+          ComputationTarget::Property(entity=ce, ..) =>
+            if view_dep_matches_producer(ce, producer, consumer, tm) {
+              return true
+            }
+          _ => ()
+        }
+      None => ()
+    }
   }
   for dep in consumer.data_dep_sources {
     if dep_matches_producer(dep, producer, consumer) {
       return true
     }
     match table_map {
-      Some(tm) =>
-        if view_dep_matches_producer(dep, producer, tm) {
+      Some(tm) => {
+        if view_dep_matches_producer(dep, producer, consumer, tm) {
           return true
         }
+        match is_hard_delete_producer {
+          Some(pe) =>
+            if hard_deletion_cascade_matches_dep(dep, pe, consumer, tm) {
+              return true
+            }
+          None => ()
+        }
+      }
       None => ()
     }
   }
@@ -233,10 +380,18 @@ fn consumer_depends_on_producer(
       return true
     }
     match table_map {
-      Some(tm) =>
-        if view_dep_matches_producer(dep, producer, tm) {
+      Some(tm) => {
+        if view_dep_matches_producer(dep, producer, consumer, tm) {
           return true
         }
+        match is_hard_delete_producer {
+          Some(pe) =>
+            if hard_deletion_cascade_matches_dep(dep, pe, consumer, tm) {
+              return true
+            }
+          None => ()
+        }
+      }
       None => ()
     }
   }
@@ -664,6 +819,15 @@ async fn resolve_target_hosts(
 }
 
 ///|
+fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
+  match val {
+    @driver.SqlValue::Bool(true) => true
+    @driver.SqlValue::Int(n) => n != 0L
+    _ => false
+  }
+}
+
+///|
 async fn apply_computation_output(
   handle : &ComputationHandle,
   ctx : ComputationContext,
@@ -740,7 +904,63 @@ async fn apply_computation_output(
         ComputationTarget::Property(entity~, property~) =>
           match host_id {
             Some(rid) =>
-              if ctx.storage.table_map.is_relation_or_relation_view(entity) {
+              if property == @core.hard_deletion_property_name &&
+                is_hard_deletion_truthy(new_val) {
+                if ctx.storage.table_map.is_relation_or_relation_view(entity) {
+                  let existing = ctx.storage.find_relation_by_id_in_tx(
+                    ctx.tx,
+                    entity,
+                    rid,
+                  ) catch {
+                    err => raise RuntimeError::Storage(err)
+                  }
+                  match existing {
+                    None => ()
+                    Some(rec) =>
+                      match
+                        (
+                          rec.get("source_id").bind(@driver.SqlValue::as_text),
+                          rec.get("target_id").bind(@driver.SqlValue::as_text),
+                        ) {
+                        (Some(src_id), Some(tgt_id)) => {
+                          let _ = ctx.storage.delete_relation_in_tx(
+                            ctx.tx,
+                            entity,
+                            src_id,
+                            tgt_id,
+                            emitted_out,
+                          ) catch {
+                            err => raise RuntimeError::Storage(err)
+                          }
+                        }
+                        _ => ()
+                      }
+                  }
+                } else {
+                  let existing = ctx.storage.find_one_in_tx(
+                    ctx.tx,
+                    entity,
+                    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+                  ) catch {
+                    err => raise RuntimeError::Storage(err)
+                  }
+                  match existing {
+                    None => ()
+                    Some(_) => {
+                      let _ = ctx.storage.delete_in_tx(
+                        ctx.tx,
+                        entity,
+                        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+                        emitted_out,
+                      ) catch {
+                        err => raise RuntimeError::Storage(err)
+                      }
+                    }
+                  }
+                }
+              } else if ctx.storage.table_map.is_relation_or_relation_view(
+                  entity,
+                ) {
                 let existing = ctx.storage.find_relation_by_id_in_tx(
                   ctx.tx,
                   entity,
