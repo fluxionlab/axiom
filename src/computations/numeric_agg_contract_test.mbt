@@ -3621,3 +3621,699 @@ async test "[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/Filte
     verify_join_table_filter_regression(pg, "average")
   })
 }
+
+///|
+/// Regression schema for `D-C2-01`: forward (`SourceToTarget`) and reverse (`TargetToSource`)
+/// `JoinTableLink` relations whose opposite endpoints are `FilteredEntity` views AND where
+/// both the link table and the opposite entity declare colliding same-name fields (`active`, `score`).
+fn build_d_c2_01_colliding_view_schema() -> @core.Schema raise Error {
+  // Forward group: CollCart --(CollLine)--> ActiveCollSku (FilteredEntity over CollSku)
+  let coll_sku = @core.Entity::new("CollSku", properties=[
+    @core.Property::string("code", nullable=false),
+    @core.Property::boolean("active", nullable=false),
+    @core.Property::float("score", nullable=false),
+    @core.Property::string("note", nullable=true),
+  ])
+  let active_coll_sku = @core.Entity::filtered(
+    "ActiveCollSku",
+    base_entity="CollSku",
+    match_exp=@core.BoolExp::atom(
+      "active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let coll_cart = @core.Entity::new("CollCart", properties=[
+    @core.Property::string("name", nullable=false),
+    // record_name = relation -> unprefixed `active` MUST read link.active (while enforcing ActiveCollSku!)
+    @core.Property::int(
+      "link_inactive_count",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="CollLine",
+            property_name=Some("lines"),
+            match_exp=Some(
+              @core.BoolExp::atom(
+                "active",
+                @core.MatchOp::Eq(Json::boolean(false)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    // record_name = relation -> unprefixed `score` MUST read link.score
+    @core.Property::float(
+      "link_score_sum",
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "CollLine",
+          property_name: Some("lines"),
+          value_field: "score",
+          match_exp: None,
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    // record_name = relation -> weight `score` (link.score) * value `target.score` (target.score)
+    @core.Property::float(
+      "link_times_target_score",
+      computation=Some(
+        @core.ComputationSpec::WeightedSummation({
+          record_name: "CollLine",
+          property_name: Some("lines"),
+          weight_field: "score",
+          value_field: "target.score",
+          match_exp: None,
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    // record_name = relation -> unprefixed `score` Average MUST read link.score
+    @core.Property::float(
+      "link_score_avg",
+      computation=Some(
+        @core.ComputationSpec::Average({
+          record_name: "CollLine",
+          property_name: Some("lines"),
+          value_field: "score",
+          match_exp: None,
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    // record_name = target view ActiveCollSku -> unprefixed `score` MUST read target.score
+    @core.Property::float(
+      "view_target_score_sum",
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "ActiveCollSku",
+          property_name: Some("lines"),
+          value_field: "score",
+          match_exp: None,
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    // record_name = base entity CollSku -> unprefixed `score` MUST read target.score
+    @core.Property::float(
+      "base_target_score_sum",
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "CollSku",
+          property_name: Some("lines"),
+          value_field: "score",
+          match_exp: None,
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+  ])
+  let coll_line = @core.Relation::new(
+    name=Some("CollLine"),
+    source="CollCart",
+    source_property="lines",
+    target="ActiveCollSku",
+    target_property="carts",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::boolean("active", nullable=false),
+      @core.Property::float("score", nullable=false),
+      @core.Property::string("note", nullable=true),
+    ],
+  )
+
+  // Reverse group: PaidCollOrd (FilteredEntity over CollOrd) --(CollRevLine)--> CollProd
+  let coll_ord = @core.Entity::new("CollOrd", properties=[
+    @core.Property::string("code", nullable=false),
+    @core.Property::boolean("paid", nullable=false),
+    @core.Property::boolean("active", nullable=false),
+    @core.Property::float("score", nullable=false),
+    @core.Property::string("note", nullable=true),
+  ])
+  let paid_coll_ord = @core.Entity::filtered(
+    "PaidCollOrd",
+    base_entity="CollOrd",
+    match_exp=@core.BoolExp::atom(
+      "paid",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let coll_prod = @core.Entity::new("CollProd", properties=[
+    @core.Property::string("name", nullable=false),
+    // Reverse TargetToSource with record_name = relation: unprefixed `active` reads link.active
+    @core.Property::int(
+      "rev_link_inactive_count",
+      computation=Some(
+        @core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="CollRevLine",
+            property_name=Some("paid_lines"),
+            match_exp=Some(
+              @core.BoolExp::atom(
+                "active",
+                @core.MatchOp::Eq(Json::boolean(false)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    // Reverse TargetToSource with record_name = relation: unprefixed `score` reads link.score
+    @core.Property::float(
+      "rev_link_score_sum",
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "CollRevLine",
+          property_name: Some("paid_lines"),
+          value_field: "score",
+          match_exp: None,
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    // Reverse TargetToSource: link.score * source.score (3.0 * 10.0 = 30.0, NOT 100.0!)
+    @core.Property::float(
+      "rev_link_times_source_score",
+      computation=Some(
+        @core.ComputationSpec::WeightedSummation({
+          record_name: "CollRevLine",
+          property_name: Some("paid_lines"),
+          weight_field: "score",
+          value_field: "source.score",
+          match_exp: None,
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    // Reverse TargetToSource: unprefixed `score` Average reads link.score
+    @core.Property::float(
+      "rev_link_score_avg",
+      computation=Some(
+        @core.ComputationSpec::Average({
+          record_name: "CollRevLine",
+          property_name: Some("paid_lines"),
+          value_field: "score",
+          match_exp: None,
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    // Reverse TargetToSource with record_name = source view PaidCollOrd: unprefixed `score` reads source.score
+    @core.Property::float(
+      "rev_view_source_score_sum",
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "PaidCollOrd",
+          property_name: Some("paid_lines"),
+          value_field: "score",
+          match_exp: None,
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+  ])
+  let coll_rev_line = @core.Relation::new(
+    name=Some("CollRevLine"),
+    source="PaidCollOrd",
+    source_property="prod_lines",
+    target="CollProd",
+    target_property="paid_lines",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::boolean("active", nullable=false),
+      @core.Property::float("score", nullable=false),
+      @core.Property::string("note", nullable=true),
+    ],
+  )
+
+  @core.Schema::new(
+    entities=[
+      coll_sku, active_coll_sku, coll_cart, coll_ord, paid_coll_ord, coll_prod,
+    ],
+    relations=[coll_line, coll_rev_line],
+  )
+}
+
+///|
+async fn verify_d_c2_01_colliding_view_fields(
+  driver : &@driver.DatabaseDriver,
+  verify_kind : String,
+) -> Unit {
+  let schema = build_d_c2_01_colliding_view_schema()
+  let tracer = @computations.ExecutionTraceBook::new()
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      tracer=Some(tracer),
+    ),
+  )
+  ctrl.setup()
+
+  let tr_fwd_cnt = tracer.get("CollCart.link_inactive_count").unwrap()
+  let tr_fwd_sum = tracer.get("CollCart.link_score_sum").unwrap()
+  let tr_fwd_w = tracer.get("CollCart.link_times_target_score").unwrap()
+  let tr_fwd_avg = tracer.get("CollCart.link_score_avg").unwrap()
+  let tr_fwd_vsum = tracer.get("CollCart.view_target_score_sum").unwrap()
+  let tr_fwd_bsum = tracer.get("CollCart.base_target_score_sum").unwrap()
+  let tr_rev_cnt = tracer.get("CollProd.rev_link_inactive_count").unwrap()
+  let tr_rev_sum = tracer.get("CollProd.rev_link_score_sum").unwrap()
+  let tr_rev_w = tracer.get("CollProd.rev_link_times_source_score").unwrap()
+  let tr_rev_avg = tracer.get("CollProd.rev_link_score_avg").unwrap()
+  let tr_rev_vsum = tracer.get("CollProd.rev_view_source_score_sum").unwrap()
+
+  // Seed forward entities
+  let sku1 = ctrl.create_fact(
+    "CollSku",
+    Map([
+      ("code", @driver.SqlValue::Text("S1")),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("score", @driver.SqlValue::Float(100.0)),
+    ]),
+  )
+  let cart1 = ctrl.create_fact(
+    "CollCart",
+    Map([("name", @driver.SqlValue::Text("Cart1"))]),
+  )
+  let sku1_id = sku1.id().unwrap()
+  let cart1_id = cart1.id().unwrap()
+
+  // Seed reverse entities
+  let ord1 = ctrl.create_fact(
+    "CollOrd",
+    Map([
+      ("code", @driver.SqlValue::Text("O1")),
+      ("paid", @driver.SqlValue::Bool(true)),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("score", @driver.SqlValue::Float(10.0)),
+    ]),
+  )
+  let prod1 = ctrl.create_fact(
+    "CollProd",
+    Map([("name", @driver.SqlValue::Text("Prod1"))]),
+  )
+  let ord1_id = ord1.id().unwrap()
+  let prod1_id = prod1.id().unwrap()
+
+  let full_fwd_cnt = tr_fwd_cnt.full_recompute_count()
+  let full_fwd_sum = tr_fwd_sum.full_recompute_count()
+  let full_fwd_w = tr_fwd_w.full_recompute_count()
+  let full_fwd_avg = tr_fwd_avg.full_recompute_count()
+  let full_fwd_vsum = tr_fwd_vsum.full_recompute_count()
+  let full_fwd_bsum = tr_fwd_bsum.full_recompute_count()
+  let full_rev_cnt = tr_rev_cnt.full_recompute_count()
+  let full_rev_sum = tr_rev_sum.full_recompute_count()
+  let full_rev_w = tr_rev_w.full_recompute_count()
+  let full_rev_avg = tr_rev_avg.full_recompute_count()
+  let full_rev_vsum = tr_rev_vsum.full_recompute_count()
+
+  // Create forward link with link.active=false (target.active=true), link.score=7.0 (target.score=100.0)
+  let fl1 = ctrl.create_relation(
+    "CollLine",
+    cart1_id,
+    sku1_id,
+    properties=Map([
+      ("active", @driver.SqlValue::Bool(false)),
+      ("score", @driver.SqlValue::Float(7.0)),
+    ]),
+  )
+  let fl1_id = fl1.id().unwrap()
+
+  // Create reverse link with link.active=false (source.active=true), link.score=3.0 (source.score=10.0)
+  let rl1 = ctrl.create_relation(
+    "CollRevLine",
+    ord1_id,
+    prod1_id,
+    properties=Map([
+      ("active", @driver.SqlValue::Bool(false)),
+      ("score", @driver.SqlValue::Float(3.0)),
+    ]),
+  )
+  let rl1_id = rl1.id().unwrap()
+
+  // Verify initial values BEFORE any update (catches merge overwrite immediately!)
+  let c_init = ctrl
+    .find_one(
+      "CollCart",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cart1_id)),
+    )
+    .unwrap()
+  let p_init = ctrl
+    .find_one(
+      "CollProd",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(prod1_id)),
+    )
+    .unwrap()
+  if verify_kind == "count" {
+    assert_eq(
+      c_init.get("link_inactive_count"),
+      Some(@driver.SqlValue::Int(1L)),
+    )
+    assert_eq(
+      p_init.get("rev_link_inactive_count"),
+      Some(@driver.SqlValue::Int(1L)),
+    )
+  } else if verify_kind == "summation" {
+    assert_float_close(c_init.get("link_score_sum"), 7.0)
+    assert_float_close(c_init.get("link_times_target_score"), 700.0)
+    assert_float_close(c_init.get("view_target_score_sum"), 100.0)
+    assert_float_close(c_init.get("base_target_score_sum"), 100.0)
+    assert_float_close(p_init.get("rev_link_score_sum"), 3.0)
+    assert_float_close(p_init.get("rev_link_times_source_score"), 30.0)
+    assert_float_close(p_init.get("rev_view_source_score_sum"), 10.0)
+  } else {
+    assert_float_close(c_init.get("link_score_avg"), 7.0)
+    assert_float_close(p_init.get("rev_link_score_avg"), 3.0)
+  }
+
+  // Update colliding LINK fields: fl1.score 7 -> 9, fl1.active false -> true -> false; rl1.score 3 -> 4
+  // Must trigger incremental updates on relation-owned aggregates and Skip on target-owned aggregates!
+  let vsum_skips_before = tr_fwd_vsum.skip_count()
+  let _ = ctrl.update_relation(
+    "CollLine",
+    fl1_id,
+    Map([("score", @driver.SqlValue::Float(9.0))]),
+  )
+  assert_true(tr_fwd_vsum.skip_count() > vsum_skips_before)
+  let _ = ctrl.update_relation(
+    "CollLine",
+    fl1_id,
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  if verify_kind == "count" {
+    assert_eq(
+      ctrl
+      .find_one(
+        "CollCart",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cart1_id)),
+      )
+      .unwrap()
+      .get("link_inactive_count"),
+      Some(@driver.SqlValue::Int(0L)),
+    )
+  }
+  let _ = ctrl.update_relation(
+    "CollLine",
+    fl1_id,
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  let _ = ctrl.update_relation(
+    "CollRevLine",
+    rl1_id,
+    Map([("score", @driver.SqlValue::Float(4.0))]),
+  )
+
+  // Update colliding TARGET/SOURCE fields: sku1.score 100 -> 50, ord1.score 10 -> 20
+  // Must Skip on link-only `link_score_sum` & `rev_link_score_sum`, and increment on target/source aggregates!
+  let fwd_sum_skips_before = tr_fwd_sum.skip_count()
+  let _ = ctrl.update_fact(
+    "CollSku",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sku1_id)),
+    Map([("score", @driver.SqlValue::Float(50.0))]),
+  )
+  assert_true(tr_fwd_sum.skip_count() > fwd_sum_skips_before)
+  let rev_sum_skips_before = tr_rev_sum.skip_count()
+  let _ = ctrl.update_fact(
+    "CollOrd",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
+    Map([("score", @driver.SqlValue::Float(20.0))]),
+  )
+  assert_true(tr_rev_sum.skip_count() > rev_sum_skips_before)
+
+  // Unrelated note update -> Skip everywhere!
+  let fwd_w_skips_before = tr_fwd_w.skip_count()
+  let _ = ctrl.update_relation(
+    "CollLine",
+    fl1_id,
+    Map([("note", @driver.SqlValue::Text("noop"))]),
+  )
+  assert_true(tr_fwd_w.skip_count() > fwd_w_skips_before)
+
+  // View exit & re-entry: sku1 exits ActiveCollSku (active: true -> false) -> all forward values drop to 0,
+  // then re-enters (false -> true) -> all forward values restore accurately!
+  let _ = ctrl.update_fact(
+    "CollSku",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sku1_id)),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  let c_out = ctrl
+    .find_one(
+      "CollCart",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cart1_id)),
+    )
+    .unwrap()
+  assert_eq(c_out.get("link_inactive_count"), Some(@driver.SqlValue::Int(0L)))
+  assert_float_close(c_out.get("link_score_sum"), 0.0)
+  assert_float_close(c_out.get("link_times_target_score"), 0.0)
+  assert_float_close(c_out.get("link_score_avg"), 0.0)
+  assert_float_close(c_out.get("view_target_score_sum"), 0.0)
+  assert_float_close(c_out.get("base_target_score_sum"), 0.0)
+
+  let _ = ctrl.update_fact(
+    "CollSku",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sku1_id)),
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  // Also test reverse view exit & re-entry (ord1.paid: true -> false -> true)
+  let _ = ctrl.update_fact(
+    "CollOrd",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
+    Map([("paid", @driver.SqlValue::Bool(false))]),
+  )
+  assert_float_close(
+    ctrl
+    .find_one(
+      "CollProd",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(prod1_id)),
+    )
+    .unwrap()
+    .get("rev_link_times_source_score"),
+    0.0,
+  )
+  let _ = ctrl.update_fact(
+    "CollOrd",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
+    Map([("paid", @driver.SqlValue::Bool(true))]),
+  )
+
+  let c_fin = ctrl
+    .find_one(
+      "CollCart",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cart1_id)),
+    )
+    .unwrap()
+  let p_fin = ctrl
+    .find_one(
+      "CollProd",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(prod1_id)),
+    )
+    .unwrap()
+
+  // Final expected values:
+  // Forward: fl1(active=false, score=9.0) -> sku1(active=true, score=50.0)
+  // Reverse: rl1(active=false, score=4.0) <- ord1(paid=true, active=true, score=20.0)
+  if verify_kind == "count" {
+    assert_eq(c_fin.get("link_inactive_count"), Some(@driver.SqlValue::Int(1L)))
+    assert_eq(
+      p_fin.get("rev_link_inactive_count"),
+      Some(@driver.SqlValue::Int(1L)),
+    )
+    assert_eq(tr_fwd_cnt.full_recompute_count(), full_fwd_cnt)
+    assert_eq(tr_rev_cnt.full_recompute_count(), full_rev_cnt)
+    assert_true(tr_fwd_cnt.incremental_count() >= 5)
+    assert_true(tr_rev_cnt.incremental_count() >= 3)
+  } else if verify_kind == "summation" {
+    assert_float_close(c_fin.get("link_score_sum"), 9.0)
+    assert_float_close(c_fin.get("link_times_target_score"), 450.0)
+    assert_float_close(c_fin.get("view_target_score_sum"), 50.0)
+    assert_float_close(c_fin.get("base_target_score_sum"), 50.0)
+    assert_float_close(p_fin.get("rev_link_score_sum"), 4.0)
+    assert_float_close(p_fin.get("rev_link_times_source_score"), 80.0)
+    assert_float_close(p_fin.get("rev_view_source_score_sum"), 20.0)
+    assert_eq(tr_fwd_sum.full_recompute_count(), full_fwd_sum)
+    assert_eq(tr_fwd_w.full_recompute_count(), full_fwd_w)
+    assert_eq(tr_fwd_vsum.full_recompute_count(), full_fwd_vsum)
+    assert_eq(tr_fwd_bsum.full_recompute_count(), full_fwd_bsum)
+    assert_eq(tr_rev_sum.full_recompute_count(), full_rev_sum)
+    assert_eq(tr_rev_w.full_recompute_count(), full_rev_w)
+    assert_eq(tr_rev_vsum.full_recompute_count(), full_rev_vsum)
+    assert_true(tr_fwd_sum.incremental_count() >= 4)
+    assert_true(tr_fwd_w.incremental_count() >= 5)
+    assert_true(tr_rev_sum.incremental_count() >= 4)
+    assert_true(tr_rev_w.incremental_count() >= 5)
+  } else {
+    assert_float_close(c_fin.get("link_score_avg"), 9.0)
+    assert_float_close(p_fin.get("rev_link_score_avg"), 4.0)
+    assert_eq(tr_fwd_avg.full_recompute_count(), full_fwd_avg)
+    assert_eq(tr_rev_avg.full_recompute_count(), full_rev_avg)
+    assert_true(tr_fwd_avg.incremental_count() >= 4)
+    assert_true(tr_rev_avg.incremental_count() >= 4)
+  }
+
+  // Reconcile against populated-DB compute_full oracle
+  let oracle_db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let oracle_schema = build_d_c2_01_colliding_view_schema()
+  let oracle_storage = @storage.ERStorage::new(
+    oracle_schema,
+    oracle_db.dialect(),
+  )
+  oracle_storage.setup(oracle_db)
+  let evs : Array[@storage.RecordMutationEvent] = []
+  let osku = oracle_storage.create(
+    oracle_db,
+    "CollSku",
+    Map([
+      ("code", @driver.SqlValue::Text("S1")),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("score", @driver.SqlValue::Float(50.0)),
+    ]),
+    evs,
+  )
+  let ocart = oracle_storage.create(
+    oracle_db,
+    "CollCart",
+    Map([("name", @driver.SqlValue::Text("Cart1"))]),
+    evs,
+  )
+  let _ = oracle_storage.create_relation(
+    oracle_db,
+    "CollLine",
+    ocart.id().unwrap(),
+    osku.id().unwrap(),
+    evs,
+    properties=Map([
+      ("active", @driver.SqlValue::Bool(false)),
+      ("score", @driver.SqlValue::Float(9.0)),
+      ("note", @driver.SqlValue::Text("noop")),
+    ]),
+  )
+  let oord = oracle_storage.create(
+    oracle_db,
+    "CollOrd",
+    Map([
+      ("code", @driver.SqlValue::Text("O1")),
+      ("paid", @driver.SqlValue::Bool(true)),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("score", @driver.SqlValue::Float(20.0)),
+    ]),
+    evs,
+  )
+  let oprod = oracle_storage.create(
+    oracle_db,
+    "CollProd",
+    Map([("name", @driver.SqlValue::Text("Prod1"))]),
+    evs,
+  )
+  let _ = oracle_storage.create_relation(
+    oracle_db,
+    "CollRevLine",
+    oord.id().unwrap(),
+    oprod.id().unwrap(),
+    evs,
+    properties=Map([
+      ("active", @driver.SqlValue::Bool(false)),
+      ("score", @driver.SqlValue::Float(4.0)),
+    ]),
+  )
+  let oracle_ctrl = @runtime.Controller::new(
+    oracle_schema,
+    oracle_db,
+    registry=@computations.builtin_computation_registry(oracle_schema),
+  )
+  oracle_ctrl.setup()
+  let oc_fin = oracle_ctrl
+    .find_one(
+      "CollCart",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ocart.id().unwrap())),
+    )
+    .unwrap()
+  let op_fin = oracle_ctrl
+    .find_one(
+      "CollProd",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oprod.id().unwrap())),
+    )
+    .unwrap()
+  assert_eq(c_fin.get("link_inactive_count"), oc_fin.get("link_inactive_count"))
+  assert_eq(c_fin.get("link_score_sum"), oc_fin.get("link_score_sum"))
+  assert_eq(
+    c_fin.get("link_times_target_score"),
+    oc_fin.get("link_times_target_score"),
+  )
+  assert_eq(c_fin.get("link_score_avg"), oc_fin.get("link_score_avg"))
+  assert_eq(
+    c_fin.get("view_target_score_sum"),
+    oc_fin.get("view_target_score_sum"),
+  )
+  assert_eq(
+    c_fin.get("base_target_score_sum"),
+    oc_fin.get("base_target_score_sum"),
+  )
+  assert_eq(
+    p_fin.get("rev_link_inactive_count"),
+    op_fin.get("rev_link_inactive_count"),
+  )
+  assert_eq(p_fin.get("rev_link_score_sum"), op_fin.get("rev_link_score_sum"))
+  assert_eq(
+    p_fin.get("rev_link_times_source_score"),
+    op_fin.get("rev_link_times_source_score"),
+  )
+  assert_eq(p_fin.get("rev_link_score_avg"), op_fin.get("rev_link_score_avg"))
+  assert_eq(
+    p_fin.get("rev_view_source_score_sum"),
+    op_fin.get("rev_view_source_score_sum"),
+  )
+  oracle_db.close()
+}
+
+///|
+async test "[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (SQLite)" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_d_c2_01_colliding_view_fields(db, "count")
+  db.close()
+}
+
+///|
+async test "[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (PostgreSQL)" {
+  @driver.with_isolated_pg_db("q04_c1_a1_c201", async fn(pg) {
+    verify_d_c2_01_colliding_view_fields(pg, "count")
+  })
+}
+
+///|
+async test "[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (SQLite)" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_d_c2_01_colliding_view_fields(db, "summation")
+  db.close()
+}
+
+///|
+async test "[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (PostgreSQL)" {
+  @driver.with_isolated_pg_db("q04_c1_a2_c201", async fn(pg) {
+    verify_d_c2_01_colliding_view_fields(pg, "summation")
+  })
+}
+
+///|
+async test "[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (SQLite)" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_d_c2_01_colliding_view_fields(db, "average")
+  db.close()
+}
+
+///|
+async test "[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (PostgreSQL)" {
+  @driver.with_isolated_pg_db("q04_c1_a3_c201", async fn(pg) {
+    verify_d_c2_01_colliding_view_fields(pg, "average")
+  })
+}

@@ -263,7 +263,17 @@ fn classify_join_table_fields(
   attribute_query : Array[String],
   has_callback : Bool,
 ) -> (Bool, Bool, Array[String], Array[String]) {
-  let prefer_target = spec_record_name == target_entity || target_is_view
+  // Keep two orthogonal dimensions strictly separate:
+  // - `needs_target`: whether the opposite endpoint row must be fetched/subscribed (always true when
+  //   `target_is_view` is true to enforce view membership, or when any field/prefix/callback targets it).
+  // - `prefer_target`: whether unprefixed colliding field names belong to the opposite endpoint entity
+  //   rather than the link table (true ONLY when `spec_record_name` refers to the opposite entity/view,
+  //   never merely because `target_is_view` is true while `spec_record_name` names the relation itself).
+  let prefer_target = !tm.is_relation_or_relation_view(spec_record_name) &&
+    (
+      spec_record_name == target_entity ||
+      same_physical_entity(tm, spec_record_name, target_entity)
+    )
   let link_watched : Array[String] = []
   let target_watched : Array[String] = []
   let mut needs_target = target_is_view
