@@ -219,3 +219,79 @@
 - **本轮用量**：无（执行环境未报告 token/费用明细）。
 - **活动墙钟**：约 13 分钟。
 - **下一步**：交回主 agent 核对检查点提交与「工作者提案」并派发 Cycle 2 独立验收者。
+
+---
+
+## [Cycle 2 / M-02 Step 2.1 验收派发] 主 agent → 独立验收者
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：已核对工作者检查点提交（`c9383de`、`1f260ad`，已推送 `origin axiom-activity-workflows`）、`evidence/cycle-2/` 证据与「工作者提案」齐备；已派发 Cycle 2 独立验收者。
+- **上一轮预期核对**：无（由独立验收者独立核对 Cycle 2 预期）。
+- **本轮预期与预计投入**：等待独立验收者在干净克隆上复验 `M-02 Step 2.1` 并写入验收结论与下一步；预计验收耗时 `6–8 分钟`。
+- **偏离说明**：无。
+- **证据位置**：commit `1f260ad`、`docs/axiom-activity-workflows/axiom-activity-workflows-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 2 独立验收者返回结论。
+
+
+---
+
+## [Cycle 2 / M-02 Step 2.1 验收] 独立验收者 — 契约 1 全绿与 R-02 退休
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：**`接受`** — `R-02` 标为 `已退休`（`risks: 2/5 -> 3/5`），进度量 `q05-contract-cells-passing(up)` 追加实测值 `8`（`0, 4, 8`），`cycle: 1/6 -> 2/6`，`M-02` 保持 `开放`（`milestones: 1/3`、`current-milestone: M-02`），`next-step` 推进至 `M-02 Step 2.2`。
+- **上一轮预期核对**（核对 `axiom-activity-workflows-acceptance.md` 中 Cycle 1 写下的 Cycle 2 预期）：
+  - 预期 1（契约 1 全绿：`check_q05_contracts.mjs . --contract 1` 退出码 `0`、`Q05-C1-Z1..Z5` 5/5 `passed`、双目标测试数一致且 `runHealth.healthy == true`，总进度量 `4 -> 8`、`failedCount == 0`）：**命中** — 在 commit `1f260ad`（含代码检查点 `c9383de`）隔离干净克隆上独立复跑实测：`--contract 1` 退出码 `0`（`Q05-C1-Z1` `1/1`、`Q05-C1-Z2` `3/3`、`Q05-C1-Z3` `4/4`、`Q05-C1-Z4` `2/2`、`Q05-C1-Z5` `2/2`，`5/5 passed`、`native 16/16` / `js 16/16`、`runHealth.healthy = true`、`unknownTaggedTests = []`）；`--contract all` 实测 `passedCount = 8`、`failedCount = 0`、`unknownCount = 7`、`runHealth.healthy = true`。
+  - 预期 2（风险 `R-02` 退休：全非法拓扑矩阵含四方向跨层转移与非法并行配对、`Any`/`Every`/`Race`/嵌套与 `Exclusive`/`Parallel` `Gateway` 混编在双后端通过验证，无阻塞缺陷）：**命中** — 干净克隆实测 + 逐行对抗审查 `src/activity/graph.mbt`、`src/activity/state.mbt` 及 3 个新增测试套件，并对照 `/Users/camus/Work/interqat/interaqt/src/builtins/interaction/activity/ActivityCall.ts:104-113,477-521` 与 `activityGenerativeFuzz.spec.ts` 核实嵌套 `Group` 内部进度与 `onChange` 语义完全一致、SESE 并行配对与根入口无上下文 `ExclusiveSplit` 校验严密无漏，零阻塞缺陷，`R-02` 已退休。
+  - 预期 3（门禁零退化：`check_q05_gates.mjs .` 退出码 `0`、`G1..G7` 全绿且 M-01 已有单元零退化）：**命中** — 干净克隆独立复跑 `check_q05_gates.mjs .` 退出码 `0`（`7/7 passed`，越界 `[]`、静态卫生 10 文件 0 违规、零 `.mbti` 漂移、零警告、PG 孤儿库 `0`），双判定器 `--self-test-negative` 退出码 `0`（8/8 + 8/8），M-01 单元（`Q05-C1-Z1`、`Q05-C2-Z1`、`Q05-C2-Z4`、`Q05-C3-Z4`）全绿零退化，清理临时克隆后 `psql` 确认 `axiom_test_*` 孤儿库为 `0`。
+  - 预计投入核对：工作者预计 `15–20 分钟`，实际 `~13 分钟`（命中且三条主要预期全部命中）；验收者预计 `6–8 分钟`，实际约 `4 分钟`（命中）。
+  - 偏离核对：工作者无偏离；Cycle 1 验收者沿用连续进度量序列未调 `progress redefine` 之偏离目的（剩余工作持续可见、无跨口径歧义）经复核仍成立。
+- **本轮预期与预计投入（Cycle 3 / `M-02 Step 2.2`）**：
+  - 预期 1（契约 1 & 2 全绿与进度推进）：`check_q05_contracts.mjs . --contract 1`（5/5）与 `--contract 2`（5/5）退出码 `0`，`--contract all` 测得 `passedCount == 11`、`failedCount == 0`、`runHealth.healthy == true`（进度量 `8 -> 11`）。
+  - 预期 2（风险 `R-04` 退休与 `M-02` 完成）：真实 PG 双连接并发 CAS & `SERIALIZABLE` 测试在 `native`/`js` 双后端稳定收敛（严格单赢家、零脏写、零孤儿库），三大经典业务流双库通过且零耦合 `computations`，无阻塞缺陷，可退休 `R-04` 并将 `M-02` 标为 `已完成`。
+  - 预期 3（全量门禁零退化）：`check_q05_gates.mjs .`（`G1..G7` 7/7）与全量 `bash scripts/ci.sh` 在干净克隆上退出码 `0`，零 `.mbti` 漂移、零越界、零警告、PG 零孤儿库。
+  - 预计投入：工作者 `M-02 Step 2.2` 约 `20–28 分钟`，验收者 `Cycle 3` 约 `8–10 分钟`（`M-02` 标 `待审`，执行完整验收与全量 `ci.sh`）。
+- **偏离说明**：无。
+- **证据位置**：
+  - 复验提交：`1f260ad7e4997c4e2e788fea2c42604a07765f3d`（含代码检查点 `c9383dee6426b48f82e4e211a6747a19b56ce828`）隔离干净克隆（已于验收结束后删除，PG `axiom_test_*` 孤儿库实测为 `0`）
+  - 更新后的设计状态头与风险表：`docs/axiom-activity-workflows/axiom-activity-workflows.md`
+  - 更新后的验收记录与 Cycle 3 预期：`docs/axiom-activity-workflows/axiom-activity-workflows-acceptance.md`
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 4 分钟。
+- **下一步**：交回主 agent 按 `next-step` 派发新工作者执行 `M-02 Step 2.2`。
+
+---
+
+## [Cycle 3 / M-02 Step 2.2 派发] 主 agent → 工作者
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：Cycle 2 独立验收者结论为 **`接受`**（`Q05-C1-Z1..Z5` 5/5 全绿、`R-02` 已退休、`risks: 3/5`、`progress: 0, 4, 8`、`cycle: 2/6`）；已核对状态头与验收记录「下一步要达成的结果」一致，已派发新工作者执行 `M-02 Step 2.2`。
+- **上一轮预期核对**：
+  - 预期（等待 Cycle 2 独立验收者在干净克隆上复验 `M-02 Step 2.1` 并写入结论）：**命中**（验收实际墙钟约 4 分钟，低于预计 6–8 分钟且 Cycle 2 三条预期全命中）。
+- **本轮预期与预计投入**：等待工作者完成 `M-02 Step 2.2`、标 `M-02` 为 `待审`、提交检查点并填写「工作者提案」；预计工作者耗时 `20–28 分钟`。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-activity-workflows/axiom-activity-workflows.md`、`docs/axiom-activity-workflows/axiom-activity-workflows-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待工作者完成 `M-02 Step 2.2` 后核对检查点提交与「工作者提案」并派发 Cycle 3 独立验收者。
+
+---
+
+## [Cycle 3 / M-02 Step 2.2 工作者] 工作者 — 准入拒绝全矩阵、三大经典业务流与真实 PG 双连接并发 CAS/SERIALIZABLE
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：完成 `M-02 Step 2.2` 全部实现、测试与两项生产代码负向自查，已标 `M-02` 为 `待审` 并提交代码检查点 `0c96ce8a258fbacf49078fa0533056ca91f26219`（随后提交文档与 `evidence/cycle-3/` 证据并推送 `origin axiom-activity-workflows`），交 Cycle 3 独立验收者复验。
+- **上一轮预期核对**（自查记录，最终由 Cycle 3 独立验收者判定）：
+  - 预期 1（契约 1 `5/5` 与契约 2 `5/5` 退出码 `0`、`--contract all` `passedCount == 11`、`failedCount == 0`、`runHealth.healthy == true`）：本地实测 `--contract 1` 退出码 `0`（`5/5`）、`--contract 2` 退出码 `0`（`5/5`）、`--contract all` `passedCount = 11`、`failedCount = 0`、`unknownCount = 4`、`runHealth.healthy = true`、`native 22/22` / `js 22/22`（`evidence/cycle-3/{contracts_c1,contracts_c2,contracts_all}.json`）。
+  - 预期 2（风险 `R-04` 真实 PG 双连接并发 CAS & `SERIALIZABLE` 与三大经典业务流双库零耦合 `computations`）：`READ COMMITTED` 6 轮（3 同一步骤 + 3 互斥 `Any`）全部通过同步屏障产生真实竞争且严格单赢家 + `ConcurrentModification`，`SERIALIZABLE` 6 轮全部经 PG `40001` 重试收敛至 `InteractionNotAvailable`，失败方业务表/事件表/派生 `ComputationHandle` 计数完整回滚；三大经典业务流在 SQLite 与真实 PG 及 `native`/`js` 双后端全绿，并通过两项生产代码负向自查探针（绕过 `if !cas_won` 与撤回缺 `"current"` 损坏校验均立即双目标变红，还原后全绿）。
+  - 预期 3（`check_q05_gates.mjs` `G1..G7` 7/7 与全量 `bash scripts/ci.sh` 退出码 `0`）：`gates.json` 实测 `7/7 passed`（PG 孤儿库 `0`），`bash scripts/ci.sh` 退出码 `0`（`wasm-gc 10/10`、`native 135/135`、`js 135/135`，`evidence/cycle-3/ci.log`）。
+- **本轮预期与预计投入**：预期 Cycle 3 独立验收者在干净克隆上复验 `M-02` 全量验收命令与 `bash scripts/ci.sh` 通过、退休 `R-04`、将 `M-02` 标为 `已完成` 并推进 `next-step` 至 `M-03 Step 3.1`；预计验收耗时 `8–10 分钟`。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点：`src/activity/{state.mbt,activity_admission_matrix_test.mbt,activity_workflows_test.mbt,activity_pg_concurrency_test.mbt}`（commit `0c96ce8a258fbacf49078fa0533056ca91f26219`）
+  - 验收命令输出：`docs/axiom-activity-workflows/evidence/cycle-3/{contracts_c1.json,contracts_c2.json,contracts_all.json,gates.json,ci.log}`
+  - 设计文档与工作者提案：`docs/axiom-activity-workflows/axiom-activity-workflows.md`（`M-02` 标 `待审`）、`docs/axiom-activity-workflows/axiom-activity-workflows-acceptance.md`（「工作者提案」段）
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 13 分钟。
+- **下一步**：交回主 agent 核对检查点提交与「工作者提案」并派发 Cycle 3 独立验收者。
