@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 12/16
+cycle: 13/16
 current-milestone: M-02
 milestones: 1/3
 risks: 3/6
-progress: q04-contract-cells-passing(up): 0, 3, 3, 3, 4, 4, 4, 4, 4, 8, 8
+progress: q04-contract-cells-passing(up): 0, 3, 3, 3, 4, 4, 4, 4, 4, 8, 8, 8
 reentries: 0
-next-step: M-02 Step 2.1
+next-step: M-02 Step 2.2
 ```
 
 # Q-04 设计文档：全量内置同步计算算子、严格增量计划协议与双轨生成式模糊防线
@@ -193,7 +193,7 @@ next-step: M-02 Step 2.1
 | 里程碑 | 状态 | 前置 | 可观察结果 | 覆盖要求 | 退休风险 | 进度量 | 预计圈数及依据 |
 |---|---|---|---|---|---|---|---|
 | `M-01` | `已完成` | 无 | 竖切闭环：共享聚合绑定引擎 + 全部 6 个数值与布尔聚合算子（`Count`、`Summation`、`WeightedSummation`、`Average`、`Every`、`Any`）严格落实 `plan_incremental` 与不可逆边界显式 `FullRecompute`，并在 `M-01` 聚合差分全量预言机扫雷及 SQLite & 真实 PG × `native` & `js` 通过 `Q04-C1-A1..A4` | `REQ-01`, `REQ-02`, `REQ-10`（部分） | `R-03` | `q04-contract-cells-passing(up)`: `0 -> 4` | 原预计 `2–3` 圈（Cycle 5 校准预计第 6 圈闭合）；Cycle 9 复评校准于 Cycle 10 闭合；**实测于 Cycle 10 干净克隆独立验收 `已完成`**（`R-03` 已退休、`176/176` CI 全绿） |
-| `M-02` | `开放` | `M-01` | 剩余 6 个内置算子全面闭环：`Transform`（`DataTrack` + `EventTrack`）、`RealTime`、`RealDictionary`、`Custom`、全作用域 `StateMachine`（事务持久化 `current_state` + 关系属性 + 歧义拦截）与并发安全 `ScopedSequence`（含真实 PG 多连接并发零撞号）；全部 12 算子严格注册零 `Unsupported`，通过 `Q04-C1-T1/R1/D1` 与 `Q04-C2-S1/S2/T2/Q1/Q2` | `REQ-03`, `REQ-04`, `REQ-05`, `REQ-06`, `REQ-07`, `REQ-10`（部分） | `R-04` | `q04-contract-cells-passing(up)`: `4 -> 12` | 预计 `2–3` 圈（Cycles 11–13；2 步 + 至多 1 圈缓冲，沿用交验前参考模型/组合矩阵自扫纪律） |
+| `M-02` | `待审` | `M-01` | 剩余 6 个内置算子全面闭环：`Transform`（`DataTrack` + `EventTrack`）、`RealTime`、`RealDictionary`、`Custom`、全作用域 `StateMachine`（事务持久化 `current_state` + 关系属性 + 歧义拦截）与并发安全 `ScopedSequence`（含真实 PG 多连接并发零撞号）；全部 12 算子严格注册零 `Unsupported`，通过 `Q04-C1-T1/R1/D1` 与 `Q04-C2-S1/S2/T2/Q1/Q2` | `REQ-03`, `REQ-04`, `REQ-05`, `REQ-06`, `REQ-07`, `REQ-10`（部分） | `R-04` | `q04-contract-cells-passing(up)`: `4 -> 12` | 预计 `2–3` 圈（Cycles 11–13；2 步 + 至多 1 圈缓冲，沿用交验前参考模型/组合矩阵自扫纪律） |
 | `M-03` | `开放` | `M-02` | 双轨生成式模糊防线（`computation_generative_fuzz` + `event_computation_generative_fuzz`）在 SQLite & 真实 PG 通过 `40` 种子 CI 与 `150` 种子扩展压测及生产代码坏真值对照（`12 -> 18`）；合并最新 `origin/main`、通过全量 `bash scripts/ci.sh` 后经 PR 合入 `main`，并在 `origin/main` 干净克隆上全量复验通过 | `REQ-08`, `REQ-09`, `REQ-10`, `REQ-11` | `R-05`, `R-06` | `q04-contract-cells-passing(up)`: `12 -> 18` | 预计 `2–3` 圈（Cycles 14–16；`Step 3.1` 复用 `M-01` 聚合预言机底座建成双轨模糊套件并在分支验收，`Step 3.2` 合入 `origin/main` 并在 `origin/main` 干净克隆终态复验，含至多 1 圈缓冲） |
 
 ### 6.1 验收命令与量反映不了的完成条件

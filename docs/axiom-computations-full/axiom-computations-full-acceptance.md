@@ -2,105 +2,116 @@
 
 ## 未闭合缺陷
 
-当前里程碑 **`M-02`** 累计 **3 张**缺陷卡片：Cycle 11 检出的 **`D-C11-01`** 与 **`D-C11-02`** 均已于 Cycle 12 干净克隆独立复验闭合；Cycle 12 独立对抗审查新检出 **1 张**范围内阻塞实现缺陷卡片 **`D-C12-01`**（SQLite & 真实 PostgreSQL × `native` & `js` 四组合 100% 稳定复现）：
+当前里程碑 **`M-02`** 累计 **3 张**缺陷卡片（`D-C11-01`、`D-C11-02`、`D-C12-01`），现已**全部闭合**；本圈（Cycle 13）独立对抗审查与坏真值抽查未检出任何新的阻塞实现缺陷（当前开放阻塞缺陷数：**`0`**），`M-02 Step 2.1` 验收 **`接受`**，推进 `next-step` 至 **`M-02 Step 2.2`**。
 
-### 缺陷卡片 `D-C12-01`（`阻塞` · `开放`）
-- **现象**：`src/computations/deps_common.mbt` 中 `collect_data_dep_sources`（第 665–685 行）与 `classify_data_dep_event_impact`（第 999–1031 行）对限定 `PropertyDep` 发生订阅-判定漂移：当限定 `PropertyDep` 的数据源为关系/关系视图并引用 `source.*`/`target.*`（覆盖 `JoinTable`、`FilteredRelation` over `JoinTable`、`FilteredRelation` over `InlineForeignKey`、`MergedRelation`），或数据源为实体/实体视图并经非内联关系跳引用属性（如 `FilteredEntity` + `JoinTable` 1:1 关系跳）时，`collect_data_dep_sources` 以 `include_record_root = false` 调用 `collect_record_path_dep_sources` 且未为该记录/视图订阅任何能命中 `Create`/`Delete`/视图进出的键（`source`/`target` 分支在 `deps_common.mbt:582` 直接 `continue` 跳过根记录，而实体非内联关系属性名不存在于 `Create`/`Delete` 事件的 `rec.fields` 中）。尽管 `classify_data_dep_event_impact`（第 1004–1006 行）本身已预期对 `event.record_name == rec_name && event.kind != Update` 触发 `AllHosts`，但 `Scheduler` 根本不会将该事件路由至对应计算，导致 `RealDictionary`、`RealTime`、`Custom` 全部静默停滞：
-  1. `PropertyDep("AdvP1OrdItem.source.code")` / `PropertyDep("AdvP1OrdItem.target.sku")`（`JoinTable` 关系）：新建连接后停滞于 `"|"`（期望 `"O1|S1"`），删除连接后停滞于 `"O2|S1"`（期望 `"|"`）；
-  2. `PropertyDep("AdvP1BigOrdItem.source.code")`（`FilteredRelation` over `JoinTable`）：连接进入视图后停滞于 `""`（期望 `"O2"`）；
-  3. `PropertyDep("AdvP1ActiveOrdCust.target.name")`（`FilteredRelation` over `InlineForeignKey`）：宿主 `active: false -> true` 进入视图（未改 FK 列）后停滞于 `""`（期望 `"Bob"`）；
-  4. `PropertyDep("AdvP5ActiveOrd.profile.label")`（`FilteredEntity` + `JoinTable` 1:1 关系跳）：记录 `active: false -> true` 进入视图后停滞于 `""`（期望 `"VIP"`）；
-  5. `PropertyDep("AdvP5MergedRel.source.code")`（`MergedRelation`）：在输入关系 `AdvP5RelA` 新建连接后停滞于 `""`（期望 `"O1"`）；
-  6. `RealTime` 与 `Custom` `Property` 作用域上的 `PropertyDep("AdvP5OrdSku.source.code")`：新建连接后均停滞于 `""`（期望 `"O1"`）。
-- **证据**：干净克隆 commit `07e0723`（代码 `dc683bc`）上 `ADV-C12-P1`（`P1A_CREATE`、`P1A_DEL`、`P1B_ENTER`、`P1C_ENTER`）与 `ADV-C12-P5`（`P5A_FENT_JT_HOP`、`P5B_MREL_SRC`、`P5C_RT_JT_PROP`、`P5C_CUSTOM_JT_PROP`）在 SQLite & 真实 PG × `native` & `js` 四组合 100% 稳定复现；完整输出见 `docs/axiom-computations-full/evidence/cycle-12/verifier_cycle12.log` 第 3 节。
-- **根因机制与模块**：`多副本漂移 · src/computations`（订阅源收集 `collect_data_dep_sources` 与事件相关性判定 `classify_data_dep_event_impact` 分别独立手写遍历同一套 `DataDepSpec` 规则，导致两处反复向相反方向漂移：`D-C11-01(3)` 为「已订阅但漏判定」，本卡片为「已判定但漏订阅」）。
-- **能否在任务基线上复现**：否（`deps_common.mbt` 及上述 3 类算子为本步新建代码）。
-- **逃逸证明**：在 commit `07e0723` 干净克隆上运行工作者声称通过的 `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 1`（`7/7 pass`，`native 66/66`，`js 66/66`）与 `realtime_dict_custom_contract_test.mbt`（`8/8 pass`）全部通过；因既有回归仅对 `InlineForeignKey` 基关系（`P1OrderCust`）验证了限定 `PropertyDep`（借由 `inline_fk_host_info` 顺带订阅了宿主实体而侥幸触发），未覆盖 `JoinTable` 关系、`FilteredRelation`（`JoinTable` / `InlineFK`）、`MergedRelation` 及 `FilteredEntity + JoinTable` 关系跳的限定 `PropertyDep` 创建/删除/视图进出。
-- **逃逸类别**：**B 类（用例不足）**。
-- **同类普查**：全查 `src/computations/deps_common.mbt` 全部 6 处 `collect_record_path_dep_sources` 调用点及 `collect_data_dep_sources` 与 `classify_data_dep_event_impact` 全部 5 类依赖分支（`DictionaryDep`、宿主 `attribute_query`、`RecordDep`、限定 `PropertyDep`、非限定 `PropertyDep`）：`Transform`（`include_record_root=true`）、`RecordDep`（`include_record_root=true`）、`DictionaryDep` 与宿主 `attribute_query`/非限定 `PropertyDep`（Phase A 负责新建初始化）均对称；唯独限定 `PropertyDep`（`deps_common.mbt:665-685`）对关系/视图的 `source.*`/`target.*` 与实体/视图的非内联关系跳存在订阅-判定不对称（同时须注意：对实体限定 `PropertyDep` 补齐生命周期订阅时，不得破坏实体自身兄弟派生属性与引用该 `Global` 字典之间的无环拓扑）。
-- **补救**：修复限定 `PropertyDep` 的订阅-判定不对称，并建立覆盖全部 `DataDepSpec` 形态 × 实体/视图/关系布局的「订阅键与相关性对称性」回归与双库双端验证（含先红后绿与坏真值自查）。
-- **阻塞判断与依据**：**阻塞（范围内）**——位于本步新建产品代码 `src/computations/deps_common.mbt` 中，直接导致 `RealDictionary`/`RealTime`/`Custom` 在限定 `PropertyDep` 场景下静默停滞，违背核心目标 1（零残余缺陷容忍度）、`REQ-06`/`REQ-07` 以及 Cycle 11/12 验收记录第 1 条要求（覆盖 `JoinTable` 与 `InlineForeignKey` 的 `Relation`/`FilteredRelation`/`MergedRelation` `PropertyDep` 完整订阅与重算）。
+### 缺陷卡片 `D-C12-01`（`阻塞` · `已闭合` · Cycle 13 复验通过）
+- **摘要**：`src/computations/deps_common.mbt` 中限定 `PropertyDep` 对 `JoinTable`/`FilteredRelation`/`MergedRelation` `source.*`/`target.*` 及 `FilteredEntity + JoinTable` 关系跳的订阅-判定不对称缺口，已于 `b5ceb89` 通过三态 `RootSubMode { HostLocalOnly; LifecycleKeys; FullRecord }` 与细粒度生命周期订阅键 `add_record_lifecycle_keys`（实体/视图 `<rec>.id`，关系/关系视图 `<rec>.source_id`/`.target_id`，`InlineForeignKey` 补齐 `<fk_host>.id` + `<fk_host>.<fk_prop>`，零裸记录键）根因闭合；并在 `realtime_dict_custom_contract_test.mbt`（6 类场景 + `MergedEntity` + 5 实体/关系兄弟派生镜像无环回归，SQLite & 真实 PG）与 `deps_common_wbtest.mbt`（13×37 订阅-相关性对称性与零裸键白盒矩阵）固化回归。经 Cycle 13 干净克隆（commit `9e671ed`）复验：`check_q04_contracts.mjs --contract 1` `7/7 pass`（`native 71/71`、`js 71/71`）、独立对抗探针 `ADV-C13-P1..P3` `12/12`（SQLite & 真实 PG × `native` & `js`）全绿，且独立生产坏真值探针 `ADV-BT-C13-A/B` `2/2` 双端立即捕获。
+- **根因机制与模块**：`多副本漂移 · src/computations`
+- **逃逸类别**：B 类（用例不足）
 
 ### 缺陷卡片 `D-C11-01`（`阻塞` · `已闭合` · Cycle 12 复验通过）
-- **摘要**：`deps_common.mbt` 4 处缺口（`RecordDep.match_exp` 本地 JSON / 关系+JSON / 有序 `Null` 3VL、`RecordDep` & `Transform` 关系 `source.*`/`target.*` 水合与端点更新、`InlineFK` 基关系限定 `PropertyDep` 相关性对称、多跳共享前缀去重）均已在 `dc683bc` 修复，经 Cycle 12 干净克隆 `check_q04_contracts.mjs --contract 1`（`66/66` 双端）、`ADV-C12-P2`/`P3`/`P4`/`P5E` 与独立坏真值 `ADV-BT-C12` 复验闭合（注：限定 `PropertyDep` 在非 `InlineFK` 关系与视图上的订阅漏路由问题单列为 `D-C12-01` 追踪）。
+- **摘要**：`deps_common.mbt` 4 处缺口（`RecordDep.match_exp` 本地 JSON / 关系+JSON / 有序 `Null` 3VL、`RecordDep` & `Transform` 关系 `source.*`/`target.*` 水合与端点更新、`InlineFK` 基关系限定 `PropertyDep` 相关性对称、多跳共享前缀去重）均已在 `dc683bc` 修复并经 Cycle 12 & Cycle 13 干净克隆复验闭合无退化。
 - **根因机制与模块**：`状态模型缺维度 · src/computations`
 
 ### 缺陷卡片 `D-C11-02`（`阻塞` · `已闭合` · Cycle 12 复验通过）
-- **摘要**：自引用关系跳非互斥检查（`Transform`/`RealTime`/`Custom`）与结构性单一权威收口（删除 `transform.mbt`/`real_time.mbt`/`custom.mbt` 三处重复 `same_physical_entity` 单宿主/删除跳过剪枝副本，统一收口至 `deps_common.mbt:1149` `resolve_property_data_dep_target_ids` 与 `classify_data_dep_event_impact`）已在 `dc683bc` 完成，经 Cycle 12 干净克隆静态普查（`same_physical_entity` 在 4 算子文件 `0` 处）与 `ADV-C12-P3`（2 跳互循环 + 3 跳自引用共享前缀）/`P4` 复验闭合。
+- **摘要**：自引用关系跳非互斥检查（`Transform`/`RealTime`/`Custom`）与结构性单一权威收口（删除 `transform.mbt`/`real_time.mbt`/`custom.mbt` 三处重复 `same_physical_entity` 单宿主/删除跳过剪枝副本，统一收口至 `deps_common.mbt` `resolve_property_data_dep_target_ids` 与 `classify_data_dep_event_impact`）已在 `dc683bc` 完成，Cycle 13 干净克隆静态普查仍保持 `same_physical_entity` 出现 `0` 次且无退化。
 - **根因机制与模块**：`状态模型缺维度 · src/computations`
 
 ### 前序已完成里程碑 `M-01` 闭合汇总（Cycle 10 独立复验 `已完成`，`R-03` `已退休`）
-- `M-01` 全部 9 张历史阻塞卡片及 `N-04(1)/(2)` 已于 Cycle 10 全部闭合，`Q04-C1-A1..A4`（`50/50`）在 Cycle 12 干净克隆复验无任何退化。
+- `M-01` 全部 9 张历史阻塞卡片及 `N-04(1)/(2)` 已于 Cycle 10 全部闭合，`Q04-C1-A1..A4`（`38` 项双库合同单元，含 `M-01` 47 项并发聚合差分全量预言机扫雷）在 Cycle 13 干净克隆复验无任何退化。
 
 ## 根因与范围
 
-1. **逃逸证明与逃逸类别**：`D-C12-01` 属 **B 类（用例不足）**。工作者在 Cycle 12 完整闭合了 `D-C11-01` 的全部 4 类原复现点与 `D-C11-02` 的结构性单一权威收口，所有 6 项新增双库回归、3 组扫雷与 5 组坏真值探针（及验收者独立注入 `ADV-BT-C12`）均成立，独立对抗探针 `ADV-C12-P2`（合成基表 `MergedEntity` 关系跳与 `InlineFK`）、`ADV-C12-P3`（2 跳互循环 + 3 跳自引用共享前缀 + 关系 3VL）、`ADV-C12-P4`（`OneToMany` `Transform` + 仅关系跳 `InlineFK` 增量改绑 + `RealTime` 终止 + `Custom` `use_last_value=false` 钳位）与 `ADV-C12-P5D/E`（`ManyToMany` `Transform` + 三重 JSON 关系 `RecordDep`）亦全部双库双端通过；但在限定 `PropertyDep` 上仅测试了 `InlineForeignKey` 基关系（`P1OrderCust`），未覆盖 `JoinTable`/`FilteredRelation`/`MergedRelation` 的 `source.*`/`target.*` 以及 `FilteredEntity` + `JoinTable` 关系跳，导致 `collect_data_dep_sources` 漏订阅逃逸。
-2. **复现判断**：`D-C12-01` 根因机制为 **`多副本漂移 · src/computations`**，与当前里程碑既有卡片 `D-C11-01`/`D-C11-02`（`状态模型缺维度 · src/computations`）不同，不构成同一「机制·模块」复现；但因 `collect_data_dep_sources` 与 `classify_data_dep_event_impact` 此前已在 `D-C11-01(3)`（反向漂移）与 `D-C12-01`（正向漂移）各出现一次不对称，本步要求将「订阅源收集与事件相关性判定双向对称性」纳入全矩阵验证不变量，从根源杜绝该对称性缺陷反复出现。
-3. **非缺陷确认（排除误报）**：`ADV-C12-P2`、`ADV-C12-P3`、`ADV-C12-P4`、`ADV-C12-P5D`、`ADV-C12-P5E` 与 `ADV-C12-P1D`（`FilteredEntity` + `InlineFK` `PropertyDep`）在 SQLite & 真实 PG × `native` & `js` 上全部通过。
-4. **阻塞判断依据**：`D-C12-01` 位于本步新建产品代码 `src/computations/deps_common.mbt` 中，直接造成 `RealDictionary`/`RealTime`/`Custom` 静默状态漂移，违背核心目标 1 零残余缺陷标准与 `REQ-06`/`REQ-07`，属范围内阻塞缺陷。因 `M-02 Step 2.1` 处于第 1 次续用（未达 2 次续用上限）且本缺陷边界高度收窄清晰，结论为 **`不接受`**，`M-02` 维持 **`开放`**，`next-step` 维持 **`M-02 Step 2.1`**（第 2 次续用同一步工作者闭合）。
+1. **`D-C12-01` 闭合与先红后绿/坏真值核验**：
+   - 核查工作者留存证据 `evidence/cycle-13/pre_fix_repro.log`（修复前 `native` & `js` 均 `8/13 ok, 5/13 FAILED`，复现 `"|" != "O1|S1"`、`CyclicComputationDependency` 与白盒不变量违背）与 `evidence/cycle-13/bad_truth_sensitivity.log`（`BT-C13-1..3` `3/3` 双端捕获，还原 `13/13 ok`）属实。
+   - 在 commit `9e671ed`（代码 `b5ceb89`）的干净克隆上独立执行 2 组额外生产代码坏真值注入（`ADV-BT-C13-A` 在 `add_record_lifecycle_keys` 中仅删去 `fk_host.id`，`ADV-BT-C13-B` 仅删去实体/视图 `record_name.id`）：`ADV-BT-C13-A` 在 `native` & `js` 立即触发白盒不变量 #3 失败（`12/13 ok, 1 failed`），`ADV-BT-C13-B` 在 `native` & `js` 立即触发 SQLite + PG `FilteredEntity + JoinTable` 停滞（`Some(Text("")) != Some(Text("VIP"))`）及白盒不变量 #3 失败（`10/13 ok, 3 failed`），还原后双端 `13/13 ok`。
+2. **独立对抗审查与非缺陷确认（排除误报）**：
+   - 在干净克隆上编写并运行 3 组超出工作者既有覆盖面的双库（SQLite & 真实 PG）× 双后端（`native` & `js`）对抗探针（完整输出见 `docs/axiom-computations-full/evidence/cycle-13/verifier_cycle13.log` 第 3 节）：
+     - **`ADV-C13-P1`**（`OneToMany` `InlineForeignKey` 外键在目标端 + `FilteredRelation` `target.vip == true` 谓词进出 + 双端兄弟派生镜像无环；`FilteredRelation` over `MergedRelation` 增删改；合成基表 `MergedEntity` `__A13SynthOrd_base` + `InlineFK` & `JoinTable` `PropertyDep` 视图进出 + 兄弟镜像无环）：`SQLite` & `PG` × `native` & `js` 全过；
+     - **`ADV-C13-P2`**（多跳 `JoinTable -> InlineFK -> JoinTable` `PropertyDep("P2OrdSku.source.customer.org.oname")` + JSON 叶 `source.meta.tier` + 兄弟镜像无环；实体经 `FilteredRelation` 跳 `P2Ord.active_cust.cname` 谓词进出；`RecordDep` 关系目标/链路过滤；派生 `InlineForeignKey` `Transform` 关系 -> `Global` `PropertyDep("P2PrefCust.target.cname")` 级联创建/改绑/清空）：`SQLite` & `PG` × `native` & `js` 全过；
+     - **`ADV-C13-P3`**（自对称 `JoinTable` 关系 `P3Friend` `source`/`target` `PropertyDep`；2 级 `FilteredEntity` 链 `P3GoldActiveOrd -> P3ActiveOrd -> P3Ord` + `JoinTable` 跳；关系宿主 `Property` 计算使用非限定 `source.code`/`target.sku`/`link.qty` -> `Global` `PropertyDep` -> `P3Ord` 兄弟镜像无环）：`SQLite` & `PG` × `native` & `js` 全过。
+   - **设计边界确认（非缺陷）**：`Transform DataTrack` 与 `RecordDep` 按设计维持 `RootSubMode::FullRecord`（保留 `transform_contract_test.mbt` / `realtime_dict_custom_contract_test.mbt` 无关字段更新触发 `ExecutionTrace.skip_count` 的既有契约）；不构成限定 `PropertyDep` 无环不变量 #2 违例。
+3. **复现判断与阻塞判断**：本圈零新增缺陷卡片，无未闭合阻塞问题。`M-02 Step 2.1` 全部合同目标（Contract 1 `7/7 pass`、`Q04-C2-T2 pass`、结构门禁 `10/10`、零 `.mbti` 跨端分歧、根包 `15/15` 双端全绿）均在干净克隆独立复验通过，结论为 **`接受`**，推进至 **`M-02 Step 2.2`**（起全新工作者）。
 
 ## 下一步要达成的结果
 
-- **归属与里程碑状态**：**`M-02 Step 2.1`**（第 2 次续用同一步工作者闭合 `D-C12-01`；**`M-02` 保持 `开放`**，不标 `待审`）。
+- **归属与里程碑状态**：**`M-02 Step 2.2`**（起全新工作者；完成以下全部结果并跑通全仓 `bash scripts/ci.sh` 与全部 `M-02` 验收契约及自查后，将 **`M-02`** 标为 **`待审`**，交由独立验收者复验闭合 `M-02` 并退休 `R-04`）。
 - **必须成立的不变量、输入范围与完成条件**：
-  1. **闭合 `D-C12-01`（限定 `PropertyDep` 全布局/全视图生命周期订阅完整性）**：
-     - 对所有使用 `DataDepKind::PropertyDep` 的算子（`RealDictionary`、`RealTime`、`Custom`，覆盖 `Global` 与 `Property` 作用域），凡限定 `PropertyDep` 指向以下任一形态，均必须在新建、删除及视图进入/退出时被 `Scheduler` 路由并准确重算，不得静默停滞：
-       - `JoinTable` 关系引用 `source.*` / `target.*`（及更深端点跳）与直接关系字段；
-       - `FilteredRelation`（底层为 `JoinTable` 或 `InlineForeignKey`）引用 `source.*` / `target.*`（特别是仅因视图谓词字段变更触发进出视图、未改 FK 列时）；
-       - `MergedRelation` 引用 `source.*` / `target.*`（任一输入关系增删改）；
-       - `Entity` / `FilteredEntity` / `MergedEntity` 经非内联（`JoinTable`）或内联关系跳引用属性（特别是记录因视图谓词字段变更进出 `FilteredEntity` 时）。
-  2. **无虚假拓扑环不变量**：
-     - 当 `Global` 计算（如 `RealDictionary` / `Custom`）声明针对实体 `E` 的限定 `PropertyDep("E.<field>")`（或经关系跳的限定 `PropertyDep`），而实体 `E` 同时挂载了依赖该 `Global` 计算的派生属性 `E.<derived_prop>` 时，`ComputationSourceMap` 仍必须保持无环且 `setup()` / 派发正常收敛（不得因订阅过宽引入虚假依赖环）。
-  3. **订阅-相关性对称性不变量**：
-     - 对任意合法的 `DataDepSpec`（`RecordDep`、`PropertyDep`、`DictionaryDep`）与 `attribute_query` 组合，凡被 `classify_data_dep_event_impact` 判定为非 `Irrelevant` 的实际 `ERStorage` 变更事件（`Create`/`Update`/`Delete`、含视图进出与关系改绑），`collect_data_dep_sources` 产出的订阅键集合必须至少命中 `Scheduler` 对该事件提取的一个路由键（不得再次出现「已判定但漏订阅」或「已订阅但漏判定」）。
-  4. **先红后绿回归与坏真值自查**：
-     - 修复生产代码前，将覆盖 `D-C12-01` 全部 6 类场景（`JoinTable` 关系 `source.*`/`target.*`、`FilteredRelation` over `JoinTable`、`FilteredRelation` over `InlineFK`、`MergedRelation` `source.*`、`FilteredEntity` + `JoinTable` 关系跳、`RealTime` & `Custom` `Property` 作用域）以及上述无虚假拓扑环场景的双库（SQLite & 真实 PG）回归加入 `realtime_dict_custom_contract_test.mbt`，留存先红后绿日志及针对性生产坏真值对照日志至 `docs/axiom-computations-full/evidence/cycle-13/`。
-  5. **边界与检查点**：
-     - 严守 `src/computations/**` 与 `docs/axiom-computations-full/**` 独占写边界（`writeBoundary.violations == []`）；
-     - 确认 `.mbti` 跨 `native`/`js` 零分歧且相对 `origin/main` 仅 `src/computations/pkg.generated.mbti` 变更；
-     - 推送检查点至 `origin axiom-computations-full` 并更新「工作者提案」（`M-02` 保持 `开放`）。
-- **下一圈（Cycle 13）可二元判定的预期**：
-  1. **缺陷闭合与契约预期 1**：`D-C12-01` 全部 6 类限定 `PropertyDep` 场景与无虚假拓扑环回归在 SQLite & 真实 PG × `native` & `js` 上先红后绿 100% 通过且留存坏真值自查证据；`node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 1` 退出码 **`0`**（`7/7 pass`）且 `--contract 2` `Q04-C2-T2` `pass`（`q04ContractCellsPassing == 8`、`unknownCount == 0`），经独立验收通过并推进 `next-step` 至 **`M-02 Step 2.2`**。
-  2. **门禁与边界预期 2**：`node docs/axiom-computations-full/reference/check_q04_gates.mjs .`（`10/10` exit 0、`writeBoundary.violations == []`、`orphanDbsForWorktree == []`、`totalAxiomTestDbs == 0`）、`moon fmt --check ./src`、`moon check --deny-warn --target native/js ./src`、`moon info --target native/js` 零 `.mbti` 分歧及根包 `src/vertical_spine_e2e_test.mbt` + `src/merged_and_downstream_freeze_test.mbt`（`15/15` 双端）全部退出码 `0`。
-- **预计投入**：第 2 次续用工作者修复 1 步 `6–10 min` + 独立验收者 1 圈 `8–12 min`。
+  1. **全作用域 `StateMachine` 完整闭环（`Q04-C2-S1`、`Q04-C2-S2`，`REQ-04`、`D-04`）**：
+     - 覆盖 `Property`（同时支持实体与关系宿主，关系属性宿主存在性检查准确）、`Global`、`Entity` 与 `Relation` 全部 4 种目标作用域；
+     - 事务级持久化权威当前状态名（按 `D-01` 命名空间，随事务中止原子回滚），彻底解耦当前状态名与输出值，确保多 `StateNode` 的动态 `compute_value`（含递增计数器 `last + 1` 与多状态映射相同输出值）多跳连续转移零漂移；
+     - 完整支持 `StateTransfer` 的 `trigger_record`、`trigger_mutation`、`trigger_keys`、`trigger_match`、`target_id_path` 与动态 `compute_target`；
+     - 非法转移准确跳过（`Skip`），同一当前状态下多条转移对同一事件同时命中且指向不同目标状态时必须 fail-fast 抛 `RuntimeError::ComputationFailed`（绝不静默歧义跳转）；
+     - `Entity` / `Relation` 作用域在转移后通过 `ComputationOutput::Mutations` 产出派生实体/关系变更、驱动下游级联传播并随主事务原子回滚；
+     - 保持既有 `StateMachineHandle::new` 及 `computations_test.mbt` / 根包 `vertical_spine_e2e_test.mbt` 向后兼容零退化。
+  2. **分作用域并发安全 `ScopedSequence`（`Q04-C2-Q1`、`Q04-C2-Q2`，`REQ-05`、`D-05`、`R-04`）**：
+     - 支持多维 `scope`（`ScalarScope` 精确标量类型校验与 `RefScope` 含点路径解析；缺失或类型不符 fail-fast 抛 `RuntimeError::ComputationFailed`），不同作用域独立计数互不干扰；
+     - 完整支持 `initial_value`、`step > 0`、`match_exp` 条件准入过滤（不匹配记录跳过且绝不消耗序号）、`initialize_from` 既有数据最大序号种子化及事务回滚后无脏号泄露；
+     - 严格落实 `D-05` Phase A/B 两阶段协议与独占写边界下双路径验证（衔接 `O-01`）：
+       - `Controller::create_fact` 路径：常规空值自动发号、`match_exp` 跳过、`initialize_from`、回滚及 `DerivedFieldWriteForbidden` 拦截；
+       - `ERStorage::create_in_tx` + `Scheduler::propagate` 路径：Phase B 基于原始创建事件快照检查 `allow_manual_value = false` 拒绝非空手工值并回滚、`allow_manual_value = true` 放行合法有限数值（且不消耗序列计数器）并拒绝非法非数值手工值，常规空值创建绝不发生 Phase A/B 重复发号；
+     - **真实 PostgreSQL（`127.0.0.1:55439`）多连接并发压测**：多独立连接并发抢占同一全新作用域与既有作用域创建记录，结果严格单调、零撞号、零重复，且含并发失败事务回滚不污染计数（为退休 `R-04` 提供实证）。
+  3. **事件轨道 `Custom` 与 12/12 内置算子严格注册闭环（`Q04-C2-Q2`、`REQ-07`、`D-06`）**：
+     - 在 SQLite & 真实 PG × `native` & `js` 上验证事件轨道 `Custom`（多作用域、重叠 `event_deps` 去重、`apply_event`、`resolve_target_ids`、缺失回调 fail-fast）；
+     - `build_computation_handle` / `register_builtin_computations` / `builtin_computation_registry` / `register_builtin_computations_on_controller` 完整注册全部 12 种 `@core.ComputationSpec` 算子，`resolve_schema_handles(..., strict=true)` 对全部 12 种合法内置算子零 `Unsupported` 拒绝。
+  4. **组合参考矩阵自扫、生产坏真值自查与全量 `M-02` 门禁（标 `待审` 前置条件）**：
+     - 沿用 Cycle 9 复评纪律，交验前完成覆盖全作用域状态转移/动态计数器/歧义检测/关系属性宿主、`ScopedSequence` 多作用域+`match_exp`+`initialize_from`+回滚+并发发号、及事件 `Custom` 的组合参考矩阵自扫（SQLite & 真实 PG × `native` & `js`）；
+     - 留存覆盖 `StateMachine`（持久化当前状态 / 歧义拦截 / 关系宿主）与 `ScopedSequence`（原子锁防撞号 / Phase B `allow_manual_value` / `match_exp` 不耗号）的生产代码坏真值敏感性对照日志至 `docs/axiom-computations-full/evidence/cycle-14/`；
+     - 运行并留存 `check_q04_contracts.mjs . --contract 1`（`7/7` exit 0）、`--contract 2`（`5/5` exit 0，`q04ContractCellsPassing == 12`，`unknownCount == 0`）、`check_q04_gates.mjs .`（`10/10` exit 0，`writeBoundary.violations == []`，`orphanDbsForWorktree == []`，`totalAxiomTestDbs == 0`）、`moon info --target native/js` 零 `.mbti` 跨端分歧（相对 `origin/main` 仅 `src/computations/pkg.generated.mbti` 变更）及全仓 **`bash scripts/ci.sh`**（退出码 `0`）；
+     - 严守 `src/computations/**` 与 `docs/axiom-computations-full/**` 独占写边界，推送检查点至 `origin axiom-computations-full`，将 `M-02` 标为 **`待审`** 并填写「工作者提案」。
+- **下一圈（Cycle 14）可二元判定的预期**：
+  1. **推进与契约预期 1**：`M-02 Step 2.2` 完成后，`node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 1`（`7/7 pass`）与 `--contract 2`（`5/5 pass`：`Q04-C2-S1`/`S2`/`T2`/`Q1`/`Q2` 全部 `nativeOk == jsOk >= 1`）双双退出码 **`0`**，`q04ContractCellsPassing` 由 `8` 推进至 **`12`**（`unknownCount == 0`），覆盖 SQLite & 真实 PostgreSQL（含真实 PG 多连接并发 `ScopedSequence` 零撞号）、组合参考扫雷与 `M-02` 坏真值自查，且 `M-02` 标为 **`待审`**（经独立验收闭合 `M-02` 并退休 `R-04`）。
+  2. **全量门禁与边界预期 2**：全仓 `bash scripts/ci.sh`、`node docs/axiom-computations-full/reference/check_q04_gates.mjs .`（`10/10` exit 0、`writeBoundary.violations == []`、`orphanDbsForWorktree == []`、`totalAxiomTestDbs == 0`）与 `moon info --target native/js` 零 `.mbti` 跨端分歧全部退出码 **`0`**。
+- **预计投入**：全新工作者 1 步 `22–32 min` + 独立验收者 1 圈 `12–16 min`（注：原 §7 核对点 2 预计 `Cycle 13` 闭合 `M-02`，因 `Step 2.1` 历 3 圈收口后延 1 圈至 `Cycle 14`；若 `Cycle 14` 无法一次性闭合或再现同类返工，届时提请独立评审校准）。
 
 ## 门禁
 
-- **当前应红（待闭合的 `D-C12-01` 回归与 Step 2.2 未实现单元）**：
-  - `D-C12-01` 6 类限定 `PropertyDep` 复现回归用例（修复前应红，闭合后在 SQLite & 真实 PG × `native` & `js` 全绿）
-  - `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 2`（`Q04-C2-T2` 已绿，`Q04-C2-S1/S2/Q1/Q2` 属 `M-02 Step 2.2`）
+- **当前应红（待 `M-02 Step 2.2` 与 `M-03` 实现）**：
+  - `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 2`（`Q04-C2-T2` 已绿，`Q04-C2-S1`/`S2`/`Q1`/`Q2` 待 `M-02 Step 2.2` 补齐）
+  - `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 3`（`Q04-C3-F1..E3` 属 `M-03`）
 - **当前已绿且不得退化**：
-  - `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 1`（`7/7 pass`，`native 66/66`、`js 66/66`，`unknownCount = 0`，退出码 `0`）
+  - `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 1`（`7/7 pass`，`native 71/71`、`js 71/71`，`unknownCount = 0`，退出码 `0`）
+  - `Q04-C2-T2`（`nativeOk = 2`, `jsOk = 2`, `fail = 0`）
   - `node docs/axiom-computations-full/reference/check_q04_gates.mjs .`（`10/10 pass`，退出码 `0`，`writeBoundary.violations == []`，`orphanDbsForWorktree == []`，`totalAxiomTestDbs == 0`）
   - `moon fmt --check ./src`、`moon check --deny-warn --target native/js ./src`、`moon info --target native/js` 零 `.mbti` 跨端分歧
   - 根包 `src/vertical_spine_e2e_test.mbt`（`5/5`）与 `src/merged_and_downstream_freeze_test.mbt`（`10/10`）双端 `15/15`
+  - **标 `M-02` `待审` 必跑且应绿**：全仓 `bash scripts/ci.sh`（退出码 `0`）
 
 ## 工作者提案
 
-- **提交检查点**：代码、回归测试与 Cycle 13 实证提交 `b5ceb89`（分支 `axiom-computations-full`，随后提交本提案与运行记录并推送至 `origin axiom-computations-full`；**`M-02` 保持 `开放`**，不标 `待审`）。
-- **本步已完成内容与 `D-C12-01` 闭合设计**：
-  1. **细粒度生命周期订阅模式 `RootSubMode` 与 `add_record_lifecycle_keys`（`src/computations/deps_common.mbt`、`src/computations/transform.mbt`）**：
-     - 在 `deps_common.mbt` 引入三态 `priv enum RootSubMode { HostLocalOnly; LifecycleKeys; FullRecord }` 及 `add_record_lifecycle_keys(target_scope, table_map, record_name, out)`：
-       - 对实体 / 实体视图（`Entity` / `FilteredEntity` / `MergedEntity`）订阅 `<record_name>.id`；
-       - 对关系 / 关系视图（`Relation` / `FilteredRelation` / `MergedRelation`，覆盖 `JoinTable` 与 `InlineForeignKey`）订阅 `<record_name>.source_id` 与 `<record_name>.target_id`，并在底层为 `InlineForeignKey` 时对称补齐 `<fk_host>.id` 与 `<fk_host>.<fk_prop>`；
-       - 以上键精确命中 `ERStorage` + `Scheduler::collect_event_source_keys` 对全部 `Create` / `Delete` / 视图进入与退出（含 `make_inline_link_record(sid, tid)` 无 `id` 列的情形）及 `InlineForeignKey` 外键列修改所发出的路由键，同时**绝不发出裸表/裸关系名**，从而在 `ComputationSourceMap::dep_matches_producer` 与 `view_dep_matches_producer` 中**绝不与同一实体或关系上的无关兄弟派生属性形成虚假依赖环**，但完整保留对派生实体/派生关系及视图谓词传递依赖列的真实拓扑边。
-     - `collect_data_dep_sources` 对限定 `PropertyDep` 统一采用 `RootSubMode::LifecycleKeys` 调用 `collect_record_path_dep_sources`（同时移除此前对 `InlineForeignKey` 顺带写死裸 `add(fk_host)` 的遗留块，消除潜在环）；对 `RecordDep`、通配 `*` 及 `Transform DataTrack`（`transform.mbt`）保持 `RootSubMode::FullRecord`（保留既有 `skip_count` 契约）；对宿主 `attribute_query`（无 `*`）及非限定 `PropertyDep` 保持 `RootSubMode::HostLocalOnly`（由 Scheduler Phase A 负责宿主新建）。
-     - 在 `collect_record_path_dep_sources` 的 `source.*`/`target.*`（`segs.length() >= 2`）与关系跳循环中统一改用 `RootSubMode::LifecycleKeys` / `add_record_lifecycle_keys`（替代裸 `add(ep.relation_name)`、`add(fk_host)` 与 `add(ep.target_entity)`），并补齐实体关系跳链路属性别名 `&.<field>` / `link.<field>` 的订阅与 `classify_path_relation_hop_impact` 的对称判定（同时收窄关系跳上 `Update` 事件仅在 `changed_keys` 为空、命中 `source_id`/`target_id` 或命中查询的 `&.<field>`/`link.<field>` 时触发 `AllHosts`，使 `collect_data_dep_sources` 与 `classify_data_dep_event_impact` 达到严格双向对称）。
-  2. **先红后绿双库回归与全矩阵对称性白盒不变量（`src/computations/realtime_dict_custom_contract_test.mbt`、`src/computations/deps_common_wbtest.mbt`）**：
-     - 生产代码改动前，在 `realtime_dict_custom_contract_test.mbt` 新增 4 项 `[Q04-C1-D1]` 双库（SQLite & 真实 PostgreSQL）回归：
-       - `D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity)`（SQLite & PG）：覆盖 `D-C12-01` 全部 6 类场景——`JoinTable` `source.code`/`target.sku`（独立字典 `d_c13_jt_endpoints`，无直接字段搭车）+ 直接字段 `qty`（`d_c13_jt_qty`）、`FilteredRelation` over `JoinTable`（`C13BigOrdItem.source.code` 进出视图）、`FilteredRelation` over `InlineForeignKey`（`C13ActiveOrdCust.target.name` 仅改谓词列 `active` 进出视图）、`FilteredEntity + JoinTable 1:1` 关系跳（`C13ActiveOrd.profile.label` 进出视图）、`MergedRelation`（`C13MergedRel.source.code` 跨输入关系 `C13RelA`/`C13RelB` 增删）、`RealTime` & `Custom` `Property` 作用域（`C13Board.{rt_ord_codes,custom_ord_codes}`），外加 `MergedEntity` 关系跳（`C13AnyOrd.primary_tag.tag`）；
-       - `D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors`（SQLite & PG）：`Global` 字典 `d_c13_cycle_guard` 同时声明 `C13AOrd.code`、`C13AActiveOrd.profile.label`、`C13AOrdItem.source.code`、`C13AOrdCust.target.name`、`C13AActiveOrdCust.target.name`，而全部 5 个涉及的实体/关系（`C13AOrd`、`C13ACust`、`C13AProfile`、`C13AOrdItem`、`C13AOrdProfile`）同时挂载依赖 `d_c13_cycle_guard` 的兄弟派生属性 `global_mirror`，验证 `ctrl.build_source_map(strict=true)` 无环且派发端到端收敛；
-     - 在 `src/computations/deps_common_wbtest.mbt` 新增白盒矩阵不变量测试 `D-C12-01 subscription-relevance symmetry across DataDepSpec & attribute_query matrix`，覆盖 13 类 `DataDepSpec`/`attribute_query` 组合 × 37 类真实 `ERStorage` 事件形状，机器验证不变量 #2（限定 `PropertyDep` 零裸记录键）与不变量 #3（凡 `classify_data_dep_event_impact != Irrelevant` 且非 Phase A 宿主新建，必与 `Scheduler::collect_event_source_keys` 交集非空）。
-     - 修复前实测（`evidence/cycle-13/pre_fix_repro.log`）：`native` & `js` 均 **`8/13 ok, 5/13 FAILED`**（`EXIT=2`），稳定复现 Scenario 1 停滞（`"|" != "O1|S1"`）、不变量 #2 虚假环（`RuntimeError.CyclicComputationDependency`）与白盒裸键/漏订阅失败；修复后实测（`evidence/cycle-13/post_fix_verification.log`）：`realtime_dict_custom_contract_test.mbt` + `transform_contract_test.mbt` + `deps_common_wbtest.mbt` 在 `native` & `js` 均 **`21/21 ok, 0 failed`**（`EXIT=0`，0 警告）。
-  3. **针对性生产坏真值对照自查（`evidence/cycle-13/bad_truth_sensitivity.log`）**：
-     - `BT-C13-1`（限定 `PropertyDep` 退回 `RootSubMode::HostLocalOnly`）：`native` & `js` 均 **7/13 FAILED**（`EXIT=2`，捕获全部 6 场景停滞与白盒不变量 #3 违背）；
-     - `BT-C13-2`（限定 `PropertyDep` 放宽为 `RootSubMode::FullRecord`）：`native` & `js` 均 **3/13 FAILED**（`EXIT=2`，SQLite & PG 均抛出 `CyclicComputationDependency` 且白盒不变量 #2 违背）；
-     - `BT-C13-3`（`add_record_lifecycle_keys` 删去关系 `.source_id`/`.target_id`）：`native` & `js` 均 **3/13 FAILED**（`EXIT=2`，SQLite & PG 停滞 `"|" != "O1|S1"` 且白盒不变量 #3 违背）；
-     - 还原后校验 `RESTORE_VERIFIED=OK`，`native` & `js` 均 **`13/13 ok`**（`EXIT=0`）。
-- **验证命令与实测结果（全部留存于 `docs/axiom-computations-full/evidence/cycle-13/`）**：
-  1. `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 1` -> **`EXIT=0`**，`passedCells = 7/7`（`Q04-C1-A1/A2/A3/A4/T1/R1/D1` 全 `pass`），`native 71/71`、`js 71/71`，`q04ContractCellsPassing = 8/18`，`unknownCount = 0`，`gatesExit = 0`（`contracts_c1.json`）。
-  2. `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 2` -> `Q04-C2-T2 = pass`，`native 71/71`、`js 71/71`，`q04ContractCellsPassing = 8/18`，`unknownCount = 0`，`gatesExit = 0`（`Q04-C2-S1/S2/Q1/Q2` 属下一小步 `M-02 Step 2.2`，`contracts_c2.json`）。
-  3. `node docs/axiom-computations-full/reference/check_q04_gates.mjs .` -> **`EXIT=0`**，`passedCount = 10/10`，`failedCount = 0`，`unknownCount = 0`，`writeBoundary.violations = []`，`pgIsolation.orphanDbsForWorktree = []`，`totalAxiomTestDbs = 0`（`gates.json`）。
-  4. `moon info && moon fmt`、`moon fmt --check`、`moon info --target native/js` 跨端 `.mbti` `diff -u`（`MBTI_CROSS_DIFF_EXIT=0`，相对 `origin/main` 仅 `src/computations/pkg.generated.mbti` 变更）、`moon check --deny-warn --target native/js`（双端 `EXIT=0`）、`same_physical_entity` 静态普查（`SINGLE_AUTHORITY_GREP_MATCHES=0`）、根包 `src/vertical_spine_e2e_test.mbt` + `src/merged_and_downstream_freeze_test.mbt`（`native 15/15`、`js 15/15`，`EXIT=0`）（`checks_step2_1_c13.log`）。
-- **向主 agent 提过的问题及得到的回答**：本轮（Cycle 13 第 2 次续用）无新增需澄清或升级的问题（Cycle 11 与主 agent 就 `Transform` 严格 fail-fast 及 `origin/main` `f70192e` 合并方式达成的既有澄清维持有效不变）。
-- **偏差与风险说明**：无偏差；全程严守 `src/computations/**` 与 `docs/axiom-computations-full/**` 独占写边界，无孤儿 PostgreSQL 库，未修改任何 Q-04 冻结项，**`M-02` 保持 `开放`**。建议独立验收者对 `b5ceb89`（及随后文档提交）复验闭合 `D-C12-01` 并推进 `next-step` 至 **`M-02 Step 2.2`**。
+- **本步做了什么（`M-02 Step 2.2` · Cycle 14）**：
+  1. **全作用域 `StateMachine` 完整闭环（`src/computations/state_machine.mbt`、`src/computations/trace_and_callbacks.mbt`、`src/computations/expr_eval.mbt`）**：
+     - 落实 `D-04` 事务持久化权威当前状态名（`_RealDictionary_` 键 `__axiom_sm__:<handle_id>:<host_key>`，随主事务原子提交/回滚），彻底解耦当前状态名与输出值，支持动态 `compute_value`（递增计数器 `last + 1`、多状态映射同一输出值、`Null` 值状态）；
+     - 完整支持 `Property`（实体与关系宿主，修复关系宿主 `find_relation_by_id` 存在性校验）、`Global`、`Entity` 与 `Relation`（`JoinTable` 与 `InlineForeignKey`）全部 4 种作用域；新增 `StateMutationFn` 与 `ComputationCallbacks::register_state_mutation`，在 `Entity`/`Relation` 作用域通过 `ComputationOutput::Mutations` 产出派生记录变更、触发下游级联传播并保证幂等 `compute_full`；
+     - 完整支持 `trigger_record`/`trigger_mutation`/`trigger_keys`（含顶层段精确匹配与 `Update + trigger_keys` 细粒度依赖收敛防兄弟派生虚假环）/`trigger_match`（含 JSON 点路径及直调 `old_record.*`）/`target_id_path`（含 `source.id`/`target.id` 到 `source_id`/`target_id` 回退）/`compute_target`；
+     - 非法转移准确 `Skip`；同一当前状态下多条转移同时命中同一事件且指向不同目标状态时全扫检测并 fail-fast 抛 `RuntimeError::ComputationFailed`；保持 `StateMachineHandle::new` 既有签名与全部存量测试完全兼容。
+  2. **并发安全 `ScopedSequence` 完整闭环（`src/computations/scoped_sequence.mbt`）**：
+     - 实现 `D-05` 多维作用域（`ScalarScope` 精确标量类型校验与规范 JSON 序列化；`RefScope` 含直连外键、多跳点路径、`InlineFK -> JoinTable` 与关系端点水合；缺失或类型不符 fail-fast 抛 `RuntimeError::ComputationFailed`），不同作用域完全隔离计数；
+     - 完整支持 `initial_value`、`step > 0`、`match_exp` SQL 3VL 条件准入过滤（未命中跳过且绝不消耗计数器）、外部与自实体 `initialize_from`（含 `scope_paths` 映射）最大序号种子化、以及 `Update`/`Delete` 不重发号；
+     - 严格实现无锁竞态的两阶段事务协议（已有作用域直走 `atomic_increment_global_in_tx` 原子行锁自增；全新作用域采用 `compare_and_set_global_in_tx` 初始化 + `atomic_increment_global_in_tx`，并将 `SERIALIZABLE` 写冲突映射为 `RuntimeError::RetryableWriteConflict` 触发事务重试）；
+     - 严格落实 `D-05` Phase A/B 两阶段与双路径协议（衔接 `O-01`）：`Controller::create_fact` 路径与 `ERStorage::create_in_tx` + `Scheduler::propagate` 路径下均按原始创建快照校验 `allow_manual_value`（`false` 拒绝非空手工值并回滚，`true` 放行合法有限数值且不耗计数器、拒绝非数值手工值，常规空值仅发号一次绝不重发）。
+  3. **事件轨道 `Custom` 与 12/12 内置算子严格注册闭环（`src/computations/custom.mbt`、`src/computations/computations.mbt`、`src/computations/pkg.generated.mbti`）**：
+     - 加固 `Custom` `EventBased` `Property` 作用域在 `resolve_target_ids` 内提前执行 `require_handlers()` / `apply_event` 存在性检查，确保 0 行宿主同样 fail-fast；
+     - 将 `ScopedSequence` 完整接入 `build_handle_with_table_map`、`register_builtin_computations`、`builtin_computation_registry` 与 `register_builtin_computations_on_controller`，实现全部 12/12 `@core.ComputationSpec` 算子严格注册零 `Unsupported`（并更新 `computations_test.mbt` 与 `realtime_dict_custom_contract_test.mbt` 占位断言）；重新生成 `src/computations/pkg.generated.mbti` 且验证 `native`/`js` 零分歧。
+  4. **全量契约套件、参考模型扫雷、真实 PG 多连接并发与生产坏真值自查**：
+     - 新增 `src/computations/state_machine_contract_test.mbt`（6 项 SQLite + 真实 PG 契约与 45 步确定性参考模型扫雷，覆盖 `[Q04-C2-S1]` 与 `[Q04-C2-S2]`）；
+     - 新增 `src/computations/scoped_sequence_contract_test.mbt`（6 项 SQLite + 真实 PG 契约、40 步确定性参考模型扫雷、`Custom EventBased` 4 作用域 + 重叠 `event_deps` 去重 + 12/12 严格注册，以及 2 独立 `PostgresDriver` 连接池 × 7 组真实 PG 多连接并发压测含 15ms 持锁窗口重叠与 `SERIALIZABLE` 重试，覆盖 `[Q04-C2-Q1]` 与 `[Q04-C2-Q2]`）；
+     - 完成 6 组生产代码坏真值敏感性对照（`BT-C14-1..6`：SM 持久化状态、SM 歧义拦截、SM 关系宿主存在性、`ScopedSequence` 非原子并发撞号、`ScopedSequence` Phase B `allow_manual_value=false`、`ScopedSequence` `match_exp` 耗号），全部 `6/6` 在 `native` & `js` 双端立即捕获，还原后 `6/6` 双端全绿。
+- **代码与证据检查点提交**：
+  - 代码与接口提交：`9c8fc3a`（`computations(M-02 Step 2.2): full-scope StateMachine, concurrent ScopedSequence, EventBased Custom & 12/12 strict registry`）
+  - 文档与 Cycle 14 实证提交：随本提案与 `retro.md` 同步提交并推送至 `origin axiom-computations-full`（实证目录 `docs/axiom-computations-full/evidence/cycle-14/`：`bad_truth_sensitivity.log`、`contracts_c1.json`、`contracts_c2.json`、`mbti_parity.log`、`ci_full.log`、`gates.json`）
+- **实际投入**：约 43 分钟活动墙钟（`2026-12-08T11:19Z` – `2026-12-08T12:03Z`）。
+- **对照预期的完成情况**：
+  1. **推进与契约预期 1（自测全部命中）**：
+     - `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 1`：退出码 `0`，`7/7 pass`，`native 83/83`、`js 83/83`，`unknownCount = 0`（`evidence/cycle-14/contracts_c1.json`）；
+     - `node docs/axiom-computations-full/reference/check_q04_contracts.mjs . --contract 2`：退出码 `0`，`5/5 pass`（`Q04-C2-S1` `4/4`、`Q04-C2-S2` `2/2`、`Q04-C2-T2` `2/2`、`Q04-C2-Q1` `4/4`、`Q04-C2-Q2` `2/2`），`q04ContractCellsPassing: 8 -> 12`（`unknownCount = 0`）（`evidence/cycle-14/contracts_c2.json`）；
+     - 生产坏真值 `BT-C14-1..6` `6/6` 双端捕获且还原全绿（`evidence/cycle-14/bad_truth_sensitivity.log`）；
+     - 设计文档 §6 中 `M-02` 已标为 **`待审`**（未标 `已完成`，未触碰状态头）。
+  2. **全量门禁与边界预期 2（自测全部命中）**：
+     - 全仓 `bash scripts/ci.sh`：退出码 `0`（`moon fmt --check` 通过、`.mbti` 零漂移、`moon check --deny-warn` `native`/`js` 零警告、`wasm-gc 10/10`、`native 222/222`、`js 222/222`）（`evidence/cycle-14/ci_full.log`）；
+     - `node docs/axiom-computations-full/reference/check_q04_gates.mjs .`：退出码 `0`，`10/10 pass`，`writeBoundary.violations = []`，`orphanDbsForWorktree = []`，`totalAxiomTestDbs = 0`（`evidence/cycle-14/gates.json`）；
+     - `moon info --target native ./src` 与 `moon info --target js ./src` 跨后端零 `.mbti` 分歧，相对 `origin/main` 仅 `src/computations/pkg.generated.mbti` 变更（`evidence/cycle-14/mbti_parity.log`）。
+- **进度量的本步值及来源**：`q04-contract-cells-passing = 12`（来源：`docs/axiom-computations-full/evidence/cycle-14/contracts_c1.json` 与 `contracts_c2.json`）。
+- **下一步提案及理由**：由独立验收者在干净克隆上执行 `M-02` 待审全量复验（`--contract 1` `7/7`、`--contract 2` `5/5`、`bash scripts/ci.sh`、`check_q04_gates.mjs`、跨端 `.mbti` 零分歧及对 `StateMachine`/`ScopedSequence`/事件 `Custom` 的对抗审查）；验收通过后将 `M-02` 标为 `已完成`、退休 `R-04` 并推进 `next-step` 至 **`M-03 Step 3.1`**（建设双轨生成式模糊防线 `computation_generative_fuzz` 与 `event_computation_generative_fuzz`）。
+- **复评或换量提案**：无。
+- **向主 agent 提过的问题及得到的回答**：无。
