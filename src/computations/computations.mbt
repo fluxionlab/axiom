@@ -43,16 +43,39 @@ fn build_handle_with_table_map(
       (
         StateMachineHandle::new(id, target, sm, trace=Some(trace), callbacks~) :
         &@runtime.ComputationHandle)
-    _ =>
+    @core.ComputationSpec::Transform(tf) =>
+      (
+        TransformHandle::from_table_map(
+          id, target, tf, table_map, trace, callbacks,
+        ) : &@runtime.ComputationHandle)
+    @core.ComputationSpec::RealTime(rt) =>
+      (
+        RealTimeHandle::from_table_map(
+          id, target, rt, table_map, trace, callbacks,
+        ) : &@runtime.ComputationHandle)
+    @core.ComputationSpec::RealDictionary(dc) =>
+      (
+        RealDictionaryHandle::from_table_map(
+          id, target, dc, table_map, trace, callbacks,
+        ) : &@runtime.ComputationHandle)
+    @core.ComputationSpec::Custom(cc) =>
+      (
+        CustomHandle::from_table_map(
+          id, target, cc, table_map, trace, callbacks,
+        ) : &@runtime.ComputationHandle)
+    @core.ComputationSpec::ScopedSequence(_) =>
       raise @runtime.RuntimeError::Unsupported(
-        "computation operator reserved for Q-04 (id=" + id + ")",
+        "computation operator 'ScopedSequence' scheduled for M-02 Step 2.2 (id=" +
+        id +
+        ")",
       )
   }
 }
 
 ///|
 /// Constructs a built-in `&@runtime.ComputationHandle` from a declarative `ComputationSpec`.
-/// Computations scheduled for `Q-04` return a typed `RuntimeError::Unsupported`.
+/// Built-in operators covered through M-02 Step 2.1 resolve directly; `ScopedSequence`
+/// (scheduled for M-02 Step 2.2) returns a typed `RuntimeError::Unsupported`.
 pub fn build_computation_handle(
   id : String,
   target : @runtime.ComputationTarget,
@@ -92,6 +115,10 @@ pub fn register_builtin_computations(
   registry.register_factory("Every", factory)
   registry.register_factory("Any", factory)
   registry.register_factory("StateMachine", factory)
+  registry.register_factory("Transform", factory)
+  registry.register_factory("RealTime", factory)
+  registry.register_factory("RealDictionary", factory)
+  registry.register_factory("Custom", factory)
 }
 
 ///|
@@ -132,4 +159,8 @@ pub fn register_builtin_computations_on_controller(
   controller.register_computation_factory("Every", factory)
   controller.register_computation_factory("Any", factory)
   controller.register_computation_factory("StateMachine", factory)
+  controller.register_computation_factory("Transform", factory)
+  controller.register_computation_factory("RealTime", factory)
+  controller.register_computation_factory("RealDictionary", factory)
+  controller.register_computation_factory("Custom", factory)
 }

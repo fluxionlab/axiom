@@ -1,0 +1,75 @@
+=== M-02 Step 2.1 (Cycle 11) Production Code Bad-Truth Sensitivity Self-Check ===
+Timestamp: 2026-12-08T07:33:51.742Z
+
+[BT-C11-1] Transform DataTrack orphan row cleanup disabled in transform.mbt
+  file: src/computations/transform.mbt
+  native exit=2 | js exit=2 | caught=true
+  native output:
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:1010 ("[Q04-C1-T1] Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on SQLite") failed: src/computations/transform_contract_test.mbt:674:3-674:58@fluxionlab/axiom FAILED: `3 != 1`
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:1625 ("[Q04-C1-T1] Transform DataTrack combinational reference sweep (8 seeds x 22 steps) on SQLite") failed: src/computations/agg_differential_oracle_test.mbt:56:5-62:6@fluxionlab/axiom FAILED: seed=1 step=2 sw_card_cnt: actual=Int(2) != expected=Int(0)
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:1632 ("[Q04-C1-T1] Transform DataTrack combinational reference sweep (4 seeds x 18 steps) on PostgreSQL") failed: src/computations/agg_differential_oracle_test.mbt:56:5-62:6@fluxionlab/axiom FAILED: seed=1 step=2 sw_card_cnt: actual=Int(2) != expected=Int(0)
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:1017 ("[Q04-C1-T1] Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on PostgreSQL") failed: src/computations/transform_contract_test.mbt:674:3-674:58@fluxionlab/axiom FAILED: `3 != 1`
+    Total tests: 6, passed: 2, failed: 4.
+  js output:
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:1010 ("[Q04-C1-T1] Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on SQLite") failed: src/computations/transform_contract_test.mbt:674:3-674:58@fluxionlab/axiom FAILED: `3 != 1`
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:1625 ("[Q04-C1-T1] Transform DataTrack combinational reference sweep (8 seeds x 22 steps) on SQLite") failed: src/computations/agg_differential_oracle_test.mbt:56:5-62:6@fluxionlab/axiom FAILED: seed=1 step=2 sw_card_cnt: actual=Int(2) != expected=Int(0)
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:1632 ("[Q04-C1-T1] Transform DataTrack combinational reference sweep (4 seeds x 18 steps) on PostgreSQL") failed: src/computations/agg_differential_oracle_test.mbt:56:5-62:6@fluxionlab/axiom FAILED: seed=1 step=2 sw_card_cnt: actual=Int(2) != expected=Int(0)
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:1017 ("[Q04-C1-T1] Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on PostgreSQL") failed: src/computations/transform_contract_test.mbt:674:3-674:58@fluxionlab/axiom FAILED: `3 != 1`
+    Total tests: 6, passed: 2, failed: 4.
+
+[BT-C11-2] Transform EventTrack overlapping event_deps deduplication disabled (fires once per matching dep)
+  file: src/computations/transform.mbt
+  native exit=2 | js exit=2 | caught=true
+  native output:
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:2253 ("[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on SQLite") failed: src/computations/transform_contract_test.mbt:1923:3-1923:37@fluxionlab/axiom FAILED: `2 != 1`
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:2260 ("[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on PostgreSQL") failed: src/computations/transform_contract_test.mbt:1923:3-1923:37@fluxionlab/axiom FAILED: `2 != 1`
+    Total tests: 6, passed: 4, failed: 2.
+  js output:
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:2253 ("[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on SQLite") failed: src/computations/transform_contract_test.mbt:1923:3-1923:37@fluxionlab/axiom FAILED: `2 != 1`
+    [fluxionlab/axiom] test computations/transform_contract_test.mbt:2260 ("[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on PostgreSQL") failed: src/computations/transform_contract_test.mbt:1923:3-1923:37@fluxionlab/axiom FAILED: `2 != 1`
+    Total tests: 6, passed: 4, failed: 2.
+
+[BT-C11-3] RealTime pre-threshold skip guard broken (always treats non-null next_ms as due)
+  file: src/computations/real_time.mbt
+  native exit=2 | js exit=2 | caught=true
+  native output:
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:580 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:353:3-353:49@fluxionlab/axiom FAILED: `1 != 0`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:587 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:353:3-353:49@fluxionlab/axiom FAILED: `1 != 0`
+    Total tests: 4, passed: 2, failed: 2.
+  js output:
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:580 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:353:3-353:49@fluxionlab/axiom FAILED: `1 != 0`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:587 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:353:3-353:49@fluxionlab/axiom FAILED: `1 != 0`
+    Total tests: 4, passed: 2, failed: 2.
+
+[BT-C11-4] RealDictionary DictionaryDep relevance check broken (drops _RealDictionary_ cascade)
+  file: src/computations/deps_common.mbt
+  native exit=2 | js exit=2 | caught=true
+  native output:
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:580 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:456:3-459:4@fluxionlab/axiom FAILED: `Some(Int(4)) != Some(Int(2004))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1663 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:1148:3-1151:4@fluxionlab/axiom FAILED: `Some(Text("EMPTY")) != Some(Text("SILVER"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:587 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:456:3-459:4@fluxionlab/axiom FAILED: `Some(Int(4)) != Some(Int(2004))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1670 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:1148:3-1151:4@fluxionlab/axiom FAILED: `Some(Text("EMPTY")) != Some(Text("SILVER"))`
+    Total tests: 4, passed: 0, failed: 4.
+  js output:
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:580 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:456:3-459:4@fluxionlab/axiom FAILED: `Some(Int(4)) != Some(Int(2004))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1663 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:1148:3-1151:4@fluxionlab/axiom FAILED: `Some(Text("EMPTY")) != Some(Text("SILVER"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1670 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:1148:3-1151:4@fluxionlab/axiom FAILED: `Some(Text("EMPTY")) != Some(Text("SILVER"))`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:587 ("[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:456:3-459:4@fluxionlab/axiom FAILED: `Some(Int(4)) != Some(Int(2004))`
+    Total tests: 4, passed: 0, failed: 4.
+
+[BT-C11-5] Custom IncrementalPlan::Async pass-through broken (rewritten to Skip)
+  file: src/computations/custom.mbt
+  native exit=2 | js exit=2 | caught=true
+  native output:
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1663 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:1220:3-1220:60@fluxionlab/axiom FAILED: `0 != 1`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1670 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:1220:3-1220:60@fluxionlab/axiom FAILED: `0 != 1`
+    Total tests: 4, passed: 2, failed: 2.
+  js output:
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1663 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on SQLite") failed: src/computations/realtime_dict_custom_contract_test.mbt:1220:3-1220:60@fluxionlab/axiom FAILED: `0 != 1`
+    [fluxionlab/axiom] test computations/realtime_dict_custom_contract_test.mbt:1670 ("[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 11-op strict registry on PostgreSQL") failed: src/computations/realtime_dict_custom_contract_test.mbt:1220:3-1220:60@fluxionlab/axiom FAILED: `0 != 1`
+    Total tests: 4, passed: 2, failed: 2.
+
+=== Post-Restore Verification ===
+transform_contract_test: native exit=0 (Total tests: 6, passed: 6, failed: 0.), js exit=0 (Total tests: 6, passed: 6, failed: 0.)
+realtime_dict_custom_contract_test: native exit=0 (Total tests: 4, passed: 4, failed: 0.), js exit=0 (Total tests: 4, passed: 4, failed: 0.)
+ALL_5_PROBES_CAUGHT=true RESTORED_GREEN=true

@@ -141,18 +141,21 @@ async test "CountHandle direct incremental delta contract and unimplemented Q-04
   let resolved_agg = agg_reg.resolve_schema_handles(agg_schema, strict=true)
   assert_eq(resolved_agg.length(), 3)
 
-  // Unimplemented operator (RealTime, scheduled for M-02) returns typed Unsupported error
+  // Unimplemented operator (ScopedSequence, scheduled for M-02 Step 2.2) returns typed Unsupported error
   let mut saw_unsupported = false
   try {
     let _ = @computations.build_computation_handle(
-      "rt_check",
-      @runtime.ComputationTarget::Global("rt_check"),
-      @core.ComputationSpec::RealTime({
-        data_deps: [],
-        attribute_query: [],
-        callback_name: "check_time",
-        next_recompute_name: None,
-      }),
+      "seq_check",
+      @runtime.ComputationTarget::Property(entity="Item", property="seq"),
+      @core.ComputationSpec::ScopedSequence(
+        @core.ScopedSequenceSpec::new(name="item_seq", scope=[
+          @core.ScopedSequenceScopeItem::ScalarScope(
+            name="tenant",
+            scalar_type=@core.ScalarType::String,
+            path="tenant",
+          ),
+        ]),
+      ),
     )
   } catch {
     @runtime.RuntimeError::Unsupported(_) => saw_unsupported = true
@@ -160,29 +163,29 @@ async test "CountHandle direct incremental delta contract and unimplemented Q-04
   }
   assert_true(saw_unsupported)
 
-  let rt_schema = @core.Schema::new(
-    entities=[
-      @core.Entity::new("Item", properties=[@core.Property::int("score")]),
-    ],
-    dictionaries=[
-      @core.RealDictionary::new(
-        "rt_flag",
-        @core.ScalarType::Boolean,
+  let seq_schema = @core.Schema::new(entities=[
+    @core.Entity::new("Item", properties=[
+      @core.Property::string("tenant"),
+      @core.Property::int(
+        "seq",
         computation=Some(
-          @core.ComputationSpec::RealTime({
-            data_deps: [],
-            attribute_query: [],
-            callback_name: "check_time",
-            next_recompute_name: None,
-          }),
+          @core.ComputationSpec::ScopedSequence(
+            @core.ScopedSequenceSpec::new(name="item_seq", scope=[
+              @core.ScopedSequenceScopeItem::ScalarScope(
+                name="tenant",
+                scalar_type=@core.ScalarType::String,
+                path="tenant",
+              ),
+            ]),
+          ),
         ),
       ),
-    ],
-  )
-  let rt_reg = @computations.builtin_computation_registry(rt_schema)
+    ]),
+  ])
+  let seq_reg = @computations.builtin_computation_registry(seq_schema)
   let mut saw_strict_unsupported = false
   try {
-    let _ = rt_reg.resolve_schema_handles(rt_schema, strict=true)
+    let _ = seq_reg.resolve_schema_handles(seq_schema, strict=true)
   } catch {
     @runtime.RuntimeError::Unsupported(_) => saw_strict_unsupported = true
     _ => ()
