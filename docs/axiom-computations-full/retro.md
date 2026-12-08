@@ -281,3 +281,80 @@
 - **本轮用量**：无。
 - **活动墙钟**：约 3 分钟。
 - **下一步**：提交验收者进行 Cycle 3 独立复验；验收通过后进入 `M-01 Step 1.2`。
+
+---
+
+## [Cycle 3 / M-01 Step 1.1] 主 agent — 派发独立验收者
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：已核对续用工作者完成 `D-C2-01` 修复并推送检查点至 `origin axiom-computations-full`（代码与证据提交 `a45c36d`、提案与运行记录提交 `9827b3d`），`M-01` 保持 `开放`，现派发全新 Cycle 3 独立验收者在干净克隆上复验。
+- **上一轮预期核对**：续用工作者已按步交付并留存先红后绿证据，具体闭合结论与是否推进至 `M-01 Step 1.2` 待独立验收者判定。
+- **本轮预期与预计投入**：独立验收者在干净克隆上复跑 `D-C2-01` 对抗场景、`Q04-C1-A1..A3`、`check_q04_gates.mjs` 与双后端静态/接口门禁；预计验收活动墙钟 `5–7 min`。
+- **偏离说明**：无。
+- **证据位置**：commit `9827b3d`（代码 `a45c36d`）、`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 3 独立验收者返回结论。
+
+
+---
+
+## [Cycle 3 / M-01 Step 1.1] 验收者 — 干净克隆独立复验与对抗性审查
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：**`接受`**（`cycle` 推进至 `3/8`，`progress` 追加实测值 `3`，`D-C2-01` 复验闭合，`M-01 Step 1.1` 验收通过，`M-01` 保持 `开放`，`next-step` 推进至 `M-01 Step 1.2`）。
+- **上一轮预期核对**：
+  - 缺陷闭合预期 1（`D-C2-01` 正向与反向 `JoinTableLink` 指向 `FilteredEntity` 视图且连接表与对端存在同名字段时，`Count`/`Summation`/`WeightedSummation`/`Average` 精准区分关系未加前缀字段与 `target.*`/`source.*` 对端字段、连接表同名字段更新不 `Skip`、且与预填充 `compute_full` 100% 一致，SQLite & 真实 PG × `native` & `js` 全绿且 `ExecutionTrace` 成立）：**命中**（干净克隆 commit `9827b3d` / 代码 `a45c36d` 实测 `native 30/30`、`js 30/30`，`Q04-C1-A1/A2/A3` 均 `nativeOk=6, jsOk=6, fail=0`，先红后绿日志 `evidence/cycle-3/repro_d_c2_01_red_green.log` 核验属实；独立对抗探针 `adv_c3_2`（可空 `target.score` 缺失/Null 不回退至同名 `link.score`）、`adv_c3_3`（对称 `JoinTableLink` 同名字段 + `FilteredEntity` 视图 `record_name` + 自环）、`adv_c3_4`（`JoinTableLink` 指向 `MergedEntity` 同名字段，SQLite & PG）全部通过；证据 `docs/axiom-computations-full/evidence/cycle-3/verifier_cycle3.log`）。
+  - 门禁预期 2（`check_q04_contracts.mjs . --contract 1` 3/3 pass、`unknownCount == 0`、`check_q04_gates.mjs .` 8/8 exit 0、`writeBoundary.violations == []`、`orphanDbsForWorktree == []`、`moon fmt --check`、`moon check --deny-warn` 双后端与 `.mbti` 跨端零分歧）：**命中**（干净克隆实测全部退出码 `0`，清理后 `totalAxiomTestDbs=0`；证据 `docs/axiom-computations-full/evidence/cycle-3/verifier_cycle3.log`）。
+  - 投入核对：工作者预计 `5–8 min`、实测 `3 min`（优于预计）；验收者预计 `5–7 min`、实测约 `7 min`（命中）。
+- **本轮预期与预计投入**（写入 `axiom-computations-full-acceptance.md`「下一步要达成的结果」）：
+  - 推进预期 1：`M-01 Step 1.2` 完成后，`Q04-C1-A1..A4` 在 `check_q04_contracts.mjs . --contract 1` 中 `4/4` 全部 `pass`（`q04ContractCellsPassing: 3 -> 4`，`nativeOk == jsOk >= 1`，`unknownCount == 0`），覆盖 SQLite 与真实 PG、`ExecutionTrace` 短路增量与不可逆 `FullRecompute` 显式断言，且 `M-01` 标为 `待审` 并附 `M-01` 生产代码坏真值自查日志。
+  - 门禁预期 2：全量 `bash scripts/ci.sh`、`check_q04_gates.mjs .`（`8/8` exit 0、`writeBoundary.violations == []`、`orphanDbsForWorktree == []`）与 `moon info --target native/js` 零 `.mbti` 跨端分歧全部退出码 `0`。
+  - 预计投入：工作者 1 步 `15–22 min` + 验收者 1 圈 `8–12 min`。
+- **偏离说明**：无（完整遵循干净克隆复验与无孤儿库清理纪律）。
+- **证据位置**：
+  - 验收记录：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+  - 干净克隆复验与对抗探针日志：`docs/axiom-computations-full/evidence/cycle-3/verifier_cycle3.log`
+  - 状态头更新：`docs/axiom-computations-full/axiom-computations-full.md`（`cycle: 3/8`, `progress: 0, 3, 3, 3`, `next-step: M-01 Step 1.2`）
+- **本轮用量**：无。
+- **活动墙钟**：约 7 分钟。
+- **下一步**：主 agent 按「派发一步」第 5 步起新工作者执行 `M-01 Step 1.2`。
+
+---
+
+## [Cycle 4 / M-01 Step 1.2] 主 agent — 派发工作者
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：Cycle 3 独立验收结论为 **`接受`**（`D-C2-01` 闭合，`M-01 Step 1.1` 通过，`cycle: 3/8`，`progress: 0, 3, 3, 3`，`next-step: M-01 Step 1.2`）；核对状态头与验收记录「下一步要达成的结果」完全一致，现派发新工作者执行 `M-01 Step 1.2`。
+- **上一轮预期核对**：Cycle 3 全部 2 条预期及独立对抗探针（`adv_c3_2`/`adv_c3_3`/`adv_c3_4`）均命中。
+- **本轮预期与预计投入**：按验收记录「下一步要达成的结果」实现 `Every`（`not_empty=false/true`）与 `Any` 严格短路增量及不可逆边界显式 `FullRecompute`/`FullRecomputeFallback`，完成 `Q04-C1-A4` 双库双后端测试与 `M-01` 生产代码坏真值自查，通过全量 `bash scripts/ci.sh` 后标 `M-01` 为 `待审` 并推送检查点至 `origin axiom-computations-full`；预计工作者活动墙钟 `15–22 min`。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待工作者完成 `M-01 Step 1.2`、标 `M-01` 为 `待审`、推送检查点并填写「工作者提案」。
+
+
+---
+
+## [Cycle 4 / M-01 Step 1.2] 工作者 — 实现 Every/Any 严格短路增量与显式 FullRecompute（发现根包旧占位测试冻结边界冲突，提请复评）
+
+- **模型与强度**：Gemini 4 Neon (High)（新工作者）
+- **结论**：完成 `Every`（`not_empty=false/true`）与 `Any` 全部产品代码、工厂注册与 `[Q04-C1-A4]` 双库双后端测试及 `M-01` 坏真值自查（检查点 `0094728`），`Q04-C1-A1..A4` **4/4 全绿**（`native 34/34`、`js 34/34`、`unknownCount = 0`、`check_q04_gates.mjs 8/8` 退出码 `0`）；但运行全仓 `bash scripts/ci.sh` 时发现根包 `src/vertical_spine_e2e_test.mbt:2597-2765`（Q-01 遗留占位测试）显式断言全部 10 个 Q-04 算子返回 `RuntimeError::Unsupported`，与设计 `R-02`（第 21、150 行）假设冲突，并与 `REQ-10` 独占写边界（禁改 `src/*.mbt`）直接互斥。严格不越界修改 `src/vertical_spine_e2e_test.mbt`，保持 `M-01` 为 `开放`（未标 `待审`），提请主 agent / 独立评审裁决。
+- **上一轮预期核对**（自查对照，最终裁定交独立验收者）：
+  - 推进预期 1（`Q04-C1-A1..A4` `4/4 pass`、`q04ContractCellsPassing: 3 -> 4`、SQLite + 真实 PG、`ExecutionTrace` 与坏真值自查、标 `M-01` `待审`）：`Q04-C1-A1..A4` `4/4 pass` 与坏真值自查均命中（`nativeOk == jsOk`: `6, 6, 6, 4`），但因下述 `bash scripts/ci.sh` 根包冲突未标 `待审`。
+  - 门禁预期 2（`check_q04_gates.mjs` 8/8、`moon info --target native/js` 零分歧、`bash scripts/ci.sh` 退出码 0）：结构/格式/接口/`--deny-warn`/`wasm-gc 10/10` 与 `check_q04_gates.mjs` `8/8` 全部命中；全仓 `native` 与 `js` 测试均 `134/135` 通过，唯一失败为根包 `src/vertical_spine_e2e_test.mbt:2597`（第 2728 行）。
+- **向主 agent 提出的问题（降级写入运行记录）**：
+  - 尝试 `send_message` 联系 `e366a573-64f6-40b9-ae42-4dec5474db70` 与 `parent` 均返回 `recipient not found`，按「对话边界」降级写入本记录并结束本步。
+  - **问题**：设计文档第 1 节与 `R-02` 称全仓仅 `src/computations/computations_test.mbt:74` 含 Q-01 `Unsupported` 占位断言，但实测根包 `src/vertical_spine_e2e_test.mbt:2597-2765` 仍断言全部 10 个 Q-04 算子在 `build_computation_handle` 及 `Summation` 在 `Controller::build_source_map(strict=true)` 返回 `RuntimeError::Unsupported`。在 `REQ-10` 禁改 `src/*.mbt` 与 `bash scripts/ci.sh` 退出码 0 直接互斥下，请求裁决（必要时经独立评审）：（选项 A）并行期严格保持独占写边界，`M-01`/`M-02` 门禁将 `src/vertical_spine_e2e_test.mbt:2597` 既有占位失败列为范围外冲突并在 `M-03 Step 3.2` 合入 `main` 时（或主仓前置清理 PR）统一更新；或（选项 B）授权豁免更新单文件 `src/vertical_spine_e2e_test.mbt:2612-2764` 并同步更新 `check_q04_gates.mjs`。
+- **本轮预期与预计投入**：交付验收者/独立评审复核 `Every`/`Any` 实现与上述冻结约束冲突裁决；预计复评/验收墙钟 `8–12 min`。
+- **偏离说明**：无（严格遵守独占写边界与未全绿不标 `待审` 约束）。
+- **证据位置**：
+  - 代码检查点提交：`0094728`
+  - 验收记录工作者提案：`docs/axiom-computations-full/axiom-computations-full-acceptance.md`
+  - 契约与结构门禁：`docs/axiom-computations-full/evidence/cycle-4/contracts_c1.json`、`docs/axiom-computations-full/evidence/cycle-4/gates.json`
+  - 坏真值自查日志：`docs/axiom-computations-full/evidence/cycle-4/bad_truth_m01.log`
+  - 全仓 CI 与 JS 日志：`docs/axiom-computations-full/evidence/cycle-4/ci.log`、`docs/axiom-computations-full/evidence/cycle-4/js_all_test.log`
+- **本轮用量**：无。
+- **活动墙钟**：约 22 分钟。
+- **下一步**：交主 agent 审阅「工作者提案」并按协议提请运行期复评/验收裁决 `src/vertical_spine_e2e_test.mbt:2597` 独占写边界与 `bash scripts/ci.sh` 冲突口径，并独立复验 `M-01 Step 1.2`（`Every`/`Any` + `Q04-C1-A4`）。
