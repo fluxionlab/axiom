@@ -1,0 +1,80 @@
+=== Cycle 14 (M-02 Step 2.2) Production Bad-Truth Sensitivity Qualification ===
+Timestamp: 2026-12-08T11:56:48.739Z
+
+[BT-C14-1] StateMachine: disable persisted current_state lookup (always return None)
+  native: exit=2 | Total tests: 6, passed: 0, failed: 6
+    nat> [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1374 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on SQLite") failed: src/computations/state_machine_contract_test.mbt:539:3-548:4@fluxionlab/axiom FAILED: `Some(Int(2)) != Some(Int(3))`
+    nat> [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2073 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on SQLite") failed: src/computations/state_machine_contract_test.mbt:1883:3-1883:60@fluxionlab/axiom FAILED: `2 != 1`
+    nat> [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2392 ("[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on SQLite") failed: src/computations/state_machine_contract_test.mbt:2386:7-2386:81@fluxionlab/axiom FAILED: `Some(Text("same")) != Some(Text("done"))`
+    nat> [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2399 ("[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on PostgreSQL") failed: src/computations/state_machine_contract_test.mbt:2386:7-2386:81@fluxionlab/axiom FAILED: `Some(Text("same")) != Some(Text("done"))`
+  js:     exit=2 | Total tests: 6, passed: 0, failed: 6
+    js > [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1374 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on SQLite") failed: src/computations/state_machine_contract_test.mbt:539:3-548:4@fluxionlab/axiom FAILED: `Some(Int(2)) != Some(Int(3))`
+    js > [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2073 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on SQLite") failed: src/computations/state_machine_contract_test.mbt:1883:3-1883:60@fluxionlab/axiom FAILED: `2 != 1`
+    js > [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2392 ("[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on SQLite") failed: src/computations/state_machine_contract_test.mbt:2386:7-2386:81@fluxionlab/axiom FAILED: `Some(Text("same")) != Some(Text("done"))`
+    js > [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2080 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on PostgreSQL") failed: src/computations/state_machine_contract_test.mbt:1883:3-1883:60@fluxionlab/axiom FAILED: `2 != 1`
+  verdict: CAUGHT_BOTH_TARGETS
+
+[BT-C14-2] StateMachine: disable ambiguity fail-fast (silently pick first distinct next state)
+  native: exit=2 | Total tests: 6, passed: 2, failed: 4
+    nat> [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1374 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on SQLite") failed: src/computations/state_machine_contract_test.mbt:1048:3-1048:28@fluxionlab/axiom FAILED: `false` is not true
+    nat> [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2073 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on SQLite") failed: src/computations/state_machine_contract_test.mbt:2069:3-2069:27@fluxionlab/axiom FAILED: `false` is not true
+    nat> [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1381 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on PostgreSQL") failed: src/computations/state_machine_contract_test.mbt:1048:3-1048:28@fluxionlab/axiom FAILED: `false` is not true
+    nat> [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2080 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on PostgreSQL") failed: src/computations/state_machine_contract_test.mbt:2069:3-2069:27@fluxionlab/axiom FAILED: `false` is not true
+  js:     exit=2 | Total tests: 6, passed: 2, failed: 4
+    js > [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1374 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on SQLite") failed: src/computations/state_machine_contract_test.mbt:1048:3-1048:28@fluxionlab/axiom FAILED: `false` is not true
+    js > [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2073 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on SQLite") failed: src/computations/state_machine_contract_test.mbt:2069:3-2069:27@fluxionlab/axiom FAILED: `false` is not true
+    js > [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:2080 ("[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on PostgreSQL") failed: src/computations/state_machine_contract_test.mbt:2069:3-2069:27@fluxionlab/axiom FAILED: `false` is not true
+    js > [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1381 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on PostgreSQL") failed: src/computations/state_machine_contract_test.mbt:1048:3-1048:28@fluxionlab/axiom FAILED: `false` is not true
+  verdict: CAUGHT_BOTH_TARGETS
+
+[BT-C14-3] StateMachine: break relation-property host existence check (force entity find_one)
+  native: exit=2 | Total tests: 6, passed: 4, failed: 2
+    nat> [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1374 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on SQLite") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+    nat> [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1381 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+    nat> Total tests: 6, passed: 4, failed: 2.
+  js:     exit=2 | Total tests: 6, passed: 4, failed: 2
+    js > [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1374 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on SQLite") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+    js > [fluxionlab/axiom] test computations/state_machine_contract_test.mbt:1381 ("[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+    js > Total tests: 6, passed: 4, failed: 2.
+  verdict: CAUGHT_BOTH_TARGETS
+
+[BT-C14-4] ScopedSequence: replace atomic increment with naive non-atomic get+set (concurrent collision)
+  native: exit=2 | Total tests: 6, passed: 5, failed: 1
+    nat> [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1914 ("[Q04-C2-Q2] ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:2341:5-2341:67@fluxionlab/axiom FAILED: `[100, 105, 105, 105, 105, 105, 110] != [100, 105, 110, 115, 120, 125, 130]`
+    nat> Total tests: 6, passed: 5, failed: 1.
+  js:     exit=2 | Total tests: 6, passed: 5, failed: 1
+    js > [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1914 ("[Q04-C2-Q2] ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:2050:5-2050:73@fluxionlab/axiom FAILED: `[100, 105, 105, 105, 105, 105, 105, 110] != [100, 105, 110, 115, 120, 125, 130, 135]`
+    js > Total tests: 6, passed: 5, failed: 1.
+  verdict: CAUGHT_BOTH_TARGETS
+
+[BT-C14-5] ScopedSequence: disable Phase B allow_manual_value=false rejection
+  native: exit=2 | Total tests: 6, passed: 4, failed: 2
+    nat> [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1246 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite") failed: src/computations/scoped_sequence_contract_test.mbt:812:3-812:35@fluxionlab/axiom FAILED: `false` is not true
+    nat> [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1253 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:812:3-812:35@fluxionlab/axiom FAILED: `false` is not true
+    nat> Total tests: 6, passed: 4, failed: 2.
+  js:     exit=2 | Total tests: 6, passed: 4, failed: 2
+    js > [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1246 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite") failed: src/computations/scoped_sequence_contract_test.mbt:812:3-812:35@fluxionlab/axiom FAILED: `false` is not true
+    js > [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1253 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:812:3-812:35@fluxionlab/axiom FAILED: `false` is not true
+    js > Total tests: 6, passed: 4, failed: 2.
+  verdict: CAUGHT_BOTH_TARGETS
+
+[BT-C14-6] ScopedSequence: burn sequence counter even when match_exp is false
+  native: exit=2 | Total tests: 6, passed: 2, failed: 4
+    nat> [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1246 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite") failed: src/computations/scoped_sequence_contract_test.mbt:457:3-457:71@fluxionlab/axiom FAILED: `Some(Int(105)) != Some(Int(100))`
+    nat> [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2551 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on SQLite") failed: src/computations/scoped_sequence_contract_test.mbt:2544:20-2544:77@fluxionlab/axiom FAILED: `Some(Int(13)) != Some(Int(10))`
+    nat> [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2558 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:2544:20-2544:77@fluxionlab/axiom FAILED: `Some(Int(13)) != Some(Int(10))`
+    nat> [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1253 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:457:3-457:71@fluxionlab/axiom FAILED: `Some(Int(105)) != Some(Int(100))`
+  js:     exit=2 | Total tests: 6, passed: 2, failed: 4
+    js > [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1246 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite") failed: src/computations/scoped_sequence_contract_test.mbt:457:3-457:71@fluxionlab/axiom FAILED: `Some(Int(105)) != Some(Int(100))`
+    js > [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2551 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on SQLite") failed: src/computations/scoped_sequence_contract_test.mbt:2544:20-2544:77@fluxionlab/axiom FAILED: `Some(Int(13)) != Some(Int(10))`
+    js > [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:2558 ("[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:2544:20-2544:77@fluxionlab/axiom FAILED: `Some(Int(13)) != Some(Int(10))`
+    js > [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1253 ("[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on PostgreSQL") failed: src/computations/scoped_sequence_contract_test.mbt:457:3-457:71@fluxionlab/axiom FAILED: `Some(Int(105)) != Some(Int(100))`
+  verdict: CAUGHT_BOTH_TARGETS
+
+=== Restored Clean Verification ===
+  state_machine_contract_test native: exit=0 | Total tests: 6, passed: 6, failed: 0
+  state_machine_contract_test js:     exit=0 | Total tests: 6, passed: 6, failed: 0
+  scoped_sequence_contract_test native: exit=0 | Total tests: 6, passed: 6, failed: 0
+  scoped_sequence_contract_test js:     exit=0 | Total tests: 6, passed: 6, failed: 0
+
+OVERALL: allCaught=true, restoredOk=true
