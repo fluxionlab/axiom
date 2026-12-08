@@ -268,9 +268,7 @@ fn make_e1_v1b_compat_schema() -> @core.Schema raise @core.SchemaError {
     ],
     identity=Some(@core.EntityIdentity::new("project_slug_id", ["slug"])),
     constraints=[@core.UniqueConstraint::new("project_title_uq", ["title"])],
-    non_null_constraints=[
-      @core.NonNullConstraint::new("summary_nn", "summary"),
-    ],
+    non_null_constraints=[@core.NonNullConstraint::new("summary_nn", "summary")],
   )
   // Task references Project (tests FK topological table creation order)
   let task = @core.Entity::new("Task", properties=[
@@ -365,9 +363,7 @@ fn make_e1_v2_reconcile_schema(
     ],
     identity=Some(@core.EntityIdentity::new("project_slug_id", ["slug"])),
     constraints=[@core.UniqueConstraint::new("project_title_uq", ["title"])],
-    non_null_constraints=[
-      @core.NonNullConstraint::new("summary_nn", "summary"),
-    ],
+    non_null_constraints=[@core.NonNullConstraint::new("summary_nn", "summary")],
   )
   let task = @core.Entity::new("Task", properties=[
     @core.Property::string("title", nullable=false),
@@ -490,7 +486,9 @@ async fn run_e1_suite_on_driver(
   assert_true(cat_1b.tables.contains("Project"))
   assert_true(cat_1b.tables.contains("Task"))
   assert_true(cat_1b.tables.contains(join_table_name))
-  assert_true(cat_1b.tables.get("Account").unwrap().columns.contains("nickname"))
+  assert_true(
+    cat_1b.tables.get("Account").unwrap().columns.contains("nickname"),
+  )
   assert_eq(
     @migration.find_constraint_reconciliation_violations(
       ctrl_v1b.storage,
@@ -524,7 +522,7 @@ async fn run_e1_suite_on_driver(
       @storage.StorageError::NonNullConstraintViolation(
         constraint="summary_nn",
         ..
-      )
+      ),
     ) => proj_nn_rejected = true
     other =>
       fail(
@@ -588,9 +586,7 @@ async fn run_e1_suite_on_driver(
 
   // 3. Test SQLite DialectCapability explicit rejection on existing-table NonNullConstraint add/drop
   if !is_pg {
-    let s_sqlite_add_nn = make_e1_v2_reconcile_schema(
-      add_pg_plan_non_null=true,
-    )
+    let s_sqlite_add_nn = make_e1_v2_reconcile_schema(add_pg_plan_non_null=true)
     let ctrl_add_nn = @runtime.Controller::new(s_sqlite_add_nn, driver, clock~)
     let diff_add_nn = engine.generate_migration_diff(ctrl_add_nn)
     let appr_add_nn = @migration.approve_migration_diff(
@@ -609,7 +605,7 @@ async fn run_e1_suite_on_driver(
       @migration.MigrationError::DialectCapability(
         dialect=@driver.Dialect::Sqlite,
         operation="add-non-null-constraint",
-        ..,
+        ..
       ) => got_cap_add = true
       other =>
         fail(
@@ -642,7 +638,7 @@ async fn run_e1_suite_on_driver(
       @migration.MigrationError::DialectCapability(
         dialect=@driver.Dialect::Sqlite,
         operation="drop-non-null-constraint",
-        ..,
+        ..
       ) => got_cap_drop = true
       other =>
         fail(
@@ -743,7 +739,10 @@ async fn run_e1_suite_on_driver(
     )
   } catch {
     @runtime.RuntimeError::Storage(
-      @storage.StorageError::UniqueConstraintViolation(constraint="email_uq", ..)
+      @storage.StorageError::UniqueConstraintViolation(
+        constraint="email_uq",
+        ..
+      ),
     ) => active_dup_rejected = true
     other =>
       fail(
@@ -781,7 +780,7 @@ async fn run_e1_suite_on_driver(
     )
   } catch {
     @runtime.RuntimeError::Storage(
-      @storage.StorageError::UniqueConstraintViolation(constraint="tag_uq", ..)
+      @storage.StorageError::UniqueConstraintViolation(constraint="tag_uq", ..),
     ) => tag_dup_rejected = true
     other =>
       fail(
@@ -819,7 +818,10 @@ async fn run_e1_suite_on_driver(
       )
     } catch {
       @runtime.RuntimeError::Storage(
-        @storage.StorageError::NonNullConstraintViolation(constraint="plan_nn", ..)
+        @storage.StorageError::NonNullConstraintViolation(
+          constraint="plan_nn",
+          ..
+        ),
       ) => pg_nn_rejected = true
       other =>
         fail(
@@ -885,10 +887,7 @@ async fn run_e1_suite_on_driver(
           "dup_key",
           computation=Some(
             @core.ComputationSpec::Transform({
-              track: @core.TransformTrack::DataTrack(
-                record_name="Entry",
-                attribute_query=[],
-              ),
+              track: @core.TransformTrack::DataTrack(record_name="Entry", attribute_query=[]),
               callback_name: "compute_entry_key",
               async_config: None,
             }),
@@ -910,13 +909,13 @@ async fn run_e1_suite_on_driver(
     ),
   ])
   let relax_cbs = @computations.ComputationCallbacks::new()
-  relax_cbs.register_transform_property("compute_entry_key", fn(_ctx, host_opt) {
+  relax_cbs.register_transform_property("compute_entry_key", fn(
+    _ctx,
+    host_opt,
+  ) {
     match host_opt {
       Some(rec) => {
-        let st = rec
-          .get("status")
-          .bind(@driver.SqlValue::as_text)
-          .unwrap_or("")
+        let st = rec.get("status").bind(@driver.SqlValue::as_text).unwrap_or("")
         if st == "active" {
           Some(@driver.SqlValue::Text("ACT_KEY"))
         } else {
@@ -995,10 +994,7 @@ async fn run_e1_suite_on_driver(
               "dup_key",
               computation=Some(
                 @core.ComputationSpec::Transform({
-                  track: @core.TransformTrack::DataTrack(
-                    record_name="Entry",
-                    attribute_query=[],
-                  ),
+                  track: @core.TransformTrack::DataTrack(record_name="Entry", attribute_query=[]),
                   callback_name: "compute_entry_key",
                   async_config: None,
                 }),
@@ -1027,8 +1023,9 @@ async fn run_e1_suite_on_driver(
         options=@migration.MigrationOptions::new(approved_diff=Some(tight_appr)),
       )
     } catch {
-      @migration.MigrationError::Driver(@driver.DriverError::UniqueViolation(..)) =>
-        tighten_failed = true
+      @migration.MigrationError::Driver(
+        @driver.DriverError::UniqueViolation(..),
+      ) => tighten_failed = true
       other =>
         fail(
           "expected UniqueViolation rollback on tightening constraint, got " +
@@ -1091,17 +1088,24 @@ async fn run_e1_drop_empty_table_with_non_null_on_driver(
     @core.Entity::new(
       "ActiveItem",
       properties=[@core.Property::string("code", nullable=false)],
-      non_null_constraints=[@core.NonNullConstraint::new("active_code_nn", "code")],
+      non_null_constraints=[
+        @core.NonNullConstraint::new("active_code_nn", "code"),
+      ],
     ),
     @core.Entity::new(
       "LegacyCode",
       properties=[@core.Property::string("code", nullable=false)],
       constraints=[@core.UniqueConstraint::new("legacy_code_uq", ["code"])],
-      non_null_constraints=[@core.NonNullConstraint::new("legacy_code_nn", "code")],
+      non_null_constraints=[
+        @core.NonNullConstraint::new("legacy_code_nn", "code"),
+      ],
     ),
   ])
   let ctrl1 = @runtime.Controller::new(v1, driver, clock~)
-  let _ = engine.setup(ctrl1, options=@migration.SetupMigrationOptions::install())
+  let _ = engine.setup(
+    ctrl1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
   let _ = ctrl1.create_fact(
     "ActiveItem",
     Map([("code", @driver.SqlValue::Text("A1"))]),
@@ -1112,7 +1116,9 @@ async fn run_e1_drop_empty_table_with_non_null_on_driver(
     @core.Entity::new(
       "ActiveItem",
       properties=[@core.Property::string("code", nullable=false)],
-      non_null_constraints=[@core.NonNullConstraint::new("active_code_nn", "code")],
+      non_null_constraints=[
+        @core.NonNullConstraint::new("active_code_nn", "code"),
+      ],
     ),
   ])
   let ctrl2 = @runtime.Controller::new(v2, driver, clock~)
@@ -1158,10 +1164,9 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
       ],
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="Source",
-            attribute_query=["tag_code"],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="Source", attribute_query=[
+            "tag_code",
+          ]),
           callback_name: "emit_tags",
           async_config: None,
         }),
@@ -1228,10 +1233,9 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
       ),
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="Source",
-            attribute_query=["tag_code"],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="Source", attribute_query=[
+            "tag_code",
+          ]),
           callback_name: "emit_tags",
           async_config: None,
         }),
@@ -1243,10 +1247,9 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
       identity=Some(@core.EntityIdentity::new("takeover_tag_id", ["code"])),
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="Source",
-            attribute_query=["tag_code"],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="Source", attribute_query=[
+            "tag_code",
+          ]),
           callback_name: "emit_takeover_tags",
           async_config: None,
         }),
@@ -1318,10 +1321,9 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
       identity=Some(@core.EntityIdentity::new("derived_tag_code_id", ["code"])),
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="Source",
-            attribute_query=["tag_code"],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="Source", attribute_query=[
+            "tag_code",
+          ]),
           callback_name: "emit_tags",
           async_config: None,
         }),
@@ -1333,10 +1335,9 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
       identity=Some(@core.EntityIdentity::new("takeover_tag_id", ["code"])),
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="Source",
-            attribute_query=["tag_code"],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="Source", attribute_query=[
+            "tag_code",
+          ]),
           callback_name: "emit_takeover_tags",
           async_config: None,
         }),
@@ -1447,10 +1448,7 @@ async test "[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconcil
             "dup_key",
             computation=Some(
               @core.ComputationSpec::Transform({
-                track: @core.TransformTrack::DataTrack(
-                  record_name="Entry",
-                  attribute_query=[],
-                ),
+                track: @core.TransformTrack::DataTrack(record_name="Entry", attribute_query=[]),
                 callback_name: "compute_entry_key",
                 async_config: None,
               }),
@@ -1472,7 +1470,10 @@ async test "[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconcil
       ),
     ])
     let relax_cbs = @computations.ComputationCallbacks::new()
-    relax_cbs.register_transform_property("compute_entry_key", fn(_ctx, host_opt) {
+    relax_cbs.register_transform_property("compute_entry_key", fn(
+      _ctx,
+      host_opt,
+    ) {
       match host_opt {
         Some(rec) => {
           let st = rec
@@ -1489,7 +1490,10 @@ async test "[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconcil
       }
     })
     let c1 = @runtime.Controller::new(relax_v1, pg_drv, clock~)
-    let _ = engine.setup(c1, options=@migration.SetupMigrationOptions::install())
+    let _ = engine.setup(
+      c1,
+      options=@migration.SetupMigrationOptions::install(),
+    )
     let _ = c1.create_fact(
       "Entry",
       Map([
@@ -1545,10 +1549,7 @@ async test "[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconcil
               "dup_key",
               computation=Some(
                 @core.ComputationSpec::Transform({
-                  track: @core.TransformTrack::DataTrack(
-                    record_name="Entry",
-                    attribute_query=[],
-                  ),
+                  track: @core.TransformTrack::DataTrack(record_name="Entry", attribute_query=[]),
                   callback_name: "compute_entry_key",
                   async_config: None,
                 }),
@@ -1577,8 +1578,9 @@ async test "[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconcil
         options=@migration.MigrationOptions::new(approved_diff=Some(tappr)),
       )
     } catch {
-      @migration.MigrationError::Driver(@driver.DriverError::UniqueViolation(..)) =>
-        pg_tighten_failed = true
+      @migration.MigrationError::Driver(
+        @driver.DriverError::UniqueViolation(..),
+      ) => pg_tighten_failed = true
       other =>
         fail(
           "expected PG UniqueViolation rollback on tightening constraint, got " +
@@ -1639,7 +1641,10 @@ fn make_e2_backfill_filtered_v1_schema() -> @core.Schema raise @core.SchemaError
   let high_order = @core.Entity::filtered(
     "HighOrder",
     base_entity="Order",
-    match_exp=@core.BoolExp::atom("amount", @core.MatchOp::Gte(Json::number(100.0))),
+    match_exp=@core.BoolExp::atom(
+      "amount",
+      @core.MatchOp::Gte(Json::number(100.0)),
+    ),
   )
   let cust_order = @core.Relation::new(
     name=Some("CustomerOrder"),
@@ -1675,7 +1680,9 @@ fn make_e2_backfill_filtered_v1_schema() -> @core.Schema raise @core.SchemaError
     "high_order_count",
     @core.ScalarType::Int,
     computation=Some(
-      @core.ComputationSpec::Count(@core.CountSpec::new(record_name="HighOrder")),
+      @core.ComputationSpec::Count(
+        @core.CountSpec::new(record_name="HighOrder"),
+      ),
     ),
   )
   let d_paid_cnt = @core.RealDictionary::new(
@@ -1844,13 +1851,19 @@ fn make_e2_backfill_filtered_v2_schema() -> @core.Schema raise @core.SchemaError
   let high_order = @core.Entity::filtered(
     "HighOrder",
     base_entity="Order",
-    match_exp=@core.BoolExp::atom("amount", @core.MatchOp::Gte(Json::number(200.0))),
+    match_exp=@core.BoolExp::atom(
+      "amount",
+      @core.MatchOp::Gte(Json::number(200.0)),
+    ),
   )
   // Brand new FilteredEntity
   let vip_order = @core.Entity::filtered(
     "VipOrder",
     base_entity="Order",
-    match_exp=@core.BoolExp::atom("amount", @core.MatchOp::Gte(Json::number(250.0))),
+    match_exp=@core.BoolExp::atom(
+      "amount",
+      @core.MatchOp::Gte(Json::number(250.0)),
+    ),
   )
   let cust_order = @core.Relation::new(
     name=Some("CustomerOrder"),
@@ -1893,7 +1906,9 @@ fn make_e2_backfill_filtered_v2_schema() -> @core.Schema raise @core.SchemaError
     "high_order_count",
     @core.ScalarType::Int,
     computation=Some(
-      @core.ComputationSpec::Count(@core.CountSpec::new(record_name="HighOrder")),
+      @core.ComputationSpec::Count(
+        @core.CountSpec::new(record_name="HighOrder"),
+      ),
     ),
   )
   let d_vip_cnt = @core.RealDictionary::new(
@@ -2035,10 +2050,7 @@ fn make_e2_transform_takeover_v1_schema() -> @core.Schema raise @core.SchemaErro
     ],
     computation=Some(
       @core.ComputationSpec::Transform({
-        track: @core.TransformTrack::DataTrack(
-          record_name="SourceOrder",
-          attribute_query=[],
-        ),
+        track: @core.TransformTrack::DataTrack(record_name="SourceOrder", attribute_query=[]),
         callback_name: "emit_cards",
         async_config: None,
       }),
@@ -2047,7 +2059,10 @@ fn make_e2_transform_takeover_v1_schema() -> @core.Schema raise @core.SchemaErro
   let hot_card = @core.Entity::filtered(
     "HotCard",
     base_entity="DerivedCard",
-    match_exp=@core.BoolExp::atom("score", @core.MatchOp::Gte(Json::number(100.0))),
+    match_exp=@core.BoolExp::atom(
+      "score",
+      @core.MatchOp::Gte(Json::number(100.0)),
+    ),
   )
   let d_hot_cnt = @core.RealDictionary::new(
     "hot_card_count",
@@ -2103,10 +2118,7 @@ fn make_e2_transform_takeover_v2_schema() -> @core.Schema raise @core.SchemaErro
       "badge",
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::DataTrack(
-            record_name="SourceOrder",
-            attribute_query=[],
-          ),
+          track: @core.TransformTrack::DataTrack(record_name="SourceOrder", attribute_query=[]),
           callback_name: "compute_badge",
           async_config: None,
         }),
@@ -2121,10 +2133,7 @@ fn make_e2_transform_takeover_v2_schema() -> @core.Schema raise @core.SchemaErro
     ],
     computation=Some(
       @core.ComputationSpec::Transform({
-        track: @core.TransformTrack::DataTrack(
-          record_name="SourceOrder",
-          attribute_query=[],
-        ),
+        track: @core.TransformTrack::DataTrack(record_name="SourceOrder", attribute_query=[]),
         callback_name: "emit_cards",
         async_config: None,
       }),
@@ -2133,7 +2142,10 @@ fn make_e2_transform_takeover_v2_schema() -> @core.Schema raise @core.SchemaErro
   let hot_card = @core.Entity::filtered(
     "HotCard",
     base_entity="DerivedCard",
-    match_exp=@core.BoolExp::atom("score", @core.MatchOp::Gte(Json::number(100.0))),
+    match_exp=@core.BoolExp::atom(
+      "score",
+      @core.MatchOp::Gte(Json::number(100.0)),
+    ),
   )
   let d_hot_cnt = @core.RealDictionary::new(
     "hot_card_count",
@@ -2162,10 +2174,7 @@ fn make_e2_transform_takeover_v2_schema() -> @core.Schema raise @core.SchemaErro
     properties=[@core.Property::string("title", nullable=false)],
     computation=Some(
       @core.ComputationSpec::Transform({
-        track: @core.TransformTrack::DataTrack(
-          record_name="SourceOrder",
-          attribute_query=[],
-        ),
+        track: @core.TransformTrack::DataTrack(record_name="SourceOrder", attribute_query=[]),
         callback_name: "emit_badges",
         async_config: None,
       }),
@@ -2184,10 +2193,7 @@ fn make_e2_transform_takeover_v2_schema() -> @core.Schema raise @core.SchemaErro
     cardinality=@core.Cardinality::ManyToMany,
     computation=Some(
       @core.ComputationSpec::Transform({
-        track: @core.TransformTrack::DataTrack(
-          record_name="SourceOrder",
-          attribute_query=[],
-        ),
+        track: @core.TransformTrack::DataTrack(record_name="SourceOrder", attribute_query=[]),
         callback_name: "emit_tag_links",
         async_config: None,
       }),
@@ -2370,10 +2376,7 @@ async fn run_e2_backfill_and_filtered_on_driver(
 
   let s_v1 = make_e2_backfill_filtered_v1_schema()
   let engine_v1 = @migration.MigrationEngine::new(
-    function_versions=Map([
-      ("cb_unchanged", "v1"),
-      ("cb_state_only", "v1"),
-    ]),
+    function_versions=Map([("cb_unchanged", "v1"), ("cb_state_only", "v1")]),
   )
   let ctrl_v1 = @runtime.Controller::new(s_v1, driver, clock~)
   @computations.register_builtin_computations_on_controller(
@@ -2482,10 +2485,7 @@ async fn run_e2_backfill_and_filtered_on_driver(
   // Migrate v1 -> v2
   let s_v2 = make_e2_backfill_filtered_v2_schema()
   let engine_v2 = @migration.MigrationEngine::new(
-    function_versions=Map([
-      ("cb_unchanged", "v2"),
-      ("cb_state_only", "v2"),
-    ]),
+    function_versions=Map([("cb_unchanged", "v2"), ("cb_state_only", "v2")]),
   )
   let ctrl_v2 = @runtime.Controller::new(s_v2, driver, clock~)
   @computations.register_builtin_computations_on_controller(
@@ -2669,10 +2669,7 @@ async fn run_e2_transform_and_takeover_on_driver(
   // v1 callbacks: emit 2 cards for s1 (scores 120, 140) and 1 card for s2 (score 150)
   let cbs_v1 = @computations.ComputationCallbacks::new()
   cbs_v1.register_transform_data("emit_cards", fn(_ctx, rec) {
-    let label = rec
-      .get("label")
-      .bind(@driver.SqlValue::as_text)
-      .unwrap_or("")
+    let label = rec.get("label").bind(@driver.SqlValue::as_text).unwrap_or("")
     let score = rec.get("score").bind(@driver.SqlValue::as_int).unwrap_or(0L)
     if label == "s1" {
       [
@@ -2765,10 +2762,7 @@ async fn run_e2_transform_and_takeover_on_driver(
   // v2 callbacks
   let cbs_v2 = @computations.ComputationCallbacks::new()
   cbs_v2.register_transform_data("emit_cards", fn(_ctx, rec) {
-    let label = rec
-      .get("label")
-      .bind(@driver.SqlValue::as_text)
-      .unwrap_or("")
+    let label = rec.get("label").bind(@driver.SqlValue::as_text).unwrap_or("")
     let score = rec.get("score").bind(@driver.SqlValue::as_int).unwrap_or(0L)
     if label == "s2" {
       [
@@ -2807,10 +2801,7 @@ async fn run_e2_transform_and_takeover_on_driver(
     }
   })
   cbs_v2.register_transform_data("emit_badges", fn(_ctx, rec) {
-    let label = rec
-      .get("label")
-      .bind(@driver.SqlValue::as_text)
-      .unwrap_or("")
+    let label = rec.get("label").bind(@driver.SqlValue::as_text).unwrap_or("")
     if label == "s2" {
       [
         @computations.TransformRowOutput::entity(
@@ -2822,13 +2813,15 @@ async fn run_e2_transform_and_takeover_on_driver(
     }
   })
   cbs_v2.register_transform_data("emit_tag_links", fn(_ctx, rec) {
-    let label = rec
-      .get("label")
-      .bind(@driver.SqlValue::as_text)
-      .unwrap_or("")
+    let label = rec.get("label").bind(@driver.SqlValue::as_text).unwrap_or("")
     let sid = rec.id().unwrap_or("")
     if label == "s1" && sid.length() > 0 {
-      [@computations.TransformRowOutput::relation(source_id=sid, target_id=tag1_id)]
+      [
+        @computations.TransformRowOutput::relation(
+          source_id=sid,
+          target_id=tag1_id,
+        ),
+      ]
     } else {
       []
     }
@@ -2903,7 +2896,10 @@ async fn run_e2_transform_and_takeover_on_driver(
   // Verify Relation takeover discarded s2->tag1 and kept only s1->tag1
   let links_after = ctrl_v2.find_relations("FactTagLink")
   assert_eq(links_after.length(), 1)
-  assert_eq(links_after[0].get("source_id"), Some(@driver.SqlValue::Text(s1_id)))
+  assert_eq(
+    links_after[0].get("source_id"),
+    Some(@driver.SqlValue::Text(s1_id)),
+  )
   assert_eq(
     links_after[0].get("target_id"),
     Some(@driver.SqlValue::Text(tag1_id)),
@@ -3039,7 +3035,10 @@ async fn run_e2_scoped_sequence_on_driver(
   let ta_next = ctrl_v2
     .find_one(
       "Ticket",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ta_next_raw.id().unwrap())),
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(ta_next_raw.id().unwrap()),
+      ),
     )
     .unwrap()
   assert_eq(ta_next.get("seq_no"), Some(@driver.SqlValue::Int(26L)))
@@ -3054,7 +3053,10 @@ async fn run_e2_scoped_sequence_on_driver(
   let tb_next = ctrl_v2
     .find_one(
       "Ticket",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tb_next_raw.id().unwrap())),
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(tb_next_raw.id().unwrap()),
+      ),
     )
     .unwrap()
   assert_eq(tb_next.get("seq_no"), Some(@driver.SqlValue::Int(6L)))
@@ -3066,14 +3068,21 @@ async fn run_e2_scoped_sequence_on_driver(
   let inv1 = ctrl_v2
     .find_one(
       "Invoice",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(inv1_raw.id().unwrap())),
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(inv1_raw.id().unwrap()),
+      ),
     )
     .unwrap()
   assert_eq(inv1.get("inv_no"), Some(@driver.SqlValue::Int(100L)))
 
   // 3. Test Max mode preserves already-higher counter vs Replace mode lowers counter back to max row
   let org_a_key = "__axiom_seq__:ticket_seq:[[\"org\",\"string\",\"A\"]]"
-  ctrl_v2.storage.set_global_value(driver, org_a_key, @driver.SqlValue::Int(50L))
+  ctrl_v2.storage.set_global_value(
+    driver,
+    org_a_key,
+    @driver.SqlValue::Int(50L),
+  )
 
   // v2 -> v3 (step=2) with Max mode: counter 50 > max row 26 => keeps 50 => next alloc = 52!
   let s_v3 = make_e2_seq_v2_schema(step=2L, include_invoice_seq=true)
@@ -3179,9 +3188,7 @@ async fn run_e2_async_invalidation_on_driver(
         "Doc.summary",
         @runtime.ComputationTarget::Property(entity="Doc", property="summary"),
         data_dep_sources=["Doc", "Doc.body"],
-        config=@core.AsyncConfig::new(
-          task_record_name="_AsyncTask_Doc_summary",
-        ),
+        config=@core.AsyncConfig::new(task_record_name="_AsyncTask_Doc_summary"),
         compute=async fn(ctx, host_id) {
           let hid = host_id.unwrap_or("")
           let rec = ctx.find_one(
@@ -3264,10 +3271,7 @@ async fn run_e2_async_invalidation_on_driver(
   let diff_v2 = engine.generate_migration_diff(ctrl_v2)
   let appr_v2 = @migration.approve_migration_diff(
     diff_v2,
-    exec_test_build_decisions(
-      diff_v2,
-      async_handler_ref="migrate_doc_summary",
-    ),
+    exec_test_build_decisions(diff_v2, async_handler_ref="migrate_doc_summary"),
   )
   let async_handlers : Map[
     String,
@@ -3277,8 +3281,7 @@ async fn run_e2_async_invalidation_on_driver(
       "migrate_doc_summary",
       fn(hctx) {
         let body = match hctx.record {
-          Some(r) =>
-            r.get("body").bind(@driver.SqlValue::as_text).unwrap_or("")
+          Some(r) => r.get("body").bind(@driver.SqlValue::as_text).unwrap_or("")
           None => ""
         }
         Some(@driver.SqlValue::Text("migrated_v2_" + body))
@@ -3302,22 +3305,22 @@ async fn run_e2_async_invalidation_on_driver(
   // Verify migrated outputs
   assert_eq(
     ctrl_v2
-      .find_one(
-        "Doc",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(doc1_id)),
-      )
-      .unwrap()
-      .get("summary"),
+    .find_one(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(doc1_id)),
+    )
+    .unwrap()
+    .get("summary"),
     Some(@driver.SqlValue::Text("migrated_v2_hello")),
   )
   assert_eq(
     ctrl_v2
-      .find_one(
-        "Doc",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(doc2_id)),
-      )
-      .unwrap()
-      .get("summary"),
+    .find_one(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(doc2_id)),
+    )
+    .unwrap()
+    .get("summary"),
     Some(@driver.SqlValue::Text("migrated_v2_world")),
   )
 
@@ -3345,22 +3348,22 @@ async fn run_e2_async_invalidation_on_driver(
   )
   assert_eq(
     ctrl_v2
-      .find_one(
-        "Doc",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(doc1_id)),
-      )
-      .unwrap()
-      .get("summary"),
+    .find_one(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(doc1_id)),
+    )
+    .unwrap()
+    .get("summary"),
     Some(@driver.SqlValue::Text("migrated_v2_hello")),
   )
   assert_eq(
     ctrl_v2
-      .find_one(
-        "Doc",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(doc2_id)),
-      )
-      .unwrap()
-      .get("summary"),
+    .find_one(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(doc2_id)),
+    )
+    .unwrap()
+    .get("summary"),
     Some(@driver.SqlValue::Text("migrated_v2_world")),
   )
 }
@@ -3375,7 +3378,9 @@ async fn run_e2_like_wildcard_cache_isolation_on_driver(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=1700000500000L)
-  let make_schema = fn(min_v1 : Double) -> @core.Schema raise @core.SchemaError {
+  let make_schema = fn(
+    min_v1 : Double,
+  ) -> @core.Schema raise @core.SchemaError {
     let bucket = @core.Entity::new("Bucket", properties=[
       @core.Property::string("name", nullable=false),
       @core.Property::float(
@@ -3386,7 +3391,10 @@ async fn run_e2_like_wildcard_cache_isolation_on_driver(
             property_name: Some("samples"),
             value_field: "val",
             match_exp: Some(
-              @core.BoolExp::atom("val", @core.MatchOp::Gte(Json::number(min_v1))),
+              @core.BoolExp::atom(
+                "val",
+                @core.MatchOp::Gte(Json::number(min_v1)),
+              ),
             ),
             attribute_query: [],
             callback_name: None,
@@ -3424,7 +3432,10 @@ async fn run_e2_like_wildcard_cache_isolation_on_driver(
   let engine = @migration.MigrationEngine::new()
   let ctrl1 = @runtime.Controller::new(make_schema(0.0), driver, clock~)
   @computations.register_builtin_computations_on_controller(ctrl1)
-  let _ = engine.setup(ctrl1, options=@migration.SetupMigrationOptions::install())
+  let _ = engine.setup(
+    ctrl1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
 
   let b = ctrl1.create_fact(
     "Bucket",
@@ -3465,7 +3476,10 @@ async fn run_e2_like_wildcard_cache_isolation_on_driver(
   // Unrelated computation Bucket.avgX1's persisted incremental cache MUST still exist!
   assert_true(ctrl2.get_global_value(unrelated_cache_key) is Some(_))
   let b_after = ctrl2
-    .find_one("Bucket", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid)))
+    .find_one(
+      "Bucket",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid)),
+    )
     .unwrap()
   assert_eq(b_after.get("avg_1"), Some(@driver.SqlValue::Float(30.0)))
   assert_eq(b_after.get("avgX1"), Some(@driver.SqlValue::Float(20.0)))
@@ -3479,7 +3493,10 @@ async fn run_e2_like_wildcard_cache_isolation_on_driver(
     ]),
   )
   let b_inc = ctrl2
-    .find_one("Bucket", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid)))
+    .find_one(
+      "Bucket",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid)),
+    )
     .unwrap()
   assert_eq(b_inc.get("avg_1"), Some(@driver.SqlValue::Float(40.0)))
   assert_eq(b_inc.get("avgX1"), Some(@driver.SqlValue::Float(30.0)))
@@ -3546,7 +3563,10 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
     ]),
   ])
   let ctrl1 = @runtime.Controller::new(s_v1, driver, clock~)
-  let _ = engine.setup(ctrl1, options=@migration.SetupMigrationOptions::install())
+  let _ = engine.setup(
+    ctrl1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
   let n1 = ctrl1.create_fact(
     "Note",
     Map([("body", @driver.SqlValue::Text("first"))]),
@@ -3619,9 +3639,12 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
   // Verify migrated existing row
   assert_eq(
     ctrl2
-      .find_one("Note", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n1_id)))
-      .unwrap()
-      .get("ai_tag"),
+    .find_one(
+      "Note",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n1_id)),
+    )
+    .unwrap()
+    .get("ai_tag"),
     Some(@driver.SqlValue::Text("mig_first")),
   )
   // Post-migration write MUST succeed immediately against the newly created _AsyncTask_Note_ai_tag_v2 table!
@@ -3710,10 +3733,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
         "ai_tag",
         computation=Some(
           @core.ComputationSpec::Transform({
-            track: @core.TransformTrack::DataTrack(
-              record_name="Note",
-              attribute_query=[],
-            ),
+            track: @core.TransformTrack::DataTrack(record_name="Note", attribute_query=[]),
             callback_name: "sync_ai_tag",
             async_config: None,
           }),
@@ -3759,16 +3779,22 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
   )
   assert_eq(
     ctrl4
-      .find_one("Note", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n2_id)))
-      .unwrap()
-      .get("ai_tag"),
+    .find_one(
+      "Note",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n2_id)),
+    )
+    .unwrap()
+    .get("ai_tag"),
     Some(@driver.SqlValue::Text("sync_second")),
   )
   assert_eq(
     ctrl4
-      .find_one("Note", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n3_id)))
-      .unwrap()
-      .get("ai_tag"),
+    .find_one(
+      "Note",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n3_id)),
+    )
+    .unwrap()
+    .get("ai_tag"),
     Some(@driver.SqlValue::Text("sync_third")),
   )
 

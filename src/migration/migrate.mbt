@@ -8,11 +8,7 @@ pub(all) struct MigrationOptions {
 
 ///|
 pub fn MigrationOptions::default() -> MigrationOptions {
-  {
-    approved_diff: None,
-    handlers: MigrationHandlers::empty(),
-    dry_run: false,
-  }
+  { approved_diff: None, handlers: MigrationHandlers::empty(), dry_run: false, }
 }
 
 ///|
@@ -122,7 +118,11 @@ pub async fn MigrationEngine::migrate(
     validated.final_compatibility,
   )
 
-  let (dropped_empty_tables, invalidated_async_task_count, seeded_sequence_scopes) = @driver.with_transaction(
+  let (
+    dropped_empty_tables,
+    invalidated_async_task_count,
+    seeded_sequence_scopes,
+  ) = @driver.with_transaction(
     driver,
     isolation=@driver.IsolationLevel::Serializable,
     async fn(tx) {

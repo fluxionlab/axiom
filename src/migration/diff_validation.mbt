@@ -1083,7 +1083,8 @@ pub fn validate_approved_diff_pure(
       MigrationDecision::DestructiveScope(data_context~, record_name~, ids~, ..) =>
         match req_map.get(k) {
           Some(MigrationDecisionRequirement::DestructiveScope(ids=req_ids, ..)) =>
-            if destructive_scope_exact || takeover_contexts.contains(data_context) {
+            if destructive_scope_exact ||
+              takeover_contexts.contains(data_context) {
               let (unexpected, missing) = diff_id_sets(ids, req_ids)
               if unexpected.length() > 0 || missing.length() > 0 {
                 raise MigrationError::DestructiveComputedOutput(

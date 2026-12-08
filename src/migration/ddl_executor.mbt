@@ -341,8 +341,16 @@ fn compile_migration_join_table_sql(
         },
         table_name + "_tgt_idx",
       )
-      let src_kind = if src_unique { "CREATE UNIQUE INDEX" } else { "CREATE INDEX" }
-      let tgt_kind = if tgt_unique { "CREATE UNIQUE INDEX" } else { "CREATE INDEX" }
+      let src_kind = if src_unique {
+        "CREATE UNIQUE INDEX"
+      } else {
+        "CREATE INDEX"
+      }
+      let tgt_kind = if tgt_unique {
+        "CREATE UNIQUE INDEX"
+      } else {
+        "CREATE INDEX"
+      }
       let ddls : Array[String] = [
         create_sql,
         src_kind +
@@ -861,12 +869,13 @@ async fn apply_pre_recompute_ddl_with_exec(
   // 5. Ensure all declared async computation task tables & indexes exist idempotently
   for pair in collect_schema_async_task_targets(storage.schema) {
     let (target, task_table_name) = pair
-    for ddl in compile_migration_async_task_table_ddl(
-      storage.schema_dialect,
-      storage.dialect,
-      target,
-      task_table_name,
-    ) {
+    for
+      ddl in compile_migration_async_task_table_ddl(
+        storage.schema_dialect,
+        storage.dialect,
+        target,
+        task_table_name,
+      ) {
       execute_ddl_stmt(exec, ddl)
     }
   }
@@ -1046,7 +1055,7 @@ pub async fn assert_and_drop_empty_fact_tables_in_tx(
         record_name~,
         table_name~,
         expected_count~,
-        ..,
+        ..
       ) => {
         if expected_count != 0 {
           raise MigrationError::InvalidApprovedDiff(
