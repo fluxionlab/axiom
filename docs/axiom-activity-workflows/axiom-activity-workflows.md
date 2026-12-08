@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 3/6
+cycle: 4/6
 current-milestone: M-03
 milestones: 2/3
 risks: 4/5
-progress: q05-contract-cells-passing(up): 0, 4, 8, 11
+progress: q05-contract-cells-passing(up): 0, 4, 8, 11, 14
 reentries: 0
-next-step: M-03 Step 3.1: 实现 activity_generative_fuzz（40 种子 SQLite + 真实 PG + >=150 种子扩展 + 4 类坏真值敏感性自检），达成 [Q05-C3-Z1]..[Q05-C3-Z3]（14/15 合同单元）与全量 ci.sh 全绿
+next-step: M-03 Step 3.2: 合并最新 origin/main（禁止 rebase）、复跑全量 ci.sh 与 --fuzz-seeds 150、经 gh pr create/merge 合入 main 并标 M-03 为待审，交终态验收者在 origin/main 干净克隆核验 15/15 与退休 R-05
 ```
 
 # Activity 多步交互工作流、Gateway 编排与工作流生成式模糊测试（Q-05）— 设计文档
@@ -135,7 +135,7 @@ next-step: M-03 Step 3.1: 实现 activity_generative_fuzz（40 种子 SQLite + �
 |---|---|---|---|---|---|---|---|
 | **M-01** | `已完成` | `REQ-01`, `REQ-04`, `REQ-06`(单步 CAS), `REQ-09` | 无（`R-01` 已退休） | `R-03` | `0 -> 4`（`Q05-C1-Z1`, `Q05-C2-Z1`, `Q05-C2-Z4`, `Q05-C3-Z4`） | **1–2 圈**（端到端竖切片：Arena 声明+基础线性/`Any` 编译 → `ActivityManager` → `Controller::dispatch` → SQLite & 真实 PG 持久化/CAS/幂等重放 + `G1..G7` 门禁） | 零双向引用环、零全局可变注册表、零 `computations` 依赖经 `G2` 与对抗审查确认；`src/activity/pkg.generated.mbti` 公共 API 清晰且双目标一致 |
 | **M-02** | `已完成` | `REQ-02`, `REQ-03`, `REQ-05`, `REQ-06`(并发), `REQ-07`, `REQ-09` | `M-01` | `R-02`, `R-04` | `4 -> 11`（`Q05-C1-Z2..Z5`, `Q05-C2-Z2`, `Q05-C2-Z3`, `Q05-C2-Z5`） | **2 圈**（2 步：Step 2.1 全量编译校验+Group/Gateway 编排；Step 2.2 准入拒绝全矩阵+三大经典业务流+真实 PG 双连接并发 CAS & `SERIALIZABLE`） | 真实 PG 双连接并发抢占在 `native` 与 `js` 均发生真实竞争且严格仅 1 赢家、零脏写、零孤儿库；三大业务流使用 `@runtime.ComputationHandle` 零耦合 `computations` |
-| **M-03** | `开放` | `REQ-08`, `REQ-09`, `REQ-10` | `M-02` | `R-05` | `11 -> 15`（`Q05-C3-Z1..Z3`, `Q05-C3-Z5`） | **2–3 圈**（2 步：Step 3.1 `activity_generative_fuzz`+150 种子+坏真值自检；Step 3.2 合并 `origin/main` + PR 合入 `main`） | 生产代码独立坏真值注入被预言机立即捕获；`origin/main` 干净克隆上 `bash scripts/ci.sh` 与 `15/15` 全绿且 `psql` 零孤儿库 |
+| **M-03** | `待审` | `REQ-08`, `REQ-09`, `REQ-10` | `M-02` | `R-05` | `11 -> 15`（`Q05-C3-Z1..Z3`, `Q05-C3-Z5`） | **2–3 圈**（2 步：Step 3.1 `activity_generative_fuzz`+150 种子+坏真值自检；Step 3.2 合并 `origin/main` + PR 合入 `main`） | 生产代码独立坏真值注入被预言机立即捕获；`origin/main` 干净克隆上 `bash scripts/ci.sh` 与 `15/15` 全绿且 `psql` 零孤儿库 |
 
 ### 里程碑验收命令与初始步划分
 

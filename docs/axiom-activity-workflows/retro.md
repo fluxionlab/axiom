@@ -371,3 +371,59 @@
 - **本轮用量**：无（执行环境未报告 token/费用明细）。
 - **活动墙钟**：约 14 分钟。
 - **下一步**：交回主 agent 核对检查点提交与「工作者提案」并派发 Cycle 4 独立验收者。
+
+---
+
+## [Cycle 4 / M-03 Step 3.1 验收派发] 主 agent → 独立验收者
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：已核对工作者检查点提交（`4fd76f0`、`b6c6caf`，已推送 `origin axiom-activity-workflows`）、`evidence/cycle-4/` 证据与「工作者提案」齐备；已派发 Cycle 4 独立验收者复验 `M-03 Step 3.1`。
+- **上一轮预期核对**：无（由独立验收者独立核对 Cycle 4 预期）。
+- **本轮预期与预计投入**：等待独立验收者在干净克隆上复验 `activity_generative_fuzz`（40 种子 + 150 种子 + 预言机独立性审查 + 门禁）并写入验收结论与下一步；预计验收耗时 `6–9 分钟`。
+- **偏离说明**：无。
+- **证据位置**：commit `b6c6caf`、`docs/axiom-activity-workflows/axiom-activity-workflows-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 4 独立验收者返回结论。
+
+
+---
+
+## [Cycle 4 / M-03 Step 3.1 验收] 独立验收者 — 生成式模糊测试与独立预言机干净克隆复验通过
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：**`接受`** — 进度量 `q05-contract-cells-passing(up)` 追加实测值 `14`（`0, 4, 8, 11, 14`），`cycle: 3/6 -> 4/6`，`M-03` 与 `R-05` 保持 `开放`（`milestones: 2/3`、`risks: 4/5`、`current-milestone: M-03`），`next-step` 推进至 `M-03 Step 3.2`。
+- **上一轮预期核对**（核对 `axiom-activity-workflows-acceptance.md` 中 Cycle 3 写下的 Cycle 4 预期）：
+  - 预期 1（契约 3 测试单元全绿与进度推进：`--contract all` 默认 40 种子与 `--fuzz-seeds 150` 均测得 `passedCount == 14`、`failedCount == 0`、`unknownCount == 1`、`runHealth.healthy == true`，进度量 `11 -> 14`）：**命中** — 在 commit `b6c6caf`（含代码检查点 `4fd76f0`）隔离干净克隆 `/tmp/axiom-q05-verify-c4` 上独立复跑实测：40 种子 `passedCount = 14`、`failedCount = 0`、`unknownCount = 1`（仅 `Q05-C3-Z5`）、`runHealth.healthy = true`、`unknownTaggedTests = []`、`native 25/25 (9582 ms cold)` / `js 25/25 (3058 ms)`；150 种子 `passedCount = 14`、`failedCount = 0`、`unknownCount = 1`、`runHealth.healthy = true`、`fuzzSeeds = "150"`、`native 25/25 (4675 ms warm)` / `js 25/25 (4880 ms)`。
+  - 预期 2（独立预言机坏真值敏感性与耗时可控：独立预言机未复用生产状态推进逻辑，4 类坏真值自检与生产代码坏真值注入均能立即检出差异，常驻 40 种子单目标 `< 15s`，真实 PG 零孤儿库残留）：**命中** — 逐行对抗审查 `src/activity/activity_generative_fuzz_test.mbt`（2369 行）确认预言机零复用生产状态推进/序列化、内置 5 类坏真值敏感性自检全通；独立验收者在临时干净克隆中向 `src/activity/state.mbt` 注入全新生产缺陷（`GroupKind::Race` 改为 `all_seqs_completed`），`[Q05-C3-Z1]` 与 `[Q05-C3-Z2]` 在 `native`/`js` 双目标均立即失败（退出码 `2`）并精确打印 `[activity-fuzz seed=1 step=13]` 与拓扑描述，失败后 PG 隔离库仍自动清理归零；40 种子单目标冷启耗时 `9.58s` / `3.06s` 远低于 `< 15s`。
+  - 预期 3（门禁与已有里程碑零退化：`check_q05_gates.mjs .` `G1..G7` 7/7 与全量 `bash scripts/ci.sh` 退出码 `0`，零 FFI 泄漏、零 `.mbti` 漂移、零越界、零警告）：**命中** — 干净克隆独立复跑 `check_q05_gates.mjs .` 退出码 `0`（`7/7 passed`，`G1` 越界 `[]`、`G2` 14 文件 0 违规、`G4` native/js `.mbti` 零漂移、`G5` 零警告、`G7` 孤儿库 `0`）、双判定器 `--self-test-negative` 退出码 `0`（8/8 + 8/8）、全量 `bash scripts/ci.sh` 退出码 `0`（`wasm-gc 10/10`、`native 138/138`、`js 138/138`），清理临时克隆后 `psql` 确认 `axiom_test_*` 孤儿库为 `0`。
+  - 预计投入核对：工作者预计 `18–25 分钟`，实际 `~14 分钟`（命中且全部 3 条主要预期命中）；验收者预计 `6–9 分钟`，实际约 `4 分钟`（命中）。
+  - 偏离核对：工作者无偏离；Cycle 1–3 沿用连续进度量序列之偏离目的仍成立。
+- **本轮预期与预计投入（Cycle 5 / `M-03 Step 3.2` 终态核验）**：
+  - 预期 1（`origin/main` 干净克隆全量 15/15 契约通过）：Cycle 5 独立验收者在 `origin/main` 干净克隆上运行 `check_q05_contracts.mjs . --contract all` 与 `--contract all --fuzz-seeds 150` 均以退出码 `0` 通过（`passedCount == 15`、`failedCount == 0`、`unknownCount == 0`、`runHealth.healthy == true`，进度量 `14 -> 15`）。
+  - 预期 2（`origin/main` 干净克隆全量门禁与 CI 全绿）：`check_q05_gates.mjs .`（`G1..G7` 7/7）、双判定器 `--self-test-negative`（8/8 + 8/8）与全量 `bash scripts/ci.sh` 退出码 `0`，清理后 PG `axiom_test_*` 孤儿库为 `0`。
+  - 预期 3（全部里程碑完成与风险退休）：`R-05` 退休（`risks: 5/5`）、`M-03` 标为 `已完成`（`milestones: 3/3`），核心目标 1–3 与 `REQ-01..REQ-10` 全部核验通过，状态头置为 `status: 已完成`。
+  - 预计投入：工作者 `M-03 Step 3.2` 约 `8–12 分钟`，验收者 `Cycle 5` 约 `6–9 分钟`。
+- **偏离说明**：无。
+- **证据位置**：
+  - 复验提交：`b6c6caf8edce624aed45298421c8cb3d3bdd2d11`（含代码检查点 `4fd76f08df2d7707f01fd2d3be111a0446a5411f`）隔离干净克隆 `/tmp/axiom-q05-verify-c4` 及独立生产代码坏真值注入克隆 `/tmp/axiom-q05-verify-c4-mut`（均已删除，PG `axiom_test_*` 孤儿库实测为 `0`）
+  - 更新后的设计状态头：`docs/axiom-activity-workflows/axiom-activity-workflows.md`（`cycle: 4/6`、`progress: 0, 4, 8, 11, 14`、`next-step: M-03 Step 3.2`）
+  - 更新后的验收记录与 Cycle 5 预期：`docs/axiom-activity-workflows/axiom-activity-workflows-acceptance.md`
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 4 分钟。
+- **下一步**：交回主 agent 按 `next-step` 派发新工作者执行 `M-03 Step 3.2`（合并最新 `origin/main`、复跑全量 CI 与 150 种子、经 PR 合入 `main` 并标 `M-03` 为 `待审`）。
+
+---
+
+## [Cycle 5 / M-03 Step 3.2 派发] 主 agent → 工作者
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：Cycle 4 独立验收者结论为 **`接受`**（`Q05-C3-Z1..Z4` 全绿、`14/15` 合同单元通过、独立生产代码 `Race` 坏真值注入立即捕获、`progress: 0, 4, 8, 11, 14`、`cycle: 4/6`）；已核对状态头与验收记录「下一步要达成的结果」一致，已派发新工作者执行 `M-03 Step 3.2`（合并最新 `origin/main`、全量 CI 与 150 种子验证、`gh pr create --fill` & `gh pr merge --merge` 合入 `main` 并标 `M-03` 为 `待审`）。
+- **上一轮预期核对**：
+  - 预期（等待 Cycle 4 独立验收者在干净克隆上复验 `M-03 Step 3.1` 并写入结论）：**命中**（验收实际墙钟约 5 分钟，低于预计 6–9 分钟且 Cycle 4 三条预期全命中）。
+- **本轮预期与预计投入**：等待工作者完成 `M-03 Step 3.2`、合入 PR 至 `main`、标 `M-03` 为 `待审` 并填写「工作者提案」；预计工作者耗时 `8–12 分钟`。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-activity-workflows/axiom-activity-workflows.md`、`docs/axiom-activity-workflows/axiom-activity-workflows-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待工作者完成 `M-03 Step 3.2` 后核对 PR 合入与「工作者提案」并派发 Cycle 5 独立验收者（终态核验）。
