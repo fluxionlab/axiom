@@ -1,0 +1,48 @@
+=== Cycle 13 Static / Format / MBTI / Root E2E Verification (2026-12-08T09:07:09Z) ===
+MOON_INFO_FMT_EXIT=0
+MOON_FMT_CHECK_EXIT=0
+MBTI_CROSS_DIFF_EXIT=0
+--- MBTI files changed vs origin/main ---
+src/computations/pkg.generated.mbti
+--- same_physical_entity single-authority check ---
+SINGLE_AUTHORITY_GREP_MATCHES=0
+--- moon check --deny-warn (native) ---
+CHECK_NATIVE_EXIT=0
+--- moon check --deny-warn (js) ---
+CHECK_JS_EXIT=0
+--- root e2e tests (native) ---
+[fluxionlab/axiom] test vertical_spine_e2e_test.mbt:1185 ("e2e vertical spine: multi-step editorial workflow (Interaction -> Event -> StateMachine + Count) with incremental trace and compute_full equivalence") ok
+[fluxionlab/axiom] test vertical_spine_e2e_test.mbt:1725 ("e2e vertical spine: three-way single-transaction atomic rollback (condition, action, computation) and post-rollback Count zero-drift (R-05)") ok
+[fluxionlab/axiom] test vertical_spine_e2e_test.mbt:2080 ("e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs") ok
+[fluxionlab/axiom] test vertical_spine_e2e_test.mbt:2454 ("e2e vertical spine: StateMachine illegal transition rejection, non-matching trigger isolation, and duplicate trigger idempotency") ok
+[fluxionlab/axiom] test vertical_spine_e2e_test.mbt:2695 ("e2e vertical spine: REQ-07 scope boundary typed errors for reserved unimplemented capabilities") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:480 ("[Q03-C2-M1] Controller DerivedFieldGuard and Count convergence over MergedEntity on SQLite") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:888 ("[Q03-C2-D1] Downstream Q-04/Q-05/Q-06 frozen interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:1167 ("[Q03-C2-M2] Controller MergedRelation concrete-input Scheduler property, FilteredRelation cascade, and common_properties DerivedFieldGuard on SQLite") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:1816 ("[Q03-C2-M1] DEF-C5-01/03/05 regressions (MergedRelation.common_properties derived, InlineFkHost Count on merged input & FilteredEntity, zero synthetic base leak) on SQLite") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:2211 ("[Q03-C2-F3] DEF-C6-01 regression: FilteredEntity & FilteredRelation leave/mutate-outside/re-enter convergence and EventBased preservation on SQLite") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:487 ("[Q03-C2-M1] Controller DerivedFieldGuard and Count convergence over MergedEntity on PostgreSQL") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:895 ("[Q03-C2-D1] Downstream Q-04/Q-05/Q-06 frozen interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on PostgreSQL") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:1174 ("[Q03-C2-M2] Controller MergedRelation concrete-input Scheduler property, FilteredRelation cascade, and common_properties DerivedFieldGuard on PostgreSQL") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:2218 ("[Q03-C2-F3] DEF-C6-01 regression: FilteredEntity & FilteredRelation leave/mutate-outside/re-enter convergence and EventBased preservation on PostgreSQL") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:1823 ("[Q03-C2-M1] DEF-C5-01/03/05 regressions (MergedRelation.common_properties derived, InlineFkHost Count on merged input & FilteredEntity, zero synthetic base leak) on PostgreSQL") ok
+Total tests: 15, passed: 15, failed: 0.
+ROOT_E2E_NATIVE_EXIT=0
+--- root e2e tests (js) ---
+[fluxionlab/axiom] test vertical_spine_e2e_test.mbt:1185 ("e2e vertical spine: multi-step editorial workflow (Interaction -> Event -> StateMachine + Count) with incremental trace and compute_full equivalence") ok
+[fluxionlab/axiom] test vertical_spine_e2e_test.mbt:1725 ("e2e vertical spine: three-way single-transaction atomic rollback (condition, action, computation) and post-rollback Count zero-drift (R-05)") ok
+[fluxionlab/axiom] test vertical_spine_e2e_test.mbt:2080 ("e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs") ok
+[fluxionlab/axiom] test vertical_spine_e2e_test.mbt:2454 ("e2e vertical spine: StateMachine illegal transition rejection, non-matching trigger isolation, and duplicate trigger idempotency") ok
+[fluxionlab/axiom] test vertical_spine_e2e_test.mbt:2695 ("e2e vertical spine: REQ-07 scope boundary typed errors for reserved unimplemented capabilities") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:480 ("[Q03-C2-M1] Controller DerivedFieldGuard and Count convergence over MergedEntity on SQLite") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:888 ("[Q03-C2-D1] Downstream Q-04/Q-05/Q-06 frozen interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:1167 ("[Q03-C2-M2] Controller MergedRelation concrete-input Scheduler property, FilteredRelation cascade, and common_properties DerivedFieldGuard on SQLite") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:1816 ("[Q03-C2-M1] DEF-C5-01/03/05 regressions (MergedRelation.common_properties derived, InlineFkHost Count on merged input & FilteredEntity, zero synthetic base leak) on SQLite") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:2211 ("[Q03-C2-F3] DEF-C6-01 regression: FilteredEntity & FilteredRelation leave/mutate-outside/re-enter convergence and EventBased preservation on SQLite") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:487 ("[Q03-C2-M1] Controller DerivedFieldGuard and Count convergence over MergedEntity on PostgreSQL") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:895 ("[Q03-C2-D1] Downstream Q-04/Q-05/Q-06 frozen interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on PostgreSQL") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:1174 ("[Q03-C2-M2] Controller MergedRelation concrete-input Scheduler property, FilteredRelation cascade, and common_properties DerivedFieldGuard on PostgreSQL") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:2218 ("[Q03-C2-F3] DEF-C6-01 regression: FilteredEntity & FilteredRelation leave/mutate-outside/re-enter convergence and EventBased preservation on PostgreSQL") ok
+[fluxionlab/axiom] test merged_and_downstream_freeze_test.mbt:1823 ("[Q03-C2-M1] DEF-C5-01/03/05 regressions (MergedRelation.common_properties derived, InlineFkHost Count on merged input & FilteredEntity, zero synthetic base leak) on PostgreSQL") ok
+Total tests: 15, passed: 15, failed: 0.
+ROOT_E2E_JS_EXIT=0

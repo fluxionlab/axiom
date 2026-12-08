@@ -798,7 +798,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn data_dep_sources
         self.table_map,
         record_name,
         attribute_query,
-        true,
+        RootSubMode::FullRecord,
         out,
       )
       out

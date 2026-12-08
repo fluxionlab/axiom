@@ -3143,3 +3143,975 @@ async test "[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation sour
     verify_d_c11_deps_and_custom_regressions(pg, 12)
   })
 }
+
+///|
+fn c13_join_sorted_texts(vals : Array[@driver.SqlValue?]) -> String {
+  let texts : Array[String] = []
+  for v in vals {
+    let s = tf_sql_text(v)
+    if s.length() > 0 {
+      texts.push(s)
+    }
+  }
+  texts.sort_by(fn(a, b) { a.lexical_compare(b) })
+  texts.join(",")
+}
+
+///|
+async fn verify_d_c12_01_qualified_property_dep_lifecycle(
+  db : &@driver.DatabaseDriver,
+) -> Unit {
+  let schema = @core.Schema::new(
+    entities=[
+      @core.Entity::new("C13Cust", properties=[@core.Property::string("name")]),
+      @core.Entity::new("C13Profile", properties=[
+        @core.Property::string("label"),
+      ]),
+      @core.Entity::new("C13Ord", properties=[
+        @core.Property::string("code"),
+        @core.Property::boolean("active"),
+        @core.Property::string("note", nullable=true),
+      ]),
+      @core.Entity::filtered(
+        "C13ActiveOrd",
+        base_entity="C13Ord",
+        match_exp=@core.BoolExp::atom(
+          "active",
+          @core.MatchOp::Eq(Json::boolean(true)),
+        ),
+      ),
+      @core.Entity::new("C13Item", properties=[@core.Property::string("sku")]),
+      // MergedEntity + relation hop coverage
+      @core.Entity::new("C13VipOrd", properties=[@core.Property::string("code")]),
+      @core.Entity::new("C13StdOrd", properties=[@core.Property::string("code")]),
+      @core.Entity::merged(
+        "C13AnyOrd",
+        input_entities=["C13VipOrd", "C13StdOrd"],
+        common_properties=[@core.Property::string("code")],
+      ),
+      @core.Entity::new("C13Tag", properties=[@core.Property::string("tag")]),
+      // Scenario 6: RealTime & Custom Property scopes with JoinTable PropertyDep("C13OrdItem.source.code")
+      @core.Entity::new("C13Board", properties=[
+        @core.Property::string("title"),
+        @core.Property::string(
+          "rt_ord_codes",
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::RealTime({
+              callback_name: "c13_rt_ord_codes",
+              next_recompute_name: None,
+              data_deps: [
+                @core.DataDepSpec::new(
+                  "codes",
+                  @core.DataDepKind::PropertyDep(
+                    property_path="C13OrdItem.source.code",
+                  ),
+                ),
+              ],
+              attribute_query: [],
+            }),
+          ),
+        ),
+        @core.Property::string(
+          "custom_ord_codes",
+          nullable=true,
+          computation=Some(
+            @core.ComputationSpec::Custom({
+              name: "c13_custom_ord_codes",
+              data_deps: [
+                @core.DataDepSpec::new(
+                  "codes",
+                  @core.DataDepKind::PropertyDep(
+                    property_path="C13OrdItem.source.code",
+                  ),
+                ),
+              ],
+              event_deps: [],
+              attribute_query: [],
+              use_last_value: false,
+              async_config: None,
+              config: None,
+            }),
+          ),
+        ),
+      ]),
+    ],
+    relations=[
+      // Scenario 1 & 2: JoinTable + FilteredRelation over JoinTable
+      @core.Relation::new(
+        name=Some("C13OrdItem"),
+        source="C13Ord",
+        target="C13Item",
+        source_property="items",
+        target_property="orders",
+        cardinality=@core.Cardinality::ManyToMany,
+        properties=[@core.Property::int("qty")],
+      ),
+      @core.Relation::filtered(
+        name="C13BigOrdItem",
+        base_relation="C13OrdItem",
+        source="C13Ord",
+        source_property="big_items",
+        target="C13Item",
+        target_property="big_orders",
+        cardinality=@core.Cardinality::ManyToMany,
+        match_exp=@core.BoolExp::atom(
+          "qty",
+          @core.MatchOp::Gte(Json::number(5.0)),
+        ),
+      ),
+      // Scenario 3: InlineForeignKey + FilteredRelation over InlineForeignKey
+      @core.Relation::new(
+        name=Some("C13OrdCust"),
+        source="C13Ord",
+        target="C13Cust",
+        source_property="customer",
+        target_property="orders",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+      @core.Relation::filtered(
+        name="C13ActiveOrdCust",
+        base_relation="C13OrdCust",
+        source="C13Ord",
+        source_property="active_customer",
+        target="C13Cust",
+        target_property="active_orders",
+        cardinality=@core.Cardinality::ManyToOne,
+        match_exp=@core.BoolExp::atom(
+          "source.active",
+          @core.MatchOp::Eq(Json::boolean(true)),
+        ),
+      ),
+      // Scenario 4: JoinTable 1:1 relation on FilteredEntity (with link property to force JoinTable layout)
+      @core.Relation::new(
+        name=Some("C13OrdProfile"),
+        source="C13Ord",
+        target="C13Profile",
+        source_property="profile",
+        target_property="order",
+        cardinality=@core.Cardinality::OneToOne,
+        properties=[@core.Property::string("kind", nullable=true)],
+      ),
+      // Scenario 5: MergedRelation over two concrete JoinTable relations
+      @core.Relation::new(
+        name=Some("C13RelA"),
+        source="C13Ord",
+        target="C13Item",
+        source_property="items_a",
+        target_property="orders_a",
+        cardinality=@core.Cardinality::ManyToMany,
+      ),
+      @core.Relation::new(
+        name=Some("C13RelB"),
+        source="C13Ord",
+        target="C13Item",
+        source_property="items_b",
+        target_property="orders_b",
+        cardinality=@core.Cardinality::ManyToMany,
+      ),
+      @core.Relation::merged(
+        name="C13MergedRel",
+        input_relations=["C13RelA", "C13RelB"],
+        source="C13Ord",
+        source_property="all_merged_items",
+        target="C13Item",
+        target_property="all_merged_orders",
+        cardinality=@core.Cardinality::ManyToMany,
+      ),
+      // MergedEntity relation hop
+      @core.Relation::new(
+        name=Some("C13AnyOrdTag"),
+        source="C13AnyOrd",
+        target="C13Tag",
+        source_property="primary_tag",
+        target_property="any_orders",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+    ],
+    dictionaries=[
+      // Scenario 1: JoinTable PropertyDep source.code & target.sku (no direct link field to piggyback on!)
+      @core.RealDictionary::new(
+        "d_c13_jt_endpoints",
+        @core.ScalarType::String,
+        computation=Some(
+          @core.ComputationSpec::RealDictionary({
+            dictionary_name: "d_c13_jt_endpoints",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "src_codes",
+                @core.DataDepKind::PropertyDep(
+                  property_path="C13OrdItem.source.code",
+                ),
+              ),
+              @core.DataDepSpec::new(
+                "tgt_skus",
+                @core.DataDepKind::PropertyDep(
+                  property_path="C13OrdItem.target.sku",
+                ),
+              ),
+            ],
+            callback_name: "c13_jt_endpoints",
+          }),
+        ),
+      ),
+      // Scenario 1b: JoinTable direct link property PropertyDep (tests Create/Update/Delete on direct field)
+      @core.RealDictionary::new(
+        "d_c13_jt_qty",
+        @core.ScalarType::Int,
+        computation=Some(
+          @core.ComputationSpec::RealDictionary({
+            dictionary_name: "d_c13_jt_qty",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "qtys",
+                @core.DataDepKind::PropertyDep(property_path="C13OrdItem.qty"),
+              ),
+            ],
+            callback_name: "c13_jt_qty",
+          }),
+        ),
+      ),
+      // Scenario 2: FilteredRelation over JoinTable PropertyDep
+      @core.RealDictionary::new(
+        "d_c13_frel_jt",
+        @core.ScalarType::String,
+        computation=Some(
+          @core.ComputationSpec::RealDictionary({
+            dictionary_name: "d_c13_frel_jt",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "big_codes",
+                @core.DataDepKind::PropertyDep(
+                  property_path="C13BigOrdItem.source.code",
+                ),
+              ),
+            ],
+            callback_name: "c13_frel_jt",
+          }),
+        ),
+      ),
+      // Scenario 3: FilteredRelation over InlineForeignKey PropertyDep (predicate-only entry/exit)
+      @core.RealDictionary::new(
+        "d_c13_frel_ifk",
+        @core.ScalarType::String,
+        computation=Some(
+          @core.ComputationSpec::RealDictionary({
+            dictionary_name: "d_c13_frel_ifk",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "active_cust_names",
+                @core.DataDepKind::PropertyDep(
+                  property_path="C13ActiveOrdCust.target.name",
+                ),
+              ),
+            ],
+            callback_name: "c13_frel_ifk",
+          }),
+        ),
+      ),
+      // Scenario 4: FilteredEntity + JoinTable 1:1 relation hop PropertyDep
+      @core.RealDictionary::new(
+        "d_c13_fent_jt_hop",
+        @core.ScalarType::String,
+        computation=Some(
+          @core.ComputationSpec::RealDictionary({
+            dictionary_name: "d_c13_fent_jt_hop",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "labels",
+                @core.DataDepKind::PropertyDep(
+                  property_path="C13ActiveOrd.profile.label",
+                ),
+              ),
+            ],
+            callback_name: "c13_fent_jt_hop",
+          }),
+        ),
+      ),
+      // Scenario 5: MergedRelation PropertyDep
+      @core.RealDictionary::new(
+        "d_c13_mrel_src",
+        @core.ScalarType::String,
+        computation=Some(
+          @core.ComputationSpec::RealDictionary({
+            dictionary_name: "d_c13_mrel_src",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "mrel_codes",
+                @core.DataDepKind::PropertyDep(
+                  property_path="C13MergedRel.source.code",
+                ),
+              ),
+            ],
+            callback_name: "c13_mrel_src",
+          }),
+        ),
+      ),
+      // MergedEntity + inline relation hop PropertyDep
+      @core.RealDictionary::new(
+        "d_c13_ment_hop",
+        @core.ScalarType::String,
+        computation=Some(
+          @core.ComputationSpec::RealDictionary({
+            dictionary_name: "d_c13_ment_hop",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "tags",
+                @core.DataDepKind::PropertyDep(
+                  property_path="C13AnyOrd.primary_tag.tag",
+                ),
+              ),
+            ],
+            callback_name: "c13_ment_hop",
+          }),
+        ),
+      ),
+    ],
+  )
+
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_dictionary_compute("c13_jt_endpoints", fn(_ctx, deps) {
+    let s = c13_join_sorted_texts(deps.get_property_values("src_codes"))
+    let t = c13_join_sorted_texts(deps.get_property_values("tgt_skus"))
+    @driver.SqlValue::Text(s + "|" + t)
+  })
+  cbs.register_dictionary_compute("c13_jt_qty", fn(_ctx, deps) {
+    let mut qsum : Int64 = 0L
+    for v in deps.get_property_values("qtys") {
+      qsum = qsum + tf_sql_int(v)
+    }
+    @driver.SqlValue::Int(qsum)
+  })
+  cbs.register_dictionary_compute("c13_frel_jt", fn(_ctx, deps) {
+    @driver.SqlValue::Text(
+      c13_join_sorted_texts(deps.get_property_values("big_codes")),
+    )
+  })
+  cbs.register_dictionary_compute("c13_frel_ifk", fn(_ctx, deps) {
+    @driver.SqlValue::Text(
+      c13_join_sorted_texts(deps.get_property_values("active_cust_names")),
+    )
+  })
+  cbs.register_dictionary_compute("c13_fent_jt_hop", fn(_ctx, deps) {
+    @driver.SqlValue::Text(
+      c13_join_sorted_texts(deps.get_property_values("labels")),
+    )
+  })
+  cbs.register_dictionary_compute("c13_mrel_src", fn(_ctx, deps) {
+    @driver.SqlValue::Text(
+      c13_join_sorted_texts(deps.get_property_values("mrel_codes")),
+    )
+  })
+  cbs.register_dictionary_compute("c13_ment_hop", fn(_ctx, deps) {
+    @driver.SqlValue::Text(
+      c13_join_sorted_texts(deps.get_property_values("tags")),
+    )
+  })
+  cbs.register_realtime_value("c13_rt_ord_codes", fn(_ctx, _now, deps) {
+    @driver.SqlValue::Text(
+      c13_join_sorted_texts(deps.get_property_values("codes")),
+    )
+  })
+  cbs.register_custom_handlers(
+    "c13_custom_ord_codes",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, deps) {
+        @runtime.ComputationOutput::Value(
+          @driver.SqlValue::Text(
+            c13_join_sorted_texts(deps.get_property_values("codes")),
+          ),
+        )
+      }),
+    ),
+  )
+
+  let ctrl = @runtime.Controller::new(
+    schema,
+    db,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+  let _ = ctrl.build_source_map(strict=true)
+  ctrl.setup()
+
+  let board = ctrl.create_fact(
+    "C13Board",
+    Map([("title", @driver.SqlValue::Text("Main"))]),
+  )
+  let board_id = board.id().unwrap()
+  let find_board = async fn() -> @storage.Record {
+    ctrl
+    .find_one(
+      "C13Board",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(board_id)),
+    )
+    .unwrap()
+  }
+
+  let cust1 = ctrl.create_fact(
+    "C13Cust",
+    Map([("name", @driver.SqlValue::Text("Bob"))]),
+  )
+  let cust1_id = cust1.id().unwrap()
+  let prof1 = ctrl.create_fact(
+    "C13Profile",
+    Map([("label", @driver.SqlValue::Text("VIP"))]),
+  )
+  let prof1_id = prof1.id().unwrap()
+  let ord1 = ctrl.create_fact(
+    "C13Ord",
+    Map([
+      ("code", @driver.SqlValue::Text("O1")),
+      ("active", @driver.SqlValue::Bool(false)),
+      ("note", @driver.SqlValue::Text("n0")),
+    ]),
+  )
+  let ord1_id = ord1.id().unwrap()
+  let ord2 = ctrl.create_fact(
+    "C13Ord",
+    Map([
+      ("code", @driver.SqlValue::Text("O2")),
+      ("active", @driver.SqlValue::Bool(false)),
+      ("note", @driver.SqlValue::Text("n0")),
+    ]),
+  )
+  let ord2_id = ord2.id().unwrap()
+  let item1 = ctrl.create_fact(
+    "C13Item",
+    Map([("sku", @driver.SqlValue::Text("S1"))]),
+  )
+  let item1_id = item1.id().unwrap()
+
+  // Initial state before links / activation
+  assert_eq(
+    ctrl.get_global_value("d_c13_jt_endpoints"),
+    Some(@driver.SqlValue::Text("|")),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_jt_qty"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_frel_jt"),
+    Some(@driver.SqlValue::Text("")),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_frel_ifk"),
+    Some(@driver.SqlValue::Text("")),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_fent_jt_hop"),
+    Some(@driver.SqlValue::Text("")),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_mrel_src"),
+    Some(@driver.SqlValue::Text("")),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_ment_hop"),
+    Some(@driver.SqlValue::Text("")),
+  )
+
+  // --- Scenario 1 & 6: Create JoinTable link (qty=1 -> not in C13BigOrdItem yet) ---
+  let link1 = ctrl.create_relation(
+    "C13OrdItem",
+    ord1_id,
+    item1_id,
+    properties=Map([("qty", @driver.SqlValue::Int(1L))]),
+  )
+  let link1_id = link1.id().unwrap()
+  assert_eq(
+    ctrl.get_global_value("d_c13_jt_endpoints"),
+    Some(@driver.SqlValue::Text("O1|S1")),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_jt_qty"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_frel_jt"),
+    Some(@driver.SqlValue::Text("")),
+  )
+  assert_eq(
+    find_board().get("rt_ord_codes"),
+    Some(@driver.SqlValue::Text("O1")),
+  )
+  assert_eq(
+    find_board().get("custom_ord_codes"),
+    Some(@driver.SqlValue::Text("O1")),
+  )
+
+  // Update source.code O1 -> O1B
+  let _ = ctrl.update_fact(
+    "C13Ord",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
+    Map([("code", @driver.SqlValue::Text("O1B"))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_jt_endpoints"),
+    Some(@driver.SqlValue::Text("O1B|S1")),
+  )
+  assert_eq(
+    find_board().get("rt_ord_codes"),
+    Some(@driver.SqlValue::Text("O1B")),
+  )
+  assert_eq(
+    find_board().get("custom_ord_codes"),
+    Some(@driver.SqlValue::Text("O1B")),
+  )
+
+  // --- Scenario 2: FilteredRelation over JoinTable entry & exit ---
+  let _ = ctrl.update_relation(
+    "C13OrdItem",
+    link1_id,
+    Map([("qty", @driver.SqlValue::Int(6L))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_jt_qty"),
+    Some(@driver.SqlValue::Int(6L)),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_frel_jt"),
+    Some(@driver.SqlValue::Text("O1B")),
+  )
+  let _ = ctrl.update_relation(
+    "C13OrdItem",
+    link1_id,
+    Map([("qty", @driver.SqlValue::Int(2L))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_frel_jt"),
+    Some(@driver.SqlValue::Text("")),
+  )
+
+  // --- Scenario 3 & 4: Link InlineFK C13OrdCust & JoinTable 1:1 C13OrdProfile while active=false,
+  //     then flip ONLY active: false -> true (predicate-only entry into BOTH C13ActiveOrdCust & C13ActiveOrd!) ---
+  let _ = ctrl.create_relation("C13OrdCust", ord1_id, cust1_id)
+  let _ = ctrl.create_relation(
+    "C13OrdProfile",
+    ord1_id,
+    prof1_id,
+    properties=Map([("kind", @driver.SqlValue::Text("primary"))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_frel_ifk"),
+    Some(@driver.SqlValue::Text("")),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_fent_jt_hop"),
+    Some(@driver.SqlValue::Text("")),
+  )
+  let _ = ctrl.update_fact(
+    "C13Ord",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_frel_ifk"),
+    Some(@driver.SqlValue::Text("Bob")),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_fent_jt_hop"),
+    Some(@driver.SqlValue::Text("VIP")),
+  )
+
+  // Update C13Cust.name & C13Profile.label while in views, then flip active -> false (view exit!)
+  let _ = ctrl.update_fact(
+    "C13Cust",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cust1_id)),
+    Map([("name", @driver.SqlValue::Text("Robert"))]),
+  )
+  let _ = ctrl.update_fact(
+    "C13Profile",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(prof1_id)),
+    Map([("label", @driver.SqlValue::Text("SVIP"))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_frel_ifk"),
+    Some(@driver.SqlValue::Text("Robert")),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_fent_jt_hop"),
+    Some(@driver.SqlValue::Text("SVIP")),
+  )
+  let _ = ctrl.update_fact(
+    "C13Ord",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_frel_ifk"),
+    Some(@driver.SqlValue::Text("")),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_fent_jt_hop"),
+    Some(@driver.SqlValue::Text("")),
+  )
+
+  // --- Scenario 1 & 6 Delete: Delete JoinTable link -> clears d_c13_jt_endpoints & Board properties ---
+  let _ = ctrl.delete_relation("C13OrdItem", ord1_id, item1_id)
+  assert_eq(
+    ctrl.get_global_value("d_c13_jt_endpoints"),
+    Some(@driver.SqlValue::Text("|")),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_jt_qty"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(find_board().get("rt_ord_codes"), Some(@driver.SqlValue::Text("")))
+  assert_eq(
+    find_board().get("custom_ord_codes"),
+    Some(@driver.SqlValue::Text("")),
+  )
+
+  // --- Scenario 5: MergedRelation PropertyDep create & delete across concrete inputs C13RelA & C13RelB ---
+  let _ = ctrl.create_relation("C13RelA", ord1_id, item1_id)
+  assert_eq(
+    ctrl.get_global_value("d_c13_mrel_src"),
+    Some(@driver.SqlValue::Text("O1B")),
+  )
+  let _ = ctrl.create_relation("C13RelB", ord2_id, item1_id)
+  assert_eq(
+    ctrl.get_global_value("d_c13_mrel_src"),
+    Some(@driver.SqlValue::Text("O1B,O2")),
+  )
+  let _ = ctrl.delete_relation("C13RelA", ord1_id, item1_id)
+  assert_eq(
+    ctrl.get_global_value("d_c13_mrel_src"),
+    Some(@driver.SqlValue::Text("O2")),
+  )
+  let _ = ctrl.delete_relation("C13RelB", ord2_id, item1_id)
+  assert_eq(
+    ctrl.get_global_value("d_c13_mrel_src"),
+    Some(@driver.SqlValue::Text("")),
+  )
+
+  // --- MergedEntity + inline relation hop PropertyDep ---
+  let tag1 = ctrl.create_fact(
+    "C13Tag",
+    Map([("tag", @driver.SqlValue::Text("GOLD"))]),
+  )
+  let tag1_id = tag1.id().unwrap()
+  let vord = ctrl.create_fact(
+    "C13VipOrd",
+    Map([("code", @driver.SqlValue::Text("V1"))]),
+  )
+  let vord_id = vord.id().unwrap()
+  let _ = ctrl.create_relation("C13AnyOrdTag", vord_id, tag1_id)
+  assert_eq(
+    ctrl.get_global_value("d_c13_ment_hop"),
+    Some(@driver.SqlValue::Text("GOLD")),
+  )
+  let _ = ctrl.update_fact(
+    "C13Tag",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tag1_id)),
+    Map([("tag", @driver.SqlValue::Text("PLATINUM"))]),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_ment_hop"),
+    Some(@driver.SqlValue::Text("PLATINUM")),
+  )
+  let _ = ctrl.delete_fact(
+    "C13VipOrd",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(vord_id)),
+  )
+  assert_eq(
+    ctrl.get_global_value("d_c13_ment_hop"),
+    Some(@driver.SqlValue::Text("")),
+  )
+}
+
+///|
+async fn verify_d_c12_01_qualified_property_dep_acyclicity(
+  db : &@driver.DatabaseDriver,
+) -> Unit {
+  let mirror_dep = [
+    @core.DataDepSpec::new(
+      "g",
+      @core.DataDepKind::DictionaryDep(dictionary_name="d_c13_cycle_guard"),
+    ),
+  ]
+  let make_mirror = fn(cname : String) {
+    @core.Property::string(
+      "global_mirror",
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::Custom({
+          name: cname,
+          data_deps: mirror_dep,
+          event_deps: [],
+          attribute_query: [],
+          use_last_value: false,
+          async_config: None,
+          config: None,
+        }),
+      ),
+    )
+  }
+  let schema = @core.Schema::new(
+    entities=[
+      @core.Entity::new("C13ACust", properties=[
+        @core.Property::string("name"),
+        make_mirror("c13_mirror_cust"),
+      ]),
+      @core.Entity::new("C13AProfile", properties=[
+        @core.Property::string("label"),
+        make_mirror("c13_mirror_profile"),
+      ]),
+      @core.Entity::new("C13AOrd", properties=[
+        @core.Property::string("code"),
+        @core.Property::boolean("active"),
+        make_mirror("c13_mirror_ord"),
+      ]),
+      @core.Entity::filtered(
+        "C13AActiveOrd",
+        base_entity="C13AOrd",
+        match_exp=@core.BoolExp::atom(
+          "active",
+          @core.MatchOp::Eq(Json::boolean(true)),
+        ),
+      ),
+      @core.Entity::new("C13AItem", properties=[@core.Property::string("sku")]),
+    ],
+    relations=[
+      @core.Relation::new(
+        name=Some("C13AOrdItem"),
+        source="C13AOrd",
+        target="C13AItem",
+        source_property="items",
+        target_property="orders",
+        cardinality=@core.Cardinality::ManyToMany,
+        properties=[@core.Property::int("qty"), make_mirror("c13_mirror_rel")],
+      ),
+      @core.Relation::new(
+        name=Some("C13AOrdCust"),
+        source="C13AOrd",
+        target="C13ACust",
+        source_property="customer",
+        target_property="orders",
+        cardinality=@core.Cardinality::ManyToOne,
+      ),
+      @core.Relation::filtered(
+        name="C13AActiveOrdCust",
+        base_relation="C13AOrdCust",
+        source="C13AOrd",
+        source_property="active_customer",
+        target="C13ACust",
+        target_property="active_orders",
+        cardinality=@core.Cardinality::ManyToOne,
+        match_exp=@core.BoolExp::atom(
+          "source.active",
+          @core.MatchOp::Eq(Json::boolean(true)),
+        ),
+      ),
+      @core.Relation::new(
+        name=Some("C13AOrdProfile"),
+        source="C13AOrd",
+        target="C13AProfile",
+        source_property="profile",
+        target_property="order",
+        cardinality=@core.Cardinality::OneToOne,
+        properties=[
+          @core.Property::string("kind", nullable=true),
+          make_mirror("c13_mirror_prof_rel"),
+        ],
+      ),
+    ],
+    dictionaries=[
+      // Invariant #2: Global computation with qualified PropertyDeps across entity,
+      // FilteredEntity+JoinTable hop, JoinTable endpoint, InlineFK endpoint, and
+      // FilteredRelation-over-InlineFK endpoint, while EVERY involved entity/relation
+      // carries a sibling derived property depending on `d_c13_cycle_guard`.
+      @core.RealDictionary::new(
+        "d_c13_cycle_guard",
+        @core.ScalarType::String,
+        computation=Some(
+          @core.ComputationSpec::RealDictionary({
+            dictionary_name: "d_c13_cycle_guard",
+            data_deps: [
+              @core.DataDepSpec::new(
+                "ord_codes",
+                @core.DataDepKind::PropertyDep(property_path="C13AOrd.code"),
+              ),
+              @core.DataDepSpec::new(
+                "prof_labels",
+                @core.DataDepKind::PropertyDep(
+                  property_path="C13AActiveOrd.profile.label",
+                ),
+              ),
+              @core.DataDepSpec::new(
+                "jt_codes",
+                @core.DataDepKind::PropertyDep(
+                  property_path="C13AOrdItem.source.code",
+                ),
+              ),
+              @core.DataDepSpec::new(
+                "ifk_custs",
+                @core.DataDepKind::PropertyDep(
+                  property_path="C13AOrdCust.target.name",
+                ),
+              ),
+              @core.DataDepSpec::new(
+                "active_ifk_custs",
+                @core.DataDepKind::PropertyDep(
+                  property_path="C13AActiveOrdCust.target.name",
+                ),
+              ),
+            ],
+            callback_name: "c13_cycle_guard",
+          }),
+        ),
+      ),
+    ],
+  )
+
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_dictionary_compute("c13_cycle_guard", fn(_ctx, deps) {
+    let a = c13_join_sorted_texts(deps.get_property_values("ord_codes"))
+    let b = c13_join_sorted_texts(deps.get_property_values("prof_labels"))
+    let c = c13_join_sorted_texts(deps.get_property_values("jt_codes"))
+    let d = c13_join_sorted_texts(deps.get_property_values("active_ifk_custs"))
+    @driver.SqlValue::Text(a + ";" + b + ";" + c + ";" + d)
+  })
+  let mirror_handler = @computations.CustomComputationHandlers::new(
+    compute_full=Some(fn(_ctx, _hid, deps) {
+      @runtime.ComputationOutput::Value(
+        @driver.SqlValue::Text(tf_sql_text(deps.get_value("g"))),
+      )
+    }),
+  )
+  cbs.register_custom_handlers("c13_mirror_cust", mirror_handler)
+  cbs.register_custom_handlers("c13_mirror_profile", mirror_handler)
+  cbs.register_custom_handlers("c13_mirror_ord", mirror_handler)
+  cbs.register_custom_handlers("c13_mirror_rel", mirror_handler)
+  cbs.register_custom_handlers("c13_mirror_prof_rel", mirror_handler)
+
+  let ctrl = @runtime.Controller::new(
+    schema,
+    db,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+  // Must build acyclic ComputationSourceMap and setup without CyclicComputationDependency!
+  let _ = ctrl.build_source_map(strict=true)
+  ctrl.setup()
+
+  let cust1 = ctrl.create_fact(
+    "C13ACust",
+    Map([("name", @driver.SqlValue::Text("Bob"))]),
+  )
+  let cust1_id = cust1.id().unwrap()
+  let prof1 = ctrl.create_fact(
+    "C13AProfile",
+    Map([("label", @driver.SqlValue::Text("VIP"))]),
+  )
+  let prof1_id = prof1.id().unwrap()
+  let item1 = ctrl.create_fact(
+    "C13AItem",
+    Map([("sku", @driver.SqlValue::Text("S1"))]),
+  )
+  let item1_id = item1.id().unwrap()
+  let ord1 = ctrl.create_fact(
+    "C13AOrd",
+    Map([
+      ("code", @driver.SqlValue::Text("O1")),
+      ("active", @driver.SqlValue::Bool(false)),
+    ]),
+  )
+  let ord1_id = ord1.id().unwrap()
+
+  let _ = ctrl.create_relation(
+    "C13AOrdItem",
+    ord1_id,
+    item1_id,
+    properties=Map([("qty", @driver.SqlValue::Int(1L))]),
+  )
+  let _ = ctrl.create_relation("C13AOrdCust", ord1_id, cust1_id)
+  let _ = ctrl.create_relation(
+    "C13AOrdProfile",
+    ord1_id,
+    prof1_id,
+    properties=Map([("kind", @driver.SqlValue::Text("primary"))]),
+  )
+  let _ = ctrl.update_fact(
+    "C13AOrd",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+
+  let expected_guard = "O1;VIP;O1;Bob"
+  assert_eq(
+    ctrl.get_global_value("d_c13_cycle_guard"),
+    Some(@driver.SqlValue::Text(expected_guard)),
+  )
+  assert_eq(
+    ctrl
+    .find_one(
+      "C13AOrd",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
+    )
+    .unwrap()
+    .get("global_mirror"),
+    Some(@driver.SqlValue::Text(expected_guard)),
+  )
+  assert_eq(
+    ctrl
+    .find_one(
+      "C13ACust",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cust1_id)),
+    )
+    .unwrap()
+    .get("global_mirror"),
+    Some(@driver.SqlValue::Text(expected_guard)),
+  )
+  assert_eq(
+    ctrl
+    .find_one(
+      "C13AProfile",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(prof1_id)),
+    )
+    .unwrap()
+    .get("global_mirror"),
+    Some(@driver.SqlValue::Text(expected_guard)),
+  )
+  assert_eq(
+    ctrl.find_relations("C13AOrdItem")[0].get("global_mirror"),
+    Some(@driver.SqlValue::Text(expected_guard)),
+  )
+  assert_eq(
+    ctrl.find_relations("C13AOrdProfile")[0].get("global_mirror"),
+    Some(@driver.SqlValue::Text(expected_guard)),
+  )
+}
+
+///|
+async test "[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on SQLite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_d_c12_01_qualified_property_dep_lifecycle(db)
+  db.close()
+}
+
+///|
+async test "[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c1_d1_dc12_life", async fn(pg) {
+    verify_d_c12_01_qualified_property_dep_lifecycle(pg)
+  })
+}
+
+///|
+async test "[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on SQLite" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  verify_d_c12_01_qualified_property_dep_acyclicity(db)
+  db.close()
+}
+
+///|
+async test "[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c1_d1_dc12_acyc", async fn(pg) {
+    verify_d_c12_01_qualified_property_dep_acyclicity(pg)
+  })
+}

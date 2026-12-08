@@ -492,6 +492,59 @@ fn extract_value_from_hydrated_record(
 }
 
 ///|
+/// Controls which root-level keys `collect_record_path_dep_sources` subscribes
+/// for a record or traversed relation/entity endpoint:
+/// - `HostLocalOnly`: subscribes only watched path keys (no root lifecycle keys;
+///   host `Create` is handled directly by Scheduler Phase A).
+/// - `LifecycleKeys`: subscribes fine-grained `Create`/`Delete`/view-entry/exit
+///   lifecycle keys (`<Entity>.id`, `<Relation>.source_id`/`.target_id`, and for
+///   `InlineForeignKey` relations `<fk_host>.id` + `<fk_host>.<fk_prop>`) WITHOUT
+///   bare record names, ensuring full routing symmetry while never introducing
+///   spurious cycles with sibling derived properties on the same entity/relation.
+/// - `FullRecord`: subscribes the bare `record_name` (and inline FK host) for
+///   whole-record subscriptions (`RecordDep`, `Transform DataTrack`, wildcard `*`).
+priv enum RootSubMode {
+  HostLocalOnly
+  LifecycleKeys
+  FullRecord
+}
+
+///|
+/// Appends fine-grained lifecycle routing keys for `record_name` that match
+/// `Create`, `Delete`, and view entry/exit events emitted by `ERStorage` +
+/// `Scheduler::collect_event_source_keys` without matching unrelated sibling
+/// derived properties in `ComputationSourceMap`.
+fn add_record_lifecycle_keys(
+  target_scope : @runtime.ComputationTarget,
+  table_map : @storage.EntityToTableMap?,
+  record_name : String,
+  out : Array[String],
+) -> Unit {
+  let add = fn(k : String) -> Unit {
+    if !agg_is_self_target_key(target_scope, k) {
+      push_unique_str(out, k)
+    }
+  }
+  let is_rel = match table_map {
+    Some(tm) => tm.is_relation_or_relation_view(record_name)
+    None => false
+  }
+  if is_rel {
+    add(record_name + ".source_id")
+    add(record_name + ".target_id")
+    match inline_fk_host_info(table_map, record_name) {
+      Some((fk_host, fk_prop)) => {
+        add(fk_host + ".id")
+        add(fk_host + "." + fk_prop)
+      }
+      None => ()
+    }
+  } else {
+    add(record_name + ".id")
+  }
+}
+
+///|
 /// Appends dependency source keys for a single `record_name` (entity, entity view,
 /// relation, or relation view) + optional dotted paths (including `source.*` /
 /// `target.*` endpoint chains on relation sources).
@@ -500,7 +553,7 @@ fn collect_record_path_dep_sources(
   table_map : @storage.EntityToTableMap?,
   record_name : String,
   paths : Array[String],
-  include_record_root : Bool,
+  root_mode : RootSubMode,
   out : Array[String],
 ) -> Unit {
   let add = fn(k : String) -> Unit {
@@ -508,15 +561,20 @@ fn collect_record_path_dep_sources(
       push_unique_str(out, k)
     }
   }
-  if include_record_root {
-    add(record_name)
-    match inline_fk_host_info(table_map, record_name) {
-      Some((host_ent, fk_prop)) => {
-        add(host_ent)
-        add(host_ent + "." + fk_prop)
+  match root_mode {
+    RootSubMode::FullRecord => {
+      add(record_name)
+      match inline_fk_host_info(table_map, record_name) {
+        Some((host_ent, fk_prop)) => {
+          add(host_ent)
+          add(host_ent + "." + fk_prop)
+        }
+        None => ()
       }
-      None => ()
     }
+    RootSubMode::LifecycleKeys =>
+      add_record_lifecycle_keys(target_scope, table_map, record_name, out)
+    RootSubMode::HostLocalOnly => ()
   }
   let is_rel = match table_map {
     Some(tm) => tm.is_relation_or_relation_view(record_name)
@@ -564,7 +622,7 @@ fn collect_record_path_dep_sources(
               table_map,
               ep_ent,
               ["*"],
-              true,
+              RootSubMode::FullRecord,
               out,
             )
           } else {
@@ -574,7 +632,7 @@ fn collect_record_path_dep_sources(
               table_map,
               ep_ent,
               [inner_path],
-              true,
+              RootSubMode::LifecycleKeys,
               out,
             )
           }
@@ -593,16 +651,25 @@ fn collect_record_path_dep_sources(
           match tm.get_relation_endpoint(cur_ent, seg) {
             None => break
             Some(ep) => {
-              add(ep.relation_name)
-              match inline_fk_host_info(table_map, ep.relation_name) {
-                Some((fk_host, fk_prop)) => {
-                  add(fk_host)
-                  add(fk_host + "." + fk_prop)
-                }
-                None => ()
-              }
-              add(ep.target_entity)
+              add_record_lifecycle_keys(
+                target_scope,
+                table_map,
+                ep.relation_name,
+                out,
+              )
               let next_seg = segs[i + 1]
+              if next_seg == "&" || next_seg == "link" {
+                if i + 2 < segs.length() {
+                  add(ep.relation_name + "." + segs[i + 2])
+                }
+                break
+              }
+              add_record_lifecycle_keys(
+                target_scope,
+                table_map,
+                ep.target_entity,
+                out,
+              )
               add(ep.target_entity + "." + next_seg)
               cur_ent = ep.target_entity
             }
@@ -635,9 +702,13 @@ fn collect_data_dep_sources(
   match host_entity {
     Some(he) =>
       if attribute_query.length() > 0 {
-        let has_star = attribute_query.contains("*")
+        let root_mode = if attribute_query.contains("*") {
+          RootSubMode::FullRecord
+        } else {
+          RootSubMode::HostLocalOnly
+        }
         collect_record_path_dep_sources(
-          target_scope, table_map, he, attribute_query, has_star, out,
+          target_scope, table_map, he, attribute_query, root_mode, out,
         )
       }
     None => ()
@@ -659,7 +730,12 @@ fn collect_data_dep_sources(
           None => ()
         }
         collect_record_path_dep_sources(
-          target_scope, table_map, record_name, all_paths, true, out,
+          target_scope,
+          table_map,
+          record_name,
+          all_paths,
+          RootSubMode::FullRecord,
+          out,
         )
       }
       @core.DataDepKind::PropertyDep(property_path~) =>
@@ -672,16 +748,9 @@ fn collect_data_dep_sources(
             table_map,
             rec_name,
             [rest],
-            false,
+            RootSubMode::LifecycleKeys,
             out,
           )
-          match inline_fk_host_info(table_map, rec_name) {
-            Some((fk_host, fk_prop)) => {
-              add(fk_host)
-              add(fk_host + "." + fk_prop)
-            }
-            None => ()
-          }
         } else {
           match host_entity {
             Some(he) =>
@@ -690,7 +759,7 @@ fn collect_data_dep_sources(
                 table_map,
                 he,
                 [property_path],
-                false,
+                RootSubMode::HostLocalOnly,
                 out,
               )
             None => add(property_path)
@@ -846,8 +915,22 @@ fn classify_path_relation_hop_impact(
           match tm.get_relation_endpoint(cur_ent, segs[i]) {
             None => break
             Some(ep) => {
+              let next_seg = segs[i + 1]
+              let is_link_prop = next_seg == "&" || next_seg == "link"
               if event.record_name == ep.relation_name {
-                return DataDepEventImpact::AllHosts
+                if event.kind != @core.MutationEventKind::Update ||
+                  event.changed_keys.length() == 0 ||
+                  event.changed_keys.contains("source_id") ||
+                  event.changed_keys.contains("target_id") {
+                  return DataDepEventImpact::AllHosts
+                }
+                if is_link_prop && i + 2 < segs.length() {
+                  let link_field = segs[i + 2]
+                  if event.changed_keys.contains(link_field) ||
+                    event.changed_keys.contains(top_level_segment(link_field)) {
+                    return DataDepEventImpact::AllHosts
+                  }
+                }
               }
               match inline_fk_host_info(table_map, ep.relation_name) {
                 Some((fk_host, fk_prop)) if event.record_name == fk_host =>
@@ -866,12 +949,14 @@ fn classify_path_relation_hop_impact(
                   }
                 _ => ()
               }
+              if is_link_prop {
+                break
+              }
               if event.record_name == ep.target_entity {
                 if event.kind != @core.MutationEventKind::Update ||
                   event.changed_keys.length() == 0 {
                   return DataDepEventImpact::AllHosts
                 }
-                let next_seg = segs[i + 1]
                 if event.changed_keys.contains(next_seg) ||
                   event.changed_keys.contains(top_level_segment(next_seg)) {
                   return DataDepEventImpact::AllHosts
