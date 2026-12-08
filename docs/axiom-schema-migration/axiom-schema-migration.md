@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 7/7
+cycle: 9/16
 current-milestone: M-02
 milestones: 1/3
 risks: 4/6
-progress: q07-contract-cells-passing(up): 0, 2, 2, 4, 4, 6, 6, 8
+progress: q07-contract-cells-passing(up): 0, 2, 2, 4, 4, 6, 6, 8, 8
 reentries: 0
-next-step: M-02 Step 2.2
+next-step: M-02 Step 2.2（结构性闭合 DEF-C8-01 与 DEF-C8-02）
 ```
 
 # 设计文档：axiom-schema-migration（在线 Schema 迁移、声明式兼容验收与回填重算引擎）
@@ -192,12 +192,12 @@ next-step: M-02 Step 2.2
   - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 2 --pkg src/migration`
   - `bash scripts/ci.sh`
 - **进度量**：`q07-contract-cells-passing(up)`（目标：`4 -> 9`）
-- **量反映不了的完成条件**：SQLite `NonNullConstraint` 已有表变更显式抛出 `DialectCapability` 而非静默跳过；模拟事务回滚零副作用泄露；跨全新 `Controller` 实例续跑通过真实 SQLite（文件/共享连接）与真实 PG 实测。
-- **估算圈数**：`3` 圈（5 个高复杂度执行/审计/续跑单元拆为 3 步）。
+- **量反映不了的完成条件**：SQLite `NonNullConstraint` 已有表变更显式抛出 `DialectCapability` 而非静默跳过；模拟事务回滚零副作用泄露；跨全新 `Controller` 实例续跑通过真实 SQLite（文件/共享连接）与真实 PG 实测；**Cycle 8 复评新增结构性完成条件**（`N-04`）：(1) 全包计算输出写与硬删除收口至唯一受审计汇点（`item.rebuild_output == true` 时 `StateGraphMapping` 只迁持久化 `__axiom_sm__` 状态而不抢先写输出/硬删除，`collect_audited_deletions` 对作用于 `v1` 既有目标记录的 `Delete` 一律审计而不因 `!item.rebuild_output` 跳过，禁止 `StateOnly + StateGraphMapping` 无审批静默删行）；(2) `diff.mbt` 脏传播与 `recompute_executor.mbt` 拓扑排序共享 `src/migration/` 内唯一属性级权威依赖图（区分 `lifecycle`/`prop`/`dict` 三通道与结构归属边，移除粗粒度 `ComputationSourceMap` 硬边覆盖，严禁修改 `src/runtime/scheduler.mbt` 与 `src/computations/**`），并经独立未列名拓扑变体与坏真值注入核验成立。
+- **估算圈数**：`8` 圈（旧值 `3` 圈；`c8` 复评按实测修正：`Step 2.1` 实测 2 圈 `c5–c6`，`Step 2.2` 实测 2 圈 `c7–c8` + 复评 1 圈 `c9` + 结构性闭合预计 1 圈 `c10`，`Step 2.3` 预计 2 圈 `c11–c12`）。
 - **初始步划分**：
   - `M-02 Step 2.1`：双方言结构 DDL 与托管约束目录对账（`Q07-C2-E1`）+ 默认值回填、过滤视图差分、拓扑重算、计算接管、`ScopedSequence` 种子与异步作废（`Q07-C2-E2`），达成 `progress: 4 -> 6`。
-  - `M-02 Step 2.2`：`StateMachine` 状态图迁移映射与持久化合法性守卫（`Q07-C2-E3`）+ 级联破坏性删除范围模拟与执行期双向审计（`Q07-C2-E4`），达成 `progress: 6 -> 8`。
-  - `M-02 Step 2.3`：分阶段 `_MigrationRunState_` / `_MigrationOpLog_` 与全阶段/随机调用点故障注入 kill-resume（含跨全新 `Controller` 续跑，SQLite & 真实 PG）（`Q07-C2-K1`），达成 `progress: 8 -> 9`，标 `M-02` `待审`。
+  - `M-02 Step 2.2`：`StateMachine` 状态图迁移映射与持久化合法性守卫（`Q07-C2-E3`）+ 级联破坏性删除范围模拟与执行期双向审计（`Q07-C2-E4`），达成 `progress: 6 -> 8`（`c8` 复评补充：在 `src/migration/` 内完成上述两项结构性修改以闭合 `DEF-C8-01`、`DEF-C8-02` 后进入 `Step 2.3`）。
+  - `M-02 Step 2.3`：分阶段 `_MigrationRunState_` / `_MigrationOpLog_` 与全阶段/随机调用点故障注入 kill-resume（含跨全新 `Controller` 续跑，SQLite & 真实 PG，按 `D-08` 与 `N-02` 完整落盘 `schema-applied` 及后续阶段并保证跨进程幂等续跑）（`Q07-C2-K1`），达成 `progress: 8 -> 9`，标 `M-02` `待审`。
 
 ### `M-03`（两大迁移生成式模糊防线、坏真值资格化与合入 `main`）
 - **状态**：`开放`
@@ -212,18 +212,19 @@ next-step: M-02 Step 2.2
   - `bash scripts/ci.sh`
 - **进度量**：进入 `M-03 Step 3.1` 沿用 `q07-contract-cells-passing(up)`（`9 -> 12`）；进入 `M-03 Step 3.2` 按「进度量」换量为 `m03-main-integration-gates-remaining(down)`（`4 -> 0`：合并 `origin/main`、全量 CI + 100 种子通过、PR 合入 `main`、`origin/main` 干净克隆复验）。
 - **量反映不了的完成条件**：PR 使用 `gh pr merge --merge` 合入 `origin/main`（非 rebase 强推）；`origin/main` 干净克隆测试后无残留临时目录与 `axiom_test_*` PG 库。
-- **估算圈数**：`2` 圈（`Step 3.1` 双模糊套件与坏真值资格化，`Step 3.2` 合入 `origin/main` + PR + 干净克隆终态复验）。
+- **估算圈数**：`4` 圈（旧值 `2` 圈；`c8` 复评按实测 2 圈/步修正：`Step 3.1` 预计 2 圈 `c13–c14`，`Step 3.2` 预计 2 圈 `c15–c16`）。
 - **初始步划分**：
   - `M-03 Step 3.1`：实现 `migration_generative_fuzz`、`migration_destructive_fuzz` 与 `>= 6` 类坏真值敏感性资格化及 hygiene 验证，达成 `Q07-C3-F1`、`Q07-C3-F2`、`Q07-C3-Q1`（`progress: 9 -> 12`）。
   - `M-03 Step 3.2`：合并最新 `origin/main`（`git merge origin/main`）、跑通 `bash scripts/ci.sh` 与 `--fuzz-seeds 100`、`gh pr create --fill` + `gh pr merge --merge`，标 `M-03` `待审` 供独立验收者在 `origin/main` 干净克隆上核验。
 
 ## 7. 估算与硬预算
 
-- **圈数与活动墙钟估算（`C = 7`）**：
-  - 参照本仓库前序实测单位成本：
-    - `Q-06`（`axiom-async-computations`，12 契约单元 + 1 模糊套件 + `src/runtime` 纯增量钩子）：实测 `7/7` 圈完成，工作者约 `15–20 min/步`，验收者约 `5–8 min/圈`，独立评审 `4.5 min/轮`；
-    - `Q-04`（`axiom-computations-full`，高复杂度多算子 + 双模糊套件）：实测工作者 `24.9 min/步`，验收者 `14.8 min/圈`，独立评审 `7.4 min/轮`，运行期复评与圈数之比 `0.25`。
-  - 本任务含 `12` 契约单元、双方言 DDL/约束目录对账、级联模拟审计、全阶段 kill-resume 与双模糊套件，预估共 `C = 7` 圈（`M-01`: 2、`M-02`: 3、`M-03`: 2），假设工作者单位成本 `20–28 min/步`、独立验收者 `8–12 min/圈`、独立评审 `5–8 min/轮`；下一次核对点：`M-01` 完成后核对实际步时与返工率。
+- **圈数与活动墙钟估算（当前修正 `C = 16`；保留初始估算旧值 `C = 7`）**：
+  - **初始估算（立项 `d0`：`C = 7`）**：参照 `Q-06`（`7/7` 圈）与 `Q-04`（工作者 `24.9 min/步`、验收者 `14.8 min/圈`、独立评审 `7.4 min/轮`），初估 `C = 7`（`M-01`: 2、`M-02`: 3、`M-03`: 2，未计入每步对抗性缺陷修复圈与运行期复评）。
+  - **运行期复评实测修正（`c8 → c9`：`C = 16`）**：
+    - 实测（Cycles 1–8）：`M-01` 实耗 `4` 圈（2 步 × 2 圈/步）；`M-02 Step 2.1` 实耗 `2` 圈；`M-02 Step 2.2` 已耗 `2` 圈（因多副本漂移复现进入复评）。实测单位成本：功能步工作者中位 `23 min`（`19–28 min`）、修复步工作者中位 `10.5 min`（`6–13 min`）、独立验收者中位 `9 min`（`4–16 min`，含全量 CI 里程碑闭环约 `18 min`）、独立评审 `3–7 min/轮`；运行期复评与圈数之比 `1/9 ≈ 0.11`。
+    - 修正后总圈数 `C = 16`：`M-01` 实测 `4` 圈（`c1–c4`，已完成）+ `M-02` 预计 `8` 圈（`c5–c8` 已耗 4 圈 + `c9` 复评 + `c10` `Step 2.2` 结构性闭合 + `c11–c12` `Step 2.3`）+ `M-03` 预计 `4` 圈（`c13–c14` `Step 3.1` + `c15–c16` `Step 3.2`）。
+    - **下一次核对点**：`M-02` 完成后核对 `Step 2.2`（`c10`）与 `Step 2.3`（`c11–c12`）实际圈数与耗时。
 - **硬预算（来自 Task 价值判断与项目规则，不可随估算上调）**：
   - 付费外部 API 调用上限：`0`（已用量：`0`）；
   - 宿主机 `127.0.0.1:5432` 或 `iris-wt-*` 容器触碰上限：`0`（已用量：`0`）；
