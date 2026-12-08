@@ -70,4 +70,25 @@
 
 ## 工作者提案
 
-（待 `M-03 Step 3.2` 工作者完成后覆盖写入。）
+- **本步做了什么（`M-03 Step 3.2`）**：
+  1. 执行 `git fetch origin && git merge --no-edit origin/main`（无 rebase，合并提交 `624b37d`，合入主干提交 `d61f6a07e67f9b85fe999b572cbaa0ab913fc333`），零冲突、零越界（`git diff origin/main -- docs/axiom-roadmap/axiom-roadmap.md` 为空）。
+  2. 在合并最新 `origin/main` 后的分支上完成全套验收命令与门禁复跑：
+     - `check_q05_gates.mjs .` → 退出码 `0`（`G1..G7` **7/7 `passed`**，`G1` 越界 `[]`、`G2` 14 文件 0 违规、`G3` `moon fmt` 零漂移、`G4` `moon info` native/js 零漂移、`G5` `moon check --deny-warn` 零警告、`G6` `src/core` `wasm-gc` 10/10、`G7` PG 孤儿库 `0`）；
+     - 双判定器 `--self-test-negative` → 退出码 `0`（8/8 + 8/8）；
+     - `check_q05_contracts.mjs . --contract 1`（5/5）与 `--contract 2`（5/5）→ 均退出码 `0`；
+     - `check_q05_contracts.mjs . --contract all`（默认 40 种子，合入 PR 前）→ `passedCount = 14`、`failedCount = 0`、`unknownCount = 1`（仅 `Q05-C3-Z5`）、`runHealth.healthy = true`、`native 25/25 (2329 ms)` / `js 25/25 (2351 ms)`；
+     - `check_q05_contracts.mjs . --contract all --fuzz-seeds 150`（合入 PR 前）→ `passedCount = 14`、`failedCount = 0`、`unknownCount = 1`（仅 `Q05-C3-Z5`）、`runHealth.healthy = true`、`native 25/25 (4920 ms)` / `js 25/25 (4886 ms)`；
+     - 全量 `bash scripts/ci.sh` → 退出码 `0`（`wasm-gc`: `10/10`、`native`: `138/138`、`js`: `138/138`，零警告零漂移），`psql` 确认 `127.0.0.1:55439` 上 `axiom_test_*` 孤儿库为 `0`。
+  3. 将 `docs/axiom-activity-workflows/axiom-activity-workflows.md` 中 `M-03` 状态标为 `待审`（不标 `已完成`，不自行退休 `R-05`），落盘 `docs/axiom-activity-workflows/evidence/cycle-5/` 证据，提交检查点 `8a53c9f8ed9c76c2217d490d0a3938d1ce6c766c` 并推送至 `origin axiom-activity-workflows`。
+  4. 执行 `gh pr create --base main --head axiom-activity-workflows --fill` 创建 PR **https://github.com/fluxionlab/axiom/pull/1**，随后执行 `gh pr merge 1 --merge` 保留合并历史合入 `main`（合并提交 SHA：**`a99999dd43bfe9df2000584ec983ee98b50ff268`**）。
+  5. 执行 `git fetch origin` 核实：`origin/main:src/activity/moon.pkg` 存在、`git diff origin/main..HEAD -- src/` 为空、`git merge-base --is-ancestor HEAD origin/main` 为真；在合入后即时复跑 `check_q05_contracts.mjs . --contract all` 实测退出码 `0`（**`15/15 passed`**、`failedCount = 0`、`unknownCount = 0`、`Q05-C3-Z5 = passed`、`runHealth.healthy = true`、`native 25/25 (2299 ms)` / `js 25/25 (2419 ms)`，输出见 `evidence/cycle-5/contracts_all_post_pr.json`）。
+  6. 填写本「工作者提案」与 `retro.md` 后提交文档记录并推送 `origin axiom-activity-workflows`（此时仅 `docs/axiom-activity-workflows/` 领先 `origin/main`，`src/` 与 `origin/main` 完全一致）。
+- **实际投入**：约 `5 分钟`（低于预计 `8–12 分钟`），`0` 付费外部调用。
+- **对照预期的完成情况**（最终由 Cycle 5 独立验收者在 `origin/main` 干净克隆上判定）：
+  - 不变量 1（合并 `origin/main`、零冲突、零越界与 `check_q05_gates.mjs` `7/7`）：已满足（`evidence/cycle-5/gates.json`）。
+  - 不变量 2（合并后 `bash scripts/ci.sh` 与 `--fuzz-seeds 150` 全绿、40 种子单目标 `~2.3s` `< 15s`、PG 零孤儿库）：已满足（`evidence/cycle-5/{ci.log,contracts_all_40.json,contracts_all_150.json}`）。
+  - 不变量 3（PR #1 经 `--merge` 合入 `main`、`origin/main:src/activity/moon.pkg` 存在、`git diff origin/main..HEAD -- src/` 为空、`M-03` 标 `待审`、证据与提案推送完毕）：已满足（PR `https://github.com/fluxionlab/axiom/pull/1`、合入提交 `a99999dd43bfe9df2000584ec983ee98b50ff268`、合入前检查点 `8a53c9f8ed9c76c2217d490d0a3938d1ce6c766c`）。
+- **进度量的本步值及来源**：`q05-contract-cells-passing(up) = 15`（来源：合入 PR #1 后实测 `node docs/axiom-activity-workflows/reference/check_q05_contracts.mjs . --contract all` 退出码 `0`，`passedCount = 15`、`failedCount = 0`、`unknownCount = 0`、`runHealth.healthy = true`，保存于 `docs/axiom-activity-workflows/evidence/cycle-5/contracts_all_post_pr.json`；最终值由 Cycle 5 独立验收者在 `origin/main` 干净克隆上复跑确认并写入状态头）。
+- **下一步提案及理由**：由 **Cycle 5 独立验收者**在 `origin/main`（`a99999dd43bfe9df2000584ec983ee98b50ff268`）的隔离干净克隆上执行终态全量核验（`bash scripts/ensure-deps.sh`、`check_q05_gates.mjs .`、双判定器 `--self-test-negative`、`check_q05_contracts.mjs . --contract all` 与 `--fuzz-seeds 150`、全量 `bash scripts/ci.sh` 与 PG 零孤儿库复查），核验通过后将进度量推进至 `15`、退休 `R-05`（`risks: 5/5`）、将 `M-03` 标为 `已完成`（`milestones: 3/3`）并将状态头置为 `status: 已完成`。
+- **复评或换量提案**：无（进度量 `q05-contract-cells-passing(up)` 已按计划收敛至终点 `15/15`，无方案证伪或停滞迹象）。
+- **向主 agent 提过的问题及得到的回答**：无（本步无未明问题）。

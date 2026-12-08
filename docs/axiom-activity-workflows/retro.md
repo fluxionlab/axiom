@@ -427,3 +427,24 @@
 - **本轮用量**：无。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待工作者完成 `M-03 Step 3.2` 后核对 PR 合入与「工作者提案」并派发 Cycle 5 独立验收者（终态核验）。
+
+
+---
+
+## [Cycle 5 / M-03 Step 3.2 工作者] 工作者 — 合并 origin/main、全量回归与 PR #1 合入 main
+
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：完成 `M-03 Step 3.2` 全部工作：无 rebase 合并最新 `origin/main`（`d61f6a07e67f9b85fe999b572cbaa0ab913fc333`，合并提交 `624b37d`），复跑全部门禁、40/150 种子契约套件与全量 `bash scripts/ci.sh` 全绿，标 `M-03` 为 `待审` 并提交检查点 `8a53c9f8ed9c76c2217d490d0a3938d1ce6c766c` 推送 `origin axiom-activity-workflows`，经 `gh pr create --fill` 与 `gh pr merge 1 --merge` 将 PR **https://github.com/fluxionlab/axiom/pull/1** 合入 `main`（合并提交 **`a99999dd43bfe9df2000584ec983ee98b50ff268`**），合入后复测 `check_q05_contracts.mjs . --contract all` 退出码 `0`（`15/15 passed`），已提交「工作者提案」与本记录并推送 `origin axiom-activity-workflows`，交 Cycle 5 独立验收者在 `origin/main` 干净克隆执行终态核验。
+- **上一轮预期核对**（自查记录，最终由 Cycle 5 独立验收者在 `origin/main` 干净克隆判定）：
+  - 预期 1（`origin/main` 合入与 15/15 契约）：合并 `origin/main` 零冲突、零越界；合入前 40 种子（`native 2329 ms` / `js 2351 ms`）与 150 种子（`native 4920 ms` / `js 4886 ms`）均 `14/15`、`failedCount = 0`、`runHealth.healthy = true`；PR #1 合入 `origin/main`（`a99999d`）后即时复测 `--contract all` 得 `15/15 passed`（`Q05-C3-Z5 = passed`，`native 2299 ms` / `js 2419 ms`，`evidence/cycle-5/contracts_all_post_pr.json`）。
+  - 预期 2（全量门禁与 CI 全绿）：`check_q05_gates.mjs .` 退出码 `0`（`G1..G7` 7/7）、双判定器 `--self-test-negative` 退出码 `0`（8/8 + 8/8）、`--contract 1`（5/5）与 `--contract 2`（5/5）均退出码 `0`、全量 `bash scripts/ci.sh` 退出码 `0`（`wasm-gc 10/10`、`native 138/138`、`js 138/138`），`psql` 确认 `127.0.0.1:55439` 上 `axiom_test_*` 孤儿库为 `0`。
+  - 预期 3（`待审` 交接与 `origin/main` 同步）：`M-03` 已标 `待审`（`R-05` 保持 `开放` 交验收者退休），`origin/main:src/activity/moon.pkg` 存在且 `git diff origin/main..HEAD -- src/` 为空。
+- **本轮预期与预计投入**：预期 Cycle 5 独立验收者在 `origin/main`（`a99999dd43bfe9df2000584ec983ee98b50ff268`）干净克隆上复验 `15/15`、150 种子与全量 `bash scripts/ci.sh` 全部通过，退休 `R-05`，将 `M-03` 标为 `已完成` 并将状态头置为 `status: 已完成`；预计验收耗时 `6–9 分钟`。
+- **偏离说明**：无。
+- **证据位置**：
+  - GitHub PR 与合入提交：`https://github.com/fluxionlab/axiom/pull/1`、`origin/main` 合并提交 `a99999dd43bfe9df2000584ec983ee98b50ff268`、合入前检查点 `8a53c9f8ed9c76c2217d490d0a3938d1ce6c766c`
+  - 验收命令输出：`docs/axiom-activity-workflows/evidence/cycle-5/{gates.json,gates_neg_selftest.json,contracts_neg_selftest.json,contracts_c1.json,contracts_c2.json,contracts_all_40.json,contracts_all_150.json,contracts_all_post_pr.json,ci.log}`
+  - 设计文档与工作者提案：`docs/axiom-activity-workflows/axiom-activity-workflows.md`（`M-03` 标 `待审`）、`docs/axiom-activity-workflows/axiom-activity-workflows-acceptance.md`（「工作者提案」段）
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 5 分钟。
+- **下一步**：交回主 agent 核对 PR #1 合入、`M-03: 待审` 与「工作者提案」后，派发 Cycle 5 独立验收者在 `origin/main` 干净克隆上执行终态核验。
