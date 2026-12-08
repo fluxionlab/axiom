@@ -699,6 +699,127 @@ for (const pkg of discovered) {
         });
       }
     }
+
+    // Structural single-authority invariant for InlineFkHost planning & incremental execution
+    // (closes D-C6-01 internal bool-vs-numeric fork drift):
+    // 1. Exactly ONE `plan_*` function across `src/computations` may implement InlineFkHost
+    //    host/target event relevance routing (`event.record_name == host_entity` / `target_entity`).
+    // 2. Exactly ONE incremental execution function may match `AggRelationBinding::InlineFkHost`,
+    //    and it must not carry a boolean-only bypass flag or skip the authoritative PK lookup.
+    if (ownerFile) {
+      const ownerNoStrings = stripCommentsAndStrings(
+        fs.readFileSync(path.join(dirFull, ownerFile), "utf8")
+      );
+      const extractTopLevelFns = (cleanSrc) => {
+        const lines = cleanSrc.split("\n");
+        const fns = [];
+        let depth = 0;
+        for (let i = 0; i < lines.length; i++) {
+          const trimmed = lines[i].trim();
+          const m =
+            depth === 0 &&
+            trimmed.match(
+              /^(?:(?:pub(?:\([^)]*\))?|priv)\s+)?(?:async\s+)?fn\s+([A-Za-z0-9_:]+)\s*\(/
+            );
+          if (m) {
+            const name = m[1];
+            let sig = "";
+            let body = "";
+            let braceDepth = 0;
+            let sawBrace = false;
+            let j = i;
+            while (j < lines.length) {
+              const l = lines[j];
+              if (!sawBrace) {
+                const idx = l.indexOf("{");
+                if (idx >= 0) {
+                  sig += l.slice(0, idx);
+                  const rest = l.slice(idx);
+                  body += rest + "\n";
+                  for (const ch of rest) {
+                    if (ch === "{") braceDepth++;
+                    else if (ch === "}") braceDepth--;
+                  }
+                  sawBrace = true;
+                } else {
+                  sig += l + "\n";
+                }
+              } else {
+                body += l + "\n";
+                for (const ch of l) {
+                  if (ch === "{") braceDepth++;
+                  else if (ch === "}") braceDepth--;
+                }
+              }
+              j++;
+              if (sawBrace && braceDepth <= 0) break;
+            }
+            fns.push({ name, sig, body });
+            i = j - 1;
+            continue;
+          }
+          for (const ch of lines[i]) {
+            if (ch === "{") depth++;
+            else if (ch === "}") depth = Math.max(0, depth - 1);
+          }
+        }
+        return fns;
+      };
+
+      const ownerFns = extractTopLevelFns(ownerNoStrings);
+      const inlineHostPlanners = ownerFns.filter(
+        (fn) =>
+          (fn.name.startsWith("plan_") || /IncrementalPlan/.test(fn.sig)) &&
+          /\bevent\.record_name\s*==\s*(?:host_entity|logical_host)\b/.test(
+            fn.body
+          )
+      );
+      if (inlineHostPlanners.length !== 1) {
+        pkgIssues.push({
+          code: "SINGLE_INLINE_FK_HOST_PLANNER",
+          detail: `${pkg}/${ownerFile} must have exactly 1 authoritative InlineFkHost planner routing host/target events (shared by numeric & bool agg), found ${inlineHostPlanners.length}: [${inlineHostPlanners.map((x) => x.name).join(", ")}]`,
+        });
+      }
+
+      const inlineHostIncFns = ownerFns.filter(
+        (fn) =>
+          /incremental|delta/.test(fn.name) &&
+          !fn.name.startsWith("plan_") &&
+          /\bAggRelationBinding::InlineFkHost\b/.test(fn.body)
+      );
+      if (inlineHostIncFns.length !== 1) {
+        pkgIssues.push({
+          code: "SINGLE_INLINE_FK_HOST_EXECUTION",
+          detail: `${pkg}/${ownerFile} must have exactly 1 authoritative incremental InlineFkHost execution function, found ${inlineHostIncFns.length}: [${inlineHostIncFns.map((x) => x.name).join(", ")}]`,
+        });
+      } else {
+        const incFn = inlineHostIncFns[0];
+        if (
+          /\b(?:BoolAggMode|[a-z0-9_]*inline_host_target[a-z0-9_]*|is_bool[a-z0-9_]*|bool_mode[a-z0-9_]*)\b/.test(
+            incFn.sig
+          )
+        ) {
+          pkgIssues.push({
+            code: "SINGLE_INLINE_FK_HOST_EXECUTION",
+            detail: `${pkg}/${ownerFile} function ${incFn.name} must not branch on boolean-only flags for InlineFkHost execution`,
+          });
+        }
+        const hostArmMatch = incFn.body.match(
+          /AggRelationBinding::InlineFkHost\b([\s\S]*?)AggRelationBinding::JoinTableLink\b/
+        );
+        if (
+          hostArmMatch &&
+          /event\.record_name\s*==\s*target_entity[\s\S]{0,400}AggIncrementalStep::Transitions\b/.test(
+            hostArmMatch[1]
+          )
+        ) {
+          pkgIssues.push({
+            code: "SINGLE_INLINE_FK_HOST_EXECUTION",
+            detail: `${pkg}/${ownerFile} function ${incFn.name} contains a target-snapshot Transitions bypass inside InlineFkHost instead of the unified ExactSingle PK lookup`,
+          });
+        }
+      }
+    }
   }
 
   if (prodFileCount === 0) {

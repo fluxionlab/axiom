@@ -1402,6 +1402,101 @@ async fn precompute_join_nested_atoms(
 }
 
 ///|
+/// Single authoritative `plan_incremental` router for `AggRelationBinding::InlineFkHost`
+/// shared across ALL 6 aggregation operators (`Count`, `Summation`, `WeightedSummation`,
+/// `Average`, `Every`, `Any`). Evaluates host-FK relevance and target-field relevance
+/// independently (never a mutually exclusive `if is_host / else` fork) so self-referencing
+/// `InlineFkHost` (`host_entity == target_entity`, including self-loops) handles host FK
+/// mutations, target predicate/value mutations, and combined updates consistently across
+/// all 6 operators while preserving `REQ-02` short-circuit vs explicit `FullRecompute`.
+fn plan_inline_fk_host_incremental(
+  host_entity : String,
+  fk_property : String,
+  target_entity : String,
+  target_is_view : Bool,
+  inline_host_needs_target : Bool,
+  filter_is_local : Bool,
+  watched_local : Array[String],
+  callback_unbounded_fields : Bool,
+  bool_mode_and_pred : (BoolAggMode, ((@storage.Record) -> Bool)?)?,
+  trace : ExecutionTrace,
+  event : @storage.RecordMutationEvent,
+) -> @runtime.IncrementalPlan {
+  let record_skip = fn(reason : String) -> @runtime.IncrementalPlan {
+    trace.record_skip()
+    @runtime.IncrementalPlan::Skip(reason)
+  }
+  let needs_target = inline_host_needs_target || target_is_view
+  let is_host = event.record_name == host_entity
+  let is_target = needs_target && event.record_name == target_entity
+  if !is_host && !is_target {
+    return record_skip("unrelated record")
+  }
+  if !filter_is_local {
+    return @runtime.IncrementalPlan::FullRecompute(
+      "inline host aggregate filter references nested relation path",
+    )
+  }
+  let plan_target_only_event = fn() -> @runtime.IncrementalPlan {
+    match bool_mode_and_pred {
+      Some((mode, Some(pred))) =>
+        plan_single_bool_event(mode, [fk_property], pred, trace, event)
+      Some((_, None)) =>
+        @runtime.IncrementalPlan::FullRecompute(
+          "unregistered bool aggregate callback",
+        )
+      None => @runtime.IncrementalPlan::Incremental([fk_property], true)
+    }
+  }
+  match event.kind {
+    @core.MutationEventKind::Any =>
+      @runtime.IncrementalPlan::FullRecompute("generic mutation event")
+    @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
+      if !is_host && is_target {
+        plan_target_only_event()
+      } else {
+        @runtime.IncrementalPlan::Incremental([fk_property], true)
+      }
+    @core.MutationEventKind::Update => {
+      let touches_host_fk = is_host &&
+        (
+          event.changed_keys.length() == 0 ||
+          event.changed_keys.contains(fk_property)
+        )
+      let host_fk_actually_changed = if !touches_host_fk {
+        false
+      } else {
+        match (event.old_record, event.record) {
+          (Some(o), Some(n)) =>
+            record_field_id(o, fk_property) != record_field_id(n, fk_property)
+          _ => true
+        }
+      }
+      let touches_target = is_target &&
+        (
+          callback_unbounded_fields ||
+          (
+            watched_local.length() > 0 &&
+            (
+              event.changed_keys.length() == 0 ||
+              keys_intersect(event.changed_keys, watched_local)
+            )
+          )
+        )
+      if !host_fk_actually_changed && !touches_target {
+        record_skip(
+          "update does not affect inline host fk, filter, or target value field",
+        )
+      } else if !host_fk_actually_changed && touches_target {
+        plan_target_only_event()
+      } else {
+        @runtime.IncrementalPlan::Incremental([fk_property], true)
+      }
+    }
+  }
+}
+
+///|
 /// Single authoritative `plan_incremental` shared across `Count`, `Summation`,
 /// `WeightedSummation`, and `Average`.
 fn plan_agg_incremental(
@@ -1537,50 +1632,20 @@ fn plan_agg_incremental(
       target_entity~,
       target_is_view~,
       ..
-    ) => {
-      let needs_target = inline_host_needs_target || target_is_view
-      let is_host = event.record_name == host_entity
-      let is_target = needs_target && event.record_name == target_entity
-      if !is_host && !is_target {
-        return record_skip("unrelated record")
-      }
-      if !filter_is_local {
-        return @runtime.IncrementalPlan::FullRecompute(
-          "inline host aggregate filter references nested relation path",
-        )
-      }
-      match event.kind {
-        @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
-          @runtime.IncrementalPlan::Incremental([fk_property], true)
-        @core.MutationEventKind::Update => {
-          let touches_host_fk = is_host &&
-            (
-              event.changed_keys.length() == 0 ||
-              event.changed_keys.contains(fk_property)
-            )
-          let touches_target = is_target &&
-            (
-              callback_unbounded_fields ||
-              (
-                watched_local.length() > 0 &&
-                (
-                  event.changed_keys.length() == 0 ||
-                  keys_intersect(event.changed_keys, watched_local)
-                )
-              )
-            )
-          if !touches_host_fk && !touches_target {
-            record_skip(
-              "update does not affect inline host fk, filter, or target value field",
-            )
-          } else {
-            @runtime.IncrementalPlan::Incremental([fk_property], true)
-          }
-        }
-        @core.MutationEventKind::Any =>
-          @runtime.IncrementalPlan::FullRecompute("generic mutation event")
-      }
-    }
+    ) =>
+      plan_inline_fk_host_incremental(
+        host_entity,
+        fk_property,
+        target_entity,
+        target_is_view,
+        inline_host_needs_target,
+        filter_is_local,
+        watched_local,
+        callback_unbounded_fields,
+        None,
+        trace,
+        event,
+      )
     AggRelationBinding::JoinTableLink(
       relation_name~,
       target_entity~,
@@ -2036,63 +2101,20 @@ fn plan_bool_agg_incremental(
       target_entity~,
       target_is_view~,
       ..
-    ) => {
-      let needs_target = inline_host_needs_target || target_is_view
-      let is_host = event.record_name == host_entity
-      let is_target = needs_target && event.record_name == target_entity
-      if !is_host && !is_target {
-        return record_skip("unrelated record")
-      }
-      if !filter_is_local {
-        return @runtime.IncrementalPlan::FullRecompute(
-          "inline host bool aggregate predicate references nested relation path",
-        )
-      }
-      if is_host {
-        match event.kind {
-          @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
-            @runtime.IncrementalPlan::Incremental([fk_property], true)
-          @core.MutationEventKind::Update => {
-            let touches_host_fk = event.changed_keys.length() == 0 ||
-              event.changed_keys.contains(fk_property)
-            if !touches_host_fk {
-              record_skip("update does not affect inline host fk")
-            } else {
-              match (event.old_record, event.record) {
-                (Some(o), Some(n)) if record_field_id(o, fk_property) ==
-                  record_field_id(n, fk_property) =>
-                  record_skip("inline host fk unchanged")
-                _ => @runtime.IncrementalPlan::Incremental([fk_property], true)
-              }
-            }
-          }
-          @core.MutationEventKind::Any =>
-            @runtime.IncrementalPlan::FullRecompute("generic mutation event")
-        }
-      } else {
-        if event.kind == @core.MutationEventKind::Update &&
-          !callback_unbounded_fields &&
-          (
-            watched_local.length() == 0 ||
-            (
-              event.changed_keys.length() > 0 &&
-              !keys_intersect(event.changed_keys, watched_local)
-            )
-          ) {
-          return record_skip(
-            "update does not affect inline host target bool predicate",
-          )
-        }
-        match local_pred_opt {
-          None =>
-            @runtime.IncrementalPlan::FullRecompute(
-              "unregistered bool aggregate callback",
-            )
-          Some(pred) =>
-            plan_single_bool_event(mode, [fk_property], pred, trace, event)
-        }
-      }
-    }
+    ) =>
+      plan_inline_fk_host_incremental(
+        host_entity,
+        fk_property,
+        target_entity,
+        target_is_view,
+        inline_host_needs_target,
+        filter_is_local,
+        watched_local,
+        callback_unbounded_fields,
+        Some((mode, local_pred_opt)),
+        trace,
+        event,
+      )
     AggRelationBinding::JoinTableLink(
       relation_name~,
       target_entity~,
@@ -2604,7 +2626,6 @@ async fn compute_agg_incremental_step(
   binding : AggRelationBinding,
   match_exp : @core.BoolExp?,
   inline_host_needs_target : Bool,
-  exact_single_on_inline_host_target : Bool,
   ctx : @runtime.ComputationContext,
   event : @storage.RecordMutationEvent,
   host_id : String?,
@@ -2724,6 +2745,14 @@ async fn compute_agg_incremental_step(
     ) => {
       if !inline_host_needs_target && !target_is_view {
         // Pure zero-query FK presence check (unfiltered non-view Count/Every/Any on InlineFkHost).
+        // Under self-referencing InlineFkHost (`host_entity == target_entity`), only apply the
+        // event snapshot to its own host record (never falsely attribute a manager's FK change
+        // to its reports).
+        match host_id {
+          Some(hid) if event.record_id.length() > 0 && hid != event.record_id =>
+            return AggIncrementalStep::Transitions([])
+          _ => ()
+        }
         let has_fk = fn(rec : @storage.Record) -> AggJoinItemState {
           if record_field_id(rec, fk_property) is Some(_) {
             { present: true, matched: true, value: 1.0, }
@@ -2764,40 +2793,9 @@ async fn compute_agg_incremental_step(
             "missing host_id for InlineFkHost",
           )
       }
-      if !exact_single_on_inline_host_target &&
-        event.record_name == target_entity &&
-        event.record_id.length() > 0 {
-        return match event.kind {
-          @core.MutationEventKind::Create =>
-            match event.record {
-              Some(t_rec) =>
-                AggIncrementalStep::Transitions([(absent, eval_present(t_rec))])
-              None =>
-                AggIncrementalStep::Fallback("missing created target snapshot")
-            }
-          @core.MutationEventKind::Delete =>
-            match event.old_record {
-              Some(t_rec) =>
-                AggIncrementalStep::Transitions([(eval_present(t_rec), absent)])
-              None =>
-                AggIncrementalStep::Fallback("missing deleted target snapshot")
-            }
-          @core.MutationEventKind::Update =>
-            match (event.old_record, event.record) {
-              (Some(old_t), Some(new_t)) =>
-                AggIncrementalStep::Transitions([
-                  (eval_present(old_t), eval_present(new_t)),
-                ])
-              _ =>
-                AggIncrementalStep::Fallback(
-                  "missing before/after target snapshots",
-                )
-            }
-          @core.MutationEventKind::Any =>
-            AggIncrementalStep::Fallback("generic mutation event")
-        }
-      }
-      // At most ONE related target exists per host: resolve via 1-2 O(1) PK lookups.
+      // Single authoritative InlineFkHost resolver shared across ALL 6 aggregation operators:
+      // at most ONE related target exists per host, resolved via 1-2 O(1) PK lookups (works
+      // uniformly for both cross-entity and self-referencing InlineFkHost including self-loops).
       let host_rec_opt = if event.record_name == host_entity &&
         event.record_id == hid {
         match event.kind {
@@ -3071,8 +3069,8 @@ async fn compute_agg_delta(
 ) -> NumericIncrementalDelta raise @runtime.RuntimeError {
   match
     compute_agg_incremental_step(
-      handle_id, binding, match_exp, inline_host_needs_target, true, ctx, event,
-      host_id, item_predicate, eval_value,
+      handle_id, binding, match_exp, inline_host_needs_target, ctx, event, host_id,
+      item_predicate, eval_value,
     ) {
     AggIncrementalStep::Fallback(reason) =>
       NumericIncrementalDelta::Fallback(reason)

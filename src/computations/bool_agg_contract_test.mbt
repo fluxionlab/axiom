@@ -3927,3 +3927,1106 @@ async test "[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, Fi
     })
   })
 }
+
+///|
+/// Builds the `D-C6-01` regression schema covering self-referencing `InlineFkHost`
+/// (`D6Emp.manager -> D6Emp`, `ManyToOne`) across ALL 6 aggregation operators
+/// (`Count`, `Summation`, `WeightedSummation`, `Average`, `Every(not_empty=false/true)`,
+/// `Any`), plus unfiltered self-ref `InlineFkHost` (`match_exp = None`) and
+/// `after_dispatch` rollback verification.
+fn build_c1_a4_d_c6_01_self_inline_host_schema() -> @core.Schema raise Error {
+  let mgr_active = @core.BoolExp::atom(
+    "active",
+    @core.MatchOp::Eq(Json::boolean(true)),
+  )
+  let emp = @core.Entity::new("D6Emp", properties=[
+    @core.Property::string("name", nullable=false),
+    @core.Property::boolean("active", nullable=false),
+    @core.Property::int("level", nullable=false),
+    @core.Property::float("bonus", nullable=false),
+    // Filtered self-referencing InlineFkHost across all 6 aggregation operators
+    @core.Property::int(
+      "mgr_cnt",
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D6Emp",
+          property_name: Some("manager"),
+          match_exp: Some(mgr_active),
+          attribute_query: ["active"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::int(
+      "mgr_sum",
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "D6Emp",
+          property_name: Some("manager"),
+          value_field: "level",
+          match_exp: Some(mgr_active),
+          attribute_query: ["active", "level"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::float(
+      "mgr_wsum",
+      computation=Some(
+        @core.ComputationSpec::WeightedSummation({
+          record_name: "D6Emp",
+          property_name: Some("manager"),
+          weight_field: "level",
+          value_field: "bonus",
+          match_exp: Some(mgr_active),
+          attribute_query: ["active", "level", "bonus"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::float(
+      "mgr_avg",
+      computation=Some(
+        @core.ComputationSpec::Average({
+          record_name: "D6Emp",
+          property_name: Some("manager"),
+          value_field: "bonus",
+          match_exp: Some(mgr_active),
+          attribute_query: ["active", "bonus"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "mgr_any",
+      computation=Some(
+        @core.ComputationSpec::Any({
+          record_name: "D6Emp",
+          property_name: Some("manager"),
+          match_exp: Some(mgr_active),
+          attribute_query: ["active"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "mgr_every_vac",
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D6Emp",
+          property_name: Some("manager"),
+          match_exp: Some(mgr_active),
+          attribute_query: ["active"],
+          callback_name: None,
+          not_empty: false,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "mgr_every_ne",
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D6Emp",
+          property_name: Some("manager"),
+          match_exp: Some(mgr_active),
+          attribute_query: ["active"],
+          callback_name: None,
+          not_empty: true,
+        }),
+      ),
+    ),
+    // Unfiltered self-referencing InlineFkHost (match_exp = None)
+    @core.Property::int(
+      "mgr_cnt_unfiltered",
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D6Emp",
+          property_name: Some("manager"),
+          match_exp: None,
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.Property::boolean(
+      "has_mgr_any",
+      computation=Some(
+        @core.ComputationSpec::Any({
+          record_name: "D6Emp",
+          property_name: Some("manager"),
+          match_exp: None,
+          attribute_query: [],
+          callback_name: None,
+        }),
+      ),
+    ),
+  ])
+
+  let mgr_rel = @core.Relation::new(
+    name=Some("D6EmpManager"),
+    source="D6Emp",
+    source_property="manager",
+    target="D6Emp",
+    target_property="reports",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+
+  let abort_interaction = @core.Interaction::new(
+    name="d6_emp_update_and_abort",
+    action=@core.Action::new("d6_emp_update_and_abort"),
+  )
+
+  @core.Schema::new(entities=[emp], relations=[mgr_rel], interactions=[
+    abort_interaction,
+  ])
+}
+
+///|
+async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
+  driver : &@driver.DatabaseDriver,
+  fresh_driver : &@driver.DatabaseDriver,
+) -> Unit raise Error {
+  let schema = build_c1_a4_d_c6_01_self_inline_host_schema()
+  let tracer = @computations.ExecutionTraceBook::new()
+  let controller = @runtime.Controller::new(schema, driver)
+  @computations.register_builtin_computations_on_controller(
+    controller,
+    tracer=Some(tracer),
+  )
+
+  controller.register_action("d6_emp_update_and_abort", async fn(wctx, ictx) {
+    let target_id = match ictx.payload.get("id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let _ = wctx.update_fact(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_id)),
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
+  })
+  controller.register_after_dispatch("d6_emp_update_and_abort", _adctx => {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation="d6_emp_update_and_abort",
+      message="intentional rollback for D-C6-01 verification",
+    )
+  })
+
+  controller.setup()
+
+  let tr_any = tracer.get("D6Emp.mgr_any").unwrap()
+  let tr_ev_vac = tracer.get("D6Emp.mgr_every_vac").unwrap()
+  let tr_ev_ne = tracer.get("D6Emp.mgr_every_ne").unwrap()
+
+  let ceo = controller.create_fact(
+    "D6Emp",
+    Map([
+      ("name", @driver.SqlValue::Text("CEO")),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("level", @driver.SqlValue::Int(10L)),
+      ("bonus", @driver.SqlValue::Float(100.0)),
+    ]),
+  )
+  let ceo_id = ceo.id().unwrap()
+
+  let boss = controller.create_fact(
+    "D6Emp",
+    Map([
+      ("name", @driver.SqlValue::Text("Boss")),
+      ("active", @driver.SqlValue::Bool(false)),
+      ("level", @driver.SqlValue::Int(5L)),
+      ("bonus", @driver.SqlValue::Float(50.0)),
+    ]),
+  )
+  let boss_id = boss.id().unwrap()
+
+  let emp1 = controller.create_fact(
+    "D6Emp",
+    Map([
+      ("name", @driver.SqlValue::Text("Emp1")),
+      ("active", @driver.SqlValue::Bool(false)),
+      ("level", @driver.SqlValue::Int(2L)),
+      ("bonus", @driver.SqlValue::Float(20.0)),
+      ("manager", @driver.SqlValue::Text(boss_id)),
+    ]),
+  )
+  let emp1_id = emp1.id().unwrap()
+
+  // Initial check: emp1 -> boss(active=false)
+  let e1_0 = controller
+    .find_one(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(emp1_id)),
+    )
+    .unwrap()
+  assert_eq(e1_0.get("mgr_cnt"), Some(@driver.SqlValue::Int(0L)))
+  assert_eq(e1_0.get("mgr_cnt_unfiltered"), Some(@driver.SqlValue::Int(1L)))
+  assert_bool_sql(e1_0.get("has_mgr_any"), true, "emp1 init has_mgr_any")
+  assert_bool_sql(e1_0.get("mgr_any"), false, "emp1 init mgr_any")
+  assert_bool_sql(e1_0.get("mgr_every_vac"), false, "emp1 init mgr_every_vac")
+  assert_bool_sql(e1_0.get("mgr_every_ne"), false, "emp1 init mgr_every_ne")
+
+  // Rollback check on boss.active=true before real Case A
+  let mut saw_abort = false
+  try {
+    let _ = controller.dispatch(
+      "d6_emp_update_and_abort",
+      @runtime.InteractionContext::new(
+        payload=Map([("id", @driver.SqlValue::Text(boss_id))]),
+      ),
+    )
+  } catch {
+    @runtime.RuntimeError::ComputationFailed(..) => saw_abort = true
+    _ => ()
+  }
+  assert_true(saw_abort)
+  let e1_post_abort = controller
+    .find_one(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(emp1_id)),
+    )
+    .unwrap()
+  assert_bool_sql(
+    e1_post_abort.get("mgr_any"),
+    false,
+    "emp1 post-abort mgr_any still false",
+  )
+
+  // --- Case A: boss.active: false -> true (without changing boss.manager!) ---
+  tracer.reset_all()
+  let _ = controller.update_fact(
+    "D6Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  let e1_a = controller
+    .find_one(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(emp1_id)),
+    )
+    .unwrap()
+  let b_a = controller
+    .find_one(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+    )
+    .unwrap()
+  assert_eq(e1_a.get("mgr_cnt"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(e1_a.get("mgr_sum"), Some(@driver.SqlValue::Int(5L)))
+  assert_bool_sql(
+    e1_a.get("mgr_any"),
+    true,
+    "D-C6-01 Case A: emp1 mgr_any after boss.active=true",
+  )
+  assert_bool_sql(
+    e1_a.get("mgr_every_vac"),
+    true,
+    "D-C6-01 Case A: emp1 mgr_every_vac after boss.active=true",
+  )
+  assert_bool_sql(
+    e1_a.get("mgr_every_ne"),
+    true,
+    "D-C6-01 Case A: emp1 mgr_every_ne after boss.active=true",
+  )
+  // Boss itself has manager == null -> MUST NOT be corrupted by boss.active=true!
+  assert_eq(b_a.get("mgr_cnt"), Some(@driver.SqlValue::Int(0L)))
+  assert_bool_sql(b_a.get("mgr_any"), false, "Case A: boss own mgr_any false")
+  assert_bool_sql(
+    b_a.get("mgr_every_vac"),
+    true,
+    "Case A: boss own mgr_every_vac true",
+  )
+  assert_bool_sql(
+    b_a.get("mgr_every_ne"),
+    false,
+    "Case A: boss own mgr_every_ne false",
+  )
+  // ExecutionTrace: Any short-circuits incrementally (full=0), Every runs explicit FullRecompute!
+  assert_eq(tr_any.full_recompute_count(), 0)
+  assert_true(tr_any.incremental_count() >= 1)
+  assert_true(tr_ev_vac.full_recompute_count() >= 1)
+  assert_true(tr_ev_ne.full_recompute_count() >= 1)
+
+  // Case A reverse: boss.active: true -> false
+  let ev_vac_full_before = tr_ev_vac.full_recompute_count()
+  let ev_ne_full_before = tr_ev_ne.full_recompute_count()
+  let any_full_before = tr_any.full_recompute_count()
+  let _ = controller.update_fact(
+    "D6Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  let e1_a2 = controller
+    .find_one(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(emp1_id)),
+    )
+    .unwrap()
+  assert_bool_sql(e1_a2.get("mgr_any"), false, "Case A rev: emp1 mgr_any false")
+  assert_bool_sql(
+    e1_a2.get("mgr_every_vac"),
+    false,
+    "Case A rev: emp1 mgr_every_vac false",
+  )
+  assert_bool_sql(
+    e1_a2.get("mgr_every_ne"),
+    false,
+    "Case A rev: emp1 mgr_every_ne false",
+  )
+  // ExecutionTrace: Every short-circuits incrementally (full unchanged!), Any runs explicit FullRecompute!
+  assert_eq(tr_ev_vac.full_recompute_count(), ev_vac_full_before)
+  assert_eq(tr_ev_ne.full_recompute_count(), ev_ne_full_before)
+  assert_true(tr_any.full_recompute_count() > any_full_before)
+
+  // Unrelated field update on boss (name only) -> Skip!
+  let any_skip_before = tr_any.skip_count()
+  let _ = controller.update_fact(
+    "D6Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+    Map([("name", @driver.SqlValue::Text("BossV2"))]),
+  )
+  assert_true(tr_any.skip_count() > any_skip_before)
+
+  // --- Case E: Unfiltered self-ref InlineFkHost: updating boss.manager=ceo MUST NOT corrupt emp1.mgr_cnt_unfiltered! ---
+  let _ = controller.update_fact(
+    "D6Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+    Map([("manager", @driver.SqlValue::Text(ceo_id))]),
+  )
+  let e1_e = controller
+    .find_one(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(emp1_id)),
+    )
+    .unwrap()
+  let b_e = controller
+    .find_one(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+    )
+    .unwrap()
+  assert_eq(
+    e1_e.get("mgr_cnt_unfiltered"),
+    Some(@driver.SqlValue::Int(1L)),
+    msg="unfiltered self-ref count on emp1 must stay 1 when boss binds manager",
+  )
+  assert_eq(b_e.get("mgr_cnt_unfiltered"), Some(@driver.SqlValue::Int(1L)))
+  assert_bool_sql(b_e.get("has_mgr_any"), true, "boss has_mgr_any true")
+  assert_bool_sql(b_e.get("mgr_any"), true, "boss->ceo(active) mgr_any true")
+
+  // --- Case B: jr.manager: null -> ceo (ceo.active=true, jr.active=false) ---
+  let jr = controller.create_fact(
+    "D6Emp",
+    Map([
+      ("name", @driver.SqlValue::Text("Jr")),
+      ("active", @driver.SqlValue::Bool(false)),
+      ("level", @driver.SqlValue::Int(1L)),
+      ("bonus", @driver.SqlValue::Float(10.0)),
+    ]),
+  )
+  let jr_id = jr.id().unwrap()
+  let _ = controller.update_fact(
+    "D6Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(jr_id)),
+    Map([("manager", @driver.SqlValue::Text(ceo_id))]),
+  )
+  let jr_b = controller
+    .find_one(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(jr_id)),
+    )
+    .unwrap()
+  assert_eq(jr_b.get("mgr_cnt"), Some(@driver.SqlValue::Int(1L)))
+  assert_bool_sql(
+    jr_b.get("mgr_any"),
+    true,
+    "D-C6-01 Case B: jr after manager=ceo(active) mgr_any",
+  )
+  assert_bool_sql(
+    jr_b.get("mgr_every_vac"),
+    true,
+    "D-C6-01 Case B: jr after manager=ceo(active) mgr_every_vac",
+  )
+  assert_bool_sql(
+    jr_b.get("mgr_every_ne"),
+    true,
+    "D-C6-01 Case B: jr after manager=ceo(active) mgr_every_ne",
+  )
+
+  // --- Case C: jr2.manager: null -> inact (inact.active=false, jr2.active=true) ---
+  let inact = controller.create_fact(
+    "D6Emp",
+    Map([
+      ("name", @driver.SqlValue::Text("Inact")),
+      ("active", @driver.SqlValue::Bool(false)),
+      ("level", @driver.SqlValue::Int(4L)),
+      ("bonus", @driver.SqlValue::Float(40.0)),
+    ]),
+  )
+  let inact_id = inact.id().unwrap()
+  let jr2 = controller.create_fact(
+    "D6Emp",
+    Map([
+      ("name", @driver.SqlValue::Text("Jr2")),
+      ("active", @driver.SqlValue::Bool(true)),
+      ("level", @driver.SqlValue::Int(1L)),
+      ("bonus", @driver.SqlValue::Float(10.0)),
+    ]),
+  )
+  let jr2_id = jr2.id().unwrap()
+  let _ = controller.update_fact(
+    "D6Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(jr2_id)),
+    Map([("manager", @driver.SqlValue::Text(inact_id))]),
+  )
+  let jr2_c = controller
+    .find_one(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(jr2_id)),
+    )
+    .unwrap()
+  assert_eq(jr2_c.get("mgr_cnt"), Some(@driver.SqlValue::Int(0L)))
+  assert_bool_sql(
+    jr2_c.get("mgr_every_vac"),
+    false,
+    "D-C6-01 Case C: jr2 after manager=inact(inactive) mgr_every_vac",
+  )
+  assert_bool_sql(
+    jr2_c.get("mgr_every_ne"),
+    false,
+    "D-C6-01 Case C: jr2 after manager=inact(inactive) mgr_every_ne",
+  )
+  assert_bool_sql(
+    jr2_c.get("mgr_any"),
+    false,
+    "D-C6-01 Case C: jr2 after manager=inact(inactive) mgr_any",
+  )
+
+  // --- Case D: Self-loop solo.manager = solo + active flips + unbind + simultaneous bind+activate ---
+  let solo = controller.create_fact(
+    "D6Emp",
+    Map([
+      ("name", @driver.SqlValue::Text("Solo")),
+      ("active", @driver.SqlValue::Bool(false)),
+      ("level", @driver.SqlValue::Int(7L)),
+      ("bonus", @driver.SqlValue::Float(70.0)),
+    ]),
+  )
+  let solo_id = solo.id().unwrap()
+
+  // D1: Bind self-loop while inactive
+  let _ = controller.update_fact(
+    "D6Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+    Map([("manager", @driver.SqlValue::Text(solo_id))]),
+  )
+  let s_d1 = controller
+    .find_one(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+    )
+    .unwrap()
+  assert_bool_sql(
+    s_d1.get("mgr_every_vac"),
+    false,
+    "D-C6-01 Case D1: solo self-loop inactive mgr_every_vac",
+  )
+  assert_bool_sql(s_d1.get("mgr_every_ne"), false, "Case D1 mgr_every_ne")
+  assert_bool_sql(s_d1.get("mgr_any"), false, "Case D1 mgr_any")
+
+  // D2: Flip solo.active: false -> true
+  let _ = controller.update_fact(
+    "D6Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+    Map([("active", @driver.SqlValue::Bool(true))]),
+  )
+  let s_d2 = controller
+    .find_one(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+    )
+    .unwrap()
+  assert_bool_sql(
+    s_d2.get("mgr_any"),
+    true,
+    "D-C6-01 Case D2: solo self-loop active=true mgr_any",
+  )
+  assert_bool_sql(
+    s_d2.get("mgr_every_vac"),
+    true,
+    "D-C6-01 Case D2: solo self-loop active=true mgr_every_vac",
+  )
+  assert_bool_sql(
+    s_d2.get("mgr_every_ne"),
+    true,
+    "D-C6-01 Case D2: solo self-loop active=true mgr_every_ne",
+  )
+
+  // D3: Flip solo.active: true -> false
+  let _ = controller.update_fact(
+    "D6Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+    Map([("active", @driver.SqlValue::Bool(false))]),
+  )
+  let s_d3 = controller
+    .find_one(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+    )
+    .unwrap()
+  assert_bool_sql(
+    s_d3.get("mgr_every_vac"),
+    false,
+    "D-C6-01 Case D3: solo self-loop active=false mgr_every_vac",
+  )
+  assert_bool_sql(s_d3.get("mgr_every_ne"), false, "Case D3 mgr_every_ne")
+  assert_bool_sql(s_d3.get("mgr_any"), false, "Case D3 mgr_any")
+
+  // D4: Unbind solo.manager = Null -> empty collection (vac=true, ne=false, any=false)
+  let _ = controller.update_fact(
+    "D6Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+    Map([("manager", @driver.SqlValue::Null)]),
+  )
+  let s_d4 = controller
+    .find_one(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+    )
+    .unwrap()
+  assert_bool_sql(s_d4.get("mgr_every_vac"), true, "Case D4 unbind vac=true")
+  assert_bool_sql(s_d4.get("mgr_every_ne"), false, "Case D4 unbind ne=false")
+  assert_bool_sql(s_d4.get("mgr_any"), false, "Case D4 unbind any=false")
+  assert_eq(s_d4.get("mgr_cnt_unfiltered"), Some(@driver.SqlValue::Int(0L)))
+
+  // D5: Simultaneous manager=solo AND active=true in a single update_fact
+  let _ = controller.update_fact(
+    "D6Emp",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+    Map([
+      ("manager", @driver.SqlValue::Text(solo_id)),
+      ("active", @driver.SqlValue::Bool(true)),
+    ]),
+  )
+  let s_d5 = controller
+    .find_one(
+      "D6Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(solo_id)),
+    )
+    .unwrap()
+  assert_bool_sql(s_d5.get("mgr_any"), true, "Case D5 combined bind+active any")
+  assert_bool_sql(
+    s_d5.get("mgr_every_vac"),
+    true,
+    "Case D5 combined bind+active vac",
+  )
+  assert_bool_sql(
+    s_d5.get("mgr_every_ne"),
+    true,
+    "Case D5 combined bind+active ne",
+  )
+  assert_eq(s_d5.get("mgr_cnt"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(s_d5.get("mgr_sum"), Some(@driver.SqlValue::Int(7L)))
+
+  // --- Fresh-DB full-recompute oracle reconciliation across EVERY D6Emp ---
+  let raw = @storage.ERStorage::new(schema, fresh_driver.dialect())
+  raw.setup(fresh_driver)
+  let mut_sink : Array[@storage.RecordMutationEvent] = []
+  let rows = controller.find_records("D6Emp")
+  // Insert all rows first without self-FK, then update self-FKs cleanly
+  for row in rows {
+    let _ = raw.create(
+      fresh_driver,
+      "D6Emp",
+      Map([
+        ("id", row.get("id").unwrap()),
+        ("name", row.get("name").unwrap()),
+        ("active", row.get("active").unwrap()),
+        ("level", row.get("level").unwrap()),
+        ("bonus", row.get("bonus").unwrap()),
+      ]),
+      mut_sink,
+    )
+  }
+  for row in rows {
+    match row.get("manager") {
+      Some(@driver.SqlValue::Text(mid)) => {
+        let rid = match row.get("id") {
+          Some(@driver.SqlValue::Text(s)) => s
+          _ => ""
+        }
+        let _ = raw.update(
+          fresh_driver,
+          "D6Emp",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+          Map([("manager", @driver.SqlValue::Text(mid))]),
+          mut_sink,
+        )
+      }
+      _ => ()
+    }
+  }
+  let oracle = @runtime.Controller::new(schema, fresh_driver)
+  @computations.register_builtin_computations_on_controller(oracle)
+  oracle.setup()
+
+  for eid in [ceo_id, boss_id, emp1_id, jr_id, inact_id, jr2_id, solo_id] {
+    let inc_e = controller
+      .find_one(
+        "D6Emp",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
+      )
+      .unwrap()
+    let ora_e = oracle
+      .find_one(
+        "D6Emp",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
+      )
+      .unwrap()
+    for
+      f in [
+        "mgr_cnt", "mgr_sum", "mgr_wsum", "mgr_avg", "mgr_any", "mgr_every_vac",
+        "mgr_every_ne", "mgr_cnt_unfiltered", "has_mgr_any",
+      ] {
+      assert_eq(inc_e.get(f), ora_e.get(f))
+    }
+  }
+}
+
+///|
+/// Regression test for `D-C6-02`: SQL 3VL semantics of `MatchOp::In([10, Null])`,
+/// `Not(MatchOp::In([10, Null]))`, and `MatchOp::NotIn([10, Null])` across ALL 6
+/// aggregation operators (`Count`, `Summation`, `WeightedSummation`, `Average`,
+/// `Every(not_empty=false/true)`, `Any`), reconciling incremental results against
+/// a fresh-DB SQL full-recompute oracle on SQLite and PostgreSQL.
+async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
+  driver : &@driver.DatabaseDriver,
+  fresh_driver : &@driver.DatabaseDriver,
+) -> Unit raise Error {
+  let in_10_null = @core.BoolExp::atom(
+    "score",
+    @core.MatchOp::In([Json::number(10.0), Json::null()]),
+  )
+  let not_in_10_null = @core.BoolExp::Not(in_10_null)
+  let op_not_in_10_null = @core.BoolExp::atom(
+    "score",
+    @core.MatchOp::NotIn([Json::number(10.0), Json::null()]),
+  )
+  let in_10_only = @core.BoolExp::atom(
+    "score",
+    @core.MatchOp::In([Json::number(10.0)]),
+  )
+  let not_in_10_only = @core.BoolExp::Not(in_10_only)
+
+  let item = @core.Entity::new("D6InItem", properties=[
+    @core.Property::int("score", nullable=true),
+    @core.Property::float("amount", nullable=false),
+    @core.Property::float("weight", nullable=false),
+  ])
+
+  let dictionaries = [
+    @core.RealDictionary::new(
+      "cnt_in_null",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D6InItem",
+          property_name: None,
+          match_exp: Some(in_10_null),
+          attribute_query: ["score"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "cnt_not_in_null",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D6InItem",
+          property_name: None,
+          match_exp: Some(not_in_10_null),
+          attribute_query: ["score"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "cnt_op_not_in_null",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D6InItem",
+          property_name: None,
+          match_exp: Some(op_not_in_10_null),
+          attribute_query: ["score"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "cnt_not_in_10_only",
+      @core.ScalarType::Int,
+      computation=Some(
+        @core.ComputationSpec::Count({
+          record_name: "D6InItem",
+          property_name: None,
+          match_exp: Some(not_in_10_only),
+          attribute_query: ["score"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "sum_in_null",
+      @core.ScalarType::Float,
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "D6InItem",
+          property_name: None,
+          value_field: "amount",
+          match_exp: Some(in_10_null),
+          attribute_query: ["score", "amount"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "sum_not_in_null",
+      @core.ScalarType::Float,
+      computation=Some(
+        @core.ComputationSpec::Summation({
+          record_name: "D6InItem",
+          property_name: None,
+          value_field: "amount",
+          match_exp: Some(not_in_10_null),
+          attribute_query: ["score", "amount"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "wsum_in_null",
+      @core.ScalarType::Float,
+      computation=Some(
+        @core.ComputationSpec::WeightedSummation({
+          record_name: "D6InItem",
+          property_name: None,
+          weight_field: "weight",
+          value_field: "amount",
+          match_exp: Some(in_10_null),
+          attribute_query: ["score", "weight", "amount"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "avg_in_null",
+      @core.ScalarType::Float,
+      computation=Some(
+        @core.ComputationSpec::Average({
+          record_name: "D6InItem",
+          property_name: None,
+          value_field: "amount",
+          match_exp: Some(in_10_null),
+          attribute_query: ["score", "amount"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "any_in_null",
+      @core.ScalarType::Boolean,
+      computation=Some(
+        @core.ComputationSpec::Any({
+          record_name: "D6InItem",
+          property_name: None,
+          match_exp: Some(in_10_null),
+          attribute_query: ["score"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "any_not_in_null",
+      @core.ScalarType::Boolean,
+      computation=Some(
+        @core.ComputationSpec::Any({
+          record_name: "D6InItem",
+          property_name: None,
+          match_exp: Some(not_in_10_null),
+          attribute_query: ["score"],
+          callback_name: None,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "every_in_null_vac",
+      @core.ScalarType::Boolean,
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D6InItem",
+          property_name: None,
+          match_exp: Some(in_10_null),
+          attribute_query: ["score"],
+          callback_name: None,
+          not_empty: false,
+        }),
+      ),
+    ),
+    @core.RealDictionary::new(
+      "every_not_in_null_ne",
+      @core.ScalarType::Boolean,
+      computation=Some(
+        @core.ComputationSpec::Every({
+          record_name: "D6InItem",
+          property_name: None,
+          match_exp: Some(not_in_10_null),
+          attribute_query: ["score"],
+          callback_name: None,
+          not_empty: true,
+        }),
+      ),
+    ),
+  ]
+
+  let schema = @core.Schema::new(entities=[item], dictionaries~)
+  let controller = @runtime.Controller::new(schema, driver)
+  @computations.register_builtin_computations_on_controller(controller)
+  controller.setup()
+
+  // Step 1: Insert score = NULL -> NULL IN (10, NULL) is UNKNOWN, NOT(UNKNOWN) is UNKNOWN!
+  let r_null = controller.create_fact(
+    "D6InItem",
+    Map([
+      ("score", @driver.SqlValue::Null),
+      ("amount", @driver.SqlValue::Float(100.0)),
+      ("weight", @driver.SqlValue::Float(2.0)),
+    ]),
+  )
+  let r_null_id = r_null.id().unwrap()
+  assert_eq(
+    controller.get_global_value("cnt_in_null"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    controller.get_global_value("cnt_not_in_null"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    controller.get_global_value("cnt_op_not_in_null"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    controller.get_global_value("cnt_not_in_10_only"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_bool_sql(
+    controller.get_global_value("any_in_null"),
+    false,
+    "D-C6-02: NULL IN (10, NULL) must be UNKNOWN (false)",
+  )
+  assert_bool_sql(
+    controller.get_global_value("any_not_in_null"),
+    false,
+    "D-C6-02: NOT(NULL IN (10, NULL)) must be UNKNOWN (false)",
+  )
+  assert_bool_sql(
+    controller.get_global_value("every_in_null_vac"),
+    false,
+    "D-C6-02: Every with NULL row -> false",
+  )
+
+  // Step 2: Insert score = 20 -> 20 IN (10, NULL) is UNKNOWN, NOT(20 IN (10, NULL)) is UNKNOWN!
+  // Meanwhile 20 NOT IN (10) (without NULL in list) IS TRUE!
+  let r_20 = controller.create_fact(
+    "D6InItem",
+    Map([
+      ("score", @driver.SqlValue::Int(20L)),
+      ("amount", @driver.SqlValue::Float(50.0)),
+      ("weight", @driver.SqlValue::Float(3.0)),
+    ]),
+  )
+  let r_20_id = r_20.id().unwrap()
+  assert_eq(
+    controller.get_global_value("cnt_in_null"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    controller.get_global_value("cnt_not_in_null"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    controller.get_global_value("cnt_op_not_in_null"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    controller.get_global_value("cnt_not_in_10_only"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    controller.get_global_value("sum_not_in_null"),
+    Some(@driver.SqlValue::Float(0.0)),
+  )
+  assert_bool_sql(
+    controller.get_global_value("any_not_in_null"),
+    false,
+    "D-C6-02: NOT(20 IN (10, NULL)) must be UNKNOWN (false)",
+  )
+  assert_bool_sql(
+    controller.get_global_value("every_not_in_null_ne"),
+    false,
+    "D-C6-02: Every NOT(In([10, Null])) false",
+  )
+
+  // Step 3: Insert score = 10 -> 10 IN (10, NULL) IS TRUE!
+  let _ = controller.create_fact(
+    "D6InItem",
+    Map([
+      ("score", @driver.SqlValue::Int(10L)),
+      ("amount", @driver.SqlValue::Float(30.0)),
+      ("weight", @driver.SqlValue::Float(4.0)),
+    ]),
+  )
+  assert_eq(
+    controller.get_global_value("cnt_in_null"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    controller.get_global_value("cnt_not_in_null"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  assert_eq(
+    controller.get_global_value("sum_in_null"),
+    Some(@driver.SqlValue::Float(30.0)),
+  )
+  assert_eq(
+    controller.get_global_value("wsum_in_null"),
+    Some(@driver.SqlValue::Float(120.0)),
+  )
+  assert_eq(
+    controller.get_global_value("avg_in_null"),
+    Some(@driver.SqlValue::Float(30.0)),
+  )
+  assert_bool_sql(
+    controller.get_global_value("any_in_null"),
+    true,
+    "D-C6-02: 10 IN (10, NULL) is TRUE -> Any true",
+  )
+  assert_bool_sql(
+    controller.get_global_value("every_in_null_vac"),
+    false,
+    "D-C6-02: NULL & 20 rows keep Every false",
+  )
+
+  // Step 4: Update score=20 -> 10 and delete score=NULL -> Every(in_10_null) MUST restore true!
+  let _ = controller.update_fact(
+    "D6InItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r_20_id)),
+    Map([("score", @driver.SqlValue::Int(10L))]),
+  )
+  let _ = controller.delete_fact(
+    "D6InItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r_null_id)),
+  )
+  assert_eq(
+    controller.get_global_value("cnt_in_null"),
+    Some(@driver.SqlValue::Int(2L)),
+  )
+  assert_eq(
+    controller.get_global_value("sum_in_null"),
+    Some(@driver.SqlValue::Float(80.0)),
+  )
+  assert_eq(
+    controller.get_global_value("avg_in_null"),
+    Some(@driver.SqlValue::Float(40.0)),
+  )
+  assert_bool_sql(
+    controller.get_global_value("every_in_null_vac"),
+    true,
+    "D-C6-02: after updating 20->10 and deleting NULL, Every restores true",
+  )
+
+  // Re-insert NULL & 20 so the final DB snapshot exercises ALL 3 values (Null, 10, 20) in oracle parity!
+  let _ = controller.create_fact(
+    "D6InItem",
+    Map([
+      ("score", @driver.SqlValue::Null),
+      ("amount", @driver.SqlValue::Float(100.0)),
+      ("weight", @driver.SqlValue::Float(2.0)),
+    ]),
+  )
+  let _ = controller.create_fact(
+    "D6InItem",
+    Map([
+      ("score", @driver.SqlValue::Int(20L)),
+      ("amount", @driver.SqlValue::Float(50.0)),
+      ("weight", @driver.SqlValue::Float(3.0)),
+    ]),
+  )
+
+  // --- Fresh-DB SQL full-recompute oracle parity across ALL 12 globals ---
+  let raw = @storage.ERStorage::new(schema, fresh_driver.dialect())
+  raw.setup(fresh_driver)
+  let mut_sink : Array[@storage.RecordMutationEvent] = []
+  for row in controller.find_records("D6InItem") {
+    let f : Map[String, @driver.SqlValue] = Map([
+      ("id", row.get("id").unwrap()),
+      ("amount", row.get("amount").unwrap()),
+      ("weight", row.get("weight").unwrap()),
+    ])
+    match row.get("score") {
+      Some(v) => f.set("score", v)
+      None => ()
+    }
+    let _ = raw.create(fresh_driver, "D6InItem", f, mut_sink)
+  }
+  let oracle = @runtime.Controller::new(schema, fresh_driver)
+  @computations.register_builtin_computations_on_controller(oracle)
+  oracle.setup()
+
+  for
+    gkey in [
+      "cnt_in_null", "cnt_not_in_null", "cnt_op_not_in_null", "cnt_not_in_10_only",
+      "sum_in_null", "sum_not_in_null", "wsum_in_null", "avg_in_null", "any_in_null",
+      "any_not_in_null", "every_in_null_vac", "every_not_in_null_ne",
+    ] {
+    assert_eq(controller.get_global_value(gkey), oracle.get_global_value(gkey))
+  }
+}
+
+///|
+async test "[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on SQLite" {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_c1_a4_d_c6_01_self_inline_host_scenario(drv, fresh)
+  drv.close()
+  fresh.close()
+}
+
+///|
+async test "[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c1_a4_dc601_main", async fn(drv) {
+    @driver.with_isolated_pg_db("q04_c1_a4_dc601_oracle", async fn(fresh) {
+      run_c1_a4_d_c6_01_self_inline_host_scenario(drv, fresh)
+    })
+  })
+}
+
+///|
+async test "[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on SQLite" {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_c1_a4_d_c6_02_in_null_3vl_scenario(drv, fresh)
+  drv.close()
+  fresh.close()
+}
+
+///|
+async test "[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on PostgreSQL" {
+  @driver.with_isolated_pg_db("q04_c1_a4_dc602_main", async fn(drv) {
+    @driver.with_isolated_pg_db("q04_c1_a4_dc602_oracle", async fn(fresh) {
+      run_c1_a4_d_c6_02_in_null_3vl_scenario(drv, fresh)
+    })
+  })
+}

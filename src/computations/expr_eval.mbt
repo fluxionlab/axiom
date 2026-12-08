@@ -451,48 +451,23 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
         }
       }
       match actual {
-        None | Some(@driver.SqlValue::Null) =>
-          if has_null {
-            TriBool::True
-          } else {
-            TriBool::Unknown
-          }
+        None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) => {
           for item in items {
             if !(item is Null) && sql_value_equals_json_non_null(v, item) {
               return TriBool::True
             }
           }
-          TriBool::False
-        }
-      }
-    }
-    @core.MatchOp::NotIn(items) => {
-      if items.length() == 0 {
-        return TriBool::True
-      }
-      let mut has_null = false
-      for item in items {
-        if item is Null {
-          has_null = true
-        }
-      }
-      match actual {
-        None | Some(@driver.SqlValue::Null) => TriBool::Unknown
-        Some(v) => {
-          for item in items {
-            if !(item is Null) && sql_value_equals_json_non_null(v, item) {
-              return TriBool::False
-            }
-          }
           if has_null {
             TriBool::Unknown
           } else {
-            TriBool::True
+            TriBool::False
           }
         }
       }
     }
+    @core.MatchOp::NotIn(items) =>
+      tri_not(eval_match_op_tri(actual, @core.MatchOp::In(items)))
     @core.MatchOp::Contains(sub) =>
       match actual {
         Some(@driver.SqlValue::Text(s)) =>

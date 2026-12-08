@@ -200,7 +200,6 @@ async fn compute_bool_agg_incremental(
       binding,
       match_exp,
       inline_host_needs_target,
-      false,
       ctx,
       event,
       host_id,
