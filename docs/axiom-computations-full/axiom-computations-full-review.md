@@ -16,6 +16,9 @@
 | N-06 | c15 | note | src/computations/scoped_sequence.mbt & origin/main f70192e（Cycle 16 复评核查） | Cycle 16 独立复评全量核查全部 12 算子 compute_full 与 __axiom_* 内部状态键，确认仅 ScopedSequenceHandle 引入了跨事务持久化 p:/c: pending 比特（其余 4 类有状态算子均直接落盘终态，无同类跨事务 pending 隐患）；另注意到 ScopedSequenceHandle::from_table_map 在 table_map=None 时 view_base_record=None 与运行期 ctx.storage.table_map.get_view 判定口径略有差异，闭合 D-C15-01 时建议统一对齐。同步核验主 agent Cycle 11 沿用负责人授权方案 A 在主仓提交的 f70192e（经 8771a19 合并）：仅在 src/vertical_spine_e2e_test.mbt 为 2 条模拟 Transform 关系补充 GuardNoopRelationHandle，完整保留 DerivedFieldGuard 全部断言，合规无违例。 | note | |
 | N-07 | c15 | note | M-03 Step 3.1（ADV-BT-A 独立参考真值双保险） | Cycle 10 备忘 ADV-BT-A 表明仅依赖与生产代码共享 compute_full 的独立全新库预言机无法检出 compute_full 与 compute_incremental 共用的 3VL 或过滤逻辑缺陷；M-03 Step 3.1 建设 computation_generative_fuzz 时须落实 D-07 双保险要求，对关键数值/布尔/3VL 聚合叠加不共享生产 compute_full 的独立参考真值断言。 | note | |
 | N-08 | c17 | note | D-01 & check_q04_gates.mjs（Cycle 18 复评 12 算子 Handle 结构体普查与机检补强） | Cycle 18 独立复评全量普查 src/computations/*.mbt 全部 12 个算子 Handle 结构体，证实除 ScopedSequenceHandle.phase_a_view_allocs 外其余 11 个算子严格遵守 D-01（StateMachineHandle.state_map 仅构造期一次性写入且运行期只读，无其它运行期可变事务缓存字段）；要求闭合 D-C17-01 时按「复现与结构性修改」将 D-01 零 Handle 内存事务状态不变量纳入 check_q04_gates.mjs 面向全部 impl @runtime.ComputationHandle 结构体的机检并用变体核验，同时对 ScopedSequence 视图生命周期引入确定性多作用域+SAVEPOINT+多 propagate()+initialize_all 参考模型扫雷阻断同类复发。另核实 HEAD..origin/main 仍为空（f70192e），check_q04_gates.mjs 10/10 退出码 0。 | note | |
+| B-03 | c20 | blocking | D-05 & R-04（ScopedSequence 动态可重入视图协议） | Cycle 14-19 连续 4 圈在 scoped_sequence.mbt 动态视图标记子系统（FilteredEntity/FilteredRelation）上爆发阻塞缺陷（D-C14-03 -> D-C15-01 -> D-C17-01 -> D-C19-01/D-C19-02）。Cycle 20 独立复评亲自核查冻结源码证实三处不可在 src/computations 内靠启发式状态机绕过的结构冲突：(1) 信息论不可判定（定理 1）：src/runtime/scheduler.mbt:868（initialize_all）与 1010（propagate Phase A）调用同一 handle.compute_full(ctx, Some(rid)) 且 Phase A 在 Phase B 事件回放前基于批末 DB 态执行、Handle 无 on_propagate_end 钩子，使非法单批 ADV-C19-P2（Dv(1)->Cv(1)->Uv(1->Null)）与合法同 tx initialize_all 后 [Dv(1),Cv(1),Uv(1->Null),Uv(Null->1)] 产生前 4 次调用（compute_full/Dv/Cv/Uv）逐比特完全一致的观测前缀且非法迹于第 4 步终止，任何确定性 Handle 算法均不可能同时接受合法迹并拒绝非法迹；即便仅保留无 __axiom_seq_pa__ 的单一 __axiom_seq_alloc__ 标记，纯公开 Controller::dispatch 单 Action 内 delete_fact + 同 ID create_fact（Case X1）也会因 Phase A 先于 Phase B Db 运行而抹除新分配标记并在下次合法重入崩溃。(2) 跨进程 tx_id 碰撞（D-C19-01）：src/driver/pg_stub.c:230-232 与 pg_js.mbt:22-27（SqliteDriver 与 PostgresDriver 均共用 next_global_tx_id）仅为进程内非持久自增计数器，任何持久化至 _RealDictionary_ 并以 ctx.tx.tx_id() 隔离的协调记录（如 __axiom_seq_pa__）必然在重启/多副本下与 setup()（tx_id=1）碰撞，导致纯公开 Controller API 崩溃（ADV-C19-P1a 8/8）与安全绕过（ADV-C19-P1b 8/8）。(3) 上游 DerivedFieldGuard 缺口：src/runtime/protocol.mbt:435-485 仅把 MergedEntity/MergedRelation 派生字段传播至具体输入，未把 FilteredEntity/FilteredRelation 派生字段传播至基表，导致即便纯公开 Controller::update_fact 直接改写基表序列列也不受拦截。对照权威参考 interaqt（src/core/ScopedSequence.ts:50-58、src/runtime/computations/ScopedSequence.ts:44-66、src/core/Entity.ts:301-305）与本任务 REQ-05/Q04-C2-Q1：ScopedSequence 本质是实体/关系创建期一次性单调发号算子（条件过滤用 ScopedSequenceSpec.match_exp），而非动态可重入视图成员状态机。后果：若继续沿用当前 D-05 隐式允许动态可重入视图并在 scoped_sequence.mbt 上修补状态机，M-02 无法以有界工作闭合。须由主 agent 进入再设计（design-r1）实质修订 D-05、R-04、M-02 完成条件与估算 C：彻底消除持久化 tx_id 依赖与 ViewPhaseAState 启发式反推，在严守 D-01/REQ-05/REQ-07（零 Unsupported）/REQ-10 与 interaqt 创建期语义前提下以最小验证实验确立 ScopedSequence 对物理实体/关系/具体合并输入与动态可重入视图的清晰无歧义边界，并衔接范围外项 O-03。 | closed | c20: design-r1: 修：修订 D-05、R-04、§6 M-02/M-03 与 §7 建议 C=25，彻底废止 scoped_sequence.mbt 中的 __axiom_seq_pa__、__axiom_seq_alloc__、ViewPhaseAState 与 ctx.tx.tx_id() 持久化隔离层，以单一权威 is_dynamic_reenterable_view_host(tm, host_entity) 在构造期与运行期双入口允许具体物理实体/关系、Merged* 具体输入与纯判别列 Merged* 顶层/嵌套视图，对动态可重入过滤视图统一抛 RuntimeError::ComputationFailed（绝不抛 Unsupported）并指引改挂基实体配合 match_exp；已通过 11 类宿主拓扑最小实验验证（evidence/r1/d05_redesign_taxonomy_experiment.log，native/js 2/2 通过）并衔接 O-01/O-03。；c21: Cycle 21 独立复评亲自核验 diff design-r1 与 table_map/er_storage/relation_writes/filtered_views/protocol/scheduler 源码及最小实验日志，确认 B-03 闭合成立并确认 C=25，裁定继续 |
+| O-03 | c20 | out-of-scope | src/runtime/{scheduler.mbt,protocol.mbt} & src/driver/（动态可重入视图 ScopedSequence 所需三项上游运行时契约缺口） | Cycle 20 独立复评在源码核实三项位于 Q-04 独占写边界（禁改 src/runtime、src/driver、src/core）之外的上游契约缺口：(1) src/runtime/scheduler.mbt:868,979-1157 中 initialize_all 与 propagate Phase A 共用同一 compute_full 签名、Phase A 逆序先于 Phase B 在批末 DB 态运行、ComputationHandle 缺失批次起止钩子且缺失 interaqt Scheduler.ts:372-383 创建期顺序 getInitialValue 监听器与 434-510 scope 不可变守卫；(2) src/runtime/protocol.mbt:435-485 的 DerivedFieldGuard::from_schema 未把 FilteredEntity/FilteredRelation 上声明的派生属性传播到基实体/基关系，使基表直接 update_fact 可绕过守卫篡改视图派生列；(3) src/driver/{pg_stub.c:230-232,pg_js.mbt:22-27,sqlite_native.mbt:387,sqlite_js.mbt:485} 的 TransactionConn::tx_id() 为进程内非持久自增计数器，不具备跨重启/多副本全局唯一性。按 Task 价值判断第 4 条与 O-01 一并登记为范围外上游接口缺口，供后续具备 src/runtime 与 src/driver 写权限的集成阶段（如 Q-08）统一补齐。 | note | |
+| N-09 | c20 | note | check_q04_gates.mjs（Cycle 19 非阻塞门禁备忘 ADV-GATE-V4） | Cycle 19 验收者构造的未列出变体 ADV-GATE-V4（CountHandle 持子结构体 AdvArrHolder { items: Array[String] } 并深层调用 self.adv_holder.items.push）未被 check_q04_gates.mjs 拦截；Cycle 20 独立评审普查 src/computations/*.mbt 全部 12 个生产 *Handle 结构体确认其掩盖当前树 0 成员（全部 12 个 Handle 仅含不可变配置、ExecutionTrace、ComputationCallbacks 与构造期只读 StateMachineHandle.state_map，且 ADV-GATE-V1..V3 与 5 组工作者变体均已拦截）。依协议「复现与结构性修改」与 N-03 同一原则关闭为有界残余，不再在 check_q04_gates.mjs 中追逐开放文本人口的合成 AST 正则写法。 | note | |
 
 ## [Design Round 0] 独立评审结论：`需要修订`
 
@@ -256,3 +259,100 @@
    - 保持连续进度量 `q04-contract-cells-passing(up)`（当前 `12/18`，不作短命换量，Cycle 19 收口 `M-02` 后在 `M-03` 推进 `12 -> 18`）。
    - 将预计总圈数 `C` 由 `20` 校准为 **`22`**（保留完整历史 `8 -> 12 -> 16 -> 20 -> 22`）：`18`（含本轮复评）+ `1`（Cycle 19 `M-02` 闭合）+ `2`（Cycles 20–21 `M-03 Step 3.1` 双轨模糊套件与分支验收，含 `N-07` 双保险）+ `1`（Cycle 22 `M-03 Step 3.2` 合入 `origin/main` 与干净克隆终态复验）。
    - **刚性核对点 2（终极重设）**：**Cycle 19 结束时 `M-02` 必须达成 `已完成` 且 `R-04` `已退休`**（`milestones: 2/3`、`risks: 4/6`、`progress = 12/18`）；若 Cycle 19 仍未闭合 `M-02`，必须立即提请独立评审并正面审视是否触发 **`再设计`**。
+
+
+
+## [Cycle 20 运行期复评] 独立评审结论：`再设计`
+
+### 1. 历次预期核对、偏离与主 agent 决定审计
+- **上一圈预期核对（Cycle 19 验收者 & Cycle 20 派发）**：
+  - 预期 1（Cycle 20 运行期独立评审完成「复评与停止」两问与是否触发 **`再设计`** 的正面审定，亲自核查冻结 `TransactionConn::tx_id()` 进程局部边界与 `D-C19-01`/`D-C19-02` 实证及 `ADV-GATE-V4` 非阻塞备忘，在评审账本与 `retro.md` 落盘明确可执行裁决并同步更新快照与状态头）：**命中**（本轮亲自复跑 `check_q04_gates.mjs .`、核实 `HEAD..origin/main`、逐行核查 `src/driver/{pg_stub.c,pg_js.mbt,pg_native.mbt,sqlite_native.mbt,sqlite_js.mbt}`、`src/runtime/{scheduler.mbt,protocol.mbt,controller.mbt}`、`src/storage/table_map.mbt`、`src/computations/scoped_sequence.mbt` 及全部 12 个 `*Handle` 结构体、对照只读权威参考 `/Users/camus/Work/interqat/interaqt/src/{core/ScopedSequence.ts,core/Entity.ts,runtime/Scheduler.ts,runtime/computations/ScopedSequence.ts}`，已完成快照 `review-c19`、登记账本 `B-03`/`O-03`/`N-09` 并同步推进 `cycle: 20/22`、`reentries: 1`、`next-step: 再入：...`）。
+- **历次核对结果分离汇总（Cycles 1–19）**：
+  - **门禁与已知缺陷修复预期**：Cycles 6–19 连续 14 圈保持 **`100%` 命中**——Cycle 19 干净克隆已彻底闭合 `D-C17-01`（彻底移除 `phase_a_view_allocs`）、落地全 Handle `D-01` 机检（拦截 5 组工作者变体 + 3 组独立变体 `ADV-GATE-V1..V3`），且 Contract 1 `7/7`、Contract 2 `5/5`（`12/18`）、全仓 `bash scripts/ci.sh` `238/238`、`check_q04_gates.mjs` `10/10`、跨端 `.mbti` 零分歧与 PG 零孤儿库均全绿。
+  - **里程碑推进预期（`M-02` 核对点 2）**：**连续 3 次未命中**（原 `Cycle 13` → 重设 `Cycle 15` → 重设 `Cycle 17` → 终极重设 `Cycle 19` 均未闭合 `M-02`）；`progress` 连续 `4` 圈停滞在 `12`（`..., 12, 12, 12, 12`）；`C` 已先后 `4` 次后移（`8 -> 12 -> 16 -> 20 -> 22`）；全部阻滞均集中在单一子系统——`src/computations/scoped_sequence.mbt` 为动态可重入视图（`FilteredEntity` / `FilteredRelation`）引入的视图分配标记状态机，已连续 **`4` 圈**产生阻塞缺陷（`D-C14-03` → `D-C15-01` → `D-C17-01` → `D-C19-01`/`D-C19-02`）。
+- **Cycles 18–19 偏离与决定审计**：
+  - Cycle 19 工作者在 `retro.md:1489` 自记「偏离说明：无」并宣称 `__axiom_seq_pa__`「按 `tx_id` 严格隔离，零跨事务 pending 粘连」，经 Cycle 19 验收者真实双 OS 进程复现（`ADV-C19-P1a`/`P1b` `8/8` 失败）与单进程复现（`ADV-C19-P2`/`P3a`/`P3b` `12/12` 失败）直接证伪，且独立坏真值 `ADV-BT-C19` 证实既有 `20/20` 测试未能检验 `tx_id` 隔离守卫；Cycle 19 验收者按终极核对点 2 严格判 `提请复评` 合规。
+  - 主 agent Cycle 19/20 派发严格遵守四项 brief 与权限边界，无越权改动代码或改判结论。
+
+### 2. 独立复验与三重冻结边界冲突的形式化证明（登记为 `B-03`、`O-03`、`N-09`）
+本轮独立评审亲自复跑并核验源码、仓态与参考实现：
+1. **门禁与上游主干核实**：
+   - 亲跑 `node docs/axiom-computations-full/reference/check_q04_gates.mjs .` 退出码 `0`（`discovered=8`、`passed=10/10`、`failed=0`、`unknown=0`、`medianPkgMs=7.76ms`、`writeBoundary.violations=[]`、`orphanDbsForWorktree=[]`、`totalAxiomTestDbs=0`）。
+   - `git fetch origin && git log --oneline HEAD..origin/main` 为空（`origin/main` 仍停留在已合入本分支的 `f70192e`，零上游冲突）。
+   - `ADV-GATE-V4` 备忘处置（记入 **`N-09`**）：普查 `src/computations/*.mbt` 全部 12 个生产 `*Handle` 结构体，确认 `ADV-GATE-V4` 掩盖当前树 **`0` 成员**，按「复现与结构性修改」与 `N-03` 同一原则关闭为有界残余。
+2. **为何 `scoped_sequence.mbt` 在动态可重入视图上连续 4 圈必破——三重冻结边界冲突实证**：
+   - **冲突 1（定理 1：冻结 `Scheduler` 下的信息论不可判定性）**：
+     - 核查 `src/runtime/scheduler.mbt:863-883, 979-1157` 与 `src/runtime/protocol.mbt:140-167`：`Scheduler::initialize_all`（868 行）与 `Scheduler::propagate` Phase A（1010 行）调用**完全相同的 `handle.compute_full(ctx, Some(rid))`**，二者入参与可观测 DB 状态完全不可区分；`Scheduler::propagate` 先基于**批末 DB 状态**执行 Phase A，再按事件顺序回放 Phase B（`apply_event`），且 `ComputationHandle` 没有任何批次起止钩子。
+     - **形式化不可区分对（`Trace Y` vs `Trace W`）**：在同 `tx`、同 `now_ms`、同初始空计数器的环境下：
+       - **非法迹 `Trace Y`（`ADV-C19-P2`，必须拒绝）**：从合法可达的 `(active=true, vseq=1, db_marker=None)` 出发，单批 `[Dv(old={vseq:1}), Cv(new={vseq:1}), Uv(1->Null)]` → 批末 DB `vseq=Null`，Phase A 触发 `compute_full` 分配 `1` 并写回 `vseq=1`，Phase B 依次收到 `Dv(1)`、`Cv(1)`、`Uv(1->Null)` 后**立即结束 `propagate()` 返回 `Ok(())`**；
+       - **合法迹 `Trace W`（同 `tx` `initialize_all` 后合法重入与更新，必须接受）**：`r1` 初始 `{active:true, vseq:Null}`，`initialize_all` 触发 `compute_full` 分配 `1` 并写回 `vseq=1`；同 `tx` `propagate([Dv(1), Cv(1), Uv(1->Null), Uv(Null->1)])` 批末 `vseq=1` 不触发 Phase A，Phase B 依次收到 `Dv(1)`、`Cv(1)`、`Uv(1->Null)`、`Uv(Null->1)`。
+       - 两条轨迹的前 4 次 `ComputationHandle` 调用（`compute_full`、`apply_event(Dv)`、`apply_event(Cv)`、`apply_event(Uv)`）在入参、事件快照、`current_val` 与实时 DB 行（`vseq=1`）上**逐比特 100% 相同**；但 `Trace Y` 在第 4 次调用后即终止。因此**不存在任何确定性 `ComputationHandle` 算法**（即便拥有无限状态或全局唯一 `tx_id`）能够同时接受 `Trace W` 并拒绝 `Trace Y`！
+     - **推论（`Case X1`：即便彻底删除 `__axiom_seq_pa__` 仅留单一 `__axiom_seq_alloc__`，纯公开 `Controller::dispatch` 仍必然失败）**：单次 `Controller::dispatch` `Action` 内调用 `action_ctx.delete_fact("Item", id="r1")` + `action_ctx.create_fact("Item", {id:"r1", active:true})`（完全合法、零越权），`propagate()` 批末 DB `vseq=Null` 致 Phase A 先写 `alloc_marker=2`，随后 Phase B 收到 `Db("r1")` 无条件清空 `alloc_marker=Null`，导致事务提交后下一次合法 `update_fact` 离视图再重入直接崩溃！
+   - **冲突 2（冻结 `TransactionConn::tx_id()` 非全局唯一，`D-C19-01` 根因）**：
+     - 核查 `src/driver/pg_stub.c:230-232`、`src/driver/pg_native.mbt:174,638`、`src/driver/pg_js.mbt:22-27,367,770`、`src/driver/sqlite_native.mbt:387`、`src/driver/sqlite_js.mbt:485`：**`SqliteDriver` 与 `PostgresDriver` 均共用进程内非持久自增计数器 `next_global_tx_id()`**（每次进程重启或每个独立副本从 `1` 重新分配）。任何持久化落盘于 `_RealDictionary_` 并依赖 `ctx.tx.tx_id()` 做隔离的协调记录（如 `__axiom_seq_pa__`）必然在 `Controller::setup()`（`tx_id=1`、永不触发 `apply_event` 清理）后永久滞留，并在进程重启/多副本首笔事务（`tx_id=1`）发生精确碰撞（`ADV-C19-P1a`/`P1b` 四组合 `8/8` 复现）。
+   - **冲突 3（冻结 `DerivedFieldGuard` 基表防护缺口）**：
+     - 核查 `src/runtime/protocol.mbt:435-485`：`DerivedFieldGuard::from_schema` 仅将 `MergedEntity` / `MergedRelation` 上的派生字段传播至具体输入（441–470 行），**未将 `FilteredEntity` / `FilteredRelation` 上声明的派生属性传播至基实体/基关系**；因此即便在纯公开 `Controller::update_fact("BaseItem", {vseq: 999})` 上也完全不受 `DerivedFieldGuard` 保护。
+3. **对照权威语义基线与 Task 要求核实**：
+   - 查阅 `/Users/camus/Work/interqat/interaqt/src/core/ScopedSequence.ts:50-58`、`src/runtime/computations/ScopedSequence.ts:44-66`、`src/runtime/Scheduler.ts:372-383,434-510` 与 `src/core/Entity.ts:301-305`：`interaqt` 明确将 `ScopedSequence` 定义为**具体实体/关系上的创建期一次性单调发号器**（条件过滤由 `ScopedSequence.match` 表达），零 `FilteredEntity`/`FilteredRelation` 挂载用例，且物理创建期/生命周期声明（如 `Entity.identity`/`retention`）一律禁止挂载于 `FilteredEntity` 并提示改挂基实体。
+   - 核对 `axiom-computations-full-task.md`（核心目标 2、`REQ-05`、`REQ-07`）与 `check_q04_contracts.mjs`（`Q04-C2-Q1`/`Q04-C2-Q2`）：任务要求与契约**均未要求**在动态可重入视图（`FilteredEntity` / `FilteredRelation`）上支持 `ScopedSequence`；相反，具体物理实体、具体关系（`JoinTable` & `InlineForeignKey`）、具体 `MergedEntity`/`MergedRelation` 输入、纯具体输入构成的 `MergedEntity`/`MergedRelation`（如 `SqAllJob`，`__entity_type` 不可变、`DerivedFieldGuard` 完整覆盖）及 `Transform` 派生实体/关系均拥有真实物理创建语义，**零需 `__axiom_seq_pa__`、零需 `ViewPhaseAState`、零需 `tx_id()`**！
+
+### 3. 「复评与停止」两问裁决与出口选择
+- **上次预期（Cycle 18 预期 Cycle 19 闭合 `M-02`）为何未兑现，以及本次判断有何根本不同**：
+  - 未兑现原因：Cycle 18 仅排除了违反 `D-01` 的内存容器 `phase_a_view_allocs`，仍默许在 `scoped_sequence.mbt` 内部继续承接动态可重入视图的 Phase A→B 启发式协调，未正面证伪该子问题在冻结 `Scheduler` 与 `TransactionConn::tx_id()` 下的数学可达性；结果 Cycle 19 把状态机迁入 `_RealDictionary_` 后立即撞上跨进程 `tx_id` 碰撞（`D-C19-01`）与定理 1 单进程不可判定盲区（`D-C19-02`）。
+  - 本次根本不同：已从源码与信息论层面**彻底证伪**「在冻结 `Scheduler`/`Driver` 下用单文件补丁状态机支持动态可重入视图 `ScopedSequence`」这一路径本身，不再允许任何继续修补 `ViewPhaseAState` 或 `tx_id` 的局部尝试。
+- **问题 1：当前的完成条件是否仍能以有界的工作达成？**
+  - **按当前隐含动态可重入视图 `ViewPhaseAState` 的完成条件：否**（定理 1 + 冲突 2/3 已证明在冻结 `src/runtime/`、`src/driver/` 与 `D-01` 下不可解）。
+  - **经 `再设计` 实质修订 `D-05`（彻底剥离动态可重入视图的 `ViewPhaseAState`/`__axiom_seq_pa__`/`tx_id` 启发式层，确立与 `interaqt`、`REQ-05`、`REQ-07` 及 `O-03` 对齐的清晰宿主边界）后：是！** 全部三条核心目标与 `REQ-01..REQ-11` 100% 完备可达，且 `M-02` 剩余工作立即收敛为 1 圈清晰收口（净删除 ~600 行脆弱状态机并保留/固化全套实体/关系/具体合并输入/`Transform`/PG 并发回归）。
+- **问题 2：通过定向 `再设计` 继续推进，是否仍是达成任务目标的合理投入？**
+  - **是。** 当前全任务 ~80% 已验证资产稳定落盘（`M-01` 已完成、`12/12` 算子落地、`12/18` 契约全绿、`238/238` 全仓 CI 全绿、`D-01` 机检已固化、`HEAD..origin/main` 为空、全部硬预算 `0/0`）；仅需 1 次精准再设计（`design-r1`，预计 5–8 min）+ 复核（4–6 min）+ 1 圈 `M-02` 收口 + 2–3 圈 `M-03` 双轨模糊套件与 PR 合入即可高质量完成整个 Q-04。
+- **为何判 **`再设计`**（而非 `继续` / `停止尝试` / `不可实现`）**：
+  - 不判 **`不可实现`**（概念 7）：三条核心目标与 `REQ-01..REQ-11` 全部可达，无需放宽任何用户目标或质量标准。
+  - 不判 **`停止尝试`**：硬预算全部 `0/0`，无须等待外部负责人扩大写权限即可在 `src/computations/**` 内给出结构完备且零漏洞的设计。
+  - 不判 **`继续`**：本次需要实质修订冻结核心技术决定 **`D-05`**（废止动态可重入视图的 `ViewPhaseAState` / `__axiom_seq_pa__` / `tx_id` 协议、界定 `ScopedSequence` 对动态可重入视图的声明/运行期契约边界、同步修订 `R-04` 与 `M-02` 完成条件并重估 `C`）。依协议（`axiom-computations-full-task.md:344, 565, 582`），独立评审不替主 agent 设计实现，实质技术再设计必须经 **`再设计`**（`reentries: 0 -> 1`）交由主 agent 执行 `design-r1` 并以最小验证实验确立后交独立评审复核。
+
+### 4. 再设计边界与主 agent `design-r1` 必须满足的不变量（供主 agent 按「再设计」段执行）
+主 agent 须先执行 `node prompt/skill/cycle.mjs docs/axiom-computations-full snapshot design-r1`，针对账本唯一 `open` 阻塞项 **`B-03`** 仅修改受新证据影响的设计段落（`D-05`、`R-04`、§6 `M-02` 完成条件与步描述、§7 `C` 与核对点；严禁改动已完成 `M-01` 与仍成立的 `D-01..D-04, D-06..D-07`），并确保新方案同时满足以下硬不变量：
+1. **彻底根除 `D-C19-01` 与 `D-C19-02` 的结构诱因**：`ScopedSequenceHandle` 零持久化 `tx_id` 协调记录（删除 `__axiom_seq_pa__` 及一切依赖 `ctx.tx.tx_id()` 跨事务隔离的持久化状态）、零 `ViewPhaseAState` 启发式 Phase A→B 事件反推状态机，并继续 100% 严守 `D-01`（零 Handle 内存事务状态、`check_q04_gates.mjs` `10/10` 全绿）。
+2. **完整兑现核心目标 2、`REQ-05`、`REQ-07`、`REQ-10` 且不放宽任何质量标准**：
+   - 完整支持物理 `Entity`、物理 `Relation`（`JoinTable` & `InlineForeignKey`）、`MergedEntity`/`MergedRelation` 具体输入与纯具体输入顶层 `MergedEntity`/`MergedRelation`（如 `SqAllJob`，`__entity_type` 不可变）、以及 `Transform` 派生实体/关系上的全部 `ScopedSequence` 能力（`ScalarScope`/`RefScope`、点路径、`initial_value`、`step > 0`、`match_exp`、`initialize_from`、`allow_manual_value` 双路径、事务回滚、真实 PG 多连接并发与 `SERIALIZABLE` 重试）。
+   - 对动态可重入视图宿主（`FilteredEntity`、`FilteredRelation` 或含过滤输入的 `MergedEntity`/`MergedRelation`，即逻辑成员可经 `Update` 离开并重入的视图）给出清晰、确定、无漏洞的单一权威契约（如在构造期与运行期统一以类型化 `RuntimeError::ComputationFailed(...)`——**绝非 `Unsupported`**，确保 `REQ-07` 零 `Unsupported`——显式 fail-fast 拒绝并指引用户改挂具体基实体/基关系配合 `ScopedSequenceSpec.match_exp`，与 `interaqt` `ScopedSequence.ts:50-58` / `Entity.ts:301-305` 及 `O-03` 完全自洽），并在 `design-r1` 中用源码/最小验证实验核实对 `table_map` 全视图分类（物理表、具体合并输入、纯具体合并顶层、单/多级过滤视图、含过滤输入的合并视图）精确无遗漏且不破坏既有 `SqAllJob` 等非过滤合并测试。
+3. **衔接 `O-01` 与 `O-03`、清理 `M-02` 收口条件并校准估算 `C`**：明确 `M-02 Step 2.2` 在移除旧动态视图状态机并收口测试后的全部验收命令与预期，按实测校准 `C`（原 `22`，当前已用 `20` 圈；`design-r1` 再设计不另计圈，随后 1 次复评 + 1 圈 `M-02` 收口 + 2–3 圈 `M-03` 预计校准至 `24–25`）并重新提请运行期独立评审复核 `diff design-r1`。
+
+
+
+## [Cycle 21 运行期复评（design-r1 复核）] 独立评审结论：`继续`
+
+### 1. 上轮预期核对、`diff design-r1` 审计与主 agent 合规核查
+- **上一轮预期核对（`[Reentry r1 / design-r1]` 主 agent 派发预期）**：
+  - 预期 1（运行期独立评审执行 `diff design-r1` 核验 `B-03` 修正与最小实验，若成立则以 `继续` 确认校准 `C`、更新状态头 `next-step: M-02 Step 2.2` 并写入 Cycle 22 验收预期）：**命中**（本轮亲自执行 `diff design-r1`、独立复查 `EntityToTableMap` / `ERStorage` / `DerivedFieldGuard` / `Scheduler` / `ScopedSequenceHandle` 全链路源码与 `check_q04_gates.mjs`，确认 `B-03` 闭合成立，经 `snapshot review-c20` 正式确认 `C = 25`、推进 `cycle: 21/25`、`next-step: M-02 Step 2.2` 并同步更新验收记录）。
+- **主 agent `design-r1` 协议合规核查**：
+  - 修改前已正确留存快照 `docs/axiom-computations-full/evidence/snapshots/design-r1/`；`diff design-r1` 证实仅修订了受 `B-03` 影响的 `D-05`、`R-04`、§6 `M-02`/`M-03` 与 §7，零改动已完成 `M-01` 及仍成立的 `D-01..D-04, D-06..D-07`；
+  - 严守主 agent 不写产品代码红线（`git status` 仅见 `docs/axiom-computations-full/` 文档与快照；零未清理临时文件）；
+  - 未越权自改状态头 `C` / `cycle` / `status`，规范提请独立评审确认后落盘；
+  - 已在隔离克隆完成双后端最小验证实验并留存日志 `docs/axiom-computations-full/evidence/r1/d05_redesign_taxonomy_experiment.log`（`native 2/2`、`js 2/2`）。
+
+### 2. `B-03` 闭合与 `design-r1` 方案的独立源码核验
+本轮不轻信文字结论，亲自逐行核查冻结层与 `src/computations/` 源码，并对 `D-05` 全部关键主张进行端到端核实：
+1. **门禁与上游主干核实**：
+   - 亲跑 `node docs/axiom-computations-full/reference/check_q04_gates.mjs .` 退出码 `0`（`discovered=8`、`passed=10/10`、`failed=0`、`unknown=0`、`medianPkgMs=10.05ms`、`writeBoundary.violations=[]`、`orphanDbsForWorktree=[]`、`totalAxiomTestDbs=0`）。
+   - `git fetch origin && git log --oneline HEAD..origin/main` 为空（`origin/main` 仍停留在已合入本分支的 `f70192e`，零上游漂移）。
+2. **单一权威宿主分类 `is_dynamic_reenterable_view_host(tm, host_entity)` 完备性核实**：
+   - 逐行核查 `src/storage/table_map.mbt:588-622,972-1049,1123-1231,1401-1549,1580-1678,1745-2135,2447-2535`：
+     - **普通物理 `Entity` / `Relation`**（含 `Transform` 派生实体/关系）：`tm.get_view(host_entity) == None` → 判为允许（注：因 `ScopedSequence` 必挂于属性，宿主关系 `properties.length() > 0` 在 `table_map` 中一律编译为 `JoinTable`，而 `RefScope` 点路径可跨越 `JoinTable` 与 `InlineForeignKey`）；
+     - **`MergedEntity` / `MergedRelation` 具体输入**（即便所属合并组含过滤兄弟输入）：`tm.get_merged_entity_input(host_entity) is Some(_)` 或 `tm.get_merged_relation_input(host_entity) is Some(_)` → 判为允许；
+     - **纯具体输入顶层 `MergedEntity` / `MergedRelation`**（如 `SqAllJob`、`PureAllRel`）：`grp.has_filtered_input == false`、`phys_name == top_name`、`tm.get_view(host_entity) == None` → 判为允许；
+     - **纯具体输入嵌套 `MergedEntity` / `MergedRelation`**（如 `PureMid`、`PureMidRel`，即便嵌套于含过滤输入的外层合并组内）：`v.kind == ViewKind::MergedEntity | ViewKind::MergedRelation` 且 `v.resolved_match_exp` 仅由不可变判别列 `"__type"` 的 `Eq`/`In`/`Or`/`And` 构成（`match_exp_is_pure_discriminator == true`）→ 判为允许；
+     - **全部动态可重入 / 过滤视图**：任意 1 级/多级/`BoolExp::True`/`BoolExp::False`/基于 `Merged*` 或具体合并输入的 `FilteredEntity` / `FilteredRelation`（`v.kind == FilteredEntity | FilteredRelation` 且非具体合并输入），以及包含任意过滤输入的 `MergedEntity` / `MergedRelation`（含 `BoolExp::True` → `MatchExp::All`、`BoolExp::False` → `MatchExp::Not(MatchExp::All)`，均使 `match_exp_is_pure_discriminator == false`）→ 100% 统一在构造期（`from_table_map` 当 `table_map is Some(tm)`）与运行期（`compute_full`、`resolve_target_ids` 入口、`apply_event` 入口）抛 `RuntimeError::ComputationFailed`（绝不抛 `Unsupported`，严格保 `REQ-07` 零 `Unsupported`）。
+3. **允许宿主的不可变性、事件路由、写回与 `DerivedFieldGuard` 端到端核实**：
+   - **判别列 `"__type"` 不可变**：`src/core/schema.mbt:335` 禁止用户声明 `"__type"` 属性；`src/storage/er_storage.mbt:558,1986,3028` 与 `src/storage/relation_writes.mbt:41,622` 严禁在实体与关系写入/更新中设置或修改 `"__type"`。因此全部允许宿主的成员身份在创建后永久不可变，`Update` 永不引发离开/重入，每次 `Create` 必为真实物理新插。
+   - **嵌套纯合并视图事件与写回畅通**：`src/storage/table_map.mbt:170-178`（`is_entity_view` / `is_relation_view` 均含 `MergedEntity`/`MergedRelation`）、`src/storage/filtered_views.mbt:1616,1710`（`emit_creation_view_events_in_tx` / `emit_creation_join_rel_view_events_in_tx`）与 `src/storage/er_storage.mbt:722-735,3196-3209` 证实创建具体输入时同步发射 `PureMid`/`PureMidRel` 与顶层 `SqAllJob`/`PureAllRel` 的 `Create` 事件；`src/storage/er_storage.mbt:1944-1975` 与 `src/storage/relation_writes.mbt:490-549` 证实 `apply_computation_output` 的 `update_in_tx` / `update_relation_by_id_in_tx` 允许更新抽象合并视图，且 `table_map.mbt:1245-1267,1429-1443,1813-1835,2010-2024` 已将 `PureMid`/`PureMidRel` 属性纳入具体输入 `writable_properties` 通过反污染校验；`src/runtime/protocol.mbt:441-470` 证实 `DerivedFieldGuard` 已将 `SqAllJob`/`PureMid`/`PureAllRel`/`PureMidRel` 派生字段完整传播至全部具体输入；`src/runtime/scheduler.mbt:59-74,110-244` 证实 `event_dep_sources = [host_entity]` 零兄弟伪循环。
+   - **`Case X1` 与公共 `.mbti` 零破坏核实**：在全部允许宿主上，单 `Action` 内 `delete_fact` + 同 ID `create_fact` 经 Phase A 分配新号、Phase B 跳过 `Delete` 与空 `Create`，彻底摆脱视图标记冲突；核查 `src/computations/pkg.generated.mbti:147-152` 证实删除 `ViewPhaseAState` / `ViewPhaseANote` / `view_delete_sources` / `view_base_is_relation` 零公共接口破坏；全包 `grep tx_id` 证实仅 `src/computations/scoped_sequence.mbt` 存在持久化 `tx_id` 依赖。
+4. **核心目标与固定约束 1 核实**：
+   - `design-r1` 零放宽三条核心目标与 `REQ-01..REQ-11`（Task 与 `interaqt` 均从未要求动态可重入过滤视图挂载 `ScopedSequence`，条件过滤正道即基实体 + `ScopedSequenceSpec.match_exp`）；`D-01`（零 Handle 内存事务状态）、`REQ-07`（零 `Unsupported`）、`REQ-10`（独占写边界与零孤儿库）全部 100% 保持，上游运行时缺口完整登记于 `O-01` 与 `O-03`。
+
+### 3. 「复评与停止」两问裁决与出口选择
+- **问题 1：经 `design-r1` 修订后的完成条件是否能以有界的工作达成？**
+  - **是。** `B-03` 经源码核验彻底闭合；`M-02 Step 2.2` 收口转化为确定、干净的减法与边界固化工作（净删 `scoped_sequence.mbt` 约 600 行脆性视图状态机与 `tx_id()` 持久化层、落地单一权威 `is_dynamic_reenterable_view_host` 双入口 `ComputationFailed` 守卫、替换旧视图状态机测试为 11 类宿主拓扑 + `Case X1` + 跨进程重启 + `SAVEPOINT` + 坏真值回归），**1 圈即可闭合 `M-02`（Cycle 22）**；随后 `M-03` 复用 `M-01`/`M-02` 预言机底座在 `2–3` 圈内（Cycles 23–25）完成双轨模糊套件与 PR 合入。
+- **问题 2：按修订后方案继续推进，是否仍是达成任务目标的合理投入？**
+  - **是。** 全任务 ~80% 已验证资产稳固落盘（`M-01` 已完成、`12/12` 算子落地、`12/18` 契约绿、`238/238` CI 绿、`D-01` 机检绿、`HEAD..origin/main` 为空、全部硬预算 `0/0`），剩余 `3–4` 圈（预计活动墙钟 `~2–2.5 h`）投入高度有界，无圈数/墙钟硬上限，交付完整 Q-04 价值显著。
+- **结论**：**`继续`**。已存快照 `review-c20`，正式确认设计 §6/§7 `C = 25`（保留完整历史 `8 -> 12 -> 16 -> 20 -> 22 -> 25`），经 `cycle.mjs` 推进状态头为 `cycle: 21/25`、`next-step: M-02 Step 2.2`，并在 `axiom-computations-full-acceptance.md` 写入 `M-02 Step 2.2`（Cycle 22，须起全新工作者）的验收口径、刚性核对点 2、可二元判定预期与预计投入。

@@ -1,0 +1,12 @@
+=== design-r1 minimal verification experiment (EntityToTableMap 11-topology taxonomy & O-03 check) ===
+Tue Dec  8 15:36:09 UTC 2026
+--- NATIVE ---
+./_build/native/debug/test/computations/computations.whitebox_test.exe design_r1_taxonomy_exp_wbtest.mbt:0-2
+[fluxionlab/axiom] test computations/design_r1_taxonomy_exp_wbtest.mbt:35 ("design-r1 minimal experiment: EntityToTableMap exhaustive 11-topology ScopedSequence host taxonomy & DerivedFieldGuard alignment") ok
+[fluxionlab/axiom] test computations/design_r1_taxonomy_exp_wbtest.mbt:342 ("design-r1 minimal experiment: verify nested PureMid view classification and FilteredEntity DerivedFieldGuard gap (O-03)") ok
+Total tests: 2, passed: 2, failed: 0.
+--- JS ---
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.whitebox_test.js design_r1_taxonomy_exp_wbtest.mbt:0-2
+[fluxionlab/axiom] test computations/design_r1_taxonomy_exp_wbtest.mbt:35 ("design-r1 minimal experiment: EntityToTableMap exhaustive 11-topology ScopedSequence host taxonomy & DerivedFieldGuard alignment") ok
+[fluxionlab/axiom] test computations/design_r1_taxonomy_exp_wbtest.mbt:342 ("design-r1 minimal experiment: verify nested PureMid view classification and FilteredEntity DerivedFieldGuard gap (O-03)") ok
+Total tests: 2, passed: 2, failed: 0.
