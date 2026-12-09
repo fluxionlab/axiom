@@ -3721,6 +3721,793 @@ async test "[Q04-C02-BUG-M02-05] External cancel_trigger and concurrent external
 }
 
 ///|
+priv struct AfterCommitCallbackHook {
+  mut armed : Bool
+  mut skip_next : Int32
+  mut callback : (async () -> Unit raise @runtime.RuntimeError)?
+}
+
+///|
+impl @runtime.RuntimeHook for AfterCommitCallbackHook with fn on_setup(
+  _self,
+  _storage,
+  _driver,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for AfterCommitCallbackHook with fn before_commit(
+  _self,
+  _tx,
+  _events,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for AfterCommitCallbackHook with fn after_commit(
+  self,
+  _op_id,
+  _events,
+) {
+  if self.armed {
+    if self.skip_next > 0 {
+      self.skip_next = self.skip_next - 1
+      return
+    }
+    self.armed = false
+    match self.callback {
+      Some(cb) => cb()
+      None => ()
+    }
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for AfterCommitCallbackHook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _comp_id,
+  _target,
+  _host_id,
+  _payload,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for AfterCommitCallbackHook with fn requires_full_old_record(
+  _self,
+  _record_name,
+) {
+  false
+}
+
+///|
+async fn run_c02_bug_m02_06_progress_isolation_suite(
+  driver : &@driver.DatabaseDriver,
+  use_concurrent_pg : Bool,
+) -> Unit {
+  let job = @core.Entity::new("B6Job", properties=[
+    @core.Property::string("status"),
+    @core.Property::new(
+      "due_at_ms",
+      @core.PropertyKind::Scalar(@core.ScalarType::Timestamp),
+    ),
+    @core.Property::new(
+      "fence",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+    ),
+    @core.Property::new(
+      "patch_count",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::new(
+      "note",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::string(""))),
+    ),
+  ])
+  let audit_ev = @core.Entity::new("B6AuditEvent", properties=[
+    @core.Property::string("record_id"),
+  ])
+  let notify_inter = @core.Interaction::new(
+    name="B6Notify",
+    action=@core.Action::new("b6_notify_act", kind=@core.ActionKind::Update),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let audit_es = @core.EventSource::new("B6AuditEs", "B6AuditEvent")
+
+  // Scenario 1: Leave match_exp -> re-enter & re-arm (fence_property = None)
+  let trig_leave = @core.ScheduledTriggerSpec::new(
+    name="b6_leave_rearm",
+    host_entity="B6Job",
+    due_at_property="due_at_ms",
+    fence_property=None,
+    match_exp=Some(
+      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("s1_armed"))),
+    ),
+    target_interaction=Some("B6Notify"),
+    target_event_source=Some("B6AuditEs"),
+  )
+  // Scenario 2: Explicit cancel_trigger -> re-arm (unchanged fence_property = Some("fence"))
+  let trig_cancel = @core.ScheduledTriggerSpec::new(
+    name="b6_cancel_rearm",
+    host_entity="B6Job",
+    due_at_property="due_at_ms",
+    fence_property=Some("fence"),
+    match_exp=Some(
+      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("s2_armed"))),
+    ),
+    target_interaction=Some("B6Notify"),
+    on_due_patches=[
+      @core.FieldPatchSpec::new(
+        property="patch_count",
+        expr=@core.FieldPatchExpr::IncrementInt(field="patch_count", delta=1L),
+      ),
+      @core.FieldPatchSpec::new(
+        property="note",
+        expr=@core.FieldPatchExpr::Literal(Json::string("s2-done")),
+      ),
+    ],
+  )
+  // Scenario 3a: Direct due_at_ms postponement re-arm (target_interaction + target_event_source)
+  let trig_postpone_ie = @core.ScheduledTriggerSpec::new(
+    name="b6_postpone_ie",
+    host_entity="B6Job",
+    due_at_property="due_at_ms",
+    fence_property=Some("fence"),
+    match_exp=Some(
+      @core.BoolExp::atom(
+        "status",
+        @core.MatchOp::Eq(Json::string("s3a_armed")),
+      ),
+    ),
+    target_interaction=Some("B6Notify"),
+    target_event_source=Some("B6AuditEs"),
+  )
+  // Scenario 3b: Direct due_at_ms postponement re-arm (target_event_source + on_due_patches)
+  let trig_postpone_ep = @core.ScheduledTriggerSpec::new(
+    name="b6_postpone_ep",
+    host_entity="B6Job",
+    due_at_property="due_at_ms",
+    fence_property=None,
+    match_exp=Some(
+      @core.BoolExp::atom(
+        "status",
+        @core.MatchOp::Eq(Json::string("s3b_armed")),
+      ),
+    ),
+    target_event_source=Some("B6AuditEs"),
+    on_due_patches=[
+      @core.FieldPatchSpec::new(
+        property="patch_count",
+        expr=@core.FieldPatchExpr::IncrementInt(field="patch_count", delta=1L),
+      ),
+      @core.FieldPatchSpec::new(
+        property="note",
+        expr=@core.FieldPatchExpr::Literal(Json::string("s3b-done")),
+      ),
+    ],
+  )
+  // Scenario 4a & 4b: Expired lease reclaimed by Worker B advancing Stage 1,
+  // late Worker A hits record_trigger_failure (!lease_ok) or Step 3 finalize (!lease_ok).
+  let trig_lease_fail = @core.ScheduledTriggerSpec::new(
+    name="b6_lease_fail",
+    host_entity="B6Job",
+    due_at_property="due_at_ms",
+    fence_property=Some("fence"),
+    match_exp=Some(
+      @core.BoolExp::atom(
+        "status",
+        @core.MatchOp::Eq(Json::string("s4a_armed")),
+      ),
+    ),
+    target_interaction=Some("B6Notify"),
+    target_event_source=Some("B6AuditEs"),
+    on_due_patches=[
+      @core.FieldPatchSpec::new(
+        property="patch_count",
+        expr=@core.FieldPatchExpr::IncrementInt(field="patch_count", delta=1L),
+      ),
+    ],
+  )
+  let trig_lease_step3 = @core.ScheduledTriggerSpec::new(
+    name="b6_lease_step3",
+    host_entity="B6Job",
+    due_at_property="due_at_ms",
+    fence_property=Some("fence"),
+    match_exp=Some(
+      @core.BoolExp::atom(
+        "status",
+        @core.MatchOp::Eq(Json::string("s4b_armed")),
+      ),
+    ),
+    target_interaction=Some("B6Notify"),
+    target_event_source=Some("B6AuditEs"),
+  )
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "b6_mod",
+      entities=[job, audit_ev],
+      interactions=[notify_inter],
+      event_sources=[audit_es],
+      scheduled_triggers=[
+        trig_leave, trig_cancel, trig_postpone_ie, trig_postpone_ep, trig_lease_fail,
+        trig_lease_step3,
+      ],
+    ),
+  ])
+  let clock = @runtime.ManualClock::new(initial_ms=1000L)
+  let trig_engine = @async_computations.ScheduledTriggerEngine::new(
+    schema,
+    clock~,
+    max_retries=3,
+    retry_backoff_ms=500L,
+  )
+  let controller = @runtime.Controller::new(schema, driver, clock~)
+  trig_engine.attach(controller)
+
+  let fail_before_commit_hook : FailingOnceBeforeCommitHook = {
+    remaining_failures: 0,
+  }
+  controller.register_hook(fail_before_commit_hook)
+  let after_commit_cb_hook : AfterCommitCallbackHook = {
+    armed: false,
+    skip_next: 0,
+    callback: None,
+  }
+  controller.register_hook(after_commit_cb_hook)
+
+  let notify_calls : Map[String, Int32] = Map([])
+  let mut fail_es_remaining : Int32 = 0
+  let es_calls : Map[String, Int32] = Map([])
+  controller.register_action("B6Notify", fn(_wctx, ictx) {
+    let rid = match ictx.payload.get("record_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    notify_calls.set(rid, notify_calls.get(rid).unwrap_or(0) + 1)
+  })
+  controller.register_after_dispatch("B6AuditEs", fn(ctx) raise {
+    let rid = match ctx.interaction_ctx.payload.get("record_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    if fail_es_remaining > 0 {
+      fail_es_remaining = fail_es_remaining - 1
+      raise @runtime.RuntimeError::ActionFailed(
+        interaction="B6AuditEs",
+        message="simulated transient stage 2 failure",
+      )
+    }
+    es_calls.set(rid, es_calls.get(rid).unwrap_or(0) + 1)
+    Map([])
+  })
+  controller.setup()
+
+  // --- Scenario 1: Leave match_exp (Cancelled) -> re-enter & re-arm (VERIFIER-C4-PROBE-1) ---
+  let _ = controller.create_fact(
+    "B6Job",
+    Map([
+      ("id", @driver.SqlValue::Text("j1")),
+      ("status", @driver.SqlValue::Text("s1_armed")),
+      ("due_at_ms", @driver.SqlValue::Int(5000L)),
+    ]),
+  )
+  fail_es_remaining = 1
+  let o1_a = trig_engine.drain_due_triggers(controller, now_ms=Some(5000L))
+  assert_eq(o1_a.length(), 1)
+  assert_true(
+    o1_a[0] is @async_computations.DrainTriggerOutcome::FailedRetry(..),
+  )
+  assert_eq(notify_calls.get("j1"), Some(1))
+  assert_eq(es_calls.get("j1"), None)
+
+  // Host leaves match_exp -> Cancelled, then re-enters with new due_at_ms -> Pending(attempts=0)
+  let _ = controller.update_fact(
+    "B6Job",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j1")),
+    Map([("status", @driver.SqlValue::Text("paused"))]),
+  )
+  assert_eq(
+    trig_engine.find_trigger_by_key(driver, "spec:b6_leave_rearm:j1").unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Cancelled,
+  )
+  let _ = controller.update_fact(
+    "B6Job",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j1")),
+    Map([
+      ("status", @driver.SqlValue::Text("s1_armed")),
+      ("due_at_ms", @driver.SqlValue::Int(8000L)),
+    ]),
+  )
+  let t1_rearmed = trig_engine
+    .find_trigger_by_key(driver, "spec:b6_leave_rearm:j1")
+    .unwrap()
+  assert_eq(
+    t1_rearmed.status,
+    @async_computations.ScheduledTriggerStatus::Pending,
+  )
+  assert_eq(t1_rearmed.attempts, 0)
+
+  // New armed cycle fires at t = 8000 -> Stage 1 MUST run again (`notify_calls == 2`)!
+  let o1_b = trig_engine.drain_due_triggers(controller, now_ms=Some(8000L))
+  assert_eq(o1_b.length(), 1)
+  assert_true(o1_b[0] is @async_computations.DrainTriggerOutcome::Fired(..))
+  assert_eq(notify_calls.get("j1"), Some(2))
+  assert_eq(es_calls.get("j1"), Some(1))
+
+  // --- Scenario 2: Explicit cancel_trigger -> re-arm with unchanged fence ---
+  let _ = controller.create_fact(
+    "B6Job",
+    Map([
+      ("id", @driver.SqlValue::Text("j2")),
+      ("status", @driver.SqlValue::Text("s2_armed")),
+      ("due_at_ms", @driver.SqlValue::Int(5000L)),
+      ("fence", @driver.SqlValue::Int(1L)),
+    ]),
+  )
+  // Stage 1 succeeds, then Step 3 (on_due_patches tx) fails once via FailingOnceBeforeCommitHook!
+  // Note: Stage 1 is a dispatch with no mutations, so before_commit runs only on Step 3 patch tx!
+  fail_before_commit_hook.remaining_failures = 1
+  let o2_a = trig_engine.drain_due_triggers(
+    controller,
+    now_ms=Some(5000L),
+    options=@runtime.DispatchOptions::new(max_retries=0),
+  )
+  assert_eq(o2_a.length(), 1)
+  assert_true(
+    o2_a[0] is @async_computations.DrainTriggerOutcome::FailedRetry(..),
+  )
+  assert_eq(notify_calls.get("j2"), Some(1))
+  let j2_mid = controller
+    .find_one(
+      "B6Job",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j2")),
+    )
+    .unwrap()
+  assert_eq(j2_mid.get("patch_count"), Some(@driver.SqlValue::Int(0L)))
+
+  let cancelled = trig_engine.cancel_trigger(
+    driver,
+    "spec:b6_cancel_rearm:j2",
+    now_ms=Some(5100L),
+  )
+  assert_true(cancelled)
+  assert_eq(
+    trig_engine.find_trigger_by_key(driver, "spec:b6_cancel_rearm:j2").unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Cancelled,
+  )
+
+  // Re-arm with new due_at_ms (same fence = 1!)
+  let _ = controller.update_fact(
+    "B6Job",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j2")),
+    Map([("due_at_ms", @driver.SqlValue::Int(8500L))]),
+  )
+  let o2_b = trig_engine.drain_due_triggers(controller, now_ms=Some(8500L))
+  assert_eq(o2_b.length(), 1)
+  assert_true(o2_b[0] is @async_computations.DrainTriggerOutcome::Fired(..))
+  assert_eq(notify_calls.get("j2"), Some(2))
+  let j2_done = controller
+    .find_one(
+      "B6Job",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j2")),
+    )
+    .unwrap()
+  assert_eq(j2_done.get("patch_count"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(j2_done.get("note"), Some(@driver.SqlValue::Text("s2-done")))
+
+  // --- Scenario 3a: Direct due_at_ms postponement re-arm (VERIFIER-C4-PROBE-4) ---
+  let _ = controller.create_fact(
+    "B6Job",
+    Map([
+      ("id", @driver.SqlValue::Text("j3a")),
+      ("status", @driver.SqlValue::Text("s3a_armed")),
+      ("due_at_ms", @driver.SqlValue::Int(5000L)),
+      ("fence", @driver.SqlValue::Int(1L)),
+    ]),
+  )
+  fail_es_remaining = 1
+  let o3a_1 = trig_engine.drain_due_triggers(controller, now_ms=Some(5000L))
+  assert_eq(o3a_1.length(), 1)
+  assert_true(
+    o3a_1[0] is @async_computations.DrainTriggerOutcome::FailedRetry(..),
+  )
+  assert_eq(notify_calls.get("j3a"), Some(1))
+
+  // Directly postpone due_at_ms without leaving match_exp or cancelling
+  let _ = controller.update_fact(
+    "B6Job",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j3a")),
+    Map([("due_at_ms", @driver.SqlValue::Int(9000L))]),
+  )
+  let t3a_mid = trig_engine
+    .find_trigger_by_key(driver, "spec:b6_postpone_ie:j3a")
+    .unwrap()
+  assert_eq(t3a_mid.attempts, 0)
+  assert_eq(t3a_mid.due_at_ms, 9000L)
+
+  let o3a_2 = trig_engine.drain_due_triggers(controller, now_ms=Some(9000L))
+  assert_eq(o3a_2.length(), 1)
+  assert_true(o3a_2[0] is @async_computations.DrainTriggerOutcome::Fired(..))
+  assert_eq(notify_calls.get("j3a"), Some(2))
+  assert_eq(es_calls.get("j3a"), Some(1))
+
+  // --- Scenario 3b: Direct due_at_ms postponement on target_event_source + on_due_patches ---
+  let _ = controller.create_fact(
+    "B6Job",
+    Map([
+      ("id", @driver.SqlValue::Text("j3b")),
+      ("status", @driver.SqlValue::Text("s3b_armed")),
+      ("due_at_ms", @driver.SqlValue::Int(5000L)),
+    ]),
+  )
+  // Stage 1 (B6AuditEs) commits -> before_commit runs once for B6AuditEs event creation,
+  // then Step 3 (on_due_patches) runs before_commit a 2nd time!
+  // Use after_commit_cb_hook on B6AuditEs to arm fail_before_commit_hook for Step 3!
+  after_commit_cb_hook.armed = true
+  after_commit_cb_hook.skip_next = 0
+  after_commit_cb_hook.callback = Some(fn() {
+    fail_before_commit_hook.remaining_failures = 1
+  })
+  let o3b_1 = trig_engine.drain_due_triggers(
+    controller,
+    now_ms=Some(5000L),
+    options=@runtime.DispatchOptions::new(max_retries=0),
+  )
+  assert_eq(o3b_1.length(), 1)
+  assert_true(
+    o3b_1[0] is @async_computations.DrainTriggerOutcome::FailedRetry(..),
+  )
+  assert_eq(es_calls.get("j3b"), Some(1))
+  let _ = controller.update_fact(
+    "B6Job",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j3b")),
+    Map([("due_at_ms", @driver.SqlValue::Int(9500L))]),
+  )
+  let o3b_2 = trig_engine.drain_due_triggers(controller, now_ms=Some(9500L))
+  assert_eq(o3b_2.length(), 1)
+  assert_true(o3b_2[0] is @async_computations.DrainTriggerOutcome::Fired(..))
+  assert_eq(es_calls.get("j3b"), Some(2))
+  let j3b_done = controller
+    .find_one(
+      "B6Job",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j3b")),
+    )
+    .unwrap()
+  assert_eq(j3b_done.get("patch_count"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(j3b_done.get("note"), Some(@driver.SqlValue::Text("s3b-done")))
+
+  // --- Scenario 4a: Expired lease reclaimed by Worker B advancing Stage 1; late Worker A enters
+  // record_trigger_failure (!lease_ok) and MUST NOT wipe Worker B's progress! ---
+  let _ = controller.create_fact(
+    "B6Job",
+    Map([
+      ("id", @driver.SqlValue::Text("j4a")),
+      ("status", @driver.SqlValue::Text("s4a_armed")),
+      ("due_at_ms", @driver.SqlValue::Int(5000L)),
+      ("fence", @driver.SqlValue::Int(1L)),
+    ]),
+  )
+  // Worker A claims j4a at t = 5000 with lease_timeout_ms = 500 (expires at 5500).
+  // In Stage 1 after_commit (outside tx): Worker B reclaims at t = 5600, runs Stage 1
+  // (persisting inter_done=true) and fails Stage 2 once (leaving Pending with inter_done=true).
+  // Then after_commit raises ActionFailed so Worker A enters `record_trigger_failure` (!lease_ok)!
+  after_commit_cb_hook.armed = true
+  after_commit_cb_hook.callback = Some(async fn() -> Unit raise @runtime.RuntimeError {
+    fail_es_remaining = 1
+    let ob = trig_engine.drain_due_triggers(
+      controller,
+      now_ms=Some(5600L),
+      lease_owner="worker_b",
+      lease_timeout_ms=Some(30000L),
+    ) catch {
+      err =>
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation="worker_b_takeover",
+          message=Debug::to_repr(err).to_string(),
+        )
+    }
+    if ob.length() != 1 {
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation="worker_b_takeover",
+        message="expected 1 outcome from worker_b takeover",
+      )
+    }
+    match ob[0] {
+      @async_computations.DrainTriggerOutcome::FailedRetry(..) => ()
+      other =>
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation="worker_b_takeover",
+          message="expected FailedRetry, got " +
+            Debug::to_repr(other).to_string(),
+        )
+    }
+    raise @runtime.RuntimeError::ActionFailed(
+      interaction="B6Notify",
+      message="late worker_a failed after lease expired and worker_b took over",
+    )
+  })
+  let oa_4a = trig_engine.drain_due_triggers(
+    controller,
+    now_ms=Some(5000L),
+    lease_owner="worker_a",
+    lease_timeout_ms=Some(500L),
+  )
+  // Late Worker A lost its lease -> returns 0 outcomes and MUST NOT overwrite row or wipe progress!
+  assert_eq(oa_4a.length(), 0)
+  // Both Worker A (before expiry) and Worker B (on takeover) ran Stage 1 once each -> total = 2
+  let calls_before_b_retry = notify_calls.get("j4a").unwrap_or(0)
+  assert_eq(calls_before_b_retry, 2)
+  // Worker B retries at t = 6100 -> MUST skip Stage 1 (count stays 2!) and complete Stage 2 + patch!
+  let ob_4a_retry = trig_engine.drain_due_triggers(
+    controller,
+    now_ms=Some(6100L),
+    lease_owner="worker_b",
+  )
+  assert_eq(ob_4a_retry.length(), 1)
+  assert_true(
+    ob_4a_retry[0] is @async_computations.DrainTriggerOutcome::Fired(..),
+  )
+  assert_eq(notify_calls.get("j4a"), Some(calls_before_b_retry))
+  assert_eq(es_calls.get("j4a"), Some(1))
+  let j4a_done = controller
+    .find_one(
+      "B6Job",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j4a")),
+    )
+    .unwrap()
+  assert_eq(j4a_done.get("patch_count"), Some(@driver.SqlValue::Int(1L)))
+
+  // --- Scenario 4b: Late Worker A reaches Step 3 finalize (!lease_ok) AFTER Worker B reclaimed
+  // expired lease and advanced Stage 1 -> Step 3 MUST NOT wipe Worker B's progress! ---
+  let _ = controller.create_fact(
+    "B6Job",
+    Map([
+      ("id", @driver.SqlValue::Text("j4b")),
+      ("status", @driver.SqlValue::Text("s4b_armed")),
+      ("due_at_ms", @driver.SqlValue::Int(5000L)),
+      ("fence", @driver.SqlValue::Int(1L)),
+    ]),
+  )
+  // Worker A runs Stage 1 (B6Notify -> inter_done=true) then Stage 2 (B6AuditEs).
+  // After B6Notify's after_commit, arm callback for B6AuditEs's after_commit (right before Step 3!).
+  after_commit_cb_hook.armed = true
+  after_commit_cb_hook.skip_next = 1
+  after_commit_cb_hook.callback = Some(async fn() -> Unit raise @runtime.RuntimeError {
+    fail_es_remaining = 1
+    let ob = trig_engine.drain_due_triggers(
+      controller,
+      now_ms=Some(5600L),
+      lease_owner="worker_b",
+      lease_timeout_ms=Some(30000L),
+    ) catch {
+      err =>
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation="worker_b_step3_takeover",
+          message=Debug::to_repr(err).to_string(),
+        )
+    }
+    if ob.length() != 1 {
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation="worker_b_step3_takeover",
+        message="expected 1 outcome from worker_b step3 takeover",
+      )
+    }
+    match ob[0] {
+      @async_computations.DrainTriggerOutcome::FailedRetry(..) => ()
+      other =>
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation="worker_b_step3_takeover",
+          message="expected FailedRetry, got " +
+            Debug::to_repr(other).to_string(),
+        )
+    }
+  })
+  let oa_4b = trig_engine.drain_due_triggers(
+    controller,
+    now_ms=Some(5000L),
+    lease_owner="worker_a",
+    lease_timeout_ms=Some(500L),
+  )
+  // Late Worker A hit Step 3 `!lease_ok`: MUST NOT return Fired and MUST NOT wipe progress!
+  assert_eq(oa_4b.length(), 0)
+  // Worker A ran Stage 1 once, Worker B reclaimed with inter_done=true (skipped Stage 1) -> calls = 1!
+  assert_eq(notify_calls.get("j4b"), Some(1))
+  // Worker B retries at t = 6100 -> MUST still see inter_done=true and NOT re-run Stage 1 (calls stays 1)!
+  let ob_4b_retry = trig_engine.drain_due_triggers(
+    controller,
+    now_ms=Some(6100L),
+    lease_owner="worker_b",
+  )
+  assert_eq(ob_4b_retry.length(), 1)
+  assert_true(
+    ob_4b_retry[0] is @async_computations.DrainTriggerOutcome::Fired(..),
+  )
+  assert_eq(notify_calls.get("j4b"), Some(1))
+
+  // --- Scenario 4c (PG multi-connection): Active `Leased` Worker B protected from late Worker A ---
+  if use_concurrent_pg {
+    let _ = controller.create_fact(
+      "B6Job",
+      Map([
+        ("id", @driver.SqlValue::Text("j4c")),
+        ("status", @driver.SqlValue::Text("s4b_armed")),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
+    // Worker A runs Stage 1 -> inter_done=true -> runs Stage 2 -> right before Step 3,
+    // simulate Worker B actively holding `status='leased', lease_owner='worker_b'`!
+    after_commit_cb_hook.armed = true
+    after_commit_cb_hook.skip_next = 1
+    after_commit_cb_hook.callback = Some(async fn() -> Unit raise @runtime.RuntimeError {
+      let d = driver.dialect()
+      let sql = "UPDATE " +
+        d.quote_identifier("_ScheduledTrigger_") +
+        " SET " +
+        d.quote_identifier("status") +
+        " = " +
+        d.placeholder(1) +
+        ", " +
+        d.quote_identifier("lease_owner") +
+        " = " +
+        d.placeholder(2) +
+        ", " +
+        d.quote_identifier("lease_expires_at_ms") +
+        " = " +
+        d.placeholder(3) +
+        " WHERE " +
+        d.quote_identifier("trigger_key") +
+        " = " +
+        d.placeholder(4)
+      let _ = driver.execute(sql, [
+        @driver.SqlValue::Text("leased"),
+        @driver.SqlValue::Text("worker_b"),
+        @driver.SqlValue::Int(99999L),
+        @driver.SqlValue::Text("spec:b6_lease_step3:j4c"),
+      ]) catch {
+        err => raise @runtime.RuntimeError::Driver(err)
+      }
+    })
+    let oa_4c = trig_engine.drain_due_triggers(
+      controller,
+      now_ms=Some(5000L),
+      lease_owner="worker_a",
+      lease_timeout_ms=Some(500L),
+    )
+    assert_eq(oa_4c.length(), 0)
+    // Worker B's lease expires later at t = 100000 and Worker C reclaims:
+    // Stage 1 progress MUST still be intact (`notify_calls` stays 1, NOT wiped by late Worker A)!
+    assert_eq(notify_calls.get("j4c"), Some(1))
+    let oc_4c = trig_engine.drain_due_triggers(
+      controller,
+      now_ms=Some(100000L),
+      lease_owner="worker_c",
+    )
+    assert_eq(oc_4c.length(), 1)
+    assert_true(oc_4c[0] is @async_computations.DrainTriggerOutcome::Fired(..))
+    assert_eq(notify_calls.get("j4c"), Some(1))
+  }
+
+  // --- Scenario 4d: Same `lease_owner` string stale-lease fencing + direct DB `dispatch_progress_json` checks ---
+  let query_progress_json = async fn(
+    trigger_key : String,
+  ) -> @driver.SqlValue? {
+    let d = driver.dialect()
+    let sql = "SELECT " +
+      d.quote_identifier("dispatch_progress_json") +
+      " FROM " +
+      d.quote_identifier("_ScheduledTrigger_") +
+      " WHERE " +
+      d.quote_identifier("trigger_key") +
+      " = " +
+      d.placeholder(1)
+    let rows = driver.query(sql, [@driver.SqlValue::Text(trigger_key)])
+    if rows.length() == 0 {
+      None
+    } else {
+      rows[0].get("dispatch_progress_json")
+    }
+  }
+  // Verify all fired triggers above have NULL `dispatch_progress_json` (zero leakage!)
+  for
+    tk in [
+      "spec:b6_leave_rearm:j1", "spec:b6_cancel_rearm:j2", "spec:b6_postpone_ie:j3a",
+      "spec:b6_postpone_ep:j3b", "spec:b6_lease_fail:j4a", "spec:b6_lease_step3:j4b",
+    ] {
+    let pj = query_progress_json(tk)
+    assert_true(pj is None || pj == Some(@driver.SqlValue::Null))
+  }
+
+  // Same `lease_owner` ("default-timer-worker") reclaims expired lease and advances Stage 1;
+  // late first call MUST still lose its lease via `lease_expires_at_ms` fencing token!
+  let _ = controller.create_fact(
+    "B6Job",
+    Map([
+      ("id", @driver.SqlValue::Text("j4d")),
+      ("status", @driver.SqlValue::Text("s4b_armed")),
+      ("due_at_ms", @driver.SqlValue::Int(5000L)),
+      ("fence", @driver.SqlValue::Int(1L)),
+    ]),
+  )
+  after_commit_cb_hook.armed = true
+  after_commit_cb_hook.skip_next = 0
+  after_commit_cb_hook.callback = Some(async fn() -> Unit raise @runtime.RuntimeError {
+    fail_es_remaining = 1
+    let ob = trig_engine.drain_due_triggers(
+      controller,
+      now_ms=Some(5600L),
+      lease_owner="default-timer-worker",
+      lease_timeout_ms=Some(30000L),
+    ) catch {
+      err =>
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation="same_owner_takeover",
+          message=Debug::to_repr(err).to_string(),
+        )
+    }
+    if ob.length() != 1 {
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation="same_owner_takeover",
+        message="expected 1 outcome from same-owner takeover",
+      )
+    }
+    raise @runtime.RuntimeError::ActionFailed(
+      interaction="B6Notify",
+      message="late first default-timer-worker invocation failed after reclaim",
+    )
+  })
+  let oa_4d = trig_engine.drain_due_triggers(
+    controller,
+    now_ms=Some(5000L),
+    lease_owner="default-timer-worker",
+    lease_timeout_ms=Some(500L),
+  )
+  assert_eq(oa_4d.length(), 0)
+  // Progress MUST still be persisted on `_ScheduledTrigger_.dispatch_progress_json` (not wiped!)
+  assert_eq(
+    query_progress_json("spec:b6_lease_step3:j4d"),
+    Some(@driver.SqlValue::Text("{\"es_done\":false,\"inter_done\":true}")),
+  )
+  let calls_4d_before = notify_calls.get("j4d").unwrap_or(0)
+  assert_eq(calls_4d_before, 2)
+  let ob_4d_retry = trig_engine.drain_due_triggers(
+    controller,
+    now_ms=Some(6100L),
+    lease_owner="default-timer-worker",
+  )
+  assert_eq(ob_4d_retry.length(), 1)
+  assert_true(
+    ob_4d_retry[0] is @async_computations.DrainTriggerOutcome::Fired(..),
+  )
+  assert_eq(notify_calls.get("j4d"), Some(calls_4d_before))
+  let pj_4d_after = query_progress_json("spec:b6_lease_step3:j4d")
+  assert_true(
+    pj_4d_after is None || pj_4d_after == Some(@driver.SqlValue::Null),
+  )
+}
+
+///|
+async test "[Q04-C02-BUG-M02-06] Multi-stage dispatch progress is isolated per armed cycle and protected from late expired-lease workers on SQLite and real PostgreSQL" {
+  let s = @driver.SqliteDriver::open_memory()
+  let s_drv : &@driver.DatabaseDriver = s
+  run_c02_bug_m02_06_progress_isolation_suite(s_drv, false)
+  s_drv.close()
+
+  @driver.with_isolated_pg_db("q04_c02_b06", max_connections=6, async fn(pg) {
+    let p_drv : &@driver.DatabaseDriver = pg
+    run_c02_bug_m02_06_progress_isolation_suite(p_drv, true)
+  })
+}
+
+///|
 async test "[Q04-C02-06] Multi-replica concurrent drain_due_triggers and expired lease reclamation on SQLite and real PostgreSQL (10-conn pool, SKIP LOCKED)" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s

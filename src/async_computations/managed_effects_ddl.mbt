@@ -221,6 +221,8 @@ pub fn compile_scheduled_trigger_ddl(
     ", " +
     d.quote_identifier("last_error") +
     " TEXT, " +
+    d.quote_identifier("dispatch_progress_json") +
+    " TEXT, " +
     d.quote_identifier("created_at_ms") +
     " " +
     int_ty +
