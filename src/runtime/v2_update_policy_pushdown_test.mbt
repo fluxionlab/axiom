@@ -571,10 +571,12 @@ async fn run_runtime_update_policy_pushdown_suite(
   assert_eq(log.select_sqls().length(), 1)
   assert_eq(dyn_handle.saw_old_notes, ["n6"])
 
-  // 6. Scheduler derived property update path: compiled property computation updated via
-  //    Scheduler::propagate honors PlanDriven when no hook requires full old_record.
+  // 6. Scheduler derived property update path: factory-compiled Custom computation (NOT overridden
+  //    by register_computation) keeps PlanDriven (0 pre-SELECT when updating unwatched `memo`)
+  //    while still recomputing `doubled` when `raw_val` changes!
   let metric_ent = @core.Entity::new("SchedMetric", properties=[
     @core.Property::int("raw_val"),
+    @core.Property::string("memo", nullable=true),
     @core.Property::int(
       "doubled",
       nullable=true,
@@ -604,11 +606,16 @@ async fn run_runtime_update_policy_pushdown_suite(
     ({ cid: id, target, } : DoubledPropHandle)
   })
   ctrl_sched.setup()
+  assert_eq(
+    ctrl_sched.effective_update_old_record_policy("SchedMetric"),
+    @storage.UpdateOldRecordPolicy::PlanDriven,
+  )
   let _ = ctrl_sched.create_fact(
     "SchedMetric",
     Map([
       ("id", @driver.SqlValue::Text("m1")),
       ("raw_val", @driver.SqlValue::Int(5L)),
+      ("memo", @driver.SqlValue::Text("init")),
     ]),
   )
   let m1 = ctrl_sched
@@ -618,6 +625,16 @@ async fn run_runtime_update_policy_pushdown_suite(
     )
     .unwrap()
   assert_eq(m1.get("doubled"), Some(@driver.SqlValue::Int(10L)))
+
+  // Updating unwatched `memo` on factory-compiled Custom entity must execute 0 pre-SELECT!
+  log.clear()
+  let _ = ctrl_sched.update_fact(
+    "SchedMetric",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("m1")),
+    Map([("memo", @driver.SqlValue::Text("unwatched_change"))]),
+  )
+  assert_eq(log.select_sqls().length(), 0)
+
   let _ = ctrl_sched.update_fact(
     "SchedMetric",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("m1")),
@@ -630,6 +647,164 @@ async fn run_runtime_update_policy_pushdown_suite(
     )
     .unwrap()
   assert_eq(m1_after.get("doubled"), Some(@driver.SqlValue::Int(24L)))
+
+  // 7. [BUG-C3-01 Regression] Imperative register_computation taking over a Schema Custom(...)
+  //    placeholder target (Global dict) with bare "Entity.prop" dep (like AsyncComputationHandle):
+  //    MUST fall back to FullSnapshot, deliver changed_keys == [] on same-value updates (no-op
+  //    guard), and provide full old_record on real updates!
+  let prod_ent = @core.Entity::new("ProdItem", properties=[
+    @core.Property::int("price"),
+    @core.Property::string("memo"),
+  ])
+  let prod_dict = @core.RealDictionary::new(
+    "global_price_mirror",
+    @core.ScalarType::Int,
+    computation=Some(
+      @core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="async_price_placeholder"),
+      ),
+    ),
+  )
+  let prod_schema = @core.Schema::new(entities=[prod_ent], dictionaries=[
+    prod_dict,
+  ])
+  let ctrl_override = @runtime.Controller::new(prod_schema, drv)
+  let override_handle : CustomOverrideWatcherHandle = {
+    cid: "async_price_override",
+    target: @runtime.ComputationTarget::Global("global_price_mirror"),
+    data_deps: ["ProdItem.price"],
+    recompute_count: 0,
+    saw_changed_keys: [],
+    saw_old_memos: [],
+  }
+  ctrl_override.register_computation(override_handle)
+  ctrl_override.setup()
+  assert_eq(
+    ctrl_override.effective_update_old_record_policy("ProdItem"),
+    @storage.UpdateOldRecordPolicy::FullSnapshot,
+  )
+  let _ = ctrl_override.create_fact(
+    "ProdItem",
+    Map([
+      ("id", @driver.SqlValue::Text("p1")),
+      ("price", @driver.SqlValue::Int(100L)),
+      ("memo", @driver.SqlValue::Text("m_init")),
+    ]),
+  )
+  let count_after_create = override_handle.recompute_count
+  // Same-value update (100L -> 100L) MUST pre-SELECT, compute changed_keys == [], and NOT trigger recompute!
+  log.clear()
+  override_handle.saw_changed_keys.clear()
+  let _ = ctrl_override.update_fact(
+    "ProdItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),
+    Map([("price", @driver.SqlValue::Int(100L))]),
+  )
+  assert_eq(log.select_sqls().length(), 1)
+  assert_eq(override_handle.recompute_count, count_after_create)
+  // Confirm emitted event carried changed_keys == [] via opt-out hook or dispatch
+  assert_eq(override_handle.saw_changed_keys, [])
+
+  // Real update (100L -> 150L) delivers full old_record (including unwatched `memo`) & triggers recompute!
+  log.clear()
+  let _ = ctrl_override.update_fact(
+    "ProdItem",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),
+    Map([("price", @driver.SqlValue::Int(150L))]),
+  )
+  assert_eq(log.select_sqls().length(), 1)
+  assert_eq(override_handle.saw_changed_keys, [["price"]])
+  assert_eq(override_handle.recompute_count, count_after_create + 1)
+  assert_eq(override_handle.saw_old_memos, ["m_init"])
+
+  // 8. [BUG-C3-01 Regression] Imperative register_computation on Property & Properties targets
+  //    (implicit host entity fallback even with empty deps) + prefixed dotted dep ("entity:OtherBox.note")
+  let host_box = @core.Entity::new("HostBox", properties=[
+    @core.Property::int("raw_num"),
+    @core.Property::string("note"),
+    @core.Property::string(
+      "computed_tag",
+      nullable=true,
+      computation=Some(
+        @core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(name="host_tag_placeholder"),
+        ),
+      ),
+    ),
+  ])
+  let other_box = @core.Entity::new("OtherBox", properties=[
+    @core.Property::string("note"),
+  ])
+  let host_schema = @core.Schema::new(entities=[host_box, other_box])
+  let ctrl_host_prop = @runtime.Controller::new(host_schema, drv)
+  let host_prop_handle : CustomOverrideWatcherHandle = {
+    cid: "host_tag_override",
+    target: @runtime.ComputationTarget::Property(
+      entity="HostBox",
+      property="computed_tag",
+    ),
+    data_deps: [],
+    recompute_count: 0,
+    saw_changed_keys: [],
+    saw_old_memos: [],
+  }
+  ctrl_host_prop.register_computation(host_prop_handle)
+  let host_observer : OptOutMutationObserverHook = {
+    observed_changed_keys: [],
+    observed_old_present: [],
+  }
+  ctrl_host_prop.register_hook(host_observer)
+  ctrl_host_prop.setup()
+  assert_eq(
+    ctrl_host_prop.effective_update_old_record_policy("HostBox"),
+    @storage.UpdateOldRecordPolicy::FullSnapshot,
+  )
+  // Unrelated entity OtherBox still remains PlanDriven (OptOutMutationObserverHook returns false)!
+  assert_eq(
+    ctrl_host_prop.effective_update_old_record_policy("OtherBox"),
+    @storage.UpdateOldRecordPolicy::PlanDriven,
+  )
+  let _ = ctrl_host_prop.create_fact(
+    "HostBox",
+    Map([
+      ("id", @driver.SqlValue::Text("hb1")),
+      ("raw_num", @driver.SqlValue::Int(7L)),
+      ("note", @driver.SqlValue::Text("h0")),
+    ]),
+  )
+  host_observer.observed_changed_keys.clear()
+  host_observer.observed_old_present.clear()
+  log.clear()
+  let _ = ctrl_host_prop.update_fact(
+    "HostBox",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("hb1")),
+    Map([("raw_num", @driver.SqlValue::Int(7L))]),
+  )
+  assert_eq(log.select_sqls().length(), 1)
+  assert_eq(host_observer.observed_changed_keys, [[]])
+  assert_eq(host_observer.observed_old_present, [true])
+
+  // Properties target + prefixed dotted dep "entity:OtherBox.note" falls back BOTH HostBox and OtherBox!
+  let ctrl_host_props = @runtime.Controller::new(host_schema, drv)
+  let host_props_handle : CustomOverrideWatcherHandle = {
+    cid: "host_props_override",
+    target: @runtime.ComputationTarget::Properties(record="HostBox", properties=[
+      "computed_tag",
+    ]),
+    data_deps: ["entity:OtherBox.note"],
+    recompute_count: 0,
+    saw_changed_keys: [],
+    saw_old_memos: [],
+  }
+  ctrl_host_props.register_computation(host_props_handle)
+  assert_eq(
+    ctrl_host_props.effective_update_old_record_policy("HostBox"),
+    @storage.UpdateOldRecordPolicy::FullSnapshot,
+  )
+  assert_eq(
+    ctrl_host_props.effective_update_old_record_policy("OtherBox"),
+    @storage.UpdateOldRecordPolicy::FullSnapshot,
+  )
 }
 
 ///|
@@ -734,6 +909,171 @@ impl @runtime.ComputationHandle for DoubledPropHandle with fn compute_incrementa
 
 ///|
 impl @runtime.ComputationHandle for DoubledPropHandle with fn apply_event(
+  _self,
+  _ctx,
+  _ev,
+  _hid,
+  _last,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+priv struct OptOutMutationObserverHook {
+  observed_changed_keys : Array[Array[String]]
+  observed_old_present : Array[Bool]
+}
+
+///|
+impl @runtime.RuntimeHook for OptOutMutationObserverHook with fn requires_full_old_record(
+  _self,
+  _entity_name,
+) {
+  false
+}
+
+///|
+impl @runtime.RuntimeHook for OptOutMutationObserverHook with fn on_setup(
+  _self,
+  _storage,
+  _tx,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for OptOutMutationObserverHook with fn before_commit(
+  self,
+  _ctx,
+  events,
+) {
+  for ev in events {
+    if ev.kind == @core.MutationEventKind::Update {
+      self.observed_changed_keys.push(ev.changed_keys.copy())
+      self.observed_old_present.push(ev.old_record is Some(_))
+    }
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for OptOutMutationObserverHook with fn after_commit(
+  _self,
+  _tx_id,
+  _events,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for OptOutMutationObserverHook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _cid,
+  _target,
+  _rid,
+  _payload,
+) {
+  ()
+}
+
+///|
+priv struct CustomOverrideWatcherHandle {
+  cid : String
+  target : @runtime.ComputationTarget
+  data_deps : Array[String]
+  mut recompute_count : Int32
+  saw_changed_keys : Array[Array[String]]
+  saw_old_memos : Array[String]
+}
+
+///|
+impl @runtime.ComputationHandle for CustomOverrideWatcherHandle with fn id(self) {
+  self.cid
+}
+
+///|
+impl @runtime.ComputationHandle for CustomOverrideWatcherHandle with fn target(
+  self,
+) {
+  self.target
+}
+
+///|
+impl @runtime.ComputationHandle for CustomOverrideWatcherHandle with fn kind(
+  _self,
+) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for CustomOverrideWatcherHandle with fn data_dep_sources(
+  self,
+) {
+  self.data_deps.copy()
+}
+
+///|
+impl @runtime.ComputationHandle for CustomOverrideWatcherHandle with fn event_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for CustomOverrideWatcherHandle with fn plan_incremental(
+  self,
+  ev,
+) {
+  self.saw_changed_keys.push(ev.changed_keys.copy())
+  if ev.kind == @core.MutationEventKind::Update && ev.changed_keys.length() == 0 {
+    return @runtime.IncrementalPlan::Skip("no-op same-value update")
+  }
+  @runtime.IncrementalPlan::Incremental([ev.record_name], false)
+}
+
+///|
+impl @runtime.ComputationHandle for CustomOverrideWatcherHandle with fn resolve_target_ids(
+  self,
+  _ctx,
+  ev,
+) {
+  match self.target {
+    @runtime.ComputationTarget::Global(_) => []
+    _ => [ev.record_id]
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for CustomOverrideWatcherHandle with fn compute_full(
+  _self,
+  _ctx,
+  _hid,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for CustomOverrideWatcherHandle with fn compute_incremental(
+  self,
+  _ctx,
+  ev,
+  _hid,
+  _last,
+) {
+  self.recompute_count = self.recompute_count + 1
+  match ev.old_record {
+    Some(old_rec) =>
+      match old_rec.get("memo") {
+        Some(@driver.SqlValue::Text(m)) => self.saw_old_memos.push(m)
+        _ => ()
+      }
+    None => ()
+  }
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for CustomOverrideWatcherHandle with fn apply_event(
   _self,
   _ctx,
   _ev,

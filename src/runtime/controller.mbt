@@ -576,51 +576,35 @@ pub fn Controller::register_hook(
 
 ///|
 fn extract_dep_source_record_name(src : String) -> String? {
-  if src.has_prefix("global:") {
-    None
-  } else if src.has_prefix("entity:") {
-    Some(src[7:].to_owned())
-  } else if src.has_prefix("relation:") {
-    Some(src[9:].to_owned())
+  if src.has_prefix("global:") || src.has_prefix("dict:") {
+    return None
+  }
+  let stripped = if src.has_prefix("properties:") {
+    src[11:].to_owned()
   } else if src.has_prefix("property:") {
-    let rest = src[9:].to_owned()
-    let chars = rest.to_array()
-    for i = 0; i < chars.length(); i = i + 1 {
-      if chars[i] == '.' {
-        return Some(rest[:i].to_owned())
-      }
-    }
-    Some(rest)
-  } else if src.has_prefix("properties:") {
-    let rest = src[11:].to_owned()
-    let chars = rest.to_array()
-    for i = 0; i < chars.length(); i = i + 1 {
-      if chars[i] == '.' {
-        return Some(rest[:i].to_owned())
-      }
-    }
-    Some(rest)
-  } else if src.length() > 0 {
-    Some(src)
+    src[9:].to_owned()
+  } else if src.has_prefix("relation:") {
+    src[9:].to_owned()
+  } else if src.has_prefix("entity:") {
+    src[7:].to_owned()
+  } else if src.has_prefix("record:") {
+    src[7:].to_owned()
+  } else if src.has_prefix("event:") {
+    src[6:].to_owned()
   } else {
-    None
+    src
   }
-}
-
-///|
-fn binding_target_canonical_source_key(target : @core.BindingTarget) -> String {
-  match target {
-    @core.BindingTarget::Global(name) =>
-      ComputationTarget::Global(name).source_key()
-    @core.BindingTarget::Entity(name) =>
-      ComputationTarget::Entity(name).source_key()
-    @core.BindingTarget::Relation(name) =>
-      ComputationTarget::Relation(name).source_key()
-    @core.BindingTarget::Property(record~, property~) =>
-      ComputationTarget::Property(entity=record, property~).source_key()
-    @core.BindingTarget::Properties(record~, properties~) =>
-      ComputationTarget::Properties(record~, properties~).source_key()
+  if stripped.length() == 0 {
+    return None
   }
+  let chars = stripped.to_array()
+  for i = 0; i < chars.length(); i = i + 1 {
+    if chars[i] == '.' {
+      let head = stripped[:i].to_owned()
+      return if head.length() > 0 { Some(head) } else { None }
+    }
+  }
+  Some(stripped)
 }
 
 ///|
@@ -628,13 +612,21 @@ fn binding_target_canonical_source_key(target : @core.BindingTarget) -> String {
 /// dynamically registered runtime consumers not visible to `Schema::compile` Pass 3:
 /// - `RecordMutationSideEffect`s registered via `register_record_mutation_side_effect`
 ///   matching `Update`/`Any`.
-/// - Direct `ComputationHandle`s registered via `register_computation` whose target was not
-///   compiled into `schema.resolved_bindings()`.
+/// - ALL imperative `ComputationHandle`s registered via `register_computation` (regardless
+///   of whether their target overlaps a `Schema` declaration such as a `Custom(...)`
+///   placeholder), covering all `data_dep_sources`, `event_dep_sources`, and the host
+///   entity of `Property`/`Properties` targets.
 fn Controller::compute_dynamic_full_old_record_entities(
   self : Controller,
 ) -> Map[String, Bool] {
   let full_map : Map[String, Bool] = Map([])
   let mark = fn(rec_name : String) -> Unit {
+    if rec_name == "*" {
+      for ename in self.storage.table_map.entity_order {
+        full_map.set(ename, true)
+      }
+      return
+    }
     full_map.set(rec_name, true)
     let base = self.storage.table_map.resolve_base_entity_name(rec_name)
     full_map.set(base, true)
@@ -644,26 +636,24 @@ fn Controller::compute_dynamic_full_old_record_entities(
       mark(se.record_name)
     }
   }
-  let direct_handles = self.registry.registered_handles()
-  if direct_handles.length() > 0 {
-    let static_targets : Map[String, Bool] = Map([])
-    for b in self.schema.resolved_bindings() {
-      static_targets.set(binding_target_canonical_source_key(b.target), true)
+  for h in self.registry.registered_handles() {
+    match h.target() {
+      ComputationTarget::Property(entity~, ..) => mark(entity)
+      ComputationTarget::Properties(record~, ..) => mark(record)
+      ComputationTarget::Global(_)
+      | ComputationTarget::Entity(_)
+      | ComputationTarget::Relation(_) => ()
     }
-    for h in direct_handles {
-      if !static_targets.contains(h.target().source_key()) {
-        for dep in h.data_dep_sources() {
-          match extract_dep_source_record_name(dep) {
-            Some(rname) => mark(rname)
-            None => ()
-          }
-        }
-        for dep in h.event_dep_sources() {
-          match extract_dep_source_record_name(dep) {
-            Some(rname) => mark(rname)
-            None => ()
-          }
-        }
+    for dep in h.data_dep_sources() {
+      match extract_dep_source_record_name(dep) {
+        Some(rname) => mark(rname)
+        None => ()
+      }
+    }
+    for dep in h.event_dep_sources() {
+      match extract_dep_source_record_name(dep) {
+        Some(rname) => mark(rname)
+        None => ()
       }
     }
   }
@@ -674,8 +664,9 @@ fn Controller::compute_dynamic_full_old_record_entities(
 /// Resolves the effective `UpdateOldRecordPolicy` for `entity_name` under `D-03`:
 /// returns `FullSnapshot` when any registered `RuntimeHook` returns
 /// `requires_full_old_record == true`, when a dynamically registered `RecordMutationSideEffect`
-/// watches `Update`/`Any` on `entity_name`, or when a dynamically registered `ComputationHandle`
-/// not compiled into `schema.plan()` subscribes to `entity_name`; otherwise returns `PlanDriven`.
+/// watches `Update`/`Any` on `entity_name`, or when any imperatively registered
+/// `ComputationHandle` (`register_computation`) targets a property on `entity_name` or
+/// subscribes to `entity_name`; otherwise returns `PlanDriven`.
 pub fn Controller::effective_update_old_record_policy(
   self : Controller,
   entity_name : String,
