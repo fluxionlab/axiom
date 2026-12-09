@@ -1,0 +1,5 @@
+=== Q-08 Contracts Report (/Users/camus/Work/fluxionlab/axiom, filter=1) ===
+[PASS] [Q08-C1-F1] Top-level @axiom facade 8-subpackage blackbox test (native & js) [5708ms] — native:1/1(4684ms), js:1/1(1024ms)
+[PASS] [Q08-C1-F2] Full-repo .mbti hygiene & facade coverage gates (G1, G3, G4) [761ms] — G1=PASS(moon fmt --check, moon info, and native/js .mbti parity clean) | G3=PASS(All 8 subpackages imported and 57 required facade symbols exported) | G4=PASS(Audited 53 top-level pub symbols across 8 subpackages: 0 leaked, 0 forbidden, 0 unknown)
+[PASS] [Q08-C1-F3] Multi-target --deny-warn, src/core wasm-gc, and FFI/Perceus static gate (G2, G5) [747ms] — G2=PASS(native, js, and src/core wasm-gc checks+tests passed with 0 warnings) | G5=PASS(Scanned 82 production .mbt files: 0 FFI leaks, 0 external deps, 0 Perceus static cycles)
+Summary: pass=3/3, fail=0, unknown=0, skipped=0

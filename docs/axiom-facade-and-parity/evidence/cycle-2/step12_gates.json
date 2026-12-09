@@ -1,0 +1,118 @@
+{
+  "repoDir": "/Users/camus/Work/fluxionlab/axiom",
+  "passCount": 6,
+  "failCount": 1,
+  "unknownCount": 0,
+  "skippedCount": 0,
+  "totalGates": 7,
+  "results": [
+    {
+      "id": "G1",
+      "name": "Format & .mbti zero-drift",
+      "status": "PASS",
+      "durationMs": 733,
+      "detail": "moon fmt --check, moon info, and native/js .mbti parity clean"
+    },
+    {
+      "id": "G2",
+      "name": "Multi-target --deny-warn & core wasm-gc",
+      "status": "PASS",
+      "durationMs": 728,
+      "detail": "native, js, and src/core wasm-gc checks+tests passed with 0 warnings"
+    },
+    {
+      "id": "G3",
+      "name": "Top-level @axiom facade 8-subpackage coverage",
+      "status": "PASS",
+      "durationMs": 1,
+      "populationCount": 57,
+      "missingImports": [],
+      "missingPkgFileImports": [],
+      "missingSymbolsCount": 0,
+      "missingSymbols": [],
+      "detail": "All 8 subpackages imported and 57 required facade symbols exported"
+    },
+    {
+      "id": "G4",
+      "name": "Full-repo .mbti internal symbol leakage audit",
+      "status": "PASS",
+      "durationMs": 29,
+      "populationCount": 53,
+      "unknownCount": 0,
+      "leakedCount": 0,
+      "forbiddenCount": 0,
+      "leaked": [],
+      "forbiddenPresent": [],
+      "perPkgCounts": {
+        "activity": {
+          "total": 8,
+          "leaked": 0
+        },
+        "async_computations": {
+          "total": 2,
+          "leaked": 0
+        },
+        "computations": {
+          "total": 4,
+          "leaked": 0
+        },
+        "core": {
+          "total": 6,
+          "leaked": 0
+        },
+        "driver": {
+          "total": 7,
+          "leaked": 0
+        },
+        "migration": {
+          "total": 13,
+          "leaked": 0
+        },
+        "runtime": {
+          "total": 4,
+          "leaked": 0
+        },
+        "storage": {
+          "total": 9,
+          "leaked": 0
+        }
+      },
+      "detail": "Audited 53 top-level pub symbols across 8 subpackages: 0 leaked, 0 forbidden, 0 unknown"
+    },
+    {
+      "id": "G5",
+      "name": "Perceus static cycle, FFI boundary & zero-dep hygiene",
+      "status": "PASS",
+      "durationMs": 22,
+      "populationCount": 82,
+      "issueCount": 0,
+      "issues": [],
+      "detail": "Scanned 82 production .mbt files: 0 FFI leaks, 0 external deps, 0 Perceus static cycles"
+    },
+    {
+      "id": "G6",
+      "name": "README.mbt.md symlinks & executable mbt check discovery",
+      "status": "FAIL",
+      "durationMs": 1,
+      "fenceCount": 1,
+      "declaredTestsInFences": 1,
+      "discoveredCount": 0,
+      "unknownCount": 0,
+      "issues": [
+        "src/README.mbt.md must be a symlink pointing to ../README.mbt.md so moon test discovers README mbt check blocks",
+        "Expected >= 5 executable mbt check blocks/tests in README.mbt.md (version, schema/dispatch, computations, activity, async+migration); found fences=1, tests=1"
+      ],
+      "detail": "src/README.mbt.md must be a symlink pointing to ../README.mbt.md so moon test discovers README mbt check blocks; Expected >= 5 executable mbt check blocks/tests in README.mbt.md (version, schema/dispatch, computations, activity, async+migration); found fences=1, tests=1"
+    },
+    {
+      "id": "G7",
+      "name": "PG 55439 zero-orphan isolation & roadmap protection",
+      "status": "PASS",
+      "durationMs": 41,
+      "unknownCount": 0,
+      "orphanDbs": [],
+      "issues": [],
+      "detail": "Zero orphan PG test databases for this worktree; no forbidden 5432/iris-wt-; roadmap untouched"
+    }
+  ]
+}

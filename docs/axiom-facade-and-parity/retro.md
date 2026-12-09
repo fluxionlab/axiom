@@ -185,3 +185,24 @@
 - **本轮用量**：无；付费外部调用：`0`。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待工作者完成 `M-01 Step 1.2` 检查点提交、标记 `M-01` 为 `待审` 并填写「工作者提案」。
+
+## [Cycle 2 工作者] `M-01 Step 1.2` — 收紧 `src/migration/` 74 项内部 `.mbti` 符号、无损白盒迁移与 `M-01` 标为 `待审`
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-01 Step 1.2` 全部实现、自查、Contract 1 全量验证与完整 `bash scripts/ci.sh`（代码检查点提交 `fb1aaaf63d8550b8d3df9a074cf6234cf2d95e49`），已将 `M-01` 标为 `待审` 交 Cycle 2 独立验收者在干净克隆上复验。
+- **上一轮预期核对**（对照 Cycle 1 独立验收者写入验收记录的 Step 1.2 预期）：
+  - 预期 1（`G4` 转为 `PASS` 全仓 8 子包 `leaked=0, forbidden=0, unknown=0`，Contract 1 达 `3/3 PASS`，进度量 `2 -> 3`）：**命中（工作者自测，待验收者独立确认）**（证据：`evidence/cycle-2/step12_gates.txt`/`.json`、`step12_contract1.txt`/`.json`）。
+  - 预期 2（全量 `bash scripts/ci.sh` 一次性退出码 `0`，测试总数 `>= 255` 且白盒迁移零断言删减，运行后 `G7=PASS`）：**命中（工作者自测，待验收者独立确认）**（证据：`evidence/cycle-2/step12_ci.txt`、`step12_post_ci_g7.txt`：`wasm-gc 10/10`、`native 256/256`、`js 256/256`，10 份 `*_wbtest.mbt` 保留 12/12 测试与 727/727 断言，并新增 `src/migration/public_api_test.mbt` 覆盖 13 项公开接口）。
+  - 预期 3（`M-01` 满足全部完成条件可标为 `已完成` 并退休 `R-04`）：**待 Cycle 2 独立验收者裁定**（工作者已标 `M-01` 为 `待审`）。
+- **本轮预期与预计投入**：交付 Cycle 2 独立验收者做 `M-01` 里程碑闭环全量复验；预计验收投入 `8–12 分钟`。
+- **偏离说明**：无（额外在 `/tmp/axiom-step12-selfcheck` 对私有化后的 `canonical_sqlite_column_type`/`fault_injected_sqlstate`/`validate_approved_diff_pure` 做黑盒编译负向自查确认被编译器拒绝，验完已删；同时保留 `src/migration/public_api_test.mbt` 直接黑盒验证 13 项公开值与 `MigrationEngine`）。
+- **证据位置**：
+  - 代码检查点提交：`fb1aaaf63d8550b8d3df9a074cf6234cf2d95e49`
+  - `docs/axiom-facade-and-parity/evidence/cycle-2/step12_gates.txt` / `.json`
+  - `docs/axiom-facade-and-parity/evidence/cycle-2/step12_contract1.txt` / `.json`
+  - `docs/axiom-facade-and-parity/evidence/cycle-2/step12_ci.txt`
+  - `docs/axiom-facade-and-parity/evidence/cycle-2/step12_post_ci_g7.txt`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`（「工作者提案」段）
+- **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
+- **活动墙钟**：约 13.5 分钟（10:07–10:20 CST）。
+- **下一步**：交付 Cycle 2 独立验收者复验 `M-01`（通过后将 `M-01` 置为 `已完成`、退休 `R-04` 并推进 `M-02 Step 2.1`）。
