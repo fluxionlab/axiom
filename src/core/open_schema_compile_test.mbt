@@ -2081,4 +2081,66 @@ test "C-01: additional edge-case guard matrix (Relation bindings, RelationPath j
     e => err_rep = Some(e)
   }
   assert_true(err_rep is Some(@core.SchemaError::InvalidInteraction(..)))
+
+  // 8. MergedEntity.common_properties & MergedRelation.common_properties support both inline & external ComputationBindings
+  let m_compiled = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "merged_props_vocab",
+      entities=[
+        @core.Entity::new("Person", properties=[@core.Property::string("name")]),
+        @core.Entity::new("Bot", properties=[@core.Property::string("name")]),
+        @core.Entity::merged("Actor", input_entities=["Person", "Bot"], common_properties=[
+          @core.Property::int(
+            "inlineCnt",
+            computation=Some(
+              @core.ComputationSpec::Count(
+                @core.CountSpec::new(record_name="Person"),
+              ),
+            ),
+          ),
+          @core.Property::int("extCnt"),
+        ]),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("Follow1"),
+          source="Person",
+          source_property="f1",
+          target="Bot",
+          target_property="b1",
+          cardinality=@core.Cardinality::ManyToMany,
+        ),
+        @core.Relation::merged(
+          name="AllFollows",
+          input_relations=["Follow1"],
+          source="Actor",
+          source_property="allF",
+          target="Actor",
+          target_property="allB",
+          cardinality=@core.Cardinality::ManyToMany,
+          common_properties=[@core.Property::int("edgeScore")],
+        ),
+      ],
+    ),
+    @core.SchemaModule::new("merged_props_rules", computation_bindings=[
+      @core.ComputationBinding::new(
+        target=@core.BindingTarget::Property(record="Actor", property="extCnt"),
+        spec=@core.ComputationSpec::Count(
+          @core.CountSpec::new(record_name="Bot"),
+        ),
+      ),
+      @core.ComputationBinding::new(
+        target=@core.BindingTarget::Property(
+          record="AllFollows",
+          property="edgeScore",
+        ),
+        spec=@core.ComputationSpec::Count(
+          @core.CountSpec::new(record_name="Person"),
+        ),
+      ),
+    ]),
+  ])
+  assert_true(m_compiled.derived_fields().contains(("Actor", "inlineCnt")))
+  assert_true(m_compiled.derived_fields().contains(("Actor", "extCnt")))
+  assert_true(m_compiled.derived_fields().contains(("AllFollows", "edgeScore")))
 }

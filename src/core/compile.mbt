@@ -68,17 +68,17 @@ fn find_declared_property_on_record(
   prop_name : String,
   idx : SchemaIndex,
 ) -> Property? {
-  match idx.entity_prop_maps.get(record_name) {
-    Some(pm) =>
-      match pm.get(prop_name) {
+  match idx.entity_map.get(record_name) {
+    Some(e) =>
+      match e.find_property(prop_name) {
         Some(p) => return Some(p)
         None => ()
       }
     None => ()
   }
-  match idx.relation_prop_maps.get(record_name) {
-    Some(pm) =>
-      match pm.get(prop_name) {
+  match idx.relation_map.get(record_name) {
+    Some(r) =>
+      match r.find_property(prop_name) {
         Some(p) => return Some(p)
         None => ()
       }
