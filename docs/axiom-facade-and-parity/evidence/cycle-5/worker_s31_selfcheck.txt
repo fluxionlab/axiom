@@ -1,0 +1,39 @@
+=== Self-Check Mutation 1: Single-dialect snapshot divergence (PG differs by 1 field) ===
+=== Q-08 Contracts Report (/tmp/axiom-q08-selfcheck-s31, filter=3) ===
+[PASS] [Q08-C3-E1] Full-stack 8-subsystem E2E via @axiom facade on SQLite (native & js snapshot parity) [7144ms] — native:1/1[sha256=fd0dc6d53a312893,len=5603](5500ms), js:1/1[sha256=fd0dc6d53a312893,len=5603](1644ms), native==js(sha256=fd0dc6d53a312893)
+[FAIL] [Q08-C3-E2] Full-stack 8-subsystem E2E via @axiom facade on PostgreSQL + 4-quadrant parity (native & js) [1087ms] — 4-quadrant divergence (postgres:native != peer:native): diff@1078: A='tionaries":{"platform_gmv":4851,"v2_high_value_count":3},"disputes":[{"case_titl' vs B='tionaries":{"platform_gmv":4850,"v2_high_value_count":3},"disputes":[{"case_titl'
+[UNKNOWN] [Q08-C3-P1] Native Perceus stress test + equal-step RSS curve (200/400/600/800/1000/1200) [13ms] — No test matching Q08-C3-P1 found in ./src outline
+[FAIL] [Q08-C3-R1] Executable README.mbt.md mbt check blocks on native & js (G6 + run) [0ms] — Gate G6 not PASS: src/README.mbt.md must be a symlink pointing to ../README.mbt.md so moon test discovers README mbt check blocks; Expected >= 5 executable mbt check blocks/tests in README.mbt.md (version, schema/dispatch, computations, activity, async+migration); found fences=1, tests=1
+[SKIPPED] [Q08-C3-CI] Full workspace CI gate bash scripts/ci.sh + PG zero-orphan isolation (G7) [0ms] — --skip-ci
+Summary: pass=1/5, fail=2, unknown=1, skipped=1
+MUT1_EXIT=1
+=== Self-Check Mutation 2: Real subpackage production mutation (src/computations/summation.mbt WeightedSummation) ===
+=== Q-08 Contracts Report (/tmp/axiom-q08-selfcheck-s31, filter=3) ===
+[FAIL] [Q08-C3-E1] Full-stack 8-subsystem E2E via @axiom facade on SQLite (native & js snapshot parity) [5089ms] — native failed (exit 2): [fluxionlab/axiom] test full_stack_parity_e2e_test.mbt:2244 ("[Q08-C3-E1] full-stack 8-subsystem E2E via @axiom facade on SQLite") failed: src/full_stack_parity_e2e_test.mbt:1430:3-1430:66@fluxionlab/axiom FAILED: `2602 != 2600`
+diff:
+-2602 +2600
+Total tests: 1, passed: 0, failed: 1.
+
+./_build/native/debug/test/axiom.blackbox_test.exe full_stack_parity_e2e_test.mbt:0-1
+
+[FAIL] [Q08-C3-E2] Full-stack 8-subsystem E2E via @axiom facade on PostgreSQL + 4-quadrant parity (native & js) [292ms] — native failed (exit 2): [fluxionlab/axiom] test full_stack_parity_e2e_test.mbt:2254 ("[Q08-C3-E2] full-stack 8-subsystem E2E via @axiom facade on PostgreSQL") failed: src/full_stack_parity_e2e_test.mbt:1430:3-1430:66@fluxionlab/axiom FAILED: `2602 != 2600`
+diff:
+-2602 +2600
+Total tests: 1, passed: 0, failed: 1.
+
+./_build/native/debug/test/axiom.blackbox_test.exe full_stack_parity_e2e_test.mbt:1-2
+
+[UNKNOWN] [Q08-C3-P1] Native Perceus stress test + equal-step RSS curve (200/400/600/800/1000/1200) [14ms] — No test matching Q08-C3-P1 found in ./src outline
+[FAIL] [Q08-C3-R1] Executable README.mbt.md mbt check blocks on native & js (G6 + run) [0ms] — Gate G6 not PASS: src/README.mbt.md must be a symlink pointing to ../README.mbt.md so moon test discovers README mbt check blocks; Expected >= 5 executable mbt check blocks/tests in README.mbt.md (version, schema/dispatch, computations, activity, async+migration); found fences=1, tests=1
+[SKIPPED] [Q08-C3-CI] Full workspace CI gate bash scripts/ci.sh + PG zero-orphan isolation (G7) [0ms] — --skip-ci
+Summary: pass=0/5, fail=3, unknown=1, skipped=1
+MUT2_EXIT=1
+=== Self-Check Restore & Re-Verify ===
+=== Q-08 Contracts Report (/tmp/axiom-q08-selfcheck-s31, filter=3) ===
+[PASS] [Q08-C3-E1] Full-stack 8-subsystem E2E via @axiom facade on SQLite (native & js snapshot parity) [6417ms] — native:1/1[sha256=fd0dc6d53a312893,len=5603](5093ms), js:1/1[sha256=fd0dc6d53a312893,len=5603](1324ms), native==js(sha256=fd0dc6d53a312893)
+[PASS] [Q08-C3-E2] Full-stack 8-subsystem E2E via @axiom facade on PostgreSQL + 4-quadrant parity (native & js) [1034ms] — native:1/1[sha256=fd0dc6d53a312893,len=5603](405ms), js:1/1[sha256=fd0dc6d53a312893,len=5603](629ms), 4-quadrant-parity=EQUAL(sha256=fd0dc6d53a312893)
+[UNKNOWN] [Q08-C3-P1] Native Perceus stress test + equal-step RSS curve (200/400/600/800/1000/1200) [15ms] — No test matching Q08-C3-P1 found in ./src outline
+[FAIL] [Q08-C3-R1] Executable README.mbt.md mbt check blocks on native & js (G6 + run) [0ms] — Gate G6 not PASS: src/README.mbt.md must be a symlink pointing to ../README.mbt.md so moon test discovers README mbt check blocks; Expected >= 5 executable mbt check blocks/tests in README.mbt.md (version, schema/dispatch, computations, activity, async+migration); found fences=1, tests=1
+[SKIPPED] [Q08-C3-CI] Full workspace CI gate bash scripts/ci.sh + PG zero-orphan isolation (G7) [0ms] — --skip-ci
+Summary: pass=2/5, fail=1, unknown=1, skipped=1
+RESTORE_EXIT=1

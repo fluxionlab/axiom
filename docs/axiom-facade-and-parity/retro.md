@@ -408,3 +408,22 @@
 - **本轮用量**：无；付费外部调用：`0`。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待工作者完成 `M-03 Step 3.1` 检查点提交与「工作者提案」。
+
+## [Cycle 5 工作者] `M-03 Step 3.1` — 顶层 `@axiom` 门面 8 子系统全栈领域应用与四象限逐字节对账（`[Q08-C3-E1/E2]`）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-03 Step 3.1` 全部实现、四象限对账验证与对抗变异自查（代码检查点提交 `a8cc84502cac5e626f7a0b1f34bbfd955d87c565`），保持 `M-03` 为 `开放` 交 Cycle 5 独立验收者复验。
+- **上一轮预期核对**（对照 Cycle 4 独立验收者写入验收记录的 Step 3.1 预期）：
+  - 预期 1（`check_q08_contracts.mjs . --contract 3 --skip-ci` 中 `[Q08-C3-E1]` 与 `[Q08-C3-E2]` 由 `UNKNOWN` 转为 `PASS` 且机检 `4-quadrant-parity=EQUAL`，进度量 `7 -> 9`）：**命中（工作者自测，待验收者独立确认）**（证据：`evidence/cycle-5/worker_s31_gates_and_contracts.txt`：四象限 `5603` 字节规范化 JSON 快照逐字节一致 `sha256=fd0dc6d53a312893`）。
+  - 预期 2（`src/full_stack_parity_e2e_test.mbt` 经顶层 `@axiom` 门面完整覆盖 `D-05` 全部 8 个子系统能力且规范化快照覆盖全部领域状态）：**命中（工作者自测，待验收者独立确认）**（证据：`src/full_stack_parity_e2e_test.mbt` 零直接子包引用；涵盖 4 类关系、自然键幂等 `PaymentReceipt`、`HighValueOrder` + `ReviewCase` 复合视图、全部同步算子含 `StateMachine`/`ScopedSequence`/`RealTime`/`RealDictionary`、`Activity` 并发双签+排他网关双分支、`AsyncComputationEngine` 含 `SyncValue`+跨记录 `StaleTask`+`Applied`+`cleanup_async_tasks`、`MigrationEngine` V1→V2 回填与 V2 派发、`BusinessTransactionScope` 与 `post_commit`）。
+  - 预期 3（`Contract 1` 3/3、`Contract 2` 4/4 与 `G1`/`G2`/`G3`/`G4`/`G5`/`G7` 零退化，测试后 PG `127.0.0.1:55439` 零孤儿库）：**命中（工作者自测，待验收者独立确认）**（证据：`evidence/cycle-5/worker_s31_gates_and_contracts.txt`；`Contract 1` 3/3、`Contract 2` 4/4、`G1..G5/G7` 全 `PASS`，根包 `./src` 双后端 `31/31` 全绿）。
+- **本轮预期与预计投入**：交付 Cycle 5 独立验收者做干净克隆复验；预计验收投入 `6–10 分钟`。
+- **偏离说明**：无（额外在临时目录 `/tmp/axiom-q08-selfcheck-s31` 完成单方言字段分歧注入与跨包生产算子 `src/computations/summation.mbt` 变异两项对抗自查，均立即变红且还原后恢复 `4-quadrant-parity=EQUAL`，临时目录已清理）。
+- **证据位置**：
+  - 代码检查点提交：`a8cc84502cac5e626f7a0b1f34bbfd955d87c565`
+  - `docs/axiom-facade-and-parity/evidence/cycle-5/worker_s31_gates_and_contracts.txt`
+  - `docs/axiom-facade-and-parity/evidence/cycle-5/worker_s31_selfcheck.txt`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`（「工作者提案」段）
+- **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
+- **活动墙钟**：约 12 分钟（11:08–11:20 CST）。
+- **下一步**：交付 Cycle 5 独立验收者复验 `M-03 Step 3.1`；通过后推进 `M-03 Step 3.2`。
