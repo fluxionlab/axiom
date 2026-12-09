@@ -185,6 +185,7 @@ pub fn CheckConstraint::new(String, ScalarExpr, violation_code? : String?) -> Se
 #derive(Eq, @debug.Debug)
 pub(all) struct CompileOptions {
   enforce_fail_closed_policies : Bool
+  enforce_acyclic_dependencies : Bool
 }
 pub fn CompileOptions::default() -> Self
 pub fn CompileOptions::legacy_compat() -> Self
@@ -1110,6 +1111,7 @@ pub(all) struct Schema {
   external_processes : Array[ExternalProcessSpec]
   plan : CompiledSchemaPlan
 }
+pub fn Schema::compile(Array[SchemaModule], options? : CompileOptions) -> Self raise SchemaError
 pub fn Schema::derived_entities(Self) -> Array[String]
 pub fn Schema::derived_fields(Self) -> Array[(String, String)]
 pub fn Schema::derived_relations(Self) -> Array[String]

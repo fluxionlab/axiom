@@ -19,7 +19,7 @@ pub fn BindingTarget::canonical_key(self : BindingTarget) -> String {
     Property(record~, property~) => "property:" + record + "." + property
     Properties(record~, properties~) => {
       let sorted = properties.copy()
-      sorted.sort()
+      sorted.sort_by(fn(a, b) { a.lexical_compare(b) })
       "properties:" + record + ".[" + sorted.join(",") + "]"
     }
   }
@@ -135,20 +135,21 @@ pub fn SchemaModule::new(
 }
 
 ///|
-/// Compilation options controlling Open Schema policy enforcement.
+/// Compilation options controlling Open Schema policy & dependency-graph enforcement.
 #derive(Eq, Debug)
 pub(all) struct CompileOptions {
   enforce_fail_closed_policies : Bool
+  enforce_acyclic_dependencies : Bool
 }
 
 ///|
-/// Default Open Schema compile options (`enforce_fail_closed_policies = true`).
+/// Default Open Schema compile options (`enforce_fail_closed_policies = true`, `enforce_acyclic_dependencies = true`).
 pub fn CompileOptions::default() -> CompileOptions {
-  { enforce_fail_closed_policies: true, }
+  { enforce_fail_closed_policies: true, enforce_acyclic_dependencies: true, }
 }
 
 ///|
-/// Legacy compatibility options used by `Schema::new` (`enforce_fail_closed_policies = false`).
+/// Legacy compatibility options used by `Schema::new` (`enforce_fail_closed_policies = false`, `enforce_acyclic_dependencies = false`).
 pub fn CompileOptions::legacy_compat() -> CompileOptions {
-  { enforce_fail_closed_policies: false, }
+  { enforce_fail_closed_policies: false, enforce_acyclic_dependencies: false, }
 }

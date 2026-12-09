@@ -196,7 +196,7 @@ fn write_canonical_json(buf : StringBuilder, value : Json) -> Unit {
     Object(map) => {
       let keys : Array[String] = []
       map.each(fn(k, _v) { keys.push(k) })
-      keys.sort()
+      keys.sort_by(fn(a, b) { a.lexical_compare(b) })
       buf.write_char('{')
       for i = 0; i < keys.length(); i = i + 1 {
         if i > 0 {

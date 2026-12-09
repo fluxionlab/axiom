@@ -20,85 +20,10 @@ pub(all) struct Schema {
 }
 
 ///|
-fn collect_inline_computation_bindings(
-  entities : Array[Entity],
-  relations : Array[Relation],
-  dictionaries : Array[RealDictionary],
-) -> Array[ComputationBinding] {
-  let out : Array[ComputationBinding] = []
-  for e in entities {
-    match e.computation {
-      Some(spec) =>
-        out.push(
-          ComputationBinding::new(
-            target=BindingTarget::Entity(e.name),
-            spec~,
-            version=e.computation_version,
-          ),
-        )
-      None => ()
-    }
-    for p in e.declared_properties() {
-      match p.computation {
-        Some(spec) =>
-          out.push(
-            ComputationBinding::new(
-              target=BindingTarget::Property(record=e.name, property=p.name),
-              spec~,
-              join_key=p.join_key,
-              version=p.computation_version,
-            ),
-          )
-        None => ()
-      }
-    }
-  }
-  for r in relations {
-    match r.computation {
-      Some(spec) =>
-        out.push(
-          ComputationBinding::new(
-            target=BindingTarget::Relation(r.name),
-            spec~,
-            version=r.computation_version,
-          ),
-        )
-      None => ()
-    }
-    for p in r.declared_properties() {
-      match p.computation {
-        Some(spec) =>
-          out.push(
-            ComputationBinding::new(
-              target=BindingTarget::Property(record=r.name, property=p.name),
-              spec~,
-              join_key=p.join_key,
-              version=p.computation_version,
-            ),
-          )
-        None => ()
-      }
-    }
-  }
-  for d in dictionaries {
-    match d.computation {
-      Some(spec) =>
-        out.push(
-          ComputationBinding::new(
-            target=BindingTarget::Global(d.name),
-            spec~,
-            version=d.computation_version,
-          ),
-        )
-      None => ()
-    }
-  }
-  out
-}
-
-///|
 /// Validates and constructs an immutable `Schema`, failing fast on duplicate names,
 /// invalid identifiers, unknown references, invalid cardinalities, or conflicting declarations.
+/// Delegates to `Schema::compile` with `CompileOptions::legacy_compat()` so both entrypoints
+/// execute the single authoritative validation and compilation pipeline.
 pub fn Schema::new(
   entities~ : Array[Entity] = [],
   relations~ : Array[Relation] = [],
@@ -108,26 +33,21 @@ pub fn Schema::new(
   side_effects~ : Array[RecordMutationSideEffect] = [],
   custom_property_types~ : Array[CustomPropertyTypeDesc] = [],
 ) -> Schema raise SchemaError {
-  let computation_bindings = collect_inline_computation_bindings(
-    entities, relations, dictionaries,
+  Schema::compile(
+    [
+      SchemaModule::new(
+        "default",
+        entities~,
+        relations~,
+        dictionaries~,
+        event_sources~,
+        interactions~,
+        side_effects~,
+        custom_property_types~,
+      ),
+    ],
+    options=CompileOptions::legacy_compat(),
   )
-  let schema : Schema = {
-    entities,
-    relations,
-    dictionaries,
-    event_sources,
-    interactions,
-    side_effects,
-    custom_property_types,
-    computation_bindings,
-    policy_bindings: [],
-    outboxes: [],
-    scheduled_triggers: [],
-    external_processes: [],
-    plan: CompiledSchemaPlan::empty(),
-  }
-  validate_schema(schema)
-  schema
 }
 
 ///|
@@ -271,45 +191,125 @@ pub fn Schema::relation_names(self : Schema) -> Array[String] {
 
 ///|
 /// Returns all `(record_name, property_name)` pairs owned by reactive computations
-/// or row-local computed expressions. Used by `runtime` to enforce derived-field write guards.
+/// (inline or external `ComputationBinding`, including multi-column `Properties`,
+/// `Lookup`, `RecordStateMachine`), row-local computed expressions, or `ExternalProcess` ports.
+/// Used by `runtime` to enforce derived-field write guards.
 pub fn Schema::derived_fields(self : Schema) -> Array[(String, String)] {
   let out : Array[(String, String)] = []
+  let seen : Map[String, Bool] = Map([])
+  let add = fn(rec : String, prop : String) -> Unit {
+    let key = rec + "." + prop
+    if !seen.contains(key) {
+      seen[key] = true
+      out.push((rec, prop))
+    }
+  }
   for e in self.entities {
     for p in e.declared_properties() {
       if p.is_derived() {
-        out.push((e.name, p.name))
+        add(e.name, p.name)
       }
     }
   }
   for r in self.relations {
     for p in r.declared_properties() {
       if p.is_derived() {
-        out.push((r.name, p.name))
+        add(r.name, p.name)
       }
     }
   }
-  out
-}
-
-///|
-/// Returns all entity names whose rows are derived (computed, filtered, or merged).
-pub fn Schema::derived_entities(self : Schema) -> Array[String] {
-  let out : Array[String] = []
-  for e in self.entities {
-    if e.is_derived() {
-      out.push(e.name)
+  for b in self.computation_bindings {
+    match b.target {
+      BindingTarget::Property(record~, property~) => {
+        add(record, property)
+        match b.spec {
+          Lookup(lk) =>
+            for p in lk.owned_properties() {
+              add(record, p)
+            }
+          RecordStateMachine(rsm) =>
+            for p in rsm.all_owned_properties() {
+              add(record, p)
+            }
+          _ => ()
+        }
+      }
+      BindingTarget::Properties(record~, properties~) => {
+        for p in properties {
+          add(record, p)
+        }
+        match b.spec {
+          Lookup(lk) =>
+            for p in lk.owned_properties() {
+              add(record, p)
+            }
+          RecordStateMachine(rsm) =>
+            for p in rsm.all_owned_properties() {
+              add(record, p)
+            }
+          _ => ()
+        }
+      }
+      _ => ()
+    }
+  }
+  for ep in self.external_processes {
+    add(ep.host_entity, ep.attempt_fence_property)
+    match ep.state_property {
+      Some(sp) => add(ep.host_entity, sp)
+      None => ()
     }
   }
   out
 }
 
 ///|
-/// Returns all relation names whose edges are derived (computed, filtered, or merged).
+/// Returns all entity names whose rows are derived (inline computed/filtered/merged
+/// or bound via an external `ComputationBinding`).
+pub fn Schema::derived_entities(self : Schema) -> Array[String] {
+  let out : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  let add = fn(name : String) -> Unit {
+    if !seen.contains(name) {
+      seen[name] = true
+      out.push(name)
+    }
+  }
+  for e in self.entities {
+    if e.is_derived() {
+      add(e.name)
+    }
+  }
+  for b in self.computation_bindings {
+    match b.target {
+      BindingTarget::Entity(name) => add(name)
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
+/// Returns all relation names whose edges are derived (inline computed/filtered/merged
+/// or bound via an external `ComputationBinding`).
 pub fn Schema::derived_relations(self : Schema) -> Array[String] {
   let out : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  let add = fn(name : String) -> Unit {
+    if !seen.contains(name) {
+      seen[name] = true
+      out.push(name)
+    }
+  }
   for r in self.relations {
     if r.is_derived() {
-      out.push(r.name)
+      add(r.name)
+    }
+  }
+  for b in self.computation_bindings {
+    match b.target {
+      BindingTarget::Relation(name) => add(name)
+      _ => ()
     }
   }
   out
@@ -372,11 +372,37 @@ fn validate_custom_property_type(
 }
 
 ///|
+fn validate_bool_exp_hierarchy_depths(
+  owner_kind : String,
+  owner_name : String,
+  exp : BoolExp,
+) -> Unit raise SchemaError {
+  match exp {
+    True | False | Atom(_) => ()
+    And(l, r) | Or(l, r) => {
+      validate_bool_exp_hierarchy_depths(owner_kind, owner_name, l)
+      validate_bool_exp_hierarchy_depths(owner_kind, owner_name, r)
+    }
+    Not(inner) =>
+      validate_bool_exp_hierarchy_depths(owner_kind, owner_name, inner)
+    HierarchyMatch(max_depth~, ..) =>
+      if max_depth <= 0 {
+        raise SchemaError::ConflictingDeclaration(
+          kind="\{owner_kind}.HierarchyMatch",
+          name=owner_name,
+          detail="HierarchyMatch max_depth must be positive",
+        )
+      }
+  }
+}
+
+///|
 fn validate_bool_exp_keys(
   owner_kind : String,
   owner_name : String,
   exp : BoolExp,
 ) -> Unit raise SchemaError {
+  validate_bool_exp_hierarchy_depths(owner_kind, owner_name, exp)
   for key in exp.referenced_keys() {
     if !is_valid_dotted_path(key) {
       raise SchemaError::InvalidIdentifier(
@@ -870,6 +896,38 @@ fn validate_record_match_exp(
 }
 
 ///|
+fn validate_field_annotations(
+  owner_prop : String,
+  sensitivity : FieldSensitivity,
+  storage_mode : StorageMode,
+) -> Unit raise SchemaError {
+  match sensitivity {
+    Public | Secret => ()
+    Pii(subject_kind~, subject_key_path~) => {
+      assert_valid_identifier("FieldSensitivity.Pii", subject_kind)
+      if !is_valid_dotted_path(subject_key_path) {
+        raise SchemaError::InvalidIdentifier(
+          kind="FieldSensitivity.Pii",
+          name=subject_key_path,
+          detail="Pii subject_key_path on '\{owner_prop}' must be a valid dotted identifier path",
+        )
+      }
+    }
+  }
+  match storage_mode {
+    Inline => ()
+    ExternalBlobRef(max_inline_bytes~) =>
+      if max_inline_bytes < 0 {
+        raise SchemaError::ConflictingDeclaration(
+          kind="StorageMode",
+          name=owner_prop,
+          detail="ExternalBlobRef max_inline_bytes must be non-negative",
+        )
+      }
+  }
+}
+
+///|
 fn validate_properties(
   owner_kind : String,
   owner_name : String,
@@ -912,6 +970,11 @@ fn validate_properties(
         detail="cannot declare both default_value and computation",
       )
     }
+    validate_field_annotations(
+      "\{owner_name}.\{p.name}",
+      p.sensitivity,
+      p.storage_mode,
+    )
     match p.kind {
       Scalar(st) => validate_scalar_type("\{owner_name}.\{p.name}", st)
       Custom(desc) => {
@@ -2321,7 +2384,20 @@ fn validate_conditions(
 }
 
 ///|
-fn validate_schema(schema : Schema) -> Unit raise SchemaError {
+priv struct SchemaIndex {
+  entity_map : Map[String, Entity]
+  entity_prop_maps : Map[String, Map[String, Property]]
+  entity_top_merged : Map[String, String]
+  relation_map : Map[String, Relation]
+  relation_prop_maps : Map[String, Map[String, Property]]
+  entity_rel_props : Map[String, Map[String, String]]
+  dict_map : Map[String, RealDictionary]
+  event_source_map : Map[String, EventSource]
+  interaction_map : Map[String, Interaction]
+}
+
+///|
+fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {
   // 1. Validate schema-level custom property type registry
   let custom_types : Map[String, CustomPropertyTypeDesc] = Map([])
   for ct in schema.custom_property_types {
@@ -3051,6 +3127,11 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
             )
           }
           seen_items[item.name] = true
+          validate_field_annotations(
+            "\{it.name}.\{item.name}",
+            item.sensitivity,
+            item.storage_mode,
+          )
           match item.item_type {
             Scalar(st) => validate_scalar_type("\{it.name}.\{item.name}", st)
             EntityRef(ename) =>
@@ -3139,6 +3220,22 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
         )
       _ => ()
     }
+    match it.persistence {
+      TransactionalAudit(retention_ttl_ms=Some(ttl), ..) if ttl <= 0L =>
+        raise SchemaError::InvalidInteraction(
+          interaction=it.name,
+          detail="TransactionalAudit retention_ttl_ms must be positive",
+        )
+      _ => ()
+    }
+    match it.read_consistency {
+      Replica(max_staleness_ms=Some(ms)) if ms < 0L =>
+        raise SchemaError::InvalidInteraction(
+          interaction=it.name,
+          detail="Replica max_staleness_ms must be non-negative",
+        )
+      _ => ()
+    }
     interaction_map[it.name] = it
   }
 
@@ -3177,90 +3274,15 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
     }
   }
 
-  // 8. Validate all attached ComputationSpecs
-  for e in schema.entities {
-    match e.computation {
-      Some(comp) =>
-        validate_computation_spec(
-          e.name,
-          Some(e.name),
-          comp,
-          entity_map,
-          relation_map,
-          entity_prop_maps,
-          entity_rel_props,
-          relation_prop_maps,
-          dict_map,
-        )
-      None => ()
-    }
-    for p in e.declared_properties() {
-      match p.computation {
-        Some(comp) =>
-          validate_computation_spec(
-            "\{e.name}.\{p.name}",
-            Some(e.name),
-            comp,
-            entity_map,
-            relation_map,
-            entity_prop_maps,
-            entity_rel_props,
-            relation_prop_maps,
-            dict_map,
-          )
-        None => ()
-      }
-    }
-  }
-  for r in schema.relations {
-    match r.computation {
-      Some(comp) =>
-        validate_computation_spec(
-          r.name,
-          Some(r.name),
-          comp,
-          entity_map,
-          relation_map,
-          entity_prop_maps,
-          entity_rel_props,
-          relation_prop_maps,
-          dict_map,
-        )
-      None => ()
-    }
-    for p in r.declared_properties() {
-      match p.computation {
-        Some(comp) =>
-          validate_computation_spec(
-            "\{r.name}.\{p.name}",
-            Some(r.name),
-            comp,
-            entity_map,
-            relation_map,
-            entity_prop_maps,
-            entity_rel_props,
-            relation_prop_maps,
-            dict_map,
-          )
-        None => ()
-      }
-    }
-  }
-  for d in schema.dictionaries {
-    match d.computation {
-      Some(comp) =>
-        validate_computation_spec(
-          d.name,
-          None,
-          comp,
-          entity_map,
-          relation_map,
-          entity_prop_maps,
-          entity_rel_props,
-          relation_prop_maps,
-          dict_map,
-        )
-      None => ()
-    }
+  {
+    entity_map,
+    entity_prop_maps,
+    entity_top_merged,
+    relation_map,
+    relation_prop_maps,
+    entity_rel_props,
+    dict_map,
+    event_source_map,
+    interaction_map,
   }
 }
