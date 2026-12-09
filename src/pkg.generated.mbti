@@ -889,6 +889,8 @@ pub type WeightedValueFn = (@storage.Record) -> (Double, Double)
 
 pub using @storage {type WriteWithRelations}
 
+pub using @driver {trait AdvisoryLockHandle}
+
 pub using @runtime {trait AsyncTaskLifecycleHook}
 
 pub using @runtime {trait Clock}

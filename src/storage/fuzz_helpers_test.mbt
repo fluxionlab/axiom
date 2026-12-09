@@ -96,6 +96,7 @@ fn fuzz_sql_value_str(v : @driver.SqlValue) -> String {
     @driver.SqlValue::Null => "NULL"
     @driver.SqlValue::Int(i) => i.to_string()
     @driver.SqlValue::Float(f) => f.to_string()
+    @driver.SqlValue::Decimal(d) => "dec(" + d.to_string() + ")"
     @driver.SqlValue::Text(s) => "\"" + s + "\""
     @driver.SqlValue::Bool(b) => if b { "true" } else { "false" }
     @driver.SqlValue::Bytes(b) => "bytes(" + b.length().to_string() + ")"
@@ -108,6 +109,7 @@ fn fuzz_sql_value_eq(a : @driver.SqlValue, b : @driver.SqlValue) -> Bool {
     (@driver.SqlValue::Null, @driver.SqlValue::Null) => true
     (@driver.SqlValue::Int(x), @driver.SqlValue::Int(y)) => x == y
     (@driver.SqlValue::Float(x), @driver.SqlValue::Float(y)) => x == y
+    (@driver.SqlValue::Decimal(x), @driver.SqlValue::Decimal(y)) => x == y
     (@driver.SqlValue::Text(x), @driver.SqlValue::Text(y)) => x == y
     (@driver.SqlValue::Bool(x), @driver.SqlValue::Bool(y)) => x == y
     (@driver.SqlValue::Bytes(x), @driver.SqlValue::Bytes(y)) => x == y

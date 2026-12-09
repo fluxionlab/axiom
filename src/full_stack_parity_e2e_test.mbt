@@ -113,6 +113,7 @@ fn e2e_sql_to_json(val : @axiom.SqlValue?) -> Json {
     Some(@axiom.SqlValue::Bool(b)) => Json::boolean(b)
     Some(@axiom.SqlValue::Int(i)) => Json::number(i.to_double())
     Some(@axiom.SqlValue::Float(f)) => Json::number(f)
+    Some(@axiom.SqlValue::Decimal(d)) => Json::string(d.to_string())
     Some(@axiom.SqlValue::Text(s)) => Json::string(s)
     Some(@axiom.SqlValue::Bytes(bytes)) =>
       Json::string("bytes:" + bytes.length().to_string())

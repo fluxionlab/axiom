@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/select.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 typedef struct {
@@ -363,6 +364,39 @@ MOONBIT_FFI_EXPORT
 void axiom_pg_finish(axiom_pg_conn_t *c) {
   if (!c) return;
   if (c->conn && g_pq_api.loaded) {
+    g_pq_api.finish(c->conn);
+    c->conn = NULL;
+  }
+}
+
+MOONBIT_FFI_EXPORT
+void axiom_pg_finish_sync(axiom_pg_conn_t *c) {
+  if (!c) return;
+  if (c->conn && g_pq_api.loaded) {
+    int fd = g_pq_api.socket_fd(c->conn);
+    if (fd >= 0) {
+      shutdown(fd, SHUT_WR);
+      char buf[64];
+      for (int i = 0; i < 20; i++) {
+        struct pollfd pfd;
+        pfd.fd = fd;
+        pfd.events = POLLIN;
+        pfd.revents = 0;
+        int pr = poll(&pfd, 1, 25);
+        if (pr <= 0) {
+          if (pr < 0 && errno == EINTR) continue;
+          break;
+        }
+        ssize_t n = recv(fd, buf, sizeof(buf), 0);
+        if (n <= 0) {
+          if (n < 0 &&
+              (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) {
+            continue;
+          }
+          break;
+        }
+      }
+    }
     g_pq_api.finish(c->conn);
     c->conn = NULL;
   }

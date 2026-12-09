@@ -356,6 +356,31 @@ fn classify_managed_write_error(
       }
       StorageError::Driver(err)
     }
+    @driver.DriverError::CheckViolation(constraint~, message~) => {
+      for mc in managed_constraints {
+        if mc.kind == ManagedConstraintKind::NonNull &&
+          (
+            constraint == Some(mc.physical_name) ||
+            message.contains(mc.physical_name)
+          ) {
+          let prop_name = if mc.properties.length() > 0 {
+            mc.properties[0]
+          } else if mc.columns.length() > 0 {
+            mc.columns[0]
+          } else {
+            ""
+          }
+          return StorageError::NonNullConstraintViolation(
+            entity=record_name,
+            constraint=mc.constraint_name,
+            property=prop_name,
+            violation_code=mc.violation_code,
+            message~,
+          )
+        }
+      }
+      StorageError::Driver(err)
+    }
     @driver.DriverError::QueryFailed(sqlstate~, message~) => {
       let is_check_err = sqlstate == Some("23514") ||
         sqlstate == Some("SQLITE_275") ||

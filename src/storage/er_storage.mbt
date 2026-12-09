@@ -314,6 +314,10 @@ fn lift_driver_or_storage_error(err : Error) -> StorageError {
       StorageError::Driver(
         @driver.DriverError::UniqueViolation(constraint~, message~),
       )
+    @driver.DriverError::CheckViolation(constraint~, message~) =>
+      StorageError::Driver(
+        @driver.DriverError::CheckViolation(constraint~, message~),
+      )
     @driver.DriverError::ForeignKeyViolation(message~) =>
       StorageError::Driver(@driver.DriverError::ForeignKeyViolation(message~))
     @driver.DriverError::NotNullViolation(column~, message~) =>

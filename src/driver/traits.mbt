@@ -11,6 +11,16 @@ pub(open) trait TransactionConn {
 }
 
 ///|
+/// Session-scoped advisory lock handle bound to an independent database session/connection.
+/// Calling `release` unlocks and returns the underlying connection; closing the owning
+/// driver forcibly destroys any still-held lock sessions so PostgreSQL automatically unlocks.
+pub(open) trait AdvisoryLockHandle {
+  fn lock_key(Self) -> Int64
+  fn is_held(Self) -> Bool
+  async fn release(Self) -> Unit raise DriverError
+}
+
+///|
 /// Unified async database driver abstraction across SQLite and PostgreSQL backends.
 pub(open) trait DatabaseDriver {
   fn dialect(Self) -> Dialect
@@ -21,6 +31,12 @@ pub(open) trait DatabaseDriver {
   async fn commit(Self, &TransactionConn) -> Unit raise DriverError
   async fn rollback(Self, &TransactionConn) -> Unit raise DriverError
   async fn close(Self) -> Unit raise DriverError
+  async fn try_acquire_advisory_lock(Self, Int64) -> &AdvisoryLockHandle? raise DriverError = _
+}
+
+///|
+impl DatabaseDriver with fn try_acquire_advisory_lock(_self, _lock_key) {
+  raise DriverError::Unsupported("driver does not support advisory locks")
 }
 
 ///|

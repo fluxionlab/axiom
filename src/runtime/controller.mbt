@@ -985,6 +985,10 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
       RuntimeError::Driver(
         @driver.DriverError::UniqueViolation(constraint~, message~),
       )
+    @driver.DriverError::CheckViolation(constraint~, message~) =>
+      RuntimeError::Driver(
+        @driver.DriverError::CheckViolation(constraint~, message~),
+      )
     @driver.DriverError::ForeignKeyViolation(message~) =>
       RuntimeError::Driver(@driver.DriverError::ForeignKeyViolation(message~))
     @driver.DriverError::NotNullViolation(column~, message~) =>
@@ -1387,6 +1391,7 @@ fn sql_value_to_json(val : @driver.SqlValue) -> Json {
     @driver.SqlValue::Null => Json::null()
     @driver.SqlValue::Int(i) => Json::number(i.to_double())
     @driver.SqlValue::Float(f) => Json::number(f)
+    @driver.SqlValue::Decimal(d) => Json::string(d.to_string())
     @driver.SqlValue::Text(s) => Json::string(s)
     @driver.SqlValue::Bool(b) => Json::boolean(b)
     @driver.SqlValue::Bytes(b) => {

@@ -45,6 +45,10 @@ extern "C" fn c_pg_finish(c : PgConnHandle) -> Unit = "axiom_pg_finish"
 
 ///|
 #borrow(c)
+extern "C" fn c_pg_finish_sync(c : PgConnHandle) -> Unit = "axiom_pg_finish_sync"
+
+///|
+#borrow(c)
 extern "C" fn c_pg_conn_err_msg(c : PgConnHandle) -> Bytes = "axiom_pg_conn_err_msg"
 
 ///|
@@ -212,12 +216,21 @@ pub struct PostgresDriver {
   priv mut in_flight_conns : Int32
   priv idle_conns : Array[PgConnSlot]
   priv active_txs : Map[Int64, PgConnSlot]
+  priv active_advisory_locks : Map[Int64, PgConnSlot]
 }
 
 ///|
 priv struct PostgresTxConn {
   driver : PostgresDriver
   tx_id : Int64
+}
+
+///|
+priv struct PostgresAdvisoryLock {
+  driver : PostgresDriver
+  lock_id : Int64
+  key : Int64
+  mut released : Bool
 }
 
 ///|
@@ -252,6 +265,8 @@ fn encode_pg_params_native(params : Array[SqlValue]) -> PgParamsHandle {
       SqlValue::Int(i) => c_pg_params_push_text(p, @utf8.encode(i.to_string()))
       SqlValue::Float(f) =>
         c_pg_params_push_text(p, @utf8.encode(f.to_string()))
+      SqlValue::Decimal(d) =>
+        c_pg_params_push_text(p, @utf8.encode(d.to_string()))
       SqlValue::Text(s) => c_pg_params_push_text(p, @utf8.encode(s))
       SqlValue::Bool(b) =>
         c_pg_params_push_text(p, @utf8.encode(if b { "true" } else { "false" }))
@@ -355,7 +370,11 @@ fn decode_pg_rows_native(res : PgResHandle) -> Array[SqlRow] {
           16 => SqlValue::Bool(c_pg_res_val_bool(res, r, c) != 0)
           17 => SqlValue::Bytes(c_pg_res_val_bytea(res, r, c))
           20 | 21 | 23 | 26 => SqlValue::Int(c_pg_res_val_int64(res, r, c))
-          700 | 701 | 1700 => SqlValue::Float(c_pg_res_val_double(res, r, c))
+          700 | 701 => SqlValue::Float(c_pg_res_val_double(res, r, c))
+          1700 =>
+            decode_pg_numeric_text(
+              @utf8.decode_lossy(c_pg_res_val_text(res, r, c)[:]),
+            )
           _ =>
             SqlValue::Text(@utf8.decode_lossy(c_pg_res_val_text(res, r, c)[:]))
         }
@@ -395,6 +414,7 @@ pub async fn PostgresDriver::open(
     in_flight_conns: 0,
     idle_conns: [initial_slot],
     active_txs: {},
+    active_advisory_locks: Map([]),
   }
 }
 
@@ -416,6 +436,13 @@ pub fn PostgresDriver::max_connections(self : PostgresDriver) -> Int32 {
 ///|
 pub fn PostgresDriver::active_tx_count(self : PostgresDriver) -> Int32 {
   self.active_txs.length()
+}
+
+///|
+pub fn PostgresDriver::active_advisory_lock_count(
+  self : PostgresDriver,
+) -> Int32 {
+  self.active_advisory_locks.length()
 }
 
 ///|
@@ -681,6 +708,79 @@ pub impl DatabaseDriver for PostgresDriver with fn rollback(self, tx) {
 }
 
 ///|
+impl AdvisoryLockHandle for PostgresAdvisoryLock with fn lock_key(self) {
+  self.key
+}
+
+///|
+impl AdvisoryLockHandle for PostgresAdvisoryLock with fn is_held(self) {
+  !self.released &&
+  !self.driver.closed &&
+  self.driver.active_advisory_locks.contains(self.lock_id)
+}
+
+///|
+impl AdvisoryLockHandle for PostgresAdvisoryLock with fn release(self) {
+  if self.released {
+    return
+  }
+  self.released = true
+  if self.driver.closed {
+    return
+  }
+  let slot = match self.driver.active_advisory_locks.get(self.lock_id) {
+    Some(s) => s
+    None => return
+  }
+  self.driver.active_advisory_locks.remove(self.lock_id)
+  errdefer self.driver.release_conn(slot, true)
+  if !slot.broken && c_pg_is_ok(slot.handle) == 1 {
+    let res = run_pg_raw_native(slot, "SELECT pg_advisory_unlock($1::bigint)", [
+      SqlValue::Int(self.key),
+    ])
+    c_pg_res_clear(res)
+    self.driver.release_conn(slot, false)
+  } else {
+    self.driver.release_conn(slot, true)
+  }
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn try_acquire_advisory_lock(
+  self,
+  key,
+) {
+  self.ensure_open()
+  let slot = self.acquire_conn()
+  let mut keep_slot = false
+  errdefer (if !keep_slot { self.release_conn(slot, true) })
+  let res = run_pg_raw_native(
+    slot,
+    "SELECT pg_try_advisory_lock($1::bigint) AS acquired",
+    [SqlValue::Int(key)],
+  )
+  let rows = decode_pg_rows_native(res)
+  let acquired = match rows.get(0) {
+    Some(row) =>
+      match row.get("acquired") {
+        Some(SqlValue::Bool(b)) => b
+        _ => false
+      }
+    None => false
+  }
+  if acquired {
+    let lock_id = next_global_tx_id()
+    self.active_advisory_locks.set(lock_id, slot)
+    keep_slot = true
+    Some(PostgresAdvisoryLock::{ driver: self, lock_id, key, released: false, })
+  } else {
+    self.release_conn(slot, false)
+    keep_slot = true
+    None
+  }
+}
+
+///|
 pub impl DatabaseDriver for PostgresDriver with fn close(self) {
   if self.closed {
     return
@@ -694,6 +794,10 @@ pub impl DatabaseDriver for PostgresDriver with fn close(self) {
     c_pg_finish(slot.handle)
   }
   self.active_txs.clear()
+  for _, slot in self.active_advisory_locks {
+    c_pg_finish_sync(slot.handle)
+  }
+  self.active_advisory_locks.clear()
   self.total_conns = 0
   self.in_flight_conns = 0
 }

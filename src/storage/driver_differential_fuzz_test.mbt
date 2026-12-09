@@ -928,6 +928,8 @@ fn df_classify_storage_error(err : @storage.StorageError) -> String {
       "NonNullConstraintViolation"
     @storage.StorageError::Driver(@driver.DriverError::UniqueViolation(..)) =>
       "UniqueViolation"
+    @storage.StorageError::Driver(@driver.DriverError::CheckViolation(..)) =>
+      "CheckViolation"
     @storage.StorageError::Driver(@driver.DriverError::ForeignKeyViolation(..)) =>
       "ForeignKeyViolation"
     @storage.StorageError::Driver(@driver.DriverError::NotNullViolation(..)) =>
@@ -947,6 +949,8 @@ fn df_describe_driver_error(d : @driver.DriverError) -> String {
       "QueryFailed(" + sqlstate.unwrap_or("") + ":" + message + ")"
     @driver.DriverError::UniqueViolation(constraint~, message~) =>
       "UniqueViolation(" + constraint.unwrap_or("") + ":" + message + ")"
+    @driver.DriverError::CheckViolation(constraint~, message~) =>
+      "CheckViolation(" + constraint.unwrap_or("") + ":" + message + ")"
     @driver.DriverError::ForeignKeyViolation(message~) =>
       "ForeignKeyViolation(" + message + ")"
     @driver.DriverError::NotNullViolation(column~, message~) =>

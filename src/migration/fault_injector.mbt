@@ -535,6 +535,25 @@ pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn rollback(
 }
 
 ///|
+pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn try_acquire_advisory_lock(
+  self,
+  key,
+) {
+  self.state.maybe_fault_before("advisory_lock", "ADVISORY_LOCK")
+  let handle = self.inner.try_acquire_advisory_lock(key)
+  errdefer (@async.protect_from_cancel(async fn() {
+    match handle {
+      Some(h) => h.release() catch { _ => () }
+      None => ()
+    }
+  }) catch {
+    _ => ()
+  })
+  self.state.maybe_fault_after("advisory_lock", "ADVISORY_LOCK")
+  handle
+}
+
+///|
 pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn close(self) {
   self.inner.close()
 }

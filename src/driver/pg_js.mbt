@@ -149,6 +149,28 @@ extern "js" fn js_pg_client_release(c : JsPgClient, destroy : Bool) -> Unit =
   #| }
 
 ///|
+extern "js" fn js_pg_client_destroy_async(
+  c : JsPgClient,
+) -> @js_async.Promise[Unit] =
+  #| (c) => {
+  #|   if (!c) return Promise.resolve();
+  #|   const stream = c.connection && c.connection.stream;
+  #|   const waitClosed = (stream && !stream.destroyed)
+  #|     ? new Promise((resolve) => {
+  #|         let done = false;
+  #|         const finish = () => { if (!done) { done = true; resolve(); } };
+  #|         stream.once("close", finish);
+  #|         setTimeout(finish, 200);
+  #|       })
+  #|     : Promise.resolve();
+  #|   if (!c.__axiomReleased) {
+  #|     c.__axiomReleased = true;
+  #|     try { c.release(true); } catch (_) {}
+  #|   }
+  #|   return waitClosed;
+  #| }
+
+///|
 extern "js" fn js_pg_pool_end(pool : JsPgPool) -> @js_async.Promise[Unit] =
   #| (pool) => {
   #|   pool.__axiomClosed = true;
@@ -404,12 +426,21 @@ pub struct PostgresDriver {
   priv mut closed : Bool
   priv mut in_flight_conns : Int32
   priv active_txs : Map[Int64, PgJsConnSlot]
+  priv active_advisory_locks : Map[Int64, PgJsConnSlot]
 }
 
 ///|
 priv struct PostgresTxConn {
   driver : PostgresDriver
   tx_id : Int64
+}
+
+///|
+priv struct PostgresAdvisoryLock {
+  driver : PostgresDriver
+  lock_id : Int64
+  key : Int64
+  mut released : Bool
 }
 
 ///|
@@ -420,6 +451,7 @@ fn encode_pg_params_js(params : Array[SqlValue]) -> JsPgParamArray {
       SqlValue::Null => js_pg_params_push_null(arr)
       SqlValue::Int(i) => js_pg_params_push_text(arr, i.to_string())
       SqlValue::Float(f) => js_pg_params_push_text(arr, f.to_string())
+      SqlValue::Decimal(d) => js_pg_params_push_text(arr, d.to_string())
       SqlValue::Text(s) => js_pg_params_push_text(arr, s)
       SqlValue::Bool(b) =>
         js_pg_params_push_text(arr, if b { "true" } else { "false" })
@@ -498,7 +530,8 @@ fn decode_pg_rows_js(res : JsPgQueryResult) -> Array[SqlRow] {
                 js_pg_res_val_int_lo(res, r, c),
               ),
             )
-          700 | 701 | 1700 => SqlValue::Float(js_pg_res_val_float(res, r, c))
+          700 | 701 => SqlValue::Float(js_pg_res_val_float(res, r, c))
+          1700 => decode_pg_numeric_text(js_pg_res_val_text(res, r, c))
           _ => SqlValue::Text(js_pg_res_val_text(res, r, c))
         }
         values.push(val)
@@ -558,6 +591,7 @@ pub async fn PostgresDriver::open(
     closed: false,
     in_flight_conns: 0,
     active_txs: {},
+    active_advisory_locks: Map([]),
   }
 }
 
@@ -579,6 +613,13 @@ pub fn PostgresDriver::max_connections(self : PostgresDriver) -> Int32 {
 ///|
 pub fn PostgresDriver::active_tx_count(self : PostgresDriver) -> Int32 {
   self.active_txs.length()
+}
+
+///|
+pub fn PostgresDriver::active_advisory_lock_count(
+  self : PostgresDriver,
+) -> Int32 {
+  self.active_advisory_locks.length()
 }
 
 ///|
@@ -811,6 +852,78 @@ pub impl DatabaseDriver for PostgresDriver with fn rollback(self, tx) {
 }
 
 ///|
+impl AdvisoryLockHandle for PostgresAdvisoryLock with fn lock_key(self) {
+  self.key
+}
+
+///|
+impl AdvisoryLockHandle for PostgresAdvisoryLock with fn is_held(self) {
+  !self.released &&
+  !self.driver.closed &&
+  self.driver.active_advisory_locks.contains(self.lock_id)
+}
+
+///|
+impl AdvisoryLockHandle for PostgresAdvisoryLock with fn release(self) {
+  if self.released {
+    return
+  }
+  self.released = true
+  if self.driver.closed {
+    return
+  }
+  let slot = match self.driver.active_advisory_locks.get(self.lock_id) {
+    Some(s) => s
+    None => return
+  }
+  self.driver.active_advisory_locks.remove(self.lock_id)
+  errdefer self.driver.release_conn(slot, true)
+  if !slot.broken && !js_pg_client_is_broken(slot.client) {
+    let _ = run_pg_raw_js(slot, "SELECT pg_advisory_unlock($1::bigint)", [
+      SqlValue::Int(self.key),
+    ])
+    self.driver.release_conn(slot, false)
+  } else {
+    self.driver.release_conn(slot, true)
+  }
+}
+
+///|
+pub impl DatabaseDriver for PostgresDriver with fn try_acquire_advisory_lock(
+  self,
+  key,
+) {
+  self.ensure_open()
+  let slot = self.acquire_conn()
+  let mut keep_slot = false
+  errdefer (if !keep_slot { self.release_conn(slot, true) })
+  let res = run_pg_raw_js(
+    slot,
+    "SELECT pg_try_advisory_lock($1::bigint) AS acquired",
+    [SqlValue::Int(key)],
+  )
+  let rows = decode_pg_rows_js(res)
+  let acquired = match rows.get(0) {
+    Some(row) =>
+      match row.get("acquired") {
+        Some(SqlValue::Bool(b)) => b
+        _ => false
+      }
+    None => false
+  }
+  if acquired {
+    let lock_id = next_global_tx_id()
+    self.active_advisory_locks.set(lock_id, slot)
+    keep_slot = true
+    Some(PostgresAdvisoryLock::{ driver: self, lock_id, key, released: false, })
+  } else {
+    self.release_conn(slot, false)
+    keep_slot = true
+    None
+  }
+}
+
+///|
 pub impl DatabaseDriver for PostgresDriver with fn close(self) {
   if self.closed {
     return
@@ -820,6 +933,12 @@ pub impl DatabaseDriver for PostgresDriver with fn close(self) {
     js_pg_client_release(slot.client, true)
   }
   self.active_txs.clear()
+  for _, slot in self.active_advisory_locks {
+    js_pg_client_destroy_async(slot.client).wait() catch {
+      _ => ()
+    }
+  }
+  self.active_advisory_locks.clear()
   self.in_flight_conns = 0
   js_pg_pool_end(self.pool).wait() catch {
     _ => ()

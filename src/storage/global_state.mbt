@@ -53,6 +53,14 @@ fn decode_global_row(row : @driver.SqlRow) -> @driver.SqlValue {
         Some(@driver.SqlValue::Int(i)) => @driver.SqlValue::Float(i.to_double())
         _ => @driver.SqlValue::Null
       }
+    Some(@driver.SqlValue::Text("decimal")) =>
+      match row.get("value_text") {
+        Some(@driver.SqlValue::Text(s)) =>
+          @driver.SqlValue::Decimal(@core.DecimalValue::from_string(s)) catch {
+            _ => @driver.SqlValue::Text(s)
+          }
+        _ => @driver.SqlValue::Null
+      }
     Some(@driver.SqlValue::Text("text")) =>
       match row.get("value_text") {
         Some(@driver.SqlValue::Text(s)) => @driver.SqlValue::Text(s)
@@ -104,6 +112,15 @@ fn encode_global_params(
         @driver.SqlValue::Null,
         @driver.SqlValue::Float(f),
         @driver.SqlValue::Null,
+        @driver.SqlValue::Null,
+      ]
+    @driver.SqlValue::Decimal(d) =>
+      [
+        @driver.SqlValue::Text(key),
+        @driver.SqlValue::Text("decimal"),
+        @driver.SqlValue::Null,
+        @driver.SqlValue::Null,
+        @driver.SqlValue::Text(d.to_string()),
         @driver.SqlValue::Null,
       ]
     @driver.SqlValue::Text(s) =>

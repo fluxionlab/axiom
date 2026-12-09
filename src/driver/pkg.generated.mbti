@@ -2,6 +2,7 @@
 package "fluxionlab/axiom/driver"
 
 import {
+  "fluxionlab/axiom/core",
   "moonbitlang/core/debug",
 }
 
@@ -26,6 +27,7 @@ pub(all) suberror DriverError {
   ConnectionFailed(String)
   QueryFailed(sqlstate~ : String?, message~ : String)
   UniqueViolation(constraint~ : String?, message~ : String)
+  CheckViolation(constraint~ : String?, message~ : String)
   ForeignKeyViolation(message~ : String)
   NotNullViolation(column~ : String?, message~ : String)
   RetryableConflict(sqlstate~ : String?, message~ : String)
@@ -52,8 +54,16 @@ pub(all) struct DriverCapability {
   supports_concurrent_connections : Bool
   supports_on_conflict_do_nothing : Bool
   supports_for_update : Bool
+  supports_for_update_skip_locked : Bool
+  supports_for_share : Bool
+  supports_advisory_locks : Bool
+  max_decimal_precision : Int32?
 }
+pub fn DriverCapability::check_advisory_locks(Self) -> Unit raise DriverError
+pub fn DriverCapability::check_decimal_precision(Self, Int32) -> Unit raise DriverError
+pub fn DriverCapability::check_for_share(Self) -> Unit raise DriverError
 pub fn DriverCapability::check_for_update(Self) -> Unit raise DriverError
+pub fn DriverCapability::check_for_update_skip_locked(Self) -> Unit raise DriverError
 pub fn DriverCapability::check_isolation(Self, IsolationLevel) -> Unit raise DriverError
 pub fn DriverCapability::check_savepoints(Self) -> Unit raise DriverError
 pub fn DriverCapability::postgres() -> Self
@@ -75,6 +85,7 @@ pub(all) enum IsolationLevel {
 pub struct PostgresDriver {
   // private fields
 }
+pub fn PostgresDriver::active_advisory_lock_count(Self) -> Int32
 pub fn PostgresDriver::active_tx_count(Self) -> Int32
 pub fn PostgresDriver::database_name(Self) -> String
 pub fn PostgresDriver::in_flight_count(Self) -> Int32
@@ -98,12 +109,14 @@ pub(all) enum SqlValue {
   Null
   Int(Int64)
   Float(Double)
+  Decimal(@core.DecimalValue)
   Text(String)
   Bool(Bool)
   Bytes(Bytes)
 }
 pub fn SqlValue::as_bool(Self) -> Bool?
 pub fn SqlValue::as_bytes(Self) -> Bytes?
+pub fn SqlValue::as_decimal(Self) -> @core.DecimalValue?
 pub fn SqlValue::as_float(Self) -> Double?
 pub fn SqlValue::as_int(Self) -> Int64?
 pub fn SqlValue::as_text(Self) -> String?
@@ -112,6 +125,7 @@ pub fn SqlValue::is_null(Self) -> Bool
 pub struct SqliteDriver {
   // private fields
 }
+pub fn SqliteDriver::active_advisory_lock_count(Self) -> Int32
 pub fn SqliteDriver::open(String) -> Self raise DriverError
 pub fn SqliteDriver::open_memory() -> Self raise DriverError
 pub impl DatabaseDriver for SqliteDriver
@@ -119,6 +133,12 @@ pub impl DatabaseDriver for SqliteDriver
 // Type aliases
 
 // Traits
+pub(open) trait AdvisoryLockHandle {
+  fn lock_key(Self) -> Int64
+  fn is_held(Self) -> Bool
+  async fn release(Self) -> Unit raise DriverError
+}
+
 pub(open) trait DatabaseDriver {
   fn dialect(Self) -> Dialect
   fn capabilities(Self) -> DriverCapability
@@ -128,6 +148,7 @@ pub(open) trait DatabaseDriver {
   async fn commit(Self, &TransactionConn) -> Unit raise DriverError
   async fn rollback(Self, &TransactionConn) -> Unit raise DriverError
   async fn close(Self) -> Unit raise DriverError
+  async fn try_acquire_advisory_lock(Self, Int64) -> &AdvisoryLockHandle? raise DriverError = _
 }
 
 pub(open) trait TransactionConn {

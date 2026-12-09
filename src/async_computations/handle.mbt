@@ -75,6 +75,10 @@ fn lift_async_callback_error(
       @runtime.RuntimeError::Driver(
         @driver.DriverError::UniqueViolation(constraint~, message~),
       )
+    @driver.DriverError::CheckViolation(constraint~, message~) =>
+      @runtime.RuntimeError::Driver(
+        @driver.DriverError::CheckViolation(constraint~, message~),
+      )
     @driver.DriverError::ForeignKeyViolation(message~) =>
       @runtime.RuntimeError::Driver(
         @driver.DriverError::ForeignKeyViolation(message~),

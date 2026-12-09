@@ -5,6 +5,7 @@ pub(all) enum SqlValue {
   Null
   Int(Int64)
   Float(Double)
+  Decimal(@core.DecimalValue)
   Text(String)
   Bool(Bool)
   Bytes(Bytes)
@@ -32,6 +33,14 @@ pub fn SqlValue::as_float(self : SqlValue) -> Double? {
   match self {
     SqlValue::Float(v) => Some(v)
     SqlValue::Int(v) => Some(v.to_double())
+    _ => None
+  }
+}
+
+///|
+pub fn SqlValue::as_decimal(self : SqlValue) -> @core.DecimalValue? {
+  match self {
+    SqlValue::Decimal(d) => Some(d)
     _ => None
   }
 }
@@ -151,6 +160,10 @@ pub(all) struct DriverCapability {
   supports_concurrent_connections : Bool
   supports_on_conflict_do_nothing : Bool
   supports_for_update : Bool
+  supports_for_update_skip_locked : Bool
+  supports_for_share : Bool
+  supports_advisory_locks : Bool
+  max_decimal_precision : Int32?
 }
 
 ///|
@@ -163,6 +176,10 @@ pub fn DriverCapability::sqlite() -> DriverCapability {
     supports_concurrent_connections: false,
     supports_on_conflict_do_nothing: true,
     supports_for_update: false,
+    supports_for_update_skip_locked: false,
+    supports_for_share: false,
+    supports_advisory_locks: false,
+    max_decimal_precision: Some(18),
   }
 }
 
@@ -176,6 +193,10 @@ pub fn DriverCapability::postgres() -> DriverCapability {
     supports_concurrent_connections: true,
     supports_on_conflict_do_nothing: true,
     supports_for_update: true,
+    supports_for_update_skip_locked: true,
+    supports_for_share: true,
+    supports_advisory_locks: true,
+    max_decimal_precision: None,
   }
 }
 
@@ -226,6 +247,62 @@ pub fn DriverCapability::check_for_update(
 }
 
 ///|
+/// Validates that the driver supports `SELECT ... FOR UPDATE SKIP LOCKED`.
+pub fn DriverCapability::check_for_update_skip_locked(
+  self : DriverCapability,
+) -> Unit raise DriverError {
+  if !self.supports_for_update_skip_locked {
+    raise DriverError::TransactionCapability(
+      "driver does not support FOR UPDATE SKIP LOCKED row locking",
+    )
+  }
+}
+
+///|
+/// Validates that the driver supports `SELECT ... FOR SHARE` row locking.
+pub fn DriverCapability::check_for_share(
+  self : DriverCapability,
+) -> Unit raise DriverError {
+  if !self.supports_for_share {
+    raise DriverError::TransactionCapability(
+      "driver does not support FOR SHARE row locking",
+    )
+  }
+}
+
+///|
+/// Validates that the driver supports native session-level advisory locks.
+pub fn DriverCapability::check_advisory_locks(
+  self : DriverCapability,
+) -> Unit raise DriverError {
+  if !self.supports_advisory_locks {
+    raise DriverError::Unsupported(
+      "driver does not support native session-level advisory locks",
+    )
+  }
+}
+
+///|
+/// Validates that the driver supports fixed-point `Decimal` columns at `precision`.
+pub fn DriverCapability::check_decimal_precision(
+  self : DriverCapability,
+  precision : Int32,
+) -> Unit raise DriverError {
+  match self.max_decimal_precision {
+    Some(max_p) =>
+      if precision > max_p {
+        raise DriverError::Unsupported(
+          "driver supports Decimal precision up to " +
+          max_p.to_string() +
+          ", got " +
+          precision.to_string(),
+        )
+      }
+    None => ()
+  }
+}
+
+///|
 /// Transaction isolation levels supported by Axiom drivers.
 #derive(Eq, Debug)
 pub(all) enum IsolationLevel {
@@ -240,6 +317,7 @@ pub(all) suberror DriverError {
   ConnectionFailed(String)
   QueryFailed(sqlstate~ : String?, message~ : String)
   UniqueViolation(constraint~ : String?, message~ : String)
+  CheckViolation(constraint~ : String?, message~ : String)
   ForeignKeyViolation(message~ : String)
   NotNullViolation(column~ : String?, message~ : String)
   RetryableConflict(sqlstate~ : String?, message~ : String)
@@ -306,6 +384,9 @@ fn classify_sqlite_error(ext_code : Int32, message : String) -> DriverError {
         }
     }
     DriverError::UniqueViolation(constraint~, message~)
+  } else if ext_code == 275 || message.contains("CHECK constraint failed") {
+    let constraint = extract_after_prefix(message, "CHECK constraint failed:")
+    DriverError::CheckViolation(constraint~, message~)
   } else if ext_code == 787 || message.contains("FOREIGN KEY constraint failed") {
     DriverError::ForeignKeyViolation(message~)
   } else if ext_code == 1299 || message.contains("NOT NULL constraint failed") {
@@ -325,5 +406,89 @@ fn classify_sqlite_error(ext_code : Int32, message : String) -> DriverError {
       None
     }
     DriverError::QueryFailed(sqlstate=code_str, message~)
+  }
+}
+
+///|
+/// Process-scoped advisory lock registry backing `SqliteDriver::try_acquire_advisory_lock`.
+/// Keys are partitioned by database scope (`"memory:<id>"` per in-memory connection,
+/// `"file:<path>"` for file-backed databases) and store only integer lock IDs (zero Perceus cycles).
+priv struct SqliteAdvisoryRegistry {
+  mut next_instance_id : Int64
+  locks_by_scope : Map[String, Map[Int64, Int64]]
+}
+
+///|
+let sqlite_advisory_registry : SqliteAdvisoryRegistry = {
+  next_instance_id: 0L,
+  locks_by_scope: Map([]),
+}
+
+///|
+fn sqlite_advisory_scope_for_path(path : String) -> String {
+  if path == ":memory:" || path.length() == 0 {
+    sqlite_advisory_registry.next_instance_id = sqlite_advisory_registry.next_instance_id +
+      1L
+    "memory:" + sqlite_advisory_registry.next_instance_id.to_string()
+  } else {
+    "file:" + path
+  }
+}
+
+///|
+fn sqlite_advisory_try_acquire(
+  scope : String,
+  lock_key : Int64,
+  lock_id : Int64,
+) -> Bool {
+  let scope_map = match sqlite_advisory_registry.locks_by_scope.get(scope) {
+    Some(m) => m
+    None => {
+      let m : Map[Int64, Int64] = Map([])
+      sqlite_advisory_registry.locks_by_scope.set(scope, m)
+      m
+    }
+  }
+  if scope_map.contains(lock_key) {
+    false
+  } else {
+    scope_map.set(lock_key, lock_id)
+    true
+  }
+}
+
+///|
+fn sqlite_advisory_release(
+  scope : String,
+  lock_key : Int64,
+  lock_id : Int64,
+) -> Unit {
+  match sqlite_advisory_registry.locks_by_scope.get(scope) {
+    Some(scope_map) => {
+      match scope_map.get(lock_key) {
+        Some(owner_id) => if owner_id == lock_id { scope_map.remove(lock_key) }
+        None => ()
+      }
+      if scope_map.is_empty() {
+        sqlite_advisory_registry.locks_by_scope.remove(scope)
+      }
+    }
+    None => ()
+  }
+}
+
+///|
+fn sqlite_advisory_is_held(
+  scope : String,
+  lock_key : Int64,
+  lock_id : Int64,
+) -> Bool {
+  match sqlite_advisory_registry.locks_by_scope.get(scope) {
+    Some(scope_map) =>
+      match scope_map.get(lock_key) {
+        Some(owner_id) => owner_id == lock_id
+        None => false
+      }
+    None => false
   }
 }

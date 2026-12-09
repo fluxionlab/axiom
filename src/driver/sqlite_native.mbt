@@ -133,12 +133,22 @@ pub struct SqliteDriver {
   priv mut closed : Bool
   priv mut in_tx : Bool
   priv mut tx_seq : Int64
+  priv advisory_scope : String
+  priv active_advisory_locks : Map[Int64, Int64]
 }
 
 ///|
 priv struct SqliteTxConn {
   driver : SqliteDriver
   tx_id : Int64
+}
+
+///|
+priv struct SqliteAdvisoryLock {
+  driver : SqliteDriver
+  lock_id : Int64
+  key : Int64
+  mut released : Bool
 }
 
 ///|
@@ -155,7 +165,19 @@ pub fn SqliteDriver::open(path : String) -> SqliteDriver raise DriverError {
     let msg = @utf8.decode_lossy(c_sqlite_last_err_msg(h)[:])
     raise DriverError::ConnectionFailed(msg)
   }
-  { handle: h, closed: false, in_tx: false, tx_seq: 0L, }
+  {
+    handle: h,
+    closed: false,
+    in_tx: false,
+    tx_seq: 0L,
+    advisory_scope: sqlite_advisory_scope_for_path(path),
+    active_advisory_locks: Map([]),
+  }
+}
+
+///|
+pub fn SqliteDriver::active_advisory_lock_count(self : SqliteDriver) -> Int32 {
+  self.active_advisory_locks.length()
 }
 
 ///|
@@ -186,6 +208,12 @@ fn SqliteDriver::bind_params(
       SqlValue::Null => c_sqlite_bind_null(self.handle, stmt, idx)
       SqlValue::Int(v) => c_sqlite_bind_int64(self.handle, stmt, idx, v)
       SqlValue::Float(v) => c_sqlite_bind_double(self.handle, stmt, idx, v)
+      SqlValue::Decimal(_) => {
+        c_sqlite_stmt_finalize(stmt)
+        raise DriverError::Unsupported(
+          "SQLite driver does not bind native Decimal parameters; encode Decimal values as scaled 64-bit Int64",
+        )
+      }
       SqlValue::Text(s) =>
         c_sqlite_bind_text(self.handle, stmt, idx, @utf8.encode(s))
       SqlValue::Bool(b) =>
@@ -418,10 +446,51 @@ pub impl DatabaseDriver for SqliteDriver with fn rollback(self, tx) {
 }
 
 ///|
+impl AdvisoryLockHandle for SqliteAdvisoryLock with fn lock_key(self) {
+  self.key
+}
+
+///|
+impl AdvisoryLockHandle for SqliteAdvisoryLock with fn is_held(self) {
+  !self.released &&
+  !self.driver.closed &&
+  self.driver.active_advisory_locks.contains(self.lock_id) &&
+  sqlite_advisory_is_held(self.driver.advisory_scope, self.key, self.lock_id)
+}
+
+///|
+impl AdvisoryLockHandle for SqliteAdvisoryLock with fn release(self) {
+  if !self.released {
+    self.released = true
+    self.driver.active_advisory_locks.remove(self.lock_id)
+    sqlite_advisory_release(self.driver.advisory_scope, self.key, self.lock_id)
+  }
+}
+
+///|
+pub impl DatabaseDriver for SqliteDriver with fn try_acquire_advisory_lock(
+  self,
+  key,
+) {
+  self.ensure_open()
+  let lock_id = next_global_tx_id()
+  if sqlite_advisory_try_acquire(self.advisory_scope, key, lock_id) {
+    self.active_advisory_locks.set(lock_id, key)
+    Some(SqliteAdvisoryLock::{ driver: self, lock_id, key, released: false, })
+  } else {
+    None
+  }
+}
+
+///|
 pub impl DatabaseDriver for SqliteDriver with fn close(self) {
   if !self.closed {
     self.in_tx = false
     self.closed = true
+    for lock_id, lock_key in self.active_advisory_locks {
+      sqlite_advisory_release(self.advisory_scope, lock_key, lock_id)
+    }
+    self.active_advisory_locks.clear()
     c_sqlite_close(self.handle)
   }
 }

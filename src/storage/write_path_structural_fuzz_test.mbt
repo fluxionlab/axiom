@@ -1708,6 +1708,8 @@ fn describe_wp_storage_error(err : @storage.StorageError) -> String {
           "Driver.QueryFailed(" + message + ")"
         @driver.DriverError::UniqueViolation(message~, ..) =>
           "Driver.UniqueViolation(" + message + ")"
+        @driver.DriverError::CheckViolation(message~, ..) =>
+          "Driver.CheckViolation(" + message + ")"
         @driver.DriverError::ForeignKeyViolation(message~) =>
           "Driver.ForeignKeyViolation(" + message + ")"
         @driver.DriverError::NotNullViolation(message~, ..) =>

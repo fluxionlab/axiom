@@ -233,6 +233,10 @@ fn normalize_migration_error(
       MigrationError::Driver(
         @driver.DriverError::UniqueViolation(constraint~, message~),
       )
+    @driver.DriverError::CheckViolation(constraint~, message~) =>
+      MigrationError::Driver(
+        @driver.DriverError::CheckViolation(constraint~, message~),
+      )
     @driver.DriverError::ForeignKeyViolation(message~) =>
       MigrationError::Driver(@driver.DriverError::ForeignKeyViolation(message~))
     @driver.DriverError::NotNullViolation(column~, message~) =>

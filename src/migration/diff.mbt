@@ -711,6 +711,7 @@ fn sql_value_to_id_string(val : @driver.SqlValue) -> String {
     @driver.SqlValue::Text(s) => s
     @driver.SqlValue::Int(v) => v.to_string()
     @driver.SqlValue::Float(f) => f.to_string()
+    @driver.SqlValue::Decimal(d) => d.to_string()
     @driver.SqlValue::Bool(b) => if b { "true" } else { "false" }
     _ => ""
   }

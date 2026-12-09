@@ -21,6 +21,7 @@ fn classify_postgres_error(
     Some("40001") | Some("40P01") | Some("55P03") =>
       DriverError::RetryableConflict(sqlstate=code, message~)
     Some("23505") => DriverError::UniqueViolation(constraint=c_name, message~)
+    Some("23514") => DriverError::CheckViolation(constraint=c_name, message~)
     Some("23502") => DriverError::NotNullViolation(column=col_name, message~)
     Some("23503") => DriverError::ForeignKeyViolation(message~)
     _ => DriverError::QueryFailed(sqlstate=code, message~)
@@ -75,12 +76,22 @@ fn driver_error_summary(err : DriverError) -> String {
     DriverError::ConnectionFailed(m) => m
     DriverError::QueryFailed(message~, ..) => message
     DriverError::UniqueViolation(message~, ..) => message
+    DriverError::CheckViolation(message~, ..) => message
     DriverError::ForeignKeyViolation(message~) => message
     DriverError::NotNullViolation(message~, ..) => message
     DriverError::RetryableConflict(message~, ..) => message
     DriverError::TransactionCapability(m) => m
     DriverError::Closed => "driver is closed"
     DriverError::Unsupported(m) => m
+  }
+}
+
+///|
+/// Decodes PostgreSQL `NUMERIC` (OID 1700) exact text representation into `SqlValue::Decimal`.
+/// Falls back to `SqlValue::Text` only for non-finite PostgreSQL values (`NaN`, `Infinity`).
+fn decode_pg_numeric_text(raw : String) -> SqlValue {
+  SqlValue::Decimal(@core.DecimalValue::from_string(raw)) catch {
+    _ => SqlValue::Text(raw)
   }
 }
 

@@ -116,6 +116,7 @@ fn mig_fuzz_sql_fmt(v : @driver.SqlValue?) -> String {
     Some(@driver.SqlValue::Null) => "Null"
     Some(@driver.SqlValue::Int(i)) => "Int(" + i.to_string() + ")"
     Some(@driver.SqlValue::Float(f)) => "Float(" + f.to_string() + ")"
+    Some(@driver.SqlValue::Decimal(d)) => "Decimal(" + d.to_string() + ")"
     Some(@driver.SqlValue::Bool(b)) => "Bool(" + b.to_string() + ")"
     Some(@driver.SqlValue::Text(s)) => "Text(\"" + s + "\")"
     Some(@driver.SqlValue::Bytes(bs)) =>

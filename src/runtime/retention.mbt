@@ -41,6 +41,7 @@ fn stable_partition_key_part(val : @driver.SqlValue?) -> String {
     None | Some(@driver.SqlValue::Null) => "null"
     Some(@driver.SqlValue::Int(i)) => "int:" + i.to_string()
     Some(@driver.SqlValue::Float(f)) => "float:" + f.to_string()
+    Some(@driver.SqlValue::Decimal(d)) => "dec:" + d.normalize().to_string()
     Some(@driver.SqlValue::Bool(b)) =>
       if b {
         "bool:true"
@@ -138,6 +139,8 @@ fn compare_sql_value_desc(
       } else {
         0
       }
+    (@driver.SqlValue::Decimal(x), @driver.SqlValue::Decimal(y)) =>
+      -x.compare(y)
     (@driver.SqlValue::Int(x), @driver.SqlValue::Float(y)) => {
       let xd = x.to_double()
       if xd > y {

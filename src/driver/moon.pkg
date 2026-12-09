@@ -1,4 +1,5 @@
 import {
+  "fluxionlab/axiom/core",
   "moonbitlang/core/async",
   "moonbitlang/core/encoding/utf8",
 }

@@ -143,6 +143,7 @@ pub using @driver {
   type SqlRow,
   type SqlValue,
   type SqliteDriver,
+  trait AdvisoryLockHandle,
   trait DatabaseDriver,
   trait TransactionConn,
   current_time_ms,

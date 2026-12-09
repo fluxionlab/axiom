@@ -829,6 +829,7 @@ fn k1_sql_str(v : @driver.SqlValue?) -> String {
     Some(@driver.SqlValue::Text(s)) => s
     Some(@driver.SqlValue::Int(i)) => i.to_string()
     Some(@driver.SqlValue::Float(f)) => f.to_string()
+    Some(@driver.SqlValue::Decimal(d)) => d.to_string()
     Some(@driver.SqlValue::Bool(b)) => if b { "true" } else { "false" }
     Some(@driver.SqlValue::Null) | None => "<null>"
     Some(@driver.SqlValue::Bytes(b)) => "bytes:" + b.length().to_string()
@@ -2103,5 +2104,50 @@ async test "[Q07-C2-K1] phased _MigrationRunState_ & _MigrationOpLog_ fault-inje
     run_k1_suite_on_backend("postgres", None, Some(url)) catch {
       err => fail("postgres failed: " + @debug.to_string(err))
     }
+  })
+}
+
+///|
+async test "[C01-04] FaultInjectingDriver forwards try_acquire_advisory_lock on SQLite and PostgreSQL" {
+  // 1. SQLite forwarding + contention + release
+  let sqlite_inner : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let wrapped_sqlite : &@driver.DatabaseDriver = FaultInjectingDriver::wrap(
+    sqlite_inner,
+  )
+  let h1 = match wrapped_sqlite.try_acquire_advisory_lock(4242L) {
+    Some(h) => h
+    None => fail("expected FaultInjectingDriver SQLite lock acquisition")
+  }
+  assert_true(h1.is_held())
+  assert_eq(h1.lock_key(), 4242L)
+  assert_true(sqlite_inner.try_acquire_advisory_lock(4242L) is None)
+  h1.release()
+  assert_false(h1.is_held())
+  let h2 = match sqlite_inner.try_acquire_advisory_lock(4242L) {
+    Some(h) => h
+    None => fail("expected inner SQLite lock acquisition after wrapped release")
+  }
+  h2.release()
+  wrapped_sqlite.close()
+
+  // 2. PostgreSQL forwarding + contention + release
+  @driver.with_isolated_pg_db("c01_fi_adv", async fn(pg) {
+    let pg_inner : &@driver.DatabaseDriver = pg
+    let wrapped_pg : &@driver.DatabaseDriver = FaultInjectingDriver::wrap(
+      pg_inner,
+    )
+    let lock_h = match wrapped_pg.try_acquire_advisory_lock(998877L) {
+      Some(h) => h
+      None => fail("expected FaultInjectingDriver PG lock acquisition")
+    }
+    assert_true(lock_h.is_held())
+    assert_true(pg_inner.try_acquire_advisory_lock(998877L) is None)
+    lock_h.release()
+    assert_false(lock_h.is_held())
+    let lock_after = match pg_inner.try_acquire_advisory_lock(998877L) {
+      Some(h) => h
+      None => fail("expected inner PG lock acquisition after wrapped release")
+    }
+    lock_after.release()
   })
 }
