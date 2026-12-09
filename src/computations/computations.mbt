@@ -6,6 +6,8 @@ fn build_handle_with_table_map(
   table_map : @storage.EntityToTableMap?,
   tracer : ExecutionTraceBook?,
   callbacks : ComputationCallbacks?,
+  join_key~ : @core.JoinKeySpec? = None,
+  schema~ : @core.Schema? = None,
 ) -> &@runtime.ComputationHandle raise @runtime.RuntimeError {
   let trace = match tracer {
     Some(book) => book.get_or_create(id)
@@ -14,31 +16,73 @@ fn build_handle_with_table_map(
   match spec {
     @core.ComputationSpec::Count(c) =>
       (
-        CountHandle::from_table_map(id, target, c, table_map, trace, callbacks) :
-        &@runtime.ComputationHandle)
+        CountHandle::from_table_map(
+          id,
+          target,
+          c,
+          table_map,
+          trace,
+          callbacks,
+          join_key~,
+        ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::Summation(s) =>
       (
         SummationHandle::from_table_map(
-          id, target, s, table_map, trace, callbacks,
+          id,
+          target,
+          s,
+          table_map,
+          trace,
+          callbacks,
+          join_key~,
+          schema~,
         ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::WeightedSummation(ws) =>
       (
         WeightedSummationHandle::from_table_map(
-          id, target, ws, table_map, trace, callbacks,
+          id,
+          target,
+          ws,
+          table_map,
+          trace,
+          callbacks,
+          join_key~,
+          schema~,
         ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::Average(a) =>
       (
         AverageHandle::from_table_map(
-          id, target, a, table_map, trace, callbacks,
+          id,
+          target,
+          a,
+          table_map,
+          trace,
+          callbacks,
+          join_key~,
+          schema~,
         ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::Every(e) =>
       (
-        EveryHandle::from_table_map(id, target, e, table_map, trace, callbacks) :
-        &@runtime.ComputationHandle)
+        EveryHandle::from_table_map(
+          id,
+          target,
+          e,
+          table_map,
+          trace,
+          callbacks,
+          join_key~,
+        ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::Any(a) =>
       (
-        AnyHandle::from_table_map(id, target, a, table_map, trace, callbacks) :
-        &@runtime.ComputationHandle)
+        AnyHandle::from_table_map(
+          id,
+          target,
+          a,
+          table_map,
+          trace,
+          callbacks,
+          join_key~,
+        ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::StateMachine(sm) =>
       (
         StateMachineHandle::new(id, target, sm, trace=Some(trace), callbacks~) :
@@ -82,8 +126,35 @@ fn build_handle_with_table_map(
 }
 
 ///|
-/// Constructs a built-in `&@runtime.ComputationHandle` from a declarative `ComputationSpec`
-/// across all 12 synchronous built-in operators.
+/// Constructs a built-in `&@runtime.ComputationHandle` from a full
+/// `@core.ComputationBinding`, preserving open-schema `join_key` metadata
+/// (`KeyEquiJoin` / `RelationPath`).
+pub fn build_computation_handle_from_binding(
+  id : String,
+  target : @runtime.ComputationTarget,
+  binding : @core.ComputationBinding,
+  schema~ : @core.Schema? = None,
+  tracer~ : ExecutionTraceBook? = None,
+  callbacks~ : ComputationCallbacks? = None,
+) -> &@runtime.ComputationHandle raise @runtime.RuntimeError {
+  let table_map = match schema {
+    Some(s) => Some(@storage.EntityToTableMap::from_schema(s))
+    None => None
+  }
+  build_handle_with_table_map(
+    id,
+    target,
+    binding.spec,
+    table_map,
+    tracer,
+    callbacks,
+    join_key=binding.join_key,
+    schema~,
+  )
+}
+
+///|
+/// Constructs a built-in `&@runtime.ComputationHandle` from a declarative `ComputationSpec`.
 pub fn build_computation_handle(
   id : String,
   target : @runtime.ComputationTarget,
@@ -96,12 +167,26 @@ pub fn build_computation_handle(
     Some(s) => Some(@storage.EntityToTableMap::from_schema(s))
     None => None
   }
-  build_handle_with_table_map(id, target, spec, table_map, tracer, callbacks)
+  build_handle_with_table_map(
+    id,
+    target,
+    spec,
+    table_map,
+    tracer,
+    callbacks,
+    schema~,
+  )
 }
 
 ///|
-/// Registers built-in computation factories into `registry`
-/// using physical relation mappings compiled from `schema`.
+let registered_builtin_operator_keys : Array[String] = [
+  "Count", "Summation", "WeightedSummation", "Average", "Every", "Any", "StateMachine",
+  "Transform", "RealTime", "ScopedSequence", "RealDictionary", "Custom",
+]
+
+///|
+/// Registers built-in computation factories (both binding-aware and legacy spec factories)
+/// into `registry` using physical relation mappings compiled from `schema`.
 pub fn register_builtin_computations(
   registry : @runtime.ComputationRegistry,
   schema : @core.Schema,
@@ -109,25 +194,42 @@ pub fn register_builtin_computations(
   callbacks~ : ComputationCallbacks? = None,
 ) -> Unit {
   let table_map = Some(@storage.EntityToTableMap::from_schema(schema))
+  let schema_opt = Some(schema)
+  let binding_factory : @runtime.ComputationBindingBuilder = fn(
+    id,
+    target,
+    binding,
+  ) raise @runtime.RuntimeError {
+    build_handle_with_table_map(
+      id,
+      target,
+      binding.spec,
+      table_map,
+      tracer,
+      callbacks,
+      join_key=binding.join_key,
+      schema=schema_opt,
+    )
+  }
   let factory : @runtime.ComputationBuilder = fn(
     id,
     target,
     spec,
   ) raise @runtime.RuntimeError {
-    build_handle_with_table_map(id, target, spec, table_map, tracer, callbacks)
+    build_handle_with_table_map(
+      id,
+      target,
+      spec,
+      table_map,
+      tracer,
+      callbacks,
+      schema=schema_opt,
+    )
   }
-  registry.register_factory("Count", factory)
-  registry.register_factory("Summation", factory)
-  registry.register_factory("WeightedSummation", factory)
-  registry.register_factory("Average", factory)
-  registry.register_factory("Every", factory)
-  registry.register_factory("Any", factory)
-  registry.register_factory("StateMachine", factory)
-  registry.register_factory("Transform", factory)
-  registry.register_factory("RealTime", factory)
-  registry.register_factory("ScopedSequence", factory)
-  registry.register_factory("RealDictionary", factory)
-  registry.register_factory("Custom", factory)
+  for key in registered_builtin_operator_keys {
+    registry.register_binding_factory(key, binding_factory)
+    registry.register_factory(key, factory)
+  }
 }
 
 ///|
@@ -144,8 +246,8 @@ pub fn builtin_computation_registry(
 }
 
 ///|
-/// Registers built-in computation factories directly onto an existing
-/// `@runtime.Controller` using `controller.schema`.
+/// Registers built-in computation factories (both binding-aware and legacy spec factories)
+/// directly onto an existing `@runtime.Controller` using `controller.schema`.
 pub fn register_builtin_computations_on_controller(
   controller : @runtime.Controller,
   tracer~ : ExecutionTraceBook? = None,
@@ -154,23 +256,40 @@ pub fn register_builtin_computations_on_controller(
   let table_map = Some(
     @storage.EntityToTableMap::from_schema(controller.schema),
   )
+  let schema_opt = Some(controller.schema)
+  let binding_factory : @runtime.ComputationBindingBuilder = fn(
+    id,
+    target,
+    binding,
+  ) raise @runtime.RuntimeError {
+    build_handle_with_table_map(
+      id,
+      target,
+      binding.spec,
+      table_map,
+      tracer,
+      callbacks,
+      join_key=binding.join_key,
+      schema=schema_opt,
+    )
+  }
   let factory : @runtime.ComputationBuilder = fn(
     id,
     target,
     spec,
   ) raise @runtime.RuntimeError {
-    build_handle_with_table_map(id, target, spec, table_map, tracer, callbacks)
+    build_handle_with_table_map(
+      id,
+      target,
+      spec,
+      table_map,
+      tracer,
+      callbacks,
+      schema=schema_opt,
+    )
   }
-  controller.register_computation_factory("Count", factory)
-  controller.register_computation_factory("Summation", factory)
-  controller.register_computation_factory("WeightedSummation", factory)
-  controller.register_computation_factory("Average", factory)
-  controller.register_computation_factory("Every", factory)
-  controller.register_computation_factory("Any", factory)
-  controller.register_computation_factory("StateMachine", factory)
-  controller.register_computation_factory("Transform", factory)
-  controller.register_computation_factory("RealTime", factory)
-  controller.register_computation_factory("ScopedSequence", factory)
-  controller.register_computation_factory("RealDictionary", factory)
-  controller.register_computation_factory("Custom", factory)
+  for key in registered_builtin_operator_keys {
+    controller.register_computation_binding_factory(key, binding_factory)
+    controller.register_computation_factory(key, factory)
+  }
 }

@@ -13,6 +13,7 @@ pub struct CountHandle {
   priv local_filter_keys : Array[String]
   priv filter_is_local : Bool
   priv nested_filter_deps : Array[NestedDepRule]
+  priv use_sql_delta_pushdown : Bool
   priv callbacks : ComputationCallbacks?
   trace : ExecutionTrace
 }
@@ -25,6 +26,7 @@ fn CountHandle::from_table_map(
   table_map : @storage.EntityToTableMap?,
   trace : ExecutionTrace,
   callbacks : ComputationCallbacks?,
+  join_key~ : @core.JoinKeySpec? = None,
 ) -> CountHandle {
   let binding = resolve_agg_binding(
     target,
@@ -35,12 +37,16 @@ fn CountHandle::from_table_map(
     spec.attribute_query,
     spec.callback_name is Some(_),
     table_map,
+    join_key~,
   )
   let (local_filter_keys, filter_is_local, nested_filter_deps) = analyze_agg_filter(
     binding,
     spec.record_name,
     spec.match_exp,
     table_map,
+  )
+  let use_sql_delta_pushdown = can_use_sql_delta_pushdown(
+    target, binding, table_map,
   )
   {
     handle_id: id,
@@ -50,6 +56,7 @@ fn CountHandle::from_table_map(
     local_filter_keys,
     filter_is_local,
     nested_filter_deps,
+    use_sql_delta_pushdown,
     callbacks,
     trace,
   }
@@ -145,6 +152,21 @@ pub impl @runtime.ComputationHandle for CountHandle with fn event_dep_sources(
 }
 
 ///|
+pub impl @runtime.ComputationHandle for CountHandle with fn watched_fields_for_source(
+  self,
+  source_record,
+) {
+  collect_agg_watched_fields_for_source(
+    self.binding,
+    self.local_filter_keys,
+    [],
+    self.spec.attribute_query,
+    self.spec.callback_name is Some(_),
+    source_record,
+  )
+}
+
+///|
 pub impl @runtime.ComputationHandle for CountHandle with fn plan_incremental(
   self,
   event,
@@ -161,6 +183,7 @@ pub impl @runtime.ComputationHandle for CountHandle with fn plan_incremental(
     self.inline_host_needs_target(),
     self.trace,
     event,
+    needs_last_value=!self.use_sql_delta_pushdown,
   )
 }
 
@@ -185,6 +208,15 @@ pub impl @runtime.ComputationHandle for CountHandle with fn compute_full(
   ctx,
   host_id,
 ) {
+  if binding_uses_join_edge_state(self.binding) {
+    match lock_entity_host_for_update_if_pg(ctx, self.target_scope, host_id) {
+      HostLockOutcome::Missing => {
+        self.trace.record_skip()
+        return @runtime.ComputationOutput::Skip
+      }
+      _ => ()
+    }
+  }
   self.trace.record_full_recompute()
   let pred = self.resolve_predicate()
   let (_sum, total) = compute_agg_full(
@@ -210,6 +242,66 @@ pub impl @runtime.ComputationHandle for CountHandle with fn compute_incremental(
   host_id,
   last_value,
 ) {
+  if self.use_sql_delta_pushdown {
+    match (self.target_scope, host_id) {
+      (@runtime.ComputationTarget::Property(entity~, property~), Some(rid)) => {
+        let mut locked_host_rec : @storage.Record? = None
+        if binding_uses_join_edge_state(self.binding) {
+          match
+            lock_entity_host_for_update_if_pg(ctx, self.target_scope, host_id) {
+            HostLockOutcome::Missing => {
+              self.trace.record_skip()
+              return @runtime.ComputationOutput::Skip
+            }
+            HostLockOutcome::Locked(rec) => locked_host_rec = Some(rec)
+            HostLockOutcome::NotApplicable => ()
+          }
+        }
+        let pred = self.resolve_predicate()
+        match
+          compute_agg_delta(
+            self.handle_id,
+            self.binding,
+            self.spec.match_exp,
+            self.inline_host_needs_target(),
+            ctx,
+            event,
+            host_id,
+            pred,
+            fn(_rec) { 1.0 },
+            locked_host_rec~,
+          ) {
+          NumericIncrementalDelta::Fallback(reason) =>
+            return @runtime.ComputationOutput::FullRecomputeFallback(reason)
+          NumericIncrementalDelta::Delta(count_delta~, ..) =>
+            if count_delta == 0L {
+              self.trace.record_skip()
+              return @runtime.ComputationOutput::Skip
+            } else {
+              let out = apply_sql_atomic_delta_in_tx(
+                ctx,
+                entity,
+                property,
+                rid,
+                @driver.SqlValue::Int(count_delta),
+              )
+              match out {
+                @runtime.ComputationOutput::Skip => self.trace.record_skip()
+                _ => self.trace.record_incremental()
+              }
+              return out
+            }
+          NumericIncrementalDelta::ExactSingle(count~, ..) => {
+            self.trace.record_incremental()
+            return @runtime.ComputationOutput::Value(
+              @driver.SqlValue::Int(count),
+            )
+          }
+        }
+      }
+      _ => ()
+    }
+  }
   let base = match (self.target_scope, last_value) {
     (_, Some(@driver.SqlValue::Int(v))) => v
     (@runtime.ComputationTarget::Property(..), None) => {
