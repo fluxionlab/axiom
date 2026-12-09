@@ -391,6 +391,80 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn event_dep_sou
 }
 
 ///|
+pub impl @runtime.ComputationHandle for StateMachineHandle with fn event_interaction_names(
+  self,
+) {
+  let names : Array[String] = []
+  let mut has_interaction_transfer = false
+  for tr in self.spec.transfers {
+    if tr.trigger_record == @core.interaction_event_entity_name {
+      has_interaction_transfer = true
+      match @core.extract_constrained_interaction_names(tr.trigger_match) {
+        None => return []
+        Some(tr_names) =>
+          for n in tr_names {
+            push_unique_str(names, n)
+          }
+      }
+    }
+  }
+  if !has_interaction_transfer {
+    []
+  } else {
+    names
+  }
+}
+
+///|
+pub impl @runtime.ComputationHandle for StateMachineHandle with fn watched_fields_for_source(
+  self,
+  source_record,
+) {
+  let fields : Array[String] = []
+  let mut has_update_transfer = false
+  for tr in self.spec.transfers {
+    if tr.trigger_record != source_record {
+      continue
+    }
+    if tr.trigger_mutation == @core.MutationEventKind::Update ||
+      tr.trigger_mutation == @core.MutationEventKind::Any {
+      has_update_transfer = true
+      if tr.trigger_keys.length() == 0 {
+        return []
+      }
+      for k in tr.trigger_keys {
+        let stripped = if k.has_prefix("record.") {
+          k[7:].to_owned()
+        } else if k.has_prefix("old_record.") {
+          k[11:].to_owned()
+        } else {
+          k
+        }
+        let top = top_level_segment(stripped)
+        match relation_endpoint_storage_key(stripped) {
+          Some(sk) => push_unique_str(fields, sk)
+          None => ()
+        }
+        if top.length() > 0 {
+          push_unique_str(fields, top)
+        }
+        if stripped.length() > 0 {
+          push_unique_str(fields, stripped)
+        }
+        if k.length() > 0 {
+          push_unique_str(fields, k)
+        }
+      }
+    }
+  }
+  if !has_update_transfer {
+    []
+  } else {
+    fields
+  }
+}
+
+///|
 pub impl @runtime.ComputationHandle for StateMachineHandle with fn plan_incremental(
   _self,
   _event,
@@ -465,7 +539,8 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn compute_full(
         }
       }
     @runtime.ComputationTarget::Global(_)
-    | @runtime.ComputationTarget::Property(..) => {
+    | @runtime.ComputationTarget::Property(..)
+    | @runtime.ComputationTarget::Properties(..) => {
       let initial_val = self.resolve_state_value(
         self.spec.initial_state,
         None,
@@ -622,7 +697,8 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn apply_event(
       @runtime.ComputationOutput::Mutations(emitted)
     }
     @runtime.ComputationTarget::Global(_)
-    | @runtime.ComputationTarget::Property(..) => {
+    | @runtime.ComputationTarget::Property(..)
+    | @runtime.ComputationTarget::Properties(..) => {
       let next_val = self.resolve_state_value(
         next_state,
         current_value,

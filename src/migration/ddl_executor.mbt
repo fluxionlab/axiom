@@ -579,7 +579,8 @@ fn compile_migration_async_task_table_ddl(
       dialect.quote_identifier("id") + " BIGSERIAL PRIMARY KEY"
   }
   let scope_col_ddl = match target {
-    @runtime.ComputationTarget::Property(..) =>
+    @runtime.ComputationTarget::Property(..)
+    | @runtime.ComputationTarget::Properties(..) =>
       dialect.quote_identifier("host_record_id") + " TEXT"
     @runtime.ComputationTarget::Global(_) =>
       dialect.quote_identifier("global_key") + " TEXT NOT NULL"

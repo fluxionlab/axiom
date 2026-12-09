@@ -719,3 +719,271 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
   assert_eq(ctrl_v2.now_ms(), 1700000005000L)
   @axiom.close_driver(sqlite)
 }
+
+///|
+priv struct FacadePiiSpyHook {
+  mut calls : Int32
+}
+
+///|
+impl @axiom.PiiErasureHook for FacadePiiSpyHook with fn on_erase_subject(
+  self,
+  _tx,
+  _subject_kind,
+  _subject_id,
+  _mode,
+) {
+  self.calls = self.calls + 1
+  1
+}
+
+///|
+async test "M-03.2: @axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts" {
+  // 1. DecimalValue & DecimalError & sha256_hex / canonical_json_stringify via @axiom
+  let d1 = @axiom.DecimalValue::from_string("123.45")
+  let d2 = @axiom.DecimalValue::from_string("0.55")
+  assert_eq(d1.add(d2).to_string(), "124.00")
+  assert_eq(
+    @axiom.sha256_hex("abc"),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  )
+  assert_eq(
+    @axiom.canonical_json_stringify(
+      Json::object(Map([("b", Json::number(2.0)), ("a", Json::number(1.0))])),
+    ),
+    "{\"a\":1,\"b\":2}",
+  )
+  assert_eq(
+    @axiom.sha256_canonical_json(Json::object(Map([("k", Json::string("v"))]))),
+    @axiom.sha256_hex("{\"k\":\"v\"}"),
+  )
+  assert_eq(
+    @axiom.extract_constrained_interaction_names(
+      Some(
+        @axiom.BoolExp::atom(
+          "interaction_name",
+          @axiom.MatchOp::Eq(Json::string("list_accounts")),
+        ),
+      ),
+    ),
+    Some(["list_accounts"]),
+  )
+
+  // 2. Open Schema v2 AST: SchemaModule, CheckConstraint/ScalarExpr, IndexSpec,
+  //    annotations, ComputationBinding, PolicyBinding, ExternalProcess/Outbox/ScheduledTrigger,
+  //    and CompiledSchemaPlan diagnostics via @axiom
+  let account = @axiom.Entity::new(
+    "Account",
+    properties=[
+      @axiom.Property::string("owner_id"),
+      @axiom.Property::decimal("balance", precision=18, scale=2),
+      @axiom.Property::string(
+        "secret_token",
+        nullable=true,
+        sensitivity=@axiom.FieldSensitivity::Secret,
+      ),
+      @axiom.Property::string(
+        "email",
+        nullable=true,
+        sensitivity=@axiom.FieldSensitivity::Pii(
+          subject_kind="User",
+          subject_key_path="owner_id",
+        ),
+      ),
+      @axiom.Property::string(
+        "blob_payload",
+        nullable=true,
+        storage_mode=@axiom.StorageMode::ExternalBlobRef(max_inline_bytes=1024),
+      ),
+      @axiom.Property::string("state", nullable=true),
+      @axiom.Property::int("attempt_fence", nullable=true),
+      @axiom.Property::int("due_at", nullable=true),
+    ],
+    check_constraints=[
+      @axiom.CheckConstraint::new(
+        "non_negative_balance",
+        @axiom.ScalarExpr::gte(
+          @axiom.ScalarExpr::col("balance"),
+          @axiom.ScalarExpr::int(0L),
+        ),
+      ),
+    ],
+    indexes=[
+      @axiom.IndexSpec::new(
+        "idx_account_owner",
+        ["owner_id"],
+        index_method=@axiom.IndexMethod::BTree,
+      ),
+    ],
+  )
+  let list_accounts = @axiom.Interaction::new(
+    name="list_accounts",
+    action=@axiom.Action::new("list_accounts", kind=@axiom.ActionKind::Get),
+    data=Some(@axiom.Data::new("Account")),
+    visibility=@axiom.InteractionVisibility::Protected,
+    persistence=@axiom.EventPersistence::Auto,
+    read_consistency=@axiom.ReadConsistency::Primary,
+  )
+  let kick_sync = @axiom.Interaction::public(
+    name="kick_sync",
+    action=@axiom.Action::new(
+      "kick_sync",
+      kind=@axiom.ActionKind::Custom("kick"),
+    ),
+  )
+  let vocab = @axiom.SchemaModule::new("facade_v2_vocab", entities=[account], interactions=[
+    list_accounts, kick_sync,
+  ])
+  let policy_mod = @axiom.SchemaModule::new(
+    "facade_v2_policy",
+    policy_bindings=[
+      @axiom.PolicyBinding::new(
+        interaction_name="list_accounts",
+        conditions=@axiom.Conditions::single(
+          @axiom.Condition::new(
+            "allow_all",
+            predicate=Some(@axiom.BoolExp::True),
+          ),
+        ),
+      ),
+    ],
+    computation_bindings=[
+      @axiom.ComputationBinding::new(
+        target=@axiom.BindingTarget::Properties(record="Account", properties=[
+          "state",
+        ]),
+        spec=@axiom.ComputationSpec::RecordStateMachine(
+          @axiom.RecordStateMachineSpec::new(
+            state_property="state",
+            states=[
+              @axiom.StateNodeSpec::new("idle"),
+              @axiom.StateNodeSpec::new("syncing"),
+              @axiom.StateNodeSpec::new("done"),
+            ],
+            initial_state="idle",
+            transfers=[
+              @axiom.RecordStateTransferSpec::new(
+                current="idle",
+                next="syncing",
+                trigger_record=@axiom.interaction_event_entity_name,
+                trigger_mutation=@axiom.MutationEventKind::Create,
+                trigger_match=Some(
+                  @axiom.BoolExp::atom(
+                    "interaction_name",
+                    @axiom.MatchOp::Eq(Json::string("kick_sync")),
+                  ),
+                ),
+                target_id_path="payload.account_id",
+              ),
+            ],
+            cas_conflict_policy=@axiom.CasConflictPolicy::FailWithConflict,
+          ),
+        ),
+        join_key=Some(
+          @axiom.JoinKeySpec::equi_join([
+            @axiom.KeyEquiJoinPair::new(
+              host_property="owner_id",
+              source_property="owner_id",
+            ),
+          ]),
+        ),
+      ),
+    ],
+    outboxes=[
+      @axiom.OutboxSpec::new(
+        name="account_outbox",
+        topic="account.events",
+        source_record="Account",
+      ),
+    ],
+    scheduled_triggers=[
+      @axiom.ScheduledTriggerSpec::new(
+        name="account_due",
+        host_entity="Account",
+        due_at_property="due_at",
+      ),
+    ],
+    external_processes=[
+      @axiom.ExternalProcessSpec::new(
+        name="account_sync_proc",
+        host_entity="Account",
+        attempt_fence_property="attempt_fence",
+        outbox_topic="account.sync",
+        state_property=Some("state"),
+        trigger_state=Some("syncing"),
+        on_completed=[
+          @axiom.FieldPatchSpec::new(
+            property="state",
+            expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+          ),
+        ],
+      ),
+    ],
+  )
+  let schema = @axiom.Schema::compile(
+    [vocab, policy_mod],
+    options=@axiom.CompileOptions::default(),
+  )
+  let plan : @axiom.CompiledSchemaPlan = schema.plan()
+  let get_plan = plan.find_interaction_plan("list_accounts").unwrap()
+  assert_eq(get_plan.execution_mode, @axiom.ExecutionMode::ReadOnlyQuery)
+  assert_eq(get_plan.isolation, @axiom.ExecutionIsolation::ReadOnly)
+  assert_false(get_plan.persist_interaction_event)
+  assert_true(schema.explain_plan().contains("list_accounts"))
+
+  // 3. Runtime v2 types & hooks via @axiom: GetQueryOptions, ConcurrencyConflictKind,
+  //    TimerScheduleRequest, PiiErasureMode, PiiErasureHook, ComputationTarget::Properties,
+  //    ComputationOutput::RecordPatch, ComputationBindingBuilder
+  let _qopts = @axiom.GetQueryOptions::new()
+  let _ckind : @axiom.ConcurrencyConflictKind = @axiom.ConcurrencyConflictKind::StateCasMismatch
+  let _treq = @axiom.TimerScheduleRequest::new(
+    trigger_key="k",
+    record_name="Account",
+    record_id="a1",
+    due_at_ms=1000L,
+  )
+  let _ptarget = @axiom.ComputationTarget::Properties(record="Account", properties=[
+    "state",
+  ])
+  let _pout = @axiom.ComputationOutput::RecordPatch(
+    Map([("state", @axiom.SqlValue::Text("idle"))]),
+  )
+
+  let drv = @axiom.SqliteDriver::open_memory()
+  let ctrl = @axiom.Controller::new(schema, drv)
+  let pii_spy : FacadePiiSpyHook = { calls: 0, }
+  ctrl.register_pii_erasure_hook(pii_spy)
+  ctrl.setup()
+  let _ = ctrl.create_fact(
+    "Account",
+    Map([
+      ("owner_id", @axiom.SqlValue::Text("u1")),
+      ("balance", @axiom.SqlValue::Int(100L)),
+      ("secret_token", @axiom.SqlValue::Text("TOP_SECRET")),
+    ]),
+  )
+  let get_res = ctrl.dispatch(
+    "list_accounts",
+    @axiom.InteractionContext::new(),
+    options=@axiom.DispatchOptions::new(query=Some(_qopts)),
+  )
+  assert_true(get_res.read_only)
+  assert_eq(get_res.data.length(), 1)
+  // `@secret` automatically redacted on ActionKind::Get response!
+  assert_true(get_res.data[0].get("secret_token") is None)
+  let erased = @axiom.with_transaction(
+    drv,
+    isolation=@axiom.IsolationLevel::ReadCommitted,
+    async fn(tx) {
+      ctrl.notify_pii_erasure_hooks_in_tx(
+        tx,
+        "User",
+        "u1",
+        @axiom.PiiErasureMode::Erase,
+      )
+    },
+  )
+  assert_eq(erased, 1)
+  assert_eq(pii_spy.calls, 1)
+  @axiom.close_driver(drv)
+}

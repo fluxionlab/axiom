@@ -831,7 +831,8 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn plan_incremental
     }
     @core.TransformTrack::DataTrack(record_name~, attribute_query~) =>
       match self.target_scope {
-        @runtime.ComputationTarget::Property(..) => {
+        @runtime.ComputationTarget::Property(..)
+        | @runtime.ComputationTarget::Properties(..) => {
           let (eff_deps, eff_aq) = transform_data_track_as_deps(
             self.target_scope,
             record_name,
@@ -1139,6 +1140,10 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
             None => @runtime.ComputationOutput::Skip
           }
         }
+        @runtime.ComputationTarget::Properties(..) =>
+          raise @runtime.RuntimeError::Unsupported(
+            "TransformHandle does not support ComputationTarget::Properties",
+          )
       }
   }
 }
@@ -1252,6 +1257,10 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremen
           @runtime.ComputationOutput::FullRecomputeFallback(
             "Global DataTrack Transform uses compute_full",
           )
+        @runtime.ComputationTarget::Properties(..) =>
+          raise @runtime.RuntimeError::Unsupported(
+            "TransformHandle does not support ComputationTarget::Properties",
+          )
       }
   }
 }
@@ -1361,6 +1370,10 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
             }
           }
         }
+        @runtime.ComputationTarget::Properties(..) =>
+          raise @runtime.RuntimeError::Unsupported(
+            "TransformHandle does not support ComputationTarget::Properties",
+          )
       }
     }
   }

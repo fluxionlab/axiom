@@ -167,7 +167,8 @@ async fn insert_pending_task_in_tx(
   let qtable = d.quote_identifier(entry.task_table_name)
   let args_text = args.stringify()
   match entry.def.target {
-    @runtime.ComputationTarget::Property(..) => {
+    @runtime.ComputationTarget::Property(..)
+    | @runtime.ComputationTarget::Properties(..) => {
       // 1:1 host link displacement: detach any previously linked task for this host
       // before linking the newly scheduled task.
       match host_id {
@@ -379,7 +380,8 @@ pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_s
     Some(idx) => {
       let entry = self.entries[idx]
       let scope = match entry.def.target {
-        @runtime.ComputationTarget::Property(..) =>
+        @runtime.ComputationTarget::Property(..)
+        | @runtime.ComputationTarget::Properties(..) =>
           match host_id {
             Some(rid) => AsyncInvalidationScope::PropertyHost(rid)
             None => return
@@ -902,7 +904,8 @@ fn task_record_to_storage_record(
   }
   fields.set("freshness_key", @driver.SqlValue::Text(task.freshness_key))
   match target {
-    @runtime.ComputationTarget::Property(..) =>
+    @runtime.ComputationTarget::Property(..)
+    | @runtime.ComputationTarget::Properties(..) =>
       match task.host_record_id {
         Some(hid) => fields.set("host_record_id", @driver.SqlValue::Text(hid))
         None => fields.set("host_record_id", @driver.SqlValue::Null)

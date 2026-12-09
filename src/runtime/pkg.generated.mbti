@@ -180,6 +180,7 @@ pub(all) struct ComputationNode {
 #derive(Eq, @debug.Debug)
 pub(all) enum ComputationOutput {
   Value(@driver.SqlValue)
+  RecordPatch(Map[String, @driver.SqlValue])
   Mutations(Array[@storage.RecordMutationEvent])
   Skip
   AsyncScheduled(@json.Json)
@@ -190,8 +191,11 @@ pub struct ComputationRegistry {
   // private fields
 }
 pub fn ComputationRegistry::build_handle(Self, String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
+pub fn ComputationRegistry::build_handle_from_binding(Self, String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError
 pub fn ComputationRegistry::has_factory(Self, @core.ComputationSpec) -> Bool
 pub fn ComputationRegistry::new() -> Self
+pub fn ComputationRegistry::register_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
+pub fn ComputationRegistry::register_custom_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn ComputationRegistry::register_custom_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn ComputationRegistry::register_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn ComputationRegistry::register_handle(Self, &ComputationHandle) -> Unit
@@ -208,13 +212,25 @@ pub(all) struct ComputationSourceMap {
   topo_rank : Array[Int32]
   data_source_subscribers : Map[String, Array[Int32]]
   event_source_subscribers : Map[String, Array[Int32]]
+  interaction_event_subscribers : Map[String, Array[Int32]]
+  wildcard_interaction_subscribers : Array[Int32]
+  data_interaction_event_subscribers : Map[String, Array[Int32]]
+  wildcard_data_interaction_subscribers : Array[Int32]
+  record_field_data_subscribers : Map[String, Array[Int32]]
+  record_wildcard_data_subscribers : Map[String, Array[Int32]]
+  record_lifecycle_data_subscribers : Map[String, Array[Int32]]
+  record_field_event_subscribers : Map[String, Array[Int32]]
+  record_wildcard_event_subscribers : Map[String, Array[Int32]]
+  record_lifecycle_event_subscribers : Map[String, Array[Int32]]
 }
 pub fn ComputationSourceMap::build(Array[&ComputationHandle]) -> Self raise RuntimeError
 pub fn ComputationSourceMap::build_with_schema(Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
 pub fn ComputationSourceMap::find_node(Self, String) -> ComputationNode?
 pub fn ComputationSourceMap::node_count(Self) -> Int32
+pub fn ComputationSourceMap::route_candidates_for_event(Self, @storage.RecordMutationEvent, extra_source_keys? : Array[String]) -> Array[Int32]
 pub fn ComputationSourceMap::subscribers_for_data_source(Self, String) -> Array[Int32]
 pub fn ComputationSourceMap::subscribers_for_event_source(Self, String) -> Array[Int32]
+pub fn ComputationSourceMap::subscribers_for_interaction(Self, String) -> Array[Int32]
 pub fn ComputationSourceMap::topo_order_ids(Self) -> Array[String]
 
 #derive(Eq, @debug.Debug)
@@ -222,6 +238,7 @@ pub(all) enum ComputationTarget {
   Global(String)
   Entity(String)
   Property(entity~ : String, property~ : String)
+  Properties(record~ : String, properties~ : Array[String])
   Relation(String)
 }
 pub fn ComputationTarget::source_key(Self) -> String
@@ -275,6 +292,8 @@ pub async fn Controller::find_relations(Self, String, source_id? : String?, targ
 pub async fn Controller::finish_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, result_json? : String?, context_json? : String?, created_at? : Int64?) -> Unit raise RuntimeError
 pub async fn Controller::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
 pub fn Controller::initialize_scheduler_only(Self, strict? : Bool) -> Scheduler raise RuntimeError
+pub fn Controller::last_routed_candidate_count(Self) -> Int32
+pub fn Controller::last_routed_computation_ids(Self) -> Array[String]
 pub async fn Controller::load_idempotency_in_tx(Self, &@driver.TransactionConn, String, String) -> @storage.DispatchIdempotencyRow? raise RuntimeError
 pub async fn Controller::maintain_entity_retention(Self, now_ms? : Int64?, entity_names? : Array[String]?, batch_size? : Int32?) -> RetentionReport raise RuntimeError
 pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig) -> Self
@@ -288,8 +307,10 @@ pub fn Controller::register_action(Self, String, async (ActionWriteContext, Inte
 pub fn Controller::register_after_dispatch(Self, String, async (AfterDispatchContext) -> Map[String, @json.Json]) -> Unit
 pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
 pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
+pub fn Controller::register_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_condition(Self, String, async (ConditionCheckContext) -> Bool) -> Unit
+pub fn Controller::register_custom_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_custom_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
 pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
@@ -491,6 +512,8 @@ pub struct Scheduler {
 }
 pub async fn Scheduler::initialize_all(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
 pub async fn Scheduler::initialize_all_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook]) -> Unit raise RuntimeError
+pub fn Scheduler::last_routed_candidate_count(Self) -> Int32
+pub fn Scheduler::last_routed_computation_ids(Self) -> Array[String]
 pub fn Scheduler::new(Array[&ComputationHandle]) -> Self raise RuntimeError
 pub fn Scheduler::new_with_schema(Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
 pub async fn Scheduler::propagate(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
@@ -565,6 +588,8 @@ pub(all) struct TimerScheduleRequest {
 pub fn TimerScheduleRequest::new(trigger_key~ : String, record_name~ : String, record_id~ : String, due_at_ms~ : Int64, generation_fence? : Int64, payload_json? : String?, cancel? : Bool) -> Self
 
 // Type aliases
+pub type ComputationBindingBuilder = (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError
+
 pub type ComputationBuilder = (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
 
 // Traits
@@ -586,6 +611,8 @@ pub(open) trait ComputationHandle {
   fn kind(Self) -> ComputationKind
   fn data_dep_sources(Self) -> Array[String]
   fn event_dep_sources(Self) -> Array[String]
+  fn event_interaction_names(Self) -> Array[String] = _
+  fn watched_fields_for_source(Self, String) -> Array[String] = _
   fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
   async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
   async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError

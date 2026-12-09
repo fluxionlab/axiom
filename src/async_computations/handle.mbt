@@ -300,7 +300,8 @@ async fn apply_return_result_in_tx(
               }
             None => ()
           }
-        @runtime.ComputationTarget::Entity(_)
+        @runtime.ComputationTarget::Properties(..)
+        | @runtime.ComputationTarget::Entity(_)
         | @runtime.ComputationTarget::Relation(_) =>
           raise @runtime.RuntimeError::Unsupported(
             "AsyncReturnApplyResult::Value is only valid for Global or Property targets",

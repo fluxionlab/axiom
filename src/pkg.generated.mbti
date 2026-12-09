@@ -10,6 +10,7 @@ import {
   "fluxionlab/axiom/migration",
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/storage",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -30,6 +31,8 @@ pub fn build_computation_handle(String, @runtime.ComputationTarget, @core.Comput
 pub fn build_migration_manifest(@core.Schema, function_versions? : Map[String, String]) -> @migration.MigrationManifest
 
 pub fn builtin_computation_registry(@core.Schema, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> @runtime.ComputationRegistry
+
+pub fn canonical_json_stringify(@json.Json) -> String
 
 pub fn classify_runtime_error(@runtime.RuntimeError) -> @activity.ActivityStateError?
 
@@ -52,6 +55,8 @@ pub async fn discard_unfinished_migration_run(&@driver.DatabaseDriver, String) -
 pub let dispatch_idempotency_table_name : String
 
 pub fn extract_activity_id(@runtime.InteractionContext) -> String?
+
+pub fn extract_constrained_interaction_names(@core.BoolExp?) -> Array[String]?
 
 pub async fn find_activity_events(@runtime.Controller, String, interaction_name? : String?) -> Array[@storage.Record] raise @runtime.RuntimeError
 
@@ -106,6 +111,10 @@ pub fn resolve_task_table_name(@runtime.ComputationTarget, @core.AsyncConfig) ->
 pub async fn save_migration_manifest(&@driver.DatabaseDriver, @migration.MigrationManifest, Int64) -> Unit raise @migration.MigrationError
 
 pub fn scoped_interaction_name(String, String) -> String
+
+pub fn sha256_canonical_json(@json.Json) -> String
+
+pub fn sha256_hex(String) -> String
 
 pub fn test_pg_base_url() -> String raise @driver.DriverError
 
@@ -216,6 +225,8 @@ pub using @computations {type AverageHandle}
 
 pub using @core {type AverageSpec}
 
+pub using @core {type BindingTarget}
+
 pub using @migration {type BlockingChangeKind}
 
 pub using @core {type BoolExp}
@@ -234,6 +245,8 @@ pub using @runtime {type BusinessTransactionScope}
 
 pub using @core {type Cardinality}
 
+pub using @core {type CasConflictPolicy}
+
 pub using @migration {type CascadeDeletionScopeResult}
 
 pub using @migration {type CatalogCheckConstraint}
@@ -246,13 +259,23 @@ pub using @migration {type CatalogTable}
 
 pub using @migration {type ChangeType}
 
+pub using @core {type CheckConstraint}
+
 pub using @storage {type ColumnLogicalKind}
 
 pub using @storage {type ColumnMapping}
 
+pub using @core {type CompileOptions}
+
 pub using @storage {type CompiledCustomMatch}
 
+pub using @core {type CompiledSchemaPlan}
+
 pub using @activity {type CompiledTransfer}
+
+pub using @core {type ComputationBinding}
+
+pub type ComputationBindingBuilder = (String, @runtime.ComputationTarget, @core.ComputationBinding) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
 
 pub type ComputationBuilder = (String, @runtime.ComputationTarget, @core.ComputationSpec) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
 
@@ -284,6 +307,8 @@ pub using @migration {type ComputationRecommendation}
 
 pub using @runtime {type ComputationRegistry}
 
+pub using @core {type ComputationRoutingPlan}
+
 pub using @runtime {type ComputationSourceMap}
 
 pub using @core {type ComputationSpec}
@@ -291,6 +316,8 @@ pub using @core {type ComputationSpec}
 pub using @migration {type ComputationTakeoverSummary}
 
 pub using @runtime {type ComputationTarget}
+
+pub using @runtime {type ConcurrencyConflictKind}
 
 pub using @core {type Condition}
 
@@ -339,6 +366,10 @@ pub using @core {type DataDepSpec}
 pub using @core {type DataPolicy}
 
 pub using @migration {type DatabaseCatalog}
+
+pub using @core {type DecimalError}
+
+pub using @core {type DecimalValue}
 
 pub type DefaultGeneratorFn = (String, String, @storage.Record, Int64) -> @driver.SqlValue raise @migration.MigrationError
 
@@ -398,9 +429,13 @@ pub using @storage {type EntityToTableMap}
 
 pub using @core {type EventDepSpec}
 
+pub using @core {type EventPersistence}
+
 pub type EventRebuildHandlerFn = async (@migration.MigrationHandlerContext) -> @driver.SqlValue? raise @migration.MigrationError
 
 pub using @core {type EventSource}
+
+pub using @core {type EventSourceExecutionPlan}
 
 pub using @computations {type EveryHandle}
 
@@ -408,15 +443,29 @@ pub using @core {type EverySpec}
 
 pub using @driver {type ExecResult}
 
+pub using @core {type ExecutionIsolation}
+
+pub using @core {type ExecutionMode}
+
 pub using @computations {type ExecutionTrace}
 
 pub using @computations {type ExecutionTraceBook}
+
+pub using @core {type ExternalBlobColumn}
+
+pub using @core {type ExternalProcessSpec}
 
 pub using @migration {type FactPropertyBackfillPlan}
 
 pub using @migration {type FaultInjectingDriver}
 
+pub using @core {type FieldPatchExpr}
+
+pub using @core {type FieldPatchSpec}
+
 pub using @storage {type FieldRefOp}
+
+pub using @core {type FieldSensitivity}
 
 pub using @core {type FilteredEntitySpec}
 
@@ -428,11 +477,15 @@ pub using @activity {type GatewayKind}
 
 pub using @migration {type GenerateMigrationDiffOptions}
 
+pub using @runtime {type GetQueryOptions}
+
 pub using @activity {type GraphNode}
 
 pub using @activity {type GraphNodeKind}
 
 pub using @activity {type GroupKind}
+
+pub using @core {type HierarchyDirection}
 
 pub using @storage {type HydratedNode}
 
@@ -450,11 +503,37 @@ pub using @storage {type IdentityMapping}
 
 pub using @runtime {type IncrementalPlan}
 
+pub using @core {type IndexMethod}
+
+pub using @core {type IndexSpec}
+
+pub using @core {type InferredIndexSpec}
+
 pub using @core {type Interaction}
 
 pub using @runtime {type InteractionContext}
 
+pub using @core {type InteractionExecutionPlan}
+
+pub using @core {type InteractionVisibility}
+
 pub using @driver {type IsolationLevel}
+
+pub using @core {type JoinDirection}
+
+pub using @core {type JoinKeySpec}
+
+pub using @core {type KeyEquiJoinPair}
+
+pub using @core {type KeyedProjectionSourceSpec}
+
+pub using @core {type KeyedProjectionSpec}
+
+pub using @core {type LatestBySpec}
+
+pub using @core {type LookupProjectionField}
+
+pub using @core {type LookupSpec}
 
 pub using @storage {type ManagedConstraintKind}
 
@@ -471,6 +550,8 @@ pub using @core {type MatchAtom}
 pub using @storage {type MatchExp}
 
 pub using @core {type MatchOp}
+
+pub using @core {type MaxSpec}
 
 pub using @core {type MergedEntitySpec}
 
@@ -530,6 +611,8 @@ pub using @migration {type MigrationSchemaPlan}
 
 pub using @migration {type MigrationSetupHook}
 
+pub using @core {type MinSpec}
+
 pub using @storage {type Modifier}
 
 pub using @core {type MutationEventKind}
@@ -548,11 +631,19 @@ pub using @storage {type OrderBy}
 
 pub using @core {type OrphanTaskPolicy}
 
+pub using @core {type OutboxSpec}
+
 pub using @core {type Payload}
 
 pub using @core {type PayloadItem}
 
 pub using @core {type PayloadItemType}
+
+pub using @runtime {type PiiErasureMode}
+
+pub using @core {type PiiFieldBinding}
+
+pub using @core {type PolicyBinding}
 
 pub using @runtime {type PostCommitContext}
 
@@ -580,6 +671,8 @@ pub using @storage {type PropertyTypeMatchContext}
 
 pub using @storage {type PropertyTypeRegistry}
 
+pub using @core {type ReadConsistency}
+
 pub using @core {type RealDictionary}
 
 pub using @computations {type RealDictionaryHandle}
@@ -596,9 +689,17 @@ pub using @migration {type RecomputeExecutionOutcome}
 
 pub using @storage {type Record}
 
+pub using @core {type RecordAnalysisPlan}
+
 pub using @storage {type RecordMutationEvent}
 
 pub using @core {type RecordMutationSideEffect}
+
+pub using @core {type RecordMutationWatch}
+
+pub using @core {type RecordStateMachineSpec}
+
+pub using @core {type RecordStateTransferSpec}
 
 pub using @storage {type RelatedRecord}
 
@@ -630,7 +731,15 @@ pub using @core {type RetentionTtl}
 
 pub using @runtime {type RuntimeError}
 
+pub using @core {type ScalarBinaryOp}
+
+pub using @core {type ScalarCompareOp}
+
+pub using @core {type ScalarExpr}
+
 pub using @core {type ScalarType}
+
+pub using @core {type ScheduledTriggerSpec}
 
 pub using @runtime {type Scheduler}
 
@@ -639,6 +748,8 @@ pub using @core {type Schema}
 pub using @storage {type SchemaDialect}
 
 pub using @core {type SchemaError}
+
+pub using @core {type SchemaModule}
 
 pub using @migration {type SchemaSupersetViolation}
 
@@ -716,6 +827,8 @@ pub using @storage {type StorageError}
 
 pub using @migration {type StorageManifest}
 
+pub using @core {type StorageMode}
+
 pub using @migration {type StorageRecordManifest}
 
 pub using @migration {type StorageTableManifest}
@@ -729,6 +842,8 @@ pub using @core {type SummationSpec}
 pub using @runtime {type SystemClock}
 
 pub using @migration {type TakeoverTargetType}
+
+pub using @runtime {type TimerScheduleRequest}
 
 pub using @activity {type Transfer}
 
@@ -758,6 +873,8 @@ pub using @core {type UniqueConstraint}
 
 pub type ValueExtractorFn = (@storage.Record) -> Double
 
+pub using @core {type VectorMetric}
+
 pub using @storage {type ViewDepPath}
 
 pub using @storage {type ViewKind}
@@ -779,6 +896,8 @@ pub using @runtime {trait Clock}
 pub using @runtime {trait ComputationHandle}
 
 pub using @driver {trait DatabaseDriver}
+
+pub using @runtime {trait PiiErasureHook}
 
 pub using @runtime {trait RuntimeHook}
 

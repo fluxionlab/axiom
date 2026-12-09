@@ -260,6 +260,15 @@ fn agg_is_self_target_key(
     @runtime.ComputationTarget::Property(entity~, property~) =>
       key == entity + "." + property ||
       key == "property:" + entity + "." + property
+    @runtime.ComputationTarget::Properties(record~, properties~) => {
+      for property in properties {
+        if key == record + "." + property ||
+          key == "property:" + record + "." + property {
+          return true
+        }
+      }
+      false
+    }
     @runtime.ComputationTarget::Global(name) =>
       key == name || key == "global:" + name || key == "dict:" + name
     @runtime.ComputationTarget::Entity(name) =>

@@ -1007,6 +1007,22 @@ fn find_schema_computation_spec(
         }
       }
     }
+    @runtime.ComputationTarget::Properties(record~, properties~) => {
+      let want_key = @runtime.ComputationTarget::Properties(
+        record~,
+        properties~,
+      ).source_key()
+      for b in schema.resolved_bindings() {
+        match b.target {
+          @core.BindingTarget::Properties(record=br, properties=bp) =>
+            if @runtime.ComputationTarget::Properties(record=br, properties=bp).source_key() ==
+              want_key {
+              return Some(b.spec)
+            }
+          _ => ()
+        }
+      }
+    }
   }
   None
 }
@@ -1369,7 +1385,8 @@ async fn write_migration_scalar_value_in_tx(
           }
         None => ()
       }
-    @runtime.ComputationTarget::Entity(_)
+    @runtime.ComputationTarget::Properties(..)
+    | @runtime.ComputationTarget::Entity(_)
     | @runtime.ComputationTarget::Relation(_) => ()
   }
 }
@@ -1412,6 +1429,32 @@ async fn apply_migration_computation_output_in_tx(
     @runtime.ComputationOutput::Mutations(muts) =>
       for m in muts {
         emitted_out.push(m)
+      }
+    @runtime.ComputationOutput::RecordPatch(patch) =>
+      match (target, host_id) {
+        (
+          @runtime.ComputationTarget::Properties(record~, ..)
+          | @runtime.ComputationTarget::Property(entity=record, ..),
+          Some(rid),
+        ) if patch.length() > 0 =>
+          if storage.table_map.is_relation_or_relation_view(record) {
+            let _ = storage.update_relation_by_id_in_tx(
+              tx, record, rid, patch, emitted_out,
+            ) catch {
+              err => raise MigrationError::Storage(err)
+            }
+          } else {
+            let _ = storage.update_in_tx(
+              tx,
+              record,
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+              patch,
+              emitted_out,
+            ) catch {
+              err => raise MigrationError::Storage(err)
+            }
+          }
+        _ => ()
       }
     @runtime.ComputationOutput::Value(new_val) =>
       write_migration_scalar_value_in_tx(
@@ -1979,7 +2022,8 @@ async fn run_migration_recomputations_in_tx(
             None => ()
           }
         }
-        @runtime.ComputationTarget::Entity(_)
+        @runtime.ComputationTarget::Properties(..)
+        | @runtime.ComputationTarget::Entity(_)
         | @runtime.ComputationTarget::Relation(_) => {
           let hctx = MigrationHandlerContext::new(
             controller,
@@ -2114,7 +2158,8 @@ async fn run_migration_recomputations_in_tx(
             None => ()
           }
         }
-        @runtime.ComputationTarget::Entity(_)
+        @runtime.ComputationTarget::Properties(..)
+        | @runtime.ComputationTarget::Entity(_)
         | @runtime.ComputationTarget::Relation(_) => {
           let pstate = if is_state_machine {
             read_persisted_sm_state_in_tx(
@@ -2238,7 +2283,8 @@ async fn run_migration_recomputations_in_tx(
           item_events,
         )
       }
-      @runtime.ComputationTarget::Property(entity~, ..) => {
+      @runtime.ComputationTarget::Property(entity~, ..)
+      | @runtime.ComputationTarget::Properties(record=entity, ..) => {
         let rows = if controller.storage.table_map.is_relation_or_relation_view(
             entity,
           ) {

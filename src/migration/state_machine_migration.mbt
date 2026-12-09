@@ -17,6 +17,7 @@ fn default_handle_id_for_target(target : @runtime.ComputationTarget) -> String {
     @runtime.ComputationTarget::Relation(name) => "relation:" + name
     @runtime.ComputationTarget::Property(entity~, property~) =>
       entity + "." + property
+    @runtime.ComputationTarget::Properties(..) => target.source_key()
   }
 }
 
@@ -231,7 +232,8 @@ async fn apply_state_graph_mapping_in_tx(
         _ => ()
       }
     }
-    @runtime.ComputationTarget::Entity(_)
+    @runtime.ComputationTarget::Properties(..)
+    | @runtime.ComputationTarget::Entity(_)
     | @runtime.ComputationTarget::Relation(_) => {
       let persisted = read_persisted_sm_state_in_tx(
         storage,
@@ -359,7 +361,8 @@ async fn assert_persisted_states_legal_in_tx(
             }
           }
       }
-    @runtime.ComputationTarget::Entity(_)
+    @runtime.ComputationTarget::Properties(..)
+    | @runtime.ComputationTarget::Entity(_)
     | @runtime.ComputationTarget::Relation(_) =>
       match read_persisted_sm_state_in_tx(storage, tx, handle_id, None) {
         Some(s) => check_state("__global__", s)

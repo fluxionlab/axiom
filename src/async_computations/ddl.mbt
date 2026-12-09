@@ -12,6 +12,8 @@ pub fn resolve_task_table_name(
   match target {
     @runtime.ComputationTarget::Property(entity~, property~) =>
       "_AsyncTask_" + entity + "_" + property
+    @runtime.ComputationTarget::Properties(record~, properties~) =>
+      "_AsyncTask_" + record + "_" + properties.join("_")
     @runtime.ComputationTarget::Global(name) => "_AsyncTask_" + name
     @runtime.ComputationTarget::Entity(name) => "_AsyncTask_entity_" + name
     @runtime.ComputationTarget::Relation(name) => "_AsyncTask_relation_" + name
@@ -107,7 +109,8 @@ pub fn bounded_async_index_name(
 ///|
 fn scope_context_column_name(target : @runtime.ComputationTarget) -> String {
   match target {
-    @runtime.ComputationTarget::Property(..) => "host_record_id"
+    @runtime.ComputationTarget::Property(..)
+    | @runtime.ComputationTarget::Properties(..) => "host_record_id"
     @runtime.ComputationTarget::Global(_) => "global_key"
     @runtime.ComputationTarget::Entity(_) => "entity_name"
     @runtime.ComputationTarget::Relation(_) => "relation_name"
@@ -121,7 +124,8 @@ fn scope_context_column_ddl(
 ) -> String {
   let col = d.quote_identifier(scope_context_column_name(target))
   match target {
-    @runtime.ComputationTarget::Property(..) => col + " TEXT"
+    @runtime.ComputationTarget::Property(..)
+    | @runtime.ComputationTarget::Properties(..) => col + " TEXT"
     @runtime.ComputationTarget::Global(_)
     | @runtime.ComputationTarget::Entity(_)
     | @runtime.ComputationTarget::Relation(_) => col + " TEXT NOT NULL"
@@ -211,7 +215,8 @@ async fn setup_async_task_table(
   }
 
   match target {
-    @runtime.ComputationTarget::Property(..) => {
+    @runtime.ComputationTarget::Property(..)
+    | @runtime.ComputationTarget::Properties(..) => {
       let host_idx = bounded_async_index_name(
         schema_dialect,
         "idx_ath",
@@ -286,6 +291,8 @@ fn resolve_freshness_key(
   let target_global_key = match target {
     @runtime.ComputationTarget::Property(entity~, property~) =>
       entity + "." + property
+    @runtime.ComputationTarget::Properties(record~, properties~) =>
+      record + ".[" + properties.join(",") + "]"
     @runtime.ComputationTarget::Global(name) => name
     @runtime.ComputationTarget::Entity(name) => name
     @runtime.ComputationTarget::Relation(name) => name
@@ -296,7 +303,9 @@ fn resolve_freshness_key(
     @core.AsyncFreshnessStrategy::CustomKey(_)
     | @core.AsyncFreshnessStrategy::ByRecordAndComputation =>
       match target {
-        @runtime.ComputationTarget::Property(..) => host_id.unwrap_or("default")
+        @runtime.ComputationTarget::Property(..)
+        | @runtime.ComputationTarget::Properties(..) =>
+          host_id.unwrap_or("default")
         @runtime.ComputationTarget::Global(name) => name
         @runtime.ComputationTarget::Entity(name) => name
         @runtime.ComputationTarget::Relation(name) => name
@@ -390,7 +399,8 @@ fn decode_async_task_row(
   let mut entity_name : String? = None
   let mut relation_name : String? = None
   match target {
-    @runtime.ComputationTarget::Property(..) =>
+    @runtime.ComputationTarget::Property(..)
+    | @runtime.ComputationTarget::Properties(..) =>
       match row.get("host_record_id") {
         Some(@driver.SqlValue::Text(s)) => host_record_id = Some(s)
         _ => ()

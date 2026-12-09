@@ -27,16 +27,31 @@ pub(all) enum ComputationTarget {
   Global(String)
   Entity(String)
   Property(entity~ : String, property~ : String)
+  Properties(record~ : String, properties~ : Array[String])
   Relation(String)
 }
 
 ///|
 /// Canonical dependency key produced by this computation target.
+/// For `Properties`, the column list is sorted and deduplicated so equivalent
+/// column sets always map to the same canonical key.
 pub fn ComputationTarget::source_key(self : ComputationTarget) -> String {
   match self {
     Global(name) => "global:" + name
     Entity(name) => "entity:" + name
     Property(entity~, property~) => "property:" + entity + "." + property
+    Properties(record~, properties~) => {
+      let uniq : Array[String] = []
+      let seen : Map[String, Bool] = Map([])
+      for p in properties {
+        if !seen.contains(p) {
+          seen.set(p, true)
+          uniq.push(p)
+        }
+      }
+      uniq.sort_by(fn(a, b) { a.lexical_compare(b) })
+      "properties:" + record + ".[" + uniq.join(",") + "]"
+    }
     Relation(name) => "relation:" + name
   }
 }
@@ -44,6 +59,8 @@ pub fn ComputationTarget::source_key(self : ComputationTarget) -> String {
 ///|
 /// Result emitted by a computation invocation.
 /// - `Value(v)`: scalar/column result persisted by the scheduler to a `Global` or `Property` target.
+/// - `RecordPatch(patch)`: multi-column atomic patch persisted by the scheduler to a `Properties`
+///   (or single `Property`) target in a single `UPDATE` emitting one consolidated mutation event.
 /// - `Mutations(events)`: transactional `RecordMutationEvent`s produced by an `Entity` or `Relation`
 ///   computation handle so the scheduler propagates them downstream and initializes derived properties
 ///   on newly created records.
@@ -53,6 +70,7 @@ pub fn ComputationTarget::source_key(self : ComputationTarget) -> String {
 #derive(Eq, Debug)
 pub(all) enum ComputationOutput {
   Value(@driver.SqlValue)
+  RecordPatch(Map[String, @driver.SqlValue])
   Mutations(Array[@storage.RecordMutationEvent])
   Skip
   AsyncScheduled(Json)
@@ -195,14 +213,16 @@ pub async fn ComputationContext::find_relation_by_id(
 }
 
 ///|
-/// Pluggable computation handle protocol implemented by `src/computations` (`Q-04`)
-/// and cross-transaction asynchronous computation adapters (`Q-06`).
+/// Pluggable computation handle protocol implemented by `src/computations`
+/// and cross-transaction asynchronous computation adapters.
 pub(open) trait ComputationHandle {
   fn id(Self) -> String
   fn target(Self) -> ComputationTarget
   fn kind(Self) -> ComputationKind
   fn data_dep_sources(Self) -> Array[String]
   fn event_dep_sources(Self) -> Array[String]
+  fn event_interaction_names(Self) -> Array[String] = _
+  fn watched_fields_for_source(Self, String) -> Array[String] = _
   fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
   async fn resolve_target_ids(
     Self,
@@ -227,8 +247,29 @@ pub(open) trait ComputationHandle {
 }
 
 ///|
+impl ComputationHandle with fn event_interaction_names(_self) {
+  []
+}
+
+///|
+impl ComputationHandle with fn watched_fields_for_source(_self, _source_record) {
+  []
+}
+
+///|
 /// Factory closure constructing a `&ComputationHandle` from a declarative `@core.ComputationSpec`.
 pub type ComputationBuilder = (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
+
+///|
+/// Binding-aware factory closure constructing a `&ComputationHandle` from a full
+/// normalized `@core.ComputationBinding` (exposing `join_key`, `version`, `module_name`, etc.).
+/// Registered via `ComputationRegistry::register_binding_factory` and prioritized over
+/// legacy `ComputationBuilder` factories (`D-02`, `D-08`).
+pub type ComputationBindingBuilder = (
+  String,
+  ComputationTarget,
+  @core.ComputationBinding,
+) -> &ComputationHandle raise RuntimeError
 
 ///|
 /// Canonical operator kind key for a declarative `@core.ComputationSpec`.
@@ -257,26 +298,48 @@ pub fn computation_spec_kind_key(spec : @core.ComputationSpec) -> String {
 
 ///|
 /// Pluggable per-controller registry mapping declarative `@core.ComputationSpec`
-/// operators to concrete `&ComputationHandle` factories plus directly registered handles.
+/// and `@core.ComputationBinding` operators to concrete `&ComputationHandle` factories
+/// plus directly registered handles.
 pub struct ComputationRegistry {
   priv factories : Map[String, ComputationBuilder]
   priv custom_factories : Map[String, ComputationBuilder]
+  priv binding_factories : Map[String, ComputationBindingBuilder]
+  priv custom_binding_factories : Map[String, ComputationBindingBuilder]
   priv handles : Array[&ComputationHandle]
 }
 
 ///|
 pub fn ComputationRegistry::new() -> ComputationRegistry {
-  { factories: Map([]), custom_factories: Map([]), handles: [], }
+  {
+    factories: Map([]),
+    custom_factories: Map([]),
+    binding_factories: Map([]),
+    custom_binding_factories: Map([]),
+    handles: [],
+  }
 }
 
 ///|
-/// Registers a factory builder for an operator kind (e.g. `"Count"`, `"StateMachine"`).
+/// Registers a factory builder for an operator kind (e.g. `"Count"`, `"StateMachine"`,
+/// `"Min"`, `"Max"`, `"LatestBy"`, `"Lookup"`, `"KeyedProjection"`, `"RecordStateMachine"`).
 pub fn ComputationRegistry::register_factory(
   self : ComputationRegistry,
   kind_key : String,
   factory : ComputationBuilder,
 ) -> Unit {
   self.factories.set(kind_key, factory)
+}
+
+///|
+/// Registers a binding-aware factory builder for an operator kind. Takes precedence
+/// over `register_factory` when resolving `schema.resolved_bindings()`, giving operators
+/// direct access to `binding.join_key`, `binding.version`, and binding metadata (`D-02`, `D-08`).
+pub fn ComputationRegistry::register_binding_factory(
+  self : ComputationRegistry,
+  kind_key : String,
+  factory : ComputationBindingBuilder,
+) -> Unit {
+  self.binding_factories.set(kind_key, factory)
 }
 
 ///|
@@ -290,6 +353,17 @@ pub fn ComputationRegistry::register_custom_factory(
 }
 
 ///|
+/// Registers a binding-aware factory builder for a named `@core.ComputationSpec::Custom` operator.
+/// Takes precedence over `register_custom_factory`.
+pub fn ComputationRegistry::register_custom_binding_factory(
+  self : ComputationRegistry,
+  custom_name : String,
+  factory : ComputationBindingBuilder,
+) -> Unit {
+  self.custom_binding_factories.set(custom_name, factory)
+}
+
+///|
 /// Directly registers a pre-constructed computation handle instance.
 pub fn ComputationRegistry::register_handle(
   self : ComputationRegistry,
@@ -299,21 +373,26 @@ pub fn ComputationRegistry::register_handle(
 }
 
 ///|
-/// Returns true if a factory is registered for the given `ComputationSpec`.
+/// Returns true if a factory (binding-aware or legacy) is registered for the given `ComputationSpec`.
 pub fn ComputationRegistry::has_factory(
   self : ComputationRegistry,
   spec : @core.ComputationSpec,
 ) -> Bool {
   match spec {
     @core.ComputationSpec::Custom(cc) =>
+      self.custom_binding_factories.contains(cc.name) ||
       self.custom_factories.contains(cc.name) ||
+      self.binding_factories.contains("Custom") ||
       self.factories.contains("Custom")
-    _ => self.factories.contains(computation_spec_kind_key(spec))
+    _ => {
+      let key = computation_spec_kind_key(spec)
+      self.binding_factories.contains(key) || self.factories.contains(key)
+    }
   }
 }
 
 ///|
-/// Builds a `&ComputationHandle` for `spec` via the registered factory,
+/// Builds a `&ComputationHandle` for `spec` via the registered legacy factory,
 /// or raises `RuntimeError::Unsupported` if no factory is registered.
 pub fn ComputationRegistry::build_handle(
   self : ComputationRegistry,
@@ -356,6 +435,62 @@ pub fn ComputationRegistry::build_handle(
 }
 
 ///|
+/// Builds a `&ComputationHandle` for a normalized `@core.ComputationBinding`,
+/// preferring binding-aware factories (`register_binding_factory` / `register_custom_binding_factory`)
+/// over legacy `register_factory` / `register_custom_factory`.
+pub fn ComputationRegistry::build_handle_from_binding(
+  self : ComputationRegistry,
+  id : String,
+  target : ComputationTarget,
+  binding : @core.ComputationBinding,
+) -> &ComputationHandle raise RuntimeError {
+  match binding.spec {
+    @core.ComputationSpec::Custom(cc) =>
+      match self.custom_binding_factories.get(cc.name) {
+        Some(factory) => factory(id, target, binding)
+        None =>
+          match self.custom_factories.get(cc.name) {
+            Some(factory) => factory(id, target, binding.spec)
+            None =>
+              match self.binding_factories.get("Custom") {
+                Some(factory) => factory(id, target, binding)
+                None =>
+                  match self.factories.get("Custom") {
+                    Some(factory) => factory(id, target, binding.spec)
+                    None =>
+                      raise RuntimeError::Unsupported(
+                        "no custom computation factory registered for '" +
+                        cc.name +
+                        "' (id=" +
+                        id +
+                        ")",
+                      )
+                  }
+              }
+          }
+      }
+    _ => {
+      let kind_key = computation_spec_kind_key(binding.spec)
+      match self.binding_factories.get(kind_key) {
+        Some(factory) => factory(id, target, binding)
+        None =>
+          match self.factories.get(kind_key) {
+            Some(factory) => factory(id, target, binding.spec)
+            None =>
+              raise RuntimeError::Unsupported(
+                "no computation factory registered for operator '" +
+                kind_key +
+                "' (id=" +
+                id +
+                ")",
+              )
+          }
+      }
+    }
+  }
+}
+
+///|
 /// Returns a copy of directly registered handles.
 pub fn ComputationRegistry::registered_handles(
   self : ComputationRegistry,
@@ -366,8 +501,10 @@ pub fn ComputationRegistry::registered_handles(
 ///|
 /// Resolves all handles for `schema`: combines directly registered handles with
 /// schema-declared computations built via registered factories (direct handles take
-/// precedence when targeting the same `ComputationTarget`). When `strict=true`,
-/// any schema-declared computation lacking both a direct handle and a factory raises
+/// precedence when targeting the same canonical `ComputationTarget::source_key()`).
+/// Traverses `schema.resolved_bindings()` first (supporting `Properties` and preferring
+/// `register_binding_factory` over `register_factory`). When `strict=true`, any
+/// schema-declared computation lacking both a direct handle and a factory raises
 /// `RuntimeError::Unsupported`.
 pub fn ComputationRegistry::resolve_schema_handles(
   self : ComputationRegistry,
@@ -381,22 +518,40 @@ pub fn ComputationRegistry::resolve_schema_handles(
     covered_targets.set(h.target().source_key(), true)
   }
 
-  let try_add = fn(
+  let try_add_binding = fn(
     id : String,
     target : ComputationTarget,
+    binding : @core.ComputationBinding,
+  ) -> Unit raise RuntimeError {
+    let tkey = target.source_key()
+    if covered_targets.contains(tkey) {
+      return
+    }
+    if self.has_factory(binding.spec) {
+      let handle = self.build_handle_from_binding(id, target, binding)
+      out.push(handle)
+      covered_targets.set(tkey, true)
+    } else if strict {
+      let _ = self.build_handle_from_binding(id, target, binding)
+    }
+  }
+
+  let try_add_spec = fn(
+    id : String,
+    target : ComputationTarget,
+    btarget : @core.BindingTarget,
     spec : @core.ComputationSpec,
   ) -> Unit raise RuntimeError {
     let tkey = target.source_key()
     if covered_targets.contains(tkey) {
       return
     }
-    if self.has_factory(spec) {
-      let handle = self.build_handle(id, target, spec)
-      out.push(handle)
-      covered_targets.set(tkey, true)
-    } else if strict {
-      let _ = self.build_handle(id, target, spec)
-    }
+    let synthetic = @core.ComputationBinding::new(
+      target=btarget,
+      spec~,
+      id=Some(id),
+    )
+    try_add_binding(id, target, synthetic)
   }
 
   for binding in schema.resolved_bindings() {
@@ -407,7 +562,7 @@ pub fn ComputationRegistry::resolve_schema_handles(
         } else {
           binding.id
         }
-        try_add(cid, ComputationTarget::Global(name), binding.spec)
+        try_add_binding(cid, ComputationTarget::Global(name), binding)
       }
       @core.BindingTarget::Entity(name) => {
         let cid = if binding.id == binding.target.canonical_key() {
@@ -415,7 +570,7 @@ pub fn ComputationRegistry::resolve_schema_handles(
         } else {
           binding.id
         }
-        try_add(cid, ComputationTarget::Entity(name), binding.spec)
+        try_add_binding(cid, ComputationTarget::Entity(name), binding)
       }
       @core.BindingTarget::Relation(name) => {
         let cid = if binding.id == binding.target.canonical_key() {
@@ -423,7 +578,7 @@ pub fn ComputationRegistry::resolve_schema_handles(
         } else {
           binding.id
         }
-        try_add(cid, ComputationTarget::Relation(name), binding.spec)
+        try_add_binding(cid, ComputationTarget::Relation(name), binding)
       }
       @core.BindingTarget::Property(record~, property~) => {
         let cid = if binding.id == binding.target.canonical_key() {
@@ -431,27 +586,38 @@ pub fn ComputationRegistry::resolve_schema_handles(
         } else {
           binding.id
         }
-        try_add(
+        try_add_binding(
           cid,
           ComputationTarget::Property(entity=record, property~),
-          binding.spec,
+          binding,
         )
       }
-      @core.BindingTarget::Properties(..) => ()
+      @core.BindingTarget::Properties(record~, properties~) =>
+        try_add_binding(
+          binding.id,
+          ComputationTarget::Properties(record~, properties=properties.copy()),
+          binding,
+        )
     }
   }
   for e in schema.entities {
     match e.computation {
       Some(spec) =>
-        try_add("entity:" + e.name, ComputationTarget::Entity(e.name), spec)
+        try_add_spec(
+          "entity:" + e.name,
+          ComputationTarget::Entity(e.name),
+          @core.BindingTarget::Entity(e.name),
+          spec,
+        )
       None => ()
     }
     for p in e.declared_properties() {
       match p.computation {
         Some(spec) =>
-          try_add(
+          try_add_spec(
             e.name + "." + p.name,
             ComputationTarget::Property(entity=e.name, property=p.name),
+            @core.BindingTarget::Property(record=e.name, property=p.name),
             spec,
           )
         None => ()
@@ -461,15 +627,21 @@ pub fn ComputationRegistry::resolve_schema_handles(
   for r in schema.relations {
     match r.computation {
       Some(spec) =>
-        try_add("relation:" + r.name, ComputationTarget::Relation(r.name), spec)
+        try_add_spec(
+          "relation:" + r.name,
+          ComputationTarget::Relation(r.name),
+          @core.BindingTarget::Relation(r.name),
+          spec,
+        )
       None => ()
     }
     for p in r.declared_properties() {
       match p.computation {
         Some(spec) =>
-          try_add(
+          try_add_spec(
             r.name + "." + p.name,
             ComputationTarget::Property(entity=r.name, property=p.name),
+            @core.BindingTarget::Property(record=r.name, property=p.name),
             spec,
           )
         None => ()
@@ -479,7 +651,12 @@ pub fn ComputationRegistry::resolve_schema_handles(
   for d in schema.dictionaries {
     match d.computation {
       Some(spec) =>
-        try_add("global:" + d.name, ComputationTarget::Global(d.name), spec)
+        try_add_spec(
+          "global:" + d.name,
+          ComputationTarget::Global(d.name),
+          @core.BindingTarget::Global(d.name),
+          spec,
+        )
       None => ()
     }
   }
@@ -587,8 +764,57 @@ pub fn DerivedFieldGuard::from_schema(
     let (entity_name, prop_name) = pair
     add_derived_field(entity_name, prop_name)
   }
-  // Propagate any derived fields declared on MergedEntity / MergedRelation onto their concrete inputs.
+  // Propagate derived fields from `schema.resolved_bindings()` (including `Properties`)
+  // and from MergedEntity / MergedRelation onto their concrete inputs, while ensuring
+  // `Properties` bindings never mark the host entity/relation as a whole derived record (`D-08`).
   let table_map = @storage.EntityToTableMap::from_schema(schema)
+  let add_derived_field_with_merged = fn(
+    record_name : String,
+    prop_name : String,
+  ) -> Unit {
+    add_derived_field(record_name, prop_name)
+    for m in table_map.merged_entity_member_names(record_name) {
+      add_derived_field(m, prop_name)
+    }
+    for m in table_map.merged_relation_member_names(record_name) {
+      add_derived_field(m, prop_name)
+    }
+  }
+  for binding in schema.resolved_bindings() {
+    match binding.target {
+      @core.BindingTarget::Property(record~, property~) => {
+        add_derived_field_with_merged(record, property)
+        match binding.spec {
+          @core.ComputationSpec::Lookup(lk) =>
+            for p in lk.owned_properties() {
+              add_derived_field_with_merged(record, p)
+            }
+          @core.ComputationSpec::RecordStateMachine(rsm) =>
+            for p in rsm.all_owned_properties() {
+              add_derived_field_with_merged(record, p)
+            }
+          _ => ()
+        }
+      }
+      @core.BindingTarget::Properties(record~, properties~) => {
+        for p in properties {
+          add_derived_field_with_merged(record, p)
+        }
+        match binding.spec {
+          @core.ComputationSpec::Lookup(lk) =>
+            for p in lk.owned_properties() {
+              add_derived_field_with_merged(record, p)
+            }
+          @core.ComputationSpec::RecordStateMachine(rsm) =>
+            for p in rsm.all_owned_properties() {
+              add_derived_field_with_merged(record, p)
+            }
+          _ => ()
+        }
+      }
+      _ => ()
+    }
+  }
   for e in schema.entities {
     match e.merged {
       Some(_) => {

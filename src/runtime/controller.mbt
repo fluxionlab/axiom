@@ -519,12 +519,35 @@ pub fn Controller::register_computation_factory(
 }
 
 ///|
+/// Registers a binding-aware computation factory builder on this controller's registry
+/// (takes precedence over `register_computation_factory`, exposing `join_key` & `version`).
+pub fn Controller::register_computation_binding_factory(
+  self : Controller,
+  kind_key : String,
+  factory : ComputationBindingBuilder,
+) -> Unit {
+  self.registry.register_binding_factory(kind_key, factory)
+  self.scheduler_dirty = true
+}
+
+///|
 pub fn Controller::register_custom_computation_factory(
   self : Controller,
   custom_name : String,
   factory : ComputationBuilder,
 ) -> Unit {
   self.registry.register_custom_factory(custom_name, factory)
+  self.scheduler_dirty = true
+}
+
+///|
+/// Registers a binding-aware factory builder for a named `Custom` computation operator.
+pub fn Controller::register_custom_computation_binding_factory(
+  self : Controller,
+  custom_name : String,
+  factory : ComputationBindingBuilder,
+) -> Unit {
+  self.registry.register_custom_binding_factory(custom_name, factory)
   self.scheduler_dirty = true
 }
 
@@ -792,6 +815,28 @@ pub fn Controller::build_source_map(
 ) -> ComputationSourceMap raise RuntimeError {
   let sched = self.ensure_scheduler(strict~)
   sched.source_map
+}
+
+///|
+/// Returns the total `(event, handle)` candidate wakeups routed during the most recent
+/// scheduler propagation run on this controller (returns `0` before any propagation).
+pub fn Controller::last_routed_candidate_count(self : Controller) -> Int32 {
+  match self.scheduler {
+    Some(sched) => sched.last_routed_candidate_count()
+    None => 0
+  }
+}
+
+///|
+/// Returns the deduplicated computation IDs woken during the most recent scheduler
+/// propagation run on this controller.
+pub fn Controller::last_routed_computation_ids(
+  self : Controller,
+) -> Array[String] {
+  match self.scheduler {
+    Some(sched) => sched.last_routed_computation_ids()
+    None => []
+  }
 }
 
 ///|

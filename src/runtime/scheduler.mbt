@@ -23,7 +23,12 @@ pub(all) struct ComputationNode {
 }
 
 ///|
-/// Acyclic Arena-indexed computation dependency graph with Kahn topological ordering.
+/// Acyclic Arena-indexed computation dependency graph with Kahn topological ordering
+/// and four-dimensional `O(1)` event routing indices:
+/// - Interaction channel: `(_InteractionEvent_, Create, interaction_name)` via
+///   `interaction_event_subscribers` + `wildcard_interaction_subscribers`
+/// - Record mutation channel: `(record_name, mutation_kind, changed_fields)` via
+///   field-narrowed and wildcard/lifecycle subscriber maps.
 /// Represents all edges via integer indices to remain strictly cycle-free under Perceus RC.
 #derive(Eq, Debug)
 pub(all) struct ComputationSourceMap {
@@ -35,6 +40,28 @@ pub(all) struct ComputationSourceMap {
   topo_rank : Array[Int32]
   data_source_subscribers : Map[String, Array[Int32]]
   event_source_subscribers : Map[String, Array[Int32]]
+  interaction_event_subscribers : Map[String, Array[Int32]]
+  wildcard_interaction_subscribers : Array[Int32]
+  data_interaction_event_subscribers : Map[String, Array[Int32]]
+  wildcard_data_interaction_subscribers : Array[Int32]
+  record_field_data_subscribers : Map[String, Array[Int32]]
+  record_wildcard_data_subscribers : Map[String, Array[Int32]]
+  record_lifecycle_data_subscribers : Map[String, Array[Int32]]
+  record_field_event_subscribers : Map[String, Array[Int32]]
+  record_wildcard_event_subscribers : Map[String, Array[Int32]]
+  record_lifecycle_event_subscribers : Map[String, Array[Int32]]
+}
+
+///|
+fn target_is_property_on_record(
+  target : ComputationTarget,
+  record_name : String,
+) -> Bool {
+  match target {
+    ComputationTarget::Property(entity=ce, ..) => ce == record_name
+    ComputationTarget::Properties(record=ce, ..) => ce == record_name
+    _ => false
+  }
 }
 
 ///|
@@ -62,18 +89,30 @@ fn dep_matches_producer(
       }
       if p == @core.hard_deletion_property_name &&
         (dep.has_prefix(e + ".") || dep.has_prefix("property:" + e + ".")) {
-        return match consumer.target {
-          ComputationTarget::Property(entity=ce, ..) => ce != e
-          _ => true
-        }
+        return !target_is_property_on_record(consumer.target, e)
       }
       if dep == e || dep == "entity:" + e || dep == "relation:" + e {
-        // Avoid false cycles between sibling properties mounted on the same entity/relation
+        // Avoid false cycles between sibling Property/Properties mounted on the same entity/relation
         // unless one explicitly depends on the other's dotted property key.
-        match consumer.target {
-          ComputationTarget::Property(entity=ce, ..) => ce != e
-          _ => true
+        !target_is_property_on_record(consumer.target, e)
+      } else {
+        false
+      }
+    }
+    ComputationTarget::Properties(record=e, properties=ps) => {
+      for p in ps {
+        if dep == e + "." + p || dep == "property:" + e + "." + p {
+          return true
         }
+      }
+      if ps.contains(@core.hard_deletion_property_name) &&
+        (dep.has_prefix(e + ".") || dep.has_prefix("property:" + e + ".")) {
+        return !target_is_property_on_record(consumer.target, e)
+      }
+      if dep == e || dep == "entity:" + e || dep == "relation:" + e {
+        // Exact column-set isolation: sibling Property/Properties on the same record
+        // never create false cycles unless one explicitly references a column owned by `ps`.
+        !target_is_property_on_record(consumer.target, e)
       } else {
         false
       }
@@ -140,6 +179,16 @@ fn view_dep_matches_producer(
             None => ()
           }
         }
+      ComputationTarget::Properties(record=pe, properties=ps) =>
+        if pe == rec_name || ent_members.contains(pe) {
+          if !is_same_node && ps.contains(@core.hard_deletion_property_name) {
+            return true
+          }
+          match prop_opt {
+            Some(cp) => if ps.contains(cp) { return true }
+            None => ()
+          }
+        }
       _ => ()
     }
   }
@@ -157,6 +206,16 @@ fn view_dep_matches_producer(
           }
           match prop_opt {
             Some(cp) => if pp == cp { return true }
+            None => ()
+          }
+        }
+      ComputationTarget::Properties(record=pr, properties=ps) =>
+        if pr == rec_name || rel_members.contains(pr) {
+          if !is_same_node && ps.contains(@core.hard_deletion_property_name) {
+            return true
+          }
+          match prop_opt {
+            Some(cp) => if ps.contains(cp) { return true }
             None => ()
           }
         }
@@ -207,6 +266,38 @@ fn view_dep_matches_producer(
                 pe_base == view.resolved_base_name
               ) &&
               pp == cp
+            None => false
+          }
+        }
+        ComputationTarget::Properties(record=pe, properties=ps) => {
+          let pe_base = if table_map.is_relation_or_relation_view(pe) {
+            table_map.resolve_base_relation_name(pe)
+          } else {
+            table_map.resolve_base_entity_name(pe)
+          }
+          if !is_same_node && ps.contains(@core.hard_deletion_property_name) {
+            if dep_entities.contains(pe) ||
+              dep_entities.contains(pe_base) ||
+              dep_relations.contains(pe) ||
+              dep_relations.contains(pe_base) ||
+              pe == view.resolved_base_name ||
+              pe_base == view.resolved_base_name {
+              return true
+            }
+          }
+          for pp in ps {
+            if dep_properties.contains((pe, pp)) ||
+              dep_properties.contains((pe_base, pp)) {
+              return true
+            }
+          }
+          match prop_opt {
+            Some(cp) =>
+              (
+                pe == view.resolved_base_name ||
+                pe_base == view.resolved_base_name
+              ) &&
+              ps.contains(cp)
             None => false
           }
         }
@@ -274,7 +365,8 @@ fn hard_deletion_cascade_matches_dep(
   // Never create an edge back to a property mounted on the deleted host or its
   // reliance-cascaded targets (avoids false cycles when `_isDeleted_` reads child properties).
   match consumer.target {
-    ComputationTarget::Property(entity=ce, ..) =>
+    ComputationTarget::Property(entity=ce, ..)
+    | ComputationTarget::Properties(record=ce, ..) =>
       if ce == producer_entity ||
         casc_entities.contains(ce) ||
         casc_relations.contains(ce) {
@@ -323,12 +415,18 @@ fn consumer_depends_on_producer(
   table_map : @storage.EntityToTableMap?,
 ) -> Bool {
   // Structural ownership edge: an Entity/Relation computation producing rows
-  // must always execute before any Property computation mounted on that Entity/Relation
+  // must always execute before any Property/Properties computation mounted on that Entity/Relation
   // so dynamically created rows undergo Phase A derived-property initialization.
   match (producer.target, consumer.target) {
     (ComputationTarget::Entity(pe), ComputationTarget::Property(entity=ce, ..)) if pe ==
       ce => return true
+    (ComputationTarget::Entity(pe), ComputationTarget::Properties(record=ce, ..)
+    ) if pe == ce => return true
     (ComputationTarget::Relation(pr), ComputationTarget::Property(entity=ce, ..)
+    ) if pr == ce => return true
+    (
+      ComputationTarget::Relation(pr),
+      ComputationTarget::Properties(record=ce, ..),
     ) if pr == ce => return true
     _ => ()
   }
@@ -337,6 +435,9 @@ fn consumer_depends_on_producer(
     match producer.target {
       ComputationTarget::Property(entity=pe, property=pp) if pp ==
         @core.hard_deletion_property_name => Some(pe)
+      ComputationTarget::Properties(record=pe, properties=ps) if ps.contains(
+          @core.hard_deletion_property_name,
+        ) => Some(pe)
       _ => None
     }
   } else {
@@ -346,7 +447,8 @@ fn consumer_depends_on_producer(
     match table_map {
       Some(tm) =>
         match consumer.target {
-          ComputationTarget::Property(entity=ce, ..) =>
+          ComputationTarget::Property(entity=ce, ..)
+          | ComputationTarget::Properties(record=ce, ..) =>
             if view_dep_matches_producer(ce, producer, consumer, tm) {
               return true
             }
@@ -471,6 +573,77 @@ fn add_subscriber(
 }
 
 ///|
+fn index_record_subscriptions(
+  deps : Array[String],
+  handle : &ComputationHandle,
+  node_idx : Int32,
+  field_subs : Map[String, Array[Int32]],
+  wildcard_subs : Map[String, Array[Int32]],
+  lifecycle_subs : Map[String, Array[Int32]],
+) -> Unit {
+  let rec_order : Array[String] = []
+  let has_whole : Map[String, Bool] = Map([])
+  let props_by_rec : Map[String, Array[String]] = Map([])
+  for src in deps {
+    let (rec, prop_opt) = extract_dep_record_and_prop(src)
+    if rec.length() == 0 {
+      continue
+    }
+    if !has_whole.contains(rec) {
+      has_whole.set(rec, false)
+      props_by_rec.set(rec, [])
+      rec_order.push(rec)
+    }
+    match prop_opt {
+      None => has_whole.set(rec, true)
+      Some(p) =>
+        match props_by_rec.get(rec) {
+          Some(ps) => if !ps.contains(p) { ps.push(p) }
+          None => props_by_rec.set(rec, [p])
+        }
+    }
+  }
+  for rec in rec_order {
+    let whole = match has_whole.get(rec) {
+      Some(v) => v
+      None => false
+    }
+    let watched = handle.watched_fields_for_source(rec)
+    if whole {
+      add_subscriber(lifecycle_subs, rec, node_idx)
+    }
+    if watched.length() > 0 {
+      for f in watched {
+        if f.length() > 0 {
+          add_subscriber(field_subs, rec + "." + f, node_idx)
+        }
+      }
+    } else if whole {
+      add_subscriber(wildcard_subs, rec, node_idx)
+    } else {
+      match props_by_rec.get(rec) {
+        Some(ps) =>
+          for p in ps {
+            add_subscriber(field_subs, rec + "." + p, node_idx)
+          }
+        None => ()
+      }
+    }
+  }
+}
+
+///|
+fn deps_touch_record(deps : Array[String], target_record : String) -> Bool {
+  for src in deps {
+    let (rec, _) = extract_dep_record_and_prop(src)
+    if rec == target_record {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn build_source_map_impl(
   handles : Array[&ComputationHandle],
   table_map : @storage.EntityToTableMap?,
@@ -483,6 +656,16 @@ fn build_source_map_impl(
   let in_degree : Array[Int32] = Array::make(n, 0)
   let data_source_subscribers : Map[String, Array[Int32]] = Map([])
   let event_source_subscribers : Map[String, Array[Int32]] = Map([])
+  let interaction_event_subscribers : Map[String, Array[Int32]] = Map([])
+  let wildcard_interaction_subscribers : Array[Int32] = []
+  let data_interaction_event_subscribers : Map[String, Array[Int32]] = Map([])
+  let wildcard_data_interaction_subscribers : Array[Int32] = []
+  let record_field_data_subscribers : Map[String, Array[Int32]] = Map([])
+  let record_wildcard_data_subscribers : Map[String, Array[Int32]] = Map([])
+  let record_lifecycle_data_subscribers : Map[String, Array[Int32]] = Map([])
+  let record_field_event_subscribers : Map[String, Array[Int32]] = Map([])
+  let record_wildcard_event_subscribers : Map[String, Array[Int32]] = Map([])
+  let record_lifecycle_event_subscribers : Map[String, Array[Int32]] = Map([])
 
   for i = 0; i < n; i = i + 1 {
     let h = handles[i]
@@ -493,11 +676,13 @@ fn build_source_map_impl(
     node_index.set(cid, i)
     let data_deps = h.data_dep_sources()
     let event_deps = h.event_dep_sources()
+    let inter_names = h.event_interaction_names()
+    let kind = h.kind()
     let node : ComputationNode = {
       node_id: { index: i, },
       computation_id: cid,
       target: h.target(),
-      kind: h.kind(),
+      kind,
       data_dep_sources: data_deps,
       event_dep_sources: event_deps,
     }
@@ -509,6 +694,45 @@ fn build_source_map_impl(
     }
     for src in event_deps {
       add_subscriber(event_source_subscribers, src, i)
+    }
+
+    // Four-dimensional O(1) routing indices
+    match kind {
+      ComputationKind::EventBased => {
+        if deps_touch_record(event_deps, @core.interaction_event_entity_name) ||
+          inter_names.length() > 0 {
+          if inter_names.length() > 0 {
+            for iname in inter_names {
+              if iname.length() > 0 {
+                add_subscriber(interaction_event_subscribers, iname, i)
+              }
+            }
+          } else if !wildcard_interaction_subscribers.contains(i) {
+            wildcard_interaction_subscribers.push(i)
+          }
+        }
+        index_record_subscriptions(
+          event_deps, h, i, record_field_event_subscribers, record_wildcard_event_subscribers,
+          record_lifecycle_event_subscribers,
+        )
+      }
+      ComputationKind::DataBased => {
+        if deps_touch_record(data_deps, @core.interaction_event_entity_name) {
+          if inter_names.length() > 0 {
+            for iname in inter_names {
+              if iname.length() > 0 {
+                add_subscriber(data_interaction_event_subscribers, iname, i)
+              }
+            }
+          } else if !wildcard_data_interaction_subscribers.contains(i) {
+            wildcard_data_interaction_subscribers.push(i)
+          }
+        }
+        index_record_subscriptions(
+          data_deps, h, i, record_field_data_subscribers, record_wildcard_data_subscribers,
+          record_lifecycle_data_subscribers,
+        )
+      }
     }
   }
 
@@ -559,6 +783,16 @@ fn build_source_map_impl(
     topo_rank,
     data_source_subscribers,
     event_source_subscribers,
+    interaction_event_subscribers,
+    wildcard_interaction_subscribers,
+    data_interaction_event_subscribers,
+    wildcard_data_interaction_subscribers,
+    record_field_data_subscribers,
+    record_wildcard_data_subscribers,
+    record_lifecycle_data_subscribers,
+    record_field_event_subscribers,
+    record_wildcard_event_subscribers,
+    record_lifecycle_event_subscribers,
   }
 }
 
@@ -637,11 +871,304 @@ pub fn ComputationSourceMap::subscribers_for_event_source(
 }
 
 ///|
+/// Returns deduplicated Arena node indices that will be woken for an interaction
+/// event `(_InteractionEvent_, Create, interaction_name)` via the `O(1)` interaction
+/// index plus any wildcard interaction subscribers (`REQ-06`, `D-09`).
+pub fn ComputationSourceMap::subscribers_for_interaction(
+  self : ComputationSourceMap,
+  interaction_name : String,
+) -> Array[Int32] {
+  let out : Array[Int32] = []
+  let seen : Map[Int32, Bool] = Map([])
+  let add = fn(idx : Int32) -> Unit {
+    if !seen.contains(idx) {
+      seen.set(idx, true)
+      out.push(idx)
+    }
+  }
+  match self.interaction_event_subscribers.get(interaction_name) {
+    Some(arr) =>
+      for idx in arr {
+        add(idx)
+      }
+    None => ()
+  }
+  for idx in self.wildcard_interaction_subscribers {
+    add(idx)
+  }
+  match self.data_interaction_event_subscribers.get(interaction_name) {
+    Some(arr) =>
+      for idx in arr {
+        add(idx)
+      }
+    None => ()
+  }
+  for idx in self.wildcard_data_interaction_subscribers {
+    add(idx)
+  }
+  out
+}
+
+///|
+/// Single-source-of-truth four-dimensional `O(1)` routing function returning the exact
+/// Arena node indices woken by `event` (used directly by `Scheduler::route_event` and
+/// exposed for diagnostic / complexity assertions).
+pub fn ComputationSourceMap::route_candidates_for_event(
+  self : ComputationSourceMap,
+  event : @storage.RecordMutationEvent,
+  extra_source_keys~ : Array[String] = [],
+) -> Array[Int32] {
+  let out : Array[Int32] = []
+  let seen : Map[Int32, Bool] = Map([])
+  let add_node = fn(node_idx : Int32) -> Unit {
+    if !seen.contains(node_idx) {
+      seen.set(node_idx, true)
+      out.push(node_idx)
+    }
+  }
+  let add_from_map = fn(
+    table : Map[String, Array[Int32]],
+    key : String,
+    expected_kind : ComputationKind,
+  ) -> Unit {
+    match table.get(key) {
+      Some(subs) =>
+        for node_idx in subs {
+          if self.nodes[node_idx].kind == expected_kind {
+            add_node(node_idx)
+          }
+        }
+      None => ()
+    }
+  }
+
+  let interaction_name_opt : String? = if event.record_name ==
+    @core.interaction_event_entity_name &&
+    event.kind == @core.MutationEventKind::Create {
+    match event.record {
+      Some(rec) => rec.get("interaction_name").bind(@driver.SqlValue::as_text)
+      None => None
+    }
+  } else {
+    None
+  }
+
+  match interaction_name_opt {
+    Some(iname) => {
+      add_from_map(
+        self.interaction_event_subscribers,
+        iname,
+        ComputationKind::EventBased,
+      )
+      for node_idx in self.wildcard_interaction_subscribers {
+        if self.nodes[node_idx].kind == ComputationKind::EventBased {
+          add_node(node_idx)
+        }
+      }
+      add_from_map(
+        self.data_interaction_event_subscribers,
+        iname,
+        ComputationKind::DataBased,
+      )
+      for node_idx in self.wildcard_data_interaction_subscribers {
+        if self.nodes[node_idx].kind == ComputationKind::DataBased {
+          add_node(node_idx)
+        }
+      }
+    }
+    None => {
+      let rec = event.record_name
+      if rec == real_dictionary_table_name {
+        let dict_keys = [
+          "global:" + event.record_id,
+          "dict:" + event.record_id,
+          event.record_id,
+        ]
+        for dk in dict_keys {
+          add_from_map(
+            self.data_source_subscribers,
+            dk,
+            ComputationKind::DataBased,
+          )
+          add_from_map(
+            self.event_source_subscribers,
+            dk,
+            ComputationKind::EventBased,
+          )
+        }
+      }
+      match event.kind {
+        @core.MutationEventKind::Update => {
+          add_from_map(
+            self.record_wildcard_data_subscribers,
+            rec,
+            ComputationKind::DataBased,
+          )
+          add_from_map(
+            self.record_wildcard_event_subscribers,
+            rec,
+            ComputationKind::EventBased,
+          )
+          for k in event.changed_keys {
+            let fkey = rec + "." + k
+            add_from_map(
+              self.record_field_data_subscribers,
+              fkey,
+              ComputationKind::DataBased,
+            )
+            add_from_map(
+              self.record_field_event_subscribers,
+              fkey,
+              ComputationKind::EventBased,
+            )
+          }
+        }
+        @core.MutationEventKind::Create => {
+          add_from_map(
+            self.record_lifecycle_data_subscribers,
+            rec,
+            ComputationKind::DataBased,
+          )
+          add_from_map(
+            self.record_lifecycle_event_subscribers,
+            rec,
+            ComputationKind::EventBased,
+          )
+          for k in event.changed_keys {
+            let fkey = rec + "." + k
+            add_from_map(
+              self.record_field_data_subscribers,
+              fkey,
+              ComputationKind::DataBased,
+            )
+            add_from_map(
+              self.record_field_event_subscribers,
+              fkey,
+              ComputationKind::EventBased,
+            )
+          }
+          match event.record {
+            Some(r) =>
+              r.fields.each(fn(k, _v) {
+                let fkey = rec + "." + k
+                add_from_map(
+                  self.record_field_data_subscribers,
+                  fkey,
+                  ComputationKind::DataBased,
+                )
+                add_from_map(
+                  self.record_field_event_subscribers,
+                  fkey,
+                  ComputationKind::EventBased,
+                )
+              })
+            None => ()
+          }
+        }
+        @core.MutationEventKind::Delete => {
+          add_from_map(
+            self.record_lifecycle_data_subscribers,
+            rec,
+            ComputationKind::DataBased,
+          )
+          add_from_map(
+            self.record_lifecycle_event_subscribers,
+            rec,
+            ComputationKind::EventBased,
+          )
+          for k in event.changed_keys {
+            let fkey = rec + "." + k
+            add_from_map(
+              self.record_field_data_subscribers,
+              fkey,
+              ComputationKind::DataBased,
+            )
+            add_from_map(
+              self.record_field_event_subscribers,
+              fkey,
+              ComputationKind::EventBased,
+            )
+          }
+          match event.old_record {
+            Some(r) =>
+              r.fields.each(fn(k, _v) {
+                let fkey = rec + "." + k
+                add_from_map(
+                  self.record_field_data_subscribers,
+                  fkey,
+                  ComputationKind::DataBased,
+                )
+                add_from_map(
+                  self.record_field_event_subscribers,
+                  fkey,
+                  ComputationKind::EventBased,
+                )
+              })
+            None => ()
+          }
+        }
+        @core.MutationEventKind::Any => {
+          add_from_map(
+            self.record_wildcard_data_subscribers,
+            rec,
+            ComputationKind::DataBased,
+          )
+          add_from_map(
+            self.record_wildcard_event_subscribers,
+            rec,
+            ComputationKind::EventBased,
+          )
+          add_from_map(
+            self.record_lifecycle_data_subscribers,
+            rec,
+            ComputationKind::DataBased,
+          )
+          add_from_map(
+            self.record_lifecycle_event_subscribers,
+            rec,
+            ComputationKind::EventBased,
+          )
+          for k in event.changed_keys {
+            let fkey = rec + "." + k
+            add_from_map(
+              self.record_field_data_subscribers,
+              fkey,
+              ComputationKind::DataBased,
+            )
+            add_from_map(
+              self.record_field_event_subscribers,
+              fkey,
+              ComputationKind::EventBased,
+            )
+          }
+        }
+      }
+    }
+  }
+
+  for extra in extra_source_keys {
+    add_from_map(
+      self.data_source_subscribers,
+      extra,
+      ComputationKind::DataBased,
+    )
+    add_from_map(
+      self.event_source_subscribers,
+      extra,
+      ComputationKind::EventBased,
+    )
+  }
+  out
+}
+
+///|
 /// Topological reactive scheduler executing `DataBased` (via 4-branch `plan_incremental`)
 /// and `EventBased` computations inside a single database transaction.
 pub struct Scheduler {
   source_map : ComputationSourceMap
   priv handles : Array[&ComputationHandle]
+  priv mut last_propagation_routed_candidates : Int32
+  priv mut last_propagation_routed_ids : Array[String]
 }
 
 ///|
@@ -650,7 +1177,12 @@ pub fn Scheduler::new(
   handles : Array[&ComputationHandle],
 ) -> Scheduler raise RuntimeError {
   let source_map = ComputationSourceMap::build(handles)
-  { source_map, handles: handles.copy(), }
+  {
+    source_map,
+    handles: handles.copy(),
+    last_propagation_routed_candidates: 0,
+    last_propagation_routed_ids: [],
+  }
 }
 
 ///|
@@ -660,55 +1192,27 @@ pub fn Scheduler::new_with_schema(
   schema : @core.Schema,
 ) -> Scheduler raise RuntimeError {
   let source_map = ComputationSourceMap::build_with_schema(handles, schema)
-  { source_map, handles: handles.copy(), }
+  {
+    source_map,
+    handles: handles.copy(),
+    last_propagation_routed_candidates: 0,
+    last_propagation_routed_ids: [],
+  }
 }
 
 ///|
-fn collect_event_source_keys(
-  event : @storage.RecordMutationEvent,
+/// Returns the total number of `(event, handle)` candidate wakeups routed during the
+/// most recent `propagate` / `propagate_with_async_hooks` execution.
+pub fn Scheduler::last_routed_candidate_count(self : Scheduler) -> Int32 {
+  self.last_propagation_routed_candidates
+}
+
+///|
+/// Returns the deduplicated computation IDs woken during the most recent `propagate` execution.
+pub fn Scheduler::last_routed_computation_ids(
+  self : Scheduler,
 ) -> Array[String] {
-  let keys : Array[String] = []
-  let seen : Map[String, Bool] = Map([])
-  let add = fn(k : String) -> Unit {
-    if !seen.contains(k) {
-      seen.set(k, true)
-      keys.push(k)
-    }
-  }
-  add(event.record_name)
-  add("entity:" + event.record_name)
-  add("relation:" + event.record_name)
-  if event.record_name == real_dictionary_table_name {
-    add("global:" + event.record_id)
-    add("dict:" + event.record_id)
-    add(event.record_id)
-  }
-  for k in event.changed_keys {
-    add(event.record_name + "." + k)
-    add("property:" + event.record_name + "." + k)
-  }
-  match event.kind {
-    @core.MutationEventKind::Create =>
-      match event.record {
-        Some(rec) =>
-          rec.fields.each(fn(k, _v) {
-            add(event.record_name + "." + k)
-            add("property:" + event.record_name + "." + k)
-          })
-        None => ()
-      }
-    @core.MutationEventKind::Delete =>
-      match event.old_record {
-        Some(rec) =>
-          rec.fields.each(fn(k, _v) {
-            add(event.record_name + "." + k)
-            add("property:" + event.record_name + "." + k)
-          })
-        None => ()
-      }
-    _ => ()
-  }
-  keys
+  self.last_propagation_routed_ids.copy()
 }
 
 ///|
@@ -720,37 +1224,19 @@ fn Scheduler::route_event(
   pending : Array[Array[(@storage.RecordMutationEvent, Bool)]],
   extra_source_keys~ : Array[String] = [],
 ) -> Unit {
-  let source_keys = collect_event_source_keys(event)
-  for extra in extra_source_keys {
-    if !source_keys.contains(extra) {
-      source_keys.push(extra)
-    }
-  }
-  let routed_nodes : Map[Int32, Bool] = Map([])
-  for sk in source_keys {
-    match self.source_map.data_source_subscribers.get(sk) {
-      Some(subs) =>
-        for node_idx in subs {
-          if self.source_map.nodes[node_idx].kind == ComputationKind::DataBased &&
-            self.source_map.topo_rank[node_idx] >= min_topo_rank &&
-            !routed_nodes.contains(node_idx) {
-            routed_nodes.set(node_idx, true)
-            pending[node_idx].push((event, is_initial_wave))
-          }
-        }
-      None => ()
-    }
-    match self.source_map.event_source_subscribers.get(sk) {
-      Some(subs) =>
-        for node_idx in subs {
-          if self.source_map.nodes[node_idx].kind == ComputationKind::EventBased &&
-            self.source_map.topo_rank[node_idx] >= min_topo_rank &&
-            !routed_nodes.contains(node_idx) {
-            routed_nodes.set(node_idx, true)
-            pending[node_idx].push((event, is_initial_wave))
-          }
-        }
-      None => ()
+  let candidates = self.source_map.route_candidates_for_event(
+    event,
+    extra_source_keys~,
+  )
+  for node_idx in candidates {
+    if self.source_map.topo_rank[node_idx] >= min_topo_rank {
+      pending[node_idx].push((event, is_initial_wave))
+      self.last_propagation_routed_candidates = self.last_propagation_routed_candidates +
+        1
+      let cid = self.source_map.nodes[node_idx].computation_id
+      if !self.last_propagation_routed_ids.contains(cid) {
+        self.last_propagation_routed_ids.push(cid)
+      }
     }
   }
 }
@@ -791,7 +1277,9 @@ async fn read_target_current_value(
         }
         None => None
       }
-    ComputationTarget::Entity(_) | ComputationTarget::Relation(_) => None
+    ComputationTarget::Properties(..)
+    | ComputationTarget::Entity(_)
+    | ComputationTarget::Relation(_) => None
   }
 }
 
@@ -802,7 +1290,7 @@ async fn resolve_target_hosts(
   event : @storage.RecordMutationEvent,
 ) -> Array[String?] raise RuntimeError {
   match handle.target() {
-    ComputationTarget::Property(..) => {
+    ComputationTarget::Property(..) | ComputationTarget::Properties(..) => {
       let ids = handle.resolve_target_ids(ctx, event)
       let out : Array[String?] = []
       let seen : Map[String, Bool] = Map([])
@@ -824,6 +1312,178 @@ fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
     @driver.SqlValue::Bool(true) => true
     @driver.SqlValue::Int(n) => n != 0L
     _ => false
+  }
+}
+
+///|
+async fn hard_delete_host_in_tx(
+  ctx : ComputationContext,
+  record_name : String,
+  rid : String,
+  emitted_out : Array[@storage.RecordMutationEvent],
+) -> Unit raise RuntimeError {
+  if ctx.storage.table_map.is_relation_or_relation_view(record_name) {
+    let existing = ctx.storage.find_relation_by_id_in_tx(
+      ctx.tx,
+      record_name,
+      rid,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    match existing {
+      None => ()
+      Some(rec) =>
+        match
+          (
+            rec.get("source_id").bind(@driver.SqlValue::as_text),
+            rec.get("target_id").bind(@driver.SqlValue::as_text),
+          ) {
+          (Some(src_id), Some(tgt_id)) => {
+            let _ = ctx.storage.delete_relation_in_tx(
+              ctx.tx,
+              record_name,
+              src_id,
+              tgt_id,
+              emitted_out,
+            ) catch {
+              err => raise RuntimeError::Storage(err)
+            }
+          }
+          _ => ()
+        }
+    }
+  } else {
+    let existing = ctx.storage.find_one_in_tx(
+      ctx.tx,
+      record_name,
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    match existing {
+      None => ()
+      Some(_) => {
+        let _ = ctx.storage.delete_in_tx(
+          ctx.tx,
+          record_name,
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+          emitted_out,
+        ) catch {
+          err => raise RuntimeError::Storage(err)
+        }
+      }
+    }
+  }
+}
+
+///|
+async fn apply_record_patch_in_tx(
+  handle : &ComputationHandle,
+  ctx : ComputationContext,
+  record_name : String,
+  allowed_properties : Array[String],
+  host_id : String?,
+  patch : Map[String, @driver.SqlValue],
+  emitted_out : Array[@storage.RecordMutationEvent],
+) -> Unit raise RuntimeError {
+  let rid = match host_id {
+    Some(id) if id.length() > 0 => id
+    _ => return
+  }
+  let keys : Array[String] = []
+  patch.each(fn(k, _v) { keys.push(k) })
+  for k in keys {
+    if k != @core.hard_deletion_property_name && !allowed_properties.contains(k) {
+      raise RuntimeError::ComputationFailed(
+        computation=handle.id(),
+        message="RecordPatch attempted to write unowned property '" +
+          k +
+          "' on '" +
+          record_name +
+          "'",
+      )
+    }
+  }
+  match patch.get(@core.hard_deletion_property_name) {
+    Some(del_val) if is_hard_deletion_truthy(del_val) => {
+      hard_delete_host_in_tx(ctx, record_name, rid, emitted_out)
+      return
+    }
+    _ => ()
+  }
+  if patch.length() == 0 {
+    return
+  }
+  if ctx.storage.table_map.is_relation_or_relation_view(record_name) {
+    let existing = ctx.storage.find_relation_by_id_in_tx(
+      ctx.tx,
+      record_name,
+      rid,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    match existing {
+      None => ()
+      Some(rec) => {
+        let effective : Map[String, @driver.SqlValue] = Map([])
+        for k in keys {
+          if k == @core.hard_deletion_property_name &&
+            !allowed_properties.contains(k) {
+            continue
+          }
+          match patch.get(k) {
+            Some(v) if rec.get(k) != Some(v) => effective.set(k, v)
+            _ => ()
+          }
+        }
+        if effective.length() > 0 {
+          let _ = ctx.storage.update_relation_by_id_in_tx(
+            ctx.tx,
+            record_name,
+            rid,
+            effective,
+            emitted_out,
+          ) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+        }
+      }
+    }
+  } else {
+    let existing = ctx.storage.find_one_in_tx(
+      ctx.tx,
+      record_name,
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    match existing {
+      None => ()
+      Some(rec) => {
+        let effective : Map[String, @driver.SqlValue] = Map([])
+        for k in keys {
+          if k == @core.hard_deletion_property_name &&
+            !allowed_properties.contains(k) {
+            continue
+          }
+          match patch.get(k) {
+            Some(v) if rec.get(k) != Some(v) => effective.set(k, v)
+            _ => ()
+          }
+        }
+        if effective.length() > 0 {
+          let _ = ctx.storage.update_in_tx(
+            ctx.tx,
+            record_name,
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+            effective,
+            emitted_out,
+          ) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+        }
+      }
+    }
   }
 }
 
@@ -855,6 +1515,32 @@ async fn apply_computation_output(
       }
       for m in muts {
         emitted_out.push(m)
+      }
+    }
+    ComputationOutput::RecordPatch(patch) => {
+      for ahook in async_hooks {
+        ahook.on_sync_output_produced(ctx, handle.id(), target, host_id)
+      }
+      match target {
+        ComputationTarget::Properties(record~, properties~) =>
+          apply_record_patch_in_tx(
+            handle, ctx, record, properties, host_id, patch, emitted_out,
+          )
+        ComputationTarget::Property(entity~, property~) =>
+          apply_record_patch_in_tx(
+            handle,
+            ctx,
+            entity,
+            [property],
+            host_id,
+            patch,
+            emitted_out,
+          )
+        _ =>
+          raise RuntimeError::ComputationFailed(
+            computation=handle.id(),
+            message="ComputationOutput::RecordPatch is only valid for Properties or Property targets",
+          )
       }
     }
     ComputationOutput::Value(new_val) => {
@@ -906,58 +1592,7 @@ async fn apply_computation_output(
             Some(rid) =>
               if property == @core.hard_deletion_property_name &&
                 is_hard_deletion_truthy(new_val) {
-                if ctx.storage.table_map.is_relation_or_relation_view(entity) {
-                  let existing = ctx.storage.find_relation_by_id_in_tx(
-                    ctx.tx,
-                    entity,
-                    rid,
-                  ) catch {
-                    err => raise RuntimeError::Storage(err)
-                  }
-                  match existing {
-                    None => ()
-                    Some(rec) =>
-                      match
-                        (
-                          rec.get("source_id").bind(@driver.SqlValue::as_text),
-                          rec.get("target_id").bind(@driver.SqlValue::as_text),
-                        ) {
-                        (Some(src_id), Some(tgt_id)) => {
-                          let _ = ctx.storage.delete_relation_in_tx(
-                            ctx.tx,
-                            entity,
-                            src_id,
-                            tgt_id,
-                            emitted_out,
-                          ) catch {
-                            err => raise RuntimeError::Storage(err)
-                          }
-                        }
-                        _ => ()
-                      }
-                  }
-                } else {
-                  let existing = ctx.storage.find_one_in_tx(
-                    ctx.tx,
-                    entity,
-                    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                  ) catch {
-                    err => raise RuntimeError::Storage(err)
-                  }
-                  match existing {
-                    None => ()
-                    Some(_) => {
-                      let _ = ctx.storage.delete_in_tx(
-                        ctx.tx,
-                        entity,
-                        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                        emitted_out,
-                      ) catch {
-                        err => raise RuntimeError::Storage(err)
-                      }
-                    }
-                  }
-                }
+                hard_delete_host_in_tx(ctx, entity, rid, emitted_out)
               } else if ctx.storage.table_map.is_relation_or_relation_view(
                   entity,
                 ) {
@@ -1012,6 +1647,19 @@ async fn apply_computation_output(
                 }
               }
             None => ()
+          }
+        ComputationTarget::Properties(record~, properties~) =>
+          if properties.length() == 1 {
+            let single_patch : Map[String, @driver.SqlValue] = Map([])
+            single_patch.set(properties[0], new_val)
+            apply_record_patch_in_tx(
+              handle, ctx, record, properties, host_id, single_patch, emitted_out,
+            )
+          } else {
+            raise RuntimeError::ComputationFailed(
+              computation=handle.id(),
+              message="ComputationTarget::Properties with multiple columns requires ComputationOutput::RecordPatch",
+            )
           }
         ComputationTarget::Entity(_) | ComputationTarget::Relation(_) => ()
       }
@@ -1102,6 +1750,49 @@ pub async fn Scheduler::initialize_all_with_async_hooks(
           }
         }
       }
+      ComputationTarget::Properties(record~, properties~) => {
+        let rows = if storage.table_map.is_relation_or_relation_view(record) {
+          storage.find_relations_in_tx(tx, record) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+        } else {
+          storage.find_in_tx(tx, record) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+        }
+        for row in rows {
+          match row.id() {
+            Some(rid) => {
+              // Initialize only rows where all owned columns are still unset/NULL
+              // so repeated `setup()` calls remain idempotent even when some owned
+              // columns legitimately hold NULL (e.g. `error_message = NULL`).
+              let mut all_unset = properties.length() > 0
+              for p in properties {
+                match row.get(p) {
+                  None | Some(@driver.SqlValue::Null) => ()
+                  Some(_) => {
+                    all_unset = false
+                    break
+                  }
+                }
+              }
+              if all_unset {
+                let out = handle.compute_full(ctx, Some(rid))
+                apply_computation_output(
+                  handle,
+                  ctx,
+                  Some(rid),
+                  out,
+                  hooks,
+                  async_hooks,
+                  emitted,
+                )
+              }
+            }
+            None => ()
+          }
+        }
+      }
       ComputationTarget::Entity(_) | ComputationTarget::Relation(_) => {
         if any_async_hook_skips_setup(async_hooks, handle.id(), target) {
           continue
@@ -1152,6 +1843,8 @@ pub async fn Scheduler::propagate_with_async_hooks(
   let ctx = ComputationContext::new(storage~, tx~, now_ms~, hooks~)
   let n = self.handles.length()
   let effective_start = if start_rank < 0 { 0 } else { start_rank }
+  self.last_propagation_routed_candidates = 0
+  self.last_propagation_routed_ids = []
   if n > 0 && effective_start < self.source_map.topo_order.length() {
     let initial_count = events.length()
 
@@ -1225,6 +1918,69 @@ pub async fn Scheduler::propagate_with_async_hooks(
                     let needs_init = match rec.get(property) {
                       None | Some(@driver.SqlValue::Null) => true
                       Some(_) => is_view_reentry_recompute
+                    }
+                    if needs_init {
+                      let out = handle.compute_full(ctx, Some(rid))
+                      let emitted : Array[@storage.RecordMutationEvent] = []
+                      apply_computation_output(
+                        handle,
+                        ctx,
+                        Some(rid),
+                        out,
+                        hooks,
+                        async_hooks,
+                        emitted,
+                      )
+                      initialized_hosts.set(rid, true)
+                      full_recomputed_hosts.set(rid, true)
+                      for em in emitted {
+                        events.push(em)
+                        record_created(em)
+                        self.route_event(em, rank + 1, false, pending)
+                      }
+                    }
+                  }
+                  None => ()
+                }
+              }
+            }
+            None => ()
+          }
+        ComputationTarget::Properties(record~, properties~) =>
+          match created_by_entity.get(record) {
+            Some(new_ids) => {
+              let is_view_reentry_recompute = handle.kind() ==
+                ComputationKind::DataBased &&
+                storage.table_map.get_view(record) is Some(_)
+              for rid in new_ids {
+                let existing = if storage.table_map.is_relation_or_relation_view(
+                    record,
+                  ) {
+                  storage.find_relation_by_id_in_tx(tx, record, rid) catch {
+                    err => raise RuntimeError::Storage(err)
+                  }
+                } else {
+                  storage.find_one_in_tx(
+                    tx,
+                    record,
+                    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+                  ) catch {
+                    err => raise RuntimeError::Storage(err)
+                  }
+                }
+                match existing {
+                  Some(rec) => {
+                    let mut needs_init = is_view_reentry_recompute
+                    if !needs_init {
+                      for p in properties {
+                        match rec.get(p) {
+                          None | Some(@driver.SqlValue::Null) => {
+                            needs_init = true
+                            break
+                          }
+                          Some(_) => ()
+                        }
+                      }
                     }
                     if needs_init {
                       let out = handle.compute_full(ctx, Some(rid))

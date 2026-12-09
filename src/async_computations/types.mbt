@@ -238,7 +238,8 @@ pub fn AsyncComputationDef::new(
     Some(v) => v
     None =>
       match target {
-        @runtime.ComputationTarget::Property(..) => false
+        @runtime.ComputationTarget::Property(..)
+        | @runtime.ComputationTarget::Properties(..) => false
         @runtime.ComputationTarget::Global(_)
         | @runtime.ComputationTarget::Entity(_)
         | @runtime.ComputationTarget::Relation(_) => true
