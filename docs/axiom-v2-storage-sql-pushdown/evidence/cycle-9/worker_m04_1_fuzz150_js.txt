@@ -1,0 +1,6 @@
+[fuzz-seeds] suite=write_path_structural_fuzz backend=sqlite seeds=150
+[fuzz-seeds] suite=match_semantics_fuzz backend=sqlite seeds=150
+[fuzz-seeds] suite=match_semantics_fuzz backend=postgres seeds=150
+[fuzz-seeds] suite=driver_differential_fuzz backend=sqlite-vs-postgres seeds=150
+[fuzz-seeds] suite=write_path_structural_fuzz backend=postgres seeds=150
+Total tests: 57, passed: 57, failed: 0.

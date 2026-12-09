@@ -1,0 +1,65 @@
+./_build/native/debug/test/storage/storage.blackbox_test.exe write_path_structural_fuzz_test.mbt:0-3/v2_storage_ddl_contracts_test.mbt:0-3/v2_pushdown_and_primitives_test.mbt:0-5/v2_idempotency_and_blob_test.mbt:0-2/v2_hierarchy_and_rich_query_test.mbt:0-5/storage_test.mbt:0-6/relation_matrix_test.mbt:0-4/query_and_property_type_test.mbt:0-8/pg_storage_test.mbt:0-3/merged_views_test.mbt:0-6/match_semantics_fuzz_test.mbt:0-3/filtered_views_test.mbt:0-6/driver_differential_fuzz_test.mbt:0-2/atomic_test.mbt:0-1
+[fuzz-seeds] suite=write_path_structural_fuzz backend=sqlite seeds=150
+[fuzz-seeds] suite=match_semantics_fuzz backend=sqlite seeds=150
+[fuzz-seeds] suite=match_semantics_fuzz backend=postgres seeds=150
+[fuzz-seeds] suite=write_path_structural_fuzz backend=postgres seeds=150
+[fuzz-seeds] suite=driver_differential_fuzz backend=sqlite-vs-postgres seeds=150
+[fluxionlab/axiom] test storage/write_path_structural_fuzz_test.mbt:2581 ("[Q03-C3-Z3] write_path_structural_fuzz SQLite (multi-cardinality + Decimal + CheckConstraint + PlanDriven blind UPDATE + event oracle)") ok
+[fluxionlab/axiom] test storage/write_path_structural_fuzz_test.mbt:2648 ("[Q03-C3-Z4] write_path_structural_fuzz bad-truth sensitivity (events, views, blind-update pre-select, check classification, decimal invariant)") ok
+[fluxionlab/axiom] test storage/write_path_structural_fuzz_test.mbt:2614 ("[Q03-C3-Z3] write_path_structural_fuzz Postgres (multi-cardinality + Decimal + CheckConstraint + PlanDriven blind UPDATE + event oracle)") ok
+[fluxionlab/axiom] test storage/v2_pushdown_and_primitives_test.mbt:2055 ("[C-02 Qualification] Bad-truth sensitivity self-check for SQL interception & Q-03 primitive oracles") ok
+[fluxionlab/axiom] test storage/v2_pushdown_and_primitives_test.mbt:696 ("[C02-01] Pass 3 blind set-level UPDATE (0 pre-SELECT), minimal column projection, and conservative fallback matrix on SQLite & PostgreSQL") ok
+[fluxionlab/axiom] test storage/v2_pushdown_and_primitives_test.mbt:1027 ("[C02-06] Local-only FilteredEntity single-pass in-memory evaluation (0 extra snapshot SQL) and cross-table fallback on SQLite & PostgreSQL") ok
+[fluxionlab/axiom] test storage/v2_pushdown_and_primitives_test.mbt:1186 ("[REQ-03] Batch relation hydration >500 parent IDs chunking (n:n & self-symmetric, zero N+1) on SQLite & PostgreSQL") ok
+[fluxionlab/axiom] test storage/v2_pushdown_and_primitives_test.mbt:1683 ("[C02-02..C02-05] Q-03 concurrency-safe ERStorage primitives + PG dual-connection concurrency on SQLite & PostgreSQL") ok
+[fluxionlab/axiom] test storage/v2_idempotency_and_blob_test.mbt:646 ("[M03-C03-05] ExternalBlobStore & @storageMode(ExternalBlobRef) column offloading (SQLite + PG 18.4 + bad-truth self-check)") ok
+[fluxionlab/axiom] test storage/v2_idempotency_and_blob_test.mbt:271 ("[M03-C03-01] _DispatchIdempotency_ fixed-length SHA-256 key_hash PK (>8KB keys, collision guard, bad-truth PG B-Tree limit check)") ok
+[fluxionlab/axiom] test storage/v2_storage_ddl_contracts_test.mbt:905 ("[C-01] Decimal(18,6) 1000-op parity, CheckConstraint double-layer & rollback, Pass 5 + KeyedProjection indexes & bad-oracle self-check (SQLite + PG)") ok
+[fluxionlab/axiom] test storage/v2_storage_ddl_contracts_test.mbt:928 ("[C-01] Decimal precision > 18 rejected on SQLite with Unsupported and works natively on PostgreSQL") ok
+[fluxionlab/axiom] test storage/v2_storage_ddl_contracts_test.mbt:996 ("[C-01] Readable physical naming (>63B ASCII & multi-byte UTF-8 truncation + short hash) & GIN/HNSW DDL on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test storage/storage_test.mbt:85 ("ERStorage compiles acyclic relation table map and sets up inline FK and join tables idempotently") ok
+[fluxionlab/axiom] test storage/storage_test.mbt:206 ("ERStorage MatchExp supports In, empty In, NULL semantics, nested booleans, and one-level relation EXISTS") ok
+[fluxionlab/axiom] test storage/storage_test.mbt:535 ("ERStorage AttributeQuery Tree hydrates n:1, 1:1, 1:n, and n:n relations with subset projections and empty relations") ok
+[fluxionlab/axiom] test storage/storage_test.mbt:765 ("ERStorage emits exact before/after snapshots, normalized changed_keys, and consistent relation cascade events") ok
+[fluxionlab/axiom] test storage/storage_test.mbt:982 ("ERStorage safely parameterizes SQL-injection payloads and avoids auto-ID collision across persistent reopen") ok
+[fluxionlab/axiom] test storage/storage_test.mbt:1064 ("ERStorage rejects unknown entity, property, relation, invalid query, and primary key mutation with typed StorageError") ok
+[fluxionlab/axiom] test storage/relation_matrix_test.mbt:670 ("[Q03-C1-R1] SQLite complete relation matrix, exclusivity, self-ref, and symmetric bidirectional parity") ok
+[fluxionlab/axiom] test storage/relation_matrix_test.mbt:1758 ("[Q03-C1-R2] SQLite relation properties update, nested create/rebind, multi-hop reliance cascade (cycle + 300 chain), and fail-fast") ok
+[fluxionlab/axiom] test storage/relation_matrix_test.mbt:677 ("[Q03-C1-R1] PostgreSQL complete relation matrix, exclusivity, self-ref, and symmetric bidirectional parity") ok
+[fluxionlab/axiom] test storage/relation_matrix_test.mbt:1765 ("[Q03-C1-R2] PostgreSQL relation properties update, nested create/rebind, multi-hop reliance cascade (cycle + 300 chain), and fail-fast") ok
+[fluxionlab/axiom] test storage/query_and_property_type_test.mbt:681 ("[Q03-C1-Q1] SQLite MatchExp full operator matrix and Kleene 3-valued NULL semantics") ok
+[fluxionlab/axiom] test storage/query_and_property_type_test.mbt:1494 ("[Q03-C1-Q2] SQLite multi-hop dotted paths, nested RelationMatch/RelationLinkMatch, symmetric exist, and fail-fast") ok
+[fluxionlab/axiom] test storage/query_and_property_type_test.mbt:1907 ("[Q03-C1-Q3] SQLite multi-level Arena AttributeQuery tree hydration and cross-dialect Modifier pagination") ok
+[fluxionlab/axiom] test storage/query_and_property_type_test.mbt:2476 ("[Q03-C1-P1] SQLite per-instance custom PropertyTypeRegistry codec, match operators, and roundtrip") ok
+[fluxionlab/axiom] test storage/query_and_property_type_test.mbt:688 ("[Q03-C1-Q1] PostgreSQL MatchExp full operator matrix and Kleene 3-valued NULL semantics") ok
+[fluxionlab/axiom] test storage/query_and_property_type_test.mbt:1501 ("[Q03-C1-Q2] PostgreSQL multi-hop dotted paths, nested RelationMatch/RelationLinkMatch, symmetric exist, and fail-fast") ok
+[fluxionlab/axiom] test storage/query_and_property_type_test.mbt:2483 ("[Q03-C1-P1] PostgreSQL per-instance custom PropertyTypeRegistry codec, match operators, and roundtrip") ok
+[fluxionlab/axiom] test storage/query_and_property_type_test.mbt:1914 ("[Q03-C1-Q3] PostgreSQL multi-level Arena AttributeQuery tree hydration and cross-dialect Modifier pagination") ok
+[fluxionlab/axiom] test storage/v2_hierarchy_and_rich_query_test.mbt:1161 ("M-02.2 C02-10 R-04: count, aggregate (Decimal(18,6) + HAVING + exact AVG), find_page (Offset/Keyset/COUNT(*) OVER()), and OrderByExpr::Distance across SQLite and PostgreSQL 18.4") ok
+[fluxionlab/axiom] test storage/v2_hierarchy_and_rich_query_test.mbt:1288 ("M-02.2 C02-09 (storage layer): SQL ROW_NUMBER() window delete_beyond_cap_window_in_tx & find_beyond_cap_ids_in_tx parity across SQLite and PostgreSQL 18.4") ok
+[fluxionlab/axiom] test storage/v2_hierarchy_and_rich_query_test.mbt:1387 ("M-02.2 BUG-C5-01 & BUG-C5-02 regression: find_page Offset(limit=0) boundary matrix & Keyset Bytes/all-SqlValue cursor round-trip across SQLite and PostgreSQL 18.4") ok
+[fluxionlab/axiom] test storage/v2_hierarchy_and_rich_query_test.mbt:692 ("M-02.2 C02-07 R-07: HierarchyMatch WITH RECURSIVE CTE (deep tree >= 14, cycles, escaped IDs, inline FK relation) parity across SQLite and PostgreSQL 18.4") ok
+[fluxionlab/axiom] test storage/v2_hierarchy_and_rich_query_test.mbt:858 ("M-02.2 C02-08: >2,000 rows x:n relation-filtered pagination (limit=1000, offset=500) SQL EXISTS pushdown parity across SQLite and PostgreSQL 18.4") ok
+[fluxionlab/axiom] test storage/merged_views_test.mbt:625 ("[Q03-C2-M1] MergedEntity STI discriminator, conflicts, anti-pollution and Filtered* views on SQLite") ok
+[fluxionlab/axiom] test storage/merged_views_test.mbt:1320 ("[Q03-C2-M2] MergedRelation STI, Filtered* over Merged*, and 4 mergedWritePathRegressions on SQLite") ok
+[fluxionlab/axiom] test storage/merged_views_test.mbt:2134 ("[Q03-C2-M2] DEF-C5-02/04/05 regressions (abstract JoinTable/InlineFK pollution, 2/3-level Filtered*, per-input reliance, zero synthetic base event leak) on SQLite") ok
+[fluxionlab/axiom] test storage/merged_views_test.mbt:632 ("[Q03-C2-M1] MergedEntity STI discriminator, conflicts, anti-pollution and Filtered* views on PostgreSQL") ok
+[fluxionlab/axiom] test storage/merged_views_test.mbt:1327 ("[Q03-C2-M2] MergedRelation STI, Filtered* over Merged*, and 4 mergedWritePathRegressions on PostgreSQL") ok
+[fluxionlab/axiom] test storage/merged_views_test.mbt:2141 ("[Q03-C2-M2] DEF-C5-02/04/05 regressions (abstract JoinTable/InlineFK pollution, 2/3-level Filtered*, per-input reliance, zero synthetic base event leak) on PostgreSQL") ok
+[fluxionlab/axiom] test storage/match_semantics_fuzz_test.mbt:2523 ("[Q03-C3-Z1] match_semantics_fuzz SQLite (Kleene 3VL + Decimal + HierarchyMatch + SQL pushdown pagination)") ok
+[fluxionlab/axiom] test storage/match_semantics_fuzz_test.mbt:2585 ("[Q03-C3-Z2] match_semantics_fuzz bad-truth sensitivity (3VL, Decimal lex, Hierarchy depth/cycle, Pagination total/pushdown)") ok
+[fluxionlab/axiom] test storage/match_semantics_fuzz_test.mbt:2551 ("[Q03-C3-Z1] match_semantics_fuzz Postgres (Kleene 3VL + Decimal + HierarchyMatch + SQL pushdown pagination)") ok
+[fluxionlab/axiom] test storage/pg_storage_test.mbt:851 ("[Q02-C2-S2] ManagedConstraints (unique, partial unique with where_clause, NonNullConstraint CHECK/NOT NULL) on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test storage/pg_storage_test.mbt:1050 ("[Q02-C2-S3] UniqueConstraint violation rollback vs Entity.identity set-semantic observe (ON CONFLICT (<cols>) DO NOTHING + re-select, no duplicate create event) on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test storage/pg_storage_test.mbt:314 ("[Q02-C2-S1] SchemaDialect, FK topological DDL ordering, and concurrent-safe sequence ID allocation on SQLite and PostgreSQL") ok
+[fluxionlab/axiom] test storage/filtered_views_test.mbt:390 ("[Q03-C2-F1] FilteredEntity stateless SQL rewrite, membership diff, ledger dedup, and nested views on SQLite") ok
+[fluxionlab/axiom] test storage/filtered_views_test.mbt:1013 ("[Q03-C2-F2] Cross-entity FilteredEntity & FilteredRelation rewrite, nested reads, and diff events on SQLite") ok
+[fluxionlab/axiom] test storage/filtered_views_test.mbt:1535 ("[Q03-C2-F2] DEF-C3-01/02/03 regression: FilteredRelation update_relation, empty In/NotIn on x:1 view paths, and composed view diff events on SQLite") ok
+[fluxionlab/axiom] test storage/filtered_views_test.mbt:397 ("[Q03-C2-F1] FilteredEntity stateless SQL rewrite, membership diff, ledger dedup, and nested views on PostgreSQL") ok
+[fluxionlab/axiom] test storage/filtered_views_test.mbt:1542 ("[Q03-C2-F2] DEF-C3-01/02/03 regression: FilteredRelation update_relation, empty In/NotIn on x:1 view paths, and composed view diff events on PostgreSQL") ok
+[fluxionlab/axiom] test storage/filtered_views_test.mbt:1020 ("[Q03-C2-F2] Cross-entity FilteredEntity & FilteredRelation rewrite, nested reads, and diff events on PostgreSQL") ok
+[fluxionlab/axiom] test storage/driver_differential_fuzz_test.mbt:4093 ("[Q03-C3-Z6] driver_differential_fuzz bad-truth sensitivity (error class, events, snapshots, order, bijection, Decimal aggregate, CHECK class, HierarchyMatch)") ok
+[fluxionlab/axiom] test storage/driver_differential_fuzz_test.mbt:4058 ("[Q03-C3-Z5] driver_differential_fuzz SQLite vs Postgres (Decimal arithmetic/sorting/CHECK, HierarchyMatch, ID bijection, errors, events, snapshots)") ok
+[fluxionlab/axiom] test storage/atomic_test.mbt:383 ("[Q02-C2-S6] storage.atomic (compare_and_set & increment for record & global state, including real PG multi-connection contention)") ok
+Total tests: 57, passed: 57, failed: 0.
+FUZZ150_NATIVE_EXIT= ELAPSED=82s

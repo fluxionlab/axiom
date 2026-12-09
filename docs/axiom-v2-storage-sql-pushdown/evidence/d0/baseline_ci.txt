@@ -1,0 +1,6 @@
+Git HEAD: 34d9019f1a04233341edd7bbb7f35e7ababc64da (34d9019 queue(axiom-v2-architecture): dispatch Q-02 axiom-v2-storage-sql-pushdown)
+Git status: 1 dirty files
+Full bash scripts/ci.sh baseline (task-35): EXIT 0, Duration 127s (wasm-gc 34/34, native 311/311, js 311/311)
+Targeted native test [src/core]: 0.07s
+Targeted native test [src/driver]: 0.28s
+Targeted native test [src/runtime]: 0.63s

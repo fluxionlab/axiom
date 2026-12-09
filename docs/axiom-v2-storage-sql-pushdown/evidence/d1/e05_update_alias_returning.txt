@@ -1,0 +1,5 @@
+=== macOS sqlite3 UPDATE AS alias RETURNING (unaliased cols) ===
+u1|Alice|99
+=== Node 26 node:sqlite + PG 18.4 UPDATE AS alias RETURNING ===
+NODE_SQLITE_UPDATE_ALIAS_RETURNING: [{"id":"u1","name":"Alice","views":99}]
+PG_UPDATE_ALIAS_RETURNING: [{"id":"u1","name":"Alice","views":99}]

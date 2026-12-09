@@ -1,0 +1,17 @@
+=== [1/7] moon fmt --check ===
+Finished. moon: ran 180 tasks, now up to date
+OK
+=== [2/7] moon info --target js zero-divergence check ===
+Finished. moon: ran 10 tasks, now up to date
+=== [3/7] moon check --deny-warn (native, js, wasm-gc src/core) ===
+Finished. moon: ran 10 tasks, now up to date
+Finished. moon: ran 10 tasks, now up to date
+Finished. moon: no work to do
+=== [4/7] moon test src/core --target wasm-gc ===
+Total tests: 34, passed: 34, failed: 0.
+=== [5/7] moon test src/driver --target native ===
+Total tests: 18, passed: 18, failed: 0.
+=== [6/7] moon test src/driver --target js ===
+Total tests: 18, passed: 18, failed: 0.
+=== [7/7] moon test src/storage src/runtime src/migration --target native ===
+Total tests: 88, passed: 88, failed: 0.

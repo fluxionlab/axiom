@@ -1,0 +1,39 @@
+=== Contract C-01 (Driver Precision, Constraints/Index DDL & Readable Physical Layer) ===
+Population: 10 | PASS: 0 | FAIL: 10 | UNKNOWN: 0 | Median probe cost: 0.031 ms/item
+  [FAIL] C01-01: driver: SqlValue::Decimal(@core.DecimalValue) in src/driver/pkg.generated.mbti
+  [FAIL] C01-02: driver: DriverError::CheckViolation in src/driver/pkg.generated.mbti
+  [FAIL] C01-03: driver: DriverCapability supports_for_update_skip_locked/supports_for_share/supports_advisory_locks
+  [FAIL] C01-04: driver: Session-level Advisory Lock handle API on DatabaseDriver/PostgresDriver
+  [FAIL] C01-05: storage: ColumnLogicalKind::Decimal(precision~, scale~)
+  [FAIL] C01-06: storage: readable_physical_identifier (>63B prefix+short-hash truncation)
+  [FAIL] C01-07: storage: CheckConstraint axiom_chk_* DDL + StorageError::CheckConstraintViolation
+  [FAIL] C01-08: storage: EntityMapping.indexes / managed_indexes + Pass 5 inferred & explicit IndexSpec DDL exports
+  [FAIL] C01-09: storage: KeyedProjectionSpec.key_properties automatic physical unique index
+  [FAIL] C01-10: migration: transitional compatibility for axiom_chk_* & idx_* & FaultInjectingDriver advisory lock forwarding
+=== Contract C-02 (Set-Level SQL Pushdown, Hierarchy CTE, Rich Query & Q-03 Primitives) ===
+Population: 10 | PASS: 1 | FAIL: 9 | UNKNOWN: 0 | Median probe cost: 0.101 ms/item
+  [PASS] C02-08: storage: QueryExecutor EXISTS pagination verified with zero >500 memory-slice cliff
+  [FAIL] C02-01: storage: UpdateExecutor Pass 3 live_old_columns blind set-level UPDATE (0 pre-SELECT)
+  [FAIL] C02-02: storage: ERStorage FOR UPDATE / FOR SHARE lock-mode read helpers
+  [FAIL] C02-03: storage: ERStorage atomic multi-column conditional CAS update helper
+  [FAIL] C02-04: storage: ERStorage natural-key atomic Upsert helper
+  [FAIL] C02-05: storage: ERStorage parameterized SQL atomic delta update (Int/Float/Decimal)
+  [FAIL] C02-06: storage: FilteredEntity single-pass local-column in-memory evaluation on write
+  [FAIL] C02-07: storage: HierarchyMatch WITH RECURSIVE CTE + AdmissionSnapshot subtree FOR UPDATE lock
+  [FAIL] C02-09: storage+runtime: EntityRetention::Cap SQL ROW_NUMBER() window pushdown (delete & ID-only fetch)
+  [FAIL] C02-10: storage+runtime: Rich query plane (count, aggregate GROUP BY, find_page, OrderByExpr::Distance)
+=== Contract C-03 (Replica/Telemetry Routing, Hashed Idempotency, BlobStore & Secret/PII Compliance) ===
+Population: 7 | PASS: 0 | FAIL: 7 | UNKNOWN: 0 | Median probe cost: 0.014 ms/item
+  [FAIL] C03-01: storage: _DispatchIdempotency_ fixed-length SHA-256 key_hash PK (>8KB key immunity)
+  [FAIL] C03-02: runtime: _Interaction_.result_ids_json column + TransactionalAudit.retention_ttl_ms cleanup
+  [FAIL] C03-03: runtime: ControllerConfig.read_replica_driver auto-routing for ReadOnlyQuery + Replica
+  [FAIL] C03-04: runtime: pluggable TelemetrySink trait for EventPersistence::TelemetryStream
+  [FAIL] C03-05: storage+runtime: ExternalBlobStore trait + built-in store offloading ExternalBlobRef columns & payloads
+  [FAIL] C03-06: runtime: @secret forced redaction across DispatchResult (data + mutations), idempotency cache & errors
+  [FAIL] C03-07: runtime: Controller::erase_subject (Delete/Erase & Pseudonymize) cascading Scheduler + internal tables + PiiErasureHook
+
+=== Cross-Package Exhaustive Match Site Census (Authoritative src/ scan) ===
+  SqlValue::: total=950 across {'src/activity': 46, 'src/async_computations': 65, 'src/computations': 142, 'src/driver': 62, 'src/migration': 164, 'src/runtime': 99, 'src/storage': 372}
+  DriverError::: total=191 across {'src/async_computations': 26, 'src/driver': 80, 'src/migration': 35, 'src/runtime': 26, 'src/storage': 24}
+  ColumnLogicalKind::: total=77 across {'src/computations': 2, 'src/migration': 15, 'src/storage': 60}
+  ManagedConstraintKind::: total=36 across {'src/migration': 17, 'src/storage': 19}

@@ -1,0 +1,13 @@
+=== Storage repros ===
+[fluxionlab/axiom] test storage/repro_c5_test.mbt:2 ("REPRO_BUG_C5_01: find_page Offset(limit=0, offset=0) include_total=true") failed: src/storage/repro_c5_test.mbt:21:3-21:38@fluxionlab/axiom FAILED: `Some(0) != Some(2)`
+diff:
+Some(-0 +2)
+[fluxionlab/axiom] test storage/repro_c5_test.mbt:26 ("REPRO_BUG_C5_01b: find_page Keyset on Bytes column round-trip") failed: fluxionlab/axiom/storage.StorageError.InvalidQuery
+Total tests: 2, passed: 0, failed: 2.
+STORAGE_RC=2
+=== Runtime repro ===
+[fluxionlab/axiom] test runtime/repro_c5_test.mbt:2 ("REPRO_BUG_C5_02: TransactionalAudit(capture_result_ids=true) when Get attribute_query omits id") failed: src/runtime/repro_c5_test.mbt:44:3-47:4@fluxionlab/axiom FAILED: `Some(Text("[]")) != Some(Text("[\"doc_1\"]"))`
+diff:
+Some(Text(-"[]" +"[\"doc_1\"]"))
+Total tests: 1, passed: 0, failed: 1.
+RUNTIME_RC=2

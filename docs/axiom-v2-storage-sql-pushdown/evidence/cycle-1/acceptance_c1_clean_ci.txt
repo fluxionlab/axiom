@@ -1,0 +1,47 @@
+=== Clean Clone Acceptance Verification (commit ec5fcd8) ===
+Contract census: total=27, pass=5, missing=22
+  [PASS] C01-01
+  [PASS] C01-02
+  [PASS] C01-03
+  [PASS] C01-04
+  [FAIL] C01-05
+  [FAIL] C01-06
+  [FAIL] C01-07
+  [FAIL] C01-08
+  [FAIL] C01-09
+  [FAIL] C01-10
+  [FAIL] C02-01
+  [FAIL] C02-02
+  [FAIL] C02-03
+  [FAIL] C02-04
+  [FAIL] C02-05
+  [FAIL] C02-06
+  [FAIL] C02-07
+  [PASS] C02-08
+  [FAIL] C02-09
+  [FAIL] C02-10
+  [FAIL] C03-01
+  [FAIL] C03-02
+  [FAIL] C03-03
+  [FAIL] C03-04
+  [FAIL] C03-05
+  [FAIL] C03-06
+  [FAIL] C03-07 (Controller::erase_subject not yet implemented; only Q-01 PiiErasureHook trait exists)
+
+=== Clean Clone bash scripts/ci.sh Summary ===
+==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+==> [1/6] Checking formatting (moon fmt --check)...
+Finished. moon: ran 180 tasks, now up to date
+==> [2/6] Updating & verifying package interfaces (.mbti)...
+Finished. moon: ran 18 tasks, now up to date
+==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+Finished. moon: ran 22 tasks, now up to date
+Finished. moon: ran 22 tasks, now up to date
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Finished. moon: ran 2 tasks, now up to date
+Total tests: 34, passed: 34, failed: 0.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+Total tests: 317, passed: 317, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+Total tests: 317, passed: 317, failed: 0.
+==> All axiom CI gates passed.
