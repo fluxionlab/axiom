@@ -7,6 +7,9 @@ priv enum WpFault {
   StripRelationDeleteEndpoint
   CorruptPairingRead
   CorruptFilteredViewTruth
+  DegradeBlindUpdateToPreSelect
+  SkipCheckViolationClassification
+  CorruptDecimalCheckInvariant
 }
 
 ///|
@@ -56,17 +59,33 @@ fn pick_cardinality(rng : FuzzRng) -> @core.Cardinality {
 fn build_wp_fuzz_schema(
   rng : FuzzRng,
 ) -> WpSchemaConfig raise @core.SchemaError {
-  let e0 = @core.Entity::new("WpE0", properties=[
-    @core.Property::string(
-      "label",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("init"))),
+  let avail_check = @core.CheckConstraint::new(
+    "avail_ge_zero",
+    @core.ScalarExpr::Compare(
+      op=@core.ScalarCompareOp::Gte,
+      lhs=@core.ScalarExpr::Column("balance"),
+      rhs=@core.ScalarExpr::Column("reserved"),
     ),
-    @core.Property::int("score", nullable=true),
-    @core.Property::boolean(
-      "active",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
-    ),
-  ])
+  )
+  let e0 = @core.Entity::new(
+    "WpE0",
+    properties=[
+      @core.Property::string(
+        "label",
+        default_value=Some(
+          @core.DefaultValueSpec::Literal(Json::string("init")),
+        ),
+      ),
+      @core.Property::int("score", nullable=true),
+      @core.Property::boolean(
+        "active",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      ),
+      @core.Property::decimal("balance", precision=18, scale=6, nullable=true),
+      @core.Property::decimal("reserved", precision=18, scale=6, nullable=true),
+    ],
+    check_constraints=[avail_check],
+  )
   let e1 = @core.Entity::new("WpE1", properties=[
     @core.Property::string(
       "label",
@@ -78,17 +97,25 @@ fn build_wp_fuzz_schema(
       default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
     ),
   ])
-  let e2 = @core.Entity::new("WpE2", properties=[
-    @core.Property::string(
-      "label",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("init"))),
-    ),
-    @core.Property::int("score", nullable=true),
-    @core.Property::boolean(
-      "active",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
-    ),
-  ])
+  let e2 = @core.Entity::new(
+    "WpE2",
+    properties=[
+      @core.Property::string(
+        "label",
+        default_value=Some(
+          @core.DefaultValueSpec::Literal(Json::string("init")),
+        ),
+      ),
+      @core.Property::int("score", nullable=true),
+      @core.Property::boolean(
+        "active",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      ),
+      @core.Property::decimal("balance", precision=18, scale=6, nullable=true),
+      @core.Property::decimal("reserved", precision=18, scale=6, nullable=true),
+    ],
+    check_constraints=[avail_check],
+  )
 
   let input_a = @core.Entity::new("WpInputA", properties=[
     @core.Property::string(
@@ -1633,6 +1660,90 @@ async fn assert_wp_structural_invariants(
       fuzz_join_strings(fuzz_dedup_sorted(hmru_nested_pairs)),
     )
   }
+
+  // Decimal(18, 6) scale & CheckConstraint (balance >= reserved) invariant across all surviving WpE0 & WpE2 rows
+  let mut injected_dec_fault = false
+  for checked_ent in ["WpE0", "WpE2"] {
+    let rows = snap.rows.get(checked_ent).unwrap()
+    for id, fields in rows {
+      let bal_v = fields.get("balance").unwrap_or(@driver.SqlValue::Null)
+      let res_v = fields.get("reserved").unwrap_or(@driver.SqlValue::Null)
+      match (bal_v, res_v) {
+        (@driver.SqlValue::Decimal(b), @driver.SqlValue::Decimal(r)) => {
+          let eff_b = if fault == WpFault::CorruptDecimalCheckInvariant &&
+            !injected_dec_fault {
+            injected_dec_fault = true
+            r.sub(fuzz_dec("0.000001"))
+          } else {
+            b
+          }
+          if eff_b.scale != 6 || r.scale != 6 {
+            fail(
+              label +
+              " [decimal-scale] " +
+              checked_ent +
+              "#" +
+              id +
+              " expected scale=6, got balance=" +
+              eff_b.to_string() +
+              " reserved=" +
+              r.to_string(),
+            )
+          }
+          if eff_b.compare(r) < 0 {
+            fail(
+              label +
+              " [check-invariant] " +
+              checked_ent +
+              "#" +
+              id +
+              " violated balance >= reserved: balance=" +
+              eff_b.to_string() +
+              " reserved=" +
+              r.to_string(),
+            )
+          }
+        }
+        (@driver.SqlValue::Decimal(b), @driver.SqlValue::Null) =>
+          if b.scale != 6 {
+            fail(
+              label +
+              " [decimal-scale] " +
+              checked_ent +
+              "#" +
+              id +
+              " balance expected scale=6, got " +
+              b.to_string(),
+            )
+          }
+        (@driver.SqlValue::Null, @driver.SqlValue::Decimal(r)) =>
+          if r.scale != 6 {
+            fail(
+              label +
+              " [decimal-scale] " +
+              checked_ent +
+              "#" +
+              id +
+              " reserved expected scale=6, got " +
+              r.to_string(),
+            )
+          }
+        (@driver.SqlValue::Null, @driver.SqlValue::Null) => ()
+        _ =>
+          fail(
+            label +
+            " [decimal-type] " +
+            checked_ent +
+            "#" +
+            id +
+            " non-Decimal value in balance/reserved: balance=" +
+            fuzz_sql_value_str(bal_v) +
+            " reserved=" +
+            fuzz_sql_value_str(res_v),
+          )
+      }
+    }
+  }
 }
 
 ///|
@@ -1733,14 +1844,57 @@ fn describe_wp_storage_error(err : @storage.StorageError) -> String {
 fn is_expected_wp_storage_rejection(err : @storage.StorageError) -> Bool {
   match err {
     @storage.StorageError::UniqueConstraintViolation(..)
+    | @storage.StorageError::CheckConstraintViolation(..)
     | @storage.StorageError::RecordNotFound(..)
     | @storage.StorageError::InvalidRecord(_)
     | @storage.StorageError::UnknownProperty(..)
     | @storage.StorageError::Driver(@driver.DriverError::UniqueViolation(..))
+    | @storage.StorageError::Driver(@driver.DriverError::CheckViolation(..))
     | @storage.StorageError::Driver(
       @driver.DriverError::ForeignKeyViolation(..),
     ) => true
     _ => false
+  }
+}
+
+///|
+fn gen_wp_valid_decimal_pair(
+  rng : FuzzRng,
+) -> (@driver.SqlValue, @driver.SqlValue) {
+  if rng.chance(1, 6) {
+    return (@driver.SqlValue::Null, @driver.SqlValue::Null)
+  }
+  let pool = fuzz_dec_pool()
+  let a = fuzz_dec(rng.pick(pool))
+  let b = fuzz_dec(rng.pick(pool))
+  if a.compare(b) >= 0 {
+    (@driver.SqlValue::Decimal(a), @driver.SqlValue::Decimal(b))
+  } else {
+    (@driver.SqlValue::Decimal(b), @driver.SqlValue::Decimal(a))
+  }
+}
+
+///|
+fn gen_wp_invalid_decimal_pair(
+  rng : FuzzRng,
+) -> (@driver.SqlValue, @driver.SqlValue) {
+  // Always strictly violates balance >= reserved (including tricky cross-digit 9.5 vs 10.0 and negatives!)
+  match rng.next_int(3) {
+    0 =>
+      (
+        @driver.SqlValue::Decimal(fuzz_dec("9.500000")),
+        @driver.SqlValue::Decimal(fuzz_dec("10.000000")),
+      )
+    1 =>
+      (
+        @driver.SqlValue::Decimal(fuzz_dec("-100.000000")),
+        @driver.SqlValue::Decimal(fuzz_dec("-12.500000")),
+      )
+    _ =>
+      (
+        @driver.SqlValue::Decimal(fuzz_dec("0.000000")),
+        @driver.SqlValue::Decimal(fuzz_dec("0.000001")),
+      )
   }
 }
 
@@ -1773,6 +1927,7 @@ async fn run_wp_fuzz_seed(
   storage.setup(driver)
 
   let mut executed = 0
+  let (spy_drv, spy_log) = FuzzSqlSpyDriver::wrap(driver)
   let mut cur_snap = take_wp_snapshot(storage, driver, cfg)
   for step = 0; step < steps; step = step + 1 {
     let before = cur_snap
@@ -1793,19 +1948,27 @@ async fn run_wp_fuzz_seed(
     let mut op_desc = ""
     let mut rejected = false
     let mut must_reject = false
+    let mut must_be_check_violation = false
+    let mut got_check_violation = false
+    let mut ran_blind_update = false
 
     // Early steps bias toward populating entities so pools fill immediately
     let roll = if step < 6 { rng.next_int(35) } else { rng.next_int(100) }
 
     try {
       if roll < 18 {
-        // Create plain entity WpE0 / WpE1 / WpE2
+        // Create plain entity WpE0 / WpE1 / WpE2 (with Decimal balance/reserved on WpE0/WpE2)
         let ename = rng.pick(cfg.plain_entities)
         op_desc = "create(" + ename + ")"
         let data : Map[String, @driver.SqlValue] = Map([])
         data.set("label", gen_wp_label(rng))
         data.set("score", gen_wp_score(rng))
         data.set("active", @driver.SqlValue::Bool(rng.chance(2, 3)))
+        if ename == "WpE0" || ename == "WpE2" {
+          let (bal, res) = gen_wp_valid_decimal_pair(rng)
+          data.set("balance", bal)
+          data.set("reserved", res)
+        }
         let _ = storage.create(driver, ename, data, events)
       } else if roll < 28 {
         // Create MergedEntity concrete input (WpInputA or WpInputB)
@@ -1828,6 +1991,9 @@ async fn run_wp_fuzz_seed(
         fields.set("label", gen_wp_label(rng))
         fields.set("score", gen_wp_score(rng))
         fields.set("active", @driver.SqlValue::Bool(rng.chance(2, 3)))
+        let (bal, res) = gen_wp_valid_decimal_pair(rng)
+        fields.set("balance", bal)
+        fields.set("reserved", res)
         let wr = @storage.WriteWithRelations::new(fields~)
         let rprops : Map[String, @driver.SqlValue] = Map([])
         if cfg.r0_spec.has_props {
@@ -1869,6 +2035,35 @@ async fn run_wp_fuzz_seed(
           }
         }
         let _ = storage.create_with_relations(driver, "WpE0", wr, events)
+      } else if roll < 45 {
+        // PlanDriven blind set UPDATE on WpE2 (no FilteredEntity/FilteredRelation views, no live_old_columns):
+        // MUST execute with 0 pre-write SELECTs and emit old_record=None!
+        if e2_ids.length() > 0 {
+          let id = rng.pick(e2_ids)
+          op_desc = "blind_update(WpE2#" + id + ")"
+          let patch : Map[String, @driver.SqlValue] = Map([])
+          patch.set("label", gen_wp_label(rng))
+          let (bal, res) = gen_wp_valid_decimal_pair(rng)
+          patch.set("balance", bal)
+          patch.set("reserved", res)
+          let eff_policy = if fault == WpFault::DegradeBlindUpdateToPreSelect {
+            @storage.UpdateOldRecordPolicy::FullSnapshot
+          } else {
+            @storage.UpdateOldRecordPolicy::PlanDriven
+          }
+          spy_log.clear()
+          let _ = storage.update(
+            spy_drv,
+            "WpE2",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
+            patch,
+            events,
+            old_record_policy=eff_policy,
+          )
+          ran_blind_update = true
+        } else {
+          op_desc = "noop(empty_blind_update_pool)"
+        }
       } else if roll < 52 {
         // Update scalar fields (plain, merged input, merged union, or filtered entity!)
         let pick_kind = rng.next_int(5)
@@ -1893,6 +2088,12 @@ async fn run_wp_fuzz_seed(
           }
           if target_name != "WpUnion" && rng.chance(1, 2) {
             patch.set("active", @driver.SqlValue::Bool(rng.chance(1, 2)))
+          }
+          if (target_name == "WpE0" || target_name == "WpE2") &&
+            rng.chance(1, 2) {
+            let (bal, res) = gen_wp_valid_decimal_pair(rng)
+            patch.set("balance", bal)
+            patch.set("reserved", res)
           }
           let _ = storage.update(
             driver,
@@ -2161,7 +2362,7 @@ async fn run_wp_fuzz_seed(
         } else {
           op_desc = "noop(no_links_to_delete)"
         }
-      } else if roll < 97 {
+      } else if roll < 93 {
         // DeleteEntity (plain, merged input, merged union, or filtered entity -> exercises cascades!)
         let pick_del = rng.next_int(6)
         let (target_name, pool) = if pick_del == 0 {
@@ -2190,16 +2391,80 @@ async fn run_wp_fuzz_seed(
           op_desc = "noop(empty_delete_pool)"
         }
       } else {
-        // Negative fail-fast guard probe (abstract create / sibling column pollution / unknown field)
+        // Negative fail-fast guard probes: CheckConstraint (create, full update, blind update)
+        // plus abstract create / sibling column pollution / unknown field
         must_reject = true
-        match rng.next_int(3) {
+        match rng.next_int(6) {
           0 => {
+            op_desc = "guard_check_create(WpE0)"
+            must_be_check_violation = true
+            let (bal, res) = gen_wp_invalid_decimal_pair(rng)
+            let data : Map[String, @driver.SqlValue] = Map([])
+            data.set("label", gen_wp_label(rng))
+            data.set("balance", bal)
+            data.set("reserved", res)
+            let _ = storage.create(driver, "WpE0", data, events)
+          }
+          1 =>
+            if e2_ids.length() > 0 {
+              let id = rng.pick(e2_ids)
+              op_desc = "guard_check_blind_update(WpE2#" + id + ")"
+              must_be_check_violation = true
+              let (bal, res) = gen_wp_invalid_decimal_pair(rng)
+              let patch : Map[String, @driver.SqlValue] = Map([])
+              patch.set("balance", bal)
+              patch.set("reserved", res)
+              let _ = storage.update(
+                driver,
+                "WpE2",
+                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
+                patch,
+                events,
+                old_record_policy=@storage.UpdateOldRecordPolicy::PlanDriven,
+              )
+            } else {
+              op_desc = "guard_check_create(WpE2)"
+              must_be_check_violation = true
+              let (bal, res) = gen_wp_invalid_decimal_pair(rng)
+              let data : Map[String, @driver.SqlValue] = Map([])
+              data.set("label", gen_wp_label(rng))
+              data.set("balance", bal)
+              data.set("reserved", res)
+              let _ = storage.create(driver, "WpE2", data, events)
+            }
+          2 =>
+            if e0_ids.length() > 0 {
+              let id = rng.pick(e0_ids)
+              op_desc = "guard_check_update(WpE0#" + id + ")"
+              must_be_check_violation = true
+              let (bal, res) = gen_wp_invalid_decimal_pair(rng)
+              let patch : Map[String, @driver.SqlValue] = Map([])
+              patch.set("balance", bal)
+              patch.set("reserved", res)
+              let _ = storage.update(
+                driver,
+                "WpE0",
+                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
+                patch,
+                events,
+              )
+            } else {
+              op_desc = "guard_check_create(WpE0_fallback)"
+              must_be_check_violation = true
+              let (bal, res) = gen_wp_invalid_decimal_pair(rng)
+              let data : Map[String, @driver.SqlValue] = Map([])
+              data.set("label", gen_wp_label(rng))
+              data.set("balance", bal)
+              data.set("reserved", res)
+              let _ = storage.create(driver, "WpE0", data, events)
+            }
+          3 => {
             op_desc = "guard_abstract_create(WpUnion)"
             let data : Map[String, @driver.SqlValue] = Map([])
             data.set("label", @driver.SqlValue::Text("illegal"))
             let _ = storage.create(driver, "WpUnion", data, events)
           }
-          1 => {
+          4 => {
             op_desc = "guard_sibling_pollution(WpInputA.tagB)"
             let data : Map[String, @driver.SqlValue] = Map([])
             data.set("label", @driver.SqlValue::Text("illegal"))
@@ -2218,6 +2483,13 @@ async fn run_wp_fuzz_seed(
     } catch {
       err => {
         rejected = true
+        match err {
+          @storage.StorageError::CheckConstraintViolation(..) =>
+            if fault != WpFault::SkipCheckViolationClassification {
+              got_check_violation = true
+            }
+          _ => ()
+        }
         if !is_expected_wp_storage_rejection(err) {
           fail(
             "[write_path_structural_fuzz backend=" +
@@ -2247,6 +2519,34 @@ async fn run_wp_fuzz_seed(
 
     if must_reject && !rejected {
       fail(step_label + " expected fail-fast rejection but write SUCCEEDED")
+    }
+    if must_be_check_violation && !got_check_violation {
+      fail(
+        step_label +
+        " [check-classification] expected StorageError::CheckConstraintViolation",
+      )
+    }
+    if ran_blind_update {
+      let pre_selects = spy_log.count_kind("SELECT")
+      let updates = spy_log.count_kind("UPDATE")
+      if pre_selects != 0 || updates != 1 {
+        fail(
+          step_label +
+          " [blind-update-pushdown] expected 0 pre-write SELECT and 1 UPDATE, got selects=" +
+          pre_selects.to_string() +
+          " updates=" +
+          updates.to_string(),
+        )
+      }
+      for ev in events {
+        if ev.kind == @core.MutationEventKind::Update &&
+          !(ev.old_record is None) {
+          fail(
+            step_label +
+            " [blind-update-event] expected old_record=None on PlanDriven blind update",
+          )
+        }
+      }
     }
 
     let after = take_wp_snapshot(storage, driver, cfg, label=step_label)
@@ -2278,15 +2578,16 @@ async fn run_wp_fuzz_seed(
 }
 
 ///|
-async test "[Q03-C3-Z3] write_path_structural_fuzz SQLite (multi-cardinality + reliance + symmetric + Filtered/Merged + event oracle)" {
+async test "[Q03-C3-Z3] write_path_structural_fuzz SQLite (multi-cardinality + Decimal + CheckConstraint + PlanDriven blind UPDATE + event oracle)" {
   let seeds = fuzz_seed_count()
+  let mut ran = 0
   for seed = 1; seed <= seeds; seed = seed + 1 {
     let db = @driver.SqliteDriver::open_memory()
     let drv : &@driver.DatabaseDriver = db
     let executed = run_wp_fuzz_seed(
       "sqlite",
       seed,
-      32,
+      36,
       drv,
       @driver.Dialect::Sqlite,
       WpFault::NoFault,
@@ -2300,20 +2601,27 @@ async test "[Q03-C3-Z3] write_path_structural_fuzz SQLite (multi-cardinality + r
         executed.to_string() +
         ")",
     )
+    ran = ran + 1
   }
+  assert_eq(ran, seeds)
+  println(
+    "[fuzz-seeds] suite=write_path_structural_fuzz backend=sqlite seeds=" +
+    ran.to_string(),
+  )
 }
 
 ///|
-async test "[Q03-C3-Z3] write_path_structural_fuzz Postgres (multi-cardinality + reliance + symmetric + Filtered/Merged + event oracle)" {
+async test "[Q03-C3-Z3] write_path_structural_fuzz Postgres (multi-cardinality + Decimal + CheckConstraint + PlanDriven blind UPDATE + event oracle)" {
   let seeds = fuzz_seed_count()
   @driver.with_isolated_pg_db("wp_fuzz", async fn(pg) {
     let drv : &@driver.DatabaseDriver = pg
+    let mut ran = 0
     for seed = 1; seed <= seeds; seed = seed + 1 {
       fuzz_reset_pg_public_schema(drv)
       let executed = run_wp_fuzz_seed(
         "postgres",
         seed,
-        32,
+        36,
         drv,
         @driver.Dialect::Postgres,
         WpFault::NoFault,
@@ -2326,18 +2634,33 @@ async test "[Q03-C3-Z3] write_path_structural_fuzz Postgres (multi-cardinality +
           executed.to_string() +
           ")",
       )
+      ran = ran + 1
     }
+    assert_eq(ran, seeds)
+    println(
+      "[fuzz-seeds] suite=write_path_structural_fuzz backend=postgres seeds=" +
+      ran.to_string(),
+    )
   })
 }
 
 ///|
-async test "[Q03-C3-Z4] write_path_structural_fuzz bad-truth sensitivity (dropped event, phantom delete, missing endpoint, broken pairing, broken view)" {
+async test "[Q03-C3-Z4] write_path_structural_fuzz bad-truth sensitivity (events, views, blind-update pre-select, check classification, decimal invariant)" {
   let faults : Array[(String, WpFault)] = [
     ("drop_event", WpFault::DropEvent),
     ("phantom_delete_event", WpFault::PhantomDeleteEvent),
     ("strip_relation_delete_endpoint", WpFault::StripRelationDeleteEndpoint),
     ("corrupt_pairing_read", WpFault::CorruptPairingRead),
     ("corrupt_filtered_view_truth", WpFault::CorruptFilteredViewTruth),
+    (
+      "degrade_blind_update_to_pre_select",
+      WpFault::DegradeBlindUpdateToPreSelect,
+    ),
+    (
+      "skip_check_violation_classification",
+      WpFault::SkipCheckViolationClassification,
+    ),
+    ("corrupt_decimal_check_invariant", WpFault::CorruptDecimalCheckInvariant),
   ]
   for entry in faults {
     let (fault_name, fault) = entry

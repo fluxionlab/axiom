@@ -60,9 +60,15 @@ pub fn decode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32
 
 pub async fn discard_unfinished_migration_run(&@driver.DatabaseDriver, String) -> Bool raise @migration.MigrationError
 
+pub fn dispatch_idempotency_key_hash(String) -> String
+
 pub let dispatch_idempotency_table_name : String
 
 pub fn encode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise @storage.StorageError
+
+pub let external_blob_ref_marker_key : String
+
+pub let external_blob_uri_prefix : String
 
 pub fn extract_activity_id(@runtime.InteractionContext) -> String?
 
@@ -79,6 +85,8 @@ pub let hard_deletion_property_name : String
 pub let interaction_event_entity_name : String
 
 pub async fn introspect_database_catalog(&@driver.DatabaseDriver) -> @migration.DatabaseCatalog raise @migration.MigrationError
+
+pub fn is_local_only_match_exp(@storage.EntityMapping, @storage.MatchExp) -> Bool
 
 pub fn is_post_commit_phase_complete(@runtime.DispatchResult) -> Bool
 
@@ -120,15 +128,27 @@ pub fn readable_physical_identifier(String, String, max_bytes? : Int32) -> Strin
 
 pub let real_dictionary_table_name : String
 
+pub let redacted_secret_placeholder : String
+
 pub fn register_builtin_computations(@runtime.ComputationRegistry, @core.Schema, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> Unit
 
 pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> Unit
 
 pub fn resolve_task_table_name(@runtime.ComputationTarget, @core.AsyncConfig) -> String
 
+pub fn sanitize_driver_error(@driver.DriverError, Array[String]) -> @driver.DriverError
+
+pub fn sanitize_runtime_error(@runtime.RuntimeError, Array[String]) -> @runtime.RuntimeError
+
+pub fn sanitize_secret_text(String, Array[String]) -> String
+
+pub fn sanitize_storage_error(@storage.StorageError, Array[String]) -> @storage.StorageError
+
 pub async fn save_migration_manifest(&@driver.DatabaseDriver, @migration.MigrationManifest, Int64) -> Unit raise @migration.MigrationError
 
 pub fn scoped_interaction_name(String, String) -> String
+
+pub fn sha256_bytes_hex(Bytes) -> String
 
 pub fn sha256_canonical_json(@json.Json) -> String
 
@@ -137,6 +157,10 @@ pub fn sha256_hex(String) -> String
 pub fn test_pg_base_url() -> String raise @driver.DriverError
 
 pub fn test_pg_wt_hash() -> String
+
+pub fn utf8_decode_bytes(Bytes) -> String?
+
+pub fn utf8_encode_string(String) -> Bytes
 
 pub fn validate_test_pg_url(String) -> Unit raise @driver.DriverError
 
@@ -190,6 +214,14 @@ pub using @core {type AdmissionSnapshot}
 pub using @runtime {type AdmissionSnapshotView}
 
 pub using @runtime {type AfterDispatchContext}
+
+pub using @storage {type AggregateMetric}
+
+pub using @storage {type AggregateOp}
+
+pub using @storage {type AggregateRequest}
+
+pub using @storage {type AggregateRow}
 
 pub using @computations {type AnyHandle}
 
@@ -264,6 +296,8 @@ pub using @runtime {type BusinessTransactionScope}
 pub using @core {type Cardinality}
 
 pub using @core {type CasConflictPolicy}
+
+pub using @storage {type CasUpdateOutcome}
 
 pub using @migration {type CascadeDeletionScopeResult}
 
@@ -421,6 +455,8 @@ pub using @runtime {type DispatchOutcome}
 
 pub using @runtime {type DispatchResult}
 
+pub using @storage {type DistanceMetric}
+
 pub using @driver {type DriverCapability}
 
 pub using @driver {type DriverError}
@@ -471,6 +507,8 @@ pub using @computations {type ExecutionTraceBook}
 
 pub using @core {type ExternalBlobColumn}
 
+pub using @storage {type ExternalBlobDescriptor}
+
 pub using @core {type ExternalProcessSpec}
 
 pub using @migration {type FactPropertyBackfillPlan}
@@ -503,6 +541,8 @@ pub using @activity {type GraphNodeKind}
 
 pub using @activity {type GroupKind}
 
+pub using @storage {type HavingExp}
+
 pub using @core {type HierarchyDirection}
 
 pub using @storage {type HydratedNode}
@@ -518,6 +558,10 @@ pub using @core {type IdempotencyScope}
 pub using @core {type IdempotencySpec}
 
 pub using @storage {type IdentityMapping}
+
+pub using @storage {type InMemoryBlobStore}
+
+pub using @runtime {type InMemoryTelemetrySink}
 
 pub using @runtime {type IncrementalPlan}
 
@@ -651,9 +695,15 @@ pub using @storage {type NullsOrder}
 
 pub using @storage {type OrderBy}
 
+pub using @storage {type OrderByExpr}
+
 pub using @core {type OrphanTaskPolicy}
 
 pub using @core {type OutboxSpec}
+
+pub using @storage {type PageRequest}
+
+pub using @storage {type PageResult}
 
 pub using @core {type Payload}
 
@@ -750,6 +800,8 @@ pub using @runtime {type RetentionEntityReport}
 pub using @runtime {type RetentionReport}
 
 pub using @core {type RetentionTtl}
+
+pub using @storage {type RowLockMode}
 
 pub using @runtime {type RuntimeError}
 
@@ -857,6 +909,10 @@ pub using @migration {type StorageTableManifest}
 
 pub using @runtime {type StorageTransactionScope}
 
+pub using @runtime {type SubjectErasureRecordReport}
+
+pub using @runtime {type SubjectErasureReport}
+
 pub using @computations {type SummationHandle}
 
 pub using @core {type SummationSpec}
@@ -864,6 +920,8 @@ pub using @core {type SummationSpec}
 pub using @runtime {type SystemClock}
 
 pub using @migration {type TakeoverTargetType}
+
+pub using @runtime {type TelemetryEvent}
 
 pub using @runtime {type TimerScheduleRequest}
 
@@ -893,6 +951,10 @@ pub using @core {type TransformTrack}
 
 pub using @core {type UniqueConstraint}
 
+pub using @storage {type UpdateOldRecordPolicy}
+
+pub using @storage {type UpsertOutcome}
+
 pub type ValueExtractorFn = (@storage.Record) -> Double
 
 pub using @core {type VectorMetric}
@@ -921,11 +983,15 @@ pub using @runtime {trait ComputationHandle}
 
 pub using @driver {trait DatabaseDriver}
 
+pub using @storage {trait ExternalBlobStore}
+
 pub using @runtime {trait PiiErasureHook}
 
 pub using @runtime {trait RuntimeHook}
 
 pub using @runtime {trait SetupAcceptanceHook}
+
+pub using @runtime {trait TelemetrySink}
 
 pub using @driver {trait TransactionConn}
 

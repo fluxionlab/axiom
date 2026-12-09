@@ -7,6 +7,9 @@ priv enum DfFault {
   CorruptPgSnapshotField
   CorruptPgQueryOrder
   CorruptPgBijectionId
+  CorruptPgDecimalAggregate
+  CorruptPgCheckClassification
+  CorruptPgHierarchyResult
 }
 
 ///|
@@ -51,20 +54,36 @@ fn df_pick_cardinality(rng : FuzzRng) -> @core.Cardinality {
 fn build_df_fuzz_schema(
   rng : FuzzRng,
 ) -> DfSchemaConfig raise @core.SchemaError {
-  let e0 = @core.Entity::new("DfE0", properties=[
-    @core.Property::int("seq"),
-    @core.Property::string(
-      "label",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("init"))),
+  let avail_check = @core.CheckConstraint::new(
+    "avail_ge_zero",
+    @core.ScalarExpr::Compare(
+      op=@core.ScalarCompareOp::Gte,
+      lhs=@core.ScalarExpr::Column("balance"),
+      rhs=@core.ScalarExpr::Column("reserved"),
     ),
-    @core.Property::string("tag", nullable=true),
-    @core.Property::int("score", nullable=true),
-    @core.Property::int("alt_score", nullable=true),
-    @core.Property::boolean(
-      "active",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
-    ),
-  ])
+  )
+  let e0 = @core.Entity::new(
+    "DfE0",
+    properties=[
+      @core.Property::int("seq"),
+      @core.Property::string(
+        "label",
+        default_value=Some(
+          @core.DefaultValueSpec::Literal(Json::string("init")),
+        ),
+      ),
+      @core.Property::string("tag", nullable=true),
+      @core.Property::int("score", nullable=true),
+      @core.Property::int("alt_score", nullable=true),
+      @core.Property::boolean(
+        "active",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      ),
+      @core.Property::decimal("balance", precision=18, scale=6, nullable=true),
+      @core.Property::decimal("reserved", precision=18, scale=6, nullable=true),
+    ],
+    check_constraints=[avail_check],
+  )
   let e1 = @core.Entity::new("DfE1", properties=[
     @core.Property::int("seq"),
     @core.Property::string(
@@ -78,6 +97,8 @@ fn build_df_fuzz_schema(
       "active",
       default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
     ),
+    @core.Property::decimal("balance", precision=18, scale=6, nullable=true),
+    @core.Property::decimal("reserved", precision=18, scale=6, nullable=true),
   ])
   let e2 = @core.Entity::new("DfE2", properties=[
     @core.Property::int("seq"),
@@ -441,8 +462,26 @@ fn build_df_fuzz_schema(
     filtered_entities.push("DfLinkedHighE0")
   }
 
+  // Dedicated self-referential hierarchy relation on DfE2 (present in 100% of seeds for HierarchyMatch CTE parity)
+  let e2_tree = @core.Relation::new(
+    name=Some("DfE2Tree"),
+    source="DfE2",
+    source_property="tree_parent",
+    target="DfE2",
+    target_property="tree_children",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let e2_tree_spec : DfRelSpec = {
+    name: "DfE2Tree",
+    source: "DfE2",
+    target: "DfE2",
+    cardinality: @core.Cardinality::ManyToOne,
+    is_symmetric: false,
+    has_props: false,
+  }
+
   let all_base_rels : Array[DfRelSpec] = [
-    r0_spec, r1_spec, r2_spec, r3_spec, mr_a_spec, mr_b_spec, mr_union_spec,
+    r0_spec, r1_spec, r2_spec, r3_spec, e2_tree_spec, mr_a_spec, mr_b_spec, mr_union_spec,
   ]
   let rel_by_name : Map[String, DfRelSpec] = Map([])
   for r in all_base_rels {
@@ -450,7 +489,7 @@ fn build_df_fuzz_schema(
   }
 
   let schema = @core.Schema::new(entities~, relations=[
-    r0, r1, r2, r3, fr0, mr_a, mr_b, mr_union, high_mr_union,
+    r0, r1, r2, r3, e2_tree, fr0, mr_a, mr_b, mr_union, high_mr_union,
   ])
   {
     schema,
@@ -1163,6 +1202,7 @@ priv enum DfOpIntent {
   CreateEntity(String, Map[String, @driver.SqlValue])
   CreateWithRelations(String, @storage.WriteWithRelations)
   UpdateEntity(String, String, Map[String, @driver.SqlValue])
+  AtomicDeltaDecimal(String, String, Map[String, @driver.SqlValue])
   UpdateWithRelations(String, String, @storage.WriteWithRelations)
   CreateRelation(String, String, String, Map[String, @driver.SqlValue])
   UpdateRelationById(String, String, Map[String, @driver.SqlValue])
@@ -1178,6 +1218,8 @@ fn DfOpIntent::describe(self : DfOpIntent) -> String {
     DfOpIntent::CreateEntity(e, _) => "create(" + e + ")"
     DfOpIntent::CreateWithRelations(e, _) => "create_with_relations(" + e + ")"
     DfOpIntent::UpdateEntity(e, id, _) => "update(" + e + "#" + id + ")"
+    DfOpIntent::AtomicDeltaDecimal(e, id, _) =>
+      "atomic_delta(" + e + "#" + id + ")"
     DfOpIntent::UpdateWithRelations(e, id, _) =>
       "update_with_relations(" + e + "#" + id + ")"
     DfOpIntent::CreateRelation(r, s, t, _) =>
@@ -1214,6 +1256,12 @@ fn DfOpIntent::translate_to_pg(
         e,
         bijection.entity_to_pg(e, id, ctx),
         df_copy_fields(patch),
+      )
+    DfOpIntent::AtomicDeltaDecimal(e, id, deltas) =>
+      DfOpIntent::AtomicDeltaDecimal(
+        e,
+        bijection.entity_to_pg(e, id, ctx),
+        df_copy_fields(deltas),
       )
     DfOpIntent::UpdateWithRelations(e, id, w) =>
       DfOpIntent::UpdateWithRelations(
@@ -1294,6 +1342,16 @@ async fn execute_df_intent(
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
           patch,
           events,
+        )
+      }
+      DfOpIntent::AtomicDeltaDecimal(e, id, deltas) => {
+        let _ = storage.atomic_delta(
+          driver,
+          e,
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
+          deltas,
+          events,
+          old_record_policy=@storage.UpdateOldRecordPolicy::FullSnapshot,
         )
       }
       DfOpIntent::UpdateWithRelations(e, id, w) => {
@@ -1418,6 +1476,51 @@ async fn execute_df_intent(
             d.set("label", @driver.SqlValue::Text("missing_seq"))
             let _ = storage.create(driver, "DfE0", d, events)
           }
+          9 => {
+            // CheckConstraint violation on create (9.500000 < 10.000000)
+            let d : Map[String, @driver.SqlValue] = Map([])
+            d.set("seq", @driver.SqlValue::Int(999L))
+            d.set("label", @driver.SqlValue::Text("check_fail_create"))
+            d.set("balance", @driver.SqlValue::Decimal(fuzz_dec("9.500000")))
+            d.set("reserved", @driver.SqlValue::Decimal(fuzz_dec("10.000000")))
+            let _ = storage.create(driver, "DfE0", d, events)
+          }
+          10 =>
+            match maybe_e0_id {
+              Some(e0id) => {
+                // CheckConstraint violation on update (-100.000000 < -12.500000)
+                let d : Map[String, @driver.SqlValue] = Map([])
+                d.set(
+                  "balance",
+                  @driver.SqlValue::Decimal(fuzz_dec("-100.000000")),
+                )
+                d.set(
+                  "reserved",
+                  @driver.SqlValue::Decimal(fuzz_dec("-12.500000")),
+                )
+                let _ = storage.update(
+                  driver,
+                  "DfE0",
+                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e0id)),
+                  d,
+                  events,
+                )
+              }
+              None => {
+                let d : Map[String, @driver.SqlValue] = Map([])
+                d.set("seq", @driver.SqlValue::Int(999L))
+                d.set("label", @driver.SqlValue::Text("check_fail_fallback"))
+                d.set(
+                  "balance",
+                  @driver.SqlValue::Decimal(fuzz_dec("0.000000")),
+                )
+                d.set(
+                  "reserved",
+                  @driver.SqlValue::Decimal(fuzz_dec("0.000001")),
+                )
+                let _ = storage.create(driver, "DfE0", d, events)
+              }
+            }
           _ =>
             match maybe_a_id {
               Some(aid) => {
@@ -1917,6 +2020,20 @@ fn df_gen_entity_fields(
     m.set("tag", df_gen_tag(rng))
     m.set("alt_score", df_gen_score(rng))
     m.set("active", @driver.SqlValue::Bool(rng.chance(2, 3)))
+    if rng.chance(1, 5) {
+      m.set("balance", @driver.SqlValue::Null)
+      m.set("reserved", @driver.SqlValue::Null)
+    } else {
+      let a = fuzz_dec(rng.pick(fuzz_dec_pool()))
+      let b = fuzz_dec(rng.pick(fuzz_dec_pool()))
+      if a.compare(b) >= 0 {
+        m.set("balance", @driver.SqlValue::Decimal(a))
+        m.set("reserved", @driver.SqlValue::Decimal(b))
+      } else {
+        m.set("balance", @driver.SqlValue::Decimal(b))
+        m.set("reserved", @driver.SqlValue::Decimal(a))
+      }
+    }
   } else if entity == "DfE2" {
     m.set("tag", df_gen_tag(rng))
     m.set("active", @driver.SqlValue::Bool(rng.chance(2, 3)))
@@ -2321,9 +2438,21 @@ fn df_decide_intent(
       )
     }
   } else if roll < 76 {
-    // CreateRelation (including deliberate reverse edge attempts on symmetric DfR2!)
-    let which = rng.next_int(6)
-    if which == 0 && e0_ids.length() > 0 && e1_ids.length() > 0 {
+    // CreateRelation (including DfE2Tree hierarchy edges + deliberate reverse edges on symmetric DfR2!)
+    let which = rng.next_int(8)
+    if which == 6 && e2_ids.length() >= 2 {
+      // Wire DfE2Tree self-referential hierarchy edge (including occasional cycles!)
+      let child = rng.pick(e2_ids)
+      let parent = rng.pick(e2_ids)
+      DfOpIntent::CreateRelation("DfE2Tree", child, parent, Map([]))
+    } else if which == 7 && e0_ids.length() > 0 {
+      // Atomic Decimal(18, 6) delta on DfE0.balance (may either succeed or trip CheckConstraint!)
+      let id = rng.pick(e0_ids)
+      let delta = @driver.SqlValue::Decimal(
+        fuzz_dec(rng.pick(fuzz_dec_delta_pool())),
+      )
+      DfOpIntent::AtomicDeltaDecimal("DfE0", id, Map([("balance", delta)]))
+    } else if which == 0 && e0_ids.length() > 0 && e1_ids.length() > 0 {
       DfOpIntent::CreateRelation(
         "DfR0",
         rng.pick(e0_ids),
@@ -2475,7 +2604,7 @@ fn df_decide_intent(
     }
   } else {
     // Negative fail-fast guard probe (must reject with identical error classification & 0 events)
-    let kind = rng.next_int(10)
+    let kind = rng.next_int(12)
     let maybe_a = if ma_ids.length() > 0 {
       Some(rng.pick(ma_ids))
     } else {
@@ -2501,7 +2630,7 @@ fn df_gen_scalar_match(
   has_tag : Bool,
   has_alt : Bool,
 ) -> @storage.MatchExp {
-  let roll = rng.next_int(18)
+  let roll = rng.next_int(20)
   let int_vals : Array[@driver.SqlValue] = [
     @driver.SqlValue::Null,
     @driver.SqlValue::Int(-3L),
@@ -2645,6 +2774,40 @@ fn df_gen_scalar_match(
         _ => @storage.MatchExp::Lte(col, rhs)
       }
     }
+    17 =>
+      if has_alt {
+        // Decimal(18, 6) comparison / Between / FieldRef parity across SQLite & PG
+        match rng.next_int(4) {
+          0 => {
+            let rhs = fuzz_pick_decimal(rng, false)
+            match rng.next_int(4) {
+              0 => @storage.MatchExp::Gt("balance", rhs)
+              1 => @storage.MatchExp::Gte("balance", rhs)
+              2 => @storage.MatchExp::Lt("balance", rhs)
+              _ => @storage.MatchExp::Lte("balance", rhs)
+            }
+          }
+          1 => {
+            let lo = fuzz_pick_decimal(rng, false)
+            let hi = fuzz_pick_decimal(rng, false)
+            @storage.MatchExp::Between("balance", lo, hi)
+          }
+          2 => {
+            let op = match rng.next_int(6) {
+              0 => @storage.FieldRefOp::Eq
+              1 => @storage.FieldRefOp::Ne
+              2 => @storage.FieldRefOp::Gt
+              3 => @storage.FieldRefOp::Gte
+              4 => @storage.FieldRefOp::Lt
+              _ => @storage.FieldRefOp::Lte
+            }
+            @storage.MatchExp::FieldRef("balance", op, "reserved")
+          }
+          _ => @storage.MatchExp::Eq("balance", fuzz_pick_decimal(rng, true))
+        }
+      } else {
+        @storage.MatchExp::Eq("label", df_gen_label(rng))
+      }
     _ =>
       if has_tag {
         @storage.MatchExp::Eq(
@@ -3106,7 +3269,7 @@ async fn run_df_query_checks(
       df_gen_scalar_match(rng, false, false)
     }
     let col1 = if is_e0_root {
-      rng.pick(["score", "label", "tag", "active"])
+      rng.pick(["score", "label", "tag", "active", "balance"])
     } else {
       rng.pick(["score", "label"])
     }
@@ -3589,6 +3752,129 @@ async fn run_df_query_checks(
         " expected both SQLite and PG to reject Null-bound Between with InvalidQuery",
       )
   }
+
+  // 7. Decimal(18, 6) aggregate arithmetic parity (GROUP BY active: COUNT, SUM, MIN, MAX on balance)
+  let agg_ctx = base_ctx + " query=decimal_aggregate]"
+  let agg_req = @storage.AggregateRequest::new(
+    group_by=["active"],
+    metrics=[
+      @storage.AggregateMetric::count_all(alias_name="cnt"),
+      @storage.AggregateMetric::sum("sum_bal", "balance"),
+      @storage.AggregateMetric::min("min_bal", "balance"),
+      @storage.AggregateMetric::max("max_bal", "balance"),
+    ],
+    order_by=[@storage.OrderBy::asc("active")],
+  )
+  let sql_agg = sql_storage.aggregate(sql_drv, "DfE0", agg_req)
+  let pg_agg = pg_storage.aggregate(pg_drv, "DfE0", agg_req)
+  let sql_agg_sigs : Array[String] = []
+  for row in sql_agg {
+    sql_agg_sigs.push(
+      df_canonical_fields_str(row.group_keys) +
+      "=>" +
+      df_canonical_fields_str(row.metrics),
+    )
+  }
+  let pg_agg_sigs : Array[String] = []
+  for i = 0; i < pg_agg.length(); i = i + 1 {
+    let row = pg_agg[i]
+    let mcopy = df_copy_fields(row.metrics)
+    if fault == DfFault::CorruptPgDecimalAggregate && i == 0 {
+      mcopy.set("sum_bal", @driver.SqlValue::Decimal(fuzz_dec("999999.999999")))
+    }
+    pg_agg_sigs.push(
+      df_canonical_fields_str(row.group_keys) +
+      "=>" +
+      df_canonical_fields_str(mcopy),
+    )
+  }
+  if sql_agg_sigs != pg_agg_sigs {
+    fail(
+      agg_ctx +
+      " [decimal-aggregate-diverge]\n  SQLite=" +
+      fuzz_join_strings(sql_agg_sigs) +
+      "\n  PG=" +
+      fuzz_join_strings(pg_agg_sigs),
+    )
+  }
+
+  // 8. HierarchyMatch WITH RECURSIVE CTE parity across SQLite & PG (Descendants/Ancestors, include_self, max_depth)
+  let e2_ids = df_sorted_ids(snap, "DfE2")
+  if e2_ids.length() > 0 {
+    for hi = 0; hi < 3; hi = hi + 1 {
+      let hctx = base_ctx + " query=hierarchy#" + hi.to_string() + "]"
+      let sql_root = rng.pick(e2_ids)
+      let pg_root = bijection.entity_to_pg("DfE2", sql_root, hctx)
+      let dir = if hi % 2 == 0 {
+        @core.HierarchyDirection::Descendants
+      } else {
+        @core.HierarchyDirection::Ancestors
+      }
+      let inc_self = hi == 0 || rng.chance(1, 2)
+      let depth = 1 + rng.next_int(5)
+      let sql_hm = @storage.MatchExp::HierarchyMatch(
+        parent_key="tree_parent",
+        root_id=@driver.SqlValue::Text(sql_root),
+        direction=dir,
+        include_self=inc_self,
+        max_depth=depth,
+      )
+      let pg_hm = @storage.MatchExp::HierarchyMatch(
+        parent_key="tree_parent",
+        root_id=@driver.SqlValue::Text(pg_root),
+        direction=dir,
+        include_self=inc_self,
+        max_depth=depth,
+      )
+      let hmod = @storage.Modifier::new(order_by=[@storage.OrderBy::asc("seq")])
+      let sql_hrows = sql_storage.find(
+        sql_drv,
+        "DfE2",
+        match_exp=sql_hm,
+        query=@storage.AttributeQuery::All,
+        modifier=Some(hmod),
+      )
+      let pg_hrows = pg_storage.find(
+        pg_drv,
+        "DfE2",
+        match_exp=pg_hm,
+        query=@storage.AttributeQuery::All,
+        modifier=Some(hmod),
+      )
+      let s_sigs : Array[String] = []
+      for r in sql_hrows {
+        s_sigs.push(df_sqlite_record_signature(r))
+      }
+      let p_sigs : Array[String] = []
+      for r in pg_hrows {
+        p_sigs.push(
+          df_pg_record_signature_normalized(bijection, "DfE2", r, hctx),
+        )
+      }
+      if fault == DfFault::CorruptPgHierarchyResult && hi == 0 {
+        if p_sigs.length() > 0 {
+          let _ = p_sigs.pop()
+        } else {
+          p_sigs.push("PHANTOM_HIERARCHY_ROW")
+        }
+      }
+      if s_sigs != p_sigs {
+        fail(
+          hctx +
+          " [hierarchy-diverge] root=" +
+          sql_root +
+          " inc_self=" +
+          inc_self.to_string() +
+          " max_depth=" +
+          depth.to_string() +
+          "\n  SQLite=" +
+          fuzz_join_strings(s_sigs) +
+          "\n  PG(norm)=" +
+          fuzz_join_strings(p_sigs),
+        )
+      }
+    }
+  }
 }
 
 ///|
@@ -3661,6 +3947,19 @@ async fn run_df_fuzz_seed(
       sql_err is Some(_) &&
       pg_err is Some(_) {
       Some(@storage.StorageError::Unsupported("injected-error-class-drift"))
+    } else if fault == DfFault::CorruptPgCheckClassification {
+      match pg_err {
+        Some(@storage.StorageError::CheckConstraintViolation(..)) =>
+          Some(
+            @storage.StorageError::Driver(
+              @driver.DriverError::QueryFailed(
+                sqlstate=None,
+                message="injected-check-class-drift",
+              ),
+            ),
+          )
+        _ => pg_err
+      }
     } else {
       pg_err
     }
@@ -3756,16 +4055,17 @@ async fn run_df_fuzz_seed(
 }
 
 ///|
-async test "[Q03-C3-Z5] driver_differential_fuzz SQLite vs Postgres (ID bijection, errors, events, snapshots, 3VL queries, Modifier & tree hydration)" {
+async test "[Q03-C3-Z5] driver_differential_fuzz SQLite vs Postgres (Decimal arithmetic/sorting/CHECK, HierarchyMatch, ID bijection, errors, events, snapshots)" {
   let seeds = fuzz_seed_count()
   @driver.with_isolated_pg_db("diff_fuzz", async fn(pg) {
     let pg_drv : &@driver.DatabaseDriver = pg
+    let mut ran = 0
     for seed = 1; seed <= seeds; seed = seed + 1 {
       let sqlite_db = @driver.SqliteDriver::open_memory()
       let sql_drv : &@driver.DatabaseDriver = sqlite_db
       let executed = run_df_fuzz_seed(
         seed,
-        34,
+        36,
         sql_drv,
         pg_drv,
         DfFault::NoFault,
@@ -3779,18 +4079,27 @@ async test "[Q03-C3-Z5] driver_differential_fuzz SQLite vs Postgres (ID bijectio
           executed.to_string() +
           ")",
       )
+      ran = ran + 1
     }
+    assert_eq(ran, seeds)
+    println(
+      "[fuzz-seeds] suite=driver_differential_fuzz backend=sqlite-vs-postgres seeds=" +
+      ran.to_string(),
+    )
   })
 }
 
 ///|
-async test "[Q03-C3-Z6] driver_differential_fuzz bad-truth sensitivity (error class drift, dropped PG event, snapshot drift, query order drift, bijection drift)" {
+async test "[Q03-C3-Z6] driver_differential_fuzz bad-truth sensitivity (error class, events, snapshots, order, bijection, Decimal aggregate, CHECK class, HierarchyMatch)" {
   let faults : Array[(String, DfFault)] = [
     ("diverge_error_classification", DfFault::DivergeErrorClassification),
     ("drop_pg_event", DfFault::DropPgEvent),
     ("corrupt_pg_snapshot_field", DfFault::CorruptPgSnapshotField),
     ("corrupt_pg_query_order", DfFault::CorruptPgQueryOrder),
     ("corrupt_pg_bijection_id", DfFault::CorruptPgBijectionId),
+    ("corrupt_pg_decimal_aggregate", DfFault::CorruptPgDecimalAggregate),
+    ("corrupt_pg_check_classification", DfFault::CorruptPgCheckClassification),
+    ("corrupt_pg_hierarchy_result", DfFault::CorruptPgHierarchyResult),
   ]
   @driver.with_isolated_pg_db("diff_fuzz_bad_truth", async fn(pg) {
     let pg_drv : &@driver.DatabaseDriver = pg

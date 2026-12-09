@@ -987,3 +987,147 @@ async test "M-03.2: @axiom root facade re-exports complete v2 Open Schema, Compi
   assert_eq(pii_spy.calls, 1)
   @axiom.close_driver(drv)
 }
+
+///|
+async test "M-04.1: top-level @axiom facade re-exports v2 physical-layer, pushdown, and compliance contracts" {
+  // Storage v2 types, traits & helpers via @axiom
+  let _policy : @axiom.UpdateOldRecordPolicy = @axiom.UpdateOldRecordPolicy::PlanDriven
+  let _lock_mode : @axiom.RowLockMode = @axiom.RowLockMode::ForUpdate
+  let _metric = @axiom.AggregateMetric::sum("total_balance", "balance")
+  let _op : @axiom.AggregateOp = @axiom.AggregateOp::CountAll
+  let _having : @axiom.HavingExp = @axiom.HavingExp::Gt(
+    "total_balance",
+    @axiom.SqlValue::Int(0L),
+  )
+  let _agg_req = @axiom.AggregateRequest::new(
+    group_by=["owner_id"],
+    metrics=[_metric],
+    having=Some(_having),
+  )
+  let _order_expr : @axiom.OrderByExpr = @axiom.OrderByExpr::Distance(
+    property="embedding",
+    vector=[1.0, 0.0],
+    metric=@axiom.DistanceMetric::Cosine,
+  )
+  let _order_by = @axiom.OrderBy::by_expr(_order_expr)
+  let _page_req : @axiom.PageRequest = @axiom.PageRequest::Offset(
+    limit=10,
+    offset=0,
+  )
+  let blob_store = @axiom.InMemoryBlobStore::new()
+  let blob_trait : &@axiom.ExternalBlobStore = blob_store
+  let desc : @axiom.ExternalBlobDescriptor = blob_trait.put(
+    @axiom.utf8_encode_string("facade-payload"),
+  )
+  assert_eq(desc.byte_length, 14)
+  assert_eq(@axiom.dispatch_idempotency_key_hash("k").length(), 64)
+  assert_eq(
+    @axiom.sanitize_secret_text("secret=TOP_SECRET", ["TOP_SECRET"]),
+    "secret=" + @axiom.redacted_secret_placeholder,
+  )
+
+  // Runtime v2 telemetry, read replica, blob store & PII erasure contracts via @axiom
+  let sink = @axiom.InMemoryTelemetrySink::new()
+  let _sink_trait : &@axiom.TelemetrySink = sink
+  let entity = @axiom.Entity::new(
+    "FacadeWallet",
+    properties=[
+      @axiom.Property::string(
+        "owner_id",
+        sensitivity=@axiom.FieldSensitivity::Pii(
+          subject_kind="User",
+          subject_key_path="owner_id",
+        ),
+      ),
+      @axiom.Property::decimal("balance", precision=18, scale=6),
+      @axiom.Property::decimal("reserved", precision=18, scale=6),
+    ],
+    check_constraints=[
+      @axiom.CheckConstraint::new(
+        "avail_ge_zero",
+        @axiom.ScalarExpr::Compare(
+          op=@axiom.ScalarCompareOp::Gte,
+          lhs=@axiom.ScalarExpr::Column("balance"),
+          rhs=@axiom.ScalarExpr::Column("reserved"),
+        ),
+      ),
+    ],
+  )
+  let schema = @axiom.Schema::new(entities=[entity])
+  let primary = @axiom.SqliteDriver::open_memory()
+  let primary_drv : &@axiom.DatabaseDriver = primary
+  let replica = @axiom.SqliteDriver::open_memory()
+  let lock_opt = primary_drv.try_acquire_advisory_lock(42L)
+  assert_true(lock_opt is Some(_))
+  let lock : &@axiom.AdvisoryLockHandle = lock_opt.unwrap()
+  assert_true(lock.is_held())
+  lock.release()
+  assert_false(lock.is_held())
+
+  let ctrl = @axiom.Controller::new(
+    schema,
+    primary,
+    read_replica_driver=Some(replica),
+    telemetry_sink=Some(sink),
+    blob_store=Some(blob_store),
+  )
+  ctrl.setup()
+  let rec = ctrl.create_fact(
+    "FacadeWallet",
+    Map([
+      ("owner_id", @axiom.SqlValue::Text("u_facade")),
+      (
+        "balance",
+        @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("10.000000")),
+      ),
+      (
+        "reserved",
+        @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("9.500000")),
+      ),
+    ]),
+  )
+  let wid = rec.id().unwrap()
+  let cas_events : Array[@axiom.RecordMutationEvent] = []
+  let cas_out : @axiom.CasUpdateOutcome = ctrl.storage.compare_and_set_record(
+    primary,
+    "FacadeWallet",
+    wid,
+    Map([
+      (
+        "balance",
+        @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("12.500000")),
+      ),
+    ]),
+    cas_events,
+    expected_state=Some(
+      (
+        "balance",
+        @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("10.000000")),
+      ),
+    ),
+  )
+  assert_true(cas_out is @axiom.CasUpdateOutcome::Applied(_))
+
+  let page : @axiom.PageResult = ctrl.find_page(
+    "FacadeWallet",
+    page=_page_req,
+    include_total=true,
+  )
+  assert_eq(page.items.length(), 1)
+  assert_eq(page.total_count, Some(1L))
+  let agg_rows : Array[@axiom.AggregateRow] = ctrl.aggregate(
+    "FacadeWallet", _agg_req,
+  )
+  assert_eq(agg_rows.length(), 1)
+
+  let report : @axiom.SubjectErasureReport = ctrl.erase_subject(
+    "User",
+    "u_facade",
+    @axiom.PiiErasureMode::delete(),
+  )
+  assert_eq(report.fact_rows_erased, 1)
+  let _rec_reports : Array[@axiom.SubjectErasureRecordReport] = report.records
+  assert_eq(_rec_reports.length(), 1)
+  @axiom.close_driver(replica)
+  @axiom.close_driver(primary)
+}

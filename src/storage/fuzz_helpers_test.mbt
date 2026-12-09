@@ -116,3 +116,260 @@ fn fuzz_sql_value_eq(a : @driver.SqlValue, b : @driver.SqlValue) -> Bool {
     _ => false
   }
 }
+
+///|
+fn fuzz_dec(s : String) -> @core.DecimalValue {
+  @core.DecimalValue::from_string(s) catch {
+    _ => abort("invalid hardcoded decimal literal in fuzz test: " + s)
+  }
+}
+
+///|
+fn fuzz_dec_pool() -> Array[String] {
+  [
+    "-100.000000", "-12.500000", "-0.000001", "0.000000", "0.000001", "9.500000",
+    "10.000000", "99.999999", "100.000001",
+  ]
+}
+
+///|
+fn fuzz_dec_delta_pool() -> Array[String] {
+  ["-15.250000", "-0.500001", "0.000000", "0.500001", "10.000000", "25.750000"]
+}
+
+///|
+fn fuzz_pick_decimal(rng : FuzzRng, allow_null : Bool) -> @driver.SqlValue {
+  if allow_null && rng.chance(1, 5) {
+    @driver.SqlValue::Null
+  } else {
+    @driver.SqlValue::Decimal(fuzz_dec(rng.pick(fuzz_dec_pool())))
+  }
+}
+
+///|
+fn fuzz_cmp_decimal_lex(
+  a : @core.DecimalValue,
+  b : @core.DecimalValue,
+) -> Int32 {
+  let sa = a.to_string()
+  let sb = b.to_string()
+  if sa < sb {
+    -1
+  } else if sa > sb {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+priv struct FuzzSqlSpyEntry {
+  kind : String
+  sql : String
+  rows_returned : Int32
+}
+
+///|
+priv struct FuzzSqlSpyLog {
+  entries : Array[FuzzSqlSpyEntry]
+}
+
+///|
+fn FuzzSqlSpyLog::new() -> FuzzSqlSpyLog {
+  { entries: [], }
+}
+
+///|
+fn FuzzSqlSpyLog::clear(self : FuzzSqlSpyLog) -> Unit {
+  self.entries.clear()
+}
+
+///|
+fn fuzz_classify_sql_kind(sql : String) -> String {
+  let trimmed = sql.trim().to_owned()
+  if trimmed.has_prefix("SELECT") || trimmed.has_prefix("WITH") {
+    "SELECT"
+  } else if trimmed.has_prefix("UPDATE") {
+    "UPDATE"
+  } else if trimmed.has_prefix("INSERT") {
+    "INSERT"
+  } else if trimmed.has_prefix("DELETE") {
+    "DELETE"
+  } else {
+    "OTHER"
+  }
+}
+
+///|
+fn FuzzSqlSpyLog::record(
+  self : FuzzSqlSpyLog,
+  sql : String,
+  rows_returned : Int32,
+) -> Unit {
+  self.entries.push({ kind: fuzz_classify_sql_kind(sql), sql, rows_returned, })
+}
+
+///|
+fn FuzzSqlSpyLog::count_kind(self : FuzzSqlSpyLog, kind : String) -> Int32 {
+  let mut c = 0
+  for e in self.entries {
+    if e.kind == kind {
+      c = c + 1
+    }
+  }
+  c
+}
+
+///|
+fn FuzzSqlSpyLog::max_select_rows(self : FuzzSqlSpyLog) -> Int32 {
+  let mut mx = 0
+  for e in self.entries {
+    if e.kind == "SELECT" && e.rows_returned > mx {
+      mx = e.rows_returned
+    }
+  }
+  mx
+}
+
+///|
+fn FuzzSqlSpyLog::has_select_containing(
+  self : FuzzSqlSpyLog,
+  needle : String,
+) -> Bool {
+  for e in self.entries {
+    if e.kind == "SELECT" && e.sql.contains(needle) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+priv struct FuzzSqlSpyTx {
+  inner : &@driver.TransactionConn
+  log : FuzzSqlSpyLog
+}
+
+///|
+impl @driver.TransactionConn for FuzzSqlSpyTx with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.TransactionConn for FuzzSqlSpyTx with fn tx_id(self) {
+  self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for FuzzSqlSpyTx with fn query(self, sql, params) {
+  let rows = self.inner.query(sql, params)
+  self.log.record(sql, rows.length())
+  rows
+}
+
+///|
+impl @driver.TransactionConn for FuzzSqlSpyTx with fn execute(self, sql, params) {
+  let res = self.inner.execute(sql, params)
+  self.log.record(sql, 0)
+  res
+}
+
+///|
+impl @driver.TransactionConn for FuzzSqlSpyTx with fn savepoint(self, name) {
+  self.inner.savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for FuzzSqlSpyTx with fn rollback_to_savepoint(
+  self,
+  name,
+) {
+  self.inner.rollback_to_savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for FuzzSqlSpyTx with fn release_savepoint(
+  self,
+  name,
+) {
+  self.inner.release_savepoint(name)
+}
+
+///|
+priv struct FuzzSqlSpyDriver {
+  inner : &@driver.DatabaseDriver
+  log : FuzzSqlSpyLog
+}
+
+///|
+fn FuzzSqlSpyDriver::wrap(
+  inner : &@driver.DatabaseDriver,
+) -> (&@driver.DatabaseDriver, FuzzSqlSpyLog) {
+  let log = FuzzSqlSpyLog::new()
+  let d : FuzzSqlSpyDriver = { inner, log, }
+  (d, log)
+}
+
+///|
+impl @driver.DatabaseDriver for FuzzSqlSpyDriver with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for FuzzSqlSpyDriver with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for FuzzSqlSpyDriver with fn query(
+  self,
+  sql,
+  params,
+) {
+  let rows = self.inner.query(sql, params)
+  self.log.record(sql, rows.length())
+  rows
+}
+
+///|
+impl @driver.DatabaseDriver for FuzzSqlSpyDriver with fn execute(
+  self,
+  sql,
+  params,
+) {
+  let res = self.inner.execute(sql, params)
+  self.log.record(sql, 0)
+  res
+}
+
+///|
+impl @driver.DatabaseDriver for FuzzSqlSpyDriver with fn begin_transaction(
+  self,
+  isolation,
+) {
+  let inner_tx = self.inner.begin_transaction(isolation)
+  ({ inner: inner_tx, log: self.log, } : FuzzSqlSpyTx)
+}
+
+///|
+impl @driver.DatabaseDriver for FuzzSqlSpyDriver with fn commit(self, tx) {
+  self.inner.commit(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for FuzzSqlSpyDriver with fn rollback(self, tx) {
+  self.inner.rollback(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for FuzzSqlSpyDriver with fn close(self) {
+  self.inner.close()
+}
+
+///|
+impl @driver.DatabaseDriver for FuzzSqlSpyDriver with fn try_acquire_advisory_lock(
+  self,
+  key,
+) {
+  self.inner.try_acquire_advisory_lock(key)
+}

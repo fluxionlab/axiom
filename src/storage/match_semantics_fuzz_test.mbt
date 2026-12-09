@@ -120,6 +120,11 @@ priv enum MatchOracleFault {
   CorruptNotUnknownToTrue
   CorruptInNullMatchesNull
   CorruptInvertRelationExist
+  CorruptDecimalLexicographic
+  CorruptHierarchyIgnoreMaxDepth
+  CorruptHierarchyIgnoreCycle
+  CorruptPaginationTotalCount
+  CorruptPaginationPushdownSpy
 }
 
 ///|
@@ -208,6 +213,7 @@ priv struct MsDeptRow {
   region : String?
   budget : Int64?
   code : String?
+  limit_amt : @core.DecimalValue?
 }
 
 ///|
@@ -247,6 +253,8 @@ priv struct MsUserRow {
   name : String
   rank : Int64?
   tag : String?
+  balance : @core.DecimalValue?
+  mut parent_id : String?
   dept_id : String?
 }
 
@@ -298,6 +306,16 @@ fn MsWorld::read_direct_field(
               Some(v) => @driver.SqlValue::Text(v)
               None => @driver.SqlValue::Null
             }
+          } else if field == "balance" {
+            match u.balance {
+              Some(v) => @driver.SqlValue::Decimal(v)
+              None => @driver.SqlValue::Null
+            }
+          } else if field == "parent_id" {
+            match u.parent_id {
+              Some(v) => @driver.SqlValue::Text(v)
+              None => @driver.SqlValue::Null
+            }
           } else {
             @driver.SqlValue::Null
           }
@@ -321,6 +339,11 @@ fn MsWorld::read_direct_field(
           } else if field == "code" {
             match d.code {
               Some(v) => @driver.SqlValue::Text(v)
+              None => @driver.SqlValue::Null
+            }
+          } else if field == "limit_amt" {
+            match d.limit_amt {
+              Some(v) => @driver.SqlValue::Decimal(v)
               None => @driver.SqlValue::Null
             }
           } else {
@@ -520,7 +543,11 @@ fn MsWorld::resolve_to_one_scalar(
 }
 
 ///|
-fn cmp_sql_values(a : @driver.SqlValue, b : @driver.SqlValue) -> Int32? {
+fn cmp_sql_values(
+  a : @driver.SqlValue,
+  b : @driver.SqlValue,
+  fault : MatchOracleFault,
+) -> Int32? {
   match (a, b) {
     (@driver.SqlValue::Int(x), @driver.SqlValue::Int(y)) =>
       Some(if x < y { -1 } else if x > y { 1 } else { 0 })
@@ -528,6 +555,12 @@ fn cmp_sql_values(a : @driver.SqlValue, b : @driver.SqlValue) -> Int32? {
       Some(if x < y { -1 } else if x > y { 1 } else { 0 })
     (@driver.SqlValue::Float(x), @driver.SqlValue::Float(y)) =>
       Some(if x < y { -1 } else if x > y { 1 } else { 0 })
+    (@driver.SqlValue::Decimal(x), @driver.SqlValue::Decimal(y)) =>
+      if fault == MatchOracleFault::CorruptDecimalLexicographic {
+        Some(fuzz_cmp_decimal_lex(x, y))
+      } else {
+        Some(x.compare(y))
+      }
     _ => None
   }
 }
@@ -563,7 +596,7 @@ fn eval_leaf_scalar_atom(
       if lhs.is_null() || rhs.is_null() {
         MatchTv::U
       } else {
-        match cmp_sql_values(lhs, rhs) {
+        match cmp_sql_values(lhs, rhs, fault) {
           Some(c) => tv_of_bool(c > 0)
           None => MatchTv::U
         }
@@ -572,7 +605,7 @@ fn eval_leaf_scalar_atom(
       if lhs.is_null() || rhs.is_null() {
         MatchTv::U
       } else {
-        match cmp_sql_values(lhs, rhs) {
+        match cmp_sql_values(lhs, rhs, fault) {
           Some(c) => tv_of_bool(c >= 0)
           None => MatchTv::U
         }
@@ -581,7 +614,7 @@ fn eval_leaf_scalar_atom(
       if lhs.is_null() || rhs.is_null() {
         MatchTv::U
       } else {
-        match cmp_sql_values(lhs, rhs) {
+        match cmp_sql_values(lhs, rhs, fault) {
           Some(c) => tv_of_bool(c < 0)
           None => MatchTv::U
         }
@@ -590,7 +623,7 @@ fn eval_leaf_scalar_atom(
       if lhs.is_null() || rhs.is_null() {
         MatchTv::U
       } else {
-        match cmp_sql_values(lhs, rhs) {
+        match cmp_sql_values(lhs, rhs, fault) {
           Some(c) => tv_of_bool(c <= 0)
           None => MatchTv::U
         }
@@ -666,7 +699,7 @@ fn eval_leaf_scalar_atom(
       if lhs.is_null() || lo.is_null() || hi.is_null() {
         MatchTv::U
       } else {
-        match (cmp_sql_values(lhs, lo), cmp_sql_values(lhs, hi)) {
+        match (cmp_sql_values(lhs, lo, fault), cmp_sql_values(lhs, hi, fault)) {
           (Some(c1), Some(c2)) => tv_of_bool(c1 >= 0 && c2 <= 0)
           _ => MatchTv::U
         }
@@ -757,22 +790,22 @@ fn MsWorld::eval_match(
           @storage.FieldRefOp::Eq => tv_of_bool(fuzz_sql_value_eq(lv, rv))
           @storage.FieldRefOp::Ne => tv_of_bool(!fuzz_sql_value_eq(lv, rv))
           @storage.FieldRefOp::Gt =>
-            match cmp_sql_values(lv, rv) {
+            match cmp_sql_values(lv, rv, fault) {
               Some(c) => tv_of_bool(c > 0)
               None => MatchTv::U
             }
           @storage.FieldRefOp::Gte =>
-            match cmp_sql_values(lv, rv) {
+            match cmp_sql_values(lv, rv, fault) {
               Some(c) => tv_of_bool(c >= 0)
               None => MatchTv::U
             }
           @storage.FieldRefOp::Lt =>
-            match cmp_sql_values(lv, rv) {
+            match cmp_sql_values(lv, rv, fault) {
               Some(c) => tv_of_bool(c < 0)
               None => MatchTv::U
             }
           @storage.FieldRefOp::Lte =>
-            match cmp_sql_values(lv, rv) {
+            match cmp_sql_values(lv, rv, fault) {
               Some(c) => tv_of_bool(c <= 0)
               None => MatchTv::U
             }
@@ -840,6 +873,87 @@ fn MsWorld::eval_match(
         tv_of_bool(matched)
       }
     }
+    @storage.MatchExp::HierarchyMatch(
+      parent_key~,
+      root_id~,
+      direction~,
+      include_self~,
+      max_depth~,
+    ) => {
+      let uid = match node {
+        MsNodeRef::User(id) => id
+        _ => return MatchTv::F
+      }
+      if parent_key != "parent_id" {
+        return MatchTv::F
+      }
+      let root_str = match root_id {
+        @driver.SqlValue::Text(s) => s
+        _ => return MatchTv::F
+      }
+      if !self.user_by_id.contains(root_str) {
+        return MatchTv::F
+      }
+      let eff_max_depth = if fault ==
+        MatchOracleFault::CorruptHierarchyIgnoreMaxDepth {
+        99
+      } else {
+        max_depth
+      }
+      let matched_set : Map[String, Bool] = Map([])
+      if include_self {
+        matched_set.set(root_str, true)
+      }
+      // Path-aware BFS matching SQL WITH RECURSIVE cycle guard
+      let queue : Array[(String, Int32, Array[String])] = [
+        (
+          root_str,
+          0,
+          if fault == MatchOracleFault::CorruptHierarchyIgnoreCycle {
+            []
+          } else {
+            [root_str]
+          },
+        ),
+      ]
+      let mut qhead = 0
+      while qhead < queue.length() {
+        let (cur_id, depth, path) = queue[qhead]
+        qhead = qhead + 1
+        if depth >= eff_max_depth {
+          continue
+        }
+        let next_ids : Array[String] = []
+        match direction {
+          @core.HierarchyDirection::Descendants =>
+            for u in self.users {
+              match u.parent_id {
+                Some(pid) if pid == cur_id => next_ids.push(u.id)
+                _ => ()
+              }
+            }
+          @core.HierarchyDirection::Ancestors =>
+            match self.user_by_id.get(cur_id) {
+              Some(cur_u) =>
+                match cur_u.parent_id {
+                  Some(pid) if self.user_by_id.contains(pid) =>
+                    next_ids.push(pid)
+                  _ => ()
+                }
+              None => ()
+            }
+        }
+        for nid in next_ids {
+          if !path.contains(nid) {
+            matched_set.set(nid, true)
+            let next_path = path.copy()
+            next_path.push(nid)
+            queue.push((nid, depth + 1, next_path))
+          }
+        }
+      }
+      tv_of_bool(matched_set.contains(uid))
+    }
     _ =>
       match extract_scalar_field_path(exp) {
         None => MatchTv::U
@@ -879,11 +993,14 @@ fn build_match_fuzz_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string("region", nullable=true),
     @core.Property::int("budget", nullable=true),
     @core.Property::string("code", nullable=true),
+    @core.Property::decimal("limit_amt", precision=18, scale=6, nullable=true),
   ])
   let user = @core.Entity::new("MsUser", properties=[
     @core.Property::string("name", nullable=false),
     @core.Property::int("rank", nullable=true),
     @core.Property::string("tag", nullable=true),
+    @core.Property::decimal("balance", precision=18, scale=6, nullable=true),
+    @core.Property::string("parent_id", nullable=true),
   ])
   let team = @core.Entity::new("MsTeam", properties=[
     @core.Property::string("kind", nullable=false),
@@ -1011,6 +1128,11 @@ async fn populate_match_fuzz_world_in_tx(
     } else {
       Some(rng.pick(codes))
     }
+    let limit_amt : @core.DecimalValue? = if rng.chance(1, 4) {
+      None
+    } else {
+      Some(fuzz_dec(rng.pick(fuzz_dec_pool())))
+    }
     let data : Map[String, @driver.SqlValue] = Map([])
     data.set(
       "region",
@@ -1033,9 +1155,16 @@ async fn populate_match_fuzz_world_in_tx(
         None => @driver.SqlValue::Null
       },
     )
+    data.set(
+      "limit_amt",
+      match limit_amt {
+        Some(d) => @driver.SqlValue::Decimal(d)
+        None => @driver.SqlValue::Null
+      },
+    )
     let rec = storage.create_in_tx(tx, "MsDept", data, events)
     let id = rec.id().unwrap()
-    let row : MsDeptRow = { id, region, budget, code, }
+    let row : MsDeptRow = { id, region, budget, code, limit_amt, }
     depts.push(row)
     dept_by_id.set(id, row)
   }
@@ -1119,7 +1248,7 @@ async fn populate_match_fuzz_world_in_tx(
   let users : Array[MsUserRow] = []
   let user_by_id : Map[String, MsUserRow] = Map([])
   let collabs : Array[MsCollabEdge] = []
-  for _i = 0; _i < 6; _i = _i + 1 {
+  for _i = 0; _i < 8; _i = _i + 1 {
     let name = rng.pick(names)
     let rank : Int64? = if rng.chance(1, 4) {
       None
@@ -1130,6 +1259,11 @@ async fn populate_match_fuzz_world_in_tx(
       None
     } else {
       Some(rng.pick(tags))
+    }
+    let balance : @core.DecimalValue? = if rng.chance(1, 5) {
+      None
+    } else {
+      Some(fuzz_dec(rng.pick(fuzz_dec_pool())))
     }
     let dept_id : String? = if rng.chance(1, 3) {
       None
@@ -1149,6 +1283,13 @@ async fn populate_match_fuzz_world_in_tx(
       "tag",
       match tag {
         Some(s) => @driver.SqlValue::Text(s)
+        None => @driver.SqlValue::Null
+      },
+    )
+    data.set(
+      "balance",
+      match balance {
+        Some(d) => @driver.SqlValue::Decimal(d)
         None => @driver.SqlValue::Null
       },
     )
@@ -1226,9 +1367,43 @@ async fn populate_match_fuzz_world_in_tx(
         collabs.push({ user_id: uid, member_id: mid, weight, badge, })
       }
     }
-    let urow : MsUserRow = { id: uid, name, rank, tag, dept_id, }
+    let urow : MsUserRow = {
+      id: uid,
+      name,
+      rank,
+      tag,
+      balance,
+      parent_id: None,
+      dept_id,
+    }
     users.push(urow)
     user_by_id.set(uid, urow)
+  }
+
+  // Wire MsUser hierarchy: depth-4+ chain/tree + explicit 2-node cycle on users[6] <-> users[7]
+  // to exercise Descendants/Ancestors, max_depth truncation, and cycle protection every seed.
+  if users.length() >= 8 {
+    let assign_parent = async fn(child_idx : Int32, parent_idx : Int32) {
+      let cid = users[child_idx].id
+      let pid = users[parent_idx].id
+      let _ = storage.update_in_tx(
+        tx,
+        "MsUser",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
+        Map([("parent_id", @driver.SqlValue::Text(pid))]),
+        events,
+      )
+      users[child_idx].parent_id = Some(pid)
+    }
+    // Chain 0 -> 1 -> 2 -> 3 -> 4 (depth 4) + branch 1 -> 5
+    assign_parent(1, 0)
+    assign_parent(2, 1)
+    assign_parent(3, 2)
+    assign_parent(4, 3)
+    assign_parent(5, if rng.chance(1, 2) { 1 } else { 2 })
+    // Explicit 2-node cycle 6 <-> 7 for cycle-guard verification
+    assign_parent(6, 7)
+    assign_parent(7, 6)
   }
 
   let friends : Array[MsFriendEdge] = []
@@ -1285,8 +1460,90 @@ async fn populate_match_fuzz_world_in_tx(
 priv struct MsFieldSpec {
   path : String
   is_int : Bool
+  is_decimal : Bool
   nullable : Bool
   pool_str : Array[String]
+}
+
+///|
+fn gen_decimal_atom(
+  rng : FuzzRng,
+  path : String,
+  nullable : Bool,
+) -> @storage.MatchExp {
+  let pool = fuzz_dec_pool()
+  let roll = rng.next_int(100)
+  if nullable && roll < 14 {
+    match rng.next_int(4) {
+      0 => @storage.MatchExp::IsNull(path)
+      1 => @storage.MatchExp::IsNotNull(path)
+      2 => @storage.MatchExp::Eq(path, @driver.SqlValue::Null)
+      _ => @storage.MatchExp::Ne(path, @driver.SqlValue::Null)
+    }
+  } else if roll < 36 {
+    let shape = rng.next_int(4)
+    let vals : Array[@driver.SqlValue] = []
+    if shape == 0 {
+      ()
+    } else if shape == 1 {
+      vals.push(@driver.SqlValue::Decimal(fuzz_dec(rng.pick(pool))))
+      vals.push(@driver.SqlValue::Null)
+    } else {
+      let len = 1 + rng.next_int(3)
+      for _i = 0; _i < len; _i = _i + 1 {
+        vals.push(@driver.SqlValue::Decimal(fuzz_dec(rng.pick(pool))))
+      }
+    }
+    if rng.chance(1, 2) {
+      @storage.MatchExp::In(path, vals)
+    } else {
+      @storage.MatchExp::NotIn(path, vals)
+    }
+  } else if roll < 54 {
+    let lo = @driver.SqlValue::Decimal(fuzz_dec(rng.pick(pool)))
+    let hi = @driver.SqlValue::Decimal(fuzz_dec(rng.pick(pool)))
+    @storage.MatchExp::Between(path, lo, hi)
+  } else {
+    let v = @driver.SqlValue::Decimal(fuzz_dec(rng.pick(pool)))
+    match rng.next_int(6) {
+      0 => @storage.MatchExp::Eq(path, v)
+      1 => @storage.MatchExp::Ne(path, v)
+      2 => @storage.MatchExp::Gt(path, v)
+      3 => @storage.MatchExp::Gte(path, v)
+      4 => @storage.MatchExp::Lt(path, v)
+      _ => @storage.MatchExp::Lte(path, v)
+    }
+  }
+}
+
+///|
+fn gen_hierarchy_atom(
+  rng : FuzzRng,
+  user_ids : Array[String],
+) -> @storage.MatchExp {
+  let root_val = if user_ids.length() == 0 || rng.chance(1, 10) {
+    if rng.chance(1, 2) {
+      @driver.SqlValue::Text("__nonexistent_root__")
+    } else {
+      @driver.SqlValue::Null
+    }
+  } else {
+    @driver.SqlValue::Text(rng.pick(user_ids))
+  }
+  let direction = if rng.chance(1, 2) {
+    @core.HierarchyDirection::Descendants
+  } else {
+    @core.HierarchyDirection::Ancestors
+  }
+  let include_self = rng.chance(1, 2)
+  let max_depth = 1 + rng.next_int(4)
+  @storage.MatchExp::HierarchyMatch(
+    parent_key="parent_id",
+    root_id=root_val,
+    direction~,
+    include_self~,
+    max_depth~,
+  )
 }
 
 ///|
@@ -1413,7 +1670,9 @@ fn gen_field_atom(
   specs : Array[MsFieldSpec],
 ) -> @storage.MatchExp {
   let sp = rng.pick(specs)
-  if sp.is_int {
+  if sp.is_decimal {
+    gen_decimal_atom(rng, sp.path, sp.nullable)
+  } else if sp.is_int {
     gen_int_atom(rng, sp.path, sp.nullable)
   } else {
     gen_str_atom(rng, sp.path, sp.nullable, sp.pool_str)
@@ -1427,6 +1686,9 @@ fn gen_field_ref_atom(rng : FuzzRng) -> @storage.MatchExp {
     ("dept.budget", "rank"),
     ("rank", "rank"),
     ("dept.budget", "dept.budget"),
+    ("balance", "dept.limit_amt"),
+    ("dept.limit_amt", "balance"),
+    ("balance", "balance"),
   ]
   let (l, r) = rng.pick(pairs)
   let op = match rng.next_int(6) {
@@ -1470,7 +1732,10 @@ fn gen_bool_tree(
 }
 
 ///|
-fn gen_root_match_exp(rng : FuzzRng) -> @storage.MatchExp {
+fn gen_root_match_exp(
+  rng : FuzzRng,
+  user_ids : Array[String],
+) -> @storage.MatchExp {
   let names = ["Alpha", "alpha_1", "beta%2", "g\\3", "zz"]
   let tags = ["VIP_1", "vip_1", "p%50", "x\\y", "plain"]
   let regions = ["east", "west", "East_1", "north%2"]
@@ -1480,51 +1745,237 @@ fn gen_root_match_exp(rng : FuzzRng) -> @storage.MatchExp {
   let badges = ["gold", "Gold_1", "sil%ver"]
 
   let user_scalar_specs : Array[MsFieldSpec] = [
-    { path: "name", is_int: false, nullable: false, pool_str: names, },
-    { path: "rank", is_int: true, nullable: true, pool_str: [], },
-    { path: "tag", is_int: false, nullable: true, pool_str: tags, },
-    { path: "dept.region", is_int: false, nullable: true, pool_str: regions, },
-    { path: "dept.budget", is_int: true, nullable: true, pool_str: [], },
-    { path: "dept.code", is_int: false, nullable: true, pool_str: codes, },
+    {
+      path: "name",
+      is_int: false,
+      is_decimal: false,
+      nullable: false,
+      pool_str: names,
+    },
+    {
+      path: "rank",
+      is_int: true,
+      is_decimal: false,
+      nullable: true,
+      pool_str: [],
+    },
+    {
+      path: "tag",
+      is_int: false,
+      is_decimal: false,
+      nullable: true,
+      pool_str: tags,
+    },
+    {
+      path: "balance",
+      is_int: false,
+      is_decimal: true,
+      nullable: true,
+      pool_str: [],
+    },
+    {
+      path: "dept.region",
+      is_int: false,
+      is_decimal: false,
+      nullable: true,
+      pool_str: regions,
+    },
+    {
+      path: "dept.budget",
+      is_int: true,
+      is_decimal: false,
+      nullable: true,
+      pool_str: [],
+    },
+    {
+      path: "dept.code",
+      is_int: false,
+      is_decimal: false,
+      nullable: true,
+      pool_str: codes,
+    },
+    {
+      path: "dept.limit_amt",
+      is_int: false,
+      is_decimal: true,
+      nullable: true,
+      pool_str: [],
+    },
   ]
   let user_xn_dotted_specs : Array[MsFieldSpec] = [
-    { path: "teams.kind", is_int: false, nullable: false, pool_str: kinds, },
-    { path: "teams.size", is_int: true, nullable: true, pool_str: [], },
+    {
+      path: "teams.kind",
+      is_int: false,
+      is_decimal: false,
+      nullable: false,
+      pool_str: kinds,
+    },
+    {
+      path: "teams.size",
+      is_int: true,
+      is_decimal: false,
+      nullable: true,
+      pool_str: [],
+    },
     {
       path: "teams.members.role",
       is_int: false,
+      is_decimal: false,
       nullable: false,
       pool_str: roles,
     },
-    { path: "teams.members.level", is_int: true, nullable: true, pool_str: [], },
-    { path: "collabs.role", is_int: false, nullable: false, pool_str: roles, },
-    { path: "collabs.level", is_int: true, nullable: true, pool_str: [], },
-    { path: "friends.name", is_int: false, nullable: false, pool_str: names, },
-    { path: "friends.rank", is_int: true, nullable: true, pool_str: [], },
+    {
+      path: "teams.members.level",
+      is_int: true,
+      is_decimal: false,
+      nullable: true,
+      pool_str: [],
+    },
+    {
+      path: "collabs.role",
+      is_int: false,
+      is_decimal: false,
+      nullable: false,
+      pool_str: roles,
+    },
+    {
+      path: "collabs.level",
+      is_int: true,
+      is_decimal: false,
+      nullable: true,
+      pool_str: [],
+    },
+    {
+      path: "friends.name",
+      is_int: false,
+      is_decimal: false,
+      nullable: false,
+      pool_str: names,
+    },
+    {
+      path: "friends.rank",
+      is_int: true,
+      is_decimal: false,
+      nullable: true,
+      pool_str: [],
+    },
+    {
+      path: "friends.balance",
+      is_int: false,
+      is_decimal: true,
+      nullable: true,
+      pool_str: [],
+    },
   ]
   let team_specs : Array[MsFieldSpec] = [
-    { path: "kind", is_int: false, nullable: false, pool_str: kinds, },
-    { path: "size", is_int: true, nullable: true, pool_str: [], },
+    {
+      path: "kind",
+      is_int: false,
+      is_decimal: false,
+      nullable: false,
+      pool_str: kinds,
+    },
+    {
+      path: "size",
+      is_int: true,
+      is_decimal: false,
+      nullable: true,
+      pool_str: [],
+    },
   ]
   let member_specs : Array[MsFieldSpec] = [
-    { path: "role", is_int: false, nullable: false, pool_str: roles, },
-    { path: "level", is_int: true, nullable: true, pool_str: [], },
+    {
+      path: "role",
+      is_int: false,
+      is_decimal: false,
+      nullable: false,
+      pool_str: roles,
+    },
+    {
+      path: "level",
+      is_int: true,
+      is_decimal: false,
+      nullable: true,
+      pool_str: [],
+    },
   ]
   let user_local_specs : Array[MsFieldSpec] = [
-    { path: "name", is_int: false, nullable: false, pool_str: names, },
-    { path: "rank", is_int: true, nullable: true, pool_str: [], },
-    { path: "tag", is_int: false, nullable: true, pool_str: tags, },
+    {
+      path: "name",
+      is_int: false,
+      is_decimal: false,
+      nullable: false,
+      pool_str: names,
+    },
+    {
+      path: "rank",
+      is_int: true,
+      is_decimal: false,
+      nullable: true,
+      pool_str: [],
+    },
+    {
+      path: "tag",
+      is_int: false,
+      is_decimal: false,
+      nullable: true,
+      pool_str: tags,
+    },
+    {
+      path: "balance",
+      is_int: false,
+      is_decimal: true,
+      nullable: true,
+      pool_str: [],
+    },
   ]
   let collab_link_specs : Array[MsFieldSpec] = [
-    { path: "weight", is_int: true, nullable: true, pool_str: [], },
-    { path: "badge", is_int: false, nullable: true, pool_str: badges, },
+    {
+      path: "weight",
+      is_int: true,
+      is_decimal: false,
+      nullable: true,
+      pool_str: [],
+    },
+    {
+      path: "badge",
+      is_int: false,
+      is_decimal: false,
+      nullable: true,
+      pool_str: badges,
+    },
   ]
   let friend_link_specs : Array[MsFieldSpec] = [
-    { path: "since", is_int: true, nullable: true, pool_str: [], },
+    {
+      path: "since",
+      is_int: true,
+      is_decimal: false,
+      nullable: true,
+      pool_str: [],
+    },
   ]
   let dept_specs : Array[MsFieldSpec] = [
-    { path: "region", is_int: false, nullable: true, pool_str: regions, },
-    { path: "budget", is_int: true, nullable: true, pool_str: [], },
+    {
+      path: "region",
+      is_int: false,
+      is_decimal: false,
+      nullable: true,
+      pool_str: regions,
+    },
+    {
+      path: "budget",
+      is_int: true,
+      is_decimal: false,
+      nullable: true,
+      pool_str: [],
+    },
+    {
+      path: "limit_amt",
+      is_int: false,
+      is_decimal: true,
+      nullable: true,
+      pool_str: [],
+    },
   ]
 
   let gen_exist = fn(r : FuzzRng) -> @storage.MatchExp {
@@ -1595,16 +2046,53 @@ fn gen_root_match_exp(rng : FuzzRng) -> @storage.MatchExp {
 
   gen_bool_tree(rng, 2, fn(r) {
     let roll = r.next_int(100)
-    if roll < 38 {
+    if roll < 34 {
       gen_field_atom(r, user_scalar_specs)
-    } else if roll < 50 {
+    } else if roll < 44 {
       gen_field_ref_atom(r)
-    } else if roll < 66 {
+    } else if roll < 58 {
       gen_field_atom(r, user_xn_dotted_specs)
+    } else if roll < 76 {
+      gen_hierarchy_atom(r, user_ids)
     } else {
       gen_exist(r)
     }
   })
+}
+
+///|
+fn ms_compare_users_by_balance_and_id(
+  a : MsUserRow,
+  b : MsUserRow,
+  desc : Bool,
+  fault : MatchOracleFault,
+) -> Int32 {
+  let bal_cmp = match (a.balance, b.balance) {
+    (None, None) => 0
+    (None, Some(_)) => 1 // NULLS LAST
+    (Some(_), None) => -1 // NULLS LAST
+    (Some(x), Some(y)) => {
+      let c = if fault == MatchOracleFault::CorruptDecimalLexicographic {
+        fuzz_cmp_decimal_lex(x, y)
+      } else {
+        x.compare(y)
+      }
+      if desc {
+        -c
+      } else {
+        c
+      }
+    }
+  }
+  if bal_cmp != 0 {
+    bal_cmp
+  } else if a.id < b.id {
+    -1
+  } else if a.id > b.id {
+    1
+  } else {
+    0
+  }
 }
 
 ///|
@@ -1618,6 +2106,11 @@ async fn run_match_fuzz_seed(
 ) -> Unit {
   let rng = FuzzRng::new(seed)
   let world = populate_match_fuzz_world(rng, storage, driver)
+  let user_ids : Array[String] = []
+  for u in world.users {
+    user_ids.push(u.id)
+  }
+  let (spy_drv, spy_log) = FuzzSqlSpyDriver::wrap(driver)
   let active_pred = @storage.MatchExp::Gt("rank", @driver.SqlValue::Int(0L))
   let rich_pred = @storage.MatchExp::Gte(
     "dept.budget",
@@ -1629,7 +2122,27 @@ async fn run_match_fuzz_seed(
   )
 
   for step = 0; step < queries_per_seed; step = step + 1 {
-    let exp = gen_root_match_exp(rng)
+    // Guarantee deterministic hierarchy probes (depth truncation & cycle guard) on early steps
+    // plus full random Kleene/Decimal/Hierarchy/Relation trees across all steps.
+    let exp = if step == 0 && user_ids.length() >= 8 {
+      @storage.MatchExp::HierarchyMatch(
+        parent_key="parent_id",
+        root_id=@driver.SqlValue::Text(user_ids[0]),
+        direction=@core.HierarchyDirection::Descendants,
+        include_self=false,
+        max_depth=2,
+      )
+    } else if step == 1 && user_ids.length() >= 8 {
+      @storage.MatchExp::HierarchyMatch(
+        parent_key="parent_id",
+        root_id=@driver.SqlValue::Text(user_ids[6]),
+        direction=@core.HierarchyDirection::Descendants,
+        include_self=false,
+        max_depth=4,
+      )
+    } else {
+      gen_root_match_exp(rng, user_ids)
+    }
 
     // 1. Base entity MsUser
     let rows = storage.find(
@@ -1814,13 +2327,203 @@ async fn run_match_fuzz_seed(
         )
       }
     }
+
+    // 4. Every 3rd step: verify SQL pushdown pagination (Offset + COUNT(*) OVER() & Keyset)
+    //    ordered by Decimal(18,6) `balance` (NULLS LAST) + `id ASC`, reconciled against the
+    //    independent reference oracle + SQL spy asserting single-query LIMIT pushdown.
+    if step % 3 == 0 {
+      let step_tag = "[match_semantics_fuzz backend=" +
+        backend_label +
+        " seed=" +
+        seed.to_string() +
+        " step=" +
+        step.to_string() +
+        "]"
+      let matching_users : Array[MsUserRow] = []
+      for u in world.users {
+        if world.eval_match(MsNodeRef::User(u.id), exp, fault) == MatchTv::T {
+          matching_users.push(u)
+        }
+      }
+      let desc = rng.chance(1, 2)
+      let sorted_oracle = matching_users.copy()
+      sorted_oracle.sort_by(fn(a, b) {
+        ms_compare_users_by_balance_and_id(a, b, desc, fault)
+      })
+      let order_by : Array[@storage.OrderBy] = [
+        if desc {
+          @storage.OrderBy::desc(
+            "balance",
+            nulls=Some(@storage.NullsOrder::NullsLast),
+          )
+        } else {
+          @storage.OrderBy::asc(
+            "balance",
+            nulls=Some(@storage.NullsOrder::NullsLast),
+          )
+        },
+        @storage.OrderBy::asc("id"),
+      ]
+      let page_limit = 1 + rng.next_int(3)
+      let page_offset = rng.next_int(4)
+
+      spy_log.clear()
+      let page = storage.find_page(
+        spy_drv,
+        "MsUser",
+        match_exp=exp,
+        query=@storage.AttributeQuery::Fields(["id", "balance"]),
+        order_by~,
+        page=@storage.PageRequest::Offset(limit=page_limit, offset=page_offset),
+        include_total=true,
+      )
+      let select_count = spy_log.count_kind("SELECT")
+      let max_rows = if fault == MatchOracleFault::CorruptPaginationPushdownSpy {
+        page_limit + 50
+      } else {
+        spy_log.max_select_rows()
+      }
+      let max_expected_selects = if page.items.length() == 0 { 2 } else { 1 }
+      if select_count > max_expected_selects ||
+        !spy_log.has_select_containing("LIMIT") ||
+        !spy_log.has_select_containing("OVER()") ||
+        max_rows > page_limit {
+        fail(
+          step_tag +
+          " [pagination-pushdown] expected <= " +
+          max_expected_selects.to_string() +
+          " LIMIT/OVER() SELECT with rows<=" +
+          page_limit.to_string() +
+          ", got selects=" +
+          select_count.to_string() +
+          " max_rows=" +
+          max_rows.to_string(),
+        )
+      }
+      let expected_total = sorted_oracle.length().to_int64()
+      let eff_expected_total = if fault ==
+        MatchOracleFault::CorruptPaginationTotalCount {
+        expected_total + 1L
+      } else {
+        expected_total
+      }
+      if page.total_count != Some(eff_expected_total) {
+        let actual_total_str = match page.total_count {
+          Some(n) => n.to_string()
+          None => "None"
+        }
+        fail(
+          step_tag +
+          " [pagination-total] expected total=" +
+          eff_expected_total.to_string() +
+          " actual=" +
+          actual_total_str,
+        )
+      }
+      let exp_slice : Array[String] = []
+      let mut idx = page_offset
+      while idx < sorted_oracle.length() && exp_slice.length() < page_limit {
+        exp_slice.push(sorted_oracle[idx].id)
+        idx = idx + 1
+      }
+      let act_slice : Array[String] = []
+      for item in page.items {
+        act_slice.push(item.id().unwrap())
+      }
+      if act_slice != exp_slice {
+        fail(
+          step_tag +
+          " [pagination-offset-order] mismatch (desc=" +
+          desc.to_string() +
+          " limit=" +
+          page_limit.to_string() +
+          " offset=" +
+          page_offset.to_string() +
+          "): expected=" +
+          fuzz_join_strings(exp_slice) +
+          " actual=" +
+          fuzz_join_strings(act_slice) +
+          " exp=" +
+          describe_match_exp(exp),
+        )
+      }
+      let exp_has_more = page_offset + exp_slice.length() <
+        sorted_oracle.length()
+      if page.has_more != exp_has_more {
+        fail(
+          step_tag +
+          " [pagination-has-more] expected=" +
+          exp_has_more.to_string() +
+          " actual=" +
+          page.has_more.to_string(),
+        )
+      }
+
+      // Walk Keyset pagination end-to-end and verify exact concatenation matches sorted_oracle
+      let keyset_ids : Array[String] = []
+      let mut cursor : String? = None
+      let mut pages_walked = 0
+      while pages_walked <= world.users.length() + 2 {
+        pages_walked = pages_walked + 1
+        spy_log.clear()
+        let kp = storage.find_page(
+          spy_drv,
+          "MsUser",
+          match_exp=exp,
+          query=@storage.AttributeQuery::Fields(["id", "balance"]),
+          order_by~,
+          page=@storage.PageRequest::Keyset(limit=2, cursor~),
+          include_total=false,
+        )
+        if spy_log.count_kind("SELECT") != 1 ||
+          !spy_log.has_select_containing("LIMIT") ||
+          spy_log.max_select_rows() > 3 {
+          fail(
+            step_tag +
+            " [keyset-pushdown] expected 1 LIMIT SELECT with <=3 rows, got selects=" +
+            spy_log.count_kind("SELECT").to_string() +
+            " max_rows=" +
+            spy_log.max_select_rows().to_string(),
+          )
+        }
+        for item in kp.items {
+          keyset_ids.push(item.id().unwrap())
+        }
+        if !kp.has_more {
+          break
+        }
+        match kp.next_cursor {
+          Some(nc) => cursor = Some(nc)
+          None =>
+            fail(
+              step_tag +
+              " [keyset-cursor] has_more=true but next_cursor was None",
+            )
+        }
+      }
+      let full_oracle_ids = sorted_oracle.map(fn(u) { u.id })
+      if keyset_ids != full_oracle_ids {
+        fail(
+          step_tag +
+          " [keyset-concat] mismatch (desc=" +
+          desc.to_string() +
+          "): expected=" +
+          fuzz_join_strings(full_oracle_ids) +
+          " actual=" +
+          fuzz_join_strings(keyset_ids) +
+          " exp=" +
+          describe_match_exp(exp),
+        )
+      }
+    }
   }
 }
 
 ///|
-async test "[Q03-C3-Z1] match_semantics_fuzz SQLite (Kleene 3VL + chained existential + filtered roots)" {
+async test "[Q03-C3-Z1] match_semantics_fuzz SQLite (Kleene 3VL + Decimal + HierarchyMatch + SQL pushdown pagination)" {
   let seeds = fuzz_seed_count()
   let schema = build_match_fuzz_schema()
+  let mut ran = 0
   for seed = 1; seed <= seeds; seed = seed + 1 {
     let db = @driver.SqliteDriver::open_memory()
     let drv : &@driver.DatabaseDriver = db
@@ -1835,17 +2538,24 @@ async test "[Q03-C3-Z1] match_semantics_fuzz SQLite (Kleene 3VL + chained existe
       MatchOracleFault::NoFault,
     )
     drv.close()
+    ran = ran + 1
   }
+  assert_eq(ran, seeds)
+  println(
+    "[fuzz-seeds] suite=match_semantics_fuzz backend=sqlite seeds=" +
+    ran.to_string(),
+  )
 }
 
 ///|
-async test "[Q03-C3-Z1] match_semantics_fuzz Postgres (Kleene 3VL + chained existential + filtered roots)" {
+async test "[Q03-C3-Z1] match_semantics_fuzz Postgres (Kleene 3VL + Decimal + HierarchyMatch + SQL pushdown pagination)" {
   let seeds = fuzz_seed_count()
   let schema = build_match_fuzz_schema()
   @driver.with_isolated_pg_db("match_fuzz", async fn(pg) {
     let drv : &@driver.DatabaseDriver = pg
     let storage = @storage.ERStorage::new(schema, @driver.Dialect::Postgres)
     storage.setup(drv)
+    let mut ran = 0
     for seed = 1; seed <= seeds; seed = seed + 1 {
       if seed > 1 {
         let _ = drv.execute(
@@ -1861,17 +2571,31 @@ async test "[Q03-C3-Z1] match_semantics_fuzz Postgres (Kleene 3VL + chained exis
         drv,
         MatchOracleFault::NoFault,
       )
+      ran = ran + 1
     }
+    assert_eq(ran, seeds)
+    println(
+      "[fuzz-seeds] suite=match_semantics_fuzz backend=postgres seeds=" +
+      ran.to_string(),
+    )
   })
 }
 
 ///|
-async test "[Q03-C3-Z2] match_semantics_fuzz bad-truth sensitivity (3VL NOT, IN NULL, RelationMatch quantifier)" {
+async test "[Q03-C3-Z2] match_semantics_fuzz bad-truth sensitivity (3VL, Decimal lex, Hierarchy depth/cycle, Pagination total/pushdown)" {
   let schema = build_match_fuzz_schema()
   let faults : Array[(String, MatchOracleFault)] = [
     ("not_unknown_to_true", MatchOracleFault::CorruptNotUnknownToTrue),
     ("in_null_matches_null", MatchOracleFault::CorruptInNullMatchesNull),
     ("invert_relation_exist", MatchOracleFault::CorruptInvertRelationExist),
+    ("decimal_lexicographic", MatchOracleFault::CorruptDecimalLexicographic),
+    (
+      "hierarchy_ignore_max_depth",
+      MatchOracleFault::CorruptHierarchyIgnoreMaxDepth,
+    ),
+    ("hierarchy_ignore_cycle", MatchOracleFault::CorruptHierarchyIgnoreCycle),
+    ("pagination_total_count", MatchOracleFault::CorruptPaginationTotalCount),
+    ("pagination_pushdown_spy", MatchOracleFault::CorruptPaginationPushdownSpy),
   ]
   for entry in faults {
     let (fault_name, fault) = entry
