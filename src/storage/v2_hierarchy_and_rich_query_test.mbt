@@ -1382,3 +1382,329 @@ async test "M-02.2 C02-09 (storage layer): SQL ROW_NUMBER() window delete_beyond
   })
   assert_eq(sq, pg)
 }
+
+///|
+async test "M-02.2 BUG-C5-01 & BUG-C5-02 regression: find_page Offset(limit=0) boundary matrix & Keyset Bytes/all-SqlValue cursor round-trip across SQLite and PostgreSQL 18.4" {
+  let run_suite = async fn(
+    driver : &@driver.DatabaseDriver,
+  ) -> (Array[String], Array[String]) {
+    let (spy, log) = M22SqlSpyDriver::wrap(driver)
+    let ent = @core.Entity::new("CursorMatrix", properties=[
+      @core.Property::new(
+        "bin_key",
+        @core.PropertyKind::Scalar(@core.ScalarType::Bytes),
+        nullable=true,
+      ),
+      @core.Property::int("num_key", nullable=true),
+      @core.Property::float("flt_key", nullable=true),
+      @core.Property::decimal("dec_key", precision=12, scale=4, nullable=true),
+      @core.Property::boolean("flag_key", nullable=true),
+      @core.Property::string("txt_key", nullable=true),
+    ])
+    let schema = @core.Schema::new(entities=[ent])
+    let storage = @storage.ERStorage::new(schema, spy.dialect())
+    storage.setup(spy)
+    let evs : Array[@storage.RecordMutationEvent] = []
+
+    // --- BUG-C5-01: Empty table Offset boundaries ---
+    let empty_0_0_t = storage.find_page(
+      spy,
+      "CursorMatrix",
+      page=@storage.PageRequest::Offset(limit=0, offset=0),
+      include_total=true,
+    )
+    assert_eq(empty_0_0_t.items.length(), 0)
+    assert_eq(empty_0_0_t.total_count, Some(0L))
+    assert_false(empty_0_0_t.has_more)
+
+    let empty_3_0_t = storage.find_page(
+      spy,
+      "CursorMatrix",
+      page=@storage.PageRequest::Offset(limit=3, offset=0),
+      include_total=true,
+    )
+    assert_eq(empty_3_0_t.items.length(), 0)
+    assert_eq(empty_3_0_t.total_count, Some(0L))
+    assert_false(empty_3_0_t.has_more)
+
+    let empty_0_0_f = storage.find_page(
+      spy,
+      "CursorMatrix",
+      page=@storage.PageRequest::Offset(limit=0, offset=0),
+      include_total=false,
+    )
+    assert_eq(empty_0_0_f.items.length(), 0)
+    assert_eq(empty_0_0_f.total_count, None)
+    assert_false(empty_0_0_f.has_more)
+
+    // Seed 5 rows covering empty Bytes, binary 0x00/0x01/0x7f/0xff, Null, and all 7 SqlValue variants
+    let rows_data : Array[
+      (String, Bytes?, Int64?, Double?, String?, Bool?, String?),
+    ] = [
+      (
+        "r1",
+        Some(Bytes::from_array([])),
+        Some(1L),
+        Some(1.25),
+        Some("1.0000"),
+        Some(false),
+        Some("a"),
+      ),
+      (
+        "r2",
+        Some(Bytes::from_array([b'\x00', b'\x01'])),
+        Some(2L),
+        Some(2.5),
+        Some("2.0000"),
+        Some(true),
+        Some("b"),
+      ),
+      (
+        "r3",
+        Some(Bytes::from_array([b'\x00', b'\xff'])),
+        Some(2L),
+        Some(2.5),
+        Some("2.0000"),
+        Some(true),
+        Some("c"),
+      ),
+      (
+        "r4",
+        Some(Bytes::from_array([b'\x7f', b'\x80', b'\xff'])),
+        Some(3L),
+        Some(3.75),
+        Some("3.5000"),
+        Some(false),
+        Some("d"),
+      ),
+      ("r5", None, None, None, None, None, None),
+    ]
+    for item in rows_data {
+      let (id, b, n, f, d, fl, t) = item
+      let _ = storage.create(
+        spy,
+        "CursorMatrix",
+        Map([
+          ("id", @driver.SqlValue::Text(id)),
+          (
+            "bin_key",
+            match b {
+              Some(bs) => @driver.SqlValue::Bytes(bs)
+              None => @driver.SqlValue::Null
+            },
+          ),
+          (
+            "num_key",
+            match n {
+              Some(v) => @driver.SqlValue::Int(v)
+              None => @driver.SqlValue::Null
+            },
+          ),
+          (
+            "flt_key",
+            match f {
+              Some(v) => @driver.SqlValue::Float(v)
+              None => @driver.SqlValue::Null
+            },
+          ),
+          (
+            "dec_key",
+            match d {
+              Some(v) => m22_dec(v)
+              None => @driver.SqlValue::Null
+            },
+          ),
+          (
+            "flag_key",
+            match fl {
+              Some(v) => @driver.SqlValue::Bool(v)
+              None => @driver.SqlValue::Null
+            },
+          ),
+          (
+            "txt_key",
+            match t {
+              Some(v) => @driver.SqlValue::Text(v)
+              None => @driver.SqlValue::Null
+            },
+          ),
+        ]),
+        evs,
+      )
+    }
+
+    // --- BUG-C5-01: Non-empty table Offset(limit=0, offset=0/2/5, include_total=true/false) ---
+    let ne_0_0_t = storage.find_page(
+      spy,
+      "CursorMatrix",
+      page=@storage.PageRequest::Offset(limit=0, offset=0),
+      include_total=true,
+    )
+    assert_eq(ne_0_0_t.items.length(), 0)
+    assert_eq(ne_0_0_t.total_count, Some(5L))
+    assert_true(ne_0_0_t.has_more)
+
+    let ne_0_2_t = storage.find_page(
+      spy,
+      "CursorMatrix",
+      page=@storage.PageRequest::Offset(limit=0, offset=2),
+      include_total=true,
+    )
+    assert_eq(ne_0_2_t.items.length(), 0)
+    assert_eq(ne_0_2_t.total_count, Some(5L))
+    assert_true(ne_0_2_t.has_more)
+
+    let ne_0_5_t = storage.find_page(
+      spy,
+      "CursorMatrix",
+      page=@storage.PageRequest::Offset(limit=0, offset=5),
+      include_total=true,
+    )
+    assert_eq(ne_0_5_t.items.length(), 0)
+    assert_eq(ne_0_5_t.total_count, Some(5L))
+    assert_false(ne_0_5_t.has_more)
+
+    let ne_0_0_f = storage.find_page(
+      spy,
+      "CursorMatrix",
+      page=@storage.PageRequest::Offset(limit=0, offset=0),
+      include_total=false,
+    )
+    assert_eq(ne_0_0_f.items.length(), 0)
+    assert_eq(ne_0_0_f.total_count, None)
+    assert_true(ne_0_0_f.has_more)
+
+    let ne_0_5_f = storage.find_page(
+      spy,
+      "CursorMatrix",
+      page=@storage.PageRequest::Offset(limit=0, offset=5),
+      include_total=false,
+    )
+    assert_eq(ne_0_5_f.items.length(), 0)
+    assert_eq(ne_0_5_f.total_count, None)
+    assert_false(ne_0_5_f.has_more)
+
+    // Non-empty Offset(limit=2, offset=0, include_total=true) still uses strictly 1 SQL COUNT(*) OVER()
+    log.clear()
+    let ne_2_0_t = storage.find_page(
+      spy,
+      "CursorMatrix",
+      page=@storage.PageRequest::Offset(limit=2, offset=0),
+      include_total=true,
+    )
+    assert_eq(log.count_kind("SELECT"), 1)
+    assert_true(log.entries[0].sql.contains("COUNT(*) OVER()"))
+    assert_eq(ne_2_0_t.total_count, Some(5L))
+    assert_eq(ne_2_0_t.items.length(), 2)
+    assert_true(ne_2_0_t.has_more)
+
+    // --- BUG-C5-02: Keyset pagination over Bytes (ASC & DESC) and all 7 SqlValue types ---
+    let walk_keyset = async fn(
+      order_by : Array[@storage.OrderBy],
+    ) -> Array[String] {
+      let full = storage.find(
+        spy,
+        "CursorMatrix",
+        modifier=Some(@storage.Modifier::new(order_by~)),
+      )
+      let expected = full.map(fn(r) { r.id().unwrap() })
+      let collected : Array[String] = []
+      let mut cur : String? = None
+      let mut step = 0
+      for ;; {
+        step = step + 1
+        let pg = storage.find_page(
+          spy,
+          "CursorMatrix",
+          order_by~,
+          page=@storage.PageRequest::Keyset(limit=2, cursor=cur),
+          include_total=step == 1,
+        )
+        for rec in pg.items {
+          collected.push(rec.id().unwrap())
+        }
+        if !pg.has_more {
+          assert_eq(pg.next_cursor, None)
+          break
+        }
+        cur = pg.next_cursor
+        assert_true(cur is Some(_))
+        if step > 10 {
+          fail("bytes keyset pagination did not terminate")
+        }
+      }
+      assert_eq(collected, expected)
+      collected
+    }
+
+    let bytes_asc = walk_keyset([
+      @storage.OrderBy::asc(
+        "bin_key",
+        nulls=Some(@storage.NullsOrder::NullsLast),
+      ),
+      @storage.OrderBy::asc("num_key"),
+      @storage.OrderBy::asc("flt_key"),
+      @storage.OrderBy::asc("dec_key"),
+      @storage.OrderBy::asc("flag_key"),
+      @storage.OrderBy::asc("txt_key"),
+    ])
+    let bytes_desc = walk_keyset([
+      @storage.OrderBy::desc(
+        "bin_key",
+        nulls=Some(@storage.NullsOrder::NullsFirst),
+      ),
+    ])
+
+    // Invalid hex in bytes cursor rejected cleanly with InvalidQuery
+    let mut bad_hex_odd = false
+    let _ = storage.find_page(
+      spy,
+      "CursorMatrix",
+      order_by=[@storage.OrderBy::asc("bin_key")],
+      page=@storage.PageRequest::Keyset(
+        limit=2,
+        cursor=Some(
+          "[{\"t\":\"bytes\",\"v\":\"abc\"},{\"t\":\"text\",\"v\":\"r1\"}]",
+        ),
+      ),
+    ) catch {
+      @storage.StorageError::InvalidQuery(_) => {
+        bad_hex_odd = true
+        { items: [], total_count: None, next_cursor: None, has_more: false, }
+      }
+      err => raise err
+    }
+    assert_true(bad_hex_odd)
+
+    let mut bad_hex_char = false
+    let _ = storage.find_page(
+      spy,
+      "CursorMatrix",
+      order_by=[@storage.OrderBy::asc("bin_key")],
+      page=@storage.PageRequest::Keyset(
+        limit=2,
+        cursor=Some(
+          "[{\"t\":\"bytes\",\"v\":\"0g\"},{\"t\":\"text\",\"v\":\"r1\"}]",
+        ),
+      ),
+    ) catch {
+      @storage.StorageError::InvalidQuery(_) => {
+        bad_hex_char = true
+        { items: [], total_count: None, next_cursor: None, has_more: false, }
+      }
+      err => raise err
+    }
+    assert_true(bad_hex_char)
+
+    (bytes_asc, bytes_desc)
+  }
+
+  let sqlite_drv = @driver.SqliteDriver::open(":memory:")
+  let sq = run_suite(sqlite_drv)
+  @driver.DatabaseDriver::close(sqlite_drv)
+
+  let pg = @driver.with_isolated_pg_db("m022_c5bugs", async fn(pg_drv) {
+    run_suite(pg_drv)
+  })
+  assert_eq(sq, pg)
+}

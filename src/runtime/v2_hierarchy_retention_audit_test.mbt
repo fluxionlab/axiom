@@ -1155,3 +1155,221 @@ async test "M-02.2 C02-10 & C03-02: Controller/ReadOnlyQuery rich queries + _Int
     run_suite(pg_drv)
   })
 }
+
+///|
+async test "M-02.2 BUG-C5-03 regression: TransactionalAudit(capture_result_ids=true) captures ordered IDs without leaking 'id' when omitted by DataPolicy, Fields, or Tree across SQLite and PostgreSQL 18.4" {
+  let run_suite = async fn(raw_driver : &@driver.DatabaseDriver) -> Unit {
+    let doc = @core.Entity::new("SecretAuditDoc", properties=[
+      @core.Property::string("title"),
+      @core.Property::int("rank"),
+      @core.Property::string(
+        "secret_code",
+        sensitivity=@core.FieldSensitivity::Secret,
+      ),
+    ])
+    let note = @core.Entity::new("SecretAuditNote", properties=[
+      @core.Property::string("body"),
+      @core.Property::string(
+        "note_secret",
+        sensitivity=@core.FieldSensitivity::Secret,
+      ),
+    ])
+    let rel = @core.Relation::new(
+      name=Some("SecretAuditDoc_notes_doc_SecretAuditNote"),
+      source="SecretAuditDoc",
+      source_property="notes",
+      target="SecretAuditNote",
+      target_property="doc",
+      cardinality=@core.Cardinality::OneToMany,
+    )
+
+    // 1. DataPolicy.attribute_query omits "id" (only allows ["title"])
+    let policy_no_id_get = @core.Interaction::new(
+      name="PolicyNoIdAuditGet",
+      action=@core.Action::new("polGet", kind=@core.ActionKind::Get),
+      data=Some(
+        @core.Data::new(
+          "SecretAuditDoc",
+          policy=Some(
+            @core.DataPolicy::new(
+              attribute_query=["title"],
+              modifier=Some(
+                Json::object(
+                  Map([
+                    (
+                      "orderBy",
+                      Json::array([
+                        Json::array([Json::string("rank"), Json::string("desc")]),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      visibility=@core.InteractionVisibility::Public,
+      persistence=@core.EventPersistence::TransactionalAudit(
+        capture_result_ids=true,
+        retention_ttl_ms=None,
+      ),
+    )
+
+    // 2. Unrestricted DataPolicy, caller passes Fields(["title"]) or Tree(fields=["title"], relations=[...]) omitting "id"
+    let caller_no_id_get = @core.Interaction::new(
+      name="CallerNoIdAuditGet",
+      action=@core.Action::new("callGet", kind=@core.ActionKind::Get),
+      data=Some(@core.Data::new("SecretAuditDoc")),
+      visibility=@core.InteractionVisibility::Public,
+      persistence=@core.EventPersistence::TransactionalAudit(
+        capture_result_ids=true,
+        retention_ttl_ms=None,
+      ),
+    )
+
+    let schema = @core.Schema::new(entities=[doc, note], relations=[rel], interactions=[
+      policy_no_id_get, caller_no_id_get,
+    ])
+    let ctrl = @runtime.Controller::new(schema, raw_driver)
+    ctrl.setup()
+
+    let _ = ctrl.create_fact(
+      "SecretAuditDoc",
+      Map([
+        ("id", @driver.SqlValue::Text("doc_1")),
+        ("title", @driver.SqlValue::Text("Alpha")),
+        ("rank", @driver.SqlValue::Int(10L)),
+        ("secret_code", @driver.SqlValue::Text("top_secret_1")),
+      ]),
+    )
+    let _ = ctrl.create_fact(
+      "SecretAuditDoc",
+      Map([
+        ("id", @driver.SqlValue::Text("doc_2")),
+        ("title", @driver.SqlValue::Text("Beta")),
+        ("rank", @driver.SqlValue::Int(20L)),
+        ("secret_code", @driver.SqlValue::Text("top_secret_2")),
+      ]),
+    )
+    let n1 = ctrl.create_fact(
+      "SecretAuditNote",
+      Map([
+        ("body", @driver.SqlValue::Text("Note for doc_2")),
+        ("note_secret", @driver.SqlValue::Text("hidden_note_secret")),
+      ]),
+    )
+    let _ = ctrl.create_relation(
+      "SecretAuditDoc_notes_doc_SecretAuditNote",
+      "doc_2",
+      n1.id().unwrap(),
+    )
+
+    // Case A: DataPolicy.attribute_query = ["title"] omits "id"
+    let res_pol = ctrl.dispatch(
+      "PolicyNoIdAuditGet",
+      @runtime.InteractionContext::new(),
+    )
+    assert_eq(res_pol.data.length(), 2)
+    // Caller MUST NOT receive leaked "id" or "@secret" column!
+    for rec in res_pol.data {
+      assert_eq(rec.get("id"), None)
+      assert_eq(rec.get("secret_code"), None)
+      assert_true(rec.get("title") is Some(@driver.SqlValue::Text(_)))
+    }
+    let ev_pol = ctrl
+      .find_one(
+        @core.interaction_event_entity_name,
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(res_pol.event_id)),
+      )
+      .unwrap()
+    assert_eq(
+      ev_pol.get("result_ids_json"),
+      Some(@driver.SqlValue::Text("[\"doc_2\",\"doc_1\"]")),
+    )
+
+    // Case B: Caller passes AttributeQuery::Fields(["title"]) omitting "id"
+    let res_fields = ctrl.dispatch(
+      "CallerNoIdAuditGet",
+      @runtime.InteractionContext::new(),
+      options=@runtime.DispatchOptions::new(
+        query=Some(
+          @runtime.GetQueryOptions::new(
+            attribute_query=Some(@storage.AttributeQuery::Fields(["title"])),
+            modifier=Some(
+              @storage.Modifier::new(order_by=[@storage.OrderBy::asc("rank")]),
+            ),
+          ),
+        ),
+      ),
+    )
+    assert_eq(res_fields.data.length(), 2)
+    for rec in res_fields.data {
+      assert_eq(rec.get("id"), None)
+      assert_eq(rec.get("secret_code"), None)
+      assert_true(rec.get("title") is Some(@driver.SqlValue::Text(_)))
+    }
+    let ev_fields = ctrl
+      .find_one(
+        @core.interaction_event_entity_name,
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(res_fields.event_id)),
+      )
+      .unwrap()
+    assert_eq(
+      ev_fields.get("result_ids_json"),
+      Some(@driver.SqlValue::Text("[\"doc_1\",\"doc_2\"]")),
+    )
+
+    // Case C: Caller passes AttributeQuery::Tree(fields=["title"], relations=[...]) omitting "id"
+    let res_tree = ctrl.dispatch(
+      "CallerNoIdAuditGet",
+      @runtime.InteractionContext::new(),
+      options=@runtime.DispatchOptions::new(
+        query=Some(
+          @runtime.GetQueryOptions::new(
+            attribute_query=Some(
+              @storage.AttributeQuery::Tree(fields=["title"], relations=[
+                @storage.RelationQuery::new("notes", fields=[
+                  "body", "note_secret",
+                ]),
+              ]),
+            ),
+            modifier=Some(
+              @storage.Modifier::new(order_by=[@storage.OrderBy::desc("rank")]),
+            ),
+          ),
+        ),
+      ),
+    )
+    assert_eq(res_tree.data.length(), 2)
+    for rec in res_tree.data {
+      assert_eq(rec.get("id"), None)
+      assert_eq(rec.get("secret_code"), None)
+    }
+    let doc2_notes = res_tree.data[0].get_related_many("notes").unwrap()
+    assert_eq(doc2_notes.length(), 1)
+    assert_eq(
+      doc2_notes[0].get("body"),
+      Some(@driver.SqlValue::Text("Note for doc_2")),
+    )
+    assert_eq(doc2_notes[0].get("note_secret"), None) // @secret still redacted!
+    let ev_tree = ctrl
+      .find_one(
+        @core.interaction_event_entity_name,
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(res_tree.event_id)),
+      )
+      .unwrap()
+    assert_eq(
+      ev_tree.get("result_ids_json"),
+      Some(@driver.SqlValue::Text("[\"doc_2\",\"doc_1\"]")),
+    )
+  }
+
+  let sqlite_drv = @driver.SqliteDriver::open(":memory:")
+  run_suite(sqlite_drv)
+  @driver.DatabaseDriver::close(sqlite_drv)
+
+  let _ : Unit = @driver.with_isolated_pg_db("m022_c5_03", async fn(pg_drv) {
+    run_suite(pg_drv)
+  })
+}

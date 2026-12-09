@@ -2008,10 +2008,19 @@ async fn Controller::execute_dispatch_attempt_in_tx(
   // `Get` query readback, `after_dispatch`, and idempotency finalization (`D-10`, `R-08`).
   self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
 
-  let data : Array[@storage.Record] = if is_get {
-    self.execute_get_query(ReadExecutor::Tx(tx), interaction, query_opt)
+  let want_get_audit_ids = is_get &&
+    persist_event &&
+    capture_result_ids &&
+    ev_id.length() > 0
+  let (data, captured_get_ids) : (Array[@storage.Record], Array[String]) = if is_get {
+    self.execute_get_query_with_audit_ids(
+      ReadExecutor::Tx(tx),
+      interaction,
+      query_opt,
+      capture_ids=want_get_audit_ids,
+    )
   } else {
-    []
+    ([], [])
   }
 
   // Persist ordered result IDs into `_InteractionEvent_.result_ids_json` in the same tx
@@ -2025,11 +2034,8 @@ async fn Controller::execute_dispatch_attempt_in_tx(
     if has_result_ids_col {
       let result_ids : Array[Json] = []
       if is_get {
-        for rec in data {
-          match rec.id() {
-            Some(rid) => result_ids.push(Json::string(rid))
-            None => ()
-          }
+        for rid in captured_get_ids {
+          result_ids.push(Json::string(rid))
         }
       } else {
         let seen_ids : Map[String, Bool] = Map([])

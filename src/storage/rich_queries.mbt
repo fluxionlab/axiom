@@ -959,6 +959,51 @@ fn encode_keyset_cursor_value(val : @driver.SqlValue) -> Json {
 }
 
 ///|
+fn parse_hex_nibble(ch : Char) -> Int32? {
+  let code = ch.to_int()
+  if code >= '0'.to_int() && code <= '9'.to_int() {
+    Some(code - '0'.to_int())
+  } else if code >= 'a'.to_int() && code <= 'f'.to_int() {
+    Some(10 + (code - 'a'.to_int()))
+  } else if code >= 'A'.to_int() && code <= 'F'.to_int() {
+    Some(10 + (code - 'A'.to_int()))
+  } else {
+    None
+  }
+}
+
+///|
+fn decode_hex_bytes(hex : String) -> Bytes raise StorageError {
+  let chars = hex.to_array()
+  if chars.length() % 2 != 0 {
+    raise StorageError::InvalidQuery(
+      "invalid odd-length hex string in bytes keyset cursor",
+    )
+  }
+  let out : Array[Byte] = []
+  let mut i = 0
+  while i < chars.length() {
+    let hi = match parse_hex_nibble(chars[i]) {
+      Some(v) => v
+      None =>
+        raise StorageError::InvalidQuery(
+          "invalid hex character in bytes keyset cursor",
+        )
+    }
+    let lo = match parse_hex_nibble(chars[i + 1]) {
+      Some(v) => v
+      None =>
+        raise StorageError::InvalidQuery(
+          "invalid hex character in bytes keyset cursor",
+        )
+    }
+    out.push(((hi << 4) | lo).to_byte())
+    i = i + 2
+  }
+  Bytes::from_array(out)
+}
+
+///|
 fn decode_keyset_cursor_value(j : Json) -> @driver.SqlValue raise StorageError {
   match j {
     Object(map) =>
@@ -1006,6 +1051,12 @@ fn decode_keyset_cursor_value(j : Json) -> @driver.SqlValue raise StorageError {
             Some(String(s)) => @driver.SqlValue::Text(s)
             _ =>
               raise StorageError::InvalidQuery("missing text in keyset cursor")
+          }
+        Some(String("bytes")) =>
+          match map.get("v") {
+            Some(String(s)) => @driver.SqlValue::Bytes(decode_hex_bytes(s))
+            _ =>
+              raise StorageError::InvalidQuery("missing bytes in keyset cursor")
           }
         _ =>
           raise StorageError::InvalidQuery("unknown value tag in keyset cursor")
@@ -1227,6 +1278,20 @@ async fn ERStorage::find_page_with_query_fn(
           "PageRequest::Offset limit and offset must be non-negative",
         )
       }
+      if limit == 0 && include_total {
+        // Validate order_by upfront before short-circuiting to pure SQL COUNT(*)
+        let dummy_params : Array[@driver.SqlValue] = []
+        let _ = self.compile_order_by_sql(
+          mapping, order_by, root_alias, dummy_params, 1,
+        )
+        let tot = self.count_with_query_fn(run_query, entity_name, match_exp)
+        return {
+          items: [],
+          total_count: Some(tot),
+          next_cursor: None,
+          has_more: offset.to_int64() < tot,
+        }
+      }
       let params : Array[@driver.SqlValue] = []
       let selected_cols : Array[String] = []
       for prop_name in internal_select_props {
@@ -1275,7 +1340,7 @@ async fn ERStorage::find_page_with_query_fn(
             "find_page COUNT(*) OVER()",
           ),
         )
-      } else if offset == 0 {
+      } else if offset == 0 && limit > 0 {
         Some(0L)
       } else {
         Some(self.count_with_query_fn(run_query, entity_name, match_exp))

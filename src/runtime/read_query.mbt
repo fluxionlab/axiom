@@ -631,28 +631,90 @@ fn redact_secret_columns_from_records(
 }
 
 ///|
+fn query_includes_id_field(query : @storage.AttributeQuery) -> Bool {
+  match query {
+    @storage.AttributeQuery::All => true
+    @storage.AttributeQuery::Fields(fields)
+    | @storage.AttributeQuery::Tree(fields~, ..) => {
+      for f in fields {
+        if f == "id" || f == "*" {
+          return true
+        }
+      }
+      false
+    }
+  }
+}
+
+///|
+fn append_internal_id_to_query(
+  query : @storage.AttributeQuery,
+) -> @storage.AttributeQuery {
+  match query {
+    @storage.AttributeQuery::All => @storage.AttributeQuery::All
+    @storage.AttributeQuery::Fields(fields) => {
+      let next = fields.copy()
+      next.push("id")
+      @storage.AttributeQuery::Fields(next)
+    }
+    @storage.AttributeQuery::Tree(fields~, relations~) => {
+      let next = fields.copy()
+      next.push("id")
+      @storage.AttributeQuery::Tree(fields=next, relations~)
+    }
+  }
+}
+
+///|
+fn strip_internal_id_from_records(
+  records : Array[@storage.Record],
+) -> Array[@storage.Record] {
+  let out : Array[@storage.Record] = []
+  for rec in records {
+    let clean_fields : Map[String, @driver.SqlValue] = Map([])
+    rec.fields.each(fn(k, v) { if k != "id" { clean_fields.set(k, v) } })
+    out.push(@storage.Record::new(fields=clean_fields, relations=rec.relations))
+  }
+  out
+}
+
+///|
 /// Executes the declarative `interaction.data` read query for an `ActionKind::Get`
 /// interaction via `reader`, monotonically merging `DataPolicy` and caller `GetQueryOptions`
 /// and applying full-depth Pass 4 `@secret` response redaction.
-async fn Controller::execute_get_query(
+/// When `capture_ids == true`, preserves ordered matched record IDs internally even if
+/// `DataPolicy.attribute_query` or caller `AttributeQuery` omitted `"id"`, without leaking
+/// `"id"` into the returned visible records (`BUG-C5-03`).
+async fn Controller::execute_get_query_with_audit_ids(
   self : Controller,
   reader : ReadExecutor,
   interaction : @core.Interaction,
   caller_query : GetQueryOptions?,
-) -> Array[@storage.Record] raise RuntimeError {
+  capture_ids~ : Bool = false,
+) -> (Array[@storage.Record], Array[String]) raise RuntimeError {
   let data_spec = match interaction.data {
     Some(d) => d
-    None => return []
+    None => return ([], [])
   }
   let record_name = data_spec.record_name
   if self.storage.table_map.is_relation_or_relation_view(record_name) {
     let rels = reader.find_relations(self.storage, record_name)
-    return redact_secret_columns_from_records(
+    let captured : Array[String] = []
+    if capture_ids {
+      for r in rels {
+        match r.id() {
+          Some(rid) => captured.push(rid)
+          None => ()
+        }
+      }
+    }
+    let redacted = redact_secret_columns_from_records(
       self.schema.plan(),
       self.storage.table_map,
       record_name,
       rels,
     )
+    return (redacted, captured)
   }
   let (policy_match, policy_attrs, policy_mod) = match data_spec.policy {
     Some(p) => (p.match_exp, p.attribute_query, p.modifier)
@@ -669,17 +731,58 @@ async fn Controller::execute_get_query(
     caller_attr,
   )
   let effective_modifier = merge_get_modifier(policy_mod, caller_mod)
+  let injected_internal_id = capture_ids &&
+    !query_includes_id_field(effective_query)
+  let exec_query = if injected_internal_id {
+    append_internal_id_to_query(effective_query)
+  } else {
+    effective_query
+  }
   let rows = reader.find_records(
     self.storage,
     record_name,
     match_exp=effective_match,
-    query=effective_query,
+    query=exec_query,
     modifier=effective_modifier,
   )
-  redact_secret_columns_from_records(
+  let captured : Array[String] = []
+  if capture_ids {
+    for r in rows {
+      match r.id() {
+        Some(rid) => captured.push(rid)
+        None => ()
+      }
+    }
+  }
+  let visible_rows = if injected_internal_id {
+    strip_internal_id_from_records(rows)
+  } else {
+    rows
+  }
+  let redacted = redact_secret_columns_from_records(
     self.schema.plan(),
     self.storage.table_map,
     record_name,
-    rows,
+    visible_rows,
   )
+  (redacted, captured)
+}
+
+///|
+/// Executes the declarative `interaction.data` read query for an `ActionKind::Get`
+/// interaction via `reader`, monotonically merging `DataPolicy` and caller `GetQueryOptions`
+/// and applying full-depth Pass 4 `@secret` response redaction.
+async fn Controller::execute_get_query(
+  self : Controller,
+  reader : ReadExecutor,
+  interaction : @core.Interaction,
+  caller_query : GetQueryOptions?,
+) -> Array[@storage.Record] raise RuntimeError {
+  let (rows, _) = self.execute_get_query_with_audit_ids(
+    reader,
+    interaction,
+    caller_query,
+    capture_ids=false,
+  )
+  rows
 }
