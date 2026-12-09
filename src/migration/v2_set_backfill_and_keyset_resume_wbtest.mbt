@@ -12,6 +12,7 @@
 priv struct C0207SqlSpyState {
   queries : Array[(String, Int32)]
   executes : Array[String]
+  mut tx_begins : Int32
   mut active : Bool
 }
 
@@ -31,19 +32,66 @@ priv struct C0207SqlSpyTxConn {
 fn C0207SqlSpyDriver::wrap(
   inner : &@driver.DatabaseDriver,
 ) -> C0207SqlSpyDriver {
-  { inner, state: { queries: [], executes: [], active: false, }, }
+  { inner, state: { queries: [], executes: [], tx_begins: 0, active: false, }, }
 }
 
 ///|
 fn C0207SqlSpyDriver::start_capture(self : C0207SqlSpyDriver) -> Unit {
   self.state.queries.clear()
   self.state.executes.clear()
+  self.state.tx_begins = 0
   self.state.active = true
 }
 
 ///|
 fn C0207SqlSpyDriver::stop_capture(self : C0207SqlSpyDriver) -> Unit {
   self.state.active = false
+}
+
+///|
+fn C0207SqlSpyDriver::tx_begins(self : C0207SqlSpyDriver) -> Int32 {
+  self.state.tx_begins
+}
+
+///|
+fn C0207SqlSpyDriver::count_unbounded_selects_on_table(
+  self : C0207SqlSpyDriver,
+  table_name : String,
+) -> Int32 {
+  let needle = "FROM \"" + table_name + "\""
+  let mut cnt : Int32 = 0
+  for pair in self.state.queries {
+    let sql = pair.0
+    if sql.has_prefix("SELECT") &&
+      sql.contains(needle) &&
+      !sql.has_prefix("SELECT COUNT(") &&
+      !sql.contains("LIMIT ") &&
+      !sql.contains("\"id\" = ") {
+      cnt = cnt + 1
+    }
+  }
+  cnt
+}
+
+///|
+fn C0207SqlSpyDriver::max_rows_returned_on_table(
+  self : C0207SqlSpyDriver,
+  table_name : String,
+) -> Int32 {
+  let needle = "FROM \"" + table_name + "\""
+  let mut mx : Int32 = 0
+  for pair in self.state.queries {
+    let sql = pair.0
+    let nrows = pair.1
+    if sql.has_prefix("SELECT") &&
+      sql.contains(needle) &&
+      !sql.has_prefix("SELECT COUNT(") {
+      if nrows > mx {
+        mx = nrows
+      }
+    }
+  }
+  mx
 }
 
 ///|
@@ -193,6 +241,9 @@ impl @driver.DatabaseDriver for C0207SqlSpyDriver with fn begin_transaction(
   self,
   isolation,
 ) {
+  if self.state.active {
+    self.state.tx_begins = self.state.tx_begins + 1
+  }
   let inner_tx = self.inner.begin_transaction(isolation)
   C0207SqlSpyTxConn::{ inner: inner_tx, state: self.state, }
 }
@@ -3547,6 +3598,1924 @@ async test "[C02-07][DEF-05] Lookup over JoinTable RelationPath targeting Filter
   @driver.with_isolated_pg_db("c0207_def05_mig", async fn(pg_mig) {
     @driver.with_isolated_pg_db("c0207_def05_fresh", async fn(pg_fresh) {
       run_c02_07_def05_lookup_jt_filtered_on_driver(pg_mig, pg_fresh)
+    })
+  })
+}
+
+// =============================================================================
+// [C02-08] Keyset Cursor Pagination Constant-Memory Bound & Zero Full-Table Scan
+// =============================================================================
+
+///|
+fn c0208_pad3(n : Int32) -> String {
+  let s = n.to_string()
+  if s.length() >= 3 {
+    s
+  } else if s.length() == 2 {
+    "0" + s
+  } else {
+    "00" + s
+  }
+}
+
+///|
+/// Builds 205 deterministic string IDs deliberately spanning punctuation, digits, uppercase,
+/// underscore, lowercase, tilde, Greek, CJK, and supplementary UTF-8 codepoints (emoji) to
+/// prove SQLite `BINARY` and PostgreSQL `COLLATE "C"` produce identical monotonic Keyset cursors.
+fn c0208_generate_mixed_utf8_ids(count : Int32) -> Array[String] {
+  let prefixes = [
+    "!", "-", "0", "9", "A", "M", "Z", "_", "a", "m", "z", "~", "α", "Ω", "中",
+    "🚀",
+  ]
+  let out : Array[String] = []
+  for i = 0; i < count; i = i + 1 {
+    let pfx = prefixes[i % prefixes.length()]
+    out.push(pfx + "_row_" + c0208_pad3(i + 1))
+  }
+  out
+}
+
+///|
+fn c0208_build_v1_schema() -> @core.Schema {
+  let acct = @core.Entity::new("K8Account", properties=[
+    @core.Property::string("code", nullable=false),
+  ])
+  let item = @core.Entity::new("K8Item", properties=[
+    @core.Property::string("acct_code", nullable=false),
+    @core.Property::int("qty", nullable=false),
+    @core.Property::decimal("price", precision=14, scale=2, nullable=false),
+    @core.Property::boolean("active", nullable=false),
+  ])
+  let tag = @core.Entity::new("K8Tag", properties=[
+    @core.Property::string("label", nullable=false),
+  ])
+  let edge = @core.Relation::new(
+    name=Some("K8ItemTag"),
+    source="K8Item",
+    source_property="tags",
+    target="K8Tag",
+    target_property="items",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::int("weight", nullable=false)],
+  )
+  @core.Schema::new(entities=[acct, item, tag], relations=[edge]) catch {
+    err => abort("c0208_build_v1_schema failed: " + @debug.to_string(err))
+  }
+}
+
+///|
+fn c0208_build_v2_schema() -> @core.Schema {
+  let acct = @core.Entity::new("K8Account", properties=[
+    @core.Property::string("code", nullable=false),
+    @core.Property::decimal(
+      "total_value",
+      precision=18,
+      scale=2,
+      nullable=false,
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+    ),
+    @core.Property::int("max_qty"),
+  ])
+  let item = @core.Entity::new("K8Item", properties=[
+    @core.Property::string("acct_code", nullable=false),
+    @core.Property::int("qty", nullable=false),
+    @core.Property::decimal("price", precision=14, scale=2, nullable=false),
+    @core.Property::boolean("active", nullable=false),
+    @core.Property::decimal(
+      "fee_rate",
+      precision=8,
+      scale=4,
+      default_value=Some(
+        @core.DefaultValueSpec::Literal(Json::string("0.0750")),
+      ),
+    ),
+    @core.Property::string(
+      "tag_code",
+      default_value=Some(
+        @core.DefaultValueSpec::NamedGenerator("c0208_tag_gen"),
+      ),
+    ),
+    @core.Property::string("computed_sig"),
+  ])
+  let tag = @core.Entity::new("K8Tag", properties=[
+    @core.Property::string("label", nullable=false),
+  ])
+  let edge = @core.Relation::new(
+    name=Some("K8ItemTag"),
+    source="K8Item",
+    source_property="tags",
+    target="K8Tag",
+    target_property="items",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::int("weight", nullable=false),
+      @core.Property::string(
+        "edge_note",
+        default_value=Some(
+          @core.DefaultValueSpec::NamedGenerator("c0208_edge_gen"),
+        ),
+      ),
+    ],
+  )
+  let acct_join = @core.JoinKeySpec::equi_join([
+    @core.KeyEquiJoinPair::new(
+      host_property="code",
+      source_property="acct_code",
+    ),
+  ])
+  let b_sig = @core.ComputationBinding::new(
+    id=Some("K8Item.computed_sig"),
+    target=@core.BindingTarget::Property(
+      record="K8Item",
+      property="computed_sig",
+    ),
+    spec=@core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(
+        name="c0208_sig_cb",
+        data_deps=[
+          @core.DataDepSpec::new(
+            "tag_code",
+            @core.DataDepKind::PropertyDep(property_path="tag_code"),
+          ),
+        ],
+        attribute_query=["acct_code", "tag_code", "qty"],
+      ),
+    ),
+  )
+  let b_sum = @core.ComputationBinding::new(
+    id=Some("K8Account.total_value"),
+    target=@core.BindingTarget::Property(
+      record="K8Account",
+      property="total_value",
+    ),
+    spec=@core.ComputationSpec::Summation({
+      record_name: "K8Item",
+      property_name: None,
+      value_field: "price",
+      match_exp: Some(
+        @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+      ),
+      attribute_query: ["price", "active", "acct_code"],
+      callback_name: None,
+    }),
+    join_key=Some(acct_join),
+  )
+  let b_max = @core.ComputationBinding::new(
+    id=Some("K8Account.max_qty"),
+    target=@core.BindingTarget::Property(record="K8Account", property="max_qty"),
+    spec=@core.ComputationSpec::Max(
+      @core.MaxSpec::new(record_name="K8Item", value_field="qty"),
+    ),
+    join_key=Some(acct_join),
+  )
+  let base_mod = @core.SchemaModule::new(
+    "c0208_base",
+    entities=[acct, item, tag],
+    relations=[edge],
+  )
+  let rules_mod = @core.SchemaModule::new("c0208_rules", computation_bindings=[
+    b_sig, b_sum, b_max,
+  ])
+  @core.Schema::compile([base_mod, rules_mod]) catch {
+    err => abort("c0208_build_v2_schema failed: " + @debug.to_string(err))
+  }
+}
+
+///|
+fn c0208_register_custom(ctrl : @runtime.Controller) -> Unit {
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "c0208_sig_cb",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(async fn(
+        ctx,
+        host_id,
+        _deps,
+      ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        let hid = host_id.unwrap_or("")
+        let rec = ctx.storage.find_one_in_tx(
+          ctx.tx,
+          "K8Item",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+        ) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
+        match rec {
+          Some(r) => {
+            let code = r
+              .get("acct_code")
+              .bind(@driver.SqlValue::as_text)
+              .unwrap_or("")
+            let tc = r
+              .get("tag_code")
+              .bind(@driver.SqlValue::as_text)
+              .unwrap_or("")
+            let q = match r.get("qty") {
+              Some(@driver.SqlValue::Int(i)) => i.to_string()
+              _ => "0"
+            }
+            @runtime.ComputationOutput::Value(
+              @driver.SqlValue::Text(code + "|" + tc + "|q=" + q),
+            )
+          }
+          None => @runtime.ComputationOutput::Skip
+        }
+      }),
+    ),
+  )
+  @computations.register_builtin_computations_on_controller(
+    ctrl,
+    callbacks=Some(cbs),
+  )
+}
+
+///|
+fn c0208_handlers() -> MigrationHandlers {
+  let gens : Map[
+    String,
+    (String, String, @storage.Record, Int64) -> @driver.SqlValue raise MigrationError,
+  ] = Map([])
+  gens.set("c0208_tag_gen", fn(_rec_name, _prop_name, rec, _now_ms) {
+    let rid = rec.id().unwrap_or("")
+    let q = match rec.get("qty") {
+      Some(@driver.SqlValue::Int(i)) => i.to_string()
+      _ => "0"
+    }
+    @driver.SqlValue::Text("TG:" + rid + ":" + q)
+  })
+  gens.set("c0208_edge_gen", fn(_rec_name, _prop_name, rec, _now_ms) {
+    let w = match rec.get("weight") {
+      Some(@driver.SqlValue::Int(i)) => i.to_string()
+      _ => "0"
+    }
+    @driver.SqlValue::Text("ED:w=" + w)
+  })
+  MigrationHandlers::new(default_generators=gens)
+}
+
+///|
+async fn c0208_seed_data(
+  ctrl : @runtime.Controller,
+  ids : Array[String],
+  is_v2 : Bool,
+) -> Unit {
+  let acct_codes = ["A0", "A1", "A2", "A3", "A4"]
+  for ac in acct_codes {
+    let _ = ctrl.create_fact(
+      "K8Account",
+      Map([
+        ("id", @driver.SqlValue::Text("acct_" + ac)),
+        ("code", @driver.SqlValue::Text(ac)),
+      ]),
+    )
+  }
+  let _ = ctrl.create_fact(
+    "K8Tag",
+    Map([
+      ("id", @driver.SqlValue::Text("tag_1")),
+      ("label", @driver.SqlValue::Text("primary")),
+    ]),
+  )
+  let _ = ctrl.create_fact(
+    "K8Tag",
+    Map([
+      ("id", @driver.SqlValue::Text("tag_2")),
+      ("label", @driver.SqlValue::Text("secondary")),
+    ]),
+  )
+  for i = 0; i < ids.length(); i = i + 1 {
+    let rid = ids[i]
+    let ac = acct_codes[i % acct_codes.length()]
+    let qty : Int64 = ((i * 7 + 3) % 97 + 1).to_int64()
+    let cents : Int64 = ((i + 1) * 135).to_int64()
+    let whole = cents / 100L
+    let rem = cents % 100L
+    let rem_s = if rem < 10L { "0" + rem.to_string() } else { rem.to_string() }
+    let price_dec = c0207_dec(whole.to_string() + "." + rem_s)
+    let active = i % 3 != 0
+    let fields : Map[String, @driver.SqlValue] = Map([
+      ("id", @driver.SqlValue::Text(rid)),
+      ("acct_code", @driver.SqlValue::Text(ac)),
+      ("qty", @driver.SqlValue::Int(qty)),
+      ("price", @driver.SqlValue::Decimal(price_dec)),
+      ("active", @driver.SqlValue::Bool(active)),
+    ])
+    if is_v2 {
+      fields.set("fee_rate", @driver.SqlValue::Decimal(c0207_dec("0.0750")))
+      fields.set(
+        "tag_code",
+        @driver.SqlValue::Text("TG:" + rid + ":" + qty.to_string()),
+      )
+    }
+    let _ = ctrl.create_fact("K8Item", fields)
+    if i < 40 {
+      let tid = if i % 2 == 0 { "tag_1" } else { "tag_2" }
+      let w : Int64 = (i + 1).to_int64()
+      let eprops : Map[String, @driver.SqlValue] = Map([
+        ("weight", @driver.SqlValue::Int(w)),
+      ])
+      if is_v2 {
+        eprops.set("edge_note", @driver.SqlValue::Text("ED:w=" + w.to_string()))
+      }
+      let _ = ctrl.create_relation("K8ItemTag", rid, tid, properties=eprops)
+    }
+  }
+}
+
+///|
+async fn run_c02_08_keyset_bound_on_driver(
+  mig_raw : &@driver.DatabaseDriver,
+  fresh_raw : &@driver.DatabaseDriver,
+) -> Unit {
+  let fixed_now : Int64 = 1700080000000L
+  let engine = MigrationEngine::new()
+  let s_v1 = c0208_build_v1_schema()
+  let s_v2 = c0208_build_v2_schema()
+  let ids = c0208_generate_mixed_utf8_ids(205)
+
+  let c_v1 = @runtime.Controller::new(
+    s_v1,
+    mig_raw,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  @computations.register_builtin_computations_on_controller(c_v1)
+  let _ = engine.setup(c_v1, options=SetupMigrationOptions::install())
+  c0208_seed_data(c_v1, ids, false)
+
+  let spy = C0207SqlSpyDriver::wrap(mig_raw)
+  let spy_drv : &@driver.DatabaseDriver = spy
+  let c_v2 = @runtime.Controller::new(
+    s_v2,
+    spy_drv,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  c0208_register_custom(c_v2)
+  let handlers = c0208_handlers()
+  let diff = engine.generate_migration_diff(c_v2, handlers~)
+  let approved = c0207_approve_all(diff)
+
+  // Negative check: non-positive batch_size MUST fail fast with InvalidSetupOptions
+  let mut rejected_zero = false
+  try {
+    let _ = engine.migrate(
+      c_v2,
+      options=MigrationOptions::new(
+        approved_diff=Some(approved),
+        handlers~,
+        batch_size=Some(0),
+      ),
+    )
+  } catch {
+    MigrationError::InvalidSetupOptions(..) => rejected_zero = true
+    err =>
+      fail(
+        "expected InvalidSetupOptions for batch_size=0, got " + err.message(),
+      )
+  }
+  assert_true(rejected_zero)
+
+  let mut rejected_neg = false
+  try {
+    let _ = engine.migrate(
+      c_v2,
+      options=MigrationOptions::new(
+        approved_diff=Some(approved),
+        handlers~,
+        batch_size=Some(-7),
+      ),
+    )
+  } catch {
+    MigrationError::InvalidSetupOptions(..) => rejected_neg = true
+    err =>
+      fail(
+        "expected InvalidSetupOptions for batch_size=-7, got " + err.message(),
+      )
+  }
+  assert_true(rejected_neg)
+
+  spy.start_capture()
+  let plan = engine.migrate(
+    c_v2,
+    options=MigrationOptions::new(
+      approved_diff=Some(approved),
+      handlers~,
+      batch_size=Some(17),
+    ),
+  )
+  spy.stop_capture()
+
+  // White-box stats proof:
+  // - 3 set-based SQL ops: K8Item.fee_rate (Literal Decimal) + K8Account.total_value + K8Account.max_qty
+  // - Keyset batches:
+  //   - K8Item.tag_code NamedGenerator: ceil(205 / 17) = 13 batches
+  //   - K8ItemTag.edge_note NamedGenerator: ceil(40 / 17) = 3 batches
+  //   - K8Item.computed_sig Custom: ceil(205 / 17) = 13 batches
+  //   Total = 29 Keyset batches, max_batch_rows_read == 17 strictly!
+  assert_eq(plan.execution_stats.used_batched_short_tx, true)
+  assert_eq(plan.execution_stats.set_based_sql_backfills, 3)
+  assert_eq(plan.execution_stats.keyset_batches_executed, 29)
+  assert_eq(plan.execution_stats.max_batch_rows_read, 17)
+  // SQL-driver-level proof: ZERO unbounded full-table SELECTs on K8Item or K8ItemTag!
+  assert_eq(spy.count_unbounded_selects_on_table("K8Item"), 0)
+  assert_eq(spy.count_unbounded_selects_on_table("K8ItemTag"), 0)
+  assert_true(spy.max_rows_returned_on_table("K8Item") <= 17)
+  assert_true(spy.max_rows_returned_on_table("K8ItemTag") <= 17)
+  assert_true(spy.tx_begins() >= 29)
+
+  // Fresh-DB V2 oracle parity
+  let c_fresh = @runtime.Controller::new(
+    s_v2,
+    fresh_raw,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  c0208_register_custom(c_fresh)
+  let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
+  c0208_seed_data(c_fresh, ids, true)
+
+  let item_fields = [
+    "id", "acct_code", "qty", "price", "active", "fee_rate", "tag_code", "computed_sig",
+  ]
+  assert_eq(
+    c0207_snapshot_entity(c_v2, "K8Item", item_fields),
+    c0207_snapshot_entity(c_fresh, "K8Item", item_fields),
+  )
+  let acct_fields = ["id", "code", "total_value", "max_qty"]
+  assert_eq(
+    c0207_snapshot_entity(c_v2, "K8Account", acct_fields),
+    c0207_snapshot_entity(c_fresh, "K8Account", acct_fields),
+  )
+  // Verify JoinTable relation rows parity
+  let mig_edges = c_v2.storage.find_relations(mig_raw, "K8ItemTag")
+  let fresh_edges = c_fresh.storage.find_relations(fresh_raw, "K8ItemTag")
+  assert_eq(mig_edges.length(), 40)
+  assert_eq(fresh_edges.length(), 40)
+  let edge_snap = fn(rows : Array[@storage.Record]) -> Array[String] {
+    let lines : Array[String] = []
+    for r in rows {
+      lines.push(
+        c0207_canon_val(r.get("source_id")) +
+        "|" +
+        c0207_canon_val(r.get("target_id")) +
+        "|" +
+        c0207_canon_val(r.get("weight")) +
+        "|" +
+        c0207_canon_val(r.get("edge_note")),
+      )
+    }
+    lines.sort()
+    lines
+  }
+  assert_eq(edge_snap(mig_edges), edge_snap(fresh_edges))
+}
+
+///|
+async test "[C02-08] Keyset cursor pagination constant-memory bound & zero full-table scan across 205 UTF-8 IDs & JoinTable relation (SQLite + PG)" {
+  let sq_mig : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_c02_08_keyset_bound_on_driver(sq_mig, sq_fresh)
+
+  @driver.with_isolated_pg_db("c0208_keyset_mig", async fn(pg_mig) {
+    @driver.with_isolated_pg_db("c0208_keyset_fresh", async fn(pg_fresh) {
+      run_c02_08_keyset_bound_on_driver(pg_mig, pg_fresh)
+    })
+  })
+}
+
+// =============================================================================
+// [C02-09] Batched Short-Tx Checkpoint Persistence, Multi-Crash Kill-Resume,
+//          RecordStateMachine/Properties, Legacy Table Auto-Upgrade & Takeover
+// =============================================================================
+
+///|
+fn c0209_build_v1_schema() -> @core.Schema {
+  let acct = @core.Entity::new("K9Account", properties=[
+    @core.Property::string("code", nullable=false),
+  ])
+  let sig = @core.Entity::new("K9Signal", properties=[
+    @core.Property::string("job_id", nullable=false),
+    @core.Property::string("kind", nullable=false),
+  ])
+  let job = @core.Entity::new("K9Job", properties=[
+    @core.Property::string("acct_code", nullable=false),
+    @core.Property::decimal("amount", precision=14, scale=2, nullable=false),
+    @core.Property::int("priority", nullable=false),
+  ])
+  @core.Schema::new(entities=[acct, sig, job]) catch {
+    err => abort("c0209_build_v1_schema failed: " + @debug.to_string(err))
+  }
+}
+
+///|
+fn c0209_build_v2_schema() -> @core.Schema {
+  let acct = @core.Entity::new("K9Account", properties=[
+    @core.Property::string("code", nullable=false),
+    @core.Property::decimal(
+      "ready_total",
+      precision=18,
+      scale=2,
+      nullable=false,
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+    ),
+    @core.Property::int("max_priority"),
+  ])
+  let sig = @core.Entity::new("K9Signal", properties=[
+    @core.Property::string("job_id", nullable=false),
+    @core.Property::string("kind", nullable=false),
+  ])
+  let job = @core.Entity::new("K9Job", properties=[
+    @core.Property::string("acct_code", nullable=false),
+    @core.Property::decimal("amount", precision=14, scale=2, nullable=false),
+    @core.Property::int("priority", nullable=false),
+    @core.Property::string("status"),
+    @core.Property::int("ver"),
+    @core.Property::string("audit_note"),
+    @core.Property::string("score_label"),
+  ])
+  let ready_jobs = @core.Entity::filtered(
+    "K9ReadyJob",
+    base_entity="K9Job",
+    match_exp=@core.BoolExp::atom(
+      "status",
+      @core.MatchOp::Eq(Json::string("ready")),
+    ),
+  )
+  let rsm_spec = @core.RecordStateMachineSpec::new(
+    state_property="status",
+    version_property=Some("ver"),
+    owned_properties=["audit_note"],
+    states=[
+      @core.StateNodeSpec::new("queued"),
+      @core.StateNodeSpec::new("ready"),
+      @core.StateNodeSpec::new("done"),
+    ],
+    initial_state="queued",
+    transfers=[
+      @core.RecordStateTransferSpec::new(
+        current="queued",
+        next="ready",
+        trigger_record="K9Signal",
+        target_id_path="job_id",
+        trigger_match=Some(
+          @core.BoolExp::atom(
+            "kind",
+            @core.MatchOp::Eq(Json::string("promote")),
+          ),
+        ),
+        patch_fields=[
+          @core.FieldPatchSpec::new(
+            property="audit_note",
+            expr=@core.FieldPatchExpr::Literal(Json::string("promoted-live")),
+          ),
+        ],
+      ),
+    ],
+  )
+  let acct_join = @core.JoinKeySpec::equi_join([
+    @core.KeyEquiJoinPair::new(
+      host_property="code",
+      source_property="acct_code",
+    ),
+  ])
+  let b_rsm = @core.ComputationBinding::new(
+    id=Some("K9Job.rsm"),
+    target=@core.BindingTarget::Properties(record="K9Job", properties=[
+      "status", "ver", "audit_note",
+    ]),
+    spec=@core.ComputationSpec::RecordStateMachine(rsm_spec),
+  )
+  let b_label = @core.ComputationBinding::new(
+    id=Some("K9Job.score_label"),
+    target=@core.BindingTarget::Property(record="K9Job", property="score_label"),
+    spec=@core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(
+        name="c0209_score_label_cb",
+        data_deps=[
+          @core.DataDepSpec::new(
+            "status",
+            @core.DataDepKind::PropertyDep(property_path="status"),
+          ),
+        ],
+        attribute_query=["status", "priority"],
+      ),
+    ),
+  )
+  let b_sum = @core.ComputationBinding::new(
+    id=Some("K9Account.ready_total"),
+    target=@core.BindingTarget::Property(
+      record="K9Account",
+      property="ready_total",
+    ),
+    spec=@core.ComputationSpec::Summation({
+      record_name: "K9ReadyJob",
+      property_name: None,
+      value_field: "amount",
+      match_exp: None,
+      attribute_query: ["amount", "acct_code"],
+      callback_name: None,
+    }),
+    join_key=Some(acct_join),
+  )
+  let b_max = @core.ComputationBinding::new(
+    id=Some("K9Account.max_priority"),
+    target=@core.BindingTarget::Property(
+      record="K9Account",
+      property="max_priority",
+    ),
+    spec=@core.ComputationSpec::Max(
+      @core.MaxSpec::new(record_name="K9ReadyJob", value_field="priority"),
+    ),
+    join_key=Some(acct_join),
+  )
+  let base_mod = @core.SchemaModule::new("c0209_base", entities=[
+    acct, sig, job, ready_jobs,
+  ])
+  let rules_mod = @core.SchemaModule::new("c0209_rules", computation_bindings=[
+    b_rsm, b_label, b_sum, b_max,
+  ])
+  @core.Schema::compile([base_mod, rules_mod]) catch {
+    err => abort("c0209_build_v2_schema failed: " + @debug.to_string(err))
+  }
+}
+
+///|
+fn c0209_register_custom(ctrl : @runtime.Controller) -> Unit {
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "c0209_score_label_cb",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(async fn(
+        ctx,
+        host_id,
+        _deps,
+      ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        let hid = host_id.unwrap_or("")
+        let rec = ctx.storage.find_one_in_tx(
+          ctx.tx,
+          "K9Job",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+        ) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
+        match rec {
+          Some(r) => {
+            let st = r
+              .get("status")
+              .bind(@driver.SqlValue::as_text)
+              .unwrap_or("none")
+            let pr = match r.get("priority") {
+              Some(@driver.SqlValue::Int(i)) => i.to_string()
+              _ => "0"
+            }
+            @runtime.ComputationOutput::Value(
+              @driver.SqlValue::Text(st + "#p" + pr),
+            )
+          }
+          None => @runtime.ComputationOutput::Skip
+        }
+      }),
+    ),
+  )
+  @computations.register_builtin_computations_on_controller(
+    ctrl,
+    callbacks=Some(cbs),
+  )
+}
+
+///|
+fn c0209_handlers() -> MigrationHandlers {
+  let ev : Map[
+    String,
+    async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError,
+  ] = Map([])
+  ev.set("c0209_rsm_rebuild", async fn(
+    hctx,
+  ) -> @driver.SqlValue? raise MigrationError {
+    let rec = match hctx.record {
+      Some(r) => r
+      None =>
+        raise MigrationError::InvalidApprovedDiff(message="missing K9Job row")
+    }
+    let _ = hctx.controller.driver().query("SELECT 1", []) catch {
+        err => raise MigrationError::Driver(err)
+      }
+    let pr = match rec.get("priority") {
+      Some(@driver.SqlValue::Int(i)) => i
+      _ => 0L
+    }
+    let st = if pr % 2L == 0L { "ready" } else { "queued" }
+    let obj : Map[String, Json] = Map([
+      ("status", Json::string(st)),
+      ("ver", Json::number(if st == "ready" { 1.0 } else { 0.0 })),
+      (
+        "audit_note",
+        if st == "ready" {
+          Json::string("promoted-live")
+        } else {
+          Json::null()
+        },
+      ),
+    ])
+    Some(@driver.SqlValue::Text(Json::object(obj).stringify()))
+  })
+  MigrationHandlers::new(event_rebuild=ev)
+}
+
+///|
+fn c0209_approve_diff(diff : MigrationDiff) -> MigrationDiff {
+  let decisions : Array[MigrationDecision] = []
+  for req in diff.required_decisions {
+    match req {
+      MigrationDecisionRequirement::Computation(id~, data_context~, ..) =>
+        decisions.push(
+          MigrationDecision::Computation(
+            id~,
+            data_context~,
+            decision=ComputationDecisionKind::Changed,
+            reason="c0209-test",
+          ),
+        )
+      MigrationDecisionRequirement::EventRebuildHandler(data_context~, ..) =>
+        decisions.push(
+          MigrationDecision::EventRebuildHandler(
+            data_context~,
+            handler_ref="c0209_rsm_rebuild",
+            reason="c0209-test",
+          ),
+        )
+      _ => ()
+    }
+  }
+  approve_migration_diff(diff, decisions)
+}
+
+///|
+async fn c0209_seed_jobs(
+  ctrl : @runtime.Controller,
+  ids : Array[String],
+  is_v2_fresh : Bool,
+) -> Unit {
+  let accts = ["B0", "B1", "B2", "B3"]
+  for ac in accts {
+    let _ = ctrl.create_fact(
+      "K9Account",
+      Map([
+        ("id", @driver.SqlValue::Text("acct_" + ac)),
+        ("code", @driver.SqlValue::Text(ac)),
+      ]),
+    )
+  }
+  for i = 0; i < ids.length(); i = i + 1 {
+    let rid = ids[i]
+    let ac = accts[i % accts.length()]
+    let pr : Int64 = (i + 1).to_int64()
+    let cents : Int64 = ((i + 1) * 250).to_int64()
+    let whole = cents / 100L
+    let rem = cents % 100L
+    let rem_s = if rem < 10L { "0" + rem.to_string() } else { rem.to_string() }
+    let fields : Map[String, @driver.SqlValue] = Map([
+      ("id", @driver.SqlValue::Text(rid)),
+      ("acct_code", @driver.SqlValue::Text(ac)),
+      (
+        "amount",
+        @driver.SqlValue::Decimal(c0207_dec(whole.to_string() + "." + rem_s)),
+      ),
+      ("priority", @driver.SqlValue::Int(pr)),
+    ])
+    let _ = ctrl.create_fact("K9Job", fields)
+    if is_v2_fresh && pr % 2L == 0L {
+      let _ = ctrl.create_fact(
+        "K9Signal",
+        Map([
+          ("job_id", @driver.SqlValue::Text(rid)),
+          ("kind", @driver.SqlValue::Text("promote")),
+        ]),
+      )
+    }
+  }
+}
+
+///|
+async fn run_c02_09_batched_kill_resume(
+  open_fresh_driver : async () -> &@driver.DatabaseDriver,
+  fresh_oracle_drv : &@driver.DatabaseDriver,
+) -> Unit {
+  let fixed_now : Int64 = 1700090000000L
+  let engine = MigrationEngine::new()
+  let s_v1 = c0209_build_v1_schema()
+  let s_v2 = c0209_build_v2_schema()
+  let v1_hash = engine.build_manifest(s_v1).model_hash
+  let v2_hash = engine.build_manifest(s_v2).model_hash
+  let ids = c0208_generate_mixed_utf8_ids(120)
+  let handlers = c0209_handlers()
+
+  // 1. Install V1 + seed 120 rows + pre-create a LEGACY `_MigrationRunState_` WITHOUT `checkpoint_json`
+  let drv0 = open_fresh_driver()
+  let c_v1 = @runtime.Controller::new(
+    s_v1,
+    drv0,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  @computations.register_builtin_computations_on_controller(c_v1)
+  let _ = engine.setup(c_v1, options=SetupMigrationOptions::install())
+  c0209_seed_jobs(c_v1, ids, false)
+  let d0 = drv0.dialect()
+  let ts_ty = match d0 {
+    @driver.Dialect::Sqlite => "INTEGER"
+    @driver.Dialect::Postgres => "BIGINT"
+  }
+  let legacy_ddl = "CREATE TABLE IF NOT EXISTS " +
+    d0.quote_identifier("_MigrationRunState_") +
+    " (" +
+    d0.quote_identifier("id") +
+    " TEXT PRIMARY KEY, " +
+    d0.quote_identifier("target_model_hash") +
+    " TEXT NOT NULL, " +
+    d0.quote_identifier("approved_diff_hash") +
+    " TEXT NOT NULL, " +
+    d0.quote_identifier("phase") +
+    " TEXT NOT NULL, " +
+    d0.quote_identifier("status") +
+    " TEXT NOT NULL, " +
+    d0.quote_identifier("error_message") +
+    " TEXT, " +
+    d0.quote_identifier("updated_at") +
+    " " +
+    ts_ty +
+    " NOT NULL)"
+  let _ = drv0.execute(legacy_ddl, [])
+  // Reading legacy table before migration MUST succeed with None
+  assert_eq(load_latest_migration_run(drv0), None)
+  drv0.close()
+
+  // 2. Attempt 1: crash after batch #3 (51 rows of 120 committed in Item 0)
+  let drv1 = open_fresh_driver()
+  let c1 = @runtime.Controller::new(
+    s_v2,
+    drv1,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now + 1000L),
+  )
+  c0209_register_custom(c1)
+  let diff1 = engine.generate_migration_diff(c1, handlers~)
+  let appr1 = c0209_approve_diff(diff1)
+  let inj1 = MigrationFaultInjector::at_recompute_batch(batch_index=3)
+  let mut caught1 = false
+  try {
+    let _ = engine.migrate(
+      c1,
+      options=MigrationOptions::new(
+        approved_diff=Some(appr1),
+        handlers~,
+        fault_injector=Some(inj1),
+        batch_size=Some(17),
+        lock_lease_ttl_ms=5000L,
+      ),
+    )
+  } catch {
+    MigrationError::FaultInjected(phase~, call_index~, ..) => {
+      assert_eq(phase, "recompute-batch")
+      assert_eq(call_index, 3)
+      caught1 = true
+    }
+    err =>
+      fail(
+        "Attempt 1 expected FaultInjected(recompute-batch, 3), got " +
+        err.message(),
+      )
+  }
+  assert_true(caught1)
+  assert_eq(inj1.trigger_count(), 1)
+  assert_eq(inj1.observed_recompute_batches(), 3)
+
+  // Verify durable mid-batch checkpoint state after Crash #1
+  assert_eq(load_migration_manifest(drv1).unwrap().model_hash, v1_hash)
+  let run_mid1 = load_latest_migration_run(drv1).unwrap()
+  assert_eq(run_mid1.phase, MigrationPhase::SchemaApplied)
+  assert_eq(run_mid1.status, MigrationRunStatus::Failed)
+  let cp1 = MigrationBatchCheckpoint::from_json_string(
+    run_mid1.checkpoint_json.unwrap(),
+  )
+  assert_eq(cp1.stage, "recompute")
+  assert_eq(cp1.batches_completed, 3)
+  assert_eq(cp1.processed_rows, 51L)
+  assert_true(cp1.last_id is Some(_))
+  // Close driver completely to simulate full process death!
+  drv1.close()
+
+  // 3. Attempt 2: reopen fresh driver + Controller, resume from batch 3, crash again at batch #10 (mid Item 1!)
+  let drv2 = open_fresh_driver()
+  let c2 = @runtime.Controller::new(
+    s_v2,
+    drv2,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now + 2000L),
+  )
+  c0209_register_custom(c2)
+  let inj2 = MigrationFaultInjector::at_recompute_batch(batch_index=10)
+  let mut caught2 = false
+  try {
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(
+        approved_diff=Some(appr1),
+        handlers~,
+        fault_injector=Some(inj2),
+        batch_size=Some(17),
+        lock_lease_ttl_ms=5000L,
+      ),
+    )
+  } catch {
+    MigrationError::FaultInjected(phase~, call_index~, ..) => {
+      assert_eq(phase, "recompute-batch")
+      assert_eq(call_index, 10)
+      caught2 = true
+    }
+    err =>
+      fail(
+        "Attempt 2 expected FaultInjected(recompute-batch, 10), got " +
+        err.message(),
+      )
+  }
+  assert_true(caught2)
+  assert_eq(load_migration_manifest(drv2).unwrap().model_hash, v1_hash)
+  let run_mid2 = load_latest_migration_run(drv2).unwrap()
+  assert_eq(run_mid2.phase, MigrationPhase::SchemaApplied)
+  assert_eq(run_mid2.status, MigrationRunStatus::Failed)
+  let cp2 = MigrationBatchCheckpoint::from_json_string(
+    run_mid2.checkpoint_json.unwrap(),
+  )
+  assert_eq(cp2.stage, "recompute")
+  assert_eq(cp2.batches_completed, 10)
+  assert_true(cp2.item_index >= 1)
+  assert_true(cp2.processed_rows > 51L)
+  drv2.close()
+
+  // 4. Attempt 3: reopen brand-new driver + Controller, finish remaining batches without re-running 1..10!
+  let drv3 = open_fresh_driver()
+  let c3 = @runtime.Controller::new(
+    s_v2,
+    drv3,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now + 3000L),
+  )
+  c0209_register_custom(c3)
+  let resumed_plan = engine.migrate(
+    c3,
+    options=MigrationOptions::new(
+      approved_diff=Some(appr1),
+      handlers~,
+      batch_size=Some(17),
+    ),
+  )
+  assert_eq(resumed_plan.to_model_hash, v2_hash)
+  assert_eq(resumed_plan.execution_stats.used_batched_short_tx, true)
+  assert_true(resumed_plan.execution_stats.max_batch_rows_read <= 17)
+  // Full run has 16 batches (8 for RSM + 8 for Custom); resumed run after batch 10 MUST run only 6 batches!
+  assert_eq(resumed_plan.execution_stats.keyset_batches_executed, 6)
+  // Downstream set-based SQL aggregates (ready_total + max_priority) ran after RSM finished!
+  assert_eq(resumed_plan.execution_stats.set_based_sql_backfills, 2)
+
+  let run_done = load_latest_migration_run(drv3).unwrap()
+  assert_eq(run_done.phase, MigrationPhase::Succeeded)
+  assert_eq(run_done.status, MigrationRunStatus::Succeeded)
+  assert_eq(run_done.checkpoint_json, None)
+  assert_eq(load_unfinished_migration_run(drv3), None)
+  assert_eq(list_migration_runs(drv3).length(), 1)
+  assert_eq(load_migration_manifest(drv3).unwrap().model_hash, v2_hash)
+
+  // 5. Compare migrated DB against brand-new fresh-DB V2 oracle BYTE-FOR-BYTE
+  let c_fresh = @runtime.Controller::new(
+    s_v2,
+    fresh_oracle_drv,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  c0209_register_custom(c_fresh)
+  let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
+  c0209_seed_jobs(c_fresh, ids, true)
+
+  let job_fields = [
+    "id", "acct_code", "amount", "priority", "status", "ver", "audit_note", "score_label",
+  ]
+  assert_eq(
+    c0207_snapshot_entity(c3, "K9Job", job_fields),
+    c0207_snapshot_entity(c_fresh, "K9Job", job_fields),
+  )
+  let acct_fields = ["id", "code", "ready_total", "max_priority"]
+  assert_eq(
+    c0207_snapshot_entity(c3, "K9Account", acct_fields),
+    c0207_snapshot_entity(c_fresh, "K9Account", acct_fields),
+  )
+
+  // 6. Verify live post-resume RecordStateMachine transition & downstream incremental propagation!
+  let queued_id = ids[0] // priority=1 (odd) -> queued
+  let _ = c3.create_fact(
+    "K9Signal",
+    Map([
+      ("job_id", @driver.SqlValue::Text(queued_id)),
+      ("kind", @driver.SqlValue::Text("promote")),
+    ]),
+  )
+  let _ = c_fresh.create_fact(
+    "K9Signal",
+    Map([
+      ("job_id", @driver.SqlValue::Text(queued_id)),
+      ("kind", @driver.SqlValue::Text("promote")),
+    ]),
+  )
+  assert_eq(
+    c0207_snapshot_entity(c3, "K9Job", job_fields),
+    c0207_snapshot_entity(c_fresh, "K9Job", job_fields),
+  )
+  assert_eq(
+    c0207_snapshot_entity(c3, "K9Account", acct_fields),
+    c0207_snapshot_entity(c_fresh, "K9Account", acct_fields),
+  )
+  drv3.close()
+}
+
+///|
+async test "[C02-09] Batched short-tx _MigrationRunState_.checkpoint_json, legacy table auto-upgrade, multi-crash at_recompute_batch kill-resume & RecordStateMachine Properties parity (SQLite + PG)" {
+  let db_path = "/tmp/axiom_c02_09_resume_" + @driver.test_pg_wt_hash() + ".db"
+  lock_test_reset_sqlite_file_db(db_path)
+  let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let mut sql_open_cnt = 0
+  run_c02_09_batched_kill_resume(
+    async fn() {
+      sql_open_cnt = sql_open_cnt + 1
+      let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open(db_path)
+      let _ = d.query("SELECT 1", [])
+      d
+    },
+    sq_fresh,
+  )
+  lock_test_reset_sqlite_file_db(db_path)
+
+  @driver.with_isolated_pg_db("c0209_resume_mig", max_connections=4, async fn(
+    pg_base,
+  ) {
+    let pg_url = pg_base.url()
+    @driver.with_isolated_pg_db("c0209_resume_fresh", async fn(pg_fresh) {
+      run_c02_09_batched_kill_resume(
+        async fn() {
+          (
+            @driver.PostgresDriver::open(pg_url, max_connections=4) :
+            &@driver.DatabaseDriver)
+        },
+        pg_fresh,
+      )
+    })
+  })
+}
+
+///|
+fn c0209_approve_all_with_takeover_and_destructive(
+  diff : MigrationDiff,
+) -> MigrationDiff {
+  let decisions : Array[MigrationDecision] = []
+  for req in diff.required_decisions {
+    match req {
+      MigrationDecisionRequirement::Computation(
+        id~,
+        data_context~,
+        recommended_decision~,
+        ..
+      ) =>
+        decisions.push(
+          MigrationDecision::Computation(
+            id~,
+            data_context~,
+            decision=match recommended_decision {
+              ComputationDecisionKind::Unrebuildable =>
+                ComputationDecisionKind::Unrebuildable
+              _ => ComputationDecisionKind::Changed
+            },
+            reason="C02-09/10 approved",
+          ),
+        )
+      MigrationDecisionRequirement::ComputationTakeover(
+        data_context~,
+        computation_id~,
+        target_type~,
+        expected_existing_count~,
+        expected_host_count~,
+        ..
+      ) =>
+        decisions.push(
+          MigrationDecision::ComputationTakeover(
+            data_context~,
+            computation_id~,
+            target_type~,
+            old_data_strategy="takeover-with-backfill",
+            expected_existing_count~,
+            expected_host_count~,
+            destructive_scope_ref=None,
+            reason="C02-09 approved takeover",
+          ),
+        )
+      MigrationDecisionRequirement::DestructiveScope(
+        data_context~,
+        record_name~,
+        ids~,
+        ..
+      ) =>
+        decisions.push(
+          MigrationDecision::DestructiveScope(
+            data_context~,
+            record_name~,
+            ids~,
+            reason="C02-10 approved destructive scope",
+          ),
+        )
+      _ => ()
+    }
+  }
+  approve_migration_diff(diff, decisions)
+}
+
+///|
+async fn run_c02_09_exact_multiple_takeover_resume(
+  open_fresh_driver : async () -> &@driver.DatabaseDriver,
+  fresh_oracle_drv : &@driver.DatabaseDriver,
+) -> Unit {
+  let fixed_now : Int64 = 1700095000000L
+  let engine = MigrationEngine::new()
+  // Exact multiple of batch_size=17: N = 34 (2 full batches of 17 + 0-row termination probe)
+  let ids = c0208_generate_mixed_utf8_ids(34)
+
+  let s_v1 = @core.Schema::new(entities=[
+    @core.Entity::new("K9TkItem", properties=[
+      @core.Property::int("base_val", nullable=false),
+      @core.Property::string("summary"),
+    ]),
+  ]) catch {
+    err => abort("s_v1 failed: " + @debug.to_string(err))
+  }
+  let s_v2 = @core.Schema::compile([
+    @core.SchemaModule::new("k9tk_base", entities=[
+      @core.Entity::new("K9TkItem", properties=[
+        @core.Property::int("base_val", nullable=false),
+        @core.Property::string("summary"),
+      ]),
+    ]),
+    @core.SchemaModule::new("k9tk_rules", computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("K9TkItem.summary"),
+        target=@core.BindingTarget::Property(
+          record="K9TkItem",
+          property="summary",
+        ),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(
+            name="c0209_tk_cb",
+            data_deps=[
+              @core.DataDepSpec::new(
+                "base_val",
+                @core.DataDepKind::PropertyDep(property_path="base_val"),
+              ),
+            ],
+            attribute_query=["base_val"],
+          ),
+        ),
+      ),
+    ]),
+  ]) catch {
+    err => abort("s_v2 failed: " + @debug.to_string(err))
+  }
+
+  let reg_cb = fn(ctrl : @runtime.Controller) {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_custom_handlers(
+      "c0209_tk_cb",
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some(async fn(
+          ctx,
+          host_id,
+          _deps,
+        ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+          let hid = host_id.unwrap_or("")
+          let rec = ctx.storage.find_one_in_tx(
+            ctx.tx,
+            "K9TkItem",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+          ) catch {
+            err => raise @runtime.RuntimeError::Storage(err)
+          }
+          match rec {
+            Some(r) => {
+              let bv = match r.get("base_val") {
+                Some(@driver.SqlValue::Int(i)) => i
+                _ => 0L
+              }
+              @runtime.ComputationOutput::Value(
+                @driver.SqlValue::Text("v2:" + (bv * 3L).to_string()),
+              )
+            }
+            None => @runtime.ComputationOutput::Skip
+          }
+        }),
+      ),
+    )
+    @computations.register_builtin_computations_on_controller(
+      ctrl,
+      callbacks=Some(cbs),
+    )
+  }
+
+  // Seed 34 rows where only 20 initially have non-null legacy `summary` (testing takeover count
+  // drift resilience on resume after batch 1 commits non-null values into previously-null rows!)
+  let drv0 = open_fresh_driver()
+  let c0 = @runtime.Controller::new(
+    s_v1,
+    drv0,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  @computations.register_builtin_computations_on_controller(c0)
+  let _ = engine.setup(c0, options=SetupMigrationOptions::install())
+  for i = 0; i < ids.length(); i = i + 1 {
+    let fields : Map[String, @driver.SqlValue] = Map([
+      ("id", @driver.SqlValue::Text(ids[i])),
+      ("base_val", @driver.SqlValue::Int((i + 1).to_int64())),
+    ])
+    if i < 20 {
+      fields.set("summary", @driver.SqlValue::Text("legacy-" + i.to_string()))
+    }
+    let _ = c0.create_fact("K9TkItem", fields)
+  }
+  drv0.close()
+
+  // Attempt 1: crash right after batch #1 (17 rows committed)
+  let drv1 = open_fresh_driver()
+  let c1 = @runtime.Controller::new(
+    s_v2,
+    drv1,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now + 100L),
+  )
+  reg_cb(c1)
+  let diff = engine.generate_migration_diff(c1)
+  let appr = c0209_approve_all_with_takeover_and_destructive(diff)
+  let inj1 = MigrationFaultInjector::at_recompute_batch(batch_index=1)
+  let mut caught1 = false
+  try {
+    let _ = engine.migrate(
+      c1,
+      options=MigrationOptions::new(
+        approved_diff=Some(appr),
+        fault_injector=Some(inj1),
+        batch_size=Some(17),
+      ),
+    )
+  } catch {
+    MigrationError::FaultInjected(phase="recompute-batch", call_index=1, ..) =>
+      caught1 = true
+    err => fail("expected batch 1 fault, got " + err.message())
+  }
+  assert_true(caught1)
+  drv1.close()
+
+  // Attempt 1b: pre-commit crash INSIDE batch #2 via FaultInjectingDriver -> batch 2 MUST roll
+  // back completely while preserving batch #1's durable checkpoint (`batches_completed == 1`)!
+  let drv1b_raw = open_fresh_driver()
+  let drv1b_fault = FaultInjectingDriver::wrap(
+    drv1b_raw,
+    fail_on_call=10,
+    armed=true,
+    intercept_queries=false,
+    intercept_executes=true,
+    intercept_commits=true,
+  )
+  let drv1b : &@driver.DatabaseDriver = drv1b_fault
+  let c1b = @runtime.Controller::new(
+    s_v2,
+    drv1b,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now + 150L),
+  )
+  reg_cb(c1b)
+  let mut caught1b = false
+  try {
+    let _ = engine.migrate(
+      c1b,
+      options=MigrationOptions::new(
+        approved_diff=Some(appr),
+        batch_size=Some(17),
+      ),
+    )
+  } catch {
+    MigrationError::FaultInjected(..) => caught1b = true
+    err =>
+      fail(
+        "expected FaultInjectingDriver mid-batch-2 fault, got " + err.message(),
+      )
+  }
+  assert_true(caught1b)
+  drv1b_fault.disarm()
+  let cp1b = MigrationBatchCheckpoint::from_json_string(
+    load_latest_migration_run(drv1b_raw).unwrap().checkpoint_json.unwrap(),
+  )
+  // Batch 2 rolled back -> checkpoint MUST still be batch 1 (17 rows)!
+  assert_eq(cp1b.batches_completed, 1)
+  assert_eq(cp1b.processed_rows, 17L)
+  drv1b_raw.close()
+
+  // Attempt 2: resume, crash right after batch #2 (exact multiple boundary: all 34 rows committed!)
+  let drv2 = open_fresh_driver()
+  let c2 = @runtime.Controller::new(
+    s_v2,
+    drv2,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now + 200L),
+  )
+  reg_cb(c2)
+  let inj2 = MigrationFaultInjector::at_recompute_batch(batch_index=2)
+  let mut caught2 = false
+  try {
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(
+        approved_diff=Some(appr),
+        fault_injector=Some(inj2),
+        batch_size=Some(17),
+      ),
+    )
+  } catch {
+    MigrationError::FaultInjected(phase="recompute-batch", call_index=2, ..) =>
+      caught2 = true
+    err => fail("expected batch 2 fault, got " + err.message())
+  }
+  assert_true(caught2)
+  let cp2 = MigrationBatchCheckpoint::from_json_string(
+    load_latest_migration_run(drv2).unwrap().checkpoint_json.unwrap(),
+  )
+  assert_eq(cp2.batches_completed, 2)
+  assert_eq(cp2.processed_rows, 34L)
+  drv2.close()
+
+  // Attempt 3: final resume hits 0-row termination probe and finalizes cleanly!
+  let drv3 = open_fresh_driver()
+  let c3 = @runtime.Controller::new(
+    s_v2,
+    drv3,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now + 300L),
+  )
+  reg_cb(c3)
+  let final_plan = engine.migrate(
+    c3,
+    options=MigrationOptions::new(approved_diff=Some(appr), batch_size=Some(17)),
+  )
+  assert_eq(final_plan.execution_stats.used_batched_short_tx, true)
+  assert_eq(final_plan.execution_stats.keyset_batches_executed, 0)
+  assert_eq(
+    load_latest_migration_run(drv3).unwrap().phase,
+    MigrationPhase::Succeeded,
+  )
+
+  // Compare against fresh V2 oracle
+  let c_fresh = @runtime.Controller::new(
+    s_v2,
+    fresh_oracle_drv,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  reg_cb(c_fresh)
+  let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
+  for i = 0; i < ids.length(); i = i + 1 {
+    let _ = c_fresh.create_fact(
+      "K9TkItem",
+      Map([
+        ("id", @driver.SqlValue::Text(ids[i])),
+        ("base_val", @driver.SqlValue::Int((i + 1).to_int64())),
+      ]),
+    )
+  }
+  let fields = ["id", "base_val", "summary"]
+  assert_eq(
+    c0207_snapshot_entity(c3, "K9TkItem", fields),
+    c0207_snapshot_entity(c_fresh, "K9TkItem", fields),
+  )
+  drv3.close()
+}
+
+///|
+async test "[C02-09] Exact-multiple table size (N=34, batch_size=17) & TakeoverWithBackfill mid-batch kill-resume parity (SQLite + PG)" {
+  let db_path = "/tmp/axiom_c02_09_exact_" + @driver.test_pg_wt_hash() + ".db"
+  lock_test_reset_sqlite_file_db(db_path)
+  let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_c02_09_exact_multiple_takeover_resume(
+    async fn() {
+      let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open(db_path)
+      let _ = d.query("SELECT 1", [])
+      d
+    },
+    sq_fresh,
+  )
+  lock_test_reset_sqlite_file_db(db_path)
+
+  @driver.with_isolated_pg_db("c0209_exact_mig", max_connections=4, async fn(
+    pg_base,
+  ) {
+    let pg_url = pg_base.url()
+    @driver.with_isolated_pg_db("c0209_exact_fresh", async fn(pg_fresh) {
+      run_c02_09_exact_multiple_takeover_resume(
+        async fn() {
+          (
+            @driver.PostgresDriver::open(pg_url, max_connections=4) :
+            &@driver.DatabaseDriver)
+        },
+        pg_fresh,
+      )
+    })
+  })
+}
+
+// =============================================================================
+// [C02-10] Atomic Rollback Coupling Auto-Guard & 11 Fault Point Contract Parity
+// =============================================================================
+
+///|
+async fn run_c02_10_atomic_guards_on_driver(
+  drv_del : &@driver.DatabaseDriver,
+  drv_uq : &@driver.DatabaseDriver,
+  drv_def : &@driver.DatabaseDriver,
+) -> Unit {
+  let fixed_now : Int64 = 1700100000000L
+  let engine = MigrationEngine::new()
+
+  // 0. Assert MigrationFaultPoint contract strictly retains all 11 variants unchanged
+  assert_eq(all_migration_fault_points().length(), 11)
+
+  // 1. Destructive `_isDeleted_` TOCTOU auto-guard: even with explicit `batch_size = Some(17)`,
+  //    must execute atomically (`used_batched_short_tx == false`) and roll back ALL 40 rows on mismatch!
+  let s_del_v1 = @core.Schema::new(entities=[
+    @core.Entity::new("K10Doc", properties=[
+      @core.Property::int("score", nullable=false),
+    ]),
+  ]) catch {
+    err => abort("s_del_v1 failed: " + @debug.to_string(err))
+  }
+  let s_del_v2 = @core.Schema::compile([
+    @core.SchemaModule::new("k10del_base", entities=[
+      @core.Entity::new("K10Doc", properties=[
+        @core.Property::int("score", nullable=false),
+        @core.Property::boolean("_isDeleted_"),
+      ]),
+    ]),
+    @core.SchemaModule::new("k10del_rules", computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("K10Doc._isDeleted_"),
+        target=@core.BindingTarget::Property(
+          record="K10Doc",
+          property="_isDeleted_",
+        ),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(
+            name="c0210_hard_del_cb",
+            data_deps=[
+              @core.DataDepSpec::new(
+                "score",
+                @core.DataDepKind::PropertyDep(property_path="score"),
+              ),
+            ],
+            attribute_query=["score"],
+          ),
+        ),
+      ),
+    ]),
+  ]) catch {
+    err => abort("s_del_v2 failed: " + @debug.to_string(err))
+  }
+  let reg_del = fn(ctrl : @runtime.Controller) {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_custom_handlers(
+      "c0210_hard_del_cb",
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some(async fn(
+          ctx,
+          host_id,
+          _deps,
+        ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+          let hid = host_id.unwrap_or("")
+          let rec = ctx.storage.find_one_in_tx(
+            ctx.tx,
+            "K10Doc",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+          ) catch {
+            err => raise @runtime.RuntimeError::Storage(err)
+          }
+          match rec {
+            Some(r) =>
+              match r.get("score") {
+                Some(@driver.SqlValue::Int(s)) if s < 0L =>
+                  @runtime.ComputationOutput::Value(
+                    @driver.SqlValue::Bool(true),
+                  )
+                _ =>
+                  @runtime.ComputationOutput::Value(
+                    @driver.SqlValue::Bool(false),
+                  )
+              }
+            None => @runtime.ComputationOutput::Skip
+          }
+        }),
+      ),
+    )
+    @computations.register_builtin_computations_on_controller(
+      ctrl,
+      callbacks=Some(cbs),
+    )
+  }
+  let c_del_v1 = @runtime.Controller::new(
+    s_del_v1,
+    drv_del,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  @computations.register_builtin_computations_on_controller(c_del_v1)
+  let _ = engine.setup(c_del_v1, options=SetupMigrationOptions::install())
+  for i = 0; i < 40; i = i + 1 {
+    let sc : Int64 = if i < 5 { -1L } else { (i + 1).to_int64() }
+    let _ = c_del_v1.create_fact(
+      "K10Doc",
+      Map([
+        ("id", @driver.SqlValue::Text("doc_" + c0208_pad3(i + 1))),
+        ("score", @driver.SqlValue::Int(sc)),
+      ]),
+    )
+  }
+
+  let c_del_v2 = @runtime.Controller::new(
+    s_del_v2,
+    drv_del,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now + 100L),
+  )
+  reg_del(c_del_v2)
+  let del_diff = engine.generate_migration_diff(c_del_v2)
+  // Approve exact diff first, then mutate 1 extra row to score=-1 right before migrate -> TOCTOU!
+  let del_appr_stale = c0209_approve_all_with_takeover_and_destructive(del_diff)
+  let _ = c_del_v1.storage.update(
+    drv_del,
+    "K10Doc",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("doc_035")),
+    Map([("score", @driver.SqlValue::Int(-1L))]),
+    [],
+  )
+  let mut caught_toctou = false
+  try {
+    let _ = engine.migrate(
+      c_del_v2,
+      options=MigrationOptions::new(
+        approved_diff=Some(del_appr_stale),
+        batch_size=Some(17),
+      ),
+    )
+  } catch {
+    MigrationError::DestructiveComputedOutput(..) => caught_toctou = true
+    err =>
+      fail("expected DestructiveComputedOutput on TOCTOU, got " + err.message())
+  }
+  assert_true(caught_toctou)
+  // ALL 40 rows MUST remain intact (atomic rollback — zero rows destroyed!)
+  assert_eq(c_del_v1.storage.count(drv_del, "K10Doc"), 40L)
+
+  // Now regenerate diff with all 6 deletions approved and execute with batch_size=Some(17)
+  let del_diff_fresh = engine.generate_migration_diff(c_del_v2)
+  let del_appr_fresh = c0209_approve_all_with_takeover_and_destructive(
+    del_diff_fresh,
+  )
+  let del_plan = engine.migrate(
+    c_del_v2,
+    options=MigrationOptions::new(
+      approved_diff=Some(del_appr_fresh),
+      batch_size=Some(17),
+    ),
+  )
+  assert_eq(del_plan.execution_stats.used_batched_short_tx, false)
+  assert_true(del_plan.execution_stats.max_batch_rows_read <= 17)
+  assert_true(del_plan.execution_stats.keyset_batches_executed >= 3)
+  assert_eq(c_del_v2.storage.count(drv_del, "K10Doc"), 34L)
+
+  // 2. Retained table UniqueConstraint tightening auto-guard: even with `batch_size = Some(17)`,
+  //    MUST run atomically so UniqueViolation rolls back Phase 2 Custom updates completely!
+  let s_uq_v1 = @core.Schema::new(entities=[
+    @core.Entity::new("K10User", properties=[
+      @core.Property::string("email", nullable=false),
+      @core.Property::string("tag"),
+    ]),
+  ]) catch {
+    err => abort("s_uq_v1 failed: " + @debug.to_string(err))
+  }
+  let s_uq_v2 = @core.Schema::compile([
+    @core.SchemaModule::new("k10uq_base", entities=[
+      @core.Entity::new(
+        "K10User",
+        properties=[
+          @core.Property::string("email", nullable=false),
+          @core.Property::string("tag"),
+          @core.Property::string("norm_email"),
+        ],
+        constraints=[@core.UniqueConstraint::new("k10_email_uq", ["email"])],
+      ),
+    ]),
+    @core.SchemaModule::new("k10uq_rules", computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("K10User.norm_email"),
+        target=@core.BindingTarget::Property(
+          record="K10User",
+          property="norm_email",
+        ),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(
+            name="c0210_norm_cb",
+            data_deps=[
+              @core.DataDepSpec::new(
+                "email",
+                @core.DataDepKind::PropertyDep(property_path="email"),
+              ),
+            ],
+            attribute_query=["email"],
+          ),
+        ),
+      ),
+    ]),
+  ]) catch {
+    err => abort("s_uq_v2 failed: " + @debug.to_string(err))
+  }
+  let reg_uq = fn(ctrl : @runtime.Controller) {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_custom_handlers(
+      "c0210_norm_cb",
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some(async fn(
+          ctx,
+          host_id,
+          _deps,
+        ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+          let hid = host_id.unwrap_or("")
+          let rec = ctx.storage.find_one_in_tx(
+            ctx.tx,
+            "K10User",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+          ) catch {
+            err => raise @runtime.RuntimeError::Storage(err)
+          }
+          match rec {
+            Some(r) =>
+              @runtime.ComputationOutput::Value(
+                @driver.SqlValue::Text(
+                  "NORM:" +
+                  r.get("email").bind(@driver.SqlValue::as_text).unwrap_or(""),
+                ),
+              )
+            None => @runtime.ComputationOutput::Skip
+          }
+        }),
+      ),
+    )
+    @computations.register_builtin_computations_on_controller(
+      ctrl,
+      callbacks=Some(cbs),
+    )
+  }
+  let c_uq_v1 = @runtime.Controller::new(
+    s_uq_v1,
+    drv_uq,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  @computations.register_builtin_computations_on_controller(c_uq_v1)
+  let _ = engine.setup(c_uq_v1, options=SetupMigrationOptions::install())
+  for i = 0; i < 40; i = i + 1 {
+    // Rows 38 and 39 share duplicate email -> UniqueConstraint tightening MUST fail and rollback!
+    let email = if i == 39 {
+      "user_038@example.com"
+    } else {
+      "user_" + c0208_pad3(i) + "@example.com"
+    }
+    let _ = c_uq_v1.create_fact(
+      "K10User",
+      Map([
+        ("id", @driver.SqlValue::Text("u_" + c0208_pad3(i))),
+        ("email", @driver.SqlValue::Text(email)),
+        ("tag", @driver.SqlValue::Text("orig")),
+      ]),
+    )
+  }
+  let c_uq_v2 = @runtime.Controller::new(
+    s_uq_v2,
+    drv_uq,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now + 100L),
+  )
+  reg_uq(c_uq_v2)
+  let uq_diff = engine.generate_migration_diff(c_uq_v2)
+  let uq_appr = c0207_approve_all(uq_diff)
+  let mut caught_uq = false
+  try {
+    let _ = engine.migrate(
+      c_uq_v2,
+      options=MigrationOptions::new(
+        approved_diff=Some(uq_appr),
+        batch_size=Some(17),
+      ),
+    )
+  } catch {
+    MigrationError::Driver(@driver.DriverError::UniqueViolation(..)) =>
+      caught_uq = true
+    err =>
+      fail(
+        "expected UniqueViolation on constraint tightening, got " +
+        err.message(),
+      )
+  }
+  assert_true(caught_uq)
+  // Prove Phase 2 `norm_email` updates were 100% rolled back (ZERO rows leaked!)
+  let leaked = c_uq_v2.storage.count(
+    drv_uq,
+    "K10User",
+    match_exp=@storage.MatchExp::IsNotNull("norm_email"),
+  )
+  assert_eq(leaked, 0L)
+  assert_eq(
+    load_latest_migration_run(drv_uq).unwrap().phase,
+    MigrationPhase::SchemaApplied,
+  )
+  assert_eq(load_latest_migration_run(drv_uq).unwrap().checkpoint_json, None)
+
+  // Fix duplicate and re-run with batch_size=Some(17) -> succeeds atomically with Keyset pagination!
+  let _ = c_uq_v1.storage.update(
+    drv_uq,
+    "K10User",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u_039")),
+    Map([("email", @driver.SqlValue::Text("user_039@example.com"))]),
+    [],
+  )
+  let uq_plan = engine.migrate(
+    c_uq_v2,
+    options=MigrationOptions::new(
+      approved_diff=Some(uq_appr),
+      batch_size=Some(17),
+    ),
+  )
+  assert_eq(uq_plan.execution_stats.used_batched_short_tx, false)
+  assert_true(uq_plan.execution_stats.max_batch_rows_read <= 17)
+  assert_eq(
+    c_uq_v2.storage.count(
+      drv_uq,
+      "K10User",
+      match_exp=@storage.MatchExp::IsNotNull("norm_email"),
+    ),
+    40L,
+  )
+
+  // 3. Default `batch_size = None` on non-coupled schema MUST remain atomic (preserving
+  //    BeforeManifestWritten rollback to SchemaApplied with checkpoint_json == None).
+  let s_def_v1 = @core.Schema::new(entities=[
+    @core.Entity::new("K10Note", properties=[
+      @core.Property::string("body", nullable=false),
+    ]),
+  ]) catch {
+    err => abort("s_def_v1 failed: " + @debug.to_string(err))
+  }
+  let s_def_v2 = @core.Schema::compile([
+    @core.SchemaModule::new("k10def_base", entities=[
+      @core.Entity::new("K10Note", properties=[
+        @core.Property::string("body", nullable=false),
+        @core.Property::string("upper_body"),
+      ]),
+    ]),
+    @core.SchemaModule::new("k10def_rules", computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("K10Note.upper_body"),
+        target=@core.BindingTarget::Property(
+          record="K10Note",
+          property="upper_body",
+        ),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(
+            name="c0210_note_cb",
+            data_deps=[
+              @core.DataDepSpec::new(
+                "body",
+                @core.DataDepKind::PropertyDep(property_path="body"),
+              ),
+            ],
+            attribute_query=["body"],
+          ),
+        ),
+      ),
+    ]),
+  ]) catch {
+    err => abort("s_def_v2 failed: " + @debug.to_string(err))
+  }
+  let reg_note = fn(ctrl : @runtime.Controller) {
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_custom_handlers(
+      "c0210_note_cb",
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some(async fn(
+          ctx,
+          host_id,
+          _deps,
+        ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+          let hid = host_id.unwrap_or("")
+          let rec = ctx.storage.find_one_in_tx(
+            ctx.tx,
+            "K10Note",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+          ) catch {
+            err => raise @runtime.RuntimeError::Storage(err)
+          }
+          match rec {
+            Some(r) =>
+              @runtime.ComputationOutput::Value(
+                @driver.SqlValue::Text(
+                  "OK:" +
+                  r.get("body").bind(@driver.SqlValue::as_text).unwrap_or(""),
+                ),
+              )
+            None => @runtime.ComputationOutput::Skip
+          }
+        }),
+      ),
+    )
+    @computations.register_builtin_computations_on_controller(
+      ctrl,
+      callbacks=Some(cbs),
+    )
+  }
+  let c_def_v1 = @runtime.Controller::new(
+    s_def_v1,
+    drv_def,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  @computations.register_builtin_computations_on_controller(c_def_v1)
+  let _ = engine.setup(c_def_v1, options=SetupMigrationOptions::install())
+  for i = 0; i < 30; i = i + 1 {
+    let _ = c_def_v1.create_fact(
+      "K10Note",
+      Map([
+        ("id", @driver.SqlValue::Text("n_" + c0208_pad3(i))),
+        ("body", @driver.SqlValue::Text("hello_" + i.to_string())),
+      ]),
+    )
+  }
+  let c_def_v2 = @runtime.Controller::new(
+    s_def_v2,
+    drv_def,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now + 100L),
+  )
+  reg_note(c_def_v2)
+  let def_diff = engine.generate_migration_diff(c_def_v2)
+  let def_appr = c0207_approve_all(def_diff)
+  let inj_bm = MigrationFaultInjector::at_point(
+    MigrationFaultPoint::BeforeManifestWritten,
+  )
+  let mut caught_bm = false
+  try {
+    let _ = engine.migrate(
+      c_def_v2,
+      options=MigrationOptions::new(
+        approved_diff=Some(def_appr),
+        fault_injector=Some(inj_bm),
+      ),
+    )
+  } catch {
+    MigrationError::FaultInjected(phase="before:manifest-written", ..) =>
+      caught_bm = true
+    err => fail("expected BeforeManifestWritten fault, got " + err.message())
+  }
+  assert_true(caught_bm)
+  let run_bm = load_latest_migration_run(drv_def).unwrap()
+  assert_eq(run_bm.phase, MigrationPhase::SchemaApplied)
+  assert_eq(run_bm.status, MigrationRunStatus::Failed)
+  assert_eq(run_bm.checkpoint_json, None)
+  // Atomic rollback means ZERO rows have `upper_body` populated yet!
+  assert_eq(
+    c_def_v2.storage.count(
+      drv_def,
+      "K10Note",
+      match_exp=@storage.MatchExp::IsNotNull("upper_body"),
+    ),
+    0L,
+  )
+  // Resume without fault injector -> succeeds atomically
+  let def_plan = engine.migrate(
+    c_def_v2,
+    options=MigrationOptions::new(approved_diff=Some(def_appr)),
+  )
+  assert_eq(def_plan.execution_stats.used_batched_short_tx, false)
+  assert_eq(
+    c_def_v2.storage.count(
+      drv_def,
+      "K10Note",
+      match_exp=@storage.MatchExp::IsNotNull("upper_body"),
+    ),
+    30L,
+  )
+}
+
+///|
+async test "[C02-10] Atomic rollback coupling guard (TOCTOU _isDeleted_, retained-table UniqueConstraint tightening, default batch_size=None + 11 fault points) (SQLite + PG)" {
+  let sq_del : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let sq_uq : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let sq_def : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_c02_10_atomic_guards_on_driver(sq_del, sq_uq, sq_def)
+
+  @driver.with_isolated_pg_db("c0210_del", async fn(pg_del) {
+    @driver.with_isolated_pg_db("c0210_uq", async fn(pg_uq) {
+      @driver.with_isolated_pg_db("c0210_def", async fn(pg_def) {
+        run_c02_10_atomic_guards_on_driver(pg_del, pg_uq, pg_def)
+      })
     })
   })
 }

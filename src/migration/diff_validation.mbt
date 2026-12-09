@@ -544,6 +544,7 @@ fn approved_changes_match_expected(
   next_manifest : MigrationManifest,
   live_catalog : DatabaseCatalog?,
   already_promoted_tables~ : Map[String, Bool] = Map([]),
+  resuming_checkpointed_run~ : Bool = false,
 ) -> Bool {
   if approved_changes == expected_changes {
     return true
@@ -563,6 +564,34 @@ fn approved_changes_match_expected(
     expected_by_key.set(k, ch)
     match approved_by_key.get(k) {
       Some(ach) if ach == ch => ()
+      Some(
+        MigrationChange::ComputationTakeover(
+          id=aid,
+          data_context=adc,
+          computation_id=acid,
+          target_type=att,
+          expected_host_count=ahost,
+          reason=areason,
+          ..
+        ),
+      ) if resuming_checkpointed_run && is_property_takeover_target(att) =>
+        match ch {
+          MigrationChange::ComputationTakeover(
+            id=eid,
+            data_context=edc,
+            computation_id=ecid,
+            target_type=ett,
+            expected_host_count=ehost,
+            reason=ereason,
+            ..
+          ) if aid == eid &&
+            adc == edc &&
+            acid == ecid &&
+            att == ett &&
+            ahost == ehost &&
+            areason == ereason => ()
+          _ => return false
+        }
       Some(
         MigrationChange::Constraint(
           change_type=act,
@@ -654,6 +683,7 @@ fn validate_approved_diff_pure(
   destructive_scope_exact~ : Bool = true,
   live_catalog~ : DatabaseCatalog? = None,
   already_promoted_tables~ : Map[String, Bool] = Map([]),
+  resuming_checkpointed_run~ : Bool = false,
 ) -> Array[ComputationRebuildItem] raise MigrationError {
   let approved_diff = match approved_diff_opt {
     Some(d) => d
@@ -854,15 +884,18 @@ fn validate_approved_diff_pure(
               data_context,
           )
         }
-        // Verify live count matches requirement snapshot
+        // Verify live count matches requirement snapshot (on a resumed checkpointed batched run,
+        // earlier committed batches may already have populated/overwritten target property values,
+        // so allow `expected_existing_count` drift while still enforcing `expected_host_count`).
         match req {
           MigrationDecisionRequirement::ComputationTakeover(
             expected_existing_count=req_existing,
             expected_host_count=req_host,
             ..
-          ) =>
-            if expected_existing_count != req_existing ||
-              expected_host_count != req_host {
+          ) => {
+            let existing_mismatch = !resuming_checkpointed_run &&
+              expected_existing_count != req_existing
+            if existing_mismatch || expected_host_count != req_host {
               raise MigrationError::InvalidApprovedDiff(
                 message="Computation takeover count mismatch for " +
                   data_context +
@@ -872,6 +905,7 @@ fn validate_approved_diff_pure(
                   req_existing.to_string(),
               )
             }
+          }
           _ => ()
         }
         // Must have companion Computation decision
@@ -1382,6 +1416,7 @@ fn validate_approved_diff_pure(
       next_manifest,
       live_catalog,
       already_promoted_tables~,
+      resuming_checkpointed_run~,
     ) {
     raise MigrationError::InvalidApprovedDiff(
       message="Migration approved_diff changes no longer match live database and schema state; regenerate the diff and review again.",
@@ -1508,24 +1543,30 @@ pub async fn MigrationEngine::validate_approved_diff(
     ([], true, false)
   }
 
-  let already_promoted_tables : Map[String, Bool] = match approved_diff {
+  let (already_promoted_tables, resuming_checkpointed_run) : (
+    Map[String, Bool],
+    Bool,
+  ) = match approved_diff {
     Some(d) =>
       match load_unfinished_migration_run(driver) {
         Some(existing_run) if existing_run.target_model_hash ==
           next_manifest.model_hash &&
           existing_run.approved_diff_hash == d.diff_hash =>
-          collect_already_promoted_tables(
-            driver,
-            controller.storage,
-            previous_manifest,
-            schema_plan,
-            catalog,
-            collect_approved_dropped_tables(d),
-            existing_run.id,
+          (
+            collect_already_promoted_tables(
+              driver,
+              controller.storage,
+              previous_manifest,
+              schema_plan,
+              catalog,
+              collect_approved_dropped_tables(d),
+              existing_run.id,
+            ),
+            existing_run.checkpoint_json is Some(_),
           )
-        _ => Map([])
+        _ => (Map([]), false)
       }
-    None => Map([])
+    None => (Map([]), false)
   }
 
   let rebuild_plan = validate_approved_diff_pure(
@@ -1539,6 +1580,7 @@ pub async fn MigrationEngine::validate_approved_diff(
     destructive_scope_exact=scope_exact,
     live_catalog=Some(catalog),
     already_promoted_tables~,
+    resuming_checkpointed_run~,
   )
   let verified_diff = approved_diff.unwrap()
   assert_destructive_scope_allowed(

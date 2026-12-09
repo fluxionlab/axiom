@@ -102,6 +102,111 @@ pub fn MigrationRunStatus::from_str(s : String) -> MigrationRunStatus? {
 }
 
 ///|
+/// Durable batch progress cursor stored inside `_MigrationRunState_.checkpoint_json`
+/// for Keyset batched short-transaction migrations (`REQ-06`, `D-06`).
+#derive(Eq, Debug)
+pub(all) struct MigrationBatchCheckpoint {
+  stage : String
+  item_index : Int32
+  last_id : String?
+  processed_rows : Int64
+  batches_completed : Int32
+}
+
+///|
+pub fn MigrationBatchCheckpoint::to_json(
+  self : MigrationBatchCheckpoint,
+) -> Json {
+  let obj : Map[String, Json] = Map([
+    ("stage", Json::string(self.stage)),
+    ("item_index", Json::number(self.item_index.to_double())),
+    (
+      "last_id",
+      match self.last_id {
+        Some(s) => Json::string(s)
+        None => Json::null()
+      },
+    ),
+    ("processed_rows", Json::string(self.processed_rows.to_string())),
+    ("batches_completed", Json::number(self.batches_completed.to_double())),
+  ])
+  Json::object(obj)
+}
+
+///|
+pub fn MigrationBatchCheckpoint::to_json_string(
+  self : MigrationBatchCheckpoint,
+) -> String {
+  self.to_json().stringify()
+}
+
+///|
+pub fn MigrationBatchCheckpoint::from_json(
+  j : Json,
+) -> MigrationBatchCheckpoint raise MigrationError {
+  let obj = match j {
+    Json::Object(m) => m
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="_MigrationRunState_.checkpoint_json must be a JSON object",
+      )
+  }
+  let stage = match obj.get("stage") {
+    Some(Json::String(s)) if s.length() > 0 => s
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="_MigrationRunState_.checkpoint_json missing 'stage'",
+      )
+  }
+  let item_index = match obj.get("item_index") {
+    Some(Json::Number(n, ..)) => n.to_int()
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="_MigrationRunState_.checkpoint_json missing 'item_index'",
+      )
+  }
+  let last_id : String? = match obj.get("last_id") {
+    Some(Json::String(s)) => Some(s)
+    Some(Json::Null) | None => None
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="_MigrationRunState_.checkpoint_json has invalid 'last_id'",
+      )
+  }
+  let processed_rows : Int64 = match obj.get("processed_rows") {
+    Some(Json::String(s)) => parse_ascii_int64(s)
+    Some(Json::Number(n, ..)) => n.to_int64()
+    None => 0L
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="_MigrationRunState_.checkpoint_json has invalid 'processed_rows'",
+      )
+  }
+  let batches_completed = match obj.get("batches_completed") {
+    Some(Json::Number(n, ..)) => n.to_int()
+    None => 0
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="_MigrationRunState_.checkpoint_json has invalid 'batches_completed'",
+      )
+  }
+  { stage, item_index, last_id, processed_rows, batches_completed, }
+}
+
+///|
+pub fn MigrationBatchCheckpoint::from_json_string(
+  raw : String,
+) -> MigrationBatchCheckpoint raise MigrationError {
+  let parsed = @json.parse(raw) catch {
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="_MigrationRunState_.checkpoint_json contains malformed JSON",
+      )
+  }
+  MigrationBatchCheckpoint::from_json(parsed)
+}
+
+///|
 /// Persisted row in `_MigrationRunState_` (`D-08`, `REQ-06`).
 #derive(Eq, Debug)
 pub(all) struct MigrationRunState {
@@ -112,6 +217,7 @@ pub(all) struct MigrationRunState {
   status : MigrationRunStatus
   error_message : String?
   updated_at : Int64
+  checkpoint_json : String?
 }
 
 ///|
@@ -147,7 +253,9 @@ fn compile_run_state_table_ddl(dialect : @driver.Dialect) -> String {
   dialect.quote_identifier("updated_at") +
   " " +
   ts_ty +
-  " NOT NULL)"
+  " NOT NULL, " +
+  dialect.quote_identifier("checkpoint_json") +
+  " TEXT)"
 }
 
 ///|
@@ -174,13 +282,34 @@ fn compile_op_log_table_ddl(dialect : @driver.Dialect) -> String {
 }
 
 ///|
-/// Ensures `_MigrationRunState_` and `_MigrationOpLog_` exist idempotently.
+fn catalog_has_run_state_checkpoint_column(catalog : DatabaseCatalog) -> Bool {
+  match catalog.tables.get(migration_run_state_table_name) {
+    Some(tbl) => tbl.columns.contains("checkpoint_json")
+    None => false
+  }
+}
+
+///|
+/// Ensures `_MigrationRunState_` (including `checkpoint_json` auto-upgrade on legacy tables)
+/// and `_MigrationOpLog_` exist idempotently.
 async fn ensure_migration_control_tables(
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise MigrationError {
   let d = driver.dialect()
   let _ = driver.execute(compile_run_state_table_ddl(d), []) catch {
     err => raise MigrationError::Driver(err)
+  }
+  let catalog = introspect_database_catalog(driver)
+  if catalog.tables.contains(migration_run_state_table_name) &&
+    !catalog_has_run_state_checkpoint_column(catalog) {
+    let alter_sql = "ALTER TABLE " +
+      d.quote_identifier(migration_run_state_table_name) +
+      " ADD COLUMN " +
+      d.quote_identifier("checkpoint_json") +
+      " TEXT"
+    let _ = driver.execute(alter_sql, []) catch {
+      err => raise MigrationError::Driver(err)
+    }
   }
   let _ = driver.execute(compile_op_log_table_ddl(d), []) catch {
     err => raise MigrationError::Driver(err)
@@ -291,6 +420,10 @@ fn decode_run_state_row(
     Some(v) => sql_value_to_int64(v)
     None => 0L
   }
+  let checkpoint_json : String? = match row.get("checkpoint_json") {
+    Some(@driver.SqlValue::Text(s)) => Some(s)
+    _ => None
+  }
   {
     id,
     target_model_hash,
@@ -299,24 +432,33 @@ fn decode_run_state_row(
     status,
     error_message,
     updated_at,
+    checkpoint_json,
   }
 }
 
 ///|
-fn compile_run_state_select_cols(d : @driver.Dialect) -> String {
-  d.quote_identifier("id") +
-  ", " +
-  d.quote_identifier("target_model_hash") +
-  ", " +
-  d.quote_identifier("approved_diff_hash") +
-  ", " +
-  d.quote_identifier("phase") +
-  ", " +
-  d.quote_identifier("status") +
-  ", " +
-  d.quote_identifier("error_message") +
-  ", " +
-  d.quote_identifier("updated_at")
+fn compile_run_state_select_cols(
+  d : @driver.Dialect,
+  include_checkpoint~ : Bool = true,
+) -> String {
+  let base = d.quote_identifier("id") +
+    ", " +
+    d.quote_identifier("target_model_hash") +
+    ", " +
+    d.quote_identifier("approved_diff_hash") +
+    ", " +
+    d.quote_identifier("phase") +
+    ", " +
+    d.quote_identifier("status") +
+    ", " +
+    d.quote_identifier("error_message") +
+    ", " +
+    d.quote_identifier("updated_at")
+  if include_checkpoint {
+    base + ", " + d.quote_identifier("checkpoint_json")
+  } else {
+    base
+  }
 }
 
 ///|
@@ -329,8 +471,9 @@ pub async fn load_latest_migration_run(
     return None
   }
   let d = driver.dialect()
+  let include_checkpoint = catalog_has_run_state_checkpoint_column(catalog)
   let sql = "SELECT " +
-    compile_run_state_select_cols(d) +
+    compile_run_state_select_cols(d, include_checkpoint~) +
     " FROM " +
     d.quote_identifier(migration_run_state_table_name) +
     " ORDER BY " +
@@ -359,8 +502,9 @@ pub async fn load_unfinished_migration_run(
     return None
   }
   let d = driver.dialect()
+  let include_checkpoint = catalog_has_run_state_checkpoint_column(catalog)
   let sql = "SELECT " +
-    compile_run_state_select_cols(d) +
+    compile_run_state_select_cols(d, include_checkpoint~) +
     " FROM " +
     d.quote_identifier(migration_run_state_table_name) +
     " WHERE " +
@@ -394,8 +538,9 @@ pub async fn list_migration_runs(
     return []
   }
   let d = driver.dialect()
+  let include_checkpoint = catalog_has_run_state_checkpoint_column(catalog)
   let sql = "SELECT " +
-    compile_run_state_select_cols(d) +
+    compile_run_state_select_cols(d, include_checkpoint~) +
     " FROM " +
     d.quote_identifier(migration_run_state_table_name) +
     " ORDER BY " +
@@ -670,6 +815,8 @@ async fn begin_or_resume_migration_run(
         d.quote_identifier("error_message") +
         ", " +
         d.quote_identifier("updated_at") +
+        ", " +
+        d.quote_identifier("checkpoint_json") +
         ") VALUES (" +
         d.placeholder(1) +
         ", " +
@@ -682,7 +829,7 @@ async fn begin_or_resume_migration_run(
         d.placeholder(5) +
         ", NULL, " +
         d.placeholder(6) +
-        ")"
+        ", NULL)"
       let _ = driver.execute(sql, [
         @driver.SqlValue::Text(run_id),
         @driver.SqlValue::Text(target_model_hash),
@@ -701,6 +848,7 @@ async fn begin_or_resume_migration_run(
         status: MigrationRunStatus::Running,
         error_message: None,
         updated_at: ts,
+        checkpoint_json: None,
       }
     }
   }
@@ -815,8 +963,46 @@ async fn update_migration_run_phase_in_tx(
 }
 
 ///|
-/// Marks a migration run as `Succeeded` (advancing `phase` to `succeeded`) or `Failed`
-/// (preserving the furthest durable `phase` so resume knows what committed prior to failure).
+/// Atomically persists (or clears) `_MigrationRunState_.checkpoint_json` inside an active
+/// batch transaction `tx` (`REQ-06`, `D-06`).
+async fn update_migration_run_checkpoint_in_tx(
+  tx : &@driver.TransactionConn,
+  migration_id : String,
+  checkpoint : MigrationBatchCheckpoint?,
+  updated_at : Int64,
+) -> Unit raise MigrationError {
+  let d = tx.dialect()
+  let cp_val = match checkpoint {
+    Some(cp) => @driver.SqlValue::Text(cp.to_json_string())
+    None => @driver.SqlValue::Null
+  }
+  let sql = "UPDATE " +
+    d.quote_identifier(migration_run_state_table_name) +
+    " SET " +
+    d.quote_identifier("checkpoint_json") +
+    " = " +
+    d.placeholder(1) +
+    ", " +
+    d.quote_identifier("updated_at") +
+    " = " +
+    d.placeholder(2) +
+    " WHERE " +
+    d.quote_identifier("id") +
+    " = " +
+    d.placeholder(3)
+  let _ = tx.execute(sql, [
+    cp_val,
+    @driver.SqlValue::Int(updated_at),
+    @driver.SqlValue::Text(migration_id),
+  ]) catch {
+    err => raise MigrationError::Driver(err)
+  }
+}
+
+///|
+/// Marks a migration run as `Succeeded` (advancing `phase` to `succeeded` and clearing
+/// `checkpoint_json`) or `Failed` (preserving the furthest durable `phase` and `checkpoint_json`
+/// so resume knows what committed prior to failure).
 async fn finish_migration_run(
   driver : &@driver.DatabaseDriver,
   migration_id : String,
@@ -839,6 +1025,8 @@ async fn finish_migration_run(
         d.placeholder(2) +
         ", " +
         d.quote_identifier("error_message") +
+        " = NULL, " +
+        d.quote_identifier("checkpoint_json") +
         " = NULL, " +
         d.quote_identifier("updated_at") +
         " = " +

@@ -408,6 +408,19 @@ pub(all) enum MigrationAuditMode {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct MigrationBatchCheckpoint {
+  stage : String
+  item_index : Int32
+  last_id : String?
+  processed_rows : Int64
+  batches_completed : Int32
+}
+pub fn MigrationBatchCheckpoint::from_json(@json.Json) -> Self raise MigrationError
+pub fn MigrationBatchCheckpoint::from_json_string(String) -> Self raise MigrationError
+pub fn MigrationBatchCheckpoint::to_json(Self) -> @json.Json
+pub fn MigrationBatchCheckpoint::to_json_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum MigrationChange {
   Record(id~ : String, change_type~ : ChangeType, data_context~ : String, reason~ : String)
   Property(id~ : String, change_type~ : ChangeType, data_context~ : String, reason~ : String)
@@ -537,10 +550,13 @@ pub struct MigrationFaultInjector {
 }
 pub fn MigrationFaultInjector::at_phase_name(String, max_triggers? : Int32) -> Self raise MigrationError
 pub fn MigrationFaultInjector::at_point(MigrationFaultPoint, max_triggers? : Int32) -> Self
+pub fn MigrationFaultInjector::at_recompute_batch(batch_index~ : Int32, max_triggers? : Int32) -> Self
 pub fn MigrationFaultInjector::check(Self, MigrationFaultPoint) -> Unit raise MigrationError
+pub fn MigrationFaultInjector::check_recompute_batch(Self, Int32) -> Unit raise MigrationError
 pub fn MigrationFaultInjector::disarm(Self) -> Unit
 pub fn MigrationFaultInjector::none() -> Self
 pub fn MigrationFaultInjector::observed_points(Self) -> Array[MigrationFaultPoint]
+pub fn MigrationFaultInjector::observed_recompute_batches(Self) -> Int32
 pub fn MigrationFaultInjector::trigger_count(Self) -> Int32
 pub fn MigrationFaultInjector::with_callback((MigrationFaultPoint) -> String?) -> Self
 
@@ -624,9 +640,10 @@ pub(all) struct MigrationOptions {
   fault_injector : MigrationFaultInjector?
   lock_lease_ttl_ms : Int64
   lock_owner_id : String?
+  batch_size : Int32?
 }
 pub fn MigrationOptions::default() -> Self
-pub fn MigrationOptions::new(approved_diff? : MigrationDiff?, handlers? : MigrationHandlers, dry_run? : Bool, fault_injector? : MigrationFaultInjector?, lock_lease_ttl_ms? : Int64, lock_owner_id? : String?) -> Self
+pub fn MigrationOptions::new(approved_diff? : MigrationDiff?, handlers? : MigrationHandlers, dry_run? : Bool, fault_injector? : MigrationFaultInjector?, lock_lease_ttl_ms? : Int64, lock_owner_id? : String?, batch_size? : Int32?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MigrationPhase {
@@ -669,6 +686,7 @@ pub(all) struct MigrationRunState {
   status : MigrationRunStatus
   error_message : String?
   updated_at : Int64
+  checkpoint_json : String?
 }
 
 #derive(Eq, @debug.Debug)

@@ -22,9 +22,9 @@ pub fn MigrationExecutionStats::empty() -> MigrationExecutionStats {
 ///|
 priv struct ExecutionStatsTracker {
   mut set_based_sql_backfills : Int32
-  keyset_batches_executed : Int32
-  max_batch_rows_read : Int32
-  used_batched_short_tx : Bool
+  mut keyset_batches_executed : Int32
+  mut max_batch_rows_read : Int32
+  mut used_batched_short_tx : Bool
 }
 
 ///|
@@ -45,6 +45,26 @@ fn ExecutionStatsTracker::record_set_based_sql_backfill(
 }
 
 ///|
+fn ExecutionStatsTracker::record_keyset_batch(
+  self : ExecutionStatsTracker,
+  rows_read : Int32,
+) -> Unit {
+  if rows_read > 0 {
+    self.keyset_batches_executed = self.keyset_batches_executed + 1
+    if rows_read > self.max_batch_rows_read {
+      self.max_batch_rows_read = rows_read
+    }
+  }
+}
+
+///|
+fn ExecutionStatsTracker::mark_batched_short_tx(
+  self : ExecutionStatsTracker,
+) -> Unit {
+  self.used_batched_short_tx = true
+}
+
+///|
 fn ExecutionStatsTracker::snapshot(
   self : ExecutionStatsTracker,
 ) -> MigrationExecutionStats {
@@ -60,6 +80,17 @@ fn ExecutionStatsTracker::snapshot(
 fn record_set_based_sql_backfill_opt(stats : ExecutionStatsTracker?) -> Unit {
   match stats {
     Some(s) => s.record_set_based_sql_backfill()
+    None => ()
+  }
+}
+
+///|
+fn record_keyset_batch_opt(
+  stats : ExecutionStatsTracker?,
+  rows_read : Int32,
+) -> Unit {
+  match stats {
+    Some(s) => s.record_keyset_batch(rows_read)
     None => ()
   }
 }

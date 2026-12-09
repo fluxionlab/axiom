@@ -103,6 +103,7 @@ async fn apply_state_graph_mapping_in_tx(
   handlers : MigrationHandlers,
   emitted_out : Array[@storage.RecordMutationEvent],
   align_output~ : Bool = true,
+  batch_size~ : Int32 = default_migration_keyset_batch_size,
 ) -> Int32 raise MigrationError {
   let storage = controller.storage
   let node_by_name : Map[String, @core.StateNodeSpec] = Map([])
@@ -112,70 +113,79 @@ async fn apply_state_graph_mapping_in_tx(
   let mut remapped_count : Int32 = 0
   match target {
     @runtime.ComputationTarget::Property(entity~, property~) => {
-      let rows = if storage.table_map.is_relation_or_relation_view(entity) {
-        storage.find_relations_in_tx(tx, entity) catch {
-          err => raise MigrationError::Storage(err)
-        }
-      } else {
-        storage.find_in_tx(tx, entity) catch {
-          err => raise MigrationError::Storage(err)
-        }
-      }
-      for rec in rows {
-        let rid = rec.id().unwrap_or("")
-        if rid.length() == 0 {
-          continue
-        }
-        let persisted = read_persisted_sm_state_in_tx(
-          storage,
-          tx,
-          handle_id,
-          Some(rid),
+      let is_rel = storage.table_map.is_relation_or_relation_view(entity)
+      let mut last_id : String? = None
+      while true {
+        let rows = fetch_record_keyset_batch_in_tx(
+          storage, tx, entity, last_id, batch_size,
         )
-        let current_opt = match persisted {
-          Some(s) => Some(s)
-          None =>
-            match rec.get(property) {
-              Some(@driver.SqlValue::Text(s)) if mapping.contains(s) => Some(s)
-              _ => None
-            }
+        if rows.length() == 0 {
+          break
         }
-        match current_opt {
-          Some(cur_state) if mapping.contains(cur_state) => {
-            let next_state = match mapping.get(cur_state) {
-              Some(Some(t)) => t
-              _ => sm_spec.initial_state
-            }
-            write_persisted_sm_state_in_tx(
-              storage,
-              tx,
-              handle_id,
-              Some(rid),
-              next_state,
-            )
-            remapped_count = remapped_count + 1
-            if align_output {
-              match
-                resolve_remapped_sm_output_value(
-                  node_by_name,
-                  next_state,
-                  rec.get(property),
-                  handlers,
-                ) {
-                Some(out_val) =>
-                  write_migration_scalar_value_in_tx(
-                    storage,
-                    tx,
-                    target,
-                    Some(rid),
-                    out_val,
-                    emitted_out,
-                  )
-                None => ()
+        for rec in rows {
+          let rid = rec.id().unwrap_or("")
+          if rid.length() == 0 {
+            continue
+          }
+          let persisted = read_persisted_sm_state_in_tx(
+            storage,
+            tx,
+            handle_id,
+            Some(rid),
+          )
+          let current_opt = match persisted {
+            Some(s) => Some(s)
+            None =>
+              match rec.get(property) {
+                Some(@driver.SqlValue::Text(s)) if mapping.contains(s) =>
+                  Some(s)
+                _ => None
+              }
+          }
+          match current_opt {
+            Some(cur_state) if mapping.contains(cur_state) => {
+              let next_state = match mapping.get(cur_state) {
+                Some(Some(t)) => t
+                _ => sm_spec.initial_state
+              }
+              write_persisted_sm_state_in_tx(
+                storage,
+                tx,
+                handle_id,
+                Some(rid),
+                next_state,
+              )
+              remapped_count = remapped_count + 1
+              if align_output {
+                match
+                  resolve_remapped_sm_output_value(
+                    node_by_name,
+                    next_state,
+                    rec.get(property),
+                    handlers,
+                  ) {
+                  Some(out_val) =>
+                    write_migration_scalar_value_in_tx(
+                      storage,
+                      tx,
+                      target,
+                      Some(rid),
+                      out_val,
+                      emitted_out,
+                    )
+                  None => ()
+                }
               }
             }
+            _ => ()
           }
-          _ => ()
+        }
+        if rows.length() < batch_size {
+          break
+        }
+        match extract_batch_last_id(rows, is_rel) {
+          Some(cid) => last_id = Some(cid)
+          None => break
         }
       }
     }
@@ -275,6 +285,7 @@ async fn assert_persisted_states_legal_in_tx(
   handle_id : String,
   target : @runtime.ComputationTarget,
   sm_spec : @core.StateMachineSpec,
+  batch_size~ : Int32 = default_migration_keyset_batch_size,
 ) -> Unit raise MigrationError {
   let storage = controller.storage
   let allowed_set : Map[String, Bool] = Map([])
@@ -319,30 +330,39 @@ async fn assert_persisted_states_legal_in_tx(
 
   match target {
     @runtime.ComputationTarget::Property(entity~, property~) => {
-      let rows = if storage.table_map.is_relation_or_relation_view(entity) {
-        storage.find_relations_in_tx(tx, entity) catch {
-          err => raise MigrationError::Storage(err)
+      let is_rel = storage.table_map.is_relation_or_relation_view(entity)
+      let mut last_id : String? = None
+      while true {
+        let rows = fetch_record_keyset_batch_in_tx(
+          storage, tx, entity, last_id, batch_size,
+        )
+        if rows.length() == 0 {
+          break
         }
-      } else {
-        storage.find_in_tx(tx, entity) catch {
-          err => raise MigrationError::Storage(err)
-        }
-      }
-      for rec in rows {
-        let rid = rec.id().unwrap_or("")
-        if rid.length() == 0 {
-          continue
-        }
-        match read_persisted_sm_state_in_tx(storage, tx, handle_id, Some(rid)) {
-          Some(s) => check_state(rid, s)
-          None =>
-            if all_nodes_plain_text {
-              match rec.get(property) {
-                Some(@driver.SqlValue::Text(s)) if s.length() > 0 =>
-                  check_state(rid, s)
-                _ => ()
+        for rec in rows {
+          let rid = rec.id().unwrap_or("")
+          if rid.length() == 0 {
+            continue
+          }
+          match
+            read_persisted_sm_state_in_tx(storage, tx, handle_id, Some(rid)) {
+            Some(s) => check_state(rid, s)
+            None =>
+              if all_nodes_plain_text {
+                match rec.get(property) {
+                  Some(@driver.SqlValue::Text(s)) if s.length() > 0 =>
+                    check_state(rid, s)
+                  _ => ()
+                }
               }
-            }
+          }
+        }
+        if rows.length() < batch_size {
+          break
+        }
+        match extract_batch_last_id(rows, is_rel) {
+          Some(cid) => last_id = Some(cid)
+          None => break
         }
       }
     }
