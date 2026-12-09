@@ -16,9 +16,13 @@ pub fn build_computation_handle_from_binding(String, @runtime.ComputationTarget,
 
 pub fn builtin_computation_registry(@core.Schema, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> @runtime.ComputationRegistry
 
+pub fn encode_scoped_sequence_key(@core.ScopedSequenceSpec, Map[String, @driver.SqlValue]) -> String raise @runtime.RuntimeError
+
 pub fn register_builtin_computations(@runtime.ComputationRegistry, @core.Schema, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit
 
 pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit
+
+pub async fn reserve_sequence_range(@runtime.Controller, @core.ScopedSequenceSpec, String, Int32) -> ReservedSequenceRange raise @runtime.RuntimeError
 
 // Errors
 
@@ -179,6 +183,17 @@ pub fn RecordStateMachineHandle::new(String, @runtime.ComputationTarget, @core.R
 pub impl @runtime.ComputationHandle for RecordStateMachineHandle
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ReservedSequenceRange {
+  sequence_name : String
+  scope_key : String
+  start : Int64
+  end : Int64
+  step : Int64
+  count : Int32
+}
+pub fn ReservedSequenceRange::values(Self) -> Array[Int64]
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ResolvedDataDep {
   Records(Array[@storage.Record])
   Value(@driver.SqlValue?)
@@ -202,7 +217,10 @@ pub struct ScopedSequenceHandle {
   trace : ExecutionTrace
   // private fields
 }
+pub fn ScopedSequenceHandle::encode_scope_key(Self, Map[String, @driver.SqlValue]) -> String raise @runtime.RuntimeError
 pub fn ScopedSequenceHandle::new(String, @runtime.ComputationTarget, @core.ScopedSequenceSpec, schema? : @core.Schema?, trace? : ExecutionTrace?) -> Self raise @runtime.RuntimeError
+pub async fn ScopedSequenceHandle::reserve_sequence_range(Self, @storage.ERStorage, &@driver.DatabaseDriver, String, Int32) -> ReservedSequenceRange raise @runtime.RuntimeError
+pub async fn ScopedSequenceHandle::reserve_sequence_range_in_tx(Self, @runtime.ComputationContext, String, Int32) -> ReservedSequenceRange raise @runtime.RuntimeError
 pub impl @runtime.ComputationHandle for ScopedSequenceHandle
 
 pub struct StateMachineHandle {
