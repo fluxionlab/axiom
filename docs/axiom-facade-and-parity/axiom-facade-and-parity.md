@@ -1,13 +1,13 @@
 ```text
-status: 实现中
+status: 已完成
 design-round: 1/3
-cycle: 6/8
+cycle: 7/8
 current-milestone: M-03
-milestones: 2/3
-risks: 5/6
-progress: q08-contract-cells-passing(up): 1, 2, 3, 4, 7, 9
+milestones: 3/3
+risks: 6/6
+progress: q08-contract-cells-passing(up): 1, 2, 3, 4, 7, 9, 12
 reentries: 0
-next-step: M-03 Step 3.2：按 D-06 与 D-07 实现 src/perceus_stress_test.mbt（[Q08-C3-P1] 6 点等步长 RSS 曲线与执行回显）、建立 src/README.mbt.md -> ../README.mbt.md 并完善含 >= 5 个 @axiom 门面 mbt check 块的 README.mbt.md（[Q08-C3-R1]），跑通全仓 12/12 契约、--taboo-seeds 8 与完整 bash scripts/ci.sh 后将 M-03 标为待审
+next-step: 无（全部里程碑 M-01..M-03 已完成、风险 R-01..R-06 已退休，全任务终验通过）
 ```
 
 # 设计文档：Axiom 顶层统一门面、声明期防御矩阵、全栈四象限验收与可执行文档（Q-08）
@@ -128,7 +128,7 @@ next-step: M-03 Step 3.2：按 D-06 与 D-07 实现 src/perceus_stress_test.mbt�
 | `R-03` | **已退休**（d0/d1 E-03 & qual） | 不在非 `driver` 包引入 C-FFI 的前提下能否稳定采集原生进程 RSS，且 `G3/G4/G5/G6` 与 `Q08-C3-E1/E2/P1` 判定器是否具备正/负向与未知分支判别力 | `D-02`, `D-05`, `D-06` | 已实测 `/usr/bin/time -l` 采样与 `G3/G4/G5/G6` 负向/未知分支资格化（`evidence/d0/e03_native_rss_probe.txt`、`qualification_gates_d0.txt`），并在 d1 隔离克隆完成 `Q08-C3-E1/E2` 四象限跨目标/跨方言分歧与缺失标记资格化（`evidence/d1/b01_four_quadrant_snapshot_qual.txt`）以及 `Q08-C3-P1` 6 点等步长曲线正面 PASS + 刻意 2 节点 Perceus 引用环 ~64 KiB/iter 泄漏 FAIL（实测斜率 `82,362 B/iter`、总增量 `82.4 MiB`）+ 环境变量失效 FAIL + 缺失回显 UNKNOWN 资格化（`evidence/d1/b02_perceus_qual.txt`）。 |
 | `R-04` | **已退休**（Cycle 2 M-01） | 收紧 88 个内部 `.mbti` 符号（尤其 `src/migration` 74 个与删除 `open_postgres_placeholder`）时，是否影响隐藏的跨包测试引用或触发白盒/黑盒测试迁移量超预期 | `D-02` | 已在 `M-01` Step 1.1/1.2 完成全部 8 子包 88 个内部符号收窄与 `open_postgres_placeholder` 删除、10 份迁移白盒测试无损迁移（12/12 测试、906/906 断言零删减）及新增黑盒公共 API 测试，经 Cycle 2 独立验收者在干净克隆复验 `G4=PASS`（0 泄露、0 禁项、0 未知）、Contract 1 `3/3 PASS`、全量 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 256/256`、`js 256/256`）通过并退休（证据：`evidence/cycle-2/verifier_c2_report.txt`）。 |
 | `R-05` | **已退休**（Cycle 4 M-02） | 在 `src/core/schema.mbt` 新增声明期守卫（`identity`+`default_value`/同集 `UniqueConstraint`/入 `MergedEntity`、`keys` 校验，及 `D-03` 单一权威环检测边界）是否与前序 Q-01..Q-07 的任何既有合法测试 Schema 冲突 | `D-03`, `D-04` | 已在 `M-02` Step 2.1/2.2 落实现有全仓验证：仅检出 `src/migration/kill_resume_contract_wbtest.mbt` 中 `KTag` 夹具同列同设 `identity` 与无条件 `UniqueConstraint` 违规并按语义无损分离；`src/declaration_taboo_fuzz_test.mbt` 42 禁忌格 + 6 端到端合法双胞胎在 `AXIOM_TABOO_SEEDS=3/8/20`（144/384/960 场景）双后端全绿，经 Cycle 4 独立验收者在干净克隆全量复验 Contract 2 `4/4 PASS`、`bash scripts/ci.sh`（`wasm-gc 13/13`、`native 262/262`、`js 262/262`）与 3 项跨包守卫变异均通过后退休（证据：`evidence/cycle-4/verifier_c4_report.txt`）。 |
-| `R-06` | 开放（退休于 `M-03`） | 将全部 8 个子系统（含 `ActivityManager` + `AsyncComputationEngine` + `MigrationEngine` + 复合视图 + 全同步算子）接入同一 `Controller` 并在 SQLite/PG × `native`/`js` 四象限与 1200 轮原生压测下运行，是否暴露跨子系统钩子顺序、方言差异或 Perceus/C-FFI 内存增长 | `D-05`, `D-06` | 在 `M-03` Step 3.1/3.2 端到端跑通四象限逐字段快照对账与 `200/600/1200` RSS 曲线；若检出跨子系统集成缺陷或泄漏，定位根因修复并补回归测试，待 `Q08-C3-E1/E2/P1/R1/CI` 全绿后退休。 |
+| `R-06` | **已退休**（Cycle 7 M-03） | 将全部 8 个子系统（含 `ActivityManager` + `AsyncComputationEngine` + `MigrationEngine` + 复合视图 + 全同步算子）接入同一 `Controller` 并在 SQLite/PG × `native`/`js` 四象限与 1200 轮原生压测下运行，是否暴露跨子系统钩子顺序、方言差异或 Perceus/C-FFI 内存增长 | `D-05`, `D-06` | 已在 `M-03` Step 3.1/3.2 全部闭环：四象限全栈 8 子系统应用逐字节规范化快照 `5603 B` 100% 等价（`sha256=fd0dc6d53a312893`），`[Q08-C3-P1]` 在 6 点等步长 `200/400/600/800/1000/1200` 曲线上实测斜率 `410 B/iter`（上限 `4096 B/iter`）、总增量 `+0.39 MiB`（上限 `8 MiB`）、窗口斜率 `[573,655,0,-82,901]` 零泄漏，经 Cycle 7 独立验收者在干净克隆全量复验 `12/12` 契约、`7/7` 门禁、`--taboo-seeds 8` 与 `bash scripts/ci.sh`（`wasm-gc 13/13`、`native 270/270`、`js 270/270`）及 4 项对抗验证通过后退休（证据：`evidence/cycle-7/verifier_c7_report.txt`）。 |
 
 ## 5. 验收契约
 
@@ -180,7 +180,7 @@ next-step: M-03 Step 3.2：按 D-06 与 D-07 实现 src/perceus_stress_test.mbt�
 |---|---|---|---|---|---|---|
 | `M-01`（竖切片：顶层 `@axiom` 门面 + 全仓 `.mbti` 卫生收紧） | 已完成 | 无 | `REQ-01`, `REQ-02`, `REQ-08`, `REQ-09`, `REQ-10` | `R-04`（已退休） | `q08-contract-cells-passing(up)`（实测 `1 -> 3`） | 预计 3 圈，实测 2 圈完成（Cycle 1/2 一次通过，零返工） |
 | `M-02`（声明期防御缺口补齐 + `declaration_taboo_fuzz` 矩阵） | 已完成 | `M-01` | `REQ-03`, `REQ-04`, `REQ-08`, `REQ-09`, `REQ-10` | `R-05`（已退休） | `q08-contract-cells-passing(up)`（实测 `3 -> 7`） | 预计 3 圈，实测 2 圈完成（Cycle 3/4 一次通过，零返工；含坏真值自检与 384/960 场景压测） |
-| `M-03`（四象限全栈 8 子系统 E2E + Perceus 原生压测 + 可执行 `README.mbt.md`） | 待审 | `M-02` | `REQ-05`, `REQ-06`, `REQ-07`, `REQ-08`, `REQ-09`, `REQ-10` | `R-06` | `q08-contract-cells-passing(up)`（预期 `7 -> 12`） | 4 圈（2 功能步 + 1 修复缓冲 + 1 终验/复评缓冲） |
+| `M-03`（四象限全栈 8 子系统 E2E + Perceus 原生压测 + 可执行 `README.mbt.md`） | 已完成 | `M-02` | `REQ-05`, `REQ-06`, `REQ-07`, `REQ-08`, `REQ-09`, `REQ-10` | `R-06`（已退休） | `q08-contract-cells-passing(up)`（实测 `7 -> 12`） | 预计 4 圈，实测 3 圈完成（Cycle 5 Step 3.1 通过 + Cycle 6 `runReadmeCell` CLI 缺陷复评修复 + Cycle 7 Step 3.2 与全任务终验通过，零产品代码返工） |
 
 ### M-01：竖切片 — 顶层 `@axiom` 门面、全仓 `.mbti` 卫生收紧与 Contract 1 闭环
 - **可观察结果**：外部调用方仅导入 `fluxionlab/axiom`（`@axiom`）即可完成 8 大子包的声明、建库、查询、派发、计算、工作流、异步任务与在线迁移调用；全仓 8 个子包 `.mbti` 零内部辅助符号泄露（`G4` `leaked=0, forbidden=0`）、零遗留 `open_postgres_placeholder`、双目标 `.mbti` 零漂移零分歧，全部既有测试零退化。

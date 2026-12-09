@@ -1,0 +1,71 @@
+=== Cycle 7 Independent Verifier Report (M-03 Final Verification & Full Task Sign-Off) ===
+Verified Commit: 6fd8e720952ac4d388c7087fe0aa8b89fbcbaacc (includes code checkpoint c425f56d744febf044818540b084407db576a451 and Step 3.2 docs 3445963ae419b20b92566b099c4627e5908859d2)
+Clean Clone Directory: /tmp/axiom-q08-verify-c7 (deleted after verification: CLEANUP_OK)
+Timestamp: 2026-12-09 11:44-11:49 CST
+
+1. Symlinks & Diff Hygiene
+- README.md -> README.mbt.md (valid)
+- src/README.mbt.md -> ../README.mbt.md (valid)
+- git diff 7330a7a8..HEAD -- docs/axiom-roadmap/axiom-roadmap.md: empty (untouched)
+- git diff 7330a7a8..HEAD -- scripts/: empty (untouched)
+- git diff ead1dff..HEAD -- 'src/*.mbti' 'src/**/*.mbti': empty (zero .mbti drift since Cycle 5)
+- git diff ead1dff..HEAD: zero production .mbt changes; code additions limited to src/perceus_stress_test.mbt (442 lines), README.mbt.md (698 lines), src/README.mbt.md symlink
+- Cycle 6 snapshot review-c6 diff on docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs verified: replaces broken `./src/README.mbt.md` CLI call with `--outline ./src` + `--build-only ./src` + strict per-index `parseMoonTestResultBlocks` JSON validation (`file === "README.mbt.md"` & `message === ""` on both native and js), zero relaxation of residual tolerance (0) or coverage.
+
+2. Clean-Clone Gate Verification (`node docs/axiom-facade-and-parity/reference/check_q08_gates.mjs .`)
+- [PASS] G1 (Format & .mbti zero-drift) [1096ms] — moon fmt --check, moon info, and native/js .mbti parity clean
+- [PASS] G2 (Multi-target --deny-warn & core wasm-gc) [1312ms] — native, js, and src/core wasm-gc checks+tests passed with 0 warnings
+- [PASS] G3 (Top-level @axiom facade 8-subpackage coverage) [1ms] — All 8 subpackages imported and 57 required facade symbols exported
+- [PASS] G4 (Full-repo .mbti internal symbol leakage audit) [29ms] — Audited 53 top-level pub symbols across 8 subpackages: 0 leaked, 0 forbidden, 0 unknown
+- [PASS] G5 (Perceus static cycle, FFI boundary & zero-dep hygiene) [24ms] — Scanned 82 production .mbt files: 0 FFI leaks, 0 external deps, 0 Perceus static cycles
+- [PASS] G6 (README.mbt.md symlinks & executable mbt check discovery) [53ms] — Symlinks valid; 5 mbt check tests discovered in moon test --outline
+- [PASS] G7 (PG 55439 zero-orphan isolation & roadmap protection) [44ms] — Zero orphan PG test databases for this worktree; no forbidden 5432/iris-wt-; roadmap untouched
+Summary: pass=7, fail=0, unknown=0, skipped=0
+
+3. Clean-Clone Full Contract Verification (`node docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs . --contract all`)
+- [PASS] [Q08-C1-F1] Top-level @axiom facade 8-subpackage blackbox test (native & js) [8387ms] — native:1/1(6794ms), js:1/1(1593ms)
+- [PASS] [Q08-C1-F2] Full-repo .mbti hygiene & facade coverage gates (G1, G3, G4) [770ms] — G1=PASS | G3=PASS | G4=PASS
+- [PASS] [Q08-C1-F3] Multi-target --deny-warn, src/core wasm-gc, and FFI/Perceus static gate (G2, G5) [771ms] — G2=PASS | G5=PASS
+- [PASS] [Q08-C2-T1] Core declaration guard unit matrix (native, js, wasm-gc ./src/core) [1474ms] — native:3/3(1267ms), js:3/3(175ms), wasm-gc:3/3(32ms)
+- [PASS] [Q08-C2-T2] declaration_taboo_fuzz surrounding-schema taboo + legal twins (native & js) [259ms] — native:1/1(56ms), js:1/1(203ms)
+- [PASS] [Q08-C2-T3] declaration_taboo_fuzz bad-truth sensitivity self-check (native & js) [169ms] — native:1/1(40ms), js:1/1(129ms)
+- [PASS] [Q08-C2-T4] Compile-time unrepresentable taboo registry & type-signature audit (native & js) [163ms] — native:1/1(41ms), js:1/1(122ms)
+- [PASS] [Q08-C3-E1] Full-stack 8-subsystem E2E via @axiom facade on SQLite (native & js snapshot parity) [396ms] — native:1/1[sha256=fd0dc6d53a312893,len=5603](92ms), js:1/1[sha256=fd0dc6d53a312893,len=5603](303ms), native==js(sha256=fd0dc6d53a312893)
+- [PASS] [Q08-C3-E2] Full-stack 8-subsystem E2E via @axiom facade on PostgreSQL + 4-quadrant parity (native & js) [1066ms] — native:1/1[sha256=fd0dc6d53a312893,len=5603](435ms), js:1/1[sha256=fd0dc6d53a312893,len=5603](631ms), 4-quadrant-parity=EQUAL(sha256=fd0dc6d53a312893)
+- [PASS] [Q08-C3-P1] Native Perceus stress test + equal-step RSS curve (200/400/600/800/1000/1200) [13448ms] — RSS bounded across 200/400/600/800/1000/1200 iters (echo verified): first=12419072B, last=12828672B, slope=410B/iter (limit 4096B/iter), windowSlopes=[573,655,0,-82,901], delta=409600B (+0.39 MiB <= 8 MiB)
+- [PASS] [Q08-C3-R1] Executable README.mbt.md mbt check blocks on native & js (G6 + run) [288ms] — native:5/5(61ms), js:5/5(227ms)
+- [PASS] [Q08-C3-CI] Full workspace CI gate bash scripts/ci.sh + PG zero-orphan isolation (G7) [131577ms] — scripts/ci.sh exited 0 (131449ms); G7=Zero orphan PG test databases for this worktree; no forbidden 5432/iris-wt-; roadmap untouched
+Summary: pass=12/12, fail=0, unknown=0, skipped=0
+
+4. Clean-Clone Extended Taboo Fuzz (`node docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs . --contract 2 --taboo-seeds 8`)
+- [PASS] [Q08-C2-T1] native:3/3, js:3/3, wasm-gc:3/3
+- [PASS] [Q08-C2-T2] native:1/1(82ms), js:1/1(262ms) (seeds=8, 384 scenarios)
+- [PASS] [Q08-C2-T3] native:1/1, js:1/1
+- [PASS] [Q08-C2-T4] native:1/1, js:1/1
+Summary: pass=4/4, fail=0, unknown=0, skipped=0
+
+5. Test Discovery Counts & Direct PG Orphan Audit
+- `moon test --target wasm-gc ./src/core`: Total tests: 13, passed: 13, failed: 0
+- `moon test --target native --outline | grep -c 'index='`: 270 (Cycle 5: 264 -> +1 Perceus stress + 5 README mbt check = 270; baseline was 252, zero test deletions)
+- `moon test --target js --outline | grep -c 'index='`: 270
+- Direct `psql -h 127.0.0.1 -p 55439 -U axiom -d axiom_default -t -A -c "SELECT datname FROM pg_database WHERE datname LIKE 'axiom_test_%';" | wc -l`: 0
+
+6. Adversarial Review & Mutation Verification (all executed in `/tmp/axiom-q08-verify-c7` before cleanup)
+- ADV-1 (Pure @axiom facade compilation isolation):
+  - Regex scan: subpkg_refs_perceus=0, subpkg_refs_readme=0
+  - Stripped all 5 subpackage `for "test"` imports from `src/moon.pkg`; compiled and ran `src/perceus_stress_test.mbt` with independent `AXIOM_PERCEUS_ITERS=33` -> `AXIOM_Q08_PERCEUS:iters=33,dispatches=165` (`native 1/1`, `js 1/1`) and all 5 `README.mbt.md` blocks (`native 5/5`, `js 5/5`) strictly through `@axiom`.
+- ADV-2 (README block index=2 assertion mutation -> `[Q08-C3-R1]` sensitivity):
+  - Mutated `README.mbt.md:344` `"approved"` -> `"WRONG_STATUS"` -> `[Q08-C3-R1]` immediately FAIL: `README.mbt.md native test index=2 failed: src/README.mbt.md:344:3-344:85@fluxionlab/axiom FAILED: Some(Text("approved")) != Some(Text("WRONG_STATUS"))` (not masked by other passing indices).
+- ADV-3 (README non-executable ```moonbit fence injection -> `G6` sensitivity):
+  - Appended a ```moonbit fence -> `G6` immediately FAIL: `Found 1 non-executable ```moonbit/```mbt fence(s) in README.mbt.md; use ```mbt check`.
+- ADV-4 (Deliberate 64KiB/iter memory retention injection in `src/perceus_stress_test.mbt` -> `[Q08-C3-P1]` sensitivity):
+  - Pushed 64 KiB/iter into module-level array -> `[Q08-C3-P1]` immediately FAIL: `RSS growth exceeded threshold across 100/200/300/400/500/600 iters: first=20152320B, last=61407232B, delta=41254912B, slope=82510B/iter, windowSlopes=[85524,79626,82248,82248,82903]`.
+- ADV-5 (Restored clean state & clone cleanup):
+  - Restored `G6=PASS`, `G7=PASS`; removed `/tmp/axiom-q08-verify-c7` (`CLEANUP_OK`).
+
+7. Verdict
+- M-03 Step 3.2: ACCEPTED
+- Milestone M-03: 已完成 (3/3)
+- Risk R-06: 已退休 (6/6)
+- Progress: q08-contract-cells-passing(up) = 12 (sequence: 1, 2, 3, 4, 7, 9, 12)
+- Final Task Verdict: 已完成 (all 3 core goals, REQ-01..REQ-10, 7/7 gates, 12/12 contract cells, 3/3 milestones, 6/6 risks satisfied with 0 open defects).

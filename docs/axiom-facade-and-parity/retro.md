@@ -565,3 +565,59 @@
 - **本轮用量**：无；付费外部调用：`0`。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待 Cycle 7 独立验收者返回最终裁定结论。
+
+
+## [Cycle 7 验收者] `M-03 Step 3.2`（`M-03` 闭环与全任务终验）— 干净克隆全量复验与对抗性审查（`已完成`）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`已完成`。在提交 `6fd8e720952ac4d388c7087fe0aa8b89fbcbaacc`（含代码检查点 `c425f56d744febf044818540b084407db576a451` 与 Step 3.2 文档提交 `3445963ae419b20b92566b099c4627e5908859d2`）的全新干净克隆 `/tmp/axiom-q08-verify-c7` 上独立复验了全部 7 项门禁、全部 12 项契约单元（含完整 `bash scripts/ci.sh`）、扩展 `--taboo-seeds 8` 压测、直连 PG `55439` 零孤儿库检查及 4 项对抗性验证，全部 3 条预期命中，无任何阻塞实现缺陷、验证缺口或契约定义缺陷。已记录实测进度 `q08-contract-cells-passing(up): 9 -> 12`，将 `M-03` 标为 `已完成`（`milestones: 2/3 -> 3/3`）、退休风险 `R-06`（`risks: 5/6 -> 6/6`）、推进 `cycle: 6/8 -> 7/8`，并将状态头置为 `status: 已完成`、`next-step: 无（全部里程碑 M-01..M-03 已完成、风险 R-01..R-06 已退休，全任务终验通过）`。
+- **上一轮预期核对**（对照 Cycle 5 验收者及 Cycle 6 独立评审写入验收记录的 Step 3.2 预期）：
+  - 预期 1（`check_q08_gates.mjs .` 达 `7/7 PASS`、`check_q08_contracts.mjs . --contract all` 达 `12/12 PASS`、`q08-contract-cells-passing(up)` `9 -> 12`、`--contract 2 --taboo-seeds 8` 保持 `4/4 PASS`）：**命中**（证据：`evidence/cycle-7/verifier_c7_report.txt`：`G1..G7` `7/7 PASS`；Contract 1..3 `12/12 PASS`；`--contract 2 --taboo-seeds 8` `4/4 PASS`）。
+  - 预期 2（`[Q08-C3-P1]` 在 `200/400/600/800/1000/1200` 6 点等步长曲线回显匹配且 RSS 斜率 `<= 4096 B/iter`、总增量 `<= 8 MiB`、无连续单调泄漏；`README.mbt.md` 双符号链接 + `>= 5` 纯 `@axiom` 门面 `mbt check` 块零未执行围栏且经已修复 `runReadmeCell` 在 `native`/`js` 逐索引全部通过）：**命中**（证据：`verifier_c7_report.txt`：`[Q08-C3-P1]` `first=12419072B, last=12828672B, delta=+0.39 MiB, slope=410 B/iter, windowSlopes=[573,655,0,-82,901]`；`[Q08-C3-R1]` `native:5/5(61ms), js:5/5(227ms)`；复核 `review-c6` 快照 diff 确认 `runReadmeCell` 零放宽；4 项对抗验证——剥离 `src/moon.pkg` 子包 `for "test"` 导入纯门面编译与 `AXIOM_PERCEUS_ITERS=33` 回显 `33/165`、篡改 `README.mbt.md` `index=2` 断言立即 `FAIL`、追加 ```` ```moonbit ```` 围栏 `G6` 立即 `FAIL`、注入 64 KiB/iter 内存滞留 `[Q08-C3-P1]` 立即 `FAIL` 斜率 `82,510 B/iter`——全部成立）。
+  - 预期 3（完整 `bash scripts/ci.sh` 在全新干净克隆一次性退出码 `0`、零警告、零 `.mbti` 漂移、测试后 PG `127.0.0.1:55439` 零孤儿库，`M-03` 标为 `已完成`、`R-06` 标为 `已退休`、全任务进入 `已完成`）：**命中**（证据：`verifier_c7_report.txt`：`[Q08-C3-CI]` `scripts/ci.sh exited 0 (131449ms)`，`wasm-gc 13/13`、`native 270/270`、`js 270/270`；直连 `psql` 查 `axiom_test_%` 为 `0` 行；`docs/axiom-roadmap/axiom-roadmap.md`、`scripts/` 与 9 份 `.mbti` 零非预期变更）。
+  - 预计投入核对：工作者 Step 3.2 合计约 `16 分钟`（含等待 Cycle 6 复评约 6 分钟，实际编码与验证约 10 分钟，符合预计）；独立验收者 Cycle 7 预计 `10–14 分钟`，实耗约 `6 分钟`（命中）。
+- **本轮预期与预计投入**：无（任务已进入 `已完成` 终态，交由主 agent 补充终止总结、归档推送并执行队列接力）。
+- **偏离说明**：无（干净克隆 `/tmp/axiom-q08-verify-c7` 验完已删除并确认 `CLEANUP_OK`）。
+- **证据位置**：
+  - `docs/axiom-facade-and-parity/evidence/cycle-7/verifier_c7_report.txt`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity.md`（状态头 `status: 已完成`, `cycle: 7/8`, `milestones: 3/3`, `risks: 6/6`, `progress: 1, 2, 3, 4, 7, 9, 12`）
+- **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
+- **活动墙钟**：约 6 分钟（11:43–11:49 CST）。
+- **下一步**：交主 agent 补充终止总结、提交并推送归档至 `origin main`、向用户报告并执行队列接力条款。
+
+---
+
+## 任务终止总结（主 agent）
+
+- **终止状态与原因**：`已完成` — 全部 3 条核心目标、全部 10 项编号要求（`REQ-01..REQ-10`，残余容忍均为 `0`）、全部 7 项门禁（`G1..G7`）、全部 12/12 契约单元（含四象限 5603 字节规范化快照逐字节一致 `sha256=fd0dc6d53a312893`、6 点等步长 Perceus 原生 RSS 曲线 `410 B/iter`、5/5 纯 `@axiom` `README.mbt.md` 双后端真实执行、`--taboo-seeds 8` 384 场景压测与全量 `bash scripts/ci.sh` `wasm-gc 13/13` / `native 270/270` / `js 270/270`）、全部 6 项风险（`R-01..R-06` `已退休`）与全部 3 个里程碑（`M-01..M-03` `已完成`）均经 Cycle 7 独立验收者在全新干净克隆上终验通过，满足设计 §2 完成定义。
+- **立项轮数、圈数与各里程碑最终状态**：
+  - 立项轮数：`design-round: 1/3`（`d0` 评审检出 `B-01..B-03` 判 `需要修订` → `d1` 修订并完成正负向资格化实验后判 `通过`）；
+  - 执行圈数：`cycle: 7/8`（初估 `C = 10`，Cycle 6 运行期复评依前 5 圈零返工实测修正为 `C = 8`，实耗 `7` 圈：6 圈实现/验收 + 1 圈 Cycle 6 运行期复评）；
+  - 里程碑最终状态：`M-01` `已完成`（Cycle 2，退休 `R-04`）、`M-02` `已完成`（Cycle 4，退休 `R-05`）、`M-03` `已完成`（Cycle 7，退休 `R-06`），合计 `milestones: 3/3`；风险 `R-01..R-06` 合计 `risks: 6/6` 全部 `已退休`。
+- **预期核对的命中情况**：
+  - 实现与验收阶段（Cycle 1、2、3、4、5、7 共 6 圈 × 3 条 = **18 条可二元判定预期**）：**18/18 全部命中**（零退回、零因缺陷续用工作者）；
+  - 立项阶段：`d0` 预期 1 命中、预期 2 未适用（触发 `d1` 修订）；`d1` 预期 2/2 全部命中。
+- **评审账本统计**（`docs/axiom-facade-and-parity/axiom-facade-and-parity-review.md`）：
+  - 阻塞问题（`blocking`）：**`4`**（`B-01`、`B-02`、`B-03` 于 `d1` `closed`；`B-04` 于 Cycle 6 运行期复评修复并 6/6 资格化后 `closed`）；
+  - 注意事项（`note`）：**`3`**（`N-01`、`N-02`、`N-03`）；
+  - 驳回（`rebutted`）：**`0`**；转换为风险：**`0`**；范围外条目（`out-of-scope`）：**`0`**。
+- **再入次数与原因**：`reentries: 0`（Cycle 6 运行期复评定位为纯契约脚本 CLI 符号链接缺陷 `B-04`，由独立评审留档 `snapshot review-c6` 并直接修复资格化，未推翻任何设计决定）。
+- **实现缺陷、验证缺口、逃逸分布与结构性修改**：
+  - 实现期阻塞实现缺陷：**`0`** 项；
+  - 实现期验证缺口：**`1`** 项（`B-04`：`docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs:runReadmeCell` L434 调用 `moon test --target <target> ./src/README.mbt.md` 触发 MoonBit 1.0 符号链接路径规范化错误，逃逸类别 A — d0 `E-02` 用的是 `--outline` + 直接产物运行、d0/d1 基线因 `G6=FAIL` 早退未覆盖 L434；已由 Cycle 6 独立评审替换为 `--outline ./src` + `--build-only ./src` + 严格逐索引 JSON 结果校验并完成 6/6 正负向资格化）；
+  - 逃逸类别分布：`A 类（验证体系缺陷）: 1`（`B-04`）、`B 类: 0`、`C 类: 0`；「机制·模块」分布：`配置接线·reference/check_q08_contracts.mjs`（1 项，已结构性闭合为精确索引 JSON 解析器，同步堵住直跑测试产物退出码 0 掩盖断言失败的漏洞）；产品代码零缺陷、零结构性返工。
+- **进度量完整序列**：`q08-contract-cells-passing(up): 1, 2, 3, 4, 7, 9, 12`（全程单调递增至 12/12 终点，未换量）。
+- **主干既有缺陷及登记**：**`0`** 项（基线 `7330a7a8` 全量 `bash scripts/ci.sh` `252/252` 全绿，终态 `270/270` 全绿；注：`M-02 Step 2.1` 新增 `D-03` 守卫在风险 `R-05` 回归中捕获 1 处既有测试夹具 `src/migration/kill_resume_contract_wbtest.mbt:302-308` 同列 `["slug"]` 混用 `EntityIdentity` 与无条件 `UniqueConstraint` 的语义违规，已增补独立列 `code` 修正并完整保留三类约束断言）。
+- **对编号要求的全部取舍、理由与证据位置**：**`0`** 项取舍或降级（`REQ-01..REQ-10` 与全部 3 条核心目标按原完整口径以 `0` 残余容忍交付；证据见 `evidence/cycle-1/`..`evidence/cycle-7/` 与 `verifier_c7_report.txt`）。
+- **各角色用量合计与实测单位成本**（执行环境未报告 token/费用明细，故用量均为「无」；三项硬预算——付费外部调用、`127.0.0.1:5432` 访问、只读外部目录/roadmap 修改——已用量均为 **`0`**）：
+  - **主 agent**：立项 `d0` `12 min` + 再设计 `d1` `6 min` + 14 次派发/问答/终态归档约 `8 min` ≈ **`26 分钟`**；
+  - **独立评审**：3 轮合计 **`15 分钟`**（`d0` `7` + `d1` `3` + `c6` `5`），实测单位成本 **`5.0 分钟/轮`**；运行期复评次数与圈数之比 **`1/7 ≈ 0.143`**；
+  - **工作者**：6 个功能步合计活跃 **`72.5 分钟`**（`C1` `11` + `C2` `13.5` + `C3` `13` + `C4` `13` + `C5` `12` + `C6/7` 活跃 `10` / 含等待复评 `16`），实测单位成本 **`12.1 分钟/功能步`**（含等待 `13.1 分钟/步`），修复步 `0` 次；
+  - **独立验收者**：6 圈合计 **`30 分钟`**（`C1` `4` + `C2` `5` + `C3` `5` + `C4` `5` + `C5` `5` + `C7` `6`），实测单位成本 **`5.0 分钟/圈`**；
+  - **全任务角色活跃墙钟合计**：约 **`143.5 分钟`**。
+- **人工介入次数**：**`0`**（全程无人值守一次性收敛至终态 `已完成`）。
+- **对协议的改进建议（3 项，附证据）**：
+  1. **立项期对判定器脚本中受前置门禁早退保护的代码分支亦须做隔离正向调用**：`B-04` 暴露 `check_q08_contracts.mjs:runReadmeCell` L434 因 d0/d1 基线 `G6=FAIL` 提前返回而未被真实执行，直到 `M-03 Step 3.2` `G6` 首度转绿才触发 MoonBit 1.0 符号链接 CLI 规范化报错（证据：`evidence/cycle-6/review_c6_readme_cell_qual.txt`）；建议后续判定器资格化对含早退守卫的子函数均在隔离克隆补做一次正向路径直跑。
+  2. **双工问答在触及冻结判定器时走独立评审通道高效可控**：`M-03 Step 3.2` 工作者遇到冻结脚本缺陷后立即暂停提问、后台先跑 `bash scripts/ci.sh`，主 agent 经 5 分钟独立复评完成 `snapshot review-c6` + 修复 + 6 项资格化并原上下文续跑工作者，零返工零越权（证据：`retro.md` `[Cycle 6 独立评审]` 与 `[Cycle 7 验收者]`）。
+  3. **跨目标（`native` vs `js`）与原生内存曲线契约的结构化回显标记应作为多目标项目标准模板**：`d0` 独立评审 `B-01`/`B-02` 促成的 `AXIOM_Q08_SNAPSHOT:` 与 `AXIOM_Q08_PERCEUS:` 回显协议在 Cycle 5/7 的多轮对抗变异（JS-only 驱动分歧、64 KiB/iter 内存滞留、忽略环境变量）中均做到 100% 精准拦截（证据：`evidence/d1/b01_four_quadrant_snapshot_qual.txt`、`b02_perceus_qual.txt`、`evidence/cycle-5/verifier_c5_report.txt`、`evidence/cycle-7/verifier_c7_report.txt`）。
