@@ -190,18 +190,85 @@ pub fn Schema::relation_names(self : Schema) -> Array[String] {
 }
 
 ///|
+fn expand_derived_field_owners(
+  schema : Schema,
+  record_name : String,
+) -> Array[String] {
+  let out : Array[String] = []
+  let visited : Map[String, Bool] = Map([])
+  let queue : Array[String] = [record_name]
+  visited[record_name] = true
+  let mut head = 0
+  while head < queue.length() {
+    let cur = queue[head]
+    head = head + 1
+    out.push(cur)
+    match schema.find_entity(cur) {
+      Some(ent) => {
+        match ent.merged {
+          Some(ms) =>
+            for inp in ms.input_entities {
+              if !visited.contains(inp) {
+                visited[inp] = true
+                queue.push(inp)
+              }
+            }
+          None => ()
+        }
+        match ent.filtered {
+          Some(fs) =>
+            if !visited.contains(fs.base_entity) {
+              visited[fs.base_entity] = true
+              queue.push(fs.base_entity)
+            }
+          None => ()
+        }
+      }
+      None => ()
+    }
+    match schema.find_relation(cur) {
+      Some(rel) => {
+        match rel.merged {
+          Some(ms) =>
+            for inp in ms.input_relations {
+              if !visited.contains(inp) {
+                visited[inp] = true
+                queue.push(inp)
+              }
+            }
+          None => ()
+        }
+        match rel.filtered {
+          Some(fs) =>
+            if !visited.contains(fs.base_relation) {
+              visited[fs.base_relation] = true
+              queue.push(fs.base_relation)
+            }
+          None => ()
+        }
+      }
+      None => ()
+    }
+  }
+  out
+}
+
+///|
 /// Returns all `(record_name, property_name)` pairs owned by reactive computations
 /// (inline or external `ComputationBinding`, including multi-column `Properties`,
-/// `Lookup`, `RecordStateMachine`), row-local computed expressions, or `ExternalProcess` ports.
-/// Used by `runtime` to enforce derived-field write guards.
+/// `Lookup`, `RecordStateMachine`), row-local computed expressions, or `ExternalProcess` ports,
+/// including transitive propagation from `MergedEntity`/`MergedRelation` views onto their
+/// concrete members. Single authoritative source for `storage` and `runtime`.
 pub fn Schema::derived_fields(self : Schema) -> Array[(String, String)] {
   let out : Array[(String, String)] = []
   let seen : Map[String, Bool] = Map([])
   let add = fn(rec : String, prop : String) -> Unit {
-    let key = rec + "." + prop
-    if !seen.contains(key) {
-      seen[key] = true
-      out.push((rec, prop))
+    for owner in expand_derived_field_owners(self, rec) {
+      let key = owner + "." + prop
+      if !seen.contains(key) {
+        seen[key] = true
+        out.push((owner, prop))
+      }
     }
   }
   for e in self.entities {
@@ -313,6 +380,36 @@ pub fn Schema::derived_relations(self : Schema) -> Array[String] {
     }
   }
   out
+}
+
+///|
+/// Authoritative compiled check for whether `entity_name` is a derived entity
+/// (via inline `computation`/`filtered`/`merged` OR external `ComputationBinding`).
+pub fn Schema::is_derived_entity(self : Schema, entity_name : String) -> Bool {
+  self.derived_entities().contains(entity_name)
+}
+
+///|
+/// Authoritative compiled check for whether `relation_name` is a derived relation
+/// (via inline `computation`/`filtered`/`merged` OR external `ComputationBinding`).
+pub fn Schema::is_derived_relation(
+  self : Schema,
+  relation_name : String,
+) -> Bool {
+  self.derived_relations().contains(relation_name)
+}
+
+///|
+/// Authoritative compiled check for whether `(record_name, property_name)` is a derived
+/// field (via inline `computation`/`computed_expr`, external `ComputationBinding`
+/// `Property`/`Properties`/`Lookup`/`RecordStateMachine`, `ExternalProcess`, or
+/// transitive `MergedEntity`/`MergedRelation` propagation).
+pub fn Schema::is_derived_field(
+  self : Schema,
+  record_name : String,
+  property_name : String,
+) -> Bool {
+  self.derived_fields().contains((record_name, property_name))
 }
 
 ///|

@@ -1608,3 +1608,692 @@ async test "M-03.2: Properties + Get inside BusinessTransactionScope with SAVEPO
 
   @driver.DatabaseDriver::close(driver)
 }
+
+///|
+async test "M-03.2 D-C7-01 Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members" {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+  let profile = @core.Entity::new("Profile", properties=[
+    @core.Property::string("bio"),
+  ])
+  let order = @core.Entity::new("Order", properties=[
+    @core.Property::string("title"),
+  ])
+  let team = @core.Entity::new("Team", properties=[
+    @core.Property::string("label"),
+  ])
+  let team_member = @core.Entity::new("Member", properties=[
+    @core.Property::string("handle"),
+  ])
+  let std_order = @core.Entity::new("StdOrder", properties=[
+    @core.Property::string("title"),
+  ])
+  let vip_order = @core.Entity::new("VipOrder", properties=[
+    @core.Property::string("title"),
+  ])
+  let all_orders = @core.Entity::merged("AllOrders", input_entities=[
+    "StdOrder", "VipOrder",
+  ])
+
+  let rel_many_to_one = @core.Relation::new(
+    name=Some("OrderOwner"),
+    source="Order",
+    source_property="owner",
+    target="User",
+    target_property="orders",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let rel_one_to_many = @core.Relation::new(
+    name=Some("TeamMembers"),
+    source="Team",
+    source_property="members",
+    target="Member",
+    target_property="team",
+    cardinality=@core.Cardinality::OneToMany,
+  )
+  let rel_one_to_one = @core.Relation::new(
+    name=Some("UserProfile"),
+    source="User",
+    source_property="profile",
+    target="Profile",
+    target_property="user",
+    cardinality=@core.Cardinality::OneToOne,
+  )
+  let rel_merged_many_to_one = @core.Relation::new(
+    name=Some("AllOrdersOwner"),
+    source="AllOrders",
+    source_property="assigned_user",
+    target="User",
+    target_property="all_orders",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+
+  let vocab = @core.SchemaModule::new(
+    "d_c7_01_inv_a_vocab",
+    entities=[
+      user, profile, order, team, team_member, std_order, vip_order, all_orders,
+    ],
+    relations=[
+      rel_many_to_one, rel_one_to_many, rel_one_to_one, rel_merged_many_to_one,
+    ],
+  )
+  let rules = @core.SchemaModule::new("d_c7_01_inv_a_rules", computation_bindings=[
+    @core.ComputationBinding::new(
+      target=@core.BindingTarget::Relation("OrderOwner"),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="derive_order_owner"),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      target=@core.BindingTarget::Relation("TeamMembers"),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="derive_team_members"),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      target=@core.BindingTarget::Relation("UserProfile"),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="derive_user_profile"),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      target=@core.BindingTarget::Relation("AllOrdersOwner"),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="derive_all_orders_owner"),
+      ),
+    ),
+  ])
+  let schema = @core.Schema::compile([vocab, rules])
+  let driver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.setup()
+
+  // Compiled schema & DerivedFieldGuard single authority assertions
+  assert_true(schema.is_derived_relation("OrderOwner"))
+  assert_true(schema.is_derived_relation("TeamMembers"))
+  assert_true(schema.is_derived_relation("UserProfile"))
+  assert_true(schema.is_derived_relation("AllOrdersOwner"))
+  assert_true(ctrl.derived_guard.is_derived_field("Order", "owner"))
+  assert_true(ctrl.derived_guard.is_derived_field("Member", "team"))
+  assert_true(ctrl.derived_guard.is_derived_field("User", "profile"))
+  assert_true(ctrl.derived_guard.is_derived_field("AllOrders", "assigned_user"))
+  assert_true(ctrl.derived_guard.is_derived_field("StdOrder", "assigned_user"))
+  assert_true(ctrl.derived_guard.is_derived_field("VipOrder", "assigned_user"))
+
+  let u = ctrl.create_fact(
+    "User",
+    Map([("name", @driver.SqlValue::Text("Ada"))]),
+  )
+  let uid = u.id().unwrap()
+  let p = ctrl.create_fact(
+    "Profile",
+    Map([("bio", @driver.SqlValue::Text("bio"))]),
+  )
+  let pid = p.id().unwrap()
+  let t = ctrl.create_fact(
+    "Team",
+    Map([("label", @driver.SqlValue::Text("core"))]),
+  )
+  let tid = t.id().unwrap()
+
+  // 1. ManyToOne inline FK (`Order.owner`) rejected on create_fact and update_fact
+  let mut blocked_m2o = false
+  try {
+    let _ = ctrl.create_fact(
+      "Order",
+      Map([
+        ("title", @driver.SqlValue::Text("o1")),
+        ("owner", @driver.SqlValue::Text(uid)),
+      ]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
+      assert_eq(entity, "Order")
+      assert_eq(field, "owner")
+      blocked_m2o = true
+    }
+    _ => fail("expected DerivedFieldWriteForbidden for ManyToOne inline FK")
+  }
+  assert_true(blocked_m2o)
+
+  let ok_order = ctrl.create_fact(
+    "Order",
+    Map([("title", @driver.SqlValue::Text("ok"))]),
+  )
+  let mut blocked_m2o_upd = false
+  try {
+    let _ = ctrl.update_fact(
+      "Order",
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(ok_order.id().unwrap()),
+      ),
+      Map([("owner", @driver.SqlValue::Text(uid))]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
+      assert_eq(entity, "Order")
+      assert_eq(field, "owner")
+      blocked_m2o_upd = true
+    }
+    _ =>
+      fail("expected DerivedFieldWriteForbidden on update_fact for ManyToOne")
+  }
+  assert_true(blocked_m2o_upd)
+
+  // 2. OneToMany inline FK (`Member.team`) rejected on create_fact
+  let mut blocked_o2m = false
+  try {
+    let _ = ctrl.create_fact(
+      "Member",
+      Map([
+        ("handle", @driver.SqlValue::Text("m1")),
+        ("team", @driver.SqlValue::Text(tid)),
+      ]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
+      assert_eq(entity, "Member")
+      assert_eq(field, "team")
+      blocked_o2m = true
+    }
+    _ => fail("expected DerivedFieldWriteForbidden for OneToMany inline FK")
+  }
+  assert_true(blocked_o2m)
+
+  // 3. OneToOne inline FK (`User.profile`) rejected on create_fact
+  let mut blocked_o2o = false
+  try {
+    let _ = ctrl.create_fact(
+      "User",
+      Map([
+        ("name", @driver.SqlValue::Text("Bob")),
+        ("profile", @driver.SqlValue::Text(pid)),
+      ]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
+      assert_eq(entity, "User")
+      assert_eq(field, "profile")
+      blocked_o2o = true
+    }
+    _ => fail("expected DerivedFieldWriteForbidden for OneToOne inline FK")
+  }
+  assert_true(blocked_o2o)
+
+  // 4. MergedEntity concrete members (`StdOrder.assigned_user`, `VipOrder.assigned_user`) rejected
+  for member_ent in ["StdOrder", "VipOrder"] {
+    let mut blocked_merged = false
+    try {
+      let _ = ctrl.create_fact(
+        member_ent,
+        Map([
+          ("title", @driver.SqlValue::Text("m")),
+          ("assigned_user", @driver.SqlValue::Text(uid)),
+        ]),
+      )
+    } catch {
+      @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
+        assert_eq(entity, member_ent)
+        assert_eq(field, "assigned_user")
+        blocked_merged = true
+      }
+      _ =>
+        fail(
+          "expected DerivedFieldWriteForbidden for MergedEntity member inline FK",
+        )
+    }
+    assert_true(blocked_merged)
+    // Ordinary fact column on member still succeeds
+    let ok = ctrl.create_fact(
+      member_ent,
+      Map([("title", @driver.SqlValue::Text("allowed"))]),
+    )
+    assert_eq(ok.get("title"), Some(@driver.SqlValue::Text("allowed")))
+  }
+
+  @driver.DatabaseDriver::close(driver)
+}
+
+///|
+async test "M-03.2 D-C7-01 Invariant B: external ComputationBinding(Entity) exempts derived entity from EntityRetention" {
+  let ttl = @core.RetentionTtl::new(
+    timestamp_property="created_at",
+    max_age_ms=1000L,
+  )
+  let derived_log = @core.Entity::new(
+    "DerivedLog",
+    properties=[
+      @core.Property::string("msg"),
+      @core.Property::int("created_at"),
+    ],
+    retention=Some(@core.EntityRetention::Ttl(partition_by=[], ttl~)),
+  )
+  let fact_log = @core.Entity::new(
+    "FactLog",
+    properties=[
+      @core.Property::string("msg"),
+      @core.Property::int("created_at"),
+    ],
+    retention=Some(@core.EntityRetention::Ttl(partition_by=[], ttl~)),
+  )
+  let vocab = @core.SchemaModule::new("d_c7_01_inv_b_vocab", entities=[
+    derived_log, fact_log,
+  ])
+  let rules = @core.SchemaModule::new("d_c7_01_inv_b_rules", computation_bindings=[
+    @core.ComputationBinding::new(
+      target=@core.BindingTarget::Entity("DerivedLog"),
+      spec=@core.ComputationSpec::KeyedProjection(
+        @core.KeyedProjectionSpec::single_source(
+          record_name="FactLog",
+          key_properties=["msg"],
+          callback_name="proj_derived_log",
+        ),
+      ),
+    ),
+  ])
+  let schema = @core.Schema::compile([vocab, rules])
+  assert_true(schema.is_derived_entity("DerivedLog"))
+  assert_false(schema.is_derived_entity("FactLog"))
+
+  let driver = @driver.SqliteDriver::open_memory()
+  let clock = @runtime.ManualClock::new(initial_ms=1000L)
+  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  ctrl.setup()
+
+  // Seed one expired row in FactLog via normal fact write, and one expired row in DerivedLog
+  // via storage (simulating computation output).
+  let _ = ctrl.create_fact(
+    "FactLog",
+    Map([
+      ("msg", @driver.SqlValue::Text("old-fact")),
+      ("created_at", @driver.SqlValue::Int(1000L)),
+    ]),
+  )
+  let _ = @driver.with_transaction(
+    driver,
+    isolation=@driver.IsolationLevel::ReadCommitted,
+    async fn(tx) {
+      let evs : Array[@storage.RecordMutationEvent] = []
+      let _ = ctrl.storage.create_in_tx(
+        tx,
+        "DerivedLog",
+        Map([
+          ("msg", @driver.SqlValue::Text("old-derived")),
+          ("created_at", @driver.SqlValue::Int(1000L)),
+        ]),
+        evs,
+      )
+      ()
+    },
+  )
+
+  clock.advance(10000L)
+  // Maintain retention specifically on DerivedLog -> MUST skip (removed == 0)
+  let derived_rep = ctrl.maintain_entity_retention(
+    entity_names=Some(["DerivedLog"]),
+  )
+  assert_eq(derived_rep.removed, 0)
+  assert_eq(ctrl.find_records("DerivedLog").length(), 1)
+
+  // Maintain retention across all entities -> FactLog cleaned (1), DerivedLog untouched (still 1)
+  let all_rep = ctrl.maintain_entity_retention()
+  assert_eq(all_rep.removed, 1)
+  assert_eq(ctrl.find_records("FactLog").length(), 0)
+  assert_eq(ctrl.find_records("DerivedLog").length(), 1)
+
+  @driver.DatabaseDriver::close(driver)
+}
+
+///|
+async fn run_d_c7_01_invariant_c_on_driver(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let order = @core.Entity::new("Order", properties=[
+    @core.Property::string("title", nullable=false),
+    @core.Property::string("badge", nullable=false),
+    @core.Property::string("status", nullable=false),
+    @core.Property::string("reason", nullable=false),
+  ])
+  let tag = @core.Entity::new("Tag", properties=[
+    @core.Property::string("label", nullable=false),
+  ])
+  let order_tag = @core.Relation::new(
+    name=Some("OrderTag"),
+    source="Order",
+    source_property="tags",
+    target="Tag",
+    target_property="orders",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::string("computed_weight", nullable=false)],
+  )
+  let bug_item = @core.Entity::new("BugItem", properties=[
+    @core.Property::string("title", nullable=false),
+    @core.Property::string("triage_state", nullable=false),
+    @core.Property::string("triage_owner", nullable=false),
+  ])
+  let task_item = @core.Entity::new("TaskItem", properties=[
+    @core.Property::string("title", nullable=false),
+    @core.Property::string("triage_state", nullable=false),
+    @core.Property::string("triage_owner", nullable=false),
+  ])
+  let work_item = @core.Entity::merged(
+    "WorkItem",
+    input_entities=["BugItem", "TaskItem"],
+    common_properties=[
+      @core.Property::string("triage_state", nullable=false),
+      @core.Property::string("triage_owner", nullable=false),
+    ],
+  )
+  let vocab = @core.SchemaModule::new(
+    "d_c7_01_inv_c_vocab",
+    entities=[order, tag, bug_item, task_item, work_item],
+    relations=[order_tag],
+  )
+  let rules = @core.SchemaModule::new("d_c7_01_inv_c_rules", computation_bindings=[
+    @core.ComputationBinding::new(
+      id=Some("Order.badge"),
+      target=@core.BindingTarget::Property(record="Order", property="badge"),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="calc_badge"),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      id=Some("Order.status_reason"),
+      target=@core.BindingTarget::Properties(record="Order", properties=[
+        "status", "reason",
+      ]),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="calc_status_reason"),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      id=Some("OrderTag.computed_weight"),
+      target=@core.BindingTarget::Property(
+        record="OrderTag",
+        property="computed_weight",
+      ),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="calc_weight"),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      id=Some("WorkItem.triage"),
+      target=@core.BindingTarget::Properties(record="WorkItem", properties=[
+        "triage_state", "triage_owner",
+      ]),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="calc_triage"),
+      ),
+    ),
+  ])
+  let schema = @core.Schema::compile([vocab, rules])
+  // Verify compiled Schema authoritative field checks propagate through MergedEntity
+  assert_true(schema.is_derived_field("Order", "badge"))
+  assert_true(schema.is_derived_field("Order", "status"))
+  assert_true(schema.is_derived_field("Order", "reason"))
+  assert_true(schema.is_derived_field("OrderTag", "computed_weight"))
+  assert_true(schema.is_derived_field("WorkItem", "triage_state"))
+  assert_true(schema.is_derived_field("BugItem", "triage_state"))
+  assert_true(schema.is_derived_field("TaskItem", "triage_owner"))
+  assert_false(schema.is_derived_field("Order", "title"))
+  assert_false(schema.is_derived_field("BugItem", "title"))
+
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let badge_h : MockPropertiesHandle = {
+    hid: "Order.badge",
+    target_scope: @runtime.ComputationTarget::Property(
+      entity="Order",
+      property="badge",
+    ),
+    comp_kind: @runtime.ComputationKind::DataBased,
+    data_deps: ["Order"],
+    event_deps: [],
+    inter_names: [],
+    watched_by_record: Map([("Order", ["title"])]),
+    on_full: async fn(
+      ctx,
+      hid,
+    ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+      match hid {
+        Some(id) =>
+          match
+            ctx.find_one(
+              "Order",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
+            ) {
+            Some(r) => {
+              let t = r
+                .get("title")
+                .bind(@driver.SqlValue::as_text)
+                .unwrap_or("")
+              @runtime.ComputationOutput::Value(
+                @driver.SqlValue::Text("B:" + t),
+              )
+            }
+            None => @runtime.ComputationOutput::Skip
+          }
+        None => @runtime.ComputationOutput::Skip
+      }
+    },
+    on_inc: fn(_ctx, _ev, _hid, _lv) { @runtime.ComputationOutput::Skip },
+    on_ev: fn(_ctx, _ev, _hid, _cv) { @runtime.ComputationOutput::Skip },
+    target_resolver: fn(_ctx, ev) {
+      if ev.record_name == "Order" {
+        [ev.record_id]
+      } else {
+        []
+      }
+    },
+    invokes: 0,
+  }
+  let status_h : MockPropertiesHandle = {
+    hid: "Order.status_reason",
+    target_scope: @runtime.ComputationTarget::Properties(record="Order", properties=[
+      "status", "reason",
+    ]),
+    comp_kind: @runtime.ComputationKind::DataBased,
+    data_deps: ["Order"],
+    event_deps: [],
+    inter_names: [],
+    watched_by_record: Map([("Order", ["title"])]),
+    on_full: fn(_ctx, _hid) {
+      @runtime.ComputationOutput::RecordPatch(
+        Map([
+          ("status", @driver.SqlValue::Text("pending")),
+          ("reason", @driver.SqlValue::Text("auto")),
+        ]),
+      )
+    },
+    on_inc: fn(_ctx, _ev, _hid, _lv) { @runtime.ComputationOutput::Skip },
+    on_ev: fn(_ctx, _ev, _hid, _cv) { @runtime.ComputationOutput::Skip },
+    target_resolver: fn(_ctx, ev) {
+      if ev.record_name == "Order" {
+        [ev.record_id]
+      } else {
+        []
+      }
+    },
+    invokes: 0,
+  }
+  let weight_h : MockPropertiesHandle = {
+    hid: "OrderTag.computed_weight",
+    target_scope: @runtime.ComputationTarget::Property(
+      entity="OrderTag",
+      property="computed_weight",
+    ),
+    comp_kind: @runtime.ComputationKind::DataBased,
+    data_deps: ["OrderTag"],
+    event_deps: [],
+    inter_names: [],
+    watched_by_record: Map([]),
+    on_full: fn(_ctx, _hid) {
+      @runtime.ComputationOutput::Value(@driver.SqlValue::Text("W:1"))
+    },
+    on_inc: fn(_ctx, _ev, _hid, _lv) { @runtime.ComputationOutput::Skip },
+    on_ev: fn(_ctx, _ev, _hid, _cv) { @runtime.ComputationOutput::Skip },
+    target_resolver: fn(_ctx, ev) {
+      if ev.record_name == "OrderTag" {
+        [ev.record_id]
+      } else {
+        []
+      }
+    },
+    invokes: 0,
+  }
+  let triage_h : MockPropertiesHandle = {
+    hid: "WorkItem.triage",
+    target_scope: @runtime.ComputationTarget::Properties(record="WorkItem", properties=[
+      "triage_state", "triage_owner",
+    ]),
+    comp_kind: @runtime.ComputationKind::DataBased,
+    data_deps: ["WorkItem"],
+    event_deps: [],
+    inter_names: [],
+    watched_by_record: Map([]),
+    on_full: fn(_ctx, _hid) {
+      @runtime.ComputationOutput::RecordPatch(
+        Map([
+          ("triage_state", @driver.SqlValue::Text("queued")),
+          ("triage_owner", @driver.SqlValue::Text("bot")),
+        ]),
+      )
+    },
+    on_inc: fn(_ctx, _ev, _hid, _lv) { @runtime.ComputationOutput::Skip },
+    on_ev: fn(_ctx, _ev, _hid, _cv) { @runtime.ComputationOutput::Skip },
+    target_resolver: fn(_ctx, ev) {
+      if ev.record_name == "WorkItem" ||
+        ev.record_name == "BugItem" ||
+        ev.record_name == "TaskItem" {
+        [ev.record_id]
+      } else {
+        []
+      }
+    },
+    invokes: 0,
+  }
+
+  ctrl.register_computation(badge_h)
+  ctrl.register_computation(status_h)
+  ctrl.register_computation(weight_h)
+  ctrl.register_computation(triage_h)
+  ctrl.setup()
+
+  // 1. Order with nullable=false externally bound Property & Properties inserts cleanly!
+  let ord = ctrl.create_fact(
+    "Order",
+    Map([("title", @driver.SqlValue::Text("hello"))]),
+  )
+  let oid = ord.id().unwrap()
+  let stored_ord = ctrl
+    .find_one("Order", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)))
+    .unwrap()
+  assert_eq(stored_ord.get("badge"), Some(@driver.SqlValue::Text("B:hello")))
+  assert_eq(stored_ord.get("status"), Some(@driver.SqlValue::Text("pending")))
+  assert_eq(stored_ord.get("reason"), Some(@driver.SqlValue::Text("auto")))
+
+  // DerivedFieldGuard still blocks direct writes to Order.badge / status / reason
+  for col in ["badge", "status", "reason"] {
+    let mut blocked = false
+    try {
+      let _ = ctrl.create_fact(
+        "Order",
+        Map([
+          ("title", @driver.SqlValue::Text("x")),
+          (col, @driver.SqlValue::Text("forged")),
+        ]),
+      )
+    } catch {
+      @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
+        assert_eq(entity, "Order")
+        assert_eq(field, col)
+        blocked = true
+      }
+      _ =>
+        fail("expected DerivedFieldWriteForbidden on nullable=false bound col")
+    }
+    assert_true(blocked)
+  }
+
+  // 2. Relation with nullable=false externally bound property inserts cleanly & initializes!
+  let tg = ctrl.create_fact(
+    "Tag",
+    Map([("label", @driver.SqlValue::Text("vip"))]),
+  )
+  let tid = tg.id().unwrap()
+  let _ = ctrl.create_relation("OrderTag", oid, tid)
+  let rels = ctrl.find_relations(
+    "OrderTag",
+    source_id=Some(oid),
+    target_id=Some(tid),
+  )
+  assert_eq(rels.length(), 1)
+  assert_eq(rels[0].get("computed_weight"), Some(@driver.SqlValue::Text("W:1")))
+  let mut rel_blocked = false
+  try {
+    let _ = ctrl.create_relation(
+      "OrderTag",
+      oid,
+      tid,
+      properties=Map([("computed_weight", @driver.SqlValue::Text("forged"))]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
+      assert_eq(entity, "OrderTag")
+      assert_eq(field, "computed_weight")
+      rel_blocked = true
+    }
+    _ => fail("expected DerivedFieldWriteForbidden on relation bound col")
+  }
+  assert_true(rel_blocked)
+
+  // 3. MergedEntity concrete members (`BugItem`, `TaskItem`) with nullable=false externally bound Properties
+  //    insert cleanly without NOT NULL deadlock AND reject direct writes!
+  let bug = ctrl.create_fact(
+    "BugItem",
+    Map([("title", @driver.SqlValue::Text("crash"))]),
+  )
+  let task = ctrl.create_fact(
+    "TaskItem",
+    Map([("title", @driver.SqlValue::Text("ship"))]),
+  )
+  assert_eq(bug.get("title"), Some(@driver.SqlValue::Text("crash")))
+  assert_eq(task.get("title"), Some(@driver.SqlValue::Text("ship")))
+
+  for pair in [("BugItem", "triage_state"), ("TaskItem", "triage_owner")] {
+    let (ent_name, col_name) = pair
+    let mut blocked = false
+    try {
+      let _ = ctrl.create_fact(
+        ent_name,
+        Map([
+          ("title", @driver.SqlValue::Text("bad")),
+          (col_name, @driver.SqlValue::Text("forged")),
+        ]),
+      )
+    } catch {
+      @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
+        assert_eq(entity, ent_name)
+        assert_eq(field, col_name)
+        blocked = true
+      }
+      _ => fail("expected DerivedFieldWriteForbidden on MergedEntity member")
+    }
+    assert_true(blocked)
+  }
+}
+
+///|
+async test "M-03.2 D-C7-01 Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock" {
+  let driver = @driver.SqliteDriver::open_memory()
+  run_d_c7_01_invariant_c_on_driver(driver)
+  @driver.DatabaseDriver::close(driver)
+}
+
+///|
+async test "M-03.2 D-C7-01 Invariant C (PostgreSQL): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock" {
+  @driver.with_isolated_pg_db("d_c7_01_inv_c", async fn(pg) {
+    run_d_c7_01_invariant_c_on_driver(pg)
+  })
+}

@@ -261,7 +261,10 @@ fn default_sql_value_for_property(
 }
 
 ///|
-fn build_property_column(prop : @core.Property) -> ColumnMapping {
+fn build_property_column(
+  prop : @core.Property,
+  is_derived~ : Bool = false,
+) -> ColumnMapping {
   let (sqlite_type, postgres_type, logical_kind) = sql_types_and_kind_for_property(
     prop,
   )
@@ -271,7 +274,7 @@ fn build_property_column(prop : @core.Property) -> ColumnMapping {
     sqlite_type,
     postgres_type,
     logical_kind,
-    nullable: prop.nullable || prop.is_derived(),
+    nullable: prop.nullable || is_derived,
     is_primary_key: false,
     is_foreign_key: false,
     references_table: None,
@@ -312,7 +315,10 @@ fn build_discriminator_column() -> ColumnMapping {
 }
 
 ///|
-fn build_entity_mapping(entity : @core.Entity) -> EntityMapping {
+fn build_entity_mapping(
+  entity : @core.Entity,
+  derived_field_set : Map[String, Bool],
+) -> EntityMapping {
   let columns : Array[ColumnMapping] = []
   let col_map : Map[String, ColumnMapping] = Map([])
   let identity_prop_set : Map[String, Bool] = Map([])
@@ -330,7 +336,10 @@ fn build_entity_mapping(entity : @core.Entity) -> EntityMapping {
     if prop.name == "id" {
       continue
     }
-    let raw_col = build_property_column(prop)
+    let raw_col = build_property_column(
+      prop,
+      is_derived=derived_field_set.contains(entity.name + "." + prop.name),
+    )
     let col = if identity_prop_set.contains(prop.name) {
       { ..raw_col, nullable: false, }
     } else {
@@ -527,6 +536,7 @@ fn build_join_table_columns(
   rel : @core.Relation,
   source_table : String,
   target_table : String,
+  derived_field_set : Map[String, Bool],
 ) -> (Array[ColumnMapping], Map[String, ColumnMapping]) {
   let columns : Array[ColumnMapping] = []
   let col_map : Map[String, ColumnMapping] = Map([])
@@ -565,7 +575,10 @@ fn build_join_table_columns(
     if prop.name == "id" || prop.name == "source_id" || prop.name == "target_id" {
       continue
     }
-    let col = build_property_column(prop)
+    let col = build_property_column(
+      prop,
+      is_derived=derived_field_set.contains(rel.name + "." + prop.name),
+    )
     columns.push(col)
     col_map.set(prop.name, col)
   }
@@ -1117,7 +1130,18 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
   let merged_entity_members : Map[String, Array[String]] = Map([])
   let merged_relation_members : Map[String, Array[String]] = Map([])
 
-  // 0. Index raw schema declarations
+  // 0. Index raw schema declarations and compiled authoritative derived-field set
+  let derived_field_set : Map[String, Bool] = Map([])
+  for pair in schema.derived_fields() {
+    let (rec_name, prop_name) = pair
+    derived_field_set.set(rec_name + "." + prop_name, true)
+  }
+  let is_compiled_derived_field = fn(
+    rec_name : String,
+    prop_name : String,
+  ) -> Bool {
+    derived_field_set.contains(rec_name + "." + prop_name)
+  }
   let raw_entities : Map[String, @core.Entity] = Map([])
   for e in schema.entities {
     raw_entities.set(e.name, e)
@@ -1310,7 +1334,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
               prop.name,
               prop_decl_count.get(prop.name).unwrap_or(0) + 1,
             )
-            if !prop.nullable && !prop.is_derived() {
+            if !prop.nullable && !is_compiled_derived_field(cname, prop.name) {
               prop_non_null_count.set(
                 prop.name,
                 prop_non_null_count.get(prop.name).unwrap_or(0) + 1,
@@ -1324,7 +1348,11 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     for pname in prop_order {
       match prop_sample.get(pname) {
         Some(prop) => {
-          let raw_col = build_property_column(prop)
+          let raw_col = build_property_column(
+            prop,
+            is_derived=is_compiled_derived_field(phys_name, pname) ||
+              is_compiled_derived_field(top_name, pname),
+          )
           let all_non_null = num_concrete > 0 &&
             prop_decl_count.get(pname).unwrap_or(0) == num_concrete &&
             prop_non_null_count.get(pname).unwrap_or(0) == num_concrete
@@ -1430,7 +1458,8 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
             match default_sql_value_for_property(prop, lk) {
               Some(dv) => default_values.set(prop.name, dv)
               None =>
-                if !prop.nullable && !prop.is_derived() {
+                if !prop.nullable &&
+                  !is_compiled_derived_field(cname, prop.name) {
                   push_unique_string(required_properties, prop.name)
                 }
             }
@@ -1580,7 +1609,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       absorbed_concrete_entities.contains(entity.name) {
       continue
     }
-    entities.set(entity.name, build_entity_mapping(entity))
+    entities.set(entity.name, build_entity_mapping(entity, derived_field_set))
     entity_order.push(entity.name)
   }
   if !entities.contains(@core.interaction_event_entity_name) {
@@ -1879,7 +1908,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
               prop.name,
               prop_decl_count.get(prop.name).unwrap_or(0) + 1,
             )
-            if !prop.nullable && !prop.is_derived() {
+            if !prop.nullable && !is_compiled_derived_field(cname, prop.name) {
               prop_non_null_count.set(
                 prop.name,
                 prop_non_null_count.get(prop.name).unwrap_or(0) + 1,
@@ -1893,7 +1922,11 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     for pname in prop_order {
       match prop_sample.get(pname) {
         Some(prop) => {
-          let raw_col = build_property_column(prop)
+          let raw_col = build_property_column(
+            prop,
+            is_derived=is_compiled_derived_field(phys_rel_name, pname) ||
+              is_compiled_derived_field(top_name, pname),
+          )
           let all_non_null = num_concrete > 0 &&
             prop_decl_count.get(pname).unwrap_or(0) == num_concrete &&
             prop_non_null_count.get(pname).unwrap_or(0) == num_concrete
@@ -2013,7 +2046,8 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
             match default_sql_value_for_property(prop, lk) {
               Some(dv) => default_values.set(prop.name, dv)
               None =>
-                if !prop.nullable && !prop.is_derived() {
+                if !prop.nullable &&
+                  !is_compiled_derived_field(cname, prop.name) {
                   push_unique_string(required_properties, prop.name)
                 }
             }
@@ -2262,7 +2296,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
           Some(tm) => tm.table_name
           None => phys_tgt
         }
-        build_join_table_columns(rel, src_table, tgt_table)
+        build_join_table_columns(rel, src_table, tgt_table, derived_field_set)
       }
     }
 

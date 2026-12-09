@@ -1131,6 +1131,9 @@ pub fn Schema::find_entity(Self, String) -> Entity?
 pub fn Schema::find_event_source(Self, String) -> EventSource?
 pub fn Schema::find_interaction(Self, String) -> Interaction?
 pub fn Schema::find_relation(Self, String) -> Relation?
+pub fn Schema::is_derived_entity(Self, String) -> Bool
+pub fn Schema::is_derived_field(Self, String, String) -> Bool
+pub fn Schema::is_derived_relation(Self, String) -> Bool
 pub fn Schema::new(entities? : Array[Entity], relations? : Array[Relation], dictionaries? : Array[RealDictionary], event_sources? : Array[EventSource], interactions? : Array[Interaction], side_effects? : Array[RecordMutationSideEffect], custom_property_types? : Array[CustomPropertyTypeDesc]) -> Self raise SchemaError
 pub fn Schema::outboxes(Self) -> Array[OutboxSpec]
 pub fn Schema::plan(Self) -> CompiledSchemaPlan

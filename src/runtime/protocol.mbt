@@ -764,9 +764,10 @@ pub fn DerivedFieldGuard::from_schema(
     let (entity_name, prop_name) = pair
     add_derived_field(entity_name, prop_name)
   }
-  // Propagate derived fields from `schema.resolved_bindings()` (including `Properties`)
-  // and from MergedEntity / MergedRelation onto their concrete inputs, while ensuring
-  // `Properties` bindings never mark the host entity/relation as a whole derived record (`D-08`).
+  // Guard inline foreign-key properties mapped onto host entities (and any MergedEntity
+  // concrete members) by derived relations (`OneToOne`/`ManyToOne` -> source.source_property;
+  // `OneToMany` -> target.target_property), querying the compiled `@core.Schema` single
+  // authority (`schema.is_derived_relation`) so inline & external bindings stay identical.
   let table_map = @storage.EntityToTableMap::from_schema(schema)
   let add_derived_field_with_merged = fn(
     record_name : String,
@@ -780,80 +781,13 @@ pub fn DerivedFieldGuard::from_schema(
       add_derived_field(m, prop_name)
     }
   }
-  for binding in schema.resolved_bindings() {
-    match binding.target {
-      @core.BindingTarget::Property(record~, property~) => {
-        add_derived_field_with_merged(record, property)
-        match binding.spec {
-          @core.ComputationSpec::Lookup(lk) =>
-            for p in lk.owned_properties() {
-              add_derived_field_with_merged(record, p)
-            }
-          @core.ComputationSpec::RecordStateMachine(rsm) =>
-            for p in rsm.all_owned_properties() {
-              add_derived_field_with_merged(record, p)
-            }
-          _ => ()
-        }
-      }
-      @core.BindingTarget::Properties(record~, properties~) => {
-        for p in properties {
-          add_derived_field_with_merged(record, p)
-        }
-        match binding.spec {
-          @core.ComputationSpec::Lookup(lk) =>
-            for p in lk.owned_properties() {
-              add_derived_field_with_merged(record, p)
-            }
-          @core.ComputationSpec::RecordStateMachine(rsm) =>
-            for p in rsm.all_owned_properties() {
-              add_derived_field_with_merged(record, p)
-            }
-          _ => ()
-        }
-      }
-      _ => ()
-    }
-  }
-  for e in schema.entities {
-    match e.merged {
-      Some(_) => {
-        let members = table_map.merged_entity_member_names(e.name)
-        for p in e.declared_properties() {
-          if p.is_derived() {
-            for m in members {
-              add_derived_field(m, p.name)
-            }
-          }
-        }
-      }
-      None => ()
-    }
-  }
-  for r in schema.relations {
-    match r.merged {
-      Some(_) => {
-        let members = table_map.merged_relation_member_names(r.name)
-        for p in r.declared_properties() {
-          if p.is_derived() {
-            for m in members {
-              add_derived_field(m, p.name)
-            }
-          }
-        }
-      }
-      None => ()
-    }
-  }
-  // Also guard inline foreign-key properties mapped onto host entities by derived relations
-  // (`OneToOne`/`ManyToOne` -> source.source_property; `OneToMany` -> target.target_property).
   for rel in schema.relations {
-    if rel.is_derived() {
+    if schema.is_derived_relation(rel.name) {
       match rel.cardinality {
         @core.Cardinality::OneToOne | @core.Cardinality::ManyToOne =>
-          add_derived_field(rel.source, rel.source_property)
+          add_derived_field_with_merged(rel.source, rel.source_property)
         @core.Cardinality::OneToMany =>
-          add_derived_field(rel.target, rel.target_property)
+          add_derived_field_with_merged(rel.target, rel.target_property)
         @core.Cardinality::ManyToMany => ()
       }
     }

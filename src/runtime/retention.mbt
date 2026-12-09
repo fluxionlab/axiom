@@ -522,7 +522,7 @@ pub async fn Controller::maintain_entity_retention(
       Some(set) if !set.contains(entity.name) => continue
       _ => ()
     }
-    if entity.is_derived() {
+    if self.schema.is_derived_entity(entity.name) {
       continue
     }
     match entity.retention {
