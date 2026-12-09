@@ -1225,3 +1225,18 @@
 - **本轮用量**：无（执行环境未报告 token/费用明细）。
 - **活动墙钟**：约 7 分钟。
 - **下一步**：交由主 agent 派发 Cycle 15 独立验收者在 `origin/main`（`49a7b1c`）干净克隆上复验 `M-03`（`待审`）。
+
+
+---
+
+## [Cycle 15 派发 / M-03 终验] 主 agent — 核对 PR #4 合入与 `M-03` 待审检查点并派发独立验收者
+
+- **模型与强度**：Gemini 4 Neon (High)（主 agent 与 Cycle 15 独立验收者均同配置）
+- **结论**：已核对 `M-03 Step 3.2` 工作者交付：PR #4（`https://github.com/fluxionlab/axiom/pull/4`）已通过 `gh pr merge --merge` 合入 `origin/main`（合并提交 `49a7b1cdb537ea71a924bf731c6f06921e157133`，双父 `78ffe42b` + `b0079bb6`），`origin/main` 与当前分支 `src/` 零差异，工作区干净，`M-03` 已标 `待审`，「工作者提案」及 `evidence/cycle-15/` 证据日志齐全并已推送至 `origin axiom-schema-migration`（`39b6217`、`e292886`）。现派发全新的 Cycle 15 独立验收者在 `origin/main` 的干净克隆上执行最终全量验收。
+- **上一轮预期核对**：`M-03 Step 3.2` 工作者约 7 分钟完成合并、全量 CI 与 PR 合入（优于预计 10–15 分钟），具体结论待独立验收者在 `origin/main` 干净克隆上判定。
+- **本轮预期与预计投入**：独立验收者在 `origin/main`（`49a7b1c`）全新干净克隆上独立运行 `check_q07_gates.mjs . --skip-boundary`、`check_q07_contracts.mjs . --contract all --skip-boundary`、`--contract 3 --pkg src/migration --fuzz-seeds 100 --skip-boundary` 与 `bash scripts/ci.sh` 并核验 PR 合并规范与写边界；预计活动墙钟 10–15 分钟。
+- **偏离说明**：无。
+- **证据位置**：PR #4 / `origin/main` `49a7b1cdb537ea71a924bf731c6f06921e157133`、commits `39b6217` / `e292886`、`docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 15 独立验收者返回最终验收结论。
