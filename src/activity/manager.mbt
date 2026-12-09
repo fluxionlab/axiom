@@ -457,7 +457,7 @@ fn decode_activity_record(
 pub fn ActivityManager::bind_controller(
   self : ActivityManager,
   controller : @runtime.Controller,
-) -> Unit {
+) -> Unit raise @runtime.RuntimeError {
   let step_actions = self.step_actions
   let step_after_dispatches = self.step_after_dispatches
   let named_guards = self.named_guards

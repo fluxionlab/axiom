@@ -825,11 +825,11 @@ pub async fn AsyncComputationEngine::handle_async_return(
       }
 
       // Step 7: Invoke async_return, apply result, propagate downstream, mark `applied`, before_commit
-      let comp_ctx : @runtime.ComputationContext = {
-        storage: controller.storage,
-        tx,
-        now_ms: controller.now_ms(),
-      }
+      let comp_ctx = @runtime.ComputationContext::new(
+        storage=controller.storage,
+        tx~,
+        now_ms=controller.now_ms(),
+      )
       let rctx : AsyncReturnContext = {
         comp_ctx,
         isolation,

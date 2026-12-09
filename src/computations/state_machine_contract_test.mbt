@@ -1302,11 +1302,11 @@ async fn verify_q04_c2_s1_state_machine_suite(
     ),
   )
   let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
-    let ctx : @runtime.ComputationContext = {
-      storage: controller.storage,
-      tx,
-      now_ms: 500L,
-    }
+    let ctx = @runtime.ComputationContext::new(
+      storage=controller.storage,
+      tx~,
+      now_ms=500L,
+    )
     let bad_ev = @storage.RecordMutationEvent::new(
       kind=@core.MutationEventKind::Update,
       record_name="SmTicket",
@@ -3113,11 +3113,11 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
   let (resolved_match, resolved_miss) = @driver.with_transaction(driver, async fn(
     tx,
   ) {
-    let ctx : @runtime.ComputationContext = {
-      storage: ctrl.storage,
-      tx,
-      now_ms: 0L,
-    }
+    let ctx = @runtime.ComputationContext::new(
+      storage=ctrl.storage,
+      tx~,
+      now_ms=0L,
+    )
     let m = @runtime.ComputationHandle::resolve_target_ids(
       direct_sm, ctx, synthetic_ev,
     )

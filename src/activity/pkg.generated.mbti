@@ -119,7 +119,7 @@ pub fn ActivityGroup::race(String, Array[Activity]) -> Self
 pub struct ActivityManager {
   // private fields
 }
-pub fn ActivityManager::bind_controller(Self, @runtime.Controller) -> Unit
+pub fn ActivityManager::bind_controller(Self, @runtime.Controller) -> Unit raise @runtime.RuntimeError
 pub fn ActivityManager::build_schema(Self, entities? : Array[@core.Entity], relations? : Array[@core.Relation], dictionaries? : Array[@core.RealDictionary], event_sources? : Array[@core.EventSource], interactions? : Array[@core.Interaction], side_effects? : Array[@core.RecordMutationSideEffect], custom_property_types? : Array[@core.CustomPropertyTypeDesc]) -> @core.Schema raise @core.SchemaError
 pub async fn ActivityManager::dispatch(Self, @runtime.Controller, String, String, @runtime.InteractionContext, activity_id? : String?, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
 pub fn ActivityManager::get_activity_call(Self, String) -> ActivityCall?

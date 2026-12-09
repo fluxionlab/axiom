@@ -750,7 +750,7 @@ async fn verify_r1_allowed_host_topologies(
     cb
   }
 
-  let register_actions = fn(ctrl : @runtime.Controller) -> Unit {
+  let register_actions = fn(ctrl : @runtime.Controller) -> Unit raise {
     ctrl.register_action("R1ReplaceSameId", async fn(act, ctx) {
       let ent = match ctx.payload.get("entity") {
         Some(@driver.SqlValue::Text(s)) => s
@@ -2322,7 +2322,7 @@ async fn verify_r1_rejected_dynamic_view_hosts(
       record_id="r1",
     )
     let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
-      let ctx : @runtime.ComputationContext = { storage, tx, now_ms: 100L, }
+      let ctx = @runtime.ComputationContext::new(storage~, tx~, now_ms=100L)
 
       // compute_full(Some("r1"))
       let cf1 = try {
@@ -2846,7 +2846,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
     reset_drv.simulate_process_restart()
     let reg = @computations.builtin_computation_registry(schema)
     let mut ctrl = @runtime.Controller::new(schema, driver, registry=reg)
-    let register_x1 = fn(c : @runtime.Controller) -> Unit {
+    let register_x1 = fn(c : @runtime.Controller) -> Unit raise {
       c.register_action("SwCaseX1", async fn(act, ctx) {
         let ent = match ctx.payload.get("entity") {
           Some(@driver.SqlValue::Text(s)) => s

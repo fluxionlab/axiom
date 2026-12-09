@@ -60,11 +60,71 @@ pub(all) enum ComputationOutput {
 }
 
 ///|
-/// Transactional execution context passed to computation handles and async schedule hooks.
-pub(all) struct ComputationContext {
+/// Declarative timer scheduling or cancellation request forwarded from synchronous
+/// computations (such as `RealTime`) to durable `_ScheduledTrigger_` hooks via
+/// `RuntimeHook::on_schedule_timer` (`REQ-06`, `D-10`).
+#derive(Eq, Debug)
+pub(all) struct TimerScheduleRequest {
+  trigger_key : String
+  record_name : String
+  record_id : String
+  due_at_ms : Int64
+  generation_fence : Int64
+  payload_json : String?
+  cancel : Bool
+}
+
+///|
+pub fn TimerScheduleRequest::new(
+  trigger_key~ : String,
+  record_name~ : String,
+  record_id~ : String,
+  due_at_ms~ : Int64,
+  generation_fence~ : Int64 = 0L,
+  payload_json~ : String? = None,
+  cancel~ : Bool = false,
+) -> TimerScheduleRequest {
+  {
+    trigger_key,
+    record_name,
+    record_id,
+    due_at_ms,
+    generation_fence,
+    payload_json,
+    cancel,
+  }
+}
+
+///|
+/// Transactional execution context passed to computation handles and lifecycle hooks.
+pub struct ComputationContext {
   storage : @storage.ERStorage
   tx : &@driver.TransactionConn
   now_ms : Int64
+  priv hooks : Array[&RuntimeHook]
+}
+
+///|
+/// Constructs a `ComputationContext` for transactional execution.
+pub fn ComputationContext::new(
+  storage~ : @storage.ERStorage,
+  tx~ : &@driver.TransactionConn,
+  now_ms~ : Int64,
+  hooks~ : Array[&RuntimeHook] = [],
+) -> ComputationContext {
+  { storage, tx, now_ms, hooks, }
+}
+
+///|
+/// Forwards a declarative timer scheduling or cancellation request to all registered
+/// `RuntimeHook::on_schedule_timer` hooks within the active transaction (`D-10`).
+pub async fn ComputationContext::schedule_timer(
+  self : ComputationContext,
+  request : TimerScheduleRequest,
+) -> Unit raise RuntimeError {
+  for hook in self.hooks {
+    hook.on_schedule_timer(self, request)
+  }
 }
 
 ///|
@@ -339,6 +399,47 @@ pub fn ComputationRegistry::resolve_schema_handles(
     }
   }
 
+  for binding in schema.resolved_bindings() {
+    match binding.target {
+      @core.BindingTarget::Global(name) => {
+        let cid = if binding.id == binding.target.canonical_key() {
+          "global:" + name
+        } else {
+          binding.id
+        }
+        try_add(cid, ComputationTarget::Global(name), binding.spec)
+      }
+      @core.BindingTarget::Entity(name) => {
+        let cid = if binding.id == binding.target.canonical_key() {
+          "entity:" + name
+        } else {
+          binding.id
+        }
+        try_add(cid, ComputationTarget::Entity(name), binding.spec)
+      }
+      @core.BindingTarget::Relation(name) => {
+        let cid = if binding.id == binding.target.canonical_key() {
+          "relation:" + name
+        } else {
+          binding.id
+        }
+        try_add(cid, ComputationTarget::Relation(name), binding.spec)
+      }
+      @core.BindingTarget::Property(record~, property~) => {
+        let cid = if binding.id == binding.target.canonical_key() {
+          record + "." + property
+        } else {
+          binding.id
+        }
+        try_add(
+          cid,
+          ComputationTarget::Property(entity=record, property~),
+          binding.spec,
+        )
+      }
+      @core.BindingTarget::Properties(..) => ()
+    }
+  }
   for e in schema.entities {
     match e.computation {
       Some(spec) =>
@@ -386,9 +487,21 @@ pub fn ComputationRegistry::resolve_schema_handles(
 }
 
 ///|
-/// Lifecycle extension hook interface reserved for `Q-06` async tasks and `Q-07` schema migration.
+/// Two-phase transactional & lifecycle extension hook interface (`REQ-06`, `D-10`).
+/// - Phase 1 (`after_propagation_before_finalize`): runs after `Scheduler::propagate`
+///   converges and BEFORE `after_dispatch` and idempotency finalization. Returned
+///   events trigger a single non-reentrant propagation wave (never re-invoking Phase 1).
+/// - Phase 2 (`before_commit`): runs after idempotency finalization and right before
+///   SQL `COMMIT` (e.g., atomic `_Outbox_` / `_ScheduledTrigger_` persistence).
+/// - `on_schedule_timer`: bridges synchronous computations (e.g., `RealTime`) to
+///   durable `_ScheduledTrigger_` storage in the same transaction.
 pub(open) trait RuntimeHook {
   async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+  async fn after_propagation_before_finalize(
+    Self,
+    ComputationContext,
+    Array[@storage.RecordMutationEvent],
+  ) -> Array[@storage.RecordMutationEvent] raise RuntimeError = _
   async fn before_commit(
     Self,
     &@driver.TransactionConn,
@@ -403,6 +516,38 @@ pub(open) trait RuntimeHook {
     String?,
     Json,
   ) -> Unit raise RuntimeError
+  async fn on_schedule_timer(Self, ComputationContext, TimerScheduleRequest) -> Unit raise RuntimeError = _
+}
+
+///|
+impl RuntimeHook with fn after_propagation_before_finalize(_self, _ctx, _events) {
+  []
+}
+
+///|
+impl RuntimeHook with fn on_schedule_timer(_self, _ctx, _request) {
+  ()
+}
+
+///|
+/// Subject erasure mode passed to `PiiErasureHook::on_erase_subject` (`REQ-06`, `D-10`).
+#derive(Eq, Debug)
+pub(all) enum PiiErasureMode {
+  Erase
+  Pseudonymize(String)
+}
+
+///|
+/// Additive transactional hook trait enabling downstream modules (such as `_Outbox_`)
+/// to participate atomically in `@pii` subject erasure without reverse dependencies.
+pub(open) trait PiiErasureHook {
+  async fn on_erase_subject(
+    Self,
+    &@driver.TransactionConn,
+    String,
+    String,
+    PiiErasureMode,
+  ) -> Int32 raise RuntimeError
 }
 
 ///|

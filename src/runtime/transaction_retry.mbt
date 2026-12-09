@@ -1,28 +1,86 @@
 ///|
-/// Transaction isolation and retry policy for `Controller::dispatch` (`D-05`).
+/// Optional caller-supplied query filters, projection, and pagination/sorting modifiers
+/// for `ActionKind::Get` interactions (`REQ-04`, `D-07`). Merged monotonically with
+/// the interaction's declarative `DataPolicy`.
+#derive(Eq, Debug)
+pub(all) struct GetQueryOptions {
+  match_exp : @storage.MatchExp?
+  attribute_query : @storage.AttributeQuery?
+  modifier : @storage.Modifier?
+}
+
+///|
+pub fn GetQueryOptions::new(
+  match_exp~ : @storage.MatchExp? = None,
+  attribute_query~ : @storage.AttributeQuery? = None,
+  modifier~ : @storage.Modifier? = None,
+) -> GetQueryOptions {
+  { match_exp, attribute_query, modifier, }
+}
+
+///|
+/// Transaction isolation, retry, and optional read-query policy for `Controller::dispatch` (`D-05`, `D-07`, `D-09`).
 #derive(Eq, Debug)
 pub(all) struct DispatchOptions {
   isolation : @driver.IsolationLevel
+  isolation_override : @driver.IsolationLevel?
   max_retries : Int32
   retry_backoff_ms : Array[Int32]
+  query : GetQueryOptions?
 }
 
 ///|
 pub fn DispatchOptions::default() -> DispatchOptions {
   {
     isolation: @driver.IsolationLevel::ReadCommitted,
+    isolation_override: None,
     max_retries: 5,
     retry_backoff_ms: [2, 5, 10, 25, 50],
+    query: None,
   }
 }
 
 ///|
 pub fn DispatchOptions::new(
-  isolation~ : @driver.IsolationLevel = @driver.IsolationLevel::ReadCommitted,
+  isolation? : @driver.IsolationLevel,
   max_retries~ : Int32 = 5,
   retry_backoff_ms~ : Array[Int32] = [2, 5, 10, 25, 50],
+  query~ : GetQueryOptions? = None,
 ) -> DispatchOptions {
-  { isolation, max_retries, retry_backoff_ms, }
+  let effective_iso = match isolation {
+    Some(iso) => iso
+    None => @driver.IsolationLevel::ReadCommitted
+  }
+  {
+    isolation: effective_iso,
+    isolation_override: isolation,
+    max_retries,
+    retry_backoff_ms,
+    query,
+  }
+}
+
+///|
+/// Resolves effective transaction isolation for a dispatch by honoring explicit caller
+/// overrides (`options.isolation_override`) and otherwise applying Pass 6 statically
+/// inferred `ExecutionIsolation` (`REQ-06`, `D-09`).
+fn resolve_plan_isolation(
+  plan_iso : @core.ExecutionIsolation,
+  options : DispatchOptions,
+) -> DispatchOptions {
+  match options.isolation_override {
+    Some(_) => options
+    None => {
+      let target_iso = match plan_iso {
+        @core.ExecutionIsolation::Serializable =>
+          @driver.IsolationLevel::Serializable
+        @core.ExecutionIsolation::ReadCommitted
+        | @core.ExecutionIsolation::ReadOnly =>
+          @driver.IsolationLevel::ReadCommitted
+      }
+      { ..options, isolation: target_iso, }
+    }
+  }
 }
 
 ///|

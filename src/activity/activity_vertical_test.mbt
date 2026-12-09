@@ -319,6 +319,8 @@ async fn run_c2_z1_vertical_contract(driver : &@driver.DatabaseDriver) -> Unit {
           event_id: "",
           interaction_name: "",
           mutations: [],
+          data: [],
+          read_only: false,
           entity_retention: None,
           outcome: None,
           attempts: 0,

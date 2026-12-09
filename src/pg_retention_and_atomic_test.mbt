@@ -225,7 +225,7 @@ fn build_retention_schema() -> @core.Schema raise @core.SchemaError {
 }
 
 ///|
-fn configure_retention_controller(ctrl : @runtime.Controller) -> Unit {
+fn configure_retention_controller(ctrl : @runtime.Controller) -> Unit raise {
   @computations.register_builtin_computations_on_controller(ctrl)
   ctrl.register_action("RecordTtlEvent", async fn(write_ctx, ictx) {
     let label = ictx.payload.get("label").unwrap()

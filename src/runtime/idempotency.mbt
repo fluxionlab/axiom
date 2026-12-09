@@ -1,4 +1,45 @@
 ///|
+fn resolve_idempotency_spec_participation(
+  spec : @core.IdempotencySpec?,
+  op_name : String,
+  event_source_name : String,
+  interaction_key_override : String?,
+  ctx : InteractionContext,
+) -> (String, String)? raise RuntimeError {
+  match spec {
+    None => None
+    Some(idem) =>
+      match extract_context_path_string(ctx, idem.key_path) {
+        None => None
+        Some(key) => {
+          let scope_namespace = match idem.scope {
+            @core.IdempotencyScope::EventSourceScope =>
+              "event_source:" + event_source_name
+            @core.IdempotencyScope::InteractionScope =>
+              match interaction_key_override {
+                Some(k) if k.length() > 0 => "interaction:" + k
+                _ => "interaction:" + op_name
+              }
+            @core.IdempotencyScope::CustomScope(custom_ns) => {
+              if custom_ns.length() == 0 {
+                raise RuntimeError::Idempotency(
+                  code=IdempotencyErrorCode::Conflict,
+                  scope_namespace="",
+                  idempotency_key=key,
+                  interaction=op_name,
+                  message="CustomScope idempotency namespace must not be empty",
+                )
+              }
+              "custom:" + custom_ns
+            }
+          }
+          Some((scope_namespace, key))
+        }
+      }
+  }
+}
+
+///|
 /// Resolves `(scope_namespace, idempotency_key)` for a dispatch if the interaction (or its matching
 /// declared `EventSource`) participates in idempotency and the context carries a non-empty key.
 fn resolve_idempotency_participation(
@@ -15,44 +56,36 @@ fn resolve_idempotency_participation(
         None => None
       }
   }
-  match spec {
-    None => None
-    Some(idem) =>
-      match extract_context_path_string(ctx, idem.key_path) {
-        None => None
-        Some(key) => {
-          let scope_namespace = match idem.scope {
-            @core.IdempotencyScope::EventSourceScope =>
-              match matching_es {
-                Some(es) => "event_source:" + es.name
-                None => "event_source:" + interaction.name
-              }
-            @core.IdempotencyScope::InteractionScope =>
-              match matching_es {
-                Some(es) =>
-                  match es.idempotency_interaction_key {
-                    Some(k) if k.length() > 0 => "interaction:" + k
-                    _ => "interaction:" + interaction.name
-                  }
-                None => "interaction:" + interaction.name
-              }
-            @core.IdempotencyScope::CustomScope(custom_ns) => {
-              if custom_ns.length() == 0 {
-                raise RuntimeError::Idempotency(
-                  code=IdempotencyErrorCode::Conflict,
-                  scope_namespace="",
-                  idempotency_key=key,
-                  interaction=interaction.name,
-                  message="CustomScope idempotency namespace must not be empty",
-                )
-              }
-              "custom:" + custom_ns
-            }
-          }
-          Some((scope_namespace, key))
-        }
-      }
+  let es_name = match matching_es {
+    Some(es) => es.name
+    None => interaction.name
   }
+  let interaction_key_override = match matching_es {
+    Some(es) => es.idempotency_interaction_key
+    None => None
+  }
+  resolve_idempotency_spec_participation(
+    spec,
+    interaction.name,
+    es_name,
+    interaction_key_override,
+    ctx,
+  )
+}
+
+///|
+/// Resolves `(scope_namespace, idempotency_key)` for `Controller::dispatch_event_source`.
+fn resolve_event_source_idempotency_participation(
+  es : @core.EventSource,
+  ctx : InteractionContext,
+) -> (String, String)? raise RuntimeError {
+  resolve_idempotency_spec_participation(
+    es.idempotency,
+    es.name,
+    es.name,
+    es.idempotency_interaction_key,
+    ctx,
+  )
 }
 
 ///|

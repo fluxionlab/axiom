@@ -32,6 +32,15 @@ pub(all) enum PostCommitRerunErrorCode {
 }
 
 ///|
+/// Fine-grained classification of synchronous optimistic concurrency conflicts (`REQ-06`, `D-09`).
+#derive(Eq, Debug)
+pub(all) enum ConcurrencyConflictKind {
+  StateCasMismatch
+  VersionConflict
+  FenceLost
+}
+
+///|
 /// Structured errors emitted by the Axiom runtime scheduler and controller.
 #derive(Eq, Debug)
 pub(all) suberror RuntimeError {
@@ -46,6 +55,12 @@ pub(all) suberror RuntimeError {
   Driver(@driver.DriverError)
   ComputationFailed(computation~ : String, message~ : String)
   Unsupported(String)
+  ConcurrencyConflict(
+    kind~ : ConcurrencyConflictKind,
+    entity~ : String,
+    record_id~ : String,
+    detail~ : String,
+  )
   RetryableWriteConflict(reason~ : String)
   RequireSerializableRetry(reason~ : String)
   TransactionRetryExhausted(

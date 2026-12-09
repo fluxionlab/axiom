@@ -25,7 +25,7 @@ async test "CountHandle direct incremental delta contract and unimplemented Q-04
   )
 
   let next_val = @driver.with_transaction(driver, async fn(tx) {
-    let ctx : @runtime.ComputationContext = { storage, tx, now_ms: 100L, }
+    let ctx = @runtime.ComputationContext::new(storage~, tx~, now_ms=100L)
     @runtime.ComputationHandle::compute_incremental(
       count_handle,
       ctx,

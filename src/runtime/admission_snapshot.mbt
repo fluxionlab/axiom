@@ -337,6 +337,7 @@ fn collect_condition_admission_locks(
 
 ///|
 fn collect_interaction_admission_locks(
+  schema : @core.Schema,
   interaction : @core.Interaction,
 ) -> Array[@core.AdmissionLockMode] {
   let out : Array[@core.AdmissionLockMode] = []
@@ -347,7 +348,7 @@ fn collect_interaction_admission_locks(
       }
     None => ()
   }
-  match interaction.conditions {
+  match schema.effective_conditions(interaction.name) {
     Some(conds) => collect_condition_admission_locks(conds, out)
     None => ()
   }
@@ -390,7 +391,7 @@ async fn acquire_admission_snapshot(
   use_for_update : Bool,
 ) -> AdmissionSnapshotView raise RuntimeError {
   let snapshot = AdmissionSnapshotView::new()
-  let locks = collect_interaction_admission_locks(interaction)
+  let locks = collect_interaction_admission_locks(storage.schema, interaction)
   for lock in locks {
     match lock {
       @core.AdmissionLockMode::RecordLock(

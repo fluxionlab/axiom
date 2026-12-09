@@ -781,7 +781,7 @@ fn build_admission_snapshot_schema() -> @core.Schema raise @core.SchemaError {
 fn register_admission_handlers(
   ctrl : @runtime.Controller,
   action_delay_ms : Int32,
-) -> Unit {
+) -> Unit raise {
   ctrl.register_condition("verify_snapshot_sealed", fn(cctx) raise {
     assert_true(cctx.snapshot().is_sealed())
     let mut put_rejected = false
@@ -1267,7 +1267,7 @@ async fn run_idempotency_contract_on_driver(
 
   ctrl.register_condition("allow_pay", fn(_cctx) { !deny_next.val })
 
-  let register_order_action = fn(name : String) -> Unit {
+  let register_order_action = fn(name : String) -> Unit raise {
     ctrl.register_action(name, async fn(wctx, ictx) {
       action_runs.val = action_runs.val + 1
       if fail_action_next.val {

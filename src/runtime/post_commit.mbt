@@ -79,11 +79,12 @@ pub(all) struct PostCommitRerunResult {
 }
 
 ///|
-/// Transactional context passed to `after_dispatch` handlers inside the main transaction
-/// before `COMMIT`. Any error raised from an `after_dispatch` handler rolls back the
-/// entire transaction (or `SAVEPOINT` inside a business transaction) and skips Stage P.
+/// Read-only context passed to `after_dispatch` handlers inside the main transaction
+/// before `COMMIT` (or directly on the driver during `ReadOnlyQuery` execution).
+/// Any error raised from an `after_dispatch` handler rolls back the active transaction
+/// (or `SAVEPOINT` inside a business transaction) and skips Stage P.
 pub struct AfterDispatchContext {
-  priv tx : &@driver.TransactionConn
+  priv reader : ReadExecutor
   priv storage : @storage.ERStorage
   priv current_ms : Int64
   priv isolation : @driver.IsolationLevel
@@ -112,9 +113,7 @@ pub async fn AfterDispatchContext::find_records(
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find_in_tx(self.tx, entity_name, match_exp~, query~) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reader.find_records(self.storage, entity_name, match_exp~, query~)
 }
 
 ///|
@@ -124,9 +123,7 @@ pub async fn AfterDispatchContext::find_one(
   match_exp : @storage.MatchExp,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> @storage.Record? raise RuntimeError {
-  self.storage.find_one_in_tx(self.tx, entity_name, match_exp, query~) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reader.find_one(self.storage, entity_name, match_exp, query~)
 }
 
 ///|
@@ -136,14 +133,12 @@ pub async fn AfterDispatchContext::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find_relations_in_tx(
-    self.tx,
+  self.reader.find_relations(
+    self.storage,
     relation_name,
     source_id~,
     target_id~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  )
 }
 
 ///|
@@ -151,9 +146,7 @@ pub async fn AfterDispatchContext::get_global_value(
   self : AfterDispatchContext,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  self.storage.get_global_value_in_tx(self.tx, key) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reader.get_global_value(self.storage, key)
 }
 
 ///|

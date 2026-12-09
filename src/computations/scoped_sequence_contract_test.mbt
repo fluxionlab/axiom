@@ -935,11 +935,11 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   for bad_val in bad_manual_vals {
     let mut rejected = false
     let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
-      let ctx : @runtime.ComputationContext = {
-        storage: ctrl.storage,
-        tx,
-        now_ms: 400L,
-      }
+      let ctx = @runtime.ComputationContext::new(
+        storage=ctrl.storage,
+        tx~,
+        now_ms=400L,
+      )
       let ev = @storage.RecordMutationEvent::new(
         kind=@core.MutationEventKind::Create,
         record_name="SqInvoice",
@@ -1969,7 +1969,7 @@ async test "[Q04-C2-Q2] ScopedSequence real PostgreSQL multi-connection concurre
         action=@core.Action::new("createTicket", kind=@core.ActionKind::Create),
       ),
     ])
-    let register_action_on = fn(c : @runtime.Controller) -> Unit {
+    let register_action_on = fn(c : @runtime.Controller) -> Unit raise {
       c.register_action("CreateTicket", async fn(wctx, ictx) {
         let tenant = match ictx.payload.get("tenant") {
           Some(@driver.SqlValue::Text(s)) => s
@@ -3196,11 +3196,11 @@ async fn verify_d_c14_02_custom_use_last_value_clamp(
     callbacks=Some(callbacks),
   )
   let _ = @driver.with_transaction(driver, async fn(tx) {
-    let ctx : @runtime.ComputationContext = {
-      storage: ctrl.storage,
-      tx,
-      now_ms: 0L,
-    }
+    let ctx = @runtime.ComputationContext::new(
+      storage=ctrl.storage,
+      tx~,
+      now_ms=0L,
+    )
     let ev = @storage.RecordMutationEvent::new(
       kind=@core.MutationEventKind::Update,
       record_name="D14CItem",

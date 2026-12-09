@@ -1044,7 +1044,7 @@ pub async fn Scheduler::initialize_all_with_async_hooks(
   hooks : Array[&RuntimeHook],
   async_hooks : Array[&AsyncTaskLifecycleHook],
 ) -> Unit raise RuntimeError {
-  let ctx : ComputationContext = { storage, tx, now_ms, }
+  let ctx = ComputationContext::new(storage~, tx~, now_ms~, hooks~)
   for node_idx in self.source_map.topo_order {
     let handle = self.handles[node_idx]
     let target = handle.target()
@@ -1149,7 +1149,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
   async_hooks : Array[&AsyncTaskLifecycleHook],
   start_rank~ : Int32 = 0,
 ) -> Unit raise RuntimeError {
-  let ctx : ComputationContext = { storage, tx, now_ms, }
+  let ctx = ComputationContext::new(storage~, tx~, now_ms~, hooks~)
   let n = self.handles.length()
   let effective_start = if start_rank < 0 { 0 } else { start_rank }
   if n > 0 && effective_start < self.source_map.topo_order.length() {

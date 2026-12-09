@@ -807,7 +807,7 @@ fn build_editorial_schema(
 }
 
 ///|
-fn register_editorial_handlers(controller : @runtime.Controller) -> Unit {
+fn register_editorial_handlers(controller : @runtime.Controller) -> Unit raise {
   controller.register_condition("author_exists", async fn(ctx) {
     match ctx.interaction_ctx.payload.get("author_id") {
       Some(@driver.SqlValue::Text(uid)) =>
@@ -1077,11 +1077,11 @@ async fn assert_all_editorial_counts_match_full_recompute(
     @runtime.ComputationOutput,
     @runtime.ComputationOutput,
   ) = @driver.with_transaction(driver, async fn(tx) {
-    let ctx : @runtime.ComputationContext = {
-      storage: controller.storage,
-      tx,
-      now_ms: 0L,
-    }
+    let ctx = @runtime.ComputationContext::new(
+      storage=controller.storage,
+      tx~,
+      now_ms=0L,
+    )
     let a = @runtime.ComputationHandle::compute_full(g_total_h, ctx, None)
     let b = @runtime.ComputationHandle::compute_full(g_pub_h, ctx, None)
     let c = @runtime.ComputationHandle::compute_full(g_likes_h, ctx, None)
@@ -1124,11 +1124,11 @@ async fn assert_all_editorial_counts_match_full_recompute(
       @runtime.ComputationOutput,
       @runtime.ComputationOutput,
     ) = @driver.with_transaction(driver, async fn(tx) {
-      let ctx : @runtime.ComputationContext = {
-        storage: controller.storage,
-        tx,
-        now_ms: 0L,
-      }
+      let ctx = @runtime.ComputationContext::new(
+        storage=controller.storage,
+        tx~,
+        now_ms=0L,
+      )
       let a = @runtime.ComputationHandle::compute_full(
         u_posts_h,
         ctx,
@@ -1155,11 +1155,11 @@ async fn assert_all_editorial_counts_match_full_recompute(
       @runtime.ComputationOutput,
       @runtime.ComputationOutput,
     ) = @driver.with_transaction(driver, async fn(tx) {
-      let ctx : @runtime.ComputationContext = {
-        storage: controller.storage,
-        tx,
-        now_ms: 0L,
-      }
+      let ctx = @runtime.ComputationContext::new(
+        storage=controller.storage,
+        tx~,
+        now_ms=0L,
+      )
       let a = @runtime.ComputationHandle::compute_full(
         p_likes_h,
         ctx,

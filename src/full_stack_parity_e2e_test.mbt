@@ -811,7 +811,7 @@ fn register_fulfillment_handlers(
   ctrl : @axiom.Controller,
   activity_mgr : @axiom.ActivityManager,
   is_v2~ : Bool,
-) -> Unit {
+) -> Unit raise {
   ctrl.register_condition("pos_amt", fn(cctx) {
     match cctx.interaction_ctx.payload.get("amount") {
       Some(@axiom.SqlValue::Int(v)) => v > 0L

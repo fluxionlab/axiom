@@ -79,6 +79,7 @@ priv struct DeferredPostCommitItem {
   ctx : InteractionContext
   event_id : String
   mutations : Array[@storage.RecordMutationEvent]
+  data : Array[@storage.Record]
   after_dispatch_context : Map[String, Json]
   outcome : DispatchOutcome?
   attempts : Int32
@@ -222,13 +223,16 @@ pub fn BusinessTransactionScope::rerun_create_mutation_side_effects(
 
 ///|
 /// Dispatches an interaction inside this business transaction using a dedicated `SAVEPOINT`
-/// per attempt. Defers Stage P (`post_commit` + `RecordMutationSideEffect`) until the outer
-/// business transaction commits.
+/// per attempt. Reuses the outer transaction handle (`ReadExecutor::Tx`) for `ReadOnlyQuery`
+/// `ActionKind::Get` interactions so read-your-own-writes is preserved without writing
+/// `_InteractionEvent_`, and defers Stage P (`post_commit` + `RecordMutationSideEffect`)
+/// for transactional dispatches until the outer business transaction commits.
 pub async fn BusinessTransactionScope::dispatch(
   self : BusinessTransactionScope,
   interaction_name : String,
   ctx : InteractionContext,
   max_retries~ : Int32? = None,
+  query~ : GetQueryOptions? = None,
 ) -> DispatchResult raise RuntimeError {
   self.assert_usable()
   let effective_max_retries = match max_retries {
@@ -250,18 +254,62 @@ pub async fn BusinessTransactionScope::dispatch(
       None => raise RuntimeError::UnknownInteraction(interaction_name)
     }
     validate_payload(interaction, ctx)
+    let plan_opt = self.controller.schema
+      .plan()
+      .find_interaction_plan(interaction_name)
+    let now_ms = self.controller.clock.now_ms()
+
+    match plan_opt {
+      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {
+        attempts_done = 1
+        self.savepoint_seq = self.savepoint_seq + 1
+        let sp_name = "axiom_bt_sp_" + self.savepoint_seq.to_string()
+        self.tx.savepoint(sp_name) catch {
+          err => raise RuntimeError::Driver(err)
+        }
+        try {
+          let ro_res = self.controller.execute_readonly_get_dispatch(
+            ReadExecutor::Tx(self.tx),
+            interaction,
+            ctx,
+            query,
+            now_ms,
+            self.isolation,
+          )
+          self.tx.release_savepoint(sp_name) catch {
+            err => raise RuntimeError::Driver(err)
+          }
+          return ro_res
+        } catch {
+          err => {
+            let mut sp_rb_ok = true
+            self.tx.rollback_to_savepoint(sp_name) catch {
+              _ => sp_rb_ok = false
+            }
+            if sp_rb_ok {
+              self.tx.release_savepoint(sp_name) catch {
+                _ => ()
+              }
+            }
+            raise lift_runtime_error(interaction_name, err)
+          }
+        }
+      }
+      _ => ()
+    }
+
     let participation = resolve_idempotency_participation(
       self.controller.schema,
       interaction,
       ctx,
     )
     let sched = self.controller.ensure_scheduler()
-    let now_ms = self.controller.clock.now_ms()
     let use_for_update = self.controller.driver.capabilities().supports_for_update
     let max_attempts = effective_max_retries + 1
 
     let mut final_ev_id = ""
     let mut final_events : Array[@storage.RecordMutationEvent] = []
+    let mut final_data : Array[@storage.Record] = []
     let mut final_outcome : DispatchOutcome? = None
     let mut final_after_ctx : Map[String, Json] = Map([])
 
@@ -273,10 +321,12 @@ pub async fn BusinessTransactionScope::dispatch(
         err => raise RuntimeError::Driver(err)
       }
       try {
-        let (ev_id, events, outcome, after_ctx) = self.controller.execute_dispatch_attempt_in_tx(
+        let (ev_id, events, data, outcome, after_ctx) = self.controller.execute_dispatch_attempt_in_tx(
           self.tx,
           interaction,
+          plan_opt,
           ctx,
+          query,
           participation,
           sched,
           now_ms,
@@ -288,6 +338,7 @@ pub async fn BusinessTransactionScope::dispatch(
         }
         final_ev_id = ev_id
         final_events = events
+        final_data = data
         final_outcome = outcome
         final_after_ctx = after_ctx
         break
@@ -333,6 +384,7 @@ pub async fn BusinessTransactionScope::dispatch(
         ctx,
         event_id: final_ev_id,
         mutations: final_events,
+        data: final_data,
         after_dispatch_context: final_after_ctx,
         outcome: final_outcome,
         attempts: attempts_done,
@@ -343,6 +395,8 @@ pub async fn BusinessTransactionScope::dispatch(
       event_id: final_ev_id,
       interaction_name,
       mutations: final_events,
+      data: final_data,
+      read_only: false,
       entity_retention: None,
       outcome: final_outcome,
       attempts: attempts_done,
@@ -365,6 +419,8 @@ pub async fn BusinessTransactionScope::dispatch(
             event_id: "",
             interaction_name,
             mutations: [],
+            data: [],
+            read_only: false,
             entity_retention: None,
             outcome: None,
             attempts: if attempts_done == 0 {
@@ -941,6 +997,8 @@ pub async fn[T] Controller::run_in_business_transaction(
       event_id: item.event_id,
       interaction_name: item.interaction_name,
       mutations: item.mutations,
+      data: item.data,
+      read_only: false,
       entity_retention: None,
       outcome: item.outcome,
       attempts: item.attempts,
@@ -980,6 +1038,8 @@ pub async fn[T] Controller::run_in_business_transaction(
           event_id: r.event_id,
           interaction_name: r.interaction_name,
           mutations: r.mutations,
+          data: r.data,
+          read_only: r.read_only,
           entity_retention,
           outcome: r.outcome,
           attempts: r.attempts,

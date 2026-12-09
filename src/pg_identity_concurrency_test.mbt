@@ -88,7 +88,9 @@ fn build_pg_identity_race_schema() -> @core.Schema raise @core.SchemaError {
 }
 
 ///|
-fn configure_identity_controller(controller : @runtime.Controller) -> Unit {
+fn configure_identity_controller(
+  controller : @runtime.Controller,
+) -> Unit raise {
   @computations.register_builtin_computations_on_controller(controller)
   controller.register_action("CreateNamespace", async fn(write_ctx, ictx) {
     let name = ictx.payload.get("name").unwrap()
