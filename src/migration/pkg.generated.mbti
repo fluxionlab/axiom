@@ -11,11 +11,15 @@ import {
 }
 
 // Values
+pub fn all_migration_fault_points() -> Array[MigrationFaultPoint]
+
 pub async fn apply_pre_recompute_constraint_cleanup_in_tx(&@driver.TransactionConn, MigrationSchemaPlan, dropped_tables? : Map[String, Bool]) -> Unit raise MigrationError
 
 pub async fn apply_pre_recompute_ddl(@storage.ERStorage, &@driver.DatabaseDriver, MigrationSchemaPlan, DatabaseCatalog) -> Unit raise MigrationError
 
 pub async fn apply_pre_recompute_ddl_in_tx(@storage.ERStorage, &@driver.TransactionConn, MigrationSchemaPlan, DatabaseCatalog) -> Unit raise MigrationError
+
+pub async fn apply_pre_recompute_ddl_with_op_log(@storage.ERStorage, &@driver.DatabaseDriver, MigrationManifest, MigrationManifest, MigrationSchemaPlan, String, Int64) -> Unit raise MigrationError
 
 pub async fn apply_state_graph_mapping_in_tx(@runtime.Controller, &@driver.TransactionConn, String, @runtime.ComputationTarget, @core.StateMachineSpec, Map[String, String?], MigrationHandlers, Array[@storage.RecordMutationEvent], align_output? : Bool) -> Int32 raise MigrationError
 
@@ -34,6 +38,8 @@ pub fn assert_executed_deletions_approved(MigrationDiff, MigrationDeletionAudit)
 pub async fn assert_persisted_states_legal_in_tx(@runtime.Controller, &@driver.TransactionConn, String, String, @runtime.ComputationTarget, @core.StateMachineSpec) -> Unit raise MigrationError
 
 pub async fn backfill_new_fact_property_defaults_in_tx(@runtime.Controller, &@driver.TransactionConn, Array[FactPropertyBackfillPlan], MigrationHandlers, Array[@storage.RecordMutationEvent]) -> Unit raise MigrationError
+
+pub async fn begin_or_resume_migration_run(&@driver.DatabaseDriver, String, String, Int64) -> MigrationRunState raise MigrationError
 
 pub fn build_migration_manifest(@core.Schema, function_versions? : Map[String, String]) -> MigrationManifest
 
@@ -59,19 +65,31 @@ pub fn constraint_removal_fingerprint_key(String, String, String) -> String
 
 pub fn declare_migration_compatibility(MigrationManifest, MigrationManifest, MigrationCompatibility) -> MigrationManifest
 
+pub async fn discard_unfinished_migration_run(&@driver.DatabaseDriver, String) -> Bool raise MigrationError
+
 pub async fn ensure_entity_identity_index_for_entity_in_tx(@storage.ERStorage, &@driver.TransactionConn, String) -> Unit raise MigrationError
 
 pub async fn ensure_entity_identity_indexes_in_tx(@storage.ERStorage, &@driver.TransactionConn, skip_entities? : Map[String, Bool]) -> Unit raise MigrationError
 
+pub async fn ensure_migration_control_tables(&@driver.DatabaseDriver) -> Unit raise MigrationError
+
+pub async fn ensure_migration_control_tables_in_tx(&@driver.TransactionConn) -> Unit raise MigrationError
+
 pub async fn ensure_migration_manifest_table(&@driver.DatabaseDriver) -> Unit raise MigrationError
 
 pub async fn ensure_migration_manifest_table_in_tx(&@driver.TransactionConn) -> Unit raise MigrationError
+
+pub fn extract_fault_injected_driver_error(@driver.DriverError) -> (Int32, String)?
+
+pub let fault_injected_sqlstate : String
 
 pub async fn find_catalog_superset_violations(@storage.ERStorage, &@driver.DatabaseDriver, MigrationManifest) -> Array[SchemaSupersetViolation] raise MigrationError
 
 pub fn find_constraint_reconciliation_violations(@storage.ERStorage, DatabaseCatalog) -> Array[SchemaSupersetViolation] raise MigrationError
 
 pub fn find_model_superset_violations(MigrationManifest, MigrationManifest) -> Array[SchemaSupersetViolation]
+
+pub async fn finish_migration_run(&@driver.DatabaseDriver, String, MigrationRunStatus, Int64, error_message? : String?) -> Unit raise MigrationError
 
 pub async fn get_cascade_aware_deletion_scope(@runtime.Controller, MigrationManifest, MigrationManifest, MigrationSchemaPlan, Array[ComputationRebuildItem], approved_diff? : MigrationDiff?, provisional_decisions? : Array[MigrationDecision], handlers? : MigrationHandlers, dropped_tables? : Map[String, Bool]) -> CascadeDeletionScopeResult raise MigrationError
 
@@ -91,7 +109,23 @@ pub async fn introspect_database_catalog_in_tx(&@driver.TransactionConn) -> Data
 
 pub fn is_managed_check_name(String) -> Bool
 
+pub async fn is_migration_op_complete(&@driver.DatabaseDriver, String, String) -> Bool raise MigrationError
+
+pub async fn is_migration_op_complete_in_tx(&@driver.TransactionConn, String, String) -> Bool raise MigrationError
+
+pub async fn list_migration_runs(&@driver.DatabaseDriver) -> Array[MigrationRunState] raise MigrationError
+
+pub async fn load_latest_migration_run(&@driver.DatabaseDriver) -> MigrationRunState? raise MigrationError
+
 pub async fn load_migration_manifest(&@driver.DatabaseDriver) -> MigrationManifest? raise MigrationError
+
+pub async fn load_migration_op_log(&@driver.DatabaseDriver, String) -> Array[MigrationOpLogEntry] raise MigrationError
+
+pub async fn load_unfinished_migration_run(&@driver.DatabaseDriver) -> MigrationRunState? raise MigrationError
+
+pub async fn mark_migration_op_complete(&@driver.DatabaseDriver, String, String, Int64) -> Unit raise MigrationError
+
+pub async fn mark_migration_op_complete_in_tx(&@driver.TransactionConn, String, String, Int64) -> Unit raise MigrationError
 
 pub let max_accepted_model_hashes : Int32
 
@@ -100,6 +134,10 @@ pub let migration_manifest_current_key : String
 pub let migration_manifest_generator_version : String
 
 pub let migration_manifest_table_name : String
+
+pub let migration_op_log_table_name : String
+
+pub let migration_run_state_table_name : String
 
 pub fn normalize_sql_predicate(String) -> String
 
@@ -139,7 +177,11 @@ pub fn sm_migration_state_key(String, String?) -> String
 
 pub fn strip_column_constraint_clauses(String) -> String
 
-pub fn validate_approved_diff_pure(MigrationDiff?, MigrationManifest, MigrationManifest, MigrationHandlers, MigrationDiff, live_destructive_ids? : Map[String, Array[String]], live_destructive_scopes? : Array[DestructiveScopeEntry], use_simulated_scopes? : Bool, destructive_scope_exact? : Bool) -> Array[ComputationRebuildItem] raise MigrationError
+pub async fn update_migration_run_phase(&@driver.DatabaseDriver, String, MigrationPhase, MigrationRunStatus, Int64) -> Unit raise MigrationError
+
+pub async fn update_migration_run_phase_in_tx(&@driver.TransactionConn, String, MigrationPhase, MigrationRunStatus, Int64) -> Unit raise MigrationError
+
+pub fn validate_approved_diff_pure(MigrationDiff?, MigrationManifest, MigrationManifest, MigrationHandlers, MigrationDiff, live_destructive_ids? : Map[String, Array[String]], live_destructive_scopes? : Array[DestructiveScopeEntry], use_simulated_scopes? : Bool, destructive_scope_exact? : Bool, live_catalog? : DatabaseCatalog?) -> Array[ComputationRebuildItem] raise MigrationError
 
 pub async fn write_persisted_sm_state_in_tx(@storage.ERStorage, &@driver.TransactionConn, String, String?, String) -> Unit raise MigrationError
 
@@ -160,6 +202,7 @@ pub(all) suberror MigrationError {
   DialectCapability(dialect~ : @driver.Dialect, operation~ : String, reason~ : String)
   InvalidPersistedState(data_context~ : String, host_id~ : String, persisted_state~ : String, allowed_states~ : Array[String], message~ : String)
   FaultInjected(phase~ : String, call_index~ : Int32, message~ : String)
+  MigrationRunConflict(active_run_id~ : String, active_target_model_hash~ : String, active_phase~ : String, requested_target_model_hash~ : String, message~ : String)
   ManifestCorrupted(message~ : String)
   Runtime(@runtime.RuntimeError)
   Storage(@storage.StorageError)
@@ -364,6 +407,10 @@ pub(all) struct DictionaryManifest {
   computed : Bool
 }
 
+pub struct DriverFaultState {
+  // private fields
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct DryRunPlan {
   diff : MigrationDiff
@@ -395,6 +442,19 @@ pub(all) struct FactPropertyBackfillPlan {
   column_name : String
   default_value_json : @json.Json
 }
+
+pub struct FaultInjectingDriver {
+  // private fields
+}
+pub fn FaultInjectingDriver::arm(Self, Int32) -> Unit
+pub fn FaultInjectingDriver::call_count(Self) -> Int32
+pub fn FaultInjectingDriver::disarm(Self) -> Unit
+pub fn FaultInjectingDriver::inner(Self) -> &@driver.DatabaseDriver
+pub fn FaultInjectingDriver::triggered_at(Self) -> Int32?
+pub fn FaultInjectingDriver::triggered_op(Self) -> String?
+pub fn FaultInjectingDriver::triggered_sql(Self) -> String?
+pub fn FaultInjectingDriver::wrap(&@driver.DatabaseDriver, fail_on_call? : Int32, armed? : Bool, intercept_queries? : Bool, intercept_executes? : Bool, intercept_commits? : Bool, fail_after_execute? : Bool, hard_kill_after_trigger? : Bool) -> Self
+pub impl @driver.DatabaseDriver for FaultInjectingDriver
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GenerateMigrationDiffOptions {
@@ -540,6 +600,35 @@ pub fn MigrationEngine::new(function_versions? : Map[String, String]) -> Self
 pub async fn MigrationEngine::setup(Self, @runtime.Controller, options? : SetupMigrationOptions) -> SetupOutcome raise MigrationError
 pub async fn MigrationEngine::validate_approved_diff(Self, @runtime.Controller, MigrationDiff?, handlers? : MigrationHandlers) -> DryRunPlan raise MigrationError
 
+pub struct MigrationFaultInjector {
+  // private fields
+}
+pub fn MigrationFaultInjector::at_phase_name(String, max_triggers? : Int32) -> Self raise MigrationError
+pub fn MigrationFaultInjector::at_point(MigrationFaultPoint, max_triggers? : Int32) -> Self
+pub fn MigrationFaultInjector::check(Self, MigrationFaultPoint) -> Unit raise MigrationError
+pub fn MigrationFaultInjector::disarm(Self) -> Unit
+pub fn MigrationFaultInjector::none() -> Self
+pub fn MigrationFaultInjector::observed_points(Self) -> Array[MigrationFaultPoint]
+pub fn MigrationFaultInjector::trigger_count(Self) -> Int32
+pub fn MigrationFaultInjector::with_callback((MigrationFaultPoint) -> String?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MigrationFaultPoint {
+  BeforePending
+  AfterPending
+  BeforeSchemaApplied
+  AfterSchemaApplied
+  BeforeComputationApplied
+  AfterComputationApplied
+  BeforeConstraintsApplied
+  AfterConstraintsApplied
+  BeforeManifestWritten
+  AfterManifestWrittenInTx
+  AfterManifestWrittenPostCommit
+}
+pub fn MigrationFaultPoint::as_str(Self) -> String
+pub fn MigrationFaultPoint::from_str(String) -> Self?
+
 pub(all) struct MigrationHandlerContext {
   controller : @runtime.Controller
   data_context : String
@@ -576,13 +665,36 @@ pub fn MigrationManifest::from_json_string(String) -> Self raise MigrationError
 pub fn MigrationManifest::to_canonical_json_string(Self) -> String
 pub fn MigrationManifest::to_json(Self) -> @json.Json
 
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationOpLogEntry {
+  migration_id : String
+  op_key : String
+  completed_at : Int64
+}
+
 pub(all) struct MigrationOptions {
   approved_diff : MigrationDiff?
   handlers : MigrationHandlers
   dry_run : Bool
+  fault_injector : MigrationFaultInjector?
 }
 pub fn MigrationOptions::default() -> Self
-pub fn MigrationOptions::new(approved_diff? : MigrationDiff?, handlers? : MigrationHandlers, dry_run? : Bool) -> Self
+pub fn MigrationOptions::new(approved_diff? : MigrationDiff?, handlers? : MigrationHandlers, dry_run? : Bool, fault_injector? : MigrationFaultInjector?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MigrationPhase {
+  Pending
+  SchemaApplied
+  ComputationApplied
+  ConstraintsApplied
+  ManifestWritten
+  Succeeded
+  Failed
+}
+pub fn MigrationPhase::as_str(Self) -> String
+pub fn MigrationPhase::from_str(String) -> Self?
+pub fn MigrationPhase::order_rank(Self) -> Int32
+pub fn MigrationPhase::reached(Self, Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MigrationPlan {
@@ -599,6 +711,27 @@ pub(all) struct MigrationPlan {
   invalidated_async_task_count : Int64
   seeded_sequence_scopes : Int32
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationRunState {
+  id : String
+  target_model_hash : String
+  approved_diff_hash : String
+  phase : MigrationPhase
+  status : MigrationRunStatus
+  error_message : String?
+  updated_at : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MigrationRunStatus {
+  Pending
+  Running
+  Succeeded
+  Failed
+}
+pub fn MigrationRunStatus::as_str(Self) -> String
+pub fn MigrationRunStatus::from_str(String) -> Self?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MigrationSafetyReview {

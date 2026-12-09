@@ -512,6 +512,79 @@ fn diff_id_sets(
 /// Returns the approved `Array[ComputationRebuildItem]` on success, or raises a typed
 /// `MigrationError` on any staleness, tampering, missing/extra/invalid decision,
 /// constraint fingerprint drift, handler absence, or blocking condition.
+
+///|
+fn approved_changes_match_expected(
+  approved_changes : Array[MigrationChange],
+  expected_changes : Array[MigrationChange],
+  previous_manifest : MigrationManifest,
+  next_manifest : MigrationManifest,
+  live_catalog : DatabaseCatalog?,
+) -> Bool {
+  if approved_changes == expected_changes {
+    return true
+  }
+  let catalog = match live_catalog {
+    Some(c) => c
+    None => return false
+  }
+  // Every change currently expected MUST still be present verbatim in approved_changes.
+  let approved_by_key : Map[String, MigrationChange] = Map([])
+  for ch in approved_changes {
+    approved_by_key.set(change_key(ch), ch)
+  }
+  let expected_by_key : Map[String, MigrationChange] = Map([])
+  for ch in expected_changes {
+    let k = change_key(ch)
+    expected_by_key.set(k, ch)
+    match approved_by_key.get(k) {
+      Some(ach) if ach == ch => ()
+      _ => return false
+    }
+  }
+  // Any extra change in approved_changes is permitted ONLY if it is an Added constraint on a
+  // brand-new table (absent from previous_manifest, present in next_manifest) that was already
+  // materialized during an interrupted `schema-applied` pre-recompute DDL phase (e.g. inline
+  // NonNull CHECK or EntityIdentity index on a newly created entity table).
+  let prev_tables : Map[String, Bool] = Map([])
+  for t in previous_manifest.storage.tables {
+    prev_tables.set(t.table_name, true)
+  }
+  let next_tables : Map[String, Bool] = Map([])
+  for t in next_manifest.storage.tables {
+    next_tables.set(t.table_name, true)
+  }
+  for ch in approved_changes {
+    let k = change_key(ch)
+    if expected_by_key.contains(k) {
+      continue
+    }
+    match ch {
+      MigrationChange::Constraint(
+        change_type=ChangeType::Added,
+        table_name~,
+        physical_name~,
+        ..
+      ) => {
+        if prev_tables.contains(table_name) || !next_tables.contains(table_name) {
+          return false
+        }
+        match catalog.tables.get(table_name) {
+          Some(cat_tbl) =>
+            if !cat_tbl.indexes.contains(physical_name) &&
+              !cat_tbl.checks.contains(physical_name) {
+              return false
+            }
+          None => return false
+        }
+      }
+      _ => return false
+    }
+  }
+  true
+}
+
+///|
 pub fn validate_approved_diff_pure(
   approved_diff_opt : MigrationDiff?,
   previous_manifest : MigrationManifest,
@@ -522,6 +595,7 @@ pub fn validate_approved_diff_pure(
   live_destructive_scopes~ : Array[DestructiveScopeEntry] = [],
   use_simulated_scopes~ : Bool = false,
   destructive_scope_exact~ : Bool = true,
+  live_catalog~ : DatabaseCatalog? = None,
 ) -> Array[ComputationRebuildItem] raise MigrationError {
   let approved_diff = match approved_diff_opt {
     Some(d) => d
@@ -1184,7 +1258,13 @@ pub fn validate_approved_diff_pure(
   }
 
   // Guard against forged approved_diff whose changes list was altered even if diff_hash was recomputed
-  if approved_diff.changes != expected_diff.changes {
+  if !approved_changes_match_expected(
+      approved_diff.changes,
+      expected_diff.changes,
+      previous_manifest,
+      next_manifest,
+      live_catalog,
+    ) {
     raise MigrationError::InvalidApprovedDiff(
       message="Migration approved_diff changes no longer match live database and schema state; regenerate the diff and review again.",
     )
@@ -1319,6 +1399,7 @@ pub async fn MigrationEngine::validate_approved_diff(
     live_destructive_scopes=scope_entries,
     use_simulated_scopes=use_sim,
     destructive_scope_exact=scope_exact,
+    live_catalog=Some(catalog),
   )
   let verified_diff = approved_diff.unwrap()
   assert_destructive_scope_allowed(

@@ -1542,15 +1542,21 @@ pub fn plan_migration_schema(
     prev_tables_map.set(t.table_name, t)
   }
 
-  // 1. Pre-recompute additive DDL (new tables and new columns on existing tables)
+  // 1. Pre-recompute additive DDL (new tables and new columns on existing tables).
+  //    Computed from previous_manifest -> next_manifest unioned with live catalog absence so
+  //    resuming after a `schema-applied` crash keeps `pre_recompute_ddl` invariant while
+  //    executors (`apply_pre_recompute_ddl_with_op_log` / `apply_pre_recompute_ddl_in_tx`)
+  //    skip already-created tables/columns via `_MigrationOpLog_` + live catalog checks.
   for tbl in next_manifest.storage.tables {
     let logical_path = if tbl.record_names.length() == 1 {
       tbl.record_names[0]
     } else {
       tbl.table_name
     }
-    match catalog.tables.get(tbl.table_name) {
-      None =>
+    let prev_tbl_opt = prev_tables_map.get(tbl.table_name)
+    let cat_tbl_opt = catalog.tables.get(tbl.table_name)
+    match (prev_tbl_opt, cat_tbl_opt) {
+      (None, _) | (_, None) =>
         pre_recompute_ddl.push(
           AdditiveDDLOp::CreateTable(
             table_name=tbl.table_name,
@@ -1558,9 +1564,14 @@ pub fn plan_migration_schema(
             description="create table " + tbl.table_name,
           ),
         )
-      Some(cat_tbl) =>
+      (Some(prev_tbl), Some(cat_tbl)) => {
+        let prev_cols : Map[String, Bool] = Map([])
+        for pc in prev_tbl.columns {
+          prev_cols.set(pc.column_name, true)
+        }
         for col in tbl.columns {
-          if !cat_tbl.columns.contains(col.column_name) {
+          if !prev_cols.contains(col.column_name) ||
+            !cat_tbl.columns.contains(col.column_name) {
             pre_recompute_ddl.push(
               AdditiveDDLOp::AddColumn(
                 table_name=tbl.table_name,
@@ -1576,6 +1587,7 @@ pub fn plan_migration_schema(
             )
           }
         }
+      }
     }
   }
 
@@ -1598,6 +1610,11 @@ pub fn plan_migration_schema(
     ) catch {
       err => raise MigrationError::Storage(err)
     }
+    let tbl_label = if prev_tables_map.contains(spec.table_name) {
+      "table"
+    } else {
+      "new table"
+    }
     match spec.object_type {
       @storage.ManagedConstraintObjectType::Index => {
         declared_index_keys.set(key, true)
@@ -1616,7 +1633,9 @@ pub fn plan_migration_schema(
               requires_approval: false,
               reason: "managed index '" +
               spec.physical_name +
-              "' will be created on new table '" +
+              "' will be created on " +
+              tbl_label +
+              " '" +
               spec.table_name +
               "'",
             })
@@ -1636,7 +1655,9 @@ pub fn plan_migration_schema(
                   requires_approval: false,
                   reason: "managed index '" +
                   spec.physical_name +
-                  "' will be created on table '" +
+                  "' will be created on " +
+                  tbl_label +
+                  " '" +
                   spec.table_name +
                   "'",
                 })
@@ -1685,7 +1706,9 @@ pub fn plan_migration_schema(
               requires_approval: false,
               reason: "managed CHECK constraint '" +
               spec.physical_name +
-              "' will be created on new table '" +
+              "' will be created on " +
+              tbl_label +
+              " '" +
               spec.table_name +
               "'",
             })
@@ -1705,7 +1728,9 @@ pub fn plan_migration_schema(
                   requires_approval: false,
                   reason: "managed CHECK constraint '" +
                   spec.physical_name +
-                  "' will be created on table '" +
+                  "' will be created on " +
+                  tbl_label +
+                  " '" +
                   spec.table_name +
                   "'",
                 })

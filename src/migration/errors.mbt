@@ -321,6 +321,13 @@ pub(all) suberror MigrationError {
     message~ : String,
   )
   FaultInjected(phase~ : String, call_index~ : Int32, message~ : String)
+  MigrationRunConflict(
+    active_run_id~ : String,
+    active_target_model_hash~ : String,
+    active_phase~ : String,
+    requested_target_model_hash~ : String,
+    message~ : String,
+  )
   ManifestCorrupted(message~ : String)
   Runtime(@runtime.RuntimeError)
   Storage(@storage.StorageError)
@@ -345,6 +352,7 @@ pub fn MigrationError::message(self : MigrationError) -> String {
     MigrationError::DialectCapability(reason~, ..) => reason
     MigrationError::InvalidPersistedState(message~, ..) => message
     MigrationError::FaultInjected(message~, ..) => message
+    MigrationError::MigrationRunConflict(message~, ..) => message
     MigrationError::ManifestCorrupted(message~) => message
     MigrationError::Runtime(e) => @debug.to_string(e)
     MigrationError::Storage(e) => @debug.to_string(e)

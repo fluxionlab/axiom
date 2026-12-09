@@ -438,14 +438,7 @@ fn make_simulation_diff(
 }
 
 ///|
-/// Simulates the full migration recomputation pipeline inside an isolated `SERIALIZABLE`
-/// transaction (`apply_pre_recompute_ddl_in_tx` + constraint cleanup + default backfill +
-/// filtered membership diffs + topological recomputation in `Simulate` mode) and ALWAYS
-/// rolls back via an internal sentinel error (`REQ-06`, `D-07`).
-/// Never triggers external side-effect hooks or commits any DDL/DML changes.
-/// Returns `Some(entries)` with exact cascade-aware deletion IDs on success, or `None` if
-/// simulation is infeasible (e.g. missing event/async handler before approval).
-pub async fn simulate_cascade_deletion_scope(
+async fn simulate_cascade_deletion_scope_inner(
   controller : @runtime.Controller,
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
@@ -455,7 +448,8 @@ pub async fn simulate_cascade_deletion_scope(
   provisional_decisions~ : Array[MigrationDecision] = [],
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
   dropped_tables~ : Map[String, Bool] = Map([]),
-) -> Array[DestructiveScopeEntry]? noraise {
+  propagate_faults~ : Bool = false,
+) -> Array[DestructiveScopeEntry]? raise MigrationError {
   let driver = controller.driver()
   let sim_diff = match approved_diff {
     Some(d) => d
@@ -519,7 +513,16 @@ pub async fn simulate_cascade_deletion_scope(
     )
   } catch {
     SimulationRollbackSentinel::Rollback => rolled_back_cleanly = true
-    _ => return None
+    other =>
+      if propagate_faults {
+        match normalize_migration_error(other, "simulation") {
+          MigrationError::FaultInjected(phase~, call_index~, message~) =>
+            raise MigrationError::FaultInjected(phase~, call_index~, message~)
+          _ => return None
+        }
+      } else {
+        return None
+      }
   }
   if !rolled_back_cleanly {
     return None
@@ -579,6 +582,41 @@ pub async fn simulate_cascade_deletion_scope(
     }
   }
   Some(out)
+}
+
+///|
+/// Simulates the full migration recomputation pipeline inside an isolated `SERIALIZABLE`
+/// transaction (`apply_pre_recompute_ddl_in_tx` + constraint cleanup + default backfill +
+/// filtered membership diffs + topological recomputation in `Simulate` mode) and ALWAYS
+/// rolls back via an internal sentinel error (`REQ-06`, `D-07`).
+/// Never triggers external side-effect hooks or commits any DDL/DML changes.
+/// Returns `Some(entries)` with exact cascade-aware deletion IDs on success, or `None` if
+/// simulation is infeasible (e.g. missing event/async handler before approval).
+pub async fn simulate_cascade_deletion_scope(
+  controller : @runtime.Controller,
+  previous_manifest : MigrationManifest,
+  next_manifest : MigrationManifest,
+  schema_plan : MigrationSchemaPlan,
+  rebuild_plan : Array[ComputationRebuildItem],
+  approved_diff~ : MigrationDiff? = None,
+  provisional_decisions~ : Array[MigrationDecision] = [],
+  handlers~ : MigrationHandlers = MigrationHandlers::empty(),
+  dropped_tables~ : Map[String, Bool] = Map([]),
+) -> Array[DestructiveScopeEntry]? noraise {
+  simulate_cascade_deletion_scope_inner(
+    controller,
+    previous_manifest,
+    next_manifest,
+    schema_plan,
+    rebuild_plan,
+    approved_diff~,
+    provisional_decisions~,
+    handlers~,
+    dropped_tables~,
+    propagate_faults=false,
+  ) catch {
+    _ => None
+  }
 }
 
 ///|
@@ -701,7 +739,7 @@ pub async fn get_cascade_aware_deletion_scope(
     return { entries: [], exact: true, }
   }
   match
-    simulate_cascade_deletion_scope(
+    simulate_cascade_deletion_scope_inner(
       controller,
       previous_manifest,
       next_manifest,
@@ -711,6 +749,7 @@ pub async fn get_cascade_aware_deletion_scope(
       provisional_decisions~,
       handlers~,
       dropped_tables~,
+      propagate_faults=true,
     ) {
     Some(entries) => { entries, exact: true, }
     None => {
