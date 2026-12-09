@@ -488,6 +488,7 @@ async fn MigrationEngine::migrate_with_lock(
         }
         let empty_schema_plan : MigrationSchemaPlan = {
           pre_recompute_ddl: [],
+          column_promotions: [],
           constraint_changes: [],
           blocking_changes: [],
           fact_property_backfills: [],
@@ -656,6 +657,7 @@ async fn MigrationEngine::migrate_with_lock(
       validated.schema_plan,
       run.id,
       next_ts(),
+      dropped_tables~,
     )
 
     heartbeat_lock_opt(lock_guard, driver, controller.now_ms())

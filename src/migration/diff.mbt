@@ -106,6 +106,7 @@ pub(all) struct FactPropertyBackfillPlan {
 #derive(Eq, Debug)
 pub(all) struct MigrationSchemaPlan {
   pre_recompute_ddl : Array[AdditiveDDLOp]
+  column_promotions : Array[ColumnPromotionOp]
   constraint_changes : Array[MigrationConstraintChange]
   blocking_changes : Array[StorageBlockingChange]
   fact_property_backfills : Array[FactPropertyBackfillPlan]
@@ -305,6 +306,18 @@ pub(all) enum MigrationChange {
     id~ : String,
     change_type~ : ChangeType,
     data_context~ : String,
+    reason~ : String,
+  )
+  ColumnPromotion(
+    id~ : String,
+    table_name~ : String,
+    column_name~ : String,
+    data_context~ : String,
+    evolution_kind~ : ColumnEvolutionKind,
+    old_logical_kind~ : String,
+    new_logical_kind~ : String,
+    old_nullable~ : Bool,
+    new_nullable~ : Bool,
     reason~ : String,
   )
   Constraint(
@@ -873,6 +886,30 @@ fn migration_change_to_json(c : MigrationChange) -> Json {
       obj.set("data_context", Json::string(data_context))
       obj.set("reason", Json::string(reason))
     }
+    MigrationChange::ColumnPromotion(
+      id~,
+      table_name~,
+      column_name~,
+      data_context~,
+      evolution_kind~,
+      old_logical_kind~,
+      new_logical_kind~,
+      old_nullable~,
+      new_nullable~,
+      reason~,
+    ) => {
+      obj.set("kind", Json::string("column-promotion"))
+      obj.set("id", Json::string(id))
+      obj.set("table_name", Json::string(table_name))
+      obj.set("column_name", Json::string(column_name))
+      obj.set("data_context", Json::string(data_context))
+      obj.set("evolution_kind", Json::string(evolution_kind.as_str()))
+      obj.set("old_logical_kind", Json::string(old_logical_kind))
+      obj.set("new_logical_kind", Json::string(new_logical_kind))
+      obj.set("old_nullable", Json::boolean(old_nullable))
+      obj.set("new_nullable", Json::boolean(new_nullable))
+      obj.set("reason", Json::string(reason))
+    }
     MigrationChange::Constraint(
       id~,
       change_type~,
@@ -1142,6 +1179,8 @@ fn change_key(c : MigrationChange) -> String {
       "empty-fact-record-removal:" + record_name
     MigrationChange::Storage(id~, change_type~, ..) =>
       "storage:" + change_type.as_str() + ":" + id
+    MigrationChange::ColumnPromotion(table_name~, column_name~, ..) =>
+      "column-promotion:" + table_name + ":" + column_name
     MigrationChange::Constraint(table_name~, physical_name~, ..) =>
       "constraint:" + table_name + ":" + physical_name
   }
@@ -1444,57 +1483,67 @@ fn get_storage_blocking_changes(
                   reason: "fact attribute physical path changed",
                 })
               }
-              let old_col_flag = match
-                lookup_property_manifest(
-                  previous_manifest,
-                  new_rec.record_name,
-                  new_attr.name,
-                ) {
+              let old_prop = lookup_property_manifest(
+                previous_manifest,
+                new_rec.record_name,
+                new_attr.name,
+              )
+              let new_prop = lookup_property_manifest(
+                next_manifest,
+                new_rec.record_name,
+                new_attr.name,
+              )
+              let old_col_flag = match old_prop {
                 Some(p) => p.collection
                 None => false
               }
-              let new_col_flag = match
-                lookup_property_manifest(
-                  next_manifest,
-                  new_rec.record_name,
-                  new_attr.name,
-                ) {
+              let new_col_flag = match new_prop {
                 Some(p) => p.collection
                 None => false
               }
-              if old_attr.sqlite_type != new_attr.sqlite_type ||
-                old_attr.postgres_type != new_attr.postgres_type ||
-                old_attr.logical_kind != new_attr.logical_kind ||
-                old_col_flag != new_col_flag {
-                let reason = if attr_computed {
-                  "computed attribute column type, field type, or collection flag changed — compute-route DDL cannot ALTER the existing column"
-                } else {
-                  "fact attribute column type, field type, or collection flag changed"
+              let evo = classify_column_evolution(
+                old_attr,
+                new_attr,
+                old_prop~,
+                new_prop~,
+              )
+              match evo {
+                ColumnEvolutionKind::LossyOrIncompatible(reason=evo_reason) => {
+                  let reason = if attr_computed {
+                    "computed attribute column type, field type, or collection flag changed (" +
+                    evo_reason +
+                    ") — lossless ALTER COLUMN promotion is not supported"
+                  } else {
+                    "fact attribute column type, field type, or collection flag changed (" +
+                    evo_reason +
+                    ")"
+                  }
+                  blocking.push({
+                    kind: BlockingChangeKind::UnsupportedDestructiveSchemaChange,
+                    logical_path: new_rec.record_name + "." + new_attr.name,
+                    computation_id: None,
+                    old_physical_path: Some(
+                      old_attr.logical_kind +
+                      "/" +
+                      old_attr.sqlite_type +
+                      "/" +
+                      old_attr.postgres_type +
+                      "/" +
+                      old_col_flag.to_string(),
+                    ),
+                    new_physical_path: Some(
+                      new_attr.logical_kind +
+                      "/" +
+                      new_attr.sqlite_type +
+                      "/" +
+                      new_attr.postgres_type +
+                      "/" +
+                      new_col_flag.to_string(),
+                    ),
+                    reason,
+                  })
                 }
-                blocking.push({
-                  kind: BlockingChangeKind::UnsupportedDestructiveSchemaChange,
-                  logical_path: new_rec.record_name + "." + new_attr.name,
-                  computation_id: None,
-                  old_physical_path: Some(
-                    old_attr.logical_kind +
-                    "/" +
-                    old_attr.sqlite_type +
-                    "/" +
-                    old_attr.postgres_type +
-                    "/" +
-                    old_col_flag.to_string(),
-                  ),
-                  new_physical_path: Some(
-                    new_attr.logical_kind +
-                    "/" +
-                    new_attr.sqlite_type +
-                    "/" +
-                    new_attr.postgres_type +
-                    "/" +
-                    new_col_flag.to_string(),
-                  ),
-                  reason,
-                })
+                _ => ()
               }
             }
           }
@@ -1609,6 +1658,8 @@ fn plan_migration_schema(
       spec,
       col_map,
     ) catch {
+      @storage.StorageError::Unsupported(reason) =>
+        "-- unsupported-dialect-constraint:" + spec.physical_name + ":" + reason
       err => raise MigrationError::Storage(err)
     }
     let tbl_label = if prev_tables_map.contains(spec.table_name) {
@@ -1871,7 +1922,10 @@ fn plan_migration_schema(
     }
   })
 
-  // 3. Storage blocking changes
+  // 3. Safe lossless column promotions & storage blocking changes
+  let column_promotions = collect_column_promotions(
+    previous_manifest, next_manifest,
+  )
   let blocking_changes = get_storage_blocking_changes(
     previous_manifest, next_manifest,
   )
@@ -1950,6 +2004,7 @@ fn plan_migration_schema(
   let _ = prev_tables_map
   {
     pre_recompute_ddl,
+    column_promotions,
     constraint_changes,
     blocking_changes,
     fact_property_backfills,
@@ -1968,6 +2023,7 @@ fn classify_migration_compatibility(
   required_decisions : Array[MigrationDecisionRequirement],
   decisions : Array[MigrationDecision]?,
   fact_property_backfills : Array[FactPropertyBackfillPlan],
+  column_promotions~ : Array[ColumnPromotionOp] = [],
 ) -> MigrationCompatibility {
   let reasons : Array[String] = []
   for v in find_model_superset_violations(previous_manifest, next_manifest) {
@@ -1977,6 +2033,24 @@ fn classify_migration_compatibility(
   let prev_tables : Map[String, Bool] = Map([])
   for t in previous_manifest.storage.tables {
     prev_tables.set(t.table_name, true)
+  }
+  for op in column_promotions {
+    if !prev_tables.contains(op.table_name) {
+      continue
+    }
+    match op.evolution_kind {
+      ColumnEvolutionKind::NullableRelaxed
+      | ColumnEvolutionKind::NullableTightened =>
+        reasons.push(
+          "column nullability changed on existing table \"" +
+          op.table_name +
+          "\".\"" +
+          op.column_name +
+          "\": " +
+          op.evolution_kind.as_str(),
+        )
+      _ => ()
+    }
   }
   for cc in constraint_changes {
     if !prev_tables.contains(cc.table_name) {
@@ -2944,6 +3018,22 @@ fn build_migration_diff_pure(
         )
     }
   }
+  for op in schema_plan.column_promotions {
+    changes.push(
+      MigrationChange::ColumnPromotion(
+        id=op.table_name + "." + op.column_name,
+        table_name=op.table_name,
+        column_name=op.column_name,
+        data_context=op.logical_path,
+        evolution_kind=op.evolution_kind,
+        old_logical_kind=op.old_logical_kind,
+        new_logical_kind=op.new_logical_kind,
+        old_nullable=op.old_nullable,
+        new_nullable=op.new_nullable,
+        reason=op.description,
+      ),
+    )
+  }
   for b in schema_plan.blocking_changes {
     changes.push(
       MigrationChange::Storage(
@@ -3249,6 +3339,7 @@ fn build_migration_diff_pure(
     [],
     schema_plan.constraint_changes,
     schema_plan.fact_property_backfills,
+    column_promotions=schema_plan.column_promotions,
   )
 }
 
@@ -3262,6 +3353,7 @@ fn finalize_diff_structure(
   destructive_scopes : Array[DestructiveScopeEntry],
   constraint_changes : Array[MigrationConstraintChange],
   fact_property_backfills : Array[FactPropertyBackfillPlan],
+  column_promotions~ : Array[ColumnPromotionOp] = [],
 ) -> MigrationDiff {
   // Deduplicate & sort changes deterministically by canonical key
   let change_map : Map[String, MigrationChange] = Map([])
@@ -3349,6 +3441,7 @@ fn finalize_diff_structure(
     sorted_reqs,
     None,
     fact_property_backfills,
+    column_promotions~,
   )
 
   let draft : MigrationDiff = {
@@ -4071,5 +4164,6 @@ async fn enrich_diff_with_live_db(
     destructive_scopes,
     schema_plan.constraint_changes,
     schema_plan.fact_property_backfills,
+    column_promotions=schema_plan.column_promotions,
   )
 }

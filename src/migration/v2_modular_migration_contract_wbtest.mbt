@@ -1412,6 +1412,7 @@ fn abort_unreachable_plan() -> MigrationPlan {
     approved_diff_hash: "",
     schema_plan: {
       pre_recompute_ddl: [],
+      column_promotions: [],
       constraint_changes: [],
       blocking_changes: [],
       fact_property_backfills: [],

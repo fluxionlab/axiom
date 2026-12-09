@@ -520,6 +520,7 @@ fn approved_changes_match_expected(
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   live_catalog : DatabaseCatalog?,
+  already_promoted_tables~ : Map[String, Bool] = Map([]),
 ) -> Bool {
   if approved_changes == expected_changes {
     return true
@@ -542,10 +543,13 @@ fn approved_changes_match_expected(
       _ => return false
     }
   }
-  // Any extra change in approved_changes is permitted ONLY if it is an Added constraint on a
-  // brand-new table (absent from previous_manifest, present in next_manifest) that was already
-  // materialized during an interrupted `schema-applied` pre-recompute DDL phase (e.g. inline
-  // NonNull CHECK or EntityIdentity index on a newly created entity table).
+  // Any extra change in approved_changes is permitted ONLY if:
+  // 1. It is an Added constraint on a brand-new table (absent from previous_manifest, present
+  //    in next_manifest) that was already materialized during an interrupted `schema-applied`
+  //    pre-recompute DDL phase (e.g. inline NonNull CHECK or EntityIdentity index); OR
+  // 2. It is a `ManagedConstraintKind::Check` (`axiom_chk_*`) change on a table whose Phase 1
+  //    evolution op (`pre-ddl:promote-table:...`) is already recorded complete in `_MigrationOpLog_`
+  //    for this exact resuming run (`D-04`, `R-04`).
   let prev_tables : Map[String, Bool] = Map([])
   for t in previous_manifest.storage.tables {
     prev_tables.set(t.table_name, true)
@@ -560,6 +564,11 @@ fn approved_changes_match_expected(
       continue
     }
     match ch {
+      MigrationChange::Constraint(
+        constraint_kind=@storage.ManagedConstraintKind::Check,
+        table_name~,
+        ..
+      ) if already_promoted_tables.contains(table_name) => ()
       MigrationChange::Constraint(
         change_type=ChangeType::Added,
         table_name~,
@@ -596,6 +605,7 @@ fn validate_approved_diff_pure(
   use_simulated_scopes~ : Bool = false,
   destructive_scope_exact~ : Bool = true,
   live_catalog~ : DatabaseCatalog? = None,
+  already_promoted_tables~ : Map[String, Bool] = Map([]),
 ) -> Array[ComputationRebuildItem] raise MigrationError {
   let approved_diff = match approved_diff_opt {
     Some(d) => d
@@ -1094,19 +1104,25 @@ fn validate_approved_diff_pure(
       MigrationDecision::ConstraintRemoval(
         table_name~,
         physical_name~,
+        constraint_kind~,
         previous_definition~,
         ..
       ) =>
         if !req_map.contains(k) {
-          raise MigrationError::InvalidApprovedDiff(
-            message="Constraint removal decision does not match live database definition for '" +
-              physical_name +
-              "' on '" +
-              table_name +
-              "' (approved fingerprint: " +
-              previous_definition +
-              "). Regenerate the diff and review again.",
-          )
+          if constraint_kind == @storage.ManagedConstraintKind::Check &&
+            already_promoted_tables.contains(table_name) {
+            ()
+          } else {
+            raise MigrationError::InvalidApprovedDiff(
+              message="Constraint removal decision does not match live database definition for '" +
+                physical_name +
+                "' on '" +
+                table_name +
+                "' (approved fingerprint: " +
+                previous_definition +
+                "). Regenerate the diff and review again.",
+            )
+          }
         }
       MigrationDecision::EventRebuildHandler(data_context~, handler_ref~, ..) => {
         if !req_map.contains(k) {
@@ -1264,6 +1280,7 @@ fn validate_approved_diff_pure(
       previous_manifest,
       next_manifest,
       live_catalog,
+      already_promoted_tables~,
     ) {
     raise MigrationError::InvalidApprovedDiff(
       message="Migration approved_diff changes no longer match live database and schema state; regenerate the diff and review again.",
@@ -1390,6 +1407,26 @@ pub async fn MigrationEngine::validate_approved_diff(
     ([], true, false)
   }
 
+  let already_promoted_tables : Map[String, Bool] = match approved_diff {
+    Some(d) =>
+      match load_unfinished_migration_run(driver) {
+        Some(existing_run) if existing_run.target_model_hash ==
+          next_manifest.model_hash &&
+          existing_run.approved_diff_hash == d.diff_hash =>
+          collect_already_promoted_tables(
+            driver,
+            controller.storage,
+            previous_manifest,
+            schema_plan,
+            catalog,
+            collect_approved_dropped_tables(d),
+            existing_run.id,
+          )
+        _ => Map([])
+      }
+    None => Map([])
+  }
+
   let rebuild_plan = validate_approved_diff_pure(
     approved_diff,
     previous_manifest,
@@ -1400,6 +1437,7 @@ pub async fn MigrationEngine::validate_approved_diff(
     use_simulated_scopes=use_sim,
     destructive_scope_exact=scope_exact,
     live_catalog=Some(catalog),
+    already_promoted_tables~,
   )
   let verified_diff = approved_diff.unwrap()
   assert_destructive_scope_allowed(
@@ -1414,6 +1452,7 @@ pub async fn MigrationEngine::validate_approved_diff(
     expected_diff.required_decisions,
     Some(verified_diff.decisions),
     schema_plan.fact_property_backfills,
+    column_promotions=schema_plan.column_promotions,
   )
   {
     diff: verified_diff,

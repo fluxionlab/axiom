@@ -17,6 +17,8 @@ pub fn approve_migration_diff(MigrationDiff, Array[MigrationDecision]) -> Migrat
 
 pub fn build_migration_manifest(@core.Schema, function_versions? : Map[String, String]) -> MigrationManifest
 
+pub fn classify_column_evolution(StorageAttributeManifest, StorageAttributeManifest, old_prop? : PropertyManifest?, new_prop? : PropertyManifest?) -> ColumnEvolutionKind
+
 pub fn compute_migration_diff_hash(MigrationDiff) -> String
 
 pub fn declare_migration_compatibility(MigrationManifest, MigrationManifest, MigrationCompatibility) -> MigrationManifest
@@ -142,6 +144,37 @@ pub(all) enum ChangeType {
   Blocked
 }
 pub fn ChangeType::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ColumnEvolutionKind {
+  Unchanged
+  IntToFloat
+  IntToDecimal(precision~ : Int32, scale~ : Int32)
+  DecimalWidening(from_precision~ : Int32, from_scale~ : Int32, to_precision~ : Int32, to_scale~ : Int32)
+  NullableRelaxed
+  NullableTightened
+  LossyOrIncompatible(reason~ : String)
+}
+pub fn ColumnEvolutionKind::as_str(Self) -> String
+pub fn ColumnEvolutionKind::changes_type(Self) -> Bool
+pub fn ColumnEvolutionKind::is_lossless(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ColumnPromotionOp {
+  table_name : String
+  column_name : String
+  logical_path : String
+  evolution_kind : ColumnEvolutionKind
+  old_logical_kind : String
+  new_logical_kind : String
+  old_sqlite_type : String
+  new_sqlite_type : String
+  old_postgres_type : String
+  new_postgres_type : String
+  old_nullable : Bool
+  new_nullable : Bool
+  description : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ComputationChangeType {
@@ -385,6 +418,7 @@ pub(all) enum MigrationChange {
   ComputationTakeover(id~ : String, data_context~ : String, computation_id~ : String, target_type~ : TakeoverTargetType, expected_existing_count~ : Int32, expected_host_count~ : Int32?, reason~ : String)
   EmptyFactRecordRemoval(id~ : String, record_name~ : String, table_name~ : String, expected_count~ : Int32, reason~ : String)
   Storage(id~ : String, change_type~ : ChangeType, data_context~ : String, reason~ : String)
+  ColumnPromotion(id~ : String, table_name~ : String, column_name~ : String, data_context~ : String, evolution_kind~ : ColumnEvolutionKind, old_logical_kind~ : String, new_logical_kind~ : String, old_nullable~ : Bool, new_nullable~ : Bool, reason~ : String)
   Constraint(id~ : String, change_type~ : ChangeType, data_context~ : String, constraint_kind~ : @storage.ManagedConstraintKind, table_name~ : String, physical_name~ : String, previous_definition~ : String?, next_definition~ : String?, reason~ : String)
 }
 
@@ -646,6 +680,7 @@ pub(all) struct MigrationSafetyReview {
 #derive(Eq, @debug.Debug)
 pub(all) struct MigrationSchemaPlan {
   pre_recompute_ddl : Array[AdditiveDDLOp]
+  column_promotions : Array[ColumnPromotionOp]
   constraint_changes : Array[MigrationConstraintChange]
   blocking_changes : Array[StorageBlockingChange]
   fact_property_backfills : Array[FactPropertyBackfillPlan]

@@ -504,7 +504,8 @@ pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn execute(
   sql,
   params,
 ) {
-  if sql.contains(migration_lock_table_name) {
+  if sql.contains(migration_lock_table_name) ||
+    sql == "PRAGMA foreign_keys = ON" {
     return self.inner.execute(sql, params)
   }
   self.state.maybe_fault_before("execute", sql)

@@ -545,7 +545,67 @@ fn assert_dialect_capabilities_for_schema_plan(
     return
   }
   match next_storage {
-    Some(st) =>
+    Some(st) => {
+      for ename in st.table_map.entity_order {
+        match st.table_map.entities.get(ename) {
+          Some(em) =>
+            for col in em.columns {
+              match col.logical_kind {
+                @storage.ColumnLogicalKind::Decimal(precision~, scale~) =>
+                  @storage.check_decimal_dialect_support(
+                    @driver.Dialect::Sqlite,
+                    precision,
+                    scale,
+                  ) catch {
+                    @storage.StorageError::Unsupported(reason) =>
+                      raise MigrationError::DialectCapability(
+                        dialect=@driver.Dialect::Sqlite,
+                        operation="promote-column-decimal",
+                        reason="SQLite Decimal column '" +
+                          em.table_name +
+                          "." +
+                          col.column_name +
+                          "': " +
+                          reason,
+                      )
+                    err => raise MigrationError::Storage(err)
+                  }
+                _ => ()
+              }
+            }
+          None => ()
+        }
+      }
+      for rname in st.table_map.relation_order {
+        match st.table_map.relations.get(rname) {
+          Some(rm) =>
+            for col in rm.columns {
+              match col.logical_kind {
+                @storage.ColumnLogicalKind::Decimal(precision~, scale~) =>
+                  @storage.check_decimal_dialect_support(
+                    @driver.Dialect::Sqlite,
+                    precision,
+                    scale,
+                  ) catch {
+                    @storage.StorageError::Unsupported(reason) =>
+                      raise MigrationError::DialectCapability(
+                        dialect=@driver.Dialect::Sqlite,
+                        operation="promote-column-decimal",
+                        reason="SQLite Decimal column '" +
+                          rname +
+                          "." +
+                          col.column_name +
+                          "': " +
+                          reason,
+                      )
+                    err => raise MigrationError::Storage(err)
+                  }
+                _ => ()
+              }
+            }
+          None => ()
+        }
+      }
       for idx in st.table_map.managed_indexes() {
         match idx.index_method {
           @core.IndexMethod::Gin =>
@@ -571,10 +631,40 @@ fn assert_dialect_capabilities_for_schema_plan(
           @core.IndexMethod::BTree => ()
         }
       }
+    }
     None => ()
   }
+  for op in schema_plan.column_promotions {
+    match op.evolution_kind {
+      ColumnEvolutionKind::IntToDecimal(precision~, scale~)
+      | ColumnEvolutionKind::DecimalWidening(
+        to_precision=precision,
+        to_scale=scale,
+        ..
+      ) =>
+        @storage.check_decimal_dialect_support(
+          @driver.Dialect::Sqlite,
+          precision,
+          scale,
+        ) catch {
+          @storage.StorageError::Unsupported(reason) =>
+            raise MigrationError::DialectCapability(
+              dialect=@driver.Dialect::Sqlite,
+              operation="promote-column-decimal",
+              reason="SQLite column promotion on '" +
+                op.table_name +
+                "." +
+                op.column_name +
+                "': " +
+                reason,
+            )
+          err => raise MigrationError::Storage(err)
+        }
+      _ => ()
+    }
+  }
   for ch in schema_plan.constraint_changes {
-    if ch.object_type == @storage.ManagedConstraintObjectType::Check &&
+    if ch.constraint_kind == @storage.ManagedConstraintKind::NonNull &&
       pre_catalog.tables.contains(ch.table_name) {
       if ch.change_type == ChangeType::Removed &&
         dropped_tables.contains(ch.table_name) {
@@ -1036,6 +1126,7 @@ async fn apply_pre_recompute_ddl_with_op_log(
   schema_plan : MigrationSchemaPlan,
   migration_id : String,
   now_ms : Int64,
+  dropped_tables~ : Map[String, Bool] = Map([]),
 ) -> Unit raise MigrationError {
   let pre_catalog = introspect_database_catalog(driver)
   let prev_tables : Map[String, StorageTableManifest] = Map([])
@@ -1308,6 +1399,12 @@ async fn apply_pre_recompute_ddl_with_op_log(
     }
   }
 
+  // 3b. Safe lossless column promotions & SQLite CheckConstraint atomic shadow rebuild (`D-04`, `R-04`)
+  apply_table_evolutions_with_op_log(
+    storage, driver, previous_manifest, schema_plan, pre_catalog, dropped_tables,
+    migration_id, now_ms,
+  )
+
   // 4. Framework system tables & PG auto-ID sequence
   let qdict = storage.dialect.quote_identifier(
     @storage.real_dictionary_table_name,
@@ -1440,15 +1537,20 @@ async fn apply_pre_recompute_constraint_cleanup_in_tx(
                 }
               }
               @driver.Dialect::Sqlite =>
-                raise MigrationError::DialectCapability(
-                  dialect=@driver.Dialect::Sqlite,
-                  operation="drop-non-null-constraint",
-                  reason="SQLite does not support ALTER TABLE DROP CONSTRAINT for NonNullConstraint '" +
-                    ch.physical_name +
-                    "' on '" +
-                    ch.table_name +
-                    "'",
-                )
+                if ch.constraint_kind == @storage.ManagedConstraintKind::Check {
+                  // Reconciled atomically in Phase 1 SQLite shadow table rebuild (`D-04`).
+                  continue
+                } else {
+                  raise MigrationError::DialectCapability(
+                    dialect=@driver.Dialect::Sqlite,
+                    operation="drop-non-null-constraint",
+                    reason="SQLite does not support ALTER TABLE DROP CONSTRAINT for NonNullConstraint '" +
+                      ch.physical_name +
+                      "' on '" +
+                      ch.table_name +
+                      "'",
+                  )
+                }
             }
           }
         }
@@ -1694,15 +1796,27 @@ async fn reconcile_post_recompute_constraints_in_tx(
                   }
                 }
                 @driver.Dialect::Sqlite =>
-                  raise MigrationError::DialectCapability(
-                    dialect=@driver.Dialect::Sqlite,
-                    operation="redefine-non-null-constraint",
-                    reason="SQLite does not support redefining NonNullConstraint '" +
-                      spec.physical_name +
-                      "' on existing table '" +
-                      spec.table_name +
-                      "'",
-                  )
+                  if spec.kind == @storage.ManagedConstraintKind::Check {
+                    raise MigrationError::Storage(
+                      @storage.StorageError::InvalidRecord(
+                        "SQLite CheckConstraint '" +
+                        spec.physical_name +
+                        "' on '" +
+                        spec.table_name +
+                        "' does not match target definition after Phase 1 shadow table rebuild",
+                      ),
+                    )
+                  } else {
+                    raise MigrationError::DialectCapability(
+                      dialect=@driver.Dialect::Sqlite,
+                      operation="redefine-non-null-constraint",
+                      reason="SQLite does not support redefining NonNullConstraint '" +
+                        spec.physical_name +
+                        "' on existing table '" +
+                        spec.table_name +
+                        "'",
+                    )
+                  }
               }
             }
           None =>
@@ -1724,15 +1838,27 @@ async fn reconcile_post_recompute_constraints_in_tx(
                 }
               }
               @driver.Dialect::Sqlite =>
-                raise MigrationError::DialectCapability(
-                  dialect=@driver.Dialect::Sqlite,
-                  operation="add-non-null-constraint",
-                  reason="SQLite does not support adding NonNullConstraint '" +
-                    spec.physical_name +
-                    "' to existing table '" +
-                    spec.table_name +
-                    "'",
-                )
+                if spec.kind == @storage.ManagedConstraintKind::Check {
+                  raise MigrationError::Storage(
+                    @storage.StorageError::InvalidRecord(
+                      "SQLite CheckConstraint '" +
+                      spec.physical_name +
+                      "' on '" +
+                      spec.table_name +
+                      "' is missing after Phase 1 shadow table rebuild",
+                    ),
+                  )
+                } else {
+                  raise MigrationError::DialectCapability(
+                    dialect=@driver.Dialect::Sqlite,
+                    operation="add-non-null-constraint",
+                    reason="SQLite does not support adding NonNullConstraint '" +
+                      spec.physical_name +
+                      "' to existing table '" +
+                      spec.table_name +
+                      "'",
+                  )
+                }
             }
         }
     }

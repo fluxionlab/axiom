@@ -1984,6 +1984,7 @@ fn catalog_check_matches_spec(
       let expected_ddl = @storage.compile_managed_constraint_ddl(
         schema_dialect, spec, col_by_prop,
       ) catch {
+        @storage.StorageError::Unsupported(_) => return false
         err => raise MigrationError::Storage(err)
       }
       let expected = normalize_sql_predicate(
