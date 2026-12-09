@@ -2751,3 +2751,848 @@ async test "[Q04-C03-MULTI-PROC-AND-EDGE-CASES] Multi-process host isolation, st
     run_c03_multi_proc_and_edge_cases_suite(pg_ref)
   })
 }
+
+///|
+/// Faithful `RecordStateMachine` handle for `DynRenderJob` used by `[Q04-C03-BUG-M03-01]`
+/// where `on_started` assigns `state_property` via a dynamic `ScalarExpr::Coalesce` expression.
+priv struct DynRenderRsmHandle {
+  handle_id : String
+  spec : @core.RecordStateMachineSpec
+}
+
+///|
+fn DynRenderRsmHandle::new(
+  handle_id : String,
+  spec : @core.RecordStateMachineSpec,
+) -> DynRenderRsmHandle {
+  { handle_id, spec, }
+}
+
+///|
+impl @runtime.ComputationHandle for DynRenderRsmHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for DynRenderRsmHandle with fn target(self) {
+  @runtime.ComputationTarget::Property(
+    entity="DynRenderJob",
+    property=self.spec.state_property,
+  )
+}
+
+///|
+impl @runtime.ComputationHandle for DynRenderRsmHandle with fn kind(_self) {
+  @runtime.ComputationKind::EventBased
+}
+
+///|
+impl @runtime.ComputationHandle for DynRenderRsmHandle with fn data_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for DynRenderRsmHandle with fn event_dep_sources(
+  _self,
+) {
+  [@core.interaction_event_entity_name]
+}
+
+///|
+impl @runtime.ComputationHandle for DynRenderRsmHandle with fn plan_incremental(
+  _self,
+  ev,
+) {
+  if ev.record_name == @core.interaction_event_entity_name &&
+    ev.kind == @core.MutationEventKind::Create {
+    @runtime.IncrementalPlan::FullRecompute("interaction event")
+  } else {
+    @runtime.IncrementalPlan::Skip("not interaction event")
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for DynRenderRsmHandle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  ev,
+) {
+  match ev.record {
+    Some(r) =>
+      match r.get("payload_json") {
+        Some(@driver.SqlValue::Text(raw)) => {
+          let parsed = @json.parse(raw) catch { _ => return [] }
+          match parsed {
+            Json::Object(obj) =>
+              match obj.get("job_id") {
+                Some(Json::String(jid)) if jid.length() > 0 => [jid]
+                _ => []
+              }
+            _ => []
+          }
+        }
+        _ => []
+      }
+    None => []
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for DynRenderRsmHandle with fn compute_full(
+  _self,
+  _ctx,
+  _host_id,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for DynRenderRsmHandle with fn compute_incremental(
+  _self,
+  _ctx,
+  _ev,
+  _host_id,
+  _last,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for DynRenderRsmHandle with fn apply_event(
+  self,
+  ctx,
+  ev,
+  host_id,
+  _cur,
+) {
+  let rid = match host_id {
+    Some(id) => id
+    None => return @runtime.ComputationOutput::Skip
+  }
+  let iname = match ev.record {
+    Some(r) =>
+      match r.get("interaction_name") {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ => return @runtime.ComputationOutput::Skip
+      }
+    None => return @runtime.ComputationOutput::Skip
+  }
+  let host = match
+    ctx.find_one(
+      "DynRenderJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+    ) {
+    Some(h) => h
+    None => return @runtime.ComputationOutput::Skip
+  }
+  let cur_state = match host.get(self.spec.state_property) {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ => self.spec.initial_state
+  }
+  let mut matched_tr : @core.RecordStateTransferSpec? = None
+  for tr in self.spec.transfers {
+    if tr.current != cur_state {
+      continue
+    }
+    let tr_ok = match tr.trigger_match {
+      Some(@core.BoolExp::Atom(atom)) =>
+        atom.key == "interaction_name" &&
+        atom.op == @core.MatchOp::Eq(Json::string(iname))
+      _ => false
+    }
+    if tr_ok {
+      matched_tr = Some(tr)
+      break
+    }
+  }
+  let tr = match matched_tr {
+    Some(t) => t
+    None => return @runtime.ComputationOutput::Skip
+  }
+  let out_events : Array[@storage.RecordMutationEvent] = []
+  let cas_res = ctx.storage.compare_and_set_record_in_tx(
+    ctx.tx,
+    "DynRenderJob",
+    rid,
+    Map([(self.spec.state_property, @driver.SqlValue::Text(tr.next))]),
+    out_events,
+    expected_state=Some(
+      (self.spec.state_property, @driver.SqlValue::Text(cur_state)),
+    ),
+  ) catch {
+    err => raise @runtime.RuntimeError::Storage(err)
+  }
+  match cas_res {
+    @storage.CasUpdateOutcome::Applied(_) =>
+      @runtime.ComputationOutput::Mutations(out_events)
+    _ => @runtime.ComputationOutput::Skip
+  }
+}
+
+///|
+async fn run_c03_bug_m03_01_dynamic_on_started_suite(
+  base_driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let spy_driver = SqlSpyDriver::new(base_driver)
+  let driver : &@driver.DatabaseDriver = spy_driver
+
+  let dyn_job = @core.Entity::new("DynRenderJob", properties=[
+    @core.Property::new(
+      "status",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("draft"))),
+    ),
+    @core.Property::new(
+      "attempt_fence",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::new(
+      "preferred_run_state",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+      nullable=true,
+    ),
+    @core.Property::new(
+      "priority_score",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(10.0))),
+    ),
+    @core.Property::new(
+      "quota_ops",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::new(
+      "memo",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+      nullable=true,
+    ),
+  ])
+
+  let rsm_spec = @core.RecordStateMachineSpec::new(
+    state_property="status",
+    states=[
+      @core.StateNodeSpec::new("draft"),
+      @core.StateNodeSpec::new("queued"),
+      @core.StateNodeSpec::new("running_fast"),
+      @core.StateNodeSpec::new("running_default"),
+      @core.StateNodeSpec::new("completed"),
+      @core.StateNodeSpec::new("failed"),
+      @core.StateNodeSpec::new("cancelled"),
+      @core.StateNodeSpec::new("expired"),
+    ],
+    initial_state="draft",
+    transfers=[
+      @core.RecordStateTransferSpec::new(
+        current="draft",
+        next="queued",
+        trigger_record=@core.interaction_event_entity_name,
+        target_id_path="payload.job_id",
+        trigger_match=Some(
+          @core.BoolExp::atom(
+            "interaction_name",
+            @core.MatchOp::Eq(Json::string("LaunchDyn")),
+          ),
+        ),
+      ),
+      @core.RecordStateTransferSpec::new(
+        current="running_fast",
+        next="cancelled",
+        trigger_record=@core.interaction_event_entity_name,
+        target_id_path="payload.job_id",
+        trigger_match=Some(
+          @core.BoolExp::atom(
+            "interaction_name",
+            @core.MatchOp::Eq(Json::string("CancelDyn")),
+          ),
+        ),
+      ),
+      @core.RecordStateTransferSpec::new(
+        current="running_default",
+        next="cancelled",
+        trigger_record=@core.interaction_event_entity_name,
+        target_id_path="payload.job_id",
+        trigger_match=Some(
+          @core.BoolExp::atom(
+            "interaction_name",
+            @core.MatchOp::Eq(Json::string("CancelDyn")),
+          ),
+        ),
+      ),
+      @core.RecordStateTransferSpec::new(
+        current="queued",
+        next="cancelled",
+        trigger_record=@core.interaction_event_entity_name,
+        target_id_path="payload.job_id",
+        trigger_match=Some(
+          @core.BoolExp::atom(
+            "interaction_name",
+            @core.MatchOp::Eq(Json::string("CancelDyn")),
+          ),
+        ),
+      ),
+    ],
+  )
+
+  let ep_dyn = @core.ExternalProcessSpec::new(
+    name="dyn_render",
+    host_entity="DynRenderJob",
+    attempt_fence_property="attempt_fence",
+    outbox_topic="dyn.render",
+    state_property=Some("status"),
+    trigger_state=Some("queued"),
+    trigger_match=Some(
+      @core.BoolExp::atom(
+        "priority_score",
+        @core.MatchOp::Gt(Json::number(0.0)),
+      ),
+    ),
+    timeout_ms=Some(5000L),
+    on_started=[
+      // Dynamic `ScalarExpr::Coalesce` assigning `state_property` (including colon-containing state `"running_fast"`)
+      @core.FieldPatchSpec::new(
+        property="status",
+        expr=@core.FieldPatchExpr::Scalar(
+          @core.ScalarExpr::Coalesce([
+            @core.ScalarExpr::Column("preferred_run_state"),
+            @core.ScalarExpr::StringLit("running_default"),
+          ]),
+        ),
+      ),
+    ],
+    on_completed=[
+      @core.FieldPatchSpec::new(
+        property="status",
+        expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+      ),
+      @core.FieldPatchSpec::new(
+        property="quota_ops",
+        expr=@core.FieldPatchExpr::IncrementInt(field="quota_ops", delta=1L),
+      ),
+    ],
+    on_failed=[
+      @core.FieldPatchSpec::new(
+        property="status",
+        expr=@core.FieldPatchExpr::Literal(Json::string("failed")),
+      ),
+      @core.FieldPatchSpec::new(
+        property="quota_ops",
+        expr=@core.FieldPatchExpr::IncrementInt(field="quota_ops", delta=1L),
+      ),
+    ],
+    on_cancelled=[
+      @core.FieldPatchSpec::new(
+        property="status",
+        expr=@core.FieldPatchExpr::Literal(Json::string("cancelled")),
+      ),
+      @core.FieldPatchSpec::new(
+        property="quota_ops",
+        expr=@core.FieldPatchExpr::IncrementInt(field="quota_ops", delta=1L),
+      ),
+    ],
+    on_expired=[
+      @core.FieldPatchSpec::new(
+        property="status",
+        expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+      ),
+      @core.FieldPatchSpec::new(
+        property="quota_ops",
+        expr=@core.FieldPatchExpr::IncrementInt(field="quota_ops", delta=1L),
+      ),
+    ],
+  )
+
+  let interactions : Array[@core.Interaction] = [
+    @core.Interaction::new(
+      name="LaunchDyn",
+      action=@core.Action::new(
+        "LaunchDyn",
+        kind=@core.ActionKind::Custom("LaunchDyn"),
+      ),
+      payload=Some(
+        @core.Payload::new([
+          @core.PayloadItem::new(
+            "job_id",
+            @core.PayloadItemType::Scalar(@core.ScalarType::String),
+            required=true,
+          ),
+          @core.PayloadItem::new(
+            "preferred_run_state",
+            @core.PayloadItemType::Scalar(@core.ScalarType::String),
+            required=false,
+          ),
+        ]),
+      ),
+      visibility=@core.InteractionVisibility::Public,
+    ),
+    @core.Interaction::new(
+      name="CancelDyn",
+      action=@core.Action::new(
+        "CancelDyn",
+        kind=@core.ActionKind::Custom("CancelDyn"),
+      ),
+      payload=Some(
+        @core.Payload::new([
+          @core.PayloadItem::new(
+            "job_id",
+            @core.PayloadItemType::Scalar(@core.ScalarType::String),
+            required=true,
+          ),
+        ]),
+      ),
+      visibility=@core.InteractionVisibility::Public,
+    ),
+  ]
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "dyn_render_mod",
+      entities=[dyn_job],
+      interactions~,
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("rsm_dyn_render_status"),
+          target=@core.BindingTarget::Property(
+            record="DynRenderJob",
+            property="status",
+          ),
+          spec=@core.ComputationSpec::RecordStateMachine(rsm_spec),
+        ),
+      ],
+      external_processes=[ep_dyn],
+    ),
+  ])
+
+  let clock = @runtime.ManualClock::new(initial_ms=1000L)
+  let registry = @runtime.ComputationRegistry::new()
+  let controller = @runtime.Controller::new(schema, driver, clock~, registry~)
+  registry.register_factory("RecordStateMachine", fn(
+    id,
+    _target,
+    spec,
+  ) raise @runtime.RuntimeError {
+    match spec {
+      @core.ComputationSpec::RecordStateMachine(rsm) =>
+        (DynRenderRsmHandle::new(id, rsm) : &@runtime.ComputationHandle)
+      _ => raise @runtime.RuntimeError::Unsupported("not rsm " + id)
+    }
+  })
+  controller.register_action("LaunchDyn", async fn(actx, ictx) {
+    let jid = match ictx.payload.get("job_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => abort("missing job_id")
+    }
+    let fields : Map[String, @driver.SqlValue] = Map([
+      ("id", @driver.SqlValue::Text(jid)),
+      ("priority_score", @driver.SqlValue::Int(10L)),
+    ])
+    match ictx.payload.get("preferred_run_state") {
+      Some(@driver.SqlValue::Text(s)) =>
+        fields.set("preferred_run_state", @driver.SqlValue::Text(s))
+      _ => ()
+    }
+    let _ = actx.create_fact("DynRenderJob", fields)
+  })
+  controller.register_action("CancelDyn", fn(_actx, _ictx) { () })
+
+  let trig_engine = @async_computations.ScheduledTriggerEngine::new(
+    schema,
+    clock~,
+  )
+  let ep_engine = @async_computations.ExternalProcessEngine::new(schema, clock~)
+  trig_engine.attach(controller)
+  ep_engine.attach(controller)
+  controller.setup()
+
+  // =========================================================================
+  // Case 1 (BUG-M03-01 / PROBE-1A): Dynamic `on_started` -> `"running_fast"`,
+  // external RSM cancels -> `"cancelled"`, then late `Completed`/`Failed`/`Cancelled`/`Expired`/`Started`
+  // MUST all return `AlreadySettled` with ZERO mutations and `quota_ops == 0`!
+  // =========================================================================
+  let _ = controller.dispatch(
+    "LaunchDyn",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("job_id", @driver.SqlValue::Text("dj_1")),
+        ("preferred_run_state", @driver.SqlValue::Text("running_fast")),
+      ]),
+    ),
+  )
+  let s1 = @async_computations.settle_external_process(
+    controller,
+    "dyn_render",
+    "dj_1",
+    1L,
+    @async_computations.ExternalProcessOutcome::Started,
+  )
+  match s1 {
+    @async_computations.SettleOutcome::Applied(attempt_fence=1L, ..) => ()
+    other =>
+      fail(
+        "BUG-M03-01 Case 1 expected Applied on Started, got " +
+        Debug::to_repr(other).to_string(),
+      )
+  }
+  let dj1_run = controller.storage
+    .find_one(
+      driver,
+      "DynRenderJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_1")),
+    )
+    .unwrap()
+  assert_eq(dj1_run.get("status"), Some(@driver.SqlValue::Text("running_fast")))
+
+  // Duplicate `Started` in dynamic running state MUST return `AlreadySettled`
+  let s1_dup = @async_computations.settle_external_process(
+    controller,
+    "dyn_render",
+    "dj_1",
+    1L,
+    @async_computations.ExternalProcessOutcome::Started,
+  )
+  assert_eq(
+    s1_dup,
+    @async_computations.SettleOutcome::AlreadySettled(
+      process_name="dyn_render",
+      host_entity="DynRenderJob",
+      record_id="dj_1",
+      attempt_fence=1L,
+      settled_as="started",
+    ),
+  )
+
+  // External RSM cancels `dj_1` from `"running_fast"` -> `"cancelled"`
+  let _ = controller.dispatch(
+    "CancelDyn",
+    @runtime.InteractionContext::new(
+      payload=Map([("job_id", @driver.SqlValue::Text("dj_1"))]),
+    ),
+  )
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "extproc:dyn_render:dj_1:1")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Cancelled,
+  )
+
+  for
+    late_outcome in [
+      @async_computations.ExternalProcessOutcome::Completed(Map([])),
+      @async_computations.ExternalProcessOutcome::Failed(Map([])),
+      @async_computations.ExternalProcessOutcome::Cancelled,
+      @async_computations.ExternalProcessOutcome::Expired,
+      @async_computations.ExternalProcessOutcome::Started,
+    ] {
+    let late_res = @async_computations.settle_external_process(
+      controller, "dyn_render", "dj_1", 1L, late_outcome,
+    )
+    match late_res {
+      @async_computations.SettleOutcome::AlreadySettled(attempt_fence=1L, ..) =>
+        ()
+      other =>
+        fail(
+          "BUG-M03-01 Case 1 expected AlreadySettled after RSM cancel, got " +
+          Debug::to_repr(other).to_string(),
+        )
+    }
+  }
+  let dj1_after = controller.storage
+    .find_one(
+      driver,
+      "DynRenderJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_1")),
+    )
+    .unwrap()
+  assert_eq(dj1_after.get("status"), Some(@driver.SqlValue::Text("cancelled")))
+  assert_eq(dj1_after.get("quota_ops"), Some(@driver.SqlValue::Int(0L)))
+
+  // =========================================================================
+  // Case 2 (BUG-M03-01 / PROBE-1B): Dynamic `on_started` -> `"running_fast"`,
+  // updating a `trigger_match` control column (`priority_score: 10 -> 20`, still > 0)
+  // MUST keep `Pending` timeout alive! Also verify `PlanDriven` 0-SELECT on `memo`
+  // and normal `Completed` settlement afterwards.
+  // =========================================================================
+  let _ = controller.dispatch(
+    "LaunchDyn",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("job_id", @driver.SqlValue::Text("dj_2")),
+        ("preferred_run_state", @driver.SqlValue::Text("running_fast")),
+      ]),
+    ),
+  )
+  let _ = @async_computations.settle_external_process(
+    controller,
+    "dyn_render",
+    "dj_2",
+    1L,
+    @async_computations.ExternalProcessOutcome::Started,
+  )
+  // Unrelated column update keeps `PlanDriven` 0 pre-update SELECTs
+  spy_driver.select_sqls.clear()
+  let _ = controller.update_fact(
+    "DynRenderJob",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_2")),
+    Map([("memo", @driver.SqlValue::Text("blind-note"))]),
+  )
+  assert_eq(spy_driver.select_sqls.length(), 0)
+
+  // Updating control column `priority_score: 10 -> 20` (trigger_match still true!) MUST NOT cancel timeout
+  let _ = controller.update_fact(
+    "DynRenderJob",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_2")),
+    Map([("priority_score", @driver.SqlValue::Int(20L))]),
+  )
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "extproc:dyn_render:dj_2:1")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Pending,
+  )
+  // Still allows normal terminal `Completed` from dynamic running state!
+  let c2 = @async_computations.settle_external_process(
+    controller,
+    "dyn_render",
+    "dj_2",
+    1L,
+    @async_computations.ExternalProcessOutcome::Completed(Map([])),
+  )
+  match c2 {
+    @async_computations.SettleOutcome::Applied(attempt_fence=1L, ..) => ()
+    other =>
+      fail(
+        "BUG-M03-01 Case 2 expected Applied on Completed, got " +
+        Debug::to_repr(other).to_string(),
+      )
+  }
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "extproc:dyn_render:dj_2:1")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Cancelled,
+  )
+
+  // =========================================================================
+  // Case 3 (BUG-M03-01 / PROBE-1C): Dynamic `on_started` -> `"running_default"`,
+  // timeout row already `leased` (simulating concurrent worker lease or expired lease reclaim),
+  // external RSM cancels -> `"cancelled"`, then `drain_due_triggers` MUST return
+  // `StaleFenceSkipped` with ZERO overwrite of `"cancelled"` and `quota_ops == 0`!
+  // =========================================================================
+  let _ = controller.dispatch(
+    "LaunchDyn",
+    @runtime.InteractionContext::new(
+      payload=Map([("job_id", @driver.SqlValue::Text("dj_3"))]),
+    ),
+  )
+  let _ = @async_computations.settle_external_process(
+    controller,
+    "dyn_render",
+    "dj_3",
+    1L,
+    @async_computations.ExternalProcessOutcome::Started,
+  )
+  let dj3_run = controller.storage
+    .find_one(
+      driver,
+      "DynRenderJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_3")),
+    )
+    .unwrap()
+  assert_eq(
+    dj3_run.get("status"),
+    Some(@driver.SqlValue::Text("running_default")),
+  )
+
+  // Simulate another replica holding an expired lease on `extproc:dyn_render:dj_3:1`
+  // before `CancelDyn` runs (so `before_commit` preserves the `leased` row under BUG-M02-05).
+  let d = driver.dialect()
+  let lease_sql = "UPDATE " +
+    d.quote_identifier(@async_computations.scheduled_trigger_table_name) +
+    " SET " +
+    d.quote_identifier("status") +
+    " = " +
+    d.placeholder(1) +
+    ", " +
+    d.quote_identifier("lease_owner") +
+    " = " +
+    d.placeholder(2) +
+    ", " +
+    d.quote_identifier("lease_expires_at_ms") +
+    " = " +
+    d.placeholder(3) +
+    " WHERE " +
+    d.quote_identifier("trigger_key") +
+    " = " +
+    d.placeholder(4)
+  let _ = driver.execute(lease_sql, [
+    @driver.SqlValue::Text("leased"),
+    @driver.SqlValue::Text("crashed-timer-worker"),
+    @driver.SqlValue::Int(7000L),
+    @driver.SqlValue::Text("extproc:dyn_render:dj_3:1"),
+  ])
+
+  // External RSM cancels `dj_3` from `"running_default"` -> `"cancelled"`
+  let _ = controller.dispatch(
+    "CancelDyn",
+    @runtime.InteractionContext::new(
+      payload=Map([("job_id", @driver.SqlValue::Text("dj_3"))]),
+    ),
+  )
+  // Trigger remains `leased` until reclaimed by `drain_due_triggers` at t=8000L
+  clock.set(8000L)
+  let drained3 = @async_computations.drain_due_triggers(
+    controller,
+    now_ms=Some(8000L),
+    lease_owner="recovery-timer-worker",
+  )
+  assert_eq(drained3.length(), 1)
+  match drained3[0] {
+    @async_computations.DrainTriggerOutcome::StaleFenceSkipped(
+      record_id="dj_3",
+      expected_fence=1L,
+      ..
+    ) => ()
+    other =>
+      fail(
+        "BUG-M03-01 Case 3 expected StaleFenceSkipped on cancelled dynamic-started host, got " +
+        Debug::to_repr(other).to_string(),
+      )
+  }
+  let dj3_after = controller.storage
+    .find_one(
+      driver,
+      "DynRenderJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_3")),
+    )
+    .unwrap()
+  assert_eq(dj3_after.get("status"), Some(@driver.SqlValue::Text("cancelled")))
+  assert_eq(dj3_after.get("quota_ops"), Some(@driver.SqlValue::Int(0L)))
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "extproc:dyn_render:dj_3:1")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::StaleFenceSkipped,
+  )
+
+  // =========================================================================
+  // Case 4 (Positive dynamic `on_started` timeout firing after control-column update)
+  // & Case 5 (`trigger_match` becoming false while in dynamic running state cancels timeout)
+  // =========================================================================
+  clock.set(10000L)
+  let _ = controller.dispatch(
+    "LaunchDyn",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("job_id", @driver.SqlValue::Text("dj_4")),
+        ("preferred_run_state", @driver.SqlValue::Text("running_fast")),
+      ]),
+    ),
+  )
+  let _ = @async_computations.settle_external_process(
+    controller,
+    "dyn_render",
+    "dj_4",
+    1L,
+    @async_computations.ExternalProcessOutcome::Started,
+  )
+  let _ = controller.update_fact(
+    "DynRenderJob",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_4")),
+    Map([("priority_score", @driver.SqlValue::Int(25L))]),
+  )
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "extproc:dyn_render:dj_4:1")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Pending,
+  )
+  clock.set(16000L)
+  let drained4 = @async_computations.drain_due_triggers(
+    controller,
+    now_ms=Some(16000L),
+    lease_owner="dyn-timeout-worker",
+  )
+  assert_eq(drained4.length(), 1)
+  match drained4[0] {
+    @async_computations.DrainTriggerOutcome::Fired(
+      record_id="dj_4",
+      generation_fence=1L,
+      ..
+    ) => ()
+    other =>
+      fail(
+        "BUG-M03-01 Case 4 expected Fired on dynamic running_fast timeout, got " +
+        Debug::to_repr(other).to_string(),
+      )
+  }
+  let dj4_exp = controller.storage
+    .find_one(
+      driver,
+      "DynRenderJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_4")),
+    )
+    .unwrap()
+  assert_eq(dj4_exp.get("status"), Some(@driver.SqlValue::Text("expired")))
+  assert_eq(dj4_exp.get("quota_ops"), Some(@driver.SqlValue::Int(1L)))
+  let dj4_late = @async_computations.settle_external_process(
+    controller,
+    "dyn_render",
+    "dj_4",
+    1L,
+    @async_computations.ExternalProcessOutcome::Completed(Map([])),
+  )
+  assert_eq(
+    dj4_late,
+    @async_computations.SettleOutcome::AlreadySettled(
+      process_name="dyn_render",
+      host_entity="DynRenderJob",
+      record_id="dj_4",
+      attempt_fence=1L,
+      settled_as="expired",
+    ),
+  )
+
+  // Case 5: falsifying `trigger_match` (`priority_score: 10 -> 0`) while in `"running_fast"` cancels pending timeout
+  let _ = controller.dispatch(
+    "LaunchDyn",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("job_id", @driver.SqlValue::Text("dj_5")),
+        ("preferred_run_state", @driver.SqlValue::Text("running_fast")),
+      ]),
+    ),
+  )
+  let _ = @async_computations.settle_external_process(
+    controller,
+    "dyn_render",
+    "dj_5",
+    1L,
+    @async_computations.ExternalProcessOutcome::Started,
+  )
+  let _ = controller.update_fact(
+    "DynRenderJob",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_5")),
+    Map([("priority_score", @driver.SqlValue::Int(0L))]),
+  )
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "extproc:dyn_render:dj_5:1")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Cancelled,
+  )
+}
+
+///|
+async test "[Q04-C03-BUG-M03-01] Dynamic on_started state_property tracking prevents post-cancel settle/timeout overwrite and preserves active timeout on control-column update on SQLite and real PostgreSQL" {
+  let sqlite_drv = @driver.SqliteDriver::open_memory()
+  let sqlite_ref : &@driver.DatabaseDriver = sqlite_drv
+  run_c03_bug_m03_01_dynamic_on_started_suite(sqlite_ref)
+  sqlite_ref.close()
+
+  @driver.with_isolated_pg_db("q04_c03_bug_m03_01", async fn(pg) {
+    let pg_ref : &@driver.DatabaseDriver = pg
+    run_c03_bug_m03_01_dynamic_on_started_suite(pg_ref)
+  })
+}

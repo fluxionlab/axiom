@@ -217,33 +217,68 @@ fn external_process_timeout_key(
 }
 
 ///|
-/// Parses a `_RealDictionary_` settlement marker `<fence>:<kind>` for `attempt_fence`.
-/// Returns `Some(kind)` if and only if the stored marker belongs to `attempt_fence`.
+/// Parsed per-attempt `_RealDictionary_` settlement marker for an `ExternalProcess` host
+/// (`D-06`, `N-04 ②`, `BUG-M03-01`).
+/// Canonical wire formats:
+/// - Terminal outcome: `"<fence>:<completed|failed|cancelled|expired>"`
+/// - Non-terminal `Started` with `state_property`: `"<fence>:started:<actual_state>"`
+/// - Non-terminal `Started` without `state_property`: `"<fence>:started"`
+priv enum ExternalProcessSettledMarker {
+  NotForFence
+  Started(actual_state~ : String?)
+  Terminal(kind~ : String)
+}
+
+///|
+/// Encodes a non-terminal `Started` settlement marker carrying the exact post-`on_started`
+/// runtime value of `state_property` (when present) (`BUG-M03-01`).
+fn encode_external_process_started_marker(
+  attempt_fence : Int64,
+  actual_state : String?,
+) -> String {
+  match actual_state {
+    Some(st) if st.length() > 0 => attempt_fence.to_string() + ":started:" + st
+    _ => attempt_fence.to_string() + ":started"
+  }
+}
+
+///|
+/// Single authoritative parser for `_RealDictionary_` settlement markers (`D-06`, `N-04 ②`, `BUG-M03-01`).
 fn parse_external_process_settled_marker(
   stored : @driver.SqlValue?,
   attempt_fence : Int64,
-) -> String? {
+) -> ExternalProcessSettledMarker {
   match stored {
     Some(@driver.SqlValue::Text(raw)) => {
       let prefix = attempt_fence.to_string() + ":"
       if !raw.has_prefix(prefix) {
-        return None
+        return ExternalProcessSettledMarker::NotForFence
       }
       let suffix = raw[prefix.length():].to_owned()
-      if suffix.length() > 0 {
-        Some(suffix)
+      if suffix == "completed" ||
+        suffix == "failed" ||
+        suffix == "cancelled" ||
+        suffix == "expired" {
+        ExternalProcessSettledMarker::Terminal(kind=suffix)
+      } else if suffix == "started" {
+        ExternalProcessSettledMarker::Started(actual_state=None)
+      } else if suffix.has_prefix("started:") {
+        let st = suffix[8:].to_owned()
+        ExternalProcessSettledMarker::Started(
+          actual_state=if st.length() > 0 { Some(st) } else { None },
+        )
       } else {
-        None
+        ExternalProcessSettledMarker::NotForFence
       }
     }
-    _ => None
+    _ => ExternalProcessSettledMarker::NotForFence
   }
 }
 
 ///|
 /// Extracts all literal state values assigned to `proc.state_property` in `proc.on_started`,
 /// along with a boolean flag indicating whether `on_started` contains any dynamic (non-literal)
-/// assignment to `proc.state_property` (`N-04 ②`).
+/// assignment to `proc.state_property` (`N-04 ②`, `BUG-M03-01`).
 fn extract_external_process_started_states(
   proc : @core.ExternalProcessSpec,
 ) -> (Array[String], Bool) {
@@ -270,10 +305,12 @@ fn extract_external_process_started_states(
 }
 
 ///|
-/// Single authoritative in-flight state check shared by `settle_external_process` and
-/// `ScheduledTriggerEngine::execute_external_process_timeout_trigger` (`D-06`, `N-04 ②`).
+/// Single authoritative in-flight state check shared by `settle_external_process`,
+/// `ExternalProcessEngine::before_commit`, `ScheduledTriggerEngine::execute_external_process_timeout_trigger`,
+/// and `ScheduledTriggerEngine::record_trigger_failure` (`D-06`, `N-04 ②`, `BUG-M03-01`).
 /// Returns `Some(current_state)` when `proc.state_property` + `proc.trigger_state` are configured
-/// and the host has already left all valid in-flight states (`trigger_state` U `on_started` states).
+/// and the host has left all valid in-flight states (`trigger_state`, static `on_started` states,
+/// and the exact runtime `actual_state` recorded when `Started` ran for `attempt_fence`).
 fn external_process_host_left_inflight_state(
   proc : @core.ExternalProcessSpec,
   host_fields : Map[String, @driver.SqlValue],
@@ -282,20 +319,22 @@ fn external_process_host_left_inflight_state(
 ) -> String? {
   match (proc.state_property, proc.trigger_state) {
     (Some(sp), Some(ts)) => {
-      let (started_states, has_dynamic_started) = extract_external_process_started_states(
+      let (static_started_states, _) = extract_external_process_started_states(
         proc,
       )
+      let recorded_started_state : String? = match
+        parse_external_process_settled_marker(settled_val, attempt_fence) {
+        ExternalProcessSettledMarker::Started(actual_state~) => actual_state
+        _ => None
+      }
       match host_fields.get(sp) {
         Some(@driver.SqlValue::Text(st)) => {
-          if st == ts || started_states.contains(st) {
+          if st == ts || static_started_states.contains(st) {
             return None
           }
-          if has_dynamic_started {
-            match
-              parse_external_process_settled_marker(settled_val, attempt_fence) {
-              Some("started") => return None
-              _ => ()
-            }
+          match recorded_started_state {
+            Some(rs) if rs == st => return None
+            _ => ()
           }
           Some(st)
         }
@@ -377,24 +416,6 @@ fn external_process_state_matches_trigger(
         Some(@driver.SqlValue::Text(cur)) => cur == ts
         _ => false
       }
-    _ => true
-  }
-}
-
-///|
-fn external_process_state_is_in_flight_simple(
-  proc : @core.ExternalProcessSpec,
-  fields : Map[String, @driver.SqlValue],
-) -> Bool {
-  match (proc.state_property, proc.trigger_state) {
-    (Some(sp), Some(ts)) => {
-      let (started_states, _) = extract_external_process_started_states(proc)
-      match fields.get(sp) {
-        Some(@driver.SqlValue::Text(cur)) =>
-          cur == ts || started_states.contains(cur)
-        _ => false
-      }
-    }
     _ => true
   }
 }
@@ -1092,10 +1113,50 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
       if !control_changed {
         continue
       }
-      let mut left_active = !external_process_state_is_in_flight_simple(
-        proc,
+      let current_fence = read_int64_field_opt(
         rec.fields,
-      )
+        proc.attempt_fence_property,
+      ).unwrap_or(0L)
+      let mut left_active = match
+        external_process_host_left_inflight_state(
+          proc,
+          rec.fields,
+          None,
+          current_fence,
+        ) {
+        None => false
+        Some(_) => {
+          let (_, has_dynamic_started) = extract_external_process_started_states(
+            proc,
+          )
+          if has_dynamic_started && current_fence > 0L {
+            let storage = match storage_opt {
+              Some(s) => s
+              None => {
+                let s = self.resolve_storage_for_tx(tx)
+                storage_opt = Some(s)
+                s
+              }
+            }
+            let dict_key = external_process_settled_dict_key(
+              proc.name,
+              entry.record_id,
+            )
+            let settled_val = storage.get_global_value_in_tx(tx, dict_key) catch {
+              err => raise @runtime.RuntimeError::Storage(err)
+            }
+            external_process_host_left_inflight_state(
+              proc,
+              rec.fields,
+              settled_val,
+              current_fence,
+            )
+            is Some(_)
+          } else {
+            true
+          }
+        }
+      }
       if !left_active && proc.trigger_match is Some(_) {
         let storage = match storage_opt {
           Some(s) => s
@@ -1226,25 +1287,21 @@ async fn settle_external_process_impl(
         err => raise @runtime.RuntimeError::Storage(err)
       }
 
-      // Check `_RealDictionary_` per-attempt settlement marker (`D-06`, `N-04 ②`)
+      // Check `_RealDictionary_` per-attempt settlement marker (`D-06`, `N-04 ②`, `BUG-M03-01`)
       match parse_external_process_settled_marker(settled_val, attempt_fence) {
-        Some(existing_kind) =>
-          if existing_kind == "completed" ||
-            existing_kind == "failed" ||
-            existing_kind == "cancelled" ||
-            existing_kind == "expired" {
-            return (
-              SettleOutcome::AlreadySettled(
-                process_name=proc.name,
-                host_entity=proc.host_entity,
-                record_id~,
-                attempt_fence~,
-                settled_as=existing_kind,
-              ),
-              [],
-            )
-          } else if existing_kind == "started" &&
-            outcome == ExternalProcessOutcome::Started {
+        ExternalProcessSettledMarker::Terminal(kind=existing_kind) =>
+          return (
+            SettleOutcome::AlreadySettled(
+              process_name=proc.name,
+              host_entity=proc.host_entity,
+              record_id~,
+              attempt_fence~,
+              settled_as=existing_kind,
+            ),
+            [],
+          )
+        ExternalProcessSettledMarker::Started(..) =>
+          if outcome == ExternalProcessOutcome::Started {
             return (
               SettleOutcome::AlreadySettled(
                 process_name=proc.name,
@@ -1256,7 +1313,7 @@ async fn settle_external_process_impl(
               [],
             )
           }
-        None => ()
+        ExternalProcessSettledMarker::NotForFence => ()
       }
 
       // Check host `state_property` in-flight guard (`D-06`, `N-04 ②`)
@@ -1410,11 +1467,32 @@ async fn settle_external_process_impl(
         }
       }
 
-      // Persist settlement marker atomically in `_RealDictionary_` (`D-06`, `N-04 ②`)
+      // Persist settlement marker atomically in `_RealDictionary_` (`D-06`, `N-04 ②`, `BUG-M03-01`).
+      // For `Started`, record the exact post-`on_started` runtime value of `state_property`
+      // so dynamic `FieldPatchExpr`/`ScalarExpr` states remain uniquely distinguishable from
+      // external cancellation across `settle_external_process`, `drain_due_triggers`, and `before_commit`.
+      let marker_text = if outcome == ExternalProcessOutcome::Started {
+        let actual_state : String? = match proc.state_property {
+          Some(sp) =>
+            match patch.get(sp) {
+              Some(@driver.SqlValue::Text(s)) => Some(s)
+              Some(_) => None
+              None =>
+                match host_rec.fields.get(sp) {
+                  Some(@driver.SqlValue::Text(s)) => Some(s)
+                  _ => None
+                }
+            }
+          None => None
+        }
+        encode_external_process_started_marker(attempt_fence, actual_state)
+      } else {
+        attempt_fence.to_string() + ":" + outcome_kind
+      }
       controller.storage.set_global_value_in_tx(
         tx,
         dict_key,
-        @driver.SqlValue::Text(attempt_fence.to_string() + ":" + outcome_kind),
+        @driver.SqlValue::Text(marker_text),
       ) catch {
         err => raise @runtime.RuntimeError::Storage(err)
       }

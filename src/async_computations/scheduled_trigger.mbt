@@ -3726,24 +3726,15 @@ fn external_process_settled_dict_key(
 }
 
 ///|
-/// Checks whether a `_RealDictionary_` settlement marker `<fence>:<kind>` indicates
-/// a terminal outcome for `attempt_fence` (`D-06`, `N-04`).
+/// Checks whether a `_RealDictionary_` settlement marker indicates a terminal outcome
+/// for `attempt_fence` (`D-06`, `N-04`, `BUG-M03-01`). Delegates to the single authoritative
+/// `parse_external_process_settled_marker` parser in `external_process.mbt`.
 fn is_external_process_fence_terminally_settled(
   stored : @driver.SqlValue?,
   attempt_fence : Int64,
 ) -> Bool {
-  match stored {
-    Some(@driver.SqlValue::Text(raw)) => {
-      let prefix = attempt_fence.to_string() + ":"
-      if !raw.has_prefix(prefix) {
-        return false
-      }
-      let suffix = raw[prefix.length():].to_owned()
-      suffix == "completed" ||
-      suffix == "failed" ||
-      suffix == "cancelled" ||
-      suffix == "expired"
-    }
+  match parse_external_process_settled_marker(stored, attempt_fence) {
+    ExternalProcessSettledMarker::Terminal(_) => true
     _ => false
   }
 }
