@@ -1,0 +1,107 @@
+{
+  "repoDir": "/Users/camus/Work/fluxionlab/axiom",
+  "contractFilter": "all",
+  "passCount": 1,
+  "failCount": 2,
+  "unknownCount": 8,
+  "skippedCount": 1,
+  "totalCells": 12,
+  "cells": [
+    {
+      "contract": 1,
+      "id": "Q08-C1-F1",
+      "name": "Top-level @axiom facade 8-subpackage blackbox test (native & js)",
+      "status": "UNKNOWN",
+      "durationMs": 34,
+      "detail": "native matched 0 tests for filter *Q08-C1-F1* (missing contract test cell)"
+    },
+    {
+      "contract": 1,
+      "id": "Q08-C1-F2",
+      "name": "Full-repo .mbti hygiene & facade coverage gates (G1, G3, G4)",
+      "status": "FAIL",
+      "durationMs": 760,
+      "detail": "G1=PASS(moon fmt --check, moon info, and native/js .mbti parity clean) | G3=FAIL(missingPkgFileImports=8, missingMbtiImports=8, missingSymbols=57) | G4=FAIL(Audited 141 symbols: leaked=88, forbidden=20, unknown=0)"
+    },
+    {
+      "contract": 1,
+      "id": "Q08-C1-F3",
+      "name": "Multi-target --deny-warn, src/core wasm-gc, and FFI/Perceus static gate (G2, G5)",
+      "status": "PASS",
+      "durationMs": 731,
+      "detail": "G2=PASS(native, js, and src/core wasm-gc checks+tests passed with 0 warnings) | G5=PASS(Scanned 81 production .mbt files: 0 FFI leaks, 0 external deps, 0 Perceus static cycles)"
+    },
+    {
+      "contract": 2,
+      "id": "Q08-C2-T1",
+      "name": "Core declaration guard unit matrix (native, js, wasm-gc ./src/core)",
+      "status": "UNKNOWN",
+      "durationMs": 33,
+      "detail": "native matched 0 tests for filter *Q08-C2-T1* (missing contract test cell)"
+    },
+    {
+      "contract": 2,
+      "id": "Q08-C2-T2",
+      "name": "declaration_taboo_fuzz surrounding-schema taboo + legal twins (native & js)",
+      "status": "UNKNOWN",
+      "durationMs": 34,
+      "detail": "native matched 0 tests for filter *Q08-C2-T2* (missing contract test cell)"
+    },
+    {
+      "contract": 2,
+      "id": "Q08-C2-T3",
+      "name": "declaration_taboo_fuzz bad-truth sensitivity self-check (native & js)",
+      "status": "UNKNOWN",
+      "durationMs": 34,
+      "detail": "native matched 0 tests for filter *Q08-C2-T3* (missing contract test cell)"
+    },
+    {
+      "contract": 2,
+      "id": "Q08-C2-T4",
+      "name": "Compile-time unrepresentable taboo registry & type-signature audit (native & js)",
+      "status": "UNKNOWN",
+      "durationMs": 31,
+      "detail": "native matched 0 tests for filter *Q08-C2-T4* (missing contract test cell)"
+    },
+    {
+      "contract": 3,
+      "id": "Q08-C3-E1",
+      "name": "Full-stack 8-subsystem E2E via @axiom facade on SQLite (native & js)",
+      "status": "UNKNOWN",
+      "durationMs": 35,
+      "detail": "native matched 0 tests for filter *Q08-C3-E1* (missing contract test cell)"
+    },
+    {
+      "contract": 3,
+      "id": "Q08-C3-E2",
+      "name": "Full-stack 8-subsystem E2E via @axiom facade on PostgreSQL + 4-quadrant parity (native & js)",
+      "status": "UNKNOWN",
+      "durationMs": 32,
+      "detail": "native matched 0 tests for filter *Q08-C3-E2* (missing contract test cell)"
+    },
+    {
+      "contract": 3,
+      "id": "Q08-C3-P1",
+      "name": "Native Perceus stress test + RSS scaling curve (200/600/1200)",
+      "status": "UNKNOWN",
+      "durationMs": 15,
+      "detail": "No test matching Q08-C3-P1 found in ./src outline"
+    },
+    {
+      "contract": 3,
+      "id": "Q08-C3-R1",
+      "name": "Executable README.mbt.md mbt check blocks on native & js (G6 + run)",
+      "status": "FAIL",
+      "durationMs": 0,
+      "detail": "Gate G6 not PASS: src/README.mbt.md must be a symlink pointing to ../README.mbt.md so moon test discovers README mbt check blocks; Expected >= 4 executable mbt check blocks/tests in README.mbt.md (schema/dispatch, computations, activity, migration); found fences=1, tests=1"
+    },
+    {
+      "contract": 3,
+      "id": "Q08-C3-CI",
+      "name": "Full workspace CI gate bash scripts/ci.sh + PG zero-orphan isolation (G7)",
+      "status": "SKIPPED",
+      "durationMs": 0,
+      "detail": "--skip-ci"
+    }
+  ]
+}

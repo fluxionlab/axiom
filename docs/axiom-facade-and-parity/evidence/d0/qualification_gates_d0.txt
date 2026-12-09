@@ -1,0 +1,5 @@
+1) Baseline G3/G4/G5/G6: G3=FAIL(missingPkgFileImports=8, missingMbtiImports=8, missingSymbols=57) | G4=FAIL(Audited 141 symbols: leaked=88, forbidden=20, unknown=0) | G5=PASS(Scanned 81 production .mbt files: 0 FFI leaks, 0 external deps, 0 Perceus static cycles) | G6=FAIL(src/README.mbt.md must be a symlink pointing to ../README.mbt.md so moon test discovers README mbt check blocks; Expected >= 4 executable mbt check blocks/tests in README.mbt.md (schema/dispatch, computations, activity, migration); found fences=1, tests=1)
+2) Negative G5 (injected mutual mutable cycle): FAIL — Potential Perceus mutable/Ref struct cycle in src/core: CycleA -> CycleB -> CycleA
+3) Negative G5 (injected extern C in src/core): FAIL — FFI extern declaration outside src/driver/: src/core/ffi_probe.mbt
+4) Unknown-branch G3/G4 (unregistered subpackage): G3=UNKNOWN(unknown=1) | G4=UNKNOWN(unknown=1)
+5) Restored G5: PASS — Scanned 81 production .mbt files: 0 FFI leaks, 0 external deps, 0 Perceus static cycles

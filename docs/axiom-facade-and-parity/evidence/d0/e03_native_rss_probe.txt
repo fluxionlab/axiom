@@ -1,0 +1,31 @@
+=== E-03: Native executable /usr/bin/time -l RSS probe ===
+----- BEGIN MOON TEST RESULT -----
+{"type":"start","file":"README.mbt.md","index":0}
+----- END MOON TEST RESULT -----
+----- BEGIN MOON TEST RESULT -----
+{"type":"result","file":"README.mbt.md","index":0,"message":""}
+----- END MOON TEST RESULT -----
+----- BEGIN MOON TEST RESULT -----
+{"type":"start","file":"README.mbt.md","index":1}
+----- END MOON TEST RESULT -----
+----- BEGIN MOON TEST RESULT -----
+{"type":"result","file":"README.mbt.md","index":1,"message":""}
+----- END MOON TEST RESULT -----
+        0.00 real         0.00 user         0.00 sys
+             5783552  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                 544  page reclaims
+                  19  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+                  19  involuntary context switches
+            25224147  instructions retired
+            11894969  cycles elapsed
+             2294192  peak memory footprint
