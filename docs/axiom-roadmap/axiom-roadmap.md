@@ -1,6 +1,6 @@
 # 任务
 
-status: 进行中
+status: 已完成
 
 会话后端：Antigravity
 会话启动：`prompt/skill/new-antigravity-session.md`
