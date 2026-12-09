@@ -179,6 +179,7 @@ async fn backfill_new_fact_property_defaults_in_tx(
   backfills : Array[FactPropertyBackfillPlan],
   handlers : MigrationHandlers,
   emitted_out : Array[@storage.RecordMutationEvent],
+  stats~ : ExecutionStatsTracker? = None,
 ) -> Unit raise MigrationError {
   let storage = controller.storage
   let tm = storage.table_map
@@ -196,6 +197,11 @@ async fn backfill_new_fact_property_defaults_in_tx(
         Some(_) => continue
         None => ()
       }
+    }
+    if try_backfill_fact_property_set_sql_in_tx(
+        controller, tx, bf, now_ms, stats,
+      ) {
+      continue
     }
     if tm.is_relation_or_relation_view(bf.record_name) {
       let links = storage.find_relations_in_tx(tx, bf.record_name) catch {
@@ -1099,6 +1105,35 @@ fn split_last_dot_pair(path : String) -> (String, String) {
   } else {
     (path, "")
   }
+}
+
+///|
+fn find_schema_computation_binding(
+  schema : @core.Schema,
+  target : @runtime.ComputationTarget,
+) -> @core.ComputationBinding? {
+  let want_key = target.source_key()
+  for b in schema.resolved_bindings() {
+    let bt : @runtime.ComputationTarget = match b.target {
+      @core.BindingTarget::Global(name) =>
+        @runtime.ComputationTarget::Global(name)
+      @core.BindingTarget::Entity(name) =>
+        @runtime.ComputationTarget::Entity(name)
+      @core.BindingTarget::Relation(name) =>
+        @runtime.ComputationTarget::Relation(name)
+      @core.BindingTarget::Property(record~, property~) =>
+        @runtime.ComputationTarget::Property(entity=record, property~)
+      @core.BindingTarget::Properties(record~, properties~) =>
+        @runtime.ComputationTarget::Properties(
+          record~,
+          properties=properties.copy(),
+        )
+    }
+    if bt.source_key() == want_key {
+      return Some(b)
+    }
+  }
+  None
 }
 
 ///|
@@ -2580,6 +2615,7 @@ async fn run_migration_recomputations_in_tx(
   handlers : MigrationHandlers,
   initial_events : Array[@storage.RecordMutationEvent],
   audit~ : MigrationDeletionAudit? = None,
+  stats~ : ExecutionStatsTracker? = None,
 ) -> RecomputeExecutionOutcome raise MigrationError {
   let emitted : Array[@storage.RecordMutationEvent] = initial_events.copy()
   let catalog_in_tx = introspect_database_catalog_in_tx(tx)
@@ -3571,36 +3607,44 @@ async fn run_migration_recomputations_in_tx(
       }
       @runtime.ComputationTarget::Property(entity~, ..)
       | @runtime.ComputationTarget::Properties(record=entity, ..) => {
-        let rows = if controller.storage.table_map.is_relation_or_relation_view(
-            entity,
+        let binding_opt = find_schema_computation_binding(
+          controller.schema,
+          target,
+        )
+        if !try_recompute_computation_set_sql_in_tx(
+            controller, tx, target, binding_opt, schema_spec_opt, stats,
           ) {
-          controller.storage.find_relations_in_tx(tx, entity) catch {
-            err => raise MigrationError::Storage(err)
+          let rows = if controller.storage.table_map.is_relation_or_relation_view(
+              entity,
+            ) {
+            controller.storage.find_relations_in_tx(tx, entity) catch {
+              err => raise MigrationError::Storage(err)
+            }
+          } else {
+            controller.storage.find_in_tx(tx, entity) catch {
+              err => raise MigrationError::Storage(err)
+            }
           }
-        } else {
-          controller.storage.find_in_tx(tx, entity) catch {
-            err => raise MigrationError::Storage(err)
+          for rec in rows {
+            let rid = rec.id().unwrap_or("")
+            if rid.length() == 0 {
+              continue
+            }
+            let out = handle.compute_full(comp_ctx, Some(rid)) catch {
+              err => raise MigrationError::Runtime(err)
+            }
+            apply_migration_computation_output_in_tx(
+              controller.storage,
+              tx,
+              item.data_context,
+              item.computation_id,
+              target,
+              Some(rid),
+              out,
+              is_prop_takeover && comp_manifest.computation_type != "Lookup",
+              item_events,
+            )
           }
-        }
-        for rec in rows {
-          let rid = rec.id().unwrap_or("")
-          if rid.length() == 0 {
-            continue
-          }
-          let out = handle.compute_full(comp_ctx, Some(rid)) catch {
-            err => raise MigrationError::Runtime(err)
-          }
-          apply_migration_computation_output_in_tx(
-            controller.storage,
-            tx,
-            item.data_context,
-            item.computation_id,
-            target,
-            Some(rid),
-            out,
-            is_prop_takeover && comp_manifest.computation_type != "Lookup",
-            item_events,
-          )
         }
       }
     }

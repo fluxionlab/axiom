@@ -56,6 +56,7 @@ pub(all) struct MigrationPlan {
   dropped_empty_tables : Array[String]
   invalidated_async_task_count : Int64
   seeded_sequence_scopes : Int32
+  execution_stats : MigrationExecutionStats
 }
 
 ///|
@@ -507,6 +508,7 @@ async fn MigrationEngine::migrate_with_lock(
             dropped_empty_tables: [],
             invalidated_async_task_count: 0L,
             seeded_sequence_scopes: 0,
+            execution_stats: MigrationExecutionStats::empty(),
           }
         }
         controller.reset_scheduler()
@@ -563,6 +565,7 @@ async fn MigrationEngine::migrate_with_lock(
           dropped_empty_tables: [],
           invalidated_async_task_count: 0L,
           seeded_sequence_scopes: 0,
+          execution_stats: MigrationExecutionStats::empty(),
         }
       }
     None => ()
@@ -607,6 +610,7 @@ async fn MigrationEngine::migrate_with_lock(
       dropped_empty_tables: [],
       invalidated_async_task_count: 0L,
       seeded_sequence_scopes: 0,
+      execution_stats: MigrationExecutionStats::empty(),
     }
   }
 
@@ -639,6 +643,7 @@ async fn MigrationEngine::migrate_with_lock(
     monotonic_ts
   }
 
+  let stats_tracker = ExecutionStatsTracker::new()
   let (
     dropped_empty_tables,
     invalidated_async_task_count,
@@ -709,6 +714,7 @@ async fn MigrationEngine::migrate_with_lock(
           validated.schema_plan.fact_property_backfills,
           options.handlers,
           initial_events,
+          stats=Some(stats_tracker),
         )
 
         // 3. Compute FilteredEntity / FilteredRelation membership enter/leave events
@@ -742,6 +748,7 @@ async fn MigrationEngine::migrate_with_lock(
           options.handlers,
           initial_events,
           audit=Some(enforce_audit),
+          stats=Some(stats_tracker),
         )
 
         // 5b. Bidirectional execution-time deletion audit before commit (REQ-06, D-07)
@@ -884,5 +891,6 @@ async fn MigrationEngine::migrate_with_lock(
     dropped_empty_tables,
     invalidated_async_task_count,
     seeded_sequence_scopes,
+    execution_stats: stats_tracker.snapshot(),
   }
 }

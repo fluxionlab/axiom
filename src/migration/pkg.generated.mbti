@@ -523,6 +523,15 @@ pub fn MigrationEngine::new(function_versions? : Map[String, String]) -> Self
 pub async fn MigrationEngine::setup(Self, @runtime.Controller, options? : SetupMigrationOptions) -> SetupOutcome raise MigrationError
 pub async fn MigrationEngine::validate_approved_diff(Self, @runtime.Controller, MigrationDiff?, handlers? : MigrationHandlers) -> DryRunPlan raise MigrationError
 
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationExecutionStats {
+  set_based_sql_backfills : Int32
+  keyset_batches_executed : Int32
+  max_batch_rows_read : Int32
+  used_batched_short_tx : Bool
+}
+pub fn MigrationExecutionStats::empty() -> Self
+
 pub struct MigrationFaultInjector {
   // private fields
 }
@@ -648,6 +657,7 @@ pub(all) struct MigrationPlan {
   dropped_empty_tables : Array[String]
   invalidated_async_task_count : Int64
   seeded_sequence_scopes : Int32
+  execution_stats : MigrationExecutionStats
 }
 
 #derive(Eq, @debug.Debug)

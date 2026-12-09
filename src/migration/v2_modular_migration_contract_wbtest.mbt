@@ -1424,6 +1424,7 @@ fn abort_unreachable_plan() -> MigrationPlan {
     dropped_empty_tables: [],
     invalidated_async_task_count: 0L,
     seeded_sequence_scopes: 0,
+    execution_stats: MigrationExecutionStats::empty(),
   }
 }
 
