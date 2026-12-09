@@ -845,6 +845,12 @@ pub(all) enum PiiErasureMode {
 }
 
 ///|
+/// Semantic alias constructor for `PiiErasureMode::Erase` (`D-09`, `C03-07`).
+pub fn PiiErasureMode::delete() -> PiiErasureMode {
+  PiiErasureMode::Erase
+}
+
+///|
 /// Additive transactional hook trait enabling downstream modules (such as `_Outbox_`)
 /// to participate atomically in `@pii` subject erasure without reverse dependencies.
 pub(open) trait PiiErasureHook {

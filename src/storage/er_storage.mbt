@@ -571,7 +571,9 @@ pub async fn ERStorage::create_in_tx(
     data,
     events,
     MembershipLedger::new(),
-  )
+  ) catch {
+    err => raise self.sanitize_write_error(entity_name, data, err)
+  }
 }
 
 ///|
@@ -2263,7 +2265,9 @@ pub async fn ERStorage::update_in_tx(
     events,
     MembershipLedger::new(),
     old_record_policy~,
-  )
+  ) catch {
+    err => raise self.sanitize_write_error(entity_name, patch, err)
+  }
 }
 
 ///|
@@ -3416,7 +3420,9 @@ pub async fn ERStorage::create_relation_in_tx(
     events,
     MembershipLedger::new(),
     properties~,
-  )
+  ) catch {
+    err => raise self.sanitize_write_error(relation_name, properties, err)
+  }
 }
 
 ///|

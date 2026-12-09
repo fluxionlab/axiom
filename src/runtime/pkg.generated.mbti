@@ -18,6 +18,8 @@ pub fn is_post_commit_phase_complete(DispatchResult) -> Bool
 
 pub let real_dictionary_table_name : String
 
+pub fn sanitize_runtime_error(RuntimeError, Array[String]) -> RuntimeError
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror RuntimeError {
@@ -305,6 +307,7 @@ pub async fn Controller::dispatch(Self, String, InteractionContext, options? : D
 pub async fn Controller::dispatch_event_source(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
 pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
 pub fn Controller::effective_update_old_record_policy(Self, String) -> @storage.UpdateOldRecordPolicy
+pub async fn Controller::erase_subject(Self, String, String, PiiErasureMode, options? : DispatchOptions) -> SubjectErasureReport raise RuntimeError
 pub async fn Controller::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> @storage.Record? raise RuntimeError
 pub async fn Controller::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
 pub async fn Controller::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> Array[@storage.Record] raise RuntimeError
@@ -324,6 +327,7 @@ pub fn Controller::now_ms(Self) -> Int64
 pub async fn Controller::propagate_mutations_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool) -> Unit raise RuntimeError
 pub fn Controller::read_replica_driver(Self) -> &@driver.DatabaseDriver?
 pub async fn Controller::recompute_time_dependent(Self) -> Array[@storage.RecordMutationEvent] raise RuntimeError
+pub fn Controller::redact_mutation_events(Self, Array[@storage.RecordMutationEvent]) -> Array[@storage.RecordMutationEvent]
 pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
 pub fn Controller::register_after_dispatch(Self, String, async (AfterDispatchContext) -> Map[String, @json.Json]) -> Unit
 pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
@@ -470,6 +474,7 @@ pub(all) enum PiiErasureMode {
   Erase
   Pseudonymize(String)
 }
+pub fn PiiErasureMode::delete() -> Self
 
 pub struct PostCommitContext {
   interaction_name : String
@@ -609,6 +614,28 @@ pub async fn StorageTransactionScope::find_page(Self, String, match_exp? : @stor
 pub async fn StorageTransactionScope::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub fn StorageTransactionScope::is_active(Self) -> Bool
 pub fn[T] StorageTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) -> T) -> BusinessTransactionResult[T] raise RuntimeError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SubjectErasureRecordReport {
+  record_name : String
+  is_relation : Bool
+  affected_rows : Int32
+  affected_columns : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SubjectErasureReport {
+  subject_kind : String
+  subject_id : String
+  mode : PiiErasureMode
+  records : Array[SubjectErasureRecordReport]
+  fact_rows_erased : Int32
+  fact_rows_pseudonymized : Int32
+  derived_mutations_propagated : Int32
+  interaction_events_erased : Int32
+  idempotency_rows_erased : Int32
+  hook_rows_erased : Int32
+}
 
 pub struct SystemClock {
   // private fields

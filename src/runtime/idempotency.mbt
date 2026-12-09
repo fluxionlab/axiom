@@ -218,6 +218,8 @@ pub async fn Controller::claim_idempotency_in_tx(
 
 ///|
 /// Transitions a claimed `'in_flight'` entry in `_DispatchIdempotency_` to `'succeeded'`.
+/// Automatically redacts any declared `@sensitivity(Secret)` JSON keys from `result_json`
+/// and `context_json` prior to persistence (`D-09`, `C03-06`).
 pub async fn Controller::finish_idempotency_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
@@ -231,8 +233,18 @@ pub async fn Controller::finish_idempotency_in_tx(
     Some(t) => t
     None => self.clock.now_ms()
   }
+  let secret_keys = collect_all_schema_secret_keys(self.schema)
+  let clean_result_json = match result_json {
+    Some(raw) => Some(redact_json_string_secrets(raw, secret_keys, []))
+    None => None
+  }
+  let clean_context_json = match context_json {
+    Some(raw) => Some(redact_json_string_secrets(raw, secret_keys, []))
+    None => None
+  }
   let ok = self.storage.finish_dispatch_idempotency_in_tx(
-    tx, scope_namespace, idempotency_key, result_json, context_json, ts,
+    tx, scope_namespace, idempotency_key, clean_result_json, clean_context_json,
+    ts,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }

@@ -84,6 +84,8 @@ priv struct DeferredPostCommitItem {
   outcome : DispatchOutcome?
   attempts : Int32
   isolation : @driver.IsolationLevel
+  secret_keys : Map[String, Bool]
+  secret_values : Array[String]
 }
 
 ///|
@@ -247,6 +249,11 @@ pub async fn BusinessTransactionScope::dispatch(
       ")",
     )
   }
+  let secret_keys = collect_interaction_secret_keys(
+    self.controller.schema,
+    interaction_name,
+  )
+  let secret_values = collect_secret_values_from_context(ctx, secret_keys)
   let mut attempts_done = 0
   try {
     let interaction = match
@@ -358,6 +365,8 @@ pub async fn BusinessTransactionScope::dispatch(
           now_ms,
           self.isolation,
           use_for_update,
+          secret_keys,
+          secret_values,
         )
         self.tx.release_savepoint(sp_name) catch {
           err => raise RuntimeError::Driver(err)
@@ -405,6 +414,18 @@ pub async fn BusinessTransactionScope::dispatch(
       }
     }
 
+    collect_secret_values_from_events(
+      self.controller.schema.plan(),
+      self.controller.storage.table_map,
+      final_events,
+      secret_values,
+    )
+    let redacted_events = self.controller.redact_mutation_events(final_events)
+    let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
+    let redacted_after_ctx = redact_json_map_secrets(
+      final_after_ctx, secret_keys, secret_values,
+    )
+
     if final_outcome != Some(DispatchOutcome::Replayed) {
       let emit_telemetry = match plan_opt {
         Some(p) => p.emit_telemetry
@@ -436,26 +457,28 @@ pub async fn BusinessTransactionScope::dispatch(
           payload_json,
           read_only: false,
           result_count: final_data.length(),
-          mutation_count: final_events.length(),
+          mutation_count: redacted_events.length(),
           occurred_at_ms: now_ms,
         })
       }
       self.deferred.push({
         interaction_name,
-        ctx,
+        ctx: redacted_ctx,
         event_id: final_ev_id,
-        mutations: final_events,
+        mutations: redacted_events,
         data: final_data,
-        after_dispatch_context: final_after_ctx,
+        after_dispatch_context: redacted_after_ctx,
         outcome: final_outcome,
         attempts: attempts_done,
         isolation: self.isolation,
+        secret_keys,
+        secret_values: secret_values.copy(),
       })
     }
     {
       event_id: final_ev_id,
       interaction_name,
-      mutations: final_events,
+      mutations: redacted_events,
       data: final_data,
       read_only: false,
       entity_retention: None,
@@ -464,12 +487,15 @@ pub async fn BusinessTransactionScope::dispatch(
       isolation: self.isolation,
       post_commit_phase: PostCommitPhase::not_run(),
       side_effect_results: [],
-      after_dispatch_context: final_after_ctx,
+      after_dispatch_context: redacted_after_ctx,
       error: None,
     }
   } catch {
     err => {
-      let lifted = lift_runtime_error(interaction_name, err)
+      let lifted = sanitize_runtime_error(
+        lift_runtime_error(interaction_name, err),
+        secret_values,
+      )
       match self.on_dispatch_error {
         BusinessTransactionOnDispatchError::Abort => {
           self.aborted = true
@@ -1169,6 +1195,8 @@ pub async fn[T] Controller::run_in_business_transaction(
       item.event_id,
       item.mutations,
       item.after_dispatch_context,
+      secret_keys=item.secret_keys,
+      secret_values=item.secret_values,
     )
     finalized_results.push({
       event_id: item.event_id,

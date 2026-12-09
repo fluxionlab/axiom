@@ -53,6 +53,14 @@ pub fn readable_physical_identifier(String, String, max_bytes? : Int32) -> Strin
 
 pub let real_dictionary_table_name : String
 
+pub let redacted_secret_placeholder : String
+
+pub fn sanitize_driver_error(@driver.DriverError, Array[String]) -> @driver.DriverError
+
+pub fn sanitize_secret_text(String, Array[String]) -> String
+
+pub fn sanitize_storage_error(StorageError, Array[String]) -> StorageError
+
 pub fn sha256_bytes_hex(Bytes) -> String
 
 pub fn utf8_decode_bytes(Bytes) -> String?
@@ -239,6 +247,7 @@ pub async fn ERStorage::create_with_relations(Self, &@driver.DatabaseDriver, Str
 pub async fn ERStorage::create_with_relations_in_tx(Self, &@driver.TransactionConn, String, WriteWithRelations, Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::delete(Self, &@driver.DatabaseDriver, String, MatchExp, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_beyond_cap_window_in_tx(Self, &@driver.TransactionConn, String, Array[String], Int32, Array[String]) -> Int32 raise StorageError
+pub async fn ERStorage::delete_dispatch_idempotency_entries_in_tx(Self, &@driver.TransactionConn, Array[(String, String)]) -> Int32 raise StorageError
 pub async fn ERStorage::delete_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation_in_tx(Self, &@driver.TransactionConn, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
@@ -247,6 +256,7 @@ pub fn ERStorage::entity_creation_order(Self) -> Array[String]
 pub fn ERStorage::eval_local_match_exp_bool(Self, EntityMapping, MatchExp, Map[String, @driver.SqlValue]) -> Bool raise StorageError
 pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_beyond_cap_ids_in_tx(Self, &@driver.TransactionConn, String, Array[String], Int32, Array[String], limit? : Int32?) -> Array[String] raise StorageError
+pub async fn ERStorage::find_dispatch_idempotency_candidates_in_tx(Self, &@driver.TransactionConn, Array[String]) -> Array[DispatchIdempotencyRow] raise StorageError
 pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_one(Self, &@driver.DatabaseDriver, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?) -> Record? raise StorageError
 pub async fn ERStorage::find_one_in_tx(Self, &@driver.TransactionConn, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?) -> Record? raise StorageError

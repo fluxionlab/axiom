@@ -395,3 +395,145 @@ pub async fn ERStorage::finish_dispatch_idempotency_in_tx(
   }
   exec_res.rows_affected > 0L
 }
+
+///|
+/// Queries `_DispatchIdempotency_` entries inside an active transaction whose
+/// `idempotency_key`, `result_json`, or `context_json` contains any non-empty token in
+/// `substrings`, using parameterized `LIKE ... ESCAPE '\'` predicates (`D-09`, `C03-07`).
+pub async fn ERStorage::find_dispatch_idempotency_candidates_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  substrings : Array[String],
+) -> Array[DispatchIdempotencyRow] raise StorageError {
+  let _ = self
+  let uniq : Array[String] = []
+  let seen_sub : Map[String, Bool] = Map([])
+  for s in substrings {
+    if s.length() > 0 && !seen_sub.contains(s) {
+      seen_sub.set(s, true)
+      uniq.push(s)
+    }
+  }
+  if uniq.length() == 0 {
+    return []
+  }
+  let d = tx.dialect()
+  let qtable = d.quote_identifier(dispatch_idempotency_table_name)
+  let qns = d.quote_identifier("namespace")
+  let qhash = d.quote_identifier("key_hash")
+  let qkey = d.quote_identifier("idempotency_key")
+  let qstate = d.quote_identifier("state")
+  let qres = d.quote_identifier("result_json")
+  let qctx = d.quote_identifier("context_json")
+  let qcreated = d.quote_identifier("created_at")
+  let out : Array[DispatchIdempotencyRow] = []
+  let seen_rows : Map[String, Bool] = Map([])
+  for chunk in chunk_strings(uniq, 20) {
+    let clauses : Array[String] = []
+    let params : Array[@driver.SqlValue] = []
+    for sub in chunk {
+      let pat = "%" + escape_like_literal(sub) + "%"
+      params.push(@driver.SqlValue::Text(pat))
+      let p1 = d.placeholder(params.length())
+      params.push(@driver.SqlValue::Text(pat))
+      let p2 = d.placeholder(params.length())
+      params.push(@driver.SqlValue::Text(pat))
+      let p3 = d.placeholder(params.length())
+      clauses.push(
+        "(" +
+        qkey +
+        " LIKE " +
+        p1 +
+        " ESCAPE '\\' OR COALESCE(" +
+        qres +
+        ", '') LIKE " +
+        p2 +
+        " ESCAPE '\\' OR COALESCE(" +
+        qctx +
+        ", '') LIKE " +
+        p3 +
+        " ESCAPE '\\')",
+      )
+    }
+    let sql = "SELECT " +
+      qns +
+      ", " +
+      qhash +
+      ", " +
+      qkey +
+      ", " +
+      qstate +
+      ", " +
+      qres +
+      ", " +
+      qctx +
+      ", " +
+      qcreated +
+      " FROM " +
+      qtable +
+      " WHERE " +
+      clauses.join(" OR ")
+    let rows = tx.query(sql, params) catch {
+      err => raise StorageError::Driver(err)
+    }
+    for row in rows {
+      let decoded = decode_dispatch_idempotency_row(row)
+      let pk = decoded.scope_namespace + "\u0000" + decoded.key_hash
+      if !seen_rows.contains(pk) {
+        seen_rows.set(pk, true)
+        out.push(decoded)
+      }
+    }
+  }
+  out
+}
+
+///|
+/// Deletes `_DispatchIdempotency_` entries identified by `(scope_namespace, key_hash)` pairs
+/// inside an active transaction and returns the total number of deleted rows (`D-09`, `C03-07`).
+pub async fn ERStorage::delete_dispatch_idempotency_entries_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  entries : Array[(String, String)],
+) -> Int32 raise StorageError {
+  let _ = self
+  if entries.length() == 0 {
+    return 0
+  }
+  let uniq : Array[(String, String)] = []
+  let seen : Map[String, Bool] = Map([])
+  for entry in entries {
+    let (ns, key_hash) = entry
+    let k = ns + "\u0000" + key_hash
+    if !seen.contains(k) {
+      seen.set(k, true)
+      uniq.push(entry)
+    }
+  }
+  let d = tx.dialect()
+  let qtable = d.quote_identifier(dispatch_idempotency_table_name)
+  let qns = d.quote_identifier("namespace")
+  let qhash = d.quote_identifier("key_hash")
+  let mut total_deleted = 0
+  let mut i = 0
+  while i < uniq.length() {
+    let end = if i + 50 < uniq.length() { i + 50 } else { uniq.length() }
+    let clauses : Array[String] = []
+    let params : Array[@driver.SqlValue] = []
+    for j = i; j < end; j = j + 1 {
+      let (ns, key_hash) = uniq[j]
+      params.push(@driver.SqlValue::Text(ns))
+      let p1 = d.placeholder(params.length())
+      params.push(@driver.SqlValue::Text(key_hash))
+      let p2 = d.placeholder(params.length())
+      clauses.push("(" + qns + " = " + p1 + " AND " + qhash + " = " + p2 + ")")
+    }
+    let sql = "DELETE FROM " + qtable + " WHERE " + clauses.join(" OR ")
+    let res = tx.execute(sql, params) catch {
+      err => raise StorageError::Driver(err)
+    }
+    total_deleted = total_deleted + res.rows_affected.to_int()
+    i = end
+  }
+  total_deleted
+}

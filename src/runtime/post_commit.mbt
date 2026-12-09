@@ -531,6 +531,8 @@ async fn Controller::run_post_commit_handlers(
   after_dispatch_context : Map[String, Json],
   results : Array[SideEffectResultEntry],
   failures : Array[PostCommitPhaseFailure],
+  secret_keys~ : Map[String, Bool] = Map([]),
+  secret_values~ : Array[String] = [],
 ) -> Unit noraise {
   match self.post_commit_handlers.get(interaction_name) {
     None => ()
@@ -549,16 +551,23 @@ async fn Controller::run_post_commit_handlers(
       for entry in entries {
         try {
           let value = (entry.handler)(pc_ctx)
+          let clean_value = match value {
+            Some(j) => Some(redact_json_secrets(j, secret_keys, secret_values))
+            None => None
+          }
           results.push({
             name: entry.name,
             record_name: None,
             record_id: None,
             mutation_kind: None,
-            outcome: SideEffectExecutionOutcome::Succeeded(value),
+            outcome: SideEffectExecutionOutcome::Succeeded(clean_value),
           })
         } catch {
           err => {
-            let msg = err.to_string()
+            let msg = @storage.sanitize_secret_text(
+              err.to_string(),
+              secret_values,
+            )
             results.push({
               name: entry.name,
               record_name: None,
@@ -586,6 +595,8 @@ async fn Controller::run_record_mutation_side_effects(
   mutations : Array[@storage.RecordMutationEvent],
   results : Array[SideEffectResultEntry],
   failures : Array[PostCommitPhaseFailure],
+  secret_keys~ : Map[String, Bool] = Map([]),
+  secret_values~ : Array[String] = [],
 ) -> Unit noraise {
   let specs = self.collect_side_effect_specs()
   if specs.length() == 0 || mutations.length() == 0 {
@@ -627,16 +638,24 @@ async fn Controller::run_record_mutation_side_effects(
           }
           try {
             let value = handler(se_ctx, ev)
+            let clean_value = match value {
+              Some(j) =>
+                Some(redact_json_secrets(j, secret_keys, secret_values))
+              None => None
+            }
             results.push({
               name: spec.name,
               record_name: Some(ev.record_name),
               record_id: Some(ev.record_id),
               mutation_kind: Some(ev.kind),
-              outcome: SideEffectExecutionOutcome::Succeeded(value),
+              outcome: SideEffectExecutionOutcome::Succeeded(clean_value),
             })
           } catch {
             err => {
-              let msg = err.to_string()
+              let msg = @storage.sanitize_secret_text(
+                err.to_string(),
+                secret_values,
+              )
               results.push({
                 name: spec.name,
                 record_name: Some(ev.record_name),
@@ -669,16 +688,33 @@ async fn Controller::run_post_commit_phase(
   event_id : String,
   mutations : Array[@storage.RecordMutationEvent],
   after_dispatch_context : Map[String, Json],
+  secret_keys~ : Map[String, Bool] = Map([]),
+  secret_values~ : Array[String] = [],
 ) -> (PostCommitPhase, Array[SideEffectResultEntry]) raise RuntimeError {
   let results : Array[SideEffectResultEntry] = []
   let failures : Array[PostCommitPhaseFailure] = []
   self.run_post_commit_handlers(
-    interaction_name, ctx, event_id, mutations, after_dispatch_context, results,
+    interaction_name,
+    ctx,
+    event_id,
+    mutations,
+    after_dispatch_context,
+    results,
     failures,
+    secret_keys~,
+    secret_values~,
   )
-  self.run_record_mutation_side_effects(mutations, results, failures)
+  self.run_record_mutation_side_effects(
+    mutations,
+    results,
+    failures,
+    secret_keys~,
+    secret_values~,
+  )
   for hook in self.hooks {
-    hook.after_commit(event_id, mutations)
+    hook.after_commit(event_id, mutations) catch {
+      err => raise sanitize_runtime_error(err, secret_values)
+    }
   }
   let phase : PostCommitPhase = {
     status: if failures.length() == 0 {
@@ -725,11 +761,34 @@ pub async fn Controller::rerun_post_commit(
       )
     Some(_) => ()
   }
+  let secret_keys = collect_interaction_secret_keys(
+    self.schema,
+    interaction_name,
+  )
+  let secret_values = collect_secret_values_from_context(ctx, secret_keys)
+  collect_secret_values_from_events(
+    self.schema.plan(),
+    self.storage.table_map,
+    mutations,
+    secret_values,
+  )
+  let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
+  let redacted_mutations = self.redact_mutation_events(mutations)
+  let redacted_after_ctx = redact_json_map_secrets(
+    after_dispatch_context, secret_keys, secret_values,
+  )
   let results : Array[SideEffectResultEntry] = []
   let failures : Array[PostCommitPhaseFailure] = []
   self.run_post_commit_handlers(
-    interaction_name, ctx, event_id, mutations, after_dispatch_context, results,
+    interaction_name,
+    redacted_ctx,
+    event_id,
+    redacted_mutations,
+    redacted_after_ctx,
+    results,
     failures,
+    secret_keys~,
+    secret_values~,
   )
   let phase : PostCommitPhase = {
     status: if failures.length() == 0 {
@@ -827,10 +886,24 @@ pub async fn Controller::rerun_create_mutation_side_effects(
     record_id~,
     record=Some(loaded),
   )
-  let effects = [reconstructed]
+  let secret_keys = collect_all_schema_secret_keys(self.schema)
+  let secret_values : Array[String] = []
+  collect_secret_values_from_events(
+    self.schema.plan(),
+    self.storage.table_map,
+    [reconstructed],
+    secret_values,
+  )
+  let effects = self.redact_mutation_events([reconstructed])
   let results : Array[SideEffectResultEntry] = []
   let failures : Array[PostCommitPhaseFailure] = []
-  self.run_record_mutation_side_effects(effects, results, failures)
+  self.run_record_mutation_side_effects(
+    effects,
+    results,
+    failures,
+    secret_keys~,
+    secret_values~,
+  )
   let phase : PostCommitPhase = {
     status: if failures.length() == 0 {
       PostCommitPhaseStatus::Complete

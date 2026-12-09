@@ -205,7 +205,9 @@ pub async fn ERStorage::update_relation_in_tx(
     patch,
     events,
     MembershipLedger::new(),
-  )
+  ) catch {
+    err => raise self.sanitize_write_error(relation_name, patch, err)
+  }
 }
 
 ///|
@@ -514,7 +516,9 @@ pub async fn ERStorage::update_relation_by_id_in_tx(
     patch,
     events,
     MembershipLedger::new(),
-  )
+  ) catch {
+    err => raise self.sanitize_write_error(relation_name, patch, err)
+  }
 }
 
 ///|
@@ -1313,25 +1317,29 @@ pub async fn ERStorage::create_with_relations_in_tx(
   input : WriteWithRelations,
   events : Array[RecordMutationEvent],
 ) -> Record raise StorageError {
-  self.validate_nested_write_node(
-    entity_name,
-    input.fields,
-    input.relations,
-    input.nested_nodes,
-    false,
-    Map([]),
-  )
-  let ledger = MembershipLedger::new()
-  self.create_nested_node_in_tx(
-    tx,
-    entity_name,
-    input.fields,
-    input.relations,
-    input.nested_nodes,
-    Map([]),
-    events,
-    ledger,
-  )
+  try {
+    self.validate_nested_write_node(
+      entity_name,
+      input.fields,
+      input.relations,
+      input.nested_nodes,
+      false,
+      Map([]),
+    )
+    let ledger = MembershipLedger::new()
+    self.create_nested_node_in_tx(
+      tx,
+      entity_name,
+      input.fields,
+      input.relations,
+      input.nested_nodes,
+      Map([]),
+      events,
+      ledger,
+    )
+  } catch {
+    err => raise self.sanitize_write_with_relations_error(input, err)
+  }
 }
 
 ///|
@@ -1363,6 +1371,22 @@ pub async fn ERStorage::create_with_relations(
 /// exclusive-side rebinding with old-edge unbind, and `Unlink`) inside an active transaction.
 /// Validates all fields, relation names, and nested payloads up front (fail-fast).
 pub async fn ERStorage::update_with_relations_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  entity_name : String,
+  match_exp : MatchExp,
+  input : WriteWithRelations,
+  events : Array[RecordMutationEvent],
+) -> Array[Record] raise StorageError {
+  self.update_with_relations_in_tx_inner(
+    tx, entity_name, match_exp, input, events,
+  ) catch {
+    err => raise self.sanitize_write_with_relations_error(input, err)
+  }
+}
+
+///|
+async fn ERStorage::update_with_relations_in_tx_inner(
   self : ERStorage,
   tx : &@driver.TransactionConn,
   entity_name : String,

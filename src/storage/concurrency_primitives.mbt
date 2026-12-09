@@ -94,6 +94,34 @@ pub async fn ERStorage::compare_and_set_record_in_tx(
   expected_fence~ : (String, @driver.SqlValue)? = None,
   old_record_policy~ : UpdateOldRecordPolicy = UpdateOldRecordPolicy::PlanDriven,
 ) -> CasUpdateOutcome raise StorageError {
+  self.compare_and_set_record_in_tx_inner(
+    tx,
+    entity_name,
+    record_id,
+    patch,
+    events,
+    expected_state~,
+    expected_version~,
+    expected_fence~,
+    old_record_policy~,
+  ) catch {
+    err => raise self.sanitize_write_error(entity_name, patch, err)
+  }
+}
+
+///|
+async fn ERStorage::compare_and_set_record_in_tx_inner(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  entity_name : String,
+  record_id : String,
+  patch : Map[String, @driver.SqlValue],
+  events : Array[RecordMutationEvent],
+  expected_state~ : (String, @driver.SqlValue)? = None,
+  expected_version~ : (String, @driver.SqlValue)? = None,
+  expected_fence~ : (String, @driver.SqlValue)? = None,
+  old_record_policy~ : UpdateOldRecordPolicy = UpdateOldRecordPolicy::PlanDriven,
+) -> CasUpdateOutcome raise StorageError {
   let (mapping, view_match_opt) = self.resolve_entity_target(entity_name)
   let base_entity_name = mapping.entity_name
   let patch_keys : Array[String] = []
@@ -470,6 +498,22 @@ pub async fn ERStorage::compare_and_set_record(
 ///   strictly preserves its primary key `id`, and either returns `UpsertOutcome::Unchanged` (0 writes,
 ///   0 events) or applies an in-place `UPDATE` for changed fields and returns `UpsertOutcome::Updated`.
 pub async fn ERStorage::upsert_by_key_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  entity_name : String,
+  key_properties : Array[String],
+  fields : Map[String, @driver.SqlValue],
+  events : Array[RecordMutationEvent],
+) -> UpsertOutcome raise StorageError {
+  self.upsert_by_key_in_tx_inner(
+    tx, entity_name, key_properties, fields, events,
+  ) catch {
+    err => raise self.sanitize_write_error(entity_name, fields, err)
+  }
+}
+
+///|
+async fn ERStorage::upsert_by_key_in_tx_inner(
   self : ERStorage,
   tx : &@driver.TransactionConn,
   entity_name : String,
