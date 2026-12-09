@@ -638,6 +638,191 @@ async fn collect_already_promoted_tables(
 }
 
 ///|
+/// Rewrites identifier references to scaled columns inside the `WHERE ...` clause of a
+/// preserved SQLite partial index definition (`"col"` -> `("col" / factor)`) so existing
+/// rows scaled by `factor = 10^delta_scale` during Phase 1 shadow rebuild preserve exact
+/// v1 partial-index membership until Phase 2 reconciles constraints (`DEF-01`).
+fn rewrite_sqlite_partial_index_where_for_scaling(
+  index_def : String,
+  scaled_factors : Map[String, Int64],
+) -> String {
+  if scaled_factors.length() == 0 {
+    return index_def
+  }
+  let upper = ascii_to_upper(index_def)
+  let where_pos = find_word_outside_parens(upper, "WHERE")
+  if where_pos < 0 {
+    return index_def
+  }
+  let prefix = index_def[:where_pos + 5].to_owned()
+  let body = index_def[where_pos + 5:].to_owned()
+  let chars = body.to_array()
+  let n = chars.length()
+  let out = StringBuilder()
+  let mut i = 0
+  while i < n {
+    let c = chars[i]
+    // Preserve single-quoted string literals verbatim
+    if c == '\'' {
+      out.write_char(c)
+      i = i + 1
+      while i < n {
+        let ch = chars[i]
+        out.write_char(ch)
+        if ch == '\'' {
+          if i + 1 < n && chars[i + 1] == '\'' {
+            out.write_char('\'')
+            i = i + 2
+            continue
+          }
+          i = i + 1
+          break
+        }
+        i = i + 1
+      }
+      continue
+    }
+    // Double-quoted identifier
+    if c == '\u{22}' {
+      let start = i
+      i = i + 1
+      let ident_buf = StringBuilder()
+      while i < n {
+        let ch = chars[i]
+        if ch == '\u{22}' {
+          if i + 1 < n && chars[i + 1] == '\u{22}' {
+            ident_buf.write_char('\u{22}')
+            i = i + 2
+            continue
+          }
+          i = i + 1
+          break
+        }
+        ident_buf.write_char(ch)
+        i = i + 1
+      }
+      let ident = ident_buf.to_string()
+      match scaled_factors.get(ident) {
+        Some(factor) => {
+          out.write_char('(')
+          out.write_string(body[start:i].to_owned())
+          out.write_string(" / ")
+          out.write_string(factor.to_string())
+          out.write_char(')')
+        }
+        None => out.write_string(body[start:i].to_owned())
+      }
+      continue
+    }
+    // Bare SQL identifier
+    if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' {
+      let start = i
+      while i < n && is_ident_char(chars[i]) {
+        i = i + 1
+      }
+      let ident = body[start:i].to_owned()
+      match scaled_factors.get(ident) {
+        Some(factor) => {
+          out.write_char('(')
+          out.write_string(ident)
+          out.write_string(" / ")
+          out.write_string(factor.to_string())
+          out.write_char(')')
+        }
+        None => out.write_string(ident)
+      }
+      continue
+    }
+    out.write_char(c)
+    i = i + 1
+  }
+  prefix + out.to_string()
+}
+
+///|
+/// Unified Phase 1 index preservation helper for SQLite shadow table rebuilds (covers both
+/// entity tables and `ManyToMany` join tables, closing `DEF-01` across all 4 same-class sites):
+/// 1. Preserves ALL pre-existing live indexes from `pre_catalog` verbatim (with scaling-aware
+///    `WHERE` preservation for changed/removed partial indexes referencing a scaled column),
+///    so no existing `UniqueConstraint`, `PartialUniqueConstraint`, `EntityIdentity`, or
+///    `ManagedIndexSpec` is dropped prematurely or recreated under a new v2 definition in Phase 1;
+/// 2. Appends only newly-added structural indexes (e.g. Step-3 FK/1:1/join-table indexes not yet
+///    present in `pre_catalog`), leaving all constraint & managed secondary index additions,
+///    modifications, and removals strictly to Phase 2's atomic `SERIALIZABLE` transaction.
+fn compile_sqlite_preserved_indexes_for_table(
+  pre_catalog : DatabaseCatalog,
+  schema_plan : MigrationSchemaPlan,
+  table_name : String,
+  table_ops : Array[ColumnPromotionOp],
+  structural_fallback_ddls : Array[(String, String)],
+) -> Array[String] {
+  let scaled_factors : Map[String, Int64] = Map([])
+  for op in table_ops {
+    match op.evolution_kind {
+      ColumnEvolutionKind::IntToDecimal(precision=_, scale~) if scale > 0 =>
+        scaled_factors.set(op.column_name, migration_pow10_i64(scale))
+      ColumnEvolutionKind::DecimalWidening(
+        from_precision=_,
+        from_scale~,
+        to_precision=_,
+        to_scale~,
+      ) if to_scale > from_scale =>
+        scaled_factors.set(
+          op.column_name,
+          migration_pow10_i64(to_scale - from_scale),
+        )
+      _ => ()
+    }
+  }
+  let changed_constraint_phys : Map[String, Bool] = Map([])
+  for cc in schema_plan.constraint_changes {
+    if cc.table_name == table_name {
+      changed_constraint_phys.set(cc.physical_name, true)
+    }
+  }
+  let index_ddls : Array[String] = []
+  let preserved_names : Map[String, Bool] = Map([])
+  match pre_catalog.tables.get(table_name) {
+    Some(cat_tbl) => {
+      let names : Array[String] = []
+      cat_tbl.indexes.each(fn(k, _v) { names.push(k) })
+      names.sort()
+      for iname in names {
+        match cat_tbl.indexes.get(iname) {
+          Some(actual_idx) => {
+            preserved_names.set(iname, true)
+            let is_changed_or_removed_partial = changed_constraint_phys.contains(
+                iname,
+              ) ||
+              is_managed_secondary_index_name(iname)
+            let sql = if is_changed_or_removed_partial &&
+              scaled_factors.length() > 0 {
+              rewrite_sqlite_partial_index_where_for_scaling(
+                actual_idx.definition,
+                scaled_factors,
+              )
+            } else {
+              actual_idx.definition
+            }
+            index_ddls.push(sql)
+          }
+          None => ()
+        }
+      }
+    }
+    None => ()
+  }
+  for pair in structural_fallback_ddls {
+    let (idx_name, ddl) = pair
+    if !preserved_names.contains(idx_name) {
+      preserved_names.set(idx_name, true)
+      index_ddls.push(ddl)
+    }
+  }
+  index_ddls
+}
+
+///|
 /// Builds the SQLite shadow `CREATE TABLE`, row-copy `INSERT ... SELECT`, and post-rename
 /// index DDL statements for an existing retained entity or join table (`D-04`, `R-04`).
 fn compile_sqlite_shadow_rebuild_plan(
@@ -666,20 +851,6 @@ fn compile_sqlite_shadow_rebuild_plan(
         prev_cols.set(pc.column_name, true)
       }
     }
-  }
-
-  // Track managed constraint changes on this table so newly-added/changed Unique/PartialUnique
-  // indexes remain deferred to Phase 2 post-recompute reconciliation while unchanged ones restore now.
-  let changed_constraint_phys : Map[String, Bool] = Map([])
-  for cc in schema_plan.constraint_changes {
-    if cc.table_name == table_name {
-      changed_constraint_phys.set(cc.physical_name, true)
-    }
-  }
-  let pre_indexes : Map[String, CatalogIndex] = match
-    pre_catalog.tables.get(table_name) {
-    Some(ct) => ct.indexes
-    None => Map([])
   }
 
   let build_select_expr = fn(col_name : String) -> String {
@@ -785,26 +956,9 @@ fn compile_sqlite_shadow_rebuild_plan(
         " FROM " +
         qtable
 
-      // Reattach structural indexes, EntityIdentity, unchanged Unique/PartialUnique, and
-      // non-unique or already-present managed secondary indexes.
-      let index_ddls : Array[String] = []
-      for mc in em.managed_constraints {
-        if mc.kind == @storage.ManagedConstraintKind::EntityIdentity ||
-          (
-            mc.object_type == @storage.ManagedConstraintObjectType::Index &&
-            pre_indexes.contains(mc.physical_name) &&
-            !changed_constraint_phys.contains(mc.physical_name)
-          ) {
-          let idx_ddl = @storage.compile_managed_constraint_ddl(
-            storage.schema_dialect,
-            mc,
-            em.column_by_property,
-          ) catch {
-            err => raise MigrationError::Storage(err)
-          }
-          index_ddls.push(idx_ddl)
-        }
-      }
+      // Preserve ALL pre-existing live indexes from `pre_catalog` plus any newly-added
+      // Step-3 structural FK / 1:1 unique indexes (`DEF-01` unified Phase 1/Phase 2 boundary).
+      let structural_fallbacks : Array[(String, String)] = []
       for pair in em.unique_indexes {
         let (idx_name, cols) = pair
         let safe_name = ddl_bounded_index_name(
@@ -813,14 +967,17 @@ fn compile_sqlite_shadow_rebuild_plan(
           idx_name,
         )
         let qcols = cols.map(fn(c) { storage.dialect.quote_identifier(c) })
-        index_ddls.push(
-          "CREATE UNIQUE INDEX IF NOT EXISTS " +
-          storage.dialect.quote_identifier(safe_name) +
-          " ON " +
-          qtable +
-          " (" +
-          qcols.join(", ") +
-          ")",
+        structural_fallbacks.push(
+          (
+            safe_name,
+            "CREATE UNIQUE INDEX IF NOT EXISTS " +
+            storage.dialect.quote_identifier(safe_name) +
+            " ON " +
+            qtable +
+            " (" +
+            qcols.join(", ") +
+            ")",
+          ),
         )
       }
       for pair in em.fk_indexes {
@@ -830,27 +987,22 @@ fn compile_sqlite_shadow_rebuild_plan(
           "idx",
           idx_name,
         )
-        index_ddls.push(
-          "CREATE INDEX IF NOT EXISTS " +
-          storage.dialect.quote_identifier(safe_name) +
-          " ON " +
-          qtable +
-          " (" +
-          storage.dialect.quote_identifier(col_name) +
-          ")",
+        structural_fallbacks.push(
+          (
+            safe_name,
+            "CREATE INDEX IF NOT EXISTS " +
+            storage.dialect.quote_identifier(safe_name) +
+            " ON " +
+            qtable +
+            " (" +
+            storage.dialect.quote_identifier(col_name) +
+            ")",
+          ),
         )
       }
-      for idx in em.indexes {
-        if !idx.unique || pre_indexes.contains(idx.physical_name) {
-          index_ddls.push(
-            compile_migration_managed_index_ddl(
-              storage.schema_dialect,
-              idx,
-              em.column_by_property,
-            ),
-          )
-        }
-      }
+      let index_ddls = compile_sqlite_preserved_indexes_for_table(
+        pre_catalog, schema_plan, table_name, table_ops, structural_fallbacks,
+      )
       return (shadow_name, create_sql, copy_sql, index_ddls)
     }
     None => ()
@@ -930,7 +1082,7 @@ fn compile_sqlite_shadow_rebuild_plan(
             " FROM " +
             qtable
 
-          let index_ddls : Array[String] = []
+          let structural_fallbacks : Array[(String, String)] = []
           let src_unique = rm.cardinality == @core.Cardinality::OneToOne ||
             rm.cardinality == @core.Cardinality::ManyToOne
           let tgt_unique = rm.cardinality == @core.Cardinality::OneToOne ||
@@ -963,51 +1115,35 @@ fn compile_sqlite_shadow_rebuild_plan(
           } else {
             "CREATE INDEX"
           }
-          index_ddls.push(
-            src_kind +
-            " IF NOT EXISTS " +
-            storage.dialect.quote_identifier(src_idx_name) +
-            " ON " +
-            qtable +
-            " (" +
-            storage.dialect.quote_identifier(source_column) +
-            ")",
+          structural_fallbacks.push(
+            (
+              src_idx_name,
+              src_kind +
+              " IF NOT EXISTS " +
+              storage.dialect.quote_identifier(src_idx_name) +
+              " ON " +
+              qtable +
+              " (" +
+              storage.dialect.quote_identifier(source_column) +
+              ")",
+            ),
           )
-          index_ddls.push(
-            tgt_kind +
-            " IF NOT EXISTS " +
-            storage.dialect.quote_identifier(tgt_idx_name) +
-            " ON " +
-            qtable +
-            " (" +
-            storage.dialect.quote_identifier(target_column) +
-            ")",
+          structural_fallbacks.push(
+            (
+              tgt_idx_name,
+              tgt_kind +
+              " IF NOT EXISTS " +
+              storage.dialect.quote_identifier(tgt_idx_name) +
+              " ON " +
+              qtable +
+              " (" +
+              storage.dialect.quote_identifier(target_column) +
+              ")",
+            ),
           )
-          for mc in rm.managed_constraints {
-            if mc.object_type == @storage.ManagedConstraintObjectType::Index &&
-              pre_indexes.contains(mc.physical_name) &&
-              !changed_constraint_phys.contains(mc.physical_name) {
-              let idx_ddl = @storage.compile_managed_constraint_ddl(
-                storage.schema_dialect,
-                mc,
-                rm.column_by_property,
-              ) catch {
-                err => raise MigrationError::Storage(err)
-              }
-              index_ddls.push(idx_ddl)
-            }
-          }
-          for idx in rm.indexes {
-            if !idx.unique || pre_indexes.contains(idx.physical_name) {
-              index_ddls.push(
-                compile_migration_managed_index_ddl(
-                  storage.schema_dialect,
-                  idx,
-                  rm.column_by_property,
-                ),
-              )
-            }
-          }
+          let index_ddls = compile_sqlite_preserved_indexes_for_table(
+            pre_catalog, schema_plan, table_name, table_ops, structural_fallbacks,
+          )
           return (shadow_name, create_sql, copy_sql, index_ddls)
         }
         @storage.RelationLayout::InlineForeignKey(..) => ()

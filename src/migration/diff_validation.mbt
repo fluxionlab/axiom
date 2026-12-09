@@ -540,6 +540,31 @@ fn approved_changes_match_expected(
     expected_by_key.set(k, ch)
     match approved_by_key.get(k) {
       Some(ach) if ach == ch => ()
+      Some(
+        MigrationChange::Constraint(
+          change_type=act,
+          constraint_kind=@storage.ManagedConstraintKind::PartialUnique,
+          table_name=atbl,
+          physical_name=aphys,
+          next_definition=anext,
+          ..
+        ),
+      ) =>
+        match ch {
+          MigrationChange::Constraint(
+            change_type=ect,
+            constraint_kind=@storage.ManagedConstraintKind::PartialUnique,
+            table_name=etbl,
+            physical_name=ephys,
+            next_definition=enext,
+            ..
+          ) if act == ect &&
+            atbl == etbl &&
+            aphys == ephys &&
+            anext == enext &&
+            already_promoted_tables.contains(atbl) => ()
+          _ => return false
+        }
       _ => return false
     }
   }
@@ -707,6 +732,7 @@ fn validate_approved_diff_pure(
   for req in effective_reqs {
     req_map.set(requirement_key(req), req)
   }
+  let satisfied_promoted_req_keys : Map[String, Bool] = Map([])
 
   // Validate every supplied decision
   for dec in approved_diff.decisions {
@@ -1112,6 +1138,37 @@ fn validate_approved_diff_pure(
           if constraint_kind == @storage.ManagedConstraintKind::Check &&
             already_promoted_tables.contains(table_name) {
             ()
+          } else if constraint_kind ==
+            @storage.ManagedConstraintKind::PartialUnique &&
+            already_promoted_tables.contains(table_name) {
+            let mut matched_promoted = false
+            for req in effective_reqs {
+              match req {
+                MigrationDecisionRequirement::ConstraintRemoval(
+                  table_name=rtbl,
+                  physical_name=rphys,
+                  constraint_kind=rkind,
+                  ..
+                ) if rtbl == table_name &&
+                  rphys == physical_name &&
+                  rkind == constraint_kind => {
+                  satisfied_promoted_req_keys.set(requirement_key(req), true)
+                  matched_promoted = true
+                }
+                _ => ()
+              }
+            }
+            if !matched_promoted {
+              raise MigrationError::InvalidApprovedDiff(
+                message="Constraint removal decision does not match live database definition for '" +
+                  physical_name +
+                  "' on '" +
+                  table_name +
+                  "' (approved fingerprint: " +
+                  previous_definition +
+                  "). Regenerate the diff and review again.",
+              )
+            }
           } else {
             raise MigrationError::InvalidApprovedDiff(
               message="Constraint removal decision does not match live database definition for '" +
@@ -1205,7 +1262,7 @@ fn validate_approved_diff_pure(
   // Verify every effective requirement is satisfied
   for req in effective_reqs {
     let k = requirement_key(req)
-    if !decision_keys.contains(k) {
+    if !decision_keys.contains(k) && !satisfied_promoted_req_keys.contains(k) {
       match req {
         MigrationDecisionRequirement::EventRebuildHandler(data_context~, ..) => {
           let comp_id = match

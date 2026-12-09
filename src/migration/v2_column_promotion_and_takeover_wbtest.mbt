@@ -1744,3 +1744,550 @@ async test "[C02-03] Lossy narrowing fail-closed blocking & SQLite NonNullConstr
   )
   let _ = c_nn_v1
 }
+
+///|
+async test "[C02-02][R-04][DEF-01] SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle boundary: kill-resume, rollback preservation, join-table & scaled PartialUnique" {
+  // -------------------------------------------------------------------------
+  // Case 1: Entity column promotion + UniqueConstraint REMOVAL + AfterSchemaApplied kill-resume
+  // -------------------------------------------------------------------------
+  {
+    let sq : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let engine = MigrationEngine::new()
+    let clock = @runtime.ManualClock::new(initial_ms=60000L)
+    let s1 = @core.Schema::new(entities=[
+      @core.Entity::new(
+        "PromoUniqRem",
+        properties=[
+          @core.Property::string("code", nullable=false),
+          @core.Property::int("amount", nullable=false),
+        ],
+        constraints=[@core.UniqueConstraint::new("uniq_code", ["code"])],
+      ),
+    ])
+    let c1 = @runtime.Controller::new(s1, sq, clock~)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let _ = c1.create_fact(
+      "PromoUniqRem",
+      Map([
+        ("code", @driver.SqlValue::Text("U1")),
+        ("amount", @driver.SqlValue::Int(42L)),
+      ]),
+    )
+    let s2 = @core.Schema::new(entities=[
+      @core.Entity::new("PromoUniqRem", properties=[
+        @core.Property::string("code", nullable=false),
+        @core.Property::decimal("amount", precision=18, scale=4, nullable=false),
+      ]),
+    ])
+    let c2 = @runtime.Controller::new(s2, sq, clock~)
+    let diff = engine.generate_migration_diff(c2)
+    assert_eq(diff.safety.blocking_changes, [])
+    let approved = approve_migration_diff(diff, c02_default_decisions(diff))
+
+    let mut crashed = false
+    try {
+      let _ = engine.migrate(
+        c2,
+        options=MigrationOptions::new(
+          approved_diff=Some(approved),
+          fault_injector=Some(
+            MigrationFaultInjector::at_point(
+              MigrationFaultPoint::AfterSchemaApplied,
+            ),
+          ),
+        ),
+      )
+    } catch {
+      MigrationError::FaultInjected(..) => crashed = true
+      other =>
+        fail(
+          "expected FaultInjected at AfterSchemaApplied, got: " +
+          other.message(),
+        )
+    }
+    assert_true(crashed)
+    assert_eq(c02_sqlite_pragma_foreign_keys(sq), 1L)
+    // Old UniqueConstraint index MUST still be preserved in live catalog after Phase 1!
+    let uniq_phys = @storage.managed_unique_index_name(
+      "PromoUniqRem",
+      "uniq_code",
+      ["code"],
+    )
+    let mid_cat = introspect_database_catalog(sq)
+    assert_true(
+      mid_cat.tables.get("PromoUniqRem").unwrap().indexes.contains(uniq_phys),
+    )
+
+    // Resume with the EXACT SAME approved_diff MUST converge cleanly with zero double-scaling!
+    let c2_resume = @runtime.Controller::new(s2, sq, clock~)
+    let _ = engine.migrate(
+      c2_resume,
+      options=MigrationOptions::new(approved_diff=Some(approved)),
+    )
+    assert_eq(c02_sqlite_pragma_foreign_keys(sq), 1L)
+    assert_eq(c02_sqlite_pragma_fk_check_count(sq), 0)
+    let post_cat = introspect_database_catalog(sq)
+    assert_false(
+      post_cat.tables.get("PromoUniqRem").unwrap().indexes.contains(uniq_phys),
+    )
+    let raw = sq.query(
+      "SELECT typeof(\"amount\"), \"amount\" FROM \"PromoUniqRem\" WHERE \"code\" = 'U1'",
+      [],
+    )
+    assert_eq(raw[0].get_at(0), Some(@driver.SqlValue::Text("integer")))
+    assert_eq(raw[0].get_at(1), Some(@driver.SqlValue::Int(420000L)))
+    let attach = engine.setup(
+      c2_resume,
+      options=SetupMigrationOptions::attach(),
+    )
+    assert_eq(attach.mode, Some(SetupManifestMode::Exact))
+    sq.close()
+  }
+
+  // -------------------------------------------------------------------------
+  // Case 2: Entity column promotion + UniqueConstraint CHANGE failing with Phase 2 UniqueViolation
+  //         -> rollback MUST preserve old UniqueConstraint index in catalog!
+  // -------------------------------------------------------------------------
+  {
+    let sq : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let engine = MigrationEngine::new()
+    let clock = @runtime.ManualClock::new(initial_ms=61000L)
+    let s1 = @core.Schema::new(entities=[
+      @core.Entity::new(
+        "PromoUniqRb",
+        properties=[
+          @core.Property::string("code", nullable=false),
+          @core.Property::string("bucket", nullable=false),
+          @core.Property::int("amount", nullable=false),
+        ],
+        constraints=[@core.UniqueConstraint::new("uniq_code", ["code"])],
+      ),
+    ])
+    let c1 = @runtime.Controller::new(s1, sq, clock~)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let _ = c1.create_fact(
+      "PromoUniqRb",
+      Map([
+        ("code", @driver.SqlValue::Text("A1")),
+        ("bucket", @driver.SqlValue::Text("SAME")),
+        ("amount", @driver.SqlValue::Int(10L)),
+      ]),
+    )
+    let _ = c1.create_fact(
+      "PromoUniqRb",
+      Map([
+        ("code", @driver.SqlValue::Text("A2")),
+        ("bucket", @driver.SqlValue::Text("SAME")),
+        ("amount", @driver.SqlValue::Int(20L)),
+      ]),
+    )
+    // v2 promotes amount AND replaces uniq_code(["code"]) with uniq_bucket(["bucket"]) -> duplicate "SAME" triggers UniqueViolation in Phase 2!
+    let s2 = @core.Schema::new(entities=[
+      @core.Entity::new(
+        "PromoUniqRb",
+        properties=[
+          @core.Property::string("code", nullable=false),
+          @core.Property::string("bucket", nullable=false),
+          @core.Property::decimal(
+            "amount",
+            precision=18,
+            scale=4,
+            nullable=false,
+          ),
+        ],
+        constraints=[@core.UniqueConstraint::new("uniq_bucket", ["bucket"])],
+      ),
+    ])
+    let c2 = @runtime.Controller::new(s2, sq, clock~)
+    let diff = engine.generate_migration_diff(c2)
+    let approved = approve_migration_diff(diff, c02_default_decisions(diff))
+    let mut got_uniq_err = false
+    try {
+      let _ = engine.migrate(
+        c2,
+        options=MigrationOptions::new(approved_diff=Some(approved)),
+      )
+    } catch {
+      MigrationError::Driver(@driver.DriverError::UniqueViolation(..)) =>
+        got_uniq_err = true
+      other =>
+        fail("expected UniqueViolation in Phase 2, got: " + other.message())
+    }
+    assert_true(got_uniq_err)
+    assert_eq(c02_sqlite_pragma_foreign_keys(sq), 1L)
+    let old_uniq_phys = @storage.managed_unique_index_name(
+      "PromoUniqRb",
+      "uniq_code",
+      ["code"],
+    )
+    let cat_after_rb = introspect_database_catalog(sq)
+    assert_true(
+      cat_after_rb.tables.get("PromoUniqRb").unwrap().indexes.contains(
+        old_uniq_phys,
+      ),
+    )
+    sq.close()
+  }
+
+  // -------------------------------------------------------------------------
+  // Case 3: Unique ManagedIndexSpec CHANGE/REMOVAL & JoinTable UniqueConstraint REMOVAL
+  //         combined with column promotion (Phase 1 preserves old indexes, Phase 2 reconciles)
+  // -------------------------------------------------------------------------
+  {
+    let sq : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let engine = MigrationEngine::new()
+    let clock = @runtime.ManualClock::new(initial_ms=62000L)
+    let s1 = @core.Schema::new(
+      entities=[
+        @core.Entity::new(
+          "IdxOwner",
+          properties=[
+            @core.Property::string("slug", nullable=false),
+            @core.Property::string("group_key", nullable=false),
+            @core.Property::int("quota", nullable=false),
+          ],
+          indexes=[
+            @core.IndexSpec::new("u_slug", ["slug"], unique=true),
+            @core.IndexSpec::new("u_legacy", ["slug", "group_key"], unique=true),
+          ],
+        ),
+        @core.Entity::new("IdxItem", properties=[
+          @core.Property::string("title", nullable=false),
+        ]),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("OwnerItemJoin"),
+          source="IdxOwner",
+          source_property="items",
+          target="IdxItem",
+          target_property="owners",
+          cardinality=@core.Cardinality::ManyToMany,
+          properties=[
+            @core.Property::string("slot_key", nullable=false),
+            @core.Property::int("weight", nullable=false),
+          ],
+          constraints=[@core.UniqueConstraint::new("uniq_slot", ["slot_key"])],
+          indexes=[
+            @core.IndexSpec::new("u_join_slot", ["slot_key"], unique=true),
+          ],
+        ),
+      ],
+    )
+    let c1 = @runtime.Controller::new(s1, sq, clock~)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let o1 = c1.create_fact(
+      "IdxOwner",
+      Map([
+        ("slug", @driver.SqlValue::Text("s-1")),
+        ("group_key", @driver.SqlValue::Text("G")),
+        ("quota", @driver.SqlValue::Int(10L)),
+      ]),
+    )
+    let o2 = c1.create_fact(
+      "IdxOwner",
+      Map([
+        ("slug", @driver.SqlValue::Text("s-2")),
+        ("group_key", @driver.SqlValue::Text("G")),
+        ("quota", @driver.SqlValue::Int(20L)),
+      ]),
+    )
+    let it = c1.create_fact(
+      "IdxItem",
+      Map([("title", @driver.SqlValue::Text("it-1"))]),
+    )
+    let _ = c1.create_relation(
+      "OwnerItemJoin",
+      o1.id().unwrap(),
+      it.id().unwrap(),
+      properties=Map([
+        ("slot_key", @driver.SqlValue::Text("slot-a")),
+        ("weight", @driver.SqlValue::Int(5L)),
+      ]),
+    )
+    let _ = o2
+
+    // 3a. Unique ManagedIndexSpec `u_slug` redefined to `["group_key"]` (which has duplicate "G"!)
+    //     MUST NOT fail prematurely in Phase 1; Phase 2 fails with UniqueViolation and preserves old `u_slug` & `u_legacy`!
+    let s2_conflict = @core.Schema::new(
+      entities=[
+        @core.Entity::new(
+          "IdxOwner",
+          properties=[
+            @core.Property::string("slug", nullable=false),
+            @core.Property::string("group_key", nullable=false),
+            @core.Property::decimal(
+              "quota",
+              precision=18,
+              scale=4,
+              nullable=false,
+            ),
+          ],
+          indexes=[@core.IndexSpec::new("u_slug", ["group_key"], unique=true)],
+        ),
+        @core.Entity::new("IdxItem", properties=[
+          @core.Property::string("title", nullable=false),
+        ]),
+      ],
+      relations=s1.relations,
+    )
+    let c2_conf = @runtime.Controller::new(s2_conflict, sq, clock~)
+    let diff_conf = engine.generate_migration_diff(c2_conf)
+    let appr_conf = approve_migration_diff(
+      diff_conf,
+      c02_default_decisions(diff_conf),
+    )
+    let mut got_idx_uniq_err = false
+    try {
+      let _ = engine.migrate(
+        c2_conf,
+        options=MigrationOptions::new(approved_diff=Some(appr_conf)),
+      )
+    } catch {
+      MigrationError::Driver(@driver.DriverError::UniqueViolation(..)) =>
+        got_idx_uniq_err = true
+      other =>
+        fail(
+          "expected Phase 2 UniqueViolation on changed unique ManagedIndexSpec, got: " +
+          other.message(),
+        )
+    }
+    assert_true(got_idx_uniq_err)
+    let u_slug_phys = @storage.managed_index_name("IdxOwner", "u_slug")
+    let u_legacy_phys = @storage.managed_index_name("IdxOwner", "u_legacy")
+    let cat_conf = introspect_database_catalog(sq)
+    let owner_idxs = cat_conf.tables.get("IdxOwner").unwrap().indexes
+    assert_true(owner_idxs.contains(u_slug_phys))
+    assert_true(
+      owner_idxs.get(u_slug_phys).unwrap().definition.contains("slug"),
+    )
+    assert_true(owner_idxs.contains(u_legacy_phys))
+    let _ = sq.execute("DELETE FROM \"_MigrationRunState_\"", [])
+    let _ = sq.execute("DELETE FROM \"_MigrationOpLog_\"", [])
+
+    // 3b. JoinTable column promotion (`weight: Int -> Decimal(10,2)`) + JoinTable `uniq_slot` removal
+    //     + JoinTable unique `u_join_slot` removal with `AfterSchemaApplied` kill-resume!
+    // Reset clean DB for 3b
+    sq.close()
+    let sq3b : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let c1b = @runtime.Controller::new(s1, sq3b, clock~)
+    let _ = engine.setup(c1b, options=SetupMigrationOptions::install())
+    let o1b = c1b.create_fact(
+      "IdxOwner",
+      Map([
+        ("slug", @driver.SqlValue::Text("s-1")),
+        ("group_key", @driver.SqlValue::Text("G1")),
+        ("quota", @driver.SqlValue::Int(10L)),
+      ]),
+    )
+    let itb = c1b.create_fact(
+      "IdxItem",
+      Map([("title", @driver.SqlValue::Text("it-1"))]),
+    )
+    let _ = c1b.create_relation(
+      "OwnerItemJoin",
+      o1b.id().unwrap(),
+      itb.id().unwrap(),
+      properties=Map([
+        ("slot_key", @driver.SqlValue::Text("slot-a")),
+        ("weight", @driver.SqlValue::Int(5L)),
+      ]),
+    )
+    let s2_join = @core.Schema::new(entities=s1.entities, relations=[
+      @core.Relation::new(
+        name=Some("OwnerItemJoin"),
+        source="IdxOwner",
+        source_property="items",
+        target="IdxItem",
+        target_property="owners",
+        cardinality=@core.Cardinality::ManyToMany,
+        properties=[
+          @core.Property::string("slot_key", nullable=false),
+          @core.Property::decimal(
+            "weight",
+            precision=10,
+            scale=2,
+            nullable=false,
+          ),
+        ],
+      ),
+    ])
+    let c2j = @runtime.Controller::new(s2_join, sq3b, clock~)
+    let diff_j = engine.generate_migration_diff(c2j)
+    let appr_j = approve_migration_diff(diff_j, c02_default_decisions(diff_j))
+    let mut crashed_j = false
+    try {
+      let _ = engine.migrate(
+        c2j,
+        options=MigrationOptions::new(
+          approved_diff=Some(appr_j),
+          fault_injector=Some(
+            MigrationFaultInjector::at_point(
+              MigrationFaultPoint::AfterSchemaApplied,
+            ),
+          ),
+        ),
+      )
+    } catch {
+      MigrationError::FaultInjected(..) => crashed_j = true
+      other =>
+        fail(
+          "expected FaultInjected at AfterSchemaApplied on join table, got: " +
+          other.message(),
+        )
+    }
+    assert_true(crashed_j)
+    let c2j_res = @runtime.Controller::new(s2_join, sq3b, clock~)
+    let _ = engine.migrate(
+      c2j_res,
+      options=MigrationOptions::new(approved_diff=Some(appr_j)),
+    )
+    let attach_j = engine.setup(
+      c2j_res,
+      options=SetupMigrationOptions::attach(),
+    )
+    assert_eq(attach_j.mode, Some(SetupManifestMode::Exact))
+    let jrows = c2j_res.storage.find_relations(sq3b, "OwnerItemJoin")
+    assert_eq(c02_row_dec_str(jrows[0], "weight"), "5.00")
+    sq3b.close()
+  }
+
+  // -------------------------------------------------------------------------
+  // Case 4: Edge case — PartialUniqueConstraint whose WHERE references a SCALED column
+  //         (`amount: Int -> Decimal(18,4)` with `WHERE amount > 10` & duplicate rows at `amount = 5`)
+  //         + `AfterSchemaApplied` kill-resume convergence!
+  // -------------------------------------------------------------------------
+  let sq : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let engine = MigrationEngine::new()
+  let clock = @runtime.ManualClock::new(initial_ms=63000L)
+  let s1 = @core.Schema::new(entities=[
+    @core.Entity::new(
+      "ScaledPartial",
+      properties=[
+        @core.Property::string("code", nullable=false),
+        @core.Property::int("amount", nullable=false),
+      ],
+      constraints=[
+        @core.UniqueConstraint::new(
+          "uniq_big_code",
+          ["code"],
+          where_clause=Some(
+            @core.BoolExp::atom("amount", @core.MatchOp::Gt(Json::number(10.0))),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let c1 = @runtime.Controller::new(s1, sq, clock~)
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+  // Duplicate code "DUP" with amount = 5 (<= 10) is LEGAL under v1 AND v2!
+  // Without scaling-aware WHERE preservation, scaled 50000 > 10 would falsely trigger UniqueViolation!
+  let _ = c1.create_fact(
+    "ScaledPartial",
+    Map([
+      ("code", @driver.SqlValue::Text("DUP")),
+      ("amount", @driver.SqlValue::Int(5L)),
+    ]),
+  )
+  let _ = c1.create_fact(
+    "ScaledPartial",
+    Map([
+      ("code", @driver.SqlValue::Text("DUP")),
+      ("amount", @driver.SqlValue::Int(5L)),
+    ]),
+  )
+  let _ = c1.create_fact(
+    "ScaledPartial",
+    Map([
+      ("code", @driver.SqlValue::Text("BIG")),
+      ("amount", @driver.SqlValue::Int(20L)),
+    ]),
+  )
+
+  let s2 = @core.Schema::new(entities=[
+    @core.Entity::new(
+      "ScaledPartial",
+      properties=[
+        @core.Property::string("code", nullable=false),
+        @core.Property::decimal("amount", precision=18, scale=4, nullable=false),
+      ],
+      constraints=[
+        @core.UniqueConstraint::new(
+          "uniq_big_code",
+          ["code"],
+          where_clause=Some(
+            @core.BoolExp::atom("amount", @core.MatchOp::Gt(Json::number(10.0))),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let c2 = @runtime.Controller::new(s2, sq, clock~)
+  let diff = engine.generate_migration_diff(c2)
+  let approved = approve_migration_diff(diff, c02_default_decisions(diff))
+
+  let mut crashed = false
+  try {
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(
+        approved_diff=Some(approved),
+        fault_injector=Some(
+          MigrationFaultInjector::at_point(
+            MigrationFaultPoint::AfterSchemaApplied,
+          ),
+        ),
+      ),
+    )
+  } catch {
+    MigrationError::FaultInjected(..) => crashed = true
+    other =>
+      fail(
+        "expected FaultInjected at AfterSchemaApplied on ScaledPartial, got: " +
+        other.message(),
+      )
+  }
+  assert_true(crashed)
+
+  let c2_res = @runtime.Controller::new(s2, sq, clock~)
+  let _ = engine.migrate(
+    c2_res,
+    options=MigrationOptions::new(approved_diff=Some(approved)),
+  )
+  assert_eq(c02_sqlite_pragma_foreign_keys(sq), 1L)
+  assert_eq(c02_sqlite_pragma_fk_check_count(sq), 0)
+  let attach = engine.setup(c2_res, options=SetupMigrationOptions::attach())
+  assert_eq(attach.mode, Some(SetupManifestMode::Exact))
+  // Verify live partial unique index enforces uniqueness for > 10.0000 and allows duplicates for <= 10.0000
+  let _ = c2_res.create_fact(
+    "ScaledPartial",
+    Map([
+      ("code", @driver.SqlValue::Text("DUP")),
+      ("amount", @driver.SqlValue::Decimal(c02_dec("9.9999"))),
+    ]),
+  )
+  let mut blocked_dup_big = false
+  try {
+    let _ = c2_res.create_fact(
+      "ScaledPartial",
+      Map([
+        ("code", @driver.SqlValue::Text("BIG")),
+        ("amount", @driver.SqlValue::Decimal(c02_dec("10.0001"))),
+      ]),
+    )
+  } catch {
+    @runtime.RuntimeError::Storage(
+      @storage.StorageError::UniqueConstraintViolation(..),
+    ) => blocked_dup_big = true
+    @runtime.RuntimeError::Storage(
+      @storage.StorageError::Driver(@driver.DriverError::UniqueViolation(..)),
+    ) => blocked_dup_big = true
+    other =>
+      fail(
+        "expected UniqueViolation for duplicate BIG > 10.0000, got: " +
+        @debug.to_string(other),
+      )
+  }
+  assert_true(blocked_dup_big)
+  sq.close()
+}
