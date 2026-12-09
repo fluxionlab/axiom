@@ -1830,6 +1830,13 @@ priv struct DepGraphNode {
 }
 
 ///|
+priv struct DepGraphResult {
+  nodes : Array[DepGraphNode]
+  adj : Array[Array[Int32]]
+  topological_order : Array[String]
+}
+
+///|
 fn split_dotted_segments(path : String) -> Array[String] {
   let out : Array[String] = []
   for seg in path.split(".") {
@@ -2465,12 +2472,13 @@ fn find_cycle_dfs(
 ///|
 /// Compile-time Security Theorem 2:
 /// Stratified Acyclic Dependency Graph across all modules (data deps + sync event triggers + views).
-/// Returns deterministic topological order (arena-indexed, cycle-proof even when `enforce_acyclic == false`).
+/// Returns arena-indexed dependency graph and deterministic topological order
+/// (cycle-proof even when `enforce_acyclic == false`).
 fn enforce_theorem_2_acyclic_graph(
   schema : Schema,
   idx : SchemaIndex,
   enforce_acyclic : Bool,
-) -> Array[String] raise SchemaError {
+) -> DepGraphResult raise SchemaError {
   let nodes : Array[DepGraphNode] = []
 
   // 1. Add filtered/merged entity & relation view nodes
@@ -2633,7 +2641,7 @@ fn enforce_theorem_2_acyclic_graph(
       topo_order.push(nodes[i].id)
     }
   }
-  topo_order
+  { nodes, adj, topological_order: topo_order, }
 }
 
 ///|
@@ -2855,7 +2863,7 @@ pub fn Schema::compile(
   enforce_theorem_1_unique_owners(draft)
 
   // 6. Theorem 2: Stratified acyclic dependency graph
-  let topological_order = enforce_theorem_2_acyclic_graph(
+  let dep_graph = enforce_theorem_2_acyclic_graph(
     draft,
     idx,
     options.enforce_acyclic_dependencies,
@@ -2864,14 +2872,8 @@ pub fn Schema::compile(
   // 7. Theorem 3: Monotonic policy conjunction & default Fail-Closed
   enforce_theorem_3_fail_closed_policies(draft, options)
 
-  let compiled_plan : CompiledSchemaPlan = {
-    interaction_plans: [],
-    event_source_plans: [],
-    computation_routes: [],
-    record_plans: [],
-    inferred_indexes: [],
-    topological_order,
-  }
+  // 8. Six Backward-Inference Static Compiler Passes (Pass 1 - Pass 6)
+  let compiled_plan = run_backward_inference_passes(draft, idx, dep_graph)
 
   {
     entities: draft.entities,

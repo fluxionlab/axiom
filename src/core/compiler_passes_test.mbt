@@ -1,0 +1,2392 @@
+///|
+/// Contract C-02 verification suite:
+/// - Pass 1..Pass 6 positive & negative matrices (conflict errors, liveness, auto-upgrade,
+///   four-dimensional routing, pre-update `live_old_columns`, `@secret`/`@pii`/`ExternalBlobRef`,
+///   automatic secondary index synthesis & left-prefix subsumption, static isolation & replica routing,
+///   legacy cyclic safety `D-11`, and explainable diagnostics);
+/// - 40-seed deterministic `mulberry32` multi-module schema invariant checker.
+
+///|
+priv struct Prng {
+  mut state : UInt32
+}
+
+///|
+fn Prng::new(seed : Int32) -> Prng {
+  { state: seed.reinterpret_as_uint(), }
+}
+
+///|
+fn Prng::next_u32(self : Prng) -> UInt32 {
+  // mulberry32 deterministic generator
+  self.state = self.state + 0x6D2B79F5U
+  let mut t = self.state
+  t = (t ^ (t >> 15)) * (t | 1U)
+  t = t ^ (t + (t ^ (t >> 7)) * (t | 61U))
+  t ^ (t >> 14)
+}
+
+///|
+fn Prng::next_bool(self : Prng) -> Bool {
+  (self.next_u32() & 1U) == 1U
+}
+
+///|
+fn compile_err(modules : Array[@core.SchemaModule]) -> @core.SchemaError? {
+  try {
+    let _ = @core.Schema::compile(modules)
+    None
+  } catch {
+    e => Some(e)
+  }
+}
+
+///|
+fn has_index_covering_columns(
+  record_name : String,
+  target_cols : Array[String],
+  explicit_btree_full : Array[(String, Array[String])],
+  inferred : Array[@core.InferredIndexSpec],
+) -> Bool {
+  let check_cols = fn(cov : Array[String]) -> Bool {
+    if cov.length() < target_cols.length() {
+      return false
+    }
+    for i = 0; i < target_cols.length(); i = i + 1 {
+      if cov[i] != target_cols[i] {
+        return false
+      }
+    }
+    true
+  }
+  for pair in explicit_btree_full {
+    if pair.0 == record_name && check_cols(pair.1) {
+      return true
+    }
+  }
+  for inf in inferred {
+    if inf.owner_record == record_name &&
+      inf.index.where_clause is None &&
+      inf.index.index_method == @core.IndexMethod::BTree &&
+      check_cols(inf.index.columns) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn cols_is_left_prefix(prefix : Array[String], full : Array[String]) -> Bool {
+  if full.length() < prefix.length() {
+    return false
+  }
+  for i = 0; i < prefix.length(); i = i + 1 {
+    if full[i] != prefix[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+test "C-02 Pass 1: Get read-only fast path, auto-upgrade via external binding/ports, locks, audit, telemetry, and ephemeral" {
+  let doc = @core.Entity::new("Document", properties=[
+    @core.Property::string("title"),
+    @core.Property::int("read_count"),
+    @core.Property::string("status"),
+  ])
+  let job = @core.Entity::new("ReportJob", properties=[
+    @core.Property::string("state"),
+    @core.Property::int("attempt_fence"),
+  ])
+
+  let get_doc = @core.Interaction::public(
+    name="GetDoc",
+    action=@core.Action::new("get", kind=@core.ActionKind::Get),
+    data=Some(@core.Data::new("Document")),
+    read_consistency=@core.ReadConsistency::Replica(max_staleness_ms=Some(500L)),
+  )
+  let list_docs = @core.Interaction::public(
+    name="ListDocs",
+    action=@core.Action::new("list", kind=@core.ActionKind::Get),
+    data=Some(@core.Data::new("Document")),
+  )
+  let get_locked = @core.Interaction::new(
+    name="GetDocLocked",
+    action=@core.Action::new("get_locked", kind=@core.ActionKind::Get),
+    data=Some(@core.Data::new("Document")),
+  )
+  let get_idempotent = @core.Interaction::public(
+    name="GetDocIdempotent",
+    action=@core.Action::new("get_idem", kind=@core.ActionKind::Get),
+    data=Some(@core.Data::new("Document")),
+    idempotency=Some(@core.IdempotencySpec::new("payload.requestId")),
+  )
+  let get_audited = @core.Interaction::public(
+    name="GetDocAudited",
+    action=@core.Action::new("get_audit", kind=@core.ActionKind::Get),
+    data=Some(@core.Data::new("Document")),
+    persistence=@core.EventPersistence::TransactionalAudit(
+      capture_result_ids=true,
+      retention_ttl_ms=Some(86400000L),
+    ),
+  )
+  let get_telemetry = @core.Interaction::public(
+    name="GetDocTelemetry",
+    action=@core.Action::new("get_tel", kind=@core.ActionKind::Get),
+    data=Some(@core.Data::new("Document")),
+    persistence=@core.EventPersistence::TelemetryStream,
+    read_consistency=@core.ReadConsistency::Replica(max_staleness_ms=None),
+  )
+  let get_for_outbox = @core.Interaction::public(
+    name="GetDocForOutbox",
+    action=@core.Action::new("get_ob", kind=@core.ActionKind::Get),
+    data=Some(@core.Data::new("Document")),
+  )
+  let get_for_ep = @core.Interaction::public(
+    name="GetDocForEp",
+    action=@core.Action::new("get_ep", kind=@core.ActionKind::Get),
+    data=Some(@core.Data::new("Document")),
+  )
+  let write_ephemeral = @core.Interaction::public(
+    name="TouchCursor",
+    action=@core.Action::new("touch", kind=@core.ActionKind::Update),
+    data=Some(@core.Data::new("Document")),
+    persistence=@core.EventPersistence::Ephemeral,
+  )
+  let write_default = @core.Interaction::public(
+    name="CreateDoc",
+    action=@core.Action::new("create", kind=@core.ActionKind::Create),
+    data=Some(@core.Data::new("Document")),
+  )
+  let write_telemetry = @core.Interaction::public(
+    name="PingDoc",
+    action=@core.Action::new("ping", kind=@core.ActionKind::Update),
+    data=Some(@core.Data::new("Document")),
+    persistence=@core.EventPersistence::TelemetryStream,
+  )
+
+  let policy_mod = @core.SchemaModule::new("policies", policy_bindings=[
+    @core.PolicyBinding::new(
+      interaction_name="GetDocLocked",
+      conditions=@core.Conditions::single(
+        @core.Condition::new(
+          "lock_doc",
+          handler_name=Some("check_doc_access"),
+          admission_snapshot=Some(
+            @core.AdmissionSnapshot::new([
+              @core.AdmissionLockMode::RecordLock(
+                record_name="Document",
+                id_path="payload.docId",
+                attribute_query=["id"],
+              ),
+            ]),
+          ),
+        ),
+      ),
+    ),
+  ])
+
+  let vocab_mod = @core.SchemaModule::new(
+    "vocab",
+    entities=[doc, job],
+    interactions=[
+      get_doc, list_docs, get_locked, get_idempotent, get_audited, get_telemetry,
+      get_for_outbox, get_for_ep, write_ephemeral, write_default, write_telemetry,
+    ],
+    event_sources=[
+      @core.EventSource::new("DocWebhook", "Document"),
+      @core.EventSource::new(
+        "DocEphemeralHook",
+        "Document",
+        persistence=@core.EventPersistence::Ephemeral,
+      ),
+      @core.EventSource::new(
+        "DocTelemetryHook",
+        "Document",
+        persistence=@core.EventPersistence::TelemetryStream,
+      ),
+    ],
+  )
+
+  // Phase A: Before attaching external ComputationBinding on GetDoc -> GetDoc is ReadOnlyQuery + Replica!
+  let base_schema = @core.Schema::compile([vocab_mod, policy_mod])
+  let base_plan = base_schema.plan()
+
+  let p_get_doc = base_plan.find_interaction_plan("GetDoc").unwrap()
+  assert_eq(p_get_doc.execution_mode, @core.ExecutionMode::ReadOnlyQuery)
+  assert_eq(p_get_doc.persist_interaction_event, false)
+  assert_eq(p_get_doc.run_retention_hook, false)
+  assert_eq(p_get_doc.skip_scheduler_wakeup, true)
+  assert_eq(p_get_doc.isolation, @core.ExecutionIsolation::ReadOnly)
+  assert_eq(p_get_doc.route_to_read_replica, true)
+  assert_eq(p_get_doc.retain_payload_after_commit, false)
+
+  let p_list = base_plan.find_interaction_plan("ListDocs").unwrap()
+  assert_eq(p_list.execution_mode, @core.ExecutionMode::ReadOnlyQuery)
+  assert_eq(p_list.persist_interaction_event, false)
+  assert_eq(p_list.route_to_read_replica, false)
+  assert_eq(p_list.skip_scheduler_wakeup, true)
+
+  // Get with AdmissionSnapshot lock from external PolicyBinding -> TransactionalRead, persist=false
+  let p_locked = base_plan.find_interaction_plan("GetDocLocked").unwrap()
+  assert_eq(p_locked.execution_mode, @core.ExecutionMode::TransactionalRead)
+  assert_eq(p_locked.persist_interaction_event, false)
+  assert_eq(p_locked.run_retention_hook, false)
+  assert_eq(p_locked.isolation, @core.ExecutionIsolation::ReadCommitted)
+  assert_eq(p_locked.route_to_read_replica, false)
+
+  // Get with IdempotencySpec -> TransactionalRead, persist=false, retain_payload=true
+  let p_idem = base_plan.find_interaction_plan("GetDocIdempotent").unwrap()
+  assert_eq(p_idem.execution_mode, @core.ExecutionMode::TransactionalRead)
+  assert_eq(p_idem.persist_interaction_event, false)
+  assert_eq(p_idem.retain_payload_after_commit, true)
+
+  // Get with TransactionalAudit -> TransactionalWrite, persist=true, capture_result_ids=true, skip_scheduler=true
+  let p_audit = base_plan.find_interaction_plan("GetDocAudited").unwrap()
+  assert_eq(p_audit.execution_mode, @core.ExecutionMode::TransactionalWrite)
+  assert_eq(p_audit.persist_interaction_event, true)
+  assert_eq(p_audit.capture_result_ids, true)
+  assert_eq(p_audit.audit_retention_ttl_ms, Some(86400000L))
+  assert_eq(p_audit.skip_scheduler_wakeup, true)
+
+  // Get with TelemetryStream -> ReadOnlyQuery, persist=false, emit_telemetry=true, replica=true
+  let p_tel = base_plan.find_interaction_plan("GetDocTelemetry").unwrap()
+  assert_eq(p_tel.execution_mode, @core.ExecutionMode::ReadOnlyQuery)
+  assert_eq(p_tel.persist_interaction_event, false)
+  assert_eq(p_tel.emit_telemetry, true)
+  assert_eq(p_tel.route_to_read_replica, true)
+  assert_eq(p_tel.retain_payload_after_commit, true)
+
+  // Write Ephemeral -> TransactionalWrite, persist=false
+  let p_w_eph = base_plan.find_interaction_plan("TouchCursor").unwrap()
+  assert_eq(p_w_eph.execution_mode, @core.ExecutionMode::TransactionalWrite)
+  assert_eq(p_w_eph.persist_interaction_event, false)
+  assert_eq(p_w_eph.retain_payload_after_commit, false)
+
+  // Write Auto -> TransactionalWrite, persist=true
+  let p_w_def = base_plan.find_interaction_plan("CreateDoc").unwrap()
+  assert_eq(p_w_def.execution_mode, @core.ExecutionMode::TransactionalWrite)
+  assert_eq(p_w_def.persist_interaction_event, true)
+
+  // Write TelemetryStream without consumers -> persist=false, emit_telemetry=true
+  let p_w_tel = base_plan.find_interaction_plan("PingDoc").unwrap()
+  assert_eq(p_w_tel.persist_interaction_event, false)
+  assert_eq(p_w_tel.emit_telemetry, true)
+
+  // EventSource plans
+  let es_auto = base_plan.find_event_source_plan("DocWebhook").unwrap()
+  assert_eq(es_auto.persist_event, true)
+  assert_eq(es_auto.skip_scheduler_wakeup, true)
+  let es_eph = base_plan.find_event_source_plan("DocEphemeralHook").unwrap()
+  assert_eq(es_eph.persist_event, false)
+  let es_tel = base_plan.find_event_source_plan("DocTelemetryHook").unwrap()
+  assert_eq(es_tel.persist_event, false)
+  assert_eq(es_tel.emit_telemetry, true)
+
+  // Phase B: Attach external ComputationBinding subscribing to GetDoc + Outbox on GetDocForOutbox + ExternalProcess on GetDocForEp
+  let rules_mod = @core.SchemaModule::new(
+    "analytics",
+    computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("doc_read_counter"),
+        target=@core.BindingTarget::Property(
+          record="Document",
+          property="read_count",
+        ),
+        spec=@core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name=@core.interaction_event_entity_name,
+            match_exp=Some(
+              @core.BoolExp::atom(
+                "interaction_name",
+                @core.MatchOp::Eq(Json::string("GetDoc")),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+    outboxes=[
+      @core.OutboxSpec::new(
+        name="ob_get_doc",
+        topic="doc.viewed",
+        source_record="Document",
+        interaction_names=["GetDocForOutbox"],
+      ),
+    ],
+    external_processes=[
+      @core.ExternalProcessSpec::new(
+        name="ep_get_doc",
+        host_entity="ReportJob",
+        attempt_fence_property="attempt_fence",
+        outbox_topic="report.gen",
+        trigger_interaction_names=["GetDocForEp"],
+      ),
+    ],
+  )
+  let upgraded_schema = @core.Schema::compile([vocab_mod, policy_mod, rules_mod])
+  let up_plan = upgraded_schema.plan()
+
+  // GetDoc auto-upgraded without touching vocab_mod!
+  let up_get_doc = up_plan.find_interaction_plan("GetDoc").unwrap()
+  assert_eq(up_get_doc.execution_mode, @core.ExecutionMode::TransactionalWrite)
+  assert_eq(up_get_doc.persist_interaction_event, true)
+  assert_eq(up_get_doc.run_retention_hook, true)
+  assert_eq(up_get_doc.skip_scheduler_wakeup, false)
+  assert_eq(up_get_doc.isolation, @core.ExecutionIsolation::ReadCommitted)
+  assert_eq(up_get_doc.route_to_read_replica, false)
+  assert_eq(up_get_doc.direct_subscriber_ids, ["doc_read_counter"])
+  assert_eq(up_get_doc.reachable_computation_ids, ["doc_read_counter"])
+
+  // Unsubscribed sibling ListDocs stays zero-write ReadOnlyQuery!
+  let up_list = up_plan.find_interaction_plan("ListDocs").unwrap()
+  assert_eq(up_list.execution_mode, @core.ExecutionMode::ReadOnlyQuery)
+  assert_eq(up_list.persist_interaction_event, false)
+  assert_eq(up_list.skip_scheduler_wakeup, true)
+
+  // Outbox & ExternalProcess consumers also auto-upgrade their target Get interactions
+  let up_ob = up_plan.find_interaction_plan("GetDocForOutbox").unwrap()
+  assert_eq(up_ob.execution_mode, @core.ExecutionMode::TransactionalWrite)
+  assert_eq(up_ob.persist_interaction_event, true)
+  assert_eq(up_ob.direct_subscriber_ids, ["outbox:ob_get_doc"])
+
+  let up_ep = up_plan.find_interaction_plan("GetDocForEp").unwrap()
+  assert_eq(up_ep.execution_mode, @core.ExecutionMode::TransactionalWrite)
+  assert_eq(up_ep.persist_interaction_event, true)
+  assert_eq(up_ep.direct_subscriber_ids, ["external_process:ep_get_doc"])
+}
+
+///|
+test "C-02 Pass 1 negative matrix: ConflictingPersistenceAnnotation and ConflictingReadConsistencyAnnotation" {
+  let doc = @core.Entity::new("Document", properties=[
+    @core.Property::string("status"),
+    @core.Property::int("attempt_fence"),
+  ])
+  let eph_it = @core.Interaction::public(
+    name="EphAction",
+    action=@core.Action::new("eph", kind=@core.ActionKind::Create),
+    data=Some(@core.Data::new("Document")),
+    persistence=@core.EventPersistence::Ephemeral,
+  )
+
+  // 1. Ephemeral + StateMachine subscriber -> ConflictingPersistenceAnnotation
+  let sm_err = compile_err([
+    @core.SchemaModule::new("m1", entities=[doc], interactions=[eph_it]),
+    @core.SchemaModule::new("m2", computation_bindings=[
+      @core.ComputationBinding::new(
+        target=@core.BindingTarget::Property(
+          record="Document",
+          property="status",
+        ),
+        spec=@core.ComputationSpec::StateMachine(
+          @core.StateMachineSpec::new(
+            states=[
+              @core.StateNodeSpec::new("a"),
+              @core.StateNodeSpec::new("b"),
+            ],
+            initial_state="a",
+            transfers=[
+              @core.StateTransferSpec::new(
+                current="a",
+                next="b",
+                trigger_record=@core.interaction_event_entity_name,
+                target_id_path="payload.id",
+                trigger_match=Some(
+                  @core.BoolExp::atom(
+                    "interaction_name",
+                    @core.MatchOp::Eq(Json::string("EphAction")),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ]),
+  ])
+  match sm_err {
+    Some(@core.SchemaError::ConflictingPersistenceAnnotation(interaction~, ..)) =>
+      assert_eq(interaction, "EphAction")
+    _ => fail("expected ConflictingPersistenceAnnotation for StateMachine")
+  }
+
+  // 2. Ephemeral + OutboxSpec subscriber -> ConflictingPersistenceAnnotation
+  let ob_err = compile_err([
+    @core.SchemaModule::new("m1", entities=[doc], interactions=[eph_it], outboxes=[
+      @core.OutboxSpec::new(
+        name="ob_eph",
+        topic="t",
+        source_record="Document",
+        interaction_names=["EphAction"],
+      ),
+    ]),
+  ])
+  match ob_err {
+    Some(@core.SchemaError::ConflictingPersistenceAnnotation(interaction~, ..)) =>
+      assert_eq(interaction, "EphAction")
+    _ => fail("expected ConflictingPersistenceAnnotation for OutboxSpec")
+  }
+
+  // 3. Ephemeral + ExternalProcessSpec subscriber -> ConflictingPersistenceAnnotation
+  let ep_err = compile_err([
+    @core.SchemaModule::new("m1", entities=[doc], interactions=[eph_it], external_processes=[
+      @core.ExternalProcessSpec::new(
+        name="ep_eph",
+        host_entity="Document",
+        attempt_fence_property="attempt_fence",
+        outbox_topic="t",
+        trigger_interaction_names=["EphAction"],
+      ),
+    ]),
+  ])
+  match ep_err {
+    Some(@core.SchemaError::ConflictingPersistenceAnnotation(interaction~, ..)) =>
+      assert_eq(interaction, "EphAction")
+    _ =>
+      fail("expected ConflictingPersistenceAnnotation for ExternalProcessSpec")
+  }
+
+  // 4. Ephemeral + RecordMutationSideEffect on _InteractionEvent_ -> ConflictingPersistenceAnnotation
+  let se_err = compile_err([
+    @core.SchemaModule::new("m1", entities=[doc], interactions=[eph_it], side_effects=[
+      @core.RecordMutationSideEffect::new(
+        name="se_ev",
+        record_name=@core.interaction_event_entity_name,
+        handler_name="on_ev",
+        mutation_types=[@core.MutationEventKind::Create],
+      ),
+    ]),
+  ])
+  match se_err {
+    Some(@core.SchemaError::ConflictingPersistenceAnnotation(interaction~, ..)) =>
+      assert_eq(interaction, "EphAction")
+    _ =>
+      fail(
+        "expected ConflictingPersistenceAnnotation for RecordMutationSideEffect",
+      )
+  }
+
+  // 5. Ephemeral EventSource + active consumer -> ConflictingPersistenceAnnotation
+  let es_err = compile_err([
+    @core.SchemaModule::new(
+      "m1",
+      entities=[doc],
+      event_sources=[
+        @core.EventSource::new(
+          "EphHook",
+          "Document",
+          persistence=@core.EventPersistence::Ephemeral,
+        ),
+      ],
+      outboxes=[
+        @core.OutboxSpec::new(
+          name="ob_doc",
+          topic="doc.created",
+          source_record="Document",
+          mutation_types=[@core.MutationEventKind::Create],
+        ),
+      ],
+    ),
+  ])
+  match es_err {
+    Some(@core.SchemaError::ConflictingPersistenceAnnotation(interaction~, ..)) =>
+      assert_eq(interaction, "EphHook")
+    _ => fail("expected ConflictingPersistenceAnnotation for EventSource")
+  }
+
+  // 6. Get + Replica + inline AdmissionSnapshot -> ConflictingReadConsistencyAnnotation
+  let lock_snap = @core.AdmissionSnapshot::new([
+    @core.AdmissionLockMode::RecordLock(
+      record_name="Document",
+      id_path="payload.id",
+      attribute_query=["id"],
+    ),
+  ])
+  let rep_lock_err = compile_err([
+    @core.SchemaModule::new("m1", entities=[doc], interactions=[
+      @core.Interaction::public(
+        name="GetRepLock",
+        action=@core.Action::new("get", kind=@core.ActionKind::Get),
+        data=Some(@core.Data::new("Document")),
+        admission_snapshot=Some(lock_snap),
+        read_consistency=@core.ReadConsistency::Replica(
+          max_staleness_ms=Some(100L),
+        ),
+      ),
+    ]),
+  ])
+  match rep_lock_err {
+    Some(
+      @core.SchemaError::ConflictingReadConsistencyAnnotation(interaction~, ..),
+    ) => assert_eq(interaction, "GetRepLock")
+    _ => fail("expected ConflictingReadConsistencyAnnotation for inline lock")
+  }
+
+  // 7. Get + Replica + external PolicyBinding lock -> ConflictingReadConsistencyAnnotation
+  let rep_pb_err = compile_err([
+    @core.SchemaModule::new("m1", entities=[doc], interactions=[
+      @core.Interaction::new(
+        name="GetRepPolicyLock",
+        action=@core.Action::new("get", kind=@core.ActionKind::Get),
+        data=Some(@core.Data::new("Document")),
+        read_consistency=@core.ReadConsistency::Replica(max_staleness_ms=None),
+      ),
+    ]),
+    @core.SchemaModule::new("m2", policy_bindings=[
+      @core.PolicyBinding::new(
+        interaction_name="GetRepPolicyLock",
+        conditions=@core.Conditions::single(
+          @core.Condition::new(
+            "c1",
+            handler_name=Some("guard"),
+            admission_snapshot=Some(lock_snap),
+          ),
+        ),
+      ),
+    ]),
+  ])
+  match rep_pb_err {
+    Some(
+      @core.SchemaError::ConflictingReadConsistencyAnnotation(interaction~, ..),
+    ) => assert_eq(interaction, "GetRepPolicyLock")
+    _ =>
+      fail(
+        "expected ConflictingReadConsistencyAnnotation for external PolicyBinding lock",
+      )
+  }
+
+  // 8. Get + Replica + IdempotencySpec -> ConflictingReadConsistencyAnnotation
+  let rep_idem_err = compile_err([
+    @core.SchemaModule::new("m1", entities=[doc], interactions=[
+      @core.Interaction::public(
+        name="GetRepIdem",
+        action=@core.Action::new("get", kind=@core.ActionKind::Get),
+        data=Some(@core.Data::new("Document")),
+        idempotency=Some(@core.IdempotencySpec::new("payload.reqId")),
+        read_consistency=@core.ReadConsistency::Replica(max_staleness_ms=None),
+      ),
+    ]),
+  ])
+  match rep_idem_err {
+    Some(
+      @core.SchemaError::ConflictingReadConsistencyAnnotation(interaction~, ..),
+    ) => assert_eq(interaction, "GetRepIdem")
+    _ =>
+      fail("expected ConflictingReadConsistencyAnnotation for IdempotencySpec")
+  }
+
+  // 9. Ephemeral + Transform(EventTrack) & Custom(event_deps) -> ConflictingPersistenceAnnotation
+  let tr_err = compile_err([
+    @core.SchemaModule::new("m1", entities=[doc], interactions=[eph_it]),
+    @core.SchemaModule::new("m2", computation_bindings=[
+      @core.ComputationBinding::new(
+        target=@core.BindingTarget::Entity("Document"),
+        spec=@core.ComputationSpec::Transform(
+          @core.TransformSpec::new(
+            track=@core.TransformTrack::EventTrack(event_deps=[
+              @core.EventDepSpec::new("ev", @core.interaction_event_entity_name),
+            ]),
+            callback_name="cb",
+          ),
+        ),
+      ),
+    ]),
+  ])
+  match tr_err {
+    Some(@core.SchemaError::ConflictingPersistenceAnnotation(interaction~, ..)) =>
+      assert_eq(interaction, "EphAction")
+    _ =>
+      fail(
+        "expected ConflictingPersistenceAnnotation for Transform(EventTrack)",
+      )
+  }
+  let custom_ev_err = compile_err([
+    @core.SchemaModule::new("m1", entities=[doc], interactions=[eph_it]),
+    @core.SchemaModule::new("m2", computation_bindings=[
+      @core.ComputationBinding::new(
+        target=@core.BindingTarget::Property(
+          record="Document",
+          property="status",
+        ),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(name="ev_listener", event_deps=[
+            @core.EventDepSpec::new("ev", @core.interaction_event_entity_name),
+          ]),
+        ),
+      ),
+    ]),
+  ])
+  match custom_ev_err {
+    Some(@core.SchemaError::ConflictingPersistenceAnnotation(interaction~, ..)) =>
+      assert_eq(interaction, "EphAction")
+    _ =>
+      fail("expected ConflictingPersistenceAnnotation for Custom(event_deps)")
+  }
+}
+
+///|
+test "C-02 Pass 2: interaction-name extraction lattice, 4D routing, and wildcard safety" {
+  // Lattice checks for extract_constrained_interaction_names
+  assert_eq(@core.extract_constrained_interaction_names(None), None)
+  assert_eq(
+    @core.extract_constrained_interaction_names(Some(@core.BoolExp::True)),
+    None,
+  )
+  assert_eq(
+    @core.extract_constrained_interaction_names(Some(@core.BoolExp::False)),
+    Some([]),
+  )
+  assert_eq(
+    @core.extract_constrained_interaction_names(
+      Some(
+        @core.BoolExp::and_(
+          @core.BoolExp::atom(
+            "interaction_name",
+            @core.MatchOp::Eq(Json::string("Submit")),
+          ),
+          @core.BoolExp::atom("amount", @core.MatchOp::Gt(Json::number(0.0))),
+        ),
+      ),
+    ),
+    Some(["Submit"]),
+  )
+  assert_eq(
+    @core.extract_constrained_interaction_names(
+      Some(
+        @core.BoolExp::or_(
+          @core.BoolExp::atom(
+            "interaction_name",
+            @core.MatchOp::Eq(Json::string("Approve")),
+          ),
+          @core.BoolExp::atom(
+            "interaction_name",
+            @core.MatchOp::In([Json::string("Submit"), Json::string("Approve")]),
+          ),
+        ),
+      ),
+    ),
+    Some(["Approve", "Submit"]),
+  )
+  // Or with unrestricted branch MUST widen to None (wildcard) to guarantee zero missed triggers
+  assert_eq(
+    @core.extract_constrained_interaction_names(
+      Some(
+        @core.BoolExp::or_(
+          @core.BoolExp::atom(
+            "interaction_name",
+            @core.MatchOp::Eq(Json::string("Approve")),
+          ),
+          @core.BoolExp::atom("role", @core.MatchOp::Eq(Json::string("admin"))),
+        ),
+      ),
+    ),
+    None,
+  )
+  assert_eq(
+    @core.extract_constrained_interaction_names(
+      Some(
+        @core.BoolExp::not_(
+          @core.BoolExp::atom(
+            "interaction_name",
+            @core.MatchOp::Eq(Json::string("Ping")),
+          ),
+        ),
+      ),
+    ),
+    None,
+  )
+
+  // Routing plan checks for narrow RSM vs wildcard SM + dead-listener pruning
+  let order = @core.Entity::new("Order", properties=[
+    @core.Property::string("status"),
+    @core.Property::string("approved_by"),
+    @core.Property::string("legacy_state"),
+    @core.Property::int("amount"),
+  ])
+  let audit = @core.Entity::new("AuditLog", properties=[
+    @core.Property::string("msg"),
+  ])
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "m1",
+      entities=[order, audit],
+      interactions=[
+        @core.Interaction::public(
+          name="SubmitOrder",
+          action=@core.Action::new("submit", kind=@core.ActionKind::Custom("s")),
+        ),
+        @core.Interaction::public(
+          name="ApproveOrder",
+          action=@core.Action::new(
+            "approve",
+            kind=@core.ActionKind::Custom("a"),
+          ),
+        ),
+        @core.Interaction::public(
+          name="WriteAudit",
+          action=@core.Action::new("write", kind=@core.ActionKind::Create),
+          data=Some(@core.Data::new("AuditLog")),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("narrow_rsm"),
+          target=@core.BindingTarget::Properties(record="Order", properties=[
+            "status", "approved_by",
+          ]),
+          spec=@core.ComputationSpec::RecordStateMachine(
+            @core.RecordStateMachineSpec::new(
+              state_property="status",
+              owned_properties=["approved_by"],
+              states=[
+                @core.StateNodeSpec::new("draft"),
+                @core.StateNodeSpec::new("submitted"),
+                @core.StateNodeSpec::new("approved"),
+              ],
+              initial_state="draft",
+              transfers=[
+                @core.RecordStateTransferSpec::new(
+                  current="draft",
+                  next="submitted",
+                  trigger_record=@core.interaction_event_entity_name,
+                  target_id_path="payload.orderId",
+                  trigger_match=Some(
+                    @core.BoolExp::atom(
+                      "interaction_name",
+                      @core.MatchOp::Eq(Json::string("SubmitOrder")),
+                    ),
+                  ),
+                ),
+                @core.RecordStateTransferSpec::new(
+                  current="submitted",
+                  next="approved",
+                  trigger_record="Order",
+                  trigger_mutation=@core.MutationEventKind::Update,
+                  trigger_keys=["amount"],
+                  target_id_path="id",
+                ),
+              ],
+            ),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("wildcard_sm"),
+          target=@core.BindingTarget::Property(
+            record="Order",
+            property="legacy_state",
+          ),
+          spec=@core.ComputationSpec::StateMachine(
+            @core.StateMachineSpec::new(
+              states=[
+                @core.StateNodeSpec::new("s0"),
+                @core.StateNodeSpec::new("s1"),
+              ],
+              initial_state="s0",
+              transfers=[
+                @core.StateTransferSpec::new(
+                  current="s0",
+                  next="s1",
+                  trigger_record=@core.interaction_event_entity_name,
+                  target_id_path="payload.orderId",
+                  trigger_match=Some(
+                    @core.BoolExp::atom(
+                      "interaction_name",
+                      @core.MatchOp::Eq(Json::string("ApproveOrder")),
+                    ),
+                  ),
+                ),
+                // Second branch lacks interaction_name constraint -> wildcard fallback!
+                @core.StateTransferSpec::new(
+                  current="s1",
+                  next="s0",
+                  trigger_record=@core.interaction_event_entity_name,
+                  target_id_path="payload.orderId",
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+
+  let plan = schema.plan()
+  let r_narrow = plan.find_computation_route("narrow_rsm").unwrap()
+  assert_eq(r_narrow.interaction_names, ["SubmitOrder"])
+  assert_eq(r_narrow.wildcard_interaction, false)
+  let mut found_order_upd = false
+  for w in r_narrow.record_watches {
+    if w.record_name == "Order" &&
+      w.mutation_kind == @core.MutationEventKind::Update {
+      assert_eq(w.watched_fields, ["amount"])
+      found_order_upd = true
+    }
+  }
+  assert_true(found_order_upd)
+
+  let r_wild = plan.find_computation_route("wildcard_sm").unwrap()
+  assert_eq(r_wild.wildcard_interaction, true)
+  assert_eq(r_wild.interaction_names, ["ApproveOrder"])
+
+  // SubmitOrder is directly subscribed by BOTH narrow_rsm and wildcard_sm
+  let p_submit = plan.find_interaction_plan("SubmitOrder").unwrap()
+  assert_eq(p_submit.direct_subscriber_ids, ["narrow_rsm", "wildcard_sm"])
+  assert_eq(p_submit.skip_scheduler_wakeup, false)
+  // ApproveOrder is subscribed by wildcard_sm only (NOT narrow_rsm)
+  let p_approve = plan.find_interaction_plan("ApproveOrder").unwrap()
+  assert_eq(p_approve.direct_subscriber_ids, ["wildcard_sm"])
+}
+
+///|
+test "C-02 Pass 3 & Pass 4: live_old_columns, view propagation, @secret, @pii, ExternalBlobRef, and payload pruning" {
+  let account = @core.Entity::new("Account", properties=[
+    @core.Property::string("code"),
+    @core.Property::decimal("total_spend", precision=18, scale=2),
+    @core.Property::int("max_score"),
+    @core.Property::string("latest_note"),
+    @core.Property::string(
+      "owner_email",
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="id",
+      ),
+    ),
+    @core.Property::string(
+      "api_token",
+      sensitivity=@core.FieldSensitivity::Secret,
+    ),
+    @core.Property::string(
+      "avatar_blob",
+      storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=4096),
+    ),
+  ])
+  let active_account = @core.Entity::filtered(
+    "ActiveAccount",
+    base_entity="Account",
+    match_exp=@core.BoolExp::atom(
+      "code",
+      @core.MatchOp::Ne(Json::string("DISABLED")),
+    ),
+  )
+  let entry = @core.Entity::new("LedgerEntry", properties=[
+    @core.Property::string("account_code"),
+    @core.Property::decimal("amount", precision=18, scale=2),
+    @core.Property::int("score"),
+    @core.Property::timestamp("recorded_at"),
+    @core.Property::int("seq_tie"),
+    @core.Property::string("note"),
+    @core.Property::string("status"),
+    @core.Property::string("unrelated_memo"),
+  ])
+  let paid_entry = @core.Entity::filtered(
+    "PaidEntry",
+    base_entity="LedgerEntry",
+    match_exp=@core.BoolExp::atom(
+      "status",
+      @core.MatchOp::Eq(Json::string("paid")),
+    ),
+  )
+  let node = @core.Entity::new("DriveNode", properties=[
+    @core.Property::string("version_id"),
+    @core.Property::string("resolved_title"),
+    @core.Property::int("resolved_size"),
+  ])
+  let version = @core.Entity::new("DriveVersion", properties=[
+    @core.Property::string("title"),
+    @core.Property::int("size_bytes"),
+    @core.Property::string("checksum"),
+  ])
+  let plain = @core.Entity::new("PlainNote", properties=[
+    @core.Property::string("body"),
+  ])
+  let audited_rec = @core.Entity::new("AuditedRec", properties=[
+    @core.Property::string("val"),
+  ])
+  let outbox_rec = @core.Entity::new("OutboxRec", properties=[
+    @core.Property::string("title"),
+    @core.Property::int("rev"),
+  ])
+
+  let rel = @core.Relation::new(
+    name=Some("AccountEntries"),
+    source="Account",
+    source_property="entries",
+    target="LedgerEntry",
+    target_property="account",
+    cardinality=@core.Cardinality::OneToMany,
+  )
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "domain",
+      entities=[
+        account, active_account, entry, paid_entry, node, version, plain, audited_rec,
+        outbox_rec,
+      ],
+      relations=[rel],
+      interactions=[
+        @core.Interaction::public(
+          name="UploadDoc",
+          action=@core.Action::new("upload", kind=@core.ActionKind::Create),
+          payload=Some(
+            @core.Payload::new([
+              @core.PayloadItem::new(
+                "secret_key",
+                @core.PayloadItemType::Scalar(@core.ScalarType::String),
+                sensitivity=@core.FieldSensitivity::Secret,
+              ),
+              @core.PayloadItem::new(
+                "raw_snapshot",
+                @core.PayloadItemType::Scalar(@core.ScalarType::Bytes),
+                storage_mode=@core.StorageMode::ExternalBlobRef(
+                  max_inline_bytes=16384,
+                ),
+              ),
+            ]),
+          ),
+        ),
+        @core.Interaction::public(
+          name="ReadPlain",
+          action=@core.Action::new("read", kind=@core.ActionKind::Get),
+          data=Some(@core.Data::new("PlainNote")),
+          payload=Some(
+            @core.Payload::new([
+              @core.PayloadItem::new(
+                "auth_token",
+                @core.PayloadItemType::Scalar(@core.ScalarType::String),
+                sensitivity=@core.FieldSensitivity::Secret,
+              ),
+            ]),
+          ),
+        ),
+      ],
+      computation_bindings=[
+        // Keyed Summation over FilteredEntity PaidEntry -> propagates amount + account_code + status to LedgerEntry!
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="Account",
+            property="total_spend",
+          ),
+          spec=@core.ComputationSpec::Summation(
+            @core.SummationSpec::new(
+              record_name="PaidEntry",
+              value_field="amount",
+            ),
+          ),
+          join_key=Some(
+            @core.JoinKeySpec::equi_join([
+              @core.KeyEquiJoinPair::new(
+                host_property="code",
+                source_property="account_code",
+              ),
+            ]),
+          ),
+        ),
+        // Max via inline FK relation property "entries" -> adds inline FK "account" + "score" on LedgerEntry!
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="Account",
+            property="max_score",
+          ),
+          spec=@core.ComputationSpec::Max(
+            @core.MaxSpec::new(
+              record_name="LedgerEntry",
+              property_name=Some("entries"),
+              value_field="score",
+            ),
+          ),
+        ),
+        // LatestBy with tie_breaker -> adds recorded_at, seq_tie, note
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="Account",
+            property="latest_note",
+          ),
+          spec=@core.ComputationSpec::LatestBy(
+            @core.LatestBySpec::new(
+              record_name="LedgerEntry",
+              property_name=Some("entries"),
+              order_field="recorded_at",
+              value_field="note",
+              tie_breaker_field=Some("seq_tie"),
+            ),
+          ),
+        ),
+        // Lookup DriveNode -> DriveVersion
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Properties(record="DriveNode", properties=[
+            "resolved_title", "resolved_size",
+          ]),
+          spec=@core.ComputationSpec::Lookup(
+            @core.LookupSpec::new(
+              pointer_property="version_id",
+              target_entity="DriveVersion",
+              projections=[
+                @core.LookupProjectionField::new(
+                  host_property="resolved_title",
+                  target_property="title",
+                ),
+                @core.LookupProjectionField::new(
+                  host_property="resolved_size",
+                  target_property="size_bytes",
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+      side_effects=[
+        @core.RecordMutationSideEffect::new(
+          name="se_audit",
+          record_name="AuditedRec",
+          handler_name="audit_h",
+          mutation_types=[@core.MutationEventKind::Update],
+        ),
+      ],
+      outboxes=[
+        @core.OutboxSpec::new(
+          name="ob_full_old",
+          topic="ob.changed",
+          source_record="OutboxRec",
+          mutation_types=[@core.MutationEventKind::Update],
+          include_old_record=true,
+        ),
+      ],
+    ),
+  ])
+
+  let plan = schema.plan()
+
+  // Pass 3: PlainNote has empty live_old_columns & full=false (blind UPDATE eligible!)
+  let rp_plain = plan.find_record_plan("PlainNote").unwrap()
+  assert_eq(rp_plain.live_old_columns, [])
+  assert_eq(rp_plain.requires_full_old_record_snapshot, false)
+
+  // Pass 3: LedgerEntry has exact required columns (NOT unrelated_memo!)
+  let rp_entry = plan.find_record_plan("LedgerEntry").unwrap()
+  assert_eq(rp_entry.requires_full_old_record_snapshot, false)
+  assert_true(rp_entry.live_old_columns.contains("account_code"))
+  assert_true(rp_entry.live_old_columns.contains("account"))
+  assert_true(rp_entry.live_old_columns.contains("amount"))
+  assert_true(rp_entry.live_old_columns.contains("score"))
+  assert_true(rp_entry.live_old_columns.contains("recorded_at"))
+  assert_true(rp_entry.live_old_columns.contains("seq_tie"))
+  assert_true(rp_entry.live_old_columns.contains("note"))
+  assert_true(rp_entry.live_old_columns.contains("status"))
+  assert_false(rp_entry.live_old_columns.contains("unrelated_memo"))
+
+  // Pass 3: Lookup host & target liveness
+  let rp_node = plan.find_record_plan("DriveNode").unwrap()
+  assert_eq(rp_node.live_old_columns, ["version_id"])
+  let rp_ver = plan.find_record_plan("DriveVersion").unwrap()
+  assert_eq(rp_ver.live_old_columns, ["id", "size_bytes", "title"])
+  assert_false(rp_ver.live_old_columns.contains("checksum"))
+
+  // Pass 3: Update side effect & Outbox include_old_record (with empty payload_fields) require full old snapshot
+  assert_eq(
+    plan.find_record_plan("AuditedRec").unwrap().requires_full_old_record_snapshot,
+    true,
+  )
+  assert_eq(
+    plan.find_record_plan("OutboxRec").unwrap().requires_full_old_record_snapshot,
+    true,
+  )
+
+  // Pass 4: Account secrets, PII, ExternalBlobRef, AND inheritance on FilteredEntity ActiveAccount!
+  let rp_acc = plan.find_record_plan("Account").unwrap()
+  assert_eq(rp_acc.redacted_secret_columns, ["api_token"])
+  assert_eq(rp_acc.pii_bindings.length(), 1)
+  assert_eq(rp_acc.pii_bindings[0].column, "owner_email")
+  assert_eq(rp_acc.pii_bindings[0].subject_kind, "User")
+  assert_eq(rp_acc.external_blob_columns.length(), 1)
+  assert_eq(rp_acc.external_blob_columns[0].column, "avatar_blob")
+  assert_eq(rp_acc.external_blob_columns[0].max_inline_bytes, 4096)
+
+  let rp_active_acc = plan.find_record_plan("ActiveAccount").unwrap()
+  assert_eq(rp_active_acc.redacted_secret_columns, ["api_token"])
+  assert_eq(rp_active_acc.pii_bindings.length(), 1)
+  assert_eq(rp_active_acc.external_blob_columns.length(), 1)
+
+  let user_piis = plan.pii_bindings_for_subject("User")
+  assert_eq(user_piis.length(), 2) // Account + ActiveAccount
+
+  // Pass 4: Interaction payload redaction & blob offload & retain_payload_after_commit
+  let p_upload = plan.find_interaction_plan("UploadDoc").unwrap()
+  assert_eq(p_upload.redacted_payload_items, ["secret_key"])
+  assert_eq(p_upload.external_blob_payload_items, ["raw_snapshot"])
+  assert_eq(p_upload.retain_payload_after_commit, true)
+
+  let p_read_plain = plan.find_interaction_plan("ReadPlain").unwrap()
+  assert_eq(p_read_plain.redacted_payload_items, ["auth_token"])
+  assert_eq(p_read_plain.retain_payload_after_commit, false)
+}
+
+///|
+test "C-02 Pass 5: automatic secondary index synthesis and strict left-prefix subsumption deduplication" {
+  let org = @core.Entity::new("Org", properties=[
+    @core.Property::string("code"),
+    @core.Property::int("max_priority"),
+    @core.Property::string("latest_msg"),
+  ])
+  let task = @core.Entity::new(
+    "Task",
+    properties=[
+      @core.Property::string("org_code"),
+      @core.Property::string("tenant_id"),
+      @core.Property::string("slug"),
+      @core.Property::string("email"),
+      @core.Property::string("tags"),
+      @core.Property::string("parent_id"),
+      @core.Property::string("status"),
+      @core.Property::int("priority"),
+      @core.Property::timestamp("created_at"),
+      @core.Property::timestamp("due_at"),
+      @core.Property::string("message"),
+      @core.Property::string("ref_code"),
+      @core.Property::string("ref_label"),
+    ],
+    // Explicit UniqueConstraint on (tenant_id, slug) MUST subsume candidate (tenant_id)
+    constraints=[
+      @core.UniqueConstraint::new("uq_tenant_slug", ["tenant_id", "slug"]),
+    ],
+    // Partial index on (email) WHERE status == 'open' MUST NOT eat full B-Tree candidate (email)
+    // GIN index on (tags) MUST NOT eat full B-Tree candidate (tags)
+    indexes=[
+      @core.IndexSpec::new(
+        "idx_partial_email",
+        ["email"],
+        where_clause=Some(
+          @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("open"))),
+        ),
+      ),
+      @core.IndexSpec::new(
+        "idx_tags_gin",
+        ["tags"],
+        index_method=@core.IndexMethod::Gin,
+      ),
+    ],
+    retention=Some(
+      @core.EntityRetention::Cap(
+        partition_by=["tenant_id"],
+        retain_latest=50,
+        order_by=["created_at"],
+        ttl=None,
+      ),
+    ),
+  )
+  let catalog = @core.Entity::new("CatalogItem", properties=[
+    @core.Property::string("sku"),
+    @core.Property::string("label"),
+  ])
+  let active_task = @core.Entity::filtered(
+    "ActiveTask",
+    base_entity="Task",
+    match_exp=@core.BoolExp::and_(
+      @core.BoolExp::atom("email", @core.MatchOp::Eq(Json::string("a@b.com"))),
+      @core.BoolExp::hierarchy_match(
+        parent_key="parent_id",
+        root_id=Json::string("root"),
+      ),
+    ),
+  )
+
+  let rel = @core.Relation::new(
+    name=Some("OrgTasks"),
+    source="Org",
+    source_property="tasks",
+    target="Task",
+    target_property="org",
+    cardinality=@core.Cardinality::OneToMany,
+  )
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "m1",
+      entities=[org, task, catalog, active_task],
+      relations=[rel],
+      interactions=[
+        @core.Interaction::new(
+          name="QueryTasks",
+          action=@core.Action::new("q", kind=@core.ActionKind::Get),
+          data=Some(
+            @core.Data::new(
+              "Task",
+              policy=Some(
+                @core.DataPolicy::new(
+                  match_exp=Some(
+                    @core.BoolExp::atom(
+                      "tags",
+                      @core.MatchOp::Eq(Json::string("urgent")),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+      policy_bindings=[
+        @core.PolicyBinding::new(
+          interaction_name="QueryTasks",
+          conditions=@core.Conditions::single(
+            @core.Condition::new(
+              "tenant_only",
+              predicate=Some(
+                @core.BoolExp::atom(
+                  "tenant_id",
+                  @core.MatchOp::Eq(Json::string("t1")),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+      computation_bindings=[
+        // Max via KeyEquiJoin -> synthesizes composite (org_code, priority) which MUST subsume (org_code)
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="Org",
+            property="max_priority",
+          ),
+          spec=@core.ComputationSpec::Max(
+            @core.MaxSpec::new(
+              record_name="Task",
+              value_field="priority",
+              join_key=Some(
+                @core.JoinKeySpec::equi_join([
+                  @core.KeyEquiJoinPair::new(
+                    host_property="code",
+                    source_property="org_code",
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+        // LatestBy via inline FK relation "tasks" -> synthesizes composite (org, created_at), subsuming single inline FK (org)!
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="Org",
+            property="latest_msg",
+          ),
+          spec=@core.ComputationSpec::LatestBy(
+            @core.LatestBySpec::new(
+              record_name="Task",
+              property_name=Some("tasks"),
+              order_field="created_at",
+              value_field="message",
+            ),
+          ),
+        ),
+        // Lookup by non-PK target_key "sku" -> synthesizes Task(ref_code) and CatalogItem(sku)
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="Task",
+            property="ref_label",
+          ),
+          spec=@core.ComputationSpec::Lookup(
+            @core.LookupSpec::new(
+              pointer_property="ref_code",
+              target_entity="CatalogItem",
+              target_key="sku",
+              projections=[
+                @core.LookupProjectionField::new(
+                  host_property="ref_label",
+                  target_property="label",
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+      scheduled_triggers=[
+        @core.ScheduledTriggerSpec::new(
+          name="task_deadline",
+          host_entity="Task",
+          due_at_property="due_at",
+        ),
+      ],
+    ),
+  ])
+
+  let plan = schema.plan()
+  let task_indexes = plan.inferred_indexes_for("Task")
+  let task_col_sets = task_indexes.map(fn(ix) { ix.index.columns })
+
+  // 1. UniqueConstraint (tenant_id, slug) subsumed single-column (tenant_id)!
+  assert_false(task_col_sets.contains(["tenant_id"]))
+  // 2. EntityRetention::Cap (tenant_id, created_at) is NOT subsumed by (tenant_id, slug) -> kept!
+  assert_true(task_col_sets.contains(["tenant_id", "created_at"]))
+  // 3. Partial explicit index on (email) did NOT eat full B-Tree candidate (email)!
+  assert_true(task_col_sets.contains(["email"]))
+  // 4. GIN explicit index on (tags) did NOT eat full B-Tree candidate (tags)!
+  assert_true(task_col_sets.contains(["tags"]))
+  // 5. HierarchyMatch parent_key synthesized (parent_id)
+  assert_true(task_col_sets.contains(["parent_id"]))
+  // 6. Max synthesized composite (org_code, priority) and subsumed any standalone (org_code)
+  assert_true(task_col_sets.contains(["org_code", "priority"]))
+  assert_false(task_col_sets.contains(["org_code"]))
+  // 7. LatestBy over inline FK synthesized (org, created_at) and subsumed standalone inline FK (org)!
+  assert_true(task_col_sets.contains(["org", "created_at"]))
+  assert_false(task_col_sets.contains(["org"]))
+  // 8. Lookup synthesized host (ref_code) and target CatalogItem(sku)
+  assert_true(task_col_sets.contains(["ref_code"]))
+  assert_eq(
+    plan.inferred_indexes_for("CatalogItem").map(fn(ix) { ix.index.columns }),
+    [["sku"]],
+  )
+  // 9. ScheduledTrigger synthesized (due_at)
+  assert_true(task_col_sets.contains(["due_at"]))
+  // 10. Every inferred index has non-empty provenance reason and valid identifier name
+  for ix in plan.inferred_indexes {
+    assert_true(ix.reason.length() > 0)
+    assert_true(@core.is_valid_identifier(ix.index.name))
+  }
+}
+
+///|
+test "C-02 Pass 6 & diagnostics: static isolation, multi-hop closure, legacy cyclic safety (D-11), and explain()" {
+  let order = @core.Entity::new("Order", properties=[
+    @core.Property::int("amount"),
+    @core.Property::string("status"),
+  ])
+  let paid_order = @core.Entity::filtered(
+    "PaidOrder",
+    base_entity="Order",
+    match_exp=@core.BoolExp::atom(
+      "status",
+      @core.MatchOp::Eq(Json::string("paid")),
+    ),
+  )
+  let summary = @core.Entity::new("Summary", properties=[
+    @core.Property::int("paid_count"),
+    @core.Property::int("risk_score"),
+  ])
+  let projection = @core.Entity::new("OrderMirror", properties=[
+    @core.Property::int("amount"),
+  ])
+  let note = @core.Entity::new("Note", properties=[
+    @core.Property::string("text"),
+  ])
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "m1",
+      entities=[order, paid_order, summary, projection, note],
+      interactions=[
+        @core.Interaction::public(
+          name="CreateOrder",
+          action=@core.Action::new(
+            "create_order",
+            kind=@core.ActionKind::Create,
+          ),
+          data=Some(@core.Data::new("Order")),
+        ),
+        @core.Interaction::public(
+          name="CreateNote",
+          action=@core.Action::new("create_note", kind=@core.ActionKind::Create),
+          data=Some(@core.Data::new("Note")),
+        ),
+        @core.Interaction::public(
+          name="GetOrderReplica",
+          action=@core.Action::new("get", kind=@core.ActionKind::Get),
+          data=Some(@core.Data::new("Order")),
+          read_consistency=@core.ReadConsistency::Replica(
+            max_staleness_ms=Some(200L),
+          ),
+        ),
+      ],
+      event_sources=[
+        @core.EventSource::new("OrderImport", "Order"),
+        @core.EventSource::new("NoteImport", "Note"),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("paid_count_bind"),
+          target=@core.BindingTarget::Property(
+            record="Summary",
+            property="paid_count",
+          ),
+          spec=@core.ComputationSpec::Count(
+            @core.CountSpec::new(record_name="PaidOrder"),
+          ),
+        ),
+        // Downstream Custom with requires_serializable = true
+        @core.ComputationBinding::new(
+          id=Some("risk_score_bind"),
+          target=@core.BindingTarget::Property(
+            record="Summary",
+            property="risk_score",
+          ),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(name="risk_calc", data_deps=[
+              @core.DataDepSpec::new(
+                "s",
+                @core.DataDepKind::RecordDep(
+                  record_name="Summary",
+                  attribute_query=["paid_count"],
+                  match_exp=None,
+                ),
+              ),
+            ]),
+          ),
+          requires_serializable=true,
+        ),
+        // DataTrack positional Transform on Note -> escalates CreateNote & NoteImport to Serializable!
+        @core.ComputationBinding::new(
+          id=Some("note_data_transform"),
+          target=@core.BindingTarget::Entity("OrderMirror"),
+          spec=@core.ComputationSpec::Transform(
+            @core.TransformSpec::new(
+              track=@core.TransformTrack::DataTrack(record_name="Note", attribute_query=[
+                "text",
+              ]),
+              callback_name="mirror_note",
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+
+  let plan = schema.plan()
+
+  // CreateOrder -> PaidOrder -> paid_count_bind -> risk_score_bind (requires_serializable=true) => Serializable!
+  let p_order = plan.find_interaction_plan("CreateOrder").unwrap()
+  assert_eq(p_order.isolation, @core.ExecutionIsolation::Serializable)
+  assert_eq(p_order.route_to_read_replica, false)
+  assert_eq(p_order.reachable_computation_ids, [
+    "paid_count_bind", "risk_score_bind",
+  ])
+
+  // CreateNote -> note_data_transform (Transform DataTrack) => Serializable!
+  let p_note = plan.find_interaction_plan("CreateNote").unwrap()
+  assert_eq(p_note.isolation, @core.ExecutionIsolation::Serializable)
+  assert_eq(p_note.reachable_computation_ids, ["note_data_transform"])
+
+  // GetOrderReplica -> ReadOnly + Replica
+  let p_get = plan.find_interaction_plan("GetOrderReplica").unwrap()
+  assert_eq(p_get.isolation, @core.ExecutionIsolation::ReadOnly)
+  assert_eq(p_get.route_to_read_replica, true)
+
+  // EventSources inherit Pass 6 static isolation
+  assert_eq(
+    plan.find_event_source_plan("OrderImport").unwrap().isolation,
+    @core.ExecutionIsolation::Serializable,
+  )
+  assert_eq(
+    plan.find_event_source_plan("NoteImport").unwrap().isolation,
+    @core.ExecutionIsolation::Serializable,
+  )
+
+  // Explainable compilation snapshot determinism & completeness
+  let explained = schema.explain_plan()
+  assert_eq(explained, plan.explain())
+  assert_true(explained.contains("CompiledSchemaPlan("))
+  assert_true(explained.contains("interactions: 3"))
+  assert_true(explained.contains("event_sources: 2"))
+  assert_true(explained.contains("computation_routes: 3"))
+  assert_true(explained.contains("records: 5"))
+  assert_true(explained.contains("inferred_indexes:"))
+  assert_true(explained.contains("topological_order:"))
+  assert_true(explained.contains("CreateOrder"))
+  assert_true(explained.contains("isolation=Serializable"))
+
+  // D-11: Legacy cyclic schema compiled via Schema::new terminates safely in all 6 passes!
+  // (Mutual property-level Summation cycle CycA.v <-> CycB.v)
+  let cyc_a = @core.Entity::new("CycA", properties=[
+    @core.Property::int(
+      "v",
+      computation=Some(
+        @core.ComputationSpec::Summation(
+          @core.SummationSpec::new(record_name="CycB", value_field="v"),
+        ),
+      ),
+    ),
+  ])
+  let cyc_b = @core.Entity::new("CycB", properties=[
+    @core.Property::int(
+      "v",
+      computation=Some(
+        @core.ComputationSpec::Summation(
+          @core.SummationSpec::new(record_name="CycA", value_field="v"),
+        ),
+      ),
+    ),
+  ])
+  let cyc_schema = @core.Schema::new(entities=[cyc_a, cyc_b], interactions=[
+    @core.Interaction::new(
+      name="TouchA",
+      action=@core.Action::new("touch", kind=@core.ActionKind::Create),
+      data=Some(@core.Data::new("CycA")),
+    ),
+  ])
+  let cyc_plan = cyc_schema.plan()
+  assert_eq(cyc_plan.topological_order.length(), 2)
+  assert_eq(
+    cyc_plan.find_interaction_plan("TouchA").unwrap().reachable_computation_ids.length(),
+    2,
+  )
+}
+
+///|
+fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
+  let rng = Prng::new(seed * 7919 + 17)
+  let tag = "s" + seed.to_string()
+
+  // Build deterministic multi-module schema with varied annotations, constraints, indexes, bindings, and ports
+  let use_secret = rng.next_bool()
+  let use_pii = rng.next_bool()
+  let use_blob = rng.next_bool()
+  let use_unique_tc = rng.next_bool()
+  let use_partial_idx = rng.next_bool()
+  let use_gin_idx = rng.next_bool()
+  let use_retention_cap = rng.next_bool()
+  let subscribe_get_read = rng.next_bool()
+  let get_replica = rng.next_bool()
+  let get_telemetry = rng.next_bool()
+  let use_outbox_on_get2 = rng.next_bool()
+  let use_side_effect_upd = rng.next_bool()
+  let use_serializable_custom = rng.next_bool()
+  let use_data_track = rng.next_bool()
+  let use_ephemeral_write = rng.next_bool()
+
+  let item_constraints : Array[@core.UniqueConstraint] = []
+  if use_unique_tc {
+    item_constraints.push(
+      @core.UniqueConstraint::new("uq_tenant_code", ["tenant_id", "code"]),
+    )
+  }
+  let item_indexes : Array[@core.IndexSpec] = []
+  if use_partial_idx {
+    item_indexes.push(
+      @core.IndexSpec::new(
+        "idx_partial_tag",
+        ["tag"],
+        where_clause=Some(
+          @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+        ),
+      ),
+    )
+  }
+  if use_gin_idx {
+    item_indexes.push(
+      @core.IndexSpec::new(
+        "idx_gin_label",
+        ["label"],
+        index_method=@core.IndexMethod::Gin,
+      ),
+    )
+  }
+
+  let host_props : Array[@core.Property] = [
+    @core.Property::string("group_key"),
+    @core.Property::int("item_sum"),
+    @core.Property::int("min_price"),
+    @core.Property::string("latest_label"),
+    @core.Property::string("ref_id"),
+    @core.Property::string("ref_title"),
+    @core.Property::int("read_hits"),
+    @core.Property::int("custom_metric"),
+    @core.Property::string(
+      "secret_col",
+      sensitivity=if use_secret {
+        @core.FieldSensitivity::Secret
+      } else {
+        @core.FieldSensitivity::Public
+      },
+    ),
+    @core.Property::string(
+      "pii_col",
+      sensitivity=if use_pii {
+        @core.FieldSensitivity::Pii(
+          subject_kind="Account",
+          subject_key_path="id",
+        )
+      } else {
+        @core.FieldSensitivity::Public
+      },
+    ),
+    @core.Property::string(
+      "blob_col",
+      storage_mode=if use_blob {
+        @core.StorageMode::ExternalBlobRef(max_inline_bytes=8192)
+      } else {
+        @core.StorageMode::Inline
+      },
+    ),
+  ]
+
+  let host_ent = @core.Entity::new("Host_" + tag, properties=host_props)
+  let item_ent = @core.Entity::new(
+    "Item_" + tag,
+    properties=[
+      @core.Property::string("tenant_id"),
+      @core.Property::string("code"),
+      @core.Property::string("tag"),
+      @core.Property::string("label"),
+      @core.Property::string("parent_id"),
+      @core.Property::boolean("active"),
+      @core.Property::int("price"),
+      @core.Property::timestamp("ts"),
+      @core.Property::string("unused_note"),
+    ],
+    constraints=item_constraints,
+    indexes=item_indexes,
+    retention=if use_retention_cap {
+      Some(
+        @core.EntityRetention::Cap(
+          partition_by=["tenant_id"],
+          retain_latest=20,
+          order_by=["ts"],
+          ttl=None,
+        ),
+      )
+    } else {
+      None
+    },
+  )
+  let active_item_ent = @core.Entity::filtered(
+    "ActiveItem_" + tag,
+    base_entity="Item_" + tag,
+    match_exp=@core.BoolExp::atom(
+      "active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let ref_ent = @core.Entity::new("Ref_" + tag, properties=[
+    @core.Property::string("ext_key"),
+    @core.Property::string("title"),
+  ])
+  let mirror_ent = @core.Entity::new("Mirror_" + tag, properties=[
+    @core.Property::string("label"),
+  ])
+  let unsub_ent = @core.Entity::new("Unsub_" + tag, properties=[
+    @core.Property::string("memo"),
+  ])
+
+  let host_name = host_ent.name
+  let item_name = item_ent.name
+  let active_item_name = active_item_ent.name
+  let ref_name = ref_ent.name
+  let mirror_name = mirror_ent.name
+  let unsub_name = unsub_ent.name
+
+  let rel_name = "HostItems_" + tag
+  let rel = @core.Relation::new(
+    name=Some(rel_name),
+    source=host_name,
+    source_property="items",
+    target=item_name,
+    target_property="host",
+    cardinality=@core.Cardinality::OneToMany,
+  )
+
+  let get1 = @core.Interaction::public(
+    name="GetOne_" + tag,
+    action=@core.Action::new("g1", kind=@core.ActionKind::Get),
+    data=Some(
+      @core.Data::new(
+        item_name,
+        policy=Some(
+          @core.DataPolicy::new(
+            match_exp=Some(
+              @core.BoolExp::and_(
+                @core.BoolExp::atom("tag", @core.MatchOp::Eq(Json::string("v"))),
+                @core.BoolExp::atom(
+                  "label",
+                  @core.MatchOp::Eq(Json::string("x")),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    persistence=if get_telemetry && !subscribe_get_read {
+      @core.EventPersistence::TelemetryStream
+    } else {
+      @core.EventPersistence::Auto
+    },
+    read_consistency=if get_replica {
+      @core.ReadConsistency::Replica(max_staleness_ms=Some(1000L))
+    } else {
+      @core.ReadConsistency::Primary
+    },
+  )
+  let get2 = @core.Interaction::new(
+    name="GetTwo_" + tag,
+    action=@core.Action::new("g2", kind=@core.ActionKind::Get),
+    data=Some(@core.Data::new(item_name)),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "tok",
+          @core.PayloadItemType::Scalar(@core.ScalarType::String),
+          sensitivity=@core.FieldSensitivity::Secret,
+        ),
+      ]),
+    ),
+  )
+  let create_item = @core.Interaction::public(
+    name="CreateItem_" + tag,
+    action=@core.Action::new("ci", kind=@core.ActionKind::Create),
+    data=Some(@core.Data::new(item_name)),
+  )
+  let write_unsub = @core.Interaction::public(
+    name="WriteUnsub_" + tag,
+    action=@core.Action::new("wu", kind=@core.ActionKind::Create),
+    data=Some(@core.Data::new(unsub_name)),
+    persistence=if use_ephemeral_write {
+      @core.EventPersistence::Ephemeral
+    } else {
+      @core.EventPersistence::Auto
+    },
+  )
+
+  let bindings : Array[@core.ComputationBinding] = [
+    @core.ComputationBinding::new(
+      id=Some("sum_" + tag),
+      target=@core.BindingTarget::Property(
+        record=host_name,
+        property="item_sum",
+      ),
+      spec=@core.ComputationSpec::Summation(
+        @core.SummationSpec::new(
+          record_name=active_item_name,
+          value_field="price",
+        ),
+      ),
+      join_key=Some(
+        @core.JoinKeySpec::equi_join([
+          @core.KeyEquiJoinPair::new(
+            host_property="group_key",
+            source_property="tenant_id",
+          ),
+        ]),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      id=Some("min_" + tag),
+      target=@core.BindingTarget::Property(
+        record=host_name,
+        property="min_price",
+      ),
+      spec=@core.ComputationSpec::Min(
+        @core.MinSpec::new(
+          record_name=item_name,
+          value_field="price",
+          join_key=Some(
+            @core.JoinKeySpec::equi_join([
+              @core.KeyEquiJoinPair::new(
+                host_property="group_key",
+                source_property="tenant_id",
+              ),
+            ]),
+          ),
+        ),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      id=Some("latest_" + tag),
+      target=@core.BindingTarget::Property(
+        record=host_name,
+        property="latest_label",
+      ),
+      spec=@core.ComputationSpec::LatestBy(
+        @core.LatestBySpec::new(
+          record_name=item_name,
+          property_name=Some("items"),
+          order_field="ts",
+          value_field="label",
+        ),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      id=Some("lookup_" + tag),
+      target=@core.BindingTarget::Property(
+        record=host_name,
+        property="ref_title",
+      ),
+      spec=@core.ComputationSpec::Lookup(
+        @core.LookupSpec::new(
+          pointer_property="ref_id",
+          target_entity=ref_name,
+          target_key="ext_key",
+          projections=[
+            @core.LookupProjectionField::new(
+              host_property="ref_title",
+              target_property="title",
+            ),
+          ],
+        ),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      id=Some("custom_" + tag),
+      target=@core.BindingTarget::Property(
+        record=host_name,
+        property="custom_metric",
+      ),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="c_" + tag, data_deps=[
+          @core.DataDepSpec::new(
+            "h",
+            @core.DataDepKind::PropertyDep(property_path="item_sum"),
+          ),
+        ]),
+      ),
+      requires_serializable=use_serializable_custom,
+    ),
+  ]
+  if subscribe_get_read {
+    bindings.push(
+      @core.ComputationBinding::new(
+        id=Some("hits_" + tag),
+        target=@core.BindingTarget::Property(
+          record=host_name,
+          property="read_hits",
+        ),
+        spec=@core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name=@core.interaction_event_entity_name,
+            match_exp=Some(
+              @core.BoolExp::atom(
+                "interaction_name",
+                @core.MatchOp::Eq(Json::string(get1.name)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    )
+  }
+  if use_data_track {
+    bindings.push(
+      @core.ComputationBinding::new(
+        id=Some("mirror_" + tag),
+        target=@core.BindingTarget::Entity(mirror_name),
+        spec=@core.ComputationSpec::Transform(
+          @core.TransformSpec::new(
+            track=@core.TransformTrack::DataTrack(record_name=item_name, attribute_query=[
+              "label",
+            ]),
+            callback_name="cb_" + tag,
+          ),
+        ),
+      ),
+    )
+  }
+
+  let outboxes : Array[@core.OutboxSpec] = []
+  if use_outbox_on_get2 {
+    outboxes.push(
+      @core.OutboxSpec::new(
+        name="ob_" + tag,
+        topic="t." + tag,
+        source_record=item_name,
+        interaction_names=[get2.name],
+      ),
+    )
+  }
+  let side_effects : Array[@core.RecordMutationSideEffect] = []
+  if use_side_effect_upd {
+    side_effects.push(
+      @core.RecordMutationSideEffect::new(
+        name="se_" + tag,
+        record_name=unsub_name,
+        handler_name="h_" + tag,
+        mutation_types=[@core.MutationEventKind::Update],
+      ),
+    )
+  }
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "vocab_" + tag,
+      entities=[
+        host_ent, item_ent, active_item_ent, ref_ent, mirror_ent, unsub_ent,
+      ],
+      relations=[rel],
+      interactions=[get1, get2, create_item, write_unsub],
+      event_sources=[@core.EventSource::new("Es_" + tag, item_name)],
+    ),
+    @core.SchemaModule::new("rules_" + tag, computation_bindings=bindings),
+    @core.SchemaModule::new("policies_" + tag, policy_bindings=[
+      @core.PolicyBinding::new(
+        interaction_name=get2.name,
+        conditions=@core.Conditions::single(
+          @core.Condition::new(
+            "p_" + tag,
+            predicate=Some(
+              @core.BoolExp::and_(
+                @core.BoolExp::atom(
+                  "tenant_id",
+                  @core.MatchOp::Eq(Json::string("t")),
+                ),
+                @core.BoolExp::hierarchy_match(
+                  parent_key="parent_id",
+                  root_id=Json::string("r"),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]),
+    @core.SchemaModule::new("ports_" + tag, outboxes~, side_effects~),
+  ])
+
+  let plan = schema.plan()
+
+  // Invariant 1: 1-to-1 coverage
+  if plan.interaction_plans.length() != schema.interactions.length() {
+    fail("seed=\{seed}: interaction_plans count mismatch")
+  }
+  if plan.event_source_plans.length() != schema.event_sources.length() {
+    fail("seed=\{seed}: event_source_plans count mismatch")
+  }
+  if plan.computation_routes.length() != schema.computation_bindings.length() {
+    fail("seed=\{seed}: computation_routes count mismatch")
+  }
+  if plan.record_plans.length() !=
+    schema.entities.length() + schema.relations.length() {
+    fail("seed=\{seed}: record_plans count mismatch")
+  }
+
+  // Invariant 2, 3, 4, 5, 9: Per-interaction Pass 1/2/4/6 invariants
+  let binding_map : Map[String, @core.ComputationBinding] = Map([])
+  for b in schema.computation_bindings {
+    binding_map[b.id] = b
+  }
+  for p in plan.interaction_plans {
+    if p.direct_subscriber_ids.length() > 0 {
+      if !p.persist_interaction_event ||
+        p.execution_mode != @core.ExecutionMode::TransactionalWrite {
+        fail(
+          "seed=\{seed}: subscribed interaction '\{p.interaction_name}' failed to upgrade",
+        )
+      }
+    }
+    if p.persistence == @core.EventPersistence::Ephemeral {
+      if p.persist_interaction_event || p.direct_subscriber_ids.length() > 0 {
+        fail(
+          "seed=\{seed}: ephemeral interaction '\{p.interaction_name}' violated invariant",
+        )
+      }
+    }
+    let expected_replica = p.isolation == @core.ExecutionIsolation::ReadOnly &&
+      p.read_consistency is @core.ReadConsistency::Replica(_)
+    if p.route_to_read_replica != expected_replica {
+      fail("seed=\{seed}: replica routing mismatch on '\{p.interaction_name}'")
+    }
+    let mut expect_serializable = false
+    for cid in p.reachable_computation_ids {
+      match binding_map.get(cid) {
+        Some(b) =>
+          if b.requires_serializable {
+            expect_serializable = true
+          } else {
+            match b.spec {
+              Transform(t) =>
+                match t.track {
+                  DataTrack(..) => expect_serializable = true
+                  EventTrack(..) => ()
+                }
+              _ => ()
+            }
+          }
+        None => fail("seed=\{seed}: unknown reachable computation id '\{cid}'")
+      }
+    }
+    let expected_iso = if p.execution_mode == @core.ExecutionMode::ReadOnlyQuery {
+      @core.ExecutionIsolation::ReadOnly
+    } else if expect_serializable {
+      @core.ExecutionIsolation::Serializable
+    } else {
+      @core.ExecutionIsolation::ReadCommitted
+    }
+    if p.isolation != expected_iso {
+      fail("seed=\{seed}: isolation mismatch on '\{p.interaction_name}'")
+    }
+  }
+
+  // Exact GetOne check
+  let p_g1 = plan.find_interaction_plan(get1.name).unwrap()
+  if subscribe_get_read {
+    if !p_g1.persist_interaction_event ||
+      p_g1.execution_mode != @core.ExecutionMode::TransactionalWrite {
+      fail("seed=\{seed}: subscribed GetOne did not auto-upgrade")
+    }
+  } else if p_g1.execution_mode != @core.ExecutionMode::ReadOnlyQuery ||
+    p_g1.persist_interaction_event ||
+    !p_g1.skip_scheduler_wakeup {
+    fail(
+      "seed=\{seed}: unsubscribed GetOne did not take ReadOnlyQuery fast path",
+    )
+  }
+
+  // Exact GetTwo outbox check
+  let p_g2 = plan.find_interaction_plan(get2.name).unwrap()
+  if use_outbox_on_get2 != p_g2.persist_interaction_event {
+    fail("seed=\{seed}: GetTwo outbox liveness mismatch")
+  }
+  if p_g2.redacted_payload_items != ["tok"] {
+    fail("seed=\{seed}: GetTwo @secret payload redaction missing")
+  }
+
+  // Exact CreateItem Pass 6 check
+  let p_ci = plan.find_interaction_plan(create_item.name).unwrap()
+  let ci_expect_ser = use_serializable_custom || use_data_track
+  let ci_expected_iso = if ci_expect_ser {
+    @core.ExecutionIsolation::Serializable
+  } else {
+    @core.ExecutionIsolation::ReadCommitted
+  }
+  if p_ci.isolation != ci_expected_iso {
+    fail("seed=\{seed}: CreateItem Pass 6 isolation mismatch")
+  }
+
+  // Invariant 6: Pass 3 live_old_columns
+  let rp_item = plan.find_record_plan(item_name).unwrap()
+  for required_col in ["tenant_id", "price", "ts", "label", "active", "host"] {
+    if !rp_item.live_old_columns.contains(required_col) {
+      fail("seed=\{seed}: Item missing live_old_column '\{required_col}'")
+    }
+  }
+  if rp_item.live_old_columns.contains("unused_note") {
+    fail("seed=\{seed}: Item falsely marked unused_note as live_old")
+  }
+  let rp_host = plan.find_record_plan(host_name).unwrap()
+  if !rp_host.live_old_columns.contains("ref_id") {
+    fail(
+      "seed=\{seed}: Host missing Lookup pointer_property ref_id in live_old_columns",
+    )
+  }
+  let rp_ref = plan.find_record_plan(ref_name).unwrap()
+  if !rp_ref.live_old_columns.contains("ext_key") ||
+    !rp_ref.live_old_columns.contains("title") {
+    fail("seed=\{seed}: Ref missing Lookup target columns in live_old_columns")
+  }
+  let rp_unsub = plan.find_record_plan(unsub_name).unwrap()
+  if rp_unsub.requires_full_old_record_snapshot != use_side_effect_upd {
+    fail("seed=\{seed}: Unsub full old snapshot mismatch")
+  }
+
+  // Invariant 7: Pass 4 @secret / @pii / @storageMode
+  if rp_host.redacted_secret_columns.contains("secret_col") != use_secret {
+    fail("seed=\{seed}: Host @secret mismatch")
+  }
+  if (rp_host.pii_bindings.length() == 1) != use_pii {
+    fail("seed=\{seed}: Host @pii mismatch")
+  }
+  if (rp_host.external_blob_columns.length() == 1) != use_blob {
+    fail("seed=\{seed}: Host @storageMode mismatch")
+  }
+
+  // Invariant 8: Pass 5 zero redundant left-prefix & coverage of Min/LatestBy/Lookup/Hierarchy
+  let explicit_full_btree : Array[(String, Array[String])] = [
+    (host_name, ["id"]),
+    (item_name, ["id"]),
+    (ref_name, ["id"]),
+    (mirror_name, ["id"]),
+    (unsub_name, ["id"]),
+  ]
+  if use_unique_tc {
+    explicit_full_btree.push((item_name, ["tenant_id", "code"]))
+  }
+  let seen_names : Map[String, Bool] = Map([])
+  for i = 0; i < plan.inferred_indexes.length(); i = i + 1 {
+    let a = plan.inferred_indexes[i]
+    if !@core.is_valid_identifier(a.index.name) ||
+      seen_names.contains(a.index.name) {
+      fail(
+        "seed=\{seed}: invalid or duplicate inferred index name '\{a.index.name}'",
+      )
+    }
+    seen_names[a.index.name] = true
+    if a.reason.length() == 0 {
+      fail("seed=\{seed}: empty reason on inferred index '\{a.index.name}'")
+    }
+    // Never subsumed by explicit full BTree / UniqueConstraint / PK
+    for ek in explicit_full_btree {
+      if ek.0 == a.owner_record &&
+        a.index.where_clause is None &&
+        cols_is_left_prefix(a.index.columns, ek.1) {
+        fail(
+          "seed=\{seed}: inferred index \{a.index.name} redundantly subsumed by explicit index",
+        )
+      }
+    }
+    // Never mutually left-prefix redundant within inferred_indexes
+    for j = 0; j < plan.inferred_indexes.length(); j = j + 1 {
+      if i != j {
+        let b = plan.inferred_indexes[j]
+        if a.owner_record == b.owner_record &&
+          a.index.where_clause == b.index.where_clause &&
+          a.index.index_method == @core.IndexMethod::BTree &&
+          b.index.index_method == @core.IndexMethod::BTree &&
+          cols_is_left_prefix(a.index.columns, b.index.columns) {
+          fail(
+            "seed=\{seed}: redundant left-prefix pair \{a.index.name} vs \{b.index.name}",
+          )
+        }
+      }
+    }
+  }
+  // Must cover Min(tenant_id, price), LatestBy(host, ts), HierarchyMatch(parent_id), Lookup target Ref(ext_key), full BTree (tag) and (label) despite partial/GIN explicit indexes!
+  for
+    required in [
+      (item_name, ["tenant_id", "price"]),
+      (item_name, ["host", "ts"]),
+      (item_name, ["parent_id"]),
+      (item_name, ["tag"]),
+      (ref_name, ["ext_key"]),
+    ] {
+    if !has_index_covering_columns(
+        required.0,
+        required.1,
+        explicit_full_btree,
+        plan.inferred_indexes,
+      ) {
+      let cols_str = required.1.join(",")
+      fail(
+        "seed=\{seed}: missing inferred/explicit index covering \{required.0}(\{cols_str})",
+      )
+    }
+  }
+
+  // Invariant 10: explain() determinism & non-empty content
+  let exp = schema.explain_plan()
+  if exp != plan.explain() ||
+    !exp.contains(get1.name) ||
+    !exp.contains(item_name) {
+    fail("seed=\{seed}: explain_plan() determinism/content failed")
+  }
+}
+
+///|
+test "C-02 edge cases: EntityIdentity subsumption, Retention::Ttl, KeyedProjection, ScopedSequence, ExternalProcess, and Outbox _InteractionEvent_ narrowing" {
+  let item = @core.Entity::new(
+    "WorkItem",
+    properties=[
+      @core.Property::string("org_id"),
+      @core.Property::string("slug"),
+      @core.Property::string("state"),
+      @core.Property::int("attempt_fence"),
+      @core.Property::timestamp("expires_at"),
+      @core.Property::int("seq_no"),
+      @core.Property::string("payload_a"),
+      @core.Property::string("payload_b"),
+    ],
+    identity=Some(@core.EntityIdentity::new("id_org_slug", ["org_id", "slug"])),
+    retention=Some(
+      @core.EntityRetention::Ttl(
+        partition_by=["org_id"],
+        ttl=@core.RetentionTtl::new(
+          timestamp_property="expires_at",
+          max_age_ms=3600000L,
+        ),
+      ),
+    ),
+  )
+  let proj_view = @core.Entity::new("WorkSummary", properties=[
+    @core.Property::string("org_id"),
+    @core.Property::string("summary_text"),
+  ])
+  let raw_src = @core.Entity::new("RawFeed", properties=[
+    @core.Property::string("body"),
+  ])
+  let raw_view = @core.Entity::new("RawView", properties=[
+    @core.Property::string("k"),
+  ])
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "m1",
+      entities=[item, proj_view, raw_src, raw_view],
+      interactions=[
+        @core.Interaction::public(
+          name="GetWork",
+          action=@core.Action::new("gw", kind=@core.ActionKind::Get),
+          data=Some(
+            @core.Data::new(
+              "WorkItem",
+              policy=Some(
+                @core.DataPolicy::new(
+                  match_exp=Some(
+                    @core.BoolExp::atom(
+                      "org_id",
+                      @core.MatchOp::Eq(Json::string("o1")),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        @core.Interaction::public(
+          name="ListWork",
+          action=@core.Action::new("lw", kind=@core.ActionKind::Get),
+          data=Some(@core.Data::new("WorkItem")),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("rsm_work"),
+          target=@core.BindingTarget::Property(
+            record="WorkItem",
+            property="state",
+          ),
+          spec=@core.ComputationSpec::RecordStateMachine(
+            @core.RecordStateMachineSpec::new(
+              state_property="state",
+              states=[
+                @core.StateNodeSpec::new("pending"),
+                @core.StateNodeSpec::new("running"),
+                @core.StateNodeSpec::new("done"),
+              ],
+              initial_state="pending",
+              transfers=[],
+            ),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("seq_work"),
+          target=@core.BindingTarget::Property(
+            record="WorkItem",
+            property="seq_no",
+          ),
+          spec=@core.ComputationSpec::ScopedSequence(
+            @core.ScopedSequenceSpec::new(name="work_seq", scope=[
+              @core.ScopedSequenceScopeItem::ScalarScope(
+                name="org",
+                scalar_type=@core.ScalarType::String,
+                path="org_id",
+              ),
+            ]),
+          ),
+        ),
+        // KeyedProjection with explicit attribute_query -> live_old_columns = ["payload_a"], full = false!
+        @core.ComputationBinding::new(
+          id=Some("kp_work"),
+          target=@core.BindingTarget::Entity("WorkSummary"),
+          spec=@core.ComputationSpec::KeyedProjection(
+            @core.KeyedProjectionSpec::single_source(
+              record_name="WorkItem",
+              key_properties=["org_id"],
+              callback_name="proj_work",
+              attribute_query=["payload_a"],
+            ),
+          ),
+        ),
+        // KeyedProjection with empty attribute_query -> requires_full_old_record_snapshot = true on RawFeed!
+        @core.ComputationBinding::new(
+          id=Some("kp_raw"),
+          target=@core.BindingTarget::Entity("RawView"),
+          spec=@core.ComputationSpec::KeyedProjection(
+            @core.KeyedProjectionSpec::single_source(
+              record_name="RawFeed",
+              key_properties=["k"],
+              callback_name="proj_raw",
+            ),
+          ),
+        ),
+      ],
+      outboxes=[
+        // Narrow _InteractionEvent_ outbox matching ONLY GetWork (not ListWork)
+        @core.OutboxSpec::new(
+          name="ob_get_work_ev",
+          topic="work.viewed",
+          source_record=@core.interaction_event_entity_name,
+          mutation_types=[@core.MutationEventKind::Create],
+          match_exp=Some(
+            @core.BoolExp::atom(
+              "interaction_name",
+              @core.MatchOp::Eq(Json::string("GetWork")),
+            ),
+          ),
+        ),
+        // Update outbox with include_old_record=true and explicit payload_fields=["payload_b"] -> adds payload_b without forcing full=true!
+        @core.OutboxSpec::new(
+          name="ob_work_upd",
+          topic="work.updated",
+          source_record="WorkItem",
+          mutation_types=[@core.MutationEventKind::Update],
+          payload_fields=["payload_b"],
+          include_old_record=true,
+        ),
+      ],
+      external_processes=[
+        @core.ExternalProcessSpec::new(
+          name="ep_work",
+          host_entity="WorkItem",
+          attempt_fence_property="attempt_fence",
+          outbox_topic="work.exec",
+          state_property=Some("state"),
+          trigger_state=Some("pending"),
+          on_started=[
+            @core.FieldPatchSpec::new(
+              property="state",
+              expr=@core.FieldPatchExpr::Literal(Json::string("running")),
+            ),
+          ],
+          on_completed=[
+            @core.FieldPatchSpec::new(
+              property="state",
+              expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+
+  let plan = schema.plan()
+
+  // Outbox on _InteractionEvent_ with match_exp upgraded GetWork ONLY (ListWork stays ReadOnlyQuery!)
+  let p_gw = plan.find_interaction_plan("GetWork").unwrap()
+  assert_eq(p_gw.execution_mode, @core.ExecutionMode::TransactionalWrite)
+  assert_eq(p_gw.persist_interaction_event, true)
+  assert_eq(p_gw.direct_subscriber_ids, ["outbox:ob_get_work_ev"])
+  let p_lw = plan.find_interaction_plan("ListWork").unwrap()
+  assert_eq(p_lw.execution_mode, @core.ExecutionMode::ReadOnlyQuery)
+  assert_eq(p_lw.persist_interaction_event, false)
+
+  // Pass 3: WorkItem has exact live_old_columns (payload_a, payload_b, state) and full=false; RawFeed has full=true!
+  let rp_work = plan.find_record_plan("WorkItem").unwrap()
+  assert_eq(rp_work.requires_full_old_record_snapshot, false)
+  assert_true(rp_work.live_old_columns.contains("payload_a"))
+  assert_true(rp_work.live_old_columns.contains("payload_b"))
+  assert_true(rp_work.live_old_columns.contains("state"))
+  let rp_raw = plan.find_record_plan("RawFeed").unwrap()
+  assert_eq(rp_raw.requires_full_old_record_snapshot, true)
+
+  // Pass 5: EntityIdentity (org_id, slug) subsumed single-column (org_id) from DataPolicy & ScopedSequence!
+  let work_idx_cols = plan
+    .inferred_indexes_for("WorkItem")
+    .map(fn(ix) { ix.index.columns })
+  assert_false(work_idx_cols.contains(["org_id"]))
+  // EntityRetention::Ttl synthesized (org_id, expires_at)
+  assert_true(work_idx_cols.contains(["org_id", "expires_at"]))
+  // ExternalProcess trigger_state synthesized (state)
+  assert_true(work_idx_cols.contains(["state"]))
+  // KeyedProjection synthesized key_properties index on WorkSummary(org_id) and RawView(k)
+  assert_eq(
+    plan.inferred_indexes_for("WorkSummary").map(fn(ix) { ix.index.columns }),
+    [["org_id"]],
+  )
+  assert_eq(
+    plan.inferred_indexes_for("RawView").map(fn(ix) { ix.index.columns }),
+    [["k"]],
+  )
+}
+
+///|
+test "C-02 40-seed deterministic mulberry32 multi-module compiler invariant checker" {
+  for seed = 1; seed <= 40; seed = seed + 1 {
+    verify_seed_multi_module_invariants(seed)
+  }
+}

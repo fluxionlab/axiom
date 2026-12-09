@@ -181,6 +181,57 @@ pub fn CompiledSchemaPlan::find_record_plan(
 }
 
 ///|
+pub fn CompiledSchemaPlan::find_computation_route(
+  self : CompiledSchemaPlan,
+  binding_id : String,
+) -> ComputationRoutingPlan? {
+  for r in self.computation_routes {
+    if r.binding_id == binding_id {
+      return Some(r)
+    }
+  }
+  None
+}
+
+///|
+pub fn CompiledSchemaPlan::subscribers_for_interaction(
+  self : CompiledSchemaPlan,
+  interaction_name : String,
+) -> Array[String] {
+  match self.find_interaction_plan(interaction_name) {
+    Some(p) => p.direct_subscriber_ids
+    None => []
+  }
+}
+
+///|
+pub fn CompiledSchemaPlan::live_old_columns_for(
+  self : CompiledSchemaPlan,
+  record_name : String,
+) -> Array[String] {
+  match self.find_record_plan(record_name) {
+    Some(r) => r.live_old_columns
+    None => []
+  }
+}
+
+///|
+pub fn CompiledSchemaPlan::pii_bindings_for_subject(
+  self : CompiledSchemaPlan,
+  subject_kind : String,
+) -> Array[(String, PiiFieldBinding)] {
+  let out : Array[(String, PiiFieldBinding)] = []
+  for r in self.record_plans {
+    for pii in r.pii_bindings {
+      if pii.subject_kind == subject_kind {
+        out.push((r.record_name, pii))
+      }
+    }
+  }
+  out
+}
+
+///|
 pub fn CompiledSchemaPlan::inferred_indexes_for(
   self : CompiledSchemaPlan,
   record_name : String,
@@ -195,7 +246,8 @@ pub fn CompiledSchemaPlan::inferred_indexes_for(
 }
 
 ///|
-/// Renders a deterministic, human-readable diagnostic summary of this compiled schema plan.
+/// Renders a deterministic, human-readable diagnostic summary of this compiled schema plan
+/// covering all 6 backward-inference passes.
 pub fn CompiledSchemaPlan::explain(self : CompiledSchemaPlan) -> String {
   let buf = StringBuilder()
   buf.write_string("CompiledSchemaPlan(\n")
@@ -213,6 +265,8 @@ pub fn CompiledSchemaPlan::explain(self : CompiledSchemaPlan) -> String {
     }
     buf.write_string(" persist=")
     buf.write_string(p.persist_interaction_event.to_string())
+    buf.write_string(" telemetry=")
+    buf.write_string(p.emit_telemetry.to_string())
     buf.write_string(" isolation=")
     match p.isolation {
       ReadOnly => buf.write_string("ReadOnly")
@@ -223,6 +277,50 @@ pub fn CompiledSchemaPlan::explain(self : CompiledSchemaPlan) -> String {
     buf.write_string(p.route_to_read_replica.to_string())
     buf.write_string(" skip_scheduler=")
     buf.write_string(p.skip_scheduler_wakeup.to_string())
+    buf.write_string(" subscribers=[")
+    buf.write_string(p.direct_subscriber_ids.join(", "))
+    buf.write_string("] reachable=[")
+    buf.write_string(p.reachable_computation_ids.join(", "))
+    buf.write_string("] retain_payload=")
+    buf.write_string(p.retain_payload_after_commit.to_string())
+    buf.write_string("\n")
+  }
+  buf.write_string("  event_sources: ")
+  buf.write_string(self.event_source_plans.length().to_string())
+  buf.write_string("\n")
+  for es in self.event_source_plans {
+    buf.write_string("    - ")
+    buf.write_string(es.event_source_name)
+    buf.write_string(" entity=")
+    buf.write_string(es.entity_name)
+    buf.write_string(" persist=")
+    buf.write_string(es.persist_event.to_string())
+    buf.write_string(" telemetry=")
+    buf.write_string(es.emit_telemetry.to_string())
+    buf.write_string(" isolation=")
+    match es.isolation {
+      ReadOnly => buf.write_string("ReadOnly")
+      ReadCommitted => buf.write_string("ReadCommitted")
+      Serializable => buf.write_string("Serializable")
+    }
+    buf.write_string(" skip_scheduler=")
+    buf.write_string(es.skip_scheduler_wakeup.to_string())
+    buf.write_string(" reachable=[")
+    buf.write_string(es.reachable_computation_ids.join(", "))
+    buf.write_string("]\n")
+  }
+  buf.write_string("  computation_routes: ")
+  buf.write_string(self.computation_routes.length().to_string())
+  buf.write_string("\n")
+  for cr in self.computation_routes {
+    buf.write_string("    - ")
+    buf.write_string(cr.binding_id)
+    buf.write_string(" interactions=[")
+    buf.write_string(cr.interaction_names.join(", "))
+    buf.write_string("] wildcard=")
+    buf.write_string(cr.wildcard_interaction.to_string())
+    buf.write_string(" watches=")
+    buf.write_string(cr.record_watches.length().to_string())
     buf.write_string("\n")
   }
   buf.write_string("  records: ")
@@ -237,7 +335,11 @@ pub fn CompiledSchemaPlan::explain(self : CompiledSchemaPlan) -> String {
     buf.write_string(r.requires_full_old_record_snapshot.to_string())
     buf.write_string(" secrets=[")
     buf.write_string(r.redacted_secret_columns.join(", "))
-    buf.write_string("]\n")
+    buf.write_string("] pii=")
+    buf.write_string(r.pii_bindings.length().to_string())
+    buf.write_string(" blobs=")
+    buf.write_string(r.external_blob_columns.length().to_string())
+    buf.write_string("\n")
   }
   buf.write_string("  inferred_indexes: ")
   buf.write_string(self.inferred_indexes.length().to_string())
@@ -251,6 +353,9 @@ pub fn CompiledSchemaPlan::explain(self : CompiledSchemaPlan) -> String {
     buf.write_string(idx.reason)
     buf.write_string("]\n")
   }
+  buf.write_string("  topological_order: [")
+  buf.write_string(self.topological_order.join(", "))
+  buf.write_string("]\n")
   buf.write_string(")")
   buf.to_string()
 }

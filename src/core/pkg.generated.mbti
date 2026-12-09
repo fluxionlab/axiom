@@ -10,6 +10,8 @@ import {
 // Values
 pub fn canonical_json_stringify(@json.Json) -> String
 
+pub fn extract_constrained_interaction_names(BoolExp?) -> Array[String]?
+
 pub let hard_deletion_property_name : String
 
 pub let interaction_event_entity_name : String
@@ -201,10 +203,14 @@ pub(all) struct CompiledSchemaPlan {
 }
 pub fn CompiledSchemaPlan::empty() -> Self
 pub fn CompiledSchemaPlan::explain(Self) -> String
+pub fn CompiledSchemaPlan::find_computation_route(Self, String) -> ComputationRoutingPlan?
 pub fn CompiledSchemaPlan::find_event_source_plan(Self, String) -> EventSourceExecutionPlan?
 pub fn CompiledSchemaPlan::find_interaction_plan(Self, String) -> InteractionExecutionPlan?
 pub fn CompiledSchemaPlan::find_record_plan(Self, String) -> RecordAnalysisPlan?
 pub fn CompiledSchemaPlan::inferred_indexes_for(Self, String) -> Array[InferredIndexSpec]
+pub fn CompiledSchemaPlan::live_old_columns_for(Self, String) -> Array[String]
+pub fn CompiledSchemaPlan::pii_bindings_for_subject(Self, String) -> Array[(String, PiiFieldBinding)]
+pub fn CompiledSchemaPlan::subscribers_for_interaction(Self, String) -> Array[String]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ComputationBinding {
