@@ -182,6 +182,15 @@ pub async fn ERStorage::atomic_increment_in_tx(
           }
           (@driver.SqlValue::Float(n.to_double()), expr)
         }
+        (ColumnLogicalKind::Decimal(precision~, scale~), _) => {
+          let encoded = encode_decimal_for_column(d, delta, precision, scale)
+          let ph = d.placeholder(1)
+          let expr = match d {
+            @driver.Dialect::Postgres => ph + "::NUMERIC"
+            @driver.Dialect::Sqlite => ph
+          }
+          (encoded, expr)
+        }
         (ColumnLogicalKind::Int, _) | (ColumnLogicalKind::Float, _) =>
           raise StorageError::InvalidRecord(
             "atomic_increment delta type mismatch for " +
@@ -230,7 +239,7 @@ pub async fn ERStorage::atomic_increment_in_tx(
         raise StorageError::RecordNotFound(entity~, id=record_id)
       }
       let raw = rows[0].get_at(0).unwrap_or(@driver.SqlValue::Null)
-      normalize_value_for_column(col, raw)
+      self.decode_value_for_column(col, raw)
     }
     AtomicTarget::GlobalKey(key) => {
       if key.length() == 0 {
@@ -447,10 +456,10 @@ pub async fn ERStorage::atomic_compare_and_set_in_tx(
     AtomicTarget::RecordField(entity~, record_id~, property~) => {
       let mapping = self.require_entity(entity)
       let col = validate_mutable_record_atomic_column(mapping, property)
-      let norm_expected = normalize_value_for_column(col, expected)
-      let norm_next = normalize_value_for_column(col, next)
+      let norm_expected = self.encode_value_for_column(col, expected)
+      let norm_next = self.encode_value_for_column(col, next)
       let eff_default = match default_value {
-        Some(dv) => normalize_value_for_column(col, dv)
+        Some(dv) => self.encode_value_for_column(col, dv)
         None => @driver.SqlValue::Null
       }
       let qtable = d.quote_identifier(mapping.table_name)

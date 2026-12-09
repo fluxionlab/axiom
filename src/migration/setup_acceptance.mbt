@@ -490,8 +490,17 @@ fn find_constraint_reconciliation_violations(
                     record_name=Some(spec.record_name),
                   ),
                 )
-              Some(actual_chk) =>
-                if !catalog_check_matches_spec(spec, actual_chk) {
+              Some(actual_chk) => {
+                let col_map = resolve_column_map_for_constraint(
+                  storage.table_map,
+                  spec,
+                )
+                if !catalog_check_matches_spec(
+                    storage.schema_dialect,
+                    spec,
+                    col_map,
+                    actual_chk,
+                  ) {
                   violations.push(
                     SchemaSupersetViolation::constraint_mismatch(
                       ConstraintMismatchStatus::Different,
@@ -504,12 +513,13 @@ fn find_constraint_reconciliation_violations(
                       spec.table_name +
                       "' has definition '" +
                       actual_chk.definition +
-                      "' which differs from declared non-null constraint",
+                      "' which differs from declared CHECK constraint",
                       constraint_name=Some(spec.constraint_name),
                       record_name=Some(spec.record_name),
                     ),
                   )
                 }
+              }
             }
         }
       }
@@ -572,23 +582,26 @@ fn find_constraint_reconciliation_violations(
         tbl.checks.each(fn(k, _v) { chk_names.push(k) })
         chk_names.sort()
         for cname in chk_names {
-          if is_managed_check_name(cname) {
-            let key = tname + "\u0000" + cname
-            if !declared_check_keys.contains(key) {
-              violations.push(
-                SchemaSupersetViolation::constraint_mismatch(
-                  ConstraintMismatchStatus::Extra,
-                  @storage.ManagedConstraintKind::NonNull,
-                  tname,
-                  cname,
-                  "extra managed CHECK constraint '" +
-                  cname +
-                  "' on '" +
-                  tname +
-                  "' is present in live database but not declared by current code",
-                ),
-              )
+          match classify_managed_check_name(cname) {
+            Some(chk_kind) => {
+              let key = tname + "\u0000" + cname
+              if !declared_check_keys.contains(key) {
+                violations.push(
+                  SchemaSupersetViolation::constraint_mismatch(
+                    ConstraintMismatchStatus::Extra,
+                    chk_kind,
+                    tname,
+                    cname,
+                    "extra managed CHECK constraint '" +
+                    cname +
+                    "' on '" +
+                    tname +
+                    "' is present in live database but not declared by current code",
+                  ),
+                )
+              }
             }
+            None => ()
           }
         }
       }

@@ -298,6 +298,8 @@ fn column_logical_kind_str(kind : @storage.ColumnLogicalKind) -> String {
     @storage.ColumnLogicalKind::Text => "Text"
     @storage.ColumnLogicalKind::Int => "Int"
     @storage.ColumnLogicalKind::Float => "Float"
+    @storage.ColumnLogicalKind::Decimal(precision~, scale~) =>
+      "Decimal(" + precision.to_string() + "," + scale.to_string() + ")"
     @storage.ColumnLogicalKind::Bool => "Bool"
     @storage.ColumnLogicalKind::Bytes => "Bytes"
     @storage.ColumnLogicalKind::Json => "Json"
@@ -312,6 +314,7 @@ fn managed_constraint_kind_str(kind : @storage.ManagedConstraintKind) -> String 
     @storage.ManagedConstraintKind::PartialUnique => "PartialUnique"
     @storage.ManagedConstraintKind::NonNull => "NonNull"
     @storage.ManagedConstraintKind::EntityIdentity => "EntityIdentity"
+    @storage.ManagedConstraintKind::Check => "Check"
   }
 }
 
@@ -324,6 +327,7 @@ fn parse_managed_constraint_kind(
     "PartialUnique" => @storage.ManagedConstraintKind::PartialUnique
     "NonNull" => @storage.ManagedConstraintKind::NonNull
     "EntityIdentity" => @storage.ManagedConstraintKind::EntityIdentity
+    "Check" => @storage.ManagedConstraintKind::Check
     _ =>
       raise MigrationError::ManifestCorrupted(
         message="Unknown managed constraint kind '" + s + "'",

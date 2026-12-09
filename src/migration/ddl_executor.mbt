@@ -89,8 +89,10 @@ fn ddl_bounded_index_name(
   if !schema_dialect.enforce_max_identifier_length ||
     ddl_utf8_byte_length(raw_name) <= schema_dialect.max_identifier_length {
     raw_name
+  } else if short_prefix.length() > 0 && raw_name.has_prefix(short_prefix + "_") {
+    schema_dialect.readable_physical_identifier("", raw_name)
   } else {
-    short_prefix + "_" + ddl_fnv1a64_hex(raw_name)
+    schema_dialect.readable_physical_identifier(short_prefix, raw_name)
   }
 }
 
@@ -170,9 +172,9 @@ fn compile_migration_create_entity_table_sql(
     }
     parts.push(def)
   }
-  // Inline NonNull CHECK constraints on brand-new tables (required on SQLite, idempotent on PG).
+  // Inline managed CHECK constraints (NonNull and CheckConstraint) on brand-new tables.
   for mc in mapping.managed_constraints {
-    if mc.kind == @storage.ManagedConstraintKind::NonNull {
+    if mc.object_type == @storage.ManagedConstraintObjectType::Check {
       let check_clause = @storage.compile_managed_constraint_ddl(
         storage.schema_dialect,
         mc,
@@ -330,6 +332,18 @@ fn compile_migration_join_table_sql(
           storage.dialect.quote_identifier(target_column) +
           ")",
         )
+      }
+      for mc in rel.managed_constraints {
+        if mc.object_type == @storage.ManagedConstraintObjectType::Check {
+          let check_clause = @storage.compile_managed_constraint_ddl(
+            storage.schema_dialect,
+            mc,
+            rel.column_by_property,
+          ) catch {
+            err => raise MigrationError::Storage(err)
+          }
+          parts.push(check_clause)
+        }
       }
       let qtable = storage.dialect.quote_identifier(table_name)
       let create_sql = "CREATE TABLE IF NOT EXISTS " +
@@ -1514,7 +1528,12 @@ async fn reconcile_post_recompute_constraints_in_tx(
       @storage.ManagedConstraintObjectType::Check =>
         match cat_tbl.checks.get(spec.physical_name) {
           Some(actual_chk) =>
-            if !catalog_check_matches_spec(spec, actual_chk) {
+            if !catalog_check_matches_spec(
+                storage.schema_dialect,
+                spec,
+                col_map,
+                actual_chk,
+              ) {
               match d {
                 @driver.Dialect::Postgres => {
                   let drop_sql = "ALTER TABLE " +

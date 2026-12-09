@@ -1700,6 +1700,8 @@ fn describe_wp_storage_error(err : @storage.StorageError) -> String {
       "UniqueConstraintViolation(" + entity + ": " + message + ")"
     @storage.StorageError::NonNullConstraintViolation(entity~, message~, ..) =>
       "NonNullConstraintViolation(" + entity + ": " + message + ")"
+    @storage.StorageError::CheckConstraintViolation(entity~, message~, ..) =>
+      "CheckConstraintViolation(" + entity + ": " + message + ")"
     @storage.StorageError::Driver(d) =>
       match d {
         @driver.DriverError::ConnectionFailed(m) =>

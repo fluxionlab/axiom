@@ -154,8 +154,99 @@ pub fn SchemaDialect::validate_identifier_length(
 }
 
 ///|
+fn utf8_char_byte_len(c : Char) -> Int32 {
+  let cp = c.to_int()
+  if cp <= 0x7f {
+    1
+  } else if cp <= 0x7ff {
+    2
+  } else if cp <= 0xffff {
+    3
+  } else {
+    4
+  }
+}
+
+///|
+/// Truncates `s` on UTF-8 character boundaries so its UTF-8 byte length is at most `max_bytes`.
+fn truncate_utf8_prefix(s : String, max_bytes : Int32) -> String {
+  if max_bytes <= 0 {
+    return ""
+  }
+  let buf = StringBuilder()
+  let mut used : Int32 = 0
+  for c in s.to_array() {
+    let clen = utf8_char_byte_len(c)
+    if used + clen > max_bytes {
+      break
+    }
+    buf.write_char(c)
+    used = used + clen
+  }
+  let raw = buf.to_string()
+  let chars = raw.to_array()
+  let mut end = chars.length()
+  while end > 1 && chars[end - 1] == '_' {
+    end = end - 1
+  }
+  if end == chars.length() {
+    raw
+  } else {
+    raw[0:end].to_owned()
+  }
+}
+
+///|
+/// Produces a human-readable physical SQL identifier bounded to `max_bytes` UTF-8 bytes
+/// (PostgreSQL NAMEDATALEN = 63).
+/// - When `<= max_bytes`: returns the exact readable identifier unchanged.
+/// - When `> max_bytes`: preserves a valid UTF-8 prefix (`<= max_bytes - 13` bytes) plus
+///   `"_"` and a deterministic 12-character SHA-256 hex suffix over the full name.
+pub fn readable_physical_identifier(
+  prefix : String,
+  semantic_body : String,
+  max_bytes~ : Int32 = 63,
+) -> String {
+  let full = if prefix.length() == 0 {
+    semantic_body
+  } else if semantic_body.length() == 0 {
+    prefix
+  } else if prefix.has_suffix("_") {
+    prefix + semantic_body
+  } else {
+    prefix + "_" + semantic_body
+  }
+  if utf8_byte_length(full) <= max_bytes {
+    return full
+  }
+  let digest = @core.sha256_hex(full)
+  let short_hash = digest[0:12].to_owned()
+  let max_prefix_bytes = max_bytes - 13
+  let truncated = truncate_utf8_prefix(full, max_prefix_bytes)
+  if truncated.length() == 0 {
+    short_hash
+  } else {
+    truncated + "_" + short_hash
+  }
+}
+
+///|
+/// Produces a dialect-bounded readable physical SQL identifier using `self.max_identifier_length`.
+pub fn SchemaDialect::readable_physical_identifier(
+  self : SchemaDialect,
+  prefix : String,
+  semantic_body : String,
+) -> String {
+  readable_physical_identifier(
+    prefix,
+    semantic_body,
+    max_bytes=self.max_identifier_length,
+  )
+}
+
+///|
 /// Ensures an auto-generated index identifier fits within `max_identifier_length` by
-/// deterministically shortening overlong names with a 64-bit hash suffix.
+/// preserving a readable UTF-8 prefix plus a deterministic 12-character short hash suffix.
 fn SchemaDialect::bounded_index_name(
   self : SchemaDialect,
   prefix : String,
@@ -163,8 +254,10 @@ fn SchemaDialect::bounded_index_name(
 ) -> String {
   if utf8_byte_length(raw_name) <= self.max_identifier_length {
     raw_name
+  } else if prefix.length() > 0 && raw_name.has_prefix(prefix + "_") {
+    self.readable_physical_identifier("", raw_name)
   } else {
-    prefix + "_" + fnv1a64_hex(raw_name)
+    self.readable_physical_identifier(prefix, raw_name)
   }
 }
 
@@ -193,6 +286,13 @@ pub fn SchemaDialect::encode_literal(
           "non-finite numeric literal in schema predicate",
         )
       }
+      match logical_kind {
+        Some(ColumnLogicalKind::Decimal(precision~, scale~)) => {
+          let dec = decimal_from_json(value)
+          return encode_decimal_literal_sql(self.dialect, dec, precision, scale)
+        }
+        _ => ()
+      }
       let fits_int = n >= -9007199254740992.0 &&
         n <= 9007199254740992.0 &&
         n.to_int64().to_double() == n
@@ -206,7 +306,14 @@ pub fn SchemaDialect::encode_literal(
         _ => if fits_int { n.to_int64().to_string() } else { n.to_string() }
       }
     }
-    String(s) => "'" + s.replace_all(old="'", new="''") + "'"
+    String(s) =>
+      match logical_kind {
+        Some(ColumnLogicalKind::Decimal(precision~, scale~)) => {
+          let dec = decimal_from_json(value)
+          encode_decimal_literal_sql(self.dialect, dec, precision, scale)
+        }
+        _ => "'" + s.replace_all(old="'", new="''") + "'"
+      }
     Array(_) | Object(_) =>
       raise StorageError::InvalidQuery(
         "complex JSON array/object literal is not supported in DDL constraint predicate",
@@ -410,6 +517,18 @@ fn sql_value_eq_json(val : @driver.SqlValue?, target : Json) -> Bool {
     (Some(@driver.SqlValue::Text(s)), String(e)) => s == e
     (Some(@driver.SqlValue::Int(i)), Number(n, ..)) => i.to_double() == n
     (Some(@driver.SqlValue::Float(f)), Number(n, ..)) => f == n
+    (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
+      let parsed = @core.DecimalValue::from_string(s) catch {
+        _ => return false
+      }
+      d.numeric_eq(parsed)
+    }
+    (Some(@driver.SqlValue::Decimal(d)), Number(n, ..)) => {
+      let parsed = @core.DecimalValue::from_string(n.to_string()) catch {
+        _ => return false
+      }
+      d.numeric_eq(parsed)
+    }
     (Some(@driver.SqlValue::Bool(b)), True) => b
     (Some(@driver.SqlValue::Bool(b)), False) => !b
     (Some(@driver.SqlValue::Int(1L)), True) => true
@@ -467,25 +586,89 @@ fn eval_constraint_bool_exp(
             None | Some(@driver.SqlValue::Null) => false
             _ => !sql_value_eq_json(actual, v)
           }
-        @core.MatchOp::Gt(Number(n, ..)) =>
-          match sql_value_num(actual) {
-            Some(x) => x > n
-            None => false
+        @core.MatchOp::Gt(v) =>
+          match (actual, v) {
+            (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
+              let rhs = @core.DecimalValue::from_string(s) catch {
+                _ => return false
+              }
+              d.compare(rhs) > 0
+            }
+            (Some(@driver.SqlValue::Decimal(d)), Number(n, ..)) => {
+              let rhs = @core.DecimalValue::from_string(n.to_string()) catch {
+                _ => return false
+              }
+              d.compare(rhs) > 0
+            }
+            (_, Number(n, ..)) =>
+              match sql_value_num(actual) {
+                Some(x) => x > n
+                None => false
+              }
+            _ => false
           }
-        @core.MatchOp::Gte(Number(n, ..)) =>
-          match sql_value_num(actual) {
-            Some(x) => x >= n
-            None => false
+        @core.MatchOp::Gte(v) =>
+          match (actual, v) {
+            (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
+              let rhs = @core.DecimalValue::from_string(s) catch {
+                _ => return false
+              }
+              d.compare(rhs) >= 0
+            }
+            (Some(@driver.SqlValue::Decimal(d)), Number(n, ..)) => {
+              let rhs = @core.DecimalValue::from_string(n.to_string()) catch {
+                _ => return false
+              }
+              d.compare(rhs) >= 0
+            }
+            (_, Number(n, ..)) =>
+              match sql_value_num(actual) {
+                Some(x) => x >= n
+                None => false
+              }
+            _ => false
           }
-        @core.MatchOp::Lt(Number(n, ..)) =>
-          match sql_value_num(actual) {
-            Some(x) => x < n
-            None => false
+        @core.MatchOp::Lt(v) =>
+          match (actual, v) {
+            (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
+              let rhs = @core.DecimalValue::from_string(s) catch {
+                _ => return false
+              }
+              d.compare(rhs) < 0
+            }
+            (Some(@driver.SqlValue::Decimal(d)), Number(n, ..)) => {
+              let rhs = @core.DecimalValue::from_string(n.to_string()) catch {
+                _ => return false
+              }
+              d.compare(rhs) < 0
+            }
+            (_, Number(n, ..)) =>
+              match sql_value_num(actual) {
+                Some(x) => x < n
+                None => false
+              }
+            _ => false
           }
-        @core.MatchOp::Lte(Number(n, ..)) =>
-          match sql_value_num(actual) {
-            Some(x) => x <= n
-            None => false
+        @core.MatchOp::Lte(v) =>
+          match (actual, v) {
+            (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
+              let rhs = @core.DecimalValue::from_string(s) catch {
+                _ => return false
+              }
+              d.compare(rhs) <= 0
+            }
+            (Some(@driver.SqlValue::Decimal(d)), Number(n, ..)) => {
+              let rhs = @core.DecimalValue::from_string(n.to_string()) catch {
+                _ => return false
+              }
+              d.compare(rhs) <= 0
+            }
+            (_, Number(n, ..)) =>
+              match sql_value_num(actual) {
+                Some(x) => x <= n
+                None => false
+              }
+            _ => false
           }
         @core.MatchOp::In(vals) => {
           for v in vals {
@@ -525,7 +708,6 @@ fn eval_constraint_bool_exp(
             Some(@driver.SqlValue::Text(s)) => s.has_suffix(suf)
             _ => false
           }
-        _ => false
       }
     }
   }

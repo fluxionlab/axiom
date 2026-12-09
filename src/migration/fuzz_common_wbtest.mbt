@@ -588,7 +588,7 @@ fn mig_fuzz_constraint_catalog_signature(
           }
         }
         for chk_name, _chk in tbl.checks {
-          if is_managed_check_name(chk_name) {
+          if classify_managed_check_name(chk_name) is Some(_) {
             sigs.push("CHK|" + tname + "|" + chk_name)
           }
         }

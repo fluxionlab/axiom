@@ -1736,7 +1736,12 @@ fn plan_migration_schema(
                   "'",
                 })
               Some(actual_chk) =>
-                if !catalog_check_matches_spec(spec, actual_chk) {
+                if !catalog_check_matches_spec(
+                    next_storage.schema_dialect,
+                    spec,
+                    col_map,
+                    actual_chk,
+                  ) {
                   constraint_changes.push({
                     change_type: ChangeType::Changed,
                     constraint_kind: spec.kind,
@@ -1820,35 +1825,38 @@ fn plan_migration_schema(
         cat_tbl.checks.each(fn(k, _v) { chk_names.push(k) })
         chk_names.sort()
         for cname in chk_names {
-          if is_managed_check_name(cname) {
-            let key = tname + "\u0000" + cname
-            if !declared_check_keys.contains(key) {
-              match cat_tbl.checks.get(cname) {
-                Some(chk) => {
-                  let prev_mc = find_previous_constraint_manifest(
-                    previous_manifest, tname, cname,
-                  )
-                  constraint_changes.push({
-                    change_type: ChangeType::Removed,
-                    constraint_kind: @storage.ManagedConstraintKind::NonNull,
-                    object_type: @storage.ManagedConstraintObjectType::Check,
-                    table_name: tname,
-                    physical_name: cname,
-                    record_name: prev_mc.map(fn(m) { m.record_name }),
-                    constraint_name: prev_mc.map(fn(m) { m.constraint_name }),
-                    previous_definition: Some(chk.definition),
-                    next_definition: None,
-                    requires_approval: true,
-                    reason: "managed CHECK constraint '" +
-                    cname +
-                    "' on '" +
-                    tname +
-                    "' is no longer declared and requires removal approval",
-                  })
+          match classify_managed_check_name(cname) {
+            Some(chk_kind) => {
+              let key = tname + "\u0000" + cname
+              if !declared_check_keys.contains(key) {
+                match cat_tbl.checks.get(cname) {
+                  Some(chk) => {
+                    let prev_mc = find_previous_constraint_manifest(
+                      previous_manifest, tname, cname,
+                    )
+                    constraint_changes.push({
+                      change_type: ChangeType::Removed,
+                      constraint_kind: chk_kind,
+                      object_type: @storage.ManagedConstraintObjectType::Check,
+                      table_name: tname,
+                      physical_name: cname,
+                      record_name: prev_mc.map(fn(m) { m.record_name }),
+                      constraint_name: prev_mc.map(fn(m) { m.constraint_name }),
+                      previous_definition: Some(chk.definition),
+                      next_definition: None,
+                      requires_approval: true,
+                      reason: "managed CHECK constraint '" +
+                      cname +
+                      "' on '" +
+                      tname +
+                      "' is no longer declared and requires removal approval",
+                    })
+                  }
+                  None => ()
                 }
-                None => ()
               }
             }
+            None => ()
           }
         }
       }

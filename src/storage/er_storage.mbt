@@ -300,6 +300,18 @@ fn lift_driver_or_storage_error(err : Error) -> StorageError {
         violation_code~,
         message~,
       )
+    StorageError::CheckConstraintViolation(
+      entity~,
+      constraint~,
+      violation_code~,
+      message~,
+    ) =>
+      StorageError::CheckConstraintViolation(
+        entity~,
+        constraint~,
+        violation_code~,
+        message~,
+      )
     StorageError::Driver(d) => StorageError::Driver(d)
     StorageError::InvalidRecord(s) => StorageError::InvalidRecord(s)
     StorageError::InvalidQuery(s) => StorageError::InvalidQuery(s)
@@ -651,6 +663,13 @@ async fn ERStorage::create_in_tx_with_ledger(
       }
     None => ()
   }
+
+  // Enforce declared CheckConstraints using exact BigInt/Decimal pre-write evaluation
+  validate_check_constraints_for_row(
+    phys_entity_name,
+    mapping.managed_constraints,
+    stored_fields,
+  )
 
   // Collect cross-entity view before-checks for any populated inline FKs pointing to existing records
   let before_fk_checks = BeforeViewChecks::empty()
@@ -2096,6 +2115,11 @@ async fn ERStorage::update_in_tx_with_ledger(
         None => ()
       }
     }
+    validate_check_constraints_for_row(
+      base_entity_name,
+      mapping.managed_constraints,
+      new_rec.fields,
+    )
     params.push(@driver.SqlValue::Text(rec_id))
     let sql = "UPDATE " +
       self.dialect.quote_identifier(mapping.table_name) +
@@ -3177,6 +3201,11 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
           }
         None => ()
       }
+      validate_check_constraints_for_row(
+        phys_rel_name,
+        rel.managed_constraints,
+        stored_fields,
+      )
       let sql = "INSERT INTO " +
         self.dialect.quote_identifier(table_name) +
         " (" +

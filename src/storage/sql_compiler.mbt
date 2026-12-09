@@ -39,6 +39,8 @@ fn ERStorage::encode_value_for_column(
   val : @driver.SqlValue,
 ) -> @driver.SqlValue raise StorageError {
   match col.logical_kind {
+    ColumnLogicalKind::Decimal(precision~, scale~) =>
+      encode_decimal_for_column(self.dialect, val, precision, scale)
     ColumnLogicalKind::Custom(type_name) =>
       if val.is_null() {
         @driver.SqlValue::Null
@@ -65,6 +67,8 @@ fn ERStorage::decode_value_for_column(
   val : @driver.SqlValue,
 ) -> @driver.SqlValue raise StorageError {
   match col.logical_kind {
+    ColumnLogicalKind::Decimal(precision~, scale~) =>
+      decode_decimal_for_column(self.dialect, val, precision, scale)
     ColumnLogicalKind::Custom(type_name) =>
       if val.is_null() {
         @driver.SqlValue::Null
@@ -78,6 +82,20 @@ fn ERStorage::decode_value_for_column(
           None => val
         }
       }
+    _ => normalize_value_for_column(col, val)
+  }
+}
+
+///|
+/// Encodes a query filter literal for binding against `col`, scaling `Decimal` parameters on SQLite.
+fn ERStorage::encode_match_value_for_column(
+  self : ERStorage,
+  col : ColumnMapping,
+  val : @driver.SqlValue,
+) -> @driver.SqlValue raise StorageError {
+  match col.logical_kind {
+    ColumnLogicalKind::Decimal(precision~, scale~) =>
+      encode_decimal_for_column(self.dialect, val, precision, scale)
     _ => normalize_value_for_column(col, val)
   }
 }
@@ -218,6 +236,11 @@ fn ERStorage::compile_create_table_sql(
   let parts : Array[String] = []
   for col in mapping.columns {
     self.schema_dialect.validate_identifier_length("column", col.column_name)
+    match col.logical_kind {
+      ColumnLogicalKind::Decimal(precision~, scale~) =>
+        check_decimal_dialect_support(self.dialect, precision, scale)
+      _ => ()
+    }
     let qcol = self.dialect.quote_identifier(col.column_name)
     let typ = col_type_for_dialect(col, self.dialect)
     let mut def = qcol + " " + typ
@@ -247,7 +270,7 @@ fn ERStorage::compile_create_table_sql(
     parts.push(def)
   }
   for mc in mapping.managed_constraints {
-    if mc.kind == ManagedConstraintKind::NonNull {
+    if mc.object_type == ManagedConstraintObjectType::Check {
       let check_clause = compile_managed_constraint_ddl(
         self.schema_dialect,
         mc,
@@ -308,6 +331,15 @@ fn ERStorage::compile_entity_indexes_sql(
       ")",
     )
   }
+  for idx in mapping.indexes {
+    ddls.push(
+      compile_managed_index_ddl(
+        self.schema_dialect,
+        idx,
+        mapping.column_by_property,
+      ),
+    )
+  }
   ddls
 }
 
@@ -326,6 +358,11 @@ fn ERStorage::compile_join_table_sql(
           "column",
           col.column_name,
         )
+        match col.logical_kind {
+          ColumnLogicalKind::Decimal(precision~, scale~) =>
+            check_decimal_dialect_support(self.dialect, precision, scale)
+          _ => ()
+        }
         let qcol = self.dialect.quote_identifier(col.column_name)
         let typ = col_type_for_dialect(col, self.dialect)
         let mut def = qcol + " " + typ
@@ -364,6 +401,16 @@ fn ERStorage::compile_join_table_sql(
           self.dialect.quote_identifier(target_column) +
           ")",
         )
+      }
+      for mc in rel.managed_constraints {
+        if mc.object_type == ManagedConstraintObjectType::Check {
+          let check_clause = compile_managed_constraint_ddl(
+            self.schema_dialect,
+            mc,
+            rel.column_by_property,
+          )
+          parts.push(check_clause)
+        }
       }
       let qtable = self.dialect.quote_identifier(table_name)
       let create_sql = "CREATE TABLE IF NOT EXISTS " +
@@ -491,6 +538,15 @@ fn ERStorage::compile_join_table_sql(
             ),
           )
         }
+      }
+      for idx in rel.indexes {
+        out.push(
+          compile_managed_index_ddl(
+            self.schema_dialect,
+            idx,
+            rel.column_by_property,
+          ),
+        )
       }
       out
     }
@@ -881,6 +937,7 @@ fn empty_relation_link_mapping(relation_name : String) -> EntityMapping {
     fk_indexes: [],
     identity: None,
     managed_constraints: [],
+    indexes: [],
     has_discriminator: false,
     is_synthetic_base: false,
   }
@@ -926,7 +983,7 @@ fn ERStorage::compile_match_exp_with_alias(
                     na,
                   )
                 _ => {
-                  params.push(normalize_value_for_column(col, val))
+                  params.push(self.encode_match_value_for_column(col, val))
                   (
                     sql_expr + " = " + self.dialect.placeholder(params.length()),
                     na,
@@ -964,7 +1021,7 @@ fn ERStorage::compile_match_exp_with_alias(
                     na,
                   )
                 _ => {
-                  params.push(normalize_value_for_column(col, val))
+                  params.push(self.encode_match_value_for_column(col, val))
                   (
                     sql_expr +
                     " <> " +
@@ -1009,7 +1066,7 @@ fn ERStorage::compile_match_exp_with_alias(
                 na,
               )
             _ => {
-              params.push(normalize_value_for_column(col, val))
+              params.push(self.encode_match_value_for_column(col, val))
               (
                 self.collated_order_expr(sql_expr, col) +
                 " > " +
@@ -1054,7 +1111,7 @@ fn ERStorage::compile_match_exp_with_alias(
                 na,
               )
             _ => {
-              params.push(normalize_value_for_column(col, val))
+              params.push(self.encode_match_value_for_column(col, val))
               (
                 self.collated_order_expr(sql_expr, col) +
                 " >= " +
@@ -1099,7 +1156,7 @@ fn ERStorage::compile_match_exp_with_alias(
                 na,
               )
             _ => {
-              params.push(normalize_value_for_column(col, val))
+              params.push(self.encode_match_value_for_column(col, val))
               (
                 self.collated_order_expr(sql_expr, col) +
                 " < " +
@@ -1144,7 +1201,7 @@ fn ERStorage::compile_match_exp_with_alias(
                 na,
               )
             _ => {
-              params.push(normalize_value_for_column(col, val))
+              params.push(self.encode_match_value_for_column(col, val))
               (
                 self.collated_order_expr(sql_expr, col) +
                 " <= " +
@@ -1254,7 +1311,7 @@ fn ERStorage::compile_match_exp_with_alias(
               match v {
                 @driver.SqlValue::Null => items.push("NULL")
                 _ => {
-                  params.push(normalize_value_for_column(col, v))
+                  params.push(self.encode_match_value_for_column(col, v))
                   items.push(self.dialect.placeholder(params.length()))
                 }
               }
@@ -1334,7 +1391,7 @@ fn ERStorage::compile_match_exp_with_alias(
               match v {
                 @driver.SqlValue::Null => items.push("NULL")
                 _ => {
-                  params.push(normalize_value_for_column(col, v))
+                  params.push(self.encode_match_value_for_column(col, v))
                   items.push(self.dialect.placeholder(params.length()))
                 }
               }
@@ -1605,9 +1662,9 @@ fn ERStorage::compile_match_exp_with_alias(
               )
             _ => ()
           }
-          params.push(normalize_value_for_column(col, lo))
+          params.push(self.encode_match_value_for_column(col, lo))
           let p1 = self.dialect.placeholder(params.length())
-          params.push(normalize_value_for_column(col, hi))
+          params.push(self.encode_match_value_for_column(col, hi))
           let p2 = self.dialect.placeholder(params.length())
           (
             "(" +
@@ -1688,15 +1745,33 @@ fn ERStorage::compile_match_exp_with_alias(
         FieldRefOp::Lt => ("<", true)
         FieldRefOp::Lte => ("<=", true)
       }
-      let lhs_cmp = if is_range_op {
-        self.collated_order_expr(l_sql, l_col)
-      } else {
-        l_sql
-      }
-      let rhs_cmp = if is_range_op {
-        self.collated_order_expr(r_sql, r_col)
-      } else {
-        r_sql
+      let (lhs_cmp, rhs_cmp) = match
+        (self.dialect, l_col.logical_kind, r_col.logical_kind) {
+        (
+          @driver.Dialect::Sqlite,
+          ColumnLogicalKind::Decimal(scale=ls, ..),
+          ColumnLogicalKind::Decimal(scale=rs, ..),
+        ) if ls != rs =>
+          if ls < rs {
+            let f = int64_pow10_checked(rs - ls).to_string()
+            ("(" + l_sql + " * " + f + ")", r_sql)
+          } else {
+            let f = int64_pow10_checked(ls - rs).to_string()
+            (l_sql, "(" + r_sql + " * " + f + ")")
+          }
+        _ => {
+          let l = if is_range_op {
+            self.collated_order_expr(l_sql, l_col)
+          } else {
+            l_sql
+          }
+          let r = if is_range_op {
+            self.collated_order_expr(r_sql, r_col)
+          } else {
+            r_sql
+          }
+          (l, r)
+        }
       }
       ("(" + lhs_cmp + " " + op_str + " " + rhs_cmp + ")", na2)
     }

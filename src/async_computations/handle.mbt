@@ -59,6 +59,20 @@ fn lift_async_callback_error(
           message~,
         ),
       )
+    @storage.StorageError::CheckConstraintViolation(
+      entity~,
+      constraint~,
+      violation_code~,
+      message~,
+    ) =>
+      @runtime.RuntimeError::Storage(
+        @storage.StorageError::CheckConstraintViolation(
+          entity~,
+          constraint~,
+          violation_code~,
+          message~,
+        ),
+      )
     @storage.StorageError::InvalidRecord(s) =>
       @runtime.RuntimeError::Storage(@storage.StorageError::InvalidRecord(s))
     @storage.StorageError::InvalidQuery(s) =>

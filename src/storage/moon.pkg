@@ -1,6 +1,7 @@
 import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
+  "moonbitlang/core/bigint",
   "moonbitlang/core/json",
 }
 

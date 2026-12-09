@@ -968,6 +968,20 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
           message~,
         ),
       )
+    @storage.StorageError::CheckConstraintViolation(
+      entity~,
+      constraint~,
+      violation_code~,
+      message~,
+    ) =>
+      RuntimeError::Storage(
+        @storage.StorageError::CheckConstraintViolation(
+          entity~,
+          constraint~,
+          violation_code~,
+          message~,
+        ),
+      )
     @storage.StorageError::Driver(d) => RuntimeError::Driver(d)
     @storage.StorageError::InvalidRecord(s) =>
       RuntimeError::Storage(@storage.StorageError::InvalidRecord(s))

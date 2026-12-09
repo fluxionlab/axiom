@@ -11,11 +11,27 @@ import {
 // Values
 pub fn bool_exp_to_match_exp(@core.BoolExp) -> MatchExp
 
+pub fn check_decimal_dialect_support(@driver.Dialect, Int32, Int32) -> Unit raise StorageError
+
+pub fn compile_check_constraint_ddl(SchemaDialect, String, String, @core.ScalarExpr, Map[String, ColumnMapping]) -> String raise StorageError
+
 pub fn compile_managed_constraint_ddl(SchemaDialect, ManagedConstraintSpec, Map[String, ColumnMapping]) -> String raise StorageError
+
+pub fn compile_managed_index_ddl(SchemaDialect, ManagedIndexSpec, Map[String, ColumnMapping]) -> String raise StorageError
+
+pub fn decode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise StorageError
 
 pub let dispatch_idempotency_table_name : String
 
+pub fn encode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise StorageError
+
+pub fn managed_check_constraint_name(String, String) -> String
+
 pub fn managed_identity_index_name(String, Array[String]) -> String
+
+pub fn managed_index_name(String, String) -> String
+
+pub fn managed_keyed_projection_index_name(String, Array[String]) -> String
 
 pub fn managed_non_null_check_name(String, String, String) -> String
 
@@ -24,6 +40,8 @@ pub fn managed_unique_index_name(String, String, Array[String]) -> String
 pub let merged_type_column_name : String
 
 pub let postgres_id_sequence_name : String
+
+pub fn readable_physical_identifier(String, String, max_bytes? : Int32) -> String
 
 pub let real_dictionary_table_name : String
 
@@ -36,6 +54,7 @@ pub(all) suberror StorageError {
   RecordNotFound(entity~ : String, id~ : String)
   UniqueConstraintViolation(entity~ : String, constraint~ : String, violation_code~ : String?, message~ : String)
   NonNullConstraintViolation(entity~ : String, constraint~ : String, property~ : String, violation_code~ : String?, message~ : String)
+  CheckConstraintViolation(entity~ : String, constraint~ : String, violation_code~ : String?, message~ : String)
   Driver(@driver.DriverError)
   InvalidRecord(String)
   InvalidQuery(String)
@@ -61,6 +80,7 @@ pub(all) enum ColumnLogicalKind {
   Text
   Int
   Float
+  Decimal(precision~ : Int32, scale~ : Int32)
   Bool
   Bytes
   Json
@@ -175,6 +195,7 @@ pub(all) struct EntityMapping {
   fk_indexes : Array[(String, String)]
   identity : IdentityMapping?
   managed_constraints : Array[ManagedConstraintSpec]
+  indexes : Array[ManagedIndexSpec]
   has_discriminator : Bool
   is_synthetic_base : Bool
 }
@@ -209,6 +230,7 @@ pub fn EntityToTableMap::is_entity_or_entity_view(Self, String) -> Bool
 pub fn EntityToTableMap::is_relation_or_relation_view(Self, String) -> Bool
 pub fn EntityToTableMap::is_synthetic_record(Self, String) -> Bool
 pub fn EntityToTableMap::managed_constraints(Self) -> Array[ManagedConstraintSpec]
+pub fn EntityToTableMap::managed_indexes(Self) -> Array[ManagedIndexSpec]
 pub fn EntityToTableMap::merged_entity_member_names(Self, String) -> Array[String]
 pub fn EntityToTableMap::merged_relation_member_names(Self, String) -> Array[String]
 pub fn EntityToTableMap::resolve_base_entity_name(Self, String) -> String
@@ -263,6 +285,7 @@ pub(all) enum ManagedConstraintKind {
   PartialUnique
   NonNull
   EntityIdentity
+  Check
 }
 
 #derive(Eq, @debug.Debug)
@@ -282,7 +305,29 @@ pub(all) struct ManagedConstraintSpec {
   properties : Array[String]
   columns : Array[String]
   where_clause : @core.BoolExp?
+  check_expr : @core.ScalarExpr?
   violation_code : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ManagedIndexSource {
+  Explicit
+  Inferred(reason~ : String)
+  KeyedProjection(binding_id~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManagedIndexSpec {
+  record_name : String
+  table_name : String
+  index_name : String
+  physical_name : String
+  properties : Array[String]
+  columns : Array[String]
+  unique : Bool
+  where_clause : @core.BoolExp?
+  index_method : @core.IndexMethod
+  source : ManagedIndexSource
 }
 
 #derive(Eq, @debug.Debug)
@@ -469,6 +514,7 @@ pub(all) struct RelationMapping {
   columns : Array[ColumnMapping]
   column_by_property : Map[String, ColumnMapping]
   managed_constraints : Array[ManagedConstraintSpec]
+  indexes : Array[ManagedIndexSpec]
   has_discriminator : Bool
   is_synthetic_base : Bool
   reliance_input_types : Array[String]
@@ -517,6 +563,7 @@ pub fn SchemaDialect::from_dialect(@driver.Dialect) -> Self
 pub fn SchemaDialect::placeholder(Self, Int32) -> String
 pub fn SchemaDialect::postgres() -> Self
 pub fn SchemaDialect::quote_identifier(Self, String) -> String
+pub fn SchemaDialect::readable_physical_identifier(Self, String, String) -> String
 pub fn SchemaDialect::sqlite() -> Self
 pub fn SchemaDialect::validate_identifier_length(Self, String, String) -> Unit raise StorageError
 

@@ -926,6 +926,8 @@ fn df_classify_storage_error(err : @storage.StorageError) -> String {
       "UniqueConstraintViolation"
     @storage.StorageError::NonNullConstraintViolation(..) =>
       "NonNullConstraintViolation"
+    @storage.StorageError::CheckConstraintViolation(..) =>
+      "CheckConstraintViolation"
     @storage.StorageError::Driver(@driver.DriverError::UniqueViolation(..)) =>
       "UniqueViolation"
     @storage.StorageError::Driver(@driver.DriverError::CheckViolation(..)) =>
@@ -986,6 +988,19 @@ fn df_describe_storage_error(err : @storage.StorageError) -> String {
       entity +
       "." +
       property +
+      ":" +
+      message +
+      ")"
+    @storage.StorageError::CheckConstraintViolation(
+      entity~,
+      constraint~,
+      message~,
+      ..
+    ) =>
+      "CheckConstraintViolation(" +
+      entity +
+      "." +
+      constraint +
       ":" +
       message +
       ")"

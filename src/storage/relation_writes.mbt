@@ -12,6 +12,7 @@ fn relation_as_entity_mapping(rel : RelationMapping) -> EntityMapping? {
         fk_indexes: [],
         identity: None,
         managed_constraints: rel.managed_constraints,
+        indexes: rel.indexes,
         has_discriminator: rel.has_discriminator,
         is_synthetic_base: rel.is_synthetic_base,
       })
@@ -407,6 +408,11 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
         None => ()
       }
     }
+    validate_check_constraints_for_row(
+      base_rel_name,
+      rel.managed_constraints,
+      new_rec.fields,
+    )
     params.push(@driver.SqlValue::Text(link_id))
     let upd_sql = "UPDATE " +
       self.dialect.quote_identifier(rel_mapping.table_name) +

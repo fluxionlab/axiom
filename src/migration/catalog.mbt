@@ -799,9 +799,18 @@ fn classify_managed_index_name(
 }
 
 ///|
-/// Returns true if a CHECK constraint physical name belongs to a framework-managed `NonNullConstraint`.
-fn is_managed_check_name(check_name : String) -> Bool {
-  check_name.has_prefix("axiom_nn_")
+/// Returns the managed constraint kind for a physical catalog CHECK constraint name,
+/// or `None` for non-managed CHECK constraints.
+fn classify_managed_check_name(
+  check_name : String,
+) -> @storage.ManagedConstraintKind? {
+  if check_name.has_prefix("axiom_nn_") {
+    Some(@storage.ManagedConstraintKind::NonNull)
+  } else if check_name.has_prefix("axiom_chk_") {
+    Some(@storage.ManagedConstraintKind::Check)
+  } else {
+    None
+  }
 }
 
 ///|
@@ -1324,21 +1333,65 @@ fn PredParser::next_starts_comparison(self : PredParser) -> Bool {
 }
 
 ///|
-fn PredParser::parse_scalar_value(self : PredParser) -> String {
+fn canonical_num_token(raw : String) -> String {
+  if !raw.contains(".") {
+    return raw
+  }
+  let chars = raw.to_array()
+  let mut end = chars.length()
+  while end > 0 && chars[end - 1] == '0' {
+    end = end - 1
+  }
+  if end > 0 && chars[end - 1] == '.' {
+    end = end - 1
+  }
+  if end == 0 {
+    "0"
+  } else {
+    raw[0:end].to_owned()
+  }
+}
+
+///|
+fn PredParser::parse_scalar_atom(self : PredParser) -> String {
   if self.consume_lparen() {
-    let inner = self.parse_scalar_value()
+    let inner = self.parse_or()
     let _ = self.consume_rparen()
     return inner
   }
   match self.advance() {
     Some(PredToken::Str(s)) => format_sql_str_literal(s)
-    Some(PredToken::Num(num)) => num
+    Some(PredToken::Num(num)) => canonical_num_token(num)
     Some(PredToken::Ident(id)) => {
       let u = ascii_to_upper(id)
-      match u {
-        "TRUE" | "FALSE" | "NULL" => u
-        _ => id
+      match self.peek() {
+        Some(PredToken::LParen) => {
+          let _ = self.consume_lparen()
+          let args : Array[String] = []
+          while self.pos < self.tokens.length() {
+            match self.peek() {
+              Some(PredToken::RParen) => {
+                self.pos = self.pos + 1
+                break
+              }
+              _ => {
+                args.push(self.parse_scalar_value())
+                let _ = self.consume_comma()
+              }
+            }
+          }
+          u + "(" + args.join(", ") + ")"
+        }
+        _ =>
+          match u {
+            "TRUE" | "FALSE" | "NULL" => u
+            _ => id
+          }
       }
+    }
+    Some(PredToken::Op("-")) => {
+      let operand = self.parse_scalar_atom()
+      "(-" + operand + ")"
     }
     Some(PredToken::Op(op)) => op
     Some(PredToken::LParen) => "("
@@ -1348,6 +1401,26 @@ fn PredParser::parse_scalar_value(self : PredParser) -> String {
     Some(PredToken::Comma) => ","
     None => ""
   }
+}
+
+///|
+fn PredParser::parse_scalar_value(self : PredParser) -> String {
+  let mut lhs = self.parse_scalar_atom()
+  while self.pos < self.tokens.length() {
+    match self.peek() {
+      Some(PredToken::Op(op)) if op == "+" ||
+        op == "-" ||
+        op == "*" ||
+        op == "/" ||
+        op == "%" => {
+        self.pos = self.pos + 1
+        let rhs = self.parse_scalar_atom()
+        lhs = "(" + lhs + " " + op + " " + rhs + ")"
+      }
+      _ => break
+    }
+  }
+  lhs
 }
 
 ///|
@@ -1608,17 +1681,48 @@ fn catalog_index_matches_spec(
 }
 
 ///|
-/// Checks whether a live catalog CHECK constraint matches a declared `NonNullConstraint` spec.
-fn catalog_check_matches_spec(
-  spec : @storage.ManagedConstraintSpec,
-  actual : CatalogCheckConstraint,
-) -> Bool {
-  if spec.columns.length() != 1 {
-    return false
+fn extract_check_clause_body(constraint_ddl : String) -> String {
+  let upper = ascii_to_upper(constraint_ddl)
+  let pos = find_word_outside_parens(upper, "CHECK")
+  if pos >= 0 {
+    constraint_ddl[pos:].to_owned().trim().to_owned()
+  } else {
+    constraint_ddl
   }
-  let expected = normalize_sql_predicate(
-    "CHECK (" + spec.columns[0] + " IS NOT NULL)",
-  )
-  let got = normalize_sql_predicate(actual.definition)
-  expected == got
+}
+
+///|
+/// Checks whether a live catalog CHECK constraint matches a declared `NonNullConstraint`
+/// or `CheckConstraint` spec.
+fn catalog_check_matches_spec(
+  schema_dialect : @storage.SchemaDialect,
+  spec : @storage.ManagedConstraintSpec,
+  col_by_prop : Map[String, @storage.ColumnMapping],
+  actual : CatalogCheckConstraint,
+) -> Bool raise MigrationError {
+  match spec.kind {
+    @storage.ManagedConstraintKind::NonNull => {
+      if spec.columns.length() != 1 {
+        return false
+      }
+      let expected = normalize_sql_predicate(
+        "CHECK (" + spec.columns[0] + " IS NOT NULL)",
+      )
+      let got = normalize_sql_predicate(actual.definition)
+      expected == got
+    }
+    @storage.ManagedConstraintKind::Check => {
+      let expected_ddl = @storage.compile_managed_constraint_ddl(
+        schema_dialect, spec, col_by_prop,
+      ) catch {
+        err => raise MigrationError::Storage(err)
+      }
+      let expected = normalize_sql_predicate(
+        extract_check_clause_body(expected_ddl),
+      )
+      let got = normalize_sql_predicate(actual.definition)
+      expected == got
+    }
+    _ => false
+  }
 }

@@ -19,6 +19,12 @@ pub(all) suberror StorageError {
     violation_code~ : String?,
     message~ : String,
   )
+  CheckConstraintViolation(
+    entity~ : String,
+    constraint~ : String,
+    violation_code~ : String?,
+    message~ : String,
+  )
   Driver(@driver.DriverError)
   InvalidRecord(String)
   InvalidQuery(String)

@@ -73,6 +73,13 @@ fn json_literal_to_sql_value(
       match logical_kind {
         @storage.ColumnLogicalKind::Int => @driver.SqlValue::Int(n.to_int64())
         @storage.ColumnLogicalKind::Float => @driver.SqlValue::Float(n)
+        @storage.ColumnLogicalKind::Decimal(scale~, ..) => {
+          let parsed = @core.DecimalValue::from_string(n.to_string()) catch {
+            _ => return @driver.SqlValue::Float(n)
+          }
+          let rescaled = parsed.normalize().rescale(scale) catch { _ => parsed }
+          @driver.SqlValue::Decimal(rescaled)
+        }
         @storage.ColumnLogicalKind::Json =>
           @driver.SqlValue::Text(j.stringify())
         @storage.ColumnLogicalKind::Text => {
@@ -96,6 +103,13 @@ fn json_literal_to_sql_value(
       match logical_kind {
         @storage.ColumnLogicalKind::Json =>
           @driver.SqlValue::Text(j.stringify())
+        @storage.ColumnLogicalKind::Decimal(scale~, ..) => {
+          let parsed = @core.DecimalValue::from_string(s) catch {
+            _ => return @driver.SqlValue::Text(s)
+          }
+          let rescaled = parsed.normalize().rescale(scale) catch { _ => parsed }
+          @driver.SqlValue::Decimal(rescaled)
+        }
         _ => @driver.SqlValue::Text(s)
       }
     Array(_) | Object(_) => @driver.SqlValue::Text(j.stringify())

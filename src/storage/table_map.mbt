@@ -5,6 +5,7 @@ pub(all) enum ColumnLogicalKind {
   Text
   Int
   Float
+  Decimal(precision~ : Int32, scale~ : Int32)
   Bool
   Bytes
   Json
@@ -64,6 +65,7 @@ pub(all) struct EntityMapping {
   fk_indexes : Array[(String, String)]
   identity : IdentityMapping?
   managed_constraints : Array[ManagedConstraintSpec]
+  indexes : Array[ManagedIndexSpec]
   has_discriminator : Bool
   is_synthetic_base : Bool
 }
@@ -101,6 +103,7 @@ pub(all) struct RelationMapping {
   columns : Array[ColumnMapping]
   column_by_property : Map[String, ColumnMapping]
   managed_constraints : Array[ManagedConstraintSpec]
+  indexes : Array[ManagedIndexSpec]
   has_discriminator : Bool
   is_synthetic_base : Bool
   reliance_input_types : Array[String]
@@ -219,13 +222,8 @@ fn sql_types_and_kind_for_property(
     @core.PropertyKind::Scalar(@core.ScalarType::Bytes) =>
       ("BLOB", "BYTEA", ColumnLogicalKind::Bytes)
     @core.PropertyKind::Scalar(@core.ScalarType::Decimal(precision~, scale~)) => {
-      let sqlite_ty = if precision <= 18 { "INTEGER" } else { "TEXT" }
       let pg_ty = "NUMERIC(\{precision}, \{scale})"
-      (
-        sqlite_ty,
-        pg_ty,
-        ColumnLogicalKind::Custom("decimal(\{precision},\{scale})"),
-      )
+      ("INTEGER", pg_ty, ColumnLogicalKind::Decimal(precision~, scale~))
     }
     @core.PropertyKind::JsonObject => ("TEXT", "JSONB", ColumnLogicalKind::Json)
     @core.PropertyKind::Custom(desc) =>
@@ -248,10 +246,31 @@ fn default_sql_value_for_property(
         Null => Some(@driver.SqlValue::Null)
         True => Some(@driver.SqlValue::Bool(true))
         False => Some(@driver.SqlValue::Bool(false))
-        String(s) => Some(@driver.SqlValue::Text(s))
+        String(s) =>
+          match logical_kind {
+            ColumnLogicalKind::Decimal(scale~, ..) => {
+              let parsed = @core.DecimalValue::from_string(s) catch {
+                _ => return Some(@driver.SqlValue::Text(s))
+              }
+              let rescaled = parsed.normalize().rescale(scale) catch {
+                  _ => parsed
+                }
+              Some(@driver.SqlValue::Decimal(rescaled))
+            }
+            _ => Some(@driver.SqlValue::Text(s))
+          }
         Number(n, ..) =>
           match logical_kind {
             ColumnLogicalKind::Int => Some(@driver.SqlValue::Int(n.to_int64()))
+            ColumnLogicalKind::Decimal(scale~, ..) => {
+              let parsed = @core.DecimalValue::from_string(n.to_string()) catch {
+                _ => return Some(@driver.SqlValue::Float(n))
+              }
+              let rescaled = parsed.normalize().rescale(scale) catch {
+                  _ => parsed
+                }
+              Some(@driver.SqlValue::Decimal(rescaled))
+            }
             _ => Some(@driver.SqlValue::Float(n))
           }
         _ => Some(@driver.SqlValue::Text(j.stringify()))
@@ -270,7 +289,7 @@ fn build_property_column(
   )
   {
     property_name: prop.name,
-    column_name: prop.name,
+    column_name: readable_physical_identifier("", prop.name),
     sqlite_type,
     postgres_type,
     logical_kind,
@@ -348,6 +367,7 @@ fn build_entity_mapping(
     columns.push(col)
     col_map.set(prop.name, col)
   }
+  let table_name = readable_physical_identifier("", entity.name)
   let managed_constraints : Array[ManagedConstraintSpec] = []
   for c in entity.constraints {
     if c.properties.length() > 0 {
@@ -368,7 +388,7 @@ fn build_entity_mapping(
           kind,
           object_type: ManagedConstraintObjectType::Index,
           record_name: entity.name,
-          table_name: entity.name,
+          table_name,
           constraint_name: c.name,
           physical_name: managed_unique_index_name(
             entity.name,
@@ -378,6 +398,7 @@ fn build_entity_mapping(
           properties: c.properties.copy(),
           columns: col_names,
           where_clause: c.where_clause,
+          check_expr: None,
           violation_code: c.violation_code,
         })
       }
@@ -390,7 +411,7 @@ fn build_entity_mapping(
           kind: ManagedConstraintKind::NonNull,
           object_type: ManagedConstraintObjectType::Check,
           record_name: entity.name,
-          table_name: entity.name,
+          table_name,
           constraint_name: nn.name,
           physical_name: managed_non_null_check_name(
             entity.name,
@@ -400,9 +421,36 @@ fn build_entity_mapping(
           properties: [nn.property],
           columns: [col.column_name],
           where_clause: None,
+          check_expr: None,
           violation_code: nn.violation_code,
         })
       None => ()
+    }
+  }
+  for chk in entity.check_constraints {
+    let ref_props = chk.expr.referenced_columns()
+    let col_names : Array[String] = []
+    let mut all_present = true
+    for pname in ref_props {
+      match col_map.get(pname) {
+        Some(col) => col_names.push(col.column_name)
+        None => all_present = false
+      }
+    }
+    if all_present {
+      managed_constraints.push({
+        kind: ManagedConstraintKind::Check,
+        object_type: ManagedConstraintObjectType::Check,
+        record_name: entity.name,
+        table_name,
+        constraint_name: chk.name,
+        physical_name: managed_check_constraint_name(entity.name, chk.name),
+        properties: ref_props,
+        columns: col_names,
+        where_clause: None,
+        check_expr: Some(chk.expr),
+        violation_code: chk.violation_code,
+      })
     }
   }
   let identity : IdentityMapping? = match entity.identity {
@@ -424,12 +472,13 @@ fn build_entity_mapping(
           kind: ManagedConstraintKind::EntityIdentity,
           object_type: ManagedConstraintObjectType::Index,
           record_name: entity.name,
-          table_name: entity.name,
+          table_name,
           constraint_name: id_spec.name,
           physical_name: index_name,
           properties: id_spec.properties.copy(),
           columns: id_cols.copy(),
           where_clause: None,
+          check_expr: None,
           violation_code: None,
         })
         Some({
@@ -446,7 +495,7 @@ fn build_entity_mapping(
   }
   {
     entity_name: entity.name,
-    table_name: entity.name,
+    table_name,
     columns,
     column_by_property: col_map,
     relation_endpoints: Map([]),
@@ -454,6 +503,7 @@ fn build_entity_mapping(
     fk_indexes: [],
     identity,
     managed_constraints,
+    indexes: [],
     has_discriminator: false,
     is_synthetic_base: false,
   }
@@ -526,6 +576,7 @@ fn build_default_interaction_event_mapping() -> EntityMapping {
     fk_indexes: [],
     identity: None,
     managed_constraints: [],
+    indexes: [],
     has_discriminator: false,
     is_synthetic_base: false,
   }
@@ -1266,7 +1317,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     } else {
       top_name
     }
-    let table_name = top_name
+    let table_name = readable_physical_identifier("", top_name)
 
     // Collect merged columns, per-input required/defaults, and common properties
     let columns : Array[ColumnMapping] = []
@@ -1373,7 +1424,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     let managed_constraints : Array[ManagedConstraintSpec] = []
     for cname in grp.concrete_roots {
       match raw_entities.get(cname) {
-        Some(ce) =>
+        Some(ce) => {
           for c in ce.constraints {
             if c.properties.length() > 0 {
               let col_names : Array[String] = []
@@ -1407,11 +1458,49 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                   properties: c.properties.copy(),
                   columns: col_names,
                   where_clause: Some(combined_where),
+                  check_expr: None,
                   violation_code: c.violation_code,
                 })
               }
             }
           }
+          for chk in ce.check_constraints {
+            let ref_props = chk.expr.referenced_columns()
+            let col_names : Array[String] = []
+            let mut all_present = true
+            for pname in ref_props {
+              match col_map.get(pname) {
+                Some(col) => col_names.push(col.column_name)
+                None => all_present = false
+              }
+            }
+            if all_present {
+              let scoped_expr = @core.ScalarExpr::or_(
+                @core.ScalarExpr::ne(
+                  @core.ScalarExpr::col(merged_type_column_name),
+                  @core.ScalarExpr::str(cname),
+                ),
+                chk.expr,
+              )
+              managed_constraints.push({
+                kind: ManagedConstraintKind::Check,
+                object_type: ManagedConstraintObjectType::Check,
+                record_name: phys_name,
+                table_name,
+                constraint_name: cname + "_" + chk.name,
+                physical_name: managed_check_constraint_name(
+                  table_name,
+                  cname + "_" + chk.name,
+                ),
+                properties: ref_props,
+                columns: col_names,
+                where_clause: None,
+                check_expr: Some(scoped_expr),
+                violation_code: chk.violation_code,
+              })
+            }
+          }
+        }
         None => ()
       }
     }
@@ -1431,6 +1520,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       ],
       identity: None,
       managed_constraints,
+      indexes: [],
       has_discriminator: true,
       is_synthetic_base: phys_name != top_name,
     })
@@ -1803,7 +1893,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     } else {
       top_name
     }
-    let table_name = "rel_" + top_name
+    let table_name = readable_physical_identifier("rel", top_name)
     let phys_src = entity_base_of.get(top_rel.source).unwrap_or(top_rel.source)
     let phys_tgt = entity_base_of.get(top_rel.target).unwrap_or(top_rel.target)
     let src_table = match entities.get(phys_src) {
@@ -1945,7 +2035,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     let rel_managed_constraints : Array[ManagedConstraintSpec] = []
     for cname in grp.concrete_roots {
       match raw_relations.get(cname) {
-        Some(cr) =>
+        Some(cr) => {
           for c in cr.constraints {
             if c.properties.length() > 0 {
               let col_names : Array[String] = []
@@ -1979,11 +2069,49 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                   properties: c.properties.copy(),
                   columns: col_names,
                   where_clause: Some(combined_where),
+                  check_expr: None,
                   violation_code: c.violation_code,
                 })
               }
             }
           }
+          for chk in cr.check_constraints {
+            let ref_props = chk.expr.referenced_columns()
+            let col_names : Array[String] = []
+            let mut all_present = true
+            for pname in ref_props {
+              match col_map.get(pname) {
+                Some(col) => col_names.push(col.column_name)
+                None => all_present = false
+              }
+            }
+            if all_present {
+              let scoped_expr = @core.ScalarExpr::or_(
+                @core.ScalarExpr::ne(
+                  @core.ScalarExpr::col(merged_type_column_name),
+                  @core.ScalarExpr::str(cname),
+                ),
+                chk.expr,
+              )
+              rel_managed_constraints.push({
+                kind: ManagedConstraintKind::Check,
+                object_type: ManagedConstraintObjectType::Check,
+                record_name: phys_rel_name,
+                table_name,
+                constraint_name: cname + "_" + chk.name,
+                physical_name: managed_check_constraint_name(
+                  table_name,
+                  cname + "_" + chk.name,
+                ),
+                properties: ref_props,
+                columns: col_names,
+                where_clause: None,
+                check_expr: Some(scoped_expr),
+                violation_code: chk.violation_code,
+              })
+            }
+          }
+        }
         None => ()
       }
     }
@@ -2015,6 +2143,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       columns,
       column_by_property: col_map,
       managed_constraints: rel_managed_constraints,
+      indexes: [],
       has_discriminator: true,
       is_synthetic_base: phys_rel_name != top_name,
       reliance_input_types,
@@ -2209,7 +2338,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       rel.properties.length() > 0
     let layout = if use_join_table {
       RelationLayout::JoinTable(
-        table_name="rel_" + rel.name,
+        table_name=readable_physical_identifier("rel", rel.name),
         source_column="source_id",
         target_column="target_id",
       )
@@ -2219,19 +2348,25 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
           RelationLayout::InlineForeignKey(
             host_entity=phys_src,
             fk_property=rel.source_property,
-            fk_column="fk_" + rel.source_property + "_id",
+            fk_column=readable_physical_identifier(
+              "fk",
+              rel.source_property + "_id",
+            ),
             target_entity=phys_tgt,
           )
         @core.Cardinality::OneToMany =>
           RelationLayout::InlineForeignKey(
             host_entity=phys_tgt,
             fk_property=rel.target_property,
-            fk_column="fk_" + rel.target_property + "_id",
+            fk_column=readable_physical_identifier(
+              "fk",
+              rel.target_property + "_id",
+            ),
             target_entity=phys_src,
           )
         @core.Cardinality::ManyToMany =>
           RelationLayout::JoinTable(
-            table_name="rel_" + rel.name,
+            table_name=readable_physical_identifier("rel", rel.name),
             source_column="source_id",
             target_column="target_id",
           )
@@ -2336,7 +2471,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
 
     let rel_managed_constraints : Array[ManagedConstraintSpec] = []
     match layout {
-      RelationLayout::JoinTable(table_name~, ..) =>
+      RelationLayout::JoinTable(table_name~, ..) => {
         for c in rel.constraints {
           if c.properties.length() > 0 {
             let col_names : Array[String] = []
@@ -2366,11 +2501,39 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                 properties: c.properties.copy(),
                 columns: col_names,
                 where_clause: c.where_clause,
+                check_expr: None,
                 violation_code: c.violation_code,
               })
             }
           }
         }
+        for chk in rel.check_constraints {
+          let ref_props = chk.expr.referenced_columns()
+          let col_names : Array[String] = []
+          let mut all_present = true
+          for pname in ref_props {
+            match rel_col_map.get(pname) {
+              Some(col) => col_names.push(col.column_name)
+              None => all_present = false
+            }
+          }
+          if all_present {
+            rel_managed_constraints.push({
+              kind: ManagedConstraintKind::Check,
+              object_type: ManagedConstraintObjectType::Check,
+              record_name: rel.name,
+              table_name,
+              constraint_name: chk.name,
+              physical_name: managed_check_constraint_name(rel.name, chk.name),
+              properties: ref_props,
+              columns: col_names,
+              where_clause: None,
+              check_expr: Some(chk.expr),
+              violation_code: chk.violation_code,
+            })
+          }
+        }
+      }
       RelationLayout::InlineForeignKey(..) => ()
     }
 
@@ -2416,11 +2579,523 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       columns: rel_columns,
       column_by_property: rel_col_map,
       managed_constraints: rel_managed_constraints,
+      indexes: [],
       has_discriminator: false,
       is_synthetic_base: false,
       reliance_input_types: [],
     })
     relation_order.push(rel.name)
+  }
+
+  // 2.5. Secondary index synthesis & deduplication across explicit IndexSpec,
+  //      KeyedProjectionSpec.key_properties automatic unique indexes (idx_kp_*),
+  //      and CompiledSchemaPlan Pass 5 inferred indexes (idx_inf_*).
+  let used_index_names : Map[String, Bool] = Map([])
+  let alloc_index_physical_name = fn(
+    table_name : String,
+    index_name : String,
+  ) -> String {
+    let base = managed_index_name(table_name, index_name)
+    if !used_index_names.contains(base) {
+      used_index_names.set(base, true)
+      return base
+    }
+    let mut seq = 2
+    while true {
+      let cand = managed_index_name(
+        table_name,
+        index_name + "_" + seq.to_string(),
+      )
+      if !used_index_names.contains(cand) {
+        used_index_names.set(cand, true)
+        return cand
+      }
+      seq = seq + 1
+    }
+    base
+  }
+  let is_btree_prefix = fn(
+    shorter : Array[String],
+    longer : Array[String],
+  ) -> Bool {
+    if shorter.length() > longer.length() {
+      return false
+    }
+    for i = 0; i < shorter.length(); i = i + 1 {
+      if shorter[i] != longer[i] {
+        return false
+      }
+    }
+    true
+  }
+  let resolve_cols = fn(
+    col_by_prop : Map[String, ColumnMapping],
+    props : Array[String],
+  ) -> Array[String]? {
+    if props.length() == 0 {
+      return None
+    }
+    let cols : Array[String] = []
+    for p in props {
+      match col_by_prop.get(p) {
+        Some(col) => cols.push(col.column_name)
+        None => return None
+      }
+    }
+    Some(cols)
+  }
+  let entity_index_covered = fn(
+    em : EntityMapping,
+    cols : Array[String],
+    unique : Bool,
+    where_clause : @core.BoolExp?,
+    index_method : @core.IndexMethod,
+  ) -> Bool {
+    // 1. Check already-registered secondary indexes on this entity
+    for ex in em.indexes {
+      if ex.index_method == index_method && ex.where_clause == where_clause {
+        if ex.columns == cols && (ex.unique || !unique) {
+          return true
+        }
+        if !unique &&
+          index_method == @core.IndexMethod::BTree &&
+          where_clause is None &&
+          is_btree_prefix(cols, ex.columns) {
+          return true
+        }
+      }
+    }
+    // 2. For B-Tree indexes, also check PK, managed unique/identity constraints, unique_indexes, and fk_indexes
+    if index_method == @core.IndexMethod::BTree {
+      if where_clause is None && cols == ["id"] {
+        return true
+      }
+      for mc in em.managed_constraints {
+        if mc.object_type == ManagedConstraintObjectType::Index {
+          if mc.where_clause == where_clause && mc.columns == cols {
+            return true
+          }
+          if !unique &&
+            where_clause is None &&
+            mc.where_clause is None &&
+            is_btree_prefix(cols, mc.columns) {
+            return true
+          }
+        }
+      }
+      if where_clause is None {
+        for pair in em.unique_indexes {
+          let (_uname, ucols) = pair
+          if ucols == cols || (!unique && is_btree_prefix(cols, ucols)) {
+            return true
+          }
+        }
+        if !unique {
+          for pair in em.fk_indexes {
+            let (_fname, fcol) = pair
+            if cols == [fcol] {
+              return true
+            }
+          }
+        }
+      }
+    }
+    false
+  }
+  let rel_index_covered = fn(
+    rm : RelationMapping,
+    cols : Array[String],
+    unique : Bool,
+    where_clause : @core.BoolExp?,
+    index_method : @core.IndexMethod,
+  ) -> Bool {
+    for ex in rm.indexes {
+      if ex.index_method == index_method && ex.where_clause == where_clause {
+        if ex.columns == cols && (ex.unique || !unique) {
+          return true
+        }
+        if !unique &&
+          index_method == @core.IndexMethod::BTree &&
+          where_clause is None &&
+          is_btree_prefix(cols, ex.columns) {
+          return true
+        }
+      }
+    }
+    if index_method == @core.IndexMethod::BTree {
+      if where_clause is None && cols == ["id"] {
+        return true
+      }
+      for mc in rm.managed_constraints {
+        if mc.object_type == ManagedConstraintObjectType::Index {
+          if mc.where_clause == where_clause && mc.columns == cols {
+            return true
+          }
+          if !unique &&
+            where_clause is None &&
+            mc.where_clause is None &&
+            is_btree_prefix(cols, mc.columns) {
+            return true
+          }
+        }
+      }
+      if where_clause is None {
+        let builtin_unique = if rm.has_discriminator {
+          [merged_type_column_name, "source_id", "target_id"]
+        } else {
+          ["source_id", "target_id"]
+        }
+        if cols == builtin_unique ||
+          (!unique && is_btree_prefix(cols, builtin_unique)) {
+          return true
+        }
+        if !unique {
+          if cols == ["source_id"] ||
+            cols == ["target_id"] ||
+            (rm.has_discriminator && cols == [merged_type_column_name]) {
+            return true
+          }
+        }
+      }
+    }
+    false
+  }
+
+  // 2.5a. Source 1: Explicit Entity.indexes & Relation.indexes
+  for e in schema.entities {
+    if e.indexes.length() == 0 {
+      continue
+    }
+    let phys_name = entity_base_of.get(e.name).unwrap_or(e.name)
+    match entities.get(phys_name) {
+      Some(em) => {
+        let scope_pred : @core.BoolExp? = if merged_entity_inputs.contains(
+            e.name,
+          ) {
+          Some(
+            @core.BoolExp::atom(
+              merged_type_column_name,
+              @core.MatchOp::Eq(Json::string(e.name)),
+            ),
+          )
+        } else {
+          None
+        }
+        for idx in e.indexes {
+          match resolve_cols(em.column_by_property, idx.columns) {
+            Some(cols) => {
+              let eff_where = match (scope_pred, idx.where_clause) {
+                (Some(sp), Some(w)) => Some(@core.BoolExp::and_(sp, w))
+                (Some(sp), None) => Some(sp)
+                (None, w) => w
+              }
+              if !entity_index_covered(
+                  em,
+                  cols,
+                  idx.unique,
+                  eff_where,
+                  idx.index_method,
+                ) {
+                let raw_name = if scope_pred is Some(_) {
+                  e.name + "_" + idx.name
+                } else {
+                  idx.name
+                }
+                let phys_idx_name = alloc_index_physical_name(
+                  em.table_name,
+                  raw_name,
+                )
+                em.indexes.push({
+                  record_name: em.entity_name,
+                  table_name: em.table_name,
+                  index_name: raw_name,
+                  physical_name: phys_idx_name,
+                  properties: idx.columns.copy(),
+                  columns: cols,
+                  unique: idx.unique,
+                  where_clause: eff_where,
+                  index_method: idx.index_method,
+                  source: ManagedIndexSource::Explicit,
+                })
+              }
+            }
+            None => ()
+          }
+        }
+      }
+      None => ()
+    }
+  }
+  for r in schema.relations {
+    if r.indexes.length() == 0 {
+      continue
+    }
+    let phys_name = rel_base_of.get(r.name).unwrap_or(r.name)
+    match relations.get(phys_name) {
+      Some(rm) =>
+        match rm.layout {
+          RelationLayout::JoinTable(table_name~, ..) => {
+            let scope_pred : @core.BoolExp? = if merged_relation_inputs.contains(
+                r.name,
+              ) {
+              Some(
+                @core.BoolExp::atom(
+                  merged_type_column_name,
+                  @core.MatchOp::Eq(Json::string(r.name)),
+                ),
+              )
+            } else {
+              None
+            }
+            for idx in r.indexes {
+              match resolve_cols(rm.column_by_property, idx.columns) {
+                Some(cols) => {
+                  let eff_where = match (scope_pred, idx.where_clause) {
+                    (Some(sp), Some(w)) => Some(@core.BoolExp::and_(sp, w))
+                    (Some(sp), None) => Some(sp)
+                    (None, w) => w
+                  }
+                  if !rel_index_covered(
+                      rm,
+                      cols,
+                      idx.unique,
+                      eff_where,
+                      idx.index_method,
+                    ) {
+                    let raw_name = if scope_pred is Some(_) {
+                      r.name + "_" + idx.name
+                    } else {
+                      idx.name
+                    }
+                    let phys_idx_name = alloc_index_physical_name(
+                      table_name, raw_name,
+                    )
+                    rm.indexes.push({
+                      record_name: rm.relation_name,
+                      table_name,
+                      index_name: raw_name,
+                      physical_name: phys_idx_name,
+                      properties: idx.columns.copy(),
+                      columns: cols,
+                      unique: idx.unique,
+                      where_clause: eff_where,
+                      index_method: idx.index_method,
+                      source: ManagedIndexSource::Explicit,
+                    })
+                  }
+                }
+                None => ()
+              }
+            }
+          }
+          RelationLayout::InlineForeignKey(..) => ()
+        }
+      None => ()
+    }
+  }
+
+  // 2.5b. Source 2: KeyedProjectionSpec.key_properties automatic physical unique index (idx_kp_*)
+  for binding in schema.resolved_bindings() {
+    match binding.spec {
+      @core.ComputationSpec::KeyedProjection(kp) =>
+        match binding.target {
+          @core.BindingTarget::Entity(target_ent) => {
+            let phys_name = entity_base_of.get(target_ent).unwrap_or(target_ent)
+            match entities.get(phys_name) {
+              Some(em) =>
+                match resolve_cols(em.column_by_property, kp.key_properties) {
+                  Some(cols) => {
+                    let eff_where : @core.BoolExp? = if merged_entity_inputs.contains(
+                        target_ent,
+                      ) {
+                      Some(
+                        @core.BoolExp::atom(
+                          merged_type_column_name,
+                          @core.MatchOp::Eq(Json::string(target_ent)),
+                        ),
+                      )
+                    } else {
+                      None
+                    }
+                    if !entity_index_covered(
+                        em,
+                        cols,
+                        true,
+                        eff_where,
+                        @core.IndexMethod::BTree,
+                      ) {
+                      let kp_name = "idx_kp_" +
+                        em.table_name +
+                        "_" +
+                        cols.join("_")
+                      let phys_idx_name = alloc_index_physical_name(
+                        em.table_name,
+                        kp_name,
+                      )
+                      em.indexes.push({
+                        record_name: em.entity_name,
+                        table_name: em.table_name,
+                        index_name: kp_name,
+                        physical_name: phys_idx_name,
+                        properties: kp.key_properties.copy(),
+                        columns: cols,
+                        unique: true,
+                        where_clause: eff_where,
+                        index_method: @core.IndexMethod::BTree,
+                        source: ManagedIndexSource::KeyedProjection(
+                          binding_id=binding.id,
+                        ),
+                      })
+                    }
+                  }
+                  None => ()
+                }
+              None => ()
+            }
+          }
+          @core.BindingTarget::Relation(target_rel) => {
+            let phys_name = rel_base_of.get(target_rel).unwrap_or(target_rel)
+            match relations.get(phys_name) {
+              Some(rm) =>
+                match rm.layout {
+                  RelationLayout::JoinTable(table_name~, ..) =>
+                    match
+                      resolve_cols(rm.column_by_property, kp.key_properties) {
+                      Some(cols) => {
+                        let eff_where : @core.BoolExp? = if merged_relation_inputs.contains(
+                            target_rel,
+                          ) {
+                          Some(
+                            @core.BoolExp::atom(
+                              merged_type_column_name,
+                              @core.MatchOp::Eq(Json::string(target_rel)),
+                            ),
+                          )
+                        } else {
+                          None
+                        }
+                        if !rel_index_covered(
+                            rm,
+                            cols,
+                            true,
+                            eff_where,
+                            @core.IndexMethod::BTree,
+                          ) {
+                          let kp_name = "idx_kp_" +
+                            table_name +
+                            "_" +
+                            cols.join("_")
+                          let phys_idx_name = alloc_index_physical_name(
+                            table_name, kp_name,
+                          )
+                          rm.indexes.push({
+                            record_name: rm.relation_name,
+                            table_name,
+                            index_name: kp_name,
+                            physical_name: phys_idx_name,
+                            properties: kp.key_properties.copy(),
+                            columns: cols,
+                            unique: true,
+                            where_clause: eff_where,
+                            index_method: @core.IndexMethod::BTree,
+                            source: ManagedIndexSource::KeyedProjection(
+                              binding_id=binding.id,
+                            ),
+                          })
+                        }
+                      }
+                      None => ()
+                    }
+                  RelationLayout::InlineForeignKey(..) => ()
+                }
+              None => ()
+            }
+          }
+          _ => ()
+        }
+      _ => ()
+    }
+  }
+
+  // 2.5c. Source 3: CompiledSchemaPlan Pass 5 inferred indexes (deduplicated against explicit/KP/FK/unique)
+  for inf in schema.plan().inferred_indexes {
+    if !inf.is_relation {
+      let phys_name = entity_base_of
+        .get(inf.owner_record)
+        .unwrap_or(inf.owner_record)
+      match entities.get(phys_name) {
+        Some(em) =>
+          match resolve_cols(em.column_by_property, inf.index.columns) {
+            Some(cols) =>
+              if !entity_index_covered(
+                  em,
+                  cols,
+                  inf.index.unique,
+                  inf.index.where_clause,
+                  inf.index.index_method,
+                ) {
+                let phys_idx_name = alloc_index_physical_name(
+                  em.table_name,
+                  inf.index.name,
+                )
+                em.indexes.push({
+                  record_name: em.entity_name,
+                  table_name: em.table_name,
+                  index_name: inf.index.name,
+                  physical_name: phys_idx_name,
+                  properties: inf.index.columns.copy(),
+                  columns: cols,
+                  unique: inf.index.unique,
+                  where_clause: inf.index.where_clause,
+                  index_method: inf.index.index_method,
+                  source: ManagedIndexSource::Inferred(reason=inf.reason),
+                })
+              }
+            None => ()
+          }
+        None => ()
+      }
+    } else {
+      let phys_name = rel_base_of
+        .get(inf.owner_record)
+        .unwrap_or(inf.owner_record)
+      match relations.get(phys_name) {
+        Some(rm) =>
+          match rm.layout {
+            RelationLayout::JoinTable(table_name~, ..) =>
+              match resolve_cols(rm.column_by_property, inf.index.columns) {
+                Some(cols) =>
+                  if !rel_index_covered(
+                      rm,
+                      cols,
+                      inf.index.unique,
+                      inf.index.where_clause,
+                      inf.index.index_method,
+                    ) {
+                    let phys_idx_name = alloc_index_physical_name(
+                      table_name,
+                      inf.index.name,
+                    )
+                    rm.indexes.push({
+                      record_name: rm.relation_name,
+                      table_name,
+                      index_name: inf.index.name,
+                      physical_name: phys_idx_name,
+                      properties: inf.index.columns.copy(),
+                      columns: cols,
+                      unique: inf.index.unique,
+                      where_clause: inf.index.where_clause,
+                      index_method: inf.index.index_method,
+                      source: ManagedIndexSource::Inferred(reason=inf.reason),
+                    })
+                  }
+                None => ()
+              }
+            RelationLayout::InlineForeignKey(..) => ()
+          }
+        None => ()
+      }
+    }
   }
 
   // 3. Compile FilteredRelation views in topological order (parents before children)
@@ -2858,6 +3533,34 @@ pub fn EntityToTableMap::managed_constraints(
       Some(rm) =>
         for mc in rm.managed_constraints {
           out.push(mc)
+        }
+      None => ()
+    }
+  }
+  out
+}
+
+///|
+/// Returns all compiled secondary indexes (explicit, Pass 5 inferred, and KeyedProjection
+/// natural-key unique indexes) across entities and join-table relations.
+pub fn EntityToTableMap::managed_indexes(
+  self : EntityToTableMap,
+) -> Array[ManagedIndexSpec] {
+  let out : Array[ManagedIndexSpec] = []
+  for ename in self.entity_order {
+    match self.entities.get(ename) {
+      Some(em) =>
+        for idx in em.indexes {
+          out.push(idx)
+        }
+      None => ()
+    }
+  }
+  for rname in self.relation_order {
+    match self.relations.get(rname) {
+      Some(rm) =>
+        for idx in rm.indexes {
+          out.push(idx)
         }
       None => ()
     }

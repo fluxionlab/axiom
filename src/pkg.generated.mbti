@@ -34,13 +34,19 @@ pub fn builtin_computation_registry(@core.Schema, tracer? : @computations.Execut
 
 pub fn canonical_json_stringify(@json.Json) -> String
 
+pub fn check_decimal_dialect_support(@driver.Dialect, Int32, Int32) -> Unit raise @storage.StorageError
+
 pub fn classify_runtime_error(@runtime.RuntimeError) -> @activity.ActivityStateError?
 
 pub let clock_tick_event_record_name : String
 
 pub async fn close_driver(&@driver.DatabaseDriver) -> Unit raise @driver.DriverError
 
+pub fn compile_check_constraint_ddl(@storage.SchemaDialect, String, String, @core.ScalarExpr, Map[String, @storage.ColumnMapping]) -> String raise @storage.StorageError
+
 pub fn compile_managed_constraint_ddl(@storage.SchemaDialect, @storage.ManagedConstraintSpec, Map[String, @storage.ColumnMapping]) -> String raise @storage.StorageError
+
+pub fn compile_managed_index_ddl(@storage.SchemaDialect, @storage.ManagedIndexSpec, Map[String, @storage.ColumnMapping]) -> String raise @storage.StorageError
 
 pub fn computation_spec_kind_key(@core.ComputationSpec) -> String
 
@@ -50,9 +56,13 @@ pub fn current_time_ms() -> Int64
 
 pub fn declare_migration_compatibility(@migration.MigrationManifest, @migration.MigrationManifest, @migration.MigrationCompatibility) -> @migration.MigrationManifest
 
+pub fn decode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise @storage.StorageError
+
 pub async fn discard_unfinished_migration_run(&@driver.DatabaseDriver, String) -> Bool raise @migration.MigrationError
 
 pub let dispatch_idempotency_table_name : String
+
+pub fn encode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise @storage.StorageError
 
 pub fn extract_activity_id(@runtime.InteractionContext) -> String?
 
@@ -88,7 +98,13 @@ pub async fn load_migration_manifest(&@driver.DatabaseDriver) -> @migration.Migr
 
 pub async fn load_unfinished_migration_run(&@driver.DatabaseDriver) -> @migration.MigrationRunState? raise @migration.MigrationError
 
+pub fn managed_check_constraint_name(String, String) -> String
+
 pub fn managed_identity_index_name(String, Array[String]) -> String
+
+pub fn managed_index_name(String, String) -> String
+
+pub fn managed_keyed_projection_index_name(String, Array[String]) -> String
 
 pub fn managed_non_null_check_name(String, String, String) -> String
 
@@ -99,6 +115,8 @@ pub let merged_type_column_name : String
 pub let migration_manifest_table_name : String
 
 pub let postgres_id_sequence_name : String
+
+pub fn readable_physical_identifier(String, String, max_bytes? : Int32) -> String
 
 pub let real_dictionary_table_name : String
 
@@ -542,6 +560,10 @@ pub using @migration {type ManagedConstraintManifest}
 pub using @storage {type ManagedConstraintObjectType}
 
 pub using @storage {type ManagedConstraintSpec}
+
+pub using @storage {type ManagedIndexSource}
+
+pub using @storage {type ManagedIndexSpec}
 
 pub using @runtime {type ManualClock}
 
