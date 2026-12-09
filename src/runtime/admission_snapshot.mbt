@@ -305,6 +305,10 @@ fn compile_admission_bool_exp(
         acc
       }
     }
+    @core.BoolExp::HierarchyMatch(..) =>
+      raise RuntimeError::Unsupported(
+        "AdmissionSnapshot MatchLock does not yet support HierarchyMatch",
+      )
   }
 }
 

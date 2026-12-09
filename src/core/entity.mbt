@@ -131,6 +131,9 @@ pub(all) struct Entity {
   retention : EntityRetention?
   constraints : Array[UniqueConstraint]
   non_null_constraints : Array[NonNullConstraint]
+  check_constraints : Array[CheckConstraint]
+  indexes : Array[IndexSpec]
+  computation_version : String?
   filtered : FilteredEntitySpec?
   merged : MergedEntitySpec?
 }
@@ -144,6 +147,9 @@ pub fn Entity::new(
   retention~ : EntityRetention? = None,
   constraints~ : Array[UniqueConstraint] = [],
   non_null_constraints~ : Array[NonNullConstraint] = [],
+  check_constraints~ : Array[CheckConstraint] = [],
+  indexes~ : Array[IndexSpec] = [],
+  computation_version~ : String? = None,
   filtered~ : FilteredEntitySpec? = None,
   merged~ : MergedEntitySpec? = None,
 ) -> Entity {
@@ -155,6 +161,9 @@ pub fn Entity::new(
     retention,
     constraints,
     non_null_constraints,
+    check_constraints,
+    indexes,
+    computation_version,
     filtered,
     merged,
   }

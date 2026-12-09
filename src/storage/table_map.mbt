@@ -218,6 +218,15 @@ fn sql_types_and_kind_for_property(
       ("TEXT", "JSONB", ColumnLogicalKind::Json)
     @core.PropertyKind::Scalar(@core.ScalarType::Bytes) =>
       ("BLOB", "BYTEA", ColumnLogicalKind::Bytes)
+    @core.PropertyKind::Scalar(@core.ScalarType::Decimal(precision~, scale~)) => {
+      let sqlite_ty = if precision <= 18 { "INTEGER" } else { "TEXT" }
+      let pg_ty = "NUMERIC(\{precision}, \{scale})"
+      (
+        sqlite_ty,
+        pg_ty,
+        ColumnLogicalKind::Custom("decimal(\{precision},\{scale})"),
+      )
+    }
     @core.PropertyKind::JsonObject => ("TEXT", "JSONB", ColumnLogicalKind::Json)
     @core.PropertyKind::Custom(desc) =>
       (
@@ -594,6 +603,12 @@ pub fn bool_exp_to_match_exp(exp : @core.BoolExp) -> MatchExp {
     @core.BoolExp::Or(l, r) =>
       MatchExp::Or(bool_exp_to_match_exp(l), bool_exp_to_match_exp(r))
     @core.BoolExp::Not(inner) => MatchExp::Not(bool_exp_to_match_exp(inner))
+    @core.BoolExp::HierarchyMatch(parent_key~, root_id~, ..) =>
+      MatchExp::CustomOp(
+        parent_key,
+        "__hierarchy_match__",
+        json_to_sql_value_for_view(root_id),
+      )
     @core.BoolExp::Atom(atom) =>
       match atom.op {
         @core.MatchOp::Eq(j) =>

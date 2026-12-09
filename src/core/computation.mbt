@@ -260,6 +260,51 @@ pub fn CountSpec::new(
 }
 
 ///|
+/// Traversal direction along a physical `Relation` in `JoinKeySpec`.
+#derive(Eq, Debug)
+pub(all) enum JoinDirection {
+  FromSource
+  FromTarget
+}
+
+///|
+/// Single attribute equi-join pair aligning a host property to a source property.
+#derive(Eq, Debug)
+pub(all) struct KeyEquiJoinPair {
+  host_property : String
+  source_property : String
+}
+
+///|
+pub fn KeyEquiJoinPair::new(
+  host_property~ : String,
+  source_property~ : String,
+) -> KeyEquiJoinPair {
+  { host_property, source_property, }
+}
+
+///|
+/// Logical join key decoupling keyed group-by aggregations and lookups from physical `Relation`s.
+#derive(Eq, Debug)
+pub(all) enum JoinKeySpec {
+  RelationPath(relation_name~ : String, direction~ : JoinDirection)
+  KeyEquiJoin(pairs~ : Array[KeyEquiJoinPair])
+}
+
+///|
+pub fn JoinKeySpec::relation_path(
+  relation_name : String,
+  direction~ : JoinDirection = JoinDirection::FromSource,
+) -> JoinKeySpec {
+  JoinKeySpec::RelationPath(relation_name~, direction~)
+}
+
+///|
+pub fn JoinKeySpec::equi_join(pairs : Array[KeyEquiJoinPair]) -> JoinKeySpec {
+  JoinKeySpec::KeyEquiJoin(pairs~)
+}
+
+///|
 /// Declarative `Summation` computation specification.
 #derive(Eq, Debug)
 pub(all) struct SummationSpec {
@@ -269,6 +314,25 @@ pub(all) struct SummationSpec {
   match_exp : BoolExp?
   attribute_query : Array[String]
   callback_name : String?
+}
+
+///|
+pub fn SummationSpec::new(
+  record_name~ : String,
+  value_field~ : String,
+  property_name~ : String? = None,
+  match_exp~ : BoolExp? = None,
+  attribute_query~ : Array[String] = [],
+  callback_name~ : String? = None,
+) -> SummationSpec {
+  {
+    record_name,
+    property_name,
+    value_field,
+    match_exp,
+    attribute_query,
+    callback_name,
+  }
 }
 
 ///|
@@ -285,6 +349,27 @@ pub(all) struct WeightedSummationSpec {
 }
 
 ///|
+pub fn WeightedSummationSpec::new(
+  record_name~ : String,
+  weight_field~ : String,
+  value_field~ : String,
+  property_name~ : String? = None,
+  match_exp~ : BoolExp? = None,
+  attribute_query~ : Array[String] = [],
+  callback_name~ : String? = None,
+) -> WeightedSummationSpec {
+  {
+    record_name,
+    property_name,
+    weight_field,
+    value_field,
+    match_exp,
+    attribute_query,
+    callback_name,
+  }
+}
+
+///|
 /// Declarative `Average` computation specification.
 #derive(Eq, Debug)
 pub(all) struct AverageSpec {
@@ -294,6 +379,25 @@ pub(all) struct AverageSpec {
   match_exp : BoolExp?
   attribute_query : Array[String]
   callback_name : String?
+}
+
+///|
+pub fn AverageSpec::new(
+  record_name~ : String,
+  value_field~ : String,
+  property_name~ : String? = None,
+  match_exp~ : BoolExp? = None,
+  attribute_query~ : Array[String] = [],
+  callback_name~ : String? = None,
+) -> AverageSpec {
+  {
+    record_name,
+    property_name,
+    value_field,
+    match_exp,
+    attribute_query,
+    callback_name,
+  }
 }
 
 ///|
@@ -309,6 +413,25 @@ pub(all) struct EverySpec {
 }
 
 ///|
+pub fn EverySpec::new(
+  record_name~ : String,
+  property_name~ : String? = None,
+  match_exp~ : BoolExp? = None,
+  attribute_query~ : Array[String] = [],
+  callback_name~ : String? = None,
+  not_empty~ : Bool = false,
+) -> EverySpec {
+  {
+    record_name,
+    property_name,
+    match_exp,
+    attribute_query,
+    callback_name,
+    not_empty,
+  }
+}
+
+///|
 /// Declarative `Any` computation specification.
 #derive(Eq, Debug)
 pub(all) struct AnySpec {
@@ -317,6 +440,17 @@ pub(all) struct AnySpec {
   match_exp : BoolExp?
   attribute_query : Array[String]
   callback_name : String?
+}
+
+///|
+pub fn AnySpec::new(
+  record_name~ : String,
+  property_name~ : String? = None,
+  match_exp~ : BoolExp? = None,
+  attribute_query~ : Array[String] = [],
+  callback_name~ : String? = None,
+) -> AnySpec {
+  { record_name, property_name, match_exp, attribute_query, callback_name, }
 }
 
 ///|
@@ -337,6 +471,15 @@ pub(all) struct TransformSpec {
 }
 
 ///|
+pub fn TransformSpec::new(
+  track~ : TransformTrack,
+  callback_name~ : String,
+  async_config~ : AsyncConfig? = None,
+) -> TransformSpec {
+  { track, callback_name, async_config, }
+}
+
+///|
 /// Declarative `RealTime` computation specification driven by an injectable clock.
 #derive(Eq, Debug)
 pub(all) struct RealTimeSpec {
@@ -347,12 +490,31 @@ pub(all) struct RealTimeSpec {
 }
 
 ///|
+pub fn RealTimeSpec::new(
+  callback_name~ : String,
+  data_deps~ : Array[DataDepSpec] = [],
+  attribute_query~ : Array[String] = [],
+  next_recompute_name~ : String? = None,
+) -> RealTimeSpec {
+  { data_deps, attribute_query, callback_name, next_recompute_name, }
+}
+
+///|
 /// Declarative `RealDictionary` computation specification.
 #derive(Eq, Debug)
 pub(all) struct DictionaryComputationSpec {
   dictionary_name : String
   data_deps : Array[DataDepSpec]
   callback_name : String
+}
+
+///|
+pub fn DictionaryComputationSpec::new(
+  dictionary_name~ : String,
+  callback_name~ : String,
+  data_deps~ : Array[DataDepSpec] = [],
+) -> DictionaryComputationSpec {
+  { dictionary_name, data_deps, callback_name, }
 }
 
 ///|
@@ -369,8 +531,387 @@ pub(all) struct CustomComputationSpec {
 }
 
 ///|
-/// Complete immutable algebraic data type covering all 12 synchronous operators
-/// (`Q-04`) and cross-transaction asynchronous computation configuration (`Q-06`).
+pub fn CustomComputationSpec::new(
+  name~ : String,
+  data_deps~ : Array[DataDepSpec] = [],
+  event_deps~ : Array[EventDepSpec] = [],
+  attribute_query~ : Array[String] = [],
+  use_last_value~ : Bool = false,
+  async_config~ : AsyncConfig? = None,
+  config~ : Json? = None,
+) -> CustomComputationSpec {
+  {
+    name,
+    data_deps,
+    event_deps,
+    attribute_query,
+    use_last_value,
+    async_config,
+    config,
+  }
+}
+
+///|
+/// Declarative semilattice minimum (`Min`) aggregation specification.
+#derive(Eq, Debug)
+pub(all) struct MinSpec {
+  record_name : String
+  property_name : String?
+  join_key : JoinKeySpec?
+  value_field : String
+  match_exp : BoolExp?
+  attribute_query : Array[String]
+  version : String?
+}
+
+///|
+pub fn MinSpec::new(
+  record_name~ : String,
+  value_field~ : String,
+  property_name~ : String? = None,
+  join_key~ : JoinKeySpec? = None,
+  match_exp~ : BoolExp? = None,
+  attribute_query~ : Array[String] = [],
+  version~ : String? = None,
+) -> MinSpec {
+  {
+    record_name,
+    property_name,
+    join_key,
+    value_field,
+    match_exp,
+    attribute_query,
+    version,
+  }
+}
+
+///|
+/// Declarative semilattice maximum (`Max`) aggregation specification.
+#derive(Eq, Debug)
+pub(all) struct MaxSpec {
+  record_name : String
+  property_name : String?
+  join_key : JoinKeySpec?
+  value_field : String
+  match_exp : BoolExp?
+  attribute_query : Array[String]
+  version : String?
+}
+
+///|
+pub fn MaxSpec::new(
+  record_name~ : String,
+  value_field~ : String,
+  property_name~ : String? = None,
+  join_key~ : JoinKeySpec? = None,
+  match_exp~ : BoolExp? = None,
+  attribute_query~ : Array[String] = [],
+  version~ : String? = None,
+) -> MaxSpec {
+  {
+    record_name,
+    property_name,
+    join_key,
+    value_field,
+    match_exp,
+    attribute_query,
+    version,
+  }
+}
+
+///|
+/// Declarative `LatestBy` aggregation selecting `value_field` from the row maximizing `order_field`.
+#derive(Eq, Debug)
+pub(all) struct LatestBySpec {
+  record_name : String
+  property_name : String?
+  join_key : JoinKeySpec?
+  order_field : String
+  value_field : String
+  tie_breaker_field : String?
+  match_exp : BoolExp?
+  attribute_query : Array[String]
+  version : String?
+}
+
+///|
+pub fn LatestBySpec::new(
+  record_name~ : String,
+  order_field~ : String,
+  value_field~ : String,
+  property_name~ : String? = None,
+  join_key~ : JoinKeySpec? = None,
+  tie_breaker_field~ : String? = None,
+  match_exp~ : BoolExp? = None,
+  attribute_query~ : Array[String] = [],
+  version~ : String? = None,
+) -> LatestBySpec {
+  {
+    record_name,
+    property_name,
+    join_key,
+    order_field,
+    value_field,
+    tie_breaker_field,
+    match_exp,
+    attribute_query,
+    version,
+  }
+}
+
+///|
+/// Single target-to-host column mapping inside a `LookupSpec`.
+#derive(Eq, Debug)
+pub(all) struct LookupProjectionField {
+  host_property : String
+  target_property : String
+  default_value : Json?
+}
+
+///|
+pub fn LookupProjectionField::new(
+  host_property~ : String,
+  target_property~ : String,
+  default_value~ : Json? = None,
+) -> LookupProjectionField {
+  { host_property, target_property, default_value, }
+}
+
+///|
+/// Cross-entity pointer/foreign-key dereference projecting 1..K fields onto a host record.
+#derive(Eq, Debug)
+pub(all) struct LookupSpec {
+  pointer_property : String
+  target_entity : String
+  target_key : String
+  projections : Array[LookupProjectionField]
+  join_key : JoinKeySpec?
+  version : String?
+}
+
+///|
+pub fn LookupSpec::new(
+  pointer_property~ : String,
+  target_entity~ : String,
+  projections~ : Array[LookupProjectionField],
+  target_key~ : String = "id",
+  join_key~ : JoinKeySpec? = None,
+  version~ : String? = None,
+) -> LookupSpec {
+  {
+    pointer_property,
+    target_entity,
+    target_key,
+    projections,
+    join_key,
+    version,
+  }
+}
+
+///|
+/// Returns the list of host property names owned by this `LookupSpec`.
+pub fn LookupSpec::owned_properties(self : LookupSpec) -> Array[String] {
+  self.projections.map(fn(p) { p.host_property })
+}
+
+///|
+/// Single driving source entry inside a multi-source `KeyedProjectionSpec`.
+#derive(Eq, Debug)
+pub(all) struct KeyedProjectionSourceSpec {
+  alias_name : String
+  record_name : String
+  attribute_query : Array[String]
+  match_exp : BoolExp?
+}
+
+///|
+pub fn KeyedProjectionSourceSpec::new(
+  alias_name~ : String,
+  record_name~ : String,
+  attribute_query~ : Array[String] = [],
+  match_exp~ : BoolExp? = None,
+) -> KeyedProjectionSourceSpec {
+  { alias_name, record_name, attribute_query, match_exp, }
+}
+
+///|
+/// Natural-key identity data projection view supporting single-source and multi-source fan-in.
+#derive(Eq, Debug)
+pub(all) struct KeyedProjectionSpec {
+  sources : Array[KeyedProjectionSourceSpec]
+  key_properties : Array[String]
+  callback_name : String
+  data_deps : Array[DataDepSpec]
+  async_config : AsyncConfig?
+  version : String?
+}
+
+///|
+pub fn KeyedProjectionSpec::new(
+  sources~ : Array[KeyedProjectionSourceSpec],
+  key_properties~ : Array[String],
+  callback_name~ : String,
+  data_deps~ : Array[DataDepSpec] = [],
+  async_config~ : AsyncConfig? = None,
+  version~ : String? = None,
+) -> KeyedProjectionSpec {
+  { sources, key_properties, callback_name, data_deps, async_config, version, }
+}
+
+///|
+/// Convenience constructor for a single-source `KeyedProjectionSpec`.
+pub fn KeyedProjectionSpec::single_source(
+  record_name~ : String,
+  key_properties~ : Array[String],
+  callback_name~ : String,
+  attribute_query~ : Array[String] = [],
+  match_exp~ : BoolExp? = None,
+  data_deps~ : Array[DataDepSpec] = [],
+  async_config~ : AsyncConfig? = None,
+  version~ : String? = None,
+) -> KeyedProjectionSpec {
+  KeyedProjectionSpec::new(
+    sources=[
+      KeyedProjectionSourceSpec::new(
+        alias_name="source",
+        record_name~,
+        attribute_query~,
+        match_exp~,
+      ),
+    ],
+    key_properties~,
+    callback_name~,
+    data_deps~,
+    async_config~,
+    version~,
+  )
+}
+
+///|
+/// Optimistic CAS conflict handling policy for `RecordStateMachineSpec`.
+#derive(Eq, Debug)
+pub(all) enum CasConflictPolicy {
+  FailWithConflict
+  IgnoreStale
+}
+
+///|
+/// Multi-column atomic state transition edge for `RecordStateMachineSpec`.
+#derive(Eq, Debug)
+pub(all) struct RecordStateTransferSpec {
+  current : String
+  next : String
+  trigger_record : String
+  trigger_mutation : MutationEventKind
+  trigger_match : BoolExp?
+  trigger_keys : Array[String]
+  target_id_path : String
+  compute_target_name : String?
+  compute_patch_name : String?
+  patch_fields : Array[FieldPatchSpec]
+}
+
+///|
+pub fn RecordStateTransferSpec::new(
+  current~ : String,
+  next~ : String,
+  trigger_record~ : String,
+  target_id_path~ : String,
+  trigger_mutation~ : MutationEventKind = MutationEventKind::Create,
+  trigger_match~ : BoolExp? = None,
+  trigger_keys~ : Array[String] = [],
+  compute_target_name~ : String? = None,
+  compute_patch_name~ : String? = None,
+  patch_fields~ : Array[FieldPatchSpec] = [],
+) -> RecordStateTransferSpec {
+  {
+    current,
+    next,
+    trigger_record,
+    trigger_mutation,
+    trigger_match,
+    trigger_keys,
+    target_id_path,
+    compute_target_name,
+    compute_patch_name,
+    patch_fields,
+  }
+}
+
+///|
+/// Record-level multi-column atomic state machine with built-in SQL state/version/fence CAS.
+#derive(Eq, Debug)
+pub(all) struct RecordStateMachineSpec {
+  state_property : String
+  owned_properties : Array[String]
+  states : Array[StateNodeSpec]
+  initial_state : String
+  transfers : Array[RecordStateTransferSpec]
+  version_property : String?
+  expected_version_path : String?
+  fence_property : String?
+  expected_fence_path : String?
+  cas_conflict_policy : CasConflictPolicy
+  version : String?
+}
+
+///|
+pub fn RecordStateMachineSpec::new(
+  state_property~ : String,
+  states~ : Array[StateNodeSpec],
+  initial_state~ : String,
+  transfers~ : Array[RecordStateTransferSpec],
+  owned_properties~ : Array[String] = [],
+  version_property~ : String? = None,
+  expected_version_path~ : String? = None,
+  fence_property~ : String? = None,
+  expected_fence_path~ : String? = None,
+  cas_conflict_policy~ : CasConflictPolicy = CasConflictPolicy::FailWithConflict,
+  version~ : String? = None,
+) -> RecordStateMachineSpec {
+  {
+    state_property,
+    owned_properties,
+    states,
+    initial_state,
+    transfers,
+    version_property,
+    expected_version_path,
+    fence_property,
+    expected_fence_path,
+    cas_conflict_policy,
+    version,
+  }
+}
+
+///|
+/// Returns all host properties governed by this `RecordStateMachineSpec`
+/// (`state_property`, `owned_properties`, and optional `version_property`, deduplicated).
+pub fn RecordStateMachineSpec::all_owned_properties(
+  self : RecordStateMachineSpec,
+) -> Array[String] {
+  let out : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  let add = fn(name : String) -> Unit {
+    if !seen.contains(name) {
+      seen[name] = true
+      out.push(name)
+    }
+  }
+  add(self.state_property)
+  for p in self.owned_properties {
+    add(p)
+  }
+  match self.version_property {
+    Some(vp) => add(vp)
+    None => ()
+  }
+  out
+}
+
+///|
+/// Complete immutable algebraic data type covering all Axiom v1 & v2 synchronous operators
+/// and cross-transaction asynchronous computation configuration.
 #derive(Eq, Debug)
 pub(all) enum ComputationSpec {
   Count(CountSpec)
@@ -385,13 +926,19 @@ pub(all) enum ComputationSpec {
   ScopedSequence(ScopedSequenceSpec)
   RealDictionary(DictionaryComputationSpec)
   Custom(CustomComputationSpec)
+  Min(MinSpec)
+  Max(MaxSpec)
+  LatestBy(LatestBySpec)
+  Lookup(LookupSpec)
+  KeyedProjection(KeyedProjectionSpec)
+  RecordStateMachine(RecordStateMachineSpec)
 }
 
 ///|
 /// Returns true if the computation operates on the event-driven track.
 pub fn ComputationSpec::is_event_based(self : ComputationSpec) -> Bool {
   match self {
-    StateMachine(_) | ScopedSequence(_) => true
+    StateMachine(_) | RecordStateMachine(_) | ScopedSequence(_) => true
     Transform(t) =>
       match t.track {
         EventTrack(_) => true
@@ -408,6 +955,7 @@ pub fn ComputationSpec::async_config(self : ComputationSpec) -> AsyncConfig? {
   match self {
     Transform(t) => t.async_config
     Custom(c) => c.async_config
+    KeyedProjection(k) => k.async_config
     _ => None
   }
 }

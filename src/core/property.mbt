@@ -10,6 +10,7 @@ pub(all) enum ScalarType {
   Id
   Json
   Bytes
+  Decimal(precision~ : Int32, scale~ : Int32)
 }
 
 ///|
@@ -23,6 +24,7 @@ pub fn ScalarType::as_str(self : ScalarType) -> String {
     Id => "id"
     Json => "json"
     Bytes => "bytes"
+    Decimal(precision~, scale~) => "decimal(\{precision},\{scale})"
   }
 }
 
@@ -40,7 +42,8 @@ pub fn is_reserved_property_type_name(name : String) -> Bool {
     | "id"
     | "json"
     | "object"
-    | "bytes" => true
+    | "bytes"
+    | "decimal" => true
     _ => false
   }
 }
@@ -95,6 +98,10 @@ pub(all) struct Property {
   default_value : DefaultValueSpec?
   computed_expr : String?
   computation : ComputationSpec?
+  sensitivity : FieldSensitivity
+  storage_mode : StorageMode
+  join_key : JoinKeySpec?
+  computation_version : String?
 }
 
 ///|
@@ -106,6 +113,10 @@ pub fn Property::new(
   default_value~ : DefaultValueSpec? = None,
   computed_expr~ : String? = None,
   computation~ : ComputationSpec? = None,
+  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+  storage_mode~ : StorageMode = StorageMode::Inline,
+  join_key~ : JoinKeySpec? = None,
+  computation_version~ : String? = None,
 ) -> Property {
   {
     name,
@@ -115,6 +126,10 @@ pub fn Property::new(
     default_value,
     computed_expr,
     computation,
+    sensitivity,
+    storage_mode,
+    join_key,
+    computation_version,
   }
 }
 
@@ -124,6 +139,8 @@ pub fn Property::string(
   nullable~ : Bool = true,
   default_value~ : DefaultValueSpec? = None,
   computation~ : ComputationSpec? = None,
+  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+  storage_mode~ : StorageMode = StorageMode::Inline,
 ) -> Property {
   Property::new(
     name,
@@ -131,6 +148,8 @@ pub fn Property::string(
     nullable~,
     default_value~,
     computation~,
+    sensitivity~,
+    storage_mode~,
   )
 }
 
@@ -140,6 +159,8 @@ pub fn Property::int(
   nullable~ : Bool = true,
   default_value~ : DefaultValueSpec? = None,
   computation~ : ComputationSpec? = None,
+  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+  storage_mode~ : StorageMode = StorageMode::Inline,
 ) -> Property {
   Property::new(
     name,
@@ -147,6 +168,8 @@ pub fn Property::int(
     nullable~,
     default_value~,
     computation~,
+    sensitivity~,
+    storage_mode~,
   )
 }
 
@@ -156,6 +179,8 @@ pub fn Property::float(
   nullable~ : Bool = true,
   default_value~ : DefaultValueSpec? = None,
   computation~ : ComputationSpec? = None,
+  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+  storage_mode~ : StorageMode = StorageMode::Inline,
 ) -> Property {
   Property::new(
     name,
@@ -163,6 +188,30 @@ pub fn Property::float(
     nullable~,
     default_value~,
     computation~,
+    sensitivity~,
+    storage_mode~,
+  )
+}
+
+///|
+pub fn Property::decimal(
+  name : String,
+  precision~ : Int32 = 18,
+  scale~ : Int32 = 2,
+  nullable~ : Bool = true,
+  default_value~ : DefaultValueSpec? = None,
+  computation~ : ComputationSpec? = None,
+  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+  storage_mode~ : StorageMode = StorageMode::Inline,
+) -> Property {
+  Property::new(
+    name,
+    PropertyKind::Scalar(ScalarType::Decimal(precision~, scale~)),
+    nullable~,
+    default_value~,
+    computation~,
+    sensitivity~,
+    storage_mode~,
   )
 }
 
@@ -172,6 +221,8 @@ pub fn Property::boolean(
   nullable~ : Bool = true,
   default_value~ : DefaultValueSpec? = None,
   computation~ : ComputationSpec? = None,
+  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+  storage_mode~ : StorageMode = StorageMode::Inline,
 ) -> Property {
   Property::new(
     name,
@@ -179,6 +230,8 @@ pub fn Property::boolean(
     nullable~,
     default_value~,
     computation~,
+    sensitivity~,
+    storage_mode~,
   )
 }
 
@@ -188,6 +241,8 @@ pub fn Property::timestamp(
   nullable~ : Bool = true,
   default_value~ : DefaultValueSpec? = None,
   computation~ : ComputationSpec? = None,
+  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+  storage_mode~ : StorageMode = StorageMode::Inline,
 ) -> Property {
   Property::new(
     name,
@@ -195,6 +250,8 @@ pub fn Property::timestamp(
     nullable~,
     default_value~,
     computation~,
+    sensitivity~,
+    storage_mode~,
   )
 }
 
@@ -204,6 +261,8 @@ pub fn Property::json(
   nullable~ : Bool = true,
   default_value~ : DefaultValueSpec? = None,
   computation~ : ComputationSpec? = None,
+  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+  storage_mode~ : StorageMode = StorageMode::Inline,
 ) -> Property {
   Property::new(
     name,
@@ -211,6 +270,8 @@ pub fn Property::json(
     nullable~,
     default_value~,
     computation~,
+    sensitivity~,
+    storage_mode~,
   )
 }
 
@@ -219,12 +280,14 @@ pub fn Property::id(
   name : String,
   nullable~ : Bool = true,
   default_value~ : DefaultValueSpec? = None,
+  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
 ) -> Property {
   Property::new(
     name,
     PropertyKind::Scalar(ScalarType::Id),
     nullable~,
     default_value~,
+    sensitivity~,
   )
 }
 
@@ -236,6 +299,8 @@ pub fn Property::custom(
   nullable~ : Bool = true,
   default_value~ : DefaultValueSpec? = None,
   computation~ : ComputationSpec? = None,
+  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+  storage_mode~ : StorageMode = StorageMode::Inline,
 ) -> Property {
   Property::new(
     name,
@@ -244,6 +309,8 @@ pub fn Property::custom(
     nullable~,
     default_value~,
     computation~,
+    sensitivity~,
+    storage_mode~,
   )
 }
 

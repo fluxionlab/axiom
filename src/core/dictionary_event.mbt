@@ -8,6 +8,7 @@ pub(all) struct RealDictionary {
   collection : Bool
   default_value : DefaultValueSpec?
   computation : ComputationSpec?
+  computation_version : String?
 }
 
 ///|
@@ -17,8 +18,16 @@ pub fn RealDictionary::new(
   collection~ : Bool = false,
   default_value~ : DefaultValueSpec? = None,
   computation~ : ComputationSpec? = None,
+  computation_version~ : String? = None,
 ) -> RealDictionary {
-  { name, scalar_type, collection, default_value, computation, }
+  {
+    name,
+    scalar_type,
+    collection,
+    default_value,
+    computation,
+    computation_version,
+  }
 }
 
 ///|
@@ -54,6 +63,7 @@ pub(all) struct EventSource {
   entity_name : String
   idempotency : IdempotencySpec?
   idempotency_interaction_key : String?
+  persistence : EventPersistence
 }
 
 ///|
@@ -62,8 +72,9 @@ pub fn EventSource::new(
   entity_name : String,
   idempotency~ : IdempotencySpec? = None,
   idempotency_interaction_key~ : String? = None,
+  persistence~ : EventPersistence = EventPersistence::Auto,
 ) -> EventSource {
-  { name, entity_name, idempotency, idempotency_interaction_key, }
+  { name, entity_name, idempotency, idempotency_interaction_key, persistence, }
 }
 
 ///|

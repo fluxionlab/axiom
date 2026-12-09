@@ -2,11 +2,14 @@
 package "fluxionlab/axiom/core"
 
 import {
+  "moonbitlang/core/bigint",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
 // Values
+pub fn canonical_json_stringify(@json.Json) -> String
+
 pub let hard_deletion_property_name : String
 
 pub let interaction_event_entity_name : String
@@ -19,7 +22,19 @@ pub fn is_valid_identifier(String) -> Bool
 
 pub fn is_valid_namespaced_identifier(String) -> Bool
 
+pub fn sha256_canonical_json(@json.Json) -> String
+
+pub fn sha256_hex(String) -> String
+
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror DecimalError {
+  InvalidFormat(input~ : String, detail~ : String)
+  InvalidScale(scale~ : Int32, detail~ : String)
+  DivisionByZero
+  PrecisionOverflow(detail~ : String)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror SchemaError {
   InvalidIdentifier(kind~ : String, name~ : String, detail~ : String)
@@ -34,6 +49,15 @@ pub(all) suberror SchemaError {
   InvalidPropertyType(property~ : String, type_name~ : String, detail~ : String)
   InvalidInteraction(interaction~ : String, detail~ : String)
   InvalidEventSource(event_source~ : String, detail~ : String)
+  DuplicateDerivedOwner(target~ : String, first_owner~ : String, second_owner~ : String)
+  CyclicDependency(cycle_path~ : Array[String], detail~ : String)
+  UnprotectedInteraction(interaction~ : String, detail~ : String)
+  ConflictingPersistenceAnnotation(interaction~ : String, detail~ : String)
+  ConflictingReadConsistencyAnnotation(interaction~ : String, detail~ : String)
+  InvalidExternalProcess(process~ : String, detail~ : String)
+  InvalidIndex(owner~ : String, index~ : String, detail~ : String)
+  InvalidOutbox(outbox~ : String, detail~ : String)
+  InvalidScheduledTrigger(trigger~ : String, detail~ : String)
 }
 
 // Types and methods
@@ -74,6 +98,7 @@ pub(all) struct AnySpec {
   attribute_query : Array[String]
   callback_name : String?
 }
+pub fn AnySpec::new(record_name~ : String, property_name? : String?, match_exp? : BoolExp?, attribute_query? : Array[String], callback_name? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct AsyncConfig {
@@ -102,6 +127,17 @@ pub(all) struct AverageSpec {
   attribute_query : Array[String]
   callback_name : String?
 }
+pub fn AverageSpec::new(record_name~ : String, value_field~ : String, property_name? : String?, match_exp? : BoolExp?, attribute_query? : Array[String], callback_name? : String?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BindingTarget {
+  Global(String)
+  Entity(String)
+  Relation(String)
+  Property(record~ : String, property~ : String)
+  Properties(record~ : String, properties~ : Array[String])
+}
+pub fn BindingTarget::canonical_key(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum BoolExp {
@@ -111,11 +147,13 @@ pub(all) enum BoolExp {
   And(BoolExp, BoolExp)
   Or(BoolExp, BoolExp)
   Not(BoolExp)
+  HierarchyMatch(parent_key~ : String, root_id~ : @json.Json, direction~ : HierarchyDirection, include_self~ : Bool, max_depth~ : Int32)
 }
 pub fn BoolExp::all(Array[Self]) -> Self
 pub fn BoolExp::and_(Self, Self) -> Self
 pub fn BoolExp::any(Array[Self]) -> Self
 pub fn BoolExp::atom(String, MatchOp) -> Self
+pub fn BoolExp::hierarchy_match(parent_key~ : String, root_id~ : @json.Json, direction? : HierarchyDirection, include_self? : Bool, max_depth? : Int32) -> Self
 pub fn BoolExp::not_(Self) -> Self
 pub fn BoolExp::or_(Self, Self) -> Self
 pub fn BoolExp::referenced_keys(Self) -> Array[String]
@@ -131,10 +169,68 @@ pub fn Cardinality::as_str(Self) -> String
 pub fn Cardinality::source_is_one(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
+pub(all) enum CasConflictPolicy {
+  FailWithConflict
+  IgnoreStale
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CheckConstraint {
+  name : String
+  expr : ScalarExpr
+  violation_code : String?
+}
+pub fn CheckConstraint::new(String, ScalarExpr, violation_code? : String?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompileOptions {
+  enforce_fail_closed_policies : Bool
+}
+pub fn CompileOptions::default() -> Self
+pub fn CompileOptions::legacy_compat() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompiledSchemaPlan {
+  interaction_plans : Array[InteractionExecutionPlan]
+  event_source_plans : Array[EventSourceExecutionPlan]
+  computation_routes : Array[ComputationRoutingPlan]
+  record_plans : Array[RecordAnalysisPlan]
+  inferred_indexes : Array[InferredIndexSpec]
+  topological_order : Array[String]
+}
+pub fn CompiledSchemaPlan::empty() -> Self
+pub fn CompiledSchemaPlan::explain(Self) -> String
+pub fn CompiledSchemaPlan::find_event_source_plan(Self, String) -> EventSourceExecutionPlan?
+pub fn CompiledSchemaPlan::find_interaction_plan(Self, String) -> InteractionExecutionPlan?
+pub fn CompiledSchemaPlan::find_record_plan(Self, String) -> RecordAnalysisPlan?
+pub fn CompiledSchemaPlan::inferred_indexes_for(Self, String) -> Array[InferredIndexSpec]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ComputationBinding {
+  id : String
+  target : BindingTarget
+  spec : ComputationSpec
+  join_key : JoinKeySpec?
+  version : String?
+  requires_serializable : Bool
+  module_name : String?
+}
+pub fn ComputationBinding::new(target~ : BindingTarget, spec~ : ComputationSpec, id? : String?, join_key? : JoinKeySpec?, version? : String?, requires_serializable? : Bool, module_name? : String?) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ComputationPhase {
   BeforeAll
   Normal
   AfterAll
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ComputationRoutingPlan {
+  binding_id : String
+  target : BindingTarget
+  interaction_names : Array[String]
+  wildcard_interaction : Bool
+  record_watches : Array[RecordMutationWatch]
 }
 
 #derive(Eq, @debug.Debug)
@@ -151,6 +247,12 @@ pub(all) enum ComputationSpec {
   ScopedSequence(ScopedSequenceSpec)
   RealDictionary(DictionaryComputationSpec)
   Custom(CustomComputationSpec)
+  Min(MinSpec)
+  Max(MaxSpec)
+  LatestBy(LatestBySpec)
+  Lookup(LookupSpec)
+  KeyedProjection(KeyedProjectionSpec)
+  RecordStateMachine(RecordStateMachineSpec)
 }
 pub fn ComputationSpec::async_config(Self) -> AsyncConfig?
 pub fn ComputationSpec::is_event_based(Self) -> Bool
@@ -196,6 +298,7 @@ pub(all) struct CustomComputationSpec {
   async_config : AsyncConfig?
   config : @json.Json?
 }
+pub fn CustomComputationSpec::new(name~ : String, data_deps? : Array[DataDepSpec], event_deps? : Array[EventDepSpec], attribute_query? : Array[String], use_last_value? : Bool, async_config? : AsyncConfig?, config? : @json.Json?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CustomPropertyTypeDesc {
@@ -236,6 +339,31 @@ pub(all) struct DataPolicy {
 pub fn DataPolicy::new(match_exp? : BoolExp?, attribute_query? : Array[String], modifier? : @json.Json?) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DecimalValue {
+  unscaled : @bigint.BigInt
+  scale : Int32
+}
+pub fn DecimalValue::abs(Self) -> Self
+pub fn DecimalValue::add(Self, Self) -> Self
+pub fn DecimalValue::compare(Self, Self) -> Int32
+pub fn DecimalValue::div_trunc(Self, Self, Int32) -> Self raise DecimalError
+pub fn DecimalValue::fits_precision(Self, Int32, Int32) -> Bool
+pub fn DecimalValue::from_int64(Int64, scale? : Int32) -> Self raise DecimalError
+pub fn DecimalValue::from_string(String) -> Self raise DecimalError
+pub fn DecimalValue::from_unscaled_int64(Int64, Int32) -> Self raise DecimalError
+pub fn DecimalValue::is_zero(Self) -> Bool
+pub fn DecimalValue::mul(Self, Self) -> Self
+pub fn DecimalValue::neg(Self) -> Self
+pub fn DecimalValue::new(@bigint.BigInt, Int32) -> Self raise DecimalError
+pub fn DecimalValue::normalize(Self) -> Self
+pub fn DecimalValue::numeric_eq(Self, Self) -> Bool
+pub fn DecimalValue::rescale(Self, Int32) -> Self raise DecimalError
+pub fn DecimalValue::signum(Self) -> Int32
+pub fn DecimalValue::sub(Self, Self) -> Self
+pub fn DecimalValue::to_string(Self) -> String
+pub fn DecimalValue::zero(scale? : Int32) -> Self raise DecimalError
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DefaultValueSpec {
   Literal(@json.Json)
   NowMs
@@ -248,6 +376,7 @@ pub(all) struct DictionaryComputationSpec {
   data_deps : Array[DataDepSpec]
   callback_name : String
 }
+pub fn DictionaryComputationSpec::new(dictionary_name~ : String, callback_name~ : String, data_deps? : Array[DataDepSpec]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Entity {
@@ -258,6 +387,9 @@ pub(all) struct Entity {
   retention : EntityRetention?
   constraints : Array[UniqueConstraint]
   non_null_constraints : Array[NonNullConstraint]
+  check_constraints : Array[CheckConstraint]
+  indexes : Array[IndexSpec]
+  computation_version : String?
   filtered : FilteredEntitySpec?
   merged : MergedEntitySpec?
 }
@@ -266,7 +398,7 @@ pub fn Entity::filtered(String, base_entity~ : String, match_exp~ : BoolExp, pro
 pub fn Entity::find_property(Self, String) -> Property?
 pub fn Entity::is_derived(Self) -> Bool
 pub fn Entity::merged(String, input_entities~ : Array[String], common_properties? : Array[Property]) -> Self
-pub fn Entity::new(String, properties? : Array[Property], computation? : ComputationSpec?, identity? : EntityIdentity?, retention? : EntityRetention?, constraints? : Array[UniqueConstraint], non_null_constraints? : Array[NonNullConstraint], filtered? : FilteredEntitySpec?, merged? : MergedEntitySpec?) -> Self
+pub fn Entity::new(String, properties? : Array[Property], computation? : ComputationSpec?, identity? : EntityIdentity?, retention? : EntityRetention?, constraints? : Array[UniqueConstraint], non_null_constraints? : Array[NonNullConstraint], check_constraints? : Array[CheckConstraint], indexes? : Array[IndexSpec], computation_version? : String?, filtered? : FilteredEntitySpec?, merged? : MergedEntitySpec?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct EntityIdentity {
@@ -293,13 +425,34 @@ pub(all) struct EventDepSpec {
 pub fn EventDepSpec::new(String, String, mutation_type? : MutationEventKind, keys? : Array[String], phase? : ComputationPhase) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum EventPersistence {
+  Auto
+  TransactionalAudit(capture_result_ids~ : Bool, retention_ttl_ms~ : Int64?)
+  TelemetryStream
+  Ephemeral
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct EventSource {
   name : String
   entity_name : String
   idempotency : IdempotencySpec?
   idempotency_interaction_key : String?
+  persistence : EventPersistence
 }
-pub fn EventSource::new(String, String, idempotency? : IdempotencySpec?, idempotency_interaction_key? : String?) -> Self
+pub fn EventSource::new(String, String, idempotency? : IdempotencySpec?, idempotency_interaction_key? : String?, persistence? : EventPersistence) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EventSourceExecutionPlan {
+  event_source_name : String
+  entity_name : String
+  persistence : EventPersistence
+  persist_event : Bool
+  emit_telemetry : Bool
+  skip_scheduler_wakeup : Bool
+  isolation : ExecutionIsolation
+  reachable_computation_ids : Array[String]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct EverySpec {
@@ -309,6 +462,75 @@ pub(all) struct EverySpec {
   attribute_query : Array[String]
   callback_name : String?
   not_empty : Bool
+}
+pub fn EverySpec::new(record_name~ : String, property_name? : String?, match_exp? : BoolExp?, attribute_query? : Array[String], callback_name? : String?, not_empty? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExecutionIsolation {
+  ReadOnly
+  ReadCommitted
+  Serializable
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExecutionMode {
+  ReadOnlyQuery
+  TransactionalRead
+  TransactionalWrite
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExternalBlobColumn {
+  column : String
+  max_inline_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExternalProcessSpec {
+  name : String
+  host_entity : String
+  state_property : String?
+  trigger_state : String?
+  trigger_match : BoolExp?
+  trigger_interaction_names : Array[String]
+  attempt_fence_property : String
+  outbox_topic : String
+  input_projection : Array[String]
+  timeout_ms : Int64?
+  on_started : Array[FieldPatchSpec]
+  on_completed : Array[FieldPatchSpec]
+  on_failed : Array[FieldPatchSpec]
+  on_cancelled : Array[FieldPatchSpec]
+  on_expired : Array[FieldPatchSpec]
+}
+pub fn ExternalProcessSpec::new(name~ : String, host_entity~ : String, attempt_fence_property~ : String, outbox_topic~ : String, state_property? : String?, trigger_state? : String?, trigger_match? : BoolExp?, trigger_interaction_names? : Array[String], input_projection? : Array[String], timeout_ms? : Int64?, on_started? : Array[FieldPatchSpec], on_completed? : Array[FieldPatchSpec], on_failed? : Array[FieldPatchSpec], on_cancelled? : Array[FieldPatchSpec], on_expired? : Array[FieldPatchSpec]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FieldPatchExpr {
+  Literal(@json.Json)
+  DecimalLiteral(DecimalValue)
+  Null
+  NowMs
+  OutcomePath(String)
+  HostField(String)
+  EventPath(String)
+  IncrementInt(field~ : String, delta~ : Int64)
+  AddDecimal(field~ : String, delta_expr~ : FieldPatchExpr)
+  Scalar(ScalarExpr)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FieldPatchSpec {
+  property : String
+  expr : FieldPatchExpr
+}
+pub fn FieldPatchSpec::new(property~ : String, expr~ : FieldPatchExpr) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FieldSensitivity {
+  Public
+  Secret
+  Pii(subject_kind~ : String, subject_key_path~ : String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -326,6 +548,12 @@ pub(all) struct FilteredRelationSpec {
 pub fn FilteredRelationSpec::new(base_relation~ : String, match_exp~ : BoolExp) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum HierarchyDirection {
+  Descendants
+  Ancestors
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum IdempotencyScope {
   EventSourceScope
   InteractionScope
@@ -340,6 +568,31 @@ pub(all) struct IdempotencySpec {
 pub fn IdempotencySpec::new(String, scope? : IdempotencyScope) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum IndexMethod {
+  BTree
+  Gin
+  Hnsw(metric~ : VectorMetric, m~ : Int32, ef_construction~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IndexSpec {
+  name : String
+  columns : Array[String]
+  unique : Bool
+  where_clause : BoolExp?
+  index_method : IndexMethod
+}
+pub fn IndexSpec::new(String, Array[String], unique? : Bool, where_clause? : BoolExp?, index_method? : IndexMethod) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InferredIndexSpec {
+  owner_record : String
+  is_relation : Bool
+  index : IndexSpec
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Interaction {
   name : String
   action : Action
@@ -349,8 +602,117 @@ pub(all) struct Interaction {
   admission_snapshot : AdmissionSnapshot?
   idempotency : IdempotencySpec?
   event_entity_name : String
+  visibility : InteractionVisibility
+  persistence : EventPersistence
+  read_consistency : ReadConsistency
 }
-pub fn Interaction::new(name~ : String, action~ : Action, payload? : Payload?, conditions? : Conditions?, data? : Data?, admission_snapshot? : AdmissionSnapshot?, idempotency? : IdempotencySpec?, event_entity_name? : String) -> Self
+pub fn Interaction::new(name~ : String, action~ : Action, payload? : Payload?, conditions? : Conditions?, data? : Data?, admission_snapshot? : AdmissionSnapshot?, idempotency? : IdempotencySpec?, event_entity_name? : String, visibility? : InteractionVisibility, persistence? : EventPersistence, read_consistency? : ReadConsistency) -> Self
+pub fn Interaction::public(name~ : String, action~ : Action, payload? : Payload?, conditions? : Conditions?, data? : Data?, admission_snapshot? : AdmissionSnapshot?, idempotency? : IdempotencySpec?, event_entity_name? : String, persistence? : EventPersistence, read_consistency? : ReadConsistency) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InteractionExecutionPlan {
+  interaction_name : String
+  action_kind : ActionKind
+  visibility : InteractionVisibility
+  persistence : EventPersistence
+  read_consistency : ReadConsistency
+  execution_mode : ExecutionMode
+  persist_interaction_event : Bool
+  emit_telemetry : Bool
+  capture_result_ids : Bool
+  audit_retention_ttl_ms : Int64?
+  run_retention_hook : Bool
+  skip_scheduler_wakeup : Bool
+  isolation : ExecutionIsolation
+  route_to_read_replica : Bool
+  direct_subscriber_ids : Array[String]
+  reachable_computation_ids : Array[String]
+  redacted_payload_items : Array[String]
+  external_blob_payload_items : Array[String]
+  retain_payload_after_commit : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InteractionVisibility {
+  Public
+  Protected
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum JoinDirection {
+  FromSource
+  FromTarget
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum JoinKeySpec {
+  RelationPath(relation_name~ : String, direction~ : JoinDirection)
+  KeyEquiJoin(pairs~ : Array[KeyEquiJoinPair])
+}
+pub fn JoinKeySpec::equi_join(Array[KeyEquiJoinPair]) -> Self
+pub fn JoinKeySpec::relation_path(String, direction? : JoinDirection) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyEquiJoinPair {
+  host_property : String
+  source_property : String
+}
+pub fn KeyEquiJoinPair::new(host_property~ : String, source_property~ : String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyedProjectionSourceSpec {
+  alias_name : String
+  record_name : String
+  attribute_query : Array[String]
+  match_exp : BoolExp?
+}
+pub fn KeyedProjectionSourceSpec::new(alias_name~ : String, record_name~ : String, attribute_query? : Array[String], match_exp? : BoolExp?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyedProjectionSpec {
+  sources : Array[KeyedProjectionSourceSpec]
+  key_properties : Array[String]
+  callback_name : String
+  data_deps : Array[DataDepSpec]
+  async_config : AsyncConfig?
+  version : String?
+}
+pub fn KeyedProjectionSpec::new(sources~ : Array[KeyedProjectionSourceSpec], key_properties~ : Array[String], callback_name~ : String, data_deps? : Array[DataDepSpec], async_config? : AsyncConfig?, version? : String?) -> Self
+pub fn KeyedProjectionSpec::single_source(record_name~ : String, key_properties~ : Array[String], callback_name~ : String, attribute_query? : Array[String], match_exp? : BoolExp?, data_deps? : Array[DataDepSpec], async_config? : AsyncConfig?, version? : String?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LatestBySpec {
+  record_name : String
+  property_name : String?
+  join_key : JoinKeySpec?
+  order_field : String
+  value_field : String
+  tie_breaker_field : String?
+  match_exp : BoolExp?
+  attribute_query : Array[String]
+  version : String?
+}
+pub fn LatestBySpec::new(record_name~ : String, order_field~ : String, value_field~ : String, property_name? : String?, join_key? : JoinKeySpec?, tie_breaker_field? : String?, match_exp? : BoolExp?, attribute_query? : Array[String], version? : String?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LookupProjectionField {
+  host_property : String
+  target_property : String
+  default_value : @json.Json?
+}
+pub fn LookupProjectionField::new(host_property~ : String, target_property~ : String, default_value? : @json.Json?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LookupSpec {
+  pointer_property : String
+  target_entity : String
+  target_key : String
+  projections : Array[LookupProjectionField]
+  join_key : JoinKeySpec?
+  version : String?
+}
+pub fn LookupSpec::new(pointer_property~ : String, target_entity~ : String, projections~ : Array[LookupProjectionField], target_key? : String, join_key? : JoinKeySpec?, version? : String?) -> Self
+pub fn LookupSpec::owned_properties(Self) -> Array[String]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MatchAtom {
@@ -377,6 +739,18 @@ pub(all) enum MatchOp {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct MaxSpec {
+  record_name : String
+  property_name : String?
+  join_key : JoinKeySpec?
+  value_field : String
+  match_exp : BoolExp?
+  attribute_query : Array[String]
+  version : String?
+}
+pub fn MaxSpec::new(record_name~ : String, value_field~ : String, property_name? : String?, join_key? : JoinKeySpec?, match_exp? : BoolExp?, attribute_query? : Array[String], version? : String?) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) struct MergedEntitySpec {
   input_entities : Array[String]
   common_properties : Array[Property]
@@ -389,6 +763,18 @@ pub(all) struct MergedRelationSpec {
   common_properties : Array[Property]
 }
 pub fn MergedRelationSpec::new(input_relations~ : Array[String], common_properties? : Array[Property]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MinSpec {
+  record_name : String
+  property_name : String?
+  join_key : JoinKeySpec?
+  value_field : String
+  match_exp : BoolExp?
+  attribute_query : Array[String]
+  version : String?
+}
+pub fn MinSpec::new(record_name~ : String, value_field~ : String, property_name? : String?, join_key? : JoinKeySpec?, match_exp? : BoolExp?, attribute_query? : Array[String], version? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MutationEventKind {
@@ -413,6 +799,22 @@ pub(all) enum OrphanTaskPolicy {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct OutboxSpec {
+  name : String
+  topic : String
+  source_record : String
+  mutation_types : Array[MutationEventKind]
+  interaction_names : Array[String]
+  match_exp : BoolExp?
+  payload_fields : Array[String]
+  include_old_record : Bool
+  max_retries : Int32
+  retry_backoff_ms : Int64
+  lease_timeout_ms : Int64
+}
+pub fn OutboxSpec::new(name~ : String, topic~ : String, source_record~ : String, mutation_types? : Array[MutationEventKind], interaction_names? : Array[String], match_exp? : BoolExp?, payload_fields? : Array[String], include_old_record? : Bool, max_retries? : Int32, retry_backoff_ms? : Int64, lease_timeout_ms? : Int64) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Payload {
   items : Array[PayloadItem]
 }
@@ -425,8 +827,10 @@ pub(all) struct PayloadItem {
   is_ref : Bool
   required : Bool
   is_collection : Bool
+  sensitivity : FieldSensitivity
+  storage_mode : StorageMode
 }
-pub fn PayloadItem::new(String, PayloadItemType, is_ref? : Bool, required? : Bool, is_collection? : Bool) -> Self
+pub fn PayloadItem::new(String, PayloadItemType, is_ref? : Bool, required? : Bool, is_collection? : Bool, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PayloadItemType {
@@ -434,6 +838,21 @@ pub(all) enum PayloadItemType {
   EntityRef(String)
   RelationRef(String)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PiiFieldBinding {
+  column : String
+  subject_kind : String
+  subject_key_path : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PolicyBinding {
+  interaction_name : String
+  conditions : Conditions
+  module_name : String?
+}
+pub fn PolicyBinding::new(interaction_name~ : String, conditions~ : Conditions, module_name? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Property {
@@ -444,17 +863,22 @@ pub(all) struct Property {
   default_value : DefaultValueSpec?
   computed_expr : String?
   computation : ComputationSpec?
+  sensitivity : FieldSensitivity
+  storage_mode : StorageMode
+  join_key : JoinKeySpec?
+  computation_version : String?
 }
-pub fn Property::boolean(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?) -> Self
-pub fn Property::custom(String, CustomPropertyTypeDesc, collection? : Bool, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?) -> Self
-pub fn Property::float(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?) -> Self
-pub fn Property::id(String, nullable? : Bool, default_value? : DefaultValueSpec?) -> Self
-pub fn Property::int(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?) -> Self
+pub fn Property::boolean(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
+pub fn Property::custom(String, CustomPropertyTypeDesc, collection? : Bool, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
+pub fn Property::decimal(String, precision? : Int32, scale? : Int32, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
+pub fn Property::float(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
+pub fn Property::id(String, nullable? : Bool, default_value? : DefaultValueSpec?, sensitivity? : FieldSensitivity) -> Self
+pub fn Property::int(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
 pub fn Property::is_derived(Self) -> Bool
-pub fn Property::json(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?) -> Self
-pub fn Property::new(String, PropertyKind, collection? : Bool, nullable? : Bool, default_value? : DefaultValueSpec?, computed_expr? : String?, computation? : ComputationSpec?) -> Self
-pub fn Property::string(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?) -> Self
-pub fn Property::timestamp(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?) -> Self
+pub fn Property::json(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
+pub fn Property::new(String, PropertyKind, collection? : Bool, nullable? : Bool, default_value? : DefaultValueSpec?, computed_expr? : String?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode, join_key? : JoinKeySpec?, computation_version? : String?) -> Self
+pub fn Property::string(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
+pub fn Property::timestamp(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PropertyKind {
@@ -464,14 +888,21 @@ pub(all) enum PropertyKind {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ReadConsistency {
+  Primary
+  Replica(max_staleness_ms~ : Int64?)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct RealDictionary {
   name : String
   scalar_type : ScalarType
   collection : Bool
   default_value : DefaultValueSpec?
   computation : ComputationSpec?
+  computation_version : String?
 }
-pub fn RealDictionary::new(String, ScalarType, collection? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?) -> Self
+pub fn RealDictionary::new(String, ScalarType, collection? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, computation_version? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RealTimeSpec {
@@ -479,6 +910,18 @@ pub(all) struct RealTimeSpec {
   attribute_query : Array[String]
   callback_name : String
   next_recompute_name : String?
+}
+pub fn RealTimeSpec::new(callback_name~ : String, data_deps? : Array[DataDepSpec], attribute_query? : Array[String], next_recompute_name? : String?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordAnalysisPlan {
+  record_name : String
+  is_relation : Bool
+  live_old_columns : Array[String]
+  requires_full_old_record_snapshot : Bool
+  redacted_secret_columns : Array[String]
+  pii_bindings : Array[PiiFieldBinding]
+  external_blob_columns : Array[ExternalBlobColumn]
 }
 
 #derive(Eq, @debug.Debug)
@@ -489,6 +932,45 @@ pub(all) struct RecordMutationSideEffect {
   handler_name : String
 }
 pub fn RecordMutationSideEffect::new(name~ : String, record_name~ : String, handler_name~ : String, mutation_types? : Array[MutationEventKind]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordMutationWatch {
+  record_name : String
+  mutation_kind : MutationEventKind
+  watched_fields : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordStateMachineSpec {
+  state_property : String
+  owned_properties : Array[String]
+  states : Array[StateNodeSpec]
+  initial_state : String
+  transfers : Array[RecordStateTransferSpec]
+  version_property : String?
+  expected_version_path : String?
+  fence_property : String?
+  expected_fence_path : String?
+  cas_conflict_policy : CasConflictPolicy
+  version : String?
+}
+pub fn RecordStateMachineSpec::all_owned_properties(Self) -> Array[String]
+pub fn RecordStateMachineSpec::new(state_property~ : String, states~ : Array[StateNodeSpec], initial_state~ : String, transfers~ : Array[RecordStateTransferSpec], owned_properties? : Array[String], version_property? : String?, expected_version_path? : String?, fence_property? : String?, expected_fence_path? : String?, cas_conflict_policy? : CasConflictPolicy, version? : String?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordStateTransferSpec {
+  current : String
+  next : String
+  trigger_record : String
+  trigger_mutation : MutationEventKind
+  trigger_match : BoolExp?
+  trigger_keys : Array[String]
+  target_id_path : String
+  compute_target_name : String?
+  compute_patch_name : String?
+  patch_fields : Array[FieldPatchSpec]
+}
+pub fn RecordStateTransferSpec::new(current~ : String, next~ : String, trigger_record~ : String, target_id_path~ : String, trigger_mutation? : MutationEventKind, trigger_match? : BoolExp?, trigger_keys? : Array[String], compute_target_name? : String?, compute_patch_name? : String?, patch_fields? : Array[FieldPatchSpec]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Relation {
@@ -502,7 +984,10 @@ pub(all) struct Relation {
   is_target_reliance : Bool
   properties : Array[Property]
   constraints : Array[UniqueConstraint]
+  check_constraints : Array[CheckConstraint]
+  indexes : Array[IndexSpec]
   computation : ComputationSpec?
+  computation_version : String?
   filtered : FilteredRelationSpec?
   merged : MergedRelationSpec?
 }
@@ -512,7 +997,7 @@ pub fn Relation::filtered(name~ : String, base_relation~ : String, source~ : Str
 pub fn Relation::find_property(Self, String) -> Property?
 pub fn Relation::is_derived(Self) -> Bool
 pub fn Relation::merged(name~ : String, input_relations~ : Array[String], source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, common_properties? : Array[Property], is_symmetric? : Bool, is_target_reliance? : Bool) -> Self
-pub fn Relation::new(source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, name? : String?, is_symmetric? : Bool, is_target_reliance? : Bool, properties? : Array[Property], constraints? : Array[UniqueConstraint], computation? : ComputationSpec?, filtered? : FilteredRelationSpec?, merged? : MergedRelationSpec?) -> Self
+pub fn Relation::new(source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, name? : String?, is_symmetric? : Bool, is_target_reliance? : Bool, properties? : Array[Property], constraints? : Array[UniqueConstraint], check_constraints? : Array[CheckConstraint], indexes? : Array[IndexSpec], computation? : ComputationSpec?, computation_version? : String?, filtered? : FilteredRelationSpec?, merged? : MergedRelationSpec?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RetentionTtl {
@@ -520,6 +1005,66 @@ pub(all) struct RetentionTtl {
   max_age_ms : Int64
 }
 pub fn RetentionTtl::new(timestamp_property~ : String, max_age_ms~ : Int64) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScalarBinaryOp {
+  Add
+  Sub
+  Mul
+  Div
+  Mod
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScalarCompareOp {
+  Eq
+  Ne
+  Gt
+  Gte
+  Lt
+  Lte
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScalarExpr {
+  Column(String)
+  IntLit(Int64)
+  FloatLit(Double)
+  DecimalLit(DecimalValue)
+  StringLit(String)
+  BoolLit(Bool)
+  NullLit
+  Neg(ScalarExpr)
+  Abs(ScalarExpr)
+  Binary(op~ : ScalarBinaryOp, lhs~ : ScalarExpr, rhs~ : ScalarExpr)
+  Coalesce(Array[ScalarExpr])
+  Compare(op~ : ScalarCompareOp, lhs~ : ScalarExpr, rhs~ : ScalarExpr)
+  And(ScalarExpr, ScalarExpr)
+  Or(ScalarExpr, ScalarExpr)
+  Not(ScalarExpr)
+  IsNull(ScalarExpr)
+  IsNotNull(ScalarExpr)
+}
+pub fn ScalarExpr::add(Self, Self) -> Self
+pub fn ScalarExpr::and_(Self, Self) -> Self
+pub fn ScalarExpr::bool_(Bool) -> Self
+pub fn ScalarExpr::col(String) -> Self
+pub fn ScalarExpr::decimal(DecimalValue) -> Self
+pub fn ScalarExpr::div(Self, Self) -> Self
+pub fn ScalarExpr::eq(Self, Self) -> Self
+pub fn ScalarExpr::float(Double) -> Self
+pub fn ScalarExpr::gt(Self, Self) -> Self
+pub fn ScalarExpr::gte(Self, Self) -> Self
+pub fn ScalarExpr::int(Int64) -> Self
+pub fn ScalarExpr::lt(Self, Self) -> Self
+pub fn ScalarExpr::lte(Self, Self) -> Self
+pub fn ScalarExpr::mul(Self, Self) -> Self
+pub fn ScalarExpr::ne(Self, Self) -> Self
+pub fn ScalarExpr::not_(Self) -> Self
+pub fn ScalarExpr::or_(Self, Self) -> Self
+pub fn ScalarExpr::referenced_columns(Self) -> Array[String]
+pub fn ScalarExpr::str(String) -> Self
+pub fn ScalarExpr::sub(Self, Self) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ScalarType {
@@ -531,8 +1076,23 @@ pub(all) enum ScalarType {
   Id
   Json
   Bytes
+  Decimal(precision~ : Int32, scale~ : Int32)
 }
 pub fn ScalarType::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScheduledTriggerSpec {
+  name : String
+  host_entity : String
+  due_at_property : String
+  fence_property : String?
+  match_exp : BoolExp?
+  target_interaction : String?
+  target_event_source : String?
+  on_due_patches : Array[FieldPatchSpec]
+  payload_fields : Array[String]
+}
+pub fn ScheduledTriggerSpec::new(name~ : String, host_entity~ : String, due_at_property~ : String, fence_property? : String?, match_exp? : BoolExp?, target_interaction? : String?, target_event_source? : String?, on_due_patches? : Array[FieldPatchSpec], payload_fields? : Array[String]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Schema {
@@ -543,18 +1103,50 @@ pub(all) struct Schema {
   interactions : Array[Interaction]
   side_effects : Array[RecordMutationSideEffect]
   custom_property_types : Array[CustomPropertyTypeDesc]
+  computation_bindings : Array[ComputationBinding]
+  policy_bindings : Array[PolicyBinding]
+  outboxes : Array[OutboxSpec]
+  scheduled_triggers : Array[ScheduledTriggerSpec]
+  external_processes : Array[ExternalProcessSpec]
+  plan : CompiledSchemaPlan
 }
 pub fn Schema::derived_entities(Self) -> Array[String]
 pub fn Schema::derived_fields(Self) -> Array[(String, String)]
 pub fn Schema::derived_relations(Self) -> Array[String]
+pub fn Schema::effective_conditions(Self, String) -> Conditions?
 pub fn Schema::entity_names(Self) -> Array[String]
+pub fn Schema::explain_plan(Self) -> String
+pub fn Schema::external_processes(Self) -> Array[ExternalProcessSpec]
+pub fn Schema::find_computation_binding(Self, String) -> ComputationBinding?
 pub fn Schema::find_dictionary(Self, String) -> RealDictionary?
 pub fn Schema::find_entity(Self, String) -> Entity?
 pub fn Schema::find_event_source(Self, String) -> EventSource?
 pub fn Schema::find_interaction(Self, String) -> Interaction?
 pub fn Schema::find_relation(Self, String) -> Relation?
 pub fn Schema::new(entities? : Array[Entity], relations? : Array[Relation], dictionaries? : Array[RealDictionary], event_sources? : Array[EventSource], interactions? : Array[Interaction], side_effects? : Array[RecordMutationSideEffect], custom_property_types? : Array[CustomPropertyTypeDesc]) -> Self raise SchemaError
+pub fn Schema::outboxes(Self) -> Array[OutboxSpec]
+pub fn Schema::plan(Self) -> CompiledSchemaPlan
 pub fn Schema::relation_names(Self) -> Array[String]
+pub fn Schema::resolved_bindings(Self) -> Array[ComputationBinding]
+pub fn Schema::scheduled_triggers(Self) -> Array[ScheduledTriggerSpec]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SchemaModule {
+  name : String
+  entities : Array[Entity]
+  relations : Array[Relation]
+  dictionaries : Array[RealDictionary]
+  event_sources : Array[EventSource]
+  interactions : Array[Interaction]
+  side_effects : Array[RecordMutationSideEffect]
+  custom_property_types : Array[CustomPropertyTypeDesc]
+  computation_bindings : Array[ComputationBinding]
+  policy_bindings : Array[PolicyBinding]
+  outboxes : Array[OutboxSpec]
+  scheduled_triggers : Array[ScheduledTriggerSpec]
+  external_processes : Array[ExternalProcessSpec]
+}
+pub fn SchemaModule::new(String, entities? : Array[Entity], relations? : Array[Relation], dictionaries? : Array[RealDictionary], event_sources? : Array[EventSource], interactions? : Array[Interaction], side_effects? : Array[RecordMutationSideEffect], custom_property_types? : Array[CustomPropertyTypeDesc], computation_bindings? : Array[ComputationBinding], policy_bindings? : Array[PolicyBinding], outboxes? : Array[OutboxSpec], scheduled_triggers? : Array[ScheduledTriggerSpec], external_processes? : Array[ExternalProcessSpec]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScopedSequenceInitializer {
@@ -611,6 +1203,12 @@ pub(all) struct StateTransferSpec {
 pub fn StateTransferSpec::new(current~ : String, next~ : String, trigger_record~ : String, target_id_path~ : String, trigger_mutation? : MutationEventKind, trigger_match? : BoolExp?, trigger_keys? : Array[String], compute_target_name? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum StorageMode {
+  Inline
+  ExternalBlobRef(max_inline_bytes~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct SummationSpec {
   record_name : String
   property_name : String?
@@ -619,6 +1217,7 @@ pub(all) struct SummationSpec {
   attribute_query : Array[String]
   callback_name : String?
 }
+pub fn SummationSpec::new(record_name~ : String, value_field~ : String, property_name? : String?, match_exp? : BoolExp?, attribute_query? : Array[String], callback_name? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TransformSpec {
@@ -626,6 +1225,7 @@ pub(all) struct TransformSpec {
   callback_name : String
   async_config : AsyncConfig?
 }
+pub fn TransformSpec::new(track~ : TransformTrack, callback_name~ : String, async_config? : AsyncConfig?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TransformTrack {
@@ -643,6 +1243,13 @@ pub(all) struct UniqueConstraint {
 pub fn UniqueConstraint::new(String, Array[String], where_clause? : BoolExp?, violation_code? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum VectorMetric {
+  L2
+  Cosine
+  InnerProduct
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WeightedSummationSpec {
   record_name : String
   property_name : String?
@@ -652,6 +1259,7 @@ pub(all) struct WeightedSummationSpec {
   attribute_query : Array[String]
   callback_name : String?
 }
+pub fn WeightedSummationSpec::new(record_name~ : String, weight_field~ : String, value_field~ : String, property_name? : String?, match_exp? : BoolExp?, attribute_query? : Array[String], callback_name? : String?) -> Self
 
 // Type aliases
 

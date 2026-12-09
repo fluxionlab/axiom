@@ -186,6 +186,12 @@ pub fn computation_spec_kind_key(spec : @core.ComputationSpec) -> String {
     @core.ComputationSpec::ScopedSequence(_) => "ScopedSequence"
     @core.ComputationSpec::RealDictionary(_) => "RealDictionary"
     @core.ComputationSpec::Custom(_) => "Custom"
+    @core.ComputationSpec::Min(_) => "Min"
+    @core.ComputationSpec::Max(_) => "Max"
+    @core.ComputationSpec::LatestBy(_) => "LatestBy"
+    @core.ComputationSpec::Lookup(_) => "Lookup"
+    @core.ComputationSpec::KeyedProjection(_) => "KeyedProjection"
+    @core.ComputationSpec::RecordStateMachine(_) => "RecordStateMachine"
   }
 }
 

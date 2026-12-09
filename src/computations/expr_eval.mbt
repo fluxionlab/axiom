@@ -549,6 +549,7 @@ fn eval_bool_exp_with_lookup(
         eval_bool_exp_with_lookup(r, lookup),
       )
     @core.BoolExp::Atom(atom) => eval_match_op_tri(lookup(atom.key), atom.op)
+    @core.BoolExp::HierarchyMatch(..) => TriBool::False
   }
 }
 
@@ -573,6 +574,7 @@ fn eval_bool_exp_with_atom_tri(
         eval_bool_exp_with_atom_tri(r, eval_atom),
       )
     @core.BoolExp::Atom(atom) => eval_atom(atom)
+    @core.BoolExp::HierarchyMatch(..) => TriBool::False
   }
 }
 
@@ -673,6 +675,7 @@ fn eval_event_bool_exp(
 fn bool_exp_has_null_order_cmp(exp : @core.BoolExp) -> Bool {
   match exp {
     @core.BoolExp::True | @core.BoolExp::False => false
+    @core.BoolExp::HierarchyMatch(..) => false
     @core.BoolExp::Not(inner) => bool_exp_has_null_order_cmp(inner)
     @core.BoolExp::And(l, r) | @core.BoolExp::Or(l, r) =>
       bool_exp_has_null_order_cmp(l) || bool_exp_has_null_order_cmp(r)

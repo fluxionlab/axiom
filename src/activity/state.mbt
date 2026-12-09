@@ -742,6 +742,7 @@ fn eval_transfer_bool_exp(
       eval_transfer_bool_exp(l, ctx) && eval_transfer_bool_exp(r, ctx)
     @core.BoolExp::Or(l, r) =>
       eval_transfer_bool_exp(l, ctx) || eval_transfer_bool_exp(r, ctx)
+    @core.BoolExp::HierarchyMatch(..) => false
     @core.BoolExp::Atom(atom) => {
       let actual = if atom.key == "user_id" {
         match ctx.user_id {

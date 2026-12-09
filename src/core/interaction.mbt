@@ -47,6 +47,8 @@ pub(all) struct PayloadItem {
   is_ref : Bool
   required : Bool
   is_collection : Bool
+  sensitivity : FieldSensitivity
+  storage_mode : StorageMode
 }
 
 ///|
@@ -56,8 +58,18 @@ pub fn PayloadItem::new(
   is_ref~ : Bool = false,
   required~ : Bool = false,
   is_collection~ : Bool = false,
+  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+  storage_mode~ : StorageMode = StorageMode::Inline,
 ) -> PayloadItem {
-  { name, item_type, is_ref, required, is_collection, }
+  {
+    name,
+    item_type,
+    is_ref,
+    required,
+    is_collection,
+    sensitivity,
+    storage_mode,
+  }
 }
 
 ///|
@@ -197,6 +209,9 @@ pub(all) struct Interaction {
   admission_snapshot : AdmissionSnapshot?
   idempotency : IdempotencySpec?
   event_entity_name : String
+  visibility : InteractionVisibility
+  persistence : EventPersistence
+  read_consistency : ReadConsistency
 }
 
 ///|
@@ -209,6 +224,9 @@ pub fn Interaction::new(
   admission_snapshot~ : AdmissionSnapshot? = None,
   idempotency~ : IdempotencySpec? = None,
   event_entity_name~ : String = interaction_event_entity_name,
+  visibility~ : InteractionVisibility = InteractionVisibility::Protected,
+  persistence~ : EventPersistence = EventPersistence::Auto,
+  read_consistency~ : ReadConsistency = ReadConsistency::Primary,
 ) -> Interaction {
   {
     name,
@@ -219,5 +237,37 @@ pub fn Interaction::new(
     admission_snapshot,
     idempotency,
     event_entity_name,
+    visibility,
+    persistence,
+    read_consistency,
   }
+}
+
+///|
+/// Convenience constructor for an explicitly `Public` interaction that requires no admission guard.
+pub fn Interaction::public(
+  name~ : String,
+  action~ : Action,
+  payload~ : Payload? = None,
+  conditions~ : Conditions? = None,
+  data~ : Data? = None,
+  admission_snapshot~ : AdmissionSnapshot? = None,
+  idempotency~ : IdempotencySpec? = None,
+  event_entity_name~ : String = interaction_event_entity_name,
+  persistence~ : EventPersistence = EventPersistence::Auto,
+  read_consistency~ : ReadConsistency = ReadConsistency::Primary,
+) -> Interaction {
+  Interaction::new(
+    name~,
+    action~,
+    payload~,
+    conditions~,
+    data~,
+    admission_snapshot~,
+    idempotency~,
+    event_entity_name~,
+    visibility=InteractionVisibility::Public,
+    persistence~,
+    read_consistency~,
+  )
 }

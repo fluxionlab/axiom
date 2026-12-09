@@ -2538,6 +2538,29 @@ fn seq_encode_scope_json_for_row(
                         "' must be a boolean",
                     )
                 }
+              @core.ScalarType::Decimal(..) =>
+                match v {
+                  @driver.SqlValue::Text(s) =>
+                    Json::array([
+                      Json::string(name),
+                      Json::string("decimal"),
+                      Json::string(s),
+                    ])
+                  @driver.SqlValue::Int(i) =>
+                    Json::array([
+                      Json::string(name),
+                      Json::string("decimal"),
+                      Json::string(i.to_string()),
+                    ])
+                  _ =>
+                    raise MigrationError::InvalidApprovedDiff(
+                      message="ScopedSequence '" +
+                        seq_name +
+                        "' scope '" +
+                        name +
+                        "' must be a decimal value",
+                    )
+                }
               @core.ScalarType::Json =>
                 match v {
                   @driver.SqlValue::Text(raw_json) => {

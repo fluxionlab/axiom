@@ -73,7 +73,10 @@ pub(all) struct Relation {
   is_target_reliance : Bool
   properties : Array[Property]
   constraints : Array[UniqueConstraint]
+  check_constraints : Array[CheckConstraint]
+  indexes : Array[IndexSpec]
   computation : ComputationSpec?
+  computation_version : String?
   filtered : FilteredRelationSpec?
   merged : MergedRelationSpec?
 }
@@ -101,7 +104,10 @@ pub fn Relation::new(
   is_target_reliance~ : Bool = false,
   properties~ : Array[Property] = [],
   constraints~ : Array[UniqueConstraint] = [],
+  check_constraints~ : Array[CheckConstraint] = [],
+  indexes~ : Array[IndexSpec] = [],
   computation~ : ComputationSpec? = None,
+  computation_version~ : String? = None,
   filtered~ : FilteredRelationSpec? = None,
   merged~ : MergedRelationSpec? = None,
 ) -> Relation {
@@ -121,7 +127,10 @@ pub fn Relation::new(
     is_target_reliance,
     properties,
     constraints,
+    check_constraints,
+    indexes,
     computation,
+    computation_version,
     filtered,
     merged,
   }

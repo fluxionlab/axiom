@@ -31,6 +31,14 @@ pub fn MatchAtom::new(key : String, op : MatchOp) -> MatchAtom {
 }
 
 ///|
+/// Traversal direction for transitive self-referential hierarchy queries (`WITH RECURSIVE`).
+#derive(Eq, Debug)
+pub(all) enum HierarchyDirection {
+  Descendants
+  Ancestors
+}
+
+///|
 /// Pure immutable boolean expression tree used by conditions, constraints,
 /// filtered views, scoped sequences, and storage queries.
 #derive(Eq, Debug)
@@ -41,6 +49,30 @@ pub(all) enum BoolExp {
   And(BoolExp, BoolExp)
   Or(BoolExp, BoolExp)
   Not(BoolExp)
+  HierarchyMatch(
+    parent_key~ : String,
+    root_id~ : Json,
+    direction~ : HierarchyDirection,
+    include_self~ : Bool,
+    max_depth~ : Int32,
+  )
+}
+
+///|
+pub fn BoolExp::hierarchy_match(
+  parent_key~ : String,
+  root_id~ : Json,
+  direction~ : HierarchyDirection = HierarchyDirection::Descendants,
+  include_self~ : Bool = true,
+  max_depth~ : Int32 = 64,
+) -> BoolExp {
+  BoolExp::HierarchyMatch(
+    parent_key~,
+    root_id~,
+    direction~,
+    include_self~,
+    max_depth~,
+  )
 }
 
 ///|
@@ -107,6 +139,11 @@ pub fn BoolExp::referenced_keys(self : BoolExp) -> Array[String] {
         visit(r)
       }
       Not(inner) => visit(inner)
+      HierarchyMatch(parent_key~, ..) =>
+        if !seen.contains(parent_key) {
+          seen[parent_key] = true
+          out.push(parent_key)
+        }
     }
   }
   visit(self)

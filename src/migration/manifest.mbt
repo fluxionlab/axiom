@@ -434,6 +434,28 @@ fn encode_bool_exp(exp : @core.BoolExp) -> Json {
       obj.set("tag", Json::string("Not"))
       obj.set("inner", encode_bool_exp(inner))
     }
+    @core.BoolExp::HierarchyMatch(
+      parent_key~,
+      root_id~,
+      direction~,
+      include_self~,
+      max_depth~,
+    ) => {
+      obj.set("tag", Json::string("HierarchyMatch"))
+      obj.set("parent_key", Json::string(parent_key))
+      obj.set("root_id", root_id)
+      obj.set(
+        "direction",
+        Json::string(
+          match direction {
+            @core.HierarchyDirection::Descendants => "Descendants"
+            @core.HierarchyDirection::Ancestors => "Ancestors"
+          },
+        ),
+      )
+      obj.set("include_self", Json::boolean(include_self))
+      obj.set("max_depth", Json::number(max_depth.to_double()))
+    }
   }
   Json::object(obj)
 }
@@ -1134,6 +1156,88 @@ fn build_computation_manifest(
       )
       args_obj.set("config", opt_json_to_json(s.config))
       fn_obj.set("custom_name", Json::string(s.name))
+    }
+    @core.ComputationSpec::Min(s) => {
+      data_deps_obj.set("record_name", Json::string(s.record_name))
+      data_deps_obj.set("property_name", opt_string_to_json(s.property_name))
+      data_deps_obj.set(
+        "attribute_query",
+        string_array_to_json(sorted_strings(s.attribute_query)),
+      )
+      args_obj.set("value_field", Json::string(s.value_field))
+      args_obj.set(
+        "match_exp",
+        match s.match_exp {
+          Some(m) => encode_bool_exp(m)
+          None => Json::null()
+        },
+      )
+      fn_obj.set("spec_version", opt_string_to_json(s.version))
+    }
+    @core.ComputationSpec::Max(s) => {
+      data_deps_obj.set("record_name", Json::string(s.record_name))
+      data_deps_obj.set("property_name", opt_string_to_json(s.property_name))
+      data_deps_obj.set(
+        "attribute_query",
+        string_array_to_json(sorted_strings(s.attribute_query)),
+      )
+      args_obj.set("value_field", Json::string(s.value_field))
+      args_obj.set(
+        "match_exp",
+        match s.match_exp {
+          Some(m) => encode_bool_exp(m)
+          None => Json::null()
+        },
+      )
+      fn_obj.set("spec_version", opt_string_to_json(s.version))
+    }
+    @core.ComputationSpec::LatestBy(s) => {
+      data_deps_obj.set("record_name", Json::string(s.record_name))
+      data_deps_obj.set("property_name", opt_string_to_json(s.property_name))
+      data_deps_obj.set(
+        "attribute_query",
+        string_array_to_json(sorted_strings(s.attribute_query)),
+      )
+      args_obj.set("order_field", Json::string(s.order_field))
+      args_obj.set("value_field", Json::string(s.value_field))
+      args_obj.set("tie_breaker_field", opt_string_to_json(s.tie_breaker_field))
+      args_obj.set(
+        "match_exp",
+        match s.match_exp {
+          Some(m) => encode_bool_exp(m)
+          None => Json::null()
+        },
+      )
+      fn_obj.set("spec_version", opt_string_to_json(s.version))
+    }
+    @core.ComputationSpec::Lookup(s) => {
+      data_deps_obj.set("target_entity", Json::string(s.target_entity))
+      data_deps_obj.set("target_key", Json::string(s.target_key))
+      args_obj.set("pointer_property", Json::string(s.pointer_property))
+      args_obj.set(
+        "owned_properties",
+        string_array_to_json(sorted_strings(s.owned_properties())),
+      )
+      fn_obj.set("spec_version", opt_string_to_json(s.version))
+    }
+    @core.ComputationSpec::KeyedProjection(s) => {
+      let src_records = s.sources.map(fn(src) { src.record_name })
+      data_deps_obj.set(
+        "sources",
+        string_array_to_json(sorted_strings(src_records)),
+      )
+      args_obj.set("key_properties", string_array_to_json(s.key_properties))
+      fn_obj.set("callback_name", Json::string(s.callback_name))
+      fn_obj.set("spec_version", opt_string_to_json(s.version))
+    }
+    @core.ComputationSpec::RecordStateMachine(s) => {
+      state_obj.set("state_property", Json::string(s.state_property))
+      state_obj.set("initial_state", Json::string(s.initial_state))
+      state_obj.set(
+        "owned_properties",
+        string_array_to_json(sorted_strings(s.all_owned_properties())),
+      )
+      fn_obj.set("spec_version", opt_string_to_json(s.version))
     }
   }
 

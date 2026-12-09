@@ -261,6 +261,11 @@ fn compile_constraint_bool_exp(
       )
       "(NOT (" + s + "))"
     }
+    @core.BoolExp::HierarchyMatch(..) =>
+      raise StorageError::InvalidQuery(
+        "HierarchyMatch is not supported in DDL constraint predicate on " +
+        owner_name,
+      )
     @core.BoolExp::Atom(atom) => {
       let col = match col_by_prop.get(atom.key) {
         Some(c) => c
@@ -437,6 +442,7 @@ fn eval_constraint_bool_exp(
     @core.BoolExp::Or(l, r) =>
       eval_constraint_bool_exp(l, fields) || eval_constraint_bool_exp(r, fields)
     @core.BoolExp::Not(inner) => !eval_constraint_bool_exp(inner, fields)
+    @core.BoolExp::HierarchyMatch(..) => false
     @core.BoolExp::Atom(atom) => {
       let actual = fields.get(atom.key)
       match atom.op {

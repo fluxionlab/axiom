@@ -67,6 +67,17 @@ fn build_handle_with_table_map(
       (
         ScopedSequenceHandle::from_table_map(id, target, sq, table_map, trace) :
         &@runtime.ComputationHandle)
+    @core.ComputationSpec::Min(_)
+    | @core.ComputationSpec::Max(_)
+    | @core.ComputationSpec::LatestBy(_)
+    | @core.ComputationSpec::Lookup(_)
+    | @core.ComputationSpec::KeyedProjection(_)
+    | @core.ComputationSpec::RecordStateMachine(_) =>
+      raise @runtime.RuntimeError::Unsupported(
+        "Computation operator '" +
+        @runtime.computation_spec_kind_key(spec) +
+        "' runtime handle is not yet implemented in computations",
+      )
   }
 }
 

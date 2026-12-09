@@ -1,6 +1,7 @@
 ///|
 /// Immutable validated container of all declarative domain concepts.
 /// Replaces legacy global static registries with explicit, isolated schema values.
+/// Holds `plan : CompiledSchemaPlan` unidirectionally (Perceus cycle-free).
 #derive(Eq, Debug)
 pub(all) struct Schema {
   entities : Array[Entity]
@@ -10,6 +11,89 @@ pub(all) struct Schema {
   interactions : Array[Interaction]
   side_effects : Array[RecordMutationSideEffect]
   custom_property_types : Array[CustomPropertyTypeDesc]
+  computation_bindings : Array[ComputationBinding]
+  policy_bindings : Array[PolicyBinding]
+  outboxes : Array[OutboxSpec]
+  scheduled_triggers : Array[ScheduledTriggerSpec]
+  external_processes : Array[ExternalProcessSpec]
+  plan : CompiledSchemaPlan
+}
+
+///|
+fn collect_inline_computation_bindings(
+  entities : Array[Entity],
+  relations : Array[Relation],
+  dictionaries : Array[RealDictionary],
+) -> Array[ComputationBinding] {
+  let out : Array[ComputationBinding] = []
+  for e in entities {
+    match e.computation {
+      Some(spec) =>
+        out.push(
+          ComputationBinding::new(
+            target=BindingTarget::Entity(e.name),
+            spec~,
+            version=e.computation_version,
+          ),
+        )
+      None => ()
+    }
+    for p in e.declared_properties() {
+      match p.computation {
+        Some(spec) =>
+          out.push(
+            ComputationBinding::new(
+              target=BindingTarget::Property(record=e.name, property=p.name),
+              spec~,
+              join_key=p.join_key,
+              version=p.computation_version,
+            ),
+          )
+        None => ()
+      }
+    }
+  }
+  for r in relations {
+    match r.computation {
+      Some(spec) =>
+        out.push(
+          ComputationBinding::new(
+            target=BindingTarget::Relation(r.name),
+            spec~,
+            version=r.computation_version,
+          ),
+        )
+      None => ()
+    }
+    for p in r.declared_properties() {
+      match p.computation {
+        Some(spec) =>
+          out.push(
+            ComputationBinding::new(
+              target=BindingTarget::Property(record=r.name, property=p.name),
+              spec~,
+              join_key=p.join_key,
+              version=p.computation_version,
+            ),
+          )
+        None => ()
+      }
+    }
+  }
+  for d in dictionaries {
+    match d.computation {
+      Some(spec) =>
+        out.push(
+          ComputationBinding::new(
+            target=BindingTarget::Global(d.name),
+            spec~,
+            version=d.computation_version,
+          ),
+        )
+      None => ()
+    }
+  }
+  out
 }
 
 ///|
@@ -24,6 +108,9 @@ pub fn Schema::new(
   side_effects~ : Array[RecordMutationSideEffect] = [],
   custom_property_types~ : Array[CustomPropertyTypeDesc] = [],
 ) -> Schema raise SchemaError {
+  let computation_bindings = collect_inline_computation_bindings(
+    entities, relations, dictionaries,
+  )
   let schema : Schema = {
     entities,
     relations,
@@ -32,9 +119,87 @@ pub fn Schema::new(
     interactions,
     side_effects,
     custom_property_types,
+    computation_bindings,
+    policy_bindings: [],
+    outboxes: [],
+    scheduled_triggers: [],
+    external_processes: [],
+    plan: CompiledSchemaPlan::empty(),
   }
   validate_schema(schema)
   schema
+}
+
+///|
+/// Returns the immutable compiled plan owned unidirectionally by this schema.
+pub fn Schema::plan(self : Schema) -> CompiledSchemaPlan {
+  self.plan
+}
+
+///|
+/// Returns all normalized computation bindings (inline-desugared + external).
+pub fn Schema::resolved_bindings(self : Schema) -> Array[ComputationBinding] {
+  self.computation_bindings
+}
+
+///|
+/// Looks up a normalized computation binding by its canonical `id`.
+pub fn Schema::find_computation_binding(
+  self : Schema,
+  id : String,
+) -> ComputationBinding? {
+  for b in self.computation_bindings {
+    if b.id == id {
+      return Some(b)
+    }
+  }
+  None
+}
+
+///|
+/// Returns the monotonically conjoined (`AND`) effective admission conditions for an interaction
+/// (combining inline `interaction.conditions` and all matching external `PolicyBinding`s).
+pub fn Schema::effective_conditions(
+  self : Schema,
+  interaction_name : String,
+) -> Conditions? {
+  let mut acc : Conditions? = match self.find_interaction(interaction_name) {
+    Some(it) => it.conditions
+    None => None
+  }
+  for pb in self.policy_bindings {
+    if pb.interaction_name == interaction_name {
+      acc = match acc {
+        None => Some(pb.conditions)
+        Some(prev) => Some(Conditions::and_(prev, pb.conditions))
+      }
+    }
+  }
+  acc
+}
+
+///|
+/// Returns all declared transactional `_Outbox_` subscriptions in this schema.
+pub fn Schema::outboxes(self : Schema) -> Array[OutboxSpec] {
+  self.outboxes
+}
+
+///|
+/// Returns all declared persistent `_ScheduledTrigger_` specs in this schema.
+pub fn Schema::scheduled_triggers(self : Schema) -> Array[ScheduledTriggerSpec] {
+  self.scheduled_triggers
+}
+
+///|
+/// Returns all declared `ExternalProcess` ports in this schema.
+pub fn Schema::external_processes(self : Schema) -> Array[ExternalProcessSpec] {
+  self.external_processes
+}
+
+///|
+/// Renders a deterministic diagnostic explanation of this schema's `CompiledSchemaPlan`.
+pub fn Schema::explain_plan(self : Schema) -> String {
+  self.plan.explain()
 }
 
 ///|
@@ -158,6 +323,24 @@ fn is_reserved_entity_property_name(name : String) -> Bool {
 ///|
 fn is_reserved_relation_property_name(name : String) -> Bool {
   name == "id" || name == "_rowId" || name == "source" || name == "target"
+}
+
+///|
+fn validate_scalar_type(
+  owner_prop : String,
+  scalar : ScalarType,
+) -> Unit raise SchemaError {
+  match scalar {
+    Decimal(precision~, scale~) =>
+      if precision < 1 || precision > 38 || scale < 0 || scale > precision {
+        raise SchemaError::InvalidPropertyType(
+          property=owner_prop,
+          type_name=scalar.as_str(),
+          detail="Decimal requires 1 <= precision <= 38 and 0 <= scale <= precision",
+        )
+      }
+    _ => ()
+  }
 }
 
 ///|
@@ -730,6 +913,7 @@ fn validate_properties(
       )
     }
     match p.kind {
+      Scalar(st) => validate_scalar_type("\{owner_name}.\{p.name}", st)
       Custom(desc) => {
         validate_custom_property_type("\{owner_name}.\{p.name}", desc)
         match custom_types.get(desc.name) {
@@ -870,7 +1054,15 @@ fn validate_entity_identity(
               )
             }
             match prop.kind {
-              Scalar(String | Int | Float | Boolean | Timestamp | Id) => ()
+              Scalar(
+                String
+                | Int
+                | Float
+                | Boolean
+                | Timestamp
+                | Id
+                | Decimal(..),
+              ) => ()
               _ =>
                 raise SchemaError::InvalidIdentity(
                   entity=entity.name,
@@ -1645,8 +1837,9 @@ fn validate_computation_spec(
       let scope_names : Map[String, Bool] = Map([])
       for item in seq.scope {
         match item {
-          ScalarScope(name~, path~, ..) => {
+          ScalarScope(name~, scalar_type~, path~) => {
             assert_valid_identifier("ScopedSequenceScopeItem", name)
+            validate_scalar_type("\{seq.name}.\{name}", scalar_type)
             if scope_names.contains(name) {
               raise SchemaError::DuplicateName(
                 kind="ScopedSequenceScopeItem",
@@ -1775,6 +1968,246 @@ fn validate_computation_spec(
         entity_rel_props,
         relation_prop_maps,
       )
+    }
+    Min(m) => {
+      if !is_known_record(m.record_name, entity_map, relation_map) {
+        raise SchemaError::UnknownReference(
+          owner_kind="Min",
+          owner_name=owner,
+          ref_kind="Record",
+          ref_name=m.record_name,
+        )
+      }
+      validate_relation_property_ref(
+        "Min",
+        owner,
+        owner_record,
+        m.property_name,
+        entity_rel_props,
+      )
+      if !is_valid_dotted_path(m.value_field) {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="Min requires a valid value_field path",
+        )
+      }
+      match m.match_exp {
+        Some(expr) =>
+          validate_record_match_exp(
+            "Min",
+            owner,
+            m.record_name,
+            expr,
+            entity_map,
+            relation_map,
+            entity_prop_maps,
+            entity_rel_props,
+            relation_prop_maps,
+          )
+        None => ()
+      }
+    }
+    Max(m) => {
+      if !is_known_record(m.record_name, entity_map, relation_map) {
+        raise SchemaError::UnknownReference(
+          owner_kind="Max",
+          owner_name=owner,
+          ref_kind="Record",
+          ref_name=m.record_name,
+        )
+      }
+      validate_relation_property_ref(
+        "Max",
+        owner,
+        owner_record,
+        m.property_name,
+        entity_rel_props,
+      )
+      if !is_valid_dotted_path(m.value_field) {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="Max requires a valid value_field path",
+        )
+      }
+      match m.match_exp {
+        Some(expr) =>
+          validate_record_match_exp(
+            "Max",
+            owner,
+            m.record_name,
+            expr,
+            entity_map,
+            relation_map,
+            entity_prop_maps,
+            entity_rel_props,
+            relation_prop_maps,
+          )
+        None => ()
+      }
+    }
+    LatestBy(lb) => {
+      if !is_known_record(lb.record_name, entity_map, relation_map) {
+        raise SchemaError::UnknownReference(
+          owner_kind="LatestBy",
+          owner_name=owner,
+          ref_kind="Record",
+          ref_name=lb.record_name,
+        )
+      }
+      validate_relation_property_ref(
+        "LatestBy",
+        owner,
+        owner_record,
+        lb.property_name,
+        entity_rel_props,
+      )
+      if !is_valid_dotted_path(lb.order_field) ||
+        !is_valid_dotted_path(lb.value_field) {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="LatestBy requires valid order_field and value_field paths",
+        )
+      }
+      match lb.match_exp {
+        Some(expr) =>
+          validate_record_match_exp(
+            "LatestBy",
+            owner,
+            lb.record_name,
+            expr,
+            entity_map,
+            relation_map,
+            entity_prop_maps,
+            entity_rel_props,
+            relation_prop_maps,
+          )
+        None => ()
+      }
+    }
+    Lookup(lk) => {
+      if !is_known_record(lk.target_entity, entity_map, relation_map) {
+        raise SchemaError::UnknownReference(
+          owner_kind="Lookup",
+          owner_name=owner,
+          ref_kind="Record",
+          ref_name=lk.target_entity,
+        )
+      }
+      if !is_valid_identifier(lk.pointer_property) ||
+        !is_valid_identifier(lk.target_key) {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="Lookup requires valid pointer_property and target_key identifiers",
+        )
+      }
+      if lk.projections.length() == 0 {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="Lookup requires at least one projection field",
+        )
+      }
+    }
+    KeyedProjection(kp) => {
+      if kp.sources.length() == 0 {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="KeyedProjection requires at least one driving source",
+        )
+      }
+      if kp.key_properties.length() == 0 {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="KeyedProjection requires at least one natural key property",
+        )
+      }
+      if kp.callback_name.length() == 0 {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="KeyedProjection requires a non-empty callback_name",
+        )
+      }
+      for src in kp.sources {
+        if !is_known_record(src.record_name, entity_map, relation_map) {
+          raise SchemaError::UnknownReference(
+            owner_kind="KeyedProjection",
+            owner_name=owner,
+            ref_kind="Record",
+            ref_name=src.record_name,
+          )
+        }
+        match src.match_exp {
+          Some(expr) =>
+            validate_record_match_exp(
+              "KeyedProjection",
+              owner,
+              src.record_name,
+              expr,
+              entity_map,
+              relation_map,
+              entity_prop_maps,
+              entity_rel_props,
+              relation_prop_maps,
+            )
+          None => ()
+        }
+      }
+      validate_data_deps(
+        owner,
+        kp.data_deps,
+        entity_map,
+        relation_map,
+        entity_prop_maps,
+        entity_rel_props,
+        relation_prop_maps,
+        dict_map,
+      )
+    }
+    RecordStateMachine(rsm) => {
+      if !is_valid_identifier(rsm.state_property) {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="RecordStateMachine requires a valid state_property identifier",
+        )
+      }
+      if rsm.states.length() == 0 {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="RecordStateMachine requires at least one state node",
+        )
+      }
+      let state_names : Map[String, Bool] = Map([])
+      for s in rsm.states {
+        assert_valid_identifier("RecordStateNode", s.name)
+        if state_names.contains(s.name) {
+          raise SchemaError::DuplicateName(
+            kind="RecordStateNode",
+            name="\{owner}.\{s.name}",
+          )
+        }
+        state_names[s.name] = true
+      }
+      if !state_names.contains(rsm.initial_state) {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="RecordStateMachine initial_state '\{rsm.initial_state}' is not declared in states",
+        )
+      }
+      for tr in rsm.transfers {
+        if !state_names.contains(tr.current) || !state_names.contains(tr.next) {
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="RecordStateMachine transfer references undeclared state ('\{tr.current}' -> '\{tr.next}')",
+          )
+        }
+        if !is_known_record(tr.trigger_record, entity_map, relation_map) {
+          raise SchemaError::UnknownReference(
+            owner_kind="RecordStateMachine",
+            owner_name=owner,
+            ref_kind="Record",
+            ref_name=tr.trigger_record,
+          )
+        }
+      }
     }
   }
 }
@@ -2557,6 +2990,7 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
         detail="dictionary cannot declare both default_value and computation",
       )
     }
+    validate_scalar_type(d.name, d.scalar_type)
     dict_map[d.name] = d
   }
 
@@ -2618,7 +3052,7 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
           }
           seen_items[item.name] = true
           match item.item_type {
-            Scalar(_) => ()
+            Scalar(st) => validate_scalar_type("\{it.name}.\{item.name}", st)
             EntityRef(ename) =>
               if !entity_map.contains(ename) {
                 raise SchemaError::UnknownReference(

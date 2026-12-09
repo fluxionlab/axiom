@@ -19,6 +19,19 @@ pub(all) suberror SchemaError {
   InvalidPropertyType(property~ : String, type_name~ : String, detail~ : String)
   InvalidInteraction(interaction~ : String, detail~ : String)
   InvalidEventSource(event_source~ : String, detail~ : String)
+  DuplicateDerivedOwner(
+    target~ : String,
+    first_owner~ : String,
+    second_owner~ : String,
+  )
+  CyclicDependency(cycle_path~ : Array[String], detail~ : String)
+  UnprotectedInteraction(interaction~ : String, detail~ : String)
+  ConflictingPersistenceAnnotation(interaction~ : String, detail~ : String)
+  ConflictingReadConsistencyAnnotation(interaction~ : String, detail~ : String)
+  InvalidExternalProcess(process~ : String, detail~ : String)
+  InvalidIndex(owner~ : String, index~ : String, detail~ : String)
+  InvalidOutbox(outbox~ : String, detail~ : String)
+  InvalidScheduledTrigger(trigger~ : String, detail~ : String)
 }
 
 ///|
