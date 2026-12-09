@@ -301,9 +301,12 @@ fn k1_make_v2_schema(is_pg~ : Bool = false) -> @core.Schema raise {
   ])
   let tag = @core.Entity::new(
     "KTag",
-    properties=[@core.Property::string("slug", nullable=false)],
+    properties=[
+      @core.Property::string("slug", nullable=false),
+      @core.Property::string("code"),
+    ],
     identity=Some(@core.EntityIdentity::new("ktag_slug_ident", ["slug"])),
-    constraints=[@core.UniqueConstraint::new("ktag_slug_uq", ["slug"])],
+    constraints=[@core.UniqueConstraint::new("ktag_code_uq", ["code"])],
     non_null_constraints=[@core.NonNullConstraint::new("ktag_slug_nn", "slug")],
   )
   let summary = @core.Entity::new(

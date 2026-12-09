@@ -857,10 +857,16 @@ fn validate_entity_identity(
                 detail="identity property '\{pname}' cannot be a collection",
               )
             }
-            if prop.computation is Some(_) {
+            if prop.computation is Some(_) || prop.computed_expr is Some(_) {
               raise SchemaError::InvalidIdentity(
                 entity=entity.name,
                 detail="identity property '\{pname}' cannot be owned by a computation",
+              )
+            }
+            if prop.default_value is Some(_) {
+              raise SchemaError::InvalidIdentity(
+                entity=entity.name,
+                detail="identity property '\{pname}' cannot declare default_value",
               )
             }
             match prop.kind {
@@ -870,6 +876,24 @@ fn validate_entity_identity(
                   entity=entity.name,
                   detail="identity property '\{pname}' must be a scalar comparable type",
                 )
+            }
+          }
+        }
+      }
+      for c in entity.constraints {
+        if c.where_clause is None {
+          let c_set : Map[String, Bool] = Map([])
+          for cp in c.properties {
+            c_set[cp] = true
+          }
+          if c_set.length() == seen.length() {
+            let mut same_set = true
+            c_set.each(fn(k, _v) { if !seen.contains(k) { same_set = false } })
+            if same_set {
+              raise SchemaError::InvalidIdentity(
+                entity=entity.name,
+                detail="entity cannot declare both identity '\{id_spec.name}' and unconditional UniqueConstraint '\{c.name}' on the same property set",
+              )
             }
           }
         }
@@ -1108,11 +1132,73 @@ fn validate_data_deps(
 }
 
 ///|
+fn validate_mutation_event_keys(
+  owner_kind : String,
+  owner : String,
+  record_name : String,
+  mutation_type : MutationEventKind,
+  keys : Array[String],
+  entity_map : Map[String, Entity],
+  relation_map : Map[String, Relation],
+  entity_prop_maps : Map[String, Map[String, Property]],
+  entity_rel_props : Map[String, Map[String, String]],
+  relation_prop_maps : Map[String, Map[String, Property]],
+) -> Unit raise SchemaError {
+  if keys.length() == 0 {
+    return
+  }
+  if mutation_type != MutationEventKind::Update {
+    raise SchemaError::InvalidComputation(
+      owner~,
+      detail="\{owner_kind} keys can only be declared on MutationEventKind::Update events",
+    )
+  }
+  for key in keys {
+    if !is_valid_dotted_path(key) {
+      raise SchemaError::InvalidComputation(
+        owner~,
+        detail="\{owner_kind} key '\{key}' must be a valid dotted identifier path",
+      )
+    }
+  }
+  if record_name == interaction_event_entity_name {
+    return
+  }
+  let known : Map[String, Bool] = Map([])
+  let visited : Map[String, Bool] = Map([])
+  if entity_map.contains(record_name) {
+    collect_entity_known_fields(
+      record_name, entity_map, entity_prop_maps, entity_rel_props, visited, known,
+    )
+  } else if relation_map.contains(record_name) {
+    collect_relation_known_fields(
+      record_name, relation_map, relation_prop_maps, visited, known,
+    )
+  } else {
+    return
+  }
+  for key in keys {
+    let root = dotted_root_segment(key)
+    if !known.contains(root) {
+      raise SchemaError::UnknownReference(
+        owner_kind~,
+        owner_name=owner,
+        ref_kind="Property",
+        ref_name="\{record_name}.\{root}",
+      )
+    }
+  }
+}
+
+///|
 fn validate_event_deps(
   owner : String,
   deps : Array[EventDepSpec],
   entity_map : Map[String, Entity],
   relation_map : Map[String, Relation],
+  entity_prop_maps : Map[String, Map[String, Property]],
+  entity_rel_props : Map[String, Map[String, String]],
+  relation_prop_maps : Map[String, Map[String, Property]],
 ) -> Unit raise SchemaError {
   let seen : Map[String, Bool] = Map([])
   for d in deps {
@@ -1132,6 +1218,18 @@ fn validate_event_deps(
         ref_name=d.record_name,
       )
     }
+    validate_mutation_event_keys(
+      "EventDepSpec",
+      "\{owner}.\{d.alias_name}",
+      d.record_name,
+      d.mutation_type,
+      d.keys,
+      entity_map,
+      relation_map,
+      entity_prop_maps,
+      entity_rel_props,
+      relation_prop_maps,
+    )
   }
 }
 
@@ -1419,7 +1517,10 @@ fn validate_computation_spec(
               detail="EventTrack Transform requires at least one event dependency",
             )
           }
-          validate_event_deps(owner, event_deps, entity_map, relation_map)
+          validate_event_deps(
+            owner, event_deps, entity_map, relation_map, entity_prop_maps, entity_rel_props,
+            relation_prop_maps,
+          )
         }
       }
     }
@@ -1480,6 +1581,18 @@ fn validate_computation_spec(
             detail="StateTransfer target_id_path '\{tr.target_id_path}' must be a valid dotted path",
           )
         }
+        validate_mutation_event_keys(
+          "StateTransfer",
+          owner,
+          tr.trigger_record,
+          tr.trigger_mutation,
+          tr.trigger_keys,
+          entity_map,
+          relation_map,
+          entity_prop_maps,
+          entity_rel_props,
+          relation_prop_maps,
+        )
         match tr.trigger_match {
           Some(expr) =>
             validate_record_match_exp(
@@ -1653,7 +1766,15 @@ fn validate_computation_spec(
         relation_prop_maps,
         dict_map,
       )
-      validate_event_deps(owner, cc.event_deps, entity_map, relation_map)
+      validate_event_deps(
+        owner,
+        cc.event_deps,
+        entity_map,
+        relation_map,
+        entity_prop_maps,
+        entity_rel_props,
+        relation_prop_maps,
+      )
     }
   }
 }
@@ -1988,13 +2109,23 @@ fn validate_schema(schema : Schema) -> Unit raise SchemaError {
     match e.merged {
       None => ()
       Some(_) => {
+        let roots : Array[String] = []
+        collect_concrete_entity_roots(e.name, entity_map, Map([]), roots)
+        for rname in roots {
+          match entity_map.get(rname) {
+            Some(rent) if rent.identity is Some(_) =>
+              raise SchemaError::InvalidIdentity(
+                entity=rname,
+                detail="entity '\{rname}' declaring identity cannot share a physical table via MergedEntity '\{e.name}'",
+              )
+            _ => ()
+          }
+        }
         let is_top = match merged_entity_parents.get(e.name) {
           Some(ps) => ps.length() == 0
           None => true
         }
         if is_top {
-          let roots : Array[String] = []
-          collect_concrete_entity_roots(e.name, entity_map, Map([]), roots)
           entity_top_merged[e.name] = e.name
           for rname in roots {
             match entity_top_merged.get(rname) {
