@@ -1142,3 +1142,59 @@
 - **本轮用量**：无（执行环境未报告 token/费用明细）。
 - **活动墙钟**：约 3 分钟。
 - **下一步**：提交文档与证据检查点并推送至 `origin axiom-schema-migration`，通知主 agent 派发 Cycle 14 独立验收者。
+
+---
+
+## [Cycle 14 / M-03 Step 3.1] 主 agent — 派发独立验收者
+
+- **模型与强度**：Gemini 4 Neon (High)（子 agent：`invoke_subagent TypeName="self" Model="inherit"`）
+- **结论**：已核对续用工作者完成 `DEF-C13-01` 修复（5 处 `errdefer @async.protect_from_cancel` + 全工作区 `moon fmt`，仅改动 4 个模糊测试文件，全工作区 `moon fmt --check` 与 `moon check --deny-warn --target native/js` 均零警告零差异通过）的检查点提交（`7a79e40`、`9a19e7d`，已推送至 `origin axiom-schema-migration`）并完整填写「工作者提案」（`M-03` 保持 `开放`），现派发全新的 Cycle 14 独立验收者在干净克隆上复验。
+- **上一轮预期核对**：续用工作者在约 3 分钟内完成修复与全量复测（优于预计 4–8 分钟），具体结论待独立验收者判定。
+- **本轮预期与预计投入**：独立验收者在干净克隆上复验全工作区 `moon fmt --check`、`moon info`（双后端零分歧）、`moon check --deny-warn --target native/js`、`check_q07_gates.mjs`、`Contract all`（`12/12`）与 `--fuzz-seeds 100`；预计验收活动墙钟 5–8 分钟。
+- **偏离说明**：无。
+- **证据位置**：commits `7a79e40` / `9a19e7d`、`docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 Cycle 14 独立验收者返回结论。
+
+
+---
+
+## [Cycle 14 / M-03 Step 3.1] 独立验收者 — 干净克隆复验、`DEF-C13-01` 闭合与推进 `M-03 Step 3.2`
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`。在最后一个代码提交 `7a79e401dd2861b2dce945e1021500ef2afb258e` 的独立干净克隆 `/tmp/axiom-q07-verify-c14` 与独立对抗探针克隆 `/tmp/axiom-q07-verify-c14-probe`（均已清理，PG 零孤儿库）上完成复验：Cycle 13 唯一阻塞实现缺陷 `DEF-C13-01` 已彻底闭合，全工作区格式/接口/双后端零警告检查、`12/12` 契约、`100` 种子扩展压测、`check_q07_gates.mjs` 及 4 组 `errdefer` 失败清理对抗探针全部通过，无新增阻塞缺陷或验证缺口。已以 `progress append 12` 记录本圈实测契约计数，随后按设计 §6 换量为 `m03-main-integration-gates-remaining(down)`（初值 `4`，理由：`q07-contract-cells-passing` 已达终点 `12/12`，无法反映 `M-03 Step 3.2` 剩余的 4 项 `main` 合入与终验门禁），推进 `cycle: 14/16`，置 `next-step: M-03 Step 3.2`（`M-03` 保持 `开放`，待 `Step 3.2` 合入 `origin/main` 与 PR 后标 `待审`）。
+- **上一轮预期核对**（对照 Cycle 13 验收记录「下一步要达成的结果」）：
+  - **预期 1（`DEF-C13-01` 彻底闭合：全工作区 `moon fmt --check`、`moon check --deny-warn --target native/js` 与 `moon info` / `moon info --target js` 全部退出码 `0`）**：**命中** — 干净克隆实测 `moon fmt --check`（ran 155 tasks）退出码 `0`、`moon info` & `moon info --target js`（ran 18 tasks）零 `.mbti` 差异、`moon check --deny-warn --target native` & `js`（ran 19 tasks）均退出码 `0`（`0` warnings、`0` errors），`wasm-gc` `src/core` `10/10`、`src/runtime` `15/15` 双后端零退化（证据：`evidence/cycle-14/verifier_clean_clone.log`）；
+  - **预期 2（`Contract all`、`100` 种子扩展压测与门禁零退化）**：**命中** — `check_q07_gates.mjs .` 退出码 `0`（`12/12`、`0` 越界、`runtimeMbtiCompat.removedCount=0`、`orphanDbsForWorktree=[]`、`totalAxiomTestDbs=0`）；`check_q07_contracts.mjs . --contract all --pkg src/migration` 退出码 `0`（`12/12`、`unknownCount=0`、`native 30.28 s`、`js 15.10 s`、`gatesExit=0`）；`--contract 3 --pkg src/migration --fuzz-seeds 100` 退出码 `0`（`3/3` / `12/12`、`unknownCount=0`、`native 44.69 s`、`js 24.68 s`、`gatesExit=0`）；且 4 组独立对抗探针（`PROBE-1`/`PROBE-2` × `native`/`js` 在真实 PG `errdefer @async.protect_from_cancel` 块内注错）全部精准退出码 `2`、未吞异常、未挂起事件循环且 `totalAxiomTestDbs=0`（证据：`evidence/cycle-14/verifier_clean_clone.log`、`evidence/cycle-14/verifier_adversarial_probes.log`）；
+  - **预期 3（验收通过、换量 `m03-main-integration-gates-remaining(down)` 并推进至 `M-03 Step 3.2`）**：**命中** — 结论为 `接受`，已完成换量与 `next-step` 推进；
+  - **偏离与预计投入核对**：工作者无偏离；续用工作者实耗约 `3 分钟`（优于预计 `4–8 分钟`且主要预期全部命中）；独立验收者实耗约 `6 分钟`（命中预计 `5–8 分钟`）。
+- **本轮预期与预计投入（`cycle 15` / `M-03 Step 3.2`）**：
+  - 预期 1：`origin/main` 上存在经 `gh pr merge --merge` 合入的 PR 与合并提交，包含全部交付代码且写边界零越界、`src/runtime/pkg.generated.mbti` 零行删除；
+  - 预期 2：Cycle 15 独立验收者在 `origin/main` 干净克隆上运行 `check_q07_gates.mjs . --skip-boundary`、`check_q07_contracts.mjs . --contract all --skip-boundary`、`--contract 3 --pkg src/migration --fuzz-seeds 100 --skip-boundary` 与完整 `bash scripts/ci.sh` 全部退出码 `0`、`failedCount=0`、`unknownCount=0`、清理后零残留目录与 PG 库；
+  - 预期 3：确认 `M-03` `已完成`、退休 `R-06`、`m03-main-integration-gates-remaining` 归零（`4 -> 0`）并置 `status: 已完成`；
+  - 预计投入：工作者 `10–15 分钟`，独立验收者 `10–15 分钟`。
+- **偏离说明**：无。
+- **证据位置**：
+  - `docs/axiom-schema-migration/evidence/cycle-14/verifier_clean_clone.log`
+  - `docs/axiom-schema-migration/evidence/cycle-14/verifier_adversarial_probes.log`
+  - `docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`
+  - `docs/axiom-schema-migration/axiom-schema-migration.md`（状态头已更新为 `cycle: 14/16`、`progress: m03-main-integration-gates-remaining(down): 0, 2, 2, 4, 4, 6, 6, 8, 8, 8, 8, 9, 12, 12 || 4`、`next-step: M-03 Step 3.2`）
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 6 分钟。
+- **下一步**：主 agent 派发新工作者执行 `M-03 Step 3.2`（合并最新 `origin/main`、跑通全量 `bash scripts/ci.sh` 与 `--fuzz-seeds 100`、`gh pr create --fill` + `gh pr merge --merge` 合入 `origin/main` 并标 `M-03` 为 `待审`）。
+
+
+---
+
+## [Cycle 15 派发 / M-03 Step 3.2] 主 agent — 核对 Cycle 14 验收结论并派发新工作者
+
+- **模型与强度**：Gemini 4 Neon (High)（主 agent 与新派发工作者均同配置）
+- **结论**：已核对 Cycle 14 独立验收者结论（`接受`）、状态头（`cycle: 14/16`, `current-milestone: M-03`, `milestones: 2/3`, `risks: 5/6`, `progress: m03-main-integration-gates-remaining(down): 0, 2, 2, 4, 4, 6, 6, 8, 8, 8, 8, 9, 12, 12 || 4`, `next-step: M-03 Step 3.2`）与 `axiom-schema-migration-acceptance.md` 完全一致，`DEF-C13-01` 已闭合。已提交并推送 Cycle 14 验收记录与证据日志至 `origin axiom-schema-migration`，现派发全新工作者执行 `M-03 Step 3.2`。
+- **上一轮预期核对**：Cycle 14 独立验收者约 6 分钟完成干净克隆复验与 4 组 `errdefer` 失败清理对抗探针，命中预计的 5–8 分钟与全部预期。
+- **本轮预期与预计投入**：新工作者按 `next-step: M-03 Step 3.2` 与验收记录完成 `git merge origin/main`、全量 `bash scripts/ci.sh` 与 `--fuzz-seeds 100`、经 `gh pr create --fill` + `gh pr merge --merge` 合入 `origin/main` 并标 `M-03` 为 `待审`；预计工作者活动墙钟 10–15 分钟。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`、`docs/axiom-schema-migration/axiom-schema-migration.md`、`docs/axiom-schema-migration/evidence/cycle-14/verifier_clean_clone.log`、`docs/axiom-schema-migration/evidence/cycle-14/verifier_adversarial_probes.log`
+- **本轮用量**：无。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 `M-03 Step 3.2` 工作者完成后核对 PR 合入与检查点，再派发 Cycle 15 独立验收者在 `origin/main` 干净克隆上终验。
