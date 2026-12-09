@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 3/10
-current-milestone: M-02
-milestones: 1/3
-risks: 4/6
-progress: q08-contract-cells-passing(up): 1, 2, 3, 4
+cycle: 4/10
+current-milestone: M-03
+milestones: 2/3
+risks: 5/6
+progress: q08-contract-cells-passing(up): 1, 2, 3, 4, 7
 reentries: 0
-next-step: M-02 Step 2.2：按 D-04 实现 src/declaration_taboo_fuzz_test.mbt（[Q08-C2-T2] >=20 禁忌格 + >=6 合法双胞胎、[Q08-C2-T3] 坏真值自检、[Q08-C2-T4] 静态不可表达登记），通过 Contract 2 默认与 --taboo-seeds 8 压测及全量 bash scripts/ci.sh，将 M-02 标为待审
+next-step: M-03 Step 3.1：按 D-05 在 src/full_stack_parity_e2e_test.mbt 经顶层 @axiom 门面实现 8 子系统全栈领域应用与四象限（SQLite/PG × native/js）规范化快照逐字节对账（[Q08-C3-E1]、[Q08-C3-E2]），跑通双后端与 PG 零孤儿隔离，保持 M-03 为开放交 Cycle 5 验收
 ```
 
 # 设计文档：Axiom 顶层统一门面、声明期防御矩阵、全栈四象限验收与可执行文档（Q-08）
@@ -127,7 +127,7 @@ next-step: M-02 Step 2.2：按 D-04 实现 src/declaration_taboo_fuzz_test.mbt�
 | `R-02` | **已退休**（d0 E-02） | `moon.mod` 设置 `source = "src"` 时 `README.mbt.md` 内含 `async test` 的 `mbt check` 块能否被 `moon test` 在 `native` 和 `js` 自动发现并运行 | `D-07` | 已在 `/tmp/axiom-q08-d0-exp` 建立 `src/README.mbt.md -> ../README.mbt.md` 并实测同步+异步 `mbt check` 在 `native`（2/2）与 `js`（2/2）均自动发现并执行通过（证据：`evidence/d0/e01_e02_facade_readme_exp.txt`）。 |
 | `R-03` | **已退休**（d0/d1 E-03 & qual） | 不在非 `driver` 包引入 C-FFI 的前提下能否稳定采集原生进程 RSS，且 `G3/G4/G5/G6` 与 `Q08-C3-E1/E2/P1` 判定器是否具备正/负向与未知分支判别力 | `D-02`, `D-05`, `D-06` | 已实测 `/usr/bin/time -l` 采样与 `G3/G4/G5/G6` 负向/未知分支资格化（`evidence/d0/e03_native_rss_probe.txt`、`qualification_gates_d0.txt`），并在 d1 隔离克隆完成 `Q08-C3-E1/E2` 四象限跨目标/跨方言分歧与缺失标记资格化（`evidence/d1/b01_four_quadrant_snapshot_qual.txt`）以及 `Q08-C3-P1` 6 点等步长曲线正面 PASS + 刻意 2 节点 Perceus 引用环 ~64 KiB/iter 泄漏 FAIL（实测斜率 `82,362 B/iter`、总增量 `82.4 MiB`）+ 环境变量失效 FAIL + 缺失回显 UNKNOWN 资格化（`evidence/d1/b02_perceus_qual.txt`）。 |
 | `R-04` | **已退休**（Cycle 2 M-01） | 收紧 88 个内部 `.mbti` 符号（尤其 `src/migration` 74 个与删除 `open_postgres_placeholder`）时，是否影响隐藏的跨包测试引用或触发白盒/黑盒测试迁移量超预期 | `D-02` | 已在 `M-01` Step 1.1/1.2 完成全部 8 子包 88 个内部符号收窄与 `open_postgres_placeholder` 删除、10 份迁移白盒测试无损迁移（12/12 测试、906/906 断言零删减）及新增黑盒公共 API 测试，经 Cycle 2 独立验收者在干净克隆复验 `G4=PASS`（0 泄露、0 禁项、0 未知）、Contract 1 `3/3 PASS`、全量 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 256/256`、`js 256/256`）通过并退休（证据：`evidence/cycle-2/verifier_c2_report.txt`）。 |
-| `R-05` | 开放（退休于 `M-02`） | 在 `src/core/schema.mbt` 新增 5 类声明期守卫（`identity`+`default_value`/同集 `UniqueConstraint`/入 `MergedEntity`、`keys` 校验、静态环检）是否与前序 Q-01..Q-07 的任何既有合法测试 Schema 冲突 | `D-03`, `D-04` | 在 `M-02` Step 2.1 实现后立即全量运行 `bash scripts/ci.sh`；若既有测试被拦截，区分是测试夹具不规范（修正夹具）还是守卫过严（精确收窄条件使合法双胞胎通过）并退休。 |
+| `R-05` | **已退休**（Cycle 4 M-02） | 在 `src/core/schema.mbt` 新增声明期守卫（`identity`+`default_value`/同集 `UniqueConstraint`/入 `MergedEntity`、`keys` 校验，及 `D-03` 单一权威环检测边界）是否与前序 Q-01..Q-07 的任何既有合法测试 Schema 冲突 | `D-03`, `D-04` | 已在 `M-02` Step 2.1/2.2 落实现有全仓验证：仅检出 `src/migration/kill_resume_contract_wbtest.mbt` 中 `KTag` 夹具同列同设 `identity` 与无条件 `UniqueConstraint` 违规并按语义无损分离；`src/declaration_taboo_fuzz_test.mbt` 42 禁忌格 + 6 端到端合法双胞胎在 `AXIOM_TABOO_SEEDS=3/8/20`（144/384/960 场景）双后端全绿，经 Cycle 4 独立验收者在干净克隆全量复验 Contract 2 `4/4 PASS`、`bash scripts/ci.sh`（`wasm-gc 13/13`、`native 262/262`、`js 262/262`）与 3 项跨包守卫变异均通过后退休（证据：`evidence/cycle-4/verifier_c4_report.txt`）。 |
 | `R-06` | 开放（退休于 `M-03`） | 将全部 8 个子系统（含 `ActivityManager` + `AsyncComputationEngine` + `MigrationEngine` + 复合视图 + 全同步算子）接入同一 `Controller` 并在 SQLite/PG × `native`/`js` 四象限与 1200 轮原生压测下运行，是否暴露跨子系统钩子顺序、方言差异或 Perceus/C-FFI 内存增长 | `D-05`, `D-06` | 在 `M-03` Step 3.1/3.2 端到端跑通四象限逐字段快照对账与 `200/600/1200` RSS 曲线；若检出跨子系统集成缺陷或泄漏，定位根因修复并补回归测试，待 `Q08-C3-E1/E2/P1/R1/CI` 全绿后退休。 |
 
 ## 5. 验收契约
@@ -179,7 +179,7 @@ next-step: M-02 Step 2.2：按 D-04 实现 src/declaration_taboo_fuzz_test.mbt�
 | 里程碑 | 状态 | 依赖 | 覆盖要求 | 退休风险 | 进度量 | 估算圈数与依据 |
 |---|---|---|---|---|---|---|
 | `M-01`（竖切片：顶层 `@axiom` 门面 + 全仓 `.mbti` 卫生收紧） | 已完成 | 无 | `REQ-01`, `REQ-02`, `REQ-08`, `REQ-09`, `REQ-10` | `R-04`（已退休） | `q08-contract-cells-passing(up)`（实测 `1 -> 3`） | 预计 3 圈，实测 2 圈完成（Cycle 1/2 一次通过，零返工） |
-| `M-02`（声明期防御缺口补齐 + `declaration_taboo_fuzz` 矩阵） | 待审 | `M-01` | `REQ-03`, `REQ-04`, `REQ-08`, `REQ-09`, `REQ-10` | `R-05` | `q08-contract-cells-passing(up)`（预期 `3 -> 7`） | 3 圈（2 功能步 + 1 对抗修复缓冲；含坏真值自检与 150+ 场景压测） |
+| `M-02`（声明期防御缺口补齐 + `declaration_taboo_fuzz` 矩阵） | 已完成 | `M-01` | `REQ-03`, `REQ-04`, `REQ-08`, `REQ-09`, `REQ-10` | `R-05`（已退休） | `q08-contract-cells-passing(up)`（实测 `3 -> 7`） | 预计 3 圈，实测 2 圈完成（Cycle 3/4 一次通过，零返工；含坏真值自检与 384/960 场景压测） |
 | `M-03`（四象限全栈 8 子系统 E2E + Perceus 原生压测 + 可执行 `README.mbt.md`） | 开放 | `M-02` | `REQ-05`, `REQ-06`, `REQ-07`, `REQ-08`, `REQ-09`, `REQ-10` | `R-06` | `q08-contract-cells-passing(up)`（预期 `7 -> 12`） | 4 圈（2 功能步 + 1 修复缓冲 + 1 终验/复评缓冲） |
 
 ### M-01：竖切片 — 顶层 `@axiom` 门面、全仓 `.mbti` 卫生收紧与 Contract 1 闭环

@@ -1,0 +1,80 @@
+=== Cycle 4 Independent Verifier Report (M-02 Step 2.2 / M-02 Pending Review) ===
+Verified Commit (Clean Clone): 5869a98e882d6ca61d5a0b51192c5379128bd2a9
+Code Checkpoint Commit: c671b945e6467d26bf61b167a69add9eadd721f4
+Clean Clone Path: /tmp/axiom-q08-verify-c4 (cleaned up after verification: CLEANUP_OK)
+
+1. Governance / Reference / Interface Diff Audit
+- git diff --stat 128f28b..HEAD -- docs/axiom-facade-and-parity/reference scripts/ci.sh docs/axiom-roadmap/axiom-roadmap.md => (empty, 0 changes)
+- git diff --stat f3cba7f..HEAD -- 'src/*.mbti' 'src/**/*.mbti' => (empty, 0 changes)
+- Code diff scope (95ae5e5..HEAD): only src/declaration_taboo_fuzz_test.mbt (+2959 lines) and src/moon.pkg (+1 line in for "test": "moonbitlang/core/debug").
+
+2. Gates Audit (`node docs/axiom-facade-and-parity/reference/check_q08_gates.mjs .`)
+- G1 (Format & .mbti zero-drift): PASS [1007ms]
+- G2 (Multi-target --deny-warn & core wasm-gc): PASS [1260ms]
+- G3 (Top-level @axiom facade 8-subpackage coverage): PASS [1ms] — 8/8 subpackages, 57/57 required symbols
+- G4 (Full-repo .mbti internal symbol leakage audit): PASS [29ms] — 53 pub symbols: 0 leaked, 0 forbidden, 0 unknown
+- G5 (Perceus static cycle, FFI boundary & zero-dep hygiene): PASS [23ms] — 82 production .mbt files clean
+- G6 (README.mbt.md symlinks & executable mbt check discovery): FAIL [0ms] (expected; scheduled for M-03 Step 3.2)
+- G7 (PG 55439 zero-orphan isolation & roadmap protection): PASS [42ms]
+Summary: pass=6, fail=1, unknown=0, skipped=0 (exit=1 due to G6 only)
+
+3. Contract 1 Non-Regression (`check_q08_contracts.mjs . --contract 1`)
+- [PASS] [Q08-C1-F1]: native:1/1(7947ms), js:1/1(1529ms)
+- [PASS] [Q08-C1-F2]: G1=PASS | G3=PASS | G4=PASS
+- [PASS] [Q08-C1-F3]: G2=PASS | G5=PASS
+Summary: pass=3/3, fail=0, unknown=0, skipped=0 (exit=0)
+
+4. Contract 2 Default & Extended 8-Seed Stress (`check_q08_contracts.mjs . --contract 2 [--taboo-seeds 8]`)
+- Default (AXIOM_TABOO_SEEDS unset -> 3):
+  - [PASS] [Q08-C2-T1]: native:3/3(428ms), js:3/3(173ms), wasm-gc:3/3(32ms)
+  - [PASS] [Q08-C2-T2]: native:1/1(53ms), js:1/1(204ms)
+  - [PASS] [Q08-C2-T3]: native:1/1(42ms), js:1/1(127ms)
+  - [PASS] [Q08-C2-T4]: native:1/1(38ms), js:1/1(117ms)
+  Summary: pass=4/4, fail=0, unknown=0, skipped=0 (exit=0)
+- Extended (`--taboo-seeds 8`):
+  - [PASS] [Q08-C2-T1]: native:3/3(37ms), js:3/3(50ms), wasm-gc:3/3(34ms)
+  - [PASS] [Q08-C2-T2]: native:1/1(77ms), js:1/1(239ms)
+  - [PASS] [Q08-C2-T3]: native:1/1(43ms), js:1/1(131ms)
+  - [PASS] [Q08-C2-T4]: native:1/1(38ms), js:1/1(119ms)
+  Summary: pass=4/4, fail=0, unknown=0, skipped=0 (exit=0)
+- Verbose AXIOM_TABOO_SEEDS Verification (both native and js):
+  - Default native: AXIOM_Q08_TABOO_FUZZ:seeds=3,taboo_cells=42,legal_twins=6,scenarios=144,passed=144
+  - Default js:     AXIOM_Q08_TABOO_FUZZ:seeds=3,taboo_cells=42,legal_twins=6,scenarios=144,passed=144
+  - Seeds=8 native: AXIOM_Q08_TABOO_FUZZ:seeds=8,taboo_cells=42,legal_twins=6,scenarios=384,passed=384
+  - Seeds=8 js:     AXIOM_Q08_TABOO_FUZZ:seeds=8,taboo_cells=42,legal_twins=6,scenarios=384,passed=384
+
+5. Full CI Gate (`bash scripts/ci.sh`) & Post-CI PG Isolation
+- [0/6] ensure-deps.sh: OK
+- [1/6] moon fmt --check: OK
+- [2/6] moon info + .mbti zero-drift: OK (9 tasks)
+- [3/6] moon check --deny-warn (native & js): OK (0 warnings)
+- [4/6] wasm-gc ./src/core: Total tests: 13, passed: 13, failed: 0
+- [5/6] moon test --target native: Total tests: 262, passed: 262, failed: 0 (net +3 from 259)
+- [6/6] moon test --target js: Total tests: 262, passed: 262, failed: 0 (net +3 from 259)
+- Exit code: 0
+- Post-CI G7: PASS (Zero orphan PG test databases for this worktree; no forbidden 5432/iris-wt-; roadmap untouched)
+- Direct psql check on 127.0.0.1:55439 (`SELECT datname FROM pg_database WHERE datname LIKE 'axiom_test_%'`): 0 rows
+- Outline counts: native_outline=262, js_outline=262
+
+6. Independent Adversarial Audit & Cross-Package Mutation Verification
+- Full code review of src/declaration_taboo_fuzz_test.mbt against D-04 and reference declarationTabooFuzz.spec.ts:
+  - 42 registered taboo cells (>= 20) across all 6 categories; every cell asserts exact structured error variant (0 wildcard catch-all passes); failure formatting includes [taboo|legal_twin], cell name, and exact seed.
+  - 6 legal twin cells (>= 6), all executing end-to-end against real SQLite + Controller::setup + write/dispatch/query assertions.
+  - [Q08-C2-T3] exercises both EvalFaultInjection (4 modes) and live un-injected probes (3 probes) directly through evaluate_taboo_cell / evaluate_legal_twin_cell / run_declaration_taboo_matrix.
+  - [Q08-C2-T4] registers 6 compile-time unrepresentable taboos with typed bindings and exhaustive wildcard-free matches.
+- Extended 20-seed stress (AXIOM_TABOO_SEEDS=20, 960 scenarios):
+  - native: AXIOM_Q08_TABOO_FUZZ:seeds=20,taboo_cells=42,legal_twins=6,scenarios=960,passed=960 (1/1 PASS)
+  - js:     AXIOM_Q08_TABOO_FUZZ:seeds=20,taboo_cells=42,legal_twins=6,scenarios=960,passed=960 (1/1 PASS)
+- 3 Independent Production Guard Mutations (distinct from worker self-check):
+  - Mutation 1 (`src/activity/graph.mbt`: CrossLevelTransfer degraded to UnknownTransferEndpoint):
+    FAILED immediately (exit=2): `[taboo] cell='activity_cross_level_transfer' seed=1: taboo guard raised unexpected error variant in phase 'construct': UnknownTransferEndpoint(...)`
+  - Mutation 2 (`src/runtime/scheduler.mbt`: CyclicComputationDependency check bypassed):
+    FAILED immediately (exit=2): `[taboo] cell='cyclic_computation_dependency' seed=1: taboo guard failed to fire in phase 'build': declaration was silently accepted`
+  - Mutation 3 (`src/core/schema.mbt`: EventDepSpec.keys validation bypassed):
+    FAILED immediately (exit=2): `[taboo] cell='transform_event_dep_keys_non_update' seed=1` & `[taboo] cell='transform_event_dep_keys_unknown_property' seed=1` both reported `silently accepted`
+  - Restore check (`git checkout -- .`): AXIOM_Q08_TABOO_FUZZ:seeds=1,taboo_cells=42,legal_twins=6,scenarios=48,passed=48 (exit=0)
+
+7. Verdict & Progress
+- Verdict: ACCEPT (M-02 -> 已完成, R-05 -> 已退休)
+- Measured progress: q08-contract-cells-passing(up) = 7 (Contract 1: 3/3 + Contract 2: 4/4)
+- Next step: M-03 Step 3.1
