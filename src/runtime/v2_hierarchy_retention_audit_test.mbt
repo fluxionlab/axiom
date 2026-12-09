@@ -539,6 +539,8 @@ async test "M-02.2 C02-07 R-07: AdmissionSnapshot HierarchyMatch subtree lock (S
 
     let timeline : Array[String] = []
     let mut tx1_locked_leaf = false
+    let mut tx1_lock_acquired = false
+    let mut sibling_done = false
     ctrl1.register_condition("check_subtree_snapshot", async fn(cctx) {
       let tag = match cctx.interaction_ctx.payload.get("tag") {
         Some(@driver.SqlValue::Text(s)) => s
@@ -547,8 +549,15 @@ async test "M-02.2 C02-07 R-07: AdmissionSnapshot HierarchyMatch subtree lock (S
       if tag == "tx1" {
         tx1_locked_leaf = cctx.snapshot().get("TreeFolder", "a_leaf") is Some(_)
         timeline.push("tx1_locked_subtree")
-        // Hold FOR UPDATE subtree lock while tx2 attempts to lock a_leaf and sibling_tx updates sibling_b
-        @async.sleep(200)
+        tx1_lock_acquired = true
+        // Hold FOR UPDATE subtree lock while sibling_tx updates sibling_b unblocked
+        // and tx2 enters PostgreSQL FOR UPDATE wait on a_leaf.
+        let mut waited = 0
+        while !sibling_done && waited < 2000 {
+          @async.sleep(10)
+          waited = waited + 10
+        }
+        @async.sleep(150)
       }
       true
     })
@@ -563,6 +572,7 @@ async test "M-02.2 C02-07 R-07: AdmissionSnapshot HierarchyMatch subtree lock (S
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text("a_leaf")),
           Map([("touches", @driver.SqlValue::Int(10L))]),
         )
+        timeline.push("tx1_updated_before_commit")
       }
     })
 
@@ -574,21 +584,25 @@ async test "M-02.2 C02-07 R-07: AdmissionSnapshot HierarchyMatch subtree lock (S
             payload=Map([("tag", @driver.SqlValue::Text("tx1"))]),
           ),
         )
-        timeline.push("tx1_committed")
       })
       let t_sibling = group.spawn(async fn() {
-        // Starts while tx1 holds subtree lock -> MUST NOT be blocked because sibling_b is outside subtree!
-        @async.sleep(40)
+        // Starts after tx1 holds subtree lock -> MUST NOT be blocked because sibling_b is outside subtree!
+        while !tx1_lock_acquired {
+          @async.sleep(5)
+        }
         let _ = ctrl1.update_fact(
           "TreeFolder",
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text("sibling_b")),
           Map([("touches", @driver.SqlValue::Int(77L))]),
         )
         timeline.push("sibling_updated_unblocked")
+        sibling_done = true
       })
       let t2 = group.spawn(async fn() {
-        // Starts while tx1 holds subtree lock -> MUST block on a_leaf FOR UPDATE until tx1 commits!
-        @async.sleep(60)
+        // Starts after tx1 holds subtree lock -> MUST block on a_leaf FOR UPDATE until tx1 commits!
+        while !tx1_lock_acquired {
+          @async.sleep(5)
+        }
         let leaf_touches_seen : Int64 = @driver.with_transaction(pg_drv, async fn(
           tx,
         ) {
@@ -614,25 +628,28 @@ async test "M-02.2 C02-07 R-07: AdmissionSnapshot HierarchyMatch subtree lock (S
     assert_true(tx1_locked_leaf)
     // Verify exact serialization:
     // 1. tx1_locked_subtree happened before sibling_updated_unblocked
-    // 2. sibling_updated_unblocked completed BEFORE tx1_committed (row-level subtree lock, not table lock!)
-    // 3. tx2_acquired_leaf happened strictly AFTER tx1_committed (true PG FOR UPDATE blocking!)
+    // 2. sibling_updated_unblocked completed BEFORE tx1_updated_before_commit (row-level subtree lock, not table lock!)
+    // 3. tx2_acquired_leaf happened strictly AFTER tx1_updated_before_commit AND saw committed touches == 10L
+    //    (proving PostgreSQL FOR UPDATE blocked tx2 until tx1's SQL COMMIT!)
     let mut idx_lock = -1
     let mut idx_sib = -1
-    let mut idx_commit = -1
+    let mut idx_before_commit = -1
     let mut idx_tx2 = -1
     for i = 0; i < timeline.length(); i = i + 1 {
       if timeline[i] == "tx1_locked_subtree" {
         idx_lock = i
       } else if timeline[i] == "sibling_updated_unblocked" {
         idx_sib = i
-      } else if timeline[i] == "tx1_committed" {
-        idx_commit = i
+      } else if timeline[i] == "tx1_updated_before_commit" {
+        idx_before_commit = i
       } else if timeline[i] == "tx2_acquired_leaf" {
         idx_tx2 = i
       }
     }
-    assert_true(idx_lock >= 0 && idx_sib > idx_lock && idx_commit > idx_sib)
-    assert_true(idx_tx2 > idx_commit)
+    assert_true(
+      idx_lock >= 0 && idx_sib > idx_lock && idx_before_commit > idx_sib,
+    )
+    assert_true(idx_tx2 > idx_before_commit)
   })
 }
 
