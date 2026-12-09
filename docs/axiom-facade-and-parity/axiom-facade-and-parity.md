@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 0/10
+cycle: 1/10
 current-milestone: M-01
 milestones: 0/3
 risks: 3/6
-progress: q08-contract-cells-passing(up): 1
+progress: q08-contract-cells-passing(up): 1, 2
 reentries: 0
-next-step: M-01 Step 1.1：完成顶层 @axiom 门面 8 子包重导出（src/moon.pkg + src/facade.mbt）、[Q08-C1-F1] 黑盒门面测试，以及非 migration 7 子包 .mbti 收紧（含删除 open_postgres_placeholder 与白盒测试迁 *_wbtest.mbt）
+next-step: M-01 Step 1.2：收紧 src/migration 74 个内部辅助 .mbti 符号（配套内部单测无损迁入 src/migration/*_wbtest.mbt），运行 moon info && moon fmt，全量通过 Contract 1（3/3）与 bash scripts/ci.sh 并将 M-01 标为 待审
 ```
 
 # 设计文档：Axiom 顶层统一门面、声明期防御矩阵、全栈四象限验收与可执行文档（Q-08）

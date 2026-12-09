@@ -1,0 +1,41 @@
+Cycle 1 Independent Verification Report (M-01 Step 1.1)
+=======================================================
+Verified commit : c743c76 (code checkpoint 9702cf7ea40ce09e67d2e5ff59e01a65b0883f7f)
+Clean clone dir : /tmp/axiom-q08-verify-c1 (removed after verification)
+
+1. Gates (check_q08_gates.mjs .)
+- G1 (Format & .mbti zero-drift)         : PASS [1003ms]
+- G2 (Multi-target --deny-warn & core)   : PASS [1162ms]
+- G3 (Top-level @axiom 8-subpkg facade)  : PASS [1ms] (8/8 subpackages, 57/57 required symbols)
+- G4 (.mbti leakage audit, 127 symbols)  : FAIL [64ms] (leaked=74, forbidden=6, unknown=0 — ALL in migration; remaining 7 subpackages leaked=0, forbidden=0)
+  perPkgCounts:
+    core: 6/0, driver: 7/0, storage: 9/0, runtime: 4/0,
+    computations: 4/0, activity: 8/0, async_computations: 2/0, migration: 87/74
+- G5 (Perceus/FFI/zero-dep, 82 files)    : PASS [22ms]
+- G6 (README symlinks & mbt check)       : FAIL [0ms] (expected — scheduled for M-03 Step 3.2)
+- G7 (PG 55439 zero-orphan & roadmap)    : PASS [43ms] (and re-verified PASS [38ms] post-tests)
+
+2. Contract 1 (check_q08_contracts.mjs . --contract 1)
+- [Q08-C1-F1] PASS [6103ms] — native:1/1(4647ms), js:1/1(1456ms)
+- [Q08-C1-F2] FAIL [798ms]  — G1=PASS, G3=PASS, G4=FAIL (migration 74 leaked, 6 forbidden)
+- [Q08-C1-F3] PASS [753ms]  — G2=PASS, G5=PASS
+Summary: pass=2/3 (progress q08-contract-cells-passing = 2)
+
+3. Affected Package Tests & Outline Counts (Clean Clone)
+- Workspace outline count (native): 255 (baseline 252 + facade_test 1 + pg_common_wbtest 1 + errors_wbtest 1)
+- Workspace outline count (js)    : 255
+- Affected 6 packages (./src, ./src/core, ./src/driver, ./src/runtime, ./src/activity, ./src/async_computations):
+  - native: Total tests: 102, passed: 102, failed: 0.
+  - js    : Total tests: 102, passed: 102, failed: 0.
+
+4. Adversarial Checks
+- Direct subpackage bypass grep in src/facade_test.mbt: 0 matches.
+- Pure @axiom compilation test (stripped all subpackage `for "test"` imports from src/moon.pkg & isolated src/facade_test.mbt):
+  - native: Total tests: 1, passed: 1, failed: 0.
+  - js    : Total tests: 1, passed: 1, failed: 0.
+- Full 8-subpackage vs root .mbti symbol audit: 100% of public types, traits, errors, functions, generic functions, and type aliases across all 7 non-migration subpackages + 13 legitimate public migration functions exported; NodeId disambiguated via `ComputationNodeId` and `ActivityNodeId`; 0 of the 74 pending internal migration helpers leaked into root facade.
+- Whitebox migration diff audit:
+  - src/driver/pg_common_wbtest.mbt preserves all 6/6 classify_postgres_error assert_eq assertions verbatim.
+  - src/activity/errors_wbtest.mbt preserves all 10/10 ActivityStateError encode/decode round-trip assertions verbatim.
+  - 3 obsolete open_postgres_placeholder assertions replaced with live PostgresDriver::open / DriverCapability::sqlite().check_for_update() typed error checks.
+- Clean clone cleanup: /tmp/axiom-q08-verify-c1 removed (verified).

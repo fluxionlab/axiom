@@ -148,3 +148,40 @@
 - **本轮用量**：无；付费外部调用：`0`。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待 Cycle 1 独立验收者返回结论。
+
+## [Cycle 1 验收者] `M-01 Step 1.1` — 独立复验与对抗性审查（`接受`）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`。在提交 `c743c76`（代码检查点 `9702cf7ea40ce09e67d2e5ff59e01a65b0883f7f`）的全新干净克隆 `/tmp/axiom-q08-verify-c1` 上独立复验通过，全部 3 条预期命中，无阻塞实现缺陷或契约定义缺陷。已记录实测进度 `q08-contract-cells-passing(up): 1 -> 2`、推进 `cycle: 0/10 -> 1/10`，保持 `M-01` 为 `开放`，并将 `next-step` 更新为 `M-01 Step 1.2`。
+- **上一轮预期核对**（对照 `d1` 独立评审写入验收记录的 Step 1.1 预期）：
+  - 预期 1（`G3` 由 `FAIL` 转为 `PASS`，且 `[Q08-C1-F1]` 在 `native`/`js` 双后端上均从 `UNKNOWN` 转为 `PASS`，进度量 `1 -> 2`）：**命中**（证据：`evidence/cycle-1/verifier_c1_report.txt`：`G3=PASS` 8/8 子包 57/57 必需符号；`[Q08-C1-F1]=PASS` `native:1/1(4647ms)`, `js:1/1(1456ms)`；剔除 `src/moon.pkg` 所有子包 `for "test"` 导入后的对抗纯门面编译测试 `native 1/1` 与 `js 1/1` 全绿）。
+  - 预期 2（`G4` 中非 `migration` 7 个子包 `leaked` 从 `14` 归零为 `0`，`forbiddenPresent` 非 `migration` 14 项归零含 `open_postgres_placeholder` 彻底清除）：**命中**（证据：`verifier_c1_report.txt`：`G4` 报告 `core=0, driver=0, storage=0, runtime=0, computations=0, activity=0, async_computations=0, migration=74`，`forbiddenPresent` 仅余 6 项 `migration:*`；逐行 diff 核实 `pg_common_wbtest.mbt` 6/6 与 `errors_wbtest.mbt` 10/10 断言无损迁移、3 处占位测试替换为真实类型化错误断言）。
+  - 预期 3（`G1`/`G2`/`G5`/`G7` 保持 `PASS`，既有测试总数不低于基线 `>= 252` + 新增 `[Q08-C1-F1]`）：**命中**（证据：`verifier_c1_report.txt`：`G1/G2/G5/G7` 全 `PASS`；受影响 6 包 `native 102/102`、`js 102/102` 全绿；全仓大纲计数 `native=255`、`js=255`；测试后 `G7=PASS` PG `55439` 零孤儿库）。
+  - 预计投入核对：工作者预计 `14–22 分钟`，实耗约 `11 分钟`（命中且全部主要预期达成）；独立验收者预计 `5–8 分钟`，实耗约 `4 分钟`（命中）。
+- **本轮预期与预计投入**（对下一圈 `M-01 Step 1.2`）：
+  - 预期 1：`G4` 转为 `PASS`（全仓 8 子包 `leaked=0, forbidden=0, unknown=0`），Contract 1 达到 `3/3 PASS`（进度量 `2 -> 3`）；
+  - 预期 2：全量 `bash scripts/ci.sh` 在干净克隆上一次性退出码 `0`（测试总数 `>= 255` 且白盒迁移零断言删减，运行后 `G7=PASS`）；
+  - 预期 3：`M-01` 满足全部完成条件可标为 `已完成` 并退休风险 `R-04`；
+  - 预计投入：工作者 Step 1.2 约 `14–22 分钟`；独立验收者 Cycle 2（含全量 `ci.sh`）约 `8–12 分钟`。
+- **偏离说明**：无（干净克隆 `/tmp/axiom-q08-verify-c1` 验完已删除；额外执行了剔除子包 `for "test"` 导入的纯门面隔离编译与全仓 8 子包符号覆盖审计，均满足对抗性核验目的）。
+- **证据位置**：
+  - `docs/axiom-facade-and-parity/evidence/cycle-1/verifier_c1_report.txt`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity.md`（状态头 `cycle: 1/10`, `progress: 1, 2`）
+- **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
+- **活动墙钟**：约 4 分钟。
+- **下一步**：`M-01 Step 1.2`（清零 `src/migration/` 74 项 `.mbti` 内部泄露、全量通过 Contract 1 与 `bash scripts/ci.sh`，将 `M-01` 标为 `待审`）。
+
+---
+
+## [Cycle 2 派发] 主 agent — 派发工作者执行 `M-01 Step 1.2`
+
+- **模型与强度**：Gemini 4 Neon (High)（工作者经 Antigravity 原生 `invoke_subagent TypeName="self" Model="inherit"` 派发）
+- **结论**：已核对 Cycle 1 独立验收者结论 `接受`（`cycle: 1/10`、`progress: 1, 2`、`next-step: M-01 Step 1.2`）与验收记录一致，现新起工作者执行 `M-01 Step 1.2`。
+- **上一轮预期核对**：Cycle 1 独立验收者 3 条预期全部命中，实耗约 `3.5 分钟`（优于预计 `5–8 分钟`）。
+- **本轮预期与预计投入**：见验收记录「下一步要达成的结果」（工作者约 `14–22 分钟`）。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-facade-and-parity/evidence/cycle-1/verifier_c1_report.txt`、`docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`。
+- **本轮用量**：无；付费外部调用：`0`。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待工作者完成 `M-01 Step 1.2` 检查点提交、标记 `M-01` 为 `待审` 并填写「工作者提案」。
