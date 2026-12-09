@@ -1198,3 +1198,30 @@
 - **本轮用量**：无。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待 `M-03 Step 3.2` 工作者完成后核对 PR 合入与检查点，再派发 Cycle 15 独立验收者在 `origin/main` 干净克隆上终验。
+
+---
+
+## [Cycle 15 / M-03 Step 3.2] 工作者 — 合并 `origin/main`、全量门禁与 `100` 种子压测、PR #4 合入 `main` 并标 `M-03` `待审`
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-03 Step 3.2` 全部合入前检查与 PR 合并交付，并将设计文档中 `M-03` 状态更新为 **`待审`**（留待 Cycle 15 独立验收者在 `origin/main` 干净克隆上执行最终全量复验）。
+  - 执行 `git fetch origin && git merge origin/main`（无 rebase，`origin/main` 为 `78ffe42b`，`Already up to date.`，零冲突）；
+  - 合入前全量门禁与扩展压测全绿：`moon fmt --check`、`moon info` + `moon info --target js`（零 `.mbti` 变更与分歧）、`moon check --deny-warn --target native/js`、`check_q07_gates.mjs .`（`12/12`、`0` 越界、`runtimeMbtiCompat.removedCount=0`、`0` 孤儿库）、`check_q07_contracts.mjs . --contract all --pkg src/migration`（`12/12`、`unknownCount=0`、`native 24.79 s` / `js 13.63 s`）、`check_q07_contracts.mjs . --contract 3 --pkg src/migration --fuzz-seeds 100`（`3/3` / `12/12`、`unknownCount=0`、`native 44.32 s` / `js 24.52 s`）以及完整 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 252/252`、`js 252/252`）全部退出码 `0`；复跑 `check_q07_gates.mjs .` 确认 `totalAxiomTestDbs=0`；
+  - 经 `gh pr create --base main --head axiom-schema-migration --fill` 创建 **PR #4**（`https://github.com/fluxionlab/axiom/pull/4`）并以 `gh pr merge --merge`（普通合并提交）合入 `origin/main`（`mergeCommit = 49a7b1cdb537ea71a924bf731c6f06921e157133`，双父 `78ffe42b` + `b0079bb6`）；合入后核实 `origin/main` 与本分支 `src/` 零差异、相对基线 `0` 越界文件、`src/runtime/pkg.generated.mbti` 零行删除。
+- **上一轮预期核对**：工作者不判定自身完成，留待 Cycle 15 独立验收者逐条核对。
+- **本轮预期与预计投入**：预期 Cycle 15 独立验收者在 `origin/main`（`49a7b1c`）全新干净克隆上运行全量门禁、`Contract all`、`--fuzz-seeds 100` 与 `bash scripts/ci.sh` 全部退出码 `0`，确认 `M-03` `已完成`、退休 `R-06`、`m03-main-integration-gates-remaining` 归零并置 `status: 已完成`；预计验收活动墙钟 `10–15 分钟`。
+- **偏离说明**：无。
+- **证据位置**：
+  - PR 与合并提交：PR #4（`https://github.com/fluxionlab/axiom/pull/4`），`origin/main` 合并提交 `49a7b1cdb537ea71a924bf731c6f06921e157133`
+  - 验收提案：`docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`（「工作者提案」段）
+  - 设计文档（`M-03: 待审`）：`docs/axiom-schema-migration/axiom-schema-migration.md`
+  - `docs/axiom-schema-migration/evidence/cycle-15/merge_origin_main.log`
+  - `docs/axiom-schema-migration/evidence/cycle-15/pre_merge_static_gates.log`
+  - `docs/axiom-schema-migration/evidence/cycle-15/check_q07_contracts_all.log`
+  - `docs/axiom-schema-migration/evidence/cycle-15/check_q07_contracts_c3_100seeds.log`
+  - `docs/axiom-schema-migration/evidence/cycle-15/full_ci.log`
+  - `docs/axiom-schema-migration/evidence/cycle-15/post_ci_gates.log`
+  - `docs/axiom-schema-migration/evidence/cycle-15/pr_merge.log`
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 7 分钟。
+- **下一步**：交由主 agent 派发 Cycle 15 独立验收者在 `origin/main`（`49a7b1c`）干净克隆上复验 `M-03`（`待审`）。

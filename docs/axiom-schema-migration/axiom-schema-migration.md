@@ -200,7 +200,7 @@ next-step: M-03 Step 3.2
   - `M-02 Step 2.3`：分阶段 `_MigrationRunState_` / `_MigrationOpLog_` 与全阶段/随机调用点故障注入 kill-resume（含跨全新 `Controller` 续跑，SQLite & 真实 PG，按 `D-08` 与 `N-02` 完整落盘 `schema-applied` 及后续阶段并保证跨进程幂等续跑）（`Q07-C2-K1`），达成 `progress: 8 -> 9`，标 `M-02` `待审`。
 
 ### `M-03`（两大迁移生成式模糊防线、坏真值资格化与合入 `main`）
-- **状态**：`开放`
+- **状态**：`待审`
 - **前置里程碑**：`M-02`
 - **覆盖要求**：`REQ-07`, `REQ-08`, `REQ-09`, `REQ-10`
 - **退休风险**：`R-06`

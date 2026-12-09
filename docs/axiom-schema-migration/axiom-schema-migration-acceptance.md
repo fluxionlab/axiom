@@ -75,4 +75,32 @@
 
 ## 工作者提案
 
-（供下一圈工作者执行 `M-03 Step 3.2` 后填写。）
+- **本步做了什么（`Cycle 15 / M-03 Step 3.2`）**：
+  1. **合并最新 `origin/main`（无 rebase）**：在隔离 worktree `/Users/camus/Work/fluxionlab/axiom-schema-migration` 上执行 `git fetch origin && git merge origin/main`（`origin/main` 为基线 `78ffe42b1e7beeb16d3a26153004f1d3ba41bfe0`，`merge-base` 一致，`Already up to date.`，零冲突、未触碰任何范围外路径；日志见 `docs/axiom-schema-migration/evidence/cycle-15/merge_origin_main.log`）。
+  2. **合入前全量静态门禁、契约矩阵、`100` 种子扩展压测与完整 `bash scripts/ci.sh` 全绿**：
+     - 全工作区 `moon fmt --check`、`moon info` + `moon info --target js`（`src/**/*.mbti` 零变更与零跨后端分歧）、`moon check --deny-warn --target native` 与 `--target js` 全部退出码 `0`（日志见 `evidence/cycle-15/pre_merge_static_gates.log`）；
+     - `node docs/axiom-schema-migration/reference/check_q07_gates.mjs .` 退出码 `0`：`12/12` 通过、`0` 失败、`0` 未知、`writeBoundary.violations = []`、`runtimeMbtiCompat.removedCount = 0`（`+25/-0`）、`orphanDbsForWorktree = []`、`totalAxiomTestDbs = 0`；
+     - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract all --pkg src/migration`（默认 `40` 种子）退出码 `0`：**`12/12`** 全通（`M-01` `4/4`、`M-02` `5/5`、`M-03` `3/3`）、`unknownCount = 0`、`native 12/12 (24.79 s)`、`js 12/12 (13.63 s)`、`gatesExit = 0`（日志见 `evidence/cycle-15/check_q07_contracts_all.log`）；
+     - `node docs/axiom-schema-migration/reference/check_q07_contracts.mjs . --contract 3 --pkg src/migration --fuzz-seeds 100` 退出码 `0`：**`3/3`**（全量 `12/12`）双后端双库零失败、`unknownCount = 0`、`native 12/12 (44.32 s)`、`js 12/12 (24.52 s)`、`gatesExit = 0`（日志见 `evidence/cycle-15/check_q07_contracts_c3_100seeds.log`）；
+     - 完整 `bash scripts/ci.sh` 退出码 `0`：`wasm-gc 10/10`、`native 252/252`、`js 252/252` 全绿（日志见 `evidence/cycle-15/full_ci.log`）；
+     - 复跑 `check_q07_gates.mjs .` 确认 `orphanDbsForWorktree = []`、`totalAxiomTestDbs = 0`（日志见 `evidence/cycle-15/post_ci_gates.log`）。
+  3. **经 PR #4 普通合并提交合入 `origin/main` 并标 `M-03` 为 `待审`**：
+     - 确认 `origin axiom-schema-migration` 与 `HEAD`（`b0079bb6ea3bd0ddffcca53dad25dbad402fe9e4`，包含全部 `src/migration/**` 与 `src/runtime/**` 交付提交）同步后，执行 `gh pr create --base main --head axiom-schema-migration --fill` 创建 **PR #4**（`https://github.com/fluxionlab/axiom/pull/4`），并以 `gh pr merge https://github.com/fluxionlab/axiom/pull/4 --merge`（普通合并提交，非 rebase/squash，未删远端分支）合入 `origin/main`；
+     - `gh pr view` 与 `git fetch origin` 核实：`state = MERGED`、`mergeCommit = 49a7b1cdb537ea71a924bf731c6f06921e157133`（双父提交 `78ffe42b` + `b0079bb6`）、`origin/main` 与本分支 `src/` 差异为 `0`、相对基线 `78ffe42b` 的 `86` 个改动文件全部位于允许写路径内（`0` 越界）、`src/runtime/pkg.generated.mbti` 既有行零删除（`RUNTIME_MBTI_REMOVED=0`）（日志见 `evidence/cycle-15/pr_merge.log`）；
+     - 已将设计文档 `docs/axiom-schema-migration/axiom-schema-migration.md` 中 `M-03` 状态更新为 **`待审`**（未标 `已完成`，不改动状态头指标），仅将本步文档与证据日志提交并推送至 `origin axiom-schema-migration`（未直接向 `main` 推送未验收提交）。
+- **实际投入**：活动墙钟约 `7 分钟`（低于预计 `10–15 分钟`；`0` 付费外部调用、`0` 越界改动、`0` 宿主机 `5432` 触碰）。
+- **对照预期的完成情况**（工作者不判定自身完成，留待 Cycle 15 独立验收者核验）：
+  - 完成条件 1（合并最新 `origin/main`，禁止 rebase）：已完成（`Already up to date.`，`78ffe42b`）。
+  - 完成条件 2（合入前全量静态/契约/`100` 种子/`bash scripts/ci.sh` 全绿、零孤儿库）：已完成并留存全部原始日志。
+  - 完成条件 3（经 `gh pr create --fill` + `gh pr merge --merge` 合入 `origin/main` 并标 `M-03` `待审`）：已完成（PR #4，`mergeCommit 49a7b1cdb537ea71a924bf731c6f06921e157133`，`M-03` 已标 `待审`）。
+  - 交付后自查：已核实 `origin/main`（`49a7b1c`）合并提交双父完整、零越界文件、`src/runtime/pkg.generated.mbti` 零行删除、且本分支 `check_q07_gates.mjs .` 退出码 `0`（`0` 违规、`0` PG 孤儿库）。
+- **进度量的本步值及来源**：
+  - 当前进度量 `m03-main-integration-gates-remaining(down)`：合入前 3 项门禁（合并最新 `origin/main`、全量 `bash scripts/ci.sh` + `--fuzz-seeds 100` 全绿、PR #4 普通合并合入 `origin/main`）已完成并留证（剩余 `1` 项为 Cycle 15 独立验收者在 `origin/main` 干净克隆上的终验，由独立验收者复验后实测归零 `4 -> 0`）。
+- **下一步提案及理由**：
+  - 提请主 agent 派发 **Cycle 15 独立验收者**在 `origin/main`（`49a7b1cdb537ea71a924bf731c6f06921e157133`）的全新干净克隆上（先执行 `bash scripts/ensure-deps.sh`）执行最终全量复验：`check_q07_gates.mjs . --skip-boundary`、`check_q07_contracts.mjs . --contract all --skip-boundary`、`check_q07_contracts.mjs . --contract 3 --pkg src/migration --fuzz-seeds 100 --skip-boundary` 与 `bash scripts/ci.sh`，核验通过后确认 `M-03` `已完成`、退休 `R-06`、`m03-main-integration-gates-remaining` 归零并置 `status: 已完成`。
+- **复评或换量提案**：无。
+- **向主 agent 提过的问题及得到的回答**：无。
+- **交付与证据位置**：
+  - 合入 `origin/main` 的 PR 与合并提交：PR #4（`https://github.com/fluxionlab/axiom/pull/4`），合并提交 `49a7b1cdb537ea71a924bf731c6f06921e157133`（PR head `b0079bb6ea3bd0ddffcca53dad25dbad402fe9e4`，最终代码提交 `7a79e401dd2861b2dce945e1021500ef2afb258e`）
+  - 证据日志目录：`docs/axiom-schema-migration/evidence/cycle-15/`（`merge_origin_main.log`、`pre_merge_static_gates.log`、`check_q07_contracts_all.log`、`check_q07_contracts_c3_100seeds.log`、`full_ci.log`、`post_ci_gates.log`、`pr_merge.log`）
+  - 本步文档与证据检查点提交：随本轮 `git commit && git push origin axiom-schema-migration` 落盘（见 `retro.md` 记录的最终检查点 SHA）。
