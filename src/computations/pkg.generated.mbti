@@ -112,6 +112,27 @@ pub fn ExecutionTraceBook::ids(Self) -> Array[String]
 pub fn ExecutionTraceBook::new() -> Self
 pub fn ExecutionTraceBook::reset_all(Self) -> Unit
 
+pub struct LatestByHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn LatestByHandle::new(String, @runtime.ComputationTarget, @core.LatestBySpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for LatestByHandle
+
+pub struct MaxHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn MaxHandle::new(String, @runtime.ComputationTarget, @core.MaxSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for MaxHandle
+
+pub struct MinHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn MinHandle::new(String, @runtime.ComputationTarget, @core.MinSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for MinHandle
+
 pub struct RealDictionaryHandle {
   trace : ExecutionTrace
   // private fields

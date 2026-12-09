@@ -293,6 +293,65 @@ fn CompSqlSpyDriver::count_for_share_on(
 }
 
 ///|
+fn CompSqlSpyDriver::last_write_index_on(
+  self : CompSqlSpyDriver,
+  table_name : String,
+) -> Int32 {
+  let ins = "INSERT INTO \"" + table_name + "\""
+  let upd = "UPDATE \"" + table_name + "\""
+  let del = "DELETE FROM \"" + table_name + "\""
+  let mut last = -1
+  for i = 0; i < self.entries.length(); i = i + 1 {
+    let trimmed = self.entries[i].sql.trim().to_owned()
+    if trimmed.has_prefix(ins) ||
+      trimmed.has_prefix(upd) ||
+      trimmed.has_prefix(del) {
+      last = i
+    }
+  }
+  last
+}
+
+///|
+/// Counts `SELECT` statements targeting `table_name` issued strictly AFTER the
+/// last write (`INSERT`/`UPDATE`/`DELETE`) on `table_name`, isolating queries
+/// issued by computation propagation from `ERStorage`'s pre-write `old_record` fetch.
+fn CompSqlSpyDriver::count_selects_after_write_on(
+  self : CompSqlSpyDriver,
+  table_name : String,
+) -> Int32 {
+  let start = self.last_write_index_on(table_name) + 1
+  let mut n = 0
+  for i = start; i < self.entries.length(); i = i + 1 {
+    let e = self.entries[i]
+    if spy_sql_starts_with(e.sql, "SELECT ") &&
+      spy_sql_targets_quoted_table(e.sql, table_name) {
+      n = n + 1
+    }
+  }
+  n
+}
+
+///|
+fn CompSqlSpyDriver::count_selects_with_limit_1_after_write_on(
+  self : CompSqlSpyDriver,
+  table_name : String,
+) -> Int32 {
+  let start = self.last_write_index_on(table_name) + 1
+  let mut n = 0
+  for i = start; i < self.entries.length(); i = i + 1 {
+    let e = self.entries[i]
+    let up = spy_ascii_upper(e.sql.trim().to_owned())
+    if up.has_prefix("SELECT ") &&
+      spy_sql_targets_quoted_table(e.sql, table_name) &&
+      up.contains("LIMIT 1") {
+      n = n + 1
+    }
+  }
+  n
+}
+
+///|
 fn CompSqlSpyDriver::dump_sql(self : CompSqlSpyDriver) -> String {
   let lines : Array[String] = []
   for i = 0; i < self.entries.length(); i = i + 1 {

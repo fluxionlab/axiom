@@ -111,10 +111,40 @@ fn build_handle_with_table_map(
       (
         ScopedSequenceHandle::from_table_map(id, target, sq, table_map, trace) :
         &@runtime.ComputationHandle)
-    @core.ComputationSpec::Min(_)
-    | @core.ComputationSpec::Max(_)
-    | @core.ComputationSpec::LatestBy(_)
-    | @core.ComputationSpec::Lookup(_)
+    @core.ComputationSpec::Min(m) =>
+      (
+        MinHandle::from_table_map(
+          id,
+          target,
+          m,
+          table_map,
+          trace,
+          join_key~,
+          schema~,
+        ) : &@runtime.ComputationHandle)
+    @core.ComputationSpec::Max(m) =>
+      (
+        MaxHandle::from_table_map(
+          id,
+          target,
+          m,
+          table_map,
+          trace,
+          join_key~,
+          schema~,
+        ) : &@runtime.ComputationHandle)
+    @core.ComputationSpec::LatestBy(lb) =>
+      (
+        LatestByHandle::from_table_map(
+          id,
+          target,
+          lb,
+          table_map,
+          trace,
+          join_key~,
+          schema~,
+        ) : &@runtime.ComputationHandle)
+    @core.ComputationSpec::Lookup(_)
     | @core.ComputationSpec::KeyedProjection(_)
     | @core.ComputationSpec::RecordStateMachine(_) =>
       raise @runtime.RuntimeError::Unsupported(
@@ -180,8 +210,9 @@ pub fn build_computation_handle(
 
 ///|
 let registered_builtin_operator_keys : Array[String] = [
-  "Count", "Summation", "WeightedSummation", "Average", "Every", "Any", "StateMachine",
-  "Transform", "RealTime", "ScopedSequence", "RealDictionary", "Custom",
+  "Count", "Summation", "WeightedSummation", "Average", "Every", "Any", "Min", "Max",
+  "LatestBy", "StateMachine", "Transform", "RealTime", "ScopedSequence", "RealDictionary",
+  "Custom",
 ]
 
 ///|
