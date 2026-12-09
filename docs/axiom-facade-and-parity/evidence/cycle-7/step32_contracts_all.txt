@@ -1,0 +1,14 @@
+=== Q-08 Contracts Report (/Users/camus/Work/fluxionlab/axiom, filter=all) ===
+[PASS] [Q08-C1-F1] Top-level @axiom facade 8-subpackage blackbox test (native & js) [280ms] — native:1/1(55ms), js:1/1(225ms)
+[PASS] [Q08-C1-F2] Full-repo .mbti hygiene & facade coverage gates (G1, G3, G4) [785ms] — G1=PASS(moon fmt --check, moon info, and native/js .mbti parity clean) | G3=PASS(All 8 subpackages imported and 57 required facade symbols exported) | G4=PASS(Audited 53 top-level pub symbols across 8 subpackages: 0 leaked, 0 forbidden, 0 unknown)
+[PASS] [Q08-C1-F3] Multi-target --deny-warn, src/core wasm-gc, and FFI/Perceus static gate (G2, G5) [761ms] — G2=PASS(native, js, and src/core wasm-gc checks+tests passed with 0 warnings) | G5=PASS(Scanned 82 production .mbt files: 0 FFI leaks, 0 external deps, 0 Perceus static cycles)
+[PASS] [Q08-C2-T1] Core declaration guard unit matrix (native, js, wasm-gc ./src/core) [125ms] — native:3/3(37ms), js:3/3(55ms), wasm-gc:3/3(33ms)
+[PASS] [Q08-C2-T2] declaration_taboo_fuzz surrounding-schema taboo + legal twins (native & js) [269ms] — native:1/1(57ms), js:1/1(212ms)
+[PASS] [Q08-C2-T3] declaration_taboo_fuzz bad-truth sensitivity self-check (native & js) [173ms] — native:1/1(39ms), js:1/1(134ms)
+[PASS] [Q08-C2-T4] Compile-time unrepresentable taboo registry & type-signature audit (native & js) [163ms] — native:1/1(39ms), js:1/1(124ms)
+[PASS] [Q08-C3-E1] Full-stack 8-subsystem E2E via @axiom facade on SQLite (native & js snapshot parity) [398ms] — native:1/1[sha256=fd0dc6d53a312893,len=5603](93ms), js:1/1[sha256=fd0dc6d53a312893,len=5603](304ms), native==js(sha256=fd0dc6d53a312893)
+[PASS] [Q08-C3-E2] Full-stack 8-subsystem E2E via @axiom facade on PostgreSQL + 4-quadrant parity (native & js) [1086ms] — native:1/1[sha256=fd0dc6d53a312893,len=5603](445ms), js:1/1[sha256=fd0dc6d53a312893,len=5603](641ms), 4-quadrant-parity=EQUAL(sha256=fd0dc6d53a312893)
+[PASS] [Q08-C3-P1] Native Perceus stress test + equal-step RSS curve (200/400/600/800/1000/1200) [13495ms] — RSS bounded across 200/400/600/800/1000/1200 iters (echo verified): first=12353536B, last=12599296B, slope=246B/iter (limit 4096B/iter), windowSlopes=[410,1393,-82,-655,164]
+[PASS] [Q08-C3-R1] Executable README.mbt.md mbt check blocks on native & js (G6 + run) [290ms] — native:5/5(66ms), js:5/5(224ms)
+[PASS] [Q08-C3-CI] Full workspace CI gate bash scripts/ci.sh + PG zero-orphan isolation (G7) [122954ms] — scripts/ci.sh exited 0 (122795ms); G7=Zero orphan PG test databases for this worktree; no forbidden 5432/iris-wt-; roadmap untouched
+Summary: pass=12/12, fail=0, unknown=0, skipped=0

@@ -528,3 +528,26 @@
 - **本轮用量**：无；付费外部调用：`0`。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待 `M-03 Step 3.2` 工作者完成最终自测、检查点提交、`M-03` 标 `待审` 与「工作者提案」，随后派发 Cycle 7 独立验收者做终验。
+
+
+## [Cycle 7 工作者] `M-03 Step 3.2` — 实现原生 Perceus 压测与可执行 `README.mbt.md`，通过全套 12/12 契约并将 `M-03` 标为 `待审`
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-03 Step 3.2` 全部实现、对抗自查与全量门禁验证（代码检查点提交 `c425f56d744febf044818540b084407db576a451`），`check_q08_gates.mjs .` 达到 `7/7 PASS`、`check_q08_contracts.mjs . --contract all` 达到 `12/12 PASS`、`--contract 2 --taboo-seeds 8` 保持 `4/4 PASS`、`bash scripts/ci.sh` 一次性退出码 `0`（`wasm-gc 13/13`、`native 270/270`、`js 270/270`，后置 `G7=PASS` PG 零孤儿库），已将 `M-03` 标为 `待审` 交 Cycle 7 独立验收者在干净克隆上做最终里程碑与全任务终验。
+- **上一轮预期核对**（对照 Cycle 5 验收者及 Cycle 6 独立评审写入验收记录的 Step 3.2 预期）：
+  - 预期 1（`check_q08_gates.mjs .` 7/7 PASS、`check_q08_contracts.mjs . --contract all` 12/12 PASS，进度量 `9 -> 12`，`--contract 2 --taboo-seeds 8` 4/4 PASS）：**命中（工作者自测，待验收者独立确认）**（证据：`evidence/cycle-7/step32_gates.txt`、`step32_contracts_all.txt`、`step32_contract2_seeds8.txt`）。
+  - 预期 2（`[Q08-C3-P1]` 6 点等步长 `200/400/600/800/1000/1200` 回显与 RSS 斜率/总增量/单调门禁全通；`README.mbt.md` 双符号链接 + `>= 5` 纯 `@axiom` `mbt check` 块零未执行围栏且在 `native`/`js` 逐索引全部通过）：**命中（工作者自测，待验收者独立确认）**（证据：`step32_contracts_all.txt`：`[Q08-C3-P1]` `first=12353536B, last=12599296B, slope=246B/iter <= 4096B/iter, windowSlopes=[410,1393,-82,-655,164]`；`[Q08-C3-R1]` `native:5/5(66ms), js:5/5(224ms)`；`step32_selfcheck.txt` 负向篡改 `README.mbt.md` 断言立即变红、`AXIOM_PERCEUS_ITERS=15/45` 线性回显、`0` 直接子包绕过）。
+  - 预期 3（完整 `bash scripts/ci.sh` 一次性退出码 `0`，零警告、零 `.mbti` 漂移、PG 零孤儿库）：**命中（工作者自测，待验收者独立确认）**（证据：`step32_contracts_all.txt` `[Q08-C3-CI] PASS`，`scripts/ci.sh exited 0 (122795ms)`、`G7=PASS`）。
+- **本轮预期与预计投入**：交付 Cycle 7 独立验收者在全新干净克隆上完成 `M-03` 闭环及全任务终验（预计验收投入 `10–14 分钟`）。
+- **偏离说明**：无（遵循对话边界未私自修改冻结的 `reference/check_q08_contracts.mjs`，待 Cycle 6 独立评审留档修复并由主 agent 通知后直接基于更新版脚本完成全量复测）。
+- **证据位置**：
+  - 代码检查点提交：`c425f56d744febf044818540b084407db576a451`
+  - `docs/axiom-facade-and-parity/evidence/cycle-7/step32_gates.txt`
+  - `docs/axiom-facade-and-parity/evidence/cycle-7/step32_contracts_all.txt`
+  - `docs/axiom-facade-and-parity/evidence/cycle-7/step32_contract2_seeds8.txt`
+  - `docs/axiom-facade-and-parity/evidence/cycle-7/step32_selfcheck.txt`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`（「工作者提案」段）
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity.md`（`M-03` 标为 `待审`）
+- **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
+- **活动墙钟**：约 16 分钟（11:26–11:42 CST，含中途等待 Cycle 6 复评裁定约 6 分钟）。
+- **下一步**：交付 Cycle 7 独立验收者在全新干净克隆上做 `M-03` 闭环与全任务终验。

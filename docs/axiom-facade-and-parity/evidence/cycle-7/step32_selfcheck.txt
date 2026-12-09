@@ -1,0 +1,14 @@
+=== Self-check 1: README.mbt.md negative assertion mutation ===
+[FAIL] [Q08-C3-R1] Executable README.mbt.md mbt check blocks on native & js (G6 + run) [61ms] — README.mbt.md native test index=4 failed: src/README.mbt.md:672:3-672:85@fluxionlab/axiom FAILED: `Some(Text("USD")) != Some(Text("WRONG_CURRENCY"))`
+Summary: pass=2/5, fail=2, unknown=0, skipped=1
+Mutated contract-3 exit code:  (expected non-zero)
+Restored README.mbt.md.
+
+=== Self-check 2: AXIOM_PERCEUS_ITERS scaling echo in native binary ===
+Outline:   11. fluxionlab/axiom perceus_stress_test.mbt:434 index=0 name="[Q08-C3-P1] native Perceus high-frequency lifecycle stress without cycle leaks"
+AXIOM_Q08_PERCEUS:iters=15,dispatches=75
+AXIOM_Q08_PERCEUS:iters=45,dispatches=225
+
+=== Self-check 3: Pure @axiom facade audit (0 direct subpackage bypasses) ===
+Direct subpackage bypass matches (perceus_stress_test.mbt + README.mbt.md): src/perceus_stress_test.mbt:0
+README.mbt.md:0

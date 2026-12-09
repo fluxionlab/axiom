@@ -1,0 +1,9 @@
+=== Q-08 Gates Report (/Users/camus/Work/fluxionlab/axiom) ===
+[PASS] G1 (Format & .mbti zero-drift) [766ms] — moon fmt --check, moon info, and native/js .mbti parity clean
+[PASS] G2 (Multi-target --deny-warn & core wasm-gc) [914ms] — native, js, and src/core wasm-gc checks+tests passed with 0 warnings
+[PASS] G3 (Top-level @axiom facade 8-subpackage coverage) [1ms] — All 8 subpackages imported and 57 required facade symbols exported
+[PASS] G4 (Full-repo .mbti internal symbol leakage audit) [28ms] — Audited 53 top-level pub symbols across 8 subpackages: 0 leaked, 0 forbidden, 0 unknown
+[PASS] G5 (Perceus static cycle, FFI boundary & zero-dep hygiene) [24ms] — Scanned 82 production .mbt files: 0 FFI leaks, 0 external deps, 0 Perceus static cycles
+[PASS] G6 (README.mbt.md symlinks & executable mbt check discovery) [15ms] — Symlinks valid; 5 mbt check tests discovered in moon test --outline
+[PASS] G7 (PG 55439 zero-orphan isolation & roadmap protection) [41ms] — Zero orphan PG test databases for this worktree; no forbidden 5432/iris-wt-; roadmap untouched
+Summary: pass=7, fail=0, unknown=0, skipped=0

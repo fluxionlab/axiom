@@ -180,7 +180,7 @@ next-step: M-03 Step 3.2：按 D-06 与 D-07 实现 src/perceus_stress_test.mbt�
 |---|---|---|---|---|---|---|
 | `M-01`（竖切片：顶层 `@axiom` 门面 + 全仓 `.mbti` 卫生收紧） | 已完成 | 无 | `REQ-01`, `REQ-02`, `REQ-08`, `REQ-09`, `REQ-10` | `R-04`（已退休） | `q08-contract-cells-passing(up)`（实测 `1 -> 3`） | 预计 3 圈，实测 2 圈完成（Cycle 1/2 一次通过，零返工） |
 | `M-02`（声明期防御缺口补齐 + `declaration_taboo_fuzz` 矩阵） | 已完成 | `M-01` | `REQ-03`, `REQ-04`, `REQ-08`, `REQ-09`, `REQ-10` | `R-05`（已退休） | `q08-contract-cells-passing(up)`（实测 `3 -> 7`） | 预计 3 圈，实测 2 圈完成（Cycle 3/4 一次通过，零返工；含坏真值自检与 384/960 场景压测） |
-| `M-03`（四象限全栈 8 子系统 E2E + Perceus 原生压测 + 可执行 `README.mbt.md`） | 开放 | `M-02` | `REQ-05`, `REQ-06`, `REQ-07`, `REQ-08`, `REQ-09`, `REQ-10` | `R-06` | `q08-contract-cells-passing(up)`（预期 `7 -> 12`） | 4 圈（2 功能步 + 1 修复缓冲 + 1 终验/复评缓冲） |
+| `M-03`（四象限全栈 8 子系统 E2E + Perceus 原生压测 + 可执行 `README.mbt.md`） | 待审 | `M-02` | `REQ-05`, `REQ-06`, `REQ-07`, `REQ-08`, `REQ-09`, `REQ-10` | `R-06` | `q08-contract-cells-passing(up)`（预期 `7 -> 12`） | 4 圈（2 功能步 + 1 修复缓冲 + 1 终验/复评缓冲） |
 
 ### M-01：竖切片 — 顶层 `@axiom` 门面、全仓 `.mbti` 卫生收紧与 Contract 1 闭环
 - **可观察结果**：外部调用方仅导入 `fluxionlab/axiom`（`@axiom`）即可完成 8 大子包的声明、建库、查询、派发、计算、工作流、异步任务与在线迁移调用；全仓 8 个子包 `.mbti` 零内部辅助符号泄露（`G4` `leaked=0, forbidden=0`）、零遗留 `open_postgres_placeholder`、双目标 `.mbti` 零漂移零分歧，全部既有测试零退化。
