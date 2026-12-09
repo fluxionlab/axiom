@@ -13,7 +13,19 @@ import {
 // Values
 pub fn bounded_async_index_name(@storage.SchemaDialect, String, String) -> String
 
+pub fn compile_outbox_ddl(@storage.SchemaDialect) -> Array[String]
+
+pub fn compile_scheduled_trigger_ddl(@storage.SchemaDialect) -> Array[String]
+
+pub async fn drain_due_triggers(@runtime.Controller, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions) -> Array[DrainTriggerOutcome] raise AsyncError
+
+pub let outbox_table_name : String
+
 pub fn resolve_task_table_name(@runtime.ComputationTarget, @core.AsyncConfig) -> String
+
+pub let scheduled_trigger_table_name : String
+
+pub async fn settle_external_process(@runtime.Controller, String, String, Int64, ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions) -> SettleOutcome raise AsyncError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -168,6 +180,166 @@ pub(all) enum AsyncTaskStatus {
 pub fn AsyncTaskStatus::from_db_string(String) -> Self?
 pub fn AsyncTaskStatus::is_terminal(Self) -> Bool
 pub fn AsyncTaskStatus::to_db_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DrainTriggerOutcome {
+  Fired(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, generation_fence~ : Int64, mutation_count~ : Int32)
+  StaleFenceSkipped(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, expected_fence~ : Int64, actual_fence~ : Int64?, reason~ : String)
+  FailedRetry(trigger_id~ : Int64, trigger_key~ : String, attempts~ : Int32, next_due_at_ms~ : Int64, error~ : String)
+  MovedToDeadLetter(trigger_id~ : Int64, trigger_key~ : String, attempts~ : Int32, error~ : String)
+}
+
+pub struct ExternalProcessEngine {
+  // private fields
+}
+pub fn ExternalProcessEngine::attach(Self, @runtime.Controller) -> Unit
+pub fn ExternalProcessEngine::new(@core.Schema, clock? : &@runtime.Clock, outbox_max_retries? : Int32, outbox_retry_backoff_ms? : Int64, outbox_lease_timeout_ms? : Int64) -> Self
+pub async fn ExternalProcessEngine::settle_external_process(Self, @runtime.Controller, String, String, Int64, ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions) -> SettleOutcome raise AsyncError
+pub impl @runtime.RuntimeHook for ExternalProcessEngine
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExternalProcessOutcome {
+  Started
+  Completed(Map[String, @json.Json])
+  Failed(Map[String, @json.Json])
+  Cancelled
+  Expired
+}
+pub fn ExternalProcessOutcome::is_terminal(Self) -> Bool
+pub fn ExternalProcessOutcome::to_kind_string(Self) -> String
+
+pub struct OutboxEngine {
+  // private fields
+}
+pub async fn OutboxEngine::ack_outbox(Self, &@driver.DatabaseDriver, Int64, String, now_ms? : Int64?) -> Bool raise AsyncError
+pub fn OutboxEngine::attach(Self, @runtime.Controller) -> Unit
+pub async fn OutboxEngine::claim_outbox_batch(Self, &@driver.DatabaseDriver, String, topic? : String?, limit? : Int32, lease_timeout_ms? : Int64?, now_ms? : Int64?) -> Array[OutboxEntry] raise AsyncError
+pub async fn OutboxEngine::claim_outbox_batch_in_tx(Self, &@driver.TransactionConn, String, topic? : String?, limit? : Int32, lease_timeout_ms? : Int64?, now_ms? : Int64?) -> Array[OutboxEntry] raise AsyncError
+pub async fn OutboxEngine::cleanup_terminal_entries(Self, &@driver.DatabaseDriver, statuses? : Array[OutboxStatus], older_than_ms? : Int64?, topic? : String?, now_ms? : Int64?) -> Int64 raise AsyncError
+pub async fn OutboxEngine::fail_outbox(Self, &@driver.DatabaseDriver, Int64, String, String, error_code? : String?, now_ms? : Int64?) -> OutboxFailOutcome raise AsyncError
+pub async fn OutboxEngine::find_entry(Self, &@driver.DatabaseDriver, Int64) -> OutboxEntry? raise AsyncError
+pub async fn OutboxEngine::list_entries(Self, &@driver.DatabaseDriver, topic? : String?, status? : OutboxStatus?) -> Array[OutboxEntry] raise AsyncError
+pub fn OutboxEngine::new(@core.Schema, clock? : &@runtime.Clock) -> Self
+pub async fn OutboxEngine::reclaim_expired_leases(Self, &@driver.DatabaseDriver, topic? : String?, now_ms? : Int64?) -> Int64 raise AsyncError
+pub async fn OutboxEngine::replay_dead_letter(Self, &@driver.DatabaseDriver, entry_ids? : Array[Int64]?, topic? : String?, now_ms? : Int64?) -> Int64 raise AsyncError
+pub impl @runtime.PiiErasureHook for OutboxEngine
+pub impl @runtime.RuntimeHook for OutboxEngine
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OutboxEntry {
+  id : Int64
+  spec_name : String
+  topic : String
+  source_record : String
+  record_id : String
+  mutation_kind : String
+  interaction_name : String?
+  payload : @json.Json
+  old_record : @json.Json?
+  subject_refs : Array[OutboxSubjectRef]
+  status : OutboxStatus
+  attempts : Int32
+  max_retries : Int32
+  retry_backoff_ms : Int64
+  lease_timeout_ms : Int64
+  available_at_ms : Int64
+  lease_owner : String?
+  lease_expires_at_ms : Int64?
+  last_error : String?
+  created_at_ms : Int64
+  updated_at_ms : Int64
+  acked_at_ms : Int64?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OutboxFailOutcome {
+  ScheduledRetry(id~ : Int64, attempts~ : Int32, available_at_ms~ : Int64)
+  MovedToDeadLetter(id~ : Int64, attempts~ : Int32, last_error~ : String)
+  LeaseLost
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OutboxStatus {
+  Pending
+  Leased
+  Acked
+  DeadLetter
+}
+pub fn OutboxStatus::from_db_string(String) -> Self?
+pub fn OutboxStatus::is_terminal(Self) -> Bool
+pub fn OutboxStatus::to_db_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OutboxSubjectRef {
+  subject_kind : String
+  subject_id : String
+  record_name : String
+}
+
+pub struct ScheduledTriggerEngine {
+  // private fields
+}
+pub fn ScheduledTriggerEngine::attach(Self, @runtime.Controller) -> Unit
+pub async fn ScheduledTriggerEngine::cancel_trigger(Self, &@driver.DatabaseDriver, String, now_ms? : Int64?) -> Bool raise AsyncError
+pub async fn ScheduledTriggerEngine::cleanup_terminal_triggers(Self, &@driver.DatabaseDriver, statuses? : Array[ScheduledTriggerStatus], older_than_ms? : Int64?, now_ms? : Int64?) -> Int64 raise AsyncError
+pub async fn ScheduledTriggerEngine::drain_due_triggers(Self, @runtime.Controller, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions) -> Array[DrainTriggerOutcome] raise AsyncError
+pub async fn ScheduledTriggerEngine::find_trigger(Self, &@driver.DatabaseDriver, Int64) -> ScheduledTriggerEntry? raise AsyncError
+pub async fn ScheduledTriggerEngine::find_trigger_by_key(Self, &@driver.DatabaseDriver, String) -> ScheduledTriggerEntry? raise AsyncError
+pub async fn ScheduledTriggerEngine::list_triggers(Self, &@driver.DatabaseDriver, trigger_kind? : ScheduledTriggerKind?, spec_name? : String?, status? : ScheduledTriggerStatus?) -> Array[ScheduledTriggerEntry] raise AsyncError
+pub fn ScheduledTriggerEngine::new(@core.Schema, clock? : &@runtime.Clock, lease_timeout_ms? : Int64, max_retries? : Int32, retry_backoff_ms? : Int64) -> Self
+pub async fn ScheduledTriggerEngine::reclaim_expired_leases(Self, &@driver.DatabaseDriver, now_ms? : Int64?) -> Int64 raise AsyncError
+pub impl @runtime.RuntimeHook for ScheduledTriggerEngine
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScheduledTriggerEntry {
+  id : Int64
+  trigger_key : String
+  trigger_kind : ScheduledTriggerKind
+  spec_name : String
+  host_entity : String
+  record_id : String
+  generation_fence : Int64
+  due_at_ms : Int64
+  payload : @json.Json
+  status : ScheduledTriggerStatus
+  attempts : Int32
+  lease_owner : String?
+  lease_expires_at_ms : Int64?
+  last_error : String?
+  created_at_ms : Int64
+  updated_at_ms : Int64
+  fired_at_ms : Int64?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScheduledTriggerKind {
+  Spec
+  RealTime
+  ExternalProcessTimeout
+}
+pub fn ScheduledTriggerKind::from_db_string(String) -> Self?
+pub fn ScheduledTriggerKind::to_db_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScheduledTriggerStatus {
+  Pending
+  Leased
+  Fired
+  Cancelled
+  StaleFenceSkipped
+  DeadLetter
+}
+pub fn ScheduledTriggerStatus::from_db_string(String) -> Self?
+pub fn ScheduledTriggerStatus::is_terminal(Self) -> Bool
+pub fn ScheduledTriggerStatus::to_db_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SettleOutcome {
+  Applied(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64, mutation_count~ : Int32)
+  StaleAttemptIgnored(process_name~ : String, host_entity~ : String, record_id~ : String, expected_fence~ : Int64, actual_fence~ : Int64?)
+  AlreadySettled(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64, settled_as~ : String)
+  HostNotFound(process_name~ : String, host_entity~ : String, record_id~ : String)
+}
 
 // Type aliases
 

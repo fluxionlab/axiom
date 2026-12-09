@@ -1,0 +1,774 @@
+///|
+fn dec_wb(raw : String) -> @core.DecimalValue {
+  @core.DecimalValue::from_string(raw) catch {
+    _ => abort("invalid decimal literal in wbtest: " + raw)
+  }
+}
+
+///|
+fn build_eval_test_table_map() -> @storage.EntityToTableMap {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("eval_mod", entities=[
+      @core.Entity::new("Ledger", properties=[
+        @core.Property::new(
+          "status",
+          @core.PropertyKind::Scalar(@core.ScalarType::String),
+        ),
+        @core.Property::new(
+          "count",
+          @core.PropertyKind::Scalar(@core.ScalarType::Int),
+        ),
+        @core.Property::new(
+          "ratio",
+          @core.PropertyKind::Scalar(@core.ScalarType::Float),
+        ),
+        @core.Property::new(
+          "flag",
+          @core.PropertyKind::Scalar(@core.ScalarType::Boolean),
+        ),
+        @core.Property::new(
+          "balance",
+          @core.PropertyKind::Scalar(
+            @core.ScalarType::Decimal(precision=10, scale=2),
+          ),
+        ),
+        @core.Property::new(
+          "small_dec",
+          @core.PropertyKind::Scalar(
+            @core.ScalarType::Decimal(precision=4, scale=2),
+          ),
+        ),
+        @core.Property::new(
+          "meta",
+          @core.PropertyKind::Scalar(@core.ScalarType::Json),
+        ),
+        @core.Property::new(
+          "updated_at",
+          @core.PropertyKind::Scalar(@core.ScalarType::Timestamp),
+        ),
+      ]),
+    ]),
+  ]) catch {
+    _ => abort("failed to compile eval_mod schema")
+  }
+  @storage.EntityToTableMap::from_schema(schema)
+}
+
+///|
+test "Q04-M02-WB-01: ScalarExpr all 17 variants with DecimalValue exact arithmetic and Kleene 3-valued NULL logic" {
+  let host : Map[String, @driver.SqlValue] = Map([])
+  host.set("i", @driver.SqlValue::Int(10L))
+  host.set("neg_i", @driver.SqlValue::Int(-7L))
+  host.set("f", @driver.SqlValue::Float(2.5))
+  host.set("neg_f", @driver.SqlValue::Float(-3.25))
+  host.set("d", @driver.SqlValue::Decimal(dec_wb("10.50")))
+  host.set("neg_d", @driver.SqlValue::Decimal(dec_wb("-4.25")))
+  host.set("s", @driver.SqlValue::Text("alpha"))
+  host.set("b_true", @driver.SqlValue::Bool(true))
+  host.set("b_false", @driver.SqlValue::Bool(false))
+  host.set("nil", @driver.SqlValue::Null)
+  host.set("meta", @driver.SqlValue::Text("{\"nested\":{\"score\":42}}"))
+
+  // 1-7: Column + 6 literal variants
+  assert_eq(
+    eval_scalar_expr(@core.ScalarExpr::Column("i"), host),
+    @driver.SqlValue::Int(10L),
+  )
+  assert_eq(
+    eval_scalar_expr(@core.ScalarExpr::Column("missing"), host),
+    @driver.SqlValue::Null,
+  )
+  assert_eq(
+    eval_scalar_expr(@core.ScalarExpr::Column("meta.nested.score"), host),
+    @driver.SqlValue::Int(42L),
+  )
+  assert_eq(
+    eval_scalar_expr(@core.ScalarExpr::IntLit(99L), host),
+    @driver.SqlValue::Int(99L),
+  )
+  assert_eq(
+    eval_scalar_expr(@core.ScalarExpr::FloatLit(1.5), host),
+    @driver.SqlValue::Float(1.5),
+  )
+  assert_eq(
+    eval_scalar_expr(@core.ScalarExpr::DecimalLit(dec_wb("12.34")), host),
+    @driver.SqlValue::Decimal(dec_wb("12.34")),
+  )
+  assert_eq(
+    eval_scalar_expr(@core.ScalarExpr::StringLit("hello"), host),
+    @driver.SqlValue::Text("hello"),
+  )
+  assert_eq(
+    eval_scalar_expr(@core.ScalarExpr::BoolLit(true), host),
+    @driver.SqlValue::Bool(true),
+  )
+  assert_eq(
+    eval_scalar_expr(@core.ScalarExpr::NullLit, host),
+    @driver.SqlValue::Null,
+  )
+
+  // 8: Neg
+  assert_eq(
+    eval_scalar_expr(@core.ScalarExpr::Neg(@core.ScalarExpr::Column("i")), host),
+    @driver.SqlValue::Int(-10L),
+  )
+  assert_eq(
+    eval_scalar_expr(@core.ScalarExpr::Neg(@core.ScalarExpr::Column("f")), host),
+    @driver.SqlValue::Float(-2.5),
+  )
+  assert_eq(
+    eval_scalar_expr(@core.ScalarExpr::Neg(@core.ScalarExpr::Column("d")), host),
+    @driver.SqlValue::Decimal(dec_wb("-10.50")),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Neg(@core.ScalarExpr::Column("nil")),
+      host,
+    ),
+    @driver.SqlValue::Null,
+  )
+
+  // 9: Abs
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Abs(@core.ScalarExpr::Column("neg_i")),
+      host,
+    ),
+    @driver.SqlValue::Int(7L),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Abs(@core.ScalarExpr::Column("neg_f")),
+      host,
+    ),
+    @driver.SqlValue::Float(3.25),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Abs(@core.ScalarExpr::Column("neg_d")),
+      host,
+    ),
+    @driver.SqlValue::Decimal(dec_wb("4.25")),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Abs(@core.ScalarExpr::Column("nil")),
+      host,
+    ),
+    @driver.SqlValue::Null,
+  )
+
+  // 10: Binary (Add, Sub, Mul, Div, Mod across Int, Float, Decimal, mixed, NULL)
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Binary(
+        op=@core.ScalarBinaryOp::Add,
+        lhs=@core.ScalarExpr::Column("i"),
+        rhs=@core.ScalarExpr::IntLit(5L),
+      ),
+      host,
+    ),
+    @driver.SqlValue::Int(15L),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Binary(
+        op=@core.ScalarBinaryOp::Sub,
+        lhs=@core.ScalarExpr::Column("d"),
+        rhs=@core.ScalarExpr::DecimalLit(dec_wb("0.75")),
+      ),
+      host,
+    ),
+    @driver.SqlValue::Decimal(dec_wb("9.75")),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Binary(
+        op=@core.ScalarBinaryOp::Mul,
+        lhs=@core.ScalarExpr::Column("d"),
+        rhs=@core.ScalarExpr::IntLit(3L),
+      ),
+      host,
+    ),
+    @driver.SqlValue::Decimal(dec_wb("31.50")),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Binary(
+        op=@core.ScalarBinaryOp::Div,
+        lhs=@core.ScalarExpr::DecimalLit(dec_wb("10.00")),
+        rhs=@core.ScalarExpr::DecimalLit(dec_wb("3.00")),
+      ),
+      host,
+      target_decimal_scale=Some(4),
+    ),
+    @driver.SqlValue::Decimal(dec_wb("3.3333")),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Binary(
+        op=@core.ScalarBinaryOp::Mod,
+        lhs=@core.ScalarExpr::DecimalLit(dec_wb("10.50")),
+        rhs=@core.ScalarExpr::DecimalLit(dec_wb("3.00")),
+      ),
+      host,
+    ),
+    @driver.SqlValue::Decimal(dec_wb("1.50")),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Binary(
+        op=@core.ScalarBinaryOp::Mod,
+        lhs=@core.ScalarExpr::IntLit(10L),
+        rhs=@core.ScalarExpr::IntLit(3L),
+      ),
+      host,
+    ),
+    @driver.SqlValue::Int(1L),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Binary(
+        op=@core.ScalarBinaryOp::Add,
+        lhs=@core.ScalarExpr::Column("i"),
+        rhs=@core.ScalarExpr::Column("f"),
+      ),
+      host,
+    ),
+    @driver.SqlValue::Float(12.5),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Binary(
+        op=@core.ScalarBinaryOp::Add,
+        lhs=@core.ScalarExpr::Column("d"),
+        rhs=@core.ScalarExpr::NullLit,
+      ),
+      host,
+    ),
+    @driver.SqlValue::Null,
+  )
+  // Division by zero & modulo by zero must raise
+  let div_zero_failed = try {
+    let _ = eval_scalar_expr(
+      @core.ScalarExpr::Binary(
+        op=@core.ScalarBinaryOp::Div,
+        lhs=@core.ScalarExpr::DecimalLit(dec_wb("5.00")),
+        rhs=@core.ScalarExpr::DecimalLit(dec_wb("0.00")),
+      ),
+      host,
+    )
+    false
+  } catch {
+    AsyncError::InvalidConfiguration(_) => true
+    _ => false
+  }
+  assert_true(div_zero_failed)
+  let mod_zero_failed = try {
+    let _ = eval_scalar_expr(
+      @core.ScalarExpr::Binary(
+        op=@core.ScalarBinaryOp::Mod,
+        lhs=@core.ScalarExpr::IntLit(5L),
+        rhs=@core.ScalarExpr::IntLit(0L),
+      ),
+      host,
+    )
+    false
+  } catch {
+    AsyncError::InvalidConfiguration(_) => true
+    _ => false
+  }
+  assert_true(mod_zero_failed)
+
+  // 11: Coalesce
+  assert_eq(
+    eval_scalar_expr(@core.ScalarExpr::Coalesce([]), host),
+    @driver.SqlValue::Null,
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Coalesce([
+        @core.ScalarExpr::NullLit,
+        @core.ScalarExpr::Column("missing"),
+        @core.ScalarExpr::IntLit(77L),
+        @core.ScalarExpr::IntLit(88L),
+      ]),
+      host,
+    ),
+    @driver.SqlValue::Int(77L),
+  )
+
+  // 12: Compare (Eq, Ne, Gt, Gte, Lt, Lte + differing decimal scales + NULL -> NULL)
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Compare(
+        op=@core.ScalarCompareOp::Eq,
+        lhs=@core.ScalarExpr::DecimalLit(dec_wb("1.50")),
+        rhs=@core.ScalarExpr::DecimalLit(dec_wb("1.5")),
+      ),
+      host,
+    ),
+    @driver.SqlValue::Bool(true),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Compare(
+        op=@core.ScalarCompareOp::Ne,
+        lhs=@core.ScalarExpr::Column("i"),
+        rhs=@core.ScalarExpr::DecimalLit(dec_wb("10.01")),
+      ),
+      host,
+    ),
+    @driver.SqlValue::Bool(true),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Compare(
+        op=@core.ScalarCompareOp::Gt,
+        lhs=@core.ScalarExpr::Column("d"),
+        rhs=@core.ScalarExpr::IntLit(10L),
+      ),
+      host,
+    ),
+    @driver.SqlValue::Bool(true),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Compare(
+        op=@core.ScalarCompareOp::Gte,
+        lhs=@core.ScalarExpr::Column("i"),
+        rhs=@core.ScalarExpr::IntLit(10L),
+      ),
+      host,
+    ),
+    @driver.SqlValue::Bool(true),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Compare(
+        op=@core.ScalarCompareOp::Lt,
+        lhs=@core.ScalarExpr::Column("s"),
+        rhs=@core.ScalarExpr::StringLit("beta"),
+      ),
+      host,
+    ),
+    @driver.SqlValue::Bool(true),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Compare(
+        op=@core.ScalarCompareOp::Lte,
+        lhs=@core.ScalarExpr::Column("d"),
+        rhs=@core.ScalarExpr::NullLit,
+      ),
+      host,
+    ),
+    @driver.SqlValue::Null,
+  )
+
+  // 13-15: And, Or, Not (Kleene 3-valued logic)
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::And(
+        @core.ScalarExpr::BoolLit(false),
+        @core.ScalarExpr::NullLit,
+      ),
+      host,
+    ),
+    @driver.SqlValue::Bool(false),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::And(
+        @core.ScalarExpr::BoolLit(true),
+        @core.ScalarExpr::NullLit,
+      ),
+      host,
+    ),
+    @driver.SqlValue::Null,
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Or(
+        @core.ScalarExpr::BoolLit(true),
+        @core.ScalarExpr::NullLit,
+      ),
+      host,
+    ),
+    @driver.SqlValue::Bool(true),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Or(
+        @core.ScalarExpr::BoolLit(false),
+        @core.ScalarExpr::NullLit,
+      ),
+      host,
+    ),
+    @driver.SqlValue::Null,
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::Not(@core.ScalarExpr::BoolLit(true)),
+      host,
+    ),
+    @driver.SqlValue::Bool(false),
+  )
+  assert_eq(
+    eval_scalar_expr(@core.ScalarExpr::Not(@core.ScalarExpr::NullLit), host),
+    @driver.SqlValue::Null,
+  )
+
+  // 16-17: IsNull, IsNotNull
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::IsNull(@core.ScalarExpr::Column("nil")),
+      host,
+    ),
+    @driver.SqlValue::Bool(true),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::IsNull(@core.ScalarExpr::Column("i")),
+      host,
+    ),
+    @driver.SqlValue::Bool(false),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::IsNotNull(@core.ScalarExpr::Column("i")),
+      host,
+    ),
+    @driver.SqlValue::Bool(true),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::IsNotNull(@core.ScalarExpr::Column("nil")),
+      host,
+    ),
+    @driver.SqlValue::Bool(false),
+  )
+}
+
+///|
+test "Q04-M02-WB-02: FieldPatchExpr all 10 variants with Decimal(p,s) scaling, overflow rejection, and JSON coercion" {
+  let table_map = build_eval_test_table_map()
+  let host : Map[String, @driver.SqlValue] = Map([])
+  host.set("status", @driver.SqlValue::Text("pending"))
+  host.set("count", @driver.SqlValue::Int(4L))
+  host.set("balance", @driver.SqlValue::Decimal(dec_wb("100.25")))
+  host.set(
+    "meta",
+    @driver.SqlValue::Text("{\"origin\":\"web\",\"tag\":\"vip\"}"),
+  )
+
+  let outcome_json = @json.parse(
+    "{\"refund\":\"12.50\",\"reason\":\"timeout\",\"nested\":{\"code\":504}}",
+  ) catch {
+    _ => abort("bad outcome json")
+  }
+  let event_json = @json.parse("{\"source\":\"scheduler\",\"bonus\":\"0.75\"}") catch {
+    _ => abort("bad event json")
+  }
+  let ctx = PatchEvalContext::new(
+    host,
+    1700000000000L,
+    outcome_json=Some(outcome_json),
+    event_json=Some(event_json),
+  )
+
+  let patches : Array[@core.FieldPatchSpec] = [
+    // 1: Literal (String)
+    @core.FieldPatchSpec::new(
+      property="status",
+      expr=@core.FieldPatchExpr::Literal(Json::string("settled")),
+    ),
+    // 2: DecimalLiteral with rescaling from scale 4 -> DECIMAL(10, 2)
+    @core.FieldPatchSpec::new(
+      property="small_dec",
+      expr=@core.FieldPatchExpr::DecimalLiteral(dec_wb("12.3499")),
+    ),
+    // 3: Null
+    @core.FieldPatchSpec::new(property="ratio", expr=@core.FieldPatchExpr::Null),
+    // 4: NowMs
+    @core.FieldPatchSpec::new(
+      property="updated_at",
+      expr=@core.FieldPatchExpr::NowMs,
+    ),
+    // 5: OutcomePath (nested) + 8: IncrementInt + 9: AddDecimal(OutcomePath) + 10: Scalar
+    @core.FieldPatchSpec::new(
+      property="count",
+      expr=@core.FieldPatchExpr::IncrementInt(field="count", delta=3L),
+    ),
+    @core.FieldPatchSpec::new(
+      property="balance",
+      expr=@core.FieldPatchExpr::AddDecimal(
+        field="balance",
+        delta_expr=@core.FieldPatchExpr::OutcomePath("refund"),
+      ),
+    ),
+    @core.FieldPatchSpec::new(
+      property="flag",
+      expr=@core.FieldPatchExpr::Scalar(
+        @core.ScalarExpr::Compare(
+          op=@core.ScalarCompareOp::Gte,
+          lhs=@core.ScalarExpr::Column("balance"),
+          rhs=@core.ScalarExpr::DecimalLit(dec_wb("100.00")),
+        ),
+      ),
+    ),
+    @core.FieldPatchSpec::new(
+      property="meta",
+      expr=@core.FieldPatchExpr::Literal(
+        @json.parse("{\"ok\":true,\"n\":2}") catch {
+          _ => Json::null()
+        },
+      ),
+    ),
+  ]
+
+  let result = eval_field_patches(table_map, "Ledger", patches, ctx)
+  assert_eq(result.get("status"), Some(@driver.SqlValue::Text("settled")))
+  assert_eq(
+    result.get("small_dec"),
+    Some(@driver.SqlValue::Decimal(dec_wb("12.34"))),
+  )
+  assert_eq(result.get("ratio"), Some(@driver.SqlValue::Null))
+  assert_eq(
+    result.get("updated_at"),
+    Some(@driver.SqlValue::Int(1700000000000L)),
+  )
+  assert_eq(result.get("count"), Some(@driver.SqlValue::Int(7L)))
+  assert_eq(
+    result.get("balance"),
+    Some(@driver.SqlValue::Decimal(dec_wb("112.75"))),
+  )
+  assert_eq(result.get("flag"), Some(@driver.SqlValue::Bool(true)))
+  assert_eq(
+    result.get("meta"),
+    Some(@driver.SqlValue::Text("{\"n\":2,\"ok\":true}")),
+  )
+
+  // 6: HostField (direct + dotted JSON path) & 7: EventPath (direct + missing -> Null)
+  let hf_direct = eval_field_patch_expr(
+    @core.FieldPatchExpr::HostField("status"),
+    ctx,
+  )
+  assert_eq(hf_direct, @driver.SqlValue::Text("pending"))
+  let hf_nested = eval_field_patch_expr(
+    @core.FieldPatchExpr::HostField("meta.tag"),
+    ctx,
+  )
+  assert_eq(hf_nested, @driver.SqlValue::Text("vip"))
+  let ep_direct = eval_field_patch_expr(
+    @core.FieldPatchExpr::EventPath("source"),
+    ctx,
+  )
+  assert_eq(ep_direct, @driver.SqlValue::Text("scheduler"))
+  let ep_missing = eval_field_patch_expr(
+    @core.FieldPatchExpr::EventPath("no_such_key"),
+    ctx,
+  )
+  assert_eq(ep_missing, @driver.SqlValue::Null)
+  let op_nested = eval_field_patch_expr(
+    @core.FieldPatchExpr::OutcomePath("nested.code"),
+    ctx,
+  )
+  assert_eq(op_nested, @driver.SqlValue::Int(504L))
+
+  // IncrementInt from Null/missing starts at 0 + delta
+  let inc_from_missing = eval_field_patch_expr(
+    @core.FieldPatchExpr::IncrementInt(field="missing_counter", delta=-2L),
+    ctx,
+  )
+  assert_eq(inc_from_missing, @driver.SqlValue::Int(-2L))
+
+  // AddDecimal from missing base + EventPath decimal string
+  let add_from_missing = eval_field_patch_expr(
+    @core.FieldPatchExpr::AddDecimal(
+      field="missing_bal",
+      delta_expr=@core.FieldPatchExpr::EventPath("bonus"),
+    ),
+    ctx,
+  )
+  assert_eq(add_from_missing, @driver.SqlValue::Decimal(dec_wb("0.75")))
+
+  // AddDecimal with Null delta propagates Null
+  let add_null_delta = eval_field_patch_expr(
+    @core.FieldPatchExpr::AddDecimal(
+      field="balance",
+      delta_expr=@core.FieldPatchExpr::Null,
+    ),
+    ctx,
+  )
+  assert_eq(add_null_delta, @driver.SqlValue::Null)
+
+  // DECIMAL(4, 2) precision overflow must be rejected (max magnitude is 99.99)
+  let overflow_rejected = try {
+    let _ = eval_field_patches(
+      table_map,
+      "Ledger",
+      [
+        @core.FieldPatchSpec::new(
+          property="small_dec",
+          expr=@core.FieldPatchExpr::DecimalLiteral(dec_wb("100.00")),
+        ),
+      ],
+      ctx,
+    )
+    false
+  } catch {
+    AsyncError::InvalidConfiguration(_) => true
+    _ => false
+  }
+  assert_true(overflow_rejected)
+}
+
+///|
+test "Q04-M02-WB-03 (BUG-M02-02): Scientific notation Double and Json::Number to DecimalValue conversion across all patch & scalar paths" {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("sci_mod", entities=[
+      @core.Entity::new("Metric", properties=[
+        @core.Property::new(
+          "fine_amt",
+          @core.PropertyKind::Scalar(
+            @core.ScalarType::Decimal(precision=12, scale=8),
+          ),
+        ),
+        @core.Property::new(
+          "large_amt",
+          @core.PropertyKind::Scalar(
+            @core.ScalarType::Decimal(precision=24, scale=2),
+          ),
+        ),
+        @core.Property::new(
+          "small_amt",
+          @core.PropertyKind::Scalar(
+            @core.ScalarType::Decimal(precision=10, scale=2),
+          ),
+        ),
+      ]),
+    ]),
+  ]) catch {
+    _ => abort("failed to compile sci_mod")
+  }
+  let table_map = @storage.EntityToTableMap::from_schema(schema)
+  let host : Map[String, @driver.SqlValue] = Map([])
+  host.set("fine_amt", @driver.SqlValue::Decimal(dec_wb("0.00000100")))
+  host.set("flt_tiny", @driver.SqlValue::Float(0.0000001))
+  host.set("flt_neg", @driver.SqlValue::Float(-2.5e-6))
+
+  let outcome_json = @json.parse(
+    "{\"tiny\":0.0000001,\"neg_tiny\":-2.5e-6,\"big\":1e21,\"pos_exp\":1.25e+3}",
+  ) catch {
+    _ => abort("bad sci json")
+  }
+  let ctx = PatchEvalContext::new(host, 1000L, outcome_json=Some(outcome_json))
+
+  // 1. Literal(Json::number(0.0000001)) -> DECIMAL(12, 8) = 0.00000010
+  let p1 = eval_field_patches(
+    table_map,
+    "Metric",
+    [
+      @core.FieldPatchSpec::new(
+        property="fine_amt",
+        expr=@core.FieldPatchExpr::Literal(Json::number(0.0000001)),
+      ),
+      @core.FieldPatchSpec::new(
+        property="large_amt",
+        expr=@core.FieldPatchExpr::Literal(Json::number(1.0e21)),
+      ),
+      @core.FieldPatchSpec::new(
+        property="small_amt",
+        expr=@core.FieldPatchExpr::OutcomePath("pos_exp"),
+      ),
+    ],
+    ctx,
+  )
+  assert_eq(
+    p1.get("fine_amt"),
+    Some(@driver.SqlValue::Decimal(dec_wb("0.00000010"))),
+  )
+  assert_eq(
+    p1.get("large_amt"),
+    Some(@driver.SqlValue::Decimal(dec_wb("1000000000000000000000.00"))),
+  )
+  assert_eq(
+    p1.get("small_amt"),
+    Some(@driver.SqlValue::Decimal(dec_wb("1250.00"))),
+  )
+
+  // 2. AddDecimal with OutcomePath scientific notation & negative exponent
+  let p2 = eval_field_patches(
+    table_map,
+    "Metric",
+    [
+      @core.FieldPatchSpec::new(
+        property="fine_amt",
+        expr=@core.FieldPatchExpr::AddDecimal(
+          field="fine_amt",
+          delta_expr=@core.FieldPatchExpr::OutcomePath("neg_tiny"),
+        ),
+      ),
+    ],
+    ctx,
+  )
+  // 0.00000100 + (-0.0000025) = -0.00000150
+  assert_eq(
+    p2.get("fine_amt"),
+    Some(@driver.SqlValue::Decimal(dec_wb("-0.00000150"))),
+  )
+
+  // 3. ScalarExpr Binary & Compare mixing Decimal and FloatLit(0.0000001) / Float(-2.5e-6)
+  let sum_sci = eval_scalar_expr(
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Add,
+      lhs=@core.ScalarExpr::Column("fine_amt"),
+      rhs=@core.ScalarExpr::FloatLit(0.0000001),
+    ),
+    host,
+  )
+  assert_eq(sum_sci, @driver.SqlValue::Decimal(dec_wb("0.00000110")))
+
+  let cmp_sci = eval_scalar_expr(
+    @core.ScalarExpr::Compare(
+      op=@core.ScalarCompareOp::Eq,
+      lhs=@core.ScalarExpr::DecimalLit(dec_wb("-0.0000025")),
+      rhs=@core.ScalarExpr::Column("flt_neg"),
+    ),
+    host,
+  )
+  assert_eq(cmp_sci, @driver.SqlValue::Bool(true))
+
+  // 4. Outbox BoolExp Decimal comparison with scientific notation Json::Number (same bug class)
+  let ob_match = eval_bool_exp_on_fields(
+    @core.BoolExp::atom("fine_amt", @core.MatchOp::Gte(Json::number(0.0000001))),
+    host,
+  )
+  assert_true(ob_match)
+  let ob_eq = eval_bool_exp_on_fields(
+    @core.BoolExp::atom("fine_amt", @core.MatchOp::Eq(Json::number(1.0e-6))),
+    host,
+  )
+  assert_true(ob_eq)
+
+  // 5. Scientific notation overflow into DECIMAL(10, 2) must be rejected cleanly
+  let sci_overflow = try {
+    let _ = eval_field_patches(
+      table_map,
+      "Metric",
+      [
+        @core.FieldPatchSpec::new(
+          property="small_amt",
+          expr=@core.FieldPatchExpr::OutcomePath("big"),
+        ),
+      ],
+      ctx,
+    )
+    false
+  } catch {
+    AsyncError::InvalidConfiguration(_) => true
+    _ => false
+  }
+  assert_true(sci_overflow)
+}
