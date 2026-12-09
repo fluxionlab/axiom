@@ -1121,8 +1121,134 @@ async fn ERStorage::fetch_join_link_records_map_in_tx(
 }
 
 ///|
-/// Collects before-mutation SQL membership snapshots for all `FilteredEntity` and
+/// Returns `true` if updating `patch_keys` on physical entity `base_entity_name` can affect
+/// any `FilteredEntity`, `MergedEntity`, `FilteredRelation`, or `MergedRelation` view.
+fn ERStorage::has_affected_views_for_entity_update(
+  self : ERStorage,
+  base_entity_name : String,
+  patch_keys : Array[String],
+) -> Bool {
+  let view_names = match
+    self.table_map.views_by_trigger_entity.get(base_entity_name) {
+    Some(list) => list
+    None => return false
+  }
+  for vname in view_names {
+    let view = match self.table_map.get_view(vname) {
+      Some(v) => v
+      None => continue
+    }
+    match view.kind {
+      ViewKind::FilteredEntity | ViewKind::MergedEntity => {
+        if view.resolved_base_name == base_entity_name {
+          return true
+        }
+        for dp in view.dep_paths {
+          if dp.entity_name == base_entity_name &&
+            dep_attributes_match(dp.attributes, Some(patch_keys)) {
+            return true
+          }
+        }
+      }
+      ViewKind::FilteredRelation | ViewKind::MergedRelation =>
+        for dp in view.dep_paths {
+          if dp.entity_name == base_entity_name &&
+            dep_attributes_match(dp.attributes, Some(patch_keys)) {
+            return true
+          }
+        }
+    }
+  }
+  false
+}
+
+///|
+/// Returns `true` if updating `patch_keys` on `mapping` affects any view that cannot be
+/// evaluated strictly in memory on the updated entity's own row (e.g., cross-entity views,
+/// `FilteredRelation`, or `FilteredEntity` with `RelationMatch`/`CustomOp`).
+fn ERStorage::has_non_local_affected_views_for_entity_update(
+  self : ERStorage,
+  mapping : EntityMapping,
+  patch_keys : Array[String],
+) -> Bool {
+  let base_entity_name = mapping.entity_name
+  let view_names = match
+    self.table_map.views_by_trigger_entity.get(base_entity_name) {
+    Some(list) => list
+    None => return false
+  }
+  for vname in view_names {
+    let view = match self.table_map.get_view(vname) {
+      Some(v) => v
+      None => continue
+    }
+    match view.kind {
+      ViewKind::FilteredEntity | ViewKind::MergedEntity => {
+        let self_local = view.resolved_base_name == base_entity_name &&
+          is_local_only_match_exp(mapping, view.resolved_match_exp)
+        if !self_local {
+          if view.resolved_base_name == base_entity_name {
+            return true
+          }
+          for dp in view.dep_paths {
+            if dp.entity_name == base_entity_name &&
+              dep_attributes_match(dp.attributes, Some(patch_keys)) {
+              return true
+            }
+          }
+        }
+      }
+      ViewKind::FilteredRelation | ViewKind::MergedRelation =>
+        for dp in view.dep_paths {
+          if dp.entity_name == base_entity_name &&
+            dep_attributes_match(dp.attributes, Some(patch_keys)) {
+            return true
+          }
+        }
+    }
+  }
+  false
+}
+
+///|
+/// Collects all local columns referenced by local-only `FilteredEntity` views on `mapping`.
+fn ERStorage::collect_local_view_columns_for_entity(
+  self : ERStorage,
+  mapping : EntityMapping,
+  out : Array[String],
+) -> Unit {
+  let base_entity_name = mapping.entity_name
+  let view_names = match
+    self.table_map.views_by_trigger_entity.get(base_entity_name) {
+    Some(list) => list
+    None => return
+  }
+  for vname in view_names {
+    match self.table_map.get_view(vname) {
+      Some(v) if v.is_entity_view() &&
+        v.resolved_base_name == base_entity_name &&
+        is_local_only_match_exp(mapping, v.resolved_match_exp) =>
+        collect_local_match_columns(mapping, v.resolved_match_exp, out)
+      _ => ()
+    }
+  }
+}
+
+///|
+fn map_has_all_ids(rec_map : Map[String, Record], ids : Array[String]) -> Bool {
+  for id in ids {
+    if !rec_map.contains(id) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Collects before-mutation membership snapshots for all `FilteredEntity` and
 /// `FilteredRelation` views triggered when `entity_name` records `changed_ids` mutate.
+/// For local-only `FilteredEntity` views on `entity_name` when `local_before_records` is supplied,
+/// evaluates membership in a single in-memory pass with zero extra SQL queries.
 /// When `include_self_stay` is true, always includes `FilteredEntity` views whose
 /// `resolved_base_name == entity_name` so `stay` members emit accurate `Update` events.
 async fn ERStorage::collect_entity_trigger_checks_in_tx(
@@ -1132,6 +1258,8 @@ async fn ERStorage::collect_entity_trigger_checks_in_tx(
   changed_ids : Array[String],
   changed_fields : Array[String]?,
   include_self_stay~ : Bool = false,
+  local_before_records~ : Map[String, Record]? = None,
+  skip_dying_self_views~ : Bool = false,
 ) -> BeforeViewChecks raise StorageError {
   let checks = BeforeViewChecks::empty()
   if changed_ids.length() == 0 {
@@ -1156,6 +1284,11 @@ async fn ERStorage::collect_entity_trigger_checks_in_tx(
           }
         }
         for dp in view.dep_paths {
+          if skip_dying_self_views &&
+            view.resolved_base_name == base_ent &&
+            dp.path.length() == 0 {
+            continue
+          }
           if dp.entity_name == base_ent &&
             dep_attributes_match(dp.attributes, changed_fields) {
             let affected = self.find_affected_entity_ids_by_path_in_tx(
@@ -1170,20 +1303,49 @@ async fn ERStorage::collect_entity_trigger_checks_in_tx(
           }
         }
         if candidate_ids.length() > 0 {
-          let before_members = self.check_entity_ids_match_view_in_tx(
-            tx, view, candidate_ids,
-          )
-          let before_member_ids : Array[String] = []
-          for id in candidate_ids {
-            if before_members.contains(id) {
-              before_member_ids.push(id)
+          let base_mapping = self.require_entity(view.resolved_base_name)
+          let use_local_eval = view.resolved_base_name == base_ent &&
+            is_local_only_match_exp(base_mapping, view.resolved_match_exp) &&
+            (match local_before_records {
+              Some(rec_map) => map_has_all_ids(rec_map, candidate_ids)
+              None => false
+            })
+          let (before_members, before_records) = if use_local_eval {
+            let rec_map = local_before_records.unwrap()
+            let bm : Map[String, Bool] = Map([])
+            let br : Map[String, Record] = Map([])
+            for id in candidate_ids {
+              match rec_map.get(id) {
+                Some(rec) =>
+                  if self.eval_local_match_exp_bool(
+                      base_mapping,
+                      view.resolved_match_exp,
+                      rec.fields,
+                    ) {
+                    bm.set(id, true)
+                    br.set(id, rec)
+                  }
+                None => ()
+              }
             }
+            (bm, br)
+          } else {
+            let bm = self.check_entity_ids_match_view_in_tx(
+              tx, view, candidate_ids,
+            )
+            let before_member_ids : Array[String] = []
+            for id in candidate_ids {
+              if bm.contains(id) {
+                before_member_ids.push(id)
+              }
+            }
+            let br = self.fetch_entity_records_map_in_tx(
+              tx,
+              view.resolved_base_name,
+              before_member_ids,
+            )
+            (bm, br)
           }
-          let before_records = self.fetch_entity_records_map_in_tx(
-            tx,
-            view.resolved_base_name,
-            before_member_ids,
-          )
           checks.entity_checks.push({
             view_name: view.view_name,
             base_entity_name: view.resolved_base_name,
@@ -1361,6 +1523,7 @@ async fn ERStorage::settle_before_view_checks_in_tx(
   ),
   skip_entity_keys~ : Map[String, Bool] = Map([]),
   skip_link_keys~ : Map[String, Bool] = Map([]),
+  local_after_records~ : Map[String, Record]? = None,
 ) -> Unit raise StorageError {
   for ec in checks.entity_checks {
     let view = match self.table_map.get_view(ec.view_name) {
@@ -1376,20 +1539,47 @@ async fn ERStorage::settle_before_view_checks_in_tx(
     if live_ids.length() == 0 {
       continue
     }
-    let current_records = self.fetch_entity_records_map_in_tx(
-      tx,
-      ec.base_entity_name,
-      live_ids,
-    )
-    let present_ids : Array[String] = []
-    for id in live_ids {
-      if current_records.contains(id) {
-        present_ids.push(id)
+    let base_mapping = self.require_entity(ec.base_entity_name)
+    let use_local_after = is_local_only_match_exp(
+        base_mapping,
+        view.resolved_match_exp,
+      ) &&
+      (match local_after_records {
+        Some(after_map) => map_has_all_ids(after_map, live_ids)
+        None => false
+      })
+    let (current_records, present_ids, after_members) = if use_local_after {
+      let after_map = local_after_records.unwrap()
+      let am : Map[String, Bool] = Map([])
+      for id in live_ids {
+        match after_map.get(id) {
+          Some(rec) =>
+            if self.eval_local_match_exp_bool(
+                base_mapping,
+                view.resolved_match_exp,
+                rec.fields,
+              ) {
+              am.set(id, true)
+            }
+          None => ()
+        }
       }
+      (after_map, live_ids, am)
+    } else {
+      let cur = self.fetch_entity_records_map_in_tx(
+        tx,
+        ec.base_entity_name,
+        live_ids,
+      )
+      let pres : Array[String] = []
+      for id in live_ids {
+        if cur.contains(id) {
+          pres.push(id)
+        }
+      }
+      let am = self.check_entity_ids_match_view_in_tx(tx, view, pres)
+      (cur, pres, am)
     }
-    let after_members = self.check_entity_ids_match_view_in_tx(
-      tx, view, present_ids,
-    )
     for id in present_ids {
       let is_member = after_members.contains(id)
       let was_member = match ledger.get(ec.view_name, id) {
@@ -1611,11 +1801,26 @@ async fn ERStorage::emit_creation_view_events_in_tx(
   ledger : MembershipLedger,
 ) -> Unit raise StorageError {
   // 1. Direct FilteredEntity views on entity_name (in topological view_order)
+  //    Local-only predicates evaluate in memory in a single pass with zero extra SQL queries.
+  let base_mapping = self.require_entity(entity_name)
   for vname in self.table_map.view_order {
     match self.table_map.get_view(vname) {
       Some(v) if v.is_entity_view() && v.resolved_base_name == entity_name => {
-        let matched = self.check_entity_ids_match_view_in_tx(tx, v, [record_id])
-        let is_member = matched.contains(record_id)
+        let is_member = if is_local_only_match_exp(
+            base_mapping,
+            v.resolved_match_exp,
+          ) {
+          self.eval_local_match_exp_bool(
+            base_mapping,
+            v.resolved_match_exp,
+            created.fields,
+          )
+        } else {
+          let matched = self.check_entity_ids_match_view_in_tx(tx, v, [
+            record_id,
+          ])
+          matched.contains(record_id)
+        }
         let was_member = ledger.get(v.view_name, record_id).unwrap_or(false)
         if is_member && !was_member {
           self.push_mutation_event(

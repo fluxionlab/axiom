@@ -480,6 +480,13 @@ pub async fn BusinessTransactionScope::update_fact(
   self.controller.derived_guard.check_write(entity_name, patch)
   let sched = self.controller.ensure_scheduler()
   let now_ms = self.controller.clock.now_ms()
+  let dyn_full = self.controller.compute_dynamic_full_old_record_entities()
+  let policy = resolve_runtime_update_policy(
+    self.controller.storage,
+    self.controller.hooks,
+    Some(dyn_full),
+    entity_name,
+  )
   let events : Array[@storage.RecordMutationEvent] = []
   let updated = self.controller.storage.update_in_tx(
     self.tx,
@@ -487,6 +494,7 @@ pub async fn BusinessTransactionScope::update_fact(
     match_exp,
     patch,
     events,
+    old_record_policy=policy,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -497,6 +505,7 @@ pub async fn BusinessTransactionScope::update_fact(
     events,
     self.controller.hooks,
     self.controller.async_hooks,
+    full_old_record_entities=Some(dyn_full),
   )
   updated
 }

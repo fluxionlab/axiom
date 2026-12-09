@@ -120,6 +120,7 @@ pub struct ComputationContext {
   tx : &@driver.TransactionConn
   now_ms : Int64
   priv hooks : Array[&RuntimeHook]
+  priv full_old_record_entities : Map[String, Bool]?
 }
 
 ///|
@@ -130,7 +131,79 @@ pub fn ComputationContext::new(
   now_ms~ : Int64,
   hooks~ : Array[&RuntimeHook] = [],
 ) -> ComputationContext {
-  { storage, tx, now_ms, hooks, }
+  { storage, tx, now_ms, hooks, full_old_record_entities: None, }
+}
+
+///|
+fn ComputationContext::with_full_old_record_entities(
+  storage~ : @storage.ERStorage,
+  tx~ : &@driver.TransactionConn,
+  now_ms~ : Int64,
+  hooks~ : Array[&RuntimeHook],
+  full_old_record_entities : Map[String, Bool]?,
+) -> ComputationContext {
+  { storage, tx, now_ms, hooks, full_old_record_entities, }
+}
+
+///|
+fn resolve_runtime_update_policy(
+  storage : @storage.ERStorage,
+  hooks : Array[&RuntimeHook],
+  full_old_record_entities : Map[String, Bool]?,
+  entity_name : String,
+) -> @storage.UpdateOldRecordPolicy {
+  let full_map = match full_old_record_entities {
+    Some(m) => m
+    None => return @storage.UpdateOldRecordPolicy::FullSnapshot
+  }
+  let base_entity = storage.table_map.resolve_base_entity_name(entity_name)
+  let checked_names : Array[String] = [entity_name]
+  if base_entity != entity_name {
+    checked_names.push(base_entity)
+  }
+  match storage.table_map.get_entity(base_entity) {
+    Some(mapping) if mapping.has_discriminator =>
+      match storage.table_map.resolve_merged_entity_input(entity_name) {
+        Some(inp) =>
+          if !checked_names.contains(inp.input_name) {
+            checked_names.push(inp.input_name)
+          }
+        None =>
+          storage.table_map.merged_entity_inputs.each(fn(_k, inp) {
+            if inp.physical_base_name == base_entity &&
+              !checked_names.contains(inp.input_name) {
+              checked_names.push(inp.input_name)
+            }
+          })
+      }
+    _ => ()
+  }
+  for hook in hooks {
+    for cname in checked_names {
+      if hook.requires_full_old_record(cname) {
+        return @storage.UpdateOldRecordPolicy::FullSnapshot
+      }
+    }
+  }
+  for cname in checked_names {
+    if full_map.contains(cname) {
+      return @storage.UpdateOldRecordPolicy::FullSnapshot
+    }
+  }
+  @storage.UpdateOldRecordPolicy::PlanDriven
+}
+
+///|
+fn ComputationContext::update_old_record_policy(
+  self : ComputationContext,
+  entity_name : String,
+) -> @storage.UpdateOldRecordPolicy {
+  resolve_runtime_update_policy(
+    self.storage,
+    self.hooks,
+    self.full_old_record_entities,
+    entity_name,
+  )
 }
 
 ///|
@@ -694,6 +767,7 @@ pub(open) trait RuntimeHook {
     Json,
   ) -> Unit raise RuntimeError
   async fn on_schedule_timer(Self, ComputationContext, TimerScheduleRequest) -> Unit raise RuntimeError = _
+  fn requires_full_old_record(Self, String) -> Bool = _
 }
 
 ///|
@@ -704,6 +778,14 @@ impl RuntimeHook with fn after_propagation_before_finalize(_self, _ctx, _events)
 ///|
 impl RuntimeHook with fn on_schedule_timer(_self, _ctx, _request) {
   ()
+}
+
+///|
+/// Conservative default: custom/dynamic `RuntimeHook` implementations receive full `old_record`
+/// snapshots on entity updates unless they explicitly opt into `PlanDriven` optimization
+/// by overriding `requires_full_old_record` to return `false` (`D-03`).
+impl RuntimeHook with fn requires_full_old_record(_self, _record_name) {
+  true
 }
 
 ///|

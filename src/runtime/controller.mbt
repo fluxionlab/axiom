@@ -189,6 +189,8 @@ pub struct ActionWriteContext {
   priv isolation : @driver.IsolationLevel
   priv supports_for_update : Bool
   priv interaction_name : String
+  priv hooks : Array[&RuntimeHook]
+  priv full_old_record_entities : Map[String, Bool]
 }
 
 ///|
@@ -223,7 +225,20 @@ pub async fn ActionWriteContext::update_fact(
   patch : Map[String, @driver.SqlValue],
 ) -> Array[@storage.Record] raise RuntimeError {
   self.derived_guard.check_write(entity_name, patch)
-  self.storage.update_in_tx(self.tx, entity_name, match_exp, patch, self.events) catch {
+  let policy = resolve_runtime_update_policy(
+    self.storage,
+    self.hooks,
+    Some(self.full_old_record_entities),
+    entity_name,
+  )
+  self.storage.update_in_tx(
+    self.tx,
+    entity_name,
+    match_exp,
+    patch,
+    self.events,
+    old_record_policy=policy,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -557,6 +572,121 @@ pub fn Controller::register_hook(
   hook : &RuntimeHook,
 ) -> Unit {
   self.hooks.push(hook)
+}
+
+///|
+fn extract_dep_source_record_name(src : String) -> String? {
+  if src.has_prefix("global:") {
+    None
+  } else if src.has_prefix("entity:") {
+    Some(src[7:].to_owned())
+  } else if src.has_prefix("relation:") {
+    Some(src[9:].to_owned())
+  } else if src.has_prefix("property:") {
+    let rest = src[9:].to_owned()
+    let chars = rest.to_array()
+    for i = 0; i < chars.length(); i = i + 1 {
+      if chars[i] == '.' {
+        return Some(rest[:i].to_owned())
+      }
+    }
+    Some(rest)
+  } else if src.has_prefix("properties:") {
+    let rest = src[11:].to_owned()
+    let chars = rest.to_array()
+    for i = 0; i < chars.length(); i = i + 1 {
+      if chars[i] == '.' {
+        return Some(rest[:i].to_owned())
+      }
+    }
+    Some(rest)
+  } else if src.length() > 0 {
+    Some(src)
+  } else {
+    None
+  }
+}
+
+///|
+fn binding_target_canonical_source_key(target : @core.BindingTarget) -> String {
+  match target {
+    @core.BindingTarget::Global(name) =>
+      ComputationTarget::Global(name).source_key()
+    @core.BindingTarget::Entity(name) =>
+      ComputationTarget::Entity(name).source_key()
+    @core.BindingTarget::Relation(name) =>
+      ComputationTarget::Relation(name).source_key()
+    @core.BindingTarget::Property(record~, property~) =>
+      ComputationTarget::Property(entity=record, property~).source_key()
+    @core.BindingTarget::Properties(record~, properties~) =>
+      ComputationTarget::Properties(record~, properties~).source_key()
+  }
+}
+
+///|
+/// Computes the set of entities that require conservative `FullSnapshot` pre-reads due to
+/// dynamically registered runtime consumers not visible to `Schema::compile` Pass 3:
+/// - `RecordMutationSideEffect`s registered via `register_record_mutation_side_effect`
+///   matching `Update`/`Any`.
+/// - Direct `ComputationHandle`s registered via `register_computation` whose target was not
+///   compiled into `schema.resolved_bindings()`.
+fn Controller::compute_dynamic_full_old_record_entities(
+  self : Controller,
+) -> Map[String, Bool] {
+  let full_map : Map[String, Bool] = Map([])
+  let mark = fn(rec_name : String) -> Unit {
+    full_map.set(rec_name, true)
+    let base = self.storage.table_map.resolve_base_entity_name(rec_name)
+    full_map.set(base, true)
+  }
+  for se in self.extra_side_effects {
+    if mutation_kind_matches(se.mutation_types, @core.MutationEventKind::Update) {
+      mark(se.record_name)
+    }
+  }
+  let direct_handles = self.registry.registered_handles()
+  if direct_handles.length() > 0 {
+    let static_targets : Map[String, Bool] = Map([])
+    for b in self.schema.resolved_bindings() {
+      static_targets.set(binding_target_canonical_source_key(b.target), true)
+    }
+    for h in direct_handles {
+      if !static_targets.contains(h.target().source_key()) {
+        for dep in h.data_dep_sources() {
+          match extract_dep_source_record_name(dep) {
+            Some(rname) => mark(rname)
+            None => ()
+          }
+        }
+        for dep in h.event_dep_sources() {
+          match extract_dep_source_record_name(dep) {
+            Some(rname) => mark(rname)
+            None => ()
+          }
+        }
+      }
+    }
+  }
+  full_map
+}
+
+///|
+/// Resolves the effective `UpdateOldRecordPolicy` for `entity_name` under `D-03`:
+/// returns `FullSnapshot` when any registered `RuntimeHook` returns
+/// `requires_full_old_record == true`, when a dynamically registered `RecordMutationSideEffect`
+/// watches `Update`/`Any` on `entity_name`, or when a dynamically registered `ComputationHandle`
+/// not compiled into `schema.plan()` subscribes to `entity_name`; otherwise returns `PlanDriven`.
+pub fn Controller::effective_update_old_record_policy(
+  self : Controller,
+  entity_name : String,
+) -> @storage.UpdateOldRecordPolicy {
+  let full_map = self.compute_dynamic_full_old_record_entities()
+  resolve_runtime_update_policy(
+    self.storage,
+    self.hooks,
+    Some(full_map),
+    entity_name,
+  )
 }
 
 ///|
@@ -1481,6 +1611,7 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
     for i = 0; i < seed_len; i = i + 1 {
       events.push(phase1_wave[i])
     }
+    let dyn_full = self.compute_dynamic_full_old_record_entities()
     sched.propagate_with_async_hooks(
       self.storage,
       tx,
@@ -1488,6 +1619,7 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
       phase1_wave,
       self.hooks,
       self.async_hooks,
+      full_old_record_entities=Some(dyn_full),
     )
     for i = seed_len; i < phase1_wave.length(); i = i + 1 {
       events.push(phase1_wave[i])
@@ -1754,6 +1886,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
     ""
   }
 
+  let dyn_full = self.compute_dynamic_full_old_record_entities()
   if !is_get {
     match self.action_handlers.get(interaction_name) {
       Some(action_fn) => {
@@ -1766,6 +1899,8 @@ async fn Controller::execute_dispatch_attempt_in_tx(
           isolation: attempt_isolation,
           supports_for_update: use_for_update,
           interaction_name,
+          hooks: self.hooks,
+          full_old_record_entities: dyn_full,
         }
         action_fn(write_ctx, ctx) catch {
           err => raise lift_runtime_error(interaction_name, err)
@@ -1786,6 +1921,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
       events,
       self.hooks,
       self.async_hooks,
+      full_old_record_entities=Some(dyn_full),
     )
   }
 
@@ -2402,6 +2538,7 @@ pub async fn Controller::create_fact(
   self.derived_guard.check_write(entity_name, data)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
+  let dyn_full = self.compute_dynamic_full_old_record_entities()
   let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = @driver.with_transaction(
     self.driver,
     async fn(tx) {
@@ -2416,6 +2553,7 @@ pub async fn Controller::create_fact(
         events,
         self.hooks,
         self.async_hooks,
+        full_old_record_entities=Some(dyn_full),
       )
       self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
       for hook in self.hooks {
@@ -2448,13 +2586,25 @@ pub async fn Controller::update_fact(
   self.derived_guard.check_write(entity_name, patch)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
+  let dyn_full = self.compute_dynamic_full_old_record_entities()
+  let policy = resolve_runtime_update_policy(
+    self.storage,
+    self.hooks,
+    Some(dyn_full),
+    entity_name,
+  )
   let (updated, events) : (
     Array[@storage.Record],
     Array[@storage.RecordMutationEvent],
   ) = @driver.with_transaction(self.driver, async fn(tx) {
     let events : Array[@storage.RecordMutationEvent] = []
     let updated = self.storage.update_in_tx(
-      tx, entity_name, match_exp, patch, events,
+      tx,
+      entity_name,
+      match_exp,
+      patch,
+      events,
+      old_record_policy=policy,
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
@@ -2465,6 +2615,7 @@ pub async fn Controller::update_fact(
       events,
       self.hooks,
       self.async_hooks,
+      full_old_record_entities=Some(dyn_full),
     )
     self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
     for hook in self.hooks {
@@ -2491,6 +2642,7 @@ pub async fn Controller::delete_fact(
   self.derived_guard.check_delete(entity_name)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
+  let dyn_full = self.compute_dynamic_full_old_record_entities()
   let (deleted, events) : (
     Array[@storage.Record],
     Array[@storage.RecordMutationEvent],
@@ -2506,6 +2658,7 @@ pub async fn Controller::delete_fact(
       events,
       self.hooks,
       self.async_hooks,
+      full_old_record_entities=Some(dyn_full),
     )
     self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
     for hook in self.hooks {

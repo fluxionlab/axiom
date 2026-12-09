@@ -25,6 +25,8 @@ pub let dispatch_idempotency_table_name : String
 
 pub fn encode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise StorageError
 
+pub fn is_local_only_match_exp(EntityMapping, MatchExp) -> Bool
+
 pub fn managed_check_constraint_name(String, String) -> String
 
 pub fn managed_identity_index_name(String, Array[String]) -> String
@@ -73,6 +75,15 @@ pub(all) enum AttributeQuery {
   All
   Fields(Array[String])
   Tree(fields~ : Array[String], relations~ : Array[RelationQuery])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CasUpdateOutcome {
+  Applied(Record)
+  NotFound
+  StateMismatch(actual~ : @driver.SqlValue)
+  VersionMismatch(actual~ : @driver.SqlValue)
+  FenceMismatch(actual~ : @driver.SqlValue)
 }
 
 #derive(Eq, @debug.Debug)
@@ -143,11 +154,15 @@ pub async fn ERStorage::atomic_compare_and_set(Self, &@driver.DatabaseDriver, At
 pub async fn ERStorage::atomic_compare_and_set_global(Self, &@driver.DatabaseDriver, String, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise StorageError
 pub async fn ERStorage::atomic_compare_and_set_global_in_tx(Self, &@driver.TransactionConn, String, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?, supports_for_update? : Bool?) -> Bool raise StorageError
 pub async fn ERStorage::atomic_compare_and_set_in_tx(Self, &@driver.TransactionConn, AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?, supports_for_update? : Bool?) -> Bool raise StorageError
+pub async fn ERStorage::atomic_delta(Self, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> Array[Record] raise StorageError
+pub async fn ERStorage::atomic_delta_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> Array[Record] raise StorageError
 pub async fn ERStorage::atomic_increment(Self, &@driver.DatabaseDriver, AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub async fn ERStorage::atomic_increment_global(Self, &@driver.DatabaseDriver, String, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub async fn ERStorage::atomic_increment_global_in_tx(Self, &@driver.TransactionConn, String, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub async fn ERStorage::atomic_increment_in_tx(Self, &@driver.TransactionConn, AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub async fn ERStorage::claim_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, Int64, supports_for_update? : Bool?) -> DispatchIdempotencyClaimOutcome raise StorageError
+pub async fn ERStorage::compare_and_set_record(Self, &@driver.DatabaseDriver, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : UpdateOldRecordPolicy) -> CasUpdateOutcome raise StorageError
+pub async fn ERStorage::compare_and_set_record_in_tx(Self, &@driver.TransactionConn, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : UpdateOldRecordPolicy) -> CasUpdateOutcome raise StorageError
 pub async fn ERStorage::create(Self, &@driver.DatabaseDriver, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::create_in_tx(Self, &@driver.TransactionConn, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::create_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent], properties? : Map[String, @driver.SqlValue]) -> Record raise StorageError
@@ -159,10 +174,11 @@ pub async fn ERStorage::delete_in_tx(Self, &@driver.TransactionConn, String, Mat
 pub async fn ERStorage::delete_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation_in_tx(Self, &@driver.TransactionConn, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub fn ERStorage::entity_creation_order(Self) -> Array[String]
+pub fn ERStorage::eval_local_match_exp_bool(Self, EntityMapping, MatchExp, Map[String, @driver.SqlValue]) -> Bool raise StorageError
 pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?) -> Array[Record] raise StorageError
-pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?, for_update? : Bool) -> Array[Record] raise StorageError
+pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_one(Self, &@driver.DatabaseDriver, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?) -> Record? raise StorageError
-pub async fn ERStorage::find_one_in_tx(Self, &@driver.TransactionConn, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?, for_update? : Bool) -> Record? raise StorageError
+pub async fn ERStorage::find_one_in_tx(Self, &@driver.TransactionConn, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?) -> Record? raise StorageError
 pub async fn ERStorage::find_relation_by_id(Self, &@driver.DatabaseDriver, String, String) -> Record? raise StorageError
 pub async fn ERStorage::find_relation_by_id_in_tx(Self, &@driver.TransactionConn, String, String) -> Record? raise StorageError
 pub async fn ERStorage::find_relations(Self, &@driver.DatabaseDriver, String, source_id? : String?, target_id? : String?) -> Array[Record] raise StorageError
@@ -175,14 +191,16 @@ pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyT
 pub async fn ERStorage::set_global_value(Self, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value_in_tx(Self, &@driver.TransactionConn, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver) -> Unit raise StorageError
-pub async fn ERStorage::update(Self, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Array[Record] raise StorageError
-pub async fn ERStorage::update_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Array[Record] raise StorageError
+pub async fn ERStorage::update(Self, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> Array[Record] raise StorageError
+pub async fn ERStorage::update_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> Array[Record] raise StorageError
 pub async fn ERStorage::update_relation(Self, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::update_relation_by_id(Self, &@driver.DatabaseDriver, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::update_relation_by_id_in_tx(Self, &@driver.TransactionConn, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::update_relation_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::update_with_relations(Self, &@driver.DatabaseDriver, String, MatchExp, WriteWithRelations, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::update_with_relations_in_tx(Self, &@driver.TransactionConn, String, MatchExp, WriteWithRelations, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
+pub async fn ERStorage::upsert_by_key(Self, &@driver.DatabaseDriver, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> UpsertOutcome raise StorageError
+pub async fn ERStorage::upsert_by_key_in_tx(Self, &@driver.TransactionConn, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> UpsertOutcome raise StorageError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct EntityMapping {
@@ -549,6 +567,14 @@ pub fn RelationWriteOp::link_many(Array[String]) -> Self
 pub fn RelationWriteOp::link_many_with_props(Array[(String, Map[String, @driver.SqlValue])]) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum RowLockMode {
+  None
+  ForUpdate
+  ForShare
+  ForUpdateSkipLocked
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct SchemaDialect {
   dialect : @driver.Dialect
   max_identifier_length : Int32
@@ -571,6 +597,19 @@ pub fn SchemaDialect::validate_identifier_length(Self, String, String) -> Unit r
 pub(all) enum SortDirection {
   Asc
   Desc
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UpdateOldRecordPolicy {
+  FullSnapshot
+  PlanDriven
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UpsertOutcome {
+  Inserted(Record)
+  Updated(Record)
+  Unchanged(Record)
 }
 
 #derive(Eq, @debug.Debug)

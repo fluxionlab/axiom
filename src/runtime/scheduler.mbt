@@ -1478,6 +1478,7 @@ async fn apply_record_patch_in_tx(
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
             effective,
             emitted_out,
+            old_record_policy=ctx.update_old_record_policy(record_name),
           ) catch {
             err => raise RuntimeError::Storage(err)
           }
@@ -1640,6 +1641,7 @@ async fn apply_computation_output(
                         @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
                         patch,
                         emitted_out,
+                        old_record_policy=ctx.update_old_record_policy(entity),
                       ) catch {
                         err => raise RuntimeError::Storage(err)
                       }
@@ -1839,8 +1841,15 @@ pub async fn Scheduler::propagate_with_async_hooks(
   hooks : Array[&RuntimeHook],
   async_hooks : Array[&AsyncTaskLifecycleHook],
   start_rank~ : Int32 = 0,
+  full_old_record_entities~ : Map[String, Bool]? = None,
 ) -> Unit raise RuntimeError {
-  let ctx = ComputationContext::new(storage~, tx~, now_ms~, hooks~)
+  let ctx = ComputationContext::with_full_old_record_entities(
+    storage~,
+    tx~,
+    now_ms~,
+    hooks~,
+    full_old_record_entities,
+  )
   let n = self.handles.length()
   let effective_start = if start_rank < 0 { 0 } else { start_rank }
   self.last_propagation_routed_candidates = 0

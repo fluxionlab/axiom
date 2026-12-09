@@ -661,7 +661,7 @@ fn ERStorage::resolve_scalar_path(
   let t0_alias = "s" + cur_a.to_string()
   cur_a = cur_a + 1
   let where_parts : Array[String] = []
-  let (from_sql, link0_alias_opt) = match rel0.layout {
+  let (from_sql, link0_alias_opt) : (String, String?) = match rel0.layout {
     RelationLayout::InlineForeignKey(fk_column~, ..) => {
       let from_s = "FROM " +
         self.dialect.quote_identifier(target0.table_name) +
@@ -2451,6 +2451,52 @@ fn expand_field_list(
 }
 
 ///|
+fn resolve_row_lock_mode(
+  for_update : Bool,
+  lock_mode : RowLockMode?,
+) -> RowLockMode {
+  match lock_mode {
+    Some(m) => m
+    None => if for_update { RowLockMode::ForUpdate } else { RowLockMode::None }
+  }
+}
+
+///|
+fn compile_row_lock_sql(
+  dialect : @driver.Dialect,
+  lock_mode : RowLockMode,
+) -> String {
+  match dialect {
+    @driver.Dialect::Postgres =>
+      match lock_mode {
+        RowLockMode::None => ""
+        RowLockMode::ForUpdate => " FOR UPDATE"
+        RowLockMode::ForShare => " FOR SHARE"
+        RowLockMode::ForUpdateSkipLocked => " FOR UPDATE SKIP LOCKED"
+      }
+    @driver.Dialect::Sqlite => ""
+  }
+}
+
+///|
+/// Compiles the unaliased physical `RETURNING` projection list for `mapping`
+/// (`"phys_col" AS "prop_name", ...`), compatible with SQLite 3.35+ and PostgreSQL.
+fn compile_returning_columns_sql(
+  dialect : @driver.Dialect,
+  mapping : EntityMapping,
+) -> String {
+  let cols : Array[String] = []
+  for col in mapping.columns {
+    cols.push(
+      dialect.quote_identifier(col.column_name) +
+      " AS " +
+      dialect.quote_identifier(col.property_name),
+    )
+  }
+  cols.join(", ")
+}
+
+///|
 fn ERStorage::build_select_sql_for_props(
   self : ERStorage,
   mapping : EntityMapping,
@@ -2459,6 +2505,7 @@ fn ERStorage::build_select_sql_for_props(
   limit~ : Int32? = None,
   modifier~ : Modifier? = None,
   for_update~ : Bool = false,
+  lock_mode~ : RowLockMode? = None,
 ) -> (String, Array[@driver.SqlValue]) raise StorageError {
   let root_alias = "t0"
   let selected_cols : Array[String] = []
@@ -2494,11 +2541,8 @@ fn ERStorage::build_select_sql_for_props(
     None => None
   }
   let limit_offset_sql = self.compile_limit_offset_sql(eff_limit, eff_offset)
-  let lock_sql = if for_update && self.dialect == @driver.Dialect::Postgres {
-    " FOR UPDATE"
-  } else {
-    ""
-  }
+  let eff_lock = resolve_row_lock_mode(for_update, lock_mode)
+  let lock_sql = compile_row_lock_sql(self.dialect, eff_lock)
   let sql = "SELECT " +
     selected_cols.join(", ") +
     " FROM " +

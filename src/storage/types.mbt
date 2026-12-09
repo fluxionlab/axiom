@@ -603,3 +603,49 @@ pub fn WriteWithRelations::add_nested(
   self.nested_nodes.push(node)
   idx
 }
+
+///|
+/// Controls how `ERStorage::update*` reads pre-mutation row state (`old_record`):
+/// - `FullSnapshot`: always pre-selects full rows and computes exact diff `changed_keys`
+///   and full `old_record` (default for backward-compatible low-level storage callers).
+/// - `PlanDriven`: consults `CompiledSchemaPlan` Pass 3 (`live_old_columns` and
+///   `requires_full_old_record_snapshot`) to push down a single blind set-level
+///   `UPDATE ... RETURNING` (0 pre-SELECTs) whenever safe, or project only the minimal
+///   live column set when partial old values are needed.
+#derive(Eq, Debug)
+pub(all) enum UpdateOldRecordPolicy {
+  FullSnapshot
+  PlanDriven
+}
+
+///|
+/// Row-level locking mode for transactional reads (`find_in_tx` / `find_one_in_tx`).
+/// Compiles to `FOR UPDATE`, `FOR SHARE`, or `FOR UPDATE SKIP LOCKED` on PostgreSQL,
+/// and is safely ignored on SQLite per `DriverCapability`.
+#derive(Eq, Debug)
+pub(all) enum RowLockMode {
+  None
+  ForUpdate
+  ForShare
+  ForUpdateSkipLocked
+}
+
+///|
+/// Outcome of an atomic conditional multi-column compare-and-set update (`compare_and_set_record_in_tx`).
+#derive(Eq, Debug)
+pub(all) enum CasUpdateOutcome {
+  Applied(Record)
+  NotFound
+  StateMismatch(actual~ : @driver.SqlValue)
+  VersionMismatch(actual~ : @driver.SqlValue)
+  FenceMismatch(actual~ : @driver.SqlValue)
+}
+
+///|
+/// Outcome of a natural-key atomic upsert (`upsert_by_key_in_tx`).
+#derive(Eq, Debug)
+pub(all) enum UpsertOutcome {
+  Inserted(Record)
+  Updated(Record)
+  Unchanged(Record)
+}
