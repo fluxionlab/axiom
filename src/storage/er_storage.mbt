@@ -10,21 +10,34 @@ pub struct ERStorage {
   dialect : @driver.Dialect
   schema_dialect : SchemaDialect
   property_types : PropertyTypeRegistry
+  priv mut blob_store : &ExternalBlobStore?
   priv mut next_id : Int64
   priv mut id_synced : Bool
 }
 
 ///|
 /// Creates a new `ERStorage` instance compiled from `schema` for `dialect`,
-/// optionally injecting a per-instance `PropertyTypeRegistry` for custom property types.
+/// optionally injecting a per-instance `PropertyTypeRegistry` and `ExternalBlobStore`.
+/// When `blob_store` is omitted and `schema` declares `@storageMode(ExternalBlobRef)`,
+/// automatically binds the built-in content-addressed `InMemoryBlobStore` (`D-08`).
 pub fn ERStorage::new(
   schema : @core.Schema,
   dialect : @driver.Dialect,
   property_types~ : PropertyTypeRegistry? = None,
+  blob_store~ : &ExternalBlobStore? = None,
 ) -> ERStorage {
   let registry = match property_types {
     Some(r) => r
     None => PropertyTypeRegistry::empty()
+  }
+  let resolved_blob_store : &ExternalBlobStore? = match blob_store {
+    Some(s) => Some(s)
+    None =>
+      if schema_declares_external_blob_ref(schema) {
+        Some((InMemoryBlobStore::new() : &ExternalBlobStore))
+      } else {
+        None
+      }
   }
   {
     schema,
@@ -32,9 +45,44 @@ pub fn ERStorage::new(
     dialect,
     schema_dialect: SchemaDialect::from_dialect(dialect),
     property_types: registry,
+    blob_store: resolved_blob_store,
     next_id: 1L,
     id_synced: false,
   }
+}
+
+///|
+/// Creates a new `ERStorage` instance bound to an explicit `ExternalBlobStore` (`D-08`).
+pub fn ERStorage::with_blob_store(
+  schema : @core.Schema,
+  dialect : @driver.Dialect,
+  blob_store : &ExternalBlobStore,
+  property_types~ : PropertyTypeRegistry? = None,
+) -> ERStorage {
+  ERStorage::new(schema, dialect, property_types~, blob_store=Some(blob_store))
+}
+
+///|
+/// Updates the `ExternalBlobStore` bound to this `ERStorage` (`D-08`).
+pub fn ERStorage::set_blob_store(
+  self : ERStorage,
+  blob_store : &ExternalBlobStore?,
+) -> Unit {
+  self.blob_store = match blob_store {
+    Some(s) => Some(s)
+    None =>
+      if schema_declares_external_blob_ref(self.schema) {
+        Some((InMemoryBlobStore::new() : &ExternalBlobStore))
+      } else {
+        None
+      }
+  }
+}
+
+///|
+/// Returns the currently bound `ExternalBlobStore`, if any.
+pub fn ERStorage::blob_store(self : ERStorage) -> &ExternalBlobStore? {
+  self.blob_store
 }
 
 ///|
@@ -589,6 +637,13 @@ async fn ERStorage::create_in_tx_with_ledger(
     }
     let _ = require_column(mapping, k)
   }
+
+  let data = self.offload_external_blob_fields(
+    entity_name,
+    phys_entity_name,
+    mapping.columns,
+    data,
+  )
 
   let (record_id, has_explicit_id) = match data.get("id") {
     Some(@driver.SqlValue::Text(s)) => {
@@ -2269,6 +2324,13 @@ async fn ERStorage::update_in_tx_with_ledger(
     let _ = require_column(mapping, k)
   }
 
+  let patch = self.offload_external_blob_fields(
+    entity_name,
+    base_entity_name,
+    mapping.columns,
+    patch,
+  )
+
   let exec_plan = self.resolve_update_execution_plan(
     entity_name, mapping, target_input_opt, patch_keys, old_record_policy,
   )
@@ -3503,6 +3565,12 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
           raise StorageError::UnknownProperty(entity=relation_name, property=k)
         }
       }
+      let properties = self.offload_external_blob_fields(
+        relation_name,
+        phys_rel_name,
+        rel.columns,
+        properties,
+      )
       if rel.is_symmetric && rel.source_entity == rel.target_entity {
         let dup_params : Array[@driver.SqlValue] = [
           @driver.SqlValue::Text(source_id),

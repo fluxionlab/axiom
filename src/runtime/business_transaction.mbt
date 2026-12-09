@@ -99,6 +99,7 @@ pub struct BusinessTransactionScope {
   priv max_retries : Int32
   priv retry_backoff_ms : Array[Int32]
   priv deferred : Array[DeferredPostCommitItem]
+  priv deferred_telemetry : Array[TelemetryEvent]
   priv mut active : Bool
   priv mut aborted : Bool
   priv mut savepoint_seq : Int32
@@ -279,6 +280,30 @@ pub async fn BusinessTransactionScope::dispatch(
           self.tx.release_savepoint(sp_name) catch {
             err => raise RuntimeError::Driver(err)
           }
+          if plan.emit_telemetry && self.controller.telemetry_sink is Some(_) {
+            let payload_json = self.controller.serialize_interaction_payload_json(
+              interaction,
+              plan_opt,
+              ctx.payload,
+            ) catch {
+              _ =>
+                serialize_payload_json(
+                  ctx.payload,
+                  redacted_items=plan.redacted_payload_items,
+                )
+            }
+            self.deferred_telemetry.push({
+              interaction_name,
+              is_event_source: false,
+              event_id: ro_res.event_id,
+              user_id: ctx.user_id,
+              payload_json,
+              read_only: true,
+              result_count: ro_res.data.length(),
+              mutation_count: 0,
+              occurred_at_ms: now_ms,
+            })
+          }
           return ro_res
         } catch {
           err => {
@@ -312,6 +337,7 @@ pub async fn BusinessTransactionScope::dispatch(
     let mut final_data : Array[@storage.Record] = []
     let mut final_outcome : DispatchOutcome? = None
     let mut final_after_ctx : Map[String, Json] = Map([])
+    let mut final_payload_json : String? = None
 
     for ;; {
       attempts_done = attempts_done + 1
@@ -321,7 +347,7 @@ pub async fn BusinessTransactionScope::dispatch(
         err => raise RuntimeError::Driver(err)
       }
       try {
-        let (ev_id, events, data, outcome, after_ctx) = self.controller.execute_dispatch_attempt_in_tx(
+        let (ev_id, events, data, outcome, after_ctx, persisted_payload_json) = self.controller.execute_dispatch_attempt_in_tx(
           self.tx,
           interaction,
           plan_opt,
@@ -341,6 +367,7 @@ pub async fn BusinessTransactionScope::dispatch(
         final_data = data
         final_outcome = outcome
         final_after_ctx = after_ctx
+        final_payload_json = persisted_payload_json
         break
       } catch {
         err => {
@@ -379,6 +406,40 @@ pub async fn BusinessTransactionScope::dispatch(
     }
 
     if final_outcome != Some(DispatchOutcome::Replayed) {
+      let emit_telemetry = match plan_opt {
+        Some(p) => p.emit_telemetry
+        None => false
+      }
+      if emit_telemetry && self.controller.telemetry_sink is Some(_) {
+        let payload_json = match final_payload_json {
+          Some(s) => s
+          None =>
+            self.controller.serialize_interaction_payload_json(
+              interaction,
+              plan_opt,
+              ctx.payload,
+            ) catch {
+              _ => {
+                let redacted = match plan_opt {
+                  Some(p) => p.redacted_payload_items
+                  None => []
+                }
+                serialize_payload_json(ctx.payload, redacted_items=redacted)
+              }
+            }
+        }
+        self.deferred_telemetry.push({
+          interaction_name,
+          is_event_source: false,
+          event_id: final_ev_id,
+          user_id: ctx.user_id,
+          payload_json,
+          read_only: false,
+          result_count: final_data.length(),
+          mutation_count: final_events.length(),
+          occurred_at_ms: now_ms,
+        })
+      }
       self.deferred.push({
         interaction_name,
         ctx,
@@ -1048,6 +1109,7 @@ pub async fn[T] Controller::run_in_business_transaction(
         max_retries: options.max_retries,
         retry_backoff_ms: options.retry_backoff_ms,
         deferred: [],
+        deferred_telemetry: [],
         active: true,
         aborted: false,
         savepoint_seq: 0,
@@ -1072,6 +1134,7 @@ pub async fn[T] Controller::run_in_business_transaction(
           bt.active = false
           bt.aborted = true
           bt.deferred.clear()
+          bt.deferred_telemetry.clear()
         }
         None => ()
       }
@@ -1079,14 +1142,23 @@ pub async fn[T] Controller::run_in_business_transaction(
     }
   }
 
-  let deferred_items : Array[DeferredPostCommitItem] = match scope_opt {
+  let (deferred_items, deferred_telemetry) : (
+    Array[DeferredPostCommitItem],
+    Array[TelemetryEvent],
+  ) = match scope_opt {
     Some(bt) => {
       bt.active = false
       let drained = bt.deferred.copy()
       bt.deferred.clear()
-      drained
+      let drained_tel = bt.deferred_telemetry.copy()
+      bt.deferred_telemetry.clear()
+      (drained, drained_tel)
     }
-    None => []
+    None => ([], [])
+  }
+
+  for tel_ev in deferred_telemetry {
+    self.emit_telemetry_best_effort(tel_ev)
   }
 
   let finalized_results : Array[DispatchResult] = []

@@ -653,11 +653,17 @@ fn append_internal_id_to_query(
   match query {
     @storage.AttributeQuery::All => @storage.AttributeQuery::All
     @storage.AttributeQuery::Fields(fields) => {
+      if fields.length() == 0 {
+        return @storage.AttributeQuery::Fields(fields)
+      }
       let next = fields.copy()
       next.push("id")
       @storage.AttributeQuery::Fields(next)
     }
     @storage.AttributeQuery::Tree(fields~, relations~) => {
+      if fields.length() == 0 {
+        return @storage.AttributeQuery::Tree(fields~, relations~)
+      }
       let next = fields.copy()
       next.push("id")
       @storage.AttributeQuery::Tree(fields=next, relations~)

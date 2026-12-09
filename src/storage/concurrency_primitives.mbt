@@ -162,6 +162,13 @@ pub async fn ERStorage::compare_and_set_record_in_tx(
     None => ()
   }
 
+  let patch = self.offload_external_blob_fields(
+    entity_name,
+    base_entity_name,
+    mapping.columns,
+    patch,
+  )
+
   let exec_plan = self.resolve_update_execution_plan(
     entity_name, mapping, target_input_opt, patch_keys, old_record_policy,
   )
@@ -528,6 +535,13 @@ pub async fn ERStorage::upsert_by_key_in_tx(
     let col = require_column(mapping, kp)
     key_cols.push(col.column_name)
   }
+
+  let fields = self.offload_external_blob_fields(
+    entity_name,
+    phys_entity_name,
+    mapping.columns,
+    fields,
+  )
 
   let (record_id, has_explicit_id) = match fields.get("id") {
     Some(@driver.SqlValue::Text(s)) => {

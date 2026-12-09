@@ -21,9 +21,15 @@ pub fn compile_managed_index_ddl(SchemaDialect, ManagedIndexSpec, Map[String, Co
 
 pub fn decode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise StorageError
 
+pub fn dispatch_idempotency_key_hash(String) -> String
+
 pub let dispatch_idempotency_table_name : String
 
 pub fn encode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise StorageError
+
+pub let external_blob_ref_marker_key : String
+
+pub let external_blob_uri_prefix : String
 
 pub fn is_local_only_match_exp(EntityMapping, MatchExp) -> Bool
 
@@ -46,6 +52,12 @@ pub let postgres_id_sequence_name : String
 pub fn readable_physical_identifier(String, String, max_bytes? : Int32) -> String
 
 pub let real_dictionary_table_name : String
+
+pub fn sha256_bytes_hex(Bytes) -> String
+
+pub fn utf8_decode_bytes(Bytes) -> String?
+
+pub fn utf8_encode_string(String) -> Bytes
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -171,6 +183,7 @@ pub(all) enum DispatchIdempotencyClaimOutcome {
 #derive(Eq, @debug.Debug)
 pub(all) struct DispatchIdempotencyRow {
   scope_namespace : String
+  key_hash : String
   idempotency_key : String
   state : DispatchIdempotencyState
   result_json : String?
@@ -211,6 +224,7 @@ pub async fn ERStorage::atomic_increment(Self, &@driver.DatabaseDriver, AtomicTa
 pub async fn ERStorage::atomic_increment_global(Self, &@driver.DatabaseDriver, String, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub async fn ERStorage::atomic_increment_global_in_tx(Self, &@driver.TransactionConn, String, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub async fn ERStorage::atomic_increment_in_tx(Self, &@driver.TransactionConn, AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise StorageError
+pub fn ERStorage::blob_store(Self) -> &ExternalBlobStore?
 pub async fn ERStorage::claim_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, Int64, supports_for_update? : Bool?) -> DispatchIdempotencyClaimOutcome raise StorageError
 pub async fn ERStorage::compare_and_set_record(Self, &@driver.DatabaseDriver, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : UpdateOldRecordPolicy) -> CasUpdateOutcome raise StorageError
 pub async fn ERStorage::compare_and_set_record_in_tx(Self, &@driver.TransactionConn, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : UpdateOldRecordPolicy) -> CasUpdateOutcome raise StorageError
@@ -228,6 +242,7 @@ pub async fn ERStorage::delete_beyond_cap_window_in_tx(Self, &@driver.Transactio
 pub async fn ERStorage::delete_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation_in_tx(Self, &@driver.TransactionConn, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
+pub fn ERStorage::ensure_blob_store(Self) -> &ExternalBlobStore
 pub fn ERStorage::entity_creation_order(Self) -> Array[String]
 pub fn ERStorage::eval_local_match_exp_bool(Self, EntityMapping, MatchExp, Map[String, @driver.SqlValue]) -> Bool raise StorageError
 pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?) -> Array[Record] raise StorageError
@@ -245,7 +260,8 @@ pub async fn ERStorage::finish_dispatch_idempotency_in_tx(Self, &@driver.Transac
 pub async fn ERStorage::get_global_value(Self, &@driver.DatabaseDriver, String) -> @driver.SqlValue? raise StorageError
 pub async fn ERStorage::get_global_value_in_tx(Self, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
 pub async fn ERStorage::load_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, supports_for_update? : Bool?) -> DispatchIdempotencyRow? raise StorageError
-pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?) -> Self
+pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?) -> Self
+pub fn ERStorage::set_blob_store(Self, &ExternalBlobStore?) -> Unit
 pub async fn ERStorage::set_global_value(Self, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value_in_tx(Self, &@driver.TransactionConn, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver) -> Unit raise StorageError
@@ -259,6 +275,7 @@ pub async fn ERStorage::update_with_relations(Self, &@driver.DatabaseDriver, Str
 pub async fn ERStorage::update_with_relations_in_tx(Self, &@driver.TransactionConn, String, MatchExp, WriteWithRelations, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::upsert_by_key(Self, &@driver.DatabaseDriver, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> UpsertOutcome raise StorageError
 pub async fn ERStorage::upsert_by_key_in_tx(Self, &@driver.TransactionConn, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> UpsertOutcome raise StorageError
+pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct EntityMapping {
@@ -316,6 +333,18 @@ pub fn EntityToTableMap::resolve_merged_relation_input(Self, String) -> MergedIn
 pub fn EntityToTableMap::view_transitive_dependencies(Self, String) -> (Array[String], Array[String], Array[(String, String)])?
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ExternalBlobDescriptor {
+  uri : String
+  sha256 : String
+  byte_length : Int32
+}
+pub fn ExternalBlobDescriptor::from_json(@json.Json) -> Self?
+pub fn ExternalBlobDescriptor::new(uri~ : String, sha256~ : String, byte_length~ : Int32) -> Self
+pub fn ExternalBlobDescriptor::parse(String) -> Self?
+pub fn ExternalBlobDescriptor::to_json(Self) -> @json.Json
+pub fn ExternalBlobDescriptor::to_json_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum FieldRefOp {
   Eq
   Ne
@@ -369,6 +398,15 @@ pub(all) struct IdentityMapping {
   columns : Array[String]
   index_name : String
 }
+
+pub struct InMemoryBlobStore {
+  // private fields
+}
+pub fn InMemoryBlobStore::contains(Self, String) -> Bool
+pub fn InMemoryBlobStore::len(Self) -> Int32
+pub fn InMemoryBlobStore::new() -> Self
+pub fn InMemoryBlobStore::put_count(Self) -> Int32
+pub impl ExternalBlobStore for InMemoryBlobStore
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ManagedConstraintKind {
@@ -760,3 +798,8 @@ pub fn WriteWithRelations::new(fields? : Map[String, @driver.SqlValue], relation
 // Type aliases
 
 // Traits
+pub(open) trait ExternalBlobStore {
+  async fn put(Self, Bytes) -> ExternalBlobDescriptor raise StorageError
+  async fn get(Self, String) -> Bytes? raise StorageError
+  async fn delete(Self, String) -> Bool raise StorageError
+}

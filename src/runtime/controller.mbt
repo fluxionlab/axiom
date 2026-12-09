@@ -509,6 +509,8 @@ pub struct Controller {
   derived_guard : DerivedFieldGuard
   config : ControllerConfig
   priv driver : &@driver.DatabaseDriver
+  priv mut read_replica_driver : &@driver.DatabaseDriver?
+  priv mut telemetry_sink : &TelemetrySink?
   priv clock : &Clock
   priv registry : ComputationRegistry
   priv mut scheduler : Scheduler?
@@ -535,15 +537,19 @@ pub struct Controller {
 }
 
 ///|
-/// Constructs a new `Controller` bound to `schema`, `driver`, `clock`, `registry`, and `config`.
+/// Constructs a new `Controller` bound to `schema`, `driver`, `clock`, `registry`, and `config`,
+/// with optional `read_replica_driver` (`D-06`), `telemetry_sink` (`D-06`), and `blob_store` (`D-08`).
 pub fn Controller::new(
   schema : @core.Schema,
   driver : &@driver.DatabaseDriver,
   clock~ : &Clock = ManualClock::new(),
   registry~ : ComputationRegistry = ComputationRegistry::new(),
   config~ : ControllerConfig = ControllerConfig::default(),
+  read_replica_driver~ : &@driver.DatabaseDriver? = None,
+  telemetry_sink~ : &TelemetrySink? = None,
+  blob_store~ : &@storage.ExternalBlobStore? = None,
 ) -> Controller {
-  let storage = @storage.ERStorage::new(schema, driver.dialect())
+  let storage = @storage.ERStorage::new(schema, driver.dialect(), blob_store~)
   let derived_guard = DerivedFieldGuard::from_schema(schema)
   {
     schema,
@@ -551,6 +557,8 @@ pub fn Controller::new(
     derived_guard,
     config,
     driver,
+    read_replica_driver,
+    telemetry_sink,
     clock,
     registry,
     scheduler: None,
@@ -566,6 +574,50 @@ pub fn Controller::new(
     setup_hooks: [],
     pii_erasure_hooks: [],
   }
+}
+
+///|
+/// Configures or clears the optional read-replica driver used by `ReadOnlyQuery` interactions
+/// annotated with `ReadConsistency::Replica` (`D-06`, `C03-03`).
+pub fn Controller::set_read_replica_driver(
+  self : Controller,
+  driver : &@driver.DatabaseDriver?,
+) -> Unit {
+  self.read_replica_driver = driver
+}
+
+///|
+/// Returns the currently configured read-replica driver, if any.
+pub fn Controller::read_replica_driver(
+  self : Controller,
+) -> &@driver.DatabaseDriver? {
+  self.read_replica_driver
+}
+
+///|
+/// Configures or clears the pluggable `TelemetrySink` for `EventPersistence::TelemetryStream` (`D-06`, `C03-04`).
+pub fn Controller::set_telemetry_sink(
+  self : Controller,
+  sink : &TelemetrySink?,
+) -> Unit {
+  self.telemetry_sink = sink
+}
+
+///|
+/// Configures or clears the `ExternalBlobStore` used for `@storageMode(ExternalBlobRef)` offloading (`D-08`, `C03-05`).
+pub fn Controller::set_blob_store(
+  self : Controller,
+  blob_store : &@storage.ExternalBlobStore?,
+) -> Unit {
+  self.storage.set_blob_store(blob_store)
+}
+
+///|
+/// Returns the currently active `ExternalBlobStore` bound to this controller's storage, if any.
+pub fn Controller::blob_store(
+  self : Controller,
+) -> &@storage.ExternalBlobStore? {
+  self.storage.blob_store()
 }
 
 ///|
@@ -1649,6 +1701,136 @@ fn serialize_payload_json(
 }
 
 ///|
+/// Serializes an interaction payload map into RFC 8259 JSON while:
+/// 1. Stripping all Pass 4 `@secret` payload items (`redacted_payload_items`), and
+/// 2. Automatically offloading Pass 4 `@storageMode(ExternalBlobRef)` payload items
+///    whose UTF-8 or raw byte length exceeds `max_inline_bytes` into `ExternalBlobStore`,
+///    replacing them with canonical `ExternalBlobDescriptor` JSON objects (`D-08`, `C03-05`).
+async fn Controller::serialize_interaction_payload_json(
+  self : Controller,
+  interaction : @core.Interaction,
+  plan_opt : @core.InteractionExecutionPlan?,
+  payload : Map[String, @driver.SqlValue],
+) -> String raise RuntimeError {
+  let secret_set : Map[String, Bool] = Map([])
+  match plan_opt {
+    Some(p) =>
+      for r in p.redacted_payload_items {
+        secret_set.set(r, true)
+      }
+    None => ()
+  }
+  let blob_thresholds : Map[String, Int32] = Map([])
+  match interaction.payload {
+    Some(spec) =>
+      for item in spec.items {
+        if item.sensitivity == @core.FieldSensitivity::Secret {
+          secret_set.set(item.name, true)
+        }
+        match item.storage_mode {
+          @core.StorageMode::ExternalBlobRef(max_inline_bytes~) =>
+            blob_thresholds.set(item.name, max_inline_bytes)
+          @core.StorageMode::Inline => ()
+        }
+      }
+    None => ()
+  }
+  let has_blob_items = match plan_opt {
+    Some(p) =>
+      p.external_blob_payload_items.length() > 0 || blob_thresholds.length() > 0
+    None => blob_thresholds.length() > 0
+  }
+  if !has_blob_items {
+    let redacted : Array[String] = []
+    secret_set.each(fn(k, _v) { redacted.push(k) })
+    return serialize_payload_json(payload, redacted_items=redacted)
+  }
+  let obj : Map[String, Json] = Map([])
+  let entries : Array[(String, @driver.SqlValue)] = []
+  payload.each(fn(k, v) { entries.push((k, v)) })
+  for entry in entries {
+    let (k, v) = entry
+    if secret_set.contains(k) {
+      continue
+    }
+    match blob_thresholds.get(k) {
+      None => obj.set(k, sql_value_to_json(v))
+      Some(max_inline_bytes) =>
+        match v {
+          @driver.SqlValue::Text(s) =>
+            match @storage.ExternalBlobDescriptor::parse(s) {
+              Some(desc) => obj.set(k, desc.to_json())
+              None => {
+                let raw = @storage.utf8_encode_string(s)
+                if raw.length() > max_inline_bytes {
+                  let store = self.storage.ensure_blob_store()
+                  let desc = store.put(raw) catch {
+                    err => raise RuntimeError::Storage(err)
+                  }
+                  obj.set(k, desc.to_json())
+                } else {
+                  obj.set(k, sql_value_to_json(v))
+                }
+              }
+            }
+          @driver.SqlValue::Bytes(b) =>
+            if b.length() > max_inline_bytes {
+              let store = self.storage.ensure_blob_store()
+              let desc = store.put(b) catch {
+                err => raise RuntimeError::Storage(err)
+              }
+              obj.set(k, desc.to_json())
+            } else {
+              obj.set(k, sql_value_to_json(v))
+            }
+          _ => {
+            let jv = sql_value_to_json(v)
+            let raw = @storage.utf8_encode_string(jv.stringify())
+            if raw.length() > max_inline_bytes {
+              let store = self.storage.ensure_blob_store()
+              let desc = store.put(raw) catch {
+                err => raise RuntimeError::Storage(err)
+              }
+              obj.set(k, desc.to_json())
+            } else {
+              obj.set(k, jv)
+            }
+          }
+        }
+    }
+  }
+  Json::object(obj).stringify()
+}
+
+///|
+/// Delivers a `TelemetryEvent` to the configured `TelemetrySink`, isolating any sink error
+/// so telemetry failures can never roll back committed transactions or fail read dispatches (`D-06`).
+async fn Controller::emit_telemetry_best_effort(
+  self : Controller,
+  event : TelemetryEvent,
+) -> Unit noraise {
+  match self.telemetry_sink {
+    Some(sink) => sink.emit(event) catch { _ => () }
+    None => ()
+  }
+}
+
+///|
+fn Controller::collect_event_source_secret_columns(
+  self : Controller,
+  es : @core.EventSource,
+) -> Array[String] {
+  let secret_set = collect_secret_columns(
+    self.schema.plan(),
+    self.storage.table_map,
+    es.entity_name,
+  )
+  let out : Array[String] = []
+  secret_set.each(fn(k, _v) { out.push(k) })
+  out
+}
+
+///|
 /// Phase 1 transactional hook runner (`REQ-06`, `D-10`, `R-08`):
 /// Invokes `RuntimeHook::after_propagation_before_finalize` once per hook after initial
 /// `Scheduler::propagate` convergence. If hooks return controlled state-advancement events
@@ -1804,6 +1986,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
   Array[@storage.Record],
   DispatchOutcome?,
   Map[String, Json],
+  String?,
 ) raise RuntimeError {
   let interaction_name = interaction.name
   let is_get = interaction.action.kind == @core.ActionKind::Get
@@ -1814,10 +1997,6 @@ async fn Controller::execute_dispatch_attempt_in_tx(
   let skip_scheduler = match plan_opt {
     Some(p) => p.skip_scheduler_wakeup
     None => false
-  }
-  let redacted_payload_items = match plan_opt {
-    Some(p) => p.redacted_payload_items
-    None => []
   }
   let capture_result_ids = match plan_opt {
     Some(p) => p.capture_result_ids
@@ -1844,6 +2023,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
                 [],
                 Some(DispatchOutcome::Replayed),
                 decode_idempotency_after_context(row.context_json),
+                None,
               )
             @storage.DispatchIdempotencyState::InFlight =>
               raise RuntimeError::Idempotency(
@@ -1878,6 +2058,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
             [],
             Some(DispatchOutcome::Replayed),
             decode_idempotency_after_context(row.context_json),
+            None,
           )
         @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
           raise RuntimeError::Idempotency(
@@ -1928,7 +2109,12 @@ async fn Controller::execute_dispatch_attempt_in_tx(
     None => ()
   }
 
-  let ev_id = if persist_event {
+  let (ev_id, persisted_payload_json) : (String, String?) = if persist_event {
+    let payload_json = self.serialize_interaction_payload_json(
+      interaction,
+      plan_opt,
+      ctx.payload,
+    )
     let event_data : Map[String, @driver.SqlValue] = Map([])
     event_data.set("interaction_name", @driver.SqlValue::Text(interaction_name))
     event_data.set(
@@ -1938,15 +2124,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
         None => @driver.SqlValue::Null
       },
     )
-    event_data.set(
-      "payload_json",
-      @driver.SqlValue::Text(
-        serialize_payload_json(
-          ctx.payload,
-          redacted_items=redacted_payload_items,
-        ),
-      ),
-    )
+    event_data.set("payload_json", @driver.SqlValue::Text(payload_json))
     event_data.set("created_at", @driver.SqlValue::Int(now_ms))
 
     let event_rec = self.storage.create_in_tx(
@@ -1957,12 +2135,13 @@ async fn Controller::execute_dispatch_attempt_in_tx(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
-    match event_rec.id() {
+    let id = match event_rec.id() {
       Some(id) => id
       None => ""
     }
+    (id, Some(payload_json))
   } else {
-    ""
+    ("", None)
   }
 
   let dyn_full = self.compute_dynamic_full_old_record_entities()
@@ -2125,21 +2304,23 @@ async fn Controller::execute_dispatch_attempt_in_tx(
     Some(_) => Some(DispatchOutcome::Applied)
     None => None
   }
-  (ev_id, events, data, outcome, after_dispatch_context)
+  (ev_id, events, data, outcome, after_dispatch_context, persisted_payload_json)
 }
 
 ///|
 /// Dispatches an interaction according to its `CompiledSchemaPlan` execution mode:
 /// - `ExecutionMode::ReadOnlyQuery` (unsubscribed `ActionKind::Get` without locks/idempotency):
-///   executes transaction-free via `ReadExecutor::Driver` with zero `_InteractionEvent_` writes,
-///   zero write transaction locks, zero scheduler wakeups, and zero retention hooks.
+///   executes transaction-free via `ReadExecutor::Driver` (routing to `read_replica_driver`
+///   when `plan.route_to_read_replica == true` and a replica driver is configured) with zero
+///   `_InteractionEvent_` writes, zero write transaction locks, zero scheduler wakeups, and
+///   zero retention hooks.
 /// - `ExecutionMode::TransactionalRead` / `ExecutionMode::TransactionalWrite`:
 ///   runs inside a retryable atomic transaction at Pass 6 static isolation (unless overridden):
 ///   idempotency check/claim -> `AdmissionSnapshot` locking -> effective admission conditions ->
 ///   optional `_InteractionEvent_` insert -> guarded action execution -> topological `Scheduler`
 ///   propagation -> Phase 1 non-reentrant `after_propagation_before_finalize` hook ->
 ///   optional `Get` data query -> in-transaction `after_dispatch` -> idempotency finish ->
-///   Phase 2 `before_commit` hooks -> commit -> Stage P -> optional post-dispatch retention.
+///   Phase 2 `before_commit` hooks -> commit -> telemetry / Stage P -> optional post-dispatch retention.
 pub async fn Controller::dispatch(
   self : Controller,
   interaction_name : String,
@@ -2153,17 +2334,62 @@ pub async fn Controller::dispatch(
   validate_payload(interaction, ctx)
   let plan_opt = self.schema.plan().find_interaction_plan(interaction_name)
   let now_ms = self.clock.now_ms()
+  let emit_telemetry = match plan_opt {
+    Some(plan) => plan.emit_telemetry
+    None => false
+  }
 
   match plan_opt {
-    Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery =>
-      return self.execute_readonly_get_dispatch(
-        ReadExecutor::Driver(self.driver),
+    Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {
+      let target_driver : &@driver.DatabaseDriver = if plan.route_to_read_replica {
+        match self.read_replica_driver {
+          Some(replica) => {
+            if replica.dialect() != self.driver.dialect() {
+              raise RuntimeError::Unsupported(
+                "read_replica_driver dialect does not match primary driver dialect",
+              )
+            }
+            replica
+          }
+          None => self.driver
+        }
+      } else {
+        self.driver
+      }
+      let ro_res = self.execute_readonly_get_dispatch(
+        ReadExecutor::Driver(target_driver),
         interaction,
         ctx,
         options.query,
         now_ms,
         @driver.IsolationLevel::ReadCommitted,
       )
+      if emit_telemetry && self.telemetry_sink is Some(_) {
+        let payload_json = self.serialize_interaction_payload_json(
+          interaction,
+          plan_opt,
+          ctx.payload,
+        ) catch {
+          _ =>
+            serialize_payload_json(
+              ctx.payload,
+              redacted_items=plan.redacted_payload_items,
+            )
+        }
+        self.emit_telemetry_best_effort({
+          interaction_name,
+          is_event_source: false,
+          event_id: ro_res.event_id,
+          user_id: ctx.user_id,
+          payload_json,
+          read_only: true,
+          result_count: ro_res.data.length(),
+          mutation_count: 0,
+          occurred_at_ms: now_ms,
+        })
+      }
+      return ro_res
+    }
     _ => ()
   }
 
@@ -2184,7 +2410,14 @@ pub async fn Controller::dispatch(
   let use_for_update = self.driver.capabilities().supports_for_update
 
   let (
-    (event_id, events, data, outcome, after_dispatch_context),
+    (
+      event_id,
+      events,
+      data,
+      outcome,
+      after_dispatch_context,
+      persisted_payload_json,
+    ),
     attempts,
     committed_isolation,
   ) : (
@@ -2194,6 +2427,7 @@ pub async fn Controller::dispatch(
       Array[@storage.Record],
       DispatchOutcome?,
       Map[String, Json],
+      String?,
     ),
     Int32,
     @driver.IsolationLevel,
@@ -2233,6 +2467,37 @@ pub async fn Controller::dispatch(
       after_dispatch_context,
       error: None,
     }
+  }
+
+  if emit_telemetry && self.telemetry_sink is Some(_) {
+    let payload_json = match persisted_payload_json {
+      Some(s) => s
+      None =>
+        self.serialize_interaction_payload_json(
+          interaction,
+          plan_opt,
+          ctx.payload,
+        ) catch {
+          _ => {
+            let redacted = match plan_opt {
+              Some(p) => p.redacted_payload_items
+              None => []
+            }
+            serialize_payload_json(ctx.payload, redacted_items=redacted)
+          }
+        }
+    }
+    self.emit_telemetry_best_effort({
+      interaction_name,
+      is_event_source: false,
+      event_id,
+      user_id: ctx.user_id,
+      payload_json,
+      read_only: false,
+      result_count: data.length(),
+      mutation_count: events.length(),
+      occurred_at_ms: now_ms,
+    })
   }
 
   let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
@@ -2286,6 +2551,7 @@ fn Controller::build_event_source_row_data(
   ctx : InteractionContext,
   now_ms : Int64,
 ) -> Map[String, @driver.SqlValue] {
+  let redacted_cols = self.collect_event_source_secret_columns(es)
   let event_data : Map[String, @driver.SqlValue] = Map([])
   if es.entity_name == @core.interaction_event_entity_name {
     event_data.set("interaction_name", @driver.SqlValue::Text(es.name))
@@ -2298,7 +2564,9 @@ fn Controller::build_event_source_row_data(
     )
     event_data.set(
       "payload_json",
-      @driver.SqlValue::Text(serialize_payload_json(ctx.payload)),
+      @driver.SqlValue::Text(
+        serialize_payload_json(ctx.payload, redacted_items=redacted_cols),
+      ),
     )
     event_data.set("created_at", @driver.SqlValue::Int(now_ms))
     return event_data
@@ -2337,7 +2605,9 @@ fn Controller::build_event_source_row_data(
   if has_col("payload_json") {
     event_data.set(
       "payload_json",
-      @driver.SqlValue::Text(serialize_payload_json(ctx.payload)),
+      @driver.SqlValue::Text(
+        serialize_payload_json(ctx.payload, redacted_items=redacted_cols),
+      ),
     )
   }
   if has_col("created_at") {
@@ -2366,6 +2636,10 @@ pub async fn Controller::dispatch_event_source(
     Some(p) => p.persist_event
     None => true
   }
+  let emit_telemetry = match es_plan_opt {
+    Some(p) => p.emit_telemetry
+    None => false
+  }
   let skip_scheduler = match es_plan_opt {
     Some(p) => p.skip_scheduler_wakeup
     None => false
@@ -2386,6 +2660,23 @@ pub async fn Controller::dispatch_event_source(
   }
 
   if !persist_event && participation is None {
+    if emit_telemetry && self.telemetry_sink is Some(_) {
+      let redacted = self.collect_event_source_secret_columns(es)
+      self.emit_telemetry_best_effort({
+        interaction_name: event_source_name,
+        is_event_source: true,
+        event_id: "",
+        user_id: ctx.user_id,
+        payload_json: serialize_payload_json(
+          ctx.payload,
+          redacted_items=redacted,
+        ),
+        read_only: false,
+        result_count: 0,
+        mutation_count: 0,
+        occurred_at_ms: now_ms,
+      })
+    }
     return {
       event_id: "",
       interaction_name: event_source_name,
@@ -2614,6 +2905,21 @@ pub async fn Controller::dispatch_event_source(
       after_dispatch_context,
       error: None,
     }
+  }
+
+  if emit_telemetry && self.telemetry_sink is Some(_) {
+    let redacted = self.collect_event_source_secret_columns(es)
+    self.emit_telemetry_best_effort({
+      interaction_name: event_source_name,
+      is_event_source: true,
+      event_id,
+      user_id: ctx.user_id,
+      payload_json: serialize_payload_json(ctx.payload, redacted_items=redacted),
+      read_only: false,
+      result_count: 0,
+      mutation_count: events.length(),
+      occurred_at_ms: now_ms,
+    })
   }
 
   let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(

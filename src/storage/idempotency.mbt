@@ -1,7 +1,15 @@
 ///|
 /// Internal transactional ledger table coordinating dispatch idempotency across
-/// SQLite and PostgreSQL (`D-05`).
+/// SQLite and PostgreSQL (`D-05`, `D-07`).
 pub let dispatch_idempotency_table_name : String = "_DispatchIdempotency_"
+
+///|
+/// Computes the fixed-length 64-character SHA-256 hex digest indexed as the primary key
+/// of `_DispatchIdempotency_` (`("namespace", "key_hash")`), keeping arbitrary >8KB business
+/// idempotency keys immune to PostgreSQL's 8191-byte B-Tree index row limit (`D-07`, `C03-01`).
+pub fn dispatch_idempotency_key_hash(idempotency_key : String) -> String {
+  @core.sha256_hex(idempotency_key)
+}
 
 ///|
 /// Lifecycle state of an entry in `_DispatchIdempotency_`.
@@ -16,6 +24,7 @@ pub(all) enum DispatchIdempotencyState {
 #derive(Eq, Debug)
 pub(all) struct DispatchIdempotencyRow {
   scope_namespace : String
+  key_hash : String
   idempotency_key : String
   state : DispatchIdempotencyState
   result_json : String?
@@ -33,7 +42,8 @@ pub(all) enum DispatchIdempotencyClaimOutcome {
 }
 
 ///|
-/// Creates the `_DispatchIdempotency_` ledger table if absent.
+/// Creates the `_DispatchIdempotency_` ledger table if absent with fixed-width
+/// `PRIMARY KEY ("namespace", "key_hash")` (`D-07`).
 async fn setup_dispatch_idempotency_table(
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise StorageError {
@@ -43,11 +53,14 @@ async fn setup_dispatch_idempotency_table(
     @driver.Dialect::Postgres => "BIGINT"
   }
   let qns = d.quote_identifier("namespace")
+  let qhash = d.quote_identifier("key_hash")
   let qkey = d.quote_identifier("idempotency_key")
   let sql = "CREATE TABLE IF NOT EXISTS " +
     d.quote_identifier(dispatch_idempotency_table_name) +
     " (" +
     qns +
+    " TEXT NOT NULL, " +
+    qhash +
     " TEXT NOT NULL, " +
     qkey +
     " TEXT NOT NULL, " +
@@ -63,7 +76,7 @@ async fn setup_dispatch_idempotency_table(
     " NOT NULL, PRIMARY KEY (" +
     qns +
     ", " +
-    qkey +
+    qhash +
     "))"
   let _ = driver.execute(sql, []) catch {
     err => raise StorageError::Driver(err)
@@ -79,6 +92,13 @@ fn decode_dispatch_idempotency_row(
     _ =>
       raise StorageError::InvalidRecord(
         "_DispatchIdempotency_ row missing text namespace",
+      )
+  }
+  let key_hash = match row.get("key_hash") {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ =>
+      raise StorageError::InvalidRecord(
+        "_DispatchIdempotency_ row missing text key_hash",
       )
   }
   let idempotency_key = match row.get("idempotency_key") {
@@ -100,7 +120,7 @@ fn decode_dispatch_idempotency_row(
         "' for " +
         scope_namespace +
         "/" +
-        idempotency_key,
+        key_hash,
       )
     _ =>
       raise StorageError::InvalidRecord(
@@ -122,6 +142,7 @@ fn decode_dispatch_idempotency_row(
   }
   {
     scope_namespace,
+    key_hash,
     idempotency_key,
     state,
     result_json,
@@ -132,7 +153,8 @@ fn decode_dispatch_idempotency_row(
 
 ///|
 /// Loads a `_DispatchIdempotency_` ledger entry inside an active transaction,
-/// optionally locking the row with `FOR UPDATE` on PostgreSQL.
+/// matching BOTH indexed `key_hash` and exact original `idempotency_key` (zero hash collision
+/// false matches), optionally locking the row with `FOR UPDATE` on PostgreSQL (`D-07`).
 pub async fn ERStorage::load_dispatch_idempotency_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -142,6 +164,7 @@ pub async fn ERStorage::load_dispatch_idempotency_in_tx(
 ) -> DispatchIdempotencyRow? raise StorageError {
   let _ = self
   let d = tx.dialect()
+  let key_hash = dispatch_idempotency_key_hash(idempotency_key)
   let use_for_update = match supports_for_update {
     Some(v) => v && d == @driver.Dialect::Postgres
     None => d == @driver.Dialect::Postgres
@@ -149,6 +172,8 @@ pub async fn ERStorage::load_dispatch_idempotency_in_tx(
   let lock_sql = if use_for_update { " FOR UPDATE" } else { "" }
   let sql = "SELECT " +
     d.quote_identifier("namespace") +
+    ", " +
+    d.quote_identifier("key_hash") +
     ", " +
     d.quote_identifier("idempotency_key") +
     ", " +
@@ -166,12 +191,17 @@ pub async fn ERStorage::load_dispatch_idempotency_in_tx(
     " = " +
     d.placeholder(1) +
     " AND " +
-    d.quote_identifier("idempotency_key") +
+    d.quote_identifier("key_hash") +
     " = " +
     d.placeholder(2) +
+    " AND " +
+    d.quote_identifier("idempotency_key") +
+    " = " +
+    d.placeholder(3) +
     lock_sql
   let rows = tx.query(sql, [
     @driver.SqlValue::Text(scope_namespace),
+    @driver.SqlValue::Text(key_hash),
     @driver.SqlValue::Text(idempotency_key),
   ]) catch {
     err => raise StorageError::Driver(err)
@@ -185,8 +215,9 @@ pub async fn ERStorage::load_dispatch_idempotency_in_tx(
 
 ///|
 /// Attempts to claim `(scope_namespace, idempotency_key)` as `'in_flight'` using conflict-safe
-/// `INSERT ... ON CONFLICT ("namespace", "idempotency_key") DO NOTHING` so PostgreSQL
-/// transactions are never aborted by a unique violation before inspecting the winning row.
+/// `INSERT ... ON CONFLICT ("namespace", "key_hash") DO NOTHING` so PostgreSQL
+/// transactions are never aborted by a unique violation and >8KB keys never hit B-Tree page limits.
+/// On conflict, reloads by BOTH `key_hash` and full `idempotency_key` to guarantee zero collision matches.
 pub async fn ERStorage::claim_dispatch_idempotency_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -196,12 +227,16 @@ pub async fn ERStorage::claim_dispatch_idempotency_in_tx(
   supports_for_update~ : Bool? = None,
 ) -> DispatchIdempotencyClaimOutcome raise StorageError {
   let d = tx.dialect()
+  let key_hash = dispatch_idempotency_key_hash(idempotency_key)
   let qns = d.quote_identifier("namespace")
+  let qhash = d.quote_identifier("key_hash")
   let qkey = d.quote_identifier("idempotency_key")
   let sql = "INSERT INTO " +
     d.quote_identifier(dispatch_idempotency_table_name) +
     " (" +
     qns +
+    ", " +
+    qhash +
     ", " +
     qkey +
     ", " +
@@ -216,15 +251,18 @@ pub async fn ERStorage::claim_dispatch_idempotency_in_tx(
     d.placeholder(1) +
     ", " +
     d.placeholder(2) +
-    ", 'in_flight', NULL, NULL, " +
+    ", " +
     d.placeholder(3) +
+    ", 'in_flight', NULL, NULL, " +
+    d.placeholder(4) +
     ") ON CONFLICT (" +
     qns +
     ", " +
-    qkey +
+    qhash +
     ") DO NOTHING"
   let exec_res = tx.execute(sql, [
     @driver.SqlValue::Text(scope_namespace),
+    @driver.SqlValue::Text(key_hash),
     @driver.SqlValue::Text(idempotency_key),
     @driver.SqlValue::Int(created_at),
   ]) catch {
@@ -247,22 +285,53 @@ pub async fn ERStorage::claim_dispatch_idempotency_in_tx(
         DispatchIdempotencyState::InFlight =>
           DispatchIdempotencyClaimOutcome::AlreadyInFlight(row)
       }
-    None =>
+    None => {
+      // Distinguish a true hash collision (different original idempotency_key sharing key_hash)
+      // from a concurrent in-flight claim that rolled back before reload.
+      let check_sql = "SELECT " +
+        qkey +
+        " FROM " +
+        d.quote_identifier(dispatch_idempotency_table_name) +
+        " WHERE " +
+        qns +
+        " = " +
+        d.placeholder(1) +
+        " AND " +
+        qhash +
+        " = " +
+        d.placeholder(2)
+      let colliding = tx.query(check_sql, [
+        @driver.SqlValue::Text(scope_namespace),
+        @driver.SqlValue::Text(key_hash),
+      ]) catch {
+        err => raise StorageError::Driver(err)
+      }
+      if colliding.length() > 0 {
+        raise StorageError::InvalidRecord(
+          "idempotency key_hash collision detected for namespace '" +
+          scope_namespace +
+          "' and key_hash '" +
+          key_hash +
+          "'",
+        )
+      }
       raise StorageError::Driver(
         @driver.DriverError::RetryableConflict(
           sqlstate=Some("40001"),
           message="concurrent idempotency claim row disappeared before reload for " +
             scope_namespace +
             "/" +
-            idempotency_key,
+            key_hash,
         ),
       )
+    }
   }
 }
 
 ///|
 /// Transitions a claimed `'in_flight'` ledger entry to `'succeeded'` with archived JSON
-/// result and context payloads. Returns `true` if the entry transitioned cleanly.
+/// result and context payloads, matching BOTH `key_hash` and full `idempotency_key`.
+/// Returns `true` if the entry transitioned cleanly.
 pub async fn ERStorage::finish_dispatch_idempotency_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -274,6 +343,7 @@ pub async fn ERStorage::finish_dispatch_idempotency_in_tx(
 ) -> Bool raise StorageError {
   let _ = self
   let d = tx.dialect()
+  let key_hash = dispatch_idempotency_key_hash(idempotency_key)
   let sql = "UPDATE " +
     d.quote_identifier(dispatch_idempotency_table_name) +
     " SET " +
@@ -295,9 +365,13 @@ pub async fn ERStorage::finish_dispatch_idempotency_in_tx(
     " = " +
     d.placeholder(4) +
     " AND " +
-    d.quote_identifier("idempotency_key") +
+    d.quote_identifier("key_hash") +
     " = " +
     d.placeholder(5) +
+    " AND " +
+    d.quote_identifier("idempotency_key") +
+    " = " +
+    d.placeholder(6) +
     " AND " +
     d.quote_identifier("state") +
     " = 'in_flight'"
@@ -314,6 +388,7 @@ pub async fn ERStorage::finish_dispatch_idempotency_in_tx(
     ctx_val,
     @driver.SqlValue::Int(created_at),
     @driver.SqlValue::Text(scope_namespace),
+    @driver.SqlValue::Text(key_hash),
     @driver.SqlValue::Text(idempotency_key),
   ]) catch {
     err => raise StorageError::Driver(err)

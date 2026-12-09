@@ -323,6 +323,12 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
   if rows.length() == 0 {
     return []
   }
+  let patch = self.offload_external_blob_fields(
+    relation_name,
+    base_rel_name,
+    rel.columns,
+    patch,
+  )
   let old_links : Array[Record] = []
   let link_ids : Array[String] = []
   let before_map : Map[String, Record] = Map([])
