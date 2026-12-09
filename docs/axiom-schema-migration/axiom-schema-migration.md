@@ -1,13 +1,13 @@
 ```text
-status: 实现中
+status: 已完成
 design-round: 1/3
-cycle: 14/16
+cycle: 15/16
 current-milestone: M-03
-milestones: 2/3
-risks: 5/6
-progress: m03-main-integration-gates-remaining(down): 0, 2, 2, 4, 4, 6, 6, 8, 8, 8, 8, 9, 12, 12 || 4
+milestones: 3/3
+risks: 6/6
+progress: m03-main-integration-gates-remaining(down): 0, 2, 2, 4, 4, 6, 6, 8, 8, 8, 8, 9, 12, 12 || 4, 0
 reentries: 0
-next-step: M-03 Step 3.2
+next-step: 无（任务已完成）
 ```
 
 # 设计文档：axiom-schema-migration（在线 Schema 迁移、声明式兼容验收与回填重算引擎）
@@ -137,7 +137,7 @@ next-step: M-03 Step 3.2
 | `R-03` | **已退休**（`d0`） | 真实 PG 隔离库执行 `40` / `100` 种子 Schema 演进 + `DROP SCHEMA public CASCADE` 复位 + 事务回滚重放的吞吐与零孤儿库 | `D-08`, `REQ-07`, `REQ-09` | 已于 `d0` 实测（`evidence/d0/r03_pg_migration_fuzz_benchmark.log`）：`40` 种子 `84.63 ms`（`2.12 ms/种子`），`100` 种子 `171.40 ms`（`1.71 ms/种子`），`orphanDbs = []`，完全在预算内。 |
 | `R-04` | **已退休**（`cycle 4`） | 全部 12 类 `ComputationSpec`（尤其 `StateMachine` 状态图、`ScopedSequence` 作用域、自定义 `PropertyType`）的规范清单签名完备性与双库 `setup` 超集校验等价性 | `D-02`, `D-03`, `D-04` | 已于 `M-01`（`cycle 4`）在提交 `16ebd2f` 干净克隆经 `Q07-C1-M1`/`A1`/`D1`/`D2` 双后端双库与全量 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 244/244`、`js 244/244`）复验退休（`evidence/cycle-4/verifier_clean_clone.log`、`verifier_adversarial_probes.log`）。 |
 | `R-05` | **已退休**（`cycle 12`） | `simulate_cascade_deletion_scope` 与真实重算在复杂链式视图/硬删除/接管/异步作废下的精确一致，以及跨全新 `Controller` 任意阶段故障注入 kill-resume 幂等收敛 | `D-05`, `D-06`, `D-07`, `D-08` | 已于 `M-02`（`cycle 12`）在提交 `666cefc5` 干净克隆经 `Q07-C2-E1..E4` + `Q07-C2-K1`（`Contract 2` `5/5`）、全量 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 249/249`、`js 249/249`）及 4 组独立对抗未列名故障注入变体（SQLite + 真实 PG × `native`/`js` 全通）复验退休（`evidence/cycle-12/verifier_clean_clone.log`、`verifier_adversarial_probes.log`）。 |
-| `R-06` | 开放（排入 `M-03`） | 两大生成式模糊套件（`40` CI / `100` 扩展种子）双后端双库零失败与坏真值敏感性、以及 `git merge origin/main` + PR 合入 `main` 后 `origin/main` 干净克隆全绿 | `REQ-07`, `REQ-10` | 在 `M-03` 运行 `Q07-C3-F1`/`F2`/`Q1`、`--fuzz-seeds 100` 与 `origin/main` 干净克隆全量门禁；若合入前 `origin/main` 有新提交，按规则 `git merge origin/main` 解决并重跑全量 `bash scripts/ci.sh`。 |
+| `R-06` | **已退休**（`cycle 15`） | 两大生成式模糊套件（`40` CI / `100` 扩展种子）双后端双库零失败与坏真值敏感性、以及 `git merge origin/main` + PR 合入 `main` 后 `origin/main` 干净克隆全绿 | `REQ-07`, `REQ-10` | 已于 `M-03`（`cycle 15`）在 PR #4（`mergeCommit 49a7b1cdb537ea71a924bf731c6f06921e157133`）合入 `origin/main` 后的独立干净克隆上经 `check_q07_gates.mjs`（`--skip-boundary` `10/10`、`--base-ref 78ffe42b` `12/12`、`0` 越界、`runtimeMbtiCompat.removedCount=0`）、`check_q07_contracts.mjs --contract all --skip-boundary`（`12/12`、`native 252/252`、`js 252/252`）、`--contract 3 --pkg src/migration --fuzz-seeds 100 --skip-boundary`（`3/3` / `12/12` 双后端双库零失败）与 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 252/252`、`js 252/252`）全绿复验退休，清理后零残留目录与 PG 库（`evidence/cycle-15/verifier_origin_main_clean_clone.log`）。 |
 
 ## 5. 验收契约
 
@@ -200,7 +200,7 @@ next-step: M-03 Step 3.2
   - `M-02 Step 2.3`：分阶段 `_MigrationRunState_` / `_MigrationOpLog_` 与全阶段/随机调用点故障注入 kill-resume（含跨全新 `Controller` 续跑，SQLite & 真实 PG，按 `D-08` 与 `N-02` 完整落盘 `schema-applied` 及后续阶段并保证跨进程幂等续跑）（`Q07-C2-K1`），达成 `progress: 8 -> 9`，标 `M-02` `待审`。
 
 ### `M-03`（两大迁移生成式模糊防线、坏真值资格化与合入 `main`）
-- **状态**：`待审`
+- **状态**：`已完成`
 - **前置里程碑**：`M-02`
 - **覆盖要求**：`REQ-07`, `REQ-08`, `REQ-09`, `REQ-10`
 - **退休风险**：`R-06`

@@ -1240,3 +1240,64 @@
 - **本轮用量**：无。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待 Cycle 15 独立验收者返回最终验收结论。
+
+
+---
+
+## [Cycle 15 / M-03 终验] 独立验收者 — `origin/main` 干净克隆全量复验、`M-03` 完成、退休 `R-06` 与任务终态 `已完成`
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`已完成`。在 `origin/main`（PR #4 普通双父合并提交 `49a7b1cdb537ea71a924bf731c6f06921e157133`，父提交 `78ffe42b` + `b0079bb6`）的全新独立干净克隆 `/tmp/axiom-q07-verify-c15-main`（复验完毕已删除，PG `totalAxiomTestDbs = 0`）上独立完成最终全量复验：全部 3 份核心目标契约（`12/12`）、`100` 种子双后端双库模糊压测（`3/3` / `12/12`）、结构/边界/兼容性/隔离门禁（`10/10` `--skip-boundary` 与 `12/12` `--base-ref 78ffe42b`）、全工作区格式/接口/零警告检查以及完整 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 252/252`、`js 252/252`）全部退出码 `0`、`failedCount = 0`、`unknownCount = 0`。已将 `M-03` 由 `待审` 标为 **`已完成`**、退休最后一项风险 `R-06`（`milestones: 3/3`、`risks: 6/6`）、记录进度 `progress append 0`（`m03-main-integration-gates-remaining(down): ... || 4, 0`）、推进 `cycle: 15/16`、置 `next-step: 无（任务已完成）` 与 `status: 已完成`。
+- **上一轮预期核对**（对照 Cycle 14 验收记录「下一步要达成的结果」）：
+  - **预期 1（PR 普通合并落地 `origin/main`，包含全部交付代码、写边界零越界、`src/runtime/pkg.generated.mbti` 零行删除）**：**命中** — `gh pr view 4` 与 `git rev-list --parents -n 1 origin/main` 确认 PR #4（`https://github.com/fluxionlab/axiom/pull/4`）`state = MERGED`，双父合并提交 `49a7b1cdb537ea71a924bf731c6f06921e157133`（`78ffe42b` + `b0079bb6`）；`git diff --stat origin/main..HEAD -- src/` 为空；`check_q07_gates.mjs . --base-ref 78ffe42b1e7beeb16d3a26153004f1d3ba41bfe0` 实测 `86` 个改动文件 `0` 越界、`runtimeMbtiCompat.removedCount = 0`（`+25/-0`）（证据：`evidence/cycle-15/verifier_origin_main_clean_clone.log`）；
+  - **预期 2（`origin/main` 干净克隆全量门禁与 `100` 种子压测全绿、清理后零残留目录与 PG 库）**：**命中** — 在 `/tmp/axiom-q07-verify-c15-main` 执行 `bash scripts/ensure-deps.sh` 后，`check_q07_gates.mjs . --skip-boundary`（`10/10`）、全工作区 `moon fmt --check`（ran 155 tasks）/`moon info` + `moon info --target js`（零 `.mbti` 差异）/`moon check --deny-warn --target native/js/wasm-gc`、`check_q07_contracts.mjs . --contract all --skip-boundary`（`12/12`、`native 252/252 (74.66 s)`、`js 252/252 (53.96 s)`、`unknownCount = 0`、`gatesExit = 0`）、`check_q07_contracts.mjs . --contract 3 --pkg src/migration --fuzz-seeds 100 --skip-boundary`（`3/3` / `12/12`、`native 12/12 (44.47 s)`、`js 12/12 (25.59 s)`、`unknownCount = 0`、`gatesExit = 0`）与 `bash scripts/ci.sh`（`wasm-gc 10/10`、`native 252/252`、`js 252/252`）全部退出码 `0`；清理 `/tmp/axiom-q07-verify-c15-main` 后确认 `TEMP_CLONE_REMOVED=true` 且 `totalAxiomTestDbs = 0`（证据：`evidence/cycle-15/verifier_origin_main_clean_clone.log`）；
+  - **预期 3（确认 `M-03` `已完成`、退休 `R-06`、进度量归零与 `status: 已完成`）**：**命中** — 全部 3 个里程碑 `已完成`、全部 6 项风险 `已退休`、`m03-main-integration-gates-remaining(down)` 归零（`4 -> 0`）、状态头更新为 `status: 已完成`；
+  - **偏离与预计投入核对**：工作者无偏离；工作者活动墙钟约 `7 分钟`（优于预计 `10–15 分钟`且主要预期全部命中）；独立验收者活动墙钟约 `7 分钟`（优于预计 `10–15 分钟`）。
+- **本轮预期与预计投入**：无（任务已达终态 `已完成`）。
+- **偏离说明**：无（额外在 `origin/main` 干净克隆上加跑 `check_q07_gates.mjs . --base-ref 78ffe42b1e7beeb16d3a26153004f1d3ba41bfe0`，进一步机检确认合入 `origin/main` 的最终提交集本身零写边界越界、零 `src/runtime/pkg.generated.mbti` 行删除）。
+- **证据位置**：
+  - `docs/axiom-schema-migration/evidence/cycle-15/verifier_origin_main_clean_clone.log`
+  - `docs/axiom-schema-migration/axiom-schema-migration-acceptance.md`
+  - `docs/axiom-schema-migration/axiom-schema-migration.md`（状态头已更新为 `status: 已完成`、`cycle: 15/16`、`milestones: 3/3`、`risks: 6/6`、`progress: m03-main-integration-gates-remaining(down): 0, 2, 2, 4, 4, 6, 6, 8, 8, 8, 8, 9, 12, 12 || 4, 0`、`next-step: 无（任务已完成）`；`M-03` 标 `已完成`、`R-06` 标 `已退休`）
+- **本轮用量**：无（执行环境未报告 token/费用明细）。
+- **活动墙钟**：约 7 分钟。
+- **下一步**：主 agent 在 `retro.md` 补充终态总结、将仅含 `docs/axiom-schema-migration/` 的终态记录提交按规则合入 `main`、向用户报告并执行队列接力启动下一会话。
+
+
+---
+
+## 任务终止总结（主 agent）
+
+- **终止状态与原因**：`已完成` — 全部 3 份核心目标验收契约（`12/12` 单元，`unknownCount = 0`、`failedCount = 0`）、全部 10 项编号要求（`REQ-01..REQ-10`，残余容忍均为 `0`）、全部 6 项风险（`R-01..R-06` `已退休`）与全部 3 个里程碑（`M-01..M-03`）均经独立验收者在干净克隆（含 `M-03` 在 `origin/main` 合并提交 `49a7b1cdb537ea71a924bf731c6f06921e157133` 的全新干净克隆）上全绿通过，满足设计 §2 完成定义。
+- **立项轮数、圈数与各里程碑最终状态**：
+  - 立项轮数：`design-round: 1/3`（`d0` 评审发现 `B-01` 判「需要修订」→ `d1` 修订并实测通过）；
+  - 实际圈数：`cycle: 15/16`（初估 `C = 7`，`c8 → c9` 运行期复评修正为 `C = 16`，实耗 `15` 圈，含 `14` 圈实现/验收与 `1` 圈运行期复评 `c9`）；
+  - 里程碑最终状态：`M-01` `已完成`（Cycle 4，退休 `R-04`）、`M-02` `已完成`（Cycle 12，退休 `R-05`）、`M-03` `已完成`（Cycle 15，退休 `R-06`），计 `3/3`；风险 `R-01..R-06` 计 `6/6` 全部 `已退休`。
+- **预期核对命中情况**（14 轮独立验收者逐条核对共 `42` 条可二元判定预期）：
+  - **命中**：`33/42`（含表层契约命中但对抗审查检出新缺陷的 5 条）；**部分命中**：`1/42`（Cycle 8）；**未命中**：`8/42`（均由独立对抗审查/全工作区格式告警检出新缺陷导致当圈不接受，随后在修复圈 100% 闭合）；
+  - 基础静态/边界/PG 隔离门禁与已完成里程碑零退化预期全周期 `14/14` 命中；立项评审 `d1` 与终验 Cycle 15 全部预期 `100%` 命中。
+- **设计评审账本统计**（`docs/axiom-schema-migration/axiom-schema-migration-review.md`）：
+  - 阻塞问题（`blocking`）：`1`（`B-01`，已于 `d1` `closed`）；
+  - 注意事项（`note`）：`4`（`N-01`、`N-02`、`N-03`、`N-04`）；
+  - 驳回（`rebutted`）：`0`；转换为风险：`0`；范围外条目（`out-of-scope`）：`1`（`OOS-01`）。
+- **再入次数与原因**：`reentries: 0`（Cycle 8→9 运行期复评裁定现有架构决定 `D-01..D-08` 无需推翻，直接在 `M-02` 内以两项结构性完成条件闭合并继续，未触发再设计再入）。
+- **实现缺陷、验证缺口、逃逸分布与结构性修改**：
+  - 实现缺陷总数：**`15`**（`DEF-C1-01/02`、`DEF-C3-01/02/03`、`DEF-C5-01/02/03/04`、`DEF-C7-01/02`、`DEF-C8-01/02`、`DEF-C10-01`、`DEF-C13-01`，**`15/15` 已闭合**，`0` 遗留）；
+  - 验证缺口数：**`0`**（`check_q07_gates.mjs` 与 `check_q07_contracts.mjs` 全程零契约定义缺陷、`unknownCount = 0`；步骤门禁 `./src` 范围口径偏差已归类为 `DEF-C13-01` 逃逸类别 A）；
+  - 逃逸类别分布：**A（验证体系缺陷）`1`**（`DEF-C13-01`）、**B（用例不足）`14`**（其中 `DEF-C8-01`/`DEF-C8-02` 叠加结构性多副本漂移，`DEF-C10-01` 叠加视图状态模型缺维度）、**C（其他）`0`**；
+  - 「机制 · 模块」分布（全部位于 `src/migration`）：`多副本漂移 · src/migration` `5`（`DEF-C3-03`/`C5-02`/`C7-01`/`C8-01`/`C8-02`）、`上游契约不符 · src/migration` `2`（`DEF-C1-01`/`C5-03`）、`手工注册表遗漏 · src/migration` `2`（`DEF-C3-02`/`C5-01`）、`状态模型缺维度 · src/migration` `2`（`DEF-C7-02`/`C10-01`）、`跨边界丢字段 · src/migration` `1`（`DEF-C1-02`）、`失败通道丢失 · src/migration` `1`（`DEF-C3-01`）、`生命周期未闭合 · src/migration` `1`（`DEF-C5-04`）、`其它 · src/migration` `1`（`DEF-C13-01`）；
+  - 完成的结构性修改：(1) `src/migration/catalog.mbt` 引入递归下降 SQL 谓词解析器 `PredParser` 替代启发式字符串归一（`a75a738`，闭合 `DEF-C1-01`）；(2) 全包计算输出写与硬删除收口为唯一受审计汇点 `finalize_item_events` → `collect_audited_deletions`（`13a8b27`，闭合 `DEF-C8-01`）；(3) 新建 `src/migration/dependency_graph.mbt` 唯一三通道属性级权威依赖图（`lifecycle`/`prop`/`dict` + 一次性向上目标展开 + 严格向下视图闭包）供 `diff.mbt` 与 `recompute_executor.mbt` 共享并移除粗粒度 `ComputationSourceMap` 硬边（`13a8b27` & `ec6f5e2`，闭合 `DEF-C8-02` 与 `DEF-C10-01`）；(4) 步骤与验收门禁全面对齐无 `./src` 的全工作区 `moon fmt --check` / `moon check --deny-warn` 并以 `errdefer @async.protect_from_cancel` 闭合异步清理（`7a79e40`，闭合 `DEF-C13-01`）。
+- **进度量完整序列**：`m03-main-integration-gates-remaining(down): 0, 2, 2, 4, 4, 6, 6, 8, 8, 8, 8, 9, 12, 12 || 4, 0`（`||` 前为 `q07-contract-cells-passing(up)` 从 `0` 单调收敛至 `12/12`，`||` 后为 `M-03 Step 3.2` 换量 `m03-main-integration-gates-remaining(down)` 从 `4` 归零至 `0`）。
+- **主干既有缺陷及登记**：`1` 项范围外既有局限登记为 `OOS-01`（`src/computations/deps_common.mbt` `RootSubMode::FullRecord` 对属性限定与通配 `Transform` 发出同名裸记录键，致 `src/runtime/scheduler.mbt` 静态图无法区分属性限定读与全记录读；已记入 `docs/axiom-schema-migration/axiom-schema-migration-review.md` `OOS-01`，遵循 `REQ-08` 未触碰 `src/computations/**`，迁移引擎在 `src/migration/dependency_graph.mbt` 独立完全闭合）。任务基线 `bash scripts/ci.sh`（`238/238`）零既有失败。
+- **对编号要求的全部取舍、理由与证据位置**：`REQ-01..REQ-10` 全部按原口径以 `0` 残余容忍完整交付，无功能降级或要求放宽；仅在 Cycle 8→9 运行期复评明确维持 `REQ-08` 边界不改动 `src/computations/**` 与 `src/runtime/scheduler.mbt`、在 `src/migration/` 内部以属性级权威图闭合依赖精度（理由与证据见 `docs/axiom-schema-migration/axiom-schema-migration-review.md` `OOS-01` 与 `Cycle 8 → Cycle 9` 节）。
+- **各角色用量合计与实测单位成本**（执行环境未报告 token/费用明细，故用量均为「无」；硬预算三项已用量均为 `0`）：
+  - **主 agent**：`31` 条记录（含 `d0` 9 min、`d1` 4 min 及 `29` 次派发/核对各 `< 1 min`），合计活动墙钟约 **`27.5 分钟`**；
+  - **独立评审**：`3` 轮（`d0` 6 min、`d1` 3 min、`c9` 运行期复评 6 min），合计约 **`15 分钟`**，实测单位成本 **`5.0 分钟/轮`**；运行期复评次数与圈数之比 **`1/15 ≈ 0.067`**；
+  - **工作者**：`14` 次执行合计约 **`216 分钟`**（均值 **`15.4 分钟/次`**；其中 `7` 个功能实现步合计 `154 分钟`，均值 **`22.0 分钟/功能步`**、中位 `21 分钟`、范围 `7–38 分钟`；`7` 个缺陷修复/结构性闭合步合计 `62 分钟`，均值 **`8.9 分钟/修复步`**、中位 `9 分钟`、范围 `3–14 分钟`）；
+  - **独立验收者**：`14` 圈验收合计约 **`132 分钟`**，实测单位成本 **`9.4 分钟/圈`**（中位 `8.5 分钟`，范围 `4–18 分钟`；含完整 `bash scripts/ci.sh` 的里程碑闭环圈约 `7–18 分钟`）；
+  - **全任务角色活动墙钟合计**：约 **`390.5 分钟`**。
+- **人工介入次数**：`0`。
+- **对协议的改进建议（3 项，附证据）**：
+  1. **将语言工具链的全工作区门禁封装进任务专属 gate 脚本，消除步骤门禁与仓库 CI 的双口径漂移**：Cycle 13 `DEF-C13-01`（唯一逃逸类别 A）因步骤命令使用 `moon fmt --check ./src` / `moon check --deny-warn ./src`（MoonBit 1.0 仅查根包跳过子包）与 `scripts/ci.sh`（无 `./src` 全工作区检查）不一致而逃逸；在 `check_<slug>_gates.mjs` 内直接复用 `scripts/ci.sh` 同口径检查可从机制上消灭该类逃逸（证据：`evidence/cycle-13/`、`evidence/cycle-14/verifier_clean_clone.log`）。
+  2. **立项圈数估算 `C` 应默认纳入对抗修复圈与里程碑复评系数**：本任务 `d0` 按 1 圈/功能步初估 `C = 7`，实际 7 个功能步中有 5 步在独立对抗性审查后触发修复圈 + 1 次运行期复评，终态 `15/16`（修正后命中）；建议后续同复杂度引擎任务立项以「功能步数 × `1.8–2.0` + `1` 圈复评预留」估算 `C`（证据：`axiom-schema-migration.md` §7、`axiom-schema-migration-review.md` `Cycle 8 → Cycle 9`）。
+  3. **证据目录显式覆盖仓库 `.gitignore` 规则或改用非忽略后缀**：本仓库根 `.gitignore` 忽略 `*.log`，导致多轮验收者落盘的 `evidence/cycle-*/verifier_*.log` 不出现在 `git status` 中、需主 agent 人工补 `git add -f`（如 Cycle 14、Cycle 15）；在 `docs/<slug>/evidence/.gitignore` 添加 `!*` 或统一使用 `.txt` 后缀可避免证据漏提交（证据：Cycle 14 提交 `b0079bb`、Cycle 15 终态提交）。
