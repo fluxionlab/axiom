@@ -376,6 +376,278 @@ fn resolve_column_map_for_constraint(
 }
 
 ///|
+fn resolve_column_map_for_managed_index(
+  table_map : @storage.EntityToTableMap,
+  spec : @storage.ManagedIndexSpec,
+) -> Map[String, @storage.ColumnMapping] {
+  match table_map.get_entity(spec.record_name) {
+    Some(m) => m.column_by_property
+    None =>
+      match table_map.get_relation(spec.record_name) {
+        Some(r) => r.column_by_property
+        None => {
+          let mut found : Map[String, @storage.ColumnMapping] = Map([])
+          table_map.entities.each(fn(_k, m) {
+            if m.table_name == spec.table_name {
+              found = m.column_by_property
+            }
+          })
+          table_map.relations.each(fn(_k, r) {
+            match r.layout {
+              @storage.RelationLayout::JoinTable(table_name~, ..) if table_name ==
+                spec.table_name => found = r.column_by_property
+              _ => ()
+            }
+          })
+          found
+        }
+      }
+  }
+}
+
+///|
+/// Collects all structural (non-secondary) index keys `(table_name + "\0" + physical_name)`
+/// generated automatically by `ERStorage` for FK columns, 1:1 unique endpoints, join tables,
+/// and managed constraints, so secondary index reconciliation never misclassifies them.
+fn collect_structural_index_keys(
+  storage : @storage.ERStorage,
+) -> Map[String, Bool] {
+  let out : Map[String, Bool] = Map([])
+  storage.table_map.entities.each(fn(_k, m) {
+    for pair in m.unique_indexes {
+      let safe_name = ddl_bounded_index_name(
+        storage.schema_dialect,
+        "uq",
+        pair.0,
+      )
+      out.set(m.table_name + "\u0000" + safe_name, true)
+    }
+    for pair in m.fk_indexes {
+      let safe_name = ddl_bounded_index_name(
+        storage.schema_dialect,
+        "idx",
+        pair.0,
+      )
+      out.set(m.table_name + "\u0000" + safe_name, true)
+    }
+  })
+  storage.table_map.relations.each(fn(_k, r) {
+    match r.layout {
+      @storage.RelationLayout::JoinTable(table_name~, ..) => {
+        let src_unique = r.cardinality == @core.Cardinality::OneToOne ||
+          r.cardinality == @core.Cardinality::ManyToOne
+        let tgt_unique = r.cardinality == @core.Cardinality::OneToOne ||
+          r.cardinality == @core.Cardinality::OneToMany
+        let src_idx = ddl_bounded_index_name(
+          storage.schema_dialect,
+          if src_unique {
+            "uq"
+          } else {
+            "idx"
+          },
+          table_name + "_src_idx",
+        )
+        let tgt_idx = ddl_bounded_index_name(
+          storage.schema_dialect,
+          if tgt_unique {
+            "uq"
+          } else {
+            "idx"
+          },
+          table_name + "_tgt_idx",
+        )
+        out.set(table_name + "\u0000" + src_idx, true)
+        out.set(table_name + "\u0000" + tgt_idx, true)
+      }
+      @storage.RelationLayout::InlineForeignKey(..) => ()
+    }
+  })
+  for mc in storage.table_map.managed_constraints() {
+    if mc.object_type == @storage.ManagedConstraintObjectType::Index {
+      out.set(mc.table_name + "\u0000" + mc.physical_name, true)
+    }
+  }
+  out
+}
+
+///|
+fn is_managed_secondary_index_name(index_name : String) -> Bool {
+  index_name.has_prefix("idx_inf_") ||
+  index_name.has_prefix("idx_kp_") ||
+  index_name.has_prefix("idx_")
+}
+
+///|
+fn make_managed_index_violation(
+  change_kind : String,
+  table_name : String,
+  physical_name : String,
+  logical_path : String,
+  reason : String,
+  record_name~ : String? = None,
+) -> SchemaSupersetViolation {
+  {
+    kind: SchemaSupersetViolationKind::ModelDifference,
+    table_name: Some(table_name),
+    column_name: None,
+    logical_path: Some(logical_path),
+    record_names: [],
+    declared_type: None,
+    expected_type: None,
+    actual_type: None,
+    change_kind: Some(change_kind),
+    declared_physical_path: Some(table_name + "." + physical_name),
+    database_physical_path: Some(table_name + "." + physical_name),
+    constraint_status: None,
+    constraint_kind: None,
+    physical_name: Some(physical_name),
+    constraint_name: None,
+    record_name,
+    reason,
+  }
+}
+
+///|
+/// Reconciles declared v2 managed secondary indexes (`Explicit`, Pass 5 `Inferred`, and
+/// `KeyedProjection`) against the live catalog (`D-02`, `D-07`, `REQ-02`):
+/// - Every declared secondary index must exist and match unique flag, index method, columns, and WHERE clause;
+/// - Extra NON-UNIQUE secondary indexes on live tables are allowed (N-1 rolling upgrade compatibility);
+/// - Extra UNIQUE managed secondary indexes (`idx_kp_*` / unique `idx_*`) on live tables are rejected.
+fn find_managed_index_reconciliation_violations(
+  storage : @storage.ERStorage,
+  catalog : DatabaseCatalog,
+) -> Array[SchemaSupersetViolation] raise MigrationError {
+  let violations : Array[SchemaSupersetViolation] = []
+  let declared_specs = storage.table_map.managed_indexes()
+  let declared_keys : Map[String, Bool] = Map([])
+
+  for spec in declared_specs {
+    let key = spec.table_name + "\u0000" + spec.physical_name
+    declared_keys.set(key, true)
+    let lpath = spec.record_name + "." + spec.index_name
+    match catalog.tables.get(spec.table_name) {
+      None =>
+        violations.push(
+          make_managed_index_violation(
+            "missing-managed-index",
+            spec.table_name,
+            spec.physical_name,
+            lpath,
+            "table '" +
+            spec.table_name +
+            "' is missing for declared secondary index '" +
+            spec.physical_name +
+            "'",
+            record_name=Some(spec.record_name),
+          ),
+        )
+      Some(tbl) =>
+        match tbl.indexes.get(spec.physical_name) {
+          None =>
+            violations.push(
+              make_managed_index_violation(
+                "missing-managed-index",
+                spec.table_name,
+                spec.physical_name,
+                lpath,
+                "declared secondary index '" +
+                spec.physical_name +
+                "' is missing from table '" +
+                spec.table_name +
+                "'",
+                record_name=Some(spec.record_name),
+              ),
+            )
+          Some(actual_idx) => {
+            let col_map = resolve_column_map_for_managed_index(
+              storage.table_map,
+              spec,
+            )
+            if !catalog_secondary_index_matches_spec(
+                storage.schema_dialect,
+                spec,
+                col_map,
+                actual_idx,
+              ) {
+              violations.push(
+                make_managed_index_violation(
+                  "different-managed-index",
+                  spec.table_name,
+                  spec.physical_name,
+                  lpath,
+                  "live secondary index '" +
+                  spec.physical_name +
+                  "' on '" +
+                  spec.table_name +
+                  "' has definition '" +
+                  actual_idx.definition +
+                  "' which differs from declared ManagedIndexSpec",
+                  record_name=Some(spec.record_name),
+                ),
+              )
+            }
+          }
+        }
+    }
+  }
+
+  // Detect extra UNIQUE managed secondary indexes on tables used by the declared model
+  // (extra non-unique secondary indexes remain allowed for N-1 rolling compatibility).
+  let structural_keys = collect_structural_index_keys(storage)
+  let declared_tables : Array[String] = []
+  storage.table_map.entities.each(fn(_k, m) {
+    if !declared_tables.contains(m.table_name) {
+      declared_tables.push(m.table_name)
+    }
+  })
+  storage.table_map.relations.each(fn(_k, r) {
+    match r.layout {
+      @storage.RelationLayout::JoinTable(table_name~, ..) =>
+        if !declared_tables.contains(table_name) {
+          declared_tables.push(table_name)
+        }
+      @storage.RelationLayout::InlineForeignKey(..) => ()
+    }
+  })
+  declared_tables.sort()
+
+  for tname in declared_tables {
+    match catalog.tables.get(tname) {
+      None => ()
+      Some(tbl) => {
+        let idx_names : Array[String] = []
+        tbl.indexes.each(fn(k, _v) { idx_names.push(k) })
+        idx_names.sort()
+        for iname in idx_names {
+          match tbl.indexes.get(iname) {
+            Some(idx) if idx.is_unique && is_managed_secondary_index_name(iname) => {
+              let key = tname + "\u0000" + iname
+              if !declared_keys.contains(key) && !structural_keys.contains(key) {
+                violations.push(
+                  make_managed_index_violation(
+                    "extra-unique-managed-index",
+                    tname,
+                    iname,
+                    tname + "." + iname,
+                    "extra unique secondary index '" +
+                    iname +
+                    "' on '" +
+                    tname +
+                    "' is present in live database but not declared by current code",
+                  ),
+                )
+              }
+            }
+            _ => ()
+          }
+        }
+      }
+    }
+  }
+  violations
+}
+
+///|
 /// Reconciles declared framework-managed constraints (`Unique`, `PartialUnique`,
 /// `EntityIdentity`, `NonNull`) against the live database catalog for all physical tables
 /// referenced by `storage`. Reports `Missing`, `Different`, and `Extra` managed objects.
@@ -623,11 +895,21 @@ async fn find_catalog_superset_violations(
   let violations : Array[SchemaSupersetViolation] = []
   let pg_type_cache : Map[String, String] = Map([])
 
-  // 1. Verify framework-internal tables required by ERStorage & Controller
-  for
-    internal_tbl in [
-      @storage.real_dictionary_table_name, @storage.dispatch_idempotency_table_name,
-    ] {
+  // 1. Verify framework-internal tables required by ERStorage, Controller & declared v2 ports
+  let required_internal_tables : Array[String] = [
+    @storage.real_dictionary_table_name, @storage.dispatch_idempotency_table_name,
+  ]
+  if declared_manifest.outboxes.length() > 0 ||
+    declared_manifest.external_processes.length() > 0 {
+    required_internal_tables.push(@async_computations.outbox_table_name)
+  }
+  if declared_manifest.scheduled_triggers.length() > 0 ||
+    declared_manifest.external_processes.length() > 0 {
+    required_internal_tables.push(
+      @async_computations.scheduled_trigger_table_name,
+    )
+  }
+  for internal_tbl in required_internal_tables {
     if !catalog.tables.contains(internal_tbl) {
       violations.push(SchemaSupersetViolation::missing_table(internal_tbl, []))
     }
@@ -701,6 +983,14 @@ async fn find_catalog_superset_violations(
     storage, catalog,
   )
   for v in constraint_violations {
+    violations.push(v)
+  }
+
+  // 4. Reconcile managed secondary indexes against live catalog
+  let idx_violations = find_managed_index_reconciliation_violations(
+    storage, catalog,
+  )
+  for v in idx_violations {
     violations.push(v)
   }
   violations
@@ -781,6 +1071,28 @@ pub async fn MigrationEngine::create_migration_baseline(
 }
 
 ///|
+async fn ensure_v2_port_system_tables(
+  schema : @core.Schema,
+  schema_dialect : @storage.SchemaDialect,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise MigrationError {
+  if schema_needs_outbox_table(schema) {
+    for sql in @async_computations.compile_outbox_ddl(schema_dialect) {
+      let _ = driver.execute(sql, []) catch {
+        err => raise MigrationError::Driver(err)
+      }
+    }
+  }
+  if schema_needs_scheduled_trigger_table(schema) {
+    for sql in @async_computations.compile_scheduled_trigger_ddl(schema_dialect) {
+      let _ = driver.execute(sql, []) catch {
+        err => raise MigrationError::Driver(err)
+      }
+    }
+  }
+}
+
+///|
 async fn MigrationEngine::run_install(
   self : MigrationEngine,
   controller : @runtime.Controller,
@@ -796,6 +1108,11 @@ async fn MigrationEngine::run_install(
           "). Fix the underlying error and re-run setup with install=true (do not switch to attach mode).",
       )
   }
+  ensure_v2_port_system_tables(
+    controller.schema,
+    controller.storage.schema_dialect,
+    controller.driver(),
+  )
   save_migration_manifest(controller.driver(), declared, controller.now_ms())
   {
     mode: None,
@@ -1122,11 +1439,17 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
 pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn after_setup(
   self,
   schema,
-  _storage,
+  storage,
   driver,
   _mode,
 ) {
   if self.last_mode is None {
+    ensure_v2_port_system_tables(schema, storage.schema_dialect, driver) catch {
+      err => {
+        self.last_error = Some(err)
+        raise @runtime.RuntimeError::Unsupported(err.message())
+      }
+    }
     let declared = build_migration_manifest(
       schema,
       function_versions=self.function_versions,

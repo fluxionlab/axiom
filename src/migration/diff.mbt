@@ -2124,6 +2124,120 @@ fn classify_migration_compatibility(
     }
   }
 
+  // Newly added non-nullable fact properties on existing records break N-1 writes (previous code inserts NULL)
+  let prev_entity_props : Map[String, Map[String, Bool]] = Map([])
+  for e in previous_manifest.entities {
+    let pm : Map[String, Bool] = Map([])
+    for p in e.properties {
+      pm.set(p.name, true)
+    }
+    prev_entity_props.set(e.name, pm)
+  }
+  for e in next_manifest.entities {
+    match prev_entity_props.get(e.name) {
+      Some(pm) =>
+        for p in e.properties {
+          if !pm.contains(p.name) &&
+            !p.computed &&
+            !p.nullable &&
+            p.default_value_json is None {
+            reasons.push(
+              "new non-nullable fact property " +
+              e.name +
+              "." +
+              p.name +
+              " added on existing entity; previous code inserts NULL",
+            )
+          }
+        }
+      None => ()
+    }
+  }
+  let prev_rel_props : Map[String, Map[String, Bool]] = Map([])
+  for r in previous_manifest.relations {
+    let pm : Map[String, Bool] = Map([])
+    for p in r.properties {
+      pm.set(p.name, true)
+    }
+    prev_rel_props.set(r.name, pm)
+  }
+  for r in next_manifest.relations {
+    match prev_rel_props.get(r.name) {
+      Some(pm) =>
+        for p in r.properties {
+          if !pm.contains(p.name) &&
+            !p.computed &&
+            !p.nullable &&
+            p.default_value_json is None {
+            reasons.push(
+              "new non-nullable fact property " +
+              r.name +
+              "." +
+              p.name +
+              " added on existing relation; previous code inserts NULL",
+            )
+          }
+        }
+      None => ()
+    }
+  }
+
+  // Managed secondary index evolution on existing tables (`D-07`, `REQ-07`):
+  // - Adding a NON-UNIQUE secondary index (explicit or Pass 5 inferred) is N-1 compatible;
+  // - Adding/modifying a UNIQUE secondary index or dropping/changing a previously declared
+  //   secondary index on an existing table is N-1 incompatible.
+  let prev_idx_map : Map[String, ManagedIndexManifest] = Map([])
+  for idx in previous_manifest.storage.managed_indexes {
+    prev_idx_map.set(idx.table_name + "\u0000" + idx.physical_name, idx)
+  }
+  let next_idx_map : Map[String, ManagedIndexManifest] = Map([])
+  for idx in next_manifest.storage.managed_indexes {
+    next_idx_map.set(idx.table_name + "\u0000" + idx.physical_name, idx)
+  }
+  for idx in next_manifest.storage.managed_indexes {
+    if !prev_tables.contains(idx.table_name) {
+      continue
+    }
+    let key = idx.table_name + "\u0000" + idx.physical_name
+    match prev_idx_map.get(key) {
+      None =>
+        if idx.unique {
+          reasons.push(
+            "unique secondary index added on existing table \"" +
+            idx.table_name +
+            "\": " +
+            idx.physical_name,
+          )
+        }
+      Some(old_idx) =>
+        if old_idx.columns != idx.columns ||
+          old_idx.unique != idx.unique ||
+          old_idx.where_clause_json != idx.where_clause_json ||
+          old_idx.index_method_json != idx.index_method_json {
+          reasons.push(
+            "secondary index changed on existing table \"" +
+            idx.table_name +
+            "\": " +
+            idx.physical_name,
+          )
+        }
+    }
+  }
+  for old_idx in previous_manifest.storage.managed_indexes {
+    if !prev_tables.contains(old_idx.table_name) {
+      continue
+    }
+    let key = old_idx.table_name + "\u0000" + old_idx.physical_name
+    if !next_idx_map.contains(key) {
+      reasons.push(
+        "secondary index removed on existing table \"" +
+        old_idx.table_name +
+        "\": " +
+        old_idx.physical_name,
+      )
+    }
+  }
+
   {
     from_model_hash: previous_manifest.model_hash,
     compatible: reasons.length() == 0,
@@ -2876,6 +2990,253 @@ fn build_migration_diff_pure(
           )
         None => ()
       }
+    }
+  }
+
+  // 7. v2 Managed secondary indexes, PolicyBindings, Outboxes, ScheduledTriggers & ExternalProcesses
+  let prev_mi_map : Map[String, ManagedIndexManifest] = Map([])
+  for mi in previous_manifest.storage.managed_indexes {
+    prev_mi_map.set(mi.table_name + "\u0000" + mi.physical_name, mi)
+  }
+  let next_mi_map : Map[String, ManagedIndexManifest] = Map([])
+  for mi in next_manifest.storage.managed_indexes {
+    next_mi_map.set(mi.table_name + "\u0000" + mi.physical_name, mi)
+  }
+  for mi in previous_manifest.storage.managed_indexes {
+    let key = mi.table_name + "\u0000" + mi.physical_name
+    if !next_mi_map.contains(key) {
+      let dc = "index:" + mi.table_name + "." + mi.physical_name
+      changes.push(
+        MigrationChange::Storage(
+          id=dc,
+          change_type=ChangeType::Removed,
+          data_context=dc,
+          reason="managed secondary index '" +
+            mi.physical_name +
+            "' on '" +
+            mi.table_name +
+            "' was removed",
+        ),
+      )
+    }
+  }
+  for mi in next_manifest.storage.managed_indexes {
+    let key = mi.table_name + "\u0000" + mi.physical_name
+    let dc = "index:" + mi.table_name + "." + mi.physical_name
+    match prev_mi_map.get(key) {
+      None =>
+        changes.push(
+          MigrationChange::Storage(
+            id=dc,
+            change_type=ChangeType::Added,
+            data_context=dc,
+            reason="managed secondary index '" +
+              mi.physical_name +
+              "' on '" +
+              mi.table_name +
+              "' was added",
+          ),
+        )
+      Some(old_mi) =>
+        if old_mi.columns != mi.columns ||
+          old_mi.unique != mi.unique ||
+          old_mi.where_clause_json != mi.where_clause_json ||
+          old_mi.index_method_json != mi.index_method_json {
+          changes.push(
+            MigrationChange::Storage(
+              id=dc,
+              change_type=ChangeType::Changed,
+              data_context=dc,
+              reason="managed secondary index '" +
+                mi.physical_name +
+                "' on '" +
+                mi.table_name +
+                "' definition changed",
+            ),
+          )
+        }
+    }
+  }
+
+  let prev_ob_map : Map[String, OutboxManifest] = Map([])
+  for ob in previous_manifest.outboxes {
+    prev_ob_map.set(ob.name, ob)
+  }
+  let next_ob_map : Map[String, OutboxManifest] = Map([])
+  for ob in next_manifest.outboxes {
+    next_ob_map.set(ob.name, ob)
+  }
+  for ob in previous_manifest.outboxes {
+    if !next_ob_map.contains(ob.name) {
+      let dc = "outbox:" + ob.name
+      changes.push(
+        MigrationChange::Storage(
+          id=dc,
+          change_type=ChangeType::Removed,
+          data_context=dc,
+          reason="outbox '" + ob.name + "' was removed",
+        ),
+      )
+    }
+  }
+  for ob in next_manifest.outboxes {
+    let dc = "outbox:" + ob.name
+    match prev_ob_map.get(ob.name) {
+      None =>
+        changes.push(
+          MigrationChange::Storage(
+            id=dc,
+            change_type=ChangeType::Added,
+            data_context=dc,
+            reason="outbox '" + ob.name + "' was added",
+          ),
+        )
+      Some(old_ob) =>
+        if old_ob.signature != ob.signature {
+          changes.push(
+            MigrationChange::Storage(
+              id=dc,
+              change_type=ChangeType::Changed,
+              data_context=dc,
+              reason="outbox '" + ob.name + "' specification changed",
+            ),
+          )
+        }
+    }
+  }
+
+  let prev_st_map : Map[String, ScheduledTriggerManifest] = Map([])
+  for st in previous_manifest.scheduled_triggers {
+    prev_st_map.set(st.name, st)
+  }
+  let next_st_map : Map[String, ScheduledTriggerManifest] = Map([])
+  for st in next_manifest.scheduled_triggers {
+    next_st_map.set(st.name, st)
+  }
+  for st in previous_manifest.scheduled_triggers {
+    if !next_st_map.contains(st.name) {
+      let dc = "scheduled-trigger:" + st.name
+      changes.push(
+        MigrationChange::Storage(
+          id=dc,
+          change_type=ChangeType::Removed,
+          data_context=dc,
+          reason="scheduled trigger '" + st.name + "' was removed",
+        ),
+      )
+    }
+  }
+  for st in next_manifest.scheduled_triggers {
+    let dc = "scheduled-trigger:" + st.name
+    match prev_st_map.get(st.name) {
+      None =>
+        changes.push(
+          MigrationChange::Storage(
+            id=dc,
+            change_type=ChangeType::Added,
+            data_context=dc,
+            reason="scheduled trigger '" + st.name + "' was added",
+          ),
+        )
+      Some(old_st) =>
+        if old_st.signature != st.signature {
+          changes.push(
+            MigrationChange::Storage(
+              id=dc,
+              change_type=ChangeType::Changed,
+              data_context=dc,
+              reason="scheduled trigger '" + st.name + "' specification changed",
+            ),
+          )
+        }
+    }
+  }
+
+  let prev_ep_map : Map[String, ExternalProcessManifest] = Map([])
+  for ep in previous_manifest.external_processes {
+    prev_ep_map.set(ep.name, ep)
+  }
+  let next_ep_map : Map[String, ExternalProcessManifest] = Map([])
+  for ep in next_manifest.external_processes {
+    next_ep_map.set(ep.name, ep)
+  }
+  for ep in previous_manifest.external_processes {
+    if !next_ep_map.contains(ep.name) {
+      let dc = "external-process:" + ep.name
+      changes.push(
+        MigrationChange::Storage(
+          id=dc,
+          change_type=ChangeType::Removed,
+          data_context=dc,
+          reason="external process '" + ep.name + "' was removed",
+        ),
+      )
+    }
+  }
+  for ep in next_manifest.external_processes {
+    let dc = "external-process:" + ep.name
+    match prev_ep_map.get(ep.name) {
+      None =>
+        changes.push(
+          MigrationChange::Storage(
+            id=dc,
+            change_type=ChangeType::Added,
+            data_context=dc,
+            reason="external process '" + ep.name + "' was added",
+          ),
+        )
+      Some(old_ep) =>
+        if old_ep.signature != ep.signature {
+          changes.push(
+            MigrationChange::Storage(
+              id=dc,
+              change_type=ChangeType::Changed,
+              data_context=dc,
+              reason="external process '" + ep.name + "' specification changed",
+            ),
+          )
+        }
+    }
+  }
+
+  let prev_pb_set : Map[String, Bool] = Map([])
+  for pb in previous_manifest.policy_bindings {
+    prev_pb_set.set(pb.interaction_name + ":" + pb.signature, true)
+  }
+  let next_pb_set : Map[String, Bool] = Map([])
+  for pb in next_manifest.policy_bindings {
+    next_pb_set.set(pb.interaction_name + ":" + pb.signature, true)
+  }
+  for pb in previous_manifest.policy_bindings {
+    let k = pb.interaction_name + ":" + pb.signature
+    if !next_pb_set.contains(k) {
+      let dc = "policy:" + k
+      changes.push(
+        MigrationChange::Storage(
+          id=dc,
+          change_type=ChangeType::Removed,
+          data_context=dc,
+          reason="policy binding on interaction '" +
+            pb.interaction_name +
+            "' was removed",
+        ),
+      )
+    }
+  }
+  for pb in next_manifest.policy_bindings {
+    let k = pb.interaction_name + ":" + pb.signature
+    if !prev_pb_set.contains(k) {
+      let dc = "policy:" + k
+      changes.push(
+        MigrationChange::Storage(
+          id=dc,
+          change_type=ChangeType::Added,
+          data_context=dc,
+          reason="policy binding on interaction '" +
+            pb.interaction_name +
+            "' was added",
+        ),
+      )
     }
   }
 

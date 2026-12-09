@@ -529,12 +529,13 @@ pub async fn MigrationEngine::migrate(
   let approved_diff_hash = compute_migration_diff_hash(approved_diff)
   let dropped_tables = collect_approved_dropped_tables(approved_diff)
 
-  // Fail fast before any DDL if target dialect cannot safely execute planned constraint changes
+  // Fail fast before any DDL if target dialect cannot safely execute planned constraint/index changes
   assert_dialect_capabilities_for_schema_plan(
     controller.dialect(),
     validated.schema_plan,
     pre_catalog,
     dropped_tables~,
+    next_storage=Some(controller.storage),
   )
 
   if options.dry_run {
@@ -697,8 +698,13 @@ pub async fn MigrationEngine::migrate(
         // 7. Re-verify and drop approved empty fact tables
         let dropped = assert_and_drop_empty_fact_tables_in_tx(tx, approved_diff)
 
-        // 8. Reconcile and verify all post-recompute managed constraints against live catalog
+        // 8. Reconcile and verify all post-recompute managed constraints & secondary indexes against live catalog
         reconcile_post_recompute_constraints_in_tx(controller.storage, tx)
+        reconcile_post_recompute_managed_indexes_in_tx(
+          controller.storage,
+          tx,
+          previous_manifest,
+        )
 
         check_fault_opt(
           options.fault_injector,

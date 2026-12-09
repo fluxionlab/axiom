@@ -982,6 +982,27 @@ fn find_schema_computation_spec(
   schema : @core.Schema,
   target : @runtime.ComputationTarget,
 ) -> @core.ComputationSpec? {
+  let want_key = target.source_key()
+  for b in schema.resolved_bindings() {
+    let bt : @runtime.ComputationTarget = match b.target {
+      @core.BindingTarget::Global(name) =>
+        @runtime.ComputationTarget::Global(name)
+      @core.BindingTarget::Entity(name) =>
+        @runtime.ComputationTarget::Entity(name)
+      @core.BindingTarget::Relation(name) =>
+        @runtime.ComputationTarget::Relation(name)
+      @core.BindingTarget::Property(record~, property~) =>
+        @runtime.ComputationTarget::Property(entity=record, property~)
+      @core.BindingTarget::Properties(record~, properties~) =>
+        @runtime.ComputationTarget::Properties(
+          record~,
+          properties=properties.copy(),
+        )
+    }
+    if bt.source_key() == want_key {
+      return Some(b.spec)
+    }
+  }
   match target {
     @runtime.ComputationTarget::Global(name) =>
       for d in schema.dictionaries {
@@ -1021,22 +1042,7 @@ fn find_schema_computation_spec(
         }
       }
     }
-    @runtime.ComputationTarget::Properties(record~, properties~) => {
-      let want_key = @runtime.ComputationTarget::Properties(
-        record~,
-        properties~,
-      ).source_key()
-      for b in schema.resolved_bindings() {
-        match b.target {
-          @core.BindingTarget::Properties(record=br, properties=bp) =>
-            if @runtime.ComputationTarget::Properties(record=br, properties=bp).source_key() ==
-              want_key {
-              return Some(b.spec)
-            }
-          _ => ()
-        }
-      }
-    }
+    @runtime.ComputationTarget::Properties(..) => ()
   }
   None
 }
@@ -1053,6 +1059,11 @@ fn computation_target_from_manifest(
       @runtime.ComputationTarget::Property(
         entity=c.target_record,
         property=c.target_property.unwrap_or(""),
+      )
+    "properties" =>
+      @runtime.ComputationTarget::Properties(
+        record=c.target_record,
+        properties=c.target_properties.copy(),
       )
     _ => @runtime.ComputationTarget::Global(c.target_record)
   }
@@ -1209,6 +1220,9 @@ async fn clear_computation_internal_cache_in_tx(
     "__axiom_sum__:" + handle_id + ":",
     "__axiom_avg__:" + handle_id + ":",
     "__axiom_rt__:" + handle_id + ":",
+    "__axiom_ext__:" + handle_id + ":",
+    "__axiom_kp_key__:" + handle_id + ":",
+    "__axiom_kp_src__:" + handle_id + ":",
   ]
   if clear_transform_state {
     prefixes.push("__axiom_tf__:" + handle_id + ":")

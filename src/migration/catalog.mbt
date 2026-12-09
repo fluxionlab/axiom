@@ -268,8 +268,75 @@ fn postgres_type_lookup_name(field_type : String) -> String {
 }
 
 ///|
-/// Resolves a PostgreSQL column type DDL fragment to its canonical `pg_type.typname`
-/// (matching `information_schema.columns.udt_name`) using PostgreSQL's own `to_regtype`.
+fn parse_positive_int32_ascii(s : String) -> Int32? {
+  let trimmed = s.trim().to_owned()
+  let chars = trimmed.to_array()
+  if chars.length() == 0 {
+    return None
+  }
+  let mut acc : Int64 = 0L
+  for c in chars {
+    if c < '0' || c > '9' {
+      return None
+    }
+    acc = acc * 10L + (c.to_int() - '0'.to_int()).to_int64()
+    if acc > 100000L {
+      return None
+    }
+  }
+  Some(acc.to_int())
+}
+
+///|
+/// Extracts `(precision, scale)` from a SQL `NUMERIC(p, s)` or `DECIMAL(p, s)` type string.
+fn parse_numeric_precision_scale(field_type : String) -> (Int32, Int32)? {
+  let base = ascii_to_lower(strip_column_constraint_clauses(field_type))
+  let lp = match base.find("(") {
+    Some(i) => i
+    None => return None
+  }
+  let head = base[:lp].to_owned().trim().to_owned()
+  if head != "numeric" && head != "decimal" {
+    return None
+  }
+  let rp = match base.find(")") {
+    Some(i) if i > lp => i
+    _ => return None
+  }
+  let inner = base[lp + 1:rp].to_owned()
+  let parts = inner.split(",").collect()
+  if parts.length() == 2 {
+    match
+      (
+        parse_positive_int32_ascii(parts[0].to_owned()),
+        parse_positive_int32_ascii(parts[1].to_owned()),
+      ) {
+      (Some(p), Some(s)) => Some((p, s))
+      _ => None
+    }
+  } else if parts.length() == 1 {
+    match parse_positive_int32_ascii(parts[0].to_owned()) {
+      Some(p) => Some((p, 0))
+      None => None
+    }
+  } else {
+    None
+  }
+}
+
+///|
+fn sql_value_opt_int32(val : @driver.SqlValue?) -> Int32? {
+  match val {
+    Some(@driver.SqlValue::Int(n)) => Some(n.to_int())
+    Some(@driver.SqlValue::Text(s)) => parse_positive_int32_ascii(s)
+    _ => None
+  }
+}
+
+///|
+/// Resolves a PostgreSQL column type DDL fragment to its canonical catalog type:
+/// `pg_type.typname` (matching `information_schema.columns.udt_name`), preserving
+/// explicit `numeric(p,s)` precision and scale for `Decimal(p, s)` columns (`D-02`).
 async fn resolve_pg_regtype(
   driver : &@driver.DatabaseDriver,
   declared_type : String,
@@ -283,11 +350,23 @@ async fn resolve_pg_regtype(
   }
   if rows.length() > 0 {
     match rows[0].get_at(0) {
-      Some(@driver.SqlValue::Text(s)) => return s
+      Some(@driver.SqlValue::Text(s)) => {
+        if s == "numeric" {
+          match parse_numeric_precision_scale(declared_type) {
+            Some((p, sc)) =>
+              return "numeric(" + p.to_string() + "," + sc.to_string() + ")"
+            None => ()
+          }
+        }
+        return s
+      }
       _ => ()
     }
   }
-  ascii_to_lower(lookup)
+  match parse_numeric_precision_scale(declared_type) {
+    Some((p, sc)) => "numeric(" + p.to_string() + "," + sc.to_string() + ")"
+    None => ascii_to_lower(lookup)
+  }
 }
 
 ///|
@@ -589,7 +668,7 @@ async fn introspect_catalog_with_query(
         })
       }
       let col_rows = run_query(
-        "SELECT table_name, column_name, udt_name, data_type, is_nullable FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position",
+        "SELECT table_name, column_name, udt_name, data_type, is_nullable, numeric_precision, numeric_scale FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position",
         [],
       ) catch {
         err => raise lift_catalog_error(err)
@@ -615,13 +694,26 @@ async fn introspect_catalog_with_query(
           Some(@driver.SqlValue::Text("NO")) => true
           _ => false
         }
+        let normalized_type = if udt == "numeric" {
+          match
+            (
+              sql_value_opt_int32(crow.get("numeric_precision")),
+              sql_value_opt_int32(crow.get("numeric_scale")),
+            ) {
+            (Some(p), Some(s)) =>
+              "numeric(" + p.to_string() + "," + s.to_string() + ")"
+            _ => udt
+          }
+        } else {
+          udt
+        }
         match tables.get(tname) {
           Some(tbl) => {
             tbl.column_order.push(cname)
             tbl.columns.set(cname, {
               name: cname,
               raw_type: raw_dt,
-              normalized_type: udt,
+              normalized_type,
               not_null,
             })
           }
@@ -902,7 +994,32 @@ fn parse_index_columns_and_where(def : String) -> (Array[String], String?) {
       cols.push(unquote_ident(p))
     }
   }
-  let tail = def[rparen + 1:].to_owned().trim().to_owned()
+  let mut tail = def[rparen + 1:].to_owned().trim().to_owned()
+  let tail_upper_init = ascii_to_upper(tail)
+  // Skip optional PostgreSQL index storage options `WITH (...)` before `WHERE ...` (e.g. HNSW)
+  if tail_upper_init.has_prefix("WITH ") || tail_upper_init.has_prefix("WITH(") {
+    let tchars = tail.to_array()
+    let mut k = 4
+    while k < tchars.length() && tchars[k] != '(' {
+      k = k + 1
+    }
+    if k < tchars.length() && tchars[k] == '(' {
+      let mut wdepth = 0
+      while k < tchars.length() {
+        if tchars[k] == '(' {
+          wdepth = wdepth + 1
+        } else if tchars[k] == ')' {
+          wdepth = wdepth - 1
+          if wdepth == 0 {
+            k = k + 1
+            break
+          }
+        }
+        k = k + 1
+      }
+      tail = tail[k:].to_owned().trim().to_owned()
+    }
+  }
   let tail_upper = ascii_to_upper(tail)
   let where_opt : String? = if tail_upper.has_prefix("WHERE ") {
     Some(tail[6:].to_owned().trim().to_owned())
@@ -910,6 +1027,112 @@ fn parse_index_columns_and_where(def : String) -> (Array[String], String?) {
     None
   }
   (cols, where_opt)
+}
+
+///|
+/// Extracts the lowercase index access method (`"btree"`, `"gin"`, `"hnsw"`, ...)
+/// from a `CREATE [UNIQUE] INDEX ... [USING <method>] (...)` DDL or `pg_indexes.indexdef`.
+/// Defaults to `"btree"` when omitted (SQLite).
+fn parse_index_method(def : String) -> String {
+  let chars = def.to_array()
+  let n = chars.length()
+  let mut lparen = n
+  let mut in_single = false
+  let mut in_double = false
+  for i = 0; i < n; i = i + 1 {
+    let c = chars[i]
+    if in_single {
+      if c == '\'' {
+        in_single = false
+      }
+      continue
+    }
+    if in_double {
+      if c == '\u{22}' {
+        in_double = false
+      }
+      continue
+    }
+    if c == '\'' {
+      in_single = true
+    } else if c == '\u{22}' {
+      in_double = true
+    } else if c == '(' {
+      lparen = i
+      break
+    }
+  }
+  let prefix = def[:lparen].to_owned()
+  let upper = ascii_to_upper(prefix)
+  let using_pos = find_word_outside_parens(upper, "USING")
+  if using_pos < 0 {
+    return "btree"
+  }
+  let after = prefix[using_pos + 5:].to_owned().trim().to_owned()
+  let achars = after.to_array()
+  let buf = StringBuilder()
+  for c in achars {
+    if is_ident_char(c) {
+      buf.write_char(c)
+    } else {
+      break
+    }
+  }
+  let m = ascii_to_lower(buf.to_string())
+  if m.length() == 0 {
+    "btree"
+  } else {
+    m
+  }
+}
+
+///|
+/// Normalizes a single index column entry (handles `"col"`, `"col" opclass`, `col opclass`)
+/// for cross-dialect secondary index comparison.
+fn normalize_index_col_entry(raw : String) -> String {
+  let trimmed = collapse_whitespace(raw)
+  let chars = trimmed.to_array()
+  let n = chars.length()
+  if n == 0 {
+    return ""
+  }
+  if chars[0] == '\u{22}' {
+    let buf = StringBuilder()
+    let mut i = 1
+    while i < n {
+      if chars[i] == '\u{22}' {
+        if i + 1 < n && chars[i + 1] == '\u{22}' {
+          buf.write_char('\u{22}')
+          i = i + 2
+          continue
+        }
+        i = i + 1
+        break
+      }
+      buf.write_char(chars[i])
+      i = i + 1
+    }
+    let rest = trimmed[i:].to_owned().trim().to_owned()
+    if rest.length() > 0 {
+      buf.to_string() + " " + ascii_to_lower(rest)
+    } else {
+      buf.to_string()
+    }
+  } else {
+    let parts = trimmed.split(" ").collect()
+    if parts.length() <= 1 {
+      trimmed
+    } else {
+      let rest_parts : Array[String] = []
+      for idx = 1; idx < parts.length(); idx = idx + 1 {
+        let p = parts[idx].to_owned()
+        if p.length() > 0 {
+          rest_parts.push(ascii_to_lower(p))
+        }
+      }
+      parts[0].to_owned() + " " + rest_parts.join(" ")
+    }
+  }
 }
 
 ///|
@@ -1669,6 +1892,51 @@ fn catalog_index_matches_spec(
   }
   let (exp_cols, exp_where) = parse_index_columns_and_where(expected_ddl)
   let (act_cols, act_where) = parse_index_columns_and_where(actual.definition)
+  if exp_cols != act_cols {
+    return false
+  }
+  match (exp_where, act_where) {
+    (None, None) => true
+    (Some(ew), Some(aw)) =>
+      normalize_sql_predicate(ew) == normalize_sql_predicate(aw)
+    _ => false
+  }
+}
+
+///|
+/// Checks whether a live catalog index matches a declared `ManagedIndexSpec`
+/// (exact unique flag, access method `btree`/`gin`/`hnsw`, ordered columns, and normalized WHERE predicate).
+fn catalog_secondary_index_matches_spec(
+  schema_dialect : @storage.SchemaDialect,
+  spec : @storage.ManagedIndexSpec,
+  col_by_prop : Map[String, @storage.ColumnMapping],
+  actual : CatalogIndex,
+) -> Bool raise MigrationError {
+  if actual.is_unique != spec.unique {
+    return false
+  }
+  let expected_ddl = @storage.compile_managed_index_ddl(
+    schema_dialect, spec, col_by_prop,
+  ) catch {
+    @storage.StorageError::Unsupported(reason) =>
+      raise MigrationError::DialectCapability(
+        dialect=schema_dialect.dialect,
+        operation="create-managed-index",
+        reason~,
+      )
+    err => raise MigrationError::Storage(err)
+  }
+  let exp_method = parse_index_method(expected_ddl)
+  let act_method = parse_index_method(actual.definition)
+  if exp_method != act_method {
+    return false
+  }
+  let (exp_cols_raw, exp_where) = parse_index_columns_and_where(expected_ddl)
+  let (act_cols_raw, act_where) = parse_index_columns_and_where(
+    actual.definition,
+  )
+  let exp_cols = exp_cols_raw.map(normalize_index_col_entry)
+  let act_cols = act_cols_raw.map(normalize_index_col_entry)
   if exp_cols != act_cols {
     return false
   }
