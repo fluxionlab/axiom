@@ -77,3 +77,40 @@
 - **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
 - **活动墙钟**：约 6 分钟。
 - **下一步**：派发独立评审（进入方式：首次立项的评审，design-round d1）。
+
+## [Design Round d1] 独立评审 — 首次立项四条件复审（`通过`）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`通过`。`diff design-d1` 与 d1 隔离克隆资格化证据、判定器代码及源码实查证实 d0 全部 3 项阻塞问题（`B-01`、`B-02`、`B-03`）已有效闭合且无新阻塞项（登记 1 条非阻塞文案同步注意事项 `N-03`），四项评审条件全部满足。已将状态头置为 `status: 实现中`、`next-step: M-01 Step 1.1`，并初始化 `axiom-facade-and-parity-acceptance.md`。
+- **上一轮预期核对**（对照主 agent d1 预期）：
+  - 预期 1（复核 `diff design-d1` 与 d1 资格化证据，确认 `B-01`/`B-02`/`B-03` 全部有效闭合且四条件全部满足，结论为 `通过`）：**命中**（证据：`axiom-facade-and-parity-review.md`、`evidence/d1/b01_four_quadrant_snapshot_qual.txt`、`b02_perceus_qual.txt`、独立复跑 `check_q08_gates.mjs` 与 `check_q08_contracts.mjs --skip-ci`）。
+  - 预期 2（状态头更新为 `status: 实现中`、`next-step: M-01 Step 1.1` 并在验收记录写下 Step 1.1 预期与预计投入）：**命中**（证据：`axiom-facade-and-parity.md` 状态头、`axiom-facade-and-parity-acceptance.md`）。
+  - 预计投入核对：预计 `3–5 分钟`，实测约 `3 分钟`（命中）。
+- **本轮预期与预计投入**（对下一圈 M-01 Step 1.1）：
+  - 预期 1：`G3` 转为 `PASS` 且 `[Q08-C1-F1]` 在 `native`/`js` 双后端上均从 `UNKNOWN` 转为 `PASS`（进度量 `1 -> 2`）；
+  - 预期 2：`G4` 中非 `migration` 7 个子包 `leaked`（原 `14`）与 `forbiddenPresent`（原 `14`，含 `open_postgres_placeholder`）均归零，原测试无损迁移至 `*_wbtest.mbt`；
+  - 预期 3：`G1`/`G2`/`G5`/`G7` 保持 `PASS`，既有测试零删减弱化；
+  - 预计投入：工作者 Step 1.1 约 `14–22 分钟`，独立验收者 Cycle 1 约 `5–8 分钟`。
+- **偏离说明**：无。
+- **证据位置**：
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-review.md`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity.md`（状态头 `status: 实现中`）
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`
+  - 独立复跑：`check_q08_gates.mjs .`（`pass=4, fail=3, unknown=0`）、`check_q08_contracts.mjs . --skip-ci`（`pass=1/12, fail=2, unknown=8, skipped=1`）
+- **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
+- **活动墙钟**：约 3 分钟。
+- **下一步**：主 agent 按 `status: 实现中` 与 `next-step` 派发工作者执行 `M-01 Step 1.1`。
+
+---
+
+## [Cycle 1 派发] 主 agent — 派发工作者执行 `M-01 Step 1.1`
+
+- **模型与强度**：Gemini 4 Neon (High)（工作者经 Antigravity 原生 `invoke_subagent TypeName="self" Model="inherit"` 派发）
+- **结论**：已核对 `d1` 独立评审结论 `通过`、状态头（`status: 实现中`、`cycle: 0/10`、`current-milestone: M-01`、`next-step: M-01 Step 1.1`）与验收记录一致，现派发工作者执行 `M-01 Step 1.1`。
+- **上一轮预期核对**：d1 预期 1、2 全部命中（`B-01/B-02/B-03` 全部确认闭合、独立评审判 `通过` 并初始化 `M-01 Step 1.1` 验收记录；实耗约 `3 分钟`，符合预计 `3–5 分钟`）。
+- **本轮预期与预计投入**：见验收记录「下一步要达成的结果」（工作者约 `14–22 分钟`）。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-facade-and-parity/axiom-facade-and-parity-review.md`、`docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`。
+- **本轮用量**：无；付费外部调用：`0`。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待工作者完成 `M-01 Step 1.1` 检查点提交与「工作者提案」。
