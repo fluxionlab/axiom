@@ -2372,6 +2372,48 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
                         ),
                       )
                     }
+                    let dict_key = external_process_settled_dict_key(
+                      proc.name,
+                      entry.record_id,
+                    )
+                    let settled_val = controller.storage.get_global_value_in_tx(
+                      tx, dict_key,
+                    ) catch {
+                      err => raise @runtime.RuntimeError::Storage(err)
+                    }
+                    if is_external_process_fence_terminally_settled(
+                        settled_val,
+                        entry.generation_fence,
+                      ) ||
+                      external_process_host_left_inflight_state(
+                        proc,
+                        host_rec.fields,
+                        settled_val,
+                        entry.generation_fence,
+                      )
+                      is Some(_) {
+                      let _ = mark_trigger_status_in_tx(
+                        tx,
+                        entry.id,
+                        lease_owner,
+                        ScheduledTriggerStatus::StaleFenceSkipped,
+                        effective_now,
+                        expected_lease_expires_at_ms=entry.lease_expires_at_ms,
+                      )
+                      return Some(
+                        DrainTriggerOutcome::StaleFenceSkipped(
+                          trigger_id=entry.id,
+                          trigger_key=entry.trigger_key,
+                          trigger_kind=entry.trigger_kind,
+                          spec_name=entry.spec_name,
+                          host_entity=entry.host_entity,
+                          record_id=entry.record_id,
+                          expected_fence=entry.generation_fence,
+                          actual_fence~,
+                          reason="external process attempt already settled or left in-flight state",
+                        ),
+                      )
+                    }
                   }
                 }
               }
@@ -3838,6 +3880,43 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
           ),
           [],
         )
+      }
+      match
+        external_process_host_left_inflight_state(
+          proc,
+          host_rec.fields,
+          settled_val,
+          entry.generation_fence,
+        ) {
+        Some(cur_state) => {
+          let _ = mark_trigger_status_in_tx(
+            tx,
+            entry.id,
+            lease_owner,
+            ScheduledTriggerStatus::StaleFenceSkipped,
+            effective_now,
+            expected_lease_expires_at_ms=entry.lease_expires_at_ms,
+          )
+          return (
+            Some(
+              DrainTriggerOutcome::StaleFenceSkipped(
+                trigger_id=entry.id,
+                trigger_key=entry.trigger_key,
+                trigger_kind=entry.trigger_kind,
+                spec_name=entry.spec_name,
+                host_entity=entry.host_entity,
+                record_id=entry.record_id,
+                expected_fence=entry.generation_fence,
+                actual_fence~,
+                reason="external process host left in-flight state (" +
+                  cur_state +
+                  ")",
+              ),
+            ),
+            [],
+          )
+        }
+        None => ()
       }
 
       let event_fields = payload_json_to_sql_map(entry.payload)

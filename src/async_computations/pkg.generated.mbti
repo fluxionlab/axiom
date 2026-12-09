@@ -25,6 +25,8 @@ pub fn resolve_task_table_name(@runtime.ComputationTarget, @core.AsyncConfig) ->
 
 pub let scheduled_trigger_table_name : String
 
+pub async fn settle_external_process(@runtime.Controller, String, String, Int64, ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions) -> SettleOutcome raise AsyncError
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror AsyncError {
@@ -187,6 +189,25 @@ pub(all) enum DrainTriggerOutcome {
   MovedToDeadLetter(trigger_id~ : Int64, trigger_key~ : String, attempts~ : Int32, error~ : String)
 }
 
+pub struct ExternalProcessEngine {
+  // private fields
+}
+pub fn ExternalProcessEngine::attach(Self, @runtime.Controller) -> Unit
+pub fn ExternalProcessEngine::new(@core.Schema, clock? : &@runtime.Clock, outbox_max_retries? : Int32, outbox_retry_backoff_ms? : Int64, outbox_lease_timeout_ms? : Int64) -> Self
+pub async fn ExternalProcessEngine::settle_external_process(Self, @runtime.Controller, String, String, Int64, ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions) -> SettleOutcome raise AsyncError
+pub impl @runtime.RuntimeHook for ExternalProcessEngine
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExternalProcessOutcome {
+  Started
+  Completed(Map[String, @json.Json])
+  Failed(Map[String, @json.Json])
+  Cancelled
+  Expired
+}
+pub fn ExternalProcessOutcome::is_terminal(Self) -> Bool
+pub fn ExternalProcessOutcome::to_kind_string(Self) -> String
+
 pub struct OutboxEngine {
   // private fields
 }
@@ -311,6 +332,14 @@ pub(all) enum ScheduledTriggerStatus {
 pub fn ScheduledTriggerStatus::from_db_string(String) -> Self?
 pub fn ScheduledTriggerStatus::is_terminal(Self) -> Bool
 pub fn ScheduledTriggerStatus::to_db_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SettleOutcome {
+  Applied(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64, mutation_count~ : Int32)
+  StaleAttemptIgnored(process_name~ : String, host_entity~ : String, record_id~ : String, expected_fence~ : Int64, actual_fence~ : Int64?)
+  AlreadySettled(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64, settled_as~ : String)
+  HostNotFound(process_name~ : String, host_entity~ : String, record_id~ : String)
+}
 
 // Type aliases
 
