@@ -1,0 +1,89 @@
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom-schema-migration",
+  "contractFilter": "2",
+  "pkgArg": "src/migration",
+  "fuzzSeeds": "default(40)",
+  "q07ContractCellsPassing": 9,
+  "q07ContractCellsTotal": 12,
+  "perContract": {
+    "1": {
+      "passed": 4,
+      "failed": 0,
+      "total": 4
+    },
+    "2": {
+      "passed": 5,
+      "failed": 0,
+      "total": 5
+    },
+    "3": {
+      "passed": 0,
+      "failed": 3,
+      "total": 3
+    }
+  },
+  "selectedCount": 5,
+  "passedCount": 5,
+  "failedCount": 0,
+  "unknownCount": 0,
+  "unknownTags": [],
+  "passedCells": [
+    {
+      "id": "Q07-C2-E1",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q07-C2-E2",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q07-C2-E3",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q07-C2-E4",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q07-C2-K1",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    }
+  ],
+  "failedCells": [],
+  "nativeRun": {
+    "exitCode": 0,
+    "total": 9,
+    "passed": 9,
+    "failed": 0,
+    "elapsedMs": 15077.46
+  },
+  "jsRun": {
+    "exitCode": 0,
+    "total": 9,
+    "passed": 9,
+    "failed": 0,
+    "elapsedMs": 9767.01
+  },
+  "gatesExit": 0,
+  "gatesSummary": {
+    "passedCount": 12,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "writeBoundaryViolations": [],
+    "runtimeMbtiRemoved": 0,
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0
+  },
+  "unitMsPerCell": 4968.89,
+  "elapsedMs": 25124.1
+}
