@@ -503,7 +503,11 @@ async fn upsert_scheduled_trigger_in_tx(
 }
 
 ///|
-/// Cancels any active (`pending` or `leased`) `_ScheduledTrigger_` row matching `trigger_key`.
+/// Cancels any `pending` `_ScheduledTrigger_` row matching `trigger_key`.
+/// Structurally preserves `leased` rows under exclusive worker ownership (`BUG-M02-04`, `BUG-M02-05`):
+/// only explicit `ScheduledTriggerEngine::cancel_trigger` revokes an active lease directly,
+/// while external concurrent business transactions that invalidate a leased host are
+/// resolved authoritatively via in-tx precondition verification in the owning worker.
 async fn cancel_scheduled_trigger_by_key_in_tx(
   tx : &@driver.TransactionConn,
   trigger_key : String,
@@ -531,17 +535,13 @@ async fn cancel_scheduled_trigger_by_key_in_tx(
     d.placeholder(3) +
     " AND " +
     d.quote_identifier("status") +
-    " IN (" +
-    d.placeholder(4) +
-    ", " +
-    d.placeholder(5) +
-    ")"
+    " = " +
+    d.placeholder(4)
   let res = tx.execute(sql, [
     @driver.SqlValue::Text(ScheduledTriggerStatus::Cancelled.to_db_string()),
     @driver.SqlValue::Int(now_ms),
     @driver.SqlValue::Text(trigger_key),
     @driver.SqlValue::Text(ScheduledTriggerStatus::Pending.to_db_string()),
-    @driver.SqlValue::Text(ScheduledTriggerStatus::Leased.to_db_string()),
   ]) catch {
     err => raise @runtime.RuntimeError::Driver(err)
   }
@@ -1192,7 +1192,8 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
     if !related_mutated {
       continue
     }
-    // 1. Cancel any active triggers whose host no longer matches `spec.match_exp` or `due_at`
+    // 1. Cancel any `pending` triggers whose host no longer matches `spec.match_exp` or `due_at`
+    //    (structurally preserves `leased` rows under exclusive worker ownership).
     let d = tx.dialect()
     let qtable = d.quote_identifier(scheduled_trigger_table_name)
     let active_sql = "SELECT " +
@@ -1211,16 +1212,12 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
       d.placeholder(2) +
       " AND " +
       d.quote_identifier("status") +
-      " IN (" +
-      d.placeholder(3) +
-      ", " +
-      d.placeholder(4) +
-      ")"
+      " = " +
+      d.placeholder(3)
     let active_rows = tx.query(active_sql, [
       @driver.SqlValue::Text(ScheduledTriggerKind::Spec.to_db_string()),
       @driver.SqlValue::Text(spec.name),
       @driver.SqlValue::Text(ScheduledTriggerStatus::Pending.to_db_string()),
-      @driver.SqlValue::Text(ScheduledTriggerStatus::Leased.to_db_string()),
     ]) catch {
       err => raise @runtime.RuntimeError::Driver(err)
     }
@@ -1632,147 +1629,6 @@ async fn mark_trigger_status_in_tx(
 }
 
 ///|
-/// Marks a dispatched trigger row `'stale_fence_skipped'` when Step 3 detects a stale
-/// precondition after an earlier dispatch stage (`BUG-M02-01`).
-async fn mark_dispatched_trigger_stale_in_tx(
-  tx : &@driver.TransactionConn,
-  entry : ScheduledTriggerEntry,
-  lease_owner : String,
-  now_ms : Int64,
-) -> Int64 raise @runtime.RuntimeError {
-  let d = tx.dialect()
-  let qtable = d.quote_identifier(scheduled_trigger_table_name)
-  let sql = "UPDATE " +
-    qtable +
-    " SET " +
-    d.quote_identifier("status") +
-    " = " +
-    d.placeholder(1) +
-    ", " +
-    d.quote_identifier("lease_owner") +
-    " = NULL, " +
-    d.quote_identifier("lease_expires_at_ms") +
-    " = NULL, " +
-    d.quote_identifier("updated_at_ms") +
-    " = " +
-    d.placeholder(2) +
-    " WHERE " +
-    d.quote_identifier("id") +
-    " = " +
-    d.placeholder(3) +
-    " AND ((" +
-    d.quote_identifier("status") +
-    " = " +
-    d.placeholder(4) +
-    " AND " +
-    d.quote_identifier("lease_owner") +
-    " = " +
-    d.placeholder(5) +
-    ") OR (" +
-    d.quote_identifier("status") +
-    " = " +
-    d.placeholder(6) +
-    " AND " +
-    d.quote_identifier("generation_fence") +
-    " = " +
-    d.placeholder(7) +
-    " AND " +
-    d.quote_identifier("due_at_ms") +
-    " = " +
-    d.placeholder(8) +
-    "))"
-  let res = tx.execute(sql, [
-    @driver.SqlValue::Text(
-      ScheduledTriggerStatus::StaleFenceSkipped.to_db_string(),
-    ),
-    @driver.SqlValue::Int(now_ms),
-    @driver.SqlValue::Int(entry.id),
-    @driver.SqlValue::Text(ScheduledTriggerStatus::Leased.to_db_string()),
-    @driver.SqlValue::Text(lease_owner),
-    @driver.SqlValue::Text(ScheduledTriggerStatus::Cancelled.to_db_string()),
-    @driver.SqlValue::Int(entry.generation_fence),
-    @driver.SqlValue::Int(entry.due_at_ms),
-  ]) catch {
-    err => raise @runtime.RuntimeError::Driver(err)
-  }
-  res.rows_affected
-}
-
-///|
-/// Marks a trigger row `'fired'` after an external `target_interaction` / `target_event_source`
-/// dispatch (`N-03`): accepts either the still-held lease OR a row that the dispatched
-/// interaction itself flipped to `'cancelled'` with the same `(generation_fence, due_at_ms)`,
-/// while preserving any newly re-armed `'pending'` deadline.
-async fn mark_dispatched_trigger_fired_in_tx(
-  tx : &@driver.TransactionConn,
-  entry : ScheduledTriggerEntry,
-  lease_owner : String,
-  now_ms : Int64,
-) -> Int64 raise @runtime.RuntimeError {
-  let d = tx.dialect()
-  let qtable = d.quote_identifier(scheduled_trigger_table_name)
-  let sql = "UPDATE " +
-    qtable +
-    " SET " +
-    d.quote_identifier("status") +
-    " = " +
-    d.placeholder(1) +
-    ", " +
-    d.quote_identifier("lease_owner") +
-    " = NULL, " +
-    d.quote_identifier("lease_expires_at_ms") +
-    " = NULL, " +
-    d.quote_identifier("fired_at_ms") +
-    " = " +
-    d.placeholder(2) +
-    ", " +
-    d.quote_identifier("last_error") +
-    " = NULL, " +
-    d.quote_identifier("updated_at_ms") +
-    " = " +
-    d.placeholder(3) +
-    " WHERE " +
-    d.quote_identifier("id") +
-    " = " +
-    d.placeholder(4) +
-    " AND ((" +
-    d.quote_identifier("status") +
-    " = " +
-    d.placeholder(5) +
-    " AND " +
-    d.quote_identifier("lease_owner") +
-    " = " +
-    d.placeholder(6) +
-    ") OR (" +
-    d.quote_identifier("status") +
-    " = " +
-    d.placeholder(7) +
-    " AND " +
-    d.quote_identifier("generation_fence") +
-    " = " +
-    d.placeholder(8) +
-    " AND " +
-    d.quote_identifier("due_at_ms") +
-    " = " +
-    d.placeholder(9) +
-    "))"
-  let res = tx.execute(sql, [
-    @driver.SqlValue::Text(ScheduledTriggerStatus::Fired.to_db_string()),
-    @driver.SqlValue::Int(now_ms),
-    @driver.SqlValue::Int(now_ms),
-    @driver.SqlValue::Int(entry.id),
-    @driver.SqlValue::Text(ScheduledTriggerStatus::Leased.to_db_string()),
-    @driver.SqlValue::Text(lease_owner),
-    @driver.SqlValue::Text(ScheduledTriggerStatus::Cancelled.to_db_string()),
-    @driver.SqlValue::Int(entry.generation_fence),
-    @driver.SqlValue::Int(entry.due_at_ms),
-  ]) catch {
-    err => raise @runtime.RuntimeError::Driver(err)
-  }
-  res.rows_affected
-}
-
-///|
 async fn check_spec_match_exp_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
@@ -2037,10 +1893,10 @@ async fn propagate_trigger_events_in_tx(
 }
 
 ///|
+/// Authoritative per-trigger multi-stage dispatch progress persisted in `_RealDictionary_`.
 priv struct TriggerDispatchProgress {
   mut inter_done : Bool
   mut es_done : Bool
-  mut host_mutated : Bool
 }
 
 ///|
@@ -2058,11 +1914,7 @@ fn trigger_dispatch_progress_key(
 fn decode_trigger_dispatch_progress(
   val : @driver.SqlValue?,
 ) -> TriggerDispatchProgress {
-  let out : TriggerDispatchProgress = {
-    inter_done: false,
-    es_done: false,
-    host_mutated: false,
-  }
+  let out : TriggerDispatchProgress = { inter_done: false, es_done: false, }
   match val {
     Some(@driver.SqlValue::Text(raw)) => {
       let parsed = @json.parse(raw) catch { _ => return out }
@@ -2074,10 +1926,6 @@ fn decode_trigger_dispatch_progress(
           }
           match map.get("es_done") {
             Some(True) => out.es_done = true
-            _ => ()
-          }
-          match map.get("host_mutated") {
-            Some(True) => out.host_mutated = true
             _ => ()
           }
         }
@@ -2094,87 +1942,19 @@ fn encode_trigger_dispatch_progress(p : TriggerDispatchProgress) -> String {
   let m : Map[String, Json] = Map([])
   m.set("inter_done", Json::boolean(p.inter_done))
   m.set("es_done", Json::boolean(p.es_done))
-  m.set("host_mutated", Json::boolean(p.host_mutated))
   @core.canonical_json_stringify(Json::object(m))
 }
 
 ///|
-fn mutations_touched_host(
-  mutations : Array[@storage.RecordMutationEvent],
-  host_entity : String,
-  record_id : String,
-) -> Bool {
-  for ev in mutations {
-    if ev.record_name == host_entity && ev.record_id == record_id {
-      return true
-    }
-  }
-  false
-}
-
-///|
-async fn verify_trigger_lease_or_dispatched_cancel_in_tx(
-  tx : &@driver.TransactionConn,
-  entry : ScheduledTriggerEntry,
-  lease_owner : String,
-  allow_own_cancel : Bool,
-  supports_for_update : Bool,
-) -> Bool raise @runtime.RuntimeError {
-  let d = tx.dialect()
-  let qtable = d.quote_identifier(scheduled_trigger_table_name)
-  let lock_suffix = if supports_for_update { " FOR UPDATE" } else { "" }
-  let sql = "SELECT " +
-    d.quote_identifier("status") +
-    ", " +
-    d.quote_identifier("lease_owner") +
-    ", " +
-    d.quote_identifier("generation_fence") +
-    ", " +
-    d.quote_identifier("due_at_ms") +
-    " FROM " +
-    qtable +
-    " WHERE " +
-    d.quote_identifier("id") +
-    " = " +
-    d.placeholder(1) +
-    lock_suffix
-  let rows = tx.query(sql, [@driver.SqlValue::Int(entry.id)]) catch {
-    err => raise @runtime.RuntimeError::Driver(err)
-  }
-  if rows.length() == 0 {
-    return false
-  }
-  let st = match rows[0].get("status") {
-    Some(@driver.SqlValue::Text(s)) => s
-    _ => return false
-  }
-  let owner = match rows[0].get("lease_owner") {
-    Some(@driver.SqlValue::Text(s)) => Some(s)
-    _ => None
-  }
-  if st == ScheduledTriggerStatus::Leased.to_db_string() &&
-    owner == Some(lease_owner) {
-    return true
-  }
-  if allow_own_cancel && st == ScheduledTriggerStatus::Cancelled.to_db_string() {
-    let cur_fence = match rows[0].get("generation_fence") {
-      Some(@driver.SqlValue::Int(i)) => i
-      _ => -1L
-    }
-    let cur_due = match rows[0].get("due_at_ms") {
-      Some(@driver.SqlValue::Int(i)) => i
-      _ => -1L
-    }
-    return cur_fence == entry.generation_fence && cur_due == entry.due_at_ms
-  }
-  false
-}
-
-///|
-/// Records a trigger execution failure into `_ScheduledTrigger_` with backoff retry or
-/// `DeadLetter` transition (`BUG-M02-01`). Accepts either the still-held lease OR a row
-/// transiently flipped to `'cancelled'` by an earlier stage of the same dispatch attempt,
-/// and checks `rows_affected > 0` so failure channels are never silently lost.
+/// Records a trigger execution failure into `_ScheduledTrigger_` under the single
+/// authoritative lease-ownership invariant (`BUG-M02-01`, `BUG-M02-04`, `BUG-M02-05`):
+/// - Strictly requires `status = 'leased' AND lease_owner = $lease_owner` (never
+///   matches `status = 'cancelled'`, so an external `cancel_trigger` can NEVER be resurrected).
+/// - When no self-dispatched stage has committed yet, re-verifies host preconditions
+///   in-transaction: if an external concurrent business transaction deleted the host,
+///   cleared/postponed `due_at_property`, or caused host/related entities to leave
+///   `match_exp`, transitions the leased row to `Cancelled` (or `StaleFenceSkipped` on
+///   fence mismatch) rather than resurrecting it for retry.
 async fn ScheduledTriggerEngine::record_trigger_failure(
   self : ScheduledTriggerEngine,
   controller : @runtime.Controller,
@@ -2183,7 +1963,6 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
   effective_now : Int64,
   err_msg : String,
 ) -> DrainTriggerOutcome? raise AsyncError {
-  let driver = controller.driver()
   let new_attempts = entry.attempts + 1
   let structured_err = encode_structured_outbox_error(
     err_msg,
@@ -2192,170 +1971,389 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
     effective_now,
     lease_owner,
   )
-  let d = driver.dialect()
-  let qtable = d.quote_identifier(scheduled_trigger_table_name)
-  if new_attempts > self.max_retries {
-    let sql = "UPDATE " +
-      qtable +
-      " SET " +
-      d.quote_identifier("status") +
-      " = " +
-      d.placeholder(1) +
-      ", " +
-      d.quote_identifier("attempts") +
-      " = " +
-      d.placeholder(2) +
-      ", " +
-      d.quote_identifier("last_error") +
-      " = " +
-      d.placeholder(3) +
-      ", " +
-      d.quote_identifier("lease_owner") +
-      " = NULL, " +
-      d.quote_identifier("lease_expires_at_ms") +
-      " = NULL, " +
-      d.quote_identifier("updated_at_ms") +
-      " = " +
-      d.placeholder(4) +
-      " WHERE " +
-      d.quote_identifier("id") +
-      " = " +
-      d.placeholder(5) +
-      " AND ((" +
-      d.quote_identifier("status") +
-      " = " +
-      d.placeholder(6) +
-      " AND " +
-      d.quote_identifier("lease_owner") +
-      " = " +
-      d.placeholder(7) +
-      ") OR (" +
-      d.quote_identifier("status") +
-      " = " +
-      d.placeholder(8) +
-      " AND " +
-      d.quote_identifier("generation_fence") +
-      " = " +
-      d.placeholder(9) +
-      " AND " +
-      d.quote_identifier("due_at_ms") +
-      " = " +
-      d.placeholder(10) +
-      "))"
-    let res = driver.execute(sql, [
-      @driver.SqlValue::Text(ScheduledTriggerStatus::DeadLetter.to_db_string()),
-      @driver.SqlValue::Int(new_attempts.to_int64()),
-      @driver.SqlValue::Text(structured_err),
-      @driver.SqlValue::Int(effective_now),
-      @driver.SqlValue::Int(entry.id),
-      @driver.SqlValue::Text(ScheduledTriggerStatus::Leased.to_db_string()),
-      @driver.SqlValue::Text(lease_owner),
-      @driver.SqlValue::Text(ScheduledTriggerStatus::Cancelled.to_db_string()),
-      @driver.SqlValue::Int(entry.generation_fence),
-      @driver.SqlValue::Int(entry.due_at_ms),
-    ]) catch {
-      err => raise AsyncError::Driver(err)
-    }
-    if res.rows_affected == 0L {
-      return None
-    }
-    let _ = controller.storage.set_global_value(
-      driver,
-      trigger_dispatch_progress_key(entry.id, entry.generation_fence),
-      @driver.SqlValue::Null,
-    ) catch {
-      _ => ()
-    }
-    Some(
-      DrainTriggerOutcome::MovedToDeadLetter(
-        trigger_id=entry.id,
-        trigger_key=entry.trigger_key,
-        attempts=new_attempts,
-        error=structured_err,
-      ),
-    )
-  } else {
-    let delay = compute_outbox_backoff_ms(self.retry_backoff_ms, new_attempts)
-    let next_due = effective_now + delay
-    let sql = "UPDATE " +
-      qtable +
-      " SET " +
-      d.quote_identifier("status") +
-      " = " +
-      d.placeholder(1) +
-      ", " +
-      d.quote_identifier("attempts") +
-      " = " +
-      d.placeholder(2) +
-      ", " +
-      d.quote_identifier("due_at_ms") +
-      " = " +
-      d.placeholder(3) +
-      ", " +
-      d.quote_identifier("last_error") +
-      " = " +
-      d.placeholder(4) +
-      ", " +
-      d.quote_identifier("lease_owner") +
-      " = NULL, " +
-      d.quote_identifier("lease_expires_at_ms") +
-      " = NULL, " +
-      d.quote_identifier("updated_at_ms") +
-      " = " +
-      d.placeholder(5) +
-      " WHERE " +
-      d.quote_identifier("id") +
-      " = " +
-      d.placeholder(6) +
-      " AND ((" +
-      d.quote_identifier("status") +
-      " = " +
-      d.placeholder(7) +
-      " AND " +
-      d.quote_identifier("lease_owner") +
-      " = " +
-      d.placeholder(8) +
-      ") OR (" +
-      d.quote_identifier("status") +
-      " = " +
-      d.placeholder(9) +
-      " AND " +
-      d.quote_identifier("generation_fence") +
-      " = " +
-      d.placeholder(10) +
-      " AND " +
-      d.quote_identifier("due_at_ms") +
-      " = " +
-      d.placeholder(11) +
-      "))"
-    let res = driver.execute(sql, [
-      @driver.SqlValue::Text(ScheduledTriggerStatus::Pending.to_db_string()),
-      @driver.SqlValue::Int(new_attempts.to_int64()),
-      @driver.SqlValue::Int(next_due),
-      @driver.SqlValue::Text(structured_err),
-      @driver.SqlValue::Int(effective_now),
-      @driver.SqlValue::Int(entry.id),
-      @driver.SqlValue::Text(ScheduledTriggerStatus::Leased.to_db_string()),
-      @driver.SqlValue::Text(lease_owner),
-      @driver.SqlValue::Text(ScheduledTriggerStatus::Cancelled.to_db_string()),
-      @driver.SqlValue::Int(entry.generation_fence),
-      @driver.SqlValue::Int(entry.due_at_ms),
-    ]) catch {
-      err => raise AsyncError::Driver(err)
-    }
-    if res.rows_affected == 0L {
-      return None
-    }
-    Some(
-      DrainTriggerOutcome::FailedRetry(
-        trigger_id=entry.id,
-        trigger_key=entry.trigger_key,
-        attempts=new_attempts,
-        next_due_at_ms=next_due,
-        error=structured_err,
-      ),
-    )
+  let supports_for_update = controller.capabilities().supports_for_update
+  let prog_key = trigger_dispatch_progress_key(entry.id, entry.generation_fence)
+  let fail_opts = @runtime.DispatchOptions::new(
+    isolation=@driver.IsolationLevel::ReadCommitted,
+  )
+  let (outcome_opt, _att, _iso) = controller.run_in_retryable_framework_transaction(
+    "drain_due_triggers:fail:" + entry.trigger_key,
+    options=fail_opts,
+    async fn(tx, _iso, _attempt) {
+      let lease_ok = verify_trigger_lease_in_tx(
+        tx,
+        entry.id,
+        lease_owner,
+        supports_for_update,
+      )
+      if !lease_ok {
+        // Lease was explicitly revoked (`cancel_trigger`), re-armed, or reclaimed:
+        // clean any stale progress key and never overwrite the row!
+        let _ = controller.storage.set_global_value_in_tx(
+          tx,
+          prog_key,
+          @driver.SqlValue::Null,
+        ) catch {
+          _ => ()
+        }
+        return None
+      }
+
+      let stored_prog = controller.storage.get_global_value_in_tx(tx, prog_key) catch {
+        err => raise @runtime.RuntimeError::Storage(err)
+      }
+      let prog = decode_trigger_dispatch_progress(stored_prog)
+      let any_stage_done = prog.inter_done || prog.es_done
+
+      // If failure happened BEFORE any self-dispatched stage committed, verify that an
+      // external concurrent business transaction has not invalidated/cancelled the host.
+      if !any_stage_done {
+        match entry.trigger_kind {
+          ScheduledTriggerKind::Spec =>
+            match
+              find_scheduled_trigger_spec(controller.schema, entry.spec_name) {
+              Some(spec) => {
+                let host_opt = controller.storage.find_one_in_tx(
+                  tx,
+                  spec.host_entity,
+                  @storage.MatchExp::Eq(
+                    "id",
+                    @driver.SqlValue::Text(entry.record_id),
+                  ),
+                ) catch {
+                  err => raise @runtime.RuntimeError::Storage(err)
+                }
+                match host_opt {
+                  None => {
+                    let _ = mark_trigger_status_in_tx(
+                      tx,
+                      entry.id,
+                      lease_owner,
+                      ScheduledTriggerStatus::Cancelled,
+                      effective_now,
+                    )
+                    controller.storage.set_global_value_in_tx(
+                      tx,
+                      prog_key,
+                      @driver.SqlValue::Null,
+                    ) catch {
+                      err => raise @runtime.RuntimeError::Storage(err)
+                    }
+                    return None
+                  }
+                  Some(host_rec) => {
+                    match spec.fence_property {
+                      Some(fp) => {
+                        let actual_fence = read_int64_field_opt(
+                          host_rec.fields,
+                          fp,
+                        )
+                        if actual_fence != Some(entry.generation_fence) {
+                          let _ = mark_trigger_status_in_tx(
+                            tx,
+                            entry.id,
+                            lease_owner,
+                            ScheduledTriggerStatus::StaleFenceSkipped,
+                            effective_now,
+                          )
+                          controller.storage.set_global_value_in_tx(
+                            tx,
+                            prog_key,
+                            @driver.SqlValue::Null,
+                          ) catch {
+                            err => raise @runtime.RuntimeError::Storage(err)
+                          }
+                          return Some(
+                            DrainTriggerOutcome::StaleFenceSkipped(
+                              trigger_id=entry.id,
+                              trigger_key=entry.trigger_key,
+                              trigger_kind=entry.trigger_kind,
+                              spec_name=entry.spec_name,
+                              host_entity=entry.host_entity,
+                              record_id=entry.record_id,
+                              expected_fence=entry.generation_fence,
+                              actual_fence~,
+                              reason="generation_fence changed concurrently during failed dispatch",
+                            ),
+                          )
+                        }
+                      }
+                      None => ()
+                    }
+                    let cur_due = read_int64_field_opt(
+                      host_rec.fields,
+                      spec.due_at_property,
+                    )
+                    let still_due = match cur_due {
+                      Some(d) => d <= effective_now
+                      None => false
+                    }
+                    let still_matches = if still_due {
+                      check_spec_match_exp_in_tx(
+                        controller.storage,
+                        tx,
+                        spec,
+                        entry.record_id,
+                        host_rec.fields,
+                      )
+                    } else {
+                      false
+                    }
+                    if !still_due || !still_matches {
+                      let _ = mark_trigger_status_in_tx(
+                        tx,
+                        entry.id,
+                        lease_owner,
+                        ScheduledTriggerStatus::Cancelled,
+                        effective_now,
+                      )
+                      controller.storage.set_global_value_in_tx(
+                        tx,
+                        prog_key,
+                        @driver.SqlValue::Null,
+                      ) catch {
+                        err => raise @runtime.RuntimeError::Storage(err)
+                      }
+                      return None
+                    }
+                  }
+                }
+              }
+              None => ()
+            }
+          ScheduledTriggerKind::RealTime =>
+            if entry.host_entity.length() > 0 &&
+              entry.host_entity != "__global__" &&
+              entry.record_id.length() > 0 &&
+              entry.record_id != "__global__" {
+              let base_ent = controller.storage.table_map.resolve_base_entity_name(
+                entry.host_entity,
+              )
+              if controller.storage.table_map.get_entity(base_ent) is Some(_) {
+                let host_opt = controller.storage.find_one_in_tx(
+                  tx,
+                  entry.host_entity,
+                  @storage.MatchExp::Eq(
+                    "id",
+                    @driver.SqlValue::Text(entry.record_id),
+                  ),
+                ) catch {
+                  err => raise @runtime.RuntimeError::Storage(err)
+                }
+                if host_opt is None {
+                  let _ = mark_trigger_status_in_tx(
+                    tx,
+                    entry.id,
+                    lease_owner,
+                    ScheduledTriggerStatus::Cancelled,
+                    effective_now,
+                  )
+                  return None
+                }
+              }
+            }
+          ScheduledTriggerKind::ExternalProcessTimeout =>
+            match
+              find_external_process_spec(controller.schema, entry.spec_name) {
+              Some(proc) => {
+                let host_opt = controller.storage.find_one_in_tx(
+                  tx,
+                  proc.host_entity,
+                  @storage.MatchExp::Eq(
+                    "id",
+                    @driver.SqlValue::Text(entry.record_id),
+                  ),
+                ) catch {
+                  err => raise @runtime.RuntimeError::Storage(err)
+                }
+                match host_opt {
+                  None => {
+                    let _ = mark_trigger_status_in_tx(
+                      tx,
+                      entry.id,
+                      lease_owner,
+                      ScheduledTriggerStatus::Cancelled,
+                      effective_now,
+                    )
+                    return None
+                  }
+                  Some(host_rec) => {
+                    let actual_fence = read_int64_field_opt(
+                      host_rec.fields,
+                      proc.attempt_fence_property,
+                    )
+                    if actual_fence != Some(entry.generation_fence) {
+                      let _ = mark_trigger_status_in_tx(
+                        tx,
+                        entry.id,
+                        lease_owner,
+                        ScheduledTriggerStatus::StaleFenceSkipped,
+                        effective_now,
+                      )
+                      return Some(
+                        DrainTriggerOutcome::StaleFenceSkipped(
+                          trigger_id=entry.id,
+                          trigger_key=entry.trigger_key,
+                          trigger_kind=entry.trigger_kind,
+                          spec_name=entry.spec_name,
+                          host_entity=entry.host_entity,
+                          record_id=entry.record_id,
+                          expected_fence=entry.generation_fence,
+                          actual_fence~,
+                          reason="external process attempt_fence changed concurrently",
+                        ),
+                      )
+                    }
+                  }
+                }
+              }
+              None => ()
+            }
+        }
+      }
+
+      let d = tx.dialect()
+      let qtable = d.quote_identifier(scheduled_trigger_table_name)
+      if new_attempts > self.max_retries {
+        let sql = "UPDATE " +
+          qtable +
+          " SET " +
+          d.quote_identifier("status") +
+          " = " +
+          d.placeholder(1) +
+          ", " +
+          d.quote_identifier("attempts") +
+          " = " +
+          d.placeholder(2) +
+          ", " +
+          d.quote_identifier("last_error") +
+          " = " +
+          d.placeholder(3) +
+          ", " +
+          d.quote_identifier("lease_owner") +
+          " = NULL, " +
+          d.quote_identifier("lease_expires_at_ms") +
+          " = NULL, " +
+          d.quote_identifier("updated_at_ms") +
+          " = " +
+          d.placeholder(4) +
+          " WHERE " +
+          d.quote_identifier("id") +
+          " = " +
+          d.placeholder(5) +
+          " AND " +
+          d.quote_identifier("status") +
+          " = " +
+          d.placeholder(6) +
+          " AND " +
+          d.quote_identifier("lease_owner") +
+          " = " +
+          d.placeholder(7)
+        let res = tx.execute(sql, [
+          @driver.SqlValue::Text(
+            ScheduledTriggerStatus::DeadLetter.to_db_string(),
+          ),
+          @driver.SqlValue::Int(new_attempts.to_int64()),
+          @driver.SqlValue::Text(structured_err),
+          @driver.SqlValue::Int(effective_now),
+          @driver.SqlValue::Int(entry.id),
+          @driver.SqlValue::Text(ScheduledTriggerStatus::Leased.to_db_string()),
+          @driver.SqlValue::Text(lease_owner),
+        ]) catch {
+          err => raise @runtime.RuntimeError::Driver(err)
+        }
+        if res.rows_affected == 0L {
+          return None
+        }
+        controller.storage.set_global_value_in_tx(
+          tx,
+          prog_key,
+          @driver.SqlValue::Null,
+        ) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
+        Some(
+          DrainTriggerOutcome::MovedToDeadLetter(
+            trigger_id=entry.id,
+            trigger_key=entry.trigger_key,
+            attempts=new_attempts,
+            error=structured_err,
+          ),
+        )
+      } else {
+        let delay = compute_outbox_backoff_ms(
+          self.retry_backoff_ms,
+          new_attempts,
+        )
+        let next_due = effective_now + delay
+        let sql = "UPDATE " +
+          qtable +
+          " SET " +
+          d.quote_identifier("status") +
+          " = " +
+          d.placeholder(1) +
+          ", " +
+          d.quote_identifier("attempts") +
+          " = " +
+          d.placeholder(2) +
+          ", " +
+          d.quote_identifier("due_at_ms") +
+          " = " +
+          d.placeholder(3) +
+          ", " +
+          d.quote_identifier("last_error") +
+          " = " +
+          d.placeholder(4) +
+          ", " +
+          d.quote_identifier("lease_owner") +
+          " = NULL, " +
+          d.quote_identifier("lease_expires_at_ms") +
+          " = NULL, " +
+          d.quote_identifier("updated_at_ms") +
+          " = " +
+          d.placeholder(5) +
+          " WHERE " +
+          d.quote_identifier("id") +
+          " = " +
+          d.placeholder(6) +
+          " AND " +
+          d.quote_identifier("status") +
+          " = " +
+          d.placeholder(7) +
+          " AND " +
+          d.quote_identifier("lease_owner") +
+          " = " +
+          d.placeholder(8)
+        let res = tx.execute(sql, [
+          @driver.SqlValue::Text(ScheduledTriggerStatus::Pending.to_db_string()),
+          @driver.SqlValue::Int(new_attempts.to_int64()),
+          @driver.SqlValue::Int(next_due),
+          @driver.SqlValue::Text(structured_err),
+          @driver.SqlValue::Int(effective_now),
+          @driver.SqlValue::Int(entry.id),
+          @driver.SqlValue::Text(ScheduledTriggerStatus::Leased.to_db_string()),
+          @driver.SqlValue::Text(lease_owner),
+        ]) catch {
+          err => raise @runtime.RuntimeError::Driver(err)
+        }
+        if res.rows_affected == 0L {
+          return None
+        }
+        Some(
+          DrainTriggerOutcome::FailedRetry(
+            trigger_id=entry.id,
+            trigger_key=entry.trigger_key,
+            attempts=new_attempts,
+            next_due_at_ms=next_due,
+            error=structured_err,
+          ),
+        )
+      }
+    },
+  ) catch {
+    err => raise AsyncError::Runtime(err)
   }
+  outcome_opt
 }
 
 ///|
@@ -2733,6 +2731,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
     err => raise AsyncError::Runtime(err)
   }
   let progress = decode_trigger_dispatch_progress(stored_prog)
+  let initial_stage_done = progress.inter_done || progress.es_done
 
   let host_opt = controller.find_one(
     spec.host_entity,
@@ -2753,7 +2752,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
         }
         None => ()
       }
-      if mismatch is None && !progress.host_mutated {
+      if mismatch is None && !initial_stage_done {
         let cur_due = read_int64_field_opt(
           host_rec.fields,
           spec.due_at_property,
@@ -2776,7 +2775,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
           Some(_) => ()
         }
       }
-      if mismatch is None && !progress.host_mutated {
+      if mismatch is None && !initial_stage_done {
         let matches = check_spec_match_exp_outside_tx(
           controller,
           spec,
@@ -2842,8 +2841,8 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
   let mut total_mutations : Int32 = 0
 
   // Step 2: Dispatch `target_interaction` and/or `target_event_source` OUTSIDE any tx (`N-03`),
-  // BEFORE mutating host via `on_due_patches`, so a failing downstream dispatch never leaves
-  // premature non-idempotent patches or prematurely cancels the trigger lease (`BUG-M02-01`).
+  // BEFORE mutating host via `on_due_patches`. Because `before_commit` never cancels `leased`
+  // rows, our worker retains authoritative ownership across host AND related-entity edits (`BUG-M02-04`).
   match spec.target_interaction {
     Some(iname) if !progress.inter_done => {
       let ictx = build_trigger_interaction_context(spec, entry, effective_now)
@@ -2852,13 +2851,6 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
       }
       total_mutations = total_mutations + res.mutations.length()
       progress.inter_done = true
-      if mutations_touched_host(
-          res.mutations,
-          spec.host_entity,
-          entry.record_id,
-        ) {
-        progress.host_mutated = true
-      }
       if spec.target_event_source is Some(_) || spec.on_due_patches.length() > 0 {
         controller.storage.set_global_value(
           controller.driver(),
@@ -2886,13 +2878,6 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
       }
       total_mutations = total_mutations + res.mutations.length()
       progress.es_done = true
-      if mutations_touched_host(
-          res.mutations,
-          spec.host_entity,
-          entry.record_id,
-        ) {
-        progress.host_mutated = true
-      }
       if spec.on_due_patches.length() > 0 {
         controller.storage.set_global_value(
           controller.driver(),
@@ -2906,21 +2891,72 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
     _ => ()
   }
 
-  // Step 3: Atomically apply `on_due_patches` (if any) with full in-tx lease/host/fence/
-  // deadline/match_exp verification, mark `Fired`, clear progress key, and propagate!
+  let any_stage_done = progress.inter_done || progress.es_done
+
+  // Step 3: Atomically apply `on_due_patches` (if any) under strict `leased + lease_owner`
+  // ownership, mark `Fired`, clear progress key, and propagate!
   let supports_for_update = controller.capabilities().supports_for_update
   let ((final_outcome_opt, committed_events), _att, _iso) = controller.run_in_retryable_framework_transaction(
     "drain_due_triggers:finalize:" + entry.trigger_key,
     options~,
     async fn(tx, _iso, _attempt) {
-      let lease_ok = verify_trigger_lease_or_dispatched_cancel_in_tx(
+      let lease_ok = verify_trigger_lease_in_tx(
         tx,
-        entry,
+        entry.id,
         lease_owner,
-        progress.host_mutated,
         supports_for_update,
       )
       if !lease_ok {
+        // Always clean up progress key so it never leaks.
+        controller.storage.set_global_value_in_tx(
+          tx,
+          prog_key,
+          @driver.SqlValue::Null,
+        ) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
+        // If Step 2 dispatch itself re-armed this trigger to a NEW future `pending` deadline,
+        // preserve that `pending` row while still reporting `Fired` for this completed dispatch.
+        if any_stage_done && spec.on_due_patches.length() == 0 {
+          let d = tx.dialect()
+          let qtable = d.quote_identifier(scheduled_trigger_table_name)
+          let qsql = "SELECT " +
+            d.quote_identifier("status") +
+            ", " +
+            d.quote_identifier("due_at_ms") +
+            " FROM " +
+            qtable +
+            " WHERE " +
+            d.quote_identifier("id") +
+            " = " +
+            d.placeholder(1)
+          let rows = tx.query(qsql, [@driver.SqlValue::Int(entry.id)]) catch {
+            err => raise @runtime.RuntimeError::Driver(err)
+          }
+          if rows.length() > 0 {
+            match (rows[0].get("status"), rows[0].get("due_at_ms")) {
+              (Some(@driver.SqlValue::Text(st)), Some(@driver.SqlValue::Int(nd))
+              ) if st == ScheduledTriggerStatus::Pending.to_db_string() &&
+                nd != entry.due_at_ms =>
+                return (
+                  Some(
+                    DrainTriggerOutcome::Fired(
+                      trigger_id=entry.id,
+                      trigger_key=entry.trigger_key,
+                      trigger_kind=entry.trigger_kind,
+                      spec_name=entry.spec_name,
+                      host_entity=entry.host_entity,
+                      record_id=entry.record_id,
+                      generation_fence=entry.generation_fence,
+                      mutation_count=total_mutations,
+                    ),
+                  ),
+                  [],
+                )
+              _ => ()
+            }
+          }
+        }
         return (None, [])
       }
       let tx_events : Array[@storage.RecordMutationEvent] = []
@@ -2936,8 +2972,12 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
         let host_rec = match host_in_tx {
           Some(r) => r
           None => {
-            let _ = mark_dispatched_trigger_stale_in_tx(
-              tx, entry, lease_owner, effective_now,
+            let _ = mark_trigger_status_in_tx(
+              tx,
+              entry.id,
+              lease_owner,
+              ScheduledTriggerStatus::StaleFenceSkipped,
+              effective_now,
             )
             controller.storage.set_global_value_in_tx(
               tx,
@@ -2968,8 +3008,12 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
           Some(fp) => {
             let actual_fence = read_int64_field_opt(host_rec.fields, fp)
             if actual_fence != Some(entry.generation_fence) {
-              let _ = mark_dispatched_trigger_stale_in_tx(
-                tx, entry, lease_owner, effective_now,
+              let _ = mark_trigger_status_in_tx(
+                tx,
+                entry.id,
+                lease_owner,
+                ScheduledTriggerStatus::StaleFenceSkipped,
+                effective_now,
               )
               controller.storage.set_global_value_in_tx(
                 tx,
@@ -2998,7 +3042,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
           }
           None => ()
         }
-        if !progress.host_mutated {
+        if !any_stage_done {
           let cur_due_opt = read_int64_field_opt(
             host_rec.fields,
             spec.due_at_property,
@@ -3162,8 +3206,12 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
                 @driver.SqlValue::Int(i) => Some(i)
                 _ => None
               }
-              let _ = mark_dispatched_trigger_stale_in_tx(
-                tx, entry, lease_owner, effective_now,
+              let _ = mark_trigger_status_in_tx(
+                tx,
+                entry.id,
+                lease_owner,
+                ScheduledTriggerStatus::StaleFenceSkipped,
+                effective_now,
               )
               controller.storage.set_global_value_in_tx(
                 tx,
@@ -3190,8 +3238,12 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
               )
             }
             _ => {
-              let _ = mark_dispatched_trigger_stale_in_tx(
-                tx, entry, lease_owner, effective_now,
+              let _ = mark_trigger_status_in_tx(
+                tx,
+                entry.id,
+                lease_owner,
+                ScheduledTriggerStatus::StaleFenceSkipped,
+                effective_now,
               )
               controller.storage.set_global_value_in_tx(
                 tx,
@@ -3221,10 +3273,16 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
         }
       }
 
-      // Mark `fired` BEFORE propagation so recurring `on_due_patches` can re-arm to `pending`,
-      // while leaving `match_exp` keeps `fired` intact.
-      let _ = mark_dispatched_trigger_fired_in_tx(
-        tx, entry, lease_owner, effective_now,
+      // Mark `fired` BEFORE propagation under strict `leased + lease_owner` ownership,
+      // so recurring `on_due_patches` can re-arm to `pending`, while leaving `match_exp`
+      // keeps `fired` intact.
+      let _ = mark_trigger_status_in_tx(
+        tx,
+        entry.id,
+        lease_owner,
+        ScheduledTriggerStatus::Fired,
+        effective_now,
+        fired_at_ms=Some(effective_now),
       )
       controller.storage.set_global_value_in_tx(
         tx,

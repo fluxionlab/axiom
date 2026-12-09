@@ -3054,6 +3054,673 @@ async test "[Q04-C02-EXTPROC-TIMEOUT] ScheduledTriggerKind::ExternalProcessTimeo
 }
 
 ///|
+async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let org = @core.Entity::new("B4Org", properties=[
+    @core.Property::string("tier"),
+  ])
+  let task = @core.Entity::new("B4Task", properties=[
+    @core.Property::string("status"),
+    @core.Property::new(
+      "due_at_ms",
+      @core.PropertyKind::Scalar(@core.ScalarType::Timestamp),
+    ),
+    @core.Property::new(
+      "fence",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+    ),
+    @core.Property::new(
+      "fire_count",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::string("note", nullable=true),
+  ])
+  let task_org = @core.Relation::new(
+    name=Some("B4TaskOrg"),
+    source="B4Task",
+    source_property="org",
+    target="B4Org",
+    target_property="tasks",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let audit_ev = @core.Entity::new("B4AuditEvent", properties=[
+    @core.Property::string("record_id"),
+  ])
+  let downgrade_inter = @core.Interaction::new(
+    name="B4DowngradeOrg",
+    action=@core.Action::new("b4_downgrade", kind=@core.ActionKind::Update),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let audit_es = @core.EventSource::new("B4AuditEs", "B4AuditEvent")
+
+  // Variant A: relation-path match_exp + target_interaction updates related Org + on_due_patches
+  let trig_a = @core.ScheduledTriggerSpec::new(
+    name="b4_rel_inter_and_patch",
+    host_entity="B4Task",
+    due_at_property="due_at_ms",
+    fence_property=Some("fence"),
+    match_exp=Some(
+      @core.BoolExp::and_(
+        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("mode_a"))),
+        @core.BoolExp::atom("org.tier", @core.MatchOp::Eq(Json::string("vip"))),
+      ),
+    ),
+    target_interaction=Some("B4DowngradeOrg"),
+    on_due_patches=[
+      @core.FieldPatchSpec::new(
+        property="fire_count",
+        expr=@core.FieldPatchExpr::IncrementInt(field="fire_count", delta=1L),
+      ),
+      @core.FieldPatchSpec::new(
+        property="note",
+        expr=@core.FieldPatchExpr::Literal(Json::string("patched-after-org")),
+      ),
+    ],
+  )
+  // Variant B: relation-path match_exp + target_interaction updates related Org (NO on_due_patches)
+  let trig_b = @core.ScheduledTriggerSpec::new(
+    name="b4_rel_inter_only",
+    host_entity="B4Task",
+    due_at_property="due_at_ms",
+    fence_property=Some("fence"),
+    match_exp=Some(
+      @core.BoolExp::and_(
+        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("mode_b"))),
+        @core.BoolExp::atom("org.tier", @core.MatchOp::Eq(Json::string("vip"))),
+      ),
+    ),
+    target_interaction=Some("B4DowngradeOrg"),
+  )
+  // Variant C: relation-path match_exp + target_interaction updates related Org + failing-once target_event_source
+  let trig_c = @core.ScheduledTriggerSpec::new(
+    name="b4_rel_inter_and_es",
+    host_entity="B4Task",
+    due_at_property="due_at_ms",
+    fence_property=Some("fence"),
+    match_exp=Some(
+      @core.BoolExp::and_(
+        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("mode_c"))),
+        @core.BoolExp::atom("org.tier", @core.MatchOp::Eq(Json::string("vip"))),
+      ),
+    ),
+    target_interaction=Some("B4DowngradeOrg"),
+    target_event_source=Some("B4AuditEs"),
+  )
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "b4_mod",
+      entities=[org, task, audit_ev],
+      relations=[task_org],
+      interactions=[downgrade_inter],
+      event_sources=[audit_es],
+      scheduled_triggers=[trig_a, trig_b, trig_c],
+    ),
+  ])
+  let clock = @runtime.ManualClock::new(initial_ms=1000L)
+  let trig_engine = @async_computations.ScheduledTriggerEngine::new(
+    schema,
+    clock~,
+    max_retries=2,
+    retry_backoff_ms=500L,
+  )
+  let controller = @runtime.Controller::new(schema, driver, clock~)
+  trig_engine.attach(controller)
+
+  let downgrade_calls_by_record : Map[String, Int32] = Map([])
+  controller.register_action("B4DowngradeOrg", async fn(wctx, ictx) {
+    let rid = match ictx.payload.get("record_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let prev = downgrade_calls_by_record.get(rid).unwrap_or(0)
+    downgrade_calls_by_record.set(rid, prev + 1)
+    let task_rec = wctx
+      .find_one(
+        "B4Task",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+      )
+      .unwrap()
+    let org_id = match task_rec.get("org") {
+      Some(@driver.SqlValue::Text(oid)) => oid
+      _ => abort("missing org fk")
+    }
+    // Mutates ONLY the related entity `B4Org`, NOT the host `B4Task`!
+    let _ = wctx.update_fact(
+      "B4Org",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(org_id)),
+      Map([("tier", @driver.SqlValue::Text("free"))]),
+    )
+  })
+  let mut fail_es_once = true
+  controller.register_after_dispatch("B4AuditEs", fn(_ctx) raise {
+    if fail_es_once {
+      fail_es_once = false
+      raise @runtime.RuntimeError::ActionFailed(
+        interaction="B4AuditEs",
+        message="simulated transient audit failure",
+      )
+    }
+    Map([])
+  })
+  controller.setup()
+
+  // Seed 3 orgs + 3 tasks
+  for
+    pair in [
+      ("o_a", "t_a", "mode_a", 5000L),
+      ("o_b", "t_b", "mode_b", 6000L),
+      ("o_c", "t_c", "mode_c", 7000L),
+    ] {
+    let (oid, tid, mode, due) = pair
+    let _ = controller.create_fact(
+      "B4Org",
+      Map([
+        ("id", @driver.SqlValue::Text(oid)),
+        ("tier", @driver.SqlValue::Text("vip")),
+      ]),
+    )
+    let _ = controller.create_fact(
+      "B4Task",
+      Map([
+        ("id", @driver.SqlValue::Text(tid)),
+        ("status", @driver.SqlValue::Text(mode)),
+        ("org", @driver.SqlValue::Text(oid)),
+        ("due_at_ms", @driver.SqlValue::Int(due)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
+  }
+
+  // Variant A at t = 5000: target_interaction updates B4Org.tier="free", then on_due_patches MUST run!
+  let ta_id = trig_engine
+    .find_trigger_by_key(driver, "spec:b4_rel_inter_and_patch:t_a")
+    .unwrap().id
+  let out_a = trig_engine.drain_due_triggers(controller, now_ms=Some(5000L))
+  assert_eq(out_a.length(), 1)
+  match out_a[0] {
+    @async_computations.DrainTriggerOutcome::Fired(record_id~, ..) =>
+      assert_eq(record_id, "t_a")
+    other =>
+      abort(
+        "expected Fired for Variant A, got " + Debug::to_repr(other).to_string(),
+      )
+  }
+  let task_a = controller
+    .find_one(
+      "B4Task",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_a")),
+    )
+    .unwrap()
+  assert_eq(task_a.get("fire_count"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(
+    task_a.get("note"),
+    Some(@driver.SqlValue::Text("patched-after-org")),
+  )
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "spec:b4_rel_inter_and_patch:t_a")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Fired,
+  )
+  // Progress key in _RealDictionary_ must NOT be leaked!
+  let prog_a = controller.get_global_value(
+    "__axiom_st_prog__:" + ta_id.to_string() + ":1",
+  )
+  assert_true(prog_a is None || prog_a == Some(@driver.SqlValue::Null))
+
+  // Variant B at t = 6000: target_interaction only (no on_due_patches), updates B4Org.tier="free" -> Fired!
+  let out_b = trig_engine.drain_due_triggers(controller, now_ms=Some(6000L))
+  assert_eq(out_b.length(), 1)
+  match out_b[0] {
+    @async_computations.DrainTriggerOutcome::Fired(record_id~, ..) =>
+      assert_eq(record_id, "t_b")
+    other =>
+      abort(
+        "expected Fired for Variant B, got " + Debug::to_repr(other).to_string(),
+      )
+  }
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "spec:b4_rel_inter_only:t_b")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Fired,
+  )
+
+  // Variant C at t = 7000: target_interaction updates B4Org.tier="free", then target_event_source fails once!
+  let tc_id = trig_engine
+    .find_trigger_by_key(driver, "spec:b4_rel_inter_and_es:t_c")
+    .unwrap().id
+  let out_c1 = trig_engine.drain_due_triggers(controller, now_ms=Some(7000L))
+  assert_eq(out_c1.length(), 1)
+  match out_c1[0] {
+    @async_computations.DrainTriggerOutcome::FailedRetry(
+      attempts~,
+      next_due_at_ms~,
+      ..
+    ) => {
+      assert_eq(attempts, 1)
+      assert_eq(next_due_at_ms, 7500L)
+    }
+    other =>
+      abort(
+        "expected FailedRetry for Variant C attempt 1, got " +
+        Debug::to_repr(other).to_string(),
+      )
+  }
+  assert_eq(downgrade_calls_by_record.get("t_c"), Some(1))
+  let tc_mid = trig_engine
+    .find_trigger_by_key(driver, "spec:b4_rel_inter_and_es:t_c")
+    .unwrap()
+  assert_eq(tc_mid.status, @async_computations.ScheduledTriggerStatus::Pending)
+  assert_eq(tc_mid.attempts, 1)
+
+  // Retry Variant C at t = 7500: skips already-done B4DowngradeOrg (call count stays 1!), completes B4AuditEs!
+  let out_c2 = trig_engine.drain_due_triggers(controller, now_ms=Some(7500L))
+  assert_eq(out_c2.length(), 1)
+  match out_c2[0] {
+    @async_computations.DrainTriggerOutcome::Fired(record_id~, ..) =>
+      assert_eq(record_id, "t_c")
+    other =>
+      abort(
+        "expected Fired for Variant C retry, got " +
+        Debug::to_repr(other).to_string(),
+      )
+  }
+  assert_eq(downgrade_calls_by_record.get("t_c"), Some(1))
+  assert_eq(controller.find_records("B4AuditEvent").length(), 1)
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "spec:b4_rel_inter_and_es:t_c")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Fired,
+  )
+  let prog_c = controller.get_global_value(
+    "__axiom_st_prog__:" + tc_id.to_string() + ":1",
+  )
+  assert_true(prog_c is None || prog_c == Some(@driver.SqlValue::Null))
+}
+
+///|
+priv struct PostCommitCancelTriggerHook {
+  driver : &@driver.DatabaseDriver
+  engine : @async_computations.ScheduledTriggerEngine
+  target_trigger_key : String
+  mut armed : Bool
+  mut fired : Bool
+}
+
+///|
+impl @runtime.RuntimeHook for PostCommitCancelTriggerHook with fn on_setup(
+  _self,
+  _storage,
+  _driver,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for PostCommitCancelTriggerHook with fn before_commit(
+  _self,
+  _tx,
+  _events,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for PostCommitCancelTriggerHook with fn after_commit(
+  self,
+  _op_id,
+  _events,
+) {
+  if self.armed && !self.fired {
+    self.fired = true
+    self.armed = false
+    let ok = self.engine.cancel_trigger(
+      self.driver,
+      self.target_trigger_key,
+      now_ms=Some(5000L),
+    ) catch {
+      _ => false
+    }
+    if !ok {
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation="PostCommitCancelTriggerHook",
+        message="expected cancel_trigger to revoke active lease",
+      )
+    }
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for PostCommitCancelTriggerHook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _comp_id,
+  _target,
+  _host_id,
+  _payload,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for PostCommitCancelTriggerHook with fn requires_full_old_record(
+  _self,
+  _record_name,
+) {
+  false
+}
+
+///|
+async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
+  driver : &@driver.DatabaseDriver,
+  use_concurrent_external_tx : Bool,
+) -> Unit {
+  let org = @core.Entity::new("B5Org", properties=[
+    @core.Property::string("tier"),
+  ])
+  let order = @core.Entity::new("B5Order", properties=[
+    @core.Property::string("status"),
+    @core.Property::new(
+      "due_at_ms",
+      @core.PropertyKind::Scalar(@core.ScalarType::Timestamp),
+    ),
+    @core.Property::new(
+      "fence",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+    ),
+  ])
+  let order_org = @core.Relation::new(
+    name=Some("B5OrderOrg"),
+    source="B5Order",
+    source_property="org",
+    target="B5Org",
+    target_property="orders",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let ev_ent = @core.Entity::new("B5FailEvent", properties=[
+    @core.Property::string("record_id"),
+  ])
+  let fail_inter = @core.Interaction::new(
+    name="B5FailingDispatch",
+    action=@core.Action::new("b5_fail_act", kind=@core.ActionKind::Update),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let pass_inter = @core.Interaction::new(
+    name="B5PassInter",
+    action=@core.Action::new("b5_pass_act", kind=@core.ActionKind::Update),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let fail_es = @core.EventSource::new("B5FailEs", "B5FailEvent")
+
+  let trig_local = @core.ScheduledTriggerSpec::new(
+    name="b5_local_trig",
+    host_entity="B5Order",
+    due_at_property="due_at_ms",
+    fence_property=Some("fence"),
+    match_exp=Some(
+      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("active"))),
+    ),
+    target_interaction=Some("B5FailingDispatch"),
+  )
+  let trig_rel = @core.ScheduledTriggerSpec::new(
+    name="b5_rel_trig",
+    host_entity="B5Order",
+    due_at_property="due_at_ms",
+    fence_property=Some("fence"),
+    match_exp=Some(
+      @core.BoolExp::and_(
+        @core.BoolExp::atom(
+          "status",
+          @core.MatchOp::Eq(Json::string("vip_act")),
+        ),
+        @core.BoolExp::atom("org.tier", @core.MatchOp::Eq(Json::string("vip"))),
+      ),
+    ),
+    target_interaction=Some("B5FailingDispatch"),
+  )
+  // Two-stage trigger: Stage 1 commits, external `cancel_trigger` revokes lease outside tx,
+  // then Stage 2 (`B5FailEs`) fails -> works on BOTH single-connection SQLite & multi-conn PG!
+  let trig_two_stage = @core.ScheduledTriggerSpec::new(
+    name="b5_two_stage_cancel",
+    host_entity="B5Order",
+    due_at_property="due_at_ms",
+    fence_property=Some("fence"),
+    match_exp=Some(
+      @core.BoolExp::atom(
+        "status",
+        @core.MatchOp::Eq(Json::string("two_stage")),
+      ),
+    ),
+    target_interaction=Some("B5PassInter"),
+    target_event_source=Some("B5FailEs"),
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "b5_mod",
+      entities=[org, order, ev_ent],
+      relations=[order_org],
+      interactions=[fail_inter, pass_inter],
+      event_sources=[fail_es],
+      scheduled_triggers=[trig_local, trig_rel, trig_two_stage],
+    ),
+  ])
+  let clock = @runtime.ManualClock::new(initial_ms=1000L)
+  let trig_engine = @async_computations.ScheduledTriggerEngine::new(
+    schema,
+    clock~,
+    max_retries=3,
+    retry_backoff_ms=500L,
+  )
+  let controller = @runtime.Controller::new(schema, driver, clock~)
+  trig_engine.attach(controller)
+  let post_commit_cancel_hook : PostCommitCancelTriggerHook = {
+    driver,
+    engine: trig_engine,
+    target_trigger_key: "spec:b5_two_stage_cancel:ord_two_stage",
+    armed: false,
+    fired: false,
+  }
+  controller.register_hook(post_commit_cancel_hook)
+
+  let mut action_mode = "cancel_api"
+  let mut dispatch_calls = 0
+  controller.register_action("B5PassInter", fn(_wctx, _ictx) { () })
+  controller.register_after_dispatch("B5FailEs", fn(_ctx) raise {
+    raise @runtime.RuntimeError::ActionFailed(
+      interaction="B5FailEs",
+      message="stage 2 failed after external cancel_trigger",
+    )
+  })
+  controller.register_action("B5FailingDispatch", async fn(_wctx, ictx) {
+    dispatch_calls = dispatch_calls + 1
+    let rid = match ictx.payload.get("record_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    if use_concurrent_external_tx {
+      // On real PostgreSQL (multi-connection pool), run the external cancellation
+      // concurrently on another connection while this interaction is in-flight, then fail!
+      if action_mode == "cancel_api" {
+        let ok = trig_engine.cancel_trigger(
+          driver,
+          "spec:b5_local_trig:" + rid,
+          now_ms=Some(5000L),
+        )
+        assert_true(ok)
+      } else if action_mode == "ext_host_update" {
+        let _ = controller.update_fact(
+          "B5Order",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+          Map([("status", @driver.SqlValue::Text("user_cancelled"))]),
+        )
+      } else if action_mode == "ext_rel_update" {
+        let _ = controller.update_fact(
+          "B5Org",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o_b5")),
+          Map([("tier", @driver.SqlValue::Text("free"))]),
+        )
+      }
+    }
+    raise @runtime.RuntimeError::ActionFailed(
+      interaction="B5FailingDispatch",
+      message="simulated failure after external cancel",
+    )
+  })
+  controller.setup()
+
+  let _ = controller.create_fact(
+    "B5Org",
+    Map([
+      ("id", @driver.SqlValue::Text("o_b5")),
+      ("tier", @driver.SqlValue::Text("vip")),
+    ]),
+  )
+
+  // Case 0 (SQLite + real PG): External `cancel_trigger` runs outside any tx after Stage 1,
+  // then Stage 2 fails -> Cancelled MUST NOT be resurrected to Pending and progress key cleaned!
+  let _ = controller.create_fact(
+    "B5Order",
+    Map([
+      ("id", @driver.SqlValue::Text("ord_two_stage")),
+      ("status", @driver.SqlValue::Text("two_stage")),
+      ("org", @driver.SqlValue::Text("o_b5")),
+      ("due_at_ms", @driver.SqlValue::Int(4500L)),
+      ("fence", @driver.SqlValue::Int(1L)),
+    ]),
+  )
+  let ts_id = trig_engine
+    .find_trigger_by_key(driver, "spec:b5_two_stage_cancel:ord_two_stage")
+    .unwrap().id
+  post_commit_cancel_hook.armed = true
+  let o0 = trig_engine.drain_due_triggers(controller, now_ms=Some(4500L))
+  assert_true(post_commit_cancel_hook.fired)
+  assert_eq(o0.length(), 0)
+  let t0 = trig_engine
+    .find_trigger_by_key(driver, "spec:b5_two_stage_cancel:ord_two_stage")
+    .unwrap()
+  assert_eq(t0.status, @async_computations.ScheduledTriggerStatus::Cancelled)
+  assert_eq(t0.attempts, 0)
+  let prog0 = controller.get_global_value(
+    "__axiom_st_prog__:" + ts_id.to_string() + ":1",
+  )
+  assert_true(prog0 is None || prog0 == Some(@driver.SqlValue::Null))
+  assert_eq(
+    trig_engine.drain_due_triggers(controller, now_ms=Some(9000L)).length(),
+    0,
+  )
+
+  if use_concurrent_external_tx {
+    // Case 1 (Real PG multi-connection): External `cancel_trigger` concurrently while Stage 1 fails!
+    let _ = controller.create_fact(
+      "B5Order",
+      Map([
+        ("id", @driver.SqlValue::Text("ord_cancel_api")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("org", @driver.SqlValue::Text("o_b5")),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
+    action_mode = "cancel_api"
+    let o1 = trig_engine.drain_due_triggers(controller, now_ms=Some(5000L))
+    assert_eq(o1.length(), 0)
+    let t1 = trig_engine
+      .find_trigger_by_key(driver, "spec:b5_local_trig:ord_cancel_api")
+      .unwrap()
+    assert_eq(t1.status, @async_computations.ScheduledTriggerStatus::Cancelled)
+    assert_eq(t1.attempts, 0)
+    assert_eq(
+      trig_engine.drain_due_triggers(controller, now_ms=Some(10000L)).length(),
+      0,
+    )
+
+    // Case 2 (Real PG multi-connection): External concurrent tx updates host status="user_cancelled"
+    // while `target_interaction` is in-flight and fails -> trigger MUST become Cancelled, NOT Pending!
+    let _ = controller.create_fact(
+      "B5Order",
+      Map([
+        ("id", @driver.SqlValue::Text("ord_ext_host")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("org", @driver.SqlValue::Text("o_b5")),
+        ("due_at_ms", @driver.SqlValue::Int(6000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
+    action_mode = "ext_host_update"
+    let o2 = trig_engine.drain_due_triggers(controller, now_ms=Some(6000L))
+    assert_eq(o2.length(), 0)
+    let t2 = trig_engine
+      .find_trigger_by_key(driver, "spec:b5_local_trig:ord_ext_host")
+      .unwrap()
+    assert_eq(t2.status, @async_computations.ScheduledTriggerStatus::Cancelled)
+    assert_eq(t2.attempts, 0)
+    assert_eq(
+      trig_engine.drain_due_triggers(controller, now_ms=Some(12000L)).length(),
+      0,
+    )
+
+    // Case 3 (Real PG multi-connection): External concurrent tx updates related Org.tier="free"
+    // while relation-path trigger's `target_interaction` is in-flight and fails -> Cancelled, NOT Pending!
+    let _ = controller.create_fact(
+      "B5Order",
+      Map([
+        ("id", @driver.SqlValue::Text("ord_ext_rel")),
+        ("status", @driver.SqlValue::Text("vip_act")),
+        ("org", @driver.SqlValue::Text("o_b5")),
+        ("due_at_ms", @driver.SqlValue::Int(7000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
+    action_mode = "ext_rel_update"
+    let o3 = trig_engine.drain_due_triggers(controller, now_ms=Some(7000L))
+    assert_eq(o3.length(), 0)
+    let t3 = trig_engine
+      .find_trigger_by_key(driver, "spec:b5_rel_trig:ord_ext_rel")
+      .unwrap()
+    assert_eq(t3.status, @async_computations.ScheduledTriggerStatus::Cancelled)
+    assert_eq(t3.attempts, 0)
+    assert_eq(
+      trig_engine.drain_due_triggers(controller, now_ms=Some(14000L)).length(),
+      0,
+    )
+    assert_eq(dispatch_calls, 3)
+  }
+}
+
+///|
+async test "[Q04-C02-BUG-M02-04] Relation-path trigger self-dispatch mutating related entity preserves lease across on_due_patches, single-target, and multi-stage retry on SQLite and real PostgreSQL" {
+  let s = @driver.SqliteDriver::open_memory()
+  let s_drv : &@driver.DatabaseDriver = s
+  run_c02_bug_m02_04_related_entity_dispatch_suite(s_drv)
+  s_drv.close()
+
+  @driver.with_isolated_pg_db("q04_c02_b04", async fn(pg) {
+    let p_drv : &@driver.DatabaseDriver = pg
+    run_c02_bug_m02_04_related_entity_dispatch_suite(p_drv)
+  })
+}
+
+///|
+async test "[Q04-C02-BUG-M02-05] External cancel_trigger and concurrent external business tx cancellation never resurrected by failing trigger dispatch on SQLite and real PostgreSQL" {
+  let s = @driver.SqliteDriver::open_memory()
+  let s_drv : &@driver.DatabaseDriver = s
+  run_c02_bug_m02_05_external_cancel_no_resurrection_suite(s_drv, false)
+  s_drv.close()
+
+  @driver.with_isolated_pg_db("q04_c02_b05", max_connections=6, async fn(pg) {
+    let p_drv : &@driver.DatabaseDriver = pg
+    run_c02_bug_m02_05_external_cancel_no_resurrection_suite(p_drv, true)
+  })
+}
+
+///|
 async test "[Q04-C02-06] Multi-replica concurrent drain_due_triggers and expired lease reclamation on SQLite and real PostgreSQL (10-conn pool, SKIP LOCKED)" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s
