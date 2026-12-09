@@ -1,0 +1,6 @@
+=== Q-08 Contracts Report (/Users/camus/Work/fluxionlab/axiom, filter=2) ===
+[PASS] [Q08-C2-T1] Core declaration guard unit matrix (native, js, wasm-gc ./src/core) [128ms] — native:3/3(39ms), js:3/3(55ms), wasm-gc:3/3(34ms)
+[UNKNOWN] [Q08-C2-T2] declaration_taboo_fuzz surrounding-schema taboo + legal twins (native & js) [36ms] — native matched 0 tests for filter *Q08-C2-T2* (missing contract test cell)
+[UNKNOWN] [Q08-C2-T3] declaration_taboo_fuzz bad-truth sensitivity self-check (native & js) [35ms] — native matched 0 tests for filter *Q08-C2-T3* (missing contract test cell)
+[UNKNOWN] [Q08-C2-T4] Compile-time unrepresentable taboo registry & type-signature audit (native & js) [33ms] — native matched 0 tests for filter *Q08-C2-T4* (missing contract test cell)
+Summary: pass=1/4, fail=0, unknown=3, skipped=0

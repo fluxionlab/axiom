@@ -257,3 +257,26 @@
 - **本轮用量**：无；付费外部调用：`0`。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待工作者完成 `M-02 Step 2.1` 检查点提交与「工作者提案」。
+
+## [Cycle 3 工作者] `M-02 Step 2.1` — 补齐 `D-03` 声明期校验缺口、`[Q08-C2-T1]` 三目标矩阵与全仓回归零冲突验证
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-02 Step 2.1` 全部实现、守卫变异自查与全量 `bash scripts/ci.sh` 回归验证（代码检查点提交 `0be2b0b5b2253c4fe0ac7da4480492f00929c50f`），保持 `M-02` 为 `开放` 交 Cycle 3 独立验收者复验。
+- **上一轮预期核对**（对照 Cycle 2 独立验收者写入验收记录的 Step 2.1 预期）：
+  - 预期 1（`[Q08-C2-T1]` 在 `check_q08_contracts.mjs . --contract 2` 中由 `UNKNOWN` 转为 `PASS`，`native`/`js`/`wasm-gc` 三目标全绿，进度量 `3 -> 4`）：**命中（工作者自测，待验收者独立确认）**（证据：`evidence/cycle-3/step21_contract2.txt` / `.json`：`native:3/3(39ms), js:3/3(55ms), wasm-gc:3/3(34ms)`）。
+  - 预期 2（`D-03` 全部 4 类新增声明期守卫抛出对应具名 `SchemaError`、合法双胞胎放行且负向对抗无绕过）：**命中（工作者自测，待验收者独立确认）**（证据：`src/core/schema.mbt`、`src/core/core_test.mbt`、`evidence/cycle-3/step21_selfcheck.txt` 6/6 守卫变异全部变红）。
+  - 预期 3（`Contract 1` 3/3、`G1`/`G2`/`G3`/`G4`/`G5`/`G7` 与前序 `core`/`computations`/`storage`/`runtime` 双后端及 `core` `wasm-gc` 测试零退化）：**命中（工作者自测，待验收者独立确认）**（证据：`evidence/cycle-3/step21_gates.txt`、`step21_contract1.txt`、`step21_ci.txt` 全量 `bash scripts/ci.sh` `wasm-gc 13/13`、`native 259/259`、`js 259/259` 全绿，且顺带捕获并按 `R-05` 修正了 `src/migration/kill_resume_contract_wbtest.mbt:302-308` 中 `KTag` 同列同时声明 `identity` 与无条件 `UniqueConstraint` 的既有夹具违规；后置 `G7=PASS` 零孤儿 PG 库）。
+- **本轮预期与预计投入**：交付 Cycle 3 独立验收者复验 `M-02 Step 2.1`；预计验收投入 `5–8 分钟`。
+- **偏离说明**：无（额外运行了完整 `bash scripts/ci.sh` 覆盖全仓 9 包，提前触发并解决 `R-05` 在 `migration` 包中的夹具冲突；另在临时目录 `/tmp/axiom-step21-selfcheck` 完成 6 处守卫分支变异负向自查并已清理临时目录）。
+- **证据位置**：
+  - 代码检查点提交：`0be2b0b5b2253c4fe0ac7da4480492f00929c50f`
+  - `docs/axiom-facade-and-parity/evidence/cycle-3/step21_gates.txt` / `.json`
+  - `docs/axiom-facade-and-parity/evidence/cycle-3/step21_contract1.txt`
+  - `docs/axiom-facade-and-parity/evidence/cycle-3/step21_contract2.txt` / `.json`
+  - `docs/axiom-facade-and-parity/evidence/cycle-3/step21_selfcheck.txt`
+  - `docs/axiom-facade-and-parity/evidence/cycle-3/step21_ci.txt`
+  - `docs/axiom-facade-and-parity/evidence/cycle-3/step21_post_ci_g7.txt`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`（「工作者提案」段）
+- **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
+- **活动墙钟**：约 13 分钟（10:27–10:40 CST）。
+- **下一步**：交付 Cycle 3 独立验收者复验 `M-02 Step 2.1`；通过后进入 `M-02 Step 2.2`。

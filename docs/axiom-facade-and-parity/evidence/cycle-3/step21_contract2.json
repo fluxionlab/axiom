@@ -1,0 +1,43 @@
+{
+  "repoDir": "/Users/camus/Work/fluxionlab/axiom",
+  "contractFilter": "2",
+  "passCount": 1,
+  "failCount": 0,
+  "unknownCount": 3,
+  "skippedCount": 0,
+  "totalCells": 4,
+  "cells": [
+    {
+      "contract": 2,
+      "id": "Q08-C2-T1",
+      "name": "Core declaration guard unit matrix (native, js, wasm-gc ./src/core)",
+      "status": "PASS",
+      "durationMs": 123,
+      "detail": "native:3/3(36ms), js:3/3(55ms), wasm-gc:3/3(32ms)"
+    },
+    {
+      "contract": 2,
+      "id": "Q08-C2-T2",
+      "name": "declaration_taboo_fuzz surrounding-schema taboo + legal twins (native & js)",
+      "status": "UNKNOWN",
+      "durationMs": 35,
+      "detail": "native matched 0 tests for filter *Q08-C2-T2* (missing contract test cell)"
+    },
+    {
+      "contract": 2,
+      "id": "Q08-C2-T3",
+      "name": "declaration_taboo_fuzz bad-truth sensitivity self-check (native & js)",
+      "status": "UNKNOWN",
+      "durationMs": 34,
+      "detail": "native matched 0 tests for filter *Q08-C2-T3* (missing contract test cell)"
+    },
+    {
+      "contract": 2,
+      "id": "Q08-C2-T4",
+      "name": "Compile-time unrepresentable taboo registry & type-signature audit (native & js)",
+      "status": "UNKNOWN",
+      "durationMs": 34,
+      "detail": "native matched 0 tests for filter *Q08-C2-T4* (missing contract test cell)"
+    }
+  ]
+}

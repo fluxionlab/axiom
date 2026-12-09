@@ -61,4 +61,22 @@
 
 ## 工作者提案
 
-（待 M-02 Step 2.1 工作者填写）
+- **本步（`M-02 Step 2.1`）做了什么**：
+  1. 在纯无 FFI 的 `src/core/schema.mbt` 补齐 `D-03` 全部 4 类新增声明期校验守卫（零公共 `.mbti` 漂移、继续保持环检测单一权威边界）：
+     - **守卫 1（`Entity.identity` 属性禁用 `default_value` 与 `computed_expr`）**：在 `validate_entity_identity` 中对每个 `identity` 属性拦截 `prop.default_value is Some(_)` 与 `prop.computed_expr is Some(_)`，抛出具名 `SchemaError::InvalidIdentity`；
+     - **守卫 2（`Entity.identity` 与无条件同列集 `UniqueConstraint` 互斥）**：在 `validate_entity_identity` 中遍历 `entity.constraints`，对 `where_clause is None` 且属性集合与 `Entity.identity` 完全相同（忽略列顺序）的约束抛出具名 `SchemaError::InvalidIdentity`，同时放行带 `where_clause` 的部分唯一约束以及子集/超集/不相交列集的无条件唯一约束；
+     - **守卫 3（声明 `Entity.identity` 的实体禁止作为 `MergedEntity` 输入共享物理表）**：在 `validate_schema` 2c 阶段对每个 `MergedEntity` 通过 `collect_concrete_entity_roots` 穿透直接输入、单/多跳 `FilteredEntity` 链、嵌套 `MergedEntity` 及 `Filtered(SubMerged)` 链检查全部具体根实体，命中 `rent.identity is Some(_)` 即抛出具名 `SchemaError::InvalidIdentity`（不依赖声明顺序，且保留 `FilteredEntity` 直接构建于 `Entity.identity` 之上而不入 `MergedEntity` 的合法能力）；
+     - **守卫 4（`EventDepSpec.keys` 与 `StateTransferSpec.trigger_keys` 校验）**：抽取共享辅助 `validate_mutation_event_keys`，统一接入 `validate_event_deps`（覆盖 `Transform` EventTrack 与 `Custom`）与 `StateMachine`（覆盖 `StateTransferSpec.trigger_keys`）：当 `keys` 非空但 `mutation_type`/`trigger_mutation != MutationEventKind::Update` 抛出 `SchemaError::InvalidComputation`；对每个 `key` 校验 `is_valid_dotted_path(key)`，非法路径抛出 `SchemaError::InvalidComputation`；当目标记录不是 `_InteractionEvent_` 时按 `dotted_root_segment(key)` 核对目标实体/关系/过滤视图/合并视图已知字段集合（兼容 JSON 点分路径如 `"meta.priority"` 与关系属性路径），缺失根属性抛出具名 `SchemaError::UnknownReference`。
+  2. 在 `src/core/core_test.mbt` 新增 3 组 `[Q08-C2-T1]` 三目标（`native`/`js`/`wasm-gc`）单元矩阵测试，逐条匹配精确具名 `SchemaError` 变体（零通配 `catch { _ => true }`），完整覆盖全部 4 类新增守卫、合法双胞胎对照、全局字典 `StateMachine` 与关系挂载 `Transform`、`Filtered(SubMerged(IdEnt))` 嵌套链以及既有保留字段/重复名/视图环/计算归属守卫。
+  3. **风险 `R-05` 全仓回归发现与处置**：运行全量 `bash scripts/ci.sh` 时，新守卫 2 在 `src/migration/kill_resume_contract_wbtest.mbt:302-308` 精准拦截了一处既有测试夹具违规：`KTag` 实体同时在同一列 `["slug"]` 上声明了 `EntityIdentity("ktag_slug_ident", ["slug"])` 与无条件 `UniqueConstraint("ktag_slug_uq", ["slug"])`（语义矛盾）。经核查该夹具原意为在 V2 新建表上同时演练三种受管约束（`EntityIdentity` + `Unique` + `NonNull`），属于典型的测试夹具不规范而非守卫过严；因此为 `KTag` 增补可空属性 `code` 并将 `UniqueConstraint` 改为独立列 `["code"]`（`ktag_code_uq`），保留全部三种约束覆盖且零断言删减。修正后全仓 `bash scripts/ci.sh`（`wasm-gc 13/13`、`native 259/259`、`js 259/259`）一次性通过。
+  4. **交验收前变异自查**：在临时目录 `/tmp/axiom-step21-selfcheck`（验完已删）逐一屏蔽 6 处守卫分支（1、2、3、4a、4b、4c），`[Q08-C2-T1]` 在 `wasm-gc` 下 6/6 立即变红（`ALL_MUTATIONS_CAUGHT=true`，证据：`docs/axiom-facade-and-parity/evidence/cycle-3/step21_selfcheck.txt`）。
+- **代码检查点提交**：`0be2b0b5b2253c4fe0ac7da4480492f00929c50f`（分支 `main`）。
+- **实际投入**：约 `13 分钟`（10:27–10:40 CST；符合预计 `12–18 分钟`）。
+- **对照预期的完成情况**（保持 `M-02` 为 `开放`，待验收者独立复验）：
+  - 预期 1（`[Q08-C2-T1]` 在 `check_q08_contracts.mjs . --contract 2` 中转 `PASS`，三目标全绿，进度量 `3 -> 4`）：工作者自测已达标（`native:3/3(39ms), js:3/3(55ms), wasm-gc:3/3(34ms)`；`T2..T4` 保持 `UNKNOWN` 待 Step 2.2，证据：`evidence/cycle-3/step21_contract2.txt` / `.json`）；
+  - 预期 2（`D-03` 全部 4 类新增守卫抛出具名 `SchemaError`、合法双胞胎放行且 6/6 守卫变异自查变红）：工作者自测已达标（证据：`src/core/core_test.mbt`、`evidence/cycle-3/step21_selfcheck.txt`）；
+  - 预期 3（`Contract 1` 3/3、`G1`/`G2`/`G3`/`G4`/`G5`/`G7` 与全仓测试零退化）：工作者自测已达标——不仅受影响 4 包 `169/169` 双后端全绿，全量 `bash scripts/ci.sh` 亦通过（`wasm-gc 13/13`、`native 259/259`、`js 259/259`，后置 `G7=PASS` 零孤儿 PG 库，证据：`evidence/cycle-3/step21_gates.txt`、`step21_contract1.txt`、`step21_ci.txt`、`step21_post_ci_g7.txt`）。
+- **进度量的本步值及来源**：`q08-contract-cells-passing(up)` 本步工作者自测值为 `4`（Contract 1 `3/3` + Contract 2 `1/4` `[Q08-C2-T1]`），来源：`docs/axiom-facade-and-parity/evidence/cycle-3/step21_contract1.txt` 与 `step21_contract2.txt`（待 Cycle 3 独立验收者独立复跑确认并 `progress append`）。
+- **下一步提案及理由**：Cycle 3 验收通过后进入 `M-02 Step 2.2`（按 `D-04` 建成 `src/declaration_taboo_fuzz_test.mbt`：`[Q08-C2-T2]` `mulberry32` 随机环绕 Schema 禁忌矩阵 `>= 20` 格 + 合法双胞胎 `>= 6` 格、`[Q08-C2-T3]` 坏真值敏感性自检、`[Q08-C2-T4]` 编译期不可表达登记，通过默认与 `--taboo-seeds 8` 压测及全量 `ci.sh`，退休风险 `R-05` 并将 `M-02` 标为 `待审`）。
+- **复评或换量提案**：无（进度量 `q08-contract-cells-passing(up)` 与估算均按计划推进）。
+- **向主 agent 提过的问题及得到的回答**：无（Task、设计文档 `D-03` 与验收记录已清晰界定全部规则与风险 `R-05` 夹具违规处置分支）。

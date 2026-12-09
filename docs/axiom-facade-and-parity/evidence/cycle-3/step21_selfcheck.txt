@@ -1,0 +1,9 @@
+=== Step 2.1 Guard Mutation Self-Check ===
+[clean] exit=0 Total tests: 3, passed: 3, failed: 0.
+[CAUGHT] disable_guard1_identity_default_value: exit=2
+[CAUGHT] disable_guard2_identity_unique_same_set: exit=2
+[CAUGHT] disable_guard3_identity_in_merged: exit=2
+[CAUGHT] disable_guard4a_keys_non_update: exit=2
+[CAUGHT] disable_guard4b_keys_invalid_path: exit=2
+[CAUGHT] disable_guard4c_keys_unknown_root: exit=2
+ALL_MUTATIONS_CAUGHT=true
