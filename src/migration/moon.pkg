@@ -13,4 +13,9 @@ import {
   "fluxionlab/axiom/computations",
 } for "test"
 
+import {
+  "moonbitlang/core/async",
+  "fluxionlab/axiom/computations",
+} for "wbtest"
+
 supported_targets = "native+js"

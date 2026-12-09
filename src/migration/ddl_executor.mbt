@@ -455,7 +455,7 @@ fn find_column_mapping_on_table(
 
 ///|
 /// Collects physical table names scheduled for approved `EmptyFactRecordRemoval` (`DROP TABLE`).
-pub fn collect_approved_dropped_tables(
+fn collect_approved_dropped_tables(
   approved_diff : MigrationDiff,
 ) -> Map[String, Bool] {
   let out : Map[String, Bool] = Map([])
@@ -475,7 +475,7 @@ pub fn collect_approved_dropped_tables(
 /// retained already-existing table is explicitly rejected with `MigrationError::DialectCapability`
 /// (brand-new tables inline the CHECK in `CREATE TABLE`, unchanged CHECK constraints are skipped,
 /// and removed CHECK constraints on tables scheduled for approved `DROP TABLE` are destroyed with the table).
-pub fn assert_dialect_capabilities_for_schema_plan(
+fn assert_dialect_capabilities_for_schema_plan(
   dialect : @driver.Dialect,
   schema_plan : MigrationSchemaPlan,
   pre_catalog : DatabaseCatalog,
@@ -900,29 +900,11 @@ async fn apply_pre_recompute_ddl_with_exec(
 }
 
 ///|
-/// Applies idempotent pre-recompute additive DDL (new entity tables, new join tables,
-/// new columns, and system tables/sequences) directly over `driver` (`N-02`).
-pub async fn apply_pre_recompute_ddl(
-  storage : @storage.ERStorage,
-  driver : &@driver.DatabaseDriver,
-  schema_plan : MigrationSchemaPlan,
-  pre_catalog : DatabaseCatalog,
-) -> Unit raise MigrationError {
-  apply_pre_recompute_ddl_with_exec(storage, schema_plan, pre_catalog, async fn(
-    sql : String,
-  ) -> Unit raise MigrationError {
-    let _ = driver.execute(sql, []) catch {
-      err => raise MigrationError::Driver(err)
-    }
-  })
-}
-
-///|
 /// Applies idempotent pre-recompute additive DDL outside the main transaction, guarding every
 /// single DDL statement with BOTH `_MigrationOpLog_` and live catalog existence checks (`D-08`, `N-02`).
 /// Deterministic across arbitrary mid-DDL crashes (including crashes after `CREATE TABLE` before its
 /// indexes, or after `ALTER TABLE ADD COLUMN` before `_MigrationOpLog_` write).
-pub async fn apply_pre_recompute_ddl_with_op_log(
+async fn apply_pre_recompute_ddl_with_op_log(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
   previous_manifest : MigrationManifest,
@@ -1255,7 +1237,7 @@ pub async fn apply_pre_recompute_ddl_with_op_log(
 ///|
 /// Applies idempotent pre-recompute additive DDL inside an active transaction `tx`
 /// (used for rolled-back simulation transactions and transactional migration paths).
-pub async fn apply_pre_recompute_ddl_in_tx(
+async fn apply_pre_recompute_ddl_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   schema_plan : MigrationSchemaPlan,
@@ -1275,7 +1257,7 @@ pub async fn apply_pre_recompute_ddl_in_tx(
 /// recomputation so relaxed/redefined constraints never block new recomputed writes (`D-05`).
 /// Removed CHECK constraints on tables scheduled for approved `EmptyFactRecordRemoval` (`DROP TABLE`)
 /// are skipped here and destroyed atomically with the table in `assert_and_drop_empty_fact_tables_in_tx`.
-pub async fn apply_pre_recompute_constraint_cleanup_in_tx(
+async fn apply_pre_recompute_constraint_cleanup_in_tx(
   tx : &@driver.TransactionConn,
   schema_plan : MigrationSchemaPlan,
   dropped_tables~ : Map[String, Bool] = Map([]),
@@ -1330,7 +1312,7 @@ pub async fn apply_pre_recompute_constraint_cleanup_in_tx(
 /// `ERStorage::create_in_tx`'s `INSERT ... ON CONFLICT (<identity_cols>) DO NOTHING`
 /// succeeds on both SQLite and PostgreSQL when recomputation writes into an entity
 /// whose `Entity.identity` was newly added or changed in this migration (`DEF-C5-02`).
-pub async fn ensure_entity_identity_index_for_entity_in_tx(
+async fn ensure_entity_identity_index_for_entity_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   entity_name : String,
@@ -1361,7 +1343,7 @@ pub async fn ensure_entity_identity_index_for_entity_in_tx(
 /// `skip_entities`, such as `Entity` takeovers whose old fact rows are deleted first)
 /// exist inside `tx` prior to recomputation (`DEF-C5-02`). Ordinary `UniqueConstraint`
 /// and `PartialUnique` indexes are NOT created here and remain in post-recompute reconciliation.
-pub async fn ensure_entity_identity_indexes_in_tx(
+async fn ensure_entity_identity_indexes_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   skip_entities~ : Map[String, Bool] = Map([]),
@@ -1394,7 +1376,7 @@ pub async fn ensure_entity_identity_indexes_in_tx(
 ///|
 /// Re-verifies inside `tx` that every approved `EmptyFactRecordRemoval` target table still has
 /// 0 live rows and drops it (`DROP TABLE IF EXISTS`), rolling back if any row appeared (`REQ-04`).
-pub async fn assert_and_drop_empty_fact_tables_in_tx(
+async fn assert_and_drop_empty_fact_tables_in_tx(
   tx : &@driver.TransactionConn,
   approved_diff : MigrationDiff,
 ) -> Array[String] raise MigrationError {
@@ -1468,7 +1450,7 @@ pub async fn assert_and_drop_empty_fact_tables_in_tx(
 /// - Creates missing managed `NonNullConstraint` CHECK constraints via `ALTER TABLE ADD CONSTRAINT` on PG
 ///   (validating all existing rows) and verifies inline CHECK presence on SQLite;
 /// - Runs `find_constraint_reconciliation_violations` on the post-reconcile catalog to assert zero drift.
-pub async fn reconcile_post_recompute_constraints_in_tx(
+async fn reconcile_post_recompute_constraints_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
 ) -> Unit raise MigrationError {

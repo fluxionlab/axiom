@@ -1,7 +1,7 @@
 ///|
 /// Internal SQLSTATE sentinel used by `FaultInjectingDriver` to distinguish injected crash
 /// faults from real SQLite/PostgreSQL errors (`D-08`, `REQ-06`).
-pub let fault_injected_sqlstate : String = "AXFLT"
+let fault_injected_sqlstate : String = "AXFLT"
 
 ///|
 /// Phase boundary hook points exposed by `MigrationEngine::migrate` for deterministic
@@ -574,7 +574,7 @@ fn extract_call_index_from_fault_msg(msg : String) -> Int32 {
 ///|
 /// Detects whether `err` is an injected fault raised by `FaultInjectingDriver`, returning
 /// `(call_index, message)` if so.
-pub fn extract_fault_injected_driver_error(
+fn extract_fault_injected_driver_error(
   err : @driver.DriverError,
 ) -> (Int32, String)? {
   match err {

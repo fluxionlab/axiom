@@ -548,7 +548,7 @@ async fn run_destructive_fuzz_seed(
   let clock = @runtime.ManualClock::new(
     initial_ms=1710000000000L + seed.to_int64() * 1000L,
   )
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
 
   let fail_ctx = fn(step : String, msg : String) -> String {
     "[mig-destr-fuzz backend=" +
@@ -587,10 +587,7 @@ async fn run_destructive_fuzz_seed(
   // ---- Phase 1: v1 install + random live data + deterministic hit surface ----
   let drv_v1 = open_driver()
   let ctrl_v1 = destr_build_controller(v1_schema, drv_v1, clock)
-  let _ = engine.setup(
-    ctrl_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(ctrl_v1, options=SetupMigrationOptions::install())
 
   let ops_count = 8 + rng.next_int(6)
   for op_i = 0; op_i < ops_count; op_i = op_i + 1 {
@@ -814,12 +811,12 @@ async fn run_destructive_fuzz_seed(
   // - Every DestructiveScope requirement/safety entry MUST name a v1 existing record type.
   // - Every DestructiveScope decision MUST carry deduplicated IDs that are a subset of pre-migration rows.
   let assert_approval_necessity = fn(
-    diff : @migration.MigrationDiff,
-    approved : @migration.MigrationDiff,
+    diff : MigrationDiff,
+    approved : MigrationDiff,
   ) -> Unit raise Error {
     for req in diff.required_decisions {
       match req {
-        @migration.MigrationDecisionRequirement::DestructiveScope(
+        MigrationDecisionRequirement::DestructiveScope(
           data_context~,
           record_name~,
           ..
@@ -879,7 +876,7 @@ async fn run_destructive_fuzz_seed(
     }
     for dec in approved.decisions {
       match dec {
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context~,
           record_name~,
           ids~,
@@ -931,13 +928,13 @@ async fn run_destructive_fuzz_seed(
 
   let build_approved = async fn(
     ctrl : @runtime.Controller,
-  ) -> (@migration.MigrationDiff, @migration.MigrationDiff) {
+  ) -> (MigrationDiff, MigrationDiff) {
     let raw_diff = engine.generate_migration_diff(ctrl)
     // Optional bad-truth injection for SpuriousApprovalForNewHost
     let diff = if bad_truth == DestrFuzzBadTruth::SpuriousApprovalForNewHost {
       let reqs = raw_diff.required_decisions.copy()
       reqs.push(
-        @migration.MigrationDecisionRequirement::DestructiveScope(
+        MigrationDecisionRequirement::DestructiveScope(
           data_context="MigMir._isDeleted_",
           record_name=Some("MigMir"),
           ids=[],
@@ -949,7 +946,7 @@ async fn run_destructive_fuzz_seed(
       raw_diff
     }
 
-    let comp_overrides : Map[String, @migration.ComputationDecisionKind] = Map([])
+    let comp_overrides : Map[String, ComputationDecisionKind] = Map([])
     let omit_scopes : Map[String, Bool] = Map([])
     let empty_scopes : Map[String, Bool] = Map([])
     let b_is_del_ctx = "MigB." + @core.hard_deletion_property_name
@@ -958,14 +955,11 @@ async fn run_destructive_fuzz_seed(
         if !decision_changed {
           comp_overrides.set(
             "global:migd_cnt_a",
-            @migration.ComputationDecisionKind::Unchanged,
+            ComputationDecisionKind::Unchanged,
           )
         }
       DestrMutation::HardDeletionStateOnly(omit_scope~) => {
-        comp_overrides.set(
-          b_is_del_ctx,
-          @migration.ComputationDecisionKind::StateOnly,
-        )
+        comp_overrides.set(b_is_del_ctx, ComputationDecisionKind::StateOnly)
         if omit_scope {
           omit_scopes.set(b_is_del_ctx, true)
         } else {
@@ -980,7 +974,7 @@ async fn run_destructive_fuzz_seed(
       omit_scope_contexts=omit_scopes,
       empty_scope_contexts=empty_scopes,
     )
-    let approved = @migration.approve_migration_diff(diff, decs)
+    let approved = approve_migration_diff(diff, decs)
     (diff, approved)
   }
 
@@ -1001,13 +995,10 @@ async fn run_destructive_fuzz_seed(
     try {
       let _ = engine.migrate(
         ctrl_blk,
-        options=@migration.MigrationOptions::new(
-          approved_diff=Some(approved_blk),
-        ),
+        options=MigrationOptions::new(approved_diff=Some(approved_blk)),
       )
     } catch {
-      @migration.MigrationError::PhysicalLayoutChange(..) =>
-        blocked_rejected = true
+      MigrationError::PhysicalLayoutChange(..) => blocked_rejected = true
       err => {
         drv_blk.close()
         fail(
@@ -1032,11 +1023,8 @@ async fn run_destructive_fuzz_seed(
     // Re-attach v1 Controller and assert 100% lossless snapshot
     let drv_probe = open_driver()
     let ctrl_probe = destr_build_controller(v1_schema, drv_probe, clock)
-    let att = engine.setup(
-      ctrl_probe,
-      options=@migration.SetupMigrationOptions::attach(),
-    )
-    if att.mode != Some(@migration.SetupManifestMode::Exact) {
+    let att = engine.setup(ctrl_probe, options=SetupMigrationOptions::attach())
+    if att.mode != Some(SetupManifestMode::Exact) {
       drv_probe.close()
       fail(
         fail_ctx(
@@ -1065,7 +1053,7 @@ async fn run_destructive_fuzz_seed(
   }
 
   // ---- Phase 2B: Allowed destructive/change migration (with even-seed kill-resume) ----
-  let all_fault_points = @migration.all_migration_fault_points()
+  let all_fault_points = all_migration_fault_points()
   if inject_fault {
     let use_driver_fault = seed % 4 == 0
     let drv_try1 = open_driver()
@@ -1074,21 +1062,17 @@ async fn run_destructive_fuzz_seed(
       rng.next_int(all_fault_points.length() - 1)]
     let (drv_for_try1, fault_drv_opt, phase_inj_opt) : (
       &@driver.DatabaseDriver,
-      @migration.FaultInjectingDriver?,
-      @migration.MigrationFaultInjector?,
+      FaultInjectingDriver?,
+      MigrationFaultInjector?,
     ) = if use_driver_fault {
-      let fd = @migration.FaultInjectingDriver::wrap(
+      let fd = FaultInjectingDriver::wrap(
         drv_try1,
         fail_on_call=fail_call,
         armed=false,
       )
       ((fd : &@driver.DatabaseDriver), Some(fd), None)
     } else {
-      (
-        drv_try1,
-        None,
-        Some(@migration.MigrationFaultInjector::at_point(picked_pt)),
-      )
+      (drv_try1, None, Some(MigrationFaultInjector::at_point(picked_pt)))
     }
     let ctrl_try1 = destr_build_controller(v2_schema, drv_for_try1, clock)
     let (diff1, approved1) = build_approved(ctrl_try1)
@@ -1104,13 +1088,13 @@ async fn run_destructive_fuzz_seed(
     try {
       let _ = engine.migrate(
         ctrl_try1,
-        options=@migration.MigrationOptions::new(
+        options=MigrationOptions::new(
           approved_diff=Some(approved1),
           fault_injector=phase_inj_opt,
         ),
       )
     } catch {
-      @migration.MigrationError::FaultInjected(..) => crashed = true
+      MigrationError::FaultInjected(..) => crashed = true
       err => {
         drv_try1.close()
         fail(
@@ -1126,7 +1110,7 @@ async fn run_destructive_fuzz_seed(
     if crashed {
       let drv_res = open_driver()
       let ctrl_res = destr_build_controller(v2_schema, drv_res, clock)
-      let cur_manifest = @migration.load_migration_manifest(drv_res)
+      let cur_manifest = load_migration_manifest(drv_res)
       let v2_hash = engine.build_manifest(v2_schema).model_hash
       let resume_approved = match cur_manifest {
         Some(m) =>
@@ -1142,9 +1126,7 @@ async fn run_destructive_fuzz_seed(
       try {
         let _ = engine.migrate(
           ctrl_res,
-          options=@migration.MigrationOptions::new(
-            approved_diff=Some(resume_approved),
-          ),
+          options=MigrationOptions::new(approved_diff=Some(resume_approved)),
         )
       } catch {
         err => {
@@ -1170,7 +1152,7 @@ async fn run_destructive_fuzz_seed(
     try {
       let _ = engine.migrate(
         ctrl_mig,
-        options=@migration.MigrationOptions::new(approved_diff=Some(approved)),
+        options=MigrationOptions::new(approved_diff=Some(approved)),
       )
     } catch {
       err => {
@@ -1184,11 +1166,8 @@ async fn run_destructive_fuzz_seed(
   // ---- Phase 3: Open fresh v2 Controller and verify all oracles ----
   let drv_v2 = open_driver()
   let ctrl_v2 = destr_build_controller(v2_schema, drv_v2, clock)
-  let att_v2 = engine.setup(
-    ctrl_v2,
-    options=@migration.SetupMigrationOptions::attach(),
-  )
-  if att_v2.mode != Some(@migration.SetupManifestMode::Exact) {
+  let att_v2 = engine.setup(ctrl_v2, options=SetupMigrationOptions::attach())
+  if att_v2.mode != Some(SetupManifestMode::Exact) {
     drv_v2.close()
     fail(fail_ctx("oracle-attach", "post-migration attach was not Exact"))
   }
@@ -1419,7 +1398,7 @@ async fn run_destructive_fuzz_seed(
       }
     }
     DestrMutation::RemoveEmptyEntity => {
-      let cat = @migration.introspect_database_catalog(drv_v2)
+      let cat = introspect_database_catalog(drv_v2)
       if cat.tables.get("MigRetired") is Some(_) {
         drv_v2.close()
         fail(

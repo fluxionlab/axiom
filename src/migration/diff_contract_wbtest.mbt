@@ -1,27 +1,27 @@
 ///|
 fn build_default_decisions(
-  diff : @migration.MigrationDiff,
+  diff : MigrationDiff,
   event_handler_ref~ : String = "default_event_handler",
   async_handler_ref~ : String = "default_async_handler",
-) -> Array[@migration.MigrationDecision] {
-  let decisions : Array[@migration.MigrationDecision] = []
+) -> Array[MigrationDecision] {
+  let decisions : Array[MigrationDecision] = []
   for req in diff.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::Computation(
+      MigrationDecisionRequirement::Computation(
         id~,
         data_context~,
         recommended_decision~,
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::Computation(
+          MigrationDecision::Computation(
             id~,
             data_context~,
             decision=recommended_decision,
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::ComputationTakeover(
+      MigrationDecisionRequirement::ComputationTakeover(
         data_context~,
         computation_id~,
         target_type~,
@@ -32,7 +32,7 @@ fn build_default_decisions(
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::ComputationTakeover(
+          MigrationDecision::ComputationTakeover(
             data_context~,
             computation_id~,
             target_type~,
@@ -43,18 +43,15 @@ fn build_default_decisions(
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::EventRebuildHandler(
-        data_context~,
-        reason~,
-      ) =>
+      MigrationDecisionRequirement::EventRebuildHandler(data_context~, reason~) =>
         decisions.push(
-          @migration.MigrationDecision::EventRebuildHandler(
+          MigrationDecision::EventRebuildHandler(
             data_context~,
             handler_ref=event_handler_ref,
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::StateGraphMapping(
+      MigrationDecisionRequirement::StateGraphMapping(
         data_context~,
         removed_state_names~,
         reason~,
@@ -65,53 +62,49 @@ fn build_default_decisions(
           mapping.set(rem, None)
         }
         decisions.push(
-          @migration.MigrationDecision::StateGraphMapping(
-            data_context~,
-            mapping~,
-            reason~,
-          ),
+          MigrationDecision::StateGraphMapping(data_context~, mapping~, reason~),
         )
       }
-      @migration.MigrationDecisionRequirement::AsyncCompletionHandler(
+      MigrationDecisionRequirement::AsyncCompletionHandler(
         data_context~,
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::AsyncCompletionHandler(
+          MigrationDecision::AsyncCompletionHandler(
             data_context~,
             handler_ref=async_handler_ref,
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context~,
         record_name~,
         ids~,
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::DestructiveScope(
+          MigrationDecision::DestructiveScope(
             data_context~,
             record_name~,
             ids=ids.copy(),
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::EmptyFactRecordRemoval(
+      MigrationDecisionRequirement::EmptyFactRecordRemoval(
         record_name~,
         table_name~,
         expected_count~,
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::EmptyFactRecordRemoval(
+          MigrationDecision::EmptyFactRecordRemoval(
             record_name~,
             table_name~,
             expected_count~,
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::ScopedSequenceSeed(
+      MigrationDecisionRequirement::ScopedSequenceSeed(
         id~,
         data_context~,
         sequence_name~,
@@ -123,7 +116,7 @@ fn build_default_decisions(
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::ScopedSequenceSeed(
+          MigrationDecision::ScopedSequenceSeed(
             id~,
             data_context~,
             sequence_name~,
@@ -135,7 +128,7 @@ fn build_default_decisions(
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::ScopedSequenceNoSeed(
+      MigrationDecisionRequirement::ScopedSequenceNoSeed(
         id~,
         data_context~,
         sequence_name~,
@@ -146,7 +139,7 @@ fn build_default_decisions(
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::ScopedSequenceNoSeed(
+          MigrationDecision::ScopedSequenceNoSeed(
             id~,
             data_context~,
             sequence_name~,
@@ -157,7 +150,7 @@ fn build_default_decisions(
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::ConstraintRemoval(
+      MigrationDecisionRequirement::ConstraintRemoval(
         table_name~,
         physical_name~,
         constraint_kind~,
@@ -167,7 +160,7 @@ fn build_default_decisions(
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::ConstraintRemoval(
+          MigrationDecision::ConstraintRemoval(
             table_name~,
             physical_name~,
             constraint_kind~,
@@ -183,14 +176,14 @@ fn build_default_decisions(
 }
 
 ///|
-fn make_default_test_handlers() -> @migration.MigrationHandlers {
-  let er : Map[String, @migration.EventRebuildHandlerFn] = Map([])
+fn make_default_test_handlers() -> MigrationHandlers {
+  let er : Map[String, EventRebuildHandlerFn] = Map([])
   er.set("default_event_handler", fn(_ctx) {
     Some(@driver.SqlValue::Text("rebuilt"))
   })
-  let ac : Map[String, @migration.AsyncCompletionHandlerFn] = Map([])
+  let ac : Map[String, AsyncCompletionHandlerFn] = Map([])
   ac.set("default_async_handler", fn(_ctx) { Some(@driver.SqlValue::Int(1L)) })
-  @migration.MigrationHandlers::new(event_rebuild=er, async_completion=ac)
+  MigrationHandlers::new(event_rebuild=er, async_completion=ac)
 }
 
 ///|
@@ -270,7 +263,7 @@ fn make_controller_with_builtins(
 
 ///|
 async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
 
   // =========================================================================
   // 1. Missing baseline error (MigrationBaseline)
@@ -285,8 +278,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.generate_migration_diff(legacy_ctrl)
   } catch {
-    @migration.MigrationError::MigrationBaseline(..) =>
-      got_baseline_on_diff = true
+    MigrationError::MigrationBaseline(..) => got_baseline_on_diff = true
     err =>
       fail(
         "expected MigrationBaseline on generate_migration_diff, got: " +
@@ -299,8 +291,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(legacy_ctrl, None)
   } catch {
-    @migration.MigrationError::MigrationBaseline(..) =>
-      got_baseline_on_validate = true
+    MigrationError::MigrationBaseline(..) => got_baseline_on_validate = true
     err =>
       fail(
         "expected MigrationBaseline on validate_approved_diff, got: " +
@@ -435,7 +426,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ],
   )
   let c1 = make_controller_with_builtins(driver, schema_v1)
-  let _ = engine.setup(c1, options=@migration.SetupMigrationOptions::install())
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
 
   // 2a. Purely additive compatible v2 (new entity, new nullable property without default,
   //     new constraint on NEW entity only) -> provisional & final compatible == true
@@ -485,10 +476,10 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(diff_compat_a.compatibility.compatible)
   assert_eq(diff_compat_a.summary.blocking_change_count, 0)
   // Dry-run immutability: stored manifest must still be v1
-  let stored_after_diff = @migration.load_migration_manifest(driver).unwrap()
+  let stored_after_diff = load_migration_manifest(driver).unwrap()
   assert_eq(stored_after_diff.model_hash, diff_compat_a.from_model_hash)
   // Approve and validate compatible diff
-  let approved_compat = @migration.approve_migration_diff(
+  let approved_compat = approve_migration_diff(
     diff_compat_a,
     build_default_decisions(diff_compat_a),
   )
@@ -500,7 +491,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   // 2b. Function-version bump on existing computation: provisional incompatible,
   //     final compatible ONLY when approved as Unchanged!
-  let engine_fn_v2 = @migration.MigrationEngine::new(
+  let engine_fn_v2 = MigrationEngine::new(
     function_versions=Map([("global:totalUserScore", "v2")]),
   )
   let c_fn_v2 = make_controller_with_builtins(driver, schema_v1)
@@ -509,11 +500,11 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let plan_unchanged = engine_fn_v2.validate_approved_diff(
     c_fn_v2,
     Some(
-      @migration.approve_migration_diff(diff_fn, [
-        @migration.MigrationDecision::Computation(
+      approve_migration_diff(diff_fn, [
+        MigrationDecision::Computation(
           id="global:totalUserScore",
           data_context="global:totalUserScore",
-          decision=@migration.ComputationDecisionKind::Unchanged,
+          decision=ComputationDecisionKind::Unchanged,
           reason="refactor only",
         ),
       ]),
@@ -524,11 +515,11 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let plan_changed = engine_fn_v2.validate_approved_diff(
     c_fn_v2,
     Some(
-      @migration.approve_migration_diff(diff_fn, [
-        @migration.MigrationDecision::Computation(
+      approve_migration_diff(diff_fn, [
+        MigrationDecision::Computation(
           id="global:totalUserScore",
           data_context="global:totalUserScore",
-          decision=@migration.ComputationDecisionKind::Changed,
+          decision=ComputationDecisionKind::Changed,
           reason="semantic change",
         ),
       ]),
@@ -635,19 +626,19 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_identity_redef = false
   for ch in diff_rich.changes {
     match ch {
-      @migration.MigrationChange::FilteredPredicate(
+      MigrationChange::FilteredPredicate(
         record_name="ActiveUser",
         is_relation=false,
         ..
       ) => saw_filtered_pred = true
-      @migration.MigrationChange::FilteredPredicate(
+      MigrationChange::FilteredPredicate(
         record_name="AdminUserTeam",
         is_relation=true,
         ..
       ) => saw_filtered_rel_pred = true
-      @migration.MigrationChange::Computation(
+      MigrationChange::Computation(
         id="global:everyActive",
-        change_type=@migration.ComputationChangeType::Changed,
+        change_type=ComputationChangeType::Changed,
         ..
       ) => saw_every_changed = true
       _ => ()
@@ -655,10 +646,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   }
   for req in diff_rich.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::ConstraintRemoval(
-        constraint_kind~,
-        ..
-      ) => {
+      MigrationDecisionRequirement::ConstraintRemoval(constraint_kind~, ..) => {
         constraint_removal_count = constraint_removal_count + 1
         if constraint_kind == @storage.ManagedConstraintKind::NonNull {
           saw_nonnull_removal = true
@@ -683,7 +671,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(c2_rich, None)
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) => rejected_none = true
+    MigrationError::InvalidApprovedDiff(..) => rejected_none = true
     err => fail("expected InvalidApprovedDiff for None, got: " + err.message())
   }
   assert_true(rejected_none)
@@ -693,8 +681,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(c2_rich, Some(diff_rich))
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) =>
-      rejected_unapproved = true
+    MigrationError::InvalidApprovedDiff(..) => rejected_unapproved = true
     err =>
       fail(
         "expected InvalidApprovedDiff for Generated status, got: " +
@@ -704,24 +691,22 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(rejected_unapproved)
 
   let rich_decisions = build_default_decisions(diff_rich)
-  let approved_rich = @migration.approve_migration_diff(
-    diff_rich, rich_decisions,
-  )
+  let approved_rich = approve_migration_diff(diff_rich, rich_decisions)
 
   // (c) Stale from_model_hash (with valid diff_hash for the stale diff!)
-  let stale_from_base : @migration.MigrationDiff = {
+  let stale_from_base : MigrationDiff = {
     ..approved_rich,
     from_model_hash: "0000stale",
   }
-  let stale_from_diff : @migration.MigrationDiff = {
+  let stale_from_diff : MigrationDiff = {
     ..stale_from_base,
-    diff_hash: @migration.compute_migration_diff_hash(stale_from_base),
+    diff_hash: compute_migration_diff_hash(stale_from_base),
   }
   let mut rejected_stale_from = false
   try {
     let _ = engine.validate_approved_diff(c2_rich, Some(stale_from_diff))
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(message~) => {
+    MigrationError::InvalidApprovedDiff(message~) => {
       assert_true(message.contains("from_model_hash"))
       rejected_stale_from = true
     }
@@ -734,19 +719,19 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(rejected_stale_from)
 
   // (d) Target drift to_model_hash (with valid diff_hash for the drifted diff!)
-  let stale_to_base : @migration.MigrationDiff = {
+  let stale_to_base : MigrationDiff = {
     ..approved_rich,
     to_model_hash: "9999drift",
   }
-  let stale_to_diff : @migration.MigrationDiff = {
+  let stale_to_diff : MigrationDiff = {
     ..stale_to_base,
-    diff_hash: @migration.compute_migration_diff_hash(stale_to_base),
+    diff_hash: compute_migration_diff_hash(stale_to_base),
   }
   let mut rejected_stale_to = false
   try {
     let _ = engine.validate_approved_diff(c2_rich, Some(stale_to_diff))
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(message~) => {
+    MigrationError::InvalidApprovedDiff(message~) => {
       assert_true(message.contains("to_model_hash"))
       rejected_stale_to = true
     }
@@ -766,7 +751,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
       Some({ ..approved_rich, diff_hash: "deadbeef_tampered", }),
     )
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(message~) => {
+    MigrationError::InvalidApprovedDiff(message~) => {
       assert_true(message.contains("diff_hash"))
       rejected_tampered_hash = true
     }
@@ -778,17 +763,16 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   }
   assert_true(rejected_tampered_hash)
 
-  let forged_base : @migration.MigrationDiff = { ..approved_rich, changes: [], }
-  let forged_rehashed : @migration.MigrationDiff = {
+  let forged_base : MigrationDiff = { ..approved_rich, changes: [], }
+  let forged_rehashed : MigrationDiff = {
     ..forged_base,
-    diff_hash: @migration.compute_migration_diff_hash(forged_base),
+    diff_hash: compute_migration_diff_hash(forged_base),
   }
   let mut rejected_forged_changes = false
   try {
     let _ = engine.validate_approved_diff(c2_rich, Some(forged_rehashed))
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) =>
-      rejected_forged_changes = true
+    MigrationError::InvalidApprovedDiff(..) => rejected_forged_changes = true
     err =>
       fail(
         "expected InvalidApprovedDiff for forged changes, got: " + err.message(),
@@ -801,10 +785,10 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c2_rich,
-      Some(@migration.approve_migration_diff(diff_rich, [])),
+      Some(approve_migration_diff(diff_rich, [])),
     )
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) =>
+    MigrationError::InvalidApprovedDiff(..) =>
       rejected_missing_constraint = true
     err =>
       fail(
@@ -821,10 +805,10 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c2_rich,
-      Some(@migration.approve_migration_diff(diff_rich, dup_decisions)),
+      Some(approve_migration_diff(diff_rich, dup_decisions)),
     )
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) => rejected_dup = true
+    MigrationError::InvalidApprovedDiff(..) => rejected_dup = true
     err =>
       fail("expected InvalidApprovedDiff for duplicate, got: " + err.message())
   }
@@ -833,10 +817,10 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // (h) Unknown computation decision
   let extra_decisions = rich_decisions.copy()
   extra_decisions.push(
-    @migration.MigrationDecision::Computation(
+    MigrationDecision::Computation(
       id="global:nonexistent",
       data_context="global:nonexistent",
-      decision=@migration.ComputationDecisionKind::Changed,
+      decision=ComputationDecisionKind::Changed,
       reason="bogus",
     ),
   )
@@ -844,11 +828,10 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c2_rich,
-      Some(@migration.approve_migration_diff(diff_rich, extra_decisions)),
+      Some(approve_migration_diff(diff_rich, extra_decisions)),
     )
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) =>
-      rejected_unknown_comp = true
+    MigrationError::InvalidApprovedDiff(..) => rejected_unknown_comp = true
     err =>
       fail(
         "expected InvalidApprovedDiff for unknown computation, got: " +
@@ -888,7 +871,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(c2_rich, Some(approved_rich))
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(message~) => {
+    MigrationError::InvalidApprovedDiff(message~) => {
       assert_true(message.contains("fingerprint"))
       rejected_fingerprint_drift = true
     }
@@ -905,7 +888,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let _ = engine.validate_approved_diff(
     c2_rich,
     Some(
-      @migration.approve_migration_diff(
+      approve_migration_diff(
         diff_rich_fresh,
         build_default_decisions(diff_rich_fresh),
       ),
@@ -941,10 +924,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let block_v1 = @core.Schema::new(entities=[a_v1, b_v1], relations=[rel_v1])
   let c_blk_v1 = make_controller_with_builtins(driver, block_v1)
-  let _ = engine.setup(
-    c_blk_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_blk_v1, options=SetupMigrationOptions::install())
   let _ = c_blk_v1.create_fact(
     "Parent",
     Map([("code", @driver.SqlValue::Text("P1"))]),
@@ -975,15 +955,14 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     let _ = engine.validate_approved_diff(
       c_bad_type,
       Some(
-        @migration.approve_migration_diff(
+        approve_migration_diff(
           diff_bad_type,
           build_default_decisions(diff_bad_type),
         ),
       ),
     )
   } catch {
-    @migration.MigrationError::PhysicalLayoutChange(..) =>
-      got_col_type_err = true
+    MigrationError::PhysicalLayoutChange(..) => got_col_type_err = true
     err =>
       fail(
         "expected PhysicalLayoutChange on fact column type change, got: " +
@@ -1013,15 +992,14 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     let _ = engine.validate_approved_diff(
       c_bad_comp_type,
       Some(
-        @migration.approve_migration_diff(
+        approve_migration_diff(
           diff_bad_comp_type,
           build_default_decisions(diff_bad_comp_type),
         ),
       ),
     )
   } catch {
-    @migration.MigrationError::PhysicalLayoutChange(..) =>
-      got_comp_type_err = true
+    MigrationError::PhysicalLayoutChange(..) => got_comp_type_err = true
     err =>
       fail(
         "expected PhysicalLayoutChange on computed column type change, got: " +
@@ -1050,14 +1028,14 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     let _ = engine.validate_approved_diff(
       c_bad_layout,
       Some(
-        @migration.approve_migration_diff(
+        approve_migration_diff(
           diff_bad_layout,
           build_default_decisions(diff_bad_layout),
         ),
       ),
     )
   } catch {
-    @migration.MigrationError::PhysicalLayoutChange(..) => got_layout_err = true
+    MigrationError::PhysicalLayoutChange(..) => got_layout_err = true
     err =>
       fail(
         "expected PhysicalLayoutChange on relation layout change, got: " +
@@ -1081,15 +1059,14 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     let _ = engine.validate_approved_diff(
       c_drop_nonempty,
       Some(
-        @migration.approve_migration_diff(
+        approve_migration_diff(
           diff_drop_nonempty,
           build_default_decisions(diff_drop_nonempty),
         ),
       ),
     )
   } catch {
-    @migration.MigrationError::PhysicalLayoutChange(..) =>
-      got_nonempty_drop_err = true
+    MigrationError::PhysicalLayoutChange(..) => got_nonempty_drop_err = true
     err =>
       fail(
         "expected PhysicalLayoutChange on non-empty fact deletion, got: " +
@@ -1135,7 +1112,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Missing event-rebuild-handler decision -> UnrebuildableComputation
   let ev_decisions_no_handler = build_default_decisions(diff_ev).filter(fn(d) {
     match d {
-      @migration.MigrationDecision::EventRebuildHandler(..) => false
+      MigrationDecision::EventRebuildHandler(..) => false
       _ => true
     }
   })
@@ -1143,10 +1120,10 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_ev,
-      Some(@migration.approve_migration_diff(diff_ev, ev_decisions_no_handler)),
+      Some(approve_migration_diff(diff_ev, ev_decisions_no_handler)),
     )
   } catch {
-    @migration.MigrationError::UnrebuildableComputation(..) =>
+    MigrationError::UnrebuildableComputation(..) =>
       got_unrebuildable_missing_dec = true
     err =>
       fail(
@@ -1162,10 +1139,10 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_ev,
-      Some(@migration.approve_migration_diff(diff_ev, ev_decisions_full)),
+      Some(approve_migration_diff(diff_ev, ev_decisions_full)),
     )
   } catch {
-    @migration.MigrationError::UnrebuildableComputation(..) =>
+    MigrationError::UnrebuildableComputation(..) =>
       got_unrebuildable_missing_fn = true
     err =>
       fail(
@@ -1178,7 +1155,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // With registered handler -> passes!
   let _ = engine.validate_approved_diff(
     c_ev,
-    Some(@migration.approve_migration_diff(diff_ev, ev_decisions_full)),
+    Some(approve_migration_diff(diff_ev, ev_decisions_full)),
     handlers=make_default_test_handlers(),
   )
 
@@ -1216,7 +1193,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let diff_async = engine.generate_migration_diff(c_async)
   let async_no_dec = build_default_decisions(diff_async).filter(fn(d) {
     match d {
-      @migration.MigrationDecision::AsyncCompletionHandler(..) => false
+      MigrationDecision::AsyncCompletionHandler(..) => false
       _ => true
     }
   })
@@ -1224,10 +1201,10 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_async,
-      Some(@migration.approve_migration_diff(diff_async, async_no_dec)),
+      Some(approve_migration_diff(diff_async, async_no_dec)),
     )
   } catch {
-    @migration.MigrationError::AsyncMigrationComputation(..) =>
+    MigrationError::AsyncMigrationComputation(..) =>
       got_async_missing_dec = true
     err =>
       fail(
@@ -1242,11 +1219,10 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_async,
-      Some(@migration.approve_migration_diff(diff_async, async_full)),
+      Some(approve_migration_diff(diff_async, async_full)),
     )
   } catch {
-    @migration.MigrationError::AsyncMigrationComputation(..) =>
-      got_async_missing_fn = true
+    MigrationError::AsyncMigrationComputation(..) => got_async_missing_fn = true
     err =>
       fail(
         "expected AsyncMigrationComputation for missing handler fn, got: " +
@@ -1257,7 +1233,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   let _ = engine.validate_approved_diff(
     c_async,
-    Some(@migration.approve_migration_diff(diff_async, async_full)),
+    Some(approve_migration_diff(diff_async, async_full)),
     handlers=make_default_test_handlers(),
   )
 
@@ -1308,7 +1284,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_ephemeral_scope = false
   for req in diff_hdel.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         record_name=Some("Child"),
         ids~,
         ..
@@ -1316,7 +1292,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
         saw_child_scope = true
         assert_eq(ids.length(), 1)
       }
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         record_name=Some("Ephemeral"),
         ..
       ) => saw_ephemeral_scope = true
@@ -1329,7 +1305,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Missing DestructiveScope -> DestructiveComputedOutput
   let hdel_no_scope = build_default_decisions(diff_hdel).filter(fn(d) {
     match d {
-      @migration.MigrationDecision::DestructiveScope(..) => false
+      MigrationDecision::DestructiveScope(..) => false
       _ => true
     }
   })
@@ -1337,10 +1313,10 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_hdel,
-      Some(@migration.approve_migration_diff(diff_hdel, hdel_no_scope)),
+      Some(approve_migration_diff(diff_hdel, hdel_no_scope)),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(..) =>
+    MigrationError::DestructiveComputedOutput(..) =>
       got_destructive_missing = true
     err =>
       fail(
@@ -1353,13 +1329,13 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Mismatched IDs in DestructiveScope -> DestructiveComputedOutput
   let hdel_bad_ids = build_default_decisions(diff_hdel).map(fn(d) {
     match d {
-      @migration.MigrationDecision::DestructiveScope(
+      MigrationDecision::DestructiveScope(
         data_context~,
         record_name~,
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context~,
           record_name~,
           ids=["wrong-id"],
@@ -1372,14 +1348,10 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_hdel,
-      Some(@migration.approve_migration_diff(diff_hdel, hdel_bad_ids)),
+      Some(approve_migration_diff(diff_hdel, hdel_bad_ids)),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(
-      unexpected_ids~,
-      missing_ids~,
-      ..
-    ) => {
+    MigrationError::DestructiveComputedOutput(unexpected_ids~, missing_ids~, ..) => {
       assert_true(unexpected_ids.contains("wrong-id"))
       assert_eq(missing_ids.length(), 1)
       got_destructive_mismatch = true
@@ -1395,12 +1367,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Exact matching DestructiveScope -> PASSES!
   let _ = engine.validate_approved_diff(
     c_hdel,
-    Some(
-      @migration.approve_migration_diff(
-        diff_hdel,
-        build_default_decisions(diff_hdel),
-      ),
-    ),
+    Some(approve_migration_diff(diff_hdel, build_default_decisions(diff_hdel))),
   )
 
   // =========================================================================
@@ -1463,13 +1430,10 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     u_count_v1,
   ])
   let c_u_v1 = make_controller_with_builtins(driver, u_schema_v1)
-  let _ = engine.setup(
-    c_u_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_u_v1, options=SetupMigrationOptions::install())
 
   // Bump function versions on existing Count, StateMachine, and Async computations
-  let engine_u_v2 = @migration.MigrationEngine::new(
+  let engine_u_v2 = MigrationEngine::new(
     function_versions=Map([
       ("global:uOrderCount", "v2"),
       ("UOrder.smState", "v2"),
@@ -1480,23 +1444,23 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let diff_u = engine_u_v2.generate_migration_diff(c_u_v2)
 
   // (a) Existing Count marked Unrebuildable -> UnrebuildableComputation (live & pure)
-  let u_count_unreb = @migration.approve_migration_diff(diff_u, [
-    @migration.MigrationDecision::Computation(
+  let u_count_unreb = approve_migration_diff(diff_u, [
+    MigrationDecision::Computation(
       id="global:uOrderCount",
       data_context="global:uOrderCount",
-      decision=@migration.ComputationDecisionKind::Unrebuildable,
+      decision=ComputationDecisionKind::Unrebuildable,
       reason="cannot rebuild count",
     ),
-    @migration.MigrationDecision::Computation(
+    MigrationDecision::Computation(
       id="UOrder.smState",
       data_context="UOrder.smState",
-      decision=@migration.ComputationDecisionKind::Unchanged,
+      decision=ComputationDecisionKind::Unchanged,
       reason="unchanged",
     ),
-    @migration.MigrationDecision::Computation(
+    MigrationDecision::Computation(
       id="UOrder.asyncVal",
       data_context="UOrder.asyncVal",
-      decision=@migration.ComputationDecisionKind::Unchanged,
+      decision=ComputationDecisionKind::Unchanged,
       reason="unchanged",
     ),
   ])
@@ -1504,7 +1468,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine_u_v2.validate_approved_diff(c_u_v2, Some(u_count_unreb))
   } catch {
-    @migration.MigrationError::UnrebuildableComputation(
+    MigrationError::UnrebuildableComputation(
       computation_id="global:uOrderCount",
       ..
     ) => got_unreb_count = true
@@ -1517,19 +1481,19 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(got_unreb_count)
 
   // Verify pure validator also rejects Unrebuildable directly
-  let m_u_v1 = @migration.load_migration_manifest(driver).unwrap()
+  let m_u_v1 = load_migration_manifest(driver).unwrap()
   let m_u_v2 = engine_u_v2.build_manifest(u_schema_v1)
   let mut got_unreb_pure = false
   try {
-    let _ = @migration.validate_approved_diff_pure(
+    let _ = validate_approved_diff_pure(
       Some(u_count_unreb),
       m_u_v1,
       m_u_v2,
-      @migration.MigrationHandlers::empty(),
+      MigrationHandlers::empty(),
       diff_u,
     )
   } catch {
-    @migration.MigrationError::UnrebuildableComputation(
+    MigrationError::UnrebuildableComputation(
       computation_id="global:uOrderCount",
       ..
     ) => got_unreb_pure = true
@@ -1542,23 +1506,23 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(got_unreb_pure)
 
   // (b) Existing StateMachine marked Unrebuildable -> UnrebuildableComputation
-  let u_sm_unreb = @migration.approve_migration_diff(diff_u, [
-    @migration.MigrationDecision::Computation(
+  let u_sm_unreb = approve_migration_diff(diff_u, [
+    MigrationDecision::Computation(
       id="global:uOrderCount",
       data_context="global:uOrderCount",
-      decision=@migration.ComputationDecisionKind::Unchanged,
+      decision=ComputationDecisionKind::Unchanged,
       reason="unchanged",
     ),
-    @migration.MigrationDecision::Computation(
+    MigrationDecision::Computation(
       id="UOrder.smState",
       data_context="UOrder.smState",
-      decision=@migration.ComputationDecisionKind::Unrebuildable,
+      decision=ComputationDecisionKind::Unrebuildable,
       reason="cannot rebuild sm",
     ),
-    @migration.MigrationDecision::Computation(
+    MigrationDecision::Computation(
       id="UOrder.asyncVal",
       data_context="UOrder.asyncVal",
-      decision=@migration.ComputationDecisionKind::Unchanged,
+      decision=ComputationDecisionKind::Unchanged,
       reason="unchanged",
     ),
   ])
@@ -1566,7 +1530,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine_u_v2.validate_approved_diff(c_u_v2, Some(u_sm_unreb))
   } catch {
-    @migration.MigrationError::UnrebuildableComputation(
+    MigrationError::UnrebuildableComputation(
       computation_id="UOrder.smState",
       ..
     ) => got_unreb_sm = true
@@ -1579,23 +1543,23 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(got_unreb_sm)
 
   // (c) Existing Async computation marked Unrebuildable -> UnrebuildableComputation
-  let u_async_unreb = @migration.approve_migration_diff(diff_u, [
-    @migration.MigrationDecision::Computation(
+  let u_async_unreb = approve_migration_diff(diff_u, [
+    MigrationDecision::Computation(
       id="global:uOrderCount",
       data_context="global:uOrderCount",
-      decision=@migration.ComputationDecisionKind::Unchanged,
+      decision=ComputationDecisionKind::Unchanged,
       reason="unchanged",
     ),
-    @migration.MigrationDecision::Computation(
+    MigrationDecision::Computation(
       id="UOrder.smState",
       data_context="UOrder.smState",
-      decision=@migration.ComputationDecisionKind::Unchanged,
+      decision=ComputationDecisionKind::Unchanged,
       reason="unchanged",
     ),
-    @migration.MigrationDecision::Computation(
+    MigrationDecision::Computation(
       id="UOrder.asyncVal",
       data_context="UOrder.asyncVal",
-      decision=@migration.ComputationDecisionKind::Unrebuildable,
+      decision=ComputationDecisionKind::Unrebuildable,
       reason="cannot rebuild async",
     ),
   ])
@@ -1603,7 +1567,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine_u_v2.validate_approved_diff(c_u_v2, Some(u_async_unreb))
   } catch {
-    @migration.MigrationError::UnrebuildableComputation(
+    MigrationError::UnrebuildableComputation(
       computation_id="UOrder.asyncVal",
       ..
     ) => got_unreb_async = true
@@ -1696,10 +1660,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     p_mem_v1, p_admin_v1,
   ])
   let c_p_v1 = make_controller_with_builtins(driver, p_schema_v1)
-  let _ = engine.setup(
-    c_p_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_p_v1, options=SetupMigrationOptions::install())
   let pu1 = c_p_v1.create_fact(
     "PUser",
     Map([
@@ -1747,7 +1708,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_puser_hdel_scope = false
   for req in diff_p.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context="PUser._isDeleted_",
         record_name=Some("PUser"),
         ids~,
@@ -1762,9 +1723,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(saw_puser_hdel_scope)
   let plan_p = engine.validate_approved_diff(
     c_p_v2,
-    Some(
-      @migration.approve_migration_diff(diff_p, build_default_decisions(diff_p)),
-    ),
+    Some(approve_migration_diff(diff_p, build_default_decisions(diff_p))),
   )
   let mut saw_src_agg = false
   let mut saw_tgt_agg = false
@@ -1906,13 +1865,10 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     dictionaries=[m_count_dict, m_async_dict],
   )
   let c_m_v1 = make_controller_with_builtins(driver, m_schema)
-  let _ = engine.setup(
-    c_m_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_m_v1, options=SetupMigrationOptions::install())
 
   // Bump function versions on MDerivedA and MDerivedRelA
-  let engine_m_v2 = @migration.MigrationEngine::new(
+  let engine_m_v2 = MigrationEngine::new(
     function_versions=Map([
       ("entity:MDerivedA", "v2"),
       ("relation:MDerivedRelA", "v2"),
@@ -1924,7 +1880,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_merged_async_req = false
   for req in diff_m.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::AsyncCompletionHandler(
+      MigrationDecisionRequirement::AsyncCompletionHandler(
         data_context="global:mergedAsyncScore",
         ..
       ) => saw_merged_async_req = true
@@ -1934,9 +1890,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(saw_merged_async_req)
   let plan_m = engine_m_v2.validate_approved_diff(
     c_m_v2,
-    Some(
-      @migration.approve_migration_diff(diff_m, build_default_decisions(diff_m)),
-    ),
+    Some(approve_migration_diff(diff_m, build_default_decisions(diff_m))),
     handlers=make_default_test_handlers(),
   )
   let mut saw_merged_count = false
@@ -2002,10 +1956,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     c_d3_v1,
     callbacks=Some(d3_cbs_v1),
   )
-  let _ = engine.setup(
-    c_d3_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_d3_v1, options=SetupMigrationOptions::install())
   let own1 = c_d3_v1.create_fact(
     "D3Owner",
     Map([("label", @driver.SqlValue::Text("O1"))]),
@@ -2045,14 +1996,14 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     let _ = engine.validate_approved_diff(
       c_d3_v2,
       Some(
-        @migration.approve_migration_diff(diff_d3, [
-          @migration.MigrationDecision::Computation(
+        approve_migration_diff(diff_d3, [
+          MigrationDecision::Computation(
             id="D3Item._isDeleted_",
             data_context="D3Item._isDeleted_",
-            decision=@migration.ComputationDecisionKind::Changed,
+            decision=ComputationDecisionKind::Changed,
             reason="force rebuild",
           ),
-          @migration.MigrationDecision::DestructiveScope(
+          MigrationDecision::DestructiveScope(
             data_context="D3Item._isDeleted_",
             record_name=Some("D3Item"),
             ids=[],
@@ -2062,11 +2013,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
       ),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(
-      unexpected_ids~,
-      missing_ids~,
-      ..
-    ) => {
+    MigrationError::DestructiveComputedOutput(unexpected_ids~, missing_ids~, ..) => {
       assert_eq(unexpected_ids, [])
       assert_eq(missing_ids, live_item_ids)
       rejected_d3_empty = true
@@ -2085,14 +2032,14 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     let _ = engine.validate_approved_diff(
       c_d3_v2,
       Some(
-        @migration.approve_migration_diff(diff_d3, [
-          @migration.MigrationDecision::Computation(
+        approve_migration_diff(diff_d3, [
+          MigrationDecision::Computation(
             id="D3Item._isDeleted_",
             data_context="D3Item._isDeleted_",
-            decision=@migration.ComputationDecisionKind::Changed,
+            decision=ComputationDecisionKind::Changed,
             reason="force rebuild",
           ),
-          @migration.MigrationDecision::DestructiveScope(
+          MigrationDecision::DestructiveScope(
             data_context="D3Item._isDeleted_",
             record_name=Some("D3Item"),
             ids=[live_item_ids[0]],
@@ -2102,11 +2049,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
       ),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(
-      unexpected_ids~,
-      missing_ids~,
-      ..
-    ) => {
+    MigrationError::DestructiveComputedOutput(unexpected_ids~, missing_ids~, ..) => {
       assert_eq(unexpected_ids, [])
       assert_eq(missing_ids, [live_item_ids[1]])
       rejected_d3_partial = true
@@ -2127,14 +2070,14 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     let _ = engine.validate_approved_diff(
       c_d3_v2,
       Some(
-        @migration.approve_migration_diff(diff_d3, [
-          @migration.MigrationDecision::Computation(
+        approve_migration_diff(diff_d3, [
+          MigrationDecision::Computation(
             id="D3Item._isDeleted_",
             data_context="D3Item._isDeleted_",
-            decision=@migration.ComputationDecisionKind::Changed,
+            decision=ComputationDecisionKind::Changed,
             reason="force rebuild",
           ),
-          @migration.MigrationDecision::DestructiveScope(
+          MigrationDecision::DestructiveScope(
             data_context="D3Item._isDeleted_",
             record_name=Some("D3Item"),
             ids=extra_ids,
@@ -2144,11 +2087,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
       ),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(
-      unexpected_ids~,
-      missing_ids~,
-      ..
-    ) => {
+    MigrationError::DestructiveComputedOutput(unexpected_ids~, missing_ids~, ..) => {
       assert_eq(unexpected_ids, ["bogus"])
       assert_eq(missing_ids, [])
       rejected_d3_extra = true
@@ -2165,14 +2104,14 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let plan_d3_ok = engine.validate_approved_diff(
     c_d3_v2,
     Some(
-      @migration.approve_migration_diff(diff_d3, [
-        @migration.MigrationDecision::Computation(
+      approve_migration_diff(diff_d3, [
+        MigrationDecision::Computation(
           id="D3Item._isDeleted_",
           data_context="D3Item._isDeleted_",
-          decision=@migration.ComputationDecisionKind::Changed,
+          decision=ComputationDecisionKind::Changed,
           reason="force rebuild",
         ),
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context="D3Item._isDeleted_",
           record_name=Some("D3Item"),
           ids=live_item_ids,
@@ -2214,7 +2153,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_inline_rel_single_id = false
   for req in diff_d3_rel.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context="relation:D3ItemOwner",
         record_name=Some("D3ItemOwner"),
         ids~,
@@ -2229,13 +2168,13 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(saw_inline_rel_single_id)
   let bad_inline_decs = build_default_decisions(diff_d3_rel).map(fn(d) {
     match d {
-      @migration.MigrationDecision::DestructiveScope(
+      MigrationDecision::DestructiveScope(
         data_context="relation:D3ItemOwner",
         record_name~,
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context="relation:D3ItemOwner",
           record_name~,
           ids=live_item_ids,
@@ -2248,14 +2187,10 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_d3_rel_v2,
-      Some(@migration.approve_migration_diff(diff_d3_rel, bad_inline_decs)),
+      Some(approve_migration_diff(diff_d3_rel, bad_inline_decs)),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(
-      unexpected_ids~,
-      missing_ids~,
-      ..
-    ) => {
+    MigrationError::DestructiveComputedOutput(unexpected_ids~, missing_ids~, ..) => {
       assert_eq(unexpected_ids, [it2_id])
       assert_eq(missing_ids, [])
       rejected_inline_all_rows = true
@@ -2270,17 +2205,14 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let _ = engine.validate_approved_diff(
     c_d3_rel_v2,
     Some(
-      @migration.approve_migration_diff(
-        diff_d3_rel,
-        build_default_decisions(diff_d3_rel),
-      ),
+      approve_migration_diff(diff_d3_rel, build_default_decisions(diff_d3_rel)),
     ),
   )
 }
 
 ///|
 async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
 
   // =========================================================================
   // 1. computation-takeover across property, entity, and relation scopes
@@ -2306,10 +2238,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
     tag_link_v1,
   ])
   let c_tk_v1 = make_controller_with_builtins(driver, takeover_v1)
-  let _ = engine.setup(
-    c_tk_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_tk_v1, options=SetupMigrationOptions::install())
   let o1 = c_tk_v1.create_fact(
     "Order",
     Map([
@@ -2404,24 +2333,24 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_rel_tk = false
   for req in diff_tk.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::ComputationTakeover(
+      MigrationDecisionRequirement::ComputationTakeover(
         data_context="Order.total",
-        target_type=@migration.TakeoverTargetType::Property,
+        target_type=TakeoverTargetType::Property,
         expected_existing_count=2,
         expected_host_count=Some(3),
         ..
       ) => saw_prop_tk = true
-      @migration.MigrationDecisionRequirement::ComputationTakeover(
+      MigrationDecisionRequirement::ComputationTakeover(
         data_context="entity:Summary",
-        target_type=@migration.TakeoverTargetType::Entity,
+        target_type=TakeoverTargetType::Entity,
         expected_existing_count=2,
         expected_host_count=None,
         destructive_scope_ref=Some("entity:Summary:Summary"),
         ..
       ) => saw_ent_tk = true
-      @migration.MigrationDecisionRequirement::ComputationTakeover(
+      MigrationDecisionRequirement::ComputationTakeover(
         data_context="relation:OrderLink",
-        target_type=@migration.TakeoverTargetType::Relation,
+        target_type=TakeoverTargetType::Relation,
         expected_existing_count=2,
         expected_host_count=None,
         destructive_scope_ref=Some("relation:OrderLink:OrderLink"),
@@ -2437,10 +2366,8 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Missing takeover decision -> rejected
   let tk_missing = build_default_decisions(diff_tk).filter(fn(d) {
     match d {
-      @migration.MigrationDecision::ComputationTakeover(
-        data_context="Order.total",
-        ..
-      ) => false
+      MigrationDecision::ComputationTakeover(data_context="Order.total", ..) =>
+        false
       _ => true
     }
   })
@@ -2448,11 +2375,10 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_tk_v2,
-      Some(@migration.approve_migration_diff(diff_tk, tk_missing)),
+      Some(approve_migration_diff(diff_tk, tk_missing)),
     )
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) =>
-      rejected_missing_tk = true
+    MigrationError::InvalidApprovedDiff(..) => rejected_missing_tk = true
     err =>
       fail(
         "expected InvalidApprovedDiff for missing takeover, got: " +
@@ -2464,10 +2390,8 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Missing DestructiveScope for entity takeover -> DestructiveComputedOutput
   let tk_no_ds = build_default_decisions(diff_tk).filter(fn(d) {
     match d {
-      @migration.MigrationDecision::DestructiveScope(
-        data_context="entity:Summary",
-        ..
-      ) => false
+      MigrationDecision::DestructiveScope(data_context="entity:Summary", ..) =>
+        false
       _ => true
     }
   })
@@ -2475,11 +2399,10 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_tk_v2,
-      Some(@migration.approve_migration_diff(diff_tk, tk_no_ds)),
+      Some(approve_migration_diff(diff_tk, tk_no_ds)),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(..) =>
-      rejected_tk_no_ds = true
+    MigrationError::DestructiveComputedOutput(..) => rejected_tk_no_ds = true
     err =>
       fail(
         "expected DestructiveComputedOutput for entity takeover missing scope, got: " +
@@ -2489,7 +2412,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(rejected_tk_no_ds)
 
   // Valid approval passes
-  let approved_tk = @migration.approve_migration_diff(
+  let approved_tk = approve_migration_diff(
     diff_tk,
     build_default_decisions(diff_tk),
   )
@@ -2508,8 +2431,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(c_tk_v2, Some(approved_tk))
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) =>
-      rejected_tk_drift = true
+    MigrationError::InvalidApprovedDiff(..) => rejected_tk_drift = true
     err =>
       fail(
         "expected InvalidApprovedDiff for takeover count drift, got: " +
@@ -2532,10 +2454,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
     driver,
     @core.Schema::new(entities=[keep_e, obs_e]),
   )
-  let _ = engine.setup(
-    c_ef_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_ef_v1, options=SetupMigrationOptions::install())
   let c_ef_v2 = make_controller_with_builtins(
     driver,
     @core.Schema::new(entities=[keep_e]),
@@ -2545,7 +2464,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_empty_req = false
   for req in diff_ef.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::EmptyFactRecordRemoval(
+      MigrationDecisionRequirement::EmptyFactRecordRemoval(
         record_name="ObsoleteEntity",
         expected_count=0,
         ..
@@ -2560,11 +2479,10 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_ef_v2,
-      Some(@migration.approve_migration_diff(diff_ef, [])),
+      Some(approve_migration_diff(diff_ef, [])),
     )
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) =>
-      rejected_ef_missing = true
+    MigrationError::InvalidApprovedDiff(..) => rejected_ef_missing = true
     err =>
       fail(
         "expected InvalidApprovedDiff for missing empty removal, got: " +
@@ -2574,7 +2492,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(rejected_ef_missing)
 
   // Approved while empty -> PASSES!
-  let approved_ef = @migration.approve_migration_diff(
+  let approved_ef = approve_migration_diff(
     diff_ef,
     build_default_decisions(diff_ef),
   )
@@ -2589,8 +2507,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(c_ef_v2, Some(approved_ef))
   } catch {
-    @migration.MigrationError::PhysicalLayoutChange(..) =>
-      rejected_ef_now_nonempty = true
+    MigrationError::PhysicalLayoutChange(..) => rejected_ef_now_nonempty = true
     err =>
       fail(
         "expected PhysicalLayoutChange when empty table gained rows, got: " +
@@ -2618,10 +2535,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
     driver,
     @core.Schema::new(entities=[inv_v1, tkt_v1]),
   )
-  let _ = engine.setup(
-    c_seq_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_seq_v1, options=SetupMigrationOptions::install())
   let _ = c_seq_v1.create_fact(
     "Invoice",
     Map([
@@ -2686,13 +2600,13 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_no_seed_req = false
   for req in diff_seq.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::ScopedSequenceSeed(
+      MigrationDecisionRequirement::ScopedSequenceSeed(
         sequence_name="invoice_seq",
         value_path="legacyNum",
-        mode=@migration.ScopedSequenceSeedMode::Max,
+        mode=ScopedSequenceSeedMode::Max,
         ..
       ) => saw_seed_req = true
-      @migration.MigrationDecisionRequirement::ScopedSequenceNoSeed(
+      MigrationDecisionRequirement::ScopedSequenceNoSeed(
         sequence_name="ticket_seq",
         expected_host_count=0,
         ..
@@ -2705,15 +2619,13 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   // Valid approval with Max mode -> PASSES
   let seq_decisions_max = build_default_decisions(diff_seq)
-  let approved_seq_max = @migration.approve_migration_diff(
-    diff_seq, seq_decisions_max,
-  )
+  let approved_seq_max = approve_migration_diff(diff_seq, seq_decisions_max)
   let _ = engine.validate_approved_diff(c_seq_v2, Some(approved_seq_max))
 
   // Valid approval switching seed mode to Replace -> PASSES
   let seq_decisions_replace = seq_decisions_max.map(fn(d) {
     match d {
-      @migration.MigrationDecision::ScopedSequenceSeed(
+      MigrationDecision::ScopedSequenceSeed(
         id~,
         data_context~,
         sequence_name~,
@@ -2724,7 +2636,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::ScopedSequenceSeed(
+        MigrationDecision::ScopedSequenceSeed(
           id~,
           data_context~,
           sequence_name~,
@@ -2732,7 +2644,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
           target_property~,
           scope_signature~,
           value_path~,
-          mode=@migration.ScopedSequenceSeedMode::Replace,
+          mode=ScopedSequenceSeedMode::Replace,
           reason~,
         )
       other => other
@@ -2740,13 +2652,13 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   })
   let _ = engine.validate_approved_diff(
     c_seq_v2,
-    Some(@migration.approve_migration_diff(diff_seq, seq_decisions_replace)),
+    Some(approve_migration_diff(diff_seq, seq_decisions_replace)),
   )
 
   // Missing seed decision -> UnrebuildableComputation
   let seq_missing_seed = seq_decisions_max.filter(fn(d) {
     match d {
-      @migration.MigrationDecision::ScopedSequenceSeed(..) => false
+      MigrationDecision::ScopedSequenceSeed(..) => false
       _ => true
     }
   })
@@ -2754,11 +2666,10 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_seq_v2,
-      Some(@migration.approve_migration_diff(diff_seq, seq_missing_seed)),
+      Some(approve_migration_diff(diff_seq, seq_missing_seed)),
     )
   } catch {
-    @migration.MigrationError::UnrebuildableComputation(..) =>
-      rejected_missing_seed = true
+    MigrationError::UnrebuildableComputation(..) => rejected_missing_seed = true
     err =>
       fail(
         "expected UnrebuildableComputation for missing seed, got: " +
@@ -2776,8 +2687,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(c_seq_v2, Some(approved_seq_max))
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) =>
-      rejected_no_seed_drift = true
+    MigrationError::InvalidApprovedDiff(..) => rejected_no_seed_drift = true
     err =>
       fail(
         "expected InvalidApprovedDiff when no-seed host became non-empty, got: " +
@@ -2791,7 +2701,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_no_seed_after_insert = false
   for req in diff_seq_nonempty.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::ScopedSequenceNoSeed(..) =>
+      MigrationDecisionRequirement::ScopedSequenceNoSeed(..) =>
         saw_no_seed_after_insert = true
       _ => ()
     }
@@ -2802,14 +2712,14 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
     let _ = engine.validate_approved_diff(
       c_seq_v2,
       Some(
-        @migration.approve_migration_diff(
+        approve_migration_diff(
           diff_seq_nonempty,
           build_default_decisions(diff_seq_nonempty),
         ),
       ),
     )
   } catch {
-    @migration.MigrationError::UnrebuildableComputation(..) =>
+    MigrationError::UnrebuildableComputation(..) =>
       blocked_nonempty_unseeded = true
     err =>
       fail(
@@ -2855,10 +2765,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
     driver,
     @core.Schema::new(entities=[sc_v1]),
   )
-  let _ = engine.setup(
-    c_sc_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_sc_v1, options=SetupMigrationOptions::install())
 
   let sc_v2 = @core.Entity::new("ScopedDoc", properties=[
     @core.Property::string("org"),
@@ -2902,11 +2809,8 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_sc_alloc_changed = false
   for ch in diff_sc_change.changes {
     match ch {
-      @migration.MigrationChange::Computation(
-        id="ScopedDoc.docNo",
-        detected~,
-        ..
-      ) => saw_sc_alloc_changed = detected.allocation_signature_changed
+      MigrationChange::Computation(id="ScopedDoc.docNo", detected~, ..) =>
+        saw_sc_alloc_changed = detected.allocation_signature_changed
       _ => ()
     }
   }
@@ -2914,7 +2818,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Mismatched scope_signature in ScopedSequenceSeed decision -> rejected!
   let bad_scope_sig_decs = build_default_decisions(diff_sc_change).map(fn(d) {
     match d {
-      @migration.MigrationDecision::ScopedSequenceSeed(
+      MigrationDecision::ScopedSequenceSeed(
         id~,
         data_context~,
         sequence_name~,
@@ -2925,7 +2829,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::ScopedSequenceSeed(
+        MigrationDecision::ScopedSequenceSeed(
           id~,
           data_context~,
           sequence_name~,
@@ -2943,13 +2847,10 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_sc_v2,
-      Some(
-        @migration.approve_migration_diff(diff_sc_change, bad_scope_sig_decs),
-      ),
+      Some(approve_migration_diff(diff_sc_change, bad_scope_sig_decs)),
     )
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) =>
-      rejected_bad_scope_sig = true
+    MigrationError::InvalidApprovedDiff(..) => rejected_bad_scope_sig = true
     err =>
       fail(
         "expected InvalidApprovedDiff for wrong scope_signature, got: " +
@@ -2961,7 +2862,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let _ = engine.validate_approved_diff(
     c_sc_v2,
     Some(
-      @migration.approve_migration_diff(
+      approve_migration_diff(
         diff_sc_change,
         build_default_decisions(diff_sc_change),
       ),
@@ -3032,10 +2933,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ("approved", "archived"),
   ])
   let c_sm_v1 = make_controller_with_builtins(driver, sm_v1)
-  let _ = engine.setup(
-    c_sm_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_sm_v1, options=SetupMigrationOptions::install())
 
   // 4a. Purely added node ("refunded") with no removals and same initial -> NO state-graph-mapping required!
   let sm_add_only = make_sm_schema(
@@ -3047,7 +2945,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let diff_sm_add = engine.generate_migration_diff(c_sm_add)
   for req in diff_sm_add.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::StateGraphMapping(..) =>
+      MigrationDecisionRequirement::StateGraphMapping(..) =>
         fail("purely added node must not require state-graph-mapping")
       _ => ()
     }
@@ -3066,7 +2964,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_global_sg = false
   for req in diff_sm_rename.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::StateGraphMapping(
+      MigrationDecisionRequirement::StateGraphMapping(
         data_context="Workflow.state",
         removed_state_names~,
         added_state_names~,
@@ -3077,7 +2975,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
         assert_eq(added_state_names, ["accepted"])
         saw_prop_sg = true
       }
-      @migration.MigrationDecisionRequirement::StateGraphMapping(
+      MigrationDecisionRequirement::StateGraphMapping(
         data_context="global:globalPhase",
         removed_state_names~,
         added_state_names~,
@@ -3098,12 +2996,12 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Missing mapping key (empty map) -> rejected
   let bad_missing_key = build_default_decisions(diff_sm_rename).map(fn(d) {
     match d {
-      @migration.MigrationDecision::StateGraphMapping(
+      MigrationDecision::StateGraphMapping(
         data_context="Workflow.state",
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::StateGraphMapping(
+        MigrationDecision::StateGraphMapping(
           data_context="Workflow.state",
           mapping=Map([]),
           reason~,
@@ -3115,12 +3013,11 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_sm_rename,
-      Some(@migration.approve_migration_diff(diff_sm_rename, bad_missing_key)),
+      Some(approve_migration_diff(diff_sm_rename, bad_missing_key)),
       handlers=sm_handlers,
     )
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) =>
-      rejected_sm_missing_key = true
+    MigrationError::InvalidApprovedDiff(..) => rejected_sm_missing_key = true
     err =>
       fail(
         "expected InvalidApprovedDiff for missing mapping key, got: " +
@@ -3132,12 +3029,12 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Extra mapping key (mapping still-legal "pending") -> rejected
   let bad_extra_key = build_default_decisions(diff_sm_rename).map(fn(d) {
     match d {
-      @migration.MigrationDecision::StateGraphMapping(
+      MigrationDecision::StateGraphMapping(
         data_context="Workflow.state",
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::StateGraphMapping(
+        MigrationDecision::StateGraphMapping(
           data_context="Workflow.state",
           mapping=Map([
             ("approved", Some("accepted")),
@@ -3152,12 +3049,11 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_sm_rename,
-      Some(@migration.approve_migration_diff(diff_sm_rename, bad_extra_key)),
+      Some(approve_migration_diff(diff_sm_rename, bad_extra_key)),
       handlers=sm_handlers,
     )
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) =>
-      rejected_sm_extra_key = true
+    MigrationError::InvalidApprovedDiff(..) => rejected_sm_extra_key = true
     err =>
       fail(
         "expected InvalidApprovedDiff for extra mapping key, got: " +
@@ -3169,12 +3065,12 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Illegal target state ("ghost") -> rejected
   let bad_target = build_default_decisions(diff_sm_rename).map(fn(d) {
     match d {
-      @migration.MigrationDecision::StateGraphMapping(
+      MigrationDecision::StateGraphMapping(
         data_context="Workflow.state",
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::StateGraphMapping(
+        MigrationDecision::StateGraphMapping(
           data_context="Workflow.state",
           mapping=Map([("approved", Some("ghost"))]),
           reason~,
@@ -3186,12 +3082,11 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_sm_rename,
-      Some(@migration.approve_migration_diff(diff_sm_rename, bad_target)),
+      Some(approve_migration_diff(diff_sm_rename, bad_target)),
       handlers=sm_handlers,
     )
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) =>
-      rejected_sm_illegal_target = true
+    MigrationError::InvalidApprovedDiff(..) => rejected_sm_illegal_target = true
     err =>
       fail(
         "expected InvalidApprovedDiff for illegal mapping target, got: " +
@@ -3202,24 +3097,24 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   // Contradiction: pairing StateGraphMapping with Computation(Unchanged) -> rejected
   let bad_contradiction = [
-    @migration.MigrationDecision::Computation(
+    MigrationDecision::Computation(
       id="Workflow.state",
       data_context="Workflow.state",
-      decision=@migration.ComputationDecisionKind::Unchanged,
+      decision=ComputationDecisionKind::Unchanged,
       reason="contradictory",
     ),
-    @migration.MigrationDecision::Computation(
+    MigrationDecision::Computation(
       id="global:globalPhase",
       data_context="global:globalPhase",
-      decision=@migration.ComputationDecisionKind::StateOnly,
+      decision=ComputationDecisionKind::StateOnly,
       reason="state-only",
     ),
-    @migration.MigrationDecision::StateGraphMapping(
+    MigrationDecision::StateGraphMapping(
       data_context="Workflow.state",
       mapping=Map([("approved", Some("accepted"))]),
       reason="map",
     ),
-    @migration.MigrationDecision::StateGraphMapping(
+    MigrationDecision::StateGraphMapping(
       data_context="global:globalPhase",
       mapping=Map([("approved", None)]),
       reason="map",
@@ -3229,11 +3124,10 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.validate_approved_diff(
       c_sm_rename,
-      Some(@migration.approve_migration_diff(diff_sm_rename, bad_contradiction)),
+      Some(approve_migration_diff(diff_sm_rename, bad_contradiction)),
     )
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) =>
-      rejected_sm_contradiction = true
+    MigrationError::InvalidApprovedDiff(..) => rejected_sm_contradiction = true
     err =>
       fail(
         "expected InvalidApprovedDiff for state-graph contradiction, got: " +
@@ -3244,24 +3138,24 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   // Valid StateOnly approval + valid explicit mapping (Some & None) -> PASSES without EventRebuildHandler!
   let valid_state_only = [
-    @migration.MigrationDecision::Computation(
+    MigrationDecision::Computation(
       id="Workflow.state",
       data_context="Workflow.state",
-      decision=@migration.ComputationDecisionKind::StateOnly,
+      decision=ComputationDecisionKind::StateOnly,
       reason="state-only remap",
     ),
-    @migration.MigrationDecision::Computation(
+    MigrationDecision::Computation(
       id="global:globalPhase",
       data_context="global:globalPhase",
-      decision=@migration.ComputationDecisionKind::StateOnly,
+      decision=ComputationDecisionKind::StateOnly,
       reason="state-only remap",
     ),
-    @migration.MigrationDecision::StateGraphMapping(
+    MigrationDecision::StateGraphMapping(
       data_context="Workflow.state",
       mapping=Map([("approved", Some("accepted"))]),
       reason="map to accepted",
     ),
-    @migration.MigrationDecision::StateGraphMapping(
+    MigrationDecision::StateGraphMapping(
       data_context="global:globalPhase",
       mapping=Map([("approved", None)]),
       reason="fallback to initial",
@@ -3269,7 +3163,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   ]
   let plan_sm_state_only = engine.validate_approved_diff(
     c_sm_rename,
-    Some(@migration.approve_migration_diff(diff_sm_rename, valid_state_only)),
+    Some(approve_migration_diff(diff_sm_rename, valid_state_only)),
   )
   assert_eq(plan_sm_state_only.rebuild_plan.length(), 2)
   assert_false(plan_sm_state_only.rebuild_plan[0].rebuild_output)
@@ -3285,7 +3179,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_init_rename_req = false
   for req in diff_sm_init_rename.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::StateGraphMapping(
+      MigrationDecisionRequirement::StateGraphMapping(
         data_context="Workflow.state",
         removed_state_names~,
         added_state_names~,
@@ -3304,7 +3198,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let _ = engine.validate_approved_diff(
     c_sm_init_rename,
     Some(
-      @migration.approve_migration_diff(
+      approve_migration_diff(
         diff_sm_init_rename,
         build_default_decisions(diff_sm_init_rename),
       ),
@@ -3323,7 +3217,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_init_switch_req = false
   for req in diff_sm_init.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::StateGraphMapping(
+      MigrationDecisionRequirement::StateGraphMapping(
         data_context="Workflow.state",
         removed_state_names~,
         previous_initial_state_name="pending",
@@ -3340,7 +3234,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let _ = engine.validate_approved_diff(
     c_sm_init,
     Some(
-      @migration.approve_migration_diff(
+      approve_migration_diff(
         diff_sm_init,
         build_default_decisions(diff_sm_init),
       ),
@@ -3384,10 +3278,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
     custom_property_types=[token_v1, vec_v1],
   )
   let c_pte_v1 = make_controller_with_builtins(driver, pte_schema_v1)
-  let _ = engine.setup(
-    c_pte_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_pte_v1, options=SetupMigrationOptions::install())
 
   // 5a. Same custom PropertyType contract -> identical hash, zero property changes
   let c_pte_same = make_controller_with_builtins(driver, pte_schema_v1)
@@ -3440,27 +3331,27 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_new_custom_prop = false
   for ch in diff_pte_args.changes {
     match ch {
-      @migration.MigrationChange::Property(
+      MigrationChange::Property(
         data_context="property:Doc.token",
-        change_type=@migration.ChangeType::Changed,
+        change_type=ChangeType::Changed,
         reason~,
         ..
       ) => {
         assert_true(reason.contains("args"))
         saw_entity_args_chg = true
       }
-      @migration.MigrationChange::Property(
+      MigrationChange::Property(
         data_context="property:DocRef.edgeToken",
-        change_type=@migration.ChangeType::Changed,
+        change_type=ChangeType::Changed,
         reason~,
         ..
       ) => {
         assert_true(reason.contains("args"))
         saw_rel_args_chg = true
       }
-      @migration.MigrationChange::Property(
+      MigrationChange::Property(
         data_context="property:Doc.extraTag",
-        change_type=@migration.ChangeType::Added,
+        change_type=ChangeType::Added,
         ..
       ) => saw_new_custom_prop = true
       _ => ()
@@ -3472,7 +3363,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let _ = engine.validate_approved_diff(
     c_pte_v2_args,
     Some(
-      @migration.approve_migration_diff(
+      approve_migration_diff(
         diff_pte_args,
         build_default_decisions(diff_pte_args),
       ),
@@ -3505,14 +3396,14 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
     let _ = engine.validate_approved_diff(
       c_pte_retype,
       Some(
-        @migration.approve_migration_diff(
+        approve_migration_diff(
           diff_pte_retype,
           build_default_decisions(diff_pte_retype),
         ),
       ),
     )
   } catch {
-    @migration.MigrationError::PhysicalLayoutChange(logical_path="Doc.vec", ..) =>
+    MigrationError::PhysicalLayoutChange(logical_path="Doc.vec", ..) =>
       got_pte_block = true
     err =>
       fail(

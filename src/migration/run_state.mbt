@@ -1,10 +1,10 @@
 ///|
 /// Dedicated system table tracking phased migration execution runs (`D-08`, `REQ-06`).
-pub let migration_run_state_table_name : String = "_MigrationRunState_"
+let migration_run_state_table_name : String = "_MigrationRunState_"
 
 ///|
 /// Dedicated system table recording idempotent completed DDL/manifest operations per run (`D-08`, `REQ-06`).
-pub let migration_op_log_table_name : String = "_MigrationOpLog_"
+let migration_op_log_table_name : String = "_MigrationOpLog_"
 
 ///|
 /// Strictly monotonic execution phase of an online schema migration run (`D-08`).
@@ -175,7 +175,7 @@ fn compile_op_log_table_ddl(dialect : @driver.Dialect) -> String {
 
 ///|
 /// Ensures `_MigrationRunState_` and `_MigrationOpLog_` exist idempotently.
-pub async fn ensure_migration_control_tables(
+async fn ensure_migration_control_tables(
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise MigrationError {
   let d = driver.dialect()
@@ -183,20 +183,6 @@ pub async fn ensure_migration_control_tables(
     err => raise MigrationError::Driver(err)
   }
   let _ = driver.execute(compile_op_log_table_ddl(d), []) catch {
-    err => raise MigrationError::Driver(err)
-  }
-}
-
-///|
-/// Ensures `_MigrationRunState_` and `_MigrationOpLog_` exist idempotently inside `tx`.
-pub async fn ensure_migration_control_tables_in_tx(
-  tx : &@driver.TransactionConn,
-) -> Unit raise MigrationError {
-  let d = tx.dialect()
-  let _ = tx.execute(compile_run_state_table_ddl(d), []) catch {
-    err => raise MigrationError::Driver(err)
-  }
-  let _ = tx.execute(compile_op_log_table_ddl(d), []) catch {
     err => raise MigrationError::Driver(err)
   }
 }
@@ -428,54 +414,6 @@ pub async fn list_migration_runs(
 }
 
 ///|
-/// Loads all `_MigrationOpLog_` entries recorded for `migration_id`, ordered by `op_key`.
-pub async fn load_migration_op_log(
-  driver : &@driver.DatabaseDriver,
-  migration_id : String,
-) -> Array[MigrationOpLogEntry] raise MigrationError {
-  let catalog = introspect_database_catalog(driver)
-  if !catalog.tables.contains(migration_op_log_table_name) {
-    return []
-  }
-  let d = driver.dialect()
-  let sql = "SELECT " +
-    d.quote_identifier("migration_id") +
-    ", " +
-    d.quote_identifier("op_key") +
-    ", " +
-    d.quote_identifier("completed_at") +
-    " FROM " +
-    d.quote_identifier(migration_op_log_table_name) +
-    " WHERE " +
-    d.quote_identifier("migration_id") +
-    " = " +
-    d.placeholder(1) +
-    " ORDER BY " +
-    d.quote_identifier("op_key") +
-    " ASC"
-  let rows = driver.query(sql, [@driver.SqlValue::Text(migration_id)]) catch {
-    err => raise MigrationError::Driver(err)
-  }
-  let out : Array[MigrationOpLogEntry] = []
-  for row in rows {
-    let mid = match row.get("migration_id") {
-      Some(@driver.SqlValue::Text(s)) => s
-      _ => migration_id
-    }
-    let key = match row.get("op_key") {
-      Some(@driver.SqlValue::Text(s)) => s
-      _ => ""
-    }
-    let ts = match row.get("completed_at") {
-      Some(v) => sql_value_to_int64(v)
-      None => 0L
-    }
-    out.push({ migration_id: mid, op_key: key, completed_at: ts, })
-  }
-  out
-}
-
-///|
 fn compile_op_log_check_sql(d : @driver.Dialect) -> String {
   "SELECT 1 FROM " +
   d.quote_identifier(migration_op_log_table_name) +
@@ -515,7 +453,7 @@ fn compile_op_log_insert_sql(d : @driver.Dialect) -> String {
 
 ///|
 /// Returns true iff `(migration_id, op_key)` is already recorded in `_MigrationOpLog_`.
-pub async fn is_migration_op_complete(
+async fn is_migration_op_complete(
   driver : &@driver.DatabaseDriver,
   migration_id : String,
   op_key : String,
@@ -532,7 +470,7 @@ pub async fn is_migration_op_complete(
 
 ///|
 /// Returns true iff `(migration_id, op_key)` is already recorded in `_MigrationOpLog_` inside `tx`.
-pub async fn is_migration_op_complete_in_tx(
+async fn is_migration_op_complete_in_tx(
   tx : &@driver.TransactionConn,
   migration_id : String,
   op_key : String,
@@ -549,7 +487,7 @@ pub async fn is_migration_op_complete_in_tx(
 
 ///|
 /// Idempotently records `(migration_id, op_key)` in `_MigrationOpLog_`.
-pub async fn mark_migration_op_complete(
+async fn mark_migration_op_complete(
   driver : &@driver.DatabaseDriver,
   migration_id : String,
   op_key : String,
@@ -567,7 +505,7 @@ pub async fn mark_migration_op_complete(
 
 ///|
 /// Idempotently records `(migration_id, op_key)` in `_MigrationOpLog_` inside `tx`.
-pub async fn mark_migration_op_complete_in_tx(
+async fn mark_migration_op_complete_in_tx(
   tx : &@driver.TransactionConn,
   migration_id : String,
   op_key : String,
@@ -640,7 +578,7 @@ async fn next_monotonic_run_timestamp(
 /// Begins a new migration run or resumes an existing unfinished run for `target_model_hash`.
 /// Raises `MigrationError::MigrationRunConflict` if an unfinished run targets a different
 /// `target_model_hash`, preventing silent cross-model `_MigrationOpLog_` mixing (`D-08`, `REQ-06`).
-pub async fn begin_or_resume_migration_run(
+async fn begin_or_resume_migration_run(
   driver : &@driver.DatabaseDriver,
   target_model_hash : String,
   approved_diff_hash : String,
@@ -794,7 +732,7 @@ fn compile_update_phase_sql(d : @driver.Dialect) -> String {
 
 ///|
 /// Advances `_MigrationRunState_.phase` monotonically outside a transaction.
-pub async fn update_migration_run_phase(
+async fn update_migration_run_phase(
   driver : &@driver.DatabaseDriver,
   migration_id : String,
   phase : MigrationPhase,
@@ -836,7 +774,7 @@ pub async fn update_migration_run_phase(
 
 ///|
 /// Advances `_MigrationRunState_.phase` monotonically inside an active transaction `tx`.
-pub async fn update_migration_run_phase_in_tx(
+async fn update_migration_run_phase_in_tx(
   tx : &@driver.TransactionConn,
   migration_id : String,
   phase : MigrationPhase,
@@ -879,7 +817,7 @@ pub async fn update_migration_run_phase_in_tx(
 ///|
 /// Marks a migration run as `Succeeded` (advancing `phase` to `succeeded`) or `Failed`
 /// (preserving the furthest durable `phase` so resume knows what committed prior to failure).
-pub async fn finish_migration_run(
+async fn finish_migration_run(
   driver : &@driver.DatabaseDriver,
   migration_id : String,
   status : MigrationRunStatus,

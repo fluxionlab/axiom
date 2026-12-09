@@ -1,15 +1,15 @@
 ///|
 fn exec_test_build_decisions(
-  diff : @migration.MigrationDiff,
+  diff : MigrationDiff,
   event_handler_ref~ : String = "default_event_handler",
   async_handler_ref~ : String = "default_async_handler",
-  comp_overrides~ : Map[String, @migration.ComputationDecisionKind] = Map([]),
-  seq_seed_mode_override~ : @migration.ScopedSequenceSeedMode? = None,
-) -> Array[@migration.MigrationDecision] {
-  let decisions : Array[@migration.MigrationDecision] = []
+  comp_overrides~ : Map[String, ComputationDecisionKind] = Map([]),
+  seq_seed_mode_override~ : ScopedSequenceSeedMode? = None,
+) -> Array[MigrationDecision] {
+  let decisions : Array[MigrationDecision] = []
   for req in diff.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::Computation(
+      MigrationDecisionRequirement::Computation(
         id~,
         data_context~,
         recommended_decision~,
@@ -24,7 +24,7 @@ fn exec_test_build_decisions(
             }
         }
         decisions.push(
-          @migration.MigrationDecision::Computation(
+          MigrationDecision::Computation(
             id~,
             data_context~,
             decision=chosen,
@@ -32,7 +32,7 @@ fn exec_test_build_decisions(
           ),
         )
       }
-      @migration.MigrationDecisionRequirement::ComputationTakeover(
+      MigrationDecisionRequirement::ComputationTakeover(
         data_context~,
         computation_id~,
         target_type~,
@@ -43,7 +43,7 @@ fn exec_test_build_decisions(
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::ComputationTakeover(
+          MigrationDecision::ComputationTakeover(
             data_context~,
             computation_id~,
             target_type~,
@@ -54,18 +54,15 @@ fn exec_test_build_decisions(
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::EventRebuildHandler(
-        data_context~,
-        reason~,
-      ) =>
+      MigrationDecisionRequirement::EventRebuildHandler(data_context~, reason~) =>
         decisions.push(
-          @migration.MigrationDecision::EventRebuildHandler(
+          MigrationDecision::EventRebuildHandler(
             data_context~,
             handler_ref=event_handler_ref,
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::StateGraphMapping(
+      MigrationDecisionRequirement::StateGraphMapping(
         data_context~,
         removed_state_names~,
         reason~,
@@ -76,53 +73,49 @@ fn exec_test_build_decisions(
           mapping.set(rem, None)
         }
         decisions.push(
-          @migration.MigrationDecision::StateGraphMapping(
-            data_context~,
-            mapping~,
-            reason~,
-          ),
+          MigrationDecision::StateGraphMapping(data_context~, mapping~, reason~),
         )
       }
-      @migration.MigrationDecisionRequirement::AsyncCompletionHandler(
+      MigrationDecisionRequirement::AsyncCompletionHandler(
         data_context~,
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::AsyncCompletionHandler(
+          MigrationDecision::AsyncCompletionHandler(
             data_context~,
             handler_ref=async_handler_ref,
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context~,
         record_name~,
         ids~,
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::DestructiveScope(
+          MigrationDecision::DestructiveScope(
             data_context~,
             record_name~,
             ids=ids.copy(),
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::EmptyFactRecordRemoval(
+      MigrationDecisionRequirement::EmptyFactRecordRemoval(
         record_name~,
         table_name~,
         expected_count~,
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::EmptyFactRecordRemoval(
+          MigrationDecision::EmptyFactRecordRemoval(
             record_name~,
             table_name~,
             expected_count~,
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::ScopedSequenceSeed(
+      MigrationDecisionRequirement::ScopedSequenceSeed(
         id~,
         data_context~,
         sequence_name~,
@@ -134,7 +127,7 @@ fn exec_test_build_decisions(
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::ScopedSequenceSeed(
+          MigrationDecision::ScopedSequenceSeed(
             id~,
             data_context~,
             sequence_name~,
@@ -146,7 +139,7 @@ fn exec_test_build_decisions(
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::ScopedSequenceNoSeed(
+      MigrationDecisionRequirement::ScopedSequenceNoSeed(
         id~,
         data_context~,
         sequence_name~,
@@ -157,7 +150,7 @@ fn exec_test_build_decisions(
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::ScopedSequenceNoSeed(
+          MigrationDecision::ScopedSequenceNoSeed(
             id~,
             data_context~,
             sequence_name~,
@@ -168,7 +161,7 @@ fn exec_test_build_decisions(
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::ConstraintRemoval(
+      MigrationDecisionRequirement::ConstraintRemoval(
         table_name~,
         physical_name~,
         constraint_kind~,
@@ -178,7 +171,7 @@ fn exec_test_build_decisions(
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::ConstraintRemoval(
+          MigrationDecision::ConstraintRemoval(
             table_name~,
             physical_name~,
             constraint_kind~,
@@ -404,14 +397,14 @@ async fn run_e1_suite_on_driver(
   is_pg : Bool,
 ) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
 
   // 1. Install v1 and populate initial facts
   let s_v1 = make_e1_v1_schema()
   let ctrl_v1 = @runtime.Controller::new(s_v1, driver, clock~)
   let install_out = engine.setup(
     ctrl_v1,
-    options=@migration.SetupMigrationOptions::install(),
+    options=SetupMigrationOptions::install(),
   )
   assert_true(install_out.installed)
   let v1_hash = install_out.model_hash
@@ -443,7 +436,7 @@ async fn run_e1_suite_on_driver(
   let s_v1b = make_e1_v1b_compat_schema()
   let ctrl_v1b = @runtime.Controller::new(s_v1b, driver, clock~)
   let diff_1b = engine.generate_migration_diff(ctrl_v1b)
-  let approved_1b = @migration.approve_migration_diff(
+  let approved_1b = approve_migration_diff(
     diff_1b,
     exec_test_build_decisions(diff_1b),
   )
@@ -451,33 +444,27 @@ async fn run_e1_suite_on_driver(
   // Dry-run must not mutate catalog or manifest
   let dry_plan = engine.migrate(
     ctrl_v1b,
-    options=@migration.MigrationOptions::new(
-      approved_diff=Some(approved_1b),
-      dry_run=true,
-    ),
+    options=MigrationOptions::new(approved_diff=Some(approved_1b), dry_run=true),
   )
   assert_true(dry_plan.dry_run)
-  let cat_after_dry = @migration.introspect_database_catalog(driver)
+  let cat_after_dry = introspect_database_catalog(driver)
   assert_false(cat_after_dry.tables.contains("Project"))
-  assert_eq(
-    @migration.load_migration_manifest(driver).unwrap().model_hash,
-    v1_hash,
-  )
+  assert_eq(load_migration_manifest(driver).unwrap().model_hash, v1_hash)
 
   // Real additive migration v1 -> v1b
   let plan_1b = engine.migrate(
     ctrl_v1b,
-    options=@migration.MigrationOptions::new(approved_diff=Some(approved_1b)),
+    options=MigrationOptions::new(approved_diff=Some(approved_1b)),
   )
   assert_false(plan_1b.dry_run)
   assert_true(plan_1b.compatibility.compatible)
 
-  let m_after_1b = @migration.load_migration_manifest(driver).unwrap()
+  let m_after_1b = load_migration_manifest(driver).unwrap()
   assert_eq(m_after_1b.model_hash, plan_1b.to_model_hash)
   assert_eq(m_after_1b.compatible_from, Some([v1_hash]))
 
   // Verify new entity tables (Project before Task), join table, new column, and inline NonNull CHECK
-  let cat_1b = @migration.introspect_database_catalog(driver)
+  let cat_1b = introspect_database_catalog(driver)
   let join_table_name = match
     ctrl_v1b.storage.table_map.get_relation("AccountProject").unwrap().layout {
     @storage.RelationLayout::JoinTable(table_name~, ..) => table_name
@@ -490,10 +477,7 @@ async fn run_e1_suite_on_driver(
     cat_1b.tables.get("Account").unwrap().columns.contains("nickname"),
   )
   assert_eq(
-    @migration.find_constraint_reconciliation_violations(
-      ctrl_v1b.storage,
-      cat_1b,
-    ).length(),
+    find_constraint_reconciliation_violations(ctrl_v1b.storage, cat_1b).length(),
     0,
   )
 
@@ -569,19 +553,16 @@ async fn run_e1_suite_on_driver(
   let ctrl_v1b_attach = @runtime.Controller::new(s_v1b, driver, clock~)
   let out_exact = engine.setup(
     ctrl_v1b_attach,
-    options=@migration.SetupMigrationOptions::attach(),
+    options=SetupMigrationOptions::attach(),
   )
-  assert_eq(out_exact.mode, Some(@migration.SetupManifestMode::Exact))
+  assert_eq(out_exact.mode, Some(SetupManifestMode::Exact))
 
   let ctrl_v1_readonly = @runtime.Controller::new(s_v1, driver, clock~)
   let out_compat = engine.setup(
     ctrl_v1_readonly,
-    options=@migration.SetupMigrationOptions::attach(),
+    options=SetupMigrationOptions::attach(),
   )
-  assert_eq(
-    out_compat.mode,
-    Some(@migration.SetupManifestMode::DeclaredCompatible),
-  )
+  assert_eq(out_compat.mode, Some(SetupManifestMode::DeclaredCompatible))
   assert_eq(ctrl_v1_readonly.find_records("Account").length(), 2)
 
   // 3. Test SQLite DialectCapability explicit rejection on existing-table NonNullConstraint add/drop
@@ -589,7 +570,7 @@ async fn run_e1_suite_on_driver(
     let s_sqlite_add_nn = make_e1_v2_reconcile_schema(add_pg_plan_non_null=true)
     let ctrl_add_nn = @runtime.Controller::new(s_sqlite_add_nn, driver, clock~)
     let diff_add_nn = engine.generate_migration_diff(ctrl_add_nn)
-    let appr_add_nn = @migration.approve_migration_diff(
+    let appr_add_nn = approve_migration_diff(
       diff_add_nn,
       exec_test_build_decisions(diff_add_nn),
     )
@@ -597,12 +578,10 @@ async fn run_e1_suite_on_driver(
     try {
       let _ = engine.migrate(
         ctrl_add_nn,
-        options=@migration.MigrationOptions::new(
-          approved_diff=Some(appr_add_nn),
-        ),
+        options=MigrationOptions::new(approved_diff=Some(appr_add_nn)),
       )
     } catch {
-      @migration.MigrationError::DialectCapability(
+      MigrationError::DialectCapability(
         dialect=@driver.Dialect::Sqlite,
         operation="add-non-null-constraint",
         ..
@@ -622,7 +601,7 @@ async fn run_e1_suite_on_driver(
       clock~,
     )
     let diff_drop_nn = engine.generate_migration_diff(ctrl_drop_nn)
-    let appr_drop_nn = @migration.approve_migration_diff(
+    let appr_drop_nn = approve_migration_diff(
       diff_drop_nn,
       exec_test_build_decisions(diff_drop_nn),
     )
@@ -630,12 +609,10 @@ async fn run_e1_suite_on_driver(
     try {
       let _ = engine.migrate(
         ctrl_drop_nn,
-        options=@migration.MigrationOptions::new(
-          approved_diff=Some(appr_drop_nn),
-        ),
+        options=MigrationOptions::new(approved_diff=Some(appr_drop_nn)),
       )
     } catch {
-      @migration.MigrationError::DialectCapability(
+      MigrationError::DialectCapability(
         dialect=@driver.Dialect::Sqlite,
         operation="drop-non-null-constraint",
         ..
@@ -649,7 +626,7 @@ async fn run_e1_suite_on_driver(
     assert_true(got_cap_drop)
     // Verify manifest was NOT mutated by rejected SQLite capability attempts
     assert_eq(
-      @migration.load_migration_manifest(driver).unwrap().model_hash,
+      load_migration_manifest(driver).unwrap().model_hash,
       plan_1b.to_model_hash,
     )
   }
@@ -658,7 +635,7 @@ async fn run_e1_suite_on_driver(
   let s_v2 = make_e1_v2_reconcile_schema(add_pg_plan_non_null=is_pg)
   let ctrl_v2_bad = @runtime.Controller::new(s_v2, driver, clock~)
   let diff_v2 = engine.generate_migration_diff(ctrl_v2_bad)
-  let appr_v2 = @migration.approve_migration_diff(
+  let appr_v2 = approve_migration_diff(
     diff_v2,
     exec_test_build_decisions(diff_v2),
   )
@@ -671,11 +648,10 @@ async fn run_e1_suite_on_driver(
   try {
     let _ = engine.migrate(
       ctrl_v2_bad,
-      options=@migration.MigrationOptions::new(approved_diff=Some(appr_v2)),
+      options=MigrationOptions::new(approved_diff=Some(appr_v2)),
     )
   } catch {
-    @migration.MigrationError::PhysicalLayoutChange(..) =>
-      stale_empty_rejected = true
+    MigrationError::PhysicalLayoutChange(..) => stale_empty_rejected = true
     other =>
       fail(
         "expected PhysicalLayoutChange for non-empty UnusedLegacy, got " +
@@ -698,23 +674,20 @@ async fn run_e1_suite_on_driver(
   //    - on PG: add plan_nn NonNullConstraint CHECK via ALTER TABLE ADD CONSTRAINT
   let ctrl_v2 = @runtime.Controller::new(s_v2, driver, clock~)
   let diff_v2_fresh = engine.generate_migration_diff(ctrl_v2)
-  let appr_v2_fresh = @migration.approve_migration_diff(
+  let appr_v2_fresh = approve_migration_diff(
     diff_v2_fresh,
     exec_test_build_decisions(diff_v2_fresh),
   )
   let plan_v2 = engine.migrate(
     ctrl_v2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_v2_fresh)),
+    options=MigrationOptions::new(approved_diff=Some(appr_v2_fresh)),
   )
   assert_eq(plan_v2.dropped_empty_tables, ["UnusedLegacy"])
 
-  let cat_v2 = @migration.introspect_database_catalog(driver)
+  let cat_v2 = introspect_database_catalog(driver)
   assert_false(cat_v2.tables.contains("UnusedLegacy"))
   assert_eq(
-    @migration.find_constraint_reconciliation_violations(
-      ctrl_v2.storage,
-      cat_v2,
-    ).length(),
+    find_constraint_reconciliation_violations(ctrl_v2.storage, cat_v2).length(),
     0,
   )
 
@@ -834,20 +807,17 @@ async fn run_e1_suite_on_driver(
     let s_v3 = make_e1_v2_reconcile_schema(add_pg_plan_non_null=false)
     let ctrl_v3 = @runtime.Controller::new(s_v3, driver, clock~)
     let diff_v3 = engine.generate_migration_diff(ctrl_v3)
-    let appr_v3 = @migration.approve_migration_diff(
+    let appr_v3 = approve_migration_diff(
       diff_v3,
       exec_test_build_decisions(diff_v3),
     )
     let _ = engine.migrate(
       ctrl_v3,
-      options=@migration.MigrationOptions::new(approved_diff=Some(appr_v3)),
+      options=MigrationOptions::new(approved_diff=Some(appr_v3)),
     )
-    let cat_v3 = @migration.introspect_database_catalog(driver)
+    let cat_v3 = introspect_database_catalog(driver)
     assert_eq(
-      @migration.find_constraint_reconciliation_violations(
-        ctrl_v3.storage,
-        cat_v3,
-      ).length(),
+      find_constraint_reconciliation_violations(ctrl_v3.storage, cat_v3).length(),
       0,
     )
     // Now plan = NULL succeeds!
@@ -933,10 +903,7 @@ async fn run_e1_suite_on_driver(
   if !is_pg {
     let rdrv = @driver.SqliteDriver::open_memory()
     let rctrl1 = @runtime.Controller::new(relax_v1_schema, rdrv, clock~)
-    let _ = engine.setup(
-      rctrl1,
-      options=@migration.SetupMigrationOptions::install(),
-    )
+    let _ = engine.setup(rctrl1, options=SetupMigrationOptions::install())
     let _ = rctrl1.create_fact(
       "Entry",
       Map([
@@ -964,13 +931,10 @@ async fn run_e1_suite_on_driver(
       callbacks=Some(relax_cbs),
     )
     let rdiff = engine.generate_migration_diff(rctrl2)
-    let rappr = @migration.approve_migration_diff(
-      rdiff,
-      exec_test_build_decisions(rdiff),
-    )
+    let rappr = approve_migration_diff(rdiff, exec_test_build_decisions(rdiff))
     let rplan = engine.migrate(
       rctrl2,
-      options=@migration.MigrationOptions::new(approved_diff=Some(rappr)),
+      options=MigrationOptions::new(approved_diff=Some(rappr)),
     )
     let entries = rctrl2.find_records("Entry")
     assert_eq(entries.length(), 3)
@@ -1012,7 +976,7 @@ async fn run_e1_suite_on_driver(
       callbacks=Some(relax_cbs),
     )
     let tight_diff = engine.generate_migration_diff(rctrl_tight)
-    let tight_appr = @migration.approve_migration_diff(
+    let tight_appr = approve_migration_diff(
       tight_diff,
       exec_test_build_decisions(tight_diff),
     )
@@ -1020,12 +984,11 @@ async fn run_e1_suite_on_driver(
     try {
       let _ = engine.migrate(
         rctrl_tight,
-        options=@migration.MigrationOptions::new(approved_diff=Some(tight_appr)),
+        options=MigrationOptions::new(approved_diff=Some(tight_appr)),
       )
     } catch {
-      @migration.MigrationError::Driver(
-        @driver.DriverError::UniqueViolation(..),
-      ) => tighten_failed = true
+      MigrationError::Driver(@driver.DriverError::UniqueViolation(..)) =>
+        tighten_failed = true
       other =>
         fail(
           "expected UniqueViolation rollback on tightening constraint, got " +
@@ -1035,15 +998,12 @@ async fn run_e1_suite_on_driver(
     assert_true(tighten_failed)
     // Verify atomic rollback: manifest stays at v2 and v2 partial index is still intact!
     assert_eq(
-      @migration.load_migration_manifest(rdrv).unwrap().model_hash,
+      load_migration_manifest(rdrv).unwrap().model_hash,
       rplan.to_model_hash,
     )
-    let cat_after_rb = @migration.introspect_database_catalog(rdrv)
+    let cat_after_rb = introspect_database_catalog(rdrv)
     assert_eq(
-      @migration.find_constraint_reconciliation_violations(
-        rctrl2.storage,
-        cat_after_rb,
-      ).length(),
+      find_constraint_reconciliation_violations(rctrl2.storage, cat_after_rb).length(),
       0,
     )
     @driver.DatabaseDriver::close(rdrv)
@@ -1056,19 +1016,16 @@ async fn run_e1_suite_on_driver(
     twin_driver,
     clock~,
   )
-  let _ = engine.setup(
-    twin_ctrl,
-    options=@migration.SetupMigrationOptions::install(),
-  )
-  let twin_cat = @migration.introspect_database_catalog(twin_driver)
+  let _ = engine.setup(twin_ctrl, options=SetupMigrationOptions::install())
+  let twin_cat = introspect_database_catalog(twin_driver)
   if !is_pg {
     for ename in ["Account", "Project", "Task", join_table_name] {
       assert_true(cat_v2.tables.contains(ename))
       assert_true(twin_cat.tables.contains(ename))
     }
     assert_eq(
-      @migration.load_migration_manifest(driver).unwrap().model_hash,
-      @migration.load_migration_manifest(twin_driver).unwrap().model_hash,
+      load_migration_manifest(driver).unwrap().model_hash,
+      load_migration_manifest(twin_driver).unwrap().model_hash,
     )
   }
   @driver.DatabaseDriver::close(twin_driver)
@@ -1083,7 +1040,7 @@ async fn run_e1_drop_empty_table_with_non_null_on_driver(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=1700000060000L)
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
   let v1 = @core.Schema::new(entities=[
     @core.Entity::new(
       "ActiveItem",
@@ -1102,10 +1059,7 @@ async fn run_e1_drop_empty_table_with_non_null_on_driver(
     ),
   ])
   let ctrl1 = @runtime.Controller::new(v1, driver, clock~)
-  let _ = engine.setup(
-    ctrl1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(ctrl1, options=SetupMigrationOptions::install())
   let _ = ctrl1.create_fact(
     "ActiveItem",
     Map([("code", @driver.SqlValue::Text("A1"))]),
@@ -1123,20 +1077,17 @@ async fn run_e1_drop_empty_table_with_non_null_on_driver(
   ])
   let ctrl2 = @runtime.Controller::new(v2, driver, clock~)
   let diff = engine.generate_migration_diff(ctrl2)
-  let appr = @migration.approve_migration_diff(
-    diff,
-    exec_test_build_decisions(diff),
-  )
+  let appr = approve_migration_diff(diff, exec_test_build_decisions(diff))
   let plan = engine.migrate(
     ctrl2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr)),
+    options=MigrationOptions::new(approved_diff=Some(appr)),
   )
   assert_eq(plan.dropped_empty_tables, ["LegacyCode"])
-  let cat = @migration.introspect_database_catalog(driver)
+  let cat = introspect_database_catalog(driver)
   assert_false(cat.tables.contains("LegacyCode"))
   assert_true(cat.tables.contains("ActiveItem"))
   assert_eq(
-    @migration.find_constraint_reconciliation_violations(ctrl2.storage, cat).length(),
+    find_constraint_reconciliation_violations(ctrl2.storage, cat).length(),
     0,
   )
 }
@@ -1149,7 +1100,7 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=1700000070000L)
-  let engine_v1 = @migration.MigrationEngine::new(
+  let engine_v1 = MigrationEngine::new(
     function_versions=Map([("entity:DerivedTag", "v1")]),
   )
   let v1 = @core.Schema::new(entities=[
@@ -1194,10 +1145,7 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
     ctrl1,
     callbacks=Some(cbs_v1),
   )
-  let _ = engine_v1.setup(
-    ctrl1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine_v1.setup(ctrl1, options=SetupMigrationOptions::install())
   let _ = ctrl1.create_fact(
     "Source",
     Map([("tag_code", @driver.SqlValue::Text("alpha"))]),
@@ -1282,7 +1230,7 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
       ),
     ]
   })
-  let engine_v2 = @migration.MigrationEngine::new(
+  let engine_v2 = MigrationEngine::new(
     function_versions=Map([
       ("entity:DerivedTag", "v2"),
       ("entity:TakeoverTag", "v2"),
@@ -1294,13 +1242,10 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
     callbacks=Some(cbs_v2),
   )
   let diff2 = engine_v2.generate_migration_diff(ctrl2)
-  let appr2 = @migration.approve_migration_diff(
-    diff2,
-    exec_test_build_decisions(diff2),
-  )
+  let appr2 = approve_migration_diff(diff2, exec_test_build_decisions(diff2))
   let _ = engine_v2.migrate(
     ctrl2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr2)),
+    options=MigrationOptions::new(approved_diff=Some(appr2)),
   )
   assert_eq(ctrl2.find_records("DerivedTag").length(), 4)
   assert_eq(ctrl2.find_records("TakeoverTag").length(), 2)
@@ -1372,7 +1317,7 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
       ),
     ]
   })
-  let engine_v3 = @migration.MigrationEngine::new(
+  let engine_v3 = MigrationEngine::new(
     function_versions=Map([
       ("entity:DerivedTag", "v3"),
       ("entity:TakeoverTag", "v2"),
@@ -1384,19 +1329,16 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
     callbacks=Some(cbs_v3),
   )
   let diff3 = engine_v3.generate_migration_diff(ctrl3)
-  let appr3 = @migration.approve_migration_diff(
-    diff3,
-    exec_test_build_decisions(diff3),
-  )
+  let appr3 = approve_migration_diff(diff3, exec_test_build_decisions(diff3))
   let _ = engine_v3.migrate(
     ctrl3,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr3)),
+    options=MigrationOptions::new(approved_diff=Some(appr3)),
   )
   assert_eq(ctrl3.find_records("DerivedTag").length(), 2)
   assert_eq(ctrl3.find_records("TakeoverTag").length(), 2)
-  let cat3 = @migration.introspect_database_catalog(driver)
+  let cat3 = introspect_database_catalog(driver)
   assert_eq(
-    @migration.find_constraint_reconciliation_violations(ctrl3.storage, cat3).length(),
+    find_constraint_reconciliation_violations(ctrl3.storage, cat3).length(),
     0,
   )
 }
@@ -1428,7 +1370,7 @@ async test "[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconcil
   // Also verify same-migration relax + recompute + post-recompute rebuild & rollback atomicity on real PostgreSQL!
   @driver.with_isolated_pg_db("mig_c2_e1_relax", async fn(pg_drv) {
     let clock = @runtime.ManualClock::new(initial_ms=1700000050000L)
-    let engine = @migration.MigrationEngine::new()
+    let engine = MigrationEngine::new()
     let relax_v1 = @core.Schema::new(entities=[
       @core.Entity::new(
         "Entry",
@@ -1490,10 +1432,7 @@ async test "[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconcil
       }
     })
     let c1 = @runtime.Controller::new(relax_v1, pg_drv, clock~)
-    let _ = engine.setup(
-      c1,
-      options=@migration.SetupMigrationOptions::install(),
-    )
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
     let _ = c1.create_fact(
       "Entry",
       Map([
@@ -1521,13 +1460,10 @@ async test "[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconcil
       callbacks=Some(relax_cbs),
     )
     let diff = engine.generate_migration_diff(c2)
-    let appr = @migration.approve_migration_diff(
-      diff,
-      exec_test_build_decisions(diff),
-    )
+    let appr = approve_migration_diff(diff, exec_test_build_decisions(diff))
     let plan = engine.migrate(
       c2,
-      options=@migration.MigrationOptions::new(approved_diff=Some(appr)),
+      options=MigrationOptions::new(approved_diff=Some(appr)),
     )
     let entries = c2.find_records("Entry")
     let mut shared_cnt = 0
@@ -1567,20 +1503,16 @@ async test "[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconcil
       callbacks=Some(relax_cbs),
     )
     let tdiff = engine.generate_migration_diff(c_tight)
-    let tappr = @migration.approve_migration_diff(
-      tdiff,
-      exec_test_build_decisions(tdiff),
-    )
+    let tappr = approve_migration_diff(tdiff, exec_test_build_decisions(tdiff))
     let mut pg_tighten_failed = false
     try {
       let _ = engine.migrate(
         c_tight,
-        options=@migration.MigrationOptions::new(approved_diff=Some(tappr)),
+        options=MigrationOptions::new(approved_diff=Some(tappr)),
       )
     } catch {
-      @migration.MigrationError::Driver(
-        @driver.DriverError::UniqueViolation(..),
-      ) => pg_tighten_failed = true
+      MigrationError::Driver(@driver.DriverError::UniqueViolation(..)) =>
+        pg_tighten_failed = true
       other =>
         fail(
           "expected PG UniqueViolation rollback on tightening constraint, got " +
@@ -1589,12 +1521,12 @@ async test "[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconcil
     }
     assert_true(pg_tighten_failed)
     assert_eq(
-      @migration.load_migration_manifest(pg_drv).unwrap().model_hash,
+      load_migration_manifest(pg_drv).unwrap().model_hash,
       plan.to_model_hash,
     )
-    let cat_rb = @migration.introspect_database_catalog(pg_drv)
+    let cat_rb = introspect_database_catalog(pg_drv)
     assert_eq(
-      @migration.find_constraint_reconciliation_violations(c2.storage, cat_rb).length(),
+      find_constraint_reconciliation_violations(c2.storage, cat_rb).length(),
       0,
     )
   })
@@ -2375,7 +2307,7 @@ async fn run_e2_backfill_and_filtered_on_driver(
   cbs.register_count_predicate("cb_state_only", fn(_r) { true })
 
   let s_v1 = make_e2_backfill_filtered_v1_schema()
-  let engine_v1 = @migration.MigrationEngine::new(
+  let engine_v1 = MigrationEngine::new(
     function_versions=Map([("cb_unchanged", "v1"), ("cb_state_only", "v1")]),
   )
   let ctrl_v1 = @runtime.Controller::new(s_v1, driver, clock~)
@@ -2383,10 +2315,7 @@ async fn run_e2_backfill_and_filtered_on_driver(
     ctrl_v1,
     callbacks=Some(cbs),
   )
-  let _ = engine_v1.setup(
-    ctrl_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine_v1.setup(ctrl_v1, options=SetupMigrationOptions::install())
 
   let c1 = ctrl_v1.create_fact(
     "Customer",
@@ -2484,7 +2413,7 @@ async fn run_e2_backfill_and_filtered_on_driver(
 
   // Migrate v1 -> v2
   let s_v2 = make_e2_backfill_filtered_v2_schema()
-  let engine_v2 = @migration.MigrationEngine::new(
+  let engine_v2 = MigrationEngine::new(
     function_versions=Map([("cb_unchanged", "v2"), ("cb_state_only", "v2")]),
   )
   let ctrl_v2 = @runtime.Controller::new(s_v2, driver, clock~)
@@ -2493,18 +2422,18 @@ async fn run_e2_backfill_and_filtered_on_driver(
     callbacks=Some(cbs),
   )
   let diff_v2 = engine_v2.generate_migration_diff(ctrl_v2)
-  let overrides : Map[String, @migration.ComputationDecisionKind] = Map([
-    ("global:metric_unchanged", @migration.ComputationDecisionKind::Unchanged),
-    ("global:metric_state_only", @migration.ComputationDecisionKind::StateOnly),
+  let overrides : Map[String, ComputationDecisionKind] = Map([
+    ("global:metric_unchanged", ComputationDecisionKind::Unchanged),
+    ("global:metric_state_only", ComputationDecisionKind::StateOnly),
   ])
-  let approved_v2 = @migration.approve_migration_diff(
+  let approved_v2 = approve_migration_diff(
     diff_v2,
     exec_test_build_decisions(diff_v2, comp_overrides=overrides),
   )
 
   let default_gens : Map[
     String,
-    (String, String, @storage.Record, Int64) -> @driver.SqlValue raise @migration.MigrationError,
+    (String, String, @storage.Record, Int64) -> @driver.SqlValue raise MigrationError,
   ] = Map([
     (
       "cust_code",
@@ -2517,15 +2446,10 @@ async fn run_e2_backfill_and_filtered_on_driver(
       },
     ),
   ])
-  let handlers = @migration.MigrationHandlers::new(
-    default_generators=default_gens,
-  )
+  let handlers = MigrationHandlers::new(default_generators=default_gens)
   let _ = engine_v2.migrate(
     ctrl_v2,
-    options=@migration.MigrationOptions::new(
-      approved_diff=Some(approved_v2),
-      handlers~,
-    ),
+    options=MigrationOptions::new(approved_diff=Some(approved_v2), handlers~),
   )
 
   // 1. Verify default backfills (Literal, NowMs from ManualClock, NamedGenerator, JoinTable Literal)
@@ -2699,7 +2623,7 @@ async fn run_e2_transform_and_takeover_on_driver(
   })
 
   let s_v1 = make_e2_transform_takeover_v1_schema()
-  let engine_v1 = @migration.MigrationEngine::new(
+  let engine_v1 = MigrationEngine::new(
     function_versions=Map([("emit_cards", "v1")]),
   )
   let ctrl_v1 = @runtime.Controller::new(s_v1, driver, clock~)
@@ -2707,10 +2631,7 @@ async fn run_e2_transform_and_takeover_on_driver(
     ctrl_v1,
     callbacks=Some(cbs_v1),
   )
-  let _ = engine_v1.setup(
-    ctrl_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine_v1.setup(ctrl_v1, options=SetupMigrationOptions::install())
 
   let tag1 = ctrl_v1.create_fact(
     "Tag",
@@ -2828,7 +2749,7 @@ async fn run_e2_transform_and_takeover_on_driver(
   })
 
   let s_v2 = make_e2_transform_takeover_v2_schema()
-  let engine_v2 = @migration.MigrationEngine::new(
+  let engine_v2 = MigrationEngine::new(
     function_versions=Map([
       ("emit_cards", "v2"),
       ("compute_badge", "v2"),
@@ -2842,13 +2763,13 @@ async fn run_e2_transform_and_takeover_on_driver(
     callbacks=Some(cbs_v2),
   )
   let diff_v2 = engine_v2.generate_migration_diff(ctrl_v2)
-  let approved_v2 = @migration.approve_migration_diff(
+  let approved_v2 = approve_migration_diff(
     diff_v2,
     exec_test_build_decisions(diff_v2),
   )
   let _ = engine_v2.migrate(
     ctrl_v2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(approved_v2)),
+    options=MigrationOptions::new(approved_diff=Some(approved_v2)),
   )
 
   // Verify Transform shrink (3 -> 2 cards) + value-change filtered-exit propagation (HotCard: 3 -> 1, sum: 410 -> 120)!
@@ -2929,15 +2850,12 @@ async fn run_e2_scoped_sequence_on_driver(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=1700000300000L)
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
 
   // 1. Install v1 plain fact Ticket + empty Invoice
   let s_v1 = make_e2_seq_v1_schema()
   let ctrl_v1 = @runtime.Controller::new(s_v1, driver, clock~)
-  let _ = engine.setup(
-    ctrl_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(ctrl_v1, options=SetupMigrationOptions::install())
   let org_a = ctrl_v1.create_fact(
     "Org",
     Map([("name", @driver.SqlValue::Text("OrgA"))]),
@@ -2981,11 +2899,11 @@ async fn run_e2_scoped_sequence_on_driver(
   let ctrl_v2 = @runtime.Controller::new(s_v2, driver, clock~)
   @computations.register_builtin_computations_on_controller(ctrl_v2)
   let diff_v2 = engine.generate_migration_diff(ctrl_v2)
-  let appr_v2 = @migration.approve_migration_diff(
+  let appr_v2 = approve_migration_diff(
     diff_v2,
     exec_test_build_decisions(
       diff_v2,
-      seq_seed_mode_override=Some(@migration.ScopedSequenceSeedMode::Max),
+      seq_seed_mode_override=Some(ScopedSequenceSeedMode::Max),
     ),
   )
 
@@ -3001,10 +2919,10 @@ async fn run_e2_scoped_sequence_on_driver(
   try {
     let _ = engine.migrate(
       ctrl_v2,
-      options=@migration.MigrationOptions::new(approved_diff=Some(appr_v2)),
+      options=MigrationOptions::new(approved_diff=Some(appr_v2)),
     )
   } catch {
-    @migration.MigrationError::InvalidApprovedDiff(..) => noseed_rejected = true
+    MigrationError::InvalidApprovedDiff(..) => noseed_rejected = true
     other =>
       fail(
         "expected InvalidApprovedDiff for non-empty Invoice no-seed, got " +
@@ -3020,7 +2938,7 @@ async fn run_e2_scoped_sequence_on_driver(
   // Real v1 -> v2 migration (2 scalar scopes + 2 ref scopes = 4 seeded scopes!)
   let plan_v2 = engine.migrate(
     ctrl_v2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_v2)),
+    options=MigrationOptions::new(approved_diff=Some(appr_v2)),
   )
   assert_eq(plan_v2.seeded_sequence_scopes, 4)
 
@@ -3089,16 +3007,16 @@ async fn run_e2_scoped_sequence_on_driver(
   let ctrl_v3 = @runtime.Controller::new(s_v3, driver, clock~)
   @computations.register_builtin_computations_on_controller(ctrl_v3)
   let diff_v3 = engine.generate_migration_diff(ctrl_v3)
-  let appr_v3 = @migration.approve_migration_diff(
+  let appr_v3 = approve_migration_diff(
     diff_v3,
     exec_test_build_decisions(
       diff_v3,
-      seq_seed_mode_override=Some(@migration.ScopedSequenceSeedMode::Max),
+      seq_seed_mode_override=Some(ScopedSequenceSeedMode::Max),
     ),
   )
   let _ = engine.migrate(
     ctrl_v3,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_v3)),
+    options=MigrationOptions::new(approved_diff=Some(appr_v3)),
   )
   assert_eq(
     ctrl_v3.get_global_value(org_a_key),
@@ -3136,20 +3054,20 @@ async fn run_e2_scoped_sequence_on_driver(
   @computations.register_builtin_computations_on_controller(ctrl_v4)
   let diff_v4 = engine.generate_migration_diff(
     ctrl_v4,
-    options=@migration.GenerateMigrationDiffOptions::new(
-      seed_mode=@migration.ScopedSequenceSeedMode::Replace,
+    options=GenerateMigrationDiffOptions::new(
+      seed_mode=ScopedSequenceSeedMode::Replace,
     ),
   )
-  let appr_v4 = @migration.approve_migration_diff(
+  let appr_v4 = approve_migration_diff(
     diff_v4,
     exec_test_build_decisions(
       diff_v4,
-      seq_seed_mode_override=Some(@migration.ScopedSequenceSeedMode::Replace),
+      seq_seed_mode_override=Some(ScopedSequenceSeedMode::Replace),
     ),
   )
   let _ = engine.migrate(
     ctrl_v4,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_v4)),
+    options=MigrationOptions::new(approved_diff=Some(appr_v4)),
   )
   assert_eq(
     ctrl_v4.get_global_value(org_a_key),
@@ -3179,7 +3097,7 @@ async fn run_e2_async_invalidation_on_driver(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=1700000400000L)
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
 
   let make_async_engine = fn() -> @async_computations.AsyncComputationEngine raise @async_computations.AsyncError {
     let ae = @async_computations.AsyncComputationEngine::new()
@@ -3224,10 +3142,7 @@ async fn run_e2_async_invalidation_on_driver(
   let ctrl_v1 = @runtime.Controller::new(s_v1, driver, clock~)
   let ae_v1 = make_async_engine()
   ae_v1.attach(ctrl_v1)
-  let _ = engine.setup(
-    ctrl_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(ctrl_v1, options=SetupMigrationOptions::install())
 
   let doc1 = ctrl_v1.create_fact(
     "Doc",
@@ -3269,13 +3184,13 @@ async fn run_e2_async_invalidation_on_driver(
   ae_v2.attach(ctrl_v2)
 
   let diff_v2 = engine.generate_migration_diff(ctrl_v2)
-  let appr_v2 = @migration.approve_migration_diff(
+  let appr_v2 = approve_migration_diff(
     diff_v2,
     exec_test_build_decisions(diff_v2, async_handler_ref="migrate_doc_summary"),
   )
   let async_handlers : Map[
     String,
-    async (@migration.MigrationHandlerContext) -> @driver.SqlValue? raise @migration.MigrationError,
+    async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError,
   ] = Map([
     (
       "migrate_doc_summary",
@@ -3290,11 +3205,9 @@ async fn run_e2_async_invalidation_on_driver(
   ])
   let plan_v2 = engine.migrate(
     ctrl_v2,
-    options=@migration.MigrationOptions::new(
+    options=MigrationOptions::new(
       approved_diff=Some(appr_v2),
-      handlers=@migration.MigrationHandlers::new(
-        async_completion=async_handlers,
-      ),
+      handlers=MigrationHandlers::new(async_completion=async_handlers),
     ),
   )
 
@@ -3429,13 +3342,10 @@ async fn run_e2_like_wildcard_cache_isolation_on_driver(
     @core.Schema::new(entities=[bucket, sample], relations=[rel])
   }
 
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
   let ctrl1 = @runtime.Controller::new(make_schema(0.0), driver, clock~)
   @computations.register_builtin_computations_on_controller(ctrl1)
-  let _ = engine.setup(
-    ctrl1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(ctrl1, options=SetupMigrationOptions::install())
 
   let b = ctrl1.create_fact(
     "Bucket",
@@ -3464,13 +3374,10 @@ async fn run_e2_like_wildcard_cache_isolation_on_driver(
   let ctrl2 = @runtime.Controller::new(make_schema(20.0), driver, clock~)
   @computations.register_builtin_computations_on_controller(ctrl2)
   let diff = engine.generate_migration_diff(ctrl2)
-  let appr = @migration.approve_migration_diff(
-    diff,
-    exec_test_build_decisions(diff),
-  )
+  let appr = approve_migration_diff(diff, exec_test_build_decisions(diff))
   let _ = engine.migrate(
     ctrl2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr)),
+    options=MigrationOptions::new(approved_diff=Some(appr)),
   )
 
   // Unrelated computation Bucket.avgX1's persisted incremental cache MUST still exist!
@@ -3513,7 +3420,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=1700000600000L)
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
 
   let make_ae_for_prop = fn(
     prop : String,
@@ -3563,10 +3470,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
     ]),
   ])
   let ctrl1 = @runtime.Controller::new(s_v1, driver, clock~)
-  let _ = engine.setup(
-    ctrl1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(ctrl1, options=SetupMigrationOptions::install())
   let n1 = ctrl1.create_fact(
     "Note",
     Map([("body", @driver.SqlValue::Text("first"))]),
@@ -3610,13 +3514,13 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
   let ae2 = make_ae_for_prop("ai_tag", "_AsyncTask_Note_ai_tag_v2")
   ae2.attach(ctrl2)
   let diff2 = engine.generate_migration_diff(ctrl2)
-  let appr2 = @migration.approve_migration_diff(
+  let appr2 = approve_migration_diff(
     diff2,
     exec_test_build_decisions(diff2, async_handler_ref="fill_ai_tag"),
   )
   let ah2 : Map[
     String,
-    async (@migration.MigrationHandlerContext) -> @driver.SqlValue? raise @migration.MigrationError,
+    async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError,
   ] = Map([
     (
       "fill_ai_tag",
@@ -3631,9 +3535,9 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
   ])
   let _ = engine.migrate(
     ctrl2,
-    options=@migration.MigrationOptions::new(
+    options=MigrationOptions::new(
       approved_diff=Some(appr2),
-      handlers=@migration.MigrationHandlers::new(async_completion=ah2),
+      handlers=MigrationHandlers::new(async_completion=ah2),
     ),
   )
   // Verify migrated existing row
@@ -3701,15 +3605,15 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
   let ae3 = make_ae_for_prop("ai_tag", "_AsyncTask_Note_ai_tag_v3")
   ae3.attach(ctrl3)
   let diff3 = engine.generate_migration_diff(ctrl3)
-  let appr3 = @migration.approve_migration_diff(
+  let appr3 = approve_migration_diff(
     diff3,
     exec_test_build_decisions(diff3, async_handler_ref="fill_ai_tag"),
   )
   let plan3 = engine.migrate(
     ctrl3,
-    options=@migration.MigrationOptions::new(
+    options=MigrationOptions::new(
       approved_diff=Some(appr3),
-      handlers=@migration.MigrationHandlers::new(async_completion=ah2),
+      handlers=MigrationHandlers::new(async_completion=ah2),
     ),
   )
   // Old table's unapplied 'success' task MUST be physically invalidated!
@@ -3757,13 +3661,10 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
     callbacks=Some(cbs_v4),
   )
   let diff4 = engine.generate_migration_diff(ctrl4)
-  let appr4 = @migration.approve_migration_diff(
-    diff4,
-    exec_test_build_decisions(diff4),
-  )
+  let appr4 = approve_migration_diff(diff4, exec_test_build_decisions(diff4))
   let plan4 = engine.migrate(
     ctrl4,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr4)),
+    options=MigrationOptions::new(approved_diff=Some(appr4)),
   )
   assert_eq(plan4.invalidated_async_task_count, 1L)
   assert_eq(ae3.list_tasks(driver, "Note.ai_tag").length(), 0)
@@ -3805,15 +3706,15 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
   let ae5 = make_ae_for_prop("ai_tag", "_AsyncTask_Note_ai_tag_v3")
   ae5.attach(ctrl5)
   let diff5 = engine.generate_migration_diff(ctrl5)
-  let appr5 = @migration.approve_migration_diff(
+  let appr5 = approve_migration_diff(
     diff5,
     exec_test_build_decisions(diff5, async_handler_ref="fill_ai_tag"),
   )
   let _ = engine.migrate(
     ctrl5,
-    options=@migration.MigrationOptions::new(
+    options=MigrationOptions::new(
       approved_diff=Some(appr5),
-      handlers=@migration.MigrationHandlers::new(async_completion=ah2),
+      handlers=MigrationHandlers::new(async_completion=ah2),
     ),
   )
   let _ = ctrl5.create_fact(
@@ -3830,13 +3731,10 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
   ])
   let ctrl6 = @runtime.Controller::new(s_v6, driver, clock~)
   let diff6 = engine.generate_migration_diff(ctrl6)
-  let appr6 = @migration.approve_migration_diff(
-    diff6,
-    exec_test_build_decisions(diff6),
-  )
+  let appr6 = approve_migration_diff(diff6, exec_test_build_decisions(diff6))
   let plan6 = engine.migrate(
     ctrl6,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr6)),
+    options=MigrationOptions::new(approved_diff=Some(appr6)),
   )
   assert_eq(plan6.rebuild_plan.length(), 0)
   assert_eq(plan6.invalidated_async_task_count, 1L)

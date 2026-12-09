@@ -5,11 +5,11 @@ pub let migration_manifest_table_name : String = "_MigrationManifest_"
 
 ///|
 /// Primary key of the active manifest row inside `_MigrationManifest_`.
-pub let migration_manifest_current_key : String = "current"
+let migration_manifest_current_key : String = "current"
 
 ///|
 /// Authoritative manifest generator version enforced on load (`REQ-01`, `D-02`).
-pub let migration_manifest_generator_version : String = "1"
+let migration_manifest_generator_version : String = "1"
 
 ///|
 /// Read-compatibility classification attached to a manifest written by a migration (`D-03`).
@@ -2661,7 +2661,7 @@ fn compile_manifest_table_ddl(dialect : @driver.Dialect) -> String {
 
 ///|
 /// Ensures the dedicated `_MigrationManifest_` system table exists.
-pub async fn ensure_migration_manifest_table(
+async fn ensure_migration_manifest_table(
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise MigrationError {
   let ddl = compile_manifest_table_ddl(driver.dialect())
@@ -2672,7 +2672,7 @@ pub async fn ensure_migration_manifest_table(
 
 ///|
 /// Ensures the dedicated `_MigrationManifest_` system table exists inside an active transaction.
-pub async fn ensure_migration_manifest_table_in_tx(
+async fn ensure_migration_manifest_table_in_tx(
   tx : &@driver.TransactionConn,
 ) -> Unit raise MigrationError {
   let ddl = compile_manifest_table_ddl(tx.dialect())
@@ -2752,7 +2752,7 @@ pub async fn save_migration_manifest(
 
 ///|
 /// Persists `manifest` under key `"current"` in `_MigrationManifest_` inside an active transaction.
-pub async fn save_migration_manifest_in_tx(
+async fn save_migration_manifest_in_tx(
   tx : &@driver.TransactionConn,
   manifest : MigrationManifest,
   updated_at : Int64,

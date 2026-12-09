@@ -1,14 +1,14 @@
 ///|
 fn sm_test_build_decisions(
-  diff : @migration.MigrationDiff,
+  diff : MigrationDiff,
   event_handler_ref~ : String = "default_event_handler",
-  comp_overrides~ : Map[String, @migration.ComputationDecisionKind] = Map([]),
+  comp_overrides~ : Map[String, ComputationDecisionKind] = Map([]),
   state_mappings~ : Map[String, Map[String, String?]] = Map([]),
-) -> Array[@migration.MigrationDecision] {
-  let decisions : Array[@migration.MigrationDecision] = []
+) -> Array[MigrationDecision] {
+  let decisions : Array[MigrationDecision] = []
   for req in diff.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::Computation(
+      MigrationDecisionRequirement::Computation(
         id~,
         data_context~,
         recommended_decision~,
@@ -23,7 +23,7 @@ fn sm_test_build_decisions(
             }
         }
         decisions.push(
-          @migration.MigrationDecision::Computation(
+          MigrationDecision::Computation(
             id~,
             data_context~,
             decision=chosen,
@@ -31,7 +31,7 @@ fn sm_test_build_decisions(
           ),
         )
       }
-      @migration.MigrationDecisionRequirement::ComputationTakeover(
+      MigrationDecisionRequirement::ComputationTakeover(
         data_context~,
         computation_id~,
         target_type~,
@@ -42,7 +42,7 @@ fn sm_test_build_decisions(
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::ComputationTakeover(
+          MigrationDecision::ComputationTakeover(
             data_context~,
             computation_id~,
             target_type~,
@@ -53,17 +53,14 @@ fn sm_test_build_decisions(
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::EventRebuildHandler(
-        data_context~,
-        reason~,
-      ) => {
+      MigrationDecisionRequirement::EventRebuildHandler(data_context~, reason~) => {
         let skip_for_state_only = match comp_overrides.get(data_context) {
-          Some(@migration.ComputationDecisionKind::StateOnly) => true
+          Some(ComputationDecisionKind::StateOnly) => true
           _ => false
         }
         if !skip_for_state_only {
           decisions.push(
-            @migration.MigrationDecision::EventRebuildHandler(
+            MigrationDecision::EventRebuildHandler(
               data_context~,
               handler_ref=event_handler_ref,
               reason~,
@@ -71,7 +68,7 @@ fn sm_test_build_decisions(
           )
         }
       }
-      @migration.MigrationDecisionRequirement::StateGraphMapping(
+      MigrationDecisionRequirement::StateGraphMapping(
         data_context~,
         removed_state_names~,
         reason~,
@@ -88,53 +85,49 @@ fn sm_test_build_decisions(
           }
         }
         decisions.push(
-          @migration.MigrationDecision::StateGraphMapping(
-            data_context~,
-            mapping~,
-            reason~,
-          ),
+          MigrationDecision::StateGraphMapping(data_context~, mapping~, reason~),
         )
       }
-      @migration.MigrationDecisionRequirement::AsyncCompletionHandler(
+      MigrationDecisionRequirement::AsyncCompletionHandler(
         data_context~,
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::AsyncCompletionHandler(
+          MigrationDecision::AsyncCompletionHandler(
             data_context~,
             handler_ref="default_async_handler",
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context~,
         record_name~,
         ids~,
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::DestructiveScope(
+          MigrationDecision::DestructiveScope(
             data_context~,
             record_name~,
             ids=ids.copy(),
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::EmptyFactRecordRemoval(
+      MigrationDecisionRequirement::EmptyFactRecordRemoval(
         record_name~,
         table_name~,
         expected_count~,
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::EmptyFactRecordRemoval(
+          MigrationDecision::EmptyFactRecordRemoval(
             record_name~,
             table_name~,
             expected_count~,
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::ScopedSequenceSeed(
+      MigrationDecisionRequirement::ScopedSequenceSeed(
         id~,
         data_context~,
         sequence_name~,
@@ -146,7 +139,7 @@ fn sm_test_build_decisions(
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::ScopedSequenceSeed(
+          MigrationDecision::ScopedSequenceSeed(
             id~,
             data_context~,
             sequence_name~,
@@ -158,7 +151,7 @@ fn sm_test_build_decisions(
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::ScopedSequenceNoSeed(
+      MigrationDecisionRequirement::ScopedSequenceNoSeed(
         id~,
         data_context~,
         sequence_name~,
@@ -169,7 +162,7 @@ fn sm_test_build_decisions(
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::ScopedSequenceNoSeed(
+          MigrationDecision::ScopedSequenceNoSeed(
             id~,
             data_context~,
             sequence_name~,
@@ -180,7 +173,7 @@ fn sm_test_build_decisions(
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::ConstraintRemoval(
+      MigrationDecisionRequirement::ConstraintRemoval(
         table_name~,
         physical_name~,
         constraint_kind~,
@@ -190,7 +183,7 @@ fn sm_test_build_decisions(
         reason~,
       ) =>
         decisions.push(
-          @migration.MigrationDecision::ConstraintRemoval(
+          MigrationDecision::ConstraintRemoval(
             table_name~,
             physical_name~,
             constraint_kind~,
@@ -207,7 +200,7 @@ fn sm_test_build_decisions(
 
 ///|
 async fn sm_reset_driver_tables(driver : &@driver.DatabaseDriver) -> Unit {
-  let cat = @migration.introspect_database_catalog(driver)
+  let cat = introspect_database_catalog(driver)
   let d = driver.dialect()
   match d {
     @driver.Dialect::Sqlite => {
@@ -378,7 +371,7 @@ async fn read_sm_persisted_state(
   handle_id : String,
   host_id : String?,
 ) -> String? {
-  let key = @migration.sm_migration_state_key(handle_id, host_id)
+  let key = sm_migration_state_key(handle_id, host_id)
   match controller.get_global_value(key) {
     Some(@driver.SqlValue::Text(s)) => Some(s)
     _ => None
@@ -392,7 +385,7 @@ async fn write_corrupt_sm_persisted_state(
   host_id : String?,
   corrupt_state : String,
 ) -> Unit {
-  let key = @migration.sm_migration_state_key(handle_id, host_id)
+  let key = sm_migration_state_key(handle_id, host_id)
   let d = driver.dialect()
   let sql = "INSERT INTO " +
     d.quote_identifier(@storage.real_dictionary_table_name) +
@@ -427,7 +420,7 @@ async fn write_corrupt_sm_persisted_state(
 
 ///|
 async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
   let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
 
   // =========================================================================
@@ -453,7 +446,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let c1 = @runtime.Controller::new(s1, driver, clock~)
   @computations.register_builtin_computations_on_controller(c1)
-  let _ = engine.setup(c1, options=@migration.SetupMigrationOptions::install())
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
 
   let t_pending = c1.create_fact(
     "Ticket",
@@ -526,7 +519,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   @computations.register_builtin_computations_on_controller(c2)
   let diff12 = engine.generate_migration_diff(c2)
   let seen_handler_states : Array[String] = []
-  let er_map : Map[String, @migration.EventRebuildHandlerFn] = Map([
+  let er_map : Map[String, EventRebuildHandlerFn] = Map([
     (
       "sm_from_persisted",
       fn(hctx) {
@@ -537,7 +530,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
       },
     ),
   ])
-  let appr12 = @migration.approve_migration_diff(
+  let appr12 = approve_migration_diff(
     diff12,
     sm_test_build_decisions(
       diff12,
@@ -551,9 +544,9 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let _ = engine.migrate(
     c2,
-    options=@migration.MigrationOptions::new(
+    options=MigrationOptions::new(
       approved_diff=Some(appr12),
-      handlers=@migration.MigrationHandlers::new(event_rebuild=er_map),
+      handlers=MigrationHandlers::new(event_rebuild=er_map),
     ),
   )
 
@@ -683,13 +676,13 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let c3 = @runtime.Controller::new(s3, driver, clock~)
   @computations.register_builtin_computations_on_controller(c3)
   let diff23 = engine.generate_migration_diff(c3)
-  let appr23 = @migration.approve_migration_diff(
+  let appr23 = approve_migration_diff(
     diff23,
     sm_test_build_decisions(
       diff23,
       comp_overrides=Map([
-        ("Ticket.status", @migration.ComputationDecisionKind::StateOnly),
-        ("global:workflowPhase", @migration.ComputationDecisionKind::StateOnly),
+        ("Ticket.status", ComputationDecisionKind::StateOnly),
+        ("global:workflowPhase", ComputationDecisionKind::StateOnly),
       ]),
       state_mappings=Map([
         (
@@ -706,7 +699,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // StateOnly requires ZERO EventRebuildHandler!
   let _ = engine.migrate(
     c3,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr23)),
+    options=MigrationOptions::new(approved_diff=Some(appr23)),
   )
   // t_fresh_pending: pending -> queued
   assert_eq(
@@ -810,10 +803,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     c_cv1,
     callbacks=Some(cbs_cv1),
   )
-  let _ = engine.setup(
-    c_cv1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_cv1, options=SetupMigrationOptions::install())
   let cv_t = c_cv1.create_fact(
     "Ticket",
     Map([("title", @driver.SqlValue::Text("cv-ticket"))]),
@@ -878,13 +868,13 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     callbacks=Some(cbs_cv2),
   )
   let diff_cv = engine.generate_migration_diff(c_cv2)
-  let appr_cv = @migration.approve_migration_diff(
+  let appr_cv = approve_migration_diff(
     diff_cv,
     sm_test_build_decisions(
       diff_cv,
       comp_overrides=Map([
-        ("Ticket.status", @migration.ComputationDecisionKind::StateOnly),
-        ("global:workflowPhase", @migration.ComputationDecisionKind::StateOnly),
+        ("Ticket.status", ComputationDecisionKind::StateOnly),
+        ("global:workflowPhase", ComputationDecisionKind::StateOnly),
       ]),
       state_mappings=Map([
         ("Ticket.status", Map([("review", Some("vetting"))])),
@@ -892,14 +882,14 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
       ]),
     ),
   )
-  let sv_map : Map[String, @migration.StateValueMigrationFn] = Map([
+  let sv_map : Map[String, StateValueMigrationFn] = Map([
     ("val_vetting", fn(_prev, _ev) { @driver.SqlValue::Text("CODE:vetting") }),
   ])
   let _ = engine.migrate(
     c_cv2,
-    options=@migration.MigrationOptions::new(
+    options=MigrationOptions::new(
       approved_diff=Some(appr_cv),
-      handlers=@migration.MigrationHandlers::new(state_values=sv_map),
+      handlers=MigrationHandlers::new(state_values=sv_map),
     ),
   )
   assert_eq(
@@ -969,7 +959,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     Some(cv_t_id),
     "corrupt_ghost",
   )
-  let hash_before_corrupt = @migration.load_migration_manifest(driver).unwrap().model_hash
+  let hash_before_corrupt = load_migration_manifest(driver).unwrap().model_hash
 
   // v3: vetting -> verified (triggers StateGraphMapping for vetting, while cv_t has "corrupt_ghost")
   let scv3 = build_sm_schema(
@@ -996,13 +986,13 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let diff_cv3 = engine.generate_migration_diff(c_cv3)
 
   // (4a) state-only MUST NOT skip persisted-state legality guard!
-  let appr_cv3_so = @migration.approve_migration_diff(
+  let appr_cv3_so = approve_migration_diff(
     diff_cv3,
     sm_test_build_decisions(
       diff_cv3,
       comp_overrides=Map([
-        ("Ticket.status", @migration.ComputationDecisionKind::StateOnly),
-        ("global:workflowPhase", @migration.ComputationDecisionKind::StateOnly),
+        ("Ticket.status", ComputationDecisionKind::StateOnly),
+        ("global:workflowPhase", ComputationDecisionKind::StateOnly),
       ]),
       state_mappings=Map([
         ("Ticket.status", Map([("vetting", Some("verified"))])),
@@ -1014,13 +1004,13 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.migrate(
       c_cv3,
-      options=@migration.MigrationOptions::new(
+      options=MigrationOptions::new(
         approved_diff=Some(appr_cv3_so),
-        handlers=@migration.MigrationHandlers::new(state_values=sv_map),
+        handlers=MigrationHandlers::new(state_values=sv_map),
       ),
     )
   } catch {
-    @migration.MigrationError::InvalidPersistedState(
+    MigrationError::InvalidPersistedState(
       data_context~,
       host_id~,
       persisted_state~,
@@ -1045,13 +1035,13 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     Some("vetting"),
   )
   assert_eq(
-    @migration.load_migration_manifest(driver).unwrap().model_hash,
+    load_migration_manifest(driver).unwrap().model_hash,
     hash_before_corrupt,
   )
 
   // (4b) Changed (rebuild_output=true) MUST ALSO fail fast BEFORE EventRebuildHandler runs!
   let mut handler_ran_on_corrupt = false
-  let er_corrupt : Map[String, @migration.EventRebuildHandlerFn] = Map([
+  let er_corrupt : Map[String, EventRebuildHandlerFn] = Map([
     (
       "fail_if_called",
       fn(_hctx) {
@@ -1060,7 +1050,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
       },
     ),
   ])
-  let appr_cv3_ch = @migration.approve_migration_diff(
+  let appr_cv3_ch = approve_migration_diff(
     diff_cv3,
     sm_test_build_decisions(
       diff_cv3,
@@ -1075,16 +1065,16 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.migrate(
       c_cv3,
-      options=@migration.MigrationOptions::new(
+      options=MigrationOptions::new(
         approved_diff=Some(appr_cv3_ch),
-        handlers=@migration.MigrationHandlers::new(
+        handlers=MigrationHandlers::new(
           event_rebuild=er_corrupt,
           state_values=sv_map,
         ),
       ),
     )
   } catch {
-    @migration.MigrationError::InvalidPersistedState(
+    MigrationError::InvalidPersistedState(
       data_context~,
       host_id~,
       persisted_state~,
@@ -1120,13 +1110,13 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.migrate(
       c_cv3,
-      options=@migration.MigrationOptions::new(
+      options=MigrationOptions::new(
         approved_diff=Some(appr_cv3_so),
-        handlers=@migration.MigrationHandlers::new(state_values=sv_map),
+        handlers=MigrationHandlers::new(state_values=sv_map),
       ),
     )
   } catch {
-    @migration.MigrationError::InvalidPersistedState(
+    MigrationError::InvalidPersistedState(
       data_context~,
       host_id~,
       persisted_state~,
@@ -1147,7 +1137,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   }
   assert_true(caught_global_invalid)
   assert_eq(
-    @migration.load_migration_manifest(driver).unwrap().model_hash,
+    load_migration_manifest(driver).unwrap().model_hash,
     hash_before_corrupt,
   )
 
@@ -1160,9 +1150,9 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let _ = engine.migrate(
     c_cv3,
-    options=@migration.MigrationOptions::new(
+    options=MigrationOptions::new(
       approved_diff=Some(appr_cv3_so),
-      handlers=@migration.MigrationHandlers::new(state_values=sv_map),
+      handlers=MigrationHandlers::new(state_values=sv_map),
     ),
   )
   assert_eq(
@@ -1207,28 +1197,26 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Confirm zero StateGraphMapping requirements in diff_cv4
   for req in diff_cv4.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::StateGraphMapping(..) =>
+      MigrationDecisionRequirement::StateGraphMapping(..) =>
         fail("transfer-only change must not require StateGraphMapping")
       _ => ()
     }
   }
-  let appr_cv4_so = @migration.approve_migration_diff(
+  let appr_cv4_so = approve_migration_diff(
     diff_cv4,
     sm_test_build_decisions(
       diff_cv4,
-      comp_overrides=Map([
-        ("Ticket.status", @migration.ComputationDecisionKind::StateOnly),
-      ]),
+      comp_overrides=Map([("Ticket.status", ComputationDecisionKind::StateOnly)]),
     ),
   )
   let mut caught_no_map_corrupt = false
   try {
     let _ = engine.migrate(
       c_cv4,
-      options=@migration.MigrationOptions::new(approved_diff=Some(appr_cv4_so)),
+      options=MigrationOptions::new(approved_diff=Some(appr_cv4_so)),
     )
   } catch {
-    @migration.MigrationError::InvalidPersistedState(
+    MigrationError::InvalidPersistedState(
       data_context="Ticket.status",
       host_id~,
       persisted_state="corrupt_no_mapping",
@@ -1249,10 +1237,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let twin_drv = @driver.SqliteDriver::open_memory()
   let twin_ctrl = @runtime.Controller::new(s2, twin_drv, clock~)
   @computations.register_builtin_computations_on_controller(twin_ctrl)
-  let _ = engine.setup(
-    twin_ctrl,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(twin_ctrl, options=SetupMigrationOptions::install())
   let twin_t1 = twin_ctrl.create_fact(
     "Ticket",
     Map([("title", @driver.SqlValue::Text("twin-1"))]),
@@ -1299,7 +1284,7 @@ async fn run_c2_e3_def_c7_02_regressions(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=1700000200000L)
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
 
   // =========================================================================
   // DEF-C7-02(a): Property StateMachine `StateOnly + StateGraphMapping` (NO EventRebuildHandler)
@@ -1416,10 +1401,7 @@ async fn run_c2_e3_def_c7_02_regressions(
     c_task1,
     callbacks=Some(make_card_cbs()),
   )
-  let _ = engine.setup(
-    c_task1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_task1, options=SetupMigrationOptions::install())
   let t1 = c_task1.create_fact(
     "Task",
     Map([("title", @driver.SqlValue::Text("alpha"))]),
@@ -1460,7 +1442,7 @@ async fn run_c2_e3_def_c7_02_regressions(
   let mut saw_card_scope_req = false
   for req in diff_task.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context="entity:TaskCard",
         ..
       ) => saw_card_scope_req = true
@@ -1469,8 +1451,8 @@ async fn run_c2_e3_def_c7_02_regressions(
   }
   assert_true(saw_card_scope_req)
 
-  let task_overrides : Map[String, @migration.ComputationDecisionKind] = Map([
-    ("Task.status", @migration.ComputationDecisionKind::StateOnly),
+  let task_overrides : Map[String, ComputationDecisionKind] = Map([
+    ("Task.status", ComputationDecisionKind::StateOnly),
   ])
   let task_sm_maps : Map[String, Map[String, String?]] = Map([
     ("Task.status", Map([("approved", None)])),
@@ -1481,13 +1463,13 @@ async fn run_c2_e3_def_c7_02_regressions(
     state_mappings=task_sm_maps,
   ).map(fn(d) {
     match d {
-      @migration.MigrationDecision::DestructiveScope(
+      MigrationDecision::DestructiveScope(
         data_context="entity:TaskCard",
         record_name~,
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context="entity:TaskCard",
           record_name~,
           ids=[card1_id],
@@ -1499,13 +1481,10 @@ async fn run_c2_e3_def_c7_02_regressions(
   // Dry-run must prove: Task.status is rebuild_output=false (no EventRebuildHandler!),
   // downstream global:pendingCount & entity:TaskCard are rebuild_output=true,
   // and exact cascade deletion scope identifies [card1_id]!
-  let appr_task = @migration.approve_migration_diff(diff_task, task_decs_exact)
+  let appr_task = approve_migration_diff(diff_task, task_decs_exact)
   let task_dry = engine.migrate(
     c_task2,
-    options=@migration.MigrationOptions::new(
-      approved_diff=Some(appr_task),
-      dry_run=true,
-    ),
+    options=MigrationOptions::new(approved_diff=Some(appr_task), dry_run=true),
   )
   let mut saw_sm_state_only = false
   let mut saw_pending_rebuild = false
@@ -1538,13 +1517,13 @@ async fn run_c2_e3_def_c7_02_regressions(
   // Wrong DestructiveScope IDs for downstream Transform must be rejected and rolled back!
   let bad_task_decs = task_decs_exact.map(fn(d) {
     match d {
-      @migration.MigrationDecision::DestructiveScope(
+      MigrationDecision::DestructiveScope(
         data_context="entity:TaskCard",
         record_name~,
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context="entity:TaskCard",
           record_name~,
           ids=[],
@@ -1557,14 +1536,12 @@ async fn run_c2_e3_def_c7_02_regressions(
   try {
     let _ = engine.migrate(
       c_task2,
-      options=@migration.MigrationOptions::new(
-        approved_diff=Some(
-          @migration.approve_migration_diff(diff_task, bad_task_decs),
-        ),
+      options=MigrationOptions::new(
+        approved_diff=Some(approve_migration_diff(diff_task, bad_task_decs)),
       ),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(
+    MigrationError::DestructiveComputedOutput(
       data_context="entity:TaskCard",
       ..
     ) => rejected_card_bad_ids = true
@@ -1580,7 +1557,7 @@ async fn run_c2_e3_def_c7_02_regressions(
   // Execute approved migration WITHOUT any EventRebuildHandler!
   let _ = engine.migrate(
     c_task2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_task)),
+    options=MigrationOptions::new(approved_diff=Some(appr_task)),
   )
   assert_eq(
     c_task2
@@ -1638,10 +1615,7 @@ async fn run_c2_e3_def_c7_02_regressions(
     twin_c,
     callbacks=Some(make_card_cbs()),
   )
-  let _ = engine.setup(
-    twin_c,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(twin_c, options=SetupMigrationOptions::install())
   let tt1 = twin_c.create_fact(
     "Task",
     Map([("title", @driver.SqlValue::Text("alpha"))]),
@@ -1770,10 +1744,7 @@ async fn run_c2_e3_def_c7_02_regressions(
     c_del1,
     callbacks=Some(make_del_job_cbs()),
   )
-  let _ = engine.setup(
-    c_del1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_del1, options=SetupMigrationOptions::install())
   let j1 = c_del1.create_fact(
     "DelJob",
     Map([("name", @driver.SqlValue::Text("bad-job"))]),
@@ -1817,8 +1788,8 @@ async fn run_c2_e3_def_c7_02_regressions(
     callbacks=Some(make_del_job_cbs()),
   )
   let diff_del = engine.generate_migration_diff(c_del2)
-  let del_overrides : Map[String, @migration.ComputationDecisionKind] = Map([
-    ("DelJob.status", @migration.ComputationDecisionKind::StateOnly),
+  let del_overrides : Map[String, ComputationDecisionKind] = Map([
+    ("DelJob.status", ComputationDecisionKind::StateOnly),
   ])
   let del_sm_maps : Map[String, Map[String, String?]] = Map([
     ("DelJob.status", Map([("legacy_bad", Some("doomed"))])),
@@ -1829,13 +1800,13 @@ async fn run_c2_e3_def_c7_02_regressions(
     state_mappings=del_sm_maps,
   ).map(fn(d) {
     match d {
-      @migration.MigrationDecision::DestructiveScope(
+      MigrationDecision::DestructiveScope(
         data_context="DelJob._isDeleted_",
         record_name~,
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context="DelJob._isDeleted_",
           record_name~,
           ids=[],
@@ -1848,14 +1819,12 @@ async fn run_c2_e3_def_c7_02_regressions(
   try {
     let _ = engine.migrate(
       c_del2,
-      options=@migration.MigrationOptions::new(
-        approved_diff=Some(
-          @migration.approve_migration_diff(diff_del, del_decs_wrong),
-        ),
+      options=MigrationOptions::new(
+        approved_diff=Some(approve_migration_diff(diff_del, del_decs_wrong)),
       ),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(
+    MigrationError::DestructiveComputedOutput(
       data_context="DelJob._isDeleted_",
       ..
     ) => rejected_del_wrong = true
@@ -1871,13 +1840,13 @@ async fn run_c2_e3_def_c7_02_regressions(
 
   let del_decs_exact = del_decs_wrong.map(fn(d) {
     match d {
-      @migration.MigrationDecision::DestructiveScope(
+      MigrationDecision::DestructiveScope(
         data_context="DelJob._isDeleted_",
         record_name~,
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context="DelJob._isDeleted_",
           record_name~,
           ids=[j1_id],
@@ -1886,13 +1855,10 @@ async fn run_c2_e3_def_c7_02_regressions(
       other => other
     }
   })
-  let appr_del = @migration.approve_migration_diff(diff_del, del_decs_exact)
+  let appr_del = approve_migration_diff(diff_del, del_decs_exact)
   let del_dry = engine.migrate(
     c_del2,
-    options=@migration.MigrationOptions::new(
-      approved_diff=Some(appr_del),
-      dry_run=true,
-    ),
+    options=MigrationOptions::new(approved_diff=Some(appr_del), dry_run=true),
   )
   let mut saw_del_exact_id = false
   for ds in del_dry.deletion_scope {
@@ -1905,7 +1871,7 @@ async fn run_c2_e3_def_c7_02_regressions(
 
   let _ = engine.migrate(
     c_del2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_del)),
+    options=MigrationOptions::new(approved_diff=Some(appr_del)),
   )
   let remaining_jobs = c_del2.find_records("DelJob")
   assert_eq(remaining_jobs.length(), 1)
@@ -2076,10 +2042,7 @@ async fn run_c2_e3_def_c7_02_regressions(
     c_rg1,
     callbacks=Some(make_banner_cbs()),
   )
-  let _ = engine.setup(
-    c_rg1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_rg1, options=SetupMigrationOptions::install())
   let m1 = c_rg1.create_fact(
     "Member",
     Map([("name", @driver.SqlValue::Text("Alice"))]),
@@ -2123,15 +2086,15 @@ async fn run_c2_e3_def_c7_02_regressions(
     callbacks=Some(make_banner_cbs()),
   )
   let diff_rg = engine.generate_migration_diff(c_rg2)
-  let rg_overrides : Map[String, @migration.ComputationDecisionKind] = Map([
-    ("Membership.role", @migration.ComputationDecisionKind::StateOnly),
-    ("global:appMode", @migration.ComputationDecisionKind::StateOnly),
+  let rg_overrides : Map[String, ComputationDecisionKind] = Map([
+    ("Membership.role", ComputationDecisionKind::StateOnly),
+    ("global:appMode", ComputationDecisionKind::StateOnly),
   ])
   let rg_maps : Map[String, Map[String, String?]] = Map([
     ("Membership.role", Map([("legacy_lead", Some("lead"))])),
     ("global:appMode", Map([("v1_beta", Some("prod"))])),
   ])
-  let appr_rg = @migration.approve_migration_diff(
+  let appr_rg = approve_migration_diff(
     diff_rg,
     sm_test_build_decisions(
       diff_rg,
@@ -2141,7 +2104,7 @@ async fn run_c2_e3_def_c7_02_regressions(
   )
   let _ = engine.migrate(
     c_rg2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_rg)),
+    options=MigrationOptions::new(approved_diff=Some(appr_rg)),
   )
   assert_eq(
     c_rg2.get_global_value("leadCount"),
@@ -2167,16 +2130,13 @@ async fn run_c2_e3_def_c7_02_regressions(
     callbacks=Some(make_banner_cbs()),
   )
   let diff_rg3 = engine.generate_migration_diff(c_rg3)
-  let appr_rg3 = @migration.approve_migration_diff(
+  let appr_rg3 = approve_migration_diff(
     diff_rg3,
     sm_test_build_decisions(diff_rg3, comp_overrides=rg_overrides),
   )
   let dry_rg3 = engine.migrate(
     c_rg3,
-    options=@migration.MigrationOptions::new(
-      approved_diff=Some(appr_rg3),
-      dry_run=true,
-    ),
+    options=MigrationOptions::new(approved_diff=Some(appr_rg3), dry_run=true),
   )
   for item in dry_rg3.rebuild_plan {
     assert_true(item.data_context != "global:leadCount")
@@ -2320,7 +2280,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ]
   })
 
-  let engine_ch_v1 = @migration.MigrationEngine::new(
+  let engine_ch_v1 = MigrationEngine::new(
     function_versions=Map([("entity:Bonus", "v1"), ("entity:VipReward", "v1")]),
   )
   let c_ch1 = @runtime.Controller::new(
@@ -2332,10 +2292,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     c_ch1,
     callbacks=Some(cbs_ch_v1),
   )
-  let _ = engine_ch_v1.setup(
-    c_ch1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine_ch_v1.setup(c_ch1, options=SetupMigrationOptions::install())
   let _ = c_ch1.create_fact(
     "Order",
     Map([
@@ -2405,7 +2362,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
       ),
     ]
   })
-  let engine_ch_v2 = @migration.MigrationEngine::new(
+  let engine_ch_v2 = MigrationEngine::new(
     function_versions=Map([("entity:Bonus", "v2"), ("entity:VipReward", "v1")]),
   )
   let c_ch2 = @runtime.Controller::new(build_chain_schema(true), driver, clock~)
@@ -2421,7 +2378,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Verify simulation rollback left ZERO DDL/DML/side-effect residue!
   assert_eq(spy_hook.before_commit_calls, 0)
   assert_eq(spy_hook.after_commit_calls, 0)
-  let cat_after_sim = @migration.introspect_database_catalog(driver)
+  let cat_after_sim = introspect_database_catalog(driver)
   assert_false(cat_after_sim.tables.contains("SimAuditCheck"))
   assert_eq(c_ch1.find_records("Bonus").length(), 3)
   assert_eq(c_ch1.find_records("VipReward").length(), 2)
@@ -2435,7 +2392,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_vip_scope = false
   for req in diff_ch.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context="entity:Bonus",
         record_name=Some("Bonus"),
         ids~,
@@ -2444,7 +2401,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
         assert_eq(ids, [b3_id])
         saw_bonus_scope = true
       }
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context="entity:VipReward",
         record_name=Some("VipReward"),
         ids~,
@@ -2462,10 +2419,8 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Omitting downstream `entity:VipReward` destructive scope MUST fail with DestructiveComputedOutput!
   let ch_missing_vip = sm_test_build_decisions(diff_ch).filter(fn(d) {
     match d {
-      @migration.MigrationDecision::DestructiveScope(
-        data_context="entity:VipReward",
-        ..
-      ) => false
+      MigrationDecision::DestructiveScope(data_context="entity:VipReward", ..) =>
+        false
       _ => true
     }
   })
@@ -2473,14 +2428,12 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine_ch_v2.migrate(
       c_ch2,
-      options=@migration.MigrationOptions::new(
-        approved_diff=Some(
-          @migration.approve_migration_diff(diff_ch, ch_missing_vip),
-        ),
+      options=MigrationOptions::new(
+        approved_diff=Some(approve_migration_diff(diff_ch, ch_missing_vip)),
       ),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(
+    MigrationError::DestructiveComputedOutput(
       data_context="entity:VipReward",
       ..
     ) => rejected_missing_vip = true
@@ -2494,13 +2447,13 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(c_ch1.find_records("VipReward").length(), 2)
 
   // Approving exact IDs succeeds and matches fresh-install twin!
-  let appr_ch = @migration.approve_migration_diff(
+  let appr_ch = approve_migration_diff(
     diff_ch,
     sm_test_build_decisions(diff_ch),
   )
   let plan_ch = engine_ch_v2.migrate(
     c_ch2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_ch)),
+    options=MigrationOptions::new(approved_diff=Some(appr_ch)),
   )
   assert_eq(plan_ch.deletion_scope.length(), 2)
   assert_eq(c_ch2.find_records("Bonus").length(), 2)
@@ -2521,10 +2474,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     twin_ch,
     callbacks=Some(cbs_ch_v2),
   )
-  let _ = engine_ch_v2.setup(
-    twin_ch,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine_ch_v2.setup(twin_ch, options=SetupMigrationOptions::install())
   for pair in [("O1", 100L), ("O2", 60L), ("O3", 20L)] {
     let _ = twin_ch.create_fact(
       "Order",
@@ -2619,13 +2569,10 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     relations=[rel_pt, rel_pm_v1],
     dictionaries=[task_cnt, mem_cnt],
   )
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
   let c_r1 = @runtime.Controller::new(s_rel_v1, driver, clock~)
   @computations.register_builtin_computations_on_controller(c_r1)
-  let _ = engine.setup(
-    c_r1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_r1, options=SetupMigrationOptions::install())
 
   let p_arch = c_r1.create_fact(
     "Project",
@@ -2766,7 +2713,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_mem_exact = false
   for req in diff_r2.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context="Project._isDeleted_",
         record_name=Some("Project"),
         ids~,
@@ -2776,7 +2723,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
         assert_eq(ids, [p_arch_id])
         saw_proj_exact = true
       }
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context="Membership._isDeleted_",
         record_name=Some("Membership"),
         ids~,
@@ -2791,13 +2738,13 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(saw_proj_exact)
   assert_true(saw_mem_exact)
 
-  let appr_r2 = @migration.approve_migration_diff(
+  let appr_r2 = approve_migration_diff(
     diff_r2,
     sm_test_build_decisions(diff_r2),
   )
   let _ = engine.migrate(
     c_r2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_r2)),
+    options=MigrationOptions::new(approved_diff=Some(appr_r2)),
   )
   // Reliance cascade removed t1 & t2, leaving only t3; Membership removed link_exp, leaving link_act!
   assert_eq(c_r2.find_records("Project").length(), 1)
@@ -2828,10 +2775,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     clock~,
   )
   @computations.register_builtin_computations_on_controller(c_m1)
-  let _ = engine.setup(
-    c_m1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_m1, options=SetupMigrationOptions::install())
   for lbl in ["keep-1", "gone-1", "keep-2", "gone-2"] {
     let _ = c_m1.create_fact(
       "MirrorSrc",
@@ -2900,26 +2844,23 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(diff_m2.safety.destructive_scopes.length(), 0)
   for req in diff_m2.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::DestructiveScope(..) =>
+      MigrationDecisionRequirement::DestructiveScope(..) =>
         fail("newly created Mirror host must not require DestructiveScope")
       _ => ()
     }
   }
-  let appr_m2 = @migration.approve_migration_diff(
+  let appr_m2 = approve_migration_diff(
     diff_m2,
     sm_test_build_decisions(diff_m2),
   )
   let dry_m2 = engine.migrate(
     c_m2,
-    options=@migration.MigrationOptions::new(
-      approved_diff=Some(appr_m2),
-      dry_run=true,
-    ),
+    options=MigrationOptions::new(approved_diff=Some(appr_m2), dry_run=true),
   )
   assert_eq(dry_m2.deletion_scope.length(), 0)
   let _ = engine.migrate(
     c_m2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_m2)),
+    options=MigrationOptions::new(approved_diff=Some(appr_m2)),
   )
   let mirror_labels = c_m2
     .find_records("Mirror")
@@ -2973,13 +2914,13 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   // StateOnly with non-empty DestructiveScope MUST be rejected!
   let so_non_empty = [
-    @migration.MigrationDecision::Computation(
+    MigrationDecision::Computation(
       id="MirrorSrc._isDeleted_",
       data_context="MirrorSrc._isDeleted_",
-      decision=@migration.ComputationDecisionKind::StateOnly,
+      decision=ComputationDecisionKind::StateOnly,
       reason="keep existing rows",
     ),
-    @migration.MigrationDecision::DestructiveScope(
+    MigrationDecision::DestructiveScope(
       data_context="MirrorSrc._isDeleted_",
       record_name=Some("MirrorSrc"),
       ids=[some_src_id],
@@ -2990,14 +2931,12 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.migrate(
       c_m3,
-      options=@migration.MigrationOptions::new(
-        approved_diff=Some(
-          @migration.approve_migration_diff(diff_m3, so_non_empty),
-        ),
+      options=MigrationOptions::new(
+        approved_diff=Some(approve_migration_diff(diff_m3, so_non_empty)),
       ),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(..) =>
+    MigrationError::DestructiveComputedOutput(..) =>
       rejected_so_non_empty = true
     err =>
       fail(
@@ -3009,13 +2948,13 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   // StateOnly with empty leftover DestructiveScope (ids=[]) succeeds without deleting rows!
   let so_empty = [
-    @migration.MigrationDecision::Computation(
+    MigrationDecision::Computation(
       id="MirrorSrc._isDeleted_",
       data_context="MirrorSrc._isDeleted_",
-      decision=@migration.ComputationDecisionKind::StateOnly,
+      decision=ComputationDecisionKind::StateOnly,
       reason="keep existing rows",
     ),
-    @migration.MigrationDecision::DestructiveScope(
+    MigrationDecision::DestructiveScope(
       data_context="MirrorSrc._isDeleted_",
       record_name=Some("MirrorSrc"),
       ids=[],
@@ -3024,8 +2963,8 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   ]
   let dry_so_empty = engine.migrate(
     c_m3,
-    options=@migration.MigrationOptions::new(
-      approved_diff=Some(@migration.approve_migration_diff(diff_m3, so_empty)),
+    options=MigrationOptions::new(
+      approved_diff=Some(approve_migration_diff(diff_m3, so_empty)),
       dry_run=true,
     ),
   )
@@ -3033,17 +2972,17 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   // StateOnly with NO DestructiveScope decision succeeds and deletes 0 rows!
   let so_none = [
-    @migration.MigrationDecision::Computation(
+    MigrationDecision::Computation(
       id="MirrorSrc._isDeleted_",
       data_context="MirrorSrc._isDeleted_",
-      decision=@migration.ComputationDecisionKind::StateOnly,
+      decision=ComputationDecisionKind::StateOnly,
       reason="keep existing rows",
     ),
   ]
   let _ = engine.migrate(
     c_m3,
-    options=@migration.MigrationOptions::new(
-      approved_diff=Some(@migration.approve_migration_diff(diff_m3, so_none)),
+    options=MigrationOptions::new(
+      approved_diff=Some(approve_migration_diff(diff_m3, so_none)),
     ),
   )
   assert_eq(c_m3.find_records("MirrorSrc").length(), 6)
@@ -3064,10 +3003,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     clock~,
   )
   @computations.register_builtin_computations_on_controller(c_g1)
-  let _ = engine.setup(
-    c_g1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_g1, options=SetupMigrationOptions::install())
   let ga = c_g1.create_fact(
     "GuardHost",
     Map([("name", @driver.SqlValue::Text("stored-a"))]),
@@ -3078,7 +3014,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let ga_id = ga.id().unwrap_or("")
   let gb_id = gb.id().unwrap_or("")
-  let g1_hash = @migration.load_migration_manifest(driver).unwrap().model_hash
+  let g1_hash = load_migration_manifest(driver).unwrap().model_hash
 
   let h_v2 = @core.Entity::new("GuardHost", properties=[
     @core.Property::string("name"),
@@ -3112,7 +3048,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(diff_g2.safety.destructive_scopes[0].ids, [])
   assert_eq(diff_g2.safety.destructive_scopes[0].count, 2)
 
-  let det_handlers = @migration.MigrationHandlers::new(
+  let det_handlers = MigrationHandlers::new(
     event_rebuild=Map([
       (
         "mark_stored_a",
@@ -3132,7 +3068,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
 
   // (4b) Approving analytic empty ids=[] MUST be rejected when handler actually deletes stored-a!
-  let appr_g2_empty = @migration.approve_migration_diff(
+  let appr_g2_empty = approve_migration_diff(
     diff_g2,
     sm_test_build_decisions(diff_g2, event_handler_ref="mark_stored_a"),
   )
@@ -3140,13 +3076,13 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.migrate(
       c_g2,
-      options=@migration.MigrationOptions::new(
+      options=MigrationOptions::new(
         approved_diff=Some(appr_g2_empty),
         handlers=det_handlers,
       ),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(missing_ids~, ..) => {
+    MigrationError::DestructiveComputedOutput(missing_ids~, ..) => {
       assert_eq(missing_ids, [ga_id])
       rejected_g2_empty = true
     }
@@ -3164,19 +3100,19 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   //      the REAL `SERIALIZABLE` transaction the handler ALSO tries to delete `stored-b`!
   //      `assert_executed_deletions_approved` MUST raise `DestructiveComputedOutput` with
   //      `unexpected_ids == [gb_id]` and ROLL BACK the ENTIRE transaction (both rows + v1 manifest intact!).
-  let appr_g2_exact = @migration.approve_migration_diff(
+  let appr_g2_exact = approve_migration_diff(
     diff_g2,
     sm_test_build_decisions(diff_g2, event_handler_ref="toctou_handler").map(fn(
       d,
     ) {
       match d {
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context~,
           record_name~,
           reason~,
           ..
         ) =>
-          @migration.MigrationDecision::DestructiveScope(
+          MigrationDecision::DestructiveScope(
             data_context~,
             record_name~,
             ids=[ga_id],
@@ -3187,7 +3123,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     }),
   )
   let mut call_counter : Int32 = 0
-  let toctou_handlers = @migration.MigrationHandlers::new(
+  let toctou_handlers = MigrationHandlers::new(
     event_rebuild=Map([
       (
         "toctou_handler",
@@ -3216,13 +3152,13 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.migrate(
       c_g2,
-      options=@migration.MigrationOptions::new(
+      options=MigrationOptions::new(
         approved_diff=Some(appr_g2_exact),
         handlers=toctou_handlers,
       ),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(
+    MigrationError::DestructiveComputedOutput(
       data_context~,
       unexpected_ids~,
       missing_ids~,
@@ -3246,10 +3182,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     .map(fn(r) { r.get("name").bind(@driver.SqlValue::as_text).unwrap_or("") })
   after_rollback_names.sort()
   assert_eq(after_rollback_names, ["stored-a", "stored-b"])
-  assert_eq(
-    @migration.load_migration_manifest(driver).unwrap().model_hash,
-    g1_hash,
-  )
+  assert_eq(load_migration_manifest(driver).unwrap().model_hash, g1_hash)
 
   // (4c-2) Bidirectional execution-time TOCTOU (`missing_ids`):
   //        Simulation deletes BOTH `[ga_id, gb_id]` (matching approval `[ga_id, gb_id]`),
@@ -3258,19 +3191,19 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   //        and roll back the ENTIRE transaction!
   let both_g_ids = [ga_id, gb_id]
   both_g_ids.sort()
-  let appr_g2_both = @migration.approve_migration_diff(
+  let appr_g2_both = approve_migration_diff(
     diff_g2,
     sm_test_build_decisions(diff_g2, event_handler_ref="toctou_shrink").map(fn(
       d,
     ) {
       match d {
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context~,
           record_name~,
           reason~,
           ..
         ) =>
-          @migration.MigrationDecision::DestructiveScope(
+          MigrationDecision::DestructiveScope(
             data_context~,
             record_name~,
             ids=both_g_ids.copy(),
@@ -3281,7 +3214,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     }),
   )
   let mut shrink_calls : Int32 = 0
-  let toctou_shrink_handlers = @migration.MigrationHandlers::new(
+  let toctou_shrink_handlers = MigrationHandlers::new(
     event_rebuild=Map([
       (
         "toctou_shrink",
@@ -3308,13 +3241,13 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.migrate(
       c_g2,
-      options=@migration.MigrationOptions::new(
+      options=MigrationOptions::new(
         approved_diff=Some(appr_g2_both),
         handlers=toctou_shrink_handlers,
       ),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(
+    MigrationError::DestructiveComputedOutput(
       data_context="GuardHost._isDeleted_",
       unexpected_ids~,
       missing_ids~,
@@ -3332,25 +3265,22 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   }
   assert_true(caught_toctou_missing)
   assert_eq(c_g1.find_records("GuardHost").length(), 2)
-  assert_eq(
-    @migration.load_migration_manifest(driver).unwrap().model_hash,
-    g1_hash,
-  )
+  assert_eq(load_migration_manifest(driver).unwrap().model_hash, g1_hash)
 
   // (4d) Exact approval with deterministic handler commits cleanly!
-  let appr_g2_det = @migration.approve_migration_diff(
+  let appr_g2_det = approve_migration_diff(
     diff_g2,
     sm_test_build_decisions(diff_g2, event_handler_ref="mark_stored_a").map(fn(
       d,
     ) {
       match d {
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context~,
           record_name~,
           reason~,
           ..
         ) =>
-          @migration.MigrationDecision::DestructiveScope(
+          MigrationDecision::DestructiveScope(
             data_context~,
             record_name~,
             ids=[ga_id],
@@ -3362,7 +3292,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let plan_g2 = engine.migrate(
     c_g2,
-    options=@migration.MigrationOptions::new(
+    options=MigrationOptions::new(
       approved_diff=Some(appr_g2_det),
       handlers=det_handlers,
     ),
@@ -3404,10 +3334,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     clock~,
   )
   @computations.register_builtin_computations_on_controller(c_tk1)
-  let _ = engine.setup(
-    c_tk1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_tk1, options=SetupMigrationOptions::install())
   let s1 = c_tk1.create_fact(
     "TkSrc",
     Map([("code", @driver.SqlValue::Text("A"))]),
@@ -3504,7 +3431,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_tk_rel = false
   for req in diff_tk.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context="entity:TkSum",
         ids~,
         ..
@@ -3512,7 +3439,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
         assert_eq(ids, old_sum_ids)
         saw_tk_ent = true
       }
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context="relation:TkLink",
         ids~,
         ..
@@ -3529,13 +3456,13 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Wrong takeover destructive scope IDs MUST be rejected with DestructiveComputedOutput and 0 data loss!
   let bad_tk_decs = sm_test_build_decisions(diff_tk).map(fn(d) {
     match d {
-      @migration.MigrationDecision::DestructiveScope(
+      MigrationDecision::DestructiveScope(
         data_context="entity:TkSum",
         record_name~,
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context="entity:TkSum",
           record_name~,
           ids=[old_sum_ids[0]],
@@ -3548,17 +3475,13 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.migrate(
       c_tk2,
-      options=@migration.MigrationOptions::new(
-        approved_diff=Some(
-          @migration.approve_migration_diff(diff_tk, bad_tk_decs),
-        ),
+      options=MigrationOptions::new(
+        approved_diff=Some(approve_migration_diff(diff_tk, bad_tk_decs)),
       ),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(
-      data_context="entity:TkSum",
-      ..
-    ) => rejected_tk_wrong = true
+    MigrationError::DestructiveComputedOutput(data_context="entity:TkSum", ..) =>
+      rejected_tk_wrong = true
     err =>
       fail(
         "expected DestructiveComputedOutput for partial takeover IDs, got: " +
@@ -3569,13 +3492,13 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(c_tk1.find_records("TkSum").length(), 2)
 
   // Approve exact takeover scopes -> discards legacy rows/links and rebuilds from TkSrc!
-  let appr_tk = @migration.approve_migration_diff(
+  let appr_tk = approve_migration_diff(
     diff_tk,
     sm_test_build_decisions(diff_tk),
   )
   let _ = engine.migrate(
     c_tk2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_tk)),
+    options=MigrationOptions::new(approved_diff=Some(appr_tk)),
   )
   let new_sum_labels = c_tk2
     .find_records("TkSum")
@@ -3599,7 +3522,7 @@ async fn run_c2_e4_def_c7_01_regressions(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=1700000300000L)
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
 
   // =========================================================================
   // DEF-C7-01(a1): Entity Transform shrink -> `is_target_reliance` ChildEnt
@@ -3697,10 +3620,7 @@ async fn run_c2_e4_def_c7_01_regressions(
     c_rv1,
     callbacks=Some(make_rel_view_cbs()),
   )
-  let _ = engine.setup(
-    c_rv1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_rv1, options=SetupMigrationOptions::install())
   let _ = c_rv1.create_fact(
     "RelSrc",
     Map([("code", @driver.SqlValue::Text("keep"))]),
@@ -3739,7 +3659,7 @@ async fn run_c2_e4_def_c7_01_regressions(
   let mut saw_rv_drop = false
   for req in diff_rv.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context="entity:RelParent",
         ids~,
         ..
@@ -3751,13 +3671,13 @@ async fn run_c2_e4_def_c7_01_regressions(
     }
   }
   assert_true(saw_rv_drop)
-  let appr_rv = @migration.approve_migration_diff(
+  let appr_rv = approve_migration_diff(
     diff_rv,
     sm_test_build_decisions(diff_rv),
   )
   let _ = engine.migrate(
     c_rv2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_rv)),
+    options=MigrationOptions::new(approved_diff=Some(appr_rv)),
   )
   assert_eq(c_rv2.find_records("RelParent").length(), 1)
   assert_eq(c_rv2.find_records("RelChild").length(), 1)
@@ -3849,10 +3769,7 @@ async fn run_c2_e4_def_c7_01_regressions(
     clock~,
   )
   @computations.register_builtin_computations_on_controller(c_hd1)
-  let _ = engine.setup(
-    c_hd1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_hd1, options=SetupMigrationOptions::install())
   let hp_keep = c_hd1.create_fact(
     "HdParent",
     Map([("code", @driver.SqlValue::Text("keep"))]),
@@ -3898,7 +3815,7 @@ async fn run_c2_e4_def_c7_01_regressions(
   let mut saw_hd_scope = false
   for req in diff_hd.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context="HdParent._isDeleted_",
         ids~,
         ..
@@ -3910,13 +3827,13 @@ async fn run_c2_e4_def_c7_01_regressions(
     }
   }
   assert_true(saw_hd_scope)
-  let appr_hd = @migration.approve_migration_diff(
+  let appr_hd = approve_migration_diff(
     diff_hd,
     sm_test_build_decisions(diff_hd),
   )
   let _ = engine.migrate(
     c_hd2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_hd)),
+    options=MigrationOptions::new(approved_diff=Some(appr_hd)),
   )
   assert_eq(c_hd2.find_records("HdParent").length(), 1)
   assert_eq(c_hd2.find_records("HdChild").length(), 1)
@@ -4060,10 +3977,7 @@ async fn run_c2_e4_def_c7_01_regressions(
     c_1d_v1,
     callbacks=Some(make_rev_chain_cbs()),
   )
-  let _ = engine.setup(
-    c_1d_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_1d_v1, options=SetupMigrationOptions::install())
   let _ = c_1d_v1.create_fact(
     "Root1d",
     Map([("code", @driver.SqlValue::Text("keep"))]),
@@ -4117,7 +4031,7 @@ async fn run_c2_e4_def_c7_01_regressions(
   let mut saw_mirror_scope = false
   for req in diff_1d.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context="entity:ZParent1d",
         ids~,
         ..
@@ -4125,7 +4039,7 @@ async fn run_c2_e4_def_c7_01_regressions(
         assert_eq(ids, [drop_zp_id])
         saw_zp_scope = true
       }
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context="entity:AChildMirror1d",
         ids~,
         ..
@@ -4139,13 +4053,13 @@ async fn run_c2_e4_def_c7_01_regressions(
   assert_true(saw_zp_scope)
   assert_true(saw_mirror_scope)
 
-  let appr_1d = @migration.approve_migration_diff(
+  let appr_1d = approve_migration_diff(
     diff_1d,
     sm_test_build_decisions(diff_1d),
   )
   let _ = engine.migrate(
     c_1d_v2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_1d)),
+    options=MigrationOptions::new(approved_diff=Some(appr_1d)),
   )
   assert_eq(c_1d_v2.find_records("ZParent1d").length(), 1)
   assert_eq(c_1d_v2.find_records("Child1d").length(), 1)
@@ -4162,10 +4076,7 @@ async fn run_c2_e4_def_c7_01_regressions(
     twin_c,
     callbacks=Some(make_rev_chain_cbs()),
   )
-  let _ = engine.setup(
-    twin_c,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(twin_c, options=SetupMigrationOptions::install())
   let _ = twin_c.create_fact(
     "Root1d",
     Map([("code", @driver.SqlValue::Text("keep"))]),
@@ -4209,7 +4120,7 @@ async fn run_c2_e3_def_c8_01_regressions(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=1700000400000L)
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
 
   let make_del_sm_callbacks = fn() -> @computations.ComputationCallbacks {
     let cbs = @computations.ComputationCallbacks::new()
@@ -4308,10 +4219,7 @@ async fn run_c2_e3_def_c8_01_regressions(
     c_d1,
     callbacks=Some(make_del_sm_callbacks()),
   )
-  let _ = engine.setup(
-    c_d1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_d1, options=SetupMigrationOptions::install())
   let doc1 = c_d1.create_fact(
     "SmDoc",
     Map([("title", @driver.SqlValue::Text("doc-1"))]),
@@ -4338,7 +4246,7 @@ async fn run_c2_e3_def_c8_01_regressions(
     ),
     Some("legacy_hold"),
   )
-  let hash_d1 = @migration.load_migration_manifest(driver).unwrap().model_hash
+  let hash_d1 = load_migration_manifest(driver).unwrap().model_hash
 
   let s_d2 = build_probe_d_schema(false)
   let c_d2 = @runtime.Controller::new(s_d2, driver, clock~)
@@ -4351,23 +4259,21 @@ async fn run_c2_e3_def_c8_01_regressions(
   // Approve StateOnly + StateGraphMapping("legacy_hold" -> Some("purged")) WITHOUT DestructiveScope
   let decs_d_purge = sm_test_build_decisions(
     diff_d,
-    comp_overrides=Map([
-      (del_ctx, @migration.ComputationDecisionKind::StateOnly),
-    ]),
+    comp_overrides=Map([(del_ctx, ComputationDecisionKind::StateOnly)]),
     state_mappings=Map([(del_ctx, Map([("legacy_hold", Some("purged"))]))]),
   )
-  let appr_d_purge = @migration.approve_migration_diff(diff_d, decs_d_purge)
+  let appr_d_purge = approve_migration_diff(diff_d, decs_d_purge)
   let mut rejected_d_purge = false
   try {
     let _ = engine.migrate(
       c_d2,
-      options=@migration.MigrationOptions::new(
+      options=MigrationOptions::new(
         approved_diff=Some(appr_d_purge),
-        handlers=@migration.MigrationHandlers::new(state_values=sv_handlers),
+        handlers=MigrationHandlers::new(state_values=sv_handlers),
       ),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(data_context~, ..) => {
+    MigrationError::DestructiveComputedOutput(data_context~, ..) => {
       assert_eq(data_context, del_ctx)
       rejected_d_purge = true
     }
@@ -4379,26 +4285,21 @@ async fn run_c2_e3_def_c8_01_regressions(
   assert_true(rejected_d_purge)
   // Full rollback: zero rows lost & manifest unchanged!
   assert_eq(c_d1.find_records("SmDoc").length(), 2)
-  assert_eq(
-    @migration.load_migration_manifest(driver).unwrap().model_hash,
-    hash_d1,
-  )
+  assert_eq(load_migration_manifest(driver).unwrap().model_hash, hash_d1)
 
   // Non-deleting StateOnly + StateGraphMapping("legacy_hold" -> Some("active")):
   // MUST succeed with ZERO DestructiveScope decision and keep both rows intact.
   let decs_d_safe = sm_test_build_decisions(
     diff_d,
-    comp_overrides=Map([
-      (del_ctx, @migration.ComputationDecisionKind::StateOnly),
-    ]),
+    comp_overrides=Map([(del_ctx, ComputationDecisionKind::StateOnly)]),
     state_mappings=Map([(del_ctx, Map([("legacy_hold", Some("active"))]))]),
   )
-  let appr_d_safe = @migration.approve_migration_diff(diff_d, decs_d_safe)
+  let appr_d_safe = approve_migration_diff(diff_d, decs_d_safe)
   let _ = engine.migrate(
     c_d2,
-    options=@migration.MigrationOptions::new(
+    options=MigrationOptions::new(
       approved_diff=Some(appr_d_safe),
-      handlers=@migration.MigrationHandlers::new(state_values=sv_handlers),
+      handlers=MigrationHandlers::new(state_values=sv_handlers),
     ),
   )
   assert_eq(c_d2.find_records("SmDoc").length(), 2)
@@ -4431,10 +4332,7 @@ async fn run_c2_e3_def_c8_01_regressions(
     c_d2_v1,
     callbacks=Some(make_del_sm_callbacks()),
   )
-  let _ = engine.setup(
-    c_d2_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_d2_v1, options=SetupMigrationOptions::install())
   let d2_r1 = c_d2_v1.create_fact(
     "SmDoc",
     Map([("title", @driver.SqlValue::Text("d2-hold"))]),
@@ -4465,18 +4363,18 @@ async fn run_c2_e3_def_c8_01_regressions(
   let base_d2_decs = sm_test_build_decisions(
     diff_d2,
     event_handler_ref="d2_handler",
-    comp_overrides=Map([(del_ctx, @migration.ComputationDecisionKind::Changed)]),
+    comp_overrides=Map([(del_ctx, ComputationDecisionKind::Changed)]),
     state_mappings=Map([(del_ctx, Map([("legacy_hold", Some("purged"))]))]),
   )
   let decs_d2_empty_scope = base_d2_decs.map(fn(d) {
     match d {
-      @migration.MigrationDecision::DestructiveScope(
+      MigrationDecision::DestructiveScope(
         data_context~,
         record_name~,
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context~,
           record_name~,
           ids=[],
@@ -4485,16 +4383,14 @@ async fn run_c2_e3_def_c8_01_regressions(
       other => other
     }
   })
-  let appr_d2_empty = @migration.approve_migration_diff(
-    diff_d2, decs_d2_empty_scope,
-  )
+  let appr_d2_empty = approve_migration_diff(diff_d2, decs_d2_empty_scope)
   let mut rejected_d2_unapproved = false
   try {
     let _ = engine.migrate(
       c_d2_v2,
-      options=@migration.MigrationOptions::new(
+      options=MigrationOptions::new(
         approved_diff=Some(appr_d2_empty),
-        handlers=@migration.MigrationHandlers::new(
+        handlers=MigrationHandlers::new(
           event_rebuild=Map([
             (
               "d2_handler",
@@ -4511,7 +4407,7 @@ async fn run_c2_e3_def_c8_01_regressions(
       ),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(
+    MigrationError::DestructiveComputedOutput(
       data_context~,
       unexpected_ids~,
       missing_ids~,
@@ -4536,9 +4432,9 @@ async fn run_c2_e3_def_c8_01_regressions(
   let observed_d2 : Array[String] = []
   let _ = engine.migrate(
     c_d2_v2,
-    options=@migration.MigrationOptions::new(
+    options=MigrationOptions::new(
       approved_diff=Some(appr_d2_empty),
-      handlers=@migration.MigrationHandlers::new(
+      handlers=MigrationHandlers::new(
         event_rebuild=Map([
           (
             "d2_handler",
@@ -4572,10 +4468,7 @@ async fn run_c2_e3_def_c8_01_regressions(
     c_d2b_v1,
     callbacks=Some(make_del_sm_callbacks()),
   )
-  let _ = engine.setup(
-    c_d2b_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_d2b_v1, options=SetupMigrationOptions::install())
   let b_r1 = c_d2b_v1.create_fact(
     "SmDoc",
     Map([("title", @driver.SqlValue::Text("b-hold"))]),
@@ -4602,17 +4495,17 @@ async fn run_c2_e3_def_c8_01_regressions(
   let decs_d2b = sm_test_build_decisions(
     diff_d2b,
     event_handler_ref="d2_del_purged",
-    comp_overrides=Map([(del_ctx, @migration.ComputationDecisionKind::Changed)]),
+    comp_overrides=Map([(del_ctx, ComputationDecisionKind::Changed)]),
     state_mappings=Map([(del_ctx, Map([("legacy_hold", Some("purged"))]))]),
   ).map(fn(d) {
     match d {
-      @migration.MigrationDecision::DestructiveScope(
+      MigrationDecision::DestructiveScope(
         data_context~,
         record_name~,
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context~,
           record_name~,
           ids=[b_r1_id],
@@ -4621,12 +4514,12 @@ async fn run_c2_e3_def_c8_01_regressions(
       other => other
     }
   })
-  let appr_d2b = @migration.approve_migration_diff(diff_d2b, decs_d2b)
+  let appr_d2b = approve_migration_diff(diff_d2b, decs_d2b)
   let _ = engine.migrate(
     c_d2b_v2,
-    options=@migration.MigrationOptions::new(
+    options=MigrationOptions::new(
       approved_diff=Some(appr_d2b),
-      handlers=@migration.MigrationHandlers::new(
+      handlers=MigrationHandlers::new(
         event_rebuild=Map([
           (
             "d2_del_purged",
@@ -4756,10 +4649,7 @@ async fn run_c2_e3_def_c8_01_regressions(
     c_rd1,
     callbacks=Some(make_del_sm_callbacks()),
   )
-  let _ = engine.setup(
-    c_rd1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_rd1, options=SetupMigrationOptions::install())
   let tm = c_rd1.create_fact(
     "SmTeam",
     Map([("name", @driver.SqlValue::Text("core"))]),
@@ -4808,25 +4698,23 @@ async fn run_c2_e3_def_c8_01_regressions(
   // (c1) StateOnly + mapping to revoked (Bool(true)) without DestructiveScope MUST fail & roll back!
   let decs_rd_so = sm_test_build_decisions(
     diff_rd,
-    comp_overrides=Map([
-      (rel_del_ctx, @migration.ComputationDecisionKind::StateOnly),
-    ]),
+    comp_overrides=Map([(rel_del_ctx, ComputationDecisionKind::StateOnly)]),
     state_mappings=Map([
       (rel_del_ctx, Map([("legacy_suspended", Some("revoked"))])),
     ]),
   )
-  let appr_rd_so = @migration.approve_migration_diff(diff_rd, decs_rd_so)
+  let appr_rd_so = approve_migration_diff(diff_rd, decs_rd_so)
   let mut rejected_rd_so = false
   try {
     let _ = engine.migrate(
       c_rd2,
-      options=@migration.MigrationOptions::new(
+      options=MigrationOptions::new(
         approved_diff=Some(appr_rd_so),
-        handlers=@migration.MigrationHandlers::new(state_values=sv_handlers),
+        handlers=MigrationHandlers::new(state_values=sv_handlers),
       ),
     )
   } catch {
-    @migration.MigrationError::DestructiveComputedOutput(data_context~, ..) => {
+    MigrationError::DestructiveComputedOutput(data_context~, ..) => {
       assert_eq(data_context, rel_del_ctx)
       rejected_rd_so = true
     }
@@ -4844,21 +4732,19 @@ async fn run_c2_e3_def_c8_01_regressions(
   let decs_rd_ch = sm_test_build_decisions(
     diff_rd,
     event_handler_ref="rel_del_revoked",
-    comp_overrides=Map([
-      (rel_del_ctx, @migration.ComputationDecisionKind::Changed),
-    ]),
+    comp_overrides=Map([(rel_del_ctx, ComputationDecisionKind::Changed)]),
     state_mappings=Map([
       (rel_del_ctx, Map([("legacy_suspended", Some("revoked"))])),
     ]),
   ).map(fn(d) {
     match d {
-      @migration.MigrationDecision::DestructiveScope(
+      MigrationDecision::DestructiveScope(
         data_context~,
         record_name~,
         reason~,
         ..
       ) =>
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context~,
           record_name~,
           ids=[lnk1_id],
@@ -4867,12 +4753,12 @@ async fn run_c2_e3_def_c8_01_regressions(
       other => other
     }
   })
-  let appr_rd_ch = @migration.approve_migration_diff(diff_rd, decs_rd_ch)
+  let appr_rd_ch = approve_migration_diff(diff_rd, decs_rd_ch)
   let _ = engine.migrate(
     c_rd2,
-    options=@migration.MigrationOptions::new(
+    options=MigrationOptions::new(
       approved_diff=Some(appr_rd_ch),
-      handlers=@migration.MigrationHandlers::new(
+      handlers=MigrationHandlers::new(
         event_rebuild=Map([
           (
             "rel_del_revoked",
@@ -4908,7 +4794,7 @@ async fn run_c2_e4_def_c8_02_regressions(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=1700000500000L)
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
 
   // =========================================================================
   // DEF-C8-02(a) Probe E: Cross-property-entity star reliance topology
@@ -5007,10 +4893,7 @@ async fn run_c2_e4_def_c8_02_regressions(
     c_e1,
     callbacks=Some(make_probe_e_cbs()),
   )
-  let _ = engine.setup(
-    c_e1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_e1, options=SetupMigrationOptions::install())
   let own_keep = c_e1.create_fact(
     "AOwner",
     Map([("code", @driver.SqlValue::Text("keep"))]),
@@ -5077,13 +4960,10 @@ async fn run_c2_e4_def_c8_02_regressions(
     callbacks=Some(make_probe_e_cbs()),
   )
   let diff_e = engine.generate_migration_diff(c_e2)
-  let appr_e = @migration.approve_migration_diff(
-    diff_e,
-    sm_test_build_decisions(diff_e),
-  )
+  let appr_e = approve_migration_diff(diff_e, sm_test_build_decisions(diff_e))
   let _ = engine.migrate(
     c_e2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_e)),
+    options=MigrationOptions::new(approved_diff=Some(appr_e)),
   )
   assert_eq(c_e2.find_records("ZDerivedParent").length(), 1)
   assert_eq(c_e2.find_records("ChildE").length(), 1)
@@ -5105,10 +4985,7 @@ async fn run_c2_e4_def_c8_02_regressions(
     twin_e,
     callbacks=Some(make_probe_e_cbs()),
   )
-  let _ = engine.setup(
-    twin_e,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(twin_e, options=SetupMigrationOptions::install())
   let t_own = twin_e.create_fact(
     "AOwner",
     Map([("code", @driver.SqlValue::Text("keep"))]),
@@ -5319,10 +5196,7 @@ async fn run_c2_e4_def_c8_02_regressions(
     c_2h1,
     callbacks=Some(make_probe_e_cbs()),
   )
-  let _ = engine.setup(
-    c_2h1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_2h1, options=SetupMigrationOptions::install())
   let o2_keep = c_2h1.create_fact(
     "AOwner2",
     Map([("code", @driver.SqlValue::Text("keep"))]),
@@ -5452,21 +5326,19 @@ async fn run_c2_e4_def_c8_02_regressions(
   let diff_2h = engine.generate_migration_diff(c_2h2)
   let decs_2h = sm_test_build_decisions(
     diff_2h,
-    comp_overrides=Map([
-      ("GrandNode2.tier", @migration.ComputationDecisionKind::StateOnly),
-    ]),
+    comp_overrides=Map([("GrandNode2.tier", ComputationDecisionKind::StateOnly)]),
     state_mappings=Map([
       ("GrandNode2.tier", Map([("legacy_vip", Some("gold"))])),
     ]),
   ).map(fn(d) {
     match d {
-      @migration.MigrationDecision::DestructiveScope(
+      MigrationDecision::DestructiveScope(
         data_context~,
         record_name~,
         reason~,
         ..
       ) if data_context == "entity:ZParent2" =>
-        @migration.MigrationDecision::DestructiveScope(
+        MigrationDecision::DestructiveScope(
           data_context~,
           record_name~,
           ids=[p2_drop_id],
@@ -5475,10 +5347,10 @@ async fn run_c2_e4_def_c8_02_regressions(
       other => other
     }
   })
-  let appr_2h = @migration.approve_migration_diff(diff_2h, decs_2h)
+  let appr_2h = approve_migration_diff(diff_2h, decs_2h)
   let _ = engine.migrate(
     c_2h2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_2h)),
+    options=MigrationOptions::new(approved_diff=Some(appr_2h)),
   )
   let rem_grands = c_2h2.find_records("GrandNode2")
   assert_eq(rem_grands.length(), 1)
@@ -5627,10 +5499,7 @@ async fn run_c2_e4_def_c8_02_regressions(
     c_w1,
     callbacks=Some(make_wildcard_cbs()),
   )
-  let _ = engine.setup(
-    c_w1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_w1, options=SetupMigrationOptions::install())
   let _ = c_w1.create_fact(
     "WOwner",
     Map([("points", @driver.SqlValue::Int(20L))]),
@@ -5649,13 +5518,10 @@ async fn run_c2_e4_def_c8_02_regressions(
     callbacks=Some(make_wildcard_cbs()),
   )
   let diff_w = engine.generate_migration_diff(c_w2)
-  let appr_w = @migration.approve_migration_diff(
-    diff_w,
-    sm_test_build_decisions(diff_w),
-  )
+  let appr_w = approve_migration_diff(diff_w, sm_test_build_decisions(diff_w))
   let _ = engine.migrate(
     c_w2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_w)),
+    options=MigrationOptions::new(approved_diff=Some(appr_w)),
   )
   let cards_w2 = c_w2.find_records("AWildcardCard")
   assert_eq(cards_w2.length(), 1)
@@ -5670,7 +5536,7 @@ async fn run_c2_e4_def_c10_01_regressions(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=1700000600000L)
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
 
   // =========================================================================
   // DEF-C10-01(a) Probe V1a: MergedEntity([AA_Host, ZMid]) sharing property
@@ -5778,10 +5644,7 @@ async fn run_c2_e4_def_c10_01_regressions(
     c_v1a_1,
     callbacks=Some(make_v1a_cbs()),
   )
-  let _ = engine.setup(
-    c_v1a_1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_v1a_1, options=SetupMigrationOptions::install())
   let host_rec = c_v1a_1.create_fact(
     "AA_Host",
     Map([("label", @driver.SqlValue::Text("host-1"))]),
@@ -5856,13 +5719,13 @@ async fn run_c2_e4_def_c10_01_regressions(
     callbacks=Some(make_v1a_cbs()),
   )
   let diff_v1a = engine.generate_migration_diff(c_v1a_2)
-  let appr_v1a = @migration.approve_migration_diff(
+  let appr_v1a = approve_migration_diff(
     diff_v1a,
     sm_test_build_decisions(diff_v1a),
   )
   let _ = engine.migrate(
     c_v1a_2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_v1a)),
+    options=MigrationOptions::new(approved_diff=Some(appr_v1a)),
   )
   assert_eq(c_v1a_2.find_records("ZParent").length(), 1)
   assert_eq(c_v1a_2.find_records("ZChild").length(), 1)
@@ -5884,10 +5747,7 @@ async fn run_c2_e4_def_c10_01_regressions(
     twin_v1a,
     callbacks=Some(make_v1a_cbs()),
   )
-  let _ = engine.setup(
-    twin_v1a,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(twin_v1a, options=SetupMigrationOptions::install())
   let t_host = twin_v1a.create_fact(
     "AA_Host",
     Map([("label", @driver.SqlValue::Text("host-1"))]),
@@ -6052,10 +5912,7 @@ async fn run_c2_e4_def_c10_01_regressions(
     c_v1b_1,
     callbacks=Some(make_v1b_cbs()),
   )
-  let _ = engine.setup(
-    c_v1b_1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_v1b_1, options=SetupMigrationOptions::install())
   let _ = c_v1b_1.create_fact(
     "SeedA",
     Map([("code", @driver.SqlValue::Text("keep"))]),
@@ -6085,10 +5942,7 @@ async fn run_c2_e4_def_c10_01_regressions(
   // MUST NOT require AsyncCompletionHandler for untouched sibling SideB.asyncNote!
   for req in diff_v1b.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::AsyncCompletionHandler(
-        data_context~,
-        ..
-      ) =>
+      MigrationDecisionRequirement::AsyncCompletionHandler(data_context~, ..) =>
         fail(
           "Untouched sibling falsely required AsyncCompletionHandler: " +
           data_context,
@@ -6096,14 +5950,14 @@ async fn run_c2_e4_def_c10_01_regressions(
       _ => ()
     }
   }
-  let appr_v1b = @migration.approve_migration_diff(
+  let appr_v1b = approve_migration_diff(
     diff_v1b,
     sm_test_build_decisions(diff_v1b),
   )
   // Succeeds with ZERO async handlers!
   let _ = engine.migrate(
     c_v1b_2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_v1b)),
+    options=MigrationOptions::new(approved_diff=Some(appr_v1b)),
   )
   assert_eq(c_v1b_2.find_records("SideA").length(), 1)
   assert_eq(
@@ -6305,10 +6159,7 @@ async fn run_c2_e4_def_c10_01_regressions(
     c_mr1,
     callbacks=Some(make_mr_cbs()),
   )
-  let _ = engine.setup(
-    c_mr1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(c_mr1, options=SetupMigrationOptions::install())
   let org_r = c_mr1.create_fact(
     "MROrg",
     Map([("name", @driver.SqlValue::Text("org1"))]),
@@ -6346,10 +6197,7 @@ async fn run_c2_e4_def_c10_01_regressions(
   // MUST NOT falsely dirty untouched sibling RelB.asyncTag via MergedRelation AllLinks!
   for req in diff_mr.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::AsyncCompletionHandler(
-        data_context~,
-        ..
-      ) =>
+      MigrationDecisionRequirement::AsyncCompletionHandler(data_context~, ..) =>
         fail(
           "Untouched sibling RelB falsely required AsyncCompletionHandler: " +
           data_context,
@@ -6357,13 +6205,13 @@ async fn run_c2_e4_def_c10_01_regressions(
       _ => ()
     }
   }
-  let appr_mr = @migration.approve_migration_diff(
+  let appr_mr = approve_migration_diff(
     diff_mr,
     sm_test_build_decisions(diff_mr),
   )
   let _ = engine.migrate(
     c_mr2,
-    options=@migration.MigrationOptions::new(approved_diff=Some(appr_mr)),
+    options=MigrationOptions::new(approved_diff=Some(appr_mr)),
   )
   // v2: RelA.weight=15, RelB.weight=7 => allLinksTotalWeight=22.0, RelB.asyncTag untouched!
   assert_eq(

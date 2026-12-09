@@ -205,16 +205,14 @@ async fn q1_run_qualification_on_backend(
     Some(@driver.SqlValue::Int(1L)),
   )
   // Controller::setup_with_mode(Install) with MigrationSetupHook registered writes manifest baseline
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
   let hooked_ctrl = @runtime.Controller::new(compat_schema, drv, clock~)
   @computations.register_builtin_computations_on_controller(hooked_ctrl)
-  let hook = engine.as_setup_hook(
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let hook = engine.as_setup_hook(options=SetupMigrationOptions::install())
   hooked_ctrl.register_setup_hook(hook)
   hooked_ctrl.setup_with_mode(@runtime.SetupMode::Install)
   assert_eq(hook.last_error(), None)
-  let manifest_opt = @migration.load_migration_manifest(drv)
+  let manifest_opt = load_migration_manifest(drv)
   assert_true(manifest_opt is Some(_))
   drv.close()
 }

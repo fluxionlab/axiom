@@ -184,7 +184,7 @@ fn find_word_outside_parens(text_upper : String, word : String) -> Int32 {
 ///|
 /// Strips trailing SQL column constraint clauses (PRIMARY KEY, NOT NULL, DEFAULT, REFERENCES, etc.)
 /// leaving only the base column type DDL fragment.
-pub fn strip_column_constraint_clauses(field_type : String) -> String {
+fn strip_column_constraint_clauses(field_type : String) -> String {
   let trimmed = collapse_whitespace(field_type)
   let upper = ascii_to_upper(trimmed)
   let keywords = [
@@ -203,7 +203,7 @@ pub fn strip_column_constraint_clauses(field_type : String) -> String {
 
 ///|
 /// Normalizes a SQLite column type string for catalog comparison.
-pub fn canonical_sqlite_column_type(field_type : String) -> String {
+fn canonical_sqlite_column_type(field_type : String) -> String {
   let base = ascii_to_upper(strip_column_constraint_clauses(field_type))
   let chars = base.to_array()
   let buf = StringBuilder()
@@ -256,7 +256,7 @@ pub fn canonical_sqlite_column_type(field_type : String) -> String {
 ///|
 /// Maps PostgreSQL DDL type fragments (including serial pseudo-types) to a lookup name
 /// suitable for server-side resolution via `pg_type` / `to_regtype($1)`.
-pub fn postgres_type_lookup_name(field_type : String) -> String {
+fn postgres_type_lookup_name(field_type : String) -> String {
   let type_name = strip_column_constraint_clauses(field_type)
   let lower = ascii_to_lower(type_name)
   match lower {
@@ -270,7 +270,7 @@ pub fn postgres_type_lookup_name(field_type : String) -> String {
 ///|
 /// Resolves a PostgreSQL column type DDL fragment to its canonical `pg_type.typname`
 /// (matching `information_schema.columns.udt_name`) using PostgreSQL's own `to_regtype`.
-pub async fn resolve_pg_regtype(
+async fn resolve_pg_regtype(
   driver : &@driver.DatabaseDriver,
   declared_type : String,
 ) -> String raise MigrationError {
@@ -747,7 +747,7 @@ pub async fn introspect_database_catalog(
 
 ///|
 /// Introspects the live SQLite or PostgreSQL database catalog inside an active transaction `tx`.
-pub async fn introspect_database_catalog_in_tx(
+async fn introspect_database_catalog_in_tx(
   tx : &@driver.TransactionConn,
 ) -> DatabaseCatalog raise MigrationError {
   introspect_catalog_with_query(tx.dialect(), async fn(sql, params) {
@@ -758,7 +758,7 @@ pub async fn introspect_database_catalog_in_tx(
 ///|
 /// Returns true if the catalog contains any non-migration-control table (indicating an
 /// already-initialized or legacy database rather than a fresh empty database).
-pub fn has_existing_database_state(catalog : DatabaseCatalog) -> Bool {
+fn has_existing_database_state(catalog : DatabaseCatalog) -> Bool {
   for tname in catalog.table_names {
     if tname != migration_manifest_table_name &&
       tname != "_MigrationRunState_" &&
@@ -776,7 +776,7 @@ pub fn has_existing_database_state(catalog : DatabaseCatalog) -> Bool {
 ///|
 /// Returns the managed constraint kind for a physical catalog index name, or `None` for
 /// non-managed indexes (PK, FK `idx_*`, OneToOne `uq_*`, join-table built-in `UNIQUE`).
-pub fn classify_managed_index_name(
+fn classify_managed_index_name(
   index_name : String,
   definition : String,
 ) -> @storage.ManagedConstraintKind? {
@@ -796,7 +796,7 @@ pub fn classify_managed_index_name(
 
 ///|
 /// Returns true if a CHECK constraint physical name belongs to a framework-managed `NonNullConstraint`.
-pub fn is_managed_check_name(check_name : String) -> Bool {
+fn is_managed_check_name(check_name : String) -> Bool {
   check_name.has_prefix("axiom_nn_")
 }
 
@@ -1554,7 +1554,7 @@ fn PredParser::parse_or(self : PredParser) -> String {
 /// Rewrites PostgreSQL catalog deparsings (`= ANY (ARRAY[...])`, `<> ALL (ARRAY[...])`,
 /// `~~ like_escape(pat, esc)`, `'-5'::integer`, `(1.5)::double precision`, single-element `IN`/`NOT IN`)
 /// to a single canonical form without stripping semantically meaningful parentheses.
-pub fn normalize_sql_predicate(raw : String) -> String {
+fn normalize_sql_predicate(raw : String) -> String {
   let tokens = tokenize_sql_predicate(raw)
   if tokens.length() == 0 {
     return ""
@@ -1576,7 +1576,7 @@ pub fn normalize_sql_predicate(raw : String) -> String {
 ///|
 /// Checks whether a live catalog index matches a declared `ManagedConstraintSpec`
 /// (exact unique flag, ordered columns, and normalized WHERE predicate).
-pub fn catalog_index_matches_spec(
+fn catalog_index_matches_spec(
   schema_dialect : @storage.SchemaDialect,
   spec : @storage.ManagedConstraintSpec,
   col_by_prop : Map[String, @storage.ColumnMapping],
@@ -1605,7 +1605,7 @@ pub fn catalog_index_matches_spec(
 
 ///|
 /// Checks whether a live catalog CHECK constraint matches a declared `NonNullConstraint` spec.
-pub fn catalog_check_matches_spec(
+fn catalog_check_matches_spec(
   spec : @storage.ManagedConstraintSpec,
   actual : CatalogCheckConstraint,
 ) -> Bool {

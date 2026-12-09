@@ -352,24 +352,24 @@ async fn verify_manifest_persistence_and_guard(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let schema = build_rich_schema()
-  let manifest = @migration.build_migration_manifest(schema)
+  let manifest = build_migration_manifest(schema)
   assert_eq(manifest.generator_version, "1")
   assert_eq(manifest.model_hash.length(), 64)
 
   // Save to dedicated _MigrationManifest_ table and verify round-trip equality
-  @migration.save_migration_manifest(driver, manifest, 1700000000000L)
-  let loaded = @migration.load_migration_manifest(driver)
+  save_migration_manifest(driver, manifest, 1700000000000L)
+  let loaded = load_migration_manifest(driver)
   assert_eq(loaded, Some(manifest))
 
   // Verify _MigrationManifest_ is isolated from _RealDictionary_
-  let catalog = @migration.introspect_database_catalog(driver)
-  assert_true(catalog.tables.contains(@migration.migration_manifest_table_name))
+  let catalog = introspect_database_catalog(driver)
+  assert_true(catalog.tables.contains(migration_manifest_table_name))
   assert_false(catalog.tables.contains(@storage.real_dictionary_table_name))
 
   // Verify generatorVersion guard rejects unknown version
   let d = driver.dialect()
   let bad_ver_sql = "UPDATE " +
-    d.quote_identifier(@migration.migration_manifest_table_name) +
+    d.quote_identifier(migration_manifest_table_name) +
     " SET " +
     d.quote_identifier("generator_version") +
     " = " +
@@ -380,17 +380,14 @@ async fn verify_manifest_persistence_and_guard(
     d.placeholder(2)
   let _ = driver.execute(bad_ver_sql, [
     @driver.SqlValue::Text("99"),
-    @driver.SqlValue::Text(@migration.migration_manifest_current_key),
+    @driver.SqlValue::Text(migration_manifest_current_key),
   ])
   let mut saw_bad_ver = false
   try {
-    let _ = @migration.load_migration_manifest(driver)
+    let _ = load_migration_manifest(driver)
   } catch {
-    @migration.MigrationError::UnsupportedGeneratorVersion(
-      expected~,
-      actual~,
-      ..
-    ) => saw_bad_ver = expected == "1" && actual == "99"
+    MigrationError::UnsupportedGeneratorVersion(expected~, actual~, ..) =>
+      saw_bad_ver = expected == "1" && actual == "99"
     _ => ()
   }
   assert_true(saw_bad_ver)
@@ -398,10 +395,10 @@ async fn verify_manifest_persistence_and_guard(
   // Restore valid version, then corrupt model_hash column to verify integrity check
   let _ = driver.execute(bad_ver_sql, [
     @driver.SqlValue::Text("1"),
-    @driver.SqlValue::Text(@migration.migration_manifest_current_key),
+    @driver.SqlValue::Text(migration_manifest_current_key),
   ])
   let bad_hash_sql = "UPDATE " +
-    d.quote_identifier(@migration.migration_manifest_table_name) +
+    d.quote_identifier(migration_manifest_table_name) +
     " SET " +
     d.quote_identifier("model_hash") +
     " = " +
@@ -414,13 +411,13 @@ async fn verify_manifest_persistence_and_guard(
     @driver.SqlValue::Text(
       "0000000000000000000000000000000000000000000000000000000000000000",
     ),
-    @driver.SqlValue::Text(@migration.migration_manifest_current_key),
+    @driver.SqlValue::Text(migration_manifest_current_key),
   ])
   let mut saw_corrupted = false
   try {
-    let _ = @migration.load_migration_manifest(driver)
+    let _ = load_migration_manifest(driver)
   } catch {
-    @migration.MigrationError::ManifestCorrupted(..) => saw_corrupted = true
+    MigrationError::ManifestCorrupted(..) => saw_corrupted = true
     _ => ()
   }
   assert_true(saw_corrupted)
@@ -430,26 +427,24 @@ async fn verify_manifest_persistence_and_guard(
 async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-computation mutation sensitivity, and SQLite+PG manifest persistence" {
   // 1. Standard FIPS 180-4 SHA-256 test vectors (verifies bit-exact parity across native and js)
   assert_eq(
-    @migration.sha256_hex(""),
+    sha256_hex(""),
     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   )
   assert_eq(
-    @migration.sha256_hex("abc"),
+    sha256_hex("abc"),
     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   )
   assert_eq(
-    @migration.sha256_hex(
-      "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
-    ),
+    sha256_hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
     "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
   )
   // UTF-8 multi-byte vectors (3-byte CJK + 4-byte surrogate-pair emoji verified against OpenSSL SHA-256)
   assert_eq(
-    @migration.sha256_hex("axiom-迁移"),
+    sha256_hex("axiom-迁移"),
     "027f9738946222f805e63ae098e2732727256165658e94761e10c25246c4b07e",
   )
   assert_eq(
-    @migration.sha256_hex("axiom-🚀-迁移"),
+    sha256_hex("axiom-🚀-迁移"),
     "af17f75c56dd9c5645a593623a729beebc525fdbd5c150c92781fb472f290587",
   )
 
@@ -477,19 +472,16 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
     ]),
   )
   assert_eq(
-    @migration.canonical_json_stringify(j1),
+    canonical_json_stringify(j1),
     "{\"a\":{\"a\":0,\"b\":true},\"z\":1}",
   )
-  assert_eq(
-    @migration.canonical_json_stringify(j1),
-    @migration.canonical_json_stringify(j2),
-  )
+  assert_eq(canonical_json_stringify(j1), canonical_json_stringify(j2))
 
   // 3. Order-invariance across entities, properties, and dictionaries
   let base_schema = build_rich_schema()
   let rev_schema = build_rich_schema(reverse_order=true)
-  let m_base = @migration.build_migration_manifest(base_schema)
-  let m_rev = @migration.build_migration_manifest(rev_schema)
+  let m_base = build_migration_manifest(base_schema)
+  let m_rev = build_migration_manifest(rev_schema)
   assert_eq(m_base.model_hash, m_rev.model_hash)
   assert_eq(m_base.to_canonical_json_string(), m_rev.to_canonical_json_string())
   // Verify all 13 declared computations covering all 12 distinct ComputationSpec types are captured
@@ -501,16 +493,16 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
   assert_eq(distinct_types.length(), 12)
   assert_eq(m_base.sequences.length(), 1)
   // Verify full JSON round-trip
-  let rt = @migration.MigrationManifest::from_json_string(
+  let rt = MigrationManifest::from_json_string(
     m_base.to_canonical_json_string(),
   )
   assert_eq(rt, m_base)
 
   // 4. Mutation sensitivity across every semantic dimension
-  let mutations : Array[(String, @migration.MigrationManifest)] = [
+  let mutations : Array[(String, MigrationManifest)] = [
     (
       "custom_property_type_args",
-      @migration.build_migration_manifest(
+      build_migration_manifest(
         build_rich_schema(
           custom_args=Some(Json::object(Map([("dim", Json::number(256.0))]))),
         ),
@@ -518,7 +510,7 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
     ),
     (
       "default_value_changed",
-      @migration.build_migration_manifest(
+      build_migration_manifest(
         build_rich_schema(
           default_val=Some(
             @core.DefaultValueSpec::Literal(Json::string("open")),
@@ -528,19 +520,15 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
     ),
     (
       "every_not_empty_toggled",
-      @migration.build_migration_manifest(
-        build_rich_schema(every_not_empty=false),
-      ),
+      build_migration_manifest(build_rich_schema(every_not_empty=false)),
     ),
     (
       "state_machine_pure_transfer_added",
-      @migration.build_migration_manifest(
-        build_rich_schema(sm_extra_transfer=true),
-      ),
+      build_migration_manifest(build_rich_schema(sm_extra_transfer=true)),
     ),
     (
       "state_machine_transfer_compute_target_added",
-      @migration.build_migration_manifest(
+      build_migration_manifest(
         build_rich_schema(
           sm_extra_transfer=true,
           sm_transfer_compute_target=Some("resolveArchiveTarget"),
@@ -549,23 +537,21 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
     ),
     (
       "state_machine_initial_changed",
-      @migration.build_migration_manifest(
-        build_rich_schema(sm_initial="approved"),
-      ),
+      build_migration_manifest(build_rich_schema(sm_initial="approved")),
     ),
     (
       "state_machine_compute_value_added",
-      @migration.build_migration_manifest(
+      build_migration_manifest(
         build_rich_schema(sm_compute_val=Some("computeApprovedLabel")),
       ),
     ),
     (
       "scoped_sequence_step_changed",
-      @migration.build_migration_manifest(build_rich_schema(seq_step=10L)),
+      build_migration_manifest(build_rich_schema(seq_step=10L)),
     ),
     (
       "custom_computation_config_changed",
-      @migration.build_migration_manifest(
+      build_migration_manifest(
         build_rich_schema(
           custom_config=Some(Json::object(Map([("v", Json::number(2.0))]))),
         ),
@@ -573,20 +559,20 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
     ),
     (
       "function_version_changed",
-      @migration.build_migration_manifest(
+      build_migration_manifest(
         base_schema,
         function_versions=Map([("global:customMetric", "v2")]),
       ),
     ),
     (
       "entity_identity_order_changed",
-      @migration.build_migration_manifest(
+      build_migration_manifest(
         build_rich_schema(identity_props=["tenant", "code"]),
       ),
     ),
     (
       "partial_unique_where_changed",
-      @migration.build_migration_manifest(
+      build_migration_manifest(
         build_rich_schema(
           unique_where=Some(
             @core.BoolExp::atom(
@@ -599,19 +585,17 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
     ),
     (
       "non_null_constraint_removed",
-      @migration.build_migration_manifest(
-        build_rich_schema(include_non_null=false),
-      ),
+      build_migration_manifest(build_rich_schema(include_non_null=false)),
     ),
     (
       "relation_layout_changed_n_to_1",
-      @migration.build_migration_manifest(
+      build_migration_manifest(
         build_rich_schema(rel_cardinality=@core.Cardinality::ManyToOne),
       ),
     ),
     (
       "relation_reliance_changed",
-      @migration.build_migration_manifest(
+      build_migration_manifest(
         build_rich_schema(
           rel_cardinality=@core.Cardinality::OneToMany,
           rel_reliance=true,
@@ -620,15 +604,13 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
     ),
     (
       "entity_retention_changed",
-      @migration.build_migration_manifest(
+      build_migration_manifest(
         build_rich_schema(retention=Some(@core.EntityRetention::Forever)),
       ),
     ),
     (
       "async_config_removed",
-      @migration.build_migration_manifest(
-        build_rich_schema(transform_async=None),
-      ),
+      build_migration_manifest(build_rich_schema(transform_async=None)),
     ),
   ]
   for pair in mutations {
@@ -639,13 +621,13 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
     )
   }
   // Isolate is_target_reliance toggle on identical OneToMany relation
-  let m_o2m_no_rel = @migration.build_migration_manifest(
+  let m_o2m_no_rel = build_migration_manifest(
     build_rich_schema(
       rel_cardinality=@core.Cardinality::OneToMany,
       rel_reliance=false,
     ),
   )
-  let m_o2m_rel = @migration.build_migration_manifest(
+  let m_o2m_rel = build_migration_manifest(
     build_rich_schema(
       rel_cardinality=@core.Cardinality::OneToMany,
       rel_reliance=true,
@@ -657,7 +639,7 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
   let e_a = @core.Entity::new("EA", properties=[@core.Property::string("tag")])
   let e_b = @core.Entity::new("EB", properties=[@core.Property::string("tag")])
   let e_c = @core.Entity::new("EC", properties=[@core.Property::string("tag")])
-  let m_view1 = @migration.build_migration_manifest(
+  let m_view1 = build_migration_manifest(
     @core.Schema::new(entities=[
       e_a,
       e_b,
@@ -675,7 +657,7 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
       ]),
     ]),
   )
-  let m_view2 = @migration.build_migration_manifest(
+  let m_view2 = build_migration_manifest(
     @core.Schema::new(entities=[
       e_a,
       e_b,
@@ -693,7 +675,7 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
       ]),
     ]),
   )
-  let m_view3 = @migration.build_migration_manifest(
+  let m_view3 = build_migration_manifest(
     @core.Schema::new(entities=[
       e_a,
       e_b,
@@ -715,7 +697,7 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
   assert_true(m_view1.model_hash != m_view3.model_hash)
 
   // Verify bit-exact cross-target (native == js) determinism on rich manifest model_hash
-  let expected_pinned_rich_hash = @migration.sha256_canonical_json(
+  let expected_pinned_rich_hash = sha256_canonical_json(
     @json.parse(m_base.to_canonical_json_string()),
   )
   assert_eq(expected_pinned_rich_hash.length(), 64)
@@ -724,7 +706,7 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
   // must be strictly order-invariant AND preserve every transfer's compute_target_name in function_signature.
   let make_multi_transfer_sm = fn(
     transfers : Array[@core.StateTransferSpec],
-  ) -> @migration.MigrationManifest raise @core.SchemaError {
+  ) -> MigrationManifest raise @core.SchemaError {
     let ev = @core.Entity::new("AuditEvent", properties=[
       @core.Property::string("orderId"),
       @core.Property::string("altOrderId"),
@@ -747,7 +729,7 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
         ),
       ),
     ])
-    @migration.build_migration_manifest(@core.Schema::new(entities=[ev, ord]))
+    build_migration_manifest(@core.Schema::new(entities=[ev, ord]))
   }
   let tr1 = @core.StateTransferSpec::new(
     current="pending",
@@ -829,9 +811,9 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
   }
 
   // 5. compatible_from metadata annotation does NOT alter model_hash
-  let annotated = @migration.declare_migration_compatibility(
+  let annotated = declare_migration_compatibility(
     m_base,
-    @migration.build_migration_manifest(build_rich_schema(seq_step=5L)),
+    build_migration_manifest(build_rich_schema(seq_step=5L)),
     { from_model_hash: "prev_hash", compatible: true, reasons: [], },
   )
   assert_eq(annotated.model_hash, m_base.model_hash)

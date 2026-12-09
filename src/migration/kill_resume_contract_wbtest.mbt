@@ -1,4 +1,52 @@
 ///|
+/// Loads all `_MigrationOpLog_` entries recorded for `migration_id`, ordered by `op_key`.
+async fn load_migration_op_log(
+  driver : &@driver.DatabaseDriver,
+  migration_id : String,
+) -> Array[MigrationOpLogEntry] raise MigrationError {
+  let catalog = introspect_database_catalog(driver)
+  if !catalog.tables.contains(migration_op_log_table_name) {
+    return []
+  }
+  let d = driver.dialect()
+  let sql = "SELECT " +
+    d.quote_identifier("migration_id") +
+    ", " +
+    d.quote_identifier("op_key") +
+    ", " +
+    d.quote_identifier("completed_at") +
+    " FROM " +
+    d.quote_identifier(migration_op_log_table_name) +
+    " WHERE " +
+    d.quote_identifier("migration_id") +
+    " = " +
+    d.placeholder(1) +
+    " ORDER BY " +
+    d.quote_identifier("op_key") +
+    " ASC"
+  let rows = driver.query(sql, [@driver.SqlValue::Text(migration_id)]) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  let out : Array[MigrationOpLogEntry] = []
+  for row in rows {
+    let mid = match row.get("migration_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => migration_id
+    }
+    let key = match row.get("op_key") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let ts = match row.get("completed_at") {
+      Some(v) => sql_value_to_int64(v)
+      None => 0L
+    }
+    out.push({ migration_id: mid, op_key: key, completed_at: ts, })
+  }
+  out
+}
+
+///|
 fn k1_make_v1_schema() -> @core.Schema raise {
   let acc = @core.Entity::new(
     "KAccount",
@@ -411,7 +459,7 @@ fn k1_make_callbacks() -> @computations.ComputationCallbacks {
 }
 
 ///|
-fn k1_make_migration_handlers() -> @migration.MigrationHandlers {
+fn k1_make_migration_handlers() -> MigrationHandlers {
   let state_values : Map[
     String,
     (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError,
@@ -421,7 +469,7 @@ fn k1_make_migration_handlers() -> @migration.MigrationHandlers {
     ("stage_approved", fn(_last, _ev) { @driver.SqlValue::Text("ST:approved") }),
     ("stage_closed", fn(_last, _ev) { @driver.SqlValue::Text("ST:closed") }),
   ])
-  @migration.MigrationHandlers::new(state_values~)
+  MigrationHandlers::new(state_values~)
 }
 
 ///|
@@ -439,8 +487,8 @@ fn k1_build_controller(
 }
 
 ///|
-fn k1_make_engine() -> @migration.MigrationEngine {
-  @migration.MigrationEngine::new(
+fn k1_make_engine() -> MigrationEngine {
+  MigrationEngine::new(
     function_versions=Map([
       ("k1_summary_v1", "1"),
       ("k1_summary_v2", "2"),
@@ -454,28 +502,27 @@ fn k1_make_engine() -> @migration.MigrationEngine {
 
 ///|
 fn k1_build_decisions(
-  diff : @migration.MigrationDiff,
+  diff : MigrationDiff,
   deleted_summary_ids~ : Array[String] = [],
-) -> Array[@migration.MigrationDecision] {
-  let decs : Array[@migration.MigrationDecision] = []
+) -> Array[MigrationDecision] {
+  let decs : Array[MigrationDecision] = []
   for req in diff.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::Computation(
+      MigrationDecisionRequirement::Computation(
         id~,
         data_context~,
         recommended_decision~,
         reason~,
       ) => {
         let dec_kind = if data_context == "KItem.stage" {
-          @migration.ComputationDecisionKind::StateOnly
-        } else if recommended_decision ==
-          @migration.ComputationDecisionKind::Unrebuildable {
-          @migration.ComputationDecisionKind::Changed
+          ComputationDecisionKind::StateOnly
+        } else if recommended_decision == ComputationDecisionKind::Unrebuildable {
+          ComputationDecisionKind::Changed
         } else {
           recommended_decision
         }
         decs.push(
-          @migration.MigrationDecision::Computation(
+          MigrationDecision::Computation(
             id~,
             data_context~,
             decision=dec_kind,
@@ -483,7 +530,7 @@ fn k1_build_decisions(
           ),
         )
       }
-      @migration.MigrationDecisionRequirement::StateGraphMapping(
+      MigrationDecisionRequirement::StateGraphMapping(
         data_context~,
         removed_state_names~,
         reason~,
@@ -498,14 +545,10 @@ fn k1_build_decisions(
           }
         }
         decs.push(
-          @migration.MigrationDecision::StateGraphMapping(
-            data_context~,
-            mapping~,
-            reason~,
-          ),
+          MigrationDecision::StateGraphMapping(data_context~, mapping~, reason~),
         )
       }
-      @migration.MigrationDecisionRequirement::ScopedSequenceSeed(
+      MigrationDecisionRequirement::ScopedSequenceSeed(
         id~,
         data_context~,
         sequence_name~,
@@ -517,7 +560,7 @@ fn k1_build_decisions(
         reason~,
       ) =>
         decs.push(
-          @migration.MigrationDecision::ScopedSequenceSeed(
+          MigrationDecision::ScopedSequenceSeed(
             id~,
             data_context~,
             sequence_name~,
@@ -529,21 +572,21 @@ fn k1_build_decisions(
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::EmptyFactRecordRemoval(
+      MigrationDecisionRequirement::EmptyFactRecordRemoval(
         record_name~,
         table_name~,
         expected_count~,
         reason~,
       ) =>
         decs.push(
-          @migration.MigrationDecision::EmptyFactRecordRemoval(
+          MigrationDecision::EmptyFactRecordRemoval(
             record_name~,
             table_name~,
             expected_count~,
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context~,
         record_name~,
         ids~,
@@ -556,7 +599,7 @@ fn k1_build_decisions(
           ids.copy()
         }
         decs.push(
-          @migration.MigrationDecision::DestructiveScope(
+          MigrationDecision::DestructiveScope(
             data_context~,
             record_name~,
             ids=effective_ids,
@@ -564,7 +607,7 @@ fn k1_build_decisions(
           ),
         )
       }
-      @migration.MigrationDecisionRequirement::ComputationTakeover(
+      MigrationDecisionRequirement::ComputationTakeover(
         data_context~,
         computation_id~,
         target_type~,
@@ -575,7 +618,7 @@ fn k1_build_decisions(
         reason~,
       ) =>
         decs.push(
-          @migration.MigrationDecision::ComputationTakeover(
+          MigrationDecision::ComputationTakeover(
             data_context~,
             computation_id~,
             target_type~,
@@ -586,7 +629,7 @@ fn k1_build_decisions(
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::ConstraintRemoval(
+      MigrationDecisionRequirement::ConstraintRemoval(
         table_name~,
         physical_name~,
         constraint_kind~,
@@ -596,7 +639,7 @@ fn k1_build_decisions(
         reason~,
       ) =>
         decs.push(
-          @migration.MigrationDecision::ConstraintRemoval(
+          MigrationDecision::ConstraintRemoval(
             table_name~,
             physical_name~,
             constraint_kind~,
@@ -655,7 +698,7 @@ async fn k1_seed_v1_database(
 ) -> K1SeedIds {
   let engine = k1_make_engine()
   let c1 = k1_build_controller(k1_make_v1_schema(), driver, clock)
-  let _ = engine.setup(c1, options=@migration.SetupMigrationOptions::install())
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
 
   let a1 = c1.create_fact(
     "KAccount",
@@ -812,7 +855,7 @@ async fn k1_capture_snapshot(
   ctrl : @runtime.Controller,
   driver : &@driver.DatabaseDriver,
 ) -> K1LogicalSnapshot {
-  let manifest_hash = match @migration.load_migration_manifest(driver) {
+  let manifest_hash = match load_migration_manifest(driver) {
     Some(m) => m.model_hash
     None => "<none>"
   }
@@ -914,8 +957,8 @@ async fn k1_capture_snapshot(
     -1L
   }
 
-  let catalog = @migration.introspect_database_catalog(driver)
-  let violations = @migration.find_constraint_reconciliation_violations(
+  let catalog = introspect_database_catalog(driver)
+  let violations = find_constraint_reconciliation_violations(
     ctrl.storage,
     catalog,
   )
@@ -1076,9 +1119,9 @@ async fn k1_verify_post_resume_attach_and_live_writes(
   )
   let attach_res = engine.setup(
     attach_ctrl,
-    options=@migration.SetupMigrationOptions::attach(),
+    options=SetupMigrationOptions::attach(),
   )
-  assert_eq(attach_res.mode, Some(@migration.SetupManifestMode::Exact))
+  assert_eq(attach_res.mode, Some(SetupManifestMode::Exact))
   assert_false(attach_res.installed)
 
   // 2. Verify live reactive create_fact on resumed_ctrl (new KItem + KTag + KItemTags)
@@ -1182,10 +1225,7 @@ async fn k1_build_fresh_install_v2_twin_snapshot(
   }
   let engine = k1_make_engine()
   let ctrl = k1_build_controller(k1_make_v2_schema(is_pg~), drv, clock)
-  let _ = engine.setup(
-    ctrl,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(ctrl, options=SetupMigrationOptions::install())
 
   let a1 = ctrl.create_fact(
     "KAccount",
@@ -1328,24 +1368,24 @@ async fn run_k1_suite_on_backend(
   let ref_seed = k1_seed_v1_database(ref_drv, clock)
   let ref_ctrl = k1_build_controller(v2_schema, ref_drv, clock)
   let ref_diff = engine.generate_migration_diff(ref_ctrl, handlers~)
-  let ref_appr = @migration.approve_migration_diff(
+  let ref_appr = approve_migration_diff(
     ref_diff,
     k1_build_decisions(ref_diff, deleted_summary_ids=[ref_seed.gamma_summary_id]),
   )
   // Verify dry_run does NOT create _MigrationRunState_ or _MigrationOpLog_ rows
   let dry_plan = engine.migrate(
     ref_ctrl,
-    options=@migration.MigrationOptions::new(
+    options=MigrationOptions::new(
       approved_diff=Some(ref_appr),
       handlers~,
       dry_run=true,
     ),
   )
   assert_true(dry_plan.dry_run)
-  assert_eq(@migration.load_latest_migration_run(ref_drv), None)
+  assert_eq(load_latest_migration_run(ref_drv), None)
 
   // Execute clean uninterrupted migration & capture reference snapshot + call count
-  let count_drv = @migration.FaultInjectingDriver::wrap(
+  let count_drv = FaultInjectingDriver::wrap(
     ref_drv,
     fail_on_call=0,
     armed=false,
@@ -1357,20 +1397,17 @@ async fn run_k1_suite_on_backend(
   let ref_ctrl2 = k1_build_controller(v2_schema, count_drv, clock)
   let ref_plan = engine.migrate(
     ref_ctrl2,
-    options=@migration.MigrationOptions::new(
-      approved_diff=Some(ref_appr),
-      handlers~,
-    ),
+    options=MigrationOptions::new(approved_diff=Some(ref_appr), handlers~),
   )
   assert_false(ref_plan.dry_run)
   let total_write_calls = count_drv.call_count()
   assert_true(total_write_calls >= 10)
-  let ref_run = @migration.load_latest_migration_run(ref_drv).unwrap()
-  assert_eq(ref_run.phase, @migration.MigrationPhase::Succeeded)
-  assert_eq(ref_run.status, @migration.MigrationRunStatus::Succeeded)
+  let ref_run = load_latest_migration_run(ref_drv).unwrap()
+  assert_eq(ref_run.phase, MigrationPhase::Succeeded)
+  assert_eq(ref_run.status, MigrationRunStatus::Succeeded)
   assert_eq(ref_run.target_model_hash, v2_hash)
   assert_eq(ref_run.error_message, None)
-  let ref_ops = @migration.load_migration_op_log(ref_drv, ref_run.id)
+  let ref_ops = load_migration_op_log(ref_drv, ref_run.id)
   assert_true(ref_ops.length() >= 4)
   let uninterrupted_snap = k1_capture_snapshot(ref_ctrl2, ref_drv)
   k1_assert_snapshots_equal(
@@ -1392,30 +1429,30 @@ async fn run_k1_suite_on_backend(
   // 1. ALL 11 Phase Boundary Fault Injections with Fresh Driver + Fresh Controller Resume
   //    (a) Path A: carry original approved_diff directly to fresh Controller
   // ==========================================================================
-  for pt in @migration.all_migration_fault_points() {
+  for pt in all_migration_fault_points() {
     let label = backend_name + "/phase-pathA/" + pt.as_str()
     reset_backend()
     let drv1 = open_fresh_driver()
     let seed_ids = k1_seed_v1_database(drv1, clock)
     let ctrl1 = k1_build_controller(v2_schema, drv1, clock)
     let diff1 = engine.generate_migration_diff(ctrl1, handlers~)
-    let appr1 = @migration.approve_migration_diff(
+    let appr1 = approve_migration_diff(
       diff1,
       k1_build_decisions(diff1, deleted_summary_ids=[seed_ids.gamma_summary_id]),
     )
-    let inj = @migration.MigrationFaultInjector::at_point(pt)
+    let inj = MigrationFaultInjector::at_point(pt)
     let mut caught_fault = false
     try {
       let _ = engine.migrate(
         ctrl1,
-        options=@migration.MigrationOptions::new(
+        options=MigrationOptions::new(
           approved_diff=Some(appr1),
           handlers~,
           fault_injector=Some(inj),
         ),
       )
     } catch {
-      @migration.MigrationError::FaultInjected(phase~, ..) => {
+      MigrationError::FaultInjected(phase~, ..) => {
         assert_eq(phase, pt.as_str())
         caught_fault = true
       }
@@ -1425,39 +1462,39 @@ async fn run_k1_suite_on_backend(
     assert_eq(inj.trigger_count(), 1)
 
     // Verify exact durable intermediate state right after crash
-    let manifest_mid = @migration.load_migration_manifest(drv1).unwrap()
-    let run_mid_opt = @migration.load_latest_migration_run(drv1)
+    let manifest_mid = load_migration_manifest(drv1).unwrap()
+    let run_mid_opt = load_latest_migration_run(drv1)
     match pt {
-      @migration.MigrationFaultPoint::BeforePending => {
+      MigrationFaultPoint::BeforePending => {
         assert_eq(manifest_mid.model_hash, v1_hash)
         assert_eq(run_mid_opt, None)
       }
-      @migration.MigrationFaultPoint::AfterPending
-      | @migration.MigrationFaultPoint::BeforeSchemaApplied => {
+      MigrationFaultPoint::AfterPending
+      | MigrationFaultPoint::BeforeSchemaApplied => {
         assert_eq(manifest_mid.model_hash, v1_hash)
         let rmid = run_mid_opt.unwrap()
-        assert_eq(rmid.phase, @migration.MigrationPhase::Pending)
-        assert_eq(rmid.status, @migration.MigrationRunStatus::Failed)
+        assert_eq(rmid.phase, MigrationPhase::Pending)
+        assert_eq(rmid.status, MigrationRunStatus::Failed)
       }
-      @migration.MigrationFaultPoint::AfterSchemaApplied
-      | @migration.MigrationFaultPoint::BeforeComputationApplied
-      | @migration.MigrationFaultPoint::AfterComputationApplied
-      | @migration.MigrationFaultPoint::BeforeConstraintsApplied
-      | @migration.MigrationFaultPoint::AfterConstraintsApplied
-      | @migration.MigrationFaultPoint::BeforeManifestWritten
-      | @migration.MigrationFaultPoint::AfterManifestWrittenInTx => {
+      MigrationFaultPoint::AfterSchemaApplied
+      | MigrationFaultPoint::BeforeComputationApplied
+      | MigrationFaultPoint::AfterComputationApplied
+      | MigrationFaultPoint::BeforeConstraintsApplied
+      | MigrationFaultPoint::AfterConstraintsApplied
+      | MigrationFaultPoint::BeforeManifestWritten
+      | MigrationFaultPoint::AfterManifestWrittenInTx => {
         // Main SERIALIZABLE tx rolled back -> manifest STILL v1, durable phase = schema-applied!
         assert_eq(manifest_mid.model_hash, v1_hash)
         let rmid = run_mid_opt.unwrap()
-        assert_eq(rmid.phase, @migration.MigrationPhase::SchemaApplied)
-        assert_eq(rmid.status, @migration.MigrationRunStatus::Failed)
+        assert_eq(rmid.phase, MigrationPhase::SchemaApplied)
+        assert_eq(rmid.status, MigrationRunStatus::Failed)
       }
-      @migration.MigrationFaultPoint::AfterManifestWrittenPostCommit => {
+      MigrationFaultPoint::AfterManifestWrittenPostCommit => {
         // Main SERIALIZABLE tx COMMITTED -> manifest IS v2, durable phase = manifest-written!
         assert_eq(manifest_mid.model_hash, v2_hash)
         let rmid = run_mid_opt.unwrap()
-        assert_eq(rmid.phase, @migration.MigrationPhase::ManifestWritten)
-        assert_eq(rmid.status, @migration.MigrationRunStatus::Failed)
+        assert_eq(rmid.phase, MigrationPhase::ManifestWritten)
+        assert_eq(rmid.status, MigrationRunStatus::Failed)
       }
     }
     // Close first driver completely to simulate full process death!
@@ -1468,19 +1505,16 @@ async fn run_k1_suite_on_backend(
     let ctrl2 = k1_build_controller(v2_schema, drv2, clock)
     let resumed_plan = engine.migrate(
       ctrl2,
-      options=@migration.MigrationOptions::new(
-        approved_diff=Some(appr1),
-        handlers~,
-      ),
+      options=MigrationOptions::new(approved_diff=Some(appr1), handlers~),
     )
     assert_eq(resumed_plan.to_model_hash, v2_hash)
 
-    let run_done = @migration.load_latest_migration_run(drv2).unwrap()
-    assert_eq(run_done.phase, @migration.MigrationPhase::Succeeded)
-    assert_eq(run_done.status, @migration.MigrationRunStatus::Succeeded)
+    let run_done = load_latest_migration_run(drv2).unwrap()
+    assert_eq(run_done.phase, MigrationPhase::Succeeded)
+    assert_eq(run_done.status, MigrationRunStatus::Succeeded)
     assert_eq(run_done.error_message, None)
-    assert_eq(@migration.load_unfinished_migration_run(drv2), None)
-    assert_eq(@migration.list_migration_runs(drv2).length(), 1)
+    assert_eq(load_unfinished_migration_run(drv2), None)
+    assert_eq(list_migration_runs(drv2).length(), 1)
 
     let snap = k1_capture_snapshot(ctrl2, drv2)
     k1_assert_snapshots_equal(
@@ -1499,13 +1533,13 @@ async fn run_k1_suite_on_backend(
   // 2. Path B: Regenerate `generate_migration_diff` -> approve -> `migrate` on Fresh Controller
   //    after crash across key boundaries (N-02 catalog idempotency + post-commit finalization)
   // ==========================================================================
-  let path_b_points : Array[@migration.MigrationFaultPoint] = [
-    @migration.MigrationFaultPoint::AfterPending,
-    @migration.MigrationFaultPoint::BeforeSchemaApplied,
-    @migration.MigrationFaultPoint::AfterSchemaApplied,
-    @migration.MigrationFaultPoint::AfterComputationApplied,
-    @migration.MigrationFaultPoint::AfterManifestWrittenInTx,
-    @migration.MigrationFaultPoint::AfterManifestWrittenPostCommit,
+  let path_b_points : Array[MigrationFaultPoint] = [
+    MigrationFaultPoint::AfterPending,
+    MigrationFaultPoint::BeforeSchemaApplied,
+    MigrationFaultPoint::AfterSchemaApplied,
+    MigrationFaultPoint::AfterComputationApplied,
+    MigrationFaultPoint::AfterManifestWrittenInTx,
+    MigrationFaultPoint::AfterManifestWrittenPostCommit,
   ]
   for pt in path_b_points {
     let label = backend_name + "/phase-pathB/" + pt.as_str()
@@ -1514,23 +1548,23 @@ async fn run_k1_suite_on_backend(
     let seed_ids = k1_seed_v1_database(drv1, clock)
     let ctrl1 = k1_build_controller(v2_schema, drv1, clock)
     let diff1 = engine.generate_migration_diff(ctrl1, handlers~)
-    let appr1 = @migration.approve_migration_diff(
+    let appr1 = approve_migration_diff(
       diff1,
       k1_build_decisions(diff1, deleted_summary_ids=[seed_ids.gamma_summary_id]),
     )
-    let inj = @migration.MigrationFaultInjector::at_phase_name(pt.as_str())
+    let inj = MigrationFaultInjector::at_phase_name(pt.as_str())
     let mut caught = false
     try {
       let _ = engine.migrate(
         ctrl1,
-        options=@migration.MigrationOptions::new(
+        options=MigrationOptions::new(
           approved_diff=Some(appr1),
           handlers~,
           fault_injector=Some(inj),
         ),
       )
     } catch {
-      @migration.MigrationError::FaultInjected(..) => caught = true
+      MigrationError::FaultInjected(..) => caught = true
       err => fail(label + ": expected FaultInjected, got " + err.message())
     }
     assert_true(caught)
@@ -1540,21 +1574,18 @@ async fn run_k1_suite_on_backend(
     let drv2 = open_fresh_driver()
     let ctrl2 = k1_build_controller(v2_schema, drv2, clock)
     let diff2 = engine.generate_migration_diff(ctrl2, handlers~)
-    let appr2 = @migration.approve_migration_diff(
+    let appr2 = approve_migration_diff(
       diff2,
       k1_build_decisions(diff2, deleted_summary_ids=[seed_ids.gamma_summary_id]),
     )
     let _ = engine.migrate(
       ctrl2,
-      options=@migration.MigrationOptions::new(
-        approved_diff=Some(appr2),
-        handlers~,
-      ),
+      options=MigrationOptions::new(approved_diff=Some(appr2), handlers~),
     )
-    let run_done = @migration.load_latest_migration_run(drv2).unwrap()
-    assert_eq(run_done.phase, @migration.MigrationPhase::Succeeded)
-    assert_eq(run_done.status, @migration.MigrationRunStatus::Succeeded)
-    assert_eq(@migration.list_migration_runs(drv2).length(), 1)
+    let run_done = load_latest_migration_run(drv2).unwrap()
+    assert_eq(run_done.phase, MigrationPhase::Succeeded)
+    assert_eq(run_done.status, MigrationRunStatus::Succeeded)
+    assert_eq(list_migration_runs(drv2).length(), 1)
 
     let snap = k1_capture_snapshot(ctrl2, drv2)
     k1_assert_snapshots_equal(
@@ -1579,17 +1610,17 @@ async fn run_k1_suite_on_backend(
     let seed_ids = k1_seed_v1_database(drv0, clock)
     let ctrl0 = k1_build_controller(v2_schema, drv0, clock)
     let diff0 = engine.generate_migration_diff(ctrl0, handlers~)
-    let appr0 = @migration.approve_migration_diff(
+    let appr0 = approve_migration_diff(
       diff0,
       k1_build_decisions(diff0, deleted_summary_ids=[seed_ids.gamma_summary_id]),
     )
     drv0.close()
 
-    let chain_pts : Array[@migration.MigrationFaultPoint] = [
-      @migration.MigrationFaultPoint::AfterPending,
-      @migration.MigrationFaultPoint::AfterSchemaApplied,
-      @migration.MigrationFaultPoint::AfterConstraintsApplied,
-      @migration.MigrationFaultPoint::AfterManifestWrittenPostCommit,
+    let chain_pts : Array[MigrationFaultPoint] = [
+      MigrationFaultPoint::AfterPending,
+      MigrationFaultPoint::AfterSchemaApplied,
+      MigrationFaultPoint::AfterConstraintsApplied,
+      MigrationFaultPoint::AfterManifestWrittenPostCommit,
     ]
     let mut first_run_id = ""
     for pt in chain_pts {
@@ -1599,18 +1630,18 @@ async fn run_k1_suite_on_backend(
       try {
         let _ = engine.migrate(
           ctrlc,
-          options=@migration.MigrationOptions::new(
+          options=MigrationOptions::new(
             approved_diff=Some(appr0),
             handlers~,
-            fault_injector=Some(@migration.MigrationFaultInjector::at_point(pt)),
+            fault_injector=Some(MigrationFaultInjector::at_point(pt)),
           ),
         )
       } catch {
-        @migration.MigrationError::FaultInjected(..) => crashed = true
+        MigrationError::FaultInjected(..) => crashed = true
         err => fail(label + "/" + pt.as_str() + ": unexpected " + err.message())
       }
       assert_true(crashed)
-      let r = @migration.load_latest_migration_run(drvc).unwrap()
+      let r = load_latest_migration_run(drvc).unwrap()
       if first_run_id.length() == 0 {
         first_run_id = r.id
       } else {
@@ -1623,16 +1654,13 @@ async fn run_k1_suite_on_backend(
     let ctrl_final = k1_build_controller(v2_schema, drv_final, clock)
     let _ = engine.migrate(
       ctrl_final,
-      options=@migration.MigrationOptions::new(
-        approved_diff=Some(appr0),
-        handlers~,
-      ),
+      options=MigrationOptions::new(approved_diff=Some(appr0), handlers~),
     )
-    let r_final = @migration.load_latest_migration_run(drv_final).unwrap()
+    let r_final = load_latest_migration_run(drv_final).unwrap()
     assert_eq(r_final.id, first_run_id)
-    assert_eq(r_final.phase, @migration.MigrationPhase::Succeeded)
-    assert_eq(r_final.status, @migration.MigrationRunStatus::Succeeded)
-    assert_eq(@migration.list_migration_runs(drv_final).length(), 1)
+    assert_eq(r_final.phase, MigrationPhase::Succeeded)
+    assert_eq(r_final.status, MigrationRunStatus::Succeeded)
+    assert_eq(list_migration_runs(drv_final).length(), 1)
     let snap = k1_capture_snapshot(ctrl_final, drv_final)
     k1_assert_snapshots_equal(label + "/vs-twin", snap, twin_snap)
     k1_verify_post_resume_attach_and_live_writes(
@@ -1678,12 +1706,12 @@ async fn run_k1_suite_on_backend(
     let seed_ids = k1_seed_v1_database(raw_drv1, clock)
     let prep_ctrl = k1_build_controller(v2_schema, raw_drv1, clock)
     let diff1 = engine.generate_migration_diff(prep_ctrl, handlers~)
-    let appr1 = @migration.approve_migration_diff(
+    let appr1 = approve_migration_diff(
       diff1,
       k1_build_decisions(diff1, deleted_summary_ids=[seed_ids.gamma_summary_id]),
     )
 
-    let fault_drv = @migration.FaultInjectingDriver::wrap(
+    let fault_drv = FaultInjectingDriver::wrap(
       raw_drv1,
       fail_on_call=n_call,
       armed=true,
@@ -1698,13 +1726,10 @@ async fn run_k1_suite_on_backend(
     try {
       let _ = engine.migrate(
         ctrl1,
-        options=@migration.MigrationOptions::new(
-          approved_diff=Some(appr1),
-          handlers~,
-        ),
+        options=MigrationOptions::new(approved_diff=Some(appr1), handlers~),
       )
     } catch {
-      @migration.MigrationError::FaultInjected(..) => caught_db_fault = true
+      MigrationError::FaultInjected(..) => caught_db_fault = true
       err => fail(label + ": expected FaultInjected, got " + err.message())
     }
     if !caught_db_fault {
@@ -1727,7 +1752,7 @@ async fn run_k1_suite_on_backend(
     let ctrl2 = k1_build_controller(v2_schema, raw_drv2, clock)
     let resume_appr = if n_call % 2 == 0 {
       let d2 = engine.generate_migration_diff(ctrl2, handlers~)
-      @migration.approve_migration_diff(
+      approve_migration_diff(
         d2,
         k1_build_decisions(d2, deleted_summary_ids=[seed_ids.gamma_summary_id]),
       )
@@ -1736,15 +1761,12 @@ async fn run_k1_suite_on_backend(
     }
     let _ = engine.migrate(
       ctrl2,
-      options=@migration.MigrationOptions::new(
-        approved_diff=Some(resume_appr),
-        handlers~,
-      ),
+      options=MigrationOptions::new(approved_diff=Some(resume_appr), handlers~),
     )
-    let run_done = @migration.load_latest_migration_run(raw_drv2).unwrap()
-    assert_eq(run_done.phase, @migration.MigrationPhase::Succeeded)
-    assert_eq(run_done.status, @migration.MigrationRunStatus::Succeeded)
-    assert_eq(@migration.load_unfinished_migration_run(raw_drv2), None)
+    let run_done = load_latest_migration_run(raw_drv2).unwrap()
+    assert_eq(run_done.phase, MigrationPhase::Succeeded)
+    assert_eq(run_done.status, MigrationRunStatus::Succeeded)
+    assert_eq(load_unfinished_migration_run(raw_drv2), None)
 
     let snap = k1_capture_snapshot(ctrl2, raw_drv2)
     k1_assert_snapshots_equal(
@@ -1767,11 +1789,11 @@ async fn run_k1_suite_on_backend(
     let seed_ids = k1_seed_v1_database(raw_drv1, clock)
     let prep_ctrl = k1_build_controller(v2_schema, raw_drv1, clock)
     let diff1 = engine.generate_migration_diff(prep_ctrl, handlers~)
-    let appr1 = @migration.approve_migration_diff(
+    let appr1 = approve_migration_diff(
       diff1,
       k1_build_decisions(diff1, deleted_summary_ids=[seed_ids.gamma_summary_id]),
     )
-    let fault_drv = @migration.FaultInjectingDriver::wrap(
+    let fault_drv = FaultInjectingDriver::wrap(
       raw_drv1,
       fail_on_call=q_call,
       armed=true,
@@ -1784,13 +1806,10 @@ async fn run_k1_suite_on_backend(
     try {
       let _ = engine.migrate(
         ctrl1,
-        options=@migration.MigrationOptions::new(
-          approved_diff=Some(appr1),
-          handlers~,
-        ),
+        options=MigrationOptions::new(approved_diff=Some(appr1), handlers~),
       )
     } catch {
-      @migration.MigrationError::FaultInjected(..) => caught_q_fault = true
+      MigrationError::FaultInjected(..) => caught_q_fault = true
       err => fail(label + ": expected FaultInjected, got " + err.message())
     }
     assert_true(caught_q_fault)
@@ -1800,14 +1819,11 @@ async fn run_k1_suite_on_backend(
     let ctrl2 = k1_build_controller(v2_schema, raw_drv2, clock)
     let _ = engine.migrate(
       ctrl2,
-      options=@migration.MigrationOptions::new(
-        approved_diff=Some(appr1),
-        handlers~,
-      ),
+      options=MigrationOptions::new(approved_diff=Some(appr1), handlers~),
     )
-    let run_done = @migration.load_latest_migration_run(raw_drv2).unwrap()
-    assert_eq(run_done.phase, @migration.MigrationPhase::Succeeded)
-    assert_eq(run_done.status, @migration.MigrationRunStatus::Succeeded)
+    let run_done = load_latest_migration_run(raw_drv2).unwrap()
+    assert_eq(run_done.phase, MigrationPhase::Succeeded)
+    assert_eq(run_done.status, MigrationRunStatus::Succeeded)
     let snap = k1_capture_snapshot(ctrl2, raw_drv2)
     k1_assert_snapshots_equal(label + "/vs-twin", snap, twin_snap)
     raw_drv2.close()
@@ -1826,7 +1842,7 @@ async fn run_k1_suite_on_backend(
     let seed_ids = k1_seed_v1_database(drv1, clock)
     let ctrl_v2 = k1_build_controller(v2_schema, drv1, clock)
     let diff_v2 = engine.generate_migration_diff(ctrl_v2, handlers~)
-    let appr_v2 = @migration.approve_migration_diff(
+    let appr_v2 = approve_migration_diff(
       diff_v2,
       k1_build_decisions(diff_v2, deleted_summary_ids=[
         seed_ids.gamma_summary_id,
@@ -1837,31 +1853,31 @@ async fn run_k1_suite_on_backend(
     try {
       let _ = engine.migrate(
         ctrl_v2,
-        options=@migration.MigrationOptions::new(
+        options=MigrationOptions::new(
           approved_diff=Some(appr_v2),
           handlers~,
           fault_injector=Some(
-            @migration.MigrationFaultInjector::at_point(
-              @migration.MigrationFaultPoint::AfterSchemaApplied,
+            MigrationFaultInjector::at_point(
+              MigrationFaultPoint::AfterSchemaApplied,
             ),
           ),
         ),
       )
     } catch {
-      @migration.MigrationError::FaultInjected(..) => crashed_v2 = true
+      MigrationError::FaultInjected(..) => crashed_v2 = true
       err => fail(label + ": expected FaultInjected, got " + err.message())
     }
     assert_true(crashed_v2)
-    let active_v2_run = @migration.load_unfinished_migration_run(drv1).unwrap()
+    let active_v2_run = load_unfinished_migration_run(drv1).unwrap()
     assert_eq(active_v2_run.target_model_hash, v2_hash)
-    assert_eq(active_v2_run.phase, @migration.MigrationPhase::SchemaApplied)
+    assert_eq(active_v2_run.phase, MigrationPhase::SchemaApplied)
     drv1.close()
 
     // Now open a fresh Controller targeting DIFFERENT model v3 -> MUST raise MigrationRunConflict!
     let drv_conflict = open_fresh_driver()
     let ctrl_v3 = k1_build_controller(v3_schema, drv_conflict, clock)
     let diff_v3 = engine.generate_migration_diff(ctrl_v3, handlers~)
-    let appr_v3 = @migration.approve_migration_diff(
+    let appr_v3 = approve_migration_diff(
       diff_v3,
       k1_build_decisions(diff_v3, deleted_summary_ids=[
         seed_ids.gamma_summary_id,
@@ -1871,13 +1887,10 @@ async fn run_k1_suite_on_backend(
     try {
       let _ = engine.migrate(
         ctrl_v3,
-        options=@migration.MigrationOptions::new(
-          approved_diff=Some(appr_v3),
-          handlers~,
-        ),
+        options=MigrationOptions::new(approved_diff=Some(appr_v3), handlers~),
       )
     } catch {
-      @migration.MigrationError::MigrationRunConflict(
+      MigrationError::MigrationRunConflict(
         active_run_id~,
         active_target_model_hash~,
         active_phase~,
@@ -1899,12 +1912,10 @@ async fn run_k1_suite_on_backend(
     }
     assert_true(caught_conflict)
     // Verify KAuditNote (v3-only table) was NOT created and v2 run is untouched!
-    let cat_after_conflict = @migration.introspect_database_catalog(
-      drv_conflict,
-    )
+    let cat_after_conflict = introspect_database_catalog(drv_conflict)
     assert_false(cat_after_conflict.tables.contains("KAuditNote"))
     assert_eq(
-      @migration.load_unfinished_migration_run(drv_conflict).unwrap().id,
+      load_unfinished_migration_run(drv_conflict).unwrap().id,
       active_v2_run.id,
     )
 
@@ -1912,25 +1923,19 @@ async fn run_k1_suite_on_backend(
     let ctrl_v2_resume = k1_build_controller(v2_schema, drv_conflict, clock)
     let _ = engine.migrate(
       ctrl_v2_resume,
-      options=@migration.MigrationOptions::new(
-        approved_diff=Some(appr_v2),
-        handlers~,
-      ),
+      options=MigrationOptions::new(approved_diff=Some(appr_v2), handlers~),
     )
-    let v2_done = @migration.load_latest_migration_run(drv_conflict).unwrap()
+    let v2_done = load_latest_migration_run(drv_conflict).unwrap()
     assert_eq(v2_done.id, active_v2_run.id)
-    assert_eq(v2_done.phase, @migration.MigrationPhase::Succeeded)
-    assert_eq(v2_done.status, @migration.MigrationRunStatus::Succeeded)
+    assert_eq(v2_done.phase, MigrationPhase::Succeeded)
+    assert_eq(v2_done.status, MigrationRunStatus::Succeeded)
 
     // Refuses to discard a succeeded run
     let mut refused_discard_succeeded = false
     try {
-      let _ = @migration.discard_unfinished_migration_run(
-        drv_conflict,
-        v2_done.id,
-      )
+      let _ = discard_unfinished_migration_run(drv_conflict, v2_done.id)
     } catch {
-      @migration.MigrationError::InvalidApprovedDiff(..) =>
+      MigrationError::InvalidApprovedDiff(..) =>
         refused_discard_succeeded = true
       err =>
         fail(
@@ -1944,7 +1949,7 @@ async fn run_k1_suite_on_backend(
     // Now execute hop 2: v2 -> v3 with a crash at AfterSchemaApplied, test discard + fresh re-run!
     let ctrl_v3_hop = k1_build_controller(v3_schema, drv_conflict, clock)
     let diff_v2_v3 = engine.generate_migration_diff(ctrl_v3_hop, handlers~)
-    let appr_v2_v3 = @migration.approve_migration_diff(
+    let appr_v2_v3 = approve_migration_diff(
       diff_v2_v3,
       k1_build_decisions(diff_v2_v3),
     )
@@ -1952,47 +1957,39 @@ async fn run_k1_suite_on_backend(
     try {
       let _ = engine.migrate(
         ctrl_v3_hop,
-        options=@migration.MigrationOptions::new(
+        options=MigrationOptions::new(
           approved_diff=Some(appr_v2_v3),
           handlers~,
           fault_injector=Some(
-            @migration.MigrationFaultInjector::at_point(
-              @migration.MigrationFaultPoint::AfterSchemaApplied,
+            MigrationFaultInjector::at_point(
+              MigrationFaultPoint::AfterSchemaApplied,
             ),
           ),
         ),
       )
     } catch {
-      @migration.MigrationError::FaultInjected(..) => crashed_v3 = true
+      MigrationError::FaultInjected(..) => crashed_v3 = true
       err => fail(label + "/v2->v3: unexpected " + err.message())
     }
     assert_true(crashed_v3)
-    let v3_unfin = @migration.load_unfinished_migration_run(drv_conflict).unwrap()
+    let v3_unfin = load_unfinished_migration_run(drv_conflict).unwrap()
     assert_true(v3_unfin.id != v2_done.id)
     assert_eq(v3_unfin.target_model_hash, v3_hash)
     // Explicitly test discard_unfinished_migration_run, then re-run v2 -> v3 cleanly!
-    assert_true(
-      @migration.discard_unfinished_migration_run(drv_conflict, v3_unfin.id),
-    )
-    assert_eq(@migration.load_unfinished_migration_run(drv_conflict), None)
-    assert_eq(
-      @migration.load_migration_op_log(drv_conflict, v3_unfin.id).length(),
-      0,
-    )
+    assert_true(discard_unfinished_migration_run(drv_conflict, v3_unfin.id))
+    assert_eq(load_unfinished_migration_run(drv_conflict), None)
+    assert_eq(load_migration_op_log(drv_conflict, v3_unfin.id).length(), 0)
 
     let ctrl_v3_final = k1_build_controller(v3_schema, drv_conflict, clock)
     let _ = engine.migrate(
       ctrl_v3_final,
-      options=@migration.MigrationOptions::new(
-        approved_diff=Some(appr_v2_v3),
-        handlers~,
-      ),
+      options=MigrationOptions::new(approved_diff=Some(appr_v2_v3), handlers~),
     )
-    let v3_done = @migration.load_latest_migration_run(drv_conflict).unwrap()
-    assert_eq(v3_done.phase, @migration.MigrationPhase::Succeeded)
-    assert_eq(v3_done.status, @migration.MigrationRunStatus::Succeeded)
+    let v3_done = load_latest_migration_run(drv_conflict).unwrap()
+    assert_eq(v3_done.phase, MigrationPhase::Succeeded)
+    assert_eq(v3_done.status, MigrationRunStatus::Succeeded)
     assert_eq(v3_done.target_model_hash, v3_hash)
-    assert_eq(@migration.list_migration_runs(drv_conflict).length(), 2)
+    assert_eq(list_migration_runs(drv_conflict).length(), 2)
     // Verify KAuditNote works live on v3!
     let note = ctrl_v3_final.create_fact(
       "KAuditNote",
@@ -2001,21 +1998,15 @@ async fn run_k1_suite_on_backend(
     assert_eq(note.get("channel"), Some(@driver.SqlValue::Text("sys")))
     // Fresh attach on v3 is Exact!
     let attach_v3 = k1_build_controller(v3_schema, drv_conflict, clock)
-    let att3 = engine.setup(
-      attach_v3,
-      options=@migration.SetupMigrationOptions::attach(),
-    )
-    assert_eq(att3.mode, Some(@migration.SetupManifestMode::Exact))
+    let att3 = engine.setup(attach_v3, options=SetupMigrationOptions::attach())
+    assert_eq(att3.mode, Some(SetupManifestMode::Exact))
     // And v2 controller attaching to v3 (purely additive hop) is DeclaredCompatible!
     let attach_v2_on_v3 = k1_build_controller(v2_schema, drv_conflict, clock)
     let att2_on_3 = engine.setup(
       attach_v2_on_v3,
-      options=@migration.SetupMigrationOptions::attach(),
+      options=SetupMigrationOptions::attach(),
     )
-    assert_eq(
-      att2_on_3.mode,
-      Some(@migration.SetupManifestMode::DeclaredCompatible),
-    )
+    assert_eq(att2_on_3.mode, Some(SetupManifestMode::DeclaredCompatible))
     let _ = seed_ids
     drv_conflict.close()
 
@@ -2025,7 +2016,7 @@ async fn run_k1_suite_on_backend(
     let mw_seed = k1_seed_v1_database(drv_mw, clock)
     let ctrl_mw2 = k1_build_controller(v2_schema, drv_mw, clock)
     let diff_mw2 = engine.generate_migration_diff(ctrl_mw2, handlers~)
-    let appr_mw2 = @migration.approve_migration_diff(
+    let appr_mw2 = approve_migration_diff(
       diff_mw2,
       k1_build_decisions(diff_mw2, deleted_summary_ids=[
         mw_seed.gamma_summary_id,
@@ -2035,25 +2026,25 @@ async fn run_k1_suite_on_backend(
     try {
       let _ = engine.migrate(
         ctrl_mw2,
-        options=@migration.MigrationOptions::new(
+        options=MigrationOptions::new(
           approved_diff=Some(appr_mw2),
           handlers~,
           fault_injector=Some(
-            @migration.MigrationFaultInjector::at_point(
-              @migration.MigrationFaultPoint::AfterManifestWrittenPostCommit,
+            MigrationFaultInjector::at_point(
+              MigrationFaultPoint::AfterManifestWrittenPostCommit,
             ),
           ),
         ),
       )
     } catch {
-      @migration.MigrationError::FaultInjected(..) => mw_crashed = true
+      MigrationError::FaultInjected(..) => mw_crashed = true
       err => fail(label + "/mw: unexpected " + err.message())
     }
     assert_true(mw_crashed)
     // Attempting to migrate to v3 while v2 is still unfinished at `manifest-written` MUST raise MigrationRunConflict!
     let ctrl_mw3 = k1_build_controller(v3_schema, drv_mw, clock)
     let diff_mw3 = engine.generate_migration_diff(ctrl_mw3, handlers~)
-    let appr_mw3 = @migration.approve_migration_diff(
+    let appr_mw3 = approve_migration_diff(
       diff_mw3,
       k1_build_decisions(diff_mw3),
     )
@@ -2061,13 +2052,10 @@ async fn run_k1_suite_on_backend(
     try {
       let _ = engine.migrate(
         ctrl_mw3,
-        options=@migration.MigrationOptions::new(
-          approved_diff=Some(appr_mw3),
-          handlers~,
-        ),
+        options=MigrationOptions::new(approved_diff=Some(appr_mw3), handlers~),
       )
     } catch {
-      @migration.MigrationError::MigrationRunConflict(active_phase~, ..) => {
+      MigrationError::MigrationRunConflict(active_phase~, ..) => {
         assert_eq(active_phase, "manifest-written")
         mw_conflict = true
       }
@@ -2083,14 +2071,11 @@ async fn run_k1_suite_on_backend(
     let ctrl_mw2_fin = k1_build_controller(v2_schema, drv_mw, clock)
     let _ = engine.migrate(
       ctrl_mw2_fin,
-      options=@migration.MigrationOptions::new(
-        approved_diff=Some(appr_mw2),
-        handlers~,
-      ),
+      options=MigrationOptions::new(approved_diff=Some(appr_mw2), handlers~),
     )
     assert_eq(
-      @migration.load_latest_migration_run(drv_mw).unwrap().status,
-      @migration.MigrationRunStatus::Succeeded,
+      load_latest_migration_run(drv_mw).unwrap().status,
+      MigrationRunStatus::Succeeded,
     )
     drv_mw.close()
   }

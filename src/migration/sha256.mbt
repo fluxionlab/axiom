@@ -57,7 +57,7 @@ fn uint32_to_hex8(v : UInt32) -> String {
 ///|
 /// Computes standard FIPS 180-4 SHA-256 over the UTF-8 encoding of `input`,
 /// returning a 64-character lowercase hexadecimal digest. Pure MoonBit (zero FFI).
-pub fn sha256_hex(input : String) -> String {
+fn sha256_hex(input : String) -> String {
   let k : FixedArray[UInt32] = [
     0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U, 0x3956c25bU, 0x59f111f1U,
     0x923f82a4U, 0xab1c5ed5U, 0xd807aa98U, 0x12835b01U, 0x243185beU, 0x550c7dc3U,
@@ -218,7 +218,7 @@ fn write_canonical_json(buf : StringBuilder, value : Json) -> Unit {
 ///|
 /// Serializes a `Json` value into canonical compact JSON with lexicographically sorted
 /// object keys and deterministic numeric formatting across `native` and `js` targets.
-pub fn canonical_json_stringify(value : Json) -> String {
+fn canonical_json_stringify(value : Json) -> String {
   let buf = StringBuilder()
   write_canonical_json(buf, value)
   buf.to_string()
@@ -226,6 +226,6 @@ pub fn canonical_json_stringify(value : Json) -> String {
 
 ///|
 /// Computes the deterministic SHA-256 hex digest of a `Json` value's canonical representation.
-pub fn sha256_canonical_json(value : Json) -> String {
+fn sha256_canonical_json(value : Json) -> String {
   sha256_hex(canonical_json_stringify(value))
 }

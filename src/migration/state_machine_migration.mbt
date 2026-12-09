@@ -1,7 +1,7 @@
 ///|
 /// Builds the `_RealDictionary_` key storing persisted `StateMachine` state, matching
 /// `src/computations/state_machine.mbt` (`__axiom_sm__:<handle_id>:<host_id|__global__>`).
-pub fn sm_migration_state_key(handle_id : String, host_id : String?) -> String {
+fn sm_migration_state_key(handle_id : String, host_id : String?) -> String {
   match host_id {
     Some(hid) => "__axiom_sm__:" + handle_id + ":" + hid
     None => "__axiom_sm__:" + handle_id + ":__global__"
@@ -22,7 +22,7 @@ fn default_handle_id_for_target(target : @runtime.ComputationTarget) -> String {
 
 ///|
 /// Reads a `StateMachine`'s persisted state name from `_RealDictionary_` inside `tx`.
-pub async fn read_persisted_sm_state_in_tx(
+async fn read_persisted_sm_state_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   handle_id : String,
@@ -40,7 +40,7 @@ pub async fn read_persisted_sm_state_in_tx(
 
 ///|
 /// Writes a `StateMachine`'s persisted state name into `_RealDictionary_` inside `tx`.
-pub async fn write_persisted_sm_state_in_tx(
+async fn write_persisted_sm_state_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   handle_id : String,
@@ -92,7 +92,7 @@ fn resolve_remapped_sm_output_value(
 /// - When `align_output == false` (`Changed` / `rebuild_output == true`), migrates ONLY
 ///   persisted `__axiom_sm__` state and leaves output writing & hard deletion exclusively
 ///   to the subsequent rebuild channel (`EventRebuildHandler`).
-pub async fn apply_state_graph_mapping_in_tx(
+async fn apply_state_graph_mapping_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
   handle_id : String,
@@ -266,7 +266,7 @@ pub async fn apply_state_graph_mapping_in_tx(
 /// `StateMachine` touched by the migration rebuild plan (including `state-only` items where
 /// `rebuild_output == false`). Raises `MigrationError::InvalidPersistedState` on the first
 /// persisted state outside the target state graph so the surrounding transaction rolls back.
-pub async fn assert_persisted_states_legal_in_tx(
+async fn assert_persisted_states_legal_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
   data_context : String,

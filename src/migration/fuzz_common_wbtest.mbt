@@ -397,15 +397,15 @@ fn mig_fuzz_assert_snapshot_equal(
 
 ///|
 fn mig_fuzz_build_decisions(
-  diff : @migration.MigrationDiff,
-  comp_overrides~ : Map[String, @migration.ComputationDecisionKind] = Map([]),
+  diff : MigrationDiff,
+  comp_overrides~ : Map[String, ComputationDecisionKind] = Map([]),
   omit_scope_contexts~ : Map[String, Bool] = Map([]),
   empty_scope_contexts~ : Map[String, Bool] = Map([]),
-) -> Array[@migration.MigrationDecision] {
-  let decs : Array[@migration.MigrationDecision] = []
+) -> Array[MigrationDecision] {
+  let decs : Array[MigrationDecision] = []
   for req in diff.required_decisions {
     match req {
-      @migration.MigrationDecisionRequirement::Computation(
+      MigrationDecisionRequirement::Computation(
         id~,
         data_context~,
         recommended_decision~,
@@ -420,7 +420,7 @@ fn mig_fuzz_build_decisions(
             }
         }
         decs.push(
-          @migration.MigrationDecision::Computation(
+          MigrationDecision::Computation(
             id~,
             data_context~,
             decision=chosen,
@@ -428,7 +428,7 @@ fn mig_fuzz_build_decisions(
           ),
         )
       }
-      @migration.MigrationDecisionRequirement::ComputationTakeover(
+      MigrationDecisionRequirement::ComputationTakeover(
         data_context~,
         computation_id~,
         target_type~,
@@ -439,7 +439,7 @@ fn mig_fuzz_build_decisions(
         reason~,
       ) =>
         decs.push(
-          @migration.MigrationDecision::ComputationTakeover(
+          MigrationDecision::ComputationTakeover(
             data_context~,
             computation_id~,
             target_type~,
@@ -450,21 +450,21 @@ fn mig_fuzz_build_decisions(
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::EmptyFactRecordRemoval(
+      MigrationDecisionRequirement::EmptyFactRecordRemoval(
         record_name~,
         table_name~,
         expected_count~,
         reason~,
       ) =>
         decs.push(
-          @migration.MigrationDecision::EmptyFactRecordRemoval(
+          MigrationDecision::EmptyFactRecordRemoval(
             record_name~,
             table_name~,
             expected_count~,
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::DestructiveScope(
+      MigrationDecisionRequirement::DestructiveScope(
         data_context~,
         record_name~,
         ids~,
@@ -474,7 +474,7 @@ fn mig_fuzz_build_decisions(
           ()
         } else if empty_scope_contexts.get(data_context).unwrap_or(false) {
           decs.push(
-            @migration.MigrationDecision::DestructiveScope(
+            MigrationDecision::DestructiveScope(
               data_context~,
               record_name~,
               ids=[],
@@ -483,7 +483,7 @@ fn mig_fuzz_build_decisions(
           )
         } else {
           decs.push(
-            @migration.MigrationDecision::DestructiveScope(
+            MigrationDecision::DestructiveScope(
               data_context~,
               record_name~,
               ids=ids.copy(),
@@ -491,7 +491,7 @@ fn mig_fuzz_build_decisions(
             ),
           )
         }
-      @migration.MigrationDecisionRequirement::ConstraintRemoval(
+      MigrationDecisionRequirement::ConstraintRemoval(
         table_name~,
         physical_name~,
         constraint_kind~,
@@ -501,7 +501,7 @@ fn mig_fuzz_build_decisions(
         reason~,
       ) =>
         decs.push(
-          @migration.MigrationDecision::ConstraintRemoval(
+          MigrationDecision::ConstraintRemoval(
             table_name~,
             physical_name~,
             constraint_kind~,
@@ -511,7 +511,7 @@ fn mig_fuzz_build_decisions(
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::ScopedSequenceSeed(
+      MigrationDecisionRequirement::ScopedSequenceSeed(
         id~,
         data_context~,
         sequence_name~,
@@ -523,7 +523,7 @@ fn mig_fuzz_build_decisions(
         reason~,
       ) =>
         decs.push(
-          @migration.MigrationDecision::ScopedSequenceSeed(
+          MigrationDecision::ScopedSequenceSeed(
             id~,
             data_context~,
             sequence_name~,
@@ -535,7 +535,7 @@ fn mig_fuzz_build_decisions(
             reason~,
           ),
         )
-      @migration.MigrationDecisionRequirement::ScopedSequenceNoSeed(
+      MigrationDecisionRequirement::ScopedSequenceNoSeed(
         id~,
         data_context~,
         sequence_name~,
@@ -546,7 +546,7 @@ fn mig_fuzz_build_decisions(
         reason~,
       ) =>
         decs.push(
-          @migration.MigrationDecision::ScopedSequenceNoSeed(
+          MigrationDecision::ScopedSequenceNoSeed(
             id~,
             data_context~,
             sequence_name~,
@@ -565,7 +565,7 @@ fn mig_fuzz_build_decisions(
 
 ///|
 fn mig_fuzz_constraint_catalog_signature(
-  catalog : @migration.DatabaseCatalog,
+  catalog : DatabaseCatalog,
   table_names : Array[String],
 ) -> Array[String] {
   let sigs : Array[String] = []
@@ -573,7 +573,7 @@ fn mig_fuzz_constraint_catalog_signature(
     match catalog.tables.get(tname) {
       Some(tbl) => {
         for idx_name, idx in tbl.indexes {
-          match @migration.classify_managed_index_name(tname, idx_name) {
+          match classify_managed_index_name(tname, idx_name) {
             Some(_) =>
               sigs.push(
                 "IDX|" +
@@ -587,7 +587,7 @@ fn mig_fuzz_constraint_catalog_signature(
           }
         }
         for chk_name, _chk in tbl.checks {
-          if @migration.is_managed_check_name(chk_name) {
+          if is_managed_check_name(chk_name) {
             sigs.push("CHK|" + tname + "|" + chk_name)
           }
         }

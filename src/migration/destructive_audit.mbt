@@ -77,8 +77,8 @@ pub fn MigrationDeletionAudit::entries(
 }
 
 ///|
-/// Result of cascade-aware deletion scope discovery (`simulate_cascade_deletion_scope`
-/// with analytic fallback when simulation is infeasible).
+/// Result of cascade-aware deletion scope discovery (rolled-back `SERIALIZABLE`
+/// simulation with analytic fallback when simulation is infeasible).
 #derive(Eq, Debug)
 pub(all) struct CascadeDeletionScopeResult {
   entries : Array[DestructiveScopeEntry]
@@ -125,7 +125,7 @@ fn get_auditable_deletion_record_name(
 /// 2. Its output can delete records (`entity`/`relation` output or `_isDeleted_` property);
 /// 3. The deletable record type already existed in `previous_manifest` (records created in
 ///    the same migration have zero pre-existing rows and never require destructive approval).
-pub fn get_destructive_scope_record_name(
+fn get_destructive_scope_record_name(
   comp : ComputationManifest,
   item : ComputationRebuildItem,
   previous_manifest : MigrationManifest,
@@ -146,7 +146,7 @@ fn created_row_key(record_name : String, record_id : String) -> String {
 /// computation targeting a pre-existing `entity`/`relation` or `_isDeleted_` property
 /// regardless of `item.rebuild_output` (`DEF-C8-01`, `N-04`), while excluding filtered-view
 /// exits, incidental link cleanups, and ephemeral rows created earlier in the same migration.
-pub fn collect_audited_deletions(
+fn collect_audited_deletions(
   audit : MigrationDeletionAudit,
   storage : @storage.ERStorage,
   comp : ComputationManifest,
@@ -235,7 +235,7 @@ pub fn collect_audited_deletions(
 /// bidirectional exact ID equality while allowing an approved empty scope (`ids == []`)
 /// when zero deletions occur. When `id_exactness == false` (analytic fallback), enforces
 /// decision presence and defers exact ID comparison to `assert_executed_deletions_approved`.
-pub fn assert_destructive_scope_allowed(
+fn assert_destructive_scope_allowed(
   approved_diff : MigrationDiff,
   actual_scope : Array[DestructiveScopeEntry],
   id_exactness~ : Bool = true,
@@ -344,7 +344,7 @@ pub fn assert_destructive_scope_allowed(
 /// Raises `MigrationError::DestructiveComputedOutput` (aborting & rolling back the entire
 /// transaction) if any executed deletion was not approved (`unexpected_ids`) or any approved
 /// deletion did not execute (`missing_ids`).
-pub fn assert_executed_deletions_approved(
+fn assert_executed_deletions_approved(
   approved_diff : MigrationDiff,
   audit : MigrationDeletionAudit,
 ) -> Unit raise MigrationError {
@@ -585,44 +585,9 @@ async fn simulate_cascade_deletion_scope_inner(
 }
 
 ///|
-/// Simulates the full migration recomputation pipeline inside an isolated `SERIALIZABLE`
-/// transaction (`apply_pre_recompute_ddl_in_tx` + constraint cleanup + default backfill +
-/// filtered membership diffs + topological recomputation in `Simulate` mode) and ALWAYS
-/// rolls back via an internal sentinel error (`REQ-06`, `D-07`).
-/// Never triggers external side-effect hooks or commits any DDL/DML changes.
-/// Returns `Some(entries)` with exact cascade-aware deletion IDs on success, or `None` if
-/// simulation is infeasible (e.g. missing event/async handler before approval).
-pub async fn simulate_cascade_deletion_scope(
-  controller : @runtime.Controller,
-  previous_manifest : MigrationManifest,
-  next_manifest : MigrationManifest,
-  schema_plan : MigrationSchemaPlan,
-  rebuild_plan : Array[ComputationRebuildItem],
-  approved_diff~ : MigrationDiff? = None,
-  provisional_decisions~ : Array[MigrationDecision] = [],
-  handlers~ : MigrationHandlers = MigrationHandlers::empty(),
-  dropped_tables~ : Map[String, Bool] = Map([]),
-) -> Array[DestructiveScopeEntry]? noraise {
-  simulate_cascade_deletion_scope_inner(
-    controller,
-    previous_manifest,
-    next_manifest,
-    schema_plan,
-    rebuild_plan,
-    approved_diff~,
-    provisional_decisions~,
-    handlers~,
-    dropped_tables~,
-    propagate_faults=false,
-  ) catch {
-    _ => None
-  }
-}
-
-///|
 /// Analytic first-order destructive deletion scope fallback used only when rolled-back
 /// simulation is infeasible (e.g. event-based `_isDeleted_` without handlers during diff).
-pub async fn get_destructive_deletion_scope(
+async fn get_destructive_deletion_scope(
   driver : &@driver.DatabaseDriver,
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
@@ -683,9 +648,9 @@ pub async fn get_destructive_deletion_scope(
 ///|
 /// Cascade-aware deletion scope entry point (`REQ-06`, `D-07`):
 /// 1. Fast-paths to empty exact scope when no item in `rebuild_plan` can delete stored rows;
-/// 2. Attempts `simulate_cascade_deletion_scope` in a rolled-back `SERIALIZABLE` transaction;
+/// 2. Attempts `simulate_cascade_deletion_scope_inner` in a rolled-back `SERIALIZABLE` transaction;
 /// 3. Falls back to `get_destructive_deletion_scope` (`exact = false`) if simulation is infeasible.
-pub async fn get_cascade_aware_deletion_scope(
+async fn get_cascade_aware_deletion_scope(
   controller : @runtime.Controller,
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,

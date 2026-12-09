@@ -1,6 +1,6 @@
 ///|
 /// Hard limit on `accept_model_hashes`: at most the current release and the previous one (`REQ-02`, `D-03`).
-pub let max_accepted_model_hashes : Int32 = 2
+let max_accepted_model_hashes : Int32 = 2
 
 ///|
 /// Options controlling `MigrationEngine::setup` and `MigrationSetupHook` behavior.
@@ -76,7 +76,7 @@ pub(all) struct SetupOutcome {
 ///|
 /// Validates `SetupMigrationOptions`, rejecting >2 hashes, empty/duplicate hashes,
 /// and conflicting combinations (`accept_model_hashes` with `install` or `migrate`).
-pub fn resolve_setup_acceptance(
+fn resolve_setup_acceptance(
   options : SetupMigrationOptions,
 ) -> SetupAcceptance raise MigrationError {
   if options.install && options.migrate {
@@ -132,7 +132,7 @@ pub fn resolve_setup_acceptance(
 /// 2. `DeclaredCompatible` when stored `compatible_from` contains `declared_model_hash`
 /// 3. `Accepted` when `accept_model_hashes` contains stored `model_hash`
 /// Otherwise raises `MigrationError::ManifestMismatch`.
-pub fn resolve_manifest_mode(
+fn resolve_manifest_mode(
   database_manifest : MigrationManifest,
   declared_model_hash : String,
   accept_model_hashes : Array[String],
@@ -212,7 +212,7 @@ pub fn declare_migration_compatibility(
 /// and `database_manifest` (the schema persisted in the database). Detects removed records,
 /// removed attributes, physical table/layout moves, computed attribute physical path moves,
 /// and column type changes.
-pub fn find_model_superset_violations(
+fn find_model_superset_violations(
   declared_manifest : MigrationManifest,
   database_manifest : MigrationManifest,
 ) -> Array[SchemaSupersetViolation] {
@@ -379,7 +379,7 @@ fn resolve_column_map_for_constraint(
 /// Reconciles declared framework-managed constraints (`Unique`, `PartialUnique`,
 /// `EntityIdentity`, `NonNull`) against the live database catalog for all physical tables
 /// referenced by `storage`. Reports `Missing`, `Different`, and `Extra` managed objects.
-pub fn find_constraint_reconciliation_violations(
+fn find_constraint_reconciliation_violations(
   storage : @storage.ERStorage,
   catalog : DatabaseCatalog,
 ) -> Array[SchemaSupersetViolation] raise MigrationError {
@@ -601,7 +601,7 @@ pub fn find_constraint_reconciliation_violations(
 /// Performs live database catalog superset verification against `declared_manifest`
 /// across tables, columns, dialect-normalized column types (SQLite canonical text /
 /// PostgreSQL `to_regtype` vs `udt_name`), framework-internal tables, and managed constraints.
-pub async fn find_catalog_superset_violations(
+async fn find_catalog_superset_violations(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
   declared_manifest : MigrationManifest,

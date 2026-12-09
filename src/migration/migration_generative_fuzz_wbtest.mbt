@@ -500,10 +500,10 @@ fn gen_fuzz_make_plan(
 }
 
 ///|
-fn gen_fuzz_make_handlers() -> @migration.MigrationHandlers {
+fn gen_fuzz_make_handlers() -> MigrationHandlers {
   let gens : Map[
     String,
-    (String, String, @storage.Record, Int64) -> @driver.SqlValue raise @migration.MigrationError,
+    (String, String, @storage.Record, Int64) -> @driver.SqlValue raise MigrationError,
   ] = Map([
     (
       "gen_extra",
@@ -513,7 +513,7 @@ fn gen_fuzz_make_handlers() -> @migration.MigrationHandlers {
       },
     ),
   ])
-  @migration.MigrationHandlers::new(default_generators=gens)
+  MigrationHandlers::new(default_generators=gens)
 }
 
 ///|
@@ -542,7 +542,7 @@ async fn run_generative_fuzz_seed(
   let clock = @runtime.ManualClock::new(
     initial_ms=1700000000000L + seed.to_int64() * 1000L,
   )
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
   let handlers = gen_fuzz_make_handlers()
 
   let fail_ctx = fn(step : String, msg : String) -> String {
@@ -577,10 +577,7 @@ async fn run_generative_fuzz_seed(
   // ---- Phase 1: v1 install + live random data ops ----
   let drv_v1 = open_driver()
   let ctrl_v1 = gen_fuzz_build_controller(plan.v1_schema, drv_v1, clock)
-  let _ = engine.setup(
-    ctrl_v1,
-    options=@migration.SetupMigrationOptions::install(),
-  )
+  let _ = engine.setup(ctrl_v1, options=SetupMigrationOptions::install())
 
   let ops_count = 10 + rng.next_int(6)
   // Seed at least 1 base row per entity so backfills & computations always have live rows
@@ -714,7 +711,7 @@ async fn run_generative_fuzz_seed(
   drv_v1.close()
 
   // ---- Phase 2: v2 two-phase migration (with even-seed kill-resume) ----
-  let all_fault_points = @migration.all_migration_fault_points()
+  let all_fault_points = all_migration_fault_points()
   let mut migrated_ok = false
   if inject_fault {
     let use_driver_fault = seed % 4 == 0
@@ -724,21 +721,17 @@ async fn run_generative_fuzz_seed(
       rng.next_int(all_fault_points.length() - 1)]
     let (drv_for_try1, fault_drv_opt, phase_inj_opt) : (
       &@driver.DatabaseDriver,
-      @migration.FaultInjectingDriver?,
-      @migration.MigrationFaultInjector?,
+      FaultInjectingDriver?,
+      MigrationFaultInjector?,
     ) = if use_driver_fault {
-      let fd = @migration.FaultInjectingDriver::wrap(
+      let fd = FaultInjectingDriver::wrap(
         drv_try1,
         fail_on_call=fail_call,
         armed=false,
       )
       ((fd : &@driver.DatabaseDriver), Some(fd), None)
     } else {
-      (
-        drv_try1,
-        None,
-        Some(@migration.MigrationFaultInjector::at_point(picked_pt)),
-      )
+      (drv_try1, None, Some(MigrationFaultInjector::at_point(picked_pt)))
     }
 
     let ctrl_try1 = gen_fuzz_build_controller(
@@ -747,7 +740,7 @@ async fn run_generative_fuzz_seed(
       clock,
     )
     let diff1 = engine.generate_migration_diff(ctrl_try1, handlers~)
-    let approved1 = @migration.approve_migration_diff(
+    let approved1 = approve_migration_diff(
       diff1,
       mig_fuzz_build_decisions(diff1),
     )
@@ -759,7 +752,7 @@ async fn run_generative_fuzz_seed(
     try {
       let _ = engine.migrate(
         ctrl_try1,
-        options=@migration.MigrationOptions::new(
+        options=MigrationOptions::new(
           approved_diff=Some(approved1),
           handlers~,
           fault_injector=phase_inj_opt,
@@ -767,7 +760,7 @@ async fn run_generative_fuzz_seed(
       )
       migrated_ok = true
     } catch {
-      @migration.MigrationError::FaultInjected(..) => crashed = true
+      MigrationError::FaultInjected(..) => crashed = true
       err => {
         drv_try1.close()
         fail(
@@ -789,7 +782,7 @@ async fn run_generative_fuzz_seed(
         let drv_res = open_driver()
         let ctrl_res = gen_fuzz_build_controller(plan.v2_schema, drv_res, clock)
         // Alternate Path A (reuse original approved_diff) and Path B (re-generate diff if manifest still v1)
-        let cur_manifest = @migration.load_migration_manifest(drv_res)
+        let cur_manifest = load_migration_manifest(drv_res)
         let v2_hash = engine.build_manifest(plan.v2_schema).model_hash
         let resume_approved = match cur_manifest {
           Some(m) =>
@@ -797,17 +790,14 @@ async fn run_generative_fuzz_seed(
               approved1
             } else {
               let diff_r = engine.generate_migration_diff(ctrl_res, handlers~)
-              @migration.approve_migration_diff(
-                diff_r,
-                mig_fuzz_build_decisions(diff_r),
-              )
+              approve_migration_diff(diff_r, mig_fuzz_build_decisions(diff_r))
             }
           None => approved1
         }
         try {
           let _ = engine.migrate(
             ctrl_res,
-            options=@migration.MigrationOptions::new(
+            options=MigrationOptions::new(
               approved_diff=Some(resume_approved),
               handlers~,
             ),
@@ -831,17 +821,11 @@ async fn run_generative_fuzz_seed(
     let drv_mig = open_driver()
     let ctrl_mig = gen_fuzz_build_controller(plan.v2_schema, drv_mig, clock)
     let diff = engine.generate_migration_diff(ctrl_mig, handlers~)
-    let approved = @migration.approve_migration_diff(
-      diff,
-      mig_fuzz_build_decisions(diff),
-    )
+    let approved = approve_migration_diff(diff, mig_fuzz_build_decisions(diff))
     try {
       let _ = engine.migrate(
         ctrl_mig,
-        options=@migration.MigrationOptions::new(
-          approved_diff=Some(approved),
-          handlers~,
-        ),
+        options=MigrationOptions::new(approved_diff=Some(approved), handlers~),
       )
       migrated_ok = true
     } catch {
@@ -856,10 +840,10 @@ async fn run_generative_fuzz_seed(
   // ---- Phase 3: Open fresh v2 Controller and verify all oracles ----
   let drv_v2 = open_driver()
   // Check convergence run-state & manifest first (catches KillResumeIncompleteConvergence!)
-  let latest_run = @migration.load_latest_migration_run(drv_v2)
+  let latest_run = load_latest_migration_run(drv_v2)
   match latest_run {
     Some(run) =>
-      if run.status != @migration.MigrationRunStatus::Succeeded || !migrated_ok {
+      if run.status != MigrationRunStatus::Succeeded || !migrated_ok {
         drv_v2.close()
         fail(
           fail_ctx(
@@ -885,14 +869,14 @@ async fn run_generative_fuzz_seed(
   let ctrl_v2 = gen_fuzz_build_controller(plan.v2_schema, drv_v2, clock)
   let attach_out = engine.setup(
     ctrl_v2,
-    options=@migration.SetupMigrationOptions::attach(),
+    options=SetupMigrationOptions::attach(),
   )
-  let catalog_superset_viols = @migration.find_catalog_superset_violations(
+  let catalog_superset_viols = find_catalog_superset_violations(
     ctrl_v2.storage,
     drv_v2,
     engine.build_manifest(plan.v2_schema),
   )
-  if attach_out.mode != Some(@migration.SetupManifestMode::Exact) ||
+  if attach_out.mode != Some(SetupManifestMode::Exact) ||
     catalog_superset_viols.length() > 0 {
     drv_v2.close()
     fail(
@@ -1294,8 +1278,8 @@ async fn run_generative_fuzz_seed(
   }
 
   // Oracle 5: Managed constraint catalog reconciliation + fresh-install twin equivalence + live behavior probes
-  let migrated_catalog = @migration.introspect_database_catalog(drv_v2)
-  let c_violations = @migration.find_constraint_reconciliation_violations(
+  let migrated_catalog = introspect_database_catalog(drv_v2)
+  let c_violations = find_constraint_reconciliation_violations(
     ctrl_v2.storage,
     migrated_catalog,
   )
@@ -1322,11 +1306,8 @@ async fn run_generative_fuzz_seed(
       ":memory:",
     )
     let twin_ctrl = gen_fuzz_build_controller(plan.v2_schema, twin_drv, clock)
-    let _ = engine.setup(
-      twin_ctrl,
-      options=@migration.SetupMigrationOptions::install(),
-    )
-    let twin_catalog = @migration.introspect_database_catalog(twin_drv)
+    let _ = engine.setup(twin_ctrl, options=SetupMigrationOptions::install())
+    let twin_catalog = introspect_database_catalog(twin_drv)
     let twin_sig = mig_fuzz_constraint_catalog_signature(
       twin_catalog, table_names,
     )

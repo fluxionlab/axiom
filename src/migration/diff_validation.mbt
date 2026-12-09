@@ -585,7 +585,7 @@ fn approved_changes_match_expected(
 }
 
 ///|
-pub fn validate_approved_diff_pure(
+fn validate_approved_diff_pure(
   approved_diff_opt : MigrationDiff?,
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,

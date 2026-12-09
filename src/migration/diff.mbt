@@ -1147,7 +1147,7 @@ fn change_key(c : MigrationChange) -> String {
 }
 
 ///|
-pub fn constraint_removal_fingerprint_key(
+fn constraint_removal_fingerprint_key(
   table_name : String,
   physical_name : String,
   previous_definition : String,
@@ -1230,7 +1230,7 @@ fn decision_key(dec : MigrationDecision) -> String {
 ///|
 /// Computes the `StateGraphChange` between two `StateMachine` computation manifests.
 /// Returns `None` if either side lacks a `state_graph` (non-StateMachine or newly added).
-pub fn get_state_graph_change(
+fn get_state_graph_change(
   previous : ComputationManifest?,
   next : ComputationManifest,
 ) -> StateGraphChange? {
@@ -1268,7 +1268,7 @@ pub fn get_state_graph_change(
 ///|
 /// Whether a `StateGraphChange` requires an explicit `state-graph-mapping` decision.
 /// Purely adding states without removing any state or changing initial state requires no mapping.
-pub fn requires_state_graph_mapping(change : StateGraphChange) -> Bool {
+fn requires_state_graph_mapping(change : StateGraphChange) -> Bool {
   change.removed_state_names.length() > 0 ||
   change.previous_initial_state_name != change.next_initial_state_name
 }
@@ -1310,7 +1310,7 @@ fn is_physical_storage_record(rec : StorageRecordManifest) -> Bool {
 /// removed records, removed attributes, physical table/layout moves (`InlineForeignKey <-> JoinTable`),
 /// fact attribute physical path moves, and column type / logical kind / collection flag changes
 /// (including computed properties and custom `PropertyType` dialect type changes).
-pub fn get_storage_blocking_changes(
+fn get_storage_blocking_changes(
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
 ) -> Array[StorageBlockingChange] {
@@ -1530,7 +1530,7 @@ fn find_previous_constraint_manifest(
 ///|
 /// Plans additive pre-recompute DDL, live-catalog managed constraint reconciliation
 /// changes, storage blocking changes, and new fact property default backfill items.
-pub fn plan_migration_schema(
+fn plan_migration_schema(
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   next_storage : @storage.ERStorage,
@@ -1952,7 +1952,7 @@ pub fn plan_migration_schema(
 /// after migrating the database to `next_manifest` (`REQ-02`, `REQ-03`, `D-03`).
 /// Pass `decisions = None` for provisional classification at diff generation time,
 /// or `Some(approved_decisions)` for final classification written to `_MigrationManifest_`.
-pub fn classify_migration_compatibility(
+fn classify_migration_compatibility(
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   constraint_changes : Array[MigrationConstraintChange],

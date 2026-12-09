@@ -177,7 +177,7 @@ fn make_v3_compatible_schema() -> @core.Schema raise @core.SchemaError {
 
 ///|
 async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
-  let engine = @migration.MigrationEngine::new()
+  let engine = MigrationEngine::new()
   let v1 = make_v1_schema()
   let v2 = make_v2_compatible_schema()
   let v3 = make_v3_compatible_schema()
@@ -202,12 +202,9 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let mut saw_install_failed = false
   try {
-    let _ = engine.setup(
-      ctrl_fail,
-      options=@migration.SetupMigrationOptions::install(),
-    )
+    let _ = engine.setup(ctrl_fail, options=SetupMigrationOptions::install())
   } catch {
-    @migration.MigrationError::InstallFailed(..) => saw_install_failed = true
+    MigrationError::InstallFailed(..) => saw_install_failed = true
     _ => ()
   }
   assert_true(saw_install_failed)
@@ -218,10 +215,10 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.setup(
       ctrl_attach_pre,
-      options=@migration.SetupMigrationOptions::attach(),
+      options=SetupMigrationOptions::attach(),
     )
   } catch {
-    @migration.MigrationError::MigrationBaseline(..) => saw_baseline_err = true
+    MigrationError::MigrationBaseline(..) => saw_baseline_err = true
     _ => ()
   }
   assert_true(saw_baseline_err)
@@ -235,7 +232,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let res_install = engine.setup(
     ctrl_ok,
-    options=@migration.SetupMigrationOptions::install(),
+    options=SetupMigrationOptions::install(),
   )
   assert_true(res_install.installed)
   assert_eq(
@@ -252,10 +249,10 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let res_exact = engine.setup(
     ctrl_exact,
-    options=@migration.SetupMigrationOptions::attach(),
+    options=SetupMigrationOptions::attach(),
   )
   assert_false(res_exact.installed)
-  assert_eq(res_exact.mode, Some(@migration.SetupManifestMode::Exact))
+  assert_eq(res_exact.mode, Some(SetupManifestMode::Exact))
 
   // Clean up boot tables to test v1 -> v2 -> v3 read-compatibility cleanly
   let d = driver.dialect()
@@ -264,8 +261,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
     [],
   )
   let _ = driver.execute(
-    "DROP TABLE IF EXISTS " +
-    d.quote_identifier(@migration.migration_manifest_table_name),
+    "DROP TABLE IF EXISTS " + d.quote_identifier(migration_manifest_table_name),
     [],
   )
   let _ = driver.execute(
@@ -292,8 +288,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.setup(@runtime.Controller::new(v2, driver))
   } catch {
-    @migration.MigrationError::MigrationBaseline(..) =>
-      saw_legacy_baseline = true
+    MigrationError::MigrationBaseline(..) => saw_legacy_baseline = true
     _ => ()
   }
   assert_true(saw_legacy_baseline)
@@ -304,21 +299,18 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(baseline_v2.model_hash, m2.model_hash)
 
   // 3. Single-hop non-chaining compatibleFrom: v1 attaches to v2 as DeclaredCompatible
-  let m2_decl = @migration.declare_migration_compatibility(m2, m1, {
+  let m2_decl = declare_migration_compatibility(m2, m1, {
     from_model_hash: m1.model_hash,
     compatible: true,
     reasons: [],
   })
   assert_eq(m2_decl.compatible_from, Some([m1.model_hash]))
-  @migration.save_migration_manifest(driver, m2_decl, 1700000001000L)
+  save_migration_manifest(driver, m2_decl, 1700000001000L)
 
   // v1 code attaches to v2 database without accept_model_hashes -> DeclaredCompatible
   let ctrl_v1_on_v2 = @runtime.Controller::new(v1, driver)
   let res_decl = engine.setup(ctrl_v1_on_v2)
-  assert_eq(
-    res_decl.mode,
-    Some(@migration.SetupManifestMode::DeclaredCompatible),
-  )
+  assert_eq(res_decl.mode, Some(SetupManifestMode::DeclaredCompatible))
   let read_users = ctrl_v1_on_v2.find_records("User")
   assert_eq(read_users.length(), 1)
   assert_eq(
@@ -331,10 +323,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let hook = engine.as_setup_hook()
   ctrl_v1_hook.register_setup_hook(hook)
   ctrl_v1_hook.setup_with_mode(@runtime.SetupMode::Attach)
-  assert_eq(
-    hook.last_mode(),
-    Some(@migration.SetupManifestMode::DeclaredCompatible),
-  )
+  assert_eq(hook.last_mode(), Some(SetupManifestMode::DeclaredCompatible))
   assert_eq(ctrl_v1_hook.find_records("User").length(), 1)
 
   // Non-chaining check: declare v3 compatible from v2 only -> v1 MUST be rejected by default
@@ -346,34 +335,31 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
     " TEXT",
     [],
   )
-  let m3_decl = @migration.declare_migration_compatibility(m3, m2_decl, {
+  let m3_decl = declare_migration_compatibility(m3, m2_decl, {
     from_model_hash: m2_decl.model_hash,
     compatible: true,
     reasons: [],
   })
   assert_eq(m3_decl.compatible_from, Some([m2_decl.model_hash]))
   // Same-hash reconciliation preserves compatible_from
-  let m3_same = @migration.declare_migration_compatibility(m3, m3_decl, {
+  let m3_same = declare_migration_compatibility(m3, m3_decl, {
     from_model_hash: m3_decl.model_hash,
     compatible: true,
     reasons: [],
   })
   assert_eq(m3_same.compatible_from, Some([m2_decl.model_hash]))
-  @migration.save_migration_manifest(driver, m3_decl, 1700000002000L)
+  save_migration_manifest(driver, m3_decl, 1700000002000L)
 
   // v2 attaches to v3 as DeclaredCompatible
   let res_v2_on_v3 = engine.setup(@runtime.Controller::new(v2, driver))
-  assert_eq(
-    res_v2_on_v3.mode,
-    Some(@migration.SetupManifestMode::DeclaredCompatible),
-  )
+  assert_eq(res_v2_on_v3.mode, Some(SetupManifestMode::DeclaredCompatible))
 
   // v1 on v3 MUST fail with ManifestMismatch (compatibleFrom does not chain!)
   let mut saw_no_chain = false
   try {
     let _ = engine.setup(@runtime.Controller::new(v1, driver))
   } catch {
-    @migration.MigrationError::ManifestMismatch(
+    MigrationError::ManifestMismatch(
       database_model_hash~,
       declared_model_hash~,
       ..
@@ -387,12 +373,12 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // 4. Explicit accept_model_hashes admits v1 on v3 as Accepted
   let res_accepted = engine.setup(
     @runtime.Controller::new(v1, driver),
-    options=@migration.SetupMigrationOptions::attach(accept_model_hashes=[
+    options=SetupMigrationOptions::attach(accept_model_hashes=[
       m2.model_hash,
       m3.model_hash,
     ]),
   )
-  assert_eq(res_accepted.mode, Some(@migration.SetupManifestMode::Accepted))
+  assert_eq(res_accepted.mode, Some(SetupManifestMode::Accepted))
 
   // 5. Live catalog SchemaSupersetError: extra managed constraint installed outside v1
   let extra_idx_name = @storage.managed_unique_index_name(
@@ -414,16 +400,13 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.setup(
       @runtime.Controller::new(v1, driver),
-      options=@migration.SetupMigrationOptions::attach(accept_model_hashes=[
-        m3.model_hash,
-      ]),
+      options=SetupMigrationOptions::attach(accept_model_hashes=[m3.model_hash]),
     )
   } catch {
-    @migration.MigrationError::SchemaSuperset(violations~, ..) =>
+    MigrationError::SchemaSuperset(violations~, ..) =>
       for v in violations {
-        if v.kind == @migration.SchemaSupersetViolationKind::ConstraintMismatch &&
-          v.constraint_status ==
-          Some(@migration.ConstraintMismatchStatus::Extra) &&
+        if v.kind == SchemaSupersetViolationKind::ConstraintMismatch &&
+          v.constraint_status == Some(ConstraintMismatchStatus::Extra) &&
           v.physical_name == Some(extra_idx_name) {
           saw_extra_constraint = true
         }
@@ -437,13 +420,13 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.setup(
       @runtime.Controller::new(v1, driver),
-      options=@migration.SetupMigrationOptions::attach(
+      options=SetupMigrationOptions::attach(
         accept_model_hashes=[m3.model_hash],
         require_schema_superset=false,
       ),
     )
   } catch {
-    @migration.MigrationError::SchemaSuperset(violations~, ..) =>
+    MigrationError::SchemaSuperset(violations~, ..) =>
       saw_extra_when_superset_off = violations.length() > 0
     _ => ()
   }
@@ -462,16 +445,13 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.setup(
       @runtime.Controller::new(v1, driver),
-      options=@migration.SetupMigrationOptions::attach(accept_model_hashes=[
-        m3.model_hash,
-      ]),
+      options=SetupMigrationOptions::attach(accept_model_hashes=[m3.model_hash]),
     )
   } catch {
-    @migration.MigrationError::SchemaSuperset(violations~, ..) =>
+    MigrationError::SchemaSuperset(violations~, ..) =>
       for v in violations {
-        if v.kind == @migration.SchemaSupersetViolationKind::ConstraintMismatch &&
-          v.constraint_status ==
-          Some(@migration.ConstraintMismatchStatus::Missing) &&
+        if v.kind == SchemaSupersetViolationKind::ConstraintMismatch &&
+          v.constraint_status == Some(ConstraintMismatchStatus::Missing) &&
           v.physical_name == Some(active_uq_name) {
           saw_missing_constraint = true
         }
@@ -497,16 +477,13 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.setup(
       @runtime.Controller::new(v1, driver),
-      options=@migration.SetupMigrationOptions::attach(accept_model_hashes=[
-        m3.model_hash,
-      ]),
+      options=SetupMigrationOptions::attach(accept_model_hashes=[m3.model_hash]),
     )
   } catch {
-    @migration.MigrationError::SchemaSuperset(violations~, ..) =>
+    MigrationError::SchemaSuperset(violations~, ..) =>
       for v in violations {
-        if v.kind == @migration.SchemaSupersetViolationKind::ConstraintMismatch &&
-          v.constraint_status ==
-          Some(@migration.ConstraintMismatchStatus::Different) &&
+        if v.kind == SchemaSupersetViolationKind::ConstraintMismatch &&
+          v.constraint_status == Some(ConstraintMismatchStatus::Different) &&
           v.physical_name == Some(active_uq_name) {
           saw_diff_constraint = true
         }
@@ -537,16 +514,13 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.setup(
       @runtime.Controller::new(v1, driver),
-      options=@migration.SetupMigrationOptions::attach(accept_model_hashes=[
-        m3.model_hash,
-      ]),
+      options=SetupMigrationOptions::attach(accept_model_hashes=[m3.model_hash]),
     )
   } catch {
-    @migration.MigrationError::SchemaSuperset(violations~, ..) =>
+    MigrationError::SchemaSuperset(violations~, ..) =>
       for v in violations {
-        if v.kind == @migration.SchemaSupersetViolationKind::ConstraintMismatch &&
-          v.constraint_status ==
-          Some(@migration.ConstraintMismatchStatus::Missing) &&
+        if v.kind == SchemaSupersetViolationKind::ConstraintMismatch &&
+          v.constraint_status == Some(ConstraintMismatchStatus::Missing) &&
           v.constraint_kind ==
           Some(@storage.ManagedConstraintKind::EntityIdentity) &&
           v.physical_name == Some(ident_idx_name) {
@@ -585,17 +559,15 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
     try {
       let _ = engine.setup(
         @runtime.Controller::new(v1, driver),
-        options=@migration.SetupMigrationOptions::attach(accept_model_hashes=[
+        options=SetupMigrationOptions::attach(accept_model_hashes=[
           m3.model_hash,
         ]),
       )
     } catch {
-      @migration.MigrationError::SchemaSuperset(violations~, ..) =>
+      MigrationError::SchemaSuperset(violations~, ..) =>
         for v in violations {
-          if v.kind ==
-            @migration.SchemaSupersetViolationKind::ConstraintMismatch &&
-            v.constraint_status ==
-            Some(@migration.ConstraintMismatchStatus::Extra) &&
+          if v.kind == SchemaSupersetViolationKind::ConstraintMismatch &&
+            v.constraint_status == Some(ConstraintMismatchStatus::Extra) &&
             v.constraint_kind == Some(@storage.ManagedConstraintKind::NonNull) &&
             v.physical_name == Some(extra_nn_name) {
             saw_extra_nn = true
@@ -647,23 +619,21 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   try {
     let _ = engine.setup(
       @runtime.Controller::new(v_missing_col_and_tbl, driver),
-      options=@migration.SetupMigrationOptions::attach(accept_model_hashes=[
-        m3.model_hash,
-      ]),
+      options=SetupMigrationOptions::attach(accept_model_hashes=[m3.model_hash]),
     )
   } catch {
-    @migration.MigrationError::SchemaSuperset(violations~, ..) =>
+    MigrationError::SchemaSuperset(violations~, ..) =>
       for v in violations {
         match v.kind {
-          @migration.SchemaSupersetViolationKind::MissingTable =>
+          SchemaSupersetViolationKind::MissingTable =>
             if v.table_name == Some("MissingTableEntity") {
               saw_missing_tbl = true
             }
-          @migration.SchemaSupersetViolationKind::MissingColumn =>
+          SchemaSupersetViolationKind::MissingColumn =>
             if v.column_name == Some("nonExistentCol") {
               saw_missing_col = true
             }
-          @migration.SchemaSupersetViolationKind::IncompatibleColumnType =>
+          SchemaSupersetViolationKind::IncompatibleColumnType =>
             if v.column_name == Some("status") {
               saw_bad_col_type = true
             }
@@ -703,15 +673,12 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   ])
   let res_skip_superset = engine.setup(
     @runtime.Controller::new(v_extra_col_only, driver),
-    options=@migration.SetupMigrationOptions::attach(
+    options=SetupMigrationOptions::attach(
       accept_model_hashes=[m3.model_hash],
       require_schema_superset=false,
     ),
   )
-  assert_eq(
-    res_skip_superset.mode,
-    Some(@migration.SetupManifestMode::Accepted),
-  )
+  assert_eq(res_skip_superset.mode, Some(SetupManifestMode::Accepted))
 
   // 7. PostgreSQL-specific to_regtype synonym check (INT/INTEGER/INT4 compare equal!)
   if driver.dialect() == @driver.Dialect::Postgres {
@@ -734,7 +701,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
     )
     let syn_ctrl = @runtime.Controller::new(syn_schema, driver)
     let syn_manifest = engine.build_manifest(syn_schema)
-    let syn_viols = @migration.find_catalog_superset_violations(
+    let syn_viols = find_catalog_superset_violations(
       syn_ctrl.storage,
       driver,
       syn_manifest,
@@ -930,7 +897,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let pred_ctrl = @runtime.Controller::new(pred_schema, driver)
   pred_ctrl.setup()
   let pred_manifest = engine.build_manifest(pred_schema)
-  let pred_viols = @migration.find_catalog_superset_violations(
+  let pred_viols = find_catalog_superset_violations(
     pred_ctrl.storage,
     driver,
     pred_manifest,
@@ -957,16 +924,15 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
       drifted_where,
       [],
     )
-    let viols = @migration.find_catalog_superset_violations(
+    let viols = find_catalog_superset_violations(
       pred_ctrl.storage,
       driver,
       pred_manifest,
     )
     let mut saw_diff = false
     for v in viols {
-      if v.kind == @migration.SchemaSupersetViolationKind::ConstraintMismatch &&
-        v.constraint_status ==
-        Some(@migration.ConstraintMismatchStatus::Different) &&
+      if v.kind == SchemaSupersetViolationKind::ConstraintMismatch &&
+        v.constraint_status == Some(ConstraintMismatchStatus::Different) &&
         v.physical_name == Some(idx_name) {
         saw_diff = true
       }
@@ -1022,24 +988,20 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
 ///|
 async test "[Q07-C1-A1] setup acceptance, declared read compatibility, accept_model_hashes validation, and logical+catalog SchemaSupersetError on SQLite & PG" {
   // 1. Validate SetupMigrationOptions rules (max-2, empty, duplicate, conflict with install/migrate)
-  let invalid_cases : Array[@migration.SetupMigrationOptions] = [
-    @migration.SetupMigrationOptions::attach(accept_model_hashes=["a", "b", "c"]),
-    @migration.SetupMigrationOptions::attach(accept_model_hashes=[""]),
-    @migration.SetupMigrationOptions::attach(accept_model_hashes=["dup", "dup"]),
-    @migration.SetupMigrationOptions::new(install=true, accept_model_hashes=[
-      "h1",
-    ]),
-    @migration.SetupMigrationOptions::new(migrate=true, accept_model_hashes=[
-      "h1",
-    ]),
-    @migration.SetupMigrationOptions::new(install=true, migrate=true),
+  let invalid_cases : Array[SetupMigrationOptions] = [
+    SetupMigrationOptions::attach(accept_model_hashes=["a", "b", "c"]),
+    SetupMigrationOptions::attach(accept_model_hashes=[""]),
+    SetupMigrationOptions::attach(accept_model_hashes=["dup", "dup"]),
+    SetupMigrationOptions::new(install=true, accept_model_hashes=["h1"]),
+    SetupMigrationOptions::new(migrate=true, accept_model_hashes=["h1"]),
+    SetupMigrationOptions::new(install=true, migrate=true),
   ]
   for opts in invalid_cases {
     let mut rejected = false
     try {
-      let _ = @migration.resolve_setup_acceptance(opts)
+      let _ = resolve_setup_acceptance(opts)
     } catch {
-      @migration.MigrationError::InvalidSetupOptions(..) => rejected = true
+      MigrationError::InvalidSetupOptions(..) => rejected = true
       _ => ()
     }
     assert_true(rejected)
@@ -1047,36 +1009,28 @@ async test "[Q07-C1-A1] setup acceptance, declared read compatibility, accept_mo
 
   // 1b. Direct SQL predicate canonicalizer precedence & PG deparse invariants (DEF-C1-01)
   assert_true(
-    @migration.normalize_sql_predicate("(a = 1 AND b = 2) OR c = 3") !=
-    @migration.normalize_sql_predicate("a = 1 AND (b = 2 OR c = 3)"),
+    normalize_sql_predicate("(a = 1 AND b = 2) OR c = 3") !=
+    normalize_sql_predicate("a = 1 AND (b = 2 OR c = 3)"),
   )
   assert_true(
-    @migration.normalize_sql_predicate("NOT (a = 1 AND b = 2)") !=
-    @migration.normalize_sql_predicate("(NOT a = 1) AND b = 2"),
+    normalize_sql_predicate("NOT (a = 1 AND b = 2)") !=
+    normalize_sql_predicate("(NOT a = 1) AND b = 2"),
   )
   assert_eq(
-    @migration.normalize_sql_predicate(
-      "((\"a\" = 1 AND \"b\" = 2) OR \"c\" = 3)",
-    ),
-    @migration.normalize_sql_predicate("(((a = 1) AND (b = 2)) OR (c = 3))"),
+    normalize_sql_predicate("((\"a\" = 1 AND \"b\" = 2) OR \"c\" = 3)"),
+    normalize_sql_predicate("(((a = 1) AND (b = 2)) OR (c = 3))"),
   )
   assert_eq(
-    @migration.normalize_sql_predicate("\"s\" IN ('a', 'b')"),
-    @migration.normalize_sql_predicate(
-      "(s = ANY (ARRAY['a'::text, 'b'::text]))",
-    ),
+    normalize_sql_predicate("\"s\" IN ('a', 'b')"),
+    normalize_sql_predicate("(s = ANY (ARRAY['a'::text, 'b'::text]))"),
   )
   assert_eq(
-    @migration.normalize_sql_predicate("\"s\" NOT IN ('x', 'y')"),
-    @migration.normalize_sql_predicate(
-      "(s <> ALL (ARRAY['x'::text, 'y'::text]))",
-    ),
+    normalize_sql_predicate("\"s\" NOT IN ('x', 'y')"),
+    normalize_sql_predicate("(s <> ALL (ARRAY['x'::text, 'y'::text]))"),
   )
   assert_eq(
-    @migration.normalize_sql_predicate("\"s\" LIKE '%foo%' ESCAPE '\\'"),
-    @migration.normalize_sql_predicate(
-      "(s ~~ like_escape('%foo%'::text, '\\'::text))",
-    ),
+    normalize_sql_predicate("\"s\" LIKE '%foo%' ESCAPE '\\'"),
+    normalize_sql_predicate("(s ~~ like_escape('%foo%'::text, '\\'::text))"),
   )
 
   // 2. Logical model superset violations (physical-path-move & computed-physical-path-move)
@@ -1098,16 +1052,16 @@ async test "[Q07-C1-A1] setup acceptance, declared read compatibility, accept_mo
     target_property="as",
     cardinality=@core.Cardinality::ManyToMany,
   )
-  let m_inline = @migration.build_migration_manifest(
+  let m_inline = build_migration_manifest(
     @core.Schema::new(entities=[a, b], relations=[rel_inline]),
   )
-  let m_join = @migration.build_migration_manifest(
+  let m_join = build_migration_manifest(
     @core.Schema::new(entities=[a, b], relations=[rel_join]),
   )
-  let layout_viols = @migration.find_model_superset_violations(m_inline, m_join)
+  let layout_viols = find_model_superset_violations(m_inline, m_join)
   let mut saw_layout_move = false
   for v in layout_viols {
-    if v.kind == @migration.SchemaSupersetViolationKind::ModelDifference &&
+    if v.kind == SchemaSupersetViolationKind::ModelDifference &&
       v.change_kind == Some("physical-path-move") {
       saw_layout_move = true
     }
@@ -1123,7 +1077,7 @@ async test "[Q07-C1-A1] setup acceptance, declared read compatibility, accept_mo
       ),
     ),
   ])
-  let m_comp_decl = @migration.build_migration_manifest(
+  let m_comp_decl = build_migration_manifest(
     @core.Schema::new(entities=[comp_entity]),
   )
   // Simulate a database manifest where computed attribute `Order.score` moved to another column
@@ -1141,13 +1095,11 @@ async test "[Q07-C1-A1] setup acceptance, declared read compatibility, accept_mo
       r
     }
   })
-  let m_comp_db : @migration.MigrationManifest = {
+  let m_comp_db : MigrationManifest = {
     ..m_comp_decl,
     storage: { ..m_comp_decl.storage, records: moved_records, },
   }
-  let comp_move_viols = @migration.find_model_superset_violations(
-    m_comp_decl, m_comp_db,
-  )
+  let comp_move_viols = find_model_superset_violations(m_comp_decl, m_comp_db)
   let mut saw_computed_move = false
   for v in comp_move_viols {
     if v.change_kind == Some("computed-physical-path-move") &&

@@ -159,7 +159,7 @@ fn resolve_default_backfill_value(
 /// Backfills declared default values (`Literal`, `NowMs`, `NamedGenerator`) on all existing
 /// rows whose newly added fact property column is currently NULL, preserving any already
 /// populated column values and emitting real storage `RecordMutationEvent`s (`REQ-05`, `D-06`).
-pub async fn backfill_new_fact_property_defaults_in_tx(
+async fn backfill_new_fact_property_defaults_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
   backfills : Array[FactPropertyBackfillPlan],
@@ -544,7 +544,7 @@ fn build_old_filtered_eval_storage(
 ///|
 /// Computes membership enter/leave `RecordMutationEvent`s for added or predicate-changed
 /// `FilteredEntity` and `FilteredRelation` views inside `tx` (`REQ-05`, `D-06`).
-pub async fn recompute_filtered_memberships_in_tx(
+async fn recompute_filtered_memberships_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
   previous_manifest : MigrationManifest,
@@ -837,7 +837,7 @@ async fn query_record_count_in_tx(
 ///|
 /// Re-verifies inside `tx` that all approved `ComputationTakeover` counts still match the
 /// live database before discarding old fact values or records (`REQ-05`, `D-06`).
-pub async fn assert_computation_takeover_in_tx(
+async fn assert_computation_takeover_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   approved_diff : MigrationDiff,
@@ -1565,7 +1565,7 @@ fn sort_rebuild_plan_topologically(
 /// - `EventRebuildHandler` for event-based computations;
 /// - Fact-to-computation takeover (`Property`, `Entity`, `Relation`) discard & rebuild;
 /// - Real storage `RecordMutationEvent` emission (including filtered-view enter/leave events).
-pub async fn run_migration_recomputations_in_tx(
+async fn run_migration_recomputations_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
   previous_manifest : MigrationManifest,
@@ -2681,7 +2681,7 @@ fn build_seq_seed_attribute_query(
 /// (`Max` / `Replace`) counter seeding in `_RealDictionary_` under the exact
 /// `__axiom_seq__:<seq_name>:<canonical_scope_json>` key format used by `ScopedSequenceHandle`
 /// (`REQ-05`, `D-06`).
-pub async fn seed_scoped_sequences_in_tx(
+async fn seed_scoped_sequences_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
   approved_diff : MigrationDiff,
