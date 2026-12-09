@@ -114,3 +114,23 @@
 - **本轮用量**：无；付费外部调用：`0`。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待工作者完成 `M-01 Step 1.1` 检查点提交与「工作者提案」。
+
+## [Cycle 1 工作者] `M-01 Step 1.1` — 顶层 `@axiom` 8 子包门面整合与非 `migration` 7 子包 `.mbti` 收紧
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-01 Step 1.1` 全部实现与自查（代码检查点提交 `9702cf7ea40ce09e67d2e5ff59e01a65b0883f7f`），保持 `M-01` 为 `开放` 交独立验收者复验。
+- **上一轮预期核对**（对照 `d1` 独立评审写下的 Step 1.1 预期）：
+  - 预期 1（`G3` 转为 `PASS` 且 `[Q08-C1-F1]` 在 `native`/`js` 双后端上均从 `UNKNOWN` 转为 `PASS`，进度量 `1 -> 2`）：**命中（工作者自测，待验收者独立确认）**（证据：`docs/axiom-facade-and-parity/evidence/cycle-1/step11_gates.txt`、`step11_contract1.txt`）。
+  - 预期 2（`G4` 中非 `migration` 7 个子包 `leaked` 与 `forbiddenPresent` 均归零，原测试无损迁入 `*_wbtest.mbt`）：**命中（工作者自测，待验收者独立确认）**（证据：`docs/axiom-facade-and-parity/evidence/cycle-1/step11_gates.json`、`src/driver/pg_common_wbtest.mbt`、`src/activity/errors_wbtest.mbt`）。
+  - 预期 3（`G1`/`G2`/`G5`/`G7` 保持 `PASS`，既有测试零删减弱化）：**命中（工作者自测，待验收者独立确认）**（证据：`docs/axiom-facade-and-parity/evidence/cycle-1/step11_gates.txt`、`step11_affected_tests.txt`：受影响 6 包 `102/102` 双后端全绿，全仓测试大纲 `255 >= 252 + 1`）。
+- **本轮预期与预计投入**：提交给 Cycle 1 独立验收者复验；预计验收投入 `5–8 分钟`。
+- **偏离说明**：无（自查阶段在 `/tmp/axiom-step11-selfcheck` 临时复制模块结构并建立仅依赖 `fluxionlab/axiom` 的独立探针包，额外验证了外部仅导入 `@axiom` 正向通过且访问已移除符号编译报错，验证后已清理临时目录）。
+- **证据位置**：
+  - 代码检查点提交：`9702cf7ea40ce09e67d2e5ff59e01a65b0883f7f`
+  - `docs/axiom-facade-and-parity/evidence/cycle-1/step11_gates.txt` / `.json`
+  - `docs/axiom-facade-and-parity/evidence/cycle-1/step11_contract1.txt` / `.json`
+  - `docs/axiom-facade-and-parity/evidence/cycle-1/step11_affected_tests.txt`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`（「工作者提案」段）
+- **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
+- **活动墙钟**：约 11 分钟。
+- **下一步**：交付 Cycle 1 独立验收者复验 `M-01 Step 1.1`；通过后进入 `M-01 Step 1.2`。

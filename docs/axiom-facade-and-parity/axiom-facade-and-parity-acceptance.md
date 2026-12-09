@@ -46,4 +46,28 @@
 
 ## 工作者提案
 
-（待 M-01 Step 1.1 工作者填写）
+- **本步做了什么（`M-01 Step 1.1`）**：
+  1. **顶层 `@axiom` 8 子包门面（`D-01`）**：
+     - 更新 `src/moon.pkg` 非测试 `import` 引入全部 8 个子包（`core`、`driver`、`storage`、`runtime`、`computations`、`activity`、`async_computations`、`migration`），同时保留原有测试 `import ... for "test"` 确保既有根包测试零退化；
+     - 新增 `src/facade.mbt`，通过 `pub using` 重导出全部 8 个子包的公共类型、错误、Trait、常量与函数（不重导出任何 `migration` 待收窄内部辅助符号）；对跨子包重名类型 `NodeId` 提供显式消歧类型别名 `pub type ComputationNodeId = @runtime.NodeId` 与 `pub type ActivityNodeId = @activity.NodeId`（附文档注释），并提供便捷 `pub async fn close_driver(&DatabaseDriver) -> Unit raise DriverError`；
+     - 新增纯门面黑盒测试 `src/facade_test.mbt`（`[Q08-C1-F1]`），仅使用 `@axiom.*`（零子包直连旁路）端到端驱动全部 8 个子包能力（`Schema`/`Entity.identity`/`UniqueConstraint`、`SqliteDriver` + `PostgresDriver::open` 边界错误、`ERStorage`/`Modifier`/`bool_exp_to_match_exp`/`StorageError`、`Controller`/`ManualClock`/`BusinessTransaction`/条件拒绝、`Count`/`Summation`/`StateMachine`/`RealDictionary`、`Activity` 含 `ActivityGroup::every` + `Gateway::exclusive_split`/`exclusive_join` + 乱序拒绝、`AsyncComputationEngine` 调度/投递/清理、`MigrationEngine` V1→V2 默认值回填与清单核验），并在独立隔离临时包中完成仅导入 `fluxionlab/axiom` 的正/负向自查。
+  2. **非 `migration` 7 子包 `.mbti` 接口收紧（`D-02`）**：
+     - `src/driver`（清除 2 项）：彻底删除历史占位符 `open_postgres_placeholder`（`src/driver/traits.mbt`），并将 3 处遗留占位测试（`src/driver/driver_test.mbt`、`src/driver/pg_driver_test.mbt`、`src/vertical_spine_e2e_test.mbt`）更新为校验真实 `PostgresDriver::open` / `DriverCapability::sqlite().check_for_update()` 类型化错误契约；将 `classify_postgres_error` 收窄为包内私有（`src/driver/pg_common.mbt`），并将原 6 条直接分类器断言无损迁入 `src/driver/pg_common_wbtest.mbt`；
+     - `src/runtime`（清除 5 项）：删除未使用的冗余常量重导出 `dispatch_idempotency_table_name`（`src/runtime/idempotency.mbt`，单一权威在 `storage`），并将 `is_bt_savepoint_retryable_error`、`serialize_payload_json`、`is_retryable_runtime_error`、`is_require_serializable_retry` 收窄为包内私有；
+     - `src/activity`（清除 6 项）：将 `activity_condition_name`、`activity_state_entity`、`interaction_event_entity`、`activity_interaction_relation`、`encode_activity_state_error`、`decode_activity_state_error` 收窄为包内私有；将原 10 个 `ActivityStateError` 变体编解码往返断言无损迁入 `src/activity/errors_wbtest.mbt`，将 `activity_admission_matrix_test.mbt` 辅助格式化函数改为标准 `Error::to_string`；
+     - `src/async_computations`（清除 1 项）：将 `resolve_freshness_key`（`src/async_computations/ddl.mbt`）收窄为包内私有；
+     - 运行 `moon info && moon fmt`，核验 5 份 `.mbti` diff 精准无漂移、`native`/`js` 零分歧。
+  3. **检查点提交**：代码与 `.mbti` 检查点提交 `9702cf7ea40ce09e67d2e5ff59e01a65b0883f7f`（后续紧跟本步证据与记录提交）。
+- **实际投入**：约 `11 分钟`（低于预计 `14–22 分钟`）；付费外部调用 `0`。
+- **对照预期的完成情况**：
+  1. `G3` 由 `FAIL`（缺 8 子包 57 符号）转为 `PASS`（8/8 子包、57/57 必需符号），`[Q08-C1-F1]` 在 `native`（1/1，56ms）与 `js`（1/1，222ms）均从 `UNKNOWN` 转为 `PASS`（证据：`docs/axiom-facade-and-parity/evidence/cycle-1/step11_gates.txt`、`step11_contract1.txt`）；
+  2. `G4` 审计中非 `migration` 7 个子包 `leaked` 从 `14` 归零为 `0`（`core=0`、`driver=0`、`storage=0`、`runtime=0`、`computations=0`、`activity=0`、`async_computations=0`），`forbiddenPresent` 中非 `migration` 14 项全部归零（仅余 6 项 `migration:*` 待 Step 1.2，证据：`step11_gates.json`）；
+  3. `G1`、`G2`、`G5`、`G7` 全部 `PASS`；受影响 6 个包（`src`、`core`、`driver`、`runtime`、`activity`、`async_computations`）在 `native` 与 `js` 均 `102/102` 全绿，全仓测试大纲计数 `255`（基线 `252` + 3 新增/拆分白盒与门面测试，零删减弱化，证据：`step11_affected_tests.txt`）；
+  4. 本步按计划保持 `M-01` 为 `开放`（未标 `待审`），待 Step 1.2 清零 `src/migration` 74 项泄露并全量跑通 `bash scripts/ci.sh`。
+- **进度量的本步值及来源**：
+  - `q08-contract-cells-passing(up)` 本步实测值 **`2`**（由基线 `1` 升至 `2`：`Q08-C1-F1=PASS`、`Q08-C1-F3=PASS`，来源：`docs/axiom-facade-and-parity/evidence/cycle-1/step11_contract1.json`；供验收者独立复跑确认）。
+- **下一步提案及理由**：
+  - 提案推进至 **`M-01 Step 1.2`**：收紧 `src/migration/` 剩余 74 个内部辅助 `.mbti` 符号（含 6 个 `forbiddenPresent` 项），将调用这些内部辅助的测试无损迁移至 `src/migration/*_wbtest.mbt`，运行 `moon info && moon fmt`，全量通过 `check_q08_contracts.mjs . --contract 1`（3/3）与完整 `bash scripts/ci.sh`，并将 `M-01` 标为 `待审`（同步准备退休 `R-04`）。
+  - 理由：Step 1.1 全部不变量与预期已完成，非 `migration` 7 子包与顶层 `@axiom` 门面已经稳定，清零 `src/migration` 后即可闭环 Contract 1 与整个 `M-01` 竖切片。
+- **复评或换量提案**：无（当前方案、决定、估算与进度量均正常有效）。
+- **向主 agent 提过的问题及得到的回答**：无（Task、设计与项目规则均已明确覆盖本步所有细节）。

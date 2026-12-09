@@ -1,0 +1,156 @@
+{
+  "repoDir": "/Users/camus/Work/fluxionlab/axiom",
+  "passCount": 5,
+  "failCount": 2,
+  "unknownCount": 0,
+  "skippedCount": 0,
+  "totalGates": 7,
+  "results": [
+    {
+      "id": "G1",
+      "name": "Format & .mbti zero-drift",
+      "status": "PASS",
+      "durationMs": 729,
+      "detail": "moon fmt --check, moon info, and native/js .mbti parity clean"
+    },
+    {
+      "id": "G2",
+      "name": "Multi-target --deny-warn & core wasm-gc",
+      "status": "PASS",
+      "durationMs": 725,
+      "detail": "native, js, and src/core wasm-gc checks+tests passed with 0 warnings"
+    },
+    {
+      "id": "G3",
+      "name": "Top-level @axiom facade 8-subpackage coverage",
+      "status": "PASS",
+      "durationMs": 2,
+      "populationCount": 57,
+      "missingImports": [],
+      "missingPkgFileImports": [],
+      "missingSymbolsCount": 0,
+      "missingSymbols": [],
+      "detail": "All 8 subpackages imported and 57 required facade symbols exported"
+    },
+    {
+      "id": "G4",
+      "name": "Full-repo .mbti internal symbol leakage audit",
+      "status": "FAIL",
+      "durationMs": 64,
+      "populationCount": 127,
+      "unknownCount": 0,
+      "leakedCount": 74,
+      "forbiddenCount": 6,
+      "leaked": [
+        "migration:apply_pre_recompute_constraint_cleanup_in_tx",
+        "migration:apply_pre_recompute_ddl",
+        "migration:apply_pre_recompute_ddl_in_tx",
+        "migration:apply_pre_recompute_ddl_with_op_log",
+        "migration:apply_state_graph_mapping_in_tx",
+        "migration:assert_and_drop_empty_fact_tables_in_tx",
+        "migration:assert_computation_takeover_in_tx",
+        "migration:assert_destructive_scope_allowed",
+        "migration:assert_dialect_capabilities_for_schema_plan",
+        "migration:assert_executed_deletions_approved",
+        "migration:assert_persisted_states_legal_in_tx",
+        "migration:backfill_new_fact_property_defaults_in_tx",
+        "migration:begin_or_resume_migration_run",
+        "migration:canonical_json_stringify",
+        "migration:canonical_sqlite_column_type",
+        "migration:catalog_check_matches_spec",
+        "migration:catalog_index_matches_spec",
+        "migration:classify_managed_index_name",
+        "migration:classify_migration_compatibility",
+        "migration:collect_approved_dropped_tables",
+        "migration:collect_audited_deletions",
+        "migration:constraint_removal_fingerprint_key",
+        "migration:ensure_entity_identity_index_for_entity_in_tx",
+        "migration:ensure_entity_identity_indexes_in_tx",
+        "migration:ensure_migration_control_tables",
+        "migration:ensure_migration_control_tables_in_tx",
+        "migration:ensure_migration_manifest_table",
+        "migration:ensure_migration_manifest_table_in_tx",
+        "migration:extract_fault_injected_driver_error",
+        "migration:fault_injected_sqlstate"
+      ],
+      "forbiddenPresent": [
+        "migration:canonical_sqlite_column_type",
+        "migration:extract_fault_injected_driver_error",
+        "migration:fault_injected_sqlstate",
+        "migration:postgres_type_lookup_name",
+        "migration:resolve_pg_regtype",
+        "migration:strip_column_constraint_clauses"
+      ],
+      "perPkgCounts": {
+        "activity": {
+          "total": 8,
+          "leaked": 0
+        },
+        "async_computations": {
+          "total": 2,
+          "leaked": 0
+        },
+        "computations": {
+          "total": 4,
+          "leaked": 0
+        },
+        "core": {
+          "total": 6,
+          "leaked": 0
+        },
+        "driver": {
+          "total": 7,
+          "leaked": 0
+        },
+        "migration": {
+          "total": 87,
+          "leaked": 74
+        },
+        "runtime": {
+          "total": 4,
+          "leaked": 0
+        },
+        "storage": {
+          "total": 9,
+          "leaked": 0
+        }
+      },
+      "detail": "Audited 127 symbols: leaked=74, forbidden=6, unknown=0"
+    },
+    {
+      "id": "G5",
+      "name": "Perceus static cycle, FFI boundary & zero-dep hygiene",
+      "status": "PASS",
+      "durationMs": 23,
+      "populationCount": 82,
+      "issueCount": 0,
+      "issues": [],
+      "detail": "Scanned 82 production .mbt files: 0 FFI leaks, 0 external deps, 0 Perceus static cycles"
+    },
+    {
+      "id": "G6",
+      "name": "README.mbt.md symlinks & executable mbt check discovery",
+      "status": "FAIL",
+      "durationMs": 0,
+      "fenceCount": 1,
+      "declaredTestsInFences": 1,
+      "discoveredCount": 0,
+      "unknownCount": 0,
+      "issues": [
+        "src/README.mbt.md must be a symlink pointing to ../README.mbt.md so moon test discovers README mbt check blocks",
+        "Expected >= 5 executable mbt check blocks/tests in README.mbt.md (version, schema/dispatch, computations, activity, async+migration); found fences=1, tests=1"
+      ],
+      "detail": "src/README.mbt.md must be a symlink pointing to ../README.mbt.md so moon test discovers README mbt check blocks; Expected >= 5 executable mbt check blocks/tests in README.mbt.md (version, schema/dispatch, computations, activity, async+migration); found fences=1, tests=1"
+    },
+    {
+      "id": "G7",
+      "name": "PG 55439 zero-orphan isolation & roadmap protection",
+      "status": "PASS",
+      "durationMs": 40,
+      "unknownCount": 0,
+      "orphanDbs": [],
+      "issues": [],
+      "detail": "Zero orphan PG test databases for this worktree; no forbidden 5432/iris-wt-; roadmap untouched"
+    }
+  ]
+}

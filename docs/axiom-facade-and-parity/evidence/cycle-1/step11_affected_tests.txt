@@ -1,0 +1,10 @@
+=== Affected packages: --target native ===
+Total tests: 102, passed: 102, failed: 0.
+=== Affected packages: --target js ===
+Total tests: 102, passed: 102, failed: 0.
+=== Workspace total test outline count (native) ===
+255
+=== Workspace total test outline count (js) ===
+255
+=== Zero subpkg bypass check on src/facade_test.mbt ===
+PASS: src/facade_test.mbt uses ONLY @axiom.*
