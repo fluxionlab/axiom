@@ -331,3 +331,28 @@
 - **本轮用量**：无；付费外部调用：`0`。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待工作者完成 `M-02 Step 2.2` 检查点提交、标记 `M-02` 为 `待审` 并填写「工作者提案」。
+
+## [Cycle 4 工作者] `M-02 Step 2.2` — 实现 `declaration_taboo_fuzz` 矩阵、坏真值自检、静态不可表达登记并将 `M-02` 标为 `待审`
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-02 Step 2.2` 全部实现、真实生产守卫变异自查、Contract 2 默认与 `--taboo-seeds 8` 压测及完整 `bash scripts/ci.sh`（代码检查点提交 `c671b945e6467d26bf61b167a69add9eadd721f4`），已将 `M-02` 标为 `待审` 交 Cycle 4 独立验收者在干净克隆上复验。
+- **上一轮预期核对**（对照 Cycle 3 独立验收者写入验收记录的 Step 2.2 预期）：
+  - 预期 1（`check_q08_contracts.mjs . --contract 2` 与 `--taboo-seeds 8` 均达 `4/4 PASS`，进度量 `4 -> 7`）：**命中（工作者自测，待验收者独立确认）**（证据：`evidence/cycle-4/step22_contract2_default.txt`/`.json`、`step22_contract2_seeds8.txt`/`.json`）。
+  - 预期 2（`src/declaration_taboo_fuzz_test.mbt` 实含 `>= 20` 禁忌格 + `>= 6` 合法双胞胎，默认 CI `>= 40` / `--taboo-seeds 8` `>= 150` 场景，具名错误变体匹配、打印 `seed` 与格名，`[Q08-C2-T3]` 坏真值自检有效）：**命中（工作者自测，待验收者独立确认）**（证据：`src/declaration_taboo_fuzz_test.mbt` 实含 42 禁忌格 + 6 合法双胞胎，CI `144/144`、8 种子 `384/384`，`evidence/cycle-4/step22_taboo_verbose.txt`、`step22_selfcheck.txt` 3/3 真实生产守卫变异立即变红）。
+  - 预期 3（全量 `bash scripts/ci.sh` 退出码 `0`，`Contract 1` 3/3、`G1..G5/G7` 全 `PASS`、运行后 PG 零孤儿库，`M-02` 可标 `待审` 待验收者闭合并退休 `R-05`）：**命中（工作者自测，待验收者独立确认）**（证据：`evidence/cycle-4/step22_ci.txt` `wasm-gc 13/13`、`native 262/262`、`js 262/262`，`step22_post_ci_g7.txt` `G7=PASS`，`step22_contract1.txt` 3/3、`step22_gates.txt` 6/7 仅余 `G6`）。
+- **本轮预期与预计投入**：交付 Cycle 4 独立验收者做 `M-02` 里程碑闭环全量复验（含干净克隆全量 `ci.sh` 与 `--taboo-seeds 8` 压测）；预计验收投入 `8–12 分钟`。
+- **偏离说明**：无（额外在临时目录 `/tmp/axiom-step22-selfcheck` 进行了 3 项跨包真实生产守卫变异负向自查并已清理临时目录）。
+- **证据位置**：
+  - 代码检查点提交：`c671b945e6467d26bf61b167a69add9eadd721f4`
+  - `docs/axiom-facade-and-parity/evidence/cycle-4/step22_contract2_default.txt` / `.json`
+  - `docs/axiom-facade-and-parity/evidence/cycle-4/step22_contract2_seeds8.txt` / `.json`
+  - `docs/axiom-facade-and-parity/evidence/cycle-4/step22_taboo_verbose.txt`
+  - `docs/axiom-facade-and-parity/evidence/cycle-4/step22_selfcheck.txt`
+  - `docs/axiom-facade-and-parity/evidence/cycle-4/step22_contract1.txt`
+  - `docs/axiom-facade-and-parity/evidence/cycle-4/step22_gates.txt` / `.json`
+  - `docs/axiom-facade-and-parity/evidence/cycle-4/step22_ci.txt`
+  - `docs/axiom-facade-and-parity/evidence/cycle-4/step22_post_ci_g7.txt`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`（「工作者提案」段）
+- **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
+- **活动墙钟**：约 13 分钟（10:47–11:00 CST）。
+- **下一步**：交付 Cycle 4 独立验收者复验 `M-02`（通过后将 `M-02` 置为 `已完成`、退休 `R-05` 并推进 `M-03 Step 3.1`）。

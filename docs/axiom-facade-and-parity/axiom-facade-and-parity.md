@@ -179,7 +179,7 @@ next-step: M-02 Step 2.2：按 D-04 实现 src/declaration_taboo_fuzz_test.mbt�
 | 里程碑 | 状态 | 依赖 | 覆盖要求 | 退休风险 | 进度量 | 估算圈数与依据 |
 |---|---|---|---|---|---|---|
 | `M-01`（竖切片：顶层 `@axiom` 门面 + 全仓 `.mbti` 卫生收紧） | 已完成 | 无 | `REQ-01`, `REQ-02`, `REQ-08`, `REQ-09`, `REQ-10` | `R-04`（已退休） | `q08-contract-cells-passing(up)`（实测 `1 -> 3`） | 预计 3 圈，实测 2 圈完成（Cycle 1/2 一次通过，零返工） |
-| `M-02`（声明期防御缺口补齐 + `declaration_taboo_fuzz` 矩阵） | 开放 | `M-01` | `REQ-03`, `REQ-04`, `REQ-08`, `REQ-09`, `REQ-10` | `R-05` | `q08-contract-cells-passing(up)`（预期 `3 -> 7`） | 3 圈（2 功能步 + 1 对抗修复缓冲；含坏真值自检与 150+ 场景压测） |
+| `M-02`（声明期防御缺口补齐 + `declaration_taboo_fuzz` 矩阵） | 待审 | `M-01` | `REQ-03`, `REQ-04`, `REQ-08`, `REQ-09`, `REQ-10` | `R-05` | `q08-contract-cells-passing(up)`（预期 `3 -> 7`） | 3 圈（2 功能步 + 1 对抗修复缓冲；含坏真值自检与 150+ 场景压测） |
 | `M-03`（四象限全栈 8 子系统 E2E + Perceus 原生压测 + 可执行 `README.mbt.md`） | 开放 | `M-02` | `REQ-05`, `REQ-06`, `REQ-07`, `REQ-08`, `REQ-09`, `REQ-10` | `R-06` | `q08-contract-cells-passing(up)`（预期 `7 -> 12`） | 4 圈（2 功能步 + 1 修复缓冲 + 1 终验/复评缓冲） |
 
 ### M-01：竖切片 — 顶层 `@axiom` 门面、全仓 `.mbti` 卫生收紧与 Contract 1 闭环

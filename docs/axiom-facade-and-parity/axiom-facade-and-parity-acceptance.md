@@ -64,4 +64,26 @@
 
 ## 工作者提案
 
-（待 M-02 Step 2.2 工作者完成后填写。）
+- **本步做了什么**（代码检查点提交：`c671b945e6467d26bf61b167a69add9eadd721f4`）：
+  1. 在根包新增 `src/declaration_taboo_fuzz_test.mbt`（仅使用顶层 `@axiom` 门面与测试期 `@debug`/`@json` 标准库，并在 `src/moon.pkg` 的 `for "test"` 块增补 `"moonbitlang/core/debug"` 以格式化结构化错误，零 `.mbti` 变更、零新增 FFI）：
+     - **确定性 `mulberry32` 随机环绕 Schema 生成器**：生成 2–4 个随机实体、多类型标量/JSON/默认值属性、随机 `UniqueConstraint`、可选 `FilteredEntity`、1–3 条多基数/自对称 `Relation`、1–2 个 `RealDictionary`（含 `Count`）、`Interaction` 与 `EventSource`，并在叠加每格前对环绕 Schema 自身做 `@axiom.Schema::new` 预校验；
+     - **`[Q08-C2-T2]` 禁忌矩阵与合法双胞胎**：登记 **42 个禁忌格**（覆盖保留字段 `id`/`_rowId`/`source`/`target`/`__type` 5 格；重复实体/关系/属性/字典/事件源/交互名 6 格；`MergedEntity`/`FilteredEntity`/`FilteredRelation` 异型冲突、跨顶层合并树、未声明谓词属性与推导环 6 格；`Entity.identity` 全套 10 格含未知属性/非标量/集合/计算属性/`default_value`/非法标识符/挂 Filtered 或 Merged/同列集乱序 `UniqueConstraint` 冲突/经 `FilteredEntity` 传递纳入 `MergedEntity` 共享物理表；计算归属冲突、`StateMachine` 未知初始状态/非 Update `trigger_keys`/未知属性/运行期同源歧义转移 fail-loud、`Transform` `event_deps` 非 Update 与未知属性 `keys`、悬空依赖、以及经 `Controller::build_source_map` 权威拒绝的 `CyclicComputationDependency` 9 格；`Activity` 空组/跨层穿透/重复交互/同源多出边/图环/非法网关 6 格）与 **6 个端到端合法双胞胎格**（同名同型 `MergedEntity` 读写、`StateMachine` `Update` `trigger_keys` 精准过滤与触发、含 `ActivityGroup::any` 工作流派发完结、`Entity.identity` 幂等收敛 + 独立列 `UniqueConstraint` + 带 `where_clause` 部分唯一约束、两级 `FilteredEntity` 级联更新、以及 `Count` + `Summation` + `StateMachine` + 全局 `RealDictionary` 多级无环计算）；每格精确匹配具名结构化错误变体（零通配 `catch { _ => true }`），失败消息逐条输出 `[taboo|legal_twin]`、精确格名与 `seed`；通过 `@axiom.get_env("AXIOM_TABOO_SEEDS")` 控制每格种子数（默认 `3` → `144` 独立场景，`--taboo-seeds 8` → `384` 独立场景）；
+     - **`[Q08-C2-T3]` 坏真值敏感性自检**：通过同一套评估引擎 `run_declaration_taboo_matrix` / `evaluate_taboo_cell` / `evaluate_legal_twin_cell`，验证 4 项故障注入（吞掉 `identity_property_with_default_value`、`state_machine_trigger_keys_on_create` 守卫、错误错误族命中、破坏合法双胞胎）及 3 项无注入实时负向探针（合法 Schema 进禁忌预言机、错误变体 `DuplicateName` 进 `InvalidIdentity` 预言机、重复实体进双胞胎评估器）均立即返回携带精确格名与种子的失败；
+     - **`[Q08-C2-T4]` 编译期不可表达禁忌登记与类型签名核验**：显式登记 6 项在 MoonBit 强静态类型系统与封闭 ADT 下编译期消灭的禁忌（非函数 `defaultValue` 字面量、向同步回调传 `async fn`、事件模式外层字段 typo 如 `recrod`、非对象 `record` 模式、不支持的 MySQL `Dialect`、非类型化事件类型字符串）并执行类型化绑定与无通配穷尽 `match` 核验。
+  2. **交给验收前的真实生产守卫变异自查**（证据：`docs/axiom-facade-and-parity/evidence/cycle-4/step22_selfcheck.txt`）：在临时复制目录 `/tmp/axiom-step22-selfcheck`（验完已删）中依次破坏 `src/core/schema.mbt`（`identity` `default_value` 守卫、合并输入 `identity` 守卫）与 `src/computations/state_machine.mbt`（歧义转移 fail-loud 守卫），`[Q08-C2-T2]` 3/3 立即变红（`exit=2`）并精确打印失效格名、阶段与 `seed=1`，还原后 `48/48` 全绿。
+  3. **M-02 全套验收命令与全量 CI 验证**：
+     - `check_q08_contracts.mjs . --contract 2`：**4/4 PASS**（`T1` 三目标、`T2` `144/144` 场景、`T3`、`T4` 双后端全绿，证据：`step22_contract2_default.txt`/`.json`）；
+     - `check_q08_contracts.mjs . --contract 2 --taboo-seeds 8`：**4/4 PASS**（`T2` `384/384` 场景 `native 81ms / js 246ms`，证据：`step22_contract2_seeds8.txt`/`.json`、`step22_taboo_verbose.txt`）；
+     - `check_q08_contracts.mjs . --contract 1`：**3/3 PASS**（证据：`step22_contract1.txt`）；
+     - `check_q08_gates.mjs .`：`G1`/`G2`/`G3`/`G4`/`G5`/`G7` 全部 `PASS`（仅余 `G6` 归属 `M-03 Step 3.2`，证据：`step22_gates.txt`/`.json`）；
+     - 全量 `bash scripts/ci.sh`：一次性退出码 `0`（`wasm-gc 13/13`、`native 262/262`、`js 262/262`），运行后 `G7=PASS`（PG `127.0.0.1:55439` 零孤儿库、roadmap 未修改，证据：`step22_ci.txt`、`step22_post_ci_g7.txt`）。
+     - 已将设计文档中 `M-02` 状态标为 `待审`。
+- **实际投入**：约 `13 分钟`（10:47–11:00 CST；预计 `16–24 分钟`）。
+- **对照预期的完成情况**：
+  - 预期 1（`--contract 2` 与 `--taboo-seeds 8` 均 `4/4 PASS`，进度量 `4 -> 7`）：自测通过（4/4 PASS，待独立验收者于干净克隆确认并推进进度量）。
+  - 预期 2（`>= 20` 禁忌格 + `>= 6` 合法双胞胎，CI `>= 40` / 8 种子 `>= 150` 场景，具名错误变体，打印 `seed` 与格名，`[Q08-C2-T3]` 坏真值自检有效）：实含 42 禁忌格 + 6 合法双胞胎（CI 144 场景 / 8 种子 384 场景），全具名错误匹配，坏真值自检与 3 项真实生产守卫变异自查均通过。
+  - 预期 3（全量 `bash scripts/ci.sh` 退出码 `0`，`Contract 1` 3/3，`G1..G5/G7` 全 `PASS`，PG 零孤儿库，`M-02` 可标 `待审`）：自测通过，待独立验收者复验闭合 `M-02` 并退休 `R-05`。
+- **进度量的本步值及来源**：工作者自测 `q08-contract-cells-passing(up) = 7`（Contract 1 `3/3` + Contract 2 `4/4`；来源：`evidence/cycle-4/step22_contract1.txt`、`step22_contract2_default.txt`、`step22_contract2_seeds8.txt`，待 Cycle 4 独立验收者复跑确认后记录）。
+- **下一步提案及理由**：建议 Cycle 4 独立验收者在干净克隆上复验 `M-02` 全套命令与对抗审查；验收通过后将 `M-02` 置为 `已完成`、退休风险 `R-05`，并推进至 `M-03 Step 3.1`（编写经 `@axiom` 门面的全栈 8 子系统四象限端到端对账套件 `src/full_stack_parity_e2e_test.mbt`，覆写 `[Q08-C3-E1]` 与 `[Q08-C3-E2]`）。
+- **复评或换量提案**：无（进度量 `q08-contract-cells-passing(up)` 稳步从 `4 -> 7`，决定与估算完全吻合，无需复评或换量）。
+- **向主 agent 提过的问题及得到的回答**：无（设计 `D-04`、验收记录与既有门面接口 `@axiom.get_env` 均清晰明确，无歧义阻塞）。

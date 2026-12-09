@@ -1,0 +1,19 @@
+=== Verbose AXIOM_TABOO_SEEDS=3 (native & js) ===
+./_build/native/debug/test/axiom.blackbox_test.exe declaration_taboo_fuzz_test.mbt:0-1
+AXIOM_Q08_TABOO_FUZZ:seeds=3,taboo_cells=42,legal_twins=6,scenarios=144,passed=144
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:2596 ("[Q08-C2-T2] declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins") ok
+Total tests: 1, passed: 1, failed: 0.
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/axiom.blackbox_test.js declaration_taboo_fuzz_test.mbt:0-1
+AXIOM_Q08_TABOO_FUZZ:seeds=3,taboo_cells=42,legal_twins=6,scenarios=144,passed=144
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:2596 ("[Q08-C2-T2] declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins") ok
+Total tests: 1, passed: 1, failed: 0.
+
+=== Verbose AXIOM_TABOO_SEEDS=8 (native & js) ===
+./_build/native/debug/test/axiom.blackbox_test.exe declaration_taboo_fuzz_test.mbt:0-1
+AXIOM_Q08_TABOO_FUZZ:seeds=8,taboo_cells=42,legal_twins=6,scenarios=384,passed=384
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:2596 ("[Q08-C2-T2] declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins") ok
+Total tests: 1, passed: 1, failed: 0.
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/axiom.blackbox_test.js declaration_taboo_fuzz_test.mbt:0-1
+AXIOM_Q08_TABOO_FUZZ:seeds=8,taboo_cells=42,legal_twins=6,scenarios=384,passed=384
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:2596 ("[Q08-C2-T2] declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins") ok
+Total tests: 1, passed: 1, failed: 0.

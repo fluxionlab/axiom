@@ -1,0 +1,26 @@
+=== Step 2.2 Pre-Acceptance Self-Check (Real Production Guard Mutations) ===
+
+--- Mutation 1: Disable identity default_value guard in src/core/schema.mbt ---
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:2596 ("[Q08-C2-T2] declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins") failed: src/declaration_taboo_fuzz_test.mbt:2604:5-2607:6@fluxionlab/axiom FAILED: declaration_taboo_fuzz failed (1/48 scenarios):
+[taboo] cell='identity_property_with_default_value' seed=1: taboo guard failed to fire in phase 'declare': declaration was silently accepted
+Total tests: 1, passed: 0, failed: 1.
+Mutation 1 exit=2
+
+--- Mutation 2: Disable ambiguous transition fail-loud in src/computations/state_machine.mbt ---
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:2596 ("[Q08-C2-T2] declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins") failed: src/declaration_taboo_fuzz_test.mbt:2604:5-2607:6@fluxionlab/axiom FAILED: declaration_taboo_fuzz failed (1/48 scenarios):
+[taboo] cell='state_machine_ambiguous_runtime_transition' seed=1: taboo guard failed to fire in phase 'firstUse': declaration was silently accepted
+Total tests: 1, passed: 0, failed: 1.
+Mutation 2 exit=2
+
+--- Mutation 3: Disable merged identity input guard in src/core/schema.mbt ---
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:2596 ("[Q08-C2-T2] declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins") failed: src/declaration_taboo_fuzz_test.mbt:2604:5-2607:6@fluxionlab/axiom FAILED: declaration_taboo_fuzz failed (1/48 scenarios):
+[taboo] cell='identity_entity_as_merged_input' seed=1: taboo guard failed to fire in phase 'declare': declaration was silently accepted
+Total tests: 1, passed: 0, failed: 1.
+Mutation 3 exit=2
+
+--- Restore Verification: clean [Q08-C2-T2] passes ---
+./_build/native/debug/test/axiom.blackbox_test.exe declaration_taboo_fuzz_test.mbt:0-1
+AXIOM_Q08_TABOO_FUZZ:seeds=1,taboo_cells=42,legal_twins=6,scenarios=48,passed=48
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:2596 ("[Q08-C2-T2] declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins") ok
+Total tests: 1, passed: 1, failed: 0.
+Restore exit=0
