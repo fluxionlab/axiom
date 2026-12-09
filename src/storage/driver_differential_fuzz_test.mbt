@@ -65,7 +65,7 @@ fn build_df_fuzz_schema(
   let e0 = @core.Entity::new(
     "DfE0",
     properties=[
-      @core.Property::int("seq"),
+      @core.Property::int("seq", nullable=false),
       @core.Property::string(
         "label",
         default_value=Some(
@@ -85,7 +85,7 @@ fn build_df_fuzz_schema(
     check_constraints=[avail_check],
   )
   let e1 = @core.Entity::new("DfE1", properties=[
-    @core.Property::int("seq"),
+    @core.Property::int("seq", nullable=false),
     @core.Property::string(
       "label",
       default_value=Some(@core.DefaultValueSpec::Literal(Json::string("init"))),
@@ -101,7 +101,7 @@ fn build_df_fuzz_schema(
     @core.Property::decimal("reserved", precision=18, scale=6, nullable=true),
   ])
   let e2 = @core.Entity::new("DfE2", properties=[
-    @core.Property::int("seq"),
+    @core.Property::int("seq", nullable=false),
     @core.Property::string(
       "label",
       default_value=Some(@core.DefaultValueSpec::Literal(Json::string("init"))),
@@ -115,7 +115,7 @@ fn build_df_fuzz_schema(
   ])
 
   let input_a = @core.Entity::new("DfInputA", properties=[
-    @core.Property::int("seq"),
+    @core.Property::int("seq", nullable=false),
     @core.Property::string(
       "label",
       default_value=Some(@core.DefaultValueSpec::Literal(Json::string("a_def"))),
@@ -128,7 +128,7 @@ fn build_df_fuzz_schema(
     ),
   ])
   let input_b = @core.Entity::new("DfInputB", properties=[
-    @core.Property::int("seq"),
+    @core.Property::int("seq", nullable=false),
     @core.Property::string(
       "label",
       default_value=Some(@core.DefaultValueSpec::Literal(Json::string("b_def"))),
@@ -144,7 +144,7 @@ fn build_df_fuzz_schema(
     "DfUnion",
     input_entities=["DfInputA", "DfInputB"],
     common_properties=[
-      @core.Property::int("seq"),
+      @core.Property::int("seq", nullable=false),
       @core.Property::string("label"),
       @core.Property::int("score", nullable=true),
     ],
