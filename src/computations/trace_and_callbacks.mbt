@@ -140,6 +140,16 @@ pub type StateMutationFn = async (
 ) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
 
 ///|
+/// Optional multi-column patch callback for `RecordStateTransferSpec.compute_patch_name`.
+/// Receives `(ctx, host_record, triggering_event)` and returns additional owned property
+/// updates merged into the atomic CAS patch for this transition.
+pub type RecordStatePatchFn = async (
+  @runtime.ComputationContext,
+  @storage.Record,
+  @storage.RecordMutationEvent,
+) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
+
+///|
 /// Output item emitted by a `Transform` callback targeting an `Entity` or `Relation`.
 #derive(Eq, Debug)
 pub(all) enum TransformRowOutput {
@@ -428,6 +438,7 @@ pub struct ComputationCallbacks {
   priv state_values : Map[String, StateValueFn]
   priv state_targets : Map[String, StateTargetFn]
   priv state_mutations : Map[String, StateMutationFn]
+  priv record_state_patches : Map[String, RecordStatePatchFn]
   priv transform_data : Map[String, TransformDataFn]
   priv transform_property : Map[String, TransformPropertyFn]
   priv transform_event : Map[String, TransformEventFn]
@@ -454,6 +465,7 @@ pub fn ComputationCallbacks::new() -> ComputationCallbacks {
     state_values: Map([]),
     state_targets: Map([]),
     state_mutations: Map([]),
+    record_state_patches: Map([]),
     transform_data: Map([]),
     transform_property: Map([]),
     transform_event: Map([]),
@@ -548,6 +560,15 @@ pub fn ComputationCallbacks::register_state_mutation(
   mutation_fn : StateMutationFn,
 ) -> Unit {
   self.state_mutations.set(name, mutation_fn)
+}
+
+///|
+pub fn ComputationCallbacks::register_record_state_patch(
+  self : ComputationCallbacks,
+  name : String,
+  patch_fn : RecordStatePatchFn,
+) -> Unit {
+  self.record_state_patches.set(name, patch_fn)
 }
 
 ///|
@@ -724,6 +745,14 @@ fn ComputationCallbacks::get_state_mutation(
   name : String,
 ) -> StateMutationFn? {
   self.state_mutations.get(name)
+}
+
+///|
+fn ComputationCallbacks::get_record_state_patch(
+  self : ComputationCallbacks,
+  name : String,
+) -> RecordStatePatchFn? {
+  self.record_state_patches.get(name)
 }
 
 ///|

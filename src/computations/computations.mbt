@@ -160,12 +160,11 @@ fn build_handle_with_table_map(
         KeyedProjectionHandle::from_table_map(
           id, target, kp, table_map, trace, callbacks,
         ) : &@runtime.ComputationHandle)
-    @core.ComputationSpec::RecordStateMachine(_) =>
-      raise @runtime.RuntimeError::Unsupported(
-        "Computation operator '" +
-        @runtime.computation_spec_kind_key(spec) +
-        "' runtime handle is not yet implemented in computations",
-      )
+    @core.ComputationSpec::RecordStateMachine(rsm) =>
+      (
+        RecordStateMachineHandle::from_table_map(
+          id, target, rsm, table_map, trace, callbacks,
+        ) : &@runtime.ComputationHandle)
   }
 }
 
@@ -225,8 +224,8 @@ pub fn build_computation_handle(
 ///|
 let registered_builtin_operator_keys : Array[String] = [
   "Count", "Summation", "WeightedSummation", "Average", "Every", "Any", "Min", "Max",
-  "LatestBy", "Lookup", "KeyedProjection", "StateMachine", "Transform", "RealTime",
-  "ScopedSequence", "RealDictionary", "Custom",
+  "LatestBy", "Lookup", "KeyedProjection", "StateMachine", "RecordStateMachine",
+  "Transform", "RealTime", "ScopedSequence", "RealDictionary", "Custom",
 ]
 
 ///|

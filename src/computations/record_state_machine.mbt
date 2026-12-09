@@ -1,0 +1,1092 @@
+///|
+/// Record-level multi-column atomic state machine handle (`RecordStateMachineHandle`)
+/// targeting `ComputationTarget::Properties` or single `ComputationTarget::Property`
+/// on both `Entity` and `Relation` hosts (`D-06` / `REQ-05`).
+///
+/// Key invariants:
+/// - Single target resolution per event (per-`(tx_id, event)` resolver cache keyed
+///   by `(compute_target_name, target_id_path)` avoids redundant callback invocations).
+/// - Strict write boundary: Phase A (`compute_full`) and Phase B (`apply_event`)
+///   only ever write columns in `allowed_properties` and NEVER write the read-only
+///   `fence_property` guard or any unowned column (rejecting violations with
+///   `RuntimeError::ComputationFailed`).
+/// - Atomic multi-column CAS: Entity hosts execute a single conditional
+///   `ERStorage::compare_and_set_record_in_tx` (`expected_state`, optional
+///   `expected_version` and `expected_fence`, `PlanDriven` old-record policy) and
+///   Relation hosts execute transactional CAS + `update_relation_by_id_in_tx`,
+///   emitting strictly 1 consolidated multi-column `Update` event (zero Torn Rows).
+/// - Exact `R-04` conflict semantics: events not matching any transfer trigger
+///   always `Skip`; events matching >= 1 transfer trigger whose host state/version/fence
+///   fail CAS either raise `RuntimeError::ConcurrencyConflict(StateCasMismatch |
+///   VersionConflict | FenceLost)` (`FailWithConflict`) or `Skip` (`IgnoreStale`);
+///   ambiguous matching outgoing transitions to distinct `next` states raise
+///   `RuntimeError::ComputationFailed`.
+
+///|
+priv struct RsmResolvedEventCache {
+  event : @storage.RecordMutationEvent
+  by_resolver : Map[String, Array[String]]
+}
+
+///|
+pub struct RecordStateMachineHandle {
+  priv handle_id : String
+  priv target_scope : @runtime.ComputationTarget
+  priv host_record : String
+  priv allowed_properties : Array[String]
+  priv allowed_set : Map[String, Bool]
+  priv spec : @core.RecordStateMachineSpec
+  priv state_map : Map[String, @core.StateNodeSpec]
+  priv col_kinds : Map[String, @storage.ColumnLogicalKind]
+  priv callbacks : ComputationCallbacks?
+  priv resolved_targets_cache : Map[Int64, RsmResolvedEventCache]
+  trace : ExecutionTrace
+}
+
+///|
+fn rsm_extract_target_info(
+  handle_id : String,
+  target : @runtime.ComputationTarget,
+) -> (String, Array[String]) raise @runtime.RuntimeError {
+  match target {
+    @runtime.ComputationTarget::Properties(record~, properties~) =>
+      (record, properties.copy())
+    @runtime.ComputationTarget::Property(entity~, property~) =>
+      (entity, [property])
+    _ =>
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation=handle_id,
+        message="RecordStateMachineHandle requires Property or Properties target",
+      )
+  }
+}
+
+///|
+pub fn RecordStateMachineHandle::from_table_map(
+  id : String,
+  target : @runtime.ComputationTarget,
+  spec : @core.RecordStateMachineSpec,
+  table_map : @storage.EntityToTableMap?,
+  trace : ExecutionTrace,
+  callbacks : ComputationCallbacks?,
+) -> RecordStateMachineHandle raise @runtime.RuntimeError {
+  let (host_record, allowed_properties) = rsm_extract_target_info(id, target)
+  let allowed_set : Map[String, Bool] = Map([])
+  for p in allowed_properties {
+    allowed_set.set(p, true)
+  }
+  let state_map : Map[String, @core.StateNodeSpec] = Map([])
+  for st in spec.states {
+    state_map.set(st.name, st)
+  }
+  let col_kinds : Map[String, @storage.ColumnLogicalKind] = Map([])
+  match table_map {
+    Some(tm) => {
+      let inspect_props : Array[String] = []
+      for p in allowed_properties {
+        push_unique_str(inspect_props, p)
+      }
+      push_unique_str(inspect_props, spec.state_property)
+      for p in spec.owned_properties {
+        push_unique_str(inspect_props, p)
+      }
+      match spec.version_property {
+        Some(vp) => push_unique_str(inspect_props, vp)
+        None => ()
+      }
+      match spec.fence_property {
+        Some(fp) => push_unique_str(inspect_props, fp)
+        None => ()
+      }
+      for p in inspect_props {
+        match lookup_find_host_column_mapping(tm, host_record, p) {
+          Some(cm) => col_kinds.set(p, cm.logical_kind)
+          None => ()
+        }
+      }
+    }
+    None => ()
+  }
+  {
+    handle_id: id,
+    target_scope: target,
+    host_record,
+    allowed_properties,
+    allowed_set,
+    spec,
+    state_map,
+    col_kinds,
+    callbacks,
+    resolved_targets_cache: Map([]),
+    trace,
+  }
+}
+
+///|
+pub fn RecordStateMachineHandle::new(
+  id : String,
+  target : @runtime.ComputationTarget,
+  spec : @core.RecordStateMachineSpec,
+  trace~ : ExecutionTrace? = None,
+  callbacks~ : ComputationCallbacks? = None,
+) -> RecordStateMachineHandle raise @runtime.RuntimeError {
+  let t = match trace {
+    Some(existing) => existing
+    None => ExecutionTrace::new()
+  }
+  RecordStateMachineHandle::from_table_map(id, target, spec, None, t, callbacks)
+}
+
+///|
+pub fn RecordStateMachineHandle::initial_state(
+  self : RecordStateMachineHandle,
+) -> String {
+  self.spec.initial_state
+}
+
+///|
+pub fn RecordStateMachineHandle::allowed_properties(
+  self : RecordStateMachineHandle,
+) -> Array[String] {
+  self.allowed_properties.copy()
+}
+
+///|
+fn RecordStateMachineHandle::is_writable_property(
+  self : RecordStateMachineHandle,
+  prop : String,
+) -> Bool {
+  if !self.allowed_set.contains(prop) {
+    return false
+  }
+  match self.spec.fence_property {
+    Some(fp) if fp == prop => false
+    _ => true
+  }
+}
+
+///|
+fn RecordStateMachineHandle::require_writable_property(
+  self : RecordStateMachineHandle,
+  prop : String,
+) -> Unit raise @runtime.RuntimeError {
+  match self.spec.fence_property {
+    Some(fp) if fp == prop =>
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation=self.handle_id,
+        message="RecordStateMachine cannot write read-only fence_property '" +
+          prop +
+          "' on '" +
+          self.host_record +
+          "'",
+      )
+    _ => ()
+  }
+  if !self.allowed_set.contains(prop) {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=self.handle_id,
+      message="RecordStateMachine attempted to write unowned property '" +
+        prop +
+        "' on '" +
+        self.host_record +
+        "'",
+    )
+  }
+}
+
+///|
+fn rsm_transfer_matches_event(
+  tr : @core.RecordStateTransferSpec,
+  event : @storage.RecordMutationEvent,
+) -> Bool {
+  if tr.trigger_record != event.record_name {
+    return false
+  }
+  let kind_ok = tr.trigger_mutation == @core.MutationEventKind::Any ||
+    tr.trigger_mutation == event.kind
+  if !kind_ok {
+    return false
+  }
+  if tr.trigger_keys.length() > 0 &&
+    !transfer_keys_match_changed(tr.trigger_keys, event.changed_keys) {
+    return false
+  }
+  match tr.trigger_match {
+    None => true
+    Some(expr) => eval_event_bool_exp(expr, event)
+  }
+}
+
+///|
+fn rsm_resolver_key(tr : @core.RecordStateTransferSpec) -> String {
+  match tr.compute_target_name {
+    Some(fn_name) => "fn:" + fn_name
+    None => "path:" + tr.target_id_path
+  }
+}
+
+///|
+async fn RecordStateMachineHandle::extract_transfer_targets(
+  self : RecordStateMachineHandle,
+  tr : @core.RecordStateTransferSpec,
+  ctx : @runtime.ComputationContext,
+  event : @storage.RecordMutationEvent,
+) -> Array[String] raise @runtime.RuntimeError {
+  match tr.compute_target_name {
+    Some(fn_name) =>
+      match self.callbacks {
+        Some(cbs) =>
+          match cbs.get_state_target(fn_name) {
+            Some(target_fn) => target_fn(ctx, event)
+            None =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=self.handle_id,
+                message="unregistered RecordStateMachine compute_target callback: " +
+                  fn_name,
+              )
+          }
+        None =>
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=self.handle_id,
+            message="unregistered RecordStateMachine compute_target callback: " +
+              fn_name,
+          )
+      }
+    None => extract_id_strings_from_event(event, tr.target_id_path)
+  }
+}
+
+///|
+async fn RecordStateMachineHandle::resolve_targets_for_event_cached(
+  self : RecordStateMachineHandle,
+  ctx : @runtime.ComputationContext,
+  event : @storage.RecordMutationEvent,
+) -> Map[String, Array[String]] raise @runtime.RuntimeError {
+  let tx_id = ctx.tx.tx_id()
+  match self.resolved_targets_cache.get(tx_id) {
+    Some(cached) if cached.event == event => return cached.by_resolver
+    _ => ()
+  }
+  let by_resolver : Map[String, Array[String]] = Map([])
+  for tr in self.spec.transfers {
+    if !rsm_transfer_matches_event(tr, event) {
+      continue
+    }
+    let rkey = rsm_resolver_key(tr)
+    if !by_resolver.contains(rkey) {
+      let raw_ids = self.extract_transfer_targets(tr, ctx, event)
+      let dedup : Array[String] = []
+      let seen : Map[String, Bool] = Map([])
+      for rid in raw_ids {
+        if rid.length() > 0 && !seen.contains(rid) {
+          seen.set(rid, true)
+          dedup.push(rid)
+        }
+      }
+      by_resolver.set(rkey, dedup)
+    }
+  }
+  if self.resolved_targets_cache.length() >= 16 {
+    self.resolved_targets_cache.clear()
+  }
+  self.resolved_targets_cache.set(tx_id, { event, by_resolver, })
+  by_resolver
+}
+
+///|
+fn RecordStateMachineHandle::resolve_state_value(
+  self : RecordStateMachineHandle,
+  state_name : String,
+  prev_val : @driver.SqlValue?,
+  event : @storage.RecordMutationEvent?,
+) -> @driver.SqlValue raise @runtime.RuntimeError {
+  let raw = match self.state_map.get(state_name) {
+    Some(node) =>
+      match node.compute_value_name {
+        None => @driver.SqlValue::Text(node.name)
+        Some(fn_name) =>
+          match self.callbacks {
+            Some(cbs) =>
+              match cbs.get_state_value(fn_name) {
+                Some(val_fn) => val_fn(prev_val, event)
+                None =>
+                  raise @runtime.RuntimeError::ComputationFailed(
+                    computation=self.handle_id,
+                    message="unregistered RecordStateMachine compute_value callback: " +
+                      fn_name,
+                  )
+              }
+            None =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=self.handle_id,
+                message="unregistered RecordStateMachine compute_value callback: " +
+                  fn_name,
+              )
+          }
+      }
+    None => @driver.SqlValue::Text(state_name)
+  }
+  normalize_patch_value_for_column(
+    self.handle_id,
+    self.spec.state_property,
+    raw,
+    self.col_kinds.get(self.spec.state_property),
+  )
+}
+
+///|
+fn RecordStateMachineHandle::identify_current_state(
+  self : RecordStateMachineHandle,
+  current_value : @driver.SqlValue?,
+) -> String? {
+  match current_value {
+    None | Some(@driver.SqlValue::Null) => Some(self.spec.initial_state)
+    Some(@driver.SqlValue::Text(s)) => {
+      if self.state_map.contains(s) {
+        return Some(s)
+      }
+      for st in self.spec.states {
+        if st.compute_value_name is Some(_) {
+          let probe = self.resolve_state_value(st.name, None, None) catch {
+            _ => continue
+          }
+          if probe == @driver.SqlValue::Text(s) {
+            return Some(st.name)
+          }
+        }
+      }
+      None
+    }
+    Some(other_val) => {
+      for st in self.spec.states {
+        if st.compute_value_name is Some(_) {
+          let probe = self.resolve_state_value(st.name, None, None) catch {
+            _ => continue
+          }
+          if probe == other_val {
+            return Some(st.name)
+          }
+        }
+      }
+      None
+    }
+  }
+}
+
+///|
+fn RecordStateMachineHandle::handle_cas_conflict(
+  self : RecordStateMachineHandle,
+  kind : @runtime.ConcurrencyConflictKind,
+  record_id : String,
+  detail : String,
+) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+  match self.spec.cas_conflict_policy {
+    @core.CasConflictPolicy::FailWithConflict =>
+      raise @runtime.RuntimeError::ConcurrencyConflict(
+        kind~,
+        entity=self.host_record,
+        record_id~,
+        detail~,
+      )
+    @core.CasConflictPolicy::IgnoreStale => {
+      self.trace.record_skip()
+      @runtime.ComputationOutput::Skip
+    }
+  }
+}
+
+///|
+fn RecordStateMachineHandle::is_self_owned_dep(
+  self : RecordStateMachineHandle,
+  record_name : String,
+  field : String,
+) -> Bool {
+  record_name == self.host_record && self.allowed_set.contains(field)
+}
+
+///|
+pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn id(
+  self,
+) {
+  self.handle_id
+}
+
+///|
+pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn target(
+  self,
+) {
+  self.target_scope
+}
+
+///|
+pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn kind(
+  _self,
+) {
+  @runtime.ComputationKind::EventBased
+}
+
+///|
+/// Exposes non-owned host columns referenced by declarative `patch_fields` so the
+/// scheduler's topological DAG orders upstream derived columns on the same host
+/// before this `RecordStateMachine` without routing spurious data events.
+pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn data_dep_sources(
+  self,
+) {
+  let deps : Array[String] = []
+  let referenced : Array[String] = []
+  for tr in self.spec.transfers {
+    for pf in tr.patch_fields {
+      collect_field_patch_host_fields(pf.expr, referenced)
+    }
+  }
+  for field in referenced {
+    if !self.allowed_set.contains(field) && field != "id" {
+      push_unique_str(deps, self.host_record + "." + field)
+    }
+  }
+  deps
+}
+
+///|
+pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn event_dep_sources(
+  self,
+) {
+  let sources : Array[String] = []
+  let add_prop_dep = fn(record_name : String, raw_key : String) -> Bool {
+    let stripped = if raw_key.has_prefix("old_record.") {
+      raw_key[11:].to_owned()
+    } else if raw_key.has_prefix("record.") {
+      raw_key[7:].to_owned()
+    } else {
+      raw_key
+    }
+    let mut added = false
+    match relation_endpoint_storage_key(stripped) {
+      Some(sk) =>
+        if !self.is_self_owned_dep(record_name, sk) {
+          push_unique_str(sources, record_name + "." + sk)
+          added = true
+        }
+      None => ()
+    }
+    match extract_event_dep_field(raw_key) {
+      Some(field) =>
+        if !self.is_self_owned_dep(record_name, field) {
+          push_unique_str(sources, record_name + "." + field)
+          added = true
+        }
+      None => ()
+    }
+    added
+  }
+  for tr in self.spec.transfers {
+    let mut added_specific_update_key = false
+    if tr.trigger_mutation == @core.MutationEventKind::Update &&
+      tr.trigger_keys.length() > 0 {
+      for k in tr.trigger_keys {
+        if add_prop_dep(tr.trigger_record, k) {
+          added_specific_update_key = true
+        }
+      }
+    }
+    if !added_specific_update_key {
+      push_unique_str(sources, tr.trigger_record)
+      for k in tr.trigger_keys {
+        let _ = add_prop_dep(tr.trigger_record, k)
+      }
+    }
+    match tr.trigger_match {
+      Some(expr) =>
+        for rk in expr.referenced_keys() {
+          let _ = add_prop_dep(tr.trigger_record, rk)
+        }
+      None => ()
+    }
+  }
+  sources
+}
+
+///|
+pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn event_interaction_names(
+  self,
+) {
+  let names : Array[String] = []
+  let mut has_interaction_transfer = false
+  for tr in self.spec.transfers {
+    if tr.trigger_record == @core.interaction_event_entity_name {
+      has_interaction_transfer = true
+      match @core.extract_constrained_interaction_names(tr.trigger_match) {
+        None => return []
+        Some(tr_names) =>
+          for n in tr_names {
+            push_unique_str(names, n)
+          }
+      }
+    }
+  }
+  if !has_interaction_transfer {
+    []
+  } else {
+    names
+  }
+}
+
+///|
+pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn watched_fields_for_source(
+  self,
+  source_record,
+) {
+  let fields : Array[String] = []
+  let mut has_update_transfer = false
+  for tr in self.spec.transfers {
+    if tr.trigger_record != source_record {
+      continue
+    }
+    if tr.trigger_mutation == @core.MutationEventKind::Update ||
+      tr.trigger_mutation == @core.MutationEventKind::Any {
+      has_update_transfer = true
+      if tr.trigger_keys.length() == 0 {
+        return []
+      }
+      for k in tr.trigger_keys {
+        let stripped = if k.has_prefix("record.") {
+          k[7:].to_owned()
+        } else if k.has_prefix("old_record.") {
+          k[11:].to_owned()
+        } else {
+          k
+        }
+        let top = top_level_segment(stripped)
+        match relation_endpoint_storage_key(stripped) {
+          Some(sk) => push_unique_str(fields, sk)
+          None => ()
+        }
+        if top.length() > 0 {
+          push_unique_str(fields, top)
+        }
+        if stripped.length() > 0 {
+          push_unique_str(fields, stripped)
+        }
+        if k.length() > 0 {
+          push_unique_str(fields, k)
+        }
+      }
+    }
+  }
+  if !has_update_transfer {
+    []
+  } else {
+    fields
+  }
+}
+
+///|
+pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn plan_incremental(
+  _self,
+  _event,
+) {
+  @runtime.IncrementalPlan::Skip("event-based computation uses apply_event")
+}
+
+///|
+pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn resolve_target_ids(
+  self,
+  ctx,
+  event,
+) {
+  let by_resolver = self.resolve_targets_for_event_cached(ctx, event)
+  let out : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  for tr in self.spec.transfers {
+    if !rsm_transfer_matches_event(tr, event) {
+      continue
+    }
+    match by_resolver.get(rsm_resolver_key(tr)) {
+      Some(ids) =>
+        for rid in ids {
+          if rid.length() > 0 && !seen.contains(rid) {
+            seen.set(rid, true)
+            out.push(rid)
+          }
+        }
+      None => ()
+    }
+  }
+  if out.length() == 0 {
+    self.trace.record_skip()
+  }
+  out
+}
+
+///|
+async fn RecordStateMachineHandle::fetch_host_record(
+  self : RecordStateMachineHandle,
+  ctx : @runtime.ComputationContext,
+  rid : String,
+) -> @storage.Record? raise @runtime.RuntimeError {
+  if ctx.storage.table_map.is_relation_or_relation_view(self.host_record) {
+    ctx.storage.find_relation_by_id_in_tx(ctx.tx, self.host_record, rid) catch {
+      err => raise @runtime.RuntimeError::Storage(err)
+    }
+  } else {
+    ctx.storage.find_one_in_tx(
+      ctx.tx,
+      self.host_record,
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+    ) catch {
+      err => raise @runtime.RuntimeError::Storage(err)
+    }
+  }
+}
+
+///|
+pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn compute_full(
+  self,
+  ctx,
+  host_id,
+) {
+  let rid = match host_id {
+    Some(id) if id.length() > 0 => id
+    _ => {
+      self.trace.record_skip()
+      return @runtime.ComputationOutput::Skip
+    }
+  }
+  let host_rec = match self.fetch_host_record(ctx, rid) {
+    Some(rec) => rec
+    None => {
+      self.trace.record_skip()
+      return @runtime.ComputationOutput::Skip
+    }
+  }
+  let patch : Map[String, @driver.SqlValue] = Map([])
+  if self.is_writable_property(self.spec.state_property) {
+    match host_rec.get(self.spec.state_property) {
+      None | Some(@driver.SqlValue::Null) => {
+        let init_val = self.resolve_state_value(
+          self.spec.initial_state,
+          None,
+          None,
+        )
+        patch.set(self.spec.state_property, init_val)
+      }
+      Some(_) => ()
+    }
+  }
+  match self.spec.version_property {
+    Some(vp) if self.is_writable_property(vp) =>
+      match host_rec.get(vp) {
+        None | Some(@driver.SqlValue::Null) =>
+          patch.set(vp, @driver.SqlValue::Int(0L))
+        Some(_) => ()
+      }
+    _ => ()
+  }
+  if patch.length() == 0 {
+    self.trace.record_skip()
+    @runtime.ComputationOutput::Skip
+  } else {
+    self.trace.record_full_recompute()
+    @runtime.ComputationOutput::RecordPatch(patch)
+  }
+}
+
+///|
+pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn compute_incremental(
+  self,
+  _ctx,
+  _event,
+  _host_id,
+  _last_value,
+) {
+  self.trace.record_skip()
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+fn RecordStateMachineHandle::extract_expected_int_guard(
+  self : RecordStateMachineHandle,
+  prop_opt : String?,
+  path_opt : String?,
+  host_rec : @storage.Record,
+  event : @storage.RecordMutationEvent,
+) -> (String, @driver.SqlValue)? raise @runtime.RuntimeError {
+  match prop_opt {
+    None => None
+    Some(prop) => {
+      let from_event = match path_opt {
+        Some(path) =>
+          match
+            extract_event_value_for_kind(
+              self.handle_id,
+              event,
+              path,
+              Some(@storage.ColumnLogicalKind::Int),
+            ) {
+            Some(@driver.SqlValue::Null) | None => None
+            Some(v) =>
+              Some(
+                normalize_patch_value_for_column(
+                  self.handle_id,
+                  prop,
+                  v,
+                  Some(@storage.ColumnLogicalKind::Int),
+                ),
+              )
+          }
+        None => None
+      }
+      match from_event {
+        Some(ev_val) => Some((prop, ev_val))
+        None =>
+          match host_rec.get(prop) {
+            Some(cur_val) => Some((prop, cur_val))
+            None => Some((prop, @driver.SqlValue::Null))
+          }
+      }
+    }
+  }
+}
+
+///|
+pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_event(
+  self,
+  ctx,
+  event,
+  host_id,
+  _current_value,
+) {
+  let rid = match host_id {
+    Some(id) if id.length() > 0 => id
+    _ => {
+      self.trace.record_skip()
+      return @runtime.ComputationOutput::Skip
+    }
+  }
+
+  let by_resolver = self.resolve_targets_for_event_cached(ctx, event)
+  let event_matched_transfers : Array[@core.RecordStateTransferSpec] = []
+  for tr in self.spec.transfers {
+    if !rsm_transfer_matches_event(tr, event) {
+      continue
+    }
+    let targets = by_resolver.get(rsm_resolver_key(tr)).unwrap_or([])
+    if targets.contains(rid) {
+      event_matched_transfers.push(tr)
+    }
+  }
+
+  // R-04 rule 1: if the event does not match any transfer trigger targeting `rid`, always Skip.
+  if event_matched_transfers.length() == 0 {
+    self.trace.record_skip()
+    return @runtime.ComputationOutput::Skip
+  }
+
+  let host_rec = match self.fetch_host_record(ctx, rid) {
+    Some(rec) => rec
+    None => {
+      self.trace.record_skip()
+      return @runtime.ComputationOutput::Skip
+    }
+  }
+
+  let host_state_raw = host_rec.get(self.spec.state_property)
+  let current_state_opt = self.identify_current_state(host_state_raw)
+
+  let state_matched_transfers : Array[@core.RecordStateTransferSpec] = []
+  let distinct_nexts : Array[String] = []
+  match current_state_opt {
+    Some(cur_state) =>
+      for tr in event_matched_transfers {
+        if tr.current == cur_state {
+          state_matched_transfers.push(tr)
+          push_unique_str(distinct_nexts, tr.next)
+        }
+      }
+    None => ()
+  }
+
+  // R-04 rule 2: event matched >= 1 transfer targeting `rid`, but current host state
+  // does not satisfy any matching transfer's `current` state -> StateCasMismatch.
+  if state_matched_transfers.length() == 0 {
+    let actual_desc = match host_state_raw {
+      Some(v) => patch_sql_value_desc(v)
+      None => "NULL"
+    }
+    let expected_states : Array[String] = []
+    for tr in event_matched_transfers {
+      push_unique_str(expected_states, tr.current)
+    }
+    return self.handle_cas_conflict(
+      @runtime.ConcurrencyConflictKind::StateCasMismatch,
+      rid,
+      "state CAS mismatch on '" +
+      self.host_record +
+      "." +
+      self.spec.state_property +
+      "' (expected one of [" +
+      join_state_names(expected_states) +
+      "], actual " +
+      actual_desc +
+      ")",
+    )
+  }
+
+  if distinct_nexts.length() > 1 {
+    let cur_label = current_state_opt.unwrap_or("<unknown>")
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=self.handle_id,
+      message="ambiguous RecordStateMachine transition from state '" +
+        cur_label +
+        "' on event '" +
+        event.record_name +
+        "': matched multiple distinct target states [" +
+        join_state_names(distinct_nexts) +
+        "]",
+    )
+  }
+
+  let tr = state_matched_transfers[0]
+
+  // Evaluate all multi-column patch fields against the pre-transition `host_rec`
+  // snapshot to eliminate field-order dependencies and partial/torn updates.
+  let patch : Map[String, @driver.SqlValue] = Map([])
+  self.require_writable_property(self.spec.state_property)
+  let next_state_val = self.resolve_state_value(
+    tr.next,
+    host_state_raw,
+    Some(event),
+  )
+  patch.set(self.spec.state_property, next_state_val)
+
+  for pf in tr.patch_fields {
+    self.require_writable_property(pf.property)
+    let col_kind = self.col_kinds.get(pf.property)
+    let raw_val = eval_field_patch_expr(
+      self.handle_id,
+      pf.expr,
+      host_rec,
+      Some(event),
+      ctx.now_ms,
+      target_kind=col_kind,
+    )
+    let norm_val = normalize_patch_value_for_column(
+      self.handle_id,
+      pf.property,
+      raw_val,
+      col_kind,
+    )
+    patch.set(pf.property, norm_val)
+  }
+
+  match tr.compute_patch_name {
+    Some(fn_name) => {
+      let patch_fn = match self.callbacks {
+        Some(cbs) =>
+          match cbs.get_record_state_patch(fn_name) {
+            Some(f) => f
+            None =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=self.handle_id,
+                message="unregistered RecordStateMachine compute_patch callback: " +
+                  fn_name,
+              )
+          }
+        None =>
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=self.handle_id,
+            message="unregistered RecordStateMachine compute_patch callback: " +
+              fn_name,
+          )
+      }
+      let extra_patch = patch_fn(ctx, host_rec, event)
+      let extra_keys : Array[String] = []
+      extra_patch.each(fn(k, _v) { extra_keys.push(k) })
+      for k in extra_keys {
+        self.require_writable_property(k)
+        match extra_patch.get(k) {
+          Some(raw_v) => {
+            let norm_v = normalize_patch_value_for_column(
+              self.handle_id,
+              k,
+              raw_v,
+              self.col_kinds.get(k),
+            )
+            patch.set(k, norm_v)
+          }
+          None => ()
+        }
+      }
+    }
+    None => ()
+  }
+
+  match self.spec.version_property {
+    Some(vp) if self.is_writable_property(vp) && !patch.contains(vp) => {
+      let cur_ver = match host_rec.get(vp) {
+        Some(@driver.SqlValue::Int(n)) => n
+        _ => 0L
+      }
+      patch.set(vp, @driver.SqlValue::Int(cur_ver + 1L))
+    }
+    _ => ()
+  }
+
+  let expected_state_val = match host_state_raw {
+    None | Some(@driver.SqlValue::Null) => @driver.SqlValue::Null
+    Some(_) => self.resolve_state_value(tr.current, None, None)
+  }
+  let expected_state = Some((self.spec.state_property, expected_state_val))
+  let expected_version = self.extract_expected_int_guard(
+    self.spec.version_property,
+    self.spec.expected_version_path,
+    host_rec,
+    event,
+  )
+  let expected_fence = self.extract_expected_int_guard(
+    self.spec.fence_property,
+    self.spec.expected_fence_path,
+    host_rec,
+    event,
+  )
+
+  if ctx.storage.table_map.is_relation_or_relation_view(self.host_record) {
+    // Relation host: validate state/version/fence CAS in the exact same precedence order
+    // as ERStorage::classify_cas_mismatch, then emit a single consolidated multi-column update.
+    match expected_state {
+      Some((prop, exp_val)) => {
+        let actual = host_rec.get(prop).unwrap_or(@driver.SqlValue::Null)
+        if actual != exp_val {
+          return self.handle_cas_conflict(
+            @runtime.ConcurrencyConflictKind::StateCasMismatch,
+            rid,
+            "state CAS mismatch on relation '" +
+            self.host_record +
+            "." +
+            prop +
+            "' (expected " +
+            patch_sql_value_desc(exp_val) +
+            ", actual " +
+            patch_sql_value_desc(actual) +
+            ")",
+          )
+        }
+      }
+      None => ()
+    }
+    match expected_version {
+      Some((prop, exp_val)) => {
+        let actual = host_rec.get(prop).unwrap_or(@driver.SqlValue::Null)
+        if actual != exp_val {
+          return self.handle_cas_conflict(
+            @runtime.ConcurrencyConflictKind::VersionConflict,
+            rid,
+            "version CAS mismatch on relation '" +
+            self.host_record +
+            "." +
+            prop +
+            "' (expected " +
+            patch_sql_value_desc(exp_val) +
+            ", actual " +
+            patch_sql_value_desc(actual) +
+            ")",
+          )
+        }
+      }
+      None => ()
+    }
+    match expected_fence {
+      Some((prop, exp_val)) => {
+        let actual = host_rec.get(prop).unwrap_or(@driver.SqlValue::Null)
+        if actual != exp_val {
+          return self.handle_cas_conflict(
+            @runtime.ConcurrencyConflictKind::FenceLost,
+            rid,
+            "fence CAS mismatch on relation '" +
+            self.host_record +
+            "." +
+            prop +
+            "' (expected " +
+            patch_sql_value_desc(exp_val) +
+            ", actual " +
+            patch_sql_value_desc(actual) +
+            ")",
+          )
+        }
+      }
+      None => ()
+    }
+    let emitted : Array[@storage.RecordMutationEvent] = []
+    let _ = ctx.storage.update_relation_by_id_in_tx(
+      ctx.tx,
+      self.host_record,
+      rid,
+      patch,
+      emitted,
+    ) catch {
+      err => raise @runtime.RuntimeError::Storage(err)
+    }
+    self.trace.record_incremental()
+    @runtime.ComputationOutput::Mutations(emitted)
+  } else {
+    // Entity host: single SQL conditional UPDATE ... WHERE id = $1 AND state = $2 ... RETURNING *
+    let emitted : Array[@storage.RecordMutationEvent] = []
+    let outcome = ctx.storage.compare_and_set_record_in_tx(
+      ctx.tx,
+      self.host_record,
+      rid,
+      patch,
+      emitted,
+      expected_state~,
+      expected_version~,
+      expected_fence~,
+      old_record_policy=@storage.UpdateOldRecordPolicy::PlanDriven,
+    ) catch {
+      err => raise @runtime.RuntimeError::Storage(err)
+    }
+    match outcome {
+      @storage.CasUpdateOutcome::Applied(_) => {
+        self.trace.record_incremental()
+        @runtime.ComputationOutput::Mutations(emitted)
+      }
+      @storage.CasUpdateOutcome::NotFound => {
+        self.trace.record_skip()
+        @runtime.ComputationOutput::Skip
+      }
+      @storage.CasUpdateOutcome::StateMismatch(actual~) =>
+        self.handle_cas_conflict(
+          @runtime.ConcurrencyConflictKind::StateCasMismatch,
+          rid,
+          "state CAS mismatch on '" +
+          self.host_record +
+          "." +
+          self.spec.state_property +
+          "' (expected '" +
+          tr.current +
+          "', actual " +
+          patch_sql_value_desc(actual) +
+          ")",
+        )
+      @storage.CasUpdateOutcome::VersionMismatch(actual~) =>
+        self.handle_cas_conflict(
+          @runtime.ConcurrencyConflictKind::VersionConflict,
+          rid,
+          "version CAS mismatch on '" +
+          self.host_record +
+          "' (actual " +
+          patch_sql_value_desc(actual) +
+          ")",
+        )
+      @storage.CasUpdateOutcome::FenceMismatch(actual~) =>
+        self.handle_cas_conflict(
+          @runtime.ConcurrencyConflictKind::FenceLost,
+          rid,
+          "fence CAS mismatch on '" +
+          self.host_record +
+          "' (actual " +
+          patch_sql_value_desc(actual) +
+          ")",
+        )
+    }
+  }
+}
