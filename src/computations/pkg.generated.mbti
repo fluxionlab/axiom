@@ -119,6 +119,18 @@ pub struct LatestByHandle {
 pub fn LatestByHandle::new(String, @runtime.ComputationTarget, @core.LatestBySpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
 pub impl @runtime.ComputationHandle for LatestByHandle
 
+pub struct LookupHandle {
+  handle_id : String
+  target_scope : @runtime.ComputationTarget
+  host_record : String
+  spec : @core.LookupSpec
+  effective_join_key : @core.JoinKeySpec?
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn LookupHandle::new(String, @runtime.ComputationTarget, @core.LookupSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for LookupHandle
+
 pub struct MaxHandle {
   trace : ExecutionTrace
   // private fields
