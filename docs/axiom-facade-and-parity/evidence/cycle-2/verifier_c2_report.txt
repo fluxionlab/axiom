@@ -1,0 +1,47 @@
+=== Q-08 Cycle 2 Independent Verification Report (M-01 Step 1.2 / M-01 Milestone Closure) ===
+Timestamp: 2026-12-09 (CST)
+Verified Commit: 8ddb8947e54577ebb2c6de79e2df66a0b88539a0 (code checkpoint: fb1aaaf63d8550b8d3df9a074cf6234cf2d95e49)
+Clean Clone Directory: /tmp/axiom-q08-verify-c2 (removed after verification: CLEANUP_OK)
+
+1. Q-08 Gates (check_q08_gates.mjs .):
+   - G1 (Format & .mbti zero-drift): PASS [1000ms]
+   - G2 (Multi-target --deny-warn & core wasm-gc): PASS [1219ms]
+   - G3 (Top-level @axiom facade 8-subpackage coverage): PASS [2ms] (8/8 subpackages, 57/57 required symbols)
+   - G4 (Full-repo .mbti internal symbol leakage audit): PASS [29ms] (53 top-level pub symbols across 8 subpackages: 0 leaked, 0 forbidden, 0 unknown)
+   - G5 (Perceus static cycle, FFI boundary & zero-dep hygiene): PASS [22ms] (82 production .mbt files: 0 FFI leaks, 0 external deps, 0 Perceus static cycles)
+   - G6 (README.mbt.md symlinks & mbt check): FAIL [1ms] (expected red until M-03 Step 3.2)
+   - G7 (PG 55439 zero-orphan isolation & roadmap protection): PASS [41ms]
+   Summary: pass=6, fail=1, unknown=0, skipped=0
+
+2. Contract 1 (check_q08_contracts.mjs . --contract 1):
+   - [Q08-C1-F1] Top-level @axiom facade 8-subpackage blackbox test (native & js): PASS [7643ms] — native:1/1(6181ms), js:1/1(1462ms)
+   - [Q08-C1-F2] Full-repo .mbti hygiene & facade coverage gates (G1, G3, G4): PASS [742ms]
+   - [Q08-C1-F3] Multi-target --deny-warn, src/core wasm-gc, and FFI/Perceus static gate (G2, G5): PASS [746ms]
+   Summary: pass=3/3, fail=0, unknown=0, skipped=0 (exit=0)
+
+3. Full CI Gate (bash scripts/ci.sh in clean clone):
+   - [0/6] ensure-deps.sh: OK
+   - [1/6] moon fmt --check: OK
+   - [2/6] moon info & .mbti zero-drift: OK (9 tasks, up to date)
+   - [3/6] moon check --deny-warn (native & js): OK (0 warnings)
+   - [4/6] src/core wasm-gc check & test: 10/10 passed
+   - [5/6] moon test --target native: 256/256 passed
+   - [6/6] moon test --target js: 256/256 passed
+   - CI_EXIT=0
+
+4. Post-CI PostgreSQL 127.0.0.1:55439 Zero-Orphan Check:
+   - G7 (post-CI): PASS [37ms]
+   - psql SELECT datname FROM pg_database WHERE datname LIKE 'axiom_test_%': 0 rows
+
+5. Adversarial & Structural Audits:
+   - Reference scripts (`docs/axiom-facade-and-parity/reference/`), `scripts/`, and `docs/axiom-roadmap/` diff since d1 (`128f28b..HEAD`): EMPTY (untouched).
+   - Whitebox test migration audit (`be3c51e` *_test.mbt -> `fb1aaaf` *_wbtest.mbt across all 10 files):
+     * Tests: 12 -> 12 (100% preserved) + 1 new blackbox test (`src/migration/public_api_test.mbt`, total 13 tests in `src/migration`, 256 repo-wide).
+     * Assertions (`assert_*`/`fail`/`abort`/`inspect`): 906 -> 906 (0 deleted, 0 weakened).
+     * Token-for-token comparison (ignoring `@migration.` prefix & moon fmt trailing commas/whitespace): 9/10 files 100% identical; `kill_resume_contract_wbtest.mbt` prepends `load_migration_op_log` (only called by that file) and remaining body is 100% token-identical.
+   - Deleted dead wrappers (`apply_pre_recompute_ddl`, `simulate_cascade_deletion_scope`, `ensure_migration_control_tables_in_tx`): verified via `git grep be3c51e -- src/` to have 0 production and 0 test callers.
+   - Root `@axiom` facade full-surface audit across all 8 subpackages: 53/53 top-level pub values, 315/315 pub types, 7/7 pub traits, 8/8 pub suberrors exported (`NodeId` disambiguated as `ComputationNodeId` and `ActivityNodeId` with clear doc comments in `src/facade.mbt`).
+   - Zero subpackage bypass in `src/facade_test.mbt`: grep for `@(core|driver|storage|runtime|computations|activity|async_computations|migration)\.` returned 0 matches.
+   - Negative encapsulation probe in clean clone: black-box test referencing privatized `@migration.canonical_sqlite_column_type`, `@migration.fault_injected_sqlstate`, `@migration.normalize_sql_predicate` rejected at compile time with `[4021] Value ... not found in package migration`.
+
+Verdict: 接受 — M-01 marked 已完成 (milestones: 1/3), R-04 marked 已退休 (risks: 4/6), progress appended 3, cycle advanced to 2/10, next-step set to M-02 Step 2.1.
