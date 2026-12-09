@@ -441,3 +441,40 @@
 - **本轮用量**：无；付费外部调用：`0`。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待 Cycle 5 独立验收者返回结论。
+
+## [Cycle 5 验收者] `M-03 Step 3.1` — 干净克隆四象限全栈对账独立复验与对抗性审查（`接受`）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`。在提交 `ead1dff`（代码检查点 `a8cc84502cac5e626f7a0b1f34bbfd955d87c565`）的全新干净克隆 `/tmp/axiom-q08-verify-c5` 上独立复验通过，全部 3 条预期命中，无阻塞实现缺陷、验证缺口或契约定义缺陷。已记录实测进度 `q08-contract-cells-passing(up): 7 -> 9`、推进 `cycle: 4/10 -> 5/10`，保持 `M-03` 为 `开放` 与风险 `R-06` 为 `开放`（待 Step 3.2 补齐 `[Q08-C3-P1]`、`[Q08-C3-R1]` 与全量 `ci.sh` 后一并终验闭环），并将 `next-step` 更新为 `M-03 Step 3.2`。
+- **上一轮预期核对**（对照 Cycle 4 独立验收者写入验收记录的 Step 3.1 预期）：
+  - 预期 1（`check_q08_contracts.mjs . --contract 3 --skip-ci` 中 `[Q08-C3-E1]` 与 `[Q08-C3-E2]` 从 `UNKNOWN` 转为 `PASS` 且机检 `4-quadrant-parity=EQUAL`，进度量 `7 -> 9`）：**命中**（证据：`evidence/cycle-5/verifier_c5_report.txt`：`[Q08-C3-E1]` `native:1/1[sha256=fd0dc6d53a312893,len=5603](92ms), js:1/1[sha256=fd0dc6d53a312893,len=5603](317ms)`；`[Q08-C3-E2]` `native:1/1(385ms), js:1/1(641ms), 4-quadrant-parity=EQUAL(sha256=fd0dc6d53a312893)`；实测进度 `9`）。
+  - 预期 2（`src/full_stack_parity_e2e_test.mbt` 经顶层 `@axiom` 门面完整覆盖 `D-05` 全部 8 个子系统能力且规范化快照覆盖全部领域状态、无字段省略伪装）：**命中**（证据：`verifier_c5_report.txt`：逐行审计 2259 行源码与 5603 字节规范化快照数学真值，4 类关系、`Entity.identity`、`FilteredEntity` + `MergedEntity`、10 类同步算子、`Activity` 并发双签+排他网关双分支、`AsyncComputationEngine` 同步/跨记录 `StaleTask`/`Applied`/`cleanup_async_tasks`/V2 任务、`MigrationEngine` V1→V2 回填/重算/V2 派发、`post_commit` 与 `BusinessTransactionScope` 全部真实运行并落入快照；`e2e_sql_to_json` 零方言类型兜底；剥离 `src/moon.pkg` 全部 5 项子包 `for "test"` 导入后仍双后端编译通过；注入 `src/driver/sqlite_js.mbt` 单象限 JS-only 分歧 `"DHL" -> "DHL_JS_DRIFT"` 立即触发 `[Q08-C3-E1] FAIL` 并精准定位 `diff@5451`）。
+  - 预期 3（`Contract 1` 3/3、`Contract 2` 4/4 与 `G1`/`G2`/`G3`/`G4`/`G5`/`G7` 零退化，测试后 PG `127.0.0.1:55439` 零孤儿库）：**命中**（证据：`verifier_c5_report.txt`：`Contract 1` `3/3 PASS`、`Contract 2` `4/4 PASS`、`G1..G5/G7` 全 `PASS`；根包 `./src` `native 31/31`、`js 31/31`，全仓大纲 `native=264`、`js=264`，`src/core wasm-gc 13/13`；`reference/`、`scripts/ci.sh`、`axiom-roadmap.md` 与全仓 9 份 `.mbti` 零变更；测试后 `G7=PASS` 且直查 `127.0.0.1:55439` `axiom_test_%` 为 `0` 行）。
+  - 预计投入核对：工作者 Step 3.1 预计 `18–26 分钟`，实耗约 `12 分钟`（命中且全部主要预期达成）；独立验收者 Cycle 5 预计 `6–10 分钟`，实耗约 `5 分钟`（命中）。
+- **本轮预期与预计投入**（对下一圈 `M-03 Step 3.2`）：
+  - 预期 1：`check_q08_gates.mjs .` 达 `7/7 PASS`（`G6` 转 `PASS`），`check_q08_contracts.mjs . --contract all` 达 `12/12 PASS`（进度量 `9 -> 12`），且 `--contract 2 --taboo-seeds 8` 保持 `4/4 PASS`；
+  - 预期 2：`[Q08-C3-P1]` 在 `200/400/600/800/1000/1200` 6 点等步长曲线上回显精确匹配且 RSS 稳态斜率 `<= 4096 B/iter`、总增量 `<= 8 MiB`、无连续窗口单调超标；`README.mbt.md` 含双符号链接与 `>= 5` 个纯 `@axiom` 门面 `mbt check` 块且零未执行围栏，双后端执行全绿；
+  - 预期 3：完整 `bash scripts/ci.sh` 在干净克隆一次性退出码 `0`（PG 零孤儿库），`M-03` 可标为 `已完成`、风险 `R-06` 标为 `已退休`、全任务进入 `已完成`；
+  - 预计投入：工作者 Step 3.2 约 `16–24 分钟`；独立验收者 Cycle 6（最终闭环与终验）约 `10–14 分钟`。
+- **偏离说明**：无（干净克隆 `/tmp/axiom-q08-verify-c5` 验完已删除并确认 `CLEANUP_OK`；额外执行了剥离 `src/moon.pkg` 子包 `for "test"` 导入的纯门面隔离编译与 `src/driver/sqlite_js.mbt` 单象限 JS-only 分歧注入测试）。
+- **证据位置**：
+  - `docs/axiom-facade-and-parity/evidence/cycle-5/verifier_c5_report.txt`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity.md`（状态头 `cycle: 5/10`, `progress: 1, 2, 3, 4, 7, 9`）
+- **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
+- **活动墙钟**：约 5 分钟（11:20–11:25 CST）。
+- **下一步**：`M-03 Step 3.2`（按 `D-06` 与 `D-07` 实现 `[Q08-C3-P1]` 与 `[Q08-C3-R1]`，跑通全仓 12/12 契约、`--taboo-seeds 8` 与完整 `bash scripts/ci.sh` 后将 `M-03` 标为 `待审`）。
+
+---
+
+## [Cycle 6 派发] 主 agent — 派发工作者执行 `M-03 Step 3.2`（最终收口步）
+
+- **模型与强度**：Gemini 4 Neon (High)（工作者经 Antigravity 原生 `invoke_subagent TypeName="self" Model="inherit"` 派发）
+- **结论**：已核对 Cycle 5 独立验收者结论 `接受`（`cycle: 5/10`、`progress: 1, 2, 3, 4, 7, 9`、`current-milestone: M-03`、`next-step: M-03 Step 3.2`）与验收记录一致，现新起工作者执行最终收口步 `M-03 Step 3.2`。
+- **上一轮预期核对**：Cycle 5 独立验收者 3 条预期全部命中（`4-quadrant-parity=EQUAL(sha256=fd0dc6d53a312893)`，并独立完成纯门面隔离编译与 JS-only 分歧注入对抗验证），实耗约 `5 分钟`（优于预计 `6–10 分钟`）。
+- **本轮预期与预计投入**：见验收记录「下一步要达成的结果」（工作者约 `16–24 分钟`）。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-facade-and-parity/evidence/cycle-5/verifier_c5_report.txt`、`docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`。
+- **本轮用量**：无；付费外部调用：`0`。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待工作者完成 `M-03 Step 3.2` 检查点提交、标记 `M-03` 为 `待审` 并填写「工作者提案」。

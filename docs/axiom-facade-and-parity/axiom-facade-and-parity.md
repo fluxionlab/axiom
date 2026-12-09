@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 4/10
+cycle: 5/10
 current-milestone: M-03
 milestones: 2/3
 risks: 5/6
-progress: q08-contract-cells-passing(up): 1, 2, 3, 4, 7
+progress: q08-contract-cells-passing(up): 1, 2, 3, 4, 7, 9
 reentries: 0
-next-step: M-03 Step 3.1：按 D-05 在 src/full_stack_parity_e2e_test.mbt 经顶层 @axiom 门面实现 8 子系统全栈领域应用与四象限（SQLite/PG × native/js）规范化快照逐字节对账（[Q08-C3-E1]、[Q08-C3-E2]），跑通双后端与 PG 零孤儿隔离，保持 M-03 为开放交 Cycle 5 验收
+next-step: M-03 Step 3.2：按 D-06 与 D-07 实现 src/perceus_stress_test.mbt（[Q08-C3-P1] 6 点等步长 RSS 曲线与执行回显）、建立 src/README.mbt.md -> ../README.mbt.md 并完善含 >= 5 个 @axiom 门面 mbt check 块的 README.mbt.md（[Q08-C3-R1]），跑通全仓 12/12 契约、--taboo-seeds 8 与完整 bash scripts/ci.sh 后将 M-03 标为待审
 ```
 
 # 设计文档：Axiom 顶层统一门面、声明期防御矩阵、全栈四象限验收与可执行文档（Q-08）

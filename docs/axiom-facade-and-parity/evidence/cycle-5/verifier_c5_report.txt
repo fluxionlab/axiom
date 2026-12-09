@@ -1,0 +1,51 @@
+=== Cycle 5 Independent Verifier Report (M-03 Step 3.1) ===
+Date: 2026-12-09
+Verified Commit (HEAD): ead1dff5ccf62c2de9185a7472a7bfcd30d266d6 (code checkpoint: a8cc84502cac5e626f7a0b1f34bbfd955d87c565)
+Clean Clone Path: /tmp/axiom-q08-verify-c5 (deleted after verification: CLEANUP_OK)
+
+1. Integrity & Scope Diff Audit
+- Diff 85a799f..HEAD: only 1 code file added (`src/full_stack_parity_e2e_test.mbt`, 2259 lines) + Cycle 5 docs/evidence; 0 production files modified.
+- Diff 128f28b..HEAD on `docs/axiom-facade-and-parity/reference/`, `scripts/ci.sh`, `docs/axiom-roadmap/axiom-roadmap.md`: empty (0 changes).
+- Diff f3cba7f..HEAD on `src/*.mbti` and `src/**/*.mbti`: empty (0 drift).
+- Direct subpackage reference grep in `src/full_stack_parity_e2e_test.mbt` (`@(core|driver|storage|runtime|computations|activity|async_computations|migration)\b`): ZERO_DIRECT_SUBPKG_REFS.
+
+2. Gates Verification (`node docs/axiom-facade-and-parity/reference/check_q08_gates.mjs .`)
+- [PASS] G1 (Format & .mbti zero-drift) [1014ms]
+- [PASS] G2 (Multi-target --deny-warn & core wasm-gc) [1234ms]
+- [PASS] G3 (Top-level @axiom facade 8-subpackage coverage) [1ms] — 8 subpackages, 57 required facade symbols
+- [PASS] G4 (Full-repo .mbti internal symbol leakage audit) [29ms] — 53 top-level pub symbols: 0 leaked, 0 forbidden, 0 unknown
+- [PASS] G5 (Perceus static cycle, FFI boundary & zero-dep hygiene) [23ms] — 82 production .mbt files: 0 leaks/deps/cycles
+- [FAIL] G6 (README.mbt.md symlinks & executable mbt check discovery) [1ms] — expected red until M-03 Step 3.2
+- [PASS] G7 (PG 55439 zero-orphan isolation & roadmap protection) [46ms]
+
+3. Contract Verification
+- Contract 1 (`--contract 1`): 3/3 PASS (exit 0)
+  - [PASS] [Q08-C1-F1]: native:1/1(6968ms), js:1/1(1614ms)
+  - [PASS] [Q08-C1-F2]: G1=PASS | G3=PASS | G4=PASS
+  - [PASS] [Q08-C1-F3]: G2=PASS | G5=PASS
+- Contract 2 (`--contract 2`): 4/4 PASS (exit 0)
+  - [PASS] [Q08-C2-T1]: native:3/3(762ms), js:3/3(174ms), wasm-gc:3/3(32ms)
+  - [PASS] [Q08-C2-T2]: native:1/1(55ms), js:1/1(203ms)
+  - [PASS] [Q08-C2-T3]: native:1/1(40ms), js:1/1(134ms)
+  - [PASS] [Q08-C2-T4]: native:1/1(40ms), js:1/1(120ms)
+- Contract 3 (`--contract 3 --skip-ci`): 2/5 PASS (E1/E2 PASS; P1 UNKNOWN, R1 FAIL, CI SKIPPED — all expected for Step 3.2)
+  - [PASS] [Q08-C3-E1]: native:1/1[sha256=fd0dc6d53a312893,len=5603](92ms), js:1/1[sha256=fd0dc6d53a312893,len=5603](317ms), native==js(sha256=fd0dc6d53a312893)
+  - [PASS] [Q08-C3-E2]: native:1/1[sha256=fd0dc6d53a312893,len=5603](385ms), js:1/1[sha256=fd0dc6d53a312893,len=5603](641ms), 4-quadrant-parity=EQUAL(sha256=fd0dc6d53a312893)
+- Measured progress metric: q08-contract-cells-passing(up) = 9 (Contract 1: 3 + Contract 2: 4 + Contract 3: 2).
+
+4. Root Suite, Workspace Test Outline & PG Isolation
+- `moon test --target native ./src`: Total tests: 31, passed: 31, failed: 0.
+- `moon test --target js ./src`: Total tests: 31, passed: 31, failed: 0.
+- Workspace outline counts: native=264, js=264 (+2 vs Cycle 4 baseline 262; 0 tests dropped).
+- `moon test --target wasm-gc ./src/core`: Total tests: 13, passed: 13, failed: 0.
+- Post-test G7: PASS.
+- Direct `psql postgresql://axiom:axiom@127.0.0.1:55439/axiom_default` query for `datname LIKE 'axiom_test_%'`: 0 rows (both after contracts and after adversarial checks).
+
+5. Adversarial Checks & Snapshot Ground-Truth Audit
+- Snapshot ground-truth audit (`5603` bytes canonical JSON):
+  - Verified exact mathematical convergence across all 3 merchants (`M-ALPHA`: count=2, total=2000, weighted_risk=2600, avg=1000, all_settled=true, has_high_value=true, hv_count=1; `M-BETA`: count=2, total=2600, weighted_risk=4200, avg=1300, all_settled=true, has_high_value=true, hv_count=2; `M-GAMMA`: count=1, total=250, weighted_risk=62.5, avg=250, all_settled=false, has_high_value=false, hv_count=0), dictionaries (`platform_gmv=4850`, `v2_high_value_count=3`), views (`HighValueOrder` 3 records, `ReviewCase` 6 records = 5 Orders + 1 Dispute), 4 relation kinds (1:n `MerchantOrders` 5 edges, n:n `OrderRiskTags` 3 edges with `priority`, 1:1 reliance `OrderShipment` 4 edges with `TRK-A3` cascade-deleted, n:n symmetric `MerchantPartners` verified from both sides), `PaymentReceipt` identity convergence (2 records, initial `paid_amount=400` preserved), `ScopedSequence` continuity across V1->V2 (`M-BETA` 1001->1002), `RealTime` SLA ticks via `ManualClock` (`ORD-A1`/`ORD-B1` breached, others on_time), `Activity` `RiskApprovalFlow` both approved & rejected gateway branches (`version=4`, 4 persisted events each + out-of-order rejection), `AsyncComputationEngine` (`SyncValue` + cross-record `StaleTask` skip + `Applied` + `cleanup_async_tasks` removed=3 + V2 task applied=915), `MigrationEngine` V1->V2 (`fact_backfill_count=1` `"USD"`, `rebuild_count=2`, V2 `ORD-B2` `"EUR"`, deterministic manifest/diff hashes & `updated_at=1700000025008`), `post_commit_log`, and `BusinessTransactionScope`.
+  - Confirmed `e2e_sql_to_json` performs zero dialect-specific type coercion (booleans/ints/floats match natively across SQLite and PostgreSQL).
+- Adversarial Check 1 (Pure `@axiom` facade isolation): Stripped all 5 `fluxionlab/axiom/*` imports from `src/moon.pkg` `for "test"` block and compiled/ran `src/full_stack_parity_e2e_test.mbt` alone -> `[Q08-C3-E1]` & `[Q08-C3-E2]` both PASS on `native` & `js` with `4-quadrant-parity=EQUAL(sha256=fd0dc6d53a312893)`.
+- Adversarial Check 2 (Single-quadrant JS-only driver drift injection): Mutated `src/driver/sqlite_js.mbt` line 348 to rewrite `"DHL"` -> `"DHL_JS_DRIFT"` exclusively on `--target js` -> `[Q08-C3-E1]` immediately FAILed with `Cross-target snapshot divergence on sqlite (native != js): diff@5451: A='...,"DHL",...' vs B='...,"DHL_JS_DRIFT",...'`. Restored and re-verified `4-quadrant-parity=EQUAL(sha256=fd0dc6d53a312893)`.
+
+Verdict: 接受 (Accept). M-03 remains 开放; next-step advances to M-03 Step 3.2.
