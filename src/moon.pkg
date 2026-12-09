@@ -13,6 +13,7 @@ import {
 
 import {
   "moonbitlang/core/async",
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
