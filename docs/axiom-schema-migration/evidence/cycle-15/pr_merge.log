@@ -1,0 +1,41 @@
+=== Verify origin/main before PR ===
+origin/main: 78ffe42b1e7beeb16d3a26153004f1d3ba41bfe0
+HEAD: b0079bb6ea3bd0ddffcca53dad25dbad402fe9e4
+Everything up-to-date
+=== Create PR ===
+PR_URL=https://github.com/fluxionlab/axiom/pull/4
+=== Merge PR with --merge ===
+=== Verify PR view ===
+{"baseRefName":"main","headRefName":"axiom-schema-migration","headRefOid":"b0079bb6ea3bd0ddffcca53dad25dbad402fe9e4","mergeCommit":{"oid":"49a7b1cdb537ea71a924bf731c6f06921e157133"},"mergedAt":"2026-12-09T01:07:09Z","number":4,"state":"MERGED","title":"axiom schema migration","url":"https://github.com/fluxionlab/axiom/pull/4"}
+=== Verify origin/main after merge ===
+From https://github.com/fluxionlab/axiom
+   78ffe42..49a7b1c  main       -> origin/main
+origin/main after merge: 49a7b1cdb537ea71a924bf731c6f06921e157133
+*   49a7b1c (origin/main, origin/HEAD) Merge pull request #4 from fluxionlab/axiom-schema-migration
+|\  
+| * b0079bb (HEAD -> axiom-schema-migration, origin/axiom-schema-migration) docs(migration): record Cycle 14 acceptance (M-03 Step 3.1 passed) and Cycle 15 dispatch
+| * 9a19e7d docs(migration): record Cycle 14 worker proposal, retro & verification evidence for DEF-C13-01
+=== Verify merge commit parents ===
+tree bb8a5be5a70f6c1fb68668b2ee223ef3dfd911a0
+parent 78ffe42b1e7beeb16d3a26153004f1d3ba41bfe0
+parent b0079bb6ea3bd0ddffcca53dad25dbad402fe9e4
+author Zhenyu Hou <skyking_H@hotmail.com> 1796778428 +0900
+committer GitHub <noreply@github.com> 1796778428 +0900
+gpgsig -----BEGIN PGP SIGNATURE-----
+ 
+ wsFcBAABCAAQBQJrGKm8CRC1aQ7uu5UhlAAA5mMQAHiModuMpC2wbCN5NswsOThb
+ cybN4SvvfvrdTlYr/Gf11PDGro3lANHIlyIY/rmKBfj/bH4SPTSQysyvd4ZCZq7v
+ QoZcvLQrCCPVaMH3LS8cKlJdGORW5HK5YG5Yl4/JJaGotdSeIG68KuIMcTXHQLmn
+=== Verify src/ diff between HEAD and origin/main ===
+=== Verify write boundary relative to baseline 78ffe42b ===
+WRITE_BOUNDARY_CLEAN: 0 out-of-scope files on origin/main
+=== Verify src/runtime/pkg.generated.mbti zero removed lines on origin/main ===
+=== Post-merge verification on origin/main (49a7b1c) ===
+RUNTIME_MBTI_REMOVED=0
+RUNTIME_MBTI_ADDED=22
+OUT_OF_SCOPE_FILES=NONE
+TOTAL_CHANGED_FILES_ON_ORIGIN_MAIN=86
+SRC_DIFF_HEAD_VS_ORIGIN_MAIN=0
+REMOTE_BRANCH_STATUS:
+b0079bb6ea3bd0ddffcca53dad25dbad402fe9e4	refs/heads/axiom-schema-migration
+49a7b1cdb537ea71a924bf731c6f06921e157133	refs/heads/main
