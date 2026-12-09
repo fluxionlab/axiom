@@ -1995,6 +1995,80 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
 }
 
 ///|
+fn collect_rsm_allowed_states(
+  rsm : @core.RecordStateMachineSpec,
+) -> (Map[String, Bool], Array[String]) {
+  let allowed_set : Map[String, Bool] = Map([])
+  let allowed_states : Array[String] = []
+  for st in rsm.states {
+    if !allowed_set.contains(st.name) {
+      allowed_set.set(st.name, true)
+      allowed_states.push(st.name)
+    }
+  }
+  allowed_states.sort()
+  (allowed_set, allowed_states)
+}
+
+///|
+fn assert_rsm_state_value_legal(
+  data_context : String,
+  host_id : String,
+  val : @driver.SqlValue,
+  allowed_set : Map[String, Bool],
+  allowed_states : Array[String],
+) -> Unit raise MigrationError {
+  match val {
+    @driver.SqlValue::Text(s) if allowed_set.contains(s) => ()
+    other => {
+      let actual = describe_sql_value_for_error(Some(other))
+      raise MigrationError::InvalidPersistedState(
+        data_context~,
+        host_id~,
+        persisted_state=actual,
+        allowed_states~,
+        message="RecordStateMachine EventRebuildHandler for '" +
+          data_context +
+          "' (host '" +
+          host_id +
+          "') produced illegal state '" +
+          actual +
+          "' outside [" +
+          allowed_states.join(", ") +
+          "]",
+      )
+    }
+  }
+}
+
+///|
+fn read_rsm_persisted_state(
+  rsm : @core.RecordStateMachineSpec,
+  rec : @storage.Record,
+  is_prop_takeover : Bool,
+) -> String? {
+  if is_prop_takeover {
+    None
+  } else {
+    rec.get(rsm.state_property).bind(@driver.SqlValue::as_text)
+  }
+}
+
+///|
+fn default_rsm_backfill_value_for_property(
+  rsm : @core.RecordStateMachineSpec,
+  prop : String,
+) -> @driver.SqlValue {
+  if prop == rsm.state_property {
+    @driver.SqlValue::Text(rsm.initial_state)
+  } else if rsm.version_property == Some(prop) {
+    @driver.SqlValue::Int(0L)
+  } else {
+    @driver.SqlValue::Null
+  }
+}
+
+///|
 fn decode_json_value_for_column_kind(
   data_context : String,
   prop_name : String,
@@ -3013,6 +3087,17 @@ async fn run_migration_recomputations_in_tx(
         Some(@core.ComputationSpec::StateMachine(_)) => true
         _ => false
       }
+      let rsm_opt : @core.RecordStateMachineSpec? = match schema_spec_opt {
+        Some(@core.ComputationSpec::RecordStateMachine(rsm)) => Some(rsm)
+        _ => None
+      }
+      let (rsm_allowed_set, rsm_allowed_states) : (
+        Map[String, Bool],
+        Array[String],
+      ) = match rsm_opt {
+        Some(rsm) => collect_rsm_allowed_states(rsm)
+        None => (Map([]), [])
+      }
       match target {
         @runtime.ComputationTarget::Property(entity~, property~) => {
           let rows = if controller.storage.table_map.is_relation_or_relation_view(
@@ -3036,15 +3121,19 @@ async fn run_migration_recomputations_in_tx(
             } else {
               rec
             }
-            let pstate = if is_state_machine {
-              read_persisted_sm_state_in_tx(
-                controller.storage,
-                tx,
-                handle_id,
-                Some(rid),
-              )
-            } else {
-              None
+            let pstate = match rsm_opt {
+              Some(rsm) => read_rsm_persisted_state(rsm, rec, is_prop_takeover)
+              None =>
+                if is_state_machine {
+                  read_persisted_sm_state_in_tx(
+                    controller.storage,
+                    tx,
+                    handle_id,
+                    Some(rid),
+                  )
+                } else {
+                  None
+                }
             }
             let hctx = MigrationHandlerContext::new(
               controller,
@@ -3054,6 +3143,17 @@ async fn run_migration_recomputations_in_tx(
             )
             match handler_fn(hctx) {
               Some(val) => {
+                match rsm_opt {
+                  Some(rsm) if property == rsm.state_property =>
+                    assert_rsm_state_value_legal(
+                      item.data_context,
+                      rid,
+                      val,
+                      rsm_allowed_set,
+                      rsm_allowed_states,
+                    )
+                  _ => ()
+                }
                 write_migration_scalar_value_in_tx(
                   controller.storage,
                   tx,
@@ -3091,12 +3191,28 @@ async fn run_migration_recomputations_in_tx(
               }
               None =>
                 if is_prop_takeover {
+                  let default_val = match rsm_opt {
+                    Some(rsm) =>
+                      default_rsm_backfill_value_for_property(rsm, property)
+                    None => @driver.SqlValue::Null
+                  }
+                  match rsm_opt {
+                    Some(rsm) if property == rsm.state_property =>
+                      assert_rsm_state_value_legal(
+                        item.data_context,
+                        rid,
+                        default_val,
+                        rsm_allowed_set,
+                        rsm_allowed_states,
+                      )
+                    _ => ()
+                  }
                   write_migration_scalar_value_in_tx(
                     controller.storage,
                     tx,
                     target,
                     Some(rid),
-                    @driver.SqlValue::Null,
+                    default_val,
                     item_events,
                   )
                 }
@@ -3134,24 +3250,6 @@ async fn run_migration_recomputations_in_tx(
             Some((_, cmap)) => cmap
             None => Map([])
           }
-          let rsm_opt : @core.RecordStateMachineSpec? = match schema_spec_opt {
-            Some(@core.ComputationSpec::RecordStateMachine(rsm)) => Some(rsm)
-            _ => None
-          }
-          let rsm_allowed_set : Map[String, Bool] = Map([])
-          let rsm_allowed_states : Array[String] = []
-          match rsm_opt {
-            Some(rsm) => {
-              for st in rsm.states {
-                if !rsm_allowed_set.contains(st.name) {
-                  rsm_allowed_set.set(st.name, true)
-                  rsm_allowed_states.push(st.name)
-                }
-              }
-              rsm_allowed_states.sort()
-            }
-            None => ()
-          }
           for rec in rows {
             let rid = rec.id().unwrap_or("")
             if rid.length() == 0 {
@@ -3162,14 +3260,9 @@ async fn run_migration_recomputations_in_tx(
             } else {
               rec
             }
-            let pstate = if !is_prop_takeover {
-              match rsm_opt {
-                Some(rsm) =>
-                  rec.get(rsm.state_property).bind(@driver.SqlValue::as_text)
-                None => None
-              }
-            } else {
-              None
+            let pstate = match rsm_opt {
+              Some(rsm) => read_rsm_persisted_state(rsm, rec, is_prop_takeover)
+              None => None
             }
             let hctx = MigrationHandlerContext::new(
               controller,
@@ -3228,16 +3321,12 @@ async fn run_migration_recomputations_in_tx(
                         }
                         None =>
                           if is_prop_takeover {
-                            match rsm_opt {
-                              Some(rsm) if p == rsm.state_property =>
-                                patch.set(
-                                  p,
-                                  @driver.SqlValue::Text(rsm.initial_state),
-                                )
-                              Some(rsm) if rsm.version_property == Some(p) =>
-                                patch.set(p, @driver.SqlValue::Int(0L))
-                              _ => patch.set(p, @driver.SqlValue::Null)
+                            let def_v = match rsm_opt {
+                              Some(rsm) =>
+                                default_rsm_backfill_value_for_property(rsm, p)
+                              None => @driver.SqlValue::Null
                             }
+                            patch.set(p, def_v)
                           }
                       }
                     }
@@ -3275,50 +3364,27 @@ async fn run_migration_recomputations_in_tx(
                 }
               None =>
                 if is_prop_takeover {
-                  match rsm_opt {
-                    Some(rsm) =>
-                      for p in properties {
-                        if p == rsm.state_property {
-                          patch.set(
-                            p,
-                            @driver.SqlValue::Text(rsm.initial_state),
-                          )
-                        } else if rsm.version_property == Some(p) {
-                          patch.set(p, @driver.SqlValue::Int(0L))
-                        } else {
-                          patch.set(p, @driver.SqlValue::Null)
-                        }
-                      }
-                    None =>
-                      for p in properties {
-                        patch.set(p, @driver.SqlValue::Null)
-                      }
+                  for p in properties {
+                    let def_v = match rsm_opt {
+                      Some(rsm) =>
+                        default_rsm_backfill_value_for_property(rsm, p)
+                      None => @driver.SqlValue::Null
+                    }
+                    patch.set(p, def_v)
                   }
                 }
             }
             match rsm_opt {
               Some(rsm) =>
                 match patch.get(rsm.state_property) {
-                  Some(@driver.SqlValue::Text(s)) if rsm_allowed_set.contains(s) =>
-                    ()
-                  Some(other) => {
-                    let actual = describe_sql_value_for_error(Some(other))
-                    raise MigrationError::InvalidPersistedState(
-                      data_context=item.data_context,
-                      host_id=rid,
-                      persisted_state=actual,
-                      allowed_states=rsm_allowed_states,
-                      message="RecordStateMachine EventRebuildHandler for '" +
-                        item.data_context +
-                        "' (host '" +
-                        rid +
-                        "') produced illegal state '" +
-                        actual +
-                        "' outside [" +
-                        rsm_allowed_states.join(", ") +
-                        "]",
+                  Some(state_val) =>
+                    assert_rsm_state_value_legal(
+                      item.data_context,
+                      rid,
+                      state_val,
+                      rsm_allowed_set,
+                      rsm_allowed_states,
                     )
-                  }
                   None => ()
                 }
               None => ()

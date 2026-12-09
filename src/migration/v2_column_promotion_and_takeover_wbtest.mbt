@@ -4553,6 +4553,511 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
 }
 
 ///|
+async fn run_def02_single_property_rsm_on_driver(
+  driver : &@driver.DatabaseDriver,
+  fresh_driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let engine = MigrationEngine::new()
+  let make_v1 = fn() -> @core.Schema raise @core.SchemaError {
+    @core.Schema::compile([
+      @core.SchemaModule::new("rsm_prop_v1", entities=[
+        @core.Entity::new("TkPropCase", properties=[
+          @core.Property::string("code", nullable=false),
+          @core.Property::string("status", nullable=true),
+        ]),
+        @core.Entity::new("TkPropCaseEvent", properties=[
+          @core.Property::string("case_id", nullable=false),
+          @core.Property::string("action", nullable=false),
+        ]),
+      ]),
+    ])
+  }
+  let make_v2 = fn(version : String) -> @core.Schema raise @core.SchemaError {
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "rsm_prop_v2",
+        entities=[
+          @core.Entity::new("TkPropCase", properties=[
+            @core.Property::string("code", nullable=false),
+            @core.Property::string("status", nullable=true),
+          ]),
+          @core.Entity::new("TkPropCaseEvent", properties=[
+            @core.Property::string("case_id", nullable=false),
+            @core.Property::string("action", nullable=false),
+          ]),
+          @core.Entity::filtered(
+            "TkReviewCase",
+            base_entity="TkPropCase",
+            match_exp=@core.BoolExp::atom(
+              "status",
+              @core.MatchOp::Eq(Json::string("in_review")),
+            ),
+          ),
+        ],
+        dictionaries=[
+          @core.RealDictionary::new(
+            "tk_review_case_cnt",
+            @core.ScalarType::Int,
+            computation=Some(
+              @core.ComputationSpec::Count(
+                @core.CountSpec::new(record_name="TkReviewCase"),
+              ),
+            ),
+          ),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("TkPropCase.status"),
+            target=@core.BindingTarget::Property(
+              record="TkPropCase",
+              property="status",
+            ),
+            spec=@core.ComputationSpec::RecordStateMachine(
+              @core.RecordStateMachineSpec::new(
+                state_property="status",
+                states=[
+                  @core.StateNodeSpec::new("open"),
+                  @core.StateNodeSpec::new("in_review"),
+                  @core.StateNodeSpec::new("closed"),
+                ],
+                initial_state="open",
+                transfers=[
+                  @core.RecordStateTransferSpec::new(
+                    current="open",
+                    next="in_review",
+                    trigger_record="TkPropCaseEvent",
+                    trigger_mutation=@core.MutationEventKind::Create,
+                    trigger_match=Some(
+                      @core.BoolExp::atom(
+                        "action",
+                        @core.MatchOp::Eq(Json::string("review")),
+                      ),
+                    ),
+                    target_id_path="record.case_id",
+                  ),
+                  @core.RecordStateTransferSpec::new(
+                    current="in_review",
+                    next="closed",
+                    trigger_record="TkPropCaseEvent",
+                    trigger_mutation=@core.MutationEventKind::Create,
+                    trigger_match=Some(
+                      @core.BoolExp::atom(
+                        "action",
+                        @core.MatchOp::Eq(Json::string("close")),
+                      ),
+                    ),
+                    target_id_path="record.case_id",
+                  ),
+                ],
+                version=Some(version),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ])
+  }
+  let ctx_key = "TkPropCase.status"
+
+  // (1) TakeoverWithBackfill: handler returning illegal state MUST fail with InvalidPersistedState & roll back!
+  {
+    reset_driver_tables(driver)
+    let s1 = make_v1()
+    let s2 = make_v2("v1")
+    let c1 = make_controller_with_builtins(driver, s1)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let v1_hash = load_migration_manifest(driver).unwrap().model_hash
+    let r1 = c1.create_fact(
+      "TkPropCase",
+      Map([
+        ("code", @driver.SqlValue::Text("C1")),
+        ("status", @driver.SqlValue::Text("legacy_old")),
+      ]),
+    )
+    let c2 = make_controller_with_builtins(driver, s2)
+    let diff = engine.generate_migration_diff(c2)
+    assert_eq(diff.summary.computation_takeovers.length(), 1)
+    assert_eq(
+      diff.summary.computation_takeovers[0].target_type,
+      TakeoverTargetType::Property,
+    )
+    let approved = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(
+        diff,
+        default_strategy=TakeoverStrategy::TakeoverWithBackfill.as_str(),
+        event_handler_ctxs=Map([(ctx_key, true)]),
+      ),
+    )
+    let bad_handlers : Map[String, EventRebuildHandlerFn] = Map([
+      (
+        ctx_key,
+        async fn(hctx) raise MigrationError {
+          let _ = hctx.controller.get_global_value("tk_review_case_cnt") catch {
+            err => raise MigrationError::Runtime(err)
+          }
+          Some(@driver.SqlValue::Text("illegal_bogus_state"))
+        },
+      ),
+    ])
+    let mut got_invalid_state = false
+    try {
+      let _ = engine.migrate(
+        c2,
+        options=MigrationOptions::new(
+          approved_diff=Some(approved),
+          handlers=MigrationHandlers::new(event_rebuild=bad_handlers),
+        ),
+      )
+    } catch {
+      MigrationError::InvalidPersistedState(
+        persisted_state="illegal_bogus_state",
+        ..
+      ) => got_invalid_state = true
+      other =>
+        fail(
+          "DEF-02: expected InvalidPersistedState for illegal single-property RSM state, got: " +
+          other.message(),
+        )
+    }
+    assert_true(got_invalid_state)
+    // Verify full atomic rollback: manifest still v1 & legacy row untouched
+    assert_eq(load_migration_manifest(driver).unwrap().model_hash, v1_hash)
+    let reloaded = c1
+      .find_one(
+        "TkPropCase",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r1.id().unwrap())),
+      )
+      .unwrap()
+    assert_eq(
+      reloaded.get("status"),
+      Some(@driver.SqlValue::Text("legacy_old")),
+    )
+  }
+
+  // (2) TakeoverWithBackfill: handler returning None MUST initialize to rsm.initial_state ("open"), NOT NULL!
+  {
+    reset_driver_tables(driver)
+    let s1 = make_v1()
+    let s2 = make_v2("v1")
+    let c1 = make_controller_with_builtins(driver, s1)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let r1 = c1.create_fact(
+      "TkPropCase",
+      Map([
+        ("code", @driver.SqlValue::Text("C_NONE")),
+        ("status", @driver.SqlValue::Text("legacy_junk")),
+      ]),
+    )
+    let c2 = make_controller_with_builtins(driver, s2)
+    let diff = engine.generate_migration_diff(c2)
+    let approved = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(
+        diff,
+        default_strategy=TakeoverStrategy::TakeoverWithBackfill.as_str(),
+        event_handler_ctxs=Map([(ctx_key, true)]),
+      ),
+    )
+    let none_handlers : Map[String, EventRebuildHandlerFn] = Map([
+      (
+        ctx_key,
+        async fn(hctx) raise MigrationError {
+          let _ = hctx.controller.get_global_value("tk_review_case_cnt") catch {
+            err => raise MigrationError::Runtime(err)
+          }
+          None
+        },
+      ),
+    ])
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(
+        approved_diff=Some(approved),
+        handlers=MigrationHandlers::new(event_rebuild=none_handlers),
+      ),
+    )
+    let after = c2
+      .find_one(
+        "TkPropCase",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r1.id().unwrap())),
+      )
+      .unwrap()
+    assert_eq(after.get("status"), Some(@driver.SqlValue::Text("open")))
+    // Real transition from initialized "open" -> "in_review" works!
+    let _ = c2.create_fact(
+      "TkPropCaseEvent",
+      Map([
+        ("case_id", @driver.SqlValue::Text(r1.id().unwrap())),
+        ("action", @driver.SqlValue::Text("review")),
+      ]),
+    )
+    let after_ev = c2
+      .find_one(
+        "TkPropCase",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r1.id().unwrap())),
+      )
+      .unwrap()
+    assert_eq(after_ev.get("status"), Some(@driver.SqlValue::Text("in_review")))
+    assert_eq(
+      c2.get_global_value("tk_review_case_cnt"),
+      Some(@driver.SqlValue::Int(1L)),
+    )
+  }
+
+  // (3) TakeoverWithBackfill legal state + downstream propagation + post-takeover transition
+  //     + (4) Non-takeover recomputation (v1 -> v2 version bump) reading host persisted_state!
+  {
+    reset_driver_tables(driver)
+    reset_driver_tables(fresh_driver)
+    let s1 = make_v1()
+    let s2 = make_v2("v1")
+    let s3 = make_v2("v2")
+    let c1 = make_controller_with_builtins(driver, s1)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let r1 = c1.create_fact(
+      "TkPropCase",
+      Map([
+        ("code", @driver.SqlValue::Text("C_OK")),
+        ("status", @driver.SqlValue::Text("legacy_x")),
+      ]),
+    )
+    let r1_id = r1.id().unwrap()
+    let c2 = make_controller_with_builtins(driver, s2)
+    let diff2 = engine.generate_migration_diff(c2)
+    let approved2 = approve_migration_diff(
+      diff2,
+      c02_takeover_decisions(
+        diff2,
+        default_strategy=TakeoverStrategy::TakeoverWithBackfill.as_str(),
+        event_handler_ctxs=Map([(ctx_key, true)]),
+      ),
+    )
+    let mut saw_takeover_clean_ctx = false
+    let ok_handlers : Map[String, EventRebuildHandlerFn] = Map([
+      (
+        ctx_key,
+        async fn(hctx) raise MigrationError {
+          let _ = hctx.controller.get_global_value("tk_review_case_cnt") catch {
+            err => raise MigrationError::Runtime(err)
+          }
+          // On takeover, persisted_state must be None and status stripped from record
+          if hctx.persisted_state is None &&
+            hctx.record.unwrap().get("status") is None {
+            saw_takeover_clean_ctx = true
+          }
+          Some(@driver.SqlValue::Text("in_review"))
+        },
+      ),
+    ])
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(
+        approved_diff=Some(approved2),
+        handlers=MigrationHandlers::new(event_rebuild=ok_handlers),
+      ),
+    )
+    assert_true(saw_takeover_clean_ctx)
+    let after2 = c2
+      .find_one(
+        "TkPropCase",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r1_id)),
+      )
+      .unwrap()
+    assert_eq(after2.get("status"), Some(@driver.SqlValue::Text("in_review")))
+    assert_eq(
+      c2.get_global_value("tk_review_case_cnt"),
+      Some(@driver.SqlValue::Int(1L)),
+    )
+
+    // Non-takeover recomputation (version v1 -> v2): handler MUST observe persisted_state == Some("in_review")
+    // read from host record's `status` column (NOT None from `__axiom_sm__`)!
+    let c3 = make_controller_with_builtins(driver, s3)
+    let diff3 = engine.generate_migration_diff(c3)
+    let approved3 = approve_migration_diff(
+      diff3,
+      c02_takeover_decisions(diff3, event_handler_ctxs=Map([(ctx_key, true)])),
+    )
+    let mut observed_pstate : String? = None
+    let non_tk_handlers : Map[String, EventRebuildHandlerFn] = Map([
+      (
+        ctx_key,
+        async fn(hctx) raise MigrationError {
+          let _ = hctx.controller.get_global_value("tk_review_case_cnt") catch {
+            err => raise MigrationError::Runtime(err)
+          }
+          observed_pstate = hctx.persisted_state
+          match hctx.persisted_state {
+            Some(st) => Some(@driver.SqlValue::Text(st))
+            None => Some(@driver.SqlValue::Text("open"))
+          }
+        },
+      ),
+    ])
+    let _ = engine.migrate(
+      c3,
+      options=MigrationOptions::new(
+        approved_diff=Some(approved3),
+        handlers=MigrationHandlers::new(event_rebuild=non_tk_handlers),
+      ),
+    )
+    assert_eq(observed_pstate, Some("in_review"))
+
+    // Post-migration real transition: in_review -> closed, compared against fresh DB
+    let _ = c3.create_fact(
+      "TkPropCaseEvent",
+      Map([
+        ("case_id", @driver.SqlValue::Text(r1_id)),
+        ("action", @driver.SqlValue::Text("close")),
+      ]),
+    )
+    let after_close = c3
+      .find_one(
+        "TkPropCase",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r1_id)),
+      )
+      .unwrap()
+    assert_eq(after_close.get("status"), Some(@driver.SqlValue::Text("closed")))
+    assert_eq(
+      c3.get_global_value("tk_review_case_cnt"),
+      Some(@driver.SqlValue::Int(0L)),
+    )
+
+    let cf = make_controller_with_builtins(fresh_driver, s3)
+    let _ = engine.setup(cf, options=SetupMigrationOptions::install())
+    let fr1 = cf.create_fact(
+      "TkPropCase",
+      Map([("code", @driver.SqlValue::Text("C_OK"))]),
+    )
+    let _ = cf.create_fact(
+      "TkPropCaseEvent",
+      Map([
+        ("case_id", @driver.SqlValue::Text(fr1.id().unwrap())),
+        ("action", @driver.SqlValue::Text("review")),
+      ]),
+    )
+    let _ = cf.create_fact(
+      "TkPropCaseEvent",
+      Map([
+        ("case_id", @driver.SqlValue::Text(fr1.id().unwrap())),
+        ("action", @driver.SqlValue::Text("close")),
+      ]),
+    )
+    let fr1_closed = cf
+      .find_one(
+        "TkPropCase",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fr1.id().unwrap())),
+      )
+      .unwrap()
+    assert_eq(after_close.get("status"), fr1_closed.get("status"))
+    assert_eq(
+      c3.get_global_value("tk_review_case_cnt"),
+      cf.get_global_value("tk_review_case_cnt"),
+    )
+  }
+
+  // (5) Single-property RecordStateMachine TakeoverPreserveExisting (positive preserve + live transition
+  //     AND negative illegal state rejection with full rollback)
+  reset_driver_tables(driver)
+  let s1 = make_v1()
+  let s2 = make_v2("v1")
+  let c1 = make_controller_with_builtins(driver, s1)
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+  let v1_hash = load_migration_manifest(driver).unwrap().model_hash
+  let r_bad = c1.create_fact(
+    "TkPropCase",
+    Map([
+      ("code", @driver.SqlValue::Text("C_PRES_BAD")),
+      ("status", @driver.SqlValue::Text("invalid_legacy")),
+    ]),
+  )
+  let c2 = make_controller_with_builtins(driver, s2)
+  let diff_bad = engine.generate_migration_diff(c2)
+  let appr_bad = approve_migration_diff(
+    diff_bad,
+    c02_takeover_decisions(
+      diff_bad,
+      default_strategy=TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+    ),
+  )
+  let mut got_pres_bad = false
+  try {
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(approved_diff=Some(appr_bad)),
+    )
+  } catch {
+    MigrationError::InvalidPersistedState(persisted_state="invalid_legacy", ..) =>
+      got_pres_bad = true
+    other =>
+      fail(
+        "expected InvalidPersistedState for single-property RSM TakeoverPreserveExisting, got: " +
+        other.message(),
+      )
+  }
+  assert_true(got_pres_bad)
+  assert_eq(load_migration_manifest(driver).unwrap().model_hash, v1_hash)
+
+  // Fix row to legal state "in_review" -> TakeoverPreserveExisting succeeds with ZERO EventRebuildHandler
+  let _ = c1.update_fact(
+    "TkPropCase",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r_bad.id().unwrap())),
+    Map([("status", @driver.SqlValue::Text("in_review"))]),
+  )
+  let diff_ok = engine.generate_migration_diff(c2)
+  let appr_ok = approve_migration_diff(
+    diff_ok,
+    c02_takeover_decisions(
+      diff_ok,
+      default_strategy=TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+    ),
+  )
+  let _ = engine.migrate(
+    c2,
+    options=MigrationOptions::new(
+      approved_diff=Some(appr_ok),
+      handlers=MigrationHandlers::empty(),
+    ),
+  )
+  let pres_row = c2
+    .find_one(
+      "TkPropCase",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r_bad.id().unwrap())),
+    )
+    .unwrap()
+  assert_eq(pres_row.get("status"), Some(@driver.SqlValue::Text("in_review")))
+  let _ = c2.create_fact(
+    "TkPropCaseEvent",
+    Map([
+      ("case_id", @driver.SqlValue::Text(r_bad.id().unwrap())),
+      ("action", @driver.SqlValue::Text("close")),
+    ]),
+  )
+  let closed_row = c2
+    .find_one(
+      "TkPropCase",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r_bad.id().unwrap())),
+    )
+    .unwrap()
+  assert_eq(closed_row.get("status"), Some(@driver.SqlValue::Text("closed")))
+}
+
+///|
+async test "[C02-04][DEF-02] single-property RecordStateMachine EventRebuildHandler legality, None->initial_state, and non-takeover persisted_state parity (SQLite + real PG 18.4)" {
+  let sq1 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let sq2 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_def02_single_property_rsm_on_driver(sq1, sq2)
+  sq1.close()
+  sq2.close()
+
+  @driver.with_isolated_pg_db("mig_def02_mig", async fn(pg_mig) {
+    @driver.with_isolated_pg_db("mig_def02_fresh", async fn(pg_fresh) {
+      run_def02_single_property_rsm_on_driver(pg_mig, pg_fresh)
+    })
+  })
+}
+
+///|
 async test "[C02-04] TakeoverWithBackfill (incl. discard-and-rebuild compat & Properties multi-column) on SQLite and real PostgreSQL 18.4" {
   // 1. SQLite
   let sq1 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
