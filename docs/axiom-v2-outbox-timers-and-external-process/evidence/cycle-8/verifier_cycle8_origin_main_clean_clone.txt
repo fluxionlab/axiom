@@ -1,0 +1,60 @@
+# Cycle 8 Independent Verifier Evidence (origin/main Clean Clone Final Acceptance)
+
+- Verifier Role: Independent Verifier (Cycle 8 — Final Acceptance)
+- Verified `origin/main` Commit: `5971989f31b6c608f55c3b891ae6b181de6b89d4` (Merge PR #5 from `fluxionlab/axiom-v2-outbox-timers-and-external-process`)
+- Branch Tip Ancestor Commit: `eaf3cd19a73ae8ec172dc59d60c0b3aef776beb7` (`git merge-base --is-ancestor HEAD origin/main` => `YES`)
+- Task Baseline Commit: `ecd1576ceb9defc57b5d690004c0fdc79eaa5155`
+- Clean Clone Paths: `/tmp/axiom-verifier-c8-7kT3Tz` (CI + 150-seed + contract audit), `/tmp/axiom-verifier-c8-mut3-o5FVsU` & `/tmp/axiom-verifier-c8-mut4-NW8pxW` (real-code mutation probes) — all deleted after verification.
+
+## 1. PR Merge & Exclusive Write Boundary Audit
+- `git merge-base --is-ancestor eaf3cd19a73ae8ec172dc59d60c0b3aef776beb7 origin/main`: `YES`
+- `git diff --name-only ecd1576ceb9defc57b5d690004c0fdc79eaa5155...5971989f31b6c608f55c3b891ae6b181de6b89d4` (12 files, all strictly under `src/async_computations/`):
+  - `src/async_computations/external_process.mbt`
+  - `src/async_computations/external_process_test.mbt`
+  - `src/async_computations/field_patch_eval.mbt`
+  - `src/async_computations/field_patch_eval_wbtest.mbt`
+  - `src/async_computations/managed_effects_ddl.mbt`
+  - `src/async_computations/managed_effects_generative_fuzz_test.mbt`
+  - `src/async_computations/outbox.mbt`
+  - `src/async_computations/outbox_test.mbt`
+  - `src/async_computations/pkg.generated.mbti`
+  - `src/async_computations/scheduled_trigger.mbt`
+  - `src/async_computations/scheduled_trigger_test.mbt`
+  - `src/async_computations/v2_managed_effects_pg_concurrency_test.mbt`
+- `OUT_OF_BOUNDS_COUNT=0`
+
+## 2. Full Repository CI Gate on Clean Clone of `origin/main` (`5971989`)
+- Command: `bash scripts/ci.sh`
+- Elapsed: `179.44s` (`2m59s`, exit code `0`)
+- `[0/6]` `ensure-deps.sh` (Node `pg` + isolated PG `127.0.0.1:55439`): PASS
+- `[1/6]` `moon fmt --check`: PASS
+- `[2/6]` `moon info` + native/js `.mbti` zero drift & zero divergence: PASS
+- `[3/6]` `moon check --deny-warn --target native` & `--target js`: PASS (0 warnings)
+- `[4/6]` `wasm-gc` check & test: `Total tests: 34, passed: 34, failed: 0.`
+- `[5/6]` `moon test --target native`: `Total tests: 379, passed: 379, failed: 0.`
+- `[6/6]` `NODE_PATH="$PWD/node_modules" moon test --target js`: `Total tests: 379, passed: 379, failed: 0.`
+
+## 3. Extended 150-Seed Generative Fuzz Tests on Clean Clone of `origin/main` (`5971989`)
+- Native (`AXIOM_MANAGED_EFFECTS_FUZZ_SEEDS=150 AXIOM_ASYNC_FUZZ_SEEDS=150 moon test -v src/async_computations --target native`):
+  - `Total tests: 43, passed: 43, failed: 0.` (`real 45.36s`)
+  - Includes `[Q04-C03-Z1]` (150 seeds on SQLite + real PG, 38 coverage dimensions > 0), `[Q04-C03-Z2]` (7 bad-truth faults on SQLite + real PG), `[Q06-C3-Z1]` (150 seeds legacy async fuzz on SQLite + real PG), `[Q06-C3-Z2]` (5 legacy bad-truth faults), `v2_managed_effects_pg_concurrency_test`, and all M-01/M-02/M-03/legacy tests (0 regressions).
+- JS (`AXIOM_MANAGED_EFFECTS_FUZZ_SEEDS=150 AXIOM_ASYNC_FUZZ_SEEDS=150 NODE_PATH="$PWD/node_modules" moon test -v src/async_computations --target js`):
+  - `Total tests: 43, passed: 43, failed: 0.` (`real 34.28s`)
+
+## 4. Independent Real-Code Adversarial Mutation Probes (Verifier Qualification)
+To independently verify that `[Q04-C03-Z1]` catches real production engine defects (not only oracle-side bad-truth flags):
+- **Mutation A** (bypassing `attempt_fence` check and CAS `expected_fence` in `src/async_computations/external_process.mbt`):
+  - Caught immediately by `[Q04-C03-Z1]` on `seed=1 step=34`:
+    `FAILED: [managed-effects-fuzz sqlite seed=1 step=34 fault=none] settle_external_process outcome mismatch for j4 fence=1 outcome=cancelled`
+- **Mutation B** (bypassing `redacted_secret_columns` redaction loops in `src/async_computations/outbox.mbt`):
+  - Caught immediately by `[Q04-C03-Z1]` on `seed=1 step=1`:
+    `FAILED: [managed-effects-fuzz sqlite seed=1 step=1 fault=none] CreateFuzzJob(j1): @secret leaked (secret column key present) in outbox id=1`
+
+## 5. Independent 25-Item Contract Slice & Structural Audits
+- `C-01` (Outbox Engine, DDL, Consume Protocol, `@secret`/`@pii`): `10/10` PASS
+- `C-02` (ScheduledTrigger Engine, DDL, `drain_due_triggers`, `RealTime`): `7/7` PASS
+- `C-03` (ExternalProcess Engine, `settle_external_process`, PG Concurrency, Generative Fuzz): `8/8` PASS
+- `CONTRACT_SLICE`: `total=25, pass=25, missing=0` (`managed_effects_contracts_missing(down) = 0`)
+- Perceus zero-cycle audit: `PERCEUS_CONTROLLER_FIELDS_IN_ENGINES=0`
+- System table audit: only canonical tables (`_AsyncTask_*` in `ddl.mbt`, `_Outbox_` & `_ScheduledTrigger_` in `managed_effects_ddl.mbt`, plus existing `_RealDictionary_` for settlement markers); `0` non-standard system tables.
+- Public table constants verified: `outbox_table_name = "_Outbox_"`, `scheduled_trigger_table_name = "_ScheduledTrigger_"`.

@@ -1,0 +1,48 @@
+=== Cycle 6 Worker M-03.1 Contract, Acyclicity, .mbti & Boundary Audit ===
+--- 1. Exclusive Write Boundary (changed + untracked product files vs origin/main) ---
+src/async_computations/field_patch_eval.mbt
+src/async_computations/field_patch_eval_wbtest.mbt
+src/async_computations/managed_effects_ddl.mbt
+src/async_computations/outbox.mbt
+src/async_computations/outbox_test.mbt
+src/async_computations/pkg.generated.mbti
+src/async_computations/scheduled_trigger.mbt
+src/async_computations/scheduled_trigger_test.mbt
+src/async_computations/external_process.mbt
+src/async_computations/external_process_test.mbt
+src/async_computations/v2_managed_effects_pg_concurrency_test.mbt
+out_of_bounds_count=0
+--- 2. Native vs JS .mbti Zero-Divergence Check ---
+mbti_native_vs_js_divergence=0
+--- 3. Perceus Cycle-Free & Non-Canonical Table Audit ---
+controller_field_in_external_process_engine=0
+extra_create_table_in_external_process_mbt=0
+--- 4. Contract Symbol & Suite Check (C-01: 10, C-02: 7, C-03: 8) ---
+C-01 PASS: outbox_table_name
+C-01 PASS: compile_outbox_ddl
+C-01 PASS: pub struct OutboxEngine
+C-01 PASS: OutboxEngine::claim_outbox_batch
+C-01 PASS: OutboxEngine::ack_outbox
+C-01 PASS: OutboxEngine::fail_outbox
+C-01 PASS: OutboxEngine::replay_dead_letter
+C-01 PASS: OutboxEngine::reclaim_expired_leases
+C-01 PASS: OutboxEngine::cleanup_terminal_entries
+C-01 PASS: pub impl @runtime.PiiErasureHook for OutboxEngine
+C-02 PASS: scheduled_trigger_table_name
+C-02 PASS: compile_scheduled_trigger_ddl
+C-02 PASS: pub struct ScheduledTriggerEngine
+C-02 PASS: ScheduledTriggerEngine::drain_due_triggers
+C-02 PASS: pub async fn drain_due_triggers
+C-02 PASS: pub(all) enum ScheduledTriggerStatus
+C-02 PASS: pub(all) enum DrainTriggerOutcome
+C-03 PASS: pub struct ExternalProcessEngine
+C-03 PASS: ExternalProcessEngine::settle_external_process
+C-03 PASS: pub async fn settle_external_process
+C-03 PASS: pub(all) enum ExternalProcessOutcome
+C-03 PASS: pub(all) enum SettleOutcome
+C-03 PASS: pub impl @runtime.RuntimeHook for ExternalProcessEngine
+C-03 PASS: v2_managed_effects_pg_concurrency_test
+C-03 MISSING (planned for M-04): managed_effects_generative_fuzz_test
+TOTAL_SLICE_SUMMARY: total=25, pass=24, missing=1
+native_test_summary: Total tests: 40, passed: 40, failed: 0.
+js_test_summary: Total tests: 40, passed: 40, failed: 0.

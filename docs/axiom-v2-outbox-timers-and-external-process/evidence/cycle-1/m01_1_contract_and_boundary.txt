@@ -1,0 +1,8 @@
+C-01 (Outbox Engine & DDL): checked=10, pass=10, fail=0, unknown=0
+C-02 (ScheduledTrigger Engine & drain_due_triggers): checked=7, pass=2, fail=5, unknown=0
+  missing: ['ScheduledTriggerEngine', 'ScheduledTriggerEngine::drain_due_triggers', 'drain_due_triggers', 'ScheduledTriggerStatus', 'DrainTriggerOutcome']
+C-03 (ExternalProcess Engine & settle_external_process): checked=8, pass=0, fail=8, unknown=0
+  missing: ['ExternalProcessEngine', 'ExternalProcessEngine::settle_external_process', 'settle_external_process', 'ExternalProcessOutcome', 'SettleOutcome', 'ExternalProcessEngine RuntimeHook', 'managed_effects_generative_fuzz_test', 'v2_managed_effects_pg_concurrency_test']
+TOTAL_SLICE_SUMMARY: total=25, pass=12, fail=13, unknown=0
+MBTI_NATIVE_JS_PARITY: OK
+EXCLUSIVE_WRITE_BOUNDARY_VIOLATIONS: 0

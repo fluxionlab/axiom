@@ -1,0 +1,36 @@
+=== Cycle 5 Worker M-02.1 Contract, Structural & Boundary Audit ===
+--- 1. Exclusive Write Boundary (git diff --name-only origin/main) ---
+src/async_computations/field_patch_eval.mbt
+src/async_computations/field_patch_eval_wbtest.mbt
+src/async_computations/managed_effects_ddl.mbt
+src/async_computations/outbox.mbt
+src/async_computations/outbox_test.mbt
+src/async_computations/pkg.generated.mbti
+src/async_computations/scheduled_trigger.mbt
+src/async_computations/scheduled_trigger_test.mbt
+out_of_bounds_count=0
+--- 2. Structural Single-Authority Audit (scheduled_trigger.mbt) ---
+external_prog_key_refs=0
+dispatch_progress_json_col_in_ddl=1
+controller_field_in_engine=0
+--- 3. Interface Hygiene (.mbti diff vs HEAD) ---
+--- 4. Contract Symbol Check (C-01: 10, C-02: 7, C-03: 8) ---
+C-01 PASS: outbox_table_name
+C-01 PASS: compile_outbox_ddl
+C-01 PASS: OutboxEngine
+C-01 PASS: OutboxEntry
+C-01 PASS: OutboxStatus
+C-01 PASS: OutboxFailOutcome
+C-01 PASS: OutboxSubjectRef
+C-01 PASS: claim_outbox_batch
+C-01 PASS: ack_outbox
+C-01 PASS: fail_outbox
+C-02 PASS: scheduled_trigger_table_name
+C-02 PASS: compile_scheduled_trigger_ddl
+C-02 PASS: ScheduledTriggerEngine
+C-02 PASS: ScheduledTriggerEntry
+C-02 PASS: ScheduledTriggerKind
+C-02 PASS: ScheduledTriggerStatus
+C-02 PASS: drain_due_triggers
+native_test_summary: Total tests: 35, passed: 35, failed: 0.
+js_test_summary: Total tests: 35, passed: 35, failed: 0.

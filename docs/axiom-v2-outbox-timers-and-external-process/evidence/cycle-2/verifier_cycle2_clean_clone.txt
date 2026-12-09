@@ -1,0 +1,49 @@
+=== Cycle 2 Independent Clean-Clone Verification (Commit 301821d9607fcd79b178d0be6c147e7af2d3ba95) ===
+
+1. Clean Clone & Environment:
+   - Cloned commit: 301821d9607fcd79b178d0be6c147e7af2d3ba95 (HEAD == origin/axiom-v2-outbox-timers-and-external-process)
+   - Base commit: ecd1576ceb9defc57b5d690004c0fdc79eaa5155 (origin/main)
+   - Exclusive write boundary: 8 changed files, all within src/async_computations/
+     - src/async_computations/field_patch_eval.mbt
+     - src/async_computations/field_patch_eval_wbtest.mbt
+     - src/async_computations/managed_effects_ddl.mbt
+     - src/async_computations/outbox.mbt
+     - src/async_computations/outbox_test.mbt
+     - src/async_computations/pkg.generated.mbti
+     - src/async_computations/scheduled_trigger.mbt
+     - src/async_computations/scheduled_trigger_test.mbt
+   - BOUNDARY_VIOLATIONS: 0
+
+2. Static & Format & Interface Hygiene Gates (Clean Clone):
+   - moon fmt --check: PASS
+   - moon info --target native vs pkg.generated.mbti git diff: PASS (0 drift)
+   - moon info --target native vs --target js diff: PASS (0 divergence)
+   - moon check --deny-warn --target native: PASS (0 warnings)
+   - moon check --deny-warn --target js: PASS (0 warnings)
+   - Perceus cycle audit: ScheduledTriggerEngine has_controller_field=False
+   - Stub/panic audit: field_patch_eval.mbt, scheduled_trigger.mbt, managed_effects_ddl.mbt stubs/panics=[]
+
+3. Dual-Target Dual-DB Test Suite (Clean Clone):
+   - moon test -v src/async_computations --target native: 28/28 PASS (7 Q04-C02 + 2 Q04-M02-WB + 7 Q04-C01 + 12 existing Q06)
+   - NODE_PATH="$PWD/node_modules" moon test -v src/async_computations --target js: 28/28 PASS (28/28)
+   - Total suite duration (clean clone full build + fmt + info + check + native/js tests): 21s
+
+4. Independent Adversarial Probes (Clean Clone, native + js):
+   - VERIFIER-PROBE-1 (ScheduledTriggerSpec with BOTH on_due_patches leaving match_exp AND failing target_interaction):
+     FAIL (BUG-M02-01) — FAILED: `Cancelled != Pending` (step 2 before_commit flipped leased trigger to `cancelled`, then `record_trigger_failure` updated 0 rows and silently returned `FailedRetry(attempts=1, next_due_at_ms=5500)` while DB remained `status=cancelled, attempts=0, last_error=None`).
+   - VERIFIER-PROBE-2-FIXED (ExternalProcessTimeout via drain_due_triggers: Fired + StaleFenceSkipped on fence mismatch + StaleFenceSkipped on already-settled _RealDictionary_ on SQLite and PG):
+     PASS (native & js; note: worker's scheduled_trigger_test.mbt lacked end-to-end ExternalProcessTimeout coverage).
+   - VERIFIER-PROBE-3 (Scientific-notation Json::Number 0.0000001 -> Decimal(12, 8) via FieldPatchExpr::Literal):
+     FAIL (BUG-M02-02) on native & js — `InvalidConfiguration(numeric literal to decimal failed: InvalidFormat(1e-7): invalid character in decimal literal)`.
+   - VERIFIER-PROBE-4 (Multiple simultaneous RealTime triggers at t=5000 + target_event_source Decimal payload + stale target_event_source StaleFenceSkipped):
+     PASS (native & js).
+   - VERIFIER-PROBE-5 (ScheduledTriggerSpec with relation-path match_exp `org.tier == "vip"` accepted by Schema::compile):
+     FAIL (BUG-M02-03) — `find_trigger_by_key` returned `None` (`before_commit` only calls local `eval_bool_exp_on_fields`, whereas `check_spec_match_exp_in_tx` supports non-local predicates).
+
+5. Independent Contract Slice Count (Clean Clone, Behavioral + Symbol Qualification):
+   - C-01 (Outbox Engine & DDL): checked=10, pass=10, fail=0, unknown=0
+   - C-02 (ScheduledTrigger Engine & drain_due_triggers): checked=7, pass=4, fail=3, unknown=0
+     - pass: scheduled_trigger_table_name, compile_scheduled_trigger_ddl, ScheduledTriggerStatus, DrainTriggerOutcome
+     - fail (behavioral blocking defects): ScheduledTriggerEngine (BUG-M02-03), ScheduledTriggerEngine::drain_due_triggers (BUG-M02-01, BUG-M02-02), drain_due_triggers (BUG-M02-01, BUG-M02-02)
+   - C-03 (ExternalProcess Engine & settle_external_process): checked=8, pass=0, fail=8, unknown=0
+   - TOTAL: checked=25, pass=14, fail=11, unknown=0

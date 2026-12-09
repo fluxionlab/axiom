@@ -1,0 +1,20 @@
+=== M-02.1 Contract, Interface Hygiene & Boundary Self-Check ===
+mbti_native_vs_js_diverged: False
+ScheduledTriggerEngine_has_controller_field: False
+stubs_or_panics_in_prod_code: []
+boundary_violations: []
+all_changed_files:
+  - docs/axiom-v2-outbox-timers-and-external-process/
+  - src/async_computations/field_patch_eval.mbt
+  - src/async_computations/field_patch_eval_wbtest.mbt
+  - src/async_computations/managed_effects_ddl.mbt
+  - src/async_computations/outbox.mbt
+  - src/async_computations/outbox_test.mbt
+  - src/async_computations/pkg.generated.mbti
+  - src/async_computations/scheduled_trigger.mbt
+  - src/async_computations/scheduled_trigger_test.mbt
+C-01: checked=10, pass=10, fail=0, unknown=0
+C-02: checked=7, pass=7, fail=0, unknown=0
+C-03: checked=8, pass=0, fail=8, unknown=0
+  missing: ['ExternalProcessEngine', 'ExternalProcessEngine::settle_external_process', 'settle_external_process', 'ExternalProcessOutcome', 'SettleOutcome', 'ExternalProcessEngine RuntimeHook', 'managed_effects_generative_fuzz_test', 'v2_managed_effects_pg_concurrency_test']
+TOTAL_SLICE_SUMMARY: total=25, pass=17, fail=8, unknown=0

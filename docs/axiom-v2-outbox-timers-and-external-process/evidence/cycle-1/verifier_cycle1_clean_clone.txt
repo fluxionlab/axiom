@@ -1,0 +1,37 @@
+=== Cycle 1 Independent Clean-Clone Verification (Commit 66f689ecdbee36755fd9091b9ecf34f61e9fa175) ===
+
+1. Clean Clone & Environment:
+   - Cloned commit: 66f689ecdbee36755fd9091b9ecf34f61e9fa175 (HEAD == origin/axiom-v2-outbox-timers-and-external-process)
+   - Base commit: ecd1576ceb9defc57b5d690004c0fdc79eaa5155 (origin/main)
+   - Exclusive write boundary: 4 changed files, all within src/async_computations/
+     - src/async_computations/managed_effects_ddl.mbt
+     - src/async_computations/outbox.mbt
+     - src/async_computations/outbox_test.mbt
+     - src/async_computations/pkg.generated.mbti
+   - BOUNDARY_VIOLATIONS: 0
+
+2. Static & Format & Interface Hygiene Gates (Clean Clone):
+   - moon fmt --check: PASS
+   - moon info --target native vs pkg.generated.mbti git diff: PASS (0 drift)
+   - moon info --target native vs --target js diff: PASS (0 divergence)
+   - moon check --deny-warn --target native: PASS (0 warnings)
+   - moon check --deny-warn --target js: PASS (0 warnings)
+   - Perceus cycle audit: OutboxEngine has_controller_field=False
+   - Stub/panic audit: managed_effects_ddl.mbt & outbox.mbt stubs/panics=[]
+
+3. Dual-Target Dual-DB Test Suite (Clean Clone):
+   - moon test -v src/async_computations --target native: 19/19 PASS (7 new Q04-C01 + 12 existing Q06)
+   - NODE_PATH="$PWD/node_modules" moon test -v src/async_computations --target js: 19/19 PASS (7 new Q04-C01 + 12 existing Q06)
+   - Total suite duration (clean clone full build + fmt + info + check + native/js tests): 18s
+
+4. Independent Adversarial Probes (Clean Clone, native + js):
+   - VERIFIER-PROBE-1 (Pseudonymize with non-BMP UTF-16 surrogate pair emoji "😀"/"🎉" in bio mentioning subject_id): PASS (native & js)
+   - VERIFIER-PROBE-2 (Non-_InteractionEvent_ entity OutboxSpec with interaction_names filter, Decimal Gte match_exp, and Relation @pii Erase via source.id): PASS (native & js)
+
+5. Independent Contract Slice Count (Clean Clone):
+   - C-01 (Outbox Engine & DDL): checked=10, pass=10, fail=0, unknown=0
+   - C-02 (ScheduledTrigger Engine & drain_due_triggers): checked=7, pass=2, fail=5, unknown=0
+     missing: ['ScheduledTriggerEngine', 'ScheduledTriggerEngine::drain_due_triggers', 'drain_due_triggers', 'ScheduledTriggerStatus', 'DrainTriggerOutcome']
+   - C-03 (ExternalProcess Engine & settle_external_process): checked=8, pass=0, fail=8, unknown=0
+     missing: ['ExternalProcessEngine', 'ExternalProcessEngine::settle_external_process', 'settle_external_process', 'ExternalProcessOutcome', 'SettleOutcome', 'ExternalProcessEngine RuntimeHook', 'managed_effects_generative_fuzz_test', 'v2_managed_effects_pg_concurrency_test']
+   - TOTAL: checked=25, pass=12, fail=13, unknown=0

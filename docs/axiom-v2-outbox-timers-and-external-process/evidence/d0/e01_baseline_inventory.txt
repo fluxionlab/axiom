@@ -1,0 +1,23 @@
+=== E-01: Baseline Git & Package Inventory ===
+HEAD: ecd1576ceb9defc57b5d690004c0fdc79eaa5155
+BRANCH: axiom-v2-outbox-timers-and-external-process
+STATUS: ?? docs/axiom-v2-outbox-timers-and-external-process/
+CI_BASELINE: passed (wasm-gc 34/34, native 348/348, js 348/348, duration 2m19s)
+ASYNC_NATIVE_TIME: 3.574s (12/12 passed)
+ASYNC_JS_TIME: 3.187s (12/12 passed)
+--- src/async_computations files ---
+total 856
+drwxr-xr-x@ 14 camus  staff    448 Dec  9 23:06 .
+drwxr-xr-x@ 27 camus  staff    864 Dec  9 23:06 ..
+-rw-r--r--@  1 camus  staff  57213 Dec  9 23:06 async_cleanup_test.mbt
+-rw-r--r--@  1 camus  staff  59562 Dec  9 23:06 async_concurrency_and_retry_test.mbt
+-rw-r--r--@  1 camus  staff  71738 Dec  9 23:06 async_freshness_and_orphan_test.mbt
+-rw-r--r--@  1 camus  staff  54659 Dec  9 23:06 async_fuzz_test.mbt
+-rw-r--r--@  1 camus  staff  32497 Dec  9 23:06 async_hygiene_compat_test.mbt
+-rw-r--r--@  1 camus  staff  57017 Dec  9 23:06 async_lifecycle_test.mbt
+-rw-r--r--@  1 camus  staff  12793 Dec  9 23:06 ddl.mbt
+-rw-r--r--@  1 camus  staff  40381 Dec  9 23:06 engine.mbt
+-rw-r--r--@  1 camus  staff  20391 Dec  9 23:06 handle.mbt
+-rw-r--r--@  1 camus  staff    238 Dec  9 23:06 moon.pkg
+-rw-r--r--@  1 camus  staff   6171 Dec  9 23:07 pkg.generated.mbti
+-rw-r--r--@  1 camus  staff   7478 Dec  9 23:06 types.mbt

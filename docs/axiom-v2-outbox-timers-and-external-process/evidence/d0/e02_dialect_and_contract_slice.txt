@@ -1,0 +1,16 @@
+=== E-02 Part A: Real PostgreSQL FOR UPDATE SKIP LOCKED CTE Probe ===
+PG_SKIP_LOCKED_CTE: OK (23.0ms)
+CREATE TABLE
+INSERT 0 3
+1|leased|w1|5200
+2|leased|w1|5200
+UPDATE 2
+
+=== E-02 Part B: Real-Slice Contract Probe on Current src/async_computations/pkg.generated.mbti ===
+C-01 (Outbox Engine & DDL): checked=10, pass=0, fail=10, unknown=0, elapsed=0.02ms
+  missing: ['outbox_table_name', 'compile_outbox_ddl', 'OutboxEngine', 'OutboxEngine::claim_outbox_batch', 'OutboxEngine::ack_outbox', 'OutboxEngine::fail_outbox', 'OutboxEngine::replay_dead_letter', 'OutboxEngine::reclaim_expired_leases', 'OutboxEngine::cleanup_terminal_entries', 'OutboxEngine PiiErasureHook']
+C-02 (ScheduledTrigger Engine & drain_due_triggers): checked=7, pass=0, fail=7, unknown=0, elapsed=0.01ms
+  missing: ['scheduled_trigger_table_name', 'compile_scheduled_trigger_ddl', 'ScheduledTriggerEngine', 'ScheduledTriggerEngine::drain_due_triggers', 'drain_due_triggers', 'ScheduledTriggerStatus', 'DrainTriggerOutcome']
+C-03 (ExternalProcess Engine & settle_external_process): checked=8, pass=0, fail=8, unknown=0, elapsed=0.72ms
+  missing: ['ExternalProcessEngine', 'ExternalProcessEngine::settle_external_process', 'settle_external_process', 'ExternalProcessOutcome', 'SettleOutcome', 'ExternalProcessEngine RuntimeHook', 'managed_effects_generative_fuzz_test', 'v2_managed_effects_pg_concurrency_test']
+TOTAL_SLICE_SUMMARY: total=25, pass=0, fail=25, unknown=0
