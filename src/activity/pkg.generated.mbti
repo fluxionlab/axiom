@@ -10,29 +10,17 @@ import {
 }
 
 // Values
-pub fn activity_condition_name(String, String) -> String
-
 pub let activity_entity_name : String
-
-pub fn activity_interaction_relation() -> @core.Relation
 
 pub let activity_interaction_relation_name : String
 
-pub fn activity_state_entity() -> @core.Entity
-
 pub fn classify_runtime_error(@runtime.RuntimeError) -> ActivityStateError?
-
-pub fn decode_activity_state_error(String) -> ActivityStateError?
-
-pub fn encode_activity_state_error(ActivityStateError) -> String
 
 pub fn extract_activity_id(@runtime.InteractionContext) -> String?
 
 pub async fn find_activity_events(@runtime.Controller, String, interaction_name? : String?) -> Array[@storage.Record] raise @runtime.RuntimeError
 
 pub async fn find_activity_events_in_condition(@runtime.ConditionCheckContext, String, interaction_name? : String?) -> Array[@storage.Record] raise @runtime.RuntimeError
-
-pub fn interaction_event_entity() -> @core.Entity
 
 pub fn scoped_interaction_name(String, String) -> String
 

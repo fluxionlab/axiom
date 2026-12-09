@@ -8,7 +8,7 @@ fn normalize_non_empty(opt : String?) -> String? {
 
 ///|
 /// Shared PostgreSQL SQLSTATE + diagnostic field classifier used identically by native and js backends.
-pub fn classify_postgres_error(
+fn classify_postgres_error(
   sqlstate : String?,
   constraint : String?,
   column : String?,

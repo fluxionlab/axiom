@@ -13,8 +13,6 @@ import {
 // Values
 pub fn bounded_async_index_name(@storage.SchemaDialect, String, String) -> String
 
-pub fn resolve_freshness_key(@runtime.ComputationTarget, @core.AsyncConfig, String?, @json.Json, String?) -> String
-
 pub fn resolve_task_table_name(@runtime.ComputationTarget, @core.AsyncConfig) -> String
 
 // Errors

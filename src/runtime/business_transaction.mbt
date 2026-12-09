@@ -58,7 +58,7 @@ pub(all) struct BusinessTransactionResult[T] {
 /// `RuntimeError::RetryableWriteConflict`.
 /// Connection-fatal errors (`Closed`, `ConnectionFailed`, `57P01`, `SQLITE_BUSY`) and
 /// `RuntimeError::RequireSerializableRetry` MUST fail fast without SAVEPOINT retry.
-pub fn is_bt_savepoint_retryable_error(err : RuntimeError) -> Bool {
+fn is_bt_savepoint_retryable_error(err : RuntimeError) -> Bool {
   match err {
     RuntimeError::RetryableWriteConflict(..) => true
     RuntimeError::Driver(

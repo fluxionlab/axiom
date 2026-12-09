@@ -14,19 +14,9 @@ pub let clock_tick_event_record_name : String
 
 pub fn computation_spec_kind_key(@core.ComputationSpec) -> String
 
-pub let dispatch_idempotency_table_name : String
-
-pub fn is_bt_savepoint_retryable_error(RuntimeError) -> Bool
-
 pub fn is_post_commit_phase_complete(DispatchResult) -> Bool
 
-pub fn is_require_serializable_retry(RuntimeError) -> Bool
-
-pub fn is_retryable_runtime_error(RuntimeError) -> Bool
-
 pub let real_dictionary_table_name : String
-
-pub fn serialize_payload_json(Map[String, @driver.SqlValue]) -> String
 
 // Errors
 #derive(Eq, @debug.Debug)

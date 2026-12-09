@@ -41,16 +41,3 @@ pub async fn[T] with_transaction(
   driver.commit(tx)
   result
 }
-
-///|
-/// Explicit placeholder entry point for PostgreSQL driver reserved for `Q-02`.
-/// Always fails with a typed `DriverError::Unsupported` rather than silently succeeding.
-pub fn open_postgres_placeholder(
-  url : String,
-) -> &DatabaseDriver raise DriverError {
-  raise DriverError::Unsupported(
-    "PostgreSQL driver is reserved for Q-02 and not enabled in Q-01 vertical spine (url=" +
-    url +
-    ")",
-  )
-}

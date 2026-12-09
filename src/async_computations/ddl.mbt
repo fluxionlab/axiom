@@ -260,7 +260,7 @@ fn json_value_as_freshness_key(v : Json) -> String? {
 /// 1. Explicit `freshness_key` argument on `AsyncComputeOutcome::Async`;
 /// 2. `args["freshnessKey"]` property when `args` is a JSON object;
 /// 3. `AsyncConfig.freshness_strategy` (`CustomKey`, `ByComputationGlobal`, `ByRecordAndComputation`).
-pub fn resolve_freshness_key(
+fn resolve_freshness_key(
   target : @runtime.ComputationTarget,
   config : @core.AsyncConfig,
   host_id : String?,

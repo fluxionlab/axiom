@@ -18,7 +18,7 @@ pub fn scoped_interaction_name(
 ///|
 /// Returns the valid (colon-free) condition identifier for an activity interaction's
 /// framework admission guard.
-pub fn activity_condition_name(
+fn activity_condition_name(
   activity_name : String,
   interaction_name : String,
 ) -> String {
@@ -27,7 +27,7 @@ pub fn activity_condition_name(
 
 ///|
 /// Returns the declarative `_Activity_` state entity schema.
-pub fn activity_state_entity() -> @core.Entity {
+fn activity_state_entity() -> @core.Entity {
   @core.Entity::new(activity_entity_name, properties=[
     @core.Property::string("name"),
     @core.Property::string("uuid"),
@@ -41,7 +41,7 @@ pub fn activity_state_entity() -> @core.Entity {
 
 ///|
 /// Returns the declarative `_InteractionEvent_` entity schema compatible with `ERStorage`.
-pub fn interaction_event_entity() -> @core.Entity {
+fn interaction_event_entity() -> @core.Entity {
   @core.Entity::new(@core.interaction_event_entity_name, properties=[
     @core.Property::string("interaction_name"),
     @core.Property::string("user_id", nullable=true),
@@ -53,7 +53,7 @@ pub fn interaction_event_entity() -> @core.Entity {
 ///|
 /// Returns the declarative 1:n `activityInteraction` relation (`_Activity_.interaction` ->
 /// `_InteractionEvent_.activity`).
-pub fn activity_interaction_relation() -> @core.Relation {
+fn activity_interaction_relation() -> @core.Relation {
   @core.Relation::new(
     name=Some(activity_interaction_relation_name),
     source=activity_entity_name,

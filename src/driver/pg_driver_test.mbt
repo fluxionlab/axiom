@@ -271,41 +271,6 @@ async test "[Q02-C1-D1] postgres driver open, pool lifecycle, broken conn recove
 
 ///|
 async test "[Q02-C1-D2] postgres SQLSTATE exact classification (40001, 40P01, 55P03, 23505+constraint, 23502+column, 23503)" {
-  // Direct classifier unit checks
-  assert_eq(
-    @driver.classify_postgres_error(Some("40001"), None, None, "ser"),
-    @driver.DriverError::RetryableConflict(
-      sqlstate=Some("40001"),
-      message="ser",
-    ),
-  )
-  assert_eq(
-    @driver.classify_postgres_error(Some("40P01"), None, None, "dl"),
-    @driver.DriverError::RetryableConflict(sqlstate=Some("40P01"), message="dl"),
-  )
-  assert_eq(
-    @driver.classify_postgres_error(Some("55P03"), None, None, "lock"),
-    @driver.DriverError::RetryableConflict(
-      sqlstate=Some("55P03"),
-      message="lock",
-    ),
-  )
-  assert_eq(
-    @driver.classify_postgres_error(Some("23505"), Some("uq_name"), None, "dup"),
-    @driver.DriverError::UniqueViolation(
-      constraint=Some("uq_name"),
-      message="dup",
-    ),
-  )
-  assert_eq(
-    @driver.classify_postgres_error(Some("23502"), None, Some("col_x"), "nn"),
-    @driver.DriverError::NotNullViolation(column=Some("col_x"), message="nn"),
-  )
-  assert_eq(
-    @driver.classify_postgres_error(Some("23503"), None, None, "fk"),
-    @driver.DriverError::ForeignKeyViolation(message="fk"),
-  )
-
   let _ : Unit = @driver.with_isolated_pg_db("c1_d2", max_connections=4, async fn(
     pg,
   ) {
@@ -571,15 +536,18 @@ async test "[Q02-C1-D3] DriverCapability and TransactionCapability enforcement a
     assert_eq(r[0].get("one"), Some(@driver.SqlValue::Int(1L)))
   })
 
-  // Placeholder backward compatibility preserved
-  let mut placeholder_unsupported = false
+  // Live PostgresDriver::open rejects invalid pool configuration with typed ConnectionFailed
+  let mut invalid_open_failed = false
   try {
-    let _ = @driver.open_postgres_placeholder("postgresql://example:55439/db")
+    let _ = @driver.PostgresDriver::open(
+      "postgresql://axiom:axiom@127.0.0.1:55439/axiom_default",
+      max_connections=0,
+    )
   } catch {
-    @driver.DriverError::Unsupported(_) => placeholder_unsupported = true
+    @driver.DriverError::ConnectionFailed(_) => invalid_open_failed = true
     _ => ()
   }
-  assert_true(placeholder_unsupported)
+  assert_true(invalid_open_failed)
 }
 
 ///|

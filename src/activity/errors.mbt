@@ -83,7 +83,7 @@ fn activity_state_error_tag(err : ActivityStateError) -> String {
 /// Encodes an `ActivityStateError` into a deterministic machine-readable string
 /// prefixed with `[AXIOM_ACTIVITY:<Variant>]` so it survives `Controller::dispatch`
 /// error lifting without modifying `RuntimeError`.
-pub fn encode_activity_state_error(err : ActivityStateError) -> String {
+fn encode_activity_state_error(err : ActivityStateError) -> String {
   let obj : Map[String, Json] = Map([])
   match err {
     MissingActivityId(activity~, interaction~) => {
@@ -148,7 +148,7 @@ fn json_get_string(obj : Map[String, Json], key : String) -> String? {
 ///|
 /// Decodes an encoded `[AXIOM_ACTIVITY:<Variant>]{...}` payload embedded in a
 /// runtime error message back into a typed `ActivityStateError`.
-pub fn decode_activity_state_error(message : String) -> ActivityStateError? {
+fn decode_activity_state_error(message : String) -> ActivityStateError? {
   let start = match message.find(activity_error_prefix) {
     Some(i) => i
     None => return None

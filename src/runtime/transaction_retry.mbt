@@ -37,7 +37,7 @@ pub(all) enum DispatchOutcome {
 /// Returns `true` when `err` represents a retryable transaction conflict
 /// (`40001` serialization_failure, `40P01` deadlock_detected, `55P03` lock_not_available,
 /// `SQLITE_BUSY`, or framework `RetryableWriteConflict`).
-pub fn is_retryable_runtime_error(err : RuntimeError) -> Bool {
+fn is_retryable_runtime_error(err : RuntimeError) -> Bool {
   match err {
     RuntimeError::Driver(@driver.DriverError::RetryableConflict(..)) => true
     RuntimeError::Storage(
@@ -50,7 +50,7 @@ pub fn is_retryable_runtime_error(err : RuntimeError) -> Bool {
 
 ///|
 /// Returns `true` when `err` requests promoting the next attempt to `SERIALIZABLE` isolation.
-pub fn is_require_serializable_retry(err : RuntimeError) -> Bool {
+fn is_require_serializable_retry(err : RuntimeError) -> Bool {
   match err {
     RuntimeError::RequireSerializableRetry(..) => true
     _ => false

@@ -1,9 +1,4 @@
 ///|
-/// Internal transactional ledger table name for dispatch idempotency (`D-05`).
-/// Single authoritative table schema and SQL queries live in `fluxionlab/axiom/storage`.
-pub let dispatch_idempotency_table_name : String = @storage.dispatch_idempotency_table_name
-
-///|
 /// Resolves `(scope_namespace, idempotency_key)` for a dispatch if the interaction (or its matching
 /// declared `EventSource`) participates in idempotency and the context carries a non-empty key.
 fn resolve_idempotency_participation(

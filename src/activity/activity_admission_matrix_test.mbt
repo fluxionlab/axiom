@@ -6,7 +6,8 @@ fn rt_err_text(err : @runtime.RuntimeError) -> String {
 
 ///|
 fn act_err_text(err : @activity.ActivityStateError) -> String {
-  @activity.encode_activity_state_error(err)
+  let e : Error = err
+  e.to_string()
 }
 
 ///|

@@ -1,4 +1,15 @@
-// Root package of fluxionlab/axiom.
+// Root package of fluxionlab/axiom — unified facade over all 8 subpackages.
+
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/runtime",
+  "fluxionlab/axiom/computations",
+  "fluxionlab/axiom/activity",
+  "fluxionlab/axiom/async_computations",
+  "fluxionlab/axiom/migration",
+}
 
 import {
   "moonbitlang/core/async",

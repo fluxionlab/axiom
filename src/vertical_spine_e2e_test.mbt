@@ -2693,18 +2693,28 @@ async test "e2e vertical spine: StateMachine illegal transition rejection, non-m
 
 ///|
 async test "e2e vertical spine: REQ-07 scope boundary typed errors for reserved unimplemented capabilities" {
-  // 1. PostgreSQL driver placeholder (Q-02) returns typed DriverError::Unsupported
-  let mut saw_pg_unsupported = false
+  // 1. Live PostgresDriver::open rejects invalid configuration with typed DriverError::ConnectionFailed
+  //    and SQLite capability guard rejects unsupported FOR UPDATE with DriverError::TransactionCapability
+  let mut saw_pg_conn_err = false
   try {
-    let _ = @driver.open_postgres_placeholder(
+    let _ = @driver.PostgresDriver::open(
       "postgresql://axiom:axiom@127.0.0.1:55439/axiom_default",
+      max_connections=0,
     )
   } catch {
-    @driver.DriverError::Unsupported(msg) =>
-      saw_pg_unsupported = msg.contains("Q-02")
+    @driver.DriverError::ConnectionFailed(msg) =>
+      saw_pg_conn_err = msg.contains("max_connections")
     _ => ()
   }
-  assert_true(saw_pg_unsupported)
+  assert_true(saw_pg_conn_err)
+
+  let mut saw_sqlite_for_update_err = false
+  @driver.DriverCapability::sqlite().check_for_update() catch {
+    @driver.DriverError::TransactionCapability(_) =>
+      saw_sqlite_for_update_err = true
+    _ => ()
+  }
+  assert_true(saw_sqlite_for_update_err)
 
   // 2. Empty ComputationRegistry rejects unregistered ComputationSpec operators with typed RuntimeError::Unsupported
   let empty_registry = @runtime.ComputationRegistry::new()

@@ -180,58 +180,6 @@ test "[Q05-C1-Z1] arena acyclic constructors, NodeId/SeqId graph compilation & c
   assert_true(s_rej.is_completed())
   assert_eq(call.available_interactions(s_rej), [])
 
-  // Verify encode/decode round-trip for all ActivityStateError variants
-  let sample_errors : Array[@activity.ActivityStateError] = [
-    @activity.ActivityStateError::MissingActivityId(
-      activity="a",
-      interaction="step",
-    ),
-    @activity.ActivityStateError::ActivityNotFound(
-      activity="a",
-      activity_id="id1",
-    ),
-    @activity.ActivityStateError::ActivityInstanceMismatch(
-      expected_activity="a",
-      actual_activity="b",
-      activity_id="id1",
-    ),
-    @activity.ActivityStateError::DefinitionDrift(
-      activity="a",
-      activity_id="id1",
-      detail="branch mismatch",
-    ),
-    @activity.ActivityStateError::CorruptedState(
-      activity="a",
-      activity_id="id1",
-      detail="bad json",
-    ),
-    @activity.ActivityStateError::InteractionNotAvailable(
-      activity="a",
-      activity_id="id1",
-      interaction="step",
-    ),
-    @activity.ActivityStateError::ConcurrentModification(
-      activity="a",
-      activity_id="id1",
-      interaction="step",
-    ),
-    @activity.ActivityStateError::NoMatchingGatewayBranch(
-      activity="a",
-      activity_id="id1",
-      gateway="gw1",
-    ),
-    @activity.ActivityStateError::AdmissionDenied(
-      activity="a",
-      interaction="step",
-      reason="forbidden",
-    ),
-    @activity.ActivityStateError::UnknownActivity("ghost"),
-  ]
-  for sample in sample_errors {
-    let encoded = @activity.encode_activity_state_error(sample)
-    assert_eq(@activity.decode_activity_state_error(encoded), Some(sample))
-  }
-
   // Verify extract_activity_id precedence: metadata["activityId"] > payload["activityId"]
   let ctx_payload_only = @runtime.InteractionContext::new(
     payload=Map([("activityId", @driver.SqlValue::Text("from_payload"))]),

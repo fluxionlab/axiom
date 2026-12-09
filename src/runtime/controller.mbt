@@ -1304,9 +1304,7 @@ fn sql_value_to_json(val : @driver.SqlValue) -> Json {
 ///|
 /// Serializes an interaction payload map into RFC 8259 compliant JSON with full
 /// escaping of quotes, backslashes, control characters, and Unicode.
-pub fn serialize_payload_json(
-  payload : Map[String, @driver.SqlValue],
-) -> String {
+fn serialize_payload_json(payload : Map[String, @driver.SqlValue]) -> String {
   let obj : Map[String, Json] = Map([])
   payload.each(fn(k, v) { obj.set(k, sql_value_to_json(v)) })
   Json::object(obj).stringify()

@@ -262,7 +262,7 @@ async test "sqlite driver transactions, with_transaction rollback, and nested SA
 }
 
 ///|
-test "dialect helpers and postgres placeholder error contract" {
+test "dialect helpers and sqlite capability error contract" {
   assert_eq(@driver.Dialect::Sqlite.quote_identifier("users"), "\"users\"")
   assert_eq(@driver.Dialect::Sqlite.quote_identifier("a\"b"), "\"a\"\"b\"")
   assert_eq(@driver.Dialect::Sqlite.placeholder(1), "?")
@@ -271,14 +271,12 @@ test "dialect helpers and postgres placeholder error contract" {
     @driver.DriverCapability::postgres().supports_concurrent_connections,
   )
 
-  let mut saw_unsupported = false
-  try {
-    let _ = @driver.open_postgres_placeholder("postgresql://localhost/test")
-  } catch {
-    @driver.DriverError::Unsupported(_) => saw_unsupported = true
+  let mut saw_capability_err = false
+  @driver.DriverCapability::sqlite().check_for_update() catch {
+    @driver.DriverError::TransactionCapability(_) => saw_capability_err = true
     _ => ()
   }
-  assert_true(saw_unsupported)
+  assert_true(saw_capability_err)
 }
 
 ///|
