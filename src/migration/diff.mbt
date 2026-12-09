@@ -106,6 +106,7 @@ pub(all) struct FactPropertyBackfillPlan {
 #derive(Eq, Debug)
 pub(all) struct MigrationSchemaPlan {
   pre_recompute_ddl : Array[AdditiveDDLOp]
+  column_promotions : Array[ColumnPromotionOp]
   constraint_changes : Array[MigrationConstraintChange]
   blocking_changes : Array[StorageBlockingChange]
   fact_property_backfills : Array[FactPropertyBackfillPlan]
@@ -180,10 +181,42 @@ pub fn ComputationDecisionKind::as_str(
 }
 
 ///|
+/// Strategy governing how pre-existing fact values are handled during a
+/// fact-to-computation takeover (`REQ-05`, `D-05`).
+#derive(Eq, Debug)
+pub(all) enum TakeoverStrategy {
+  TakeoverWithBackfill
+  TakeoverPreserveExisting
+}
+
+///|
+pub fn TakeoverStrategy::as_str(self : TakeoverStrategy) -> String {
+  match self {
+    TakeoverStrategy::TakeoverWithBackfill => "takeover-with-backfill"
+    TakeoverStrategy::TakeoverPreserveExisting => "takeover-preserve-existing"
+  }
+}
+
+///|
+/// Parses a `MigrationDecision::ComputationTakeover.old_data_strategy` string,
+/// accepting `"takeover-with-backfill"`, `"takeover-preserve-existing"`, and the
+/// backward-compatible v1 alias `"discard-and-rebuild"` (mapped to `TakeoverWithBackfill`).
+pub fn TakeoverStrategy::parse(raw : String) -> TakeoverStrategy? {
+  match raw {
+    "takeover-with-backfill" | "discard-and-rebuild" =>
+      Some(TakeoverStrategy::TakeoverWithBackfill)
+    "takeover-preserve-existing" =>
+      Some(TakeoverStrategy::TakeoverPreserveExisting)
+    _ => None
+  }
+}
+
+///|
 /// Target scope for a fact-to-computation takeover.
 #derive(Eq, Debug)
 pub(all) enum TakeoverTargetType {
   Property
+  Properties
   Entity
   Relation
 }
@@ -192,9 +225,15 @@ pub(all) enum TakeoverTargetType {
 pub fn TakeoverTargetType::as_str(self : TakeoverTargetType) -> String {
   match self {
     TakeoverTargetType::Property => "property"
+    TakeoverTargetType::Properties => "properties"
     TakeoverTargetType::Entity => "entity"
     TakeoverTargetType::Relation => "relation"
   }
+}
+
+///|
+fn is_property_takeover_target(tt : TakeoverTargetType) -> Bool {
+  tt == TakeoverTargetType::Property || tt == TakeoverTargetType::Properties
 }
 
 ///|
@@ -305,6 +344,18 @@ pub(all) enum MigrationChange {
     id~ : String,
     change_type~ : ChangeType,
     data_context~ : String,
+    reason~ : String,
+  )
+  ColumnPromotion(
+    id~ : String,
+    table_name~ : String,
+    column_name~ : String,
+    data_context~ : String,
+    evolution_kind~ : ColumnEvolutionKind,
+    old_logical_kind~ : String,
+    new_logical_kind~ : String,
+    old_nullable~ : Bool,
+    new_nullable~ : Bool,
     reason~ : String,
   )
   Constraint(
@@ -873,6 +924,30 @@ fn migration_change_to_json(c : MigrationChange) -> Json {
       obj.set("data_context", Json::string(data_context))
       obj.set("reason", Json::string(reason))
     }
+    MigrationChange::ColumnPromotion(
+      id~,
+      table_name~,
+      column_name~,
+      data_context~,
+      evolution_kind~,
+      old_logical_kind~,
+      new_logical_kind~,
+      old_nullable~,
+      new_nullable~,
+      reason~,
+    ) => {
+      obj.set("kind", Json::string("column-promotion"))
+      obj.set("id", Json::string(id))
+      obj.set("table_name", Json::string(table_name))
+      obj.set("column_name", Json::string(column_name))
+      obj.set("data_context", Json::string(data_context))
+      obj.set("evolution_kind", Json::string(evolution_kind.as_str()))
+      obj.set("old_logical_kind", Json::string(old_logical_kind))
+      obj.set("new_logical_kind", Json::string(new_logical_kind))
+      obj.set("old_nullable", Json::boolean(old_nullable))
+      obj.set("new_nullable", Json::boolean(new_nullable))
+      obj.set("reason", Json::string(reason))
+    }
     MigrationChange::Constraint(
       id~,
       change_type~,
@@ -1142,6 +1217,8 @@ fn change_key(c : MigrationChange) -> String {
       "empty-fact-record-removal:" + record_name
     MigrationChange::Storage(id~, change_type~, ..) =>
       "storage:" + change_type.as_str() + ":" + id
+    MigrationChange::ColumnPromotion(table_name~, column_name~, ..) =>
+      "column-promotion:" + table_name + ":" + column_name
     MigrationChange::Constraint(table_name~, physical_name~, ..) =>
       "constraint:" + table_name + ":" + physical_name
   }
@@ -1444,57 +1521,67 @@ fn get_storage_blocking_changes(
                   reason: "fact attribute physical path changed",
                 })
               }
-              let old_col_flag = match
-                lookup_property_manifest(
-                  previous_manifest,
-                  new_rec.record_name,
-                  new_attr.name,
-                ) {
+              let old_prop = lookup_property_manifest(
+                previous_manifest,
+                new_rec.record_name,
+                new_attr.name,
+              )
+              let new_prop = lookup_property_manifest(
+                next_manifest,
+                new_rec.record_name,
+                new_attr.name,
+              )
+              let old_col_flag = match old_prop {
                 Some(p) => p.collection
                 None => false
               }
-              let new_col_flag = match
-                lookup_property_manifest(
-                  next_manifest,
-                  new_rec.record_name,
-                  new_attr.name,
-                ) {
+              let new_col_flag = match new_prop {
                 Some(p) => p.collection
                 None => false
               }
-              if old_attr.sqlite_type != new_attr.sqlite_type ||
-                old_attr.postgres_type != new_attr.postgres_type ||
-                old_attr.logical_kind != new_attr.logical_kind ||
-                old_col_flag != new_col_flag {
-                let reason = if attr_computed {
-                  "computed attribute column type, field type, or collection flag changed — compute-route DDL cannot ALTER the existing column"
-                } else {
-                  "fact attribute column type, field type, or collection flag changed"
+              let evo = classify_column_evolution(
+                old_attr,
+                new_attr,
+                old_prop~,
+                new_prop~,
+              )
+              match evo {
+                ColumnEvolutionKind::LossyOrIncompatible(reason=evo_reason) => {
+                  let reason = if attr_computed {
+                    "computed attribute column type, field type, or collection flag changed (" +
+                    evo_reason +
+                    ") — lossless ALTER COLUMN promotion is not supported"
+                  } else {
+                    "fact attribute column type, field type, or collection flag changed (" +
+                    evo_reason +
+                    ")"
+                  }
+                  blocking.push({
+                    kind: BlockingChangeKind::UnsupportedDestructiveSchemaChange,
+                    logical_path: new_rec.record_name + "." + new_attr.name,
+                    computation_id: None,
+                    old_physical_path: Some(
+                      old_attr.logical_kind +
+                      "/" +
+                      old_attr.sqlite_type +
+                      "/" +
+                      old_attr.postgres_type +
+                      "/" +
+                      old_col_flag.to_string(),
+                    ),
+                    new_physical_path: Some(
+                      new_attr.logical_kind +
+                      "/" +
+                      new_attr.sqlite_type +
+                      "/" +
+                      new_attr.postgres_type +
+                      "/" +
+                      new_col_flag.to_string(),
+                    ),
+                    reason,
+                  })
                 }
-                blocking.push({
-                  kind: BlockingChangeKind::UnsupportedDestructiveSchemaChange,
-                  logical_path: new_rec.record_name + "." + new_attr.name,
-                  computation_id: None,
-                  old_physical_path: Some(
-                    old_attr.logical_kind +
-                    "/" +
-                    old_attr.sqlite_type +
-                    "/" +
-                    old_attr.postgres_type +
-                    "/" +
-                    old_col_flag.to_string(),
-                  ),
-                  new_physical_path: Some(
-                    new_attr.logical_kind +
-                    "/" +
-                    new_attr.sqlite_type +
-                    "/" +
-                    new_attr.postgres_type +
-                    "/" +
-                    new_col_flag.to_string(),
-                  ),
-                  reason,
-                })
+                _ => ()
               }
             }
           }
@@ -1609,6 +1696,8 @@ fn plan_migration_schema(
       spec,
       col_map,
     ) catch {
+      @storage.StorageError::Unsupported(reason) =>
+        "-- unsupported-dialect-constraint:" + spec.physical_name + ":" + reason
       err => raise MigrationError::Storage(err)
     }
     let tbl_label = if prev_tables_map.contains(spec.table_name) {
@@ -1871,7 +1960,10 @@ fn plan_migration_schema(
     }
   })
 
-  // 3. Storage blocking changes
+  // 3. Safe lossless column promotions & storage blocking changes
+  let column_promotions = collect_column_promotions(
+    previous_manifest, next_manifest,
+  )
   let blocking_changes = get_storage_blocking_changes(
     previous_manifest, next_manifest,
   )
@@ -1950,6 +2042,7 @@ fn plan_migration_schema(
   let _ = prev_tables_map
   {
     pre_recompute_ddl,
+    column_promotions,
     constraint_changes,
     blocking_changes,
     fact_property_backfills,
@@ -1968,6 +2061,7 @@ fn classify_migration_compatibility(
   required_decisions : Array[MigrationDecisionRequirement],
   decisions : Array[MigrationDecision]?,
   fact_property_backfills : Array[FactPropertyBackfillPlan],
+  column_promotions~ : Array[ColumnPromotionOp] = [],
 ) -> MigrationCompatibility {
   let reasons : Array[String] = []
   for v in find_model_superset_violations(previous_manifest, next_manifest) {
@@ -1977,6 +2071,24 @@ fn classify_migration_compatibility(
   let prev_tables : Map[String, Bool] = Map([])
   for t in previous_manifest.storage.tables {
     prev_tables.set(t.table_name, true)
+  }
+  for op in column_promotions {
+    if !prev_tables.contains(op.table_name) {
+      continue
+    }
+    match op.evolution_kind {
+      ColumnEvolutionKind::NullableRelaxed
+      | ColumnEvolutionKind::NullableTightened =>
+        reasons.push(
+          "column nullability changed on existing table \"" +
+          op.table_name +
+          "\".\"" +
+          op.column_name +
+          "\": " +
+          op.evolution_kind.as_str(),
+        )
+      _ => ()
+    }
   }
   for cc in constraint_changes {
     if !prev_tables.contains(cc.table_name) {
@@ -2124,6 +2236,120 @@ fn classify_migration_compatibility(
     }
   }
 
+  // Newly added non-nullable fact properties on existing records break N-1 writes (previous code inserts NULL)
+  let prev_entity_props : Map[String, Map[String, Bool]] = Map([])
+  for e in previous_manifest.entities {
+    let pm : Map[String, Bool] = Map([])
+    for p in e.properties {
+      pm.set(p.name, true)
+    }
+    prev_entity_props.set(e.name, pm)
+  }
+  for e in next_manifest.entities {
+    match prev_entity_props.get(e.name) {
+      Some(pm) =>
+        for p in e.properties {
+          if !pm.contains(p.name) &&
+            !p.computed &&
+            !p.nullable &&
+            p.default_value_json is None {
+            reasons.push(
+              "new non-nullable fact property " +
+              e.name +
+              "." +
+              p.name +
+              " added on existing entity; previous code inserts NULL",
+            )
+          }
+        }
+      None => ()
+    }
+  }
+  let prev_rel_props : Map[String, Map[String, Bool]] = Map([])
+  for r in previous_manifest.relations {
+    let pm : Map[String, Bool] = Map([])
+    for p in r.properties {
+      pm.set(p.name, true)
+    }
+    prev_rel_props.set(r.name, pm)
+  }
+  for r in next_manifest.relations {
+    match prev_rel_props.get(r.name) {
+      Some(pm) =>
+        for p in r.properties {
+          if !pm.contains(p.name) &&
+            !p.computed &&
+            !p.nullable &&
+            p.default_value_json is None {
+            reasons.push(
+              "new non-nullable fact property " +
+              r.name +
+              "." +
+              p.name +
+              " added on existing relation; previous code inserts NULL",
+            )
+          }
+        }
+      None => ()
+    }
+  }
+
+  // Managed secondary index evolution on existing tables (`D-07`, `REQ-07`):
+  // - Adding a NON-UNIQUE secondary index (explicit or Pass 5 inferred) is N-1 compatible;
+  // - Adding/modifying a UNIQUE secondary index or dropping/changing a previously declared
+  //   secondary index on an existing table is N-1 incompatible.
+  let prev_idx_map : Map[String, ManagedIndexManifest] = Map([])
+  for idx in previous_manifest.storage.managed_indexes {
+    prev_idx_map.set(idx.table_name + "\u0000" + idx.physical_name, idx)
+  }
+  let next_idx_map : Map[String, ManagedIndexManifest] = Map([])
+  for idx in next_manifest.storage.managed_indexes {
+    next_idx_map.set(idx.table_name + "\u0000" + idx.physical_name, idx)
+  }
+  for idx in next_manifest.storage.managed_indexes {
+    if !prev_tables.contains(idx.table_name) {
+      continue
+    }
+    let key = idx.table_name + "\u0000" + idx.physical_name
+    match prev_idx_map.get(key) {
+      None =>
+        if idx.unique {
+          reasons.push(
+            "unique secondary index added on existing table \"" +
+            idx.table_name +
+            "\": " +
+            idx.physical_name,
+          )
+        }
+      Some(old_idx) =>
+        if old_idx.columns != idx.columns ||
+          old_idx.unique != idx.unique ||
+          old_idx.where_clause_json != idx.where_clause_json ||
+          old_idx.index_method_json != idx.index_method_json {
+          reasons.push(
+            "secondary index changed on existing table \"" +
+            idx.table_name +
+            "\": " +
+            idx.physical_name,
+          )
+        }
+    }
+  }
+  for old_idx in previous_manifest.storage.managed_indexes {
+    if !prev_tables.contains(old_idx.table_name) {
+      continue
+    }
+    let key = old_idx.table_name + "\u0000" + old_idx.physical_name
+    if !next_idx_map.contains(key) {
+      reasons.push(
+        "secondary index removed on existing table \"" +
+        old_idx.table_name +
+        "\": " +
+        old_idx.physical_name,
+      )
+    }
+  }
+
   {
     from_model_hash: previous_manifest.model_hash,
     compatible: reasons.length() == 0,
@@ -2183,6 +2409,29 @@ fn is_fact_to_computation_takeover(
         }
         None => false
       }
+    "properties" => {
+      let mut any_taken_over = false
+      for prop_name in comp.target_properties {
+        let prev_prop = lookup_property_manifest(
+          previous_manifest,
+          comp.target_record,
+          prop_name,
+        )
+        let next_prop = lookup_property_manifest(
+          next_manifest,
+          comp.target_record,
+          prop_name,
+        )
+        match (prev_prop, next_prop) {
+          (Some(pp), Some(np)) =>
+            if !pp.computed && np.computed {
+              any_taken_over = true
+            }
+          _ => ()
+        }
+      }
+      any_taken_over
+    }
     "entity" => {
       let mut prev_exists_as_fact = false
       for e in previous_manifest.entities {
@@ -2235,6 +2484,7 @@ fn takeover_target_type_for_comp(
 ) -> TakeoverTargetType {
   match comp.target_kind {
     "property" => TakeoverTargetType::Property
+    "properties" => TakeoverTargetType::Properties
     "entity" => TakeoverTargetType::Entity
     _ => TakeoverTargetType::Relation
   }
@@ -2830,6 +3080,22 @@ fn build_migration_diff_pure(
         )
     }
   }
+  for op in schema_plan.column_promotions {
+    changes.push(
+      MigrationChange::ColumnPromotion(
+        id=op.table_name + "." + op.column_name,
+        table_name=op.table_name,
+        column_name=op.column_name,
+        data_context=op.logical_path,
+        evolution_kind=op.evolution_kind,
+        old_logical_kind=op.old_logical_kind,
+        new_logical_kind=op.new_logical_kind,
+        old_nullable=op.old_nullable,
+        new_nullable=op.new_nullable,
+        reason=op.description,
+      ),
+    )
+  }
   for b in schema_plan.blocking_changes {
     changes.push(
       MigrationChange::Storage(
@@ -2879,6 +3145,253 @@ fn build_migration_diff_pure(
     }
   }
 
+  // 7. v2 Managed secondary indexes, PolicyBindings, Outboxes, ScheduledTriggers & ExternalProcesses
+  let prev_mi_map : Map[String, ManagedIndexManifest] = Map([])
+  for mi in previous_manifest.storage.managed_indexes {
+    prev_mi_map.set(mi.table_name + "\u0000" + mi.physical_name, mi)
+  }
+  let next_mi_map : Map[String, ManagedIndexManifest] = Map([])
+  for mi in next_manifest.storage.managed_indexes {
+    next_mi_map.set(mi.table_name + "\u0000" + mi.physical_name, mi)
+  }
+  for mi in previous_manifest.storage.managed_indexes {
+    let key = mi.table_name + "\u0000" + mi.physical_name
+    if !next_mi_map.contains(key) {
+      let dc = "index:" + mi.table_name + "." + mi.physical_name
+      changes.push(
+        MigrationChange::Storage(
+          id=dc,
+          change_type=ChangeType::Removed,
+          data_context=dc,
+          reason="managed secondary index '" +
+            mi.physical_name +
+            "' on '" +
+            mi.table_name +
+            "' was removed",
+        ),
+      )
+    }
+  }
+  for mi in next_manifest.storage.managed_indexes {
+    let key = mi.table_name + "\u0000" + mi.physical_name
+    let dc = "index:" + mi.table_name + "." + mi.physical_name
+    match prev_mi_map.get(key) {
+      None =>
+        changes.push(
+          MigrationChange::Storage(
+            id=dc,
+            change_type=ChangeType::Added,
+            data_context=dc,
+            reason="managed secondary index '" +
+              mi.physical_name +
+              "' on '" +
+              mi.table_name +
+              "' was added",
+          ),
+        )
+      Some(old_mi) =>
+        if old_mi.columns != mi.columns ||
+          old_mi.unique != mi.unique ||
+          old_mi.where_clause_json != mi.where_clause_json ||
+          old_mi.index_method_json != mi.index_method_json {
+          changes.push(
+            MigrationChange::Storage(
+              id=dc,
+              change_type=ChangeType::Changed,
+              data_context=dc,
+              reason="managed secondary index '" +
+                mi.physical_name +
+                "' on '" +
+                mi.table_name +
+                "' definition changed",
+            ),
+          )
+        }
+    }
+  }
+
+  let prev_ob_map : Map[String, OutboxManifest] = Map([])
+  for ob in previous_manifest.outboxes {
+    prev_ob_map.set(ob.name, ob)
+  }
+  let next_ob_map : Map[String, OutboxManifest] = Map([])
+  for ob in next_manifest.outboxes {
+    next_ob_map.set(ob.name, ob)
+  }
+  for ob in previous_manifest.outboxes {
+    if !next_ob_map.contains(ob.name) {
+      let dc = "outbox:" + ob.name
+      changes.push(
+        MigrationChange::Storage(
+          id=dc,
+          change_type=ChangeType::Removed,
+          data_context=dc,
+          reason="outbox '" + ob.name + "' was removed",
+        ),
+      )
+    }
+  }
+  for ob in next_manifest.outboxes {
+    let dc = "outbox:" + ob.name
+    match prev_ob_map.get(ob.name) {
+      None =>
+        changes.push(
+          MigrationChange::Storage(
+            id=dc,
+            change_type=ChangeType::Added,
+            data_context=dc,
+            reason="outbox '" + ob.name + "' was added",
+          ),
+        )
+      Some(old_ob) =>
+        if old_ob.signature != ob.signature {
+          changes.push(
+            MigrationChange::Storage(
+              id=dc,
+              change_type=ChangeType::Changed,
+              data_context=dc,
+              reason="outbox '" + ob.name + "' specification changed",
+            ),
+          )
+        }
+    }
+  }
+
+  let prev_st_map : Map[String, ScheduledTriggerManifest] = Map([])
+  for st in previous_manifest.scheduled_triggers {
+    prev_st_map.set(st.name, st)
+  }
+  let next_st_map : Map[String, ScheduledTriggerManifest] = Map([])
+  for st in next_manifest.scheduled_triggers {
+    next_st_map.set(st.name, st)
+  }
+  for st in previous_manifest.scheduled_triggers {
+    if !next_st_map.contains(st.name) {
+      let dc = "scheduled-trigger:" + st.name
+      changes.push(
+        MigrationChange::Storage(
+          id=dc,
+          change_type=ChangeType::Removed,
+          data_context=dc,
+          reason="scheduled trigger '" + st.name + "' was removed",
+        ),
+      )
+    }
+  }
+  for st in next_manifest.scheduled_triggers {
+    let dc = "scheduled-trigger:" + st.name
+    match prev_st_map.get(st.name) {
+      None =>
+        changes.push(
+          MigrationChange::Storage(
+            id=dc,
+            change_type=ChangeType::Added,
+            data_context=dc,
+            reason="scheduled trigger '" + st.name + "' was added",
+          ),
+        )
+      Some(old_st) =>
+        if old_st.signature != st.signature {
+          changes.push(
+            MigrationChange::Storage(
+              id=dc,
+              change_type=ChangeType::Changed,
+              data_context=dc,
+              reason="scheduled trigger '" + st.name + "' specification changed",
+            ),
+          )
+        }
+    }
+  }
+
+  let prev_ep_map : Map[String, ExternalProcessManifest] = Map([])
+  for ep in previous_manifest.external_processes {
+    prev_ep_map.set(ep.name, ep)
+  }
+  let next_ep_map : Map[String, ExternalProcessManifest] = Map([])
+  for ep in next_manifest.external_processes {
+    next_ep_map.set(ep.name, ep)
+  }
+  for ep in previous_manifest.external_processes {
+    if !next_ep_map.contains(ep.name) {
+      let dc = "external-process:" + ep.name
+      changes.push(
+        MigrationChange::Storage(
+          id=dc,
+          change_type=ChangeType::Removed,
+          data_context=dc,
+          reason="external process '" + ep.name + "' was removed",
+        ),
+      )
+    }
+  }
+  for ep in next_manifest.external_processes {
+    let dc = "external-process:" + ep.name
+    match prev_ep_map.get(ep.name) {
+      None =>
+        changes.push(
+          MigrationChange::Storage(
+            id=dc,
+            change_type=ChangeType::Added,
+            data_context=dc,
+            reason="external process '" + ep.name + "' was added",
+          ),
+        )
+      Some(old_ep) =>
+        if old_ep.signature != ep.signature {
+          changes.push(
+            MigrationChange::Storage(
+              id=dc,
+              change_type=ChangeType::Changed,
+              data_context=dc,
+              reason="external process '" + ep.name + "' specification changed",
+            ),
+          )
+        }
+    }
+  }
+
+  let prev_pb_set : Map[String, Bool] = Map([])
+  for pb in previous_manifest.policy_bindings {
+    prev_pb_set.set(pb.interaction_name + ":" + pb.signature, true)
+  }
+  let next_pb_set : Map[String, Bool] = Map([])
+  for pb in next_manifest.policy_bindings {
+    next_pb_set.set(pb.interaction_name + ":" + pb.signature, true)
+  }
+  for pb in previous_manifest.policy_bindings {
+    let k = pb.interaction_name + ":" + pb.signature
+    if !next_pb_set.contains(k) {
+      let dc = "policy:" + k
+      changes.push(
+        MigrationChange::Storage(
+          id=dc,
+          change_type=ChangeType::Removed,
+          data_context=dc,
+          reason="policy binding on interaction '" +
+            pb.interaction_name +
+            "' was removed",
+        ),
+      )
+    }
+  }
+  for pb in next_manifest.policy_bindings {
+    let k = pb.interaction_name + ":" + pb.signature
+    if !prev_pb_set.contains(k) {
+      let dc = "policy:" + k
+      changes.push(
+        MigrationChange::Storage(
+          id=dc,
+          change_type=ChangeType::Added,
+          data_context=dc,
+          reason="policy binding on interaction '" +
+            pb.interaction_name +
+            "' was added",
+        ),
+      )
+    }
+  }
+
   finalize_diff_structure(
     previous_manifest,
     next_manifest,
@@ -2888,6 +3401,7 @@ fn build_migration_diff_pure(
     [],
     schema_plan.constraint_changes,
     schema_plan.fact_property_backfills,
+    column_promotions=schema_plan.column_promotions,
   )
 }
 
@@ -2901,6 +3415,7 @@ fn finalize_diff_structure(
   destructive_scopes : Array[DestructiveScopeEntry],
   constraint_changes : Array[MigrationConstraintChange],
   fact_property_backfills : Array[FactPropertyBackfillPlan],
+  column_promotions~ : Array[ColumnPromotionOp] = [],
 ) -> MigrationDiff {
   // Deduplicate & sort changes deterministically by canonical key
   let change_map : Map[String, MigrationChange] = Map([])
@@ -2988,6 +3503,7 @@ fn finalize_diff_structure(
     sorted_reqs,
     None,
     fact_property_backfills,
+    column_promotions~,
   )
 
   let draft : MigrationDiff = {
@@ -3132,6 +3648,36 @@ async fn query_live_record_ids(
 }
 
 ///|
+async fn query_table_any_non_null_count(
+  driver : &@driver.DatabaseDriver,
+  table_name : String,
+  column_names : Array[String],
+) -> Int32 raise MigrationError {
+  if column_names.length() == 0 {
+    return 0
+  }
+  let preds : Array[String] = []
+  for c in column_names {
+    preds.push(quote_sql_ident(c) + " IS NOT NULL")
+  }
+  let sql = "SELECT COUNT(*) AS cnt FROM " +
+    quote_sql_ident(table_name) +
+    " WHERE (" +
+    preds.join(" OR ") +
+    ")"
+  let rows = driver.query(sql, []) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  if rows.length() == 0 {
+    return 0
+  }
+  match rows[0].get("cnt") {
+    Some(v) => sql_value_to_int32(v)
+    None => 0
+  }
+}
+
+///|
 async fn read_live_takeover_scope(
   driver : &@driver.DatabaseDriver,
   previous_manifest : MigrationManifest,
@@ -3158,6 +3704,35 @@ async fn read_live_takeover_scope(
           let existing_count = query_table_non_null_count(driver, tbl, col_name)
           (existing_count, Some(host_count), [])
         }
+        "properties" => {
+          let tbl = match srec.table_name {
+            Some(t) => t
+            None => return (0, Some(0), [])
+          }
+          let col_names : Array[String] = []
+          for prop_name in comp.target_properties {
+            match
+              lookup_property_manifest(
+                previous_manifest,
+                comp.target_record,
+                prop_name,
+              ) {
+              Some(pp) if !pp.computed =>
+                for a in srec.attributes {
+                  if a.name == prop_name && !col_names.contains(a.column_name) {
+                    col_names.push(a.column_name)
+                    break
+                  }
+                }
+              _ => ()
+            }
+          }
+          let host_count = query_table_row_count(driver, tbl)
+          let existing_count = query_table_any_non_null_count(
+            driver, tbl, col_names,
+          )
+          (existing_count, Some(host_count), [])
+        }
         _ => {
           let ids = query_live_record_ids(
             driver,
@@ -3179,6 +3754,7 @@ fn build_affected_rebuild_plan_from_seeds(
   seed_output_ids : Map[String, Bool],
   seed_state_only_ids : Map[String, Bool],
   seed_state_remap_ids~ : Map[String, Bool] = Map([]),
+  preserve_takeover_ids~ : Map[String, Bool] = Map([]),
 ) -> Array[ComputationRebuildItem] {
   let graph = MigrationDependencyGraph::from_manifest(next_manifest)
   let dirty = ChannelClosure::new()
@@ -3277,9 +3853,14 @@ fn build_affected_rebuild_plan_from_seeds(
       if output_rebuild.contains(c.id) {
         continue
       }
-      // Keep a StateOnly+StateGraphMapping StateMachine at rebuild_output=false (never self-promote)
-      if seed_state_remap_ids.contains(c.id) &&
-        seed_state_only_ids.contains(c.id) &&
+      // Keep a StateOnly+StateGraphMapping StateMachine or TakeoverPreserveExisting at rebuild_output=false
+      if (
+          preserve_takeover_ids.contains(c.id) ||
+          (
+            seed_state_remap_ids.contains(c.id) &&
+            seed_state_only_ids.contains(c.id)
+          )
+        ) &&
         !seed_output_ids.contains(c.id) {
         continue
       }
@@ -3552,9 +4133,10 @@ async fn enrich_diff_with_live_db(
     let (existing_count, host_count, ids) = read_live_takeover_scope(
       driver, previous_manifest, c,
     )
-    let destructive_scope_ref = match target_type {
-      TakeoverTargetType::Property => None
-      _ => Some(c.data_context + ":" + c.target_record)
+    let destructive_scope_ref = if is_property_takeover_target(target_type) {
+      None
+    } else {
+      Some(c.data_context + ":" + c.target_record)
     }
     let reason = c.data_context +
       " changes from fact authority to computation authority and existing output must be discarded before rebuild"
@@ -3593,7 +4175,7 @@ async fn enrich_diff_with_live_db(
         reason~,
       ),
     )
-    if target_type != TakeoverTargetType::Property {
+    if !is_property_takeover_target(target_type) {
       let scope_reason = "fact output records will be discarded during computation takeover"
       takeover_scope_keys.set(
         audit_scope_key(c.data_context, Some(c.target_record)),
@@ -3710,5 +4292,6 @@ async fn enrich_diff_with_live_db(
     destructive_scopes,
     schema_plan.constraint_changes,
     schema_plan.fact_property_backfills,
+    column_promotions=schema_plan.column_promotions,
   )
 }

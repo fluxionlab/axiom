@@ -5,6 +5,9 @@ pub(all) struct MigrationOptions {
   handlers : MigrationHandlers
   dry_run : Bool
   fault_injector : MigrationFaultInjector?
+  lock_lease_ttl_ms : Int64
+  lock_owner_id : String?
+  batch_size : Int32?
 }
 
 ///|
@@ -14,6 +17,9 @@ pub fn MigrationOptions::default() -> MigrationOptions {
     handlers: MigrationHandlers::empty(),
     dry_run: false,
     fault_injector: None,
+    lock_lease_ttl_ms: default_migration_lock_lease_ttl_ms,
+    lock_owner_id: None,
+    batch_size: None,
   }
 }
 
@@ -23,8 +29,19 @@ pub fn MigrationOptions::new(
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
   dry_run~ : Bool = false,
   fault_injector~ : MigrationFaultInjector? = None,
+  lock_lease_ttl_ms~ : Int64 = default_migration_lock_lease_ttl_ms,
+  lock_owner_id~ : String? = None,
+  batch_size~ : Int32? = None,
 ) -> MigrationOptions {
-  { approved_diff, handlers, dry_run, fault_injector, }
+  {
+    approved_diff,
+    handlers,
+    dry_run,
+    fault_injector,
+    lock_lease_ttl_ms,
+    lock_owner_id,
+    batch_size,
+  }
 }
 
 ///|
@@ -43,6 +60,7 @@ pub(all) struct MigrationPlan {
   dropped_empty_tables : Array[String]
   invalidated_async_task_count : Int64
   seeded_sequence_scopes : Int32
+  execution_stats : MigrationExecutionStats
 }
 
 ///|
@@ -225,6 +243,8 @@ fn normalize_migration_error(
         requested_target_model_hash~,
         message~,
       )
+    MigrationError::MigrationLockBusy(lock_key~, holder_id~, message~) =>
+      MigrationError::MigrationLockBusy(lock_key~, holder_id~, message~)
     MigrationError::ManifestCorrupted(message~) =>
       MigrationError::ManifestCorrupted(message~)
     MigrationError::Runtime(e) => MigrationError::Runtime(e)
@@ -371,6 +391,54 @@ pub async fn MigrationEngine::migrate(
   controller : @runtime.Controller,
   options~ : MigrationOptions = MigrationOptions::default(),
 ) -> MigrationPlan raise MigrationError {
+  match options.batch_size {
+    Some(bs) if bs <= 0 =>
+      raise MigrationError::InvalidSetupOptions(
+        message="MigrationOptions.batch_size must be positive (got " +
+          bs.to_string() +
+          ")",
+      )
+    _ => ()
+  }
+  if options.dry_run {
+    return self.migrate_with_lock(controller, options, None)
+  }
+  let driver = controller.driver()
+  let lock_guard = acquire_migration_lock(
+    driver,
+    controller.now_ms(),
+    lease_ttl_ms=options.lock_lease_ttl_ms,
+    owner_id=options.lock_owner_id,
+  ) catch {
+    err => raise normalize_migration_error(err, "lock-acquire")
+  }
+  errdefer (@async.protect_from_cancel(async fn() { lock_guard.release(driver) }) catch {
+    _ => ()
+  })
+  let plan = self.migrate_with_lock(controller, options, Some(lock_guard))
+  lock_guard.release(driver)
+  plan
+}
+
+///|
+async fn heartbeat_lock_opt(
+  lock_guard : MigrationLockGuard?,
+  driver : &@driver.DatabaseDriver,
+  now_ms : Int64,
+) -> Unit raise MigrationError {
+  match lock_guard {
+    Some(guard_handle) => guard_handle.heartbeat(driver, now_ms)
+    None => ()
+  }
+}
+
+///|
+async fn MigrationEngine::migrate_with_lock(
+  self : MigrationEngine,
+  controller : @runtime.Controller,
+  options : MigrationOptions,
+  lock_guard : MigrationLockGuard?,
+) -> MigrationPlan raise MigrationError {
   let driver = controller.driver()
   let previous_manifest = match
     (load_migration_manifest(driver) catch {
@@ -434,6 +502,7 @@ pub async fn MigrationEngine::migrate(
         }
         let empty_schema_plan : MigrationSchemaPlan = {
           pre_recompute_ddl: [],
+          column_promotions: [],
           constraint_changes: [],
           blocking_changes: [],
           fact_property_backfills: [],
@@ -452,6 +521,7 @@ pub async fn MigrationEngine::migrate(
             dropped_empty_tables: [],
             invalidated_async_task_count: 0L,
             seeded_sequence_scopes: 0,
+            execution_stats: MigrationExecutionStats::empty(),
           }
         }
         controller.reset_scheduler()
@@ -508,6 +578,7 @@ pub async fn MigrationEngine::migrate(
           dropped_empty_tables: [],
           invalidated_async_task_count: 0L,
           seeded_sequence_scopes: 0,
+          execution_stats: MigrationExecutionStats::empty(),
         }
       }
     None => ()
@@ -529,12 +600,13 @@ pub async fn MigrationEngine::migrate(
   let approved_diff_hash = compute_migration_diff_hash(approved_diff)
   let dropped_tables = collect_approved_dropped_tables(approved_diff)
 
-  // Fail fast before any DDL if target dialect cannot safely execute planned constraint changes
+  // Fail fast before any DDL if target dialect cannot safely execute planned constraint/index changes
   assert_dialect_capabilities_for_schema_plan(
     controller.dialect(),
     validated.schema_plan,
     pre_catalog,
     dropped_tables~,
+    next_storage=Some(controller.storage),
   )
 
   if options.dry_run {
@@ -551,6 +623,7 @@ pub async fn MigrationEngine::migrate(
       dropped_empty_tables: [],
       invalidated_async_task_count: 0L,
       seeded_sequence_scopes: 0,
+      execution_stats: MigrationExecutionStats::empty(),
     }
   }
 
@@ -583,6 +656,7 @@ pub async fn MigrationEngine::migrate(
     monotonic_ts
   }
 
+  let stats_tracker = ExecutionStatsTracker::new()
   let (
     dropped_empty_tables,
     invalidated_async_task_count,
@@ -590,7 +664,15 @@ pub async fn MigrationEngine::migrate(
   ) = try {
     // Phase 1: pending -> schema-applied (pre-recompute additive DDL guarded by
     // BOTH `_MigrationOpLog_` and live catalog existence checks, outside main tx).
+    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
     check_fault_opt(options.fault_injector, MigrationFaultPoint::AfterPending)
+    validate_takeover_preserve_checks_before_phase1(
+      controller,
+      validated.schema_plan,
+      pre_catalog,
+      next_manifest,
+      approved_diff,
+    )
 
     apply_pre_recompute_ddl_with_op_log(
       controller.storage,
@@ -600,8 +682,10 @@ pub async fn MigrationEngine::migrate(
       validated.schema_plan,
       run.id,
       next_ts(),
+      dropped_tables~,
     )
 
+    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
     check_fault_opt(
       options.fault_injector,
       MigrationFaultPoint::BeforeSchemaApplied,
@@ -616,144 +700,291 @@ pub async fn MigrationEngine::migrate(
       )
       current_phase = MigrationPhase::SchemaApplied
     }
+    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
     check_fault_opt(
       options.fault_injector,
       MigrationFaultPoint::AfterSchemaApplied,
     )
 
-    // Phase 2..4: computation-applied -> constraints-applied -> manifest-written
-    // atomically inside a single SERIALIZABLE transaction.
-    let tx_out = @driver.with_transaction(
-      driver,
-      isolation=@driver.IsolationLevel::Serializable,
-      async fn(tx) {
-        // 1. Pre-recompute managed constraint cleanup (drop removed/redefined constraints)
-        apply_pre_recompute_constraint_cleanup_in_tx(
-          tx,
-          validated.schema_plan,
-          dropped_tables~,
-        )
+    // Determine Phase 2..4 execution mode (`D-06`):
+    // - Non-coupled plans with explicit `options.batch_size` (or resuming an in-flight
+    //   checkpointed run) run in Keyset batched short-transaction mode (`ReadCommitted`
+    //   batches persisting `_MigrationRunState_.checkpoint_json` on every batch).
+    // - Coupled plans (destructive deletion audit / DestructiveScope / _isDeleted_ /
+    //   Transform / Entity / Relation outputs / retained-table constraint tightening) or
+    //   default `options.batch_size == None` keep Phase 2..4 inside a single atomic
+    //   `SERIALIZABLE` transaction while still paginating every host scan via Keyset cursors.
+    let effective_batch_size = options.batch_size.unwrap_or(
+      default_migration_keyset_batch_size,
+    )
+    let atomic_coupled = has_atomic_rollback_coupling(
+      previous_manifest,
+      next_manifest,
+      validated.schema_plan,
+      validated.rebuild_plan,
+      approved_diff,
+      validated.deletion_scope,
+      dropped_tables,
+    )
+    let use_batched_short_tx = !atomic_coupled &&
+      (options.batch_size is Some(_) || run.checkpoint_json is Some(_))
 
-        // 2. Backfill declared default values on newly added fact properties
-        let initial_events : Array[@storage.RecordMutationEvent] = []
-        backfill_new_fact_property_defaults_in_tx(
+    let tx_out = if use_batched_short_tx {
+      let (inv_cnt, seeded_cnt) = if !current_phase.reached(
+          MigrationPhase::ComputationApplied,
+        ) {
+        let p2 = run_batched_short_tx_phase2(
           controller,
-          tx,
-          validated.schema_plan.fact_property_backfills,
-          options.handlers,
-          initial_events,
-        )
-
-        // 3. Compute FilteredEntity / FilteredRelation membership enter/leave events
-        let filtered_events = recompute_filtered_memberships_in_tx(
-          controller, tx, previous_manifest, next_manifest,
-        )
-        for fe in filtered_events {
-          initial_events.push(fe)
-        }
-
-        // 4. Re-verify computation-takeover live counts inside transaction
-        assert_computation_takeover_in_tx(controller.storage, tx, approved_diff)
-
-        // 5. Execute topological recomputation of affected computations with bidirectional deletion audit
-        let enforce_audit = MigrationDeletionAudit::new(
-          MigrationAuditMode::Enforce,
-        )
-        let recompute_out = run_migration_recomputations_in_tx(
-          controller,
-          tx,
+          driver,
+          lock_guard,
+          run,
           previous_manifest,
           next_manifest,
           approved_diff,
+          validated.schema_plan,
           validated.rebuild_plan,
           options.handlers,
-          initial_events,
-          audit=Some(enforce_audit),
-        )
-
-        // 5b. Bidirectional execution-time deletion audit before commit (REQ-06, D-07)
-        assert_executed_deletions_approved(approved_diff, enforce_audit)
-
-        // 6. Seed ScopedSequence initializers (Max / Replace) and enforce no-seed assertions
-        let seeded = seed_scoped_sequences_in_tx(controller, tx, approved_diff)
-
-        check_fault_opt(
+          dropped_tables,
+          effective_batch_size,
           options.fault_injector,
-          MigrationFaultPoint::BeforeComputationApplied,
-        )
-        update_migration_run_phase_in_tx(
-          tx,
-          run.id,
-          MigrationPhase::ComputationApplied,
-          MigrationRunStatus::Running,
-          next_ts(),
+          stats_tracker,
+          next_ts,
         )
         current_phase = MigrationPhase::ComputationApplied
-        check_fault_opt(
-          options.fault_injector,
-          MigrationFaultPoint::AfterComputationApplied,
-        )
+        (p2.invalidated_async_task_count, p2.seeded_sequence_scopes)
+      } else {
+        stats_tracker.mark_batched_short_tx()
+        (0L, 0)
+      }
 
-        // 7. Re-verify and drop approved empty fact tables
-        let dropped = assert_and_drop_empty_fact_tables_in_tx(tx, approved_diff)
-
-        // 8. Reconcile and verify all post-recompute managed constraints against live catalog
-        reconcile_post_recompute_constraints_in_tx(controller.storage, tx)
-
-        check_fault_opt(
-          options.fault_injector,
-          MigrationFaultPoint::BeforeConstraintsApplied,
-        )
-        update_migration_run_phase_in_tx(
-          tx,
-          run.id,
-          MigrationPhase::ConstraintsApplied,
-          MigrationRunStatus::Running,
-          next_ts(),
-        )
-        current_phase = MigrationPhase::ConstraintsApplied
-        check_fault_opt(
-          options.fault_injector,
-          MigrationFaultPoint::AfterConstraintsApplied,
-        )
-
-        // 9. Atomically switch _MigrationManifest_ (guarded by `_MigrationOpLog_`)
-        check_fault_opt(
-          options.fault_injector,
-          MigrationFaultPoint::BeforeManifestWritten,
-        )
-        let manifest_op_key = "manifest:current:" +
-          next_manifest.model_hash +
-          ":" +
-          approved_diff_hash
-        if !is_migration_op_complete_in_tx(tx, run.id, manifest_op_key) {
-          ensure_migration_manifest_table_in_tx(tx)
-          save_migration_manifest_in_tx(tx, updated_manifest, next_ts())
-          mark_migration_op_complete_in_tx(
+      // Phase 3..4 finalization tx: drop empty fact tables, reconcile constraints & indexes,
+      // switch `_MigrationManifest_`, and advance durable phase -> `manifest-written`.
+      heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+      let dropped = @driver.with_transaction(
+        driver,
+        isolation=@driver.IsolationLevel::Serializable,
+        async fn(tx) {
+          let dropped_tbls = assert_and_drop_empty_fact_tables_in_tx(
+            tx, approved_diff,
+          )
+          reconcile_post_recompute_constraints_in_tx(controller.storage, tx)
+          reconcile_post_recompute_managed_indexes_in_tx(
+            controller.storage,
+            tx,
+            previous_manifest,
+          )
+          check_fault_opt(
+            options.fault_injector,
+            MigrationFaultPoint::BeforeConstraintsApplied,
+          )
+          update_migration_run_phase_in_tx(
             tx,
             run.id,
-            manifest_op_key,
+            MigrationPhase::ConstraintsApplied,
+            MigrationRunStatus::Running,
             next_ts(),
           )
-        }
-        update_migration_run_phase_in_tx(
-          tx,
-          run.id,
-          MigrationPhase::ManifestWritten,
-          MigrationRunStatus::Running,
-          next_ts(),
-        )
-        current_phase = MigrationPhase::ManifestWritten
-        check_fault_opt(
-          options.fault_injector,
-          MigrationFaultPoint::AfterManifestWrittenInTx,
-        )
+          current_phase = MigrationPhase::ConstraintsApplied
+          check_fault_opt(
+            options.fault_injector,
+            MigrationFaultPoint::AfterConstraintsApplied,
+          )
+          check_fault_opt(
+            options.fault_injector,
+            MigrationFaultPoint::BeforeManifestWritten,
+          )
+          let manifest_op_key = "manifest:current:" +
+            next_manifest.model_hash +
+            ":" +
+            approved_diff_hash
+          if !is_migration_op_complete_in_tx(tx, run.id, manifest_op_key) {
+            ensure_migration_manifest_table_in_tx(tx)
+            save_migration_manifest_in_tx(tx, updated_manifest, next_ts())
+            mark_migration_op_complete_in_tx(
+              tx,
+              run.id,
+              manifest_op_key,
+              next_ts(),
+            )
+          }
+          update_migration_run_phase_in_tx(
+            tx,
+            run.id,
+            MigrationPhase::ManifestWritten,
+            MigrationRunStatus::Running,
+            next_ts(),
+          )
+          current_phase = MigrationPhase::ManifestWritten
+          check_fault_opt(
+            options.fault_injector,
+            MigrationFaultPoint::AfterManifestWrittenInTx,
+          )
+          dropped_tbls
+        },
+      )
+      (dropped, inv_cnt, seeded_cnt)
+    } else {
+      // Phase 2..4: computation-applied -> constraints-applied -> manifest-written
+      // atomically inside a single SERIALIZABLE transaction (with Keyset cursor pagination).
+      @driver.with_transaction(
+        driver,
+        isolation=@driver.IsolationLevel::Serializable,
+        async fn(tx) {
+          // 1. Pre-recompute managed constraint cleanup (drop removed/redefined constraints)
+          apply_pre_recompute_constraint_cleanup_in_tx(
+            tx,
+            validated.schema_plan,
+            dropped_tables~,
+          )
 
-        (dropped, recompute_out.invalidated_async_task_count, seeded)
-      },
-    )
+          // 2. Backfill declared default values on newly added fact properties
+          let initial_events : Array[@storage.RecordMutationEvent] = []
+          backfill_new_fact_property_defaults_in_tx(
+            controller,
+            tx,
+            validated.schema_plan.fact_property_backfills,
+            options.handlers,
+            initial_events,
+            stats=Some(stats_tracker),
+            batch_size=effective_batch_size,
+          )
+
+          // 3. Compute FilteredEntity / FilteredRelation membership enter/leave events
+          let filtered_events = recompute_filtered_memberships_in_tx(
+            controller,
+            tx,
+            previous_manifest,
+            next_manifest,
+            batch_size=effective_batch_size,
+          )
+          for fe in filtered_events {
+            initial_events.push(fe)
+          }
+
+          // 4. Re-verify computation-takeover live counts inside transaction
+          assert_computation_takeover_in_tx(
+            controller.storage,
+            tx,
+            previous_manifest,
+            next_manifest,
+            approved_diff,
+          )
+
+          // 5. Execute topological recomputation of affected computations with bidirectional deletion audit
+          let enforce_audit = MigrationDeletionAudit::new(
+            MigrationAuditMode::Enforce,
+          )
+          let recompute_out = run_migration_recomputations_in_tx(
+            controller,
+            tx,
+            previous_manifest,
+            next_manifest,
+            approved_diff,
+            validated.rebuild_plan,
+            options.handlers,
+            initial_events,
+            audit=Some(enforce_audit),
+            stats=Some(stats_tracker),
+            batch_size=effective_batch_size,
+          )
+
+          // 5b. Bidirectional execution-time deletion audit before commit (REQ-06, D-07)
+          assert_executed_deletions_approved(approved_diff, enforce_audit)
+
+          // 6. Seed ScopedSequence initializers (Max / Replace) and enforce no-seed assertions
+          let seeded = seed_scoped_sequences_in_tx(
+            controller,
+            tx,
+            approved_diff,
+            batch_size=effective_batch_size,
+          )
+
+          check_fault_opt(
+            options.fault_injector,
+            MigrationFaultPoint::BeforeComputationApplied,
+          )
+          update_migration_run_phase_in_tx(
+            tx,
+            run.id,
+            MigrationPhase::ComputationApplied,
+            MigrationRunStatus::Running,
+            next_ts(),
+          )
+          current_phase = MigrationPhase::ComputationApplied
+          check_fault_opt(
+            options.fault_injector,
+            MigrationFaultPoint::AfterComputationApplied,
+          )
+
+          // 7. Re-verify and drop approved empty fact tables
+          let dropped = assert_and_drop_empty_fact_tables_in_tx(
+            tx, approved_diff,
+          )
+
+          // 8. Reconcile and verify all post-recompute managed constraints & secondary indexes against live catalog
+          reconcile_post_recompute_constraints_in_tx(controller.storage, tx)
+          reconcile_post_recompute_managed_indexes_in_tx(
+            controller.storage,
+            tx,
+            previous_manifest,
+          )
+
+          check_fault_opt(
+            options.fault_injector,
+            MigrationFaultPoint::BeforeConstraintsApplied,
+          )
+          update_migration_run_phase_in_tx(
+            tx,
+            run.id,
+            MigrationPhase::ConstraintsApplied,
+            MigrationRunStatus::Running,
+            next_ts(),
+          )
+          current_phase = MigrationPhase::ConstraintsApplied
+          check_fault_opt(
+            options.fault_injector,
+            MigrationFaultPoint::AfterConstraintsApplied,
+          )
+
+          // 9. Atomically switch _MigrationManifest_ (guarded by `_MigrationOpLog_`)
+          check_fault_opt(
+            options.fault_injector,
+            MigrationFaultPoint::BeforeManifestWritten,
+          )
+          let manifest_op_key = "manifest:current:" +
+            next_manifest.model_hash +
+            ":" +
+            approved_diff_hash
+          if !is_migration_op_complete_in_tx(tx, run.id, manifest_op_key) {
+            ensure_migration_manifest_table_in_tx(tx)
+            save_migration_manifest_in_tx(tx, updated_manifest, next_ts())
+            mark_migration_op_complete_in_tx(
+              tx,
+              run.id,
+              manifest_op_key,
+              next_ts(),
+            )
+          }
+          update_migration_run_phase_in_tx(
+            tx,
+            run.id,
+            MigrationPhase::ManifestWritten,
+            MigrationRunStatus::Running,
+            next_ts(),
+          )
+          current_phase = MigrationPhase::ManifestWritten
+          check_fault_opt(
+            options.fault_injector,
+            MigrationFaultPoint::AfterManifestWrittenInTx,
+          )
+
+          (dropped, recompute_out.invalidated_async_task_count, seeded)
+        },
+      )
+    }
 
     // Phase 5: main tx has committed (`manifest-written`); finalize `_MigrationRunState_` to `succeeded`.
+    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
     check_fault_opt(
       options.fault_injector,
       MigrationFaultPoint::AfterManifestWrittenPostCommit,
@@ -769,6 +1000,10 @@ pub async fn MigrationEngine::migrate(
   } catch {
     err => {
       let norm = normalize_migration_error(err, current_phase.as_str())
+      match norm {
+        MigrationError::MigrationLockBusy(..) => raise norm
+        _ => ()
+      }
       finish_migration_run(
         driver,
         run.id,
@@ -801,5 +1036,6 @@ pub async fn MigrationEngine::migrate(
     dropped_empty_tables,
     invalidated_async_task_count,
     seeded_sequence_scopes,
+    execution_stats: stats_tracker.snapshot(),
   }
 }

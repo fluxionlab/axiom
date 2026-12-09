@@ -328,6 +328,7 @@ pub(all) suberror MigrationError {
     requested_target_model_hash~ : String,
     message~ : String,
   )
+  MigrationLockBusy(lock_key~ : Int64, holder_id~ : String?, message~ : String)
   ManifestCorrupted(message~ : String)
   Runtime(@runtime.RuntimeError)
   Storage(@storage.StorageError)
@@ -353,6 +354,7 @@ pub fn MigrationError::message(self : MigrationError) -> String {
     MigrationError::InvalidPersistedState(message~, ..) => message
     MigrationError::FaultInjected(message~, ..) => message
     MigrationError::MigrationRunConflict(message~, ..) => message
+    MigrationError::MigrationLockBusy(message~, ..) => message
     MigrationError::ManifestCorrupted(message~) => message
     MigrationError::Runtime(e) => @debug.to_string(e)
     MigrationError::Storage(e) => @debug.to_string(e)

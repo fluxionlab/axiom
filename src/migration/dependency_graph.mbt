@@ -455,6 +455,157 @@ fn extract_non_empty_string_field(
 }
 
 ///|
+fn dep_graph_resolve_data_deps_array(
+  manifest : MigrationManifest,
+  entity_names : Map[String, Bool],
+  relation_by_name : Map[String, RelationManifest],
+  entity_props_by_name : Map[String, Map[String, Bool]],
+  relation_props_by_name : Map[String, Map[String, Bool]],
+  view_parents : Map[String, Array[String]],
+  comp : ComputationManifest,
+  host_record : String?,
+  dd : Map[String, Json],
+  add : (String) -> Unit,
+) -> Unit {
+  match dd.get("data_deps") {
+    Some(Json::Array(arr)) =>
+      for item in arr {
+        match item {
+          Json::Object(dep_obj) =>
+            match dep_obj.get("dep") {
+              Some(Json::Object(kind_obj)) =>
+                match kind_obj.get("tag") {
+                  Some(Json::String("RecordDep")) =>
+                    match
+                      extract_non_empty_string_field(kind_obj, "record_name") {
+                      Some(rn) => {
+                        add("lifecycle:" + rn)
+                        let dep_aq = extract_string_array_field(
+                          kind_obj, "attribute_query",
+                        )
+                        if dep_aq.length() == 0 || dep_aq.contains("*") {
+                          add("allprops:" + rn)
+                        } else {
+                          for p in dep_aq {
+                            dep_graph_resolve_path(
+                              manifest, view_parents, relation_by_name, rn, p, add,
+                            )
+                          }
+                        }
+                        match kind_obj.get("match_exp") {
+                          Some(me) => {
+                            let dep_mkeys : Array[String] = []
+                            extract_bool_exp_atom_keys(me, dep_mkeys)
+                            for mk in dep_mkeys {
+                              dep_graph_resolve_path(
+                                manifest, view_parents, relation_by_name, rn, mk,
+                                add,
+                              )
+                            }
+                          }
+                          None => ()
+                        }
+                      }
+                      None => ()
+                    }
+                  Some(Json::String("PropertyDep")) =>
+                    match
+                      extract_non_empty_string_field(kind_obj, "property_path") {
+                      Some(pp) => {
+                        let segs = dep_graph_split_path(pp)
+                        if segs.length() >= 2 {
+                          let first = segs[0]
+                          let host_is_rel = (
+                              comp.target_kind == "property" ||
+                              comp.target_kind == "properties"
+                            ) &&
+                            relation_by_name.contains(comp.target_record)
+                          let is_host_relative = match host_record {
+                            Some(hr) => {
+                              let is_rel_alias = host_is_rel &&
+                                (
+                                  first == "source" ||
+                                  first == "target" ||
+                                  first == "link" ||
+                                  first == "&"
+                                )
+                              let host_has = is_rel_alias ||
+                                dep_graph_record_has_prop(
+                                  entity_props_by_name, relation_props_by_name, view_parents,
+                                  hr, first,
+                                ) ||
+                                dep_graph_find_relation_endpoints(
+                                  manifest, view_parents, relation_by_name, hr, first,
+                                ).length() >
+                                0
+                              if host_has {
+                                true
+                              } else {
+                                !(entity_names.contains(first) ||
+                                relation_by_name.contains(first))
+                              }
+                            }
+                            None => false
+                          }
+                          if is_host_relative {
+                            match host_record {
+                              Some(hr) =>
+                                dep_graph_resolve_path(
+                                  manifest, view_parents, relation_by_name, hr, pp,
+                                  add,
+                                )
+                              None => ()
+                            }
+                          } else {
+                            add("lifecycle:" + first)
+                            let rest = dep_graph_join_from(segs, 1)
+                            dep_graph_resolve_path(
+                              manifest, view_parents, relation_by_name, first, rest,
+                              add,
+                            )
+                          }
+                        } else if segs.length() == 1 {
+                          let seg = segs[0]
+                          match host_record {
+                            Some(hr) =>
+                              dep_graph_resolve_path(
+                                manifest, view_parents, relation_by_name, hr, seg,
+                                add,
+                              )
+                            None => ()
+                          }
+                          if (
+                              entity_names.contains(seg) ||
+                              relation_by_name.contains(seg)
+                            ) &&
+                            host_record != Some(seg) {
+                            add("lifecycle:" + seg)
+                            add("allprops:" + seg)
+                          }
+                        }
+                      }
+                      None => ()
+                    }
+                  Some(Json::String("DictionaryDep")) =>
+                    match
+                      extract_non_empty_string_field(
+                        kind_obj, "dictionary_name",
+                      ) {
+                      Some(dn) => add("dict:" + dn)
+                      None => ()
+                    }
+                  _ => ()
+                }
+              _ => ()
+            }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+}
+
+///|
 fn extract_computation_consumption(
   manifest : MigrationManifest,
   entity_names : Map[String, Bool],
@@ -464,7 +615,8 @@ fn extract_computation_consumption(
   view_parents : Map[String, Array[String]],
   comp : ComputationManifest,
 ) -> ComputationChannelConsumption {
-  let host_record : String? = if comp.target_kind == "property" {
+  let host_record : String? = if comp.target_kind == "property" ||
+    comp.target_kind == "properties" {
     Some(comp.target_record)
   } else {
     None
@@ -506,98 +658,342 @@ fn extract_computation_consumption(
   let weight_field_opt = extract_non_empty_string_field(
     args_obj, "weight_field",
   )
+  let order_field_opt = extract_non_empty_string_field(args_obj, "order_field")
+  let tie_breaker_opt = extract_non_empty_string_field(
+    args_obj, "tie_breaker_field",
+  )
+
+  let resolve_agg_fields_on_record = fn(rn : String) -> Unit {
+    add("lifecycle:" + rn)
+    match value_field_opt {
+      Some(vf) =>
+        dep_graph_resolve_path(
+          manifest, view_parents, relation_by_name, rn, vf, add,
+        )
+      None => ()
+    }
+    match weight_field_opt {
+      Some(wf) =>
+        dep_graph_resolve_path(
+          manifest, view_parents, relation_by_name, rn, wf, add,
+        )
+      None => ()
+    }
+    match order_field_opt {
+      Some(of) =>
+        dep_graph_resolve_path(
+          manifest, view_parents, relation_by_name, rn, of, add,
+        )
+      None => ()
+    }
+    match tie_breaker_opt {
+      Some(tf) =>
+        dep_graph_resolve_path(
+          manifest, view_parents, relation_by_name, rn, tf, add,
+        )
+      None => ()
+    }
+    for mk in match_keys {
+      dep_graph_resolve_path(
+        manifest, view_parents, relation_by_name, rn, mk, add,
+      )
+    }
+    if has_callback && (aq.length() == 0 || aq.contains("*")) {
+      add("allprops:" + rn)
+    } else {
+      for p in aq {
+        dep_graph_resolve_path(
+          manifest, view_parents, relation_by_name, rn, p, add,
+        )
+      }
+    }
+  }
+
+  let resolve_agg_fields_on_rel = fn(
+    rel : RelationManifest,
+    opp : String,
+  ) -> Unit {
+    add("lifecycle:" + rel.name)
+    add("lifecycle:" + opp)
+    match value_field_opt {
+      Some(vf) =>
+        dep_graph_resolve_rel_agg_field(
+          manifest, view_parents, relation_by_name, entity_props_by_name, relation_props_by_name,
+          rel, opp, vf, add,
+        )
+      None => ()
+    }
+    match weight_field_opt {
+      Some(wf) =>
+        dep_graph_resolve_rel_agg_field(
+          manifest, view_parents, relation_by_name, entity_props_by_name, relation_props_by_name,
+          rel, opp, wf, add,
+        )
+      None => ()
+    }
+    match order_field_opt {
+      Some(of) =>
+        dep_graph_resolve_rel_agg_field(
+          manifest, view_parents, relation_by_name, entity_props_by_name, relation_props_by_name,
+          rel, opp, of, add,
+        )
+      None => ()
+    }
+    match tie_breaker_opt {
+      Some(tf) =>
+        dep_graph_resolve_rel_agg_field(
+          manifest, view_parents, relation_by_name, entity_props_by_name, relation_props_by_name,
+          rel, opp, tf, add,
+        )
+      None => ()
+    }
+    for mk in match_keys {
+      dep_graph_resolve_rel_agg_field(
+        manifest, view_parents, relation_by_name, entity_props_by_name, relation_props_by_name,
+        rel, opp, mk, add,
+      )
+    }
+    if has_callback && (aq.length() == 0 || aq.contains("*")) {
+      add("allprops:" + opp)
+    } else {
+      for p in aq {
+        dep_graph_resolve_rel_agg_field(
+          manifest, view_parents, relation_by_name, entity_props_by_name, relation_props_by_name,
+          rel, opp, p, add,
+        )
+      }
+    }
+  }
 
   match comp.computation_type {
-    "Count" | "Summation" | "WeightedSummation" | "Average" | "Every" | "Any" => {
-      let prop_name_opt = extract_non_empty_string_field(dd, "property_name")
-      match prop_name_opt {
-        Some(pn) => {
-          let endpoints = dep_graph_find_relation_endpoints(
-            manifest,
-            view_parents,
-            relation_by_name,
-            comp.target_record,
-            pn,
-          )
-          if endpoints.length() > 0 {
-            for pair in endpoints {
-              let (rel, opp) = pair
-              add("lifecycle:" + rel.name)
-              add("lifecycle:" + opp)
-              match value_field_opt {
-                Some(vf) =>
-                  dep_graph_resolve_rel_agg_field(
-                    manifest, view_parents, relation_by_name, entity_props_by_name,
-                    relation_props_by_name, rel, opp, vf, add,
-                  )
-                None => ()
-              }
-              match weight_field_opt {
-                Some(wf) =>
-                  dep_graph_resolve_rel_agg_field(
-                    manifest, view_parents, relation_by_name, entity_props_by_name,
-                    relation_props_by_name, rel, opp, wf, add,
-                  )
-                None => ()
-              }
-              for mk in match_keys {
-                dep_graph_resolve_rel_agg_field(
-                  manifest, view_parents, relation_by_name, entity_props_by_name,
-                  relation_props_by_name, rel, opp, mk, add,
-                )
-              }
-              if has_callback && (aq.length() == 0 || aq.contains("*")) {
-                add("allprops:" + opp)
-              } else {
-                for p in aq {
-                  dep_graph_resolve_rel_agg_field(
-                    manifest, view_parents, relation_by_name, entity_props_by_name,
-                    relation_props_by_name, rel, opp, p, add,
-                  )
-                }
-              }
-            }
-          } else {
-            add("prop:" + comp.target_record + "." + pn)
-          }
-        }
-        None => {
-          let rn = extract_non_empty_string_field(dd, "record_name").unwrap_or(
-            "",
-          )
-          if rn.length() > 0 {
-            add("lifecycle:" + rn)
-            match value_field_opt {
-              Some(vf) =>
-                dep_graph_resolve_path(
-                  manifest, view_parents, relation_by_name, rn, vf, add,
-                )
-              None => ()
-            }
-            match weight_field_opt {
-              Some(wf) =>
-                dep_graph_resolve_path(
-                  manifest, view_parents, relation_by_name, rn, wf, add,
-                )
-              None => ()
-            }
-            for mk in match_keys {
-              dep_graph_resolve_path(
-                manifest, view_parents, relation_by_name, rn, mk, add,
+    "Count"
+    | "Summation"
+    | "WeightedSummation"
+    | "Average"
+    | "Every"
+    | "Any"
+    | "Min"
+    | "Max"
+    | "LatestBy" => {
+      let mut handled_join_key = false
+      match dd.get("join_key") {
+        Some(Json::Object(jk_obj)) =>
+          match jk_obj.get("tag") {
+            Some(Json::String("KeyEquiJoin")) => {
+              handled_join_key = true
+              let rn = extract_non_empty_string_field(dd, "record_name").unwrap_or(
+                "",
               )
-            }
-            if has_callback && (aq.length() == 0 || aq.contains("*")) {
-              add("allprops:" + rn)
-            } else {
-              for p in aq {
-                dep_graph_resolve_path(
-                  manifest, view_parents, relation_by_name, rn, p, add,
-                )
+              if rn.length() > 0 {
+                resolve_agg_fields_on_record(rn)
               }
+              match jk_obj.get("pairs") {
+                Some(Json::Array(pairs)) =>
+                  for p in pairs {
+                    match p {
+                      Json::Object(po) => {
+                        match
+                          (
+                            host_record,
+                            extract_non_empty_string_field(po, "host_property"),
+                          ) {
+                          (Some(hr), Some(hp)) => add("prop:" + hr + "." + hp)
+                          _ => ()
+                        }
+                        match
+                          extract_non_empty_string_field(po, "source_property") {
+                          Some(sp) if rn.length() > 0 =>
+                            add("prop:" + rn + "." + sp)
+                          _ => ()
+                        }
+                      }
+                      _ => ()
+                    }
+                  }
+                _ => ()
+              }
+            }
+            Some(Json::String("RelationPath")) => {
+              handled_join_key = true
+              match extract_non_empty_string_field(jk_obj, "relation_name") {
+                Some(rel_name) =>
+                  match relation_by_name.get(rel_name) {
+                    Some(rel) => {
+                      let dir = extract_non_empty_string_field(
+                        jk_obj, "direction",
+                      ).unwrap_or("FromSource")
+                      let opp = if dir == "FromTarget" {
+                        rel.source
+                      } else {
+                        rel.target
+                      }
+                      resolve_agg_fields_on_rel(rel, opp)
+                    }
+                    None => add("lifecycle:" + rel_name)
+                  }
+                None => ()
+              }
+            }
+            _ => ()
+          }
+        _ => ()
+      }
+      if !handled_join_key {
+        let prop_name_opt = extract_non_empty_string_field(dd, "property_name")
+        match prop_name_opt {
+          Some(pn) => {
+            let endpoints = dep_graph_find_relation_endpoints(
+              manifest,
+              view_parents,
+              relation_by_name,
+              comp.target_record,
+              pn,
+            )
+            if endpoints.length() > 0 {
+              for pair in endpoints {
+                resolve_agg_fields_on_rel(pair.0, pair.1)
+              }
+            } else {
+              add("prop:" + comp.target_record + "." + pn)
+            }
+          }
+          None => {
+            let rn = extract_non_empty_string_field(dd, "record_name").unwrap_or(
+              "",
+            )
+            if rn.length() > 0 {
+              resolve_agg_fields_on_record(rn)
             }
           }
         }
       }
+    }
+    "Lookup" => {
+      let ptr_opt = match
+        extract_non_empty_string_field(dd, "pointer_property") {
+        Some(p) => Some(p)
+        None => extract_non_empty_string_field(args_obj, "pointer_property")
+      }
+      match (host_record, ptr_opt) {
+        (Some(hr), Some(ptr)) => add("prop:" + hr + "." + ptr)
+        _ => ()
+      }
+      let target_ent = extract_non_empty_string_field(dd, "target_entity").unwrap_or(
+        "",
+      )
+      if target_ent.length() > 0 {
+        add("lifecycle:" + target_ent)
+        match extract_non_empty_string_field(dd, "target_key") {
+          Some(tk) => add("prop:" + target_ent + "." + tk)
+          None => ()
+        }
+        match args_obj.get("projections") {
+          Some(Json::Array(projs)) =>
+            for item in projs {
+              match item {
+                Json::Object(po) =>
+                  match extract_non_empty_string_field(po, "target_property") {
+                    Some(tp) =>
+                      dep_graph_resolve_path(
+                        manifest, view_parents, relation_by_name, target_ent, tp,
+                        add,
+                      )
+                    None => ()
+                  }
+                _ => ()
+              }
+            }
+          _ => ()
+        }
+      }
+      match dd.get("join_key") {
+        Some(Json::Object(jk_obj)) =>
+          match jk_obj.get("tag") {
+            Some(Json::String("KeyEquiJoin")) =>
+              match jk_obj.get("pairs") {
+                Some(Json::Array(pairs)) =>
+                  for p in pairs {
+                    match p {
+                      Json::Object(po) => {
+                        match
+                          (
+                            host_record,
+                            extract_non_empty_string_field(po, "host_property"),
+                          ) {
+                          (Some(hr), Some(hp)) => add("prop:" + hr + "." + hp)
+                          _ => ()
+                        }
+                        match
+                          extract_non_empty_string_field(po, "source_property") {
+                          Some(sp) if target_ent.length() > 0 =>
+                            add("prop:" + target_ent + "." + sp)
+                          _ => ()
+                        }
+                      }
+                      _ => ()
+                    }
+                  }
+                _ => ()
+              }
+            Some(Json::String("RelationPath")) =>
+              match extract_non_empty_string_field(jk_obj, "relation_name") {
+                Some(rel_name) => add("lifecycle:" + rel_name)
+                None => ()
+              }
+            _ => ()
+          }
+        _ => ()
+      }
+    }
+    "KeyedProjection" => {
+      match dd.get("sources") {
+        Some(Json::Array(srcs)) =>
+          for item in srcs {
+            match item {
+              Json::Object(sobj) =>
+                match extract_non_empty_string_field(sobj, "record_name") {
+                  Some(rn) => {
+                    add("lifecycle:" + rn)
+                    let src_aq = extract_string_array_field(
+                      sobj, "attribute_query",
+                    )
+                    if src_aq.length() == 0 || src_aq.contains("*") {
+                      add("allprops:" + rn)
+                    } else {
+                      for p in src_aq {
+                        dep_graph_resolve_path(
+                          manifest, view_parents, relation_by_name, rn, p, add,
+                        )
+                      }
+                    }
+                    match sobj.get("match_exp") {
+                      Some(me) => {
+                        let mkeys : Array[String] = []
+                        extract_bool_exp_atom_keys(me, mkeys)
+                        for mk in mkeys {
+                          dep_graph_resolve_path(
+                            manifest, view_parents, relation_by_name, rn, mk, add,
+                          )
+                        }
+                      }
+                      None => ()
+                    }
+                  }
+                  None => ()
+                }
+              Json::String(rn) if rn.length() > 0 => {
+                add("lifecycle:" + rn)
+                add("allprops:" + rn)
+              }
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+      dep_graph_resolve_data_deps_array(
+        manifest, entity_names, relation_by_name, entity_props_by_name, relation_props_by_name,
+        view_parents, comp, host_record, dd, add,
+      )
     }
     "Transform" =>
       match extract_non_empty_string_field(dd, "record_name") {
@@ -617,146 +1013,11 @@ fn extract_computation_consumption(
       }
     _ => {
       // RealTime, RealDictionary, Custom (and any future data-dep spec)
-      match dd.get("data_deps") {
-        Some(Json::Array(arr)) =>
-          for item in arr {
-            match item {
-              Json::Object(dep_obj) =>
-                match dep_obj.get("dep") {
-                  Some(Json::Object(kind_obj)) =>
-                    match kind_obj.get("tag") {
-                      Some(Json::String("RecordDep")) =>
-                        match
-                          extract_non_empty_string_field(
-                            kind_obj, "record_name",
-                          ) {
-                          Some(rn) => {
-                            add("lifecycle:" + rn)
-                            let dep_aq = extract_string_array_field(
-                              kind_obj, "attribute_query",
-                            )
-                            if dep_aq.length() == 0 || dep_aq.contains("*") {
-                              add("allprops:" + rn)
-                            } else {
-                              for p in dep_aq {
-                                dep_graph_resolve_path(
-                                  manifest, view_parents, relation_by_name, rn, p,
-                                  add,
-                                )
-                              }
-                            }
-                            match kind_obj.get("match_exp") {
-                              Some(me) => {
-                                let dep_mkeys : Array[String] = []
-                                extract_bool_exp_atom_keys(me, dep_mkeys)
-                                for mk in dep_mkeys {
-                                  dep_graph_resolve_path(
-                                    manifest, view_parents, relation_by_name, rn,
-                                    mk, add,
-                                  )
-                                }
-                              }
-                              None => ()
-                            }
-                          }
-                          None => ()
-                        }
-                      Some(Json::String("PropertyDep")) =>
-                        match
-                          extract_non_empty_string_field(
-                            kind_obj, "property_path",
-                          ) {
-                          Some(pp) => {
-                            let segs = dep_graph_split_path(pp)
-                            if segs.length() >= 2 {
-                              let first = segs[0]
-                              let host_is_rel = comp.target_kind == "property" &&
-                                relation_by_name.contains(comp.target_record)
-                              let is_host_relative = match host_record {
-                                Some(hr) => {
-                                  let is_rel_alias = host_is_rel &&
-                                    (
-                                      first == "source" ||
-                                      first == "target" ||
-                                      first == "link" ||
-                                      first == "&"
-                                    )
-                                  let host_has = is_rel_alias ||
-                                    dep_graph_record_has_prop(
-                                      entity_props_by_name, relation_props_by_name,
-                                      view_parents, hr, first,
-                                    ) ||
-                                    dep_graph_find_relation_endpoints(
-                                      manifest, view_parents, relation_by_name, hr,
-                                      first,
-                                    ).length() >
-                                    0
-                                  if host_has {
-                                    true
-                                  } else {
-                                    !(entity_names.contains(first) ||
-                                    relation_by_name.contains(first))
-                                  }
-                                }
-                                None => false
-                              }
-                              if is_host_relative {
-                                match host_record {
-                                  Some(hr) =>
-                                    dep_graph_resolve_path(
-                                      manifest, view_parents, relation_by_name, hr,
-                                      pp, add,
-                                    )
-                                  None => ()
-                                }
-                              } else {
-                                add("lifecycle:" + first)
-                                let rest = dep_graph_join_from(segs, 1)
-                                dep_graph_resolve_path(
-                                  manifest, view_parents, relation_by_name, first,
-                                  rest, add,
-                                )
-                              }
-                            } else if segs.length() == 1 {
-                              let seg = segs[0]
-                              match host_record {
-                                Some(hr) =>
-                                  dep_graph_resolve_path(
-                                    manifest, view_parents, relation_by_name, hr,
-                                    seg, add,
-                                  )
-                                None => ()
-                              }
-                              if (
-                                  entity_names.contains(seg) ||
-                                  relation_by_name.contains(seg)
-                                ) &&
-                                host_record != Some(seg) {
-                                add("lifecycle:" + seg)
-                                add("allprops:" + seg)
-                              }
-                            }
-                          }
-                          None => ()
-                        }
-                      Some(Json::String("DictionaryDep")) =>
-                        match
-                          extract_non_empty_string_field(
-                            kind_obj, "dictionary_name",
-                          ) {
-                          Some(dn) => add("dict:" + dn)
-                          None => ()
-                        }
-                      _ => ()
-                    }
-                  _ => ()
-                }
-              _ => ()
-            }
-          }
-        _ => ()
-      }
-      if comp.target_kind == "property" {
+      dep_graph_resolve_data_deps_array(
+        manifest, entity_names, relation_by_name, entity_props_by_name, relation_props_by_name,
+        view_parents, comp, host_record, dd, add,
+      )
+      if comp.target_kind == "property" || comp.target_kind == "properties" {
         for p in aq {
           dep_graph_resolve_path(
             manifest,
@@ -981,29 +1242,77 @@ fn MigrationDependencyGraph::seed_computation_output(
         }
       }
     }
-    "property" =>
+    "property" => {
+      let direct_targets = dep_graph_collect_view_ancestors(
+        self.view_parents,
+        comp.target_record,
+      )
+      let emitted_props : Array[String] = []
       match comp.target_property {
-        Some(p) => {
-          let direct_targets = dep_graph_collect_view_ancestors(
-            self.view_parents,
-            comp.target_record,
-          )
-          for t in direct_targets {
-            if closure.add_channel("prop:" + t + "." + p) {
+        Some(p) => dep_graph_push_unique(emitted_props, p)
+        None => ()
+      }
+      // For RecordStateMachine / Lookup declared on a single property target, also emit any
+      // additional owned properties declared in `spec_json.state.owned_properties` / `args.owned_properties`.
+      if comp.computation_type == "RecordStateMachine" ||
+        comp.computation_type == "Lookup" {
+        match comp.spec_json {
+          Json::Object(so) => {
+            match so.get("state") {
+              Some(Json::Object(st)) =>
+                for op in extract_string_array_field(st, "owned_properties") {
+                  dep_graph_push_unique(emitted_props, op)
+                }
+              _ => ()
+            }
+            match so.get("args") {
+              Some(Json::Object(ao)) =>
+                for op in extract_string_array_field(ao, "owned_properties") {
+                  dep_graph_push_unique(emitted_props, op)
+                }
+              _ => ()
+            }
+          }
+          _ => ()
+        }
+      }
+      for p in emitted_props {
+        for t in direct_targets {
+          if closure.add_channel("prop:" + t + "." + p) {
+            changed = true
+          }
+          if p == @core.hard_deletion_property_name {
+            if closure.add_channel("lifecycle:" + t) {
               changed = true
             }
-            if p == @core.hard_deletion_property_name {
-              if closure.add_channel("lifecycle:" + t) {
-                changed = true
-              }
-              if include_deleting && closure.add_deleting_record(t) {
-                changed = true
-              }
+            if include_deleting && closure.add_deleting_record(t) {
+              changed = true
             }
           }
         }
-        None => ()
       }
+    }
+    "properties" => {
+      let direct_targets = dep_graph_collect_view_ancestors(
+        self.view_parents,
+        comp.target_record,
+      )
+      for p in comp.target_properties {
+        for t in direct_targets {
+          if closure.add_channel("prop:" + t + "." + p) {
+            changed = true
+          }
+          if p == @core.hard_deletion_property_name {
+            if closure.add_channel("lifecycle:" + t) {
+              changed = true
+            }
+            if include_deleting && closure.add_deleting_record(t) {
+              changed = true
+            }
+          }
+        }
+      }
+    }
     _ => ()
   }
   changed

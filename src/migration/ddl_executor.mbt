@@ -193,6 +193,34 @@ fn compile_migration_create_entity_table_sql(
 }
 
 ///|
+fn schema_needs_outbox_table(schema : @core.Schema) -> Bool {
+  schema.outboxes.length() > 0 || schema.external_processes.length() > 0
+}
+
+///|
+fn schema_needs_scheduled_trigger_table(schema : @core.Schema) -> Bool {
+  schema.scheduled_triggers.length() > 0 ||
+  schema.external_processes.length() > 0
+}
+
+///|
+fn compile_migration_managed_index_ddl(
+  schema_dialect : @storage.SchemaDialect,
+  spec : @storage.ManagedIndexSpec,
+  col_by_prop : Map[String, @storage.ColumnMapping],
+) -> String raise MigrationError {
+  @storage.compile_managed_index_ddl(schema_dialect, spec, col_by_prop) catch {
+    @storage.StorageError::Unsupported(reason) =>
+      raise MigrationError::DialectCapability(
+        dialect=schema_dialect.dialect,
+        operation="create-managed-index",
+        reason~,
+      )
+    err => raise MigrationError::Storage(err)
+  }
+}
+
+///|
 fn compile_migration_new_entity_pre_indexes_with_keys(
   storage : @storage.ERStorage,
   mapping : @storage.EntityMapping,
@@ -253,6 +281,14 @@ fn compile_migration_new_entity_pre_indexes_with_keys(
         ")",
       ),
     )
+  }
+  for idx in mapping.indexes {
+    let idx_sql = compile_migration_managed_index_ddl(
+      storage.schema_dialect,
+      idx,
+      mapping.column_by_property,
+    )
+    ddls.push(("managed:" + idx.physical_name, idx_sql))
   }
   ddls
 }
@@ -402,6 +438,15 @@ fn compile_migration_join_table_sql(
         storage.dialect.quote_identifier(target_column) +
         ")",
       ]
+      for idx in rel.indexes {
+        ddls.push(
+          compile_migration_managed_index_ddl(
+            storage.schema_dialect,
+            idx,
+            rel.column_by_property,
+          ),
+        )
+      }
       ddls
     }
   }
@@ -494,12 +539,132 @@ fn assert_dialect_capabilities_for_schema_plan(
   schema_plan : MigrationSchemaPlan,
   pre_catalog : DatabaseCatalog,
   dropped_tables~ : Map[String, Bool] = Map([]),
+  next_storage~ : @storage.ERStorage? = None,
 ) -> Unit raise MigrationError {
   if dialect != @driver.Dialect::Sqlite {
     return
   }
+  match next_storage {
+    Some(st) => {
+      for ename in st.table_map.entity_order {
+        match st.table_map.entities.get(ename) {
+          Some(em) =>
+            for col in em.columns {
+              match col.logical_kind {
+                @storage.ColumnLogicalKind::Decimal(precision~, scale~) =>
+                  @storage.check_decimal_dialect_support(
+                    @driver.Dialect::Sqlite,
+                    precision,
+                    scale,
+                  ) catch {
+                    @storage.StorageError::Unsupported(reason) =>
+                      raise MigrationError::DialectCapability(
+                        dialect=@driver.Dialect::Sqlite,
+                        operation="promote-column-decimal",
+                        reason="SQLite Decimal column '" +
+                          em.table_name +
+                          "." +
+                          col.column_name +
+                          "': " +
+                          reason,
+                      )
+                    err => raise MigrationError::Storage(err)
+                  }
+                _ => ()
+              }
+            }
+          None => ()
+        }
+      }
+      for rname in st.table_map.relation_order {
+        match st.table_map.relations.get(rname) {
+          Some(rm) =>
+            for col in rm.columns {
+              match col.logical_kind {
+                @storage.ColumnLogicalKind::Decimal(precision~, scale~) =>
+                  @storage.check_decimal_dialect_support(
+                    @driver.Dialect::Sqlite,
+                    precision,
+                    scale,
+                  ) catch {
+                    @storage.StorageError::Unsupported(reason) =>
+                      raise MigrationError::DialectCapability(
+                        dialect=@driver.Dialect::Sqlite,
+                        operation="promote-column-decimal",
+                        reason="SQLite Decimal column '" +
+                          rname +
+                          "." +
+                          col.column_name +
+                          "': " +
+                          reason,
+                      )
+                    err => raise MigrationError::Storage(err)
+                  }
+                _ => ()
+              }
+            }
+          None => ()
+        }
+      }
+      for idx in st.table_map.managed_indexes() {
+        match idx.index_method {
+          @core.IndexMethod::Gin =>
+            raise MigrationError::DialectCapability(
+              dialect=@driver.Dialect::Sqlite,
+              operation="create-managed-index",
+              reason="SQLite does not support GIN index '" +
+                idx.index_name +
+                "' on '" +
+                idx.table_name +
+                "'",
+            )
+          @core.IndexMethod::Hnsw(..) =>
+            raise MigrationError::DialectCapability(
+              dialect=@driver.Dialect::Sqlite,
+              operation="create-managed-index",
+              reason="SQLite does not support HNSW vector index '" +
+                idx.index_name +
+                "' on '" +
+                idx.table_name +
+                "'",
+            )
+          @core.IndexMethod::BTree => ()
+        }
+      }
+    }
+    None => ()
+  }
+  for op in schema_plan.column_promotions {
+    match op.evolution_kind {
+      ColumnEvolutionKind::IntToDecimal(precision~, scale~)
+      | ColumnEvolutionKind::DecimalWidening(
+        to_precision=precision,
+        to_scale=scale,
+        ..
+      ) =>
+        @storage.check_decimal_dialect_support(
+          @driver.Dialect::Sqlite,
+          precision,
+          scale,
+        ) catch {
+          @storage.StorageError::Unsupported(reason) =>
+            raise MigrationError::DialectCapability(
+              dialect=@driver.Dialect::Sqlite,
+              operation="promote-column-decimal",
+              reason="SQLite column promotion on '" +
+                op.table_name +
+                "." +
+                op.column_name +
+                "': " +
+                reason,
+            )
+          err => raise MigrationError::Storage(err)
+        }
+      _ => ()
+    }
+  }
   for ch in schema_plan.constraint_changes {
-    if ch.object_type == @storage.ManagedConstraintObjectType::Check &&
+    if ch.constraint_kind == @storage.ManagedConstraintKind::NonNull &&
       pre_catalog.tables.contains(ch.table_name) {
       if ch.change_type == ChangeType::Removed &&
         dropped_tables.contains(ch.table_name) {
@@ -548,6 +713,24 @@ fn collect_schema_async_task_targets(
         }
       None => ()
     }
+  }
+  for b in schema.resolved_bindings() {
+    let target : @runtime.ComputationTarget = match b.target {
+      @core.BindingTarget::Global(name) =>
+        @runtime.ComputationTarget::Global(name)
+      @core.BindingTarget::Entity(name) =>
+        @runtime.ComputationTarget::Entity(name)
+      @core.BindingTarget::Relation(name) =>
+        @runtime.ComputationTarget::Relation(name)
+      @core.BindingTarget::Property(record~, property~) =>
+        @runtime.ComputationTarget::Property(entity=record, property~)
+      @core.BindingTarget::Properties(record~, properties~) =>
+        @runtime.ComputationTarget::Properties(
+          record~,
+          properties=properties.copy(),
+        )
+    }
+    try_add(target, Some(b.spec))
   }
   for d in schema.dictionaries {
     try_add(@runtime.ComputationTarget::Global(d.name), d.computation)
@@ -912,6 +1095,22 @@ async fn apply_pre_recompute_ddl_with_exec(
       execute_ddl_stmt(exec, ddl)
     }
   }
+
+  // 6. Ensure declared v2 `_Outbox_` & `_ScheduledTrigger_` system tables exist idempotently
+  //    by directly reusing `@async_computations` DDL compilers (`D-02`, `REQ-02`).
+  if schema_needs_outbox_table(storage.schema) {
+    for ddl in @async_computations.compile_outbox_ddl(storage.schema_dialect) {
+      execute_ddl_stmt(exec, ddl)
+    }
+  }
+  if schema_needs_scheduled_trigger_table(storage.schema) {
+    for
+      ddl in @async_computations.compile_scheduled_trigger_ddl(
+        storage.schema_dialect,
+      ) {
+      execute_ddl_stmt(exec, ddl)
+    }
+  }
 }
 
 ///|
@@ -927,6 +1126,7 @@ async fn apply_pre_recompute_ddl_with_op_log(
   schema_plan : MigrationSchemaPlan,
   migration_id : String,
   now_ms : Int64,
+  dropped_tables~ : Map[String, Bool] = Map([]),
 ) -> Unit raise MigrationError {
   let pre_catalog = introspect_database_catalog(driver)
   let prev_tables : Map[String, StorageTableManifest] = Map([])
@@ -1199,6 +1399,12 @@ async fn apply_pre_recompute_ddl_with_op_log(
     }
   }
 
+  // 3b. Safe lossless column promotions & SQLite CheckConstraint atomic shadow rebuild (`D-04`, `R-04`)
+  apply_table_evolutions_with_op_log(
+    storage, driver, previous_manifest, schema_plan, pre_catalog, dropped_tables,
+    migration_id, now_ms,
+  )
+
   // 4. Framework system tables & PG auto-ID sequence
   let qdict = storage.dialect.quote_identifier(
     @storage.real_dictionary_table_name,
@@ -1242,6 +1448,32 @@ async fn apply_pre_recompute_ddl_with_op_log(
       let already = i == 0 && pre_catalog.tables.contains(task_table_name)
       run_logged_ddl(
         "pre-ddl:async-task:" + task_table_name + ":" + i.to_string(),
+        already,
+        ddls[i],
+      )
+    }
+  }
+
+  // 6. Declared v2 `_Outbox_` & `_ScheduledTrigger_` system tables (`D-02`, `REQ-02`)
+  if schema_needs_outbox_table(storage.schema) {
+    let ddls = @async_computations.compile_outbox_ddl(storage.schema_dialect)
+    for i = 0; i < ddls.length(); i = i + 1 {
+      let already = i == 0 &&
+        pre_catalog.tables.contains(@async_computations.outbox_table_name)
+      run_logged_ddl("pre-ddl:outbox:" + i.to_string(), already, ddls[i])
+    }
+  }
+  if schema_needs_scheduled_trigger_table(storage.schema) {
+    let ddls = @async_computations.compile_scheduled_trigger_ddl(
+      storage.schema_dialect,
+    )
+    for i = 0; i < ddls.length(); i = i + 1 {
+      let already = i == 0 &&
+        pre_catalog.tables.contains(
+          @async_computations.scheduled_trigger_table_name,
+        )
+      run_logged_ddl(
+        "pre-ddl:scheduled-trigger:" + i.to_string(),
         already,
         ddls[i],
       )
@@ -1305,15 +1537,20 @@ async fn apply_pre_recompute_constraint_cleanup_in_tx(
                 }
               }
               @driver.Dialect::Sqlite =>
-                raise MigrationError::DialectCapability(
-                  dialect=@driver.Dialect::Sqlite,
-                  operation="drop-non-null-constraint",
-                  reason="SQLite does not support ALTER TABLE DROP CONSTRAINT for NonNullConstraint '" +
-                    ch.physical_name +
-                    "' on '" +
-                    ch.table_name +
-                    "'",
-                )
+                if ch.constraint_kind == @storage.ManagedConstraintKind::Check {
+                  // Reconciled atomically in Phase 1 SQLite shadow table rebuild (`D-04`).
+                  continue
+                } else {
+                  raise MigrationError::DialectCapability(
+                    dialect=@driver.Dialect::Sqlite,
+                    operation="drop-non-null-constraint",
+                    reason="SQLite does not support ALTER TABLE DROP CONSTRAINT for NonNullConstraint '" +
+                      ch.physical_name +
+                      "' on '" +
+                      ch.table_name +
+                      "'",
+                  )
+                }
             }
           }
         }
@@ -1559,15 +1796,27 @@ async fn reconcile_post_recompute_constraints_in_tx(
                   }
                 }
                 @driver.Dialect::Sqlite =>
-                  raise MigrationError::DialectCapability(
-                    dialect=@driver.Dialect::Sqlite,
-                    operation="redefine-non-null-constraint",
-                    reason="SQLite does not support redefining NonNullConstraint '" +
-                      spec.physical_name +
-                      "' on existing table '" +
-                      spec.table_name +
-                      "'",
-                  )
+                  if spec.kind == @storage.ManagedConstraintKind::Check {
+                    raise MigrationError::Storage(
+                      @storage.StorageError::InvalidRecord(
+                        "SQLite CheckConstraint '" +
+                        spec.physical_name +
+                        "' on '" +
+                        spec.table_name +
+                        "' does not match target definition after Phase 1 shadow table rebuild",
+                      ),
+                    )
+                  } else {
+                    raise MigrationError::DialectCapability(
+                      dialect=@driver.Dialect::Sqlite,
+                      operation="redefine-non-null-constraint",
+                      reason="SQLite does not support redefining NonNullConstraint '" +
+                        spec.physical_name +
+                        "' on existing table '" +
+                        spec.table_name +
+                        "'",
+                    )
+                  }
               }
             }
           None =>
@@ -1589,15 +1838,27 @@ async fn reconcile_post_recompute_constraints_in_tx(
                 }
               }
               @driver.Dialect::Sqlite =>
-                raise MigrationError::DialectCapability(
-                  dialect=@driver.Dialect::Sqlite,
-                  operation="add-non-null-constraint",
-                  reason="SQLite does not support adding NonNullConstraint '" +
-                    spec.physical_name +
-                    "' to existing table '" +
-                    spec.table_name +
-                    "'",
-                )
+                if spec.kind == @storage.ManagedConstraintKind::Check {
+                  raise MigrationError::Storage(
+                    @storage.StorageError::InvalidRecord(
+                      "SQLite CheckConstraint '" +
+                      spec.physical_name +
+                      "' on '" +
+                      spec.table_name +
+                      "' is missing after Phase 1 shadow table rebuild",
+                    ),
+                  )
+                } else {
+                  raise MigrationError::DialectCapability(
+                    dialect=@driver.Dialect::Sqlite,
+                    operation="add-non-null-constraint",
+                    reason="SQLite does not support adding NonNullConstraint '" +
+                      spec.physical_name +
+                      "' to existing table '" +
+                      spec.table_name +
+                      "'",
+                  )
+                }
             }
         }
     }
@@ -1616,6 +1877,105 @@ async fn reconcile_post_recompute_constraints_in_tx(
       manifest_mode=SetupManifestMode::Exact,
       violations~,
       message="Post-recompute constraint verification failed: " +
+        reasons.join("; "),
+    )
+  }
+}
+
+///|
+/// Reconciles all declared v2 managed secondary indexes (`Explicit`, Pass 5 `Inferred`, and
+/// `KeyedProjection`) against the live catalog INSIDE the migration transaction after recomputation
+/// (`D-02`, `REQ-02`), reusing `@storage.compile_managed_index_ddl` with zero duplicated SQL.
+async fn reconcile_post_recompute_managed_indexes_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  previous_manifest : MigrationManifest,
+) -> Unit raise MigrationError {
+  let d = tx.dialect()
+  let catalog = introspect_database_catalog_in_tx(tx)
+  let declared_indexes = storage.table_map.managed_indexes()
+  let declared_keys : Map[String, Bool] = Map([])
+
+  for spec in declared_indexes {
+    declared_keys.set(spec.table_name + "\u0000" + spec.physical_name, true)
+    let col_map = resolve_column_map_for_managed_index(storage.table_map, spec)
+    let cat_tbl = match catalog.tables.get(spec.table_name) {
+      Some(t) => t
+      None =>
+        raise MigrationError::Storage(
+          @storage.StorageError::InvalidRecord(
+            "Target table '" +
+            spec.table_name +
+            "' missing during post-recompute secondary index reconciliation",
+          ),
+        )
+    }
+    match cat_tbl.indexes.get(spec.physical_name) {
+      Some(actual_idx) =>
+        if !catalog_secondary_index_matches_spec(
+            storage.schema_dialect,
+            spec,
+            col_map,
+            actual_idx,
+          ) {
+          let drop_sql = "DROP INDEX IF EXISTS " +
+            d.quote_identifier(spec.physical_name)
+          let _ = tx.execute(drop_sql, []) catch {
+            err => raise MigrationError::Driver(err)
+          }
+          let create_sql = compile_migration_managed_index_ddl(
+            storage.schema_dialect,
+            spec,
+            col_map,
+          )
+          let _ = tx.execute(create_sql, []) catch {
+            err => raise MigrationError::Driver(err)
+          }
+        }
+      None => {
+        let create_sql = compile_migration_managed_index_ddl(
+          storage.schema_dialect,
+          spec,
+          col_map,
+        )
+        let _ = tx.execute(create_sql, []) catch {
+          err => raise MigrationError::Driver(err)
+        }
+      }
+    }
+  }
+
+  // Drop previously-declared managed secondary indexes that are no longer in the target schema
+  let structural_idx_keys = collect_structural_index_keys(storage)
+  for prev_idx in previous_manifest.storage.managed_indexes {
+    let key = prev_idx.table_name + "\u0000" + prev_idx.physical_name
+    if !declared_keys.contains(key) && !structural_idx_keys.contains(key) {
+      match catalog.tables.get(prev_idx.table_name) {
+        Some(cat_tbl) if cat_tbl.indexes.contains(prev_idx.physical_name) => {
+          let drop_sql = "DROP INDEX IF EXISTS " +
+            d.quote_identifier(prev_idx.physical_name)
+          let _ = tx.execute(drop_sql, []) catch {
+            err => raise MigrationError::Driver(err)
+          }
+        }
+        _ => ()
+      }
+    }
+  }
+
+  // Verify zero missing or drifted secondary indexes after reconciliation
+  let post_catalog = introspect_database_catalog_in_tx(tx)
+  let violations = find_managed_index_reconciliation_violations(
+    storage, post_catalog,
+  )
+  if violations.length() > 0 {
+    let reasons = violations.map(fn(v) { v.reason })
+    raise MigrationError::SchemaSuperset(
+      declared_model_hash="",
+      accepted_model_hash="",
+      manifest_mode=SetupManifestMode::Exact,
+      violations~,
+      message="Post-recompute secondary index verification failed: " +
         reasons.join("; "),
     )
   }

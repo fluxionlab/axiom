@@ -104,8 +104,17 @@ fn mig_fuzz_sql_eq(a : @driver.SqlValue?, b : @driver.SqlValue?) -> Bool {
       x == (y != 0L)
     (Some(@driver.SqlValue::Int(x)), Some(@driver.SqlValue::Bool(y))) =>
       (x != 0L) == y
+    (Some(@driver.SqlValue::Decimal(x)), Some(@driver.SqlValue::Decimal(y))) =>
+      x == y
     (Some(@driver.SqlValue::Text(x)), Some(@driver.SqlValue::Text(y))) => x == y
     _ => false
+  }
+}
+
+///|
+fn mig_fuzz_decimal(raw : String) -> @core.DecimalValue {
+  @core.DecimalValue::from_string(raw) catch {
+    _ => abort("invalid decimal literal in migration fuzz: " + raw)
   }
 }
 
@@ -402,6 +411,8 @@ fn mig_fuzz_build_decisions(
   comp_overrides~ : Map[String, ComputationDecisionKind] = Map([]),
   omit_scope_contexts~ : Map[String, Bool] = Map([]),
   empty_scope_contexts~ : Map[String, Bool] = Map([]),
+  takeover_strategy_overrides~ : Map[String, String] = Map([]),
+  event_rebuild_contexts~ : Map[String, Bool] = Map([]),
 ) -> Array[MigrationDecision] {
   let decs : Array[MigrationDecision] = []
   for req in diff.required_decisions {
@@ -438,19 +449,38 @@ fn mig_fuzz_build_decisions(
         expected_host_count~,
         destructive_scope_ref~,
         reason~,
-      ) =>
+      ) => {
+        let strategy = match takeover_strategy_overrides.get(data_context) {
+          Some(ov) => ov
+          None =>
+            match takeover_strategy_overrides.get(computation_id) {
+              Some(ov2) => ov2
+              None => old_data_strategy
+            }
+        }
         decs.push(
           MigrationDecision::ComputationTakeover(
             data_context~,
             computation_id~,
             target_type~,
-            old_data_strategy~,
+            old_data_strategy=strategy,
             expected_existing_count~,
             expected_host_count~,
             destructive_scope_ref~,
             reason~,
           ),
         )
+      }
+      MigrationDecisionRequirement::EventRebuildHandler(data_context~, reason~) =>
+        if event_rebuild_contexts.get(data_context).unwrap_or(false) {
+          decs.push(
+            MigrationDecision::EventRebuildHandler(
+              data_context~,
+              handler_ref=data_context,
+              reason~,
+            ),
+          )
+        }
       MigrationDecisionRequirement::EmptyFactRecordRemoval(
         record_name~,
         table_name~,
@@ -594,6 +624,53 @@ fn mig_fuzz_constraint_catalog_signature(
         }
       }
       None => ()
+    }
+  }
+  sigs.sort()
+  sigs
+}
+
+///|
+/// Full v2 catalog signature for migrated-vs-fresh-twin reconciliation:
+/// covers column normalized types (incl. PG `numeric(p,s)`), nullability,
+/// managed constraints (`uniq_*`/`axiom_ident_*`/`axiom_chk_*`/`axiom_nn_*`),
+/// and all explicit/Pass-5-inferred secondary indexes (`idx_*`/`idx_inf_*`/`idx_kp_*`).
+fn mig_fuzz_v2_catalog_signature(
+  catalog : DatabaseCatalog,
+  table_names : Array[String],
+) -> Array[String] {
+  let sigs : Array[String] = []
+  for tname in table_names {
+    match catalog.tables.get(tname) {
+      Some(tbl) => {
+        for col_name, col in tbl.columns {
+          sigs.push(
+            "COL|" +
+            tname +
+            "|" +
+            col_name +
+            "|" +
+            col.normalized_type +
+            "|" +
+            col.not_null.to_string(),
+          )
+        }
+        for idx_name, idx in tbl.indexes {
+          if idx_name.has_prefix("sqlite_autoindex_") ||
+            idx_name.has_suffix("_pkey") {
+            continue
+          }
+          sigs.push(
+            "IDX|" + tname + "|" + idx_name + "|" + idx.is_unique.to_string(),
+          )
+        }
+        for chk_name, _chk in tbl.checks {
+          if classify_managed_check_name(chk_name) is Some(_) {
+            sigs.push("CHK|" + tname + "|" + chk_name)
+          }
+        }
+      }
+      None => sigs.push("MISSING_TABLE|" + tname)
     }
   }
   sigs.sort()

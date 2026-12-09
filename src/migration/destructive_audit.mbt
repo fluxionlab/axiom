@@ -250,7 +250,7 @@ fn assert_destructive_scope_allowed(
           (data_context, record_name, sorted_strings(ids)),
         )
       MigrationDecision::ComputationTakeover(data_context~, target_type~, ..) =>
-        if target_type != TakeoverTargetType::Property {
+        if !is_property_takeover_target(target_type) {
           takeover_contexts.set(data_context, true)
         }
       _ => ()
@@ -466,6 +466,32 @@ async fn simulate_cascade_deletion_scope_inner(
 
   let audit = MigrationDeletionAudit::new(MigrationAuditMode::Simulate)
   let mut rolled_back_cleanly = false
+  let pre_sim_catalog = introspect_database_catalog(driver)
+  let needs_sqlite_fk_toggle = driver.dialect() == @driver.Dialect::Sqlite &&
+    collect_evolution_tables_for_dialect(
+      driver.dialect(),
+      previous_manifest,
+      schema_plan,
+      pre_sim_catalog,
+      effective_dropped,
+    ).length() >
+    0
+  if needs_sqlite_fk_toggle {
+    let _ = driver.execute("PRAGMA foreign_keys = OFF", []) catch {
+      err => raise MigrationError::Driver(err)
+    }
+  }
+  errdefer (if needs_sqlite_fk_toggle {
+    @async.protect_from_cancel(async fn() {
+      try {
+        let _ = driver.execute("PRAGMA foreign_keys = ON", [])
+      } catch {
+        _ => ()
+      }
+    }) catch {
+      _ => ()
+    }
+  })
   try {
     let _ : Unit = @driver.with_transaction(
       driver,
@@ -477,6 +503,14 @@ async fn simulate_cascade_deletion_scope_inner(
           tx,
           schema_plan,
           pre_catalog,
+        )
+        apply_table_evolutions_in_tx(
+          controller.storage,
+          tx,
+          previous_manifest,
+          schema_plan,
+          pre_catalog,
+          effective_dropped,
         )
         apply_pre_recompute_constraint_cleanup_in_tx(
           tx,
@@ -513,7 +547,14 @@ async fn simulate_cascade_deletion_scope_inner(
     )
   } catch {
     SimulationRollbackSentinel::Rollback => rolled_back_cleanly = true
-    other =>
+    other => {
+      if needs_sqlite_fk_toggle {
+        try {
+          let _ = driver.execute("PRAGMA foreign_keys = ON", [])
+        } catch {
+          _ => ()
+        }
+      }
       if propagate_faults {
         match normalize_migration_error(other, "simulation") {
           MigrationError::FaultInjected(phase~, call_index~, message~) =>
@@ -523,6 +564,12 @@ async fn simulate_cascade_deletion_scope_inner(
       } else {
         return None
       }
+    }
+  }
+  if needs_sqlite_fk_toggle {
+    let _ = driver.execute("PRAGMA foreign_keys = ON", []) catch {
+      err => raise MigrationError::Driver(err)
+    }
   }
   if !rolled_back_cleanly {
     return None

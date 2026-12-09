@@ -97,6 +97,9 @@ pub struct MigrationFaultInjector {
   priv mut trigger_count : Int32
   priv observed_points : Array[MigrationFaultPoint]
   priv on_point : ((MigrationFaultPoint) -> String?)?
+  priv target_recompute_batch : Int32?
+  priv mut remaining_batch_triggers : Int32
+  priv mut observed_recompute_batches : Int32
 }
 
 ///|
@@ -107,6 +110,9 @@ pub fn MigrationFaultInjector::none() -> MigrationFaultInjector {
     trigger_count: 0,
     observed_points: [],
     on_point: None,
+    target_recompute_batch: None,
+    remaining_batch_triggers: 0,
+    observed_recompute_batches: 0,
   }
 }
 
@@ -121,6 +127,9 @@ pub fn MigrationFaultInjector::at_point(
     trigger_count: 0,
     observed_points: [],
     on_point: None,
+    target_recompute_batch: None,
+    remaining_batch_triggers: 0,
+    observed_recompute_batches: 0,
   }
 }
 
@@ -148,6 +157,29 @@ pub fn MigrationFaultInjector::with_callback(
     trigger_count: 0,
     observed_points: [],
     on_point: Some(cb),
+    target_recompute_batch: None,
+    remaining_batch_triggers: 0,
+    observed_recompute_batches: 0,
+  }
+}
+
+///|
+/// Creates a fault injector that raises `MigrationError::FaultInjected(phase="recompute-batch", call_index=batch_index, ...)`
+/// right after the `batch_index`-th (1-indexed) Keyset short-transaction batch commits (`REQ-06`, `D-06`),
+/// without modifying the 11-variant `MigrationFaultPoint` enum.
+pub fn MigrationFaultInjector::at_recompute_batch(
+  batch_index~ : Int32,
+  max_triggers~ : Int32 = 1,
+) -> MigrationFaultInjector {
+  {
+    target_point: None,
+    remaining_triggers: 0,
+    trigger_count: 0,
+    observed_points: [],
+    on_point: None,
+    target_recompute_batch: Some(batch_index),
+    remaining_batch_triggers: max_triggers,
+    observed_recompute_batches: 0,
   }
 }
 
@@ -166,8 +198,39 @@ pub fn MigrationFaultInjector::observed_points(
 }
 
 ///|
+pub fn MigrationFaultInjector::observed_recompute_batches(
+  self : MigrationFaultInjector,
+) -> Int32 {
+  self.observed_recompute_batches
+}
+
+///|
 pub fn MigrationFaultInjector::disarm(self : MigrationFaultInjector) -> Unit {
   self.remaining_triggers = 0
+  self.remaining_batch_triggers = 0
+}
+
+///|
+/// Checks whether a mid-batch recompute fault should be raised after committing the
+/// `batch_index`-th (1-indexed) Keyset batch (`REQ-06`, `D-06`).
+pub fn MigrationFaultInjector::check_recompute_batch(
+  self : MigrationFaultInjector,
+  batch_index : Int32,
+) -> Unit raise MigrationError {
+  self.observed_recompute_batches = self.observed_recompute_batches + 1
+  match self.target_recompute_batch {
+    Some(target) if target == batch_index && self.remaining_batch_triggers > 0 => {
+      self.remaining_batch_triggers = self.remaining_batch_triggers - 1
+      self.trigger_count = self.trigger_count + 1
+      raise MigrationError::FaultInjected(
+        phase="recompute-batch",
+        call_index=batch_index,
+        message="[fault-injection] simulated crash after recompute batch #" +
+          batch_index.to_string(),
+      )
+    }
+    _ => ()
+  }
 }
 
 ///|
@@ -489,6 +552,9 @@ pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn query(
   sql,
   params,
 ) {
+  if sql.contains(migration_lock_table_name) {
+    return self.inner.query(sql, params)
+  }
   self.state.maybe_fault_before("query", sql)
   let rows = self.inner.query(sql, params)
   self.state.maybe_fault_after("query", sql)
@@ -501,6 +567,10 @@ pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn execute(
   sql,
   params,
 ) {
+  if sql.contains(migration_lock_table_name) ||
+    sql == "PRAGMA foreign_keys = ON" {
+    return self.inner.execute(sql, params)
+  }
   self.state.maybe_fault_before("execute", sql)
   let res = self.inner.execute(sql, params)
   self.state.maybe_fault_after("execute", sql)

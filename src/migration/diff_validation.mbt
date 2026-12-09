@@ -67,11 +67,33 @@ fn build_approved_rebuild_plan(
     false
   }
 
+  let preserve_takeover_ids : Map[String, Bool] = Map([])
+  for dec in approved_diff.decisions {
+    match dec {
+      MigrationDecision::ComputationTakeover(
+        computation_id~,
+        old_data_strategy~,
+        ..
+      ) =>
+        match TakeoverStrategy::parse(old_data_strategy) {
+          Some(TakeoverStrategy::TakeoverPreserveExisting) =>
+            preserve_takeover_ids.set(computation_id, true)
+          _ => ()
+        }
+      _ => ()
+    }
+  }
+
   for dec in approved_diff.decisions {
     match dec {
       MigrationDecision::Computation(id~, decision~, ..) =>
         match decision {
-          ComputationDecisionKind::Changed => seed_output.set(id, true)
+          ComputationDecisionKind::Changed =>
+            if preserve_takeover_ids.contains(id) {
+              seed_state_only.set(id, true)
+            } else {
+              seed_output.set(id, true)
+            }
           ComputationDecisionKind::StateOnly => seed_state_only.set(id, true)
           ComputationDecisionKind::Unchanged => ()
           ComputationDecisionKind::Unrebuildable =>
@@ -150,6 +172,7 @@ fn build_approved_rebuild_plan(
     seed_output,
     seed_state_only,
     seed_state_remap_ids=seed_state_remap,
+    preserve_takeover_ids~,
   )
 }
 
@@ -520,6 +543,8 @@ fn approved_changes_match_expected(
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   live_catalog : DatabaseCatalog?,
+  already_promoted_tables~ : Map[String, Bool] = Map([]),
+  resuming_checkpointed_run~ : Bool = false,
 ) -> Bool {
   if approved_changes == expected_changes {
     return true
@@ -539,13 +564,69 @@ fn approved_changes_match_expected(
     expected_by_key.set(k, ch)
     match approved_by_key.get(k) {
       Some(ach) if ach == ch => ()
+      Some(
+        MigrationChange::ComputationTakeover(
+          id=aid,
+          data_context=adc,
+          computation_id=acid,
+          target_type=att,
+          expected_host_count=ahost,
+          reason=areason,
+          ..
+        ),
+      ) if resuming_checkpointed_run && is_property_takeover_target(att) =>
+        match ch {
+          MigrationChange::ComputationTakeover(
+            id=eid,
+            data_context=edc,
+            computation_id=ecid,
+            target_type=ett,
+            expected_host_count=ehost,
+            reason=ereason,
+            ..
+          ) if aid == eid &&
+            adc == edc &&
+            acid == ecid &&
+            att == ett &&
+            ahost == ehost &&
+            areason == ereason => ()
+          _ => return false
+        }
+      Some(
+        MigrationChange::Constraint(
+          change_type=act,
+          constraint_kind=@storage.ManagedConstraintKind::PartialUnique,
+          table_name=atbl,
+          physical_name=aphys,
+          next_definition=anext,
+          ..
+        ),
+      ) =>
+        match ch {
+          MigrationChange::Constraint(
+            change_type=ect,
+            constraint_kind=@storage.ManagedConstraintKind::PartialUnique,
+            table_name=etbl,
+            physical_name=ephys,
+            next_definition=enext,
+            ..
+          ) if act == ect &&
+            atbl == etbl &&
+            aphys == ephys &&
+            anext == enext &&
+            already_promoted_tables.contains(atbl) => ()
+          _ => return false
+        }
       _ => return false
     }
   }
-  // Any extra change in approved_changes is permitted ONLY if it is an Added constraint on a
-  // brand-new table (absent from previous_manifest, present in next_manifest) that was already
-  // materialized during an interrupted `schema-applied` pre-recompute DDL phase (e.g. inline
-  // NonNull CHECK or EntityIdentity index on a newly created entity table).
+  // Any extra change in approved_changes is permitted ONLY if:
+  // 1. It is an Added constraint on a brand-new table (absent from previous_manifest, present
+  //    in next_manifest) that was already materialized during an interrupted `schema-applied`
+  //    pre-recompute DDL phase (e.g. inline NonNull CHECK or EntityIdentity index); OR
+  // 2. It is a `ManagedConstraintKind::Check` (`axiom_chk_*`) change on a table whose Phase 1
+  //    evolution op (`pre-ddl:promote-table:...`) is already recorded complete in `_MigrationOpLog_`
+  //    for this exact resuming run (`D-04`, `R-04`).
   let prev_tables : Map[String, Bool] = Map([])
   for t in previous_manifest.storage.tables {
     prev_tables.set(t.table_name, true)
@@ -560,6 +641,11 @@ fn approved_changes_match_expected(
       continue
     }
     match ch {
+      MigrationChange::Constraint(
+        constraint_kind=@storage.ManagedConstraintKind::Check,
+        table_name~,
+        ..
+      ) if already_promoted_tables.contains(table_name) => ()
       MigrationChange::Constraint(
         change_type=ChangeType::Added,
         table_name~,
@@ -596,6 +682,8 @@ fn validate_approved_diff_pure(
   use_simulated_scopes~ : Bool = false,
   destructive_scope_exact~ : Bool = true,
   live_catalog~ : DatabaseCatalog? = None,
+  already_promoted_tables~ : Map[String, Bool] = Map([]),
+  resuming_checkpointed_run~ : Bool = false,
 ) -> Array[ComputationRebuildItem] raise MigrationError {
   let approved_diff = match approved_diff_opt {
     Some(d) => d
@@ -697,6 +785,7 @@ fn validate_approved_diff_pure(
   for req in effective_reqs {
     req_map.set(requirement_key(req), req)
   }
+  let satisfied_promoted_req_keys : Map[String, Bool] = Map([])
 
   // Validate every supplied decision
   for dec in approved_diff.decisions {
@@ -740,13 +829,22 @@ fn validate_approved_diff_pure(
                 data_context,
             )
         }
-        if old_data_strategy != "discard-and-rebuild" {
+        let strategy = match TakeoverStrategy::parse(old_data_strategy) {
+          Some(s) => s
+          None =>
+            raise MigrationError::InvalidApprovedDiff(
+              message="Invalid computation takeover old_data_strategy '" +
+                old_data_strategy +
+                "' for " +
+                data_context +
+                " (expected 'takeover-with-backfill', 'takeover-preserve-existing', or 'discard-and-rebuild')",
+            )
+        }
+        if strategy == TakeoverStrategy::TakeoverPreserveExisting &&
+          !is_property_takeover_target(target_type) {
           raise MigrationError::InvalidApprovedDiff(
-            message="Invalid computation takeover old_data_strategy '" +
-              old_data_strategy +
-              "' for " +
-              data_context +
-              " (expected 'discard-and-rebuild')",
+            message="Computation takeover strategy 'takeover-preserve-existing' is only supported for property/properties targets: " +
+              data_context,
           )
         }
         if expected_existing_count < 0 {
@@ -786,15 +884,18 @@ fn validate_approved_diff_pure(
               data_context,
           )
         }
-        // Verify live count matches requirement snapshot
+        // Verify live count matches requirement snapshot (on a resumed checkpointed batched run,
+        // earlier committed batches may already have populated/overwritten target property values,
+        // so allow `expected_existing_count` drift while still enforcing `expected_host_count`).
         match req {
           MigrationDecisionRequirement::ComputationTakeover(
             expected_existing_count=req_existing,
             expected_host_count=req_host,
             ..
-          ) =>
-            if expected_existing_count != req_existing ||
-              expected_host_count != req_host {
+          ) => {
+            let existing_mismatch = !resuming_checkpointed_run &&
+              expected_existing_count != req_existing
+            if existing_mismatch || expected_host_count != req_host {
               raise MigrationError::InvalidApprovedDiff(
                 message="Computation takeover count mismatch for " +
                   data_context +
@@ -804,6 +905,7 @@ fn validate_approved_diff_pure(
                   req_existing.to_string(),
               )
             }
+          }
           _ => ()
         }
         // Must have companion Computation decision
@@ -819,6 +921,10 @@ fn validate_approved_diff_pure(
               computation_id =>
               if decision == ComputationDecisionKind::Changed ||
                 (
+                  strategy == TakeoverStrategy::TakeoverPreserveExisting &&
+                  decision == ComputationDecisionKind::StateOnly
+                ) ||
+                (
                   has_scoped_seq &&
                   decision == ComputationDecisionKind::Unrebuildable
                 ) {
@@ -828,12 +934,20 @@ fn validate_approved_diff_pure(
           }
         }
         if !has_comp_approval {
+          let expected_desc = if strategy ==
+            TakeoverStrategy::TakeoverPreserveExisting {
+            "'changed' or 'state-only'"
+          } else {
+            "'changed'"
+          }
           raise MigrationError::InvalidApprovedDiff(
-            message="Computation takeover requires an approved 'changed' computation decision for " +
+            message="Computation takeover requires an approved " +
+              expected_desc +
+              " computation decision for " +
               computation_id,
           )
         }
-        if target_type != TakeoverTargetType::Property {
+        if !is_property_takeover_target(target_type) {
           let ds_key = "destructive-scope:" +
             data_context +
             ":" +
@@ -1094,19 +1208,56 @@ fn validate_approved_diff_pure(
       MigrationDecision::ConstraintRemoval(
         table_name~,
         physical_name~,
+        constraint_kind~,
         previous_definition~,
         ..
       ) =>
         if !req_map.contains(k) {
-          raise MigrationError::InvalidApprovedDiff(
-            message="Constraint removal decision does not match live database definition for '" +
-              physical_name +
-              "' on '" +
-              table_name +
-              "' (approved fingerprint: " +
-              previous_definition +
-              "). Regenerate the diff and review again.",
-          )
+          if constraint_kind == @storage.ManagedConstraintKind::Check &&
+            already_promoted_tables.contains(table_name) {
+            ()
+          } else if constraint_kind ==
+            @storage.ManagedConstraintKind::PartialUnique &&
+            already_promoted_tables.contains(table_name) {
+            let mut matched_promoted = false
+            for req in effective_reqs {
+              match req {
+                MigrationDecisionRequirement::ConstraintRemoval(
+                  table_name=rtbl,
+                  physical_name=rphys,
+                  constraint_kind=rkind,
+                  ..
+                ) if rtbl == table_name &&
+                  rphys == physical_name &&
+                  rkind == constraint_kind => {
+                  satisfied_promoted_req_keys.set(requirement_key(req), true)
+                  matched_promoted = true
+                }
+                _ => ()
+              }
+            }
+            if !matched_promoted {
+              raise MigrationError::InvalidApprovedDiff(
+                message="Constraint removal decision does not match live database definition for '" +
+                  physical_name +
+                  "' on '" +
+                  table_name +
+                  "' (approved fingerprint: " +
+                  previous_definition +
+                  "). Regenerate the diff and review again.",
+              )
+            }
+          } else {
+            raise MigrationError::InvalidApprovedDiff(
+              message="Constraint removal decision does not match live database definition for '" +
+                physical_name +
+                "' on '" +
+                table_name +
+                "' (approved fingerprint: " +
+                previous_definition +
+                "). Regenerate the diff and review again.",
+            )
+          }
         }
       MigrationDecision::EventRebuildHandler(data_context~, handler_ref~, ..) => {
         if !req_map.contains(k) {
@@ -1189,7 +1340,7 @@ fn validate_approved_diff_pure(
   // Verify every effective requirement is satisfied
   for req in effective_reqs {
     let k = requirement_key(req)
-    if !decision_keys.contains(k) {
+    if !decision_keys.contains(k) && !satisfied_promoted_req_keys.contains(k) {
       match req {
         MigrationDecisionRequirement::EventRebuildHandler(data_context~, ..) => {
           let comp_id = match
@@ -1264,6 +1415,8 @@ fn validate_approved_diff_pure(
       previous_manifest,
       next_manifest,
       live_catalog,
+      already_promoted_tables~,
+      resuming_checkpointed_run~,
     ) {
     raise MigrationError::InvalidApprovedDiff(
       message="Migration approved_diff changes no longer match live database and schema state; regenerate the diff and review again.",
@@ -1390,6 +1543,32 @@ pub async fn MigrationEngine::validate_approved_diff(
     ([], true, false)
   }
 
+  let (already_promoted_tables, resuming_checkpointed_run) : (
+    Map[String, Bool],
+    Bool,
+  ) = match approved_diff {
+    Some(d) =>
+      match load_unfinished_migration_run(driver) {
+        Some(existing_run) if existing_run.target_model_hash ==
+          next_manifest.model_hash &&
+          existing_run.approved_diff_hash == d.diff_hash =>
+          (
+            collect_already_promoted_tables(
+              driver,
+              controller.storage,
+              previous_manifest,
+              schema_plan,
+              catalog,
+              collect_approved_dropped_tables(d),
+              existing_run.id,
+            ),
+            existing_run.checkpoint_json is Some(_),
+          )
+        _ => (Map([]), false)
+      }
+    None => (Map([]), false)
+  }
+
   let rebuild_plan = validate_approved_diff_pure(
     approved_diff,
     previous_manifest,
@@ -1400,6 +1579,8 @@ pub async fn MigrationEngine::validate_approved_diff(
     use_simulated_scopes=use_sim,
     destructive_scope_exact=scope_exact,
     live_catalog=Some(catalog),
+    already_promoted_tables~,
+    resuming_checkpointed_run~,
   )
   let verified_diff = approved_diff.unwrap()
   assert_destructive_scope_allowed(
@@ -1414,6 +1595,7 @@ pub async fn MigrationEngine::validate_approved_diff(
     expected_diff.required_decisions,
     Some(verified_diff.decisions),
     schema_plan.fact_property_backfills,
+    column_promotions=schema_plan.column_promotions,
   )
   {
     diff: verified_diff,
