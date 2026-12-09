@@ -273,6 +273,26 @@ pub fn classify_column_evolution(
 }
 
 ///|
+fn is_computation_owned_property(
+  manifest : MigrationManifest,
+  record_name : String,
+  prop_name : String,
+) -> Bool {
+  for c in manifest.computations {
+    if c.target_record != record_name {
+      continue
+    }
+    if c.target_kind == "property" && c.target_property == Some(prop_name) {
+      return true
+    }
+    if c.target_kind == "properties" && c.target_properties.contains(prop_name) {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// Collects all lossless column promotions / nullability evolutions between `previous_manifest`
 /// and `next_manifest` on existing physical records, sorted deterministically by `(table_name, column_name)`.
 fn collect_column_promotions(
@@ -312,16 +332,45 @@ fn collect_column_promotions(
                 old_attr.column_name != new_attr.column_name {
                 continue
               }
-              let old_prop = lookup_property_manifest(
+              let old_prop_raw = lookup_property_manifest(
                 previous_manifest,
                 new_rec.record_name,
                 new_attr.name,
               )
-              let new_prop = lookup_property_manifest(
+              let new_prop_raw = lookup_property_manifest(
                 next_manifest,
                 new_rec.record_name,
                 new_attr.name,
               )
+              // Derived columns owned by a ComputationBinding are physically nullable in
+              // EntityToTableMap so Phase A INSERT precedes computation population; exclude
+              // ExternalProcessSpec-only fields so N-1 additive ExternalProcess stays unchanged.
+              let old_prop : PropertyManifest? = match old_prop_raw {
+                Some(p) =>
+                  Some({
+                    ..p,
+                    nullable: p.nullable ||
+                    is_computation_owned_property(
+                      previous_manifest,
+                      new_rec.record_name,
+                      new_attr.name,
+                    ),
+                  })
+                None => None
+              }
+              let new_prop : PropertyManifest? = match new_prop_raw {
+                Some(p) =>
+                  Some({
+                    ..p,
+                    nullable: p.nullable ||
+                    is_computation_owned_property(
+                      next_manifest,
+                      new_rec.record_name,
+                      new_attr.name,
+                    ),
+                  })
+                None => None
+              }
               let evo = classify_column_evolution(
                 old_attr,
                 new_attr,

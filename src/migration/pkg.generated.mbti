@@ -934,8 +934,17 @@ pub(all) struct StorageTableManifest {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum TakeoverStrategy {
+  TakeoverWithBackfill
+  TakeoverPreserveExisting
+}
+pub fn TakeoverStrategy::as_str(Self) -> String
+pub fn TakeoverStrategy::parse(String) -> Self?
+
+#derive(Eq, @debug.Debug)
 pub(all) enum TakeoverTargetType {
   Property
+  Properties
   Entity
   Relation
 }

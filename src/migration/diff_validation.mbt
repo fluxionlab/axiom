@@ -67,11 +67,33 @@ fn build_approved_rebuild_plan(
     false
   }
 
+  let preserve_takeover_ids : Map[String, Bool] = Map([])
+  for dec in approved_diff.decisions {
+    match dec {
+      MigrationDecision::ComputationTakeover(
+        computation_id~,
+        old_data_strategy~,
+        ..
+      ) =>
+        match TakeoverStrategy::parse(old_data_strategy) {
+          Some(TakeoverStrategy::TakeoverPreserveExisting) =>
+            preserve_takeover_ids.set(computation_id, true)
+          _ => ()
+        }
+      _ => ()
+    }
+  }
+
   for dec in approved_diff.decisions {
     match dec {
       MigrationDecision::Computation(id~, decision~, ..) =>
         match decision {
-          ComputationDecisionKind::Changed => seed_output.set(id, true)
+          ComputationDecisionKind::Changed =>
+            if preserve_takeover_ids.contains(id) {
+              seed_state_only.set(id, true)
+            } else {
+              seed_output.set(id, true)
+            }
           ComputationDecisionKind::StateOnly => seed_state_only.set(id, true)
           ComputationDecisionKind::Unchanged => ()
           ComputationDecisionKind::Unrebuildable =>
@@ -150,6 +172,7 @@ fn build_approved_rebuild_plan(
     seed_output,
     seed_state_only,
     seed_state_remap_ids=seed_state_remap,
+    preserve_takeover_ids~,
   )
 }
 
@@ -776,13 +799,22 @@ fn validate_approved_diff_pure(
                 data_context,
             )
         }
-        if old_data_strategy != "discard-and-rebuild" {
+        let strategy = match TakeoverStrategy::parse(old_data_strategy) {
+          Some(s) => s
+          None =>
+            raise MigrationError::InvalidApprovedDiff(
+              message="Invalid computation takeover old_data_strategy '" +
+                old_data_strategy +
+                "' for " +
+                data_context +
+                " (expected 'takeover-with-backfill', 'takeover-preserve-existing', or 'discard-and-rebuild')",
+            )
+        }
+        if strategy == TakeoverStrategy::TakeoverPreserveExisting &&
+          !is_property_takeover_target(target_type) {
           raise MigrationError::InvalidApprovedDiff(
-            message="Invalid computation takeover old_data_strategy '" +
-              old_data_strategy +
-              "' for " +
-              data_context +
-              " (expected 'discard-and-rebuild')",
+            message="Computation takeover strategy 'takeover-preserve-existing' is only supported for property/properties targets: " +
+              data_context,
           )
         }
         if expected_existing_count < 0 {
@@ -855,6 +887,10 @@ fn validate_approved_diff_pure(
               computation_id =>
               if decision == ComputationDecisionKind::Changed ||
                 (
+                  strategy == TakeoverStrategy::TakeoverPreserveExisting &&
+                  decision == ComputationDecisionKind::StateOnly
+                ) ||
+                (
                   has_scoped_seq &&
                   decision == ComputationDecisionKind::Unrebuildable
                 ) {
@@ -864,12 +900,20 @@ fn validate_approved_diff_pure(
           }
         }
         if !has_comp_approval {
+          let expected_desc = if strategy ==
+            TakeoverStrategy::TakeoverPreserveExisting {
+            "'changed' or 'state-only'"
+          } else {
+            "'changed'"
+          }
           raise MigrationError::InvalidApprovedDiff(
-            message="Computation takeover requires an approved 'changed' computation decision for " +
+            message="Computation takeover requires an approved " +
+              expected_desc +
+              " computation decision for " +
               computation_id,
           )
         }
-        if target_type != TakeoverTargetType::Property {
+        if !is_property_takeover_target(target_type) {
           let ds_key = "destructive-scope:" +
             data_context +
             ":" +

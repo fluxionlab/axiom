@@ -250,7 +250,7 @@ fn assert_destructive_scope_allowed(
           (data_context, record_name, sorted_strings(ids)),
         )
       MigrationDecision::ComputationTakeover(data_context~, target_type~, ..) =>
-        if target_type != TakeoverTargetType::Property {
+        if !is_property_takeover_target(target_type) {
           takeover_contexts.set(data_context, true)
         }
       _ => ()

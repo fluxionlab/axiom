@@ -181,10 +181,42 @@ pub fn ComputationDecisionKind::as_str(
 }
 
 ///|
+/// Strategy governing how pre-existing fact values are handled during a
+/// fact-to-computation takeover (`REQ-05`, `D-05`).
+#derive(Eq, Debug)
+pub(all) enum TakeoverStrategy {
+  TakeoverWithBackfill
+  TakeoverPreserveExisting
+}
+
+///|
+pub fn TakeoverStrategy::as_str(self : TakeoverStrategy) -> String {
+  match self {
+    TakeoverStrategy::TakeoverWithBackfill => "takeover-with-backfill"
+    TakeoverStrategy::TakeoverPreserveExisting => "takeover-preserve-existing"
+  }
+}
+
+///|
+/// Parses a `MigrationDecision::ComputationTakeover.old_data_strategy` string,
+/// accepting `"takeover-with-backfill"`, `"takeover-preserve-existing"`, and the
+/// backward-compatible v1 alias `"discard-and-rebuild"` (mapped to `TakeoverWithBackfill`).
+pub fn TakeoverStrategy::parse(raw : String) -> TakeoverStrategy? {
+  match raw {
+    "takeover-with-backfill" | "discard-and-rebuild" =>
+      Some(TakeoverStrategy::TakeoverWithBackfill)
+    "takeover-preserve-existing" =>
+      Some(TakeoverStrategy::TakeoverPreserveExisting)
+    _ => None
+  }
+}
+
+///|
 /// Target scope for a fact-to-computation takeover.
 #derive(Eq, Debug)
 pub(all) enum TakeoverTargetType {
   Property
+  Properties
   Entity
   Relation
 }
@@ -193,9 +225,15 @@ pub(all) enum TakeoverTargetType {
 pub fn TakeoverTargetType::as_str(self : TakeoverTargetType) -> String {
   match self {
     TakeoverTargetType::Property => "property"
+    TakeoverTargetType::Properties => "properties"
     TakeoverTargetType::Entity => "entity"
     TakeoverTargetType::Relation => "relation"
   }
+}
+
+///|
+fn is_property_takeover_target(tt : TakeoverTargetType) -> Bool {
+  tt == TakeoverTargetType::Property || tt == TakeoverTargetType::Properties
 }
 
 ///|
@@ -2371,6 +2409,29 @@ fn is_fact_to_computation_takeover(
         }
         None => false
       }
+    "properties" => {
+      let mut any_taken_over = false
+      for prop_name in comp.target_properties {
+        let prev_prop = lookup_property_manifest(
+          previous_manifest,
+          comp.target_record,
+          prop_name,
+        )
+        let next_prop = lookup_property_manifest(
+          next_manifest,
+          comp.target_record,
+          prop_name,
+        )
+        match (prev_prop, next_prop) {
+          (Some(pp), Some(np)) =>
+            if !pp.computed && np.computed {
+              any_taken_over = true
+            }
+          _ => ()
+        }
+      }
+      any_taken_over
+    }
     "entity" => {
       let mut prev_exists_as_fact = false
       for e in previous_manifest.entities {
@@ -2423,6 +2484,7 @@ fn takeover_target_type_for_comp(
 ) -> TakeoverTargetType {
   match comp.target_kind {
     "property" => TakeoverTargetType::Property
+    "properties" => TakeoverTargetType::Properties
     "entity" => TakeoverTargetType::Entity
     _ => TakeoverTargetType::Relation
   }
@@ -3586,6 +3648,36 @@ async fn query_live_record_ids(
 }
 
 ///|
+async fn query_table_any_non_null_count(
+  driver : &@driver.DatabaseDriver,
+  table_name : String,
+  column_names : Array[String],
+) -> Int32 raise MigrationError {
+  if column_names.length() == 0 {
+    return 0
+  }
+  let preds : Array[String] = []
+  for c in column_names {
+    preds.push(quote_sql_ident(c) + " IS NOT NULL")
+  }
+  let sql = "SELECT COUNT(*) AS cnt FROM " +
+    quote_sql_ident(table_name) +
+    " WHERE (" +
+    preds.join(" OR ") +
+    ")"
+  let rows = driver.query(sql, []) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  if rows.length() == 0 {
+    return 0
+  }
+  match rows[0].get("cnt") {
+    Some(v) => sql_value_to_int32(v)
+    None => 0
+  }
+}
+
+///|
 async fn read_live_takeover_scope(
   driver : &@driver.DatabaseDriver,
   previous_manifest : MigrationManifest,
@@ -3612,6 +3704,35 @@ async fn read_live_takeover_scope(
           let existing_count = query_table_non_null_count(driver, tbl, col_name)
           (existing_count, Some(host_count), [])
         }
+        "properties" => {
+          let tbl = match srec.table_name {
+            Some(t) => t
+            None => return (0, Some(0), [])
+          }
+          let col_names : Array[String] = []
+          for prop_name in comp.target_properties {
+            match
+              lookup_property_manifest(
+                previous_manifest,
+                comp.target_record,
+                prop_name,
+              ) {
+              Some(pp) if !pp.computed =>
+                for a in srec.attributes {
+                  if a.name == prop_name && !col_names.contains(a.column_name) {
+                    col_names.push(a.column_name)
+                    break
+                  }
+                }
+              _ => ()
+            }
+          }
+          let host_count = query_table_row_count(driver, tbl)
+          let existing_count = query_table_any_non_null_count(
+            driver, tbl, col_names,
+          )
+          (existing_count, Some(host_count), [])
+        }
         _ => {
           let ids = query_live_record_ids(
             driver,
@@ -3633,6 +3754,7 @@ fn build_affected_rebuild_plan_from_seeds(
   seed_output_ids : Map[String, Bool],
   seed_state_only_ids : Map[String, Bool],
   seed_state_remap_ids~ : Map[String, Bool] = Map([]),
+  preserve_takeover_ids~ : Map[String, Bool] = Map([]),
 ) -> Array[ComputationRebuildItem] {
   let graph = MigrationDependencyGraph::from_manifest(next_manifest)
   let dirty = ChannelClosure::new()
@@ -3731,9 +3853,14 @@ fn build_affected_rebuild_plan_from_seeds(
       if output_rebuild.contains(c.id) {
         continue
       }
-      // Keep a StateOnly+StateGraphMapping StateMachine at rebuild_output=false (never self-promote)
-      if seed_state_remap_ids.contains(c.id) &&
-        seed_state_only_ids.contains(c.id) &&
+      // Keep a StateOnly+StateGraphMapping StateMachine or TakeoverPreserveExisting at rebuild_output=false
+      if (
+          preserve_takeover_ids.contains(c.id) ||
+          (
+            seed_state_remap_ids.contains(c.id) &&
+            seed_state_only_ids.contains(c.id)
+          )
+        ) &&
         !seed_output_ids.contains(c.id) {
         continue
       }
@@ -4006,9 +4133,10 @@ async fn enrich_diff_with_live_db(
     let (existing_count, host_count, ids) = read_live_takeover_scope(
       driver, previous_manifest, c,
     )
-    let destructive_scope_ref = match target_type {
-      TakeoverTargetType::Property => None
-      _ => Some(c.data_context + ":" + c.target_record)
+    let destructive_scope_ref = if is_property_takeover_target(target_type) {
+      None
+    } else {
+      Some(c.data_context + ":" + c.target_record)
     }
     let reason = c.data_context +
       " changes from fact authority to computation authority and existing output must be discarded before rebuild"
@@ -4047,7 +4175,7 @@ async fn enrich_diff_with_live_db(
         reason~,
       ),
     )
-    if target_type != TakeoverTargetType::Property {
+    if !is_property_takeover_target(target_type) {
       let scope_reason = "fact output records will be discarded during computation takeover"
       takeover_scope_keys.set(
         audit_scope_key(c.data_context, Some(c.target_record)),

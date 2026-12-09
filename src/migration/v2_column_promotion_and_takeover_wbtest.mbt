@@ -1,5 +1,5 @@
 ///|
-/// Axiom v2 Column Promotion & Safe `ALTER COLUMN` Contract Suite (`M-02.1`):
+/// Axiom v2 Column Promotion & Audited Computation Takeover Contract Suite (`M-02.1` + `M-02.2`):
 /// - `[C02-01]` PostgreSQL native `ALTER COLUMN TYPE` lossless promotion (`Int -> Float`,
 ///   `Int -> Decimal(p,s)`, `Decimal(p1,s1) -> Decimal(p2,s2)`), nullability relaxation/tightening,
 ///   `CheckConstraint` evolution, join-table promotion, and negative rollback controls (real PG 18.4).
@@ -11,6 +11,19 @@
 /// - `[C02-03]` Exhaustive lossy/narrowing/cross-family fail-closed blocking (`UnsupportedDestructiveSchemaChange`
 ///   / `PhysicalLayoutChange`) and SQLite `NonNullConstraint` `DialectCapability` preservation
 ///   contrasted against SQLite `CheckConstraint` atomic shadow rebuild (SQLite + real PG 18.4).
+/// - `[C02-04]` `TakeoverWithBackfill` (incl. legacy `"discard-and-rebuild"` compatibility alias &
+///   `TakeoverTargetType::Properties` multi-column targets) across `Lookup`, `Keyed GroupBy`
+///   (`Count`/`Summation`/`Min`/`Max`), and `RecordStateMachine` + downstream propagation and
+///   post-takeover live write parity against a fresh DB (SQLite + real PG 18.4).
+/// - `[C02-05]` `TakeoverPreserveExisting` positive suite: preserves existing folded values without
+///   overwriting, clears stale `_RealDictionary_` internal caches, syncs `StateMachine` `__axiom_sm__`,
+///   requires zero `EventRebuildHandler`, and converges accurately on first post-takeover incremental
+///   writes matching a fresh DB (SQLite + real PG 18.4).
+/// - `[C02-06]` `TakeoverPreserveExisting` & Takeover negative fail-closed guards: non-null (`nullable=false`
+///   & `NonNullConstraint`), illegal `StateMachine`/`RecordStateMachine` states, invalid `version`/`fence`,
+///   `CheckConstraint` violation via `@storage.compile_check_constraint_ddl` (`WHERE NOT (<expr>)`),
+///   invalid strategy literals, missing takeover approvals, and full atomic rollback verification
+///   (SQLite + real PG 18.4).
 
 ///|
 fn c02_dec(s : String) -> @core.DecimalValue {
@@ -2290,4 +2303,2298 @@ async test "[C02-02][R-04][DEF-01] SQLite Phase 1/Phase 2 unique constraint & ma
   }
   assert_true(blocked_dup_big)
   sq.close()
+}
+
+///|
+fn c02_takeover_decisions(
+  diff : MigrationDiff,
+  strategy_by_ctx~ : Map[String, String] = Map([]),
+  default_strategy~ : String = TakeoverStrategy::TakeoverWithBackfill.as_str(),
+  comp_decision_by_ctx~ : Map[String, ComputationDecisionKind] = Map([]),
+  event_handler_ctxs~ : Map[String, Bool] = Map([]),
+) -> Array[MigrationDecision] {
+  let out : Array[MigrationDecision] = []
+  for req in diff.required_decisions {
+    match req {
+      MigrationDecisionRequirement::Computation(
+        id~,
+        data_context~,
+        recommended_decision~,
+        ..
+      ) => {
+        let dec = match comp_decision_by_ctx.get(data_context) {
+          Some(d) => d
+          None =>
+            match recommended_decision {
+              ComputationDecisionKind::Unrebuildable =>
+                ComputationDecisionKind::Unrebuildable
+              _ => ComputationDecisionKind::Changed
+            }
+        }
+        out.push(
+          MigrationDecision::Computation(
+            id~,
+            data_context~,
+            decision=dec,
+            reason="C02 takeover comp approved",
+          ),
+        )
+      }
+      MigrationDecisionRequirement::ComputationTakeover(
+        data_context~,
+        computation_id~,
+        target_type~,
+        expected_existing_count~,
+        expected_host_count~,
+        destructive_scope_ref~,
+        reason~,
+        ..
+      ) => {
+        let strat = strategy_by_ctx
+          .get(data_context)
+          .unwrap_or(default_strategy)
+        out.push(
+          MigrationDecision::ComputationTakeover(
+            data_context~,
+            computation_id~,
+            target_type~,
+            old_data_strategy=strat,
+            expected_existing_count~,
+            expected_host_count~,
+            destructive_scope_ref~,
+            reason~,
+          ),
+        )
+      }
+      MigrationDecisionRequirement::EventRebuildHandler(data_context~, reason~) =>
+        if event_handler_ctxs.contains(data_context) {
+          out.push(
+            MigrationDecision::EventRebuildHandler(
+              data_context~,
+              handler_ref=data_context,
+              reason~,
+            ),
+          )
+        }
+      MigrationDecisionRequirement::ConstraintRemoval(
+        table_name~,
+        physical_name~,
+        constraint_kind~,
+        previous_definition~,
+        record_name~,
+        constraint_name~,
+        ..
+      ) =>
+        out.push(
+          MigrationDecision::ConstraintRemoval(
+            table_name~,
+            physical_name~,
+            constraint_kind~,
+            previous_definition~,
+            record_name~,
+            constraint_name~,
+            reason="C02 takeover constraint approved",
+          ),
+        )
+      MigrationDecisionRequirement::DestructiveScope(
+        data_context~,
+        record_name~,
+        ids~,
+        reason~,
+      ) =>
+        out.push(
+          MigrationDecision::DestructiveScope(
+            data_context~,
+            record_name~,
+            ids~,
+            reason~,
+          ),
+        )
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
+fn c02_row_text(row : @storage.Record, prop : String) -> String {
+  match row.get(prop) {
+    Some(@driver.SqlValue::Text(s)) => s
+    other =>
+      fail_str("expected Text for " + prop + ", got " + @debug.to_string(other))
+  }
+}
+
+///|
+fn c02_row_int(row : @storage.Record, prop : String) -> Int64 {
+  match row.get(prop) {
+    Some(@driver.SqlValue::Int(i)) => i
+    other =>
+      abort("expected Int for " + prop + ", got " + @debug.to_string(other))
+  }
+}
+
+///|
+fn c02_build_lookup_v1_schema() -> @core.Schema raise @core.SchemaError {
+  @core.Schema::compile([
+    @core.SchemaModule::new("docs_v1", entities=[
+      @core.Entity::new("TkDocVersion", properties=[
+        @core.Property::string("code", nullable=false),
+        @core.Property::string("title", nullable=false),
+        @core.Property::int("size", nullable=false),
+      ]),
+      @core.Entity::new("TkDoc", properties=[
+        @core.Property::string("code", nullable=false),
+        @core.Property::string("head_version_id", nullable=true),
+        @core.Property::string("head_title", nullable=true),
+        @core.Property::int("head_size", nullable=true),
+      ]),
+    ]),
+  ])
+}
+
+///|
+fn c02_build_lookup_v2_schema(
+  with_check~ : Bool = false,
+) -> @core.Schema raise @core.SchemaError {
+  let chks : Array[@core.CheckConstraint] = if with_check {
+    [
+      @core.CheckConstraint::new(
+        "head_size_non_neg",
+        @core.ScalarExpr::Compare(
+          op=@core.ScalarCompareOp::Gte,
+          lhs=@core.ScalarExpr::col("head_size"),
+          rhs=@core.ScalarExpr::int(0L),
+        ),
+      ),
+    ]
+  } else {
+    []
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new("docs_base", entities=[
+      @core.Entity::new("TkDocVersion", properties=[
+        @core.Property::string("code", nullable=false),
+        @core.Property::string("title", nullable=false),
+        @core.Property::int("size", nullable=false),
+      ]),
+      @core.Entity::new(
+        "TkDoc",
+        properties=[
+          @core.Property::string("code", nullable=false),
+          @core.Property::string("head_version_id", nullable=true),
+          @core.Property::string("head_title", nullable=true),
+          @core.Property::int("head_size", nullable=true),
+        ],
+        check_constraints=chks,
+      ),
+    ]),
+    @core.SchemaModule::new(
+      "docs_derived",
+      dictionaries=[
+        @core.RealDictionary::new(
+          "tk_total_doc_size",
+          @core.ScalarType::Int,
+          computation=Some(
+            @core.ComputationSpec::Summation(
+              @core.SummationSpec::new(
+                record_name="TkDoc",
+                value_field="head_size",
+              ),
+            ),
+          ),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("tk_doc_head_lookup"),
+          target=@core.BindingTarget::Properties(record="TkDoc", properties=[
+            "head_title", "head_size",
+          ]),
+          spec=@core.ComputationSpec::Lookup(
+            @core.LookupSpec::new(
+              target_entity="TkDocVersion",
+              pointer_property="head_version_id",
+              projections=[
+                @core.LookupProjectionField::new(
+                  host_property="head_title",
+                  target_property="title",
+                  default_value=Some(Json::string("untitled")),
+                ),
+                @core.LookupProjectionField::new(
+                  host_property="head_size",
+                  target_property="size",
+                  default_value=Some(Json::number(0.0)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn c02_build_keyed_groupby_v1_schema() -> @core.Schema raise @core.SchemaError {
+  @core.Schema::compile([
+    @core.SchemaModule::new("acct_v1", entities=[
+      @core.Entity::new("TkAccount", properties=[
+        @core.Property::string("code", nullable=false),
+        @core.Property::int("item_cnt", nullable=true),
+        @core.Property::decimal(
+          "total_amt",
+          precision=18,
+          scale=4,
+          nullable=true,
+        ),
+        @core.Property::int("min_pts", nullable=true),
+        @core.Property::int("max_pts", nullable=true),
+      ]),
+      @core.Entity::new("TkEntry", properties=[
+        @core.Property::string("account_code", nullable=false),
+        @core.Property::decimal("amount", precision=18, scale=4, nullable=false),
+        @core.Property::int("pts", nullable=false),
+      ]),
+    ]),
+  ])
+}
+
+///|
+fn c02_build_keyed_groupby_v2_schema(
+  with_check~ : Bool = false,
+) -> @core.Schema raise @core.SchemaError {
+  let chks : Array[@core.CheckConstraint] = if with_check {
+    [
+      @core.CheckConstraint::new(
+        "item_cnt_non_neg",
+        @core.ScalarExpr::Compare(
+          op=@core.ScalarCompareOp::Gte,
+          lhs=@core.ScalarExpr::col("item_cnt"),
+          rhs=@core.ScalarExpr::int(0L),
+        ),
+      ),
+    ]
+  } else {
+    []
+  }
+  let jk = Some(
+    @core.JoinKeySpec::equi_join([
+      @core.KeyEquiJoinPair::new(
+        host_property="code",
+        source_property="account_code",
+      ),
+    ]),
+  )
+  @core.Schema::compile([
+    @core.SchemaModule::new("acct_base", entities=[
+      @core.Entity::new(
+        "TkAccount",
+        properties=[
+          @core.Property::string("code", nullable=false),
+          @core.Property::int("item_cnt", nullable=true),
+          @core.Property::decimal(
+            "total_amt",
+            precision=18,
+            scale=4,
+            nullable=true,
+          ),
+          @core.Property::int("min_pts", nullable=true),
+          @core.Property::int("max_pts", nullable=true),
+        ],
+        check_constraints=chks,
+      ),
+      @core.Entity::new("TkEntry", properties=[
+        @core.Property::string("account_code", nullable=false),
+        @core.Property::decimal("amount", precision=18, scale=4, nullable=false),
+        @core.Property::int("pts", nullable=false),
+      ]),
+    ]),
+    @core.SchemaModule::new("acct_derived", computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("TkAccount.item_cnt"),
+        target=@core.BindingTarget::Property(
+          record="TkAccount",
+          property="item_cnt",
+        ),
+        spec=@core.ComputationSpec::Count(
+          @core.CountSpec::new(record_name="TkEntry"),
+        ),
+        join_key=jk,
+      ),
+      @core.ComputationBinding::new(
+        id=Some("TkAccount.total_amt"),
+        target=@core.BindingTarget::Property(
+          record="TkAccount",
+          property="total_amt",
+        ),
+        spec=@core.ComputationSpec::Summation(
+          @core.SummationSpec::new(record_name="TkEntry", value_field="amount"),
+        ),
+        join_key=jk,
+      ),
+      @core.ComputationBinding::new(
+        id=Some("TkAccount.min_pts"),
+        target=@core.BindingTarget::Property(
+          record="TkAccount",
+          property="min_pts",
+        ),
+        spec=@core.ComputationSpec::Min(
+          @core.MinSpec::new(
+            record_name="TkEntry",
+            value_field="pts",
+            join_key=jk,
+          ),
+        ),
+        join_key=jk,
+      ),
+      @core.ComputationBinding::new(
+        id=Some("TkAccount.max_pts"),
+        target=@core.BindingTarget::Property(
+          record="TkAccount",
+          property="max_pts",
+        ),
+        spec=@core.ComputationSpec::Max(
+          @core.MaxSpec::new(
+            record_name="TkEntry",
+            value_field="pts",
+            join_key=jk,
+          ),
+        ),
+        join_key=jk,
+      ),
+    ]),
+  ])
+}
+
+///|
+fn c02_build_rsm_and_sm_v1_schema() -> @core.Schema raise @core.SchemaError {
+  @core.Schema::compile([
+    @core.SchemaModule::new("jobs_v1", entities=[
+      @core.Entity::new("TkJob", properties=[
+        @core.Property::string("code", nullable=false),
+        @core.Property::string("status", nullable=true),
+        @core.Property::int("version", nullable=true),
+        @core.Property::string("note", nullable=true),
+        @core.Property::int("attempt_fence", nullable=true),
+      ]),
+      @core.Entity::new("TkJobEvent", properties=[
+        @core.Property::string("job_id", nullable=false),
+        @core.Property::string("action", nullable=false),
+        @core.Property::string("next_note", nullable=false),
+        @core.Property::int("expected_version", nullable=false),
+        @core.Property::int("expected_fence", nullable=false),
+      ]),
+      @core.Entity::new("TkTicket", properties=[
+        @core.Property::string("code", nullable=false),
+        @core.Property::string("stage", nullable=true),
+      ]),
+      @core.Entity::new("TkTicketEvent", properties=[
+        @core.Property::string("ticket_id", nullable=false),
+        @core.Property::string("action", nullable=false),
+      ]),
+    ]),
+  ])
+}
+
+///|
+fn c02_build_rsm_and_sm_v2_schema(
+  include_ticket_sm~ : Bool = true,
+) -> @core.Schema raise @core.SchemaError {
+  let bindings : Array[@core.ComputationBinding] = [
+    @core.ComputationBinding::new(
+      id=Some("tk_job_rsm"),
+      target=@core.BindingTarget::Properties(record="TkJob", properties=[
+        "status", "version", "note",
+      ]),
+      spec=@core.ComputationSpec::RecordStateMachine(
+        @core.RecordStateMachineSpec::new(
+          state_property="status",
+          owned_properties=["note"],
+          version_property=Some("version"),
+          expected_version_path=Some("record.expected_version"),
+          fence_property=Some("attempt_fence"),
+          expected_fence_path=Some("record.expected_fence"),
+          states=[
+            @core.StateNodeSpec::new("pending"),
+            @core.StateNodeSpec::new("running"),
+            @core.StateNodeSpec::new("done"),
+          ],
+          initial_state="pending",
+          transfers=[
+            @core.RecordStateTransferSpec::new(
+              current="pending",
+              next="running",
+              trigger_record="TkJobEvent",
+              trigger_mutation=@core.MutationEventKind::Create,
+              trigger_match=Some(
+                @core.BoolExp::atom(
+                  "action",
+                  @core.MatchOp::Eq(Json::string("start")),
+                ),
+              ),
+              target_id_path="record.job_id",
+              patch_fields=[
+                @core.FieldPatchSpec::new(
+                  property="note",
+                  expr=@core.FieldPatchExpr::EventPath("record.next_note"),
+                ),
+              ],
+            ),
+            @core.RecordStateTransferSpec::new(
+              current="running",
+              next="done",
+              trigger_record="TkJobEvent",
+              trigger_mutation=@core.MutationEventKind::Create,
+              trigger_match=Some(
+                @core.BoolExp::atom(
+                  "action",
+                  @core.MatchOp::Eq(Json::string("finish")),
+                ),
+              ),
+              target_id_path="record.job_id",
+              patch_fields=[
+                @core.FieldPatchSpec::new(
+                  property="note",
+                  expr=@core.FieldPatchExpr::EventPath("record.next_note"),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  ]
+  if include_ticket_sm {
+    bindings.push(
+      @core.ComputationBinding::new(
+        id=Some("TkTicket.stage"),
+        target=@core.BindingTarget::Property(
+          record="TkTicket",
+          property="stage",
+        ),
+        spec=@core.ComputationSpec::StateMachine(
+          @core.StateMachineSpec::new(
+            states=[
+              @core.StateNodeSpec::new("open"),
+              @core.StateNodeSpec::new("in_progress"),
+              @core.StateNodeSpec::new("closed"),
+            ],
+            initial_state="open",
+            transfers=[
+              @core.StateTransferSpec::new(
+                current="open",
+                next="in_progress",
+                trigger_record="TkTicketEvent",
+                trigger_mutation=@core.MutationEventKind::Create,
+                trigger_match=Some(
+                  @core.BoolExp::atom(
+                    "action",
+                    @core.MatchOp::Eq(Json::string("begin")),
+                  ),
+                ),
+                target_id_path="record.ticket_id",
+              ),
+              @core.StateTransferSpec::new(
+                current="in_progress",
+                next="closed",
+                trigger_record="TkTicketEvent",
+                trigger_mutation=@core.MutationEventKind::Create,
+                trigger_match=Some(
+                  @core.BoolExp::atom(
+                    "action",
+                    @core.MatchOp::Eq(Json::string("close")),
+                  ),
+                ),
+                target_id_path="record.ticket_id",
+              ),
+            ],
+          ),
+        ),
+      ),
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "jobs_v2",
+      entities=[
+        @core.Entity::new("TkJob", properties=[
+          @core.Property::string("code", nullable=false),
+          @core.Property::string("status", nullable=true),
+          @core.Property::int("version", nullable=true),
+          @core.Property::string("note", nullable=true),
+          @core.Property::int("attempt_fence", nullable=true),
+        ]),
+        @core.Entity::new("TkJobEvent", properties=[
+          @core.Property::string("job_id", nullable=false),
+          @core.Property::string("action", nullable=false),
+          @core.Property::string("next_note", nullable=false),
+          @core.Property::int("expected_version", nullable=false),
+          @core.Property::int("expected_fence", nullable=false),
+        ]),
+        @core.Entity::filtered(
+          "TkRunningJob",
+          base_entity="TkJob",
+          match_exp=@core.BoolExp::atom(
+            "status",
+            @core.MatchOp::Eq(Json::string("running")),
+          ),
+        ),
+        @core.Entity::new("TkTicket", properties=[
+          @core.Property::string("code", nullable=false),
+          @core.Property::string("stage", nullable=true),
+        ]),
+        @core.Entity::new("TkTicketEvent", properties=[
+          @core.Property::string("ticket_id", nullable=false),
+          @core.Property::string("action", nullable=false),
+        ]),
+      ],
+      dictionaries=[
+        @core.RealDictionary::new(
+          "tk_running_job_cnt",
+          @core.ScalarType::Int,
+          computation=Some(
+            @core.ComputationSpec::Count(
+              @core.CountSpec::new(record_name="TkRunningJob"),
+            ),
+          ),
+        ),
+      ],
+      computation_bindings=bindings,
+    ),
+  ])
+}
+
+///|
+async fn run_c02_04_takeover_with_backfill_on_driver(
+  driver : &@driver.DatabaseDriver,
+  fresh_driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let engine = MigrationEngine::new()
+  let clock = @runtime.ManualClock::new(initial_ms=70000L)
+
+  // =========================================================================
+  // 4A. Fact -> Lookup (TakeoverTargetType::Properties multi-column) + downstream Summation
+  //     Covers stale overwrite, already-matching row NOT wiped on Skip, NULL pointer default,
+  //     and post-takeover live write parity against a fresh DB!
+  // =========================================================================
+  {
+    reset_driver_tables(driver)
+    reset_driver_tables(fresh_driver)
+    let s1 = c02_build_lookup_v1_schema()
+    let s2 = c02_build_lookup_v2_schema()
+    let c1 = make_controller_with_builtins(driver, s1)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let v1_rec = c1.create_fact(
+      "TkDocVersion",
+      Map([
+        ("code", @driver.SqlValue::Text("V1")),
+        ("title", @driver.SqlValue::Text("Spec v1")),
+        ("size", @driver.SqlValue::Int(100L)),
+      ]),
+    )
+    let v2_rec = c1.create_fact(
+      "TkDocVersion",
+      Map([
+        ("code", @driver.SqlValue::Text("V2")),
+        ("title", @driver.SqlValue::Text("Spec v2")),
+        ("size", @driver.SqlValue::Int(250L)),
+      ]),
+    )
+    let v1_id = v1_rec.id().unwrap()
+    let v2_id = v2_rec.id().unwrap()
+    // D1 has stale values -> must be overwritten with Spec v1 / 100
+    let _ = c1.create_fact(
+      "TkDoc",
+      Map([
+        ("code", @driver.SqlValue::Text("D1")),
+        ("head_version_id", @driver.SqlValue::Text(v1_id)),
+        ("head_title", @driver.SqlValue::Text("STALE_OLD")),
+        ("head_size", @driver.SqlValue::Int(999L)),
+      ]),
+    )
+    // D2 ALREADY holds exact target values -> LookupHandle::compute_full returns Skip -> MUST NOT become NULL!
+    let _ = c1.create_fact(
+      "TkDoc",
+      Map([
+        ("code", @driver.SqlValue::Text("D2")),
+        ("head_version_id", @driver.SqlValue::Text(v2_id)),
+        ("head_title", @driver.SqlValue::Text("Spec v2")),
+        ("head_size", @driver.SqlValue::Int(250L)),
+      ]),
+    )
+    // D3 has NULL pointer + legacy garbage -> must be overwritten with declared defaults ("untitled", 0)
+    let d3 = c1.create_fact(
+      "TkDoc",
+      Map([
+        ("code", @driver.SqlValue::Text("D3")),
+        ("head_title", @driver.SqlValue::Text("ORPHAN")),
+        ("head_size", @driver.SqlValue::Int(77L)),
+      ]),
+    )
+    let d3_id = d3.id().unwrap()
+
+    let c2 = make_controller_with_builtins(driver, s2)
+    let diff = engine.generate_migration_diff(c2)
+    assert_false(diff.compatibility.compatible)
+    assert_eq(diff.summary.computation_takeovers.length(), 1)
+    assert_eq(
+      diff.summary.computation_takeovers[0].target_type,
+      TakeoverTargetType::Properties,
+    )
+    assert_eq(diff.summary.computation_takeovers[0].expected_existing_count, 3)
+    assert_eq(
+      diff.summary.computation_takeovers[0].expected_host_count,
+      Some(3),
+    )
+    let approved = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(
+        diff,
+        default_strategy=TakeoverStrategy::TakeoverWithBackfill.as_str(),
+      ),
+    )
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(approved_diff=Some(approved)),
+    )
+    let docs_after = c2.find_records(
+      "TkDoc",
+      modifier=Some(
+        @storage.Modifier::new(order_by=[@storage.OrderBy::asc("code")]),
+      ),
+    )
+    assert_eq(docs_after.length(), 3)
+    assert_eq(c02_row_text(docs_after[0], "head_title"), "Spec v1")
+    assert_eq(c02_row_int(docs_after[0], "head_size"), 100L)
+    assert_eq(c02_row_text(docs_after[1], "head_title"), "Spec v2")
+    assert_eq(c02_row_int(docs_after[1], "head_size"), 250L)
+    assert_eq(c02_row_text(docs_after[2], "head_title"), "untitled")
+    assert_eq(c02_row_int(docs_after[2], "head_size"), 0L)
+    assert_eq(
+      c2.get_global_value("tk_total_doc_size"),
+      Some(@driver.SqlValue::Float(350.0)),
+    )
+
+    // Post-takeover live writes on migrated DB vs fresh v2 DB
+    let _ = c2.update_fact(
+      "TkDocVersion",
+      @storage.MatchExp::Eq("code", @driver.SqlValue::Text("V1")),
+      Map([("size", @driver.SqlValue::Int(120L))]),
+    )
+    let _ = c2.update_fact(
+      "TkDoc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d3_id)),
+      Map([("head_version_id", @driver.SqlValue::Text(v2_id))]),
+    )
+    let _ = c2.create_fact(
+      "TkDoc",
+      Map([
+        ("code", @driver.SqlValue::Text("D4")),
+        ("head_version_id", @driver.SqlValue::Text(v1_id)),
+      ]),
+    )
+
+    // Fresh DB parity reference
+    let cf = make_controller_with_builtins(fresh_driver, s2)
+    let _ = engine.setup(cf, options=SetupMigrationOptions::install())
+    let fv1 = cf.create_fact(
+      "TkDocVersion",
+      Map([
+        ("code", @driver.SqlValue::Text("V1")),
+        ("title", @driver.SqlValue::Text("Spec v1")),
+        ("size", @driver.SqlValue::Int(100L)),
+      ]),
+    )
+    let fv2 = cf.create_fact(
+      "TkDocVersion",
+      Map([
+        ("code", @driver.SqlValue::Text("V2")),
+        ("title", @driver.SqlValue::Text("Spec v2")),
+        ("size", @driver.SqlValue::Int(250L)),
+      ]),
+    )
+    let _ = cf.create_fact(
+      "TkDoc",
+      Map([
+        ("code", @driver.SqlValue::Text("D1")),
+        ("head_version_id", @driver.SqlValue::Text(fv1.id().unwrap())),
+      ]),
+    )
+    let _ = cf.create_fact(
+      "TkDoc",
+      Map([
+        ("code", @driver.SqlValue::Text("D2")),
+        ("head_version_id", @driver.SqlValue::Text(fv2.id().unwrap())),
+      ]),
+    )
+    let fd3 = cf.create_fact(
+      "TkDoc",
+      Map([("code", @driver.SqlValue::Text("D3"))]),
+    )
+    let _ = cf.update_fact(
+      "TkDocVersion",
+      @storage.MatchExp::Eq("code", @driver.SqlValue::Text("V1")),
+      Map([("size", @driver.SqlValue::Int(120L))]),
+    )
+    let _ = cf.update_fact(
+      "TkDoc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fd3.id().unwrap())),
+      Map([("head_version_id", @driver.SqlValue::Text(fv2.id().unwrap()))]),
+    )
+    let _ = cf.create_fact(
+      "TkDoc",
+      Map([
+        ("code", @driver.SqlValue::Text("D4")),
+        ("head_version_id", @driver.SqlValue::Text(fv1.id().unwrap())),
+      ]),
+    )
+
+    let mig_docs = c2.find_records(
+      "TkDoc",
+      modifier=Some(
+        @storage.Modifier::new(order_by=[@storage.OrderBy::asc("code")]),
+      ),
+    )
+    let fresh_docs = cf.find_records(
+      "TkDoc",
+      modifier=Some(
+        @storage.Modifier::new(order_by=[@storage.OrderBy::asc("code")]),
+      ),
+    )
+    assert_eq(mig_docs.length(), fresh_docs.length())
+    for i = 0; i < mig_docs.length(); i = i + 1 {
+      assert_eq(
+        c02_row_text(mig_docs[i], "code"),
+        c02_row_text(fresh_docs[i], "code"),
+      )
+      assert_eq(
+        c02_row_text(mig_docs[i], "head_title"),
+        c02_row_text(fresh_docs[i], "head_title"),
+      )
+      assert_eq(
+        c02_row_int(mig_docs[i], "head_size"),
+        c02_row_int(fresh_docs[i], "head_size"),
+      )
+    }
+    assert_eq(
+      c2.get_global_value("tk_total_doc_size"),
+      cf.get_global_value("tk_total_doc_size"),
+    )
+  }
+
+  // =========================================================================
+  // 4B. Fact -> Keyed GroupBy (Count, Summation Decimal(18,4), Min, Max)
+  //     Tests BOTH "takeover-with-backfill" and backward-compat alias "discard-and-rebuild"
+  // =========================================================================
+  {
+    reset_driver_tables(driver)
+    reset_driver_tables(fresh_driver)
+    let s1 = c02_build_keyed_groupby_v1_schema()
+    let s2 = c02_build_keyed_groupby_v2_schema()
+    let c1 = make_controller_with_builtins(driver, s1)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let _ = c1.create_fact(
+      "TkAccount",
+      Map([
+        ("code", @driver.SqlValue::Text("A1")),
+        ("item_cnt", @driver.SqlValue::Int(999L)),
+        ("total_amt", @driver.SqlValue::Decimal(c02_dec("9999.9999"))),
+        ("min_pts", @driver.SqlValue::Int(1L)),
+        ("max_pts", @driver.SqlValue::Int(99999L)),
+      ]),
+    )
+    let _ = c1.create_fact(
+      "TkAccount",
+      Map([
+        ("code", @driver.SqlValue::Text("A2")),
+        ("item_cnt", @driver.SqlValue::Int(5L)),
+        ("total_amt", @driver.SqlValue::Decimal(c02_dec("12.3400"))),
+        ("min_pts", @driver.SqlValue::Int(50L)),
+        ("max_pts", @driver.SqlValue::Int(50L)),
+      ]),
+    )
+    let _ = c1.create_fact(
+      "TkEntry",
+      Map([
+        ("account_code", @driver.SqlValue::Text("A1")),
+        ("amount", @driver.SqlValue::Decimal(c02_dec("10.2500"))),
+        ("pts", @driver.SqlValue::Int(30L)),
+      ]),
+    )
+    let _ = c1.create_fact(
+      "TkEntry",
+      Map([
+        ("account_code", @driver.SqlValue::Text("A1")),
+        ("amount", @driver.SqlValue::Decimal(c02_dec("25.7500"))),
+        ("pts", @driver.SqlValue::Int(80L)),
+      ]),
+    )
+
+    let c2 = make_controller_with_builtins(driver, s2)
+    let diff = engine.generate_migration_diff(c2)
+    assert_eq(diff.summary.computation_takeovers.length(), 4)
+    let strategy_map : Map[String, String] = Map([
+      (
+        "property:TkAccount.item_cnt",
+        TakeoverStrategy::TakeoverWithBackfill.as_str(),
+      ),
+      ("property:TkAccount.total_amt", "discard-and-rebuild"),
+      (
+        "property:TkAccount.min_pts",
+        TakeoverStrategy::TakeoverWithBackfill.as_str(),
+      ),
+      ("property:TkAccount.max_pts", "discard-and-rebuild"),
+    ])
+    let approved = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(diff, strategy_by_ctx=strategy_map),
+    )
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(approved_diff=Some(approved)),
+    )
+
+    // Post-takeover live writes
+    let _ = c2.create_fact(
+      "TkEntry",
+      Map([
+        ("account_code", @driver.SqlValue::Text("A1")),
+        ("amount", @driver.SqlValue::Decimal(c02_dec("4.0000"))),
+        ("pts", @driver.SqlValue::Int(10L)),
+      ]),
+    )
+    let _ = c2.create_fact(
+      "TkEntry",
+      Map([
+        ("account_code", @driver.SqlValue::Text("A2")),
+        ("amount", @driver.SqlValue::Decimal(c02_dec("5.5000"))),
+        ("pts", @driver.SqlValue::Int(42L)),
+      ]),
+    )
+
+    // Fresh DB parity
+    let cf = make_controller_with_builtins(fresh_driver, s2)
+    let _ = engine.setup(cf, options=SetupMigrationOptions::install())
+    let _ = cf.create_fact(
+      "TkAccount",
+      Map([("code", @driver.SqlValue::Text("A1"))]),
+    )
+    let _ = cf.create_fact(
+      "TkAccount",
+      Map([("code", @driver.SqlValue::Text("A2"))]),
+    )
+    let _ = cf.create_fact(
+      "TkEntry",
+      Map([
+        ("account_code", @driver.SqlValue::Text("A1")),
+        ("amount", @driver.SqlValue::Decimal(c02_dec("10.2500"))),
+        ("pts", @driver.SqlValue::Int(30L)),
+      ]),
+    )
+    let _ = cf.create_fact(
+      "TkEntry",
+      Map([
+        ("account_code", @driver.SqlValue::Text("A1")),
+        ("amount", @driver.SqlValue::Decimal(c02_dec("25.7500"))),
+        ("pts", @driver.SqlValue::Int(80L)),
+      ]),
+    )
+    let _ = cf.create_fact(
+      "TkEntry",
+      Map([
+        ("account_code", @driver.SqlValue::Text("A1")),
+        ("amount", @driver.SqlValue::Decimal(c02_dec("4.0000"))),
+        ("pts", @driver.SqlValue::Int(10L)),
+      ]),
+    )
+    let _ = cf.create_fact(
+      "TkEntry",
+      Map([
+        ("account_code", @driver.SqlValue::Text("A2")),
+        ("amount", @driver.SqlValue::Decimal(c02_dec("5.5000"))),
+        ("pts", @driver.SqlValue::Int(42L)),
+      ]),
+    )
+
+    let mig_accts = c2.find_records(
+      "TkAccount",
+      modifier=Some(
+        @storage.Modifier::new(order_by=[@storage.OrderBy::asc("code")]),
+      ),
+    )
+    let fresh_accts = cf.find_records(
+      "TkAccount",
+      modifier=Some(
+        @storage.Modifier::new(order_by=[@storage.OrderBy::asc("code")]),
+      ),
+    )
+    assert_eq(mig_accts.length(), 2)
+    for i = 0; i < 2; i = i + 1 {
+      assert_eq(
+        c02_row_int(mig_accts[i], "item_cnt"),
+        c02_row_int(fresh_accts[i], "item_cnt"),
+      )
+      assert_eq(
+        c02_row_dec_str(mig_accts[i], "total_amt"),
+        c02_row_dec_str(fresh_accts[i], "total_amt"),
+      )
+      assert_eq(
+        c02_row_int(mig_accts[i], "min_pts"),
+        c02_row_int(fresh_accts[i], "min_pts"),
+      )
+      assert_eq(
+        c02_row_int(mig_accts[i], "max_pts"),
+        c02_row_int(fresh_accts[i], "max_pts"),
+      )
+    }
+    assert_eq(c02_row_int(mig_accts[0], "item_cnt"), 3L)
+    assert_eq(c02_row_dec_str(mig_accts[0], "total_amt"), "40.0000")
+    assert_eq(c02_row_int(mig_accts[0], "min_pts"), 10L)
+    assert_eq(c02_row_int(mig_accts[0], "max_pts"), 80L)
+  }
+
+  // =========================================================================
+  // 4C. Fact -> RecordStateMachine (TakeoverTargetType::Properties + fence_property)
+  //     with TakeoverWithBackfill + EventRebuildHandler JSON patch + downstream FilteredEntity Count
+  // =========================================================================
+  {
+    reset_driver_tables(driver)
+    reset_driver_tables(fresh_driver)
+    let s1 = c02_build_rsm_and_sm_v1_schema()
+    let s2 = c02_build_rsm_and_sm_v2_schema(include_ticket_sm=false)
+    let c1 = make_controller_with_builtins(driver, s1)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let j1 = c1.create_fact(
+      "TkJob",
+      Map([
+        ("code", @driver.SqlValue::Text("J1")),
+        ("status", @driver.SqlValue::Text("legacy_invalid_state")),
+        ("version", @driver.SqlValue::Int(99L)),
+        ("note", @driver.SqlValue::Text("stale_note")),
+        ("attempt_fence", @driver.SqlValue::Int(4L)),
+      ]),
+    )
+    let j1_id = j1.id().unwrap()
+
+    let c2 = make_controller_with_builtins(driver, s2)
+    let diff = engine.generate_migration_diff(c2)
+    let rsm_ctx = "properties:TkJob:note,status,version"
+    assert_eq(diff.summary.computation_takeovers.length(), 1)
+    assert_eq(
+      diff.summary.computation_takeovers[0].target_type,
+      TakeoverTargetType::Properties,
+    )
+    let mut saw_stripped_fields = false
+    let er_handlers : Map[String, EventRebuildHandlerFn] = Map([
+      (
+        rsm_ctx,
+        async fn(hctx) raise MigrationError {
+          let _ = hctx.controller.get_global_value("tk_running_job_cnt") catch {
+            err => raise MigrationError::Runtime(err)
+          }
+          match hctx.record {
+            Some(rec) =>
+              // Taken-over properties must be stripped, while non-taken-over columns remain visible
+              if rec.get("status") is None &&
+                rec.get("version") is None &&
+                rec.get("note") is None &&
+                rec.get("attempt_fence") == Some(@driver.SqlValue::Int(4L)) {
+                saw_stripped_fields = true
+              }
+            None => ()
+          }
+          Some(
+            @driver.SqlValue::Text(
+              "{\"status\":\"pending\",\"version\":0,\"note\":\"rebuilt\"}",
+            ),
+          )
+        },
+      ),
+    ])
+    let approved = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(
+        diff,
+        default_strategy=TakeoverStrategy::TakeoverWithBackfill.as_str(),
+        event_handler_ctxs=Map([(rsm_ctx, true)]),
+      ),
+    )
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(
+        approved_diff=Some(approved),
+        handlers=MigrationHandlers::new(event_rebuild=er_handlers),
+      ),
+    )
+    assert_true(saw_stripped_fields)
+    let j1_after = c2
+      .find_one(
+        "TkJob",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j1_id)),
+      )
+      .unwrap()
+    assert_eq(c02_row_text(j1_after, "status"), "pending")
+    assert_eq(c02_row_int(j1_after, "version"), 0L)
+    assert_eq(c02_row_text(j1_after, "note"), "rebuilt")
+    assert_eq(c02_row_int(j1_after, "attempt_fence"), 4L)
+    assert_eq(
+      c2.get_global_value("tk_running_job_cnt"),
+      Some(@driver.SqlValue::Int(0L)),
+    )
+
+    // Post-takeover atomic CAS state transition: pending -> running
+    let _ = c2.create_fact(
+      "TkJobEvent",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j1_id)),
+        ("action", @driver.SqlValue::Text("start")),
+        ("next_note", @driver.SqlValue::Text("worker-started")),
+        ("expected_version", @driver.SqlValue::Int(0L)),
+        ("expected_fence", @driver.SqlValue::Int(4L)),
+      ]),
+    )
+    let j1_running = c2
+      .find_one(
+        "TkJob",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j1_id)),
+      )
+      .unwrap()
+    assert_eq(c02_row_text(j1_running, "status"), "running")
+    assert_eq(c02_row_int(j1_running, "version"), 1L)
+    assert_eq(c02_row_text(j1_running, "note"), "worker-started")
+    assert_eq(
+      c2.get_global_value("tk_running_job_cnt"),
+      Some(@driver.SqlValue::Int(1L)),
+    )
+
+    // Fresh DB parity
+    let cf = make_controller_with_builtins(fresh_driver, s2)
+    let _ = engine.setup(cf, options=SetupMigrationOptions::install())
+    let fj1 = cf.create_fact(
+      "TkJob",
+      Map([
+        ("code", @driver.SqlValue::Text("J1")),
+        ("attempt_fence", @driver.SqlValue::Int(4L)),
+      ]),
+    )
+    let _ = cf.create_fact(
+      "TkJobEvent",
+      Map([
+        ("job_id", @driver.SqlValue::Text(fj1.id().unwrap())),
+        ("action", @driver.SqlValue::Text("start")),
+        ("next_note", @driver.SqlValue::Text("worker-started")),
+        ("expected_version", @driver.SqlValue::Int(0L)),
+        ("expected_fence", @driver.SqlValue::Int(4L)),
+      ]),
+    )
+    let fj1_running = cf
+      .find_one(
+        "TkJob",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fj1.id().unwrap())),
+      )
+      .unwrap()
+    assert_eq(
+      c02_row_text(j1_running, "status"),
+      c02_row_text(fj1_running, "status"),
+    )
+    assert_eq(
+      c02_row_int(j1_running, "version"),
+      c02_row_int(fj1_running, "version"),
+    )
+    assert_eq(
+      c02_row_text(j1_running, "note"),
+      c02_row_text(fj1_running, "note"),
+    )
+    assert_eq(
+      c2.get_global_value("tk_running_job_cnt"),
+      cf.get_global_value("tk_running_job_cnt"),
+    )
+    // Verify Fact(nullable=false) -> ComputationTakeover(nullable=false) relaxes physical NOT NULL
+    // so post-migration create_fact without derived fields works on BOTH SQLite and PG!
+    reset_driver_tables(driver)
+    let s1_nn = @core.Schema::compile([
+      @core.SchemaModule::new("strict_nn_v1", entities=[
+        @core.Entity::new("TkStrictHost", properties=[
+          @core.Property::string("code", nullable=false),
+          @core.Property::int("cnt", nullable=false),
+        ]),
+        @core.Entity::new("TkStrictItem", properties=[
+          @core.Property::string("host_code", nullable=false),
+        ]),
+      ]),
+    ])
+    let s2_nn = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "strict_nn_v2",
+        entities=[
+          @core.Entity::new("TkStrictHost", properties=[
+            @core.Property::string("code", nullable=false),
+            @core.Property::int("cnt", nullable=false),
+          ]),
+          @core.Entity::new("TkStrictItem", properties=[
+            @core.Property::string("host_code", nullable=false),
+          ]),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("TkStrictHost.cnt"),
+            target=@core.BindingTarget::Property(
+              record="TkStrictHost",
+              property="cnt",
+            ),
+            spec=@core.ComputationSpec::Count(
+              @core.CountSpec::new(record_name="TkStrictItem"),
+            ),
+            join_key=Some(
+              @core.JoinKeySpec::equi_join([
+                @core.KeyEquiJoinPair::new(
+                  host_property="code",
+                  source_property="host_code",
+                ),
+              ]),
+            ),
+          ),
+        ],
+      ),
+    ])
+    let c1_nn = make_controller_with_builtins(driver, s1_nn)
+    let _ = engine.setup(c1_nn, options=SetupMigrationOptions::install())
+    let _ = c1_nn.create_fact(
+      "TkStrictHost",
+      Map([
+        ("code", @driver.SqlValue::Text("H1")),
+        ("cnt", @driver.SqlValue::Int(42L)),
+      ]),
+    )
+    let _ = c1_nn.create_fact(
+      "TkStrictItem",
+      Map([("host_code", @driver.SqlValue::Text("H1"))]),
+    )
+    let c2_nn = make_controller_with_builtins(driver, s2_nn)
+    let diff_nn = engine.generate_migration_diff(c2_nn)
+    let appr_nn = approve_migration_diff(
+      diff_nn,
+      c02_takeover_decisions(
+        diff_nn,
+        default_strategy=TakeoverStrategy::TakeoverWithBackfill.as_str(),
+      ),
+    )
+    let _ = engine.migrate(
+      c2_nn,
+      options=MigrationOptions::new(approved_diff=Some(appr_nn)),
+    )
+    // Creating a brand-new host WITHOUT specifying derived `cnt` MUST succeed!
+    let h_new = c2_nn.create_fact(
+      "TkStrictHost",
+      Map([("code", @driver.SqlValue::Text("H2"))]),
+    )
+    let h_new_reloaded = c2_nn
+      .find_one(
+        "TkStrictHost",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(h_new.id().unwrap())),
+      )
+      .unwrap()
+    assert_eq(c02_row_int(h_new_reloaded, "cnt"), 0L)
+    let h1_after = c2_nn
+      .find_one(
+        "TkStrictHost",
+        @storage.MatchExp::Eq("code", @driver.SqlValue::Text("H1")),
+      )
+      .unwrap()
+    assert_eq(c02_row_int(h1_after, "cnt"), 1L)
+  }
+  let _ = clock
+}
+
+///|
+async fn run_c02_05_takeover_preserve_existing_on_driver(
+  driver : &@driver.DatabaseDriver,
+  fresh_driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let engine = MigrationEngine::new()
+
+  // =========================================================================
+  // 5A. Fact -> Lookup (Properties multi-column) with TakeoverPreserveExisting
+  //     + CheckConstraint validation + post-takeover incremental convergence
+  // =========================================================================
+  {
+    reset_driver_tables(driver)
+    reset_driver_tables(fresh_driver)
+    let s1 = c02_build_lookup_v1_schema()
+    let s2 = c02_build_lookup_v2_schema(with_check=true)
+    let c1 = make_controller_with_builtins(driver, s1)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let v1_rec = c1.create_fact(
+      "TkDocVersion",
+      Map([
+        ("code", @driver.SqlValue::Text("V1")),
+        ("title", @driver.SqlValue::Text("Live v1")),
+        ("size", @driver.SqlValue::Int(100L)),
+      ]),
+    )
+    let v2_rec = c1.create_fact(
+      "TkDocVersion",
+      Map([
+        ("code", @driver.SqlValue::Text("V2")),
+        ("title", @driver.SqlValue::Text("Live v2")),
+        ("size", @driver.SqlValue::Int(200L)),
+      ]),
+    )
+    // D1 carries historical frozen values distinct from V1 -> MUST be preserved!
+    let d1 = c1.create_fact(
+      "TkDoc",
+      Map([
+        ("code", @driver.SqlValue::Text("D1")),
+        ("head_version_id", @driver.SqlValue::Text(v1_rec.id().unwrap())),
+        ("head_title", @driver.SqlValue::Text("Frozen Archive")),
+        ("head_size", @driver.SqlValue::Int(500L)),
+      ]),
+    )
+    let d2 = c1.create_fact(
+      "TkDoc",
+      Map([
+        ("code", @driver.SqlValue::Text("D2")),
+        ("head_version_id", @driver.SqlValue::Text(v2_rec.id().unwrap())),
+        ("head_title", @driver.SqlValue::Text("Live v2")),
+        ("head_size", @driver.SqlValue::Int(200L)),
+      ]),
+    )
+
+    let c2 = make_controller_with_builtins(driver, s2)
+    let diff = engine.generate_migration_diff(c2)
+    let approved = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(
+        diff,
+        default_strategy=TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+      ),
+    )
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(approved_diff=Some(approved)),
+    )
+    let d1_after = c2
+      .find_one(
+        "TkDoc",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1.id().unwrap())),
+      )
+      .unwrap()
+    assert_eq(c02_row_text(d1_after, "head_title"), "Frozen Archive")
+    assert_eq(c02_row_int(d1_after, "head_size"), 500L)
+
+    // Incremental update on V2 updates D2 atomically without touching D1
+    let _ = c2.update_fact(
+      "TkDocVersion",
+      @storage.MatchExp::Eq("code", @driver.SqlValue::Text("V2")),
+      Map([
+        ("title", @driver.SqlValue::Text("Live v2.1")),
+        ("size", @driver.SqlValue::Int(333L)),
+      ]),
+    )
+    let d2_upd = c2
+      .find_one(
+        "TkDoc",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d2.id().unwrap())),
+      )
+      .unwrap()
+    assert_eq(c02_row_text(d2_upd, "head_title"), "Live v2.1")
+    assert_eq(c02_row_int(d2_upd, "head_size"), 333L)
+    let d1_still = c2
+      .find_one(
+        "TkDoc",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1.id().unwrap())),
+      )
+      .unwrap()
+    assert_eq(c02_row_text(d1_still, "head_title"), "Frozen Archive")
+
+    // Pointer switch on D1 converges D1 to V2's live projection matching fresh DB
+    let _ = c2.update_fact(
+      "TkDoc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1.id().unwrap())),
+      Map([("head_version_id", @driver.SqlValue::Text(v2_rec.id().unwrap()))]),
+    )
+    let d1_switched = c2
+      .find_one(
+        "TkDoc",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1.id().unwrap())),
+      )
+      .unwrap()
+    assert_eq(c02_row_text(d1_switched, "head_title"), "Live v2.1")
+    assert_eq(c02_row_int(d1_switched, "head_size"), 333L)
+  }
+
+  // =========================================================================
+  // 5B. Fact -> Keyed GroupBy (Count, Summation, Min, Max) with TakeoverPreserveExisting
+  //     Verifies BOTH Changed & StateOnly companion approvals, clears stale _RealDictionary_
+  //     cache keys (__axiom_ext__ / __axiom_sum__), and verifies incremental convergence!
+  // =========================================================================
+  {
+    reset_driver_tables(driver)
+    reset_driver_tables(fresh_driver)
+    let s1 = c02_build_keyed_groupby_v1_schema()
+    let s2 = c02_build_keyed_groupby_v2_schema(with_check=true)
+    let c1 = make_controller_with_builtins(driver, s1)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let a1 = c1.create_fact(
+      "TkAccount",
+      Map([
+        ("code", @driver.SqlValue::Text("A1")),
+        ("item_cnt", @driver.SqlValue::Int(2L)),
+        ("total_amt", @driver.SqlValue::Decimal(c02_dec("150.0000"))),
+        ("min_pts", @driver.SqlValue::Int(50L)),
+        ("max_pts", @driver.SqlValue::Int(100L)),
+      ]),
+    )
+    let a2 = c1.create_fact(
+      "TkAccount",
+      Map([
+        ("code", @driver.SqlValue::Text("A2")),
+        // Historical folded baseline from purged legacy rows
+        ("item_cnt", @driver.SqlValue::Int(10L)),
+        ("total_amt", @driver.SqlValue::Decimal(c02_dec("1000.0000"))),
+        ("min_pts", @driver.SqlValue::Int(20L)),
+        ("max_pts", @driver.SqlValue::Int(200L)),
+      ]),
+    )
+    let _ = c1.create_fact(
+      "TkEntry",
+      Map([
+        ("account_code", @driver.SqlValue::Text("A1")),
+        ("amount", @driver.SqlValue::Decimal(c02_dec("50.0000"))),
+        ("pts", @driver.SqlValue::Int(50L)),
+      ]),
+    )
+    let _ = c1.create_fact(
+      "TkEntry",
+      Map([
+        ("account_code", @driver.SqlValue::Text("A1")),
+        ("amount", @driver.SqlValue::Decimal(c02_dec("100.0000"))),
+        ("pts", @driver.SqlValue::Int(100L)),
+      ]),
+    )
+    let a1_id = a1.id().unwrap()
+    let a2_id = a2.id().unwrap()
+    // Seed stale internal cache keys that MUST be cleared by TakeoverPreserveExisting
+    let stale_ext_key = "__axiom_ext__:TkAccount.max_pts:" + a1_id
+    let stale_sum_key = "__axiom_sum__:TkAccount.total_amt:" + a1_id
+    c1.storage.set_global_value(
+      driver,
+      stale_ext_key,
+      @driver.SqlValue::Text(
+        "{\"s\":\"winner\",\"id\":\"bogus\",\"o\":{\"t\":\"i\",\"v\":\"99999\"},\"t\":null,\"v\":{\"t\":\"i\",\"v\":\"99999\"}}",
+      ),
+    )
+    c1.storage.set_global_value(
+      driver,
+      stale_sum_key,
+      @driver.SqlValue::Text("99999"),
+    )
+
+    let c2 = make_controller_with_builtins(driver, s2)
+    let diff = engine.generate_migration_diff(c2)
+    let comp_decs : Map[String, ComputationDecisionKind] = Map([
+      ("property:TkAccount.item_cnt", ComputationDecisionKind::Changed),
+      ("property:TkAccount.total_amt", ComputationDecisionKind::StateOnly),
+      ("property:TkAccount.min_pts", ComputationDecisionKind::Changed),
+      ("property:TkAccount.max_pts", ComputationDecisionKind::StateOnly),
+    ])
+    let approved = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(
+        diff,
+        default_strategy=TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+        comp_decision_by_ctx=comp_decs,
+      ),
+    )
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(approved_diff=Some(approved)),
+    )
+    // Verify stale internal caches were cleared!
+    assert_eq(c2.get_global_value(stale_ext_key), None)
+    assert_eq(c2.get_global_value(stale_sum_key), None)
+
+    // Verify historical folded values preserved untouched immediately after takeover
+    let a2_preserved = c2
+      .find_one(
+        "TkAccount",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(a2_id)),
+      )
+      .unwrap()
+    assert_eq(c02_row_int(a2_preserved, "item_cnt"), 10L)
+    assert_eq(c02_row_dec_str(a2_preserved, "total_amt"), "1000.0000")
+
+    // First post-takeover incremental writes on A1 (insert + delete) & A2 (insert)
+    let e_big = c2.create_fact(
+      "TkEntry",
+      Map([
+        ("account_code", @driver.SqlValue::Text("A1")),
+        ("amount", @driver.SqlValue::Decimal(c02_dec("25.5000"))),
+        ("pts", @driver.SqlValue::Int(250L)),
+      ]),
+    )
+    let a1_after_add = c2
+      .find_one(
+        "TkAccount",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(a1_id)),
+      )
+      .unwrap()
+    assert_eq(c02_row_int(a1_after_add, "item_cnt"), 3L)
+    assert_eq(c02_row_dec_str(a1_after_add, "total_amt"), "175.5000")
+    assert_eq(c02_row_int(a1_after_add, "min_pts"), 50L)
+    assert_eq(c02_row_int(a1_after_add, "max_pts"), 250L)
+
+    // Delete e_big -> Extremum falls back accurately to 100 (proving stale 99999 was cleared!)
+    let _ = c2.delete_fact(
+      "TkEntry",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e_big.id().unwrap())),
+    )
+    let a1_after_del = c2
+      .find_one(
+        "TkAccount",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(a1_id)),
+      )
+      .unwrap()
+    assert_eq(c02_row_int(a1_after_del, "item_cnt"), 2L)
+    assert_eq(c02_row_dec_str(a1_after_del, "total_amt"), "150.0000")
+    assert_eq(c02_row_int(a1_after_del, "min_pts"), 50L)
+    assert_eq(c02_row_int(a1_after_del, "max_pts"), 100L)
+
+    // Incremental add on A2 advances historical folded baseline (10 -> 11, 1000 -> 1035)
+    let _ = c2.create_fact(
+      "TkEntry",
+      Map([
+        ("account_code", @driver.SqlValue::Text("A2")),
+        ("amount", @driver.SqlValue::Decimal(c02_dec("35.0000"))),
+        ("pts", @driver.SqlValue::Int(75L)),
+      ]),
+    )
+    let a2_after_add = c2
+      .find_one(
+        "TkAccount",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(a2_id)),
+      )
+      .unwrap()
+    assert_eq(c02_row_int(a2_after_add, "item_cnt"), 11L)
+    assert_eq(c02_row_dec_str(a2_after_add, "total_amt"), "1035.0000")
+  }
+
+  // =========================================================================
+  // 5C. Fact -> RecordStateMachine (Properties + version + fence) AND
+  //     Fact -> StateMachine (Property) with TakeoverPreserveExisting (ZERO EventRebuildHandler!)
+  // =========================================================================
+  reset_driver_tables(driver)
+  reset_driver_tables(fresh_driver)
+  let s1 = c02_build_rsm_and_sm_v1_schema()
+  let s2 = c02_build_rsm_and_sm_v2_schema(include_ticket_sm=true)
+  let c1 = make_controller_with_builtins(driver, s1)
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+  let j1 = c1.create_fact(
+    "TkJob",
+    Map([
+      ("code", @driver.SqlValue::Text("J1")),
+      ("status", @driver.SqlValue::Text("running")),
+      ("version", @driver.SqlValue::Int(2L)),
+      ("note", @driver.SqlValue::Text("mid-flight")),
+      ("attempt_fence", @driver.SqlValue::Int(5L)),
+    ]),
+  )
+  let t1 = c1.create_fact(
+    "TkTicket",
+    Map([
+      ("code", @driver.SqlValue::Text("T1")),
+      ("stage", @driver.SqlValue::Text("in_progress")),
+    ]),
+  )
+  let j1_id = j1.id().unwrap()
+  let t1_id = t1.id().unwrap()
+
+  let c2 = make_controller_with_builtins(driver, s2)
+  let diff = engine.generate_migration_diff(c2)
+  assert_eq(diff.summary.computation_takeovers.length(), 2)
+  // ZERO EventRebuildHandler supplied or approved!
+  let approved = approve_migration_diff(
+    diff,
+    c02_takeover_decisions(
+      diff,
+      default_strategy=TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+    ),
+  )
+  let _ = engine.migrate(
+    c2,
+    options=MigrationOptions::new(
+      approved_diff=Some(approved),
+      handlers=MigrationHandlers::empty(),
+    ),
+  )
+  // Verify preserved Job and synced __axiom_sm__ for Ticket
+  let j1_pres = c2
+    .find_one(
+      "TkJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j1_id)),
+    )
+    .unwrap()
+  assert_eq(c02_row_text(j1_pres, "status"), "running")
+  assert_eq(c02_row_int(j1_pres, "version"), 2L)
+  assert_eq(c02_row_text(j1_pres, "note"), "mid-flight")
+  assert_eq(c02_row_int(j1_pres, "attempt_fence"), 5L)
+  assert_eq(
+    c2.get_global_value("tk_running_job_cnt"),
+    Some(@driver.SqlValue::Int(1L)),
+  )
+  assert_eq(
+    c2.get_global_value("__axiom_sm__:TkTicket.stage:" + t1_id),
+    Some(@driver.SqlValue::Text("in_progress")),
+  )
+
+  // Post-takeover live transitions on BOTH RecordStateMachine and StateMachine!
+  let _ = c2.create_fact(
+    "TkJobEvent",
+    Map([
+      ("job_id", @driver.SqlValue::Text(j1_id)),
+      ("action", @driver.SqlValue::Text("finish")),
+      ("next_note", @driver.SqlValue::Text("completed")),
+      ("expected_version", @driver.SqlValue::Int(2L)),
+      ("expected_fence", @driver.SqlValue::Int(5L)),
+    ]),
+  )
+  let _ = c2.create_fact(
+    "TkTicketEvent",
+    Map([
+      ("ticket_id", @driver.SqlValue::Text(t1_id)),
+      ("action", @driver.SqlValue::Text("close")),
+    ]),
+  )
+  let j1_done = c2
+    .find_one(
+      "TkJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j1_id)),
+    )
+    .unwrap()
+  assert_eq(c02_row_text(j1_done, "status"), "done")
+  assert_eq(c02_row_int(j1_done, "version"), 3L)
+  assert_eq(c02_row_text(j1_done, "note"), "completed")
+  assert_eq(
+    c2.get_global_value("tk_running_job_cnt"),
+    Some(@driver.SqlValue::Int(0L)),
+  )
+  let t1_closed = c2
+    .find_one(
+      "TkTicket",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+    )
+    .unwrap()
+  assert_eq(c02_row_text(t1_closed, "stage"), "closed")
+  assert_eq(
+    c2.get_global_value("__axiom_sm__:TkTicket.stage:" + t1_id),
+    Some(@driver.SqlValue::Text("closed")),
+  )
+}
+
+///|
+async fn run_c02_06_takeover_negative_guards_on_driver(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let engine = MigrationEngine::new()
+
+  // =========================================================================
+  // 6A. Invalid strategy string, missing takeover approval (Property & Properties),
+  //     TakeoverPreserveExisting on Entity, and TakeoverWithBackfill + StateOnly
+  // =========================================================================
+  {
+    reset_driver_tables(driver)
+    let s1 = c02_build_lookup_v1_schema()
+    let s2 = c02_build_lookup_v2_schema()
+    let c1 = make_controller_with_builtins(driver, s1)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let v1_hash = load_migration_manifest(driver).unwrap().model_hash
+    let _ = c1.create_fact(
+      "TkDoc",
+      Map([
+        ("code", @driver.SqlValue::Text("D1")),
+        ("head_title", @driver.SqlValue::Text("T1")),
+        ("head_size", @driver.SqlValue::Int(10L)),
+      ]),
+    )
+    let c2 = make_controller_with_builtins(driver, s2)
+    let diff = engine.generate_migration_diff(c2)
+
+    // (1) Unknown old_data_strategy -> InvalidApprovedDiff
+    let bad_strat = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(diff, default_strategy="unknown-bogus-strategy"),
+    )
+    let mut got_bad_strat = false
+    try {
+      let _ = engine.validate_approved_diff(c2, Some(bad_strat))
+    } catch {
+      MigrationError::InvalidApprovedDiff(message~) if message.contains(
+          "old_data_strategy",
+        ) => got_bad_strat = true
+      other =>
+        fail(
+          "expected InvalidApprovedDiff for invalid strategy, got: " +
+          other.message(),
+        )
+    }
+    assert_true(got_bad_strat)
+
+    // (2) Missing ComputationTakeover approval on Properties target -> InvalidApprovedDiff
+    let without_takeover : Array[MigrationDecision] = []
+    for d in c02_takeover_decisions(diff) {
+      match d {
+        MigrationDecision::ComputationTakeover(..) => ()
+        other => without_takeover.push(other)
+      }
+    }
+    let mut got_missing_tk = false
+    try {
+      let _ = engine.validate_approved_diff(
+        c2,
+        Some(approve_migration_diff(diff, without_takeover)),
+      )
+    } catch {
+      MigrationError::InvalidApprovedDiff(..) => got_missing_tk = true
+      other =>
+        fail(
+          "expected InvalidApprovedDiff for missing Properties takeover, got: " +
+          other.message(),
+        )
+    }
+    assert_true(got_missing_tk)
+
+    // (3) TakeoverWithBackfill paired with StateOnly -> InvalidApprovedDiff
+    let backfill_state_only = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(
+        diff,
+        default_strategy=TakeoverStrategy::TakeoverWithBackfill.as_str(),
+        comp_decision_by_ctx=Map([
+          (
+            "properties:TkDoc:head_size,head_title",
+            ComputationDecisionKind::StateOnly,
+          ),
+        ]),
+      ),
+    )
+    let mut got_state_only_err = false
+    try {
+      let _ = engine.validate_approved_diff(c2, Some(backfill_state_only))
+    } catch {
+      MigrationError::InvalidApprovedDiff(..) => got_state_only_err = true
+      other =>
+        fail(
+          "expected InvalidApprovedDiff for backfill+StateOnly, got: " +
+          other.message(),
+        )
+    }
+    assert_true(got_state_only_err)
+
+    // (3b) Properties takeover live count drift after diff generation -> rejected!
+    let valid_before_drift = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(
+        diff,
+        default_strategy=TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+      ),
+    )
+    let _ = c1.create_fact(
+      "TkDoc",
+      Map([
+        ("code", @driver.SqlValue::Text("D_DRIFT")),
+        ("head_title", @driver.SqlValue::Text("Drifted")),
+        ("head_size", @driver.SqlValue::Int(20L)),
+      ]),
+    )
+    let mut got_drift_err = false
+    try {
+      let _ = engine.migrate(
+        c2,
+        options=MigrationOptions::new(approved_diff=Some(valid_before_drift)),
+      )
+    } catch {
+      MigrationError::InvalidApprovedDiff(message~) if message.contains("count") =>
+        got_drift_err = true
+      other =>
+        fail(
+          "expected InvalidApprovedDiff for Properties count drift, got: " +
+          other.message(),
+        )
+    }
+    assert_true(got_drift_err)
+    assert_eq(load_migration_manifest(driver).unwrap().model_hash, v1_hash)
+  }
+
+  // (4) TakeoverPreserveExisting on Entity target -> InvalidApprovedDiff
+  {
+    reset_driver_tables(driver)
+    let s1 = @core.Schema::new(entities=[
+      @core.Entity::new("TkSrc", properties=[
+        @core.Property::string("label", nullable=false),
+      ]),
+      @core.Entity::new("TkDest", properties=[
+        @core.Property::string("label", nullable=false),
+      ]),
+    ])
+    let s2 = @core.Schema::new(entities=[
+      @core.Entity::new("TkSrc", properties=[
+        @core.Property::string("label", nullable=false),
+      ]),
+      @core.Entity::new(
+        "TkDest",
+        properties=[@core.Property::string("label", nullable=false)],
+        computation=Some(
+          @core.ComputationSpec::Transform({
+            track: @core.TransformTrack::DataTrack(record_name="TkSrc", attribute_query=[]),
+            callback_name: "tk_id_copy",
+            async_config: None,
+          }),
+        ),
+      ),
+    ])
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_transform_data("tk_id_copy", fn(_ctx, rec) {
+      [
+        @computations.TransformRowOutput::entity(
+          Map([
+            ("label", rec.get("label").unwrap_or(@driver.SqlValue::Text(""))),
+          ]),
+        ),
+      ]
+    })
+    let c1 = make_controller_with_builtins(driver, s1)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let _ = c1.create_fact(
+      "TkDest",
+      Map([("label", @driver.SqlValue::Text("L1"))]),
+    )
+    let c2 = @runtime.Controller::new(
+      s2,
+      driver,
+      registry=@computations.builtin_computation_registry(
+        s2,
+        callbacks=Some(cbs),
+      ),
+    )
+    let diff = engine.generate_migration_diff(c2)
+    let bad_entity_preserve = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(
+        diff,
+        default_strategy=TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+      ),
+    )
+    let mut got_ent_err = false
+    try {
+      let _ = engine.validate_approved_diff(c2, Some(bad_entity_preserve))
+    } catch {
+      MigrationError::InvalidApprovedDiff(message~) if message.contains(
+          "only supported for property/properties",
+        ) => got_ent_err = true
+      other =>
+        fail(
+          "expected InvalidApprovedDiff for Entity preserve-existing, got: " +
+          other.message(),
+        )
+    }
+    assert_true(got_ent_err)
+  }
+
+  // =========================================================================
+  // 6B. TakeoverPreserveExisting with NULL in non-null (nullable=false) column
+  //     (and NonNullConstraint on PG) -> rejected & full rollback
+  // =========================================================================
+  {
+    reset_driver_tables(driver)
+    let s1 = @core.Schema::compile([
+      @core.SchemaModule::new("nn_v1", entities=[
+        @core.Entity::new("TkNnHost", properties=[
+          @core.Property::string("code", nullable=false),
+          @core.Property::int("cnt", nullable=true),
+        ]),
+        @core.Entity::new("TkNnItem", properties=[
+          @core.Property::string("host_code", nullable=false),
+        ]),
+      ]),
+    ])
+    let nn_constraints : Array[@core.UniqueConstraint] = []
+    let nn_non_nulls : Array[@core.NonNullConstraint] = if driver.dialect() ==
+      @driver.Dialect::Postgres {
+      [@core.NonNullConstraint::new("cnt_must_be_non_null", "cnt")]
+    } else {
+      []
+    }
+    let s2 = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "nn_v2",
+        entities=[
+          @core.Entity::new(
+            "TkNnHost",
+            properties=[
+              @core.Property::string("code", nullable=false),
+              @core.Property::int("cnt", nullable=false),
+            ],
+            constraints=nn_constraints,
+            non_null_constraints=nn_non_nulls,
+          ),
+          @core.Entity::new("TkNnItem", properties=[
+            @core.Property::string("host_code", nullable=false),
+          ]),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("TkNnHost.cnt"),
+            target=@core.BindingTarget::Property(
+              record="TkNnHost",
+              property="cnt",
+            ),
+            spec=@core.ComputationSpec::Count(
+              @core.CountSpec::new(record_name="TkNnItem"),
+            ),
+            join_key=Some(
+              @core.JoinKeySpec::equi_join([
+                @core.KeyEquiJoinPair::new(
+                  host_property="code",
+                  source_property="host_code",
+                ),
+              ]),
+            ),
+          ),
+        ],
+      ),
+    ])
+    let c1 = make_controller_with_builtins(driver, s1)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let v1_hash = load_migration_manifest(driver).unwrap().model_hash
+    let _ = c1.create_fact(
+      "TkNnHost",
+      Map([
+        ("code", @driver.SqlValue::Text("H1")),
+        ("cnt", @driver.SqlValue::Int(5L)),
+      ]),
+    )
+    // H2 has cnt = NULL -> MUST be rejected by TakeoverPreserveExisting!
+    let _ = c1.create_fact(
+      "TkNnHost",
+      Map([("code", @driver.SqlValue::Text("H2"))]),
+    )
+    let c2 = make_controller_with_builtins(driver, s2)
+    let diff = engine.generate_migration_diff(c2)
+    let approved = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(
+        diff,
+        default_strategy=TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+      ),
+    )
+    let mut got_nn_err = false
+    try {
+      let _ = engine.migrate(
+        c2,
+        options=MigrationOptions::new(approved_diff=Some(approved)),
+      )
+    } catch {
+      MigrationError::InvalidApprovedDiff(message~) if message.contains("NULL") =>
+        got_nn_err = true
+      other =>
+        fail(
+          "expected InvalidApprovedDiff for NULL in non-null column, got: " +
+          other.message(),
+        )
+    }
+    assert_true(got_nn_err)
+    // Full rollback verified: manifest still v1, data untouched
+    assert_eq(load_migration_manifest(driver).unwrap().model_hash, v1_hash)
+    let rows = c1.find_records(
+      "TkNnHost",
+      modifier=Some(
+        @storage.Modifier::new(order_by=[@storage.OrderBy::asc("code")]),
+      ),
+    )
+    assert_eq(rows.length(), 2)
+    assert_eq(rows[1].get("cnt"), Some(@driver.SqlValue::Null))
+  }
+
+  // =========================================================================
+  // 6C. TakeoverPreserveExisting with illegal StateMachine / RecordStateMachine state,
+  //     invalid version_property (NULL & negative), invalid fence_property (NULL & negative)
+  // =========================================================================
+  let bad_rsm_cases : Array[(String, Map[String, @driver.SqlValue], Bool)] = [
+    (
+      "illegal_rsm_state",
+      Map([
+        ("code", @driver.SqlValue::Text("J_BAD")),
+        ("status", @driver.SqlValue::Text("legacy_unknown")),
+        ("version", @driver.SqlValue::Int(1L)),
+        ("note", @driver.SqlValue::Text("x")),
+        ("attempt_fence", @driver.SqlValue::Int(1L)),
+      ]),
+      true,
+    ),
+    (
+      "null_rsm_state",
+      Map([
+        ("code", @driver.SqlValue::Text("J_NULL_ST")),
+        ("version", @driver.SqlValue::Int(1L)),
+        ("note", @driver.SqlValue::Text("x")),
+        ("attempt_fence", @driver.SqlValue::Int(1L)),
+      ]),
+      true,
+    ),
+    (
+      "null_version",
+      Map([
+        ("code", @driver.SqlValue::Text("J_NULL_VER")),
+        ("status", @driver.SqlValue::Text("running")),
+        ("note", @driver.SqlValue::Text("x")),
+        ("attempt_fence", @driver.SqlValue::Int(1L)),
+      ]),
+      false,
+    ),
+    (
+      "negative_version",
+      Map([
+        ("code", @driver.SqlValue::Text("J_NEG_VER")),
+        ("status", @driver.SqlValue::Text("running")),
+        ("version", @driver.SqlValue::Int(-1L)),
+        ("note", @driver.SqlValue::Text("x")),
+        ("attempt_fence", @driver.SqlValue::Int(1L)),
+      ]),
+      false,
+    ),
+    (
+      "null_fence",
+      Map([
+        ("code", @driver.SqlValue::Text("J_NULL_FENCE")),
+        ("status", @driver.SqlValue::Text("running")),
+        ("version", @driver.SqlValue::Int(1L)),
+        ("note", @driver.SqlValue::Text("x")),
+      ]),
+      false,
+    ),
+    (
+      "negative_fence",
+      Map([
+        ("code", @driver.SqlValue::Text("J_NEG_FENCE")),
+        ("status", @driver.SqlValue::Text("running")),
+        ("version", @driver.SqlValue::Int(1L)),
+        ("note", @driver.SqlValue::Text("x")),
+        ("attempt_fence", @driver.SqlValue::Int(-2L)),
+      ]),
+      false,
+    ),
+  ]
+  for tc in bad_rsm_cases {
+    let (label, row_fields, expect_invalid_state) = tc
+    reset_driver_tables(driver)
+    let s1 = c02_build_rsm_and_sm_v1_schema()
+    let s2 = c02_build_rsm_and_sm_v2_schema(include_ticket_sm=false)
+    let c1 = make_controller_with_builtins(driver, s1)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let v1_hash = load_migration_manifest(driver).unwrap().model_hash
+    let _ = c1.create_fact("TkJob", row_fields)
+    let c2 = make_controller_with_builtins(driver, s2)
+    let diff = engine.generate_migration_diff(c2)
+    let approved = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(
+        diff,
+        default_strategy=TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+      ),
+    )
+    let mut matched_err = false
+    try {
+      let _ = engine.migrate(
+        c2,
+        options=MigrationOptions::new(approved_diff=Some(approved)),
+      )
+    } catch {
+      MigrationError::InvalidPersistedState(..) if expect_invalid_state =>
+        matched_err = true
+      MigrationError::InvalidApprovedDiff(..) if !expect_invalid_state =>
+        matched_err = true
+      other =>
+        fail("unexpected error for case '" + label + "': " + other.message())
+    }
+    assert_true(matched_err)
+    assert_eq(load_migration_manifest(driver).unwrap().model_hash, v1_hash)
+  }
+
+  // Illegal StateMachine state value -> InvalidPersistedState & full rollback
+  {
+    reset_driver_tables(driver)
+    let s1 = c02_build_rsm_and_sm_v1_schema()
+    let s2 = c02_build_rsm_and_sm_v2_schema(include_ticket_sm=true)
+    let c1 = make_controller_with_builtins(driver, s1)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let v1_hash = load_migration_manifest(driver).unwrap().model_hash
+    let _ = c1.create_fact(
+      "TkJob",
+      Map([
+        ("code", @driver.SqlValue::Text("J_OK")),
+        ("status", @driver.SqlValue::Text("running")),
+        ("version", @driver.SqlValue::Int(1L)),
+        ("note", @driver.SqlValue::Text("ok")),
+        ("attempt_fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
+    let _ = c1.create_fact(
+      "TkTicket",
+      Map([
+        ("code", @driver.SqlValue::Text("T_BAD")),
+        ("stage", @driver.SqlValue::Text("archived_removed")),
+      ]),
+    )
+    let c2 = make_controller_with_builtins(driver, s2)
+    let diff = engine.generate_migration_diff(c2)
+    let approved = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(
+        diff,
+        default_strategy=TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+      ),
+    )
+    let mut got_sm_err = false
+    try {
+      let _ = engine.migrate(
+        c2,
+        options=MigrationOptions::new(approved_diff=Some(approved)),
+      )
+    } catch {
+      MigrationError::InvalidPersistedState(
+        persisted_state="archived_removed",
+        ..
+      ) => got_sm_err = true
+      other =>
+        fail(
+          "expected InvalidPersistedState for StateMachine takeover, got: " +
+          other.message(),
+        )
+    }
+    assert_true(got_sm_err)
+    assert_eq(load_migration_manifest(driver).unwrap().model_hash, v1_hash)
+  }
+
+  // =========================================================================
+  // 6D. TakeoverPreserveExisting with CheckConstraint violation
+  //     (validated via @storage.compile_check_constraint_ddl + WHERE NOT (<expr>))
+  //     -> rejected with InvalidApprovedDiff & full rollback on BOTH SQLite and PG!
+  // =========================================================================
+  {
+    reset_driver_tables(driver)
+    let s1 = c02_build_lookup_v1_schema()
+    let s2 = c02_build_lookup_v2_schema(with_check=true)
+    let c1 = make_controller_with_builtins(driver, s1)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let v1_hash = load_migration_manifest(driver).unwrap().model_hash
+    let _ = c1.create_fact(
+      "TkDoc",
+      Map([
+        ("code", @driver.SqlValue::Text("D_NEG")),
+        ("head_title", @driver.SqlValue::Text("Negative Size")),
+        ("head_size", @driver.SqlValue::Int(-15L)),
+      ]),
+    )
+    let c2 = make_controller_with_builtins(driver, s2)
+    let diff = engine.generate_migration_diff(c2)
+    let approved = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(
+        diff,
+        default_strategy=TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+      ),
+    )
+    let mut got_chk_err = false
+    try {
+      let _ = engine.migrate(
+        c2,
+        options=MigrationOptions::new(approved_diff=Some(approved)),
+      )
+    } catch {
+      MigrationError::InvalidApprovedDiff(message~) if message.contains(
+          "head_size_non_neg",
+        ) => got_chk_err = true
+      other =>
+        fail(
+          "expected InvalidApprovedDiff citing CheckConstraint 'head_size_non_neg', got: " +
+          other.message(),
+        )
+    }
+    assert_true(got_chk_err)
+    // Full rollback verified: manifest still v1 & row untouched
+    assert_eq(load_migration_manifest(driver).unwrap().model_hash, v1_hash)
+    let docs = c1.find_records("TkDoc")
+    assert_eq(docs.length(), 1)
+    assert_eq(c02_row_int(docs[0], "head_size"), -15L)
+  }
+
+  // =========================================================================
+  // 6E. TakeoverPreserveExisting with Decimal(18,4) CheckConstraint violation
+  //     (proves @storage.compile_check_constraint_ddl scaling works on SQLite + PG!)
+  // =========================================================================
+  reset_driver_tables(driver)
+  let s1 = @core.Schema::compile([
+    @core.SchemaModule::new("dec_chk_v1", entities=[
+      @core.Entity::new("TkWallet", properties=[
+        @core.Property::string("code", nullable=false),
+        @core.Property::decimal(
+          "balance",
+          precision=18,
+          scale=4,
+          nullable=false,
+        ),
+      ]),
+      @core.Entity::new("TkDeposit", properties=[
+        @core.Property::string("wallet_code", nullable=false),
+        @core.Property::decimal("amount", precision=18, scale=4, nullable=false),
+      ]),
+    ]),
+  ])
+  let s2 = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "dec_chk_v2",
+      entities=[
+        @core.Entity::new(
+          "TkWallet",
+          properties=[
+            @core.Property::string("code", nullable=false),
+            @core.Property::decimal(
+              "balance",
+              precision=18,
+              scale=4,
+              nullable=false,
+            ),
+          ],
+          check_constraints=[
+            @core.CheckConstraint::new(
+              "balance_min_floor",
+              @core.ScalarExpr::Compare(
+                op=@core.ScalarCompareOp::Gte,
+                lhs=@core.ScalarExpr::col("balance"),
+                rhs=@core.ScalarExpr::decimal(c02_dec("10.50")),
+              ),
+            ),
+          ],
+        ),
+        @core.Entity::new("TkDeposit", properties=[
+          @core.Property::string("wallet_code", nullable=false),
+          @core.Property::decimal(
+            "amount",
+            precision=18,
+            scale=4,
+            nullable=false,
+          ),
+        ]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("TkWallet.balance"),
+          target=@core.BindingTarget::Property(
+            record="TkWallet",
+            property="balance",
+          ),
+          spec=@core.ComputationSpec::Summation(
+            @core.SummationSpec::new(
+              record_name="TkDeposit",
+              value_field="amount",
+            ),
+          ),
+          join_key=Some(
+            @core.JoinKeySpec::equi_join([
+              @core.KeyEquiJoinPair::new(
+                host_property="code",
+                source_property="wallet_code",
+              ),
+            ]),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let c1 = make_controller_with_builtins(driver, s1)
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+  let v1_hash = load_migration_manifest(driver).unwrap().model_hash
+  // 10.4999 < 10.50 -> violates Decimal CheckConstraint!
+  let _ = c1.create_fact(
+    "TkWallet",
+    Map([
+      ("code", @driver.SqlValue::Text("W_LOW")),
+      ("balance", @driver.SqlValue::Decimal(c02_dec("10.4999"))),
+    ]),
+  )
+  let c2 = make_controller_with_builtins(driver, s2)
+  let diff = engine.generate_migration_diff(c2)
+  let approved = approve_migration_diff(
+    diff,
+    c02_takeover_decisions(
+      diff,
+      default_strategy=TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+    ),
+  )
+  let mut got_dec_chk_err = false
+  try {
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(approved_diff=Some(approved)),
+    )
+  } catch {
+    MigrationError::InvalidApprovedDiff(message~) if message.contains(
+        "balance_min_floor",
+      ) => got_dec_chk_err = true
+    other =>
+      fail(
+        "expected InvalidApprovedDiff citing Decimal CheckConstraint 'balance_min_floor', got: " +
+        other.message(),
+      )
+  }
+  assert_true(got_dec_chk_err)
+  assert_eq(load_migration_manifest(driver).unwrap().model_hash, v1_hash)
+}
+
+///|
+async test "[C02-04] TakeoverWithBackfill (incl. discard-and-rebuild compat & Properties multi-column) on SQLite and real PostgreSQL 18.4" {
+  // 1. SQLite
+  let sq1 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let sq2 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_c02_04_takeover_with_backfill_on_driver(sq1, sq2)
+  sq1.close()
+  sq2.close()
+
+  // 2. Real PostgreSQL 18.4
+  @driver.with_isolated_pg_db("mig_c02_04_mig", async fn(pg_mig) {
+    @driver.with_isolated_pg_db("mig_c02_04_fresh", async fn(pg_fresh) {
+      run_c02_04_takeover_with_backfill_on_driver(pg_mig, pg_fresh)
+    })
+  })
+}
+
+///|
+async test "[C02-05] TakeoverPreserveExisting positive (Lookup, Keyed GroupBy cache clear, RecordStateMachine & StateMachine sync) on SQLite and real PostgreSQL 18.4" {
+  // 1. SQLite
+  let sq1 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let sq2 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_c02_05_takeover_preserve_existing_on_driver(sq1, sq2)
+  sq1.close()
+  sq2.close()
+
+  // 2. Real PostgreSQL 18.4
+  @driver.with_isolated_pg_db("mig_c02_05_mig", async fn(pg_mig) {
+    @driver.with_isolated_pg_db("mig_c02_05_fresh", async fn(pg_fresh) {
+      run_c02_05_takeover_preserve_existing_on_driver(pg_mig, pg_fresh)
+    })
+  })
+}
+
+///|
+async test "[C02-06] TakeoverPreserveExisting & Takeover negative fail-closed guards (non-null, state, version/fence, CheckConstraint, invalid strategy) on SQLite and real PostgreSQL 18.4" {
+  // 1. SQLite
+  let sq : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_c02_06_takeover_negative_guards_on_driver(sq)
+  sq.close()
+
+  // 2. Real PostgreSQL 18.4
+  @driver.with_isolated_pg_db("mig_c02_06_neg", async fn(pg) {
+    run_c02_06_takeover_negative_guards_on_driver(pg)
+  })
 }

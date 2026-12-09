@@ -849,17 +849,72 @@ async fn query_record_count_in_tx(
 }
 
 ///|
+fn split_properties_data_context(
+  data_context : String,
+) -> (String, Array[String]) {
+  let body = if data_context.has_prefix("properties:") {
+    data_context[11:].to_owned()
+  } else {
+    data_context
+  }
+  let chars = body.to_array()
+  let mut colon : Int32 = -1
+  for i = 0; i < chars.length(); i = i + 1 {
+    if chars[i] == ':' {
+      colon = i
+      break
+    }
+  }
+  if colon > 0 && colon + 1 < chars.length() {
+    let rec = body[:colon].to_owned()
+    let props_csv = body[colon + 1:].to_owned()
+    let props : Array[String] = []
+    for part in props_csv.split(",") {
+      let p = part.trim().to_owned()
+      if p.length() > 0 && !props.contains(p) {
+        props.push(p)
+      }
+    }
+    (rec, props)
+  } else {
+    (body, [])
+  }
+}
+
+///|
+fn manifest_data_context_for_target(
+  target : @runtime.ComputationTarget,
+) -> String {
+  match target {
+    @runtime.ComputationTarget::Properties(record~, properties~) => {
+      let uniq = sorted_strings(properties)
+      let dedup : Array[String] = []
+      for p in uniq {
+        if !dedup.contains(p) {
+          dedup.push(p)
+        }
+      }
+      "properties:" + record + ":" + dedup.join(",")
+    }
+    _ => target.source_key()
+  }
+}
+
+///|
 /// Re-verifies inside `tx` that all approved `ComputationTakeover` counts still match the
-/// live database before discarding old fact values or records (`REQ-05`, `D-06`).
+/// live database before discarding old fact values or records (`REQ-05`, `D-05`, `D-06`).
 async fn assert_computation_takeover_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
+  previous_manifest : MigrationManifest,
+  next_manifest : MigrationManifest,
   approved_diff : MigrationDiff,
 ) -> Unit raise MigrationError {
   for dec in approved_diff.decisions {
     match dec {
       MigrationDecision::ComputationTakeover(
         data_context~,
+        computation_id~,
         target_type~,
         expected_existing_count~,
         expected_host_count~,
@@ -890,6 +945,75 @@ async fn assert_computation_takeover_in_tx(
               match r.get(prop_name) {
                 Some(v) if !v.is_null() => non_null_cnt = non_null_cnt + 1
                 _ => ()
+              }
+            }
+            if non_null_cnt != expected_existing_count {
+              raise MigrationError::InvalidApprovedDiff(
+                message="Computation takeover live non-null count drifted for " +
+                  data_context +
+                  " (expected " +
+                  expected_existing_count.to_string() +
+                  ", live " +
+                  non_null_cnt.to_string() +
+                  ")",
+              )
+            }
+            match expected_host_count {
+              Some(ehc) if ehc != host_cnt =>
+                raise MigrationError::InvalidApprovedDiff(
+                  message="Computation takeover live host count drifted for " +
+                    data_context +
+                    " (expected " +
+                    ehc.to_string() +
+                    ", live " +
+                    host_cnt.to_string() +
+                    ")",
+                )
+              _ => ()
+            }
+          }
+          TakeoverTargetType::Properties => {
+            let (rec_name, target_props) = match
+              find_computation_manifest(next_manifest, computation_id) {
+              Some(c) => (c.target_record, c.target_properties.copy())
+              None => split_properties_data_context(data_context)
+            }
+            let prev_fact_props : Array[String] = []
+            for p in target_props {
+              match lookup_property_manifest(previous_manifest, rec_name, p) {
+                Some(pp) if !pp.computed =>
+                  if !prev_fact_props.contains(p) {
+                    prev_fact_props.push(p)
+                  }
+                _ => ()
+              }
+            }
+            let rows = if storage.table_map.is_relation_or_relation_view(
+                rec_name,
+              ) {
+              storage.find_relations_in_tx(tx, rec_name) catch {
+                err => raise MigrationError::Storage(err)
+              }
+            } else {
+              storage.find_in_tx(tx, rec_name) catch {
+                err => raise MigrationError::Storage(err)
+              }
+            }
+            let host_cnt = rows.length()
+            let mut non_null_cnt : Int32 = 0
+            for r in rows {
+              let mut any_non_null = false
+              for p in prev_fact_props {
+                match r.get(p) {
+                  Some(v) if !v.is_null() => {
+                    any_non_null = true
+                    break
+                  }
+                  _ => ()
+                }
+              }
+              if any_non_null {
+                non_null_cnt = non_null_cnt + 1
               }
             }
             if non_null_cnt != expected_existing_count {
@@ -1274,6 +1398,712 @@ fn strip_property_from_record(
 }
 
 ///|
+fn strip_properties_from_record(
+  rec : @storage.Record,
+  prop_names : Array[String],
+) -> @storage.Record {
+  let fields : Map[String, @driver.SqlValue] = Map([])
+  rec.fields.each(fn(k, v) { if !prop_names.contains(k) { fields.set(k, v) } })
+  @storage.Record::new(fields~, relations=rec.relations)
+}
+
+///|
+fn lookup_declared_schema_property(
+  schema : @core.Schema,
+  record_name : String,
+  prop_name : String,
+) -> @core.Property? {
+  for e in schema.entities {
+    if e.name == record_name {
+      for p in e.declared_properties() {
+        if p.name == prop_name {
+          return Some(p)
+        }
+      }
+    }
+  }
+  for r in schema.relations {
+    if r.name == record_name {
+      for p in r.declared_properties() {
+        if p.name == prop_name {
+          return Some(p)
+        }
+      }
+    }
+  }
+  None
+}
+
+///|
+fn resolve_host_table_and_columns(
+  storage : @storage.ERStorage,
+  host_record : String,
+) -> (String, Map[String, @storage.ColumnMapping])? {
+  let tm = storage.table_map
+  if tm.is_relation_or_relation_view(host_record) {
+    let base_rel = tm.resolve_base_relation_name(host_record)
+    match tm.get_relation(base_rel) {
+      Some(rm) =>
+        match rm.layout {
+          @storage.RelationLayout::JoinTable(table_name~, ..) =>
+            Some((table_name, rm.column_by_property))
+          @storage.RelationLayout::InlineForeignKey(host_entity~, ..) =>
+            match tm.get_entity(host_entity) {
+              Some(em) => Some((em.table_name, em.column_by_property))
+              None => None
+            }
+        }
+      None => None
+    }
+  } else {
+    let base_ent = tm.resolve_base_entity_name(host_record)
+    match tm.get_entity(base_ent) {
+      Some(em) => Some((em.table_name, em.column_by_property))
+      None => None
+    }
+  }
+}
+
+///|
+/// Extracts the raw SQL boolean expression `<expr>` from a `CONSTRAINT "<name>" CHECK (<expr>)`
+/// clause compiled by `@storage.compile_check_constraint_ddl` (zero duplicated expression compiler).
+fn extract_check_expr_from_ddl(
+  ddl : String,
+  physical_name : String,
+  schema_dialect : @storage.SchemaDialect,
+) -> String? {
+  let prefix = "CONSTRAINT " +
+    schema_dialect.quote_identifier(physical_name) +
+    " CHECK ("
+  if ddl.has_prefix(prefix) &&
+    ddl.has_suffix(")") &&
+    ddl.length() > prefix.length() + 1 {
+    Some(ddl[prefix.length():ddl.length() - 1].to_owned())
+  } else {
+    None
+  }
+}
+
+///|
+fn describe_sql_value_for_error(val : @driver.SqlValue?) -> String {
+  match val {
+    None | Some(@driver.SqlValue::Null) => "NULL"
+    Some(@driver.SqlValue::Text(s)) => s
+    Some(@driver.SqlValue::Int(i)) => i.to_string()
+    Some(@driver.SqlValue::Float(f)) => f.to_string()
+    Some(@driver.SqlValue::Bool(b)) => b.to_string()
+    Some(@driver.SqlValue::Decimal(d)) => d.to_string()
+    Some(@driver.SqlValue::Bytes(bs)) =>
+      "bytes(" + bs.length().to_string() + ")"
+  }
+}
+
+///|
+/// Validates all `CheckConstraint`s declared on `host_record`'s physical table inside `tx`
+/// by compiling each check expression via `@storage.compile_check_constraint_ddl` and querying
+/// `SELECT COUNT(*) FROM "<table>" WHERE NOT (<expr>)` (`REQ-05`, `D-05`).
+async fn validate_takeover_preserve_check_constraints_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  data_context : String,
+  host_record : String,
+) -> Unit raise MigrationError {
+  let (table_name, col_by_prop) = match
+    resolve_host_table_and_columns(storage, host_record) {
+    Some(pair) => pair
+    None => return
+  }
+  let d = tx.dialect()
+  for mc in storage.table_map.managed_constraints() {
+    if mc.table_name != table_name ||
+      mc.kind != @storage.ManagedConstraintKind::Check {
+      continue
+    }
+    let expr = match mc.check_expr {
+      Some(e) => e
+      None => continue
+    }
+    let ddl = @storage.compile_check_constraint_ddl(
+      storage.schema_dialect,
+      mc.physical_name,
+      mc.record_name,
+      expr,
+      col_by_prop,
+    ) catch {
+      err => raise MigrationError::Storage(err)
+    }
+    let check_sql = match
+      extract_check_expr_from_ddl(ddl, mc.physical_name, storage.schema_dialect) {
+      Some(s) => s
+      None =>
+        raise MigrationError::InvalidApprovedDiff(
+          message="Unable to extract CheckConstraint SQL expression for '" +
+            mc.constraint_name +
+            "' on '" +
+            table_name +
+            "'",
+        )
+    }
+    let sql = "SELECT COUNT(*) AS cnt FROM " +
+      d.quote_identifier(table_name) +
+      " WHERE NOT (" +
+      check_sql +
+      ")"
+    let rows = tx.query(sql, []) catch {
+      err => raise MigrationError::Driver(err)
+    }
+    let viol_cnt = if rows.length() > 0 {
+      match rows[0].get("cnt") {
+        Some(v) => sql_value_to_int32(v)
+        None => 0
+      }
+    } else {
+      0
+    }
+    if viol_cnt > 0 {
+      raise MigrationError::InvalidApprovedDiff(
+        message="Computation takeover (takeover-preserve-existing) for '" +
+          data_context +
+          "' rejected: CheckConstraint '" +
+          mc.constraint_name +
+          "' (" +
+          mc.physical_name +
+          ") on '" +
+          table_name +
+          "' has " +
+          viol_cnt.to_string() +
+          " violating row(s)",
+      )
+    }
+  }
+}
+
+///|
+/// Pre-Phase-1 `CheckConstraint` guard for `TakeoverPreserveExisting` tables that do NOT
+/// undergo a type-changing column promotion, ensuring SQLite fails fast with the exact same
+/// structured `InvalidApprovedDiff` error via `@storage.compile_check_constraint_ddl` +
+/// `WHERE NOT (<expr>)` before any SQLite shadow-table rebuild runs (Phase 2 still re-verifies
+/// inside `SERIALIZABLE` tx to close any TOCTOU gap).
+async fn validate_takeover_preserve_checks_before_phase1(
+  controller : @runtime.Controller,
+  schema_plan : MigrationSchemaPlan,
+  pre_catalog : DatabaseCatalog,
+  next_manifest : MigrationManifest,
+  approved_diff : MigrationDiff,
+) -> Unit raise MigrationError {
+  let type_changing_tables : Map[String, Bool] = Map([])
+  for op in schema_plan.column_promotions {
+    if op.evolution_kind.changes_type() {
+      type_changing_tables.set(op.table_name, true)
+    }
+  }
+  let driver = controller.driver()
+  let d = driver.dialect()
+  for dec in approved_diff.decisions {
+    match dec {
+      MigrationDecision::ComputationTakeover(
+        data_context~,
+        computation_id~,
+        target_type~,
+        old_data_strategy~,
+        ..
+      ) if is_property_takeover_target(target_type) &&
+        TakeoverStrategy::parse(old_data_strategy) ==
+        Some(TakeoverStrategy::TakeoverPreserveExisting) => {
+        let host_record = match
+          find_computation_manifest(next_manifest, computation_id) {
+          Some(c) => c.target_record
+          None =>
+            match target_type {
+              TakeoverTargetType::Property => {
+                let path = if data_context.has_prefix("property:") {
+                  data_context[9:].to_owned()
+                } else {
+                  data_context
+                }
+                split_last_dot_pair(path).0
+              }
+              TakeoverTargetType::Properties =>
+                split_properties_data_context(data_context).0
+              _ => continue
+            }
+        }
+        let (table_name, col_by_prop) = match
+          resolve_host_table_and_columns(controller.storage, host_record) {
+          Some(pair) => pair
+          None => continue
+        }
+        if type_changing_tables.contains(table_name) {
+          continue
+        }
+        let pre_tbl = match pre_catalog.tables.get(table_name) {
+          Some(t) => t
+          None => continue
+        }
+        for mc in controller.storage.table_map.managed_constraints() {
+          if mc.table_name != table_name ||
+            mc.kind != @storage.ManagedConstraintKind::Check {
+            continue
+          }
+          let expr = match mc.check_expr {
+            Some(e) => e
+            None => continue
+          }
+          // Skip pre-Phase-1 check if the CheckConstraint references a brand-new column
+          // not yet present in `pre_catalog` (Phase 2 re-validates after ADD COLUMN).
+          let mut all_cols_exist = true
+          for ref_prop in expr.referenced_columns() {
+            let col_name = match col_by_prop.get(ref_prop) {
+              Some(cm) => cm.column_name
+              None => ref_prop
+            }
+            if !pre_tbl.columns.contains(col_name) {
+              all_cols_exist = false
+              break
+            }
+          }
+          if !all_cols_exist {
+            continue
+          }
+          let ddl = @storage.compile_check_constraint_ddl(
+            controller.storage.schema_dialect,
+            mc.physical_name,
+            mc.record_name,
+            expr,
+            col_by_prop,
+          ) catch {
+            err => raise MigrationError::Storage(err)
+          }
+          let check_sql = match
+            extract_check_expr_from_ddl(
+              ddl,
+              mc.physical_name,
+              controller.storage.schema_dialect,
+            ) {
+            Some(s) => s
+            None => continue
+          }
+          let sql = "SELECT COUNT(*) AS cnt FROM " +
+            d.quote_identifier(table_name) +
+            " WHERE NOT (" +
+            check_sql +
+            ")"
+          let rows = driver.query(sql, []) catch {
+            err => raise MigrationError::Driver(err)
+          }
+          let viol_cnt = if rows.length() > 0 {
+            match rows[0].get("cnt") {
+              Some(v) => sql_value_to_int32(v)
+              None => 0
+            }
+          } else {
+            0
+          }
+          if viol_cnt > 0 {
+            raise MigrationError::InvalidApprovedDiff(
+              message="Computation takeover (takeover-preserve-existing) for '" +
+                data_context +
+                "' rejected: CheckConstraint '" +
+                mc.constraint_name +
+                "' (" +
+                mc.physical_name +
+                ") on '" +
+                table_name +
+                "' has " +
+                viol_cnt.to_string() +
+                " violating row(s)",
+            )
+          }
+        }
+      }
+      _ => ()
+    }
+  }
+}
+
+///|
+/// Executes all `TakeoverPreserveExisting` validations, `StateMachine` `__axiom_sm__`
+/// synchronization, and internal cache invalidation atomically inside `tx` (`REQ-05`, `D-05`):
+/// 1. Non-null columns (`nullable == false`) & `NonNullConstraint` have zero `NULL` values;
+/// 2. `StateMachine` / `RecordStateMachine` state values all belong to declared `states`
+///    (syncing `__axiom_sm__` for `StateMachine`, and validating non-null non-negative integer
+///    legality of `version_property` / `fence_property` for `RecordStateMachine`);
+/// 3. All `CheckConstraint`s on the host table have zero rows matching `WHERE NOT (<expr>)`
+///    compiled via `@storage.compile_check_constraint_ddl`;
+/// 4. Clears stale `_RealDictionary_` internal aggregation/extremum/projection caches for `handle_id`.
+async fn validate_and_sync_takeover_preserve_existing_in_tx(
+  controller : @runtime.Controller,
+  tx : &@driver.TransactionConn,
+  item : ComputationRebuildItem,
+  target : @runtime.ComputationTarget,
+  handle_id : String,
+  schema_spec_opt : @core.ComputationSpec?,
+) -> Unit raise MigrationError {
+  let (host_record, governed_props) : (String, Array[String]) = match target {
+    @runtime.ComputationTarget::Property(entity~, property~) =>
+      (entity, [property])
+    @runtime.ComputationTarget::Properties(record~, properties~) =>
+      (record, properties.copy())
+    _ => return
+  }
+  match schema_spec_opt {
+    Some(@core.ComputationSpec::RecordStateMachine(rsm)) =>
+      for p in rsm.all_owned_properties() {
+        if !governed_props.contains(p) {
+          governed_props.push(p)
+        }
+      }
+    _ => ()
+  }
+
+  let (table_name, col_by_prop) = match
+    resolve_host_table_and_columns(controller.storage, host_record) {
+    Some(pair) => pair
+    None =>
+      raise MigrationError::InvalidApprovedDiff(
+        message="Computation takeover (takeover-preserve-existing) for '" +
+          item.data_context +
+          "' could not resolve physical table for host '" +
+          host_record +
+          "'",
+      )
+  }
+  let d = tx.dialect()
+
+  // 1. Non-null column & NonNullConstraint validation
+  let non_null_constrained : Map[String, Bool] = Map([])
+  for mc in controller.storage.table_map.managed_constraints() {
+    if mc.table_name == table_name &&
+      mc.kind == @storage.ManagedConstraintKind::NonNull {
+      for p in mc.properties {
+        non_null_constrained.set(p, true)
+      }
+    }
+  }
+  for prop_name in governed_props {
+    let declared_non_null = match
+      lookup_declared_schema_property(controller.schema, host_record, prop_name) {
+      Some(p) => !p.nullable
+      None => false
+    }
+    if declared_non_null || non_null_constrained.contains(prop_name) {
+      let col_name = match col_by_prop.get(prop_name) {
+        Some(cm) => cm.column_name
+        None => prop_name
+      }
+      let sql = "SELECT COUNT(*) AS cnt FROM " +
+        d.quote_identifier(table_name) +
+        " WHERE " +
+        d.quote_identifier(col_name) +
+        " IS NULL"
+      let rows = tx.query(sql, []) catch {
+        err => raise MigrationError::Driver(err)
+      }
+      let null_cnt = if rows.length() > 0 {
+        match rows[0].get("cnt") {
+          Some(v) => sql_value_to_int32(v)
+          None => 0
+        }
+      } else {
+        0
+      }
+      if null_cnt > 0 {
+        raise MigrationError::InvalidApprovedDiff(
+          message="Computation takeover (takeover-preserve-existing) for '" +
+            item.data_context +
+            "' rejected: non-null property '" +
+            host_record +
+            "." +
+            prop_name +
+            "' has " +
+            null_cnt.to_string() +
+            " NULL row(s)",
+        )
+      }
+    }
+  }
+
+  // 2. StateMachine / RecordStateMachine state legality, __axiom_sm__ sync, and version/fence checks
+  match schema_spec_opt {
+    Some(@core.ComputationSpec::StateMachine(sm_spec)) => {
+      let allowed_set : Map[String, Bool] = Map([])
+      let allowed_states : Array[String] = []
+      for st in sm_spec.states {
+        if !allowed_set.contains(st.name) {
+          allowed_set.set(st.name, true)
+          allowed_states.push(st.name)
+        }
+      }
+      allowed_states.sort()
+      match target {
+        @runtime.ComputationTarget::Property(entity~, property~) => {
+          let rows = if controller.storage.table_map.is_relation_or_relation_view(
+              entity,
+            ) {
+            controller.storage.find_relations_in_tx(tx, entity) catch {
+              err => raise MigrationError::Storage(err)
+            }
+          } else {
+            controller.storage.find_in_tx(tx, entity) catch {
+              err => raise MigrationError::Storage(err)
+            }
+          }
+          for rec in rows {
+            let rid = rec.id().unwrap_or("")
+            if rid.length() == 0 {
+              continue
+            }
+            match rec.get(property) {
+              Some(@driver.SqlValue::Text(s)) if allowed_set.contains(s) =>
+                write_persisted_sm_state_in_tx(
+                  controller.storage,
+                  tx,
+                  handle_id,
+                  Some(rid),
+                  s,
+                )
+              other => {
+                let actual = describe_sql_value_for_error(other)
+                raise MigrationError::InvalidPersistedState(
+                  data_context=item.data_context,
+                  host_id=rid,
+                  persisted_state=actual,
+                  allowed_states~,
+                  message="StateMachine takeover-preserve-existing on '" +
+                    item.data_context +
+                    "' (host '" +
+                    rid +
+                    "') found illegal state value '" +
+                    actual +
+                    "' outside target state graph [" +
+                    allowed_states.join(", ") +
+                    "]",
+                )
+              }
+            }
+          }
+        }
+        _ => ()
+      }
+    }
+    Some(@core.ComputationSpec::RecordStateMachine(rsm_spec)) => {
+      let allowed_set : Map[String, Bool] = Map([])
+      let allowed_states : Array[String] = []
+      for st in rsm_spec.states {
+        if !allowed_set.contains(st.name) {
+          allowed_set.set(st.name, true)
+          allowed_states.push(st.name)
+        }
+      }
+      allowed_states.sort()
+      let rows = if controller.storage.table_map.is_relation_or_relation_view(
+          host_record,
+        ) {
+        controller.storage.find_relations_in_tx(tx, host_record) catch {
+          err => raise MigrationError::Storage(err)
+        }
+      } else {
+        controller.storage.find_in_tx(tx, host_record) catch {
+          err => raise MigrationError::Storage(err)
+        }
+      }
+      for rec in rows {
+        let rid = rec.id().unwrap_or("")
+        if rid.length() == 0 {
+          continue
+        }
+        match rec.get(rsm_spec.state_property) {
+          Some(@driver.SqlValue::Text(s)) if allowed_set.contains(s) => ()
+          other => {
+            let actual = describe_sql_value_for_error(other)
+            raise MigrationError::InvalidPersistedState(
+              data_context=item.data_context,
+              host_id=rid,
+              persisted_state=actual,
+              allowed_states~,
+              message="RecordStateMachine takeover-preserve-existing on '" +
+                item.data_context +
+                "' (host '" +
+                rid +
+                "') found illegal state value '" +
+                actual +
+                "' in '" +
+                rsm_spec.state_property +
+                "' outside target state graph [" +
+                allowed_states.join(", ") +
+                "]",
+            )
+          }
+        }
+        match rsm_spec.version_property {
+          Some(vp) =>
+            match rec.get(vp) {
+              Some(@driver.SqlValue::Int(v)) if v >= 0L => ()
+              other =>
+                raise MigrationError::InvalidApprovedDiff(
+                  message="RecordStateMachine takeover-preserve-existing on '" +
+                    item.data_context +
+                    "' (host '" +
+                    rid +
+                    "') rejected: version_property '" +
+                    vp +
+                    "' must be a non-null non-negative integer (got " +
+                    describe_sql_value_for_error(other) +
+                    ")",
+                )
+            }
+          None => ()
+        }
+        match rsm_spec.fence_property {
+          Some(fp) =>
+            match rec.get(fp) {
+              Some(@driver.SqlValue::Int(f)) if f >= 0L => ()
+              other =>
+                raise MigrationError::InvalidApprovedDiff(
+                  message="RecordStateMachine takeover-preserve-existing on '" +
+                    item.data_context +
+                    "' (host '" +
+                    rid +
+                    "') rejected: fence_property '" +
+                    fp +
+                    "' must be a non-null non-negative integer (got " +
+                    describe_sql_value_for_error(other) +
+                    ")",
+                )
+            }
+          None => ()
+        }
+      }
+    }
+    _ => ()
+  }
+
+  // 3. Validate all table CheckConstraints via @storage.compile_check_constraint_ddl
+  validate_takeover_preserve_check_constraints_in_tx(
+    controller.storage,
+    tx,
+    item.data_context,
+    host_record,
+  )
+
+  // 4. Clear stale internal aggregation/extremum/projection caches so subsequent incremental writes converge
+  clear_computation_internal_cache_in_tx(
+    tx,
+    handle_id,
+    clear_transform_state=false,
+  )
+}
+
+///|
+fn decode_json_value_for_column_kind(
+  data_context : String,
+  prop_name : String,
+  j : Json,
+  col_kind : @storage.ColumnLogicalKind?,
+) -> @driver.SqlValue raise MigrationError {
+  match j {
+    Json::Null => @driver.SqlValue::Null
+    Json::True => @driver.SqlValue::Bool(true)
+    Json::False => @driver.SqlValue::Bool(false)
+    Json::String(s) =>
+      match col_kind {
+        Some(@storage.ColumnLogicalKind::Decimal(precision~, scale~)) => {
+          let parsed = @core.DecimalValue::from_string(s) catch {
+            _ =>
+              raise MigrationError::InvalidApprovedDiff(
+                message="EventRebuildHandler for '" +
+                  data_context +
+                  "' returned invalid Decimal '" +
+                  s +
+                  "' for property '" +
+                  prop_name +
+                  "'",
+              )
+          }
+          let rescaled = parsed.normalize().rescale(scale) catch {
+              _ =>
+                raise MigrationError::InvalidApprovedDiff(
+                  message="EventRebuildHandler for '" +
+                    data_context +
+                    "' returned Decimal '" +
+                    s +
+                    "' exceeding scale " +
+                    scale.to_string() +
+                    " for property '" +
+                    prop_name +
+                    "'",
+                )
+            }
+          if !rescaled.fits_precision(precision, scale) {
+            raise MigrationError::InvalidApprovedDiff(
+              message="EventRebuildHandler for '" +
+                data_context +
+                "' returned Decimal '" +
+                s +
+                "' exceeding precision(" +
+                precision.to_string() +
+                "," +
+                scale.to_string() +
+                ") for property '" +
+                prop_name +
+                "'",
+            )
+          }
+          @driver.SqlValue::Decimal(rescaled)
+        }
+        _ => @driver.SqlValue::Text(s)
+      }
+    Json::Number(n, ..) =>
+      match col_kind {
+        Some(@storage.ColumnLogicalKind::Int) =>
+          @driver.SqlValue::Int(n.to_int64())
+        Some(@storage.ColumnLogicalKind::Float) => @driver.SqlValue::Float(n)
+        Some(@storage.ColumnLogicalKind::Decimal(precision~, scale~)) => {
+          let parsed = @core.DecimalValue::from_string(n.to_string()) catch {
+            _ =>
+              raise MigrationError::InvalidApprovedDiff(
+                message="EventRebuildHandler for '" +
+                  data_context +
+                  "' returned invalid Decimal number for property '" +
+                  prop_name +
+                  "'",
+              )
+          }
+          let rescaled = parsed.normalize().rescale(scale) catch {
+              _ =>
+                raise MigrationError::InvalidApprovedDiff(
+                  message="EventRebuildHandler for '" +
+                    data_context +
+                    "' returned Decimal number exceeding scale for property '" +
+                    prop_name +
+                    "'",
+                )
+            }
+          if !rescaled.fits_precision(precision, scale) {
+            raise MigrationError::InvalidApprovedDiff(
+              message="EventRebuildHandler for '" +
+                data_context +
+                "' returned Decimal number exceeding precision for property '" +
+                prop_name +
+                "'",
+            )
+          }
+          @driver.SqlValue::Decimal(rescaled)
+        }
+        _ => {
+          let i = n.to_int64()
+          if i.to_double() == n {
+            @driver.SqlValue::Int(i)
+          } else {
+            @driver.SqlValue::Float(n)
+          }
+        }
+      }
+    other => @driver.SqlValue::Text(other.stringify())
+  }
+}
+
+///|
 async fn write_migration_scalar_value_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
@@ -1434,14 +2264,44 @@ async fn apply_migration_computation_output_in_tx(
   match output {
     @runtime.ComputationOutput::Skip =>
       if skip_as_null {
-        write_migration_scalar_value_in_tx(
-          storage,
-          tx,
-          target,
-          host_id,
-          @driver.SqlValue::Null,
-          emitted_out,
-        )
+        match target {
+          @runtime.ComputationTarget::Properties(record~, properties~) =>
+            match host_id {
+              Some(rid) if properties.length() > 0 => {
+                let patch : Map[String, @driver.SqlValue] = Map([])
+                for p in properties {
+                  patch.set(p, @driver.SqlValue::Null)
+                }
+                if storage.table_map.is_relation_or_relation_view(record) {
+                  let _ = storage.update_relation_by_id_in_tx(
+                    tx, record, rid, patch, emitted_out,
+                  ) catch {
+                    err => raise MigrationError::Storage(err)
+                  }
+                } else {
+                  let _ = storage.update_in_tx(
+                    tx,
+                    record,
+                    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+                    patch,
+                    emitted_out,
+                  ) catch {
+                    err => raise MigrationError::Storage(err)
+                  }
+                }
+              }
+              _ => ()
+            }
+          _ =>
+            write_migration_scalar_value_in_tx(
+              storage,
+              tx,
+              target,
+              host_id,
+              @driver.SqlValue::Null,
+              emitted_out,
+            )
+        }
       }
     @runtime.ComputationOutput::FullRecomputeFallback(_) => ()
     @runtime.ComputationOutput::AsyncScheduled(_) =>
@@ -1675,11 +2535,14 @@ async fn run_migration_recomputations_in_tx(
   let rank_by_ctx : Map[String, Int32] = Map([])
   for h in resolved_handles {
     let ctx_key = h.target().source_key()
+    let manifest_ctx = manifest_data_context_for_target(h.target())
     handle_by_ctx.set(ctx_key, h)
+    handle_by_ctx.set(manifest_ctx, h)
     handle_by_id.set(h.id(), h)
     match source_map.node_index.get(h.id()) {
       Some(idx) => {
         rank_by_ctx.set(ctx_key, source_map.topo_rank[idx])
+        rank_by_ctx.set(manifest_ctx, source_map.topo_rank[idx])
         rank_by_ctx.set(h.id(), source_map.topo_rank[idx])
       }
       None => ()
@@ -1695,15 +2558,25 @@ async fn run_migration_recomputations_in_tx(
     prev_comp_by_ctx.set(c.data_context, c)
   }
 
-  let takeover_by_ctx : Map[String, TakeoverTargetType] = Map([])
+  let takeover_by_ctx : Map[String, (TakeoverTargetType, TakeoverStrategy)] = Map([],
+  )
   let event_handler_by_ctx : Map[String, String] = Map([])
   let async_handler_by_ctx : Map[String, String] = Map([])
   let state_graph_mapping_by_ctx : Map[String, Map[String, String?]] = Map([])
   let approved_destructive_ctxs : Map[String, Bool] = Map([])
   for dec in approved_diff.decisions {
     match dec {
-      MigrationDecision::ComputationTakeover(data_context~, target_type~, ..) =>
-        takeover_by_ctx.set(data_context, target_type)
+      MigrationDecision::ComputationTakeover(
+        data_context~,
+        target_type~,
+        old_data_strategy~,
+        ..
+      ) => {
+        let strat = TakeoverStrategy::parse(old_data_strategy).unwrap_or(
+          TakeoverStrategy::TakeoverWithBackfill,
+        )
+        takeover_by_ctx.set(data_context, (target_type, strat))
+      }
       MigrationDecision::EventRebuildHandler(data_context~, handler_ref~, ..) =>
         event_handler_by_ctx.set(data_context, handler_ref)
       MigrationDecision::AsyncCompletionHandler(data_context~, handler_ref~, ..) =>
@@ -1749,8 +2622,9 @@ async fn run_migration_recomputations_in_tx(
   }
   let deferred_identity_entities : Map[String, Bool] = Map([])
   let reset_for_identity_change : Map[String, Bool] = Map([])
-  takeover_by_ctx.each(fn(dc, tt) {
-    if tt == TakeoverTargetType::Entity {
+  takeover_by_ctx.each(fn(dc, pair) {
+    if pair.0 == TakeoverTargetType::Entity &&
+      pair.1 == TakeoverStrategy::TakeoverWithBackfill {
       let ename = if dc.has_prefix("entity:") { dc[7:].to_owned() } else { dc }
       deferred_identity_entities.set(
         controller.storage.table_map.resolve_base_entity_name(ename),
@@ -1793,6 +2667,25 @@ async fn run_migration_recomputations_in_tx(
           }
           None => ()
         }
+      Some(cm) if cm.target_kind == "properties" => {
+        let base_e = controller.storage.table_map.resolve_base_entity_name(
+          cm.target_record,
+        )
+        match controller.storage.table_map.get_entity(base_e) {
+          Some(em) =>
+            match em.identity {
+              Some(ident) =>
+                for prop_name in cm.target_properties {
+                  if ident.properties.contains(prop_name) {
+                    deferred_identity_entities.set(base_e, true)
+                    break
+                  }
+                }
+              None => ()
+            }
+          None => ()
+        }
+      }
       _ => ()
     }
   }
@@ -1865,48 +2758,72 @@ async fn run_migration_recomputations_in_tx(
       target,
     )
 
+    let takeover_entry_opt = takeover_by_ctx.get(item.data_context)
+    let is_preserve_takeover = match takeover_entry_opt {
+      Some((_, TakeoverStrategy::TakeoverPreserveExisting)) => true
+      _ => false
+    }
+    let is_backfill_takeover = match takeover_entry_opt {
+      Some((_, TakeoverStrategy::TakeoverWithBackfill)) => true
+      _ => false
+    }
+
+    // TakeoverPreserveExisting: validate non-null / state-graph / version & fence / CheckConstraints,
+    // sync StateMachine `__axiom_sm__` persisted state, and clear stale internal caches without
+    // overwriting existing fact data (`REQ-05`, `D-05`).
+    if is_preserve_takeover {
+      validate_and_sync_takeover_preserve_existing_in_tx(
+        controller, tx, item, target, handle_id, schema_spec_opt,
+      )
+      continue
+    }
+
     // StateMachine state-graph mapping & persisted-state legality guard (`REQ-05`, `D-06`, `DEF-C8-01`):
     // - MUST execute BEFORE `!item.rebuild_output` so `state-only` items also apply approved
     //   remappings and fail fast on illegal persisted states;
+    // - Skipped BEFORE rebuild on `TakeoverWithBackfill` because legacy fact values are being
+    //   discarded and replaced by `EventRebuildHandler` (verified after rebuild instead);
     // - When `item.rebuild_output == true` (`Changed`), passes `align_output=false` so ONLY
     //   persisted `__axiom_sm__` state is migrated here and output writing/hard-deletion belongs
     //   exclusively to the subsequent `EventRebuildHandler` channel;
     // - All emitted events from output alignment (`StateOnly`) route through the SINGLE audited
     //   sink `finalize_item_events` -> `collect_audited_deletions` (zero un-audited bypasses).
-    match schema_spec_opt {
-      Some(@core.ComputationSpec::StateMachine(sm_spec)) => {
-        let remap_events : Array[@storage.RecordMutationEvent] = []
-        match state_graph_mapping_by_ctx.get(item.data_context) {
-          Some(mapping) => {
-            let _ = apply_state_graph_mapping_in_tx(
+    if !is_backfill_takeover {
+      match schema_spec_opt {
+        Some(@core.ComputationSpec::StateMachine(sm_spec)) => {
+          let remap_events : Array[@storage.RecordMutationEvent] = []
+          match state_graph_mapping_by_ctx.get(item.data_context) {
+            Some(mapping) => {
+              let _ = apply_state_graph_mapping_in_tx(
+                controller,
+                tx,
+                handle_id,
+                target,
+                sm_spec,
+                mapping,
+                handlers,
+                remap_events,
+                align_output=!item.rebuild_output,
+              )
+            }
+            None => ()
+          }
+          if remap_events.length() > 0 {
+            finalize_item_events(comp_manifest, item, remap_events)
+          }
+          if item.rebuild_state || item.rebuild_output {
+            assert_persisted_states_legal_in_tx(
               controller,
               tx,
+              item.data_context,
               handle_id,
               target,
               sm_spec,
-              mapping,
-              handlers,
-              remap_events,
-              align_output=!item.rebuild_output,
             )
           }
-          None => ()
         }
-        if remap_events.length() > 0 {
-          finalize_item_events(comp_manifest, item, remap_events)
-        }
-        if item.rebuild_state || item.rebuild_output {
-          assert_persisted_states_legal_in_tx(
-            controller,
-            tx,
-            item.data_context,
-            handle_id,
-            target,
-            sm_spec,
-          )
-        }
+        _ => ()
       }
-      _ => ()
     }
 
     // State-only and Unchanged items MUST NOT rebuild outputs.
@@ -1942,8 +2859,11 @@ async fn run_migration_recomputations_in_tx(
       _ => ()
     }
 
-    let is_prop_takeover = takeover_by_ctx.get(item.data_context) ==
-      Some(TakeoverTargetType::Property)
+    let is_prop_takeover = match takeover_entry_opt {
+      Some((tt, TakeoverStrategy::TakeoverWithBackfill)) =>
+        is_property_takeover_target(tt)
+      _ => false
+    }
     let item_events : Array[@storage.RecordMutationEvent] = []
 
     // 1. Async computations: physically invalidate unapplied old-epoch tasks inside tx,
@@ -2133,7 +3053,7 @@ async fn run_migration_recomputations_in_tx(
               persisted_state=pstate,
             )
             match handler_fn(hctx) {
-              Some(val) =>
+              Some(val) => {
                 write_migration_scalar_value_in_tx(
                   controller.storage,
                   tx,
@@ -2142,6 +3062,33 @@ async fn run_migration_recomputations_in_tx(
                   val,
                   item_events,
                 )
+                if is_backfill_takeover {
+                  match (schema_spec_opt, val) {
+                    (
+                      Some(@core.ComputationSpec::StateMachine(sm_spec)),
+                      @driver.SqlValue::Text(s),
+                    ) => {
+                      let mut valid = false
+                      for st in sm_spec.states {
+                        if st.name == s {
+                          valid = true
+                          break
+                        }
+                      }
+                      if valid {
+                        write_persisted_sm_state_in_tx(
+                          controller.storage,
+                          tx,
+                          handle_id,
+                          Some(rid),
+                          s,
+                        )
+                      }
+                    }
+                    _ => ()
+                  }
+                }
+              }
               None =>
                 if is_prop_takeover {
                   write_migration_scalar_value_in_tx(
@@ -2153,6 +3100,249 @@ async fn run_migration_recomputations_in_tx(
                     item_events,
                   )
                 }
+            }
+          }
+          if is_backfill_takeover {
+            match schema_spec_opt {
+              Some(@core.ComputationSpec::StateMachine(sm_spec)) =>
+                assert_persisted_states_legal_in_tx(
+                  controller,
+                  tx,
+                  item.data_context,
+                  handle_id,
+                  target,
+                  sm_spec,
+                )
+              _ => ()
+            }
+          }
+        }
+        @runtime.ComputationTarget::Properties(record~, properties~) => {
+          let rows = if controller.storage.table_map.is_relation_or_relation_view(
+              record,
+            ) {
+            controller.storage.find_relations_in_tx(tx, record) catch {
+              err => raise MigrationError::Storage(err)
+            }
+          } else {
+            controller.storage.find_in_tx(tx, record) catch {
+              err => raise MigrationError::Storage(err)
+            }
+          }
+          let col_by_prop : Map[String, @storage.ColumnMapping] = match
+            resolve_host_table_and_columns(controller.storage, record) {
+            Some((_, cmap)) => cmap
+            None => Map([])
+          }
+          let rsm_opt : @core.RecordStateMachineSpec? = match schema_spec_opt {
+            Some(@core.ComputationSpec::RecordStateMachine(rsm)) => Some(rsm)
+            _ => None
+          }
+          let rsm_allowed_set : Map[String, Bool] = Map([])
+          let rsm_allowed_states : Array[String] = []
+          match rsm_opt {
+            Some(rsm) => {
+              for st in rsm.states {
+                if !rsm_allowed_set.contains(st.name) {
+                  rsm_allowed_set.set(st.name, true)
+                  rsm_allowed_states.push(st.name)
+                }
+              }
+              rsm_allowed_states.sort()
+            }
+            None => ()
+          }
+          for rec in rows {
+            let rid = rec.id().unwrap_or("")
+            if rid.length() == 0 {
+              continue
+            }
+            let handler_rec = if is_prop_takeover {
+              strip_properties_from_record(rec, properties)
+            } else {
+              rec
+            }
+            let pstate = if !is_prop_takeover {
+              match rsm_opt {
+                Some(rsm) =>
+                  rec.get(rsm.state_property).bind(@driver.SqlValue::as_text)
+                None => None
+              }
+            } else {
+              None
+            }
+            let hctx = MigrationHandlerContext::new(
+              controller,
+              item.data_context,
+              record=Some(handler_rec),
+              persisted_state=pstate,
+            )
+            let patch : Map[String, @driver.SqlValue] = Map([])
+            match handler_fn(hctx) {
+              Some(@driver.SqlValue::Text(raw)) if raw.trim().has_prefix("{") => {
+                let parsed = @json.parse(raw) catch {
+                  _ =>
+                    raise MigrationError::InvalidApprovedDiff(
+                      message="EventRebuildHandler for '" +
+                        item.data_context +
+                        "' returned malformed JSON patch object: " +
+                        raw,
+                    )
+                }
+                match parsed {
+                  Json::Object(obj) => {
+                    let bad_keys : Array[String] = []
+                    obj.each(fn(k, _v) {
+                      if !properties.contains(k) {
+                        bad_keys.push(k)
+                      }
+                    })
+                    if bad_keys.length() > 0 {
+                      bad_keys.sort()
+                      raise MigrationError::InvalidApprovedDiff(
+                        message="EventRebuildHandler for '" +
+                          item.data_context +
+                          "' returned unowned property key(s) [" +
+                          bad_keys.join(", ") +
+                          "] outside [" +
+                          properties.join(", ") +
+                          "]",
+                      )
+                    }
+                    for p in properties {
+                      match obj.get(p) {
+                        Some(jv) => {
+                          let kind_opt = match col_by_prop.get(p) {
+                            Some(cm) => Some(cm.logical_kind)
+                            None => None
+                          }
+                          patch.set(
+                            p,
+                            decode_json_value_for_column_kind(
+                              item.data_context,
+                              p,
+                              jv,
+                              kind_opt,
+                            ),
+                          )
+                        }
+                        None =>
+                          if is_prop_takeover {
+                            match rsm_opt {
+                              Some(rsm) if p == rsm.state_property =>
+                                patch.set(
+                                  p,
+                                  @driver.SqlValue::Text(rsm.initial_state),
+                                )
+                              Some(rsm) if rsm.version_property == Some(p) =>
+                                patch.set(p, @driver.SqlValue::Int(0L))
+                              _ => patch.set(p, @driver.SqlValue::Null)
+                            }
+                          }
+                      }
+                    }
+                  }
+                  _ =>
+                    raise MigrationError::InvalidApprovedDiff(
+                      message="EventRebuildHandler for '" +
+                        item.data_context +
+                        "' must return a JSON object for Properties target",
+                    )
+                }
+              }
+              Some(val) =>
+                match rsm_opt {
+                  Some(rsm) =>
+                    for p in properties {
+                      if p == rsm.state_property {
+                        patch.set(p, val)
+                      } else if rsm.version_property == Some(p) {
+                        patch.set(p, @driver.SqlValue::Int(0L))
+                      } else if is_prop_takeover {
+                        patch.set(p, @driver.SqlValue::Null)
+                      }
+                    }
+                  None =>
+                    if properties.length() == 1 {
+                      patch.set(properties[0], val)
+                    } else {
+                      raise MigrationError::InvalidApprovedDiff(
+                        message="EventRebuildHandler for multi-column Properties target '" +
+                          item.data_context +
+                          "' must return a JSON object patch",
+                      )
+                    }
+                }
+              None =>
+                if is_prop_takeover {
+                  match rsm_opt {
+                    Some(rsm) =>
+                      for p in properties {
+                        if p == rsm.state_property {
+                          patch.set(
+                            p,
+                            @driver.SqlValue::Text(rsm.initial_state),
+                          )
+                        } else if rsm.version_property == Some(p) {
+                          patch.set(p, @driver.SqlValue::Int(0L))
+                        } else {
+                          patch.set(p, @driver.SqlValue::Null)
+                        }
+                      }
+                    None =>
+                      for p in properties {
+                        patch.set(p, @driver.SqlValue::Null)
+                      }
+                  }
+                }
+            }
+            match rsm_opt {
+              Some(rsm) =>
+                match patch.get(rsm.state_property) {
+                  Some(@driver.SqlValue::Text(s)) if rsm_allowed_set.contains(s) =>
+                    ()
+                  Some(other) => {
+                    let actual = describe_sql_value_for_error(Some(other))
+                    raise MigrationError::InvalidPersistedState(
+                      data_context=item.data_context,
+                      host_id=rid,
+                      persisted_state=actual,
+                      allowed_states=rsm_allowed_states,
+                      message="RecordStateMachine EventRebuildHandler for '" +
+                        item.data_context +
+                        "' (host '" +
+                        rid +
+                        "') produced illegal state '" +
+                        actual +
+                        "' outside [" +
+                        rsm_allowed_states.join(", ") +
+                        "]",
+                    )
+                  }
+                  None => ()
+                }
+              None => ()
+            }
+            if patch.length() > 0 {
+              if controller.storage.table_map.is_relation_or_relation_view(
+                  record,
+                ) {
+                let _ = controller.storage.update_relation_by_id_in_tx(
+                  tx, record, rid, patch, item_events,
+                ) catch {
+                  err => raise MigrationError::Storage(err)
+                }
+              } else {
+                let _ = controller.storage.update_in_tx(
+                  tx,
+                  record,
+                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+                  patch,
+                  item_events,
+                ) catch {
+                  err => raise MigrationError::Storage(err)
+                }
+              }
             }
           }
         }
@@ -2186,8 +3376,7 @@ async fn run_migration_recomputations_in_tx(
             None => ()
           }
         }
-        @runtime.ComputationTarget::Properties(..)
-        | @runtime.ComputationTarget::Entity(_)
+        @runtime.ComputationTarget::Entity(_)
         | @runtime.ComputationTarget::Relation(_) => {
           let pstate = if is_state_machine {
             read_persisted_sm_state_in_tx(
@@ -2223,7 +3412,10 @@ async fn run_migration_recomputations_in_tx(
             item.data_context,
         )
     }
-    let takeover_opt = takeover_by_ctx.get(item.data_context)
+    let takeover_target_opt : TakeoverTargetType? = match takeover_entry_opt {
+      Some((tt, TakeoverStrategy::TakeoverWithBackfill)) => Some(tt)
+      _ => None
+    }
     let is_entity_identity_reset = reset_for_identity_change.contains(
       item.data_context,
     )
@@ -2231,8 +3423,8 @@ async fn run_migration_recomputations_in_tx(
       Some(prev_c) => prev_c.computation_type != comp_manifest.computation_type
       None => false
     }
-    let clear_tf = takeover_opt == Some(TakeoverTargetType::Entity) ||
-      takeover_opt == Some(TakeoverTargetType::Relation) ||
+    let clear_tf = takeover_target_opt == Some(TakeoverTargetType::Entity) ||
+      takeover_target_opt == Some(TakeoverTargetType::Relation) ||
       is_entity_identity_reset ||
       (comp_type_replaced && comp_manifest.computation_type != "Transform")
     clear_computation_internal_cache_in_tx(
@@ -2243,7 +3435,7 @@ async fn run_migration_recomputations_in_tx(
 
     // Entity/Relation takeover (or Entity recomputation whose Entity.identity changed):
     // discard pre-existing rows before creating the new EntityIdentity unique index and rebuilding.
-    if takeover_opt == Some(TakeoverTargetType::Entity) ||
+    if takeover_target_opt == Some(TakeoverTargetType::Entity) ||
       is_entity_identity_reset {
       match target {
         @runtime.ComputationTarget::Entity(ename) => {
@@ -2265,7 +3457,7 @@ async fn run_migration_recomputations_in_tx(
         }
         _ => ()
       }
-    } else if takeover_opt == Some(TakeoverTargetType::Relation) {
+    } else if takeover_target_opt == Some(TakeoverTargetType::Relation) {
       match target {
         @runtime.ComputationTarget::Relation(rname) => {
           let old_links = controller.storage.find_relations_in_tx(tx, rname) catch {
@@ -2340,7 +3532,7 @@ async fn run_migration_recomputations_in_tx(
             target,
             Some(rid),
             out,
-            is_prop_takeover,
+            is_prop_takeover && comp_manifest.computation_type != "Lookup",
             item_events,
           )
         }

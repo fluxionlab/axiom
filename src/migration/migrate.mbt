@@ -648,6 +648,13 @@ async fn MigrationEngine::migrate_with_lock(
     // BOTH `_MigrationOpLog_` and live catalog existence checks, outside main tx).
     heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
     check_fault_opt(options.fault_injector, MigrationFaultPoint::AfterPending)
+    validate_takeover_preserve_checks_before_phase1(
+      controller,
+      validated.schema_plan,
+      pre_catalog,
+      next_manifest,
+      approved_diff,
+    )
 
     apply_pre_recompute_ddl_with_op_log(
       controller.storage,
@@ -713,7 +720,13 @@ async fn MigrationEngine::migrate_with_lock(
         }
 
         // 4. Re-verify computation-takeover live counts inside transaction
-        assert_computation_takeover_in_tx(controller.storage, tx, approved_diff)
+        assert_computation_takeover_in_tx(
+          controller.storage,
+          tx,
+          previous_manifest,
+          next_manifest,
+          approved_diff,
+        )
 
         // 5. Execute topological recomputation of affected computations with bidirectional deletion audit
         let enforce_audit = MigrationDeletionAudit::new(
