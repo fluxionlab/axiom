@@ -8,7 +8,7 @@
 
 > **职责边界**：
 > - 跨队列项派发（启动某一行 `Q-xx` 的独立主会话）以及任务终态接力回队列文档（`Please execute ...`），**必须**通过本脚本创建新的顶层独立会话，严禁用当前会话内的 `invoke_subagent` 冒充跨任务独立主会话。
-> - 单个 `编排`（`orchestrated-task`）任务内部的主 agent 派发子角色（`独立评审`、`工作者`、`验收者`）时，直接使用 Antigravity 原生 `invoke_subagent`（`TypeName: "self"`, `Model: "inherit"`）与 `send_message` 工具继承主会话的 `Gemini 4 Neon (High)` 模型执行，不要调用本脚本起顶层会话。
+> - 单个 `编排`（`orchestrated-task`）任务内部的主 agent 派发子角色（`独立评审`、`工作者`、`验收者`）时，直接使用 Antigravity 原生 `invoke_subagent`（`TypeName: "self"`, `Model: "inherit"`）与 `send_message` 工具继承主会话的当前指定模型执行，不要调用本脚本起顶层会话。
 
 ## 用法
 
