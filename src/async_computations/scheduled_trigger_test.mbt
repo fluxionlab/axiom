@@ -2250,6 +2250,810 @@ async test "[Q04-C02-ADVERSARIAL] Recurring timer re-arm via ScalarExpr and Real
 }
 
 ///|
+async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let order = @core.Entity::new("ComboOrder", properties=[
+    @core.Property::string("status"),
+    @core.Property::new(
+      "due_at_ms",
+      @core.PropertyKind::Scalar(@core.ScalarType::Timestamp),
+    ),
+    @core.Property::new(
+      "fence",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+    ),
+    @core.Property::new(
+      "fire_count",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::string("tag"),
+  ])
+  let audit_ev = @core.Entity::new("ComboTimeoutAudit", properties=[
+    @core.Property::string("record_id"),
+    @core.Property::string("tag"),
+  ])
+  let notify_inter = @core.Interaction::new(
+    name="NotifyComboExpired",
+    action=@core.Action::new("notify_combo", kind=@core.ActionKind::Update),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let mutate_inter = @core.Interaction::new(
+    name="MutateComboExpired",
+    action=@core.Action::new("mutate_combo", kind=@core.ActionKind::Update),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let audit_es = @core.EventSource::new("ComboAuditEs", "ComboTimeoutAudit")
+
+  // Combo 1: on_due_patches (leaves match_exp + non-idempotent IncrementInt) + target_interaction
+  let trig_patch_and_inter = @core.ScheduledTriggerSpec::new(
+    name="combo_patch_and_inter",
+    host_entity="ComboOrder",
+    due_at_property="due_at_ms",
+    fence_property=Some("fence"),
+    match_exp=Some(
+      @core.BoolExp::atom(
+        "status",
+        @core.MatchOp::Eq(Json::string("pending_a")),
+      ),
+    ),
+    target_interaction=Some("NotifyComboExpired"),
+    on_due_patches=[
+      @core.FieldPatchSpec::new(
+        property="status",
+        expr=@core.FieldPatchExpr::Literal(Json::string("expired_a")),
+      ),
+      @core.FieldPatchSpec::new(
+        property="fire_count",
+        expr=@core.FieldPatchExpr::IncrementInt(field="fire_count", delta=1L),
+      ),
+    ],
+    payload_fields=["tag"],
+  )
+  // Combo 2: target_interaction (mutates host to leave match_exp!) + target_event_source
+  let trig_dual_dispatch = @core.ScheduledTriggerSpec::new(
+    name="combo_dual_dispatch",
+    host_entity="ComboOrder",
+    due_at_property="due_at_ms",
+    fence_property=Some("fence"),
+    match_exp=Some(
+      @core.BoolExp::atom(
+        "status",
+        @core.MatchOp::Eq(Json::string("pending_b")),
+      ),
+    ),
+    target_interaction=Some("MutateComboExpired"),
+    target_event_source=Some("ComboAuditEs"),
+    payload_fields=["tag"],
+  )
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "combo_mod",
+      entities=[order, audit_ev],
+      interactions=[notify_inter, mutate_inter],
+      event_sources=[audit_es],
+      scheduled_triggers=[trig_patch_and_inter, trig_dual_dispatch],
+    ),
+  ])
+  let clock = @runtime.ManualClock::new(initial_ms=1000L)
+  let trig_engine = @async_computations.ScheduledTriggerEngine::new(
+    schema,
+    clock~,
+    max_retries=2,
+    retry_backoff_ms=500L,
+  )
+  let controller = @runtime.Controller::new(schema, driver, clock~)
+  trig_engine.attach(controller)
+
+  let mut fail_notify = true
+  let mut notify_calls = 0
+  let mut mutate_calls = 0
+  controller.register_action("NotifyComboExpired", fn(_wctx, _ictx) raise {
+    notify_calls = notify_calls + 1
+    if fail_notify {
+      raise @runtime.RuntimeError::ActionFailed(
+        interaction="NotifyComboExpired",
+        message="downstream webhook down",
+      )
+    }
+  })
+  controller.register_action("MutateComboExpired", async fn(wctx, ictx) {
+    mutate_calls = mutate_calls + 1
+    let rid = match ictx.payload.get("record_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let _ = wctx.update_fact(
+      "ComboOrder",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+      Map([
+        ("status", @driver.SqlValue::Text("expired_b")),
+        ("fire_count", @driver.SqlValue::Int(1L)),
+      ]),
+    )
+  })
+  let fail_es_hook : FailingOnceBeforeCommitHook = { remaining_failures: 0, }
+  controller.register_hook(fail_es_hook)
+  controller.setup()
+
+  // Test 1: Combo 1 (on_due_patches + target_interaction fails once, then retries & succeeds!)
+  let _ = controller.create_fact(
+    "ComboOrder",
+    Map([
+      ("id", @driver.SqlValue::Text("co1")),
+      ("status", @driver.SqlValue::Text("pending_a")),
+      ("due_at_ms", @driver.SqlValue::Int(5000L)),
+      ("fence", @driver.SqlValue::Int(1L)),
+      ("tag", @driver.SqlValue::Text("t1")),
+    ]),
+  )
+  let r1 = trig_engine.drain_due_triggers(controller, now_ms=Some(5000L))
+  assert_eq(r1.length(), 1)
+  match r1[0] {
+    @async_computations.DrainTriggerOutcome::FailedRetry(
+      attempts~,
+      next_due_at_ms~,
+      ..
+    ) => {
+      assert_eq(attempts, 1)
+      assert_eq(next_due_at_ms, 5500L)
+    }
+    other =>
+      abort("expected FailedRetry, got " + Debug::to_repr(other).to_string())
+  }
+  // CRITICAL BUG-M02-01 check: DB row MUST be Pending (NOT Cancelled!), attempts==1, due==5500!
+  let t1_after_fail = trig_engine
+    .find_trigger_by_key(driver, "spec:combo_patch_and_inter:co1")
+    .unwrap()
+  assert_eq(
+    t1_after_fail.status,
+    @async_computations.ScheduledTriggerStatus::Pending,
+  )
+  assert_eq(t1_after_fail.attempts, 1)
+  assert_eq(t1_after_fail.due_at_ms, 5500L)
+  assert_true(t1_after_fail.last_error is Some(_))
+  // Host must NOT have prematurely mutated before retry succeeded!
+  let co1_mid = controller
+    .find_one(
+      "ComboOrder",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("co1")),
+    )
+    .unwrap()
+  assert_eq(co1_mid.get("status"), Some(@driver.SqlValue::Text("pending_a")))
+  assert_eq(co1_mid.get("fire_count"), Some(@driver.SqlValue::Int(0L)))
+
+  // Retry at 5500L succeeds -> host patched ONCE (fire_count == 1, NOT 2!) and row is Fired!
+  fail_notify = false
+  let r2 = trig_engine.drain_due_triggers(controller, now_ms=Some(5500L))
+  assert_eq(r2.length(), 1)
+  match r2[0] {
+    @async_computations.DrainTriggerOutcome::Fired(record_id~, ..) =>
+      assert_eq(record_id, "co1")
+    other => abort("expected Fired, got " + Debug::to_repr(other).to_string())
+  }
+  assert_eq(notify_calls, 2)
+  let co1_done = controller
+    .find_one(
+      "ComboOrder",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("co1")),
+    )
+    .unwrap()
+  assert_eq(co1_done.get("status"), Some(@driver.SqlValue::Text("expired_a")))
+  assert_eq(co1_done.get("fire_count"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "spec:combo_patch_and_inter:co1")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Fired,
+  )
+
+  // Test 2: Combo 2 (target_interaction succeeds & mutates host out of match_exp,
+  // then target_event_source fails on attempt 1 -> retry MUST NOT re-run target_interaction!)
+  let _ = controller.create_fact(
+    "ComboOrder",
+    Map([
+      ("id", @driver.SqlValue::Text("co2")),
+      ("status", @driver.SqlValue::Text("pending_b")),
+      ("due_at_ms", @driver.SqlValue::Int(6000L)),
+      ("fence", @driver.SqlValue::Int(1L)),
+      ("tag", @driver.SqlValue::Text("t2")),
+    ]),
+  )
+  // Force ComboAuditEs creation to fail on attempt 1 by passing a duplicate/bad or failing after_dispatch?
+  // Register an after_dispatch on ComboAuditEs that fails once!
+  let mut fail_es_once = true
+  controller.register_after_dispatch("ComboAuditEs", fn(_ctx) raise {
+    if fail_es_once {
+      fail_es_once = false
+      raise @runtime.RuntimeError::ActionFailed(
+        interaction="ComboAuditEs",
+        message="event source downstream failed once",
+      )
+    }
+    Map([])
+  })
+  let d1 = trig_engine.drain_due_triggers(controller, now_ms=Some(6000L))
+  assert_eq(d1.length(), 1)
+  match d1[0] {
+    @async_computations.DrainTriggerOutcome::FailedRetry(
+      attempts~,
+      next_due_at_ms~,
+      ..
+    ) => {
+      assert_eq(attempts, 1)
+      assert_eq(next_due_at_ms, 6500L)
+    }
+    other =>
+      abort(
+        "expected FailedRetry on dual dispatch, got " +
+        Debug::to_repr(other).to_string(),
+      )
+  }
+  assert_eq(mutate_calls, 1)
+  let t2_after_fail = trig_engine
+    .find_trigger_by_key(driver, "spec:combo_dual_dispatch:co2")
+    .unwrap()
+  assert_eq(
+    t2_after_fail.status,
+    @async_computations.ScheduledTriggerStatus::Pending,
+  )
+  assert_eq(t2_after_fail.attempts, 1)
+  assert_eq(t2_after_fail.due_at_ms, 6500L)
+
+  // Retry at 6500L: target_interaction MUST NOT re-run (mutate_calls stays 1!), target_event_source succeeds!
+  let d2 = trig_engine.drain_due_triggers(controller, now_ms=Some(6500L))
+  assert_eq(d2.length(), 1)
+  match d2[0] {
+    @async_computations.DrainTriggerOutcome::Fired(record_id~, ..) =>
+      assert_eq(record_id, "co2")
+    other =>
+      abort(
+        "expected Fired on dual dispatch retry, got " +
+        Debug::to_repr(other).to_string(),
+      )
+  }
+  assert_eq(mutate_calls, 1)
+  assert_eq(controller.find_records("ComboTimeoutAudit").length(), 1)
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "spec:combo_dual_dispatch:co2")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Fired,
+  )
+}
+
+///|
+async fn run_c02_bug_m02_03_relation_match_exp_suite(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let org = @core.Entity::new("Org", properties=[@core.Property::string("tier")])
+  let task = @core.Entity::new("RelTask", properties=[
+    @core.Property::string("status"),
+    @core.Property::new(
+      "due_at_ms",
+      @core.PropertyKind::Scalar(@core.ScalarType::Timestamp),
+      nullable=true,
+    ),
+    @core.Property::new(
+      "fire_count",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::string("note", nullable=true),
+  ])
+  let task_org = @core.Relation::new(
+    name=Some("TaskOrg"),
+    source="RelTask",
+    source_property="org",
+    target="Org",
+    target_property="tasks",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let vip_trigger = @core.ScheduledTriggerSpec::new(
+    name="vip_task_expire",
+    host_entity="RelTask",
+    due_at_property="due_at_ms",
+    match_exp=Some(
+      @core.BoolExp::and_(
+        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("open"))),
+        @core.BoolExp::atom("org.tier", @core.MatchOp::Eq(Json::string("vip"))),
+      ),
+    ),
+    on_due_patches=[
+      @core.FieldPatchSpec::new(
+        property="status",
+        expr=@core.FieldPatchExpr::Literal(Json::string("escalated")),
+      ),
+      @core.FieldPatchSpec::new(
+        property="fire_count",
+        expr=@core.FieldPatchExpr::IncrementInt(field="fire_count", delta=1L),
+      ),
+    ],
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "rel_trig_mod",
+      entities=[org, task],
+      relations=[task_org],
+      scheduled_triggers=[vip_trigger],
+    ),
+  ])
+  let clock = @runtime.ManualClock::new(initial_ms=1000L)
+  let trig_engine = @async_computations.ScheduledTriggerEngine::new(
+    schema,
+    clock~,
+  )
+  let controller = @runtime.Controller::new(schema, driver, clock~)
+  trig_engine.attach(controller)
+  controller.setup()
+
+  let _ = controller.create_fact(
+    "Org",
+    Map([
+      ("id", @driver.SqlValue::Text("o_vip")),
+      ("tier", @driver.SqlValue::Text("vip")),
+    ]),
+  )
+  let _ = controller.create_fact(
+    "Org",
+    Map([
+      ("id", @driver.SqlValue::Text("o_free")),
+      ("tier", @driver.SqlValue::Text("free")),
+    ]),
+  )
+
+  // 1. Create Task under VIP org -> trigger MUST be registered immediately in same tx!
+  let _ = controller.create_fact(
+    "RelTask",
+    Map([
+      ("id", @driver.SqlValue::Text("t_vip")),
+      ("status", @driver.SqlValue::Text("open")),
+      ("org", @driver.SqlValue::Text("o_vip")),
+      ("due_at_ms", @driver.SqlValue::Int(5000L)),
+    ]),
+  )
+  let tv = trig_engine
+    .find_trigger_by_key(driver, "spec:vip_task_expire:t_vip")
+    .unwrap()
+  assert_eq(tv.status, @async_computations.ScheduledTriggerStatus::Pending)
+  assert_eq(tv.due_at_ms, 5000L)
+
+  // 2. Create Task under FREE org -> trigger must NOT be registered
+  let _ = controller.create_fact(
+    "RelTask",
+    Map([
+      ("id", @driver.SqlValue::Text("t_free")),
+      ("status", @driver.SqlValue::Text("open")),
+      ("org", @driver.SqlValue::Text("o_free")),
+      ("due_at_ms", @driver.SqlValue::Int(5000L)),
+    ]),
+  )
+  assert_eq(
+    trig_engine.find_trigger_by_key(driver, "spec:vip_task_expire:t_free"),
+    None,
+  )
+
+  // 3. Reassign t_free.org from o_free -> o_vip: trigger registered!
+  let _ = controller.update_fact(
+    "RelTask",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_free")),
+    Map([("org", @driver.SqlValue::Text("o_vip"))]),
+  )
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "spec:vip_task_expire:t_free")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Pending,
+  )
+
+  // 4. Reassign t_vip.org from o_vip -> o_free: trigger cancelled!
+  let _ = controller.update_fact(
+    "RelTask",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_vip")),
+    Map([("org", @driver.SqlValue::Text("o_free"))]),
+  )
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "spec:vip_task_expire:t_vip")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Cancelled,
+  )
+
+  // 5. Upgrade o_free.tier from "free" -> "vip": t_vip (linked to o_free) re-registers!
+  let _ = controller.update_fact(
+    "Org",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o_free")),
+    Map([("tier", @driver.SqlValue::Text("vip"))]),
+  )
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "spec:vip_task_expire:t_vip")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Pending,
+  )
+
+  // 6. Drain at 5000L -> both t_vip and t_free fire!
+  let drained = @async_computations.drain_due_triggers(
+    controller,
+    now_ms=Some(5000L),
+  )
+  assert_eq(drained.length(), 2)
+  for o in drained {
+    match o {
+      @async_computations.DrainTriggerOutcome::Fired(..) => ()
+      other =>
+        abort(
+          "expected Fired for VIP task, got " +
+          Debug::to_repr(other).to_string(),
+        )
+    }
+  }
+  // Updating unrelated `note` on fired task must NOT resurrect trigger!
+  let _ = controller.update_fact(
+    "RelTask",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_vip")),
+    Map([("note", @driver.SqlValue::Text("post-fire-note"))]),
+  )
+  assert_eq(
+    trig_engine
+    .find_trigger_by_key(driver, "spec:vip_task_expire:t_vip")
+    .unwrap().status,
+    @async_computations.ScheduledTriggerStatus::Fired,
+  )
+}
+
+///|
+async fn run_c02_external_process_timeout_suite(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let render_job = @core.Entity::new("RenderJob", properties=[
+    @core.Property::string("status"),
+    @core.Property::new(
+      "attempt_fence",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::new(
+      "held_credits",
+      @core.PropertyKind::Scalar(
+        @core.ScalarType::Decimal(precision=10, scale=2),
+      ),
+    ),
+    @core.Property::new(
+      "refunded_credits",
+      @core.PropertyKind::Scalar(
+        @core.ScalarType::Decimal(precision=10, scale=2),
+      ),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+    ),
+    @core.Property::new(
+      "expired_at_ms",
+      @core.PropertyKind::Scalar(@core.ScalarType::Timestamp),
+      nullable=true,
+    ),
+  ])
+  let ep_spec = @core.ExternalProcessSpec::new(
+    name="render_video",
+    host_entity="RenderJob",
+    attempt_fence_property="attempt_fence",
+    outbox_topic="render.commands",
+    state_property=Some("status"),
+    trigger_state=Some("queued"),
+    timeout_ms=Some(5000L),
+    on_expired=[
+      @core.FieldPatchSpec::new(
+        property="status",
+        expr=@core.FieldPatchExpr::Literal(Json::string("timed_out")),
+      ),
+      @core.FieldPatchSpec::new(
+        property="refunded_credits",
+        expr=@core.FieldPatchExpr::AddDecimal(
+          field="refunded_credits",
+          delta_expr=@core.FieldPatchExpr::HostField("held_credits"),
+        ),
+      ),
+      @core.FieldPatchSpec::new(
+        property="held_credits",
+        expr=@core.FieldPatchExpr::DecimalLiteral(st_dec("0.00")),
+      ),
+      @core.FieldPatchSpec::new(
+        property="expired_at_ms",
+        expr=@core.FieldPatchExpr::NowMs,
+      ),
+    ],
+  )
+  let ob_timeout = @core.OutboxSpec::new(
+    name="ob_render_timed_out",
+    topic="render.timed_out",
+    source_record="RenderJob",
+    mutation_types=[@core.MutationEventKind::Update],
+    match_exp=Some(
+      @core.BoolExp::atom(
+        "status",
+        @core.MatchOp::Eq(Json::string("timed_out")),
+      ),
+    ),
+    payload_fields=["status", "refunded_credits"],
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ep_timeout_mod",
+      entities=[render_job],
+      external_processes=[ep_spec],
+      outboxes=[ob_timeout],
+    ),
+  ])
+  let clock = @runtime.ManualClock::new(initial_ms=1000L)
+  let trig_engine = @async_computations.ScheduledTriggerEngine::new(
+    schema,
+    clock~,
+  )
+  let outbox_engine = @async_computations.OutboxEngine::new(schema, clock~)
+  let controller = @runtime.Controller::new(schema, driver, clock~)
+  trig_engine.attach(controller)
+  outbox_engine.attach(controller)
+  controller.setup()
+
+  // Seed 3 hosts directly via storage (bypassing DerivedFieldGuard on attempt_fence for direct timeout tests)
+  let _ = controller.storage.create(
+    driver,
+    "RenderJob",
+    Map([
+      ("id", @driver.SqlValue::Text("rj_hit")),
+      ("status", @driver.SqlValue::Text("queued")),
+      ("attempt_fence", @driver.SqlValue::Int(2L)),
+      ("held_credits", @driver.SqlValue::Decimal(st_dec("15.50"))),
+    ]),
+    [],
+  )
+  let _ = controller.storage.create(
+    driver,
+    "RenderJob",
+    Map([
+      ("id", @driver.SqlValue::Text("rj_stale")),
+      ("status", @driver.SqlValue::Text("queued")),
+      ("attempt_fence", @driver.SqlValue::Int(3L)),
+      ("held_credits", @driver.SqlValue::Decimal(st_dec("20.00"))),
+    ]),
+    [],
+  )
+  let _ = controller.storage.create(
+    driver,
+    "RenderJob",
+    Map([
+      ("id", @driver.SqlValue::Text("rj_settled")),
+      ("status", @driver.SqlValue::Text("completed")),
+      ("attempt_fence", @driver.SqlValue::Int(2L)),
+      ("held_credits", @driver.SqlValue::Decimal(st_dec("0.00"))),
+    ]),
+    [],
+  )
+  // Mark rj_settled as terminally settled at fence 2 in _RealDictionary_ (D-06)
+  controller.storage.set_global_value(
+    driver,
+    "__axiom_ep_settled__:render_video:rj_settled",
+    @driver.SqlValue::Text("2:completed"),
+  )
+
+  // Insert 3 ExternalProcessTimeout rows into _ScheduledTrigger_
+  let d = driver.dialect()
+  let ins_sql = "INSERT INTO " +
+    d.quote_identifier("_ScheduledTrigger_") +
+    " (" +
+    d.quote_identifier("trigger_key") +
+    ", " +
+    d.quote_identifier("trigger_kind") +
+    ", " +
+    d.quote_identifier("spec_name") +
+    ", " +
+    d.quote_identifier("host_entity") +
+    ", " +
+    d.quote_identifier("record_id") +
+    ", " +
+    d.quote_identifier("generation_fence") +
+    ", " +
+    d.quote_identifier("due_at_ms") +
+    ", " +
+    d.quote_identifier("payload_json") +
+    ", " +
+    d.quote_identifier("status") +
+    ", " +
+    d.quote_identifier("attempts") +
+    ", " +
+    d.quote_identifier("created_at_ms") +
+    ", " +
+    d.quote_identifier("updated_at_ms") +
+    ") VALUES (" +
+    d.placeholder(1) +
+    ", " +
+    d.placeholder(2) +
+    ", " +
+    d.placeholder(3) +
+    ", " +
+    d.placeholder(4) +
+    ", " +
+    d.placeholder(5) +
+    ", " +
+    d.placeholder(6) +
+    ", " +
+    d.placeholder(7) +
+    ", " +
+    d.placeholder(8) +
+    ", " +
+    d.placeholder(9) +
+    ", 0, " +
+    d.placeholder(10) +
+    ", " +
+    d.placeholder(11) +
+    ")"
+  let rows_to_insert : Array[(String, String, Int64, Int64)] = [
+    ("extproc:render_video:rj_hit:2", "rj_hit", 2L, 5000L),
+    ("extproc:render_video:rj_stale:1", "rj_stale", 1L, 5001L),
+    ("extproc:render_video:rj_settled:2", "rj_settled", 2L, 5002L),
+  ]
+  for item in rows_to_insert {
+    let (tk, rid, fence, due) = item
+    let _ = driver.execute(ins_sql, [
+      @driver.SqlValue::Text(tk),
+      @driver.SqlValue::Text("external_process_timeout"),
+      @driver.SqlValue::Text("render_video"),
+      @driver.SqlValue::Text("RenderJob"),
+      @driver.SqlValue::Text(rid),
+      @driver.SqlValue::Int(fence),
+      @driver.SqlValue::Int(due),
+      @driver.SqlValue::Text("{}"),
+      @driver.SqlValue::Text("pending"),
+      @driver.SqlValue::Int(1000L),
+      @driver.SqlValue::Int(1000L),
+    ])
+  }
+
+  let outcomes = @async_computations.drain_due_triggers(
+    controller,
+    now_ms=Some(6000L),
+  )
+  assert_eq(outcomes.length(), 3)
+
+  // 1. rj_hit -> Fired, on_expired applied, _RealDictionary_ marked "2:expired", cascading _Outbox_ emitted!
+  match outcomes[0] {
+    @async_computations.DrainTriggerOutcome::Fired(
+      trigger_kind~,
+      record_id~,
+      generation_fence~,
+      ..
+    ) => {
+      assert_eq(
+        trigger_kind,
+        @async_computations.ScheduledTriggerKind::ExternalProcessTimeout,
+      )
+      assert_eq(record_id, "rj_hit")
+      assert_eq(generation_fence, 2L)
+    }
+    other =>
+      abort(
+        "expected Fired for rj_hit, got " + Debug::to_repr(other).to_string(),
+      )
+  }
+  let hit_rec = controller
+    .find_one(
+      "RenderJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("rj_hit")),
+    )
+    .unwrap()
+  assert_eq(hit_rec.get("status"), Some(@driver.SqlValue::Text("timed_out")))
+  assert_eq(
+    hit_rec.get("held_credits"),
+    Some(@driver.SqlValue::Decimal(st_dec("0.00"))),
+  )
+  assert_eq(
+    hit_rec.get("refunded_credits"),
+    Some(@driver.SqlValue::Decimal(st_dec("15.50"))),
+  )
+  assert_eq(hit_rec.get("expired_at_ms"), Some(@driver.SqlValue::Int(6000L)))
+  assert_eq(
+    controller.get_global_value("__axiom_ep_settled__:render_video:rj_hit"),
+    Some(@driver.SqlValue::Text("2:expired")),
+  )
+  assert_eq(
+    outbox_engine.list_entries(driver, topic=Some("render.timed_out")).length(),
+    1,
+  )
+
+  // 2. rj_stale -> StaleFenceSkipped (expected 1, actual 3), zero side effects
+  match outcomes[1] {
+    @async_computations.DrainTriggerOutcome::StaleFenceSkipped(
+      record_id~,
+      expected_fence~,
+      actual_fence~,
+      ..
+    ) => {
+      assert_eq(record_id, "rj_stale")
+      assert_eq(expected_fence, 1L)
+      assert_eq(actual_fence, Some(3L))
+    }
+    other =>
+      abort(
+        "expected StaleFenceSkipped for rj_stale, got " +
+        Debug::to_repr(other).to_string(),
+      )
+  }
+  let stale_rec = controller
+    .find_one(
+      "RenderJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("rj_stale")),
+    )
+    .unwrap()
+  assert_eq(stale_rec.get("status"), Some(@driver.SqlValue::Text("queued")))
+  assert_eq(
+    stale_rec.get("held_credits"),
+    Some(@driver.SqlValue::Decimal(st_dec("20.00"))),
+  )
+
+  // 3. rj_settled -> StaleFenceSkipped (already settled "2:completed"), zero side effects
+  match outcomes[2] {
+    @async_computations.DrainTriggerOutcome::StaleFenceSkipped(record_id~, ..) =>
+      assert_eq(record_id, "rj_settled")
+    other =>
+      abort(
+        "expected StaleFenceSkipped for rj_settled, got " +
+        Debug::to_repr(other).to_string(),
+      )
+  }
+  let settled_rec = controller
+    .find_one(
+      "RenderJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("rj_settled")),
+    )
+    .unwrap()
+  assert_eq(
+    settled_rec.get("status"),
+    Some(@driver.SqlValue::Text("completed")),
+  )
+}
+
+///|
+async test "[Q04-C02-BUG-M02-01] Combined on_due_patches + target_interaction/target_event_source failure retry consistency & idempotency on SQLite and real PostgreSQL" {
+  let s = @driver.SqliteDriver::open_memory()
+  let s_drv : &@driver.DatabaseDriver = s
+  run_c02_bug_m02_01_combined_dispatch_retry_suite(s_drv)
+  s_drv.close()
+
+  @driver.with_isolated_pg_db("q04_c02_b01", async fn(pg) {
+    let p_drv : &@driver.DatabaseDriver = pg
+    run_c02_bug_m02_01_combined_dispatch_retry_suite(p_drv)
+  })
+}
+
+///|
+async test "[Q04-C02-BUG-M02-03] ScheduledTriggerSpec relation-path match_exp same-tx register/refresh/cancel on SQLite and real PostgreSQL" {
+  let s = @driver.SqliteDriver::open_memory()
+  let s_drv : &@driver.DatabaseDriver = s
+  run_c02_bug_m02_03_relation_match_exp_suite(s_drv)
+  s_drv.close()
+
+  @driver.with_isolated_pg_db("q04_c02_b03", async fn(pg) {
+    let p_drv : &@driver.DatabaseDriver = pg
+    run_c02_bug_m02_03_relation_match_exp_suite(p_drv)
+  })
+}
+
+///|
+async test "[Q04-C02-EXTPROC-TIMEOUT] ScheduledTriggerKind::ExternalProcessTimeout drain_due_triggers hit/stale-fence/already-settled on SQLite and real PostgreSQL" {
+  let s = @driver.SqliteDriver::open_memory()
+  let s_drv : &@driver.DatabaseDriver = s
+  run_c02_external_process_timeout_suite(s_drv)
+  s_drv.close()
+
+  @driver.with_isolated_pg_db("q04_c02_ept", async fn(pg) {
+    let p_drv : &@driver.DatabaseDriver = pg
+    run_c02_external_process_timeout_suite(p_drv)
+  })
+}
+
+///|
 async test "[Q04-C02-06] Multi-replica concurrent drain_due_triggers and expired lease reclamation on SQLite and real PostgreSQL (10-conn pool, SKIP LOCKED)" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s

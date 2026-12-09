@@ -131,6 +131,208 @@ fn async_error_message(err : AsyncError) -> String {
 }
 
 ///|
+/// Normalizes any finite fixed-point or scientific-notation numeric string
+/// (e.g. `"1e-7"`, `"-2.5E-6"`, `"1.25e+3"`, `"1e21"`, `"42.50"`) into a canonical
+/// fixed-point decimal string accepted by `@core.DecimalValue::from_string` (`BUG-M02-02`).
+fn normalize_scientific_decimal_string(raw : String) -> String raise AsyncError {
+  let trimmed = raw.trim().to_owned()
+  let chars = trimmed.to_array()
+  let len = chars.length()
+  if len == 0 {
+    raise AsyncError::InvalidConfiguration(
+      "cannot parse empty string as Decimal",
+    )
+  }
+  let mut idx = 0
+  let mut neg = false
+  if chars[0] == '-' {
+    neg = true
+    idx = 1
+  } else if chars[0] == '+' {
+    idx = 1
+  }
+  if idx >= len {
+    raise AsyncError::InvalidConfiguration(
+      "invalid decimal literal '" + raw + "'",
+    )
+  }
+  let digits : Array[Char] = []
+  let mut seen_dot = false
+  let mut int_digits = 0
+  let mut frac_digits = 0
+  let mut exp_start = -1
+  while idx < len {
+    let c = chars[idx]
+    if c == 'e' || c == 'E' {
+      exp_start = idx + 1
+      break
+    } else if c == '.' {
+      if seen_dot {
+        raise AsyncError::InvalidConfiguration(
+          "multiple decimal points in '" + raw + "'",
+        )
+      }
+      seen_dot = true
+    } else if c >= '0' && c <= '9' {
+      digits.push(c)
+      if seen_dot {
+        frac_digits = frac_digits + 1
+      } else {
+        int_digits = int_digits + 1
+      }
+    } else {
+      raise AsyncError::InvalidConfiguration(
+        "invalid character in decimal literal '" + raw + "'",
+      )
+    }
+    idx = idx + 1
+  }
+  if digits.length() == 0 {
+    raise AsyncError::InvalidConfiguration(
+      "decimal literal '" + raw + "' has no digits",
+    )
+  }
+  if seen_dot && frac_digits == 0 && exp_start < 0 {
+    raise AsyncError::InvalidConfiguration(
+      "decimal literal '" + raw + "' cannot end with '.'",
+    )
+  }
+  let mut exp : Int32 = 0
+  if exp_start >= 0 {
+    if exp_start >= len {
+      raise AsyncError::InvalidConfiguration(
+        "empty exponent in decimal literal '" + raw + "'",
+      )
+    }
+    let mut ei = exp_start
+    let mut exp_neg = false
+    if chars[ei] == '-' {
+      exp_neg = true
+      ei = ei + 1
+    } else if chars[ei] == '+' {
+      ei = ei + 1
+    }
+    if ei >= len {
+      raise AsyncError::InvalidConfiguration(
+        "invalid exponent in decimal literal '" + raw + "'",
+      )
+    }
+    let mut exp_mag : Int32 = 0
+    while ei < len {
+      let ec = chars[ei]
+      if ec < '0' || ec > '9' {
+        raise AsyncError::InvalidConfiguration(
+          "invalid exponent digit in decimal literal '" + raw + "'",
+        )
+      }
+      exp_mag = exp_mag * 10 + (ec.to_int() - '0'.to_int())
+      if exp_mag > 1000 {
+        raise AsyncError::InvalidConfiguration(
+          "decimal exponent out of range in '" + raw + "'",
+        )
+      }
+      ei = ei + 1
+    }
+    exp = if exp_neg { -exp_mag } else { exp_mag }
+  }
+  // If no exponent was present, preserve exact fixed-point formatting (including trailing scale zeros)
+  if exp_start < 0 {
+    let buf = StringBuilder()
+    if neg {
+      buf.write_char('-')
+    }
+    if int_digits == 0 {
+      buf.write_char('0')
+    } else {
+      for i = 0; i < int_digits; i = i + 1 {
+        buf.write_char(digits[i])
+      }
+    }
+    if frac_digits > 0 {
+      buf.write_char('.')
+      for i = int_digits; i < digits.length(); i = i + 1 {
+        buf.write_char(digits[i])
+      }
+    }
+    return buf.to_string()
+  }
+  // Expand scientific notation to exact fixed-point string
+  let mut first_nz = 0
+  while first_nz < digits.length() && digits[first_nz] == '0' {
+    first_nz = first_nz + 1
+  }
+  if first_nz >= digits.length() {
+    return "0"
+  }
+  let mut last_nz = digits.length() - 1
+  while last_nz > first_nz && digits[last_nz] == '0' {
+    last_nz = last_nz - 1
+  }
+  let sig_len = last_nz - first_nz + 1
+  let point_pos = int_digits - first_nz + exp
+  let buf = StringBuilder()
+  if neg {
+    buf.write_char('-')
+  }
+  if point_pos <= 0 {
+    buf.write_string("0.")
+    for _z = 0; _z < -point_pos; _z = _z + 1 {
+      buf.write_char('0')
+    }
+    for i = first_nz; i <= last_nz; i = i + 1 {
+      buf.write_char(digits[i])
+    }
+  } else if point_pos >= sig_len {
+    for i = first_nz; i <= last_nz; i = i + 1 {
+      buf.write_char(digits[i])
+    }
+    for _z = 0; _z < point_pos - sig_len; _z = _z + 1 {
+      buf.write_char('0')
+    }
+  } else {
+    for i = 0; i < point_pos; i = i + 1 {
+      buf.write_char(digits[first_nz + i])
+    }
+    buf.write_char('.')
+    for i = point_pos; i < sig_len; i = i + 1 {
+      buf.write_char(digits[first_nz + i])
+    }
+  }
+  buf.to_string()
+}
+
+///|
+fn decimal_from_string_flexible(
+  raw : String,
+  context : String,
+) -> @core.DecimalValue raise AsyncError {
+  let fixed = normalize_scientific_decimal_string(raw)
+  @core.DecimalValue::from_string(fixed) catch {
+    err =>
+      raise AsyncError::InvalidConfiguration(
+        context +
+        ": cannot parse decimal from '" +
+        raw +
+        "': " +
+        decimal_error_message(err),
+      )
+  }
+}
+
+///|
+fn decimal_from_double(
+  f : Double,
+  context : String,
+) -> @core.DecimalValue raise AsyncError {
+  if f.is_nan() || f.is_inf() {
+    raise AsyncError::InvalidConfiguration(
+      context + ": cannot convert non-finite float to Decimal",
+    )
+  }
+  decimal_from_string_flexible(f.to_string(), context)
+}
+
+///|
 fn decimal_from_sql_value(
   val : @driver.SqlValue,
   context : String,
@@ -146,32 +348,8 @@ fn decimal_from_sql_value(
             decimal_error_message(err),
           )
       }
-    @driver.SqlValue::Float(f) =>
-      if f.is_nan() || f.is_inf() {
-        raise AsyncError::InvalidConfiguration(
-          context + ": cannot convert non-finite float to Decimal",
-        )
-      } else {
-        @core.DecimalValue::from_string(f.to_string()) catch {
-          err =>
-            raise AsyncError::InvalidConfiguration(
-              context +
-              ": float to decimal failed: " +
-              decimal_error_message(err),
-            )
-        }
-      }
-    @driver.SqlValue::Text(s) =>
-      @core.DecimalValue::from_string(s.trim().to_owned()) catch {
-        err =>
-          raise AsyncError::InvalidConfiguration(
-            context +
-            ": cannot parse decimal from '" +
-            s +
-            "': " +
-            decimal_error_message(err),
-          )
-      }
+    @driver.SqlValue::Float(f) => decimal_from_double(f, context)
+    @driver.SqlValue::Text(s) => decimal_from_string_flexible(s, context)
     _ =>
       raise AsyncError::InvalidConfiguration(
         context + ": expected numeric or decimal value",
@@ -193,15 +371,7 @@ fn json_value_to_sql_value(
         Some(cm) =>
           match cm.logical_kind {
             @storage.ColumnLogicalKind::Decimal(precision~, scale~) => {
-              let dv = @core.DecimalValue::from_string(s.trim().to_owned()) catch {
-                err =>
-                  raise AsyncError::InvalidConfiguration(
-                    "invalid decimal literal '" +
-                    s +
-                    "': " +
-                    decimal_error_message(err),
-                  )
-              }
+              let dv = decimal_from_string_flexible(s, "decimal literal")
               let scaled = dv.rescale(scale) catch {
                 err =>
                   raise AsyncError::InvalidConfiguration(
@@ -231,7 +401,7 @@ fn json_value_to_sql_value(
           }
         None => @driver.SqlValue::Text(s)
       }
-    Number(n, ..) =>
+    Number(n, repr~) =>
       match target_col {
         Some(cm) =>
           match cm.logical_kind {
@@ -239,20 +409,10 @@ fn json_value_to_sql_value(
               @driver.SqlValue::Int(n.to_int64())
             @storage.ColumnLogicalKind::Float => @driver.SqlValue::Float(n)
             @storage.ColumnLogicalKind::Decimal(precision~, scale~) => {
-              let raw = {
-                let i = n.to_int64()
-                if i.to_double() == n {
-                  i.to_string()
-                } else {
-                  n.to_string()
-                }
-              }
-              let dv = @core.DecimalValue::from_string(raw) catch {
-                err =>
-                  raise AsyncError::InvalidConfiguration(
-                    "numeric literal to decimal failed: " +
-                    decimal_error_message(err),
-                  )
+              let dv = match repr {
+                Some(r) if r.trim().length() > 0 =>
+                  decimal_from_string_flexible(r, "numeric literal")
+                _ => decimal_from_double(n, "numeric literal")
               }
               let scaled = dv.rescale(scale) catch {
                 err =>

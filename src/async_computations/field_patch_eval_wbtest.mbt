@@ -623,3 +623,152 @@ test "Q04-M02-WB-02: FieldPatchExpr all 10 variants with Decimal(p,s) scaling, o
   }
   assert_true(overflow_rejected)
 }
+
+///|
+test "Q04-M02-WB-03 (BUG-M02-02): Scientific notation Double and Json::Number to DecimalValue conversion across all patch & scalar paths" {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("sci_mod", entities=[
+      @core.Entity::new("Metric", properties=[
+        @core.Property::new(
+          "fine_amt",
+          @core.PropertyKind::Scalar(
+            @core.ScalarType::Decimal(precision=12, scale=8),
+          ),
+        ),
+        @core.Property::new(
+          "large_amt",
+          @core.PropertyKind::Scalar(
+            @core.ScalarType::Decimal(precision=24, scale=2),
+          ),
+        ),
+        @core.Property::new(
+          "small_amt",
+          @core.PropertyKind::Scalar(
+            @core.ScalarType::Decimal(precision=10, scale=2),
+          ),
+        ),
+      ]),
+    ]),
+  ]) catch {
+    _ => abort("failed to compile sci_mod")
+  }
+  let table_map = @storage.EntityToTableMap::from_schema(schema)
+  let host : Map[String, @driver.SqlValue] = Map([])
+  host.set("fine_amt", @driver.SqlValue::Decimal(dec_wb("0.00000100")))
+  host.set("flt_tiny", @driver.SqlValue::Float(0.0000001))
+  host.set("flt_neg", @driver.SqlValue::Float(-2.5e-6))
+
+  let outcome_json = @json.parse(
+    "{\"tiny\":0.0000001,\"neg_tiny\":-2.5e-6,\"big\":1e21,\"pos_exp\":1.25e+3}",
+  ) catch {
+    _ => abort("bad sci json")
+  }
+  let ctx = PatchEvalContext::new(host, 1000L, outcome_json=Some(outcome_json))
+
+  // 1. Literal(Json::number(0.0000001)) -> DECIMAL(12, 8) = 0.00000010
+  let p1 = eval_field_patches(
+    table_map,
+    "Metric",
+    [
+      @core.FieldPatchSpec::new(
+        property="fine_amt",
+        expr=@core.FieldPatchExpr::Literal(Json::number(0.0000001)),
+      ),
+      @core.FieldPatchSpec::new(
+        property="large_amt",
+        expr=@core.FieldPatchExpr::Literal(Json::number(1.0e21)),
+      ),
+      @core.FieldPatchSpec::new(
+        property="small_amt",
+        expr=@core.FieldPatchExpr::OutcomePath("pos_exp"),
+      ),
+    ],
+    ctx,
+  )
+  assert_eq(
+    p1.get("fine_amt"),
+    Some(@driver.SqlValue::Decimal(dec_wb("0.00000010"))),
+  )
+  assert_eq(
+    p1.get("large_amt"),
+    Some(@driver.SqlValue::Decimal(dec_wb("1000000000000000000000.00"))),
+  )
+  assert_eq(
+    p1.get("small_amt"),
+    Some(@driver.SqlValue::Decimal(dec_wb("1250.00"))),
+  )
+
+  // 2. AddDecimal with OutcomePath scientific notation & negative exponent
+  let p2 = eval_field_patches(
+    table_map,
+    "Metric",
+    [
+      @core.FieldPatchSpec::new(
+        property="fine_amt",
+        expr=@core.FieldPatchExpr::AddDecimal(
+          field="fine_amt",
+          delta_expr=@core.FieldPatchExpr::OutcomePath("neg_tiny"),
+        ),
+      ),
+    ],
+    ctx,
+  )
+  // 0.00000100 + (-0.0000025) = -0.00000150
+  assert_eq(
+    p2.get("fine_amt"),
+    Some(@driver.SqlValue::Decimal(dec_wb("-0.00000150"))),
+  )
+
+  // 3. ScalarExpr Binary & Compare mixing Decimal and FloatLit(0.0000001) / Float(-2.5e-6)
+  let sum_sci = eval_scalar_expr(
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Add,
+      lhs=@core.ScalarExpr::Column("fine_amt"),
+      rhs=@core.ScalarExpr::FloatLit(0.0000001),
+    ),
+    host,
+  )
+  assert_eq(sum_sci, @driver.SqlValue::Decimal(dec_wb("0.00000110")))
+
+  let cmp_sci = eval_scalar_expr(
+    @core.ScalarExpr::Compare(
+      op=@core.ScalarCompareOp::Eq,
+      lhs=@core.ScalarExpr::DecimalLit(dec_wb("-0.0000025")),
+      rhs=@core.ScalarExpr::Column("flt_neg"),
+    ),
+    host,
+  )
+  assert_eq(cmp_sci, @driver.SqlValue::Bool(true))
+
+  // 4. Outbox BoolExp Decimal comparison with scientific notation Json::Number (same bug class)
+  let ob_match = eval_bool_exp_on_fields(
+    @core.BoolExp::atom("fine_amt", @core.MatchOp::Gte(Json::number(0.0000001))),
+    host,
+  )
+  assert_true(ob_match)
+  let ob_eq = eval_bool_exp_on_fields(
+    @core.BoolExp::atom("fine_amt", @core.MatchOp::Eq(Json::number(1.0e-6))),
+    host,
+  )
+  assert_true(ob_eq)
+
+  // 5. Scientific notation overflow into DECIMAL(10, 2) must be rejected cleanly
+  let sci_overflow = try {
+    let _ = eval_field_patches(
+      table_map,
+      "Metric",
+      [
+        @core.FieldPatchSpec::new(
+          property="small_amt",
+          expr=@core.FieldPatchExpr::OutcomePath("big"),
+        ),
+      ],
+      ctx,
+    )
+    false
+  } catch {
+    AsyncError::InvalidConfiguration(_) => true
+    _ => false
+  }
+  assert_true(sci_overflow)
+}

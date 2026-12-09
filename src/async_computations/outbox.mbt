@@ -244,14 +244,21 @@ fn lookup_field_as_json(
 fn json_to_decimal_opt(j : Json) -> @core.DecimalValue? {
   match j {
     String(s) => {
-      let parsed = @core.DecimalValue::from_string(s) catch { _ => return None }
+      let parsed = decimal_from_string_flexible(s, "json_to_decimal_opt") catch {
+        _ => return None
+      }
       Some(parsed)
     }
-    Number(n, ..) => {
-      let i = n.to_int64()
-      let raw = if i.to_double() == n { i.to_string() } else { n.to_string() }
-      let parsed = @core.DecimalValue::from_string(raw) catch {
-        _ => return None
+    Number(n, repr~) => {
+      let parsed = match repr {
+        Some(r) if r.trim().length() > 0 =>
+          decimal_from_string_flexible(r, "json_to_decimal_opt") catch {
+            _ => return None
+          }
+        _ =>
+          decimal_from_double(n, "json_to_decimal_opt") catch {
+            _ => return None
+          }
       }
       Some(parsed)
     }
