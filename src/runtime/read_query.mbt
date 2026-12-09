@@ -106,12 +106,32 @@ fn merge_get_match_exp(
 }
 
 ///|
+/// Recognizes both bare `"*"` and qualified `"<record>.*"` wildcard projection tokens,
+/// staying aligned with `src/core` Pass 2/3 wildcard semantics (`D-C3-02`, `D-C5-01`).
+fn is_wildcard_attr_token(token : String) -> Bool {
+  token == "*" || token.has_suffix(".*")
+}
+
+///|
+fn normalize_wildcard_fields(fields : Array[String]) -> Array[String] {
+  let out : Array[String] = []
+  for f in fields {
+    if is_wildcard_attr_token(f) {
+      out.push("*")
+    } else {
+      out.push(f)
+    }
+  }
+  out
+}
+
+///|
 fn policy_attrs_unrestricted(policy_attrs : Array[String]) -> Bool {
   if policy_attrs.length() == 0 {
     return true
   }
   for a in policy_attrs {
-    if a == "*" {
+    if is_wildcard_attr_token(a) {
       return true
     }
   }
@@ -120,9 +140,9 @@ fn policy_attrs_unrestricted(policy_attrs : Array[String]) -> Bool {
 
 ///|
 /// Monotonically merges `DataPolicy.attribute_query` with caller `AttributeQuery`.
-/// When `policy_attrs` is non-empty and does not contain `"*"`, the caller can never
-/// widen projection beyond `policy_attrs`. If the caller explicitly asks solely for
-/// non-permitted columns (empty intersection), fails closed with `AdmissionDenied`.
+/// When `policy_attrs` is non-empty and does not contain a wildcard (`"*"` or `"<record>.*"`),
+/// the caller can never widen projection beyond `policy_attrs`. If the caller explicitly asks
+/// solely for non-permitted columns (empty intersection), fails closed with `AdmissionDenied`.
 fn merge_get_attribute_query(
   interaction_name : String,
   policy_attrs : Array[String],
@@ -130,8 +150,14 @@ fn merge_get_attribute_query(
 ) -> @storage.AttributeQuery raise RuntimeError {
   if policy_attrs_unrestricted(policy_attrs) {
     return match caller_query {
-      Some(q) => q
-      None => @storage.AttributeQuery::All
+      None | Some(@storage.AttributeQuery::All) => @storage.AttributeQuery::All
+      Some(@storage.AttributeQuery::Fields(req_fields)) =>
+        @storage.AttributeQuery::Fields(normalize_wildcard_fields(req_fields))
+      Some(@storage.AttributeQuery::Tree(fields~, relations~)) =>
+        @storage.AttributeQuery::Tree(
+          fields=normalize_wildcard_fields(fields),
+          relations~,
+        )
     }
   }
   let allowed : Map[String, Bool] = Map([])
@@ -144,7 +170,7 @@ fn merge_get_attribute_query(
     Some(@storage.AttributeQuery::Fields(req_fields)) => {
       let mut has_star = false
       for f in req_fields {
-        if f == "*" {
+        if is_wildcard_attr_token(f) {
           has_star = true
           break
         }
@@ -173,7 +199,7 @@ fn merge_get_attribute_query(
     Some(@storage.AttributeQuery::Tree(fields~, relations~)) => {
       let mut has_star = false
       for f in fields {
-        if f == "*" {
+        if is_wildcard_attr_token(f) {
           has_star = true
           break
         }
@@ -347,47 +373,190 @@ fn merge_get_modifier(
 }
 
 ///|
-/// Strips any Pass 4 `@secret` (`redacted_secret_columns`) from queried records so
-/// `ActionKind::Get` responses never leak secret columns.
+/// Collects the Pass 4 `@secret` column set for `record_name` (and its resolved physical
+/// base entity/relation, plus an optional edge `relation_name` when redacting hydrated links).
+fn collect_secret_columns(
+  plan : @core.CompiledSchemaPlan,
+  table_map : @storage.EntityToTableMap,
+  record_name : String,
+  relation_name~ : String? = None,
+) -> Map[String, Bool] {
+  let secret_set : Map[String, Bool] = Map([])
+  let add_plan_secrets = fn(name : String) -> Unit {
+    match plan.find_record_plan(name) {
+      Some(rp) =>
+        for col in rp.redacted_secret_columns {
+          secret_set.set(col, true)
+        }
+      None => ()
+    }
+  }
+  add_plan_secrets(record_name)
+  let base_ent = table_map.resolve_base_entity_name(record_name)
+  if base_ent != record_name {
+    add_plan_secrets(base_ent)
+  }
+  let base_rel = table_map.resolve_base_relation_name(record_name)
+  if base_rel != record_name {
+    add_plan_secrets(base_rel)
+  }
+  match relation_name {
+    Some(rname) => {
+      add_plan_secrets(rname)
+      let rbase = table_map.resolve_base_relation_name(rname)
+      if rbase != rname {
+        add_plan_secrets(rbase)
+      }
+    }
+    None => ()
+  }
+  secret_set
+}
+
+///|
+fn strip_secret_fields_map(
+  fields : Map[String, @driver.SqlValue],
+  secret_set : Map[String, Bool],
+) -> Map[String, @driver.SqlValue] {
+  let clean : Map[String, @driver.SqlValue] = Map([])
+  if secret_set.is_empty() {
+    fields.each(fn(k, v) { clean.set(k, v) })
+    return clean
+  }
+  fields.each(fn(k, v) { if !secret_set.contains(k) { clean.set(k, v) } })
+  clean
+}
+
+///|
+/// Recursively redacts Pass 4 `@secret` columns across a hydrated `RelatedRecord`
+/// and every reachable node in its `nested_nodes` arena to arbitrary depth (`D-C5-01`).
+fn redact_related_record(
+  plan : @core.CompiledSchemaPlan,
+  table_map : @storage.EntityToTableMap,
+  target_entity : String,
+  relation_name : String,
+  rr : @storage.RelatedRecord,
+) -> @storage.RelatedRecord {
+  let root_secrets = collect_secret_columns(
+    plan,
+    table_map,
+    target_entity,
+    relation_name=Some(relation_name),
+  )
+  let clean_root_fields = strip_secret_fields_map(rr.fields, root_secrets)
+  let clean_nodes : Array[@storage.HydratedNode] = rr.nested_nodes.map(fn(n) {
+    n.clone()
+  })
+
+  if clean_nodes.length() > 0 {
+    let queue : Array[(Int32, String, String)] = []
+    let enqueue_links = fn(
+      owner_entity : String,
+      links : Map[String, @storage.HydratedNodeLinks],
+    ) -> Unit {
+      links.each(fn(child_prop, link_val) {
+        let (child_ent, child_rel) = match
+          table_map.get_relation_endpoint(owner_entity, child_prop) {
+          Some(ep) => (ep.target_entity, ep.relation_name)
+          None => (child_prop, child_prop)
+        }
+        match link_val {
+          @storage.HydratedNodeLinks::One(Some(idx)) =>
+            queue.push((idx, child_ent, child_rel))
+          @storage.HydratedNodeLinks::One(None) => ()
+          @storage.HydratedNodeLinks::Many(indices) =>
+            for idx in indices {
+              queue.push((idx, child_ent, child_rel))
+            }
+        }
+      })
+    }
+    enqueue_links(target_entity, rr.nested_links)
+    let visited : Map[Int32, Bool] = Map([])
+    let mut head = 0
+    while head < queue.length() {
+      let (idx, node_entity, node_rel) = queue[head]
+      head = head + 1
+      if idx < 0 || idx >= clean_nodes.length() || visited.contains(idx) {
+        continue
+      }
+      visited.set(idx, true)
+      let node = clean_nodes[idx]
+      let node_secrets = collect_secret_columns(
+        plan,
+        table_map,
+        node_entity,
+        relation_name=Some(node_rel),
+      )
+      clean_nodes[idx] = @storage.HydratedNode::new(
+        fields=strip_secret_fields_map(node.fields, node_secrets),
+        links=node.links.copy(),
+      )
+      enqueue_links(node_entity, node.links)
+    }
+  }
+
+  @storage.RelatedRecord::new(
+    fields=clean_root_fields,
+    nested_nodes=clean_nodes,
+    nested_links=rr.nested_links.copy(),
+  )
+}
+
+///|
+/// Recursively strips Pass 4 `@secret` (`redacted_secret_columns`) from queried records
+/// across top-level `Record.fields`, 1-hop `Record.relations` (`One`/`Many`), and
+/// arbitrary-depth `RelatedRecord.nested_nodes` (`D-C5-01`).
 fn redact_secret_columns_from_records(
   plan : @core.CompiledSchemaPlan,
+  table_map : @storage.EntityToTableMap,
   record_name : String,
   records : Array[@storage.Record],
 ) -> Array[@storage.Record] {
-  match plan.find_record_plan(record_name) {
-    None => records
-    Some(rp) => {
-      if rp.redacted_secret_columns.length() == 0 {
-        return records
+  let root_secrets = collect_secret_columns(plan, table_map, record_name)
+  let out : Array[@storage.Record] = []
+  for rec in records {
+    let clean_fields = strip_secret_fields_map(rec.fields, root_secrets)
+    let clean_relations : Map[String, @storage.HydratedRelation] = Map([])
+    rec.relations.each(fn(rel_prop, hrel) {
+      let (target_entity, rel_name) = match
+        table_map.get_relation_endpoint(record_name, rel_prop) {
+        Some(ep) => (ep.target_entity, ep.relation_name)
+        None => (rel_prop, rel_prop)
       }
-      let secret_set : Map[String, Bool] = Map([])
-      for col in rp.redacted_secret_columns {
-        secret_set.set(col, true)
+      let redacted_hrel = match hrel {
+        @storage.HydratedRelation::One(None) =>
+          @storage.HydratedRelation::One(None)
+        @storage.HydratedRelation::One(Some(rr)) =>
+          @storage.HydratedRelation::One(
+            Some(
+              redact_related_record(
+                plan, table_map, target_entity, rel_name, rr,
+              ),
+            ),
+          )
+        @storage.HydratedRelation::Many(list) =>
+          @storage.HydratedRelation::Many(
+            list.map(fn(rr) {
+              redact_related_record(
+                plan, table_map, target_entity, rel_name, rr,
+              )
+            }),
+          )
       }
-      let out : Array[@storage.Record] = []
-      for rec in records {
-        let clean_fields : Map[String, @driver.SqlValue] = Map([])
-        rec.fields.each(fn(k, v) {
-          if !secret_set.contains(k) {
-            clean_fields.set(k, v)
-          }
-        })
-        out.push(
-          @storage.Record::new(
-            fields=clean_fields,
-            relations=rec.relations.copy(),
-          ),
-        )
-      }
-      out
-    }
+      clean_relations.set(rel_prop, redacted_hrel)
+    })
+    out.push(
+      @storage.Record::new(fields=clean_fields, relations=clean_relations),
+    )
   }
+  out
 }
 
 ///|
 /// Executes the declarative `interaction.data` read query for an `ActionKind::Get`
 /// interaction via `reader`, monotonically merging `DataPolicy` and caller `GetQueryOptions`
-/// and applying Pass 4 `@secret` response redaction.
+/// and applying full-depth Pass 4 `@secret` response redaction.
 async fn Controller::execute_get_query(
   self : Controller,
   reader : ReadExecutor,
@@ -403,6 +572,7 @@ async fn Controller::execute_get_query(
     let rels = reader.find_relations(self.storage, record_name)
     return redact_secret_columns_from_records(
       self.schema.plan(),
+      self.storage.table_map,
       record_name,
       rels,
     )
@@ -429,5 +599,10 @@ async fn Controller::execute_get_query(
     query=effective_query,
     modifier=effective_modifier,
   )
-  redact_secret_columns_from_records(self.schema.plan(), record_name, rows)
+  redact_secret_columns_from_records(
+    self.schema.plan(),
+    self.storage.table_map,
+    record_name,
+    rows,
+  )
 }

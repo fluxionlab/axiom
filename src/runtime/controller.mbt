@@ -1949,6 +1949,9 @@ pub async fn Controller::dispatch(
 ///|
 /// Builds the persisted row map for an `EventSource` target entity, supporting both
 /// `_InteractionEvent_` and custom domain event entities (webhooks, system bootstrap events).
+/// Framework system columns (`interaction_name`, `event_source_name`, `user_id`,
+/// `payload_json`, `created_at`) are ALWAYS assigned authoritatively by the runtime
+/// and can never be spoofed by `ctx.payload` (`D-C5-02`).
 fn Controller::build_event_source_row_data(
   self : Controller,
   es : @core.EventSource,
@@ -1956,6 +1959,22 @@ fn Controller::build_event_source_row_data(
   now_ms : Int64,
 ) -> Map[String, @driver.SqlValue] {
   let event_data : Map[String, @driver.SqlValue] = Map([])
+  if es.entity_name == @core.interaction_event_entity_name {
+    event_data.set("interaction_name", @driver.SqlValue::Text(es.name))
+    event_data.set(
+      "user_id",
+      match ctx.user_id {
+        Some(u) => @driver.SqlValue::Text(u)
+        None => @driver.SqlValue::Null
+      },
+    )
+    event_data.set(
+      "payload_json",
+      @driver.SqlValue::Text(serialize_payload_json(ctx.payload)),
+    )
+    event_data.set("created_at", @driver.SqlValue::Int(now_ms))
+    return event_data
+  }
   let base_name = self.storage.table_map.resolve_base_entity_name(
     es.entity_name,
   )
@@ -1971,13 +1990,14 @@ fn Controller::build_event_source_row_data(
     }
   }
   ctx.payload.each(fn(k, v) { if has_col(k) { event_data.set(k, v) } })
-  if has_col("interaction_name") && !event_data.contains("interaction_name") {
+  // Authoritatively overwrite framework system columns so external payloads cannot spoof them.
+  if has_col("interaction_name") {
     event_data.set("interaction_name", @driver.SqlValue::Text(es.name))
   }
-  if has_col("event_source_name") && !event_data.contains("event_source_name") {
+  if has_col("event_source_name") {
     event_data.set("event_source_name", @driver.SqlValue::Text(es.name))
   }
-  if has_col("user_id") && !event_data.contains("user_id") {
+  if has_col("user_id") {
     event_data.set(
       "user_id",
       match ctx.user_id {
@@ -1986,13 +2006,13 @@ fn Controller::build_event_source_row_data(
       },
     )
   }
-  if has_col("payload_json") && !event_data.contains("payload_json") {
+  if has_col("payload_json") {
     event_data.set(
       "payload_json",
       @driver.SqlValue::Text(serialize_payload_json(ctx.payload)),
     )
   }
-  if has_col("created_at") && !event_data.contains("created_at") {
+  if has_col("created_at") {
     event_data.set("created_at", @driver.SqlValue::Int(now_ms))
   }
   event_data
@@ -2028,6 +2048,14 @@ pub async fn Controller::dispatch_event_source(
   }
   let participation = resolve_event_source_idempotency_participation(es, ctx)
   let now_ms = self.clock.now_ms()
+
+  let prepared_event_data : Map[String, @driver.SqlValue]? = if persist_event {
+    let data = self.build_event_source_row_data(es, ctx, now_ms)
+    self.derived_guard.check_write(es.entity_name, data)
+    Some(data)
+  } else {
+    None
+  }
 
   if !persist_event && participation is None {
     return {
@@ -2139,22 +2167,22 @@ pub async fn Controller::dispatch_event_source(
         None => ()
       }
 
-      let ev_id = if persist_event {
-        let event_data = self.build_event_source_row_data(es, ctx, now_ms)
-        let event_rec = self.storage.create_in_tx(
-          tx,
-          es.entity_name,
-          event_data,
-          events,
-        ) catch {
-          err => raise RuntimeError::Storage(err)
+      let ev_id = match prepared_event_data {
+        Some(event_data) => {
+          let event_rec = self.storage.create_in_tx(
+            tx,
+            es.entity_name,
+            event_data,
+            events,
+          ) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+          match event_rec.id() {
+            Some(id) => id
+            None => ""
+          }
         }
-        match event_rec.id() {
-          Some(id) => id
-          None => ""
-        }
-      } else {
-        ""
+        None => ""
       }
 
       let should_skip_propagation = skip_scheduler &&

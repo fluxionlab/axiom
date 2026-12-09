@@ -1878,3 +1878,529 @@ async test "M-03.1 REQ-06 / R-08: two-phase non-reentrant RuntimeHook, after_dis
 
   @driver.DatabaseDriver::close(driver)
 }
+
+///|
+async test "M-03.1 D-C5-01: ActionKind::Get AttributeQuery::Tree recursively redacts @secret across One/Many relations and multi-hop nested_nodes, plus <record>.* wildcard parity" {
+  let org = @core.Entity::new("SecOrg", properties=[
+    @core.Property::new(
+      "name",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "billing_secret",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+      sensitivity=@core.FieldSensitivity::Secret,
+    ),
+  ])
+  let sec_member = @core.Entity::new("SecMember", properties=[
+    @core.Property::new(
+      "username",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "password_hash",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+      sensitivity=@core.FieldSensitivity::Secret,
+    ),
+  ])
+  // PublicPost intentionally has ZERO top-level @secret columns so we also verify
+  // recursive redaction is NEVER short-circuited when the root entity has no secrets.
+  let post = @core.Entity::new("PublicPost", properties=[
+    @core.Property::new(
+      "title",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "internal_flag",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+  ])
+  let tag = @core.Entity::new("SecTag", properties=[
+    @core.Property::new(
+      "label",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "tag_secret",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+      sensitivity=@core.FieldSensitivity::Secret,
+    ),
+  ])
+  let event_entity = @core.Entity::new(@core.interaction_event_entity_name, properties=[
+    @core.Property::new(
+      "interaction_name",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "user_id",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "payload_json",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "created_at",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+    ),
+  ])
+  let post_author = @core.Relation::new(
+    name=Some("PublicPostAuthor"),
+    source="PublicPost",
+    source_property="author",
+    target="SecMember",
+    target_property="posts",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let post_tags = @core.Relation::new(
+    name=Some("PublicPostTags"),
+    source="PublicPost",
+    source_property="tags",
+    target="SecTag",
+    target_property="posts",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+  let member_org = @core.Relation::new(
+    name=Some("SecMemberOrg"),
+    source="SecMember",
+    source_property="org",
+    target="SecOrg",
+    target_property="members",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let get_posts_tree = @core.Interaction::public(
+    name="GetPostsTree",
+    action=@core.Action::new("getPostsTree", kind=@core.ActionKind::Get),
+    data=Some(@core.Data::new("PublicPost")),
+  )
+  let get_posts_record_wildcard_policy = @core.Interaction::public(
+    name="GetPostsRecordWildcard",
+    action=@core.Action::new("getPostsWildcard", kind=@core.ActionKind::Get),
+    data=Some(
+      @core.Data::new(
+        "PublicPost",
+        policy=Some(@core.DataPolicy::new(attribute_query=["PublicPost.*"])),
+      ),
+    ),
+  )
+  let get_posts_restricted_policy = @core.Interaction::public(
+    name="GetPostsRestricted",
+    action=@core.Action::new("getPostsRestricted", kind=@core.ActionKind::Get),
+    data=Some(
+      @core.Data::new(
+        "PublicPost",
+        policy=Some(@core.DataPolicy::new(attribute_query=["id", "title"])),
+      ),
+    ),
+  )
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "tree_sec_mod",
+      entities=[org, sec_member, post, tag, event_entity],
+      relations=[post_author, post_tags, member_org],
+      interactions=[
+        get_posts_tree, get_posts_record_wildcard_policy, get_posts_restricted_policy,
+      ],
+    ),
+  ])
+
+  let driver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.setup()
+
+  let org_rec = ctrl.create_fact(
+    "SecOrg",
+    Map([
+      ("name", @driver.SqlValue::Text("AcmeCorp")),
+      ("billing_secret", @driver.SqlValue::Text("card_4242_secret")),
+    ]),
+  )
+  let org_id = org_rec.id().unwrap()
+
+  let author_rec = ctrl.create_fact(
+    "SecMember",
+    Map([
+      ("username", @driver.SqlValue::Text("alice")),
+      ("password_hash", @driver.SqlValue::Text("bcrypt_alice_xyz")),
+    ]),
+  )
+  let author_id = author_rec.id().unwrap()
+
+  let peer_rec = ctrl.create_fact(
+    "SecMember",
+    Map([
+      ("username", @driver.SqlValue::Text("bob")),
+      ("password_hash", @driver.SqlValue::Text("bcrypt_bob_secret")),
+    ]),
+  )
+  let peer_id = peer_rec.id().unwrap()
+
+  let _ = ctrl.create_relation("SecMemberOrg", author_id, org_id)
+  let _ = ctrl.create_relation("SecMemberOrg", peer_id, org_id)
+
+  let post_rec = ctrl.create_fact(
+    "PublicPost",
+    Map([
+      ("title", @driver.SqlValue::Text("Hello Tree")),
+      ("internal_flag", @driver.SqlValue::Text("flag_internal")),
+    ]),
+  )
+  let post_id = post_rec.id().unwrap()
+  let _ = ctrl.create_relation("PublicPostAuthor", post_id, author_id)
+
+  let tag_rec = ctrl.create_fact(
+    "SecTag",
+    Map([
+      ("label", @driver.SqlValue::Text("security")),
+      ("tag_secret", @driver.SqlValue::Text("tag_tok_999")),
+    ]),
+  )
+  let _ = ctrl.create_relation("PublicPostTags", post_id, tag_rec.id().unwrap())
+
+  // Build 3-hop AttributeQuery::Tree:
+  //   PublicPost -> author (One: SecMember) -> org (One: SecOrg) -> members (Many: SecMember)
+  //              -> tags (Many: SecTag)
+  let author_rq = @storage.RelationQuery::new("author", fields=[
+    "id", "username", "password_hash",
+  ])
+  let org_idx = author_rq.add_child(
+    @storage.NestedRelationQueryNode::new("org", fields=[
+      "id", "name", "billing_secret",
+    ]),
+  )
+  let _ = author_rq.add_nested_child(
+    org_idx,
+    @storage.NestedRelationQueryNode::new("members", fields=[
+      "id", "username", "password_hash",
+    ]),
+  )
+  let tags_rq = @storage.RelationQuery::new("tags", fields=[
+    "id", "label", "tag_secret",
+  ])
+
+  let tree_res = ctrl.dispatch(
+    "GetPostsTree",
+    @runtime.InteractionContext::new(),
+    options=@runtime.DispatchOptions::new(
+      query=Some(
+        @runtime.GetQueryOptions::new(
+          attribute_query=Some(
+            @storage.AttributeQuery::Tree(fields=["id", "title"], relations=[
+              author_rq, tags_rq,
+            ]),
+          ),
+        ),
+      ),
+    ),
+  )
+  assert_true(tree_res.read_only)
+  assert_eq(tree_res.data.length(), 1)
+  let p = tree_res.data[0]
+  assert_eq(p.get("title"), Some(@driver.SqlValue::Text("Hello Tree")))
+
+  // 1-hop One: author
+  let author_rr = p.get_related_one("author").unwrap()
+  assert_eq(author_rr.get("username"), Some(@driver.SqlValue::Text("alice")))
+  assert_eq(author_rr.get("password_hash"), None)
+
+  // 2-hop One (nested_nodes): author -> org
+  let org_node = author_rr.get_nested_one("org").unwrap()
+  assert_eq(org_node.get("name"), Some(@driver.SqlValue::Text("AcmeCorp")))
+  assert_eq(org_node.get("billing_secret"), None)
+
+  // 3-hop Many (nested_nodes): author -> org -> members
+  let org_members = author_rr.get_child_many(org_node, "members").unwrap()
+  assert_eq(org_members.length(), 2)
+  for m in org_members {
+    assert_true(m.get("username") is Some(_))
+    assert_eq(m.get("password_hash"), None)
+  }
+
+  // 1-hop Many: tags
+  let tag_rows = p.get_related_many("tags").unwrap()
+  assert_eq(tag_rows.length(), 1)
+  assert_eq(tag_rows[0].get("label"), Some(@driver.SqlValue::Text("security")))
+  assert_eq(tag_rows[0].get("tag_secret"), None)
+
+  // Wildcard parity: DataPolicy.attribute_query=["PublicPost.*"] acts as unrestricted wildcard
+  let wc_policy_res = ctrl.dispatch(
+    "GetPostsRecordWildcard",
+    @runtime.InteractionContext::new(),
+  )
+  assert_eq(wc_policy_res.data.length(), 1)
+  assert_eq(
+    wc_policy_res.data[0].get("internal_flag"),
+    Some(@driver.SqlValue::Text("flag_internal")),
+  )
+
+  // Wildcard parity: restricted policy ["id", "title"] + caller ["PublicPost.*"] MUST cap to ["id", "title"]
+  let wc_caller_res = ctrl.dispatch(
+    "GetPostsRestricted",
+    @runtime.InteractionContext::new(),
+    options=@runtime.DispatchOptions::new(
+      query=Some(
+        @runtime.GetQueryOptions::new(
+          attribute_query=Some(
+            @storage.AttributeQuery::Fields(["PublicPost.*"]),
+          ),
+        ),
+      ),
+    ),
+  )
+  assert_eq(wc_caller_res.data.length(), 1)
+  assert_eq(
+    wc_caller_res.data[0].get("title"),
+    Some(@driver.SqlValue::Text("Hello Tree")),
+  )
+  assert_eq(wc_caller_res.data[0].get("internal_flag"), None)
+
+  @driver.DatabaseDriver::close(driver)
+}
+
+///|
+async test "M-03.1 D-C5-02: Controller::dispatch_event_source blocks system column spoofing and enforces DerivedFieldGuard" {
+  let event_entity = @core.Entity::new(@core.interaction_event_entity_name, properties=[
+    @core.Property::new(
+      "interaction_name",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "user_id",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "payload_json",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "created_at",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+    ),
+  ])
+  let custom_audit_ev = @core.Entity::new("AuditWebhookEvent", properties=[
+    @core.Property::new(
+      "event_source_name",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "interaction_name",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "user_id",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "payload_json",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "created_at",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+    ),
+    @core.Property::new(
+      "code",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+  ])
+  let hook_with_derived = @core.Entity::new("HookEventWithDerived", properties=[
+    @core.Property::new(
+      "code",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "derived_tag",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+  ])
+  let derived_ent = @core.Entity::new(
+    "DerivedEventEntity",
+    properties=[
+      @core.Property::new(
+        "label",
+        @core.PropertyKind::Scalar(@core.ScalarType::String),
+      ),
+    ],
+    computation=Some(
+      @core.ComputationSpec::Transform(
+        @core.TransformSpec::new(
+          track=@core.TransformTrack::EventTrack(event_deps=[
+            @core.EventDepSpec::new("ev", @core.interaction_event_entity_name),
+          ]),
+          callback_name="noop_transform",
+        ),
+      ),
+    ),
+  )
+
+  let billing_es = @core.EventSource::new(
+    "BillingHook", @core.interaction_event_entity_name,
+  )
+  let audit_es = @core.EventSource::new("AuditHook", "AuditWebhookEvent")
+  let derived_col_es = @core.EventSource::new(
+    "DerivedColHook", "HookEventWithDerived",
+  )
+  let derived_ent_es = @core.EventSource::new(
+    "DerivedEntHook", "DerivedEventEntity",
+  )
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "es_security_mod",
+      entities=[event_entity, custom_audit_ev, hook_with_derived, derived_ent],
+      event_sources=[billing_es, audit_es, derived_col_es, derived_ent_es],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="HookEventWithDerived",
+            property="derived_tag",
+          ),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(name="tag_computer"),
+          ),
+        ),
+      ],
+    ),
+  ])
+
+  let driver = @driver.SqliteDriver::open_memory()
+  let clock = @runtime.ManualClock::new(initial_ms=7777L)
+  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  ctrl.setup()
+
+  // 1. _InteractionEvent_ system columns MUST NOT be spoofable by ctx.payload
+  let _ = ctrl.dispatch_event_source(
+    "BillingHook",
+    @runtime.InteractionContext::new(
+      user_id=Some("real_actor"),
+      payload=Map([
+        ("id", @driver.SqlValue::Text("forged_sys_id")),
+        ("interaction_name", @driver.SqlValue::Text("AdminDelete")),
+        ("user_id", @driver.SqlValue::Text("spoofed_root")),
+        ("payload_json", @driver.SqlValue::Text("{\"forged\":true}")),
+        ("created_at", @driver.SqlValue::Int(1L)),
+        ("invoice_id", @driver.SqlValue::Text("inv_9")),
+      ]),
+    ),
+  )
+  let sys_rows = ctrl.find_records(@core.interaction_event_entity_name)
+  assert_eq(sys_rows.length(), 1)
+  assert_not_eq(sys_rows[0].id(), Some("forged_sys_id"))
+  assert_eq(
+    sys_rows[0].get("interaction_name"),
+    Some(@driver.SqlValue::Text("BillingHook")),
+  )
+  assert_eq(
+    sys_rows[0].get("user_id"),
+    Some(@driver.SqlValue::Text("real_actor")),
+  )
+  assert_eq(sys_rows[0].get("created_at"), Some(@driver.SqlValue::Int(7777L)))
+  match sys_rows[0].get("payload_json") {
+    Some(@driver.SqlValue::Text(pj)) => assert_true(pj.contains("inv_9"))
+    _ => fail("expected payload_json text containing inv_9")
+  }
+
+  // 2. Custom event entity framework system columns MUST NOT be spoofable by ctx.payload
+  let _ = ctrl.dispatch_event_source(
+    "AuditHook",
+    @runtime.InteractionContext::new(
+      user_id=Some("real_actor"),
+      payload=Map([
+        ("event_source_name", @driver.SqlValue::Text("FakeSource")),
+        ("interaction_name", @driver.SqlValue::Text("AdminDelete")),
+        ("user_id", @driver.SqlValue::Text("spoofed_root")),
+        ("payload_json", @driver.SqlValue::Text("{\"forged\":true}")),
+        ("created_at", @driver.SqlValue::Int(1L)),
+        ("code", @driver.SqlValue::Text("legit_code")),
+      ]),
+    ),
+  )
+  let custom_rows = ctrl.find_records("AuditWebhookEvent")
+  assert_eq(custom_rows.length(), 1)
+  assert_eq(
+    custom_rows[0].get("event_source_name"),
+    Some(@driver.SqlValue::Text("AuditHook")),
+  )
+  assert_eq(
+    custom_rows[0].get("interaction_name"),
+    Some(@driver.SqlValue::Text("AuditHook")),
+  )
+  assert_eq(
+    custom_rows[0].get("user_id"),
+    Some(@driver.SqlValue::Text("real_actor")),
+  )
+  assert_eq(
+    custom_rows[0].get("created_at"),
+    Some(@driver.SqlValue::Int(7777L)),
+  )
+  assert_eq(
+    custom_rows[0].get("code"),
+    Some(@driver.SqlValue::Text("legit_code")),
+  )
+  match custom_rows[0].get("payload_json") {
+    Some(@driver.SqlValue::Text(pj)) => assert_true(pj.contains("legit_code"))
+    _ => fail("expected payload_json text containing legit_code")
+  }
+
+  // 3. DerivedFieldGuard MUST block writing derived column via dispatch_event_source (0 rows!)
+  let mut blocked_derived_col = false
+  try {
+    let _ = ctrl.dispatch_event_source(
+      "DerivedColHook",
+      @runtime.InteractionContext::new(
+        payload=Map([
+          ("code", @driver.SqlValue::Text("c1")),
+          ("derived_tag", @driver.SqlValue::Text("forged_derived")),
+        ]),
+      ),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="HookEventWithDerived",
+      field="derived_tag",
+    ) => blocked_derived_col = true
+    other =>
+      fail(
+        "expected DerivedFieldWriteForbidden(HookEventWithDerived.derived_tag), got: " +
+        v2_err_str(other),
+      )
+  }
+  assert_true(blocked_derived_col)
+  assert_eq(ctrl.find_records("HookEventWithDerived").length(), 0)
+
+  // Writing only non-derived fact column on HookEventWithDerived succeeds cleanly
+  let ok_res = ctrl.dispatch_event_source(
+    "DerivedColHook",
+    @runtime.InteractionContext::new(
+      payload=Map([("code", @driver.SqlValue::Text("c_ok"))]),
+    ),
+  )
+  assert_true(ok_res.event_id.length() > 0)
+  assert_eq(ctrl.find_records("HookEventWithDerived").length(), 1)
+
+  // 4. DerivedFieldGuard MUST block writing to a derived entity EventSource target (0 rows!)
+  let mut blocked_derived_ent = false
+  try {
+    let _ = ctrl.dispatch_event_source(
+      "DerivedEntHook",
+      @runtime.InteractionContext::new(
+        payload=Map([("label", @driver.SqlValue::Text("forged_row"))]),
+      ),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity="DerivedEventEntity",
+      field="*",
+    ) => blocked_derived_ent = true
+    other =>
+      fail(
+        "expected DerivedFieldWriteForbidden(DerivedEventEntity.*), got: " +
+        v2_err_str(other),
+      )
+  }
+  assert_true(blocked_derived_ent)
+  assert_eq(ctrl.find_records("DerivedEventEntity").length(), 0)
+
+  @driver.DatabaseDriver::close(driver)
+}

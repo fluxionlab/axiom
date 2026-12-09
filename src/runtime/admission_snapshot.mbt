@@ -366,12 +366,15 @@ fn build_admission_attribute_query(
   let mut has_id = false
   let mut has_star = false
   for f in attribute_query {
-    if f == "*" {
+    if is_wildcard_attr_token(f) {
       has_star = true
-    } else if f == "id" {
-      has_id = true
+      fields.push("*")
+    } else {
+      if f == "id" {
+        has_id = true
+      }
+      fields.push(f)
     }
-    fields.push(f)
   }
   if !has_id && !has_star {
     fields.push("id")
