@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 2/10
+cycle: 3/10
 current-milestone: M-02
 milestones: 1/3
 risks: 4/6
-progress: q08-contract-cells-passing(up): 1, 2, 3
+progress: q08-contract-cells-passing(up): 1, 2, 3, 4
 reentries: 0
-next-step: M-02 Step 2.1：在 src/core/schema.mbt 补齐 D-03 全部声明期校验缺口，在 src/core/core_test.mbt 新增 [Q08-C2-T1] 三目标（native/js/wasm-gc）单测矩阵并验证全仓既有测试零冲突
+next-step: M-02 Step 2.2：按 D-04 实现 src/declaration_taboo_fuzz_test.mbt（[Q08-C2-T2] >=20 禁忌格 + >=6 合法双胞胎、[Q08-C2-T3] 坏真值自检、[Q08-C2-T4] 静态不可表达登记），通过 Contract 2 默认与 --taboo-seeds 8 压测及全量 bash scripts/ci.sh，将 M-02 标为待审
 ```
 
 # 设计文档：Axiom 顶层统一门面、声明期防御矩阵、全栈四象限验收与可执行文档（Q-08）

@@ -294,3 +294,40 @@
 - **本轮用量**：无；付费外部调用：`0`。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待 Cycle 3 独立验收者返回结论。
+
+## [Cycle 3 验收者] `M-02 Step 2.1` — 干净克隆独立复验与对抗性审查（`接受`）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`。在提交 `95ae5e5`（代码检查点 `0be2b0b5b2253c4fe0ac7da4480492f00929c50f`）的全新干净克隆 `/tmp/axiom-q08-verify-c3` 上独立复验通过，全部 3 条预期命中，无阻塞实现缺陷、验证缺口或契约定义缺陷。已记录实测进度 `q08-contract-cells-passing(up): 3 -> 4`、推进 `cycle: 2/10 -> 3/10`，保持 `M-02` 为 `开放`、`R-05` 为 `开放`（待 Step 2.2 完整闭环 `M-02` 时退休），并将 `next-step` 更新为 `M-02 Step 2.2`。
+- **上一轮预期核对**（对照 Cycle 2 独立验收者写入验收记录的 Step 2.1 预期）：
+  - 预期 1（`[Q08-C2-T1]` 在 `check_q08_contracts.mjs . --contract 2` 中由 `UNKNOWN` 转为 `PASS`，`native`/`js`/`wasm-gc` 三目标全绿，进度量 `3 -> 4`）：**命中**（证据：`evidence/cycle-3/verifier_c3_report.txt`：`[Q08-C2-T1]=PASS`，`native:3/3(720ms), js:3/3(176ms), wasm-gc:3/3(32ms)`，`T2..T4` 保持 `UNKNOWN`）。
+  - 预期 2（`D-03` 全部 4 类新增声明期守卫抛出对应具名 `SchemaError`、合法双胞胎放行且经负向对抗输入验证无绕过缺口）：**命中**（证据：`verifier_c3_report.txt`：逐行审查 `src/core/schema.mbt` 与 `src/core/core_test.mbt` 具名变体匹配零通配；干净克隆独立对抗探针 `[C3-ADVERSARIAL]` 覆盖 3 列 `Null` 默认值、3 列乱序唯一约束、4 跳乱序 `DeepId->DF1->DF2->DSubM->DFSub->DTopM`、合并环+identity 无死循环终止、`Entity` 挂载 `Custom` 次依赖 `Delete+keys`、`Relation` 属性挂载 `StateMachine` 次转移 `MergedRelation` 未知字段及 `FilteredRelation`/`MergedRelation` 合法双胞胎，三目标 `wasm-gc`/`native`/`js` 全绿；守卫 1 变异注入 `[Q08-C2-T1]` 立即变红 `exit=2`）。
+  - 预期 3（`Contract 1` 3/3、`G1`/`G2`/`G3`/`G4`/`G5`/`G7` 与前序 `core`/`computations`/`storage`/`runtime` 双后端及 `core` `wasm-gc` 测试零退化，`state_machine_contract_test.mbt:322` 与 `computations_test.mbt:2355-2390` 全绿）：**命中**（证据：`verifier_c3_report.txt`：`Contract 1` `3/3 PASS`，`G1/G2/G3/G4/G5/G7` 全 `PASS`；`wasm-gc ./src/core` `13/13`；受影响 5 包含 `migration` 双后端 `native 182/182`、`js 182/182` 全绿；全仓测试大纲计数 `native=259`、`js=259`；测试后 `G7=PASS` 且 `psql` 查 `axiom_test_%` 为 `0` 行；核实 `src/migration/kill_resume_contract_wbtest.mbt:302-310` `KTag` 夹具修正仅分离同列冲突且零断言删减；全仓 `.mbti` 与 `reference/`/`scripts/`/`axiom-roadmap.md` 零漂移）。
+  - 预计投入核对：工作者预计 `12–18 分钟`，实耗约 `13 分钟`（命中且全部主要预期达成）；独立验收者预计 `5–8 分钟`，实耗约 `5 分钟`（命中）。
+- **本轮预期与预计投入**（对下一圈 `M-02 Step 2.2`）：
+  - 预期 1：`check_q08_contracts.mjs . --contract 2` 与 `--taboo-seeds 8` 均达到 `4/4 PASS`（进度量 `4 -> 7`）；
+  - 预期 2：`src/declaration_taboo_fuzz_test.mbt` 覆盖 `>= 20` 禁忌格 + `>= 6` 合法双胞胎（CI `>= 40`、8 种子 `>= 150` 场景）、具名错误匹配、打印 `seed` 与格名，且 `[Q08-C2-T3]` 坏真值自检有效；
+  - 预期 3：全量 `bash scripts/ci.sh` 在干净克隆一次性退出码 `0`（`Contract 1` 3/3、`G1..G5/G7` 全 `PASS`、PG 零孤儿库），`M-02` 可标为 `已完成` 并退休风险 `R-05`；
+  - 预计投入：工作者 Step 2.2 约 `16–24 分钟`；独立验收者 Cycle 4（含干净克隆全量 `ci.sh` 与 8 种子压测）约 `8–12 分钟`。
+- **偏离说明**：无（干净克隆 `/tmp/axiom-q08-verify-c3` 验完已删除并确认 `CLEANUP_OK`；额外将本次触及的 `src/migration` 一并纳入 5 包双后端独立回归并运行了 3 目标独立对抗边界探针 `[C3-ADVERSARIAL]`）。
+- **证据位置**：
+  - `docs/axiom-facade-and-parity/evidence/cycle-3/verifier_c3_report.txt`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity.md`（状态头 `cycle: 3/10`, `progress: 1, 2, 3, 4`）
+- **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
+- **活动墙钟**：约 5 分钟（10:41–10:47 CST）。
+- **下一步**：`M-02 Step 2.2`（按 `D-04` 实现 `src/declaration_taboo_fuzz_test.mbt`，通过 Contract 2 默认与 `--taboo-seeds 8` 压测及全量 `bash scripts/ci.sh`，将 `M-02` 标为 `待审`）。
+
+---
+
+## [Cycle 4 派发] 主 agent — 派发工作者执行 `M-02 Step 2.2`
+
+- **模型与强度**：Gemini 4 Neon (High)（工作者经 Antigravity 原生 `invoke_subagent TypeName="self" Model="inherit"` 派发）
+- **结论**：已核对 Cycle 3 独立验收者结论 `接受`（`cycle: 3/10`、`progress: 1, 2, 3, 4`、`current-milestone: M-02`、`next-step: M-02 Step 2.2`）与验收记录一致，现新起工作者执行 `M-02 Step 2.2`。
+- **上一轮预期核对**：Cycle 3 独立验收者 3 条预期全部命中，无实现缺陷或契约缺口，实耗约 `6 分钟`（符合预计 `5–8 分钟`）。
+- **本轮预期与预计投入**：见验收记录「下一步要达成的结果」（工作者约 `16–24 分钟`）。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-facade-and-parity/evidence/cycle-3/verifier_c3_report.txt`、`docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`。
+- **本轮用量**：无；付费外部调用：`0`。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待工作者完成 `M-02 Step 2.2` 检查点提交、标记 `M-02` 为 `待审` 并填写「工作者提案」。

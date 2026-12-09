@@ -1,0 +1,46 @@
+=== Cycle 3 Independent Verifier Report (M-02 Step 2.1) ===
+Verified HEAD: 95ae5e5e99f2626252dadb5273682a7b1e732c1c (code checkpoint: 0be2b0b5b2253c4fe0ac7da4480492f00929c50f)
+Clean Clone: /tmp/axiom-q08-verify-c3 (removed after verification: CLEANUP_OK)
+
+1. Gates (node docs/axiom-facade-and-parity/reference/check_q08_gates.mjs .):
+   - G1 (Format & .mbti zero-drift): PASS [742ms..1011ms]
+   - G2 (Multi-target --deny-warn & core wasm-gc): PASS [756ms..1257ms]
+   - G3 (Top-level @axiom facade 8-subpackage coverage): PASS (8/8 subpackages, 57/57 required symbols)
+   - G4 (Full-repo .mbti internal symbol leakage audit): PASS (53 top-level pub symbols: 0 leaked, 0 forbidden, 0 unknown)
+   - G5 (Perceus static cycle, FFI boundary & zero-dep hygiene): PASS (82 production files: 0 FFI leaks, 0 external deps, 0 static cycles)
+   - G6 (README.mbt.md symlinks & executable mbt check discovery): FAIL (expected; scheduled for M-03 Step 3.2)
+   - G7 (PG 55439 zero-orphan isolation & roadmap protection): PASS (before & after tests)
+   Summary: pass=6, fail=1, unknown=0, skipped=0
+
+2. Contract 1 (node docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs . --contract 1):
+   - [Q08-C1-F1]: PASS — native:1/1(6729ms), js:1/1(1497ms)
+   - [Q08-C1-F2]: PASS — G1=PASS | G3=PASS | G4=PASS
+   - [Q08-C1-F3]: PASS — G2=PASS | G5=PASS
+   Summary: pass=3/3, fail=0, unknown=0, skipped=0 (exit=0)
+
+3. Contract 2 (node docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs . --contract 2):
+   - [Q08-C2-T1]: PASS — native:3/3(720ms), js:3/3(176ms), wasm-gc:3/3(32ms)
+   - [Q08-C2-T2]: UNKNOWN (expected; scheduled for M-02 Step 2.2)
+   - [Q08-C2-T3]: UNKNOWN (expected; scheduled for M-02 Step 2.2)
+   - [Q08-C2-T4]: UNKNOWN (expected; scheduled for M-02 Step 2.2)
+   Summary: pass=1/4, fail=0, unknown=3, skipped=0
+
+4. Affected Package Regression & Full Outline Counts:
+   - moon test --target wasm-gc ./src/core: 13/13 passed, 0 failed
+   - moon test --target native ./src/core ./src/computations ./src/storage ./src/runtime ./src/migration: 182/182 passed, 0 failed
+   - NODE_PATH="$PWD/node_modules" moon test --target js ./src/core ./src/computations ./src/storage ./src/runtime ./src/migration: 182/182 passed, 0 failed
+   - Full workspace outline test counts: native=259, js=259, wasm-gc(./src/core)=13 (up from M-01 256/256/10 by +3 [Q08-C2-T1] tests)
+   - Post-test psql check on 127.0.0.1:55439 (SELECT datname FROM pg_database WHERE datname LIKE 'axiom_test_%'): 0 rows
+
+5. Adversarial & Structural Audit:
+   - Reference checkers, scripts/ci.sh, and docs/axiom-roadmap/axiom-roadmap.md: 0 changes since d1 (128f28b..HEAD).
+   - Full-repo .mbti diff (f3cba7f..HEAD): 0 changes.
+   - R-05 fixture adjustment audit (src/migration/kill_resume_contract_wbtest.mbt:302-310): KTag previously declared both EntityIdentity("ktag_slug_ident", ["slug"]) and unconditional UniqueConstraint("ktag_slug_uq", ["slug"]) on the identical column set. Adding nullable property `code` and moving the UniqueConstraint to `["code"]` preserves all 3 constraint categories (EntityIdentity + Unique + NonNull) with zero assertion deletion or weakening.
+   - D-03 guard review (src/core/schema.mbt) & [Q08-C2-T1] audit (src/core/core_test.mbt):
+     * All 4 new guards implemented cleanly with named SchemaError variants; all assertions match explicit SchemaError constructors (zero wildcard catches).
+     * Independent adversarial edge-case probe ([C3-ADVERSARIAL], executed in clean clone across wasm-gc/native/js): 3-col null-literal identity default_value, 3-col reordered unconditional UniqueConstraint, 4-hop scrambled DeepId->DF1->DF2->DSubM->DFSub->DTopM chain, MergedEntity cycle+identity non-hanging ConflictingDeclaration termination, Entity-mounted Custom 2nd event_dep Delete+keys, Relation-property-mounted StateMachine 2nd transfer unknown field on MergedRelation, plus legal twins on FilteredRelation & MergedRelation — all PASS on wasm-gc/native/js.
+     * Mutation sensitivity probe: disabling guard 1 (identity default_value) causes [Q08-C2-T1] to fail immediately (exit=2).
+     * D-03 preserved existing tests (state_machine_contract_test.mbt:322 and computations_test.mbt:2355-2390) verified present and passing on native and js.
+
+Measured Progress Metric: q08-contract-cells-passing(up) = 4 (Contract 1: 3/3 + Contract 2: 1/4)
+Verdict: 接受 (proceed to M-02 Step 2.2)
