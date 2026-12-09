@@ -1,9 +1,10 @@
 ///|
-/// Bad-truth sensitivity qualification for both migration fuzz oracles (`>= 8` injected
-/// fault classes across `migration_generative_fuzz` and `migration_destructive_fuzz`,
+/// Bad-truth sensitivity qualification for both migration fuzz oracles (`14` injected
+/// fault classes = 8 v1 + 6 Axiom v2 across `migration_generative_fuzz`,
+/// `migration_v2_modular_generative_fuzz`, and `migration_destructive_fuzz`,
 /// every one failing immediately with `seed=` and `step=` diagnostics on SQLite + real
-/// PostgreSQL × `native`/`js`), plus `AXIOM_MIGRATION_FUZZ_SEEDS` parser verification and
-/// `src/runtime` backward-compatibility hygiene smoke (`[Q07-C3-Q1]`, `REQ-07`, `REQ-08`).
+/// PostgreSQL 18.4 × `native`/`js`), plus `AXIOM_MIGRATION_FUZZ_SEEDS` parser verification and
+/// `src/runtime` backward-compatibility hygiene smoke (`[C03-01]`, `[Q07-C3-Q1]`, `REQ-08`).
 
 ///|
 async fn q1_assert_bad_truth_fails(
@@ -48,13 +49,20 @@ async fn q1_run_qualification_on_backend(
   sqlite_path : String?,
   pg_url : String?,
 ) -> Unit {
-  // 1. Positive control: both fuzz runners pass cleanly with NoFault
+  // 1. Positive controls: all three fuzz runners pass cleanly with NoFault
   run_generative_fuzz_seed(
     backend_label,
     sqlite_path,
     pg_url,
     2,
     bad_truth=GenFuzzBadTruth::NoFault,
+  )
+  run_v2_modular_generative_fuzz_seed(
+    backend_label,
+    sqlite_path,
+    pg_url,
+    2,
+    bad_truth=GenV2BadTruth::NoFault,
   )
   run_destructive_fuzz_seed(
     backend_label,
@@ -161,6 +169,80 @@ async fn q1_run_qualification_on_backend(
     },
   )
 
+  // 2B. Six new Axiom v2 bad-truth fault classes (total = 14 >= 12 classes!)
+  // (i) Generative v2 oracle: CrossModuleSignatureDrift (Open Schema module relocation AST signature drift)
+  q1_assert_bad_truth_fails(
+    backend_label + "/GenV2:CrossModuleSignatureDrift",
+    async fn() {
+      run_v2_modular_generative_fuzz_seed(
+        backend_label,
+        sqlite_path,
+        pg_url,
+        3,
+        bad_truth=GenV2BadTruth::CrossModuleSignatureDrift,
+      )
+    },
+  )
+  // (j) Generative v2 oracle: MissingManagedIndex (dropped explicit or Pass 5 inferred secondary index)
+  q1_assert_bad_truth_fails(backend_label + "/GenV2:MissingManagedIndex", async fn() {
+    run_v2_modular_generative_fuzz_seed(
+      backend_label,
+      sqlite_path,
+      pg_url,
+      4,
+      bad_truth=GenV2BadTruth::MissingManagedIndex,
+    )
+  })
+  // (k) Generative v2 oracle: ColumnPromotionScaleDrift (Int -> Decimal(18,4) scale corruption)
+  q1_assert_bad_truth_fails(
+    backend_label + "/GenV2:ColumnPromotionScaleDrift",
+    async fn() {
+      run_v2_modular_generative_fuzz_seed(
+        backend_label,
+        sqlite_path,
+        pg_url,
+        5,
+        bad_truth=GenV2BadTruth::ColumnPromotionScaleDrift,
+      )
+    },
+  )
+  // (l) Generative v2 oracle: KeysetBatchResumeRowOmitted (small batch_size Keyset kill-resume row omission)
+  q1_assert_bad_truth_fails(
+    backend_label + "/GenV2:KeysetBatchResumeRowOmitted",
+    async fn() {
+      run_v2_modular_generative_fuzz_seed(
+        backend_label,
+        sqlite_path,
+        pg_url,
+        6,
+        bad_truth=GenV2BadTruth::KeysetBatchResumeRowOmitted,
+      )
+    },
+  )
+  // (m) Destructive v2 oracle: LossyNarrowingFailOpen (lossy column narrowing fails to block)
+  q1_assert_bad_truth_fails(backend_label + "/DestrV2:LossyNarrowingFailOpen", async fn() {
+    run_destructive_fuzz_seed(
+      backend_label,
+      sqlite_path,
+      pg_url,
+      27,
+      bad_truth=DestrFuzzBadTruth::LossyNarrowingFailOpen,
+    )
+  })
+  // (n) Destructive v2 oracle: TakeoverOrAtomicGuardViolation (guarded batch_size rollback leaks checkpoint_json)
+  q1_assert_bad_truth_fails(
+    backend_label + "/DestrV2:TakeoverOrAtomicGuardViolation",
+    async fn() {
+      run_destructive_fuzz_seed(
+        backend_label,
+        sqlite_path,
+        pg_url,
+        37,
+        bad_truth=DestrFuzzBadTruth::TakeoverOrAtomicGuardViolation,
+      )
+    },
+  )
+
   // 3. src/runtime backward-compatibility smoke (plain Controller::setup without hooks + SetupAcceptanceHook)
   match (sqlite_path, pg_url) {
     (Some(p), None) => mig_fuzz_reset_sqlite_file(p)
@@ -218,7 +300,7 @@ async fn q1_run_qualification_on_backend(
 }
 
 ///|
-async test "[Q07-C3-Q1] bad-truth sensitivity qualification (>=8 injected faults with seed+step) across both fuzz oracles, AXIOM_MIGRATION_FUZZ_SEEDS parsing, and src/runtime backward-compatibility smoke on SQLite and real PostgreSQL" {
+async test "[C03-01][Q07-C3-Q1] bad-truth sensitivity qualification (14 injected v1+v2 faults with seed+step) across both fuzz oracles, AXIOM_MIGRATION_FUZZ_SEEDS parsing, and src/runtime backward-compatibility smoke on SQLite and real PostgreSQL" {
   // 1. Verify AXIOM_MIGRATION_FUZZ_SEEDS parser behavior & env integration
   assert_eq(mig_fuzz_parse_seed_count(None, 40), 40)
   assert_eq(mig_fuzz_parse_seed_count(Some(""), 40), 40)

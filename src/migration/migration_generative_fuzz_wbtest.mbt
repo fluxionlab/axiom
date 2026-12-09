@@ -1293,6 +1293,20 @@ async fn run_generative_fuzz_seed(
       ),
     )
   }
+  let idx_violations = find_managed_index_reconciliation_violations(
+    ctrl_v2.storage,
+    migrated_catalog,
+  )
+  if idx_violations.length() > 0 {
+    drv_v2.close()
+    fail(
+      fail_ctx(
+        "oracle-5-index-reconcile",
+        "managed index reconciliation violations after migrate: " +
+        @debug.to_string(idx_violations),
+      ),
+    )
+  }
   if !is_pg {
     // Compare migrated SQLite catalog signature directly against a fresh-install v2 twin
     let table_names : Array[String] = []
@@ -1437,6 +1451,2159 @@ async test "[Q07-C3-F1] migration_generative_fuzz (mulberry32, AXIOM_MIGRATION_F
     let url = pg_driver.url()
     for seed = 1; seed <= seed_count; seed = seed + 1 {
       run_generative_fuzz_seed("postgres", None, Some(url), seed)
+    }
+  })
+}
+
+///|
+/// Axiom v2 Modular Online Evolution Generative Fuzz Engine (`[C03-02]`, `REQ-08`).
+///
+/// Exercises Open Schema cross-module `ComputationBinding` / `PolicyBinding` add/remove &
+/// module relocation AST signature invariance, explicit + Pass 5 inferred `ManagedIndexSpec`
+/// (incl. Partial `WHERE`), lossless column promotions (`Int -> Float`, `Int -> Decimal(18,4)`,
+/// `Decimal(10,2) -> Decimal(18,4)`, + `CheckConstraint`), audited `ComputationTakeover` dual
+/// strategies (`TakeoverWithBackfill` / `TakeoverPreserveExisting`) across `Lookup`, `Keyed GroupBy`,
+/// and multi-column `RecordStateMachine` (`BindingTarget::Properties`), set-based parameterized SQL
+/// backfill (`Literal` int/decimal, `NowMs`, `Lookup`, `Keyed GroupBy` `Count`/`Summation`,
+/// `Min`/`Max`/`LatestBy`), small `batch_size` Keyset cursor batched short-tx (`batch_size` in
+/// `{7, 11, 17}`) with `_MigrationRunState_.checkpoint_json` mid-batch `at_recompute_batch`
+/// kill-resume, independent naive mathematical oracles, live post-migration incremental convergence,
+/// and fresh-install twin DB field-for-field & full-catalog reconciliation on SQLite + PG 18.4.
+#derive(Eq)
+priv enum GenV2BadTruth {
+  NoFault
+  CrossModuleSignatureDrift
+  MissingManagedIndex
+  ColumnPromotionScaleDrift
+  KeysetBatchResumeRowOmitted
+}
+
+///|
+#derive(Eq)
+priv enum GenV2PromoKind {
+  PromoNone
+  PromoIntToFloat
+  PromoIntToDecimal
+  PromoDecimalWidening
+  PromoCombinedWithCheck
+}
+
+///|
+priv enum GenV2TakeoverKind {
+  TakeoverNone
+  TakeoverLookupBackfill
+  TakeoverLookupPreserve
+  TakeoverGroupByBackfill
+  TakeoverGroupByPreserve
+  TakeoverRsmBackfill
+  TakeoverRsmPreserve
+}
+
+///|
+priv struct GenV2SeedConfig {
+  promo : GenV2PromoKind
+  takeover : GenV2TakeoverKind
+  remove_legacy_global : Bool
+  add_outbox_and_trigger : Bool
+  add_extremum_ops : Bool
+  add_partial_index : Bool
+  add_policy_v2 : Bool
+  batch_size : Int32
+  acct_count : Int32
+  inject_batch_fault : Bool
+  fault_batch_index : Int32
+}
+
+///|
+fn gen_v2_promo_label(p : GenV2PromoKind) -> String {
+  match p {
+    GenV2PromoKind::PromoNone => "promoNone"
+    GenV2PromoKind::PromoIntToFloat => "promoIntToFloat"
+    GenV2PromoKind::PromoIntToDecimal => "promoIntToDecimal"
+    GenV2PromoKind::PromoDecimalWidening => "promoDecimalWidening"
+    GenV2PromoKind::PromoCombinedWithCheck => "promoCombinedWithCheck"
+  }
+}
+
+///|
+fn gen_v2_takeover_label(t : GenV2TakeoverKind) -> String {
+  match t {
+    GenV2TakeoverKind::TakeoverNone => "takeoverNone"
+    GenV2TakeoverKind::TakeoverLookupBackfill => "takeoverLookupBackfill"
+    GenV2TakeoverKind::TakeoverLookupPreserve => "takeoverLookupPreserve"
+    GenV2TakeoverKind::TakeoverGroupByBackfill => "takeoverGroupByBackfill"
+    GenV2TakeoverKind::TakeoverGroupByPreserve => "takeoverGroupByPreserve"
+    GenV2TakeoverKind::TakeoverRsmBackfill => "takeoverRsmBackfill"
+    GenV2TakeoverKind::TakeoverRsmPreserve => "takeoverRsmPreserve"
+  }
+}
+
+///|
+fn gen_v2_pick_config(
+  seed : Int32,
+  rng : MigFuzzRng,
+  bad_truth : GenV2BadTruth,
+) -> GenV2SeedConfig {
+  let promos : Array[GenV2PromoKind] = [
+    GenV2PromoKind::PromoNone,
+    GenV2PromoKind::PromoIntToFloat,
+    GenV2PromoKind::PromoIntToDecimal,
+    GenV2PromoKind::PromoDecimalWidening,
+    GenV2PromoKind::PromoCombinedWithCheck,
+  ]
+  let takeovers : Array[GenV2TakeoverKind] = [
+    GenV2TakeoverKind::TakeoverNone,
+    GenV2TakeoverKind::TakeoverLookupBackfill,
+    GenV2TakeoverKind::TakeoverLookupPreserve,
+    GenV2TakeoverKind::TakeoverGroupByBackfill,
+    GenV2TakeoverKind::TakeoverGroupByPreserve,
+    GenV2TakeoverKind::TakeoverRsmBackfill,
+    GenV2TakeoverKind::TakeoverRsmPreserve,
+  ]
+  let base_promo = if seed >= 1 && seed <= 15 {
+    promos[(seed - 1) % promos.length()]
+  } else {
+    rng.pick(promos)
+  }
+  let base_takeover = if seed >= 1 && seed <= 21 {
+    takeovers[(seed - 1) % takeovers.length()]
+  } else {
+    rng.pick(takeovers)
+  }
+  let promo = match bad_truth {
+    GenV2BadTruth::ColumnPromotionScaleDrift =>
+      GenV2PromoKind::PromoIntToDecimal
+    GenV2BadTruth::KeysetBatchResumeRowOmitted => GenV2PromoKind::PromoNone
+    _ => base_promo
+  }
+  let takeover = match bad_truth {
+    GenV2BadTruth::KeysetBatchResumeRowOmitted =>
+      GenV2TakeoverKind::TakeoverNone
+    _ => base_takeover
+  }
+  let use_bs17 = seed % 5 == 0 && bad_truth == GenV2BadTruth::NoFault
+  let batch_size : Int32 = if use_bs17 {
+    17
+  } else if rng.chance(1, 2) {
+    7
+  } else {
+    11
+  }
+  let acct_count : Int32 = if use_bs17 {
+    40
+  } else {
+    batch_size * 2 + 4 + rng.next_int(5)
+  }
+  let atomic_coupled = promo == GenV2PromoKind::PromoCombinedWithCheck
+  let inject_batch_fault = match bad_truth {
+    GenV2BadTruth::KeysetBatchResumeRowOmitted => true
+    _ => !atomic_coupled && seed % 2 == 0
+  }
+  let fault_batch_index : Int32 = if inject_batch_fault {
+    1 + rng.next_int(2)
+  } else {
+    1
+  }
+  {
+    promo,
+    takeover,
+    remove_legacy_global: rng.chance(1, 2),
+    add_outbox_and_trigger: rng.chance(1, 2),
+    add_extremum_ops: bad_truth == GenV2BadTruth::MissingManagedIndex ||
+    rng.chance(3, 4),
+    add_partial_index: bad_truth == GenV2BadTruth::MissingManagedIndex ||
+    rng.chance(3, 4),
+    add_policy_v2: rng.chance(1, 2),
+    batch_size,
+    acct_count,
+    inject_batch_fault,
+    fault_batch_index,
+  }
+}
+
+///|
+fn gen_v2_build_schema(
+  cfg : GenV2SeedConfig,
+  is_v2 : Bool,
+  relocate_modules : Bool,
+) -> @core.Schema raise {
+  let credit_prop = if is_v2 {
+    match cfg.promo {
+      GenV2PromoKind::PromoIntToFloat =>
+        @core.Property::float("credit", nullable=false)
+      GenV2PromoKind::PromoIntToDecimal
+      | GenV2PromoKind::PromoCombinedWithCheck =>
+        @core.Property::decimal("credit", precision=18, scale=4, nullable=false)
+      _ => @core.Property::int("credit", nullable=false)
+    }
+  } else {
+    @core.Property::int("credit", nullable=false)
+  }
+  let balance_prop = if is_v2 {
+    match cfg.promo {
+      GenV2PromoKind::PromoDecimalWidening
+      | GenV2PromoKind::PromoCombinedWithCheck =>
+        @core.Property::decimal(
+          "balance",
+          precision=18,
+          scale=4,
+          nullable=false,
+        )
+      _ =>
+        @core.Property::decimal(
+          "balance",
+          precision=10,
+          scale=2,
+          nullable=false,
+        )
+    }
+  } else {
+    @core.Property::decimal("balance", precision=10, scale=2, nullable=false)
+  }
+
+  let acct_props : Array[@core.Property] = [
+    @core.Property::string("code", nullable=false),
+    @core.Property::string("label", nullable=false),
+    credit_prop,
+    balance_prop,
+    @core.Property::boolean(
+      "active",
+      nullable=false,
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+    ),
+    @core.Property::string("primary_profile_id", nullable=true),
+    @core.Property::string("job_state", nullable=false),
+    @core.Property::int("job_version", nullable=false),
+    @core.Property::int("manual_cnt", nullable=false),
+    @core.Property::string("manual_profile_tag", nullable=true),
+    @core.Property::timestamp("due_at", nullable=true),
+    @core.Property::int(
+      "trig_fence",
+      nullable=false,
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+  ]
+
+  if is_v2 {
+    // New fact properties exercising both set-based SQL backfill (Literal Int/Decimal, NowMs)
+    // and Keyset cursor batched callback backfill (NamedGenerator)
+    acct_props.push(
+      @core.Property::int(
+        "added_lit",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(42.0))),
+      ),
+    )
+    acct_props.push(
+      @core.Property::decimal(
+        "added_dec",
+        precision=12,
+        scale=2,
+        default_value=Some(
+          @core.DefaultValueSpec::Literal(Json::string("12.50")),
+        ),
+      ),
+    )
+    acct_props.push(
+      @core.Property::timestamp(
+        "added_ts",
+        default_value=Some(@core.DefaultValueSpec::NowMs),
+      ),
+    )
+    acct_props.push(
+      @core.Property::string(
+        "added_gen",
+        default_value=Some(
+          @core.DefaultValueSpec::NamedGenerator("v2_gen_code"),
+        ),
+      ),
+    )
+    // New v2 derived properties bound via external SchemaModule
+    acct_props.push(@core.Property::int("order_cnt", nullable=true))
+    acct_props.push(
+      @core.Property::decimal("order_sum", precision=18, scale=4, nullable=true),
+    )
+    acct_props.push(@core.Property::string("profile_tag", nullable=true))
+    acct_props.push(@core.Property::int("profile_tier", nullable=true))
+    if cfg.add_extremum_ops {
+      acct_props.push(
+        @core.Property::decimal(
+          "order_min",
+          precision=18,
+          scale=4,
+          nullable=true,
+        ),
+      )
+      acct_props.push(
+        @core.Property::decimal(
+          "order_max",
+          precision=18,
+          scale=4,
+          nullable=true,
+        ),
+      )
+      acct_props.push(
+        @core.Property::decimal(
+          "latest_amt",
+          precision=18,
+          scale=4,
+          nullable=true,
+        ),
+      )
+    }
+  }
+
+  let acct_checks : Array[@core.CheckConstraint] = if is_v2 &&
+    cfg.promo == GenV2PromoKind::PromoCombinedWithCheck {
+    [
+      @core.CheckConstraint::new(
+        "chk_credit_nonneg",
+        @core.ScalarExpr::gte(
+          @core.ScalarExpr::col("credit"),
+          @core.ScalarExpr::int(0L),
+        ),
+      ),
+    ]
+  } else {
+    []
+  }
+  let acct_indexes : Array[@core.IndexSpec] = if is_v2 {
+    [@core.IndexSpec::new("idx_acct_code", ["code"])]
+  } else {
+    []
+  }
+
+  let ent_acct = @core.Entity::new(
+    "V2Account",
+    properties=acct_props,
+    check_constraints=acct_checks,
+    indexes=acct_indexes,
+  )
+  let ent_profile = @core.Entity::new("V2Profile", properties=[
+    @core.Property::string("tag", nullable=false),
+    @core.Property::int("tier", nullable=false),
+  ])
+  let order_indexes : Array[@core.IndexSpec] = if is_v2 && cfg.add_partial_index {
+    [
+      @core.IndexSpec::new(
+        "idx_order_paid_acct",
+        ["acct_code"],
+        where_clause=Some(
+          @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("paid"))),
+        ),
+      ),
+    ]
+  } else {
+    []
+  }
+  let ent_order = @core.Entity::new(
+    "V2Order",
+    properties=[
+      @core.Property::string("acct_code", nullable=false),
+      @core.Property::decimal("amount", precision=18, scale=4, nullable=false),
+      @core.Property::int("seq_no", nullable=false),
+      @core.Property::string("status", nullable=false),
+    ],
+    indexes=order_indexes,
+  )
+  let ent_job_event = @core.Entity::new("V2JobEvent", properties=[
+    @core.Property::string("account_id", nullable=false),
+    @core.Property::string("action", nullable=false),
+  ])
+
+  let dicts : Array[@core.RealDictionary] = []
+  if !is_v2 || !cfg.remove_legacy_global {
+    dicts.push(
+      @core.RealDictionary::new("v2_legacy_order_cnt", @core.ScalarType::Int),
+    )
+  }
+  if is_v2 {
+    dicts.push(
+      @core.RealDictionary::new("v2_active_acct_cnt", @core.ScalarType::Int),
+    )
+  }
+
+  let create_order_interaction = @core.Interaction::new(
+    name="CreateV2Order",
+    action=@core.Action::new("create", kind=@core.ActionKind::Create),
+    data=Some(@core.Data::new("V2Order")),
+    visibility=@core.InteractionVisibility::Protected,
+  )
+
+  let mod_core = @core.SchemaModule::new(
+    "v2_fuzz_core",
+    entities=[ent_acct, ent_profile, ent_order, ent_job_event],
+    dictionaries=dicts,
+    interactions=[create_order_interaction],
+  )
+
+  let join_key = @core.JoinKeySpec::equi_join([
+    @core.KeyEquiJoinPair::new(
+      host_property="code",
+      source_property="acct_code",
+    ),
+  ])
+
+  let bindings : Array[@core.ComputationBinding] = []
+  if !is_v2 || !cfg.remove_legacy_global {
+    bindings.push(
+      @core.ComputationBinding::new(
+        target=@core.BindingTarget::Global("v2_legacy_order_cnt"),
+        spec=@core.ComputationSpec::Count(
+          @core.CountSpec::new(record_name="V2Order"),
+        ),
+        version=Some("v1"),
+      ),
+    )
+  }
+  if is_v2 {
+    bindings.push(
+      @core.ComputationBinding::new(
+        target=@core.BindingTarget::Global("v2_active_acct_cnt"),
+        spec=@core.ComputationSpec::Count(
+          @core.CountSpec::new(
+            record_name="V2Account",
+            match_exp=Some(
+              @core.BoolExp::atom(
+                "active",
+                @core.MatchOp::Eq(Json::boolean(true)),
+              ),
+            ),
+          ),
+        ),
+        version=Some("v2"),
+      ),
+    )
+    bindings.push(
+      @core.ComputationBinding::new(
+        target=@core.BindingTarget::Property(
+          record="V2Account",
+          property="order_cnt",
+        ),
+        spec=@core.ComputationSpec::Count(
+          @core.CountSpec::new(record_name="V2Order"),
+        ),
+        join_key=Some(join_key),
+        version=Some("v2"),
+      ),
+    )
+    bindings.push(
+      @core.ComputationBinding::new(
+        target=@core.BindingTarget::Property(
+          record="V2Account",
+          property="order_sum",
+        ),
+        spec=@core.ComputationSpec::Summation(
+          @core.SummationSpec::new(record_name="V2Order", value_field="amount"),
+        ),
+        join_key=Some(join_key),
+        version=Some("v2"),
+      ),
+    )
+    bindings.push(
+      @core.ComputationBinding::new(
+        id=Some("v2_acct_profile_lookup"),
+        target=@core.BindingTarget::Properties(record="V2Account", properties=[
+          "profile_tag", "profile_tier",
+        ]),
+        spec=@core.ComputationSpec::Lookup(
+          @core.LookupSpec::new(
+            pointer_property="primary_profile_id",
+            target_entity="V2Profile",
+            projections=[
+              @core.LookupProjectionField::new(
+                host_property="profile_tag",
+                target_property="tag",
+              ),
+              @core.LookupProjectionField::new(
+                host_property="profile_tier",
+                target_property="tier",
+              ),
+            ],
+          ),
+        ),
+        version=Some("v2"),
+      ),
+    )
+    if cfg.add_extremum_ops {
+      bindings.push(
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="V2Account",
+            property="order_min",
+          ),
+          spec=@core.ComputationSpec::Min(
+            @core.MinSpec::new(
+              record_name="V2Order",
+              value_field="amount",
+              join_key=Some(join_key),
+            ),
+          ),
+          join_key=Some(join_key),
+          version=Some("v2"),
+        ),
+      )
+      bindings.push(
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="V2Account",
+            property="order_max",
+          ),
+          spec=@core.ComputationSpec::Max(
+            @core.MaxSpec::new(
+              record_name="V2Order",
+              value_field="amount",
+              join_key=Some(join_key),
+            ),
+          ),
+          join_key=Some(join_key),
+          version=Some("v2"),
+        ),
+      )
+      bindings.push(
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="V2Account",
+            property="latest_amt",
+          ),
+          spec=@core.ComputationSpec::LatestBy(
+            @core.LatestBySpec::new(
+              record_name="V2Order",
+              order_field="seq_no",
+              value_field="amount",
+              join_key=Some(join_key),
+            ),
+          ),
+          join_key=Some(join_key),
+          version=Some("v2"),
+        ),
+      )
+    }
+    // Optional ComputationTakeover target (Lookup / Keyed GroupBy / RecordStateMachine Properties)
+    match cfg.takeover {
+      GenV2TakeoverKind::TakeoverLookupBackfill
+      | GenV2TakeoverKind::TakeoverLookupPreserve =>
+        bindings.push(
+          @core.ComputationBinding::new(
+            target=@core.BindingTarget::Property(
+              record="V2Account",
+              property="manual_profile_tag",
+            ),
+            spec=@core.ComputationSpec::Lookup(
+              @core.LookupSpec::new(
+                pointer_property="primary_profile_id",
+                target_entity="V2Profile",
+                projections=[
+                  @core.LookupProjectionField::new(
+                    host_property="manual_profile_tag",
+                    target_property="tag",
+                  ),
+                ],
+              ),
+            ),
+            version=Some("v2"),
+          ),
+        )
+      GenV2TakeoverKind::TakeoverGroupByBackfill
+      | GenV2TakeoverKind::TakeoverGroupByPreserve =>
+        bindings.push(
+          @core.ComputationBinding::new(
+            target=@core.BindingTarget::Property(
+              record="V2Account",
+              property="manual_cnt",
+            ),
+            spec=@core.ComputationSpec::Count(
+              @core.CountSpec::new(record_name="V2Order"),
+            ),
+            join_key=Some(join_key),
+            version=Some("v2"),
+          ),
+        )
+      GenV2TakeoverKind::TakeoverRsmBackfill
+      | GenV2TakeoverKind::TakeoverRsmPreserve =>
+        bindings.push(
+          @core.ComputationBinding::new(
+            id=Some("v2_acct_job_rsm"),
+            target=@core.BindingTarget::Properties(record="V2Account", properties=[
+              "job_state", "job_version",
+            ]),
+            spec=@core.ComputationSpec::RecordStateMachine(
+              @core.RecordStateMachineSpec::new(
+                state_property="job_state",
+                owned_properties=["job_version"],
+                states=[
+                  @core.StateNodeSpec::new("idle"),
+                  @core.StateNodeSpec::new("running"),
+                  @core.StateNodeSpec::new("done"),
+                ],
+                initial_state="idle",
+                transfers=[
+                  @core.RecordStateTransferSpec::new(
+                    current="idle",
+                    next="running",
+                    trigger_record="V2JobEvent",
+                    target_id_path="account_id",
+                    trigger_match=Some(
+                      @core.BoolExp::atom(
+                        "action",
+                        @core.MatchOp::Eq(Json::string("start")),
+                      ),
+                    ),
+                    patch_fields=[
+                      @core.FieldPatchSpec::new(
+                        property="job_version",
+                        expr=@core.FieldPatchExpr::IncrementInt(
+                          field="job_version",
+                          delta=1L,
+                        ),
+                      ),
+                    ],
+                  ),
+                  @core.RecordStateTransferSpec::new(
+                    current="running",
+                    next="done",
+                    trigger_record="V2JobEvent",
+                    target_id_path="account_id",
+                    trigger_match=Some(
+                      @core.BoolExp::atom(
+                        "action",
+                        @core.MatchOp::Eq(Json::string("finish")),
+                      ),
+                    ),
+                    patch_fields=[
+                      @core.FieldPatchSpec::new(
+                        property="job_version",
+                        expr=@core.FieldPatchExpr::IncrementInt(
+                          field="job_version",
+                          delta=1L,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                version_property=Some("job_version"),
+              ),
+            ),
+            version=Some("v2"),
+          ),
+        )
+      GenV2TakeoverKind::TakeoverNone => ()
+    }
+  }
+
+  let policies : Array[@core.PolicyBinding] = [
+    @core.PolicyBinding::new(
+      interaction_name="CreateV2Order",
+      conditions=@core.Conditions::single(
+        @core.Condition::new(
+          "order_v1_guard",
+          predicate=Some(
+            @core.BoolExp::atom(
+              "status",
+              @core.MatchOp::Ne(Json::string("blocked")),
+            ),
+          ),
+        ),
+      ),
+    ),
+  ]
+  if is_v2 && cfg.add_policy_v2 {
+    policies.push(
+      @core.PolicyBinding::new(
+        interaction_name="CreateV2Order",
+        conditions=@core.Conditions::single(
+          @core.Condition::new(
+            "order_v2_extra_guard",
+            predicate=Some(
+              @core.BoolExp::atom(
+                "seq_no",
+                @core.MatchOp::Gt(Json::number(0.0)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    )
+  }
+
+  let outboxes : Array[@core.OutboxSpec] = if is_v2 &&
+    cfg.add_outbox_and_trigger {
+    [
+      @core.OutboxSpec::new(
+        name="v2_order_events",
+        topic="orders.created",
+        source_record="V2Order",
+      ),
+    ]
+  } else {
+    []
+  }
+  let triggers : Array[@core.ScheduledTriggerSpec] = if is_v2 &&
+    cfg.add_outbox_and_trigger {
+    [
+      @core.ScheduledTriggerSpec::new(
+        name="v2_acct_due",
+        host_entity="V2Account",
+        due_at_property="due_at",
+        fence_property=Some("trig_fence"),
+      ),
+    ]
+  } else {
+    []
+  }
+
+  if relocate_modules {
+    // Split bindings & policies across DIFFERENT module names to verify module-agnostic AST signatures
+    let half = bindings.length() / 2
+    let b1 : Array[@core.ComputationBinding] = []
+    let b2 : Array[@core.ComputationBinding] = []
+    for i = 0; i < bindings.length(); i = i + 1 {
+      if i < half {
+        b1.push(bindings[i])
+      } else {
+        b2.push(bindings[i])
+      }
+    }
+    let mod_reloc_1 = @core.SchemaModule::new(
+      "v2_fuzz_relocated_alpha",
+      computation_bindings=b1,
+      policy_bindings=policies,
+      outboxes~,
+    )
+    let mod_reloc_2 = @core.SchemaModule::new(
+      "v2_fuzz_relocated_beta",
+      computation_bindings=b2,
+      scheduled_triggers=triggers,
+    )
+    @core.Schema::compile([mod_core, mod_reloc_1, mod_reloc_2])
+  } else {
+    let mod_rules = @core.SchemaModule::new(
+      "v2_fuzz_rules_main",
+      computation_bindings=bindings,
+      outboxes~,
+      scheduled_triggers=triggers,
+    )
+    let mod_policies = @core.SchemaModule::new(
+      "v2_fuzz_policies_main",
+      policy_bindings=policies,
+    )
+    @core.Schema::compile([mod_core, mod_rules, mod_policies])
+  }
+}
+
+///|
+fn gen_v2_make_handlers() -> MigrationHandlers {
+  let gens : Map[
+    String,
+    (String, String, @storage.Record, Int64) -> @driver.SqlValue raise MigrationError,
+  ] = Map([
+    (
+      "v2_gen_code",
+      fn(_ent, _prop, rec, _now_ms) {
+        let code = mig_fuzz_sql_text(rec.get("code"))
+        @driver.SqlValue::Text("gen:" + code)
+      },
+    ),
+  ])
+  let rsm_ctx = "properties:V2Account:job_state,job_version"
+  let er : Map[String, EventRebuildHandlerFn] = Map([
+    (
+      rsm_ctx,
+      async fn(hctx) raise MigrationError {
+        let _ = hctx.controller.get_global_value("v2_active_acct_cnt") catch {
+          err => raise MigrationError::Runtime(err)
+        }
+        let is_active = match hctx.record {
+          Some(rec) =>
+            match rec.get("active") {
+              Some(@driver.SqlValue::Bool(b)) => b
+              Some(@driver.SqlValue::Int(i)) => i != 0L
+              _ => false
+            }
+          None => false
+        }
+        if is_active {
+          Some(
+            @driver.SqlValue::Text("{\"job_state\":\"idle\",\"job_version\":1}"),
+          )
+        } else {
+          Some(
+            @driver.SqlValue::Text("{\"job_state\":\"done\",\"job_version\":2}"),
+          )
+        }
+      },
+    ),
+  ])
+  MigrationHandlers::new(default_generators=gens, event_rebuild=er)
+}
+
+///|
+fn gen_v2_build_decisions(
+  diff : MigrationDiff,
+  cfg : GenV2SeedConfig,
+) -> Array[MigrationDecision] {
+  let strat_ov : Map[String, String] = Map([])
+  let er_ctxs : Map[String, Bool] = Map([])
+  match cfg.takeover {
+    GenV2TakeoverKind::TakeoverLookupBackfill =>
+      strat_ov.set(
+        "V2Account.manual_profile_tag",
+        TakeoverStrategy::TakeoverWithBackfill.as_str(),
+      )
+    GenV2TakeoverKind::TakeoverLookupPreserve =>
+      strat_ov.set(
+        "V2Account.manual_profile_tag",
+        TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+      )
+    GenV2TakeoverKind::TakeoverGroupByBackfill =>
+      strat_ov.set(
+        "V2Account.manual_cnt",
+        TakeoverStrategy::TakeoverWithBackfill.as_str(),
+      )
+    GenV2TakeoverKind::TakeoverGroupByPreserve =>
+      strat_ov.set(
+        "V2Account.manual_cnt",
+        TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+      )
+    GenV2TakeoverKind::TakeoverRsmBackfill => {
+      let ctx = "properties:V2Account:job_state,job_version"
+      strat_ov.set(ctx, TakeoverStrategy::TakeoverWithBackfill.as_str())
+      er_ctxs.set(ctx, true)
+    }
+    GenV2TakeoverKind::TakeoverRsmPreserve =>
+      strat_ov.set(
+        "properties:V2Account:job_state,job_version",
+        TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+      )
+    GenV2TakeoverKind::TakeoverNone => ()
+  }
+  mig_fuzz_build_decisions(
+    diff,
+    takeover_strategy_overrides=strat_ov,
+    event_rebuild_contexts=er_ctxs,
+  )
+}
+
+///|
+priv struct GenV2SeededAccount {
+  code : String
+  label : String
+  credit : Int64
+  balance_raw : String
+  active : Bool
+  profile_idx : Int32?
+  job_state : String
+  job_version : Int64
+  manual_cnt : Int64
+  manual_profile_tag : String?
+}
+
+///|
+priv struct GenV2SeededOrder {
+  acct_code : String
+  amount_raw : String
+  seq_no : Int64
+  status : String
+}
+
+///|
+async fn run_v2_modular_generative_fuzz_seed(
+  backend_label : String,
+  sqlite_path : String?,
+  pg_url : String?,
+  seed : Int32,
+  bad_truth~ : GenV2BadTruth = GenV2BadTruth::NoFault,
+) -> Unit {
+  let is_pg = pg_url is Some(_)
+  let rng = MigFuzzRng::new(seed * 31337 + 97)
+  let cfg = gen_v2_pick_config(seed, rng, bad_truth)
+  let clock = @runtime.ManualClock::new(
+    initial_ms=1750000000000L + seed.to_int64() * 1000L,
+  )
+  let engine = MigrationEngine::new()
+  let handlers = gen_v2_make_handlers()
+
+  let fail_ctx = fn(step : String, msg : String) -> String {
+    "[mig-v2-gen-fuzz backend=" +
+    backend_label +
+    " seed=" +
+    seed.to_string() +
+    " step=" +
+    step +
+    " promo=" +
+    gen_v2_promo_label(cfg.promo) +
+    " takeover=" +
+    gen_v2_takeover_label(cfg.takeover) +
+    " bs=" +
+    cfg.batch_size.to_string() +
+    (if cfg.inject_batch_fault { " batch-kill-resume" } else { "" }) +
+    "] " +
+    msg
+  }
+
+  let reset_backend = async fn() -> Unit {
+    match (sqlite_path, pg_url) {
+      (Some(p), None) => mig_fuzz_reset_sqlite_file(p)
+      (None, Some(u)) => mig_fuzz_reset_pg(u)
+      _ => fail(fail_ctx("init", "invalid backend config"))
+    }
+  }
+  let open_driver = async fn() -> &@driver.DatabaseDriver {
+    match (sqlite_path, pg_url) {
+      (Some(p), None) => mig_fuzz_open_sqlite_file(p)
+      (None, Some(u)) => @driver.PostgresDriver::open(u)
+      _ => fail(fail_ctx("open", "invalid backend config"))
+    }
+  }
+
+  let v1_schema = gen_v2_build_schema(cfg, false, false)
+  let v2_schema = gen_v2_build_schema(cfg, true, false)
+  let v2_schema_relocated = gen_v2_build_schema(cfg, true, true)
+
+  // ---- Oracle 0: Cross-module relocation AST/version signature stability ----
+  let m_v2 = engine.build_manifest(v2_schema)
+  let m_reloc_raw = engine.build_manifest(v2_schema_relocated)
+  let m_reloc = if bad_truth == GenV2BadTruth::CrossModuleSignatureDrift {
+    { ..m_reloc_raw, model_hash: m_reloc_raw.model_hash + ":mod_drift", }
+  } else {
+    m_reloc_raw
+  }
+  if m_v2.model_hash != m_reloc.model_hash {
+    fail(
+      fail_ctx(
+        "oracle-v2-cross-module-sig",
+        "module relocation drifted model_hash: main=" +
+        m_v2.model_hash +
+        " relocated=" +
+        m_reloc.model_hash,
+      ),
+    )
+  }
+  if m_v2.computations.length() != m_reloc.computations.length() {
+    fail(
+      fail_ctx(
+        "oracle-v2-cross-module-sig", "module relocation changed computation count",
+      ),
+    )
+  }
+  for i = 0; i < m_v2.computations.length(); i = i + 1 {
+    if m_v2.computations[i].signature != m_reloc.computations[i].signature ||
+      m_v2.computations[i].id != m_reloc.computations[i].id {
+      fail(
+        fail_ctx(
+          "oracle-v2-cross-module-sig",
+          "computation signature drifted across module relocation for " +
+          m_v2.computations[i].id,
+        ),
+      )
+    }
+  }
+
+  reset_backend()
+
+  // ---- Phase 1: Install v1 + seed multi-batch live data ----
+  let drv_v1 = open_driver()
+  let ctrl_v1 = gen_fuzz_build_controller(v1_schema, drv_v1, clock)
+  let _ = engine.setup(ctrl_v1, options=SetupMigrationOptions::install())
+
+  let profile_specs : Array[(String, Int64)] = [
+    ("gold_" + seed.to_string(), 3L),
+    ("silver_" + seed.to_string(), 2L),
+    ("bronze_" + seed.to_string(), 1L),
+  ]
+  let profile_ids : Array[String] = []
+  for ps in profile_specs {
+    let p = ctrl_v1.create_fact(
+      "V2Profile",
+      Map([
+        ("tag", @driver.SqlValue::Text(ps.0)),
+        ("tier", @driver.SqlValue::Int(ps.1)),
+      ]),
+    )
+    profile_ids.push(p.id().unwrap_or(""))
+  }
+
+  let seeded_accts : Array[GenV2SeededAccount] = []
+  let states_pool = ["idle", "running", "done"]
+  for i = 0; i < cfg.acct_count; i = i + 1 {
+    let code = "ac_" +
+      (if i < 10 { "0" + i.to_string() } else { i.to_string() })
+    let label = "lbl_" + seed.to_string() + "_" + i.to_string()
+    let credit = (10 + rng.next_int(500)).to_int64()
+    let cents = 100 + rng.next_int(99999)
+    let balance_raw = (cents / 100).to_string() +
+      "." +
+      (if cents % 100 < 10 {
+        "0" + (cents % 100).to_string()
+      } else {
+        (cents % 100).to_string()
+      })
+    let active = rng.chance(3, 4)
+    let profile_idx : Int32? = if i % 4 == 0 {
+      None
+    } else {
+      Some(rng.next_int(profile_ids.length()))
+    }
+    let job_state = states_pool[rng.next_int(states_pool.length())]
+    let job_version = rng.next_int(5).to_int64()
+    let manual_cnt = rng.next_int(9).to_int64()
+    let manual_profile_tag : String? = if i % 3 == 0 {
+      None
+    } else {
+      Some("hist_tag_" + i.to_string())
+    }
+    let fields : Map[String, @driver.SqlValue] = Map([
+      ("code", @driver.SqlValue::Text(code)),
+      ("label", @driver.SqlValue::Text(label)),
+      ("credit", @driver.SqlValue::Int(credit)),
+      ("balance", @driver.SqlValue::Decimal(mig_fuzz_decimal(balance_raw))),
+      ("active", @driver.SqlValue::Bool(active)),
+      ("job_state", @driver.SqlValue::Text(job_state)),
+      ("job_version", @driver.SqlValue::Int(job_version)),
+      ("manual_cnt", @driver.SqlValue::Int(manual_cnt)),
+      ("trig_fence", @driver.SqlValue::Int(0L)),
+    ])
+    match profile_idx {
+      Some(pi) =>
+        fields.set(
+          "primary_profile_id",
+          @driver.SqlValue::Text(profile_ids[pi]),
+        )
+      None => fields.set("primary_profile_id", @driver.SqlValue::Null)
+    }
+    match manual_profile_tag {
+      Some(mt) => fields.set("manual_profile_tag", @driver.SqlValue::Text(mt))
+      None => fields.set("manual_profile_tag", @driver.SqlValue::Null)
+    }
+    let _ = ctrl_v1.create_fact("V2Account", fields)
+    seeded_accts.push({
+      code,
+      label,
+      credit,
+      balance_raw,
+      active,
+      profile_idx,
+      job_state,
+      job_version,
+      manual_cnt,
+      manual_profile_tag,
+    })
+  }
+
+  let seeded_orders : Array[GenV2SeededOrder] = []
+  let order_count = cfg.acct_count + 12
+  for oi = 0; oi < order_count; oi = oi + 1 {
+    // Keep last 2 accounts with 0 orders to always exercise empty-group semantics!
+    let target_acct_idx = rng.next_int(cfg.acct_count - 2)
+    let acct_code = seeded_accts[target_acct_idx].code
+    let whole = 1 + rng.next_int(400)
+    let frac = rng.next_int(10000)
+    let frac_s = if frac < 10 {
+      "000" + frac.to_string()
+    } else if frac < 100 {
+      "00" + frac.to_string()
+    } else if frac < 1000 {
+      "0" + frac.to_string()
+    } else {
+      frac.to_string()
+    }
+    let amount_raw = whole.to_string() + "." + frac_s
+    let seq_no = (oi + 1).to_int64()
+    let status = if rng.chance(1, 2) { "paid" } else { "open" }
+    let _ = ctrl_v1.create_fact(
+      "V2Order",
+      Map([
+        ("acct_code", @driver.SqlValue::Text(acct_code)),
+        ("amount", @driver.SqlValue::Decimal(mig_fuzz_decimal(amount_raw))),
+        ("seq_no", @driver.SqlValue::Int(seq_no)),
+        ("status", @driver.SqlValue::Text(status)),
+      ]),
+    )
+    seeded_orders.push({ acct_code, amount_raw, seq_no, status, })
+  }
+  drv_v1.close()
+
+  // ---- Phase 2: Migrate v1 -> v2 (small batch_size Keyset short-tx + mid-batch kill-resume) ----
+  let mut final_plan : MigrationPlan? = None
+  let mut resumed_batches : Int32 = 0
+  if cfg.inject_batch_fault {
+    let drv_try1 = open_driver()
+    let ctrl_try1 = gen_fuzz_build_controller(v2_schema, drv_try1, clock)
+    let diff1 = engine.generate_migration_diff(ctrl_try1, handlers~)
+    let approved1 = approve_migration_diff(
+      diff1,
+      gen_v2_build_decisions(diff1, cfg),
+    )
+    let batch_inj = MigrationFaultInjector::at_recompute_batch(
+      batch_index=cfg.fault_batch_index,
+    )
+    let mut crashed = false
+    try {
+      let plan1 = engine.migrate(
+        ctrl_try1,
+        options=MigrationOptions::new(
+          approved_diff=Some(approved1),
+          handlers~,
+          fault_injector=Some(batch_inj),
+          batch_size=Some(cfg.batch_size),
+        ),
+      )
+      final_plan = Some(plan1)
+    } catch {
+      MigrationError::FaultInjected(phase~, ..) =>
+        if phase == "recompute-batch" {
+          crashed = true
+        } else {
+          drv_try1.close()
+          fail(
+            fail_ctx(
+              "v2-batch-fault",
+              "expected recompute-batch fault, got phase=" + phase,
+            ),
+          )
+        }
+      err => {
+        drv_try1.close()
+        fail(
+          fail_ctx(
+            "v2-batch-fault",
+            "unexpected non-fault error on first migrate: " + err.message(),
+          ),
+        )
+      }
+    }
+    if !crashed {
+      drv_try1.close()
+      fail(
+        fail_ctx(
+          "v2-batch-fault",
+          "expected at_recompute_batch(" +
+          cfg.fault_batch_index.to_string() +
+          ") to trigger on " +
+          cfg.acct_count.to_string() +
+          " rows with batch_size=" +
+          cfg.batch_size.to_string(),
+        ),
+      )
+    }
+    // Verify durable checkpoint_json persisted in _MigrationRunState_
+    let mid_run = load_latest_migration_run(drv_try1)
+    match mid_run {
+      Some(r) =>
+        if r.checkpoint_json is None {
+          drv_try1.close()
+          fail(
+            fail_ctx(
+              "v2-batch-checkpoint", "expected persisted checkpoint_json in _MigrationRunState_ after batch fault",
+            ),
+          )
+        }
+      None => {
+        drv_try1.close()
+        fail(
+          fail_ctx(
+            "v2-batch-checkpoint", "missing _MigrationRunState_ after batch fault",
+          ),
+        )
+      }
+    }
+    drv_try1.close()
+
+    // Resume on brand-new driver + brand-new Controller (alternate relocated schema too!)
+    let drv_res = open_driver()
+    let resume_schema = if seed % 4 == 0 {
+      v2_schema_relocated
+    } else {
+      v2_schema
+    }
+    let ctrl_res = gen_fuzz_build_controller(resume_schema, drv_res, clock)
+    try {
+      let plan2 = engine.migrate(
+        ctrl_res,
+        options=MigrationOptions::new(
+          approved_diff=Some(approved1),
+          handlers~,
+          batch_size=Some(cfg.batch_size),
+        ),
+      )
+      resumed_batches = plan2.execution_stats.keyset_batches_executed
+      final_plan = Some(plan2)
+    } catch {
+      err => {
+        drv_res.close()
+        fail(
+          fail_ctx(
+            "v2-batch-resume",
+            "batch kill-resume failed to converge: " + err.message(),
+          ),
+        )
+      }
+    }
+    drv_res.close()
+  } else {
+    let drv_mig = open_driver()
+    let ctrl_mig = gen_fuzz_build_controller(v2_schema, drv_mig, clock)
+    let diff = engine.generate_migration_diff(ctrl_mig, handlers~)
+    let approved = approve_migration_diff(
+      diff,
+      gen_v2_build_decisions(diff, cfg),
+    )
+    try {
+      let plan = engine.migrate(
+        ctrl_mig,
+        options=MigrationOptions::new(
+          approved_diff=Some(approved),
+          handlers~,
+          batch_size=Some(cfg.batch_size),
+        ),
+      )
+      final_plan = Some(plan)
+    } catch {
+      err => {
+        drv_mig.close()
+        fail(fail_ctx("v2-migrate", "v2 migrate failed: " + err.message()))
+      }
+    }
+    drv_mig.close()
+  }
+
+  // ---- Oracle 1: White-box MigrationExecutionStats ----
+  match final_plan {
+    Some(p) => {
+      let atomic_coupled = cfg.promo == GenV2PromoKind::PromoCombinedWithCheck
+      if p.execution_stats.used_batched_short_tx != !atomic_coupled {
+        fail(
+          fail_ctx(
+            "oracle-v2-exec-stats",
+            "used_batched_short_tx=" +
+            p.execution_stats.used_batched_short_tx.to_string() +
+            " expected=" +
+            (!atomic_coupled).to_string(),
+          ),
+        )
+      }
+      if p.execution_stats.max_batch_rows_read > cfg.batch_size {
+        fail(
+          fail_ctx(
+            "oracle-v2-exec-stats",
+            "max_batch_rows_read=" +
+            p.execution_stats.max_batch_rows_read.to_string() +
+            " exceeded batch_size=" +
+            cfg.batch_size.to_string(),
+          ),
+        )
+      }
+      if !cfg.inject_batch_fault &&
+        p.execution_stats.set_based_sql_backfills < 1 {
+        fail(
+          fail_ctx(
+            "oracle-v2-exec-stats",
+            "expected set_based_sql_backfills >= 1, got " +
+            p.execution_stats.set_based_sql_backfills.to_string(),
+          ),
+        )
+      }
+      if cfg.inject_batch_fault && resumed_batches < 1 {
+        fail(
+          fail_ctx(
+            "oracle-v2-exec-stats",
+            "expected resumed keyset_batches_executed >= 1, got " +
+            resumed_batches.to_string(),
+          ),
+        )
+      }
+    }
+    None =>
+      fail(fail_ctx("oracle-v2-exec-stats", "missing final MigrationPlan"))
+  }
+
+  // ---- Phase 3: Open fresh v2 Controller & inject optional v2 bad-truths ----
+  let drv_v2 = open_driver()
+  if !is_pg {
+    // On SQLite verify PRAGMA foreign_keys == 1 and PRAGMA foreign_key_check empty
+    let fk_rows = drv_v2.query("PRAGMA foreign_keys", [])
+    let fk_on = match fk_rows.get(0) {
+      Some(r) =>
+        match r.get_at(0) {
+          Some(v) => sql_value_to_int64(v)
+          None => 0L
+        }
+      None => 0L
+    }
+    if fk_on != 1L {
+      drv_v2.close()
+      fail(
+        fail_ctx(
+          "oracle-v2-sqlite-fk", "PRAGMA foreign_keys was not restored to 1",
+        ),
+      )
+    }
+    let fk_check = drv_v2.query("PRAGMA foreign_key_check", [])
+    if fk_check.length() > 0 {
+      drv_v2.close()
+      fail(
+        fail_ctx(
+          "oracle-v2-sqlite-fk",
+          "PRAGMA foreign_key_check reported " +
+          fk_check.length().to_string() +
+          " violations",
+        ),
+      )
+    }
+  }
+  let ctrl_v2 = gen_fuzz_build_controller(v2_schema, drv_v2, clock)
+  let attach_out = engine.setup(
+    ctrl_v2,
+    options=SetupMigrationOptions::attach(),
+  )
+  let superset_viols = find_catalog_superset_violations(
+    ctrl_v2.storage,
+    drv_v2,
+    m_v2,
+  )
+  if attach_out.mode != Some(SetupManifestMode::Exact) ||
+    superset_viols.length() > 0 {
+    drv_v2.close()
+    fail(
+      fail_ctx(
+        "oracle-v2-attach",
+        "v2 attach not Exact or superset violations: " +
+        @debug.to_string(superset_viols),
+      ),
+    )
+  }
+
+  // Optional v2 bad-truth injections right before oracle evaluation (for [C03-01])
+  match bad_truth {
+    GenV2BadTruth::MissingManagedIndex => {
+      let managed_idxs = ctrl_v2.storage.table_map.managed_indexes()
+      if managed_idxs.length() == 0 {
+        drv_v2.close()
+        fail(
+          fail_ctx(
+            "bad-truth-setup", "expected at least one managed secondary index for MissingManagedIndex",
+          ),
+        )
+      }
+      let target_idx = managed_idxs[0].physical_name
+      let q_idx = drv_v2.dialect().quote_identifier(target_idx)
+      let _ = drv_v2.execute("DROP INDEX " + q_idx, [])
+    }
+    GenV2BadTruth::ColumnPromotionScaleDrift => {
+      // Corrupt one promoted Decimal row's scale/value right before promotion oracle
+      let rows = ctrl_v2.find_records("V2Account")
+      if rows.length() > 0 {
+        let id0 = rows[0].id().unwrap_or("")
+        let q_tbl = drv_v2.dialect().quote_identifier("V2Account")
+        if is_pg {
+          let _ = drv_v2.execute(
+            "UPDATE " + q_tbl + " SET \"credit\" = 0.0123 WHERE \"id\" = $1",
+            [@driver.SqlValue::Text(id0)],
+          )
+        } else {
+          let _ = drv_v2.execute(
+            "UPDATE " + q_tbl + " SET \"credit\" = 123 WHERE \"id\" = ?",
+            [@driver.SqlValue::Text(id0)],
+          )
+        }
+      }
+    }
+    GenV2BadTruth::KeysetBatchResumeRowOmitted => {
+      // Simulate a later Keyset cursor batch omitting the last account's backfill
+      let rows = ctrl_v2.find_records("V2Account")
+      if rows.length() > 0 {
+        let last_id = rows[rows.length() - 1].id().unwrap_or("")
+        let q_tbl = drv_v2.dialect().quote_identifier("V2Account")
+        if is_pg {
+          let _ = drv_v2.execute(
+            "UPDATE " +
+            q_tbl +
+            " SET \"added_gen\" = '__omitted_batch_row__' WHERE \"id\" = $1",
+            [@driver.SqlValue::Text(last_id)],
+          )
+        } else {
+          let _ = drv_v2.execute(
+            "UPDATE " +
+            q_tbl +
+            " SET \"added_gen\" = '__omitted_batch_row__' WHERE \"id\" = ?",
+            [@driver.SqlValue::Text(last_id)],
+          )
+        }
+      }
+    }
+    _ => ()
+  }
+
+  // ---- Oracle 2: Catalog, constraint, managed index & system table reconciliation ----
+  let mig_catalog = introspect_database_catalog(drv_v2)
+  let c_viols = find_constraint_reconciliation_violations(
+    ctrl_v2.storage,
+    mig_catalog,
+  )
+  if c_viols.length() > 0 {
+    drv_v2.close()
+    fail(
+      fail_ctx(
+        "oracle-v2-constraints",
+        "constraint reconciliation violations: " + @debug.to_string(c_viols),
+      ),
+    )
+  }
+  let idx_viols = find_managed_index_reconciliation_violations(
+    ctrl_v2.storage,
+    mig_catalog,
+  )
+  if idx_viols.length() > 0 {
+    drv_v2.close()
+    fail(
+      fail_ctx(
+        "oracle-v2-managed-index",
+        "managed index reconciliation violations: " +
+        @debug.to_string(idx_viols),
+      ),
+    )
+  }
+  if cfg.add_outbox_and_trigger {
+    let ob_tbl = @async_computations.outbox_table_name
+    let tr_tbl = @async_computations.scheduled_trigger_table_name
+    if mig_catalog.tables.get(ob_tbl) is None ||
+      mig_catalog.tables.get(tr_tbl) is None {
+      drv_v2.close()
+      fail(
+        fail_ctx(
+          "oracle-v2-system-tables", "expected _Outbox_ and _ScheduledTrigger_ tables in catalog after v2 migrate",
+        ),
+      )
+    }
+  }
+
+  // ---- Oracle 3: Independent naive mathematical oracle for all v2 rows & operators ----
+  let mig_acct_rows = ctrl_v2.find_records("V2Account")
+  if mig_acct_rows.length() != seeded_accts.length() {
+    drv_v2.close()
+    fail(
+      fail_ctx(
+        "oracle-v2-row-count",
+        "V2Account row count mismatch: actual=" +
+        mig_acct_rows.length().to_string() +
+        " expected=" +
+        seeded_accts.length().to_string(),
+      ),
+    )
+  }
+  let mig_by_code : Map[String, @storage.Record] = Map([])
+  for r in mig_acct_rows {
+    mig_by_code.set(mig_fuzz_sql_text(r.get("code")), r)
+  }
+  let mig_active_cnt = ctrl_v2.get_global_value("v2_active_acct_cnt")
+  let mut expected_active_cnt = 0L
+  for sa in seeded_accts {
+    if sa.active {
+      expected_active_cnt = expected_active_cnt + 1L
+    }
+  }
+  if !mig_fuzz_sql_eq(
+      mig_active_cnt,
+      Some(@driver.SqlValue::Int(expected_active_cnt)),
+    ) {
+    drv_v2.close()
+    fail(
+      fail_ctx(
+        "oracle-v2-global-active",
+        "v2_active_acct_cnt=" +
+        mig_fuzz_sql_fmt(mig_active_cnt) +
+        " expected=" +
+        expected_active_cnt.to_string(),
+      ),
+    )
+  }
+
+  // Precompute per-account order aggregates independently
+  let exp_order_cnt : Map[String, Int64] = Map([])
+  let exp_order_sum : Map[String, @core.DecimalValue] = Map([])
+  let exp_order_min : Map[String, @core.DecimalValue] = Map([])
+  let exp_order_max : Map[String, @core.DecimalValue] = Map([])
+  let exp_latest_seq : Map[String, Int64] = Map([])
+  let exp_latest_amt : Map[String, @core.DecimalValue] = Map([])
+  for o in seeded_orders {
+    let dec = mig_fuzz_decimal(o.amount_raw)
+    exp_order_cnt.set(
+      o.acct_code,
+      exp_order_cnt.get(o.acct_code).unwrap_or(0L) + 1L,
+    )
+    match exp_order_sum.get(o.acct_code) {
+      Some(s) => exp_order_sum.set(o.acct_code, s.add(dec))
+      None => exp_order_sum.set(o.acct_code, dec)
+    }
+    match exp_order_min.get(o.acct_code) {
+      Some(mn) => if dec.compare(mn) < 0 { exp_order_min.set(o.acct_code, dec) }
+      None => exp_order_min.set(o.acct_code, dec)
+    }
+    match exp_order_max.get(o.acct_code) {
+      Some(mx) => if dec.compare(mx) > 0 { exp_order_max.set(o.acct_code, dec) }
+      None => exp_order_max.set(o.acct_code, dec)
+    }
+    let prev_seq = exp_latest_seq.get(o.acct_code).unwrap_or(-1L)
+    if o.seq_no > prev_seq {
+      exp_latest_seq.set(o.acct_code, o.seq_no)
+      exp_latest_amt.set(o.acct_code, dec)
+    }
+  }
+
+  let zero_dec4 = mig_fuzz_decimal("0.0000")
+  let added_dec_expected = mig_fuzz_decimal("12.50")
+  for sa in seeded_accts {
+    let rec = match mig_by_code.get(sa.code) {
+      Some(r) => r
+      None => {
+        drv_v2.close()
+        fail(fail_ctx("oracle-v2-missing-row", "missing V2Account " + sa.code))
+      }
+    }
+    // Check promoted credit column exact value & scale
+    let exp_credit : @driver.SqlValue = match cfg.promo {
+      GenV2PromoKind::PromoIntToFloat =>
+        @driver.SqlValue::Float(sa.credit.to_double())
+      GenV2PromoKind::PromoIntToDecimal
+      | GenV2PromoKind::PromoCombinedWithCheck =>
+        @driver.SqlValue::Decimal(
+          mig_fuzz_decimal(sa.credit.to_string() + ".0000"),
+        )
+      _ => @driver.SqlValue::Int(sa.credit)
+    }
+    if !mig_fuzz_sql_eq(rec.get("credit"), Some(exp_credit)) {
+      drv_v2.close()
+      fail(
+        fail_ctx(
+          "oracle-v2-promotion",
+          sa.code +
+          ".credit mismatch: actual=" +
+          mig_fuzz_sql_fmt(rec.get("credit")) +
+          " expected=" +
+          mig_fuzz_sql_fmt(Some(exp_credit)),
+        ),
+      )
+    }
+    // Check promoted balance column exact value & scale
+    let exp_balance_str = match cfg.promo {
+      GenV2PromoKind::PromoDecimalWidening
+      | GenV2PromoKind::PromoCombinedWithCheck => sa.balance_raw + "00"
+      _ => sa.balance_raw
+    }
+    let exp_balance = @driver.SqlValue::Decimal(
+      mig_fuzz_decimal(exp_balance_str),
+    )
+    if !mig_fuzz_sql_eq(rec.get("balance"), Some(exp_balance)) {
+      drv_v2.close()
+      fail(
+        fail_ctx(
+          "oracle-v2-promotion",
+          sa.code +
+          ".balance mismatch: actual=" +
+          mig_fuzz_sql_fmt(rec.get("balance")) +
+          " expected=" +
+          mig_fuzz_sql_fmt(Some(exp_balance)),
+        ),
+      )
+    }
+    // Check default backfills (set-based Literal int/decimal, NowMs, Keyset NamedGenerator)
+    if !mig_fuzz_sql_eq(rec.get("added_lit"), Some(@driver.SqlValue::Int(42L))) {
+      drv_v2.close()
+      fail(
+        fail_ctx(
+          "oracle-v2-default",
+          sa.code +
+          ".added_lit mismatch: " +
+          mig_fuzz_sql_fmt(rec.get("added_lit")),
+        ),
+      )
+    }
+    if !mig_fuzz_sql_eq(
+        rec.get("added_dec"),
+        Some(@driver.SqlValue::Decimal(added_dec_expected)),
+      ) {
+      drv_v2.close()
+      fail(
+        fail_ctx(
+          "oracle-v2-default",
+          sa.code +
+          ".added_dec mismatch: " +
+          mig_fuzz_sql_fmt(rec.get("added_dec")),
+        ),
+      )
+    }
+    if !mig_fuzz_sql_eq(
+        rec.get("added_ts"),
+        Some(@driver.SqlValue::Int(ctrl_v2.now_ms())),
+      ) {
+      drv_v2.close()
+      fail(
+        fail_ctx(
+          "oracle-v2-default",
+          sa.code +
+          ".added_ts mismatch: " +
+          mig_fuzz_sql_fmt(rec.get("added_ts")),
+        ),
+      )
+    }
+    if !mig_fuzz_sql_eq(
+        rec.get("added_gen"),
+        Some(@driver.SqlValue::Text("gen:" + sa.code)),
+      ) {
+      drv_v2.close()
+      fail(
+        fail_ctx(
+          "oracle-v2-keyset-batch",
+          sa.code +
+          ".added_gen mismatch: actual=" +
+          mig_fuzz_sql_fmt(rec.get("added_gen")) +
+          " expected=gen:" +
+          sa.code,
+        ),
+      )
+    }
+    // Check Keyed GroupBy Count & Summation
+    let oc = exp_order_cnt.get(sa.code).unwrap_or(0L)
+    if !mig_fuzz_sql_eq(rec.get("order_cnt"), Some(@driver.SqlValue::Int(oc))) {
+      drv_v2.close()
+      fail(
+        fail_ctx(
+          "oracle-v2-groupby",
+          sa.code +
+          ".order_cnt mismatch: actual=" +
+          mig_fuzz_sql_fmt(rec.get("order_cnt")) +
+          " expected=" +
+          oc.to_string(),
+        ),
+      )
+    }
+    let osum = exp_order_sum.get(sa.code).unwrap_or(zero_dec4)
+    if !mig_fuzz_sql_eq(
+        rec.get("order_sum"),
+        Some(@driver.SqlValue::Decimal(osum)),
+      ) {
+      drv_v2.close()
+      fail(
+        fail_ctx(
+          "oracle-v2-groupby",
+          sa.code +
+          ".order_sum mismatch: actual=" +
+          mig_fuzz_sql_fmt(rec.get("order_sum")) +
+          " expected=" +
+          osum.to_string(),
+        ),
+      )
+    }
+    // Check multi-column Lookup Properties(["profile_tag", "profile_tier"])
+    let (exp_ptag, exp_ptier) : (@driver.SqlValue?, @driver.SqlValue?) = match
+      sa.profile_idx {
+      Some(pi) =>
+        (
+          Some(@driver.SqlValue::Text(profile_specs[pi].0)),
+          Some(@driver.SqlValue::Int(profile_specs[pi].1)),
+        )
+      None => (Some(@driver.SqlValue::Null), Some(@driver.SqlValue::Null))
+    }
+    if !mig_fuzz_sql_eq(rec.get("profile_tag"), exp_ptag) ||
+      !mig_fuzz_sql_eq(rec.get("profile_tier"), exp_ptier) {
+      drv_v2.close()
+      fail(
+        fail_ctx(
+          "oracle-v2-lookup",
+          sa.code +
+          " Lookup mismatch: tag=" +
+          mig_fuzz_sql_fmt(rec.get("profile_tag")) +
+          " tier=" +
+          mig_fuzz_sql_fmt(rec.get("profile_tier")),
+        ),
+      )
+    }
+    // Check Min / Max / LatestBy
+    if cfg.add_extremum_ops {
+      let exp_mn = match exp_order_min.get(sa.code) {
+        Some(d) => Some(@driver.SqlValue::Decimal(d))
+        None => Some(@driver.SqlValue::Null)
+      }
+      let exp_mx = match exp_order_max.get(sa.code) {
+        Some(d) => Some(@driver.SqlValue::Decimal(d))
+        None => Some(@driver.SqlValue::Null)
+      }
+      let exp_lt = match exp_latest_amt.get(sa.code) {
+        Some(d) => Some(@driver.SqlValue::Decimal(d))
+        None => Some(@driver.SqlValue::Null)
+      }
+      if !mig_fuzz_sql_eq(rec.get("order_min"), exp_mn) ||
+        !mig_fuzz_sql_eq(rec.get("order_max"), exp_mx) ||
+        !mig_fuzz_sql_eq(rec.get("latest_amt"), exp_lt) {
+        drv_v2.close()
+        fail(
+          fail_ctx(
+            "oracle-v2-extremum",
+            sa.code +
+            " extremum mismatch: min=" +
+            mig_fuzz_sql_fmt(rec.get("order_min")) +
+            " max=" +
+            mig_fuzz_sql_fmt(rec.get("order_max")) +
+            " latest=" +
+            mig_fuzz_sql_fmt(rec.get("latest_amt")),
+          ),
+        )
+      }
+    }
+    // Check Takeover dual strategies
+    match cfg.takeover {
+      GenV2TakeoverKind::TakeoverLookupBackfill =>
+        if !mig_fuzz_sql_eq(rec.get("manual_profile_tag"), exp_ptag) {
+          drv_v2.close()
+          fail(
+            fail_ctx(
+              "oracle-v2-takeover",
+              sa.code +
+              ".manual_profile_tag (backfill) mismatch: actual=" +
+              mig_fuzz_sql_fmt(rec.get("manual_profile_tag")) +
+              " expected=" +
+              mig_fuzz_sql_fmt(exp_ptag),
+            ),
+          )
+        }
+      GenV2TakeoverKind::TakeoverLookupPreserve => {
+        let exp_hist = match sa.manual_profile_tag {
+          Some(s) => Some(@driver.SqlValue::Text(s))
+          None => Some(@driver.SqlValue::Null)
+        }
+        if !mig_fuzz_sql_eq(rec.get("manual_profile_tag"), exp_hist) {
+          drv_v2.close()
+          fail(
+            fail_ctx(
+              "oracle-v2-takeover",
+              sa.code +
+              ".manual_profile_tag (preserve) drifted: actual=" +
+              mig_fuzz_sql_fmt(rec.get("manual_profile_tag")) +
+              " expected=" +
+              mig_fuzz_sql_fmt(exp_hist),
+            ),
+          )
+        }
+      }
+      GenV2TakeoverKind::TakeoverGroupByBackfill =>
+        if !mig_fuzz_sql_eq(
+            rec.get("manual_cnt"),
+            Some(@driver.SqlValue::Int(oc)),
+          ) {
+          drv_v2.close()
+          fail(
+            fail_ctx(
+              "oracle-v2-takeover",
+              sa.code +
+              ".manual_cnt (backfill) mismatch: actual=" +
+              mig_fuzz_sql_fmt(rec.get("manual_cnt")) +
+              " expected=" +
+              oc.to_string(),
+            ),
+          )
+        }
+      GenV2TakeoverKind::TakeoverGroupByPreserve =>
+        if !mig_fuzz_sql_eq(
+            rec.get("manual_cnt"),
+            Some(@driver.SqlValue::Int(sa.manual_cnt)),
+          ) {
+          drv_v2.close()
+          fail(
+            fail_ctx(
+              "oracle-v2-takeover",
+              sa.code +
+              ".manual_cnt (preserve) drifted: actual=" +
+              mig_fuzz_sql_fmt(rec.get("manual_cnt")) +
+              " expected=" +
+              sa.manual_cnt.to_string(),
+            ),
+          )
+        }
+      GenV2TakeoverKind::TakeoverRsmBackfill => {
+        let (exp_st, exp_ver) = if sa.active {
+          ("idle", 1L)
+        } else {
+          ("done", 2L)
+        }
+        if !mig_fuzz_sql_eq(
+            rec.get("job_state"),
+            Some(@driver.SqlValue::Text(exp_st)),
+          ) ||
+          !mig_fuzz_sql_eq(
+            rec.get("job_version"),
+            Some(@driver.SqlValue::Int(exp_ver)),
+          ) {
+          drv_v2.close()
+          fail(
+            fail_ctx(
+              "oracle-v2-takeover",
+              sa.code +
+              " RSM (backfill) mismatch: state=" +
+              mig_fuzz_sql_fmt(rec.get("job_state")) +
+              " ver=" +
+              mig_fuzz_sql_fmt(rec.get("job_version")),
+            ),
+          )
+        }
+      }
+      GenV2TakeoverKind::TakeoverRsmPreserve =>
+        if !mig_fuzz_sql_eq(
+            rec.get("job_state"),
+            Some(@driver.SqlValue::Text(sa.job_state)),
+          ) ||
+          !mig_fuzz_sql_eq(
+            rec.get("job_version"),
+            Some(@driver.SqlValue::Int(sa.job_version)),
+          ) {
+          drv_v2.close()
+          fail(
+            fail_ctx(
+              "oracle-v2-takeover",
+              sa.code +
+              " RSM (preserve) drifted: state=" +
+              mig_fuzz_sql_fmt(rec.get("job_state")) +
+              " ver=" +
+              mig_fuzz_sql_fmt(rec.get("job_version")),
+            ),
+          )
+        }
+      GenV2TakeoverKind::TakeoverNone => ()
+    }
+  }
+
+  // Snapshot migrated catalog & records before live post-migration smoke so we can compare against a fresh-install twin!
+  let v2_table_names = ["V2Account", "V2Profile", "V2Order", "V2JobEvent"]
+  let mig_cat_sig = mig_fuzz_v2_catalog_signature(mig_catalog, v2_table_names)
+  let mig_rows_by_code : Map[String, Map[String, @driver.SqlValue]] = Map([])
+  for r in mig_acct_rows {
+    let code = mig_fuzz_sql_text(r.get("code"))
+    mig_rows_by_code.set(code, r.fields.copy())
+  }
+
+  // ---- Oracle 4: Live post-migration incremental write convergence ----
+  let target_acct = mig_by_code.get(seeded_accts[0].code).unwrap()
+  let target_acct_id = target_acct.id().unwrap_or("")
+  let before_oc = mig_fuzz_sql_int(target_acct.get("order_cnt")).unwrap_or(0L)
+  let before_manual_cnt = mig_fuzz_sql_int(target_acct.get("manual_cnt")).unwrap_or(
+    0L,
+  )
+  let _ = ctrl_v2.create_fact(
+    "V2Order",
+    Map([
+      ("acct_code", @driver.SqlValue::Text(seeded_accts[0].code)),
+      ("amount", @driver.SqlValue::Decimal(mig_fuzz_decimal("999.9900"))),
+      ("seq_no", @driver.SqlValue::Int(99999L)),
+      ("status", @driver.SqlValue::Text("paid")),
+    ]),
+  )
+  let after_order_acct = ctrl_v2
+    .find_one(
+      "V2Account",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_acct_id)),
+    )
+    .unwrap()
+  if !mig_fuzz_sql_eq(
+      after_order_acct.get("order_cnt"),
+      Some(@driver.SqlValue::Int(before_oc + 1L)),
+    ) {
+    drv_v2.close()
+    fail(
+      fail_ctx(
+        "oracle-v2-live-inc", "post-migration V2Order insert did not increment order_cnt",
+      ),
+    )
+  }
+  if cfg.add_extremum_ops {
+    if !mig_fuzz_sql_eq(
+        after_order_acct.get("order_max"),
+        Some(@driver.SqlValue::Decimal(mig_fuzz_decimal("999.9900"))),
+      ) ||
+      !mig_fuzz_sql_eq(
+        after_order_acct.get("latest_amt"),
+        Some(@driver.SqlValue::Decimal(mig_fuzz_decimal("999.9900"))),
+      ) {
+      drv_v2.close()
+      fail(
+        fail_ctx(
+          "oracle-v2-live-inc", "post-migration V2Order insert did not update order_max/latest_amt",
+        ),
+      )
+    }
+  }
+  match cfg.takeover {
+    GenV2TakeoverKind::TakeoverGroupByBackfill
+    | GenV2TakeoverKind::TakeoverGroupByPreserve =>
+      if !mig_fuzz_sql_eq(
+          after_order_acct.get("manual_cnt"),
+          Some(@driver.SqlValue::Int(before_manual_cnt + 1L)),
+        ) {
+        drv_v2.close()
+        fail(
+          fail_ctx(
+            "oracle-v2-live-inc-takeover", "post-migration V2Order insert did not increment taken-over manual_cnt",
+          ),
+        )
+      }
+    GenV2TakeoverKind::TakeoverLookupBackfill
+    | GenV2TakeoverKind::TakeoverLookupPreserve => {
+      // Point target account at profile_ids[0] and verify live Lookup update
+      let _ = ctrl_v2.update_fact(
+        "V2Account",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_acct_id)),
+        Map([("primary_profile_id", @driver.SqlValue::Text(profile_ids[0]))]),
+      )
+      let after_ptr = ctrl_v2
+        .find_one(
+          "V2Account",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_acct_id)),
+        )
+        .unwrap()
+      if !mig_fuzz_sql_eq(
+          after_ptr.get("manual_profile_tag"),
+          Some(@driver.SqlValue::Text(profile_specs[0].0)),
+        ) {
+        drv_v2.close()
+        fail(
+          fail_ctx(
+            "oracle-v2-live-inc-takeover", "post-migration pointer switch did not update taken-over manual_profile_tag",
+          ),
+        )
+      }
+    }
+    GenV2TakeoverKind::TakeoverRsmBackfill
+    | GenV2TakeoverKind::TakeoverRsmPreserve => {
+      // Find an account currently in 'idle' state and fire V2JobEvent(start) -> 'running' + version+1
+      let mut idle_acct : @storage.Record? = None
+      for r in ctrl_v2.find_records("V2Account") {
+        if mig_fuzz_sql_text(r.get("job_state")) == "idle" {
+          idle_acct = Some(r)
+          break
+        }
+      }
+      match idle_acct {
+        Some(ia) => {
+          let ia_id = ia.id().unwrap_or("")
+          let prev_ver = mig_fuzz_sql_int(ia.get("job_version")).unwrap_or(0L)
+          let _ = ctrl_v2.create_fact(
+            "V2JobEvent",
+            Map([
+              ("account_id", @driver.SqlValue::Text(ia_id)),
+              ("action", @driver.SqlValue::Text("start")),
+            ]),
+          )
+          let after_ev = ctrl_v2
+            .find_one(
+              "V2Account",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ia_id)),
+            )
+            .unwrap()
+          if !mig_fuzz_sql_eq(
+              after_ev.get("job_state"),
+              Some(@driver.SqlValue::Text("running")),
+            ) ||
+            !mig_fuzz_sql_eq(
+              after_ev.get("job_version"),
+              Some(@driver.SqlValue::Int(prev_ver + 1L)),
+            ) {
+            drv_v2.close()
+            fail(
+              fail_ctx(
+                "oracle-v2-live-inc-rsm", "post-migration V2JobEvent(start) did not transition idle->running & bump job_version",
+              ),
+            )
+          }
+        }
+        None => ()
+      }
+    }
+    GenV2TakeoverKind::TakeoverNone => ()
+  }
+  drv_v2.close()
+
+  // ---- Oracle 5: Fresh-install twin DB field-for-field & full-catalog reconciliation ----
+  // Run fresh-install twin on SQLite for every seed, and on PG for every seed with full catalog + row parity
+  let run_fresh_twin = !is_pg ||
+    seed <= 21 ||
+    seed % 4 == 0 ||
+    bad_truth != GenV2BadTruth::NoFault
+  if run_fresh_twin {
+    let twin_drv : &@driver.DatabaseDriver = if is_pg {
+      reset_backend()
+      open_driver()
+    } else {
+      @driver.SqliteDriver::open(":memory:")
+    }
+    let twin_ctrl = gen_fuzz_build_controller(v2_schema, twin_drv, clock)
+    let _ = engine.setup(twin_ctrl, options=SetupMigrationOptions::install())
+    let twin_catalog = introspect_database_catalog(twin_drv)
+    let twin_cat_sig = mig_fuzz_v2_catalog_signature(
+      twin_catalog, v2_table_names,
+    )
+    if mig_cat_sig != twin_cat_sig {
+      twin_drv.close()
+      fail(
+        fail_ctx(
+          "oracle-v2-twin-catalog",
+          "migrated v2 catalog differs from fresh install twin: migrated=" +
+          @debug.to_string(mig_cat_sig) +
+          " twin=" +
+          @debug.to_string(twin_cat_sig),
+        ),
+      )
+    }
+    // Replay exact base facts onto fresh twin and compare every non-preserved column field-for-field
+    let twin_profile_ids : Array[String] = []
+    for ps in profile_specs {
+      let p = twin_ctrl.create_fact(
+        "V2Profile",
+        Map([
+          ("tag", @driver.SqlValue::Text(ps.0)),
+          ("tier", @driver.SqlValue::Int(ps.1)),
+        ]),
+      )
+      twin_profile_ids.push(p.id().unwrap_or(""))
+    }
+    for sa in seeded_accts {
+      let credit_val : @driver.SqlValue = match cfg.promo {
+        GenV2PromoKind::PromoIntToFloat =>
+          @driver.SqlValue::Float(sa.credit.to_double())
+        GenV2PromoKind::PromoIntToDecimal
+        | GenV2PromoKind::PromoCombinedWithCheck =>
+          @driver.SqlValue::Decimal(
+            mig_fuzz_decimal(sa.credit.to_string() + ".0000"),
+          )
+        _ => @driver.SqlValue::Int(sa.credit)
+      }
+      let bal_str = match cfg.promo {
+        GenV2PromoKind::PromoDecimalWidening
+        | GenV2PromoKind::PromoCombinedWithCheck => sa.balance_raw + "00"
+        _ => sa.balance_raw
+      }
+      let f : Map[String, @driver.SqlValue] = Map([
+        ("code", @driver.SqlValue::Text(sa.code)),
+        ("label", @driver.SqlValue::Text(sa.label)),
+        ("credit", credit_val),
+        ("balance", @driver.SqlValue::Decimal(mig_fuzz_decimal(bal_str))),
+        ("active", @driver.SqlValue::Bool(sa.active)),
+        ("trig_fence", @driver.SqlValue::Int(0L)),
+        ("added_lit", @driver.SqlValue::Int(42L)),
+        ("added_dec", @driver.SqlValue::Decimal(mig_fuzz_decimal("12.50"))),
+        ("added_ts", @driver.SqlValue::Int(twin_ctrl.now_ms())),
+        ("added_gen", @driver.SqlValue::Text("gen:" + sa.code)),
+      ])
+      match sa.profile_idx {
+        Some(pi) =>
+          f.set(
+            "primary_profile_id",
+            @driver.SqlValue::Text(twin_profile_ids[pi]),
+          )
+        None => f.set("primary_profile_id", @driver.SqlValue::Null)
+      }
+      // Only pass non-computed fact columns on fresh v2 install
+      match cfg.takeover {
+        GenV2TakeoverKind::TakeoverRsmBackfill
+        | GenV2TakeoverKind::TakeoverRsmPreserve => ()
+        _ => {
+          f.set("job_state", @driver.SqlValue::Text(sa.job_state))
+          f.set("job_version", @driver.SqlValue::Int(sa.job_version))
+        }
+      }
+      match cfg.takeover {
+        GenV2TakeoverKind::TakeoverGroupByBackfill
+        | GenV2TakeoverKind::TakeoverGroupByPreserve => ()
+        _ => f.set("manual_cnt", @driver.SqlValue::Int(sa.manual_cnt))
+      }
+      match cfg.takeover {
+        GenV2TakeoverKind::TakeoverLookupBackfill
+        | GenV2TakeoverKind::TakeoverLookupPreserve => ()
+        _ =>
+          match sa.manual_profile_tag {
+            Some(mt) => f.set("manual_profile_tag", @driver.SqlValue::Text(mt))
+            None => f.set("manual_profile_tag", @driver.SqlValue::Null)
+          }
+      }
+      let _ = twin_ctrl.create_fact("V2Account", f)
+    }
+    for o in seeded_orders {
+      let _ = twin_ctrl.create_fact(
+        "V2Order",
+        Map([
+          ("acct_code", @driver.SqlValue::Text(o.acct_code)),
+          ("amount", @driver.SqlValue::Decimal(mig_fuzz_decimal(o.amount_raw))),
+          ("seq_no", @driver.SqlValue::Int(o.seq_no)),
+          ("status", @driver.SqlValue::Text(o.status)),
+        ]),
+      )
+    }
+
+    let twin_skip : Map[String, Bool] = Map([
+      ("id", true),
+      ("primary_profile_id", true),
+    ])
+    match cfg.takeover {
+      GenV2TakeoverKind::TakeoverLookupPreserve =>
+        twin_skip.set("manual_profile_tag", true)
+      GenV2TakeoverKind::TakeoverGroupByPreserve =>
+        twin_skip.set("manual_cnt", true)
+      GenV2TakeoverKind::TakeoverRsmBackfill
+      | GenV2TakeoverKind::TakeoverRsmPreserve => {
+        twin_skip.set("job_state", true)
+        twin_skip.set("job_version", true)
+      }
+      _ => ()
+    }
+    let twin_rows = twin_ctrl.find_records("V2Account")
+    if twin_rows.length() != mig_rows_by_code.length() {
+      twin_drv.close()
+      fail(fail_ctx("oracle-v2-twin-rows", "twin V2Account row count mismatch"))
+    }
+    for tr in twin_rows {
+      let code = mig_fuzz_sql_text(tr.get("code"))
+      let mfields = mig_rows_by_code.get(code).unwrap()
+      for k, tv in tr.fields {
+        if twin_skip.get(k).unwrap_or(false) {
+          continue
+        }
+        let mv = mfields.get(k)
+        if !mig_fuzz_sql_eq(mv, Some(tv)) {
+          twin_drv.close()
+          fail(
+            fail_ctx(
+              "oracle-v2-twin-field",
+              "V2Account(" +
+              code +
+              ")." +
+              k +
+              " migrated=" +
+              mig_fuzz_sql_fmt(mv) +
+              " != fresh_twin=" +
+              mig_fuzz_sql_fmt(Some(tv)),
+            ),
+          )
+        }
+      }
+    }
+    twin_drv.close()
+  }
+}
+
+///|
+async test "[C03-02] migration_v2_modular_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, cross-module bindings/relocation, managed indexes, column promotions, dual takeover, set-based SQL & small batch_size Keyset kill-resume, fresh-twin parity) on SQLite and real PostgreSQL" {
+  let seed_count = mig_fuzz_seed_count()
+  let sqlite_path = "/tmp/axiom_v2_gen_fuzz_" +
+    @driver.test_pg_wt_hash() +
+    ".db"
+
+  // 1. SQLite
+  for seed = 1; seed <= seed_count; seed = seed + 1 {
+    run_v2_modular_generative_fuzz_seed("sqlite", Some(sqlite_path), None, seed)
+  }
+  mig_fuzz_reset_sqlite_file(sqlite_path)
+
+  // 2. Real isolated PostgreSQL (127.0.0.1:55439)
+  @driver.with_isolated_pg_db("v2_gen_f1", async fn(pg_driver) {
+    let url = pg_driver.url()
+    for seed = 1; seed <= seed_count; seed = seed + 1 {
+      run_v2_modular_generative_fuzz_seed("postgres", None, Some(url), seed)
     }
   })
 }

@@ -29,6 +29,8 @@ priv enum DestrFuzzBadTruth {
   FilteredExitMissedDownstream
   SpuriousApprovalForNewHost
   StateOnlyUnexpectedDeletion
+  LossyNarrowingFailOpen
+  TakeoverOrAtomicGuardViolation
 }
 
 ///|
@@ -45,6 +47,13 @@ priv enum DestrMutation {
   Takeover
   BlockedRemoveNonEmptyEntity
   BlockedTypeChange
+  BlockedLossyNarrowing
+  InvalidPreserveTakeoverNull
+  InvalidPreserveTakeoverState
+  InvalidPreserveTakeoverCheck
+  N1IncompatibleRejected
+  BatchedAtomicGuardIsDeleted
+  BatchedAtomicGuardConstraintTighten
 }
 
 ///|
@@ -71,6 +80,30 @@ fn destr_mutation_label(m : DestrMutation) -> String {
     DestrMutation::Takeover => "takeover"
     DestrMutation::BlockedRemoveNonEmptyEntity => "blockedRemoveNonEmptyEntity"
     DestrMutation::BlockedTypeChange => "blockedTypeChange"
+    DestrMutation::BlockedLossyNarrowing => "blockedLossyNarrowing"
+    DestrMutation::InvalidPreserveTakeoverNull => "invalidPreserveTakeoverNull"
+    DestrMutation::InvalidPreserveTakeoverState =>
+      "invalidPreserveTakeoverState"
+    DestrMutation::InvalidPreserveTakeoverCheck =>
+      "invalidPreserveTakeoverCheck"
+    DestrMutation::N1IncompatibleRejected => "n1IncompatibleRejected"
+    DestrMutation::BatchedAtomicGuardIsDeleted => "batchedAtomicGuardIsDeleted"
+    DestrMutation::BatchedAtomicGuardConstraintTighten =>
+      "batchedAtomicGuardConstraintTighten"
+  }
+}
+
+///|
+fn destr_is_v2_variant(m : DestrMutation) -> Bool {
+  match m {
+    DestrMutation::BlockedLossyNarrowing
+    | DestrMutation::InvalidPreserveTakeoverNull
+    | DestrMutation::InvalidPreserveTakeoverState
+    | DestrMutation::InvalidPreserveTakeoverCheck
+    | DestrMutation::N1IncompatibleRejected
+    | DestrMutation::BatchedAtomicGuardIsDeleted
+    | DestrMutation::BatchedAtomicGuardConstraintTighten => true
+    _ => false
   }
 }
 
@@ -99,6 +132,13 @@ fn destr_all_variants() -> Array[DestrMutation] {
     DestrMutation::Takeover,
     DestrMutation::BlockedRemoveNonEmptyEntity,
     DestrMutation::BlockedTypeChange,
+    DestrMutation::BlockedLossyNarrowing,
+    DestrMutation::InvalidPreserveTakeoverNull,
+    DestrMutation::InvalidPreserveTakeoverState,
+    DestrMutation::InvalidPreserveTakeoverCheck,
+    DestrMutation::N1IncompatibleRejected,
+    DestrMutation::BatchedAtomicGuardIsDeleted,
+    DestrMutation::BatchedAtomicGuardConstraintTighten,
   ]
 }
 
@@ -117,12 +157,16 @@ fn destr_pick_mutation(
       return DestrMutation::HardDeletionNewHost
     DestrFuzzBadTruth::StateOnlyUnexpectedDeletion =>
       return DestrMutation::HardDeletionStateOnly(omit_scope=true)
+    DestrFuzzBadTruth::LossyNarrowingFailOpen =>
+      return DestrMutation::BlockedLossyNarrowing
+    DestrFuzzBadTruth::TakeoverOrAtomicGuardViolation =>
+      return DestrMutation::BatchedAtomicGuardIsDeleted
     DestrFuzzBadTruth::NoFault => ()
   }
   let all = destr_all_variants()
-  // Seeds 1..26 guarantee every variant (incl. both sub-variants of CountChange and
-  // HardDeletionStateOnly) runs on BOTH an odd (clean) AND even (kill-resume) seed.
-  // Seeds 27..N draw freely from mulberry32(seed).
+  // Seeds 1..40 guarantee every one of the 20 variants (13 v1 + 7 v2) runs on BOTH
+  // an odd (clean) AND even (kill-resume / alternate sub-case) seed.
+  // Seeds 41..N draw freely from mulberry32(seed).
   if seed >= 1 && seed <= all.length() * 2 {
     all[(seed - 1) / 2]
   } else {
@@ -580,6 +624,13 @@ async fn run_destructive_fuzz_seed(
   }
 
   reset_backend()
+
+  if destr_is_v2_variant(mutation) {
+    run_v2_destructive_variant(
+      sqlite_path, pg_url, seed, rng, mutation, bad_truth, clock, engine, fail_ctx,
+    )
+    return
+  }
 
   let v1_schema = destr_build_schema(1, mutation)
   let v2_schema = destr_build_schema(2, mutation)
@@ -1677,7 +1728,1322 @@ async fn run_destructive_fuzz_seed(
 }
 
 ///|
-async test "[Q07-C3-F2] migration_destructive_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, all 11 destructive/change variants, approval necessity invariant, kill-resume & naive oracle) on SQLite and real PostgreSQL" {
+/// Axiom v2 Destructive, Lossy-Narrowing, Illegal Preserve-Takeover, N-1 Compatibility,
+/// and Explicit-`batch_size` Atomic Rollback Guard fuzz runner (`[C03-03]`, `REQ-08`).
+async fn run_v2_destructive_variant(
+  sqlite_path : String?,
+  pg_url : String?,
+  seed : Int32,
+  rng : MigFuzzRng,
+  mutation : DestrMutation,
+  bad_truth : DestrFuzzBadTruth,
+  clock : @runtime.ManualClock,
+  engine : MigrationEngine,
+  fail_ctx : (String, String) -> String,
+) -> Unit {
+  let open_driver = async fn() -> &@driver.DatabaseDriver {
+    match (sqlite_path, pg_url) {
+      (Some(p), None) => mig_fuzz_open_sqlite_file(p)
+      (None, Some(u)) => @driver.PostgresDriver::open(u)
+      _ => fail(fail_ctx("v2-destr-open", "invalid backend config"))
+    }
+  }
+  let make_ctrl = fn(
+    schema : @core.Schema,
+    drv : &@driver.DatabaseDriver,
+    cbs : @computations.ComputationCallbacks?,
+  ) -> @runtime.Controller {
+    let c = @runtime.Controller::new(schema, drv, clock~)
+    @computations.register_builtin_computations_on_controller(c, callbacks=cbs)
+    c
+  }
+
+  match mutation {
+    DestrMutation::BlockedLossyNarrowing => {
+      let narrow_kind = rng.next_int(3)
+      let s1 = @core.Schema::compile([
+        @core.SchemaModule::new("v2_lossy_v1", entities=[
+          @core.Entity::new("V2LossyLedger", properties=[
+            @core.Property::string("code", nullable=false),
+            @core.Property::decimal(
+              "dec_val",
+              precision=18,
+              scale=6,
+              nullable=false,
+            ),
+            @core.Property::float("flt_val", nullable=false),
+          ]),
+        ]),
+      ])
+      let v2_props : Array[@core.Property] = match narrow_kind {
+        0 =>
+          [
+            @core.Property::string("code", nullable=false),
+            @core.Property::decimal(
+              "dec_val",
+              precision=10,
+              scale=2,
+              nullable=false,
+            ),
+            @core.Property::float("flt_val", nullable=false),
+          ]
+        1 =>
+          [
+            @core.Property::string("code", nullable=false),
+            @core.Property::decimal(
+              "dec_val",
+              precision=18,
+              scale=6,
+              nullable=false,
+            ),
+            @core.Property::int("flt_val", nullable=false),
+          ]
+        _ =>
+          [
+            @core.Property::string("code", nullable=false),
+            @core.Property::int("dec_val", nullable=false),
+            @core.Property::float("flt_val", nullable=false),
+          ]
+      }
+      let s2 = @core.Schema::compile([
+        @core.SchemaModule::new("v2_lossy_v2", entities=[
+          @core.Entity::new("V2LossyLedger", properties=v2_props),
+        ]),
+      ])
+      let drv1 = open_driver()
+      let c1 = make_ctrl(s1, drv1, None)
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      let n = 4 + rng.next_int(5)
+      for i = 0; i < n; i = i + 1 {
+        let _ = c1.create_fact(
+          "V2LossyLedger",
+          Map([
+            ("code", @driver.SqlValue::Text("l_" + i.to_string())),
+            (
+              "dec_val",
+              @driver.SqlValue::Decimal(
+                mig_fuzz_decimal((10 + i).to_string() + ".123456"),
+              ),
+            ),
+            ("flt_val", @driver.SqlValue::Float(1.5 + i.to_double())),
+          ]),
+        )
+      }
+      let before_snap = mig_fuzz_take_snapshot(
+        c1,
+        ["V2LossyLedger"],
+        [],
+        Map([]),
+      )
+      drv1.close()
+
+      let drv2 = open_driver()
+      let c2 = make_ctrl(s2, drv2, None)
+      let raw_diff = engine.generate_migration_diff(c2)
+      let diff = if bad_truth == DestrFuzzBadTruth::LossyNarrowingFailOpen {
+        { ..raw_diff, safety: { ..raw_diff.safety, blocking_changes: [], }, }
+      } else {
+        raw_diff
+      }
+      let mut has_unsup = false
+      for bc in diff.safety.blocking_changes {
+        if bc.kind == BlockingChangeKind::UnsupportedDestructiveSchemaChange {
+          has_unsup = true
+        }
+      }
+      if !has_unsup {
+        drv2.close()
+        fail(
+          fail_ctx(
+            "v2-lossy-diff", "lossy narrowing failed to produce UnsupportedDestructiveSchemaChange blocking_change",
+          ),
+        )
+      }
+      if diff.compatibility.compatible {
+        drv2.close()
+        fail(
+          fail_ctx(
+            "v2-lossy-compat", "lossy narrowing was mistakenly classified as N-1 compatible",
+          ),
+        )
+      }
+      let approved = approve_migration_diff(
+        diff,
+        mig_fuzz_build_decisions(diff),
+      )
+      let mut rejected = false
+      try {
+        let _ = engine.migrate(
+          c2,
+          options=MigrationOptions::new(approved_diff=Some(approved)),
+        )
+      } catch {
+        MigrationError::PhysicalLayoutChange(..) => rejected = true
+        err => {
+          drv2.close()
+          fail(
+            fail_ctx(
+              "v2-lossy-migrate",
+              "expected PhysicalLayoutChange for lossy narrowing, got: " +
+              err.message(),
+            ),
+          )
+        }
+      }
+      if !rejected {
+        drv2.close()
+        fail(
+          fail_ctx(
+            "v2-lossy-migrate", "lossy narrowing migrated silently (fail-open)",
+          ),
+        )
+      }
+      drv2.close()
+
+      let drv3 = open_driver()
+      let c3 = make_ctrl(s1, drv3, None)
+      let att = engine.setup(c3, options=SetupMigrationOptions::attach())
+      if att.mode != Some(SetupManifestMode::Exact) {
+        drv3.close()
+        fail(
+          fail_ctx("v2-lossy-lossless", "v1 attach after lossy block not Exact"),
+        )
+      }
+      let after_snap = mig_fuzz_take_snapshot(
+        c3,
+        ["V2LossyLedger"],
+        [],
+        Map([]),
+      )
+      {
+        errdefer @async.protect_from_cancel(async fn() { drv3.close() })
+        mig_fuzz_assert_snapshot_equal(
+          before_snap,
+          after_snap,
+          Map([]),
+          Map([]),
+          fail_ctx(
+            "v2-lossy-lossless", "v1 snapshot drifted after blocked lossy narrowing",
+          ),
+        )
+      }
+      drv3.close()
+    }
+    DestrMutation::InvalidPreserveTakeoverNull => {
+      let s1 = @core.Schema::compile([
+        @core.SchemaModule::new("v2_tk_nn_v1", entities=[
+          @core.Entity::new("V2TkNnHost", properties=[
+            @core.Property::string("code", nullable=false),
+            @core.Property::int("cnt", nullable=true),
+          ]),
+          @core.Entity::new("V2TkNnItem", properties=[
+            @core.Property::string("host_code", nullable=false),
+          ]),
+        ]),
+      ])
+      let s2 = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "v2_tk_nn_v2",
+          entities=[
+            @core.Entity::new("V2TkNnHost", properties=[
+              @core.Property::string("code", nullable=false),
+              @core.Property::int("cnt", nullable=false),
+            ]),
+            @core.Entity::new("V2TkNnItem", properties=[
+              @core.Property::string("host_code", nullable=false),
+            ]),
+          ],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              target=@core.BindingTarget::Property(
+                record="V2TkNnHost",
+                property="cnt",
+              ),
+              spec=@core.ComputationSpec::Count(
+                @core.CountSpec::new(record_name="V2TkNnItem"),
+              ),
+              join_key=Some(
+                @core.JoinKeySpec::equi_join([
+                  @core.KeyEquiJoinPair::new(
+                    host_property="code",
+                    source_property="host_code",
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        ),
+      ])
+      let drv1 = open_driver()
+      let c1 = make_ctrl(s1, drv1, None)
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      let n = 4 + rng.next_int(4)
+      for i = 0; i < n; i = i + 1 {
+        let fields : Map[String, @driver.SqlValue] = Map([
+          ("code", @driver.SqlValue::Text("h_" + i.to_string())),
+        ])
+        if i != n - 1 {
+          fields.set("cnt", @driver.SqlValue::Int((i + 1).to_int64()))
+        }
+        let _ = c1.create_fact("V2TkNnHost", fields)
+      }
+      let before_snap = mig_fuzz_take_snapshot(
+        c1,
+        ["V2TkNnHost", "V2TkNnItem"],
+        [],
+        Map([]),
+      )
+      drv1.close()
+
+      let drv2 = open_driver()
+      let c2 = make_ctrl(s2, drv2, None)
+      let diff = engine.generate_migration_diff(c2)
+      let approved = approve_migration_diff(
+        diff,
+        mig_fuzz_build_decisions(
+          diff,
+          takeover_strategy_overrides=Map([
+            (
+              "V2TkNnHost.cnt",
+              TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+            ),
+          ]),
+        ),
+      )
+      let mut rejected = false
+      try {
+        let _ = engine.migrate(
+          c2,
+          options=MigrationOptions::new(approved_diff=Some(approved)),
+        )
+      } catch {
+        MigrationError::InvalidApprovedDiff(..) => rejected = true
+        err => {
+          drv2.close()
+          fail(
+            fail_ctx(
+              "v2-preserve-null",
+              "expected InvalidApprovedDiff for NULL in preserve takeover, got: " +
+              err.message(),
+            ),
+          )
+        }
+      }
+      if !rejected {
+        drv2.close()
+        fail(
+          fail_ctx(
+            "v2-preserve-null", "TakeoverPreserveExisting silently accepted NULL in non-null column",
+          ),
+        )
+      }
+      drv2.close()
+
+      let drv3 = open_driver()
+      let c3 = make_ctrl(s1, drv3, None)
+      let att = engine.setup(c3, options=SetupMigrationOptions::attach())
+      if att.mode != Some(SetupManifestMode::Exact) {
+        drv3.close()
+        fail(
+          fail_ctx(
+            "v2-preserve-null-rollback", "v1 attach not Exact after rollback",
+          ),
+        )
+      }
+      let after_snap = mig_fuzz_take_snapshot(
+        c3,
+        ["V2TkNnHost", "V2TkNnItem"],
+        [],
+        Map([]),
+      )
+      {
+        errdefer @async.protect_from_cancel(async fn() { drv3.close() })
+        mig_fuzz_assert_snapshot_equal(
+          before_snap,
+          after_snap,
+          Map([]),
+          Map([]),
+          fail_ctx(
+            "v2-preserve-null-rollback", "v1 data drifted after preserve-null rollback",
+          ),
+        )
+      }
+      drv3.close()
+    }
+    DestrMutation::InvalidPreserveTakeoverState => {
+      let s1 = @core.Schema::compile([
+        @core.SchemaModule::new("v2_tk_st_v1", entities=[
+          @core.Entity::new("V2TkStHost", properties=[
+            @core.Property::string("code", nullable=false),
+            @core.Property::string("status", nullable=false),
+            @core.Property::int("ver", nullable=false),
+          ]),
+          @core.Entity::new("V2TkStEv", properties=[
+            @core.Property::string("host_id", nullable=false),
+          ]),
+        ]),
+      ])
+      let s2 = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "v2_tk_st_v2",
+          entities=[
+            @core.Entity::new("V2TkStHost", properties=[
+              @core.Property::string("code", nullable=false),
+              @core.Property::string("status", nullable=false),
+              @core.Property::int("ver", nullable=false),
+            ]),
+            @core.Entity::new("V2TkStEv", properties=[
+              @core.Property::string("host_id", nullable=false),
+            ]),
+          ],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              id=Some("v2_tk_st_rsm"),
+              target=@core.BindingTarget::Properties(record="V2TkStHost", properties=[
+                "status", "ver",
+              ]),
+              spec=@core.ComputationSpec::RecordStateMachine(
+                @core.RecordStateMachineSpec::new(
+                  state_property="status",
+                  owned_properties=["ver"],
+                  states=[
+                    @core.StateNodeSpec::new("idle"),
+                    @core.StateNodeSpec::new("running"),
+                    @core.StateNodeSpec::new("done"),
+                  ],
+                  initial_state="idle",
+                  transfers=[
+                    @core.RecordStateTransferSpec::new(
+                      current="idle",
+                      next="running",
+                      trigger_record="V2TkStEv",
+                      target_id_path="host_id",
+                      patch_fields=[
+                        @core.FieldPatchSpec::new(
+                          property="ver",
+                          expr=@core.FieldPatchExpr::IncrementInt(
+                            field="ver",
+                            delta=1L,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  version_property=Some("ver"),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ])
+      let drv1 = open_driver()
+      let c1 = make_ctrl(s1, drv1, None)
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      let n = 4 + rng.next_int(4)
+      for i = 0; i < n; i = i + 1 {
+        let st = if i == n - 1 { "corrupted_illegal_state" } else { "idle" }
+        let _ = c1.create_fact(
+          "V2TkStHost",
+          Map([
+            ("code", @driver.SqlValue::Text("s_" + i.to_string())),
+            ("status", @driver.SqlValue::Text(st)),
+            ("ver", @driver.SqlValue::Int(i.to_int64())),
+          ]),
+        )
+      }
+      let before_snap = mig_fuzz_take_snapshot(
+        c1,
+        ["V2TkStHost", "V2TkStEv"],
+        [],
+        Map([]),
+      )
+      drv1.close()
+
+      let drv2 = open_driver()
+      let c2 = make_ctrl(s2, drv2, None)
+      let diff = engine.generate_migration_diff(c2)
+      let approved = approve_migration_diff(
+        diff,
+        mig_fuzz_build_decisions(
+          diff,
+          takeover_strategy_overrides=Map([
+            (
+              "v2_tk_st_rsm",
+              TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+            ),
+          ]),
+        ),
+      )
+      let mut rejected = false
+      try {
+        let _ = engine.migrate(
+          c2,
+          options=MigrationOptions::new(approved_diff=Some(approved)),
+        )
+      } catch {
+        MigrationError::InvalidPersistedState(..) => rejected = true
+        err => {
+          drv2.close()
+          fail(
+            fail_ctx(
+              "v2-preserve-state",
+              "expected InvalidPersistedState for illegal RSM state, got: " +
+              err.message(),
+            ),
+          )
+        }
+      }
+      if !rejected {
+        drv2.close()
+        fail(
+          fail_ctx(
+            "v2-preserve-state", "TakeoverPreserveExisting silently accepted illegal RSM state",
+          ),
+        )
+      }
+      drv2.close()
+
+      let drv3 = open_driver()
+      let c3 = make_ctrl(s1, drv3, None)
+      let att = engine.setup(c3, options=SetupMigrationOptions::attach())
+      if att.mode != Some(SetupManifestMode::Exact) {
+        drv3.close()
+        fail(
+          fail_ctx(
+            "v2-preserve-state-rollback", "v1 attach not Exact after rollback",
+          ),
+        )
+      }
+      let after_snap = mig_fuzz_take_snapshot(
+        c3,
+        ["V2TkStHost", "V2TkStEv"],
+        [],
+        Map([]),
+      )
+      {
+        errdefer @async.protect_from_cancel(async fn() { drv3.close() })
+        mig_fuzz_assert_snapshot_equal(
+          before_snap,
+          after_snap,
+          Map([]),
+          Map([]),
+          fail_ctx(
+            "v2-preserve-state-rollback", "v1 data drifted after preserve-state rollback",
+          ),
+        )
+      }
+      drv3.close()
+    }
+    DestrMutation::InvalidPreserveTakeoverCheck => {
+      let s1 = @core.Schema::compile([
+        @core.SchemaModule::new("v2_tk_chk_v1", entities=[
+          @core.Entity::new("V2TkChkHost", properties=[
+            @core.Property::string("code", nullable=false),
+            @core.Property::int("total", nullable=false),
+          ]),
+          @core.Entity::new("V2TkChkItem", properties=[
+            @core.Property::string("host_code", nullable=false),
+          ]),
+        ]),
+      ])
+      let s2 = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "v2_tk_chk_v2",
+          entities=[
+            @core.Entity::new(
+              "V2TkChkHost",
+              properties=[
+                @core.Property::string("code", nullable=false),
+                @core.Property::int("total", nullable=false),
+              ],
+              check_constraints=[
+                @core.CheckConstraint::new(
+                  "chk_total_nonneg",
+                  @core.ScalarExpr::gte(
+                    @core.ScalarExpr::col("total"),
+                    @core.ScalarExpr::int(0L),
+                  ),
+                ),
+              ],
+            ),
+            @core.Entity::new("V2TkChkItem", properties=[
+              @core.Property::string("host_code", nullable=false),
+            ]),
+          ],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              target=@core.BindingTarget::Property(
+                record="V2TkChkHost",
+                property="total",
+              ),
+              spec=@core.ComputationSpec::Count(
+                @core.CountSpec::new(record_name="V2TkChkItem"),
+              ),
+              join_key=Some(
+                @core.JoinKeySpec::equi_join([
+                  @core.KeyEquiJoinPair::new(
+                    host_property="code",
+                    source_property="host_code",
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        ),
+      ])
+      let drv1 = open_driver()
+      let c1 = make_ctrl(s1, drv1, None)
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      let n = 4 + rng.next_int(4)
+      for i = 0; i < n; i = i + 1 {
+        let tot : Int64 = if i == n - 1 { -5L } else { (i + 1).to_int64() }
+        let _ = c1.create_fact(
+          "V2TkChkHost",
+          Map([
+            ("code", @driver.SqlValue::Text("c_" + i.to_string())),
+            ("total", @driver.SqlValue::Int(tot)),
+          ]),
+        )
+      }
+      let before_snap = mig_fuzz_take_snapshot(
+        c1,
+        ["V2TkChkHost", "V2TkChkItem"],
+        [],
+        Map([]),
+      )
+      drv1.close()
+
+      let drv2 = open_driver()
+      let c2 = make_ctrl(s2, drv2, None)
+      let diff = engine.generate_migration_diff(c2)
+      let approved = approve_migration_diff(
+        diff,
+        mig_fuzz_build_decisions(
+          diff,
+          takeover_strategy_overrides=Map([
+            (
+              "V2TkChkHost.total",
+              TakeoverStrategy::TakeoverPreserveExisting.as_str(),
+            ),
+          ]),
+        ),
+      )
+      let mut rejected = false
+      try {
+        let _ = engine.migrate(
+          c2,
+          options=MigrationOptions::new(approved_diff=Some(approved)),
+        )
+      } catch {
+        MigrationError::InvalidApprovedDiff(..)
+        | MigrationError::Driver(_)
+        | MigrationError::Storage(_) => rejected = true
+        err => {
+          drv2.close()
+          fail(
+            fail_ctx(
+              "v2-preserve-check",
+              "unexpected error for CheckConstraint violation in preserve takeover: " +
+              err.message(),
+            ),
+          )
+        }
+      }
+      if !rejected {
+        drv2.close()
+        fail(
+          fail_ctx(
+            "v2-preserve-check", "TakeoverPreserveExisting silently bypassed CheckConstraint violation",
+          ),
+        )
+      }
+      drv2.close()
+
+      let drv3 = open_driver()
+      let c3 = make_ctrl(s1, drv3, None)
+      let att = engine.setup(c3, options=SetupMigrationOptions::attach())
+      if att.mode != Some(SetupManifestMode::Exact) {
+        drv3.close()
+        fail(
+          fail_ctx(
+            "v2-preserve-check-rollback", "v1 attach not Exact after rollback",
+          ),
+        )
+      }
+      let after_snap = mig_fuzz_take_snapshot(
+        c3,
+        ["V2TkChkHost", "V2TkChkItem"],
+        [],
+        Map([]),
+      )
+      {
+        errdefer @async.protect_from_cancel(async fn() { drv3.close() })
+        mig_fuzz_assert_snapshot_equal(
+          before_snap,
+          after_snap,
+          Map([]),
+          Map([]),
+          fail_ctx(
+            "v2-preserve-check-rollback", "v1 data drifted after preserve-check rollback",
+          ),
+        )
+      }
+      drv3.close()
+    }
+    DestrMutation::N1IncompatibleRejected => {
+      let incomp_kind = rng.next_int(3)
+      let s1 = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "v2_n1_v1",
+          entities=[
+            @core.Entity::new("V2N1Item", properties=[
+              @core.Property::string("code", nullable=false),
+              @core.Property::int("score", nullable=false),
+            ]),
+          ],
+          dictionaries=[
+            @core.RealDictionary::new("v2_n1_cnt", @core.ScalarType::Int),
+          ],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              target=@core.BindingTarget::Global("v2_n1_cnt"),
+              spec=@core.ComputationSpec::Count(
+                @core.CountSpec::new(record_name="V2N1Item"),
+              ),
+              version=Some("v1"),
+            ),
+          ],
+        ),
+      ])
+      // v2: N-1 COMPATIBLE evolution (add nullable col + non-unique index + OutboxSpec)
+      let s2_compat = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "v2_n1_v2",
+          entities=[
+            @core.Entity::new(
+              "V2N1Item",
+              properties=[
+                @core.Property::string("code", nullable=false),
+                @core.Property::int("score", nullable=false),
+                @core.Property::string("extra_note", nullable=true),
+              ],
+              indexes=[@core.IndexSpec::new("idx_n1_code", ["code"])],
+            ),
+          ],
+          dictionaries=[
+            @core.RealDictionary::new("v2_n1_cnt", @core.ScalarType::Int),
+          ],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              target=@core.BindingTarget::Global("v2_n1_cnt"),
+              spec=@core.ComputationSpec::Count(
+                @core.CountSpec::new(record_name="V2N1Item"),
+              ),
+              version=Some("v1"),
+            ),
+          ],
+          outboxes=[
+            @core.OutboxSpec::new(
+              name="n1_item_outbox",
+              topic="n1.item",
+              source_record="V2N1Item",
+            ),
+          ],
+        ),
+      ])
+      // v3: N-1 INCOMPATIBLE evolution (0: new UniqueConstraint, 1: new CheckConstraint, 2: computation semantic version change)
+      let s3_incompat = match incomp_kind {
+        0 =>
+          @core.Schema::compile([
+            @core.SchemaModule::new(
+              "v2_n1_v3",
+              entities=[
+                @core.Entity::new(
+                  "V2N1Item",
+                  properties=[
+                    @core.Property::string("code", nullable=false),
+                    @core.Property::int("score", nullable=false),
+                    @core.Property::string("extra_note", nullable=true),
+                  ],
+                  constraints=[
+                    @core.UniqueConstraint::new("uq_n1_code", ["code"]),
+                  ],
+                  indexes=[@core.IndexSpec::new("idx_n1_code", ["code"])],
+                ),
+              ],
+              dictionaries=[
+                @core.RealDictionary::new("v2_n1_cnt", @core.ScalarType::Int),
+              ],
+              computation_bindings=[
+                @core.ComputationBinding::new(
+                  target=@core.BindingTarget::Global("v2_n1_cnt"),
+                  spec=@core.ComputationSpec::Count(
+                    @core.CountSpec::new(record_name="V2N1Item"),
+                  ),
+                  version=Some("v1"),
+                ),
+              ],
+              outboxes=[
+                @core.OutboxSpec::new(
+                  name="n1_item_outbox",
+                  topic="n1.item",
+                  source_record="V2N1Item",
+                ),
+              ],
+            ),
+          ])
+        1 =>
+          @core.Schema::compile([
+            @core.SchemaModule::new(
+              "v2_n1_v3",
+              entities=[
+                @core.Entity::new(
+                  "V2N1Item",
+                  properties=[
+                    @core.Property::string("code", nullable=false),
+                    @core.Property::int("score", nullable=false),
+                    @core.Property::string("extra_note", nullable=true),
+                  ],
+                  check_constraints=[
+                    @core.CheckConstraint::new(
+                      "chk_n1_score_pos",
+                      @core.ScalarExpr::gte(
+                        @core.ScalarExpr::col("score"),
+                        @core.ScalarExpr::int(0L),
+                      ),
+                    ),
+                  ],
+                  indexes=[@core.IndexSpec::new("idx_n1_code", ["code"])],
+                ),
+              ],
+              dictionaries=[
+                @core.RealDictionary::new("v2_n1_cnt", @core.ScalarType::Int),
+              ],
+              computation_bindings=[
+                @core.ComputationBinding::new(
+                  target=@core.BindingTarget::Global("v2_n1_cnt"),
+                  spec=@core.ComputationSpec::Count(
+                    @core.CountSpec::new(record_name="V2N1Item"),
+                  ),
+                  version=Some("v1"),
+                ),
+              ],
+              outboxes=[
+                @core.OutboxSpec::new(
+                  name="n1_item_outbox",
+                  topic="n1.item",
+                  source_record="V2N1Item",
+                ),
+              ],
+            ),
+          ])
+        _ =>
+          @core.Schema::compile([
+            @core.SchemaModule::new(
+              "v2_n1_v3",
+              entities=[
+                @core.Entity::new(
+                  "V2N1Item",
+                  properties=[
+                    @core.Property::string("code", nullable=false),
+                    @core.Property::int("score", nullable=false),
+                    @core.Property::string("extra_note", nullable=true),
+                  ],
+                  indexes=[@core.IndexSpec::new("idx_n1_code", ["code"])],
+                ),
+              ],
+              dictionaries=[
+                @core.RealDictionary::new("v2_n1_cnt", @core.ScalarType::Int),
+              ],
+              computation_bindings=[
+                @core.ComputationBinding::new(
+                  target=@core.BindingTarget::Global("v2_n1_cnt"),
+                  spec=@core.ComputationSpec::Count(
+                    @core.CountSpec::new(
+                      record_name="V2N1Item",
+                      match_exp=Some(
+                        @core.BoolExp::atom(
+                          "score",
+                          @core.MatchOp::Gt(Json::number(10.0)),
+                        ),
+                      ),
+                    ),
+                  ),
+                  version=Some("v2"),
+                ),
+              ],
+              outboxes=[
+                @core.OutboxSpec::new(
+                  name="n1_item_outbox",
+                  topic="n1.item",
+                  source_record="V2N1Item",
+                ),
+              ],
+            ),
+          ])
+      }
+
+      // Install v1 + seed rows
+      let drv1 = open_driver()
+      let c1 = make_ctrl(s1, drv1, None)
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      for i = 0; i < 4; i = i + 1 {
+        let _ = c1.create_fact(
+          "V2N1Item",
+          Map([
+            ("code", @driver.SqlValue::Text("u_" + i.to_string())),
+            ("score", @driver.SqlValue::Int((20 + i * 5).to_int64())),
+          ]),
+        )
+      }
+      drv1.close()
+
+      // Migrate v1 -> v2 (MUST be N-1 compatible and allow old v1 replica DeclaredCompatible attach!)
+      let drv2 = open_driver()
+      let c2 = make_ctrl(s2_compat, drv2, None)
+      let diff2 = engine.generate_migration_diff(c2)
+      if !diff2.compatibility.compatible {
+        drv2.close()
+        fail(
+          fail_ctx(
+            "v2-n1-compat-allow",
+            "expected nullable col + non-unique index + OutboxSpec to be N-1 compatible, reasons=" +
+            @debug.to_string(diff2.compatibility.reasons),
+          ),
+        )
+      }
+      let appr2 = approve_migration_diff(diff2, mig_fuzz_build_decisions(diff2))
+      let _ = engine.migrate(
+        c2,
+        options=MigrationOptions::new(approved_diff=Some(appr2)),
+      )
+      // Old v1 replica attaches cleanly as DeclaredCompatible!
+      let c1_old = make_ctrl(s1, drv2, None)
+      let att_old = engine.setup(
+        c1_old,
+        options=SetupMigrationOptions::attach(),
+      )
+      if att_old.mode != Some(SetupManifestMode::DeclaredCompatible) {
+        drv2.close()
+        fail(
+          fail_ctx(
+            "v2-n1-compat-attach", "old v1 replica failed DeclaredCompatible attach after compatible v2 migrate",
+          ),
+        )
+      }
+      drv2.close()
+
+      // Migrate v2 -> v3 (MUST be N-1 INCOMPATIBLE and reject old v2 replica attach!)
+      let drv3 = open_driver()
+      let c3 = make_ctrl(s3_incompat, drv3, None)
+      let diff3 = engine.generate_migration_diff(c3)
+      if diff3.compatibility.compatible {
+        drv3.close()
+        fail(
+          fail_ctx(
+            "v2-n1-incompat-detect",
+            "expected N-1 incompatible evolution (kind=" +
+            incomp_kind.to_string() +
+            ") to have compatible=false",
+          ),
+        )
+      }
+      let appr3 = approve_migration_diff(diff3, mig_fuzz_build_decisions(diff3))
+      let _ = engine.migrate(
+        c3,
+        options=MigrationOptions::new(approved_diff=Some(appr3)),
+      )
+      let c2_old = make_ctrl(s2_compat, drv3, None)
+      let mut old_rejected = false
+      try {
+        let _ = engine.setup(c2_old, options=SetupMigrationOptions::attach())
+      } catch {
+        MigrationError::ManifestMismatch(..)
+        | MigrationError::SchemaSuperset(..) => old_rejected = true
+        err => {
+          drv3.close()
+          fail(
+            fail_ctx(
+              "v2-n1-incompat-attach",
+              "expected ManifestMismatch/SchemaSuperset for stale N-1 replica, got: " +
+              err.message(),
+            ),
+          )
+        }
+      }
+      if !old_rejected {
+        drv3.close()
+        fail(
+          fail_ctx(
+            "v2-n1-incompat-attach", "stale N-1 replica attached silently across incompatible v3 migration",
+          ),
+        )
+      }
+      drv3.close()
+    }
+    DestrMutation::BatchedAtomicGuardIsDeleted => {
+      let cbs = @computations.ComputationCallbacks::new()
+      cbs.register_transform_property("v2_guard_low_score", fn(_ctx, rec_opt) {
+        match rec_opt {
+          Some(r) =>
+            Some(
+              @driver.SqlValue::Bool(
+                mig_fuzz_sql_int(r.get("score")).unwrap_or(100L) < 20L,
+              ),
+            )
+          None => Some(@driver.SqlValue::Bool(false))
+        }
+      })
+      let s1 = @core.Schema::compile([
+        @core.SchemaModule::new("v2_guard_del_v1", entities=[
+          @core.Entity::new("V2GuardDoc", properties=[
+            @core.Property::string("label", nullable=false),
+            @core.Property::int("score", nullable=false),
+          ]),
+        ]),
+      ])
+      let s2 = @core.Schema::compile([
+        @core.SchemaModule::new("v2_guard_del_v2", entities=[
+          @core.Entity::new("V2GuardDoc", properties=[
+            @core.Property::string("label", nullable=false),
+            @core.Property::int("score", nullable=false),
+            @core.Property::string(
+              "tag",
+              default_value=Some(
+                @core.DefaultValueSpec::Literal(Json::string("migrated")),
+              ),
+            ),
+            @core.Property::boolean(
+              @core.hard_deletion_property_name,
+              nullable=true,
+              computation=Some(
+                @core.ComputationSpec::Transform({
+                  track: @core.TransformTrack::DataTrack(
+                    record_name="V2GuardDoc",
+                    attribute_query=["score"],
+                  ),
+                  callback_name: "v2_guard_low_score",
+                  async_config: None,
+                }),
+              ),
+            ),
+          ]),
+        ]),
+      ])
+      let drv1 = open_driver()
+      let c1 = make_ctrl(s1, drv1, Some(cbs))
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      let n = 14 + rng.next_int(5)
+      for i = 0; i < n; i = i + 1 {
+        let sc : Int64 = if i < 4 {
+          5L + i.to_int64()
+        } else {
+          50L + i.to_int64()
+        }
+        let _ = c1.create_fact(
+          "V2GuardDoc",
+          Map([
+            ("label", @driver.SqlValue::Text("doc_" + i.to_string())),
+            ("score", @driver.SqlValue::Int(sc)),
+          ]),
+        )
+      }
+      drv1.close()
+
+      // Generate & approve diff on pre-TOCTOU rows
+      let drv2 = open_driver()
+      let c2 = make_ctrl(s2, drv2, Some(cbs))
+      let diff = engine.generate_migration_diff(c2)
+      let approved = approve_migration_diff(
+        diff,
+        mig_fuzz_build_decisions(diff),
+      )
+      // Inject TOCTOU extra low-score row after approval
+      let c1_toctou = make_ctrl(s1, drv2, Some(cbs))
+      let _ = c1_toctou.create_fact(
+        "V2GuardDoc",
+        Map([
+          ("label", @driver.SqlValue::Text("toctou_doc")),
+          ("score", @driver.SqlValue::Int(1L)),
+        ]),
+      )
+      let before_snap = mig_fuzz_take_snapshot(
+        c1_toctou,
+        ["V2GuardDoc"],
+        [],
+        Map([(@core.hard_deletion_property_name, true), ("tag", true)]),
+      )
+      let mut rejected = false
+      try {
+        let _ = engine.migrate(
+          c2,
+          options=MigrationOptions::new(
+            approved_diff=Some(approved),
+            batch_size=Some(5),
+          ),
+        )
+      } catch {
+        MigrationError::DestructiveComputedOutput(..) => rejected = true
+        err => {
+          drv2.close()
+          fail(
+            fail_ctx(
+              "v2-guard-isdeleted",
+              "expected DestructiveComputedOutput on TOCTOU with batch_size=5, got: " +
+              err.message(),
+            ),
+          )
+        }
+      }
+      if !rejected {
+        drv2.close()
+        fail(
+          fail_ctx(
+            "v2-guard-isdeleted", "TOCTOU _isDeleted_ with batch_size=5 did not reject",
+          ),
+        )
+      }
+      // Verify checkpoint_json is None (never entered batched short-tx mode!)
+      let run_after = load_latest_migration_run(drv2)
+      let cp_opt = if bad_truth ==
+        DestrFuzzBadTruth::TakeoverOrAtomicGuardViolation {
+        Some("{\"stage\":\"leaked-batch-checkpoint\"}")
+      } else {
+        match run_after {
+          Some(r) => r.checkpoint_json
+          None => None
+        }
+      }
+      if cp_opt is Some(cp_raw) {
+        drv2.close()
+        fail(
+          fail_ctx(
+            "v2-guard-isdeleted-cp",
+            "expected checkpoint_json == None on guarded atomic rollback, got: " +
+            cp_raw,
+          ),
+        )
+      }
+      drv2.close()
+
+      // Verify zero rows deleted and zero partial writes leaked
+      let drv3 = open_driver()
+      let c3 = make_ctrl(s1, drv3, Some(cbs))
+      let after_snap = mig_fuzz_take_snapshot(
+        c3,
+        ["V2GuardDoc"],
+        [],
+        Map([(@core.hard_deletion_property_name, true), ("tag", true)]),
+      )
+      {
+        errdefer @async.protect_from_cancel(async fn() { drv3.close() })
+        mig_fuzz_assert_snapshot_equal(
+          before_snap,
+          after_snap,
+          Map([]),
+          Map([]),
+          fail_ctx(
+            "v2-guard-isdeleted-rollback", "partial deletions leaked on guarded batch_size=5 rollback",
+          ),
+        )
+      }
+      drv3.close()
+    }
+    DestrMutation::BatchedAtomicGuardConstraintTighten => {
+      let mode = seed % 3
+      let use_check = mode == 1
+      let use_unique_idx = mode == 2
+      let s1 = @core.Schema::compile([
+        @core.SchemaModule::new("v2_guard_cst_v1", entities=[
+          @core.Entity::new("V2GuardUser", properties=[
+            @core.Property::string("code", nullable=false),
+            @core.Property::int("score", nullable=false),
+          ]),
+        ]),
+      ])
+      let uqs : Array[@core.UniqueConstraint] = if mode == 0 {
+        [@core.UniqueConstraint::new("uq_guard_code", ["code"])]
+      } else {
+        []
+      }
+      let chks : Array[@core.CheckConstraint] = if use_check {
+        [
+          @core.CheckConstraint::new(
+            "chk_guard_score_pos",
+            @core.ScalarExpr::gt(
+              @core.ScalarExpr::col("score"),
+              @core.ScalarExpr::int(0L),
+            ),
+          ),
+        ]
+      } else {
+        []
+      }
+      let idxs : Array[@core.IndexSpec] = if use_unique_idx {
+        [@core.IndexSpec::new("idx_guard_code_uniq", ["code"], unique=true)]
+      } else {
+        []
+      }
+      let s2 = @core.Schema::compile([
+        @core.SchemaModule::new("v2_guard_cst_v2", entities=[
+          @core.Entity::new(
+            "V2GuardUser",
+            properties=[
+              @core.Property::string("code", nullable=false),
+              @core.Property::int("score", nullable=false),
+              @core.Property::string(
+                "extra",
+                default_value=Some(
+                  @core.DefaultValueSpec::Literal(Json::string("backfilled")),
+                ),
+              ),
+            ],
+            constraints=uqs,
+            check_constraints=chks,
+            indexes=idxs,
+          ),
+        ]),
+      ])
+      let drv1 = open_driver()
+      let c1 = make_ctrl(s1, drv1, None)
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      let n = 14 + rng.next_int(5)
+      for i = 0; i < n; i = i + 1 {
+        let code = if !use_check && i == n - 1 {
+          "u_0"
+        } else {
+          "u_" + i.to_string()
+        }
+        let sc : Int64 = if use_check && i == n - 1 {
+          -10L
+        } else {
+          (10 + i).to_int64()
+        }
+        let _ = c1.create_fact(
+          "V2GuardUser",
+          Map([
+            ("code", @driver.SqlValue::Text(code)),
+            ("score", @driver.SqlValue::Int(sc)),
+          ]),
+        )
+      }
+      let before_snap = mig_fuzz_take_snapshot(
+        c1,
+        ["V2GuardUser"],
+        [],
+        Map([("extra", true)]),
+      )
+      drv1.close()
+
+      let drv2 = open_driver()
+      let c2 = make_ctrl(s2, drv2, None)
+      let diff = engine.generate_migration_diff(c2)
+      let approved = approve_migration_diff(
+        diff,
+        mig_fuzz_build_decisions(diff),
+      )
+      let mut rejected = false
+      try {
+        let _ = engine.migrate(
+          c2,
+          options=MigrationOptions::new(
+            approved_diff=Some(approved),
+            batch_size=Some(5),
+          ),
+        )
+      } catch {
+        MigrationError::Driver(_)
+        | MigrationError::Storage(_)
+        | MigrationError::InvalidApprovedDiff(..) => rejected = true
+        err => {
+          drv2.close()
+          fail(
+            fail_ctx(
+              "v2-guard-constraint",
+              "unexpected error on guarded constraint tighten with batch_size=5: " +
+              err.message(),
+            ),
+          )
+        }
+      }
+      if !rejected {
+        drv2.close()
+        fail(
+          fail_ctx(
+            "v2-guard-constraint", "constraint tighten violation with batch_size=5 did not reject",
+          ),
+        )
+      }
+      let run_after = load_latest_migration_run(drv2)
+      match run_after {
+        Some(r) =>
+          if r.checkpoint_json is Some(cp_raw) {
+            drv2.close()
+            fail(
+              fail_ctx(
+                "v2-guard-constraint-cp",
+                "expected checkpoint_json == None on guarded constraint rollback, got: " +
+                cp_raw,
+              ),
+            )
+          }
+        None => ()
+      }
+      // Verify zero backfilled values leaked onto existing rows!
+      let q_tbl = drv2.dialect().quote_identifier("V2GuardUser")
+      let check_extra = drv2.query(
+        "SELECT COUNT(*) FROM " + q_tbl + " WHERE \"extra\" IS NOT NULL",
+        [],
+      ) catch {
+        _ => []
+      }
+      if check_extra.length() > 0 {
+        let leaked = match check_extra[0].get_at(0) {
+          Some(v) => sql_value_to_int64(v)
+          None => 0L
+        }
+        if leaked > 0L {
+          drv2.close()
+          fail(
+            fail_ctx(
+              "v2-guard-constraint-leak",
+              "batched backfill leaked " +
+              leaked.to_string() +
+              " non-null rows after guarded constraint rollback",
+            ),
+          )
+        }
+      }
+      drv2.close()
+
+      let drv3 = open_driver()
+      let c3 = make_ctrl(s1, drv3, None)
+      let after_snap = mig_fuzz_take_snapshot(
+        c3,
+        ["V2GuardUser"],
+        [],
+        Map([("extra", true)]),
+      )
+      {
+        errdefer @async.protect_from_cancel(async fn() { drv3.close() })
+        mig_fuzz_assert_snapshot_equal(
+          before_snap,
+          after_snap,
+          Map([]),
+          Map([]),
+          fail_ctx(
+            "v2-guard-constraint-rollback", "v1 snapshot drifted after guarded constraint rollback",
+          ),
+        )
+      }
+      drv3.close()
+    }
+    _ => fail(fail_ctx("v2-destr-dispatch", "unexpected non-v2 mutation"))
+  }
+}
+
+///|
+async test "[C03-03][Q07-C3-F2] migration_destructive_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, all 20 v1+v2 destructive/lossy/preserve-takeover/N-1/atomic-guard variants, approval necessity invariant, kill-resume & naive oracle) on SQLite and real PostgreSQL" {
   let seed_count = mig_fuzz_seed_count()
   let sqlite_path = "/tmp/axiom_q07_f2_" + @driver.test_pg_wt_hash() + ".db"
 
