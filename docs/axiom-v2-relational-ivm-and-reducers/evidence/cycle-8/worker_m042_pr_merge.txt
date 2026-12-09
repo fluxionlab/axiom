@@ -1,0 +1,50 @@
+=== VERIFY ZERO CODE DIFF BETWEEN CI-TESTED 69cc3f0 AND HEAD ===
+ZERO_CODE_DIFF_FROM_69cc3f0=OK
+=== PUSH BRANCH ===
+To https://github.com/fluxionlab/axiom.git
+   8be08af..da413dc  axiom-v2-relational-ivm-and-reducers -> axiom-v2-relational-ivm-and-reducers
+=== CREATE PR ===
+Warning: 1 uncommitted change
+PR_URL=https://github.com/fluxionlab/axiom/pull/6
+=== MERGE PR ===
+=== VERIFY PR STATE ===
+{"baseRefName":"main","headRefName":"axiom-v2-relational-ivm-and-reducers","mergeCommit":{"oid":"19811033a190eebe141ae83cfbba2f0fb0e7413c"},"mergedAt":"2026-12-09T19:09:36Z","number":6,"state":"MERGED","url":"https://github.com/fluxionlab/axiom/pull/6"}
+=== VERIFY origin/main ===
+From https://github.com/fluxionlab/axiom
+   18d6d02..1981103  main       -> origin/main
+1981103 (origin/main, origin/HEAD) Merge pull request #6 from fluxionlab/axiom-v2-relational-ivm-and-reducers
+da413dc (HEAD -> axiom-v2-relational-ivm-and-reducers, origin/axiom-v2-relational-ivm-and-reducers) Merge remote-tracking branch 'origin/main' into axiom-v2-relational-ivm-and-reducers
+18d6d02 (main) queue(axiom-v2-architecture): mark Q-04 axiom-v2-outbox-timers-and-external-process as fixed
+0727d96 Merge remote-tracking branch 'origin/main' into axiom-v2-outbox-timers-and-external-process
+13455d8 docs(axiom-v2-outbox-timers-and-external-process): archive Q-04 orchestrated task records and terminal summary
+=== PR #6 FINAL MERGE DIFF ON origin/main (18d6d02..1981103) ===
+src/computations/agg_common.mbt
+src/computations/average.mbt
+src/computations/bool_agg.mbt
+src/computations/computations.mbt
+src/computations/count.mbt
+src/computations/expr_eval.mbt
+src/computations/extremum.mbt
+src/computations/fuzz_common_test.mbt
+src/computations/keyed_projection.mbt
+src/computations/keyed_projection_wbtest.mbt
+src/computations/lookup.mbt
+src/computations/patch_eval.mbt
+src/computations/patch_eval_wbtest.mbt
+src/computations/pkg.generated.mbti
+src/computations/real_time.mbt
+src/computations/record_state_machine.mbt
+src/computations/scoped_sequence.mbt
+src/computations/summation.mbt
+src/computations/trace_and_callbacks.mbt
+src/computations/v2_extremum_contract_test.mbt
+src/computations/v2_keyed_groupby_contract_test.mbt
+src/computations/v2_keyed_projection_contract_test.mbt
+src/computations/v2_lookup_contract_test.mbt
+src/computations/v2_pg_concurrency_stress_test.mbt
+src/computations/v2_record_state_machine_contract_test.mbt
+src/computations/v2_record_state_machine_fuzz_test.mbt
+src/computations/v2_relational_ivm_generative_fuzz_test.mbt
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt
+src/computations/v2_sql_spy_test.mbt
+PR_6_ORIGIN_MAIN_EXCLUSIVE_DIR_OK (29 files, 0 violations)

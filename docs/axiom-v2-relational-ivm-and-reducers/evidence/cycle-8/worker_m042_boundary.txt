@@ -1,0 +1,39 @@
+=== EXCLUSIVE DIRECTORY BOUNDARY CHECK AFTER LATEST origin/main MERGE ===
+merge-base: 18d6d02ca2792f42b68f5272fe0fdc7f3eecf80f
+HEAD: da413dc28657f70ab1f4e97283bc036ec8cd71dc
+origin/main: 18d6d02ca2792f42b68f5272fe0fdc7f3eecf80f
+src/computations/agg_common.mbt
+src/computations/average.mbt
+src/computations/bool_agg.mbt
+src/computations/computations.mbt
+src/computations/count.mbt
+src/computations/expr_eval.mbt
+src/computations/extremum.mbt
+src/computations/fuzz_common_test.mbt
+src/computations/keyed_projection.mbt
+src/computations/keyed_projection_wbtest.mbt
+src/computations/lookup.mbt
+src/computations/patch_eval.mbt
+src/computations/patch_eval_wbtest.mbt
+src/computations/pkg.generated.mbti
+src/computations/real_time.mbt
+src/computations/record_state_machine.mbt
+src/computations/scoped_sequence.mbt
+src/computations/summation.mbt
+src/computations/trace_and_callbacks.mbt
+src/computations/v2_extremum_contract_test.mbt
+src/computations/v2_keyed_groupby_contract_test.mbt
+src/computations/v2_keyed_projection_contract_test.mbt
+src/computations/v2_lookup_contract_test.mbt
+src/computations/v2_pg_concurrency_stress_test.mbt
+src/computations/v2_record_state_machine_contract_test.mbt
+src/computations/v2_record_state_machine_fuzz_test.mbt
+src/computations/v2_relational_ivm_generative_fuzz_test.mbt
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt
+src/computations/v2_sql_spy_test.mbt
+EXCLUSIVE_DIR_CHECK_OK (29 files, 0 violations)
+=== MBTI & FMT CHECK ===
+Finished. moon: no work to do
+Finished. moon: ran 9 tasks, now up to date
+Finished. moon: ran 9 tasks, now up to date
+MBTI_NATIVE_JS_IDENTICAL=OK

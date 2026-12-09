@@ -1,0 +1,48 @@
+=== M-03.1 Worker Gates (2026-12-09T17:39:52Z) ===
+--- 1. moon fmt --check ---
+Finished. moon: ran 211 tasks, now up to date
+FMT_OK
+--- 2. moon info native vs js mbti parity ---
+Finished. moon: no work to do
+Finished. moon: no work to do
+MBTI_PARITY_OK
+--- 3. moon check --deny-warn (native & js) ---
+Finished. moon: ran 11 tasks, now up to date
+CHECK_NATIVE_OK
+Finished. moon: ran 11 tasks, now up to date
+CHECK_JS_OK
+--- 4. targeted new tests (patch_eval_wbtest + v2_record_state_machine_contract_test) ---
+./_build/native/debug/test/computations/computations.blackbox_test.exe v2_record_state_machine_contract_test.mbt:0-8
+./_build/native/debug/test/computations/computations.whitebox_test.exe patch_eval_wbtest.mbt:0-2
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:995 ("v2 RecordStateMachine: R-04 conflict classification matrix, FailWithConflict vs IgnoreStale, rollback, and ambiguity (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:43 ("v2 RecordStateMachine: factory registration, Properties + single Property mounts, and legacy StateMachine compatibility (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:694 ("v2 RecordStateMachine: single target resolution, compute_patch_name, and strict allowed_properties / read-only fence_property guards (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:2053 ("v2 RecordStateMachine: independent reference state machine oracle + 3-fault bad-truth injection self-check (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:318 ("v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + exact 18-digit Decimal(18, 6) + NowMs (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:1646 ("v2 RecordStateMachine: CompSqlSpyDriver single UPDATE, single Update event, zero Torn Rows, downstream cascade, and 4D routing (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:2445 ("v2 RecordStateMachine: domain Update trigger_keys, Delete old_record.*, and upstream Lookup DAG ordering (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:1379 ("v2 RecordStateMachine: Relation host JoinTable multi-column CAS & conflict classification (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/patch_eval_wbtest.mbt:15 ("patch_eval wb: all 17 ScalarExpr variants + exact 18-digit Decimal + 3VL") ok
+[fluxionlab/axiom] test computations/patch_eval_wbtest.mbt:350 ("patch_eval wb: all 10 FieldPatchExpr variants + ColumnLogicalKind normalization") ok
+Total tests: 10, passed: 10, failed: 0.
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.blackbox_test.js v2_record_state_machine_contract_test.mbt:0-8
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/computations/computations.whitebox_test.js patch_eval_wbtest.mbt:0-2
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:318 ("v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + exact 18-digit Decimal(18, 6) + NowMs (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:43 ("v2 RecordStateMachine: factory registration, Properties + single Property mounts, and legacy StateMachine compatibility (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:2445 ("v2 RecordStateMachine: domain Update trigger_keys, Delete old_record.*, and upstream Lookup DAG ordering (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:694 ("v2 RecordStateMachine: single target resolution, compute_patch_name, and strict allowed_properties / read-only fence_property guards (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:1646 ("v2 RecordStateMachine: CompSqlSpyDriver single UPDATE, single Update event, zero Torn Rows, downstream cascade, and 4D routing (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:1379 ("v2 RecordStateMachine: Relation host JoinTable multi-column CAS & conflict classification (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:995 ("v2 RecordStateMachine: R-04 conflict classification matrix, FailWithConflict vs IgnoreStale, rollback, and ambiguity (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/v2_record_state_machine_contract_test.mbt:2053 ("v2 RecordStateMachine: independent reference state machine oracle + 3-fault bad-truth injection self-check (SQLite + PG)") ok
+[fluxionlab/axiom] test computations/patch_eval_wbtest.mbt:15 ("patch_eval wb: all 17 ScalarExpr variants + exact 18-digit Decimal + 3VL") ok
+[fluxionlab/axiom] test computations/patch_eval_wbtest.mbt:350 ("patch_eval wb: all 10 FieldPatchExpr variants + ColumnLogicalKind normalization") ok
+Total tests: 10, passed: 10, failed: 0.
+--- 5. full src/computations test suite (native) ---
+Total tests: 145, passed: 145, failed: 0.
+--- 6. full src/computations test suite (js) ---
+Total tests: 145, passed: 145, failed: 0.
+--- 7. exclusive write directory check ---
+EXCLUSIVE_UNTRACKED_AND_MODIFIED_OK
+EXCLUSIVE_BRANCH_DIFF_OK
+=== ALL_M03_1_GATES_PASSED ===

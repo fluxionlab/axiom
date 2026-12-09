@@ -1,0 +1,23 @@
+=== 1. moon fmt --check ===
+Finished. moon: ran 212 tasks, now up to date
+=== 2. moon info native vs js mbti zero-divergence ===
+Finished. moon: no work to do
+Finished. moon: no work to do
+MBTI_NATIVE_JS_IDENTICAL=OK
+=== 3. moon check --deny-warn native + js ===
+Finished. moon: ran 10 tasks, now up to date
+Finished. moon: ran 14 tasks, now up to date
+=== 4. moon test src/computations --target native ===
+Total tests: 149, passed: 149, failed: 0.
+
+real	1m23.775s
+user	0m33.640s
+sys	0m3.935s
+=== 5. moon test src/computations --target js ===
+Total tests: 149, passed: 149, failed: 0.
+
+real	0m53.792s
+user	0m36.589s
+sys	0m4.206s
+=== 6. Exclusive write directory check ===
+EXCLUSIVE_DIR_CHECK_OK

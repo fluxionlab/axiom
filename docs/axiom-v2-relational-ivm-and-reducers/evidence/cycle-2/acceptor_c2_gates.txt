@@ -1,0 +1,49 @@
+=== Cycle 2 Independent Clean Worktree Verification ===
+Commit: b855db1b6d97f6fa637b8e63a7eee2891e52e72c
+Date: 2026-12-09T16:18:39Z
+
+Preparing worktree (detached HEAD b855db1)
+HEAD is now at b855db1 feat(computations): M-01.2 Min/Max/LatestBy semilattice handles, LIMIT 1 fallback, and extremum oracle
+--- 1. Exclusive Write Directory Check ---
+Merge base with origin/main: d3f0e71e4e1cad642c6be5576fcdc77c824fcb12
+src/computations/agg_common.mbt
+src/computations/average.mbt
+src/computations/bool_agg.mbt
+src/computations/computations.mbt
+src/computations/count.mbt
+src/computations/expr_eval.mbt
+src/computations/extremum.mbt
+src/computations/fuzz_common_test.mbt
+src/computations/pkg.generated.mbti
+src/computations/summation.mbt
+src/computations/v2_extremum_contract_test.mbt
+src/computations/v2_keyed_groupby_contract_test.mbt
+src/computations/v2_sql_spy_test.mbt
+Changed file count: 13
+EXCLUSIVE_DIR_CHECK_OK
+
+--- 2. Ensure Deps & PG ---
+
+--- 3. moon fmt --check ---
+Finished. moon: ran 202 tasks, now up to date
+MOON_FMT_CHECK_OK
+
+--- 4. moon info (native & js) .mbti drift/divergence check ---
+Finished. moon: ran 18 tasks, now up to date
+Finished. moon: ran 18 tasks, now up to date
+MBTI_ZERO_DRIFT_ZERO_DIVERGENCE_OK
+
+--- 5. moon check --deny-warn (native & js) ---
+Finished. moon: ran 22 tasks, now up to date
+Finished. moon: ran 22 tasks, now up to date
+MOON_CHECK_DENY_WARN_OK
+
+--- 6. moon test src/computations --target native ---
+Total tests: 114, passed: 114, failed: 0.
+NATIVE_TESTS_OK (73s)
+
+--- 7. moon test src/computations --target js ---
+Total tests: 114, passed: 114, failed: 0.
+JS_TESTS_OK (50s)
+
+=== ALL CYCLE 2 GATES PASSED ===

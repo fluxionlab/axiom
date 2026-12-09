@@ -1,0 +1,59 @@
+=== Cycle 5 Independent Clean Worktree Verification ===
+Commit: b68c35945e327668a49d767c452584701b2ddd10
+Date: 2026-12-09T17:44:57Z
+
+Preparing worktree (detached HEAD b68c359)
+HEAD is now at b68c359 feat(computations): M-03.1 ScalarExpr/FieldPatchExpr evaluator, RecordStateMachineHandle atomic CAS, R-04 conflict matrix, and oracle
+--- 1. Exclusive Write Directory Check ---
+Merge base with origin/main: d3f0e71e4e1cad642c6be5576fcdc77c824fcb12
+src/computations/agg_common.mbt
+src/computations/average.mbt
+src/computations/bool_agg.mbt
+src/computations/computations.mbt
+src/computations/count.mbt
+src/computations/expr_eval.mbt
+src/computations/extremum.mbt
+src/computations/fuzz_common_test.mbt
+src/computations/keyed_projection.mbt
+src/computations/keyed_projection_wbtest.mbt
+src/computations/lookup.mbt
+src/computations/patch_eval.mbt
+src/computations/patch_eval_wbtest.mbt
+src/computations/pkg.generated.mbti
+src/computations/record_state_machine.mbt
+src/computations/summation.mbt
+src/computations/trace_and_callbacks.mbt
+src/computations/v2_extremum_contract_test.mbt
+src/computations/v2_keyed_groupby_contract_test.mbt
+src/computations/v2_keyed_projection_contract_test.mbt
+src/computations/v2_lookup_contract_test.mbt
+src/computations/v2_record_state_machine_contract_test.mbt
+src/computations/v2_sql_spy_test.mbt
+Changed file count: 23
+EXCLUSIVE_DIR_CHECK_OK
+
+--- 2. Ensure Deps & PG ---
+
+--- 3. moon fmt --check ---
+Finished. moon: ran 211 tasks, now up to date
+MOON_FMT_CHECK_OK
+
+--- 4. moon info (native & js) .mbti drift/divergence check ---
+Finished. moon: ran 18 tasks, now up to date
+Finished. moon: ran 18 tasks, now up to date
+MBTI_ZERO_DRIFT_ZERO_DIVERGENCE_OK
+
+--- 5. moon check --deny-warn (native & js) ---
+Finished. moon: ran 22 tasks, now up to date
+Finished. moon: ran 22 tasks, now up to date
+MOON_CHECK_DENY_WARN_OK
+
+--- 6. moon test src/computations --target native ---
+Total tests: 145, passed: 145, failed: 0.
+NATIVE_TESTS_OK (78s)
+
+--- 7. moon test src/computations --target js ---
+Total tests: 145, passed: 145, failed: 0.
+JS_TESTS_OK (53s)
+
+=== ALL CYCLE 5 GATES PASSED ===

@@ -1,0 +1,11 @@
+=== 1. moon fmt --check ===
+Finished. moon: ran 200 tasks, now up to date
+=== 2. moon check --deny-warn native & js ===
+Finished. moon: ran 15 tasks, now up to date
+Finished. moon: ran 7 tasks, now up to date
+=== 3. moon test src/computations --target native ===
+Total tests: 107, passed: 107, failed: 0.
+=== 4. moon test src/computations --target js ===
+Total tests: 107, passed: 107, failed: 0.
+=== 5. exclusive write directory check ===
+EXCLUSIVE_DIR_OK

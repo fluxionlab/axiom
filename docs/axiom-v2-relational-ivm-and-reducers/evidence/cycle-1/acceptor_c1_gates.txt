@@ -1,0 +1,16 @@
+=== Clean Clone Verification (commit c1a7f5f73e8767e277b5b5706a83cb26ebea1b73) ===
+Date: 2026-12-09T15:52:14Z
+--- [0] ensure-deps.sh ---
+--- [1] moon fmt --check ---
+Finished. moon: ran 200 tasks, now up to date
+--- [2] moon info & native/js .mbti divergence check ---
+Finished. moon: ran 18 tasks, now up to date
+Finished. moon: ran 18 tasks, now up to date
+--- [3] moon check --deny-warn --target native & js ---
+Finished. moon: ran 22 tasks, now up to date
+Finished. moon: ran 22 tasks, now up to date
+--- [4] moon test src/computations --target native ---
+Total tests: 107, passed: 107, failed: 0.
+--- [5] moon test src/computations --target js ---
+Total tests: 107, passed: 107, failed: 0.
+=== ALL CLEAN CLONE GATES PASSED ===

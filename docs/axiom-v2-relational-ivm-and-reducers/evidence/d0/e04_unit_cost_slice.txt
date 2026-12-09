@@ -1,0 +1,8 @@
+=== E-04: Real Slice Unit Cost Benchmark (src/computations, 6 contract suites) ===
+  native_numeric_agg_contract            |   1.08s | Total tests: 18, passed: 18, failed: 0.
+  native_state_machine_contract          |   0.31s | Total tests: 8, passed: 8, failed: 0.
+  native_transform_contract              |   1.07s | Total tests: 8, passed: 8, failed: 0.
+  native_scoped_sequence_contract        |   0.60s | Total tests: 8, passed: 8, failed: 0.
+  native_realtime_dict_custom_contract   |   0.71s | Total tests: 12, passed: 12, failed: 0.
+  native_4d_routing                      |   0.73s | Total tests: 2, passed: 2, failed: 0.
+Median single contract suite duration (n=6): 0.72s

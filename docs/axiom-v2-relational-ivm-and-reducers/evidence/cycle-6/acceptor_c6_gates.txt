@@ -1,0 +1,62 @@
+=== Cycle 6 Independent Acceptance Gate Run ===
+Commit: ae160c9f2bf2ba11ab31cad9db5a0b2b88fb769c
+Timestamp: 2026-12-09T18:08:24Z
+
+=== 1. Exclusive Directory Boundary Check ===
+Merge-base: d3f0e71e4e1cad642c6be5576fcdc77c824fcb12
+Changed code files count: 26
+src/computations/agg_common.mbt
+src/computations/average.mbt
+src/computations/bool_agg.mbt
+src/computations/computations.mbt
+src/computations/count.mbt
+src/computations/expr_eval.mbt
+src/computations/extremum.mbt
+src/computations/fuzz_common_test.mbt
+src/computations/keyed_projection.mbt
+src/computations/keyed_projection_wbtest.mbt
+src/computations/lookup.mbt
+src/computations/patch_eval.mbt
+src/computations/patch_eval_wbtest.mbt
+src/computations/pkg.generated.mbti
+src/computations/real_time.mbt
+src/computations/record_state_machine.mbt
+src/computations/scoped_sequence.mbt
+src/computations/summation.mbt
+src/computations/trace_and_callbacks.mbt
+src/computations/v2_extremum_contract_test.mbt
+src/computations/v2_keyed_groupby_contract_test.mbt
+src/computations/v2_keyed_projection_contract_test.mbt
+src/computations/v2_lookup_contract_test.mbt
+src/computations/v2_record_state_machine_contract_test.mbt
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt
+src/computations/v2_sql_spy_test.mbt
+EXCLUSIVE_DIR_CHECK_OK (26 files, 0 violations)
+
+=== 2. Clean Detached Worktree Setup ===
+Preparing worktree (detached HEAD ae160c9)
+HEAD is now at ae160c9 feat(computations): M-03.2 ScopedSequence range reservation, canonical scope key, and RealTime schedule_timer hook
+
+=== 3. moon fmt --check ===
+Finished. moon: ran 212 tasks, now up to date
+MOON_FMT_CHECK_OK
+
+=== 4. moon info (native vs js .mbti drift & divergence check) ===
+Finished. moon: ran 18 tasks, now up to date
+Finished. moon: ran 18 tasks, now up to date
+MBTI_ZERO_DRIFT_ZERO_DIVERGENCE_OK
+
+=== 5. moon check --deny-warn (native & js) ===
+Finished. moon: ran 22 tasks, now up to date
+Finished. moon: ran 22 tasks, now up to date
+MOON_CHECK_DENY_WARN_BOTH_OK
+
+=== 6. moon test src/computations --target native ===
+Total tests: 149, passed: 149, failed: 0.
+NATIVE_TEST_ELAPSED_SEC=85
+
+=== 7. moon test src/computations --target js ===
+Total tests: 149, passed: 149, failed: 0.
+JS_TEST_ELAPSED_SEC=54
+
+=== ALL CYCLE 6 ACCEPTANCE GATES PASSED ===

@@ -1,0 +1,21 @@
+=== [1] moon info + native/js .mbti parity ===
+Finished. moon: ran 9 tasks, now up to date
+Finished. moon: ran 9 tasks, now up to date
+Finished. moon: no work to do
+=== [2] moon fmt --check ===
+Finished. moon: no work to do
+=== [3] moon check --deny-warn --target native && --target js ===
+Finished. moon: ran 9 tasks, now up to date
+Finished. moon: ran 9 tasks, now up to date
+=== [4] git status -s ===
+?? docs/axiom-v2-relational-ivm-and-reducers/
+?? src/computations/v2_pg_concurrency_stress_test.mbt
+?? src/computations/v2_record_state_machine_fuzz_test.mbt
+?? src/computations/v2_relational_ivm_generative_fuzz_test.mbt
+STATIC_AND_STATUS_OK
+=== [5] Checkpoint commit ===
+8be08afd6bd5006e0980263c15023472c0f82a84
+=== [6] Exclusive write directory check ===
+EXCLUSIVE_DIR_CHECK_OK
+=== [7] Changed files count ===
+      29

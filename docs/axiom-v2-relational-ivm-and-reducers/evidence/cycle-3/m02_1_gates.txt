@@ -1,0 +1,54 @@
+=== 1. moon fmt --check ===
+Finished. moon: ran 204 tasks, now up to date
+FMT_OK
+=== 2. moon info (native vs js .mbti zero drift/divergence) ===
+Finished. moon: no work to do
+Finished. moon: ran 11 tasks, now up to date
+MBTI_ZERO_DIVERGENCE_OK
+=== 3. moon check --deny-warn (native & js) ===
+Finished. moon: ran 14 tasks, now up to date
+Finished. moon: ran 14 tasks, now up to date
+CHECK_DENY_WARN_OK
+=== 4. moon test src/computations --target native ===
+Total tests: 123, passed: 123, failed: 0.
+NATIVE_TESTS_OK
+=== 5. moon test src/computations --target js ===
+Total tests: 123, passed: 123, failed: 0.
+JS_TESTS_OK
+=== 6. Exclusive write directory check ===
+ M src/computations/computations.mbt
+ M src/computations/pkg.generated.mbti
+?? docs/axiom-v2-relational-ivm-and-reducers/
+?? src/computations/lookup.mbt
+?? src/computations/v2_lookup_contract_test.mbt
+docs/axiom-v2-relational-ivm-and-reducers/axiom-v2-relational-ivm-and-reducers-acceptance.md
+docs/axiom-v2-relational-ivm-and-reducers/axiom-v2-relational-ivm-and-reducers-review.md
+docs/axiom-v2-relational-ivm-and-reducers/axiom-v2-relational-ivm-and-reducers-task.md
+docs/axiom-v2-relational-ivm-and-reducers/axiom-v2-relational-ivm-and-reducers.md
+docs/axiom-v2-relational-ivm-and-reducers/evidence/cycle-1/acceptor_c1_gates.txt
+docs/axiom-v2-relational-ivm-and-reducers/evidence/cycle-1/m01_1_gates.txt
+docs/axiom-v2-relational-ivm-and-reducers/evidence/cycle-2/acceptor_c2_gates.txt
+docs/axiom-v2-relational-ivm-and-reducers/evidence/cycle-2/m01_2_gates.txt
+docs/axiom-v2-relational-ivm-and-reducers/evidence/cycle-3/m02_1_gates.txt
+docs/axiom-v2-relational-ivm-and-reducers/evidence/d0/baseline_ci.txt
+docs/axiom-v2-relational-ivm-and-reducers/evidence/d0/e02_and_e03_probes.txt
+docs/axiom-v2-relational-ivm-and-reducers/evidence/d0/e04_unit_cost_slice.txt
+docs/axiom-v2-relational-ivm-and-reducers/evidence/snapshots/design-d0/axiom-v2-relational-ivm-and-reducers-review.md
+docs/axiom-v2-relational-ivm-and-reducers/evidence/snapshots/design-d0/axiom-v2-relational-ivm-and-reducers.md
+docs/axiom-v2-relational-ivm-and-reducers/retro.md
+src/computations/agg_common.mbt
+src/computations/average.mbt
+src/computations/bool_agg.mbt
+src/computations/computations.mbt
+src/computations/count.mbt
+src/computations/expr_eval.mbt
+src/computations/extremum.mbt
+src/computations/fuzz_common_test.mbt
+src/computations/lookup.mbt
+src/computations/pkg.generated.mbti
+src/computations/summation.mbt
+src/computations/v2_extremum_contract_test.mbt
+src/computations/v2_keyed_groupby_contract_test.mbt
+src/computations/v2_lookup_contract_test.mbt
+src/computations/v2_sql_spy_test.mbt
+EXCLUSIVE_DIR_CHECK_OK

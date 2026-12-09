@@ -1,0 +1,51 @@
+=== E-02/E-03: Authoritative ComputationSpec Population (src/core/pkg.generated.mbti) ===
+Total ComputationSpec variants: 18
+  - Count                | register_factory=True  | register_binding_factory=False | stub_unsupported=False
+  - Summation            | register_factory=True  | register_binding_factory=False | stub_unsupported=False
+  - WeightedSummation    | register_factory=True  | register_binding_factory=False | stub_unsupported=False
+  - Average              | register_factory=True  | register_binding_factory=False | stub_unsupported=False
+  - Every                | register_factory=True  | register_binding_factory=False | stub_unsupported=False
+  - Any                  | register_factory=True  | register_binding_factory=False | stub_unsupported=False
+  - Transform            | register_factory=True  | register_binding_factory=False | stub_unsupported=False
+  - StateMachine         | register_factory=True  | register_binding_factory=False | stub_unsupported=False
+  - RealTime             | register_factory=True  | register_binding_factory=False | stub_unsupported=False
+  - ScopedSequence       | register_factory=True  | register_binding_factory=False | stub_unsupported=False
+  - RealDictionary       | register_factory=True  | register_binding_factory=False | stub_unsupported=False
+  - Custom               | register_factory=True  | register_binding_factory=False | stub_unsupported=False
+  - Min                  | register_factory=False | register_binding_factory=False | stub_unsupported=True 
+  - Max                  | register_factory=False | register_binding_factory=False | stub_unsupported=True 
+  - LatestBy             | register_factory=False | register_binding_factory=False | stub_unsupported=True 
+  - Lookup               | register_factory=False | register_binding_factory=False | stub_unsupported=True 
+  - KeyedProjection      | register_factory=False | register_binding_factory=False | stub_unsupported=True 
+  - RecordStateMachine   | register_factory=False | register_binding_factory=False | stub_unsupported=True 
+
+=== Frozen Upstream Primitives Verification ===
+  [OK] storage::ERStorage::atomic_delta_in_tx
+  [OK] storage::ERStorage::compare_and_set_record_in_tx
+  [OK] storage::ERStorage::upsert_by_key_in_tx
+  [OK] storage::ERStorage::find_in_tx(lock_mode)
+  [OK] storage::ERStorage::find_one_in_tx(lock_mode)
+  [OK] storage::RowLockMode::ForShare
+  [OK] storage::RowLockMode::ForUpdate
+  [OK] runtime::ComputationRegistry::register_binding_factory
+  [OK] runtime::Controller::register_computation_binding_factory
+  [OK] runtime::ComputationTarget::Properties
+  [OK] runtime::ComputationOutput::RecordPatch
+  [OK] runtime::ComputationContext::schedule_timer
+  [OK] runtime::RuntimeError::ConcurrencyConflict
+
+=== Q-03 Feature Slice Baseline Status ===
+  [FAIL] Binding-aware factory registration
+  [FAIL] KeyEquiJoin in agg_common.mbt
+  [FAIL] Decimal aggregation in agg_common.mbt
+  [FAIL] atomic_delta_in_tx pushdown in computations
+  [FAIL] MinHandle/MaxHandle/LatestByHandle
+  [FAIL] LookupHandle
+  [FAIL] KeyedProjectionHandle
+  [FAIL] RecordStateMachineHandle
+  [FAIL] reserve_sequence_range
+  [FAIL] RealTime schedule_timer hook
+  [FAIL] v2_relational_ivm_generative_fuzz
+  [FAIL] v2_record_state_machine_fuzz
+  [FAIL] PG READ COMMITTED concurrency suite
+Summary: passed=0, missing=13, unknown=0, total=13

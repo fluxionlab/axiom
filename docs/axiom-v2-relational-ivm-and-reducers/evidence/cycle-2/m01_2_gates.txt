@@ -1,0 +1,37 @@
+=== 1. moon fmt --check ===
+Finished. moon: ran 202 tasks, now up to date
+=== 2. moon info (native vs js .mbti parity) ===
+Finished. moon: ran 3 tasks, now up to date
+Finished. moon: ran 11 tasks, now up to date
+MBTI_PARITY_OK
+=== 3. moon check --deny-warn (native & js) ===
+Finished. moon: ran 14 tasks, now up to date
+Finished. moon: ran 14 tasks, now up to date
+=== 4. moon test src/computations --target native ===
+Total tests: 114, passed: 114, failed: 0.
+=== 5. moon test src/computations --target js ===
+Total tests: 114, passed: 114, failed: 0.
+=== 6. Exclusive write directory check ===
+ M src/computations/computations.mbt
+ M src/computations/pkg.generated.mbti
+ M src/computations/v2_sql_spy_test.mbt
+?? docs/axiom-v2-relational-ivm-and-reducers/
+?? src/computations/extremum.mbt
+?? src/computations/v2_extremum_contract_test.mbt
+ALL_M01_2_GATES_PASSED
+=== 7. Post-commit checkpoint & exclusive directory check ===
+b855db1b6d97f6fa637b8e63a7eee2891e52e72c
+src/computations/agg_common.mbt
+src/computations/average.mbt
+src/computations/bool_agg.mbt
+src/computations/computations.mbt
+src/computations/count.mbt
+src/computations/expr_eval.mbt
+src/computations/extremum.mbt
+src/computations/fuzz_common_test.mbt
+src/computations/pkg.generated.mbti
+src/computations/summation.mbt
+src/computations/v2_extremum_contract_test.mbt
+src/computations/v2_keyed_groupby_contract_test.mbt
+src/computations/v2_sql_spy_test.mbt
+EXCLUSIVE_DIR_CHECK_OK
