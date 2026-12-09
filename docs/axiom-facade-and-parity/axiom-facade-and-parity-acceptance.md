@@ -23,7 +23,7 @@
 
 ## 下一步要达成的结果
 
-- **目标里程碑与步**：`M-03 Step 3.2` — 按 `D-06` 与 `D-07` 实现 `--target native` Perceus 内存压力回归测试（`[Q08-C3-P1]`）与可执行文档 `README.mbt.md`（`G6`、`[Q08-C3-R1]`），跑通全部 12/12 契约单元、扩展 `--taboo-seeds 8` 与完整 `bash scripts/ci.sh`，提交检查点并将 `M-03` 标为 `待审` 交 Cycle 6 独立验收者做最终里程碑闭环与终验。
+- **目标里程碑与步**：`M-03 Step 3.2` — 按 `D-06` 与 `D-07` 实现 `--target native` Perceus 内存压力回归测试（`[Q08-C3-P1]`）与可执行文档 `README.mbt.md`（`G6`、`[Q08-C3-R1]`），跑通全部 12/12 契约单元（含 Cycle 6 独立评审留档 `snapshot review-c6` 并修复后的 `check_q08_contracts.mjs:runReadmeCell`）、扩展 `--taboo-seeds 8` 与完整 `bash scripts/ci.sh`，提交检查点并将 `M-03` 标为 `待审` 交 Cycle 7 独立验收者做最终里程碑闭环与终验。
 - **必须成立的不变量**：
   1. **`[Q08-C3-P1]` Perceus 原生内存无环压力回归（按 `D-06` 与 `REQ-06`）**：
      - 在 `src/perceus_stress_test.mbt` 中经顶层 `@axiom` 门面实现 `[Q08-C3-P1]` 压力测试，读取环境变量 `AXIOM_PERCEUS_ITERS`（默认 `200`，用于常驻 CI）；
@@ -44,12 +44,12 @@
   - `node docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs . --contract 2 --taboo-seeds 8` 保持 `4/4 PASS`；
   - `bash scripts/ci.sh` 一次性退出码 `0` 且后置 `G7=PASS`（PG `127.0.0.1:55439` 零孤儿库）；
   - 交付前完成对抗自查（例如验证篡改 `README.mbt.md` 某 `mbt check` 断言立即使 `R1` 变红，或验证 `AXIOM_PERCEUS_ITERS` 在原生二进制中真实驱动迭代与派发计数，还原后恢复全绿）；
-  - 提交检查点，将设计文档中 `M-03` 状态标为 `待审`（不标 `已完成`，留待 Cycle 6 独立验收者在干净克隆上做终验并裁定 `M-03 已完成`、`R-06 已退休` 与任务 `已完成`），并在本文件末尾写明「工作者提案」。
-- **下一圈可二元判定的预期（供 Cycle 6 验收者核对）**：
+  - 提交检查点，将设计文档中 `M-03` 状态标为 `待审`（不标 `已完成`，留待 Cycle 7 独立验收者在干净克隆上做终验并裁定 `M-03 已完成`、`R-06 已退休` 与任务 `已完成`），并在本文件末尾写明「工作者提案」。
+- **下一圈可二元判定的预期（供 Cycle 7 验收者核对）**：
   1. `check_q08_gates.mjs .` 达到 `7/7 PASS`（`G6` 由 `FAIL` 转为 `PASS`），`check_q08_contracts.mjs . --contract all` 达到 **`12/12 PASS`**（进度量 `q08-contract-cells-passing(up)` 从 `9` 升至 `12`），且 `--contract 2 --taboo-seeds 8` 保持 `4/4 PASS`；
-  2. `[Q08-C3-P1]` 在 `200/400/600/800/1000/1200` 6 点等步长曲线上每点回显精确匹配 `iters` 与 `dispatches >= 2 * iters`，RSS 稳态斜率 `<= 4096 B/iter`、总增量 `<= 8 MiB`、无连续窗口单调超标；`README.mbt.md`（含 `README.md -> README.mbt.md` 与 `src/README.mbt.md -> ../README.mbt.md`）全部 `>= 5` 个纯 `@axiom` 门面 `mbt check` 块零未执行围栏且在 `native`/`js` 全部真实执行通过；
+  2. `[Q08-C3-P1]` 在 `200/400/600/800/1000/1200` 6 点等步长曲线上每点回显精确匹配 `iters` 与 `dispatches >= 2 * iters`，RSS 稳态斜率 `<= 4096 B/iter`、总增量 `<= 8 MiB`、无连续窗口单调超标；`README.mbt.md`（含 `README.md -> README.mbt.md` 与 `src/README.mbt.md -> ../README.mbt.md`）全部 `>= 5` 个纯 `@axiom` 门面 `mbt check` 块零未执行围栏且经已修复并资格化的 `runReadmeCell` 在 `native`/`js` 逐索引全部真实执行通过；
   3. 完整 `bash scripts/ci.sh` 在全新干净克隆上一次性退出码 `0`（零警告、零 `.mbti` 漂移、测试后 PG `127.0.0.1:55439` 零孤儿库），`M-03` 可标为 `已完成`、风险 `R-06` 标为 `已退休`，全任务可进入 `已完成` 终态。
-- **预计投入**：工作者 Step 3.2 约 `16–24 分钟`（Perceus 压测实现与 6 点曲线实测、`README.mbt.md` 双后端 `mbt check` 编写、全量 `12/12` 契约与 `ci.sh` 回归）；独立验收者 Cycle 6（最终里程碑与任务终验，含全新干净克隆全量 `contract all`、`--taboo-seeds 8` 与 `ci.sh`）约 `10–14 分钟`。
+- **预计投入**：工作者 Step 3.2 剩余收口约 `5–10 分钟`（基于已修复 `runReadmeCell` 重跑 `contract all`、对抗自查、检查点提交与提案）；独立验收者 Cycle 7（最终里程碑与任务终验，含全新干净克隆全量 `contract all`、`--taboo-seeds 8`、`ci.sh` 及核对 `review-c6` 快照差异）约 `10–14 分钟`。
 
 ## 门禁
 

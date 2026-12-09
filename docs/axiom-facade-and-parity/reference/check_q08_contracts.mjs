@@ -419,6 +419,19 @@ function runPerceusCell(repoDir, curve) {
   };
 }
 
+function parseMoonTestResultBlocks(stdout) {
+  const blocks = [];
+  const re = /----- BEGIN MOON TEST RESULT -----\r?\n([\s\S]*?)\r?\n----- END MOON TEST RESULT -----/g;
+  for (const m of stdout.matchAll(re)) {
+    try {
+      blocks.push(JSON.parse(m[1].trim()));
+    } catch (e) {
+      return { error: `Malformed MOON TEST RESULT JSON: ${e.message}`, blocks: [] };
+    }
+  }
+  return { error: null, blocks };
+}
+
 function runReadmeCell(repoDir, gateMap) {
   const t0 = Date.now();
   const g6 = gateMap["G6"];
@@ -431,23 +444,110 @@ function runReadmeCell(repoDir, gateMap) {
   }
   const results = [];
   for (const target of ["native", "js"]) {
-    const r = runCmd("moon", ["test", "--target", target, "./src/README.mbt.md"], repoDir);
-    const parsed = parsePassedCount(`${r.stdout}\n${r.stderr}`);
+    const tTarget = Date.now();
+    // 1. Discover README.mbt.md test indices on this target via package outline
+    //    (MoonBit 1.0 canonicalizes symlink path ./src/README.mbt.md -> ../README.mbt.md outside src/ package).
+    const outline = runCmd("moon", ["test", "--target", target, "--outline", "./src"], repoDir);
+    if (outline.status !== 0) {
+      return {
+        status: "FAIL",
+        durationMs: Date.now() - t0,
+        detail: `README.mbt.md outline failed on ${target}: ${(outline.stderr || outline.stdout).slice(-500)}`,
+      };
+    }
+    const indices = [];
+    for (const line of outline.stdout.split("\n")) {
+      const m = line.match(/\bREADME\.mbt\.md:\d+\s+index=(\d+)\b/);
+      if (m) indices.push(Number(m[1]));
+    }
+    const uniqueIndices = Array.from(new Set(indices)).sort((a, b) => a - b);
+    if (uniqueIndices.length === 0 || uniqueIndices.length !== g6.declaredTestsInFences) {
+      return {
+        status: "UNKNOWN",
+        durationMs: Date.now() - t0,
+        detail: `README.mbt.md ${target} outline mismatch: expected ${g6.declaredTestsInFences}, discovered ${uniqueIndices.length}`,
+      };
+    }
+
+    // 2. Build root package blackbox test artifact
+    const build = runCmd("moon", ["test", "--target", target, "--build-only", "./src"], repoDir);
+    if (build.status !== 0) {
+      return {
+        status: "FAIL",
+        durationMs: Date.now() - t0,
+        detail: `README.mbt.md build failed on ${target}: ${(build.stderr || build.stdout).slice(-500)}`,
+      };
+    }
+    const artifactPath =
+      target === "native"
+        ? path.join(repoDir, "_build/native/debug/test/axiom.blackbox_test.exe")
+        : path.join(repoDir, "_build/js/debug/test/axiom.blackbox_test.js");
+    if (!fs.existsSync(artifactPath)) {
+      return {
+        status: "UNKNOWN",
+        durationMs: Date.now() - t0,
+        detail: `README.mbt.md test artifact not found for ${target}: ${artifactPath}`,
+      };
+    }
+
+    // 3. Execute ONLY the discovered README.mbt.md indices and verify per-index JSON results
+    const selector = uniqueIndices.map((idx) => `README.mbt.md:${idx}-${idx + 1}`).join("/");
+    const r =
+      target === "native"
+        ? runCmd(artifactPath, [selector], repoDir)
+        : runCmd("node", ["--enable-source-maps", artifactPath, selector], repoDir);
     if (r.status !== 0) {
       return {
         status: "FAIL",
         durationMs: Date.now() - t0,
-        detail: `README.mbt.md failed on ${target}: ${(r.stderr || r.stdout).slice(-500)}`,
+        detail: `README.mbt.md failed on ${target} (exit ${r.status}): ${(r.stderr || r.stdout).slice(-500)}`,
       };
     }
-    if (!parsed || parsed.total !== g6.declaredTestsInFences || parsed.passed !== parsed.total) {
+    const parsed = parseMoonTestResultBlocks(r.stdout);
+    if (parsed.error) {
       return {
-        status: !parsed || parsed.total === 0 ? "UNKNOWN" : "FAIL",
+        status: "UNKNOWN",
         durationMs: Date.now() - t0,
-        detail: `README.mbt.md ${target} count mismatch: expected ${g6.declaredTestsInFences}, got ${JSON.stringify(parsed)}`,
+        detail: `README.mbt.md ${target} result parse error: ${parsed.error}`,
       };
     }
-    results.push(`${target}:${parsed.passed}/${parsed.total}(${r.durationMs}ms)`);
+    const readmeResults = parsed.blocks.filter((b) => b && b.type === "result" && b.file === "README.mbt.md");
+    const byIndex = new Map();
+    for (const b of readmeResults) {
+      if (byIndex.has(b.index)) {
+        return {
+          status: "UNKNOWN",
+          durationMs: Date.now() - t0,
+          detail: `README.mbt.md ${target} emitted duplicate result for index ${b.index}`,
+        };
+      }
+      byIndex.set(b.index, b);
+    }
+    for (const idx of uniqueIndices) {
+      const res = byIndex.get(idx);
+      if (!res || typeof res.message !== "string") {
+        return {
+          status: "UNKNOWN",
+          durationMs: Date.now() - t0,
+          detail: `README.mbt.md ${target} missing valid result block for index ${idx}`,
+        };
+      }
+      if (res.message !== "") {
+        return {
+          status: "FAIL",
+          durationMs: Date.now() - t0,
+          detail: `README.mbt.md ${target} test index=${idx} failed: ${res.message.slice(0, 400)}`,
+        };
+      }
+    }
+    if (byIndex.size !== g6.declaredTestsInFences) {
+      return {
+        status: "UNKNOWN",
+        durationMs: Date.now() - t0,
+        detail: `README.mbt.md ${target} result count mismatch: expected ${g6.declaredTestsInFences}, got ${byIndex.size}`,
+      };
+    }
+    results.push(`${target}:${byIndex.size}/${g6.declaredTestsInFences}(${Date.now() - tTarget}ms)`);
   }
   return {
     status: "PASS",

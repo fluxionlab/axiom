@@ -478,3 +478,53 @@
 - **本轮用量**：无；付费外部调用：`0`。
 - **活动墙钟**：< 1 分钟。
 - **下一步**：等待工作者完成 `M-03 Step 3.2` 检查点提交、标记 `M-03` 为 `待审` 并填写「工作者提案」。
+
+---
+
+## [Cycle 6 工作者提问 → 提请独立评审] 主 agent — 冻结契约脚本 `check_q08_contracts.mjs:runReadmeCell` CLI 缺陷请裁定
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **工作者问题**：`M-03 Step 3.2` 工作者已完成 `src/perceus_stress_test.mbt`（`[Q08-C3-P1]` 6 点等步长 RSS 曲线实测 `262 B/iter` PASS）、`src/README.mbt.md -> ../README.mbt.md` 与含 5 个纯 `@axiom` 门面 `mbt check` 测试块的 `README.mbt.md`（`G6=PASS`、`G1..G7` 全绿，且 5/5 块经 `moon test -f "*readme*"` 与直接调用编译产物 `README.mbt.md:0-5` 在 `native` 与 `js` 均已通过）。但执行 `check_q08_contracts.mjs . --contract 3` 时，脚本 `runReadmeCell` 第 434 行调用 `moon test --target <target> ./src/README.mbt.md` 触发 MoonBit 1.0 符号链接路径规范化报错：`Cannot find package to build based on input path /Users/camus/Work/fluxionlab/axiom`（因 `src/README.mbt.md` 按 `REQ-07`/`D-07`/`G6` 是指向 `../README.mbt.md` 的符号链接，而仓根无 `moon.pkg`；d0 实验 `E-02` 实际用的是 `moon test --target <target> ./src -f ...` 与编译产物 `README.mbt.md:0-2`）。工作者询问是否允许及由谁修复 `check_q08_contracts.mjs:runReadmeCell`（不放宽任何契约语义：改为经 `moon test --target <target> --outline ./src` 枚举全部 `README.mbt.md:*` 索引 + `--build-only ./src` 后直接执行 `README.mbt.md:0-<N>` 并逐条校验全部 `N === g6.declaredTestsInFences` 个测试的 `"message":""`）。
+- **主 agent 处置（按「对话边界」与固定约束 6）**：因 `docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs` 属于已冻结的验收契约判定器，主 agent 不直接修改或放行，先起独立评审（进入方式：运行期复评）核验该验证脚本 CLI 缺陷并作出有约束力的裁定，再按独立评审结论回答工作者（工作者目前处于等待回答状态，正在后台跑不依赖该回答的 `bash scripts/ci.sh`）。
+- **偏离说明**：无。
+- **证据位置**：`docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs` L421-455、`docs/axiom-facade-and-parity/evidence/d0/e01_e02_facade_readme_exp.txt`。
+- **本轮用量**：无；付费外部调用：`0`。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待独立评审（运行期复评）对 `check_q08_contracts.mjs:runReadmeCell` 修复方案作出裁定，随后回复工作者继续完成 `M-03 Step 3.2`。
+
+## [Cycle 6 独立评审 — 运行期复评] 核验并修复 `check_q08_contracts.mjs:runReadmeCell` 符号链接 CLI 缺陷（`继续`）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`继续`（`cycle: 5/10 -> 6/8`；账本新增 `B-04` 并随独立修复与 6 项资格化置为 `closed`）。确认 `check_q08_contracts.mjs:434` 调用 `moon test --target <target> ./src/README.mbt.md` 属纯判定器脚本 CLI 缺陷（MoonBit 1.0 对符号链接 `src/README.mbt.md -> ../README.mbt.md` 做 `realpath` 规范化导致定位到无 `moon.pkg` 的仓根，而 d0 实验 `E-02` 实际使用 `--outline ./src` + 直接执行黑盒测试产物）。已先留档不可变快照 `evidence/snapshots/review-c6/`，再由独立评审直接将 `reference/check_q08_contracts.mjs:runReadmeCell` 替换为 `--outline ./src` + `--build-only ./src` + 逐索引解析 `MOON TEST RESULT` JSON 块强校验 `file==="README.mbt.md"` 且 `message===""`（双目标 `native`/`js`），在不放宽任何契约语义与零残余容忍的前提下完成 6 项正/负向资格化；按前 5 圈零返工实测将预计总圈数 `C` 由 `10` 修正为 `8`（设计文档 §7 保留旧值 `10`）。
+- **上一轮与历次预期核对**：
+  - 历次（Cycle 1–5）15/15 条可二元判定预期全部命中，`M-01`（2 圈）、`M-02`（2 圈）、`M-03 Step 3.1`（1 圈）零返工闭环，未闭合实现缺陷 0 项，无不当偏离；
+  - Cycle 5 写下的 `M-03 Step 3.2` 三条预期仍在当前在途步内执行中（**待 Cycle 7 独立验收者最终核对**；本次独立复评确认 `G6` 符号链接与 5 块 `mbt check` 均已在工作树就位，且经修复的 `runReadmeCell` 在隔离副本实测 `native:5/5(61ms), js:5/5(224ms)`）。
+- **本轮预期与预计投入**（对下一圈 `M-03 Step 3.2` 收口与 Cycle 7 终验）：
+  - 预期 1：`check_q08_gates.mjs .` 达 `7/7 PASS`，`check_q08_contracts.mjs . --contract all` 达 `12/12 PASS`（进度量 `9 -> 12`），`--contract 2 --taboo-seeds 8` 保持 `4/4 PASS`；
+  - 预期 2：`[Q08-C3-P1]` 6 点等步长曲线回显与 RSS 斜率/总增量/单调门禁全通，`[Q08-C3-R1]` 经已修复 `runReadmeCell` 在 `native`/`js` 逐索引 `5/5 PASS`；
+  - 预期 3：完整 `bash scripts/ci.sh` 在干净克隆一次性退出码 `0`（PG 零孤儿库），`M-03` 标为 `已完成`、`R-06` 标为 `已退休`、全任务进入 `已完成`；
+  - 预计投入：工作者 Step 3.2 剩余收口约 `5–10 分钟`；独立验收者 Cycle 7 终验约 `10–14 分钟`。
+- **偏离说明**：无（复现与 6 项资格化均在隔离临时副本 `/tmp/axiom-q08-review-c6` 与 `/tmp/axiom-q08-review-qual` 中完成并已清理，避免与后台 `ci.sh` 争抢工作树 `_build`；`reference/check_q08_contracts.mjs` 改动由独立评审在存 `snapshot review-c6` 后直接落盘，保持工作者不触碰冻结参考脚本的职责边界）。
+- **证据位置**：
+  - `docs/axiom-facade-and-parity/evidence/snapshots/review-c6/`
+  - `docs/axiom-facade-and-parity/evidence/cycle-6/review_c6_readme_cell_qual.txt`
+  - `docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-review.md`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity.md`（状态头 `cycle: 6/8`）
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-acceptance.md`
+- **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
+- **活动墙钟**：约 5 分钟（11:32–11:37 CST）。
+- **下一步**：主 agent 按本复评结论回复等待中的 `M-03 Step 3.2` 工作者（通知其冻结脚本 `runReadmeCell` 已由独立评审留档修复，无需修改 `reference/`，直接重跑全量契约与自查、提交检查点并标 `M-03` 为 `待审`），随后派发 Cycle 7 独立验收者做终验。
+
+---
+
+## [Cycle 6 回答工作者提问] 主 agent — 按独立评审（运行期复评）结论回复 `M-03 Step 3.2` 工作者
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **工作者问题**：`check_q08_contracts.mjs:434` 中 `runReadmeCell` 调用 `moon test --target <target> ./src/README.mbt.md` 因 MoonBit 1.0 符号链接路径规范化报错，询问是否允许及由谁修复。
+- **主 agent 回答**：独立评审（Cycle 6 运行期复评，结论 `继续`，`cycle` 推进至 `6/8`，`B-04` 记账闭合）已存 `snapshot review-c6`、亲自修复 `docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs:runReadmeCell` 并完成 6/6 正负向资格化（`evidence/cycle-6/review_c6_readme_cell_qual.txt`）。请工作者**不要**修改 `reference/` 下任何脚本，直接基于主 agent 已提交的更新版 `check_q08_contracts.mjs` 重跑 `check_q08_contracts.mjs . --contract all`、`--contract 2 --taboo-seeds 8`、`check_q08_gates.mjs .` 与对抗自查，落盘证据到 `evidence/cycle-7/`，提交代码与文档检查点、将 `M-03` 标为 `待审` 并写就「工作者提案」。
+- **是否构成新决定**：否（纯判定器脚本 CLI 缺陷修复，已由独立评审于 `B-04` 账本与设计 §5 契约 3 / §7 估算统一修订并归档）。
+- **证据位置**：`docs/axiom-facade-and-parity/axiom-facade-and-parity-review.md`、`docs/axiom-facade-and-parity/evidence/cycle-6/review_c6_readme_cell_qual.txt`。
+- **本轮用量**：无；付费外部调用：`0`。
+- **活动墙钟**：< 1 分钟。
+- **下一步**：等待 `M-03 Step 3.2` 工作者完成最终自测、检查点提交、`M-03` 标 `待审` 与「工作者提案」，随后派发 Cycle 7 独立验收者做终验。

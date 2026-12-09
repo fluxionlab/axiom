@@ -10,6 +10,7 @@
 | N-01 | d0 | note | G4 / check_q08_gates.mjs（.mbti 类型级内部泄露与 const 扫描） | G4 parseTopLevelValues 目前仅扫描顶层 pub fn 与 pub let，未涵盖 pub const 与未被引用的内部 pub struct/pub enum。实测 src/migration/pkg.generated.mbti 存在 1 个零字段/零方法/零公开引用的内部泄露类型 DriverFaultState（src/migration/fault_injector.mbt:214），且在 74 个内部 pub fn 收紧为私有后，CascadeDeletionScopeResult、MigrationDeletionAudit、MigrationOpLogEntry、RecomputeExecutionOutcome、SetupAcceptance、StateGraphChange 等 6 个内部辅助类型也会变为孤立公开类型；另 runtime:real_dictionary_table_name 与 storage:real_dictionary_table_name 在 ALLOWED_PUBLIC_TOP_LEVEL_VALUES 中重复存在。建议在 M-01 Step 1.2 收紧 src/migration/.mbti 时顺带审阅上述内部类型可见性，并在 parseTopLevelValues 补上 const 匹配（非阻塞，因 REQ-02 聚焦 pub fn/pub let）。 | note | |
 | N-02 | d0 | note | G5 / G6 / G7 / check_q08_gates.mjs（静态门禁细节对齐） | 三处非阻塞门禁细节建议顺手对齐：(1) G5 struct 正则未覆盖泛型结构体 struct Foo[T] { ... }，建议补 (?:\[[^\]]*\])?；(2) G6 校验 fenceCount < 4 而 D-07 与 M-03 要求 >= 5 个 mbt check 块（且 G6 未静态拒绝 README.mbt.md 中非可执行的 moonbit 围栏）；(3) G7 注释提及 no 5432 hardcoding 且契约 3 写明 127.0.0.1:55439 不可连判 UNKNOWN，而当前 checkG7 未扫描 src/ 是否硬编码 5432/iris-wt- 且 psql 失败返回 FAIL 而非 UNKNOWN。 | note | |
 | N-03 | d1 | note | R-05 / R-06（设计文档风险表文案同步） | R-05 摘要仍提及「新增 5 类声明期守卫…静态环检」，R-06 摘要仍写「200/600/1200 RSS 曲线」，而权威正文 D-03、D-06、契约 3、M-02/M-03 与 check_q08_contracts.mjs 均已更新为「环检测单一权威边界（视图环归 Schema::new，计算图环归 ComputationSourceMap::build）」及「200/400/600/800/1000/1200 6 点等步长曲线」。非阻塞注意事项，执行与验收以 D-03/D-06/契约 3/判定器脚本为准。 | note | |
+| B-04 | c6 | blocking | 契约:契约3（check_q08_contracts.mjs:runReadmeCell CLI 缺陷） | 冻结契约脚本 check_q08_contracts.mjs:434 调用 moon test --target <target> ./src/README.mbt.md 触发 MoonBit 1.0 符号链接路径规范化错误（将 src/README.mbt.md -> ../README.mbt.md 解析至无 moon.pkg 的仓根），导致合法 5/5 README mbt check 在 native/js 上必然误报 FAIL。独立复评已在隔离副本复现并在不放宽任何契约语义的前提下替换 runReadmeCell 为 --outline ./src + --build-only ./src + 逐索引 JSON 结果强校验（含同步/异步断言失败、编译错误与缺符号链接负向资格化验证，证据：evidence/cycle-6/review_c6_readme_cell_qual.txt）。 | closed | c6: 独立评审已留档 snapshot review-c6 并直接修复 docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs（parseMoonTestResultBlocks + runReadmeCell），正/负向 6 项资格化全通（native:5/5, js:5/5；同步/异步断言失败、编译错误、缺符号链接全部立即 FAIL），零残余容忍与契约覆盖完全保持 |
 
 ## [Design Round 0] 独立评审结论：`需要修订`
 
@@ -35,3 +36,20 @@
   3. **真实切片运行、单位成本、估算与硬预算**：**通过**（三份契约均在基线 `7330a7a8` 实测计数与单位成本，独立复跑结果一致；`C = 10` 有 `Q-05`/`Q-07` 实测依据与假设及核对点；硬预算三项与估算严格分开）。
   4. **风险清单与立项期义务及首里程碑竖切**：**通过**（立项期义务 `R-01`、`R-02`、`R-03` 均以真实正/负向实验退休，`R-04..R-06` 均有明确退休里程碑与分支，`M-01` 为真实竖切片）。
 - **结论**：`通过`。已将状态头更新为 `status: 实现中`，`next-step` 设为 `M-01 Step 1.1`，并在验收记录写入 Step 1.1 的不变量、预期与预计投入。可以开始实现。
+
+## [Cycle 6 运行期复评] 独立评审结论：`继续`
+
+- **进入原因**：`M-03 Step 3.2` 工作者报告冻结契约脚本 `docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs:runReadmeCell`（L434）在 `README.mbt.md` 已通过 `G6` 后执行 `moon test --target <target> ./src/README.mbt.md` 触发 MoonBit 1.0 符号链接路径规范化错误（`Cannot find package to build based on input path <repoRoot>`），主 agent 按固定约束 6 与「对话边界」提请独立评审裁定。
+- **历次执行、预期核对与推进健康度审查**：
+  - 预期命中率：Cycle 1–5 连续 5 圈共 15/15 条可二元判定预期全部命中，`M-01`（2 圈）、`M-02`（2 圈）与 `M-03 Step 3.1`（1 圈）均零返工一次闭环，未闭合实现缺陷 0 项，无偏离违背目的的记录，主 agent 遇到冻结脚本问题严格走独立评审通道未越权改判。
+  - **两问独立裁定**：
+    1. **当前完成条件是否仍能以有界工作达成？** **是**。`M-01`、`M-02` 已完成，`M-03 Step 3.1` 四象限逐字节对账（`sha256=fd0dc6d53a312893`）已验收通过，`M-03 Step 3.2` 产物已就位，唯一阻塞是冻结脚本 `runReadmeCell` L434 与 MoonBit 1.0 符号链接 CLI 语义冲突的纯判定器脚本缺陷。
+    2. **按此继续推进是否仍是达成任务目标的合理投入？** **是**。替换 `runReadmeCell` 调用方式零放宽任何契约语义，只需 1 步收尾 + 1 圈独立终验（预计 `Cycle 7`）即可闭环全部 3 个里程碑与 12/12 契约单元。
+- **独立复现与替换方法资格化验证**（证据：`docs/axiom-facade-and-parity/evidence/cycle-6/review_c6_readme_cell_qual.txt`）：
+  - **复现旧脚本缺陷**：在隔离副本 `/tmp/axiom-q08-review-c6` 复现 `moon test --target native ./src/README.mbt.md` 与 `--target js ./src/README.mbt.md` 均报 `Cannot find package to build based on input path`（因 `src/README.mbt.md -> ../README.mbt.md` 被 `realpath` 规范化到无 `moon.pkg` 的仓根；而 d0 实验 `E-02` 实际使用 `--outline ./src` + 直接调用测试产物，d0/d1 因 `G6=FAIL` 早退未触发 L434）。
+  - **替换并严格强化 `runReadmeCell`（不放宽残余容忍 0）**：已先存不可变快照 `evidence/snapshots/review-c6/`，再将 `reference/check_q08_contracts.mjs` 的 `runReadmeCell` 替换为：`G6=PASS` 前置 → 对 `native` 与 `js` 分别运行 `moon test --target <t> --outline ./src` 核对 `README.mbt.md:*` 发现数 `=== g6.declaredTestsInFences`（否则 `UNKNOWN`）→ `--build-only ./src` 检查产物存在（否则 `UNKNOWN`）→ 仅执行发现的 `README.mbt.md:<idx>-<idx+1>` 索引并经 `parseMoonTestResultBlocks` 逐条解析 `----- BEGIN MOON TEST RESULT -----` JSON 块，强校验退出码 0、零畸形 JSON、每个发现索引恰有一条 `file==="README.mbt.md"` 结果且 `message===""`（特别堵住直接执行测试产物断言失败时进程退出码仍为 0、若仅用子串匹配 `"message":""` 会被索引 0 通过掩盖索引 4 失败的漏洞）。
+  - **6 项正/负向资格化全通**：在隔离副本 `/tmp/axiom-q08-review-qual` 实测 `POS-valid-5-blocks`（`PASS: native:5/5, js:5/5`）、`NEG-sync-assert-fail`（index=0 `FAIL`）、`NEG-async-assert-fail`（index=4 `FAIL`）、`NEG-compile-error`（build `FAIL`）、`NEG-missing-symlink`（`G6` `FAIL`）、`POS-restored`（`exit=0, PASS`），临时目录已清理。
+- **账本、估算与状态头更新**：
+  - 账本登记 `B-04` 并随独立验证修复置为 `closed`；
+  - 本次运行期复评计入 1 圈（`cycle: 5/10 -> 6/8`），依据前 5 圈零返工实测将预计总圈数 `C` 由 `10` 修正为 `8`（设计文档 §7 保留旧值 `10`：已用 6 圈 + 预计 Cycle 7 终验闭环 + 1 圈可选缓冲）；
+  - 结论：**`继续`**。主 agent 可回复当前等待中的 `M-03 Step 3.2` 工作者：独立评审已留档 `snapshot review-c6` 并直接修复 `docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs:runReadmeCell`（工作者无需改动 `reference/`），请基于已更新脚本完成 `check_q08_contracts.mjs . --contract all`、`--contract 2 --taboo-seeds 8`、`check_q08_gates.mjs .`、对抗自查、检查点提交与标 `M-03` 为 `待审`，交 Cycle 7 独立验收者终验。

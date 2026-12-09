@@ -1,7 +1,7 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 5/10
+cycle: 6/8
 current-milestone: M-03
 milestones: 2/3
 risks: 5/6
@@ -161,7 +161,7 @@ next-step: M-03 Step 3.2：按 D-06 与 D-07 实现 src/perceus_stress_test.mbt�
 - **人口的权威来源**：
   1. 子系统与象限人口：全部 8 个子包功能组合 × 4 执行象限 `{SQLite, PostgreSQL(127.0.0.1:55439)} × {native, js}`，由 `[Q08-C3-E1]` / `[Q08-C3-E2]` 输出 `AXIOM_Q08_SNAPSHOT:{sqlite,postgres}=<canonical_json>` 并由判定器逐字节机检四象限等价；
   2. 内存压力人口：`[Q08-C3-P1]` 原生测试可执行文件在 **6 点等步长迭代曲线** `AXIOM_PERCEUS_ITERS ∈ {200, 400, 600, 800, 1000, 1200}`（预热 `200` + `5` 个 `+200` 等步长窗口）下的 `/usr/bin/time -l` 实测 `maximum resident set size` 与 `AXIOM_Q08_PERCEUS:iters=<N>,dispatches=<D>` 执行回显（加 `G5` 81 生产文件静态扫描）；
-  3. 文档人口：`README.mbt.md` 中由正则解析出的全部 ```` ```mbt check ```` 测试块全集（要求 `>= 5` 块且零未执行 `moonbit`/`mbt` 围栏），与 `moon test --target native --outline ./src` 发现的 `README.mbt.md:*` 测试全集 1:1 核对；
+  3. 文档人口：`README.mbt.md` 中由正则解析出的全部 ```` ```mbt check ```` 测试块全集（要求 `>= 5` 块且零未执行 `moonbit`/`mbt` 围栏），与 `moon test --target {native,js} --outline ./src` 发现的 `README.mbt.md:*` 测试全集 1:1 核对，并逐索引验证每个 `mbt check` 块在 `native` 与 `js` 下的结构化测试结果均无失败消息；
   4. 仓库门禁人口：`bash scripts/ci.sh` 全部 7 步门禁 + `G7` PG 零孤儿库与 5432 防护检查。
 - **信任基**：MoonBit 1.0 编译器、macOS `libsqlite3` & Homebrew `libpq`、Node 26 `node:sqlite` & `pg`、Docker `axiom-pg-test`（`127.0.0.1:55439`）、macOS `/usr/bin/time -l`、仓库脚本 `scripts/ci.sh`。
 - **未知即失败**：任一单元 `[Q08-C3-E1/E2/P1/R1]` 匹配 0 测试、缺失或重复 `AXIOM_Q08_SNAPSHOT:` / `AXIOM_Q08_PERCEUS:` 标记、`README.mbt.md` 声明的 `mbt check` 数量与 `moon test --outline` 发现数不一致、`/usr/bin/time -l` 未能解析 RSS、或 `G7` 无法连接 `127.0.0.1:55439` 时，均判 `UNKNOWN` 并失败；任一象限快照字节分歧、实际迭代数 `!= requested_iters`、实际派发数 `< 2 * iters` 或 RSS 增长超阈值均判 `FAIL`。
@@ -169,7 +169,7 @@ next-step: M-03 Step 3.2：按 D-06 与 D-07 实现 src/perceus_stress_test.mbt�
 - **资格化方式**：
   - `E1/E2` 跨目标/跨方言四象限对账：d1 隔离克隆已实测正面四象限一致 `PASS`、SQLite vs PG 分歧 `FAIL`、同方言 `native` vs `js` 分歧 `FAIL`、缺失快照标记 `UNKNOWN`（`evidence/d1/b01_four_quadrant_snapshot_qual.txt`）；
   - `P1` Perceus 原生内存曲线：d1 隔离克隆已实测 6 点等步长 clean 循环 `PASS`（斜率 `-33 B/iter`）、刻意 2 节点 Perceus 引用环 ~64 KiB/iter 泄漏 `FAIL`（斜率 `82,362 B/iter`、总增量 `82.4 MiB`）、忽略环境变量固定 50 次 `FAIL`、缺失执行回显 `UNKNOWN`（`evidence/d1/b02_perceus_qual.txt`）；
-  - `R1` README 执行：隔离克隆 `E-02` 已正向验证 `README.mbt.md` 双后端 `async test` 发现与运行，基线未链接且不足 5 块判 `FAIL`。
+  - `R1` README 执行：隔离克隆 `E-02` 已正向验证 `README.mbt.md` 双后端 `async test` 发现与运行，基线未链接且不足 5 块判 `FAIL`。**Cycle 6 运行期复评修订（留档 `evidence/snapshots/review-c6/`）**：旧实现 `check_q08_contracts.mjs:runReadmeCell` L434 调用 `moon test --target <target> ./src/README.mbt.md` 因 MoonBit 1.0 将符号链接 `src/README.mbt.md -> ../README.mbt.md` 规范化至无 `moon.pkg` 的仓根而必然报错（d0/d1 因 `G6=FAIL` 早退未触发）；独立评审已在不放宽残余容忍（仍为 `0`）与覆盖范围的前提下将其替换为 `moon test --target <t> --outline ./src` + `--build-only ./src` + 仅运行全部发现索引并逐索引解析 `MOON TEST RESULT` JSON 块强校验 `file==="README.mbt.md"` 且 `message===""`（双目标 `native`/`js`），在隔离副本完成 6 项正/负向资格化（正向 5/5 `PASS`；同步 `inspect` 失败、异步 `assert_eq` 失败、编译错误、缺符号链接全部立即 `FAIL`，证据：`evidence/cycle-6/review_c6_readme_cell_qual.txt`）。
 - **一次真实切片上的运行**（基线 `7330a7a8`，清单位置 `docs/axiom-facade-and-parity/evidence/d1/slice_contracts_d1.txt` + `evidence/d0/slice_contracts_baseline.json` + 基线 `bash scripts/ci.sh`）：
   - 单元计数（5 单元）：`PASS = 0`（基线 `bash scripts/ci.sh` 单独实测通过 252/252 native + 252/252 js + 10/10 wasm-gc，耗时 ~120 s），`FAIL = 1`（`Q08-C3-R1`），`UNKNOWN = 3`（`Q08-C3-E1/E2/P1`），`SKIPPED = 1`（`Q08-C3-CI` `--skip-ci`）；
   - 实测单位成本（从 d0/d1 7 个门禁 + 11 个契约单元采样）：`G1..G7` 全套门禁 `1.54 s`（单门禁中位 `29 ms`，含 toolchain 检查 `690 ms`）；`E-02` README 双后端执行 `~2.5 s`；`P1` 6 点等步长曲线探测 `~2 s`（实际业务压力循环预计 `10–25 s`）；全量 `bash scripts/ci.sh` `~120 s`。
@@ -217,11 +217,11 @@ next-step: M-03 Step 3.2：按 D-06 与 D-07 实现 src/perceus_stress_test.mbt�
 
 ## 7. 估算与硬预算
 
-- **预计总圈数 `C = 10`（来源与依据）**：
-  - 依据 `Q-05`（`docs/axiom-activity-workflows/retro.md`：功能步均值 `14.5 min/步`，验收均值 `4.6 min/圈`，复评率 `0.00`）与 `Q-07`（`docs/axiom-schema-migration/retro.md`：功能步均值 `22.0 min/步`，修复步均值 `8.9 min/步`，验收均值 `9.4 min/圈`，复评率 `0.067`，复盘建议「功能步数 × 1.5–1.8 + 复评缓冲」），结合本任务 6 个功能步（`M-01` 2 步、`M-02` 2 步、`M-03` 2 步）与实测门禁耗时（`G1..G7` `1.54 s`，全量 `scripts/ci.sh` `~120 s`）：
-    - 预计实现/验收圈数：`6` 功能圈 + `3` 对抗修复缓冲圈 + `1` 可选复评缓冲圈 = **`10` 圈**；
-    - 预计单步墙钟：工作者功能步 `14–22 min/步`、修复步 `8–12 min/步`；独立验收者常规圈 `5–8 min/圈`、里程碑闭环全量 `ci.sh` 圈 `8–14 min/圈`；独立评审 `4–6 min/轮`；
-    - 下一次估算核对点：`M-01` 完成验收后核对实际圈数与单步耗时。
+- **预计总圈数 `C = 8`（Cycle 6 运行期复评修正；立项初值 `C = 10` 保留）**：
+  - **立项初值依据（`C = 10`）**：依据 `Q-05`（`docs/axiom-activity-workflows/retro.md`：功能步均值 `14.5 min/步`，验收均值 `4.6 min/圈`，复评率 `0.00`）与 `Q-07`（`docs/axiom-schema-migration/retro.md`：功能步均值 `22.0 min/步`，修复步均值 `8.9 min/步`，验收均值 `9.4 min/圈`，复评率 `0.067`，复盘建议「功能步数 × 1.5–1.8 + 复评缓冲」），初估 `6` 功能圈 + `3` 对抗修复缓冲圈 + `1` 复评缓冲圈 = `10` 圈；
+  - **Cycle 6 实测修正依据（`C = 8`）**：前 5 圈零返工全部一次通过（`M-01` 2 圈、`M-02` 2 圈、`M-03 Step 3.1` 1 圈；工作者均值 `12.3 min/步`、独立验收者均值 `4.8 min/圈`），第 6 圈为本次 `runReadmeCell` CLI 缺陷运行期复评，剩余预计 `1` 圈终验闭环（`Cycle 7`）+ `1` 圈可选修复缓冲 = **`8` 圈**；
+  - 预计单步墙钟：工作者功能步 `12–22 min/步`、修复步 `8–12 min/步`；独立验收者常规圈 `5–8 min/圈`、里程碑闭环全量 `ci.sh` 圈 `8–14 min/圈`；独立评审 `4–6 min/轮`；
+  - 下一次估算核对点：`M-03` Cycle 7 终验闭环。
 - **硬预算（来自 Task 价值判断与安全红线，绝不随估算上调）**：
   - 付费外部 API / 云端调用上限：**`0`**（当前已用量：`0`）；
   - 本机宿主 `127.0.0.1:5432` 与非 `axiom` Docker 容器访问上限：**`0`**（当前已用量：`0`）；
