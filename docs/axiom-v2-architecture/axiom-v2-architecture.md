@@ -4,11 +4,11 @@ status: 进行中
 
 会话后端：Antigravity
 会话启动：`prompt/skill/new-antigravity-session.md`
-会话启动参数：`-w /Users/camus/Work/fluxionlab/axiom --model gemini-4-carbon-high`
+会话启动参数：`-w /Users/camus/Work/fluxionlab/axiom --model gemini-4-neon-high`
 主仓库根：`/Users/camus/Work/fluxionlab/axiom`（检出主分支 `main`，远端 `origin`）
 hub：`/Users/camus/Work/fluxionlab`（隔离 worktree 建在 `<hub>/<任务名>`）
 并发上限：3（同时处于`修复中`的行数上限）
-模型放置（编排项）：主 agent 使用 Gemini 4 Carbon (High)；独立评审 使用 Gemini 4 Carbon (High)（经 Antigravity 原生 invoke_subagent TypeName="self" Model="inherit" 派发）；工作者 使用 Gemini 4 Carbon (High)（同上）；验收者 使用 Gemini 4 Carbon (High)（同上）
+模型放置（编排项）：主 agent 使用 Gemini 4 Neon (High)；独立评审 使用 Gemini 4 Neon (High)（经 Antigravity 原生 invoke_subagent TypeName="self" Model="inherit" 派发）；工作者 使用 Gemini 4 Neon (High)（同上）；验收者 使用 Gemini 4 Neon (High)（同上）
 
 你的任务是：作为**队列调度者**检查一次本文「队列」表，严格按下方「分支」完成状态更新与新 session 派发；处理完立即结束，不向用户提问，不等待下游任务完成。
 
@@ -78,8 +78,8 @@ git push origin --delete ${任务名}
 
 注意：
 1. 一定使用 ${任务名} 作为任务 slug（任务文件 docs/${任务名}/${任务名}-task.md）。范围中的「本文」指队列文档 `/Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md`。
-2. 模型放置：主 agent 使用 Gemini 4 Carbon (High)；独立评审 使用 Gemini 4 Carbon (High)（经 Antigravity 原生 invoke_subagent TypeName="self" Model="inherit" 派发）；工作者 使用 Gemini 4 Carbon (High)（同上）；验收者 使用 Gemini 4 Carbon (High)（同上）。
-3. 本任务属于队列 `/Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md`。生成任务文件时，在「任务」一节的「任务特定说明」里写入下面这段接力条款（原文），并在 retro.md 的运行标题之后重复一次：「本任务属于队列 `/Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md`。主 agent 在任何终止出口（状态头 status 为 已完成、停止尝试、不可实现 或 协议失败）向用户报告之后，使用 `prompt/skill/new-antigravity-session.md` 中的方法启动一个新的 chat，prompt 为 `Please execute /Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md`，启动参数 `-w /Users/camus/Work/fluxionlab/axiom --model gemini-4-carbon-high`，只要启动就可以结束，不要自己执行队列文档。主会话中断后恢复的主 agent 到终态时同样执行本条。」
+2. 模型放置：主 agent 使用 Gemini 4 Neon (High)；独立评审 使用 Gemini 4 Neon (High)（经 Antigravity 原生 invoke_subagent TypeName="self" Model="inherit" 派发）；工作者 使用 Gemini 4 Neon (High)（同上）；验收者 使用 Gemini 4 Neon (High)（同上）。
+3. 本任务属于队列 `/Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md`。生成任务文件时，在「任务」一节的「任务特定说明」里写入下面这段接力条款（原文），并在 retro.md 的运行标题之后重复一次：「本任务属于队列 `/Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md`。主 agent 在任何终止出口（状态头 status 为 已完成、停止尝试、不可实现 或 协议失败）向用户报告之后，使用 `prompt/skill/new-antigravity-session.md` 中的方法启动一个新的 chat，prompt 为 `Please execute /Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md`，启动参数 `-w /Users/camus/Work/fluxionlab/axiom --model gemini-4-neon-high`，只要启动就可以结束，不要自己执行队列文档。主会话中断后恢复的主 agent 到终态时同样执行本条。」
 4. 生成后不要停下等待用户：立即按任务文件「主 agent」段的「首次进入」开始立项，并全程作为主 agent 运行到终态，终态后按第 3 条接力。若 docs/${任务名}/${任务名}-task.md 已经存在（上一个主会话中断），不要重新生成，按「主会话中断后的恢复」继续。
 5. 生成阶段无法完成（准入分类或价值判断写不出、前置资源不满足等需要用户决定的情况）时不要向用户提问：把原因写进 docs/${任务名}/retro.md（目录不存在则创建；不要写任务文件和方案文档），到主仓库根的队列文档 `/Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md`「队列」表中把任务名为 ${任务名} 的一行状态改为`已终止`并按队列文档第 0 步同步改动，然后用第 3 条的方法启动 `Please execute /Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md`，启动即结束。重新派发时沿用同一 slug 与目录（只留下 retro.md、没有任务文件的目录不算已有任务），不改用 -v2 等新 slug。
 6. 本任务在隔离 worktree `${执行目录}`（分支 `${任务名}`，从 `main` 切出）上执行，不直接改动 `main`：检查点提交推送到 `origin ${任务名}`。生成任务文件时把本条写进「任务特定说明」，并把「合入 main」作为最后一个里程碑的完成条件：工作者把最新 `origin/main` 合并进分支（`git merge origin/main`，不用 rebase；冲突按仓库规则解决，共享的台账与清单取并集），`bash scripts/ci.sh` 通过后 `gh pr create --fill`，然后 `gh pr merge --merge`；验收者在 `origin/main` 的干净克隆上核验该里程碑。终态之后、接力之前，主 agent 把终态的记录提交合入 `main`：`git fetch origin && git merge --no-edit origin/main`，然后 `git push origin HEAD:main`（此时分支领先 `main` 的只有 `docs/${任务名}/` 的记录提交，不重跑合入前检查）。本 worktree 下的 `node_modules` 为 `scripts/ensure-deps.sh` 建立的本地符号链接目录（被 git 忽略），真实 PostgreSQL 测试统一连接机器级隔离容器 `127.0.0.1:55439` 并严格使用 `axiom_test_<wt_hash>_<seq>` 独立库前缀，严禁触碰宿主机 `5432` 或非自身创建的测试库。队列文档本身只在主仓库根改动，不在本 worktree 改动。
@@ -106,7 +106,7 @@ ${范围}，深度求证其中指出的所有问题，如果问题存在就进�
 
 注意：
 1. 一定使用 ${任务名} 作为监督名，并列文档为 prompt/${任务名}.md。范围中的「本文」指队列文档 `/Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md`。
-2. 本批次属于队列 `/Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md`：建立时必须把 `queue: /Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md` 写入并列文档头部，汇合终止句写成启动 `Please execute /Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md`；队列接力使用 Antigravity 的版本，启动参数 `-w /Users/camus/Work/fluxionlab/axiom --model gemini-4-carbon-high`。
+2. 本批次属于队列 `/Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md`：建立时必须把 `queue: /Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md` 写入并列文档头部，汇合终止句写成启动 `Please execute /Users/camus/Work/fluxionlab/axiom/docs/axiom-v2-architecture/axiom-v2-architecture.md`；队列接力使用 Antigravity 的版本，启动参数 `-w /Users/camus/Work/fluxionlab/axiom --model gemini-4-neon-high`。
 3. 全部扇出即完成，不要等待，不要自己执行 Task 1，也不要自己执行「分支」或「汇合」一节。
 ```
 
