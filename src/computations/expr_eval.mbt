@@ -322,6 +322,26 @@ fn record_field_equals_id(
 }
 
 ///|
+fn json_to_decimal_opt(val : Json) -> @core.DecimalValue? {
+  match val {
+    String(s) =>
+      Some(@core.DecimalValue::from_string(s.trim().to_owned())) catch {
+        _ => None
+      }
+    Number(n, repr~) => {
+      let raw = match repr {
+        Some(r) if r.length() > 0 => r
+        _ => n.to_string()
+      }
+      Some(@core.DecimalValue::from_string(raw)) catch {
+        _ => None
+      }
+    }
+    _ => None
+  }
+}
+
+///|
 fn sql_value_equals_json_non_null(
   val : @driver.SqlValue,
   expected : Json,
@@ -330,6 +350,11 @@ fn sql_value_equals_json_non_null(
     (@driver.SqlValue::Text(s), String(e)) => s == e
     (@driver.SqlValue::Int(i), Number(n, ..)) => i.to_double() == n
     (@driver.SqlValue::Float(f), Number(n, ..)) => f == n
+    (@driver.SqlValue::Decimal(d), _) =>
+      match json_to_decimal_opt(expected) {
+        Some(e) => d.numeric_eq(e)
+        None => false
+      }
     (@driver.SqlValue::Bool(b), True) => b
     (@driver.SqlValue::Bool(b), False) => !b
     (@driver.SqlValue::Int(1L), True) => true
@@ -372,6 +397,11 @@ fn compare_sql_value_with_json(
         Some(1)
       } else {
         Some(0)
+      }
+    (@driver.SqlValue::Decimal(a), _) =>
+      match json_to_decimal_opt(expected) {
+        Some(b) => Some(a.compare(b))
+        None => None
       }
     (@driver.SqlValue::Text(a), String(b)) =>
       if a < b {

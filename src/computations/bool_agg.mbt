@@ -181,7 +181,23 @@ async fn compute_bool_agg_incremental(
   last_value : @driver.SqlValue?,
   item_predicate : (@storage.Record) -> Bool,
 ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
-  let last_bool = match (target_scope, last_value) {
+  let mut locked_host_rec : @storage.Record? = None
+  let effective_last_value = match
+    lock_entity_host_for_update_if_pg(ctx, target_scope, host_id) {
+    HostLockOutcome::Missing => {
+      trace.record_skip()
+      return @runtime.ComputationOutput::Skip
+    }
+    HostLockOutcome::Locked(rec) => {
+      locked_host_rec = Some(rec)
+      match target_scope {
+        @runtime.ComputationTarget::Property(property~, ..) => rec.get(property)
+        _ => last_value
+      }
+    }
+    HostLockOutcome::NotApplicable => last_value
+  }
+  let last_bool = match (target_scope, effective_last_value) {
     (_, Some(@driver.SqlValue::Bool(b))) => b
     (_, Some(@driver.SqlValue::Int(i))) => i != 0L
     (@runtime.ComputationTarget::Property(..), None) => {
@@ -205,6 +221,7 @@ async fn compute_bool_agg_incremental(
       host_id,
       item_predicate,
       fn(_rec) { 0.0 },
+      locked_host_rec~,
     ) {
     AggIncrementalStep::Fallback(reason) =>
       @runtime.ComputationOutput::FullRecomputeFallback(reason)
@@ -279,6 +296,7 @@ fn EveryHandle::from_table_map(
   table_map : @storage.EntityToTableMap?,
   trace : ExecutionTrace,
   callbacks : ComputationCallbacks?,
+  join_key~ : @core.JoinKeySpec? = None,
 ) -> EveryHandle {
   let binding = resolve_agg_binding(
     target,
@@ -289,6 +307,7 @@ fn EveryHandle::from_table_map(
     spec.attribute_query,
     spec.callback_name is Some(_),
     table_map,
+    join_key~,
   )
   let (local_filter_keys, filter_is_local, nested_filter_deps) = analyze_agg_filter(
     binding,
@@ -401,6 +420,21 @@ pub impl @runtime.ComputationHandle for EveryHandle with fn event_dep_sources(
 }
 
 ///|
+pub impl @runtime.ComputationHandle for EveryHandle with fn watched_fields_for_source(
+  self,
+  source_record,
+) {
+  collect_agg_watched_fields_for_source(
+    self.binding,
+    self.local_filter_keys,
+    [],
+    self.spec.attribute_query,
+    self.spec.callback_name is Some(_),
+    source_record,
+  )
+}
+
+///|
 pub impl @runtime.ComputationHandle for EveryHandle with fn plan_incremental(
   self,
   event,
@@ -443,6 +477,13 @@ pub impl @runtime.ComputationHandle for EveryHandle with fn compute_full(
   ctx,
   host_id,
 ) {
+  match lock_entity_host_for_update_if_pg(ctx, self.target_scope, host_id) {
+    HostLockOutcome::Missing => {
+      self.trace.record_skip()
+      return @runtime.ComputationOutput::Skip
+    }
+    _ => ()
+  }
   self.trace.record_full_recompute()
   let pred = self.resolve_predicate()
   let result = compute_bool_agg_full(
@@ -522,6 +563,7 @@ fn AnyHandle::from_table_map(
   table_map : @storage.EntityToTableMap?,
   trace : ExecutionTrace,
   callbacks : ComputationCallbacks?,
+  join_key~ : @core.JoinKeySpec? = None,
 ) -> AnyHandle {
   let binding = resolve_agg_binding(
     target,
@@ -532,6 +574,7 @@ fn AnyHandle::from_table_map(
     spec.attribute_query,
     spec.callback_name is Some(_),
     table_map,
+    join_key~,
   )
   let (local_filter_keys, filter_is_local, nested_filter_deps) = analyze_agg_filter(
     binding,
@@ -640,6 +683,21 @@ pub impl @runtime.ComputationHandle for AnyHandle with fn event_dep_sources(
 }
 
 ///|
+pub impl @runtime.ComputationHandle for AnyHandle with fn watched_fields_for_source(
+  self,
+  source_record,
+) {
+  collect_agg_watched_fields_for_source(
+    self.binding,
+    self.local_filter_keys,
+    [],
+    self.spec.attribute_query,
+    self.spec.callback_name is Some(_),
+    source_record,
+  )
+}
+
+///|
 pub impl @runtime.ComputationHandle for AnyHandle with fn plan_incremental(
   self,
   event,
@@ -682,6 +740,13 @@ pub impl @runtime.ComputationHandle for AnyHandle with fn compute_full(
   ctx,
   host_id,
 ) {
+  match lock_entity_host_for_update_if_pg(ctx, self.target_scope, host_id) {
+    HostLockOutcome::Missing => {
+      self.trace.record_skip()
+      return @runtime.ComputationOutput::Skip
+    }
+    _ => ()
+  }
   self.trace.record_full_recompute()
   let pred = self.resolve_predicate()
   let result = compute_bool_agg_full(

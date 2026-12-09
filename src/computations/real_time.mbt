@@ -2,8 +2,11 @@
 /// Built-in `RealTime` computation handle supporting `Global` and `Property`
 /// (entity and relation host) scopes driven by an injectable `Clock` (`ctx.now_ms`)
 /// and `@runtime.clock_tick_event_record_name` (`"_ClockTick_"`).
-/// Persists `last_recompute_time` and `next_recompute_time` inside `_RealDictionary_`
-/// under `__axiom_rt__:<handle_id>:<host_key>:{last,next}` so aborts roll back atomically.
+/// Persists `last_recompute_time`, `next_recompute_time`, and monotonic timer
+/// `generation_fence` inside `_RealDictionary_` under
+/// `__axiom_rt__:<handle_id>:<host_key>:{last,next,gen}` so aborts roll back
+/// atomically, and forwards finite wake-up / cancellation requests to
+/// `ctx.schedule_timer` (`D-07`, `REQ-05`).
 pub struct RealTimeHandle {
   priv handle_id : String
   priv target_scope : @runtime.ComputationTarget
@@ -79,6 +82,38 @@ fn rt_last_time_key(handle_id : String, host_id : String?) -> String {
 ///|
 fn rt_next_time_key(handle_id : String, host_id : String?) -> String {
   "__axiom_rt__:" + handle_id + ":" + rt_host_key(host_id) + ":next"
+}
+
+///|
+fn rt_gen_key(handle_id : String, host_id : String?) -> String {
+  "__axiom_rt__:" + handle_id + ":" + rt_host_key(host_id) + ":gen"
+}
+
+///|
+fn rt_target_record_name(target : @runtime.ComputationTarget) -> String {
+  match target {
+    @runtime.ComputationTarget::Property(entity~, ..) => entity
+    @runtime.ComputationTarget::Properties(record~, ..) => record
+    @runtime.ComputationTarget::Entity(name) => name
+    @runtime.ComputationTarget::Relation(name) => name
+    @runtime.ComputationTarget::Global(name) => name
+  }
+}
+
+///|
+async fn RealTimeHandle::bump_timer_generation_in_tx(
+  self : RealTimeHandle,
+  ctx : @runtime.ComputationContext,
+  host_id : String?,
+) -> Int64 raise @runtime.RuntimeError {
+  let gen_key = rt_gen_key(self.handle_id, host_id)
+  let prev_gen : Int64 = match ctx.get_global_value(gen_key) {
+    Some(@driver.SqlValue::Int(g)) => g
+    _ => 0L
+  }
+  let next_gen = prev_gen + 1L
+  set_internal_state_in_tx(ctx, gen_key, @driver.SqlValue::Int(next_gen))
+  next_gen
 }
 
 ///|
@@ -169,6 +204,13 @@ async fn RealTimeHandle::evaluate_and_persist(
     Some(nf) => nf(ctx, ctx.now_ms, deps)
     None => None
   }
+  let prev_next_val = ctx.get_global_value(
+    rt_next_time_key(self.handle_id, host_id),
+  )
+  let had_finite_prev = match prev_next_val {
+    Some(@driver.SqlValue::Int(_)) => true
+    _ => false
+  }
   set_internal_state_in_tx(
     ctx,
     rt_last_time_key(self.handle_id, host_id),
@@ -183,6 +225,38 @@ async fn RealTimeHandle::evaluate_and_persist(
     rt_next_time_key(self.handle_id, host_id),
     next_sql,
   )
+  let host_key = rt_host_key(host_id)
+  let trigger_key = "realtime:" + self.handle_id + ":" + host_key
+  let record_name = rt_target_record_name(self.target_scope)
+  match next_ms_opt {
+    Some(due_at_ms) => {
+      let gen = self.bump_timer_generation_in_tx(ctx, host_id)
+      ctx.schedule_timer(
+        @runtime.TimerScheduleRequest::new(
+          trigger_key~,
+          record_name~,
+          record_id=host_key,
+          due_at_ms~,
+          generation_fence=gen,
+          cancel=false,
+        ),
+      )
+    }
+    None =>
+      if had_finite_prev {
+        let gen = self.bump_timer_generation_in_tx(ctx, host_id)
+        ctx.schedule_timer(
+          @runtime.TimerScheduleRequest::new(
+            trigger_key~,
+            record_name~,
+            record_id=host_key,
+            due_at_ms=ctx.now_ms,
+            generation_fence=gen,
+            cancel=true,
+          ),
+        )
+      }
+  }
   @runtime.ComputationOutput::Value(computed_val)
 }
 

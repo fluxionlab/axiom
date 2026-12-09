@@ -100,6 +100,8 @@ fn comp_fuzz_sql_eq(a : @driver.SqlValue?, b : @driver.SqlValue?) -> Bool {
       comp_fuzz_approx_eq(x.to_double(), y)
     (Some(@driver.SqlValue::Float(x)), Some(@driver.SqlValue::Int(y))) =>
       comp_fuzz_approx_eq(x, y.to_double())
+    (Some(@driver.SqlValue::Decimal(x)), Some(@driver.SqlValue::Decimal(y))) =>
+      x.numeric_eq(y)
     (Some(@driver.SqlValue::Bool(x)), Some(@driver.SqlValue::Bool(y))) => x == y
     (Some(@driver.SqlValue::Bool(x)), Some(@driver.SqlValue::Int(y))) =>
       x == (y != 0L)

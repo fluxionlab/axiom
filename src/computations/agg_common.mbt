@@ -42,6 +42,30 @@ priv enum AggRelationBinding {
     link_watched_fields~ : Array[String],
     target_watched_fields~ : Array[String],
   )
+  KeyEquiJoin(
+    host_entity~ : String,
+    source_entity~ : String,
+    pairs~ : Array[@core.KeyEquiJoinPair],
+    host_key_fields~ : Array[String],
+    source_key_fields~ : Array[String],
+  )
+}
+
+///|
+/// Logical numeric output kind for `Summation`, `WeightedSummation`, and `Average`.
+#derive(Eq)
+priv enum AggNumericOutputKind {
+  Int
+  Float
+  Decimal(precision~ : Int32, scale~ : Int32)
+}
+
+///|
+/// Outcome of acquiring a PostgreSQL `FOR UPDATE` row lock on an entity host.
+priv enum HostLockOutcome {
+  NotApplicable
+  Missing
+  Locked(@storage.Record)
 }
 
 ///|
@@ -163,13 +187,75 @@ fn sanitize_double(v : Double) -> Double {
 }
 
 ///|
+fn decimal_zero(scale~ : Int32 = 0) -> @core.DecimalValue {
+  let s = if scale < 0 { 0 } else { scale }
+  @core.DecimalValue::zero(scale=s) catch {
+    _ =>
+      @core.DecimalValue::from_string("0") catch {
+        _ => abort("unreachable")
+      }
+  }
+}
+
+///|
+fn decimal_to_double_approx(d : @core.DecimalValue) -> Double {
+  let parsed = @json.parse(d.to_string()) catch { _ => return 0.0 }
+  match parsed {
+    Number(n, ..) => sanitize_double(n)
+    _ => 0.0
+  }
+}
+
+///|
 /// Converts an optional `SqlValue` to a finite `Double`, returning `0.0` for `None`,
 /// `Null`, non-numeric values, `NaN`, or `Infinity`.
 fn sql_value_to_finite_double(val : @driver.SqlValue?) -> Double {
   match val {
     Some(@driver.SqlValue::Int(i)) => sanitize_double(i.to_double())
     Some(@driver.SqlValue::Float(f)) => sanitize_double(f)
+    Some(@driver.SqlValue::Decimal(d)) => decimal_to_double_approx(d)
     _ => 0.0
+  }
+}
+
+///|
+/// Converts an optional `SqlValue` to an exact `@core.DecimalValue`, returning `0`
+/// for `None`, `Null`, or non-numeric values. Never truncates `Decimal` via `Double`.
+fn sql_value_to_exact_decimal(val : @driver.SqlValue?) -> @core.DecimalValue {
+  match val {
+    Some(@driver.SqlValue::Decimal(d)) => d
+    Some(@driver.SqlValue::Int(i)) =>
+      @core.DecimalValue::from_int64(i) catch {
+        _ => decimal_zero()
+      }
+    Some(@driver.SqlValue::Float(f)) =>
+      if f.is_nan() || f.is_inf() {
+        decimal_zero()
+      } else {
+        @core.DecimalValue::from_string(f.to_string()) catch {
+          _ => decimal_zero()
+        }
+      }
+    _ => decimal_zero()
+  }
+}
+
+///|
+/// Extracts an exact `@core.DecimalValue` field from a record, supporting
+/// `&.`/`link.`/`target.`/`source.` prefixes and normalizing `Null`/missing to `0`.
+fn extract_decimal_field(
+  rec : @storage.Record,
+  field : String,
+) -> @core.DecimalValue {
+  match extract_field_from_record(rec, field) {
+    Some(v) => return sql_value_to_exact_decimal(Some(v))
+    None => ()
+  }
+  let (side, inner) = parse_field_prefix(field)
+  if side == "link" {
+    sql_value_to_exact_decimal(extract_field_from_record(rec, inner))
+  } else {
+    decimal_zero()
   }
 }
 
@@ -186,36 +272,542 @@ fn encode_numeric_output(v : Double, output_is_int : Bool) -> @driver.SqlValue {
 }
 
 ///|
-/// Determines whether a target `Property` column has logical kind `Int` so numeric
-/// aggregates match PostgreSQL `BIGINT` vs `DOUBLE PRECISION` storage types cleanly.
-fn resolve_target_column_is_int(
+fn decimal_error_message(err : @core.DecimalError) -> String {
+  match err {
+    @core.DecimalError::InvalidFormat(input~, detail~) =>
+      "invalid decimal format '" + input + "': " + detail
+    @core.DecimalError::InvalidScale(scale~, detail~) =>
+      "invalid decimal scale " + scale.to_string() + ": " + detail
+    @core.DecimalError::DivisionByZero => "decimal division by zero"
+    @core.DecimalError::PrecisionOverflow(detail~) =>
+      "decimal precision overflow: " + detail
+  }
+}
+
+///|
+/// Rescales an exact `DecimalValue` to the target column's declared `(precision, scale)`
+/// and wraps it in `SqlValue::Decimal`.
+fn encode_decimal_output(
+  handle_id : String,
+  v : @core.DecimalValue,
+  precision : Int32,
+  scale : Int32,
+) -> @driver.SqlValue raise @runtime.RuntimeError {
+  let rescaled = v.rescale(scale) catch {
+    err =>
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation=handle_id,
+        message="failed to rescale decimal output: " +
+          decimal_error_message(err),
+      )
+  }
+  if !rescaled.fits_precision(precision, scale) {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=handle_id,
+      message="decimal output '" +
+        rescaled.to_string() +
+        "' overflows Decimal(" +
+        precision.to_string() +
+        ", " +
+        scale.to_string() +
+        ")",
+    )
+  }
+  @driver.SqlValue::Decimal(rescaled)
+}
+
+///|
+/// Determines the logical numeric output kind (`Int`, `Float`, or `Decimal(precision, scale)`)
+/// for a numeric aggregation target column or global dictionary.
+fn resolve_target_column_numeric_kind(
   target : @runtime.ComputationTarget,
   table_map : @storage.EntityToTableMap?,
-) -> Bool {
+  schema : @core.Schema?,
+) -> AggNumericOutputKind {
   match (target, table_map) {
-    (@runtime.ComputationTarget::Property(entity~, property~), Some(tm)) =>
-      if tm.is_relation_or_relation_view(entity) {
+    (@runtime.ComputationTarget::Property(entity~, property~), Some(tm)) => {
+      let col_opt = if tm.is_relation_or_relation_view(entity) {
         let base_rel = tm.resolve_base_relation_name(entity)
         match tm.get_relation(base_rel) {
-          Some(rm) =>
-            match rm.column_by_property.get(property) {
-              Some(col) => col.logical_kind == @storage.ColumnLogicalKind::Int
-              None => false
-            }
-          None => false
+          Some(rm) => rm.column_by_property.get(property)
+          None => None
         }
       } else {
         let base_ent = tm.resolve_base_entity_name(entity)
         match tm.get_entity(base_ent) {
-          Some(em) =>
-            match em.column_by_property.get(property) {
-              Some(col) => col.logical_kind == @storage.ColumnLogicalKind::Int
-              None => false
-            }
-          None => false
+          Some(em) => em.column_by_property.get(property)
+          None => None
         }
       }
+      match col_opt {
+        Some(col) =>
+          match col.logical_kind {
+            @storage.ColumnLogicalKind::Int => AggNumericOutputKind::Int
+            @storage.ColumnLogicalKind::Decimal(precision~, scale~) =>
+              AggNumericOutputKind::Decimal(precision~, scale~)
+            _ => AggNumericOutputKind::Float
+          }
+        None => AggNumericOutputKind::Float
+      }
+    }
+    (@runtime.ComputationTarget::Global(name), _) =>
+      match schema {
+        Some(s) => {
+          for d in s.dictionaries {
+            if d.name == name {
+              match d.scalar_type {
+                @core.ScalarType::Decimal(precision~, scale~) =>
+                  return AggNumericOutputKind::Decimal(precision~, scale~)
+                _ => return AggNumericOutputKind::Float
+              }
+            }
+          }
+          AggNumericOutputKind::Float
+        }
+        None => AggNumericOutputKind::Float
+      }
+    _ => AggNumericOutputKind::Float
+  }
+}
+
+///|
+/// Checks whether all named value fields on the aggregation source are exact `Int` columns,
+/// enabling direct SQL `atomic_delta_in_tx` pushdown for `Int -> Int` summations without
+/// fractional-truncation shadow state.
+fn resolve_source_fields_are_exact_int(
+  record_name : String,
+  binding : AggRelationBinding,
+  fields : Array[String],
+  has_callback : Bool,
+  table_map : @storage.EntityToTableMap?,
+) -> Bool {
+  if has_callback || fields.length() == 0 {
+    return false
+  }
+  let tm = match table_map {
+    Some(m) => m
+    None => return false
+  }
+  let check_entity_col = fn(entity : String, field : String) -> Bool {
+    if field.contains(".") {
+      return false
+    }
+    let base = tm.resolve_base_entity_name(entity)
+    match tm.get_entity(base) {
+      Some(em) =>
+        match em.column_by_property.get(field) {
+          Some(col) => col.logical_kind == @storage.ColumnLogicalKind::Int
+          None => false
+        }
+      None => false
+    }
+  }
+  let check_relation_col = fn(rel : String, field : String) -> Bool {
+    if field.contains(".") {
+      return false
+    }
+    let base = tm.resolve_base_relation_name(rel)
+    match tm.get_relation(base) {
+      Some(rm) =>
+        match rm.column_by_property.get(field) {
+          Some(col) => col.logical_kind == @storage.ColumnLogicalKind::Int
+          None => false
+        }
+      None => false
+    }
+  }
+  for raw in fields {
+    let (side, inner) = parse_field_prefix(raw)
+    let ok = match binding {
+      AggRelationBinding::KeyEquiJoin(source_entity~, ..) =>
+        side == "" && check_entity_col(source_entity, inner)
+      AggRelationBinding::InlineFkChild(child_entity~, ..) =>
+        side == "" && check_entity_col(child_entity, inner)
+      AggRelationBinding::InlineFkHost(target_entity~, ..) =>
+        side == "" && check_entity_col(target_entity, inner)
+      AggRelationBinding::Unbound =>
+        side == "" &&
+        (if tm.is_relation_or_relation_view(record_name) {
+          check_relation_col(record_name, inner)
+        } else {
+          check_entity_col(record_name, inner)
+        })
+      AggRelationBinding::JoinTableLink(
+        relation_name~,
+        target_entity~,
+        prefer_target_fields~,
+        ..
+      ) =>
+        if side == "link" {
+          check_relation_col(relation_name, inner)
+        } else if side == "target" || side == "source" {
+          check_entity_col(target_entity, inner)
+        } else if prefer_target_fields {
+          check_entity_col(target_entity, inner)
+        } else {
+          check_relation_col(relation_name, inner)
+        }
+      AggRelationBinding::UnboundRelation(
+        relation_name~,
+        source_entity~,
+        target_entity~,
+        ..
+      ) =>
+        if side == "source" {
+          check_entity_col(source_entity, inner)
+        } else if side == "target" {
+          check_entity_col(target_entity, inner)
+        } else {
+          check_relation_col(relation_name, inner)
+        }
+    }
+    if !ok {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Checks statically whether the sum/product of `fields` on the aggregation source is
+/// guaranteed to have fractional scale `<= target_scale`. For `Summation` (`is_product=false`),
+/// requires every field's declared scale `<= target_scale`; for `WeightedSummation`
+/// (`is_product=true`), requires the sum of both fields' declared scales `<= target_scale`.
+/// When `true`, direct SQL `atomic_delta_in_tx` is guaranteed never to mix with fine-scale
+/// `_RealDictionary_` shadow state.
+fn resolve_source_fields_decimal_fit_scale(
+  record_name : String,
+  binding : AggRelationBinding,
+  fields : Array[String],
+  is_product : Bool,
+  has_callback : Bool,
+  target_scale : Int32,
+  table_map : @storage.EntityToTableMap?,
+) -> Bool {
+  if has_callback || fields.length() == 0 {
+    return false
+  }
+  let tm = match table_map {
+    Some(m) => m
+    None => return false
+  }
+  let kind_scale = fn(kind : @storage.ColumnLogicalKind) -> Int32? {
+    match kind {
+      @storage.ColumnLogicalKind::Int => Some(0)
+      @storage.ColumnLogicalKind::Decimal(scale~, ..) => Some(scale)
+      _ => None
+    }
+  }
+  let entity_col_scale = fn(entity : String, field : String) -> Int32? {
+    if field.contains(".") {
+      return None
+    }
+    let base = tm.resolve_base_entity_name(entity)
+    match tm.get_entity(base) {
+      Some(em) =>
+        match em.column_by_property.get(field) {
+          Some(col) => kind_scale(col.logical_kind)
+          None => None
+        }
+      None => None
+    }
+  }
+  let relation_col_scale = fn(rel : String, field : String) -> Int32? {
+    if field.contains(".") {
+      return None
+    }
+    let base = tm.resolve_base_relation_name(rel)
+    match tm.get_relation(base) {
+      Some(rm) =>
+        match rm.column_by_property.get(field) {
+          Some(col) => kind_scale(col.logical_kind)
+          None => None
+        }
+      None => None
+    }
+  }
+  let mut total_scale = 0
+  let mut max_scale = 0
+  for raw in fields {
+    let (side, inner) = parse_field_prefix(raw)
+    let sc_opt = match binding {
+      AggRelationBinding::KeyEquiJoin(source_entity~, ..) =>
+        if side == "" {
+          entity_col_scale(source_entity, inner)
+        } else {
+          None
+        }
+      AggRelationBinding::InlineFkChild(child_entity~, ..) =>
+        if side == "" {
+          entity_col_scale(child_entity, inner)
+        } else {
+          None
+        }
+      AggRelationBinding::InlineFkHost(target_entity~, ..) =>
+        if side == "" {
+          entity_col_scale(target_entity, inner)
+        } else {
+          None
+        }
+      AggRelationBinding::Unbound =>
+        if side == "" {
+          if tm.is_relation_or_relation_view(record_name) {
+            relation_col_scale(record_name, inner)
+          } else {
+            entity_col_scale(record_name, inner)
+          }
+        } else {
+          None
+        }
+      AggRelationBinding::JoinTableLink(
+        relation_name~,
+        target_entity~,
+        prefer_target_fields~,
+        ..
+      ) =>
+        if side == "link" {
+          relation_col_scale(relation_name, inner)
+        } else if side == "target" || side == "source" {
+          entity_col_scale(target_entity, inner)
+        } else if prefer_target_fields {
+          entity_col_scale(target_entity, inner)
+        } else {
+          relation_col_scale(relation_name, inner)
+        }
+      AggRelationBinding::UnboundRelation(
+        relation_name~,
+        source_entity~,
+        target_entity~,
+        ..
+      ) =>
+        if side == "source" {
+          entity_col_scale(source_entity, inner)
+        } else if side == "target" {
+          entity_col_scale(target_entity, inner)
+        } else {
+          relation_col_scale(relation_name, inner)
+        }
+    }
+    match sc_opt {
+      Some(s) => {
+        total_scale = total_scale + s
+        if s > max_scale {
+          max_scale = s
+        }
+      }
+      None => return false
+    }
+  }
+  if is_product {
+    total_scale <= target_scale
+  } else {
+    max_scale <= target_scale
+  }
+}
+
+///|
+/// SQL equijoin key equality (`NULL != NULL`; exact numeric equality for `Decimal`).
+fn sql_join_key_eq(a : @driver.SqlValue, b : @driver.SqlValue) -> Bool {
+  match (a, b) {
+    (@driver.SqlValue::Null, _) | (_, @driver.SqlValue::Null) => false
+    (@driver.SqlValue::Int(x), @driver.SqlValue::Int(y)) => x == y
+    (@driver.SqlValue::Float(x), @driver.SqlValue::Float(y)) => x == y
+    (@driver.SqlValue::Decimal(x), @driver.SqlValue::Decimal(y)) =>
+      x.numeric_eq(y)
+    (@driver.SqlValue::Text(x), @driver.SqlValue::Text(y)) => x == y
+    (@driver.SqlValue::Bool(x), @driver.SqlValue::Bool(y)) => x == y
+    (@driver.SqlValue::Bytes(x), @driver.SqlValue::Bytes(y)) => x == y
+    _ => a == b
+  }
+}
+
+///|
+/// Optional key equality for detecting whether a key column value actually changed
+/// between `old_record` and `record` (treats `None` and `Some(Null)` as equal).
+fn sql_opt_key_eq(a : @driver.SqlValue?, b : @driver.SqlValue?) -> Bool {
+  match (a, b) {
+    (None, None)
+    | (None, Some(@driver.SqlValue::Null))
+    | (Some(@driver.SqlValue::Null), None)
+    | (Some(@driver.SqlValue::Null), Some(@driver.SqlValue::Null)) => true
+    (Some(x), Some(y)) => sql_join_key_eq(x, y)
     _ => false
+  }
+}
+
+///|
+/// Extracts all join key values from `rec`. Returns `None` if any key column is
+/// missing or `NULL` (SQL `NULL != NULL` semantics: cannot match any row).
+fn extract_non_null_key_values(
+  rec : @storage.Record,
+  fields : Array[String],
+) -> Array[@driver.SqlValue]? {
+  let out : Array[@driver.SqlValue] = []
+  for f in fields {
+    match rec.get(f) {
+      None | Some(@driver.SqlValue::Null) => return None
+      Some(v) => out.push(v)
+    }
+  }
+  Some(out)
+}
+
+///|
+fn key_value_arrays_equal(
+  a : Array[@driver.SqlValue]?,
+  b : Array[@driver.SqlValue]?,
+) -> Bool {
+  match (a, b) {
+    (None, None) => true
+    (Some(xs), Some(ys)) => {
+      if xs.length() != ys.length() {
+        return false
+      }
+      for i = 0; i < xs.length(); i = i + 1 {
+        if !sql_join_key_eq(xs[i], ys[i]) {
+          return false
+        }
+      }
+      true
+    }
+    _ => false
+  }
+}
+
+///|
+fn build_equi_join_match_exp(
+  fields : Array[String],
+  vals : Array[@driver.SqlValue],
+) -> @storage.MatchExp {
+  let mut acc = @storage.MatchExp::Eq(fields[0], vals[0])
+  for i = 1; i < fields.length(); i = i + 1 {
+    acc = @storage.MatchExp::And(acc, @storage.MatchExp::Eq(fields[i], vals[i]))
+  }
+  acc
+}
+
+///|
+fn record_matches_equi_join_host(
+  source_rec : @storage.Record,
+  host_rec : @storage.Record,
+  pairs : Array[@core.KeyEquiJoinPair],
+) -> Bool {
+  for pair in pairs {
+    match
+      (host_rec.get(pair.host_property), source_rec.get(pair.source_property)) {
+      (Some(hv), Some(sv)) => if !sql_join_key_eq(hv, sv) { return false }
+      _ => return false
+    }
+  }
+  true
+}
+
+///|
+fn equi_join_fields_changed(
+  old_rec : @storage.Record,
+  new_rec : @storage.Record,
+  fields : Array[String],
+) -> Bool {
+  for f in fields {
+    if !sql_opt_key_eq(old_rec.get(f), new_rec.get(f)) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn binding_uses_join_edge_state(binding : AggRelationBinding) -> Bool {
+  match binding {
+    AggRelationBinding::JoinTableLink(needs_target_record=true, ..) => true
+    _ => false
+  }
+}
+
+///|
+/// Returns `true` when an entity `Property` aggregate can push additive deltas directly
+/// via `ERStorage::atomic_delta_in_tx` (zero pre-SELECT on leaf hosts, row-atomic on PG).
+fn can_use_sql_delta_pushdown(
+  target_scope : @runtime.ComputationTarget,
+  binding : AggRelationBinding,
+  table_map : @storage.EntityToTableMap?,
+) -> Bool {
+  match (target_scope, binding) {
+    (@runtime.ComputationTarget::Property(entity~, ..), _) => {
+      if binding is AggRelationBinding::InlineFkHost(..) {
+        return false
+      }
+      match table_map {
+        Some(tm) => !tm.is_relation_or_relation_view(entity)
+        None => false
+      }
+    }
+    _ => false
+  }
+}
+
+///|
+/// On PostgreSQL, acquires an exclusive `FOR UPDATE` row lock on an entity host record
+/// before reading or mutating composite aggregate state (`_RealDictionary_`, `Average`,
+/// `Every`, `Any`, `Int`-shadow `Summation`, or cross-entity join per-edge state).
+async fn lock_entity_host_for_update_if_pg(
+  ctx : @runtime.ComputationContext,
+  target_scope : @runtime.ComputationTarget,
+  host_id : String?,
+) -> HostLockOutcome raise @runtime.RuntimeError {
+  if ctx.storage.dialect != @driver.Dialect::Postgres {
+    return HostLockOutcome::NotApplicable
+  }
+  match (target_scope, host_id) {
+    (@runtime.ComputationTarget::Property(entity~, ..), Some(rid)) => {
+      if ctx.storage.table_map.is_relation_or_relation_view(entity) {
+        return HostLockOutcome::NotApplicable
+      }
+      let locked = ctx.storage.find_one_in_tx(
+        ctx.tx,
+        entity,
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+        lock_mode=Some(@storage.RowLockMode::ForUpdate),
+      ) catch {
+        err => raise @runtime.RuntimeError::Storage(err)
+      }
+      match locked {
+        Some(rec) => HostLockOutcome::Locked(rec)
+        None => HostLockOutcome::Missing
+      }
+    }
+    _ => HostLockOutcome::NotApplicable
+  }
+}
+
+///|
+/// Pushes down a single-column additive delta via `ERStorage::atomic_delta_in_tx`
+/// (`SET col = COALESCE(col, 0) + $delta WHERE id = $rid RETURNING *`) using
+/// `UpdateOldRecordPolicy::PlanDriven`.
+async fn apply_sql_atomic_delta_in_tx(
+  ctx : @runtime.ComputationContext,
+  entity : String,
+  property : String,
+  rid : String,
+  delta_val : @driver.SqlValue,
+) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+  let deltas : Map[String, @driver.SqlValue] = Map([])
+  deltas.set(property, delta_val)
+  let events : Array[@storage.RecordMutationEvent] = []
+  let updated = ctx.storage.atomic_delta_in_tx(
+    ctx.tx,
+    entity,
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+    deltas,
+    events,
+    old_record_policy=@storage.UpdateOldRecordPolicy::PlanDriven,
+  ) catch {
+    err => raise @runtime.RuntimeError::Storage(err)
+  }
+  if updated.length() == 0 || events.length() == 0 {
+    @runtime.ComputationOutput::Skip
+  } else {
+    @runtime.ComputationOutput::Mutations(events)
   }
 }
 
@@ -639,6 +1231,157 @@ fn resolve_unbound_binding(
 }
 
 ///|
+fn resolve_agg_relation_path_binding(
+  host_entity : String,
+  relation_name : String,
+  direction : @core.JoinDirection,
+  record_name : String,
+  match_exp : @core.BoolExp?,
+  value_fields : Array[String],
+  attribute_query : Array[String],
+  has_callback : Bool,
+  tm : @storage.EntityToTableMap,
+) -> AggRelationBinding? {
+  let rel_dir = match direction {
+    @core.JoinDirection::FromSource =>
+      @storage.RelationDirection::SourceToTarget
+    @core.JoinDirection::FromTarget =>
+      @storage.RelationDirection::TargetToSource
+  }
+  match tm.get_relation(relation_name) {
+    Some(rel_map) => {
+      let (logical_src, logical_tgt) = resolve_relation_logical_endpoints(
+        tm, relation_name,
+      )
+      let ep_target = match direction {
+        @core.JoinDirection::FromSource => logical_tgt
+        @core.JoinDirection::FromTarget => logical_src
+      }
+      match rel_map.layout {
+        @storage.RelationLayout::InlineForeignKey(
+          host_entity=fk_owner,
+          fk_property~,
+          target_entity=fk_target,
+          ..
+        ) => {
+          let host_owns_fk = match rel_map.cardinality {
+            @core.Cardinality::OneToOne | @core.Cardinality::ManyToOne =>
+              direction == @core.JoinDirection::FromSource &&
+              same_physical_entity(tm, fk_owner, host_entity)
+            @core.Cardinality::OneToMany =>
+              direction == @core.JoinDirection::FromTarget &&
+              same_physical_entity(tm, fk_owner, host_entity)
+            @core.Cardinality::ManyToMany => false
+          }
+          if host_owns_fk {
+            let eff_target = choose_logical_entity(
+              tm, record_name, ep_target, fk_target,
+            )
+            let target_is_view = tm.get_view(eff_target) is Some(_)
+            Some(
+              AggRelationBinding::InlineFkHost(
+                host_entity~,
+                fk_property~,
+                target_entity=eff_target,
+                relation_name~,
+                target_is_view~,
+              ),
+            )
+          } else {
+            let eff_child = choose_logical_entity(
+              tm, record_name, ep_target, fk_owner,
+            )
+            Some(
+              AggRelationBinding::InlineFkChild(
+                child_entity=eff_child,
+                fk_property~,
+                relation_name~,
+              ),
+            )
+          }
+        }
+        @storage.RelationLayout::JoinTable(..) => {
+          let is_sym = rel_map.is_symmetric &&
+            same_physical_entity(
+              tm,
+              rel_map.source_entity,
+              rel_map.target_entity,
+            )
+          let eff_target = choose_logical_entity(
+            tm, record_name, ep_target, ep_target,
+          )
+          let target_is_view = tm.get_view(eff_target) is Some(_)
+          let (
+            needs_target_record,
+            prefer_target_fields,
+            link_watched_fields,
+            target_watched_fields,
+          ) = classify_join_table_fields(
+            tm, relation_name, rel_dir, eff_target, is_sym, record_name, target_is_view,
+            match_exp, value_fields, attribute_query, has_callback,
+          )
+          Some(
+            AggRelationBinding::JoinTableLink(
+              relation_name~,
+              direction=rel_dir,
+              target_entity=eff_target,
+              is_symmetric=is_sym,
+              needs_target_record~,
+              prefer_target_fields~,
+              link_watched_fields~,
+              target_watched_fields~,
+            ),
+          )
+        }
+      }
+    }
+    None =>
+      match tm.get_view(relation_name) {
+        Some(rv) if rv.is_relation_view() => {
+          let (logical_src, logical_tgt) = resolve_relation_logical_endpoints(
+            tm, relation_name,
+          )
+          let ep_target = match direction {
+            @core.JoinDirection::FromSource => logical_tgt
+            @core.JoinDirection::FromTarget => logical_src
+          }
+          let same_ends = match (rv.source_entity, rv.target_entity) {
+            (Some(se), Some(te)) => same_physical_entity(tm, se, te)
+            _ => false
+          }
+          let is_sym = rv.is_symmetric && same_ends
+          let eff_target = choose_logical_entity(
+            tm, record_name, ep_target, ep_target,
+          )
+          let target_is_view = tm.get_view(eff_target) is Some(_)
+          let (
+            needs_target_record,
+            prefer_target_fields,
+            link_watched_fields,
+            target_watched_fields,
+          ) = classify_join_table_fields(
+            tm, relation_name, rel_dir, eff_target, is_sym, record_name, target_is_view,
+            match_exp, value_fields, attribute_query, has_callback,
+          )
+          Some(
+            AggRelationBinding::JoinTableLink(
+              relation_name~,
+              direction=rel_dir,
+              target_entity=eff_target,
+              is_symmetric=is_sym,
+              needs_target_record~,
+              prefer_target_fields~,
+              link_watched_fields~,
+              target_watched_fields~,
+            ),
+          )
+        }
+        _ => None
+      }
+  }
+}
+
+///|
 fn resolve_agg_binding(
   target : @runtime.ComputationTarget,
   record_name : String,
@@ -648,7 +1391,45 @@ fn resolve_agg_binding(
   attribute_query : Array[String],
   has_callback : Bool,
   table_map : @storage.EntityToTableMap?,
+  join_key~ : @core.JoinKeySpec? = None,
 ) -> AggRelationBinding {
+  match (target, join_key) {
+    (
+      @runtime.ComputationTarget::Property(entity=host_entity, ..),
+      Some(@core.JoinKeySpec::KeyEquiJoin(pairs~)),
+    ) if pairs.length() > 0 => {
+      let host_key_fields : Array[String] = []
+      let source_key_fields : Array[String] = []
+      for p in pairs {
+        push_unique_str(host_key_fields, p.host_property)
+        push_unique_str(source_key_fields, p.source_property)
+      }
+      return AggRelationBinding::KeyEquiJoin(
+        host_entity~,
+        source_entity=record_name,
+        pairs=pairs.copy(),
+        host_key_fields~,
+        source_key_fields~,
+      )
+    }
+    (
+      @runtime.ComputationTarget::Property(entity=host_entity, ..),
+      Some(@core.JoinKeySpec::RelationPath(relation_name~, direction~)),
+    ) =>
+      match table_map {
+        Some(tm) =>
+          match
+            resolve_agg_relation_path_binding(
+              host_entity, relation_name, direction, record_name, match_exp, value_fields,
+              attribute_query, has_callback, tm,
+            ) {
+            Some(b) => return b
+            None => ()
+          }
+        None => ()
+      }
+    _ => ()
+  }
   match (target, property_name, table_map) {
     (
       @runtime.ComputationTarget::Property(entity=host_entity, ..),
@@ -960,6 +1741,8 @@ fn analyze_agg_filter(
                   child_entity
                 AggRelationBinding::InlineFkHost(target_entity~, ..) =>
                   target_entity
+                AggRelationBinding::KeyEquiJoin(source_entity~, ..) =>
+                  source_entity
                 _ => record_name
               }
               if walk_nested_relation_path(tm, base, inner, nested) {
@@ -1210,6 +1993,104 @@ async fn resolve_agg_target_ids(
       } else {
         []
       }
+    AggRelationBinding::KeyEquiJoin(
+      host_entity=logical_host,
+      source_entity~,
+      pairs~,
+      host_key_fields~,
+      source_key_fields~,
+    ) => {
+      let ids : Array[String] = []
+      if event.record_name == logical_host && event.record_id.length() > 0 {
+        if event.kind == @core.MutationEventKind::Update {
+          let touches_hk = event.changed_keys.length() == 0 ||
+            keys_intersect(event.changed_keys, host_key_fields)
+          if touches_hk {
+            push_unique_str(ids, event.record_id)
+          }
+        }
+      }
+      if event.record_name == source_entity {
+        let host_is_rel = ctx.storage.table_map.is_relation_or_relation_view(
+          logical_host,
+        )
+        let find_hosts_for_vals = async fn(
+          vals : Array[@driver.SqlValue],
+        ) -> Unit raise @runtime.RuntimeError {
+          if !host_is_rel &&
+            pairs.length() == 1 &&
+            pairs[0].host_property == "id" {
+            match sql_value_to_id_string(vals[0]) {
+              Some(hid) => push_unique_str(ids, hid)
+              None => ()
+            }
+            return
+          }
+          if host_is_rel {
+            let rels = ctx.find_relations(logical_host)
+            for r in rels {
+              let mut ok = true
+              for i = 0; i < pairs.length(); i = i + 1 {
+                match r.get(pairs[i].host_property) {
+                  Some(hv) if sql_join_key_eq(hv, vals[i]) => ()
+                  _ => {
+                    ok = false
+                    break
+                  }
+                }
+              }
+              if ok {
+                match r.id() {
+                  Some(rid) => push_unique_str(ids, rid)
+                  None => ()
+                }
+              }
+            }
+          } else {
+            let pair_host_cols : Array[String] = []
+            for p in pairs {
+              pair_host_cols.push(p.host_property)
+            }
+            let m = build_equi_join_match_exp(pair_host_cols, vals)
+            let rows = ctx.find_records(
+              logical_host,
+              match_exp=m,
+              query=@storage.AttributeQuery::Fields(["id"]),
+            )
+            for r in rows {
+              match r.id() {
+                Some(rid) => push_unique_str(ids, rid)
+                None => ()
+              }
+            }
+          }
+        }
+        let pair_src_cols : Array[String] = []
+        for p in pairs {
+          pair_src_cols.push(p.source_property)
+        }
+        let old_vals = match event.old_record {
+          Some(rec) => extract_non_null_key_values(rec, pair_src_cols)
+          None => None
+        }
+        let new_vals = match event.record {
+          Some(rec) => extract_non_null_key_values(rec, pair_src_cols)
+          None => None
+        }
+        match old_vals {
+          Some(ov) => find_hosts_for_vals(ov)
+          None => ()
+        }
+        if !key_value_arrays_equal(old_vals, new_vals) {
+          match new_vals {
+            Some(nv) => find_hosts_for_vals(nv)
+            None => ()
+          }
+        }
+        ignore(source_key_fields)
+      }
+      ids
+    }
     AggRelationBinding::Unbound | AggRelationBinding::UnboundRelation(..) =>
       find_all_host_ids(ctx, host_entity)
   }
@@ -1347,6 +2228,33 @@ fn collect_agg_data_dep_sources(
         }
       }
     }
+    AggRelationBinding::KeyEquiJoin(
+      host_entity~,
+      source_entity~,
+      host_key_fields~,
+      source_key_fields~,
+      ..
+    ) => {
+      add_dep(source_entity)
+      for sk in source_key_fields {
+        add_dep(source_entity + "." + sk)
+      }
+      for fk in local_filter_keys {
+        add_dep(source_entity + "." + fk)
+      }
+      for vf in local_value_fields {
+        add_dep(source_entity + "." + vf)
+      }
+      for aq in attribute_query {
+        let (_s, inner) = parse_field_prefix(aq)
+        add_dep(source_entity + "." + top_level_segment(inner))
+      }
+      for hk in host_key_fields {
+        if hk != "id" {
+          add_dep(host_entity + "." + hk)
+        }
+      }
+    }
   }
   for rule in nested_filter_deps {
     match rule {
@@ -1359,6 +2267,64 @@ fn collect_agg_data_dep_sources(
     }
   }
   deps
+}
+
+///|
+/// Shared 4D O(1) routing watched-field extractor for aggregation handles.
+/// For `KeyEquiJoin`, exposes exact watched fields on both `source_entity` and
+/// `host_entity` so updates to unrelated columns are pruned before invoking the handle.
+fn collect_agg_watched_fields_for_source(
+  binding : AggRelationBinding,
+  local_filter_keys : Array[String],
+  local_value_fields : Array[String],
+  attribute_query : Array[String],
+  has_callback : Bool,
+  source_record : String,
+) -> Array[String] {
+  match binding {
+    AggRelationBinding::KeyEquiJoin(
+      host_entity~,
+      source_entity~,
+      host_key_fields~,
+      source_key_fields~,
+      ..
+    ) => {
+      let callback_unbounded = has_callback && attribute_query.length() == 0
+      let is_src = source_record == source_entity
+      let is_host = source_record == host_entity
+      if !is_src && !is_host {
+        return []
+      }
+      if is_src && callback_unbounded {
+        return []
+      }
+      let out : Array[String] = []
+      if is_src {
+        for sk in source_key_fields {
+          push_unique_str(out, sk)
+        }
+        for fk in local_filter_keys {
+          push_unique_str(out, fk)
+        }
+        for vf in local_value_fields {
+          push_unique_str(out, vf)
+        }
+        for aq in attribute_query {
+          let (_s, inner) = parse_field_prefix(aq)
+          push_unique_str(out, top_level_segment(inner))
+        }
+      }
+      if is_host {
+        for hk in host_key_fields {
+          if hk != "id" {
+            push_unique_str(out, hk)
+          }
+        }
+      }
+      out
+    }
+    _ => []
+  }
 }
 
 ///|
@@ -1716,11 +2682,12 @@ priv struct AggJoinItemState {
   present : Bool
   matched : Bool
   value : Double
+  decimal_value : @core.DecimalValue?
 }
 
 ///|
 fn absent_agg_join_item_state() -> AggJoinItemState {
-  { present: false, matched: false, value: 0.0, }
+  { present: false, matched: false, value: 0.0, decimal_value: None, }
 }
 
 ///|
@@ -1740,6 +2707,12 @@ fn serialize_agg_join_item_json(state : AggJoinItemState) -> String {
     ("matched", Json::boolean(state.matched)),
     ("value", Json::number(clean_val)),
   ])
+  if state.matched {
+    match state.decimal_value {
+      Some(d) => obj.set("decimal", Json::string(d.to_string()))
+      None => ()
+    }
+  }
   Json::object(obj).stringify()
 }
 
@@ -1749,15 +2722,83 @@ fn parse_agg_join_item_json(raw : String) -> AggJoinItemState? {
   match parsed {
     Object(map) =>
       match (map.get("present"), map.get("matched"), map.get("value")) {
-        (Some(True), Some(True), Some(Number(v, ..))) =>
-          Some({ present: true, matched: true, value: sanitize_double(v), })
+        (Some(True), Some(True), Some(Number(v, ..))) => {
+          let dec_opt : @core.DecimalValue? = match map.get("decimal") {
+            Some(String(ds)) =>
+              Some(@core.DecimalValue::from_string(ds)) catch {
+                _ => None
+              }
+            _ => None
+          }
+          Some({
+            present: true,
+            matched: true,
+            value: sanitize_double(v),
+            decimal_value: dec_opt,
+          })
+        }
         (Some(True), Some(False), _) =>
-          Some({ present: true, matched: false, value: 0.0, })
+          Some({
+            present: true,
+            matched: false,
+            value: 0.0,
+            decimal_value: None,
+          })
         (Some(False), _, _) => Some(absent_agg_join_item_state())
         _ => None
       }
     _ => None
   }
+}
+
+///|
+fn serialize_decimal_sum_count_json(
+  sum : @core.DecimalValue,
+  count : Int64,
+) -> String {
+  let obj : Map[String, Json] = Map([
+    ("decimal_sum", Json::string(sum.to_string())),
+    ("count", Json::number(count.to_double())),
+  ])
+  Json::object(obj).stringify()
+}
+
+///|
+fn parse_decimal_sum_count_json(raw : String) -> (@core.DecimalValue, Int64)? {
+  let parsed = @json.parse(raw) catch { _ => return None }
+  match parsed {
+    Object(map) =>
+      match (map.get("decimal_sum"), map.get("count")) {
+        (Some(String(ds)), Some(Number(c, ..))) => {
+          let d = @core.DecimalValue::from_string(ds) catch { _ => return None }
+          Some((d, c.to_int64()))
+        }
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+async fn read_decimal_sum_count_state(
+  ctx : @runtime.ComputationContext,
+  key : String,
+) -> (@core.DecimalValue, Int64)? raise @runtime.RuntimeError {
+  match ctx.get_global_value(key) {
+    Some(@driver.SqlValue::Text(raw)) => parse_decimal_sum_count_json(raw)
+    _ => None
+  }
+}
+
+///|
+async fn write_decimal_sum_count_state(
+  ctx : @runtime.ComputationContext,
+  key : String,
+  sum : @core.DecimalValue,
+  count : Int64,
+) -> Unit raise @runtime.RuntimeError {
+  let encoded = serialize_decimal_sum_count_json(sum, count)
+  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
 }
 
 ///|
@@ -2618,6 +3659,7 @@ fn plan_agg_incremental(
   inline_host_needs_target : Bool,
   trace : ExecutionTrace,
   event : @storage.RecordMutationEvent,
+  needs_last_value~ : Bool = true,
 ) -> @runtime.IncrementalPlan {
   let record_skip = fn(reason : String) -> @runtime.IncrementalPlan {
     trace.record_skip()
@@ -2668,7 +3710,7 @@ fn plan_agg_incremental(
       }
       match event.kind {
         @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
-          @runtime.IncrementalPlan::Incremental([], true)
+          @runtime.IncrementalPlan::Incremental([], needs_last_value)
         @core.MutationEventKind::Update =>
           if !callback_unbounded_fields &&
             (
@@ -2682,7 +3724,9 @@ fn plan_agg_incremental(
               "update does not affect aggregate filter or value field",
             )
           } else {
-            @runtime.IncrementalPlan::Incremental(watched_local, true)
+            @runtime.IncrementalPlan::Incremental(
+              watched_local, needs_last_value,
+            )
           }
         @core.MutationEventKind::Any =>
           @runtime.IncrementalPlan::FullRecompute("generic mutation event")
@@ -2703,26 +3747,31 @@ fn plan_agg_incremental(
       source_watched_fields~,
       target_watched_fields~,
     ) =>
-      plan_unbound_relation_incremental(
-        relation_name,
-        is_view,
-        is_inline_fk,
-        inline_fk_owner,
-        inline_fk_property,
-        inline_fk_cardinality,
-        source_entity,
-        target_entity,
-        needs_source_record,
-        needs_target_record,
-        link_watched_fields,
-        source_watched_fields,
-        target_watched_fields,
-        filter_is_local,
-        callback_unbounded_fields,
-        None,
-        trace,
-        event,
-      )
+      match
+        plan_unbound_relation_incremental(
+          relation_name,
+          is_view,
+          is_inline_fk,
+          inline_fk_owner,
+          inline_fk_property,
+          inline_fk_cardinality,
+          source_entity,
+          target_entity,
+          needs_source_record,
+          needs_target_record,
+          link_watched_fields,
+          source_watched_fields,
+          target_watched_fields,
+          filter_is_local,
+          callback_unbounded_fields,
+          None,
+          trace,
+          event,
+        ) {
+        @runtime.IncrementalPlan::Incremental(keys, _) =>
+          @runtime.IncrementalPlan::Incremental(keys, needs_last_value)
+        other => other
+      }
     AggRelationBinding::InlineFkChild(child_entity~, fk_property~, ..) => {
       if event.record_name != child_entity {
         return record_skip("unrelated record")
@@ -2744,7 +3793,7 @@ fn plan_agg_incremental(
       }
       match event.kind {
         @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
-          @runtime.IncrementalPlan::Incremental([fk_property], true)
+          @runtime.IncrementalPlan::Incremental([fk_property], needs_last_value)
         @core.MutationEventKind::Update => {
           let touches_fk = event.changed_keys.length() == 0 ||
             event.changed_keys.contains(fk_property)
@@ -2761,7 +3810,10 @@ fn plan_agg_incremental(
               "update does not affect relation fk, filter, or value field",
             )
           } else {
-            @runtime.IncrementalPlan::Incremental([fk_property], true)
+            @runtime.IncrementalPlan::Incremental(
+              [fk_property],
+              needs_last_value,
+            )
           }
         }
         @core.MutationEventKind::Any =>
@@ -2826,7 +3878,7 @@ fn plan_agg_incremental(
       if is_rel {
         match event.kind {
           @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
-            @runtime.IncrementalPlan::Incremental([], true)
+            @runtime.IncrementalPlan::Incremental([], needs_last_value)
           @core.MutationEventKind::Update => {
             let endpoints_changed = match (event.old_record, event.record) {
               (Some(o), Some(n)) =>
@@ -2856,7 +3908,7 @@ fn plan_agg_incremental(
             } else {
               @runtime.IncrementalPlan::Incremental(
                 link_watched_fields.copy(),
-                true,
+                needs_last_value,
               )
             }
           }
@@ -2866,7 +3918,7 @@ fn plan_agg_incremental(
       } else {
         match event.kind {
           @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
-            @runtime.IncrementalPlan::Incremental([], true)
+            @runtime.IncrementalPlan::Incremental([], needs_last_value)
           @core.MutationEventKind::Update => {
             let target_relevant = callback_unbounded_fields ||
               (
@@ -2883,13 +3935,93 @@ fn plan_agg_incremental(
             } else {
               @runtime.IncrementalPlan::Incremental(
                 target_watched_fields.copy(),
-                true,
+                needs_last_value,
               )
             }
           }
           @core.MutationEventKind::Any =>
             @runtime.IncrementalPlan::FullRecompute("generic mutation event")
         }
+      }
+    }
+    AggRelationBinding::KeyEquiJoin(
+      host_entity~,
+      source_entity~,
+      host_key_fields~,
+      source_key_fields~,
+      ..
+    ) => {
+      let is_host = event.record_name == host_entity
+      let is_source = event.record_name == source_entity
+      if !is_host && !is_source {
+        return record_skip("unrelated record")
+      }
+      if is_host && event.kind == @core.MutationEventKind::Update {
+        let touches_hk = event.changed_keys.length() == 0 ||
+          keys_intersect(event.changed_keys, host_key_fields)
+        let host_key_changed = if !touches_hk {
+          false
+        } else {
+          match (event.old_record, event.record) {
+            (Some(o), Some(n)) =>
+              equi_join_fields_changed(o, n, host_key_fields)
+            _ => true
+          }
+        }
+        if host_key_changed {
+          return @runtime.IncrementalPlan::FullRecompute(
+            "key equi-join host key changed",
+          )
+        }
+      }
+      if !is_source {
+        return record_skip("host mutation does not change equi-join key")
+      }
+      if !filter_is_local {
+        return match event.kind {
+          @core.MutationEventKind::Update if !callback_unbounded_fields &&
+            event.changed_keys.length() > 0 &&
+            !keys_intersect(event.changed_keys, source_key_fields) &&
+            !keys_intersect(event.changed_keys, watched_local) =>
+            record_skip(
+              "update does not affect equi-join key, nested filter, or value field",
+            )
+          _ =>
+            @runtime.IncrementalPlan::FullRecompute(
+              "key equi-join aggregate filter references nested relation path",
+            )
+        }
+      }
+      match event.kind {
+        @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
+          @runtime.IncrementalPlan::Incremental(
+            source_key_fields.copy(),
+            needs_last_value,
+          )
+        @core.MutationEventKind::Update => {
+          let touches_jk = event.changed_keys.length() == 0 ||
+            keys_intersect(event.changed_keys, source_key_fields)
+          let touches_val_or_filter = callback_unbounded_fields ||
+            (
+              watched_local.length() > 0 &&
+              (
+                event.changed_keys.length() == 0 ||
+                keys_intersect(event.changed_keys, watched_local)
+              )
+            )
+          if !touches_jk && !touches_val_or_filter {
+            record_skip(
+              "update does not affect equi-join key, filter, or value field",
+            )
+          } else {
+            @runtime.IncrementalPlan::Incremental(
+              source_key_fields.copy(),
+              needs_last_value,
+            )
+          }
+        }
+        @core.MutationEventKind::Any =>
+          @runtime.IncrementalPlan::FullRecompute("generic mutation event")
       }
     }
   }
@@ -3441,6 +4573,179 @@ fn plan_bool_agg_incremental(
         }
       }
     }
+    AggRelationBinding::KeyEquiJoin(
+      host_entity~,
+      source_entity~,
+      pairs~,
+      host_key_fields~,
+      source_key_fields~,
+    ) => {
+      let is_host = event.record_name == host_entity
+      let is_source = event.record_name == source_entity
+      if !is_host && !is_source {
+        return record_skip("unrelated record")
+      }
+      if is_host && event.kind == @core.MutationEventKind::Update {
+        let touches_hk = event.changed_keys.length() == 0 ||
+          keys_intersect(event.changed_keys, host_key_fields)
+        let host_key_changed = if !touches_hk {
+          false
+        } else {
+          match (event.old_record, event.record) {
+            (Some(o), Some(n)) =>
+              equi_join_fields_changed(o, n, host_key_fields)
+            _ => true
+          }
+        }
+        if host_key_changed {
+          return @runtime.IncrementalPlan::FullRecompute(
+            "key equi-join host key changed",
+          )
+        }
+      }
+      if !is_source {
+        return record_skip("host mutation does not change equi-join key")
+      }
+      if !filter_is_local {
+        return match event.kind {
+          @core.MutationEventKind::Update if !callback_unbounded_fields &&
+            event.changed_keys.length() > 0 &&
+            !keys_intersect(event.changed_keys, source_key_fields) &&
+            !keys_intersect(event.changed_keys, watched_local) =>
+            record_skip(
+              "update does not affect equi-join key or nested bool predicate",
+            )
+          _ =>
+            @runtime.IncrementalPlan::FullRecompute(
+              "bool aggregate predicate references nested relation path",
+            )
+        }
+      }
+      let pred = match local_pred_opt {
+        Some(p) => p
+        None =>
+          return @runtime.IncrementalPlan::FullRecompute(
+            "unregistered bool aggregate callback",
+          )
+      }
+      let pair_src_cols : Array[String] = []
+      for p in pairs {
+        pair_src_cols.push(p.source_property)
+      }
+      match event.kind {
+        @core.MutationEventKind::Create =>
+          match event.record {
+            None =>
+              @runtime.IncrementalPlan::FullRecompute(
+                "missing created source snapshot",
+              )
+            Some(rec) =>
+              if extract_non_null_key_values(rec, pair_src_cols) is None {
+                record_skip("created source has null equi-join key")
+              } else {
+                plan_single_bool_event(
+                  mode,
+                  source_key_fields.copy(),
+                  pred,
+                  trace,
+                  event,
+                )
+              }
+          }
+        @core.MutationEventKind::Delete =>
+          match event.old_record {
+            None =>
+              @runtime.IncrementalPlan::FullRecompute(
+                "missing deleted source snapshot",
+              )
+            Some(rec) =>
+              if extract_non_null_key_values(rec, pair_src_cols) is None {
+                record_skip("deleted source had null equi-join key")
+              } else {
+                plan_single_bool_event(
+                  mode,
+                  source_key_fields.copy(),
+                  pred,
+                  trace,
+                  event,
+                )
+              }
+          }
+        @core.MutationEventKind::Update => {
+          let touches_jk = event.changed_keys.length() == 0 ||
+            keys_intersect(event.changed_keys, source_key_fields)
+          let touches_filter = callback_unbounded_fields ||
+            (
+              watched_local.length() > 0 &&
+              (
+                event.changed_keys.length() == 0 ||
+                keys_intersect(event.changed_keys, watched_local)
+              )
+            )
+          if !touches_jk && !touches_filter {
+            return record_skip(
+              "update does not affect equi-join key or bool aggregate predicate",
+            )
+          }
+          match (event.old_record, event.record) {
+            (Some(old_rec), Some(new_rec)) => {
+              let old_vals = extract_non_null_key_values(old_rec, pair_src_cols)
+              let new_vals = extract_non_null_key_values(new_rec, pair_src_cols)
+              if key_value_arrays_equal(old_vals, new_vals) {
+                if old_vals is None {
+                  record_skip("source unattached before and after update")
+                } else {
+                  plan_single_bool_event(
+                    mode,
+                    source_key_fields.copy(),
+                    pred,
+                    trace,
+                    event,
+                  )
+                }
+              } else {
+                let old_p = pred(old_rec)
+                let new_p = pred(new_rec)
+                match mode {
+                  BoolAggMode::Every(not_empty~) =>
+                    if old_vals is Some(_) && (!old_p || not_empty) {
+                      @runtime.IncrementalPlan::FullRecompute(
+                        "Every: equi-join rebind removed false member or may empty not_empty host",
+                      )
+                    } else {
+                      @runtime.IncrementalPlan::Incremental(
+                        source_key_fields.copy(),
+                        true,
+                      )
+                    }
+                  BoolAggMode::Any =>
+                    if old_vals is Some(_) && old_p {
+                      @runtime.IncrementalPlan::FullRecompute(
+                        "Any: equi-join rebind removed true member from host",
+                      )
+                    } else if new_vals is Some(_) && new_p {
+                      @runtime.IncrementalPlan::Incremental(
+                        source_key_fields.copy(),
+                        true,
+                      )
+                    } else {
+                      record_skip(
+                        "Any: equi-join rebind only moved false member",
+                      )
+                    }
+                }
+              }
+            }
+            _ =>
+              @runtime.IncrementalPlan::FullRecompute(
+                "missing before/after source snapshots",
+              )
+          }
+        }
+        @core.MutationEventKind::Any =>
+          @runtime.IncrementalPlan::FullRecompute("generic mutation event")
+      }
+    }
   }
 }
 
@@ -3450,6 +4755,7 @@ fn plan_bool_agg_incremental(
 /// `Count`, `Summation`, `WeightedSummation`, `Average`, `Every`, and `Any`.
 priv struct AggFullSummary {
   sum : Double
+  decimal_sum : @core.DecimalValue
   total_count : Int64
   matched_count : Int64
 }
@@ -3458,7 +4764,7 @@ priv struct AggFullSummary {
 /// Single authoritative `compute_full` engine shared across ALL 6 aggregation
 /// operators (`Count`, `Summation`, `WeightedSummation`, `Average`, `Every`, `Any`).
 /// For `JoinTableLink` with `needs_target_record == true`, persists exact per-edge
-/// `AggJoinItemState` (`present`, `matched`, `value`) into `_RealDictionary_`
+/// `AggJoinItemState` (`present`, `matched`, `value`, `decimal_value`) into `_RealDictionary_`
 /// inside `ctx.tx` (`__axiom_agg_item__:<handle_id>:<host_id>:<link_id>`).
 async fn compute_agg_full_summary(
   handle_id : String,
@@ -3472,12 +4778,14 @@ async fn compute_agg_full_summary(
   host_id : String?,
   item_predicate : (@storage.Record) -> Bool,
   eval_value : (@storage.Record) -> Double,
+  eval_decimal_opt~ : ((@storage.Record) -> @core.DecimalValue)? = None,
 ) -> AggFullSummary raise @runtime.RuntimeError {
   let eval_rows = fn(
     rows : Array[@storage.Record],
     in_memory_filter : @core.BoolExp?,
   ) -> AggFullSummary {
     let mut sum = 0.0
+    let mut decimal_sum = decimal_zero()
     let mut total_count = 0L
     let mut matched_count = 0L
     for row in rows {
@@ -3487,11 +4795,14 @@ async fn compute_agg_full_summary(
         Some(expr) => eval_record_bool_exp(expr, row)
       }
       if ok_filter && item_predicate(row) {
-        sum = sanitize_double(sum + sanitize_double(eval_value(row)))
+        match eval_decimal_opt {
+          Some(eval_dec) => decimal_sum = decimal_sum.add(eval_dec(row))
+          None => sum = sanitize_double(sum + sanitize_double(eval_value(row)))
+        }
         matched_count = matched_count + 1L
       }
     }
-    { sum, total_count, matched_count, }
+    { sum, decimal_sum, total_count, matched_count, }
   }
 
   let eval_entity_rows = async fn(
@@ -3512,6 +4823,7 @@ async fn compute_agg_full_summary(
       }
       let atom_sets = precompute_entity_atoms(ctx, entity_name, row_ids, expr)
       let mut sum = 0.0
+      let mut decimal_sum = decimal_zero()
       let mut total_count = 0L
       let mut matched_count = 0L
       for row in all_rows {
@@ -3530,11 +4842,15 @@ async fn compute_agg_full_summary(
           eval_match_op_tri(extract_field_from_record(row, atom.key), atom.op)
         })
         if ok_filter && item_predicate(row) {
-          sum = sanitize_double(sum + sanitize_double(eval_value(row)))
+          match eval_decimal_opt {
+            Some(eval_dec) => decimal_sum = decimal_sum.add(eval_dec(row))
+            None =>
+              sum = sanitize_double(sum + sanitize_double(eval_value(row)))
+          }
           matched_count = matched_count + 1L
         }
       }
-      { sum, total_count, matched_count, }
+      { sum, decimal_sum, total_count, matched_count, }
     }
     if !count_all_members {
       match match_exp {
@@ -3562,7 +4878,12 @@ async fn compute_agg_full_summary(
           } else {
             let all_rows = ctx.find_records(entity_name, match_exp=scope_match)
             if all_rows.length() == 0 {
-              { sum: 0.0, total_count: 0L, matched_count: 0L, }
+              {
+                sum: 0.0,
+                decimal_sum: decimal_zero(),
+                total_count: 0L,
+                matched_count: 0L,
+              }
             } else if filter_is_local {
               eval_rows(all_rows, Some(expr))
             } else {
@@ -3573,7 +4894,12 @@ async fn compute_agg_full_summary(
     } else {
       let all_rows = ctx.find_records(entity_name, match_exp=scope_match)
       if all_rows.length() == 0 {
-        return { sum: 0.0, total_count: 0L, matched_count: 0L, }
+        return {
+          sum: 0.0,
+          decimal_sum: decimal_zero(),
+          total_count: 0L,
+          matched_count: 0L,
+        }
       }
       match match_exp {
         None => eval_rows(all_rows, None)
@@ -3600,6 +4926,7 @@ async fn compute_agg_full_summary(
                   }
                 }
                 let mut sum = 0.0
+                let mut decimal_sum = decimal_zero()
                 let mut total_count = 0L
                 let mut matched_count = 0L
                 for row in all_rows {
@@ -3609,13 +4936,18 @@ async fn compute_agg_full_summary(
                     None => false
                   }
                   if ok_exp && item_predicate(row) {
-                    sum = sanitize_double(
-                      sum + sanitize_double(eval_value(row)),
-                    )
+                    match eval_decimal_opt {
+                      Some(eval_dec) =>
+                        decimal_sum = decimal_sum.add(eval_dec(row))
+                      None =>
+                        sum = sanitize_double(
+                          sum + sanitize_double(eval_value(row)),
+                        )
+                    }
                     matched_count = matched_count + 1L
                   }
                 }
-                { sum, total_count, matched_count, }
+                { sum, decimal_sum, total_count, matched_count, }
               }
               None => eval_rows(all_rows, Some(expr))
             }
@@ -3628,6 +4960,7 @@ async fn compute_agg_full_summary(
 
   let zero_summary : AggFullSummary = {
     sum: 0.0,
+    decimal_sum: decimal_zero(),
     total_count: 0L,
     matched_count: 0L,
   }
@@ -3720,6 +5053,7 @@ async fn compute_agg_full_summary(
         }
       }
       let mut sum = 0.0
+      let mut decimal_sum = decimal_zero()
       let mut total_count = 0L
       let mut matched_count = 0L
       for l in links {
@@ -3780,11 +5114,15 @@ async fn compute_agg_full_summary(
             }
         }
         if ok_filter && item_predicate(merged) {
-          sum = sanitize_double(sum + sanitize_double(eval_value(merged)))
+          match eval_decimal_opt {
+            Some(eval_dec) => decimal_sum = decimal_sum.add(eval_dec(merged))
+            None =>
+              sum = sanitize_double(sum + sanitize_double(eval_value(merged)))
+          }
           matched_count = matched_count + 1L
         }
       }
-      { sum, total_count, matched_count, }
+      { sum, decimal_sum, total_count, matched_count, }
     }
     AggRelationBinding::InlineFkChild(child_entity~, fk_property~, ..) =>
       match host_id {
@@ -3818,7 +5156,14 @@ async fn compute_agg_full_summary(
                 None => zero_summary
                 Some(target_id) =>
                   if !inline_host_needs_target && !target_is_view {
-                    { sum: 1.0, total_count: 1L, matched_count: 1L, }
+                    {
+                      sum: 1.0,
+                      decimal_sum: @core.DecimalValue::from_int64(1L) catch {
+                        _ => decimal_zero()
+                      },
+                      total_count: 1L,
+                      matched_count: 1L,
+                    }
                   } else {
                     let id_match = @storage.MatchExp::Eq(
                       "id",
@@ -3886,6 +5231,7 @@ async fn compute_agg_full_summary(
               }
             }
             let mut sum = 0.0
+            let mut decimal_sum = decimal_zero()
             let mut total_count = 0L
             let mut matched_count = 0L
             for l in links {
@@ -3934,13 +5280,31 @@ async fn compute_agg_full_summary(
                           }
                       }
                       if ok_filter && item_predicate(merged) {
-                        {
-                          present: true,
-                          matched: true,
-                          value: sanitize_double(eval_value(merged)),
+                        match eval_decimal_opt {
+                          Some(eval_dec) => {
+                            let dv = eval_dec(merged)
+                            {
+                              present: true,
+                              matched: true,
+                              value: 0.0,
+                              decimal_value: Some(dv),
+                            }
+                          }
+                          None =>
+                            {
+                              present: true,
+                              matched: true,
+                              value: sanitize_double(eval_value(merged)),
+                              decimal_value: None,
+                            }
                         }
                       } else {
-                        { present: true, matched: false, value: 0.0, }
+                        {
+                          present: true,
+                          matched: false,
+                          value: 0.0,
+                          decimal_value: None,
+                        }
                       }
                     }
                     None => absent_agg_join_item_state()
@@ -3955,15 +5319,95 @@ async fn compute_agg_full_summary(
                 total_count = total_count + 1L
               }
               if item_state.matched {
-                sum = sanitize_double(sum + item_state.value)
+                match item_state.decimal_value {
+                  Some(dv) => decimal_sum = decimal_sum.add(dv)
+                  None => sum = sanitize_double(sum + item_state.value)
+                }
                 matched_count = matched_count + 1L
               }
             }
-            { sum, total_count, matched_count, }
+            { sum, decimal_sum, total_count, matched_count, }
           }
         }
       }
+    AggRelationBinding::KeyEquiJoin(host_entity~, source_entity~, pairs~, ..) =>
+      match host_id {
+        None => zero_summary
+        Some(hid) =>
+          if !ctx.storage.table_map.is_relation_or_relation_view(host_entity) &&
+            pairs.length() == 1 &&
+            pairs[0].host_property == "id" {
+            let scope_match = @storage.MatchExp::Eq(
+              pairs[0].source_property,
+              @driver.SqlValue::Text(hid),
+            )
+            eval_entity_rows(source_entity, scope_match)
+          } else {
+            let host_rec_opt = if ctx.storage.table_map.is_relation_or_relation_view(
+                host_entity,
+              ) {
+              ctx.find_relation_by_id(host_entity, hid)
+            } else {
+              ctx.find_one(
+                host_entity,
+                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+              )
+            }
+            match host_rec_opt {
+              None => zero_summary
+              Some(host_rec) => {
+                let pair_host_cols : Array[String] = []
+                let pair_src_cols : Array[String] = []
+                for p in pairs {
+                  pair_host_cols.push(p.host_property)
+                  pair_src_cols.push(p.source_property)
+                }
+                match extract_non_null_key_values(host_rec, pair_host_cols) {
+                  None => zero_summary
+                  Some(host_vals) => {
+                    let scope_match = build_equi_join_match_exp(
+                      pair_src_cols, host_vals,
+                    )
+                    eval_entity_rows(source_entity, scope_match)
+                  }
+                }
+              }
+            }
+          }
+      }
   }
+}
+
+///|
+/// Exact `Decimal` projection of `compute_agg_full_summary` shared across `Summation`,
+/// `WeightedSummation`, and `Average` when targeting a `Decimal(precision, scale)` column.
+async fn compute_agg_decimal_full(
+  handle_id : String,
+  record_name : String,
+  binding : AggRelationBinding,
+  match_exp : @core.BoolExp?,
+  filter_is_local : Bool,
+  inline_host_needs_target : Bool,
+  ctx : @runtime.ComputationContext,
+  host_id : String?,
+  item_predicate : (@storage.Record) -> Bool,
+  eval_decimal : (@storage.Record) -> @core.DecimalValue,
+) -> (@core.DecimalValue, Int64) raise @runtime.RuntimeError {
+  let summary = compute_agg_full_summary(
+    handle_id,
+    record_name,
+    binding,
+    match_exp,
+    filter_is_local,
+    inline_host_needs_target,
+    false,
+    ctx,
+    host_id,
+    item_predicate,
+    fn(_rec) { 0.0 },
+    eval_decimal_opt=Some(eval_decimal),
+  )
+  (summary.decimal_sum, summary.matched_count)
 }
 
 ///|
@@ -4015,6 +5459,8 @@ async fn compute_agg_incremental_step(
   host_id : String?,
   item_predicate : (@storage.Record) -> Bool,
   eval_value : (@storage.Record) -> Double,
+  eval_decimal_opt~ : ((@storage.Record) -> @core.DecimalValue)? = None,
+  locked_host_rec~ : @storage.Record? = None,
 ) -> AggIncrementalStep raise @runtime.RuntimeError {
   let matches_local = fn(rec : @storage.Record) -> Bool {
     let ok_filter = match match_exp {
@@ -4025,9 +5471,24 @@ async fn compute_agg_incremental_step(
   }
   let eval_present = fn(rec : @storage.Record) -> AggJoinItemState {
     if matches_local(rec) {
-      { present: true, matched: true, value: sanitize_double(eval_value(rec)), }
+      match eval_decimal_opt {
+        Some(eval_dec) =>
+          {
+            present: true,
+            matched: true,
+            value: 0.0,
+            decimal_value: Some(eval_dec(rec)),
+          }
+        None =>
+          {
+            present: true,
+            matched: true,
+            value: sanitize_double(eval_value(rec)),
+            decimal_value: None,
+          }
+      }
     } else {
-      { present: true, matched: false, value: 0.0, }
+      { present: true, matched: false, value: 0.0, decimal_value: None, }
     }
   }
   let absent = absent_agg_join_item_state()
@@ -4042,7 +5503,15 @@ async fn compute_agg_incremental_step(
             None =>
               if match_exp is None && !inline_host_needs_target {
                 AggIncrementalStep::Transitions([
-                  (absent, { present: true, matched: true, value: 1.0, }),
+                  (
+                    absent,
+                    {
+                      present: true,
+                      matched: true,
+                      value: 1.0,
+                      decimal_value: None,
+                    },
+                  ),
                 ])
               } else {
                 AggIncrementalStep::Fallback("missing created record snapshot")
@@ -4055,7 +5524,15 @@ async fn compute_agg_incremental_step(
             None =>
               if match_exp is None && !inline_host_needs_target {
                 AggIncrementalStep::Transitions([
-                  ({ present: true, matched: true, value: 1.0, }, absent),
+                  (
+                    {
+                      present: true,
+                      matched: true,
+                      value: 1.0,
+                      decimal_value: None,
+                    },
+                    absent,
+                  ),
                 ])
               } else {
                 AggIncrementalStep::Fallback("missing deleted record snapshot")
@@ -4239,7 +5716,7 @@ async fn compute_agg_incremental_step(
         }
         let has_fk = fn(rec : @storage.Record) -> AggJoinItemState {
           if record_field_id(rec, fk_property) is Some(_) {
-            { present: true, matched: true, value: 1.0, }
+            { present: true, matched: true, value: 1.0, decimal_value: None, }
           } else {
             absent
           }
@@ -4526,6 +6003,87 @@ async fn compute_agg_incremental_step(
         AggIncrementalStep::Transitions([])
       }
     }
+    AggRelationBinding::KeyEquiJoin(host_entity~, source_entity~, pairs~, ..) => {
+      let hid = match host_id {
+        Some(h) => h
+        None =>
+          return AggIncrementalStep::Fallback("missing host_id for KeyEquiJoin")
+      }
+      if event.record_name != source_entity {
+        return AggIncrementalStep::Transitions([])
+      }
+      let host_is_rel = ctx.storage.table_map.is_relation_or_relation_view(
+        host_entity,
+      )
+      let host_rec_opt : @storage.Record? = if !host_is_rel &&
+        pairs.length() == 1 &&
+        pairs[0].host_property == "id" {
+        None
+      } else {
+        match locked_host_rec {
+          Some(r) => Some(r)
+          None =>
+            if host_is_rel {
+              ctx.find_relation_by_id(host_entity, hid)
+            } else {
+              ctx.find_one(
+                host_entity,
+                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+              )
+            }
+        }
+      }
+      let use_id_fast_path = !host_is_rel &&
+        pairs.length() == 1 &&
+        pairs[0].host_property == "id"
+      if !use_id_fast_path && host_rec_opt is None {
+        return AggIncrementalStep::Transitions([])
+      }
+      let eval_for_host = fn(rec : @storage.Record) -> AggJoinItemState {
+        let belongs = if use_id_fast_path {
+          record_field_equals_id(rec, pairs[0].source_property, hid)
+        } else {
+          match host_rec_opt {
+            Some(hrec) => record_matches_equi_join_host(rec, hrec, pairs)
+            None => false
+          }
+        }
+        if belongs {
+          eval_present(rec)
+        } else {
+          absent
+        }
+      }
+      match event.kind {
+        @core.MutationEventKind::Create =>
+          match event.record {
+            Some(rec) =>
+              AggIncrementalStep::Transitions([(absent, eval_for_host(rec))])
+            None =>
+              AggIncrementalStep::Fallback("missing created source snapshot")
+          }
+        @core.MutationEventKind::Delete =>
+          match event.old_record {
+            Some(rec) =>
+              AggIncrementalStep::Transitions([(eval_for_host(rec), absent)])
+            None =>
+              AggIncrementalStep::Fallback("missing deleted source snapshot")
+          }
+        @core.MutationEventKind::Update =>
+          match (event.old_record, event.record) {
+            (Some(old_rec), Some(new_rec)) =>
+              AggIncrementalStep::Transitions([
+                (eval_for_host(old_rec), eval_for_host(new_rec)),
+              ])
+            _ =>
+              AggIncrementalStep::Fallback(
+                "missing before/after source snapshots",
+              )
+          }
+        @core.MutationEventKind::Any =>
+          AggIncrementalStep::Fallback("generic mutation event")
+      }
+    }
   }
 }
 
@@ -4534,6 +6092,14 @@ async fn compute_agg_incremental_step(
 priv enum NumericIncrementalDelta {
   Delta(sum_delta~ : Double, count_delta~ : Int64)
   ExactSingle(sum~ : Double, count~ : Int64)
+  Fallback(String)
+}
+
+///|
+/// Outcome of attempting an O(1) exact `Decimal` incremental delta update.
+priv enum DecimalIncrementalDelta {
+  Delta(sum_delta~ : @core.DecimalValue, count_delta~ : Int64)
+  ExactSingle(sum~ : @core.DecimalValue, count~ : Int64)
   Fallback(String)
 }
 
@@ -4550,11 +6116,20 @@ async fn compute_agg_delta(
   host_id : String?,
   item_predicate : (@storage.Record) -> Bool,
   eval_value : (@storage.Record) -> Double,
+  locked_host_rec~ : @storage.Record? = None,
 ) -> NumericIncrementalDelta raise @runtime.RuntimeError {
   match
     compute_agg_incremental_step(
-      handle_id, binding, match_exp, inline_host_needs_target, ctx, event, host_id,
-      item_predicate, eval_value,
+      handle_id,
+      binding,
+      match_exp,
+      inline_host_needs_target,
+      ctx,
+      event,
+      host_id,
+      item_predicate,
+      eval_value,
+      locked_host_rec~,
     ) {
     AggIncrementalStep::Fallback(reason) =>
       NumericIncrementalDelta::Fallback(reason)
@@ -4577,6 +6152,86 @@ async fn compute_agg_delta(
         total_dcnt = total_dcnt + (new_c - old_c)
       }
       NumericIncrementalDelta::Delta(
+        sum_delta=total_dsum,
+        count_delta=total_dcnt,
+      )
+    }
+  }
+}
+
+///|
+/// Exact `Decimal` projection of `compute_agg_incremental_step` shared across
+/// `Summation`, `WeightedSummation`, and `Average` when targeting a `Decimal` column.
+async fn compute_agg_decimal_delta(
+  handle_id : String,
+  binding : AggRelationBinding,
+  match_exp : @core.BoolExp?,
+  inline_host_needs_target : Bool,
+  ctx : @runtime.ComputationContext,
+  event : @storage.RecordMutationEvent,
+  host_id : String?,
+  item_predicate : (@storage.Record) -> Bool,
+  eval_decimal : (@storage.Record) -> @core.DecimalValue,
+  locked_host_rec~ : @storage.Record? = None,
+) -> DecimalIncrementalDelta raise @runtime.RuntimeError {
+  match
+    compute_agg_incremental_step(
+      handle_id,
+      binding,
+      match_exp,
+      inline_host_needs_target,
+      ctx,
+      event,
+      host_id,
+      item_predicate,
+      fn(_rec) { 0.0 },
+      eval_decimal_opt=Some(eval_decimal),
+      locked_host_rec~,
+    ) {
+    AggIncrementalStep::Fallback(reason) =>
+      DecimalIncrementalDelta::Fallback(reason)
+    AggIncrementalStep::ExactSingle(item) =>
+      if item.matched {
+        DecimalIncrementalDelta::ExactSingle(
+          sum=item.decimal_value.unwrap_or(decimal_zero()),
+          count=1L,
+        )
+      } else {
+        DecimalIncrementalDelta::ExactSingle(sum=decimal_zero(), count=0L)
+      }
+    AggIncrementalStep::Transitions(list) => {
+      let mut total_dsum = decimal_zero()
+      let mut total_dcnt = 0L
+      for pair in list {
+        let (old_st, new_st) = pair
+        let old_v = if old_st.matched {
+          match old_st.decimal_value {
+            Some(d) => d
+            None =>
+              return DecimalIncrementalDelta::Fallback(
+                "missing persisted decimal value in join-item state",
+              )
+          }
+        } else {
+          decimal_zero()
+        }
+        let new_v = if new_st.matched {
+          match new_st.decimal_value {
+            Some(d) => d
+            None =>
+              return DecimalIncrementalDelta::Fallback(
+                "missing evaluated decimal value in incremental delta",
+              )
+          }
+        } else {
+          decimal_zero()
+        }
+        let old_c = if old_st.matched { 1L } else { 0L }
+        let new_c = if new_st.matched { 1L } else { 0L }
+        total_dsum = total_dsum.add(new_v.sub(old_v))
+        total_dcnt = total_dcnt + (new_c - old_c)
+      }
+      DecimalIncrementalDelta::Delta(
         sum_delta=total_dsum,
         count_delta=total_dcnt,
       )

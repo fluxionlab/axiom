@@ -140,6 +140,16 @@ pub type StateMutationFn = async (
 ) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
 
 ///|
+/// Optional multi-column patch callback for `RecordStateTransferSpec.compute_patch_name`.
+/// Receives `(ctx, host_record, triggering_event)` and returns additional owned property
+/// updates merged into the atomic CAS patch for this transition.
+pub type RecordStatePatchFn = async (
+  @runtime.ComputationContext,
+  @storage.Record,
+  @storage.RecordMutationEvent,
+) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
+
+///|
 /// Output item emitted by a `Transform` callback targeting an `Entity` or `Relation`.
 #derive(Eq, Debug)
 pub(all) enum TransformRowOutput {
@@ -265,6 +275,17 @@ pub fn ResolvedDataDeps::keys(self : ResolvedDataDeps) -> Array[String] {
   self.entries.each(fn(k, _v) { out.push(k) })
   out
 }
+
+///|
+/// Callback for `KeyedProjection` targeting an `Entity` or `Relation`.
+/// Receives `(ctx, source_alias, source_record, resolved_data_deps)` and returns
+/// zero or more `TransformRowOutput` rows containing all declared natural `key_properties`.
+pub type KeyedProjectionFn = async (
+  @runtime.ComputationContext,
+  String,
+  @storage.Record,
+  ResolvedDataDeps,
+) -> Array[TransformRowOutput] raise @runtime.RuntimeError
 
 ///|
 /// Callback for `DataTrack` `Transform` targeting an `Entity` or `Relation`.
@@ -417,11 +438,13 @@ pub struct ComputationCallbacks {
   priv state_values : Map[String, StateValueFn]
   priv state_targets : Map[String, StateTargetFn]
   priv state_mutations : Map[String, StateMutationFn]
+  priv record_state_patches : Map[String, RecordStatePatchFn]
   priv transform_data : Map[String, TransformDataFn]
   priv transform_property : Map[String, TransformPropertyFn]
   priv transform_event : Map[String, TransformEventFn]
   priv transform_event_property : Map[String, TransformEventPropertyFn]
   priv transform_event_targets : Map[String, TransformEventTargetFn]
+  priv keyed_projections : Map[String, KeyedProjectionFn]
   priv realtime_values : Map[String, RealTimeValueFn]
   priv realtime_nexts : Map[String, RealTimeNextFn]
   priv dictionary_computes : Map[String, DictionaryComputeFn]
@@ -442,11 +465,13 @@ pub fn ComputationCallbacks::new() -> ComputationCallbacks {
     state_values: Map([]),
     state_targets: Map([]),
     state_mutations: Map([]),
+    record_state_patches: Map([]),
     transform_data: Map([]),
     transform_property: Map([]),
     transform_event: Map([]),
     transform_event_property: Map([]),
     transform_event_targets: Map([]),
+    keyed_projections: Map([]),
     realtime_values: Map([]),
     realtime_nexts: Map([]),
     dictionary_computes: Map([]),
@@ -538,6 +563,15 @@ pub fn ComputationCallbacks::register_state_mutation(
 }
 
 ///|
+pub fn ComputationCallbacks::register_record_state_patch(
+  self : ComputationCallbacks,
+  name : String,
+  patch_fn : RecordStatePatchFn,
+) -> Unit {
+  self.record_state_patches.set(name, patch_fn)
+}
+
+///|
 pub fn ComputationCallbacks::register_transform_data(
   self : ComputationCallbacks,
   name : String,
@@ -580,6 +614,15 @@ pub fn ComputationCallbacks::register_transform_event_target(
   target_fn : TransformEventTargetFn,
 ) -> Unit {
   self.transform_event_targets.set(name, target_fn)
+}
+
+///|
+pub fn ComputationCallbacks::register_keyed_projection(
+  self : ComputationCallbacks,
+  name : String,
+  handler : KeyedProjectionFn,
+) -> Unit {
+  self.keyed_projections.set(name, handler)
 }
 
 ///|
@@ -705,6 +748,14 @@ fn ComputationCallbacks::get_state_mutation(
 }
 
 ///|
+fn ComputationCallbacks::get_record_state_patch(
+  self : ComputationCallbacks,
+  name : String,
+) -> RecordStatePatchFn? {
+  self.record_state_patches.get(name)
+}
+
+///|
 fn ComputationCallbacks::get_transform_data(
   self : ComputationCallbacks,
   name : String,
@@ -742,6 +793,14 @@ fn ComputationCallbacks::get_transform_event_target(
   name : String,
 ) -> TransformEventTargetFn? {
   self.transform_event_targets.get(name)
+}
+
+///|
+fn ComputationCallbacks::get_keyed_projection(
+  self : ComputationCallbacks,
+  name : String,
+) -> KeyedProjectionFn? {
+  self.keyed_projections.get(name)
 }
 
 ///|

@@ -12,11 +12,17 @@ import {
 // Values
 pub fn build_computation_handle(String, @runtime.ComputationTarget, @core.ComputationSpec, schema? : @core.Schema?, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
 
+pub fn build_computation_handle_from_binding(String, @runtime.ComputationTarget, @core.ComputationBinding, schema? : @core.Schema?, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+
 pub fn builtin_computation_registry(@core.Schema, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> @runtime.ComputationRegistry
+
+pub fn encode_scoped_sequence_key(@core.ScopedSequenceSpec, Map[String, @driver.SqlValue]) -> String raise @runtime.RuntimeError
 
 pub fn register_builtin_computations(@runtime.ComputationRegistry, @core.Schema, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit
 
 pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit
+
+pub async fn reserve_sequence_range(@runtime.Controller, @core.ScopedSequenceSpec, String, Int32) -> ReservedSequenceRange raise @runtime.RuntimeError
 
 // Errors
 
@@ -46,8 +52,10 @@ pub fn ComputationCallbacks::register_custom_handlers(Self, String, CustomComput
 pub fn ComputationCallbacks::register_dictionary_compute(Self, String, async (@runtime.ComputationContext, ResolvedDataDeps) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_dictionary_incremental(Self, String, async (@runtime.ComputationContext, @storage.RecordMutationEvent, @driver.SqlValue?, ResolvedDataDeps) -> @runtime.ComputationOutput raise @runtime.RuntimeError, plan_fn? : ((@storage.RecordMutationEvent) -> @runtime.IncrementalPlan)?) -> Unit
 pub fn ComputationCallbacks::register_every_predicate(Self, String, (@storage.Record) -> Bool) -> Unit
+pub fn ComputationCallbacks::register_keyed_projection(Self, String, async (@runtime.ComputationContext, String, @storage.Record, ResolvedDataDeps) -> Array[TransformRowOutput] raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_realtime_next(Self, String, async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> Int64? raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_realtime_value(Self, String, async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
+pub fn ComputationCallbacks::register_record_state_patch(Self, String, async (@runtime.ComputationContext, @storage.Record, @storage.RecordMutationEvent) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_state_mutation(Self, String, async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_state_target(Self, String, async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_state_value(Self, String, (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
@@ -110,6 +118,46 @@ pub fn ExecutionTraceBook::ids(Self) -> Array[String]
 pub fn ExecutionTraceBook::new() -> Self
 pub fn ExecutionTraceBook::reset_all(Self) -> Unit
 
+pub struct KeyedProjectionHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn KeyedProjectionHandle::new(String, @runtime.ComputationTarget, @core.KeyedProjectionSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for KeyedProjectionHandle
+
+pub struct LatestByHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn LatestByHandle::new(String, @runtime.ComputationTarget, @core.LatestBySpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for LatestByHandle
+
+pub struct LookupHandle {
+  handle_id : String
+  target_scope : @runtime.ComputationTarget
+  host_record : String
+  spec : @core.LookupSpec
+  effective_join_key : @core.JoinKeySpec?
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn LookupHandle::new(String, @runtime.ComputationTarget, @core.LookupSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for LookupHandle
+
+pub struct MaxHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn MaxHandle::new(String, @runtime.ComputationTarget, @core.MaxSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for MaxHandle
+
+pub struct MinHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn MinHandle::new(String, @runtime.ComputationTarget, @core.MinSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for MinHandle
+
 pub struct RealDictionaryHandle {
   trace : ExecutionTrace
   // private fields
@@ -123,6 +171,27 @@ pub struct RealTimeHandle {
 }
 pub fn RealTimeHandle::new(String, @runtime.ComputationTarget, @core.RealTimeSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self raise @runtime.RuntimeError
 pub impl @runtime.ComputationHandle for RealTimeHandle
+
+pub struct RecordStateMachineHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn RecordStateMachineHandle::allowed_properties(Self) -> Array[String]
+pub fn RecordStateMachineHandle::from_table_map(String, @runtime.ComputationTarget, @core.RecordStateMachineSpec, @storage.EntityToTableMap?, ExecutionTrace, ComputationCallbacks?) -> Self raise @runtime.RuntimeError
+pub fn RecordStateMachineHandle::initial_state(Self) -> String
+pub fn RecordStateMachineHandle::new(String, @runtime.ComputationTarget, @core.RecordStateMachineSpec, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self raise @runtime.RuntimeError
+pub impl @runtime.ComputationHandle for RecordStateMachineHandle
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReservedSequenceRange {
+  sequence_name : String
+  scope_key : String
+  start : Int64
+  end : Int64
+  step : Int64
+  count : Int32
+}
+pub fn ReservedSequenceRange::values(Self) -> Array[Int64]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ResolvedDataDep {
@@ -148,7 +217,10 @@ pub struct ScopedSequenceHandle {
   trace : ExecutionTrace
   // private fields
 }
+pub fn ScopedSequenceHandle::encode_scope_key(Self, Map[String, @driver.SqlValue]) -> String raise @runtime.RuntimeError
 pub fn ScopedSequenceHandle::new(String, @runtime.ComputationTarget, @core.ScopedSequenceSpec, schema? : @core.Schema?, trace? : ExecutionTrace?) -> Self raise @runtime.RuntimeError
+pub async fn ScopedSequenceHandle::reserve_sequence_range(Self, @storage.ERStorage, &@driver.DatabaseDriver, String, Int32) -> ReservedSequenceRange raise @runtime.RuntimeError
+pub async fn ScopedSequenceHandle::reserve_sequence_range_in_tx(Self, @runtime.ComputationContext, String, Int32) -> ReservedSequenceRange raise @runtime.RuntimeError
 pub impl @runtime.ComputationHandle for ScopedSequenceHandle
 
 pub struct StateMachineHandle {
@@ -209,9 +281,13 @@ pub type DictionaryIncrementalFn = async (@runtime.ComputationContext, @storage.
 
 pub type DictionaryPlanFn = (@storage.RecordMutationEvent) -> @runtime.IncrementalPlan
 
+pub type KeyedProjectionFn = async (@runtime.ComputationContext, String, @storage.Record, ResolvedDataDeps) -> Array[TransformRowOutput] raise @runtime.RuntimeError
+
 pub type RealTimeNextFn = async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> Int64? raise @runtime.RuntimeError
 
 pub type RealTimeValueFn = async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> @driver.SqlValue raise @runtime.RuntimeError
+
+pub type RecordStatePatchFn = async (@runtime.ComputationContext, @storage.Record, @storage.RecordMutationEvent) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
 
 pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
 

@@ -117,6 +117,35 @@ fn ensure_non_reenterable_host(
 }
 
 ///|
+/// Contiguous reserved sequence range returned by `reserve_sequence_range*` (`D-07`, `REQ-05`).
+/// Values cover `[start, start + step, ..., end]` with exact length `count` where
+/// `end == start + step * (count - 1)`.
+#derive(Eq, Debug)
+pub(all) struct ReservedSequenceRange {
+  sequence_name : String
+  scope_key : String
+  start : Int64
+  end : Int64
+  step : Int64
+  count : Int32
+}
+
+///|
+/// Expands this reserved range into its exact ordered list of allocated sequence numbers.
+pub fn ReservedSequenceRange::values(
+  self : ReservedSequenceRange,
+) -> Array[Int64] {
+  let out : Array[Int64] = []
+  if self.count <= 0 {
+    return out
+  }
+  for i = 0; i < self.count; i = i + 1 {
+    out.push(self.start + self.step * i.to_int64())
+  }
+  out
+}
+
+///|
 pub struct ScopedSequenceHandle {
   priv handle_id : String
   priv target_scope : @runtime.ComputationTarget
@@ -379,26 +408,150 @@ fn extract_ref_id_checked(
 }
 
 ///|
-fn encode_scope_item_json(
+/// Strict overflow-safe signed 64-bit integer parser (rejects empty strings,
+/// non-digits, decimals, and values outside `[Int64::min_value, Int64::max_value]`).
+fn seq_parse_int64_strict(raw : String) -> Int64? {
+  if raw.length() == 0 {
+    return None
+  }
+  let chars = raw.to_array()
+  let mut neg = false
+  let mut idx = 0
+  if chars[0] == '-' {
+    neg = true
+    idx = 1
+  } else if chars[0] == '+' {
+    idx = 1
+  }
+  if idx >= chars.length() {
+    return None
+  }
+  // Accumulate negatively so Int64::min_value (-9223372036854775808) parses without overflow.
+  let min_limit : Int64 = if neg {
+    -9223372036854775807L - 1L
+  } else {
+    -9223372036854775807L
+  }
+  let mut acc : Int64 = 0L
+  for i = idx; i < chars.length(); i = i + 1 {
+    let ch = chars[i]
+    if ch < '0' || ch > '9' {
+      return None
+    }
+    let d = (ch.to_int() - '0'.to_int()).to_int64()
+    if acc < (min_limit + d) / 10L {
+      return None
+    }
+    acc = acc * 10L - d
+  }
+  if neg {
+    Some(acc)
+  } else {
+    Some(-acc)
+  }
+}
+
+///|
+fn seq_parse_finite_double_strict(raw : String) -> Double? {
+  let trimmed = raw.trim().to_owned()
+  if trimmed.length() == 0 {
+    return None
+  }
+  let normalized = if trimmed.has_prefix("+") {
+    let chars = trimmed.to_array()
+    let buf = StringBuilder()
+    for i = 1; i < chars.length(); i = i + 1 {
+      buf.write_char(chars[i])
+    }
+    buf.to_string()
+  } else {
+    trimmed
+  }
+  let parsed = @json.parse(normalized) catch { _ => return None }
+  match parsed {
+    Number(n, ..) =>
+      if n.is_nan() || n.is_inf() {
+        None
+      } else {
+        Some(if n == 0.0 { 0.0 } else { n })
+      }
+    _ => None
+  }
+}
+
+///|
+fn seq_normalize_hex_opt(raw : String) -> String? {
+  if raw.length() % 2 != 0 {
+    return None
+  }
+  for ch in raw.to_array() {
+    let is_digit = ch >= '0' && ch <= '9'
+    let is_lower = ch >= 'a' && ch <= 'f'
+    let is_upper = ch >= 'A' && ch <= 'F'
+    if !(is_digit || is_lower || is_upper) {
+      return None
+    }
+  }
+  Some(raw.to_lower())
+}
+
+///|
+fn seq_json_number_to_exact_int64(n : Double) -> Int64? {
+  if n.is_nan() || n.is_inf() {
+    return None
+  }
+  // 9223372036854775808.0 == 2^63 (exact IEEE-754 double).
+  if n < -9223372036854775808.0 || n >= 9223372036854775808.0 {
+    return None
+  }
+  if n.floor() != n {
+    return None
+  }
+  let iv = n.to_int64()
+  if iv.to_double() == n {
+    Some(iv)
+  } else {
+    None
+  }
+}
+
+///|
+fn scope_item_name(item : @core.ScopedSequenceScopeItem) -> String {
+  match item {
+    @core.ScopedSequenceScopeItem::ScalarScope(name~, ..) => name
+    @core.ScopedSequenceScopeItem::RefScope(name~, ..) => name
+  }
+}
+
+///|
+/// Single authoritative encoder from a resolved `SqlValue?` into the canonical
+/// typed JSON tuple for one `ScopedSequenceScopeItem`. Shared identically by
+/// `resolve_canonical_scope_json` (record extraction) and `encode_scoped_sequence_key`
+/// (explicit scope map encoding).
+fn encode_scope_item_value_json(
   handle_id : String,
   item : @core.ScopedSequenceScopeItem,
-  rec : @storage.Record,
-  override_path : String?,
+  raw : @driver.SqlValue?,
+  path_hint~ : String? = None,
 ) -> Json raise @runtime.RuntimeError {
   match item {
-    @core.ScopedSequenceScopeItem::ScalarScope(name~, scalar_type~, path~) => {
-      let eff_path = override_path.unwrap_or(path)
-      let raw = extract_value_from_hydrated_record(rec, eff_path)
+    @core.ScopedSequenceScopeItem::ScalarScope(name~, scalar_type~, ..) =>
       match raw {
-        None | Some(@driver.SqlValue::Null) =>
-          raise @runtime.RuntimeError::ComputationFailed(
-            computation=handle_id,
-            message="ScopedSequence scalar scope '" +
+        None | Some(@driver.SqlValue::Null) => {
+          let detail = match path_hint {
+            Some(p) =>
+              "ScopedSequence scalar scope '" +
               name +
               "' at path '" +
-              eff_path +
-              "' is missing",
+              p +
+              "' is missing"
+            None => "ScopedSequence scalar scope '" + name + "' is missing"
+          }
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=handle_id,
+            message=detail,
           )
+        }
         Some(v) =>
           match scalar_type {
             @core.ScalarType::String =>
@@ -508,6 +661,12 @@ fn encode_scope_item_json(
               }
             @core.ScalarType::Decimal(..) =>
               match v {
+                @driver.SqlValue::Decimal(d) =>
+                  Json::array([
+                    Json::string(name),
+                    Json::string("decimal"),
+                    Json::string(d.to_string()),
+                  ])
                 @driver.SqlValue::Text(s) =>
                   Json::array([
                     Json::string(name),
@@ -571,10 +730,7 @@ fn encode_scope_item_json(
               }
           }
       }
-    }
-    @core.ScopedSequenceScopeItem::RefScope(name~, base_entity~, path~) => {
-      let eff_path = override_path.unwrap_or(path)
-      let raw = extract_ref_scope_value(rec, eff_path)
+    @core.ScopedSequenceScopeItem::RefScope(name~, base_entity~, ..) => {
       let id_str = extract_ref_id_checked(handle_id, name, raw)
       Json::array([
         Json::string(name),
@@ -582,6 +738,37 @@ fn encode_scope_item_json(
         Json::string(base_entity),
         Json::string(id_str),
       ])
+    }
+  }
+}
+
+///|
+fn encode_scope_item_json(
+  handle_id : String,
+  item : @core.ScopedSequenceScopeItem,
+  rec : @storage.Record,
+  override_path : String?,
+) -> Json raise @runtime.RuntimeError {
+  match item {
+    @core.ScopedSequenceScopeItem::ScalarScope(path~, ..) => {
+      let eff_path = override_path.unwrap_or(path)
+      let raw = extract_value_from_hydrated_record(rec, eff_path)
+      encode_scope_item_value_json(
+        handle_id,
+        item,
+        raw,
+        path_hint=Some(eff_path),
+      )
+    }
+    @core.ScopedSequenceScopeItem::RefScope(path~, ..) => {
+      let eff_path = override_path.unwrap_or(path)
+      let raw = extract_ref_scope_value(rec, eff_path)
+      encode_scope_item_value_json(
+        handle_id,
+        item,
+        raw,
+        path_hint=Some(eff_path),
+      )
     }
   }
 }
@@ -613,14 +800,1016 @@ fn resolve_canonical_scope_json(
 ) -> String raise @runtime.RuntimeError {
   let encoded : Array[Json] = []
   for item in scope {
-    let item_name = match item {
-      @core.ScopedSequenceScopeItem::ScalarScope(name~, ..) => name
-      @core.ScopedSequenceScopeItem::RefScope(name~, ..) => name
-    }
+    let item_name = scope_item_name(item)
     let ov = lookup_scope_override_path(scope_paths_override, item_name)
     encoded.push(encode_scope_item_json(handle_id, item, rec, ov))
   }
   Json::array(encoded).stringify()
+}
+
+///|
+fn encode_scoped_sequence_key_with_id(
+  handle_id : String,
+  spec : @core.ScopedSequenceSpec,
+  scope_values : Map[String, @driver.SqlValue],
+) -> String raise @runtime.RuntimeError {
+  let encoded : Array[Json] = []
+  for item in spec.scope {
+    let item_name = scope_item_name(item)
+    let raw = scope_values.get(item_name)
+    encoded.push(encode_scope_item_value_json(handle_id, item, raw))
+  }
+  Json::array(encoded).stringify()
+}
+
+///|
+/// Encodes a map of scope dimension values (`scope_name -> SqlValue`) into the
+/// exact canonical scope JSON array used by `ScopedSequence` counters (`D-07`).
+pub fn encode_scoped_sequence_key(
+  spec : @core.ScopedSequenceSpec,
+  scope_values : Map[String, @driver.SqlValue],
+) -> String raise @runtime.RuntimeError {
+  let handle_id = if spec.name.length() > 0 {
+    "ScopedSequence:" + spec.name
+  } else {
+    "ScopedSequence"
+  }
+  encode_scoped_sequence_key_with_id(handle_id, spec, scope_values)
+}
+
+///|
+/// Encodes a map of scope dimension values (`scope_name -> SqlValue`) into the
+/// exact canonical scope JSON array used by this `ScopedSequenceHandle` (`D-07`).
+pub fn ScopedSequenceHandle::encode_scope_key(
+  self : ScopedSequenceHandle,
+  scope_values : Map[String, @driver.SqlValue],
+) -> String raise @runtime.RuntimeError {
+  encode_scoped_sequence_key_with_id(self.handle_id, self.spec, scope_values)
+}
+
+///|
+fn expected_scalar_scope_tag(scalar_type : @core.ScalarType) -> String {
+  match scalar_type {
+    @core.ScalarType::String => "string"
+    @core.ScalarType::Id => "id"
+    @core.ScalarType::Int => "int"
+    @core.ScalarType::Timestamp => "timestamp"
+    @core.ScalarType::Float => "float"
+    @core.ScalarType::Boolean => "boolean"
+    @core.ScalarType::Decimal(..) => "decimal"
+    @core.ScalarType::Json => "json"
+    @core.ScalarType::Bytes => "bytes"
+  }
+}
+
+///|
+/// Validates a parsed JSON array as a canonical scope array matching `scope`
+/// dimension-by-dimension (`D-07` Case 1). Returns `Ok(canonical_json)` or
+/// `Err(diagnostic_message)`.
+fn try_validate_canonical_scope_array(
+  scope : Array[@core.ScopedSequenceScopeItem],
+  arr : Array[Json],
+) -> Result[String, String] {
+  if arr.length() != scope.length() {
+    return Err(
+      "canonical scope array dimension count mismatch: expected " +
+      scope.length().to_string() +
+      ", got " +
+      arr.length().to_string(),
+    )
+  }
+  let canonical_items : Array[Json] = []
+  for i = 0; i < scope.length(); i = i + 1 {
+    let item = scope[i]
+    let elem = arr[i]
+    match elem {
+      Array(tuple) =>
+        match item {
+          @core.ScopedSequenceScopeItem::ScalarScope(name~, scalar_type~, ..) => {
+            if tuple.length() != 3 {
+              return Err(
+                "canonical scalar scope tuple for '" +
+                name +
+                "' must have 3 elements",
+              )
+            }
+            match (tuple[0], tuple[1]) {
+              (String(t_name), String(t_tag)) => {
+                if t_name != name {
+                  return Err(
+                    "canonical scope dimension mismatch at index " +
+                    i.to_string() +
+                    ": expected '" +
+                    name +
+                    "', got '" +
+                    t_name +
+                    "'",
+                  )
+                }
+                let expected_tag = expected_scalar_scope_tag(scalar_type)
+                if t_tag != expected_tag {
+                  return Err(
+                    "canonical scope type tag mismatch for '" +
+                    name +
+                    "': expected '" +
+                    expected_tag +
+                    "', got '" +
+                    t_tag +
+                    "'",
+                  )
+                }
+                match scalar_type {
+                  @core.ScalarType::String =>
+                    match tuple[2] {
+                      String(s) =>
+                        canonical_items.push(
+                          Json::array([
+                            Json::string(name),
+                            Json::string("string"),
+                            Json::string(s),
+                          ]),
+                        )
+                      _ =>
+                        return Err(
+                          "canonical scope value for '" +
+                          name +
+                          "' must be a JSON string",
+                        )
+                    }
+                  @core.ScalarType::Id =>
+                    match tuple[2] {
+                      String(s) if s.length() > 0 =>
+                        canonical_items.push(
+                          Json::array([
+                            Json::string(name),
+                            Json::string("id"),
+                            Json::string(s),
+                          ]),
+                        )
+                      _ =>
+                        return Err(
+                          "canonical scope value for '" +
+                          name +
+                          "' must be a non-empty id string",
+                        )
+                    }
+                  @core.ScalarType::Int | @core.ScalarType::Timestamp =>
+                    match tuple[2] {
+                      String(s) =>
+                        match seq_parse_int64_strict(s) {
+                          Some(iv) =>
+                            canonical_items.push(
+                              Json::array([
+                                Json::string(name),
+                                Json::string(expected_tag),
+                                Json::string(iv.to_string()),
+                              ]),
+                            )
+                          None =>
+                            return Err(
+                              "canonical scope value for '" +
+                              name +
+                              "' must be a valid integer string",
+                            )
+                        }
+                      _ =>
+                        return Err(
+                          "canonical scope value for '" +
+                          name +
+                          "' must be an integer string",
+                        )
+                    }
+                  @core.ScalarType::Float =>
+                    match tuple[2] {
+                      Number(n, ..) =>
+                        if n.is_nan() || n.is_inf() {
+                          return Err(
+                            "canonical scope value for '" +
+                            name +
+                            "' must be a finite float",
+                          )
+                        } else {
+                          let norm = if n == 0.0 { 0.0 } else { n }
+                          canonical_items.push(
+                            Json::array([
+                              Json::string(name),
+                              Json::string("float"),
+                              Json::number(norm),
+                            ]),
+                          )
+                        }
+                      _ =>
+                        return Err(
+                          "canonical scope value for '" +
+                          name +
+                          "' must be a JSON number",
+                        )
+                    }
+                  @core.ScalarType::Boolean =>
+                    match tuple[2] {
+                      True =>
+                        canonical_items.push(
+                          Json::array([
+                            Json::string(name),
+                            Json::string("boolean"),
+                            Json::boolean(true),
+                          ]),
+                        )
+                      False =>
+                        canonical_items.push(
+                          Json::array([
+                            Json::string(name),
+                            Json::string("boolean"),
+                            Json::boolean(false),
+                          ]),
+                        )
+                      _ =>
+                        return Err(
+                          "canonical scope value for '" +
+                          name +
+                          "' must be a JSON boolean",
+                        )
+                    }
+                  @core.ScalarType::Decimal(..) =>
+                    match tuple[2] {
+                      String(s) if s.length() > 0 => {
+                        let parsed = @core.DecimalValue::from_string(s) catch {
+                          _ =>
+                            return Err(
+                              "canonical scope value for '" +
+                              name +
+                              "' must be a valid decimal string",
+                            )
+                        }
+                        canonical_items.push(
+                          Json::array([
+                            Json::string(name),
+                            Json::string("decimal"),
+                            Json::string(parsed.to_string()),
+                          ]),
+                        )
+                      }
+                      _ =>
+                        return Err(
+                          "canonical scope value for '" +
+                          name +
+                          "' must be a valid decimal string",
+                        )
+                    }
+                  @core.ScalarType::Json =>
+                    canonical_items.push(
+                      Json::array([
+                        Json::string(name),
+                        Json::string("json"),
+                        canonicalize_json_for_scope(tuple[2]),
+                      ]),
+                    )
+                  @core.ScalarType::Bytes =>
+                    match tuple[2] {
+                      String(hex) =>
+                        match seq_normalize_hex_opt(hex) {
+                          Some(norm_hex) =>
+                            canonical_items.push(
+                              Json::array([
+                                Json::string(name),
+                                Json::string("bytes"),
+                                Json::string(norm_hex),
+                              ]),
+                            )
+                          None =>
+                            return Err(
+                              "canonical scope value for '" +
+                              name +
+                              "' must be a valid hex string",
+                            )
+                        }
+                      _ =>
+                        return Err(
+                          "canonical scope value for '" +
+                          name +
+                          "' must be a hex string",
+                        )
+                    }
+                }
+              }
+              _ =>
+                return Err(
+                  "canonical scope tuple header for '" +
+                  name +
+                  "' must be strings",
+                )
+            }
+          }
+          @core.ScopedSequenceScopeItem::RefScope(name~, base_entity~, ..) => {
+            if tuple.length() != 4 {
+              return Err(
+                "canonical ref scope tuple for '" +
+                name +
+                "' must have 4 elements",
+              )
+            }
+            match (tuple[0], tuple[1], tuple[2], tuple[3]) {
+              (String(t_name), String(t_tag), String(t_entity), String(t_id)) => {
+                if t_name != name {
+                  return Err(
+                    "canonical ref scope dimension mismatch at index " +
+                    i.to_string() +
+                    ": expected '" +
+                    name +
+                    "', got '" +
+                    t_name +
+                    "'",
+                  )
+                }
+                if t_tag != "ref" {
+                  return Err(
+                    "canonical ref scope type tag mismatch for '" +
+                    name +
+                    "': expected 'ref', got '" +
+                    t_tag +
+                    "'",
+                  )
+                }
+                if t_entity != base_entity {
+                  return Err(
+                    "canonical ref scope entity mismatch for '" +
+                    name +
+                    "': expected '" +
+                    base_entity +
+                    "', got '" +
+                    t_entity +
+                    "'",
+                  )
+                }
+                if t_id.length() == 0 {
+                  return Err(
+                    "canonical ref scope id for '" +
+                    name +
+                    "' must be non-empty",
+                  )
+                }
+                canonical_items.push(
+                  Json::array([
+                    Json::string(name),
+                    Json::string("ref"),
+                    Json::string(base_entity),
+                    Json::string(t_id),
+                  ]),
+                )
+              }
+              _ =>
+                return Err(
+                  "canonical ref scope tuple for '" +
+                  name +
+                  "' must contain 4 strings",
+                )
+            }
+          }
+        }
+      _ =>
+        return Err(
+          "canonical scope array element at index " +
+          i.to_string() +
+          " must be a JSON array tuple",
+        )
+    }
+  }
+  Ok(Json::array(canonical_items).stringify())
+}
+
+///|
+fn encode_scope_item_from_json_value(
+  handle_id : String,
+  item : @core.ScopedSequenceScopeItem,
+  val : Json,
+) -> Json raise @runtime.RuntimeError {
+  match item {
+    @core.ScopedSequenceScopeItem::ScalarScope(name~, scalar_type~, ..) =>
+      match scalar_type {
+        @core.ScalarType::String =>
+          match val {
+            String(s) =>
+              Json::array([
+                Json::string(name),
+                Json::string("string"),
+                Json::string(s),
+              ])
+            _ =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence scope '" + name + "' must be a string",
+              )
+          }
+        @core.ScalarType::Id =>
+          match val {
+            String(s) if s.length() > 0 =>
+              Json::array([
+                Json::string(name),
+                Json::string("id"),
+                Json::string(s),
+              ])
+            Number(n, ..) =>
+              match seq_json_number_to_exact_int64(n) {
+                Some(iv) =>
+                  Json::array([
+                    Json::string(name),
+                    Json::string("id"),
+                    Json::string(iv.to_string()),
+                  ])
+                None =>
+                  raise @runtime.RuntimeError::ComputationFailed(
+                    computation=handle_id,
+                    message="ScopedSequence scope '" +
+                      name +
+                      "' must be a non-empty id",
+                  )
+              }
+            _ =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence scope '" +
+                  name +
+                  "' must be a non-empty id",
+              )
+          }
+        @core.ScalarType::Int | @core.ScalarType::Timestamp =>
+          match val {
+            Number(n, ..) =>
+              match seq_json_number_to_exact_int64(n) {
+                Some(iv) =>
+                  Json::array([
+                    Json::string(name),
+                    Json::string(scalar_type.as_str()),
+                    Json::string(iv.to_string()),
+                  ])
+                None =>
+                  raise @runtime.RuntimeError::ComputationFailed(
+                    computation=handle_id,
+                    message="ScopedSequence scope '" +
+                      name +
+                      "' must be an integer",
+                  )
+              }
+            String(s) =>
+              match seq_parse_int64_strict(s.trim().to_owned()) {
+                Some(iv) =>
+                  Json::array([
+                    Json::string(name),
+                    Json::string(scalar_type.as_str()),
+                    Json::string(iv.to_string()),
+                  ])
+                None =>
+                  raise @runtime.RuntimeError::ComputationFailed(
+                    computation=handle_id,
+                    message="ScopedSequence scope '" +
+                      name +
+                      "' must be an integer",
+                  )
+              }
+            _ =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence scope '" + name + "' must be an integer",
+              )
+          }
+        @core.ScalarType::Float =>
+          match val {
+            Number(n, ..) =>
+              if n.is_nan() || n.is_inf() {
+                raise @runtime.RuntimeError::ComputationFailed(
+                  computation=handle_id,
+                  message="ScopedSequence scope '" +
+                    name +
+                    "' must be a finite float",
+                )
+              } else {
+                let norm = if n == 0.0 { 0.0 } else { n }
+                Json::array([
+                  Json::string(name),
+                  Json::string("float"),
+                  Json::number(norm),
+                ])
+              }
+            _ =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence scope '" +
+                  name +
+                  "' must be a finite number",
+              )
+          }
+        @core.ScalarType::Boolean =>
+          match val {
+            True =>
+              Json::array([
+                Json::string(name),
+                Json::string("boolean"),
+                Json::boolean(true),
+              ])
+            False =>
+              Json::array([
+                Json::string(name),
+                Json::string("boolean"),
+                Json::boolean(false),
+              ])
+            _ =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence scope '" + name + "' must be a boolean",
+              )
+          }
+        @core.ScalarType::Decimal(..) =>
+          match val {
+            String(s) => {
+              let parsed = @core.DecimalValue::from_string(s.trim().to_owned()) catch {
+                _ =>
+                  raise @runtime.RuntimeError::ComputationFailed(
+                    computation=handle_id,
+                    message="ScopedSequence scope '" +
+                      name +
+                      "' must be a valid decimal value",
+                  )
+              }
+              Json::array([
+                Json::string(name),
+                Json::string("decimal"),
+                Json::string(parsed.to_string()),
+              ])
+            }
+            Number(n, ..) =>
+              if n.is_nan() || n.is_inf() {
+                raise @runtime.RuntimeError::ComputationFailed(
+                  computation=handle_id,
+                  message="ScopedSequence scope '" +
+                    name +
+                    "' must be a finite decimal value",
+                )
+              } else {
+                let raw_s = match seq_json_number_to_exact_int64(n) {
+                  Some(iv) => iv.to_string()
+                  None => n.to_string()
+                }
+                let parsed = @core.DecimalValue::from_string(raw_s) catch {
+                  _ =>
+                    raise @runtime.RuntimeError::ComputationFailed(
+                      computation=handle_id,
+                      message="ScopedSequence scope '" +
+                        name +
+                        "' must be a valid decimal value",
+                    )
+                }
+                Json::array([
+                  Json::string(name),
+                  Json::string("decimal"),
+                  Json::string(parsed.to_string()),
+                ])
+              }
+            _ =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence scope '" +
+                  name +
+                  "' must be a decimal value",
+              )
+          }
+        @core.ScalarType::Json =>
+          match val {
+            Null =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence scope '" + name + "' is missing",
+              )
+            other =>
+              Json::array([
+                Json::string(name),
+                Json::string("json"),
+                canonicalize_json_for_scope(other),
+              ])
+          }
+        @core.ScalarType::Bytes =>
+          match val {
+            String(hex) =>
+              match seq_normalize_hex_opt(hex) {
+                Some(norm_hex) =>
+                  Json::array([
+                    Json::string(name),
+                    Json::string("bytes"),
+                    Json::string(norm_hex),
+                  ])
+                None =>
+                  raise @runtime.RuntimeError::ComputationFailed(
+                    computation=handle_id,
+                    message="ScopedSequence scope '" +
+                      name +
+                      "' must be a valid hex bytes string",
+                  )
+              }
+            _ =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence scope '" + name + "' must be bytes",
+              )
+          }
+      }
+    @core.ScopedSequenceScopeItem::RefScope(name~, base_entity~, ..) => {
+      let id_str = match val {
+        String(s) =>
+          extract_ref_id_checked(
+            handle_id,
+            name,
+            Some(@driver.SqlValue::Text(s)),
+          )
+        Number(n, ..) =>
+          match seq_json_number_to_exact_int64(n) {
+            Some(iv) => iv.to_string()
+            None =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence ref scope '" +
+                  name +
+                  "' must be an id string or integer",
+              )
+          }
+        Object(_) =>
+          extract_ref_id_checked(
+            handle_id,
+            name,
+            Some(@driver.SqlValue::Text(val.stringify())),
+          )
+        Null =>
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=handle_id,
+            message="ScopedSequence ref scope '" + name + "' is missing",
+          )
+        _ =>
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=handle_id,
+            message="ScopedSequence ref scope '" +
+              name +
+              "' must be an id string or integer",
+          )
+      }
+      Json::array([
+        Json::string(name),
+        Json::string("ref"),
+        Json::string(base_entity),
+        Json::string(id_str),
+      ])
+    }
+  }
+}
+
+///|
+fn encode_scope_item_from_raw_text(
+  handle_id : String,
+  item : @core.ScopedSequenceScopeItem,
+  raw_text : String,
+) -> Json raise @runtime.RuntimeError {
+  match item {
+    @core.ScopedSequenceScopeItem::ScalarScope(name~, scalar_type~, ..) =>
+      match scalar_type {
+        @core.ScalarType::String =>
+          Json::array([
+            Json::string(name),
+            Json::string("string"),
+            Json::string(raw_text),
+          ])
+        @core.ScalarType::Id =>
+          if raw_text.length() == 0 {
+            raise @runtime.RuntimeError::ComputationFailed(
+              computation=handle_id,
+              message="ScopedSequence scope '" +
+                name +
+                "' must be a non-empty id",
+            )
+          } else {
+            Json::array([
+              Json::string(name),
+              Json::string("id"),
+              Json::string(raw_text),
+            ])
+          }
+        @core.ScalarType::Int | @core.ScalarType::Timestamp =>
+          match seq_parse_int64_strict(raw_text.trim().to_owned()) {
+            Some(iv) =>
+              Json::array([
+                Json::string(name),
+                Json::string(scalar_type.as_str()),
+                Json::string(iv.to_string()),
+              ])
+            None =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence scope '" + name + "' must be an integer",
+              )
+          }
+        @core.ScalarType::Float =>
+          match seq_parse_finite_double_strict(raw_text) {
+            Some(f) =>
+              Json::array([
+                Json::string(name),
+                Json::string("float"),
+                Json::number(f),
+              ])
+            None =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence scope '" +
+                  name +
+                  "' must be a finite float",
+              )
+          }
+        @core.ScalarType::Boolean => {
+          let trimmed = raw_text.trim().to_owned()
+          if trimmed == "true" {
+            Json::array([
+              Json::string(name),
+              Json::string("boolean"),
+              Json::boolean(true),
+            ])
+          } else if trimmed == "false" {
+            Json::array([
+              Json::string(name),
+              Json::string("boolean"),
+              Json::boolean(false),
+            ])
+          } else {
+            raise @runtime.RuntimeError::ComputationFailed(
+              computation=handle_id,
+              message="ScopedSequence scope '" + name + "' must be a boolean",
+            )
+          }
+        }
+        @core.ScalarType::Decimal(..) => {
+          let trimmed = raw_text.trim().to_owned()
+          let parsed = @core.DecimalValue::from_string(trimmed) catch {
+            _ =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence scope '" +
+                  name +
+                  "' must be a valid decimal value",
+              )
+          }
+          Json::array([
+            Json::string(name),
+            Json::string("decimal"),
+            Json::string(parsed.to_string()),
+          ])
+        }
+        @core.ScalarType::Json => {
+          let parsed = @json.parse(raw_text) catch {
+            _ =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence scope '" +
+                  name +
+                  "' contains invalid JSON",
+              )
+          }
+          Json::array([
+            Json::string(name),
+            Json::string("json"),
+            canonicalize_json_for_scope(parsed),
+          ])
+        }
+        @core.ScalarType::Bytes =>
+          match seq_normalize_hex_opt(raw_text.trim().to_owned()) {
+            Some(norm_hex) =>
+              Json::array([
+                Json::string(name),
+                Json::string("bytes"),
+                Json::string(norm_hex),
+              ])
+            None =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence scope '" +
+                  name +
+                  "' must be a valid hex bytes string",
+              )
+          }
+      }
+    @core.ScopedSequenceScopeItem::RefScope(name~, base_entity~, ..) => {
+      if raw_text.length() == 0 {
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=handle_id,
+          message="ScopedSequence ref scope '" +
+            name +
+            "' must be a non-empty id",
+        )
+      }
+      Json::array([
+        Json::string(name),
+        Json::string("ref"),
+        Json::string(base_entity),
+        Json::string(raw_text),
+      ])
+    }
+  }
+}
+
+///|
+/// Single authoritative normalizer turning a caller-supplied `scope_key` string
+/// into the exact canonical scope JSON array used by `ScopedSequence` counters (`D-07`):
+/// 1. Empty scope (`scope.length() == 0`): accepts `""` or `"[]"`, returns `"[]"`.
+/// 2. Canonical JSON array (as produced by `encode_scope_key`): validates dimension count,
+///    names, type tags, `base_entity`, and value types, returning canonical JSON.
+/// 3. JSON object `{"scope_name": value, ...}`: validates exact declared dimensions and
+///    types in `scope` order, returning canonical JSON.
+/// 4. Single-dimension raw scalar/ID text: encodes per `scope[0]`'s declared type.
+/// Any malformed, mistyped, unknown-key, or missing-dimension `scope_key` fails fast
+/// with `RuntimeError::ComputationFailed`.
+fn normalize_scope_key_for_spec(
+  handle_id : String,
+  scope : Array[@core.ScopedSequenceScopeItem],
+  scope_key : String,
+) -> String raise @runtime.RuntimeError {
+  let trimmed = scope_key.trim().to_owned()
+  // Case 2: empty scope
+  if scope.length() == 0 {
+    if scope_key == "" || trimmed == "[]" {
+      return "[]"
+    }
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=handle_id,
+      message="ScopedSequence with empty scope only accepts \"\" or \"[]\" as scope_key, got '" +
+        scope_key +
+        "'",
+    )
+  }
+  if scope_key.length() == 0 {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=handle_id,
+      message="ScopedSequence scope_key cannot be empty for non-empty scope",
+    )
+  }
+
+  let is_single_json_scope = match scope {
+    [
+      @core.ScopedSequenceScopeItem::ScalarScope(
+        scalar_type=@core.ScalarType::Json,
+        ..
+      ),
+    ] => true
+    _ => false
+  }
+
+  // Case 1: canonical JSON array
+  if trimmed.has_prefix("[") {
+    let parsed_arr : Array[Json]? = match
+      (@json.parse(trimmed) catch { _ => Json::null() }) {
+      Array(arr) => Some(arr)
+      _ => None
+    }
+    match parsed_arr {
+      Some(arr) =>
+        match try_validate_canonical_scope_array(scope, arr) {
+          Ok(canonical) => return canonical
+          Err(reason) => {
+            if scope.length() > 1 {
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="Invalid ScopedSequence scope_key: " + reason,
+              )
+            }
+            if !is_single_json_scope {
+              // Reject empty "[]" and malformed canonical array-of-arrays "[[...]]"
+              // rather than silently treating them as raw scalar text.
+              let looks_like_canonical_array = arr.length() == 0 ||
+                (match arr[0] {
+                  Array(_) => true
+                  _ => false
+                })
+              if looks_like_canonical_array {
+                raise @runtime.RuntimeError::ComputationFailed(
+                  computation=handle_id,
+                  message="Invalid ScopedSequence scope_key: " + reason,
+                )
+              }
+            } else {
+              // Single Json scope: still reject obvious wrong canonical tuple shapes
+              // like `[["wrong_name","json",...]]` or multi-element canonical arrays.
+              let looks_like_wrong_canonical = arr.length() > 0 &&
+                (match arr[0] {
+                  Array(inner) if inner.length() == 3 =>
+                    match (inner[0], inner[1]) {
+                      (String(_), String("json")) => true
+                      _ => false
+                    }
+                  _ => false
+                })
+              if looks_like_wrong_canonical {
+                raise @runtime.RuntimeError::ComputationFailed(
+                  computation=handle_id,
+                  message="Invalid ScopedSequence scope_key: " + reason,
+                )
+              }
+            }
+          }
+        }
+      None =>
+        if scope.length() > 1 {
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=handle_id,
+            message="Invalid ScopedSequence multi-dimension scope_key JSON array: " +
+              scope_key,
+          )
+        }
+    }
+  }
+
+  // Case 4: JSON object `{"scope_name": value, ...}`
+  if trimmed.has_prefix("{") {
+    let parsed_obj : Map[String, Json]? = match
+      (@json.parse(trimmed) catch { _ => Json::null() }) {
+      Object(obj) => Some(obj)
+      _ => None
+    }
+    match parsed_obj {
+      Some(obj) => {
+        if is_single_json_scope {
+          let single_name = scope_item_name(scope[0])
+          if obj.length() == 1 && obj.contains(single_name) {
+            match obj.get(single_name) {
+              Some(v) =>
+                return Json::array([
+                  encode_scope_item_from_json_value(handle_id, scope[0], v),
+                ]).stringify()
+              None => ()
+            }
+          } else {
+            return Json::array([
+              Json::array([
+                Json::string(single_name),
+                Json::string("json"),
+                canonicalize_json_for_scope(Json::object(obj)),
+              ]),
+            ]).stringify()
+          }
+        }
+        // Reject unknown keys to fail fast on typos or mismatched scope definitions.
+        let allowed_names : Map[String, Bool] = Map([])
+        for item in scope {
+          allowed_names.set(scope_item_name(item), true)
+        }
+        let mut unknown_key : String? = None
+        obj.each(fn(k, _v) {
+          if !allowed_names.contains(k) && unknown_key is None {
+            unknown_key = Some(k)
+          }
+        })
+        match unknown_key {
+          Some(uk) =>
+            raise @runtime.RuntimeError::ComputationFailed(
+              computation=handle_id,
+              message="ScopedSequence scope_key JSON object contains unknown scope dimension '" +
+                uk +
+                "'",
+            )
+          None => ()
+        }
+        let encoded : Array[Json] = []
+        for item in scope {
+          let item_name = scope_item_name(item)
+          match obj.get(item_name) {
+            None | Some(Null) =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScopedSequence scope_key JSON object is missing dimension '" +
+                  item_name +
+                  "'",
+              )
+            Some(v) =>
+              encoded.push(
+                encode_scope_item_from_json_value(handle_id, item, v),
+              )
+          }
+        }
+        return Json::array(encoded).stringify()
+      }
+      None =>
+        if scope.length() > 1 {
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=handle_id,
+            message="Invalid ScopedSequence multi-dimension scope_key JSON object: " +
+              scope_key,
+          )
+        }
+    }
+  }
+
+  // Case 3: single-dimension raw scalar/ID text
+  if scope.length() == 1 {
+    return Json::array([
+      encode_scope_item_from_raw_text(handle_id, scope[0], scope_key),
+    ]).stringify()
+  }
+
+  raise @runtime.RuntimeError::ComputationFailed(
+    computation=handle_id,
+    message="ScopedSequence multi-dimension scope_key must be a canonical JSON array or JSON object with all declared scope dimensions",
+  )
 }
 
 ///|
@@ -776,15 +1965,16 @@ fn validate_manual_sequence_value(
 }
 
 ///|
-async fn ScopedSequenceHandle::compute_seed_from_initializer(
-  self : ScopedSequenceHandle,
+async fn compute_seed_from_initializer_for_spec(
+  handle_id : String,
+  spec : @core.ScopedSequenceSpec,
   ctx : @runtime.ComputationContext,
   init : @core.ScopedSequenceInitializer,
   target_scope_json : String,
 ) -> Int64? raise @runtime.RuntimeError {
   let tm = ctx.storage.table_map
   let init_paths = collect_scope_hydrate_paths(
-    self.spec.scope,
+    spec.scope,
     init.match_exp,
     scope_paths_override=Some(init.scope_paths),
     extra_path=Some(init.value_path),
@@ -808,8 +1998,8 @@ async fn ScopedSequenceHandle::compute_seed_from_initializer(
   for row in rows {
     let row_scope_opt : String? = Some(
       resolve_canonical_scope_json(
-        self.handle_id,
-        self.spec.scope,
+        handle_id,
+        spec.scope,
         row,
         scope_paths_override=Some(init.scope_paths),
       ),
@@ -841,22 +2031,95 @@ async fn ScopedSequenceHandle::compute_seed_from_initializer(
 }
 
 ///|
-async fn ScopedSequenceHandle::allocate_next_in_tx(
-  self : ScopedSequenceHandle,
+/// Validates `spec` & `count` and returns the overflow-checked `total_delta = spec.step * count`.
+fn validate_sequence_reserve_params(
+  handle_id : String,
+  spec : @core.ScopedSequenceSpec,
+  count : Int32,
+) -> Int64 raise @runtime.RuntimeError {
+  if spec.name.length() == 0 {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=handle_id,
+      message="ScopedSequence requires a non-empty name",
+    )
+  }
+  if spec.step <= 0L {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=handle_id,
+      message="ScopedSequence '" +
+        spec.name +
+        "' step must be strictly positive (> 0)",
+    )
+  }
+  if count <= 0 {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=handle_id,
+      message="ScopedSequence '" +
+        spec.name +
+        "' reserve count must be strictly positive (> 0), got " +
+        count.to_string(),
+    )
+  }
+  let int64_max : Int64 = 9223372036854775807L
+  let int64_min : Int64 = -9223372036854775807L - 1L
+  if spec.initial_value < int64_min + spec.step {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=handle_id,
+      message="ScopedSequence '" +
+        spec.name +
+        "' initial_value - step underflows Int64",
+    )
+  }
+  let count64 = count.to_int64()
+  if spec.step > int64_max / count64 {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=handle_id,
+      message="ScopedSequence '" +
+        spec.name +
+        "' step * count overflows Int64 (step=" +
+        spec.step.to_string() +
+        ", count=" +
+        count.to_string() +
+        ")",
+    )
+  }
+  spec.step * count64
+}
+
+///|
+/// Shared transactional sequence allocator used identically by single-record creation
+/// (`count = 1`) and batch range reservation (`count >= 1`) (`D-07`, `REQ-05`).
+/// Returns `(start_val, end_val)` where `end_val == start_val + spec.step * (count - 1)`.
+async fn allocate_steps_in_tx_for_spec(
+  handle_id : String,
+  spec : @core.ScopedSequenceSpec,
   ctx : @runtime.ComputationContext,
   canonical_scope_json : String,
-) -> Int64 raise @runtime.RuntimeError {
-  let counter_key = seq_counter_key(self.spec.name, canonical_scope_json)
+  count : Int32,
+) -> (Int64, Int64) raise @runtime.RuntimeError {
+  let total_delta = validate_sequence_reserve_params(handle_id, spec, count)
+  let int64_max : Int64 = 9223372036854775807L
+  let counter_key = seq_counter_key(spec.name, canonical_scope_json)
   let existing = ctx.get_global_value(counter_key)
   let mut seeded_by_concurrent_tx = false
   match existing {
-    Some(@driver.SqlValue::Int(_)) => ()
+    Some(@driver.SqlValue::Int(cur)) =>
+      if cur > int64_max - total_delta {
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=handle_id,
+          message="ScopedSequence '" +
+            spec.name +
+            "' range reservation overflows Int64 counter",
+        )
+      }
     _ => {
-      let mut seed_before_first = self.spec.initial_value - self.spec.step
-      match self.spec.initialize_from {
+      let mut seed_before_first = spec.initial_value - spec.step
+      match spec.initialize_from {
         Some(init) =>
           match
-            self.compute_seed_from_initializer(ctx, init, canonical_scope_json) {
+            compute_seed_from_initializer_for_spec(
+              handle_id, spec, ctx, init, canonical_scope_json,
+            ) {
             Some(max_existing) =>
               if max_existing > seed_before_first {
                 seed_before_first = max_existing
@@ -864,6 +2127,14 @@ async fn ScopedSequenceHandle::allocate_next_in_tx(
             None => ()
           }
         None => ()
+      }
+      if seed_before_first > int64_max - total_delta {
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=handle_id,
+          message="ScopedSequence '" +
+            spec.name +
+            "' range reservation overflows Int64 counter from seed",
+        )
       }
       // Step A: Atomic first-write seed via INSERT ... ON CONFLICT ("key") DO NOTHING.
       // Concurrent racers on a brand-new scope block on the PK lock until the first
@@ -883,35 +2154,256 @@ async fn ScopedSequenceHandle::allocate_next_in_tx(
     }
   }
 
-  // Step B: Row-locked atomic increment returning the exact allocated value.
+  // Step B: Single row-locked atomic increment returning the exact end value of the range.
   let next_val = ctx.storage.atomic_increment_global_in_tx(
     ctx.tx,
     counter_key,
-    @driver.SqlValue::Int(self.spec.step),
+    @driver.SqlValue::Int(total_delta),
   ) catch {
     @storage.StorageError::InvalidRecord(msg) if seeded_by_concurrent_tx =>
       // Under PostgreSQL SERIALIZABLE isolation, a concurrent transaction may have
       // committed the brand-new counter row after this snapshot began, causing Step B's
       // UPDATE to see 0 rows in the stale snapshot. Surface as RetryableWriteConflict
-      // so Controller::dispatch retries cleanly.
+      // so retryable transactions retry cleanly.
       raise @runtime.RuntimeError::RetryableWriteConflict(
         reason="ScopedSequence '" +
-          self.spec.name +
+          spec.name +
           "' concurrent scope initialization conflict: " +
           msg,
       )
     err => raise @runtime.RuntimeError::Storage(err)
   }
   match next_val {
-    @driver.SqlValue::Int(allocated) => allocated
+    @driver.SqlValue::Int(end_val) => {
+      let count64 = count.to_int64()
+      let span = spec.step * (count64 - 1L)
+      let start_val = end_val - span
+      (start_val, end_val)
+    }
     _ =>
       raise @runtime.RuntimeError::ComputationFailed(
-        computation=self.handle_id,
+        computation=handle_id,
         message="ScopedSequence '" +
-          self.spec.name +
+          spec.name +
           "' atomic increment returned non-integer value",
       )
   }
+}
+
+///|
+async fn allocate_reserved_range_in_tx(
+  handle_id : String,
+  spec : @core.ScopedSequenceSpec,
+  ctx : @runtime.ComputationContext,
+  canonical_scope_json : String,
+  count : Int32,
+) -> ReservedSequenceRange raise @runtime.RuntimeError {
+  let (start_val, end_val) = allocate_steps_in_tx_for_spec(
+    handle_id, spec, ctx, canonical_scope_json, count,
+  )
+  {
+    sequence_name: spec.name,
+    scope_key: canonical_scope_json,
+    start: start_val,
+    end: end_val,
+    step: spec.step,
+    count,
+  }
+}
+
+///|
+fn retryable_sequence_error_detail(err : @runtime.RuntimeError) -> String? {
+  match err {
+    @runtime.RuntimeError::RetryableWriteConflict(reason~) => Some(reason)
+    @runtime.RuntimeError::Driver(
+      @driver.DriverError::RetryableConflict(message~, ..),
+    ) => Some(message)
+    @runtime.RuntimeError::Storage(
+      @storage.StorageError::Driver(
+        @driver.DriverError::RetryableConflict(message~, ..),
+      ),
+    ) => Some(message)
+    _ => None
+  }
+}
+
+///|
+async fn ScopedSequenceHandle::allocate_next_in_tx(
+  self : ScopedSequenceHandle,
+  ctx : @runtime.ComputationContext,
+  canonical_scope_json : String,
+) -> Int64 raise @runtime.RuntimeError {
+  let (_start, end_val) = allocate_steps_in_tx_for_spec(
+    self.handle_id,
+    self.spec,
+    ctx,
+    canonical_scope_json,
+    1,
+  )
+  end_val
+}
+
+///|
+/// Reserves a contiguous block of `count` sequence numbers for `scope_key` inside
+/// the caller's active transaction (`D-07`, `REQ-05`). Shares the exact same
+/// canonical counter key, `initialize_from` seeding, and atomic increment path as
+/// single-record creation so mixed single + batch allocations are contiguous and
+/// strictly non-overlapping.
+pub async fn ScopedSequenceHandle::reserve_sequence_range_in_tx(
+  self : ScopedSequenceHandle,
+  ctx : @runtime.ComputationContext,
+  scope_key : String,
+  count : Int32,
+) -> ReservedSequenceRange raise @runtime.RuntimeError {
+  ensure_non_reenterable_host(
+    self.handle_id,
+    self.spec.name,
+    self.host_entity,
+    self.host_property,
+    ctx.storage.table_map,
+  )
+  let canonical_scope_json = normalize_scope_key_for_spec(
+    self.handle_id,
+    self.spec.scope,
+    scope_key,
+  )
+  allocate_reserved_range_in_tx(
+    self.handle_id,
+    self.spec,
+    ctx,
+    canonical_scope_json,
+    count,
+  )
+}
+
+///|
+/// Reserves a contiguous block of `count` sequence numbers for `scope_key` in a
+/// standalone retryable database transaction (`D-07`, `REQ-05`).
+pub async fn ScopedSequenceHandle::reserve_sequence_range(
+  self : ScopedSequenceHandle,
+  storage : @storage.ERStorage,
+  driver : &@driver.DatabaseDriver,
+  scope_key : String,
+  count : Int32,
+) -> ReservedSequenceRange raise @runtime.RuntimeError {
+  ensure_non_reenterable_host(
+    self.handle_id,
+    self.spec.name,
+    self.host_entity,
+    self.host_property,
+    storage.table_map,
+  )
+  let canonical_scope_json = normalize_scope_key_for_spec(
+    self.handle_id,
+    self.spec.scope,
+    scope_key,
+  )
+  let _ = validate_sequence_reserve_params(self.handle_id, self.spec, count)
+  let max_attempts : Int32 = 6
+  let mut attempt : Int32 = 0
+  let mut last_err_msg = ""
+  while attempt < max_attempts {
+    attempt = attempt + 1
+    let tx = driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+      err => {
+        let rt_err = @runtime.RuntimeError::Driver(err)
+        match retryable_sequence_error_detail(rt_err) {
+          Some(msg) if attempt < max_attempts => {
+            last_err_msg = msg
+            continue
+          }
+          _ => raise rt_err
+        }
+      }
+    }
+    let ctx = @runtime.ComputationContext::new(
+      storage~,
+      tx~,
+      now_ms=@driver.current_time_ms(),
+    )
+    let result_opt : ReservedSequenceRange? = Some(
+      allocate_reserved_range_in_tx(
+        self.handle_id,
+        self.spec,
+        ctx,
+        canonical_scope_json,
+        count,
+      ),
+    ) catch {
+      err => {
+        let _ = driver.rollback(tx) catch { _ => () }
+        match retryable_sequence_error_detail(err) {
+          Some(msg) if attempt < max_attempts => {
+            last_err_msg = msg
+            None
+          }
+          _ => raise err
+        }
+      }
+    }
+    match result_opt {
+      None => continue
+      Some(reserved) => {
+        let mut commit_ok = true
+        driver.commit(tx) catch {
+          err => {
+            commit_ok = false
+            let _ = driver.rollback(tx) catch { _ => () }
+            let rt_err = @runtime.RuntimeError::Driver(err)
+            match retryable_sequence_error_detail(rt_err) {
+              Some(msg) if attempt < max_attempts => last_err_msg = msg
+              _ => raise rt_err
+            }
+          }
+        }
+        if commit_ok {
+          return reserved
+        }
+      }
+    }
+  }
+  raise @runtime.RuntimeError::TransactionRetryExhausted(
+    operation="ScopedSequence::reserve_sequence_range:" + self.spec.name,
+    attempts=attempt,
+    isolation=@driver.IsolationLevel::ReadCommitted,
+    last_error=last_err_msg,
+  )
+}
+
+///|
+/// Package-level convenience entry reserving a contiguous block of `count` sequence
+/// numbers via `controller`'s retryable framework transaction engine (`D-07`, `REQ-05`).
+pub async fn reserve_sequence_range(
+  controller : @runtime.Controller,
+  spec : @core.ScopedSequenceSpec,
+  scope_key : String,
+  count : Int32,
+) -> ReservedSequenceRange raise @runtime.RuntimeError {
+  let handle_id = if spec.name.length() > 0 {
+    "ScopedSequence:" + spec.name
+  } else {
+    "ScopedSequence"
+  }
+  let canonical_scope_json = normalize_scope_key_for_spec(
+    handle_id,
+    spec.scope,
+    scope_key,
+  )
+  let _ = validate_sequence_reserve_params(handle_id, spec, count)
+  let (reserved, _, _) = controller.run_in_retryable_framework_transaction(
+    "reserve_sequence_range:" + spec.name,
+    async fn(tx, _iso, _attempt) {
+      let ctx = @runtime.ComputationContext::new(
+        storage=controller.storage,
+        tx~,
+        now_ms=controller.now_ms(),
+      )
+      allocate_reserved_range_in_tx(
+        handle_id, spec, ctx, canonical_scope_json, count,
+      )
+    },
+  )
+  reserved
 }
 
 ///|
