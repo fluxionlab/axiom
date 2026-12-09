@@ -5,6 +5,8 @@ pub(all) struct MigrationOptions {
   handlers : MigrationHandlers
   dry_run : Bool
   fault_injector : MigrationFaultInjector?
+  lock_lease_ttl_ms : Int64
+  lock_owner_id : String?
 }
 
 ///|
@@ -14,6 +16,8 @@ pub fn MigrationOptions::default() -> MigrationOptions {
     handlers: MigrationHandlers::empty(),
     dry_run: false,
     fault_injector: None,
+    lock_lease_ttl_ms: default_migration_lock_lease_ttl_ms,
+    lock_owner_id: None,
   }
 }
 
@@ -23,8 +27,17 @@ pub fn MigrationOptions::new(
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
   dry_run~ : Bool = false,
   fault_injector~ : MigrationFaultInjector? = None,
+  lock_lease_ttl_ms~ : Int64 = default_migration_lock_lease_ttl_ms,
+  lock_owner_id~ : String? = None,
 ) -> MigrationOptions {
-  { approved_diff, handlers, dry_run, fault_injector, }
+  {
+    approved_diff,
+    handlers,
+    dry_run,
+    fault_injector,
+    lock_lease_ttl_ms,
+    lock_owner_id,
+  }
 }
 
 ///|
@@ -225,6 +238,8 @@ fn normalize_migration_error(
         requested_target_model_hash~,
         message~,
       )
+    MigrationError::MigrationLockBusy(lock_key~, holder_id~, message~) =>
+      MigrationError::MigrationLockBusy(lock_key~, holder_id~, message~)
     MigrationError::ManifestCorrupted(message~) =>
       MigrationError::ManifestCorrupted(message~)
     MigrationError::Runtime(e) => MigrationError::Runtime(e)
@@ -370,6 +385,45 @@ pub async fn MigrationEngine::migrate(
   self : MigrationEngine,
   controller : @runtime.Controller,
   options~ : MigrationOptions = MigrationOptions::default(),
+) -> MigrationPlan raise MigrationError {
+  if options.dry_run {
+    return self.migrate_with_lock(controller, options, None)
+  }
+  let driver = controller.driver()
+  let lock_guard = acquire_migration_lock(
+    driver,
+    controller.now_ms(),
+    lease_ttl_ms=options.lock_lease_ttl_ms,
+    owner_id=options.lock_owner_id,
+  ) catch {
+    err => raise normalize_migration_error(err, "lock-acquire")
+  }
+  errdefer (@async.protect_from_cancel(async fn() { lock_guard.release(driver) }) catch {
+    _ => ()
+  })
+  let plan = self.migrate_with_lock(controller, options, Some(lock_guard))
+  lock_guard.release(driver)
+  plan
+}
+
+///|
+async fn heartbeat_lock_opt(
+  lock_guard : MigrationLockGuard?,
+  driver : &@driver.DatabaseDriver,
+  now_ms : Int64,
+) -> Unit raise MigrationError {
+  match lock_guard {
+    Some(guard_handle) => guard_handle.heartbeat(driver, now_ms)
+    None => ()
+  }
+}
+
+///|
+async fn MigrationEngine::migrate_with_lock(
+  self : MigrationEngine,
+  controller : @runtime.Controller,
+  options : MigrationOptions,
+  lock_guard : MigrationLockGuard?,
 ) -> MigrationPlan raise MigrationError {
   let driver = controller.driver()
   let previous_manifest = match
@@ -591,6 +645,7 @@ pub async fn MigrationEngine::migrate(
   ) = try {
     // Phase 1: pending -> schema-applied (pre-recompute additive DDL guarded by
     // BOTH `_MigrationOpLog_` and live catalog existence checks, outside main tx).
+    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
     check_fault_opt(options.fault_injector, MigrationFaultPoint::AfterPending)
 
     apply_pre_recompute_ddl_with_op_log(
@@ -603,6 +658,7 @@ pub async fn MigrationEngine::migrate(
       next_ts(),
     )
 
+    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
     check_fault_opt(
       options.fault_injector,
       MigrationFaultPoint::BeforeSchemaApplied,
@@ -617,6 +673,7 @@ pub async fn MigrationEngine::migrate(
       )
       current_phase = MigrationPhase::SchemaApplied
     }
+    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
     check_fault_opt(
       options.fault_injector,
       MigrationFaultPoint::AfterSchemaApplied,
@@ -760,6 +817,7 @@ pub async fn MigrationEngine::migrate(
     )
 
     // Phase 5: main tx has committed (`manifest-written`); finalize `_MigrationRunState_` to `succeeded`.
+    heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
     check_fault_opt(
       options.fault_injector,
       MigrationFaultPoint::AfterManifestWrittenPostCommit,
@@ -775,6 +833,10 @@ pub async fn MigrationEngine::migrate(
   } catch {
     err => {
       let norm = normalize_migration_error(err, current_phase.as_str())
+      match norm {
+        MigrationError::MigrationLockBusy(..) => raise norm
+        _ => ()
+      }
       finish_migration_run(
         driver,
         run.id,

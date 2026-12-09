@@ -21,6 +21,8 @@ pub fn compute_migration_diff_hash(MigrationDiff) -> String
 
 pub fn declare_migration_compatibility(MigrationManifest, MigrationManifest, MigrationCompatibility) -> MigrationManifest
 
+pub let default_migration_lock_lease_ttl_ms : Int64
+
 pub async fn discard_unfinished_migration_run(&@driver.DatabaseDriver, String) -> Bool raise MigrationError
 
 pub async fn introspect_database_catalog(&@driver.DatabaseDriver) -> DatabaseCatalog raise MigrationError
@@ -29,9 +31,15 @@ pub async fn list_migration_runs(&@driver.DatabaseDriver) -> Array[MigrationRunS
 
 pub async fn load_latest_migration_run(&@driver.DatabaseDriver) -> MigrationRunState? raise MigrationError
 
+pub async fn load_migration_lock_lease(&@driver.DatabaseDriver, lock_key? : Int64) -> MigrationLockLease? raise MigrationError
+
 pub async fn load_migration_manifest(&@driver.DatabaseDriver) -> MigrationManifest? raise MigrationError
 
 pub async fn load_unfinished_migration_run(&@driver.DatabaseDriver) -> MigrationRunState? raise MigrationError
+
+pub let migration_advisory_lock_key : Int64
+
+pub let migration_lock_table_name : String
 
 pub let migration_manifest_table_name : String
 
@@ -55,6 +63,7 @@ pub(all) suberror MigrationError {
   InvalidPersistedState(data_context~ : String, host_id~ : String, persisted_state~ : String, allowed_states~ : Array[String], message~ : String)
   FaultInjected(phase~ : String, call_index~ : Int32, message~ : String)
   MigrationRunConflict(active_run_id~ : String, active_target_model_hash~ : String, active_phase~ : String, requested_target_model_hash~ : String, message~ : String)
+  MigrationLockBusy(lock_key~ : Int64, holder_id~ : String?, message~ : String)
   ManifestCorrupted(message~ : String)
   Runtime(@runtime.RuntimeError)
   Storage(@storage.StorageError)
@@ -527,6 +536,15 @@ pub fn MigrationHandlers::empty() -> Self
 pub fn MigrationHandlers::new(event_rebuild? : Map[String, async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError], async_completion? : Map[String, async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError], default_generators? : Map[String, (String, String, @storage.Record, Int64) -> @driver.SqlValue raise MigrationError], state_values? : Map[String, (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError]) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct MigrationLockLease {
+  lock_key : Int64
+  owner_id : String
+  acquired_at : Int64
+  heartbeat_at : Int64
+  expires_at : Int64
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct MigrationManifest {
   generator_version : String
   model_hash : String
@@ -561,9 +579,11 @@ pub(all) struct MigrationOptions {
   handlers : MigrationHandlers
   dry_run : Bool
   fault_injector : MigrationFaultInjector?
+  lock_lease_ttl_ms : Int64
+  lock_owner_id : String?
 }
 pub fn MigrationOptions::default() -> Self
-pub fn MigrationOptions::new(approved_diff? : MigrationDiff?, handlers? : MigrationHandlers, dry_run? : Bool, fault_injector? : MigrationFaultInjector?) -> Self
+pub fn MigrationOptions::new(approved_diff? : MigrationDiff?, handlers? : MigrationHandlers, dry_run? : Bool, fault_injector? : MigrationFaultInjector?, lock_lease_ttl_ms? : Int64, lock_owner_id? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MigrationPhase {

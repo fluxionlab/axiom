@@ -489,6 +489,9 @@ pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn query(
   sql,
   params,
 ) {
+  if sql.contains(migration_lock_table_name) {
+    return self.inner.query(sql, params)
+  }
   self.state.maybe_fault_before("query", sql)
   let rows = self.inner.query(sql, params)
   self.state.maybe_fault_after("query", sql)
@@ -501,6 +504,9 @@ pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn execute(
   sql,
   params,
 ) {
+  if sql.contains(migration_lock_table_name) {
+    return self.inner.execute(sql, params)
+  }
   self.state.maybe_fault_before("execute", sql)
   let res = self.inner.execute(sql, params)
   self.state.maybe_fault_after("execute", sql)

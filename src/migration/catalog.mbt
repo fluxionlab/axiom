@@ -858,7 +858,8 @@ fn has_existing_database_state(catalog : DatabaseCatalog) -> Bool {
   for tname in catalog.table_names {
     if tname != migration_manifest_table_name &&
       tname != "_MigrationRunState_" &&
-      tname != "_MigrationOpLog_" {
+      tname != "_MigrationOpLog_" &&
+      tname != migration_lock_table_name {
       return true
     }
   }
