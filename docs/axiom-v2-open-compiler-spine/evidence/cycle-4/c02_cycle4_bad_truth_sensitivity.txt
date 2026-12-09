@@ -1,0 +1,50 @@
+=== Cycle 4 Contract C-02 Bad-Truth Sensitivity (D-C3-01/02/03) & 150-Seed Stress ===
+Target: wasm-gc (./src/core)
+Command: moon test --target wasm-gc ./src/core
+
+[Baseline Clean] exit_code=0
+Total tests: 34, passed: 34, failed: 0.
+
+[Extended 150-Seed Stress Verification (seeds 1..150)] exit_code=0
+Total tests: 34, passed: 34, failed: 0.
+
+[M_DC3_01_drop_merged_view_pass4] Disable Pass 4 MergedEntity input traversal (D-C3-01)
+exit_code=2 (expected != 0)
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:2537 ("C-02 regression D-C3-01: Pass 4 conservative propagation across MergedEntity, MergedRelation, and nested Filtered-over-Merged views") failed: src/core/compiler_passes_test.mbt:2718:5-2718:57@fluxionlab/axiom FAILED: `[] != ["api_token"]`
+diff:
+-[] +["api_token"]
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:3071 ("C-02 40-seed deterministic mulberry32 multi-module compiler invariant checker") failed: src/core/compiler_passes_test.mbt:2189:7-2189:73@fluxionlab/axiom FAILED: seed=1: view 'AllHosts_s1' lost @storageMode annotation
+Total tests: 34, passed: 32, failed: 2.
+
+[M_DC3_01b_break_blob_min_threshold] Take max instead of conservative min for ExternalBlobRef max_inline_bytes (D-C3-01)
+exit_code=2 (expected != 0)
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:2537 ("C-02 regression D-C3-01: Pass 4 conservative propagation across MergedEntity, MergedRelation, and nested Filtered-over-Merged views") failed: src/core/compiler_passes_test.mbt:2723:5-2723:66@fluxionlab/axiom FAILED: `4096 != 1024`
+diff:
+-4096 +1024
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:3071 ("C-02 40-seed deterministic mulberry32 multi-module compiler invariant checker") failed: src/core/compiler_passes_test.mbt:2193:7-2195:8@fluxionlab/axiom FAILED: seed=5: view 'AllHosts_s5' did not take conservative min max_inline_bytes
+Total tests: 34, passed: 32, failed: 2.
+
+[M_DC3_02_break_wildcard_projection] Ignore '*' in attr_query_contains_wildcard and gate empty RecordDep on match_exp (D-C3-02)
+exit_code=2 (expected != 0)
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:2739 ("C-02 regression D-C3-02: Pass 2 wildcard routing and Pass 3 full old snapshot for empty and '*' attribute_query with match_exp") failed: src/core/compiler_passes_test.mbt:2913:3-2913:61@fluxionlab/axiom FAILED: `Some(["*", "status"]) != Some([])`
+diff:
+Some(-["*", "status"] +[])
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:3071 ("C-02 40-seed deterministic mulberry32 multi-module compiler invariant checker") failed: src/core/compiler_passes_test.mbt:2203:9-2205:10@fluxionlab/axiom FAILED: seed=1: literal '*' leaked into watched_fields of wild_s1
+Total tests: 34, passed: 32, failed: 2.
+
+[M_DC3_02b_gate_empty_record_dep_on_match_exp] Re-introduce match_exp gate in add_data_deps_live_old (D-C3-02)
+exit_code=2 (expected != 0)
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:2739 ("C-02 regression D-C3-02: Pass 2 wildcard routing and Pass 3 full old snapshot for empty and '*' attribute_query with match_exp") failed: src/core/compiler_passes_test.mbt:2902:3-2905:4@fluxionlab/axiom FAILED: `false != true`
+diff:
+-false +true
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:3071 ("C-02 40-seed deterministic mulberry32 multi-module compiler invariant checker") failed: src/core/compiler_passes_test.mbt:2222:5-2222:76@fluxionlab/axiom FAILED: seed=1: WildSrc missing requires_full_old_record_snapshot
+Total tests: 34, passed: 32, failed: 2.
+
+[M_DC3_03_drop_relation_source_target_live_old] Drop relation source/target live_old_columns in add_relation_join_live_old (D-C3-03)
+exit_code=2 (expected != 0)
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:2939 ("C-02 regression D-C3-03: Pass 3 relation join-table source/target liveness via property_name and Pass 2 Lookup RelationPath FK watch") failed: src/core/compiler_passes_test.mbt:3044:3-3044:58@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:3071 ("C-02 40-seed deterministic mulberry32 multi-module compiler invariant checker") failed: src/core/compiler_passes_test.mbt:2229:5-2231:6@fluxionlab/axiom FAILED: seed=1: ManyToMany relation 'HostTags_s1' missing source/target live_old_columns
+Total tests: 34, passed: 32, failed: 2.
+
+[Post-Restore Clean] exit_code=0
+Total tests: 34, passed: 34, failed: 0.

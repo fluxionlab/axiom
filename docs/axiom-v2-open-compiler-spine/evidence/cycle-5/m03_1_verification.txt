@@ -1,0 +1,17 @@
+=== 1. moon fmt --check ===
+Finished. moon: ran 177 tasks, now up to date
+=== 2. moon info native vs js zero-divergence check ===
+Finished. moon: ran 7 tasks, now up to date
+Finished. moon: ran 11 tasks, now up to date
+mbti native/js diff: ZERO divergence
+=== 3. src/core wasm-gc check & test ===
+Finished. moon: no work to do
+Total tests: 34, passed: 34, failed: 0.
+=== 4. full repo check --deny-warn native & js ===
+Finished. moon: ran 18 tasks, now up to date
+Finished. moon: ran 18 tasks, now up to date
+=== 5. moon test --target native ./src/core ./src/runtime ./src/computations ./src/async_computations ./src/activity ===
+Total tests: 192, passed: 192, failed: 0.
+=== 6. moon test --target js ./src/core ./src/runtime ===
+Total tests: 55, passed: 55, failed: 0.
+=== ALL M-03.1 GATES PASSED ===

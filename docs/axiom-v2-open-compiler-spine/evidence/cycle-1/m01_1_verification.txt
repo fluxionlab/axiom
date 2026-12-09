@@ -1,0 +1,44 @@
+=== 1. moon fmt --check ===
+$ moon fmt --check
+Finished. moon: no work to do
+=== 2. moon check --deny-warn --target wasm-gc ./src/core ===
+$ moon check --deny-warn --target wasm-gc ./src/core
+Finished. moon: ran 2 tasks, now up to date
+=== 3. moon test --target wasm-gc ./src/core ===
+$ moon test --target wasm-gc ./src/core
+Total tests: 16, passed: 16, failed: 0.
+=== 4. moon check --deny-warn --target native ===
+$ moon check --deny-warn --target native
+Finished. moon: ran 23 tasks, now up to date
+=== 5. moon check --deny-warn --target js ===
+$ moon check --deny-warn --target js
+Finished. moon: ran 19 tasks, now up to date
+=== 6. moon test --target native ./src/core ===
+$ moon test --target native ./src/core
+Total tests: 16, passed: 16, failed: 0.
+=== 7. moon test --target js ./src/core ===
+$ NODE_PATH="/Users/camus/Work/fluxionlab/axiom/node_modules" moon test --target js ./src/core
+Total tests: 16, passed: 16, failed: 0.
+=== 8. native vs js .mbti parity check ===
+$ 
+  TMP_DIR=$(mktemp -d)
+  trap "rm -rf $TMP_DIR" EXIT
+  moon info --target native >/dev/null
+  cp src/core/pkg.generated.mbti "$TMP_DIR/core_native.mbti"
+  cp src/storage/pkg.generated.mbti "$TMP_DIR/storage_native.mbti"
+  cp src/runtime/pkg.generated.mbti "$TMP_DIR/runtime_native.mbti"
+  cp src/computations/pkg.generated.mbti "$TMP_DIR/computations_native.mbti"
+  cp src/migration/pkg.generated.mbti "$TMP_DIR/migration_native.mbti"
+  moon info --target js >/dev/null
+  diff -u "$TMP_DIR/core_native.mbti" src/core/pkg.generated.mbti
+  diff -u "$TMP_DIR/storage_native.mbti" src/storage/pkg.generated.mbti
+  diff -u "$TMP_DIR/runtime_native.mbti" src/runtime/pkg.generated.mbti
+  diff -u "$TMP_DIR/computations_native.mbti" src/computations/pkg.generated.mbti
+  diff -u "$TMP_DIR/migration_native.mbti" src/migration/pkg.generated.mbti
+  moon info --target native >/dev/null
+  echo "OK: native and js .mbti are byte-for-byte identical"
+
+Finished. moon: ran 9 tasks, now up to date
+Finished. moon: ran 17 tasks, now up to date
+Finished. moon: no work to do
+OK: native and js .mbti are byte-for-byte identical

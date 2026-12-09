@@ -1,0 +1,68 @@
+=== Cycle 3 Independent Verifier Report (Clean Clone of M-02.1) ===
+Commit verified: 1ebc74189b21839d5ff405866a47c642591cafa3
+Clone command: git clone --no-local "/Users/camus/Work/fluxionlab/axiom" "$CLONE_DIR" && git checkout --detach 1ebc74189b21839d5ff405866a47c642591cafa3
+
+--- 1. Full CI Gate on Clean Clone (bash scripts/ci.sh) ---
+Duration: 2m20.49s (exit_code=0)
+- [0/6] ensure-deps.sh (127.0.0.1:55439): OK
+- [1/6] moon fmt --check: OK (175 tasks)
+- [2/6] moon info + native/js .mbti zero drift & zero divergence: OK (18 tasks)
+- [3/6] moon check --deny-warn --target native & --target js: OK (22 tasks each)
+- [4/6] moon check --deny-warn --target wasm-gc ./src/core && moon test --target wasm-gc ./src/core:
+        Total tests: 31, passed: 31, failed: 0.
+- [5/6] moon test --target native:
+        Total tests: 288, passed: 288, failed: 0.
+- [6/6] NODE_PATH="$ROOT_DIR/node_modules" moon test --target js:
+        Total tests: 288, passed: 288, failed: 0.
+
+--- 2. Independent Structural Purity & Cycle-Freedom Audit (src/core) ---
+- Total public struct/enum/suberror types in src/core/pkg.generated.mbti: 114
+- Missing #derive(Eq, @debug.Debug): 0 []
+- Public types containing closures (->): 0 []
+- Public types containing Ref[]: 0 []
+- Public types containing mut fields: 0 []
+- FFI extern declarations in src/core/*.mbt: 0 []
+- CompiledSchemaPlan type-level reachable types (24):
+  ['ActionKind', 'BindingTarget', 'BoolExp', 'CompiledSchemaPlan', 'ComputationRoutingPlan',
+   'EventPersistence', 'EventSourceExecutionPlan', 'ExecutionIsolation', 'ExecutionMode',
+   'ExternalBlobColumn', 'HierarchyDirection', 'IndexMethod', 'IndexSpec', 'InferredIndexSpec',
+   'InteractionExecutionPlan', 'InteractionVisibility', 'MatchAtom', 'MatchOp',
+   'MutationEventKind', 'PiiFieldBinding', 'ReadConsistency', 'RecordAnalysisPlan',
+   'RecordMutationWatch', 'VectorMetric']
+- CompiledSchemaPlan forbidden back-refs (Schema/Entity/Relation/Interaction/Property/RealDictionary/SchemaModule): 0 []
+
+--- 3. Independent 150-Seed Stress & Bad-Truth Sensitivity Re-Verification (wasm-gc ./src/core) ---
+Command: moon test --target wasm-gc ./src/core
+- [150-seed stress (seeds 1..150)] rc=0 -> Total tests: 31, passed: 31, failed: 0.
+- [M1_skip_outbox_liveness] rc=2 -> 4 failed (Pass 1 GetDocForOutbox, Pass 1 negative OutboxSpec, edge case Outbox narrowing, 40-seed seed=1)
+- [M2_disable_left_prefix] rc=2 -> 3 failed (Pass 5 subsumption, edge case EntityIdentity subsumption, 40-seed seed=1)
+- [M3_disable_serializable] rc=2 -> 2 failed (Pass 6 CreateOrder isolation, 40-seed seed=2)
+
+--- 4. Independent Adversarial Reproducers on Clean Clone (ALL 6 FAILED -> 3 Blocking Defects) ---
+Command: moon test --target wasm-gc ./src/core (with temporary verifier probe tests, cleaned afterward)
+
+[Defect D-C3-01: Pass 4 drops @secret/@pii/@storageMode on MergedEntity, MergedRelation, and Filtered-over-Merged]
+- ADV-1 ("Pass 4 MergedEntity & Filtered-over-Merged preserves @secret, @pii, @storageMode"):
+  FAILED: assert_true(rp_all.redacted_secret_columns.contains("api_token")) -> `false` is not true
+- ADV-1b ("Pass 4 MergedRelation preserves @secret / @pii / @storageMode from input relations"):
+  FAILED: assert_true(rp.redacted_secret_columns.contains("secret_note")) -> `false` is not true
+  Code location: src/core/compiler_passes.mbt:1726-1772 (`collect_effective_properties_for_pass4` only walks `e.filtered`/`r.filtered`, never visits `e.merged.input_entities`/`r.merged.input_relations`, and `seen[p.name]` first-write-wins allows `common_properties` to downgrade stricter input annotations).
+
+[Defect D-C3-02: Pass 2 dead-listener mis-pruning & Pass 3 missed full_old_snapshot when attribute_query is [] or ["*"] with match_exp=Some(...)]
+- ADV-2 ("Pass 2 & Pass 3 RecordDep / callback Count with empty attribute_query + match_exp=Some must stay wildcard/full_old"):
+  FAILED: assert_eq(custom_upd_fields, Some([])) -> `Some(["status"]) != Some([])`
+  (Same mis-pruning in `add_aggregation_watches` L446 for callback aggregations with `attribute_query=[]` & `match_exp=Some(...)`)
+- ADV-2b ("RecordDep with attribute_query=[] + match_exp=Some misses Pass 3 full_old_snapshot"):
+  FAILED: assert_eq(rp_order.requires_full_old_record_snapshot, true) -> `false != true`
+- ADV-2c ("attribute_query=[\"*\"] in KeyedProjection must map to wildcard watch & full_old"):
+  FAILED: assert_eq(upd_fields, Some([])) -> `Some(["*"]) != Some([])`
+  Code locations: src/core/compiler_passes.mbt:206-238 (`add_watch` does not normalize `"*"` to wildcard `[]`), L389 (`add_data_deps_watches` gated by `&& match_exp is None`), L446 (`add_aggregation_watches` gated by `&& match_exp is None`), L674 (`KeyedProjection` Pass 2 does not treat `"*"` as wildcard), L703 (`Transform(DataTrack)` Pass 2), L1591-1599 (`add_data_deps_live_old` gated by `match_exp is None` and ignores `"*"`), L1647/L2039/L2069/L2183/L2230 (ignore `"*"` wildcard).
+  Runtime ground truth: src/computations/deps_common.mbt:1060-1062 (`attribute_query.length() == 0 || attribute_query.contains("*") => hits_all = true`).
+
+[Defect D-C3-03: Pass 3 legacy property_name on join-table relation omits "source"/"target" from live_old_columns]
+- ADV-3 ("Pass 3 legacy property_name on ManyToMany join-table relation marks source/target live_old_columns"):
+  FAILED: assert_true(rp_rel.live_old_columns.contains("source")) -> `false` is not true
+  Code location: src/core/compiler_passes.mbt:1524-1553 (`add_join_key_live_old` marks `"source"`/`"target"` on `relation_name` for `JoinKeySpec::RelationPath`, but omits them for legacy `property_name = Some(rp)` when `inline_fk_map.get(rel_name)` is `None`).
+
+--- 5. Verdict ---
+Verdict: 不接受 (milestone M-02 restored from 待审 to 开放; risk R-06 remains 开放; compiler_passes_missing = 3 [Pass 1, 5, 6 clean; Pass 2, 3, 4 blocked]).

@@ -1,0 +1,61 @@
+# Cycle 8 Independent Verifier Evidence (Clean Clone Final Verification)
+
+- **Commit verified**: `c4d7beb5dda63a9239bc47690553eeed2c193a07` (`fix(core,storage,runtime): converge derivedness checks to compiled @core.Schema single authority (D-C7-01, M-03.2 cycle 8)`)
+- **Clean clone path**: `/tmp/axiom-verify-c8` (`git clone --no-hardlinks`, detached HEAD at `c4d7beb5dda63a9239bc47690553eeed2c193a07`, removed after verification)
+- **Scope**: `D-C7-01` structural fix & behavioral closure, `M-03` (`待审`) full verification, risk `R-07` retirement, and full final completion verification across `M-01`, `M-02`, `M-03`, `C-01..C-03`, `REQ-01..REQ-07`, `R-01..R-08`.
+
+## 1. Full Repository CI Gate (`bash scripts/ci.sh` on clean clone)
+- **Command**: `bash scripts/ci.sh`
+- **Exit code**: `0`
+- **Elapsed**: `143s` (`2m23s`)
+- **Summary**:
+  - `[0/6]` Node `pg` modules & isolated PostgreSQL (`127.0.0.1:55439`): OK
+  - `[1/6]` `moon fmt --check`: PASS (`179 tasks`)
+  - `[2/6]` `moon info` & native/js `.mbti` zero drift / zero divergence: PASS (`18 tasks`)
+  - `[3/6]` `moon check --deny-warn --target native` & `--target js`: PASS (`0 warnings`)
+  - `[4/6]` FFI-free pure `src/core` `--target wasm-gc` check + test: PASS (`Total tests: 34, passed: 34, failed: 0`)
+  - `[5/6]` `moon test --target native`: PASS (`Total tests: 311, passed: 311, failed: 0`)
+  - `[6/6]` `NODE_PATH="$PWD/node_modules" moon test --target js`: PASS (`Total tests: 311, passed: 311, failed: 0`)
+  - `==> All axiom CI gates passed.`
+
+## 2. Structural Machine Check & Out-of-Diff Negative Verification (`D-C7-01`)
+- **Population**:
+  - `src/runtime/` + `src/storage/` all non-test `.mbt` files: `26` files -> `.is_derived(` violations = **`0`**
+  - `src/computations/` + `src/async_computations/` + `src/activity/` all non-test `.mbt` files: `24` files -> `.is_derived(` violations = **`0`**
+  - Only remaining `.is_derived()` calls in `src/`:
+    - `src/core/schema.mbt:276,283,346,372` (single authoritative aggregation entry)
+    - `src/migration/manifest.mbt:772,1312,1319,1946,2002` (out-of-scope `Q-05`, documented in acceptance record)
+- **Structural Negative Verification (unmodified files outside commit `c4d7beb` diff)**:
+  - Inject `.is_derived()` into `src/runtime/controller.mbt` -> caught immediately (`violations=1`: `src/runtime/controller.mbt:2736`), restored cleanly.
+  - Inject `.is_derived()` into `src/storage/er_storage.mbt` -> caught immediately (`violations=1`: `src/storage/er_storage.mbt:4001`), restored cleanly.
+
+## 3. Independent Behavioral + Structural Bad-Truth Mutations (4/4 Caught)
+- `MUT-C8-V1` (`src/runtime/protocol.mbt`: revert `schema.is_derived_relation(rel.name)` to `rel.is_derived()`):
+  - `structural_violations=1`, `moon test --target native ./src/runtime` `exit=2` (`D-C7-01 Invariant A` failed: `31/32`, `failed: 1`)
+- `MUT-C8-V2` (`src/runtime/retention.mbt`: revert `self.schema.is_derived_entity(entity.name)` to `entity.is_derived()`):
+  - `structural_violations=1`, `moon test --target native ./src/runtime` `exit=2` (`D-C7-01 Invariant B` failed: `31/32`, `failed: 1`, `1 != 0`)
+- `MUT-C8-V3` (`src/storage/table_map.mbt`: revert `build_property_column` to `prop.is_derived()`):
+  - `structural_violations=1`, `moon test --target native ./src/runtime` `exit=2` (`D-C7-01 Invariant C (SQLite)` & `(PostgreSQL)` both failed with `RuntimeError.Storage`: `30/32`, `failed: 2`)
+- `MUT-C8-V4` (`src/storage/table_map.mbt`: revert `MergedEntity` `required_properties` to `!prop.is_derived()`):
+  - `structural_violations=1`, `moon test --target native ./src/runtime` `exit=2` (`D-C7-01 Invariant C (SQLite)` & `(PostgreSQL)` both failed with `RuntimeError.Storage`: `30/32`, `failed: 2`)
+- Post-mutation clean check: `git status --short` clean, `moon test --target native ./src/runtime` `32/32` PASS.
+
+## 4. Independent Adversarial Edge-Case Probes (`ADV-C8-1..ADV-C8-5`, 7 Tests on Native & JS)
+- `ADV-C8-1`: External `ComputationBinding(Entity)` with `EntityRetention::Cap` (vs `FactCapLog` with identical `Cap`) -> derived entity retains all 3 rows, fact entity pruned to 1 row (`report.removed == 2`).
+- `ADV-C8-2` (SQLite + PostgreSQL): `ExternalProcessSpec` `attempt_fence_property` + `state_property` both declared `nullable=false` on fact entity `Job` -> `create_fact("Job", {"title": ...})` succeeds with zero `NOT NULL` deadlock; direct write to `attempt_fence` or `status` rejected with `DerivedFieldWriteForbidden`.
+- `ADV-C8-3` (SQLite + PostgreSQL): 2-level nested `MergedEntity` (`GrandMerged -> MidMerged -> LeafA/LeafB` + `LeafC`) with external `OneToMany` derived relation `TeamItems` + external `Properties` `nullable=false` (`stage`, `note`) on `GrandMerged` -> `DerivedFieldGuard` guards `team`/`stage`/`note` on all concrete leaves; `create_fact("LeafA", {"code": "A-1"})` succeeds; omitting non-derived `nullable=false` `code` still raises `RuntimeError::Storage`; direct write to `team` raises `DerivedFieldWriteForbidden`.
+- `ADV-C8-4`: Partial derivedness across `MergedEntity` siblings (`OrderA.badge` externally bound `nullable=false`, `OrderB.badge` plain fact `nullable=false`) -> `OrderA` allows omitting `badge` and rejects direct write; `OrderB` allows direct write and rejects omitting `badge`.
+- `ADV-C8-5`: `MergedRelation` (`AnyRel` over `ManyToMany` `RelA`/`RelB`) external `ComputationBinding` on `nullable=false` `rank` -> `create_relation("RelA", uid, tid)` succeeds without `rank`, direct write to `rank` rejected with `DerivedFieldWriteForbidden`.
+- **Result**:
+  - `moon test --target native ./src/runtime`: `Total tests: 39, passed: 39, failed: 0` (`exit=0`)
+  - `NODE_PATH="$PWD/node_modules" moon test --target js ./src/runtime`: `Total tests: 39, passed: 39, failed: 0` (`exit=0`)
+
+## 5. Final Completion Audits (`C-01`, `C-02`, `C-03`)
+- `src/core` purity & acyclic audit (`src/core/pkg.generated.mbti`):
+  - `core_public_types=114`, `purity_issues=0` (0 closures, 0 `Ref`, 0 `mut`, 114/114 `#derive(Eq, @debug.Debug)`), `ffi_files=0`
+  - `CompiledSchemaPlan_reachable_types=24`, `forbidden_backrefs=[]`
+  - `src/migration/sha256.mbt` delegates solely to `@core.sha256_hex` (`migration_sha256_delegates_only=True`)
+- Root `@axiom` facade coverage (`src/pkg.generated.mbti`):
+  - `core`: `124/124` top-level public symbols re-exported (`missing=0`)
+  - `runtime`: `61/61` top-level public symbols re-exported (`missing=0`)
+- All 3 milestones (`M-01`, `M-02`, `M-03`) verified `已完成`, all 8 risks (`R-01..R-08`) verified `已退休`, `0` open blocking defects.

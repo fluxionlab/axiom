@@ -1,0 +1,12 @@
+=== C-01 Structural Purity & M-01.2 Gates Audit ===
+Public types audited in src/core/pkg.generated.mbti: 114
+Closure fields in public types: 0
+Ref fields in public types: 0
+mut fields in public types: 0
+Missing #derive(Eq, @debug.Debug): 0
+CompiledSchemaPlan back-references to Schema/Entity/Relation: 0
+Schema::compile exported in mbti: True
+CompileOptions.enforce_acyclic_dependencies exported: True
+Schema::new delegates to Schema::compile(legacy_compat): True
+src/migration/sha256.mbt delegates to @core.sha256_hex: True
+AUDIT PASSED: 0 purity violations, all M-01.2 structural gates satisfied.

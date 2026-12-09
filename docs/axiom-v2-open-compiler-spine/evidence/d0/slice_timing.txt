@@ -1,0 +1,7 @@
+=== Timing Slice: src/core (native, js, wasm-gc) & src/runtime (native) ===
+core_wasm_gc_run_1: 60 ms
+core_wasm_gc_run_2: 58 ms
+core_wasm_gc_run_3: 60 ms
+core_wasm_gc_run_4: 59 ms
+core_wasm_gc_run_5: 60 ms
+core_runtime_native_run: 531 ms

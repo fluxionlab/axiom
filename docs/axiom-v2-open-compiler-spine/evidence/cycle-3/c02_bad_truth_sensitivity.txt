@@ -1,0 +1,63 @@
+=== Contract C-02 Bad-Truth Sensitivity & 150-Seed Stress Self-Check ===
+Target: wasm-gc (./src/core)
+Command: moon test --target wasm-gc ./src/core
+
+[Baseline Clean] exit_code=0
+Total tests: 31, passed: 31, failed: 0.
+
+[Extended 150-Seed Stress Verification (seeds 1..150)] exit_code=0
+Total tests: 31, passed: 31, failed: 0.
+
+[M1_pass1_skip_outbox_liveness] Disable Pass 1 OutboxSpec interaction liveness scan
+exit_code=2 (expected != 0)
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:92 ("C-02 Pass 1: Get read-only fast path, auto-upgrade via external binding/ports, locks, audit, telemetry, and ephemeral") failed: src/core/compiler_passes_test.mbt:350:3-350:75@fluxionlab/axiom FAILED: `ReadOnlyQuery != TransactionalWrite`
+diff:
+-ReadOnlyQuery +TransactionalWrite
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:361 ("C-02 Pass 1 negative matrix: ConflictingPersistenceAnnotation and ConflictingReadConsistencyAnnotation") failed: src/core/compiler_passes_test.mbt:428:10-428:74@fluxionlab/axiom FAILED: expected ConflictingPersistenceAnnotation for OutboxSpec
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:2171 ("C-02 edge cases: EntityIdentity subsumption, Retention::Ttl, KeyedProjection, ScopedSequence, ExternalProcess, and Outbox _InteractionEvent_ narrowing") failed: src/core/compiler_passes_test.mbt:2351:3-2351:74@fluxionlab/axiom FAILED: `ReadOnlyQuery != TransactionalWrite`
+diff:
+-ReadOnlyQuery +TransactionalWrite
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:2388 ("C-02 40-seed deterministic mulberry32 multi-module compiler invariant checker") failed: src/core/compiler_passes_test.mbt:2034:5-2034:58@fluxionlab/axiom FAILED: seed=1: GetTwo outbox liveness mismatch
+Total tests: 31, passed: 27, failed: 4.
+
+[M2_pass2_break_or_wildcard_safety] Break Pass 2 extract_constrained_interaction_names Or wildcard fallback
+exit_code=2 (expected != 0)
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:629 ("C-02 Pass 2: interaction-name extraction lattice, 4D routing, and wildcard safety") failed: src/core/compiler_passes_test.mbt:672:3-685:4@fluxionlab/axiom FAILED: `Some(["Approve"]) != None`
+diff:
+-Some(["Approve"]) +None
+Total tests: 31, passed: 30, failed: 1.
+
+[M3_pass3_skip_lookup_pointer_liveness] Drop Lookup pointer_property from Pass 3 live_old_columns
+exit_code=2 (expected != 0)
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:843 ("C-02 Pass 3 & Pass 4: live_old_columns, view propagation, @secret, @pii, ExternalBlobRef, and payload pruning") failed: src/core/compiler_passes_test.mbt:1082:3-1082:54@fluxionlab/axiom FAILED: `[] != ["version_id"]`
+diff:
+-[] +["version_id"]
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:2388 ("C-02 40-seed deterministic mulberry32 multi-module compiler invariant checker") failed: src/core/compiler_passes_test.mbt:2064:5-2066:6@fluxionlab/axiom FAILED: seed=1: Host missing Lookup pointer_property ref_id in live_old_columns
+Total tests: 31, passed: 29, failed: 2.
+
+[M4_pass5_disable_left_prefix_subsumption] Disable Pass 5 left-prefix index subsumption deduplication
+exit_code=2 (expected != 0)
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:1127 ("C-02 Pass 5: automatic secondary index synthesis and strict left-prefix subsumption deduplication") failed: src/core/compiler_passes_test.mbt:1319:3-1319:54@fluxionlab/axiom FAILED: `true` is not false
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:2171 ("C-02 edge cases: EntityIdentity subsumption, Retention::Ttl, KeyedProjection, ScopedSequence, ExternalProcess, and Outbox _InteractionEvent_ narrowing") failed: src/core/compiler_passes_test.mbt:2371:3-2371:51@fluxionlab/axiom FAILED: `true` is not false
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:2388 ("C-02 40-seed deterministic mulberry32 multi-module compiler invariant checker") failed: src/core/compiler_passes_test.mbt:2132:11-2134:12@fluxionlab/axiom FAILED: seed=1: redundant left-prefix pair idx_inf_Item_s1_host vs idx_inf_Item_s1_host_ts
+Total tests: 31, passed: 28, failed: 3.
+
+[M5_pass6_disable_serializable_inference] Disable Pass 6 static Serializable isolation inference
+exit_code=2 (expected != 0)
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:1350 ("C-02 Pass 6 & diagnostics: static isolation, multi-hop closure, legacy cyclic safety (D-11), and explain()") failed: src/core/compiler_passes_test.mbt:1458:3-1458:71@fluxionlab/axiom FAILED: `ReadCommitted != Serializable`
+diff:
+-ReadCommitted +Serializable
+[fluxionlab/axiom] test core/compiler_passes_test.mbt:2388 ("C-02 40-seed deterministic mulberry32 multi-module compiler invariant checker") failed: src/core/compiler_passes_test.mbt:2012:7-2012:74@fluxionlab/axiom FAILED: seed=1: isolation mismatch on 'CreateItem_s1'
+Total tests: 31, passed: 29, failed: 2.
+Warning: [0012]
+     ╭─[ /Users/camus/Work/fluxionlab/axiom/src/core/compiler_passes.mbt:922:3 ]
+     │
+ 922 │ ╭─▶   if b.requires_serializable {
+     ┆ ┆   
+ 932 │ ├─▶   }
+     │ │         
+     │ ╰───────── Warning (unreachable_code): Unreachable code
+─────╯
+
+[Post-Restore Clean] exit_code=0
+Total tests: 31, passed: 31, failed: 0.

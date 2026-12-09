@@ -1,0 +1,54 @@
+=== Independent Verifier Clean-Clone Full Verification (Cycle 2 · M-01 待审全量核验) ===
+Verified Commit: f5e44b312eaa9e714ef73408922242183d5f2f45
+Clone Path: /Users/camus/.gemini/antigravity/brain/80d2daef-d2bd-453a-b243-4e027bf8e091/scratch/clean-clone-cycle2
+Parent Milestone: M-01 (Steps M-01.1 + M-01.2), Risk R-05, Contract C-01
+
+1. Full CI Gate on Clean Clone:
+   Command: bash scripts/ci.sh
+   Exit Code: 0
+   Elapsed: 149s
+   Results:
+   - [0/6] ensure-deps.sh (Node pg & isolated PostgreSQL 127.0.0.1:55439): OK
+   - [1/6] moon fmt --check: OK (173 tasks)
+   - [2/6] moon info & native/js .mbti zero-drift / zero-divergence: OK (18 tasks)
+   - [3/6] moon check --deny-warn --target native & --target js: OK (0 warnings, 22 tasks each)
+   - [4/6] src/core wasm-gc check + test: OK (0 warnings, Total tests: 23, passed: 23, failed: 0)
+   - [5/6] moon test --target native (SQLite + PostgreSQL): OK (Total tests: 280, passed: 280, failed: 0)
+   - [6/6] NODE_PATH="$PWD/node_modules" moon test --target js (SQLite + PostgreSQL): OK (Total tests: 280, passed: 280, failed: 0)
+
+2. Independent Structural Purity & M-01.2 Gates Audit (Clean Clone):
+   - Total public types in src/core/pkg.generated.mbti: 114
+   - Missing #derive(Eq, @debug.Debug): 0
+   - Closure fields ('->'): 0
+   - Ref fields: 0
+   - mut fields: 0
+   - FFI extern declarations in src/core/*.mbt: 0
+   - CompiledSchemaPlan type-level reachable types: 24 (exact back-references to Schema/Entity/Relation/Interaction/Property/RealDictionary/EventSource/SchemaModule: 0)
+   - Schema::compile exported in mbti: True
+   - CompileOptions.enforce_fail_closed_policies & enforce_acyclic_dependencies exported: True
+   - Schema::new delegates to Schema::compile(..., options=CompileOptions::legacy_compat()): True
+   - src/migration/sha256.mbt delegates cleanly to @core.sha256_hex (zero duplicate constants): True
+   - M-01.2 binary gates missing (m01_compile_theorems_and_c01_gates_missing): 0/7
+   - M-02 baseline probe (Pass 1–Pass 6 in src/core/compile.mbt L2867-2874): 0/6 implemented -> compiler_passes_missing = 6
+
+3. Independent Bad-Truth Sensitivity Verification (Clean Clone, wasm-gc ./src/core):
+   - M1_disable_theorem_1_unique_owner: exit_code=2 (23 total, 21 passed, 2 failed) -> CAUGHT
+   - M2_runtime_disable_ep_rsm_state_check: exit_code=2 (23 total, 22 passed, 1 failed) -> CAUGHT
+   - M3_disable_theorem_2_cycle_check: exit_code=2 (23 total, 22 passed, 1 failed) -> CAUGHT
+   - M4_disable_theorem_3_fail_closed: exit_code=2 (23 total, 22 passed, 1 failed) -> CAUGHT
+   - Restored Original: exit_code=0 (23 total, 23 passed, 0 failed) -> GREEN
+
+4. Independent Adversarial Probes (Clean Clone, wasm-gc / native / js ./src/core):
+   - Two ExternalProcesses claiming state_property with no RSM -> DuplicateDerivedOwner
+   - ExternalProcess claiming RSM owned_property (non-state_property) -> DuplicateDerivedOwner
+   - ExternalProcess+RSM co-ownership with Null state patch -> InvalidExternalProcess
+   - RSM target omitting owned_property while another binding claims it -> DuplicateDerivedOwner
+   - RealDictionary inline + external Global binding clash -> DuplicateDerivedOwner
+   - 2-module RealDictionary cycle -> CyclicDependency
+   - ScopedSequence scope cycle -> CyclicDependency
+   - Cross-module duplicate Entity name -> DuplicateName
+   - MergedEntity + input-entity derived property cycle -> CyclicDependency
+   - Relation CheckConstraint & IndexSpec unknown column rejection -> UnknownReference
+   - Lookup self-pointer column cycle -> CyclicDependency
+   - Extended 150-seed DecimalValue mulberry32 fuzzing + 30-digit BigInt overflow-immunity + invalid strings + div-by-zero
+   - Result across all 3 targets (wasm-gc, native, js): 24/24 passed, 0 failed (temporary probe file deleted after run).

@@ -1,0 +1,14 @@
+=== M1_bypass_readonly_get_fast_path: exit=2 -> KILLED (FAILED AS EXPECTED) ===
+  [fluxionlab/axiom] test runtime/v2_runtime_contracts_test.mbt:714 ("M-03.1 REQ-04: ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @secret redaction, register_action guard, and subscription/audit promotion") failed: src/runtime/v2_runtime_contracts_test.mbt:841:3-841:29@fluxionlab/axiom FAILED: `false` is not true
+  Total tests: 21, passed: 20, failed: 1.
+=== M2_bypass_register_action_get_guard: exit=2 -> KILLED (FAILED AS EXPECTED) ===
+  [fluxionlab/axiom] test runtime/v2_runtime_contracts_test.mbt:714 ("M-03.1 REQ-04: ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @secret redaction, register_action guard, and subscription/audit promotion") failed: src/runtime/v2_runtime_contracts_test.mbt:752:3-752:35@fluxionlab/axiom FAILED: `false` is not true
+  Total tests: 21, passed: 20, failed: 1.
+=== M3_bypass_pass6_plan_isolation: exit=2 -> KILLED (FAILED AS EXPECTED) ===
+  [fluxionlab/axiom] test runtime/v2_runtime_contracts_test.mbt:1310 ("M-03.1 REQ-06: Pass 6 static transaction isolation direct dispatch (default vs explicit override) on SQLite and real PostgreSQL") failed: src/runtime/v2_runtime_contracts_test.mbt:1409:3-1409:68@fluxionlab/axiom FAILED: `ReadCommitted != Serializable`
+  Total tests: 21, passed: 20, failed: 1.
+=== M4_phase1_skipped_before_after_dispatch: exit=2 -> KILLED (FAILED AS EXPECTED) ===
+  [fluxionlab/axiom] test runtime/v2_runtime_contracts_test.mbt:1632 ("M-03.1 REQ-06 / R-08: two-phase non-reentrant RuntimeHook, after_dispatch & idempotency visibility, on_schedule_timer, legacy hook compat, and PiiErasureHook") failed: src/runtime/v2_runtime_contracts_test.mbt:1750:3-1750:44@fluxionlab/axiom FAILED: `0 != 1`
+  Total tests: 21, passed: 20, failed: 1.
+=== RESTORED CLEAN CHECK: exit=0 ===
+Total tests: 21, passed: 21, failed: 0.

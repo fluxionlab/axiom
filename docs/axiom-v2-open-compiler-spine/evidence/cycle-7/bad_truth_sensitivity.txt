@@ -1,0 +1,50 @@
+=== MUT-1: Degrade StateMachineHandle::event_interaction_names to wildcard [] ===
+file: src/computations/state_machine.mbt
+exit_code: 2 -> CAUGHT (FAIL as expected)
+stdout:
+[fluxionlab/axiom] test computations/state_machine_4d_routing_test.mbt:2 ("M-03.2: 200+ real StateMachineHandles achieve strict O(actual subscribers) interaction routing") failed: src/computations/state_machine_4d_routing_test.mbt:160:3-160:73@fluxionlab/axiom FAILED: `202 != 2`
+diff:
+-202 +2
+Total tests: 1, passed: 0, failed: 1.
+stderr:
+
+
+=== MUT-2: Degrade StateMachineHandle::watched_fields_for_source to wildcard [] ===
+file: src/computations/state_machine.mbt
+exit_code: 2 -> CAUGHT (FAIL as expected)
+stdout:
+[fluxionlab/axiom] test computations/state_machine_4d_routing_test.mbt:250 ("M-03.2: 200+ real StateMachineHandles field-level Update routing + mixed Create/Update trigger_keys") failed: src/computations/state_machine_4d_routing_test.mbt:373:3-373:51@fluxionlab/axiom FAILED: `1 != 0`
+diff:
+-1 +0
+Total tests: 1, passed: 0, failed: 1.
+stderr:
+
+
+=== MUT-3: Skip BindingTarget::Properties in DerivedFieldGuard::from_schema (also break schema.derived_fields loop? test unowned RecordPatch guard instead) ===
+file: src/runtime/scheduler.mbt
+exit_code: 2 -> CAUGHT (FAIL as expected)
+stdout:
+[fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:866 ("M-03.2: RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties") failed: src/runtime/v2_properties_and_routing_test.mbt:1105:3-1105:31@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 1, passed: 0, failed: 1.
+stderr:
+
+
+=== MUT-4: Break same-table Properties isolation in dep_matches_producer (cause false cycle) ===
+file: src/runtime/scheduler.mbt
+exit_code: 2 -> CAUGHT (FAIL as expected)
+stdout:
+[fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:247 ("M-03.2: Properties + RecordPatch full pipeline, DerivedFieldGuard precision, same-table coexistence without false cycles, and consolidated event (R-07)") failed: fluxionlab/axiom/runtime.RuntimeError.CyclicComputationDependency
+Total tests: 1, passed: 0, failed: 1.
+stderr:
+
+
+=== MUT-5: Invert ComputationRegistry binding_factories precedence below legacy factories ===
+file: src/runtime/protocol.mbt
+exit_code: 2 -> CAUGHT (FAIL as expected)
+stdout:
+[fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:1128 ("M-03.2: ComputationRegistry 6 new factory keys, binding_factory precedence, canonical Properties deduplication, and strict mode") failed: src/runtime/v2_properties_and_routing_test.mbt:1349:3-1349:34@fluxionlab/axiom FAILED: `1 != 0`
+diff:
+-1 +0
+Total tests: 1, passed: 0, failed: 1.
+stderr:
+

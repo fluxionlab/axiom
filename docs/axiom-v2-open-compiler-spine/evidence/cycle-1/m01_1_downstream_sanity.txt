@@ -1,0 +1,2 @@
+=== moon test --target native ./src/core ./src/runtime ./src/migration ===
+Total tests: 44, passed: 44, failed: 0.

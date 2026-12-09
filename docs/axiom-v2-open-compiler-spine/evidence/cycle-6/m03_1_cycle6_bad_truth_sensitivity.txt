@@ -1,0 +1,20 @@
+=== M1_DC501_skip_nested_nodes_redaction: exit=2 -> KILLED (FAILED AS EXPECTED) ===
+  [fluxionlab/axiom] test runtime/v2_runtime_contracts_test.mbt:1883 ("M-03.1 D-C5-01: ActionKind::Get AttributeQuery::Tree recursively redacts @secret across One/Many relations and multi-hop nested_nodes, plus <record>.* wildcard parity") failed: src/runtime/v2_runtime_contracts_test.mbt:2110:3-2110:50@fluxionlab/axiom FAILED: `Some(Text("card_4242_secret")) != None`
+  Total tests: 23, passed: 22, failed: 1.
+=== M2_DC501_skip_1hop_relation_redaction: exit=2 -> KILLED (FAILED AS EXPECTED) ===
+  [fluxionlab/axiom] test runtime/v2_runtime_contracts_test.mbt:1883 ("M-03.1 D-C5-01: ActionKind::Get AttributeQuery::Tree recursively redacts @secret across One/Many relations and multi-hop nested_nodes, plus <record>.* wildcard parity") failed: src/runtime/v2_runtime_contracts_test.mbt:2105:3-2105:50@fluxionlab/axiom FAILED: `Some(Text("bcrypt_alice_xyz")) != None`
+  Total tests: 23, passed: 22, failed: 1.
+=== M3_DC501_skip_qualified_wildcard: exit=2 -> KILLED (FAILED AS EXPECTED) ===
+  [fluxionlab/axiom] test runtime/v2_runtime_contracts_test.mbt:1883 ("M-03.1 D-C5-01: ActionKind::Get AttributeQuery::Tree recursively redacts @secret across One/Many relations and multi-hop nested_nodes, plus <record>.* wildcard parity") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+  Total tests: 23, passed: 22, failed: 1.
+=== M4a_DC502_bypass_interaction_event_isolation: exit=2 -> KILLED (FAILED AS EXPECTED) ===
+  [fluxionlab/axiom] test runtime/v2_runtime_contracts_test.mbt:2162 ("M-03.1 D-C5-02: Controller::dispatch_event_source blocks system column spoofing and enforces DerivedFieldGuard") failed: src/runtime/v2_runtime_contracts_test.mbt:2289:3-2289:57@fluxionlab/axiom FAILED: `Some("forged_sys_id") == Some("forged_sys_id")`
+  Total tests: 23, passed: 22, failed: 1.
+=== M4b_DC502_allow_custom_sys_col_spoofing: exit=2 -> KILLED (FAILED AS EXPECTED) ===
+  [fluxionlab/axiom] test runtime/v2_runtime_contracts_test.mbt:2162 ("M-03.1 D-C5-02: Controller::dispatch_event_source blocks system column spoofing and enforces DerivedFieldGuard") failed: src/runtime/v2_runtime_contracts_test.mbt:2325:3-2328:4@fluxionlab/axiom FAILED: `Some(Text("AdminDelete")) != Some(Text("AuditHook"))`
+  Total tests: 23, passed: 22, failed: 1.
+=== M5_DC502_skip_derived_field_guard: exit=2 -> KILLED (FAILED AS EXPECTED) ===
+  [fluxionlab/axiom] test runtime/v2_runtime_contracts_test.mbt:2162 ("M-03.1 D-C5-02: Controller::dispatch_event_source blocks system column spoofing and enforces DerivedFieldGuard") failed: src/runtime/v2_runtime_contracts_test.mbt:2369:3-2369:35@fluxionlab/axiom FAILED: `false` is not true
+  Total tests: 23, passed: 22, failed: 1.
+=== RESTORED CLEAN CHECK: exit=0 ===
+Total tests: 23, passed: 23, failed: 0.

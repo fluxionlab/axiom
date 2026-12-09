@@ -1,0 +1,21 @@
+Warning: [0035]
+      ╭─[ /Users/camus/Work/fluxionlab/axiom/src/runtime/v2_properties_and_routing_test.mbt:1626:7 ]
+      │
+ 1626 │   let member = @core.Entity::new("Member", properties=[
+      │       ───┬──  
+      │          ╰──── Warning (reserved_keyword): The word `member` is reserved for possible future use. Please consider using another name.
+──────╯
+Warning: [0035]
+      ╭─[ /Users/camus/Work/fluxionlab/axiom/src/runtime/v2_properties_and_routing_test.mbt:1676:35 ]
+      │
+ 1676 │       user, profile, order, team, member, std_order, vip_order, all_orders,
+      │                                   ───┬──  
+      │                                      ╰──── Warning (reserved_keyword): The word `member` is reserved for possible future use. Please consider using another name.
+──────╯
+[fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:1613 ("M-03.2 D-C7-01 Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members") failed: src/runtime/v2_properties_and_routing_test.mbt:1721:3-1721:69@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:1860 ("M-03.2 D-C7-01 Invariant B: external ComputationBinding(Entity) exempts derived entity from EntityRetention") failed: src/runtime/v2_properties_and_routing_test.mbt:1941:3-1941:36@fluxionlab/axiom FAILED: `1 != 0`
+diff:
+-1 +0
+[fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2298 ("M-03.2 D-C7-01 Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2305 ("M-03.2 D-C7-01 Invariant C (PostgreSQL): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 4, passed: 0, failed: 4.

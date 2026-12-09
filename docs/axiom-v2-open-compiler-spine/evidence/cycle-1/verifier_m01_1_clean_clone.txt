@@ -1,0 +1,42 @@
+=== Verifier Cycle 1 Clean-Clone Audit ===
+Commit verified: 2ed0d267b0757427d6565baa0df8b763514dfa18
+Clean clone path: /Users/camus/.gemini/antigravity/brain/25b8e84d-cc0d-43b2-984f-ccde8689cafe/scratch/verify-cycle-1
+
+1. Formatting & MBTI parity (native vs js):
+   - $ moon fmt --check -> exit 0
+   - $ moon info --target native && git diff --exit-code -- 'src/**/pkg.generated.mbti' 'src/pkg.generated.mbti' -> exit 0
+   - $ moon info --target js && git diff --exit-code -- 'src/**/pkg.generated.mbti' 'src/pkg.generated.mbti' -> exit 0
+   - $ diff -u <native core.mbti> <js core.mbti> -> exit 0 (byte-for-byte identical)
+
+2. Multi-target compile & test checks:
+   - $ moon check --deny-warn --target wasm-gc ./src/core -> exit 0 (0 warnings)
+   - $ moon test --target wasm-gc ./src/core -> Total tests: 16, passed: 16, failed: 0
+   - $ moon check --deny-warn --target native -> exit 0 (0 warnings)
+   - $ moon check --deny-warn --target js -> exit 0 (0 warnings)
+   - $ moon test --target native ./src/core -> Total tests: 16, passed: 16, failed: 0
+   - $ NODE_PATH="$PWD/node_modules" moon test --target js ./src/core -> Total tests: 16, passed: 16, failed: 0
+   - $ moon test --target native ./src/migration ./src/runtime ./src/activity -> Total tests: 54, passed: 54, failed: 0
+
+3. Independent MBTI symbol, purity & acyclicity audit (src/core/pkg.generated.mbti & src/runtime/pkg.generated.mbti):
+   - Core v2 AST target symbols: 24/24 FOUND (0 missing)
+   - Runtime v2 target symbols (M-03 scope): 0/6 FOUND (6 missing)
+   - Progress metric core_v2_symbols_and_contracts_missing: 6 (down from 30)
+   - Existing 9 Spec ::new constructors (D-02): 9/9 FOUND
+   - Public struct/enum/suberror types in src/core: 114 total
+     * closure field violations (->): 0
+     * Ref[...] field violations: 0
+     * mutable struct fields (mut): 0
+     * missing #derive(Eq, @debug.Debug): 0
+     * src/core FFI extern hits: 0
+   - CompiledSchemaPlan transitive field-type reachability (24 types): 0 forbidden back-references to Schema/Entity/Relation/Interaction/Property
+   - src/migration/sha256.mbt: delegates to @core.sha256_hex & @core.canonical_json_stringify, 0 duplicated SHA-256 constants; core/sha256.mbt matches pre-refactor migration/sha256.mbt implementation byte-for-byte except pub visibility.
+
+4. M-01.2 redefined progress metric baseline on commit 2ed0d267b0757427d6565baa0df8b763514dfa18:
+   m01_compile_theorems_and_c01_gates_missing(down) = 7:
+   [1] Schema::compile exported in src/core/pkg.generated.mbti (MISSING)
+   [2] Schema::new delegates to Schema::compile(..., CompileOptions::legacy_compat()) (MISSING)
+   [3] Theorem 1 (DuplicateDerivedOwner + ExternalProcess/RecordStateMachine co-ownership) enforced (MISSING)
+   [4] Theorem 2 (CyclicDependency cross-module DAG cycle detection) enforced (MISSING)
+   [5] Theorem 3 (PolicyBinding AND conjunction + Protected UnprotectedInteraction fail-closed) enforced (MISSING)
+   [6] Contract C-01 positive + negative (bad-truth sensitivity) test suite passing on wasm-gc/native/js (MISSING)
+   [7] Full repo bash scripts/ci.sh green on M-01待审 (retiring R-05) (MISSING)

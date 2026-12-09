@@ -1,0 +1,67 @@
+=== STRUCTURAL CHECK (FIXED TREE) ===
+population_files=26
+violations=0
+files:
+  - src/runtime/admission_snapshot.mbt
+  - src/runtime/async_hook.mbt
+  - src/runtime/business_transaction.mbt
+  - src/runtime/clock.mbt
+  - src/runtime/controller.mbt
+  - src/runtime/errors.mbt
+  - src/runtime/idempotency.mbt
+  - src/runtime/post_commit.mbt
+  - src/runtime/protocol.mbt
+  - src/runtime/read_query.mbt
+  - src/runtime/retention.mbt
+  - src/runtime/scheduler.mbt
+  - src/runtime/setup_hook.mbt
+  - src/runtime/transaction_retry.mbt
+  - src/storage/atomic.mbt
+  - src/storage/er_storage.mbt
+  - src/storage/filtered_views.mbt
+  - src/storage/global_state.mbt
+  - src/storage/idempotency.mbt
+  - src/storage/managed_constraints.mbt
+  - src/storage/property_type.mbt
+  - src/storage/relation_writes.mbt
+  - src/storage/schema_dialect.mbt
+  - src/storage/sql_compiler.mbt
+  - src/storage/table_map.mbt
+  - src/storage/types.mbt
+
+=== MUT-C8-1: Re-introduce rel.is_derived() in DerivedFieldGuard::from_schema (ADV-C7-1) ===
+file: src/runtime/protocol.mbt
+structural_checker: CAUGHT (1 violation: src/runtime/protocol.mbt:785: if rel.is_derived() {)
+behavioral_test_exit: 2 (CAUGHT)
+stdout_tail:
+[fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:1613 ("M-03.2 D-C7-01 Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members") failed: src/runtime/v2_properties_and_routing_test.mbt:1721:3-1721:69@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 1, passed: 0, failed: 1.
+
+=== MUT-C8-2: Re-introduce entity.is_derived() in Controller::maintain_entity_retention (ADV-C7-2) ===
+file: src/runtime/retention.mbt
+structural_checker: CAUGHT (1 violation: src/runtime/retention.mbt:525: if entity.is_derived() {)
+behavioral_test_exit: 2 (CAUGHT)
+stdout_tail:
+[fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:1860 ("M-03.2 D-C7-01 Invariant B: external ComputationBinding(Entity) exempts derived entity from EntityRetention") failed: src/runtime/v2_properties_and_routing_test.mbt:1941:3-1941:36@fluxionlab/axiom FAILED: `1 != 0`
+diff:
+-1 +0
+Total tests: 1, passed: 0, failed: 1.
+
+=== MUT-C8-3: Re-introduce prop.is_derived() in build_property_column (ADV-C7-7) ===
+file: src/storage/table_map.mbt
+structural_checker: CAUGHT (1 violation: src/storage/table_map.mbt:277: nullable: prop.nullable || prop.is_derived(),)
+behavioral_test_exit: 2 (CAUGHT)
+stdout_tail:
+[fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2298 ("M-03.2 D-C7-01 Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 1, passed: 0, failed: 1.
+
+=== MUT-C8-4: Re-introduce prop.is_derived() in MergedEntity required_properties (ADV-C7-7 merged variant) ===
+file: src/storage/table_map.mbt
+structural_checker: CAUGHT (1 violation: src/storage/table_map.mbt:1461: if !prop.nullable && !prop.is_derived() {)
+behavioral_test_exit: 2 (CAUGHT)
+stdout_tail:
+[fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2298 ("M-03.2 D-C7-01 Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 1, passed: 0, failed: 1.
+
+=== POST-MUTATION RESTORE CHECK ===
+population_files=26, violations=0 (CLEAN)

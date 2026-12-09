@@ -1,0 +1,535 @@
+=== Population Probe: Existing Schema::new & Interaction::new ===
+Schema::new calls: 352
+Interaction::new calls: 173
+ActionKind::Get calls: 0
+EventSource::new calls: 15
+=== Population Probe: Existing Trait impls ===
+impl RuntimeHook sites:
+src/migration/state_machine_and_audit_contract_wbtest.mbt:2154:impl @runtime.RuntimeHook for SimSpyHook with fn on_setup(
+src/migration/state_machine_and_audit_contract_wbtest.mbt:2163:impl @runtime.RuntimeHook for SimSpyHook with fn before_commit(
+src/migration/state_machine_and_audit_contract_wbtest.mbt:2172:impl @runtime.RuntimeHook for SimSpyHook with fn after_commit(
+src/migration/state_machine_and_audit_contract_wbtest.mbt:2181:impl @runtime.RuntimeHook for SimSpyHook with fn on_async_scheduled(
+src/merged_and_downstream_freeze_test.mbt:277:impl @runtime.RuntimeHook for HookCounter with fn on_setup(
+src/merged_and_downstream_freeze_test.mbt:286:impl @runtime.RuntimeHook for HookCounter with fn before_commit(
+src/merged_and_downstream_freeze_test.mbt:296:impl @runtime.RuntimeHook for HookCounter with fn after_commit(
+src/merged_and_downstream_freeze_test.mbt:305:impl @runtime.RuntimeHook for HookCounter with fn on_async_scheduled(
+src/computations/realtime_dict_custom_contract_test.mbt:22:impl @runtime.RuntimeHook for RtdcAsyncHookSpy with fn on_setup(
+src/computations/realtime_dict_custom_contract_test.mbt:31:impl @runtime.RuntimeHook for RtdcAsyncHookSpy with fn before_commit(
+src/computations/realtime_dict_custom_contract_test.mbt:40:impl @runtime.RuntimeHook for RtdcAsyncHookSpy with fn after_commit(
+src/computations/realtime_dict_custom_contract_test.mbt:49:impl @runtime.RuntimeHook for RtdcAsyncHookSpy with fn on_async_scheduled(
+src/vertical_spine_e2e_test.mbt:22:impl @runtime.RuntimeHook for E2eLifecycleHook with fn on_setup(
+src/vertical_spine_e2e_test.mbt:31:impl @runtime.RuntimeHook for E2eLifecycleHook with fn before_commit(
+src/vertical_spine_e2e_test.mbt:40:impl @runtime.RuntimeHook for E2eLifecycleHook with fn after_commit(
+src/vertical_spine_e2e_test.mbt:50:impl @runtime.RuntimeHook for E2eLifecycleHook with fn on_async_scheduled(
+src/pg_retention_and_atomic_test.mbt:14:impl @runtime.RuntimeHook for RetentionHookSpy with fn on_setup(
+src/pg_retention_and_atomic_test.mbt:23:impl @runtime.RuntimeHook for RetentionHookSpy with fn before_commit(
+src/pg_retention_and_atomic_test.mbt:48:impl @runtime.RuntimeHook for RetentionHookSpy with fn after_commit(
+src/pg_retention_and_atomic_test.mbt:57:impl @runtime.RuntimeHook for RetentionHookSpy with fn on_async_scheduled(
+src/async_computations/async_concurrency_and_retry_test.mbt:20:impl @runtime.RuntimeHook for RetryCommitAuditHook with fn on_setup(
+src/async_computations/async_concurrency_and_retry_test.mbt:29:impl @runtime.RuntimeHook for RetryCommitAuditHook with fn before_commit(
+src/async_computations/async_concurrency_and_retry_test.mbt:47:impl @runtime.RuntimeHook for RetryCommitAuditHook with fn after_commit(
+src/async_computations/async_concurrency_and_retry_test.mbt:57:impl @runtime.RuntimeHook for RetryCommitAuditHook with fn on_async_scheduled(
+src/async_computations/async_hygiene_compat_test.mbt:24:impl @runtime.RuntimeHook for CompatAuditRuntimeHook with fn on_setup(
+src/async_computations/async_hygiene_compat_test.mbt:33:impl @runtime.RuntimeHook for CompatAuditRuntimeHook with fn before_commit(
+src/async_computations/async_hygiene_compat_test.mbt:42:impl @runtime.RuntimeHook for CompatAuditRuntimeHook with fn after_commit(
+src/async_computations/async_hygiene_compat_test.mbt:52:impl @runtime.RuntimeHook for CompatAuditRuntimeHook with fn on_async_scheduled(
+src/runtime/pg_business_tx_and_post_commit_test.mbt:108:impl @runtime.RuntimeHook for BtHookSpy with fn on_setup(
+src/runtime/pg_business_tx_and_post_commit_test.mbt:117:impl @runtime.RuntimeHook for BtHookSpy with fn before_commit(
+src/runtime/pg_business_tx_and_post_commit_test.mbt:126:impl @runtime.RuntimeHook for BtHookSpy with fn after_commit(
+src/runtime/pg_business_tx_and_post_commit_test.mbt:136:impl @runtime.RuntimeHook for BtHookSpy with fn on_async_scheduled(
+src/async_computations/async_cleanup_test.mbt:24:impl @runtime.RuntimeHook for CleanupAuditHook with fn on_setup(
+src/async_computations/async_cleanup_test.mbt:33:impl @runtime.RuntimeHook for CleanupAuditHook with fn before_commit(
+src/async_computations/async_cleanup_test.mbt:67:impl @runtime.RuntimeHook for CleanupAuditHook with fn after_commit(
+src/async_computations/async_cleanup_test.mbt:77:impl @runtime.RuntimeHook for CleanupAuditHook with fn on_async_scheduled(
+src/async_computations/async_lifecycle_test.mbt:13:impl @runtime.RuntimeHook for CommitAuditHook with fn on_setup(
+src/async_computations/async_lifecycle_test.mbt:22:impl @runtime.RuntimeHook for CommitAuditHook with fn before_commit(
+src/async_computations/async_lifecycle_test.mbt:51:impl @runtime.RuntimeHook for CommitAuditHook with fn after_commit(
+src/async_computations/async_lifecycle_test.mbt:61:impl @runtime.RuntimeHook for CommitAuditHook with fn on_async_scheduled(
+src/runtime/runtime_test.mbt:705:impl @runtime.RuntimeHook for MockLifecycleHook with fn on_setup(
+src/runtime/runtime_test.mbt:720:impl @runtime.RuntimeHook for MockLifecycleHook with fn before_commit(
+src/runtime/runtime_test.mbt:735:impl @runtime.RuntimeHook for MockLifecycleHook with fn after_commit(
+src/runtime/runtime_test.mbt:746:impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
+src/runtime/pg_transaction_protocol_test.mbt:94:impl @runtime.RuntimeHook for TestCommitHook with fn on_setup(
+src/runtime/pg_transaction_protocol_test.mbt:103:impl @runtime.RuntimeHook for TestCommitHook with fn before_commit(
+src/runtime/pg_transaction_protocol_test.mbt:121:impl @runtime.RuntimeHook for TestCommitHook with fn after_commit(
+src/runtime/pg_transaction_protocol_test.mbt:132:impl @runtime.RuntimeHook for TestCommitHook with fn on_async_scheduled(
+impl ComputationHandle sites:
+src/migration/setup_acceptance_contract_wbtest.mbt:9:impl @runtime.ComputationHandle for FailingInitHandle with fn id(self) {
+src/migration/setup_acceptance_contract_wbtest.mbt:14:impl @runtime.ComputationHandle for FailingInitHandle with fn target(self) {
+src/migration/setup_acceptance_contract_wbtest.mbt:19:impl @runtime.ComputationHandle for FailingInitHandle with fn kind(_self) {
+src/migration/setup_acceptance_contract_wbtest.mbt:24:impl @runtime.ComputationHandle for FailingInitHandle with fn data_dep_sources(
+src/migration/setup_acceptance_contract_wbtest.mbt:31:impl @runtime.ComputationHandle for FailingInitHandle with fn event_dep_sources(
+src/migration/setup_acceptance_contract_wbtest.mbt:38:impl @runtime.ComputationHandle for FailingInitHandle with fn plan_incremental(
+src/migration/setup_acceptance_contract_wbtest.mbt:46:impl @runtime.ComputationHandle for FailingInitHandle with fn resolve_target_ids(
+src/migration/setup_acceptance_contract_wbtest.mbt:55:impl @runtime.ComputationHandle for FailingInitHandle with fn compute_full(
+src/migration/setup_acceptance_contract_wbtest.mbt:70:impl @runtime.ComputationHandle for FailingInitHandle with fn compute_incremental(
+src/migration/setup_acceptance_contract_wbtest.mbt:81:impl @runtime.ComputationHandle for FailingInitHandle with fn apply_event(
+src/merged_and_downstream_freeze_test.mbt:23:impl @runtime.ComputationHandle for RelScoreHandle with fn id(self) {
+src/merged_and_downstream_freeze_test.mbt:28:impl @runtime.ComputationHandle for RelScoreHandle with fn target(self) {
+src/merged_and_downstream_freeze_test.mbt:36:impl @runtime.ComputationHandle for RelScoreHandle with fn kind(_self) {
+src/merged_and_downstream_freeze_test.mbt:41:impl @runtime.ComputationHandle for RelScoreHandle with fn data_dep_sources(
+src/merged_and_downstream_freeze_test.mbt:48:impl @runtime.ComputationHandle for RelScoreHandle with fn event_dep_sources(
+src/merged_and_downstream_freeze_test.mbt:55:impl @runtime.ComputationHandle for RelScoreHandle with fn plan_incremental(
+src/merged_and_downstream_freeze_test.mbt:74:impl @runtime.ComputationHandle for RelScoreHandle with fn resolve_target_ids(
+src/merged_and_downstream_freeze_test.mbt:87:impl @runtime.ComputationHandle for RelScoreHandle with fn compute_full(
+src/merged_and_downstream_freeze_test.mbt:109:impl @runtime.ComputationHandle for RelScoreHandle with fn compute_incremental(
+src/merged_and_downstream_freeze_test.mbt:137:impl @runtime.ComputationHandle for RelScoreHandle with fn apply_event(
+src/merged_and_downstream_freeze_test.mbt:154:impl @runtime.ComputationHandle for TaskExpiryHandle with fn id(self) {
+src/merged_and_downstream_freeze_test.mbt:159:impl @runtime.ComputationHandle for TaskExpiryHandle with fn target(_self) {
+src/merged_and_downstream_freeze_test.mbt:164:impl @runtime.ComputationHandle for TaskExpiryHandle with fn kind(_self) {
+src/merged_and_downstream_freeze_test.mbt:169:impl @runtime.ComputationHandle for TaskExpiryHandle with fn data_dep_sources(
+src/merged_and_downstream_freeze_test.mbt:176:impl @runtime.ComputationHandle for TaskExpiryHandle with fn event_dep_sources(
+src/merged_and_downstream_freeze_test.mbt:183:impl @runtime.ComputationHandle for TaskExpiryHandle with fn plan_incremental(
+src/merged_and_downstream_freeze_test.mbt:197:impl @runtime.ComputationHandle for TaskExpiryHandle with fn resolve_target_ids(
+src/merged_and_downstream_freeze_test.mbt:220:impl @runtime.ComputationHandle for TaskExpiryHandle with fn compute_full(
+src/merged_and_downstream_freeze_test.mbt:248:impl @runtime.ComputationHandle for TaskExpiryHandle with fn compute_incremental(
+src/merged_and_downstream_freeze_test.mbt:259:impl @runtime.ComputationHandle for TaskExpiryHandle with fn apply_event(
+src/merged_and_downstream_freeze_test.mbt:1189:impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn id(self) {
+src/merged_and_downstream_freeze_test.mbt:1194:impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn target(self) {
+src/merged_and_downstream_freeze_test.mbt:1202:impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn kind(_self) {
+src/merged_and_downstream_freeze_test.mbt:1207:impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn data_dep_sources(
+src/merged_and_downstream_freeze_test.mbt:1214:impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn event_dep_sources(
+src/merged_and_downstream_freeze_test.mbt:1221:impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn plan_incremental(
+src/merged_and_downstream_freeze_test.mbt:1240:impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn resolve_target_ids(
+src/merged_and_downstream_freeze_test.mbt:1253:impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn compute_full(
+src/merged_and_downstream_freeze_test.mbt:1275:impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn compute_incremental(
+src/merged_and_downstream_freeze_test.mbt:1286:impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn apply_event(
+src/computations/real_dictionary.mbt:143:pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn id(self) {
+src/computations/real_dictionary.mbt:148:pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn target(
+src/computations/real_dictionary.mbt:155:pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn kind(_self) {
+src/computations/real_dictionary.mbt:160:pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn data_dep_sources(
+src/computations/real_dictionary.mbt:172:pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn event_dep_sources(
+src/computations/real_dictionary.mbt:179:pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn plan_incremental(
+src/computations/real_dictionary.mbt:216:pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn resolve_target_ids(
+src/computations/real_dictionary.mbt:225:pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn compute_full(
+src/computations/real_dictionary.mbt:245:pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn compute_incremental(
+src/computations/real_dictionary.mbt:290:pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn apply_event(
+src/computations/state_machine.mbt:271:pub impl @runtime.ComputationHandle for StateMachineHandle with fn id(self) {
+src/computations/state_machine.mbt:276:pub impl @runtime.ComputationHandle for StateMachineHandle with fn target(self) {
+src/computations/state_machine.mbt:281:pub impl @runtime.ComputationHandle for StateMachineHandle with fn kind(_self) {
+src/computations/state_machine.mbt:286:pub impl @runtime.ComputationHandle for StateMachineHandle with fn data_dep_sources(
+src/computations/state_machine.mbt:335:pub impl @runtime.ComputationHandle for StateMachineHandle with fn event_dep_sources(
+src/computations/state_machine.mbt:394:pub impl @runtime.ComputationHandle for StateMachineHandle with fn plan_incremental(
+src/computations/state_machine.mbt:402:pub impl @runtime.ComputationHandle for StateMachineHandle with fn resolve_target_ids(
+src/computations/state_machine.mbt:432:pub impl @runtime.ComputationHandle for StateMachineHandle with fn compute_full(
+src/computations/state_machine.mbt:487:pub impl @runtime.ComputationHandle for StateMachineHandle with fn compute_incremental(
+src/computations/state_machine.mbt:499:pub impl @runtime.ComputationHandle for StateMachineHandle with fn apply_event(
+src/computations/count.mbt:110:pub impl @runtime.ComputationHandle for CountHandle with fn id(self) {
+src/computations/count.mbt:115:pub impl @runtime.ComputationHandle for CountHandle with fn target(self) {
+src/computations/count.mbt:120:pub impl @runtime.ComputationHandle for CountHandle with fn kind(_self) {
+src/computations/count.mbt:125:pub impl @runtime.ComputationHandle for CountHandle with fn data_dep_sources(
+src/computations/count.mbt:141:pub impl @runtime.ComputationHandle for CountHandle with fn event_dep_sources(
+src/computations/count.mbt:148:pub impl @runtime.ComputationHandle for CountHandle with fn plan_incremental(
+src/computations/count.mbt:168:pub impl @runtime.ComputationHandle for CountHandle with fn resolve_target_ids(
+src/computations/count.mbt:183:pub impl @runtime.ComputationHandle for CountHandle with fn compute_full(
+src/computations/count.mbt:206:pub impl @runtime.ComputationHandle for CountHandle with fn compute_incremental(
+src/computations/count.mbt:260:pub impl @runtime.ComputationHandle for CountHandle with fn apply_event(
+src/computations/scoped_sequence.mbt:896:pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn id(self) {
+src/computations/scoped_sequence.mbt:901:pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn target(
+src/computations/scoped_sequence.mbt:908:pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn kind(_self) {
+src/computations/scoped_sequence.mbt:913:pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn data_dep_sources(
+src/computations/scoped_sequence.mbt:935:pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn event_dep_sources(
+src/computations/scoped_sequence.mbt:942:pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn plan_incremental(
+src/computations/scoped_sequence.mbt:952:pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn resolve_target_ids(
+src/computations/scoped_sequence.mbt:975:pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_full(
+src/computations/scoped_sequence.mbt:1033:pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_incremental(
+src/computations/scoped_sequence.mbt:1086:pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event(
+src/computations/real_time.mbt:190:pub impl @runtime.ComputationHandle for RealTimeHandle with fn id(self) {
+src/computations/real_time.mbt:195:pub impl @runtime.ComputationHandle for RealTimeHandle with fn target(self) {
+src/computations/real_time.mbt:200:pub impl @runtime.ComputationHandle for RealTimeHandle with fn kind(_self) {
+src/computations/real_time.mbt:205:pub impl @runtime.ComputationHandle for RealTimeHandle with fn data_dep_sources(
+src/computations/real_time.mbt:222:pub impl @runtime.ComputationHandle for RealTimeHandle with fn event_dep_sources(
+src/computations/real_time.mbt:229:pub impl @runtime.ComputationHandle for RealTimeHandle with fn plan_incremental(
+src/computations/real_time.mbt:256:pub impl @runtime.ComputationHandle for RealTimeHandle with fn resolve_target_ids(
+src/computations/real_time.mbt:289:pub impl @runtime.ComputationHandle for RealTimeHandle with fn compute_full(
+src/computations/real_time.mbt:300:pub impl @runtime.ComputationHandle for RealTimeHandle with fn compute_incremental(
+src/computations/real_time.mbt:323:pub impl @runtime.ComputationHandle for RealTimeHandle with fn apply_event(
+src/computations/bool_agg.mbt:366:pub impl @runtime.ComputationHandle for EveryHandle with fn id(self) {
+src/computations/bool_agg.mbt:371:pub impl @runtime.ComputationHandle for EveryHandle with fn target(self) {
+src/computations/bool_agg.mbt:376:pub impl @runtime.ComputationHandle for EveryHandle with fn kind(_self) {
+src/computations/bool_agg.mbt:381:pub impl @runtime.ComputationHandle for EveryHandle with fn data_dep_sources(
+src/computations/bool_agg.mbt:397:pub impl @runtime.ComputationHandle for EveryHandle with fn event_dep_sources(
+src/computations/bool_agg.mbt:404:pub impl @runtime.ComputationHandle for EveryHandle with fn plan_incremental(
+src/computations/bool_agg.mbt:426:pub impl @runtime.ComputationHandle for EveryHandle with fn resolve_target_ids(
+src/computations/bool_agg.mbt:441:pub impl @runtime.ComputationHandle for EveryHandle with fn compute_full(
+src/computations/bool_agg.mbt:464:pub impl @runtime.ComputationHandle for EveryHandle with fn compute_incremental(
+src/computations/bool_agg.mbt:489:pub impl @runtime.ComputationHandle for EveryHandle with fn apply_event(
+src/computations/bool_agg.mbt:607:pub impl @runtime.ComputationHandle for AnyHandle with fn id(self) {
+src/computations/bool_agg.mbt:612:pub impl @runtime.ComputationHandle for AnyHandle with fn target(self) {
+src/computations/bool_agg.mbt:617:pub impl @runtime.ComputationHandle for AnyHandle with fn kind(_self) {
+src/computations/bool_agg.mbt:622:pub impl @runtime.ComputationHandle for AnyHandle with fn data_dep_sources(self) {
+src/computations/bool_agg.mbt:636:pub impl @runtime.ComputationHandle for AnyHandle with fn event_dep_sources(
+src/computations/bool_agg.mbt:643:pub impl @runtime.ComputationHandle for AnyHandle with fn plan_incremental(
+src/computations/bool_agg.mbt:665:pub impl @runtime.ComputationHandle for AnyHandle with fn resolve_target_ids(
+src/computations/bool_agg.mbt:680:pub impl @runtime.ComputationHandle for AnyHandle with fn compute_full(
+src/computations/bool_agg.mbt:703:pub impl @runtime.ComputationHandle for AnyHandle with fn compute_incremental(
+src/computations/bool_agg.mbt:728:pub impl @runtime.ComputationHandle for AnyHandle with fn apply_event(
+src/computations/custom.mbt:112:pub impl @runtime.ComputationHandle for CustomHandle with fn id(self) {
+src/computations/custom.mbt:117:pub impl @runtime.ComputationHandle for CustomHandle with fn target(self) {
+src/computations/custom.mbt:122:pub impl @runtime.ComputationHandle for CustomHandle with fn kind(self) {
+src/computations/custom.mbt:131:pub impl @runtime.ComputationHandle for CustomHandle with fn data_dep_sources(
+src/computations/custom.mbt:147:pub impl @runtime.ComputationHandle for CustomHandle with fn event_dep_sources(
+src/computations/custom.mbt:158:pub impl @runtime.ComputationHandle for CustomHandle with fn plan_incremental(
+src/computations/custom.mbt:224:pub impl @runtime.ComputationHandle for CustomHandle with fn resolve_target_ids(
+src/computations/custom.mbt:275:pub impl @runtime.ComputationHandle for CustomHandle with fn compute_full(
+src/computations/custom.mbt:342:pub impl @runtime.ComputationHandle for CustomHandle with fn compute_incremental(
+src/computations/custom.mbt:392:pub impl @runtime.ComputationHandle for CustomHandle with fn apply_event(
+src/computations/pkg.generated.mbti:29:pub impl @runtime.ComputationHandle for AnyHandle
+src/computations/pkg.generated.mbti:36:pub impl @runtime.ComputationHandle for AverageHandle
+src/computations/pkg.generated.mbti:67:pub impl @runtime.ComputationHandle for CountHandle
+src/computations/pkg.generated.mbti:83:pub impl @runtime.ComputationHandle for CustomHandle
+src/computations/pkg.generated.mbti:90:pub impl @runtime.ComputationHandle for EveryHandle
+src/computations/pkg.generated.mbti:118:pub impl @runtime.ComputationHandle for RealDictionaryHandle
+src/computations/pkg.generated.mbti:125:pub impl @runtime.ComputationHandle for RealTimeHandle
+src/computations/pkg.generated.mbti:152:pub impl @runtime.ComputationHandle for ScopedSequenceHandle
+src/computations/pkg.generated.mbti:160:pub impl @runtime.ComputationHandle for StateMachineHandle
+src/computations/pkg.generated.mbti:167:pub impl @runtime.ComputationHandle for SummationHandle
+src/computations/pkg.generated.mbti:174:pub impl @runtime.ComputationHandle for TransformHandle
+src/computations/pkg.generated.mbti:189:pub impl @runtime.ComputationHandle for WeightedSummationHandle
+src/computations/average.mbt:127:pub impl @runtime.ComputationHandle for AverageHandle with fn id(self) {
+src/computations/average.mbt:132:pub impl @runtime.ComputationHandle for AverageHandle with fn target(self) {
+src/computations/average.mbt:137:pub impl @runtime.ComputationHandle for AverageHandle with fn kind(_self) {
+src/computations/average.mbt:142:pub impl @runtime.ComputationHandle for AverageHandle with fn data_dep_sources(
+src/computations/average.mbt:158:pub impl @runtime.ComputationHandle for AverageHandle with fn event_dep_sources(
+src/computations/average.mbt:165:pub impl @runtime.ComputationHandle for AverageHandle with fn plan_incremental(
+src/computations/average.mbt:185:pub impl @runtime.ComputationHandle for AverageHandle with fn resolve_target_ids(
+src/computations/average.mbt:200:pub impl @runtime.ComputationHandle for AverageHandle with fn compute_full(
+src/computations/average.mbt:233:pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incremental(
+src/computations/average.mbt:319:pub impl @runtime.ComputationHandle for AverageHandle with fn apply_event(
+src/computations/transform.mbt:771:pub impl @runtime.ComputationHandle for TransformHandle with fn id(self) {
+src/computations/transform.mbt:776:pub impl @runtime.ComputationHandle for TransformHandle with fn target(self) {
+src/computations/transform.mbt:781:pub impl @runtime.ComputationHandle for TransformHandle with fn kind(self) {
+src/computations/transform.mbt:789:pub impl @runtime.ComputationHandle for TransformHandle with fn data_dep_sources(
+src/computations/transform.mbt:810:pub impl @runtime.ComputationHandle for TransformHandle with fn event_dep_sources(
+src/computations/transform.mbt:821:pub impl @runtime.ComputationHandle for TransformHandle with fn plan_incremental(
+src/computations/transform.mbt:966:pub impl @runtime.ComputationHandle for TransformHandle with fn resolve_target_ids(
+src/computations/transform.mbt:1009:pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
+src/computations/transform.mbt:1147:pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremental(
+src/computations/transform.mbt:1260:pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
+src/computations/summation.mbt:302:pub impl @runtime.ComputationHandle for SummationHandle with fn id(self) {
+src/computations/summation.mbt:307:pub impl @runtime.ComputationHandle for SummationHandle with fn target(self) {
+src/computations/summation.mbt:312:pub impl @runtime.ComputationHandle for SummationHandle with fn kind(_self) {
+src/computations/summation.mbt:317:pub impl @runtime.ComputationHandle for SummationHandle with fn data_dep_sources(
+src/computations/summation.mbt:333:pub impl @runtime.ComputationHandle for SummationHandle with fn event_dep_sources(
+src/computations/summation.mbt:340:pub impl @runtime.ComputationHandle for SummationHandle with fn plan_incremental(
+src/computations/summation.mbt:360:pub impl @runtime.ComputationHandle for SummationHandle with fn resolve_target_ids(
+src/computations/summation.mbt:375:pub impl @runtime.ComputationHandle for SummationHandle with fn compute_full(
+src/computations/summation.mbt:396:pub impl @runtime.ComputationHandle for SummationHandle with fn compute_incremental(
+src/computations/summation.mbt:420:pub impl @runtime.ComputationHandle for SummationHandle with fn apply_event(
+src/computations/summation.mbt:564:pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn id(self) {
+src/computations/summation.mbt:569:pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn target(
+src/computations/summation.mbt:576:pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn kind(
+src/computations/summation.mbt:583:pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn data_dep_sources(
+src/computations/summation.mbt:599:pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn event_dep_sources(
+src/computations/summation.mbt:606:pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn plan_incremental(
+src/computations/summation.mbt:626:pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn resolve_target_ids(
+src/computations/summation.mbt:641:pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn compute_full(
+src/computations/summation.mbt:662:pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn compute_incremental(
+src/computations/summation.mbt:686:pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn apply_event(
+src/vertical_spine_e2e_test.mbt:80:impl @runtime.ComputationHandle for FaultInjectingAuditHandle with fn id(self) {
+src/vertical_spine_e2e_test.mbt:85:impl @runtime.ComputationHandle for FaultInjectingAuditHandle with fn target(
+src/vertical_spine_e2e_test.mbt:92:impl @runtime.ComputationHandle for FaultInjectingAuditHandle with fn kind(
+src/vertical_spine_e2e_test.mbt:99:impl @runtime.ComputationHandle for FaultInjectingAuditHandle with fn data_dep_sources(
+src/vertical_spine_e2e_test.mbt:109:impl @runtime.ComputationHandle for FaultInjectingAuditHandle with fn event_dep_sources(
+src/vertical_spine_e2e_test.mbt:116:impl @runtime.ComputationHandle for FaultInjectingAuditHandle with fn plan_incremental(
+src/vertical_spine_e2e_test.mbt:124:impl @runtime.ComputationHandle for FaultInjectingAuditHandle with fn resolve_target_ids(
+src/vertical_spine_e2e_test.mbt:133:impl @runtime.ComputationHandle for FaultInjectingAuditHandle with fn compute_full(
+src/vertical_spine_e2e_test.mbt:145:impl @runtime.ComputationHandle for FaultInjectingAuditHandle with fn compute_incremental(
+src/vertical_spine_e2e_test.mbt:180:impl @runtime.ComputationHandle for FaultInjectingAuditHandle with fn apply_event(
+src/vertical_spine_e2e_test.mbt:199:impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn id(self) {
+src/vertical_spine_e2e_test.mbt:204:impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn target(self) {
+src/vertical_spine_e2e_test.mbt:209:impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn kind(_self) {
+src/vertical_spine_e2e_test.mbt:214:impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn data_dep_sources(
+src/vertical_spine_e2e_test.mbt:221:impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn event_dep_sources(
+src/vertical_spine_e2e_test.mbt:228:impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn plan_incremental(
+src/vertical_spine_e2e_test.mbt:236:impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn resolve_target_ids(
+src/vertical_spine_e2e_test.mbt:245:impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn compute_full(
+src/vertical_spine_e2e_test.mbt:254:impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn compute_incremental(
+src/vertical_spine_e2e_test.mbt:265:impl @runtime.ComputationHandle for GuardNoopRelationHandle with fn apply_event(
+src/async_computations/async_cleanup_test.mbt:118:impl @runtime.ComputationHandle for CleanupTaskLinkObserverHandle with fn id(
+src/async_computations/async_cleanup_test.mbt:125:impl @runtime.ComputationHandle for CleanupTaskLinkObserverHandle with fn target(
+src/async_computations/async_cleanup_test.mbt:132:impl @runtime.ComputationHandle for CleanupTaskLinkObserverHandle with fn kind(
+src/async_computations/async_cleanup_test.mbt:139:impl @runtime.ComputationHandle for CleanupTaskLinkObserverHandle with fn data_dep_sources(
+src/async_computations/async_cleanup_test.mbt:146:impl @runtime.ComputationHandle for CleanupTaskLinkObserverHandle with fn event_dep_sources(
+src/async_computations/async_cleanup_test.mbt:153:impl @runtime.ComputationHandle for CleanupTaskLinkObserverHandle with fn plan_incremental(
+src/async_computations/async_cleanup_test.mbt:166:impl @runtime.ComputationHandle for CleanupTaskLinkObserverHandle with fn resolve_target_ids(
+src/async_computations/async_cleanup_test.mbt:175:impl @runtime.ComputationHandle for CleanupTaskLinkObserverHandle with fn compute_full(
+src/async_computations/async_cleanup_test.mbt:184:impl @runtime.ComputationHandle for CleanupTaskLinkObserverHandle with fn compute_incremental(
+src/async_computations/async_cleanup_test.mbt:205:impl @runtime.ComputationHandle for CleanupTaskLinkObserverHandle with fn apply_event(
+src/activity/activity_workflows_test.mbt:41:impl @runtime.ComputationHandle for FriendCountHandle with fn id(self) {
+src/activity/activity_workflows_test.mbt:46:impl @runtime.ComputationHandle for FriendCountHandle with fn target(_self) {
+src/activity/activity_workflows_test.mbt:51:impl @runtime.ComputationHandle for FriendCountHandle with fn kind(_self) {
+src/activity/activity_workflows_test.mbt:56:impl @runtime.ComputationHandle for FriendCountHandle with fn data_dep_sources(
+src/activity/activity_workflows_test.mbt:63:impl @runtime.ComputationHandle for FriendCountHandle with fn event_dep_sources(
+src/activity/activity_workflows_test.mbt:70:impl @runtime.ComputationHandle for FriendCountHandle with fn plan_incremental(
+src/activity/activity_workflows_test.mbt:78:impl @runtime.ComputationHandle for FriendCountHandle with fn resolve_target_ids(
+src/activity/activity_workflows_test.mbt:105:impl @runtime.ComputationHandle for FriendCountHandle with fn compute_full(
+src/activity/activity_workflows_test.mbt:127:impl @runtime.ComputationHandle for FriendCountHandle with fn compute_incremental(
+src/activity/activity_workflows_test.mbt:138:impl @runtime.ComputationHandle for FriendCountHandle with fn apply_event(
+src/activity/activity_workflows_test.mbt:156:impl @runtime.ComputationHandle for FriendRequestStageHandle with fn id(self) {
+src/activity/activity_workflows_test.mbt:161:impl @runtime.ComputationHandle for FriendRequestStageHandle with fn target(
+src/activity/activity_workflows_test.mbt:171:impl @runtime.ComputationHandle for FriendRequestStageHandle with fn kind(_self) {
+src/activity/activity_workflows_test.mbt:176:impl @runtime.ComputationHandle for FriendRequestStageHandle with fn data_dep_sources(
+src/activity/activity_workflows_test.mbt:183:impl @runtime.ComputationHandle for FriendRequestStageHandle with fn event_dep_sources(
+src/activity/activity_workflows_test.mbt:190:impl @runtime.ComputationHandle for FriendRequestStageHandle with fn plan_incremental(
+src/activity/activity_workflows_test.mbt:198:impl @runtime.ComputationHandle for FriendRequestStageHandle with fn resolve_target_ids(
+src/activity/activity_workflows_test.mbt:250:impl @runtime.ComputationHandle for FriendRequestStageHandle with fn compute_full(
+src/activity/activity_workflows_test.mbt:259:impl @runtime.ComputationHandle for FriendRequestStageHandle with fn compute_incremental(
+src/activity/activity_workflows_test.mbt:270:impl @runtime.ComputationHandle for FriendRequestStageHandle with fn apply_event(
+src/async_computations/async_lifecycle_test.mbt:116:impl @runtime.ComputationHandle for DownstreamPrefixHandle with fn id(self) {
+src/async_computations/async_lifecycle_test.mbt:121:impl @runtime.ComputationHandle for DownstreamPrefixHandle with fn target(self) {
+src/async_computations/async_lifecycle_test.mbt:129:impl @runtime.ComputationHandle for DownstreamPrefixHandle with fn kind(_self) {
+src/async_computations/async_lifecycle_test.mbt:134:impl @runtime.ComputationHandle for DownstreamPrefixHandle with fn data_dep_sources(
+src/async_computations/async_lifecycle_test.mbt:141:impl @runtime.ComputationHandle for DownstreamPrefixHandle with fn event_dep_sources(
+src/async_computations/async_lifecycle_test.mbt:148:impl @runtime.ComputationHandle for DownstreamPrefixHandle with fn plan_incremental(
+src/async_computations/async_lifecycle_test.mbt:164:impl @runtime.ComputationHandle for DownstreamPrefixHandle with fn resolve_target_ids(
+src/async_computations/async_lifecycle_test.mbt:177:impl @runtime.ComputationHandle for DownstreamPrefixHandle with fn compute_full(
+src/async_computations/async_lifecycle_test.mbt:186:impl @runtime.ComputationHandle for DownstreamPrefixHandle with fn compute_incremental(
+src/async_computations/async_lifecycle_test.mbt:197:impl @runtime.ComputationHandle for DownstreamPrefixHandle with fn apply_event(
+src/async_computations/async_lifecycle_test.mbt:228:impl @runtime.ComputationHandle for DownstreamGlobalMirrorHandle with fn id(
+src/async_computations/async_lifecycle_test.mbt:235:impl @runtime.ComputationHandle for DownstreamGlobalMirrorHandle with fn target(
+src/async_computations/async_lifecycle_test.mbt:242:impl @runtime.ComputationHandle for DownstreamGlobalMirrorHandle with fn kind(
+src/async_computations/async_lifecycle_test.mbt:249:impl @runtime.ComputationHandle for DownstreamGlobalMirrorHandle with fn data_dep_sources(
+src/async_computations/async_lifecycle_test.mbt:256:impl @runtime.ComputationHandle for DownstreamGlobalMirrorHandle with fn event_dep_sources(
+src/async_computations/async_lifecycle_test.mbt:263:impl @runtime.ComputationHandle for DownstreamGlobalMirrorHandle with fn plan_incremental(
+src/async_computations/async_lifecycle_test.mbt:271:impl @runtime.ComputationHandle for DownstreamGlobalMirrorHandle with fn resolve_target_ids(
+src/async_computations/async_lifecycle_test.mbt:280:impl @runtime.ComputationHandle for DownstreamGlobalMirrorHandle with fn compute_full(
+src/async_computations/async_lifecycle_test.mbt:289:impl @runtime.ComputationHandle for DownstreamGlobalMirrorHandle with fn compute_incremental(
+src/async_computations/async_lifecycle_test.mbt:300:impl @runtime.ComputationHandle for DownstreamGlobalMirrorHandle with fn apply_event(
+src/async_computations/async_lifecycle_test.mbt:332:impl @runtime.ComputationHandle for DownstreamCountHandle with fn id(self) {
+src/async_computations/async_lifecycle_test.mbt:337:impl @runtime.ComputationHandle for DownstreamCountHandle with fn target(self) {
+src/async_computations/async_lifecycle_test.mbt:342:impl @runtime.ComputationHandle for DownstreamCountHandle with fn kind(_self) {
+src/async_computations/async_lifecycle_test.mbt:347:impl @runtime.ComputationHandle for DownstreamCountHandle with fn data_dep_sources(
+src/async_computations/async_lifecycle_test.mbt:358:impl @runtime.ComputationHandle for DownstreamCountHandle with fn event_dep_sources(
+src/async_computations/async_lifecycle_test.mbt:365:impl @runtime.ComputationHandle for DownstreamCountHandle with fn plan_incremental(
+src/async_computations/async_lifecycle_test.mbt:373:impl @runtime.ComputationHandle for DownstreamCountHandle with fn resolve_target_ids(
+src/async_computations/async_lifecycle_test.mbt:382:impl @runtime.ComputationHandle for DownstreamCountHandle with fn compute_full(
+src/async_computations/async_lifecycle_test.mbt:391:impl @runtime.ComputationHandle for DownstreamCountHandle with fn compute_incremental(
+src/async_computations/async_lifecycle_test.mbt:402:impl @runtime.ComputationHandle for DownstreamCountHandle with fn apply_event(
+src/async_computations/handle.mbt:421:pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn id(self) {
+src/async_computations/handle.mbt:426:pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn target(
+src/async_computations/handle.mbt:433:pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn kind(
+src/async_computations/handle.mbt:440:pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn data_dep_sources(
+src/async_computations/handle.mbt:447:pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn event_dep_sources(
+src/async_computations/handle.mbt:454:pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn plan_incremental(
+src/async_computations/handle.mbt:513:pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn resolve_target_ids(
+src/async_computations/handle.mbt:559:pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn compute_full(
+src/async_computations/handle.mbt:571:pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn compute_incremental(
+src/async_computations/handle.mbt:585:pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn apply_event(
+src/activity/activity_pg_concurrency_test.mbt:17:impl @runtime.ComputationHandle for RaceClaimCountHandle with fn id(self) {
+src/activity/activity_pg_concurrency_test.mbt:22:impl @runtime.ComputationHandle for RaceClaimCountHandle with fn target(_self) {
+src/activity/activity_pg_concurrency_test.mbt:30:impl @runtime.ComputationHandle for RaceClaimCountHandle with fn kind(_self) {
+src/activity/activity_pg_concurrency_test.mbt:35:impl @runtime.ComputationHandle for RaceClaimCountHandle with fn data_dep_sources(
+src/activity/activity_pg_concurrency_test.mbt:42:impl @runtime.ComputationHandle for RaceClaimCountHandle with fn event_dep_sources(
+src/activity/activity_pg_concurrency_test.mbt:49:impl @runtime.ComputationHandle for RaceClaimCountHandle with fn plan_incremental(
+src/activity/activity_pg_concurrency_test.mbt:57:impl @runtime.ComputationHandle for RaceClaimCountHandle with fn resolve_target_ids(
+src/activity/activity_pg_concurrency_test.mbt:93:impl @runtime.ComputationHandle for RaceClaimCountHandle with fn compute_full(
+src/activity/activity_pg_concurrency_test.mbt:124:impl @runtime.ComputationHandle for RaceClaimCountHandle with fn compute_incremental(
+src/activity/activity_pg_concurrency_test.mbt:135:impl @runtime.ComputationHandle for RaceClaimCountHandle with fn apply_event(
+src/async_computations/pkg.generated.mbti:89:pub impl @runtime.ComputationHandle for AsyncComputationHandle
+src/async_computations/async_hygiene_compat_test.mbt:85:impl @runtime.ComputationHandle for LegacySyncGlobalCountHandle with fn id(self) {
+src/async_computations/async_hygiene_compat_test.mbt:90:impl @runtime.ComputationHandle for LegacySyncGlobalCountHandle with fn target(
+src/async_computations/async_hygiene_compat_test.mbt:97:impl @runtime.ComputationHandle for LegacySyncGlobalCountHandle with fn kind(
+src/async_computations/async_hygiene_compat_test.mbt:104:impl @runtime.ComputationHandle for LegacySyncGlobalCountHandle with fn data_dep_sources(
+src/async_computations/async_hygiene_compat_test.mbt:111:impl @runtime.ComputationHandle for LegacySyncGlobalCountHandle with fn event_dep_sources(
+src/async_computations/async_hygiene_compat_test.mbt:118:impl @runtime.ComputationHandle for LegacySyncGlobalCountHandle with fn plan_incremental(
+src/async_computations/async_hygiene_compat_test.mbt:130:impl @runtime.ComputationHandle for LegacySyncGlobalCountHandle with fn resolve_target_ids(
+src/async_computations/async_hygiene_compat_test.mbt:139:impl @runtime.ComputationHandle for LegacySyncGlobalCountHandle with fn compute_full(
+src/async_computations/async_hygiene_compat_test.mbt:152:impl @runtime.ComputationHandle for LegacySyncGlobalCountHandle with fn compute_incremental(
+src/async_computations/async_hygiene_compat_test.mbt:166:impl @runtime.ComputationHandle for LegacySyncGlobalCountHandle with fn apply_event(
+src/async_computations/async_hygiene_compat_test.mbt:188:impl @runtime.ComputationHandle for LegacySyncPropMirrorHandle with fn id(self) {
+src/async_computations/async_hygiene_compat_test.mbt:193:impl @runtime.ComputationHandle for LegacySyncPropMirrorHandle with fn target(
+src/async_computations/async_hygiene_compat_test.mbt:203:impl @runtime.ComputationHandle for LegacySyncPropMirrorHandle with fn kind(
+src/async_computations/async_hygiene_compat_test.mbt:210:impl @runtime.ComputationHandle for LegacySyncPropMirrorHandle with fn data_dep_sources(
+src/async_computations/async_hygiene_compat_test.mbt:217:impl @runtime.ComputationHandle for LegacySyncPropMirrorHandle with fn event_dep_sources(
+src/async_computations/async_hygiene_compat_test.mbt:224:impl @runtime.ComputationHandle for LegacySyncPropMirrorHandle with fn plan_incremental(
+src/async_computations/async_hygiene_compat_test.mbt:239:impl @runtime.ComputationHandle for LegacySyncPropMirrorHandle with fn resolve_target_ids(
+src/async_computations/async_hygiene_compat_test.mbt:279:impl @runtime.ComputationHandle for LegacySyncPropMirrorHandle with fn compute_full(
+src/async_computations/async_hygiene_compat_test.mbt:288:impl @runtime.ComputationHandle for LegacySyncPropMirrorHandle with fn compute_incremental(
+src/async_computations/async_hygiene_compat_test.mbt:299:impl @runtime.ComputationHandle for LegacySyncPropMirrorHandle with fn apply_event(
+src/runtime/setup_hook_and_hard_delete_test.mbt:40:impl @runtime.ComputationHandle for GlobalCountHandle with fn id(self) {
+src/runtime/setup_hook_and_hard_delete_test.mbt:45:impl @runtime.ComputationHandle for GlobalCountHandle with fn target(self) {
+src/runtime/setup_hook_and_hard_delete_test.mbt:50:impl @runtime.ComputationHandle for GlobalCountHandle with fn kind(_self) {
+src/runtime/setup_hook_and_hard_delete_test.mbt:55:impl @runtime.ComputationHandle for GlobalCountHandle with fn data_dep_sources(
+src/runtime/setup_hook_and_hard_delete_test.mbt:62:impl @runtime.ComputationHandle for GlobalCountHandle with fn event_dep_sources(
+src/runtime/setup_hook_and_hard_delete_test.mbt:69:impl @runtime.ComputationHandle for GlobalCountHandle with fn plan_incremental(
+src/runtime/setup_hook_and_hard_delete_test.mbt:81:impl @runtime.ComputationHandle for GlobalCountHandle with fn resolve_target_ids(
+src/runtime/setup_hook_and_hard_delete_test.mbt:90:impl @runtime.ComputationHandle for GlobalCountHandle with fn compute_full(
+src/runtime/setup_hook_and_hard_delete_test.mbt:106:impl @runtime.ComputationHandle for GlobalCountHandle with fn compute_incremental(
+src/runtime/setup_hook_and_hard_delete_test.mbt:117:impl @runtime.ComputationHandle for GlobalCountHandle with fn apply_event(
+src/runtime/setup_hook_and_hard_delete_test.mbt:136:impl @runtime.ComputationHandle for FlagHardDeleteHandle with fn id(self) {
+src/runtime/setup_hook_and_hard_delete_test.mbt:141:impl @runtime.ComputationHandle for FlagHardDeleteHandle with fn target(self) {
+src/runtime/setup_hook_and_hard_delete_test.mbt:149:impl @runtime.ComputationHandle for FlagHardDeleteHandle with fn kind(_self) {
+src/runtime/setup_hook_and_hard_delete_test.mbt:154:impl @runtime.ComputationHandle for FlagHardDeleteHandle with fn data_dep_sources(
+src/runtime/setup_hook_and_hard_delete_test.mbt:161:impl @runtime.ComputationHandle for FlagHardDeleteHandle with fn event_dep_sources(
+src/runtime/setup_hook_and_hard_delete_test.mbt:168:impl @runtime.ComputationHandle for FlagHardDeleteHandle with fn plan_incremental(
+src/runtime/setup_hook_and_hard_delete_test.mbt:181:impl @runtime.ComputationHandle for FlagHardDeleteHandle with fn resolve_target_ids(
+src/runtime/setup_hook_and_hard_delete_test.mbt:194:impl @runtime.ComputationHandle for FlagHardDeleteHandle with fn compute_full(
+src/runtime/setup_hook_and_hard_delete_test.mbt:229:impl @runtime.ComputationHandle for FlagHardDeleteHandle with fn compute_incremental(
+src/runtime/setup_hook_and_hard_delete_test.mbt:240:impl @runtime.ComputationHandle for FlagHardDeleteHandle with fn apply_event(
+src/runtime/pg_business_tx_and_post_commit_test.mbt:9:impl @runtime.ComputationHandle for BtCountComputation with fn id(self) {
+src/runtime/pg_business_tx_and_post_commit_test.mbt:14:impl @runtime.ComputationHandle for BtCountComputation with fn target(self) {
+src/runtime/pg_business_tx_and_post_commit_test.mbt:19:impl @runtime.ComputationHandle for BtCountComputation with fn kind(_self) {
+src/runtime/pg_business_tx_and_post_commit_test.mbt:24:impl @runtime.ComputationHandle for BtCountComputation with fn data_dep_sources(
+src/runtime/pg_business_tx_and_post_commit_test.mbt:31:impl @runtime.ComputationHandle for BtCountComputation with fn event_dep_sources(
+src/runtime/pg_business_tx_and_post_commit_test.mbt:38:impl @runtime.ComputationHandle for BtCountComputation with fn plan_incremental(
+src/runtime/pg_business_tx_and_post_commit_test.mbt:50:impl @runtime.ComputationHandle for BtCountComputation with fn resolve_target_ids(
+src/runtime/pg_business_tx_and_post_commit_test.mbt:59:impl @runtime.ComputationHandle for BtCountComputation with fn compute_full(
+src/runtime/pg_business_tx_and_post_commit_test.mbt:71:impl @runtime.ComputationHandle for BtCountComputation with fn compute_incremental(
+src/runtime/pg_business_tx_and_post_commit_test.mbt:85:impl @runtime.ComputationHandle for BtCountComputation with fn apply_event(
+src/runtime/runtime_test.mbt:48:impl @runtime.ComputationHandle for MockFourBranchHandle with fn id(self) {
+src/runtime/runtime_test.mbt:53:impl @runtime.ComputationHandle for MockFourBranchHandle with fn target(self) {
+src/runtime/runtime_test.mbt:58:impl @runtime.ComputationHandle for MockFourBranchHandle with fn kind(_self) {
+src/runtime/runtime_test.mbt:63:impl @runtime.ComputationHandle for MockFourBranchHandle with fn data_dep_sources(
+src/runtime/runtime_test.mbt:70:impl @runtime.ComputationHandle for MockFourBranchHandle with fn event_dep_sources(
+src/runtime/runtime_test.mbt:77:impl @runtime.ComputationHandle for MockFourBranchHandle with fn plan_incremental(
+src/runtime/runtime_test.mbt:100:impl @runtime.ComputationHandle for MockFourBranchHandle with fn resolve_target_ids(
+src/runtime/runtime_test.mbt:112:impl @runtime.ComputationHandle for MockFourBranchHandle with fn compute_full(
+src/runtime/runtime_test.mbt:125:impl @runtime.ComputationHandle for MockFourBranchHandle with fn compute_incremental(
+src/runtime/runtime_test.mbt:164:impl @runtime.ComputationHandle for MockFourBranchHandle with fn apply_event(
+src/runtime/runtime_test.mbt:205:impl @runtime.ComputationHandle for MockGraphNode with fn id(self) {
+src/runtime/runtime_test.mbt:210:impl @runtime.ComputationHandle for MockGraphNode with fn target(self) {
+src/runtime/runtime_test.mbt:215:impl @runtime.ComputationHandle for MockGraphNode with fn kind(self) {
+src/runtime/runtime_test.mbt:220:impl @runtime.ComputationHandle for MockGraphNode with fn data_dep_sources(self) {
+src/runtime/runtime_test.mbt:225:impl @runtime.ComputationHandle for MockGraphNode with fn event_dep_sources(
+src/runtime/runtime_test.mbt:232:impl @runtime.ComputationHandle for MockGraphNode with fn plan_incremental(
+src/runtime/runtime_test.mbt:240:impl @runtime.ComputationHandle for MockGraphNode with fn resolve_target_ids(
+src/runtime/runtime_test.mbt:253:impl @runtime.ComputationHandle for MockGraphNode with fn compute_full(
+src/runtime/runtime_test.mbt:263:impl @runtime.ComputationHandle for MockGraphNode with fn compute_incremental(
+src/runtime/runtime_test.mbt:275:impl @runtime.ComputationHandle for MockGraphNode with fn apply_event(
+src/runtime/runtime_test.mbt:294:impl @runtime.ComputationHandle for MockStageHandle with fn id(self) {
+src/runtime/runtime_test.mbt:299:impl @runtime.ComputationHandle for MockStageHandle with fn target(_self) {
+src/runtime/runtime_test.mbt:304:impl @runtime.ComputationHandle for MockStageHandle with fn kind(_self) {
+src/runtime/runtime_test.mbt:309:impl @runtime.ComputationHandle for MockStageHandle with fn data_dep_sources(
+src/runtime/runtime_test.mbt:316:impl @runtime.ComputationHandle for MockStageHandle with fn event_dep_sources(
+src/runtime/runtime_test.mbt:323:impl @runtime.ComputationHandle for MockStageHandle with fn plan_incremental(
+src/runtime/runtime_test.mbt:331:impl @runtime.ComputationHandle for MockStageHandle with fn resolve_target_ids(
+src/runtime/runtime_test.mbt:361:impl @runtime.ComputationHandle for MockStageHandle with fn compute_full(
+src/runtime/runtime_test.mbt:371:impl @runtime.ComputationHandle for MockStageHandle with fn compute_incremental(
+src/runtime/runtime_test.mbt:382:impl @runtime.ComputationHandle for MockStageHandle with fn apply_event(
+src/runtime/runtime_test.mbt:405:impl @runtime.ComputationHandle for MockBadgeHandle with fn id(self) {
+src/runtime/runtime_test.mbt:410:impl @runtime.ComputationHandle for MockBadgeHandle with fn target(_self) {
+src/runtime/runtime_test.mbt:415:impl @runtime.ComputationHandle for MockBadgeHandle with fn kind(_self) {
+src/runtime/runtime_test.mbt:420:impl @runtime.ComputationHandle for MockBadgeHandle with fn data_dep_sources(
+src/runtime/runtime_test.mbt:427:impl @runtime.ComputationHandle for MockBadgeHandle with fn event_dep_sources(
+src/runtime/runtime_test.mbt:434:impl @runtime.ComputationHandle for MockBadgeHandle with fn plan_incremental(
+src/runtime/runtime_test.mbt:442:impl @runtime.ComputationHandle for MockBadgeHandle with fn resolve_target_ids(
+src/runtime/runtime_test.mbt:451:impl @runtime.ComputationHandle for MockBadgeHandle with fn compute_full(
+src/runtime/runtime_test.mbt:483:impl @runtime.ComputationHandle for MockBadgeHandle with fn compute_incremental(
+src/runtime/runtime_test.mbt:494:impl @runtime.ComputationHandle for MockBadgeHandle with fn apply_event(
+src/runtime/runtime_test.mbt:512:impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn id(self) {
+src/runtime/runtime_test.mbt:517:impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn target(
+src/runtime/runtime_test.mbt:524:impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn kind(_self) {
+src/runtime/runtime_test.mbt:529:impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn data_dep_sources(
+src/runtime/runtime_test.mbt:536:impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn event_dep_sources(
+src/runtime/runtime_test.mbt:543:impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn plan_incremental(
+src/runtime/runtime_test.mbt:551:impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn resolve_target_ids(
+src/runtime/runtime_test.mbt:560:impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn compute_full(
+src/runtime/runtime_test.mbt:579:impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn compute_incremental(
+src/runtime/runtime_test.mbt:590:impl @runtime.ComputationHandle for MockPublishedTotalHandle with fn apply_event(
+src/runtime/runtime_test.mbt:608:impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn id(self) {
+src/runtime/runtime_test.mbt:613:impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn target(
+src/runtime/runtime_test.mbt:620:impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn kind(_self) {
+src/runtime/runtime_test.mbt:625:impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn data_dep_sources(
+src/runtime/runtime_test.mbt:632:impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn event_dep_sources(
+src/runtime/runtime_test.mbt:639:impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn plan_incremental(
+src/runtime/runtime_test.mbt:647:impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn resolve_target_ids(
+src/runtime/runtime_test.mbt:656:impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn compute_full(
+src/runtime/runtime_test.mbt:670:impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn compute_incremental(
+src/runtime/runtime_test.mbt:681:impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn apply_event(
+src/runtime/runtime_test.mbt:2072:impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn id(self) {
+src/runtime/runtime_test.mbt:2077:impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn target(
+src/runtime/runtime_test.mbt:2084:impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn kind(_self) {
+src/runtime/runtime_test.mbt:2089:impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn data_dep_sources(
+src/runtime/runtime_test.mbt:2096:impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn event_dep_sources(
+src/runtime/runtime_test.mbt:2103:impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn plan_incremental(
+src/runtime/runtime_test.mbt:2116:impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn resolve_target_ids(
+src/runtime/runtime_test.mbt:2125:impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn compute_full(
+src/runtime/runtime_test.mbt:2134:impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn compute_incremental(
+src/runtime/runtime_test.mbt:2155:impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn apply_event(
+src/runtime/runtime_test.mbt:2174:impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn id(self) {
+src/runtime/runtime_test.mbt:2179:impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn target(
+src/runtime/runtime_test.mbt:2189:impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn kind(_self) {
+src/runtime/runtime_test.mbt:2194:impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn data_dep_sources(
+src/runtime/runtime_test.mbt:2201:impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn event_dep_sources(
+src/runtime/runtime_test.mbt:2208:impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn plan_incremental(
+src/runtime/runtime_test.mbt:2216:impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn resolve_target_ids(
+src/runtime/runtime_test.mbt:2225:impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn compute_full(
+src/runtime/runtime_test.mbt:2252:impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn compute_incremental(
+src/runtime/runtime_test.mbt:2263:impl @runtime.ComputationHandle for MockAuditSeverityHandle with fn apply_event(
+src/runtime/runtime_test.mbt:2280:impl @runtime.ComputationHandle for MockAuditCountHandle with fn id(self) {
+src/runtime/runtime_test.mbt:2285:impl @runtime.ComputationHandle for MockAuditCountHandle with fn target(_self) {
+src/runtime/runtime_test.mbt:2290:impl @runtime.ComputationHandle for MockAuditCountHandle with fn kind(_self) {
+src/runtime/runtime_test.mbt:2295:impl @runtime.ComputationHandle for MockAuditCountHandle with fn data_dep_sources(
+src/runtime/runtime_test.mbt:2302:impl @runtime.ComputationHandle for MockAuditCountHandle with fn event_dep_sources(
+src/runtime/runtime_test.mbt:2309:impl @runtime.ComputationHandle for MockAuditCountHandle with fn plan_incremental(
+src/runtime/runtime_test.mbt:2321:impl @runtime.ComputationHandle for MockAuditCountHandle with fn resolve_target_ids(
+src/runtime/runtime_test.mbt:2330:impl @runtime.ComputationHandle for MockAuditCountHandle with fn compute_full(
+src/runtime/runtime_test.mbt:2352:impl @runtime.ComputationHandle for MockAuditCountHandle with fn compute_incremental(
+src/runtime/runtime_test.mbt:2363:impl @runtime.ComputationHandle for MockAuditCountHandle with fn apply_event(
+src/runtime/runtime_test.mbt:2382:impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn id(self) {
+src/runtime/runtime_test.mbt:2387:impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn target(
+src/runtime/runtime_test.mbt:2394:impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn kind(
+src/runtime/runtime_test.mbt:2401:impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn data_dep_sources(
+src/runtime/runtime_test.mbt:2408:impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn event_dep_sources(
+src/runtime/runtime_test.mbt:2415:impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn plan_incremental(
+src/runtime/runtime_test.mbt:2428:impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn resolve_target_ids(
+src/runtime/runtime_test.mbt:2437:impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn compute_full(
+src/runtime/runtime_test.mbt:2446:impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn compute_incremental(
+src/runtime/runtime_test.mbt:2467:impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn apply_event(
+src/runtime/runtime_test.mbt:2484:impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn id(self) {
+src/runtime/runtime_test.mbt:2489:impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn target(_self) {
+src/runtime/runtime_test.mbt:2494:impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn kind(_self) {
+src/runtime/runtime_test.mbt:2499:impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn data_dep_sources(
+src/runtime/runtime_test.mbt:2506:impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn event_dep_sources(
+src/runtime/runtime_test.mbt:2513:impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn plan_incremental(
+src/runtime/runtime_test.mbt:2525:impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn resolve_target_ids(
+src/runtime/runtime_test.mbt:2534:impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn compute_full(
+src/runtime/runtime_test.mbt:2546:impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn compute_incremental(
+src/runtime/runtime_test.mbt:2557:impl @runtime.ComputationHandle for MockAutoTagCountHandle with fn apply_event(
+impl AsyncTaskLifecycleHook sites:
+src/runtime/async_hook_test.mbt:8:impl @runtime.AsyncTaskLifecycleHook for RecordingAsyncHook with fn on_setup(
+src/runtime/async_hook_test.mbt:17:impl @runtime.AsyncTaskLifecycleHook for RecordingAsyncHook with fn should_skip_setup_init(
+src/runtime/async_hook_test.mbt:26:impl @runtime.AsyncTaskLifecycleHook for RecordingAsyncHook with fn on_sync_output_produced(
+src/runtime/async_hook_test.mbt:37:impl @runtime.AsyncTaskLifecycleHook for RecordingAsyncHook with fn on_async_scheduled(
+src/runtime/async_hook_test.mbt:49:impl @runtime.AsyncTaskLifecycleHook for RecordingAsyncHook with fn on_mutations_propagated(
+src/async_computations/engine.mbt:342:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_setup(
+src/async_computations/engine.mbt:358:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn should_skip_setup_init(
+src/async_computations/engine.mbt:370:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_sync_output_produced(
+src/async_computations/engine.mbt:397:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_async_scheduled(
+src/async_computations/engine.mbt:427:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_mutations_propagated(
+src/async_computations/pkg.generated.mbti:83:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine
+=== Population Probe: Exhaustive Match Sites ===
+ComputationSpec::Count files:       36
+ComputationTarget::Property files:       45
+ComputationOutput::Value files:       29
+BoolExp::Atom files:       11
+ScalarType::Bytes files:        4
+RuntimeError::Unsupported files:       13
+=== Population Probe: Existing default trait methods in repo ===
+src/migration/run_state.mbt:531:    for _i = s.length(); _i < 6; _i = _i + 1 {
+src/computations/event_computation_generative_fuzz_test.mbt:240:    for _t = 0; _t < extra; _t = _t + 1 {
+src/computations/event_computation_generative_fuzz_test.mbt:328:    for _t = 0; _t < g_cnt; _t = _t + 1 {
+src/computations/agg_differential_oracle_test.mbt:2247:  for _i = 0; _i < 2; _i = _i + 1 {
+src/computations/agg_differential_oracle_test.mbt:2294:  for _i = 0; _i < 2; _i = _i + 1 {
+src/storage/match_semantics_fuzz_test.mbt:975:  for _i = 0; _i < 3; _i = _i + 1 {
+src/storage/match_semantics_fuzz_test.mbt:1022:  for _i = 0; _i < 7; _i = _i + 1 {
+src/storage/match_semantics_fuzz_test.mbt:1052:  for _i = 0; _i < 5; _i = _i + 1 {
+src/storage/match_semantics_fuzz_test.mbt:1072:    for _j = 0; _j < m_cnt && avail_members.length() > 0; _j = _j + 1 {
+src/storage/match_semantics_fuzz_test.mbt:1099:  for _i = 0; _i < 6; _i = _i + 1 {
+src/storage/match_semantics_fuzz_test.mbt:1143:    for _j = 0; _j < t_cnt && avail_team_indices.length() > 0; _j = _j + 1 {
+src/storage/match_semantics_fuzz_test.mbt:1166:    for _j = 0; _j < c_cnt; _j = _j + 1 {
+src/storage/match_semantics_fuzz_test.mbt:1213:  for _i = 0; _i < 5; _i = _i + 1 {
+src/storage/match_semantics_fuzz_test.mbt:1299:      for _i = 0; _i < len; _i = _i + 1 {
+src/storage/match_semantics_fuzz_test.mbt:1354:      for _i = 0; _i < len; _i = _i + 1 {
+src/storage/er_storage.mbt:1016:            for _i = 0; _i < parent_internals.length(); _i = _i + 1 {
+src/storage/er_storage.mbt:1162:              for _i = 0; _i < parent_internals.length(); _i = _i + 1 {
+src/storage/table_map.mbt:2557:  for _pass = 0; _pass <= view_order.length() + 1; _pass = _pass + 1 {
+src/storage/table_map.mbt:2957:  for _step = 0; _step < max_steps; _step = _step + 1 {
+src/storage/table_map.mbt:2991:  for _step = 0; _step < max_steps; _step = _step + 1 {
+src/storage/sql_compiler.mbt:134:  for _i = 0; _i < n; _i = _i + 1 {
+src/activity/activity_generative_fuzz_test.mbt:282:          for _b = 0; _b < b_count; _b = _b + 1 {
+src/activity/activity_generative_fuzz_test.mbt:293:          for _b = 0; _b < b_count; _b = _b + 1 {
+src/async_computations/async_concurrency_and_retry_test.mbt:299:      for _i = 0; _i < 4; _i = _i + 1 {
+src/async_computations/async_concurrency_and_retry_test.mbt:377:      for _i = 0; _i < 4; _i = _i + 1 {
+src/async_computations/async_concurrency_and_retry_test.mbt:1721:      for _i = 0; _i < 3; _i = _i + 1 {

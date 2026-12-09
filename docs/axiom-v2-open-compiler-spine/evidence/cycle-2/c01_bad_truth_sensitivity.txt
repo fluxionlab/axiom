@@ -1,0 +1,29 @@
+=== C-01 Bad-Truth Sensitivity Self-Check (HEAD=f5e44b312eaa9e714ef73408922242183d5f2f45) ===
+Command: moon test --target wasm-gc ./src/core
+
+--- Mutation: M1_disable_theorem_1_unique_owner ---
+exit_code=2 (expected != 0)
+  [fluxionlab/axiom] test core/open_schema_compile_test.mbt:511 ("C-01 Theorem 1: unique derived owner rejection matrix and ExternalProcess/RecordStateMachine co-ownership rules") failed: src/core/open_schema_compile_test.mbt:567:3-572:4@fluxionlab/axiom FAILED: `false` is not true
+  [fluxionlab/axiom] test core/open_schema_compile_test.mbt:1737 ("C-01: additional edge-case guard matrix (Relation bindings, RelationPath join keys, Lookup/KeyedProjection/RSM/Annotation guards)") failed: src/core/open_schema_compile_test.mbt:1843:3-1851:4@fluxionlab/axiom FAILED: `false` is not true
+  Total tests: 23, passed: 21, failed: 2.
+
+--- Mutation: M2_disable_ep_rsm_state_check ---
+exit_code=2 (expected != 0)
+  [fluxionlab/axiom] test core/open_schema_compile_test.mbt:511 ("C-01 Theorem 1: unique derived owner rejection matrix and ExternalProcess/RecordStateMachine co-ownership rules") failed: src/core/open_schema_compile_test.mbt:871:3-876:4@fluxionlab/axiom FAILED: `false` is not true
+  Total tests: 23, passed: 22, failed: 1.
+
+--- Mutation: M3_disable_theorem_2_cycle_check ---
+exit_code=2 (expected != 0)
+  [fluxionlab/axiom] test core/open_schema_compile_test.mbt:939 ("C-01 Theorem 2: stratified acyclic DAG detection across modules, views, sync events, and dotted relation paths") failed: src/core/open_schema_compile_test.mbt:979:10-979:64@fluxionlab/axiom FAILED: expected CyclicDependency for self-loop Lookup
+  Total tests: 23, passed: 22, failed: 1.
+
+--- Mutation: M4_disable_theorem_3_fail_closed ---
+exit_code=2 (expected != 0)
+  [fluxionlab/axiom] test core/open_schema_compile_test.mbt:1267 ("C-01 Theorem 3: Protected Fail-Closed, Public exemption, PolicyBinding AND conjunction, and legacy_compat") failed: src/core/open_schema_compile_test.mbt:1293:3-1298:4@fluxionlab/axiom FAILED: `false` is not true
+  Total tests: 23, passed: 22, failed: 1.
+
+--- Restored Original ---
+exit_code=0 (expected == 0)
+  Total tests: 23, passed: 23, failed: 0.
+
+RESULT: ALL 4 BAD-TRUTH MUTATIONS CAUGHT (RED), RESTORED GREEN (23/23).

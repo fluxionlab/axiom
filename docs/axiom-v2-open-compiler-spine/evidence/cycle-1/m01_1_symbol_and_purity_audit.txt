@@ -1,0 +1,51 @@
+=== Core v2 AST Symbol Audit (src/core/pkg.generated.mbti) ===
+  core.SchemaModule: 2
+  core.ComputationBinding: 7
+  core.PolicyBinding: 5
+  core.InteractionVisibility: 4
+  core.CompiledSchemaPlan: 9
+  core.DecimalValue: 23
+  core.CheckConstraint: 6
+  core.IndexSpec: 7
+  core.HierarchyMatch: 1
+  core.JoinKeySpec: 15
+  core.MinSpec: 3
+  core.MaxSpec: 3
+  core.LatestBySpec: 3
+  core.LookupSpec: 4
+  core.KeyedProjectionSpec: 4
+  core.RecordStateMachineSpec: 4
+  core.OutboxSpec: 6
+  core.ScheduledTriggerSpec: 6
+  core.ExternalProcessSpec: 6
+  core.EventPersistence: 8
+  core.FieldSensitivity: 14
+  core.StorageMode: 13
+  core.ReadConsistency: 5
+  core.sha256_hex: 1
+Core symbols present: 24/24 (missing: 0)
+
+=== Runtime v2 Symbol Audit (src/runtime/pkg.generated.mbti) ===
+  runtime.dispatch_event_source: 0
+  runtime.RecordPatch: 0
+  runtime.ConcurrencyConflict: 0
+  runtime.PiiErasureHook: 0
+  runtime.after_propagation_before_finalize: 0
+  runtime.on_schedule_timer: 0
+Runtime symbols present: 0/6 (missing: 6)
+Total missing (core_v2_symbols_and_contracts_missing): 6
+
+=== Structural Purity Audit over ALL src/core/pkg.generated.mbti Type Definitions ===
+Total public struct/enum/suberror types audited: 114
+Closure field violations: []
+Ref[...] field violations: []
+Missing #derive(Eq, @debug.Debug) violations: []
+
+=== Acyclicity Audit on CompiledSchemaPlan Types ===
+CompiledSchemaPlan back-reference violations: []
+
+=== Migration SHA-256 Delegation Audit (src/migration/sha256.mbt) ===
+Delegates to @core.sha256_hex & @core.canonical_json_stringify: True
+Contains duplicated SHA-256 round constants: False
+
+ALL AUDITS PASSED

@@ -1,0 +1,62 @@
+# Cycle 7 Independent Verifier Clean-Clone Evidence (`M-03.2` / `M-03` 待审)
+
+- **Verified Commit**: `3277c9c6db3543d4ef142419df5d5ba3cd1a39e6` (`feat(runtime): implement ComputationTarget::Properties & RecordPatch, 4D O(1) routing, and full @axiom v2 facade (M-03.2)`)
+- **Clean Clone Path**: `/Users/camus/.gemini/antigravity/brain/042d89bb-3e24-443c-9999-3305256d30d3/scratch/clean-clone-c7` (detached HEAD, `git status --short` clean)
+- **Verdict**: `不接受` (1 blocking implementation defect `D-C7-01` with 3 reproduced failure modes under the same structural root cause `多副本漂移` — inline-only `.is_derived()` checks in `src/runtime` & `src/storage` instead of compiled `Schema` authority)
+
+## 1. Full CI Gate (`bash scripts/ci.sh`) on Clean Clone
+
+- **Command**: `bash scripts/ci.sh`
+- **Duration**: `2m29s`
+- **Exit Code**: `0`
+- **Summary**:
+  - `[0/6]` Node `pg` modules & isolated PG (`127.0.0.1:55439`): OK
+  - `[1/6]` `moon fmt --check`: PASS (`ran 179 tasks`)
+  - `[2/6]` `moon info` + native/js `.mbti` zero drift & zero divergence: PASS (`ran 18 tasks`)
+  - `[3/6]` `moon check --deny-warn --target native` & `--target js`: PASS (0 warnings)
+  - `[4/6]` `src/core` `wasm-gc` check + test: PASS (`34/34`, 0 failed)
+  - `[5/6]` `moon test --target native`: PASS (`307/307`, 0 failed, SQLite + PG + Perceus stress)
+  - `[6/6]` `moon test --target js`: PASS (`307/307`, 0 failed, Node 26 `node:sqlite` + `pg`)
+
+## 2. Independent Facade Coverage, `src/core` Purity & Perceus Acyclicity Audit
+
+- **Facade Re-export Audit** (`src/facade.mbt` vs `src/core/pkg.generated.mbti` & `src/runtime/pkg.generated.mbti`):
+  - `src/core`: `124/124` exported symbols present (`114` types, `0` traits, `8` funcs, `2` vals), missing = `0`.
+  - `src/runtime`: `61/61` exported symbols present (`51` types incl. `ComputationNodeId = @runtime.NodeId`, `6` traits, `2` funcs, `2` vals), missing = `0`.
+- **`src/core` Purity Audit**:
+  - `114/114` public structs/enums/suberrors carry `#derive(Eq, @debug.Debug)`
+  - Closure fields: `0`
+  - `Ref` fields: `0`
+  - `mut` fields: `0`
+  - `extern` FFI declarations: `0`
+  - `CompiledSchemaPlan` precise type-reference reachability: `24` reachable types, `0` back-references to `Schema` / `SchemaModule` / `Entity` / `Relation` / `Interaction` / `RealDictionary`.
+  - `src/migration/sha256.mbt` delegates to `@core.sha256_hex`: `True`.
+
+## 3. Independent Bad-Truth Sensitivity Verification (5/5 Mutations Hit `EXIT=2`)
+
+| Mutation ID | Mutated Target | Command | Exit Code | Failure Assertion |
+|---|---|---|---|---|
+| `MUT-C7-1` | `src/runtime/scheduler.mbt` (`route_candidates_for_event` falls back to `event_source_subscribers` for `_InteractionEvent_`) | `moon test --target native ./src/computations` | `2` | `state_machine_4d_routing_test.mbt:187 FAILED: 202 != 2` (`100/101`) |
+| `MUT-C7-2` | `src/computations/state_machine.mbt` (`watched_fields_for_source` returns `[]`) | `moon test --target native ./src/computations` | `2` | `state_machine_4d_routing_test.mbt:373 FAILED: 1 != 0` (`100/101`) |
+| `MUT-C7-3` | `src/runtime/protocol.mbt` (`DerivedFieldGuard` marks `Properties` host in `derived_entities`) | `moon test --target native ./src/runtime` | `2` | `v2_properties_and_routing_test.mbt:1471 FAILED: DerivedFieldWriteForbidden` (`25/28`) |
+| `MUT-C7-4` | `src/runtime/scheduler.mbt` (`dep_matches_producer` drops `!target_is_property_on_record` sibling isolation) | `moon test --target native ./src/runtime` | `2` | `v2_properties_and_routing_test.mbt:1471 FAILED: CyclicComputationDependency` (`25/28`) |
+| `MUT-C7-5` | `src/runtime/scheduler.mbt` (`apply_record_patch_in_tx` skips unowned property check) | `moon test --target native ./src/runtime` | `2` | `v2_properties_and_routing_test.mbt:1105 FAILED: false is not true` (`27/28`) |
+
+## 4. Independent Adversarial Probes (`ADV-C7-1` .. `ADV-C7-7`)
+
+| Probe ID | Scenario | Result | Details |
+|---|---|---|---|
+| `ADV-C7-1` | External `ComputationBinding(target=Relation("OrderOwner"))` on `ManyToOne` relation; direct `create_fact("Order", {"owner": uid})` | **FAIL (BUG `D-C7-01`)** | `DerivedFieldWriteForbidden` was NOT raised (`src/runtime/protocol.mbt:851` checks inline-only `rel.is_derived()` instead of `derived_relations.contains(rel.name)`). |
+| `ADV-C7-2` | External `ComputationBinding(target=Entity("DerivedLog"))` with `EntityRetention::Ttl`; `ctrl.maintain_entity_retention()` | **FAIL (BUG `D-C7-01`)** | Derived entity row was deleted (`report.removed = 1 != 0`, `src/runtime/retention.mbt:525` checks inline-only `entity.is_derived()` instead of `self.derived_guard.is_derived_entity(entity.name)`). |
+| `ADV-C7-3` | `RecordPatch` partial diff (`a` unchanged, `b` changed) + sibling `Properties` watching `Item.a` | **PASS** | `cd_woken == 0`, `last_routed_computation_ids == ["item_ab"]`; partial diff suppression integrates cleanly with 4D field routing. |
+| `ADV-C7-4` | `RecordPatch({"_isDeleted_": false, "a": "new_a"})` & `RecordPatch({"_isDeleted_": true, "note": "hack"})` | **PASS** | `_isDeleted_=false` updates `a` without deleting; `_isDeleted_=true` + unowned `note` raises `ComputationFailed` and preserves row. |
+| `ADV-C7-5` | `EventSource("stripe_webhook", "_InteractionEvent_")` with 200 noise SMs + 1 target SM + 1 wildcard fallback SM | **PASS** | `102/102` in `src/computations`; strictly 2 candidates woken (`Order.webhook_st`, `Order.wild_st`), 200 noise SMs untouched. |
+| `ADV-C7-6` | `Properties` + `RecordPatch` + 4D routing on real isolated PostgreSQL (`127.0.0.1:55439`) | **PASS** | Full parity on PostgreSQL (`a="pg_a"`, `b="pg_b"`, `c="c:pg_a"`, `d=2`). |
+| `ADV-C7-7` | Open Schema `Entity` with `Property::string("status", nullable=false)` + `Property::string("reason", nullable=false)` bound externally via `BindingTarget::Properties`; `ctrl.create_fact("Order", {"title": "hello"})` | **FAIL (BUG `D-C7-01`)** | Crashed with `RuntimeError::Storage` (`NOT NULL` violation) because `src/storage/table_map.mbt:274` (and merged table paths `1313, 1433, 1882, 2016`) check inline-only `prop.is_derived()` instead of compiled `schema.derived_fields()`, creating an unsolvable catch-22 with `DerivedFieldGuard`. |
+
+## 5. Repo-Wide Same-Class Survey (`.is_derived()` outside `src/core/schema.mbt`)
+
+- `src/runtime/protocol.mbt:823, 838, 851` — **IN SCOPE (blocking `D-C7-01`)**: `DerivedFieldGuard::from_schema` uses inline `p.is_derived()` / `rel.is_derived()` instead of compiled `Schema` authority (`schema.derived_entities()`, `schema.derived_relations()`, `schema.derived_fields()`).
+- `src/runtime/retention.mbt:525` — **IN SCOPE (blocking `D-C7-01`)**: `Controller::maintain_entity_retention` uses inline `entity.is_derived()` instead of `self.derived_guard.is_derived_entity(entity.name)`.
+- `src/storage/table_map.mbt:274, 1313, 1433, 1882, 2016` — **IN SCOPE (blocking `D-C7-01`)**: `EntityToTableMap::from_schema` uses inline `prop.is_derived()` instead of compiled `schema.derived_fields()` (propagated across `MergedEntity`/`MergedRelation` members).
+- `src/migration/manifest.mbt:772, 1312, 1319, 1946, 2002` — **OUT OF SCOPE (`Q-05`)**: Per Task「范围判定」, upgrading `_MigrationManifest_` for v2 external bindings belongs to `Q-05` (non-blocking, tracked for `Q-05`).

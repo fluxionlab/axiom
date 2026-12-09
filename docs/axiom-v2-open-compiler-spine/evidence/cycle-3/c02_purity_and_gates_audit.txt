@@ -1,0 +1,18 @@
+=== M-02.1 / C-02 Structural Purity & Gate Audit ===
+Total public types in src/core/pkg.generated.mbti: 114
+Missing #derive(Eq, @debug.Debug): 0 []
+Types with closures (->): 0 []
+Types with Ref[]: 0 []
+Types with mut fields: 0 []
+FFI extern declarations in src/core/*.mbt: 0 []
+CompiledSchemaPlan reachable type count: 24
+CompiledSchemaPlan reachable types: ['ActionKind', 'BindingTarget', 'BoolExp', 'CompiledSchemaPlan', 'ComputationRoutingPlan', 'EventPersistence', 'EventSourceExecutionPlan', 'ExecutionIsolation', 'ExecutionMode', 'ExternalBlobColumn', 'HierarchyDirection', 'IndexMethod', 'IndexSpec', 'InferredIndexSpec', 'InteractionExecutionPlan', 'InteractionVisibility', 'MatchAtom', 'MatchOp', 'MutationEventKind', 'PiiFieldBinding', 'ReadConsistency', 'RecordAnalysisPlan', 'RecordMutationWatch', 'VectorMetric']
+CompiledSchemaPlan forbidden back-refs: 0 []
+src/migration/sha256.mbt delegates to @core.sha256_hex: True
+New Pass 1-6 / query exports present:
+  - extract_constrained_interaction_names: True
+  - CompiledSchemaPlan::find_computation_route: True
+  - CompiledSchemaPlan::subscribers_for_interaction: True
+  - CompiledSchemaPlan::live_old_columns_for: True
+  - CompiledSchemaPlan::pii_bindings_for_subject: True
+  - CompiledSchemaPlan::explain: True

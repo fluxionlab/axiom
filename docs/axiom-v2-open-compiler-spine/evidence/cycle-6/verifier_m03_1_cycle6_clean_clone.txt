@@ -1,0 +1,44 @@
+# Cycle 6 Verifier Clean-Clone Report (`M-03.1` defect closure `D-C5-01` / `D-C5-02` & `R-08` retirement)
+
+- Commit verified: `2e5f7b4d3917bb8dbbff88bb0b81c6f95ff06803`
+- Clean clone directory: `/tmp/axiom-verify-c6` (removed after verification)
+- Verdict: ACCEPTED (`M-03.1` closed, `R-08` retired, `M-03` stays `开放` advancing to `M-03.2`)
+
+## 1. Gate Commands Executed on Clean Clone
+
+1. `bash scripts/ensure-deps.sh`: exit 0
+2. `moon fmt --check`: exit 0 (`ran 177 tasks, now up to date`)
+3. `moon info --target native` + `git diff --exit-code -- ':(glob)**/pkg.generated.mbti'` + `moon info --target js` + `diff -ru <native_mbti> <js_mbti>`: exit 0 (`MBTI_ZERO_DIVERGENCE_OK`, zero drift, zero divergence)
+4. `moon check --deny-warn --target wasm-gc ./src/core && moon test --target wasm-gc ./src/core`: exit 0 (`Total tests: 34, passed: 34, failed: 0`)
+5. `moon check --deny-warn --target native && moon check --deny-warn --target js`: exit 0 (zero warnings)
+6. `moon test --target native ./src/core ./src/runtime ./src/computations ./src/async_computations ./src/activity`: exit 0 (`Total tests: 194, passed: 194, failed: 0`)
+7. `NODE_PATH="$PWD/node_modules" moon test --target js ./src/core ./src/runtime`: exit 0 (`Total tests: 57, passed: 57, failed: 0`)
+
+## 2. Independent Bad-Truth Sensitivity Verification (5/5 Caught)
+
+Executed against clean clone (`src/runtime` native tests):
+- `MUT-1-skip-nested-nodes-redaction` (`read_query.mbt` disable `clean_nodes.length() > 0` loop): CAUGHT (`exit=2`, `Some(Text("card_4242_secret")) != None`, 22/23)
+- `MUT-2-skip-1hop-relations-redaction` (`read_query.mbt` return `rec.relations.copy()`): CAUGHT (`exit=2`, `Some(Text("bcrypt_alice_xyz")) != None`, 22/23)
+- `MUT-3-break-record-wildcard` (`read_query.mbt` `is_wildcard_attr_token` `token == "*"` only): CAUGHT (`exit=2`, `RuntimeError.Storage`, 22/23)
+- `MUT-4-allow-eventsource-sys-col-spoof` (`controller.mbt` restore `!event_data.contains("interaction_name")`): CAUGHT (`exit=2`, `Some(Text("AdminDelete")) != Some(Text("AuditHook"))`, 22/23)
+- `MUT-5-skip-eventsource-derived-guard` (`controller.mbt` skip `self.derived_guard.check_write`): CAUGHT (`exit=2`, `false is not true`, 22/23)
+- Restored state: `Total tests: 23, passed: 23, failed: 0`.
+
+## 3. Independent Adversarial Edge-Case Probes (3/3 Passed on Native & JS)
+
+Temporary probe file `src/runtime/verifier_c6_adv_test.mbt` (deleted after run):
+- `ADV-C6-1`: `ActionKind::Get` `AttributeQuery::Tree` (2-hop `AdvPublishedPost -> author -> org`) on `FilteredEntity` under BOTH `ReadOnlyQuery` and promoted `TransactionalAudit` (`TransactionalWrite`), `ActionKind::Get` on `MergedEntity` (`AdvMergedVault`), and direct `ActionKind::Get` on a `Relation` with `@secret` edge property (`AdvSecretEdge.edge_token`) -> all `@secret` columns stripped (`None`) across every layer while public fields remain intact.
+- `ADV-C6-2`: `DataPolicy.attribute_query` monotonic tightening on `AttributeQuery::Tree`: unpermitted relation `author` stripped when omitted from `DataPolicy`; permitted relation `author` hydrated with `@secret password_hash` stripped; explicit `@secret secret_note` listed in `DataPolicy` still forcefully redacted to `None`.
+- `ADV-C6-3`: `Controller::dispatch_event_source` edge cases:
+  - `FilteredEntity` target (`AdvHookVipView`) with empty payload rejected with `DerivedFieldWriteForbidden(entity="AdvHookVipView", field="*")` and 0 rows persisted;
+  - Idempotent `EventSource` failing `DerivedFieldGuard` fails BEFORE claiming idempotency, allowing subsequent valid dispatch with same key `k-1` to succeed (`DispatchOutcome::Applied`);
+  - Custom event entity with `ctx.user_id = None` and spoofed payload `"user_id": "root"` persists `SqlValue::Null`;
+  - `_InteractionEvent_` target with spoofed `"id": "forged-id-123"` and `"interaction_name": "AdminNuke"` ignores spoofed `id` and persists authoritative `interaction_name = "EsIE"`.
+- Execution result:
+  - `moon test --target native ./src/runtime`: `Total tests: 26, passed: 26, failed: 0`
+  - `NODE_PATH="$PWD/node_modules" moon test --target js ./src/runtime`: `Total tests: 26, passed: 26, failed: 0`
+
+## 4. Risk `R-08` Retirement & Progress Count
+
+- `R-08` (two-phase non-reentrant `RuntimeHook`, `after_dispatch` + idempotency replay fresh fence, `before_commit` full events, Phase 1 rollback): verified in Cycle 5 clean clone (`ADV-C5-2`) and zero-regression verified in Cycle 6 clean clone across both `native` and `js` -> **APPROVED FOR RETIREMENT (`risks: 7/8`)**.
+- Progress count `runtime_contracts_missing(down)`: **3** (closed: 1 `Get`/redaction/wildcard, 2 `dispatch_event_source`/anti-spoof/`DerivedFieldGuard`, 5 Pass 6 isolation + `ConcurrencyConflict`, 6 two-phase `RuntimeHook`/`on_schedule_timer`/`PiiErasureHook`; remaining for `M-03.2`: 3 `ComputationTarget::Properties` & `RecordPatch`, 4 4D `O(1)` `ComputationSourceMap` + `StateMachineHandle` 200+ benchmark, 7 `src/facade.mbt` v2 re-exports).

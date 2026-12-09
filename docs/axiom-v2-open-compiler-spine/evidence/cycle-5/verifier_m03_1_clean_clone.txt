@@ -1,0 +1,54 @@
+=== Cycle 5 Independent Verifier Report (M-03.1) ===
+Commit verified: 0340d56f3a5e79db062c4f0f6ef4d8a71caa95e9 (clean clone)
+Timestamp (UTC): 2026-12-09
+
+--- 1. Clean Clone Gate Verification ---
+- moon fmt --check: EXIT 0 (177 tasks up to date)
+- moon info --target native && --target js: EXIT 0; diff -ru native vs js pkg.generated.mbti = ZERO divergence; git diff --exit-code = ZERO drift
+- moon check --deny-warn --target wasm-gc ./src/core: EXIT 0 (zero warnings)
+- moon test --target wasm-gc ./src/core: EXIT 0 (34/34 passed)
+- moon check --deny-warn --target native: EXIT 0 (zero warnings)
+- moon check --deny-warn --target js: EXIT 0 (zero warnings)
+- moon test --target native ./src/core ./src/runtime ./src/computations ./src/async_computations ./src/activity: EXIT 0 (192/192 passed)
+- NODE_PATH="$PWD/node_modules" moon test --target js ./src/core ./src/runtime: EXIT 0 (55/55 passed)
+
+--- 2. Independent Bad-Truth Sensitivity Mutations (5/5 Killed) ---
+- M1_bypass_readonly_fastpath: exit_code=2 (FAILED at v2_runtime_contracts_test.mbt:841 `assert_true(res.read_only)`)
+- M2_bypass_register_action_get_guard: exit_code=2 (FAILED at v2_runtime_contracts_test.mbt:752 `assert_true(rejected_get_action)`)
+- M3_bypass_pass6_isolation: exit_code=2 (FAILED at v2_runtime_contracts_test.mbt:1409 `ReadCommitted != Serializable`)
+- M4_skip_phase1_hooks: exit_code=2 (FAILED at v2_runtime_contracts_test.mbt:1750 `0 != 1`)
+- M5_downgrade_concurrency_conflict_in_condition: exit_code=2 (FAILED at v2_runtime_contracts_test.mbt:1602 `expected FenceLost, got AdmissionDenied`)
+- RESTORED: exit_code=0 (21/21 passed)
+
+--- 3. Independent Adversarial Edge-Case Probes (6 Probes) ---
+- ADV-C5-1 (Real PostgreSQL SHOW transaction_isolation on 127.0.0.1:55439): PASSED
+  Observed live PG isolation levels: ["serializable", "read committed", "read committed"]
+  (Pass 6 Serializable -> Pass 6 ReadCommitted -> explicit caller override ReadCommitted).
+- ADV-C5-2 (Multiple Phase 1 hooks non-reentrant + Phase 1 ConcurrencyConflict rollback): PASSED
+  h1.p1_calls=1, h2.p1_calls=1, before_commit saw all 4 events; Phase 1 FenceLost rolled back Wave 1 cleanly without calling before_commit/after_commit.
+- ADV-C5-3 (ReadOnlyQuery Get boundaries: BT Abort rollback, StorageTransactionScope rejection, NestedDispatch in condition & after_dispatch): PASSED
+- ADV-C5-4 (ActionKind::Get AttributeQuery::Tree hydrated relation @secret redaction): DEFECT REPRODUCED (D-C5-01)
+  Schema: AdvPost -> author (ManyToOne) -> AdvUser(name, password_hash @secret)
+  Query: AttributeQuery::Tree(fields=["id","title"], relations=[RelationQuery::new("author", fields=["*"])])
+  Observed output: ADV-C5-4 author.password_hash = Some(Text(bcrypt_secret_xyz))
+  Root cause: src/runtime/read_query.mbt:352-385 `redact_secret_columns_from_records` only redacts top-level `rec.fields` and copies `relations=rec.relations.copy()` verbatim without recursively redacting `RelatedRecord.fields` or `RelatedRecord.nested_nodes`.
+- ADV-C5-5 (Controller::dispatch_event_source system-column spoofing & DerivedFieldGuard bypass): DEFECT REPRODUCED (D-C5-02)
+  (a) EventSource("BillingHook", "_InteractionEvent_") dispatched with payload={"interaction_name":"AdminDelete","amount":500}:
+      Observed output: ADV-C5-5a interaction_name = Some(Text(AdminDelete))
+      Root cause: src/runtime/controller.mbt:1952-1999 `build_event_source_row_data` copies `ctx.payload` BEFORE setting system columns (`interaction_name`, `event_source_name`, `user_id`, `payload_json`, `created_at`) with `if !event_data.contains(...)`, allowing payload spoofing of system metadata columns.
+  (b) Custom EventSource("CustomHook", "AdvCustomEvent") where `AdvCustomEvent.derived_tag` is bound via `ComputationBinding`, dispatched with payload={"ext_id":"e1","derived_tag":"forged"}:
+      Observed output: ADV-C5-5b blocked_derived = false, rows=1; derived_tag = Some(Text(forged))
+      Root cause: src/runtime/controller.mbt:2142-2158 `Controller::dispatch_event_source` calls `self.storage.create_in_tx` directly without invoking `self.derived_guard.check_write(es.entity_name, event_data)`.
+- ADV-C5-6 (Promoted Get @secret payload redaction in _InteractionEvent_.payload_json): PASSED
+
+--- 4. Progress Metric Independent Audit ---
+runtime_contracts_missing(down) = 5 (down from 7):
+  1. ActionKind::Get data query / ReadOnlyQuery / promotion / @secret redaction: BLOCKED by D-C5-01 (1)
+  2. Controller::dispatch_event_source: BLOCKED by D-C5-02 (1)
+  3. ComputationTarget::Properties & RecordPatch: pending M-03.2 (1)
+  4. 4D O(1) ComputationSourceMap & StateMachineHandle override: pending M-03.2 (1)
+  5. Pass 6 static isolation & ConcurrencyConflict: VERIFIED CLOSED (0)
+  6. Two-phase non-reentrant RuntimeHook / on_schedule_timer / PiiErasureHook (R-08 evidence passed): VERIFIED CLOSED (0)
+  7. Root src/facade.mbt v2 public re-exports: pending M-03.2 (1)
+
+Verdict: 不接受 (keep next-step on M-03.1; resume worker to close D-C5-01 and D-C5-02 with regression tests; R-08 verification evidence passed and will be marked 已退休 upon M-03.1 acceptance).

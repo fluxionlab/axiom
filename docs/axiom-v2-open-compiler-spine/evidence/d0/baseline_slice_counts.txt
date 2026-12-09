@@ -1,0 +1,36 @@
+=== Contract Baseline Slice Counts (pre-change) ===
+src/core tests (wasm-gc): Total tests: 13, passed: 13, failed: 0.
+src/runtime tests (native): Total tests: 15, passed: 15, failed: 0.
+Full repo tests (native): Total tests: 270, passed: 270, failed: 0 (ci.sh duration 127s)
+=== Existing v2 AST symbols in src/core (should be 0 before M-01) ===
+  core.SchemaModule: 0
+  core.ComputationBinding: 0
+  core.PolicyBinding: 0
+  core.InteractionVisibility: 0
+  core.CompiledSchemaPlan: 0
+  core.DecimalValue: 0
+  core.CheckConstraint: 0
+  core.IndexSpec: 0
+  core.HierarchyMatch: 0
+  core.JoinKeySpec: 0
+  core.MinSpec: 0
+  core.MaxSpec: 0
+  core.LatestBySpec: 0
+  core.LookupSpec: 0
+  core.KeyedProjectionSpec: 0
+  core.RecordStateMachineSpec: 0
+  core.OutboxSpec: 0
+  core.ScheduledTriggerSpec: 0
+  core.ExternalProcessSpec: 0
+  core.EventPersistence: 0
+  core.FieldSensitivity: 0
+  core.StorageMode: 0
+  core.ReadConsistency: 0
+  core.sha256_hex: 0
+=== Existing v2 Runtime symbols in src/runtime (should be 0 before M-03) ===
+  runtime.dispatch_event_source: 0
+  runtime.RecordPatch: 0
+  runtime.ConcurrencyConflict: 0
+  runtime.PiiErasureHook: 0
+  runtime.after_propagation_before_finalize: 0
+  runtime.on_schedule_timer: 0
