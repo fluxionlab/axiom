@@ -267,6 +267,17 @@ pub fn ResolvedDataDeps::keys(self : ResolvedDataDeps) -> Array[String] {
 }
 
 ///|
+/// Callback for `KeyedProjection` targeting an `Entity` or `Relation`.
+/// Receives `(ctx, source_alias, source_record, resolved_data_deps)` and returns
+/// zero or more `TransformRowOutput` rows containing all declared natural `key_properties`.
+pub type KeyedProjectionFn = async (
+  @runtime.ComputationContext,
+  String,
+  @storage.Record,
+  ResolvedDataDeps,
+) -> Array[TransformRowOutput] raise @runtime.RuntimeError
+
+///|
 /// Callback for `DataTrack` `Transform` targeting an `Entity` or `Relation`.
 pub type TransformDataFn = async (@runtime.ComputationContext, @storage.Record) -> Array[
   TransformRowOutput,
@@ -422,6 +433,7 @@ pub struct ComputationCallbacks {
   priv transform_event : Map[String, TransformEventFn]
   priv transform_event_property : Map[String, TransformEventPropertyFn]
   priv transform_event_targets : Map[String, TransformEventTargetFn]
+  priv keyed_projections : Map[String, KeyedProjectionFn]
   priv realtime_values : Map[String, RealTimeValueFn]
   priv realtime_nexts : Map[String, RealTimeNextFn]
   priv dictionary_computes : Map[String, DictionaryComputeFn]
@@ -447,6 +459,7 @@ pub fn ComputationCallbacks::new() -> ComputationCallbacks {
     transform_event: Map([]),
     transform_event_property: Map([]),
     transform_event_targets: Map([]),
+    keyed_projections: Map([]),
     realtime_values: Map([]),
     realtime_nexts: Map([]),
     dictionary_computes: Map([]),
@@ -580,6 +593,15 @@ pub fn ComputationCallbacks::register_transform_event_target(
   target_fn : TransformEventTargetFn,
 ) -> Unit {
   self.transform_event_targets.set(name, target_fn)
+}
+
+///|
+pub fn ComputationCallbacks::register_keyed_projection(
+  self : ComputationCallbacks,
+  name : String,
+  handler : KeyedProjectionFn,
+) -> Unit {
+  self.keyed_projections.set(name, handler)
 }
 
 ///|
@@ -742,6 +764,14 @@ fn ComputationCallbacks::get_transform_event_target(
   name : String,
 ) -> TransformEventTargetFn? {
   self.transform_event_targets.get(name)
+}
+
+///|
+fn ComputationCallbacks::get_keyed_projection(
+  self : ComputationCallbacks,
+  name : String,
+) -> KeyedProjectionFn? {
+  self.keyed_projections.get(name)
 }
 
 ///|

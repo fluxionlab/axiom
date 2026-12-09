@@ -48,6 +48,7 @@ pub fn ComputationCallbacks::register_custom_handlers(Self, String, CustomComput
 pub fn ComputationCallbacks::register_dictionary_compute(Self, String, async (@runtime.ComputationContext, ResolvedDataDeps) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_dictionary_incremental(Self, String, async (@runtime.ComputationContext, @storage.RecordMutationEvent, @driver.SqlValue?, ResolvedDataDeps) -> @runtime.ComputationOutput raise @runtime.RuntimeError, plan_fn? : ((@storage.RecordMutationEvent) -> @runtime.IncrementalPlan)?) -> Unit
 pub fn ComputationCallbacks::register_every_predicate(Self, String, (@storage.Record) -> Bool) -> Unit
+pub fn ComputationCallbacks::register_keyed_projection(Self, String, async (@runtime.ComputationContext, String, @storage.Record, ResolvedDataDeps) -> Array[TransformRowOutput] raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_realtime_next(Self, String, async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> Int64? raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_realtime_value(Self, String, async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> @driver.SqlValue raise @runtime.RuntimeError) -> Unit
 pub fn ComputationCallbacks::register_state_mutation(Self, String, async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError) -> Unit
@@ -111,6 +112,13 @@ pub fn ExecutionTraceBook::get_or_create(Self, String) -> ExecutionTrace
 pub fn ExecutionTraceBook::ids(Self) -> Array[String]
 pub fn ExecutionTraceBook::new() -> Self
 pub fn ExecutionTraceBook::reset_all(Self) -> Unit
+
+pub struct KeyedProjectionHandle {
+  trace : ExecutionTrace
+  // private fields
+}
+pub fn KeyedProjectionHandle::new(String, @runtime.ComputationTarget, @core.KeyedProjectionSpec, schema? : @core.Schema?, trace? : ExecutionTrace?, callbacks? : ComputationCallbacks?) -> Self
+pub impl @runtime.ComputationHandle for KeyedProjectionHandle
 
 pub struct LatestByHandle {
   trace : ExecutionTrace
@@ -243,6 +251,8 @@ pub type DictionaryComputeFn = async (@runtime.ComputationContext, ResolvedDataD
 pub type DictionaryIncrementalFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent, @driver.SqlValue?, ResolvedDataDeps) -> @runtime.ComputationOutput raise @runtime.RuntimeError
 
 pub type DictionaryPlanFn = (@storage.RecordMutationEvent) -> @runtime.IncrementalPlan
+
+pub type KeyedProjectionFn = async (@runtime.ComputationContext, String, @storage.Record, ResolvedDataDeps) -> Array[TransformRowOutput] raise @runtime.RuntimeError
 
 pub type RealTimeNextFn = async (@runtime.ComputationContext, Int64, ResolvedDataDeps) -> Int64? raise @runtime.RuntimeError
 

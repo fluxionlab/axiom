@@ -155,8 +155,12 @@ fn build_handle_with_table_map(
           join_key~,
           schema~,
         ) : &@runtime.ComputationHandle)
-    @core.ComputationSpec::KeyedProjection(_)
-    | @core.ComputationSpec::RecordStateMachine(_) =>
+    @core.ComputationSpec::KeyedProjection(kp) =>
+      (
+        KeyedProjectionHandle::from_table_map(
+          id, target, kp, table_map, trace, callbacks,
+        ) : &@runtime.ComputationHandle)
+    @core.ComputationSpec::RecordStateMachine(_) =>
       raise @runtime.RuntimeError::Unsupported(
         "Computation operator '" +
         @runtime.computation_spec_kind_key(spec) +
@@ -221,8 +225,8 @@ pub fn build_computation_handle(
 ///|
 let registered_builtin_operator_keys : Array[String] = [
   "Count", "Summation", "WeightedSummation", "Average", "Every", "Any", "Min", "Max",
-  "LatestBy", "Lookup", "StateMachine", "Transform", "RealTime", "ScopedSequence",
-  "RealDictionary", "Custom",
+  "LatestBy", "Lookup", "KeyedProjection", "StateMachine", "Transform", "RealTime",
+  "ScopedSequence", "RealDictionary", "Custom",
 ]
 
 ///|
