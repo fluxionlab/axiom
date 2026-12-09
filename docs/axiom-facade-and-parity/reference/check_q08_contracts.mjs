@@ -4,7 +4,7 @@
  *
  * Usage:
  *   node docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs [repo_dir]
- *       [--contract all|1|2|3] [--taboo-seeds N] [--perceus-curve 200,600,1200] [--skip-ci] [--json]
+ *       [--contract all|1|2|3] [--taboo-seeds N] [--perceus-curve 200,400,600,800,1000,1200] [--skip-ci] [--json]
  *
  * Contract Cells (12 total):
  *   Contract 1 (Core Goal 1 - Facade & .mbti Hygiene):
@@ -17,13 +17,14 @@
  *     [Q08-C2-T3] declaration_taboo_fuzz bad-truth sensitivity self-check (native & js)
  *     [Q08-C2-T4] Compile-time unrepresentable taboo registry & type-signature audit (native & js)
  *   Contract 3 (Core Goal 3 - Full-Stack 4-Quadrant E2E, Perceus Stress & Executable README):
- *     [Q08-C3-E1] Full-stack 8-subsystem E2E via @axiom facade on SQLite (native & js)
- *     [Q08-C3-E2] Full-stack 8-subsystem E2E via @axiom facade on PostgreSQL + 4-quadrant parity (native & js)
- *     [Q08-C3-P1] Native Perceus stress test + multi-point RSS scaling curve (bounded slope, 0 linear leak)
+ *     [Q08-C3-E1] Full-stack 8-subsystem E2E via @axiom facade on SQLite (native & js + cross-target snapshot parity)
+ *     [Q08-C3-E2] Full-stack 8-subsystem E2E via @axiom facade on PostgreSQL + 4-quadrant canonical snapshot parity
+ *     [Q08-C3-P1] Native Perceus stress test + 6-point equal-step RSS curve (warmup 200 + 5 windows -> 1200) + echo verification
  *     [Q08-C3-R1] Executable README.mbt.md mbt check blocks discovered & passing on native & js (G6 + run)
  *     [Q08-C3-CI] Full workspace CI gate `bash scripts/ci.sh` + PG zero-orphan isolation (G7)
  */
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -75,6 +76,18 @@ function parsePassedCount(output) {
   return { total: Number(m[1]), passed: Number(m[2]), failed: Number(m[3]) };
 }
 
+function sha256Short(s) {
+  return crypto.createHash("sha256").update(s).digest("hex").slice(0, 16);
+}
+
+function firstDiffSnippet(a, b) {
+  const len = Math.min(a.length, b.length);
+  let idx = 0;
+  while (idx < len && a[idx] === b[idx]) idx++;
+  const start = Math.max(0, idx - 30);
+  return `diff@${idx}: A='${a.slice(start, idx + 50)}' vs B='${b.slice(start, idx + 50)}'`;
+}
+
 function runTaggedMoonTest(repoDir, tag, pkg, targets, extraEnv = {}) {
   const t0 = Date.now();
   const details = [];
@@ -114,6 +127,131 @@ function runTaggedMoonTest(repoDir, tag, pkg, targets, extraEnv = {}) {
   };
 }
 
+/**
+ * Runs a tagged E2E cell on both `native` and `js` with `-v`, extracts the required
+ * `AXIOM_Q08_SNAPSHOT:<dialectKey>=<canonical_json>` marker from each target's stdout,
+ * validates valid JSON + byte-for-byte cross-target equality (`native === js`), and
+ * optionally compares against another dialect's verified snapshots for full 4-quadrant parity.
+ */
+function runQuadrantSnapshotCell(repoDir, tag, dialectKey, peerSnapshots = null) {
+  const t0 = Date.now();
+  const snapshots = {};
+  const details = [];
+  const markerPrefix = `AXIOM_Q08_SNAPSHOT:${dialectKey}=`;
+
+  for (const target of ["native", "js"]) {
+    const r = runCmd("moon", ["test", "--target", target, "./src", "-f", `*${tag}*`, "-v"], repoDir);
+    const combined = `${r.stdout}\n${r.stderr}`;
+    const parsed = parsePassedCount(combined);
+    if (r.status !== 0) {
+      return {
+        status: "FAIL",
+        durationMs: Date.now() - t0,
+        snapshots,
+        detail: `${target} failed (exit ${r.status}): ${combined.slice(-600)}`,
+      };
+    }
+    if (!parsed || parsed.total === 0) {
+      return {
+        status: "UNKNOWN",
+        durationMs: Date.now() - t0,
+        snapshots,
+        detail: `${target} matched 0 tests for filter *${tag}* (missing contract test cell)`,
+      };
+    }
+    if (parsed.failed > 0 || parsed.passed !== parsed.total) {
+      return {
+        status: "FAIL",
+        durationMs: Date.now() - t0,
+        snapshots,
+        detail: `${target} reported passed=${parsed.passed}/${parsed.total}, failed=${parsed.failed}`,
+      };
+    }
+
+    const lines = r.stdout
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith(markerPrefix));
+    if (lines.length !== 1) {
+      return {
+        status: "UNKNOWN",
+        durationMs: Date.now() - t0,
+        snapshots,
+        detail: `${target} emitted ${lines.length} '${markerPrefix}' markers (expected exactly 1 for cross-target parity)`,
+      };
+    }
+    const payload = lines[0].slice(markerPrefix.length).trim();
+    if (!payload) {
+      return {
+        status: "UNKNOWN",
+        durationMs: Date.now() - t0,
+        snapshots,
+        detail: `${target} emitted empty '${markerPrefix}' payload`,
+      };
+    }
+    try {
+      JSON.parse(payload);
+    } catch (e) {
+      return {
+        status: "FAIL",
+        durationMs: Date.now() - t0,
+        snapshots,
+        detail: `${target} emitted invalid JSON in '${markerPrefix}': ${e.message}`,
+      };
+    }
+    snapshots[target] = payload;
+    details.push(`${target}:${parsed.passed}/${parsed.total}[sha256=${sha256Short(payload)},len=${payload.length}](${r.durationMs}ms)`);
+  }
+
+  // 1. Cross-target parity within this dialect: native === js
+  if (snapshots.native !== snapshots.js) {
+    return {
+      status: "FAIL",
+      durationMs: Date.now() - t0,
+      snapshots,
+      detail: `Cross-target snapshot divergence on ${dialectKey} (native != js): ${firstDiffSnippet(snapshots.native, snapshots.js)}`,
+    };
+  }
+
+  // 2. Cross-dialect + cross-target 4-quadrant parity (if peerSnapshots supplied)
+  if (peerSnapshots) {
+    if (!peerSnapshots.native || !peerSnapshots.js) {
+      return {
+        status: "UNKNOWN",
+        durationMs: Date.now() - t0,
+        snapshots,
+        detail: `Cannot complete 4-quadrant parity check: peer dialect snapshots missing (${details.join(", ")})`,
+      };
+    }
+    if (snapshots.native !== peerSnapshots.native) {
+      return {
+        status: "FAIL",
+        durationMs: Date.now() - t0,
+        snapshots,
+        detail: `4-quadrant divergence (${dialectKey}:native != peer:native): ${firstDiffSnippet(snapshots.native, peerSnapshots.native)}`,
+      };
+    }
+    if (snapshots.js !== peerSnapshots.js) {
+      return {
+        status: "FAIL",
+        durationMs: Date.now() - t0,
+        snapshots,
+        detail: `4-quadrant divergence (${dialectKey}:js != peer:js): ${firstDiffSnippet(snapshots.js, peerSnapshots.js)}`,
+      };
+    }
+    details.push(`4-quadrant-parity=EQUAL(sha256=${sha256Short(snapshots.native)})`);
+  } else {
+    details.push(`native==js(sha256=${sha256Short(snapshots.native)})`);
+  }
+
+  return {
+    status: "PASS",
+    durationMs: Date.now() - t0,
+    snapshots,
+    detail: details.join(", "),
+  };
+}
+
 function parseTimeLRssBytes(stderr) {
   const maxRss = stderr.match(/^\s*(\d+)\s+maximum resident set size/m);
   const peakFootprint = stderr.match(/^\s*(\d+)\s+peak memory footprint/m);
@@ -123,8 +261,32 @@ function parseTimeLRssBytes(stderr) {
   };
 }
 
+function parsePerceusEcho(stdout) {
+  const matches = [...stdout.matchAll(/^AXIOM_Q08_PERCEUS:iters=(\d+),dispatches=(\d+)$/gm)];
+  if (matches.length !== 1) return null;
+  return {
+    iters: Number(matches[0][1]),
+    dispatches: Number(matches[0][2]),
+  };
+}
+
+/**
+ * Runs [Q08-C3-P1] across an equal-step multi-window iteration curve (default: warmup 200
+ * + 5 equal windows of +200 -> 200,400,600,800,1000,1200).
+ * Verifies:
+ *   1. Every point echoes `AXIOM_Q08_PERCEUS:iters=<N>,dispatches=<D>` with N===requested and D>=2*N.
+ *   2. Steady-state RSS slope `(last - first) / (iters_last - iters_first) <= 4096 B/iter`.
+ *   3. Total post-warmup RSS delta `<= 8 MiB`.
+ */
 function runPerceusCell(repoDir, curve) {
   const t0 = Date.now();
+  if (!curve || curve.length < 2) {
+    return {
+      status: "UNKNOWN",
+      durationMs: Date.now() - t0,
+      detail: `Invalid Perceus curve: ${JSON.stringify(curve)}`,
+    };
+  }
   // 1. Verify tagged test exists in outline for ./src
   const outline = runCmd("moon", ["test", "--target", "native", "--outline", "./src"], repoDir);
   if (outline.status !== 0) {
@@ -171,7 +333,7 @@ function runPerceusCell(repoDir, curve) {
     };
   }
 
-  // 3. Measure RSS across the multi-point iteration curve using /usr/bin/time -l
+  // 3. Measure RSS across the multi-window curve using /usr/bin/time -l and verify execution echo
   const samples = [];
   for (const iters of curve) {
     const r = runCmd(
@@ -187,6 +349,28 @@ function runPerceusCell(repoDir, curve) {
         detail: `Perceus stress test failed at AXIOM_PERCEUS_ITERS=${iters}: ${r.stdout.slice(-400)} ${r.stderr.slice(-400)}`,
       };
     }
+    const echo = parsePerceusEcho(r.stdout);
+    if (!echo) {
+      return {
+        status: "UNKNOWN",
+        durationMs: Date.now() - t0,
+        detail: `Missing or duplicate 'AXIOM_Q08_PERCEUS:iters=<N>,dispatches=<D>' echo marker at requested iters=${iters}`,
+      };
+    }
+    if (echo.iters !== iters) {
+      return {
+        status: "FAIL",
+        durationMs: Date.now() - t0,
+        detail: `Perceus iteration mismatch: requested AXIOM_PERCEUS_ITERS=${iters}, actual echoed iters=${echo.iters}`,
+      };
+    }
+    if (echo.dispatches < iters * 2) {
+      return {
+        status: "FAIL",
+        durationMs: Date.now() - t0,
+        detail: `Perceus dispatch count too low at iters=${iters}: echoed dispatches=${echo.dispatches} (required >= ${iters * 2})`,
+      };
+    }
     const mem = parseTimeLRssBytes(r.stderr);
     if (mem.maxRssBytes === null) {
       return {
@@ -195,31 +379,43 @@ function runPerceusCell(repoDir, curve) {
         detail: `Could not parse maximum resident set size from /usr/bin/time -l`,
       };
     }
-    samples.push({ iters, ...mem, durationMs: r.durationMs });
+    samples.push({ iters, dispatches: echo.dispatches, ...mem, durationMs: r.durationMs });
   }
 
-  // Evaluate steady-state growth rate between first and last curve points.
-  // A genuine Perceus RC cycle leaking Controller + ActivityCall + Schema per iteration
-  // leaks tens of KB per iteration (> 20 KB/iter); a cycle-free run stays flat (< 4 KB/iter
-  // amortized and < 8 MiB total delta from min to max curve point).
+  // Compute post-warmup slope (first sample is warmup baseline, remaining samples are equal-step windows)
   const first = samples[0];
   const last = samples[samples.length - 1];
   const deltaIters = Math.max(1, last.iters - first.iters);
   const deltaRssBytes = last.maxRssBytes - first.maxRssBytes;
   const bytesPerIter = deltaRssBytes / deltaIters;
+
+  // Also compute per-window step deltas across the post-warmup windows
+  const windowSlopes = [];
+  for (let i = 1; i < samples.length; i++) {
+    const di = Math.max(1, samples[i].iters - samples[i - 1].iters);
+    const dr = samples[i].maxRssBytes - samples[i - 1].maxRssBytes;
+    windowSlopes.push(Math.round(dr / di));
+  }
+
   const MAX_BYTES_PER_ITER = 4096;
   const MAX_TOTAL_DELTA_BYTES = 8 * 1024 * 1024;
-  const bounded = bytesPerIter <= MAX_BYTES_PER_ITER && deltaRssBytes <= MAX_TOTAL_DELTA_BYTES;
+  // Also reject sustained monotonic linear leak (every single window growing > 4096 B/iter)
+  const monotonicLeak = windowSlopes.length >= 3 && windowSlopes.every((s) => s > MAX_BYTES_PER_ITER);
+  const bounded =
+    bytesPerIter <= MAX_BYTES_PER_ITER &&
+    deltaRssBytes <= MAX_TOTAL_DELTA_BYTES &&
+    !monotonicLeak;
 
   return {
     status: bounded ? "PASS" : "FAIL",
     durationMs: Date.now() - t0,
     samples,
+    windowSlopes,
     deltaRssBytes,
     bytesPerIter: Math.round(bytesPerIter),
     detail: bounded
-      ? `RSS bounded across ${curve.join("/")} iters: first=${first.maxRssBytes}B, last=${last.maxRssBytes}B, slope=${Math.round(bytesPerIter)}B/iter (limit ${MAX_BYTES_PER_ITER}B/iter)`
-      : `RSS growth exceeded threshold: first=${first.maxRssBytes}B, last=${last.maxRssBytes}B, delta=${deltaRssBytes}B, slope=${Math.round(bytesPerIter)}B/iter`,
+      ? `RSS bounded across ${curve.join("/")} iters (echo verified): first=${first.maxRssBytes}B, last=${last.maxRssBytes}B, slope=${Math.round(bytesPerIter)}B/iter (limit ${MAX_BYTES_PER_ITER}B/iter), windowSlopes=[${windowSlopes.join(",")}]`
+      : `RSS growth exceeded threshold across ${curve.join("/")} iters: first=${first.maxRssBytes}B, last=${last.maxRssBytes}B, delta=${deltaRssBytes}B, slope=${Math.round(bytesPerIter)}B/iter, windowSlopes=[${windowSlopes.join(",")}]`,
   };
 }
 
@@ -233,7 +429,6 @@ function runReadmeCell(repoDir, gateMap) {
       detail: `Gate G6 not PASS: ${g6 ? g6.detail : "missing G6"}`,
     };
   }
-  // Execute README.mbt.md tests on both native and js
   const results = [];
   for (const target of ["native", "js"]) {
     const r = runCmd("moon", ["test", "--target", target, "./src/README.mbt.md"], repoDir);
@@ -266,7 +461,8 @@ function main() {
   let repoDir = process.cwd();
   let contractFilter = "all";
   let tabooSeeds = null;
-  let perceusCurve = [200, 600, 1200];
+  // Warmup 200 + 5 equal-step windows of +200 (200, 400, 600, 800, 1000, 1200)
+  let perceusCurve = [200, 400, 600, 800, 1000, 1200];
   let skipCi = false;
   let jsonOut = false;
 
@@ -281,7 +477,6 @@ function main() {
     else if (!a.startsWith("-")) repoDir = path.resolve(a);
   }
 
-  // Run structural gates once to feed G1..G7 into contract cells
   const gatesRun = runCmd("node", [GATES_SCRIPT, repoDir, "--json"], repoDir);
   let gateSummary = null;
   const gateMap = {};
@@ -363,30 +558,45 @@ function main() {
   }
 
   if (want(3)) {
+    const e1 = runQuadrantSnapshotCell(repoDir, "Q08-C3-E1", "sqlite");
     cells.push({
       contract: 3,
       id: "Q08-C3-E1",
-      name: "Full-stack 8-subsystem E2E via @axiom facade on SQLite (native & js)",
-      ...runTaggedMoonTest(repoDir, "Q08-C3-E1", "./src", ["native", "js"]),
+      name: "Full-stack 8-subsystem E2E via @axiom facade on SQLite (native & js snapshot parity)",
+      status: e1.status,
+      durationMs: e1.durationMs,
+      detail: e1.detail,
     });
+
+    const e2 = runQuadrantSnapshotCell(
+      repoDir,
+      "Q08-C3-E2",
+      "postgres",
+      e1.status === "PASS" ? e1.snapshots : null
+    );
     cells.push({
       contract: 3,
       id: "Q08-C3-E2",
       name: "Full-stack 8-subsystem E2E via @axiom facade on PostgreSQL + 4-quadrant parity (native & js)",
-      ...runTaggedMoonTest(repoDir, "Q08-C3-E2", "./src", ["native", "js"]),
+      status: e2.status,
+      durationMs: e2.durationMs,
+      detail: e2.detail,
     });
+
     cells.push({
       contract: 3,
       id: "Q08-C3-P1",
-      name: `Native Perceus stress test + RSS scaling curve (${perceusCurve.join("/")})`,
+      name: `Native Perceus stress test + equal-step RSS curve (${perceusCurve.join("/")})`,
       ...runPerceusCell(repoDir, perceusCurve),
     });
+
     cells.push({
       contract: 3,
       id: "Q08-C3-R1",
       name: "Executable README.mbt.md mbt check blocks on native & js (G6 + run)",
       ...runReadmeCell(repoDir, gateMap),
     });
+
     if (skipCi) {
       cells.push({
         contract: 3,

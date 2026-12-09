@@ -284,7 +284,7 @@ function discoverSubpackages(repoDir) {
 function parseTopLevelValues(mbtiContent) {
   const syms = [];
   for (const line of mbtiContent.split("\n")) {
-    const m = line.match(/^pub (?:async )?(?:fn(?:\[[^\]]+\])?|let)\s+([a-zA-Z0-9_]+)\b/);
+    const m = line.match(/^pub (?:async )?(?:fn(?:\[[^\]]+\])?|let|const)\s+([a-zA-Z0-9_]+)\b/);
     if (m && !line.includes("::")) {
       syms.push(m[1]);
     }
@@ -572,7 +572,7 @@ function checkG5(repoDir) {
       if (/Klass\.instances|KlassByName/.test(content)) {
         issues.push(`Forbidden legacy global registry reference in ${rel}`);
       }
-      const structMatches = content.matchAll(/(?:pub(?:\([^)]*\))?\s+)?struct\s+([A-Z][A-Za-z0-9_]*)\s*\{([^}]*)\}/g);
+      const structMatches = content.matchAll(/(?:pub(?:\([^)]*\))?\s+)?struct\s+([A-Z][A-Za-z0-9_]*)(?:\[[^\]]*\])?\s*\{([^}]*)\}/g);
       for (const sm of structMatches) {
         const sname = sm[1];
         const body = sm[2];
@@ -657,8 +657,14 @@ function checkG6(repoDir, skipToolchain) {
     declaredTestsInFences += tests.length;
   }
 
-  if (fenceCount < 4 || declaredTestsInFences < 4) {
-    issues.push(`Expected >= 4 executable mbt check blocks/tests in README.mbt.md (schema/dispatch, computations, activity, migration); found fences=${fenceCount}, tests=${declaredTestsInFences}`);
+  if (fenceCount < 5 || declaredTestsInFences < 5) {
+    issues.push(`Expected >= 5 executable mbt check blocks/tests in README.mbt.md (version, schema/dispatch, computations, activity, async+migration); found fences=${fenceCount}, tests=${declaredTestsInFences}`);
+  }
+
+  // Reject unexecuted ```moonbit / ```mbt (non-check) code fences in README.mbt.md
+  const nonCheckFences = [...md.matchAll(/```(?:moonbit|mbt)(?!\s+check)\b/g)];
+  if (nonCheckFences.length > 0) {
+    issues.push(`Found ${nonCheckFences.length} non-executable \`\`\`moonbit/\`\`\`mbt fence(s) in README.mbt.md; use \`\`\`mbt check`);
   }
 
   // Verify README examples actually use the @axiom facade, not raw subpackage bypasses
@@ -710,8 +716,20 @@ function checkG7(repoDir, skipPg) {
     issues.push("docs/axiom-roadmap/axiom-roadmap.md was modified (forbidden in task scope)");
   }
 
-  // 2. Ensure no orphan axiom_test_<wt_hash>_* databases remain in axiom-pg-test (127.0.0.1:55439)
+  // 2. Scan src/ for forbidden hardcoded 5432 / iris-wt- references (outside explicit negative validation tests)
+  const mbtFiles = listFilesRecursive(path.join(repoDir, "src"), (f) => f.endsWith(".mbt") || f.endsWith(".c"));
+  for (const f of mbtFiles) {
+    const rel = path.relative(repoDir, f);
+    if (rel === "src/driver/pg_driver_test.mbt" || rel === "src/driver/pg_common.mbt") continue;
+    const content = fs.readFileSync(f, "utf8");
+    if (/127\.0\.0\.1:5432|localhost:5432|iris-wt-/.test(content)) {
+      issues.push(`Forbidden host PG 5432 or iris-wt- reference in ${rel}`);
+    }
+  }
+
+  // 3. Ensure no orphan axiom_test_<wt_hash>_* databases remain in axiom-pg-test (127.0.0.1:55439)
   let orphanDbs = [];
+  let pgUnreachable = false;
   if (!skipPg) {
     const realRepo = fs.realpathSync(repoDir);
     const hashRaw = fnv1a32Hex(repoDir);
@@ -727,7 +745,8 @@ function checkG7(repoDir, skipPg) {
       repoDir
     );
     if (psqlRes.status !== 0) {
-      issues.push(`psql check on 127.0.0.1:55439 failed: ${psqlRes.stderr}`);
+      pgUnreachable = true;
+      issues.push(`psql check on 127.0.0.1:55439 unreachable: ${psqlRes.stderr}`);
     } else {
       const allDbs = psqlRes.stdout
         .split("\n")
@@ -743,11 +762,12 @@ function checkG7(repoDir, skipPg) {
   return {
     id: "G7",
     name: "PG 55439 zero-orphan isolation & roadmap protection",
-    status: issues.length === 0 ? "PASS" : "FAIL",
+    status: pgUnreachable ? "UNKNOWN" : issues.length === 0 ? "PASS" : "FAIL",
     durationMs: Date.now() - t0,
+    unknownCount: pgUnreachable ? 1 : 0,
     orphanDbs,
     issues,
-    detail: issues.length === 0 ? "Zero orphan PG test databases for this worktree; roadmap untouched" : issues.join("; "),
+    detail: issues.length === 0 ? "Zero orphan PG test databases for this worktree; no forbidden 5432/iris-wt-; roadmap untouched" : issues.join("; "),
   };
 }
 

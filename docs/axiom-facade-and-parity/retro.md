@@ -29,3 +29,51 @@
 - **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
 - **活动墙钟**：约 12 分钟。
 - **下一步**：派发独立评审（进入方式：首次立项的评审）。
+
+## [Design Round d0] 独立评审 — 首次立项四条件独立审查
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`需要修订`（`design-round: 0/3 -> 1/3`）。核验登记 `3` 条阻塞项（`B-01` 契约 3 缺 `native` vs `js` 四象限跨目标快照机检比对；`B-02` `R-03` / `Q08-C3-P1` 缺迭代与派发回显校验及刻意泄漏负向资格化实验；`B-03` `D-03` 第 4、5 条与既有测试 `state_machine_contract_test.mbt:322`、`computations_test.mbt:2355-2390` 冲突）及 `2` 条非阻塞注意事项（`N-01`、`N-02`）。
+- **上一轮预期核对**：
+  - 预期 1（独立评审在 d0 核验 `D-01..D-07`、`R-01..R-06`、三份契约与 `M-01..M-03` 并给出明确账本结论）：**命中**（证据：`docs/axiom-facade-and-parity/axiom-facade-and-parity-review.md`）。
+  - 预期 2（如通过则置 `status: 实现中` 且 `next-step` 指向 `M-01 Step 1.1`）：**不适用/未触发**（本轮结论为 `需要修订`，保持 `status: 立项中`）。
+  - 预计投入核对：预计 `4–6 分钟`，实测约 `7 分钟`（略高于预计，因深入查证 8 子包 `.mbti`、源码环检测测试与 `declarationTabooFuzz.spec.ts` 原文）。
+- **本轮预期与预计投入**：
+  - 预期 1：主 agent 在 `d1` 存快照并闭合 `B-01`、`B-02`、`B-03`，补齐 `check_q08_contracts.mjs` 的四象限跨目标快照比对与 `runPerceusCell` 迭代/派发回显及刻意泄漏负向资格化实验证据，并修订 `D-03`/`D-05`/`D-06`；
+  - 预期 2：`d1` 重审时全部 3 项阻塞问题可验证闭合且不引入新阻塞项，达到四条件 `通过`；
+  - 预计投入：主 agent `d1` 再设计与最小实验约 `8–12 分钟`；下一轮独立评审约 `3–5 分钟`。
+- **偏离说明**：无。
+- **证据位置**：
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-review.md`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity.md`（状态头 `design-round: 1/3`）
+  - 独立复跑命令：`node docs/axiom-facade-and-parity/reference/check_q08_gates.mjs .`（`pass=4, fail=3, unknown=0`）、`node docs/axiom-facade-and-parity/reference/check_q08_contracts.mjs . --skip-ci`（`pass=1/12, fail=2, unknown=8, skipped=1`）
+  - 源码冲突证据：`src/computations/state_machine_contract_test.mbt:322`、`src/computations/computations_test.mbt:2355-2390`、`src/migration/fault_injector.mbt:214`
+- **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
+- **活动墙钟**：约 7 分钟。
+- **下一步**：主 agent 进入 `d1` 再设计，先 `snapshot design-d1`，逐项修复或有据驳回 `B-01`、`B-02`、`B-03` 后再次派发独立评审。
+
+---
+
+## [Design Round d1] 主 agent — 再设计修复 B-01 / B-02 / B-03、完成正负向资格化实验并提请复审
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：已执行 `snapshot design-d1` 并逐项修复账本全部 3 项 `open` 阻塞问题（`B-01`、`B-02`、`B-03`，均已 `ledger set closed`），并在隔离克隆完成实测验证与基线切片重跑；同步微调 `check_q08_gates.mjs`（`G4` 含 `const`、`G5` 支持泛型结构体、`G6` 校验 `>= 5` 块并禁非可执行围栏、`G7` 增 5432 扫描及 `psql` 不可连判 `UNKNOWN`）。现派发独立评审进行 `d1` 复核。
+- **上一轮预期核对**（对照 d0 预期）：
+  - 预期 1（独立评审给出明确账本结论）：**命中** — d0 评审检出 3 项高价值真实阻塞项（`B-01` 跨目标快照对账、`B-02` Perceus 执行回显与刻意泄漏负向资格化、`B-03` 点分 JSON `trigger_keys` 与 `computations_test.mbt:2355-2390` 既有环测试冲突）并判 `需要修订`；
+  - 预期 2（若通过则进入 `实现中`）：**未适用**（因需修订进入 d1）；
+  - 耗时核对：d0 评审实耗约 `8 分钟`（略高于预计 `4–6 分钟`，产出 3 条实质防返工阻塞项）。
+- **本轮预期与预计投入**：
+  - 预期 1：独立评审复核 `diff design-d1` 与 d1 隔离克隆资格化证据（`b01_four_quadrant_snapshot_qual.txt`、`b02_perceus_qual.txt`、`slice_contracts_d1.txt`），确认 `B-01`、`B-02`、`B-03` 全部有效闭合且四条件全部满足，结论为 `通过`；
+  - 预期 2：独立评审将状态头更新为 `status: 实现中`、`next-step: M-01 Step 1.1` 并在验收记录写下 Step 1.1 预期与预计投入；
+  - 预计投入：独立评审约 `3–5 分钟`。
+- **偏离说明**：无。
+- **证据位置**：
+  - `docs/axiom-facade-and-parity/evidence/snapshots/design-d1/`
+  - `docs/axiom-facade-and-parity/evidence/d1/b01_four_quadrant_snapshot_qual.txt`
+  - `docs/axiom-facade-and-parity/evidence/d1/b02_perceus_qual.txt`
+  - `docs/axiom-facade-and-parity/evidence/d1/slice_gates_d1.txt`
+  - `docs/axiom-facade-and-parity/evidence/d1/slice_contracts_d1.txt`
+  - `docs/axiom-facade-and-parity/axiom-facade-and-parity-review.md`
+- **本轮用量**：无（执行环境未报告 token/费用明细）；付费外部调用：`0`。
+- **活动墙钟**：约 6 分钟。
+- **下一步**：派发独立评审（进入方式：首次立项的评审，design-round d1）。

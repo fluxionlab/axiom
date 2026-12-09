@@ -1,0 +1,5 @@
+=== B-01 Qualification: check_q08_contracts.mjs Q08-C3-E1 / Q08-C3-E2 ===
+1) Positive 4-quadrant equal: E1=PASS (native:1/1[sha256=b32db48457a9ad24,len=23](5262ms), js:1/1[sha256=b32db48457a9ad24,len=23](972ms), native==js(sha256=b32db48457a9ad24)) | E2=PASS (native:1/1[sha256=b32db48457a9ad24,len=23](39ms), js:1/1[sha256=b32db48457a9ad24,len=23](93ms), 4-quadrant-parity=EQUAL(sha256=b32db48457a9ad24))
+2a) Negative cross-dialect divergence (SQLite != PG): E1=PASS | E2=FAIL (4-quadrant divergence (postgres:native != peer:native): diff@21: A='{"orders":3,"gmv":1501}' vs B='{"orders":3,"gmv":1500}')
+3) Missing snapshot marker: E1=UNKNOWN (native emitted 0 'AXIOM_Q08_SNAPSHOT:sqlite=' markers (expected exactly 1 for cross-target parity)) | E2=UNKNOWN (native emitted 0 'AXIOM_Q08_SNAPSHOT:postgres=' markers (expected exactly 1 for cross-target parity))
+2b) Negative cross-target divergence (native != js on SQLite): E1=FAIL (Cross-target snapshot divergence on sqlite (native != js): diff@22: A='{"orders":3,"gmv":1500}' vs B='{"orders":3,"gmv":1500.5}')

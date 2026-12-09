@@ -1,0 +1,5 @@
+=== B-02 Qualification: check_q08_contracts.mjs Q08-C3-P1 ===
+1) Positive clean 6-point curve (200..1200): P1=PASS — RSS bounded across 200/400/600/800/1000/1200 iters (echo verified): first=3964928B, last=3932160B, slope=-33B/iter (limit 4096B/iter), windowSlopes=[-82,-82,164,-82,-82]
+2) Negative deliberate Perceus RC cycle leak (~64KiB/iter): P1=FAIL — RSS growth exceeded threshold across 200/400/600/800/1000/1200 iters: first=20299776B, last=102662144B, delta=82362368B, slope=82362B/iter, windowSlopes=[82412,82493,82166,82248,82493]
+3) Negative ignored AXIOM_PERCEUS_ITERS (fixed 50): P1=FAIL — Perceus iteration mismatch: requested AXIOM_PERCEUS_ITERS=200, actual echoed iters=50
+4) Negative missing echo marker: P1=UNKNOWN — Missing or duplicate 'AXIOM_Q08_PERCEUS:iters=<N>,dispatches=<D>' echo marker at requested iters=200
