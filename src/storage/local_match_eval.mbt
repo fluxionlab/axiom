@@ -80,6 +80,7 @@ pub fn is_local_only_match_exp(mapping : EntityMapping, exp : MatchExp) -> Bool 
     MatchExp::Not(inner) => is_local_only_match_exp(mapping, inner)
     MatchExp::RelationMatch(_, _)
     | MatchExp::RelationLinkMatch(_, _, _)
+    | MatchExp::HierarchyMatch(..)
     | MatchExp::CustomOp(_, _, _) => false
   }
 }
@@ -127,6 +128,7 @@ fn collect_local_match_columns(
     MatchExp::Not(inner) => collect_local_match_columns(mapping, inner, out)
     MatchExp::RelationMatch(_, _)
     | MatchExp::RelationLinkMatch(_, _, _)
+    | MatchExp::HierarchyMatch(..)
     | MatchExp::CustomOp(_, _, _) => ()
   }
 }
@@ -651,6 +653,7 @@ fn ERStorage::eval_local_match_exp(
     }
     MatchExp::RelationMatch(_, _)
     | MatchExp::RelationLinkMatch(_, _, _)
+    | MatchExp::HierarchyMatch(..)
     | MatchExp::CustomOp(_, _, _) =>
       raise StorageError::InvalidQuery(
         "eval_local_match_exp called on non-local MatchExp",

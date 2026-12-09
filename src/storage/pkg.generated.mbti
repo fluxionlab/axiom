@@ -65,6 +65,48 @@ pub(all) suberror StorageError {
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) struct AggregateMetric {
+  alias_name : String
+  op : AggregateOp
+}
+pub fn AggregateMetric::avg(String, String) -> Self
+pub fn AggregateMetric::count(String, String) -> Self
+pub fn AggregateMetric::count_all(alias_name? : String) -> Self
+pub fn AggregateMetric::count_distinct(String, String) -> Self
+pub fn AggregateMetric::max(String, String) -> Self
+pub fn AggregateMetric::min(String, String) -> Self
+pub fn AggregateMetric::sum(String, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AggregateOp {
+  CountAll
+  Count(String)
+  CountDistinct(String)
+  Sum(String)
+  Min(String)
+  Max(String)
+  Avg(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AggregateRequest {
+  match_exp : MatchExp
+  group_by : Array[String]
+  metrics : Array[AggregateMetric]
+  having : HavingExp?
+  order_by : Array[OrderBy]
+  limit : Int32?
+  offset : Int32?
+}
+pub fn AggregateRequest::new(match_exp? : MatchExp, group_by? : Array[String], metrics~ : Array[AggregateMetric], having? : HavingExp?, order_by? : Array[OrderBy], limit? : Int32?, offset? : Int32?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AggregateRow {
+  group_keys : Map[String, @driver.SqlValue]
+  metrics : Map[String, @driver.SqlValue]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum AtomicTarget {
   RecordField(entity~ : String, record_id~ : String, property~ : String)
   GlobalKey(String)
@@ -142,6 +184,13 @@ pub(all) enum DispatchIdempotencyState {
   Succeeded
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum DistanceMetric {
+  L2
+  Cosine
+  InnerProduct
+}
+
 pub struct ERStorage {
   schema : @core.Schema
   table_map : EntityToTableMap
@@ -150,6 +199,8 @@ pub struct ERStorage {
   property_types : PropertyTypeRegistry
   // private fields
 }
+pub async fn ERStorage::aggregate(Self, &@driver.DatabaseDriver, String, AggregateRequest) -> Array[AggregateRow] raise StorageError
+pub async fn ERStorage::aggregate_in_tx(Self, &@driver.TransactionConn, String, AggregateRequest) -> Array[AggregateRow] raise StorageError
 pub async fn ERStorage::atomic_compare_and_set(Self, &@driver.DatabaseDriver, AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise StorageError
 pub async fn ERStorage::atomic_compare_and_set_global(Self, &@driver.DatabaseDriver, String, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise StorageError
 pub async fn ERStorage::atomic_compare_and_set_global_in_tx(Self, &@driver.TransactionConn, String, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?, supports_for_update? : Bool?) -> Bool raise StorageError
@@ -163,6 +214,9 @@ pub async fn ERStorage::atomic_increment_in_tx(Self, &@driver.TransactionConn, A
 pub async fn ERStorage::claim_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, Int64, supports_for_update? : Bool?) -> DispatchIdempotencyClaimOutcome raise StorageError
 pub async fn ERStorage::compare_and_set_record(Self, &@driver.DatabaseDriver, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : UpdateOldRecordPolicy) -> CasUpdateOutcome raise StorageError
 pub async fn ERStorage::compare_and_set_record_in_tx(Self, &@driver.TransactionConn, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : UpdateOldRecordPolicy) -> CasUpdateOutcome raise StorageError
+pub fn ERStorage::compile_find_sql(Self, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?) -> (String, Array[@driver.SqlValue]) raise StorageError
+pub async fn ERStorage::count(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp) -> Int64 raise StorageError
+pub async fn ERStorage::count_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp) -> Int64 raise StorageError
 pub async fn ERStorage::create(Self, &@driver.DatabaseDriver, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::create_in_tx(Self, &@driver.TransactionConn, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::create_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent], properties? : Map[String, @driver.SqlValue]) -> Record raise StorageError
@@ -170,15 +224,19 @@ pub async fn ERStorage::create_relation_in_tx(Self, &@driver.TransactionConn, St
 pub async fn ERStorage::create_with_relations(Self, &@driver.DatabaseDriver, String, WriteWithRelations, Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::create_with_relations_in_tx(Self, &@driver.TransactionConn, String, WriteWithRelations, Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::delete(Self, &@driver.DatabaseDriver, String, MatchExp, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
+pub async fn ERStorage::delete_beyond_cap_window_in_tx(Self, &@driver.TransactionConn, String, Array[String], Int32, Array[String]) -> Int32 raise StorageError
 pub async fn ERStorage::delete_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation_in_tx(Self, &@driver.TransactionConn, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub fn ERStorage::entity_creation_order(Self) -> Array[String]
 pub fn ERStorage::eval_local_match_exp_bool(Self, EntityMapping, MatchExp, Map[String, @driver.SqlValue]) -> Bool raise StorageError
 pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?) -> Array[Record] raise StorageError
+pub async fn ERStorage::find_beyond_cap_ids_in_tx(Self, &@driver.TransactionConn, String, Array[String], Int32, Array[String], limit? : Int32?) -> Array[String] raise StorageError
 pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_one(Self, &@driver.DatabaseDriver, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?) -> Record? raise StorageError
 pub async fn ERStorage::find_one_in_tx(Self, &@driver.TransactionConn, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?) -> Record? raise StorageError
+pub async fn ERStorage::find_page(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, order_by? : Array[OrderBy], page~ : PageRequest, include_total? : Bool) -> PageResult raise StorageError
+pub async fn ERStorage::find_page_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, order_by? : Array[OrderBy], page~ : PageRequest, include_total? : Bool) -> PageResult raise StorageError
 pub async fn ERStorage::find_relation_by_id(Self, &@driver.DatabaseDriver, String, String) -> Record? raise StorageError
 pub async fn ERStorage::find_relation_by_id_in_tx(Self, &@driver.TransactionConn, String, String) -> Record? raise StorageError
 pub async fn ERStorage::find_relations(Self, &@driver.DatabaseDriver, String, source_id? : String?, target_id? : String?) -> Array[Record] raise StorageError
@@ -265,6 +323,21 @@ pub(all) enum FieldRefOp {
   Gte
   Lt
   Lte
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HavingExp {
+  Eq(String, @driver.SqlValue)
+  Ne(String, @driver.SqlValue)
+  Gt(String, @driver.SqlValue)
+  Gte(String, @driver.SqlValue)
+  Lt(String, @driver.SqlValue)
+  Lte(String, @driver.SqlValue)
+  IsNull(String)
+  IsNotNull(String)
+  And(HavingExp, HavingExp)
+  Or(HavingExp, HavingExp)
+  Not(HavingExp)
 }
 
 #derive(Eq, @debug.Debug)
@@ -370,11 +443,13 @@ pub(all) enum MatchExp {
   FieldRef(String, FieldRefOp, String)
   RelationMatch(String, MatchExp)
   RelationLinkMatch(String, MatchExp, MatchExp)
+  HierarchyMatch(parent_key~ : String, root_id~ : @driver.SqlValue, direction~ : @core.HierarchyDirection, include_self~ : Bool, max_depth~ : Int32)
   CustomOp(String, String, @driver.SqlValue)
   And(MatchExp, MatchExp)
   Or(MatchExp, MatchExp)
   Not(MatchExp)
 }
+pub fn MatchExp::hierarchy(parent_key~ : String, root_id~ : @driver.SqlValue, direction? : @core.HierarchyDirection, include_self? : Bool, max_depth? : Int32) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MergedInputMapping {
@@ -422,11 +497,34 @@ pub(all) enum NullsOrder {
 #derive(Eq, @debug.Debug)
 pub(all) struct OrderBy {
   property : String
+  expr : OrderByExpr
   direction : SortDirection
   nulls : NullsOrder?
 }
 pub fn OrderBy::asc(String, nulls? : NullsOrder?) -> Self
+pub fn OrderBy::by_expr(OrderByExpr, direction? : SortDirection, nulls? : NullsOrder?) -> Self
 pub fn OrderBy::desc(String, nulls? : NullsOrder?) -> Self
+pub fn OrderBy::distance(String, Array[Double], metric? : DistanceMetric, direction? : SortDirection, nulls? : NullsOrder?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OrderByExpr {
+  Property(String)
+  Distance(property~ : String, vector~ : Array[Double], metric~ : DistanceMetric)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PageRequest {
+  Offset(limit~ : Int32, offset~ : Int32)
+  Keyset(limit~ : Int32, cursor~ : String?)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PageResult {
+  items : Array[Record]
+  total_count : Int64?
+  next_cursor : String?
+  has_more : Bool
+}
 
 pub struct PropertyTypeCodec {
   type_name : String

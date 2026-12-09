@@ -347,22 +347,84 @@ pub(all) enum NullsOrder {
 }
 
 ///|
+/// Vector distance metric for PostgreSQL `pgvector` distance ordering (`OrderByExpr::Distance`).
+#derive(Eq, Debug)
+pub(all) enum DistanceMetric {
+  L2
+  Cosine
+  InnerProduct
+}
+
+///|
+/// Ordering expression supporting standard scalar/to-one property paths and
+/// PostgreSQL parameterized vector distance expressions.
+#derive(Eq, Debug)
+pub(all) enum OrderByExpr {
+  Property(String)
+  Distance(
+    property~ : String,
+    vector~ : Array[Double],
+    metric~ : DistanceMetric,
+  )
+}
+
+///|
 /// Single ordering clause for `Modifier.order_by`.
 #derive(Eq, Debug)
 pub(all) struct OrderBy {
   property : String
+  expr : OrderByExpr
   direction : SortDirection
   nulls : NullsOrder?
 }
 
 ///|
 pub fn OrderBy::asc(property : String, nulls~ : NullsOrder? = None) -> OrderBy {
-  { property, direction: SortDirection::Asc, nulls, }
+  {
+    property,
+    expr: OrderByExpr::Property(property),
+    direction: SortDirection::Asc,
+    nulls,
+  }
 }
 
 ///|
 pub fn OrderBy::desc(property : String, nulls~ : NullsOrder? = None) -> OrderBy {
-  { property, direction: SortDirection::Desc, nulls, }
+  {
+    property,
+    expr: OrderByExpr::Property(property),
+    direction: SortDirection::Desc,
+    nulls,
+  }
+}
+
+///|
+pub fn OrderBy::by_expr(
+  expr : OrderByExpr,
+  direction~ : SortDirection = SortDirection::Asc,
+  nulls~ : NullsOrder? = None,
+) -> OrderBy {
+  let property = match expr {
+    OrderByExpr::Property(p) => p
+    OrderByExpr::Distance(property~, ..) => property
+  }
+  { property, expr, direction, nulls, }
+}
+
+///|
+pub fn OrderBy::distance(
+  property : String,
+  vector : Array[Double],
+  metric~ : DistanceMetric = DistanceMetric::Cosine,
+  direction~ : SortDirection = SortDirection::Asc,
+  nulls~ : NullsOrder? = None,
+) -> OrderBy {
+  {
+    property,
+    expr: OrderByExpr::Distance(property~, vector~, metric~),
+    direction,
+    nulls,
+  }
 }
 
 ///|
@@ -408,10 +470,34 @@ pub(all) enum MatchExp {
   FieldRef(String, FieldRefOp, String)
   RelationMatch(String, MatchExp)
   RelationLinkMatch(String, MatchExp, MatchExp)
+  HierarchyMatch(
+    parent_key~ : String,
+    root_id~ : @driver.SqlValue,
+    direction~ : @core.HierarchyDirection,
+    include_self~ : Bool,
+    max_depth~ : Int32,
+  )
   CustomOp(String, String, @driver.SqlValue)
   And(MatchExp, MatchExp)
   Or(MatchExp, MatchExp)
   Not(MatchExp)
+}
+
+///|
+pub fn MatchExp::hierarchy(
+  parent_key~ : String,
+  root_id~ : @driver.SqlValue,
+  direction~ : @core.HierarchyDirection = @core.HierarchyDirection::Descendants,
+  include_self~ : Bool = true,
+  max_depth~ : Int32 = 64,
+) -> MatchExp {
+  MatchExp::HierarchyMatch(
+    parent_key~,
+    root_id~,
+    direction~,
+    include_self~,
+    max_depth~,
+  )
 }
 
 ///|
@@ -648,4 +734,149 @@ pub(all) enum UpsertOutcome {
   Inserted(Record)
   Updated(Record)
   Unchanged(Record)
+}
+
+///|
+/// Aggregate function applied to a column or group in `AggregateMetric`.
+#derive(Eq, Debug)
+pub(all) enum AggregateOp {
+  CountAll
+  Count(String)
+  CountDistinct(String)
+  Sum(String)
+  Min(String)
+  Max(String)
+  Avg(String)
+}
+
+///|
+/// Named aggregate output metric for `AggregateRequest`.
+#derive(Eq, Debug)
+pub(all) struct AggregateMetric {
+  alias_name : String
+  op : AggregateOp
+}
+
+///|
+pub fn AggregateMetric::count_all(
+  alias_name~ : String = "count",
+) -> AggregateMetric {
+  { alias_name, op: AggregateOp::CountAll, }
+}
+
+///|
+pub fn AggregateMetric::count(
+  alias_name : String,
+  property : String,
+) -> AggregateMetric {
+  { alias_name, op: AggregateOp::Count(property), }
+}
+
+///|
+pub fn AggregateMetric::count_distinct(
+  alias_name : String,
+  property : String,
+) -> AggregateMetric {
+  { alias_name, op: AggregateOp::CountDistinct(property), }
+}
+
+///|
+pub fn AggregateMetric::sum(
+  alias_name : String,
+  property : String,
+) -> AggregateMetric {
+  { alias_name, op: AggregateOp::Sum(property), }
+}
+
+///|
+pub fn AggregateMetric::min(
+  alias_name : String,
+  property : String,
+) -> AggregateMetric {
+  { alias_name, op: AggregateOp::Min(property), }
+}
+
+///|
+pub fn AggregateMetric::max(
+  alias_name : String,
+  property : String,
+) -> AggregateMetric {
+  { alias_name, op: AggregateOp::Max(property), }
+}
+
+///|
+pub fn AggregateMetric::avg(
+  alias_name : String,
+  property : String,
+) -> AggregateMetric {
+  { alias_name, op: AggregateOp::Avg(property), }
+}
+
+///|
+/// Predicate over aggregate output aliases or grouped columns compiled to SQL `HAVING`.
+#derive(Eq, Debug)
+pub(all) enum HavingExp {
+  Eq(String, @driver.SqlValue)
+  Ne(String, @driver.SqlValue)
+  Gt(String, @driver.SqlValue)
+  Gte(String, @driver.SqlValue)
+  Lt(String, @driver.SqlValue)
+  Lte(String, @driver.SqlValue)
+  IsNull(String)
+  IsNotNull(String)
+  And(HavingExp, HavingExp)
+  Or(HavingExp, HavingExp)
+  Not(HavingExp)
+}
+
+///|
+/// Declarative SQL `GROUP BY` + aggregate query request executed by `ERStorage::aggregate*`.
+#derive(Eq, Debug)
+pub(all) struct AggregateRequest {
+  match_exp : MatchExp
+  group_by : Array[String]
+  metrics : Array[AggregateMetric]
+  having : HavingExp?
+  order_by : Array[OrderBy]
+  limit : Int32?
+  offset : Int32?
+}
+
+///|
+pub fn AggregateRequest::new(
+  match_exp~ : MatchExp = MatchExp::All,
+  group_by~ : Array[String] = [],
+  metrics~ : Array[AggregateMetric],
+  having~ : HavingExp? = None,
+  order_by~ : Array[OrderBy] = [],
+  limit~ : Int32? = None,
+  offset~ : Int32? = None,
+) -> AggregateRequest {
+  { match_exp, group_by, metrics, having, order_by, limit, offset, }
+}
+
+///|
+/// Single grouped result row returned by `ERStorage::aggregate*`.
+#derive(Eq, Debug)
+pub(all) struct AggregateRow {
+  group_keys : Map[String, @driver.SqlValue]
+  metrics : Map[String, @driver.SqlValue]
+}
+
+///|
+/// Pagination request mode for `ERStorage::find_page*`.
+#derive(Eq, Debug)
+pub(all) enum PageRequest {
+  Offset(limit~ : Int32, offset~ : Int32)
+  Keyset(limit~ : Int32, cursor~ : String?)
+}
+
+///|
+/// Paginated query result returned by `ERStorage::find_page*`.
+#derive(Eq, Debug)
+pub(all) struct PageResult {
+  items : Array[Record]
+  total_count : Int64?
+  next_cursor : String?
+  has_more : Bool
 }

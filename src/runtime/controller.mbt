@@ -160,6 +160,45 @@ pub async fn ConditionCheckContext::get_global_value(
 }
 
 ///|
+pub async fn ConditionCheckContext::count(
+  self : ConditionCheckContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+) -> Int64 raise RuntimeError {
+  self.reader.count(self.storage, entity_name, match_exp~)
+}
+
+///|
+pub async fn ConditionCheckContext::aggregate(
+  self : ConditionCheckContext,
+  entity_name : String,
+  request : @storage.AggregateRequest,
+) -> Array[@storage.AggregateRow] raise RuntimeError {
+  self.reader.aggregate(self.storage, entity_name, request)
+}
+
+///|
+pub async fn ConditionCheckContext::find_page(
+  self : ConditionCheckContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  order_by~ : Array[@storage.OrderBy] = [],
+  page~ : @storage.PageRequest,
+  include_total~ : Bool = false,
+) -> @storage.PageResult raise RuntimeError {
+  self.reader.find_page(
+    self.storage,
+    entity_name,
+    match_exp~,
+    query~,
+    order_by~,
+    page~,
+    include_total~,
+  )
+}
+
+///|
 /// Explicitly rejects nested `dispatch` calls from within admission condition guards (`D-05`).
 pub fn ConditionCheckContext::dispatch(
   self : ConditionCheckContext,
@@ -361,6 +400,51 @@ pub async fn ActionWriteContext::get_global_value(
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
   self.storage.get_global_value_in_tx(self.tx, key) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn ActionWriteContext::count(
+  self : ActionWriteContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+) -> Int64 raise RuntimeError {
+  self.storage.count_in_tx(self.tx, entity_name, match_exp~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn ActionWriteContext::aggregate(
+  self : ActionWriteContext,
+  entity_name : String,
+  request : @storage.AggregateRequest,
+) -> Array[@storage.AggregateRow] raise RuntimeError {
+  self.storage.aggregate_in_tx(self.tx, entity_name, request) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn ActionWriteContext::find_page(
+  self : ActionWriteContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  order_by~ : Array[@storage.OrderBy] = [],
+  page~ : @storage.PageRequest,
+  include_total~ : Bool = false,
+) -> @storage.PageResult raise RuntimeError {
+  self.storage.find_page_in_tx(
+    self.tx,
+    entity_name,
+    match_exp~,
+    query~,
+    order_by~,
+    page~,
+    include_total~,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -1735,6 +1819,10 @@ async fn Controller::execute_dispatch_attempt_in_tx(
     Some(p) => p.redacted_payload_items
     None => []
   }
+  let capture_result_ids = match plan_opt {
+    Some(p) => p.capture_result_ids
+    None => false
+  }
   let events : Array[@storage.RecordMutationEvent] = []
   match participation {
     Some((ns, key)) => {
@@ -1924,6 +2012,49 @@ async fn Controller::execute_dispatch_attempt_in_tx(
     self.execute_get_query(ReadExecutor::Tx(tx), interaction, query_opt)
   } else {
     []
+  }
+
+  // Persist ordered result IDs into `_InteractionEvent_.result_ids_json` in the same tx
+  // when `EventPersistence::TransactionalAudit(capture_result_ids=true)` is active (`D-07`, `C03-02`).
+  if persist_event && capture_result_ids && ev_id.length() > 0 {
+    let has_result_ids_col = match
+      self.storage.table_map.entities.get(interaction.event_entity_name) {
+      Some(m) => m.column_by_property.contains("result_ids_json")
+      None => false
+    }
+    if has_result_ids_col {
+      let result_ids : Array[Json] = []
+      if is_get {
+        for rec in data {
+          match rec.id() {
+            Some(rid) => result_ids.push(Json::string(rid))
+            None => ()
+          }
+        }
+      } else {
+        let seen_ids : Map[String, Bool] = Map([])
+        for ev in events {
+          if ev.record_name != interaction.event_entity_name &&
+            ev.record_id.length() > 0 &&
+            !seen_ids.contains(ev.record_id) {
+            seen_ids.set(ev.record_id, true)
+            result_ids.push(Json::string(ev.record_id))
+          }
+        }
+      }
+      let ids_json = Json::array(result_ids).stringify()
+      let audit_events : Array[@storage.RecordMutationEvent] = []
+      let _ = self.storage.update_in_tx(
+        tx,
+        interaction.event_entity_name,
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ev_id)),
+        Map([("result_ids_json", @driver.SqlValue::Text(ids_json))]),
+        audit_events,
+        old_record_policy=@storage.UpdateOldRecordPolicy::PlanDriven,
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+    }
   }
 
   let after_dispatch_context : Map[String, Json] = Map([])
@@ -2816,8 +2947,9 @@ pub async fn Controller::find_records(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  modifier~ : @storage.Modifier? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find(self.driver, entity_name, match_exp~, query~) catch {
+  self.storage.find(self.driver, entity_name, match_exp~, query~, modifier~) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -2829,8 +2961,57 @@ pub async fn Controller::find_one(
   entity_name : String,
   match_exp : @storage.MatchExp,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  modifier~ : @storage.Modifier? = None,
 ) -> @storage.Record? raise RuntimeError {
-  self.storage.find_one(self.driver, entity_name, match_exp, query~) catch {
+  self.storage.find_one(self.driver, entity_name, match_exp, query~, modifier~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Counts records matching `match_exp` via SQL `SELECT COUNT(*)`.
+pub async fn Controller::count(
+  self : Controller,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+) -> Int64 raise RuntimeError {
+  self.storage.count(self.driver, entity_name, match_exp~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Executes a parameterized SQL `GROUP BY` / aggregate query via `ERStorage`.
+pub async fn Controller::aggregate(
+  self : Controller,
+  entity_name : String,
+  request : @storage.AggregateRequest,
+) -> Array[@storage.AggregateRow] raise RuntimeError {
+  self.storage.aggregate(self.driver, entity_name, request) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Executes paginated SQL queries (`Offset` or `Keyset` cursor) via `ERStorage`.
+pub async fn Controller::find_page(
+  self : Controller,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  order_by~ : Array[@storage.OrderBy] = [],
+  page~ : @storage.PageRequest,
+  include_total~ : Bool = false,
+) -> @storage.PageResult raise RuntimeError {
+  self.storage.find_page(
+    self.driver,
+    entity_name,
+    match_exp~,
+    query~,
+    order_by~,
+    page~,
+    include_total~,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }

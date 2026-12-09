@@ -24,226 +24,6 @@ pub(all) enum EntityRetentionHookOutcome {
 }
 
 ///|
-fn retention_bytes_hex(bs : Bytes) -> String {
-  let digits = "0123456789abcdef".to_array()
-  let buf = StringBuilder()
-  for i = 0; i < bs.length(); i = i + 1 {
-    let b = bs[i].to_int()
-    buf.write_char(digits[(b >> 4) & 0x0f])
-    buf.write_char(digits[b & 0x0f])
-  }
-  buf.to_string()
-}
-
-///|
-fn stable_partition_key_part(val : @driver.SqlValue?) -> String {
-  match val {
-    None | Some(@driver.SqlValue::Null) => "null"
-    Some(@driver.SqlValue::Int(i)) => "int:" + i.to_string()
-    Some(@driver.SqlValue::Float(f)) => "float:" + f.to_string()
-    Some(@driver.SqlValue::Decimal(d)) => "dec:" + d.normalize().to_string()
-    Some(@driver.SqlValue::Bool(b)) =>
-      if b {
-        "bool:true"
-      } else {
-        "bool:false"
-      }
-    Some(@driver.SqlValue::Text(s)) =>
-      "text:" + s.length().to_string() + ":" + s
-    Some(@driver.SqlValue::Bytes(bs)) =>
-      "bytes:" + bs.length().to_string() + ":" + retention_bytes_hex(bs)
-  }
-}
-
-///|
-fn stable_partition_key(
-  row : @storage.Record,
-  partition_by : Array[String],
-) -> String {
-  if partition_by.length() == 0 {
-    return ""
-  }
-  let parts : Array[String] = []
-  for prop in partition_by {
-    parts.push(stable_partition_key_part(row.get(prop)))
-  }
-  parts.join("\u{0001}")
-}
-
-///|
-fn lexical_compare_string(a : String, b : String) -> Int32 {
-  let ac = a.to_array()
-  let bc = b.to_array()
-  let min_len = if ac.length() < bc.length() {
-    ac.length()
-  } else {
-    bc.length()
-  }
-  for i = 0; i < min_len; i = i + 1 {
-    let ca = ac[i].to_int()
-    let cb = bc[i].to_int()
-    if ca < cb {
-      return -1
-    }
-    if ca > cb {
-      return 1
-    }
-  }
-  if ac.length() < bc.length() {
-    -1
-  } else if ac.length() > bc.length() {
-    1
-  } else {
-    0
-  }
-}
-
-///|
-/// DESC comparator for `SqlValue`: higher / later values rank first (return -1).
-/// `None` / `SqlValue::Null` sorts last (oldest for retention purposes).
-fn compare_sql_value_desc(
-  a : @driver.SqlValue?,
-  b : @driver.SqlValue?,
-) -> Int32 {
-  let a_null = match a {
-    None | Some(@driver.SqlValue::Null) => true
-    Some(_) => false
-  }
-  let b_null = match b {
-    None | Some(@driver.SqlValue::Null) => true
-    Some(_) => false
-  }
-  if a_null && b_null {
-    return 0
-  }
-  if a_null {
-    return 1
-  }
-  if b_null {
-    return -1
-  }
-  match (a.unwrap(), b.unwrap()) {
-    (@driver.SqlValue::Int(x), @driver.SqlValue::Int(y)) =>
-      if x > y {
-        -1
-      } else if x < y {
-        1
-      } else {
-        0
-      }
-    (@driver.SqlValue::Float(x), @driver.SqlValue::Float(y)) =>
-      if x > y {
-        -1
-      } else if x < y {
-        1
-      } else {
-        0
-      }
-    (@driver.SqlValue::Decimal(x), @driver.SqlValue::Decimal(y)) =>
-      -x.compare(y)
-    (@driver.SqlValue::Int(x), @driver.SqlValue::Float(y)) => {
-      let xd = x.to_double()
-      if xd > y {
-        -1
-      } else if xd < y {
-        1
-      } else {
-        0
-      }
-    }
-    (@driver.SqlValue::Float(x), @driver.SqlValue::Int(y)) => {
-      let yd = y.to_double()
-      if x > yd {
-        -1
-      } else if x < yd {
-        1
-      } else {
-        0
-      }
-    }
-    (@driver.SqlValue::Text(x), @driver.SqlValue::Text(y)) => {
-      let cmp = lexical_compare_string(x, y)
-      if cmp > 0 {
-        -1
-      } else if cmp < 0 {
-        1
-      } else {
-        0
-      }
-    }
-    (@driver.SqlValue::Bool(x), @driver.SqlValue::Bool(y)) =>
-      if x == y {
-        0
-      } else if x {
-        -1
-      } else {
-        1
-      }
-    (@driver.SqlValue::Bytes(x), @driver.SqlValue::Bytes(y)) => {
-      let min_len = if x.length() < y.length() {
-        x.length()
-      } else {
-        y.length()
-      }
-      for i = 0; i < min_len; i = i + 1 {
-        let bx = x[i].to_int()
-        let by = y[i].to_int()
-        if bx > by {
-          return -1
-        }
-        if bx < by {
-          return 1
-        }
-      }
-      if x.length() > y.length() {
-        -1
-      } else if x.length() < y.length() {
-        1
-      } else {
-        0
-      }
-    }
-    (x, y) => {
-      let sx = stable_partition_key_part(Some(x))
-      let sy = stable_partition_key_part(Some(y))
-      let cmp = lexical_compare_string(sx, sy)
-      if cmp > 0 {
-        -1
-      } else if cmp < 0 {
-        1
-      } else {
-        0
-      }
-    }
-  }
-}
-
-///|
-/// Total DESC order over `order_by` keys with deterministic `id` DESC tie-breaker.
-fn compare_retention_order(
-  a : @storage.Record,
-  b : @storage.Record,
-  order_by : Array[String],
-) -> Int32 {
-  for key in order_by {
-    let cmp = compare_sql_value_desc(a.get(key), b.get(key))
-    if cmp != 0 {
-      return cmp
-    }
-  }
-  let aid = a.id().unwrap_or("")
-  let bid = b.id().unwrap_or("")
-  let id_cmp = lexical_compare_string(aid, bid)
-  if id_cmp > 0 {
-    -1
-  } else if id_cmp < 0 {
-    1
-  } else {
-    0
-  }
-}
-
-///|
 fn is_retryable_retention_error(err : RuntimeError) -> Bool {
   match err {
     RuntimeError::Driver(@driver.DriverError::RetryableConflict(..)) => true
@@ -276,6 +56,90 @@ async fn[T] Controller::run_retention_batch_tx(
       }
     }
   }
+}
+
+///|
+fn side_effect_watches_delete(
+  se : @core.RecordMutationSideEffect,
+  entity_name : String,
+) -> Bool {
+  if se.record_name != entity_name && se.record_name != "*" {
+    return false
+  }
+  if se.mutation_types.length() == 0 {
+    return true
+  }
+  se.mutation_types.contains(@core.MutationEventKind::Delete)
+}
+
+///|
+/// Determines whether `EntityRetention::Cap` on `entity_name` can be pushed down to a
+/// single SQL `ROW_NUMBER() OVER (...)` window `DELETE` with zero `SELECT` round-trips (`D-05`).
+/// Returns `false` whenever any downstream `Delete` subscriber, hook, side effect, derived view,
+/// merged discriminator, relation endpoint, or incoming foreign key requires `delete_in_tx` +
+/// `Scheduler::propagate`.
+fn Controller::can_use_direct_window_cap_delete(
+  self : Controller,
+  sched : Scheduler,
+  entity_name : String,
+) -> Bool {
+  if self.hooks.length() > 0 || self.async_hooks.length() > 0 {
+    return false
+  }
+  let mapping = match self.storage.table_map.entities.get(entity_name) {
+    Some(m) => m
+    None => return false
+  }
+  let all_props : Array[String] = []
+  for col in mapping.columns {
+    all_props.push(col.property_name)
+  }
+  if sched.has_delete_subscribers(entity_name, all_props) {
+    return false
+  }
+  for se in self.schema.side_effects {
+    if side_effect_watches_delete(se, entity_name) {
+      return false
+    }
+  }
+  for se in self.extra_side_effects {
+    if side_effect_watches_delete(se, entity_name) {
+      return false
+    }
+  }
+  let mut has_view_dep = false
+  self.storage.table_map.views.each(fn(_vname, vm) {
+    if vm.direct_base_name == entity_name ||
+      vm.resolved_base_name == entity_name ||
+      vm.dep_entities.contains(entity_name) {
+      has_view_dep = true
+    }
+  })
+  if has_view_dep {
+    return false
+  }
+  if mapping.has_discriminator || mapping.relation_endpoints.length() > 0 {
+    return false
+  }
+  let mut has_incoming_fk = false
+  self.storage.table_map.entities.each(fn(_ename, other) {
+    if other.table_name != mapping.table_name {
+      for col in other.columns {
+        if col.references_table == Some(mapping.table_name) {
+          has_incoming_fk = true
+        }
+      }
+    }
+  })
+  if has_incoming_fk {
+    return false
+  }
+  self.storage.table_map.relations.each(fn(_rname, rel) {
+    if rel.source_entity == entity_name || rel.target_entity == entity_name {
+      has_incoming_fk = true
+    }
+  })
+  !has_incoming_fk
 }
 
 ///|
@@ -358,6 +222,12 @@ async fn Controller::delete_expired_by_ttl(
 }
 
 ///|
+/// Enforces `EntityRetention::Cap` using pure SQL `ROW_NUMBER() OVER (...)` window pushdown (`D-05`):
+/// - Without downstream `Delete` subscribers/hooks/relations: executes a single SQL window `DELETE`
+///   with zero `SELECT` round-trips.
+/// - With downstream `Delete` subscribers: queries ONLY excess record IDs (`__rn > retain_latest`,
+///   `LIMIT batch_size`) in SQL without pulling or sorting the full table in memory, then deletes
+///   via `delete_in_tx` and propagates through `Scheduler::propagate_with_async_hooks`.
 async fn Controller::delete_beyond_cap(
   self : Controller,
   sched : Scheduler,
@@ -368,76 +238,39 @@ async fn Controller::delete_beyond_cap(
   now_ms : Int64,
   batch_size : Int32,
 ) -> Int32 raise RuntimeError {
-  let select_fields : Array[String] = ["id"]
-  for prop in partition_by {
-    if !select_fields.contains(prop) {
-      select_fields.push(prop)
-    }
-  }
-  for prop in order_by {
-    if !select_fields.contains(prop) {
-      select_fields.push(prop)
-    }
-  }
   let op_name = "maintain_entity_retention:" + entity_name
+  if self.can_use_direct_window_cap_delete(sched, entity_name) {
+    return self.run_retention_batch_tx(op_name, async fn(tx) {
+      self.storage.delete_beyond_cap_window_in_tx(
+        tx, entity_name, partition_by, retain_latest, order_by,
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+    })
+  }
   let mut total_removed = 0
   for ;; {
-    let (excess_count, deleted_count, events) : (
+    let (fetched_count, deleted_count, events) : (
       Int32,
       Int32,
       Array[@storage.RecordMutationEvent],
     ) = self.run_retention_batch_tx(op_name, async fn(tx) {
-      let rows = self.storage.find_in_tx(
+      let excess_ids = self.storage.find_beyond_cap_ids_in_tx(
         tx,
         entity_name,
-        query=@storage.AttributeQuery::Fields(select_fields),
+        partition_by,
+        retain_latest,
+        order_by,
+        limit=Some(batch_size),
       ) catch {
         err => raise RuntimeError::Storage(err)
-      }
-      if rows.length() == 0 {
-        return (0, 0, [])
-      }
-      let groups : Map[String, Array[@storage.Record]] = Map([])
-      let group_order : Array[String] = []
-      for row in rows {
-        let pkey = stable_partition_key(row, partition_by)
-        match groups.get(pkey) {
-          Some(arr) => arr.push(row)
-          None => {
-            groups.set(pkey, [row])
-            group_order.push(pkey)
-          }
-        }
-      }
-      let excess_ids : Array[String] = []
-      for pkey in group_order {
-        match groups.get(pkey) {
-          Some(group) if group.length() > retain_latest => {
-            group.sort_by(fn(a, b) { compare_retention_order(a, b, order_by) })
-            // Index 0 is newest (DESC). Keep [0, retain_latest); collect oldest first.
-            let mut idx = group.length() - 1
-            while idx >= retain_latest {
-              match group[idx].id() {
-                Some(rid) => excess_ids.push(rid)
-                None => ()
-              }
-              idx = idx - 1
-            }
-          }
-          _ => ()
-        }
       }
       if excess_ids.length() == 0 {
         return (0, 0, [])
       }
-      let take_count = if excess_ids.length() < batch_size {
-        excess_ids.length()
-      } else {
-        batch_size
-      }
       let batch_id_vals : Array[@driver.SqlValue] = []
-      for i = 0; i < take_count; i = i + 1 {
-        batch_id_vals.push(@driver.SqlValue::Text(excess_ids[i]))
+      for rid in excess_ids {
+        batch_id_vals.push(@driver.SqlValue::Text(rid))
       }
       let events : Array[@storage.RecordMutationEvent] = []
       let deleted = self.storage.delete_in_tx(
@@ -467,7 +300,7 @@ async fn Controller::delete_beyond_cap(
       }
     }
     total_removed = total_removed + deleted_count
-    if excess_count <= batch_size || deleted_count == 0 {
+    if fetched_count < batch_size || deleted_count == 0 {
       break
     }
   }
@@ -475,8 +308,109 @@ async fn Controller::delete_beyond_cap(
 }
 
 ///|
+/// Cleans up expired `_InteractionEvent_` audit rows for a single interaction that declared
+/// `EventPersistence::TransactionalAudit(retention_ttl_ms=Some(ttl_ms))` (`D-07`, `C03-02`).
+async fn Controller::delete_expired_audit_for_interaction(
+  self : Controller,
+  sched : Scheduler,
+  event_entity_name : String,
+  interaction_name : String,
+  ttl_ms : Int64,
+  now_ms : Int64,
+  batch_size : Int32,
+) -> Int32 raise RuntimeError {
+  let cutoff = now_ms - ttl_ms
+  let match_exp = @storage.MatchExp::And(
+    @storage.MatchExp::Eq(
+      "interaction_name",
+      @driver.SqlValue::Text(interaction_name),
+    ),
+    @storage.MatchExp::Lte("created_at", @driver.SqlValue::Int(cutoff)),
+  )
+  let op_name = "maintain_audit_retention:" + interaction_name
+  let mut total_removed = 0
+  for ;; {
+    let (found_count, deleted_count, events) : (
+      Int32,
+      Int32,
+      Array[@storage.RecordMutationEvent],
+    ) = self.run_retention_batch_tx(op_name, async fn(tx) {
+      let expired = self.storage.find_in_tx(
+        tx,
+        event_entity_name,
+        match_exp~,
+        query=@storage.AttributeQuery::Fields(["id"]),
+        limit=Some(batch_size),
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+      if expired.length() == 0 {
+        return (0, 0, [])
+      }
+      let id_vals : Array[@driver.SqlValue] = []
+      for row in expired {
+        match row.id() {
+          Some(rid) => id_vals.push(@driver.SqlValue::Text(rid))
+          None => ()
+        }
+      }
+      if id_vals.length() == 0 {
+        return (0, 0, [])
+      }
+      let events : Array[@storage.RecordMutationEvent] = []
+      let deleted = self.storage.delete_in_tx(
+        tx,
+        event_entity_name,
+        @storage.MatchExp::In("id", id_vals),
+        events,
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+      sched.propagate_with_async_hooks(
+        self.storage,
+        tx,
+        now_ms,
+        events,
+        self.hooks,
+        self.async_hooks,
+      )
+      for hook in self.hooks {
+        hook.before_commit(tx, events)
+      }
+      (expired.length(), deleted.length(), events)
+    })
+    if events.length() > 0 {
+      for hook in self.hooks {
+        hook.after_commit(op_name, events)
+      }
+    }
+    total_removed = total_removed + deleted_count
+    if found_count < batch_size || deleted_count == 0 {
+      break
+    }
+  }
+  total_removed
+}
+
+///|
+fn merge_retention_entity_report(
+  reports : Array[RetentionEntityReport],
+  entity_name : String,
+  removed : Int32,
+) -> Unit {
+  for i = 0; i < reports.length(); i = i + 1 {
+    if reports[i].entity_name == entity_name {
+      reports[i] = { entity_name, removed: reports[i].removed + removed, }
+      return
+    }
+  }
+  reports.push({ entity_name, removed, })
+}
+
+///|
 /// Enforces declared `Entity.retention` policies (`Forever`, `Ttl`, `Cap` with optional `ttl`)
-/// in independent batched retryable transactions per entity, propagating deletions through
+/// and `EventPersistence::TransactionalAudit(retention_ttl_ms=Some(...))` per-interaction audit
+/// TTL policies in independent batched retryable transactions, propagating deletions through
 /// `Scheduler::propagate` so downstream synchronous derived computations converge accurately.
 pub async fn Controller::maintain_entity_retention(
   self : Controller,
@@ -505,7 +439,11 @@ pub async fn Controller::maintain_entity_retention(
     Some(names) => {
       let set : Map[String, Bool] = Map([])
       for name in names {
-        if name.length() == 0 || self.schema.find_entity(name) is None {
+        if name.length() == 0 ||
+          (
+            self.schema.find_entity(name) is None &&
+            name != @core.interaction_event_entity_name
+          ) {
           raise RuntimeError::Storage(
             @storage.StorageError::UnknownEntity(name),
           )
@@ -538,7 +476,7 @@ pub async fn Controller::maintain_entity_retention(
           effective_now,
           effective_batch_size,
         )
-        entity_reports.push({ entity_name: entity.name, removed, })
+        merge_retention_entity_report(entity_reports, entity.name, removed)
         total_removed = total_removed + removed
       }
       Some(
@@ -572,10 +510,50 @@ pub async fn Controller::maintain_entity_retention(
             effective_now,
             effective_batch_size,
           )
-        entity_reports.push({ entity_name: entity.name, removed, })
+        merge_retention_entity_report(entity_reports, entity.name, removed)
         total_removed = total_removed + removed
       }
     }
+  }
+
+  // Per-interaction TransactionalAudit TTL cleanup (`D-07`, `C03-02`)
+  let audit_removed_by_entity : Map[String, Int32] = Map([])
+  let audit_entity_order : Array[String] = []
+  for ip in self.schema.plan().interaction_plans {
+    match ip.audit_retention_ttl_ms {
+      Some(ttl_ms) => {
+        let ev_ent_name = match
+          self.schema.find_interaction(ip.interaction_name) {
+          Some(inter) => inter.event_entity_name
+          None => @core.interaction_event_entity_name
+        }
+        match filter_set {
+          Some(set) if !set.contains(ev_ent_name) => continue
+          _ => ()
+        }
+        let removed = self.delete_expired_audit_for_interaction(
+          sched,
+          ev_ent_name,
+          ip.interaction_name,
+          ttl_ms,
+          effective_now,
+          effective_batch_size,
+        )
+        if !audit_removed_by_entity.contains(ev_ent_name) {
+          audit_entity_order.push(ev_ent_name)
+          audit_removed_by_entity.set(ev_ent_name, removed)
+        } else {
+          let prev = audit_removed_by_entity.get(ev_ent_name).unwrap_or(0)
+          audit_removed_by_entity.set(ev_ent_name, prev + removed)
+        }
+        total_removed = total_removed + removed
+      }
+      None => ()
+    }
+  }
+  for ev_ent_name in audit_entity_order {
+    let removed = audit_removed_by_entity.get(ev_ent_name).unwrap_or(0)
+    merge_retention_entity_report(entity_reports, ev_ent_name, removed)
   }
 
   { entities: entity_reports, removed: total_removed, }

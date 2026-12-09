@@ -150,6 +150,45 @@ pub async fn AfterDispatchContext::get_global_value(
 }
 
 ///|
+pub async fn AfterDispatchContext::count(
+  self : AfterDispatchContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+) -> Int64 raise RuntimeError {
+  self.reader.count(self.storage, entity_name, match_exp~)
+}
+
+///|
+pub async fn AfterDispatchContext::aggregate(
+  self : AfterDispatchContext,
+  entity_name : String,
+  request : @storage.AggregateRequest,
+) -> Array[@storage.AggregateRow] raise RuntimeError {
+  self.reader.aggregate(self.storage, entity_name, request)
+}
+
+///|
+pub async fn AfterDispatchContext::find_page(
+  self : AfterDispatchContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  order_by~ : Array[@storage.OrderBy] = [],
+  page~ : @storage.PageRequest,
+  include_total~ : Bool = false,
+) -> @storage.PageResult raise RuntimeError {
+  self.reader.find_page(
+    self.storage,
+    entity_name,
+    match_exp~,
+    query~,
+    order_by~,
+    page~,
+    include_total~,
+  )
+}
+
+///|
 /// Explicitly rejects nested `dispatch` calls from within `after_dispatch` handlers (`D-05`).
 pub fn AfterDispatchContext::dispatch(
   self : AfterDispatchContext,
@@ -237,6 +276,51 @@ pub async fn PostCommitContext::get_global_value(
 }
 
 ///|
+pub async fn PostCommitContext::count(
+  self : PostCommitContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+) -> Int64 raise RuntimeError {
+  self.storage.count(self.driver, entity_name, match_exp~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn PostCommitContext::aggregate(
+  self : PostCommitContext,
+  entity_name : String,
+  request : @storage.AggregateRequest,
+) -> Array[@storage.AggregateRow] raise RuntimeError {
+  self.storage.aggregate(self.driver, entity_name, request) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn PostCommitContext::find_page(
+  self : PostCommitContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  order_by~ : Array[@storage.OrderBy] = [],
+  page~ : @storage.PageRequest,
+  include_total~ : Bool = false,
+) -> @storage.PageResult raise RuntimeError {
+  self.storage.find_page(
+    self.driver,
+    entity_name,
+    match_exp~,
+    query~,
+    order_by~,
+    page~,
+    include_total~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
 /// Non-transactional context passed to `RecordMutationSideEffect` handlers after `COMMIT`.
 pub struct SideEffectContext {
   priv driver : &@driver.DatabaseDriver
@@ -297,6 +381,51 @@ pub async fn SideEffectContext::get_global_value(
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
   self.storage.get_global_value(self.driver, key) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn SideEffectContext::count(
+  self : SideEffectContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+) -> Int64 raise RuntimeError {
+  self.storage.count(self.driver, entity_name, match_exp~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn SideEffectContext::aggregate(
+  self : SideEffectContext,
+  entity_name : String,
+  request : @storage.AggregateRequest,
+) -> Array[@storage.AggregateRow] raise RuntimeError {
+  self.storage.aggregate(self.driver, entity_name, request) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn SideEffectContext::find_page(
+  self : SideEffectContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  order_by~ : Array[@storage.OrderBy] = [],
+  page~ : @storage.PageRequest,
+  include_total~ : Bool = false,
+) -> @storage.PageResult raise RuntimeError {
+  self.storage.find_page(
+    self.driver,
+    entity_name,
+    match_exp~,
+    query~,
+    order_by~,
+    page~,
+    include_total~,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }

@@ -169,6 +169,29 @@ fn describe_match_exp(exp : @storage.MatchExp) -> String {
       " | " +
       describe_match_exp(t) +
       ")"
+    @storage.MatchExp::HierarchyMatch(
+      parent_key~,
+      root_id~,
+      direction~,
+      include_self~,
+      max_depth~,
+    ) => {
+      let dir_s = match direction {
+        @core.HierarchyDirection::Descendants => "DESCENDANTS"
+        @core.HierarchyDirection::Ancestors => "ANCESTORS"
+      }
+      "HIERARCHY(" +
+      parent_key +
+      ", " +
+      fuzz_sql_value_str(root_id) +
+      ", " +
+      dir_s +
+      ", self=" +
+      include_self.to_string() +
+      ", max_depth=" +
+      max_depth.to_string() +
+      ")"
+    }
     @storage.MatchExp::CustomOp(f, op, v) =>
       f + " " + op + " " + fuzz_sql_value_str(v)
     @storage.MatchExp::And(l, r) =>

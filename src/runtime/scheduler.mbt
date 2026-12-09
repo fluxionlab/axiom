@@ -1216,6 +1216,21 @@ pub fn Scheduler::last_routed_computation_ids(
 }
 
 ///|
+fn Scheduler::has_delete_subscribers(
+  self : Scheduler,
+  entity_name : String,
+  all_property_names : Array[String],
+) -> Bool {
+  let probe = @storage.RecordMutationEvent::new(
+    kind=@core.MutationEventKind::Delete,
+    record_name=entity_name,
+    record_id="",
+    changed_keys=all_property_names,
+  )
+  self.source_map.route_candidates_for_event(probe).length() > 0
+}
+
+///|
 fn Scheduler::route_event(
   self : Scheduler,
   event : @storage.RecordMutationEvent,

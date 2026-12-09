@@ -46,8 +46,10 @@ pub(all) suberror RuntimeError {
 pub struct ActionWriteContext {
   // private fields
 }
+pub async fn ActionWriteContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
 pub async fn ActionWriteContext::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
 pub async fn ActionWriteContext::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
+pub async fn ActionWriteContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 pub async fn ActionWriteContext::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub async fn ActionWriteContext::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub fn ActionWriteContext::current_isolation(Self) -> @driver.IsolationLevel
@@ -55,6 +57,7 @@ pub async fn ActionWriteContext::delete_fact(Self, String, @storage.MatchExp) ->
 pub async fn ActionWriteContext::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
 pub fn ActionWriteContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
 pub async fn ActionWriteContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn ActionWriteContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
 pub async fn ActionWriteContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn ActionWriteContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn ActionWriteContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
@@ -78,9 +81,12 @@ pub struct AfterDispatchContext {
   mutations : Array[@storage.RecordMutationEvent]
   // private fields
 }
+pub async fn AfterDispatchContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+pub async fn AfterDispatchContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 pub fn AfterDispatchContext::current_isolation(Self) -> @driver.IsolationLevel
 pub fn AfterDispatchContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
 pub async fn AfterDispatchContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn AfterDispatchContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
 pub async fn AfterDispatchContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn AfterDispatchContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn AfterDispatchContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
@@ -126,8 +132,10 @@ pub struct BusinessTransactionScope {
   on_dispatch_error : BusinessTransactionOnDispatchError
   // private fields
 }
+pub async fn BusinessTransactionScope::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
 pub async fn BusinessTransactionScope::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
 pub async fn BusinessTransactionScope::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
+pub async fn BusinessTransactionScope::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 pub async fn BusinessTransactionScope::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub async fn BusinessTransactionScope::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub fn BusinessTransactionScope::current_isolation(Self) -> @driver.IsolationLevel
@@ -136,6 +144,7 @@ pub async fn BusinessTransactionScope::delete_fact(Self, String, @storage.MatchE
 pub async fn BusinessTransactionScope::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
 pub async fn BusinessTransactionScope::dispatch(Self, String, InteractionContext, max_retries? : Int32?, query? : GetQueryOptions?) -> DispatchResult raise RuntimeError
 pub async fn BusinessTransactionScope::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn BusinessTransactionScope::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
 pub async fn BusinessTransactionScope::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn BusinessTransactionScope::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn BusinessTransactionScope::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
@@ -153,7 +162,10 @@ pub struct ComputationContext {
   now_ms : Int64
   // private fields
 }
+pub async fn ComputationContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+pub async fn ComputationContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 pub async fn ComputationContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn ComputationContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
 pub async fn ComputationContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn ComputationContext::find_relation_by_id(Self, String, String) -> @storage.Record? raise RuntimeError
 pub async fn ComputationContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
@@ -254,9 +266,12 @@ pub struct ConditionCheckContext {
   interaction_ctx : InteractionContext
   // private fields
 }
+pub async fn ConditionCheckContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+pub async fn ConditionCheckContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 pub fn ConditionCheckContext::current_isolation(Self) -> @driver.IsolationLevel
 pub fn ConditionCheckContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
 pub async fn ConditionCheckContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn ConditionCheckContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
 pub async fn ConditionCheckContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn ConditionCheckContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn ConditionCheckContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
@@ -272,12 +287,14 @@ pub struct Controller {
   config : ControllerConfig
   // private fields
 }
+pub async fn Controller::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
 pub async fn Controller::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
 pub async fn Controller::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
 pub fn Controller::build_source_map(Self, strict? : Bool) -> ComputationSourceMap raise RuntimeError
 pub fn Controller::capabilities(Self) -> @driver.DriverCapability
 pub async fn Controller::claim_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, created_at? : Int64?) -> Unit raise RuntimeError
 pub fn Controller::computation_count(Self) -> Int32
+pub async fn Controller::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 pub async fn Controller::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub async fn Controller::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub async fn Controller::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
@@ -287,8 +304,9 @@ pub async fn Controller::dispatch(Self, String, InteractionContext, options? : D
 pub async fn Controller::dispatch_event_source(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
 pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
 pub fn Controller::effective_update_old_record_policy(Self, String) -> @storage.UpdateOldRecordPolicy
-pub async fn Controller::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
-pub async fn Controller::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn Controller::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> @storage.Record? raise RuntimeError
+pub async fn Controller::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+pub async fn Controller::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::finish_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, result_json? : String?, context_json? : String?, created_at? : Int64?) -> Unit raise RuntimeError
 pub async fn Controller::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
@@ -448,7 +466,10 @@ pub struct PostCommitContext {
   after_dispatch_context : Map[String, @json.Json]
   // private fields
 }
+pub async fn PostCommitContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+pub async fn PostCommitContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 pub async fn PostCommitContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn PostCommitContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
 pub async fn PostCommitContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn PostCommitContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn PostCommitContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
@@ -538,7 +559,10 @@ pub struct SideEffectContext {
   side_effect_name : String
   // private fields
 }
+pub async fn SideEffectContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+pub async fn SideEffectContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 pub async fn SideEffectContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn SideEffectContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
 pub async fn SideEffectContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn SideEffectContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn SideEffectContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
@@ -563,9 +587,12 @@ pub struct StorageTransactionScope {
   isolation : @driver.IsolationLevel
   // private fields
 }
+pub async fn StorageTransactionScope::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+pub async fn StorageTransactionScope::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 pub async fn StorageTransactionScope::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub fn StorageTransactionScope::dispatch(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
 pub async fn StorageTransactionScope::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn StorageTransactionScope::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
 pub async fn StorageTransactionScope::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub fn StorageTransactionScope::is_active(Self) -> Bool
 pub fn[T] StorageTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) -> T) -> BusinessTransactionResult[T] raise RuntimeError

@@ -2262,6 +2262,17 @@ fn ERStorage::compile_match_exp_with_alias(
         }
       }
     }
+    MatchExp::HierarchyMatch(
+      parent_key~,
+      root_id~,
+      direction~,
+      include_self~,
+      max_depth~,
+    ) =>
+      self.compile_hierarchy_match_cte(
+        mapping, parent_key, root_id, direction, include_self, max_depth, alias_name,
+        params, next_alias,
+      )
     MatchExp::And(left, right) => {
       let (l, n1) = self.compile_match_exp_with_alias(
         mapping, left, alias_name, params, next_alias,
@@ -2287,6 +2298,333 @@ fn ERStorage::compile_match_exp_with_alias(
       ("(NOT (" + s + "))", n1)
     }
   }
+}
+
+///|
+/// Resolves `parent_key` for `MatchExp::HierarchyMatch` to a physical column on `mapping`,
+/// supporting both direct scalar FK properties and self-referential inline FK relation names.
+fn ERStorage::resolve_hierarchy_parent_column(
+  self : ERStorage,
+  mapping : EntityMapping,
+  parent_key : String,
+) -> String raise StorageError {
+  if parent_key.length() == 0 {
+    raise StorageError::InvalidQuery(
+      "HierarchyMatch parent_key must not be empty on " + mapping.entity_name,
+    )
+  }
+  match mapping.column_by_property.get(parent_key) {
+    Some(col) =>
+      match col.logical_kind {
+        ColumnLogicalKind::Custom(type_name) =>
+          raise StorageError::InvalidQuery(
+            "HierarchyMatch parent_key '" +
+            parent_key +
+            "' cannot be custom property type '" +
+            type_name +
+            "'",
+          )
+        _ => return col.column_name
+      }
+    None => ()
+  }
+  match mapping.relation_endpoints.get(parent_key) {
+    Some(ep) => {
+      let (rel_mapping, _) = self.resolve_relation_target(ep.relation_name)
+      let target_base = self.table_map.resolve_base_entity_name(
+        ep.target_entity,
+      )
+      if target_base != mapping.entity_name {
+        raise StorageError::InvalidQuery(
+          "HierarchyMatch parent_key '" +
+          parent_key +
+          "' on " +
+          mapping.entity_name +
+          " must reference the same entity (found target '" +
+          ep.target_entity +
+          "')",
+        )
+      }
+      match rel_mapping.layout {
+        RelationLayout::InlineForeignKey(host_entity~, fk_column~, ..) =>
+          if host_entity == mapping.entity_name &&
+            is_fk_on_outer(rel_mapping, ep.direction) {
+            fk_column
+          } else {
+            raise StorageError::InvalidQuery(
+              "HierarchyMatch parent_key '" +
+              parent_key +
+              "' on " +
+              mapping.entity_name +
+              " must point from child to parent via an inline foreign key",
+            )
+          }
+        RelationLayout::JoinTable(..) =>
+          raise StorageError::InvalidQuery(
+            "HierarchyMatch parent_key '" +
+            parent_key +
+            "' on " +
+            mapping.entity_name +
+            " requires an inline foreign key column, not a join table",
+          )
+      }
+    }
+    None =>
+      raise StorageError::UnknownProperty(
+        entity=mapping.entity_name,
+        property=parent_key,
+      )
+  }
+}
+
+///|
+fn sqlite_hierarchy_escape_id(col_sql : String) -> String {
+  "replace(replace(CAST(" + col_sql + " AS TEXT), '%', '%25'), '|', '%7C')"
+}
+
+///|
+/// Compiles `MatchExp::HierarchyMatch` into a parameterized cross-dialect `WITH RECURSIVE` CTE
+/// subquery with explicit `max_depth` truncation and collision-free cycle protection (`D-05`, `R-07`).
+fn ERStorage::compile_hierarchy_match_cte(
+  self : ERStorage,
+  mapping : EntityMapping,
+  parent_key : String,
+  root_id : @driver.SqlValue,
+  direction : @core.HierarchyDirection,
+  include_self : Bool,
+  max_depth : Int32,
+  alias_name : String,
+  params : Array[@driver.SqlValue],
+  next_alias : Int32,
+) -> (String, Int32) raise StorageError {
+  if max_depth <= 0 {
+    raise StorageError::InvalidQuery(
+      "HierarchyMatch max_depth must be positive on " + mapping.entity_name,
+    )
+  }
+  let parent_col_name = self.resolve_hierarchy_parent_column(
+    mapping, parent_key,
+  )
+  let id_col = require_column(mapping, "id")
+  if root_id.is_null() {
+    return ("1 = 0", next_alias)
+  }
+  let normalized_root = match (id_col.logical_kind, root_id) {
+    (ColumnLogicalKind::Text, @driver.SqlValue::Int(i)) =>
+      @driver.SqlValue::Text(i.to_string())
+    _ => self.encode_match_value_for_column(id_col, root_id)
+  }
+  let cte_name = "__h_" + next_alias.to_string()
+  let qcte = self.dialect.quote_identifier(cte_name)
+  let qtable = self.dialect.quote_identifier(mapping.table_name)
+  let qid = self.dialect.quote_identifier(id_col.column_name)
+  let qparent = self.dialect.quote_identifier(parent_col_name)
+  let qdepth = self.dialect.quote_identifier("depth")
+  let qpath = self.dialect.quote_identifier("path")
+  let qnext_parent = self.dialect.quote_identifier("next_parent")
+  let qb = self.dialect.quote_identifier("b")
+  let qh = self.dialect.quote_identifier("h")
+
+  let (init_path_sql, step_alias, append_path_sql, not_in_path_sql) = match
+    self.dialect {
+    @driver.Dialect::Sqlite => {
+      let step_a = match direction {
+        @core.HierarchyDirection::Descendants => "c"
+        @core.HierarchyDirection::Ancestors => "p"
+      }
+      let qstep = self.dialect.quote_identifier(step_a)
+      let init_p = "'|' || " +
+        sqlite_hierarchy_escape_id(qb + "." + qid) +
+        " || '|'"
+      let step_esc = sqlite_hierarchy_escape_id(qstep + "." + qid)
+      let app_p = qh + "." + qpath + " || " + step_esc + " || '|'"
+      let not_in_p = "instr(" +
+        qh +
+        "." +
+        qpath +
+        ", '|' || " +
+        step_esc +
+        " || '|') = 0"
+      (init_p, step_a, app_p, not_in_p)
+    }
+    @driver.Dialect::Postgres => {
+      let step_a = match direction {
+        @core.HierarchyDirection::Descendants => "c"
+        @core.HierarchyDirection::Ancestors => "p"
+      }
+      let qstep = self.dialect.quote_identifier(step_a)
+      let init_p = "ARRAY[" + qb + "." + qid + "]"
+      let app_p = qh + "." + qpath + " || " + qstep + "." + qid
+      let not_in_p = "NOT (" +
+        qstep +
+        "." +
+        qid +
+        " = ANY(" +
+        qh +
+        "." +
+        qpath +
+        "))"
+      (init_p, step_a, app_p, not_in_p)
+    }
+  }
+  let qstep = self.dialect.quote_identifier(step_alias)
+
+  params.push(normalized_root)
+  let p_root = self.dialect.placeholder(params.length())
+  params.push(@driver.SqlValue::Int(max_depth.to_int64()))
+  let p_depth = self.dialect.placeholder(params.length())
+
+  let cte_body = match direction {
+    @core.HierarchyDirection::Descendants =>
+      "WITH RECURSIVE " +
+      qcte +
+      "(" +
+      qid +
+      ", " +
+      qdepth +
+      ", " +
+      qpath +
+      ") AS (" +
+      "SELECT " +
+      qb +
+      "." +
+      qid +
+      ", 0, " +
+      init_path_sql +
+      " FROM " +
+      qtable +
+      " AS " +
+      qb +
+      " WHERE " +
+      qb +
+      "." +
+      qid +
+      " = " +
+      p_root +
+      " UNION ALL " +
+      "SELECT " +
+      qstep +
+      "." +
+      qid +
+      ", " +
+      qh +
+      "." +
+      qdepth +
+      " + 1, " +
+      append_path_sql +
+      " FROM " +
+      qtable +
+      " AS " +
+      qstep +
+      " INNER JOIN " +
+      qcte +
+      " AS " +
+      qh +
+      " ON " +
+      qstep +
+      "." +
+      qparent +
+      " = " +
+      qh +
+      "." +
+      qid +
+      " WHERE " +
+      qh +
+      "." +
+      qdepth +
+      " < " +
+      p_depth +
+      " AND " +
+      not_in_path_sql +
+      ")"
+    @core.HierarchyDirection::Ancestors =>
+      "WITH RECURSIVE " +
+      qcte +
+      "(" +
+      qid +
+      ", " +
+      qnext_parent +
+      ", " +
+      qdepth +
+      ", " +
+      qpath +
+      ") AS (" +
+      "SELECT " +
+      qb +
+      "." +
+      qid +
+      ", " +
+      qb +
+      "." +
+      qparent +
+      ", 0, " +
+      init_path_sql +
+      " FROM " +
+      qtable +
+      " AS " +
+      qb +
+      " WHERE " +
+      qb +
+      "." +
+      qid +
+      " = " +
+      p_root +
+      " UNION ALL " +
+      "SELECT " +
+      qstep +
+      "." +
+      qid +
+      ", " +
+      qstep +
+      "." +
+      qparent +
+      ", " +
+      qh +
+      "." +
+      qdepth +
+      " + 1, " +
+      append_path_sql +
+      " FROM " +
+      qtable +
+      " AS " +
+      qstep +
+      " INNER JOIN " +
+      qcte +
+      " AS " +
+      qh +
+      " ON " +
+      qstep +
+      "." +
+      qid +
+      " = " +
+      qh +
+      "." +
+      qnext_parent +
+      " WHERE " +
+      qh +
+      "." +
+      qnext_parent +
+      " IS NOT NULL AND " +
+      qh +
+      "." +
+      qdepth +
+      " < " +
+      p_depth +
+      " AND " +
+      not_in_path_sql +
+      ")"
+  }
+  let depth_filter = if include_self { "" } else { " WHERE " + qdepth + " > 0" }
+  let sql = self.qualified_col(alias_name, id_col.column_name) +
+    " IN (" +
+    cte_body +
+    " SELECT DISTINCT " +
+    qid +
+    " FROM " +
+    qcte +
+    depth_filter +
+    ")"
+  (sql, next_alias + 1)
 }
 
 ///|
@@ -2335,6 +2673,27 @@ fn order_by_direction_and_nulls_sql(ob : OrderBy) -> String {
 }
 
 ///|
+fn format_pg_vector_literal(
+  vector : Array[Double],
+) -> String raise StorageError {
+  if vector.length() == 0 {
+    raise StorageError::InvalidQuery(
+      "OrderByExpr::Distance vector must not be empty",
+    )
+  }
+  let parts : Array[String] = []
+  for v in vector {
+    if v.is_nan() || v.is_inf() {
+      raise StorageError::InvalidQuery(
+        "OrderByExpr::Distance vector elements must be finite numbers",
+      )
+    }
+    parts.push(v.to_string())
+  }
+  "[" + parts.join(",") + "]"
+}
+
+///|
 fn ERStorage::compile_order_by_sql(
   self : ERStorage,
   mapping : EntityMapping,
@@ -2346,24 +2705,65 @@ fn ERStorage::compile_order_by_sql(
   let clauses : Array[String] = []
   let mut cur_a = next_alias
   for ob in order_by {
-    let (expr_sql, col, na) = match
-      self.resolve_scalar_path(mapping, ob.property, alias_name, params, cur_a) {
-      ResolvedScalarPath::DirectOrToOne(sql_expr~, col~, next_alias=n, ..) =>
-        (sql_expr, col, n)
-      ResolvedScalarPath::ToManyChain(..) =>
-        raise StorageError::InvalidQuery(
-          "OrderBy does not support to-many relation path '" + ob.property + "'",
+    match ob.expr {
+      OrderByExpr::Property(prop) => {
+        let (expr_sql, col, na) = match
+          self.resolve_scalar_path(mapping, prop, alias_name, params, cur_a) {
+          ResolvedScalarPath::DirectOrToOne(sql_expr~, col~, next_alias=n, ..) =>
+            (sql_expr, col, n)
+          ResolvedScalarPath::ToManyChain(..) =>
+            raise StorageError::InvalidQuery(
+              "OrderBy does not support to-many relation path '" + prop + "'",
+            )
+        }
+        cur_a = na
+        clauses.push(
+          self.collated_order_expr(expr_sql, col) +
+          " " +
+          order_by_direction_and_nulls_sql(ob),
         )
+      }
+      OrderByExpr::Distance(property~, vector~, metric~) => {
+        let vec_lit = format_pg_vector_literal(vector)
+        let (expr_sql, na) = match
+          self.resolve_scalar_path(mapping, property, alias_name, params, cur_a) {
+          ResolvedScalarPath::DirectOrToOne(sql_expr~, next_alias=n, ..) =>
+            (sql_expr, n)
+          ResolvedScalarPath::ToManyChain(..) =>
+            raise StorageError::InvalidQuery(
+              "OrderByExpr::Distance does not support to-many relation path '" +
+              property +
+              "'",
+            )
+        }
+        if self.dialect == @driver.Dialect::Sqlite {
+          raise StorageError::Unsupported(
+            "OrderByExpr::Distance is not supported on SQLite (requires PostgreSQL pgvector)",
+          )
+        }
+        cur_a = na
+        let op = match metric {
+          DistanceMetric::L2 => "<->"
+          DistanceMetric::Cosine => "<=>"
+          DistanceMetric::InnerProduct => "<#>"
+        }
+        params.push(@driver.SqlValue::Text(vec_lit))
+        let dist_sql = "(" +
+          expr_sql +
+          " " +
+          op +
+          " " +
+          self.dialect.placeholder(params.length()) +
+          "::vector)"
+        clauses.push(dist_sql + " " + order_by_direction_and_nulls_sql(ob))
+      }
     }
-    cur_a = na
-    clauses.push(
-      self.collated_order_expr(expr_sql, col) +
-      " " +
-      order_by_direction_and_nulls_sql(ob),
-    )
   }
   let needs_tiebreaker = order_by.length() == 0 ||
-    order_by[order_by.length() - 1].property != "id"
+    (match order_by[order_by.length() - 1].expr {
+      OrderByExpr::Property(p) => p != "id"
+      _ => true
+    })
   if needs_tiebreaker {
     clauses.push(self.collated_id_expr(alias_name) + " ASC")
   }

@@ -561,6 +561,18 @@ fn build_default_interaction_event_mapping() -> EntityMapping {
       references_table: None,
       default_value: None,
     },
+    {
+      property_name: "result_ids_json",
+      column_name: "result_ids_json",
+      sqlite_type: "TEXT",
+      postgres_type: "TEXT",
+      logical_kind: ColumnLogicalKind::Text,
+      nullable: true,
+      is_primary_key: false,
+      is_foreign_key: false,
+      references_table: None,
+      default_value: None,
+    },
   ]
   let col_map : Map[String, ColumnMapping] = Map([])
   for c in columns {
@@ -667,11 +679,19 @@ pub fn bool_exp_to_match_exp(exp : @core.BoolExp) -> MatchExp {
     @core.BoolExp::Or(l, r) =>
       MatchExp::Or(bool_exp_to_match_exp(l), bool_exp_to_match_exp(r))
     @core.BoolExp::Not(inner) => MatchExp::Not(bool_exp_to_match_exp(inner))
-    @core.BoolExp::HierarchyMatch(parent_key~, root_id~, ..) =>
-      MatchExp::CustomOp(
-        parent_key,
-        "__hierarchy_match__",
-        json_to_sql_value_for_view(root_id),
+    @core.BoolExp::HierarchyMatch(
+      parent_key~,
+      root_id~,
+      direction~,
+      include_self~,
+      max_depth~,
+    ) =>
+      MatchExp::HierarchyMatch(
+        parent_key~,
+        root_id=json_to_sql_value_for_view(root_id),
+        direction~,
+        include_self~,
+        max_depth~,
       )
     @core.BoolExp::Atom(atom) =>
       match atom.op {
@@ -798,6 +818,7 @@ fn collect_match_exp_keys(
     | MatchExp::StartsWith(k, _)
     | MatchExp::EndsWith(k, _)
     | MatchExp::Between(k, _, _)
+    | MatchExp::HierarchyMatch(parent_key=k, ..)
     | MatchExp::CustomOp(k, _, _) => push_unique_string(out, qualify(k))
     MatchExp::FieldRef(l, _, r) => {
       push_unique_string(out, qualify(l))
@@ -1708,6 +1729,27 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       build_default_interaction_event_mapping(),
     )
     entity_order.push(@core.interaction_event_entity_name)
+  } else {
+    match entities.get(@core.interaction_event_entity_name) {
+      Some(ev_mapping) =>
+        if !ev_mapping.column_by_property.contains("result_ids_json") {
+          let result_ids_col : ColumnMapping = {
+            property_name: "result_ids_json",
+            column_name: "result_ids_json",
+            sqlite_type: "TEXT",
+            postgres_type: "TEXT",
+            logical_kind: ColumnLogicalKind::Text,
+            nullable: true,
+            is_primary_key: false,
+            is_foreign_key: false,
+            references_table: None,
+            default_value: None,
+          }
+          ev_mapping.columns.push(result_ids_col)
+          ev_mapping.column_by_property.set("result_ids_json", result_ids_col)
+        }
+      None => ()
+    }
   }
 
   // 1b. Compile MergedRelation groups in topological order (inner merged before outer merged)

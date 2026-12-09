@@ -305,9 +305,19 @@ fn compile_admission_bool_exp(
         acc
       }
     }
-    @core.BoolExp::HierarchyMatch(..) =>
-      raise RuntimeError::Unsupported(
-        "AdmissionSnapshot MatchLock does not yet support HierarchyMatch",
+    @core.BoolExp::HierarchyMatch(
+      parent_key~,
+      root_id~,
+      direction~,
+      include_self~,
+      max_depth~,
+    ) =>
+      @storage.MatchExp::HierarchyMatch(
+        parent_key~,
+        root_id=admission_json_to_sql_value(root_id),
+        direction~,
+        include_self~,
+        max_depth~,
       )
   }
 }
@@ -428,12 +438,18 @@ async fn acquire_admission_snapshot(
       ) => {
         let storage_match = compile_admission_bool_exp(match_exp)
         let query = build_admission_attribute_query(attribute_query)
+        let lock_mode = if use_for_update {
+          Some(@storage.RowLockMode::ForUpdate)
+        } else {
+          None
+        }
         let rows = storage.find_in_tx(
           tx,
           record_name,
           match_exp=storage_match,
           query~,
           for_update=use_for_update,
+          lock_mode~,
         ) catch {
           err => raise RuntimeError::Storage(err)
         }

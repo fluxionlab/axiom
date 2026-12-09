@@ -699,6 +699,54 @@ pub async fn BusinessTransactionScope::get_global_value(
 }
 
 ///|
+pub async fn BusinessTransactionScope::count(
+  self : BusinessTransactionScope,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+) -> Int64 raise RuntimeError {
+  self.assert_usable()
+  self.controller.storage.count_in_tx(self.tx, entity_name, match_exp~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn BusinessTransactionScope::aggregate(
+  self : BusinessTransactionScope,
+  entity_name : String,
+  request : @storage.AggregateRequest,
+) -> Array[@storage.AggregateRow] raise RuntimeError {
+  self.assert_usable()
+  self.controller.storage.aggregate_in_tx(self.tx, entity_name, request) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn BusinessTransactionScope::find_page(
+  self : BusinessTransactionScope,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  order_by~ : Array[@storage.OrderBy] = [],
+  page~ : @storage.PageRequest,
+  include_total~ : Bool = false,
+) -> @storage.PageResult raise RuntimeError {
+  self.assert_usable()
+  self.controller.storage.find_page_in_tx(
+    self.tx,
+    entity_name,
+    match_exp~,
+    query~,
+    order_by~,
+    page~,
+    include_total~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
 pub async fn BusinessTransactionScope::atomic_increment(
   self : BusinessTransactionScope,
   target : @storage.AtomicTarget,
@@ -857,6 +905,54 @@ pub async fn StorageTransactionScope::find_one(
     entity_name,
     match_exp,
     query~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn StorageTransactionScope::count(
+  self : StorageTransactionScope,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+) -> Int64 raise RuntimeError {
+  self.assert_active()
+  self.controller.storage.count_in_tx(self.tx, entity_name, match_exp~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn StorageTransactionScope::aggregate(
+  self : StorageTransactionScope,
+  entity_name : String,
+  request : @storage.AggregateRequest,
+) -> Array[@storage.AggregateRow] raise RuntimeError {
+  self.assert_active()
+  self.controller.storage.aggregate_in_tx(self.tx, entity_name, request) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+pub async fn StorageTransactionScope::find_page(
+  self : StorageTransactionScope,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  order_by~ : Array[@storage.OrderBy] = [],
+  page~ : @storage.PageRequest,
+  include_total~ : Bool = false,
+) -> @storage.PageResult raise RuntimeError {
+  self.assert_active()
+  self.controller.storage.find_page_in_tx(
+    self.tx,
+    entity_name,
+    match_exp~,
+    query~,
+    order_by~,
+    page~,
+    include_total~,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }

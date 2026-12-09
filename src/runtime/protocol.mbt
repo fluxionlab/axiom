@@ -286,6 +286,54 @@ pub async fn ComputationContext::find_relation_by_id(
 }
 
 ///|
+/// Counts records matching `match_exp` inside the active transaction.
+pub async fn ComputationContext::count(
+  self : ComputationContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+) -> Int64 raise RuntimeError {
+  self.storage.count_in_tx(self.tx, entity_name, match_exp~) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Runs a parameterized SQL `GROUP BY` / aggregate query inside the active transaction.
+pub async fn ComputationContext::aggregate(
+  self : ComputationContext,
+  entity_name : String,
+  request : @storage.AggregateRequest,
+) -> Array[@storage.AggregateRow] raise RuntimeError {
+  self.storage.aggregate_in_tx(self.tx, entity_name, request) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Runs a paginated SQL query inside the active transaction.
+pub async fn ComputationContext::find_page(
+  self : ComputationContext,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  order_by~ : Array[@storage.OrderBy] = [],
+  page~ : @storage.PageRequest,
+  include_total~ : Bool = false,
+) -> @storage.PageResult raise RuntimeError {
+  self.storage.find_page_in_tx(
+    self.tx,
+    entity_name,
+    match_exp~,
+    query~,
+    order_by~,
+    page~,
+    include_total~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
 /// Pluggable computation handle protocol implemented by `src/computations`
 /// and cross-transaction asynchronous computation adapters.
 pub(open) trait ComputationHandle {

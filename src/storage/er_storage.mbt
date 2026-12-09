@@ -1405,13 +1405,16 @@ async fn ERStorage::fetch_relation_batch(
             let mut next_a = 1
             for k = 0; k < order_by.length(); k = k + 1 {
               let ob = order_by[k]
+              let ob_prop = match ob.expr {
+                OrderByExpr::Property(p) => p
+                OrderByExpr::Distance(..) =>
+                  raise StorageError::Unsupported(
+                    "OrderByExpr::Distance is not supported inside nested relation hydration modifier",
+                  )
+              }
               let (expr_sql, col, na) = match
                 self.resolve_scalar_path(
-                  target_mapping,
-                  ob.property,
-                  target_alias,
-                  params,
-                  next_a,
+                  target_mapping, ob_prop, target_alias, params, next_a,
                 ) {
                 ResolvedScalarPath::DirectOrToOne(
                   sql_expr~,
@@ -1422,7 +1425,7 @@ async fn ERStorage::fetch_relation_batch(
                 ResolvedScalarPath::ToManyChain(..) =>
                   raise StorageError::InvalidQuery(
                     "OrderBy does not support to-many relation path '" +
-                    ob.property +
+                    ob_prop +
                     "'",
                   )
               }

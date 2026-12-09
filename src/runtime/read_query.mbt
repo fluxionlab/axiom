@@ -89,6 +89,83 @@ async fn ReadExecutor::get_global_value(
 }
 
 ///|
+async fn ReadExecutor::count(
+  self : ReadExecutor,
+  storage : @storage.ERStorage,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+) -> Int64 raise RuntimeError {
+  match self {
+    ReadExecutor::Driver(driver) =>
+      storage.count(driver, entity_name, match_exp~) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+    ReadExecutor::Tx(tx) =>
+      storage.count_in_tx(tx, entity_name, match_exp~) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+  }
+}
+
+///|
+async fn ReadExecutor::aggregate(
+  self : ReadExecutor,
+  storage : @storage.ERStorage,
+  entity_name : String,
+  request : @storage.AggregateRequest,
+) -> Array[@storage.AggregateRow] raise RuntimeError {
+  match self {
+    ReadExecutor::Driver(driver) =>
+      storage.aggregate(driver, entity_name, request) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+    ReadExecutor::Tx(tx) =>
+      storage.aggregate_in_tx(tx, entity_name, request) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+  }
+}
+
+///|
+async fn ReadExecutor::find_page(
+  self : ReadExecutor,
+  storage : @storage.ERStorage,
+  entity_name : String,
+  match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
+  query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  order_by~ : Array[@storage.OrderBy] = [],
+  page~ : @storage.PageRequest,
+  include_total~ : Bool = false,
+) -> @storage.PageResult raise RuntimeError {
+  match self {
+    ReadExecutor::Driver(driver) =>
+      storage.find_page(
+        driver,
+        entity_name,
+        match_exp~,
+        query~,
+        order_by~,
+        page~,
+        include_total~,
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+    ReadExecutor::Tx(tx) =>
+      storage.find_page_in_tx(
+        tx,
+        entity_name,
+        match_exp~,
+        query~,
+        order_by~,
+        page~,
+        include_total~,
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+  }
+}
+
+///|
 fn merge_get_match_exp(
   policy_match : @core.BoolExp?,
   caller_match : @storage.MatchExp?,
