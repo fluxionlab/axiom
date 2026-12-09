@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 10/16
+cycle: 11/16
 current-milestone: M-02
 milestones: 1/3
 risks: 4/6
-progress: q07-contract-cells-passing(up): 0, 2, 2, 4, 4, 6, 6, 8, 8, 8
+progress: q07-contract-cells-passing(up): 0, 2, 2, 4, 4, 6, 6, 8, 8, 8, 8
 reentries: 0
-next-step: M-02 Step 2.2（结构性闭合 DEF-C8-01 与 DEF-C8-02）
+next-step: M-02 Step 2.3
 ```
 
 # 设计文档：axiom-schema-migration（在线 Schema 迁移、声明式兼容验收与回填重算引擎）
@@ -181,7 +181,7 @@ next-step: M-02 Step 2.2（结构性闭合 DEF-C8-01 与 DEF-C8-02）
   - `M-01 Step 1.2`：两阶段 `generate_migration_diff`、`validate_approved_diff`、兼容性分类、全部专项决策（`computation-takeover`、`empty-fact-record-removal`、`scoped-sequence-seed`/`no-seed`、`state-graph-mapping`、`constraint-removal`、自定义 `PropertyType`）与全部阻塞错误，达成 `Q07-C1-D1`、`Q07-C1-D2`（`progress: 2 -> 4`，标 `M-01` `待审`）。
 
 ### `M-02`（双方言在线迁移执行、约束对账、级联破坏性范围门禁与故障注入断点续跑）
-- **状态**：`开放`
+- **状态**：`待审`
 - **前置里程碑**：`M-01`
 - **覆盖要求**：`REQ-04`, `REQ-05`, `REQ-06`, `REQ-08`, `REQ-09`
 - **退休风险**：`R-05`
