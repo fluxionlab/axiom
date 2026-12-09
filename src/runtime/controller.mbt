@@ -434,6 +434,7 @@ pub struct Controller {
   priv extra_side_effects : Array[@core.RecordMutationSideEffect]
   priv hooks : Array[&RuntimeHook]
   priv async_hooks : Array[&AsyncTaskLifecycleHook]
+  priv setup_hooks : Array[&SetupAcceptanceHook]
 }
 
 ///|
@@ -465,6 +466,7 @@ pub fn Controller::new(
     extra_side_effects: [],
     hooks: [],
     async_hooks: [],
+    setup_hooks: [],
   }
 }
 
@@ -531,6 +533,48 @@ pub fn Controller::register_async_hook(
   hook : &AsyncTaskLifecycleHook,
 ) -> Unit {
   self.async_hooks.push(hook)
+}
+
+///|
+/// Registers a purely additive `SetupAcceptanceHook` for schema migration acceptance
+/// and manifest lifecycle coordination.
+pub fn Controller::register_setup_hook(
+  self : Controller,
+  hook : &SetupAcceptanceHook,
+) -> Unit {
+  self.setup_hooks.push(hook)
+}
+
+///|
+/// Returns the underlying database driver bound to this controller for migration orchestration.
+pub fn Controller::driver(self : Controller) -> &@driver.DatabaseDriver {
+  self.driver
+}
+
+///|
+/// Resolves all computation handles attached to this controller's schema and registry.
+pub fn Controller::resolved_handles(
+  self : Controller,
+  strict~ : Bool = false,
+) -> Array[&ComputationHandle] raise RuntimeError {
+  self.registry.resolve_schema_handles(self.schema, strict~)
+}
+
+///|
+/// Clears the cached topological scheduler so the next operation rebuilds it cleanly.
+pub fn Controller::reset_scheduler(self : Controller) -> Unit {
+  self.scheduler = None
+  self.scheduler_dirty = true
+}
+
+///|
+/// Builds or refreshes the controller's in-memory topological scheduler without executing
+/// physical DDL or mutating persisted computation outputs.
+pub fn Controller::initialize_scheduler_only(
+  self : Controller,
+  strict~ : Bool = false,
+) -> Scheduler raise RuntimeError {
+  self.ensure_scheduler(strict~)
 }
 
 ///|
@@ -878,10 +922,66 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
 }
 
 ///|
+/// Executes controller setup under an explicit `SetupMode` (`Default`, `Install`, or `Attach`),
+/// coordinating any registered `SetupAcceptanceHook`s while preserving `Controller::setup` semantics.
+pub async fn Controller::setup_with_mode(
+  self : Controller,
+  mode : SetupMode,
+) -> Unit raise RuntimeError {
+  let mut skip_init = false
+  if self.setup_hooks.length() == 0 {
+    if mode == SetupMode::Attach {
+      skip_init = true
+    }
+  } else {
+    for shook in self.setup_hooks {
+      match shook.before_setup(self.schema, self.storage, self.driver, mode) {
+        SetupAction::Handled => return
+        SetupAction::SkipInit => skip_init = true
+        SetupAction::Proceed => ()
+      }
+    }
+  }
+  if skip_init {
+    let _ = self.ensure_scheduler()
+  } else {
+    self.storage.setup(self.driver) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    for hook in self.hooks {
+      hook.on_setup(self.storage, self.driver)
+    }
+    for ahook in self.async_hooks {
+      ahook.on_setup(self.storage, self.driver)
+    }
+    let sched = self.ensure_scheduler()
+    let now_ms = self.clock.now_ms()
+    @driver.with_transaction(self.driver, async fn(tx) {
+      sched.initialize_all_with_async_hooks(
+        self.storage,
+        tx,
+        now_ms,
+        self.hooks,
+        self.async_hooks,
+      )
+    }) catch {
+      err => raise lift_runtime_error("setup", err)
+    }
+  }
+  for shook in self.setup_hooks {
+    shook.after_setup(self.schema, self.storage, self.driver, mode)
+  }
+}
+
+///|
 /// Initializes physical storage tables, creates the transactional `_RealDictionary_`
 /// state table, invokes `RuntimeHook::on_setup` hooks, validates the acyclic
 /// `ComputationSourceMap`, and computes initial values for all registered computations.
 pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
+  if self.setup_hooks.length() > 0 {
+    self.setup_with_mode(SetupMode::Default)
+    return
+  }
   self.storage.setup(self.driver) catch {
     err => raise RuntimeError::Storage(err)
   }

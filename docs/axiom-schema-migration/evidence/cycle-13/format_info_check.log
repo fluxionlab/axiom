@@ -1,0 +1,13 @@
+=== git diff src/migration production files (must be empty) ===
+=== moon fmt --check ===
+Finished. moon: no work to do
+=== moon info native ===
+Finished. moon: ran 1 task, now up to date
+=== moon info js ===
+Finished. moon: ran 1 task, now up to date
+=== moon check native & js ===
+Finished. moon: ran 1 task, now up to date
+Finished. moon: ran 1 task, now up to date
+=== src/runtime native & js tests ===
+Total tests: 15, passed: 15, failed: 0.
+Total tests: 15, passed: 15, failed: 0.

@@ -1,0 +1,1033 @@
+///|
+/// Dedicated system table tracking phased migration execution runs (`D-08`, `REQ-06`).
+pub let migration_run_state_table_name : String = "_MigrationRunState_"
+
+///|
+/// Dedicated system table recording idempotent completed DDL/manifest operations per run (`D-08`, `REQ-06`).
+pub let migration_op_log_table_name : String = "_MigrationOpLog_"
+
+///|
+/// Strictly monotonic execution phase of an online schema migration run (`D-08`).
+#derive(Eq, Debug)
+pub(all) enum MigrationPhase {
+  Pending
+  SchemaApplied
+  ComputationApplied
+  ConstraintsApplied
+  ManifestWritten
+  Succeeded
+  Failed
+}
+
+///|
+pub fn MigrationPhase::as_str(self : MigrationPhase) -> String {
+  match self {
+    MigrationPhase::Pending => "pending"
+    MigrationPhase::SchemaApplied => "schema-applied"
+    MigrationPhase::ComputationApplied => "computation-applied"
+    MigrationPhase::ConstraintsApplied => "constraints-applied"
+    MigrationPhase::ManifestWritten => "manifest-written"
+    MigrationPhase::Succeeded => "succeeded"
+    MigrationPhase::Failed => "failed"
+  }
+}
+
+///|
+pub fn MigrationPhase::from_str(s : String) -> MigrationPhase? {
+  match s {
+    "pending" => Some(MigrationPhase::Pending)
+    "schema-applied" => Some(MigrationPhase::SchemaApplied)
+    "computation-applied" => Some(MigrationPhase::ComputationApplied)
+    "constraints-applied" => Some(MigrationPhase::ConstraintsApplied)
+    "manifest-written" => Some(MigrationPhase::ManifestWritten)
+    "succeeded" => Some(MigrationPhase::Succeeded)
+    "failed" => Some(MigrationPhase::Failed)
+    _ => None
+  }
+}
+
+///|
+pub fn MigrationPhase::order_rank(self : MigrationPhase) -> Int32 {
+  match self {
+    MigrationPhase::Pending => 0
+    MigrationPhase::SchemaApplied => 1
+    MigrationPhase::ComputationApplied => 2
+    MigrationPhase::ConstraintsApplied => 3
+    MigrationPhase::ManifestWritten => 4
+    MigrationPhase::Succeeded => 5
+    MigrationPhase::Failed => -1
+  }
+}
+
+///|
+/// Returns true iff `self` has reached or passed `target` along the monotonic phase chain.
+pub fn MigrationPhase::reached(
+  self : MigrationPhase,
+  target : MigrationPhase,
+) -> Bool {
+  let r1 = self.order_rank()
+  let r2 = target.order_rank()
+  r1 >= 0 && r2 >= 0 && r1 >= r2
+}
+
+///|
+/// Lifecycle status of a persisted `_MigrationRunState_` row.
+#derive(Eq, Debug)
+pub(all) enum MigrationRunStatus {
+  Pending
+  Running
+  Succeeded
+  Failed
+}
+
+///|
+pub fn MigrationRunStatus::as_str(self : MigrationRunStatus) -> String {
+  match self {
+    MigrationRunStatus::Pending => "pending"
+    MigrationRunStatus::Running => "running"
+    MigrationRunStatus::Succeeded => "succeeded"
+    MigrationRunStatus::Failed => "failed"
+  }
+}
+
+///|
+pub fn MigrationRunStatus::from_str(s : String) -> MigrationRunStatus? {
+  match s {
+    "pending" => Some(MigrationRunStatus::Pending)
+    "running" => Some(MigrationRunStatus::Running)
+    "succeeded" => Some(MigrationRunStatus::Succeeded)
+    "failed" => Some(MigrationRunStatus::Failed)
+    _ => None
+  }
+}
+
+///|
+/// Persisted row in `_MigrationRunState_` (`D-08`, `REQ-06`).
+#derive(Eq, Debug)
+pub(all) struct MigrationRunState {
+  id : String
+  target_model_hash : String
+  approved_diff_hash : String
+  phase : MigrationPhase
+  status : MigrationRunStatus
+  error_message : String?
+  updated_at : Int64
+}
+
+///|
+/// Persisted row in `_MigrationOpLog_` (`D-08`, `REQ-06`).
+#derive(Eq, Debug)
+pub(all) struct MigrationOpLogEntry {
+  migration_id : String
+  op_key : String
+  completed_at : Int64
+}
+
+///|
+fn compile_run_state_table_ddl(dialect : @driver.Dialect) -> String {
+  let ts_ty = match dialect {
+    @driver.Dialect::Sqlite => "INTEGER"
+    @driver.Dialect::Postgres => "BIGINT"
+  }
+  "CREATE TABLE IF NOT EXISTS " +
+  dialect.quote_identifier(migration_run_state_table_name) +
+  " (" +
+  dialect.quote_identifier("id") +
+  " TEXT PRIMARY KEY, " +
+  dialect.quote_identifier("target_model_hash") +
+  " TEXT NOT NULL, " +
+  dialect.quote_identifier("approved_diff_hash") +
+  " TEXT NOT NULL, " +
+  dialect.quote_identifier("phase") +
+  " TEXT NOT NULL, " +
+  dialect.quote_identifier("status") +
+  " TEXT NOT NULL, " +
+  dialect.quote_identifier("error_message") +
+  " TEXT, " +
+  dialect.quote_identifier("updated_at") +
+  " " +
+  ts_ty +
+  " NOT NULL)"
+}
+
+///|
+fn compile_op_log_table_ddl(dialect : @driver.Dialect) -> String {
+  let ts_ty = match dialect {
+    @driver.Dialect::Sqlite => "INTEGER"
+    @driver.Dialect::Postgres => "BIGINT"
+  }
+  "CREATE TABLE IF NOT EXISTS " +
+  dialect.quote_identifier(migration_op_log_table_name) +
+  " (" +
+  dialect.quote_identifier("migration_id") +
+  " TEXT NOT NULL, " +
+  dialect.quote_identifier("op_key") +
+  " TEXT NOT NULL, " +
+  dialect.quote_identifier("completed_at") +
+  " " +
+  ts_ty +
+  " NOT NULL, PRIMARY KEY (" +
+  dialect.quote_identifier("migration_id") +
+  ", " +
+  dialect.quote_identifier("op_key") +
+  "))"
+}
+
+///|
+/// Ensures `_MigrationRunState_` and `_MigrationOpLog_` exist idempotently.
+pub async fn ensure_migration_control_tables(
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise MigrationError {
+  let d = driver.dialect()
+  let _ = driver.execute(compile_run_state_table_ddl(d), []) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  let _ = driver.execute(compile_op_log_table_ddl(d), []) catch {
+    err => raise MigrationError::Driver(err)
+  }
+}
+
+///|
+/// Ensures `_MigrationRunState_` and `_MigrationOpLog_` exist idempotently inside `tx`.
+pub async fn ensure_migration_control_tables_in_tx(
+  tx : &@driver.TransactionConn,
+) -> Unit raise MigrationError {
+  let d = tx.dialect()
+  let _ = tx.execute(compile_run_state_table_ddl(d), []) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  let _ = tx.execute(compile_op_log_table_ddl(d), []) catch {
+    err => raise MigrationError::Driver(err)
+  }
+}
+
+///|
+fn parse_ascii_int64(s : String) -> Int64 {
+  let chars = s.trim().to_owned().to_array()
+  if chars.length() == 0 {
+    return 0L
+  }
+  let mut idx = 0
+  let mut neg = false
+  if chars[0] == '-' {
+    neg = true
+    idx = 1
+  } else if chars[0] == '+' {
+    idx = 1
+  }
+  let mut acc : Int64 = 0L
+  while idx < chars.length() {
+    let c = chars[idx]
+    if c >= '0' && c <= '9' {
+      acc = acc * 10L + (c.to_int() - '0'.to_int()).to_int64()
+    } else {
+      break
+    }
+    idx = idx + 1
+  }
+  if neg {
+    -acc
+  } else {
+    acc
+  }
+}
+
+///|
+fn sql_value_to_int64(val : @driver.SqlValue) -> Int64 {
+  match val {
+    @driver.SqlValue::Int(i) => i
+    @driver.SqlValue::Float(f) => f.to_int64()
+    @driver.SqlValue::Text(s) => parse_ascii_int64(s)
+    _ => 0L
+  }
+}
+
+///|
+fn decode_run_state_row(
+  row : @driver.SqlRow,
+) -> MigrationRunState raise MigrationError {
+  let id = match row.get("id") {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="_MigrationRunState_ row missing id",
+      )
+  }
+  let target_model_hash = match row.get("target_model_hash") {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="_MigrationRunState_ row missing target_model_hash",
+      )
+  }
+  let approved_diff_hash = match row.get("approved_diff_hash") {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="_MigrationRunState_ row missing approved_diff_hash",
+      )
+  }
+  let phase_str = match row.get("phase") {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="_MigrationRunState_ row missing phase",
+      )
+  }
+  let phase = match MigrationPhase::from_str(phase_str) {
+    Some(p) => p
+    None =>
+      raise MigrationError::ManifestCorrupted(
+        message="_MigrationRunState_ row has invalid phase '" + phase_str + "'",
+      )
+  }
+  let status_str = match row.get("status") {
+    Some(@driver.SqlValue::Text(s)) => s
+    _ =>
+      raise MigrationError::ManifestCorrupted(
+        message="_MigrationRunState_ row missing status",
+      )
+  }
+  let status = match MigrationRunStatus::from_str(status_str) {
+    Some(st) => st
+    None =>
+      raise MigrationError::ManifestCorrupted(
+        message="_MigrationRunState_ row has invalid status '" +
+          status_str +
+          "'",
+      )
+  }
+  let error_message : String? = match row.get("error_message") {
+    Some(@driver.SqlValue::Text(s)) => Some(s)
+    _ => None
+  }
+  let updated_at = match row.get("updated_at") {
+    Some(v) => sql_value_to_int64(v)
+    None => 0L
+  }
+  {
+    id,
+    target_model_hash,
+    approved_diff_hash,
+    phase,
+    status,
+    error_message,
+    updated_at,
+  }
+}
+
+///|
+fn compile_run_state_select_cols(d : @driver.Dialect) -> String {
+  d.quote_identifier("id") +
+  ", " +
+  d.quote_identifier("target_model_hash") +
+  ", " +
+  d.quote_identifier("approved_diff_hash") +
+  ", " +
+  d.quote_identifier("phase") +
+  ", " +
+  d.quote_identifier("status") +
+  ", " +
+  d.quote_identifier("error_message") +
+  ", " +
+  d.quote_identifier("updated_at")
+}
+
+///|
+/// Loads the most recently updated `_MigrationRunState_` row, or `None` if no runs exist.
+pub async fn load_latest_migration_run(
+  driver : &@driver.DatabaseDriver,
+) -> MigrationRunState? raise MigrationError {
+  let catalog = introspect_database_catalog(driver)
+  if !catalog.tables.contains(migration_run_state_table_name) {
+    return None
+  }
+  let d = driver.dialect()
+  let sql = "SELECT " +
+    compile_run_state_select_cols(d) +
+    " FROM " +
+    d.quote_identifier(migration_run_state_table_name) +
+    " ORDER BY " +
+    d.quote_identifier("updated_at") +
+    " DESC, " +
+    d.quote_identifier("id") +
+    " DESC LIMIT 1"
+  let rows = driver.query(sql, []) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  if rows.length() == 0 {
+    None
+  } else {
+    Some(decode_run_state_row(rows[0]))
+  }
+}
+
+///|
+/// Loads the most recent unfinished (`status <> 'succeeded'`) `_MigrationRunState_` row,
+/// or `None` if all prior runs have succeeded or no runs exist.
+pub async fn load_unfinished_migration_run(
+  driver : &@driver.DatabaseDriver,
+) -> MigrationRunState? raise MigrationError {
+  let catalog = introspect_database_catalog(driver)
+  if !catalog.tables.contains(migration_run_state_table_name) {
+    return None
+  }
+  let d = driver.dialect()
+  let sql = "SELECT " +
+    compile_run_state_select_cols(d) +
+    " FROM " +
+    d.quote_identifier(migration_run_state_table_name) +
+    " WHERE " +
+    d.quote_identifier("status") +
+    " <> " +
+    d.placeholder(1) +
+    " ORDER BY " +
+    d.quote_identifier("updated_at") +
+    " DESC, " +
+    d.quote_identifier("id") +
+    " DESC LIMIT 1"
+  let rows = driver.query(sql, [
+    @driver.SqlValue::Text(MigrationRunStatus::Succeeded.as_str()),
+  ]) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  if rows.length() == 0 {
+    None
+  } else {
+    Some(decode_run_state_row(rows[0]))
+  }
+}
+
+///|
+/// Lists all recorded `_MigrationRunState_` rows ordered newest first.
+pub async fn list_migration_runs(
+  driver : &@driver.DatabaseDriver,
+) -> Array[MigrationRunState] raise MigrationError {
+  let catalog = introspect_database_catalog(driver)
+  if !catalog.tables.contains(migration_run_state_table_name) {
+    return []
+  }
+  let d = driver.dialect()
+  let sql = "SELECT " +
+    compile_run_state_select_cols(d) +
+    " FROM " +
+    d.quote_identifier(migration_run_state_table_name) +
+    " ORDER BY " +
+    d.quote_identifier("updated_at") +
+    " DESC, " +
+    d.quote_identifier("id") +
+    " DESC"
+  let rows = driver.query(sql, []) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  let out : Array[MigrationRunState] = []
+  for row in rows {
+    out.push(decode_run_state_row(row))
+  }
+  out
+}
+
+///|
+/// Loads all `_MigrationOpLog_` entries recorded for `migration_id`, ordered by `op_key`.
+pub async fn load_migration_op_log(
+  driver : &@driver.DatabaseDriver,
+  migration_id : String,
+) -> Array[MigrationOpLogEntry] raise MigrationError {
+  let catalog = introspect_database_catalog(driver)
+  if !catalog.tables.contains(migration_op_log_table_name) {
+    return []
+  }
+  let d = driver.dialect()
+  let sql = "SELECT " +
+    d.quote_identifier("migration_id") +
+    ", " +
+    d.quote_identifier("op_key") +
+    ", " +
+    d.quote_identifier("completed_at") +
+    " FROM " +
+    d.quote_identifier(migration_op_log_table_name) +
+    " WHERE " +
+    d.quote_identifier("migration_id") +
+    " = " +
+    d.placeholder(1) +
+    " ORDER BY " +
+    d.quote_identifier("op_key") +
+    " ASC"
+  let rows = driver.query(sql, [@driver.SqlValue::Text(migration_id)]) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  let out : Array[MigrationOpLogEntry] = []
+  for row in rows {
+    let mid = match row.get("migration_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => migration_id
+    }
+    let key = match row.get("op_key") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let ts = match row.get("completed_at") {
+      Some(v) => sql_value_to_int64(v)
+      None => 0L
+    }
+    out.push({ migration_id: mid, op_key: key, completed_at: ts, })
+  }
+  out
+}
+
+///|
+fn compile_op_log_check_sql(d : @driver.Dialect) -> String {
+  "SELECT 1 FROM " +
+  d.quote_identifier(migration_op_log_table_name) +
+  " WHERE " +
+  d.quote_identifier("migration_id") +
+  " = " +
+  d.placeholder(1) +
+  " AND " +
+  d.quote_identifier("op_key") +
+  " = " +
+  d.placeholder(2) +
+  " LIMIT 1"
+}
+
+///|
+fn compile_op_log_insert_sql(d : @driver.Dialect) -> String {
+  "INSERT INTO " +
+  d.quote_identifier(migration_op_log_table_name) +
+  " (" +
+  d.quote_identifier("migration_id") +
+  ", " +
+  d.quote_identifier("op_key") +
+  ", " +
+  d.quote_identifier("completed_at") +
+  ") VALUES (" +
+  d.placeholder(1) +
+  ", " +
+  d.placeholder(2) +
+  ", " +
+  d.placeholder(3) +
+  ") ON CONFLICT (" +
+  d.quote_identifier("migration_id") +
+  ", " +
+  d.quote_identifier("op_key") +
+  ") DO NOTHING"
+}
+
+///|
+/// Returns true iff `(migration_id, op_key)` is already recorded in `_MigrationOpLog_`.
+pub async fn is_migration_op_complete(
+  driver : &@driver.DatabaseDriver,
+  migration_id : String,
+  op_key : String,
+) -> Bool raise MigrationError {
+  let sql = compile_op_log_check_sql(driver.dialect())
+  let rows = driver.query(sql, [
+    @driver.SqlValue::Text(migration_id),
+    @driver.SqlValue::Text(op_key),
+  ]) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  rows.length() > 0
+}
+
+///|
+/// Returns true iff `(migration_id, op_key)` is already recorded in `_MigrationOpLog_` inside `tx`.
+pub async fn is_migration_op_complete_in_tx(
+  tx : &@driver.TransactionConn,
+  migration_id : String,
+  op_key : String,
+) -> Bool raise MigrationError {
+  let sql = compile_op_log_check_sql(tx.dialect())
+  let rows = tx.query(sql, [
+    @driver.SqlValue::Text(migration_id),
+    @driver.SqlValue::Text(op_key),
+  ]) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  rows.length() > 0
+}
+
+///|
+/// Idempotently records `(migration_id, op_key)` in `_MigrationOpLog_`.
+pub async fn mark_migration_op_complete(
+  driver : &@driver.DatabaseDriver,
+  migration_id : String,
+  op_key : String,
+  completed_at : Int64,
+) -> Unit raise MigrationError {
+  let sql = compile_op_log_insert_sql(driver.dialect())
+  let _ = driver.execute(sql, [
+    @driver.SqlValue::Text(migration_id),
+    @driver.SqlValue::Text(op_key),
+    @driver.SqlValue::Int(completed_at),
+  ]) catch {
+    err => raise MigrationError::Driver(err)
+  }
+}
+
+///|
+/// Idempotently records `(migration_id, op_key)` in `_MigrationOpLog_` inside `tx`.
+pub async fn mark_migration_op_complete_in_tx(
+  tx : &@driver.TransactionConn,
+  migration_id : String,
+  op_key : String,
+  completed_at : Int64,
+) -> Unit raise MigrationError {
+  let sql = compile_op_log_insert_sql(tx.dialect())
+  let _ = tx.execute(sql, [
+    @driver.SqlValue::Text(migration_id),
+    @driver.SqlValue::Text(op_key),
+    @driver.SqlValue::Int(completed_at),
+  ]) catch {
+    err => raise MigrationError::Driver(err)
+  }
+}
+
+///|
+fn format_padded_seq(n : Int64) -> String {
+  let s = n.to_string()
+  if s.length() >= 6 {
+    s
+  } else {
+    let buf = StringBuilder()
+    for _i = s.length(); _i < 6; _i = _i + 1 {
+      buf.write_char('0')
+    }
+    buf.write_string(s)
+    buf.to_string()
+  }
+}
+
+///|
+fn hash_prefix12(h : String) -> String {
+  if h.length() <= 12 {
+    h
+  } else {
+    h[:12].to_owned()
+  }
+}
+
+///|
+/// Computes a strictly monotonic timestamp `>= now_ms` relative to existing `_MigrationRunState_` rows.
+async fn next_monotonic_run_timestamp(
+  driver : &@driver.DatabaseDriver,
+  now_ms : Int64,
+) -> (Int64, Int64) raise MigrationError {
+  let d = driver.dialect()
+  let sql = "SELECT COUNT(*) AS \"cnt\", MAX(" +
+    d.quote_identifier("updated_at") +
+    ") AS \"max_ts\" FROM " +
+    d.quote_identifier(migration_run_state_table_name)
+  let rows = driver.query(sql, []) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  if rows.length() == 0 {
+    return (1L, now_ms)
+  }
+  let cnt = match rows[0].get_at(0) {
+    Some(v) => sql_value_to_int64(v)
+    None => 0L
+  }
+  let max_ts = match rows[0].get_at(1) {
+    Some(@driver.SqlValue::Null) | None => now_ms - 1L
+    Some(v) => sql_value_to_int64(v)
+  }
+  let ts = if now_ms > max_ts { now_ms } else { max_ts + 1L }
+  (cnt + 1L, ts)
+}
+
+///|
+/// Begins a new migration run or resumes an existing unfinished run for `target_model_hash`.
+/// Raises `MigrationError::MigrationRunConflict` if an unfinished run targets a different
+/// `target_model_hash`, preventing silent cross-model `_MigrationOpLog_` mixing (`D-08`, `REQ-06`).
+pub async fn begin_or_resume_migration_run(
+  driver : &@driver.DatabaseDriver,
+  target_model_hash : String,
+  approved_diff_hash : String,
+  now_ms : Int64,
+) -> MigrationRunState raise MigrationError {
+  ensure_migration_control_tables(driver)
+  let d = driver.dialect()
+  match load_unfinished_migration_run(driver) {
+    Some(existing) => {
+      if existing.target_model_hash != target_model_hash {
+        raise MigrationError::MigrationRunConflict(
+          active_run_id=existing.id,
+          active_target_model_hash=existing.target_model_hash,
+          active_phase=existing.phase.as_str(),
+          requested_target_model_hash=target_model_hash,
+          message="Unfinished migration run '" +
+            existing.id +
+            "' (phase=" +
+            existing.phase.as_str() +
+            ", status=" +
+            existing.status.as_str() +
+            ") targets modelHash '" +
+            existing.target_model_hash +
+            "', which conflicts with requested target modelHash '" +
+            target_model_hash +
+            "'. Resume the unfinished migration or discard it explicitly before switching targets.",
+        )
+      }
+      let next_ts = if now_ms > existing.updated_at {
+        now_ms
+      } else {
+        existing.updated_at + 1L
+      }
+      let sql = "UPDATE " +
+        d.quote_identifier(migration_run_state_table_name) +
+        " SET " +
+        d.quote_identifier("approved_diff_hash") +
+        " = " +
+        d.placeholder(1) +
+        ", " +
+        d.quote_identifier("status") +
+        " = " +
+        d.placeholder(2) +
+        ", " +
+        d.quote_identifier("error_message") +
+        " = NULL, " +
+        d.quote_identifier("updated_at") +
+        " = " +
+        d.placeholder(3) +
+        " WHERE " +
+        d.quote_identifier("id") +
+        " = " +
+        d.placeholder(4)
+      let _ = driver.execute(sql, [
+        @driver.SqlValue::Text(approved_diff_hash),
+        @driver.SqlValue::Text(MigrationRunStatus::Running.as_str()),
+        @driver.SqlValue::Int(next_ts),
+        @driver.SqlValue::Text(existing.id),
+      ]) catch {
+        err => raise MigrationError::Driver(err)
+      }
+      {
+        ..existing,
+        approved_diff_hash,
+        status: MigrationRunStatus::Running,
+        error_message: None,
+        updated_at: next_ts,
+      }
+    }
+    None => {
+      let (seq, ts) = next_monotonic_run_timestamp(driver, now_ms)
+      let run_id = "mig-" +
+        format_padded_seq(seq) +
+        "-" +
+        hash_prefix12(target_model_hash)
+      let sql = "INSERT INTO " +
+        d.quote_identifier(migration_run_state_table_name) +
+        " (" +
+        d.quote_identifier("id") +
+        ", " +
+        d.quote_identifier("target_model_hash") +
+        ", " +
+        d.quote_identifier("approved_diff_hash") +
+        ", " +
+        d.quote_identifier("phase") +
+        ", " +
+        d.quote_identifier("status") +
+        ", " +
+        d.quote_identifier("error_message") +
+        ", " +
+        d.quote_identifier("updated_at") +
+        ") VALUES (" +
+        d.placeholder(1) +
+        ", " +
+        d.placeholder(2) +
+        ", " +
+        d.placeholder(3) +
+        ", " +
+        d.placeholder(4) +
+        ", " +
+        d.placeholder(5) +
+        ", NULL, " +
+        d.placeholder(6) +
+        ")"
+      let _ = driver.execute(sql, [
+        @driver.SqlValue::Text(run_id),
+        @driver.SqlValue::Text(target_model_hash),
+        @driver.SqlValue::Text(approved_diff_hash),
+        @driver.SqlValue::Text(MigrationPhase::Pending.as_str()),
+        @driver.SqlValue::Text(MigrationRunStatus::Running.as_str()),
+        @driver.SqlValue::Int(ts),
+      ]) catch {
+        err => raise MigrationError::Driver(err)
+      }
+      {
+        id: run_id,
+        target_model_hash,
+        approved_diff_hash,
+        phase: MigrationPhase::Pending,
+        status: MigrationRunStatus::Running,
+        error_message: None,
+        updated_at: ts,
+      }
+    }
+  }
+}
+
+///|
+fn compile_update_phase_sql(d : @driver.Dialect) -> String {
+  "UPDATE " +
+  d.quote_identifier(migration_run_state_table_name) +
+  " SET " +
+  d.quote_identifier("phase") +
+  " = " +
+  d.placeholder(1) +
+  ", " +
+  d.quote_identifier("status") +
+  " = " +
+  d.placeholder(2) +
+  ", " +
+  d.quote_identifier("error_message") +
+  " = NULL, " +
+  d.quote_identifier("updated_at") +
+  " = " +
+  d.placeholder(3) +
+  " WHERE " +
+  d.quote_identifier("id") +
+  " = " +
+  d.placeholder(4)
+}
+
+///|
+/// Advances `_MigrationRunState_.phase` monotonically outside a transaction.
+pub async fn update_migration_run_phase(
+  driver : &@driver.DatabaseDriver,
+  migration_id : String,
+  phase : MigrationPhase,
+  status : MigrationRunStatus,
+  updated_at : Int64,
+) -> Unit raise MigrationError {
+  let d = driver.dialect()
+  let cur_sql = "SELECT " +
+    d.quote_identifier("phase") +
+    " FROM " +
+    d.quote_identifier(migration_run_state_table_name) +
+    " WHERE " +
+    d.quote_identifier("id") +
+    " = " +
+    d.placeholder(1)
+  let rows = driver.query(cur_sql, [@driver.SqlValue::Text(migration_id)]) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  if rows.length() > 0 {
+    match rows[0].get_at(0) {
+      Some(@driver.SqlValue::Text(cur_str)) =>
+        match MigrationPhase::from_str(cur_str) {
+          Some(cur_p) if cur_p.order_rank() > phase.order_rank() &&
+            phase.order_rank() >= 0 => return
+          _ => ()
+        }
+      _ => ()
+    }
+  }
+  let _ = driver.execute(compile_update_phase_sql(d), [
+    @driver.SqlValue::Text(phase.as_str()),
+    @driver.SqlValue::Text(status.as_str()),
+    @driver.SqlValue::Int(updated_at),
+    @driver.SqlValue::Text(migration_id),
+  ]) catch {
+    err => raise MigrationError::Driver(err)
+  }
+}
+
+///|
+/// Advances `_MigrationRunState_.phase` monotonically inside an active transaction `tx`.
+pub async fn update_migration_run_phase_in_tx(
+  tx : &@driver.TransactionConn,
+  migration_id : String,
+  phase : MigrationPhase,
+  status : MigrationRunStatus,
+  updated_at : Int64,
+) -> Unit raise MigrationError {
+  let d = tx.dialect()
+  let cur_sql = "SELECT " +
+    d.quote_identifier("phase") +
+    " FROM " +
+    d.quote_identifier(migration_run_state_table_name) +
+    " WHERE " +
+    d.quote_identifier("id") +
+    " = " +
+    d.placeholder(1)
+  let rows = tx.query(cur_sql, [@driver.SqlValue::Text(migration_id)]) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  if rows.length() > 0 {
+    match rows[0].get_at(0) {
+      Some(@driver.SqlValue::Text(cur_str)) =>
+        match MigrationPhase::from_str(cur_str) {
+          Some(cur_p) if cur_p.order_rank() > phase.order_rank() &&
+            phase.order_rank() >= 0 => return
+          _ => ()
+        }
+      _ => ()
+    }
+  }
+  let _ = tx.execute(compile_update_phase_sql(d), [
+    @driver.SqlValue::Text(phase.as_str()),
+    @driver.SqlValue::Text(status.as_str()),
+    @driver.SqlValue::Int(updated_at),
+    @driver.SqlValue::Text(migration_id),
+  ]) catch {
+    err => raise MigrationError::Driver(err)
+  }
+}
+
+///|
+/// Marks a migration run as `Succeeded` (advancing `phase` to `succeeded`) or `Failed`
+/// (preserving the furthest durable `phase` so resume knows what committed prior to failure).
+pub async fn finish_migration_run(
+  driver : &@driver.DatabaseDriver,
+  migration_id : String,
+  status : MigrationRunStatus,
+  updated_at : Int64,
+  error_message~ : String? = None,
+) -> Unit raise MigrationError {
+  let d = driver.dialect()
+  match status {
+    MigrationRunStatus::Succeeded => {
+      let sql = "UPDATE " +
+        d.quote_identifier(migration_run_state_table_name) +
+        " SET " +
+        d.quote_identifier("phase") +
+        " = " +
+        d.placeholder(1) +
+        ", " +
+        d.quote_identifier("status") +
+        " = " +
+        d.placeholder(2) +
+        ", " +
+        d.quote_identifier("error_message") +
+        " = NULL, " +
+        d.quote_identifier("updated_at") +
+        " = " +
+        d.placeholder(3) +
+        " WHERE " +
+        d.quote_identifier("id") +
+        " = " +
+        d.placeholder(4)
+      let _ = driver.execute(sql, [
+        @driver.SqlValue::Text(MigrationPhase::Succeeded.as_str()),
+        @driver.SqlValue::Text(MigrationRunStatus::Succeeded.as_str()),
+        @driver.SqlValue::Int(updated_at),
+        @driver.SqlValue::Text(migration_id),
+      ]) catch {
+        err => raise MigrationError::Driver(err)
+      }
+    }
+    _ => {
+      let err_val = match error_message {
+        Some(m) => @driver.SqlValue::Text(m)
+        None => @driver.SqlValue::Null
+      }
+      let sql = "UPDATE " +
+        d.quote_identifier(migration_run_state_table_name) +
+        " SET " +
+        d.quote_identifier("status") +
+        " = " +
+        d.placeholder(1) +
+        ", " +
+        d.quote_identifier("error_message") +
+        " = " +
+        d.placeholder(2) +
+        ", " +
+        d.quote_identifier("updated_at") +
+        " = " +
+        d.placeholder(3) +
+        " WHERE " +
+        d.quote_identifier("id") +
+        " = " +
+        d.placeholder(4)
+      let _ = driver.execute(sql, [
+        @driver.SqlValue::Text(status.as_str()),
+        err_val,
+        @driver.SqlValue::Int(updated_at),
+        @driver.SqlValue::Text(migration_id),
+      ]) catch {
+        err => raise MigrationError::Driver(err)
+      }
+    }
+  }
+}
+
+///|
+/// Explicitly discards an unfinished (`status <> 'succeeded'`) migration run and its
+/// `_MigrationOpLog_` rows so an operator can intentionally switch to a different target model
+/// after verifying database consistency. Refuses to delete succeeded runs.
+pub async fn discard_unfinished_migration_run(
+  driver : &@driver.DatabaseDriver,
+  migration_id : String,
+) -> Bool raise MigrationError {
+  let catalog = introspect_database_catalog(driver)
+  if !catalog.tables.contains(migration_run_state_table_name) {
+    return false
+  }
+  let d = driver.dialect()
+  let mut deleted = false
+  @driver.with_transaction(
+    driver,
+    isolation=@driver.IsolationLevel::Serializable,
+    async fn(tx) -> Unit {
+      let check_sql = "SELECT " +
+        d.quote_identifier("status") +
+        " FROM " +
+        d.quote_identifier(migration_run_state_table_name) +
+        " WHERE " +
+        d.quote_identifier("id") +
+        " = " +
+        d.placeholder(1)
+      let rows = tx.query(check_sql, [@driver.SqlValue::Text(migration_id)]) catch {
+        err => raise MigrationError::Driver(err)
+      }
+      if rows.length() == 0 {
+        return
+      }
+      match rows[0].get_at(0) {
+        Some(@driver.SqlValue::Text(st)) if st ==
+          MigrationRunStatus::Succeeded.as_str() =>
+          raise MigrationError::InvalidApprovedDiff(
+            message="Cannot discard completed migration run '" +
+              migration_id +
+              "'",
+          )
+        _ => ()
+      }
+      if catalog.tables.contains(migration_op_log_table_name) {
+        let del_ops = "DELETE FROM " +
+          d.quote_identifier(migration_op_log_table_name) +
+          " WHERE " +
+          d.quote_identifier("migration_id") +
+          " = " +
+          d.placeholder(1)
+        let _ = tx.execute(del_ops, [@driver.SqlValue::Text(migration_id)]) catch {
+          err => raise MigrationError::Driver(err)
+        }
+      }
+      let del_run = "DELETE FROM " +
+        d.quote_identifier(migration_run_state_table_name) +
+        " WHERE " +
+        d.quote_identifier("id") +
+        " = " +
+        d.placeholder(1)
+      let _ = tx.execute(del_run, [@driver.SqlValue::Text(migration_id)]) catch {
+        err => raise MigrationError::Driver(err)
+      }
+      deleted = true
+    },
+  ) catch {
+    MigrationError::InvalidApprovedDiff(message~) =>
+      raise MigrationError::InvalidApprovedDiff(message~)
+    MigrationError::Driver(e) => raise MigrationError::Driver(e)
+    other =>
+      raise MigrationError::Driver(
+        @driver.DriverError::QueryFailed(
+          sqlstate=None,
+          message=@debug.to_string(other),
+        ),
+      )
+  }
+  deleted
+}

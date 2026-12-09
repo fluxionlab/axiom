@@ -1,0 +1,986 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/migration"
+
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/runtime",
+  "fluxionlab/axiom/storage",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn all_migration_fault_points() -> Array[MigrationFaultPoint]
+
+pub async fn apply_pre_recompute_constraint_cleanup_in_tx(&@driver.TransactionConn, MigrationSchemaPlan, dropped_tables? : Map[String, Bool]) -> Unit raise MigrationError
+
+pub async fn apply_pre_recompute_ddl(@storage.ERStorage, &@driver.DatabaseDriver, MigrationSchemaPlan, DatabaseCatalog) -> Unit raise MigrationError
+
+pub async fn apply_pre_recompute_ddl_in_tx(@storage.ERStorage, &@driver.TransactionConn, MigrationSchemaPlan, DatabaseCatalog) -> Unit raise MigrationError
+
+pub async fn apply_pre_recompute_ddl_with_op_log(@storage.ERStorage, &@driver.DatabaseDriver, MigrationManifest, MigrationManifest, MigrationSchemaPlan, String, Int64) -> Unit raise MigrationError
+
+pub async fn apply_state_graph_mapping_in_tx(@runtime.Controller, &@driver.TransactionConn, String, @runtime.ComputationTarget, @core.StateMachineSpec, Map[String, String?], MigrationHandlers, Array[@storage.RecordMutationEvent], align_output? : Bool) -> Int32 raise MigrationError
+
+pub fn approve_migration_diff(MigrationDiff, Array[MigrationDecision]) -> MigrationDiff
+
+pub async fn assert_and_drop_empty_fact_tables_in_tx(&@driver.TransactionConn, MigrationDiff) -> Array[String] raise MigrationError
+
+pub async fn assert_computation_takeover_in_tx(@storage.ERStorage, &@driver.TransactionConn, MigrationDiff) -> Unit raise MigrationError
+
+pub fn assert_destructive_scope_allowed(MigrationDiff, Array[DestructiveScopeEntry], id_exactness? : Bool) -> Unit raise MigrationError
+
+pub fn assert_dialect_capabilities_for_schema_plan(@driver.Dialect, MigrationSchemaPlan, DatabaseCatalog, dropped_tables? : Map[String, Bool]) -> Unit raise MigrationError
+
+pub fn assert_executed_deletions_approved(MigrationDiff, MigrationDeletionAudit) -> Unit raise MigrationError
+
+pub async fn assert_persisted_states_legal_in_tx(@runtime.Controller, &@driver.TransactionConn, String, String, @runtime.ComputationTarget, @core.StateMachineSpec) -> Unit raise MigrationError
+
+pub async fn backfill_new_fact_property_defaults_in_tx(@runtime.Controller, &@driver.TransactionConn, Array[FactPropertyBackfillPlan], MigrationHandlers, Array[@storage.RecordMutationEvent]) -> Unit raise MigrationError
+
+pub async fn begin_or_resume_migration_run(&@driver.DatabaseDriver, String, String, Int64) -> MigrationRunState raise MigrationError
+
+pub fn build_migration_manifest(@core.Schema, function_versions? : Map[String, String]) -> MigrationManifest
+
+pub fn canonical_json_stringify(@json.Json) -> String
+
+pub fn canonical_sqlite_column_type(String) -> String
+
+pub fn catalog_check_matches_spec(@storage.ManagedConstraintSpec, CatalogCheckConstraint) -> Bool
+
+pub fn catalog_index_matches_spec(@storage.SchemaDialect, @storage.ManagedConstraintSpec, Map[String, @storage.ColumnMapping], CatalogIndex) -> Bool raise MigrationError
+
+pub fn classify_managed_index_name(String, String) -> @storage.ManagedConstraintKind?
+
+pub fn classify_migration_compatibility(MigrationManifest, MigrationManifest, Array[MigrationConstraintChange], Array[MigrationDecisionRequirement], Array[MigrationDecision]?, Array[FactPropertyBackfillPlan]) -> MigrationCompatibility
+
+pub fn collect_approved_dropped_tables(MigrationDiff) -> Map[String, Bool]
+
+pub fn collect_audited_deletions(MigrationDeletionAudit, @storage.ERStorage, ComputationManifest, ComputationRebuildItem, Array[@storage.RecordMutationEvent], MigrationManifest, created_in_migration? : Map[String, Bool]) -> Unit
+
+pub fn compute_migration_diff_hash(MigrationDiff) -> String
+
+pub fn constraint_removal_fingerprint_key(String, String, String) -> String
+
+pub fn declare_migration_compatibility(MigrationManifest, MigrationManifest, MigrationCompatibility) -> MigrationManifest
+
+pub async fn discard_unfinished_migration_run(&@driver.DatabaseDriver, String) -> Bool raise MigrationError
+
+pub async fn ensure_entity_identity_index_for_entity_in_tx(@storage.ERStorage, &@driver.TransactionConn, String) -> Unit raise MigrationError
+
+pub async fn ensure_entity_identity_indexes_in_tx(@storage.ERStorage, &@driver.TransactionConn, skip_entities? : Map[String, Bool]) -> Unit raise MigrationError
+
+pub async fn ensure_migration_control_tables(&@driver.DatabaseDriver) -> Unit raise MigrationError
+
+pub async fn ensure_migration_control_tables_in_tx(&@driver.TransactionConn) -> Unit raise MigrationError
+
+pub async fn ensure_migration_manifest_table(&@driver.DatabaseDriver) -> Unit raise MigrationError
+
+pub async fn ensure_migration_manifest_table_in_tx(&@driver.TransactionConn) -> Unit raise MigrationError
+
+pub fn extract_fault_injected_driver_error(@driver.DriverError) -> (Int32, String)?
+
+pub let fault_injected_sqlstate : String
+
+pub async fn find_catalog_superset_violations(@storage.ERStorage, &@driver.DatabaseDriver, MigrationManifest) -> Array[SchemaSupersetViolation] raise MigrationError
+
+pub fn find_constraint_reconciliation_violations(@storage.ERStorage, DatabaseCatalog) -> Array[SchemaSupersetViolation] raise MigrationError
+
+pub fn find_model_superset_violations(MigrationManifest, MigrationManifest) -> Array[SchemaSupersetViolation]
+
+pub async fn finish_migration_run(&@driver.DatabaseDriver, String, MigrationRunStatus, Int64, error_message? : String?) -> Unit raise MigrationError
+
+pub async fn get_cascade_aware_deletion_scope(@runtime.Controller, MigrationManifest, MigrationManifest, MigrationSchemaPlan, Array[ComputationRebuildItem], approved_diff? : MigrationDiff?, provisional_decisions? : Array[MigrationDecision], handlers? : MigrationHandlers, dropped_tables? : Map[String, Bool]) -> CascadeDeletionScopeResult raise MigrationError
+
+pub async fn get_destructive_deletion_scope(&@driver.DatabaseDriver, MigrationManifest, MigrationManifest, Array[ComputationRebuildItem]) -> Array[DestructiveScopeEntry] raise MigrationError
+
+pub fn get_destructive_scope_record_name(ComputationManifest, ComputationRebuildItem, MigrationManifest) -> String?
+
+pub fn get_state_graph_change(ComputationManifest?, ComputationManifest) -> StateGraphChange?
+
+pub fn get_storage_blocking_changes(MigrationManifest, MigrationManifest) -> Array[StorageBlockingChange]
+
+pub fn has_existing_database_state(DatabaseCatalog) -> Bool
+
+pub async fn introspect_database_catalog(&@driver.DatabaseDriver) -> DatabaseCatalog raise MigrationError
+
+pub async fn introspect_database_catalog_in_tx(&@driver.TransactionConn) -> DatabaseCatalog raise MigrationError
+
+pub fn is_managed_check_name(String) -> Bool
+
+pub async fn is_migration_op_complete(&@driver.DatabaseDriver, String, String) -> Bool raise MigrationError
+
+pub async fn is_migration_op_complete_in_tx(&@driver.TransactionConn, String, String) -> Bool raise MigrationError
+
+pub async fn list_migration_runs(&@driver.DatabaseDriver) -> Array[MigrationRunState] raise MigrationError
+
+pub async fn load_latest_migration_run(&@driver.DatabaseDriver) -> MigrationRunState? raise MigrationError
+
+pub async fn load_migration_manifest(&@driver.DatabaseDriver) -> MigrationManifest? raise MigrationError
+
+pub async fn load_migration_op_log(&@driver.DatabaseDriver, String) -> Array[MigrationOpLogEntry] raise MigrationError
+
+pub async fn load_unfinished_migration_run(&@driver.DatabaseDriver) -> MigrationRunState? raise MigrationError
+
+pub async fn mark_migration_op_complete(&@driver.DatabaseDriver, String, String, Int64) -> Unit raise MigrationError
+
+pub async fn mark_migration_op_complete_in_tx(&@driver.TransactionConn, String, String, Int64) -> Unit raise MigrationError
+
+pub let max_accepted_model_hashes : Int32
+
+pub let migration_manifest_current_key : String
+
+pub let migration_manifest_generator_version : String
+
+pub let migration_manifest_table_name : String
+
+pub let migration_op_log_table_name : String
+
+pub let migration_run_state_table_name : String
+
+pub fn normalize_sql_predicate(String) -> String
+
+pub fn plan_migration_schema(MigrationManifest, MigrationManifest, @storage.ERStorage, DatabaseCatalog) -> MigrationSchemaPlan raise MigrationError
+
+pub fn postgres_type_lookup_name(String) -> String
+
+pub async fn read_persisted_sm_state_in_tx(@storage.ERStorage, &@driver.TransactionConn, String, String?) -> String? raise MigrationError
+
+pub async fn recompute_filtered_memberships_in_tx(@runtime.Controller, &@driver.TransactionConn, MigrationManifest, MigrationManifest) -> Array[@storage.RecordMutationEvent] raise MigrationError
+
+pub async fn reconcile_post_recompute_constraints_in_tx(@storage.ERStorage, &@driver.TransactionConn) -> Unit raise MigrationError
+
+pub fn requires_state_graph_mapping(StateGraphChange) -> Bool
+
+pub fn resolve_manifest_mode(MigrationManifest, String, Array[String]) -> SetupManifestMode raise MigrationError
+
+pub async fn resolve_pg_regtype(&@driver.DatabaseDriver, String) -> String raise MigrationError
+
+pub fn resolve_setup_acceptance(SetupMigrationOptions) -> SetupAcceptance raise MigrationError
+
+pub async fn run_migration_recomputations_in_tx(@runtime.Controller, &@driver.TransactionConn, MigrationManifest, MigrationManifest, MigrationDiff, Array[ComputationRebuildItem], MigrationHandlers, Array[@storage.RecordMutationEvent], audit? : MigrationDeletionAudit?) -> RecomputeExecutionOutcome raise MigrationError
+
+pub async fn save_migration_manifest(&@driver.DatabaseDriver, MigrationManifest, Int64) -> Unit raise MigrationError
+
+pub async fn save_migration_manifest_in_tx(&@driver.TransactionConn, MigrationManifest, Int64) -> Unit raise MigrationError
+
+pub async fn seed_scoped_sequences_in_tx(@runtime.Controller, &@driver.TransactionConn, MigrationDiff) -> Int32 raise MigrationError
+
+pub fn sha256_canonical_json(@json.Json) -> String
+
+pub fn sha256_hex(String) -> String
+
+pub async fn simulate_cascade_deletion_scope(@runtime.Controller, MigrationManifest, MigrationManifest, MigrationSchemaPlan, Array[ComputationRebuildItem], approved_diff? : MigrationDiff?, provisional_decisions? : Array[MigrationDecision], handlers? : MigrationHandlers, dropped_tables? : Map[String, Bool]) -> Array[DestructiveScopeEntry]? noraise
+
+pub fn sm_migration_state_key(String, String?) -> String
+
+pub fn strip_column_constraint_clauses(String) -> String
+
+pub async fn update_migration_run_phase(&@driver.DatabaseDriver, String, MigrationPhase, MigrationRunStatus, Int64) -> Unit raise MigrationError
+
+pub async fn update_migration_run_phase_in_tx(&@driver.TransactionConn, String, MigrationPhase, MigrationRunStatus, Int64) -> Unit raise MigrationError
+
+pub fn validate_approved_diff_pure(MigrationDiff?, MigrationManifest, MigrationManifest, MigrationHandlers, MigrationDiff, live_destructive_ids? : Map[String, Array[String]], live_destructive_scopes? : Array[DestructiveScopeEntry], use_simulated_scopes? : Bool, destructive_scope_exact? : Bool, live_catalog? : DatabaseCatalog?) -> Array[ComputationRebuildItem] raise MigrationError
+
+pub async fn write_persisted_sm_state_in_tx(@storage.ERStorage, &@driver.TransactionConn, String, String?, String) -> Unit raise MigrationError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror MigrationError {
+  MigrationBaseline(message~ : String)
+  InstallFailed(phase~ : String, message~ : String)
+  ManifestMismatch(database_model_hash~ : String, declared_model_hash~ : String, compatible_from~ : Array[String]?, accept_model_hashes~ : Array[String], incompatibility_reasons~ : Array[String], message~ : String)
+  UnsupportedGeneratorVersion(expected~ : String, actual~ : String, message~ : String)
+  InvalidSetupOptions(message~ : String)
+  SchemaSuperset(declared_model_hash~ : String, accepted_model_hash~ : String, manifest_mode~ : SetupManifestMode, violations~ : Array[SchemaSupersetViolation], message~ : String)
+  InvalidApprovedDiff(message~ : String)
+  PhysicalLayoutChange(logical_path~ : String, old_physical_path~ : String?, new_physical_path~ : String?, reason~ : String)
+  UnrebuildableComputation(data_context~ : String, computation_id~ : String, reason~ : String)
+  AsyncMigrationComputation(data_context~ : String, computation_id~ : String, reason~ : String)
+  DestructiveComputedOutput(data_context~ : String, record_name~ : String?, unexpected_ids~ : Array[String], missing_ids~ : Array[String], reason~ : String)
+  DialectCapability(dialect~ : @driver.Dialect, operation~ : String, reason~ : String)
+  InvalidPersistedState(data_context~ : String, host_id~ : String, persisted_state~ : String, allowed_states~ : Array[String], message~ : String)
+  FaultInjected(phase~ : String, call_index~ : Int32, message~ : String)
+  MigrationRunConflict(active_run_id~ : String, active_target_model_hash~ : String, active_phase~ : String, requested_target_model_hash~ : String, message~ : String)
+  ManifestCorrupted(message~ : String)
+  Runtime(@runtime.RuntimeError)
+  Storage(@storage.StorageError)
+  Driver(@driver.DriverError)
+}
+pub fn MigrationError::message(Self) -> String
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AdditiveDDLOp {
+  CreateTable(table_name~ : String, logical_path~ : String, description~ : String)
+  AddColumn(table_name~ : String, column_name~ : String, logical_path~ : String, sqlite_type~ : String, postgres_type~ : String, description~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditedDeletionEntry {
+  data_context : String
+  record_name : String
+  ids : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BlockingChangeKind {
+  PhysicalPathMove
+  UnsupportedDestructiveSchemaChange
+  UnrebuildableComputation
+  AsyncComputation
+  DestructiveComputedOutput
+}
+pub fn BlockingChangeKind::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CascadeDeletionScopeResult {
+  entries : Array[DestructiveScopeEntry]
+  exact : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CatalogCheckConstraint {
+  name : String
+  table_name : String
+  definition : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CatalogColumn {
+  name : String
+  raw_type : String
+  normalized_type : String
+  not_null : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CatalogIndex {
+  name : String
+  table_name : String
+  definition : String
+  is_unique : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CatalogTable {
+  name : String
+  columns : Map[String, CatalogColumn]
+  column_order : Array[String]
+  indexes : Map[String, CatalogIndex]
+  checks : Map[String, CatalogCheckConstraint]
+  raw_sql : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChangeType {
+  Added
+  Removed
+  Changed
+  Blocked
+}
+pub fn ChangeType::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ComputationChangeType {
+  Added
+  Removed
+  Changed
+  StateOnly
+  PossiblyChanged
+  Unchanged
+}
+pub fn ComputationChangeType::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ComputationDecisionKind {
+  Changed
+  Unchanged
+  StateOnly
+  Unrebuildable
+}
+pub fn ComputationDecisionKind::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ComputationDetected {
+  data_deps_changed : Bool
+  event_deps_changed : Bool
+  args_changed : Bool
+  output_signature_changed : Bool
+  state_signature_changed : Bool
+  state_graph_changed : Bool
+  allocation_signature_changed : Bool
+  function_signature_changed : Bool
+  needs_event_rebuild_handler : Bool
+  needs_async_completion_handler : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ComputationManifest {
+  id : String
+  data_context : String
+  target_kind : String
+  target_record : String
+  target_property : String?
+  computation_type : String
+  is_event_based : Bool
+  is_async : Bool
+  data_deps_signature : String
+  event_deps_signature : String
+  args_signature : String
+  state_signature : String
+  output_signature : String
+  function_signature : String
+  state_graph : StateGraphManifest?
+  scope_signature : String?
+  allocation_signature : String?
+  signature : String
+  spec_json : @json.Json
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ComputationRebuildItem {
+  computation_id : String
+  data_context : String
+  rebuild_state : Bool
+  rebuild_output : Bool
+  is_seed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ComputationRecommendation {
+  Rebuild
+  Ignore
+  NeedsReview
+  Blocked
+}
+pub fn ComputationRecommendation::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ComputationTakeoverSummary {
+  data_context : String
+  computation_id : String
+  target_type : TakeoverTargetType
+  expected_existing_count : Int32
+  expected_host_count : Int32?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConstraintMismatchStatus {
+  Missing
+  Extra
+  Different
+}
+pub fn ConstraintMismatchStatus::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CustomPropertyTypeManifest {
+  name : String
+  sqlite_type : String
+  postgres_type : String
+  args : @json.Json?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DatabaseCatalog {
+  dialect : @driver.Dialect
+  tables : Map[String, CatalogTable]
+  table_names : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DestructiveScopeEntry {
+  data_context : String
+  record_name : String?
+  ids : Array[String]
+  count : Int32
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DictionaryManifest {
+  name : String
+  scalar_type : String
+  collection : Bool
+  default_value_json : @json.Json?
+  computed : Bool
+}
+
+pub struct DriverFaultState {
+  // private fields
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DryRunPlan {
+  diff : MigrationDiff
+  schema_plan : MigrationSchemaPlan
+  rebuild_plan : Array[ComputationRebuildItem]
+  blocking_changes : Array[StorageBlockingChange]
+  final_compatibility : MigrationCompatibility
+  deletion_scope : Array[DestructiveScopeEntry]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EntityManifest {
+  name : String
+  properties : Array[PropertyManifest]
+  is_derived : Bool
+  identity_json : @json.Json?
+  retention_json : @json.Json?
+  constraints_json : Array[@json.Json]
+  non_null_constraints_json : Array[@json.Json]
+  filtered_json : @json.Json?
+  merged_json : @json.Json?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FactPropertyBackfillPlan {
+  record_name : String
+  property_name : String
+  table_name : String
+  column_name : String
+  default_value_json : @json.Json
+}
+
+pub struct FaultInjectingDriver {
+  // private fields
+}
+pub fn FaultInjectingDriver::arm(Self, Int32) -> Unit
+pub fn FaultInjectingDriver::call_count(Self) -> Int32
+pub fn FaultInjectingDriver::disarm(Self) -> Unit
+pub fn FaultInjectingDriver::inner(Self) -> &@driver.DatabaseDriver
+pub fn FaultInjectingDriver::triggered_at(Self) -> Int32?
+pub fn FaultInjectingDriver::triggered_op(Self) -> String?
+pub fn FaultInjectingDriver::triggered_sql(Self) -> String?
+pub fn FaultInjectingDriver::wrap(&@driver.DatabaseDriver, fail_on_call? : Int32, armed? : Bool, intercept_queries? : Bool, intercept_executes? : Bool, intercept_commits? : Bool, fail_after_execute? : Bool, hard_kill_after_trigger? : Bool) -> Self
+pub impl @driver.DatabaseDriver for FaultInjectingDriver
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GenerateMigrationDiffOptions {
+  include_destructive_scope : Bool
+  dry_run : Bool
+  seed_mode : ScopedSequenceSeedMode
+}
+pub fn GenerateMigrationDiffOptions::default() -> Self
+pub fn GenerateMigrationDiffOptions::new(include_destructive_scope? : Bool, dry_run? : Bool, seed_mode? : ScopedSequenceSeedMode) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManagedConstraintManifest {
+  kind : @storage.ManagedConstraintKind
+  object_type : @storage.ManagedConstraintObjectType
+  record_name : String
+  table_name : String
+  constraint_name : String
+  physical_name : String
+  properties : Array[String]
+  columns : Array[String]
+  where_clause_json : @json.Json?
+  violation_code : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MigrationAuditMode {
+  Simulate
+  Enforce
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MigrationChange {
+  Record(id~ : String, change_type~ : ChangeType, data_context~ : String, reason~ : String)
+  Property(id~ : String, change_type~ : ChangeType, data_context~ : String, reason~ : String)
+  Relation(id~ : String, change_type~ : ChangeType, data_context~ : String, reason~ : String)
+  Dictionary(id~ : String, change_type~ : ChangeType, data_context~ : String, reason~ : String)
+  FilteredPredicate(id~ : String, record_name~ : String, is_relation~ : Bool, data_context~ : String, previous_filter_json~ : @json.Json?, next_filter_json~ : @json.Json?, reason~ : String)
+  Computation(id~ : String, data_context~ : String, computation_type~ : String, change_type~ : ComputationChangeType, detected~ : ComputationDetected, recommendation~ : ComputationRecommendation, reason~ : String)
+  ComputationTakeover(id~ : String, data_context~ : String, computation_id~ : String, target_type~ : TakeoverTargetType, expected_existing_count~ : Int32, expected_host_count~ : Int32?, reason~ : String)
+  EmptyFactRecordRemoval(id~ : String, record_name~ : String, table_name~ : String, expected_count~ : Int32, reason~ : String)
+  Storage(id~ : String, change_type~ : ChangeType, data_context~ : String, reason~ : String)
+  Constraint(id~ : String, change_type~ : ChangeType, data_context~ : String, constraint_kind~ : @storage.ManagedConstraintKind, table_name~ : String, physical_name~ : String, previous_definition~ : String?, next_definition~ : String?, reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationCompatibility {
+  from_model_hash : String
+  compatible : Bool
+  reasons : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationConstraintChange {
+  change_type : ChangeType
+  constraint_kind : @storage.ManagedConstraintKind
+  object_type : @storage.ManagedConstraintObjectType
+  table_name : String
+  physical_name : String
+  record_name : String?
+  constraint_name : String?
+  previous_definition : String?
+  next_definition : String?
+  requires_approval : Bool
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MigrationDecision {
+  Computation(id~ : String, data_context~ : String, decision~ : ComputationDecisionKind, reason~ : String)
+  ComputationTakeover(data_context~ : String, computation_id~ : String, target_type~ : TakeoverTargetType, old_data_strategy~ : String, expected_existing_count~ : Int32, expected_host_count~ : Int32?, destructive_scope_ref~ : String?, reason~ : String)
+  EventRebuildHandler(data_context~ : String, handler_ref~ : String, reason~ : String)
+  StateGraphMapping(data_context~ : String, mapping~ : Map[String, String?], reason~ : String)
+  AsyncCompletionHandler(data_context~ : String, handler_ref~ : String, reason~ : String)
+  DestructiveScope(data_context~ : String, record_name~ : String?, ids~ : Array[String], reason~ : String)
+  EmptyFactRecordRemoval(record_name~ : String, table_name~ : String, expected_count~ : Int32, reason~ : String)
+  ScopedSequenceSeed(id~ : String, data_context~ : String, sequence_name~ : String, host_record~ : String, target_property~ : String, scope_signature~ : String, value_path~ : String, mode~ : ScopedSequenceSeedMode, reason~ : String)
+  ScopedSequenceNoSeed(id~ : String, data_context~ : String, sequence_name~ : String, host_record~ : String, target_property~ : String, scope_signature~ : String, expected_host_count~ : Int32, reason~ : String)
+  ConstraintRemoval(table_name~ : String, physical_name~ : String, constraint_kind~ : @storage.ManagedConstraintKind, previous_definition~ : String, record_name~ : String?, constraint_name~ : String?, reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MigrationDecisionRequirement {
+  Computation(id~ : String, data_context~ : String, recommended_decision~ : ComputationDecisionKind, reason~ : String)
+  ComputationTakeover(data_context~ : String, computation_id~ : String, target_type~ : TakeoverTargetType, old_data_strategy~ : String, expected_existing_count~ : Int32, expected_host_count~ : Int32?, destructive_scope_ref~ : String?, reason~ : String)
+  EventRebuildHandler(data_context~ : String, reason~ : String)
+  StateGraphMapping(data_context~ : String, removed_state_names~ : Array[String], added_state_names~ : Array[String], next_node_names~ : Array[String], previous_initial_state_name~ : String, next_initial_state_name~ : String, reason~ : String)
+  AsyncCompletionHandler(data_context~ : String, reason~ : String)
+  DestructiveScope(data_context~ : String, record_name~ : String?, ids~ : Array[String], reason~ : String)
+  EmptyFactRecordRemoval(record_name~ : String, table_name~ : String, expected_count~ : Int32, reason~ : String)
+  ScopedSequenceSeed(id~ : String, data_context~ : String, sequence_name~ : String, host_record~ : String, target_property~ : String, scope_signature~ : String, value_path~ : String, mode~ : ScopedSequenceSeedMode, reason~ : String)
+  ScopedSequenceNoSeed(id~ : String, data_context~ : String, sequence_name~ : String, host_record~ : String, target_property~ : String, scope_signature~ : String, expected_host_count~ : Int32, reason~ : String)
+  ConstraintRemoval(table_name~ : String, physical_name~ : String, constraint_kind~ : @storage.ManagedConstraintKind, previous_definition~ : String, record_name~ : String?, constraint_name~ : String?, reason~ : String)
+}
+
+pub struct MigrationDeletionAudit {
+  mode : MigrationAuditMode
+  collected : Map[String, AuditedDeletionEntry]
+}
+pub fn MigrationDeletionAudit::entries(Self) -> Array[AuditedDeletionEntry]
+pub fn MigrationDeletionAudit::new(MigrationAuditMode) -> Self
+pub fn MigrationDeletionAudit::record_deletion(Self, String, String, String) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationDiff {
+  version : Int32
+  status : MigrationDiffStatus
+  from_model_hash : String
+  to_model_hash : String
+  diff_hash : String
+  generator_version : String
+  summary : MigrationDiffSummary
+  changes : Array[MigrationChange]
+  required_decisions : Array[MigrationDecisionRequirement]
+  decisions : Array[MigrationDecision]
+  safety : MigrationSafetyReview
+  compatibility : MigrationCompatibility
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MigrationDiffStatus {
+  Generated
+  Approved
+}
+pub fn MigrationDiffStatus::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationDiffSummary {
+  change_count : Int32
+  required_decision_count : Int32
+  blocking_change_count : Int32
+  computation_takeovers : Array[ComputationTakeoverSummary]
+}
+
+pub struct MigrationEngine {
+  // private fields
+}
+pub fn MigrationEngine::as_setup_hook(Self, options? : SetupMigrationOptions) -> MigrationSetupHook
+pub fn MigrationEngine::build_manifest(Self, @core.Schema) -> MigrationManifest
+pub async fn MigrationEngine::create_migration_baseline(Self, @runtime.Controller) -> MigrationManifest raise MigrationError
+pub async fn MigrationEngine::generate_migration_diff(Self, @runtime.Controller, options? : GenerateMigrationDiffOptions, handlers? : MigrationHandlers) -> MigrationDiff raise MigrationError
+pub async fn MigrationEngine::migrate(Self, @runtime.Controller, options? : MigrationOptions) -> MigrationPlan raise MigrationError
+pub fn MigrationEngine::new(function_versions? : Map[String, String]) -> Self
+pub async fn MigrationEngine::setup(Self, @runtime.Controller, options? : SetupMigrationOptions) -> SetupOutcome raise MigrationError
+pub async fn MigrationEngine::validate_approved_diff(Self, @runtime.Controller, MigrationDiff?, handlers? : MigrationHandlers) -> DryRunPlan raise MigrationError
+
+pub struct MigrationFaultInjector {
+  // private fields
+}
+pub fn MigrationFaultInjector::at_phase_name(String, max_triggers? : Int32) -> Self raise MigrationError
+pub fn MigrationFaultInjector::at_point(MigrationFaultPoint, max_triggers? : Int32) -> Self
+pub fn MigrationFaultInjector::check(Self, MigrationFaultPoint) -> Unit raise MigrationError
+pub fn MigrationFaultInjector::disarm(Self) -> Unit
+pub fn MigrationFaultInjector::none() -> Self
+pub fn MigrationFaultInjector::observed_points(Self) -> Array[MigrationFaultPoint]
+pub fn MigrationFaultInjector::trigger_count(Self) -> Int32
+pub fn MigrationFaultInjector::with_callback((MigrationFaultPoint) -> String?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MigrationFaultPoint {
+  BeforePending
+  AfterPending
+  BeforeSchemaApplied
+  AfterSchemaApplied
+  BeforeComputationApplied
+  AfterComputationApplied
+  BeforeConstraintsApplied
+  AfterConstraintsApplied
+  BeforeManifestWritten
+  AfterManifestWrittenInTx
+  AfterManifestWrittenPostCommit
+}
+pub fn MigrationFaultPoint::as_str(Self) -> String
+pub fn MigrationFaultPoint::from_str(String) -> Self?
+
+pub(all) struct MigrationHandlerContext {
+  controller : @runtime.Controller
+  data_context : String
+  record : @storage.Record?
+  persisted_state : String?
+}
+pub fn MigrationHandlerContext::new(@runtime.Controller, String, record? : @storage.Record?, persisted_state? : String?) -> Self
+
+pub(all) struct MigrationHandlers {
+  event_rebuild : Map[String, async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError]
+  async_completion : Map[String, async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError]
+  default_generators : Map[String, (String, String, @storage.Record, Int64) -> @driver.SqlValue raise MigrationError]
+  state_values : Map[String, (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError]
+}
+pub fn MigrationHandlers::empty() -> Self
+pub fn MigrationHandlers::new(event_rebuild? : Map[String, async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError], async_completion? : Map[String, async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError], default_generators? : Map[String, (String, String, @storage.Record, Int64) -> @driver.SqlValue raise MigrationError], state_values? : Map[String, (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationManifest {
+  generator_version : String
+  model_hash : String
+  compatible_from : Array[String]?
+  compatibility : MigrationCompatibility?
+  entities : Array[EntityManifest]
+  relations : Array[RelationManifest]
+  dictionaries : Array[DictionaryManifest]
+  custom_property_types : Array[CustomPropertyTypeManifest]
+  computations : Array[ComputationManifest]
+  sequences : Array[ScopedSequenceManifest]
+  storage : StorageManifest
+}
+pub fn MigrationManifest::from_json(@json.Json) -> Self raise MigrationError
+pub fn MigrationManifest::from_json_string(String) -> Self raise MigrationError
+pub fn MigrationManifest::to_canonical_json_string(Self) -> String
+pub fn MigrationManifest::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationOpLogEntry {
+  migration_id : String
+  op_key : String
+  completed_at : Int64
+}
+
+pub(all) struct MigrationOptions {
+  approved_diff : MigrationDiff?
+  handlers : MigrationHandlers
+  dry_run : Bool
+  fault_injector : MigrationFaultInjector?
+}
+pub fn MigrationOptions::default() -> Self
+pub fn MigrationOptions::new(approved_diff? : MigrationDiff?, handlers? : MigrationHandlers, dry_run? : Bool, fault_injector? : MigrationFaultInjector?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MigrationPhase {
+  Pending
+  SchemaApplied
+  ComputationApplied
+  ConstraintsApplied
+  ManifestWritten
+  Succeeded
+  Failed
+}
+pub fn MigrationPhase::as_str(Self) -> String
+pub fn MigrationPhase::from_str(String) -> Self?
+pub fn MigrationPhase::order_rank(Self) -> Int32
+pub fn MigrationPhase::reached(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationPlan {
+  dry_run : Bool
+  from_model_hash : String
+  to_model_hash : String
+  approved_diff_hash : String
+  schema_plan : MigrationSchemaPlan
+  rebuild_plan : Array[ComputationRebuildItem]
+  fact_property_backfills : Array[FactPropertyBackfillPlan]
+  compatibility : MigrationCompatibility
+  deletion_scope : Array[DestructiveScopeEntry]
+  dropped_empty_tables : Array[String]
+  invalidated_async_task_count : Int64
+  seeded_sequence_scopes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationRunState {
+  id : String
+  target_model_hash : String
+  approved_diff_hash : String
+  phase : MigrationPhase
+  status : MigrationRunStatus
+  error_message : String?
+  updated_at : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MigrationRunStatus {
+  Pending
+  Running
+  Succeeded
+  Failed
+}
+pub fn MigrationRunStatus::as_str(Self) -> String
+pub fn MigrationRunStatus::from_str(String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationSafetyReview {
+  blocking_changes : Array[StorageBlockingChange]
+  destructive_scopes : Array[DestructiveScopeEntry]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigrationSchemaPlan {
+  pre_recompute_ddl : Array[AdditiveDDLOp]
+  constraint_changes : Array[MigrationConstraintChange]
+  blocking_changes : Array[StorageBlockingChange]
+  fact_property_backfills : Array[FactPropertyBackfillPlan]
+}
+
+pub struct MigrationSetupHook {
+  // private fields
+}
+pub fn MigrationSetupHook::last_error(Self) -> MigrationError?
+pub fn MigrationSetupHook::last_mode(Self) -> SetupManifestMode?
+pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PropertyManifest {
+  name : String
+  kind_tag : String
+  scalar_type : String?
+  custom_type_name : String?
+  sqlite_type : String?
+  postgres_type : String?
+  custom_args : @json.Json?
+  collection : Bool
+  nullable : Bool
+  default_value_json : @json.Json?
+  computed_expr : String?
+  computed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecomputeExecutionOutcome {
+  emitted_events : Array[@storage.RecordMutationEvent]
+  invalidated_async_task_count : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RelationManifest {
+  name : String
+  source : String
+  source_property : String
+  target : String
+  target_property : String
+  cardinality : String
+  is_symmetric : Bool
+  is_target_reliance : Bool
+  is_derived : Bool
+  layout_json : @json.Json?
+  properties : Array[PropertyManifest]
+  constraints_json : Array[@json.Json]
+  filtered_json : @json.Json?
+  merged_json : @json.Json?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SchemaSupersetViolation {
+  kind : SchemaSupersetViolationKind
+  table_name : String?
+  column_name : String?
+  logical_path : String?
+  record_names : Array[String]
+  declared_type : String?
+  expected_type : String?
+  actual_type : String?
+  change_kind : String?
+  declared_physical_path : String?
+  database_physical_path : String?
+  constraint_status : ConstraintMismatchStatus?
+  constraint_kind : @storage.ManagedConstraintKind?
+  physical_name : String?
+  constraint_name : String?
+  record_name : String?
+  reason : String
+}
+pub fn SchemaSupersetViolation::constraint_mismatch(ConstraintMismatchStatus, @storage.ManagedConstraintKind, String, String, String, constraint_name? : String?, record_name? : String?) -> Self
+pub fn SchemaSupersetViolation::incompatible_column_type(String, String, String, String, String, logical_path? : String?) -> Self
+pub fn SchemaSupersetViolation::missing_column(String, String, logical_path? : String?, declared_type? : String?) -> Self
+pub fn SchemaSupersetViolation::missing_table(String, Array[String]) -> Self
+pub fn SchemaSupersetViolation::model_difference(String, String, String, declared_physical_path? : String?, database_physical_path? : String?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SchemaSupersetViolationKind {
+  MissingTable
+  MissingColumn
+  IncompatibleColumnType
+  ModelDifference
+  ConstraintMismatch
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScopedSequenceManifest {
+  id : String
+  data_context : String
+  sequence_name : String
+  host_record : String
+  target_property : String
+  scope_json : @json.Json
+  scope_signature : String
+  match_exp_json : @json.Json?
+  initial_value : Int64
+  step : Int64
+  allow_manual_value : Bool
+  initialize_from_json : @json.Json?
+  allocation_signature : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScopedSequenceSeedMode {
+  Max
+  Replace
+}
+pub fn ScopedSequenceSeedMode::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SetupAcceptance {
+  accept_model_hashes : Array[String]
+  require_schema_superset : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SetupManifestMode {
+  Exact
+  DeclaredCompatible
+  Accepted
+}
+pub fn SetupManifestMode::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SetupMigrationOptions {
+  install : Bool
+  migrate : Bool
+  accept_model_hashes : Array[String]
+  require_schema_superset : Bool
+}
+pub fn SetupMigrationOptions::attach(accept_model_hashes? : Array[String], require_schema_superset? : Bool) -> Self
+pub fn SetupMigrationOptions::default() -> Self
+pub fn SetupMigrationOptions::install() -> Self
+pub fn SetupMigrationOptions::new(install? : Bool, migrate? : Bool, accept_model_hashes? : Array[String], require_schema_superset? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SetupOutcome {
+  mode : SetupManifestMode?
+  installed : Bool
+  model_hash : String
+  database_model_hash : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StateGraphChange {
+  removed_state_names : Array[String]
+  added_state_names : Array[String]
+  previous_initial_state_name : String
+  next_initial_state_name : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StateGraphManifest {
+  node_names : Array[String]
+  initial_state_name : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StorageAttributeManifest {
+  name : String
+  table_name : String
+  column_name : String
+  sqlite_type : String
+  postgres_type : String
+  logical_kind : String
+  nullable : Bool
+  computed : Bool
+  is_foreign_key : Bool
+  references_table : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StorageBlockingChange {
+  kind : BlockingChangeKind
+  logical_path : String
+  computation_id : String?
+  old_physical_path : String?
+  new_physical_path : String?
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StorageColumnManifest {
+  property_name : String
+  column_name : String
+  sqlite_type : String
+  postgres_type : String
+  logical_kind : String
+  nullable : Bool
+  is_primary_key : Bool
+  is_foreign_key : Bool
+  references_table : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StorageManifest {
+  tables : Array[StorageTableManifest]
+  records : Array[StorageRecordManifest]
+  managed_constraints : Array[ManagedConstraintManifest]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StorageRecordManifest {
+  record_name : String
+  kind : String
+  table_name : String?
+  is_abstract : Bool
+  is_synthetic : Bool
+  layout_kind : String?
+  layout_signature : String?
+  attributes : Array[StorageAttributeManifest]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StorageTableManifest {
+  table_name : String
+  kind : String
+  record_names : Array[String]
+  has_discriminator : Bool
+  columns : Array[StorageColumnManifest]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TakeoverTargetType {
+  Property
+  Entity
+  Relation
+}
+pub fn TakeoverTargetType::as_str(Self) -> String
+
+// Type aliases
+pub type AsyncCompletionHandlerFn = async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError
+
+pub type DefaultGeneratorFn = (String, String, @storage.Record, Int64) -> @driver.SqlValue raise MigrationError
+
+pub type EventRebuildHandlerFn = async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError
+
+pub type StateValueMigrationFn = (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError
+
+// Traits

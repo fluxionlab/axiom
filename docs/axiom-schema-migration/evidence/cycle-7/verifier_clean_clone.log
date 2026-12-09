@@ -1,0 +1,289 @@
+=== HEAD ===
+7ce4a5f350d9087f2702945652610ed7ad9174f0
+=== moon fmt --check ./src ===
+Finished. moon: ran 10 tasks, now up to date
+FMT_EXIT=0
+=== moon info ./src + --target js diff ===
+Finished. moon: ran 2 tasks, now up to date
+INFO_NATIVE_EXIT=0
+Finished. moon: ran 2 tasks, now up to date
+INFO_JS_EXIT=0
+=== moon check --deny-warn ===
+Finished. moon: ran 7 tasks, now up to date
+CHECK_NATIVE_EXIT=0
+Finished. moon: ran 7 tasks, now up to date
+CHECK_JS_EXIT=0
+=== check_q07_gates.mjs ===
+{
+  "repoRoot": "/private/tmp/axiom-q07-verify-c7",
+  "discoveredCount": 9,
+  "discovered": [
+    "src",
+    "src/activity",
+    "src/async_computations",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/migration",
+    "src/runtime",
+    "src/storage"
+  ],
+  "passedCount": 12,
+  "passed": [
+    "boundary:write-scope",
+    "compat:runtime-mbti",
+    "src",
+    "src/activity",
+    "src/async_computations",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/migration",
+    "src/runtime",
+    "src/storage",
+    "pg:isolation"
+  ],
+  "failedCount": 0,
+  "failed": [],
+  "unknownCount": 0,
+  "unknown": [],
+  "outOfScopeBaselineNotesCount": 2,
+  "outOfScopeBaselineNotes": [
+    {
+      "member": "src/activity",
+      "code": "OUT_OF_SCOPE_CONTAINER_TREE_CYCLE",
+      "detail": "src/activity contains container-only recursive tree cycle (no mut/Ref): SeqStateData -> NodeStateData -> SeqStateData (via field 'Group')",
+      "owner": "Q-05 (src/activity)",
+      "nonBlockingBasis": "REQ-08 forbids Q-07 edits to src/activity/**; pre-existing container-only recursive tree on main without mut/Ref fields (concept 8)"
+    },
+    {
+      "member": "src/activity",
+      "code": "OUT_OF_SCOPE_CONTAINER_TREE_CYCLE",
+      "detail": "src/activity contains container-only recursive tree cycle (no mut/Ref): ActivityGroup -> Activity -> ActivityGroup (via field 'groups')",
+      "owner": "Q-05 (src/activity)",
+      "nonBlockingBasis": "REQ-08 forbids Q-07 edits to src/activity/**; pre-existing container-only recursive tree on main without mut/Ref fields (concept 8)"
+    }
+  ],
+  "perMemberMs": {
+    "src": 7.45,
+    "src/activity": 12.07,
+    "src/async_computations": 7.23,
+    "src/computations": 26.21,
+    "src/core": 4.59,
+    "src/driver": 4.23,
+    "src/migration": 18.36,
+    "src/runtime": 7.67,
+    "src/storage": 17.7
+  },
+  "medianPkgMs": 7.67,
+  "writeBoundary": {
+    "checked": true,
+    "baseRef": "origin/main",
+    "mergeBase": "78ffe42b1e7beeb16d3a26153004f1d3ba41bfe0",
+    "changedCount": 43,
+    "violations": [],
+    "elapsedMs": 63.7
+  },
+  "runtimeMbtiCompat": {
+    "checked": true,
+    "mergeBase": "78ffe42b1e7beeb16d3a26153004f1d3ba41bfe0",
+    "removedCount": 0,
+    "addedCount": 25,
+    "removedSample": []
+  },
+  "pgIsolation": {
+    "checked": true,
+    "endpoint": "127.0.0.1:55439/axiom_default",
+    "wtHash": "acb20678",
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0,
+    "elapsedMs": 40.26
+  },
+  "elapsedMs": 220.27
+}
+GATES_EXIT=0
+=== check_q07_contracts.mjs --contract 1 --pkg src/migration ===
+{
+  "repoRoot": "/private/tmp/axiom-q07-verify-c7",
+  "contractFilter": "1",
+  "pkgArg": "src/migration",
+  "fuzzSeeds": "default(40)",
+  "q07ContractCellsPassing": 8,
+  "q07ContractCellsTotal": 12,
+  "perContract": {
+    "1": {
+      "passed": 4,
+      "failed": 0,
+      "total": 4
+    },
+    "2": {
+      "passed": 4,
+      "failed": 1,
+      "total": 5
+    },
+    "3": {
+      "passed": 0,
+      "failed": 3,
+      "total": 3
+    }
+  },
+  "selectedCount": 4,
+  "passedCount": 4,
+  "failedCount": 0,
+  "unknownCount": 0,
+  "unknownTags": [],
+  "passedCells": [
+    {
+      "id": "Q07-C1-M1",
+      "contract": "1",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q07-C1-A1",
+      "contract": "1",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q07-C1-D1",
+      "contract": "1",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q07-C1-D2",
+      "contract": "1",
+      "nativeOk": 1,
+      "jsOk": 1
+    }
+  ],
+  "failedCells": [],
+  "nativeRun": {
+    "exitCode": 0,
+    "total": 8,
+    "passed": 8,
+    "failed": 0,
+    "elapsedMs": 8891.36
+  },
+  "jsRun": {
+    "exitCode": 0,
+    "total": 8,
+    "passed": 8,
+    "failed": 0,
+    "elapsedMs": 2945.25
+  },
+  "gatesExit": 0,
+  "gatesSummary": {
+    "passedCount": 12,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "writeBoundaryViolations": [],
+    "runtimeMbtiRemoved": 0,
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0
+  },
+  "unitMsPerCell": 2959.15,
+  "elapsedMs": 12089.19
+}
+CONTRACT1_EXIT=0
+=== check_q07_contracts.mjs --contract 2 --pkg src/migration ===
+{
+  "repoRoot": "/private/tmp/axiom-q07-verify-c7",
+  "contractFilter": "2",
+  "pkgArg": "src/migration",
+  "fuzzSeeds": "default(40)",
+  "q07ContractCellsPassing": 8,
+  "q07ContractCellsTotal": 12,
+  "perContract": {
+    "1": {
+      "passed": 4,
+      "failed": 0,
+      "total": 4
+    },
+    "2": {
+      "passed": 4,
+      "failed": 1,
+      "total": 5
+    },
+    "3": {
+      "passed": 0,
+      "failed": 3,
+      "total": 3
+    }
+  },
+  "selectedCount": 5,
+  "passedCount": 4,
+  "failedCount": 1,
+  "unknownCount": 0,
+  "unknownTags": [],
+  "passedCells": [
+    {
+      "id": "Q07-C2-E1",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q07-C2-E2",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q07-C2-E3",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q07-C2-E4",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    }
+  ],
+  "failedCells": [
+    {
+      "id": "Q07-C2-K1",
+      "contract": "2",
+      "reasons": [
+        "MISSING_NATIVE",
+        "MISSING_JS"
+      ],
+      "desc": "Phased _MigrationRunState_ & _MigrationOpLog_ fault-injected kill-resume across every phase boundary (pending/schema-applied/computation-applied/constraints-applied/manifest-written), including cross-instance fresh Controller resume on SQLite & real PG converging identically to clean fresh-install & uninterrupted migration"
+    }
+  ],
+  "nativeRun": {
+    "exitCode": 0,
+    "total": 8,
+    "passed": 8,
+    "failed": 0,
+    "elapsedMs": 3210.24
+  },
+  "jsRun": {
+    "exitCode": 0,
+    "total": 8,
+    "passed": 8,
+    "failed": 0,
+    "elapsedMs": 1775.91
+  },
+  "gatesExit": 0,
+  "gatesSummary": {
+    "passedCount": 12,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "writeBoundaryViolations": [],
+    "runtimeMbtiRemoved": 0,
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0
+  },
+  "unitMsPerCell": 997.23,
+  "elapsedMs": 5236.05
+}
+CONTRACT2_EXIT=1
+=== src/runtime native & js tests ===
+Total tests: 15, passed: 15, failed: 0.
+RUNTIME_NATIVE_EXIT=0
+Total tests: 15, passed: 15, failed: 0.
+RUNTIME_JS_EXIT=0

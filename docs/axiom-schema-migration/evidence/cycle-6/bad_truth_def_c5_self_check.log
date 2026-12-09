@@ -1,0 +1,52 @@
+========================================================================
+CASE: BT-C6-1 (DEF-C5-01): disable dropped_tables bypass in assert_dialect_capabilities_for_schema_plan
+EXPECTED KILL TARGET: [Q07-C2-E1]
+  [native] exit=2 killed=True
+    [fluxionlab/axiom] test migration/execution_contract_test.mbt:1404 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.DialectCapability
+    Total tests: 6, passed: 5, failed: 1.
+  [js] exit=2 killed=True
+    [fluxionlab/axiom] test migration/execution_contract_test.mbt:1404 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.DialectCapability
+    Total tests: 6, passed: 5, failed: 1.
+========================================================================
+CASE: BT-C6-2 (DEF-C5-02): disable pre-recompute EntityIdentity index creation for existing entities
+EXPECTED KILL TARGET: [Q07-C2-E1]
+  [native] exit=2 killed=True
+    [fluxionlab/axiom] test migration/execution_contract_test.mbt:1404 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.Runtime
+    Total tests: 6, passed: 5, failed: 1.
+  [js] exit=2 killed=True
+    [fluxionlab/axiom] test migration/execution_contract_test.mbt:1404 ("[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.Runtime
+    Total tests: 6, passed: 5, failed: 1.
+========================================================================
+CASE: BT-C6-3 (DEF-C5-03): remove LIKE escaping in clear_computation_internal_cache_in_tx
+EXPECTED KILL TARGET: [Q07-C2-E2]
+  [native] exit=2 killed=True
+    [fluxionlab/axiom] test migration/execution_contract_test.mbt:3821 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") failed: src/migration/execution_contract_test.mbt:3466:3-3466:70@fluxionlab/axiom FAILED: `false` is not true
+    Total tests: 6, passed: 5, failed: 1.
+  [js] exit=2 killed=True
+    [fluxionlab/axiom] test migration/execution_contract_test.mbt:3821 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") failed: src/migration/execution_contract_test.mbt:3466:3-3466:70@fluxionlab/axiom FAILED: `false` is not true
+    Total tests: 6, passed: 5, failed: 1.
+========================================================================
+CASE: BT-C6-4a (DEF-C5-04a): disable pre-recompute async task table DDL creation
+EXPECTED KILL TARGET: [Q07-C2-E2]
+  [native] exit=2 killed=True
+    [fluxionlab/axiom] test migration/execution_contract_test.mbt:3821 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+    Total tests: 6, passed: 5, failed: 1.
+  [js] exit=2 killed=True
+    [fluxionlab/axiom] test migration/execution_contract_test.mbt:3821 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+    Total tests: 6, passed: 5, failed: 1.
+========================================================================
+CASE: BT-C6-4b (DEF-C5-04b): disable retired async task invalidation
+EXPECTED KILL TARGET: [Q07-C2-E2]
+  [native] exit=2 killed=True
+    [fluxionlab/axiom] test migration/execution_contract_test.mbt:3821 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") failed: src/migration/execution_contract_test.mbt:3693:3-3693:52@fluxionlab/axiom FAILED: `0 != 1`
+    Total tests: 6, passed: 5, failed: 1.
+  [js] exit=2 killed=True
+    [fluxionlab/axiom] test migration/execution_contract_test.mbt:3821 ("[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL") failed: src/migration/execution_contract_test.mbt:3693:3-3693:52@fluxionlab/axiom FAILED: `0 != 1`
+    Total tests: 6, passed: 5, failed: 1.
+========================================================================
+VERIFY RESTORED BASELINE:
+  [native] exit=0
+    Total tests: 6, passed: 6, failed: 0.
+  [js] exit=0
+    Total tests: 6, passed: 6, failed: 0.
+ALL_BAD_TRUTH_MUTANTS_KILLED=True

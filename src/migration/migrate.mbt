@@ -1,0 +1,801 @@
+///|
+/// Options controlling `MigrationEngine::migrate`.
+pub(all) struct MigrationOptions {
+  approved_diff : MigrationDiff?
+  handlers : MigrationHandlers
+  dry_run : Bool
+  fault_injector : MigrationFaultInjector?
+}
+
+///|
+pub fn MigrationOptions::default() -> MigrationOptions {
+  {
+    approved_diff: None,
+    handlers: MigrationHandlers::empty(),
+    dry_run: false,
+    fault_injector: None,
+  }
+}
+
+///|
+pub fn MigrationOptions::new(
+  approved_diff~ : MigrationDiff? = None,
+  handlers~ : MigrationHandlers = MigrationHandlers::empty(),
+  dry_run~ : Bool = false,
+  fault_injector~ : MigrationFaultInjector? = None,
+) -> MigrationOptions {
+  { approved_diff, handlers, dry_run, fault_injector, }
+}
+
+///|
+/// Structured execution summary returned by `MigrationEngine::migrate`.
+#derive(Eq, Debug)
+pub(all) struct MigrationPlan {
+  dry_run : Bool
+  from_model_hash : String
+  to_model_hash : String
+  approved_diff_hash : String
+  schema_plan : MigrationSchemaPlan
+  rebuild_plan : Array[ComputationRebuildItem]
+  fact_property_backfills : Array[FactPropertyBackfillPlan]
+  compatibility : MigrationCompatibility
+  deletion_scope : Array[DestructiveScopeEntry]
+  dropped_empty_tables : Array[String]
+  invalidated_async_task_count : Int64
+  seeded_sequence_scopes : Int32
+}
+
+///|
+fn check_fault_opt(
+  injector : MigrationFaultInjector?,
+  point : MigrationFaultPoint,
+) -> Unit raise MigrationError {
+  match injector {
+    Some(inj) => inj.check(point)
+    None => ()
+  }
+}
+
+///|
+fn normalize_migration_error(
+  err : Error,
+  phase_label : String,
+) -> MigrationError {
+  match err {
+    MigrationError::Driver(derr) =>
+      match extract_fault_injected_driver_error(derr) {
+        Some((ci, msg)) =>
+          MigrationError::FaultInjected(
+            phase=phase_label,
+            call_index=ci,
+            message=msg,
+          )
+        None => MigrationError::Driver(derr)
+      }
+    MigrationError::Storage(@storage.StorageError::Driver(derr)) =>
+      match extract_fault_injected_driver_error(derr) {
+        Some((ci, msg)) =>
+          MigrationError::FaultInjected(
+            phase=phase_label,
+            call_index=ci,
+            message=msg,
+          )
+        None => MigrationError::Storage(@storage.StorageError::Driver(derr))
+      }
+    MigrationError::Runtime(@runtime.RuntimeError::Driver(derr)) =>
+      match extract_fault_injected_driver_error(derr) {
+        Some((ci, msg)) =>
+          MigrationError::FaultInjected(
+            phase=phase_label,
+            call_index=ci,
+            message=msg,
+          )
+        None => MigrationError::Runtime(@runtime.RuntimeError::Driver(derr))
+      }
+    MigrationError::Runtime(
+      @runtime.RuntimeError::Storage(@storage.StorageError::Driver(derr)),
+    ) =>
+      match extract_fault_injected_driver_error(derr) {
+        Some((ci, msg)) =>
+          MigrationError::FaultInjected(
+            phase=phase_label,
+            call_index=ci,
+            message=msg,
+          )
+        None =>
+          MigrationError::Runtime(
+            @runtime.RuntimeError::Storage(@storage.StorageError::Driver(derr)),
+          )
+      }
+    MigrationError::MigrationBaseline(message~) =>
+      MigrationError::MigrationBaseline(message~)
+    MigrationError::InstallFailed(phase~, message~) =>
+      MigrationError::InstallFailed(phase~, message~)
+    MigrationError::ManifestMismatch(
+      database_model_hash~,
+      declared_model_hash~,
+      compatible_from~,
+      accept_model_hashes~,
+      incompatibility_reasons~,
+      message~,
+    ) =>
+      MigrationError::ManifestMismatch(
+        database_model_hash~,
+        declared_model_hash~,
+        compatible_from~,
+        accept_model_hashes~,
+        incompatibility_reasons~,
+        message~,
+      )
+    MigrationError::UnsupportedGeneratorVersion(expected~, actual~, message~) =>
+      MigrationError::UnsupportedGeneratorVersion(expected~, actual~, message~)
+    MigrationError::InvalidSetupOptions(message~) =>
+      MigrationError::InvalidSetupOptions(message~)
+    MigrationError::SchemaSuperset(
+      declared_model_hash~,
+      accepted_model_hash~,
+      manifest_mode~,
+      violations~,
+      message~,
+    ) =>
+      MigrationError::SchemaSuperset(
+        declared_model_hash~,
+        accepted_model_hash~,
+        manifest_mode~,
+        violations~,
+        message~,
+      )
+    MigrationError::InvalidApprovedDiff(message~) =>
+      MigrationError::InvalidApprovedDiff(message~)
+    MigrationError::PhysicalLayoutChange(
+      logical_path~,
+      old_physical_path~,
+      new_physical_path~,
+      reason~,
+    ) =>
+      MigrationError::PhysicalLayoutChange(
+        logical_path~,
+        old_physical_path~,
+        new_physical_path~,
+        reason~,
+      )
+    MigrationError::UnrebuildableComputation(
+      data_context~,
+      computation_id~,
+      reason~,
+    ) =>
+      MigrationError::UnrebuildableComputation(
+        data_context~,
+        computation_id~,
+        reason~,
+      )
+    MigrationError::AsyncMigrationComputation(
+      data_context~,
+      computation_id~,
+      reason~,
+    ) =>
+      MigrationError::AsyncMigrationComputation(
+        data_context~,
+        computation_id~,
+        reason~,
+      )
+    MigrationError::DestructiveComputedOutput(
+      data_context~,
+      record_name~,
+      unexpected_ids~,
+      missing_ids~,
+      reason~,
+    ) =>
+      MigrationError::DestructiveComputedOutput(
+        data_context~,
+        record_name~,
+        unexpected_ids~,
+        missing_ids~,
+        reason~,
+      )
+    MigrationError::DialectCapability(dialect~, operation~, reason~) =>
+      MigrationError::DialectCapability(dialect~, operation~, reason~)
+    MigrationError::InvalidPersistedState(
+      data_context~,
+      host_id~,
+      persisted_state~,
+      allowed_states~,
+      message~,
+    ) =>
+      MigrationError::InvalidPersistedState(
+        data_context~,
+        host_id~,
+        persisted_state~,
+        allowed_states~,
+        message~,
+      )
+    MigrationError::FaultInjected(phase~, call_index~, message~) =>
+      MigrationError::FaultInjected(phase~, call_index~, message~)
+    MigrationError::MigrationRunConflict(
+      active_run_id~,
+      active_target_model_hash~,
+      active_phase~,
+      requested_target_model_hash~,
+      message~,
+    ) =>
+      MigrationError::MigrationRunConflict(
+        active_run_id~,
+        active_target_model_hash~,
+        active_phase~,
+        requested_target_model_hash~,
+        message~,
+      )
+    MigrationError::ManifestCorrupted(message~) =>
+      MigrationError::ManifestCorrupted(message~)
+    MigrationError::Runtime(e) => MigrationError::Runtime(e)
+    MigrationError::Storage(e) => MigrationError::Storage(e)
+    @driver.DriverError::UniqueViolation(constraint~, message~) =>
+      MigrationError::Driver(
+        @driver.DriverError::UniqueViolation(constraint~, message~),
+      )
+    @driver.DriverError::ForeignKeyViolation(message~) =>
+      MigrationError::Driver(@driver.DriverError::ForeignKeyViolation(message~))
+    @driver.DriverError::NotNullViolation(column~, message~) =>
+      MigrationError::Driver(
+        @driver.DriverError::NotNullViolation(column~, message~),
+      )
+    @driver.DriverError::QueryFailed(sqlstate~, message~) as derr =>
+      match extract_fault_injected_driver_error(derr) {
+        Some((ci, msg)) =>
+          MigrationError::FaultInjected(
+            phase=phase_label,
+            call_index=ci,
+            message=msg,
+          )
+        None =>
+          MigrationError::Driver(
+            @driver.DriverError::QueryFailed(sqlstate~, message~),
+          )
+      }
+    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
+      MigrationError::Driver(
+        @driver.DriverError::RetryableConflict(sqlstate~, message~),
+      )
+    other =>
+      MigrationError::Driver(
+        @driver.DriverError::QueryFailed(
+          sqlstate=None,
+          message=@debug.to_string(other),
+        ),
+      )
+  }
+}
+
+///|
+fn validate_post_commit_resume_diff(
+  approved_diff_opt : MigrationDiff?,
+  run : MigrationRunState,
+  previous_manifest : MigrationManifest,
+  next_manifest : MigrationManifest,
+) -> MigrationDiff raise MigrationError {
+  let d = match approved_diff_opt {
+    Some(diff) => diff
+    None =>
+      raise MigrationError::InvalidApprovedDiff(
+        message="Migration requires an approved diff to finalize unfinished manifest-written run '" +
+          run.id +
+          "'.",
+      )
+  }
+  if d.version != 2 {
+    raise MigrationError::InvalidApprovedDiff(
+      message="Invalid migration approved_diff version: expected 2, got " +
+        d.version.to_string(),
+    )
+  }
+  if d.generator_version != migration_manifest_generator_version {
+    raise MigrationError::UnsupportedGeneratorVersion(
+      expected=migration_manifest_generator_version,
+      actual=d.generator_version,
+      message="approved_diff generator_version mismatch",
+    )
+  }
+  if d.status != MigrationDiffStatus::Approved {
+    raise MigrationError::InvalidApprovedDiff(
+      message="Migration approved_diff must have status Approved (got " +
+        d.status.as_str() +
+        ")",
+    )
+  }
+  if d.to_model_hash != next_manifest.model_hash {
+    raise MigrationError::InvalidApprovedDiff(
+      message="Migration approved_diff to_model_hash '" +
+        d.to_model_hash +
+        "' does not match target modelHash '" +
+        next_manifest.model_hash +
+        "'",
+    )
+  }
+  let recomputed = compute_migration_diff_hash(d)
+  if d.diff_hash != recomputed {
+    raise MigrationError::InvalidApprovedDiff(
+      message="Migration approved_diff diff_hash mismatch: diff was tampered with after generation",
+    )
+  }
+  if d.diff_hash != run.approved_diff_hash &&
+    d.from_model_hash != previous_manifest.model_hash {
+    raise MigrationError::InvalidApprovedDiff(
+      message="Migration approved_diff does not match unfinished manifest-written run '" +
+        run.id +
+        "' (expected diff_hash '" +
+        run.approved_diff_hash +
+        "' or from_model_hash '" +
+        previous_manifest.model_hash +
+        "')",
+    )
+  }
+  d
+}
+
+///|
+/// Executes an approved two-phase online schema migration against `controller`'s live
+/// SQLite or PostgreSQL database with phased `_MigrationRunState_` / `_MigrationOpLog_`
+/// persistence and full kill-resume idempotency (`REQ-04`, `REQ-05`, `REQ-06`, `D-05`..`D-08`):
+/// 1. Checks for any unfinished `_MigrationRunState_` (rejecting target-model switches with
+///    `MigrationError::MigrationRunConflict`, and cleanly finalizing already-committed
+///    `manifest-written` runs);
+/// 2. Re-validates `approved_diff` against live manifest, catalog, row counts, and handlers;
+/// 3. Enforces explicit dialect capabilities (e.g. rejects in-place SQLite `NonNullConstraint`
+///    add/drop/redefine on existing tables with `MigrationError::DialectCapability`);
+/// 4. If `dry_run == true`, returns the validated `MigrationPlan` without mutating the database;
+/// 5. Tears down live scheduler listeners, records/resumes `_MigrationRunState_`, and executes
+///    idempotent pre-recompute additive DDL guarded by BOTH `_MigrationOpLog_` and live catalog
+///    existence checks before advancing `phase` to `schema-applied`;
+/// 6. Inside a single `SERIALIZABLE` transaction, atomically executes:
+///    - pre-recompute managed constraint cleanup;
+///    - new fact property default backfill (`Literal`/`NowMs`/`NamedGenerator`);
+///    - `FilteredEntity`/`FilteredRelation` membership diff event generation;
+///    - live `computation-takeover` count verification;
+///    - topological computation recomputation (incl. takeover discard-and-rebuild & transactional
+///      pre-rebuild async task invalidation) + bidirectional deletion audit;
+///    - `ScopedSequence` seeding (`Max`/`Replace`) and `no-seed` zero-host assertion;
+///    - `phase -> computation-applied`;
+///    - approved empty fact table re-verification and `DROP TABLE`;
+///    - post-recompute managed constraint reconciliation & catalog verification;
+///    - `phase -> constraints-applied`;
+///    - `_MigrationManifest_` atomic update (guarded by `_MigrationOpLog_`) with single-hop
+///      `compatible_from` + `phase -> manifest-written`;
+/// 7. Commits `_MigrationRunState_` to `succeeded` and re-initializes the controller's in-memory
+///    scheduler so subsequent writes propagate live.
+pub async fn MigrationEngine::migrate(
+  self : MigrationEngine,
+  controller : @runtime.Controller,
+  options~ : MigrationOptions = MigrationOptions::default(),
+) -> MigrationPlan raise MigrationError {
+  let driver = controller.driver()
+  let previous_manifest = match
+    (load_migration_manifest(driver) catch {
+      err => raise normalize_migration_error(err, "pre-run")
+    }) {
+    Some(m) => m
+    None =>
+      raise MigrationError::MigrationBaseline(
+        message="Cannot migrate: database has no _MigrationManifest_ baseline. Run setup(install=true) or create_migration_baseline() first.",
+      )
+  }
+  let next_manifest = self.build_manifest(controller.schema)
+
+  // Check for unfinished migration run BEFORE diff validation so target-model switch
+  // conflicts and post-commit `manifest-written` finalizations are handled deterministically.
+  let unfinished_opt = load_unfinished_migration_run(driver) catch {
+    err => raise normalize_migration_error(err, "pre-run")
+  }
+  match unfinished_opt {
+    Some(existing_run) =>
+      if existing_run.target_model_hash != next_manifest.model_hash {
+        if !options.dry_run {
+          raise MigrationError::MigrationRunConflict(
+            active_run_id=existing_run.id,
+            active_target_model_hash=existing_run.target_model_hash,
+            active_phase=existing_run.phase.as_str(),
+            requested_target_model_hash=next_manifest.model_hash,
+            message="Unfinished migration run '" +
+              existing_run.id +
+              "' (phase=" +
+              existing_run.phase.as_str() +
+              ", status=" +
+              existing_run.status.as_str() +
+              ") targets modelHash '" +
+              existing_run.target_model_hash +
+              "', which conflicts with requested target modelHash '" +
+              next_manifest.model_hash +
+              "'. Resume the unfinished migration to '" +
+              existing_run.target_model_hash +
+              "' or discard it explicitly before switching targets.",
+          )
+        }
+      } else if existing_run.phase == MigrationPhase::ManifestWritten &&
+        previous_manifest.model_hash == next_manifest.model_hash {
+        // Main SERIALIZABLE transaction already committed `_MigrationManifest_` = target,
+        // and the prior attempt crashed before marking `_MigrationRunState_` as `succeeded`.
+        let verified_d = validate_post_commit_resume_diff(
+          options.approved_diff,
+          existing_run,
+          previous_manifest,
+          next_manifest,
+        )
+        let compat = match previous_manifest.compatibility {
+          Some(c) => c
+          None =>
+            {
+              from_model_hash: verified_d.from_model_hash,
+              compatible: true,
+              reasons: [],
+            }
+        }
+        let empty_schema_plan : MigrationSchemaPlan = {
+          pre_recompute_ddl: [],
+          constraint_changes: [],
+          blocking_changes: [],
+          fact_property_backfills: [],
+        }
+        if options.dry_run {
+          return {
+            dry_run: true,
+            from_model_hash: verified_d.from_model_hash,
+            to_model_hash: next_manifest.model_hash,
+            approved_diff_hash: verified_d.diff_hash,
+            schema_plan: empty_schema_plan,
+            rebuild_plan: [],
+            fact_property_backfills: [],
+            compatibility: compat,
+            deletion_scope: [],
+            dropped_empty_tables: [],
+            invalidated_async_task_count: 0L,
+            seeded_sequence_scopes: 0,
+          }
+        }
+        controller.reset_scheduler()
+        let finish_ts = {
+          let now = controller.now_ms()
+          if now > existing_run.updated_at {
+            now
+          } else {
+            existing_run.updated_at + 1L
+          }
+        }
+        try {
+          check_fault_opt(
+            options.fault_injector,
+            MigrationFaultPoint::AfterManifestWrittenPostCommit,
+          )
+          finish_migration_run(
+            driver,
+            existing_run.id,
+            MigrationRunStatus::Succeeded,
+            finish_ts,
+          )
+        } catch {
+          err => {
+            let norm = normalize_migration_error(
+              err,
+              MigrationPhase::ManifestWritten.as_str(),
+            )
+            finish_migration_run(
+              driver,
+              existing_run.id,
+              MigrationRunStatus::Failed,
+              finish_ts + 1L,
+              error_message=Some(norm.message()),
+            ) catch {
+              _ => ()
+            }
+            raise norm
+          }
+        }
+        let _ = controller.initialize_scheduler_only() catch {
+          err => raise MigrationError::Runtime(err)
+        }
+        return {
+          dry_run: false,
+          from_model_hash: verified_d.from_model_hash,
+          to_model_hash: next_manifest.model_hash,
+          approved_diff_hash: verified_d.diff_hash,
+          schema_plan: empty_schema_plan,
+          rebuild_plan: [],
+          fact_property_backfills: [],
+          compatibility: compat,
+          deletion_scope: [],
+          dropped_empty_tables: [],
+          invalidated_async_task_count: 0L,
+          seeded_sequence_scopes: 0,
+        }
+      }
+    None => ()
+  }
+
+  let pre_catalog = introspect_database_catalog(driver) catch {
+    err => raise normalize_migration_error(err, "pre-run")
+  }
+
+  // Two-phase approval validation against live catalog, counts, fingerprints & handlers
+  let validated = self.validate_approved_diff(
+    controller,
+    options.approved_diff,
+    handlers=options.handlers,
+  ) catch {
+    err => raise normalize_migration_error(err, "pre-run")
+  }
+  let approved_diff = validated.diff
+  let approved_diff_hash = compute_migration_diff_hash(approved_diff)
+  let dropped_tables = collect_approved_dropped_tables(approved_diff)
+
+  // Fail fast before any DDL if target dialect cannot safely execute planned constraint changes
+  assert_dialect_capabilities_for_schema_plan(
+    controller.dialect(),
+    validated.schema_plan,
+    pre_catalog,
+    dropped_tables~,
+  )
+
+  if options.dry_run {
+    return {
+      dry_run: true,
+      from_model_hash: previous_manifest.model_hash,
+      to_model_hash: next_manifest.model_hash,
+      approved_diff_hash,
+      schema_plan: validated.schema_plan,
+      rebuild_plan: validated.rebuild_plan,
+      fact_property_backfills: validated.schema_plan.fact_property_backfills,
+      compatibility: validated.final_compatibility,
+      deletion_scope: validated.deletion_scope,
+      dropped_empty_tables: [],
+      invalidated_async_task_count: 0L,
+      seeded_sequence_scopes: 0,
+    }
+  }
+
+  // Suspend live reactive listeners during controlled migration recomputation
+  controller.reset_scheduler()
+
+  check_fault_opt(options.fault_injector, MigrationFaultPoint::BeforePending)
+
+  let run = begin_or_resume_migration_run(
+    driver,
+    next_manifest.model_hash,
+    approved_diff_hash,
+    controller.now_ms(),
+  ) catch {
+    err =>
+      raise normalize_migration_error(err, MigrationPhase::Pending.as_str())
+  }
+
+  let updated_manifest = declare_migration_compatibility(
+    next_manifest,
+    previous_manifest,
+    validated.final_compatibility,
+  )
+
+  let mut current_phase = run.phase
+  let mut monotonic_ts = run.updated_at
+  let next_ts = fn() -> Int64 {
+    let now = controller.now_ms()
+    monotonic_ts = if now > monotonic_ts { now } else { monotonic_ts + 1L }
+    monotonic_ts
+  }
+
+  let (
+    dropped_empty_tables,
+    invalidated_async_task_count,
+    seeded_sequence_scopes,
+  ) = try {
+    // Phase 1: pending -> schema-applied (pre-recompute additive DDL guarded by
+    // BOTH `_MigrationOpLog_` and live catalog existence checks, outside main tx).
+    check_fault_opt(options.fault_injector, MigrationFaultPoint::AfterPending)
+
+    apply_pre_recompute_ddl_with_op_log(
+      controller.storage,
+      driver,
+      previous_manifest,
+      next_manifest,
+      validated.schema_plan,
+      run.id,
+      next_ts(),
+    )
+
+    check_fault_opt(
+      options.fault_injector,
+      MigrationFaultPoint::BeforeSchemaApplied,
+    )
+    if !current_phase.reached(MigrationPhase::SchemaApplied) {
+      update_migration_run_phase(
+        driver,
+        run.id,
+        MigrationPhase::SchemaApplied,
+        MigrationRunStatus::Running,
+        next_ts(),
+      )
+      current_phase = MigrationPhase::SchemaApplied
+    }
+    check_fault_opt(
+      options.fault_injector,
+      MigrationFaultPoint::AfterSchemaApplied,
+    )
+
+    // Phase 2..4: computation-applied -> constraints-applied -> manifest-written
+    // atomically inside a single SERIALIZABLE transaction.
+    let tx_out = @driver.with_transaction(
+      driver,
+      isolation=@driver.IsolationLevel::Serializable,
+      async fn(tx) {
+        // 1. Pre-recompute managed constraint cleanup (drop removed/redefined constraints)
+        apply_pre_recompute_constraint_cleanup_in_tx(
+          tx,
+          validated.schema_plan,
+          dropped_tables~,
+        )
+
+        // 2. Backfill declared default values on newly added fact properties
+        let initial_events : Array[@storage.RecordMutationEvent] = []
+        backfill_new_fact_property_defaults_in_tx(
+          controller,
+          tx,
+          validated.schema_plan.fact_property_backfills,
+          options.handlers,
+          initial_events,
+        )
+
+        // 3. Compute FilteredEntity / FilteredRelation membership enter/leave events
+        let filtered_events = recompute_filtered_memberships_in_tx(
+          controller, tx, previous_manifest, next_manifest,
+        )
+        for fe in filtered_events {
+          initial_events.push(fe)
+        }
+
+        // 4. Re-verify computation-takeover live counts inside transaction
+        assert_computation_takeover_in_tx(controller.storage, tx, approved_diff)
+
+        // 5. Execute topological recomputation of affected computations with bidirectional deletion audit
+        let enforce_audit = MigrationDeletionAudit::new(
+          MigrationAuditMode::Enforce,
+        )
+        let recompute_out = run_migration_recomputations_in_tx(
+          controller,
+          tx,
+          previous_manifest,
+          next_manifest,
+          approved_diff,
+          validated.rebuild_plan,
+          options.handlers,
+          initial_events,
+          audit=Some(enforce_audit),
+        )
+
+        // 5b. Bidirectional execution-time deletion audit before commit (REQ-06, D-07)
+        assert_executed_deletions_approved(approved_diff, enforce_audit)
+
+        // 6. Seed ScopedSequence initializers (Max / Replace) and enforce no-seed assertions
+        let seeded = seed_scoped_sequences_in_tx(controller, tx, approved_diff)
+
+        check_fault_opt(
+          options.fault_injector,
+          MigrationFaultPoint::BeforeComputationApplied,
+        )
+        update_migration_run_phase_in_tx(
+          tx,
+          run.id,
+          MigrationPhase::ComputationApplied,
+          MigrationRunStatus::Running,
+          next_ts(),
+        )
+        current_phase = MigrationPhase::ComputationApplied
+        check_fault_opt(
+          options.fault_injector,
+          MigrationFaultPoint::AfterComputationApplied,
+        )
+
+        // 7. Re-verify and drop approved empty fact tables
+        let dropped = assert_and_drop_empty_fact_tables_in_tx(tx, approved_diff)
+
+        // 8. Reconcile and verify all post-recompute managed constraints against live catalog
+        reconcile_post_recompute_constraints_in_tx(controller.storage, tx)
+
+        check_fault_opt(
+          options.fault_injector,
+          MigrationFaultPoint::BeforeConstraintsApplied,
+        )
+        update_migration_run_phase_in_tx(
+          tx,
+          run.id,
+          MigrationPhase::ConstraintsApplied,
+          MigrationRunStatus::Running,
+          next_ts(),
+        )
+        current_phase = MigrationPhase::ConstraintsApplied
+        check_fault_opt(
+          options.fault_injector,
+          MigrationFaultPoint::AfterConstraintsApplied,
+        )
+
+        // 9. Atomically switch _MigrationManifest_ (guarded by `_MigrationOpLog_`)
+        check_fault_opt(
+          options.fault_injector,
+          MigrationFaultPoint::BeforeManifestWritten,
+        )
+        let manifest_op_key = "manifest:current:" +
+          next_manifest.model_hash +
+          ":" +
+          approved_diff_hash
+        if !is_migration_op_complete_in_tx(tx, run.id, manifest_op_key) {
+          ensure_migration_manifest_table_in_tx(tx)
+          save_migration_manifest_in_tx(tx, updated_manifest, next_ts())
+          mark_migration_op_complete_in_tx(
+            tx,
+            run.id,
+            manifest_op_key,
+            next_ts(),
+          )
+        }
+        update_migration_run_phase_in_tx(
+          tx,
+          run.id,
+          MigrationPhase::ManifestWritten,
+          MigrationRunStatus::Running,
+          next_ts(),
+        )
+        current_phase = MigrationPhase::ManifestWritten
+        check_fault_opt(
+          options.fault_injector,
+          MigrationFaultPoint::AfterManifestWrittenInTx,
+        )
+
+        (dropped, recompute_out.invalidated_async_task_count, seeded)
+      },
+    )
+
+    // Phase 5: main tx has committed (`manifest-written`); finalize `_MigrationRunState_` to `succeeded`.
+    check_fault_opt(
+      options.fault_injector,
+      MigrationFaultPoint::AfterManifestWrittenPostCommit,
+    )
+    finish_migration_run(
+      driver,
+      run.id,
+      MigrationRunStatus::Succeeded,
+      next_ts(),
+    )
+    current_phase = MigrationPhase::Succeeded
+    tx_out
+  } catch {
+    err => {
+      let norm = normalize_migration_error(err, current_phase.as_str())
+      finish_migration_run(
+        driver,
+        run.id,
+        MigrationRunStatus::Failed,
+        next_ts(),
+        error_message=Some(norm.message()),
+      ) catch {
+        _ => ()
+      }
+      raise norm
+    }
+  }
+
+  // Activate in-memory reactive scheduler AFTER run is finalized as `succeeded`
+  // so subsequent writes propagate live and scheduler failure never contradicts committed state.
+  let _ = controller.initialize_scheduler_only() catch {
+    err => raise MigrationError::Runtime(err)
+  }
+
+  {
+    dry_run: false,
+    from_model_hash: previous_manifest.model_hash,
+    to_model_hash: next_manifest.model_hash,
+    approved_diff_hash,
+    schema_plan: validated.schema_plan,
+    rebuild_plan: validated.rebuild_plan,
+    fact_property_backfills: validated.schema_plan.fact_property_backfills,
+    compatibility: validated.final_compatibility,
+    deletion_scope: validated.deletion_scope,
+    dropped_empty_tables,
+    invalidated_async_task_count,
+    seeded_sequence_scopes,
+  }
+}

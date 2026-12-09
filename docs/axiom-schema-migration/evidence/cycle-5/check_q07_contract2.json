@@ -1,0 +1,99 @@
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom-schema-migration",
+  "contractFilter": "2",
+  "pkgArg": "src/migration",
+  "fuzzSeeds": "default(40)",
+  "q07ContractCellsPassing": 6,
+  "q07ContractCellsTotal": 12,
+  "perContract": {
+    "1": {
+      "passed": 4,
+      "failed": 0,
+      "total": 4
+    },
+    "2": {
+      "passed": 2,
+      "failed": 3,
+      "total": 5
+    },
+    "3": {
+      "passed": 0,
+      "failed": 3,
+      "total": 3
+    }
+  },
+  "selectedCount": 5,
+  "passedCount": 2,
+  "failedCount": 3,
+  "unknownCount": 0,
+  "unknownTags": [],
+  "passedCells": [
+    {
+      "id": "Q07-C2-E1",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    },
+    {
+      "id": "Q07-C2-E2",
+      "contract": "2",
+      "nativeOk": 1,
+      "jsOk": 1
+    }
+  ],
+  "failedCells": [
+    {
+      "id": "Q07-C2-E3",
+      "contract": "2",
+      "reasons": [
+        "MISSING_NATIVE",
+        "MISSING_JS"
+      ],
+      "desc": "StateMachine state-graph migration execution (state-graph-mapping remapping incl. None->new initial state, persisted __axiom_sm__ + property alignment, event-rebuild handler integration, and persisted-state legality guard failing fast on illegal states across rebuild_state/rebuild_output/state-only) on SQLite & real PG"
+    },
+    {
+      "id": "Q07-C2-E4",
+      "contract": "2",
+      "reasons": [
+        "MISSING_NATIVE",
+        "MISSING_JS"
+      ],
+      "desc": "Cascade-aware destructive deletion scope simulation (rolled-back transactional DDL) & runtime bidirectional deletion audit (assert_destructive_scope_allowed / assert_executed_deletions_approved for Transform shrink, _isDeleted_ existing-host cascade deletion, entity/relation takeover; unapproved/mismatched IDs roll back with DestructiveComputedOutputError; newly-created host _isDeleted_ & state-only require zero destructive approval) on SQLite & real PG"
+    },
+    {
+      "id": "Q07-C2-K1",
+      "contract": "2",
+      "reasons": [
+        "MISSING_NATIVE",
+        "MISSING_JS"
+      ],
+      "desc": "Phased _MigrationRunState_ & _MigrationOpLog_ fault-injected kill-resume across every phase boundary (pending/schema-applied/computation-applied/constraints-applied/manifest-written), including cross-instance fresh Controller resume on SQLite & real PG converging identically to clean fresh-install & uninterrupted migration"
+    }
+  ],
+  "nativeRun": {
+    "exitCode": 0,
+    "total": 6,
+    "passed": 6,
+    "failed": 0,
+    "elapsedMs": 1773.59
+  },
+  "jsRun": {
+    "exitCode": 0,
+    "total": 6,
+    "passed": 6,
+    "failed": 0,
+    "elapsedMs": 1179.3
+  },
+  "gatesExit": 0,
+  "gatesSummary": {
+    "passedCount": 12,
+    "failedCount": 0,
+    "unknownCount": 0,
+    "writeBoundaryViolations": [],
+    "runtimeMbtiRemoved": 0,
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0
+  },
+  "unitMsPerCell": 590.58,
+  "elapsedMs": 3204.08
+}

@@ -1,0 +1,87 @@
+{
+  "repoRoot": "/Users/camus/Work/fluxionlab/axiom-schema-migration",
+  "discoveredCount": 9,
+  "discovered": [
+    "src",
+    "src/activity",
+    "src/async_computations",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/migration",
+    "src/runtime",
+    "src/storage"
+  ],
+  "passedCount": 12,
+  "passed": [
+    "boundary:write-scope",
+    "compat:runtime-mbti",
+    "src",
+    "src/activity",
+    "src/async_computations",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/migration",
+    "src/runtime",
+    "src/storage",
+    "pg:isolation"
+  ],
+  "failedCount": 0,
+  "failed": [],
+  "unknownCount": 0,
+  "unknown": [],
+  "outOfScopeBaselineNotesCount": 2,
+  "outOfScopeBaselineNotes": [
+    {
+      "member": "src/activity",
+      "code": "OUT_OF_SCOPE_CONTAINER_TREE_CYCLE",
+      "detail": "src/activity contains container-only recursive tree cycle (no mut/Ref): SeqStateData -> NodeStateData -> SeqStateData (via field 'Group')",
+      "owner": "Q-05 (src/activity)",
+      "nonBlockingBasis": "REQ-08 forbids Q-07 edits to src/activity/**; pre-existing container-only recursive tree on main without mut/Ref fields (concept 8)"
+    },
+    {
+      "member": "src/activity",
+      "code": "OUT_OF_SCOPE_CONTAINER_TREE_CYCLE",
+      "detail": "src/activity contains container-only recursive tree cycle (no mut/Ref): ActivityGroup -> Activity -> ActivityGroup (via field 'groups')",
+      "owner": "Q-05 (src/activity)",
+      "nonBlockingBasis": "REQ-08 forbids Q-07 edits to src/activity/**; pre-existing container-only recursive tree on main without mut/Ref fields (concept 8)"
+    }
+  ],
+  "perMemberMs": {
+    "src": 7.87,
+    "src/activity": 12.35,
+    "src/async_computations": 7.26,
+    "src/computations": 26.37,
+    "src/core": 4.64,
+    "src/driver": 3.72,
+    "src/migration": 21.23,
+    "src/runtime": 6.96,
+    "src/storage": 19.7
+  },
+  "medianPkgMs": 7.87,
+  "writeBoundary": {
+    "checked": true,
+    "baseRef": "origin/main",
+    "mergeBase": "78ffe42b1e7beeb16d3a26153004f1d3ba41bfe0",
+    "changedCount": 64,
+    "violations": [],
+    "elapsedMs": 66.51
+  },
+  "runtimeMbtiCompat": {
+    "checked": true,
+    "mergeBase": "78ffe42b1e7beeb16d3a26153004f1d3ba41bfe0",
+    "removedCount": 0,
+    "addedCount": 25,
+    "removedSample": []
+  },
+  "pgIsolation": {
+    "checked": true,
+    "endpoint": "127.0.0.1:55439/axiom_default",
+    "wtHash": "c448c283",
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0,
+    "elapsedMs": 37.91
+  },
+  "elapsedMs": 225.65
+}

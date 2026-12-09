@@ -1,0 +1,110 @@
+=== Cycle 14 Independent Adversarial Probes (errdefer cleanup & failure propagation) ===
+Date: 2026-12-09T08:57:55+08:00
+Cloning into '/tmp/axiom-q07-verify-c14-probe'...
+done.
+HEAD is now at 7a79e40 fix(migration): close DEF-C13-01 errdefer cleanup and full-workspace moon fmt (Cycle 14)
+--- [PROBE-1-NATIVE] generative fuzz errdefer error path on PG (native) ---
+[fluxionlab/axiom] test migration/migration_generative_fuzz_test.mbt:1445 ("[Q07-C3-F1] migration_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, multi-entity/relation additive & constraint mutations, kill-resume, naive oracle & incremental smoke) on SQLite and real PostgreSQL") failed: src/migration/migration_generative_fuzz_test.mbt:974:41-974:115@fluxionlab/axiom FAILED: [mig-gen-fuzz backend=postgres seed=1 step=probe-errdefer-gen] forced error inside errdefer block
+Total tests: 1, passed: 0, failed: 1.
+PROBE_1_NATIVE_EXIT=2
+--- [PROBE-1-JS] generative fuzz errdefer error path on PG (js) ---
+[fluxionlab/axiom] test migration/migration_generative_fuzz_test.mbt:1445 ("[Q07-C3-F1] migration_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, multi-entity/relation additive & constraint mutations, kill-resume, naive oracle & incremental smoke) on SQLite and real PostgreSQL") failed: src/migration/migration_generative_fuzz_test.mbt:974:41-974:115@fluxionlab/axiom FAILED: [mig-gen-fuzz backend=postgres seed=1 step=probe-errdefer-gen] forced error inside errdefer block
+Total tests: 1, passed: 0, failed: 1.
+PROBE_1_JS_EXIT=2
+--- [PROBE-2-NATIVE] destructive fuzz errdefer error path on PG (native) ---
+[fluxionlab/axiom] test migration/migration_destructive_fuzz_test.mbt:1702 ("[Q07-C3-F2] migration_destructive_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, all 11 destructive/change variants, approval necessity invariant, kill-resume & naive oracle) on SQLite and real PostgreSQL") failed: src/migration/migration_destructive_fuzz_test.mbt:1251:41-1251:117@fluxionlab/axiom FAILED: [mig-destr-fuzz backend=postgres seed=1 step=probe-errdefer-destr mutation=transformShrink] forced error inside errdefer block
+Total tests: 1, passed: 0, failed: 1.
+PROBE_2_NATIVE_EXIT=2
+--- [PROBE-2-JS] destructive fuzz errdefer error path on PG (js) ---
+[fluxionlab/axiom] test migration/migration_destructive_fuzz_test.mbt:1702 ("[Q07-C3-F2] migration_destructive_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, all 11 destructive/change variants, approval necessity invariant, kill-resume & naive oracle) on SQLite and real PostgreSQL") failed: src/migration/migration_destructive_fuzz_test.mbt:1251:41-1251:117@fluxionlab/axiom FAILED: [mig-destr-fuzz backend=postgres seed=1 step=probe-errdefer-destr mutation=transformShrink] forced error inside errdefer block
+Total tests: 1, passed: 0, failed: 1.
+PROBE_2_JS_EXIT=2
+--- [POST-PROBE PG ISOLATION CHECK] ---
+{
+  "repoRoot": "/private/tmp/axiom-q07-verify-c14-probe",
+  "discoveredCount": 9,
+  "discovered": [
+    "src",
+    "src/activity",
+    "src/async_computations",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/migration",
+    "src/runtime",
+    "src/storage"
+  ],
+  "passedCount": 12,
+  "passed": [
+    "boundary:write-scope",
+    "compat:runtime-mbti",
+    "src",
+    "src/activity",
+    "src/async_computations",
+    "src/computations",
+    "src/core",
+    "src/driver",
+    "src/migration",
+    "src/runtime",
+    "src/storage",
+    "pg:isolation"
+  ],
+  "failedCount": 0,
+  "failed": [],
+  "unknownCount": 0,
+  "unknown": [],
+  "outOfScopeBaselineNotesCount": 2,
+  "outOfScopeBaselineNotes": [
+    {
+      "member": "src/activity",
+      "code": "OUT_OF_SCOPE_CONTAINER_TREE_CYCLE",
+      "detail": "src/activity contains container-only recursive tree cycle (no mut/Ref): SeqStateData -> NodeStateData -> SeqStateData (via field 'Group')",
+      "owner": "Q-05 (src/activity)",
+      "nonBlockingBasis": "REQ-08 forbids Q-07 edits to src/activity/**; pre-existing container-only recursive tree on main without mut/Ref fields (concept 8)"
+    },
+    {
+      "member": "src/activity",
+      "code": "OUT_OF_SCOPE_CONTAINER_TREE_CYCLE",
+      "detail": "src/activity contains container-only recursive tree cycle (no mut/Ref): ActivityGroup -> Activity -> ActivityGroup (via field 'groups')",
+      "owner": "Q-05 (src/activity)",
+      "nonBlockingBasis": "REQ-08 forbids Q-07 edits to src/activity/**; pre-existing container-only recursive tree on main without mut/Ref fields (concept 8)"
+    }
+  ],
+  "perMemberMs": {
+    "src": 8.23,
+    "src/activity": 12.53,
+    "src/async_computations": 7.27,
+    "src/computations": 27.57,
+    "src/core": 4.71,
+    "src/driver": 3.81,
+    "src/migration": 22.61,
+    "src/runtime": 7.47,
+    "src/storage": 19.01
+  },
+  "medianPkgMs": 8.23,
+  "writeBoundary": {
+    "checked": true,
+    "baseRef": "origin/main",
+    "mergeBase": "78ffe42b1e7beeb16d3a26153004f1d3ba41bfe0",
+    "changedCount": 79,
+    "violations": [],
+    "elapsedMs": 66.29
+  },
+  "runtimeMbtiCompat": {
+    "checked": true,
+    "mergeBase": "78ffe42b1e7beeb16d3a26153004f1d3ba41bfe0",
+    "removedCount": 0,
+    "addedCount": 25,
+    "removedSample": []
+  },
+  "pgIsolation": {
+    "checked": true,
+    "endpoint": "127.0.0.1:55439/axiom_default",
+    "wtHash": "88cea901",
+    "orphanDbsForWorktree": [],
+    "totalAxiomTestDbs": 0,
+    "elapsedMs": 38.99
+  },
+  "elapsedMs": 230.21
+}
+POST_PROBE_GATES_EXIT=0

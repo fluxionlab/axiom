@@ -1,0 +1,19 @@
+=== git diff --stat -- src/ ===
+ src/migration/fuzz_common_test.mbt                |  14 ++-
+ src/migration/migration_destructive_fuzz_test.mbt | 115 ++++++++++------------
+ src/migration/migration_generative_fuzz_test.mbt  |  53 +++++-----
+ src/migration/migration_qualification_test.mbt    |  70 ++++++-------
+ 4 files changed, 121 insertions(+), 131 deletions(-)
+=== moon fmt --check (full workspace) ===
+Finished. moon: no work to do
+=== moon info (full workspace native) ===
+Finished. moon: ran 9 tasks, now up to date
+=== moon info --target js (full workspace js) ===
+Finished. moon: ran 9 tasks, now up to date
+=== moon check --deny-warn --target native (full workspace) ===
+Finished. moon: ran 9 tasks, now up to date
+=== moon check --deny-warn --target js (full workspace) ===
+Finished. moon: ran 9 tasks, now up to date
+=== src/runtime native & js tests ===
+Total tests: 15, passed: 15, failed: 0.
+Total tests: 15, passed: 15, failed: 0.
