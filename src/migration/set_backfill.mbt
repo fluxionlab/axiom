@@ -1455,6 +1455,60 @@ async fn sqlite_col_scale_fits_int64_in_tx(
 }
 
 ///|
+/// Builds the exact decimal literal `"1" + "0"*scale` for PostgreSQL exact `NUMERIC`
+/// scale-up prior to `DIV(...)`, avoiding PG's heuristic `rscale` rounding (`DEF-03`).
+fn pg_pow10_up_literal(scale : Int32) -> String {
+  let buf = StringBuilder()
+  buf.write_char('1')
+  for _i = 0; _i < scale; _i = _i + 1 {
+    buf.write_char('0')
+  }
+  buf.to_string()
+}
+
+///|
+/// Builds the exact decimal literal `"0." + "0"*(scale-1) + "1"` for PostgreSQL exact
+/// `NUMERIC` scale-down after `DIV(...)` (exact multiplication with zero rounding, `DEF-03`).
+fn pg_pow10_down_literal(scale : Int32) -> String {
+  if scale <= 0 {
+    return "1"
+  }
+  let buf = StringBuilder()
+  buf.write_string("0.")
+  for _i = 1; _i < scale; _i = _i + 1 {
+    buf.write_char('0')
+  }
+  buf.write_char('1')
+  buf.to_string()
+}
+
+///|
+/// Queries `COUNT(*)` on an optional join table so SQLite `SUM` / `WeightedSummation` /
+/// `Average` overflow bounds safely account for JoinTable fanout or duplicate edges (`DEF-04`).
+async fn sqlite_join_table_row_count_in_tx(
+  tx : &@driver.TransactionConn,
+  join_table_opt : String?,
+) -> Int64 raise MigrationError {
+  match join_table_opt {
+    None => 0L
+    Some(jt_tbl) => {
+      let d = tx.dialect()
+      let rows = tx.query(
+        "SELECT COUNT(*) AS cnt FROM " + d.quote_identifier(jt_tbl),
+        [],
+      ) catch {
+        err => raise MigrationError::Driver(err)
+      }
+      if rows.length() == 0 {
+        0L
+      } else {
+        rows[0].get("cnt").bind(sql_value_to_int64_opt).unwrap_or(0L)
+      }
+    }
+  }
+}
+
+///|
 /// O(1)-memory SQLite overflow precheck ensuring `SUM(col) * factor` cannot overflow
 /// signed 64-bit integer (or Decimal precision `hp`).
 async fn sqlite_sum_fits_int64_in_tx(
@@ -1463,6 +1517,7 @@ async fn sqlite_sum_fits_int64_in_tx(
   col_name : String,
   factor : Int64,
   precision_opt~ : Int32? = None,
+  join_table_opt~ : String? = None,
 ) -> Bool raise MigrationError {
   if tx.dialect() != @driver.Dialect::Sqlite {
     return true
@@ -1485,10 +1540,12 @@ async fn sqlite_sum_fits_int64_in_tx(
   if rows.length() == 0 {
     return true
   }
-  let cnt = rows[0].get("cnt").bind(sql_value_to_int64_opt).unwrap_or(0L)
-  if cnt <= 0L {
+  let src_cnt = rows[0].get("cnt").bind(sql_value_to_int64_opt).unwrap_or(0L)
+  if src_cnt <= 0L {
     return true
   }
+  let jt_cnt = sqlite_join_table_row_count_in_tx(tx, join_table_opt)
+  let cnt = if jt_cnt > src_cnt { jt_cnt } else { src_cnt }
   let mx = rows[0].get("mx").bind(sql_value_to_int64_opt).unwrap_or(0L)
   let mn = rows[0].get("mn").bind(sql_value_to_int64_opt).unwrap_or(0L)
   let min_i64 = -set_backfill_max_i64 - 1L
@@ -1526,6 +1583,7 @@ async fn sqlite_weighted_sum_fits_int64_in_tx(
   v_col : String,
   factor : Int64,
   precision_opt~ : Int32? = None,
+  join_table_opt~ : String? = None,
 ) -> Bool raise MigrationError {
   if tx.dialect() != @driver.Dialect::Sqlite {
     return true
@@ -1555,10 +1613,12 @@ async fn sqlite_weighted_sum_fits_int64_in_tx(
   if rows.length() == 0 {
     return true
   }
-  let cnt = rows[0].get("cnt").bind(sql_value_to_int64_opt).unwrap_or(0L)
-  if cnt <= 0L {
+  let src_cnt = rows[0].get("cnt").bind(sql_value_to_int64_opt).unwrap_or(0L)
+  if src_cnt <= 0L {
     return true
   }
+  let jt_cnt = sqlite_join_table_row_count_in_tx(tx, join_table_opt)
+  let cnt = if jt_cnt > src_cnt { jt_cnt } else { src_cnt }
   let min_i64 = -set_backfill_max_i64 - 1L
   let wmx = rows[0].get("wmx").bind(sql_value_to_int64_opt).unwrap_or(0L)
   let wmn = rows[0].get("wmn").bind(sql_value_to_int64_opt).unwrap_or(0L)
@@ -1718,6 +1778,14 @@ async fn try_recompute_lookup_set_sql_in_tx(
       }
   }
 
+  // Upstream `LookupHandle::evaluate_host_lookup` picks min `other_id` from the JoinTable
+  // BEFORE checking `target_entity`'s filter/discriminator (`extra_match`). Explicitly fall
+  // back to `handle.compute_full` when targeting a filtered/merged view over JoinTable (`DEF-05`, `R-05`).
+  match (join_plan, src_spec.extra_match) {
+    (SetBackfillJoinPlan::JoinTable(..), Some(_)) => return false
+    _ => ()
+  }
+
   let written_cols : Array[String] = []
   let read_cols : Array[String] = ["id"]
   match join_plan {
@@ -1770,11 +1838,13 @@ async fn try_recompute_lookup_set_sql_in_tx(
       Some(pair) => pair
       None => return false
     }
-    if scale_factor > 1L {
-      let hp_opt = match hcol.logical_kind {
-        @storage.ColumnLogicalKind::Decimal(precision~, ..) => Some(precision)
-        _ => None
-      }
+    // On SQLite, ALWAYS check Decimal(hp, hs) target precision bounds (including `scale_factor == 1L`
+    // such as `Int -> Decimal(hp, 0)`) so overflowing rows fall back to `encode_decimal_output` (`DEF-04`).
+    let hp_opt : Int32? = match hcol.logical_kind {
+      @storage.ColumnLogicalKind::Decimal(precision~, ..) => Some(precision)
+      _ => None
+    }
+    if scale_factor > 1L || hp_opt is Some(_) {
       if !sqlite_col_scale_fits_int64_in_tx(
           tx,
           src_spec.table_name,
@@ -1979,6 +2049,11 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
     None => ()
   }
 
+  let jt_table_opt : String? = match join_plan {
+    SetBackfillJoinPlan::JoinTable(table_name~, ..) => Some(table_name)
+    _ => None
+  }
+
   // Build SQL clauses in strict left-to-right parameter order (`SELECT` -> `WHERE` -> outer `WHERE`)
   // so positional `?` placeholders on SQLite and `$N` placeholders on PostgreSQL always align.
   let params : Array[@driver.SqlValue] = []
@@ -2006,6 +2081,7 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
               src_spec.table_name,
               vcol.column_name,
               1L,
+              join_table_opt=jt_table_opt,
             ) {
             return false
           }
@@ -2050,6 +2126,7 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
                   vcol.column_name,
                   factor,
                   precision_opt=Some(hp),
+                  join_table_opt=jt_table_opt,
                 ) {
                 return false
               }
@@ -2085,6 +2162,7 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
                   vcol.column_name,
                   factor,
                   precision_opt=Some(hp),
+                  join_table_opt=jt_table_opt,
                 ) {
                 return false
               }
@@ -2124,6 +2202,7 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
               wcol.column_name,
               vcol.column_name,
               1L,
+              join_table_opt=jt_table_opt,
             ) {
             return false
           }
@@ -2193,6 +2272,7 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
                   vcol.column_name,
                   factor,
                   precision_opt=Some(hp),
+                  join_table_opt=jt_table_opt,
                 ) {
                 return false
               }
@@ -2222,7 +2302,7 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
       where_match_exp_opt = match_exp_storage_opt
       let sref = "s." + d.quote_identifier(vcol.column_name)
       // AverageHandle counts NULL values as 0 in the numerator AND includes them in COUNT(*),
-      // and uses truncation toward zero (`div_trunc`) for Decimal targets.
+      // and uses exact truncation toward zero (`div_trunc`) for Decimal targets.
       match (vcol.logical_kind, hcol.logical_kind) {
         (
           @storage.ColumnLogicalKind::Int
@@ -2249,31 +2329,56 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
             return false
           }
           match d {
-            @driver.Dialect::Postgres =>
+            @driver.Dialect::Postgres => {
+              // Use arbitrary-precision `DIV(sum * 10^hs, COUNT(*)) * 10^-hs` so PG NEVER
+              // applies heuristic `rscale` rounding before truncation (`DEF-03`).
+              let sum_num = "CAST(COALESCE(SUM(COALESCE(" +
+                sref +
+                ", 0)), 0) AS NUMERIC)"
+              let trunc_expr = if hs == 0 {
+                "DIV(" + sum_num + ", CAST(COUNT(*) AS NUMERIC))"
+              } else {
+                "DIV(" +
+                sum_num +
+                " * CAST(" +
+                pg_pow10_up_literal(hs) +
+                " AS NUMERIC), CAST(COUNT(*) AS NUMERIC)) * CAST(" +
+                pg_pow10_down_literal(hs) +
+                " AS NUMERIC)"
+              }
               "CASE WHEN COUNT(*) = 0 THEN CAST(0 AS NUMERIC(" +
               hp.to_string() +
               ", " +
               hs.to_string() +
-              ")) ELSE CAST(TRUNC(CAST(COALESCE(SUM(COALESCE(" +
-              sref +
-              ", 0)), 0) AS NUMERIC) / CAST(COUNT(*) AS NUMERIC), " +
-              hs.to_string() +
-              ") AS NUMERIC(" +
+              ")) ELSE CAST(" +
+              trunc_expr +
+              " AS NUMERIC(" +
               hp.to_string() +
               ", " +
               hs.to_string() +
               ")) END"
+            }
             @driver.Dialect::Sqlite => {
               if hp > 18 {
                 return false
               }
               let ds = hs - ss
               let factor = if ds == 0 { 1L } else { migration_pow10_i64(ds) }
+              // Verify BOTH numerator `SUM * factor` fits Int64 AND every scaled source row
+              // fits target `Decimal(hp, hs)` (`|avg| <= max_i |val_i * factor| <= 10^hp - 1`, `DEF-04`).
               if !sqlite_sum_fits_int64_in_tx(
                   tx,
                   src_spec.table_name,
                   vcol.column_name,
                   factor,
+                  join_table_opt=jt_table_opt,
+                ) ||
+                !sqlite_col_scale_fits_int64_in_tx(
+                  tx,
+                  src_spec.table_name,
+                  vcol.column_name,
+                  factor,
+                  precision_opt=Some(hp),
                 ) {
                 return false
               }
@@ -2499,11 +2604,13 @@ async fn try_recompute_extremum_set_sql_in_tx(
     Some(pair) => pair
     None => return false
   }
-  if scale_factor > 1L {
-    let hp_opt = match hcol.logical_kind {
-      @storage.ColumnLogicalKind::Decimal(precision~, ..) => Some(precision)
-      _ => None
-    }
+  // On SQLite, ALWAYS check Decimal(hp, hs) target precision bounds (including `scale_factor == 1L`
+  // such as `Int -> Decimal(hp, 0)`) so overflowing rows fall back to `encode_decimal_output` (`DEF-04`).
+  let hp_opt : Int32? = match hcol.logical_kind {
+    @storage.ColumnLogicalKind::Decimal(precision~, ..) => Some(precision)
+    _ => None
+  }
+  if scale_factor > 1L || hp_opt is Some(_) {
     if !sqlite_col_scale_fits_int64_in_tx(
         tx,
         src_spec.table_name,

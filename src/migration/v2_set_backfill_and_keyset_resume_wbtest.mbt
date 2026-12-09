@@ -2445,3 +2445,1108 @@ async test "[C02-07] Set-based SQL backfill for ManyToMany JoinTable RelationPat
     })
   })
 }
+
+///|
+/// Regression `[C02-07][DEF-03]`: PostgreSQL `Average` `Decimal(hp, hs)` set-based SQL
+/// exact truncation toward zero on large numerators (`Decimal(18, 4)` ±20000000000000.00 / 3),
+/// high-scale PG decimals (`Decimal(24, 20)` 2.00 / 3, `Decimal(28, 22)` 1.00 / 3), and
+/// zero-scale `Decimal(10, 0)` (±10 / 3), matching SQLite & fresh-DB `DecimalValue::div_trunc`.
+async fn run_c02_07_def03_large_dec_avg_on_driver(
+  mig_raw : &@driver.DatabaseDriver,
+  fresh_raw : &@driver.DatabaseDriver,
+) -> Unit {
+  let fixed_now : Int64 = 1700005000000L
+  let engine = MigrationEngine::new()
+  let spy = C0207SqlSpyDriver::wrap(mig_raw)
+  let jk = @core.JoinKeySpec::equi_join([
+    @core.KeyEquiJoinPair::new(host_property="id", source_property="bucket_id"),
+  ])
+  let s_v1 = @core.Schema::new(entities=[
+    @core.Entity::new("Bucket", properties=[
+      @core.Property::new(
+        "name",
+        @core.PropertyKind::Scalar(@core.ScalarType::String),
+      ),
+    ]),
+    @core.Entity::new("Sample", properties=[
+      @core.Property::new(
+        "bucket_id",
+        @core.PropertyKind::Scalar(@core.ScalarType::Id),
+      ),
+      @core.Property::new(
+        "val",
+        @core.PropertyKind::Scalar(
+          @core.ScalarType::Decimal(precision=18, scale=2),
+        ),
+        nullable=true,
+      ),
+    ]),
+  ]) catch {
+    err => abort("DEF-03 v1 schema failed: " + @debug.to_string(err))
+  }
+  let s_v2 = @core.Schema::compile([
+    @core.SchemaModule::new("base", entities=[
+      @core.Entity::new("Bucket", properties=[
+        @core.Property::new(
+          "name",
+          @core.PropertyKind::Scalar(@core.ScalarType::String),
+        ),
+        @core.Property::new(
+          "avg_val",
+          @core.PropertyKind::Scalar(
+            @core.ScalarType::Decimal(precision=18, scale=4),
+          ),
+          default_value=Some(
+            @core.DefaultValueSpec::Literal(Json::string("0.0000")),
+          ),
+        ),
+      ]),
+      @core.Entity::new("Sample", properties=[
+        @core.Property::new(
+          "bucket_id",
+          @core.PropertyKind::Scalar(@core.ScalarType::Id),
+        ),
+        @core.Property::new(
+          "val",
+          @core.PropertyKind::Scalar(
+            @core.ScalarType::Decimal(precision=18, scale=2),
+          ),
+          nullable=true,
+        ),
+      ]),
+    ]),
+    @core.SchemaModule::new("rules", computation_bindings=[
+      @core.ComputationBinding::new(
+        target=@core.BindingTarget::Property(
+          record="Bucket",
+          property="avg_val",
+        ),
+        spec=@core.ComputationSpec::Average(
+          @core.AverageSpec::new(record_name="Sample", value_field="val"),
+        ),
+        join_key=Some(jk),
+      ),
+    ]),
+  ]) catch {
+    err => abort("DEF-03 v2 schema failed: " + @debug.to_string(err))
+  }
+
+  let seed = async fn(ctrl : @runtime.Controller) -> Unit {
+    let _ = ctrl.create_fact(
+      "Bucket",
+      Map([
+        ("id", @driver.SqlValue::Text("b_pos")),
+        ("name", @driver.SqlValue::Text("PosLarge")),
+      ]),
+    )
+    let _ = ctrl.create_fact(
+      "Bucket",
+      Map([
+        ("id", @driver.SqlValue::Text("b_neg")),
+        ("name", @driver.SqlValue::Text("NegLarge")),
+      ]),
+    )
+    // 20000000000000.00 / 3 = 6666666666666.6666 (trunc toward zero, NOT .6667!)
+    let _ = ctrl.create_fact(
+      "Sample",
+      Map([
+        ("id", @driver.SqlValue::Text("sp1")),
+        ("bucket_id", @driver.SqlValue::Text("b_pos")),
+        ("val", @driver.SqlValue::Decimal(c0207_dec("20000000000000.00"))),
+      ]),
+    )
+    let _ = ctrl.create_fact(
+      "Sample",
+      Map([
+        ("id", @driver.SqlValue::Text("sp2")),
+        ("bucket_id", @driver.SqlValue::Text("b_pos")),
+        ("val", @driver.SqlValue::Null),
+      ]),
+    )
+    let _ = ctrl.create_fact(
+      "Sample",
+      Map([
+        ("id", @driver.SqlValue::Text("sp3")),
+        ("bucket_id", @driver.SqlValue::Text("b_pos")),
+        ("val", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
+      ]),
+    )
+    // -20000000000000.00 / 3 = -6666666666666.6666 (trunc toward zero, NOT -.6667!)
+    let _ = ctrl.create_fact(
+      "Sample",
+      Map([
+        ("id", @driver.SqlValue::Text("sn1")),
+        ("bucket_id", @driver.SqlValue::Text("b_neg")),
+        ("val", @driver.SqlValue::Decimal(c0207_dec("-20000000000000.00"))),
+      ]),
+    )
+    let _ = ctrl.create_fact(
+      "Sample",
+      Map([
+        ("id", @driver.SqlValue::Text("sn2")),
+        ("bucket_id", @driver.SqlValue::Text("b_neg")),
+        ("val", @driver.SqlValue::Null),
+      ]),
+    )
+    let _ = ctrl.create_fact(
+      "Sample",
+      Map([
+        ("id", @driver.SqlValue::Text("sn3")),
+        ("bucket_id", @driver.SqlValue::Text("b_neg")),
+        ("val", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
+      ]),
+    )
+  }
+
+  let c_v1 = @runtime.Controller::new(
+    s_v1,
+    spy,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  let _ = engine.setup(c_v1, options=SetupMigrationOptions::install())
+  seed(c_v1)
+
+  let c_v2 = @runtime.Controller::new(
+    s_v2,
+    spy,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  @computations.register_builtin_computations_on_controller(c_v2)
+  let diff = engine.generate_migration_diff(c_v2)
+  let approved = c0207_approve_all(diff)
+  spy.start_capture()
+  let plan = engine.migrate(
+    c_v2,
+    options=MigrationOptions::new(approved_diff=Some(approved)),
+  )
+  spy.stop_capture()
+
+  assert_eq(plan.execution_stats.set_based_sql_backfills, 1)
+  assert_eq(spy.count_selects_on_table("Bucket"), 0)
+
+  let c_fresh = @runtime.Controller::new(
+    s_v2,
+    fresh_raw,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  @computations.register_builtin_computations_on_controller(c_fresh)
+  let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
+  seed(c_fresh)
+
+  let fields = ["id", "name", "avg_val"]
+  assert_eq(
+    c0207_snapshot_entity(c_v2, "Bucket", fields),
+    c0207_snapshot_entity(c_fresh, "Bucket", fields),
+  )
+  let pos = c_v2
+    .find_one(
+      "Bucket",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("b_pos")),
+    )
+    .unwrap()
+  let neg = c_v2
+    .find_one(
+      "Bucket",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("b_neg")),
+    )
+    .unwrap()
+  assert_eq(
+    pos.get("avg_val"),
+    Some(@driver.SqlValue::Decimal(c0207_dec("6666666666666.6666"))),
+  )
+  assert_eq(
+    neg.get("avg_val"),
+    Some(@driver.SqlValue::Decimal(c0207_dec("-6666666666666.6666"))),
+  )
+}
+
+///|
+async test "[C02-07][DEF-03] PG Average Decimal exact div_trunc on large Decimal(18,4) & high-scale Decimal(24,20)/(28,22)/(10,0) (SQLite + PG)" {
+  // 1. Decimal(18, 4) large +/-20000000000000.00 / 3 on SQLite AND real PG 18.4
+  let sq_mig : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_c02_07_def03_large_dec_avg_on_driver(sq_mig, sq_fresh)
+
+  @driver.with_isolated_pg_db("c0207_def03_18_4_mig", async fn(pg_mig) {
+    @driver.with_isolated_pg_db("c0207_def03_18_4_fresh", async fn(pg_fresh) {
+      run_c02_07_def03_large_dec_avg_on_driver(pg_mig, pg_fresh)
+    })
+  })
+
+  // 2. PG-only high-scale precision > 18: Decimal(24, 20), Decimal(28, 22), and zero-scale Decimal(10, 0)
+  @driver.with_isolated_pg_db("c0207_def03_hi_mig", async fn(pg_mig) {
+    @driver.with_isolated_pg_db("c0207_def03_hi_fresh", async fn(pg_fresh) {
+      let fixed_now : Int64 = 1700005100000L
+      let engine = MigrationEngine::new()
+      let spy = C0207SqlSpyDriver::wrap(pg_mig)
+      let jk = @core.JoinKeySpec::equi_join([
+        @core.KeyEquiJoinPair::new(
+          host_property="id",
+          source_property="bucket_id",
+        ),
+      ])
+      let s_v1 = @core.Schema::new(entities=[
+        @core.Entity::new("HiBucket", properties=[
+          @core.Property::new(
+            "name",
+            @core.PropertyKind::Scalar(@core.ScalarType::String),
+          ),
+        ]),
+        @core.Entity::new("HiSample", properties=[
+          @core.Property::new(
+            "bucket_id",
+            @core.PropertyKind::Scalar(@core.ScalarType::Id),
+          ),
+          @core.Property::new(
+            "v",
+            @core.PropertyKind::Scalar(
+              @core.ScalarType::Decimal(precision=12, scale=2),
+            ),
+            nullable=true,
+          ),
+          @core.Property::new(
+            "iv",
+            @core.PropertyKind::Scalar(@core.ScalarType::Int),
+            nullable=true,
+          ),
+        ]),
+      ]) catch {
+        err => abort("DEF-03 hi v1 failed: " + @debug.to_string(err))
+      }
+      let s_v2 = @core.Schema::compile([
+        @core.SchemaModule::new("base", entities=[
+          @core.Entity::new("HiBucket", properties=[
+            @core.Property::new(
+              "name",
+              @core.PropertyKind::Scalar(@core.ScalarType::String),
+            ),
+            @core.Property::new(
+              "avg_24_20",
+              @core.PropertyKind::Scalar(
+                @core.ScalarType::Decimal(precision=24, scale=20),
+              ),
+              default_value=Some(
+                @core.DefaultValueSpec::Literal(
+                  Json::string("0.00000000000000000000"),
+                ),
+              ),
+            ),
+            @core.Property::new(
+              "avg_28_22",
+              @core.PropertyKind::Scalar(
+                @core.ScalarType::Decimal(precision=28, scale=22),
+              ),
+              default_value=Some(
+                @core.DefaultValueSpec::Literal(
+                  Json::string("0.0000000000000000000000"),
+                ),
+              ),
+            ),
+            @core.Property::new(
+              "avg_10_0",
+              @core.PropertyKind::Scalar(
+                @core.ScalarType::Decimal(precision=10, scale=0),
+              ),
+              default_value=Some(
+                @core.DefaultValueSpec::Literal(Json::string("0")),
+              ),
+            ),
+          ]),
+          @core.Entity::new("HiSample", properties=[
+            @core.Property::new(
+              "bucket_id",
+              @core.PropertyKind::Scalar(@core.ScalarType::Id),
+            ),
+            @core.Property::new(
+              "v",
+              @core.PropertyKind::Scalar(
+                @core.ScalarType::Decimal(precision=12, scale=2),
+              ),
+              nullable=true,
+            ),
+            @core.Property::new(
+              "iv",
+              @core.PropertyKind::Scalar(@core.ScalarType::Int),
+              nullable=true,
+            ),
+          ]),
+        ]),
+        @core.SchemaModule::new("rules", computation_bindings=[
+          @core.ComputationBinding::new(
+            target=@core.BindingTarget::Property(
+              record="HiBucket",
+              property="avg_24_20",
+            ),
+            spec=@core.ComputationSpec::Average(
+              @core.AverageSpec::new(record_name="HiSample", value_field="v"),
+            ),
+            join_key=Some(jk),
+          ),
+          @core.ComputationBinding::new(
+            target=@core.BindingTarget::Property(
+              record="HiBucket",
+              property="avg_28_22",
+            ),
+            spec=@core.ComputationSpec::Average(
+              @core.AverageSpec::new(record_name="HiSample", value_field="v"),
+            ),
+            join_key=Some(jk),
+          ),
+          @core.ComputationBinding::new(
+            target=@core.BindingTarget::Property(
+              record="HiBucket",
+              property="avg_10_0",
+            ),
+            spec=@core.ComputationSpec::Average(
+              @core.AverageSpec::new(record_name="HiSample", value_field="iv"),
+            ),
+            join_key=Some(jk),
+          ),
+        ]),
+      ]) catch {
+        err => abort("DEF-03 hi v2 failed: " + @debug.to_string(err))
+      }
+
+      let seed = async fn(ctrl : @runtime.Controller) -> Unit {
+        let _ = ctrl.create_fact(
+          "HiBucket",
+          Map([
+            ("id", @driver.SqlValue::Text("h1")),
+            ("name", @driver.SqlValue::Text("TwoThirds")),
+          ]),
+        )
+        let _ = ctrl.create_fact(
+          "HiBucket",
+          Map([
+            ("id", @driver.SqlValue::Text("h2")),
+            ("name", @driver.SqlValue::Text("OneThirdNeg")),
+          ]),
+        )
+        // h1: v sum = 2.00 over 3 rows -> 0.66666666666666666666 / 0.6666666666666666666666; iv sum = 10 over 3 -> 3
+        let _ = ctrl.create_fact(
+          "HiSample",
+          Map([
+            ("id", @driver.SqlValue::Text("s1")),
+            ("bucket_id", @driver.SqlValue::Text("h1")),
+            ("v", @driver.SqlValue::Decimal(c0207_dec("2.00"))),
+            ("iv", @driver.SqlValue::Int(10L)),
+          ]),
+        )
+        let _ = ctrl.create_fact(
+          "HiSample",
+          Map([
+            ("id", @driver.SqlValue::Text("s2")),
+            ("bucket_id", @driver.SqlValue::Text("h1")),
+            ("v", @driver.SqlValue::Null),
+            ("iv", @driver.SqlValue::Null),
+          ]),
+        )
+        let _ = ctrl.create_fact(
+          "HiSample",
+          Map([
+            ("id", @driver.SqlValue::Text("s3")),
+            ("bucket_id", @driver.SqlValue::Text("h1")),
+            ("v", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
+            ("iv", @driver.SqlValue::Int(0L)),
+          ]),
+        )
+        // h2: v sum = -1.00 over 3 rows -> -0.33333333333333333333 / -0.3333333333333333333333; iv sum = -10 over 3 -> -3
+        let _ = ctrl.create_fact(
+          "HiSample",
+          Map([
+            ("id", @driver.SqlValue::Text("s4")),
+            ("bucket_id", @driver.SqlValue::Text("h2")),
+            ("v", @driver.SqlValue::Decimal(c0207_dec("-1.00"))),
+            ("iv", @driver.SqlValue::Int(-10L)),
+          ]),
+        )
+        let _ = ctrl.create_fact(
+          "HiSample",
+          Map([
+            ("id", @driver.SqlValue::Text("s5")),
+            ("bucket_id", @driver.SqlValue::Text("h2")),
+            ("v", @driver.SqlValue::Null),
+            ("iv", @driver.SqlValue::Null),
+          ]),
+        )
+        let _ = ctrl.create_fact(
+          "HiSample",
+          Map([
+            ("id", @driver.SqlValue::Text("s6")),
+            ("bucket_id", @driver.SqlValue::Text("h2")),
+            ("v", @driver.SqlValue::Decimal(c0207_dec("0.00"))),
+            ("iv", @driver.SqlValue::Int(0L)),
+          ]),
+        )
+      }
+
+      let c_v1 = @runtime.Controller::new(
+        s_v1,
+        spy,
+        clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+      )
+      let _ = engine.setup(c_v1, options=SetupMigrationOptions::install())
+      seed(c_v1)
+
+      let c_v2 = @runtime.Controller::new(
+        s_v2,
+        spy,
+        clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+      )
+      @computations.register_builtin_computations_on_controller(c_v2)
+      let diff = engine.generate_migration_diff(c_v2)
+      let approved = c0207_approve_all(diff)
+      spy.start_capture()
+      let plan = engine.migrate(
+        c_v2,
+        options=MigrationOptions::new(approved_diff=Some(approved)),
+      )
+      spy.stop_capture()
+
+      assert_eq(plan.execution_stats.set_based_sql_backfills, 3)
+      assert_eq(spy.count_selects_on_table("HiBucket"), 0)
+
+      let c_fresh = @runtime.Controller::new(
+        s_v2,
+        pg_fresh,
+        clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+      )
+      @computations.register_builtin_computations_on_controller(c_fresh)
+      let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
+      seed(c_fresh)
+
+      let fields = ["id", "name", "avg_24_20", "avg_28_22", "avg_10_0"]
+      assert_eq(
+        c0207_snapshot_entity(c_v2, "HiBucket", fields),
+        c0207_snapshot_entity(c_fresh, "HiBucket", fields),
+      )
+      let h1 = c_v2
+        .find_one(
+          "HiBucket",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h1")),
+        )
+        .unwrap()
+      assert_eq(
+        h1.get("avg_24_20"),
+        Some(@driver.SqlValue::Decimal(c0207_dec("0.66666666666666666666"))),
+      )
+      assert_eq(
+        h1.get("avg_28_22"),
+        Some(@driver.SqlValue::Decimal(c0207_dec("0.6666666666666666666666"))),
+      )
+      assert_eq(
+        h1.get("avg_10_0"),
+        Some(@driver.SqlValue::Decimal(c0207_dec("3"))),
+      )
+      let h2 = c_v2
+        .find_one(
+          "HiBucket",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h2")),
+        )
+        .unwrap()
+      assert_eq(
+        h2.get("avg_24_20"),
+        Some(@driver.SqlValue::Decimal(c0207_dec("-0.33333333333333333333"))),
+      )
+      assert_eq(
+        h2.get("avg_28_22"),
+        Some(@driver.SqlValue::Decimal(c0207_dec("-0.3333333333333333333333"))),
+      )
+      assert_eq(
+        h2.get("avg_10_0"),
+        Some(@driver.SqlValue::Decimal(c0207_dec("-3"))),
+      )
+    })
+  })
+}
+
+///|
+/// Regression `[C02-07][DEF-04]`: SQLite `Decimal(hp, hs)` precision bounds must NEVER
+/// silently write out-of-range values across `Average` (`Int -> Decimal(10, 4)`),
+/// `Lookup`, `Min`, `Max`, and `LatestBy` (`Int -> Decimal(6, 0)` where `scale_factor == 1L`),
+/// failing and rolling back just like PG / fresh DB while keeping in-bounds cases on set-based SQL.
+async test "[C02-07][DEF-04] SQLite Decimal(hp,hs) precision overflow guard across Average, Lookup, Min, Max & LatestBy" {
+  let fixed_now : Int64 = 1700005200000L
+  let engine = MigrationEngine::new()
+  let jk = @core.JoinKeySpec::equi_join([
+    @core.KeyEquiJoinPair::new(host_property="id", source_property="owner_id"),
+  ])
+
+  // Part 1: Average Int(2000000) -> Decimal(10, 4) (max 999999.9999) MUST reject & roll back;
+  // in-bounds Int(500) MUST succeed via set-based SQL!
+  let build_avg_schemas = fn() -> (@core.Schema, @core.Schema) {
+    let v1 = @core.Schema::new(entities=[
+      @core.Entity::new("Owner", properties=[
+        @core.Property::new(
+          "name",
+          @core.PropertyKind::Scalar(@core.ScalarType::String),
+        ),
+      ]),
+      @core.Entity::new("Reading", properties=[
+        @core.Property::new(
+          "owner_id",
+          @core.PropertyKind::Scalar(@core.ScalarType::Id),
+        ),
+        @core.Property::new(
+          "raw_int",
+          @core.PropertyKind::Scalar(@core.ScalarType::Int),
+        ),
+      ]),
+    ]) catch {
+      err => abort("DEF-04 avg v1 failed: " + @debug.to_string(err))
+    }
+    let v2 = @core.Schema::compile([
+      @core.SchemaModule::new("base", entities=[
+        @core.Entity::new("Owner", properties=[
+          @core.Property::new(
+            "name",
+            @core.PropertyKind::Scalar(@core.ScalarType::String),
+          ),
+          @core.Property::new(
+            "avg_dec",
+            @core.PropertyKind::Scalar(
+              @core.ScalarType::Decimal(precision=10, scale=4),
+            ),
+            default_value=Some(
+              @core.DefaultValueSpec::Literal(Json::string("0.0000")),
+            ),
+          ),
+        ]),
+        @core.Entity::new("Reading", properties=[
+          @core.Property::new(
+            "owner_id",
+            @core.PropertyKind::Scalar(@core.ScalarType::Id),
+          ),
+          @core.Property::new(
+            "raw_int",
+            @core.PropertyKind::Scalar(@core.ScalarType::Int),
+          ),
+        ]),
+      ]),
+      @core.SchemaModule::new("rules", computation_bindings=[
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="Owner",
+            property="avg_dec",
+          ),
+          spec=@core.ComputationSpec::Average(
+            @core.AverageSpec::new(record_name="Reading", value_field="raw_int"),
+          ),
+          join_key=Some(jk),
+        ),
+      ]),
+    ]) catch {
+      err => abort("DEF-04 avg v2 failed: " + @debug.to_string(err))
+    }
+    (v1, v2)
+  }
+  let (avg_v1, avg_v2) = build_avg_schemas()
+
+  // 1a. Overflow case: Int(2000000) into Decimal(10, 4) -> MUST fail (not silently write!)
+  let sq_avg_ov : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let c1_ov = @runtime.Controller::new(
+    avg_v1,
+    sq_avg_ov,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  let _ = engine.setup(c1_ov, options=SetupMigrationOptions::install())
+  let _ = c1_ov.create_fact(
+    "Owner",
+    Map([
+      ("id", @driver.SqlValue::Text("o1")),
+      ("name", @driver.SqlValue::Text("Ov")),
+    ]),
+  )
+  let _ = c1_ov.create_fact(
+    "Reading",
+    Map([
+      ("id", @driver.SqlValue::Text("r1")),
+      ("owner_id", @driver.SqlValue::Text("o1")),
+      ("raw_int", @driver.SqlValue::Int(2000000L)),
+    ]),
+  )
+  let c2_ov = @runtime.Controller::new(
+    avg_v2,
+    sq_avg_ov,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  @computations.register_builtin_computations_on_controller(c2_ov)
+  let diff_ov = engine.generate_migration_diff(c2_ov)
+  let approved_ov = c0207_approve_all(diff_ov)
+  let mut avg_ov_rejected = false
+  try {
+    let _ = engine.migrate(
+      c2_ov,
+      options=MigrationOptions::new(approved_diff=Some(approved_ov)),
+    )
+  } catch {
+    _ => avg_ov_rejected = true
+  }
+  assert_true(avg_ov_rejected)
+
+  // 1b. In-bounds case: Int(500) into Decimal(10, 4) -> MUST succeed via set-based SQL!
+  let sq_avg_ok : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let c1_ok = @runtime.Controller::new(
+    avg_v1,
+    sq_avg_ok,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  let _ = engine.setup(c1_ok, options=SetupMigrationOptions::install())
+  let _ = c1_ok.create_fact(
+    "Owner",
+    Map([
+      ("id", @driver.SqlValue::Text("o1")),
+      ("name", @driver.SqlValue::Text("Ok")),
+    ]),
+  )
+  let _ = c1_ok.create_fact(
+    "Reading",
+    Map([
+      ("id", @driver.SqlValue::Text("r1")),
+      ("owner_id", @driver.SqlValue::Text("o1")),
+      ("raw_int", @driver.SqlValue::Int(500L)),
+    ]),
+  )
+  let c2_ok = @runtime.Controller::new(
+    avg_v2,
+    sq_avg_ok,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  @computations.register_builtin_computations_on_controller(c2_ok)
+  let diff_ok = engine.generate_migration_diff(c2_ok)
+  let approved_ok = c0207_approve_all(diff_ok)
+  let plan_ok = engine.migrate(
+    c2_ok,
+    options=MigrationOptions::new(approved_diff=Some(approved_ok)),
+  )
+  assert_eq(plan_ok.execution_stats.set_based_sql_backfills, 1)
+  let o1_ok = c2_ok
+    .find_one(
+      "Owner",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("o1")),
+    )
+    .unwrap()
+  assert_eq(
+    o1_ok.get("avg_dec"),
+    Some(@driver.SqlValue::Decimal(c0207_dec("500.0000"))),
+  )
+
+  // Part 2: scale_factor == 1L (`Int -> Decimal(6, 0)`, max 999999) across Lookup, Min, Max, LatestBy
+  let build_scale0_v1 = fn() -> @core.Schema {
+    @core.Schema::new(entities=[
+      @core.Entity::new("Host", properties=[
+        @core.Property::new(
+          "ref_id",
+          @core.PropertyKind::Scalar(@core.ScalarType::Id),
+          nullable=true,
+        ),
+      ]),
+      @core.Entity::new("Source", properties=[
+        @core.Property::new(
+          "owner_id",
+          @core.PropertyKind::Scalar(@core.ScalarType::Id),
+        ),
+        @core.Property::new(
+          "seq",
+          @core.PropertyKind::Scalar(@core.ScalarType::Int),
+        ),
+        @core.Property::new(
+          "raw_int",
+          @core.PropertyKind::Scalar(@core.ScalarType::Int),
+        ),
+      ]),
+    ]) catch {
+      err => abort("DEF-04 scale0 v1 failed: " + @debug.to_string(err))
+    }
+  }
+  let build_scale0_v2 = fn(op_kind : String) -> @core.Schema {
+    let binding = match op_kind {
+      "lookup" =>
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="Host",
+            property="out_dec",
+          ),
+          spec=@core.ComputationSpec::Lookup(
+            @core.LookupSpec::new(
+              pointer_property="ref_id",
+              target_entity="Source",
+              projections=[
+                @core.LookupProjectionField::new(
+                  host_property="out_dec",
+                  target_property="raw_int",
+                ),
+              ],
+            ),
+          ),
+        )
+      "min" =>
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="Host",
+            property="out_dec",
+          ),
+          spec=@core.ComputationSpec::Min(
+            @core.MinSpec::new(
+              record_name="Source",
+              value_field="raw_int",
+              join_key=Some(jk),
+            ),
+          ),
+        )
+      "max" =>
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="Host",
+            property="out_dec",
+          ),
+          spec=@core.ComputationSpec::Max(
+            @core.MaxSpec::new(
+              record_name="Source",
+              value_field="raw_int",
+              join_key=Some(jk),
+            ),
+          ),
+        )
+      _ =>
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Property(
+            record="Host",
+            property="out_dec",
+          ),
+          spec=@core.ComputationSpec::LatestBy(
+            @core.LatestBySpec::new(
+              record_name="Source",
+              order_field="seq",
+              value_field="raw_int",
+              join_key=Some(jk),
+            ),
+          ),
+        )
+    }
+    @core.Schema::compile([
+      @core.SchemaModule::new("base", entities=[
+        @core.Entity::new("Host", properties=[
+          @core.Property::new(
+            "ref_id",
+            @core.PropertyKind::Scalar(@core.ScalarType::Id),
+            nullable=true,
+          ),
+          @core.Property::new(
+            "out_dec",
+            @core.PropertyKind::Scalar(
+              @core.ScalarType::Decimal(precision=6, scale=0),
+            ),
+            nullable=true,
+          ),
+        ]),
+        @core.Entity::new("Source", properties=[
+          @core.Property::new(
+            "owner_id",
+            @core.PropertyKind::Scalar(@core.ScalarType::Id),
+          ),
+          @core.Property::new(
+            "seq",
+            @core.PropertyKind::Scalar(@core.ScalarType::Int),
+          ),
+          @core.Property::new(
+            "raw_int",
+            @core.PropertyKind::Scalar(@core.ScalarType::Int),
+          ),
+        ]),
+      ]),
+      @core.SchemaModule::new("rules", computation_bindings=[binding]),
+    ]) catch {
+      err => abort("DEF-04 scale0 v2 failed: " + @debug.to_string(err))
+    }
+  }
+
+  for op_kind in ["lookup", "min", "max", "latest_by"] {
+    let s1 = build_scale0_v1()
+    let s2 = build_scale0_v2(op_kind)
+    // 2a. Overflowing Int(9999999) into Decimal(6, 0) MUST reject!
+    let sq_ov : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let c1 = @runtime.Controller::new(
+      s1,
+      sq_ov,
+      clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+    )
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let _ = c1.create_fact(
+      "Source",
+      Map([
+        ("id", @driver.SqlValue::Text("s1")),
+        ("owner_id", @driver.SqlValue::Text("h1")),
+        ("seq", @driver.SqlValue::Int(1L)),
+        ("raw_int", @driver.SqlValue::Int(9999999L)),
+      ]),
+    )
+    let _ = c1.create_fact(
+      "Host",
+      Map([
+        ("id", @driver.SqlValue::Text("h1")),
+        ("ref_id", @driver.SqlValue::Text("s1")),
+      ]),
+    )
+    let c2 = @runtime.Controller::new(
+      s2,
+      sq_ov,
+      clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+    )
+    @computations.register_builtin_computations_on_controller(c2)
+    let d = engine.generate_migration_diff(c2)
+    let app = c0207_approve_all(d)
+    let mut rejected = false
+    try {
+      let _ = engine.migrate(
+        c2,
+        options=MigrationOptions::new(approved_diff=Some(app)),
+      )
+    } catch {
+      _ => rejected = true
+    }
+    assert_true(rejected)
+
+    // 2b. In-bounds Int(123456) into Decimal(6, 0) MUST succeed via set-based SQL!
+    let sq_ok : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let c1b = @runtime.Controller::new(
+      s1,
+      sq_ok,
+      clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+    )
+    let _ = engine.setup(c1b, options=SetupMigrationOptions::install())
+    let _ = c1b.create_fact(
+      "Source",
+      Map([
+        ("id", @driver.SqlValue::Text("s1")),
+        ("owner_id", @driver.SqlValue::Text("h1")),
+        ("seq", @driver.SqlValue::Int(1L)),
+        ("raw_int", @driver.SqlValue::Int(123456L)),
+      ]),
+    )
+    let _ = c1b.create_fact(
+      "Host",
+      Map([
+        ("id", @driver.SqlValue::Text("h1")),
+        ("ref_id", @driver.SqlValue::Text("s1")),
+      ]),
+    )
+    let c2b = @runtime.Controller::new(
+      s2,
+      sq_ok,
+      clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+    )
+    @computations.register_builtin_computations_on_controller(c2b)
+    let d2 = engine.generate_migration_diff(c2b)
+    let app2 = c0207_approve_all(d2)
+    let plan2 = engine.migrate(
+      c2b,
+      options=MigrationOptions::new(approved_diff=Some(app2)),
+    )
+    assert_eq(plan2.execution_stats.set_based_sql_backfills, 1)
+    let h1b = c2b
+      .find_one(
+        "Host",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h1")),
+      )
+      .unwrap()
+    assert_eq(
+      h1b.get("out_dec"),
+      Some(@driver.SqlValue::Decimal(c0207_dec("123456"))),
+    )
+  }
+}
+
+///|
+/// Regression `[C02-07][DEF-05]`: `Lookup` via `ManyToMany` `JoinTable` `RelationPath`
+/// targeting a `FilteredEntity` (`ActiveTag`) MUST match read-only upstream
+/// `LookupHandle::evaluate_host_lookup` / fresh-DB oracle 100% (selecting min link `oid` first,
+/// then checking view membership — NOT pre-filtering before `ORDER BY id ASC LIMIT 1`).
+async fn run_c02_07_def05_lookup_jt_filtered_on_driver(
+  mig_raw : &@driver.DatabaseDriver,
+  fresh_raw : &@driver.DatabaseDriver,
+) -> Unit {
+  let fixed_now : Int64 = 1700005300000L
+  let engine = MigrationEngine::new()
+  let tag_ent = @core.Entity::new("Tag", properties=[
+    @core.Property::new(
+      "active",
+      @core.PropertyKind::Scalar(@core.ScalarType::Boolean),
+    ),
+    @core.Property::new(
+      "label",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+  ])
+  let active_tag = @core.Entity::filtered(
+    "ActiveTag",
+    base_entity="Tag",
+    match_exp=@core.BoolExp::atom(
+      "active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let item_v1 = @core.Entity::new("Item", properties=[
+    @core.Property::new(
+      "name",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+  ])
+  let item_v2 = @core.Entity::new("Item", properties=[
+    @core.Property::new(
+      "name",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+    ),
+    @core.Property::new(
+      "first_active_label",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+      nullable=true,
+    ),
+  ])
+  let rel = @core.Relation::new(
+    name=Some("ItemTags"),
+    source="Item",
+    source_property="tags",
+    target="Tag",
+    target_property="items",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+  let s_v1 = @core.Schema::new(entities=[tag_ent, item_v1], relations=[rel]) catch {
+    err => abort("DEF-05 v1 schema failed: " + @debug.to_string(err))
+  }
+  let s_v2 = @core.Schema::compile([
+    @core.SchemaModule::new("base", entities=[tag_ent, active_tag, item_v2], relations=[
+      rel,
+    ]),
+    @core.SchemaModule::new("rules", computation_bindings=[
+      @core.ComputationBinding::new(
+        target=@core.BindingTarget::Property(
+          record="Item",
+          property="first_active_label",
+        ),
+        spec=@core.ComputationSpec::Lookup(
+          @core.LookupSpec::new(
+            pointer_property="tags",
+            target_entity="ActiveTag",
+            projections=[
+              @core.LookupProjectionField::new(
+                host_property="first_active_label",
+                target_property="label",
+                default_value=Some(Json::string("NONE")),
+              ),
+            ],
+            join_key=Some(@core.JoinKeySpec::relation_path("ItemTags")),
+          ),
+        ),
+      ),
+    ]),
+  ]) catch {
+    err => abort("DEF-05 v2 schema failed: " + @debug.to_string(err))
+  }
+
+  let seed = async fn(ctrl : @runtime.Controller) -> Unit {
+    let _ = ctrl.create_fact(
+      "Tag",
+      Map([
+        ("id", @driver.SqlValue::Text("tag_1")),
+        ("active", @driver.SqlValue::Bool(false)),
+        ("label", @driver.SqlValue::Text("InactiveMin")),
+      ]),
+    )
+    let _ = ctrl.create_fact(
+      "Tag",
+      Map([
+        ("id", @driver.SqlValue::Text("tag_2")),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("label", @driver.SqlValue::Text("ActiveOne")),
+      ]),
+    )
+    // i_filtered_min: links to tag_1 (inactive, min id) AND tag_2 (active) -> LookupHandle yields "NONE"!
+    let _ = ctrl.create_fact(
+      "Item",
+      Map([
+        ("id", @driver.SqlValue::Text("i_filtered_min")),
+        ("name", @driver.SqlValue::Text("MinFiltered")),
+      ]),
+    )
+    // i_active_min: links ONLY to tag_2 (active) -> LookupHandle yields "ActiveOne"!
+    let _ = ctrl.create_fact(
+      "Item",
+      Map([
+        ("id", @driver.SqlValue::Text("i_active_min")),
+        ("name", @driver.SqlValue::Text("MinActive")),
+      ]),
+    )
+    let _ = ctrl.create_relation("ItemTags", "i_filtered_min", "tag_1")
+    let _ = ctrl.create_relation("ItemTags", "i_filtered_min", "tag_2")
+    let _ = ctrl.create_relation("ItemTags", "i_active_min", "tag_2")
+  }
+
+  let c_v1 = @runtime.Controller::new(
+    s_v1,
+    mig_raw,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  let _ = engine.setup(c_v1, options=SetupMigrationOptions::install())
+  seed(c_v1)
+
+  let c_v2 = @runtime.Controller::new(
+    s_v2,
+    mig_raw,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  @computations.register_builtin_computations_on_controller(c_v2)
+  let diff = engine.generate_migration_diff(c_v2)
+  let approved = c0207_approve_all(diff)
+  let plan = engine.migrate(
+    c_v2,
+    options=MigrationOptions::new(approved_diff=Some(approved)),
+  )
+  // Must explicitly fall back (0 set-based SQL pushdown) to stay 100% faithful to LookupHandle!
+  assert_eq(plan.execution_stats.set_based_sql_backfills, 0)
+
+  let c_fresh = @runtime.Controller::new(
+    s_v2,
+    fresh_raw,
+    clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+  )
+  @computations.register_builtin_computations_on_controller(c_fresh)
+  let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
+  seed(c_fresh)
+
+  let fields = ["id", "name", "first_active_label"]
+  assert_eq(
+    c0207_snapshot_entity(c_v2, "Item", fields),
+    c0207_snapshot_entity(c_fresh, "Item", fields),
+  )
+  let i1 = c_v2
+    .find_one(
+      "Item",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("i_filtered_min")),
+    )
+    .unwrap()
+  let i2 = c_v2
+    .find_one(
+      "Item",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("i_active_min")),
+    )
+    .unwrap()
+  assert_eq(i1.get("first_active_label"), Some(@driver.SqlValue::Text("NONE")))
+  assert_eq(
+    i2.get("first_active_label"),
+    Some(@driver.SqlValue::Text("ActiveOne")),
+  )
+}
+
+///|
+async test "[C02-07][DEF-05] Lookup over JoinTable RelationPath targeting FilteredEntity parity (SQLite + PG)" {
+  let sq_mig : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_c02_07_def05_lookup_jt_filtered_on_driver(sq_mig, sq_fresh)
+
+  @driver.with_isolated_pg_db("c0207_def05_mig", async fn(pg_mig) {
+    @driver.with_isolated_pg_db("c0207_def05_fresh", async fn(pg_fresh) {
+      run_c02_07_def05_lookup_jt_filtered_on_driver(pg_mig, pg_fresh)
+    })
+  })
+}
