@@ -203,20 +203,39 @@ fn WatchAccumulator::new() -> WatchAccumulator {
 }
 
 ///|
+fn attr_query_contains_wildcard(attribute_query : Array[String]) -> Bool {
+  for k in attribute_query {
+    if k == "*" || strip_event_record_prefix(k) == "*" {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn attr_query_is_full_projection(attribute_query : Array[String]) -> Bool {
+  attribute_query.length() == 0 || attr_query_contains_wildcard(attribute_query)
+}
+
+///|
 fn WatchAccumulator::add_watch(
   self : WatchAccumulator,
   record_name : String,
   mutation_kind : MutationEventKind,
   watched_fields : Array[String],
 ) -> Unit {
-  let normalized : Array[String] = []
-  for f in watched_fields {
-    let root = normalized_field_root(f)
-    if root.length() > 0 {
-      normalized.push(root)
+  let clean_fields = if attr_query_contains_wildcard(watched_fields) {
+    []
+  } else {
+    let normalized : Array[String] = []
+    for f in watched_fields {
+      let root = normalized_field_root(f)
+      if root.length() > 0 {
+        normalized.push(root)
+      }
     }
+    sort_dedup_strings(normalized)
   }
-  let clean_fields = sort_dedup_strings(normalized)
   for i = 0; i < self.watches.length(); i = i + 1 {
     let cur = self.watches[i]
     if cur.record_name == record_name && cur.mutation_kind == mutation_kind {
@@ -294,6 +313,28 @@ fn WatchAccumulator::finalize(
 }
 
 ///|
+fn add_relation_join_watch(
+  rel_name : String,
+  source_record : String,
+  inline_fk_map : Map[String, (String, String)],
+  acc : WatchAccumulator,
+  source_update_fields : Array[String],
+) -> Unit {
+  acc.add_watch(rel_name, MutationEventKind::Create, [])
+  acc.add_watch(rel_name, MutationEventKind::Update, [])
+  acc.add_watch(rel_name, MutationEventKind::Delete, [])
+  match inline_fk_map.get(rel_name) {
+    Some((fk_host, fk_prop)) =>
+      if fk_host == source_record {
+        source_update_fields.push(fk_prop)
+      } else {
+        acc.add_watch(fk_host, MutationEventKind::Update, [fk_prop])
+      }
+    None => ()
+  }
+}
+
+///|
 fn add_join_key_watches(
   host_record : String?,
   source_record : String,
@@ -309,20 +350,10 @@ fn add_join_key_watches(
       match idx.entity_rel_props.get(hr) {
         Some(rmap) =>
           match rmap.get(rp) {
-            Some(rel_name) => {
-              acc.add_watch(rel_name, MutationEventKind::Create, [])
-              acc.add_watch(rel_name, MutationEventKind::Update, [])
-              acc.add_watch(rel_name, MutationEventKind::Delete, [])
-              match inline_fk_map.get(rel_name) {
-                Some((fk_host, fk_prop)) =>
-                  if fk_host == source_record {
-                    source_update_fields.push(fk_prop)
-                  } else {
-                    acc.add_watch(fk_host, MutationEventKind::Update, [fk_prop])
-                  }
-                None => ()
-              }
-            }
+            Some(rel_name) =>
+              add_relation_join_watch(
+                rel_name, source_record, inline_fk_map, acc, source_update_fields,
+              )
             None => ()
           }
         None => ()
@@ -331,20 +362,10 @@ fn add_join_key_watches(
   }
   match join_key {
     None => ()
-    Some(RelationPath(relation_name~, ..)) => {
-      acc.add_watch(relation_name, MutationEventKind::Create, [])
-      acc.add_watch(relation_name, MutationEventKind::Update, [])
-      acc.add_watch(relation_name, MutationEventKind::Delete, [])
-      match inline_fk_map.get(relation_name) {
-        Some((fk_host, fk_prop)) =>
-          if fk_host == source_record {
-            source_update_fields.push(fk_prop)
-          } else {
-            acc.add_watch(fk_host, MutationEventKind::Update, [fk_prop])
-          }
-        None => ()
-      }
-    }
+    Some(RelationPath(relation_name~, ..)) =>
+      add_relation_join_watch(
+        relation_name, source_record, inline_fk_map, acc, source_update_fields,
+      )
     Some(KeyEquiJoin(pairs~)) => {
       let host_keys : Array[String] = []
       for pair in pairs {
@@ -375,21 +396,23 @@ fn add_data_deps_watches(
         acc.record_event_entity_subscription(
           record_name, match_exp, interaction_event_entities,
         )
-        let upd_fields : Array[String] = []
-        for k in attribute_query {
-          upd_fields.push(k)
-        }
-        match match_exp {
-          Some(expr) =>
-            for k in expr.referenced_keys() {
-              upd_fields.push(k)
-            }
-          None => ()
-        }
-        if attribute_query.length() == 0 && match_exp is None {
+        if attr_query_is_full_projection(attribute_query) {
           acc.add_watch(record_name, MutationEventKind::Update, [])
-        } else if upd_fields.length() > 0 {
-          acc.add_watch(record_name, MutationEventKind::Update, upd_fields)
+        } else {
+          let upd_fields : Array[String] = []
+          for k in attribute_query {
+            upd_fields.push(k)
+          }
+          match match_exp {
+            Some(expr) =>
+              for k in expr.referenced_keys() {
+                upd_fields.push(k)
+              }
+            None => ()
+          }
+          if upd_fields.length() > 0 {
+            acc.add_watch(record_name, MutationEventKind::Update, upd_fields)
+          }
         }
       }
       PropertyDep(property_path~) =>
@@ -443,7 +466,9 @@ fn add_aggregation_watches(
     host_record, source_record, property_name, join_key, idx, inline_fk_map, acc,
     upd_fields,
   )
-  if has_callback && attribute_query.length() == 0 && match_exp is None {
+  let needs_wildcard = attr_query_contains_wildcard(attribute_query) ||
+    (has_callback && attr_query_is_full_projection(attribute_query))
+  if needs_wildcard {
     acc.add_watch(source_record, MutationEventKind::Update, [])
   } else if upd_fields.length() > 0 {
     acc.add_watch(source_record, MutationEventKind::Update, upd_fields)
@@ -635,9 +660,18 @@ fn run_pass_2_for_binding(
       }
       match jk {
         Some(RelationPath(relation_name~, ..)) => {
-          acc.add_watch(relation_name, MutationEventKind::Create, [])
-          acc.add_watch(relation_name, MutationEventKind::Update, [])
-          acc.add_watch(relation_name, MutationEventKind::Delete, [])
+          add_relation_join_watch(
+            relation_name,
+            lk.target_entity,
+            inline_fk_map,
+            acc,
+            target_upd,
+          )
+          match (owner_rec, inline_fk_map.get(relation_name)) {
+            (Some(hr), Some((fk_host, fk_prop))) if fk_host == hr =>
+              host_upd.push(fk_prop)
+            _ => ()
+          }
         }
         Some(KeyEquiJoin(pairs~)) =>
           for pair in pairs {
@@ -671,7 +705,7 @@ fn run_pass_2_for_binding(
           src.match_exp,
           interaction_event_entities,
         )
-        if src.attribute_query.length() == 0 {
+        if attr_query_is_full_projection(src.attribute_query) {
           acc.add_watch(src.record_name, MutationEventKind::Update, [])
         } else {
           let fields : Array[String] = []
@@ -700,7 +734,12 @@ fn run_pass_2_for_binding(
         DataTrack(record_name~, attribute_query~) => {
           acc.add_watch(record_name, MutationEventKind::Create, [])
           acc.add_watch(record_name, MutationEventKind::Delete, [])
-          acc.add_watch(record_name, MutationEventKind::Update, attribute_query)
+          let upd = if attr_query_is_full_projection(attribute_query) {
+            []
+          } else {
+            attribute_query
+          }
+          acc.add_watch(record_name, MutationEventKind::Update, upd)
           acc.record_event_entity_subscription(
             record_name,
             None,
@@ -1511,6 +1550,22 @@ fn add_match_exp_live_old(
 }
 
 ///|
+fn add_relation_join_live_old(
+  rel_name : String,
+  inline_fk_map : Map[String, (String, String)],
+  known_fields_cache : Map[String, Map[String, Bool]],
+  live_map : Map[String, Map[String, Bool]],
+) -> Unit {
+  add_live_old_col(rel_name, "source", known_fields_cache, live_map)
+  add_live_old_col(rel_name, "target", known_fields_cache, live_map)
+  match inline_fk_map.get(rel_name) {
+    Some((fk_host, fk_prop)) =>
+      add_live_old_col(fk_host, fk_prop, known_fields_cache, live_map)
+    None => ()
+  }
+}
+
+///|
 fn add_join_key_live_old(
   host_record : String?,
   source_record : String,
@@ -1527,13 +1582,9 @@ fn add_join_key_live_old(
         Some(rmap) =>
           match rmap.get(rp) {
             Some(rel_name) =>
-              match inline_fk_map.get(rel_name) {
-                Some((fk_host, fk_prop)) =>
-                  add_live_old_col(
-                    fk_host, fk_prop, known_fields_cache, live_map,
-                  )
-                None => ()
-              }
+              add_relation_join_live_old(
+                rel_name, inline_fk_map, known_fields_cache, live_map,
+              )
             None => ()
           }
         None => ()
@@ -1542,15 +1593,10 @@ fn add_join_key_live_old(
   }
   match join_key {
     None => ()
-    Some(RelationPath(relation_name~, ..)) => {
-      add_live_old_col(relation_name, "source", known_fields_cache, live_map)
-      add_live_old_col(relation_name, "target", known_fields_cache, live_map)
-      match inline_fk_map.get(relation_name) {
-        Some((fk_host, fk_prop)) =>
-          add_live_old_col(fk_host, fk_prop, known_fields_cache, live_map)
-        None => ()
-      }
-    }
+    Some(RelationPath(relation_name~, ..)) =>
+      add_relation_join_live_old(
+        relation_name, inline_fk_map, known_fields_cache, live_map,
+      )
     Some(KeyEquiJoin(pairs~)) =>
       for pair in pairs {
         match host_record {
@@ -1588,14 +1634,14 @@ fn add_data_deps_live_old(
         add_match_exp_live_old(
           record_name, match_exp, idx, known_fields_cache, live_map,
         )
-        if attribute_query.length() > 0 {
+        if attr_query_is_full_projection(attribute_query) {
+          mark_full_old_snapshot(record_name, known_fields_cache, full_map)
+        } else {
           for k in attribute_query {
             add_dotted_live_old_path(
               record_name, k, idx, known_fields_cache, live_map,
             )
           }
-        } else if match_exp is None {
-          mark_full_old_snapshot(record_name, known_fields_cache, full_map)
         }
       }
       PropertyDep(property_path~) =>
@@ -1633,9 +1679,11 @@ fn add_aggregation_live_old(
     )
   }
   for k in attribute_query {
-    add_dotted_live_old_path(
-      source_record, k, idx, known_fields_cache, live_map,
-    )
+    if k != "*" && strip_event_record_prefix(k) != "*" {
+      add_dotted_live_old_path(
+        source_record, k, idx, known_fields_cache, live_map,
+      )
+    }
   }
   add_match_exp_live_old(
     source_record, match_exp, idx, known_fields_cache, live_map,
@@ -1644,7 +1692,8 @@ fn add_aggregation_live_old(
     host_record, source_record, property_name, join_key, idx, inline_fk_map, known_fields_cache,
     live_map,
   )
-  if has_callback && attribute_query.length() == 0 {
+  if attr_query_contains_wildcard(attribute_query) ||
+    (has_callback && attr_query_is_full_projection(attribute_query)) {
     mark_full_old_snapshot(source_record, known_fields_cache, full_map)
   }
 }
@@ -1723,52 +1772,119 @@ fn propagate_view_liveness_to_bases(
 }
 
 ///|
-fn collect_effective_properties_for_pass4(
+/// Pass 4 conservative annotation join across all reachable view layers (`FilteredEntity`,
+/// `MergedEntity`, `FilteredRelation`, `MergedRelation`, arbitrary nesting, cycle-proof BFS).
+/// Guarantees:
+/// - `Secret` is never downgraded to `Public` by `common_properties` or sibling inputs;
+/// - `Pii` bindings are unioned and deduplicated by `(column, subject_kind, subject_key_path)`;
+/// - `ExternalBlobRef` is never downgraded to `Inline`, taking the conservative minimum `max_inline_bytes`.
+fn collect_pass4_annotations_for_record(
   record_name : String,
   is_relation : Bool,
   idx : SchemaIndex,
-) -> Array[Property] {
-  let out : Array[Property] = []
-  let seen : Map[String, Bool] = Map([])
+) -> (Array[String], Array[PiiFieldBinding], Array[ExternalBlobColumn]) {
+  let secret_set : Map[String, Bool] = Map([])
+  let pii_seen : Map[String, Bool] = Map([])
+  let pii_bindings : Array[PiiFieldBinding] = []
+  let blob_min_bytes : Map[String, Int32] = Map([])
+
+  let record_prop = fn(p : Property) -> Unit {
+    match p.sensitivity {
+      Public => ()
+      Secret => secret_set[p.name] = true
+      Pii(subject_kind~, subject_key_path~) => {
+        let key = p.name + "\u0000" + subject_kind + "\u0000" + subject_key_path
+        if !pii_seen.contains(key) {
+          pii_seen[key] = true
+          pii_bindings.push({ column: p.name, subject_kind, subject_key_path, })
+        }
+      }
+    }
+    match p.storage_mode {
+      Inline => ()
+      ExternalBlobRef(max_inline_bytes~) =>
+        match blob_min_bytes.get(p.name) {
+          Some(prev) =>
+            if max_inline_bytes < prev {
+              blob_min_bytes[p.name] = max_inline_bytes
+            }
+          None => blob_min_bytes[p.name] = max_inline_bytes
+        }
+    }
+  }
+
   let visited : Map[String, Bool] = Map([])
-  let mut cur = record_name
-  while !visited.contains(cur) {
+  let queue : Array[String] = [record_name]
+  let mut head = 0
+  while head < queue.length() {
+    let cur = queue[head]
+    head = head + 1
+    if visited.contains(cur) {
+      continue
+    }
     visited[cur] = true
     if !is_relation {
       match idx.entity_map.get(cur) {
-        None => break
+        None => ()
         Some(e) => {
           for p in e.declared_properties() {
-            if !seen.contains(p.name) {
-              seen[p.name] = true
-              out.push(p)
-            }
+            record_prop(p)
           }
           match e.filtered {
-            Some(f) => cur = f.base_entity
-            None => break
+            Some(f) => queue.push(f.base_entity)
+            None => ()
+          }
+          match e.merged {
+            Some(m) =>
+              for inp in m.input_entities {
+                queue.push(inp)
+              }
+            None => ()
           }
         }
       }
     } else {
       match idx.relation_map.get(cur) {
-        None => break
+        None => ()
         Some(r) => {
           for p in r.declared_properties() {
-            if !seen.contains(p.name) {
-              seen[p.name] = true
-              out.push(p)
-            }
+            record_prop(p)
           }
           match r.filtered {
-            Some(f) => cur = f.base_relation
-            None => break
+            Some(f) => queue.push(f.base_relation)
+            None => ()
+          }
+          match r.merged {
+            Some(m) =>
+              for inp in m.input_relations {
+                queue.push(inp)
+              }
+            None => ()
           }
         }
       }
     }
   }
-  out
+
+  let secrets : Array[String] = []
+  secret_set.each(fn(k, _v) { secrets.push(k) })
+  pii_bindings.sort_by(fn(a, b) {
+    let c1 = a.column.lexical_compare(b.column)
+    if c1 != 0 {
+      return c1
+    }
+    let c2 = a.subject_kind.lexical_compare(b.subject_kind)
+    if c2 != 0 {
+      return c2
+    }
+    a.subject_key_path.lexical_compare(b.subject_key_path)
+  })
+  let external_blobs : Array[ExternalBlobColumn] = []
+  blob_min_bytes.each(fn(col, max_inline_bytes) {
+    external_blobs.push({ column: col, max_inline_bytes, })
+  })
+  external_blobs.sort_by(fn(a, b) { a.column.lexical_compare(b.column) })
+  (sort_dedup_strings(secrets), pii_bindings, external_blobs)
 }
 
 ///|
@@ -2036,7 +2152,13 @@ fn run_passes_3_4_records(
             known_fields_cache,
             live_map,
           )
-          if src.attribute_query.length() > 0 {
+          if attr_query_is_full_projection(src.attribute_query) {
+            mark_full_old_snapshot(
+              src.record_name,
+              known_fields_cache,
+              full_map,
+            )
+          } else {
             for k in src.attribute_query {
               add_dotted_live_old_path(
                 src.record_name,
@@ -2046,12 +2168,6 @@ fn run_passes_3_4_records(
                 live_map,
               )
             }
-          } else {
-            mark_full_old_snapshot(
-              src.record_name,
-              known_fields_cache,
-              full_map,
-            )
           }
         }
         add_data_deps_live_old(
@@ -2066,14 +2182,14 @@ fn run_passes_3_4_records(
       Transform(t) =>
         match t.track {
           DataTrack(record_name~, attribute_query~) =>
-            if attribute_query.length() > 0 {
+            if attr_query_is_full_projection(attribute_query) {
+              mark_full_old_snapshot(record_name, known_fields_cache, full_map)
+            } else {
               for k in attribute_query {
                 add_dotted_live_old_path(
                   record_name, k, idx, known_fields_cache, live_map,
                 )
               }
-            } else {
-              mark_full_old_snapshot(record_name, known_fields_cache, full_map)
             }
           EventTrack(event_deps~) =>
             for ed in event_deps {
@@ -2180,8 +2296,14 @@ fn run_passes_3_4_records(
         )
         match owner_rec {
           Some(hr) =>
-            for k in rt.attribute_query {
-              add_dotted_live_old_path(hr, k, idx, known_fields_cache, live_map)
+            if attr_query_contains_wildcard(rt.attribute_query) {
+              mark_full_old_snapshot(hr, known_fields_cache, full_map)
+            } else {
+              for k in rt.attribute_query {
+                add_dotted_live_old_path(
+                  hr, k, idx, known_fields_cache, live_map,
+                )
+              }
             }
           None => ()
         }
@@ -2227,8 +2349,14 @@ fn run_passes_3_4_records(
         }
         match owner_rec {
           Some(hr) =>
-            for k in cc.attribute_query {
-              add_dotted_live_old_path(hr, k, idx, known_fields_cache, live_map)
+            if attr_query_contains_wildcard(cc.attribute_query) {
+              mark_full_old_snapshot(hr, known_fields_cache, full_map)
+            } else {
+              for k in cc.attribute_query {
+                add_dotted_live_old_path(
+                  hr, k, idx, known_fields_cache, live_map,
+                )
+              }
             }
           None => ()
         }
@@ -2346,59 +2474,31 @@ fn run_passes_3_4_records(
   let build_record_plan = fn(
     record_name : String,
     is_relation : Bool,
-    props : Array[Property],
   ) -> RecordAnalysisPlan {
     let live_cols : Array[String] = []
     match live_map.get(record_name) {
       Some(m) => m.each(fn(k, _v) { live_cols.push(k) })
       None => ()
     }
-    let secrets : Array[String] = []
-    let pii_bindings : Array[PiiFieldBinding] = []
-    let external_blobs : Array[ExternalBlobColumn] = []
-    for p in props {
-      match p.sensitivity {
-        Public => ()
-        Secret => secrets.push(p.name)
-        Pii(subject_kind~, subject_key_path~) =>
-          pii_bindings.push({ column: p.name, subject_kind, subject_key_path, })
-      }
-      match p.storage_mode {
-        Inline => ()
-        ExternalBlobRef(max_inline_bytes~) =>
-          external_blobs.push({ column: p.name, max_inline_bytes, })
-      }
-    }
-    pii_bindings.sort_by(fn(a, b) { a.column.lexical_compare(b.column) })
-    external_blobs.sort_by(fn(a, b) { a.column.lexical_compare(b.column) })
+    let (secrets, pii_bindings, external_blobs) = collect_pass4_annotations_for_record(
+      record_name, is_relation, idx,
+    )
     {
       record_name,
       is_relation,
       live_old_columns: sort_dedup_strings(live_cols),
       requires_full_old_record_snapshot: full_map.contains(record_name),
-      redacted_secret_columns: sort_dedup_strings(secrets),
+      redacted_secret_columns: secrets,
       pii_bindings,
       external_blob_columns: external_blobs,
     }
   }
 
   for e in schema.entities {
-    record_plans.push(
-      build_record_plan(
-        e.name,
-        false,
-        collect_effective_properties_for_pass4(e.name, false, idx),
-      ),
-    )
+    record_plans.push(build_record_plan(e.name, false))
   }
   for r in schema.relations {
-    record_plans.push(
-      build_record_plan(
-        r.name,
-        true,
-        collect_effective_properties_for_pass4(r.name, true, idx),
-      ),
-    )
+    record_plans.push(build_record_plan(r.name, true))
   }
   record_plans
 }

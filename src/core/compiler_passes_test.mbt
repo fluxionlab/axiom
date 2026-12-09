@@ -1552,6 +1552,8 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
   let use_serializable_custom = rng.next_bool()
   let use_data_track = rng.next_bool()
   let use_ephemeral_write = rng.next_bool()
+  let use_wild_star = rng.next_bool()
+  let use_tight_blob_peer = rng.next_bool()
 
   let item_constraints : Array[@core.UniqueConstraint] = []
   if use_unique_tc {
@@ -1590,6 +1592,8 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
     @core.Property::string("ref_title"),
     @core.Property::int("read_hits"),
     @core.Property::int("custom_metric"),
+    @core.Property::int("wild_metric"),
+    @core.Property::int("m2m_tag_count"),
     @core.Property::string(
       "secret_col",
       sensitivity=if use_secret {
@@ -1666,6 +1670,41 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
   let unsub_ent = @core.Entity::new("Unsub_" + tag, properties=[
     @core.Property::string("memo"),
   ])
+  let peer_host_ent = @core.Entity::new("PeerHost_" + tag, properties=[
+    @core.Property::string("group_key"),
+    @core.Property::string("secret_col"),
+    @core.Property::string("pii_col"),
+    @core.Property::string(
+      "blob_col",
+      storage_mode=if use_tight_blob_peer {
+        @core.StorageMode::ExternalBlobRef(max_inline_bytes=2048)
+      } else {
+        @core.StorageMode::Inline
+      },
+    ),
+  ])
+  let merged_host_ent = @core.Entity::merged(
+    "AllHosts_" + tag,
+    input_entities=[host_ent.name, peer_host_ent.name],
+    common_properties=[
+      @core.Property::string("group_key"),
+      @core.Property::string("secret_col"),
+      @core.Property::string("pii_col"),
+      @core.Property::string("blob_col"),
+    ],
+  )
+  let filtered_merged_host_ent = @core.Entity::filtered(
+    "ActiveHosts_" + tag,
+    base_entity=merged_host_ent.name,
+    match_exp=@core.BoolExp::atom("group_key", @core.MatchOp::IsNotNull),
+  )
+  let wild_src_ent = @core.Entity::new("WildSrc_" + tag, properties=[
+    @core.Property::string("status"),
+    @core.Property::int("weight"),
+  ])
+  let tag_ent = @core.Entity::new("Tag_" + tag, properties=[
+    @core.Property::string("name"),
+  ])
 
   let host_name = host_ent.name
   let item_name = item_ent.name
@@ -1673,6 +1712,11 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
   let ref_name = ref_ent.name
   let mirror_name = mirror_ent.name
   let unsub_name = unsub_ent.name
+  let peer_host_name = peer_host_ent.name
+  let merged_host_name = merged_host_ent.name
+  let filtered_merged_host_name = filtered_merged_host_ent.name
+  let wild_src_name = wild_src_ent.name
+  let tag_name = tag_ent.name
 
   let rel_name = "HostItems_" + tag
   let rel = @core.Relation::new(
@@ -1682,6 +1726,15 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
     target=item_name,
     target_property="host",
     cardinality=@core.Cardinality::OneToMany,
+  )
+  let m2m_rel_name = "HostTags_" + tag
+  let m2m_rel = @core.Relation::new(
+    name=Some(m2m_rel_name),
+    source=host_name,
+    source_property="tags",
+    target=tag_name,
+    target_property="hosts",
+    cardinality=@core.Cardinality::ManyToMany,
   )
 
   let get1 = @core.Interaction::public(
@@ -1840,6 +1893,42 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
       ),
       requires_serializable=use_serializable_custom,
     ),
+    // D-C3-02 dimension: RecordDep with [] or ["*"] + match_exp=Some(...)
+    @core.ComputationBinding::new(
+      id=Some("wild_" + tag),
+      target=@core.BindingTarget::Property(
+        record=host_name,
+        property="wild_metric",
+      ),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="w_" + tag, data_deps=[
+          @core.DataDepSpec::new(
+            "ws",
+            @core.DataDepKind::RecordDep(
+              record_name=wild_src_name,
+              attribute_query=if use_wild_star { ["*"] } else { [] },
+              match_exp=Some(
+                @core.BoolExp::atom(
+                  "status",
+                  @core.MatchOp::Eq(Json::string("live")),
+                ),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    ),
+    // D-C3-03 dimension: legacy property_name over ManyToMany join table
+    @core.ComputationBinding::new(
+      id=Some("m2m_cnt_" + tag),
+      target=@core.BindingTarget::Property(
+        record=host_name,
+        property="m2m_tag_count",
+      ),
+      spec=@core.ComputationSpec::Count(
+        @core.CountSpec::new(record_name=tag_name, property_name=Some("tags")),
+      ),
+    ),
   ]
   if subscribe_get_read {
     bindings.push(
@@ -1907,9 +1996,10 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
     @core.SchemaModule::new(
       "vocab_" + tag,
       entities=[
-        host_ent, item_ent, active_item_ent, ref_ent, mirror_ent, unsub_ent,
+        host_ent, item_ent, active_item_ent, ref_ent, mirror_ent, unsub_ent, peer_host_ent,
+        merged_host_ent, filtered_merged_host_ent, wild_src_ent, tag_ent,
       ],
-      relations=[rel],
+      relations=[rel, m2m_rel],
       interactions=[get1, get2, create_item, write_unsub],
       event_sources=[@core.EventSource::new("Es_" + tag, item_name)],
     ),
@@ -2075,7 +2165,7 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
     fail("seed=\{seed}: Unsub full old snapshot mismatch")
   }
 
-  // Invariant 7: Pass 4 @secret / @pii / @storageMode
+  // Invariant 7: Pass 4 @secret / @pii / @storageMode (including MergedEntity & Filtered-over-Merged!)
   if rp_host.redacted_secret_columns.contains("secret_col") != use_secret {
     fail("seed=\{seed}: Host @secret mismatch")
   }
@@ -2085,6 +2175,61 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
   if (rp_host.external_blob_columns.length() == 1) != use_blob {
     fail("seed=\{seed}: Host @storageMode mismatch")
   }
+  let expect_merged_blob = use_blob || use_tight_blob_peer
+  let expect_merged_blob_bytes = if use_tight_blob_peer { 2048 } else { 8192 }
+  for vname in [merged_host_name, filtered_merged_host_name] {
+    let rp_v = plan.find_record_plan(vname).unwrap()
+    if rp_v.redacted_secret_columns.contains("secret_col") != use_secret {
+      fail("seed=\{seed}: view '\{vname}' lost @secret annotation")
+    }
+    if (rp_v.pii_bindings.length() == 1) != use_pii {
+      fail("seed=\{seed}: view '\{vname}' lost @pii annotation")
+    }
+    if (rp_v.external_blob_columns.length() == 1) != expect_merged_blob {
+      fail("seed=\{seed}: view '\{vname}' lost @storageMode annotation")
+    }
+    if expect_merged_blob &&
+      rp_v.external_blob_columns[0].max_inline_bytes != expect_merged_blob_bytes {
+      fail(
+        "seed=\{seed}: view '\{vname}' did not take conservative min max_inline_bytes",
+      )
+    }
+  }
+
+  // Invariant 7b (D-C3-02): No literal "*" ever in watched_fields; WildSrc has wildcard Update [] & full old snapshot!
+  for cr in plan.computation_routes {
+    for w in cr.record_watches {
+      if w.watched_fields.contains("*") {
+        fail(
+          "seed=\{seed}: literal '*' leaked into watched_fields of \{cr.binding_id}",
+        )
+      }
+    }
+  }
+  let wild_route = plan.find_computation_route("wild_" + tag).unwrap()
+  let mut wild_upd_ok = false
+  for w in wild_route.record_watches {
+    if w.record_name == wild_src_name &&
+      w.mutation_kind == @core.MutationEventKind::Update &&
+      w.watched_fields.length() == 0 {
+      wild_upd_ok = true
+    }
+  }
+  if !wild_upd_ok {
+    fail("seed=\{seed}: WildSrc RecordDep Update watch was not wildcard []")
+  }
+  if !plan.find_record_plan(wild_src_name).unwrap().requires_full_old_record_snapshot {
+    fail("seed=\{seed}: WildSrc missing requires_full_old_record_snapshot")
+  }
+
+  // Invariant 7c (D-C3-03): ManyToMany join-table relation via property_name marks source/target live
+  let rp_m2m = plan.find_record_plan(m2m_rel_name).unwrap()
+  if !rp_m2m.live_old_columns.contains("source") ||
+    !rp_m2m.live_old_columns.contains("target") {
+    fail(
+      "seed=\{seed}: ManyToMany relation '\{m2m_rel_name}' missing source/target live_old_columns",
+    )
+  }
 
   // Invariant 8: Pass 5 zero redundant left-prefix & coverage of Min/LatestBy/Lookup/Hierarchy
   let explicit_full_btree : Array[(String, Array[String])] = [
@@ -2093,6 +2238,10 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
     (ref_name, ["id"]),
     (mirror_name, ["id"]),
     (unsub_name, ["id"]),
+    (peer_host_name, ["id"]),
+    (wild_src_name, ["id"]),
+    (tag_name, ["id"]),
+    (m2m_rel_name, ["id"]),
   ]
   if use_unique_tc {
     explicit_full_btree.push((item_name, ["tenant_id", "code"]))
@@ -2381,6 +2530,540 @@ test "C-02 edge cases: EntityIdentity subsumption, Retention::Ttl, KeyedProjecti
   assert_eq(
     plan.inferred_indexes_for("RawView").map(fn(ix) { ix.index.columns }),
     [["k"]],
+  )
+}
+
+///|
+test "C-02 regression D-C3-01: Pass 4 conservative propagation across MergedEntity, MergedRelation, and nested Filtered-over-Merged views" {
+  let internal_user = @core.Entity::new("InternalUser", properties=[
+    @core.Property::string("name"),
+    @core.Property::string(
+      "api_token",
+      sensitivity=@core.FieldSensitivity::Secret,
+    ),
+    @core.Property::string(
+      "email",
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="id",
+      ),
+    ),
+    @core.Property::string(
+      "bio",
+      storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=4096),
+    ),
+  ])
+  let partner_user = @core.Entity::new("PartnerUser", properties=[
+    @core.Property::string("name"),
+    @core.Property::string("api_token"),
+    @core.Property::string(
+      "email",
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="Partner",
+        subject_key_path="partner_id",
+      ),
+    ),
+    @core.Property::string("partner_id"),
+    @core.Property::string(
+      "bio",
+      storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=1024),
+    ),
+  ])
+  // common_properties intentionally re-declares api_token/email/bio as Public/Inline:
+  // Pass 4 MUST NOT downgrade stricter annotations from input entities!
+  let all_users = @core.Entity::merged(
+    "AllUsers",
+    input_entities=["InternalUser", "PartnerUser"],
+    common_properties=[
+      @core.Property::string("name"),
+      @core.Property::string("api_token"),
+      @core.Property::string("email"),
+      @core.Property::string("bio"),
+    ],
+  )
+  let active_all_users = @core.Entity::filtered(
+    "ActiveAllUsers",
+    base_entity="AllUsers",
+    match_exp=@core.BoolExp::atom("name", @core.MatchOp::Ne(Json::string(""))),
+  )
+  let ext_base = @core.Entity::new("ExtBase", properties=[
+    @core.Property::string("name"),
+    @core.Property::string(
+      "api_token",
+      sensitivity=@core.FieldSensitivity::Secret,
+    ),
+    @core.Property::string(
+      "email",
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="id",
+      ),
+    ),
+    @core.Property::string(
+      "bio",
+      storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=4096),
+    ),
+  ])
+  let ext_peer = @core.Entity::new("ExtPeer", properties=[
+    @core.Property::string("name"),
+    @core.Property::string("api_token"),
+    @core.Property::string(
+      "email",
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="Partner",
+        subject_key_path="partner_id",
+      ),
+    ),
+    @core.Property::string("partner_id"),
+    @core.Property::string(
+      "bio",
+      storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=1024),
+    ),
+  ])
+  let filtered_ext_base = @core.Entity::filtered(
+    "FilteredExtBase",
+    base_entity="ExtBase",
+    match_exp=@core.BoolExp::atom("name", @core.MatchOp::IsNotNull),
+  )
+  let merged_over_filtered = @core.Entity::merged(
+    "MergedOverFiltered",
+    input_entities=["FilteredExtBase", "ExtPeer"],
+    common_properties=[
+      @core.Property::string("api_token"),
+      @core.Property::string("email"),
+      @core.Property::string("bio"),
+    ],
+  )
+
+  let rel_a = @core.Relation::new(
+    name=Some("EdgeA"),
+    source="InternalUser",
+    source_property="links_a",
+    target="PartnerUser",
+    target_property="back_a",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::string(
+        "secret_note",
+        sensitivity=@core.FieldSensitivity::Secret,
+      ),
+      @core.Property::string(
+        "contact",
+        sensitivity=@core.FieldSensitivity::Pii(
+          subject_kind="User",
+          subject_key_path="source",
+        ),
+      ),
+      @core.Property::string(
+        "payload_blob",
+        storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=2048),
+      ),
+    ],
+  )
+  let rel_b = @core.Relation::new(
+    name=Some("EdgeB"),
+    source="InternalUser",
+    source_property="links_b",
+    target="PartnerUser",
+    target_property="back_b",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::string("secret_note"),
+      @core.Property::string("contact"),
+      @core.Property::string(
+        "payload_blob",
+        storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=512),
+      ),
+    ],
+  )
+  let merged_rel = @core.Relation::merged(
+    name="AllEdges",
+    input_relations=["EdgeA", "EdgeB"],
+    source="InternalUser",
+    source_property="all_links",
+    target="PartnerUser",
+    target_property="all_backs",
+    cardinality=@core.Cardinality::ManyToMany,
+    common_properties=[
+      @core.Property::string("secret_note"),
+      @core.Property::string("contact"),
+      @core.Property::string("payload_blob"),
+    ],
+  )
+  let filtered_merged_rel = @core.Relation::filtered(
+    name="FilteredAllEdges",
+    base_relation="AllEdges",
+    source="InternalUser",
+    source_property="f_links",
+    target="PartnerUser",
+    target_property="f_backs",
+    cardinality=@core.Cardinality::ManyToMany,
+    match_exp=@core.BoolExp::atom("secret_note", @core.MatchOp::IsNotNull),
+  )
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "m1",
+      entities=[
+        internal_user, partner_user, all_users, active_all_users, ext_base, ext_peer,
+        filtered_ext_base, merged_over_filtered,
+      ],
+      relations=[rel_a, rel_b, merged_rel, filtered_merged_rel],
+    ),
+  ])
+  let plan = schema.plan()
+
+  for view_name in ["AllUsers", "ActiveAllUsers", "MergedOverFiltered"] {
+    let rp = plan.find_record_plan(view_name).unwrap()
+    assert_eq(rp.redacted_secret_columns, ["api_token"])
+    assert_eq(rp.pii_bindings.length(), 2)
+    assert_eq(rp.external_blob_columns.length(), 1)
+    assert_eq(rp.external_blob_columns[0].column, "bio")
+    // Conservative min(4096, 1024) = 1024
+    assert_eq(rp.external_blob_columns[0].max_inline_bytes, 1024)
+  }
+
+  for rel_view in ["AllEdges", "FilteredAllEdges"] {
+    let rp = plan.find_record_plan(rel_view).unwrap()
+    assert_eq(rp.redacted_secret_columns, ["secret_note"])
+    assert_eq(rp.pii_bindings.length(), 1)
+    assert_eq(rp.pii_bindings[0].column, "contact")
+    assert_eq(rp.external_blob_columns.length(), 1)
+    assert_eq(rp.external_blob_columns[0].column, "payload_blob")
+    // Conservative min(2048, 512) = 512
+    assert_eq(rp.external_blob_columns[0].max_inline_bytes, 512)
+  }
+}
+
+///|
+test "C-02 regression D-C3-02: Pass 2 wildcard routing and Pass 3 full old snapshot for empty and '*' attribute_query with match_exp" {
+  let ticket = @core.Entity::new("Ticket", properties=[
+    @core.Property::string("status"),
+    @core.Property::int("priority"),
+  ])
+  let item_cb = @core.Entity::new("CallbackItem", properties=[
+    @core.Property::string("status"),
+    @core.Property::int("score"),
+  ])
+  let kp_src = @core.Entity::new("KpSource", properties=[
+    @core.Property::string("status"),
+    @core.Property::string("body"),
+  ])
+  let kp_dst = @core.Entity::new("KpView", properties=[
+    @core.Property::string("k"),
+  ])
+  let dt_src = @core.Entity::new("DtSource", properties=[
+    @core.Property::string("body"),
+  ])
+  let dt_dst = @core.Entity::new("DtView", properties=[
+    @core.Property::string("body"),
+  ])
+  let host = @core.Entity::new("Dashboard", properties=[
+    @core.Property::int("custom_open"),
+    @core.Property::int("cb_count"),
+    @core.Property::int("rt_val"),
+    @core.Property::int("decl_count"),
+    @core.Property::string("host_col"),
+  ])
+  let decl_src = @core.Entity::new("DeclSource", properties=[
+    @core.Property::string("status"),
+    @core.Property::string("memo"),
+  ])
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "m1",
+      entities=[ticket, item_cb, kp_src, kp_dst, dt_src, dt_dst, host, decl_src],
+      computation_bindings=[
+        // 1. Custom RecordDep with attribute_query=[] AND match_exp=Some(...) -> wildcard Update [] & full old snapshot!
+        @core.ComputationBinding::new(
+          id=Some("custom_rec_dep"),
+          target=@core.BindingTarget::Property(
+            record="Dashboard",
+            property="custom_open",
+          ),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(name="c_open", data_deps=[
+              @core.DataDepSpec::new(
+                "t",
+                @core.DataDepKind::RecordDep(
+                  record_name="Ticket",
+                  attribute_query=[],
+                  match_exp=Some(
+                    @core.BoolExp::atom(
+                      "status",
+                      @core.MatchOp::Eq(Json::string("open")),
+                    ),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ),
+        // 2. Callback Count with attribute_query=[] AND match_exp=Some(...) -> wildcard Update [] & full old snapshot!
+        @core.ComputationBinding::new(
+          id=Some("cb_count_bind"),
+          target=@core.BindingTarget::Property(
+            record="Dashboard",
+            property="cb_count",
+          ),
+          spec=@core.ComputationSpec::Count(
+            @core.CountSpec::new(
+              record_name="CallbackItem",
+              match_exp=Some(
+                @core.BoolExp::atom(
+                  "status",
+                  @core.MatchOp::Eq(Json::string("active")),
+                ),
+              ),
+              callback_name=Some("filter_cb"),
+            ),
+          ),
+        ),
+        // 3. KeyedProjection with attribute_query=["*"] AND match_exp=Some(...) -> wildcard Update [] (never ["*"]!) & full old snapshot!
+        @core.ComputationBinding::new(
+          id=Some("kp_star"),
+          target=@core.BindingTarget::Entity("KpView"),
+          spec=@core.ComputationSpec::KeyedProjection(
+            @core.KeyedProjectionSpec::single_source(
+              record_name="KpSource",
+              key_properties=["k"],
+              callback_name="proj_star",
+              attribute_query=["*"],
+              match_exp=Some(
+                @core.BoolExp::atom(
+                  "status",
+                  @core.MatchOp::Eq(Json::string("ok")),
+                ),
+              ),
+            ),
+          ),
+        ),
+        // 4. Transform(DataTrack) with attribute_query=["*"] -> wildcard Update [] & full old snapshot!
+        @core.ComputationBinding::new(
+          id=Some("dt_star"),
+          target=@core.BindingTarget::Entity("DtView"),
+          spec=@core.ComputationSpec::Transform(
+            @core.TransformSpec::new(
+              track=@core.TransformTrack::DataTrack(record_name="DtSource", attribute_query=[
+                "*",
+              ]),
+              callback_name="dt_cb",
+            ),
+          ),
+        ),
+        // 5. RealTime with host attribute_query=["*"] -> host wildcard Update [] & host full old snapshot!
+        @core.ComputationBinding::new(
+          id=Some("rt_star"),
+          target=@core.BindingTarget::Property(
+            record="Dashboard",
+            property="rt_val",
+          ),
+          spec=@core.ComputationSpec::RealTime(
+            @core.RealTimeSpec::new(callback_name="rt_cb", attribute_query=["*"]),
+          ),
+        ),
+        // 6. Control: declarative Count (no callback, no "*") keeps exact narrowing ["status"] & full=false!
+        @core.ComputationBinding::new(
+          id=Some("decl_count_bind"),
+          target=@core.BindingTarget::Property(
+            record="Dashboard",
+            property="decl_count",
+          ),
+          spec=@core.ComputationSpec::Count(
+            @core.CountSpec::new(
+              record_name="DeclSource",
+              match_exp=Some(
+                @core.BoolExp::atom(
+                  "status",
+                  @core.MatchOp::Eq(Json::string("open")),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let plan = schema.plan()
+
+  let get_upd_fields = fn(binding_id : String, rec : String) -> Array[String]? {
+    let route = plan.find_computation_route(binding_id).unwrap()
+    for w in route.record_watches {
+      if w.record_name == rec &&
+        w.mutation_kind == @core.MutationEventKind::Update {
+        return Some(w.watched_fields)
+      }
+    }
+    None
+  }
+
+  assert_eq(get_upd_fields("custom_rec_dep", "Ticket"), Some([]))
+  assert_eq(
+    plan.find_record_plan("Ticket").unwrap().requires_full_old_record_snapshot,
+    true,
+  )
+
+  assert_eq(get_upd_fields("cb_count_bind", "CallbackItem"), Some([]))
+  assert_eq(
+    plan.find_record_plan("CallbackItem").unwrap().requires_full_old_record_snapshot,
+    true,
+  )
+
+  assert_eq(get_upd_fields("kp_star", "KpSource"), Some([]))
+  assert_eq(
+    plan.find_record_plan("KpSource").unwrap().requires_full_old_record_snapshot,
+    true,
+  )
+
+  assert_eq(get_upd_fields("dt_star", "DtSource"), Some([]))
+  assert_eq(
+    plan.find_record_plan("DtSource").unwrap().requires_full_old_record_snapshot,
+    true,
+  )
+
+  assert_eq(get_upd_fields("rt_star", "Dashboard"), Some([]))
+  assert_eq(
+    plan.find_record_plan("Dashboard").unwrap().requires_full_old_record_snapshot,
+    true,
+  )
+
+  // Control: declarative Count without callback stays precisely narrowed!
+  assert_eq(get_upd_fields("decl_count_bind", "DeclSource"), Some(["status"]))
+  let rp_decl = plan.find_record_plan("DeclSource").unwrap()
+  assert_eq(rp_decl.requires_full_old_record_snapshot, false)
+  assert_eq(rp_decl.live_old_columns, ["status"])
+}
+
+///|
+test "C-02 regression D-C3-03: Pass 3 relation join-table source/target liveness via property_name and Pass 2 Lookup RelationPath FK watch" {
+  let task = @core.Entity::new("AdvTask", properties=[
+    @core.Property::int("tag_count"),
+    @core.Property::int("reviewer_count"),
+    @core.Property::string("owner_id"),
+    @core.Property::string("owner_name"),
+  ])
+  let tag = @core.Entity::new("AdvTag", properties=[
+    @core.Property::string("label"),
+  ])
+  let owner = @core.Entity::new("AdvOwner", properties=[
+    @core.Property::string("name"),
+  ])
+  let m2m_rel = @core.Relation::new(
+    name=Some("AdvTaskTags"),
+    source="AdvTask",
+    source_property="tags",
+    target="AdvTag",
+    target_property="tasks",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+  let fk_rel = @core.Relation::new(
+    name=Some("AdvTaskOwner"),
+    source="AdvTask",
+    source_property="owner_ref",
+    target="AdvOwner",
+    target_property="owned_tasks",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let prop_rel = @core.Relation::new(
+    name=Some("AdvTaskReviewers"),
+    source="AdvTask",
+    source_property="reviewers",
+    target="AdvOwner",
+    target_property="reviewed_tasks",
+    cardinality=@core.Cardinality::ManyToOne,
+    properties=[@core.Property::string("role")],
+  )
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "m1",
+      entities=[task, tag, owner],
+      relations=[m2m_rel, fk_rel, prop_rel],
+      computation_bindings=[
+        // Legacy property_name over ManyToMany join table -> MUST mark source/target live on AdvTaskTags!
+        @core.ComputationBinding::new(
+          id=Some("task_tag_count"),
+          target=@core.BindingTarget::Property(
+            record="AdvTask",
+            property="tag_count",
+          ),
+          spec=@core.ComputationSpec::Count(
+            @core.CountSpec::new(
+              record_name="AdvTag",
+              property_name=Some("tags"),
+            ),
+          ),
+        ),
+        // Legacy property_name over ManyToOne-with-properties (join table!) -> MUST mark source/target live on AdvTaskReviewers!
+        @core.ComputationBinding::new(
+          id=Some("task_reviewer_count"),
+          target=@core.BindingTarget::Property(
+            record="AdvTask",
+            property="reviewer_count",
+          ),
+          spec=@core.ComputationSpec::Count(
+            @core.CountSpec::new(
+              record_name="AdvOwner",
+              property_name=Some("reviewers"),
+            ),
+          ),
+        ),
+        // Lookup with JoinKeySpec::RelationPath over inline FK relation -> MUST watch inline FK property "owner_ref" on AdvTask!
+        @core.ComputationBinding::new(
+          id=Some("task_owner_lookup"),
+          target=@core.BindingTarget::Property(
+            record="AdvTask",
+            property="owner_name",
+          ),
+          spec=@core.ComputationSpec::Lookup(
+            @core.LookupSpec::new(
+              pointer_property="owner_id",
+              target_entity="AdvOwner",
+              projections=[
+                @core.LookupProjectionField::new(
+                  host_property="owner_name",
+                  target_property="name",
+                ),
+              ],
+              join_key=Some(
+                @core.JoinKeySpec::relation_path(
+                  "AdvTaskOwner",
+                  direction=@core.JoinDirection::FromSource,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let plan = schema.plan()
+
+  let rp_m2m = plan.find_record_plan("AdvTaskTags").unwrap()
+  assert_true(rp_m2m.live_old_columns.contains("source"))
+  assert_true(rp_m2m.live_old_columns.contains("target"))
+
+  let rp_prop_rel = plan.find_record_plan("AdvTaskReviewers").unwrap()
+  assert_true(rp_prop_rel.live_old_columns.contains("source"))
+  assert_true(rp_prop_rel.live_old_columns.contains("target"))
+
+  let route_lk = plan.find_computation_route("task_owner_lookup").unwrap()
+  let mut watched_owner_ref = false
+  for w in route_lk.record_watches {
+    if w.record_name == "AdvTask" &&
+      w.mutation_kind == @core.MutationEventKind::Update {
+      if w.watched_fields.contains("owner_ref") &&
+        w.watched_fields.contains("owner_id") {
+        watched_owner_ref = true
+      }
+    }
+  }
+  assert_true(watched_owner_ref)
+  assert_true(
+    plan.find_record_plan("AdvTask").unwrap().live_old_columns.contains(
+      "owner_ref",
+    ),
   )
 }
 
