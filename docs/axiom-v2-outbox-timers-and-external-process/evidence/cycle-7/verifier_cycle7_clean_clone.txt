@@ -1,0 +1,52 @@
+# Cycle 7 Independent Verifier Evidence (Clean Clone)
+
+- Verifier Role: Independent Verifier (Cycle 7)
+- Verified Commit: 898000080cb0544069b006b1c3ea6e0ac3cfb984
+- Base Commit (merge-base with origin/main): ecd1576ceb9defc57b5d690004c0fdc79eaa5155
+- Clean Clone Path: /tmp/axiom-verifier-c7-p9DXHp (deleted after verification)
+
+## 1. Exclusive Write Boundary & Interface Hygiene
+- Changed files (`git diff --name-only ecd1576...8980000`): 11 files, all under `src/async_computations/`:
+  - src/async_computations/external_process.mbt
+  - src/async_computations/external_process_test.mbt
+  - src/async_computations/field_patch_eval.mbt
+  - src/async_computations/field_patch_eval_wbtest.mbt
+  - src/async_computations/managed_effects_ddl.mbt
+  - src/async_computations/outbox.mbt
+  - src/async_computations/outbox_test.mbt
+  - src/async_computations/pkg.generated.mbti
+  - src/async_computations/scheduled_trigger.mbt
+  - src/async_computations/scheduled_trigger_test.mbt
+  - src/async_computations/v2_managed_effects_pg_concurrency_test.mbt
+- `OUT_OF_BOUNDS_COUNT=0`
+- `moon fmt --check`: PASS
+- `moon info --target native` vs committed `pkg.generated.mbti`: 0 diff
+- `moon info --target native` vs `moon info --target js`: 0 diff (`MBTI_ZERO_DRIFT_AND_DIVERGENCE=PASS`)
+- `moon check --deny-warn --target native`: PASS (0 warnings)
+- `moon check --deny-warn --target js`: PASS (0 warnings)
+
+## 2. Full M-03 Package Test Suite (Clean Clone, SQLite + Real PostgreSQL 127.0.0.1:55439)
+- `moon test -v src/async_computations --target native`: Total tests: 41, passed: 41, failed: 0
+  - Includes `[Q04-C03-BUG-M03-01]` (dynamic `on_started` `state_property` tracking, external RSM cancel post-cancel settle/timeout guard, control-column timeout preservation, `PlanDriven` 0 pre-read SELECT, `trigger_match` falsification)
+  - Includes `v2_managed_effects_pg_concurrency_test` (real PostgreSQL 10-conn pool 5 concurrency races)
+  - Includes all 12 legacy `AsyncComputationEngine` tests, 7 M-01 Outbox tests, 16 M-02 ScheduledTrigger/FieldPatch tests (0 regressions)
+- `NODE_PATH="$PWD/node_modules" moon test -v src/async_computations --target js`: Total tests: 41, passed: 41, failed: 0
+
+## 3. Independent Verifier Adversarial Probes (`VERIFIER-C7-PROBES`, SQLite + Real PostgreSQL)
+- PROBE 1A: Dynamic `FieldPatchExpr::HostField` state + control-column update keeps timeout `Pending` + cross-attempt isolation across fences 1 -> 2 -> 3 (fence 1's dynamic state `"running_gpu_v2"` MUST NOT bleed into fence 2 before fence 2 calls `Started`; fence 3's transition `"running_cpu_v1"` -> `"running_gpu_v2"` cancels timeout and rejects late `Completed` with `AlreadySettled` and `quota_ops == 0`) -> PASS (native + js, SQLite + PG)
+- PROBE 1B: Dynamic `on_started` evaluating to `trigger_state` (`"queued"`) -> duplicate `Started` returns `AlreadySettled`, external cancel blocks late `Completed` -> PASS (native + js, SQLite + PG)
+- PROBE 2: Non-local `trigger_match` (`owner.active == true`) + colon-containing dynamic `on_started` (`"running:nl:fast"`) -> updating `owner` FK to another active owner keeps timeout `Pending`; updating `owner` FK to inactive owner cancels timeout -> PASS (native + js, SQLite + PG)
+- PROBE 3: `on_started` leaving `state_property` untouched -> duplicate `Started` returns `AlreadySettled` with `started_count == 1`; external cancel rejects late `Completed` (`AlreadySettled`) and causes leased/reclaimed timeout to return `StaleFenceSkipped` (`quota_ops == 0`) -> PASS (native + js, SQLite + PG)
+- Native result: Total tests: 1, passed: 1, failed: 0
+- JS result: Total tests: 1, passed: 1, failed: 0
+
+## 4. 25-Item Contract Slice & Structural Audits
+- C-01 (10/10): PASS
+- C-02 (7/7): PASS
+- C-03 (7/8): PASS (`C03-01..C03-07` all PASS; only `C03-08_managed_effects_generative_fuzz` belonging to `M-04` remains)
+- `managed_effects_contracts_missing(down)` measured value: `1`
+- `duplicate_simple_inflight_refs`: `0` (`external_process_state_is_in_flight_simple` removed)
+- `blind_dynamic_started_allow_refs`: `0`
+- `single_parser_delegate`: `is_external_process_fence_terminally_settled` delegates directly to `parse_external_process_settled_marker`
+- Perceus zero-cycle audit: `controller_field_in_engines=0` (none of `OutboxEngine`, `ScheduledTriggerEngine`, `ExternalProcessEngine` stores a `@runtime.Controller` reference)
+- Non-standard system tables: `0` (only `_Outbox_`, `_ScheduledTrigger_`, `_AsyncTask_` have `CREATE TABLE`; `ExternalProcess` terminal/started markers use existing `_RealDictionary_`)

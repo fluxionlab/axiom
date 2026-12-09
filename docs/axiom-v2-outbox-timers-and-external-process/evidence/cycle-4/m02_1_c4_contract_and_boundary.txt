@@ -1,0 +1,57 @@
+=== 1. .mbti native vs js zero-divergence check ===
+MBTI_DIFF=EMPTY (ZERO DIVERGENCE)
+=== 2. Structural cleanliness check (zero heuristics, zero OR cancelled, zero Controller ref in ScheduledTriggerEngine) ===
+ZERO_HEURISTICS_AND_ZERO_OR_CANCELLED=OK
+pub struct ScheduledTriggerEngine {
+  priv schema : @core.Schema
+  priv table_map : @storage.EntityToTableMap
+  priv clock : &@runtime.Clock
+  priv lease_timeout_ms : Int64
+  priv max_retries : Int32
+  priv retry_backoff_ms : Int64
+  priv tx_timestamps : Map[Int64, Int64]
+  priv mut storage_cache : @storage.ERStorage?
+}
+=== 3. Exclusive write boundary check (origin/main...HEAD + working tree) ===
+src/async_computations/field_patch_eval.mbt
+src/async_computations/field_patch_eval_wbtest.mbt
+src/async_computations/managed_effects_ddl.mbt
+src/async_computations/outbox.mbt
+src/async_computations/outbox_test.mbt
+src/async_computations/pkg.generated.mbti
+src/async_computations/scheduled_trigger.mbt
+src/async_computations/scheduled_trigger_test.mbt
+--- working tree tracked changes ---
+src/async_computations/scheduled_trigger.mbt
+src/async_computations/scheduled_trigger_test.mbt
+--- untracked files ---
+ M src/async_computations/scheduled_trigger.mbt
+ M src/async_computations/scheduled_trigger_test.mbt
+?? docs/axiom-v2-outbox-timers-and-external-process/
+=== 4. Contract coverage check (C-01: 10/10, C-02: 7/7, total: 17/25, fail=8) ===
+PASS: C-01.1 outbox_table_name
+PASS: C-01.2 scheduled_trigger_table_name
+PASS: C-01.3 compile_outbox_ddl
+PASS: C-01.4 compile_scheduled_trigger_ddl
+PASS: C-01.5 OutboxStatus
+PASS: C-01.6 OutboxEngine
+PASS: C-01.7 OutboxEngine::claim_outbox_batch
+PASS: C-01.8 OutboxEngine::ack/fail/reclaim/replay/cleanup
+PASS: C-01.9 PiiErasureHook for OutboxEngine
+PASS: C-01.10 RuntimeHook for OutboxEngine
+PASS: C-02.1 ScheduledTriggerStatus
+PASS: C-02.2 ScheduledTriggerKind
+PASS: C-02.3 ScheduledTriggerEntry
+PASS: C-02.4 DrainTriggerOutcome
+PASS: C-02.5 ScheduledTriggerEngine
+PASS: C-02.6 drain_due_triggers
+PASS: C-02.7 RuntimeHook for ScheduledTriggerEngine
+FAIL: C-03.1 ExternalProcessEngine
+FAIL: C-03.2 ExternalProcessStatus
+FAIL: C-03.3 ExternalProcessReceipt
+FAIL: C-03.4 dispatch_external_process
+FAIL: C-03.5 settle_external_process
+FAIL: C-03.6 ExternalProcessTimeoutOutcome
+FAIL: C-04.1 ManagedEffectsBundle
+FAIL: C-04.2 register_managed_effects
+SUMMARY: pass=17, fail=8, total=25

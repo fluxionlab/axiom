@@ -1,0 +1,54 @@
+=== Cycle 5 Verifier Independent Clean-Clone Verification ===
+Verified commit: 0152786f41235bb243ed346dd7837070fabbabb0
+Clean clone path: /tmp/axiom-q04-c5-verify (detached HEAD at 0152786, deleted after verification)
+
+1. Exclusive Write Boundary Check (git diff --name-only ecd1576...0152786):
+- src/async_computations/field_patch_eval.mbt
+- src/async_computations/field_patch_eval_wbtest.mbt
+- src/async_computations/managed_effects_ddl.mbt
+- src/async_computations/outbox.mbt
+- src/async_computations/outbox_test.mbt
+- src/async_computations/pkg.generated.mbti
+- src/async_computations/scheduled_trigger.mbt
+- src/async_computations/scheduled_trigger_test.mbt
+Result: PASS (8 files, all within src/async_computations/**, 0 out-of-bounds).
+
+2. Structural Single-Authority & Perceus Cycle-Free Audit:
+- External `_RealDictionary_` key `__axiom_st_prog__*` completely removed from `scheduled_trigger.mbt` (0 references; remaining `get_global_value_in_tx`/`set_global_value_in_tx` at lines 3810 & 3943 are strictly `__axiom_ep_settled__` per D-06).
+- `dispatch_progress_json TEXT` column added to `_ScheduledTrigger_` in `compile_scheduled_trigger_ddl` (both SQLite and PostgreSQL dialects).
+- Every arm/re-arm/cancel/terminal/DeadLetter transition atomically resets `dispatch_progress_json = NULL`; same-cycle retry and expired-lease reclaim preserve `dispatch_progress_json`.
+- All lease verification, progress persistence, failure recording, and status transitions enforce `(id, status = 'leased', lease_owner, lease_expires_at_ms)` fencing and perform zero writes when `!lease_ok`.
+- `OutboxEngine` and `ScheduledTriggerEngine` hold zero back-references to `@runtime.Controller`.
+
+3. Formatting, Interface Hygiene (.mbti native vs js), Static Check, and Test Suite (Clean Clone):
+- moon fmt --check: PASS
+- moon info --target native + git diff --exit-code pkg.generated.mbti: PASS (0 drift)
+- moon info --target js + diff -u native vs js pkg.generated.mbti: PASS (0 divergence)
+- moon check --deny-warn --target native: PASS (0 warnings)
+- moon check --deny-warn --target js: PASS (0 warnings)
+- moon test -v src/async_computations --target native: PASS (35/35, 0 failed)
+- NODE_PATH="$PWD/node_modules" moon test -v src/async_computations --target js: PASS (35/35, 0 failed)
+
+4. Independent Adversarial Probes on Clean Clone (SQLite + Real PostgreSQL 127.0.0.1:55439, Native + JS):
+- VERIFIER-C5-PROBE-1 (Non-local relation-path `org.tier == "vip"` multi-stage trigger: Stage 1 ok + Stage 2 fail -> related Org downgraded to "free" [Cancelled, progress NULL] -> upgraded back to "vip" [Pending, attempts=0, progress NULL] -> next drain re-runs Stage 1 `notify_calls == 2`):
+  Native: PASS (SQLite + PG)
+  JS:     PASS (SQLite + PG)
+- VERIFIER-C5-PROBE-2 (Explicit `cancel_trigger` while `Pending(attempts=1)` -> host updates `status` within `In(["p2_armed", "p2_rearmed"])` with identical `due_at_ms` & `fence` -> re-arms `Pending(attempts=0, progress NULL)` -> next drain re-runs Stage 1 `notify_calls == 2`):
+  Native: PASS (SQLite + PG)
+  JS:     PASS (SQLite + PG)
+- VERIFIER-C5-PROBE-3 (Multi-stage trigger exhausts `max_retries=1` -> `DeadLetter` clears `dispatch_progress_json = NULL` -> host postpones `due_at_ms` -> re-arms clean cycle -> next drain re-runs Stage 1 `notify_calls == 2`):
+  Native: PASS (SQLite + PG)
+  JS:     PASS (SQLite + PG)
+- VERIFIER-C5-PROBE-4 (Explicit `reclaim_expired_leases` on expired `Leased` multi-stage trigger preserves `dispatch_progress_json` within the same armed cycle -> successor Worker B skips Stage 1 `notify_calls == 1` and finishes Stage 2 -> `Fired` clears `dispatch_progress_json = NULL`):
+  Native: PASS (SQLite + PG)
+  JS:     PASS (SQLite + PG)
+
+5. Contract Recalculation (Symbol + Behavior Combined):
+- C-01: 10/10 PASS (outbox_table_name, compile_outbox_ddl, OutboxEngine, OutboxEntry, OutboxStatus, OutboxFailOutcome, OutboxSubjectRef, claim_outbox_batch, ack_outbox, fail_outbox)
+- C-02: 7/7 PASS (scheduled_trigger_table_name, compile_scheduled_trigger_ddl, ScheduledTriggerEngine, ScheduledTriggerEntry, ScheduledTriggerKind, ScheduledTriggerStatus, drain_due_triggers)
+- C-03: 0/8 PASS (M-03/M-04 not started)
+- Total: 17/25 PASS, managed_effects_contracts_missing(down) = 8
+
+6. Risk & Milestone Verdict:
+- R-03 (PG multi-connection SKIP LOCKED concurrency for both Outbox and Timer): RETIRED
+- M-02: ACCEPTED -> 已完成 (milestones 2/4, risks 4/6, next-step -> M-03.1)

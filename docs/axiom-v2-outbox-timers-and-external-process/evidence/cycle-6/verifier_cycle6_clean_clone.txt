@@ -1,0 +1,57 @@
+=== Cycle 6 Independent Verifier Clean-Clone Report ===
+Verified Commit: f7e1b4d5ce2178ec2a034f3148fba01d80048fb5
+Clean Clone Path: /tmp/axiom-verify-c6 (detached HEAD, removed after run)
+PG Container: axiom-pg-test (127.0.0.1:55439, isolated axiom_test_* DBs only)
+
+--- 1. Exclusive Write Boundary (git diff --name-only origin/main...f7e1b4d5ce2178ec2a034f3148fba01d80048fb5) ---
+src/async_computations/external_process.mbt
+src/async_computations/external_process_test.mbt
+src/async_computations/field_patch_eval.mbt
+src/async_computations/field_patch_eval_wbtest.mbt
+src/async_computations/managed_effects_ddl.mbt
+src/async_computations/outbox.mbt
+src/async_computations/outbox_test.mbt
+src/async_computations/pkg.generated.mbti
+src/async_computations/scheduled_trigger.mbt
+src/async_computations/scheduled_trigger_test.mbt
+src/async_computations/v2_managed_effects_pg_concurrency_test.mbt
+out_of_bounds_count=0
+
+--- 2. Static Checks, Formatting, .mbti Native/JS Divergence, Perceus & Table Audit ---
+moon fmt --check: PASS (exit 0)
+moon info && git diff --exit-code src/async_computations/pkg.generated.mbti: PASS (0 drift)
+moon info --target js && diff -u native.mbti js.mbti: PASS (0 divergence)
+moon check --deny-warn --target native: PASS (0 warnings)
+moon check --deny-warn --target js: PASS (0 warnings)
+Perceus cycle-free check (ExternalProcessEngine fields): PASS (0 Controller fields)
+Non-canonical CREATE TABLE check: PASS (only _Outbox_, _ScheduledTrigger_, existing AsyncTask tables)
+
+--- 3. Worker Test Suite on Clean Clone (Native + JS, SQLite + Real PG) ---
+moon test -v src/async_computations --target native: Total tests: 40, passed: 40, failed: 0.
+NODE_PATH="$PWD/node_modules" moon test -v src/async_computations --target js: Total tests: 40, passed: 40, failed: 0.
+(Includes 35/35 regression baseline + 4 external_process_test suites + 1 v2_managed_effects_pg_concurrency_test suite)
+
+--- 4. Independent Adversarial Probes on Clean Clone (Native + JS, SQLite + Real PG) ---
+- VERIFIER-C6-PROBE-1A (dynamic on_started state_property via ScalarExpr::Coalesce + RecordStateMachine CancelDynJob + late settle_external_process Completed):
+  * Native: FAILED (src/async_computations/verifier_c6_probe_test.mbt:391 FAILED: `false` is not true — late Completed returned Applied instead of AlreadySettled, overwriting "cancelled" -> "completed" and incrementing quota_refunded 0 -> 1)
+  * JS: FAILED (identical failure)
+- VERIFIER-C6-PROBE-1B (dynamic on_started state_property + control-key update keeping trigger_match true):
+  * Native: FAILED (src/async_computations/verifier_c6_probe_test.mbt:571 FAILED: `Cancelled != Pending` — ExternalProcessEngine::before_commit falsely cancelled active Pending timeout because external_process_state_is_in_flight_simple ignored dynamic started state)
+  * JS: FAILED (identical failure)
+- VERIFIER-C6-PROBE-1C (dynamic on_started state_property + already-leased ExternalProcessTimeout reclaimed & drained after external cancellation):
+  * Native: FAILED (src/async_computations/verifier_c6_probe_test.mbt:971 FAILED: `false` is not true — drain_due_triggers returned Fired instead of StaleFenceSkipped, overwriting "cancelled" -> "expired" and incrementing quota_refunded 0 -> 1)
+  * JS: FAILED (identical failure)
+- VERIFIER-C6-PROBE-2-3-5 (multiple successful bt.dispatch + interleaved failed SAVEPOINT rollback in one BusinessTransaction + running->queued RetryRender fence 2 + zombie fence 1 StaleAttemptIgnored + direct settle_external_process Expired):
+  * Native: PASS (SQLite + Real PG)
+  * JS: PASS (SQLite + Real PG)
+- VERIFIER-C6-PROBE-4 (N:1 create_relation / delete_relation on non-local trigger_match):
+  * Native: PASS (SQLite + Real PG)
+  * JS: PASS (SQLite + Real PG)
+
+--- 5. Joint Symbol + Behavior Contract Count ---
+C-01: 10/10 PASS
+C-02: 7/7 PASS
+C-03: 4/8 PASS, 3 FAIL (ExternalProcessEngine::settle_external_process, settle_external_process, ExternalProcessEngine RuntimeHook — blocked by BUG-M03-01), 1 MISSING (managed_effects_generative_fuzz_test, planned for M-04)
+TOTAL: 21/25 PASS, managed_effects_contracts_missing(down) = 4
+
+Verdict: 不接受 (M-03 restored to 开放; renew M-03.1 worker #1/2 to fix BUG-M03-01)

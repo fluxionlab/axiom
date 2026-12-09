@@ -1,0 +1,63 @@
+=== Cycle 3 Independent Clean-Clone Verification (Commit 353f69bd4612a251da7d8a5e36de6afb578010b3) ===
+
+1. Clean Clone & Environment:
+   - Cloned commit: 353f69bd4612a251da7d8a5e36de6afb578010b3 (HEAD == origin/axiom-v2-outbox-timers-and-external-process)
+   - Base commit: ecd1576ceb9defc57b5d690004c0fdc79eaa5155 (origin/main)
+   - Exclusive write boundary: 8 changed files, all within src/async_computations/
+     - src/async_computations/field_patch_eval.mbt
+     - src/async_computations/field_patch_eval_wbtest.mbt
+     - src/async_computations/managed_effects_ddl.mbt
+     - src/async_computations/outbox.mbt
+     - src/async_computations/outbox_test.mbt
+     - src/async_computations/pkg.generated.mbti
+     - src/async_computations/scheduled_trigger.mbt
+     - src/async_computations/scheduled_trigger_test.mbt
+   - BOUNDARY_VIOLATIONS: 0
+
+2. Static & Format & Interface Hygiene Gates (Clean Clone):
+   - moon fmt --check: PASS
+   - moon info --target native vs pkg.generated.mbti git diff: PASS (0 drift)
+   - moon info --target native vs --target js diff: PASS (0 divergence)
+   - moon check --deny-warn --target native: PASS (0 warnings)
+   - moon check --deny-warn --target js: PASS (0 warnings)
+   - Perceus cycle audit:
+     - OutboxEngine: has_Controller_field=False
+     - ScheduledTriggerEngine: has_Controller_field=False (storage_cache : @storage.ERStorage? holds only core/driver/storage values; DAG forbids upward references)
+   - Stub/panic audit: managed_effects_ddl.mbt, outbox.mbt, field_patch_eval.mbt, scheduled_trigger.mbt stubs_or_aborts=[]
+
+3. Dual-Target Dual-DB Test Suite (Clean Clone):
+   - moon test -v src/async_computations --target native: 32/32 PASS (10 Q04-C02 + 3 Q04-M02-WB + 7 Q04-C01 + 12 existing Q06)
+   - NODE_PATH="$PWD/node_modules" moon test -v src/async_computations --target js: 32/32 PASS (32/32)
+   - Total clean-clone suite duration (clone + ensure-deps + fmt + info + check + native/js 32/32 tests): 22s
+
+4. Verification of Cycle 2 Defects & Gap Closure:
+   - BUG-M02-02 (Scientific notation Double/Json::Number -> DecimalValue across FieldPatchExpr/ScalarExpr/OutboxSpec):
+     CLOSED — Q04-M02-WB-03 PASS + VERIFIER-C3-PROBE-3 PASS (SQLite & real PostgreSQL, native & js).
+   - BUG-M02-03 (ScheduledTriggerSpec relation-path match_exp same-tx register/refresh/cancel):
+     CLOSED — Q04-C02-BUG-M02-03 PASS + VERIFIER-C3-PROBE-2 PASS (2-hop `team.org.tier` and `n:n` `tags.code` on SQLite & PG, native & js) + VERIFIER-C3-PROBE-5 PASS (`PlanDriven` blind update 0 pre-SELECTs preserved on non-local `match_exp`).
+   - ExternalProcessTimeout e2e test coverage gap:
+     CLOSED — Q04-C02-EXTPROC-TIMEOUT PASS on SQLite & real PostgreSQL (native & js).
+   - BUG-M02-01 (Combined dispatch failure channel / own-dispatch cancel vs external cancel):
+     Original repro (`Q04-C02-BUG-M02-01`) PASS, BUT Cycle 3 fix relies on lossy heuristics (`mutations_touched_host` only checking `spec.host_entity` + unconditional `status = 'cancelled'` matching in `record_trigger_failure`), leaving two blocking defects in the same state-model/failure-channel mechanism (BUG-M02-04 & BUG-M02-05).
+
+5. Independent Adversarial Probes (Clean Clone, native + js):
+   - VERIFIER-C3-PROBE-1 (Relation-path trigger `org.tier == "vip"` with `target_interaction` mutating RELATED entity `Org.tier = "free"` + `on_due_patches`):
+     FAIL (BUG-M02-04) on native & js (SQLite & PG):
+     `FAILED: 0 != 1` — `before_commit` inside `target_interaction` cancelled the leased trigger row (`lease_owner = NULL`), `mutations_touched_host` returned `false` (only `Org` was mutated), so Step 3 `verify_trigger_lease_or_dispatched_cancel_in_tx(..., allow_own_cancel=false)` returned `false`, silently dropping `on_due_patches`, dropping the `Fired` outcome (`drain_due_triggers` returned `[]`), leaving trigger `Cancelled`, and leaking `__axiom_st_prog__:*` in `_RealDictionary_`.
+   - VERIFIER-C3-PROBE-2 (2-hop `team.org.tier == "vip"` and `n:n` `tags.code == "urgent"` relation-path `match_exp` same-tx register/cancel on SQLite & PG):
+     PASS (native & js).
+   - VERIFIER-C3-PROBE-3 (Scientific notation `0.0000001` across `FieldPatchExpr::Literal` + `OutboxSpec` `BoolExp` `Decimal(18, 8)` on SQLite & PG):
+     PASS (native & js).
+   - VERIFIER-C3-PROBE-4 (Concurrent external `cancel_trigger` arriving on a separate PG connection while `target_interaction` fails on attempt 1):
+     FAIL (BUG-M02-05) on native & js (real PostgreSQL `max_connections=4`):
+     `FAILED: Pending != Cancelled` — `record_trigger_failure` unconditionally matched `status = 'cancelled' AND generation_fence = ... AND due_at_ms = ...` even though no stage of this dispatch had succeeded or cancelled the trigger, resurrecting the explicitly `Cancelled` trigger back to `Pending` (`attempts = 1`) and returning `FailedRetry`.
+   - VERIFIER-C3-PROBE-5 (`PlanDriven` blind update preservation on non-local relation-path `ScheduledTriggerSpec` via `SqlSpyDriver`):
+     PASS (`select_sqls.length() == 0`).
+
+6. Independent Contract Slice Count (Clean Clone, Behavioral + Symbol Qualification):
+   - C-01 (Outbox Engine & DDL): checked=10, pass=10, fail=0, unknown=0
+   - C-02 (ScheduledTrigger Engine & drain_due_triggers): checked=7, pass=5, fail=2, unknown=0
+     - pass: scheduled_trigger_table_name, compile_scheduled_trigger_ddl, ScheduledTriggerEngine, ScheduledTriggerStatus, DrainTriggerOutcome
+     - fail (behavioral blocking defects): ScheduledTriggerEngine::drain_due_triggers (BUG-M02-04, BUG-M02-05), drain_due_triggers (BUG-M02-04, BUG-M02-05)
+   - C-03 (ExternalProcess Engine & settle_external_process): checked=8, pass=0, fail=8, unknown=0
+   - TOTAL: checked=25, pass=15, fail=10, unknown=0

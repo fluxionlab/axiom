@@ -1,0 +1,46 @@
+=== Cycle 8 Worker M-04.1 Contract, Boundary, 150-Seed & PR Merge Audit ===
+base_origin_main=ecd1576ceb9defc57b5d690004c0fdc79eaa5155
+branch_head=eaf3cd19a73ae8ec172dc59d60c0b3aef776beb7
+--- 1. Exclusive Write Boundary (git diff --name-only origin/main...HEAD) ---
+src/async_computations/external_process.mbt
+src/async_computations/external_process_test.mbt
+src/async_computations/field_patch_eval.mbt
+src/async_computations/field_patch_eval_wbtest.mbt
+src/async_computations/managed_effects_ddl.mbt
+src/async_computations/managed_effects_generative_fuzz_test.mbt
+src/async_computations/outbox.mbt
+src/async_computations/outbox_test.mbt
+src/async_computations/pkg.generated.mbti
+src/async_computations/scheduled_trigger.mbt
+src/async_computations/scheduled_trigger_test.mbt
+src/async_computations/v2_managed_effects_pg_concurrency_test.mbt
+out_of_bounds_count=0
+--- 2. Perceus Zero-Cycle & Extra System Table Audit ---
+controller_field_in_engines=0
+--- 3. Contract Symbol & Suite Check (C-01: 10, C-02: 7, C-03: 8 -> Total 25) ---
+C-01 PASS: outbox_table_name
+C-01 PASS: compile_outbox_ddl
+C-01 PASS: pub struct OutboxEngine
+C-01 PASS: OutboxEngine::claim_outbox_batch
+C-01 PASS: OutboxEngine::ack_outbox
+C-01 PASS: OutboxEngine::fail_outbox
+C-01 PASS: OutboxEngine::replay_dead_letter
+C-01 PASS: OutboxEngine::reclaim_expired_leases
+C-01 PASS: OutboxEngine::cleanup_terminal_entries
+C-01 PASS: pub impl @runtime.PiiErasureHook for OutboxEngine
+C-02 PASS: scheduled_trigger_table_name
+C-02 PASS: compile_scheduled_trigger_ddl
+C-02 PASS: pub struct ScheduledTriggerEngine
+C-02 PASS: ScheduledTriggerEngine::drain_due_triggers
+C-02 PASS: pub async fn drain_due_triggers
+C-02 PASS: pub(all) enum ScheduledTriggerStatus
+C-02 PASS: pub(all) enum DrainTriggerOutcome
+C-03 PASS: pub struct ExternalProcessEngine
+C-03 PASS: ExternalProcessEngine::settle_external_process
+C-03 PASS: pub async fn settle_external_process
+C-03 PASS: pub(all) enum ExternalProcessOutcome
+C-03 PASS: pub(all) enum SettleOutcome
+C-03 PASS: pub impl @runtime.RuntimeHook for ExternalProcessEngine
+C-03 PASS: v2_managed_effects_pg_concurrency_test
+C-03 PASS: managed_effects_generative_fuzz_test
+TOTAL_SLICE_SUMMARY: total=25, pass=25, missing=0

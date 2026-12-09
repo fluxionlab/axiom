@@ -1,0 +1,52 @@
+=== Cycle 4 Verifier Independent Clean-Clone Verification ===
+Verified commit: e032401e8e15e534c5e739c7e41b7abdb82bfce0
+Clean clone path: /tmp/axiom-q04-c4-verify (detached HEAD at e032401, deleted after verification)
+
+1. Exclusive Write Boundary Check (git diff --name-only origin/main...e032401):
+- src/async_computations/field_patch_eval.mbt
+- src/async_computations/field_patch_eval_wbtest.mbt
+- src/async_computations/managed_effects_ddl.mbt
+- src/async_computations/outbox.mbt
+- src/async_computations/outbox_test.mbt
+- src/async_computations/pkg.generated.mbti
+- src/async_computations/scheduled_trigger.mbt
+- src/async_computations/scheduled_trigger_test.mbt
+Result: PASS (8 files, all within src/async_computations/**, 0 out-of-bounds).
+
+2. Formatting, Interface Hygiene (.mbti native vs js), Static Check, and Test Suite (Clean Clone):
+- moon fmt --check: PASS
+- moon info --target native + git diff --exit-code pkg.generated.mbti: PASS (0 drift)
+- moon info --target js + diff -u native vs js pkg.generated.mbti: PASS (0 divergence)
+- moon check --deny-warn --target native: PASS (0 warnings)
+- moon check --deny-warn --target js: PASS (0 warnings)
+- moon test -v src/async_computations --target native: PASS (34/34, 0 failed)
+- NODE_PATH="$PWD/node_modules" moon test -v src/async_computations --target js: PASS (34/34, 0 failed)
+
+3. Structural Modification Verification for BUG-M02-04 & BUG-M02-05:
+- Verified mutations_touched_host, TriggerDispatchProgress.host_mutated, verify_trigger_lease_or_dispatched_cancel_in_tx, mark_dispatched_trigger_fired_in_tx, mark_dispatched_trigger_stale_in_tx, and `OR status = 'cancelled'` are completely removed from scheduled_trigger.mbt.
+- Verified cancel_scheduled_trigger_by_key_in_tx and before_commit non-local reconciliation only cancel `status = 'pending'`, preserving exclusive `leased` ownership.
+- Verified Perceus cycle-free invariant: ScheduledTriggerEngine has no back-reference to @runtime.Controller.
+
+4. Independent Adversarial Probes on Clean Clone (SQLite + Real PostgreSQL 127.0.0.1:55439, Native + JS):
+- VERIFIER-C4-PROBE-2 (n:n relation self-dispatch delete_relation + on_due_patches):
+  Native: PASS (SQLite + PG)
+  JS:     PASS (SQLite + PG)
+- VERIFIER-C4-PROBE-3 (single-stage target_interaction re-arming due_at_ms to future preserves Pending and returns Fired):
+  Native: PASS (SQLite + PG)
+  JS:     PASS (SQLite + PG)
+- VERIFIER-C4-PROBE-1 (multi-stage trigger Stage 1 succeeds, Stage 2 fails -> host leaves match_exp [Cancelled] -> host re-enters & re-arms new deadline -> next drain_due_triggers MUST run Stage 1 again):
+  Native: FAILED: `1 != 2` (notify_calls remained 1; stale `_RealDictionary_` key `__axiom_st_prog__:<id>:<fence>` skipped Stage 1 on new armed cycle!)
+  JS:     FAILED: `1 != 2`
+- VERIFIER-C4-PROBE-4 (multi-stage trigger Stage 1 succeeds, Stage 2 fails -> direct host due_at_ms postponement re-arm via upsert -> next drain_due_triggers MUST run Stage 1 again):
+  Native: FAILED: `1 != 2` (notify_calls remained 1; stale `_RealDictionary_` key `__axiom_st_prog__:<id>:<fence>` skipped Stage 1 on re-armed cycle!)
+  JS:     FAILED: `1 != 2`
+
+5. Additional Same-Root-Cause Code Audit Finding (scheduled_trigger.mbt):
+- Lines 1992-1998 (`record_trigger_failure`) and 2911-2917 (`execute_spec_trigger_with_dispatch` Step 3):
+  When `verify_trigger_lease_in_tx` returns `false`, the code unconditionally clears `prog_key` (`set_global_value_in_tx(tx, prog_key, Null)`) without checking whether the row is now actively `leased` by another worker that reclaimed an expired lease. A late/expired worker can therefore wipe the active successor worker's stage progress key.
+
+6. Contract Recalculation (Symbol + Behavior Combined):
+- C-01: 10/10 PASS
+- C-02: 6/7 PASS (drain_due_triggers blocked by BUG-M02-06)
+- C-03: 0/8 PASS (M-03/M-04 not started)
+- Total: 16/25 PASS, managed_effects_contracts_missing(down) = 9

@@ -1,0 +1,23 @@
+=== gh pr create --fill ===
+Warning: 1 uncommitted change
+PR_URL=https://github.com/fluxionlab/axiom/pull/5
+=== gh pr merge --merge ===
+=== Verify origin/main ancestry ===
+From https://github.com/fluxionlab/axiom
+   ecd1576..5971989  main       -> origin/main
+HEAD=eaf3cd19a73ae8ec172dc59d60c0b3aef776beb7
+origin/main=5971989f31b6c608f55c3b891ae6b181de6b89d4
+IS_ANCESTOR_OF_ORIGIN_MAIN=true
+=== git diff --name-only ecd1576ceb9defc57b5d690004c0fdc79eaa5155..origin/main ===
+src/async_computations/external_process.mbt
+src/async_computations/external_process_test.mbt
+src/async_computations/field_patch_eval.mbt
+src/async_computations/field_patch_eval_wbtest.mbt
+src/async_computations/managed_effects_ddl.mbt
+src/async_computations/managed_effects_generative_fuzz_test.mbt
+src/async_computations/outbox.mbt
+src/async_computations/outbox_test.mbt
+src/async_computations/pkg.generated.mbti
+src/async_computations/scheduled_trigger.mbt
+src/async_computations/scheduled_trigger_test.mbt
+src/async_computations/v2_managed_effects_pg_concurrency_test.mbt
