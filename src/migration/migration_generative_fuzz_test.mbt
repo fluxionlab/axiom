@@ -64,7 +64,7 @@ priv enum GenMutation {
   AddProperty(
     entity_name~ : String,
     property_name~ : String,
-    default_kind~ : GenDefaultKind
+    default_kind~ : GenDefaultKind,
   )
   AddEntity(entity_name~ : String)
   AddRelation(
@@ -73,7 +73,7 @@ priv enum GenMutation {
     target~ : String,
     source_property~ : String,
     target_property~ : String,
-    has_weight~ : Bool
+    has_weight~ : Bool,
   )
   AddGlobalCount(dict_name~ : String, source_entity~ : String)
   AddGlobalSummation(dict_name~ : String, source_entity~ : String)
@@ -82,7 +82,7 @@ priv enum GenMutation {
     property_name~ : String,
     relation_name~ : String,
     relation_property~ : String,
-    target_entity~ : String
+    target_entity~ : String,
   )
 }
 
@@ -264,8 +264,8 @@ fn gen_fuzz_make_plan(
   let v2_nn = if is_pg { c_rng.chance(2, 5) } else { v1_nn }
   let constraint_case : GenConstraintCase = {
     entity_name: c_ent,
-    v1: { unique: v1_uq, non_null: v1_nn },
-    v2: { unique: v2_uq, non_null: v2_nn },
+    v1: { unique: v1_uq, non_null: v1_nn, },
+    v2: { unique: v2_uq, non_null: v2_nn, },
   }
 
   let build_schema = fn(is_v2 : Bool) -> @core.Schema raise {
@@ -292,7 +292,11 @@ fn gen_fuzz_make_plan(
       if is_v2 {
         for m in mutations {
           match m {
-            GenMutation::AddProperty(entity_name~, property_name~, default_kind~) =>
+            GenMutation::AddProperty(
+              entity_name~,
+              property_name~,
+              default_kind~,
+            ) =>
               if entity_name == ename {
                 match default_kind {
                   GenDefaultKind::DefLiteral =>
@@ -660,7 +664,10 @@ async fn run_generative_fuzz_seed(
           let tid = trows[rng.next_int(trows.length())].id().unwrap_or("")
           let rprops : Map[String, @driver.SqlValue] = if rd.has_weight {
             Map([
-              ("weight", @driver.SqlValue::Int((1 + rng.next_int(10)).to_int64())),
+              (
+                "weight",
+                @driver.SqlValue::Int((1 + rng.next_int(10)).to_int64()),
+              ),
             ])
           } else {
             Map([])
@@ -713,7 +720,8 @@ async fn run_generative_fuzz_seed(
     let use_driver_fault = seed % 4 == 0
     let drv_try1 = open_driver()
     let fail_call = 2 + rng.next_int(18)
-    let picked_pt = all_fault_points[1 + rng.next_int(all_fault_points.length() - 1)]
+    let picked_pt = all_fault_points[1 +
+      rng.next_int(all_fault_points.length() - 1)]
     let (drv_for_try1, fault_drv_opt, phase_inj_opt) : (
       &@driver.DatabaseDriver,
       @migration.FaultInjectingDriver?,
@@ -733,7 +741,11 @@ async fn run_generative_fuzz_seed(
       )
     }
 
-    let ctrl_try1 = gen_fuzz_build_controller(plan.v2_schema, drv_for_try1, clock)
+    let ctrl_try1 = gen_fuzz_build_controller(
+      plan.v2_schema,
+      drv_for_try1,
+      clock,
+    )
     let diff1 = engine.generate_migration_diff(ctrl_try1, handlers~)
     let approved1 = @migration.approve_migration_diff(
       diff1,
@@ -863,7 +875,9 @@ async fn run_generative_fuzz_seed(
     None => {
       drv_v2.close()
       fail(
-        fail_ctx("oracle-run-state", "missing _MigrationRunState_ after migrate"),
+        fail_ctx(
+          "oracle-run-state", "missing _MigrationRunState_ after migrate",
+        ),
       )
     }
   }
@@ -955,7 +969,8 @@ async fn run_generative_fuzz_seed(
     v1_rel_names,
     ignore_v2_added,
   )
-  try {
+  {
+    errdefer @async.protect_from_cancel(async fn() { drv_v2.close() })
     mig_fuzz_assert_snapshot_equal(
       before_snap,
       after_snap,
@@ -963,11 +978,6 @@ async fn run_generative_fuzz_seed(
       Map([]),
       fail_ctx("oracle-1-fidelity", "v1 snapshot mismatch"),
     )
-  } catch {
-    err => {
-      drv_v2.close()
-      raise err
-    }
   }
 
   // Oracle 2 & 3: Default backfill + new computation backfill vs independent naive oracle
@@ -980,8 +990,7 @@ async fn run_generative_fuzz_seed(
           let actual = r.get(property_name)
           let expected : @driver.SqlValue = match default_kind {
             GenDefaultKind::DefLiteral => @driver.SqlValue::Int(5L)
-            GenDefaultKind::DefNowMs =>
-              @driver.SqlValue::Int(ctrl_v2.now_ms())
+            GenDefaultKind::DefNowMs => @driver.SqlValue::Int(ctrl_v2.now_ms())
             GenDefaultKind::DefNamedGen =>
               @driver.SqlValue::Text("gen:" + mig_fuzz_sql_text(r.get("label")))
           }
@@ -1135,7 +1144,9 @@ async fn run_generative_fuzz_seed(
     let cid = created.id().unwrap_or("")
     if cid.length() == 0 {
       drv_v2.close()
-      fail(fail_ctx("oracle-4-smoke", "create_fact returned empty id on " + ename))
+      fail(
+        fail_ctx("oracle-4-smoke", "create_fact returned empty id on " + ename),
+      )
     }
     let _ = ctrl_v2.update_fact(
       ename,
@@ -1335,9 +1346,7 @@ async fn run_generative_fuzz_seed(
   }
 
   // Live constraint behavior probes derived independently from v2 declaration
-  let probe_accepts = async fn(
-    data : Map[String, @driver.SqlValue],
-  ) -> Bool {
+  let probe_accepts = async fn(data : Map[String, @driver.SqlValue]) -> Bool {
     try {
       let _ = ctrl_v2.create_fact(plan.constraint_case.entity_name, data)
       true

@@ -11,9 +11,7 @@ async fn q1_assert_bad_truth_fails(
   run : async () -> Unit,
 ) -> Unit {
   let mut caught_msg : String? = None
-  try {
-    run()
-  } catch {
+  run() catch {
     err => caught_msg = Some(@debug.to_string(err))
   }
   match caught_msg {
@@ -68,44 +66,35 @@ async fn q1_run_qualification_on_backend(
 
   // 2. Eight injected bad-truth fault classes across both fuzz oracles
   // (a) Generative fuzz oracle: MissingDefaultBackfill
-  q1_assert_bad_truth_fails(
-    backend_label + "/Gen:MissingDefaultBackfill",
-    async fn() {
-      run_generative_fuzz_seed(
-        backend_label,
-        sqlite_path,
-        pg_url,
-        1,
-        bad_truth=GenFuzzBadTruth::MissingDefaultBackfill,
-      )
-    },
-  )
+  q1_assert_bad_truth_fails(backend_label + "/Gen:MissingDefaultBackfill", async fn() {
+    run_generative_fuzz_seed(
+      backend_label,
+      sqlite_path,
+      pg_url,
+      1,
+      bad_truth=GenFuzzBadTruth::MissingDefaultBackfill,
+    )
+  })
   // (b) Generative fuzz oracle: AggregateCountDrift
-  q1_assert_bad_truth_fails(
-    backend_label + "/Gen:AggregateCountDrift",
-    async fn() {
-      run_generative_fuzz_seed(
-        backend_label,
-        sqlite_path,
-        pg_url,
-        3,
-        bad_truth=GenFuzzBadTruth::AggregateCountDrift,
-      )
-    },
-  )
+  q1_assert_bad_truth_fails(backend_label + "/Gen:AggregateCountDrift", async fn() {
+    run_generative_fuzz_seed(
+      backend_label,
+      sqlite_path,
+      pg_url,
+      3,
+      bad_truth=GenFuzzBadTruth::AggregateCountDrift,
+    )
+  })
   // (c) Generative fuzz oracle: DataFidelityMutation
-  q1_assert_bad_truth_fails(
-    backend_label + "/Gen:DataFidelityMutation",
-    async fn() {
-      run_generative_fuzz_seed(
-        backend_label,
-        sqlite_path,
-        pg_url,
-        5,
-        bad_truth=GenFuzzBadTruth::DataFidelityMutation,
-      )
-    },
-  )
+  q1_assert_bad_truth_fails(backend_label + "/Gen:DataFidelityMutation", async fn() {
+    run_generative_fuzz_seed(
+      backend_label,
+      sqlite_path,
+      pg_url,
+      5,
+      bad_truth=GenFuzzBadTruth::DataFidelityMutation,
+    )
+  })
   // (d) Generative fuzz oracle: KillResumeIncompleteConvergence (seed=2 triggers deterministic phase fault)
   q1_assert_bad_truth_fails(
     backend_label + "/Gen:KillResumeIncompleteConvergence",
@@ -245,8 +234,7 @@ async test "[Q07-C3-Q1] bad-truth sensitivity qualification (>=8 injected faults
   let live_seeds = mig_fuzz_seed_count()
   assert_true(live_seeds >= 1)
   match @driver.get_env("AXIOM_MIGRATION_FUZZ_SEEDS") {
-    Some(raw) =>
-      assert_eq(live_seeds, mig_fuzz_parse_seed_count(Some(raw), 40))
+    Some(raw) => assert_eq(live_seeds, mig_fuzz_parse_seed_count(Some(raw), 40))
     None => assert_eq(live_seeds, 40)
   }
 

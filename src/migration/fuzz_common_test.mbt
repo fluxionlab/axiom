@@ -10,7 +10,7 @@ priv struct MigFuzzRng {
 ///|
 fn MigFuzzRng::new(seed : Int32) -> MigFuzzRng {
   let u = seed.reinterpret_as_uint()
-  { state: u * 0x9E3779B9U + 0x7F4A7C15U }
+  { state: u * 0x9E3779B9U + 0x7F4A7C15U, }
 }
 
 ///|
@@ -225,7 +225,8 @@ async fn mig_fuzz_take_snapshot(
     }
     entities.set(ename, by_id)
   }
-  let relations : Map[String, Map[String, Map[String, @driver.SqlValue]]] = Map([])
+  let relations : Map[String, Map[String, Map[String, @driver.SqlValue]]] = Map([],
+  )
   for rname in relation_names {
     let links = ctrl.find_relations(rname)
     let by_key : Map[String, Map[String, @driver.SqlValue]] = Map([])
@@ -247,7 +248,7 @@ async fn mig_fuzz_take_snapshot(
     }
     relations.set(rname, by_key)
   }
-  { entities, relations }
+  { entities, relations, }
 }
 
 ///|
@@ -311,7 +312,12 @@ fn mig_fuzz_assert_snapshot_equal(
     for id, _ in after_rows {
       if before_rows.get(id) is None {
         fail(
-          ctx + ": " + ename + "#" + id + " appeared unexpectedly after migration",
+          ctx +
+          ": " +
+          ename +
+          "#" +
+          id +
+          " appeared unexpectedly after migration",
         )
       }
     }

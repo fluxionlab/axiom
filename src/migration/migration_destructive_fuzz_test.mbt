@@ -191,7 +191,9 @@ fn destr_make_callbacks() -> @computations.ComputationCallbacks {
   cbs.register_transform_property("migd_b_gone", fn(_ctx, rec_opt) {
     match rec_opt {
       Some(r) =>
-        Some(@driver.SqlValue::Bool(mig_fuzz_sql_text(r.get("label")) == "gone"))
+        Some(
+          @driver.SqlValue::Bool(mig_fuzz_sql_text(r.get("label")) == "gone"),
+        )
       None => Some(@driver.SqlValue::Bool(false))
     }
   })
@@ -292,8 +294,8 @@ fn destr_build_schema(
   }
   let add_b_is_deleted = is_v2 &&
     (match mutation {
-      DestrMutation::HardDeletion
-      | DestrMutation::HardDeletionStateOnly(..) => true
+      DestrMutation::HardDeletion | DestrMutation::HardDeletionStateOnly(..) =>
+        true
       _ => false
     })
   if add_b_is_deleted {
@@ -345,7 +347,10 @@ fn destr_build_schema(
   let ent_big = @core.Entity::filtered(
     "MigBig",
     base_entity="MigDrv",
-    match_exp=@core.BoolExp::atom("value", @core.MatchOp::Gt(Json::number(50.0))),
+    match_exp=@core.BoolExp::atom(
+      "value",
+      @core.MatchOp::Gt(Json::number(50.0)),
+    ),
   )
 
   let remove_b = is_v2 && mutation == DestrMutation::BlockedRemoveNonEmptyEntity
@@ -516,10 +521,7 @@ fn destr_naive_derived_values(
   for r in a_rows {
     let sc = mig_fuzz_sql_int(r.get("score")).unwrap_or(0L)
     match mutation {
-      DestrMutation::TransformShrink =>
-        if sc > 50L {
-          out.push(sc.to_double())
-        }
+      DestrMutation::TransformShrink => if sc > 50L { out.push(sc.to_double()) }
       DestrMutation::TransformValueChange =>
         if sc > 0L {
           out.push(sc.to_double() * 0.7)
@@ -595,7 +597,7 @@ async fn run_destructive_fuzz_seed(
     match rng.next_int(5) {
       0 => {
         // create A
-        let sc = (rng.next_int(100)).to_int64()
+        let sc = rng.next_int(100).to_int64()
         let fields : Map[String, @driver.SqlValue] = Map([
           ("label", @driver.SqlValue::Text("a_" + op_i.to_string())),
           ("score", @driver.SqlValue::Int(sc)),
@@ -610,8 +612,12 @@ async fn run_destructive_fuzz_seed(
       }
       1 => {
         // create B (+ optional reliance child)
-        let lbl = if rng.chance(1, 3) { "gone" } else { "keep_" + op_i.to_string() }
-        let sc = (rng.next_int(100)).to_int64()
+        let lbl = if rng.chance(1, 3) {
+          "gone"
+        } else {
+          "keep_" + op_i.to_string()
+        }
+        let sc = rng.next_int(100).to_int64()
         let brec = ctrl_v1.create_fact(
           "MigB",
           Map([
@@ -713,10 +719,11 @@ async fn run_destructive_fuzz_seed(
     b_keep.id().unwrap_or(""),
     b_keep_child.id().unwrap_or(""),
   )
-  let mk_a = fn(lbl : String, sc : Int64, manual_tag : String) -> Map[
-    String,
-    @driver.SqlValue,
-  ] {
+  let mk_a = fn(
+    lbl : String,
+    sc : Int64,
+    manual_tag : String,
+  ) -> Map[String, @driver.SqlValue] {
     let m : Map[String, @driver.SqlValue] = Map([
       ("label", @driver.SqlValue::Text(lbl)),
       ("score", @driver.SqlValue::Int(sc)),
@@ -937,14 +944,12 @@ async fn run_destructive_fuzz_seed(
           reason="injected spurious new-host approval",
         ),
       )
-      { ..raw_diff, required_decisions: reqs }
+      { ..raw_diff, required_decisions: reqs, }
     } else {
       raw_diff
     }
 
-    let comp_overrides : Map[String, @migration.ComputationDecisionKind] = Map(
-      [],
-    )
+    let comp_overrides : Map[String, @migration.ComputationDecisionKind] = Map([])
     let omit_scopes : Map[String, Bool] = Map([])
     let empty_scopes : Map[String, Bool] = Map([])
     let b_is_del_ctx = "MigB." + @core.hard_deletion_property_name
@@ -988,8 +993,7 @@ async fn run_destructive_fuzz_seed(
       drv_blk.close()
       fail(
         fail_ctx(
-          "blocked-diff",
-          "blocked mutation produced ZERO blocking_changes",
+          "blocked-diff", "blocked mutation produced ZERO blocking_changes",
         ),
       )
     }
@@ -1019,8 +1023,7 @@ async fn run_destructive_fuzz_seed(
       drv_blk.close()
       fail(
         fail_ctx(
-          "blocked-migrate",
-          "blocked destructive mutation was silently migrated (fail-open)",
+          "blocked-migrate", "blocked destructive mutation was silently migrated (fail-open)",
         ),
       )
     }
@@ -1037,8 +1040,7 @@ async fn run_destructive_fuzz_seed(
       drv_probe.close()
       fail(
         fail_ctx(
-          "blocked-lossless",
-          "v1 attach after blocked migration was not Exact",
+          "blocked-lossless", "v1 attach after blocked migration was not Exact",
         ),
       )
     }
@@ -1048,7 +1050,8 @@ async fn run_destructive_fuzz_seed(
       ["MigRelAB", "MigBChildren"],
       ignore_fields,
     )
-    try {
+    {
+      errdefer @async.protect_from_cancel(async fn() { drv_probe.close() })
       mig_fuzz_assert_snapshot_equal(
         before_snap,
         after_blk,
@@ -1056,11 +1059,6 @@ async fn run_destructive_fuzz_seed(
         Map([]),
         fail_ctx("blocked-lossless", "blocked migration mutated v1 data"),
       )
-    } catch {
-      err => {
-        drv_probe.close()
-        raise err
-      }
     }
     drv_probe.close()
     return
@@ -1072,7 +1070,8 @@ async fn run_destructive_fuzz_seed(
     let use_driver_fault = seed % 4 == 0
     let drv_try1 = open_driver()
     let fail_call = 2 + rng.next_int(22)
-    let picked_pt = all_fault_points[1 + rng.next_int(all_fault_points.length() - 1)]
+    let picked_pt = all_fault_points[1 +
+      rng.next_int(all_fault_points.length() - 1)]
     let (drv_for_try1, fault_drv_opt, phase_inj_opt) : (
       &@driver.DatabaseDriver,
       @migration.FaultInjectingDriver?,
@@ -1093,13 +1092,9 @@ async fn run_destructive_fuzz_seed(
     }
     let ctrl_try1 = destr_build_controller(v2_schema, drv_for_try1, clock)
     let (diff1, approved1) = build_approved(ctrl_try1)
-    try {
+    {
+      errdefer @async.protect_from_cancel(async fn() { drv_try1.close() })
       assert_approval_necessity(diff1, approved1)
-    } catch {
-      err => {
-        drv_try1.close()
-        raise err
-      }
     }
     match fault_drv_opt {
       Some(fd) => fd.arm(fail_call)
@@ -1168,13 +1163,9 @@ async fn run_destructive_fuzz_seed(
     let drv_mig = open_driver()
     let ctrl_mig = destr_build_controller(v2_schema, drv_mig, clock)
     let (diff, approved) = build_approved(ctrl_mig)
-    try {
+    {
+      errdefer @async.protect_from_cancel(async fn() { drv_mig.close() })
       assert_approval_necessity(diff, approved)
-    } catch {
-      err => {
-        drv_mig.close()
-        raise err
-      }
     }
     try {
       let _ = engine.migrate(
@@ -1217,15 +1208,14 @@ async fn run_destructive_fuzz_seed(
         [],
       )
     }
-    DestrFuzzBadTruth::FilteredExitMissedDownstream => {
+    DestrFuzzBadTruth::FilteredExitMissedDownstream =>
       // Simulate FilteredEntity exit not propagating to downstream bigSum
       ctrl_v2.storage.set_global_value(
         drv_v2,
         "migd_big_sum",
         @driver.SqlValue::Float(999999.0),
       )
-    }
-    DestrFuzzBadTruth::StateOnlyUnexpectedDeletion => {
+    DestrFuzzBadTruth::StateOnlyUnexpectedDeletion =>
       // Simulate HardDeletionStateOnly mistakenly deleting a 'gone' B row
       for gid, _ in gone_b_ids {
         let _ = ctrl_v2.delete_fact(
@@ -1234,7 +1224,6 @@ async fn run_destructive_fuzz_seed(
         )
         break
       }
-    }
     _ => ()
   }
 
@@ -1257,7 +1246,8 @@ async fn run_destructive_fuzz_seed(
       expect_del_endpoints.set(id, true)
     }
   }
-  try {
+  {
+    errdefer @async.protect_from_cancel(async fn() { drv_v2.close() })
     mig_fuzz_assert_snapshot_equal(
       before_snap,
       after_snap,
@@ -1265,11 +1255,6 @@ async fn run_destructive_fuzz_seed(
       expect_del_endpoints,
       fail_ctx("oracle-1-fidelity", "post-migration snapshot mismatch"),
     )
-  } catch {
-    err => {
-      drv_v2.close()
-      raise err
-    }
   }
 
   // Oracle 2: Mutation-specific independent naive recomputation oracle
@@ -1343,14 +1328,16 @@ async fn run_destructive_fuzz_seed(
           drv_v2.close()
           fail(
             fail_ctx(
-              "oracle-2-hard-del",
-              "'gone' MigB row survived _isDeleted_ recompute",
+              "oracle-2-hard-del", "'gone' MigB row survived _isDeleted_ recompute",
             ),
           )
         }
       }
       let cnt_b = ctrl_v2.get_global_value("migd_cnt_b")
-      if !mig_fuzz_sql_eq(cnt_b, Some(@driver.SqlValue::Int(b_rows.length().to_int64()))) {
+      if !mig_fuzz_sql_eq(
+          cnt_b,
+          Some(@driver.SqlValue::Int(b_rows.length().to_int64())),
+        ) {
         drv_v2.close()
         fail(
           fail_ctx(
@@ -1383,7 +1370,10 @@ async fn run_destructive_fuzz_seed(
     DestrMutation::HardDeletionStateOnly(..) => {
       let b_rows = ctrl_v2.find_records("MigB")
       let cnt_b = ctrl_v2.get_global_value("migd_cnt_b")
-      if !mig_fuzz_sql_eq(cnt_b, Some(@driver.SqlValue::Int(b_rows.length().to_int64()))) {
+      if !mig_fuzz_sql_eq(
+          cnt_b,
+          Some(@driver.SqlValue::Int(b_rows.length().to_int64())),
+        ) {
         drv_v2.close()
         fail(
           fail_ctx(
@@ -1434,8 +1424,7 @@ async fn run_destructive_fuzz_seed(
         drv_v2.close()
         fail(
           fail_ctx(
-            "oracle-2-remove-empty",
-            "MigRetired table still exists in catalog after approved EmptyFactRecordRemoval",
+            "oracle-2-remove-empty", "MigRetired table still exists in catalog after approved EmptyFactRecordRemoval",
           ),
         )
       }
@@ -1673,8 +1662,7 @@ async fn run_destructive_fuzz_seed(
         drv_v2.close()
         fail(
           fail_ctx(
-            "oracle-3-smoke-newhost",
-            "new host MigMir failed to hard-delete mirrored score=10 row live",
+            "oracle-3-smoke-newhost", "new host MigMir failed to hard-delete mirrored score=10 row live",
           ),
         )
       }
@@ -1698,8 +1686,7 @@ async fn run_destructive_fuzz_seed(
         drv_v2.close()
         fail(
           fail_ctx(
-            "oracle-3-smoke-state-only",
-            "post-migration 'gone' MigB row survived after StateOnly migration",
+            "oracle-3-smoke-state-only", "post-migration 'gone' MigB row survived after StateOnly migration",
           ),
         )
       }
