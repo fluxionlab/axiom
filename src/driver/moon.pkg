@@ -4,6 +4,13 @@ import {
   "moonbitlang/core/encoding/utf8",
 }
 
+#cfg(target="native")
+import {
+  "moonbitlang/core/async/cond_var",
+  "moonbitlang/core/async/raw_fd",
+  "moonbitlang/core/async/types",
+}
+
 #cfg(target="js")
 import {
   "moonbitlang/core/async/js_async",
@@ -17,6 +24,7 @@ options(
     "sqlite_native.mbt": [ "native" ],
     "sqlite_js.mbt": [ "js" ],
     "pg_native.mbt": [ "native" ],
+    "pg_native_wbtest.mbt": [ "native" ],
     "pg_js.mbt": [ "js" ],
   },
   link: {

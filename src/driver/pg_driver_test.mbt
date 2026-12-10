@@ -920,3 +920,117 @@ async test "isolated axiom_test_<wt_hash>_<seq> database allocation, port 5432 g
   assert_eq(err_left[0].get("cnt"), Some(@driver.SqlValue::Int(0L)))
   admin_db.close()
 }
+
+///|
+async test "postgres high-concurrency pool contention (max_connections=2, 16 concurrent queries/txs + pg_sleep) and close wakes queued waiters" {
+  let _ : Unit = @driver.with_isolated_pg_db(
+    "pool_cond_wake",
+    max_connections=2,
+    async fn(pg) {
+      let db : &@driver.DatabaseDriver = pg
+      let _ = db.execute(
+        "CREATE TABLE pool_work (worker_id BIGINT PRIMARY KEY, val BIGINT NOT NULL)",
+        [],
+      )
+
+      let results : Array[Int64] = Array::make(16, -1L)
+      @async.with_task_group(fn(group) {
+        for i = 0; i < 16; i = i + 1 {
+          let worker_idx = i
+          let worker_id = i.to_int64()
+          group.spawn_bg(async fn() {
+            if worker_idx % 2 == 0 {
+              let rows = db.query(
+                "SELECT pg_sleep(0.02), ($1::bigint * 10 + 7) AS out_val",
+                [@driver.SqlValue::Int(worker_id)],
+              )
+              match rows.get(0) {
+                Some(row) =>
+                  match row.get("out_val") {
+                    Some(@driver.SqlValue::Int(v)) => results[worker_idx] = v
+                    _ => ()
+                  }
+                None => ()
+              }
+            } else {
+              let computed = @driver.with_transaction(
+                db,
+                isolation=@driver.IsolationLevel::ReadCommitted,
+                async fn(tx) {
+                  let _ = tx.query("SELECT pg_sleep(0.02)", [])
+                  let val = worker_id * 10L + 7L
+                  let _ = tx.execute(
+                    "INSERT INTO pool_work (worker_id, val) VALUES ($1, $2)",
+                    [
+                      @driver.SqlValue::Int(worker_id),
+                      @driver.SqlValue::Int(val),
+                    ],
+                  )
+                  val
+                },
+              )
+              results[worker_idx] = computed
+            }
+          })
+        }
+      })
+
+      for i = 0; i < 16; i = i + 1 {
+        assert_eq(results[i], i.to_int64() * 10L + 7L)
+      }
+
+      let persisted = db.query(
+        "SELECT worker_id, val FROM pool_work ORDER BY worker_id ASC",
+        [],
+      )
+      assert_eq(persisted.length(), 8)
+      for idx = 0; idx < 8; idx = idx + 1 {
+        let expected_id = (idx * 2 + 1).to_int64()
+        assert_eq(
+          persisted[idx].get("worker_id"),
+          Some(@driver.SqlValue::Int(expected_id)),
+        )
+        assert_eq(
+          persisted[idx].get("val"),
+          Some(@driver.SqlValue::Int(expected_id * 10L + 7L)),
+        )
+      }
+      assert_eq(pg.active_tx_count(), 0)
+      assert_eq(pg.in_flight_count(), 0)
+
+      // Verify closing a saturated pool immediately wakes all queued waiters with Closed.
+      let saturated = @driver.PostgresDriver::open(pg.url(), max_connections=2)
+      let sat_db : &@driver.DatabaseDriver = saturated
+      let tx1 = sat_db.begin_transaction(@driver.IsolationLevel::ReadCommitted)
+      let tx2 = sat_db.begin_transaction(@driver.IsolationLevel::ReadCommitted)
+      let _ = tx1.query("SELECT 1", [])
+      let _ = tx2.query("SELECT 1", [])
+      assert_eq(saturated.active_tx_count(), 2)
+      assert_eq(saturated.in_flight_count(), 2)
+
+      let waiter_closed = Array::make(6, false)
+      @async.with_task_group(async fn(group) {
+        for w = 0; w < 6; w = w + 1 {
+          let idx = w
+          group.spawn_bg(async fn() {
+            try {
+              let _ = sat_db.query("SELECT 42", [])
+            } catch {
+              @driver.DriverError::Closed => waiter_closed[idx] = true
+              _ => ()
+            }
+          })
+        }
+        // Give waiters a brief tick to park on the pool condition variable, then close.
+        @async.sleep(20)
+        sat_db.close()
+      })
+
+      for w = 0; w < 6; w = w + 1 {
+        assert_true(waiter_closed[w])
+      }
+      assert_eq(saturated.active_tx_count(), 0)
+      assert_eq(saturated.in_flight_count(), 0)
+    },
+  )
+}

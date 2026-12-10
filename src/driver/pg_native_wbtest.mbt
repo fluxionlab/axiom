@@ -1,0 +1,126 @@
+///|
+extern "C" fn c_pg_count_open_fds() -> Int32 = "axiom_pg_count_open_fds"
+
+///|
+async test "whitebox native: zero fd leak across 30 rounds of open, concurrent queries, advisory locks, SQL errors, connect errors, cancellation, and close" {
+  let _ : Unit = with_isolated_pg_db("fd_leak_native", max_connections=2, async fn(
+    anchor_pg,
+  ) {
+    let db_url = anchor_pg.url()
+
+    // Warmup round to initialize lazy kernel reactor (kqueue/epoll + control pipe)
+    // and runtime event-loop state before capturing the exact FD baseline.
+    {
+      let warm = PostgresDriver::open(db_url, max_connections=2)
+      let warm_db : &DatabaseDriver = warm
+      let _ = warm_db.query("SELECT pg_sleep(0.005), 1 AS v", [])
+      match warm_db.try_acquire_advisory_lock(991001L) {
+        Some(lock) => lock.release()
+        None => assert_true(false)
+      }
+      warm_db.close()
+    }
+
+    let baseline_fds = c_pg_count_open_fds()
+    let rounds = 30
+    for round = 0; round < rounds; round = round + 1 {
+      let pg = PostgresDriver::open(db_url, max_connections=2)
+      let db : &DatabaseDriver = pg
+
+      // Exercise concurrent pool connections and kernel reactor event wait path.
+      @async.with_task_group(fn(group) {
+        for q = 0; q < 4; q = q + 1 {
+          let qid = (round * 10 + q).to_int64()
+          group.spawn_bg(async fn() {
+            let rows = db.query("SELECT pg_sleep(0.005), $1::bigint AS qid", [
+              SqlValue::Int(qid),
+            ])
+            assert_eq(rows.length(), 1)
+            assert_eq(rows[0].get("qid"), Some(SqlValue::Int(qid)))
+          })
+        }
+      })
+
+      // Exercise out-of-pool advisory lock acquire, contention rejection, and release.
+      let lock_key = 880000L + round.to_int64()
+      let held = db.try_acquire_advisory_lock(lock_key)
+      match held {
+        Some(lock) => {
+          assert_true(lock.is_held())
+          let second = db.try_acquire_advisory_lock(lock_key)
+          assert_true(second is None)
+          lock.release()
+          assert_false(lock.is_held())
+        }
+        None => assert_true(false)
+      }
+
+      // Trigger intentional SQL error and confirm connection remains healthy.
+      let mut saw_sql_err = false
+      try {
+        let _ = db.query("SELECT 1 / 0", [])
+      } catch {
+        DriverError::QueryFailed(sqlstate=Some("22012"), ..) =>
+          saw_sql_err = true
+        _ => ()
+      }
+      assert_true(saw_sql_err)
+
+      let check_rows = db.query("SELECT 77 AS ok", [])
+      assert_eq(check_rows[0].get("ok"), Some(SqlValue::Int(77L)))
+
+      // Trigger failed connection attempt to verify failed handshake leaks zero fds.
+      let mut saw_conn_err = false
+      try {
+        let _ = PostgresDriver::open(
+          "postgresql://axiom:axiom@127.0.0.1:1/axiom_default",
+          max_connections=1,
+        )
+      } catch {
+        DriverError::ConnectionFailed(_) => saw_conn_err = true
+        _ => ()
+      }
+      assert_true(saw_conn_err)
+
+      db.close()
+    }
+
+    let after_rounds_fds = c_pg_count_open_fds()
+    assert_eq(after_rounds_fds, baseline_fds)
+
+    // Phase 2: Cancelling an in-flight pg_sleep query disarms kernel reactor,
+    // destroys the broken slot, wakes queued pool waiters via Cond, and leaks zero fds.
+    for cancel_round = 0; cancel_round < 5; cancel_round = cancel_round + 1 {
+      let pg = PostgresDriver::open(db_url, max_connections=1)
+      let db : &DatabaseDriver = pg
+
+      let mut timed_out = false
+      let mut queued_ok = false
+      @async.with_task_group(fn(group) {
+        group.spawn_bg(async fn() {
+          @async.with_timeout(25, async fn() {
+            let _ = db.query("SELECT pg_sleep(2.0)", [])
+          }) catch {
+            _ => timed_out = true
+          }
+        })
+        group.spawn_bg(async fn() {
+          @async.sleep(10)
+          let rows = db.query("SELECT 123 AS recovered", [])
+          if rows.length() == 1 &&
+            rows[0].get("recovered") == Some(SqlValue::Int(123L)) {
+            queued_ok = true
+          }
+        })
+      })
+
+      assert_true(timed_out)
+      assert_true(queued_ok)
+      assert_eq(pg.in_flight_count(), 0)
+      db.close()
+    }
+
+    let after_cancel_fds = c_pg_count_open_fds()
+    assert_eq(after_cancel_fds, baseline_fds)
+  })
+}

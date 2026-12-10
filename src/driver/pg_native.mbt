@@ -29,6 +29,26 @@ extern "C" fn c_pg_connect_start(url_utf8 : Bytes) -> PgConnHandle = "axiom_pg_c
 
 ///|
 #borrow(c)
+extern "C" fn c_pg_has_conn(c : PgConnHandle) -> Int32 = "axiom_pg_has_conn"
+
+///|
+#borrow(c)
+extern "C" fn c_pg_take_notify_read_fd(c : PgConnHandle) -> @types.Fd = "axiom_pg_take_notify_read_fd"
+
+///|
+#borrow(fd)
+extern "C" fn c_pg_fd_is_valid(fd : @types.Fd) -> Int32 = "axiom_pg_fd_is_valid"
+
+///|
+#borrow(c)
+extern "C" fn c_pg_arm_wait(c : PgConnHandle, events : Int32) -> Int32 = "axiom_pg_arm_wait"
+
+///|
+#borrow(c)
+extern "C" fn c_pg_disarm_wait(c : PgConnHandle) -> Unit = "axiom_pg_disarm_wait"
+
+///|
+#borrow(c)
 extern "C" fn c_pg_connect_poll(c : PgConnHandle) -> Int32 = "axiom_pg_connect_poll"
 
 ///|
@@ -200,9 +220,88 @@ fn pg_realpath_cwd() -> String {
 }
 
 ///|
+const PG_WAIT_READ : Int32 = 1
+
+///|
+const PG_WAIT_WRITE : Int32 = 2
+
+///|
+const PG_WAIT_READ_WRITE : Int32 = 3
+
+///|
 priv struct PgConnSlot {
   handle : PgConnHandle
+  notify_fd : @raw_fd.RawFd
+  notify_buf : FixedArray[Byte]
   mut broken : Bool
+  mut closed : Bool
+  mut waiting : Bool
+  mut notify_closed : Bool
+}
+
+///|
+fn PgConnSlot::close_notify(self : PgConnSlot) -> Unit {
+  if !self.notify_closed {
+    self.notify_closed = true
+    self.notify_fd.close()
+  }
+}
+
+///|
+fn destroy_pg_slot(slot : PgConnSlot, sync_shutdown : Bool) -> Unit {
+  slot.broken = true
+  slot.closed = true
+  if sync_shutdown {
+    c_pg_finish_sync(slot.handle)
+  } else {
+    c_pg_finish(slot.handle)
+  }
+  if !slot.waiting {
+    slot.close_notify()
+  }
+}
+
+///|
+async fn wait_pg_event(
+  slot : PgConnSlot,
+  events : Int32,
+) -> Unit raise DriverError {
+  if slot.closed {
+    raise DriverError::Closed
+  }
+  let armed = c_pg_arm_wait(slot.handle, events)
+  if armed == 0 {
+    return
+  }
+  if armed < 0 {
+    slot.broken = true
+    let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
+    let detail = if msg.length() > 0 {
+      msg
+    } else {
+      "failed to arm PostgreSQL socket event watcher"
+    }
+    raise DriverError::ConnectionFailed(detail)
+  }
+  slot.waiting = true
+  defer {
+    c_pg_disarm_wait(slot.handle)
+    slot.waiting = false
+    if slot.closed {
+      slot.close_notify()
+    }
+  }
+  let _ = slot.notify_fd.read_into_once(slot.notify_buf.mut_view()) catch {
+    err => {
+      if slot.closed {
+        raise DriverError::Closed
+      }
+      slot.broken = true
+      raise DriverError::ConnectionFailed(
+        "PostgreSQL event notification pipe read failed: " + err.to_string(),
+      )
+    }
+  }
 }
 
 ///|
@@ -214,6 +313,7 @@ pub struct PostgresDriver {
   priv mut closed : Bool
   priv mut total_conns : Int32
   priv mut in_flight_conns : Int32
+  priv pool_cond : @cond_var.Cond
   priv idle_conns : Array[PgConnSlot]
   priv active_txs : Map[Int64, PgConnSlot]
   priv active_advisory_locks : Map[Int64, PgConnSlot]
@@ -234,16 +334,47 @@ priv struct PostgresAdvisoryLock {
 }
 
 ///|
-async fn connect_pg_nonblocking(url : String) -> PgConnHandle raise DriverError {
+async fn connect_pg_nonblocking(url : String) -> PgConnSlot raise DriverError {
   let conn = c_pg_connect_start(@utf8.encode(url))
   errdefer c_pg_finish(conn)
+  if c_pg_has_conn(conn) == 0 {
+    let msg = @utf8.decode_lossy(c_pg_conn_err_msg(conn)[:])
+    let detail = if msg.length() > 0 {
+      msg
+    } else {
+      "failed to connect to PostgreSQL"
+    }
+    raise DriverError::ConnectionFailed(detail)
+  }
+  let notify_raw_fd = c_pg_take_notify_read_fd(conn)
+  if c_pg_fd_is_valid(notify_raw_fd) == 0 {
+    raise DriverError::ConnectionFailed(
+      "failed to allocate PostgreSQL notification pipe",
+    )
+  }
+  let notify_fd = @raw_fd.RawFd(notify_raw_fd) catch {
+    err =>
+      raise DriverError::ConnectionFailed(
+        "failed to register PostgreSQL notification fd: " + err.to_string(),
+      )
+  }
+  let slot : PgConnSlot = {
+    handle: conn,
+    notify_fd,
+    notify_buf: FixedArray::make(64, b'\x00'),
+    broken: false,
+    closed: false,
+    waiting: false,
+    notify_closed: false,
+  }
+  errdefer destroy_pg_slot(slot, false)
   while true {
-    let st = c_pg_connect_poll(conn)
+    let st = c_pg_connect_poll(slot.handle)
     if st == 0 {
-      return conn
+      return slot
     }
     if st < 0 {
-      let msg = @utf8.decode_lossy(c_pg_conn_err_msg(conn)[:])
+      let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
       let detail = if msg.length() > 0 {
         msg
       } else {
@@ -251,9 +382,10 @@ async fn connect_pg_nonblocking(url : String) -> PgConnHandle raise DriverError 
       }
       raise DriverError::ConnectionFailed(detail)
     }
-    @async.sleep(1)
+    let wait_events = if st == 1 { PG_WAIT_READ } else { PG_WAIT_WRITE }
+    wait_pg_event(slot, wait_events)
   }
-  conn
+  slot
 }
 
 ///|
@@ -307,7 +439,7 @@ async fn run_pg_raw_native(
       let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
       raise DriverError::QueryFailed(sqlstate=None, message=msg)
     }
-    @async.sleep(1)
+    wait_pg_event(slot, PG_WAIT_READ_WRITE)
   }
   while true {
     let r = c_pg_poll_read(slot.handle)
@@ -319,7 +451,7 @@ async fn run_pg_raw_native(
       let msg = @utf8.decode_lossy(c_pg_conn_err_msg(slot.handle)[:])
       raise DriverError::QueryFailed(sqlstate=None, message=msg)
     }
-    @async.sleep(1)
+    wait_pg_event(slot, PG_WAIT_READ)
   }
   let res = c_pg_consume_result(slot.handle)
   wire_busy = false
@@ -396,15 +528,14 @@ pub async fn PostgresDriver::open(
   if max_connections <= 0 {
     raise DriverError::ConnectionFailed("max_connections must be >= 1")
   }
-  let initial_conn = connect_pg_nonblocking(url)
-  let initial_slot : PgConnSlot = { handle: initial_conn, broken: false, }
+  let initial_slot = connect_pg_nonblocking(url)
+  let mut keep_initial = false
+  errdefer (if !keep_initial { destroy_pg_slot(initial_slot, false) })
   let res = run_pg_raw_native(initial_slot, "SELECT 1", []) catch {
-    err => {
-      c_pg_finish(initial_conn)
-      raise DriverError::ConnectionFailed(driver_error_summary(err))
-    }
+    err => raise DriverError::ConnectionFailed(driver_error_summary(err))
   }
   c_pg_res_clear(res)
+  keep_initial = true
   {
     url,
     db_name: extract_pg_url_database(url),
@@ -412,6 +543,7 @@ pub async fn PostgresDriver::open(
     closed: false,
     total_conns: 1,
     in_flight_conns: 0,
+    pool_cond: @cond_var.Cond(),
     idle_conns: [initial_slot],
     active_txs: {},
     active_advisory_locks: Map([]),
@@ -471,10 +603,11 @@ async fn PostgresDriver::acquire_conn(
           self.in_flight_conns = self.in_flight_conns + 1
           return slot
         } else {
-          c_pg_finish(slot.handle)
+          destroy_pg_slot(slot, false)
           if self.total_conns > 0 {
             self.total_conns = self.total_conns - 1
           }
+          self.pool_cond.signal()
           continue
         }
       None => ()
@@ -489,15 +622,16 @@ async fn PostgresDriver::acquire_conn(
         if self.in_flight_conns > 0 {
           self.in_flight_conns = self.in_flight_conns - 1
         }
+        self.pool_cond.signal()
       }
-      let conn = connect_pg_nonblocking(self.url)
+      let slot = connect_pg_nonblocking(self.url)
       if self.closed {
-        c_pg_finish(conn)
+        destroy_pg_slot(slot, false)
         raise DriverError::Closed
       }
-      return { handle: conn, broken: false, }
+      return slot
     }
-    @async.sleep(1)
+    self.pool_cond.wait()
   }
   raise DriverError::Closed
 }
@@ -517,13 +651,14 @@ fn PostgresDriver::release_conn(
     c_pg_is_ok(slot.handle) == 0 ||
     c_pg_tx_status(slot.handle) != 0
   if unhealthy {
-    c_pg_finish(slot.handle)
+    destroy_pg_slot(slot, false)
     if self.total_conns > 0 {
       self.total_conns = self.total_conns - 1
     }
   } else {
     self.idle_conns.push(slot)
   }
+  self.pool_cond.signal()
 }
 
 ///|
@@ -733,14 +868,14 @@ impl AdvisoryLockHandle for PostgresAdvisoryLock with fn release(self) {
     None => return
   }
   self.driver.active_advisory_locks.remove(self.lock_id)
-  errdefer c_pg_finish_sync(slot.handle)
+  errdefer destroy_pg_slot(slot, true)
   if !slot.broken && c_pg_is_ok(slot.handle) == 1 {
     let res = run_pg_raw_native(slot, "SELECT pg_advisory_unlock($1::bigint)", [
       SqlValue::Int(self.key),
     ])
     c_pg_res_clear(res)
   }
-  c_pg_finish_sync(slot.handle)
+  destroy_pg_slot(slot, true)
 }
 
 ///|
@@ -749,10 +884,9 @@ pub impl DatabaseDriver for PostgresDriver with fn try_acquire_advisory_lock(
   key,
 ) {
   self.ensure_open()
-  let conn = connect_pg_nonblocking(self.url)
-  let slot : PgConnSlot = { handle: conn, broken: false, }
+  let slot = connect_pg_nonblocking(self.url)
   let mut keep_slot = false
-  errdefer (if !keep_slot { c_pg_finish_sync(slot.handle) })
+  errdefer (if !keep_slot { destroy_pg_slot(slot, true) })
   if self.closed {
     raise DriverError::Closed
   }
@@ -779,7 +913,7 @@ pub impl DatabaseDriver for PostgresDriver with fn try_acquire_advisory_lock(
     keep_slot = true
     Some(PostgresAdvisoryLock::{ driver: self, lock_id, key, released: false, })
   } else {
-    c_pg_finish_sync(slot.handle)
+    destroy_pg_slot(slot, true)
     keep_slot = true
     None
   }
@@ -791,16 +925,17 @@ pub impl DatabaseDriver for PostgresDriver with fn close(self) {
     return
   }
   self.closed = true
+  self.pool_cond.broadcast()
   for slot in self.idle_conns {
-    c_pg_finish(slot.handle)
+    destroy_pg_slot(slot, false)
   }
   self.idle_conns.clear()
   for _, slot in self.active_txs {
-    c_pg_finish(slot.handle)
+    destroy_pg_slot(slot, false)
   }
   self.active_txs.clear()
   for _, slot in self.active_advisory_locks {
-    c_pg_finish_sync(slot.handle)
+    destroy_pg_slot(slot, true)
   }
   self.active_advisory_locks.clear()
   self.total_conns = 0

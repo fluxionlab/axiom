@@ -65,6 +65,8 @@ extern "js" fn js_pg_create_pool(url : String, max_conns : Int32) -> JsPgPool =
   #|     max: maxConns,
   #|     types: customTypes,
   #|   });
+  #|   pool.__axiomClosed = false;
+  #|   pool.__axiomWaiters = new Set();
   #|   pool.on("error", () => {});
   #|   return pool;
   #| }
@@ -76,10 +78,26 @@ extern "js" fn js_pg_pool_connect(
 ) -> @js_async.Promise[JsPgConnectResult] =
   #| (pool, signal) => {
   #|   return new Promise((resolve, reject) => {
+  #|     if (pool.__axiomClosed) {
+  #|       resolve({ ok: false, client: null, message: "pool closed" });
+  #|       return;
+  #|     }
   #|     let done = false;
+  #|     const cleanup = () => {
+  #|       if (signal) signal.removeEventListener("abort", onAbort);
+  #|       if (pool.__axiomWaiters) pool.__axiomWaiters.delete(onClose);
+  #|     };
+  #|     const onClose = () => {
+  #|       if (!done) {
+  #|         done = true;
+  #|         cleanup();
+  #|         resolve({ ok: false, client: null, message: "pool closed" });
+  #|       }
+  #|     };
   #|     const onAbort = () => {
   #|       if (!done) {
   #|         done = true;
+  #|         cleanup();
   #|         const err = new Error("connection acquire aborted");
   #|         err.name = "AbortError";
   #|         reject(err);
@@ -90,9 +108,10 @@ extern "js" fn js_pg_pool_connect(
   #|       return;
   #|     }
   #|     if (signal) signal.addEventListener("abort", onAbort, { once: true });
+  #|     if (pool.__axiomWaiters) pool.__axiomWaiters.add(onClose);
   #|     pool.connect().then(
   #|       (client) => {
-  #|         if (signal) signal.removeEventListener("abort", onAbort);
+  #|         cleanup();
   #|         if (done || pool.__axiomClosed) {
   #|           try { client.release(true); } catch (_) {}
   #|           if (!done) {
@@ -111,7 +130,7 @@ extern "js" fn js_pg_pool_connect(
   #|         resolve({ ok: true, client, message: "" });
   #|       },
   #|       (err) => {
-  #|         if (signal) signal.removeEventListener("abort", onAbort);
+  #|         cleanup();
   #|         if (!done) {
   #|           done = true;
   #|           resolve({ ok: false, client: null, message: String(err?.message || err) });
@@ -241,6 +260,19 @@ extern "js" fn js_pg_dedicated_destroy_async(
   #|     return Promise.all([p, waitClosed]).then(() => undefined);
   #|   }
   #|   return waitClosed;
+  #| }
+
+///|
+extern "js" fn js_pg_pool_mark_closed(pool : JsPgPool) -> Unit =
+  #| (pool) => {
+  #|   pool.__axiomClosed = true;
+  #|   if (pool.__axiomWaiters) {
+  #|     const waiters = Array.from(pool.__axiomWaiters);
+  #|     pool.__axiomWaiters.clear();
+  #|     for (const w of waiters) {
+  #|       try { w(); } catch (_) {}
+  #|     }
+  #|   }
   #| }
 
 ///|
@@ -718,6 +750,9 @@ async fn PostgresDriver::acquire_conn(
     err => raise DriverError::ConnectionFailed(err.to_string())
   }
   if !js_pg_conn_res_ok(conn_res) {
+    if self.closed {
+      raise DriverError::Closed
+    }
     raise DriverError::ConnectionFailed(js_pg_conn_res_message(conn_res))
   }
   let client = js_pg_conn_res_client(conn_res)
@@ -740,6 +775,9 @@ async fn PostgresDriver::connect_dedicated_conn(
     err => raise DriverError::ConnectionFailed(err.to_string())
   }
   if !js_pg_conn_res_ok(conn_res) {
+    if self.closed {
+      raise DriverError::Closed
+    }
     raise DriverError::ConnectionFailed(js_pg_conn_res_message(conn_res))
   }
   let client = js_pg_conn_res_client(conn_res)
@@ -1036,6 +1074,7 @@ pub impl DatabaseDriver for PostgresDriver with fn close(self) {
     return
   }
   self.closed = true
+  js_pg_pool_mark_closed(self.pool)
   for _, slot in self.active_txs {
     js_pg_client_release(slot.client, true)
   }

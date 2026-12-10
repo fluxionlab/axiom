@@ -1,16 +1,23 @@
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <libpq-fe.h>
 #include <limits.h>
 #include <moonbit.h>
 #include <poll.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/epoll.h>
+#else
+#include <sys/event.h>
+#include <sys/time.h>
+#endif
 
 typedef struct {
   PGconn *(*connect_start)(const char *);
@@ -152,10 +159,354 @@ static char *axiom_pg_dup_bytes_cstr(moonbit_bytes_t b) {
   return out;
 }
 
+#define AXIOM_PG_EV_READ 1
+#define AXIOM_PG_EV_WRITE 2
+#define AXIOM_REACTOR_CTRL_TOKEN ((uintptr_t)0)
+
+#if UINTPTR_MAX > 0xffffffffULL
+static inline uintptr_t axiom_make_token(int idx, uint32_t gen) {
+  return (((uintptr_t)gen) << 32) | (uintptr_t)(uint32_t)idx;
+}
+static inline int axiom_token_idx(uintptr_t tok) {
+  return (int)(uint32_t)(tok & 0xffffffffULL);
+}
+static inline uint32_t axiom_token_gen(uintptr_t tok) {
+  return (uint32_t)(tok >> 32);
+}
+#else
+static inline uintptr_t axiom_make_token(int idx, uint32_t gen) {
+  return (((uintptr_t)(gen & 0xffffU)) << 16) | (uintptr_t)(idx & 0xffffU);
+}
+static inline int axiom_token_idx(uintptr_t tok) {
+  return (int)(tok & 0xffffU);
+}
+static inline uint32_t axiom_token_gen(uintptr_t tok) {
+  return (uint32_t)((tok >> 16) & 0xffffU);
+}
+#endif
+
+static inline uint32_t axiom_next_gen(uint32_t gen) {
+  gen += 1;
+#if UINTPTR_MAX > 0xffffffffULL
+  if (gen == 0) gen = 1;
+#else
+  gen &= 0xffffU;
+  if (gen == 0) gen = 1;
+#endif
+  return gen;
+}
+
+static int axiom_set_cloexec_nonblock(int fd, int no_sigpipe) {
+  int fd_flags = fcntl(fd, F_GETFD);
+  if (fd_flags < 0) return -1;
+  if (fcntl(fd, F_SETFD, fd_flags | FD_CLOEXEC) < 0) return -1;
+  int fl_flags = fcntl(fd, F_GETFL);
+  if (fl_flags < 0) return -1;
+  if (fcntl(fd, F_SETFL, fl_flags | O_NONBLOCK) < 0) return -1;
+#ifdef F_SETNOSIGPIPE
+  if (no_sigpipe) {
+    (void)fcntl(fd, F_SETNOSIGPIPE, 1);
+  }
+#else
+  (void)no_sigpipe;
+#endif
+  return 0;
+}
+
+typedef struct {
+  int in_use;
+  uint32_t gen;
+  int sock_fd;
+  int notify_write_fd;
+  int armed_events;
+#ifdef __linux__
+  int epoll_registered;
+#endif
+} axiom_watch_slot_t;
+
+typedef struct {
+  pthread_mutex_t lock;
+  int kernel_fd;
+  int ctrl_read_fd;
+  int ctrl_write_fd;
+  int started;
+  axiom_watch_slot_t *slots;
+  int slot_cap;
+} axiom_reactor_t;
+
+static axiom_reactor_t g_reactor = {
+    PTHREAD_MUTEX_INITIALIZER, -1, -1, -1, 0, NULL, 0};
+static pthread_once_t g_reactor_once = PTHREAD_ONCE_INIT;
+
+static void axiom_reactor_drain_ctrl(void) {
+  if (g_reactor.ctrl_read_fd < 0) return;
+  char buf[64];
+  for (;;) {
+    ssize_t n = read(g_reactor.ctrl_read_fd, buf, sizeof(buf));
+    if (n <= 0) {
+      if (n < 0 && errno == EINTR) continue;
+      break;
+    }
+  }
+}
+
+static void axiom_reactor_notify_write(int fd) {
+  if (fd < 0) return;
+  uint8_t byte = 1;
+  ssize_t n;
+  do {
+    n = write(fd, &byte, 1);
+  } while (n < 0 && errno == EINTR);
+  (void)n;
+}
+
+static void axiom_reactor_disarm_slot_locked(axiom_watch_slot_t *s,
+                                             int detach_sock) {
+#ifdef __linux__
+  if (g_reactor.kernel_fd >= 0 && s->sock_fd >= 0 && s->epoll_registered) {
+    if (detach_sock || s->armed_events != 0) {
+      (void)epoll_ctl(g_reactor.kernel_fd, EPOLL_CTL_DEL, s->sock_fd, NULL);
+      s->epoll_registered = 0;
+    }
+  }
+#else
+  if (g_reactor.kernel_fd >= 0 && s->sock_fd >= 0 && s->armed_events != 0) {
+    if (s->armed_events & AXIOM_PG_EV_READ) {
+      struct kevent kev;
+      EV_SET(&kev, s->sock_fd, EVFILT_READ, EV_DELETE, 0, 0, NULL);
+      while (kevent(g_reactor.kernel_fd, &kev, 1, NULL, 0, NULL) < 0 &&
+             errno == EINTR) {
+      }
+    }
+    if (s->armed_events & AXIOM_PG_EV_WRITE) {
+      struct kevent kev;
+      EV_SET(&kev, s->sock_fd, EVFILT_WRITE, EV_DELETE, 0, 0, NULL);
+      while (kevent(g_reactor.kernel_fd, &kev, 1, NULL, 0, NULL) < 0 &&
+             errno == EINTR) {
+      }
+    }
+  }
+#endif
+  s->armed_events = 0;
+  if (detach_sock) {
+    s->sock_fd = -1;
+  }
+}
+
+static void *axiom_reactor_thread(void *arg) {
+  (void)arg;
+  sigset_t sigpipe_set;
+  sigemptyset(&sigpipe_set);
+  sigaddset(&sigpipe_set, SIGPIPE);
+  pthread_sigmask(SIG_BLOCK, &sigpipe_set, NULL);
+
+#ifdef __linux__
+  struct epoll_event events[64];
+  for (;;) {
+    int nev = epoll_wait(g_reactor.kernel_fd, events, 64, -1);
+    if (nev < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    for (int i = 0; i < nev; i++) {
+      uintptr_t tok = (uintptr_t)events[i].data.u64;
+      if (tok == AXIOM_REACTOR_CTRL_TOKEN) {
+        axiom_reactor_drain_ctrl();
+        continue;
+      }
+      int idx = axiom_token_idx(tok);
+      uint32_t gen = axiom_token_gen(tok);
+
+      pthread_mutex_lock(&g_reactor.lock);
+      if (idx >= 0 && idx < g_reactor.slot_cap) {
+        axiom_watch_slot_t *s = &g_reactor.slots[idx];
+        if (s->in_use && s->gen == gen && s->armed_events != 0) {
+          s->armed_events = 0;
+          if (s->notify_write_fd >= 0) {
+            axiom_reactor_notify_write(s->notify_write_fd);
+          }
+        }
+      }
+      pthread_mutex_unlock(&g_reactor.lock);
+    }
+  }
+#else
+  struct kevent events[64];
+  for (;;) {
+    int nev = kevent(g_reactor.kernel_fd, NULL, 0, events, 64, NULL);
+    if (nev < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    for (int i = 0; i < nev; i++) {
+      uintptr_t tok = (uintptr_t)events[i].udata;
+      if (tok == AXIOM_REACTOR_CTRL_TOKEN) {
+        axiom_reactor_drain_ctrl();
+        continue;
+      }
+      int idx = axiom_token_idx(tok);
+      uint32_t gen = axiom_token_gen(tok);
+      int fired_bit = 0;
+      if (events[i].filter == EVFILT_READ) {
+        fired_bit = AXIOM_PG_EV_READ;
+      } else if (events[i].filter == EVFILT_WRITE) {
+        fired_bit = AXIOM_PG_EV_WRITE;
+      }
+
+      pthread_mutex_lock(&g_reactor.lock);
+      if (idx >= 0 && idx < g_reactor.slot_cap) {
+        axiom_watch_slot_t *s = &g_reactor.slots[idx];
+        if (s->in_use && s->gen == gen && s->armed_events != 0) {
+          s->armed_events &= ~fired_bit;
+          if (s->armed_events != 0) {
+            axiom_reactor_disarm_slot_locked(s, 0);
+          }
+          if (s->notify_write_fd >= 0) {
+            axiom_reactor_notify_write(s->notify_write_fd);
+          }
+        }
+      }
+      pthread_mutex_unlock(&g_reactor.lock);
+    }
+  }
+#endif
+  return NULL;
+}
+
+static void axiom_reactor_init_once(void) {
+  int kfd = -1;
+#ifdef __linux__
+  kfd = epoll_create1(EPOLL_CLOEXEC);
+#else
+  kfd = kqueue();
+  if (kfd >= 0) {
+    int fd_flags = fcntl(kfd, F_GETFD);
+    if (fd_flags >= 0) {
+      (void)fcntl(kfd, F_SETFD, fd_flags | FD_CLOEXEC);
+    }
+  }
+#endif
+  if (kfd < 0) {
+    return;
+  }
+
+  int ctrl[2] = {-1, -1};
+  if (pipe(ctrl) != 0) {
+    close(kfd);
+    return;
+  }
+  if (axiom_set_cloexec_nonblock(ctrl[0], 0) != 0 ||
+      axiom_set_cloexec_nonblock(ctrl[1], 1) != 0) {
+    close(ctrl[0]);
+    close(ctrl[1]);
+    close(kfd);
+    return;
+  }
+
+#ifdef __linux__
+  struct epoll_event cev;
+  memset(&cev, 0, sizeof(cev));
+  cev.events = EPOLLIN;
+  cev.data.u64 = (uint64_t)AXIOM_REACTOR_CTRL_TOKEN;
+  if (epoll_ctl(kfd, EPOLL_CTL_ADD, ctrl[0], &cev) < 0) {
+    close(ctrl[0]);
+    close(ctrl[1]);
+    close(kfd);
+    return;
+  }
+#else
+  struct kevent ckev;
+  EV_SET(&ckev, ctrl[0], EVFILT_READ, EV_ADD | EV_ENABLE, 0, 0,
+         (void *)AXIOM_REACTOR_CTRL_TOKEN);
+  if (kevent(kfd, &ckev, 1, NULL, 0, NULL) < 0) {
+    close(ctrl[0]);
+    close(ctrl[1]);
+    close(kfd);
+    return;
+  }
+#endif
+
+  g_reactor.kernel_fd = kfd;
+  g_reactor.ctrl_read_fd = ctrl[0];
+  g_reactor.ctrl_write_fd = ctrl[1];
+
+  pthread_attr_t attr;
+  pthread_attr_init(&attr);
+  pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+  pthread_t tid;
+  int rc = pthread_create(&tid, &attr, axiom_reactor_thread, NULL);
+  pthread_attr_destroy(&attr);
+  if (rc != 0) {
+    close(ctrl[0]);
+    close(ctrl[1]);
+    close(kfd);
+    g_reactor.kernel_fd = -1;
+    g_reactor.ctrl_read_fd = -1;
+    g_reactor.ctrl_write_fd = -1;
+    return;
+  }
+  g_reactor.started = 1;
+}
+
+static int axiom_reactor_ensure_started(void) {
+  pthread_once(&g_reactor_once, axiom_reactor_init_once);
+  return g_reactor.started;
+}
+
+static int axiom_reactor_alloc_slot(int notify_write_fd, int *out_idx,
+                                    uint32_t *out_gen) {
+  pthread_mutex_lock(&g_reactor.lock);
+  int idx = -1;
+  for (int i = 0; i < g_reactor.slot_cap; i++) {
+    if (!g_reactor.slots[i].in_use) {
+      idx = i;
+      break;
+    }
+  }
+  if (idx < 0) {
+    int next_cap = g_reactor.slot_cap > 0 ? g_reactor.slot_cap * 2 : 64;
+    axiom_watch_slot_t *next_slots = (axiom_watch_slot_t *)realloc(
+        g_reactor.slots, (size_t)next_cap * sizeof(axiom_watch_slot_t));
+    if (!next_slots) {
+      pthread_mutex_unlock(&g_reactor.lock);
+      return -1;
+    }
+    for (int i = g_reactor.slot_cap; i < next_cap; i++) {
+      next_slots[i].in_use = 0;
+      next_slots[i].gen = 0;
+      next_slots[i].sock_fd = -1;
+      next_slots[i].notify_write_fd = -1;
+      next_slots[i].armed_events = 0;
+#ifdef __linux__
+      next_slots[i].epoll_registered = 0;
+#endif
+    }
+    idx = g_reactor.slot_cap;
+    g_reactor.slots = next_slots;
+    g_reactor.slot_cap = next_cap;
+  }
+  axiom_watch_slot_t *s = &g_reactor.slots[idx];
+  s->in_use = 1;
+  s->gen = axiom_next_gen(s->gen);
+  s->sock_fd = -1;
+  s->notify_write_fd = notify_write_fd;
+  s->armed_events = 0;
+#ifdef __linux__
+  s->epoll_registered = 0;
+#endif
+  *out_idx = idx;
+  *out_gen = s->gen;
+  pthread_mutex_unlock(&g_reactor.lock);
+  return 0;
+}
+
 typedef struct {
   PGconn *conn;
   char *last_err;
   PostgresPollingStatusType connect_wait;
+  int notify_read_fd;
+  int watch_idx;
+  uint32_t watch_gen;
 } axiom_pg_conn_t;
 
 typedef struct {
@@ -188,12 +539,80 @@ static void axiom_pg_set_conn_err(axiom_pg_conn_t *c, const char *msg) {
   }
 }
 
-static void axiom_pg_conn_finalize(void *self) {
-  axiom_pg_conn_t *c = (axiom_pg_conn_t *)self;
+static void axiom_pg_detach_sock(axiom_pg_conn_t *c) {
+  if (!c || c->watch_idx < 0) return;
+  pthread_mutex_lock(&g_reactor.lock);
+  if (c->watch_idx >= 0 && c->watch_idx < g_reactor.slot_cap) {
+    axiom_watch_slot_t *s = &g_reactor.slots[c->watch_idx];
+    if (s->in_use && s->gen == c->watch_gen) {
+      axiom_reactor_disarm_slot_locked(s, 1);
+    }
+  }
+  pthread_mutex_unlock(&g_reactor.lock);
+}
+
+static void axiom_pg_close_conn_internal(axiom_pg_conn_t *c,
+                                         int sync_shutdown) {
+  if (!c) return;
+  if (c->watch_idx >= 0) {
+    pthread_mutex_lock(&g_reactor.lock);
+    if (c->watch_idx >= 0 && c->watch_idx < g_reactor.slot_cap) {
+      axiom_watch_slot_t *s = &g_reactor.slots[c->watch_idx];
+      if (s->in_use && s->gen == c->watch_gen) {
+        axiom_reactor_disarm_slot_locked(s, 1);
+        if (s->notify_write_fd >= 0) {
+          close(s->notify_write_fd);
+          s->notify_write_fd = -1;
+        }
+        s->sock_fd = -1;
+        s->armed_events = 0;
+        s->in_use = 0;
+        s->gen = axiom_next_gen(s->gen);
+      }
+    }
+    pthread_mutex_unlock(&g_reactor.lock);
+    c->watch_idx = -1;
+    c->watch_gen = 0;
+  }
+  if (c->notify_read_fd >= 0) {
+    close(c->notify_read_fd);
+    c->notify_read_fd = -1;
+  }
   if (c->conn && g_pq_api.loaded) {
+    if (sync_shutdown) {
+      int fd = g_pq_api.socket_fd(c->conn);
+      if (fd >= 0) {
+        shutdown(fd, SHUT_WR);
+        char buf[64];
+        for (int i = 0; i < 20; i++) {
+          struct pollfd pfd;
+          pfd.fd = fd;
+          pfd.events = POLLIN;
+          pfd.revents = 0;
+          int pr = poll(&pfd, 1, 25);
+          if (pr <= 0) {
+            if (pr < 0 && errno == EINTR) continue;
+            break;
+          }
+          ssize_t n = recv(fd, buf, sizeof(buf), 0);
+          if (n <= 0) {
+            if (n < 0 &&
+                (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) {
+              continue;
+            }
+            break;
+          }
+        }
+      }
+    }
     g_pq_api.finish(c->conn);
     c->conn = NULL;
   }
+}
+
+static void axiom_pg_conn_finalize(void *self) {
+  axiom_pg_conn_t *c = (axiom_pg_conn_t *)self;
+  axiom_pg_close_conn_internal(c, 0);
   if (c->last_err) {
     free(c->last_err);
     c->last_err = NULL;
@@ -271,9 +690,17 @@ axiom_pg_conn_t *axiom_pg_connect_start(moonbit_bytes_t url_utf8) {
   c->conn = NULL;
   c->last_err = NULL;
   c->connect_wait = PGRES_POLLING_WRITING;
+  c->notify_read_fd = -1;
+  c->watch_idx = -1;
+  c->watch_gen = 0;
 
   if (!axiom_ensure_pq_api()) {
     axiom_pg_set_conn_err(c, "failed to load libpq via dlopen");
+    return c;
+  }
+
+  if (!axiom_reactor_ensure_started()) {
+    axiom_pg_set_conn_err(c, "failed to start PostgreSQL kernel event reactor");
     return c;
   }
 
@@ -295,8 +722,213 @@ axiom_pg_conn_t *axiom_pg_connect_start(moonbit_bytes_t url_utf8) {
     g_pq_api.finish(conn);
     return c;
   }
+
+  int pfd[2] = {-1, -1};
+  if (pipe(pfd) != 0) {
+    axiom_pg_set_conn_err(c, "pipe() failed creating PostgreSQL notify pipe");
+    g_pq_api.finish(conn);
+    return c;
+  }
+  if (axiom_set_cloexec_nonblock(pfd[0], 0) != 0 ||
+      axiom_set_cloexec_nonblock(pfd[1], 1) != 0) {
+    close(pfd[0]);
+    close(pfd[1]);
+    axiom_pg_set_conn_err(c, "fcntl() failed configuring PostgreSQL notify pipe");
+    g_pq_api.finish(conn);
+    return c;
+  }
+  int watch_idx = -1;
+  uint32_t watch_gen = 0;
+  if (axiom_reactor_alloc_slot(pfd[1], &watch_idx, &watch_gen) != 0) {
+    close(pfd[0]);
+    close(pfd[1]);
+    axiom_pg_set_conn_err(c, "out of memory allocating PostgreSQL watch slot");
+    g_pq_api.finish(conn);
+    return c;
+  }
+
   c->conn = conn;
+  c->notify_read_fd = pfd[0];
+  c->watch_idx = watch_idx;
+  c->watch_gen = watch_gen;
   return c;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t axiom_pg_has_conn(axiom_pg_conn_t *c) {
+  return (c && c->conn) ? 1 : 0;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t axiom_pg_take_notify_read_fd(axiom_pg_conn_t *c) {
+  if (!c) return -1;
+  int fd = c->notify_read_fd;
+  c->notify_read_fd = -1;
+  return (int32_t)fd;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t axiom_pg_fd_is_valid(int32_t fd) {
+  return fd >= 0 ? 1 : 0;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t axiom_pg_arm_wait(axiom_pg_conn_t *c, int32_t events) {
+  if (!c || !c->conn || !g_pq_api.loaded || c->watch_idx < 0) {
+    return -1;
+  }
+  int ev_mask = events & (AXIOM_PG_EV_READ | AXIOM_PG_EV_WRITE);
+  if (ev_mask == 0) {
+    return -1;
+  }
+  int fd = g_pq_api.socket_fd(c->conn);
+  if (fd < 0) {
+    axiom_pg_set_conn_err(c, g_pq_api.error_message(c->conn));
+    return -1;
+  }
+
+  struct pollfd pfd;
+  pfd.fd = fd;
+  pfd.events = 0;
+  if (ev_mask & AXIOM_PG_EV_READ) pfd.events |= POLLIN;
+  if (ev_mask & AXIOM_PG_EV_WRITE) pfd.events |= POLLOUT;
+  pfd.revents = 0;
+  int pr;
+  do {
+    pr = poll(&pfd, 1, 0);
+  } while (pr < 0 && errno == EINTR);
+  if (pr < 0) {
+    axiom_pg_set_conn_err(c, "poll() failed probing PostgreSQL socket");
+    return -1;
+  }
+  if (pr > 0) {
+    return 0;
+  }
+
+  if (!axiom_reactor_ensure_started()) {
+    axiom_pg_set_conn_err(c, "PostgreSQL kernel event reactor is unavailable");
+    return -1;
+  }
+
+  pthread_mutex_lock(&g_reactor.lock);
+  if (c->watch_idx < 0 || c->watch_idx >= g_reactor.slot_cap) {
+    pthread_mutex_unlock(&g_reactor.lock);
+    return -1;
+  }
+  axiom_watch_slot_t *s = &g_reactor.slots[c->watch_idx];
+  if (!s->in_use || s->gen != c->watch_gen || s->notify_write_fd < 0) {
+    pthread_mutex_unlock(&g_reactor.lock);
+    return -1;
+  }
+  if (s->sock_fd >= 0 && s->sock_fd != fd) {
+    axiom_reactor_disarm_slot_locked(s, 1);
+  }
+  uintptr_t tok = axiom_make_token(c->watch_idx, s->gen);
+#ifdef __linux__
+  struct epoll_event eev;
+  memset(&eev, 0, sizeof(eev));
+  eev.events = EPOLLONESHOT | EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+  if (ev_mask & AXIOM_PG_EV_READ) eev.events |= EPOLLIN;
+  if (ev_mask & AXIOM_PG_EV_WRITE) eev.events |= EPOLLOUT;
+  eev.data.u64 = (uint64_t)tok;
+  int er;
+  if (s->epoll_registered && s->sock_fd == fd) {
+    er = epoll_ctl(g_reactor.kernel_fd, EPOLL_CTL_MOD, fd, &eev);
+    if (er < 0 && errno == ENOENT) {
+      er = epoll_ctl(g_reactor.kernel_fd, EPOLL_CTL_ADD, fd, &eev);
+    }
+  } else {
+    er = epoll_ctl(g_reactor.kernel_fd, EPOLL_CTL_ADD, fd, &eev);
+    if (er < 0 && errno == EEXIST) {
+      er = epoll_ctl(g_reactor.kernel_fd, EPOLL_CTL_MOD, fd, &eev);
+    }
+  }
+  if (er < 0) {
+    pthread_mutex_unlock(&g_reactor.lock);
+    axiom_pg_set_conn_err(c, "epoll_ctl() failed arming PostgreSQL socket");
+    return -1;
+  }
+  s->sock_fd = fd;
+  s->epoll_registered = 1;
+  s->armed_events = ev_mask;
+#else
+  if (s->armed_events != 0) {
+    axiom_reactor_disarm_slot_locked(s, 0);
+  }
+  int added_mask = 0;
+  if (ev_mask & AXIOM_PG_EV_READ) {
+    struct kevent kev;
+    EV_SET(&kev, fd, EVFILT_READ, EV_ADD | EV_ENABLE | EV_ONESHOT, 0, 0,
+           (void *)tok);
+    int kr;
+    do {
+      kr = kevent(g_reactor.kernel_fd, &kev, 1, NULL, 0, NULL);
+    } while (kr < 0 && errno == EINTR);
+    if (kr < 0) {
+      pthread_mutex_unlock(&g_reactor.lock);
+      axiom_pg_set_conn_err(c, "kevent(EVFILT_READ) failed arming PostgreSQL socket");
+      return -1;
+    }
+    added_mask |= AXIOM_PG_EV_READ;
+  }
+  if (ev_mask & AXIOM_PG_EV_WRITE) {
+    struct kevent kev;
+    EV_SET(&kev, fd, EVFILT_WRITE, EV_ADD | EV_ENABLE | EV_ONESHOT, 0, 0,
+           (void *)tok);
+    int kr;
+    do {
+      kr = kevent(g_reactor.kernel_fd, &kev, 1, NULL, 0, NULL);
+    } while (kr < 0 && errno == EINTR);
+    if (kr < 0) {
+      if (added_mask & AXIOM_PG_EV_READ) {
+        struct kevent del_kev;
+        EV_SET(&del_kev, fd, EVFILT_READ, EV_DELETE, 0, 0, NULL);
+        while (kevent(g_reactor.kernel_fd, &del_kev, 1, NULL, 0, NULL) < 0 &&
+               errno == EINTR) {
+        }
+      }
+      pthread_mutex_unlock(&g_reactor.lock);
+      axiom_pg_set_conn_err(c, "kevent(EVFILT_WRITE) failed arming PostgreSQL socket");
+      return -1;
+    }
+    added_mask |= AXIOM_PG_EV_WRITE;
+  }
+  s->sock_fd = fd;
+  s->armed_events = added_mask;
+#endif
+  pthread_mutex_unlock(&g_reactor.lock);
+  return 1;
+}
+
+MOONBIT_FFI_EXPORT
+void axiom_pg_disarm_wait(axiom_pg_conn_t *c) {
+  if (!c || c->watch_idx < 0) return;
+  pthread_mutex_lock(&g_reactor.lock);
+  if (c->watch_idx >= 0 && c->watch_idx < g_reactor.slot_cap) {
+    axiom_watch_slot_t *s = &g_reactor.slots[c->watch_idx];
+    if (s->in_use && s->gen == c->watch_gen) {
+      axiom_reactor_disarm_slot_locked(s, 0);
+    }
+  }
+  pthread_mutex_unlock(&g_reactor.lock);
+}
+
+MOONBIT_FFI_EXPORT
+int32_t axiom_pg_count_open_fds(void) {
+  int32_t count = 0;
+  int max_fd = 1024;
+  long sc = sysconf(_SC_OPEN_MAX);
+  if (sc > 0 && sc < 4096) {
+    max_fd = (int)sc;
+  } else if (sc >= 4096) {
+    max_fd = 4096;
+  }
+  for (int fd = 0; fd < max_fd; fd++) {
+    if (fcntl(fd, F_GETFD) != -1 || errno != EBADF) {
+      count++;
+    }
+  }
+  return count;
 }
 
 MOONBIT_FFI_EXPORT
@@ -317,21 +949,22 @@ int32_t axiom_pg_connect_poll(axiom_pg_conn_t *c) {
       if (pr < 0) {
         if (errno == EINTR) continue;
         axiom_pg_set_conn_err(c, "poll() failed during PostgreSQL connect");
-        g_pq_api.finish(c->conn);
-        c->conn = NULL;
+        axiom_pg_close_conn_internal(c, 0);
         return -1;
       }
       if (pr == 0) {
         return (c->connect_wait == PGRES_POLLING_READING) ? 1 : 2;
       }
     }
+    // Detach socket before PQconnectPoll in case libpq switches socket fds
+    // across multi-host failover or closes the socket on failure.
+    axiom_pg_detach_sock(c);
     PostgresPollingStatusType st = g_pq_api.connect_poll(c->conn);
     c->connect_wait = st;
     if (st == PGRES_POLLING_OK) {
       if (g_pq_api.setnonblocking(c->conn, 1) != 0) {
         axiom_pg_set_conn_err(c, g_pq_api.error_message(c->conn));
-        g_pq_api.finish(c->conn);
-        c->conn = NULL;
+        axiom_pg_close_conn_internal(c, 0);
         return -1;
       }
       g_pq_api.set_notice_receiver(c->conn, axiom_pg_silent_notice, NULL);
@@ -341,8 +974,7 @@ int32_t axiom_pg_connect_poll(axiom_pg_conn_t *c) {
       continue;
     }
     axiom_pg_set_conn_err(c, g_pq_api.error_message(c->conn));
-    g_pq_api.finish(c->conn);
-    c->conn = NULL;
+    axiom_pg_close_conn_internal(c, 0);
     return -1;
   }
   return (c->connect_wait == PGRES_POLLING_READING) ? 1 : 2;
@@ -362,44 +994,12 @@ int32_t axiom_pg_tx_status(axiom_pg_conn_t *c) {
 
 MOONBIT_FFI_EXPORT
 void axiom_pg_finish(axiom_pg_conn_t *c) {
-  if (!c) return;
-  if (c->conn && g_pq_api.loaded) {
-    g_pq_api.finish(c->conn);
-    c->conn = NULL;
-  }
+  axiom_pg_close_conn_internal(c, 0);
 }
 
 MOONBIT_FFI_EXPORT
 void axiom_pg_finish_sync(axiom_pg_conn_t *c) {
-  if (!c) return;
-  if (c->conn && g_pq_api.loaded) {
-    int fd = g_pq_api.socket_fd(c->conn);
-    if (fd >= 0) {
-      shutdown(fd, SHUT_WR);
-      char buf[64];
-      for (int i = 0; i < 20; i++) {
-        struct pollfd pfd;
-        pfd.fd = fd;
-        pfd.events = POLLIN;
-        pfd.revents = 0;
-        int pr = poll(&pfd, 1, 25);
-        if (pr <= 0) {
-          if (pr < 0 && errno == EINTR) continue;
-          break;
-        }
-        ssize_t n = recv(fd, buf, sizeof(buf), 0);
-        if (n <= 0) {
-          if (n < 0 &&
-              (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) {
-            continue;
-          }
-          break;
-        }
-      }
-    }
-    g_pq_api.finish(c->conn);
-    c->conn = NULL;
-  }
+  axiom_pg_close_conn_internal(c, 1);
 }
 
 MOONBIT_FFI_EXPORT
@@ -532,22 +1132,11 @@ int32_t axiom_pg_poll_read(axiom_pg_conn_t *c) {
       axiom_pg_set_conn_err(c, g_pq_api.error_message(c->conn));
       return -1;
     }
-    int pr = 0;
-    if (spin == 0 && fd < FD_SETSIZE) {
-      fd_set rfds;
-      FD_ZERO(&rfds);
-      FD_SET(fd, &rfds);
-      struct timeval tv;
-      tv.tv_sec = 0;
-      tv.tv_usec = 400;
-      pr = select(fd + 1, &rfds, NULL, NULL, &tv);
-    } else {
-      struct pollfd pfd;
-      pfd.fd = fd;
-      pfd.events = POLLIN;
-      pfd.revents = 0;
-      pr = poll(&pfd, 1, 0);
-    }
+    struct pollfd pfd;
+    pfd.fd = fd;
+    pfd.events = POLLIN;
+    pfd.revents = 0;
+    int pr = poll(&pfd, 1, 0);
     if (pr < 0) {
       if (errno == EINTR) continue;
       axiom_pg_set_conn_err(c, "poll() failed reading PostgreSQL socket");
