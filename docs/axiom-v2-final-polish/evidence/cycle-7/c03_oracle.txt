@@ -1,0 +1,12 @@
+C-03 (REQ-07) | total=11 pass=11 fail=0 unknown=0
+  [PASS] C03-01 (REQ-07.1): Condition.predicate excluded from table index synthesis and DecimalValue payload compare supported
+  [PASS] C03-02 (REQ-07.1): zero occurrences of dangling computed_expr across all .mbt and .mbti files
+  [PASS] C03-03 (REQ-07.1): all required structural invariants satisfied
+  [PASS] C03-04 (REQ-07.2): controller, external_process, and scheduled_trigger all wire bounded-depth Phase 1 chaining
+  [PASS] C03-05 (REQ-07.2): all required structural invariants satisfied
+  [PASS] C03-06 (REQ-07.3): @storage.DistanceMetric aliases @core.VectorMetric with zero duplicate enum
+  [PASS] C03-07 (REQ-07.3): all required structural invariants satisfied
+  [PASS] C03-08 (REQ-07.3): all required structural invariants satisfied
+  [PASS] C03-09 (REQ-07.3): all required structural invariants satisfied
+  [PASS] C03-10 (REQ-07.4): 0 internal jargon hits across all 109 non-test .mbt files
+  [PASS] C03-11 (REQ-07.4): 0 internal jargon hits across all 108 test .mbt files

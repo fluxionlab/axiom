@@ -1,0 +1,17 @@
+C-02 (REQ-05..REQ-06) | total=16 pass=0 fail=16 unknown=0
+  [FAIL] C02-01 (REQ-05): missing=[If(; SubDecimal(]
+  [FAIL] C02-02 (REQ-05): syncHas=false asyncHas=false consistentDivZero=false
+  [FAIL] C02-03 (REQ-05): missing=[SubDecimal; patch_eval_div_mod_zero_parity]
+  [FAIL] C02-04 (REQ-05): missing=[target_lookup_key : String?]
+  [FAIL] C02-05 (REQ-05): missing=[target_lookup_key; compare_and_set_relation] forbidden_present=[update_relation_by_id_in_tx]
+  [FAIL] C02-06 (REQ-05): missing=[target_lookup_key; relation_rsm_sql_where_cas]
+  [FAIL] C02-07 (REQ-05): okThm1=false okDerived=false
+  [FAIL] C02-08 (REQ-05): missing=[If(] forbidden_present=[_ => ()]
+  [FAIL] C02-09 (REQ-05): missing=[external_process_non_state_patch_duplicate_owner; scheduled_trigger_on_due_patch_duplicate_owner; external_process_coowned_state_dynamic_outcome_path]
+  [FAIL] C02-10 (REQ-05): noRawFields=false noRawWrites=true
+  [FAIL] C02-11 (REQ-05): found 168 raw ctx.storage/ctx.tx accesses outside src/runtime/ (e.g. src/async_computations/async_cleanup_test.mbt:375, src/async_computations/async_concurrency_and_retry_test.mbt:931, src/async_computations/async_concurrency_and_retry_test.mbt:1490, src/async_computations/async_lifecycle_test.mbt:90, src/async_computations/async_lifecycle_test.mbt:1363)
+  [FAIL] C02-12 (REQ-05): missing=[target_lookup_key=Some("workspace_id"); SubDecimal] forbidden_present=[ctx.storage.update_in_tx]
+  [FAIL] C02-13 (REQ-06): okRecompute=false okKeyset=false
+  [FAIL] C02-14 (REQ-06): okDecode=false okAtoms=false
+  [FAIL] C02-15 (REQ-06): natFixed=false jsFixed=false
+  [FAIL] C02-16 (REQ-06): missing=[rsm_state_graph_mapping_migration; hierarchy_match_manifest_roundtrip; pg_max_connections_1_migration_advisory_lock]

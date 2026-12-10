@@ -1,0 +1,2 @@
+AXIOM_Q08_TABOO_FUZZ:seeds=150,taboo_cells=91,legal_twins=8,scenarios=14850,passed=14850
+Total tests: 3, passed: 3, failed: 0.

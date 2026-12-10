@@ -1,0 +1,4 @@
+C-01: total=15 pass=11 fail=4 unknown=0
+C-02: total=16 pass=0 fail=16 unknown=0
+C-03: total=11 pass=0 fail=11 unknown=0
+SUMMARY: total_members=42 pass=11 fail=31 unknown=0 polish_contract_gaps=31

@@ -1,0 +1,17 @@
+C-02 (REQ-05..REQ-06) | total=16 pass=16 fail=0 unknown=0
+  [PASS] C02-01 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-02 (REQ-05): sync & async patch evaluators support If/SubDecimal with unified div/mod zero semantics
+  [PASS] C02-03 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-04 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-05 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-06 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-07 (REQ-05): Theorem 1 and Schema::derived_fields both cover ExternalProcess non-state patches and ScheduledTrigger on_due_patches
+  [PASS] C02-08 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-09 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-10 (REQ-05): ComputationContext hides storage/tx and exposes no raw bypass write methods
+  [PASS] C02-11 (REQ-05): zero raw ctx.storage/ctx.tx accesses outside src/runtime/
+  [PASS] C02-12 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-13 (REQ-06): both single-tx and keyset StateGraphMapping blocks handle RecordStateMachine
+  [PASS] C02-14 (REQ-06): HierarchyMatch supported in decode_bool_exp_json and extract_bool_exp_atom_keys
+  [PASS] C02-15 (REQ-06): both native and js PostgresDriver advisory locks avoid pool slot starvation
+  [PASS] C02-16 (REQ-06): all required structural invariants satisfied

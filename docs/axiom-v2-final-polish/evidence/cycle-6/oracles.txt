@@ -1,0 +1,50 @@
+=== C-01 / C-02 / C-03 / Progress ===
+C-01 (REQ-01..REQ-04) | total=15 pass=15 fail=0 unknown=0
+  [PASS] C01-01 (REQ-01): EventDepSpec.interaction_names and EventDepSpec::for_interactions present
+  [PASS] C01-02 (REQ-01): Pass 2 exact interaction_names routing and CompiledSchemaPlan::explain wildcard diagnostic present
+  [PASS] C01-03 (REQ-01): TransformHandle and CustomHandle expose exact event_interaction_names routing
+  [PASS] C01-04 (REQ-01): all required structural invariants satisfied
+  [PASS] C01-05 (REQ-02): all required structural invariants satisfied
+  [PASS] C01-06 (REQ-02): all required structural invariants satisfied
+  [PASS] C01-07 (REQ-02): all required structural invariants satisfied
+  [PASS] C01-08 (REQ-03): all required structural invariants satisfied
+  [PASS] C01-09 (REQ-03): both clear_computation_internal_cache_in_tx and set_backfill.mbt handle __axiom_bool__:
+  [PASS] C01-10 (REQ-03): all required structural invariants satisfied
+  [PASS] C01-11 (REQ-03): all required structural invariants satisfied
+  [PASS] C01-12 (REQ-04): HierarchyLock declared in core, indexed in Pass 5, and encoded in migration manifest
+  [PASS] C01-13 (REQ-04): all required structural invariants satisfied
+  [PASS] C01-14 (REQ-04): all required structural invariants satisfied
+  [PASS] C01-15 (REQ-04): all required structural invariants satisfied
+C-02 (REQ-05..REQ-06) | total=16 pass=16 fail=0 unknown=0
+  [PASS] C02-01 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-02 (REQ-05): sync & async patch evaluators support If/SubDecimal with unified div/mod zero semantics
+  [PASS] C02-03 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-04 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-05 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-06 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-07 (REQ-05): Theorem 1 and Schema::derived_fields both cover ExternalProcess non-state patches and ScheduledTrigger on_due_patches
+  [PASS] C02-08 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-09 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-10 (REQ-05): ComputationContext hides storage/tx and exposes no raw bypass write methods
+  [PASS] C02-11 (REQ-05): zero raw ctx.storage/ctx.tx accesses outside src/runtime/
+  [PASS] C02-12 (REQ-05): all required structural invariants satisfied
+  [PASS] C02-13 (REQ-06): both single-tx and keyset StateGraphMapping blocks handle RecordStateMachine
+  [PASS] C02-14 (REQ-06): HierarchyMatch supported in decode_bool_exp_json and extract_bool_exp_atom_keys
+  [PASS] C02-15 (REQ-06): both native and js PostgresDriver advisory locks avoid pool slot starvation
+  [PASS] C02-16 (REQ-06): all required structural invariants satisfied
+C-03 (REQ-07) | total=11 pass=9 fail=2 unknown=0
+  [PASS] C03-01 (REQ-07.1): Condition.predicate excluded from table index synthesis and DecimalValue payload compare supported
+  [PASS] C03-02 (REQ-07.1): zero occurrences of dangling computed_expr across all .mbt and .mbti files
+  [PASS] C03-03 (REQ-07.1): all required structural invariants satisfied
+  [PASS] C03-04 (REQ-07.2): controller, external_process, and scheduled_trigger all wire bounded-depth Phase 1 chaining
+  [PASS] C03-05 (REQ-07.2): all required structural invariants satisfied
+  [PASS] C03-06 (REQ-07.3): @storage.DistanceMetric aliases @core.VectorMetric with zero duplicate enum
+  [PASS] C03-07 (REQ-07.3): all required structural invariants satisfied
+  [PASS] C03-08 (REQ-07.3): all required structural invariants satisfied
+  [PASS] C03-09 (REQ-07.3): all required structural invariants satisfied
+  [FAIL] C03-10 (REQ-07.4): 569 jargon hits across 56/109 non-test files (e.g. src/async_computations/ddl.mbt:2[D-01], src/async_computations/ddl.mbt:264[D-03], src/async_computations/engine.mbt:8[Q-06], src/async_computations/engine.mbt:612[D-04], src/async_computations/engine.mbt:1217[D-05], src/async_computations/external_process.mbt:3[REQ-06,D-06,C-03], src/async_computations/external_process.mbt:41[REQ-06,D-06,C-03], src/async_computations/external_process.mbt:141[REQ-01,REQ-06,D-01,D-03,D-04,D-06,N-04])
+  [FAIL] C03-11 (REQ-07.4): 894 jargon hits across 88/108 test files (e.g. src/async_computations/async_cleanup_test.mbt:1139[Q06], src/async_computations/async_cleanup_test.mbt:1761[Q06], src/async_computations/async_concurrency_and_retry_test.mbt:117[Q06], src/async_computations/async_concurrency_and_retry_test.mbt:1324[Q06], src/async_computations/async_freshness_and_orphan_test.mbt:2[Q06], src/async_computations/async_freshness_and_orphan_test.mbt:3[REQ-03], src/async_computations/async_freshness_and_orphan_test.mbt:13[REQ-04], src/async_computations/async_freshness_and_orphan_test.mbt:1149[Q06])
+C-01: total=15 pass=15 fail=0 unknown=0
+C-02: total=16 pass=16 fail=0 unknown=0
+C-03: total=11 pass=9 fail=2 unknown=0
+SUMMARY: total_members=42 pass=40 fail=2 unknown=0 polish_contract_gaps=2

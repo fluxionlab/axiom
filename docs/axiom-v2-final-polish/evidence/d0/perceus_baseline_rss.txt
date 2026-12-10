@@ -1,0 +1,5 @@
+C-03 Direct Native Perceus RSS Oracle (/Users/camus/Work/fluxionlab/axiom/_build/native/debug/test/axiom.blackbox_test.exe)
+Low  window (iters=200, dispatches=800): real=0.89s, rss=16433152 B, peak=5751264 B
+High window (iters=600, dispatches=2400): real=2.55s, rss=16367616 B, peak=5685728 B
+RSS  check: delta=-65536 B, limit=23092428 B -> PASS
+Peak check: delta=-65536 B, limit=8711105 B -> PASS

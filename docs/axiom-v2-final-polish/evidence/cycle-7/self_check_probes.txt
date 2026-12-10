@@ -1,0 +1,4 @@
+Probing unmodified files: src/async_computations/handle.mbt and src/axiom_test.mbt
+SELF_CHECK_PROBE_1_C03_10_CAUGHT=true
+SELF_CHECK_PROBE_2_C03_11_CAUGHT=true
+SELF_CHECK_RESTORED_42_OF_42=true

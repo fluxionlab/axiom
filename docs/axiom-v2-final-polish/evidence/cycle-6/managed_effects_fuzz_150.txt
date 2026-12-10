@@ -1,0 +1,4 @@
+=== AXIOM_MANAGED_EFFECTS_FUZZ_SEEDS=150 (native) ===
+Total tests: 2, passed: 2, failed: 0.
+=== AXIOM_MANAGED_EFFECTS_FUZZ_SEEDS=150 (js) ===
+Total tests: 2, passed: 2, failed: 0.

@@ -1,0 +1,12 @@
+C-03 (REQ-07) | total=11 pass=0 fail=11 unknown=0
+  [FAIL] C03-01 (REQ-07.1): noPayloadIdx=false hasDecimalPayloadCmp=false
+  [FAIL] C03-02 (REQ-07.1): found computed_expr in 10 files: src/core/compile.mbt, src/core/core_test.mbt, src/core/open_schema_compile_test.mbt, src/core/property.mbt, src/core/schema.mbt, src/filtered_views_cascade_test.mbt
+  [FAIL] C03-03 (REQ-07.1): missing=[condition_predicate_no_redundant_table_index; payload_condition_decimal_comparison]
+  [FAIL] C03-04 (REQ-07.2): missing=[max_chain_depth]
+  [FAIL] C03-05 (REQ-07.2): missing=[chained_external_process_in_same_tx; chained_external_process_depth_guard]
+  [FAIL] C03-06 (REQ-07.3): hasAlias=false noDupEnum=false
+  [FAIL] C03-07 (REQ-07.3): missing=[pub struct ManagedRuntime; new_managed_controller; pub fn Property::bytes(; pub fn ScopedSequenceInitializer::new(]
+  [FAIL] C03-08 (REQ-07.3): missing=[new_managed_controller]
+  [FAIL] C03-09 (REQ-07.3): missing=[new_managed_controller]
+  [FAIL] C03-10 (REQ-07.4): 572 jargon hits across 56/109 non-test files (e.g. src/async_computations/ddl.mbt:2[D-01], src/async_computations/ddl.mbt:264[D-03], src/async_computations/engine.mbt:8[Q-06], src/async_computations/engine.mbt:622[D-04], src/async_computations/engine.mbt:1226[D-05], src/async_computations/external_process.mbt:3[REQ-06,D-06,C-03], src/async_computations/external_process.mbt:41[REQ-06,D-06,C-03], src/async_computations/external_process.mbt:141[REQ-01,REQ-06,D-01,D-03,D-04,D-06,N-04])
+  [FAIL] C03-11 (REQ-07.4): 805 jargon hits across 88/101 test files (e.g. src/async_computations/async_cleanup_test.mbt:1143[Q06], src/async_computations/async_cleanup_test.mbt:1765[Q06], src/async_computations/async_concurrency_and_retry_test.mbt:117[Q06], src/async_computations/async_concurrency_and_retry_test.mbt:1381[Q06], src/async_computations/async_freshness_and_orphan_test.mbt:2[Q06], src/async_computations/async_freshness_and_orphan_test.mbt:3[REQ-03], src/async_computations/async_freshness_and_orphan_test.mbt:13[REQ-04], src/async_computations/async_freshness_and_orphan_test.mbt:1149[Q06])

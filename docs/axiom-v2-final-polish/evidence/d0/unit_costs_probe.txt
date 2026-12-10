@@ -1,0 +1,11 @@
+count_progress.mjs 5-sample wall clock (s): samples=[0.2034, 0.202, 0.205, 0.2023, 0.2049] median=0.2034s
+Fuzz suite unit costs (measured on bc7f700, 5 seeds each on native/js):
+  declaration_taboo_fuzz: native=0.028s/seed (150 seeds ~4.2s), js=0.078s/seed (150 seeds ~11.7s)
+  v2_relational_ivm_generative_fuzz: native=0.431s/seed (150 seeds ~65s), js=0.503s/seed (150 seeds ~75s)
+  v2_record_state_machine_fuzz: native=0.099s/seed (150 seeds ~15s), js=0.156s/seed (150 seeds ~23s)
+  managed_effects_generative_fuzz: native=0.093s/seed (150 seeds ~14s)
+  migration_generative_fuzz: native=0.957s/seed (120 seeds ~115s)
+Full CI gate (bash scripts/ci.sh on bc7f700): 167s (2m47s) — wasm-gc 34/34, native 444/444, js 444/444
+Direct Perceus RSS oracle (measure_perceus_rss.mjs 200 vs 600 iters): ~3.4s
+Historical empirical costs from previous task axiom-v2-mesh-archetype-and-facade (retro.md):
+  worker step mean = 12.2 min/step; verifier cycle mean = 4.8 min/cycle; review mean = 3.5 min/call; runtime review ratio = 0/5

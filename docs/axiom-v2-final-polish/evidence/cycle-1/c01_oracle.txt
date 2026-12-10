@@ -1,0 +1,16 @@
+C-01 (REQ-01..REQ-04) | total=15 pass=11 fail=4 unknown=0
+  [PASS] C01-01 (REQ-01): EventDepSpec.interaction_names and EventDepSpec::for_interactions present
+  [PASS] C01-02 (REQ-01): Pass 2 exact interaction_names routing and CompiledSchemaPlan::explain wildcard diagnostic present
+  [PASS] C01-03 (REQ-01): TransformHandle and CustomHandle expose exact event_interaction_names routing
+  [PASS] C01-04 (REQ-01): all required structural invariants satisfied
+  [PASS] C01-05 (REQ-02): all required structural invariants satisfied
+  [PASS] C01-06 (REQ-02): all required structural invariants satisfied
+  [PASS] C01-07 (REQ-02): all required structural invariants satisfied
+  [FAIL] C01-08 (REQ-03): missing=[__axiom_bool__:] forbidden_present=[NeedsFullRecompute; Every: equi-join rebind removed false member or may empty not_empty host; Any: equi-join rebind removed true member from host]
+  [FAIL] C01-09 (REQ-03): okClearCache=false okSetBackfill=false
+  [FAIL] C01-10 (REQ-03): missing=[bool_agg_witness_loss_zero_source_scan]
+  [FAIL] C01-11 (REQ-03): missing=[bool_agg_incremental_witness_loss]
+  [PASS] C01-12 (REQ-04): HierarchyLock declared in core, indexed in Pass 5, and encoded in migration manifest
+  [PASS] C01-13 (REQ-04): all required structural invariants satisfied
+  [PASS] C01-14 (REQ-04): all required structural invariants satisfied
+  [PASS] C01-15 (REQ-04): all required structural invariants satisfied

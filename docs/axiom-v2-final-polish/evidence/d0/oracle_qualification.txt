@@ -1,0 +1,11 @@
+[QUAL-UNKNOWN] check_c01_perf_routing_locks.mjs: exit=1 total=15 pass=0 fail=0 unknown=15
+[QUAL-UNKNOWN] check_c02_ownership_encapsulation_migration.mjs: exit=1 total=16 pass=0 fail=0 unknown=16
+[QUAL-UNKNOWN] check_c03_ergonomics_chaining_hygiene.mjs: exit=1 total=11 pass=0 fail=0 unknown=11
+[QUAL-C01-NEG] partial EventDepSpec: C01-01=fail (hasField=true hasCtor=false)
+[QUAL-C01-POS] complete EventDepSpec: C01-01=pass (EventDepSpec.interaction_names and EventDepSpec::for_interactions present)
+[QUAL-C02-POS] C02-11=pass (zero raw ctx.storage/ctx.tx accesses outside src/runtime/)
+[QUAL-C02-NEG] C02-11=fail (found 1 raw ctx.storage/ctx.tx accesses outside src/runtime/ (e.g. src/computations/good.mbt:1))
+[QUAL-C03-POS] N-1 preserved: C03-10=pass C03-11=pass
+[QUAL-C03-NEG] Jargon rejected: C03-10=fail | C03-11=fail
+[QUAL-PERCEUS-NEG] missing marker exit=1 (expected 1)
+ALL_ORACLE_QUALIFICATION_PROBES_PASSED

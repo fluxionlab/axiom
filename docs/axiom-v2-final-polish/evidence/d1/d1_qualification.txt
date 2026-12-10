@@ -1,0 +1,15 @@
+[D1-UNKNOWN] check_c01_perf_routing_locks.mjs: exit=1 unknown=15/15
+[D1-UNKNOWN] check_c02_ownership_encapsulation_migration.mjs: exit=1 unknown=16/16
+[D1-UNKNOWN] check_c03_ergonomics_chaining_hygiene.mjs: exit=1 unknown=11/11
+[D1-L03-NEG] set_backfill only: C01-09=fail (okClearCache=false okSetBackfill=true)
+[D1-L03-POS] both clear_cache & set_backfill: C01-09=pass
+[D1-L02-POS] tech terms preserved: C03-10=pass, C03-11=pass
+[D1-L02-NEG] token=D-C2-01: C03-10=fail
+[D1-L02-NEG] token=D-C14-02: C03-10=fail
+[D1-L02-NEG] token=BUG-C5-01: C03-10=fail
+[D1-L02-NEG] token=DEF-C5-01: C03-10=fail
+[D1-L02-NEG] token=DEF-C5-: C03-10=fail
+[D1-L02-NEG] token=O-01: C03-10=fail
+[D1-L02-NEG] token=Q04-M02-WB-01: C03-10=fail
+[D1-N04-NEG] controller only: C03-04=fail (okCtrl=true okEp=false okTrig=false)
+ALL_D1_QUALIFICATION_PROBES_PASSED

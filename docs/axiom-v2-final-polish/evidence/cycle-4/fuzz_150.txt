@@ -1,0 +1,14 @@
+=== declaration_taboo_fuzz (native, seeds=150) ===
+AXIOM_Q08_TABOO_FUZZ:seeds=150,taboo_cells=91,legal_twins=8,scenarios=14850,passed=14850
+Total tests: 3, passed: 3, failed: 0.
+=== declaration_taboo_fuzz (js, seeds=150) ===
+AXIOM_Q08_TABOO_FUZZ:seeds=150,taboo_cells=91,legal_twins=8,scenarios=14850,passed=14850
+Total tests: 3, passed: 3, failed: 0.
+=== v2_record_state_machine_fuzz (native, seeds=150) ===
+[v2_record_state_machine_fuzz][sqlite] seeds=150
+[v2_record_state_machine_fuzz][postgres] seeds=150
+Total tests: 3, passed: 3, failed: 0.
+=== v2_record_state_machine_fuzz (js, seeds=150) ===
+[v2_record_state_machine_fuzz][sqlite] seeds=150
+[v2_record_state_machine_fuzz][postgres] seeds=150
+Total tests: 3, passed: 3, failed: 0.

@@ -1,0 +1,16 @@
+C-01 (REQ-01..REQ-04) | total=15 pass=0 fail=15 unknown=0
+  [FAIL] C01-01 (REQ-01): hasField=false hasCtor=false
+  [FAIL] C01-02 (REQ-01): okTrack=false okCustom=false okExplain=false
+  [FAIL] C01-03 (REQ-01): okTransform=false okCustom=false
+  [FAIL] C01-04 (REQ-01): missing=[EventDepSpec::for_interactions; event_dep_exact_interaction_preserves_auto_get_readonly]
+  [FAIL] C01-05 (REQ-02): missing=[host_entity; record_id]
+  [FAIL] C01-06 (REQ-02): missing=[realtime_broadcast_recompute_scans_due_hosts]
+  [FAIL] C01-07 (REQ-02): missing=[realtime_targeted_wakeup_no_full_scan]
+  [FAIL] C01-08 (REQ-03): missing=[__axiom_bool__:] forbidden_present=[NeedsFullRecompute; Every: equi-join rebind removed false member or may empty not_empty host; Any: equi-join rebind removed true member from host]
+  [FAIL] C01-09 (REQ-03): okClearCache=false okSetBackfill=false
+  [FAIL] C01-10 (REQ-03): missing=[bool_agg_witness_loss_zero_source_scan]
+  [FAIL] C01-11 (REQ-03): missing=[bool_agg_incremental_witness_loss]
+  [FAIL] C01-12 (REQ-04): okMbti=false okPass5=false okManifest=false
+  [FAIL] C01-13 (REQ-04): missing=[AdmissionLockMode::HierarchyLock; MatchExp::HierarchyMatch]
+  [FAIL] C01-14 (REQ-04): missing=[AdmissionLockMode::HierarchyLock] forbidden_present=[subtree_lock_root_id; node_root_a]
+  [FAIL] C01-15 (REQ-04): missing=[AdmissionLockMode::HierarchyLock; dynamic_hierarchy_lock_pg_concurrency]

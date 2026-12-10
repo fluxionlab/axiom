@@ -1,0 +1,10 @@
+[v2_relational_ivm_generative_fuzz][sqlite] seeds=40
+[v2_relational_ivm_generative_fuzz][postgres] seeds=40
+[v2_record_state_machine_fuzz][sqlite] seeds=40
+[v2_record_state_machine_fuzz][postgres] seeds=40
+[v2_pg_concurrency][5/5 reserve_sequence_range] 12 concurrent tasks (46 numbers) zero-overlap & seamless union ok
+[v2_pg_concurrency][2/5 Max] 16 concurrent delete-vs-insert rounds ok
+[v2_pg_concurrency][3/5 KeyedProjection] Phase A/B/C (12 delete-vs-reinsert rounds) dispatches=44 absorbed_retries=0 ok
+[v2_pg_concurrency][1/5 Lookup] dispatches=90 absorbed_retries=2
+[v2_pg_concurrency][4/5 RecordStateMachine] StateCasMismatch + VersionConflict + FenceLost (race_hits=10) ok
+Total tests: 337, passed: 337, failed: 0.
