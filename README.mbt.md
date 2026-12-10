@@ -2,9 +2,9 @@
 
 <img src="https://raw.githubusercontent.com/fluxionlab/axiom/refs/heads/main/docs/brand/axiom.png" alt="axiom logo" width="112" height="112">
 
-> **Declare invariants, not mutations.** Reactive entity-relation & transactional state engine in MoonBit 1.0, built for humans and AI agents.
+> **Declare invariants, not mutations.** Closed-world compiled business ontology & incremental relational state engine in MoonBit 1.0, built for humans and AI agents.
 
-`fluxionlab/axiom` compiles declarative `Entity`, `Property`, `Relation`, `RealDictionary`, `Interaction`, Open Schema `SchemaModule` bindings (`ComputationBinding`, `PolicyBinding`), incremental relational IVM `Computation`s, and managed `ExternalProcess` / `_Outbox_` / `_ScheduledTrigger_` ports directly into parameterized SQL and atomic database transactions across **SQLite** (`native` C-FFI `-lsqlite3` & `js` Node 26 `node:sqlite`) and **PostgreSQL** (`native` C-FFI `libpq` & `js` `pg`).
+`fluxionlab/axiom` compiles pure declarative Open Schema modules (`SchemaModule`, `Entity`, `Property`, `Decimal`, `CheckConstraint`, `Relation`, `RealDictionary`, `Interaction`, `ComputationBinding`, `PolicyBinding`), orthogonal semantic annotations (`@sensitivity`, `@storageMode`, `@audit`, `@readConsistency`, `@index`), incremental relational IVM (`Keyed GroupBy`, `Min`/`Max`/`LatestBy`, `Lookup`, `KeyedProjection`, `RecordStateMachine`), and managed external-world ports (`ExternalProcess`, transactional `_Outbox_`, persistent `_ScheduledTrigger_`) directly into parameterized SQL and atomic transactions across **SQLite** (`native` C-FFI `-lsqlite3` & `js` Node 26 `node:sqlite`) and **PostgreSQL** (`native` C-FFI `libpq` & `js` `pg`).
 
 ## Architecture Overview
 
@@ -23,7 +23,7 @@ Axiom v2 is organized as a strict acyclic DAG of seven active subpackages unifie
 
 ### Core Design Invariants
 
-- **Unidirectional Data Flow & Closed-World Compilation**: `Interaction -> Event -> Computation -> Data`, optimized by `Schema::compile` backward inference (`Auto` unsubscribed `Get` runs zero-write `ReadOnlyQuery`, while subscribed `Get` auto-upgrades to event persistence; `Protected` interactions enforce conjunctive `AND` policies fail-closed).
+- **Unidirectional Data Flow & Closed-World Compilation**: `Interaction -> Event -> Computation -> Data`, optimized by `Schema::compile` 6-pass backward inference (`Auto` unsubscribed `Get` runs zero-write `ReadOnlyQuery`, while subscribed `Get` auto-upgrades to event persistence; `Protected` interactions enforce conjunctive `AND` policies fail-closed).
 - **Immutable Open Schemas, Zero Global Registry**: All schema declarations are immutable MoonBit values explicitly composed from independent `SchemaModule`s via `Schema::compile`, eliminating hidden global state and enabling isolated multi-instance execution.
 - **Perceus Reference-Counting Discipline (`native`)**: Long-lived graphs (`CompiledSchemaPlan`, `EntityToTableMap`, `ComputationSourceMap`) use arena arrays and integer/string IDs (`NodeId` / `ComputationNodeId`) with zero reference cycles.
 - **Integrity vs. Natural-Key Observation**: `UniqueConstraint` and `CheckConstraint` fail and roll back on conflict, whereas `Entity.identity` converges concurrent duplicate observations onto the same record via `ON CONFLICT (...) DO NOTHING` + re-select.
@@ -47,312 +47,455 @@ test "readme: version and identifier helpers" {
 }
 ```
 
-### 2. Declarative Schema, `Entity.identity` & Atomic Transactional `dispatch`
+### 2. Open Schema Modules, `Decimal` + `CheckConstraint` & Relational IVM (`Lookup`, `KeyedProjection`, Keyless `Keyed GroupBy`)
 
-Declare entities with natural-key `Entity.identity`, integrity `UniqueConstraint`, relations, and guarded `Interaction` actions, then execute inside retryable transactions via `@axiom.Controller`:
+Compose independent `SchemaModule`s with `@axiom.Schema::compile`: enforce fail-closed cross-module `PolicyBinding` (`AND` conjunction), exact `Decimal(18, 4)` + `CheckConstraint`, keyless `KeyEquiJoin` `SummationSpec`, multi-column pointer `LookupSpec`, and natural-key `KeyedProjectionSpec` in one atomic transaction:
 
 ```mbt check
 ///|
-async test "readme: declarative schema, identity, and atomic dispatch" {
-  let customer = @axiom.Entity::new(
-    "Customer",
-    properties=[@axiom.Property::string("code")],
-    identity=Some(@axiom.EntityIdentity::new("customer_code", ["code"])),
-  )
-  let order = @axiom.Entity::new(
-    "Order",
+async test "readme: open schema modules, decimal check constraint, and relational IVM" {
+  // Module 1: core vocabulary + exact Decimal CheckConstraint + Protected interaction
+  let workspace = @axiom.Entity::new(
+    "Workspace",
     properties=[
-      @axiom.Property::string("order_no"),
-      @axiom.Property::int("amount"),
+      @axiom.Property::string("slug"),
+      @axiom.Property::decimal("credit_balance", precision=18, scale=4),
+      @axiom.Property::int("used_bytes", nullable=true),
     ],
-    constraints=[@axiom.UniqueConstraint::new("uq_order_no", ["order_no"])],
-  )
-  let customer_orders = @axiom.Relation::new(
-    name=Some("CustomerOrders"),
-    source="Customer",
-    source_property="orders",
-    target="Order",
-    target_property="customer",
-    cardinality=@axiom.Cardinality::OneToMany,
-  )
-  let place_order = @axiom.Interaction::new(
-    name="placeOrder",
-    action=@axiom.Action::new("placeOrder", kind=@axiom.ActionKind::Create),
-    conditions=Some(
-      @axiom.Conditions::single(
-        @axiom.Condition::new("positive_amount", handler_name=Some("pos_amt")),
+    identity=Some(@axiom.EntityIdentity::new("ws_slug", ["slug"])),
+    check_constraints=[
+      @axiom.CheckConstraint::new(
+        "ws_credit_non_negative",
+        @axiom.ScalarExpr::gte(
+          @axiom.ScalarExpr::col("credit_balance"),
+          @axiom.ScalarExpr::int(0L),
+        ),
       ),
+    ],
+  )
+  let version = @axiom.Entity::new("AssetVersion", properties=[
+    @axiom.Property::string("tag"),
+    @axiom.Property::int("duration_ms"),
+  ])
+  let asset = @axiom.Entity::new("Asset", properties=[
+    @axiom.Property::string("workspace_id"),
+    @axiom.Property::string("version_id", nullable=true),
+    @axiom.Property::int("size_bytes"),
+    @axiom.Property::string("display_tag", nullable=true),
+    @axiom.Property::int("display_duration_ms", nullable=true),
+  ])
+  let catalog_entry = @axiom.Entity::new("CatalogEntry", properties=[
+    @axiom.Property::string("workspace_id"),
+    @axiom.Property::string("asset_id"),
+    @axiom.Property::string("label"),
+  ])
+  let add_asset = @axiom.Interaction::new(
+    name="AddAsset",
+    action=@axiom.Action::new("AddAsset", kind=@axiom.ActionKind::Create),
+    data=Some(@axiom.Data::new("Asset")),
+    visibility=@axiom.InteractionVisibility::Protected,
+  )
+  let base_mod = @axiom.SchemaModule::new(
+    "drive_base_mod",
+    entities=[workspace, version, asset],
+    interactions=[add_asset],
+  )
+
+  // Module 2: external PolicyBinding + keyless KeyEquiJoin Summation + Lookup + KeyedProjection
+  let ws_join = @axiom.JoinKeySpec::KeyEquiJoin(pairs=[
+    @axiom.KeyEquiJoinPair::new(
+      host_property="id",
+      source_property="workspace_id",
+    ),
+  ])
+  let derived_mod = @axiom.SchemaModule::new(
+    "drive_derived_mod",
+    entities=[catalog_entry],
+    policy_bindings=[
+      @axiom.PolicyBinding::new(
+        interaction_name="AddAsset",
+        conditions=@axiom.Conditions::single(
+          @axiom.Condition::new("positive_size", handler_name=Some("pos_size")),
+        ),
+      ),
+    ],
+    computation_bindings=[
+      @axiom.ComputationBinding::new(
+        id=Some("ws_used_bytes"),
+        target=@axiom.BindingTarget::Property(
+          record="Workspace",
+          property="used_bytes",
+        ),
+        spec=@axiom.ComputationSpec::Summation(
+          @axiom.SummationSpec::new(
+            record_name="Asset",
+            value_field="size_bytes",
+          ),
+        ),
+        join_key=Some(ws_join),
+      ),
+      @axiom.ComputationBinding::new(
+        id=Some("asset_version_lookup"),
+        target=@axiom.BindingTarget::Properties(record="Asset", properties=[
+          "display_tag", "display_duration_ms",
+        ]),
+        spec=@axiom.ComputationSpec::Lookup(
+          @axiom.LookupSpec::new(
+            pointer_property="version_id",
+            target_entity="AssetVersion",
+            projections=[
+              @axiom.LookupProjectionField::new(
+                host_property="display_tag",
+                target_property="tag",
+              ),
+              @axiom.LookupProjectionField::new(
+                host_property="display_duration_ms",
+                target_property="duration_ms",
+              ),
+            ],
+          ),
+        ),
+      ),
+      @axiom.ComputationBinding::new(
+        id=Some("catalog_keyed_proj"),
+        target=@axiom.BindingTarget::Entity("CatalogEntry"),
+        spec=@axiom.ComputationSpec::KeyedProjection(
+          @axiom.KeyedProjectionSpec::new(
+            sources=[
+              @axiom.KeyedProjectionSourceSpec::new(
+                alias_name="asset",
+                record_name="Asset",
+                attribute_query=["id", "workspace_id", "display_tag"],
+              ),
+            ],
+            key_properties=["workspace_id", "asset_id"],
+            callback_name="project_catalog_entry",
+          ),
+        ),
+      ),
+    ],
+  )
+
+  let schema = @axiom.Schema::compile([base_mod, derived_mod])
+  let db = @axiom.SqliteDriver::open_memory()
+  let callbacks = @axiom.ComputationCallbacks::new()
+  callbacks.register_keyed_projection("project_catalog_entry", fn(
+    _ctx,
+    _alias_name,
+    rec,
+    _deps,
+  ) {
+    let ws_id = rec.get("workspace_id").unwrap()
+    let aid = rec.get("id").unwrap()
+    let lbl = match rec.get("display_tag") {
+      Some(@axiom.SqlValue::Text(s)) => s
+      _ => "untagged"
+    }
+    [
+      @axiom.TransformRowOutput::entity(
+        Map([
+          ("workspace_id", ws_id),
+          ("asset_id", aid),
+          ("label", @axiom.SqlValue::Text(lbl)),
+        ]),
+      ),
+    ]
+  })
+  let ctrl = @axiom.Controller::new(
+    schema,
+    db,
+    registry=@axiom.builtin_computation_registry(
+      schema,
+      callbacks=Some(callbacks),
     ),
   )
-
-  let schema = @axiom.Schema::new(
-    entities=[customer, order],
-    relations=[customer_orders],
-    interactions=[place_order],
-  )
-  let db = @axiom.SqliteDriver::open_memory()
-  let ctrl = @axiom.Controller::new(schema, db)
-
-  ctrl.register_condition("pos_amt", fn(cctx) {
-    match cctx.interaction_ctx.payload.get("amount") {
-      Some(@axiom.SqlValue::Int(v)) => v > 0L
+  ctrl.register_condition("pos_size", fn(cctx) {
+    match cctx.interaction_ctx.payload.get("size_bytes") {
+      Some(@axiom.SqlValue::Int(n)) => n > 0L
       _ => false
     }
   })
-  ctrl.register_action("placeOrder", async fn(wctx, ictx) {
-    let cid = ictx.payload.get("customer_id").unwrap().as_text().unwrap()
-    let ono = ictx.payload.get("order_no").unwrap().as_text().unwrap()
-    let amt = ictx.payload.get("amount").unwrap().as_int().unwrap()
-    let ord = wctx.create_fact(
-      "Order",
+  ctrl.register_action("AddAsset", async fn(wctx, ictx) {
+    let _ = wctx.create_fact(
+      "Asset",
       Map([
-        ("order_no", @axiom.SqlValue::Text(ono)),
-        ("amount", @axiom.SqlValue::Int(amt)),
+        ("workspace_id", ictx.payload.get("workspace_id").unwrap()),
+        ("version_id", ictx.payload.get("version_id").unwrap()),
+        ("size_bytes", ictx.payload.get("size_bytes").unwrap()),
       ]),
     )
-    let _ = wctx.create_relation("CustomerOrders", cid, ord.id().unwrap())
   })
   ctrl.setup()
 
-  // Entity.identity converges duplicate natural-key inserts to the same record ID
-  let c1 = ctrl.create_fact(
-    "Customer",
-    Map([("code", @axiom.SqlValue::Text("ACME"))]),
+  // Entity.identity converges duplicate natural-key inserts; CheckConstraint rejects negative Decimal
+  let dec_100 = @axiom.DecimalValue::from_string("100.2500")
+  let ws1 = ctrl.create_fact(
+    "Workspace",
+    Map([
+      ("slug", @axiom.SqlValue::Text("studio-alpha")),
+      ("credit_balance", @axiom.SqlValue::Decimal(dec_100)),
+    ]),
   )
-  let c2 = ctrl.create_fact(
-    "Customer",
-    Map([("code", @axiom.SqlValue::Text("ACME"))]),
+  let ws2 = ctrl.create_fact(
+    "Workspace",
+    Map([
+      ("slug", @axiom.SqlValue::Text("studio-alpha")),
+      ("credit_balance", @axiom.SqlValue::Decimal(dec_100)),
+    ]),
   )
-  assert_eq(c1.id(), c2.id())
-  let cust_id = c1.id().unwrap()
+  assert_eq(ws1.id(), ws2.id())
+  let ws_id = ws1.id().unwrap()
 
-  // Admission guard denies non-positive amounts with a structured RuntimeError
+  let mut check_failed = false
+  try {
+    let _ = ctrl.create_fact(
+      "Workspace",
+      Map([
+        ("slug", @axiom.SqlValue::Text("studio-negative")),
+        (
+          "credit_balance",
+          @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("-1.0000")),
+        ),
+      ]),
+    )
+  } catch {
+    _ => check_failed = true
+  }
+  assert_true(check_failed)
+
+  // Protected interaction denies invalid payload via cross-module PolicyBinding
   let mut denied = false
   try {
     let _ = ctrl.dispatch(
-      "placeOrder",
+      "AddAsset",
       @axiom.InteractionContext::new(
         payload=Map([
-          ("customer_id", @axiom.SqlValue::Text(cust_id)),
-          ("order_no", @axiom.SqlValue::Text("ORD-BAD")),
-          ("amount", @axiom.SqlValue::Int(0L)),
+          ("workspace_id", @axiom.SqlValue::Text(ws_id)),
+          ("version_id", @axiom.SqlValue::Null),
+          ("size_bytes", @axiom.SqlValue::Int(0L)),
         ]),
       ),
     )
   } catch {
-    @axiom.RuntimeError::AdmissionDenied(interaction="placeOrder", ..) =>
+    @axiom.RuntimeError::AdmissionDenied(interaction="AddAsset", ..) =>
       denied = true
     _ => ()
   }
   assert_true(denied)
 
-  // Valid dispatch commits atomically and emits RecordMutationEvents
+  // Valid dispatch converges keyless Summation, multi-column Lookup & KeyedProjection atomically
+  let ver = ctrl.create_fact(
+    "AssetVersion",
+    Map([
+      ("tag", @axiom.SqlValue::Text("v2-4k")),
+      ("duration_ms", @axiom.SqlValue::Int(12500L)),
+    ]),
+  )
   let res = ctrl.dispatch(
-    "placeOrder",
+    "AddAsset",
     @axiom.InteractionContext::new(
       payload=Map([
-        ("customer_id", @axiom.SqlValue::Text(cust_id)),
-        ("order_no", @axiom.SqlValue::Text("ORD-1")),
-        ("amount", @axiom.SqlValue::Int(420L)),
+        ("workspace_id", @axiom.SqlValue::Text(ws_id)),
+        ("version_id", @axiom.SqlValue::Text(ver.id().unwrap())),
+        ("size_bytes", @axiom.SqlValue::Int(2048L)),
       ]),
     ),
   )
   assert_true(@axiom.is_post_commit_phase_complete(res))
-  let orders = ctrl.storage.find(db, "Order")
-  assert_eq(orders.length(), 1)
-  assert_eq(orders[0].get("order_no"), Some(@axiom.SqlValue::Text("ORD-1")))
+
+  let ws_after = ctrl
+    .find_one(
+      "Workspace",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(ws_id)),
+    )
+    .unwrap()
+  assert_eq(ws_after.get("used_bytes"), Some(@axiom.SqlValue::Int(2048L)))
+
+  let assets = ctrl.storage.find(db, "Asset")
+  assert_eq(assets.length(), 1)
+  assert_eq(assets[0].get("display_tag"), Some(@axiom.SqlValue::Text("v2-4k")))
+  assert_eq(
+    assets[0].get("display_duration_ms"),
+    Some(@axiom.SqlValue::Int(12500L)),
+  )
+
+  let entries = ctrl.storage.find(db, "CatalogEntry")
+  assert_eq(entries.length(), 1)
+  assert_eq(entries[0].get("label"), Some(@axiom.SqlValue::Text("v2-4k")))
 
   @axiom.close_driver(db)
 }
 ```
 
-### 3. Incremental Aggregations, Global `RealDictionary` & `StateMachine`
+### 3. Backward Inference & Semantic Annotations (`Auto` Read-Only / Replica Routing, `@secret`, `@pii` & `ExternalBlobRef`)
 
-Register built-in synchronous computations via `@axiom.builtin_computation_registry` so every transaction incrementally converges `Count`, `Summation`, global `RealDictionary`, and event-driven `StateMachine` states:
+`Schema::compile` automatically infers zero-write `ReadOnlyQuery` routing to `read_replica_driver` for unsubscribed `Auto` `Get` interactions, redacts `@sensitivity(Secret)` fields from `DispatchResult`, offloads oversized `@storageMode(ExternalBlobRef)` payloads into an `ExternalBlobStore`, and erases `@sensitivity(Pii)` subjects across business and framework tables:
 
 ```mbt check
 ///|
-async test "readme: incremental aggregations and state machine" {
-  let customer = @axiom.Entity::new("Customer", properties=[
-    @axiom.Property::string("code"),
-    @axiom.Property::int(
-      "order_count",
-      computation=Some(
-        @axiom.ComputationSpec::Count(
-          @axiom.CountSpec::new(
-            record_name="Order",
-            property_name=Some("orders"),
-          ),
-        ),
-      ),
-    ),
-    @axiom.Property::float(
-      "total_amount",
-      computation=Some(
-        @axiom.ComputationSpec::Summation({
-          record_name: "Order",
-          property_name: Some("orders"),
-          value_field: "amount",
-          match_exp: None,
-          attribute_query: [],
-          callback_name: None,
-        }),
-      ),
-    ),
-  ])
-  let order_sm = @axiom.StateMachineSpec::new(
-    states=[
-      @axiom.StateNodeSpec::new("pending"),
-      @axiom.StateNodeSpec::new("approved"),
-    ],
-    initial_state="pending",
-    transfers=[
-      @axiom.StateTransferSpec::new(
-        current="pending",
-        next="approved",
-        trigger_record=@axiom.interaction_event_entity_name,
-        target_id_path="payload.order_id",
-        trigger_mutation=@axiom.MutationEventKind::Create,
-        trigger_match=Some(
-          @axiom.BoolExp::atom(
-            "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("approveOrder")),
-          ),
-        ),
-      ),
-    ],
-  )
-  let order = @axiom.Entity::new("Order", properties=[
-    @axiom.Property::int("amount"),
+async test "readme: backward inference, replica routing, secret redaction, blob offload, and PII erasure" {
+  let user = @axiom.Entity::new("User", properties=[
     @axiom.Property::string(
-      "status",
-      computation=Some(@axiom.ComputationSpec::StateMachine(order_sm)),
+      "email",
+      sensitivity=@axiom.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="id",
+      ),
+    ),
+    @axiom.Property::string(
+      "api_secret",
+      sensitivity=@axiom.FieldSensitivity::Secret,
     ),
   ])
-  let customer_orders = @axiom.Relation::new(
-    name=Some("CustomerOrders"),
-    source="Customer",
-    source_property="orders",
-    target="Order",
-    target_property="customer",
-    cardinality=@axiom.Cardinality::OneToMany,
-  )
-  let gmv_count = @axiom.RealDictionary::new(
-    "global_order_count",
-    @axiom.ScalarType::Int,
-    computation=Some(
-      @axiom.ComputationSpec::Count(@axiom.CountSpec::new(record_name="Order")),
+  let doc = @axiom.Entity::new("CanvasDoc", properties=[
+    @axiom.Property::string("title"),
+    @axiom.Property::string(
+      "snapshot_json",
+      storage_mode=@axiom.StorageMode::ExternalBlobRef(max_inline_bytes=32),
+    ),
+  ])
+  let create_user = @axiom.Interaction::public(
+    name="CreateUser",
+    action=@axiom.Action::new("CreateUser", kind=@axiom.ActionKind::Create),
+    data=Some(@axiom.Data::new("User")),
+    payload=Some(
+      @axiom.Payload::new([
+        @axiom.PayloadItem::new(
+          "email",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
+        ),
+        @axiom.PayloadItem::new(
+          "api_secret",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
+          sensitivity=@axiom.FieldSensitivity::Secret,
+        ),
+      ]),
     ),
   )
-  let create_order = @axiom.Interaction::new(
-    name="createOrder",
-    action=@axiom.Action::new("createOrder", kind=@axiom.ActionKind::Create),
-  )
-  let approve_order = @axiom.Interaction::new(
-    name="approveOrder",
-    action=@axiom.Action::new(
-      "approveOrder",
-      kind=@axiom.ActionKind::Custom("approveOrder"),
+  let get_doc = @axiom.Interaction::public(
+    name="GetCanvasDoc",
+    action=@axiom.Action::new("GetCanvasDoc", kind=@axiom.ActionKind::Get),
+    data=Some(@axiom.Data::new("CanvasDoc")),
+    persistence=@axiom.EventPersistence::Auto,
+    read_consistency=@axiom.ReadConsistency::Replica(
+      max_staleness_ms=Some(5000L),
     ),
   )
 
-  let schema = @axiom.Schema::new(
-    entities=[customer, order],
-    relations=[customer_orders],
-    dictionaries=[gmv_count],
-    interactions=[create_order, approve_order],
-  )
-  let db = @axiom.SqliteDriver::open_memory()
-  let clock = @axiom.ManualClock::new(initial_ms=1700000000000L)
-  let registry = @axiom.builtin_computation_registry(schema)
-  let ctrl = @axiom.Controller::new(schema, db, clock~, registry~)
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("annotations_mod", entities=[user, doc], interactions=[
+      create_user, get_doc,
+    ]),
+  ])
+  let plan = schema.plan()
+  let get_plan = plan.find_interaction_plan("GetCanvasDoc").unwrap()
+  assert_eq(get_plan.execution_mode, @axiom.ExecutionMode::ReadOnlyQuery)
+  assert_false(get_plan.persist_interaction_event)
+  assert_true(get_plan.route_to_read_replica)
 
-  ctrl.register_action("createOrder", async fn(wctx, ictx) {
-    let cid = ictx.payload.get("customer_id").unwrap().as_text().unwrap()
-    let amt = ictx.payload.get("amount").unwrap().as_int().unwrap()
-    let ord = wctx.create_fact(
-      "Order",
-      Map([("amount", @axiom.SqlValue::Int(amt))]),
+  let primary_db = @axiom.SqliteDriver::open_memory()
+  let replica_db = @axiom.SqliteDriver::open_memory()
+  let blob_store = @axiom.InMemoryBlobStore::new()
+  let ctrl = @axiom.Controller::new(
+    schema,
+    primary_db,
+    read_replica_driver=Some(replica_db),
+    blob_store=Some(blob_store),
+  )
+  ctrl.register_action("CreateUser", async fn(wctx, ictx) {
+    let _ = wctx.create_fact(
+      "User",
+      Map([
+        ("email", ictx.payload.get("email").unwrap()),
+        ("api_secret", ictx.payload.get("api_secret").unwrap()),
+      ]),
     )
-    let _ = wctx.create_relation("CustomerOrders", cid, ord.id().unwrap())
   })
-  ctrl.register_action("approveOrder", fn(_wctx, _ictx) { () })
   ctrl.setup()
-
-  let cust = ctrl.create_fact(
-    "Customer",
-    Map([("code", @axiom.SqlValue::Text("M-01"))]),
+  // Mirror schema & seed row on read replica to verify replica routing
+  let replica_ctrl = @axiom.Controller::new(
+    schema,
+    replica_db,
+    blob_store=Some(blob_store),
   )
-  let cust_id = cust.id().unwrap()
+  replica_ctrl.setup()
+  let large_payload = "0123456789abcdef0123456789abcdef0123456789abcdef-large-doc"
+  let seeded_doc = replica_ctrl.create_fact(
+    "CanvasDoc",
+    Map([
+      ("title", @axiom.SqlValue::Text("Storyboard v1")),
+      ("snapshot_json", @axiom.SqlValue::Text(large_payload)),
+    ]),
+  )
+  assert_true(blob_store.len() >= 1)
 
-  let d1 = ctrl.dispatch(
-    "createOrder",
+  // Unsubscribed Auto GetCanvasDoc routes to replica with zero _InteractionEvent_ writes
+  let get_res = ctrl.dispatch(
+    "GetCanvasDoc",
+    @axiom.InteractionContext::new(),
+    options=@axiom.DispatchOptions::new(
+      query=Some(
+        @axiom.GetQueryOptions::new(
+          match_exp=Some(
+            @axiom.MatchExp::Eq(
+              "id",
+              @axiom.SqlValue::Text(seeded_doc.id().unwrap()),
+            ),
+          ),
+        ),
+      ),
+    ),
+  )
+  assert_true(get_res.read_only)
+  assert_eq(get_res.data.length(), 1)
+  let raw_ref = get_res.data[0].get("snapshot_json").unwrap().as_text().unwrap()
+  let desc = @axiom.ExternalBlobDescriptor::parse(raw_ref).unwrap()
+  assert_eq(desc.byte_length, large_payload.length())
+  let loaded_bytes = @axiom.ExternalBlobStore::get(blob_store, desc.uri).unwrap()
+  assert_eq(@axiom.utf8_decode_bytes(loaded_bytes), Some(large_payload))
+  assert_eq(ctrl.count(@axiom.interaction_event_entity_name), 0L)
+
+  // @secret field is redacted in DispatchResult; erase_subject wipes @pii across business & framework tables
+  let create_res = ctrl.dispatch(
+    "CreateUser",
     @axiom.InteractionContext::new(
       payload=Map([
-        ("customer_id", @axiom.SqlValue::Text(cust_id)),
-        ("amount", @axiom.SqlValue::Int(250L)),
+        ("email", @axiom.SqlValue::Text("alice@mesh.example")),
+        ("api_secret", @axiom.SqlValue::Text("sk-live-secret-999")),
       ]),
     ),
   )
-  let _ = ctrl.dispatch(
-    "createOrder",
-    @axiom.InteractionContext::new(
-      payload=Map([
-        ("customer_id", @axiom.SqlValue::Text(cust_id)),
-        ("amount", @axiom.SqlValue::Int(750L)),
-      ]),
-    ),
-  )
-
-  let mut first_order_id = ""
-  for m in d1.mutations {
-    if m.record_name == "Order" {
-      first_order_id = m.record_id
-      break
+  let mut user_id = ""
+  for m in create_res.mutations {
+    if m.record_name == "User" {
+      user_id = m.record_id
+      assert_true(m.record.unwrap().get("api_secret") is None)
     }
   }
-  let _ = ctrl.dispatch(
-    "approveOrder",
-    @axiom.InteractionContext::new(
-      payload=Map([("order_id", @axiom.SqlValue::Text(first_order_id))]),
-    ),
-  )
+  assert_true(user_id.length() > 0)
 
-  let updated_cust = ctrl
-    .find_one(
-      "Customer",
-      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(cust_id)),
+  let report = ctrl.erase_subject("User", user_id, @axiom.PiiErasureMode::Erase)
+  assert_true(report.fact_rows_erased >= 1)
+  assert_true(
+    ctrl.find_one(
+      "User",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(user_id)),
     )
-    .unwrap()
-  assert_eq(updated_cust.get("order_count"), Some(@axiom.SqlValue::Int(2L)))
-  assert_eq(
-    updated_cust.get("total_amount"),
-    Some(@axiom.SqlValue::Float(1000.0)),
-  )
-  assert_eq(
-    ctrl.get_global_value("global_order_count"),
-    Some(@axiom.SqlValue::Int(2L)),
+    is None,
   )
 
-  let approved_ord = ctrl
-    .find_one(
-      "Order",
-      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(first_order_id)),
-    )
-    .unwrap()
-  assert_eq(approved_ord.get("status"), Some(@axiom.SqlValue::Text("approved")))
-
-  @axiom.close_driver(db)
+  @axiom.close_driver(replica_db)
+  @axiom.close_driver(primary_db)
 }
 ```
 
-### 4. Open Schema `RecordStateMachine`, Fenced `ExternalProcess` & Transactional `_Outbox_`
+### 4. `RecordStateMachine`, Fenced `ExternalProcess`, Transactional `_Outbox_` & `_ScheduledTrigger_`
 
-Compose independent `SchemaModule`s with `Schema::compile`, coordinate multi-column atomic transitions (`RecordStateMachineSpec`) with managed external async jobs (`ExternalProcessSpec`), claim transactional `_Outbox_` messages, and reject stale worker callbacks via monotonic `attempt_fence` fencing (`settle_external_process`):
+Coordinate multi-column atomic transitions (`RecordStateMachineSpec`) with managed external async jobs (`ExternalProcessSpec`), claim transactional `_Outbox_` messages, reject zombie worker callbacks via monotonic `attempt_fence` fencing (`settle_external_process`), and expire stalled jobs automatically via `ManualClock` + `drain_due_triggers`:
 
 ```mbt check
 ///|
-async test "readme: open schema record state machine and fenced external process" {
+async test "readme: record state machine, fenced external process, outbox, and scheduled triggers" {
   let job = @axiom.Entity::new("RenderJob", properties=[
     @axiom.Property::string("prompt"),
     @axiom.Property::string("status", nullable=true),
@@ -465,18 +608,32 @@ async test "readme: open schema record state machine and fenced external process
   ctrl.register_action("submitJob", fn(_wctx, _ictx) { () })
   ctrl.setup()
 
-  let rec = ctrl.create_fact(
+  let j1 = ctrl.create_fact(
     "RenderJob",
     Map([("prompt", @axiom.SqlValue::Text("cinematic sunset"))]),
   )
-  let job_id = rec.id().unwrap()
+  let job1_id = j1.id().unwrap()
+  let j2 = ctrl.create_fact(
+    "RenderJob",
+    Map([("prompt", @axiom.SqlValue::Text("stalled scene"))]),
+  )
+  let job2_id = j2.id().unwrap()
 
   // Atomic transition draft -> queued increments attempt_fence=1 and writes transactional _Outbox_
   let _ = ctrl.dispatch(
     "submitJob",
     @axiom.InteractionContext::new(
       payload=Map([
-        ("job_id", @axiom.SqlValue::Text(job_id)),
+        ("job_id", @axiom.SqlValue::Text(job1_id)),
+        ("reviewer", @axiom.SqlValue::Text("studio_ops")),
+      ]),
+    ),
+  )
+  let _ = ctrl.dispatch(
+    "submitJob",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("job_id", @axiom.SqlValue::Text(job2_id)),
         ("reviewer", @axiom.SqlValue::Text("studio_ops")),
       ]),
     ),
@@ -487,14 +644,16 @@ async test "readme: open schema record state machine and fenced external process
     topic=Some("media.render"),
     limit=10,
   )
-  assert_eq(leased.length(), 1)
-  assert_true(outbox.ack_outbox(db, leased[0].id, "render-worker-1"))
+  assert_eq(leased.length(), 2)
+  for msg in leased {
+    assert_true(outbox.ack_outbox(db, msg.id, "render-worker-1"))
+  }
 
-  // Zombie worker with stale fence is safely ignored without mutating state
+  // Zombie worker with stale fence is safely ignored; matching fence=1 settles job1 atomically
   let stale = @axiom.settle_external_process(
     ctrl,
     "render_media_proc",
-    job_id,
+    job1_id,
     99L,
     @axiom.ExternalProcessOutcome::Completed(
       Map([("url", Json::string("https://stale.example/video.mp4"))]),
@@ -502,11 +661,10 @@ async test "readme: open schema record state machine and fenced external process
   )
   assert_true(stale is @axiom.SettleOutcome::StaleAttemptIgnored(..))
 
-  // Matching attempt_fence=1 settles atomically via declarative FieldPatchSpec AST
   let applied = @axiom.settle_external_process(
     ctrl,
     "render_media_proc",
-    job_id,
+    job1_id,
     1L,
     @axiom.ExternalProcessOutcome::Completed(
       Map([("url", Json::string("https://cdn.example/video.mp4"))]),
@@ -514,191 +672,195 @@ async test "readme: open schema record state machine and fenced external process
   )
   assert_true(applied is @axiom.SettleOutcome::Applied(..))
 
-  let final_job = ctrl
+  // Advancing virtual clock past timeout_ms expires job2 via persistent _ScheduledTrigger_
+  clock.advance(15000L)
+  let drained = @axiom.drain_due_triggers(
+    ctrl,
+    now_ms=Some(@axiom.Clock::now_ms(clock)),
+    limit=10,
+    lease_owner="render-timer",
+  )
+  assert_true(drained.length() >= 1)
+
+  let final_j1 = ctrl
     .find_one(
       "RenderJob",
-      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(job_id)),
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(job1_id)),
     )
     .unwrap()
-  assert_eq(final_job.get("status"), Some(@axiom.SqlValue::Text("completed")))
+  assert_eq(final_j1.get("status"), Some(@axiom.SqlValue::Text("completed")))
   assert_eq(
-    final_job.get("output_url"),
+    final_j1.get("output_url"),
     Some(@axiom.SqlValue::Text("https://cdn.example/video.mp4")),
   )
+  let final_j2 = ctrl
+    .find_one(
+      "RenderJob",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(job2_id)),
+    )
+    .unwrap()
+  assert_eq(final_j2.get("status"), Some(@axiom.SqlValue::Text("expired")))
 
   @axiom.close_driver(db)
 }
 ```
 
-### 5. Cross-Transaction `AsyncComputationEngine` & Online V1 → V2 `MigrationEngine`
+### 5. Modular Online V1 → V2 `MigrationEngine` (External Binding, Pass 5 Index & Keyset `batch_size` Takeover)
 
-Combine cross-transaction async task execution (`AsyncComputationEngine`) with manifest-tracked two-stage online schema evolution and default backfilling (`MigrationEngine`):
+Evolve a multi-module `Schema::compile` schema from V1 to V2 online: convert a plain fact column (`Project.clip_count`) into a keyless external `CountSpec` `ComputationBinding` using audited `TakeoverStrategy::TakeoverWithBackfill` and Keyset cursor batching (`batch_size=Some(2)`), automatically synthesizing Pass 5 secondary indexes:
 
 ```mbt check
 ///|
-async test "readme: async computation delivery and V1 to V2 online migration" {
-  let async_badge_spec = @axiom.ComputationSpec::Custom({
-    name: "async_risk_badge",
-    data_deps: [],
-    event_deps: [],
-    attribute_query: ["amount"],
-    use_last_value: false,
-    async_config: Some(@axiom.AsyncConfig::new()),
-    config: None,
-  })
-  let order_v1 = @axiom.Entity::new("Order", properties=[
-    @axiom.Property::string("order_no"),
-    @axiom.Property::int("amount"),
-    @axiom.Property::string(
-      "risk_badge",
-      nullable=true,
-      computation=Some(async_badge_spec),
-    ),
+async test "readme: modular V1 to V2 online migration with Keyset takeover" {
+  let project_v1 = @axiom.Entity::new("Project", properties=[
+    @axiom.Property::string("title"),
+    @axiom.Property::int("clip_count", nullable=true),
   ])
-  let create_order = @axiom.Interaction::new(
-    name="createOrder",
-    action=@axiom.Action::new("createOrder", kind=@axiom.ActionKind::Create),
-  )
+  let clip_v1 = @axiom.Entity::new("Clip", properties=[
+    @axiom.Property::string("project_id"),
+    @axiom.Property::string("label"),
+  ])
+  let schema_v1 = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("studio_v1", entities=[project_v1, clip_v1]),
+  ])
 
-  let schema_v1 = @axiom.Schema::new(entities=[order_v1], interactions=[
-    create_order,
-  ])
   let db = @axiom.SqliteDriver::open_memory()
+  let engine = @axiom.MigrationEngine::new()
   let ctrl_v1 = @axiom.Controller::new(
     schema_v1,
     db,
     registry=@axiom.builtin_computation_registry(schema_v1),
   )
-  ctrl_v1.register_action("createOrder", async fn(wctx, ictx) {
-    let ono = ictx.payload.get("order_no").unwrap().as_text().unwrap()
-    let amt = ictx.payload.get("amount").unwrap().as_int().unwrap()
-    let _ = wctx.create_fact(
-      "Order",
-      Map([
-        ("order_no", @axiom.SqlValue::Text(ono)),
-        ("amount", @axiom.SqlValue::Int(amt)),
-      ]),
-    )
-  })
-
-  let async_engine = @axiom.AsyncComputationEngine::new()
-  async_engine.register(
-    @axiom.AsyncComputationDef::new(
-      "property:Order.risk_badge",
-      @axiom.ComputationTarget::Property(entity="Order", property="risk_badge"),
-      data_dep_sources=["Order"],
-      compute=fn(_ctx, host_id) {
-        match host_id {
-          Some(oid) =>
-            @axiom.AsyncComputeOutcome::Async(
-              args=Json::object(Map([("order_id", Json::string(oid))])),
-              freshness_key=None,
-            )
-          None => @axiom.AsyncComputeOutcome::Skip
-        }
-      },
-      async_return=fn(_rctx, result_opt, _args) {
-        match result_opt {
-          Some(String(badge)) =>
-            @axiom.AsyncReturnApplyResult::Value(@axiom.SqlValue::Text(badge))
-          _ => @axiom.AsyncReturnApplyResult::NoOp
-        }
-      },
-    ),
+  assert_true(
+    engine.setup(ctrl_v1, options=@axiom.SetupMigrationOptions::install()).installed,
   )
-  async_engine.attach(ctrl_v1)
 
-  // Install V1 schema & write baseline _MigrationManifest_
-  let migration_engine = @axiom.MigrationEngine::new()
-  let setup_res = migration_engine.setup(
-    ctrl_v1,
-    options=@axiom.SetupMigrationOptions::install(),
+  let p1 = ctrl_v1.create_fact(
+    "Project",
+    Map([("title", @axiom.SqlValue::Text("Trailer"))]),
   )
-  assert_true(setup_res.installed)
+  let p1_id = p1.id().unwrap()
+  let _ = ctrl_v1.create_fact(
+    "Clip",
+    Map([
+      ("project_id", @axiom.SqlValue::Text(p1_id)),
+      ("label", @axiom.SqlValue::Text("intro")),
+    ]),
+  )
+  let _ = ctrl_v1.create_fact(
+    "Clip",
+    Map([
+      ("project_id", @axiom.SqlValue::Text(p1_id)),
+      ("label", @axiom.SqlValue::Text("outro")),
+    ]),
+  )
 
-  let dispatch_res = ctrl_v1.dispatch(
-    "createOrder",
-    @axiom.InteractionContext::new(
-      payload=Map([
-        ("order_no", @axiom.SqlValue::Text("ORD-100")),
-        ("amount", @axiom.SqlValue::Int(1200L)),
-      ]),
-    ),
-  )
-  let mut order_id = ""
-  for m in dispatch_res.mutations {
-    if m.record_name == "Order" {
-      order_id = m.record_id
-      break
-    }
-  }
-
-  // Worker completes async task out-of-band; Controller applies result & cleans up
-  let tasks = async_engine.list_tasks(db, "property:Order.risk_badge")
-  assert_eq(tasks.length(), 1)
-  assert_eq(
-    async_engine.complete_task_as_worker(
-      db,
-      "property:Order.risk_badge",
-      tasks[0].id,
-      Json::string("HIGH"),
-    ),
-    1L,
-  )
-  assert_eq(
-    async_engine.handle_async_return(
-      ctrl_v1,
-      "property:Order.risk_badge",
-      tasks[0].id,
-    ),
-    @axiom.AsyncReturnOutcome::Applied,
-  )
-  let cleaned = async_engine.cleanup_async_tasks(ctrl_v1, statuses=[
-    @axiom.AsyncTaskStatus::Applied,
-  ])
-  assert_eq(cleaned[0].removed, 1L)
-
-  // Evolve schema V1 -> V2: add `currency` with default backfill "USD"
-  let order_v2 = @axiom.Entity::new("Order", properties=[
-    @axiom.Property::string("order_no"),
-    @axiom.Property::int("amount"),
-    @axiom.Property::string(
-      "currency",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::string("USD"))),
-    ),
-    @axiom.Property::string(
-      "risk_badge",
-      nullable=true,
-      computation=Some(async_badge_spec),
+  // V2: attach external keyless CountSpec ComputationBinding taking over Project.clip_count
+  let binding_mod = @axiom.SchemaModule::new("studio_analytics_v2", computation_bindings=[
+    @axiom.ComputationBinding::new(
+      id=Some("project_clip_count_v2"),
+      target=@axiom.BindingTarget::Property(
+        record="Project",
+        property="clip_count",
+      ),
+      spec=@axiom.ComputationSpec::Count(
+        @axiom.CountSpec::new(record_name="Clip"),
+      ),
+      join_key=Some(
+        @axiom.JoinKeySpec::KeyEquiJoin(pairs=[
+          @axiom.KeyEquiJoinPair::new(
+            host_property="id",
+            source_property="project_id",
+          ),
+        ]),
+      ),
     ),
   ])
-  let schema_v2 = @axiom.Schema::new(entities=[order_v2], interactions=[
-    create_order,
+  let schema_v2 = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("studio_v1", entities=[project_v1, clip_v1]),
+    binding_mod,
   ])
+  assert_true(schema_v2.plan().inferred_indexes.length() >= 1)
+
   let ctrl_v2 = @axiom.Controller::new(
     schema_v2,
     db,
     registry=@axiom.builtin_computation_registry(schema_v2),
   )
-  async_engine.attach(ctrl_v2)
-
-  let diff = migration_engine.generate_migration_diff(ctrl_v2)
-  let approved = @axiom.approve_migration_diff(diff, [])
-  let plan = migration_engine.migrate(
+  let diff = engine.generate_migration_diff(ctrl_v2)
+  let decisions : Array[@axiom.MigrationDecision] = []
+  for req in diff.required_decisions {
+    match req {
+      @axiom.MigrationDecisionRequirement::Computation(
+        id~,
+        data_context~,
+        recommended_decision~,
+        ..
+      ) =>
+        decisions.push(
+          @axiom.MigrationDecision::Computation(
+            id~,
+            data_context~,
+            decision=recommended_decision,
+            reason="approve V2 clip_count binding",
+          ),
+        )
+      @axiom.MigrationDecisionRequirement::ComputationTakeover(
+        data_context~,
+        computation_id~,
+        target_type~,
+        expected_existing_count~,
+        expected_host_count~,
+        destructive_scope_ref~,
+        ..
+      ) =>
+        decisions.push(
+          @axiom.MigrationDecision::ComputationTakeover(
+            data_context~,
+            computation_id~,
+            target_type~,
+            old_data_strategy=@axiom.TakeoverStrategy::TakeoverWithBackfill.as_str(),
+            expected_existing_count~,
+            expected_host_count~,
+            destructive_scope_ref~,
+            reason="takeover Project.clip_count via TakeoverWithBackfill",
+          ),
+        )
+      _ => ()
+    }
+  }
+  let approved = @axiom.approve_migration_diff(diff, decisions)
+  let _ = engine.migrate(
     ctrl_v2,
-    options=@axiom.MigrationOptions::new(approved_diff=Some(approved)),
+    options=@axiom.MigrationOptions::new(
+      approved_diff=Some(approved),
+      batch_size=Some(2),
+    ),
   )
-  assert_eq(plan.fact_property_backfills.length(), 1)
 
-  // Verify existing row kept its async risk_badge and received backfilled currency
-  let migrated = ctrl_v2
+  let p1_after = ctrl_v2
     .find_one(
-      "Order",
-      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(order_id)),
+      "Project",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(p1_id)),
     )
     .unwrap()
-  assert_eq(migrated.get("risk_badge"), Some(@axiom.SqlValue::Text("HIGH")))
-  assert_eq(migrated.get("currency"), Some(@axiom.SqlValue::Text("USD")))
+  assert_eq(p1_after.get("clip_count"), Some(@axiom.SqlValue::Int(2L)))
+
+  // Post-migration incremental updates keep converging live
+  let _ = ctrl_v2.create_fact(
+    "Clip",
+    Map([
+      ("project_id", @axiom.SqlValue::Text(p1_id)),
+      ("label", @axiom.SqlValue::Text("credits")),
+    ]),
+  )
+  let p1_live = ctrl_v2
+    .find_one(
+      "Project",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(p1_id)),
+    )
+    .unwrap()
+  assert_eq(p1_live.get("clip_count"), Some(@axiom.SqlValue::Int(3L)))
   assert_eq(
     @axiom.load_migration_manifest(db).unwrap().model_hash,
     @axiom.build_migration_manifest(schema_v2).model_hash,
