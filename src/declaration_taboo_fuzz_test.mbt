@@ -41,7 +41,7 @@ fn Mulberry32::next_bool(self : Mulberry32) -> Bool {
 ///|
 fn parse_taboo_seeds() -> Int32 {
   match @axiom.get_env("AXIOM_TABOO_SEEDS") {
-    None => 3
+    None => 40
     Some(raw) => {
       let mut acc = 0
       let mut valid = raw.length() > 0
@@ -56,7 +56,7 @@ fn parse_taboo_seeds() -> Int32 {
       if valid && acc > 0 {
         acc
       } else {
-        3
+        40
       }
     }
   }
@@ -329,6 +329,50 @@ fn build_schema_with(
     event_sources=merge_event_sources(sur.event_sources, extra_event_sources),
     interactions=merge_interactions(sur.interactions, extra_interactions),
   )
+}
+
+///|
+fn surrounding_to_public_module(
+  sur : SurroundingSchema,
+  mod_name : String,
+) -> @axiom.SchemaModule {
+  let public_inters = sur.interactions.map(fn(inter) {
+    @axiom.Interaction::public(
+      name=inter.name,
+      action=inter.action,
+      payload=inter.payload,
+      data=inter.data,
+      conditions=inter.conditions,
+      admission_snapshot=inter.admission_snapshot,
+      idempotency=inter.idempotency,
+      event_entity_name=inter.event_entity_name,
+      persistence=inter.persistence,
+      read_consistency=inter.read_consistency,
+    )
+  })
+  @axiom.SchemaModule::new(
+    mod_name,
+    entities=sur.entities,
+    relations=sur.relations,
+    dictionaries=sur.dictionaries,
+    event_sources=sur.event_sources,
+    interactions=public_inters,
+  )
+}
+
+///|
+fn compile_modules_with(
+  sur : SurroundingSchema,
+  tag : String,
+  extra_modules : Array[@axiom.SchemaModule],
+) -> @axiom.Schema raise @axiom.SchemaError {
+  let mods : Array[@axiom.SchemaModule] = [
+    surrounding_to_public_module(sur, "sur_mod_" + tag),
+  ]
+  for m in extra_modules {
+    mods.push(m)
+  }
+  @axiom.Schema::compile(mods)
 }
 
 ///|
@@ -1625,6 +1669,2058 @@ fn registered_taboo_cells() -> Array[TabooCell] {
         outcome
       }),
     },
+    // ----- Category 6: Cardinality, Retention, Interaction/EventSource & Open Schema Security Theorems (14 cells) -----
+    {
+      name: "relation_symmetric_non_m2m",
+      phase: "declare",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let a = mk_sample_entity("Tb" + tag + "SymA")
+        let r = @axiom.Relation::new(
+          name=Some("Tb" + tag + "SymBad"),
+          source=a.name,
+          source_property="peers",
+          target=a.name,
+          target_property="peers",
+          cardinality=@axiom.Cardinality::OneToMany,
+          is_symmetric=true,
+        )
+        expect_schema_error(
+          () => build_schema_with(sur, extra_entities=[a], extra_relations=[r]),
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidCardinality(..) =>
+                Some("SchemaError::InvalidCardinality(symmetric-non-m2m)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "relation_target_reliance_m2m",
+      phase: "declare",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let a = mk_sample_entity("Tb" + tag + "RelA")
+        let b = mk_sample_entity("Tb" + tag + "RelB")
+        let r = @axiom.Relation::new(
+          name=Some("Tb" + tag + "RelBad"),
+          source=a.name,
+          source_property="bs",
+          target=b.name,
+          target_property="as_",
+          cardinality=@axiom.Cardinality::ManyToMany,
+          is_target_reliance=true,
+        )
+        expect_schema_error(
+          () => {
+            build_schema_with(sur, extra_entities=[a, b], extra_relations=[r])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidCardinality(..) =>
+                Some("SchemaError::InvalidCardinality(target-reliance-m2m)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "retention_cap_non_positive_limit",
+      phase: "declare",
+      run: TabooRunner::Sync(fn(sur, rng, tag) {
+        let bad_limit = if rng.next_bool() { 0 } else { -3 }
+        let e = @axiom.Entity::new(
+          "Tb" + tag + "RetCap",
+          properties=[@axiom.Property::int("seq")],
+          retention=Some(
+            @axiom.EntityRetention::Cap(
+              partition_by=[],
+              retain_latest=bad_limit,
+              order_by=["seq"],
+              ttl=None,
+            ),
+          ),
+        )
+        expect_schema_error(() => build_schema_with(sur, extra_entities=[e]), fn(
+          err,
+        ) {
+          match err {
+            @axiom.SchemaError::InvalidRetention(..) =>
+              Some("SchemaError::InvalidRetention(cap-non-positive)")
+            _ => None
+          }
+        })
+      }),
+    },
+    {
+      name: "retention_ttl_non_timestamp_property",
+      phase: "declare",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let e = @axiom.Entity::new(
+          "Tb" + tag + "RetTtl",
+          properties=[@axiom.Property::string("ts_text")],
+          retention=Some(
+            @axiom.EntityRetention::Ttl(
+              partition_by=[],
+              ttl=@axiom.RetentionTtl::new(
+                timestamp_property="ts_text",
+                max_age_ms=60000L,
+              ),
+            ),
+          ),
+        )
+        expect_schema_error(() => build_schema_with(sur, extra_entities=[e]), fn(
+          err,
+        ) {
+          match err {
+            @axiom.SchemaError::InvalidRetention(..) =>
+              Some("SchemaError::InvalidRetention(ttl-non-timestamp)")
+            _ => None
+          }
+        })
+      }),
+    },
+    {
+      name: "interaction_invalid_idempotency_key_path",
+      phase: "declare",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let inter = @axiom.Interaction::public(
+          name="tb" + tag + "bad_idem",
+          action=@axiom.Action::new(
+            "tb" + tag + "bad_idem",
+            kind=@axiom.ActionKind::Custom("bad_idem"),
+          ),
+          idempotency=Some(@axiom.IdempotencySpec::new("payload..bad")),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_idem_" + tag, interactions=[inter]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidInteraction(..) =>
+                Some("SchemaError::InvalidInteraction(idempotency-path)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "interaction_negative_replica_staleness",
+      phase: "declare",
+      run: TabooRunner::Sync(fn(sur, rng, tag) {
+        let bad_inter = if rng.next_bool() {
+          @axiom.Interaction::public(
+            name="tb" + tag + "bad_rep",
+            action=@axiom.Action::new(
+              "tb" + tag + "bad_rep",
+              kind=@axiom.ActionKind::Get,
+            ),
+            read_consistency=@axiom.ReadConsistency::Replica(
+              max_staleness_ms=Some(-5L),
+            ),
+          )
+        } else {
+          @axiom.Interaction::public(
+            name="tb" + tag + "bad_audit",
+            action=@axiom.Action::new(
+              "tb" + tag + "bad_audit",
+              kind=@axiom.ActionKind::Get,
+            ),
+            persistence=@axiom.EventPersistence::TransactionalAudit(
+              capture_result_ids=false,
+              retention_ttl_ms=Some(0L),
+            ),
+          )
+        }
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_int_" + tag, interactions=[bad_inter]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidInteraction(..) =>
+                Some("SchemaError::InvalidInteraction(annotation-range)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "event_source_invalid_idempotency_key_path",
+      phase: "declare",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let es = @axiom.EventSource::new(
+          "tb" + tag + "bad_es",
+          @axiom.interaction_event_entity_name,
+          idempotency=Some(@axiom.IdempotencySpec::new("bad-path!")),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_es_" + tag, event_sources=[es]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidEventSource(..) =>
+                Some("SchemaError::InvalidEventSource(idempotency-path)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "protected_interaction_missing_policy_fail_closed",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let iname = "tb" + tag + "prot_naked"
+        let inter = @axiom.Interaction::new(
+          name=iname,
+          action=@axiom.Action::new(iname, kind=@axiom.ActionKind::Create),
+          visibility=@axiom.InteractionVisibility::Protected,
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_prot_" + tag, interactions=[inter]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::UnprotectedInteraction(interaction~, ..) if interaction ==
+                iname =>
+                Some("SchemaError::UnprotectedInteraction(fail-closed)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "cross_module_duplicate_owner_inline_vs_binding",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let src = mk_sample_entity("Tb" + tag + "DoSrc")
+        let host = @axiom.Entity::new("Tb" + tag + "DoHost", properties=[
+          @axiom.Property::int(
+            "cnt",
+            computation=Some(
+              @axiom.ComputationSpec::Count(
+                @axiom.CountSpec::new(record_name=src.name),
+              ),
+            ),
+          ),
+        ])
+        let mod_a = @axiom.SchemaModule::new("m_doa_" + tag, entities=[
+          src, host,
+        ])
+        let mod_b = @axiom.SchemaModule::new("m_dob_" + tag, computation_bindings=[
+          @axiom.ComputationBinding::new(
+            id=Some("dup_bind_" + tag),
+            target=@axiom.BindingTarget::Property(
+              record=host.name,
+              property="cnt",
+            ),
+            spec=@axiom.ComputationSpec::Count(
+              @axiom.CountSpec::new(record_name=src.name),
+            ),
+          ),
+        ])
+        expect_schema_error(
+          () => compile_modules_with(sur, tag, [mod_a, mod_b]),
+          fn(err) {
+            match err {
+              @axiom.SchemaError::DuplicateDerivedOwner(..) =>
+                Some("SchemaError::DuplicateDerivedOwner(inline-vs-binding)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "cross_module_duplicate_owner_lookup_vs_binding",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let ver = @axiom.Entity::new("Tb" + tag + "LkVer", properties=[
+          @axiom.Property::string("title"),
+          @axiom.Property::int("size_bytes"),
+        ])
+        let node = @axiom.Entity::new("Tb" + tag + "LkNode", properties=[
+          @axiom.Property::string("ver_id", nullable=true),
+          @axiom.Property::string("disp_title", nullable=true),
+          @axiom.Property::int("disp_size", nullable=true),
+        ])
+        let lk = @axiom.LookupSpec::new(
+          pointer_property="ver_id",
+          target_entity=ver.name,
+          projections=[
+            @axiom.LookupProjectionField::new(
+              host_property="disp_title",
+              target_property="title",
+            ),
+            @axiom.LookupProjectionField::new(
+              host_property="disp_size",
+              target_property="size_bytes",
+            ),
+          ],
+        )
+        let mod_a = @axiom.SchemaModule::new(
+          "m_lka_" + tag,
+          entities=[ver, node],
+          computation_bindings=[
+            @axiom.ComputationBinding::new(
+              id=Some("lk_" + tag),
+              target=@axiom.BindingTarget::Properties(record=node.name, properties=[
+                "disp_title", "disp_size",
+              ]),
+              spec=@axiom.ComputationSpec::Lookup(lk),
+            ),
+          ],
+        )
+        let mod_b = @axiom.SchemaModule::new("m_lkb_" + tag, computation_bindings=[
+          @axiom.ComputationBinding::new(
+            id=Some("lk_clash_" + tag),
+            target=@axiom.BindingTarget::Property(
+              record=node.name,
+              property="disp_size",
+            ),
+            spec=@axiom.ComputationSpec::Count(
+              @axiom.CountSpec::new(record_name=ver.name),
+            ),
+          ),
+        ])
+        expect_schema_error(
+          () => compile_modules_with(sur, tag, [mod_a, mod_b]),
+          fn(err) {
+            match err {
+              @axiom.SchemaError::DuplicateDerivedOwner(..) =>
+                Some("SchemaError::DuplicateDerivedOwner(lookup-vs-binding)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "cross_module_duplicate_owner_rsm_owned_properties",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let src = mk_sample_entity("Tb" + tag + "RsmSrc")
+        let host = @axiom.Entity::new("Tb" + tag + "RsmHost", properties=[
+          @axiom.Property::string("status", nullable=true),
+          @axiom.Property::int("rev", nullable=true),
+        ])
+        let rsm = @axiom.RecordStateMachineSpec::new(
+          state_property="status",
+          owned_properties=["rev"],
+          states=[@axiom.StateNodeSpec::new("open")],
+          initial_state="open",
+          transfers=[],
+        )
+        let mod_a = @axiom.SchemaModule::new(
+          "m_rsma_" + tag,
+          entities=[src, host],
+          computation_bindings=[
+            @axiom.ComputationBinding::new(
+              id=Some("rsm_own_" + tag),
+              target=@axiom.BindingTarget::Properties(
+                record=host.name,
+                properties=rsm.all_owned_properties(),
+              ),
+              spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
+            ),
+          ],
+        )
+        let mod_b = @axiom.SchemaModule::new("m_rsmb_" + tag, computation_bindings=[
+          @axiom.ComputationBinding::new(
+            id=Some("rsm_clash_" + tag),
+            target=@axiom.BindingTarget::Property(
+              record=host.name,
+              property="rev",
+            ),
+            spec=@axiom.ComputationSpec::Count(
+              @axiom.CountSpec::new(record_name=src.name),
+            ),
+          ),
+        ])
+        expect_schema_error(
+          () => compile_modules_with(sur, tag, [mod_a, mod_b]),
+          fn(err) {
+            match err {
+              @axiom.SchemaError::DuplicateDerivedOwner(..) =>
+                Some("SchemaError::DuplicateDerivedOwner(rsm-owned-properties)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "cross_module_duplicate_owner_external_process_fence",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let src = mk_sample_entity("Tb" + tag + "EpFSrc")
+        let host = @axiom.Entity::new("Tb" + tag + "EpFHost", properties=[
+          @axiom.Property::string("status", nullable=true),
+          @axiom.Property::int("attempt_fence"),
+        ])
+        let mod_a = @axiom.SchemaModule::new(
+          "m_epfa_" + tag,
+          entities=[src, host],
+          computation_bindings=[
+            @axiom.ComputationBinding::new(
+              id=Some("fence_owner_" + tag),
+              target=@axiom.BindingTarget::Property(
+                record=host.name,
+                property="attempt_fence",
+              ),
+              spec=@axiom.ComputationSpec::Count(
+                @axiom.CountSpec::new(record_name=src.name),
+              ),
+            ),
+          ],
+        )
+        let mod_b = @axiom.SchemaModule::new("m_epfb_" + tag, external_processes=[
+          @axiom.ExternalProcessSpec::new(
+            name="ep_fence_clash_" + tag,
+            host_entity=host.name,
+            attempt_fence_property="attempt_fence",
+            outbox_topic="ep.fence.clash",
+          ),
+        ])
+        expect_schema_error(
+          () => compile_modules_with(sur, tag, [mod_a, mod_b]),
+          fn(err) {
+            match err {
+              @axiom.SchemaError::DuplicateDerivedOwner(..) =>
+                Some("SchemaError::DuplicateDerivedOwner(ep-attempt-fence)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "cross_module_duplicate_owner_external_process_state_non_rsm",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "EpSHost", properties=[
+          @axiom.Property::string(
+            "status",
+            computation=Some(
+              @axiom.ComputationSpec::StateMachine(
+                @axiom.StateMachineSpec::new(
+                  states=[@axiom.StateNodeSpec::new("init")],
+                  initial_state="init",
+                  transfers=[],
+                ),
+              ),
+            ),
+          ),
+          @axiom.Property::int("attempt_fence"),
+        ])
+        let mod_a = @axiom.SchemaModule::new("m_epsa_" + tag, entities=[host])
+        let mod_b = @axiom.SchemaModule::new("m_epsb_" + tag, external_processes=[
+          @axiom.ExternalProcessSpec::new(
+            name="ep_state_clash_" + tag,
+            host_entity=host.name,
+            attempt_fence_property="attempt_fence",
+            outbox_topic="ep.state.clash",
+            state_property=Some("status"),
+          ),
+        ])
+        expect_schema_error(
+          () => compile_modules_with(sur, tag, [mod_a, mod_b]),
+          fn(err) {
+            match err {
+              @axiom.SchemaError::DuplicateDerivedOwner(..) =>
+                Some("SchemaError::DuplicateDerivedOwner(ep-state-non-rsm)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "cross_module_cyclic_computation_dependency",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let ea_name = "Tb" + tag + "CycA"
+        let eb_name = "Tb" + tag + "CycB"
+        let ea = @axiom.Entity::new(ea_name, properties=[
+          @axiom.Property::float("b_sum"),
+        ])
+        let eb = @axiom.Entity::new(eb_name, properties=[
+          @axiom.Property::string("a_id"),
+          @axiom.Property::float("a_sum"),
+        ])
+        let mod_a = @axiom.SchemaModule::new("m_cyca_" + tag, entities=[ea], computation_bindings=[
+          @axiom.ComputationBinding::new(
+            id=Some("cyc_a_" + tag),
+            target=@axiom.BindingTarget::Property(
+              record=ea_name,
+              property="b_sum",
+            ),
+            spec=@axiom.ComputationSpec::Summation(
+              @axiom.SummationSpec::new(
+                record_name=eb_name,
+                value_field="a_sum",
+              ),
+            ),
+            join_key=Some(
+              @axiom.JoinKeySpec::KeyEquiJoin(pairs=[
+                @axiom.KeyEquiJoinPair::new(
+                  host_property="id",
+                  source_property="a_id",
+                ),
+              ]),
+            ),
+          ),
+        ])
+        let mod_b = @axiom.SchemaModule::new("m_cycb_" + tag, entities=[eb], computation_bindings=[
+          @axiom.ComputationBinding::new(
+            id=Some("cyc_b_" + tag),
+            target=@axiom.BindingTarget::Property(
+              record=eb_name,
+              property="a_sum",
+            ),
+            spec=@axiom.ComputationSpec::Summation(
+              @axiom.SummationSpec::new(
+                record_name=ea_name,
+                value_field="b_sum",
+              ),
+            ),
+            join_key=Some(
+              @axiom.JoinKeySpec::KeyEquiJoin(pairs=[
+                @axiom.KeyEquiJoinPair::new(
+                  host_property="a_id",
+                  source_property="id",
+                ),
+              ]),
+            ),
+          ),
+        ])
+        expect_schema_error(
+          () => compile_modules_with(sur, tag, [mod_a, mod_b]),
+          fn(err) {
+            match err {
+              @axiom.SchemaError::CyclicDependency(..) =>
+                Some("SchemaError::CyclicDependency(cross-module)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    // ----- Category 7: Annotations, Decimal, CheckConstraint & IndexSpec guards (14 cells) -----
+    {
+      name: "ephemeral_interaction_with_active_consumer",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let iname = "tb" + tag + "eph_hit"
+        let inter = @axiom.Interaction::public(
+          name=iname,
+          action=@axiom.Action::new(iname, kind=@axiom.ActionKind::Get),
+          persistence=@axiom.EventPersistence::Ephemeral,
+        )
+        let counter_dict = @axiom.RealDictionary::new(
+          "tb" + tag + "eph_cnt",
+          @axiom.ScalarType::Int,
+        )
+        let consumer = @axiom.ComputationBinding::new(
+          id=Some("eph_sub_" + tag),
+          target=@axiom.BindingTarget::Global(counter_dict.name),
+          spec=@axiom.ComputationSpec::Count(
+            @axiom.CountSpec::new(
+              record_name=@axiom.interaction_event_entity_name,
+              match_exp=Some(
+                @axiom.BoolExp::atom(
+                  "interaction_name",
+                  @axiom.MatchOp::Eq(Json::string(iname)),
+                ),
+              ),
+            ),
+          ),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new(
+                "m_eph_" + tag,
+                dictionaries=[counter_dict],
+                interactions=[inter],
+                computation_bindings=[consumer],
+              ),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::ConflictingPersistenceAnnotation(
+                interaction~,
+                ..
+              ) if interaction == iname =>
+                Some("SchemaError::ConflictingPersistenceAnnotation(Ephemeral)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "ephemeral_event_source_with_active_consumer",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let ev_ent = mk_sample_entity("Tb" + tag + "EphEv")
+        let es_name = "tb" + tag + "eph_es"
+        let es = @axiom.EventSource::new(
+          es_name,
+          ev_ent.name,
+          persistence=@axiom.EventPersistence::Ephemeral,
+        )
+        let ob = @axiom.OutboxSpec::new(
+          name="tb" + tag + "eph_ob",
+          topic="eph.events",
+          source_record=ev_ent.name,
+          mutation_types=[@axiom.MutationEventKind::Create],
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new(
+                "m_ephes_" + tag,
+                entities=[ev_ent],
+                event_sources=[es],
+                outboxes=[ob],
+              ),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::ConflictingPersistenceAnnotation(
+                interaction~,
+                ..
+              ) if interaction == es_name =>
+                Some(
+                  "SchemaError::ConflictingPersistenceAnnotation(EventSource)",
+                )
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "get_replica_with_admission_lock",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let ent = mk_sample_entity("Tb" + tag + "RepLockE")
+        let iname = "tb" + tag + "get_rep_lock"
+        let inter = @axiom.Interaction::public(
+          name=iname,
+          action=@axiom.Action::new(iname, kind=@axiom.ActionKind::Get),
+          admission_snapshot=Some(
+            @axiom.AdmissionSnapshot::new([
+              @axiom.AdmissionLockMode::RecordLock(
+                record_name=ent.name,
+                id_path="payload.id",
+                attribute_query=["label"],
+              ),
+            ]),
+          ),
+          read_consistency=@axiom.ReadConsistency::Replica(
+            max_staleness_ms=Some(500L),
+          ),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_replock_" + tag, entities=[ent], interactions=[
+                inter,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::ConflictingReadConsistencyAnnotation(
+                interaction~,
+                ..
+              ) if interaction == iname =>
+                Some(
+                  "SchemaError::ConflictingReadConsistencyAnnotation(Replica+Lock)",
+                )
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "get_replica_with_idempotency",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let iname = "tb" + tag + "get_rep_idem"
+        let inter = @axiom.Interaction::public(
+          name=iname,
+          action=@axiom.Action::new(iname, kind=@axiom.ActionKind::Get),
+          idempotency=Some(@axiom.IdempotencySpec::new("payload.req_id")),
+          read_consistency=@axiom.ReadConsistency::Replica(
+            max_staleness_ms=None,
+          ),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_repidem_" + tag, interactions=[inter]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::ConflictingReadConsistencyAnnotation(
+                interaction~,
+                ..
+              ) if interaction == iname =>
+                Some(
+                  "SchemaError::ConflictingReadConsistencyAnnotation(Replica+Idem)",
+                )
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "decimal_invalid_precision_scale",
+      phase: "declare",
+      run: TabooRunner::Sync(fn(sur, rng, tag) {
+        let (precision, scale) = match rng.next_int(4) {
+          0 => (0, 0)
+          1 => (39, 4)
+          2 => (10, -1)
+          _ => (6, 7)
+        }
+        let e = @axiom.Entity::new("Tb" + tag + "BadDec", properties=[
+          @axiom.Property::new(
+            "amount",
+            @axiom.PropertyKind::Scalar(
+              @axiom.ScalarType::Decimal(precision~, scale~),
+            ),
+          ),
+        ])
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_dec_" + tag, entities=[e]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidPropertyType(..) =>
+                Some("SchemaError::InvalidPropertyType(Decimal)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "custom_property_type_reserved_name",
+      phase: "declare",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let bad_custom = @axiom.CustomPropertyTypeDesc::new(
+          "int",
+          sqlite_type="TEXT",
+          postgres_type="TEXT",
+        )
+        let e = @axiom.Entity::new("Tb" + tag + "BadCust", properties=[
+          @axiom.Property::custom("ext", bad_custom),
+        ])
+        expect_schema_error(() => build_schema_with(sur, extra_entities=[e]), fn(
+          err,
+        ) {
+          match err {
+            @axiom.SchemaError::InvalidPropertyType(..) =>
+              Some("SchemaError::InvalidPropertyType(CustomReserved)")
+            _ => None
+          }
+        })
+      }),
+    },
+    {
+      name: "unique_constraint_empty_properties",
+      phase: "declare",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let e = @axiom.Entity::new(
+          "Tb" + tag + "UqEmpty",
+          properties=[@axiom.Property::string("k")],
+          constraints=[@axiom.UniqueConstraint::new("uq_empty", [])],
+        )
+        expect_schema_error(() => build_schema_with(sur, extra_entities=[e]), fn(
+          err,
+        ) {
+          match err {
+            @axiom.SchemaError::InvalidConstraint(..) =>
+              Some("SchemaError::InvalidConstraint(UniqueConstraint.empty)")
+            _ => None
+          }
+        })
+      }),
+    },
+    {
+      name: "check_constraint_empty_coalesce",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let e = @axiom.Entity::new(
+          "Tb" + tag + "ChkCoal",
+          properties=[@axiom.Property::int("balance")],
+          check_constraints=[
+            @axiom.CheckConstraint::new(
+              "chk_bad_coal",
+              @axiom.ScalarExpr::Coalesce([]),
+            ),
+          ],
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_chkc_" + tag, entities=[e]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidConstraint(..) =>
+                Some("SchemaError::InvalidConstraint(CheckConstraint.Coalesce)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "check_constraint_unknown_column",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let e = @axiom.Entity::new(
+          "Tb" + tag + "ChkUnk",
+          properties=[@axiom.Property::int("balance")],
+          check_constraints=[
+            @axiom.CheckConstraint::new(
+              "chk_ghost",
+              @axiom.ScalarExpr::gte(
+                @axiom.ScalarExpr::col("ghost_bal"),
+                @axiom.ScalarExpr::int(0L),
+              ),
+            ),
+          ],
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_chku_" + tag, entities=[e]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::UnknownReference(
+                owner_kind="CheckConstraint",
+                ref_kind="Property",
+                ref_name="ghost_bal",
+                ..
+              ) => Some("SchemaError::UnknownReference(CheckConstraint)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "index_spec_empty_columns",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, rng, tag) {
+        let bad_idx = if rng.next_bool() {
+          @axiom.IndexSpec::new("idx_empty", [])
+        } else {
+          @axiom.IndexSpec::new("idx_dup", ["label", "label"])
+        }
+        let e = @axiom.Entity::new(
+          "Tb" + tag + "IdxCol",
+          properties=[@axiom.Property::string("label")],
+          indexes=[bad_idx],
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_idx1_" + tag, entities=[e]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidIndex(..) =>
+                Some("SchemaError::InvalidIndex(columns)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "index_spec_unique_gin",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let e = @axiom.Entity::new(
+          "Tb" + tag + "IdxGin",
+          properties=[@axiom.Property::json("meta")],
+          indexes=[
+            @axiom.IndexSpec::new(
+              "idx_gin_uq",
+              ["meta"],
+              unique=true,
+              index_method=@axiom.IndexMethod::Gin,
+            ),
+          ],
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_idx2_" + tag, entities=[e]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidIndex(..) =>
+                Some("SchemaError::InvalidIndex(unique-gin)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "index_spec_invalid_hnsw_params",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, rng, tag) {
+        let bad_idx = if rng.next_bool() {
+          @axiom.IndexSpec::new(
+            "idx_hnsw_bad_m",
+            ["vec"],
+            index_method=@axiom.IndexMethod::Hnsw(
+              metric=@axiom.VectorMetric::Cosine,
+              m=0,
+              ef_construction=64,
+            ),
+          )
+        } else {
+          @axiom.IndexSpec::new(
+            "idx_hnsw_two_cols",
+            ["vec", "label"],
+            index_method=@axiom.IndexMethod::Hnsw(
+              metric=@axiom.VectorMetric::L2,
+              m=16,
+              ef_construction=64,
+            ),
+          )
+        }
+        let e = @axiom.Entity::new(
+          "Tb" + tag + "IdxHnsw",
+          properties=[
+            @axiom.Property::json("vec"),
+            @axiom.Property::string("label"),
+          ],
+          indexes=[bad_idx],
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_idx3_" + tag, entities=[e]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidIndex(..) =>
+                Some("SchemaError::InvalidIndex(hnsw)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "index_spec_partial_hierarchy_match",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let e = @axiom.Entity::new(
+          "Tb" + tag + "IdxHier",
+          properties=[@axiom.Property::string("parent_id", nullable=true)],
+          indexes=[
+            @axiom.IndexSpec::new(
+              "idx_bad_hier",
+              ["parent_id"],
+              where_clause=Some(
+                @axiom.BoolExp::hierarchy_match(
+                  parent_key="parent_id",
+                  root_id=Json::string("root"),
+                ),
+              ),
+            ),
+          ],
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_idx4_" + tag, entities=[e]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidIndex(..) =>
+                Some("SchemaError::InvalidIndex(partial-hierarchy)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "index_spec_unknown_column",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let e = @axiom.Entity::new(
+          "Tb" + tag + "IdxUnk",
+          properties=[@axiom.Property::string("label")],
+          indexes=[@axiom.IndexSpec::new("idx_ghost", ["missing_col"])],
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_idx5_" + tag, entities=[e]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::UnknownReference(
+                owner_kind="IndexSpec",
+                ref_kind="Property",
+                ref_name="missing_col",
+                ..
+              ) => Some("SchemaError::UnknownReference(IndexSpec)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    // ----- Category 8: v2 IVM operators, RecordStateMachine, Outbox, ScheduledTrigger & ExternalProcess guards (23 cells) -----
+    {
+      name: "key_equi_join_unknown_source_column",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let ws = @axiom.Entity::new("Tb" + tag + "KjWs", properties=[
+          @axiom.Property::int("cnt"),
+        ])
+        let item = @axiom.Entity::new("Tb" + tag + "KjItem", properties=[
+          @axiom.Property::string("ws_id"),
+        ])
+        let bind = @axiom.ComputationBinding::new(
+          id=Some("kj_bad_" + tag),
+          target=@axiom.BindingTarget::Property(record=ws.name, property="cnt"),
+          spec=@axiom.ComputationSpec::Count(
+            @axiom.CountSpec::new(record_name=item.name),
+          ),
+          join_key=Some(
+            @axiom.JoinKeySpec::KeyEquiJoin(pairs=[
+              @axiom.KeyEquiJoinPair::new(
+                host_property="id",
+                source_property="ghost_ws_id",
+              ),
+            ]),
+          ),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_kj1_" + tag, entities=[ws, item], computation_bindings=[
+                bind,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::UnknownReference(
+                owner_kind="JoinKeySpec",
+                ref_kind="Property",
+                ..
+              ) => Some("SchemaError::UnknownReference(JoinKeySpec)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "key_equi_join_empty_pairs",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let ws = @axiom.Entity::new("Tb" + tag + "KjEmpWs", properties=[
+          @axiom.Property::int("cnt"),
+        ])
+        let item = @axiom.Entity::new("Tb" + tag + "KjEmpItem", properties=[
+          @axiom.Property::string("ws_id"),
+        ])
+        let bind = @axiom.ComputationBinding::new(
+          id=Some("kj_emp_" + tag),
+          target=@axiom.BindingTarget::Property(record=ws.name, property="cnt"),
+          spec=@axiom.ComputationSpec::Count(
+            @axiom.CountSpec::new(record_name=item.name),
+          ),
+          join_key=Some(@axiom.JoinKeySpec::KeyEquiJoin(pairs=[])),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_kj2_" + tag, entities=[ws, item], computation_bindings=[
+                bind,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidComputation(..) =>
+                Some("SchemaError::InvalidComputation(KeyEquiJoin.empty)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "lookup_unknown_pointer_property",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let ver = @axiom.Entity::new("Tb" + tag + "LkPtrV", properties=[
+          @axiom.Property::string("title"),
+        ])
+        let doc = @axiom.Entity::new("Tb" + tag + "LkPtrD", properties=[
+          @axiom.Property::string("disp_title", nullable=true),
+        ])
+        let bind = @axiom.ComputationBinding::new(
+          id=Some("lk_ptr_" + tag),
+          target=@axiom.BindingTarget::Property(
+            record=doc.name,
+            property="disp_title",
+          ),
+          spec=@axiom.ComputationSpec::Lookup(
+            @axiom.LookupSpec::new(
+              pointer_property="ghost_ver_id",
+              target_entity=ver.name,
+              projections=[
+                @axiom.LookupProjectionField::new(
+                  host_property="disp_title",
+                  target_property="title",
+                ),
+              ],
+            ),
+          ),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_lkp_" + tag, entities=[ver, doc], computation_bindings=[
+                bind,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::UnknownReference(
+                owner_kind="Lookup",
+                ref_kind="Property",
+                ..
+              ) => Some("SchemaError::UnknownReference(Lookup.pointer)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "lookup_target_properties_mismatch",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let ver = @axiom.Entity::new("Tb" + tag + "LkMisV", properties=[
+          @axiom.Property::string("title"),
+          @axiom.Property::string("mime"),
+        ])
+        let doc = @axiom.Entity::new("Tb" + tag + "LkMisD", properties=[
+          @axiom.Property::string("ver_id", nullable=true),
+          @axiom.Property::string("disp_title", nullable=true),
+          @axiom.Property::string("disp_mime", nullable=true),
+        ])
+        let bind = @axiom.ComputationBinding::new(
+          id=Some("lk_mis_" + tag),
+          target=@axiom.BindingTarget::Properties(record=doc.name, properties=[
+            "disp_title",
+          ]),
+          spec=@axiom.ComputationSpec::Lookup(
+            @axiom.LookupSpec::new(
+              pointer_property="ver_id",
+              target_entity=ver.name,
+              projections=[
+                @axiom.LookupProjectionField::new(
+                  host_property="disp_title",
+                  target_property="title",
+                ),
+                @axiom.LookupProjectionField::new(
+                  host_property="disp_mime",
+                  target_property="mime",
+                ),
+              ],
+            ),
+          ),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_lkm_" + tag, entities=[ver, doc], computation_bindings=[
+                bind,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidComputation(..) =>
+                Some("SchemaError::InvalidComputation(Lookup.mismatch)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "keyed_projection_unknown_key_property",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let clip = mk_sample_entity("Tb" + tag + "KpClip")
+        let idx_ent = @axiom.Entity::new("Tb" + tag + "KpIdx", properties=[
+          @axiom.Property::string("node_id"),
+        ])
+        let kp = @axiom.KeyedProjectionSpec::single_source(
+          record_name=clip.name,
+          key_properties=["ghost_key"],
+          callback_name="kp_proj",
+        )
+        let bind = @axiom.ComputationBinding::new(
+          id=Some("kp_unk_" + tag),
+          target=@axiom.BindingTarget::Entity(idx_ent.name),
+          spec=@axiom.ComputationSpec::KeyedProjection(kp),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new(
+                "m_kp1_" + tag,
+                entities=[clip, idx_ent],
+                computation_bindings=[bind],
+              ),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::UnknownReference(
+                owner_kind="KeyedProjection",
+                ref_kind="Property",
+                ..
+              ) => Some("SchemaError::UnknownReference(KeyedProjection.key)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "keyed_projection_duplicate_source_alias",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let clip1 = mk_sample_entity("Tb" + tag + "KpC1")
+        let clip2 = mk_sample_entity("Tb" + tag + "KpC2")
+        let idx_ent = @axiom.Entity::new("Tb" + tag + "KpDupIdx", properties=[
+          @axiom.Property::string("node_id"),
+        ])
+        let kp = @axiom.KeyedProjectionSpec::new(
+          sources=[
+            @axiom.KeyedProjectionSourceSpec::new(
+              alias_name="clips",
+              record_name=clip1.name,
+            ),
+            @axiom.KeyedProjectionSourceSpec::new(
+              alias_name="clips",
+              record_name=clip2.name,
+            ),
+          ],
+          key_properties=["node_id"],
+          callback_name="kp_dup_proj",
+        )
+        let bind = @axiom.ComputationBinding::new(
+          id=Some("kp_dup_" + tag),
+          target=@axiom.BindingTarget::Entity(idx_ent.name),
+          spec=@axiom.ComputationSpec::KeyedProjection(kp),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new(
+                "m_kp2_" + tag,
+                entities=[clip1, clip2, idx_ent],
+                computation_bindings=[bind],
+              ),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::DuplicateName(
+                kind="KeyedProjectionSource",
+                ..
+              ) => Some("SchemaError::DuplicateName(KeyedProjectionSource)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "keyed_projection_invalid_property_target",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let clip = mk_sample_entity("Tb" + tag + "KpTgtC")
+        let host = @axiom.Entity::new("Tb" + tag + "KpTgtH", properties=[
+          @axiom.Property::string("node_id"),
+        ])
+        let kp = @axiom.KeyedProjectionSpec::single_source(
+          record_name=clip.name,
+          key_properties=["node_id"],
+          callback_name="kp_bad_tgt",
+        )
+        let bind = @axiom.ComputationBinding::new(
+          id=Some("kp_tgt_" + tag),
+          target=@axiom.BindingTarget::Property(
+            record=host.name,
+            property="node_id",
+          ),
+          spec=@axiom.ComputationSpec::KeyedProjection(kp),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_kp3_" + tag, entities=[clip, host], computation_bindings=[
+                bind,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidComputation(..) =>
+                Some("SchemaError::InvalidComputation(KeyedProjection.target)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "record_state_machine_unknown_owned_property",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "RsmUnkO", properties=[
+          @axiom.Property::string("status", nullable=true),
+        ])
+        let rsm = @axiom.RecordStateMachineSpec::new(
+          state_property="status",
+          owned_properties=["ghost_owned"],
+          states=[@axiom.StateNodeSpec::new("init")],
+          initial_state="init",
+          transfers=[],
+        )
+        let bind = @axiom.ComputationBinding::new(
+          id=Some("rsm_uo_" + tag),
+          target=@axiom.BindingTarget::Property(
+            record=host.name,
+            property="status",
+          ),
+          spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_rsm1_" + tag, entities=[host], computation_bindings=[
+                bind,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::UnknownReference(
+                owner_kind="RecordStateMachine",
+                ref_kind="Property",
+                ..
+              ) =>
+                Some(
+                  "SchemaError::UnknownReference(RecordStateMachine.owned_properties)",
+                )
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "record_state_machine_unowned_patch_field",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "RsmUnp", properties=[
+          @axiom.Property::string("status", nullable=true),
+          @axiom.Property::string("unowned_col", nullable=true),
+        ])
+        let rsm = @axiom.RecordStateMachineSpec::new(
+          state_property="status",
+          owned_properties=[],
+          states=[
+            @axiom.StateNodeSpec::new("s0"),
+            @axiom.StateNodeSpec::new("s1"),
+          ],
+          initial_state="s0",
+          transfers=[
+            @axiom.RecordStateTransferSpec::new(
+              current="s0",
+              next="s1",
+              trigger_record=@axiom.interaction_event_entity_name,
+              target_id_path="payload.id",
+              patch_fields=[
+                @axiom.FieldPatchSpec::new(
+                  property="unowned_col",
+                  expr=@axiom.FieldPatchExpr::Literal(Json::string("hack")),
+                ),
+              ],
+            ),
+          ],
+        )
+        let bind = @axiom.ComputationBinding::new(
+          id=Some("rsm_unp_" + tag),
+          target=@axiom.BindingTarget::Property(
+            record=host.name,
+            property="status",
+          ),
+          spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_rsm2_" + tag, entities=[host], computation_bindings=[
+                bind,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidComputation(..) =>
+                Some(
+                  "SchemaError::InvalidComputation(RecordStateMachine.unowned-patch)",
+                )
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "record_state_machine_non_int_version_property",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "RsmVer", properties=[
+          @axiom.Property::string("status", nullable=true),
+          @axiom.Property::string("ver_str", nullable=true),
+        ])
+        let rsm = @axiom.RecordStateMachineSpec::new(
+          state_property="status",
+          owned_properties=[],
+          states=[@axiom.StateNodeSpec::new("s0")],
+          initial_state="s0",
+          transfers=[],
+          version_property=Some("ver_str"),
+        )
+        let bind = @axiom.ComputationBinding::new(
+          id=Some("rsm_ver_" + tag),
+          target=@axiom.BindingTarget::Property(
+            record=host.name,
+            property="status",
+          ),
+          spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_rsm3_" + tag, entities=[host], computation_bindings=[
+                bind,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidComputation(..) =>
+                Some(
+                  "SchemaError::InvalidComputation(RecordStateMachine.version_type)",
+                )
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "outbox_empty_topic",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let src = mk_sample_entity("Tb" + tag + "ObTop")
+        let ob = @axiom.OutboxSpec::new(
+          name="ob_empty_topic_" + tag,
+          topic="",
+          source_record=src.name,
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_ob1_" + tag, entities=[src], outboxes=[
+                ob,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidOutbox(..) =>
+                Some("SchemaError::InvalidOutbox(empty-topic)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "outbox_empty_mutation_types",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let src = mk_sample_entity("Tb" + tag + "ObMut")
+        let ob = @axiom.OutboxSpec::new(
+          name="ob_empty_mut_" + tag,
+          topic="orders.events",
+          source_record=src.name,
+          mutation_types=[],
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_ob2_" + tag, entities=[src], outboxes=[
+                ob,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidOutbox(..) =>
+                Some("SchemaError::InvalidOutbox(empty-mutations)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "outbox_invalid_retry_or_lease",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, rng, tag) {
+        let src = mk_sample_entity("Tb" + tag + "ObCfg")
+        let ob = match rng.next_int(3) {
+          0 =>
+            @axiom.OutboxSpec::new(
+              name="ob_bad_ret_" + tag,
+              topic="orders.events",
+              source_record=src.name,
+              max_retries=-1,
+            )
+          1 =>
+            @axiom.OutboxSpec::new(
+              name="ob_bad_bo_" + tag,
+              topic="orders.events",
+              source_record=src.name,
+              retry_backoff_ms=0L,
+            )
+          _ =>
+            @axiom.OutboxSpec::new(
+              name="ob_bad_ls_" + tag,
+              topic="orders.events",
+              source_record=src.name,
+              lease_timeout_ms=0L,
+            )
+        }
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_ob3_" + tag, entities=[src], outboxes=[
+                ob,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidOutbox(..) =>
+                Some("SchemaError::InvalidOutbox(retry-backoff-lease)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "outbox_unknown_payload_field",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let src = mk_sample_entity("Tb" + tag + "ObFld")
+        let ob = @axiom.OutboxSpec::new(
+          name="ob_ghost_fld_" + tag,
+          topic="orders.events",
+          source_record=src.name,
+          payload_fields=["nonexistent_field"],
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_ob4_" + tag, entities=[src], outboxes=[
+                ob,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::UnknownReference(
+                owner_kind="OutboxSpec",
+                ref_kind="Property",
+                ..
+              ) => Some("SchemaError::UnknownReference(OutboxSpec.payload)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "scheduled_trigger_invalid_due_at_type",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "StDue", properties=[
+          @axiom.Property::string("due_str"),
+        ])
+        let st = @axiom.ScheduledTriggerSpec::new(
+          name="st_bad_due_" + tag,
+          host_entity=host.name,
+          due_at_property="due_str",
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_st1_" + tag, entities=[host], scheduled_triggers=[
+                st,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidScheduledTrigger(..) =>
+                Some("SchemaError::InvalidScheduledTrigger(due_at_type)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "scheduled_trigger_non_int_fence",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "StFnc", properties=[
+          @axiom.Property::timestamp("due_at"),
+          @axiom.Property::string("fence_str"),
+        ])
+        let st = @axiom.ScheduledTriggerSpec::new(
+          name="st_bad_fence_" + tag,
+          host_entity=host.name,
+          due_at_property="due_at",
+          fence_property=Some("fence_str"),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_st2_" + tag, entities=[host], scheduled_triggers=[
+                st,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidScheduledTrigger(..) =>
+                Some("SchemaError::InvalidScheduledTrigger(fence_type)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "scheduled_trigger_unknown_patch_property",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "StPat", properties=[
+          @axiom.Property::timestamp("due_at"),
+        ])
+        let st = @axiom.ScheduledTriggerSpec::new(
+          name="st_bad_patch_" + tag,
+          host_entity=host.name,
+          due_at_property="due_at",
+          on_due_patches=[
+            @axiom.FieldPatchSpec::new(
+              property="ghost_status",
+              expr=@axiom.FieldPatchExpr::Literal(Json::string("expired")),
+            ),
+          ],
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_st3_" + tag, entities=[host], scheduled_triggers=[
+                st,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::UnknownReference(
+                owner_kind="ScheduledTriggerSpec",
+                ref_kind="Property",
+                ..
+              ) =>
+                Some(
+                  "SchemaError::UnknownReference(ScheduledTriggerSpec.patch)",
+                )
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "external_process_non_int_attempt_fence",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "EpFType", properties=[
+          @axiom.Property::string("attempt_fence"),
+        ])
+        let ep = @axiom.ExternalProcessSpec::new(
+          name="ep_bad_ftype_" + tag,
+          host_entity=host.name,
+          attempt_fence_property="attempt_fence",
+          outbox_topic="ep.jobs",
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_ep1_" + tag, entities=[host], external_processes=[
+                ep,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidExternalProcess(..) =>
+                Some("SchemaError::InvalidExternalProcess(fence_type)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "external_process_trigger_state_without_state_property",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "EpNoSp", properties=[
+          @axiom.Property::int("attempt_fence"),
+        ])
+        let ep = @axiom.ExternalProcessSpec::new(
+          name="ep_no_sp_" + tag,
+          host_entity=host.name,
+          attempt_fence_property="attempt_fence",
+          outbox_topic="ep.jobs",
+          trigger_state=Some("running"),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_ep2_" + tag, entities=[host], external_processes=[
+                ep,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidExternalProcess(..) =>
+                Some("SchemaError::InvalidExternalProcess(missing_state_prop)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "external_process_non_positive_timeout",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "EpTo", properties=[
+          @axiom.Property::int("attempt_fence"),
+        ])
+        let ep = if rng.next_bool() {
+          @axiom.ExternalProcessSpec::new(
+            name="ep_bad_to_" + tag,
+            host_entity=host.name,
+            attempt_fence_property="attempt_fence",
+            outbox_topic="ep.jobs",
+            timeout_ms=Some(0L),
+          )
+        } else {
+          @axiom.ExternalProcessSpec::new(
+            name="ep_bad_top_" + tag,
+            host_entity=host.name,
+            attempt_fence_property="attempt_fence",
+            outbox_topic="",
+          )
+        }
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_ep3_" + tag, entities=[host], external_processes=[
+                ep,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidExternalProcess(..) =>
+                Some("SchemaError::InvalidExternalProcess(timeout-or-topic)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "external_process_coowned_undeclared_trigger_state",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "EpCoTr", properties=[
+          @axiom.Property::string("status", nullable=true),
+          @axiom.Property::int("attempt_fence"),
+        ])
+        let rsm = @axiom.RecordStateMachineSpec::new(
+          state_property="status",
+          owned_properties=[],
+          states=[
+            @axiom.StateNodeSpec::new("draft"),
+            @axiom.StateNodeSpec::new("running"),
+            @axiom.StateNodeSpec::new("done"),
+          ],
+          initial_state="draft",
+          transfers=[],
+        )
+        let ep = @axiom.ExternalProcessSpec::new(
+          name="ep_co_tr_" + tag,
+          host_entity=host.name,
+          attempt_fence_property="attempt_fence",
+          outbox_topic="ep.jobs",
+          state_property=Some("status"),
+          trigger_state=Some("phantom_state"),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new(
+                "m_ep4_" + tag,
+                entities=[host],
+                computation_bindings=[
+                  @axiom.ComputationBinding::new(
+                    id=Some("rsm_co_tr_" + tag),
+                    target=@axiom.BindingTarget::Property(
+                      record=host.name,
+                      property="status",
+                    ),
+                    spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
+                  ),
+                ],
+                external_processes=[ep],
+              ),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidExternalProcess(..) =>
+                Some("SchemaError::InvalidExternalProcess(coowned-trigger)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "external_process_coowned_invalid_settlement_state",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "EpCoSt", properties=[
+          @axiom.Property::string("status", nullable=true),
+          @axiom.Property::int("attempt_fence"),
+        ])
+        let rsm = @axiom.RecordStateMachineSpec::new(
+          state_property="status",
+          owned_properties=[],
+          states=[
+            @axiom.StateNodeSpec::new("draft"),
+            @axiom.StateNodeSpec::new("running"),
+            @axiom.StateNodeSpec::new("done"),
+          ],
+          initial_state="draft",
+          transfers=[],
+        )
+        let ep = @axiom.ExternalProcessSpec::new(
+          name="ep_co_st_" + tag,
+          host_entity=host.name,
+          attempt_fence_property="attempt_fence",
+          outbox_topic="ep.jobs",
+          state_property=Some("status"),
+          trigger_state=Some("running"),
+          on_completed=[
+            @axiom.FieldPatchSpec::new(
+              property="status",
+              expr=if rng.next_bool() {
+                @axiom.FieldPatchExpr::Literal(Json::string("undeclared_fin"))
+              } else {
+                @axiom.FieldPatchExpr::Null
+              },
+            ),
+          ],
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new(
+                "m_ep5_" + tag,
+                entities=[host],
+                computation_bindings=[
+                  @axiom.ComputationBinding::new(
+                    id=Some("rsm_co_st_" + tag),
+                    target=@axiom.BindingTarget::Property(
+                      record=host.name,
+                      property="status",
+                    ),
+                    spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
+                  ),
+                ],
+                external_processes=[ep],
+              ),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidExternalProcess(..) =>
+                Some("SchemaError::InvalidExternalProcess(coowned-settlement)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "external_process_unknown_patch_property",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "EpUnkP", properties=[
+          @axiom.Property::int("attempt_fence"),
+        ])
+        let ep = @axiom.ExternalProcessSpec::new(
+          name="ep_unk_p_" + tag,
+          host_entity=host.name,
+          attempt_fence_property="attempt_fence",
+          outbox_topic="ep.jobs",
+          on_completed=[
+            @axiom.FieldPatchSpec::new(
+              property="ghost_output",
+              expr=@axiom.FieldPatchExpr::OutcomePath("val"),
+            ),
+          ],
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_ep6_" + tag, entities=[host], external_processes=[
+                ep,
+              ]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::UnknownReference(
+                owner_kind="ExternalProcessSpec",
+                ref_kind="Property",
+                ..
+              ) =>
+                Some("SchemaError::UnknownReference(ExternalProcessSpec.patch)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "policy_binding_unknown_interaction",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, _rng, tag) {
+        let pb = @axiom.PolicyBinding::new(
+          interaction_name="ghost_inter_" + tag,
+          conditions=@axiom.Conditions::single(
+            @axiom.Condition::new("c_" + tag, handler_name=Some("always_ok")),
+          ),
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new("m_pb_" + tag, policy_bindings=[pb]),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::UnknownReference(
+                owner_kind="PolicyBinding",
+                ref_kind="Interaction",
+                ..
+              ) =>
+                Some("SchemaError::UnknownReference(PolicyBinding.Interaction)")
+              _ => None
+            }
+          },
+        )
+      }),
+    },
   ]
 }
 
@@ -2299,6 +4395,401 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         res
       }),
     },
+    // 7. Multi-module Open Schema with Protected + PolicyBinding, Decimal + CheckConstraint + IndexSpec,
+    //    KeyEquiJoin Count, ReadConsistency::Replica Get, Ephemeral without consumers, OutboxSpec & ScheduledTriggerSpec
+    {
+      name: "legal_twin_open_schema_protected_policy_and_cross_module_bindings",
+      run: LegalTwinRunner::Async(async fn(sur, _rng, tag) {
+        let ws_name = "Lg" + tag + "Ws"
+        let asset_name = "Lg" + tag + "Asset"
+        let get_ws_name = "lg" + tag + "get_ws"
+        let ping_eph_name = "lg" + tag + "ping_eph"
+        let ws = @axiom.Entity::new(
+          ws_name,
+          properties=[
+            @axiom.Property::string("name"),
+            @axiom.Property::decimal("balance", precision=18, scale=4),
+            @axiom.Property::int("asset_count"),
+          ],
+          check_constraints=[
+            @axiom.CheckConstraint::new(
+              "chk_balance_non_neg",
+              @axiom.ScalarExpr::gte(
+                @axiom.ScalarExpr::col("balance"),
+                @axiom.ScalarExpr::int(0L),
+              ),
+            ),
+          ],
+          indexes=[@axiom.IndexSpec::new("idx_ws_name", ["name"])],
+        )
+        let asset = @axiom.Entity::new(asset_name, properties=[
+          @axiom.Property::string("ws_id"),
+          @axiom.Property::timestamp("due_at"),
+          @axiom.Property::int("fence"),
+          @axiom.Property::string("state"),
+        ])
+        let get_ws_inter = @axiom.Interaction::new(
+          name=get_ws_name,
+          action=@axiom.Action::new(get_ws_name, kind=@axiom.ActionKind::Get),
+          visibility=@axiom.InteractionVisibility::Protected,
+          read_consistency=@axiom.ReadConsistency::Replica(
+            max_staleness_ms=Some(1000L),
+          ),
+          data=Some(@axiom.Data::new(ws_name)),
+        )
+        let ping_eph_inter = @axiom.Interaction::public(
+          name=ping_eph_name,
+          action=@axiom.Action::new(ping_eph_name, kind=@axiom.ActionKind::Get),
+          persistence=@axiom.EventPersistence::Ephemeral,
+        )
+        let mod_core = @axiom.SchemaModule::new(
+          "lg_v2_core_" + tag,
+          entities=[ws, asset],
+          interactions=[get_ws_inter, ping_eph_inter],
+        )
+        let mod_rules = @axiom.SchemaModule::new(
+          "lg_v2_rules_" + tag,
+          policy_bindings=[
+            @axiom.PolicyBinding::new(
+              interaction_name=get_ws_name,
+              conditions=@axiom.Conditions::single(
+                @axiom.Condition::new(
+                  "allow_member_" + tag,
+                  handler_name=Some("allow_member"),
+                ),
+              ),
+            ),
+          ],
+          computation_bindings=[
+            @axiom.ComputationBinding::new(
+              id=Some("ws_asset_cnt_" + tag),
+              target=@axiom.BindingTarget::Property(
+                record=ws_name,
+                property="asset_count",
+              ),
+              spec=@axiom.ComputationSpec::Count(
+                @axiom.CountSpec::new(record_name=asset_name),
+              ),
+              join_key=Some(
+                @axiom.JoinKeySpec::KeyEquiJoin(pairs=[
+                  @axiom.KeyEquiJoinPair::new(
+                    host_property="id",
+                    source_property="ws_id",
+                  ),
+                ]),
+              ),
+            ),
+          ],
+          outboxes=[
+            @axiom.OutboxSpec::new(
+              name="lg_ob_" + tag,
+              topic="lg.asset.created",
+              source_record=asset_name,
+              mutation_types=[@axiom.MutationEventKind::Create],
+              payload_fields=["ws_id", "state"],
+            ),
+          ],
+          scheduled_triggers=[
+            @axiom.ScheduledTriggerSpec::new(
+              name="lg_st_" + tag,
+              host_entity=asset_name,
+              due_at_property="due_at",
+              fence_property=Some("fence"),
+              on_due_patches=[
+                @axiom.FieldPatchSpec::new(
+                  property="state",
+                  expr=@axiom.FieldPatchExpr::Literal(Json::string("expired")),
+                ),
+              ],
+            ),
+          ],
+        )
+        let mod_tenant_policy = @axiom.SchemaModule::new(
+          "lg_v2_tenant_" + tag,
+          policy_bindings=[
+            @axiom.PolicyBinding::new(
+              interaction_name=get_ws_name,
+              conditions=@axiom.Conditions::single(
+                @axiom.Condition::new(
+                  "allow_tenant_" + tag,
+                  handler_name=Some("allow_tenant"),
+                ),
+              ),
+            ),
+          ],
+        )
+        let schema = compile_modules_with(sur, tag, [
+          mod_core, mod_rules, mod_tenant_policy,
+        ]) catch {
+          err => return Err("Schema::compile failed: " + @debug.to_string(err))
+        }
+        match schema.plan().find_interaction_plan(get_ws_name) {
+          Some(ip) =>
+            if ip.execution_mode != @axiom.ExecutionMode::ReadOnlyQuery ||
+              !ip.route_to_read_replica {
+              return Err("GetWorkspace did not infer ReadOnlyQuery + replica")
+            }
+          None => return Err("missing plan for GetWorkspace")
+        }
+        let db = @axiom.SqliteDriver::open_memory() catch {
+          err => return Err("open_memory failed: " + @debug.to_string(err))
+        }
+        let ctrl = @axiom.Controller::new(
+          schema,
+          db,
+          registry=@axiom.builtin_computation_registry(schema),
+        )
+        ctrl.register_condition("allow_member", fn(ctx) {
+          ctx.interaction_ctx.payload.get("role") ==
+          Some(@axiom.SqlValue::Text("member"))
+        })
+        ctrl.register_condition("allow_tenant", fn(ctx) {
+          ctx.interaction_ctx.payload.get("tenant") ==
+          Some(@axiom.SqlValue::Text("acme"))
+        })
+        let res : Result[Unit, String] = try {
+          ctrl.setup()
+          let bal_ok = @axiom.DecimalValue::from_string("100.2500") catch {
+            err => return Err("decimal parse failed: " + @debug.to_string(err))
+          }
+          let ws_row = ctrl.create_fact(
+            ws_name,
+            Map([
+              ("name", @axiom.SqlValue::Text("alpha")),
+              ("balance", @axiom.SqlValue::Decimal(bal_ok)),
+            ]),
+          )
+          let wid = ws_row.id().unwrap()
+          let _ = ctrl.create_fact(
+            asset_name,
+            Map([
+              ("ws_id", @axiom.SqlValue::Text(wid)),
+              ("due_at", @axiom.SqlValue::Int(1700000000000L)),
+              ("fence", @axiom.SqlValue::Int(1L)),
+              ("state", @axiom.SqlValue::Text("active")),
+            ]),
+          )
+          let ws_after = ctrl
+            .find_one(
+              ws_name,
+              @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(wid)),
+            )
+            .unwrap()
+          if ws_after.get("asset_count") != Some(@axiom.SqlValue::Int(1L)) {
+            return Err("KeyEquiJoin Count did not converge to 1")
+          }
+          // CheckConstraint must reject negative Decimal balance
+          let bal_neg = @axiom.DecimalValue::from_string("-1.0000") catch {
+            err => return Err("decimal parse failed: " + @debug.to_string(err))
+          }
+          let mut saw_chk = false
+          try {
+            let _ = ctrl.create_fact(
+              ws_name,
+              Map([
+                ("name", @axiom.SqlValue::Text("neg")),
+                ("balance", @axiom.SqlValue::Decimal(bal_neg)),
+              ]),
+            )
+          } catch {
+            @axiom.RuntimeError::Storage(
+              @axiom.StorageError::CheckConstraintViolation(..),
+            ) => saw_chk = true
+            _ => ()
+          }
+          if !saw_chk {
+            return Err("CheckConstraint did not reject negative Decimal")
+          }
+          // PolicyBinding AND conjunction must deny partial credentials and allow full credentials
+          let mut denied_guest = false
+          try {
+            let _ = ctrl.dispatch(
+              get_ws_name,
+              @axiom.InteractionContext::new(
+                payload=Map([
+                  ("role", @axiom.SqlValue::Text("guest")),
+                  ("tenant", @axiom.SqlValue::Text("acme")),
+                ]),
+              ),
+            )
+          } catch {
+            @axiom.RuntimeError::AdmissionDenied(..) => denied_guest = true
+            _ => ()
+          }
+          let mut denied_wrong_tenant = false
+          try {
+            let _ = ctrl.dispatch(
+              get_ws_name,
+              @axiom.InteractionContext::new(
+                payload=Map([
+                  ("role", @axiom.SqlValue::Text("member")),
+                  ("tenant", @axiom.SqlValue::Text("other")),
+                ]),
+              ),
+            )
+          } catch {
+            @axiom.RuntimeError::AdmissionDenied(..) =>
+              denied_wrong_tenant = true
+            _ => ()
+          }
+          if !denied_guest || !denied_wrong_tenant {
+            return Err(
+              "PolicyBinding AND conjunction failed to deny unauthorized caller",
+            )
+          }
+          let ok_res = ctrl.dispatch(
+            get_ws_name,
+            @axiom.InteractionContext::new(
+              payload=Map([
+                ("role", @axiom.SqlValue::Text("member")),
+                ("tenant", @axiom.SqlValue::Text("acme")),
+              ]),
+            ),
+          )
+          if ok_res.data.length() == 1 {
+            Ok(())
+          } else {
+            Err("expected 1 workspace row from ReadOnlyQuery Get")
+          }
+        } catch {
+          err => Err("runtime error: " + @debug.to_string(err))
+        }
+        @axiom.close_driver(db) catch {
+          _ => ()
+        }
+        res
+      }),
+    },
+    // 8. Multi-module Lookup (multi-column projection) + KeyedProjection end-to-end
+    {
+      name: "legal_twin_keyed_projection_and_lookup_open_schema",
+      run: LegalTwinRunner::Async(async fn(sur, _rng, tag) {
+        let ver_name = "Lg" + tag + "DocVer"
+        let doc_name = "Lg" + tag + "Doc"
+        let idx_name = "Lg" + tag + "DocIdx"
+        let ver_ent = @axiom.Entity::new(ver_name, properties=[
+          @axiom.Property::string("title"),
+          @axiom.Property::string("mime"),
+        ])
+        let doc_ent = @axiom.Entity::new(doc_name, properties=[
+          @axiom.Property::string("ver_id", nullable=true),
+          @axiom.Property::string("disp_title", nullable=true),
+          @axiom.Property::string("disp_mime", nullable=true),
+        ])
+        let idx_ent = @axiom.Entity::new(idx_name, properties=[
+          @axiom.Property::string("doc_id"),
+          @axiom.Property::string("disp_title", nullable=true),
+        ])
+        let mod_a = @axiom.SchemaModule::new("lg_kp_a_" + tag, entities=[
+          ver_ent, doc_ent, idx_ent,
+        ])
+        let mod_b = @axiom.SchemaModule::new("lg_kp_b_" + tag, computation_bindings=[
+          @axiom.ComputationBinding::new(
+            id=Some("lg_lk_" + tag),
+            target=@axiom.BindingTarget::Properties(record=doc_name, properties=[
+              "disp_title", "disp_mime",
+            ]),
+            spec=@axiom.ComputationSpec::Lookup(
+              @axiom.LookupSpec::new(
+                pointer_property="ver_id",
+                target_entity=ver_name,
+                projections=[
+                  @axiom.LookupProjectionField::new(
+                    host_property="disp_title",
+                    target_property="title",
+                  ),
+                  @axiom.LookupProjectionField::new(
+                    host_property="disp_mime",
+                    target_property="mime",
+                  ),
+                ],
+              ),
+            ),
+          ),
+          @axiom.ComputationBinding::new(
+            id=Some("lg_kp_" + tag),
+            target=@axiom.BindingTarget::Entity(idx_name),
+            spec=@axiom.ComputationSpec::KeyedProjection(
+              @axiom.KeyedProjectionSpec::single_source(
+                record_name=doc_name,
+                key_properties=["doc_id"],
+                callback_name="lg_doc_idx_cb",
+                attribute_query=["disp_title"],
+              ),
+            ),
+          ),
+        ])
+        let schema = compile_modules_with(sur, tag, [mod_a, mod_b]) catch {
+          err => return Err("Schema::compile failed: " + @debug.to_string(err))
+        }
+        let db = @axiom.SqliteDriver::open_memory() catch {
+          err => return Err("open_memory failed: " + @debug.to_string(err))
+        }
+        let cbs = @axiom.ComputationCallbacks::new()
+        cbs.register_keyed_projection("lg_doc_idx_cb", fn(
+          _ctx,
+          _alias,
+          rec,
+          _deps,
+        ) {
+          let did = rec.id().unwrap()
+          let dt = rec.get("disp_title").unwrap_or(@axiom.SqlValue::Null)
+          [
+            @axiom.TransformRowOutput::entity(
+              Map([("doc_id", @axiom.SqlValue::Text(did)), ("disp_title", dt)]),
+            ),
+          ]
+        })
+        let ctrl = @axiom.Controller::new(
+          schema,
+          db,
+          registry=@axiom.builtin_computation_registry(
+            schema,
+            callbacks=Some(cbs),
+          ),
+        )
+        let res : Result[Unit, String] = try {
+          ctrl.setup()
+          let v1 = ctrl.create_fact(
+            ver_name,
+            Map([
+              ("title", @axiom.SqlValue::Text("v1_title")),
+              ("mime", @axiom.SqlValue::Text("video/mp4")),
+            ]),
+          )
+          let vid = v1.id().unwrap()
+          let d = ctrl.create_fact(
+            doc_name,
+            Map([("ver_id", @axiom.SqlValue::Text(vid))]),
+          )
+          let did = d.id().unwrap()
+          let d_after = ctrl
+            .find_one(
+              doc_name,
+              @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(did)),
+            )
+            .unwrap()
+          let idx_rows = ctrl.find_records(idx_name)
+          if d_after.get("disp_title") !=
+            Some(@axiom.SqlValue::Text("v1_title")) ||
+            d_after.get("disp_mime") != Some(@axiom.SqlValue::Text("video/mp4")) {
+            Err("Lookup multi-column projection did not populate Doc")
+          } else if idx_rows.length() != 1 ||
+            idx_rows[0].get("disp_title") !=
+            Some(@axiom.SqlValue::Text("v1_title")) {
+            Err("KeyedProjection did not project Doc -> DocIdx")
+          } else {
+            Ok(())
+          }
+        } catch {
+          err => Err("runtime error: " + @debug.to_string(err))
+        }
+        @axiom.close_driver(db) catch {
+          _ => ()
+        }
+        res
+      }),
+    },
   ]
 }
 
@@ -2482,13 +4973,13 @@ async fn run_declaration_taboo_matrix(
 
 ///|
 /// `[Q08-C2-T2]` Declaration taboo conformance & legal-twin fuzz matrix across
-/// deterministic `mulberry32` random surrounding schemas (`AXIOM_TABOO_SEEDS`, default 3).
+/// deterministic `mulberry32` random surrounding schemas (`AXIOM_TABOO_SEEDS`, default 40).
 async test "[Q08-C2-T2] declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins" {
   let seeds = parse_taboo_seeds()
   let report = run_declaration_taboo_matrix(seeds)
-  assert_true(report.taboo_cells >= 20)
-  assert_true(report.legal_twin_cells >= 6)
-  let min_scenarios = if seeds >= 8 { 150 } else { 40 }
+  assert_true(report.taboo_cells >= 80)
+  assert_true(report.legal_twin_cells >= 8)
+  let min_scenarios = if seeds >= 40 { 3500 } else { 80 }
   assert_true(report.total_scenarios >= min_scenarios)
   if report.failures.length() > 0 {
     fail(
@@ -2663,6 +5154,149 @@ async test "[Q08-C2-T3] declaration_taboo_fuzz bad-truth sensitivity self-check"
       assert_eq(f.cell_kind, "legal_twin")
     }
     Ok(_) => fail("expected Err for broken legal twin probe")
+  }
+
+  // 6. Axiom v2 fault injections: swallowing / mismatching v2 guards and breaking v2 legal twins MUST fail
+  let rv1 = run_declaration_taboo_matrix(
+    2,
+    fault=EvalFaultInjection::SwallowTabooGuard(
+      "protected_interaction_missing_policy_fail_closed",
+    ),
+    filter_cell=Some("protected_interaction_missing_policy_fail_closed"),
+  )
+  assert_eq(rv1.total_scenarios, 2)
+  assert_eq(rv1.passed_scenarios, 0)
+  assert_eq(rv1.failures.length(), 2)
+  assert_true(rv1.failures[0].detail.contains("silently accepted"))
+
+  let rv2 = run_declaration_taboo_matrix(
+    1,
+    fault=EvalFaultInjection::SwallowTabooGuard(
+      "cross_module_duplicate_owner_inline_vs_binding",
+    ),
+    filter_cell=Some("cross_module_duplicate_owner_inline_vs_binding"),
+  )
+  assert_eq(rv2.failures.length(), 1)
+  assert_true(rv2.failures[0].detail.contains("silently accepted"))
+
+  let rv3 = run_declaration_taboo_matrix(
+    1,
+    fault=EvalFaultInjection::WrongErrorFamily(
+      "ephemeral_interaction_with_active_consumer",
+    ),
+    filter_cell=Some("ephemeral_interaction_with_active_consumer"),
+  )
+  assert_eq(rv3.failures.length(), 1)
+  assert_true(rv3.failures[0].detail.contains("unexpected error variant"))
+
+  let rv4 = run_declaration_taboo_matrix(
+    1,
+    fault=EvalFaultInjection::WrongErrorFamily(
+      "external_process_coowned_invalid_settlement_state",
+    ),
+    filter_cell=Some("external_process_coowned_invalid_settlement_state"),
+  )
+  assert_eq(rv4.failures.length(), 1)
+  assert_true(rv4.failures[0].detail.contains("unexpected error variant"))
+
+  let rv5 = run_declaration_taboo_matrix(
+    1,
+    fault=EvalFaultInjection::BreakLegalTwin(
+      "legal_twin_open_schema_protected_policy_and_cross_module_bindings",
+    ),
+    filter_cell=Some(
+      "legal_twin_open_schema_protected_policy_and_cross_module_bindings",
+    ),
+  )
+  assert_eq(rv5.failures.length(), 1)
+  assert_eq(rv5.failures[0].cell_kind, "legal_twin")
+
+  // 7. Live un-injected Schema::compile probes verifying v2 oracle sensitivity
+  // 7a. Valid Public interaction passed to a taboo expecting UnprotectedInteraction -> SilentlyAccepted -> Err
+  let bad_v2_public_taboo : TabooCell = {
+    name: "probe_v2_public_silently_accepted",
+    phase: "compile",
+    run: TabooRunner::Sync(fn(s, _r, t) {
+      let ok_inter = @axiom.Interaction::public(
+        name="probe_pub_" + t,
+        action=@axiom.Action::new("probe_pub_" + t, kind=@axiom.ActionKind::Get),
+      )
+      expect_schema_error(
+        () => {
+          compile_modules_with(s, t, [
+            @axiom.SchemaModule::new("m_pr1_" + t, interactions=[ok_inter]),
+          ])
+        },
+        fn(err) {
+          match err {
+            @axiom.SchemaError::UnprotectedInteraction(..) =>
+              Some("UnprotectedInteraction")
+            _ => None
+          }
+        },
+      )
+    }),
+  }
+  let pv1 = evaluate_taboo_cell(
+    bad_v2_public_taboo,
+    sur,
+    rng,
+    "pv1",
+    201,
+    EvalFaultInjection::None,
+  )
+  assert_true(pv1 is Err(_))
+  match pv1 {
+    Err(f) => {
+      assert_eq(f.seed, 201)
+      assert_true(f.detail.contains("silently accepted"))
+    }
+    Ok(_) => fail("expected Err for silently accepted v2 compile probe")
+  }
+
+  // 7b. Protected fail-closed error passed to a taboo expecting CyclicDependency -> RejectedUnexpected -> Err
+  let bad_v2_variant_taboo : TabooCell = {
+    name: "probe_v2_wrong_error_variant",
+    phase: "compile",
+    run: TabooRunner::Sync(fn(s, _r, t) {
+      let naked = @axiom.Interaction::new(
+        name="probe_prot_" + t,
+        action=@axiom.Action::new(
+          "probe_prot_" + t,
+          kind=@axiom.ActionKind::Create,
+        ),
+        visibility=@axiom.InteractionVisibility::Protected,
+      )
+      expect_schema_error(
+        () => {
+          compile_modules_with(s, t, [
+            @axiom.SchemaModule::new("m_pr2_" + t, interactions=[naked]),
+          ])
+        },
+        fn(err) {
+          match err {
+            @axiom.SchemaError::CyclicDependency(..) => Some("CyclicDependency")
+            _ => None
+          }
+        },
+      )
+    }),
+  }
+  let pv2 = evaluate_taboo_cell(
+    bad_v2_variant_taboo,
+    sur,
+    rng,
+    "pv2",
+    202,
+    EvalFaultInjection::None,
+  )
+  assert_true(pv2 is Err(_))
+  match pv2 {
+    Err(f) => {
+      assert_eq(f.seed, 202)
+      assert_true(f.detail.contains("unexpected error variant"))
+    }
+    Ok(_) => fail("expected Err for wrong v2 error variant probe")
   }
 }
 
