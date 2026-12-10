@@ -2691,12 +2691,60 @@ fn absent_agg_join_item_state() -> AggJoinItemState {
 }
 
 ///|
-fn agg_join_item_to_bool_state(state : AggJoinItemState) -> Bool? {
-  if !state.present {
-    None
-  } else {
-    Some(state.matched)
+fn bool_state_key(handle_id : String, host_id : String?) -> String {
+  let host_key = match host_id {
+    Some(hid) => hid
+    None => "__global__"
   }
+  "__axiom_bool__:" + handle_id + ":" + host_key
+}
+
+///|
+fn serialize_bool_counts_json(
+  total_count : Int64,
+  matched_count : Int64,
+) -> String {
+  let obj : Map[String, Json] = Map([
+    ("t", Json::number(total_count.to_double())),
+    ("m", Json::number(matched_count.to_double())),
+  ])
+  Json::object(obj).stringify()
+}
+
+///|
+fn parse_bool_counts_json(raw : String) -> (Int64, Int64)? {
+  let parsed = @json.parse(raw) catch { _ => return None }
+  match parsed {
+    Object(map) =>
+      match (map.get("t"), map.get("m")) {
+        (Some(Number(t, ..)), Some(Number(m, ..))) =>
+          Some((t.to_int64(), m.to_int64()))
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+async fn read_bool_counts_state(
+  ctx : @runtime.ComputationContext,
+  key : String,
+) -> (Int64, Int64)? raise @runtime.RuntimeError {
+  match ctx.get_global_value(key) {
+    Some(@driver.SqlValue::Text(raw)) => parse_bool_counts_json(raw)
+    _ => None
+  }
+}
+
+///|
+async fn write_bool_counts_state(
+  ctx : @runtime.ComputationContext,
+  key : String,
+  total_count : Int64,
+  matched_count : Int64,
+) -> Unit raise @runtime.RuntimeError {
+  let encoded = serialize_bool_counts_json(total_count, matched_count)
+  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
 }
 
 ///|
@@ -3249,14 +3297,13 @@ fn lookup_precomputed_atom_tri(
 /// endpoint, and target endpoint roles independently so shared/self-relation endpoints never
 /// drop updates. Keeps pure link-table / pure inline-FK-presence aggregations on strict O(1)
 /// `Incremental`, while explicitly returning `IncrementalPlan::FullRecompute` whenever endpoint
-/// hydration or nested paths are required (`D-02`, `REQ-01`, `REQ-02`).
+/// hydration or nested paths are required.
 fn plan_unbound_relation_incremental(
   relation_name : String,
   is_view : Bool,
   is_inline_fk : Bool,
   inline_fk_owner : String,
   inline_fk_property : String,
-  inline_fk_cardinality : @core.Cardinality,
   source_entity : String,
   target_entity : String,
   needs_source_record : Bool,
@@ -3266,7 +3313,6 @@ fn plan_unbound_relation_incremental(
   target_watched_fields : Array[String],
   filter_is_local : Bool,
   callback_unbounded_fields : Bool,
-  bool_mode_and_pred : (BoolAggMode, ((@storage.Record) -> Bool)?)?,
   trace : ExecutionTrace,
   event : @storage.RecordMutationEvent,
 ) -> @runtime.IncrementalPlan {
@@ -3402,150 +3448,14 @@ fn plan_unbound_relation_incremental(
 
   // Pure link-level or pure physical inline-FK presence aggregation: strict O(1) Incremental!
   if is_inline_fk && !is_view {
-    match bool_mode_and_pred {
-      None => @runtime.IncrementalPlan::Incremental([inline_fk_property], true)
-      Some((_, None)) =>
-        @runtime.IncrementalPlan::FullRecompute(
-          "unregistered bool aggregate callback",
-        )
-      Some((mode, Some(pred))) => {
-        let eval_owner_bool = fn(rec_opt : @storage.Record?) -> Bool? {
-          match rec_opt {
-            None => None
-            Some(r) =>
-              match
-                extract_inline_link_record(
-                  r, inline_fk_property, inline_fk_cardinality,
-                ) {
-                Some(lrec) => Some(pred(lrec))
-                None => None
-              }
-          }
-        }
-        let (old_st, new_st) : (Bool?, Bool?) = match event.kind {
-          @core.MutationEventKind::Create =>
-            match event.record {
-              None =>
-                return @runtime.IncrementalPlan::FullRecompute(
-                  "missing created inline-fk owner snapshot",
-                )
-              Some(_) => (None, eval_owner_bool(event.record))
-            }
-          @core.MutationEventKind::Delete =>
-            match event.old_record {
-              None =>
-                return @runtime.IncrementalPlan::FullRecompute(
-                  "missing deleted inline-fk owner snapshot",
-                )
-              Some(_) => (eval_owner_bool(event.old_record), None)
-            }
-          @core.MutationEventKind::Update =>
-            match (event.old_record, event.record) {
-              (Some(_), Some(_)) =>
-                (
-                  eval_owner_bool(event.old_record),
-                  eval_owner_bool(event.record),
-                )
-              _ =>
-                return @runtime.IncrementalPlan::FullRecompute(
-                  "missing before/after inline-fk owner snapshots",
-                )
-            }
-          @core.MutationEventKind::Any =>
-            return @runtime.IncrementalPlan::FullRecompute(
-              "generic mutation event",
-            )
-        }
-        match (old_st, new_st) {
-          (None, None) =>
-            record_skip("inline relation edge absent before and after")
-          (Some(true), Some(true)) | (Some(false), Some(false)) =>
-            record_skip("inline relation member predicate unchanged")
-          (None, Some(false)) =>
-            match mode {
-              BoolAggMode::Every(_) =>
-                @runtime.IncrementalPlan::Incremental(
-                  [inline_fk_property],
-                  true,
-                )
-              BoolAggMode::Any =>
-                record_skip("Any: created false inline link cannot flip result")
-            }
-          (Some(true), Some(false)) =>
-            match mode {
-              BoolAggMode::Every(_) =>
-                @runtime.IncrementalPlan::Incremental(
-                  [inline_fk_property],
-                  true,
-                )
-              BoolAggMode::Any =>
-                @runtime.IncrementalPlan::FullRecompute(
-                  "Any: inline link transitioned true -> false",
-                )
-            }
-          (None, Some(true)) =>
-            @runtime.IncrementalPlan::Incremental([inline_fk_property], true)
-          (Some(false), Some(true)) =>
-            match mode {
-              BoolAggMode::Every(_) =>
-                @runtime.IncrementalPlan::FullRecompute(
-                  "Every: inline link transitioned false -> true",
-                )
-              BoolAggMode::Any =>
-                @runtime.IncrementalPlan::Incremental(
-                  [inline_fk_property],
-                  true,
-                )
-            }
-          (Some(true), None) =>
-            match mode {
-              BoolAggMode::Every(not_empty~) =>
-                if not_empty {
-                  @runtime.IncrementalPlan::FullRecompute(
-                    "Every(not_empty): removed true inline link may empty collection",
-                  )
-                } else {
-                  @runtime.IncrementalPlan::Incremental(
-                    [inline_fk_property],
-                    true,
-                  )
-                }
-              BoolAggMode::Any =>
-                @runtime.IncrementalPlan::FullRecompute(
-                  "Any: removed true inline link may clear match",
-                )
-            }
-          (Some(false), None) =>
-            match mode {
-              BoolAggMode::Every(_) =>
-                @runtime.IncrementalPlan::FullRecompute(
-                  "Every: removed false inline link may restore truth",
-                )
-              BoolAggMode::Any =>
-                record_skip("Any: removed false inline link cannot flip result")
-            }
-        }
-      }
-    }
+    @runtime.IncrementalPlan::Incremental([inline_fk_property], true)
   } else {
     let dep_keys = if event.kind == @core.MutationEventKind::Update {
       link_watched_fields.copy()
     } else {
       []
     }
-    match bool_mode_and_pred {
-      None => @runtime.IncrementalPlan::Incremental(dep_keys, true)
-      Some((_, None)) =>
-        @runtime.IncrementalPlan::FullRecompute(
-          "unregistered bool aggregate callback",
-        )
-      Some((mode, Some(pred))) => {
-        let wrapped_pred = fn(rec : @storage.Record) -> Bool {
-          pred(wrap_link_record_prefixes(rec))
-        }
-        plan_single_bool_event(mode, dep_keys, wrapped_pred, trace, event)
-      }
-    }
+    @runtime.IncrementalPlan::Incremental(dep_keys, true)
   }
 }
 
@@ -3556,7 +3466,7 @@ fn plan_unbound_relation_incremental(
 /// independently (never a mutually exclusive `if is_host / else` fork) so self-referencing
 /// `InlineFkHost` (`host_entity == target_entity`, including self-loops) handles host FK
 /// mutations, target predicate/value mutations, and combined updates consistently across
-/// all 6 operators while preserving `REQ-02` short-circuit vs explicit `FullRecompute`.
+/// all 6 operators in O(1) incremental mode.
 fn plan_inline_fk_host_incremental(
   host_entity : String,
   fk_property : String,
@@ -3566,7 +3476,6 @@ fn plan_inline_fk_host_incremental(
   filter_is_local : Bool,
   watched_local : Array[String],
   callback_unbounded_fields : Bool,
-  bool_mode_and_pred : (BoolAggMode, ((@storage.Record) -> Bool)?)?,
   trace : ExecutionTrace,
   event : @storage.RecordMutationEvent,
 ) -> @runtime.IncrementalPlan {
@@ -3585,26 +3494,11 @@ fn plan_inline_fk_host_incremental(
       "inline host aggregate filter references nested relation path",
     )
   }
-  let plan_target_only_event = fn() -> @runtime.IncrementalPlan {
-    match bool_mode_and_pred {
-      Some((mode, Some(pred))) =>
-        plan_single_bool_event(mode, [fk_property], pred, trace, event)
-      Some((_, None)) =>
-        @runtime.IncrementalPlan::FullRecompute(
-          "unregistered bool aggregate callback",
-        )
-      None => @runtime.IncrementalPlan::Incremental([fk_property], true)
-    }
-  }
   match event.kind {
     @core.MutationEventKind::Any =>
       @runtime.IncrementalPlan::FullRecompute("generic mutation event")
     @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
-      if !is_host && is_target {
-        plan_target_only_event()
-      } else {
-        @runtime.IncrementalPlan::Incremental([fk_property], true)
-      }
+      @runtime.IncrementalPlan::Incremental([fk_property], true)
     @core.MutationEventKind::Update => {
       let touches_host_fk = is_host &&
         (
@@ -3635,8 +3529,6 @@ fn plan_inline_fk_host_incremental(
         record_skip(
           "update does not affect inline host fk, filter, or target value field",
         )
-      } else if !host_fk_actually_changed && touches_target {
-        plan_target_only_event()
       } else {
         @runtime.IncrementalPlan::Incremental([fk_property], true)
       }
@@ -3645,8 +3537,8 @@ fn plan_inline_fk_host_incremental(
 }
 
 ///|
-/// Single authoritative `plan_incremental` shared across `Count`, `Summation`,
-/// `WeightedSummation`, and `Average`.
+/// Single authoritative `plan_incremental` shared across ALL 6 aggregation operators
+/// (`Count`, `Summation`, `WeightedSummation`, `Average`, `Every`, and `Any`).
 fn plan_agg_incremental(
   record_name : String,
   binding : AggRelationBinding,
@@ -3738,7 +3630,6 @@ fn plan_agg_incremental(
       is_inline_fk~,
       inline_fk_owner~,
       inline_fk_property~,
-      inline_fk_cardinality~,
       source_entity~,
       target_entity~,
       needs_source_record~,
@@ -3746,27 +3637,14 @@ fn plan_agg_incremental(
       link_watched_fields~,
       source_watched_fields~,
       target_watched_fields~,
+      ..
     ) =>
       match
         plan_unbound_relation_incremental(
-          relation_name,
-          is_view,
-          is_inline_fk,
-          inline_fk_owner,
-          inline_fk_property,
-          inline_fk_cardinality,
-          source_entity,
-          target_entity,
-          needs_source_record,
-          needs_target_record,
-          link_watched_fields,
-          source_watched_fields,
-          target_watched_fields,
-          filter_is_local,
-          callback_unbounded_fields,
-          None,
-          trace,
-          event,
+          relation_name, is_view, is_inline_fk, inline_fk_owner, inline_fk_property,
+          source_entity, target_entity, needs_source_record, needs_target_record,
+          link_watched_fields, source_watched_fields, target_watched_fields, filter_is_local,
+          callback_unbounded_fields, trace, event,
         ) {
         @runtime.IncrementalPlan::Incremental(keys, _) =>
           @runtime.IncrementalPlan::Incremental(keys, needs_last_value)
@@ -3828,17 +3706,8 @@ fn plan_agg_incremental(
       ..
     ) =>
       plan_inline_fk_host_incremental(
-        host_entity,
-        fk_property,
-        target_entity,
-        target_is_view,
-        inline_host_needs_target,
-        filter_is_local,
-        watched_local,
-        callback_unbounded_fields,
-        None,
-        trace,
-        event,
+        host_entity, fk_property, target_entity, target_is_view, inline_host_needs_target,
+        filter_is_local, watched_local, callback_unbounded_fields, trace, event,
       )
     AggRelationBinding::JoinTableLink(
       relation_name~,
@@ -4032,721 +3901,6 @@ fn plan_agg_incremental(
 priv enum BoolAggMode {
   Every(not_empty~ : Bool)
   Any
-}
-
-///|
-/// Plans a single-entity local mutation event where `event.record` / `event.old_record`
-/// directly hold all fields needed to evaluate the local boolean predicate.
-fn plan_single_bool_event(
-  mode : BoolAggMode,
-  dep_keys : Array[String],
-  pred : (@storage.Record) -> Bool,
-  trace : ExecutionTrace,
-  event : @storage.RecordMutationEvent,
-) -> @runtime.IncrementalPlan {
-  let record_skip = fn(reason : String) -> @runtime.IncrementalPlan {
-    trace.record_skip()
-    @runtime.IncrementalPlan::Skip(reason)
-  }
-  match event.kind {
-    @core.MutationEventKind::Create =>
-      match event.record {
-        None =>
-          @runtime.IncrementalPlan::FullRecompute(
-            "missing created record snapshot",
-          )
-        Some(rec) => {
-          let p = pred(rec)
-          match mode {
-            BoolAggMode::Every(_) =>
-              @runtime.IncrementalPlan::Incremental(dep_keys, true)
-            BoolAggMode::Any =>
-              if p {
-                @runtime.IncrementalPlan::Incremental(dep_keys, true)
-              } else {
-                record_skip("Any: created false member cannot flip result")
-              }
-          }
-        }
-      }
-    @core.MutationEventKind::Delete =>
-      match event.old_record {
-        None =>
-          @runtime.IncrementalPlan::FullRecompute(
-            "missing deleted record snapshot",
-          )
-        Some(rec) => {
-          let p = pred(rec)
-          match mode {
-            BoolAggMode::Every(not_empty~) =>
-              if !p {
-                @runtime.IncrementalPlan::FullRecompute(
-                  "Every: deleted false member may restore truth",
-                )
-              } else if not_empty {
-                @runtime.IncrementalPlan::FullRecompute(
-                  "Every(not_empty): deleted true member may empty collection",
-                )
-              } else {
-                @runtime.IncrementalPlan::Incremental(dep_keys, true)
-              }
-            BoolAggMode::Any =>
-              if p {
-                @runtime.IncrementalPlan::FullRecompute(
-                  "Any: deleted true member may clear match",
-                )
-              } else {
-                record_skip("Any: deleted false member cannot flip result")
-              }
-          }
-        }
-      }
-    @core.MutationEventKind::Update =>
-      match (event.old_record, event.record) {
-        (Some(old_rec), Some(new_rec)) => {
-          let old_p = pred(old_rec)
-          let new_p = pred(new_rec)
-          match mode {
-            BoolAggMode::Every(_) =>
-              if old_p && !new_p {
-                @runtime.IncrementalPlan::Incremental(dep_keys, true)
-              } else if !old_p && new_p {
-                @runtime.IncrementalPlan::FullRecompute(
-                  "Every: member transitioned false -> true",
-                )
-              } else {
-                record_skip("Every: member predicate unchanged")
-              }
-            BoolAggMode::Any =>
-              if !old_p && new_p {
-                @runtime.IncrementalPlan::Incremental(dep_keys, true)
-              } else if old_p && !new_p {
-                @runtime.IncrementalPlan::FullRecompute(
-                  "Any: member transitioned true -> false",
-                )
-              } else {
-                record_skip("Any: member predicate unchanged")
-              }
-          }
-        }
-        _ =>
-          @runtime.IncrementalPlan::FullRecompute(
-            "missing before/after snapshots for update",
-          )
-      }
-    @core.MutationEventKind::Any =>
-      @runtime.IncrementalPlan::FullRecompute("generic mutation event")
-  }
-}
-
-///|
-/// Single authoritative `plan_incremental` for boolean aggregations (`Every`, `Any`),
-/// co-located with `AggRelationBinding` in `agg_common.mbt` so all relation-binding
-/// dispatch remains encapsulated in one authoritative module.
-fn plan_bool_agg_incremental(
-  mode : BoolAggMode,
-  record_name : String,
-  binding : AggRelationBinding,
-  match_exp : @core.BoolExp?,
-  local_filter_keys : Array[String],
-  attribute_query : Array[String],
-  has_callback : Bool,
-  opt_callback : ((@storage.Record) -> Bool)?,
-  filter_is_local : Bool,
-  nested_filter_deps : Array[NestedDepRule],
-  inline_host_needs_target : Bool,
-  trace : ExecutionTrace,
-  event : @storage.RecordMutationEvent,
-) -> @runtime.IncrementalPlan {
-  let record_skip = fn(reason : String) -> @runtime.IncrementalPlan {
-    trace.record_skip()
-    @runtime.IncrementalPlan::Skip(reason)
-  }
-  if nested_deps_trigger_event(nested_filter_deps, event) {
-    return @runtime.IncrementalPlan::FullRecompute(
-      "nested relation filter dependency changed",
-    )
-  }
-
-  let watched_local : Array[String] = []
-  for fk in local_filter_keys {
-    push_unique_str(watched_local, fk)
-  }
-  for aq in attribute_query {
-    let (_s, inner) = parse_field_prefix(aq)
-    push_unique_str(watched_local, top_level_segment(inner))
-  }
-  let callback_unbounded_fields = has_callback && attribute_query.length() == 0
-
-  let local_pred_opt : ((@storage.Record) -> Bool)? = if !has_callback {
-    Some(fn(rec) {
-      match match_exp {
-        None => true
-        Some(expr) => eval_record_bool_exp(expr, rec)
-      }
-    })
-  } else {
-    match opt_callback {
-      Some(cb) =>
-        Some(fn(rec) {
-          let ok_exp = match match_exp {
-            None => true
-            Some(expr) => eval_record_bool_exp(expr, rec)
-          }
-          ok_exp && cb(rec)
-        })
-      None => None
-    }
-  }
-
-  match binding {
-    AggRelationBinding::Unbound => {
-      if event.record_name != record_name {
-        return record_skip("unrelated record")
-      }
-      if !filter_is_local {
-        return match event.kind {
-          @core.MutationEventKind::Update if !callback_unbounded_fields &&
-            (
-              watched_local.length() == 0 ||
-              (
-                event.changed_keys.length() > 0 &&
-                !keys_intersect(event.changed_keys, watched_local)
-              )
-            ) =>
-            record_skip(
-              "update does not affect nested bool aggregate predicate",
-            )
-          _ =>
-            @runtime.IncrementalPlan::FullRecompute(
-              "bool aggregate predicate references nested relation path",
-            )
-        }
-      }
-      if event.kind == @core.MutationEventKind::Update &&
-        !callback_unbounded_fields &&
-        (
-          watched_local.length() == 0 ||
-          (
-            event.changed_keys.length() > 0 &&
-            !keys_intersect(event.changed_keys, watched_local)
-          )
-        ) {
-        return record_skip("update does not affect bool aggregate predicate")
-      }
-      match local_pred_opt {
-        None =>
-          @runtime.IncrementalPlan::FullRecompute(
-            "unregistered bool aggregate callback",
-          )
-        Some(pred) => {
-          let dep_keys = if event.kind == @core.MutationEventKind::Update {
-            watched_local
-          } else {
-            []
-          }
-          plan_single_bool_event(mode, dep_keys, pred, trace, event)
-        }
-      }
-    }
-    AggRelationBinding::UnboundRelation(
-      relation_name~,
-      is_view~,
-      is_inline_fk~,
-      inline_fk_owner~,
-      inline_fk_property~,
-      inline_fk_cardinality~,
-      source_entity~,
-      target_entity~,
-      needs_source_record~,
-      needs_target_record~,
-      link_watched_fields~,
-      source_watched_fields~,
-      target_watched_fields~,
-    ) =>
-      plan_unbound_relation_incremental(
-        relation_name,
-        is_view,
-        is_inline_fk,
-        inline_fk_owner,
-        inline_fk_property,
-        inline_fk_cardinality,
-        source_entity,
-        target_entity,
-        needs_source_record,
-        needs_target_record,
-        link_watched_fields,
-        source_watched_fields,
-        target_watched_fields,
-        filter_is_local,
-        callback_unbounded_fields,
-        Some((mode, local_pred_opt)),
-        trace,
-        event,
-      )
-    AggRelationBinding::InlineFkChild(child_entity~, fk_property~, ..) => {
-      if event.record_name != child_entity {
-        return record_skip("unrelated record")
-      }
-      if !filter_is_local {
-        return match event.kind {
-          @core.MutationEventKind::Update if !callback_unbounded_fields &&
-            event.changed_keys.length() > 0 &&
-            !event.changed_keys.contains(fk_property) &&
-            !keys_intersect(event.changed_keys, watched_local) =>
-            record_skip(
-              "update does not affect relation fk or nested bool predicate",
-            )
-          _ =>
-            @runtime.IncrementalPlan::FullRecompute(
-              "bool aggregate predicate references nested relation path",
-            )
-        }
-      }
-      let pred = match local_pred_opt {
-        Some(p) => p
-        None =>
-          return @runtime.IncrementalPlan::FullRecompute(
-            "unregistered bool aggregate callback",
-          )
-      }
-      match event.kind {
-        @core.MutationEventKind::Create =>
-          match event.record {
-            None =>
-              @runtime.IncrementalPlan::FullRecompute(
-                "missing created child snapshot",
-              )
-            Some(rec) =>
-              if record_field_id(rec, fk_property) is None {
-                record_skip("created child has null fk")
-              } else {
-                plan_single_bool_event(mode, [fk_property], pred, trace, event)
-              }
-          }
-        @core.MutationEventKind::Delete =>
-          match event.old_record {
-            None =>
-              @runtime.IncrementalPlan::FullRecompute(
-                "missing deleted child snapshot",
-              )
-            Some(rec) =>
-              if record_field_id(rec, fk_property) is None {
-                record_skip("deleted child had null fk")
-              } else {
-                plan_single_bool_event(mode, [fk_property], pred, trace, event)
-              }
-          }
-        @core.MutationEventKind::Update => {
-          let touches_fk = event.changed_keys.length() == 0 ||
-            event.changed_keys.contains(fk_property)
-          let touches_filter = callback_unbounded_fields ||
-            (
-              watched_local.length() > 0 &&
-              (
-                event.changed_keys.length() == 0 ||
-                keys_intersect(event.changed_keys, watched_local)
-              )
-            )
-          if !touches_fk && !touches_filter {
-            return record_skip(
-              "update does not affect relation fk or bool aggregate predicate",
-            )
-          }
-          match (event.old_record, event.record) {
-            (Some(old_rec), Some(new_rec)) => {
-              let old_fk = record_field_id(old_rec, fk_property)
-              let new_fk = record_field_id(new_rec, fk_property)
-              if old_fk == new_fk {
-                if old_fk is None {
-                  record_skip("child unattached before and after update")
-                } else {
-                  plan_single_bool_event(
-                    mode,
-                    [fk_property],
-                    pred,
-                    trace,
-                    event,
-                  )
-                }
-              } else {
-                let old_p = pred(old_rec)
-                let new_p = pred(new_rec)
-                match mode {
-                  BoolAggMode::Every(not_empty~) =>
-                    if old_fk is Some(_) && (!old_p || not_empty) {
-                      @runtime.IncrementalPlan::FullRecompute(
-                        "Every: fk rebind removed false member or may empty not_empty host",
-                      )
-                    } else {
-                      @runtime.IncrementalPlan::Incremental([fk_property], true)
-                    }
-                  BoolAggMode::Any =>
-                    if old_fk is Some(_) && old_p {
-                      @runtime.IncrementalPlan::FullRecompute(
-                        "Any: fk rebind removed true member from host",
-                      )
-                    } else if new_fk is Some(_) && new_p {
-                      @runtime.IncrementalPlan::Incremental([fk_property], true)
-                    } else {
-                      record_skip("Any: fk rebind only moved false member")
-                    }
-                }
-              }
-            }
-            _ =>
-              @runtime.IncrementalPlan::FullRecompute(
-                "missing before/after child snapshots",
-              )
-          }
-        }
-        @core.MutationEventKind::Any =>
-          @runtime.IncrementalPlan::FullRecompute("generic mutation event")
-      }
-    }
-    AggRelationBinding::InlineFkHost(
-      host_entity~,
-      fk_property~,
-      target_entity~,
-      target_is_view~,
-      ..
-    ) =>
-      plan_inline_fk_host_incremental(
-        host_entity,
-        fk_property,
-        target_entity,
-        target_is_view,
-        inline_host_needs_target,
-        filter_is_local,
-        watched_local,
-        callback_unbounded_fields,
-        Some((mode, local_pred_opt)),
-        trace,
-        event,
-      )
-    AggRelationBinding::JoinTableLink(
-      relation_name~,
-      target_entity~,
-      needs_target_record~,
-      link_watched_fields~,
-      target_watched_fields~,
-      ..
-    ) => {
-      let is_rel = event.record_name == relation_name
-      let is_target = needs_target_record && event.record_name == target_entity
-      if !is_rel && !is_target {
-        return record_skip("unrelated record")
-      }
-      if !filter_is_local {
-        match event.kind {
-          @core.MutationEventKind::Update if !callback_unbounded_fields &&
-            event.changed_keys.length() > 0 => {
-            let rel_hit = is_rel &&
-              link_watched_fields.length() > 0 &&
-              keys_intersect(event.changed_keys, link_watched_fields)
-            let tgt_hit = is_target &&
-              target_watched_fields.length() > 0 &&
-              keys_intersect(event.changed_keys, target_watched_fields)
-            if !rel_hit && !tgt_hit {
-              return record_skip(
-                "update does not affect nested join-table bool predicate",
-              )
-            }
-          }
-          _ => ()
-        }
-        return @runtime.IncrementalPlan::FullRecompute(
-          "join-table bool aggregate predicate references nested relation path",
-        )
-      }
-      if !needs_target_record {
-        // Pure link-table predicate: link snapshot contains all fields needed by plan_incremental.
-        let pred = match local_pred_opt {
-          Some(p) => p
-          None =>
-            return @runtime.IncrementalPlan::FullRecompute(
-              "unregistered bool aggregate callback",
-            )
-        }
-        if event.kind == @core.MutationEventKind::Update {
-          let endpoints_changed = match (event.old_record, event.record) {
-            (Some(o), Some(n)) =>
-              record_field_id(o, "source_id") != record_field_id(n, "source_id") ||
-              record_field_id(o, "target_id") != record_field_id(n, "target_id")
-            _ => false
-          }
-          if endpoints_changed {
-            return @runtime.IncrementalPlan::FullRecompute(
-              "join-table link endpoints changed",
-            )
-          }
-          let link_relevant = callback_unbounded_fields ||
-            (
-              link_watched_fields.length() > 0 &&
-              (
-                event.changed_keys.length() == 0 ||
-                keys_intersect(event.changed_keys, link_watched_fields)
-              )
-            )
-          if !link_relevant {
-            return record_skip(
-              "join-table link update does not affect bool predicate",
-            )
-          }
-        }
-        let wrapped_pred = fn(rec : @storage.Record) -> Bool {
-          pred(wrap_link_record_prefixes(rec))
-        }
-        plan_single_bool_event(
-          mode,
-          link_watched_fields.copy(),
-          wrapped_pred,
-          trace,
-          event,
-        )
-      } else if is_rel {
-        match event.kind {
-          @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
-            @runtime.IncrementalPlan::Incremental([], true)
-          @core.MutationEventKind::Update => {
-            let endpoints_changed = match (event.old_record, event.record) {
-              (Some(o), Some(n)) =>
-                record_field_id(o, "source_id") !=
-                record_field_id(n, "source_id") ||
-                record_field_id(o, "target_id") !=
-                record_field_id(n, "target_id")
-              _ => false
-            }
-            if endpoints_changed {
-              return @runtime.IncrementalPlan::FullRecompute(
-                "join-table link endpoints changed",
-              )
-            }
-            let link_relevant = callback_unbounded_fields ||
-              (
-                link_watched_fields.length() > 0 &&
-                (
-                  event.changed_keys.length() == 0 ||
-                  keys_intersect(event.changed_keys, link_watched_fields)
-                )
-              )
-            if !link_relevant {
-              record_skip(
-                "join-table link update does not affect bool predicate",
-              )
-            } else {
-              @runtime.IncrementalPlan::Incremental(
-                link_watched_fields.copy(),
-                true,
-              )
-            }
-          }
-          @core.MutationEventKind::Any =>
-            @runtime.IncrementalPlan::FullRecompute("generic mutation event")
-        }
-      } else {
-        match event.kind {
-          @core.MutationEventKind::Create | @core.MutationEventKind::Delete =>
-            @runtime.IncrementalPlan::Incremental([], true)
-          @core.MutationEventKind::Update => {
-            let target_relevant = callback_unbounded_fields ||
-              (
-                target_watched_fields.length() > 0 &&
-                (
-                  event.changed_keys.length() == 0 ||
-                  keys_intersect(event.changed_keys, target_watched_fields)
-                )
-              )
-            if !target_relevant {
-              record_skip(
-                "join-table target update does not affect bool predicate",
-              )
-            } else {
-              @runtime.IncrementalPlan::Incremental(
-                target_watched_fields.copy(),
-                true,
-              )
-            }
-          }
-          @core.MutationEventKind::Any =>
-            @runtime.IncrementalPlan::FullRecompute("generic mutation event")
-        }
-      }
-    }
-    AggRelationBinding::KeyEquiJoin(
-      host_entity~,
-      source_entity~,
-      pairs~,
-      host_key_fields~,
-      source_key_fields~,
-    ) => {
-      let is_host = event.record_name == host_entity
-      let is_source = event.record_name == source_entity
-      if !is_host && !is_source {
-        return record_skip("unrelated record")
-      }
-      if is_host && event.kind == @core.MutationEventKind::Update {
-        let touches_hk = event.changed_keys.length() == 0 ||
-          keys_intersect(event.changed_keys, host_key_fields)
-        let host_key_changed = if !touches_hk {
-          false
-        } else {
-          match (event.old_record, event.record) {
-            (Some(o), Some(n)) =>
-              equi_join_fields_changed(o, n, host_key_fields)
-            _ => true
-          }
-        }
-        if host_key_changed {
-          return @runtime.IncrementalPlan::FullRecompute(
-            "key equi-join host key changed",
-          )
-        }
-      }
-      if !is_source {
-        return record_skip("host mutation does not change equi-join key")
-      }
-      if !filter_is_local {
-        return match event.kind {
-          @core.MutationEventKind::Update if !callback_unbounded_fields &&
-            event.changed_keys.length() > 0 &&
-            !keys_intersect(event.changed_keys, source_key_fields) &&
-            !keys_intersect(event.changed_keys, watched_local) =>
-            record_skip(
-              "update does not affect equi-join key or nested bool predicate",
-            )
-          _ =>
-            @runtime.IncrementalPlan::FullRecompute(
-              "bool aggregate predicate references nested relation path",
-            )
-        }
-      }
-      let pred = match local_pred_opt {
-        Some(p) => p
-        None =>
-          return @runtime.IncrementalPlan::FullRecompute(
-            "unregistered bool aggregate callback",
-          )
-      }
-      let pair_src_cols : Array[String] = []
-      for p in pairs {
-        pair_src_cols.push(p.source_property)
-      }
-      match event.kind {
-        @core.MutationEventKind::Create =>
-          match event.record {
-            None =>
-              @runtime.IncrementalPlan::FullRecompute(
-                "missing created source snapshot",
-              )
-            Some(rec) =>
-              if extract_non_null_key_values(rec, pair_src_cols) is None {
-                record_skip("created source has null equi-join key")
-              } else {
-                plan_single_bool_event(
-                  mode,
-                  source_key_fields.copy(),
-                  pred,
-                  trace,
-                  event,
-                )
-              }
-          }
-        @core.MutationEventKind::Delete =>
-          match event.old_record {
-            None =>
-              @runtime.IncrementalPlan::FullRecompute(
-                "missing deleted source snapshot",
-              )
-            Some(rec) =>
-              if extract_non_null_key_values(rec, pair_src_cols) is None {
-                record_skip("deleted source had null equi-join key")
-              } else {
-                plan_single_bool_event(
-                  mode,
-                  source_key_fields.copy(),
-                  pred,
-                  trace,
-                  event,
-                )
-              }
-          }
-        @core.MutationEventKind::Update => {
-          let touches_jk = event.changed_keys.length() == 0 ||
-            keys_intersect(event.changed_keys, source_key_fields)
-          let touches_filter = callback_unbounded_fields ||
-            (
-              watched_local.length() > 0 &&
-              (
-                event.changed_keys.length() == 0 ||
-                keys_intersect(event.changed_keys, watched_local)
-              )
-            )
-          if !touches_jk && !touches_filter {
-            return record_skip(
-              "update does not affect equi-join key or bool aggregate predicate",
-            )
-          }
-          match (event.old_record, event.record) {
-            (Some(old_rec), Some(new_rec)) => {
-              let old_vals = extract_non_null_key_values(old_rec, pair_src_cols)
-              let new_vals = extract_non_null_key_values(new_rec, pair_src_cols)
-              if key_value_arrays_equal(old_vals, new_vals) {
-                if old_vals is None {
-                  record_skip("source unattached before and after update")
-                } else {
-                  plan_single_bool_event(
-                    mode,
-                    source_key_fields.copy(),
-                    pred,
-                    trace,
-                    event,
-                  )
-                }
-              } else {
-                let old_p = pred(old_rec)
-                let new_p = pred(new_rec)
-                match mode {
-                  BoolAggMode::Every(not_empty~) =>
-                    if old_vals is Some(_) && (!old_p || not_empty) {
-                      @runtime.IncrementalPlan::FullRecompute(
-                        "Every: equi-join rebind removed false member or may empty not_empty host",
-                      )
-                    } else {
-                      @runtime.IncrementalPlan::Incremental(
-                        source_key_fields.copy(),
-                        true,
-                      )
-                    }
-                  BoolAggMode::Any =>
-                    if old_vals is Some(_) && old_p {
-                      @runtime.IncrementalPlan::FullRecompute(
-                        "Any: equi-join rebind removed true member from host",
-                      )
-                    } else if new_vals is Some(_) && new_p {
-                      @runtime.IncrementalPlan::Incremental(
-                        source_key_fields.copy(),
-                        true,
-                      )
-                    } else {
-                      record_skip(
-                        "Any: equi-join rebind only moved false member",
-                      )
-                    }
-                }
-              }
-            }
-            _ =>
-              @runtime.IncrementalPlan::FullRecompute(
-                "missing before/after source snapshots",
-              )
-          }
-        }
-        @core.MutationEventKind::Any =>
-          @runtime.IncrementalPlan::FullRecompute("generic mutation event")
-      }
-    }
-  }
 }
 
 ///|

@@ -1,139 +1,31 @@
 ///|
-/// Strict short-circuit incremental & explicit `FullRecompute` truth table for
-/// `Every` and `Any` boolean aggregations, delegating ALL relation binding,
-/// planning, full recomputation, and O(1) incremental step derivation (including
-/// cross-entity `JoinTableLink` transactional per-edge state in `_RealDictionary_`)
-/// to the single authoritative shared engine in `agg_common.mbt`.
-priv enum BoolTransitionResult {
-  ShortCircuitValue(Bool)
-  PreserveLast
-  NoOpSkip
-  NeedsFullRecompute(String)
-}
-
-///|
+/// O(1) incremental boolean aggregation engine for `Every` and `Any` backed by
+/// transactionally persisted `(total_count, matched_count)` dual counters in
+/// `_RealDictionary_` (`__axiom_bool__:<handle_id>:<host_key>`), delegating ALL
+/// relation binding, planning, full recomputation, and O(1) incremental step
+/// derivation to the single authoritative shared engine in `agg_common.mbt`.
 fn bool_agg_eval_counts(
   mode : BoolAggMode,
-  total : Int64,
-  matched : Int64,
+  total_count : Int64,
+  matched_count : Int64,
 ) -> Bool {
   match mode {
     BoolAggMode::Every(not_empty~) =>
-      if total == 0L {
+      if total_count == 0L {
         !not_empty
       } else {
-        matched == total
+        matched_count == total_count
       }
-    BoolAggMode::Any => matched > 0L
-  }
-}
-
-///|
-/// Exact single-member transition truth table for `Every(not_empty)` and `Any`.
-/// Never performs any database query; irreversible transitions explicitly return
-/// `NeedsFullRecompute` so the scheduler runs `compute_full`.
-fn apply_bool_transition(
-  mode : BoolAggMode,
-  last_bool : Bool,
-  old_state : Bool?,
-  new_state : Bool?,
-) -> BoolTransitionResult {
-  match (old_state, new_state) {
-    (None, None) => BoolTransitionResult::NoOpSkip
-    (Some(true), Some(true)) | (Some(false), Some(false)) =>
-      BoolTransitionResult::NoOpSkip
-    (None, Some(false)) =>
-      match mode {
-        BoolAggMode::Every(_) => BoolTransitionResult::ShortCircuitValue(false)
-        BoolAggMode::Any => BoolTransitionResult::NoOpSkip
-      }
-    (Some(true), Some(false)) =>
-      match mode {
-        BoolAggMode::Every(_) => BoolTransitionResult::ShortCircuitValue(false)
-        BoolAggMode::Any =>
-          BoolTransitionResult::NeedsFullRecompute(
-            "Any: member transitioned true -> false",
-          )
-      }
-    (None, Some(true)) =>
-      match mode {
-        BoolAggMode::Every(not_empty~) =>
-          if !not_empty || last_bool {
-            BoolTransitionResult::PreserveLast
-          } else {
-            BoolTransitionResult::NeedsFullRecompute(
-              "Every(not_empty): added true member while last value is false",
-            )
-          }
-        BoolAggMode::Any => BoolTransitionResult::ShortCircuitValue(true)
-      }
-    (Some(false), Some(true)) =>
-      match mode {
-        BoolAggMode::Every(_) =>
-          BoolTransitionResult::NeedsFullRecompute(
-            "Every: member transitioned false -> true",
-          )
-        BoolAggMode::Any => BoolTransitionResult::ShortCircuitValue(true)
-      }
-    (Some(true), None) =>
-      match mode {
-        BoolAggMode::Every(not_empty~) =>
-          if not_empty {
-            BoolTransitionResult::NeedsFullRecompute(
-              "Every(not_empty): removed true member may leave empty collection",
-            )
-          } else {
-            BoolTransitionResult::PreserveLast
-          }
-        BoolAggMode::Any =>
-          BoolTransitionResult::NeedsFullRecompute(
-            "Any: removed true member may clear match",
-          )
-      }
-    (Some(false), None) =>
-      match mode {
-        BoolAggMode::Every(_) =>
-          BoolTransitionResult::NeedsFullRecompute(
-            "Every: removed false member may restore truth",
-          )
-        BoolAggMode::Any => BoolTransitionResult::NoOpSkip
-      }
-  }
-}
-
-///|
-fn emit_bool_transition(
-  result : BoolTransitionResult,
-  last_bool : Bool,
-  trace : ExecutionTrace,
-) -> @runtime.ComputationOutput {
-  match result {
-    BoolTransitionResult::ShortCircuitValue(v) => {
-      trace.record_incremental()
-      if v == last_bool {
-        @runtime.ComputationOutput::Skip
-      } else {
-        @runtime.ComputationOutput::Value(@driver.SqlValue::Bool(v))
-      }
-    }
-    BoolTransitionResult::PreserveLast => {
-      trace.record_incremental()
-      @runtime.ComputationOutput::Skip
-    }
-    BoolTransitionResult::NoOpSkip => {
-      trace.record_skip()
-      @runtime.ComputationOutput::Skip
-    }
-    BoolTransitionResult::NeedsFullRecompute(reason) =>
-      @runtime.ComputationOutput::FullRecomputeFallback(reason)
+    BoolAggMode::Any => matched_count > 0L
   }
 }
 
 ///|
 /// Boolean projection of the single authoritative `compute_agg_full_summary`
-/// in `agg_common.mbt`. Always evaluates the predicate against the FULL
-/// collection membership and persists cross-entity `JoinTableLink` per-edge
-/// state via `agg_common.mbt`.
+/// in `agg_common.mbt`. Evaluates the predicate against the FULL collection
+/// membership, persists `(total_count, matched_count)` dual counters into
+/// `_RealDictionary_` under `__axiom_bool__:<handle_id>:<host_key>`, and
+/// persists cross-entity `JoinTableLink` per-edge state via `agg_common.mbt`.
 async fn compute_bool_agg_full(
   mode : BoolAggMode,
   handle_id : String,
@@ -159,14 +51,23 @@ async fn compute_bool_agg_full(
     item_predicate,
     fn(_rec) { 0.0 },
   )
+  let state_key = bool_state_key(handle_id, host_id)
+  write_bool_counts_state(
+    ctx,
+    state_key,
+    summary.total_count,
+    summary.matched_count,
+  )
   bool_agg_eval_counts(mode, summary.total_count, summary.matched_count)
 }
 
 ///|
-/// Boolean projection of the single authoritative `compute_agg_incremental_step`
-/// in `agg_common.mbt`. Strictly forbids full table scans and never duplicates
-/// cross-entity `JoinTableLink` DB lookup or snapshot stitching; irreversible
-/// transitions explicitly return `ComputationOutput::FullRecomputeFallback`.
+/// O(1) dual-counter incremental step for `Every` and `Any`.
+/// Acquires PostgreSQL `FOR UPDATE` row lock on Entity hosts before reading or
+/// mutating persisted `(total_count, matched_count)` counters in `_RealDictionary_`,
+/// and computes exact `(delta_total, delta_matched)` transitions with zero source
+/// table scans. Falls back to `compute_full` only when persisted dual counters are
+/// missing (legacy unseeded DB) or detectably inconsistent.
 async fn compute_bool_agg_incremental(
   mode : BoolAggMode,
   handle_id : String,
@@ -195,19 +96,19 @@ async fn compute_bool_agg_incremental(
         _ => last_value
       }
     }
-    HostLockOutcome::NotApplicable => last_value
+    HostLockOutcome::NotApplicable =>
+      match (target_scope, last_value) {
+        (@runtime.ComputationTarget::Property(..), None) => {
+          trace.record_skip()
+          return @runtime.ComputationOutput::Skip
+        }
+        _ => last_value
+      }
   }
-  let last_bool = match (target_scope, effective_last_value) {
-    (_, Some(@driver.SqlValue::Bool(b))) => b
-    (_, Some(@driver.SqlValue::Int(i))) => i != 0L
-    (@runtime.ComputationTarget::Property(..), None) => {
-      trace.record_skip()
-      return @runtime.ComputationOutput::Skip
-    }
-    _ =>
-      return @runtime.ComputationOutput::FullRecomputeFallback(
-        "missing persisted boolean baseline for incremental bool aggregation",
-      )
+  let last_bool : Bool? = match effective_last_value {
+    Some(@driver.SqlValue::Bool(b)) => Some(b)
+    Some(@driver.SqlValue::Int(i)) => Some(i != 0L)
+    _ => None
   }
 
   match
@@ -226,14 +127,25 @@ async fn compute_bool_agg_incremental(
     AggIncrementalStep::Fallback(reason) =>
       @runtime.ComputationOutput::FullRecomputeFallback(reason)
     AggIncrementalStep::ExactSingle(item) => {
-      let total = if item.present { 1L } else { 0L }
-      let matched = if item.matched { 1L } else { 0L }
-      let next_bool = bool_agg_eval_counts(mode, total, matched)
-      if next_bool == last_bool {
-        trace.record_skip()
+      let total_count = if item.present { 1L } else { 0L }
+      let matched_count = if item.present && item.matched { 1L } else { 0L }
+      let state_key = bool_state_key(handle_id, host_id)
+      let prev_counts = read_bool_counts_state(ctx, state_key)
+      let next_bool = bool_agg_eval_counts(mode, total_count, matched_count)
+      match prev_counts {
+        Some((old_t, old_m)) if old_t == total_count &&
+          old_m == matched_count &&
+          last_bool == Some(next_bool) => {
+          trace.record_skip()
+          return @runtime.ComputationOutput::Skip
+        }
+        _ => ()
+      }
+      write_bool_counts_state(ctx, state_key, total_count, matched_count)
+      trace.record_incremental()
+      if last_bool == Some(next_bool) {
         @runtime.ComputationOutput::Skip
       } else {
-        trace.record_incremental()
         @runtime.ComputationOutput::Value(@driver.SqlValue::Bool(next_bool))
       }
     }
@@ -242,30 +154,45 @@ async fn compute_bool_agg_incremental(
         trace.record_skip()
         return @runtime.ComputationOutput::Skip
       }
-      let mut short_circuit : Bool? = None
-      let mut saw_preserve = false
+      let mut delta_total = 0L
+      let mut delta_matched = 0L
       for pair in list {
         let (old_item, new_item) = pair
-        let old_st = agg_join_item_to_bool_state(old_item)
-        let new_st = agg_join_item_to_bool_state(new_item)
-        match apply_bool_transition(mode, last_bool, old_st, new_st) {
-          BoolTransitionResult::NeedsFullRecompute(reason) =>
-            return @runtime.ComputationOutput::FullRecomputeFallback(reason)
-          BoolTransitionResult::ShortCircuitValue(v) => short_circuit = Some(v)
-          BoolTransitionResult::PreserveLast => saw_preserve = true
-          BoolTransitionResult::NoOpSkip => ()
-        }
+        let old_t = if old_item.present { 1L } else { 0L }
+        let new_t = if new_item.present { 1L } else { 0L }
+        let old_m = if old_item.present && old_item.matched { 1L } else { 0L }
+        let new_m = if new_item.present && new_item.matched { 1L } else { 0L }
+        delta_total = delta_total + (new_t - old_t)
+        delta_matched = delta_matched + (new_m - old_m)
       }
-      let combined = match short_circuit {
-        Some(v) => BoolTransitionResult::ShortCircuitValue(v)
+      if delta_total == 0L && delta_matched == 0L {
+        trace.record_skip()
+        return @runtime.ComputationOutput::Skip
+      }
+      let state_key = bool_state_key(handle_id, host_id)
+      let (old_total, old_matched) = match
+        read_bool_counts_state(ctx, state_key) {
+        Some(prev) => prev
         None =>
-          if saw_preserve {
-            BoolTransitionResult::PreserveLast
-          } else {
-            BoolTransitionResult::NoOpSkip
-          }
+          return @runtime.ComputationOutput::FullRecomputeFallback(
+            "missing persisted boolean aggregation dual counters",
+          )
       }
-      emit_bool_transition(combined, last_bool, trace)
+      let total_count = old_total + delta_total
+      let matched_count = old_matched + delta_matched
+      if total_count < 0L || matched_count < 0L || matched_count > total_count {
+        return @runtime.ComputationOutput::FullRecomputeFallback(
+          "inconsistent dual counters detected in incremental boolean aggregation",
+        )
+      }
+      write_bool_counts_state(ctx, state_key, total_count, matched_count)
+      let next_bool = bool_agg_eval_counts(mode, total_count, matched_count)
+      trace.record_incremental()
+      if last_bool == Some(next_bool) {
+        @runtime.ComputationOutput::Skip
+      } else {
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Bool(next_bool))
+      }
     }
   }
 }
@@ -439,15 +366,13 @@ pub impl @runtime.ComputationHandle for EveryHandle with fn plan_incremental(
   self,
   event,
 ) {
-  plan_bool_agg_incremental(
-    BoolAggMode::Every(not_empty=self.spec.not_empty),
+  plan_agg_incremental(
     self.spec.record_name,
     self.binding,
-    self.spec.match_exp,
     self.local_filter_keys,
+    [],
     self.spec.attribute_query,
     self.spec.callback_name is Some(_),
-    self.lookup_callback(),
     self.filter_is_local,
     self.nested_filter_deps,
     self.inline_host_needs_target(),
@@ -702,15 +627,13 @@ pub impl @runtime.ComputationHandle for AnyHandle with fn plan_incremental(
   self,
   event,
 ) {
-  plan_bool_agg_incremental(
-    BoolAggMode::Any,
+  plan_agg_incremental(
     self.spec.record_name,
     self.binding,
-    self.spec.match_exp,
     self.local_filter_keys,
+    [],
     self.spec.attribute_query,
     self.spec.callback_name is Some(_),
-    self.lookup_callback(),
     self.filter_is_local,
     self.nested_filter_deps,
     self.inline_host_needs_target(),

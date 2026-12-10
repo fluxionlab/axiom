@@ -458,27 +458,44 @@ async fn run_c1_a4_core_scenario(
     record=Some(rec_t),
   )
 
-  assert_true(
-    is_plan_full_recompute(direct_every_vac.plan_incremental(ev_del_f)),
+  let ev_unrelated = @storage.RecordMutationEvent::new(
+    kind=@core.MutationEventKind::Update,
+    record_name="BoolItem",
+    record_id="x",
+    old_record=Some(rec_t),
+    record=Some(rec_t),
+    changed_keys=["note"],
   )
+  let ev_generic = @storage.RecordMutationEvent::new(
+    kind=@core.MutationEventKind::Any,
+    record_name="BoolItem",
+    record_id="x",
+  )
+
+  // Persisted dual-counter O(1) planning: all witness-loss, flip, create, and delete
+  // transitions stay strictly Incremental (zero FullRecompute); unrelated updates Skip;
+  // generic Any events fall back to FullRecompute.
+  assert_true(is_plan_incremental(direct_every_vac.plan_incremental(ev_del_f)))
   assert_true(is_plan_incremental(direct_every_vac.plan_incremental(ev_del_t)))
-  assert_true(
-    is_plan_full_recompute(direct_every_ne.plan_incremental(ev_del_t)),
-  )
-  assert_true(
-    is_plan_full_recompute(direct_every_vac.plan_incremental(ev_f_to_t)),
-  )
+  assert_true(is_plan_incremental(direct_every_ne.plan_incremental(ev_del_t)))
+  assert_true(is_plan_incremental(direct_every_vac.plan_incremental(ev_f_to_t)))
   assert_true(is_plan_incremental(direct_every_vac.plan_incremental(ev_t_to_f)))
   assert_true(
     is_plan_incremental(direct_every_vac.plan_incremental(ev_create_f)),
   )
+  assert_true(is_plan_skip(direct_every_vac.plan_incremental(ev_unrelated)))
+  assert_true(
+    is_plan_full_recompute(direct_every_vac.plan_incremental(ev_generic)),
+  )
 
-  assert_true(is_plan_skip(direct_any.plan_incremental(ev_create_f)))
+  assert_true(is_plan_incremental(direct_any.plan_incremental(ev_create_f)))
   assert_true(is_plan_incremental(direct_any.plan_incremental(ev_create_t)))
-  assert_true(is_plan_skip(direct_any.plan_incremental(ev_del_f)))
-  assert_true(is_plan_full_recompute(direct_any.plan_incremental(ev_del_t)))
+  assert_true(is_plan_incremental(direct_any.plan_incremental(ev_del_f)))
+  assert_true(is_plan_incremental(direct_any.plan_incremental(ev_del_t)))
   assert_true(is_plan_incremental(direct_any.plan_incremental(ev_f_to_t)))
-  assert_true(is_plan_full_recompute(direct_any.plan_incremental(ev_t_to_f)))
+  assert_true(is_plan_incremental(direct_any.plan_incremental(ev_t_to_f)))
+  assert_true(is_plan_skip(direct_any.plan_incremental(ev_unrelated)))
+  assert_true(is_plan_full_recompute(direct_any.plan_incremental(ev_generic)))
 
   // Unregistered callback must fail fast on setup
   let bad_cb_schema = @core.Schema::new(
@@ -612,18 +629,15 @@ async fn run_c1_a4_core_scenario(
     false,
     "after i1 any_cb",
   )
-  // Trace check:
-  // - g_every_vacuous: Create(true) -> PreserveLast (inc=1, full=0)
-  // - g_every_nonempty: Create(true) while last==false -> FullRecomputeFallback (inc=0, full=1)
-  // - g_any_high: Create(true) -> ShortCircuitValue(true) (inc=1, full=0)
+  // Trace check: persisted dual counters keep all three strictly O(1) Incremental (full=0).
   assert_eq(tr_ev_vac.incremental_count(), 1)
   assert_eq(tr_ev_vac.full_recompute_count(), 0)
-  assert_eq(tr_ev_ne.incremental_count(), 0)
-  assert_eq(tr_ev_ne.full_recompute_count(), 1)
+  assert_eq(tr_ev_ne.incremental_count(), 1)
+  assert_eq(tr_ev_ne.full_recompute_count(), 0)
   assert_eq(tr_any.incremental_count(), 1)
   assert_eq(tr_any.full_recompute_count(), 0)
 
-  // Create i2 (score=80, true) while g_every_nonempty last==true -> must be Incremental (full stays 1)!
+  // Create i2 (score=80, true) -> all three stay Incremental (full=0)
   let i2 = controller.create_fact(
     "BoolItem",
     Map([
@@ -639,8 +653,8 @@ async fn run_c1_a4_core_scenario(
   )
   assert_eq(tr_ev_vac.incremental_count(), 2)
   assert_eq(tr_ev_vac.full_recompute_count(), 0)
-  assert_eq(tr_ev_ne.incremental_count(), 1)
-  assert_eq(tr_ev_ne.full_recompute_count(), 1)
+  assert_eq(tr_ev_ne.incremental_count(), 2)
+  assert_eq(tr_ev_ne.full_recompute_count(), 0)
   assert_eq(tr_any.incremental_count(), 2)
   assert_eq(tr_any.full_recompute_count(), 0)
 
@@ -657,10 +671,10 @@ async fn run_c1_a4_core_scenario(
   assert_eq(tr_ev_ne.skip_count(), skip_before_ne + 1)
   assert_eq(tr_any.skip_count(), skip_before_any + 1)
   assert_eq(tr_ev_vac.full_recompute_count(), 0)
-  assert_eq(tr_ev_ne.full_recompute_count(), 1)
+  assert_eq(tr_ev_ne.full_recompute_count(), 0)
   assert_eq(tr_any.full_recompute_count(), 0)
 
-  // Same-truth update (score: 60 -> 70, still >10) -> Skip!
+  // Same-truth update (score: 60 -> 70, still >10) -> Skip (zero delta)!
   let _ = controller.update_fact(
     "BoolItem",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i1_id)),
@@ -672,8 +686,7 @@ async fn run_c1_a4_core_scenario(
   assert_eq(tr_ev_vac.full_recompute_count(), 0)
 
   // Update i2: score 80 -> 5 (true -> false):
-  // - g_every_vacuous & g_every_nonempty: short-circuit Incremental -> false!
-  // - g_any_high: irreversible true -> false -> explicit FullRecompute (still true because i1=70)!
+  // All three update persisted dual counters in O(1) Incremental (full stays 0)!
   let _ = controller.update_fact(
     "BoolItem",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i2_id)),
@@ -696,13 +709,13 @@ async fn run_c1_a4_core_scenario(
   )
   assert_eq(tr_ev_vac.incremental_count(), 3)
   assert_eq(tr_ev_vac.full_recompute_count(), 0)
-  assert_eq(tr_ev_ne.incremental_count(), 2)
-  assert_eq(tr_ev_ne.full_recompute_count(), 1)
-  assert_eq(tr_any.full_recompute_count(), 1)
+  assert_eq(tr_ev_ne.incremental_count(), 3)
+  assert_eq(tr_ev_ne.full_recompute_count(), 0)
+  assert_eq(tr_any.incremental_count(), 3)
+  assert_eq(tr_any.full_recompute_count(), 0)
 
   // Create i3 (score=90, true) while g_every_nonempty last==false (with i2=5 STILL false!):
-  // - g_every_nonempty MUST trigger FullRecomputeFallback and stay false (distinguishing empty vs has-false)!
-  // - g_every_vacuous preserves false incrementally!
+  // Dual counters distinguish empty vs has-false in O(1) Incremental (full stays 0)!
   let i3 = controller.create_fact(
     "BoolItem",
     Map([
@@ -728,11 +741,11 @@ async fn run_c1_a4_core_scenario(
   )
   assert_eq(tr_ev_vac.incremental_count(), 4)
   assert_eq(tr_ev_vac.full_recompute_count(), 0)
-  assert_eq(tr_ev_ne.full_recompute_count(), 2)
+  assert_eq(tr_ev_ne.incremental_count(), 4)
+  assert_eq(tr_ev_ne.full_recompute_count(), 0)
 
   // Create i4 with score = NULL -> 3VL NULL > 10 is false, Not(NULL == 10) is false!
-  // Short-circuits g_every_not_eq10 to false; Any skips Create(false)!
-  let any_skip_before_i4 = tr_any.skip_count()
+  // All three update persisted dual counters in O(1) Incremental (full=0)!
   let i4 = controller.create_fact(
     "BoolItem",
     Map([
@@ -756,12 +769,10 @@ async fn run_c1_a4_core_scenario(
     false,
     "null ne",
   )
-  assert_eq(tr_any.skip_count(), any_skip_before_i4 + 1)
-  assert_eq(tr_any.full_recompute_count(), 1)
+  assert_eq(tr_any.full_recompute_count(), 0)
 
   // Delete i4 (false member for both >10 and Not(==10)):
-  // - Every triggers explicit FullRecompute (g_every_not_eq10 restores true, g_every_vacuous stays false because i2=5)
-  // - Any skips Delete(false)!
+  // O(1) dual counters restore g_every_not_eq10 to true while g_every_vacuous stays false (full=0)!
   let _ = controller.delete_fact(
     "BoolItem",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i4_id)),
@@ -776,15 +787,11 @@ async fn run_c1_a4_core_scenario(
     false,
     "still i2=5",
   )
-  assert_eq(tr_ev_vac.full_recompute_count(), 1)
-  assert_eq(tr_ev_ne.full_recompute_count(), 3)
-  assert_eq(tr_any.skip_count(), any_skip_before_i4 + 2)
-  assert_eq(tr_any.full_recompute_count(), 1)
+  assert_eq(tr_ev_vac.full_recompute_count(), 0)
+  assert_eq(tr_ev_ne.full_recompute_count(), 0)
+  assert_eq(tr_any.full_recompute_count(), 0)
 
-  // Delete i3 (true member while i2=5 is still false):
-  // - g_every_vacuous: Delete(true) with not_empty=false -> Incremental (PreserveLast), full stays 1!
-  // - g_every_nonempty: Delete(true) with not_empty=true -> explicit FullRecompute, full becomes 4!
-  // - g_any_high: Delete(true) -> explicit FullRecompute, full becomes 2 (still true via i1=70)!
+  // Delete i3 (true member while i2=5 is still false) -> O(1) Incremental (full=0)!
   let _ = controller.delete_fact(
     "BoolItem",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i3_id)),
@@ -805,13 +812,11 @@ async fn run_c1_a4_core_scenario(
     false,
     "del i3 any_cb",
   )
-  assert_eq(tr_ev_vac.full_recompute_count(), 1)
-  assert_eq(tr_ev_ne.full_recompute_count(), 4)
-  assert_eq(tr_any.full_recompute_count(), 2)
+  assert_eq(tr_ev_vac.full_recompute_count(), 0)
+  assert_eq(tr_ev_ne.full_recompute_count(), 0)
+  assert_eq(tr_any.full_recompute_count(), 0)
 
-  // Update i2: 5 -> 55 (false -> true):
-  // - g_every_vacuous & g_every_nonempty: explicit FullRecompute -> BOTH restore true!
-  // - g_any_high: short-circuit Incremental -> stays true (full stays 2)!
+  // Update i2: 5 -> 55 (false -> true) -> O(1) Incremental restores Every to true (full=0)!
   let _ = controller.update_fact(
     "BoolItem",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i2_id)),
@@ -828,14 +833,11 @@ async fn run_c1_a4_core_scenario(
     "i2->55 ne",
   )
   assert_bool_sql(controller.get_global_value("g_every_cb"), true, "i2->55 cb")
-  assert_eq(tr_ev_vac.full_recompute_count(), 2)
-  assert_eq(tr_ev_ne.full_recompute_count(), 5)
-  assert_eq(tr_any.full_recompute_count(), 2)
+  assert_eq(tr_ev_vac.full_recompute_count(), 0)
+  assert_eq(tr_ev_ne.full_recompute_count(), 0)
+  assert_eq(tr_any.full_recompute_count(), 0)
 
-  // Delete i2 and i1 to empty collection:
-  // - g_every_vacuous stays true via Incremental (full stays 2)
-  // - g_every_nonempty becomes false via FullRecompute!
-  // - g_any_high becomes false via FullRecompute!
+  // Delete i2 and i1 to empty collection -> O(1) dual counters handle empty boundary (full=0)!
   let _ = controller.delete_fact(
     "BoolItem",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i2_id)),
@@ -859,9 +861,9 @@ async fn run_c1_a4_core_scenario(
     false,
     "empty again any",
   )
-  assert_eq(tr_ev_vac.full_recompute_count(), 2)
-  assert_eq(tr_ev_ne.full_recompute_count(), 7)
-  assert_eq(tr_any.full_recompute_count(), 4)
+  assert_eq(tr_ev_vac.full_recompute_count(), 0)
+  assert_eq(tr_ev_ne.full_recompute_count(), 0)
+  assert_eq(tr_any.full_recompute_count(), 0)
 
   // Re-insert one good item and verify transactional rollback does NOT corrupt Global Every/Any
   let _ = controller.create_fact(
@@ -939,7 +941,7 @@ async fn run_c1_a4_core_scenario(
 
   tracer.reset_all()
 
-  // Create done task on team1 -> t1: vac=true(inc), ne=true(full fallback), any=true(inc)
+  // Create done task on team1 -> all three run O(1) Incremental (full=0)
   let tk1 = controller.create_fact(
     "BoolTask",
     Map([
@@ -950,10 +952,10 @@ async fn run_c1_a4_core_scenario(
   )
   let tk1_id = tk1.id().unwrap()
   assert_eq(tr_team_ev_vac.full_recompute_count(), 0)
-  assert_eq(tr_team_ev_ne.full_recompute_count(), 1)
+  assert_eq(tr_team_ev_ne.full_recompute_count(), 0)
   assert_eq(tr_team_any.full_recompute_count(), 0)
 
-  // Create todo task on team1 -> t1: vac=false(inc), ne=false(inc), any=true(skip)
+  // Create todo task on team1 -> all three run O(1) Incremental (full=0)
   let tk2 = controller.create_fact(
     "BoolTask",
     Map([
@@ -973,13 +975,11 @@ async fn run_c1_a4_core_scenario(
   assert_bool_sql(r_t1_1.get("all_done_nonempty"), false, "t1 with todo ne")
   assert_bool_sql(r_t1_1.get("any_done"), true, "t1 with todo any")
   assert_eq(tr_team_ev_vac.full_recompute_count(), 0)
-  assert_eq(tr_team_ev_ne.full_recompute_count(), 1)
+  assert_eq(tr_team_ev_ne.full_recompute_count(), 0)
   assert_eq(tr_team_any.full_recompute_count(), 0)
 
   // FK Rebind 1: Move FALSE task (tk2) from team1 -> team2:
-  // - all_done_vacuous & all_done_nonempty: explicit FullRecompute (t1 restores true, t2 becomes false!)
-  // - any_done: Skip! Zero FullRecompute (moving false task cannot affect Any on either team)!
-  let any_skip_before_rebind_f = tr_team_any.skip_count()
+  // O(1) dual counters update both hosts incrementally with ZERO FullRecompute!
   let _ = controller.update_fact(
     "BoolTask",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tk2_id)),
@@ -1011,17 +1011,12 @@ async fn run_c1_a4_core_scenario(
     "t2 after rebind f ne",
   )
   assert_bool_sql(r_t2_2.get("any_done"), false, "t2 after rebind f any")
-  assert_true(tr_team_ev_vac.full_recompute_count() >= 1)
-  assert_true(tr_team_ev_ne.full_recompute_count() >= 2)
+  assert_eq(tr_team_ev_vac.full_recompute_count(), 0)
+  assert_eq(tr_team_ev_ne.full_recompute_count(), 0)
   assert_eq(tr_team_any.full_recompute_count(), 0)
-  assert_eq(tr_team_any.skip_count(), any_skip_before_rebind_f + 1)
 
   // FK Rebind 2: Move TRUE task (tk1) from team1 -> team2:
-  // - all_done_vacuous: stays Incremental (zero additional FullRecompute! t1 stays true, t2 stays false)
-  // - all_done_nonempty: explicit FullRecompute (t1 becomes empty -> false! t2 stays false because tk2=todo)
-  // - any_done: explicit FullRecompute (t1 loses true -> false! t2 gains true -> true!)
-  let vac_full_before_rebind_t = tr_team_ev_vac.full_recompute_count()
-  let ne_full_before_rebind_t = tr_team_ev_ne.full_recompute_count()
+  // O(1) dual counters update both hosts incrementally with ZERO FullRecompute!
   let _ = controller.update_fact(
     "BoolTask",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tk1_id)),
@@ -1057,9 +1052,9 @@ async fn run_c1_a4_core_scenario(
     "t2 after rebind t ne",
   )
   assert_bool_sql(r_t2_3.get("any_done"), true, "t2 after rebind t any")
-  assert_eq(tr_team_ev_vac.full_recompute_count(), vac_full_before_rebind_t)
-  assert_true(tr_team_ev_ne.full_recompute_count() > ne_full_before_rebind_t)
-  assert_true(tr_team_any.full_recompute_count() >= 1)
+  assert_eq(tr_team_ev_vac.full_recompute_count(), 0)
+  assert_eq(tr_team_ev_ne.full_recompute_count(), 0)
+  assert_eq(tr_team_any.full_recompute_count(), 0)
 
   // Unattached task created with NULL fk -> attached to empty team1 (None -> Some(t1_id))
   let tk3 = controller.create_fact(
@@ -3169,15 +3164,17 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
     "D-C4-01 Case 2 prep: Every OR ne -> false",
   )
   // ExecutionTrace verification:
-  // - Any AND saw irreversible Some(true) -> Some(false) => explicit FullRecomputeFallback!
-  // - Every AND saw short-circuit Some(true) -> Some(false) => Incremental (ZERO full recompute!)
-  assert_true(tr_any_and.full_recompute_count() >= 1)
+  // Persisted dual counters keep BOTH Any AND and Every AND strictly O(1) Incremental (full=0)!
+  assert_eq(tr_any_and.full_recompute_count(), 0)
+  assert_true(tr_any_and.incremental_count() >= 1)
   assert_eq(tr_every_and_ne.full_recompute_count(), 0)
   assert_true(tr_every_and_ne.incremental_count() >= 1)
 
   // --- Case 2: Every OR dual update (1, false) -> (10, true) in single tx ---
   let or_full_before = tr_every_or_ne.full_recompute_count()
   let and_full_before = tr_every_and_ne.full_recompute_count()
+  let or_inc_before = tr_every_or_ne.incremental_count()
+  let and_inc_before = tr_every_and_ne.incremental_count()
   let any_inc_before = tr_any_and.incremental_count()
   let any_full_before = tr_any_and.full_recompute_count()
   let _ = controller.dispatch(
@@ -3225,11 +3222,12 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
     "D-C4-01 Case 1 restore: Any AND short-circuits to true",
   )
   // ExecutionTrace verification:
-  // - Every OR & Every AND saw irreversible Some(false) -> Some(true) => FullRecomputeFallback!
-  // - Any AND saw short-circuit Some(false) -> Some(true) => Incremental (ZERO full recompute)!
-  assert_true(tr_every_or_ne.full_recompute_count() > or_full_before)
-  assert_true(tr_every_and_ne.full_recompute_count() > and_full_before)
+  // Persisted dual counters keep Every OR, Every AND, and Any AND strictly O(1) Incremental (ZERO full recompute)!
+  assert_eq(tr_every_or_ne.full_recompute_count(), or_full_before)
+  assert_eq(tr_every_and_ne.full_recompute_count(), and_full_before)
   assert_eq(tr_any_and.full_recompute_count(), any_full_before)
+  assert_true(tr_every_or_ne.incremental_count() > or_inc_before)
+  assert_true(tr_every_and_ne.incremental_count() > and_inc_before)
   assert_true(tr_any_and.incremental_count() > any_inc_before)
 
   // --- Case 3B: Multi-edge host (p1 linked to 2 tags t1 & t1b): single-tx dual update on 1st edge ---
@@ -3413,6 +3411,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
 
   // Order A: update link (score: 10->1) THEN target exits D4ActiveTag (active: true->false)
   let active_full_before = tr_any_active.full_recompute_count()
+  let active_inc_before = tr_any_active.incremental_count()
   let _ = controller.dispatch(
     "dual_link_then_target",
     @runtime.InteractionContext::new(
@@ -3446,7 +3445,8 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
     true,
     "D-C4-01 Case 4A: FilteredEntity exit -> empty -> Every(not_empty=false) true",
   )
-  assert_true(tr_any_active.full_recompute_count() > active_full_before)
+  assert_eq(tr_any_active.full_recompute_count(), active_full_before)
+  assert_true(tr_any_active.incremental_count() > active_inc_before)
 
   // Order B: target re-enters D4ActiveTag (active: false->true) THEN update link (score: 1->10)
   let _ = controller.dispatch(
@@ -4241,16 +4241,19 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
     false,
     "Case A: boss own mgr_every_ne false",
   )
-  // ExecutionTrace: Any short-circuits incrementally (full=0), Every runs explicit FullRecompute!
+  // ExecutionTrace: Persisted dual counters keep Any and Every strictly O(1) Incremental (full=0)!
   assert_eq(tr_any.full_recompute_count(), 0)
   assert_true(tr_any.incremental_count() >= 1)
-  assert_true(tr_ev_vac.full_recompute_count() >= 1)
-  assert_true(tr_ev_ne.full_recompute_count() >= 1)
+  assert_eq(tr_ev_vac.full_recompute_count(), 0)
+  assert_true(tr_ev_vac.incremental_count() >= 1)
+  assert_eq(tr_ev_ne.full_recompute_count(), 0)
+  assert_true(tr_ev_ne.incremental_count() >= 1)
 
   // Case A reverse: boss.active: true -> false
   let ev_vac_full_before = tr_ev_vac.full_recompute_count()
   let ev_ne_full_before = tr_ev_ne.full_recompute_count()
   let any_full_before = tr_any.full_recompute_count()
+  let any_inc_before = tr_any.incremental_count()
   let _ = controller.update_fact(
     "D6Emp",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
@@ -4273,10 +4276,11 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
     false,
     "Case A rev: emp1 mgr_every_ne false",
   )
-  // ExecutionTrace: Every short-circuits incrementally (full unchanged!), Any runs explicit FullRecompute!
+  // ExecutionTrace: Persisted dual counters keep Every and Any strictly O(1) Incremental (full unchanged)!
   assert_eq(tr_ev_vac.full_recompute_count(), ev_vac_full_before)
   assert_eq(tr_ev_ne.full_recompute_count(), ev_ne_full_before)
-  assert_true(tr_any.full_recompute_count() > any_full_before)
+  assert_eq(tr_any.full_recompute_count(), any_full_before)
+  assert_true(tr_any.incremental_count() > any_inc_before)
 
   // Unrelated field update on boss (name only) -> Skip!
   let any_skip_before = tr_any.skip_count()

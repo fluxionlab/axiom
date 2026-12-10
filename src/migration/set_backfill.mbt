@@ -2002,6 +2002,7 @@ fn extract_direct_source_col(
 async fn try_recompute_abelian_agg_set_sql_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
+  handle_id : String,
   host_record : String,
   host_property : String,
   source_record : String,
@@ -2545,6 +2546,133 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
     None => ""
   }
 
+  // For boolean aggregations (`Every` / `Any`), prepare the set-based SQL statement
+  // that clears stale `__axiom_bool__:<handle_id>:%` cache entries and upserts exact
+  // `(total_count, matched_count)` dual counters into `_RealDictionary_` in the same
+  // transaction so post-migration O(1) incremental updates never drift.
+  let bool_dict_sync : (String, String, String, Array[@driver.SqlValue])? = match
+    op_kind {
+    SetAggOpKind::Every(..) | SetAggOpKind::Any => {
+      let qdict = d.quote_identifier(@storage.real_dictionary_table_name)
+      let qkey = d.quote_identifier("key")
+      let qvt = d.quote_identifier("value_type")
+      let qvi = d.quote_identifier("value_int")
+      let qvf = d.quote_identifier("value_float")
+      let qvs = d.quote_identifier("value_text")
+      let qvb = d.quote_identifier("value_bytes")
+      let pfx = "__axiom_bool__:" + handle_id + ":"
+      let del_pat = escape_sql_like_literal(pfx) + "%"
+      let del_sql = "DELETE FROM " +
+        qdict +
+        " WHERE " +
+        qkey +
+        " LIKE " +
+        d.placeholder(1) +
+        " ESCAPE '\\'"
+      let dict_params : Array[@driver.SqlValue] = [@driver.SqlValue::Text(pfx)]
+      let pfx_expr = match d {
+        @driver.Dialect::Postgres => "CAST(" + d.placeholder(1) + " AS TEXT)"
+        @driver.Dialect::Sqlite => d.placeholder(1)
+      }
+      let dict_matched_expr = match match_exp_storage_opt {
+        None => "COUNT(*)"
+        Some(me) =>
+          match
+            compile_local_match_exp_sql(
+              d,
+              src_spec.col_by_prop,
+              "s",
+              me,
+              dict_params,
+            ) {
+            Some(ms) =>
+              if ms == "1 = 1" {
+                "COUNT(*)"
+              } else {
+                "COALESCE(SUM(CASE WHEN (" + ms + ") THEN 1 ELSE 0 END), 0)"
+              }
+            None => return false
+          }
+      }
+      let (dict_from_sql, dict_where_parts) = match
+        build_from_and_join_where_sql(d, src_spec, join_plan, dict_params) {
+        Some(pair) => pair
+        None => return false
+      }
+      let dict_where_sql = if dict_where_parts.length() > 0 {
+        " WHERE " + dict_where_parts.join(" AND ")
+      } else {
+        ""
+      }
+      let dict_host_where_sql = match host_spec.extra_match {
+        Some(em) =>
+          match
+            compile_local_match_exp_sql(
+              d,
+              host_spec.col_by_prop,
+              "h",
+              em,
+              dict_params,
+            ) {
+            Some(s) => if s != "1 = 1" { " WHERE " + s } else { " WHERE 1 = 1" }
+            None => return false
+          }
+        None => " WHERE 1 = 1"
+      }
+      let dict_sql = "INSERT INTO " +
+        qdict +
+        " (" +
+        qkey +
+        ", " +
+        qvt +
+        ", " +
+        qvi +
+        ", " +
+        qvf +
+        ", " +
+        qvs +
+        ", " +
+        qvb +
+        ") SELECT " +
+        pfx_expr +
+        " || CAST(h." +
+        d.quote_identifier("id") +
+        " AS TEXT), 'text', NULL, NULL, (SELECT '{\"t\":' || CAST(COUNT(*) AS TEXT) || ',\"m\":' || CAST(" +
+        dict_matched_expr +
+        " AS TEXT) || '}' " +
+        dict_from_sql +
+        dict_where_sql +
+        "), NULL FROM " +
+        d.quote_identifier(host_spec.table_name) +
+        " AS h" +
+        dict_host_where_sql +
+        " ON CONFLICT (" +
+        qkey +
+        ") DO UPDATE SET " +
+        qvt +
+        " = excluded." +
+        qvt +
+        ", " +
+        qvi +
+        " = excluded." +
+        qvi +
+        ", " +
+        qvf +
+        " = excluded." +
+        qvf +
+        ", " +
+        qvs +
+        " = excluded." +
+        qvs +
+        ", " +
+        qvb +
+        " = excluded." +
+        qvb
+      Some((del_sql, del_pat, dict_sql, dict_params))
+    }
+    _ => None
+  }
+
   let sql = "UPDATE " +
     d.quote_identifier(host_spec.table_name) +
     " AS h SET " +
@@ -2558,6 +2686,17 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
     host_where_sql
   let _ = tx.execute(sql, params) catch {
     err => raise MigrationError::Driver(err)
+  }
+  match bool_dict_sync {
+    Some((del_sql, del_pat, dict_sql, dict_params)) => {
+      let _ = tx.execute(del_sql, [@driver.SqlValue::Text(del_pat)]) catch {
+        err => raise MigrationError::Driver(err)
+      }
+      let _ = tx.execute(dict_sql, dict_params) catch {
+        err => raise MigrationError::Driver(err)
+      }
+    }
+    None => ()
   }
   record_set_based_sql_backfill_opt(stats)
   true
@@ -2852,6 +2991,7 @@ async fn try_recompute_extremum_set_sql_in_tx(
 async fn try_recompute_computation_set_sql_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
+  handle_id : String,
   target : @runtime.ComputationTarget,
   binding_opt : @core.ComputationBinding?,
   schema_spec_opt : @core.ComputationSpec?,
@@ -2884,6 +3024,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_abelian_agg_set_sql_in_tx(
         controller,
         tx,
+        handle_id,
         host_record,
         host_property,
         cspec.record_name,
@@ -2904,6 +3045,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_abelian_agg_set_sql_in_tx(
         controller,
         tx,
+        handle_id,
         host_record,
         host_property,
         sspec.record_name,
@@ -2924,6 +3066,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_abelian_agg_set_sql_in_tx(
         controller,
         tx,
+        handle_id,
         host_record,
         host_property,
         wspec.record_name,
@@ -2947,6 +3090,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_abelian_agg_set_sql_in_tx(
         controller,
         tx,
+        handle_id,
         host_record,
         host_property,
         aspec.record_name,
@@ -2967,6 +3111,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_abelian_agg_set_sql_in_tx(
         controller,
         tx,
+        handle_id,
         host_record,
         host_property,
         espec.record_name,
@@ -2987,6 +3132,7 @@ async fn try_recompute_computation_set_sql_in_tx(
       try_recompute_abelian_agg_set_sql_in_tx(
         controller,
         tx,
+        handle_id,
         host_record,
         host_property,
         aspec.record_name,

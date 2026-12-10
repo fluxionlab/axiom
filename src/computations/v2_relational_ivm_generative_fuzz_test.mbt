@@ -60,6 +60,7 @@ priv struct V2IvmFuzzSnapshot {
 ///|
 priv struct V2IvmTraceTotals {
   mut inc_groupby : Int32
+  mut inc_bool_witness_loss : Int32
   mut inc_extremum : Int32
   mut inc_lookup : Int32
   mut inc_kp : Int32
@@ -167,6 +168,7 @@ fn build_v2_ivm_fuzz_schema() -> @core.Schema raise Error {
     ),
     @core.Property::decimal("amount_avg", precision=18, scale=4, nullable=true),
     @core.Property::boolean("all_positive", nullable=true),
+    @core.Property::boolean("all_positive_ne", nullable=true),
     @core.Property::boolean("any_flagged", nullable=true),
     @core.Property::decimal("min_amount", precision=18, scale=4, nullable=true),
     @core.Property::int("max_score", nullable=true),
@@ -378,6 +380,21 @@ fn build_v2_ivm_fuzz_schema() -> @core.Schema raise Error {
           record_name="FuzzEntry",
           match_exp=Some(score_pos_exp),
           not_empty=false,
+        ),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      id=Some("fuzz_org_all_positive_ne"),
+      target=@core.BindingTarget::Property(
+        record="FuzzOrg",
+        property="all_positive_ne",
+      ),
+      join_key=Some(org_entry_join),
+      spec=@core.ComputationSpec::Every(
+        @core.EverySpec::new(
+          record_name="FuzzEntry",
+          match_exp=Some(score_pos_exp),
+          not_empty=true,
         ),
       ),
     ),
@@ -998,6 +1015,11 @@ fn assert_v2_ivm_pure_reference_oracle(
         Some(@driver.SqlValue::Bool(all_positive)),
       ),
       (
+        "all_positive_ne",
+        o.get("all_positive_ne"),
+        Some(@driver.SqlValue::Bool(avg_cnt > 0L && all_positive)),
+      ),
+      (
         "any_flagged",
         o.get("any_flagged"),
         Some(@driver.SqlValue::Bool(any_flagged)),
@@ -1358,8 +1380,8 @@ async fn assert_v2_ivm_fresh_db_oracle(
     for
       col in [
         "entry_count", "amount_sum", "weighted_sum", "amount_avg", "all_positive",
-        "any_flagged", "min_amount", "max_score", "latest_label", "effective_total",
-        "max_resolved_rank",
+        "all_positive_ne", "any_flagged", "min_amount", "max_score", "latest_label",
+        "effective_total", "max_resolved_rank",
       ] {
       if !comp_fuzz_sql_eq(o.get(col), oo.get(col)) {
         fail(
@@ -1683,6 +1705,20 @@ async fn run_v2_ivm_fuzz_seed(
     "]"
   }
 
+  // Capture baseline full_recompute_count after seeding the 3 FuzzOrg hosts.
+  // Persisted dual-counter Every/Any MUST incur ZERO full recomputations during
+  // all random witness-loss deletions, flips, and cross-group migrations.
+  let bool_agg_ids = [
+    "fuzz_org_all_positive", "fuzz_org_all_positive_ne", "fuzz_org_any_flagged",
+  ]
+  let bool_agg_full_baseline : Map[String, Int32] = Map([])
+  for bid in bool_agg_ids {
+    match tracer.get(bid) {
+      Some(t) => bool_agg_full_baseline.set(bid, t.full_recompute_count())
+      None => bool_agg_full_baseline.set(bid, 0)
+    }
+  }
+
   // Initial check
   let init_snap = capture_v2_ivm_snapshot(ctrl)
   assert_v2_ivm_pure_reference_oracle(init_snap, make_ctx(0, "init"))
@@ -1973,10 +2009,43 @@ async fn run_v2_ivm_fuzz_seed(
     }
   }
 
+  // Verify bool_agg_incremental_witness_loss invariant: zero full recomputations
+  // across Every(not_empty=false), Every(not_empty=true), and Any during all
+  // random deletes, predicate flips, and cross-group equi-join migrations.
+  for bid in bool_agg_ids {
+    match tracer.get(bid) {
+      Some(t) => {
+        let base_full = bool_agg_full_baseline.get(bid).unwrap_or(0)
+        if t.full_recompute_count() != base_full {
+          fail(
+            "[bool_agg_incremental_witness_loss][" +
+            backend_label +
+            " seed=" +
+            seed.to_string() +
+            "] handle " +
+            bid +
+            " triggered unexpected full_recompute_count=" +
+            t.full_recompute_count().to_string() +
+            " (baseline=" +
+            base_full.to_string() +
+            ")",
+          )
+        }
+        totals.inc_bool_witness_loss = totals.inc_bool_witness_loss +
+          t.incremental_count()
+      }
+      None =>
+        fail(
+          "[bool_agg_incremental_witness_loss] missing tracer for handle " + bid,
+        )
+    }
+  }
+
   for
     tid in [
       "fuzz_org_entry_count", "fuzz_org_amount_sum", "fuzz_org_weighted_sum", "fuzz_org_amount_avg",
-      "fuzz_org_all_positive", "fuzz_org_any_flagged", "fuzz_org_effective_total",
+      "fuzz_org_all_positive", "fuzz_org_all_positive_ne", "fuzz_org_any_flagged",
+      "fuzz_org_effective_total",
     ] {
     match tracer.get(tid) {
       Some(t) => totals.inc_groupby = totals.inc_groupby + t.incremental_count()
@@ -2013,6 +2082,7 @@ async test "v2_relational_ivm_generative_fuzz on SQLite (Keyed GroupBy Decimal +
   )
   let totals : V2IvmTraceTotals = {
     inc_groupby: 0,
+    inc_bool_witness_loss: 0,
     inc_extremum: 0,
     inc_lookup: 0,
     inc_kp: 0,
@@ -2036,6 +2106,10 @@ async test "v2_relational_ivm_generative_fuzz on SQLite (Keyed GroupBy Decimal +
     msg="expected Keyed GroupBy incremental > 0",
   )
   assert_true(
+    totals.inc_bool_witness_loss > 0,
+    msg="expected bool_agg_incremental_witness_loss incremental > 0",
+  )
+  assert_true(
     totals.inc_extremum > 0,
     msg="expected Min/Max/LatestBy incremental > 0",
   )
@@ -2051,6 +2125,7 @@ async test "v2_relational_ivm_generative_fuzz on PostgreSQL (Keyed GroupBy Decim
   )
   let totals : V2IvmTraceTotals = {
     inc_groupby: 0,
+    inc_bool_witness_loss: 0,
     inc_extremum: 0,
     inc_lookup: 0,
     inc_kp: 0,
@@ -2079,6 +2154,10 @@ async test "v2_relational_ivm_generative_fuzz on PostgreSQL (Keyed GroupBy Decim
     msg="pg expected Keyed GroupBy incremental > 0",
   )
   assert_true(
+    totals.inc_bool_witness_loss > 0,
+    msg="pg expected bool_agg_incremental_witness_loss incremental > 0",
+  )
+  assert_true(
     totals.inc_extremum > 0,
     msg="pg expected Min/Max/LatestBy incremental > 0",
   )
@@ -2105,6 +2184,7 @@ async test "v2_relational_ivm_generative_fuzz 6-fault bad-truth sensitivity self
     let mut err_msg = ""
     let totals : V2IvmTraceTotals = {
       inc_groupby: 0,
+      inc_bool_witness_loss: 0,
       inc_extremum: 0,
       inc_lookup: 0,
       inc_kp: 0,
@@ -2149,6 +2229,7 @@ async test "v2_relational_ivm_generative_fuzz 6-fault bad-truth sensitivity self
   defer @async.protect_from_cancel(async fn() { drv_ok.close() })
   let totals_ok : V2IvmTraceTotals = {
     inc_groupby: 0,
+    inc_bool_witness_loss: 0,
     inc_extremum: 0,
     inc_lookup: 0,
     inc_kp: 0,

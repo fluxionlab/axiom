@@ -1585,6 +1585,7 @@ async fn run_batched_short_tx_phase2(
                   if try_recompute_computation_set_sql_in_tx(
                       controller,
                       tx,
+                      handle.id(),
                       target,
                       binding_opt,
                       schema_spec_opt,

@@ -1606,6 +1606,7 @@ async fn clear_computation_internal_cache_in_tx(
     "__axiom_agg_item__:" + handle_id + ":",
     "__axiom_sum__:" + handle_id + ":",
     "__axiom_avg__:" + handle_id + ":",
+    "__axiom_bool__:" + handle_id + ":",
     "__axiom_rt__:" + handle_id + ":",
     "__axiom_ext__:" + handle_id + ":",
     "__axiom_kp_key__:" + handle_id + ":",
@@ -4027,7 +4028,13 @@ async fn run_migration_recomputations_in_tx(
           target,
         )
         if !try_recompute_computation_set_sql_in_tx(
-            controller, tx, target, binding_opt, schema_spec_opt, stats,
+            controller,
+            tx,
+            handle.id(),
+            target,
+            binding_opt,
+            schema_spec_opt,
+            stats,
           ) {
           let is_rel = controller.storage.table_map.is_relation_or_relation_view(
             entity,
