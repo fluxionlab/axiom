@@ -114,7 +114,7 @@ fn build_c2_p1_concurrency_schema() -> @core.Schema raise @core.SchemaError {
 }
 
 ///|
-async test "[Q06-C2-P1] Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order deadlock freedom)" {
+async test "Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order deadlock freedom)" {
   @driver.with_isolated_pg_db("q06_c2_p1", max_connections=10, async fn(pg) {
     let driver : &@driver.DatabaseDriver = pg
     let schema = build_c2_p1_concurrency_schema()
@@ -1321,7 +1321,7 @@ async fn run_c2_p2_retry_contract_on_driver(
 }
 
 ///|
-async test "[Q06-C2-P2] handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZABLE upgrade, conflict auto-retry & exhaustion, and genuine PG SSI 40001 concurrent retry convergence) on SQLite and PG" {
+async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZABLE upgrade, conflict auto-retry & exhaustion, and genuine PG SSI 40001 concurrent retry convergence) on SQLite and PG" {
   // Part 1: SQLite
   let sqlite = @driver.SqliteDriver::open_memory()
   run_c2_p2_retry_contract_on_driver(sqlite)

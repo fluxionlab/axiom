@@ -1,13 +1,13 @@
 ///|
-/// Axiom v2 M-01.1 contracts:
-/// - D-01: Binding-aware factory registration & `build_computation_handle_from_binding`
-/// - D-02 / REQ-01: `Keyed GroupBy` (`JoinKeySpec::KeyEquiJoin` & `RelationPath`) across
+/// Axiom v2 Keyed GroupBy contracts:
+/// - Factory registration: Binding-aware factory registration & `build_computation_handle_from_binding`
+/// - `Keyed GroupBy` (`JoinKeySpec::KeyEquiJoin` & `RelationPath`) across
 ///   all 6 Abelian/Boolean aggregates (`Count`, `Summation`, `WeightedSummation`,
 ///   `Average`, `Every`, `Any`), exact `Decimal(18, 6)` arithmetic, O(1) cross-group
 ///   migration `g1 -> g2`, SQL `atomic_delta_in_tx` pushdown, and PostgreSQL `FOR UPDATE`.
-/// - R-03: `atomic_delta_in_tx(PlanDriven)` closure on SQLite + PostgreSQL (initial NULL,
+/// - SQL delta pushdown: `atomic_delta_in_tx(PlanDriven)` closure on SQLite + PostgreSQL (initial NULL,
 ///   decrement to 0.000000, schema-declared agg-over-agg O(1) cascade, dynamic downstream).
-/// - D-08 / REQ-06: Vertical-slice independent full relational oracle + bad-truth injection
+/// - Differential oracle: Vertical-slice independent full relational oracle + bad-truth injection
 ///   self-check (missing old-group decrement, Decimal float truncation, pseudo full-table scan).
 
 ///|
@@ -406,7 +406,7 @@ async fn run_v2_leaf_pushdown_and_r03_suite(
     comp_fuzz_sql_eq(w1_init.get("balance"), Some(dec_sql("0.000000"))),
   )
 
-  // R-03 check 1: Simulate a pre-existing host row whose derived columns start as NULL
+  // SQL delta pushdown check 1: Simulate a pre-existing host row whose derived columns start as NULL
   // (inserted directly via ERStorage bypassing Phase A), then verify COALESCE(col, 0) + $delta.
   let w_null = @driver.with_transaction(driver, async fn(tx) {
     let evs : Array[@storage.RecordMutationEvent] = []
@@ -601,7 +601,7 @@ async fn run_v2_leaf_pushdown_and_r03_suite(
 }
 
 ///|
-/// R-03 dynamic downstream fallback check: a downstream computation registered dynamically
+/// Dynamic downstream fallback check: a downstream computation registered dynamically
 /// via `controller.register_computation` (absent from `Schema::compile` Pass 3) still
 /// converges to exact truth when upstream uses `atomic_delta_in_tx(PlanDriven)`.
 async fn run_v2_r03_dynamic_downstream_suite(
@@ -803,7 +803,7 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
     assert_eq(a1_cur.get("all_settled"), Some(@driver.SqlValue::Bool(true)))
     assert_eq(a1_cur.get("any_flagged"), Some(@driver.SqlValue::Bool(true)))
 
-    // R-03 verification: downstream schema-declared global_balance_cascade ran strictly O(1) incremental!
+    // SQL delta pushdown verification: downstream schema-declared global_balance_cascade ran strictly O(1) incremental!
     assert_eq(
       controller.get_global_value("global_balance_dec"),
       Some(dec_sql("10.000000")),
@@ -1235,7 +1235,7 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
 }
 
 ///|
-async test "v2 M-01.1: binding-aware factory, JoinKeySpec::RelationPath (FromSource & FromTarget), and legacy compatibility" {
+async test "v2: binding-aware factory, JoinKeySpec::RelationPath (FromSource & FromTarget), and legacy compatibility" {
   let team = @core.Entity::new("Team", properties=[
     @core.Property::string("name"),
     @core.Property::int("member_count", nullable=true),
@@ -1395,7 +1395,7 @@ async test "v2 M-01.1: binding-aware factory, JoinKeySpec::RelationPath (FromSou
 }
 
 ///|
-async test "v2 M-01.1: SQLite Keyed GroupBy, Decimal(18,6), SQL delta pushdown, R-03, and vertical-slice oracle" {
+async test "v2: SQLite Keyed GroupBy, Decimal(18,6), SQL delta pushdown, and vertical-slice oracle" {
   let d1 : &@driver.DatabaseDriver = (
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
   run_v2_leaf_pushdown_and_r03_suite(d1, "sqlite")
@@ -1413,7 +1413,7 @@ async test "v2 M-01.1: SQLite Keyed GroupBy, Decimal(18,6), SQL delta pushdown, 
 }
 
 ///|
-async test "v2 M-01.1: PostgreSQL Keyed GroupBy, Decimal(18,6), SQL delta pushdown, FOR UPDATE, R-03, and vertical-slice oracle" {
+async test "v2: PostgreSQL Keyed GroupBy, Decimal(18,6), SQL delta pushdown, FOR UPDATE, and vertical-slice oracle" {
   @driver.with_isolated_pg_db("v2_m01_1_keyed_groupby", async fn(pg) {
     let raw : &@driver.DatabaseDriver = (pg : &@driver.DatabaseDriver)
     run_v2_leaf_pushdown_and_r03_suite(raw, "postgres")
@@ -1425,11 +1425,11 @@ async test "v2 M-01.1: PostgreSQL Keyed GroupBy, Decimal(18,6), SQL delta pushdo
 }
 
 ///|
-/// D-08 Bad-Truth Injection Self-Check for M-01.1 vertical-slice oracle & SQL spy:
+/// Bad-Truth Injection Self-Check for Keyed GroupBy vertical-slice oracle & SQL spy:
 /// Proves that injecting (A) missing old-group decrement, (B) Decimal->Double precision
 /// truncation, and (C) pseudo full-table source scan are each rejected immediately,
 /// while the clean real implementation passes 100%.
-async test "v2 M-01.1: bad-truth injection self-check (oracle & SQL spy discrimination)" {
+async test "v2: bad-truth injection self-check (oracle & SQL spy discrimination)" {
   let schema = build_v2_keyed_groupby_schema()
   let base_drv : &@driver.DatabaseDriver = (
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
@@ -1592,7 +1592,7 @@ async test "v2 M-01.1: bad-truth injection self-check (oracle & SQL spy discrimi
 ///    mixing fractional and whole-number products without shadow-state drift
 /// 3) `Decimal` `BoolExp` filter (`amount >= 1.50`) on `KeyEquiJoin`
 /// 4) Self-equijoin (`Org.code == Org.parent_code`) under host-key + parent-key updates
-async test "v2 M-01.1: adversarial edge cases (inline join_key, fine-scale decimal shadow, decimal BoolExp filter, self-equijoin)" {
+async test "v2: adversarial edge cases (inline join_key, fine-scale decimal shadow, decimal BoolExp filter, self-equijoin)" {
   let org = @core.Entity::new("Org", properties=[
     @core.Property::string("code"),
     @core.Property::string("parent_code", nullable=true),

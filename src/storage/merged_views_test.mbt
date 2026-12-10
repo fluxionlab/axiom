@@ -622,14 +622,14 @@ async fn verify_m1_merged_entity_suite(
 }
 
 ///|
-async test "[Q03-C2-M1] MergedEntity STI discriminator, conflicts, anti-pollution and Filtered* views on SQLite" {
+async test "MergedEntity STI discriminator, conflicts, anti-pollution and Filtered* views on SQLite" {
   let db = @driver.SqliteDriver::open_memory()
   verify_m1_merged_entity_suite(db)
   @driver.DatabaseDriver::close(db)
 }
 
 ///|
-async test "[Q03-C2-M1] MergedEntity STI discriminator, conflicts, anti-pollution and Filtered* views on PostgreSQL" {
+async test "MergedEntity STI discriminator, conflicts, anti-pollution and Filtered* views on PostgreSQL" {
   @driver.with_isolated_pg_db("q03_c2_m1", async fn(pg) {
     verify_m1_merged_entity_suite(pg)
   })
@@ -1317,28 +1317,28 @@ async fn verify_m2_merged_relation_and_regressions_suite(
 }
 
 ///|
-async test "[Q03-C2-M2] MergedRelation STI, Filtered* over Merged*, and 4 mergedWritePathRegressions on SQLite" {
+async test "MergedRelation STI, Filtered* over Merged*, and 4 mergedWritePathRegressions on SQLite" {
   let db = @driver.SqliteDriver::open_memory()
   verify_m2_merged_relation_and_regressions_suite(db)
   @driver.DatabaseDriver::close(db)
 }
 
 ///|
-async test "[Q03-C2-M2] MergedRelation STI, Filtered* over Merged*, and 4 mergedWritePathRegressions on PostgreSQL" {
+async test "MergedRelation STI, Filtered* over Merged*, and 4 mergedWritePathRegressions on PostgreSQL" {
   @driver.with_isolated_pg_db("q03_c2_m2", async fn(pg) {
     verify_m2_merged_relation_and_regressions_suite(pg)
   })
 }
 
 ///|
-/// Regression suite for DEF-C5-02 (abstract MergedEntity update_with_relations sibling JoinTable/InlineFK
+/// Regression suite for abstract MergedEntity isolation (abstract MergedEntity update_with_relations sibling JoinTable/InlineFK
 /// pollution, >=2-level nested FilteredEntity/FilteredRelation over concrete merged inputs incl. 0-row fail-fast,
-/// direct create_relation sibling endpoint guard), DEF-C5-04 (MergedRelation per-input is_target_reliance cascade +
-/// Schema::new conflict fail-fast), and DEF-C5-05 (zero "__<Name>_base" synthetic record_name event leakage).
+/// direct create_relation sibling endpoint guard), MergedRelation reliance cascade (MergedRelation per-input is_target_reliance cascade +
+/// Schema::new conflict fail-fast), and synthetic event isolation (zero "__<Name>_base" synthetic record_name event leakage).
 async fn verify_c5_storage_regressions_suite(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
-  // ---- Part A: DEF-C5-02 (abstract JoinTable/InlineFK pollution + 2/3-level nested Filtered*) ----
+  // ---- Part A: (abstract JoinTable/InlineFK pollution + 2/3-level nested Filtered*) ----
   let person = @core.Entity::new("Person", properties=[
     @core.Property::string("name", nullable=false),
     @core.Property::boolean(
@@ -1735,7 +1735,7 @@ async fn verify_c5_storage_regressions_suite(
   }
   assert_true(blocked_3lvl_frel_by_id)
 
-  // ---- Part B: DEF-C5-04 (MergedRelation per-input is_target_reliance cascade + conflict fail-fast) ----
+  // ---- Part B: (MergedRelation per-input is_target_reliance cascade + conflict fail-fast) ----
   let folder = @core.Entity::new("Folder", properties=[
     @core.Property::string("name", nullable=false),
   ])
@@ -1872,7 +1872,7 @@ async fn verify_c5_storage_regressions_suite(
     1,
   )
 
-  // ---- Part C: DEF-C5-05 (Zero "__<Name>_base" synthetic record_name event leakage on filtered-input MergedEntity & MergedRelation) ----
+  // ---- Part C: (Zero "__<Name>_base" synthetic record_name event leakage on filtered-input MergedEntity & MergedRelation) ----
   let fi_person = @core.Entity::new("FiPerson", properties=[
     @core.Property::string("name", nullable=false),
     @core.Property::boolean(
@@ -2131,14 +2131,14 @@ async fn verify_c5_storage_regressions_suite(
 }
 
 ///|
-async test "[Q03-C2-M2] DEF-C5-02/04/05 regressions (abstract JoinTable/InlineFK pollution, 2/3-level Filtered*, per-input reliance, zero synthetic base event leak) on SQLite" {
+async test "regressions (abstract JoinTable/InlineFK pollution, 2/3-level Filtered*, per-input reliance, zero synthetic base event leak) on SQLite" {
   let db = @driver.SqliteDriver::open_memory()
   verify_c5_storage_regressions_suite(db)
   @driver.DatabaseDriver::close(db)
 }
 
 ///|
-async test "[Q03-C2-M2] DEF-C5-02/04/05 regressions (abstract JoinTable/InlineFK pollution, 2/3-level Filtered*, per-input reliance, zero synthetic base event leak) on PostgreSQL" {
+async test "regressions (abstract JoinTable/InlineFK pollution, 2/3-level Filtered*, per-input reliance, zero synthetic base event leak) on PostgreSQL" {
   @driver.with_isolated_pg_db("q03_c2_c5_stor", async fn(pg) {
     verify_c5_storage_regressions_suite(pg)
   })

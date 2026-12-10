@@ -1,9 +1,9 @@
 ///|
-/// Canonical physical table name for transactional `_Outbox_` persistence (`REQ-01`, `D-02`).
+/// Canonical physical table name for transactional `_Outbox_` persistence.
 pub let outbox_table_name : String = "_Outbox_"
 
 ///|
-/// Canonical physical table name for durable `_ScheduledTrigger_` persistence (`REQ-01`, `D-02`).
+/// Canonical physical table name for durable `_ScheduledTrigger_` persistence.
 pub let scheduled_trigger_table_name : String = "_ScheduledTrigger_"
 
 ///|
@@ -26,7 +26,7 @@ fn managed_pk_column_ddl(dialect : @driver.Dialect) -> String {
 
 ///|
 /// Compiles idempotent `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS`
-/// DDL statements for the transactional `_Outbox_` table (`REQ-01`, `D-02`).
+/// DDL statements for the transactional `_Outbox_` table.
 /// All index identifiers are bounded via `bounded_async_index_name` to satisfy
 /// `schema_dialect.max_identifier_length` (PostgreSQL 63-byte NAMEDATALEN).
 pub fn compile_outbox_ddl(
@@ -173,7 +173,7 @@ pub fn compile_outbox_ddl(
 
 ///|
 /// Compiles idempotent `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS`
-/// DDL statements for the durable `_ScheduledTrigger_` queue table (`REQ-01`, `D-02`, `D-05`).
+/// DDL statements for the durable `_ScheduledTrigger_` queue table.
 /// All index identifiers are bounded via `bounded_async_index_name` to satisfy
 /// `schema_dialect.max_identifier_length` (PostgreSQL 63-byte NAMEDATALEN).
 pub fn compile_scheduled_trigger_ddl(

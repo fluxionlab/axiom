@@ -1,5 +1,5 @@
 ///|
-/// Axiom v2 M-03.1 Runtime Spine Contract Suite:
+/// Axiom v2 Runtime Spine Contract Suite:
 /// - `ActionKind::Get` data queries, `DataPolicy` monotonic tightening, `@secret` redaction,
 ///   transaction-free `ExecutionMode::ReadOnlyQuery` (zero `_InteractionEvent_` writes, zero
 ///   SQL transactions, zero scheduler/retention hooks), `TransactionalRead`, and automatic
@@ -15,7 +15,7 @@
 ///   distinct from `AdmissionDenied` / `ActionFailed` / `RetryableWriteConflict`.
 /// - Two-phase non-reentrant transactional `RuntimeHook` (`after_propagation_before_finalize` +
 ///   `before_commit`), `on_schedule_timer` via `ComputationContext::schedule_timer`, legacy
-///   4-method `RuntimeHook` compatibility, and `PiiErasureHook` (retiring `R-08`).
+/// 4-method `RuntimeHook` compatibility, and `PiiErasureHook` (non-reentrant two-phase hook contract).
 
 ///|
 fn v2_err_str(err : @runtime.RuntimeError) -> String {
@@ -238,7 +238,7 @@ fn register_v2_test_count_factory(ctrl : @runtime.Controller) -> Unit {
 
 ///|
 /// Spy hook implementing all two-phase methods (`after_propagation_before_finalize`,
-/// `before_commit`, `on_schedule_timer`, `after_commit`) to verify `R-08` non-reentrancy.
+/// `before_commit`, `on_schedule_timer`, `after_commit`) to verify two-phase hook non-reentrancy.
 priv struct V2TwoPhaseSpyHook {
   mut phase1_calls : Int32
   mut phase2_calls : Int32
@@ -706,7 +706,7 @@ fn build_v2_doc_schema(
 }
 
 ///|
-async test "M-03.1 REQ-04: ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @secret redaction, register_action guard, and subscription/audit promotion" {
+async test "ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @secret redaction, register_action guard, and subscription/audit promotion" {
   // Part A: Unsubscribed ActionKind::Get + Auto -> transaction-free ReadOnlyQuery
   let raw_driver = @driver.SqliteDriver::open_memory()
   let spy_driver = V2SpyDriver::new(raw_driver)
@@ -1075,7 +1075,7 @@ async test "M-03.1 REQ-04: ActionKind::Get zero-write ReadOnlyQuery, DataPolicy 
 }
 
 ///|
-async test "M-03.1 R-07(part1): ReadOnlyQuery Get inside BusinessTransactionScope reuses outer tx (RYOW & SAVEPOINT Continue) on SQLite and PostgreSQL" {
+async test "ReadOnlyQuery Get inside BusinessTransactionScope reuses outer tx (RYOW & SAVEPOINT Continue) on SQLite and PostgreSQL" {
   let run_suite = async fn(driver : &@driver.DatabaseDriver) -> Unit {
     let schema = build_v2_doc_schema(subscribe_get=false)
     let ctrl = @runtime.Controller::new(
@@ -1163,7 +1163,7 @@ async test "M-03.1 R-07(part1): ReadOnlyQuery Get inside BusinessTransactionScop
 }
 
 ///|
-async test "M-03.1 REQ-04: Controller::dispatch_event_source supports custom event entities, idempotency replay, Ephemeral skip, and Pass 6 Serializable isolation" {
+async test "Controller::dispatch_event_source supports custom event entities, idempotency replay, Ephemeral skip, and Pass 6 Serializable isolation" {
   let webhook_ev = @core.Entity::new("StripeWebhookEvent", properties=[
     @core.Property::new(
       "external_id",
@@ -1302,7 +1302,7 @@ async test "M-03.1 REQ-04: Controller::dispatch_event_source supports custom eve
 }
 
 ///|
-async test "M-03.1 REQ-06: Pass 6 static transaction isolation direct dispatch (default vs explicit override) on SQLite and real PostgreSQL" {
+async test "Pass 6 static transaction isolation direct dispatch (default vs explicit override) on SQLite and real PostgreSQL" {
   let ledger = @core.Entity::new("LedgerEntry", properties=[
     @core.Property::new(
       "amount",
@@ -1472,7 +1472,7 @@ async test "M-03.1 REQ-06: Pass 6 static transaction isolation direct dispatch (
 }
 
 ///|
-async test "M-03.1 REQ-06: RuntimeError::ConcurrencyConflict fine-grained variants survive action, condition, and business transaction with clean rollback" {
+async test "RuntimeError::ConcurrencyConflict fine-grained variants survive action, condition, and business transaction with clean rollback" {
   let item = @core.Entity::new("CasItem", properties=[
     @core.Property::new(
       "state",
@@ -1624,7 +1624,7 @@ async test "M-03.1 REQ-06: RuntimeError::ConcurrencyConflict fine-grained varian
 }
 
 ///|
-async test "M-03.1 REQ-06 / R-08: two-phase non-reentrant RuntimeHook, after_dispatch & idempotency visibility, on_schedule_timer, legacy hook compat, and PiiErasureHook" {
+async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency visibility, on_schedule_timer, legacy hook compat, and PiiErasureHook" {
   let job = @core.Entity::new("Job", properties=[
     @core.Property::new(
       "status",
@@ -1746,13 +1746,13 @@ async test "M-03.1 REQ-06 / R-08: two-phase non-reentrant RuntimeHook, after_dis
   )
   let res = ctrl.dispatch("StartJob", ictx)
 
-  // R-08 Assertion 1: Strictly single non-reentrant Phase 1 call & Phase 2 call!
+  // Two-phase hook assertion 1: Strictly single non-reentrant Phase 1 call & Phase 2 call!
   assert_eq(two_phase_hook.phase1_calls, 1)
   assert_eq(two_phase_hook.phase2_calls, 1)
   assert_eq(two_phase_hook.after_commit_calls, 1)
   assert_eq(legacy_hook.commits, 1)
 
-  // R-08 Assertion 2: Exact causal order:
+  // Two-phase hook assertion 2: Exact causal order:
   //   wave 1 (Create Job fence=0) -> phase1 (Update Job fence=1) ->
   //   wave 2 (downstream tracker sees Update fence=1 & calls schedule_timer -> "timer") ->
   //   after_dispatch (sees fence=1 & global_fence=1) ->
@@ -1762,12 +1762,12 @@ async test "M-03.1 REQ-06 / R-08: two-phase non-reentrant RuntimeHook, after_dis
     "phase1", "timer", "after_dispatch", "phase2", "after_commit",
   ])
 
-  // R-08 Assertion 3: Wave 1 Create was NOT double-propagated in Wave 2!
+  // Two-phase hook assertion 3: Wave 1 Create was NOT double-propagated in Wave 2!
   assert_eq(tracker.create_count, 1)
   assert_eq(tracker.update_count, 1)
   assert_eq(tracker.apply_count, 2)
 
-  // R-08 Assertion 4: DB state & global derived value reflect Phase 1 advancement + Wave 2
+  // Two-phase hook assertion 4: DB state & global derived value reflect Phase 1 advancement + Wave 2
   let persisted_job = ctrl.find_one(
     "Job",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(job_id_box.val)),
@@ -1781,7 +1781,7 @@ async test "M-03.1 REQ-06 / R-08: two-phase non-reentrant RuntimeHook, after_dis
     Some(@driver.SqlValue::Int(1L)),
   )
 
-  // R-08 Assertion 5: after_dispatch observed BOTH the new fence AND wave-2 global update
+  // Two-phase hook assertion 5: after_dispatch observed BOTH the new fence AND wave-2 global update
   assert_eq(
     res.after_dispatch_context.get("observed_fence"),
     Some(Json::number(1.0)),
@@ -1791,7 +1791,7 @@ async test "M-03.1 REQ-06 / R-08: two-phase non-reentrant RuntimeHook, after_dis
     Some(Json::number(1.0)),
   )
 
-  // R-08 Assertion 6: before_commit received the COMPLETE event set including Phase 1 Update
+  // Two-phase hook assertion 6: before_commit received the COMPLETE event set including Phase 1 Update
   let mut saw_job_create = false
   let mut saw_job_fence_update = false
   for ev in two_phase_hook.before_commit_events {
@@ -1809,7 +1809,7 @@ async test "M-03.1 REQ-06 / R-08: two-phase non-reentrant RuntimeHook, after_dis
   assert_true(saw_job_create)
   assert_true(saw_job_fence_update)
 
-  // R-08 Assertion 7: on_schedule_timer received exact TimerScheduleRequest from Wave 2
+  // Two-phase hook assertion 7: on_schedule_timer received exact TimerScheduleRequest from Wave 2
   assert_eq(two_phase_hook.scheduled_timers.length(), 1)
   assert_eq(
     two_phase_hook.scheduled_timers[0],
@@ -1823,7 +1823,7 @@ async test "M-03.1 REQ-06 / R-08: two-phase non-reentrant RuntimeHook, after_dis
     ),
   )
 
-  // R-08 Assertion 8: Idempotent replay returns cached POST-Phase-1 after_dispatch_context
+  // Two-phase hook assertion 8: Idempotent replay returns cached POST-Phase-1 after_dispatch_context
   //                   without re-invoking Phase 1 or Phase 2 hooks!
   let replay = ctrl.dispatch("StartJob", ictx)
   assert_eq(replay.outcome, Some(@runtime.DispatchOutcome::Replayed))
@@ -1880,7 +1880,7 @@ async test "M-03.1 REQ-06 / R-08: two-phase non-reentrant RuntimeHook, after_dis
 }
 
 ///|
-async test "M-03.1 D-C5-01: ActionKind::Get AttributeQuery::Tree recursively redacts @secret across One/Many relations and multi-hop nested_nodes, plus <record>.* wildcard parity" {
+async test "ActionKind::Get AttributeQuery::Tree recursively redacts @secret across One/Many relations and multi-hop nested_nodes, plus <record>.* wildcard parity" {
   let org = @core.Entity::new("SecOrg", properties=[
     @core.Property::new(
       "name",
@@ -2159,7 +2159,7 @@ async test "M-03.1 D-C5-01: ActionKind::Get AttributeQuery::Tree recursively red
 }
 
 ///|
-async test "M-03.1 D-C5-02: Controller::dispatch_event_source blocks system column spoofing and enforces DerivedFieldGuard" {
+async test "Controller::dispatch_event_source blocks system column spoofing and enforces DerivedFieldGuard" {
   let event_entity = @core.Entity::new(@core.interaction_event_entity_name, properties=[
     @core.Property::new(
       "interaction_name",

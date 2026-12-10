@@ -667,14 +667,14 @@ async fn verify_complete_relation_matrix(
 }
 
 ///|
-async test "[Q03-C1-R1] SQLite complete relation matrix, exclusivity, self-ref, and symmetric bidirectional parity" {
+async test "SQLite complete relation matrix, exclusivity, self-ref, and symmetric bidirectional parity" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_complete_relation_matrix(driver)
   driver.close()
 }
 
 ///|
-async test "[Q03-C1-R1] PostgreSQL complete relation matrix, exclusivity, self-ref, and symmetric bidirectional parity" {
+async test "PostgreSQL complete relation matrix, exclusivity, self-ref, and symmetric bidirectional parity" {
   @driver.with_isolated_pg_db("q03_c1_r1", async fn(pg) {
     let driver : &@driver.DatabaseDriver = pg
     verify_complete_relation_matrix(driver)
@@ -1755,14 +1755,14 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 }
 
 ///|
-async test "[Q03-C1-R2] SQLite relation properties update, nested create/rebind, multi-hop reliance cascade (cycle + 300 chain), and fail-fast" {
+async test "SQLite relation properties update, nested create/rebind, multi-hop reliance cascade (cycle + 300 chain), and fail-fast" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_relation_props_nested_cascade_and_failfast(driver)
   driver.close()
 }
 
 ///|
-async test "[Q03-C1-R2] PostgreSQL relation properties update, nested create/rebind, multi-hop reliance cascade (cycle + 300 chain), and fail-fast" {
+async test "PostgreSQL relation properties update, nested create/rebind, multi-hop reliance cascade (cycle + 300 chain), and fail-fast" {
   @driver.with_isolated_pg_db("q03_c1_r2", async fn(pg) {
     let driver : &@driver.DatabaseDriver = pg
     verify_relation_props_nested_cascade_and_failfast(driver)

@@ -1,5 +1,5 @@
 ///|
-/// Category of a blocking change detected during migration planning or validation (`REQ-03`, `D-04`).
+/// Category of a blocking change detected during migration planning or validation.
 #derive(Eq, Debug)
 pub(all) enum BlockingChangeKind {
   PhysicalPathMove
@@ -182,7 +182,7 @@ pub fn ComputationDecisionKind::as_str(
 
 ///|
 /// Strategy governing how pre-existing fact values are handled during a
-/// fact-to-computation takeover (`REQ-05`, `D-05`).
+/// fact-to-computation takeover.
 #derive(Eq, Debug)
 pub(all) enum TakeoverStrategy {
   TakeoverWithBackfill
@@ -237,7 +237,7 @@ fn is_property_takeover_target(tt : TakeoverTargetType) -> Bool {
 }
 
 ///|
-/// Seeding mode for a `ScopedSequence` initialization decision (`REQ-05`).
+/// Seeding mode for a `ScopedSequence` initialization decision.
 #derive(Eq, Debug)
 pub(all) enum ScopedSequenceSeedMode {
   Max
@@ -582,7 +582,7 @@ pub fn MigrationDiffStatus::as_str(self : MigrationDiffStatus) -> String {
 }
 
 ///|
-/// Immutable, canonically hashed migration diff & approval document (`REQ-03`, `D-04`).
+/// Immutable, canonically hashed migration diff & approval document.
 #derive(Eq, Debug)
 pub(all) struct MigrationDiff {
   version : Int32
@@ -2051,7 +2051,7 @@ fn plan_migration_schema(
 
 ///|
 /// Classifies whether code built for `previous_manifest` remains read-compatible
-/// after migrating the database to `next_manifest` (`REQ-02`, `REQ-03`, `D-03`).
+/// after migrating the database to `next_manifest`.
 /// Pass `decisions = None` for provisional classification at diff generation time,
 /// or `Some(approved_decisions)` for final classification written to `_MigrationManifest_`.
 fn classify_migration_compatibility(
@@ -2294,7 +2294,7 @@ fn classify_migration_compatibility(
     }
   }
 
-  // Managed secondary index evolution on existing tables (`D-07`, `REQ-07`):
+  // Managed secondary index evolution on existing tables:
   // - Adding a NON-UNIQUE secondary index (explicit or Pass 5 inferred) is N-1 compatible;
   // - Adding/modifying a UNIQUE secondary index or dropping/changing a previously declared
   //   secondary index on an existing table is N-1 incompatible.
@@ -3619,7 +3619,7 @@ fn find_storage_record(
 
 ///|
 /// Single authoritative live host row-ID reader shared by computation takeover,
-/// provisional diff enrichment, and post-approval `_isDeleted_` validation (`DEF-C3-03`).
+/// provisional diff enrichment, and post-approval `_isDeleted_` validation.
 /// For `InlineForeignKey` relations, filters to rows where the foreign-key column is non-null.
 async fn query_live_record_ids(
   driver : &@driver.DatabaseDriver,
@@ -3746,7 +3746,7 @@ async fn read_live_takeover_scope(
 
 ///|
 /// Propagates dirty computation seeds using the single authoritative property-level
-/// `MigrationDependencyGraph` (`dependency_graph.mbt`, `DEF-C8-02`, `N-04`).
+/// `MigrationDependencyGraph` (`dependency_graph.mbt`).
 fn build_affected_rebuild_plan_from_seeds(
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
@@ -3829,7 +3829,7 @@ fn build_affected_rebuild_plan_from_seeds(
     } else if seed_state_only_ids.contains(c.id) {
       state_rebuild.set(c.id, true)
       is_seed_map.set(c.id, true)
-      // DEF-C7-02 / DEF-C8-01: StateOnly + StateGraphMapping aligns persisted state AND
+      // StateOnly + StateGraphMapping aligns persisted state AND
       // property/global output columns/dictionaries without invoking EventRebuildHandler
       // (`rebuild_output=false`), so downstream views and data computations MUST observe its
       // exact output channel (`prop:<R>.<P>`, `dict:<D>`, or `lifecycle:<R>` for `_isDeleted_`).
@@ -3954,7 +3954,7 @@ fn record_existed_in_manifest(
 
 ///|
 /// Generates a complete two-phase `MigrationDiff` comparing the database's stored
-/// `_MigrationManifest_` and live catalog against `controller.schema` (`REQ-03`, `D-04`).
+/// `_MigrationManifest_` and live catalog against `controller.schema`.
 /// Never mutates the database (`dry_run` preview; any cascade deletion scope simulation
 /// executes inside a rolled-back `SERIALIZABLE` transaction).
 pub async fn MigrationEngine::generate_migration_diff(

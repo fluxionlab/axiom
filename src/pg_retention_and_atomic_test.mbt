@@ -698,7 +698,7 @@ async fn run_retention_suite_on_driver(
 }
 
 ///|
-async test "[Q02-C2-S5] Entity.retention (Forever, Ttl, Cap+Ttl, batched deletion with injected Clock, downstream Count convergence, post-dispatch hook) on SQLite & PostgreSQL" {
+async test "Entity.retention (Forever, Ttl, Cap+Ttl, batched deletion with injected Clock, downstream Count convergence, post-dispatch hook) on SQLite & PostgreSQL" {
   // 1. SQLite
   let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_retention_suite_on_driver(sqlite)
@@ -806,7 +806,7 @@ async fn run_real_dict_interop_on_driver(
 }
 
 ///|
-async test "[Q02-C2-S6] single authoritative _RealDictionary_ interop between storage.atomic, Controller::get_global_value, and global Count on SQLite & PostgreSQL" {
+async test "single authoritative _RealDictionary_ interop between storage.atomic, Controller::get_global_value, and global Count on SQLite & PostgreSQL" {
   let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_real_dict_interop_on_driver(sqlite)
   sqlite.close()

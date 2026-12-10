@@ -1,6 +1,6 @@
 ///|
 /// Canonical marker key identifying a serialized `ExternalBlobDescriptor` JSON object
-/// persisted in place of an offloaded `@storageMode(ExternalBlobRef)` value (`D-08`).
+/// persisted in place of an offloaded `@storageMode(ExternalBlobRef)` value.
 pub let external_blob_ref_marker_key : String = "__axiom_blob_ref__"
 
 ///|
@@ -9,7 +9,7 @@ pub let external_blob_uri_prefix : String = "axiom-blob://sha256/"
 
 ///|
 /// Reference descriptor persisted in place of an offloaded `@storageMode(ExternalBlobRef)`
-/// entity/relation property value or `_InteractionEvent_` payload item (`D-08`).
+/// entity/relation property value or `_InteractionEvent_` payload item.
 #derive(Eq, Debug)
 pub(all) struct ExternalBlobDescriptor {
   uri : String
@@ -360,7 +360,7 @@ pub fn sha256_bytes_hex(bytes : Bytes) -> String {
 }
 
 ///|
-/// Pluggable external object store trait backing `@storageMode(ExternalBlobRef)` offloading (`D-08`).
+/// Pluggable external object store trait backing `@storageMode(ExternalBlobRef)` offloading.
 pub(open) trait ExternalBlobStore {
   async fn put(Self, Bytes) -> ExternalBlobDescriptor raise StorageError
   async fn get(Self, String) -> Bytes? raise StorageError
@@ -368,7 +368,7 @@ pub(open) trait ExternalBlobStore {
 }
 
 ///|
-/// Built-in zero-dependency content-addressed in-memory `ExternalBlobStore` (`D-08`).
+/// Built-in zero-dependency content-addressed in-memory `ExternalBlobStore`.
 /// Assigns deterministic URIs of the form `axiom-blob://sha256/<hex>`.
 pub struct InMemoryBlobStore {
   priv blobs : Map[String, Bytes]
@@ -486,7 +486,7 @@ pub fn ERStorage::ensure_blob_store(self : ERStorage) -> &ExternalBlobStore {
 /// Offloads any field marked `@storageMode(ExternalBlobRef)` in Pass 4 whose UTF-8 or raw
 /// byte length strictly exceeds `max_inline_bytes`, replacing it with its canonical JSON
 /// `ExternalBlobDescriptor` while leaving values within threshold (or already-offloaded
-/// descriptors) untouched (`D-08`).
+/// descriptors) untouched.
 async fn ERStorage::offload_external_blob_fields(
   self : ERStorage,
   record_name : String,

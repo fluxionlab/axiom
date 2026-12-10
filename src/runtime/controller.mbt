@@ -199,7 +199,7 @@ pub async fn ConditionCheckContext::find_page(
 }
 
 ///|
-/// Explicitly rejects nested `dispatch` calls from within admission condition guards (`D-05`).
+/// Explicitly rejects nested `dispatch` calls from within admission condition guards.
 pub fn ConditionCheckContext::dispatch(
   self : ConditionCheckContext,
   nested_interaction_name : String,
@@ -483,7 +483,7 @@ pub async fn ActionWriteContext::atomic_compare_and_set(
 }
 
 ///|
-/// Explicitly rejects nested `dispatch` calls from within interaction action handlers (`D-05`).
+/// Explicitly rejects nested `dispatch` calls from within interaction action handlers.
 pub fn ActionWriteContext::dispatch(
   self : ActionWriteContext,
   nested_interaction_name : String,
@@ -538,7 +538,7 @@ pub struct Controller {
 
 ///|
 /// Constructs a new `Controller` bound to `schema`, `driver`, `clock`, `registry`, and `config`,
-/// with optional `read_replica_driver` (`D-06`), `telemetry_sink` (`D-06`), and `blob_store` (`D-08`).
+/// with optional `read_replica_driver`, `telemetry_sink`, and `blob_store`.
 pub fn Controller::new(
   schema : @core.Schema,
   driver : &@driver.DatabaseDriver,
@@ -578,7 +578,7 @@ pub fn Controller::new(
 
 ///|
 /// Configures or clears the optional read-replica driver used by `ReadOnlyQuery` interactions
-/// annotated with `ReadConsistency::Replica` (`D-06`, `C03-03`).
+/// annotated with `ReadConsistency::Replica`.
 pub fn Controller::set_read_replica_driver(
   self : Controller,
   driver : &@driver.DatabaseDriver?,
@@ -595,7 +595,7 @@ pub fn Controller::read_replica_driver(
 }
 
 ///|
-/// Configures or clears the pluggable `TelemetrySink` for `EventPersistence::TelemetryStream` (`D-06`, `C03-04`).
+/// Configures or clears the pluggable `TelemetrySink` for `EventPersistence::TelemetryStream`.
 pub fn Controller::set_telemetry_sink(
   self : Controller,
   sink : &TelemetrySink?,
@@ -604,7 +604,7 @@ pub fn Controller::set_telemetry_sink(
 }
 
 ///|
-/// Configures or clears the `ExternalBlobStore` used for `@storageMode(ExternalBlobRef)` offloading (`D-08`, `C03-05`).
+/// Configures or clears the `ExternalBlobStore` used for `@storageMode(ExternalBlobRef)` offloading.
 pub fn Controller::set_blob_store(
   self : Controller,
   blob_store : &@storage.ExternalBlobStore?,
@@ -632,7 +632,7 @@ pub fn Controller::register_condition(
 ///|
 /// Registers a transactional write action handler for `interaction_name`.
 /// Strictly rejects `ActionKind::Get` interactions with `RuntimeError::Unsupported`
-/// because read interactions execute `interaction.data` and must never perform fact writes (`REQ-04`, `D-07`).
+/// because read interactions execute `interaction.data` and must never perform fact writes.
 pub fn Controller::register_action(
   self : Controller,
   interaction_name : String,
@@ -797,7 +797,7 @@ fn Controller::compute_dynamic_full_old_record_entities(
 }
 
 ///|
-/// Resolves the effective `UpdateOldRecordPolicy` for `entity_name` under `D-03`:
+/// Resolves the effective `UpdateOldRecordPolicy` for `entity_name` from compiled column liveness:
 /// returns `FullSnapshot` when any registered `RuntimeHook` returns
 /// `requires_full_old_record == true`, when a dynamically registered `RecordMutationSideEffect`
 /// watches `Update`/`Any` on `entity_name`, or when any imperatively registered
@@ -838,7 +838,7 @@ pub fn Controller::register_setup_hook(
 
 ///|
 /// Registers a purely additive `PiiErasureHook` so downstream modules (such as `_Outbox_`)
-/// can participate atomically in `@pii` subject erasure inside the erasure transaction (`D-10`).
+/// can participate atomically in `@pii` subject erasure inside the erasure transaction.
 pub fn Controller::register_pii_erasure_hook(
   self : Controller,
   hook : &PiiErasureHook,
@@ -1894,7 +1894,7 @@ fn serialize_payload_json(
 /// 1. Stripping all Pass 4 `@secret` payload items (`redacted_payload_items`), and
 /// 2. Automatically offloading Pass 4 `@storageMode(ExternalBlobRef)` payload items
 ///    whose UTF-8 or raw byte length exceeds `max_inline_bytes` into `ExternalBlobStore`,
-///    replacing them with canonical `ExternalBlobDescriptor` JSON objects (`D-08`, `C03-05`).
+/// replacing them with canonical `ExternalBlobDescriptor` JSON objects.
 async fn Controller::serialize_interaction_payload_json(
   self : Controller,
   interaction : @core.Interaction,
@@ -2004,7 +2004,7 @@ async fn Controller::serialize_interaction_payload_json(
 
 ///|
 /// Delivers a `TelemetryEvent` to the configured `TelemetrySink`, isolating any sink error
-/// so telemetry failures can never roll back committed transactions or fail read dispatches (`D-06`).
+/// so telemetry failures can never roll back committed transactions or fail read dispatches.
 async fn Controller::emit_telemetry_best_effort(
   self : Controller,
   event : TelemetryEvent,
@@ -2033,7 +2033,7 @@ fn Controller::collect_event_source_secret_columns(
 }
 
 ///|
-/// Phase 1 transactional hook runner (`REQ-06`, `D-10`, `R-08`):
+/// Phase 1 transactional hook runner:
 /// Invokes `RuntimeHook::after_propagation_before_finalize` once per hook after initial
 /// `Scheduler::propagate` convergence. If hooks return controlled state-advancement events
 /// (such as `ExternalProcess` `attempt_fence` increments), appends them and runs a single
@@ -2088,7 +2088,7 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
 
 ///|
 /// Executes an `ExecutionMode::ReadOnlyQuery` `ActionKind::Get` interaction via `reader`
-/// without persisting `_InteractionEvent_`, waking `Scheduler`, or running retention (`REQ-04`, `D-07`).
+/// without persisting `_InteractionEvent_`, waking `Scheduler`, or running retention.
 /// - Top-level `Controller::dispatch` passes `ReadExecutor::Driver(self.driver)` (zero SQL transaction).
 /// - `BusinessTransactionScope::dispatch` passes `ReadExecutor::Tx(self.tx)` (reusing outer transaction).
 async fn Controller::execute_readonly_get_dispatch(
@@ -2425,7 +2425,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
   }
 
   // Phase 1 hook (non-reentrant): runs after propagation converges and BEFORE
-  // `Get` query readback, `after_dispatch`, and idempotency finalization (`D-10`, `R-08`).
+  // `Get` query readback, `after_dispatch`, and idempotency finalization.
   self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events) catch {
     err => {
       collect_secret_values_from_events(
@@ -2454,7 +2454,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
   }
 
   // Persist ordered result IDs into `_InteractionEvent_.result_ids_json` in the same tx
-  // when `EventPersistence::TransactionalAudit(capture_result_ids=true)` is active (`D-07`, `C03-02`).
+  // when `EventPersistence::TransactionalAudit(capture_result_ids=true)` is active.
   if persist_event && capture_result_ids && ev_id.length() > 0 {
     let has_result_ids_col = match
       self.storage.table_map.entities.get(interaction.event_entity_name) {
@@ -2574,7 +2574,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
     None => ()
   }
 
-  // Phase 2 hook: runs after idempotency finalization and right before SQL COMMIT (`D-10`).
+  // Phase 2 hook: runs after idempotency finalization and right before SQL COMMIT.
   for hook in self.hooks {
     hook.before_commit(tx, events)
   }
@@ -2860,7 +2860,7 @@ pub async fn Controller::dispatch(
 /// `_InteractionEvent_` and custom domain event entities (webhooks, system bootstrap events).
 /// Framework system columns (`interaction_name`, `event_source_name`, `user_id`,
 /// `payload_json`, `created_at`) are ALWAYS assigned authoritatively by the runtime
-/// and can never be spoofed by `ctx.payload` (`D-C5-02`).
+/// and can never be spoofed by `ctx.payload`.
 fn Controller::build_event_source_row_data(
   self : Controller,
   es : @core.EventSource,
@@ -2936,7 +2936,7 @@ fn Controller::build_event_source_row_data(
 /// Dispatches a non-user `EventSource` (such as an external webhook or system bootstrap event)
 /// honoring its `CompiledSchemaPlan` (`EventSourceExecutionPlan`) for event persistence,
 /// idempotency deduplication, Pass 6 static transaction isolation, topological computation
-/// propagation, two-phase transactional hooks, and Stage P side effects (`REQ-04`, `D-07`).
+/// propagation, two-phase transactional hooks, and Stage P side effects.
 pub async fn Controller::dispatch_event_source(
   self : Controller,
   event_source_name : String,

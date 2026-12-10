@@ -1,16 +1,16 @@
 ///|
 /// Axiom v2 Real PostgreSQL (`127.0.0.1:55439`) `READ COMMITTED` Dual-Connection
-/// Concurrency Stress Suite (`C-02`, `REQ-06`, `D-08`, retires `R-05` and `R-06`):
+/// PostgreSQL Concurrency Stress Suite:
 ///
 /// Opens TWO independent `PostgresDriver` connection pools against each isolated
 /// PostgreSQL database (`@driver.with_isolated_pg_db` + `PostgresDriver::open(pg_a.url())`)
 /// and executes 5 real concurrent contention scenarios via `@async.with_task_group`
 /// under verified `IsolationLevel::ReadCommitted` across both `--target native` and
 /// `--target js`:
-/// 1. `Lookup` concurrent pointer-switch vs target-update cross-contention (`R-05`)
+/// 1. `Lookup` concurrent pointer-switch vs target-update cross-contention
 /// 2. `Max` concurrent extremum-delete vs higher/runner-up extremum-insert contention
 /// 3. `KeyedProjection` dual-connection same-natural-key confluence, partial withdrawal
-///    (multiplicity > 0 PK stability), and delete-vs-reinsert race (`R-06`)
+/// (multiplicity > 0 PK stability), and delete-vs-reinsert race
 /// 4. `RecordStateMachine` dual-connection CAS / version / fence contention verifying
 ///    strictly 1 winner + 1 loser with exact `StateCasMismatch | VersionConflict | FenceLost`
 /// 5. `ScopedSequence::reserve_sequence_range` multi-task dual-connection batch reservation
@@ -29,12 +29,12 @@ fn pg_conc_eq(k : String, v : String) -> @core.BoolExp {
 }
 
 ///|
-/// Scenario 1 (`R-05`): `Lookup` concurrent pointer-switch (`FOR UPDATE` host +
+/// Scenario 1: `Lookup` concurrent pointer-switch (`FOR UPDATE` host +
 /// `FOR SHARE` target) vs target-update (`FOR UPDATE` target + `FOR UPDATE` host)
 /// under PostgreSQL `READ COMMITTED`. Any `40P01` deadlock must be transparently
 /// absorbed by `Controller::dispatch`'s retry loop and converge to 100% consistent
 /// projections with zero stale-field residue.
-async test "v2 PG READ COMMITTED dual-connection concurrency [1/5]: Lookup pointer-switch vs target-update cross-contention (R-05)" {
+async test "v2 PG READ COMMITTED dual-connection concurrency [1/5]: Lookup pointer-switch vs target-update cross-contention" {
   @driver.with_isolated_pg_db("v2_pg_conc_lookup", max_connections=8, async fn(
     pg_a,
   ) {
@@ -688,11 +688,11 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [2/5]: Max extremum
 }
 
 ///|
-/// Scenario 3 (`R-06`): `KeyedProjection` dual-connection same-natural-key
+/// Scenario 3: `KeyedProjection` dual-connection same-natural-key
 /// concurrent confluence, partial withdrawal with PK `id` stability (multiplicity > 0),
 /// and concurrent last-contributor delete vs re-insert (`ON CONFLICT DO NOTHING` +
 /// `FOR UPDATE` race) under PostgreSQL `READ COMMITTED`.
-async test "v2 PG READ COMMITTED dual-connection concurrency [3/5]: KeyedProjection same-natural-key confluence, multiplicity safety & delete-vs-insert race (R-06)" {
+async test "v2 PG READ COMMITTED dual-connection concurrency [3/5]: KeyedProjection same-natural-key confluence, multiplicity safety & delete-vs-insert race" {
   @driver.with_isolated_pg_db("v2_pg_conc_kp", max_connections=8, async fn(
     pg_a,
   ) {
@@ -994,7 +994,7 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [3/5]: KeyedProject
       )
     }
 
-    // Phase C (R-06 stress): 12 rounds of concurrent last-contributor delete vs fresh re-insert
+    // Phase C (delete-vs-reinsert stress): 12 rounds of concurrent last-contributor delete vs fresh re-insert
     // on the exact same hot natural key ("HOT", "1")!
     for round = 1; round <= 12; round = round + 1 {
       let r = round

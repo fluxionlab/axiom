@@ -5,7 +5,7 @@ priv suberror TelemetryTestFault {
 
 ///|
 /// SQL-intercepting wrapper driver counting every query, execute, and transaction
-/// routed to a primary or read-replica driver (`C03-03`).
+/// routed to a primary or read-replica driver.
 priv struct ReplicaCountingDriver {
   inner : &@driver.DatabaseDriver
   mut query_count : Int32
@@ -347,7 +347,7 @@ async fn verify_controller_long_idempotency(
 }
 
 ///|
-async test "[M03-C03-01] Controller >8KB idempotency dispatch/replay/in-flight (SQLite + PG 18.4)" {
+async test "Controller >8KB idempotency dispatch/replay/in-flight (SQLite + PG 18.4)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   verify_controller_long_idempotency(sqlite)
   @driver.DatabaseDriver::close(sqlite)
@@ -519,7 +519,7 @@ async fn verify_read_replica_routing(
 }
 
 ///|
-async test "[M03-C03-03] Controller read_replica_driver routing + SQL interceptor + bad-truth self-check (SQLite + PG 18.4)" {
+async test "Controller read_replica_driver routing + SQL interceptor + bad-truth self-check (SQLite + PG 18.4)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   verify_read_replica_routing(sqlite)
   @driver.DatabaseDriver::close(sqlite)
@@ -771,7 +771,7 @@ async fn verify_telemetry_sink_contract(
 }
 
 ///|
-async test "[M03-C03-04] Pluggable TelemetrySink delivery, @secret redaction & fault isolation (SQLite + PG 18.4 + bad-truth self-check)" {
+async test "Pluggable TelemetrySink delivery, @secret redaction & fault isolation (SQLite + PG 18.4 + bad-truth self-check)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   verify_telemetry_sink_contract(sqlite)
   @driver.DatabaseDriver::close(sqlite)
@@ -973,7 +973,7 @@ async fn verify_controller_blob_offloading(
 }
 
 ///|
-async test "[M03-C03-05] Controller ExternalBlobStore column & _InteractionEvent_.payload_json offloading (SQLite + PG 18.4 + bad-truth self-check)" {
+async test "Controller ExternalBlobStore column & _InteractionEvent_.payload_json offloading (SQLite + PG 18.4 + bad-truth self-check)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   verify_controller_blob_offloading(sqlite)
   @driver.DatabaseDriver::close(sqlite)

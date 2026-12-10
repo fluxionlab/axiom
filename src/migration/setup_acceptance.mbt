@@ -1,5 +1,5 @@
 ///|
-/// Hard limit on `accept_model_hashes`: at most the current release and the previous one (`REQ-02`, `D-03`).
+/// Hard limit on `accept_model_hashes`: at most the current release and the previous one.
 let max_accepted_model_hashes : Int32 = 2
 
 ///|
@@ -509,7 +509,7 @@ fn make_managed_index_violation(
 
 ///|
 /// Reconciles declared v2 managed secondary indexes (`Explicit`, Pass 5 `Inferred`, and
-/// `KeyedProjection`) against the live catalog (`D-02`, `D-07`, `REQ-02`):
+/// `KeyedProjection`) against the live catalog:
 /// - Every declared secondary index must exist and match unique flag, index method, columns, and WHERE clause;
 /// - Extra NON-UNIQUE secondary indexes on live tables are allowed (N-1 rolling upgrade compatibility);
 /// - Extra UNIQUE managed secondary indexes (`idx_kp_*` / unique `idx_*`) on live tables are rejected.
@@ -1124,7 +1124,7 @@ async fn MigrationEngine::run_install(
 
 ///|
 /// Executes manifest-aware `setup` (install or attach) with full compatibility acceptance
-/// and dual-layer (logical model + live database catalog) schema superset verification (`REQ-02`, `D-03`).
+/// and dual-layer (logical model + live database catalog) schema superset verification.
 pub async fn MigrationEngine::setup(
   self : MigrationEngine,
   controller : @runtime.Controller,

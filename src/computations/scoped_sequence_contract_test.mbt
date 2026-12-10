@@ -4,7 +4,7 @@ priv suberror SeqContractRollback {
 }
 
 ///|
-/// Verifies `[Q04-C2-Q1]` on both SQLite and real PostgreSQL:
+/// Verifies ScopedSequence contracts on both SQLite and real PostgreSQL:
 /// 1. Composite multi-dimensional `scope` (`ScalarScope` across String, Int, Float,
 ///    Boolean, Json + `RefScope` across inline FK, multi-hop dotted relation path
 ///    `order.org`, and relation-host `source` / `target`): strict isolation per tuple
@@ -19,7 +19,7 @@ priv suberror SeqContractRollback {
 /// 6. Update/Delete immutability (updating scope/fields never mutates or burns sequence)
 /// 7. `Transform`-derived entity & `JoinTable` relation-hosted `ScopedSequence`, plus
 ///    downstream `Summation` over allocated sequence numbers
-/// 8. Dual-path `allow_manual_value` verification (`D-05`, `O-01`):
+/// 8. Dual-path `allow_manual_value` verification:
 ///    - `Controller::create_fact`: normal auto-allocation (zero Phase A/B double-allocation!)
 ///      and `DerivedFieldWriteForbidden` guard on manual write
 ///    - `ERStorage::create_in_tx` + `Scheduler::propagate` Phase B:
@@ -752,7 +752,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   assert_eq(bad_ctrl.find_records("SqBadScope").length(), 0)
   ignore(saw_missing_scope)
 
-  // 8. Dual-path `allow_manual_value` verification (D-05 / O-01):
+  // 8. Dual-path `allow_manual_value` verification:
   //    (a) Controller::create_fact enforces DerivedFieldWriteForbidden on manual write
   let mut saw_guard = false
   try {
@@ -1243,21 +1243,21 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
 }
 
 ///|
-async test "[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite" {
+async test "ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q04_c2_q1_scoped_sequence_suite(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C2-Q1] ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on PostgreSQL" {
+async test "ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c2_q1_suite", async fn(pg) {
     verify_q04_c2_q1_scoped_sequence_suite(pg)
   })
 }
 
 ///|
-/// Verifies `[Q04-C2-Q2]` Part 1: Event-track `Custom` across all 4 scopes
+/// Verifies Event-track Custom Part 1: Event-track `Custom` across all 4 scopes
 /// (`Global`, `Entity`, `Relation`, `Property`), overlapping `event_deps` dedup to
 /// single invocation, custom vs default `resolve_target_ids`, optional `compute_full`
 /// initializer, missing handler & missing `apply_event` fail-fast (including on 0-row
@@ -1895,14 +1895,14 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
 }
 
 ///|
-async test "[Q04-C2-Q2] Custom EventBased (4 scopes, overlapping event_deps dedup, fail-fast, rollback) & 12/12 strict registry on SQLite" {
+async test "Custom EventBased (4 scopes, overlapping event_deps dedup, fail-fast, rollback) & 12/12 strict registry on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q04_c2_q2_custom_event_and_registry_suite(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C2-Q2] ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL" {
+async test "ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c2_q2_pg_conc", max_connections=16, async fn(
     pg,
   ) {
@@ -2539,21 +2539,21 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
 }
 
 ///|
-async test "[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on SQLite" {
+async test "ScopedSequence + Event-Custom deterministic reference-model sweep on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_scoped_sequence_and_custom_reference_sweep(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C2-Q1] ScopedSequence + Event-Custom deterministic reference-model sweep on PostgreSQL" {
+async test "ScopedSequence + Event-Custom deterministic reference-model sweep on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c2_q1_sweep", async fn(pg) {
     verify_scoped_sequence_and_custom_reference_sweep(pg)
   })
 }
 
 ///|
-/// Regression suite for `D-C14-02`:
+/// Regression suite for Custom `use_last_value` clamping:
 /// Verifies single authoritative `spec.use_last_value` clamping across BOTH `DataBased`
 /// (`compute_incremental`) and `EventBased` (`apply_event`) `Custom` computations on
 /// `Global`, `Property` (Entity & Relation hosts), `Entity`, and `Relation` scopes.
@@ -3201,14 +3201,14 @@ async fn verify_d_c14_02_custom_use_last_value_clamp(
 }
 
 ///|
-async test "[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on SQLite" {
+async test "Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_d_c14_02_custom_use_last_value_clamp(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C2-Q2] D-C14-02 Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on PostgreSQL" {
+async test "Custom use_last_value authoritative clamp across DataBased & EventBased (all scopes) on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c2_q2_d_c14_02", async fn(pg) {
     verify_d_c14_02_custom_use_last_value_clamp(pg)
   })

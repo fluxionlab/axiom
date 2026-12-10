@@ -1,5 +1,5 @@
 ///|
-/// Contract C-01 verification suite:
+/// Open Schema compilation verification suite:
 /// - Multi-module Open Schema assembly & inline desugaring (`Schema::compile`)
 /// - Compile-time Security Theorem 1 (unique derived owner + controlled `ExternalProcess`/`RecordStateMachine` state co-ownership)
 /// - Compile-time Security Theorem 2 (stratified acyclic dependency graph across modules, views, sync events, and dotted relation paths)
@@ -37,7 +37,7 @@ fn Mulberry32::next_int_range(
 }
 
 ///|
-test "C-01: multi-module Open Schema assembly, inline desugaring, derived views, and effective_conditions" {
+test "multi-module Open Schema assembly, inline desugaring, derived views, and effective_conditions" {
   // Module 1: pure vocabulary (zero rule bindings, zero cross-module mutation)
   let mod_vocab = @core.SchemaModule::new(
     "vocab_core",
@@ -505,7 +505,7 @@ test "C-01: multi-module Open Schema assembly, inline desugaring, derived views,
 }
 
 ///|
-test "C-01 Theorem 1: unique derived owner rejection matrix and ExternalProcess/RecordStateMachine co-ownership rules" {
+test "Open Schema Theorem 1: unique derived owner rejection matrix and ExternalProcess/RecordStateMachine co-ownership rules" {
   let base_vocab = @core.SchemaModule::new("vocab", entities=[
     @core.Entity::new("Item", properties=[
       @core.Property::int("amount"),
@@ -913,7 +913,7 @@ test "C-01 Theorem 1: unique derived owner rejection matrix and ExternalProcess/
 }
 
 ///|
-test "C-01 Theorem 2: stratified acyclic DAG detection across modules, views, sync events, and dotted relation paths" {
+test "Open Schema Theorem 2: stratified acyclic DAG detection across modules, views, sync events, and dotted relation paths" {
   // 1. Direct self-loop on Lookup
   let mut err_self : @core.SchemaError? = None
   try {
@@ -1233,7 +1233,7 @@ test "C-01 Theorem 2: stratified acyclic DAG detection across modules, views, sy
   assert_true(err_dotted is Some(@core.SchemaError::CyclicDependency(..)))
 
   // Schema::new (legacy_compat) delegates to Schema::compile with enforce_acyclic_dependencies=false
-  // and terminates cleanly without infinite loop (D-11)
+  // and terminates cleanly without infinite loop
   let legacy_schema = @core.Schema::new(entities=[post_ent, appr_ent], relations=[
     rel_pa,
   ])
@@ -1241,7 +1241,7 @@ test "C-01 Theorem 2: stratified acyclic DAG detection across modules, views, sy
 }
 
 ///|
-test "C-01 Theorem 3: Protected Fail-Closed, Public exemption, PolicyBinding AND conjunction, and legacy_compat" {
+test "Open Schema Theorem 3: Protected Fail-Closed, Public exemption, PolicyBinding AND conjunction, and legacy_compat" {
   let vocab = @core.SchemaModule::new(
     "auth_vocab",
     entities=[
@@ -1356,7 +1356,7 @@ test "C-01 Theorem 3: Protected Fail-Closed, Public exemption, PolicyBinding AND
 }
 
 ///|
-test "C-01: v2 declarations validation matrix (CheckConstraint, IndexSpec, HierarchyMatch, JoinKeySpec, Outbox, Trigger, Annotations)" {
+test "v2 declarations validation matrix (CheckConstraint, IndexSpec, HierarchyMatch, JoinKeySpec, Outbox, Trigger, Annotations)" {
   let base_entities = [
     @core.Entity::new("Account", properties=[
       @core.Property::decimal("available", precision=18, scale=2),
@@ -1632,7 +1632,7 @@ test "C-01: v2 declarations validation matrix (CheckConstraint, IndexSpec, Hiera
 }
 
 ///|
-test "C-01: 40-seed deterministic DecimalValue algebraic invariants and Decimal(p,s) boundary validation" {
+test "40-seed deterministic DecimalValue algebraic invariants and Decimal(p,s) boundary validation" {
   // Valid Decimal(p, s) bounds
   let valid_bounds : Array[(Int32, Int32)] = [
     (1, 0),
@@ -1711,7 +1711,7 @@ test "C-01: 40-seed deterministic DecimalValue algebraic invariants and Decimal(
 }
 
 ///|
-test "C-01: additional edge-case guard matrix (Relation bindings, RelationPath join keys, Lookup/KeyedProjection/RSM/Annotation guards)" {
+test "additional edge-case guard matrix (Relation bindings, RelationPath join keys, Lookup/KeyedProjection/RSM/Annotation guards)" {
   let mod_base = @core.SchemaModule::new(
     "edge_base",
     entities=[

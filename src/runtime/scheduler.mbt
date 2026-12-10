@@ -873,7 +873,7 @@ pub fn ComputationSourceMap::subscribers_for_event_source(
 ///|
 /// Returns deduplicated Arena node indices that will be woken for an interaction
 /// event `(_InteractionEvent_, Create, interaction_name)` via the `O(1)` interaction
-/// index plus any wildcard interaction subscribers (`REQ-06`, `D-09`).
+/// index plus any wildcard interaction subscribers.
 pub fn ComputationSourceMap::subscribers_for_interaction(
   self : ComputationSourceMap,
   interaction_name : String,

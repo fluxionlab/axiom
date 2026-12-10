@@ -689,7 +689,7 @@ async fn m22_run_hierarchy_suite(
 }
 
 ///|
-async test "M-02.2 C02-07 R-07: HierarchyMatch WITH RECURSIVE CTE (deep tree >= 14, cycles, escaped IDs, inline FK relation) parity across SQLite and PostgreSQL 18.4" {
+async test "HierarchyMatch WITH RECURSIVE CTE (deep tree >= 14, cycles, escaped IDs, inline FK relation) parity across SQLite and PostgreSQL 18.4" {
   let sqlite_drv = @driver.SqliteDriver::open(":memory:")
   let sqlite_res = m22_run_hierarchy_suite(sqlite_drv)
   @driver.DatabaseDriver::close(sqlite_drv)
@@ -819,7 +819,7 @@ async fn m22_run_large_pagination_suite(
   assert_eq(log.count_kind("SELECT"), 1)
   assert_true(log.entries[0].sql.contains("EXISTS (SELECT 1 FROM"))
   assert_true(log.entries[0].sql.contains("LIMIT 1000 OFFSET 500"))
-  // Crucial C02-08 invariant: DB returned strictly 1,000 rows (never full 2,000 or 2,200 rows!)
+  // Crucial SQL EXISTS pushdown pagination invariant: DB returned strictly 1,000 rows (never full 2,000 or 2,200 rows!)
   assert_eq(log.max_select_rows(), 1000)
 
   // Bad-oracle sensitivity self-check: stripping LIMIT/OFFSET returns 2,000 rows and triggers red failure
@@ -855,7 +855,7 @@ async fn m22_run_large_pagination_suite(
 }
 
 ///|
-async test "M-02.2 C02-08: >2,000 rows x:n relation-filtered pagination (limit=1000, offset=500) SQL EXISTS pushdown parity across SQLite and PostgreSQL 18.4" {
+async test ">2,000 rows x:n relation-filtered pagination (limit=1000, offset=500) SQL EXISTS pushdown parity across SQLite and PostgreSQL 18.4" {
   let sqlite_drv = @driver.SqliteDriver::open(":memory:")
   let sqlite_out = m22_run_large_pagination_suite(sqlite_drv)
   @driver.DatabaseDriver::close(sqlite_drv)
@@ -1158,11 +1158,11 @@ async fn m22_run_rich_query_suite(
 }
 
 ///|
-async test "M-02.2 C02-10 R-04: count, aggregate (Decimal(18,6) + HAVING + exact AVG), find_page (Offset/Keyset/COUNT(*) OVER()), and OrderByExpr::Distance across SQLite and PostgreSQL 18.4" {
+async test "count, aggregate (Decimal(18,6) + HAVING + exact AVG), find_page (Offset/Keyset/COUNT(*) OVER()), and OrderByExpr::Distance across SQLite and PostgreSQL 18.4" {
   let sqlite_drv = @driver.SqliteDriver::open(":memory:")
   let sqlite_res = m22_run_rich_query_suite(sqlite_drv)
 
-  // R-04 boundary check on SQLite: summing scaled int64 beyond Int64::max (9.22e18) raises
+  // Fixed-point overflow boundary check on SQLite: summing scaled int64 beyond Int64::max (9.22e18) raises
   // clean driver overflow error instead of silently losing precision to float!
   let schema = m22_build_rich_query_schema()
   let sqlite_storage = @storage.ERStorage::new(schema, @driver.Dialect::Sqlite)
@@ -1285,7 +1285,7 @@ async test "M-02.2 C02-10 R-04: count, aggregate (Decimal(18,6) + HAVING + exact
 }
 
 ///|
-async test "M-02.2 C02-09 (storage layer): SQL ROW_NUMBER() window delete_beyond_cap_window_in_tx & find_beyond_cap_ids_in_tx parity across SQLite and PostgreSQL 18.4" {
+async test "storage layer: SQL ROW_NUMBER() window delete_beyond_cap_window_in_tx & find_beyond_cap_ids_in_tx parity across SQLite and PostgreSQL 18.4" {
   let run_cap_storage = async fn(
     driver : &@driver.DatabaseDriver,
   ) -> (Array[String], Array[String]) {
@@ -1384,7 +1384,7 @@ async test "M-02.2 C02-09 (storage layer): SQL ROW_NUMBER() window delete_beyond
 }
 
 ///|
-async test "M-02.2 BUG-C5-01 & BUG-C5-02 regression: find_page Offset(limit=0) boundary matrix & Keyset Bytes/all-SqlValue cursor round-trip across SQLite and PostgreSQL 18.4" {
+async test "regression: find_page Offset(limit=0) boundary matrix & Keyset Bytes/all-SqlValue cursor round-trip across SQLite and PostgreSQL 18.4" {
   let run_suite = async fn(
     driver : &@driver.DatabaseDriver,
   ) -> (Array[String], Array[String]) {
@@ -1406,7 +1406,7 @@ async test "M-02.2 BUG-C5-01 & BUG-C5-02 regression: find_page Offset(limit=0) b
     storage.setup(spy)
     let evs : Array[@storage.RecordMutationEvent] = []
 
-    // --- BUG-C5-01: Empty table Offset boundaries ---
+    // --- Empty table Offset boundaries ---
     let empty_0_0_t = storage.find_page(
       spy,
       "CursorMatrix",
@@ -1533,7 +1533,7 @@ async test "M-02.2 BUG-C5-01 & BUG-C5-02 regression: find_page Offset(limit=0) b
       )
     }
 
-    // --- BUG-C5-01: Non-empty table Offset(limit=0, offset=0/2/5, include_total=true/false) ---
+    // --- Non-empty table Offset(limit=0, offset=0/2/5, include_total=true/false) ---
     let ne_0_0_t = storage.find_page(
       spy,
       "CursorMatrix",
@@ -1598,7 +1598,7 @@ async test "M-02.2 BUG-C5-01 & BUG-C5-02 regression: find_page Offset(limit=0) b
     assert_eq(ne_2_0_t.items.length(), 2)
     assert_true(ne_2_0_t.has_more)
 
-    // --- BUG-C5-02: Keyset pagination over Bytes (ASC & DESC) and all 7 SqlValue types ---
+    // --- Keyset pagination over Bytes (ASC & DESC) and all 7 SqlValue types ---
     let walk_keyset = async fn(
       order_by : Array[@storage.OrderBy],
     ) -> Array[String] {

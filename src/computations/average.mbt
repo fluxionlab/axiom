@@ -10,9 +10,9 @@ fn avg_state_key(handle_id : String, host_id : String?) -> String {
 ///|
 /// Data-based `Average` computation handle supporting `Global` and `Property` scopes.
 /// Persists numerator (`sum`) and denominator (`count`) transactionally in `_RealDictionary_`
-/// under the `__axiom_avg__:<handle_id>:<host_key>` namespace (`D-01`) so aborted transactions
+/// under the `__axiom_avg__:<handle_id>:<host_key>` namespace so aborted transactions
 /// atomically roll back both the derived value and internal state, with `Null`/non-finite
-/// values counted as `0.0` in the numerator and included in the denominator (`D-02`).
+/// values counted as `0.0` in the numerator and included in the denominator.
 pub struct AverageHandle {
   priv handle_id : String
   priv target_scope : @runtime.ComputationTarget

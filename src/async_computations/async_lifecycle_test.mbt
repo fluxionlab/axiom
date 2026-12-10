@@ -931,7 +931,7 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
 }
 
 ///|
-async test "[Q06-C1-S1] property-scope async lifecycle (entity & relation hosts, monotonic IDs, 4-mode interleaving, no-op guard, downstream propagation) on SQLite and PG" {
+async test "property-scope async lifecycle (entity & relation hosts, monotonic IDs, 4-mode interleaving, no-op guard, downstream propagation) on SQLite and PG" {
   let sqlite = @driver.SqliteDriver::open_memory()
   run_c1_s1_property_lifecycle(sqlite)
   @driver.DatabaseDriver::close(sqlite)
@@ -1220,7 +1220,7 @@ async fn run_c1_s2_global_lifecycle(driver : &@driver.DatabaseDriver) -> Unit {
 }
 
 ///|
-async test "[Q06-C1-S2] global-scope async lifecycle (setup skip, 4-mode interleaving, whole-table invalidation, downstream propagation) on SQLite and PG" {
+async test "global-scope async lifecycle (setup skip, 4-mode interleaving, whole-table invalidation, downstream propagation) on SQLite and PG" {
   let sqlite = @driver.SqliteDriver::open_memory()
   run_c1_s2_global_lifecycle(sqlite)
   @driver.DatabaseDriver::close(sqlite)
@@ -1778,7 +1778,7 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
 }
 
 ///|
-async test "[Q06-C1-S3] entity-scope and relation-scope async lifecycle (setup skip, replace & patch apply, downstream propagation) on SQLite and PG" {
+async test "entity-scope and relation-scope async lifecycle (setup skip, replace & patch apply, downstream propagation) on SQLite and PG" {
   let sqlite = @driver.SqliteDriver::open_memory()
   run_c1_s3_entity_and_relation_lifecycle(sqlite)
   @driver.DatabaseDriver::close(sqlite)

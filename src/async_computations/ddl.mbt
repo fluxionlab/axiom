@@ -1,5 +1,5 @@
 ///|
-/// Resolves the physical SQL task table name for an asynchronous computation (`D-01`).
+/// Resolves the physical SQL task table name for an asynchronous computation.
 /// Uses `config.task_record_name` when non-empty; otherwise generates a deterministic
 /// scope-qualified `_AsyncTask_*` table name.
 pub fn resolve_task_table_name(
@@ -261,7 +261,7 @@ fn json_value_as_freshness_key(v : Json) -> String? {
 }
 
 ///|
-/// Resolves the `freshness_key` for an async task (`D-03`):
+/// Resolves the `freshness_key` for an async task:
 /// 1. Explicit `freshness_key` argument on `AsyncComputeOutcome::Async`;
 /// 2. `args["freshnessKey"]` property when `args` is a JSON object;
 /// 3. `AsyncConfig.freshness_strategy` (`CustomKey`, `ByComputationGlobal`, `ByRecordAndComputation`).

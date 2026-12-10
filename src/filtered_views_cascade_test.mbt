@@ -898,14 +898,14 @@ async fn verify_f3_filtered_views_reactive_cascade(
 }
 
 ///|
-async test "[Q03-C2-F3] FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on SQLite" {
+async test "FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on SQLite" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_f3_filtered_views_reactive_cascade(driver)
   driver.close()
 }
 
 ///|
-async test "[Q03-C2-F3] FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on PostgreSQL" {
+async test "FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on PostgreSQL" {
   @driver.with_isolated_pg_db("q03_c2_f3", async fn(pg) {
     let driver : &@driver.DatabaseDriver = pg
     verify_f3_filtered_views_reactive_cascade(driver)
@@ -1330,14 +1330,14 @@ async fn verify_f3_defect_c3_04_count_all_bindings(
 }
 
 ///|
-async test "[Q03-C2-F3] DEF-C3-04 regression: CountHandle InlineFkHost (n:1 & 1:1) and JoinTableLink (n:n) on FilteredEntity with match_exp=None and reverse order on SQLite" {
+async test "regression: CountHandle InlineFkHost (n:1 & 1:1) and JoinTableLink (n:n) on FilteredEntity with match_exp=None and reverse order on SQLite" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_f3_defect_c3_04_count_all_bindings(driver)
   driver.close()
 }
 
 ///|
-async test "[Q03-C2-F3] DEF-C3-04 regression: CountHandle InlineFkHost (n:1 & 1:1) and JoinTableLink (n:n) on FilteredEntity with match_exp=None and reverse order on PostgreSQL" {
+async test "regression: CountHandle InlineFkHost (n:1 & 1:1) and JoinTableLink (n:n) on FilteredEntity with match_exp=None and reverse order on PostgreSQL" {
   @driver.with_isolated_pg_db("q03_c2_f3_def", async fn(pg) {
     let driver : &@driver.DatabaseDriver = pg
     verify_f3_defect_c3_04_count_all_bindings(driver)

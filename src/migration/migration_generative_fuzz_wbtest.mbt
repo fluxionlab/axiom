@@ -1,5 +1,5 @@
 ///|
-/// Generative migration fuzz test suite (`[Q07-C3-F1]`, `REQ-07`, `REQ-09`).
+/// Generative migration fuzz test suite.
 ///
 /// Explores randomized multi-entity / multi-relation (`1:1`, `n:1`, `n:n` with link props)
 /// v1 schemas + live random data ops + randomized additive/structural/computation/constraint
@@ -259,7 +259,7 @@ fn gen_fuzz_make_plan(
   let v1_uq = gen_fuzz_draw_unique(c_rng)
   let v1_nn = c_rng.chance(2, 5)
   let v2_uq = gen_fuzz_draw_unique(c_rng)
-  // SQLite existing tables do not support in-place ALTER TABLE ADD/DROP CHECK constraint (D-05),
+  // SQLite existing tables do not support in-place ALTER TABLE ADD/DROP CHECK constraint,
   // so keep existing-table NonNull unchanged on SQLite while freely mutating it on PostgreSQL.
   let v2_nn = if is_pg { c_rng.chance(2, 5) } else { v1_nn }
   let constraint_case : GenConstraintCase = {
@@ -888,7 +888,7 @@ async fn run_generative_fuzz_seed(
     )
   }
 
-  // Optional bad-truth fault injections right before oracle evaluation (for [Q07-C3-Q1])
+  // Optional bad-truth fault injections right before oracle evaluation (for bad-truth sensitivity qualification)
   match bad_truth {
     GenFuzzBadTruth::DataFidelityMutation => {
       let rows = ctrl_v2.find_records("MgA")
@@ -1436,7 +1436,7 @@ async fn run_generative_fuzz_seed(
 }
 
 ///|
-async test "[Q07-C3-F1] migration_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, multi-entity/relation additive & constraint mutations, kill-resume, naive oracle & incremental smoke) on SQLite and real PostgreSQL" {
+async test "migration_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, multi-entity/relation additive & constraint mutations, kill-resume, naive oracle & incremental smoke) on SQLite and real PostgreSQL" {
   let seed_count = mig_fuzz_seed_count()
   let sqlite_path = "/tmp/axiom_q07_f1_" + @driver.test_pg_wt_hash() + ".db"
 
@@ -1456,7 +1456,7 @@ async test "[Q07-C3-F1] migration_generative_fuzz (mulberry32, AXIOM_MIGRATION_F
 }
 
 ///|
-/// Axiom v2 Modular Online Evolution Generative Fuzz Engine (`[C03-02]`, `REQ-08`).
+/// Axiom v2 Modular Online Evolution Generative Fuzz Engine.
 ///
 /// Exercises Open Schema cross-module `ComputationBinding` / `PolicyBinding` add/remove &
 /// module relocation AST signature invariance, explicit + Pass 5 inferred `ManagedIndexSpec`
@@ -2772,7 +2772,7 @@ async fn run_v2_modular_generative_fuzz_seed(
     )
   }
 
-  // Optional v2 bad-truth injections right before oracle evaluation (for [C03-01])
+  // Optional v2 bad-truth injections right before oracle evaluation (for v2 bad-truth sensitivity qualification)
   match bad_truth {
     GenV2BadTruth::MissingManagedIndex => {
       let managed_idxs = ctrl_v2.storage.table_map.managed_indexes()
@@ -3587,7 +3587,7 @@ async fn run_v2_modular_generative_fuzz_seed(
 }
 
 ///|
-async test "[C03-02] migration_v2_modular_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, cross-module bindings/relocation, managed indexes, column promotions, dual takeover, set-based SQL & small batch_size Keyset kill-resume, fresh-twin parity) on SQLite and real PostgreSQL" {
+async test "migration_v2_modular_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, cross-module bindings/relocation, managed indexes, column promotions, dual takeover, set-based SQL & small batch_size Keyset kill-resume, fresh-twin parity) on SQLite and real PostgreSQL" {
   let seed_count = mig_fuzz_seed_count()
   let sqlite_path = "/tmp/axiom_v2_gen_fuzz_" +
     @driver.test_pg_wt_hash() +

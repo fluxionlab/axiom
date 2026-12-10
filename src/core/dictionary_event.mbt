@@ -31,7 +31,7 @@ pub fn RealDictionary::new(
 }
 
 ///|
-/// Idempotency ledger namespace scope for `EventSource` and `Interaction` (`Q-02`).
+/// Idempotency ledger namespace scope for `EventSource` and `Interaction`.
 #derive(Eq, Debug)
 pub(all) enum IdempotencyScope {
   EventSourceScope

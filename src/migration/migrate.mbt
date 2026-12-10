@@ -359,7 +359,7 @@ fn validate_post_commit_resume_diff(
 ///|
 /// Executes an approved two-phase online schema migration against `controller`'s live
 /// SQLite or PostgreSQL database with phased `_MigrationRunState_` / `_MigrationOpLog_`
-/// persistence and full kill-resume idempotency (`REQ-04`, `REQ-05`, `REQ-06`, `D-05`..`D-08`):
+/// persistence and full kill-resume idempotency:
 /// 1. Checks for any unfinished `_MigrationRunState_` (rejecting target-model switches with
 ///    `MigrationError::MigrationRunConflict`, and cleanly finalizing already-committed
 ///    `manifest-written` runs);
@@ -706,7 +706,7 @@ async fn MigrationEngine::migrate_with_lock(
       MigrationFaultPoint::AfterSchemaApplied,
     )
 
-    // Determine Phase 2..4 execution mode (`D-06`):
+    // Determine Phase 2..4 execution mode:
     // - Non-coupled plans with explicit `options.batch_size` (or resuming an in-flight
     //   checkpointed run) run in Keyset batched short-transaction mode (`ReadCommitted`
     //   batches persisting `_MigrationRunState_.checkpoint_json` on every batch).
@@ -888,7 +888,7 @@ async fn MigrationEngine::migrate_with_lock(
             batch_size=effective_batch_size,
           )
 
-          // 5b. Bidirectional execution-time deletion audit before commit (REQ-06, D-07)
+          // 5b. Bidirectional execution-time deletion audit before commit
           assert_executed_deletions_approved(approved_diff, enforce_audit)
 
           // 6. Seed ScopedSequence initializers (Max / Replace) and enforce no-seed assertions

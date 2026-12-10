@@ -1082,7 +1082,7 @@ async fn run_c3_z3_multi_instance_isolation_and_guards(
 }
 
 ///|
-async test "[Q06-C3-Z3] parallel worktree hygiene & runtime backward compatibility (legacy RuntimeHook/ComputationHandle/Scheduler contracts unbroken, sync+async coexistence, multi-instance engine isolation) on SQLite & real PostgreSQL" {
+async test "parallel worktree hygiene & runtime backward compatibility (legacy RuntimeHook/ComputationHandle/Scheduler contracts unbroken, sync+async coexistence, multi-instance engine isolation) on SQLite & real PostgreSQL" {
   // 1. SQLite: legacy pure-sync contract, sync+async coexistence, and multi-instance isolation
   let s1 = @driver.SqliteDriver::open_memory()
   run_c3_z3_pure_legacy_sync_contract(s1)

@@ -1,6 +1,6 @@
 ///|
 /// Single authoritative transactional state table storing global dictionary,
-/// global computation values, and global atomic state (`D-04`).
+/// global computation values, and global atomic state.
 pub let real_dictionary_table_name : String = "_RealDictionary_"
 
 ///|

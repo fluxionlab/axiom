@@ -1,5 +1,5 @@
 ///|
-/// Lifecycle status of a durable `_ScheduledTrigger_` row (`REQ-04`, `REQ-05`, `D-05`).
+/// Lifecycle status of a durable `_ScheduledTrigger_` row.
 #derive(Eq, Debug)
 pub(all) enum ScheduledTriggerStatus {
   Pending
@@ -27,7 +27,7 @@ pub fn ScheduledTriggerStatus::to_db_string(
 
 ///|
 /// Decodes a canonical database status string into `ScheduledTriggerStatus`.
-/// Unknown strings return `None` so callers fail closed (`C-02`).
+/// Unknown strings return `None` so callers fail closed.
 pub fn ScheduledTriggerStatus::from_db_string(
   raw : String,
 ) -> ScheduledTriggerStatus? {
@@ -55,7 +55,7 @@ pub fn ScheduledTriggerStatus::is_terminal(
 }
 
 ///|
-/// Unified three-source trigger kind stored in `_ScheduledTrigger_` (`D-05`).
+/// Unified three-source trigger kind stored in `_ScheduledTrigger_`.
 #derive(Eq, Debug)
 pub(all) enum ScheduledTriggerKind {
   Spec
@@ -64,7 +64,7 @@ pub(all) enum ScheduledTriggerKind {
 }
 
 ///|
-/// Encodes `ScheduledTriggerKind` to its canonical database string (`D-05`).
+/// Encodes `ScheduledTriggerKind` to its canonical database string.
 pub fn ScheduledTriggerKind::to_db_string(
   self : ScheduledTriggerKind,
 ) -> String {
@@ -76,7 +76,7 @@ pub fn ScheduledTriggerKind::to_db_string(
 }
 
 ///|
-/// Decodes a canonical database `trigger_kind` string. Unknown strings return `None` (`C-02`).
+/// Decodes a canonical database `trigger_kind` string. Unknown strings return `None`.
 pub fn ScheduledTriggerKind::from_db_string(
   raw : String,
 ) -> ScheduledTriggerKind? {
@@ -112,7 +112,7 @@ pub(all) struct ScheduledTriggerEntry {
 }
 
 ///|
-/// Per-trigger execution outcome returned by `drain_due_triggers` (`REQ-05`, `C-02`).
+/// Per-trigger execution outcome returned by `drain_due_triggers`.
 #derive(Eq, Debug)
 pub(all) enum DrainTriggerOutcome {
   Fired(
@@ -152,7 +152,7 @@ pub(all) enum DrainTriggerOutcome {
 }
 
 ///|
-/// Durable `_ScheduledTrigger_` engine (`REQ-01`, `REQ-04`, `REQ-05`, `D-01`, `D-03`, `D-05`, `D-09`).
+/// Durable `_ScheduledTrigger_` engine.
 /// Strictly Perceus cycle-free (never holds a back-reference to `@runtime.Controller`).
 pub struct ScheduledTriggerEngine {
   priv schema : @core.Schema
@@ -361,7 +361,7 @@ fn sort_scheduled_triggers_fifo(entries : Array[ScheduledTriggerEntry]) -> Unit 
 }
 
 ///|
-/// Idempotently upserts a `_ScheduledTrigger_` row inside an active SQL transaction (`D-05`).
+/// Idempotently upserts a `_ScheduledTrigger_` row inside an active SQL transaction.
 /// On conflict with `trigger_key`, refreshes `due_at_ms`, `generation_fence`, `payload_json`,
 /// resets `status` to `'pending'`, `attempts` to `0`, and clears lease/error/fired fields.
 async fn upsert_scheduled_trigger_in_tx(
@@ -508,7 +508,7 @@ async fn upsert_scheduled_trigger_in_tx(
 
 ///|
 /// Cancels any `pending` `_ScheduledTrigger_` row matching `trigger_key`.
-/// Structurally preserves `leased` rows under exclusive worker ownership (`BUG-M02-04`, `BUG-M02-05`):
+/// Structurally preserves `leased` rows under exclusive worker ownership (exclusive active-lease ownership):
 /// only explicit `ScheduledTriggerEngine::cancel_trigger` revokes an active lease directly,
 /// while external concurrent business transactions that invalidate a leased host are
 /// resolved authoritatively via in-tx precondition verification in the owning worker.
@@ -888,7 +888,7 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_setup(
 }
 
 ///|
-/// Explicitly opts into `PlanDriven` blind set-update optimization (`D-03`).
+/// Explicitly opts into `PlanDriven` blind set-update optimization.
 /// `CompiledSchemaPlan` Pass 3 statically registers `due_at_property`, `fence_property`,
 /// and `match_exp` columns in `live_old_columns`, so unrelated column updates skip pre-SELECT.
 pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn requires_full_old_record(
@@ -947,7 +947,7 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_tim
 
 ///|
 /// Synchronizes declarative `ScheduledTriggerSpec` entries atomically inside the
-/// committing SQL transaction (`REQ-04`, `D-03`, `D-05`, `BUG-M02-03`).
+/// committing SQL transaction.
 /// Evaluates both local-only and relation-path `match_exp` using the single authoritative
 /// `@storage.ERStorage` evaluator while preserving `PlanDriven` blind set-updates.
 pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
@@ -1182,7 +1182,7 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
   }
 
   // Reconcile specs with non-local relation-path `match_exp` when a related entity
-  // (e.g., `Org` in `org.tier == "vip"`) was mutated in this transaction (`BUG-M02-03`).
+  // (e.g., `Org` in `org.tier == "vip"`) was mutated in this transaction.
   for spec in self.schema.scheduled_triggers {
     if !spec_has_non_local_match_exp(self.table_map, spec) {
       continue
@@ -1332,7 +1332,7 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_async_schedu
 }
 
 ///|
-/// Claims up to `limit` due `_ScheduledTrigger_` entries inside an active transaction (`D-03`).
+/// Claims up to `limit` due `_ScheduledTrigger_` entries inside an active transaction.
 /// - PostgreSQL (`supports_for_update_skip_locked`): single atomic `FOR UPDATE SKIP LOCKED` CTE.
 /// - SQLite: candidate `SELECT` + conditional CAS `UPDATE ... RETURNING ...`.
 async fn claim_due_triggers_in_tx(
@@ -1542,8 +1542,8 @@ async fn claim_due_triggers_in_tx(
 ///|
 /// Verifies exclusive lease ownership (`status = 'leased'`, `lease_owner`, and
 /// `lease_expires_at_ms` fencing token) inside an active transaction and returns the
-/// single authoritative `TriggerDispatchProgress` stored directly on `_ScheduledTrigger_`
-/// (`BUG-M02-06`). Returns `None` if lease ownership was lost.
+/// single authoritative `TriggerDispatchProgress` stored directly on `_ScheduledTrigger_`.
+/// Returns `None` if lease ownership was lost.
 async fn verify_trigger_lease_and_progress_in_tx(
   tx : &@driver.TransactionConn,
   trigger_id : Int64,
@@ -1618,7 +1618,7 @@ async fn verify_trigger_lease_in_tx(
 
 ///|
 /// Reads lease ownership and authoritative `dispatch_progress_json` from `_ScheduledTrigger_`
-/// outside a transaction (Step 1 of multi-stage dispatch, `BUG-M02-06`).
+/// outside a transaction (Step 1 of multi-stage dispatch).
 async fn load_leased_trigger_progress(
   driver : &@driver.DatabaseDriver,
   trigger_id : Int64,
@@ -1678,7 +1678,7 @@ async fn load_leased_trigger_progress(
 /// Persists multi-stage dispatch progress directly onto `_ScheduledTrigger_` under strict
 /// active lease ownership (`status = 'leased' AND lease_owner = ... AND lease_expires_at_ms = ...`).
 /// Returns `false` if the worker lost its lease (cancelled, re-armed, or reclaimed), ensuring
-/// an expired worker can never overwrite another worker's progress or a re-armed cycle (`BUG-M02-06`).
+/// an expired worker can never overwrite another worker's progress or a re-armed cycle.
 async fn save_trigger_dispatch_progress(
   controller : @runtime.Controller,
   entry : ScheduledTriggerEntry,
@@ -2094,7 +2094,7 @@ async fn propagate_trigger_events_in_tx(
 ///|
 /// Authoritative per-trigger multi-stage dispatch progress stored directly inside
 /// `_ScheduledTrigger_.dispatch_progress_json` (single authoritative carrier scoped to a
-/// single armed cycle and protected by active lease ownership, `BUG-M02-06`).
+/// single armed cycle and protected by active lease ownership).
 priv struct TriggerDispatchProgress {
   mut inter_done : Bool
   mut es_done : Bool
@@ -2137,7 +2137,7 @@ fn encode_trigger_dispatch_progress(p : TriggerDispatchProgress) -> String {
 
 ///|
 /// Records a trigger execution failure into `_ScheduledTrigger_` under the single
-/// authoritative lease-ownership invariant (`BUG-M02-01`, `BUG-M02-04`, `BUG-M02-05`):
+/// authoritative lease-ownership invariant:
 /// - Strictly requires `status = 'leased' AND lease_owner = $lease_owner` (never
 ///   matches `status = 'cancelled'`, so an external `cancel_trigger` can NEVER be resurrected).
 /// - When no self-dispatched stage has committed yet, re-verifies host preconditions
@@ -2181,7 +2181,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
         None =>
           // Lease was explicitly revoked (`cancel_trigger`), re-armed, or reclaimed
           // by another active worker: perform ZERO writes so active successor
-          // progress and newly armed rows remain strictly untouched (`BUG-M02-06`).
+          // progress and newly armed rows remain strictly untouched.
           return None
       }
       let any_stage_done = prog.inter_done || prog.es_done
@@ -2938,7 +2938,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
 
 ///|
 /// Executes a `ScheduledTriggerSpec` that dispatches `target_interaction` and/or
-/// `target_event_source` strictly OUTSIDE any active transaction (`N-03`, `BUG-M02-01`, `BUG-M02-06`),
+/// `target_event_source` strictly OUTSIDE any active transaction,
 /// preventing nested SQLite transactions, PostgreSQL self-deadlocks, lost failure retries,
 /// cross-cycle progress leakage, late-worker clobbering, and duplicate non-idempotent
 /// patch/dispatch execution across retries:
@@ -3077,11 +3077,11 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
 
   let mut total_mutations : Int32 = 0
 
-  // Step 2: Dispatch `target_interaction` and/or `target_event_source` OUTSIDE any tx (`N-03`),
+  // Step 2: Dispatch `target_interaction` and/or `target_event_source` OUTSIDE any tx,
   // BEFORE mutating host via `on_due_patches`. Because `before_commit` never cancels `leased`
-  // rows, our worker retains authoritative ownership across host AND related-entity edits (`BUG-M02-04`).
+  // rows, our worker retains authoritative ownership across host AND related-entity edits.
   // Per-stage progress is persisted directly onto `_ScheduledTrigger_.dispatch_progress_json`
-  // guarded by active lease ownership (`BUG-M02-06`).
+  // guarded by active lease ownership.
   match spec.target_interaction {
     Some(iname) if !progress.inter_done => {
       let ictx = build_trigger_interaction_context(spec, entry, effective_now)
@@ -3146,7 +3146,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
       )
       if !lease_ok {
         // Lease was lost (cancelled, re-armed, or reclaimed by another active worker):
-        // perform ZERO writes so active successor progress is never wiped (`BUG-M02-06`).
+        // perform ZERO writes so active successor progress is never wiped.
         // If Step 2 dispatch itself re-armed this trigger to a NEW future `pending` deadline
         // (`attempts = 0`), preserve that `pending` row while reporting `Fired`.
         if any_stage_done && spec.on_due_patches.length() == 0 {
@@ -3532,7 +3532,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
 
 ///|
 /// Executes a `RealTime` / `on_schedule_timer` due trigger inside a single retryable
-/// framework transaction (`REQ-05`, `D-09`, `N-02`).
+/// framework transaction.
 async fn ScheduledTriggerEngine::execute_realtime_trigger(
   self : ScheduledTriggerEngine,
   controller : @runtime.Controller,
@@ -3715,7 +3715,7 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
 }
 
 ///|
-/// Builds the canonical `_RealDictionary_` settlement key for an `ExternalProcess` host (`D-06`).
+/// Builds the canonical `_RealDictionary_` settlement key for an `ExternalProcess` host.
 fn external_process_settled_dict_key(
   process_name : String,
   record_id : String,
@@ -3725,7 +3725,7 @@ fn external_process_settled_dict_key(
 
 ///|
 /// Checks whether a `_RealDictionary_` settlement marker indicates a terminal outcome
-/// for `attempt_fence` (`D-06`, `N-04`, `BUG-M03-01`). Delegates to the single authoritative
+/// for `attempt_fence`. Delegates to the single authoritative
 /// `parse_external_process_settled_marker` parser in `external_process.mbt`.
 fn is_external_process_fence_terminally_settled(
   stored : @driver.SqlValue?,
@@ -3740,7 +3740,7 @@ fn is_external_process_fence_terminally_settled(
 ///|
 /// Executes an `ExternalProcessTimeout` due trigger atomically inside a single retryable
 /// framework transaction, enforcing `attempt_fence == generation_fence` and `_RealDictionary_`
-/// terminal idempotency (`D-05`, `D-06`, `N-04`).
+/// terminal idempotency.
 async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
   self : ScheduledTriggerEngine,
   controller : @runtime.Controller,
@@ -4072,7 +4072,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
 /// Claims up to `limit` due `_ScheduledTrigger_` entries (`due_at_ms <= now_ms` or
 /// expired leases) with multi-replica safety (PostgreSQL `FOR UPDATE SKIP LOCKED`,
 /// SQLite atomic CAS) and executes each trigger under generation-fence protection
-/// (`REQ-05`, `D-03`, `D-05`, `D-09`, `N-02`, `N-03`).
+/// across due trigger rows.
 pub async fn ScheduledTriggerEngine::drain_due_triggers(
   self : ScheduledTriggerEngine,
   controller : @runtime.Controller,
@@ -4198,8 +4198,8 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
 }
 
 ///|
-/// Top-level convenience entry point draining due `_ScheduledTrigger_` rows for `controller`
-/// (`REQ-05`, `D-01`, `D-09`). Delegates directly to `ScheduledTriggerEngine::drain_due_triggers`.
+/// Top-level convenience entry point draining due `_ScheduledTrigger_` rows for `controller`.
+/// Delegates directly to `ScheduledTriggerEngine::drain_due_triggers`.
 pub async fn drain_due_triggers(
   controller : @runtime.Controller,
   now_ms~ : Int64? = None,
@@ -4355,7 +4355,7 @@ pub async fn ScheduledTriggerEngine::list_triggers(
 
 ///|
 /// Reclaims expired `_ScheduledTrigger_` leases (`status = 'leased'` and
-/// `lease_expires_at_ms <= now_ms`) back to `'pending'` (`REQ-05`).
+/// `lease_expires_at_ms <= now_ms`) back to `'pending'`.
 pub async fn ScheduledTriggerEngine::reclaim_expired_leases(
   self : ScheduledTriggerEngine,
   driver : &@driver.DatabaseDriver,

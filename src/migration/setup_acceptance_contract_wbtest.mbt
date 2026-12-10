@@ -709,7 +709,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
     assert_eq(syn_viols.length(), 0)
   }
 
-  // 8. DEF-C1-01 regression: full MatchOp + compound And/Or/Not PartialUnique catalog reconciliation
+  // 8. PartialUnique catalog reconciliation regression: full MatchOp + compound And/Or/Not PartialUnique catalog reconciliation
   // on freshly Controller::setup()'d SQLite & real PostgreSQL (0 false positives + strict drift detection)
   let pred_constraints : Array[@core.UniqueConstraint] = [
     @core.UniqueConstraint::new(
@@ -986,7 +986,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
 }
 
 ///|
-async test "[Q07-C1-A1] setup acceptance, declared read compatibility, accept_model_hashes validation, and logical+catalog SchemaSupersetError on SQLite & PG" {
+async test "setup acceptance, declared read compatibility, accept_model_hashes validation, and logical+catalog SchemaSupersetError on SQLite & PG" {
   // 1. Validate SetupMigrationOptions rules (max-2, empty, duplicate, conflict with install/migrate)
   let invalid_cases : Array[SetupMigrationOptions] = [
     SetupMigrationOptions::attach(accept_model_hashes=["a", "b", "c"]),
@@ -1007,7 +1007,7 @@ async test "[Q07-C1-A1] setup acceptance, declared read compatibility, accept_mo
     assert_true(rejected)
   }
 
-  // 1b. Direct SQL predicate canonicalizer precedence & PG deparse invariants (DEF-C1-01)
+  // 1b. Direct SQL predicate canonicalizer precedence & PG deparse invariants
   assert_true(
     normalize_sql_predicate("(a = 1 AND b = 2) OR c = 3") !=
     normalize_sql_predicate("a = 1 AND (b = 2 OR c = 3)"),

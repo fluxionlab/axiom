@@ -1638,7 +1638,7 @@ fn walk_nested_relation_path(
             }
         }
         // Record lifecycle (`Create`/`Delete`) dependency on every traversed hop target
-        // (closes D-C8-01 intermediate FilteredEntity/MergedEntity/Entity hops).
+        // (handles intermediate FilteredEntity/MergedEntity/Entity hops).
         push_unique_nested_rule(
           out,
           NestedDepRule::EntityLifecycle(ep.target_entity),
@@ -1652,7 +1652,7 @@ fn walk_nested_relation_path(
   if walked_hops > 0 {
     // Use `segs[walked_hops]` (the actual column on `cur_entity`) rather than
     // `segs[segs.length() - 1]` so relation hops ending in a JSON column path
-    // (e.g. `customer.meta.tag`) track the top-level JSON column `meta` (closes N-04(1)).
+    // (e.g. `customer.meta.tag`) track the top-level JSON column `meta` (tracks nested JSON columns through relation hops).
     let leaf = segs[walked_hops]
     push_unique_nested_rule(
       out,
@@ -1743,7 +1743,7 @@ fn analyze_agg_filter(
                 all_local = false
               } else {
                 // Local JSON dot path (e.g. `meta.tag` on `base`): watch its top-level column
-                // and remain local for O(1) incremental evaluation (closes N-04(2)).
+                // and remain local for O(1) incremental evaluation (keeps local JSON predicates incremental).
                 push_unique_str(locals, top_level_segment(inner))
               }
             }

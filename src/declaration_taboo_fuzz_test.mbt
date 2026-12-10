@@ -1,4 +1,4 @@
-// Declaration-surface taboo conformance & legal-twin fuzz suite (`D-04`).
+// Declaration-surface taboo conformance & legal-twin fuzz suite.
 //
 // Verifies that every registered declaration/build/first-use taboo guard fires
 // deterministically with its exact structured error variant inside any randomly
@@ -5208,9 +5208,9 @@ async fn run_declaration_taboo_matrix(
 }
 
 ///|
-/// `[Q08-C2-T2]` Declaration taboo conformance & legal-twin fuzz matrix across
+/// Declaration taboo conformance & legal-twin fuzz matrix across
 /// deterministic `mulberry32` random surrounding schemas (`AXIOM_TABOO_SEEDS`, default 40).
-async test "[Q08-C2-T2] declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins" {
+async test "declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins" {
   let seeds = parse_taboo_seeds()
   let report = run_declaration_taboo_matrix(seeds)
   assert_true(report.taboo_cells >= 80)
@@ -5230,10 +5230,10 @@ async test "[Q08-C2-T2] declaration_taboo_fuzz random surrounding-schema taboo m
 }
 
 ///|
-/// `[Q08-C2-T3]` Bad-truth sensitivity self-check proving the declaration taboo
+/// Bad-truth sensitivity self-check proving the declaration taboo
 /// oracle immediately fails whenever a taboo guard is bypassed, raises the wrong
 /// error family, or over-tightens against a legal twin.
-async test "[Q08-C2-T3] declaration_taboo_fuzz bad-truth sensitivity self-check" {
+async test "declaration_taboo_fuzz bad-truth sensitivity self-check" {
   // 1. Fault injection: swallowing an identity guard MUST fail the oracle with exact cell & seed
   let r1 = run_declaration_taboo_matrix(
     2,
@@ -5545,10 +5545,10 @@ priv struct CompileTimeTabooEntry {
 }
 
 ///|
-/// `[Q08-C2-T4]` Registry and typed signature audit for declaration taboos that
+/// Registry and typed signature audit for declaration taboos that
 /// exist in dynamically-typed TypeScript `interaqt` but are eliminated at compile
 /// time by MoonBit's strong static type system and closed ADTs.
-test "[Q08-C2-T4] compile-time unrepresentable taboo registry and static type-signature audit" {
+test "compile-time unrepresentable taboo registry and static type-signature audit" {
   let registry : Array[CompileTimeTabooEntry] = [
     {
       id: "ct_non_function_default_value_literal",

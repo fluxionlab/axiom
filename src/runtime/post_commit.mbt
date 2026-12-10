@@ -189,7 +189,7 @@ pub async fn AfterDispatchContext::find_page(
 }
 
 ///|
-/// Explicitly rejects nested `dispatch` calls from within `after_dispatch` handlers (`D-05`).
+/// Explicitly rejects nested `dispatch` calls from within `after_dispatch` handlers.
 pub fn AfterDispatchContext::dispatch(
   self : AfterDispatchContext,
   nested_interaction_name : String,

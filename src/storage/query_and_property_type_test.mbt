@@ -678,14 +678,14 @@ async fn verify_q1_match_exp_and_3vl(driver : &@driver.DatabaseDriver) -> Unit {
 }
 
 ///|
-async test "[Q03-C1-Q1] SQLite MatchExp full operator matrix and Kleene 3-valued NULL semantics" {
+async test "SQLite MatchExp full operator matrix and Kleene 3-valued NULL semantics" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q1_match_exp_and_3vl(driver)
   driver.close()
 }
 
 ///|
-async test "[Q03-C1-Q1] PostgreSQL MatchExp full operator matrix and Kleene 3-valued NULL semantics" {
+async test "PostgreSQL MatchExp full operator matrix and Kleene 3-valued NULL semantics" {
   @driver.with_isolated_pg_db("q03_c1_q1", async fn(pg) {
     let driver : &@driver.DatabaseDriver = pg
     verify_q1_match_exp_and_3vl(driver)
@@ -1491,14 +1491,14 @@ async fn verify_q2_dotted_paths_and_nested_relation_match(
 }
 
 ///|
-async test "[Q03-C1-Q2] SQLite multi-hop dotted paths, nested RelationMatch/RelationLinkMatch, symmetric exist, and fail-fast" {
+async test "SQLite multi-hop dotted paths, nested RelationMatch/RelationLinkMatch, symmetric exist, and fail-fast" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q2_dotted_paths_and_nested_relation_match(driver)
   driver.close()
 }
 
 ///|
-async test "[Q03-C1-Q2] PostgreSQL multi-hop dotted paths, nested RelationMatch/RelationLinkMatch, symmetric exist, and fail-fast" {
+async test "PostgreSQL multi-hop dotted paths, nested RelationMatch/RelationLinkMatch, symmetric exist, and fail-fast" {
   @driver.with_isolated_pg_db("q03_c1_q2", async fn(pg) {
     let driver : &@driver.DatabaseDriver = pg
     verify_q2_dotted_paths_and_nested_relation_match(driver)
@@ -1904,14 +1904,14 @@ async fn verify_q3_arena_attribute_query_and_modifier(
 }
 
 ///|
-async test "[Q03-C1-Q3] SQLite multi-level Arena AttributeQuery tree hydration and cross-dialect Modifier pagination" {
+async test "SQLite multi-level Arena AttributeQuery tree hydration and cross-dialect Modifier pagination" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q3_arena_attribute_query_and_modifier(driver)
   driver.close()
 }
 
 ///|
-async test "[Q03-C1-Q3] PostgreSQL multi-level Arena AttributeQuery tree hydration and cross-dialect Modifier pagination" {
+async test "PostgreSQL multi-level Arena AttributeQuery tree hydration and cross-dialect Modifier pagination" {
   @driver.with_isolated_pg_db("q03_c1_q3", async fn(pg) {
     let driver : &@driver.DatabaseDriver = pg
     verify_q3_arena_attribute_query_and_modifier(driver)
@@ -2473,14 +2473,14 @@ async fn verify_p1_custom_property_type_registry(
 }
 
 ///|
-async test "[Q03-C1-P1] SQLite per-instance custom PropertyTypeRegistry codec, match operators, and roundtrip" {
+async test "SQLite per-instance custom PropertyTypeRegistry codec, match operators, and roundtrip" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_p1_custom_property_type_registry(driver)
   driver.close()
 }
 
 ///|
-async test "[Q03-C1-P1] PostgreSQL per-instance custom PropertyTypeRegistry codec, match operators, and roundtrip" {
+async test "PostgreSQL per-instance custom PropertyTypeRegistry codec, match operators, and roundtrip" {
   @driver.with_isolated_pg_db("q03_c1_p1", async fn(pg) {
     let driver : &@driver.DatabaseDriver = pg
     verify_p1_custom_property_type_registry(driver)

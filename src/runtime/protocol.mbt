@@ -80,7 +80,7 @@ pub(all) enum ComputationOutput {
 ///|
 /// Declarative timer scheduling or cancellation request forwarded from synchronous
 /// computations (such as `RealTime`) to durable `_ScheduledTrigger_` hooks via
-/// `RuntimeHook::on_schedule_timer` (`REQ-06`, `D-10`).
+/// `RuntimeHook::on_schedule_timer`.
 #derive(Eq, Debug)
 pub(all) struct TimerScheduleRequest {
   trigger_key : String
@@ -963,7 +963,7 @@ pub type ComputationBuilder = (String, ComputationTarget, @core.ComputationSpec)
 /// Binding-aware factory closure constructing a `&ComputationHandle` from a full
 /// normalized `@core.ComputationBinding` (exposing `join_key`, `version`, `module_name`, etc.).
 /// Registered via `ComputationRegistry::register_binding_factory` and prioritized over
-/// legacy `ComputationBuilder` factories (`D-02`, `D-08`).
+/// legacy `ComputationBuilder` factories.
 pub type ComputationBindingBuilder = (
   String,
   ComputationTarget,
@@ -1032,7 +1032,7 @@ pub fn ComputationRegistry::register_factory(
 ///|
 /// Registers a binding-aware factory builder for an operator kind. Takes precedence
 /// over `register_factory` when resolving `schema.resolved_bindings()`, giving operators
-/// direct access to `binding.join_key`, `binding.version`, and binding metadata (`D-02`, `D-08`).
+/// direct access to `binding.join_key`, `binding.version`, and binding metadata.
 pub fn ComputationRegistry::register_binding_factory(
   self : ComputationRegistry,
   kind_key : String,
@@ -1363,7 +1363,7 @@ pub fn ComputationRegistry::resolve_schema_handles(
 }
 
 ///|
-/// Two-phase transactional & lifecycle extension hook interface (`REQ-06`, `D-10`).
+/// Two-phase transactional & lifecycle extension hook interface.
 /// - Phase 1 (`after_propagation_before_finalize`): runs after `Scheduler::propagate`
 ///   converges and BEFORE `after_dispatch` and idempotency finalization. Returned
 ///   events trigger a single non-reentrant propagation wave (never re-invoking Phase 1).
@@ -1414,13 +1414,13 @@ impl RuntimeHook with fn on_schedule_timer(_self, _tx, _ctx, _request) {
 ///|
 /// Conservative default: custom/dynamic `RuntimeHook` implementations receive full `old_record`
 /// snapshots on entity updates unless they explicitly opt into `PlanDriven` optimization
-/// by overriding `requires_full_old_record` to return `false` (`D-03`).
+/// by overriding `requires_full_old_record` to return `false`.
 impl RuntimeHook with fn requires_full_old_record(_self, _record_name) {
   true
 }
 
 ///|
-/// Subject erasure mode passed to `PiiErasureHook::on_erase_subject` (`REQ-06`, `D-10`).
+/// Subject erasure mode passed to `PiiErasureHook::on_erase_subject`.
 #derive(Eq, Debug)
 pub(all) enum PiiErasureMode {
   Erase
@@ -1428,7 +1428,7 @@ pub(all) enum PiiErasureMode {
 }
 
 ///|
-/// Semantic alias constructor for `PiiErasureMode::Erase` (`D-09`, `C03-07`).
+/// Semantic alias constructor for `PiiErasureMode::Erase`.
 pub fn PiiErasureMode::delete() -> PiiErasureMode {
   PiiErasureMode::Erase
 }

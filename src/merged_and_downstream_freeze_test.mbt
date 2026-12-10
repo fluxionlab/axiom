@@ -1,7 +1,7 @@
 ///|
 /// End-to-end tests for:
-/// - `[Q03-C2-M1]`: Controller + DerivedFieldGuard + Count convergence over MergedEntity / concrete inputs / FilteredEntity-over-MergedEntity.
-/// - `[Q03-C2-D1]`: Downstream Q-04 / Q-05 / Q-06 frozen public interface check:
+/// - MergedEntity convergence: Controller + DerivedFieldGuard + Count convergence over MergedEntity / concrete inputs / FilteredEntity-over-MergedEntity.
+/// - Downstream frozen public interface check:
 ///     1. Namespaced EventSource / Interaction (`<namespace>:<interactionName>`) in core + Controller::dispatch;
 ///     2. Scheduler all 4 `ComputationTarget::Property` paths mounted on a `Relation`
 ///        (`initialize_all`, `propagate` Phase A, `read_target_current_value`, `apply_computation_output`)
@@ -477,14 +477,14 @@ async fn verify_m1_controller_and_counts_suite(
 }
 
 ///|
-async test "[Q03-C2-M1] Controller DerivedFieldGuard and Count convergence over MergedEntity on SQLite" {
+async test "Controller DerivedFieldGuard and Count convergence over MergedEntity on SQLite" {
   let db = @driver.SqliteDriver::open_memory()
   verify_m1_controller_and_counts_suite(db)
   @driver.DatabaseDriver::close(db)
 }
 
 ///|
-async test "[Q03-C2-M1] Controller DerivedFieldGuard and Count convergence over MergedEntity on PostgreSQL" {
+async test "Controller DerivedFieldGuard and Count convergence over MergedEntity on PostgreSQL" {
   @driver.with_isolated_pg_db("q03_c2_m1_ctrl", async fn(pg) {
     verify_m1_controller_and_counts_suite(pg)
   })
@@ -498,7 +498,7 @@ async fn verify_d1_downstream_freeze_suite(
   assert_true(@driver.get_env("PATH") is Some(_))
   assert_eq(@driver.get_env("AXIOM_NONEXISTENT_ENV_VAR_Q03_D1"), None)
 
-  // 2. Build schema exercising ALL Q-04 / Q-05 / Q-06 frozen interfaces in reverse declaration order:
+  // 2. Build schema exercising all downstream frozen interfaces in reverse declaration order:
   //    - Namespaced EventSource + Interaction (`ApprovalFlow:approve`)
   //    - Relation with derived property (`Membership.effectiveScore`) + downstream FilteredRelation (`HighScoreMembership`) + Count (`highScoreCount`)
   //    - Time-dependent `Task.isExpired` + downstream FilteredEntity (`ExpiredTasks`) + Count (`expiredTaskCount`)
@@ -885,14 +885,14 @@ async fn verify_d1_downstream_freeze_suite(
 }
 
 ///|
-async test "[Q03-C2-D1] Downstream Q-04/Q-05/Q-06 frozen interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite" {
+async test "Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on SQLite" {
   let db = @driver.SqliteDriver::open_memory()
   verify_d1_downstream_freeze_suite(db)
   @driver.DatabaseDriver::close(db)
 }
 
 ///|
-async test "[Q03-C2-D1] Downstream Q-04/Q-05/Q-06 frozen interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on PostgreSQL" {
+async test "Downstream frozen public interfaces (namespaced Interaction, Scheduler relation Property 4 paths, recompute_time_dependent, get_env) on PostgreSQL" {
   @driver.with_isolated_pg_db("q03_c2_d1", async fn(pg) {
     verify_d1_downstream_freeze_suite(pg)
   })
@@ -1164,14 +1164,14 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
 }
 
 ///|
-async test "[Q03-C2-M2] Controller MergedRelation concrete-input Scheduler property, FilteredRelation cascade, and common_properties DerivedFieldGuard on SQLite" {
+async test "Controller MergedRelation concrete-input Scheduler property, FilteredRelation cascade, and common_properties DerivedFieldGuard on SQLite" {
   let db = @driver.SqliteDriver::open_memory()
   verify_m2_merged_relation_and_common_derived_suite(db)
   @driver.DatabaseDriver::close(db)
 }
 
 ///|
-async test "[Q03-C2-M2] Controller MergedRelation concrete-input Scheduler property, FilteredRelation cascade, and common_properties DerivedFieldGuard on PostgreSQL" {
+async test "Controller MergedRelation concrete-input Scheduler property, FilteredRelation cascade, and common_properties DerivedFieldGuard on PostgreSQL" {
   @driver.with_isolated_pg_db("q03_c2_m2_ctrl", async fn(pg) {
     verify_m2_merged_relation_and_common_derived_suite(pg)
   })
@@ -1294,15 +1294,15 @@ impl @runtime.ComputationHandle for RelDoubledWeightHandle with fn apply_event(
 }
 
 ///|
-/// Regression suite for DEF-C5-01 (`MergedRelation.common_properties` derived property across
+/// Regression suite for MergedRelation common_properties (`MergedRelation.common_properties` derived property across
 /// `Schema::derived_fields`, `ComputationRegistry::resolve_schema_handles(strict=true)`,
-/// `DerivedFieldGuard`, and `Controller` execution), DEF-C5-03 (`CountHandle` `InlineFkHost`
-/// on `MergedEntity` concrete input and `FilteredEntity` host), and DEF-C5-05 (Controller
+/// `DerivedFieldGuard`, and `Controller` execution), InlineFkHost Count (`CountHandle` `InlineFkHost`
+/// on `MergedEntity` concrete input and `FilteredEntity` host), and synthetic event isolation (Controller
 /// `Count` convergence with zero synthetic base-table event leakage).
 async fn verify_c5_runtime_and_count_regressions_suite(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
-  // ---- Part A: DEF-C5-01 (MergedRelation.common_properties derived field) ----
+  // ---- Part A: (MergedRelation.common_properties derived field) ----
   let node = @core.Entity::new("Node", properties=[
     @core.Property::string("name", nullable=false),
   ])
@@ -1455,7 +1455,7 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     .unwrap()
   assert_eq(la_upd.get("doubledWeight"), Some(@driver.SqlValue::Int(40L)))
 
-  // ---- Part B: DEF-C5-03 (CountHandle InlineFkHost on MergedEntity concrete input & FilteredEntity host) ----
+  // ---- Part B: (CountHandle InlineFkHost on MergedEntity concrete input & FilteredEntity host) ----
   let dept = @core.Entity::new("C5Dept", properties=[
     @core.Property::string("title", nullable=false),
     @core.Property::boolean(
@@ -1700,7 +1700,7 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     .unwrap()
   assert_eq(u1_r2.get("teamCount"), Some(@driver.SqlValue::Int(0L)))
 
-  // ---- Part C: DEF-C5-05 (Controller Count convergence + zero synthetic base events in DispatchResult) ----
+  // ---- Part C: (Controller Count convergence + zero synthetic base events in DispatchResult) ----
   let fi_p = @core.Entity::new("C5FiPerson", properties=[
     @core.Property::string("name", nullable=false),
     @core.Property::boolean(
@@ -1813,21 +1813,21 @@ async fn verify_c5_runtime_and_count_regressions_suite(
 }
 
 ///|
-async test "[Q03-C2-M1] DEF-C5-01/03/05 regressions (MergedRelation.common_properties derived, InlineFkHost Count on merged input & FilteredEntity, zero synthetic base leak) on SQLite" {
+async test "regressions (MergedRelation.common_properties derived, InlineFkHost Count on merged input & FilteredEntity, zero synthetic base leak) on SQLite" {
   let db = @driver.SqliteDriver::open_memory()
   verify_c5_runtime_and_count_regressions_suite(db)
   @driver.DatabaseDriver::close(db)
 }
 
 ///|
-async test "[Q03-C2-M1] DEF-C5-01/03/05 regressions (MergedRelation.common_properties derived, InlineFkHost Count on merged input & FilteredEntity, zero synthetic base leak) on PostgreSQL" {
+async test "regressions (MergedRelation.common_properties derived, InlineFkHost Count on merged input & FilteredEntity, zero synthetic base leak) on PostgreSQL" {
   @driver.with_isolated_pg_db("q03_c2_c5_rt", async fn(pg) {
     verify_c5_runtime_and_count_regressions_suite(pg)
   })
 }
 
 ///|
-/// Regression suite for DEF-C6-01:
+/// Regression suite for FilteredEntity/FilteredRelation leave/re-enter convergence:
 /// 1. FilteredEntity (`C6ActiveUser`) leave -> outside JoinTableLink add / InlineFkHost clear -> re-enter:
 ///    verifies DataBased Property counts (`InlineFkHost` teamCount & `JoinTableLink` tagCount) recompute
 ///    accurately on view re-entry (never stale, never double-incremented to 2), cascading into 2-level
@@ -2208,14 +2208,14 @@ async fn verify_c6_view_reentry_regressions_suite(
 }
 
 ///|
-async test "[Q03-C2-F3] DEF-C6-01 regression: FilteredEntity & FilteredRelation leave/mutate-outside/re-enter convergence and EventBased preservation on SQLite" {
+async test "regression: FilteredEntity & FilteredRelation leave/mutate-outside/re-enter convergence and EventBased preservation on SQLite" {
   let db = @driver.SqliteDriver::open_memory()
   verify_c6_view_reentry_regressions_suite(db)
   @driver.DatabaseDriver::close(db)
 }
 
 ///|
-async test "[Q03-C2-F3] DEF-C6-01 regression: FilteredEntity & FilteredRelation leave/mutate-outside/re-enter convergence and EventBased preservation on PostgreSQL" {
+async test "regression: FilteredEntity & FilteredRelation leave/mutate-outside/re-enter convergence and EventBased preservation on PostgreSQL" {
   @driver.with_isolated_pg_db("q03_c2_c6_reentry", async fn(pg) {
     verify_c6_view_reentry_regressions_suite(pg)
   })

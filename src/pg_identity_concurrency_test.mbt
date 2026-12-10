@@ -130,7 +130,7 @@ fn token_create_events(
 }
 
 ///|
-async test "[Q02-C2-S4] real PostgreSQL two-connection concurrent Entity.identity race (single-controller pool + dual-controller replicas, >=5 rounds) converges with downstream Count == 1" {
+async test "real PostgreSQL two-connection concurrent Entity.identity race (single-controller pool + dual-controller replicas, >=5 rounds) converges with downstream Count == 1" {
   let schema = build_pg_identity_race_schema()
   let race_rounds = 6
 

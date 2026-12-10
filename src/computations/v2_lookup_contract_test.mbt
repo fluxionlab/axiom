@@ -1,9 +1,9 @@
 ///|
-/// Axiom v2 M-02.1 contracts:
-/// - D-01 / REQ-03: `"Lookup"` factory registration (binding-aware & legacy),
+/// Axiom v2 Lookup contracts:
+/// - Factory registration: `"Lookup"` factory registration (binding-aware & legacy),
 ///   supporting multi-column `ComputationTarget::Properties` and single-column
 ///   `ComputationTarget::Property` mounts, plus direct `LookupHandle::new`.
-/// - D-04 / REQ-03: Bilateral join-derivative IVM `Delta(A join B) = (Delta A join B) (+) (A_after join Delta B)`:
+/// - Bilateral join-derivative IVM: Bilateral join-derivative IVM `Delta(A join B) = (Delta A join B) (+) (A_after join Delta B)`:
 ///   - 4D routing precision (unrelated host/target columns pruned with 0 host SQL);
 ///   - Forward leg atomic multi-column `RecordPatch` with declared `default_value` / `Null`
 ///     (zero stale fields on pointer switch, missing target, `Null` pointer, or `Null` target column),
@@ -14,7 +14,7 @@
 ///     and PG `FOR UPDATE` + post-lock pointer re-read + `FOR SHARE`);
 ///   - Composite `KeyEquiJoin`, `RelationPath` (inline FK & JoinTable), self-lookup, Relation host,
 ///     `FilteredEntity` target view, and multi-level DAG cascades (`LatestBy -> Lookup -> Keyed GroupBy / Max`).
-/// - D-08 / REQ-06: Independent full relational evaluation oracle + fresh-DB reconciliation +
+/// - Differential oracle: Independent full relational evaluation oracle + fresh-DB reconciliation +
 ///   `CompSqlSpyDriver` white-box assertions + bad-truth injection self-check on SQLite & Postgres.
 
 ///|
@@ -1921,7 +1921,7 @@ async test "v2 Lookup: 3-tier DAG cascade (LatestBy -> Lookup -> Keyed GroupBy S
 ///|
 // =============================================================================
 // Independent Full Relational Evaluation Oracle + Fresh-DB Reconciliation
-// + Bad-Truth Injection Self-Check (D-08 / REQ-06)
+// + Bad-Truth Injection Self-Check
 // =============================================================================
 
 ///|
@@ -2746,8 +2746,8 @@ async test "v2 Lookup: independent full relational oracle + fresh-DB reconciliat
 }
 
 ///|
-/// Bad-truth sensitivity self-check (D-08 / REQ-06):
-/// Proves the M-02.1 oracle and `CompSqlSpyDriver` immediately reject:
+/// Bad-truth sensitivity self-check:
+/// Proves the Lookup oracle and `CompSqlSpyDriver` immediately reject:
 /// 1. Stale field bleed when pointer switches to a target with `NULL` column or `NULL` pointer;
 /// 2. Spurious host `UPDATE` on historical unreferenced target mutation;
 /// 3. `Decimal(18, 6)` precision truncation via IEEE 754 `Double`.

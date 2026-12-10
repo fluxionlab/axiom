@@ -1,6 +1,6 @@
 ///|
 /// Shared deterministic `mulberry32` PRNG, seed-count configuration (`AXIOM_FUZZ_SEEDS`),
-/// PostgreSQL schema reset helper, and SQL value comparison utilities for Q-04
+/// PostgreSQL schema reset helper, and SQL value comparison utilities for computation
 /// generative fuzz test suites (`computation_generative_fuzz_test.mbt` and
 /// `event_computation_generative_fuzz_test.mbt`).
 priv struct CompFuzzRng {

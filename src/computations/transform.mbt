@@ -490,7 +490,7 @@ fn relation_endpoints_match(
 
 ///|
 /// 3-phase alignment for `Relation`-targeted `DataTrack` `Transform` supporting
-/// both `JoinTable` and `InlineForeignKey` layouts (`N-01`):
+/// both `JoinTable` and `InlineForeignKey` layouts:
 /// 1. Match retained edges by endpoints (preferring same index),
 /// 2. Delete all removed/orphan edges first via `delete_relation_in_tx(s, t)`,
 /// 3. Update retained join-table edge properties in place or create new edges.

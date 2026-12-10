@@ -1,6 +1,6 @@
 ///|
 /// External worker callback / lifecycle outcome for a declarative `ExternalProcessSpec`
-/// (`REQ-06`, `D-06`, `C-03`).
+/// with generation-fenced idempotent settlement.
 #derive(Eq, Debug)
 pub(all) enum ExternalProcessOutcome {
   Started
@@ -38,7 +38,7 @@ pub fn ExternalProcessOutcome::is_terminal(
 }
 
 ///|
-/// Idempotent settlement outcome returned by `settle_external_process` (`REQ-06`, `D-06`, `C-03`).
+/// Idempotent settlement outcome returned by `settle_external_process` with generation-fenced idempotent settlement.
 /// Stale zombie workers and duplicate deliveries return `StaleAttemptIgnored` / `AlreadySettled`
 /// with zero side effects rather than raising exceptions.
 #derive(Eq, Debug)
@@ -138,7 +138,7 @@ fn clear_active_started_settlement_tx(tx_id : Int64) -> Unit {
 }
 
 ///|
-/// Declarative `ExternalProcess` runtime engine (`REQ-01`, `REQ-06`, `D-01`, `D-03`, `D-04`, `D-06`, `N-04`).
+/// Declarative `ExternalProcess` runtime engine.
 /// Strictly Perceus cycle-free (never holds a back-reference to `@runtime.Controller`).
 pub struct ExternalProcessEngine {
   priv schema : @core.Schema
@@ -207,7 +207,7 @@ fn ExternalProcessEngine::resolve_storage_for_tx(
 }
 
 ///|
-/// Builds the canonical `_ScheduledTrigger_.trigger_key` for an `ExternalProcess` attempt timeout (`D-05`).
+/// Builds the canonical `_ScheduledTrigger_.trigger_key` for an `ExternalProcess` attempt timeout.
 fn external_process_timeout_key(
   process_name : String,
   record_id : String,
@@ -218,7 +218,7 @@ fn external_process_timeout_key(
 
 ///|
 /// Parsed per-attempt `_RealDictionary_` settlement marker for an `ExternalProcess` host
-/// (`D-06`, `N-04 ②`, `BUG-M03-01`).
+/// tracking the active attempt fence and state column.
 /// Canonical wire formats:
 /// - Terminal outcome: `"<fence>:<completed|failed|cancelled|expired>"`
 /// - Non-terminal `Started` with `state_property`: `"<fence>:started:<actual_state>"`
@@ -231,7 +231,7 @@ priv enum ExternalProcessSettledMarker {
 
 ///|
 /// Encodes a non-terminal `Started` settlement marker carrying the exact post-`on_started`
-/// runtime value of `state_property` (when present) (`BUG-M03-01`).
+/// runtime value of `state_property` (when present).
 fn encode_external_process_started_marker(
   attempt_fence : Int64,
   actual_state : String?,
@@ -243,7 +243,7 @@ fn encode_external_process_started_marker(
 }
 
 ///|
-/// Single authoritative parser for `_RealDictionary_` settlement markers (`D-06`, `N-04 ②`, `BUG-M03-01`).
+/// Single authoritative parser for `_RealDictionary_` settlement markers tracking the active attempt fence and state column.
 fn parse_external_process_settled_marker(
   stored : @driver.SqlValue?,
   attempt_fence : Int64,
@@ -278,7 +278,7 @@ fn parse_external_process_settled_marker(
 ///|
 /// Extracts all literal state values assigned to `proc.state_property` in `proc.on_started`,
 /// along with a boolean flag indicating whether `on_started` contains any dynamic (non-literal)
-/// assignment to `proc.state_property` (`N-04 ②`, `BUG-M03-01`).
+/// assignment to `proc.state_property` (preserving dynamic `on_started` state transitions).
 fn extract_external_process_started_states(
   proc : @core.ExternalProcessSpec,
 ) -> (Array[String], Bool) {
@@ -307,7 +307,7 @@ fn extract_external_process_started_states(
 ///|
 /// Single authoritative in-flight state check shared by `settle_external_process`,
 /// `ExternalProcessEngine::before_commit`, `ScheduledTriggerEngine::execute_external_process_timeout_trigger`,
-/// and `ScheduledTriggerEngine::record_trigger_failure` (`D-06`, `N-04 ②`, `BUG-M03-01`).
+/// and `ScheduledTriggerEngine::record_trigger_failure` tracking the active attempt fence and state column.
 /// Returns `Some(current_state)` when `proc.state_property` + `proc.trigger_state` are configured
 /// and the host has left all valid in-flight states (`trigger_state`, static `on_started` states,
 /// and the exact runtime `actual_state` recorded when `Started` ran for `attempt_fence`).
@@ -529,7 +529,7 @@ fn collect_tx_interaction_names(
 
 ///|
 /// Coalesces multiple mutations on the same `(record_name, record_id)` within a single
-/// transaction, preserving the earliest `old_record` and the latest `record` (`D-04`).
+/// transaction, preserving the earliest `old_record` and the latest `record`.
 fn coalesce_host_events(
   events : Array[@storage.RecordMutationEvent],
 ) -> Array[CoalescedHostEvent] {
@@ -601,7 +601,7 @@ fn coalesce_host_events(
 
 ///|
 /// Cancels all `pending` `ExternalProcessTimeout` rows for `(process_name, host_entity, record_id)`
-/// inside `tx`. Structurally preserves `leased` rows under exclusive worker ownership (`BUG-M02-04/05`);
+/// inside `tx`. Structurally preserves `leased` rows under exclusive worker ownership (exclusive active-lease ownership);
 /// any concurrently leased worker resolves via authoritative in-tx fence/settlement/state verification.
 async fn cancel_pending_external_process_timeouts_in_tx(
   tx : &@driver.TransactionConn,
@@ -665,7 +665,7 @@ async fn cancel_pending_external_process_timeouts_in_tx(
 }
 
 ///|
-/// Builds the redacted `_Outbox_` command JSON payload for an `ExternalProcess` dispatch (`REQ-06`, `D-07`).
+/// Builds the redacted `_Outbox_` command JSON payload for an `ExternalProcess` dispatch.
 fn build_external_process_command_payload_json(
   schema : @core.Schema,
   table_map : @storage.EntityToTableMap,
@@ -724,7 +724,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_setup(
 }
 
 ///|
-/// Opts into `CompiledSchemaPlan` Pass 3 column-level old-record liveness (`D-03`),
+/// Opts into `CompiledSchemaPlan` Pass 3 column-level old-record liveness,
 /// preserving `PlanDriven` blind set-updates on unrelated columns.
 pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn requires_full_old_record(
   _self,
@@ -734,7 +734,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn requires_full_ol
 }
 
 ///|
-/// Phase 1 transactional hook (`REQ-06`, `D-04`, `N-04 ③`):
+/// Phase 1 transactional hook:
 /// Clears any stale staged commands for `ctx.tx.tx_id()` (preventing `BusinessTransactionScope`
 /// SAVEPOINT rollback leakage), detects legally triggered `ExternalProcessSpec` hosts,
 /// atomically increments `attempt_fence_property` in-tx, stages Phase 2 Outbox/Timeout commands,
@@ -962,7 +962,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
 }
 
 ///|
-/// Phase 2 transactional hook (`REQ-06`, `D-04`, `D-05`, `D-07`):
+/// Phase 2 transactional hook:
 /// Consumes staged Phase 1 commands to atomically write redacted `_Outbox_` dispatch commands,
 /// cancel prior pending attempt timeouts, register new `ExternalProcessTimeout` rows when
 /// `timeout_ms` is configured, and cancel active timeouts for deleted or non-in-flight hosts.
@@ -1260,7 +1260,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_async_schedul
 
 ///|
 /// Single authoritative transactional implementation of `settle_external_process`
-/// (`REQ-06`, `D-06`, `D-08`, `N-04`).
+/// with generation-fenced atomic settlement.
 async fn settle_external_process_impl(
   controller : @runtime.Controller,
   process_name : String,
@@ -1333,7 +1333,7 @@ async fn settle_external_process_impl(
         err => raise @runtime.RuntimeError::Storage(err)
       }
 
-      // Check `_RealDictionary_` per-attempt settlement marker (`D-06`, `N-04 ②`, `BUG-M03-01`)
+      // Check `_RealDictionary_` per-attempt settlement marker (tracking the active attempt fence and state column)
       match parse_external_process_settled_marker(settled_val, attempt_fence) {
         ExternalProcessSettledMarker::Terminal(kind=existing_kind) =>
           return (
@@ -1362,7 +1362,7 @@ async fn settle_external_process_impl(
         ExternalProcessSettledMarker::NotForFence => ()
       }
 
-      // Check host `state_property` in-flight guard (`D-06`, `N-04 ②`)
+      // Check host `state_property` in-flight guard (active in-flight state guard)
       match
         external_process_host_left_inflight_state(
           proc,
@@ -1454,7 +1454,7 @@ async fn settle_external_process_impl(
           )
       }
 
-      // `N-04 ①`: skip `compare_and_set_record_in_tx` when `patch` is empty
+      // Empty-patch guard: skip `compare_and_set_record_in_tx` when `patch` is empty
       let tx_events : Array[@storage.RecordMutationEvent] = []
       if !patch.is_empty() {
         let cas_out = controller.storage.compare_and_set_record_in_tx(
@@ -1513,7 +1513,7 @@ async fn settle_external_process_impl(
         }
       }
 
-      // Persist settlement marker atomically in `_RealDictionary_` (`D-06`, `N-04 ②`, `BUG-M03-01`).
+      // Persist settlement marker atomically in `_RealDictionary_` tracking the active attempt fence and state column.
       // For `Started`, record the exact post-`on_started` runtime value of `state_property`
       // so dynamic `FieldPatchExpr`/`ScalarExpr` states remain uniquely distinguishable from
       // external cancellation across `settle_external_process`, `drain_due_triggers`, and `before_commit`.
@@ -1608,7 +1608,7 @@ async fn settle_external_process_impl(
 }
 
 ///|
-/// Settles an active `ExternalProcess` attempt under generation-fence protection (`REQ-06`, `D-06`).
+/// Settles an active `ExternalProcess` attempt under generation-fence protection.
 /// Delegates to the single authoritative transactional implementation.
 pub async fn ExternalProcessEngine::settle_external_process(
   self : ExternalProcessEngine,
@@ -1630,7 +1630,7 @@ pub async fn ExternalProcessEngine::settle_external_process(
 
 ///|
 /// Top-level convenience entry point settling an `ExternalProcess` attempt under
-/// generation-fence protection (`REQ-06`, `D-01`, `D-06`, `C-03`).
+/// generation-fence protection.
 pub async fn settle_external_process(
   controller : @runtime.Controller,
   process_name : String,

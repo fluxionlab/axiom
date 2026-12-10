@@ -1,12 +1,12 @@
 ///|
-/// Axiom v2 Set-Based Parameterized SQL Backfill & Keyset Resume Contract Suite (`M-03`):
-/// - `[C02-07]` (`M-03.1`): Set-based parameterized SQL backfill for newly added fact defaults
+/// Axiom v2 Set-Based Parameterized SQL Backfill & Keyset Resume Contract Suite:
+/// - Set-based parameterized SQL backfill for newly added fact defaults
 ///   (`Literal` incl. `Decimal`, `NowMs`) and white-box AST derived operators (`Lookup` single &
 ///   multi-column `Properties`, `Keyed GroupBy` `Count`/`Summation`/`WeightedSummation`/`Average`/
 ///   `Every`/`Any`, and semilattice `Min`/`Max`/`LatestBy`) with `MigrationExecutionStats` white-box
 ///   tracking, SQL spy proof of zero host full-table scan, 3VL `NULL`/`Decimal`/empty-group/
 ///   `FilteredEntity` parity against a fresh-DB oracle, internal `_RealDictionary_` cache invalidation
-///   & post-migration incremental write convergence, and `R-05` explicit fallback safety (SQLite + PG 18.4).
+/// & post-migration incremental write convergence, and explicit fallback safety (SQLite + PG 18.4).
 
 ///|
 priv struct C0207SqlSpyState {
@@ -1729,7 +1729,7 @@ async fn run_c02_07_whitebox_matrix_on_driver(
 }
 
 ///|
-/// Builds schemas verifying `R-05` explicit fallback safety:
+/// Builds schemas verifying explicit fallback safety:
 /// - `NamedGenerator` fact default (cannot push down -> fallback)
 /// - `Count` with custom `callback_name` (cannot push down -> fallback)
 /// - `Count` over a `FilteredEntity` with a relation-hop `RelationMatch` predicate (non-local -> fallback)
@@ -2446,7 +2446,7 @@ async fn run_c02_07_m2m_and_takeover_on_driver(
 }
 
 ///|
-async test "[C02-07] Set-based SQL backfill for Literal (Decimal) & NowMs fact defaults + downstream parity (SQLite + PG)" {
+async test "Set-based SQL backfill for Literal (Decimal) & NowMs fact defaults + downstream parity (SQLite + PG)" {
   let sq_mig : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c02_07_fact_defaults_on_driver(sq_mig, sq_fresh)
@@ -2459,7 +2459,7 @@ async test "[C02-07] Set-based SQL backfill for Literal (Decimal) & NowMs fact d
 }
 
 ///|
-async test "[C02-07] Set-based SQL backfill for white-box Lookup, Keyed GroupBy, Min/Max/LatestBy + cache clear & incremental convergence (SQLite + PG)" {
+async test "Set-based SQL backfill for white-box Lookup, Keyed GroupBy, Min/Max/LatestBy + cache clear & incremental convergence (SQLite + PG)" {
   let sq_mig : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c02_07_whitebox_matrix_on_driver(sq_mig, sq_fresh)
@@ -2472,7 +2472,7 @@ async test "[C02-07] Set-based SQL backfill for white-box Lookup, Keyed GroupBy,
 }
 
 ///|
-async test "[C02-07][R-05] Explicit fallback for NamedGenerator, callback Count & non-local FilteredEntity predicate (SQLite + PG)" {
+async test "Explicit fallback for NamedGenerator, callback Count & non-local FilteredEntity predicate (SQLite + PG)" {
   let sq_mig : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c02_07_fallback_safety_on_driver(sq_mig, sq_fresh)
@@ -2485,7 +2485,7 @@ async test "[C02-07][R-05] Explicit fallback for NamedGenerator, callback Count 
 }
 
 ///|
-async test "[C02-07] Set-based SQL backfill for ManyToMany JoinTable RelationPath, case-sensitive string/3VL predicates & TakeoverWithBackfill (SQLite + PG)" {
+async test "Set-based SQL backfill for ManyToMany JoinTable RelationPath, case-sensitive string/3VL predicates & TakeoverWithBackfill (SQLite + PG)" {
   let sq_mig : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c02_07_m2m_and_takeover_on_driver(sq_mig, sq_fresh)
@@ -2498,7 +2498,7 @@ async test "[C02-07] Set-based SQL backfill for ManyToMany JoinTable RelationPat
 }
 
 ///|
-/// Regression `[C02-07][DEF-03]`: PostgreSQL `Average` `Decimal(hp, hs)` set-based SQL
+/// Regression: PostgreSQL `Average` `Decimal(hp, hs)` set-based SQL
 /// exact truncation toward zero on large numerators (`Decimal(18, 4)` ±20000000000000.00 / 3),
 /// high-scale PG decimals (`Decimal(24, 20)` 2.00 / 3, `Decimal(28, 22)` 1.00 / 3), and
 /// zero-scale `Decimal(10, 0)` (±10 / 3), matching SQLite & fresh-DB `DecimalValue::div_trunc`.
@@ -2712,7 +2712,7 @@ async fn run_c02_07_def03_large_dec_avg_on_driver(
 }
 
 ///|
-async test "[C02-07][DEF-03] PG Average Decimal exact div_trunc on large Decimal(18,4) & high-scale Decimal(24,20)/(28,22)/(10,0) (SQLite + PG)" {
+async test "PG Average Decimal exact div_trunc on large Decimal(18,4) & high-scale Decimal(24,20)/(28,22)/(10,0) (SQLite + PG)" {
   // 1. Decimal(18, 4) large +/-20000000000000.00 / 3 on SQLite AND real PG 18.4
   let sq_mig : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
@@ -3012,11 +3012,11 @@ async test "[C02-07][DEF-03] PG Average Decimal exact div_trunc on large Decimal
 }
 
 ///|
-/// Regression `[C02-07][DEF-04]`: SQLite `Decimal(hp, hs)` precision bounds must NEVER
+/// Regression: SQLite `Decimal(hp, hs)` precision bounds must NEVER
 /// silently write out-of-range values across `Average` (`Int -> Decimal(10, 4)`),
 /// `Lookup`, `Min`, `Max`, and `LatestBy` (`Int -> Decimal(6, 0)` where `scale_factor == 1L`),
 /// failing and rolling back just like PG / fresh DB while keeping in-bounds cases on set-based SQL.
-async test "[C02-07][DEF-04] SQLite Decimal(hp,hs) precision overflow guard across Average, Lookup, Min, Max & LatestBy" {
+async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Lookup, Min, Max & LatestBy" {
   let fixed_now : Int64 = 1700005200000L
   let engine = MigrationEngine::new()
   let jk = @core.JoinKeySpec::equi_join([
@@ -3409,7 +3409,7 @@ async test "[C02-07][DEF-04] SQLite Decimal(hp,hs) precision overflow guard acro
 }
 
 ///|
-/// Regression `[C02-07][DEF-05]`: `Lookup` via `ManyToMany` `JoinTable` `RelationPath`
+/// Regression: `Lookup` via `ManyToMany` `JoinTable` `RelationPath`
 /// targeting a `FilteredEntity` (`ActiveTag`) MUST match read-only upstream
 /// `LookupHandle::evaluate_host_lookup` / fresh-DB oracle 100% (selecting min link `oid` first,
 /// then checking view membership — NOT pre-filtering before `ORDER BY id ASC LIMIT 1`).
@@ -3590,7 +3590,7 @@ async fn run_c02_07_def05_lookup_jt_filtered_on_driver(
 }
 
 ///|
-async test "[C02-07][DEF-05] Lookup over JoinTable RelationPath targeting FilteredEntity parity (SQLite + PG)" {
+async test "Lookup over JoinTable RelationPath targeting FilteredEntity parity (SQLite + PG)" {
   let sq_mig : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c02_07_def05_lookup_jt_filtered_on_driver(sq_mig, sq_fresh)
@@ -3603,7 +3603,7 @@ async test "[C02-07][DEF-05] Lookup over JoinTable RelationPath targeting Filter
 }
 
 // =============================================================================
-// [C02-08] Keyset Cursor Pagination Constant-Memory Bound & Zero Full-Table Scan
+// Keyset Cursor Pagination Constant-Memory Bound & Zero Full-Table Scan
 // =============================================================================
 
 ///|
@@ -4066,7 +4066,7 @@ async fn run_c02_08_keyset_bound_on_driver(
 }
 
 ///|
-async test "[C02-08] Keyset cursor pagination constant-memory bound & zero full-table scan across 205 UTF-8 IDs & JoinTable relation (SQLite + PG)" {
+async test "Keyset cursor pagination constant-memory bound & zero full-table scan across 205 UTF-8 IDs & JoinTable relation (SQLite + PG)" {
   let sq_mig : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c02_08_keyset_bound_on_driver(sq_mig, sq_fresh)
@@ -4079,7 +4079,7 @@ async test "[C02-08] Keyset cursor pagination constant-memory bound & zero full-
 }
 
 // =============================================================================
-// [C02-09] Batched Short-Tx Checkpoint Persistence, Multi-Crash Kill-Resume,
+// Batched Short-Tx Checkpoint Persistence, Multi-Crash Kill-Resume,
 //          RecordStateMachine/Properties, Legacy Table Auto-Upgrade & Takeover
 // =============================================================================
 
@@ -4625,7 +4625,7 @@ async fn run_c02_09_batched_kill_resume(
 }
 
 ///|
-async test "[C02-09] Batched short-tx _MigrationRunState_.checkpoint_json, legacy table auto-upgrade, multi-crash at_recompute_batch kill-resume & RecordStateMachine Properties parity (SQLite + PG)" {
+async test "Batched short-tx _MigrationRunState_.checkpoint_json, legacy table auto-upgrade, multi-crash at_recompute_batch kill-resume & RecordStateMachine Properties parity (SQLite + PG)" {
   let db_path = "/tmp/axiom_c02_09_resume_" + @driver.test_pg_wt_hash() + ".db"
   lock_test_reset_sqlite_file_db(db_path)
   let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
@@ -4981,7 +4981,7 @@ async fn run_c02_09_exact_multiple_takeover_resume(
 }
 
 ///|
-async test "[C02-09] Exact-multiple table size (N=34, batch_size=17) & TakeoverWithBackfill mid-batch kill-resume parity (SQLite + PG)" {
+async test "Exact-multiple table size (N=34, batch_size=17) & TakeoverWithBackfill mid-batch kill-resume parity (SQLite + PG)" {
   let db_path = "/tmp/axiom_c02_09_exact_" + @driver.test_pg_wt_hash() + ".db"
   lock_test_reset_sqlite_file_db(db_path)
   let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
@@ -5013,7 +5013,7 @@ async test "[C02-09] Exact-multiple table size (N=34, batch_size=17) & TakeoverW
 }
 
 // =============================================================================
-// [C02-10] Atomic Rollback Coupling Auto-Guard & 11 Fault Point Contract Parity
+// Atomic Rollback Coupling Auto-Guard & 11 Fault Point Contract Parity
 // =============================================================================
 
 ///|
@@ -5487,7 +5487,7 @@ async fn run_c02_10_atomic_guards_on_driver(
 }
 
 ///|
-async test "[C02-10] Atomic rollback coupling guard (TOCTOU _isDeleted_, retained-table UniqueConstraint tightening, default batch_size=None + 11 fault points) (SQLite + PG)" {
+async test "Atomic rollback coupling guard (TOCTOU _isDeleted_, retained-table UniqueConstraint tightening, default batch_size=None + 11 fault points) (SQLite + PG)" {
   let sq_del : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let sq_uq : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let sq_def : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()

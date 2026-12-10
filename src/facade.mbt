@@ -1,5 +1,5 @@
 // Unified top-level `@axiom` facade re-exporting the public API surface of all
-// seven active `fluxionlab/axiom/*` subpackages (`D-02`).
+// seven active `fluxionlab/axiom/*` subpackages.
 
 ///|
 /// Core declarative schema, entity, property, relation, constraint, computation,

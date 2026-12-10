@@ -1,6 +1,7 @@
 ///|
-/// Runs contract `Q06-C1-S4` against `driver` (executed on both SQLite and real PostgreSQL):
-/// - Freshness-key vs data-context invalidation decoupling (`REQ-03`):
+/// Runs the freshness-key invalidation & return-code contract suite against `driver`
+/// (executed on both SQLite and real PostgreSQL):
+/// - Freshness-key vs data-context invalidation decoupling:
 ///   * Property scope: `Sync` / `Resolved` (including equal-value output and already-`success` tasks)
 ///     physically deletes unapplied rows for that host regardless of custom `freshnessKey`,
 ///     without touching another host's pending task sharing the SAME custom `freshnessKey`;
@@ -10,7 +11,7 @@
 ///     `freshnessKey` partitions in that computation's task table, preserving terminal rows.
 ///   * External worker blind-write (`staleBlindWrite`) on physically deleted tasks hits 0 rows
 ///     and never resurrects them; `handle_async_return` returns `Skipped(MissingTask)`.
-/// - Table-global `freshnessKey` max-ID freshness & complete return codes (`REQ-04`):
+/// - Table-global `freshnessKey` max-ID freshness & complete return codes:
 ///   * Cross-record shared `freshnessKey` latest check across ALL surviving rows (including
 ///     `pending`, `applied`, `skipped`, and orphaned rows).
 ///   * Non-latest tasks (both `success` and `pending`) are marked `skipped` and return `StaleTask`.
@@ -1146,7 +1147,7 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
 }
 
 ///|
-async test "[Q06-C1-S4] freshness-key vs data-context invalidation decoupling, equal-value sync/resolved invalidation, staleBlindWrite no-op, and full return codes on SQLite and PG" {
+async test "freshness-key vs data-context invalidation decoupling, equal-value sync/resolved invalidation, staleBlindWrite no-op, and full return codes on SQLite and PG" {
   let sqlite = @driver.SqliteDriver::open_memory()
   run_c1_s4_freshness_and_invalidation_decoupling(sqlite)
   @driver.DatabaseDriver::close(sqlite)
@@ -1157,7 +1158,8 @@ async test "[Q06-C1-S4] freshness-key vs data-context invalidation decoupling, e
 }
 
 ///|
-/// Runs contract `Q06-C1-S5` against `driver` (executed on both SQLite and real PostgreSQL):
+/// Runs the orphaned-record parking & host-delete detachment contract suite against `driver`
+/// (executed on both SQLite and real PostgreSQL):
 /// - 1:1 host link displacement on BOTH entity property and relation property scopes:
 ///   scheduling a newer async task detaches the older task (`host_record_id = NULL`),
 ///   and orphan guard intercepts displaced tasks BEFORE freshness check and `async_return`.
@@ -2110,7 +2112,7 @@ async fn run_c1_s5_orphan_parking_and_displacement(
 }
 
 ///|
-async test "[Q06-C1-S5] orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relation/retention/BT savepoint), and DeleteOnHostDelete boundary on SQLite and PG" {
+async test "orphaned-record parking, 1:1 host link displacement, full write-path host delete detachment (dispatch/delete_fact/delete_relation/retention/BT savepoint), and DeleteOnHostDelete boundary on SQLite and PG" {
   let sqlite = @driver.SqliteDriver::open_memory()
   run_c1_s5_orphan_parking_and_displacement(sqlite)
   @driver.DatabaseDriver::close(sqlite)

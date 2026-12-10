@@ -311,7 +311,7 @@ async fn verify_dialect_crud_and_fk_parity(
 }
 
 ///|
-async test "[Q02-C2-S1] SchemaDialect, FK topological DDL ordering, and concurrent-safe sequence ID allocation on SQLite and PostgreSQL" {
+async test "SchemaDialect, FK topological DDL ordering, and concurrent-safe sequence ID allocation on SQLite and PostgreSQL" {
   // 1. SchemaDialect literal encoding & identifier length validation
   let sqlite_sd = @storage.SchemaDialect::sqlite()
   let pg_sd = @storage.SchemaDialect::postgres()
@@ -848,7 +848,7 @@ async fn run_managed_constraints_suite(
 }
 
 ///|
-async test "[Q02-C2-S2] ManagedConstraints (unique, partial unique with where_clause, NonNullConstraint CHECK/NOT NULL) on SQLite and PostgreSQL" {
+async test "ManagedConstraints (unique, partial unique with where_clause, NonNullConstraint CHECK/NOT NULL) on SQLite and PostgreSQL" {
   let sqlite_drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_managed_constraints_suite(sqlite_drv)
   sqlite_drv.close()
@@ -1047,7 +1047,7 @@ async fn run_identity_dichotomy_suite(driver : &@driver.DatabaseDriver) -> Unit 
 }
 
 ///|
-async test "[Q02-C2-S3] UniqueConstraint violation rollback vs Entity.identity set-semantic observe (ON CONFLICT (<cols>) DO NOTHING + re-select, no duplicate create event) on SQLite and PostgreSQL" {
+async test "UniqueConstraint violation rollback vs Entity.identity set-semantic observe (ON CONFLICT (<cols>) DO NOTHING + re-select, no duplicate create event) on SQLite and PostgreSQL" {
   let sqlite_drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_identity_dichotomy_suite(sqlite_drv)
   sqlite_drv.close()

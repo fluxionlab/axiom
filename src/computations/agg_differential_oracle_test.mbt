@@ -1,6 +1,6 @@
 ///|
-/// Cycle 10 (`M-01 Step 1.2`) comprehensive regression suites for `D-C8-01`, `D-C8-02`,
-/// `N-04(1)`, `N-04(2)` and the deterministic `M-01` Aggregation Differential Full-Recompute
+/// Comprehensive regression suites for multi-hop FilteredEntity paths, unbound relation aggregations,
+/// nested/local JSON dot-path monitoring, and the deterministic Aggregation Differential Full-Recompute
 /// Oracle Suite covering all binding layouts × all 6 aggregation operators × key predicate
 /// shapes across SQLite and real PostgreSQL (`127.0.0.1:55439`).
 
@@ -360,8 +360,8 @@ async fn with_replayed_oracle(
 }
 
 ///|
-/// Scenario 1: Closes `D-C8-01` (2-hop nested path through intermediate `FilteredEntity`
-/// followed by `ManyToMany` `JoinTable` and `OneToMany` `InlineForeignKey`) and `N-04(1)`
+/// Scenario 1: Verifies 2-hop nested path through intermediate `FilteredEntity`
+/// followed by `ManyToMany` `JoinTable` and `OneToMany` `InlineForeignKey` and relation-plus-JSON leaf paths
 /// (relation hop followed by JSON dot path `customer.meta.tag` and 2-hop
 /// `active_customer.tags.meta.tier`) across all 6 aggregation operators and bindings.
 async fn run_c10_d_c8_01_and_n04_1_scenario(
@@ -823,7 +823,7 @@ async fn run_c10_d_c8_01_and_n04_1_scenario(
     "step1 g_sum_rel_json_2hop",
   )
 
-  // Step 2 (D-C8-01 core trigger): Flip intermediate FilteredEntity C10Cust.active true -> false
+  // Step 2 (intermediate FilteredEntity toggle): Flip intermediate FilteredEntity C10Cust.active true -> false
   // without mutating C10Order, C10ActiveCustTag, C10Tag, or C10Review!
   update_ent("C10Cust", c1, Map([("active", @driver.SqlValue::Bool(false))]))
   check_oracle("step2_flip_intermediate_filtered_false")
@@ -852,7 +852,7 @@ async fn run_c10_d_c8_01_and_n04_1_scenario(
     "step3 g_cnt_m2m",
   )
 
-  // Step 4 (N-04(1) trigger): Update C10Cust.meta JSON column ("gold" -> "blocked") and C10Tag.meta ("star" -> "none")
+  // Step 4 (relation-plus-JSON leaf update): Update C10Cust.meta JSON column ("gold" -> "blocked") and C10Tag.meta ("star" -> "none")
   update_ent(
     "C10Cust",
     c1,
@@ -883,8 +883,8 @@ async fn run_c10_d_c8_01_and_n04_1_scenario(
 }
 
 ///|
-/// Deterministic `mulberry32` PRNG for the `M-01` Aggregation Differential Oracle Sweeper
-/// (and reusable base for `M-03` `computation_generative_fuzz`).
+/// Deterministic `mulberry32` PRNG for the Aggregation Differential Oracle Sweeper
+/// (and reusable base for `computation_generative_fuzz`).
 priv struct AggDiffRng {
   mut state : UInt32
 }
@@ -1973,7 +1973,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
 }
 
 ///|
-/// Runs one deterministic seed of the `M-01` Aggregation Differential Full-Recompute Oracle
+/// Runs one deterministic seed of the Aggregation Differential Full-Recompute Oracle
 /// Sweeper, mutating across all bindings/views/JSON/nested/self-ref/single-tx-multi-write/
 /// rollback paths and reconciling every step against an independent fresh-DB full-recompute oracle.
 async fn run_m01_agg_diff_oracle_seed(
@@ -2832,7 +2832,7 @@ async fn run_m01_agg_diff_oracle_seed(
         fail("expected DiffAbortTx to fail and roll back")
       }
       desc = "rolled_back_tx"
-      // Pure local JSON update on DiffOrder.meta (tests N-04(2) inside random sweep)
+      // Pure local JSON update on DiffOrder.meta (tests local JSON dot-path tracking inside random sweep)
     } else if order_ids.length() > 0 {
       let oid = rng.pick(order_ids)
       do_update("DiffOrder", oid, Map([("meta", rng.pick(o_metas))]))
@@ -2879,7 +2879,7 @@ async fn run_m01_agg_diff_oracle_seed(
 }
 
 ///|
-async test "[Q04-C1-A4] M-01 Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback) on SQLite" {
+async test "Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback) on SQLite" {
   for seed = 1; seed <= 8; seed = seed + 1 {
     let main_drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
     defer @async.protect_from_cancel(async fn() { main_drv.close() })
@@ -2893,7 +2893,7 @@ async test "[Q04-C1-A4] M-01 Aggregation Differential Full-Recompute Oracle Swee
 }
 
 ///|
-async test "[Q04-C1-A4] M-01 Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback) on PostgreSQL" {
+async test "Aggregation Differential Full-Recompute Oracle Sweeper (all bindings x 6 operators x 13 MatchOps x views/JSON/nested/self-ref/tx-rollback) on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_m01_diff_main", async fn(main_pg) {
     @driver.with_isolated_pg_db("q04_m01_diff_oracle", async fn(ora_pg) {
       let main_db : &@driver.DatabaseDriver = main_pg
@@ -2913,7 +2913,7 @@ async test "[Q04-C1-A4] M-01 Aggregation Differential Full-Recompute Oracle Swee
 }
 
 ///|
-/// Scenario 2: Closes `N-04(2)` (local JSON dot path predicates `meta.tag` across all 6
+/// Scenario 2: Verifies local JSON dot-path predicates `meta.tag` across all 6
 /// aggregation operators and all 4 bindings `Unbound`, `InlineFkChild`, `InlineFkHost`,
 /// `JoinTableLink`, asserting `Update` of `meta` does NOT `Skip` and matches fresh-DB oracle).
 async fn run_c10_n04_2_local_json_scenario(
@@ -3216,7 +3216,7 @@ async fn run_c10_n04_2_local_json_scenario(
     "json_step1 g_cnt_json",
   )
 
-  // N-04(2) critical trigger: update JSON column `meta` from non-matching to matching!
+  // Local JSON dot-path critical trigger: update JSON column `meta` from non-matching to matching!
   let tr_g_cnt = traces.get("global:g_cnt_json").unwrap()
   let inc_before = tr_g_cnt.incremental_count()
   let full_before = tr_g_cnt.full_recompute_count()
@@ -3279,7 +3279,7 @@ async fn run_c10_n04_2_local_json_scenario(
 }
 
 ///|
-/// Scenario 3: Closes `D-C8-02` — Unbound (`Global` and `Property(property_name=None)`)
+/// Scenario 3: Unbound (`Global` and `Property(property_name=None)`)
 /// aggregations directly targeting Relations across `JoinTable`, `InlineForeignKey`
 /// (`1:1`/`1:n`/`n:1`), `FilteredRelation` (over both `JoinTable` and `InlineForeignKey`),
 /// and `MergedRelation`, including `source.*`, `target.*`, `link.*`, nested endpoint paths,
@@ -3470,7 +3470,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
         }),
       ),
     ),
-    // 2. JoinTable Count with target.* filter (exact D-C8-02 Probe 3!)
+    // 2. JoinTable Count with target.* filter (unbound JoinTable Count with target.* filter)
     @core.RealDictionary::new(
       "g_jt_target_cnt",
       @core.ScalarType::Int,
@@ -3862,14 +3862,14 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
 }
 
 ///|
-async test "[Q04-C1-A4] D-C8-01 & N-04(1) intermediate FilteredEntity multi-hop and relation-plus-JSON leaf path on SQLite" {
+async test "intermediate FilteredEntity multi-hop and relation-plus-JSON leaf path on SQLite" {
   let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c10_d_c8_01_and_n04_1_scenario(drv, OracleBackend::FreshMemorySqlite)
   drv.close()
 }
 
 ///|
-async test "[Q04-C1-A4] D-C8-01 & N-04(1) intermediate FilteredEntity multi-hop and relation-plus-JSON leaf path on PostgreSQL" {
+async test "intermediate FilteredEntity multi-hop and relation-plus-JSON leaf path on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c10_dc801_main", async fn(drv) {
     @driver.with_isolated_pg_db("q04_c10_dc801_oracle", async fn(ora_drv) {
       let ora_db : &@driver.DatabaseDriver = ora_drv
@@ -3879,14 +3879,14 @@ async test "[Q04-C1-A4] D-C8-01 & N-04(1) intermediate FilteredEntity multi-hop 
 }
 
 ///|
-async test "[Q04-C1-A4] N-04(2) local JSON dot-path monitoring and SQLite full/incremental parity across all bindings" {
+async test "local JSON dot-path monitoring and SQLite full/incremental parity across all bindings" {
   let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c10_n04_2_local_json_scenario(drv, OracleBackend::FreshMemorySqlite)
   drv.close()
 }
 
 ///|
-async test "[Q04-C1-A4] N-04(2) local JSON dot-path monitoring and PostgreSQL full/incremental parity across all bindings" {
+async test "local JSON dot-path monitoring and PostgreSQL full/incremental parity across all bindings" {
   @driver.with_isolated_pg_db("q04_c10_n042_main", async fn(drv) {
     @driver.with_isolated_pg_db("q04_c10_n042_oracle", async fn(ora_drv) {
       let ora_db : &@driver.DatabaseDriver = ora_drv
@@ -3896,7 +3896,7 @@ async test "[Q04-C1-A4] N-04(2) local JSON dot-path monitoring and PostgreSQL fu
 }
 
 ///|
-async test "[Q04-C1-A4] D-C8-02 unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on SQLite" {
+async test "unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on SQLite" {
   let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c10_d_c8_02_unbound_relations_scenario(
     drv,
@@ -3906,7 +3906,7 @@ async test "[Q04-C1-A4] D-C8-02 unbound relation aggregations (JoinTable/InlineF
 }
 
 ///|
-async test "[Q04-C1-A4] D-C8-02 unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on PostgreSQL" {
+async test "unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c10_dc802_main", async fn(drv) {
     @driver.with_isolated_pg_db("q04_c10_dc802_oracle", async fn(ora_drv) {
       let ora_db : &@driver.DatabaseDriver = ora_drv

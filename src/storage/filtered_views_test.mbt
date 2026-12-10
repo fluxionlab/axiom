@@ -387,14 +387,14 @@ async fn verify_f1_filtered_entity_suite(
 }
 
 ///|
-async test "[Q03-C2-F1] FilteredEntity stateless SQL rewrite, membership diff, ledger dedup, and nested views on SQLite" {
+async test "FilteredEntity stateless SQL rewrite, membership diff, ledger dedup, and nested views on SQLite" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_f1_filtered_entity_suite(driver)
   driver.close()
 }
 
 ///|
-async test "[Q03-C2-F1] FilteredEntity stateless SQL rewrite, membership diff, ledger dedup, and nested views on PostgreSQL" {
+async test "FilteredEntity stateless SQL rewrite, membership diff, ledger dedup, and nested views on PostgreSQL" {
   @driver.with_isolated_pg_db("q03_c2_f1", async fn(pg) {
     let driver : &@driver.DatabaseDriver = pg
     verify_f1_filtered_entity_suite(driver)
@@ -1010,14 +1010,14 @@ async fn verify_f2_cross_entity_and_filtered_rel_suite(
 }
 
 ///|
-async test "[Q03-C2-F2] Cross-entity FilteredEntity & FilteredRelation rewrite, nested reads, and diff events on SQLite" {
+async test "Cross-entity FilteredEntity & FilteredRelation rewrite, nested reads, and diff events on SQLite" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_f2_cross_entity_and_filtered_rel_suite(driver)
   driver.close()
 }
 
 ///|
-async test "[Q03-C2-F2] Cross-entity FilteredEntity & FilteredRelation rewrite, nested reads, and diff events on PostgreSQL" {
+async test "Cross-entity FilteredEntity & FilteredRelation rewrite, nested reads, and diff events on PostgreSQL" {
   @driver.with_isolated_pg_db("q03_c2_f2", async fn(pg) {
     let driver : &@driver.DatabaseDriver = pg
     verify_f2_cross_entity_and_filtered_rel_suite(driver)
@@ -1257,7 +1257,7 @@ async fn verify_f2_defects_c3_01_02_03(
   )
   let link_low_id = link_low.id().unwrap()
 
-  // --- DEF-C3-01: update_relation_by_id & update_relation directly targeting parameterized FilteredRelation ---
+  // --- update_relation_by_id & update_relation directly targeting parameterized FilteredRelation ---
   let ev_upd1 : Array[@storage.RecordMutationEvent] = []
   let upd1 = storage.update_relation_by_id(
     driver,
@@ -1340,7 +1340,7 @@ async fn verify_f2_defects_c3_01_02_03(
   )
   assert_eq(link_low_after[0].get("note"), Some(@driver.SqlValue::Text("low")))
 
-  // --- DEF-C3-02: empty In([]) / NotIn([]) over x:1 FilteredRelation & FilteredEntity paths (zero param leak) ---
+  // --- empty In([]) / NotIn([]) over x:1 FilteredRelation & FilteredEntity paths (zero param leak) ---
   assert_eq(
     rec_ids(
       storage.find(
@@ -1449,7 +1449,7 @@ async fn verify_f2_defects_c3_01_02_03(
   }
   assert_true(rejected_bad_leaf)
 
-  // --- DEF-C3-03: Composed FilteredEntity traversing FilteredRelation & FilteredEntity endpoints ---
+  // --- Composed FilteredEntity traversing FilteredRelation & FilteredEntity endpoints ---
   // Raise link_low weight to 15 (p_closed is still "closed", so u2 is NOT yet in BusyUser)
   let ev_w : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update_relation_by_id(
@@ -1532,14 +1532,14 @@ async fn verify_f2_defects_c3_01_02_03(
 }
 
 ///|
-async test "[Q03-C2-F2] DEF-C3-01/02/03 regression: FilteredRelation update_relation, empty In/NotIn on x:1 view paths, and composed view diff events on SQLite" {
+async test "regression: FilteredRelation update_relation, empty In/NotIn on x:1 view paths, and composed view diff events on SQLite" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_f2_defects_c3_01_02_03(driver)
   driver.close()
 }
 
 ///|
-async test "[Q03-C2-F2] DEF-C3-01/02/03 regression: FilteredRelation update_relation, empty In/NotIn on x:1 view paths, and composed view diff events on PostgreSQL" {
+async test "regression: FilteredRelation update_relation, empty In/NotIn on x:1 view paths, and composed view diff events on PostgreSQL" {
   @driver.with_isolated_pg_db("q03_c2_f2_def", async fn(pg) {
     let driver : &@driver.DatabaseDriver = pg
     verify_f2_defects_c3_01_02_03(driver)

@@ -1,4 +1,4 @@
-// Native Perceus zero-cycle memory stability stress test (`D-05`, `REQ-07`).
+// Native Perceus zero-cycle memory stability stress test.
 //
 // Exercises full create-run-destroy lifecycle of the complete Axiom v2 engine suite
 // strictly through the top-level `@axiom` facade:
@@ -584,7 +584,7 @@ async fn run_perceus_v2_lifecycle_iteration(iter : Int32) -> Int32 {
 }
 
 ///|
-async test "[Q06-C3-P1] native Perceus Axiom v2 high-frequency lifecycle stress without cycle leaks" {
+async test "native Perceus Axiom v2 high-frequency lifecycle stress without cycle leaks" {
   let iters = parse_perceus_iters()
   let mut total_dispatches = 0
   for i = 0; i < iters; i = i + 1 {

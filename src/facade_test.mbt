@@ -2,7 +2,7 @@
 /// Top-level `@axiom` facade blackbox test covering all 7 active subpackages
 /// (`core`, `driver`, `storage`, `runtime`, `computations`, `async_computations`,
 /// `migration`) and Axiom v2 capabilities using ONLY `@axiom.*` imports.
-async test "[Q06-C1-F1] top-level @axiom facade exercises all 7 subpackages end-to-end" {
+async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
   // 0. Root facade version & identifier helpers (core)
   assert_eq(@axiom.version(), "0.1.0")
   assert_true(@axiom.is_valid_identifier("Order"))
@@ -924,7 +924,7 @@ impl @axiom.PiiErasureHook for FacadePiiSpyHook with fn on_erase_subject(
 }
 
 ///|
-async test "M-03.2: @axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts" {
+async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts" {
   // 1. DecimalValue & DecimalError & sha256_hex / canonical_json_stringify via @axiom
   let d1 = @axiom.DecimalValue::from_string("123.45")
   let d2 = @axiom.DecimalValue::from_string("0.55")
@@ -1175,7 +1175,7 @@ async test "M-03.2: @axiom root facade re-exports complete v2 Open Schema, Compi
 }
 
 ///|
-async test "M-04.1: top-level @axiom facade re-exports v2 physical-layer, pushdown, and compliance contracts" {
+async test "top-level @axiom facade re-exports v2 physical-layer, pushdown, and compliance contracts" {
   // Storage v2 types, traits & helpers via @axiom
   let _policy : @axiom.UpdateOldRecordPolicy = @axiom.UpdateOldRecordPolicy::PlanDriven
   let _lock_mode : @axiom.RowLockMode = @axiom.RowLockMode::ForUpdate

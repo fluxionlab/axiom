@@ -1,8 +1,8 @@
 ///|
-/// Comprehensive `design-r1` `D-05` host-boundary, allowed-topology end-to-end,
+/// Comprehensive host-boundary, allowed-topology end-to-end,
 /// rejected dynamic-view dual-entry fail-fast, `Case X1`, `SAVEPOINT`, cross-restart
 /// (`tx_id` reset), and deterministic reference-model sweeper test suite for
-/// `ScopedSequence` (`[Q04-C2-Q1]`, SQLite & real PostgreSQL).
+/// `ScopedSequence` (SQLite & real PostgreSQL).
 
 ///|
 priv struct R1ResetTxConn {
@@ -259,7 +259,7 @@ fn r1_source_seq_spec(
 }
 
 ///|
-/// Part 1: End-to-end verification of ALL ALLOWED `ScopedSequence` host topologies (`D-05`):
+/// Part 1: End-to-end verification of ALL ALLOWED `ScopedSequence` host topologies:
 /// 1. Ordinary physical `Entity` (`R1OrdItem`) — `setup()`/`initialize_all`, runtime `create_fact`,
 ///    `match_exp`, `initialize_from`, dual-path `allow_manual_value=false/true` (incl. same-batch
 ///    `create(manual)+update(Null)` and `create(manual)+delete`), `Case X1` single-`Action`
@@ -1782,7 +1782,7 @@ async fn verify_r1_allowed_host_topologies(
 
 ///|
 /// Part 2: Exhaustive dual-entry fail-fast verification for ALL REJECTED dynamic/re-enterable
-/// view host topologies (`D-05`, `REQ-07` zero `Unsupported`):
+/// view host topologies (zero `Unsupported` on rejected view hosts):
 /// Every single rejected host is tested across BOTH:
 /// - Construction-time (`schema = Some(s)`): `ScopedSequenceHandle::new`, `build_computation_handle`,
 ///   and `builtin_computation_registry(s).resolve_schema_handles(s, strict=true)`
@@ -3262,14 +3262,14 @@ async fn verify_r1_allowed_host_reference_sweeper(
 }
 
 ///|
-async test "[Q04-C2-Q1] D-05 allowed host topologies end-to-end (ordinary/relation/Transform/concrete-merged/nested-pure-merged/top-pure-merged + Case X1 + SAVEPOINT + tx_id restart) on SQLite" {
+async test "allowed host topologies end-to-end (ordinary/relation/Transform/concrete-merged/nested-pure-merged/top-pure-merged + Case X1 + SAVEPOINT + tx_id restart) on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_r1_allowed_host_topologies(db, None)
   db.close()
 }
 
 ///|
-async test "[Q04-C2-Q1] D-05 allowed host topologies end-to-end (ordinary/relation/Transform/concrete-merged/nested-pure-merged/top-pure-merged + Case X1 + SAVEPOINT + tx_id restart) on PostgreSQL" {
+async test "allowed host topologies end-to-end (ordinary/relation/Transform/concrete-merged/nested-pure-merged/top-pure-merged + Case X1 + SAVEPOINT + tx_id restart) on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c2_q1_r1_allowed", async fn(pg) {
     let url = pg.url()
     verify_r1_allowed_host_topologies((pg : &@driver.DatabaseDriver), Some(url))
@@ -3277,28 +3277,28 @@ async test "[Q04-C2-Q1] D-05 allowed host topologies end-to-end (ordinary/relati
 }
 
 ///|
-async test "[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on SQLite" {
+async test "rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_r1_rejected_dynamic_view_hosts(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C2-Q1] D-05 rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on PostgreSQL" {
+async test "rejected dynamic/re-enterable view hosts dual-entry ComputationFailed (zero Unsupported) across all 20 filtered & mixed-merged topologies on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c2_q1_r1_rejected", async fn(pg) {
     verify_r1_rejected_dynamic_view_hosts((pg : &@driver.DatabaseDriver))
   })
 }
 
 ///|
-async test "[Q04-C2-Q1] D-05 deterministic allowed-host reference-model sweeper (Case X1 + SAVEPOINT + manual dual-path + tx_id restart) on SQLite" {
+async test "deterministic allowed-host reference-model sweeper (Case X1 + SAVEPOINT + manual dual-path + tx_id restart) on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_r1_allowed_host_reference_sweeper(db, 12, 30)
   db.close()
 }
 
 ///|
-async test "[Q04-C2-Q1] D-05 deterministic allowed-host reference-model sweeper (Case X1 + SAVEPOINT + manual dual-path + tx_id restart) on PostgreSQL" {
+async test "deterministic allowed-host reference-model sweeper (Case X1 + SAVEPOINT + manual dual-path + tx_id restart) on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c2_q1_r1_sweeper", async fn(pg) {
     verify_r1_allowed_host_reference_sweeper(
       (pg : &@driver.DatabaseDriver),

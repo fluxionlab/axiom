@@ -1,6 +1,6 @@
 ///|
-/// Contract 3 (`[Q04-C3-F1]`, `[Q04-C3-F2]`, `[Q04-C3-F3]`):
-/// Deterministic Data-Driven Computation Generative Fuzz Suite (`REQ-08`, `D-07`, `N-07`).
+/// Data-Driven Computation Generative Fuzz Contract Suite:
+/// Deterministic Data-Driven Computation Generative Fuzz Suite.
 ///
 /// Generates genuinely randomized strictly-acyclic multi-level computation topologies per seed:
 ///   - Multi-entity & multi-cardinality relations (`ManyToOne` inline FK `Item->Vendor`,
@@ -15,13 +15,13 @@
 ///       `FilteredRelation`, symmetric `peers`, `InlineFkHost`),
 ///     * Tier 2: `CfOrg` agg-over-agg (`Item -> Store -> Org`),
 ///     * Tier 3: FilteredEntity / FilteredRelation / 3-level agg-over-agg / 1-hop & 2-hop
-///       3VL `Not(relation.json)` vs to-many `Not(tags.meta.tier)` global dicts (`N-07`/`ADV-BT-A`),
+/// 3VL `Not(relation.json)` vs to-many `Not(tags.meta.tier)` global dicts (3VL negated relation+JSON checks),
 ///     * Tier 4: `DataTrack` `Transform` derived entity `CfLedger` -> downstream global aggs.
 ///
 /// Reconciles EVERY step against TWO independent oracles:
 ///   1. Independent Pure-Reference Ground-Truth Oracle (evaluates all predicates, 3VL, views,
 ///      Transform rows, and multi-level aggregations directly over raw base rows with ZERO
-///      calls to `src/computations` code paths — structurally closes the `N-07`/`ADV-BT-A`
+/// calls to `src/computations` code paths — structurally closes the 3VL negated relation+JSON
 ///      shared-`compute_full` blind spot).
 ///   2. Independent Fresh-DB Full-Recompute Oracle (replays raw base facts into a separate
 ///      database with zero computations attached and runs fresh `initialize_all` / `setup()`
@@ -1941,7 +1941,7 @@ fn assert_data_pure_reference_oracle(
       ref_org_sum.get(o.id().unwrap_or("")).unwrap_or(0.0)
   }
 
-  // 8. N-07 / ADV-BT-A Independent Pure-Reference 3VL Negated Relation+JSON Checks
+  // 8. Independent Pure-Reference 3VL Negated Relation+JSON Checks
   let mut ref_3vl_toone : Int64 = 0L
   let mut ref_3vl_2hop : Int64 = 0L
   let mut ref_3vl_tomany : Int64 = 0L
@@ -3039,7 +3039,7 @@ async fn run_data_fuzz_seed(
 }
 
 ///|
-async test "[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)" {
+async test "computation_generative_fuzz on SQLite (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)" {
   let seeds = comp_fuzz_seed_count()
   let totals : DataTraceTotals = {
     inc_numeric: 0,
@@ -3085,7 +3085,7 @@ async test "[Q04-C3-F1] computation_generative_fuzz on SQLite (mulberry32, multi
 }
 
 ///|
-async test "[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)" {
+async test "computation_generative_fuzz on PostgreSQL (mulberry32, multi-level agg-over-agg + Filtered* + Transform + 3VL dual-oracle + ExecutionTrace)" {
   let seeds = comp_fuzz_seed_count()
   let totals : DataTraceTotals = {
     inc_numeric: 0,
@@ -3136,7 +3136,7 @@ async test "[Q04-C3-F2] computation_generative_fuzz on PostgreSQL (mulberry32, m
 }
 
 ///|
-async test "[Q04-C3-F3] computation_generative_fuzz bad-truth sensitivity qualification (incremental delta, stale average, Every/Any boundary, N-07 3VL Not-Null, Transform drop, trace)" {
+async test "computation_generative_fuzz bad-truth sensitivity qualification (incremental delta, stale average, Every/Any boundary, 3VL Not-Null, Transform drop, trace)" {
   let faults : Array[(String, DataFuzzFault)] = [
     ("corrupt_incremental_delta", DataFuzzFault::CorruptIncrementalDelta),
     ("corrupt_stale_average", DataFuzzFault::CorruptStaleAverage),

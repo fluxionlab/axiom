@@ -1032,7 +1032,7 @@ async fn run_e1_suite_on_driver(
 }
 
 ///|
-/// Regression for DEF-C5-01: dropping an approved empty fact table that declared a
+/// Regression for empty fact table drop: dropping an approved empty fact table that declared a
 /// NonNullConstraint (and a UniqueConstraint) MUST succeed on both SQLite and PostgreSQL
 /// without raising DialectCapability, while retained-table NonNullConstraint changes on
 /// SQLite still raise DialectCapability.
@@ -1093,7 +1093,7 @@ async fn run_e1_drop_empty_table_with_non_null_on_driver(
 }
 
 ///|
-/// Regression for DEF-C5-02: adding/changing Entity.identity on an existing entity while
+/// Regression for Entity.identity update: adding/changing Entity.identity on an existing entity while
 /// a same-migration Transform or Entity takeover writes rows into it via ON CONFLICT MUST
 /// succeed on both SQLite and real PostgreSQL and match fresh-install twin catalog.
 async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
@@ -1344,7 +1344,7 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
 }
 
 ///|
-async test "[Q07-C2-E1] dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL" {
+async test "dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL" {
   let sqlite_drv = @driver.SqliteDriver::open_memory()
   run_e1_suite_on_driver(sqlite_drv, false)
   @driver.DatabaseDriver::close(sqlite_drv)
@@ -3282,7 +3282,7 @@ async fn run_e2_async_invalidation_on_driver(
 }
 
 ///|
-/// Regression for DEF-C5-03: recomputing a computation whose handle_id contains SQL LIKE
+/// Regression for SQL LIKE metacharacter escaping in handle_id: recomputing a computation whose handle_id contains SQL LIKE
 /// wildcard characters (`_`, `%`) MUST NOT delete persisted `_RealDictionary_` internal
 /// incremental caches belonging to unrelated unchanged computations (e.g. `Bucket.avg_1`
 /// vs `Bucket.avgX1`), and post-migration incremental updates on the unrelated computation
@@ -3410,7 +3410,7 @@ async fn run_e2_like_wildcard_cache_isolation_on_driver(
 }
 
 ///|
-/// Regression for DEF-C5-04:
+/// Regression for async task invalidation on schema change:
 /// (a) v1 -> v2 adding a brand-new async computation creates its `_AsyncTask_*` table & indexes
 ///     idempotently so post-migration writes enqueue and deliver tasks immediately;
 /// (b) v1 async -> v2 renamed `task_record_name` creates the new task table AND invalidates old tasks;
@@ -3477,7 +3477,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
   )
   let n1_id = n1.id().unwrap()
 
-  // Step B (DEF-C5-04a): v1 -> v2 ADDS brand-new async property Note.ai_tag (_AsyncTask_Note_ai_tag_v2)
+  // Step B (add async property): v1 -> v2 ADDS brand-new async property Note.ai_tag (_AsyncTask_Note_ai_tag_v2)
   let s_v2 = @core.Schema::new(entities=[
     @core.Entity::new("Note", properties=[
       @core.Property::string("body", nullable=false),
@@ -3568,7 +3568,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
   )
   // Leave t_v2_id in status='success' (unapplied) so Step C can verify rename invalidation!
 
-  // Step C (DEF-C5-04a+b): v2 -> v3 RENAMES task_record_name to _AsyncTask_Note_ai_tag_v3
+  // Step C (rename task_record_name): v2 -> v3 RENAMES task_record_name to _AsyncTask_Note_ai_tag_v3
   let s_v3 = @core.Schema::new(entities=[
     @core.Entity::new("Note", properties=[
       @core.Property::string("body", nullable=false),
@@ -3629,7 +3629,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
   assert_eq(tasks_v3.length(), 1)
   let t_v3_id = tasks_v3[0].id
 
-  // Step D (DEF-C5-04b): v3 async -> v4 SYNCHRONOUS Transform MUST invalidate pending task in _AsyncTask_Note_ai_tag_v3!
+  // Step D (async to sync transition): v3 async -> v4 SYNCHRONOUS Transform MUST invalidate pending task in _AsyncTask_Note_ai_tag_v3!
   let s_v4 = @core.Schema::new(entities=[
     @core.Entity::new("Note", properties=[
       @core.Property::string("body", nullable=false),
@@ -3699,7 +3699,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
     Some(@driver.SqlValue::Text("sync_third")),
   )
 
-  // Step E (DEF-C5-04b empty rebuild_plan): v4 -> v5 re-adds async Note.ai_tag, creates a pending task,
+  // Step E (async removal with empty rebuild_plan): v4 -> v5 re-adds async Note.ai_tag, creates a pending task,
   // then v5 -> v6 REMOVES the async computation (turning Note.ai_tag back into plain fact / removing computation so rebuild_plan is empty!)
   let s_v5 = s_v3
   let ctrl5 = @runtime.Controller::new(s_v5, driver, clock~)
@@ -3742,7 +3742,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
 }
 
 ///|
-async test "[Q07-C2-E2] online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL" {
+async test "online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalidation on SQLite and real PostgreSQL" {
   // 1. SQLite
   let sq1 = @driver.SqliteDriver::open_memory()
   run_e2_backfill_and_filtered_on_driver(sq1)

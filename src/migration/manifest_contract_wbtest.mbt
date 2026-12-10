@@ -424,7 +424,7 @@ async fn verify_manifest_persistence_and_guard(
 }
 
 ///|
-async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-computation mutation sensitivity, and SQLite+PG manifest persistence" {
+async test "Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-computation mutation sensitivity, and SQLite+PG manifest persistence" {
   // 1. Standard FIPS 180-4 SHA-256 test vectors (verifies bit-exact parity across native and js)
   assert_eq(
     sha256_hex(""),
@@ -702,7 +702,7 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
   )
   assert_eq(expected_pinned_rich_hash.length(), 64)
 
-  // DEF-C1-02 regression: multiple StateMachine transfers sharing (current, next, trigger_record)
+  // Regression: multiple StateMachine transfers sharing (current, next, trigger_record)
   // must be strictly order-invariant AND preserve every transfer's compute_target_name in function_signature.
   let make_multi_transfer_sm = fn(
     transfers : Array[@core.StateTransferSpec],

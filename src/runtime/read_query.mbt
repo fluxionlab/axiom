@@ -1,7 +1,7 @@
 ///|
 /// Unified read-only query executor abstracting over transaction-free `&@driver.DatabaseDriver`
 /// (used by `ExecutionMode::ReadOnlyQuery`) and active `&@driver.TransactionConn`
-/// (used by transactional dispatches and `BusinessTransactionScope`) (`REQ-04`, `D-07`).
+/// (used by transactional dispatches and `BusinessTransactionScope`).
 priv enum ReadExecutor {
   Driver(&@driver.DatabaseDriver)
   Tx(&@driver.TransactionConn)
@@ -184,7 +184,7 @@ fn merge_get_match_exp(
 
 ///|
 /// Recognizes both bare `"*"` and qualified `"<record>.*"` wildcard projection tokens,
-/// staying aligned with `src/core` Pass 2/3 wildcard semantics (`D-C3-02`, `D-C5-01`).
+/// staying aligned with `src/core` Pass 2/3 wildcard semantics.
 fn is_wildcard_attr_token(token : String) -> Bool {
   token == "*" || token.has_suffix(".*")
 }
@@ -506,7 +506,7 @@ fn strip_secret_fields_map(
 
 ///|
 /// Recursively redacts Pass 4 `@secret` columns across a hydrated `RelatedRecord`
-/// and every reachable node in its `nested_nodes` arena to arbitrary depth (`D-C5-01`).
+/// and every reachable node in its `nested_nodes` arena to arbitrary depth.
 fn redact_related_record(
   plan : @core.CompiledSchemaPlan,
   table_map : @storage.EntityToTableMap,
@@ -583,7 +583,7 @@ fn redact_related_record(
 ///|
 /// Recursively strips Pass 4 `@secret` (`redacted_secret_columns`) from queried records
 /// across top-level `Record.fields`, 1-hop `Record.relations` (`One`/`Many`), and
-/// arbitrary-depth `RelatedRecord.nested_nodes` (`D-C5-01`).
+/// arbitrary-depth `RelatedRecord.nested_nodes`.
 fn redact_secret_columns_from_records(
   plan : @core.CompiledSchemaPlan,
   table_map : @storage.EntityToTableMap,
@@ -690,7 +690,7 @@ fn strip_internal_id_from_records(
 /// and applying full-depth Pass 4 `@secret` response redaction.
 /// When `capture_ids == true`, preserves ordered matched record IDs internally even if
 /// `DataPolicy.attribute_query` or caller `AttributeQuery` omitted `"id"`, without leaking
-/// `"id"` into the returned visible records (`BUG-C5-03`).
+/// `"id"` into the returned visible records.
 async fn Controller::execute_get_query_with_audit_ids(
   self : Controller,
   reader : ReadExecutor,

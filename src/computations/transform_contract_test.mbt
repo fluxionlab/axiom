@@ -1,5 +1,5 @@
 ///|
-/// Contract 1 (`[Q04-C1-T1]`) & Contract 2 (`[Q04-C2-T2]`) test suite for
+/// DataTrack & EventTrack contract test suite for
 /// `Transform` (`DataTrack` & `EventTrack`) across Entity, Relation (`JoinTable` &
 /// `InlineForeignKey`), and Property scopes, including chained aggregations,
 /// `FilteredEntity` source, overlapping `event_deps` deduplication, atomic rollback,
@@ -66,14 +66,14 @@ async fn tf_reset_pg_schema(pg : &@driver.DatabaseDriver) -> Unit raise Error {
 }
 
 ///|
-/// Verifies `[Q04-C1-T1]` DataTrack Transform end-to-end across:
+/// Verifies DataTrack Transform end-to-end across:
 /// - Pre-populated `initialize_all` + idempotent second `setup()`
 /// - `Entity` target (0/1/multi rows, in-place ID-preserving updates, orphan cleanup,
 ///   derived property initialization on derived rows, chained `Count`/`Summation`)
 /// - `FilteredEntity` -> `Transform` -> `Entity` -> `Count`/`Summation` cascade
 /// - `Relation` target with `JoinTable` layout (multi-edge, property update in-place,
 ///   reordering, edge replacement, orphan cleanup, chained `Count`/`Summation`)
-/// - `Relation` target with `InlineForeignKey` layout (`ManyToOne` & `OneToMany`, `N-01`,
+/// - `Relation` target with `InlineForeignKey` layout (`ManyToOne` & `OneToMany`,
 ///   switching target, clearing to empty `[]`, deleting source, chained `Count`)
 /// - `Property` target (entity property with watched vs unrelated field Skip + dotted
 ///   relation `attribute_query` FullRecompute on related entity update)
@@ -1081,14 +1081,14 @@ async fn verify_q04_c1_t1_data_track_suite(
 }
 
 ///|
-async test "[Q04-C1-T1] Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on SQLite" {
+async test "Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q04_c1_t1_data_track_suite(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C1-T1] Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on PostgreSQL" {
+async test "Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_t1_suite", async fn(pg) {
     verify_q04_c1_t1_data_track_suite(pg)
   })
@@ -1709,21 +1709,21 @@ async fn run_transform_data_track_reference_sweep(
 }
 
 ///|
-async test "[Q04-C1-T1] Transform DataTrack combinational reference sweep (8 seeds x 22 steps) on SQLite" {
+async test "Transform DataTrack combinational reference sweep (8 seeds x 22 steps) on SQLite" {
   let dummy : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_transform_data_track_reference_sweep(dummy, false, 8, 22)
   dummy.close()
 }
 
 ///|
-async test "[Q04-C1-T1] Transform DataTrack combinational reference sweep (4 seeds x 18 steps) on PostgreSQL" {
+async test "Transform DataTrack combinational reference sweep (4 seeds x 18 steps) on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_t1_sweep", async fn(pg) {
     run_transform_data_track_reference_sweep(pg, true, 4, 18)
   })
 }
 
 ///|
-/// Verifies `[Q04-C2-T2]` EventTrack Transform across Entity, Relation (JoinTable &
+/// Verifies EventTrack Transform across Entity, Relation (JoinTable &
 /// InlineForeignKey), and Property scopes:
 /// - `initialize_all` skips EventTrack on pre-seeded records (0 derived rows emitted)
 /// - Overlapping `event_deps` strictly deduplicate to a SINGLE callback invocation per event
@@ -2372,14 +2372,14 @@ async fn verify_q04_c2_t2_event_track_suite(
 }
 
 ///|
-async test "[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on SQLite" {
+async test "Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q04_c2_t2_event_track_suite(db, 24)
   db.close()
 }
 
 ///|
-async test "[Q04-C2-T2] Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on PostgreSQL" {
+async test "Transform EventTrack across Entity/Relation/Property, overlapping event_deps dedup, rollback & reference sweep on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c2_t2_suite", async fn(pg) {
     verify_q04_c2_t2_event_track_suite(pg, 18)
   })
@@ -2391,7 +2391,7 @@ async fn verify_d_c11_transform_regressions(
   sweep_steps : Int32,
 ) -> Unit {
   // -------------------------------------------------------------------------
-  // Part A: D-C11-01 (5B + P1E) — Relation source.*/target.* (JoinTable,
+  // Part A: Relation source.*/target.* (JoinTable,
   // FilteredRelation, InlineForeignKey, relation-hosted Property) + shared
   // multi-hop prefix hydration without deeper-node overwrite
   // -------------------------------------------------------------------------
@@ -2840,7 +2840,7 @@ async fn verify_d_c11_transform_regressions(
   )
 
   // -------------------------------------------------------------------------
-  // Part B: D-C11-02 (6A + P2-Transform + FilteredEntity Property Transform)
+  // Part B: self-ref and FilteredEntity Property Transform
   // + deterministic combinational sweep over self-ref Entity/Property Transform
   // -------------------------------------------------------------------------
   let schema_b = @core.Schema::new(
@@ -3256,14 +3256,14 @@ async fn verify_d_c11_transform_regressions(
 }
 
 ///|
-async test "[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on SQLite" {
+async test "Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_d_c11_transform_regressions(db, 20)
   db.close()
 }
 
 ///|
-async test "[Q04-C1-T1] D-C11-01/D-C11-02 Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on PostgreSQL" {
+async test "Transform relation source.*/target.*, shared multi-hop prefix, self-ref Entity/Property & sweep on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_t1_dc11", async fn(pg) {
     verify_d_c11_transform_regressions(pg, 14)
   })

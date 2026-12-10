@@ -36,7 +36,7 @@ pub(all) enum OrphanTaskPolicy {
 
 ///|
 /// Declarative asynchronous execution configuration for computations that may
-/// schedule cross-transaction tasks (`Q-06`).
+/// schedule cross-transaction tasks.
 #derive(Eq, Debug)
 pub(all) struct AsyncConfig {
   task_record_name : String

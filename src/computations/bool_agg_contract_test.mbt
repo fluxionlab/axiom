@@ -66,7 +66,7 @@ fn is_plan_skip(plan : @runtime.IncrementalPlan) -> Bool {
 }
 
 ///|
-/// Builds the core `Q04-C1-A4` boolean aggregation schema covering:
+/// Builds the core boolean aggregation schema covering:
 /// - Global `Every(not_empty=false)`, `Every(not_empty=true)`, `Any`
 /// - 3VL `NULL` predicates (`score > 10`, `Not(score == 10)`)
 /// - Custom callback predicates for `Every` and `Any`
@@ -1346,10 +1346,10 @@ async fn run_c1_a4_core_scenario(
 }
 
 ///|
-/// Builds the advanced `Q04-C1-A4` schema covering:
+/// Builds the advanced boolean aggregation schema covering:
 /// - `JoinTableLink`: pure link predicate, forward `target.*`, reverse `source.*`,
 ///   mixed `&.approved && target.ready`, nested `target.cat.active`, symmetric self-relation
-/// - `D-C2-01` colliding link vs `FilteredEntity` endpoint field (`status`)
+/// - Colliding link vs `FilteredEntity` endpoint field (`status`)
 /// - `FilteredEntity`, `FilteredRelation`, `MergedEntity` as boolean aggregation sources
 /// - 3-level agg-over-agg (`BA_Line.amount` -> `BA_Order.total` Summation -> `BA_Cust.all_big_orders` Every -> `Global.g_any_vip_cust` Any)
 fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
@@ -1460,7 +1460,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
         }),
       ),
     ),
-    // D-C2-01 colliding field `status` on relation vs FilteredEntity target:
+    // Colliding field `status` on relation vs FilteredEntity target:
     // Case A: record_name = relation ("BA_ActiveReview") -> unprefixed `status` MUST read LINK status!
     @core.Property::boolean(
       "every_active_review_link_ok",
@@ -2013,7 +2013,7 @@ async fn run_c1_a4_advanced_scenario(
     "global filtered relation Any empty -> false",
   )
 
-  // 2. D-C2-01 Colliding `status` field on BA_ActiveReview (link) vs BA_ActiveDoc (FilteredEntity target)
+  // 2. Colliding `status` field on BA_ActiveReview (link) vs BA_ActiveDoc (FilteredEntity target)
   // Link has status="ok", Doc d1 has status="draft" (active=true).
   let _ = controller.create_relation(
     "BA_ActiveReview",
@@ -2549,7 +2549,7 @@ async fn run_c1_a4_advanced_scenario(
 }
 
 ///|
-async test "[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite" {
+async test "Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on SQLite" {
   let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c1_a4_core_scenario(drv, fresh)
@@ -2558,7 +2558,7 @@ async test "[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFk
 }
 
 ///|
-async test "[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL" {
+async test "Every(not_empty=false/true) & Any across Global/InlineFkChild(FK rebind)/InlineFkHost/Relation-hosted, 3VL NULL, callbacks, rollback & ExecutionTrace on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_a4_core_main", async fn(drv) {
     @driver.with_isolated_pg_db("q04_c1_a4_core_oracle", async fn(fresh) {
       run_c1_a4_core_scenario(drv, fresh)
@@ -2567,7 +2567,7 @@ async test "[Q04-C1-A4] Every(not_empty=false/true) & Any across Global/InlineFk
 }
 
 ///|
-async test "[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite" {
+async test "Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on SQLite" {
   let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c1_a4_advanced_scenario(drv, fresh)
@@ -2576,7 +2576,7 @@ async test "[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/
 }
 
 ///|
-async test "[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL" {
+async test "Every & Any across JoinTableLink (forward/reverse/mixed/nested/symmetric/colliding FilteredEntity), views & 3-level agg-over-agg on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_a4_adv_main", async fn(drv) {
     @driver.with_isolated_pg_db("q04_c1_a4_adv_oracle", async fn(fresh) {
       run_c1_a4_advanced_scenario(drv, fresh)
@@ -2585,7 +2585,7 @@ async test "[Q04-C1-A4] Every & Any across JoinTableLink (forward/reverse/mixed/
 }
 
 ///|
-/// Builds the `D-C4-01` regression schema covering single-transaction
+/// Builds the regression schema covering single-transaction
 /// `Controller.dispatch` dual updates of `JoinTableLink` + opposite-endpoint
 /// entity fields and `FilteredEntity` view membership across:
 /// - Forward `SourceToTarget`: `Any AND`, `Every OR (not_empty=false/true)`,
@@ -3911,7 +3911,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
 }
 
 ///|
-async test "[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite" {
+async test "single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on SQLite" {
   let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c1_a4_d_c4_01_dual_update_scenario(drv, fresh)
@@ -3920,7 +3920,7 @@ async test "[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, Fi
 }
 
 ///|
-async test "[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL" {
+async test "single-tx JoinTableLink + target dual update, FilteredEntity exit/re-entry, reverse/symmetric & rollback on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_a4_dc401_main", async fn(drv) {
     @driver.with_isolated_pg_db("q04_c1_a4_dc401_oracle", async fn(fresh) {
       run_c1_a4_d_c4_01_dual_update_scenario(drv, fresh)
@@ -3929,7 +3929,7 @@ async test "[Q04-C1-A4] D-C4-01 single-tx JoinTableLink + target dual update, Fi
 }
 
 ///|
-/// Builds the `D-C6-01` regression schema covering self-referencing `InlineFkHost`
+/// Builds the regression schema covering self-referencing `InlineFkHost`
 /// (`D6Emp.manager -> D6Emp`, `ManyToOne`) across ALL 6 aggregation operators
 /// (`Count`, `Summation`, `WeightedSummation`, `Average`, `Every(not_empty=false/true)`,
 /// `Any`), plus unfiltered self-ref `InlineFkHost` (`match_exp = None`) and
@@ -4598,7 +4598,7 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
 }
 
 ///|
-/// Regression test for `D-C6-02`: SQL 3VL semantics of `MatchOp::In([10, Null])`,
+/// Regression test: SQL 3VL semantics of `MatchOp::In([10, Null])`,
 /// `Not(MatchOp::In([10, Null]))`, and `MatchOp::NotIn([10, Null])` across ALL 6
 /// aggregation operators (`Count`, `Summation`, `WeightedSummation`, `Average`,
 /// `Every(not_empty=false/true)`, `Any`), reconciling incremental results against
@@ -5000,7 +5000,7 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
 }
 
 ///|
-async test "[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on SQLite" {
+async test "self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on SQLite" {
   let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c1_a4_d_c6_01_self_inline_host_scenario(drv, fresh)
@@ -5009,7 +5009,7 @@ async test "[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric 
 }
 
 ///|
-async test "[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on PostgreSQL" {
+async test "self-referencing InlineFkHost Every/Any/Numeric (Cases A-E, self-loop, rollback, ExecutionTrace & oracle) on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_a4_dc601_main", async fn(drv) {
     @driver.with_isolated_pg_db("q04_c1_a4_dc601_oracle", async fn(fresh) {
       run_c1_a4_d_c6_01_self_inline_host_scenario(drv, fresh)
@@ -5018,7 +5018,7 @@ async test "[Q04-C1-A4] D-C6-01 self-referencing InlineFkHost Every/Any/Numeric 
 }
 
 ///|
-async test "[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on SQLite" {
+async test "MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on SQLite" {
   let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c1_a4_d_c6_02_in_null_3vl_scenario(drv, fresh)
@@ -5027,7 +5027,7 @@ async test "[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity a
 }
 
 ///|
-/// Regression test for `D-C7-01`: single authoritative `@storage.bool_exp_to_match_exp`
+/// Regression test: single authoritative `@storage.bool_exp_to_match_exp`
 /// compilation across ALL 6 aggregation operators (`Count`, `Summation`,
 /// `WeightedSummation`, `Average`, `Every(not_empty=false/true)`, `Any`) and ALL 4
 /// bindings (`Unbound`, `InlineFkChild`, `InlineFkHost`, `JoinTableLink`) on nested
@@ -6400,7 +6400,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
 }
 
 ///|
-async test "[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on PostgreSQL" {
+async test "MatchOp::In & Not(In) with Null SQL 3VL parity across all 6 aggregation operators on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_a4_dc602_main", async fn(drv) {
     @driver.with_isolated_pg_db("q04_c1_a4_dc602_oracle", async fn(fresh) {
       run_c1_a4_d_c6_02_in_null_3vl_scenario(drv, fresh)
@@ -6409,7 +6409,7 @@ async test "[Q04-C1-A4] D-C6-02 MatchOp::In & Not(In) with Null SQL 3VL parity a
 }
 
 ///|
-async test "[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on SQLite" {
+async test "nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on SQLite" {
   let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c1_a4_d_c7_01_nested_match_ops_scenario(drv, fresh)
@@ -6418,7 +6418,7 @@ async test "[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/C
 }
 
 ///|
-async test "[Q04-C1-A4] D-C7-01 nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on PostgreSQL" {
+async test "nested relation paths & mixed predicates NotIn/Contains/StartsWith/EndsWith across all 6 operators and 4 bindings on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_a4_dc701_main", async fn(drv) {
     @driver.with_isolated_pg_db("q04_c1_a4_dc701_oracle", async fn(fresh) {
       run_c1_a4_d_c7_01_nested_match_ops_scenario(drv, fresh)

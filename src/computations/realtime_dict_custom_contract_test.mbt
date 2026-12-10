@@ -1,7 +1,7 @@
 ///|
-/// Contract 1 (`[Q04-C1-R1]` & `[Q04-C1-D1]`) test suite for `RealTime`,
+/// Contract test suite for `RealTime`,
 /// `RealDictionary`, `Custom` (all 4 scopes, 4-branch `plan_incremental` incl.
-/// `Async` pass-through, `use_last_value`, `N-02` dual non-empty fail-fast,
+/// `Async` pass-through, `use_last_value`, dual non-empty `data_deps`/`event_deps` fail-fast,
 /// fail-fast missing handlers), 11-operator strict registry, and deterministic
 /// combinational reference model self-sweeps on SQLite & real PostgreSQL.
 
@@ -58,7 +58,7 @@ impl @runtime.RuntimeHook for RtdcAsyncHookSpy with fn on_async_scheduled(
 }
 
 ///|
-/// Verifies `[Q04-C1-R1]` RealTime across Global, Entity Property (multi-host
+/// Verifies RealTime across Global, Entity Property (multi-host
 /// independent thresholds), and Relation Property hosts with ManualClock,
 /// `_ClockTick_` skip/recompute/termination, `data_deps` immediate recompute,
 /// downstream `FilteredEntity` + `Count` cascade, atomic rollback, and fail-fast checks.
@@ -590,28 +590,28 @@ async fn verify_q04_c1_r1_realtime_suite(
 }
 
 ///|
-async test "[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite" {
+async test "RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q04_c1_r1_realtime_suite(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C1-R1] RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL" {
+async test "RealTime Global, Entity/Relation Property, ManualClock _ClockTick_ skip/threshold/termination, data_deps & rollback on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_r1_suite", async fn(pg) {
     verify_q04_c1_r1_realtime_suite(pg)
   })
 }
 
 ///|
-/// Verifies `[Q04-C1-D1]`:
+/// Verifies RealDictionary and Custom computation contracts:
 /// - `RealDictionary` with `RecordDep`, `PropertyDep`, `DictionaryDep` cascading
 ///   (`dict_base -> dict_cascade`), optional incremental callback/planner, Skip on
 ///   unrelated field updates, and atomic rollback
 /// - `Custom` across ALL 4 scopes (`Global`, `Property`, `Entity`, `Relation`),
 ///   `DataBased` 4-branch `plan_incremental` (`Incremental`, `FullRecompute`, `Skip`,
 ///   `Async` -> `RuntimeHook::on_async_scheduled`), `use_last_value` true vs false,
-///   `EventBased` `Custom` with overlapping `event_deps` dedup, `N-02` dual non-empty
+/// `EventBased` `Custom` with overlapping `event_deps` dedup, dual non-empty `data_deps`/`event_deps`
 ///   fail-fast rejection, and fail-fast missing handlers
 /// - Strict 11/12 built-in operator registry verification (zero `Unsupported`)
 /// - Combinational multi-step reference sweep
@@ -1392,7 +1392,7 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
     )
   }
 
-  // 7. N-02 enforcement: Custom declaring BOTH non-empty data_deps AND event_deps fails fast!
+  // 7. Track exclusivity enforcement: Custom declaring BOTH non-empty data_deps AND event_deps fails fast!
   let mut dual_failed = false
   try {
     let _ = @computations.build_computation_handle(
@@ -1689,14 +1689,14 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
 }
 
 ///|
-async test "[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 12-op strict registry on SQLite" {
+async test "RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/dual-deps/fail-fast) & 12-op strict registry on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q04_c1_d1_dict_and_custom_suite(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C1-D1] RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/N-02/fail-fast) & 12-op strict registry on PostgreSQL" {
+async test "RealDictionary (RecordDep/PropertyDep/DictionaryDep cascade), Custom (4 scopes/Async/use_last_value/dual-deps/fail-fast) & 12-op strict registry on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_d1_suite", async fn(pg) {
     verify_q04_c1_d1_dict_and_custom_suite(pg)
   })
@@ -2164,14 +2164,14 @@ async fn verify_d_c11_realtime_regressions(
 }
 
 ///|
-async test "[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite" {
+async test "RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_d_c11_realtime_regressions(db, 14)
   db.close()
 }
 
 ///|
-async test "[Q04-C1-R1] D-C11-02 RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL" {
+async test "RealTime self-ref relation hop, same-entity & FilteredEntity RecordDep peer create/delete, relation host & sweep on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_r1_dc11", async fn(pg) {
     verify_d_c11_realtime_regressions(pg, 10)
   })
@@ -3141,14 +3141,14 @@ async fn verify_d_c11_deps_and_custom_regressions(
 }
 
 ///|
-async test "[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite" {
+async test "RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_d_c11_deps_and_custom_regressions(db, 16)
   db.close()
 }
 
 ///|
-async test "[Q04-C1-D1] D-C11-01/D-C11-02 RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL" {
+async test "RecordDep JSON/Null 3VL, Relation source.*/target.*, InlineFK PropertyDep, shared prefix & Custom sweep on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_d1_dc11", async fn(pg) {
     verify_d_c11_deps_and_custom_regressions(pg, 12)
   })
@@ -4099,28 +4099,28 @@ async fn verify_d_c12_01_qualified_property_dep_acyclicity(
 }
 
 ///|
-async test "[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on SQLite" {
+async test "qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_d_c12_01_qualified_property_dep_lifecycle(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C1-D1] D-C12-01 qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on PostgreSQL" {
+async test "qualified PropertyDep full layout/view lifecycle subscriptions (6 scenarios + MergedEntity) on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_d1_dc12_life", async fn(pg) {
     verify_d_c12_01_qualified_property_dep_lifecycle(pg)
   })
 }
 
 ///|
-async test "[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on SQLite" {
+async test "qualified PropertyDep acyclicity with sibling derived feedback mirrors on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_d_c12_01_qualified_property_dep_acyclicity(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C1-D1] D-C12-01 qualified PropertyDep acyclicity with sibling derived feedback mirrors on PostgreSQL" {
+async test "qualified PropertyDep acyclicity with sibling derived feedback mirrors on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_d1_dc12_acyc", async fn(pg) {
     verify_d_c12_01_qualified_property_dep_acyclicity(pg)
   })

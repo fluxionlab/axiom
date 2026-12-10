@@ -1,6 +1,6 @@
 ///|
 /// Axiom v2 `Mesh` 6-Module Reference Archetype End-to-End Acceptance Suite
-/// (`REQ-04`, `REQ-05`, `REQ-06`, `D-04`, `C-03`).
+/// across all four operational quadrants.
 ///
 /// Architectural discipline:
 /// - Strictly consumes ONLY the top-level `@axiom.*` facade (zero internal subpackage imports).
@@ -1750,7 +1750,7 @@ fn wire_mesh_controller(
 }
 
 ///|
-/// Shared four-quadrant test driver for Mesh 6-module Loops 1 & 2 (`REQ-04` + `REQ-05` first half).
+/// Shared four-quadrant test driver for Mesh 6-module Loops 1 & 2 (workspace/drive topology and credit ledger).
 /// Runs identically on SQLite and real PostgreSQL (`127.0.0.1:55439`).
 async fn run_mesh_loops_1_and_2(
   drv : &@axiom.DatabaseDriver,
@@ -1827,7 +1827,7 @@ async fn run_mesh_loops_1_and_2(
   )
 
   // ===========================================================================
-  // LOOP 1 (`REQ-04`):
+  // LOOP 1 (Workspace, Drive hierarchy lock, and lookup projection):
   //   1a. Infinite `DriveNode` tree (`WITH RECURSIVE` `HierarchyMatch` + `AdmissionSnapshot` subtree lock)
   //   1b. `DriveNode.current_version_id -> DriveVersion` multi-column `Lookup`
   //   1c. Multi-source `(project_id, drive_node_id)` `KeyedProjection` multiplicity safety
@@ -2508,7 +2508,7 @@ async fn run_mesh_loops_1_and_2(
   )
 
   // ===========================================================================
-  // LOOP 2 (`REQ-05` first half):
+  // LOOP 2 (Credit balance reservation and ledger convergence):
   //   2a. `Decimal(18, 4)` `CreditBalance` + `CheckConstraint` + `CheckViolation` rollback
   //       + Cross-module `PolicyBinding` `AND` conjunction
   //   2b. `RecordStateMachine` multi-column atomic transitions & sequential CAS conflicts
@@ -2947,7 +2947,7 @@ async fn run_mesh_loops_1_and_2(
 }
 
 ///|
-async test "[Q06-C3-M1] Mesh 6-module archetype Loops 1-2 on SQLite" {
+async test "Mesh 6-module archetype Loops 1-2 on SQLite" {
   let sqlite = @axiom.SqliteDriver::open_memory()
   let drv : &@axiom.DatabaseDriver = (sqlite : &@axiom.DatabaseDriver)
   defer @async.protect_from_cancel(async fn() { @axiom.close_driver(drv) })
@@ -2955,7 +2955,7 @@ async test "[Q06-C3-M1] Mesh 6-module archetype Loops 1-2 on SQLite" {
 }
 
 ///|
-async test "[Q06-C3-M2] Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS" {
+async test "Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS" {
   let _ : Unit = @axiom.with_isolated_pg_db(
     "mesh_archetype_m031",
     max_connections=8,
@@ -3463,7 +3463,7 @@ fn mesh_record_contains_secret(
 }
 
 ///|
-/// Shared four-quadrant test driver for Mesh 6-module Loops 3 & 4 (`REQ-05` second half + `REQ-06`).
+/// Shared four-quadrant test driver for Mesh 6-module Loops 3 & 4 (external process settlement, retention, PII erasure, and migration).
 /// Runs identically on SQLite and real PostgreSQL (`127.0.0.1:55439`).
 async fn run_mesh_loops_3_and_4(
   base_drv : &@axiom.DatabaseDriver,
@@ -3532,7 +3532,7 @@ async fn run_mesh_loops_3_and_4(
   )
 
   // ===========================================================================
-  // LOOP 3 (`REQ-05` second half):
+  // LOOP 3 (External process execution, settlement, and timeout refund):
   //   Declarative `ExternalProcess` + transactional `_Outbox_` + `attempt_fence`
   //   + `StaleAttemptIgnored` + `AlreadySettled` + `drain_due_triggers` timeout refund
   // ===========================================================================
@@ -3988,7 +3988,7 @@ async fn run_mesh_loops_3_and_4(
   }
 
   // ===========================================================================
-  // LOOP 4a (`REQ-06` part 1):
+  // LOOP 4a (Windowed cap retention):
   //   `ExternalBlobRef` offload + `ScopedSequence` `reserve_sequence_range`
   //   + SQL window `EntityRetention::Cap` + `>8KB` hashed `IdempotencySpec`
   // ===========================================================================
@@ -4291,7 +4291,7 @@ async fn run_mesh_loops_3_and_4(
   )
 
   // ===========================================================================
-  // LOOP 4c (`REQ-06` part 3):
+  // LOOP 4c (Subject PII erasure):
   //   `@secret` redaction across `DispatchResult` / `_InteractionEvent_` / `_Outbox_`
   //   + `erase_subject("User", uid, Erase)` cross-table & Scheduler cascade
   // ===========================================================================
@@ -4518,7 +4518,7 @@ async fn run_mesh_loops_3_and_4(
   )
 
   // ===========================================================================
-  // LOOP 4b (`REQ-06` part 2):
+  // LOOP 4b (Outbox delivery and SKIP LOCKED):
   //   `Auto` `GetProject` zero-`_InteractionEvent_` `ReadOnlyQuery` on `read_replica_driver`
   //   + automatic upgrade to `TransactionalWrite` after adding external `ComputationBinding`
   // ===========================================================================
@@ -4664,7 +4664,7 @@ async fn run_mesh_loops_3_and_4(
 }
 
 ///|
-/// Shared four-quadrant test driver for Mesh V1 -> V2 Online Modular Migration (`REQ-06` part 4):
+/// Shared four-quadrant test driver for Mesh V1 -> V2 Online Modular Migration (v1 to v2 schema evolution):
 /// - New cross-module external ComputationBindings (`KeyEquiJoin Count` + `Custom` DataBased)
 /// - Pass 5 automatic `inferred_indexes` synthesis & physical DB catalog creation
 /// - Audited `Fact -> Derived` `ComputationTakeover` (`TakeoverWithBackfill`)
@@ -4938,7 +4938,7 @@ async fn run_mesh_v1_to_v2_migration(
 }
 
 ///|
-async test "[Q06-C3-M3] Mesh 6-module archetype Loops 3-4 & V1->V2 online migration on SQLite" {
+async test "Mesh 6-module archetype Loops 3-4 & V1->V2 online migration on SQLite" {
   // 1. Loops 3 & 4 on fresh in-memory SQLite
   let sqlite_loops = @axiom.SqliteDriver::open_memory()
   let drv_loops : &@axiom.DatabaseDriver = (
@@ -4954,7 +4954,7 @@ async test "[Q06-C3-M3] Mesh 6-module archetype Loops 3-4 & V1->V2 online migrat
 }
 
 ///|
-async test "[Q06-C3-M4] Mesh 6-module archetype Loops 3-4 + PG multi-connection SKIP LOCKED & V1->V2 online migration" {
+async test "Mesh 6-module archetype Loops 3-4 + PG multi-connection SKIP LOCKED & V1->V2 online migration" {
   // 1. Loops 3 & 4 + real PostgreSQL multi-connection FOR UPDATE SKIP LOCKED Outbox contention
   let _ : Unit = @axiom.with_isolated_pg_db(
     "mesh_archetype_m032_loops",

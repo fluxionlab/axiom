@@ -268,7 +268,7 @@ async fn verify_idempotency_key_hash_contract(
 }
 
 ///|
-async test "[M03-C03-01] _DispatchIdempotency_ fixed-length SHA-256 key_hash PK (>8KB keys, collision guard, bad-truth PG B-Tree limit check)" {
+async test "_DispatchIdempotency_ fixed-length SHA-256 key_hash PK (>8KB keys, collision guard, bad-truth PG B-Tree limit check)" {
   // 1. SQLite
   let sqlite = @driver.SqliteDriver::open_memory()
   verify_idempotency_key_hash_contract(sqlite)
@@ -643,7 +643,7 @@ async fn verify_external_blob_storage_contract(
 }
 
 ///|
-async test "[M03-C03-05] ExternalBlobStore & @storageMode(ExternalBlobRef) column offloading (SQLite + PG 18.4 + bad-truth self-check)" {
+async test "ExternalBlobStore & @storageMode(ExternalBlobRef) column offloading (SQLite + PG 18.4 + bad-truth self-check)" {
   // 0. UTF-8 & SHA-256 parity check (ASCII + CJK + 4-byte emoji)
   let sample = "Hello, Axiom v2! 中文测试 🚀✨"
   let utf8 = @storage.utf8_encode_string(sample)

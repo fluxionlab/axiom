@@ -40,7 +40,7 @@ fn assert_float_close(
 }
 
 ///|
-/// Builds the comprehensive `Q04-C1-A1` Count schema covering:
+/// Builds the comprehensive Count schema covering:
 /// - Global counts over Entity, FilteredEntity, MergedEntity, Relation, FilteredRelation, MergedRelation
 /// - Property counts on Entity, MergedEntity, Relation (relation-hosted derived property!)
 /// - 1:1 (InlineFkHost + InlineFkChild), 1:n (incl. FilteredEntity child), n:n, self-symmetric n:n
@@ -310,7 +310,7 @@ fn build_c1_a1_count_schema() -> @core.Schema raise Error {
 }
 
 ///|
-/// Runs the full `Q04-C1-A1` Count scenario on `driver` and reconciles every derived value
+/// Runs the full Count scenario on `driver` and reconciles every derived value
 /// against a fresh-database full-recompute oracle built from the exact final fact snapshot.
 async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let schema = build_c1_a1_count_schema()
@@ -816,14 +816,14 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
 }
 
 ///|
-async test "[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on SQLite" {
+async test "Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q04_c1_a1_count_suite(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C1-A1] Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on PostgreSQL" {
+async test "Count across full scopes, relation-hosted property, views, symmetric relations, and 3-level agg-over-agg on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_a1", async fn(pg) {
     verify_q04_c1_a1_count_suite(pg)
   })
@@ -1643,14 +1643,14 @@ async fn verify_q04_c1_a2_summation_suite(
 }
 
 ///|
-async test "[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on SQLite" {
+async test "Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q04_c1_a2_summation_suite(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C1-A2] Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on PostgreSQL" {
+async test "Summation & WeightedSummation across global/property/join-table/callbacks/NULL-as-0 and strict Incremental trace on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_a2", async fn(pg) {
     verify_q04_c1_a2_summation_suite(pg)
   })
@@ -1856,7 +1856,7 @@ async fn verify_q04_c1_a3_average_suite(
   assert_float_close(ctrl.get_global_value("global_cb_avg"), 0.0)
   assert_eq(tr_gavg.full_recompute_count(), 1)
 
-  // Verify _RealDictionary_ transactional state key exists under D-01 namespace
+  // Verify _RealDictionary_ transactional state key exists under the `__axiom_avg__:` namespace
   assert_true(
     ctrl.get_global_value("__axiom_avg__:global:global_avg_score:__global__")
     is Some(_),
@@ -2243,14 +2243,14 @@ async fn verify_q04_c1_a3_average_suite(
 }
 
 ///|
-async test "[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on SQLite" {
+async test "Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q04_c1_a3_average_suite(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C1-A3] Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on PostgreSQL" {
+async test "Average transactional sum/count persistence, atomic rollback, NULL-as-0 denominator, empty-set & strict Incremental trace on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_a3", async fn(pg) {
     verify_q04_c1_a3_average_suite(pg)
   })
@@ -3575,21 +3575,21 @@ async fn verify_int_target_fractional_sum_regression(
 }
 
 ///|
-async test "[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on SQLite" {
+async test "JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_join_table_filter_regression(db, "count")
   db.close()
 }
 
 ///|
-async test "[Q04-C1-A1] JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on PostgreSQL" {
+async test "JoinTableLink Count with target.*/source.*/mixed/nested/FilteredEntity+link predicates and populated compute_full on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_a1_jt", async fn(pg) {
     verify_join_table_filter_regression(pg, "count")
   })
 }
 
 ///|
-async test "[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on SQLite" {
+async test "JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_join_table_filter_regression(db, "summation")
   db.close()
@@ -3599,7 +3599,7 @@ async test "[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/sourc
 }
 
 ///|
-async test "[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on PostgreSQL" {
+async test "JoinTableLink Summation/WeightedSummation target.*/source.*/mixed & Int-target fractional precision on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_a2_jt", async fn(pg) {
     verify_join_table_filter_regression(pg, "summation")
   })
@@ -3609,21 +3609,21 @@ async test "[Q04-C1-A2] JoinTableLink Summation/WeightedSummation target.*/sourc
 }
 
 ///|
-async test "[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on SQLite" {
+async test "JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_join_table_filter_regression(db, "average")
   db.close()
 }
 
 ///|
-async test "[Q04-C1-A3] JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on PostgreSQL" {
+async test "JoinTableLink Average with target.*/source.*/mixed/FilteredEntity+link predicates and populated compute_full on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c1_a3_jt", async fn(pg) {
     verify_join_table_filter_regression(pg, "average")
   })
 }
 
 ///|
-/// Regression schema for `D-C2-01`: forward (`SourceToTarget`) and reverse (`TargetToSource`)
+/// Regression schema for colliding link vs FilteredEntity endpoint fields: forward (`SourceToTarget`) and reverse (`TargetToSource`)
 /// `JoinTableLink` relations whose opposite endpoints are `FilteredEntity` views AND where
 /// both the link table and the opposite entity declare colliding same-name fields (`active`, `score`).
 fn build_d_c2_01_colliding_view_schema() -> @core.Schema raise Error {
@@ -4277,42 +4277,42 @@ async fn verify_d_c2_01_colliding_view_fields(
 }
 
 ///|
-async test "[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (SQLite)" {
+async test "colliding link vs FilteredEntity-view endpoint fields on Count (SQLite)" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_d_c2_01_colliding_view_fields(db, "count")
   db.close()
 }
 
 ///|
-async test "[Q04-C1-A1] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Count (PostgreSQL)" {
+async test "colliding link vs FilteredEntity-view endpoint fields on Count (PostgreSQL)" {
   @driver.with_isolated_pg_db("q04_c1_a1_c201", async fn(pg) {
     verify_d_c2_01_colliding_view_fields(pg, "count")
   })
 }
 
 ///|
-async test "[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (SQLite)" {
+async test "colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (SQLite)" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_d_c2_01_colliding_view_fields(db, "summation")
   db.close()
 }
 
 ///|
-async test "[Q04-C1-A2] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (PostgreSQL)" {
+async test "colliding link vs FilteredEntity-view endpoint fields on Summation & WeightedSummation (PostgreSQL)" {
   @driver.with_isolated_pg_db("q04_c1_a2_c201", async fn(pg) {
     verify_d_c2_01_colliding_view_fields(pg, "summation")
   })
 }
 
 ///|
-async test "[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (SQLite)" {
+async test "colliding link vs FilteredEntity-view endpoint fields on Average (SQLite)" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_d_c2_01_colliding_view_fields(db, "average")
   db.close()
 }
 
 ///|
-async test "[Q04-C1-A3] D-C2-01 colliding link vs FilteredEntity-view endpoint fields on Average (PostgreSQL)" {
+async test "colliding link vs FilteredEntity-view endpoint fields on Average (PostgreSQL)" {
   @driver.with_isolated_pg_db("q04_c1_a3_c201", async fn(pg) {
     verify_d_c2_01_colliding_view_fields(pg, "average")
   })

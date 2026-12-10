@@ -6,7 +6,7 @@
 /// `generation_fence` inside `_RealDictionary_` under
 /// `__axiom_rt__:<handle_id>:<host_key>:{last,next,gen}` so aborts roll back
 /// atomically, and forwards finite wake-up / cancellation requests to
-/// `ctx.schedule_timer` (`D-07`, `REQ-05`).
+/// `ctx.schedule_timer`.
 pub struct RealTimeHandle {
   priv handle_id : String
   priv target_scope : @runtime.ComputationTarget

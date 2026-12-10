@@ -1,7 +1,7 @@
 ///|
-/// `[Q06-C3-E1]` & `[Q06-C3-E2]` Full-stack 7-subsystem E2E domain application
+/// Full-stack 7-subsystem E2E domain application
 /// (**Multi-Merchant Order Fulfillment & Risk Approval**) implemented exclusively
-/// through the top-level `@axiom` facade (`D-01`), verifying byte-for-byte
+/// through the top-level `@axiom` facade, verifying byte-for-byte
 /// 4-quadrant canonical snapshot parity across `{SQLite, PostgreSQL} × {native, js}`.
 
 ///|
@@ -2237,8 +2237,8 @@ async fn run_fulfillment_parity_scenario(
 }
 
 ///|
-/// `[Q06-C3-E1]` Full-stack 7-subsystem E2E via `@axiom` facade on SQLite.
-async test "[Q06-C3-E1] full-stack 7-subsystem E2E via @axiom facade on SQLite" {
+/// Full-stack 7-subsystem E2E via `@axiom` facade on SQLite.
+async test "full-stack 7-subsystem E2E via @axiom facade on SQLite" {
   let sqlite = @axiom.SqliteDriver::open_memory()
   let snap = run_fulfillment_parity_scenario(sqlite)
   println("AXIOM_Q06_SNAPSHOT:sqlite=" + snap)
@@ -2246,10 +2246,10 @@ async test "[Q06-C3-E1] full-stack 7-subsystem E2E via @axiom facade on SQLite" 
 }
 
 ///|
-/// `[Q06-C3-E2]` Full-stack 7-subsystem E2E via `@axiom` facade on PostgreSQL
+/// Full-stack 7-subsystem E2E via `@axiom` facade on PostgreSQL
 /// (`127.0.0.1:55439` isolated temporary database with automatic cleanup) plus
 /// direct SQLite vs PostgreSQL byte-for-byte canonical snapshot equality check.
-async test "[Q06-C3-E2] full-stack 7-subsystem E2E via @axiom facade on PostgreSQL" {
+async test "full-stack 7-subsystem E2E via @axiom facade on PostgreSQL" {
   let sqlite = @axiom.SqliteDriver::open_memory()
   let sqlite_snap = run_fulfillment_parity_scenario(sqlite)
   @axiom.close_driver(sqlite)

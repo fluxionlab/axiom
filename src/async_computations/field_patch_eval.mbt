@@ -1,5 +1,5 @@
 ///|
-/// Pure evaluation context for `@core.FieldPatchExpr` and `@core.ScalarExpr` (`D-08`).
+/// Pure evaluation context for `@core.FieldPatchExpr` and `@core.ScalarExpr`.
 priv struct PatchEvalContext {
   host_fields : Map[String, @driver.SqlValue]
   now_ms : Int64
@@ -133,7 +133,7 @@ fn async_error_message(err : AsyncError) -> String {
 ///|
 /// Normalizes any finite fixed-point or scientific-notation numeric string
 /// (e.g. `"1e-7"`, `"-2.5E-6"`, `"1.25e+3"`, `"1e21"`, `"42.50"`) into a canonical
-/// fixed-point decimal string accepted by `@core.DecimalValue::from_string` (`BUG-M02-02`).
+/// fixed-point decimal string accepted by `@core.DecimalValue::from_string`.
 fn normalize_scientific_decimal_string(raw : String) -> String raise AsyncError {
   let trimmed = raw.trim().to_owned()
   let chars = trimmed.to_array()
@@ -719,7 +719,7 @@ fn eval_float_binary(
 
 ///|
 /// Evaluates all 17 variants of `@core.ScalarExpr` with exact `@core.DecimalValue`
-/// arithmetic and Kleene 3-valued SQL `NULL` logic (`D-08`).
+/// arithmetic and Kleene 3-valued SQL `NULL` logic.
 fn eval_scalar_expr(
   expr : @core.ScalarExpr,
   host_fields : Map[String, @driver.SqlValue],
@@ -1011,7 +1011,7 @@ fn coerce_sql_value_for_column(
 }
 
 ///|
-/// Evaluates all 10 variants of `@core.FieldPatchExpr` (`D-08`).
+/// Evaluates all 10 variants of `@core.FieldPatchExpr`.
 fn eval_field_patch_expr(
   expr : @core.FieldPatchExpr,
   ctx : PatchEvalContext,

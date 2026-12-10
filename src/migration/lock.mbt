@@ -1,5 +1,5 @@
 ///|
-/// Dedicated system table holding SQLite persistent migration lease rows (`D-03`, `REQ-03`).
+/// Dedicated system table holding SQLite persistent migration lease rows.
 pub let migration_lock_table_name : String = "_MigrationLock_"
 
 ///|
@@ -155,7 +155,7 @@ async fn query_sqlite_lock_holder(
 }
 
 ///|
-/// Active session-pinned concurrency guard for `MigrationEngine::migrate` (`D-03`, `REQ-03`).
+/// Active session-pinned concurrency guard for `MigrationEngine::migrate`.
 /// - PostgreSQL: owns a session-pinned `&@driver.AdvisoryLockHandle` (`pg_try_advisory_lock`).
 /// - SQLite: owns both the in-process `&@driver.AdvisoryLockHandle` and a fenced TTL lease row
 ///   in `_MigrationLock_`.
@@ -193,7 +193,7 @@ fn resolve_migration_lock_owner_id(
 }
 
 ///|
-/// Acquires the dialect-appropriate session-pinned migration mutex (`D-03`, `REQ-03`):
+/// Acquires the dialect-appropriate session-pinned migration mutex:
 /// - PostgreSQL: dedicated connection `pg_try_advisory_lock(lock_key)`.
 /// - SQLite: Layer 1 in-process `try_acquire_advisory_lock(lock_key)` followed by Layer 2
 ///   atomic claim on `_MigrationLock_` (succeeding iff absent or `expires_at <= now_ms`);

@@ -2578,7 +2578,7 @@ async fn run_wp_fuzz_seed(
 }
 
 ///|
-async test "[Q03-C3-Z3] write_path_structural_fuzz SQLite (multi-cardinality + Decimal + CheckConstraint + PlanDriven blind UPDATE + event oracle)" {
+async test "write_path_structural_fuzz SQLite (multi-cardinality + Decimal + CheckConstraint + PlanDriven blind UPDATE + event oracle)" {
   let seeds = fuzz_seed_count()
   let mut ran = 0
   for seed = 1; seed <= seeds; seed = seed + 1 {
@@ -2611,7 +2611,7 @@ async test "[Q03-C3-Z3] write_path_structural_fuzz SQLite (multi-cardinality + D
 }
 
 ///|
-async test "[Q03-C3-Z3] write_path_structural_fuzz Postgres (multi-cardinality + Decimal + CheckConstraint + PlanDriven blind UPDATE + event oracle)" {
+async test "write_path_structural_fuzz Postgres (multi-cardinality + Decimal + CheckConstraint + PlanDriven blind UPDATE + event oracle)" {
   let seeds = fuzz_seed_count()
   @driver.with_isolated_pg_db("wp_fuzz", async fn(pg) {
     let drv : &@driver.DatabaseDriver = pg
@@ -2645,7 +2645,7 @@ async test "[Q03-C3-Z3] write_path_structural_fuzz Postgres (multi-cardinality +
 }
 
 ///|
-async test "[Q03-C3-Z4] write_path_structural_fuzz bad-truth sensitivity (events, views, blind-update pre-select, check classification, decimal invariant)" {
+async test "write_path_structural_fuzz bad-truth sensitivity (events, views, blind-update pre-select, check classification, decimal invariant)" {
   let faults : Array[(String, WpFault)] = [
     ("drop_event", WpFault::DropEvent),
     ("phantom_delete_event", WpFault::PhantomDeleteEvent),

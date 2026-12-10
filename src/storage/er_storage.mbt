@@ -19,7 +19,7 @@ pub struct ERStorage {
 /// Creates a new `ERStorage` instance compiled from `schema` for `dialect`,
 /// optionally injecting a per-instance `PropertyTypeRegistry` and `ExternalBlobStore`.
 /// When `blob_store` is omitted and `schema` declares `@storageMode(ExternalBlobRef)`,
-/// automatically binds the built-in content-addressed `InMemoryBlobStore` (`D-08`).
+/// automatically binds the built-in content-addressed `InMemoryBlobStore`.
 pub fn ERStorage::new(
   schema : @core.Schema,
   dialect : @driver.Dialect,
@@ -52,7 +52,7 @@ pub fn ERStorage::new(
 }
 
 ///|
-/// Creates a new `ERStorage` instance bound to an explicit `ExternalBlobStore` (`D-08`).
+/// Creates a new `ERStorage` instance bound to an explicit `ExternalBlobStore`.
 pub fn ERStorage::with_blob_store(
   schema : @core.Schema,
   dialect : @driver.Dialect,
@@ -63,7 +63,7 @@ pub fn ERStorage::with_blob_store(
 }
 
 ///|
-/// Updates the `ExternalBlobStore` bound to this `ERStorage` (`D-08`).
+/// Updates the `ExternalBlobStore` bound to this `ERStorage`.
 pub fn ERStorage::set_blob_store(
   self : ERStorage,
   blob_store : &ExternalBlobStore?,

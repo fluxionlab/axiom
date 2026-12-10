@@ -2384,7 +2384,7 @@ fn sqlite_hierarchy_escape_id(col_sql : String) -> String {
 
 ///|
 /// Compiles `MatchExp::HierarchyMatch` into a parameterized cross-dialect `WITH RECURSIVE` CTE
-/// subquery with explicit `max_depth` truncation and collision-free cycle protection (`D-05`, `R-07`).
+/// subquery with explicit `max_depth` truncation and collision-free cycle protection.
 fn ERStorage::compile_hierarchy_match_cte(
   self : ERStorage,
   mapping : EntityMapping,

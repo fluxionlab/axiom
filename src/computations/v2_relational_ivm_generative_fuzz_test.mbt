@@ -1,6 +1,5 @@
 ///|
-/// Axiom v2 Unified Multi-Operator Relational IVM Generative Differential Fuzz Suite
-/// (`C-01`, `REQ-06`, `D-08`):
+/// Axiom v2 Unified Multi-Operator Relational IVM Generative Differential Fuzz Suite:
 ///
 /// Runs deterministic `mulberry32(seed)` operation sequences (`35..50` legal operations
 /// per seed; default CI `40` seeds, expandable via `AXIOM_FUZZ_SEEDS=150` to `150` seeds)

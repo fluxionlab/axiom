@@ -1,6 +1,6 @@
 ///|
 /// System table name storing the canonical `_MigrationManifest_` document independently
-/// of user `_RealDictionary_` keys (`D-02`).
+/// of user `_RealDictionary_` keys.
 pub let migration_manifest_table_name : String = "_MigrationManifest_"
 
 ///|
@@ -8,11 +8,11 @@ pub let migration_manifest_table_name : String = "_MigrationManifest_"
 let migration_manifest_current_key : String = "current"
 
 ///|
-/// Authoritative manifest generator version enforced on load (`REQ-01`, `D-02`).
+/// Authoritative manifest generator version enforced on load.
 let migration_manifest_generator_version : String = "1"
 
 ///|
-/// Read-compatibility classification attached to a manifest written by a migration (`D-03`).
+/// Read-compatibility classification attached to a manifest written by a migration.
 #derive(Eq, Debug)
 pub(all) struct MigrationCompatibility {
   from_model_hash : String
@@ -21,7 +21,7 @@ pub(all) struct MigrationCompatibility {
 }
 
 ///|
-/// StateMachine state-graph topology summary captured for state-graph diffing and mapping (`D-02`, `D-06`).
+/// StateMachine state-graph topology summary captured for state-graph diffing and mapping.
 #derive(Eq, Debug)
 pub(all) struct StateGraphManifest {
   node_names : Array[String]
@@ -29,7 +29,7 @@ pub(all) struct StateGraphManifest {
 }
 
 ///|
-/// Canonical manifest entry for a declared `ScopedSequence` property computation (`REQ-01`).
+/// Canonical manifest entry for a declared `ScopedSequence` property computation.
 #derive(Eq, Debug)
 pub(all) struct ScopedSequenceManifest {
   id : String
@@ -48,7 +48,7 @@ pub(all) struct ScopedSequenceManifest {
 }
 
 ///|
-/// Canonical manifest entry for any of the 18 sync/async `ComputationSpec` kinds (`REQ-01`).
+/// Canonical manifest entry for any of the 18 sync/async `ComputationSpec` kinds.
 #derive(Eq, Debug)
 pub(all) struct ComputationManifest {
   id : String
@@ -293,7 +293,7 @@ pub(all) struct StorageManifest {
 }
 
 ///|
-/// Complete canonical `_MigrationManifest_` document (`REQ-01`, `D-01`, `D-02`, `D-03`).
+/// Complete canonical `_MigrationManifest_` document.
 /// `compatible_from` and `compatibility` are migration-time annotations excluded from `model_hash`.
 #derive(Eq, Debug)
 pub(all) struct MigrationManifest {

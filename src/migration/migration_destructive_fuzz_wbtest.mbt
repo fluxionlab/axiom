@@ -1,5 +1,5 @@
 ///|
-/// Destructive & change migration fuzz test suite (`[Q07-C3-F2]`, `REQ-07`, `REQ-09`).
+/// Destructive & change migration fuzz test suite.
 ///
 /// Explores randomized live data on a multi-entity + reliance-cascade + `Transform` ->
 /// `FilteredEntity` -> `Summation` + `Count` topology across all 11 destructive/change
@@ -1223,7 +1223,7 @@ async fn run_destructive_fuzz_seed(
     fail(fail_ctx("oracle-attach", "post-migration attach was not Exact"))
   }
 
-  // Optional bad-truth injections right before oracle evaluation (for [Q07-C3-Q1])
+  // Optional bad-truth injections right before oracle evaluation (for bad-truth sensitivity qualification)
   match bad_truth {
     DestrFuzzBadTruth::StaleTransformRowLeftBehind => {
       // Simulate TransformShrink failing to delete a stale derived row
@@ -1729,7 +1729,7 @@ async fn run_destructive_fuzz_seed(
 
 ///|
 /// Axiom v2 Destructive, Lossy-Narrowing, Illegal Preserve-Takeover, N-1 Compatibility,
-/// and Explicit-`batch_size` Atomic Rollback Guard fuzz runner (`[C03-03]`, `REQ-08`).
+/// and Explicit-`batch_size` Atomic Rollback Guard fuzz runner.
 async fn run_v2_destructive_variant(
   sqlite_path : String?,
   pg_url : String?,
@@ -3043,7 +3043,7 @@ async fn run_v2_destructive_variant(
 }
 
 ///|
-async test "[C03-03][Q07-C3-F2] migration_destructive_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, all 20 v1+v2 destructive/lossy/preserve-takeover/N-1/atomic-guard variants, approval necessity invariant, kill-resume & naive oracle) on SQLite and real PostgreSQL" {
+async test "migration_destructive_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, all 20 v1+v2 destructive/lossy/preserve-takeover/N-1/atomic-guard variants, approval necessity invariant, kill-resume & naive oracle) on SQLite and real PostgreSQL" {
   let seed_count = mig_fuzz_seed_count()
   let sqlite_path = "/tmp/axiom_q07_f2_" + @driver.test_pg_wt_hash() + ".db"
 

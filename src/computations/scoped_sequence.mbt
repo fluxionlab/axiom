@@ -1,5 +1,5 @@
 ///|
-/// Built-in `ScopedSequence` computation handle (`D-05`, `REQ-05`):
+/// Built-in `ScopedSequence` computation handle:
 /// - Event-based monotonic sequence allocator mounted on `ComputationTarget::Property`.
 /// - Single authoritative host-boundary guard (`is_dynamic_reenterable_view_host` /
 ///   `ensure_non_reenterable_host`) enforced identically at construction time
@@ -46,7 +46,7 @@ fn match_exp_is_pure_discriminator(expr : @storage.MatchExp) -> Bool {
 }
 
 ///|
-/// Single authoritative host-boundary classifier for `ScopedSequence` (`D-05`),
+/// Single authoritative host-boundary classifier for `ScopedSequence`,
 /// shared identically at construction time (`from_table_map`) and at runtime
 /// (`compute_full`, `resolve_target_ids`, `apply_event`, `compute_incremental`).
 ///
@@ -117,7 +117,7 @@ fn ensure_non_reenterable_host(
 }
 
 ///|
-/// Contiguous reserved sequence range returned by `reserve_sequence_range*` (`D-07`, `REQ-05`).
+/// Contiguous reserved sequence range returned by `reserve_sequence_range*`.
 /// Values cover `[start, start + step, ..., end]` with exact length `count` where
 /// `end == start + step * (count - 1)`.
 #derive(Eq, Debug)
@@ -824,7 +824,7 @@ fn encode_scoped_sequence_key_with_id(
 
 ///|
 /// Encodes a map of scope dimension values (`scope_name -> SqlValue`) into the
-/// exact canonical scope JSON array used by `ScopedSequence` counters (`D-07`).
+/// exact canonical scope JSON array used by `ScopedSequence` counters.
 pub fn encode_scoped_sequence_key(
   spec : @core.ScopedSequenceSpec,
   scope_values : Map[String, @driver.SqlValue],
@@ -839,7 +839,7 @@ pub fn encode_scoped_sequence_key(
 
 ///|
 /// Encodes a map of scope dimension values (`scope_name -> SqlValue`) into the
-/// exact canonical scope JSON array used by this `ScopedSequenceHandle` (`D-07`).
+/// exact canonical scope JSON array used by this `ScopedSequenceHandle`.
 pub fn ScopedSequenceHandle::encode_scope_key(
   self : ScopedSequenceHandle,
   scope_values : Map[String, @driver.SqlValue],
@@ -864,7 +864,7 @@ fn expected_scalar_scope_tag(scalar_type : @core.ScalarType) -> String {
 
 ///|
 /// Validates a parsed JSON array as a canonical scope array matching `scope`
-/// dimension-by-dimension (`D-07` Case 1). Returns `Ok(canonical_json)` or
+/// dimension-by-dimension (scalar scope dimensions). Returns `Ok(canonical_json)` or
 /// `Err(diagnostic_message)`.
 fn try_validate_canonical_scope_array(
   scope : Array[@core.ScopedSequenceScopeItem],
@@ -1611,7 +1611,7 @@ fn encode_scope_item_from_raw_text(
 
 ///|
 /// Single authoritative normalizer turning a caller-supplied `scope_key` string
-/// into the exact canonical scope JSON array used by `ScopedSequence` counters (`D-07`):
+/// into the exact canonical scope JSON array used by `ScopedSequence` counters:
 /// 1. Empty scope (`scope.length() == 0`): accepts `""` or `"[]"`, returns `"[]"`.
 /// 2. Canonical JSON array (as produced by `encode_scope_key`): validates dimension count,
 ///    names, type tags, `base_entity`, and value types, returning canonical JSON.
@@ -2088,7 +2088,7 @@ fn validate_sequence_reserve_params(
 
 ///|
 /// Shared transactional sequence allocator used identically by single-record creation
-/// (`count = 1`) and batch range reservation (`count >= 1`) (`D-07`, `REQ-05`).
+/// (`count = 1`) and batch range reservation (`count >= 1`).
 /// Returns `(start_val, end_val)` where `end_val == start_val + spec.step * (count - 1)`.
 async fn allocate_steps_in_tx_for_spec(
   handle_id : String,
@@ -2241,7 +2241,7 @@ async fn ScopedSequenceHandle::allocate_next_in_tx(
 
 ///|
 /// Reserves a contiguous block of `count` sequence numbers for `scope_key` inside
-/// the caller's active transaction (`D-07`, `REQ-05`). Shares the exact same
+/// the caller's active transaction. Shares the exact same
 /// canonical counter key, `initialize_from` seeding, and atomic increment path as
 /// single-record creation so mixed single + batch allocations are contiguous and
 /// strictly non-overlapping.
@@ -2274,7 +2274,7 @@ pub async fn ScopedSequenceHandle::reserve_sequence_range_in_tx(
 
 ///|
 /// Reserves a contiguous block of `count` sequence numbers for `scope_key` in a
-/// standalone retryable database transaction (`D-07`, `REQ-05`).
+/// standalone retryable database transaction.
 pub async fn ScopedSequenceHandle::reserve_sequence_range(
   self : ScopedSequenceHandle,
   storage : @storage.ERStorage,
@@ -2368,7 +2368,7 @@ pub async fn ScopedSequenceHandle::reserve_sequence_range(
 
 ///|
 /// Package-level convenience entry reserving a contiguous block of `count` sequence
-/// numbers via `controller`'s retryable framework transaction engine (`D-07`, `REQ-05`).
+/// numbers via `controller`'s retryable framework transaction engine.
 pub async fn reserve_sequence_range(
   controller : @runtime.Controller,
   spec : @core.ScopedSequenceSpec,
@@ -2619,7 +2619,7 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event
   }
 
   // Inspect the original Create event snapshot (not `current_value`, which Phase A
-  // already populated for normal empty creates) per `D-05` Phase B protocol.
+  // already populated for normal empty creates) per the Phase B initialization protocol.
   let manual_val_opt = event_record_non_null_prop(
     event.record,
     self.host_property,

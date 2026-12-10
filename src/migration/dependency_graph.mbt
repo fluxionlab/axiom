@@ -1,6 +1,6 @@
 ///|
-/// Single authoritative property-level dependency graph built purely from `MigrationManifest`
-/// (`DEF-C8-02`, `N-04`). Shared by both:
+/// Single authoritative property-level dependency graph built purely from `MigrationManifest`.
+/// Shared by both:
 /// - `diff.mbt` (`build_affected_rebuild_plan_from_seeds`) for dirty propagation;
 /// - `recompute_executor.mbt` (`sort_rebuild_plan_topologically`) for topological execution ordering.
 ///
@@ -1204,7 +1204,7 @@ fn MigrationDependencyGraph::from_manifest(
 ///|
 /// Seeds the direct output channels of `comp` into `closure`, performing ONE-SHOT upward
 /// physical-target resolution (`view_parents` ancestors of `comp.target_record`) ONLY for
-/// the computation's own direct target (`DEF-C10-01`):
+/// the computation's own direct target:
 /// - Targeting a physical input `A`: seeds only `A` (never rebounds across `Merged*` to sibling `B`);
 /// - Targeting `Filtered*(V, base=B)` directly: seeds both `V` and `B`;
 /// - Targeting `Merged*(M, inputs=[A, B])` (or a `Filtered*` over `M`) directly: seeds `M` and its
@@ -1324,7 +1324,7 @@ fn MigrationDependencyGraph::seed_computation_output(
 }
 
 ///|
-/// Strictly-downward fixpoint expansion over (`DEF-C10-01`):
+/// Strictly-downward fixpoint expansion over:
 /// 1. Multi-hop `is_target_reliance` cascade targets (resolving direct `rel.target` ancestors)
 ///    & connected relation unlinks, propagating strictly DOWNWARD to `view_children`;
 /// 2. `FilteredEntity` / `FilteredRelation` membership triggers (`lifecycle` + `match_exp` properties);

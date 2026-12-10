@@ -4,7 +4,7 @@ priv suberror PgTestSentinelError {
 }
 
 ///|
-async test "[Q02-C1-D1] postgres driver open, pool lifecycle, broken conn recovery, foreign tx rejection, and full SqlValue roundtrip" {
+async test "postgres driver open, pool lifecycle, broken conn recovery, foreign tx rejection, and full SqlValue roundtrip" {
   // Invalid max_connections rejected
   let mut saw_bad_pool = false
   try {
@@ -270,7 +270,7 @@ async test "[Q02-C1-D1] postgres driver open, pool lifecycle, broken conn recove
 }
 
 ///|
-async test "[Q02-C1-D2] postgres SQLSTATE exact classification (40001, 40P01, 55P03, 23505+constraint, 23502+column, 23503)" {
+async test "postgres SQLSTATE exact classification (40001, 40P01, 55P03, 23505+constraint, 23502+column, 23503)" {
   let _ : Unit = @driver.with_isolated_pg_db("c1_d2", max_connections=4, async fn(
     pg,
   ) {
@@ -443,7 +443,7 @@ async test "[Q02-C1-D2] postgres SQLSTATE exact classification (40001, 40P01, 55
 }
 
 ///|
-async test "[Q02-C1-D3] DriverCapability and TransactionCapability enforcement across SQLite and PostgreSQL" {
+async test "DriverCapability and TransactionCapability enforcement across SQLite and PostgreSQL" {
   let sqlite_cap = @driver.DriverCapability::sqlite()
   assert_true(sqlite_cap.supports_transactions)
   assert_true(sqlite_cap.supports_savepoints)
@@ -551,7 +551,7 @@ async test "[Q02-C1-D3] DriverCapability and TransactionCapability enforcement a
 }
 
 ///|
-async test "[Q02-C1-D4] single-process multi-task non-blocking PG lock wait (ON CONFLICT DO NOTHING) and savepoints without deadlock" {
+async test "single-process multi-task non-blocking PG lock wait (ON CONFLICT DO NOTHING) and savepoints without deadlock" {
   let _ : Unit = @driver.with_isolated_pg_db("c1_d4", max_connections=4, async fn(
     pg,
   ) {
@@ -706,7 +706,7 @@ async test "[Q02-C1-D4] single-process multi-task non-blocking PG lock wait (ON 
 }
 
 ///|
-async test "[Q02-C1-D5] real PostgreSQL SERIALIZABLE write-skew 40001 detection and transaction-bound connection isolation" {
+async test "real PostgreSQL SERIALIZABLE write-skew 40001 detection and transaction-bound connection isolation" {
   let _ : Unit = @driver.with_isolated_pg_db("c1_d5", max_connections=4, async fn(
     pg,
   ) {
@@ -832,7 +832,7 @@ async test "[Q02-C1-D5] real PostgreSQL SERIALIZABLE write-skew 40001 detection 
 }
 
 ///|
-async test "[Q02-C1-D6] isolated axiom_test_<wt_hash>_<seq> database allocation, port 5432 guard, and DROP DATABASE WITH (FORCE) cleanup" {
+async test "isolated axiom_test_<wt_hash>_<seq> database allocation, port 5432 guard, and DROP DATABASE WITH (FORCE) cleanup" {
   // Forbidden port 5432 & missing port & bad scheme rejected
   let forbidden_port_url = "postgresql://axiom:axiom@pg-host:" +
     "5432/axiom_default"

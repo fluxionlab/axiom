@@ -3,7 +3,7 @@
 /// cross-entity pointer / foreign-key dereference and multi-column projection
 /// onto a host record (`ComputationTarget::Properties` or single `Property`).
 ///
-/// Algorithmic & concurrency invariants (D-04 / REQ-03):
+/// Algorithmic & concurrency invariants:
 /// - Exact bilateral join derivative:
 ///   `Delta(A join B) = (Delta A join B) (+) (A_after join Delta B)`.
 /// - Forward leg (host Create Phase A, host pointer/join-key switch `v1 -> v2`,

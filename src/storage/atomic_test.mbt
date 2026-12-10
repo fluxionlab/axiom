@@ -380,7 +380,7 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
 }
 
 ///|
-async test "[Q02-C2-S6] storage.atomic (compare_and_set & increment for record & global state, including real PG multi-connection contention)" {
+async test "storage.atomic (compare_and_set & increment for record & global state, including real PG multi-connection contention)" {
   // 1. SQLite parity
   let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_atomic_parity_suite(sqlite)

@@ -1,5 +1,5 @@
 ///|
-/// Lifecycle status of a transactional `_Outbox_` entry (`REQ-02`, `REQ-03`).
+/// Lifecycle status of a transactional `_Outbox_` entry.
 #derive(Eq, Debug)
 pub(all) enum OutboxStatus {
   Pending
@@ -42,7 +42,7 @@ pub fn OutboxStatus::is_terminal(self : OutboxStatus) -> Bool {
 
 ///|
 /// Subject ownership reference recorded alongside an `_Outbox_` entry for exact,
-/// prefix-safe `@pii` erasure and pseudonymization (`REQ-03`, `D-07`).
+/// prefix-safe `@pii` erasure and pseudonymization.
 #derive(Eq, Debug)
 pub(all) struct OutboxSubjectRef {
   subject_kind : String
@@ -79,7 +79,7 @@ pub(all) struct OutboxEntry {
 }
 
 ///|
-/// Outcome returned by `OutboxEngine::fail_outbox` (`REQ-03`, `D-10`).
+/// Outcome returned by `OutboxEngine::fail_outbox`.
 #derive(Eq, Debug)
 pub(all) enum OutboxFailOutcome {
   ScheduledRetry(id~ : Int64, attempts~ : Int32, available_at_ms~ : Int64)
@@ -95,7 +95,7 @@ priv struct OutboxTxErasureGuard {
 }
 
 ///|
-/// Transactional `_Outbox_` engine (`REQ-01`, `REQ-02`, `REQ-03`, `D-01`, `D-03`, `D-07`, `D-10`).
+/// Transactional `_Outbox_` engine.
 /// Strictly cycle-free (never holds a back-reference to `@runtime.Controller`).
 pub struct OutboxEngine {
   priv schema : @core.Schema
@@ -1820,7 +1820,7 @@ async fn insert_outbox_entry_in_tx(
 
 ///|
 /// Overflow-safe exponential backoff: `retry_backoff_ms * 2^(attempts - 1)`,
-/// capped cleanly without Int64 overflow (`D-10`).
+/// capped cleanly without Int64 overflow.
 fn compute_outbox_backoff_ms(
   retry_backoff_ms : Int64,
   attempts : Int32,
@@ -1883,7 +1883,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn after_propagation_before_
 
 ///|
 /// Explicitly opts out of full `old_record` snapshot forcing so `CompiledSchemaPlan`
-/// Pass 3 `PlanDriven` blind set-updates stay intact (`REQ-02`, `D-03`).
+/// Pass 3 `PlanDriven` blind set-updates stay intact.
 pub impl @runtime.RuntimeHook for OutboxEngine with fn requires_full_old_record(
   _self,
   _record_name,
@@ -2138,7 +2138,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
         }
       }
 
-      // `N-01` same-transaction PII erasure guard: prevent `erase_subject`'s
+      // Same-transaction PII erasure guard: prevent `erase_subject`'s
       // trailing `before_commit(tx, fact_events)` from re-inserting raw PII.
       let mut suppressed = false
       for g in guards {
@@ -2261,7 +2261,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn on_async_scheduled(
 
 ///|
 /// Participates atomically in `Controller::erase_subject` inside the same SQL transaction
-/// (`REQ-03`, `D-07`, `R-05`, `N-01`):
+/// (with same-transaction anti-reinsertion guard):
 /// - Registers a per-`tx_id` guard so trailing `before_commit(tx, fact_events)` never
 ///   re-inserts raw PII for erased/pseudonymized subjects;
 /// - Under `Erase`, deletes all matching `_Outbox_` entries;
@@ -2529,7 +2529,7 @@ pub async fn OutboxEngine::claim_outbox_batch_in_tx(
 
   match d {
     @driver.Dialect::Postgres => {
-      // Single atomic `FOR UPDATE SKIP LOCKED` CTE (`D-03`)
+      // Single atomic `FOR UPDATE SKIP LOCKED` CTE
       let params : Array[@driver.SqlValue] = []
       let p_pending = {
         params.push(@driver.SqlValue::Text(pending_str))
@@ -2655,7 +2655,7 @@ pub async fn OutboxEngine::claim_outbox_batch_in_tx(
       claimed
     }
     @driver.Dialect::Sqlite => {
-      // SQLite transactional candidate selection + conditional CAS `UPDATE ... RETURNING` (`D-03`)
+      // SQLite transactional candidate selection + conditional CAS `UPDATE ... RETURNING`
       let sel_params : Array[@driver.SqlValue] = [
         @driver.SqlValue::Text(pending_str),
         @driver.SqlValue::Int(effective_now),
@@ -2840,7 +2840,7 @@ fn lift_to_async_error(err : Error) -> AsyncError {
 }
 
 ///|
-/// Claims up to `limit` eligible `_Outbox_` entries concurrently safely across replicas (`REQ-03`, `D-03`).
+/// Claims up to `limit` eligible `_Outbox_` entries concurrently safely across replicas.
 pub async fn OutboxEngine::claim_outbox_batch(
   self : OutboxEngine,
   driver : &@driver.DatabaseDriver,
@@ -2889,7 +2889,7 @@ pub async fn OutboxEngine::claim_outbox_batch(
 }
 
 ///|
-/// Acknowledges an active `_Outbox_` lease held by `lease_owner` (`REQ-03`).
+/// Acknowledges an active `_Outbox_` lease held by `lease_owner`.
 /// Returns `false` (with zero mutation) if the lease has expired, been reclaimed by
 /// another worker, or the entry is no longer in `Leased` state.
 pub async fn OutboxEngine::ack_outbox(
@@ -2959,7 +2959,7 @@ pub async fn OutboxEngine::ack_outbox(
 }
 
 ///|
-/// Marks a leased `_Outbox_` entry as failed (`REQ-03`, `D-10`):
+/// Marks a leased `_Outbox_` entry as failed:
 /// - Rejects stale/mismatched `lease_owner` or expired leases with `OutboxFailOutcome::LeaseLost`;
 /// - Increments `attempts` and records structured JSON `last_error`;
 /// - Schedules exponential backoff (`retry_backoff_ms * 2^(attempts - 1)`) when `attempts <= max_retries`,
@@ -3176,7 +3176,7 @@ pub async fn OutboxEngine::fail_outbox(
 }
 
 ///|
-/// Explicitly reclaims expired `Leased` entries back to `Pending` so consumers can pick them up (`REQ-03`).
+/// Explicitly reclaims expired `Leased` entries back to `Pending` so consumers can pick them up.
 pub async fn OutboxEngine::reclaim_expired_leases(
   self : OutboxEngine,
   driver : &@driver.DatabaseDriver,
@@ -3239,7 +3239,7 @@ pub async fn OutboxEngine::reclaim_expired_leases(
 }
 
 ///|
-/// Replays `DeadLetter` outbox entries back to `Pending` with `attempts = 0` (`REQ-03`, `D-10`).
+/// Replays `DeadLetter` outbox entries back to `Pending` with `attempts = 0`.
 pub async fn OutboxEngine::replay_dead_letter(
   self : OutboxEngine,
   driver : &@driver.DatabaseDriver,
@@ -3325,7 +3325,7 @@ pub async fn OutboxEngine::replay_dead_letter(
 }
 
 ///|
-/// Purges terminal (`Acked` and/or `DeadLetter`) `_Outbox_` entries according to retention bounds (`REQ-03`).
+/// Purges terminal (`Acked` and/or `DeadLetter`) `_Outbox_` entries according to retention bounds.
 /// Rejects empty or non-terminal status lists with `AsyncError::InvalidConfiguration`.
 pub async fn OutboxEngine::cleanup_terminal_entries(
   self : OutboxEngine,

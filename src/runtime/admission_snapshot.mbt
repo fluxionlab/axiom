@@ -1,5 +1,5 @@
 ///|
-/// Read-only snapshot of rows locked before admission condition evaluation (`D-05`).
+/// Read-only snapshot of rows locked before admission condition evaluation.
 /// Sealed before condition guards run so guards observe a stable, locked read view.
 pub struct AdmissionSnapshotView {
   priv by_record : Map[String, Map[String, @storage.Record]]

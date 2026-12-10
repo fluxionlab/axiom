@@ -1790,7 +1790,7 @@ async fn run_async_fuzz_seed(
 }
 
 ///|
-async test "[Q06-C3-Z1] async_computation_generative_fuzz (mulberry32, SQLite & real PostgreSQL, 4 modes + custom freshnessKey + orphan + staleBlindWrite + cleanup reconciled against independent state-model oracle)" {
+async test "async_computation_generative_fuzz (mulberry32, SQLite & real PostgreSQL, 4 modes + custom freshnessKey + orphan + staleBlindWrite + cleanup reconciled against independent state-model oracle)" {
   let seeds = async_fuzz_seed_count()
   let ops_per_seed = 40
 
@@ -1837,7 +1837,7 @@ async test "[Q06-C3-Z1] async_computation_generative_fuzz (mulberry32, SQLite & 
 }
 
 ///|
-async test "[Q06-C3-Z2] async_computation_generative_fuzz bad-truth sensitivity qualification (5 injected faults caught with seed and step on SQLite & real PostgreSQL)" {
+async test "async_computation_generative_fuzz bad-truth sensitivity qualification (5 injected faults caught with seed and step on SQLite & real PostgreSQL)" {
   // Each entry: (fault_name, fault_variant, required_error_substring, force_custom_keys)
   let faults : Array[(String, AsyncFuzzFault, String, Bool?)] = [
     ("skip-invalidation", AsyncFuzzFault::SkipInvalidation, "task count", None),

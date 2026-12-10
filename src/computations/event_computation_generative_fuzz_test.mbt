@@ -1,6 +1,6 @@
 ///|
-/// Contract 3 (`[Q04-C3-E1]`, `[Q04-C3-E2]`, `[Q04-C3-E3]`):
-/// Deterministic Event-Driven Computation Generative Fuzz Suite (`REQ-09`, `D-07`).
+/// Event-Driven Computation Generative Fuzz Contract Suite:
+/// Deterministic Event-Driven Computation Generative Fuzz Suite.
 ///
 /// Generates randomized event-driven computation schemas per seed:
 ///   - Multi-node `StateMachine`s (`Property` on `EvA` & `EvB`, plus `Global` dict `g_sm`)
@@ -2142,7 +2142,7 @@ async fn run_event_fuzz_seed(
 }
 
 ///|
-async test "[Q04-C3-E1] event_computation_generative_fuzz on SQLite (mulberry32, multi-node StateMachine name+counter + ScopedSequence + EventTrack Transform + rollback vs pure event-folding oracle)" {
+async test "event_computation_generative_fuzz on SQLite (mulberry32, multi-node StateMachine name+counter + ScopedSequence + EventTrack Transform + rollback vs pure event-folding oracle)" {
   let seeds = comp_fuzz_seed_count()
   for seed = 1; seed <= seeds; seed = seed + 1 {
     let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
@@ -2164,7 +2164,7 @@ async test "[Q04-C3-E1] event_computation_generative_fuzz on SQLite (mulberry32,
 }
 
 ///|
-async test "[Q04-C3-E2] event_computation_generative_fuzz on PostgreSQL (mulberry32, multi-node StateMachine name+counter + ScopedSequence + EventTrack Transform + rollback vs pure event-folding oracle)" {
+async test "event_computation_generative_fuzz on PostgreSQL (mulberry32, multi-node StateMachine name+counter + ScopedSequence + EventTrack Transform + rollback vs pure event-folding oracle)" {
   let seeds = comp_fuzz_seed_count()
   @driver.with_isolated_pg_db("q04_event_fuzz", async fn(pg) {
     let drv : &@driver.DatabaseDriver = pg
@@ -2188,7 +2188,7 @@ async test "[Q04-C3-E2] event_computation_generative_fuzz on PostgreSQL (mulberr
 }
 
 ///|
-async test "[Q04-C3-E3] event_computation_generative_fuzz bad-truth sensitivity qualification (missing transition, stale counter state, duplicate event-dep fire, sequence collision, match_exp burn, chained count)" {
+async test "event_computation_generative_fuzz bad-truth sensitivity qualification (missing transition, stale counter state, duplicate event-dep fire, sequence collision, match_exp burn, chained count)" {
   let faults : Array[(String, EventFuzzFault)] = [
     ("corrupt_missing_transition", EventFuzzFault::CorruptMissingTransition),
     ("corrupt_stale_counter_state", EventFuzzFault::CorruptStaleCounterState),

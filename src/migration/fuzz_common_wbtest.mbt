@@ -1,8 +1,7 @@
 ///|
 /// Shared deterministic `mulberry32` PRNG, `AXIOM_MIGRATION_FUZZ_SEEDS` parser,
 /// dual-backend reset helpers, logical snapshot comparison, and explicit
-/// two-phase migration approval helpers for Q-07 migration fuzz suites
-/// (`[Q07-C3-F1]`, `[Q07-C3-F2]`, `[Q07-C3-Q1]`).
+/// two-phase migration approval helpers for migration fuzz suites.
 priv struct MigFuzzRng {
   mut state : UInt32
 }

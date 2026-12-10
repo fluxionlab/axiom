@@ -1,7 +1,7 @@
 ///|
 /// Mock multi-column `Properties` handle used to verify `ComputationTarget::Properties`,
 /// `ComputationOutput::RecordPatch`, exact column-set DAG edges, and single consolidated
-/// mutation events (`REQ-05`, `D-08`, `R-07`).
+/// mutation events.
 priv struct MockPropertiesHandle {
   hid : String
   target_scope : @runtime.ComputationTarget
@@ -244,7 +244,7 @@ fn make_noop_mock_handle(
 }
 
 ///|
-async test "M-03.2: Properties + RecordPatch full pipeline, DerivedFieldGuard precision, same-table coexistence without false cycles, and consolidated event (R-07)" {
+async test "Properties + RecordPatch full pipeline, DerivedFieldGuard precision, same-table coexistence without false cycles, and consolidated event" {
   let file_version = @core.Entity::new("FileVersion", properties=[
     @core.Property::string("name"),
     @core.Property::int("size"),
@@ -863,7 +863,7 @@ impl @runtime.RuntimeHook for SpyCommitCaptureHook with fn on_async_scheduled(
 }
 
 ///|
-async test "M-03.2: RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties" {
+async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties" {
   let owner = @core.Entity::new("Owner", properties=[
     @core.Property::string("name"),
   ])
@@ -1125,7 +1125,7 @@ async test "M-03.2: RecordPatch unowned-column rejection, _isDeleted_ hard delet
 }
 
 ///|
-async test "M-03.2: ComputationRegistry 6 new factory keys, binding_factory precedence, canonical Properties deduplication, and strict mode" {
+async test "ComputationRegistry 6 new factory keys, binding_factory precedence, canonical Properties deduplication, and strict mode" {
   let category = @core.Entity::new("Category", properties=[
     @core.Property::string("code"),
     @core.Property::string("label"),
@@ -1360,7 +1360,7 @@ async test "M-03.2: ComputationRegistry 6 new factory keys, binding_factory prec
 }
 
 ///|
-async test "M-03.2: 4D O(1) ComputationSourceMap interaction & field-level routing with 220 handles + legacy wildcard fallback" {
+async test "4D O(1) ComputationSourceMap interaction & field-level routing with 220 handles + legacy wildcard fallback" {
   let doc = @core.Entity::new("Doc", properties=[
     @core.Property::string("unrelated", nullable=true),
     @core.Property::string("target_col", nullable=true),
@@ -1468,7 +1468,7 @@ async test "M-03.2: 4D O(1) ComputationSourceMap interaction & field-level routi
 }
 
 ///|
-async test "M-03.2: Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation (R-07)" {
+async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation" {
   let note = @core.Entity::new("Note", properties=[
     @core.Property::string("body"),
     @core.Property::string("summary", nullable=true),
@@ -1610,7 +1610,7 @@ async test "M-03.2: Properties + Get inside BusinessTransactionScope with SAVEPO
 }
 
 ///|
-async test "M-03.2 D-C7-01 Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members" {
+async test "External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members" {
   let user = @core.Entity::new("User", properties=[
     @core.Property::string("name"),
   ])
@@ -1857,7 +1857,7 @@ async test "M-03.2 D-C7-01 Invariant A: external ComputationBinding(Relation) gu
 }
 
 ///|
-async test "M-03.2 D-C7-01 Invariant B: external ComputationBinding(Entity) exempts derived entity from EntityRetention" {
+async test "External ComputationBinding Invariant B: external ComputationBinding(Entity) exempts derived entity from EntityRetention" {
   let ttl = @core.RetentionTtl::new(
     timestamp_property="created_at",
     max_age_ms=1000L,
@@ -2285,14 +2285,14 @@ async fn run_d_c7_01_invariant_c_on_driver(
 }
 
 ///|
-async test "M-03.2 D-C7-01 Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock" {
+async test "External ComputationBinding Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock" {
   let driver = @driver.SqliteDriver::open_memory()
   run_d_c7_01_invariant_c_on_driver(driver)
   @driver.DatabaseDriver::close(driver)
 }
 
 ///|
-async test "M-03.2 D-C7-01 Invariant C (PostgreSQL): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock" {
+async test "External ComputationBinding Invariant C (PostgreSQL): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlock" {
   @driver.with_isolated_pg_db("d_c7_01_inv_c", async fn(pg) {
     run_d_c7_01_invariant_c_on_driver(pg)
   })

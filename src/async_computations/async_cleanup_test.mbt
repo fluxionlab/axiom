@@ -1136,7 +1136,7 @@ async fn run_c2_r1_retention_contract_on_driver(
 }
 
 ///|
-async test "[Q06-C2-R1] cleanup_async_tasks terminal-only cleanup, active-state fail-fast, anti-stale-resurrection partition protection, and post-delivery cleanup across all 4 scopes on SQLite & real PostgreSQL" {
+async test "cleanup_async_tasks terminal-only cleanup, active-state fail-fast, anti-stale-resurrection partition protection, and post-delivery cleanup across all 4 scopes on SQLite & real PostgreSQL" {
   // 1. SQLite full contract
   let sqlite = @driver.SqliteDriver::open_memory()
   run_c2_r1_retention_contract_on_driver(sqlite)
@@ -1758,7 +1758,7 @@ async fn run_c2_r2_isolation_contract_on_driver(
 }
 
 ///|
-async test "[Q06-C2-R2] cleanup_async_tasks SERIALIZABLE upgrade on delete-triggered hooks/computations, retryable conflict recovery, and per-table independent transaction isolation with MaintenanceFailed report on SQLite & real PostgreSQL" {
+async test "cleanup_async_tasks SERIALIZABLE upgrade on delete-triggered hooks/computations, retryable conflict recovery, and per-table independent transaction isolation with MaintenanceFailed report on SQLite & real PostgreSQL" {
   // 1. SQLite full contract
   let sqlite = @driver.SqliteDriver::open_memory()
   run_c2_r2_isolation_contract_on_driver(sqlite)

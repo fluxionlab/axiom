@@ -1372,7 +1372,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
 
   // =========================================================================
-  // 4. DEF-C3-01 regression: Unrebuildable decision on ANY non-ScopedSequence
+  // 4. Unrebuildable decision regression: Unrebuildable decision on ANY non-ScopedSequence
   //    computation (existing Count, StateMachine, Async; both live and pure)
   //    must raise MigrationError::UnrebuildableComputation!
   // =========================================================================
@@ -1581,7 +1581,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(got_unreb_async)
 
   // =========================================================================
-  // 5. DEF-C3-02 regression:
+  // 5. ScopedSequence decision regression:
   //    (a) FilteredRelation predicate change propagates to property-level
   //        aggregations on BOTH source_property and target_property AND
   //        relation-bound _isDeleted_ DestructiveScope!
@@ -1914,7 +1914,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(saw_merged_rel_count)
 
   // =========================================================================
-  // 6. DEF-C3-03 regression: Manual/newly-promoted rebuild of existing-host
+  // 6. Existing-host rebuild regression: Manual/newly-promoted rebuild of existing-host
   //    `_isDeleted_` MUST reconcile against LIVE DB row IDs (accept real IDs,
   //    reject fake empty [] / partial / extra IDs with DestructiveComputedOutput),
   //    including InlineForeignKey relation filtered to non-null FK rows!
@@ -3416,7 +3416,7 @@ async fn run_c1_d2_suite(driver : &@driver.DatabaseDriver) -> Unit {
 }
 
 ///|
-async test "[Q07-C1-D1] two-phase generate_migration_diff, validate_approved_diff, compatibility, constraint fingerprint drift, and blocking errors on SQLite and PostgreSQL" {
+async test "two-phase generate_migration_diff, validate_approved_diff, compatibility, constraint fingerprint drift, and blocking errors on SQLite and PostgreSQL" {
   // 1. SQLite
   let sqlite_driver = @driver.SqliteDriver::open_memory()
   run_c1_d1_suite(sqlite_driver)
@@ -3431,7 +3431,7 @@ async test "[Q07-C1-D1] two-phase generate_migration_diff, validate_approved_dif
 }
 
 ///|
-async test "[Q07-C1-D2] specialized diff and approval contracts (computation-takeover, empty-fact-record-removal, scoped-sequence seed/no-seed, state-graph-mapping, custom PropertyType) on SQLite and PostgreSQL" {
+async test "specialized diff and approval contracts (computation-takeover, empty-fact-record-removal, scoped-sequence seed/no-seed, state-graph-mapping, custom PropertyType) on SQLite and PostgreSQL" {
   // 1. SQLite
   let sqlite_driver = @driver.SqliteDriver::open_memory()
   run_c1_d2_suite(sqlite_driver)

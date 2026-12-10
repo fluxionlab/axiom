@@ -1,9 +1,9 @@
 ///|
-/// Contract C-02 verification suite:
+/// Backward-inference compiler passes verification suite:
 /// - Pass 1..Pass 6 positive & negative matrices (conflict errors, liveness, auto-upgrade,
 ///   four-dimensional routing, pre-update `live_old_columns`, `@secret`/`@pii`/`ExternalBlobRef`,
 ///   automatic secondary index synthesis & left-prefix subsumption, static isolation & replica routing,
-///   legacy cyclic safety `D-11`, and explainable diagnostics);
+/// legacy cyclic schema safety, and explainable diagnostics);
 /// - 40-seed deterministic `mulberry32` multi-module schema invariant checker.
 
 ///|
@@ -89,7 +89,7 @@ fn cols_is_left_prefix(prefix : Array[String], full : Array[String]) -> Bool {
 }
 
 ///|
-test "C-02 Pass 1: Get read-only fast path, auto-upgrade via external binding/ports, locks, audit, telemetry, and ephemeral" {
+test "Compiler Pass 1: Get read-only fast path, auto-upgrade via external binding/ports, locks, audit, telemetry, and ephemeral" {
   let doc = @core.Entity::new("Document", properties=[
     @core.Property::string("title"),
     @core.Property::int("read_count"),
@@ -358,7 +358,7 @@ test "C-02 Pass 1: Get read-only fast path, auto-upgrade via external binding/po
 }
 
 ///|
-test "C-02 Pass 1 negative matrix: ConflictingPersistenceAnnotation and ConflictingReadConsistencyAnnotation" {
+test "Compiler Pass 1 negative matrix: ConflictingPersistenceAnnotation and ConflictingReadConsistencyAnnotation" {
   let doc = @core.Entity::new("Document", properties=[
     @core.Property::string("status"),
     @core.Property::int("attempt_fence"),
@@ -626,7 +626,7 @@ test "C-02 Pass 1 negative matrix: ConflictingPersistenceAnnotation and Conflict
 }
 
 ///|
-test "C-02 Pass 2: interaction-name extraction lattice, 4D routing, and wildcard safety" {
+test "Compiler Pass 2: interaction-name extraction lattice, 4D routing, and wildcard safety" {
   // Lattice checks for extract_constrained_interaction_names
   assert_eq(@core.extract_constrained_interaction_names(None), None)
   assert_eq(
@@ -840,7 +840,7 @@ test "C-02 Pass 2: interaction-name extraction lattice, 4D routing, and wildcard
 }
 
 ///|
-test "C-02 Pass 3 & Pass 4: live_old_columns, view propagation, @secret, @pii, ExternalBlobRef, and payload pruning" {
+test "Compiler Pass 3 & Pass 4: live_old_columns, view propagation, @secret, @pii, ExternalBlobRef, and payload pruning" {
   let account = @core.Entity::new("Account", properties=[
     @core.Property::string("code"),
     @core.Property::decimal("total_spend", precision=18, scale=2),
@@ -1124,7 +1124,7 @@ test "C-02 Pass 3 & Pass 4: live_old_columns, view propagation, @secret, @pii, E
 }
 
 ///|
-test "C-02 Pass 5: automatic secondary index synthesis and strict left-prefix subsumption deduplication" {
+test "Compiler Pass 5: automatic secondary index synthesis and strict left-prefix subsumption deduplication" {
   let org = @core.Entity::new("Org", properties=[
     @core.Property::string("code"),
     @core.Property::int("max_priority"),
@@ -1347,7 +1347,7 @@ test "C-02 Pass 5: automatic secondary index synthesis and strict left-prefix su
 }
 
 ///|
-test "C-02 Pass 6 & diagnostics: static isolation, multi-hop closure, legacy cyclic safety (D-11), and explain()" {
+test "Compiler Pass 6 & diagnostics: static isolation, multi-hop closure, legacy cyclic safety, and explain()" {
   let order = @core.Entity::new("Order", properties=[
     @core.Property::int("amount"),
     @core.Property::string("status"),
@@ -1494,7 +1494,7 @@ test "C-02 Pass 6 & diagnostics: static isolation, multi-hop closure, legacy cyc
   assert_true(explained.contains("CreateOrder"))
   assert_true(explained.contains("isolation=Serializable"))
 
-  // D-11: Legacy cyclic schema compiled via Schema::new terminates safely in all 6 passes!
+  // Legacy cyclic schema compiled via Schema::new terminates safely in all 6 passes!
   // (Mutual property-level Summation cycle CycA.v <-> CycB.v)
   let cyc_a = @core.Entity::new("CycA", properties=[
     @core.Property::int(
@@ -1907,7 +1907,7 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
       ),
       requires_serializable=use_serializable_custom,
     ),
-    // D-C3-02 dimension: RecordDep with [] or ["*"] + match_exp=Some(...)
+    // Wildcard attribute_query dimension: RecordDep with [] or ["*"] + match_exp=Some(...)
     @core.ComputationBinding::new(
       id=Some("wild_" + tag),
       target=@core.BindingTarget::Property(
@@ -1932,7 +1932,7 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
         ]),
       ),
     ),
-    // D-C3-03 dimension: legacy property_name over ManyToMany join table
+    // ManyToMany join-table property_name dimension: legacy property_name over ManyToMany join table
     @core.ComputationBinding::new(
       id=Some("m2m_cnt_" + tag),
       target=@core.BindingTarget::Property(
@@ -2204,7 +2204,7 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
     }
   }
 
-  // Invariant 7b (D-C3-02): No literal "*" ever in watched_fields; WildSrc has wildcard Update [] & full old snapshot!
+  // Invariant 7b (wildcard attribute_query): No literal "*" ever in watched_fields; WildSrc has wildcard Update [] & full old snapshot!
   for cr in plan.computation_routes {
     for w in cr.record_watches {
       if w.watched_fields.contains("*") {
@@ -2230,7 +2230,7 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
     fail("seed=\{seed}: WildSrc missing requires_full_old_record_snapshot")
   }
 
-  // Invariant 7c (D-C3-03): ManyToMany join-table relation via property_name marks source/target live
+  // Invariant 7c (ManyToMany join-table liveness): ManyToMany join-table relation via property_name marks source/target live
   let rp_m2m = plan.find_record_plan(m2m_rel_name).unwrap()
   if !rp_m2m.live_old_columns.contains("source") ||
     !rp_m2m.live_old_columns.contains("target") {
@@ -2325,7 +2325,7 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
 }
 
 ///|
-test "C-02 edge cases: EntityIdentity subsumption, Retention::Ttl, KeyedProjection, ScopedSequence, ExternalProcess, and Outbox _InteractionEvent_ narrowing" {
+test "Compiler edge cases: EntityIdentity subsumption, Retention::Ttl, KeyedProjection, ScopedSequence, ExternalProcess, and Outbox _InteractionEvent_ narrowing" {
   let item = @core.Entity::new(
     "WorkItem",
     properties=[
@@ -2542,7 +2542,7 @@ test "C-02 edge cases: EntityIdentity subsumption, Retention::Ttl, KeyedProjecti
 }
 
 ///|
-test "C-02 regression D-C3-01: Pass 4 conservative propagation across MergedEntity, MergedRelation, and nested Filtered-over-Merged views" {
+test "compiler pass regression: Pass 4 conservative propagation across MergedEntity, MergedRelation, and nested Filtered-over-Merged views" {
   let internal_user = @core.Entity::new("InternalUser", properties=[
     @core.Property::string("name"),
     @core.Property::string(
@@ -2744,7 +2744,7 @@ test "C-02 regression D-C3-01: Pass 4 conservative propagation across MergedEnti
 }
 
 ///|
-test "C-02 regression D-C3-02: Pass 2 wildcard routing and Pass 3 full old snapshot for empty and '*' attribute_query with match_exp" {
+test "compiler pass regression: Pass 2 wildcard routing and Pass 3 full old snapshot for empty and '*' attribute_query with match_exp" {
   let ticket = @core.Entity::new("Ticket", properties=[
     @core.Property::string("status"),
     @core.Property::int("priority"),
@@ -2944,7 +2944,7 @@ test "C-02 regression D-C3-02: Pass 2 wildcard routing and Pass 3 full old snaps
 }
 
 ///|
-test "C-02 regression D-C3-03: Pass 3 relation join-table source/target liveness via property_name and Pass 2 Lookup RelationPath FK watch" {
+test "compiler pass regression: Pass 3 relation join-table source/target liveness via property_name and Pass 2 Lookup RelationPath FK watch" {
   let task = @core.Entity::new("AdvTask", properties=[
     @core.Property::int("tag_count"),
     @core.Property::int("reviewer_count"),
@@ -3076,7 +3076,7 @@ test "C-02 regression D-C3-03: Pass 3 relation join-table source/target liveness
 }
 
 ///|
-test "C-02 40-seed deterministic mulberry32 multi-module compiler invariant checker" {
+test "Compiler 40-seed deterministic mulberry32 multi-module compiler invariant checker" {
   for seed = 1; seed <= 40; seed = seed + 1 {
     verify_seed_multi_module_invariants(seed)
   }

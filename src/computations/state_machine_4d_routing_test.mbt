@@ -1,5 +1,5 @@
 ///|
-async test "M-03.2: 200+ real StateMachineHandles achieve strict O(actual subscribers) interaction routing" {
+async test "200+ real StateMachineHandles achieve strict O(actual subscribers) interaction routing" {
   // Build an entity with 202 state properties:
   // - 200 unrelated StateMachines listening to distinct interactions `noise_0 .. noise_199`
   // - 2 target StateMachines listening to `approve_order` (one via Eq, one via In([...]) + And)
@@ -247,7 +247,7 @@ async test "M-03.2: 200+ real StateMachineHandles achieve strict O(actual subscr
 }
 
 ///|
-async test "M-03.2: 200+ real StateMachineHandles field-level Update routing + mixed Create/Update trigger_keys" {
+async test "200+ real StateMachineHandles field-level Update routing + mixed Create/Update trigger_keys" {
   // Ticket has 1 unrelated column (`notes`), 201 trigger columns (`f_0 .. f_200`),
   // 201 StateMachine columns (`st_0 .. st_200`), plus 1 mixed Create+Update StateMachine (`mixed_st`).
   // To stay well within SQLite's column count limit (2000), 1 + 201 + 201 + 1 = 404 columns fits easily!

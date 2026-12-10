@@ -1698,7 +1698,7 @@ async fn run_q02_c3_r6_suite(driver : &@driver.DatabaseDriver) -> Unit {
 }
 
 ///|
-async test "[Q02-C3-R4] run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 6 boundary errors on SQLite and PostgreSQL" {
+async test "run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 6 boundary errors on SQLite and PostgreSQL" {
   let sqlite_db = @driver.SqliteDriver::open_memory()
   run_q02_c3_r4_suite(sqlite_db, false) catch {
     @runtime.RuntimeError::ActionFailed(interaction~, message~) =>
@@ -1717,7 +1717,7 @@ async test "[Q02-C3-R4] run_in_business_transaction SAVEPOINT, Abort/Continue, d
 }
 
 ///|
-async test "[Q02-C3-R5] Stage separation: in-tx after_dispatch rollback vs post_commit and RecordMutationSideEffect isolated failures on SQLite and PostgreSQL" {
+async test "Stage separation: in-tx after_dispatch rollback vs post_commit and RecordMutationSideEffect isolated failures on SQLite and PostgreSQL" {
   let sqlite_db = @driver.SqliteDriver::open_memory()
   run_q02_c3_r5_suite(sqlite_db)
   @driver.DatabaseDriver::close(sqlite_db)
@@ -1728,7 +1728,7 @@ async test "[Q02-C3-R5] Stage separation: in-tx after_dispatch rollback vs post_
 }
 
 ///|
-async test "[Q02-C3-R6] Idempotent rerun_post_commit & rerun_create_mutation_side_effects plus all 5 PostCommitRerunError validations on SQLite and PostgreSQL" {
+async test "Idempotent rerun_post_commit & rerun_create_mutation_side_effects plus all 5 PostCommitRerunError validations on SQLite and PostgreSQL" {
   let sqlite_db = @driver.SqliteDriver::open_memory()
   run_q02_c3_r6_suite(sqlite_db)
   @driver.DatabaseDriver::close(sqlite_db)

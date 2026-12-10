@@ -1,9 +1,9 @@
 ///|
-/// Axiom v2 M-02.2 contracts:
-/// - D-01 / REQ-04: `"KeyedProjection"` factory registration (binding-aware & legacy) and
+/// Axiom v2 KeyedProjection contracts:
+/// - Factory registration: `"KeyedProjection"` factory registration (binding-aware & legacy) and
 ///   `ComputationCallbacks::register_keyed_projection`, supporting `ComputationTarget::Entity`
 ///   and `ComputationTarget::Relation`, plus direct `KeyedProjectionHandle::new`.
-/// - D-05 / REQ-04:
+/// - Natural-key projection:
 ///   - Natural-key atomic upsert (`upsert_by_key_in_tx` backed by `idx_kp_*` unique index)
 ///     with strict PK `id` stability (and relation `link_id` stability) on in-place content
 ///     updates, and 0 writes / 0 events when normalized fields are unchanged;
@@ -17,7 +17,7 @@
 ///     deletes ONLY when verified multiplicity reaches 0;
 ///   - Idempotent `setup()` (`compute_full`) with orphan cleanup and multi-level DAG cascades
 ///     (`KeyedProjection` -> downstream `Keyed GroupBy` `Summation`/`Max` + `Lookup`);
-/// - D-08 / REQ-06: Independent full relational evaluation oracle + fresh-DB `setup()`
+/// - Differential oracle: Independent full relational evaluation oracle + fresh-DB `setup()`
 ///   reconciliation + `CompSqlSpyDriver` white-box SQL assertions + bad-truth injection
 ///   self-check across SQLite and real PostgreSQL (`127.0.0.1:55439`).
 

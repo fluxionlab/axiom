@@ -1,5 +1,5 @@
 ///|
-/// Structured error codes for the dispatch idempotency ledger (`D-05`).
+/// Structured error codes for the dispatch idempotency ledger.
 #derive(Eq, Debug)
 pub(all) enum IdempotencyErrorCode {
   InFlight
@@ -8,7 +8,7 @@ pub(all) enum IdempotencyErrorCode {
 
 ///|
 /// Boundary error codes for `run_in_business_transaction` ownership and
-/// transaction path uniqueness (`REQ-07`, `D-05`).
+/// transaction path uniqueness.
 #derive(Eq, Debug)
 pub(all) enum BusinessTransactionBoundaryCode {
   NestedStorageTransaction
@@ -21,7 +21,7 @@ pub(all) enum BusinessTransactionBoundaryCode {
 
 ///|
 /// Validation error codes for explicit post-commit obligation rerun APIs
-/// (`rerun_post_commit` / `rerun_create_mutation_side_effects`, `REQ-08`, `D-05`).
+/// (`rerun_post_commit` / `rerun_create_mutation_side_effects`).
 #derive(Eq, Debug)
 pub(all) enum PostCommitRerunErrorCode {
   InvalidInput
@@ -32,7 +32,7 @@ pub(all) enum PostCommitRerunErrorCode {
 }
 
 ///|
-/// Fine-grained classification of synchronous optimistic concurrency conflicts (`REQ-06`, `D-09`).
+/// Fine-grained classification of synchronous optimistic concurrency conflicts.
 #derive(Eq, Debug)
 pub(all) enum ConcurrencyConflictKind {
   StateCasMismatch

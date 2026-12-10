@@ -1,19 +1,19 @@
 ///|
-/// Axiom v2 M-03.1 contracts (`RecordStateMachineHandle` + `patch_eval.mbt`):
-/// - D-01 / REQ-05: `"RecordStateMachine"` factory registration (binding-aware & legacy),
+/// Axiom v2 RecordStateMachine contracts (`RecordStateMachineHandle` + `patch_eval.mbt`):
+/// - Factory registration: `"RecordStateMachine"` factory registration (binding-aware & legacy),
 ///   `ComputationCallbacks::register_record_state_patch`, multi-column `Properties` &
 ///   single-column `Property` mounts on both `Entity` and `Relation` hosts, plus 100%
 ///   coexistence with legacy single-property `StateMachineHandle`.
-/// - D-06 / REQ-05: Complete 17-variant `ScalarExpr` & 10-variant `FieldPatchExpr`
+/// - Patch AST evaluation: Complete 17-variant `ScalarExpr` & 10-variant `FieldPatchExpr`
 ///   evaluation (including exact 18-digit `Decimal(18, 6)` zero-`Double` arithmetic),
 ///   single target resolution per event, strict `allowed_properties` & read-only
 ///   `fence_property` write boundary, single SQL conditional CAS (`compare_and_set_record_in_tx`)
 ///   emitting strictly 1 consolidated `Update` event (zero Torn Rows).
-/// - R-04 / REQ-05: Exact conflict classification (`Skip` on unmatched event;
+/// - Conflict classification: Exact conflict classification (`Skip` on unmatched event;
 ///   `StateCasMismatch | VersionConflict | FenceLost` under `FailWithConflict` vs
 ///   `Skip` under `IgnoreStale`; ambiguous next states -> `ComputationFailed`;
 ///   clean transaction rollback on conflict).
-/// - D-08 / REQ-06: `CompSqlSpyDriver` white-box SQL/event assertions, 4D routing
+/// - Differential oracle: `CompSqlSpyDriver` white-box SQL/event assertions, 4D routing
 ///   pruning, downstream observer/cascade zero-Torn-Row check, independent reference
 ///   state machine oracle, and 3-fault bad-truth injection self-check across SQLite
 ///   and real PostgreSQL (`127.0.0.1:55439`) on both `native` and `js`.
@@ -988,11 +988,11 @@ async test "v2 RecordStateMachine: single target resolution, compute_patch_name,
 }
 
 ///|
-/// Test 4: Full `R-04` conflict classification matrix (`Skip` on unmatched event,
+/// Test 4: Full conflict classification matrix (`Skip` on unmatched event,
 /// `StateCasMismatch` / `VersionConflict` / `FenceLost` under `FailWithConflict`
 /// vs `Skip` under `IgnoreStale`, clean rollback on conflict, and ambiguous next
 /// state rejection).
-async test "v2 RecordStateMachine: R-04 conflict classification matrix, FailWithConflict vs IgnoreStale, rollback, and ambiguity (SQLite + PG)" {
+async test "v2 RecordStateMachine: conflict classification matrix, FailWithConflict vs IgnoreStale, rollback, and ambiguity (SQLite + PG)" {
   let run_case = async fn(drv : &@driver.DatabaseDriver) -> Unit {
     let build_rsm = fn(
       policy : @core.CasConflictPolicy,
@@ -2611,7 +2611,7 @@ async test "v2 RecordStateMachine: domain Update trigger_keys, Delete old_record
     assert_eq(rsm_trace.skip_count(), 0)
     assert_eq(spy.count_updates_on("DomInvoice"), 0)
 
-    // 2. Watched column `confirmed` updated to `false` (trigger_match miss) -> R-04 Rule 1 Skip (NO error!)
+    // 2. Watched column `confirmed` updated to `false` (trigger_match miss) -> unmatched trigger Skip (NO error!)
     spy.reset()
     let _ = ctrl.update_fact(
       "DomPayment",

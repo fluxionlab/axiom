@@ -219,7 +219,7 @@ pub async fn Controller::claim_idempotency_in_tx(
 ///|
 /// Transitions a claimed `'in_flight'` entry in `_DispatchIdempotency_` to `'succeeded'`.
 /// Automatically redacts any declared `@sensitivity(Secret)` JSON keys from `result_json`
-/// and `context_json` prior to persistence (`D-09`, `C03-06`).
+/// and `context_json` prior to persistence.
 pub async fn Controller::finish_idempotency_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,

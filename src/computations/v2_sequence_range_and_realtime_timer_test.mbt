@@ -1,5 +1,5 @@
 ///|
-/// M-03.2 (`D-07`, `REQ-05`) contract test suite covering:
+/// ScopedSequence range reservation and RealTime timer contract test suite covering:
 /// 1. `ScopedSequence` contiguous range reservation (`ReservedSequenceRange`,
 ///    `encode_scope_key`, `encode_scoped_sequence_key`,
 ///    `ScopedSequenceHandle::reserve_sequence_range_in_tx`,
@@ -142,7 +142,7 @@ async fn assert_seq_computation_failed_async(
 }
 
 ///|
-test "M-03.2 D-07: ReservedSequenceRange::values and encode_scoped_sequence_key across all scope types" {
+test "ReservedSequenceRange::values and encode_scoped_sequence_key across all scope types" {
   // 1. ReservedSequenceRange::values across positive, single, negative, and defensive zero counts
   let r1 : @computations.ReservedSequenceRange = {
     sequence_name: "inv_seq",
@@ -1029,7 +1029,7 @@ async fn verify_m032_scoped_sequence_range_suite(
 }
 
 ///|
-async test "M-03.2 D-07: ScopedSequence reserve_sequence_range contract (SQLite + PostgreSQL)" {
+async test "ScopedSequence reserve_sequence_range contract (SQLite + PostgreSQL)" {
   let drv_sq : &@driver.DatabaseDriver = (
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
   verify_m032_scoped_sequence_range_suite(drv_sq)
@@ -1042,7 +1042,7 @@ async test "M-03.2 D-07: ScopedSequence reserve_sequence_range contract (SQLite 
 }
 
 ///|
-async test "M-03.2 D-07: ScopedSequence reserve_sequence_range PG READ COMMITTED dual-connection concurrent zero-overlap" {
+async test "ScopedSequence reserve_sequence_range PG READ COMMITTED dual-connection concurrent zero-overlap" {
   @driver.with_isolated_pg_db("v2_seq_range_pg_conc", max_connections=8, async fn(
     pg_a,
   ) {
@@ -1746,7 +1746,7 @@ async fn verify_m032_realtime_no_hook_compat(
 }
 
 ///|
-async test "M-03.2 D-07: RealTimeHandle schedule_timer lifecycle, rollback, and no-hook compat (SQLite + PostgreSQL)" {
+async test "RealTimeHandle schedule_timer lifecycle, rollback, and no-hook compat (SQLite + PostgreSQL)" {
   let drv_sq : &@driver.DatabaseDriver = (
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
   verify_m032_realtime_schedule_timer_suite(drv_sq)

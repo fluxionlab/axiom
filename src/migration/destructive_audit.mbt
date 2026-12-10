@@ -87,7 +87,7 @@ pub(all) struct CascadeDeletionScopeResult {
 
 ///|
 /// Returns the pre-existing target record name whose actual `Delete` mutations produced
-/// by `comp` MUST be audited regardless of `item.rebuild_output` (`DEF-C8-01`, `N-04`).
+/// by `comp` MUST be audited regardless of `item.rebuild_output`.
 /// Applies to `entity`/`relation` outputs and `_isDeleted_` properties on records that
 /// already existed in `previous_manifest` (excluding `ScopedSequence`).
 fn get_auditable_deletion_record_name(
@@ -118,7 +118,7 @@ fn get_auditable_deletion_record_name(
 }
 
 ///|
-/// Single source of truth for upfront destructive-scope approval applicability (`REQ-06`, `D-07`):
+/// Single source of truth for upfront destructive-scope approval applicability:
 /// A rebuild item requires upfront destructive-scope surfacing even on 0 deletions if and only if:
 /// 1. `item.rebuild_output == true` (`state-only` and `unchanged` do not surface superfluous
 ///    0-row approval prompts when they delete nothing);
@@ -144,7 +144,7 @@ fn created_row_key(record_name : String, record_id : String) -> String {
 ///|
 /// Records computation output deletions from `events` into `audit`, covering EVERY
 /// computation targeting a pre-existing `entity`/`relation` or `_isDeleted_` property
-/// regardless of `item.rebuild_output` (`DEF-C8-01`, `N-04`), while excluding filtered-view
+/// regardless of `item.rebuild_output`, while excluding filtered-view
 /// exits, incidental link cleanups, and ephemeral rows created earlier in the same migration.
 fn collect_audited_deletions(
   audit : MigrationDeletionAudit,
@@ -230,8 +230,8 @@ fn collect_audited_deletions(
 }
 
 ///|
-/// Validates approved `DestructiveScope` decisions against an expected `actual_scope`
-/// (`REQ-06`, `D-07`). When `id_exactness == true` (cascade simulation succeeded), enforces
+/// Validates approved `DestructiveScope` decisions against an expected `actual_scope`.
+/// When `id_exactness == true` (cascade simulation succeeded), enforces
 /// bidirectional exact ID equality while allowing an approved empty scope (`ids == []`)
 /// when zero deletions occur. When `id_exactness == false` (analytic fallback), enforces
 /// decision presence and defers exact ID comparison to `assert_executed_deletions_approved`.
@@ -340,7 +340,7 @@ fn assert_destructive_scope_allowed(
 
 ///|
 /// Bidirectional execution-time deletion audit executed inside the migration `SERIALIZABLE`
-/// transaction right before commit (`REQ-06`, `D-07`).
+/// transaction right before commit.
 /// Raises `MigrationError::DestructiveComputedOutput` (aborting & rolling back the entire
 /// transaction) if any executed deletion was not approved (`unexpected_ids`) or any approved
 /// deletion did not execute (`missing_ids`).
@@ -592,7 +592,7 @@ async fn simulate_cascade_deletion_scope_inner(
   }
   // Ensure existing-host `_isDeleted_` computations with `rebuild_output == true` always
   // surface an explicit `DestructiveScopeEntry` (even when 0 rows matched), preserving the
-  // approval existence gate and review visibility (`D-07`).
+  // approval existence gate and review visibility.
   for item in rebuild_plan {
     match comp_by_id.get(item.computation_id) {
       Some(c) if c.target_kind == "property" &&
@@ -693,7 +693,7 @@ async fn get_destructive_deletion_scope(
 }
 
 ///|
-/// Cascade-aware deletion scope entry point (`REQ-06`, `D-07`):
+/// Cascade-aware deletion scope entry point:
 /// 1. Fast-paths to empty exact scope when no item in `rebuild_plan` can delete stored rows;
 /// 2. Attempts `simulate_cascade_deletion_scope_inner` in a rolled-back `SERIALIZABLE` transaction;
 /// 3. Falls back to `get_destructive_deletion_scope` (`exact = false`) if simulation is infeasible.

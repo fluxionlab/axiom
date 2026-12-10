@@ -1,5 +1,5 @@
 ///|
-/// Axiom v2 Modular Migration Contracts (`M-01.1`: `C01-01..04`, `C01-07..09`, `R-02`).
+/// Axiom v2 Modular Migration Contracts across SQLite and PostgreSQL.
 /// Exercises the full `src/core` structural population:
 /// - All 18 `ComputationSpec` variants & all 5 `BindingTarget` variants via `resolved_bindings()`;
 /// - `PolicyBinding`, `CheckConstraint`, explicit/Pass 5 inferred/`KeyedProjection` `ManagedIndexSpec`,
@@ -545,7 +545,7 @@ fn build_c01_all_18_specs_schema(
 }
 
 ///|
-test "[C01-01] Open Schema resolved_bindings() covers all 18 ComputationSpec & 5 BindingTarget variants in manifest" {
+test "Open Schema resolved_bindings() covers all 18 ComputationSpec & 5 BindingTarget variants in manifest" {
   let schema = build_c01_all_18_specs_schema()
   let manifest = build_migration_manifest(schema)
 
@@ -904,7 +904,7 @@ fn build_c01_02_v2_primitives_schema(
 }
 
 ///|
-test "[C01-02] v2 PolicyBinding, CheckConstraint, ManagedIndexSpec, Decimal, Outbox, ScheduledTrigger & ExternalProcess in manifest" {
+test "v2 PolicyBinding, CheckConstraint, ManagedIndexSpec, Decimal, Outbox, ScheduledTrigger & ExternalProcess in manifest" {
   let s_base = build_c01_02_v2_primitives_schema()
   let s_rev = build_c01_02_v2_primitives_schema(reverse_order=true)
   let m_base = build_migration_manifest(s_base)
@@ -991,7 +991,7 @@ test "[C01-02] v2 PolicyBinding, CheckConstraint, ManagedIndexSpec, Decimal, Out
 }
 
 ///|
-async test "[C01-03] AST + explicit semantic version stability across inline <-> external SchemaModule refactoring" {
+async test "AST + explicit semantic version stability across inline <-> external SchemaModule refactoring" {
   // Schema A: single monolith module with inline Property/Entity/Dictionary computations & inline version
   let item_a = @core.Entity::new("Item", properties=[
     @core.Property::string("group_key", nullable=false),
@@ -1339,7 +1339,7 @@ async fn run_c01_04_ddl_and_catalog_suite(
   let viols_v2 = find_catalog_superset_violations(c2.storage, driver, m_v2)
   assert_eq(viols_v2, [])
 
-  // 2. PG NUMERIC(p,s) precision exact introspection & mismatch negative control (R-02)
+  // 2. PG NUMERIC(p,s) precision exact introspection & mismatch negative control
   if is_pg {
     let amt_col = cat_v2.tables.get("Ledger").unwrap().columns
       .get("amount")
@@ -1429,7 +1429,7 @@ fn abort_unreachable_plan() -> MigrationPlan {
 }
 
 ///|
-async test "[C01-04][R-02] PG NUMERIC(p,s) precision, GIN/HNSW/Partial secondary index & Outbox/ScheduledTrigger DDL reuse (SQLite + PG)" {
+async test "PG NUMERIC(p,s) precision, GIN/HNSW/Partial secondary index & Outbox/ScheduledTrigger DDL reuse (SQLite + PG)" {
   // 1. Fresh install on SQLite with ports (without attaching OutboxEngine/ScheduledTriggerEngine hooks)
   let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let s_ports = build_c01_04_ledger_schema(include_ports=true)
@@ -1451,7 +1451,7 @@ async test "[C01-04][R-02] PG NUMERIC(p,s) precision, GIN/HNSW/Partial secondary
   )
   sq_fresh.close()
 
-  // 2. HNSW DDL compilation & catalog matcher verification (R-02)
+  // 2. HNSW DDL compilation & catalog matcher verification
   let hnsw_spec : @storage.ManagedIndexSpec = {
     record_name: "EmbeddingDoc",
     table_name: "EmbeddingDoc",
@@ -1581,7 +1581,7 @@ async fn run_c01_07_08_rolling_compat_suite(
     [],
   )
 
-  // C01-07: Additive N-1 compatible evolution (nullable col, non-unique explicit + Pass 5 inferred index,
+  // Additive N-1 compatible evolution (nullable col, non-unique explicit + Pass 5 inferred index,
   // OutboxSpec, ScheduledTriggerSpec, ExternalProcessSpec, PolicyBinding, brand-new table)
   let order_v2_compat = @core.Entity::new(
     "Order",
@@ -1690,7 +1690,7 @@ async fn run_c01_07_08_rolling_compat_suite(
   )
   assert_true(created_by_v1.id() is Some(_))
 
-  // C01-08: Verify all incompatible evolution categories are classified compatible == false
+  // Verify all incompatible evolution categories are classified compatible == false
   let m_v2 = build_migration_manifest(s_v2_compat)
 
   // (a) Column removal
@@ -1909,7 +1909,7 @@ async fn run_c01_07_08_rolling_compat_suite(
 }
 
 ///|
-async test "[C01-07][C01-08] N-1 rolling update compatibility allows additive index/outbox/trigger and blocks destructive/narrowing/unique changes (SQLite + PG)" {
+async test "N-1 rolling update compatibility allows additive index/outbox/trigger and blocks destructive/narrowing/unique changes (SQLite + PG)" {
   let sq : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c01_07_08_rolling_compat_suite(sq)
   sq.close()
@@ -2004,7 +2004,7 @@ async fn run_c01_09_cache_cleanup_suite(
 }
 
 ///|
-async test "[C01-09] MigrationDependencyGraph v2 channels & __axiom_ext__/__axiom_kp_* cache cleanup (SQLite + PG)" {
+async test "MigrationDependencyGraph v2 channels & __axiom_ext__/__axiom_kp_* cache cleanup (SQLite + PG)" {
   // 1. Dependency graph precision & zero same-table false cycle verification
   let version = @core.Entity::new("Version", properties=[
     @core.Property::string("title", nullable=false),

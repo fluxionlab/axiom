@@ -336,7 +336,7 @@ fn sql_value_opt_int32(val : @driver.SqlValue?) -> Int32? {
 ///|
 /// Resolves a PostgreSQL column type DDL fragment to its canonical catalog type:
 /// `pg_type.typname` (matching `information_schema.columns.udt_name`), preserving
-/// explicit `numeric(p,s)` precision and scale for `Decimal(p, s)` columns (`D-02`).
+/// explicit `numeric(p,s)` precision and scale for `Decimal(p, s)` columns.
 async fn resolve_pg_regtype(
   driver : &@driver.DatabaseDriver,
   declared_type : String,

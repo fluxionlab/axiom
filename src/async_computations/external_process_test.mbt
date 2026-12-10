@@ -149,7 +149,7 @@ impl @runtime.ComputationHandle for MediaAccountHeldSummationHandle with fn appl
 
 ///|
 /// Downstream observer handle watching `RenderJob.attempt_fence` updates from Phase 1
-/// to verify single non-reentrant propagation wave (`REQ-06`, `D-04`).
+/// to verify single non-reentrant propagation wave.
 priv struct FenceMirrorObserverHandle {
   mut trigger_count : Int32
   observed_fences : Array[Int64]
@@ -276,8 +276,8 @@ impl @runtime.ComputationHandle for FenceMirrorObserverHandle with fn apply_even
 }
 
 ///|
-/// Faithful `RecordStateMachine` handle co-owning `RenderJob.status` with `ExternalProcessSpec`
-/// (`REQ-06`, `R-04`), enforcing CAS `expected_state` transitions via `compare_and_set_record_in_tx`.
+/// Faithful `RecordStateMachine` handle co-owning `RenderJob.status` with `ExternalProcessSpec`,
+/// enforcing CAS `expected_state` transitions via `compare_and_set_record_in_tx`.
 priv struct RenderJobRsmHandle {
   handle_id : String
   spec : @core.RecordStateMachineSpec
@@ -1818,7 +1818,7 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
 }
 
 ///|
-async test "[Q04-C03-LIFECYCLE] ExternalProcess full lifecycle, RecordStateMachine co-ownership, 5 outcomes, @secret stripping & timeout quota refund on SQLite and real PostgreSQL" {
+async test "ExternalProcess full lifecycle, RecordStateMachine co-ownership, 5 outcomes, @secret stripping & timeout quota refund on SQLite and real PostgreSQL" {
   let sqlite_drv = @driver.SqliteDriver::open_memory()
   let sqlite_ref : &@driver.DatabaseDriver = sqlite_drv
   run_c03_full_lifecycle_suite(sqlite_ref)
@@ -1838,7 +1838,7 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
   let driver : &@driver.DatabaseDriver = spy_driver
 
   // Schema with:
-  // 1) `state_property == None`, non-local relation `trigger_match`, empty `on_started` & `on_cancelled` (`N-04 ①②`)
+  // 1) `state_property == None`, non-local relation `trigger_match`, empty `on_started` & `on_cancelled`
   // 2) `@pii` subject binding on `User` -> `WebhookJob.owner` (`PiiErasureHook` across EP outbox + timeout cleanup)
   // 3) Unrelated `memo` column verifying `PlanDriven` blind updates issue 0 pre-update SELECTs
   let user = @core.Entity::new("User", properties=[
@@ -1916,7 +1916,7 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
     trigger_interaction_names=["RedeliverWebhook"],
     input_projection=["endpoint", "contact_email"],
     timeout_ms=Some(5000L),
-    on_started=[], // Empty patch (`N-04 ①②`)
+    on_started=[], // Empty patch
     on_completed=[
       @core.FieldPatchSpec::new(
         property="result_code",
@@ -1924,7 +1924,7 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
       ),
     ],
     on_failed=[],
-    on_cancelled=[], // Empty patch (`N-04 ①`)
+    on_cancelled=[], // Empty patch
     on_expired=[],
   )
   let redeliver = @core.Interaction::new(
@@ -2060,7 +2060,7 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
     Some(@driver.SqlValue::Int(1L)),
   )
 
-  // `N-04 ①②`: Empty `on_started` patch on `state_property == None` succeeds (no CAS InvalidRecord),
+  // Empty `on_started` patch on `state_property == None` succeeds (no CAS InvalidRecord),
   // intercepts duplicate `Started` as `AlreadySettled`, AND allows subsequent `Completed`!
   let st1 = @async_computations.settle_external_process(
     controller,
@@ -2258,7 +2258,7 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
 }
 
 ///|
-async test "[Q04-C03-NO-STATE-AND-EMPTY-PATCH] ExternalProcess state_property=None, non-local relation trigger_match, empty patch N-04, PlanDriven 0-SELECT & PII erasure on SQLite and real PostgreSQL" {
+async test "ExternalProcess state_property=None, non-local relation trigger_match, empty patch handling, PlanDriven 0-SELECT & PII erasure on SQLite and real PostgreSQL" {
   let sqlite_drv = @driver.SqliteDriver::open_memory()
   let sqlite_ref : &@driver.DatabaseDriver = sqlite_drv
   run_c03_no_state_empty_patch_plan_and_pii_suite(sqlite_ref)
@@ -2362,7 +2362,7 @@ async fn run_c03_rollback_and_savepoint_suite(
   assert_eq(outbox_engine.list_entries(driver).length(), 0)
   assert_eq(trig_engine.list_triggers(driver).length(), 0)
 
-  // 2. `BusinessTransactionScope` SAVEPOINT rollback (`N-04 ③`):
+  // 2. `BusinessTransactionScope` SAVEPOINT rollback:
   //    First dispatch fails in `after_dispatch` AFTER Phase 1 staged `job_sp_fail` on `tx_id`,
   //    rolls back SAVEPOINT 1, then a second dispatch (`RecordAudit`) succeeds on the SAME `tx_id`!
   //    Verify ZERO leaked `_Outbox_` commands or `_ScheduledTrigger_` rows for `job_sp_fail`!
@@ -2451,7 +2451,7 @@ async fn run_c03_rollback_and_savepoint_suite(
 }
 
 ///|
-async test "[Q04-C03-ROLLBACK-AND-SAVEPOINT] ExternalProcess mid-flight rollback atomicity and BusinessTransactionScope SAVEPOINT anti-leakage N-04 on SQLite and real PostgreSQL" {
+async test "ExternalProcess mid-flight rollback atomicity and BusinessTransactionScope SAVEPOINT anti-leakage on SQLite and real PostgreSQL" {
   let sqlite_drv = @driver.SqliteDriver::open_memory()
   let sqlite_ref : &@driver.DatabaseDriver = sqlite_drv
   run_c03_rollback_and_savepoint_suite(sqlite_ref)
@@ -2741,7 +2741,7 @@ async fn run_c03_multi_proc_and_edge_cases_suite(
 }
 
 ///|
-async test "[Q04-C03-MULTI-PROC-AND-EDGE-CASES] Multi-process host isolation, standalone ExternalProcessEngine setup, nested OutcomePath/EventPath/IncrementInt & unknown process rejection on SQLite and real PostgreSQL" {
+async test "Multi-process host isolation, standalone ExternalProcessEngine setup, nested OutcomePath/EventPath/IncrementInt & unknown process rejection on SQLite and real PostgreSQL" {
   let sqlite_drv = @driver.SqliteDriver::open_memory()
   let sqlite_ref : &@driver.DatabaseDriver = sqlite_drv
   run_c03_multi_proc_and_edge_cases_suite(sqlite_ref)
@@ -2754,7 +2754,7 @@ async test "[Q04-C03-MULTI-PROC-AND-EDGE-CASES] Multi-process host isolation, st
 }
 
 ///|
-/// Faithful `RecordStateMachine` handle for `DynRenderJob` used by `[Q04-C03-BUG-M03-01]`
+/// Faithful `RecordStateMachine` handle for `DynRenderJob` used by dynamic `on_started` state tracking tests
 /// where `on_started` assigns `state_property` via a dynamic `ScalarExpr::Coalesce` expression.
 priv struct DynRenderRsmHandle {
   handle_id : String
@@ -3209,7 +3209,7 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
   controller.setup()
 
   // =========================================================================
-  // Case 1 (BUG-M03-01 / PROBE-1A): Dynamic `on_started` -> `"running_fast"`,
+  // Case 1 (dynamic state tracking): Dynamic `on_started` -> `"running_fast"`,
   // external RSM cancels -> `"cancelled"`, then late `Completed`/`Failed`/`Cancelled`/`Expired`/`Started`
   // MUST all return `AlreadySettled` with ZERO mutations and `quota_ops == 0`!
   // =========================================================================
@@ -3311,7 +3311,7 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
   assert_eq(dj1_after.get("quota_ops"), Some(@driver.SqlValue::Int(0L)))
 
   // =========================================================================
-  // Case 2 (BUG-M03-01 / PROBE-1B): Dynamic `on_started` -> `"running_fast"`,
+  // Case 2 (dynamic state tracking + timeout): Dynamic `on_started` -> `"running_fast"`,
   // updating a `trigger_match` control column (`priority_score: 10 -> 20`, still > 0)
   // MUST keep `Pending` timeout alive! Also verify `PlanDriven` 0-SELECT on `memo`
   // and normal `Completed` settlement afterwards.
@@ -3377,7 +3377,7 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
   )
 
   // =========================================================================
-  // Case 3 (BUG-M03-01 / PROBE-1C): Dynamic `on_started` -> `"running_default"`,
+  // Case 3 (control-column update preserves timeout): Dynamic `on_started` -> `"running_default"`,
   // timeout row already `leased` (simulating concurrent worker lease or expired lease reclaim),
   // external RSM cancels -> `"cancelled"`, then `drain_due_triggers` MUST return
   // `StaleFenceSkipped` with ZERO overwrite of `"cancelled"` and `quota_ops == 0`!
@@ -3408,7 +3408,7 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
   )
 
   // Simulate another replica holding an expired lease on `extproc:dyn_render:dj_3:1`
-  // before `CancelDyn` runs (so `before_commit` preserves the `leased` row under BUG-M02-05).
+  // before `CancelDyn` runs (so `before_commit` preserves the exclusively `leased` row).
   let d = driver.dialect()
   let lease_sql = "UPDATE " +
     d.quote_identifier(@async_computations.scheduled_trigger_table_name) +
@@ -3587,7 +3587,7 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
 }
 
 ///|
-async test "[Q04-C03-BUG-M03-01] Dynamic on_started state_property tracking prevents post-cancel settle/timeout overwrite and preserves active timeout on control-column update on SQLite and real PostgreSQL" {
+async test "Dynamic on_started state_property tracking prevents post-cancel settle/timeout overwrite and preserves active timeout on control-column update on SQLite and real PostgreSQL" {
   let sqlite_drv = @driver.SqliteDriver::open_memory()
   let sqlite_ref : &@driver.DatabaseDriver = sqlite_drv
   run_c03_bug_m03_01_dynamic_on_started_suite(sqlite_ref)

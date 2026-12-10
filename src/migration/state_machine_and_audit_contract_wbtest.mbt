@@ -1273,9 +1273,9 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   @driver.DatabaseDriver::close(twin_drv)
 
-  // Cycle 8 regression suite for DEF-C7-02
+  // Regression suite for StateOnly StateGraphMapping propagation
   run_c2_e3_def_c7_02_regressions(driver)
-  // Cycle 10 structural regression suite for DEF-C8-01
+  // Structural regression suite for StateGraphMapping destructive-scope auditing
   run_c2_e3_def_c8_01_regressions(driver)
 }
 
@@ -1287,7 +1287,7 @@ async fn run_c2_e3_def_c7_02_regressions(
   let engine = MigrationEngine::new()
 
   // =========================================================================
-  // DEF-C7-02(a): Property StateMachine `StateOnly + StateGraphMapping` (NO EventRebuildHandler)
+  // Case (a): Property StateMachine `StateOnly + StateGraphMapping` (NO EventRebuildHandler)
   //   -> unchanged FilteredEntity(PendingTask) -> Count(PendingTask) + downstream Transform(TaskCard)
   //   -> post-migration transition converges Count to 0 (never -1!) + twin equivalence.
   // =========================================================================
@@ -1608,7 +1608,7 @@ async fn run_c2_e3_def_c7_02_regressions(
     Some(@driver.SqlValue::Int(0L)),
   )
 
-  // Fresh-install twin equivalence check for DEF-C7-02(a)
+  // Fresh-install twin equivalence check for Case (a)
   let twin_drv = @driver.SqliteDriver::open_memory()
   let twin_c = @runtime.Controller::new(s_task_v2, twin_drv, clock~)
   @computations.register_builtin_computations_on_controller(
@@ -1638,7 +1638,7 @@ async fn run_c2_e3_def_c7_02_regressions(
   @driver.DatabaseDriver::close(twin_drv)
 
   // =========================================================================
-  // DEF-C7-02(b): StateOnly + StateGraphMapping -> unchanged downstream `_isDeleted_`
+  // Case (b): StateOnly + StateGraphMapping -> unchanged downstream `_isDeleted_`
   //   -> `is_target_reliance` SubTask -> Count(SubTask), with exact simulation & audit!
   // =========================================================================
   sm_reset_driver_tables(driver)
@@ -1883,7 +1883,7 @@ async fn run_c2_e3_def_c7_02_regressions(
   )
 
   // =========================================================================
-  // DEF-C7-02(c): Relation Property StateMachine -> FilteredRelation -> Count,
+  // Case (c): Relation Property StateMachine -> FilteredRelation -> Count,
   //   Global StateMachine -> DictionaryDep RealDictionary,
   //   AND pure StateOnly (NO StateGraphMapping) negative control!
   // =========================================================================
@@ -3509,11 +3509,11 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(new_links.length(), 2)
   ignore(s2)
 
-  // Cycle 8 regression suite for DEF-C7-01
+  // Regression suite for transitive reliance cascade deletion scope
   run_c2_e4_def_c7_01_regressions(driver)
-  // Cycle 10 structural regression suite for DEF-C8-02
+  // Structural regression suite for star-reliance dependency closure
   run_c2_e4_def_c8_02_regressions(driver)
-  // Cycle 11 regression suite for DEF-C10-01 (MergedEntity / MergedRelation sibling isolation)
+  // Regression suite for MergedEntity / MergedRelation sibling isolation
   run_c2_e4_def_c10_01_regressions(driver)
 }
 
@@ -3525,7 +3525,7 @@ async fn run_c2_e4_def_c7_01_regressions(
   let engine = MigrationEngine::new()
 
   // =========================================================================
-  // DEF-C7-01(a1): Entity Transform shrink -> `is_target_reliance` ChildEnt
+  // Reliance case (a1): Entity Transform shrink -> `is_target_reliance` ChildEnt
   //   -> FilteredEntity(ActiveChildEnt) -> Count(ActiveChildEnt)
   //   (must converge to 1, NOT stale 2!)
   // =========================================================================
@@ -3688,7 +3688,7 @@ async fn run_c2_e4_def_c7_01_regressions(
   )
 
   // =========================================================================
-  // DEF-C7-01(a2): `_isDeleted_` hard deletion -> `is_target_reliance` Child
+  // Reliance case (a2): `_isDeleted_` hard deletion -> `is_target_reliance` Child
   //   -> FilteredEntity(ActiveDelChild) -> Count(ActiveDelChild)
   // =========================================================================
   sm_reset_driver_tables(driver)
@@ -3844,7 +3844,7 @@ async fn run_c2_e4_def_c7_01_regressions(
   )
 
   // =========================================================================
-  // DEF-C7-01(b): Reversed declaration order transitive reliance chain:
+  // Reliance case (b): Reversed declaration order transitive reliance chain:
   //   Root1d -> Mid1d -> ZParent1d(rank 3) -> is_target_reliance Child1d
   //   -> AChildMirror1d(orig rank 0) -> aMirror1dCount(orig rank 2)
   //   Verifies BOTH simulation & execution preserve strict topological order
@@ -4069,7 +4069,7 @@ async fn run_c2_e4_def_c7_01_regressions(
     Some(@driver.SqlValue::Int(1L)),
   )
 
-  // Fresh-install twin equivalence check for DEF-C7-01(b)
+  // Fresh-install twin equivalence check for reliance case (b)
   let twin_drv = @driver.SqliteDriver::open_memory()
   let twin_c = @runtime.Controller::new(s_1d_v2, twin_drv, clock~)
   @computations.register_builtin_computations_on_controller(
@@ -4138,13 +4138,13 @@ async fn run_c2_e3_def_c8_01_regressions(
   ])
 
   // =========================================================================
-  // DEF-C8-01(a) Probe D: Entity `_isDeleted_` `StateOnly + StateGraphMapping`
+  // Destructive-scope case (a): Entity `_isDeleted_` `StateOnly + StateGraphMapping`
   //   - Mapping removed state to a deleting state (`purged` -> Bool(true))
   //     WITHOUT DestructiveScope MUST fail fast with DestructiveComputedOutput
   //     and roll back the SERIALIZABLE transaction (zero silent row loss).
   //   - Mapping removed state to a non-deleting state (`active` -> Bool(false))
   //     WITHOUT DestructiveScope MUST succeed with 0 deletions & no superfluous
-  //     DestructiveScope requirement (`REQ-06`).
+  // DestructiveScope requirement.
   // =========================================================================
   sm_reset_driver_tables(driver)
   let build_probe_d_schema = fn(include_legacy : Bool) -> @core.Schema raise {
@@ -4313,7 +4313,7 @@ async fn run_c2_e3_def_c8_01_regressions(
   )
 
   // =========================================================================
-  // DEF-C8-01(b) Probe D2: Entity `_isDeleted_` `Changed + StateGraphMapping + EventRebuildHandler`
+  // Destructive-scope case (b): Entity `_isDeleted_` `Changed + StateGraphMapping + EventRebuildHandler`
   //   - When `item.rebuild_output == true`, `apply_state_graph_mapping_in_tx` MUST ONLY
   //     migrate persisted `__axiom_sm__` state and NEVER pre-delete rows before
   //     `EventRebuildHandler` runs.
@@ -4540,7 +4540,7 @@ async fn run_c2_e3_def_c8_01_regressions(
   assert_eq(rem_b[0].id(), Some(b_r2_id))
 
   // =========================================================================
-  // DEF-C8-01(c) Unlisted Structural Variant: Relation-host `_isDeleted_`
+  // Destructive-scope case (c) (Relation host): Relation-host `_isDeleted_`
   //   `StateMachine + StateGraphMapping` (JoinTable `SmTeamLink._isDeleted_`)
   //   + downstream `SmTeam.linkCount = Count(property_name="members")`!
   //   Verifies BOTH `StateOnly` unapproved-delete rejection AND `Changed`
@@ -4797,7 +4797,7 @@ async fn run_c2_e4_def_c8_02_regressions(
   let engine = MigrationEngine::new()
 
   // =========================================================================
-  // DEF-C8-02(a) Probe E: Cross-property-entity star reliance topology
+  // Dependency-closure case (a): Cross-property-entity star reliance topology
   //   - `AOwner` (declared FIRST) has fact `code` + derived `childCount = Count(AOwnerChildE)`.
   //   - `ZDerivedParent` (declared LAST) is Entity Transform(record_name="AOwner",
   //     attribute_query=["code"]) (disjoint from `childCount`!) with `is_target_reliance`
@@ -5032,7 +5032,7 @@ async fn run_c2_e4_def_c8_02_regressions(
   @driver.DatabaseDriver::close(twin_e_drv)
 
   // =========================================================================
-  // DEF-C8-02(b) Unlisted Structural Variant: 2-hop star reliance +
+  // Dependency-closure case (b): 2-hop star reliance +
   //   FilteredEntity (`GoldGrandView` filtering on computed `GrandNode2.tier`
   //   StateMachine `StateOnly + StateGraphMapping`) + disjoint `ZParent2`
   //   Transform(AOwner2, attribute_query=["code"]) + `AOwner2.goldGrandCount`!
@@ -5372,7 +5372,7 @@ async fn run_c2_e4_def_c8_02_regressions(
   )
 
   // =========================================================================
-  // DEF-C8-02(c) Unlisted Structural Variant: Wildcard `Transform` (`["*"]`)
+  // Dependency-closure case (c): Wildcard `Transform` (`["*"]`)
   //   MUST still consume `prop:WOwner.*` so changing `WOwner.badge` dirties
   //   and precedes `AWildcardCard` (even when `AWildcardCard` is declared first!).
   // =========================================================================
@@ -5533,7 +5533,7 @@ async fn run_c2_e4_def_c10_01_regressions(
   let engine = MigrationEngine::new()
 
   // =========================================================================
-  // DEF-C10-01(a) Probe V1a: MergedEntity([AA_Host, ZMid]) sharing property
+  // Sibling-isolation case (a): MergedEntity([AA_Host, ZMid]) sharing property
   //   name `cnt` MUST NOT rebound `prop:AA_Host.cnt -> prop:AllNode.cnt ->
   //   prop:ZMid.cnt` to create a spurious 2-cycle with `ZParent -> AA_Host.cnt`!
   //   After `ZParent` shrinks and reliance-deletes 1 `ZChild`, `AA_Host.cnt`
@@ -5798,7 +5798,7 @@ async fn run_c2_e4_def_c10_01_regressions(
   @driver.DatabaseDriver::close(twin_v1a_drv)
 
   // =========================================================================
-  // DEF-C10-01(b) Probe V1b: MergedEntity([SideA, SideB]) when ONLY SideA
+  // Sibling-isolation case (b): MergedEntity([SideA, SideB]) when ONLY SideA
   //   changes MUST NOT rebound `deleting_records: SideA -> Combined -> SideB`
   //   to falsely dirty untouched sibling `SideB.asyncNote` (or require an
   //   `AsyncCompletionHandler`), while a consumer of `Combined` (`combinedCount`)
@@ -5971,7 +5971,7 @@ async fn run_c2_e4_def_c10_01_regressions(
   )
 
   // =========================================================================
-  // DEF-C10-01(c) MergedRelation([RelA, RelB]) sibling isolation:
+  // Sibling-isolation case (c): MergedRelation([RelA, RelB]) sibling isolation:
   //   - Modifying `RelA.weight` (StateOnly + StateGraphMapping OR Custom)
   //     MUST propagate downward to `AllLinks` (`Summation(AllLinks, weight)`),
   //     and MUST NOT rebound across `AllLinks` to dirty untouched sibling
@@ -6207,7 +6207,7 @@ async fn run_c2_e4_def_c10_01_regressions(
 }
 
 ///|
-async test "[Q07-C2-E3] StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality guard on SQLite and real PostgreSQL" {
+async test "StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality guard on SQLite and real PostgreSQL" {
   let sqlite_drv = @driver.SqliteDriver::open_memory()
   run_c2_e3_suite(sqlite_drv)
   @driver.DatabaseDriver::close(sqlite_drv)
@@ -6218,7 +6218,7 @@ async test "[Q07-C2-E3] StateMachine state-graph migration remapping, compute_va
 }
 
 ///|
-async test "[Q07-C2-E4] cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional audit on SQLite and real PostgreSQL" {
+async test "cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional audit on SQLite and real PostgreSQL" {
   let sqlite_drv = @driver.SqliteDriver::open_memory()
   run_c2_e4_suite(sqlite_drv)
   @driver.DatabaseDriver::close(sqlite_drv)

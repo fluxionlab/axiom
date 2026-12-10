@@ -351,7 +351,7 @@ async fn verify_driver_c01_oracle(
 }
 
 ///|
-async test "[C01-03] DriverCapability v2 flags, check helpers, and default DatabaseDriver advisory lock fallback" {
+async test "DriverCapability v2 flags, check helpers, and default DatabaseDriver advisory lock fallback" {
   let sqlite_cap = @driver.DriverCapability::sqlite()
   assert_false(sqlite_cap.supports_for_update_skip_locked)
   assert_false(sqlite_cap.supports_for_share)
@@ -414,7 +414,7 @@ async test "[C01-03] DriverCapability v2 flags, check helpers, and default Datab
 }
 
 ///|
-async test "[C01-01/02/04] SQLite Decimal rejection, CheckViolation rollback, and advisory lock lifecycle" {
+async test "SQLite Decimal rejection, CheckViolation rollback, and advisory lock lifecycle" {
   let d = @core.DecimalValue::from_string("123.450000")
   let sv = @driver.SqlValue::Decimal(d)
   assert_eq(sv.as_decimal(), Some(d))
@@ -520,7 +520,7 @@ async test "[C01-01/02/04] SQLite Decimal rejection, CheckViolation rollback, an
 }
 
 ///|
-async test "[C01-01/02/04] PostgreSQL OID 1700 Decimal precision, CheckViolation rollback, and session-level AdvisoryLock auto-unlock" {
+async test "PostgreSQL OID 1700 Decimal precision, CheckViolation rollback, and session-level AdvisoryLock auto-unlock" {
   let _ : Unit = @driver.with_isolated_pg_db("v2_c01_driver", async fn(pg) {
     let db : &@driver.DatabaseDriver = pg
     let _ = db.execute(
@@ -740,7 +740,7 @@ async test "[C01-01/02/04] PostgreSQL OID 1700 Decimal precision, CheckViolation
 }
 
 ///|
-async test "[C01-Qualification] Bad-truth negative sensitivity self-check for C-01 driver oracle (SQLite + PostgreSQL)" {
+async test "Bad-truth negative sensitivity self-check for driver capability/Decimal/CheckConstraint oracle (SQLite + PostgreSQL)" {
   // 1. SQLite positive + negative fault checks
   let sqlite_db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   assert_true(verify_driver_c01_oracle(sqlite_db) is Ok(_))

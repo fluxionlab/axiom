@@ -1,6 +1,6 @@
 ///|
 /// White-box unit tests for `KeyedProjectionHandle` internal race classifier,
-/// token parsing, and canonical key encoding (`D-05`, `R-06`).
+/// token parsing, and canonical key encoding.
 test "v2 KeyedProjection wb: concurrent-delete race classifier distinguishes exact upsert race from other InvalidRecord errors" {
   assert_true(
     kp_is_upsert_concurrent_delete_race(

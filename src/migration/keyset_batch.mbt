@@ -1,5 +1,5 @@
 ///|
-/// Default Keyset pagination batch size for atomic-mode scanning and fallback resume (`REQ-06`, `D-06`).
+/// Default Keyset pagination batch size for atomic-mode scanning and fallback resume.
 let default_migration_keyset_batch_size : Int32 = 256
 
 ///|
@@ -125,7 +125,7 @@ async fn fetch_entity_keyset_batch_in_tx(
 
 ///|
 /// Reads a single Keyset page (`ORDER BY "id" [COLLATE "C"] ASC LIMIT $batch_size`) from a
-/// relation or relation view (`REQ-06`, `D-06`).
+/// relation or relation view.
 async fn fetch_relation_keyset_batch_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
@@ -300,7 +300,7 @@ async fn fetch_relation_keyset_batch_in_tx(
 
 ///|
 /// Unified Keyset batch reader for both entities and relations; records batch statistics
-/// when `stats` is provided (`REQ-06`, `D-06`).
+/// when `stats` is provided.
 async fn fetch_record_keyset_batch_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
@@ -367,7 +367,7 @@ fn check_recompute_batch_fault_opt(
 }
 
 ///|
-/// Determines whether a migration plan contains any atomic-rollback-coupled items (`D-06` rules
+/// Determines whether a migration plan contains any atomic-rollback-coupled items (atomic rollback coupling rules
 /// (a) & (b)) that MUST execute Phase 2..4 inside a single `SERIALIZABLE` atomic transaction
 /// (with internal Keyset pagination) rather than across committed short transactions:
 /// - (a) Any destructive deletion audit, `DestructiveScope`, `_isDeleted_` hard-deletion
@@ -475,7 +475,7 @@ async fn[T] with_migration_tx(
 }
 
 ///|
-/// Outcome of running Phase 2 in Keyset batched short-transaction mode (`REQ-06`, `D-06`).
+/// Outcome of running Phase 2 in Keyset batched short-transaction mode.
 priv struct BatchedPhase2Outcome {
   invalidated_async_task_count : Int64
   seeded_sequence_scopes : Int32
@@ -487,7 +487,7 @@ priv struct BatchedPhase2Outcome {
 /// LIMIT $batch_size`), persisting `MigrationBatchCheckpoint` atomically into
 /// `_MigrationRunState_.checkpoint_json` on every committed batch, refreshing SQLite lease lock
 /// heartbeats per batch, and checking `MigrationFaultInjector::check_recompute_batch` right
-/// after each committed batch (`REQ-06`, `D-06`).
+/// after each committed batch.
 async fn run_batched_short_tx_phase2(
   controller : @runtime.Controller,
   driver : &@driver.DatabaseDriver,

@@ -529,7 +529,7 @@ fn collect_approved_dropped_tables(
 }
 
 ///|
-/// Enforces explicit dialect capabilities before mutating the database (`D-05`, `REQ-04`).
+/// Enforces explicit dialect capabilities before mutating the database.
 /// On SQLite, adding, removing, or redefining a `NonNullConstraint` CHECK constraint on a
 /// retained already-existing table is explicitly rejected with `MigrationError::DialectCapability`
 /// (brand-new tables inline the CHECK in `CREATE TABLE`, unchanged CHECK constraints are skipped,
@@ -1097,7 +1097,7 @@ async fn apply_pre_recompute_ddl_with_exec(
   }
 
   // 6. Ensure declared v2 `_Outbox_` & `_ScheduledTrigger_` system tables exist idempotently
-  //    by directly reusing `@async_computations` DDL compilers (`D-02`, `REQ-02`).
+  // by directly reusing `@async_computations` DDL compilers.
   if schema_needs_outbox_table(storage.schema) {
     for ddl in @async_computations.compile_outbox_ddl(storage.schema_dialect) {
       execute_ddl_stmt(exec, ddl)
@@ -1115,7 +1115,7 @@ async fn apply_pre_recompute_ddl_with_exec(
 
 ///|
 /// Applies idempotent pre-recompute additive DDL outside the main transaction, guarding every
-/// single DDL statement with BOTH `_MigrationOpLog_` and live catalog existence checks (`D-08`, `N-02`).
+/// single DDL statement with BOTH `_MigrationOpLog_` and live catalog existence checks.
 /// Deterministic across arbitrary mid-DDL crashes (including crashes after `CREATE TABLE` before its
 /// indexes, or after `ALTER TABLE ADD COLUMN` before `_MigrationOpLog_` write).
 async fn apply_pre_recompute_ddl_with_op_log(
@@ -1399,7 +1399,7 @@ async fn apply_pre_recompute_ddl_with_op_log(
     }
   }
 
-  // 3b. Safe lossless column promotions & SQLite CheckConstraint atomic shadow rebuild (`D-04`, `R-04`)
+  // 3b. Safe lossless column promotions & SQLite CheckConstraint atomic shadow rebuild
   apply_table_evolutions_with_op_log(
     storage, driver, previous_manifest, schema_plan, pre_catalog, dropped_tables,
     migration_id, now_ms,
@@ -1454,7 +1454,7 @@ async fn apply_pre_recompute_ddl_with_op_log(
     }
   }
 
-  // 6. Declared v2 `_Outbox_` & `_ScheduledTrigger_` system tables (`D-02`, `REQ-02`)
+  // 6. Declared v2 `_Outbox_` & `_ScheduledTrigger_` system tables
   if schema_needs_outbox_table(storage.schema) {
     let ddls = @async_computations.compile_outbox_ddl(storage.schema_dialect)
     for i = 0; i < ddls.length(); i = i + 1 {
@@ -1501,7 +1501,7 @@ async fn apply_pre_recompute_ddl_in_tx(
 
 ///|
 /// Drops removed or redefined managed constraints INSIDE the migration transaction BEFORE
-/// recomputation so relaxed/redefined constraints never block new recomputed writes (`D-05`).
+/// recomputation so relaxed/redefined constraints never block new recomputed writes.
 /// Removed CHECK constraints on tables scheduled for approved `EmptyFactRecordRemoval` (`DROP TABLE`)
 /// are skipped here and destroyed atomically with the table in `assert_and_drop_empty_fact_tables_in_tx`.
 async fn apply_pre_recompute_constraint_cleanup_in_tx(
@@ -1538,7 +1538,7 @@ async fn apply_pre_recompute_constraint_cleanup_in_tx(
               }
               @driver.Dialect::Sqlite =>
                 if ch.constraint_kind == @storage.ManagedConstraintKind::Check {
-                  // Reconciled atomically in Phase 1 SQLite shadow table rebuild (`D-04`).
+                  // Reconciled atomically in Phase 1 SQLite shadow table rebuild.
                   continue
                 } else {
                   raise MigrationError::DialectCapability(
@@ -1563,7 +1563,7 @@ async fn apply_pre_recompute_constraint_cleanup_in_tx(
 /// Ensures the `EntityIdentity` unique index for `entity_name` exists inside `tx` so
 /// `ERStorage::create_in_tx`'s `INSERT ... ON CONFLICT (<identity_cols>) DO NOTHING`
 /// succeeds on both SQLite and PostgreSQL when recomputation writes into an entity
-/// whose `Entity.identity` was newly added or changed in this migration (`DEF-C5-02`).
+/// whose `Entity.identity` was newly added or changed in this migration.
 async fn ensure_entity_identity_index_for_entity_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
@@ -1593,7 +1593,7 @@ async fn ensure_entity_identity_index_for_entity_in_tx(
 ///|
 /// Ensures all declared `EntityIdentity` unique indexes (except those deferred for
 /// `skip_entities`, such as `Entity` takeovers whose old fact rows are deleted first)
-/// exist inside `tx` prior to recomputation (`DEF-C5-02`). Ordinary `UniqueConstraint`
+/// exist inside `tx` prior to recomputation. Ordinary `UniqueConstraint`
 /// and `PartialUnique` indexes are NOT created here and remain in post-recompute reconciliation.
 async fn ensure_entity_identity_indexes_in_tx(
   storage : @storage.ERStorage,
@@ -1627,7 +1627,7 @@ async fn ensure_entity_identity_indexes_in_tx(
 
 ///|
 /// Re-verifies inside `tx` that every approved `EmptyFactRecordRemoval` target table still has
-/// 0 live rows and drops it (`DROP TABLE IF EXISTS`), rolling back if any row appeared (`REQ-04`).
+/// 0 live rows and drops it (`DROP TABLE IF EXISTS`), rolling back if any row appeared.
 async fn assert_and_drop_empty_fact_tables_in_tx(
   tx : &@driver.TransactionConn,
   approved_diff : MigrationDiff,
@@ -1697,7 +1697,7 @@ async fn assert_and_drop_empty_fact_tables_in_tx(
 
 ///|
 /// Reconciles and verifies all declared managed constraints against the live catalog INSIDE
-/// the migration transaction AFTER recomputation (`D-05`, `REQ-04`):
+/// the migration transaction AFTER recomputation:
 /// - Creates missing managed indexes (`Unique`, `PartialUnique`, `EntityIdentity`) on SQLite & PG;
 /// - Creates missing managed `NonNullConstraint` CHECK constraints via `ALTER TABLE ADD CONSTRAINT` on PG
 ///   (validating all existing rows) and verifies inline CHECK presence on SQLite;
@@ -1884,8 +1884,8 @@ async fn reconcile_post_recompute_constraints_in_tx(
 
 ///|
 /// Reconciles all declared v2 managed secondary indexes (`Explicit`, Pass 5 `Inferred`, and
-/// `KeyedProjection`) against the live catalog INSIDE the migration transaction after recomputation
-/// (`D-02`, `REQ-02`), reusing `@storage.compile_managed_index_ddl` with zero duplicated SQL.
+/// `KeyedProjection`) against the live catalog INSIDE the migration transaction after recomputation,
+/// reusing `@storage.compile_managed_index_ddl` with zero duplicated SQL.
 async fn reconcile_post_recompute_managed_indexes_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,

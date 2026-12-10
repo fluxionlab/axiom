@@ -517,7 +517,7 @@ async fn run_retry_contract_on_driver(
 }
 
 ///|
-async test "[Q02-C3-R1] Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, TransactionRetryExhausted, and real PG SERIALIZABLE write-skew convergence (>=5 rounds)" {
+async test "Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, TransactionRetryExhausted, and real PG SERIALIZABLE write-skew convergence (>=5 rounds)" {
   // Part 1: SQLite
   let sqlite = @driver.SqliteDriver::open_memory()
   run_retry_contract_on_driver(sqlite, false)
@@ -899,7 +899,7 @@ fn register_admission_handlers(
 }
 
 ///|
-async test "[Q02-C3-R2] AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) stabilizing admission reads before conditions on SQLite & PostgreSQL" {
+async test "AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) stabilizing admission reads before conditions on SQLite & PostgreSQL" {
   // Part 1: SQLite sequential snapshot locking, sealing, defensive copy, and admission denial
   let sqlite = @driver.SqliteDriver::open_memory()
   let schema = build_admission_snapshot_schema()
@@ -1537,7 +1537,7 @@ async fn run_idempotency_contract_on_driver(
 }
 
 ///|
-async test "[Q02-C3-R3] Dispatch idempotency protocol (EventSource/Interaction/Custom scopes, Replayed short-circuit, InFlight/Conflict, and real PG concurrent races)" {
+async test "Dispatch idempotency protocol (EventSource/Interaction/Custom scopes, Replayed short-circuit, InFlight/Conflict, and real PG concurrent races)" {
   // Part 1: SQLite
   let sqlite = @driver.SqliteDriver::open_memory()
   run_idempotency_contract_on_driver(sqlite)

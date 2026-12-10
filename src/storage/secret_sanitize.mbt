@@ -1,11 +1,11 @@
 ///|
 /// Canonical replacement token used when scrubbing `@sensitivity(Secret)` values
-/// from external error contexts and serialized caches (`D-09`, `C03-06`).
+/// from external error contexts and serialized caches.
 pub let redacted_secret_placeholder : String = "[REDACTED]"
 
 ///|
 /// Scrubs all non-empty plaintext secret strings in `secret_values` from `text`,
-/// replacing longest matches first so substring secrets never leave partial tails (`D-09`, `C03-06`).
+/// replacing longest matches first so substring secrets never leave partial tails.
 pub fn sanitize_secret_text(
   text : String,
   secret_values : Array[String],
@@ -43,7 +43,7 @@ pub fn sanitize_secret_text(
 
 ///|
 /// Sanitizes all human-readable message fields in a `@driver.DriverError`,
-/// scrubbing any plaintext `@sensitivity(Secret)` values (`D-09`, `C03-06`).
+/// scrubbing any plaintext `@sensitivity(Secret)` values.
 pub fn sanitize_driver_error(
   err : @driver.DriverError,
   secret_values : Array[String],
@@ -97,7 +97,7 @@ pub fn sanitize_driver_error(
 
 ///|
 /// Sanitizes all human-readable message fields in a `StorageError` (including nested
-/// `DriverError` messages), scrubbing any plaintext `@sensitivity(Secret)` values (`D-09`, `C03-06`).
+/// `DriverError` messages), scrubbing any plaintext `@sensitivity(Secret)` values.
 pub fn sanitize_storage_error(
   err : StorageError,
   secret_values : Array[String],

@@ -498,7 +498,7 @@ impl @runtime.ComputationHandle for FuzzAccountHeldSummationHandle with fn apply
 
 ///|
 /// Co-owning `RecordStateMachine` handle for `FuzzJob.status`, exercising the v2
-/// `RecordStateMachine` + `ExternalProcess` co-ownership contract (`REQ-06`, `R-04`)
+/// `RecordStateMachine` + `ExternalProcess` co-ownership contract
 /// with atomic multi-column CAS updates via `compare_and_set_record_in_tx`.
 priv struct FuzzJobRsmHandle {
   handle_id : String
@@ -4035,7 +4035,7 @@ async fn run_managed_effects_fuzz_seed(
 }
 
 ///|
-async test "[Q04-C03-Z1] managed_effects_generative_fuzz (mulberry32, SQLite & real PostgreSQL, Outbox + ScheduledTrigger + ExternalProcess + downstream Summation + @secret/@pii reconciled against independent denotational oracle)" {
+async test "managed_effects_generative_fuzz (mulberry32, SQLite & real PostgreSQL, Outbox + ScheduledTrigger + ExternalProcess + downstream Summation + @secret/@pii reconciled against independent denotational oracle)" {
   let seeds = managed_effects_fuzz_seed_count()
 
   // 1. SQLite: fresh in-memory DB per seed
@@ -4085,7 +4085,7 @@ async test "[Q04-C03-Z1] managed_effects_generative_fuzz (mulberry32, SQLite & r
 }
 
 ///|
-async test "[Q04-C03-Z2] managed_effects_generative_fuzz bad-truth sensitivity qualification (7 injected faults caught with seed and step on SQLite & real PostgreSQL)" {
+async test "managed_effects_generative_fuzz bad-truth sensitivity qualification (7 injected faults caught with seed and step on SQLite & real PostgreSQL)" {
   let faults : Array[(String, ManagedFuzzFault, String)] = [
     (
       "skip-attempt-fence-check",

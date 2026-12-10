@@ -246,7 +246,7 @@ fn json_obj_has_key(j : Json, key : String) -> Bool {
 }
 
 ///|
-async test "[Q04-C01-DDL] Public table constants and idempotent DDL generators for _Outbox_ and _ScheduledTrigger_ on SQLite and real PostgreSQL" {
+async test "Public table constants and idempotent DDL generators for _Outbox_ and _ScheduledTrigger_ on SQLite and real PostgreSQL" {
   assert_eq(@async_computations.outbox_table_name, "_Outbox_")
   assert_eq(
     @async_computations.scheduled_trigger_table_name, "_ScheduledTrigger_",
@@ -674,7 +674,7 @@ async fn run_outbox_capture_and_rollback_suite(
 }
 
 ///|
-async test "[Q04-C01-CAPTURE] Transactional Outbox capture, @secret redaction, and rollback atomicity on SQLite and real PostgreSQL" {
+async test "Transactional Outbox capture, @secret redaction, and rollback atomicity on SQLite and real PostgreSQL" {
   let sqlite_drv = @driver.SqliteDriver::open_memory()
   let sqlite_ref : &@driver.DatabaseDriver = sqlite_drv
   run_outbox_capture_and_rollback_suite(sqlite_ref)
@@ -720,7 +720,7 @@ fn build_plan_driven_outbox_schema() -> @core.Schema raise @core.SchemaError {
 }
 
 ///|
-async test "[Q04-C01-PLANDRIVEN] OutboxEngine requires_full_old_record=false preserves PlanDriven blind set-updates (zero pre-SELECT) on SQLite and PostgreSQL" {
+async test "OutboxEngine requires_full_old_record=false preserves PlanDriven blind set-updates (zero pre-SELECT) on SQLite and PostgreSQL" {
   let schema = build_plan_driven_outbox_schema()
 
   // 1. SQLite with SQL-counting spy driver verifying ZERO pre-update SELECT
@@ -1161,7 +1161,7 @@ async fn run_outbox_consumer_lifecycle_suite(
 }
 
 ///|
-async test "[Q04-C01-LIFECYCLE] Outbox claim/ack/fail/backoff/DLQ/reclaim/replay/cleanup on SQLite and real PostgreSQL" {
+async test "Outbox claim/ack/fail/backoff/DLQ/reclaim/replay/cleanup on SQLite and real PostgreSQL" {
   let sqlite_drv = @driver.SqliteDriver::open_memory()
   let sqlite_ref : &@driver.DatabaseDriver = sqlite_drv
   run_outbox_consumer_lifecycle_suite(sqlite_ref)
@@ -1174,7 +1174,7 @@ async test "[Q04-C01-LIFECYCLE] Outbox claim/ack/fail/backoff/DLQ/reclaim/replay
 }
 
 ///|
-async test "[Q04-C01-PG-CONCURRENCY] Real PostgreSQL multi-connection FOR UPDATE SKIP LOCKED zero-duplicate claim and expired-lease race" {
+async test "Real PostgreSQL multi-connection FOR UPDATE SKIP LOCKED zero-duplicate claim and expired-lease race" {
   @driver.with_isolated_pg_db("q04_c01_conc", max_connections=10, async fn(pg) {
     let driver : &@driver.DatabaseDriver = pg
     let item = @core.Entity::new("ConcItem", properties=[
@@ -1400,7 +1400,7 @@ fn build_pii_outbox_schema() -> @core.Schema raise @core.SchemaError {
     entities=[user, profile],
     interactions=[update_user],
     outboxes=[
-      // Watches Create/Update/Delete on User WITH include_old_record=true (tests N-01!)
+      // Watches Create/Update/Delete on User WITH include_old_record=true (tests anti-reinsertion on PII erasure!)
       @core.OutboxSpec::new(
         name="ob_user_all",
         topic="users.audit",
@@ -1420,7 +1420,7 @@ fn build_pii_outbox_schema() -> @core.Schema raise @core.SchemaError {
         payload_fields=["email"],
         include_old_record=true,
       ),
-      // Child entity Profile with Update/Delete + include_old_record=true (tests N-01 on child!)
+      // Child entity Profile with Update/Delete + include_old_record=true (tests anti-reinsertion on child PII erasure!)
       @core.OutboxSpec::new(
         name="ob_profile_all",
         topic="profiles.audit",
@@ -1542,7 +1542,7 @@ async fn run_pii_erasure_and_pseudonymize_suite(
   assert_eq(outbox.list_entries(driver).length(), pre_entries.length())
   bad_hook.should_fail = false
 
-  // Case A: Pseudonymize("ANON-U1") on "u1" (with N-01 Update+old_record OutboxSpecs active!)
+  // Case A: Pseudonymize("ANON-U1") on "u1" (with Update+old_record OutboxSpecs active!)
   let pseudo_rep = controller.erase_subject(
     "User",
     "u1",
@@ -1583,7 +1583,7 @@ async fn run_pii_erasure_and_pseudonymize_suite(
   assert_true(saw_anon_token)
   assert_true(saw_u10_intact)
 
-  // Now create a fresh subject "u2" alongside "u20" and test Erase mode (with N-01 Delete+old_record OutboxSpecs!)
+  // Now create a fresh subject "u2" alongside "u20" and test Erase mode (with Delete+old_record OutboxSpecs active!)
   let _ = controller.create_fact(
     "User",
     Map([
@@ -1661,7 +1661,7 @@ async fn run_pii_erasure_and_pseudonymize_suite(
 }
 
 ///|
-async test "[Q04-C01-PII] PiiErasureHook Erase & Pseudonymize with prefix-overlapping subjects and N-01 anti-reinsertion on SQLite and real PostgreSQL" {
+async test "PiiErasureHook Erase & Pseudonymize with prefix-overlapping subjects and same-tx anti-reinsertion on SQLite and real PostgreSQL" {
   let sqlite_drv = @driver.SqliteDriver::open_memory()
   let sqlite_ref : &@driver.DatabaseDriver = sqlite_drv
   run_pii_erasure_and_pseudonymize_suite(sqlite_ref)
@@ -1901,7 +1901,7 @@ async fn run_multihop_pii_outbox_suite(
 }
 
 ///|
-async test "[Q04-C01-ADVERSARIAL] BusinessTransaction SAVEPOINT rollback and multi-hop PII subject_key_path erasure on SQLite and real PostgreSQL" {
+async test "BusinessTransaction SAVEPOINT rollback and multi-hop PII subject_key_path erasure on SQLite and real PostgreSQL" {
   let sqlite_drv1 = @driver.SqliteDriver::open_memory()
   let s1 : &@driver.DatabaseDriver = sqlite_drv1
   run_outbox_savepoint_and_multihop_pii_suite(s1)

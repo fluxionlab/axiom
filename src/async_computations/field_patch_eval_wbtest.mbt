@@ -55,7 +55,7 @@ fn build_eval_test_table_map() -> @storage.EntityToTableMap {
 }
 
 ///|
-test "Q04-M02-WB-01: ScalarExpr all 17 variants with DecimalValue exact arithmetic and Kleene 3-valued NULL logic" {
+test "ScalarExpr all 17 variants with DecimalValue exact arithmetic and Kleene 3-valued NULL logic" {
   let host : Map[String, @driver.SqlValue] = Map([])
   host.set("i", @driver.SqlValue::Int(10L))
   host.set("neg_i", @driver.SqlValue::Int(-7L))
@@ -451,7 +451,7 @@ test "Q04-M02-WB-01: ScalarExpr all 17 variants with DecimalValue exact arithmet
 }
 
 ///|
-test "Q04-M02-WB-02: FieldPatchExpr all 10 variants with Decimal(p,s) scaling, overflow rejection, and JSON coercion" {
+test "FieldPatchExpr all 10 variants with Decimal(p,s) scaling, overflow rejection, and JSON coercion" {
   let table_map = build_eval_test_table_map()
   let host : Map[String, @driver.SqlValue] = Map([])
   host.set("status", @driver.SqlValue::Text("pending"))
@@ -625,7 +625,7 @@ test "Q04-M02-WB-02: FieldPatchExpr all 10 variants with Decimal(p,s) scaling, o
 }
 
 ///|
-test "Q04-M02-WB-03 (BUG-M02-02): Scientific notation Double and Json::Number to DecimalValue conversion across all patch & scalar paths" {
+test "Scientific notation Double and Json::Number to DecimalValue conversion across all patch & scalar paths" {
   let schema = @core.Schema::compile([
     @core.SchemaModule::new("sci_mod", entities=[
       @core.Entity::new("Metric", properties=[

@@ -5,7 +5,7 @@ priv struct AsyncComputationEntry {
 }
 
 ///|
-/// Cross-transaction asynchronous computation task queue engine (`Q-06`).
+/// Cross-transaction asynchronous computation task queue engine.
 /// Owns task table DDL, transactional task scheduling/invalidation/detachment via
 /// `@runtime.AsyncTaskLifecycleHook`, and transactional `handle_async_return` delivery.
 /// Holds zero back-references to `@runtime.Controller` (strictly acyclic for Perceus RC).
@@ -609,7 +609,7 @@ async fn mark_task_status_in_tx(
 
 ///|
 /// Delivers a persisted async task inside an independent retryable framework transaction
-/// following the 7-step freshness, locking, orphan guard, and downstream propagation protocol (`D-04`):
+/// following the 7-step freshness, locking, orphan guard, and downstream propagation protocol:
 /// 1. Pre-read `freshness_key`; missing -> `Skipped(MissingTask)`.
 /// 2. On drivers supporting `FOR UPDATE` (PostgreSQL), lock all surviving rows in the same
 ///    `freshness_key` partition in `ORDER BY id ASC FOR UPDATE` order (deadlock-free serialization).
@@ -1214,7 +1214,7 @@ fn format_cleanup_error(err : @runtime.RuntimeError) -> String {
 
 ///|
 /// Explicitly cleans up terminal async task rows (`Applied` / `Skipped`) across all
-/// registered async computation task tables (`D-05`):
+/// registered async computation task tables:
 /// - Rejects empty status arrays or any live protocol status (`Pending` / `Success`)
 ///   immediately with `AsyncError::InvalidCleanupStatus` before starting any transaction.
 /// - Skips all terminal rows in any `freshness_key` partition that still contains at

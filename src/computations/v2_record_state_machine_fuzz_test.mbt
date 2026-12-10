@@ -1,6 +1,5 @@
 ///|
-/// Axiom v2 RecordStateMachine Generative Fuzz Suite & Bad-Truth Self-Check
-/// (`C-02`, `REQ-06`, `D-08`):
+/// Axiom v2 RecordStateMachine Generative Fuzz Suite & Bad-Truth Self-Check:
 ///
 /// Runs deterministic `mulberry32(seed)` sequences (`40..50` steps per seed; default CI
 /// `40` seeds, expandable via `AXIOM_FUZZ_SEEDS=150` to `150` seeds) interleaving:

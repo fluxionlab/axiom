@@ -1324,7 +1324,7 @@ async fn k1_build_fresh_install_v2_twin_snapshot(
 }
 
 ///|
-/// Runs the complete Q07-C2-K1 kill-resume verification suite on either:
+/// Runs the complete kill-resume verification suite on either:
 /// - `pg_url = None`: real file-backed SQLite database (closing & reopening fresh `SqliteDriver`
 ///   and fresh `Controller` on EVERY resume to simulate real cross-process crash recovery);
 /// - `pg_url = Some(url)`: real isolated PostgreSQL database (opening fresh `PostgresDriver`
@@ -1535,7 +1535,7 @@ async fn run_k1_suite_on_backend(
 
   // ==========================================================================
   // 2. Path B: Regenerate `generate_migration_diff` -> approve -> `migrate` on Fresh Controller
-  //    after crash across key boundaries (N-02 catalog idempotency + post-commit finalization)
+  // after crash across key boundaries (catalog idempotency + post-commit finalization)
   // ==========================================================================
   let path_b_points : Array[MigrationFaultPoint] = [
     MigrationFaultPoint::AfterPending,
@@ -2091,7 +2091,7 @@ async fn run_k1_suite_on_backend(
 }
 
 ///|
-async test "[Q07-C2-K1] phased _MigrationRunState_ & _MigrationOpLog_ fault-injected kill-resume across all phases and DB call points with fresh Controller on SQLite and real PostgreSQL" {
+async test "phased _MigrationRunState_ & _MigrationOpLog_ fault-injected kill-resume across all phases and DB call points with fresh Controller on SQLite and real PostgreSQL" {
   // 1. Real file-backed SQLite (closing and reopening fresh SqliteDriver + fresh Controller across crashes)
   let sqlite_db_path = "/tmp/axiom_q07_k1_" + @driver.test_pg_wt_hash() + ".db"
   run_k1_suite_on_backend("sqlite-file", Some(sqlite_db_path), None) catch {
@@ -2108,7 +2108,7 @@ async test "[Q07-C2-K1] phased _MigrationRunState_ & _MigrationOpLog_ fault-inje
 }
 
 ///|
-async test "[C01-04] FaultInjectingDriver forwards try_acquire_advisory_lock on SQLite and PostgreSQL" {
+async test "FaultInjectingDriver forwards try_acquire_advisory_lock on SQLite and PostgreSQL" {
   // 1. SQLite forwarding + contention + release
   let sqlite_inner : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let wrapped_sqlite : &@driver.DatabaseDriver = FaultInjectingDriver::wrap(

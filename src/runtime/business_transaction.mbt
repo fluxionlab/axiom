@@ -9,7 +9,7 @@ pub(all) enum BusinessTransactionOnDispatchError {
 }
 
 ///|
-/// Options controlling `Controller::run_in_business_transaction` (`REQ-07`, `D-05`).
+/// Options controlling `Controller::run_in_business_transaction`.
 #derive(Eq, Debug)
 pub(all) struct BusinessTransactionOptions {
   name : String
@@ -167,7 +167,7 @@ pub fn[T] BusinessTransactionScope::run_in_business_transaction(
 }
 
 ///|
-/// Explicitly rejects `rerun_post_commit` while inside an active business transaction (`REQ-08`).
+/// Explicitly rejects `rerun_post_commit` while inside an active business transaction.
 pub fn BusinessTransactionScope::rerun_post_commit(
   self : BusinessTransactionScope,
   interaction_name : String,
@@ -198,7 +198,7 @@ pub fn BusinessTransactionScope::rerun_post_commit(
 }
 
 ///|
-/// Explicitly rejects `rerun_create_mutation_side_effects` while inside an active business transaction (`REQ-08`).
+/// Explicitly rejects `rerun_create_mutation_side_effects` while inside an active business transaction.
 pub fn BusinessTransactionScope::rerun_create_mutation_side_effects(
   self : BusinessTransactionScope,
   record_name : String,
@@ -871,7 +871,7 @@ pub async fn BusinessTransactionScope::atomic_compare_and_set(
 /// Explicit capability handle for a non-business-transaction storage transaction opened via
 /// `Controller::run_in_storage_transaction`.
 /// Rejects `dispatch` (`DispatchInNonBtTransaction`) and `run_in_business_transaction`
-/// (`NestedStorageTransaction`) to enforce transaction path uniqueness (`REQ-07`, `D-05`).
+/// (`NestedStorageTransaction`) to enforce transaction path uniqueness.
 pub struct StorageTransactionScope {
   priv controller : Controller
   priv tx : &@driver.TransactionConn

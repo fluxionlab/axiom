@@ -1,11 +1,11 @@
 ///|
 /// Internal SQLSTATE sentinel used by `FaultInjectingDriver` to distinguish injected crash
-/// faults from real SQLite/PostgreSQL errors (`D-08`, `REQ-06`).
+/// faults from real SQLite/PostgreSQL errors.
 let fault_injected_sqlstate : String = "AXFLT"
 
 ///|
 /// Phase boundary hook points exposed by `MigrationEngine::migrate` for deterministic
-/// kill-resume fault injection (`D-08`, `REQ-06`).
+/// kill-resume fault injection.
 #derive(Eq, Debug)
 pub(all) enum MigrationFaultPoint {
   BeforePending
@@ -165,7 +165,7 @@ pub fn MigrationFaultInjector::with_callback(
 
 ///|
 /// Creates a fault injector that raises `MigrationError::FaultInjected(phase="recompute-batch", call_index=batch_index, ...)`
-/// right after the `batch_index`-th (1-indexed) Keyset short-transaction batch commits (`REQ-06`, `D-06`),
+/// right after the `batch_index`-th (1-indexed) Keyset short-transaction batch commits,
 /// without modifying the 11-variant `MigrationFaultPoint` enum.
 pub fn MigrationFaultInjector::at_recompute_batch(
   batch_index~ : Int32,
@@ -212,7 +212,7 @@ pub fn MigrationFaultInjector::disarm(self : MigrationFaultInjector) -> Unit {
 
 ///|
 /// Checks whether a mid-batch recompute fault should be raised after committing the
-/// `batch_index`-th (1-indexed) Keyset batch (`REQ-06`, `D-06`).
+/// `batch_index`-th (1-indexed) Keyset batch.
 pub fn MigrationFaultInjector::check_recompute_batch(
   self : MigrationFaultInjector,
   batch_index : Int32,
@@ -374,7 +374,7 @@ fn DriverFaultState::maybe_fault_after(
 
 ///|
 /// Pure interface-level `&@driver.DatabaseDriver` wrapper that injects a deterministic
-/// crash fault on the Nth SQL call without modifying `src/driver/**` (`D-08`, `REQ-06`).
+/// crash fault on the Nth SQL call without modifying `src/driver/**`.
 /// Never intercepts `rollback`, ensuring underlying SQLite/PostgreSQL transactions always
 /// clean up without leaking connections or locks.
 pub struct FaultInjectingDriver {

@@ -212,7 +212,7 @@ impl @runtime.RuntimeHook for DefaultFullOldHook with fn on_async_scheduled(
 }
 
 ///|
-/// Plan-aware `RuntimeHook` overriding `requires_full_old_record` -> `false` (like Q-04 `_Outbox_`).
+/// Plan-aware `RuntimeHook` overriding `requires_full_old_record` -> `false` (such as transactional `_Outbox_`).
 priv struct PlanAwareNoOldHook {
   captured_count : Array[Int32]
 }
@@ -648,7 +648,7 @@ async fn run_runtime_update_policy_pushdown_suite(
     .unwrap()
   assert_eq(m1_after.get("doubled"), Some(@driver.SqlValue::Int(24L)))
 
-  // 7. [BUG-C3-01 Regression] Imperative register_computation taking over a Schema Custom(...)
+  // 7. Regression: Imperative register_computation taking over a Schema Custom(...)
   //    placeholder target (Global dict) with bare "Entity.prop" dep (like AsyncComputationHandle):
   //    MUST fall back to FullSnapshot, deliver changed_keys == [] on same-value updates (no-op
   //    guard), and provide full old_record on real updates!
@@ -717,7 +717,7 @@ async fn run_runtime_update_policy_pushdown_suite(
   assert_eq(override_handle.recompute_count, count_after_create + 1)
   assert_eq(override_handle.saw_old_memos, ["m_init"])
 
-  // 8. [BUG-C3-01 Regression] Imperative register_computation on Property & Properties targets
+  // 8. Regression: Imperative register_computation on Property & Properties targets
   //    (implicit host entity fallback even with empty deps) + prefixed dotted dep ("entity:OtherBox.note")
   let host_box = @core.Entity::new("HostBox", properties=[
     @core.Property::int("raw_num"),
@@ -1084,7 +1084,7 @@ impl @runtime.ComputationHandle for CustomOverrideWatcherHandle with fn apply_ev
 }
 
 ///|
-async test "[C02-01 Runtime] Controller UpdateOldRecordPolicy, RuntimeHook::requires_full_old_record, and dynamic fallback on SQLite & PostgreSQL" {
+async test "Controller UpdateOldRecordPolicy, RuntimeHook::requires_full_old_record, and dynamic fallback on SQLite & PostgreSQL" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sqlite_drv : &@driver.DatabaseDriver = sqlite
   run_runtime_update_policy_pushdown_suite(sqlite_drv)
@@ -1164,7 +1164,7 @@ async fn run_rt_policy_oracle_with_fault(fault : RtPolicyOracleFault) -> Unit {
 }
 
 ///|
-async test "[C02-01 Runtime Qualification] Bad-truth sensitivity self-check for runtime UpdateOldRecordPolicy oracle" {
+async test "Bad-truth sensitivity self-check for runtime UpdateOldRecordPolicy oracle" {
   run_rt_policy_oracle_with_fault(RtPolicyOracleFault::NoFault)
 
   for

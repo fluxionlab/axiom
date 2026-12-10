@@ -1,6 +1,6 @@
 ///|
 /// Real PostgreSQL (`127.0.0.1:55439`) multi-connection concurrency suite for Axiom v2
-/// managed effects (`REQ-07`, `R-04`, `C-03`: `v2_managed_effects_pg_concurrency_test`):
+/// managed effects (`v2_managed_effects_pg_concurrency_test`):
 /// 1. Zombie old `attempt_fence = 1` vs active `attempt_fence = 2` concurrent settlement race
 ///    (zero cross-generation pollution; all zombies `StaleAttemptIgnored`, exact 1 `Applied` + rest `AlreadySettled`);
 /// 2. 8-way concurrent duplicate settlement on the SAME `attempt_fence`

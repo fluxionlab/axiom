@@ -1,25 +1,25 @@
 ///|
-/// Axiom v2 Column Promotion & Audited Computation Takeover Contract Suite (`M-02.1` + `M-02.2`):
-/// - `[C02-01]` PostgreSQL native `ALTER COLUMN TYPE` lossless promotion (`Int -> Float`,
+/// Axiom v2 Column Promotion & Audited Computation Takeover Contract Suite:
+/// - PostgreSQL native `ALTER COLUMN TYPE` lossless promotion (`Int -> Float`,
 ///   `Int -> Decimal(p,s)`, `Decimal(p1,s1) -> Decimal(p2,s2)`), nullability relaxation/tightening,
 ///   `CheckConstraint` evolution, join-table promotion, and negative rollback controls (real PG 18.4).
-/// - `[C02-02][R-04]` SQLite exact fixed-point scaling atomic shadow table rebuild (memory + file DB),
+/// - SQLite exact fixed-point scaling atomic shadow table rebuild (memory + file DB),
 ///   foreign-key / secondary index / `UniqueConstraint` / `NonNullConstraint` / `CheckConstraint`
 ///   reattachment, `PRAGMA foreign_key_check` empty assertion, `Int64::min` + precision overflow
-///   pre-check (`N-06`), `Decimal(p > 18)` `DialectCapability`, and fault-injected kill-resume with
+/// pre-check, `Decimal(p > 18)` `DialectCapability`, and fault-injected kill-resume with
 ///   guaranteed `PRAGMA foreign_keys == 1` recovery.
-/// - `[C02-03]` Exhaustive lossy/narrowing/cross-family fail-closed blocking (`UnsupportedDestructiveSchemaChange`
+/// - Exhaustive lossy/narrowing/cross-family fail-closed blocking (`UnsupportedDestructiveSchemaChange`
 ///   / `PhysicalLayoutChange`) and SQLite `NonNullConstraint` `DialectCapability` preservation
 ///   contrasted against SQLite `CheckConstraint` atomic shadow rebuild (SQLite + real PG 18.4).
-/// - `[C02-04]` `TakeoverWithBackfill` (incl. legacy `"discard-and-rebuild"` compatibility alias &
+/// - `TakeoverWithBackfill` (incl. legacy `"discard-and-rebuild"` compatibility alias &
 ///   `TakeoverTargetType::Properties` multi-column targets) across `Lookup`, `Keyed GroupBy`
 ///   (`Count`/`Summation`/`Min`/`Max`), and `RecordStateMachine` + downstream propagation and
 ///   post-takeover live write parity against a fresh DB (SQLite + real PG 18.4).
-/// - `[C02-05]` `TakeoverPreserveExisting` positive suite: preserves existing folded values without
+/// - `TakeoverPreserveExisting` positive suite: preserves existing folded values without
 ///   overwriting, clears stale `_RealDictionary_` internal caches, syncs `StateMachine` `__axiom_sm__`,
 ///   requires zero `EventRebuildHandler`, and converges accurately on first post-takeover incremental
 ///   writes matching a fresh DB (SQLite + real PG 18.4).
-/// - `[C02-06]` `TakeoverPreserveExisting` & Takeover negative fail-closed guards: non-null (`nullable=false`
+/// - `TakeoverPreserveExisting` & Takeover negative fail-closed guards: non-null (`nullable=false`
 ///   & `NonNullConstraint`), illegal `StateMachine`/`RecordStateMachine` states, invalid `version`/`fence`,
 ///   `CheckConstraint` violation via `@storage.compile_check_constraint_ddl` (`WHERE NOT (<expr>)`),
 ///   invalid strategy literals, missing takeover approvals, and full atomic rollback verification
@@ -285,7 +285,7 @@ fn build_c02_pg_v3_schema(
 }
 
 ///|
-async test "[C02-01] PG native ALTER COLUMN TYPE lossless promotions, nullability & CheckConstraint evolution + rollback controls (real PG 18.4)" {
+async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & CheckConstraint evolution + rollback controls (real PG 18.4)" {
   let _ : Unit = @driver.with_isolated_pg_db(
     "c02_01_pg_promo",
     max_connections=4,
@@ -1219,13 +1219,13 @@ async fn run_c02_02_sqlite_promotion_suite(
 }
 
 ///|
-async test "[C02-02][R-04] SQLite exact fixed-point shadow table rebuild (memory + file DB), Int64::min overflow pre-check & fault-injected kill-resume" {
+async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), Int64::min overflow pre-check & fault-injected kill-resume" {
   // 1. In-memory SQLite full suite
   let sq_mem : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c02_02_sqlite_promotion_suite(sq_mem)
   sq_mem.close()
 
-  // 2. Real file-based SQLite DB full suite (`R-04`)
+  // 2. Real file-based SQLite DB full suite
   let file_db_path = "/tmp/axiom_c02_02_shadow_" +
     @driver.test_pg_wt_hash() +
     ".db"
@@ -1236,7 +1236,7 @@ async test "[C02-02][R-04] SQLite exact fixed-point shadow table rebuild (memory
   run_c02_02_sqlite_promotion_suite(sq_file)
   sq_file.close()
 
-  // 3. SQLite overflow pre-check (`N-06`: Int64::min + 15-digit overflow + precision limit)
+  // 3. SQLite overflow pre-check (Int64::min + 15-digit overflow + precision limit)
   let overflow_cases : Array[(String, Int64, Int32, Int32)] = [
     ("int64_min", -9223372036854775807L - 1L, 18, 4),
     ("int64_max", 9223372036854775807L, 18, 4),
@@ -1296,7 +1296,7 @@ async test "[C02-02][R-04] SQLite exact fixed-point shadow table rebuild (memory
     drv.close()
   }
 
-  // 4. Fault-injected kill-resume across shadow table rebuild & post-Phase-1 boundaries (`R-04`)
+  // 4. Fault-injected kill-resume across shadow table rebuild & post-Phase-1 boundaries
   // 4a. Sweep FaultInjectingDriver crashes (before & after commit/execute) across Phase 1 shadow rebuild
   let fault_calls : Array[(Int32, Bool)] = [
     (2, false),
@@ -1371,7 +1371,7 @@ async test "[C02-02][R-04] SQLite exact fixed-point shadow table rebuild (memory
         )
     }
     assert_true(crashed)
-    // CRITICAL R-04 INVARIANT: PRAGMA foreign_keys MUST ALWAYS be restored to 1 after ANY crash!
+    // CRITICAL SQLite shadow-rebuild invariant: PRAGMA foreign_keys MUST ALWAYS be restored to 1 after ANY crash!
     assert_eq(c02_sqlite_pragma_foreign_keys(real_sq), 1L)
     assert_eq(c02_sqlite_pragma_fk_check_count(real_sq), 0)
 
@@ -1597,7 +1597,7 @@ async fn run_c02_03_lossy_blocking_matrix(
 }
 
 ///|
-async test "[C02-03] Lossy narrowing fail-closed blocking & SQLite NonNullConstraint DialectCapability vs CheckConstraint boundary (SQLite + PG)" {
+async test "Lossy narrowing fail-closed blocking & SQLite NonNullConstraint DialectCapability vs CheckConstraint boundary (SQLite + PG)" {
   // 1. SQLite lossy matrix + NonNullConstraint DialectCapability preservation
   let sq : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c02_03_lossy_blocking_matrix(sq)
@@ -1759,7 +1759,7 @@ async test "[C02-03] Lossy narrowing fail-closed blocking & SQLite NonNullConstr
 }
 
 ///|
-async test "[C02-02][R-04][DEF-01] SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle boundary: kill-resume, rollback preservation, join-table & scaled PartialUnique" {
+async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle boundary: kill-resume, rollback preservation, join-table & scaled PartialUnique" {
   // -------------------------------------------------------------------------
   // Case 1: Entity column promotion + UniqueConstraint REMOVAL + AfterSchemaApplied kill-resume
   // -------------------------------------------------------------------------
@@ -5043,7 +5043,7 @@ async fn run_def02_single_property_rsm_on_driver(
 }
 
 ///|
-async test "[C02-04][DEF-02] single-property RecordStateMachine EventRebuildHandler legality, None->initial_state, and non-takeover persisted_state parity (SQLite + real PG 18.4)" {
+async test "single-property RecordStateMachine EventRebuildHandler legality, None->initial_state, and non-takeover persisted_state parity (SQLite + real PG 18.4)" {
   let sq1 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let sq2 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_def02_single_property_rsm_on_driver(sq1, sq2)
@@ -5058,7 +5058,7 @@ async test "[C02-04][DEF-02] single-property RecordStateMachine EventRebuildHand
 }
 
 ///|
-async test "[C02-04] TakeoverWithBackfill (incl. discard-and-rebuild compat & Properties multi-column) on SQLite and real PostgreSQL 18.4" {
+async test "TakeoverWithBackfill (incl. discard-and-rebuild compat & Properties multi-column) on SQLite and real PostgreSQL 18.4" {
   // 1. SQLite
   let sq1 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let sq2 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
@@ -5075,7 +5075,7 @@ async test "[C02-04] TakeoverWithBackfill (incl. discard-and-rebuild compat & Pr
 }
 
 ///|
-async test "[C02-05] TakeoverPreserveExisting positive (Lookup, Keyed GroupBy cache clear, RecordStateMachine & StateMachine sync) on SQLite and real PostgreSQL 18.4" {
+async test "TakeoverPreserveExisting positive (Lookup, Keyed GroupBy cache clear, RecordStateMachine & StateMachine sync) on SQLite and real PostgreSQL 18.4" {
   // 1. SQLite
   let sq1 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let sq2 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
@@ -5092,7 +5092,7 @@ async test "[C02-05] TakeoverPreserveExisting positive (Lookup, Keyed GroupBy ca
 }
 
 ///|
-async test "[C02-06] TakeoverPreserveExisting & Takeover negative fail-closed guards (non-null, state, version/fence, CheckConstraint, invalid strategy) on SQLite and real PostgreSQL 18.4" {
+async test "TakeoverPreserveExisting & Takeover negative fail-closed guards (non-null, state, version/fence, CheckConstraint, invalid strategy) on SQLite and real PostgreSQL 18.4" {
   // 1. SQLite
   let sq : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c02_06_takeover_negative_guards_on_driver(sq)

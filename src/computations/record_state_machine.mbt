@@ -1,7 +1,7 @@
 ///|
 /// Record-level multi-column atomic state machine handle (`RecordStateMachineHandle`)
 /// targeting `ComputationTarget::Properties` or single `ComputationTarget::Property`
-/// on both `Entity` and `Relation` hosts (`D-06` / `REQ-05`).
+/// on both `Entity` and `Relation` hosts.
 ///
 /// Key invariants:
 /// - Single target resolution per event (per-`(tx_id, event)` resolver cache keyed
@@ -15,7 +15,7 @@
 ///   conditional `ERStorage::compare_and_set_relation_in_tx` (`expected_state`, optional
 ///   `expected_version` and `expected_fence`), emitting strictly 1 consolidated
 ///   multi-column `Update` event (zero Torn Rows).
-/// - Exact `R-04` conflict semantics: events not matching any transfer trigger
+/// - Exact conflict classification semantics: events not matching any transfer trigger
 ///   always `Skip`; events matching >= 1 transfer trigger whose host state/version/fence
 ///   fail CAS either raise `RuntimeError::ConcurrencyConflict(StateCasMismatch |
 ///   VersionConflict | FenceLost)` (`FailWithConflict`) or `Skip` (`IgnoreStale`);
@@ -858,7 +858,7 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
     }
   }
 
-  // R-04 rule 1: if the event does not match any transfer trigger targeting `rid`, always Skip.
+  // Conflict rule 1: if the event does not match any transfer trigger targeting `rid`, always Skip.
   if event_matched_transfers.length() == 0 {
     self.trace.record_skip()
     return @runtime.ComputationOutput::Skip
@@ -890,7 +890,7 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
     None => ()
   }
 
-  // R-04 rule 2: event matched >= 1 transfer targeting `rid`, but current host state
+  // Conflict rule 2: event matched >= 1 transfer targeting `rid`, but current host state
   // does not satisfy any matching transfer's `current` state -> StateCasMismatch.
   if state_matched_transfers.length() == 0 {
     let actual_desc = match host_state_raw {

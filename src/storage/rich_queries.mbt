@@ -1,7 +1,7 @@
 ///|
 /// Compiles a parameterized `SELECT` statement for `entity_name` (including view predicates,
 /// `HierarchyMatch` CTEs, `Modifier` sorting / `OrderByExpr::Distance`, pagination, and row locks)
-/// without executing it. Useful for static plan inspection and dialect SQL verification (`D-05`).
+/// without executing it. Useful for static plan inspection and dialect SQL verification.
 pub fn ERStorage::compile_find_sql(
   self : ERStorage,
   entity_name : String,
@@ -1665,7 +1665,7 @@ fn ERStorage::compile_cap_window_subquery(
 
 ///|
 /// Executes a single SQL `ROW_NUMBER() OVER (...)` window `DELETE` for `EntityRetention::Cap`
-/// (zero `SELECT` round-trips) when the entity has no downstream `Delete` subscribers or cascades (`D-05`).
+/// (zero `SELECT` round-trips) when the entity has no downstream `Delete` subscribers or cascades.
 pub async fn ERStorage::delete_beyond_cap_window_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -1699,7 +1699,7 @@ pub async fn ERStorage::delete_beyond_cap_window_in_tx(
 ///|
 /// Queries ONLY the excess record IDs (`ROW_NUMBER() > retain_latest`) via a SQL window function
 /// for `EntityRetention::Cap` when downstream `Delete` subscribers require `delete_in_tx` +
-/// `Scheduler::propagate` (zero full-table in-memory fetch or sorting) (`D-05`).
+/// `Scheduler::propagate` (zero full-table in-memory fetch or sorting).
 pub async fn ERStorage::find_beyond_cap_ids_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,

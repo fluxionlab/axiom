@@ -4055,7 +4055,7 @@ async fn run_df_fuzz_seed(
 }
 
 ///|
-async test "[Q03-C3-Z5] driver_differential_fuzz SQLite vs Postgres (Decimal arithmetic/sorting/CHECK, HierarchyMatch, ID bijection, errors, events, snapshots)" {
+async test "driver_differential_fuzz SQLite vs Postgres (Decimal arithmetic/sorting/CHECK, HierarchyMatch, ID bijection, errors, events, snapshots)" {
   let seeds = fuzz_seed_count()
   @driver.with_isolated_pg_db("diff_fuzz", async fn(pg) {
     let pg_drv : &@driver.DatabaseDriver = pg
@@ -4090,7 +4090,7 @@ async test "[Q03-C3-Z5] driver_differential_fuzz SQLite vs Postgres (Decimal ari
 }
 
 ///|
-async test "[Q03-C3-Z6] driver_differential_fuzz bad-truth sensitivity (error class, events, snapshots, order, bijection, Decimal aggregate, CHECK class, HierarchyMatch)" {
+async test "driver_differential_fuzz bad-truth sensitivity (error class, events, snapshots, order, bijection, Decimal aggregate, CHECK class, HierarchyMatch)" {
   let faults : Array[(String, DfFault)] = [
     ("diverge_error_classification", DfFault::DivergeErrorClassification),
     ("drop_pg_event", DfFault::DropPgEvent),

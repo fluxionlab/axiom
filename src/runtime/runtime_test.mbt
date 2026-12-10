@@ -689,7 +689,7 @@ impl @runtime.ComputationHandle for MockPublishedScoreHandle with fn apply_event
 }
 
 ///|
-/// Mock `RuntimeHook` simulating `Q-06` transactional async task persistence and `Q-07` setup hooks.
+/// Mock `RuntimeHook` simulating transactional async task persistence and migration setup hooks.
 priv struct MockLifecycleHook {
   events_log : Array[String]
   async_payloads : Array[(String, Json)]

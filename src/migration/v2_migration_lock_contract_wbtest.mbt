@@ -1,18 +1,18 @@
 ///|
-/// Axiom v2 Session-Pinned Concurrency Lock Contracts (`M-01.2`: `C01-05`, `C01-06`, `R-03`).
+/// Axiom v2 Session-Pinned Concurrency Lock Contracts across SQLite and PostgreSQL.
 /// Covers:
-/// - `C01-05`: Real PostgreSQL 18.4 dual-connection `pg_try_advisory_lock` contention,
+/// - PostgreSQL advisory lock: Real PostgreSQL 18.4 dual-connection `pg_try_advisory_lock` contention,
 ///   in-flight `MigrationEngine::migrate` concurrency rejection (`MigrationLockBusy`),
 ///   `dry_run` non-blocking bypass, abnormal-exit lock release, physical disconnect
 ///   (OOM/crash simulation without `release()`) immediate auto-release + takeover migration,
 ///   and unrelated-key negative control;
-/// - `C01-06`: SQLite dual-layer mutex (`SqliteDriver` in-process advisory lock + `_MigrationLock_`
+/// - SQLite dual-layer mutex: SQLite dual-layer mutex (`SqliteDriver` in-process advisory lock + `_MigrationLock_`
 ///   persistent TTL lease), cross-process active lease contention with zero Layer 1 leak,
 ///   in-flight phase heartbeat renewal, TTL expiration boundary takeover (`expires_at <= now_ms`),
 ///   fenced `owner_id` heartbeat/release (stale holder cannot clobber or delete new owner's lease),
 ///   abnormal-exit cleanup, `_MigrationLock_` exclusion from `has_existing_database_state`,
 ///   and invalid lock option rejection;
-/// - `R-03`: Cross-dialect SQLite vs PostgreSQL `run.updated_at` determinism (lock heartbeats
+/// - Cross-dialect determinism: Cross-dialect SQLite vs PostgreSQL `run.updated_at` determinism (lock heartbeats
 ///   never consume `_MigrationRunState_` `next_ts()`).
 
 ///|
@@ -195,7 +195,7 @@ async fn lock_test_reset_sqlite_file_db(db_path : String) -> Unit {
 }
 
 ///|
-async test "[C01-05] PostgreSQL 18.4 session-pinned Advisory Lock concurrency, dry_run bypass, abnormal-exit release, disconnect auto-release & unrelated-key negative control" {
+async test "PostgreSQL 18.4 session-pinned Advisory Lock concurrency, dry_run bypass, abnormal-exit release, disconnect auto-release & unrelated-key negative control" {
   let _ : Unit = @driver.with_isolated_pg_db(
     "c01_05_pg_lock",
     max_connections=4,
@@ -423,7 +423,7 @@ async test "[C01-05] PostgreSQL 18.4 session-pinned Advisory Lock concurrency, d
 }
 
 ///|
-async test "[C01-06] SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, heartbeat, expiry takeover, fenced owner_id release, abnormal exit & R-03 parity" {
+async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, heartbeat, expiry takeover, fenced owner_id release, abnormal exit & cross-dialect run.updated_at parity" {
   let db_path = "/tmp/axiom_c01_06_lock_" + @driver.test_pg_wt_hash() + ".db"
   lock_test_reset_sqlite_file_db(db_path)
 
@@ -439,7 +439,7 @@ async test "[C01-06] SQLite dual-layer mutex & _MigrationLock_ TTL lease: conten
   let sqlite_a = @driver.SqliteDriver::open(db_path)
   let drv_a : &@driver.DatabaseDriver = sqlite_a
 
-  // 1. Empty DB containing `_MigrationLock_` MUST be excluded from `has_existing_database_state` (R-03)
+  // 1. Empty DB containing `_MigrationLock_` MUST be excluded from `has_existing_database_state`
   let _ = drv_a.execute(
     compile_migration_lock_table_ddl(@driver.Dialect::Sqlite),
     [],
@@ -825,7 +825,7 @@ async test "[C01-06] SQLite dual-layer mutex & _MigrationLock_ TTL lease: conten
   drv_a.close()
   lock_test_reset_sqlite_file_db(db_path)
 
-  // 7. Cross-dialect SQLite vs PostgreSQL `run.updated_at` determinism (`R-03`)
+  // 7. Cross-dialect SQLite vs PostgreSQL `run.updated_at` determinism
   let sq_mem = @driver.SqliteDriver::open_memory()
   let sq_drv : &@driver.DatabaseDriver = sq_mem
   let sq_clock = @runtime.ManualClock::new(initial_ms=20000L)

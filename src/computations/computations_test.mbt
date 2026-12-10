@@ -1,5 +1,5 @@
 ///|
-async test "CountHandle direct incremental delta contract and unimplemented Q-04 operator Unsupported error" {
+async test "CountHandle direct incremental delta contract and unimplemented computation operator Unsupported error" {
   let post = @core.Entity::new("Post", properties=[
     @core.Property::string("title"),
   ])
@@ -141,7 +141,7 @@ async test "CountHandle direct incremental delta contract and unimplemented Q-04
   let resolved_agg = agg_reg.resolve_schema_handles(agg_schema, strict=true)
   assert_eq(resolved_agg.length(), 3)
 
-  // ScopedSequence is now built-in (M-02 Step 2.2) and resolves cleanly via both
+  // ScopedSequence is built-in and resolves cleanly via both
   // build_computation_handle and strict registry (all 12/12 operators zero Unsupported).
   let seq_handle = @computations.build_computation_handle(
     "seq_check",
@@ -2255,7 +2255,7 @@ async test "Same-transaction host+child creation avoids double counting and Stat
 }
 
 ///|
-async test "D-C6-01 Probe A: StateMachine declared before sibling derived Count builds topological edge and transitions" {
+async test "StateMachine declared before sibling derived Count builds topological edge and transitions" {
   let status_sm = @core.ComputationSpec::StateMachine(
     @core.StateMachineSpec::new(
       states=[
@@ -2393,7 +2393,7 @@ async test "D-C6-01 Probe A: StateMachine declared before sibling derived Count 
 }
 
 ///|
-async test "D-C6-02 Probe B: Global Count with ManyToMany nested filter tracks join-table link mutations" {
+async test "Global Count with ManyToMany nested filter tracks join-table link mutations" {
   let post = @core.Entity::new("Post", properties=[
     @core.Property::string("title"),
   ])
@@ -2490,7 +2490,7 @@ async test "D-C6-02 Probe B: Global Count with ManyToMany nested filter tracks j
 }
 
 ///|
-async test "D-C6-02 Probe D: Global Count with OneToMany inverse nested filter tracks child FK bind and rebind" {
+async test "Global Count with OneToMany inverse nested filter tracks child FK bind and rebind" {
   let user = @core.Entity::new("User", properties=[
     @core.Property::string("name"),
   ])
@@ -2611,7 +2611,7 @@ async test "D-C6-02 Probe D: Global Count with OneToMany inverse nested filter t
 }
 
 ///|
-async test "D-C6-02 Probes C1 & C2: Self-referencing InlineFkHost Property Count and nested Global Count" {
+async test "Self-referencing InlineFkHost Property Count and nested Global Count" {
   let status_sm = @core.ComputationSpec::StateMachine(
     @core.StateMachineSpec::new(
       states=[

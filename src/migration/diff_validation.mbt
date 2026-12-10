@@ -531,7 +531,7 @@ fn diff_id_sets(
 
 ///|
 /// Pure validation of an `approved_diff` against `previous_manifest`, `next_manifest`,
-/// `handlers`, and a freshly computed `expected_diff` (`REQ-03`, `D-04`).
+/// `handlers`, and a freshly computed `expected_diff`.
 /// Returns the approved `Array[ComputationRebuildItem]` on success, or raises a typed
 /// `MigrationError` on any staleness, tampering, missing/extra/invalid decision,
 /// constraint fingerprint drift, handler absence, or blocking condition.
@@ -626,7 +626,7 @@ fn approved_changes_match_expected(
   //    pre-recompute DDL phase (e.g. inline NonNull CHECK or EntityIdentity index); OR
   // 2. It is a `ManagedConstraintKind::Check` (`axiom_chk_*`) change on a table whose Phase 1
   //    evolution op (`pre-ddl:promote-table:...`) is already recorded complete in `_MigrationOpLog_`
-  //    for this exact resuming run (`D-04`, `R-04`).
+  // for this exact resuming run.
   let prev_tables : Map[String, Bool] = Map([])
   for t in previous_manifest.storage.tables {
     prev_tables.set(t.table_name, true)
@@ -1452,8 +1452,8 @@ fn validate_approved_diff_pure(
 }
 
 ///|
-/// End-to-end two-phase approval validation and dry-run planning against the live database
-/// (`REQ-03`, `D-04`). Re-introspects the live catalog and live row counts, enforces all
+/// End-to-end two-phase approval validation and dry-run planning against the live database.
+/// Re-introspects the live catalog and live row counts, enforces all
 /// structural/semantic/fingerprint/handler/blocking gates, and computes the final
 /// post-approval `MigrationCompatibility` classification without mutating the database.
 pub async fn MigrationEngine::validate_approved_diff(

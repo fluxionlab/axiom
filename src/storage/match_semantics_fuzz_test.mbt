@@ -2520,7 +2520,7 @@ async fn run_match_fuzz_seed(
 }
 
 ///|
-async test "[Q03-C3-Z1] match_semantics_fuzz SQLite (Kleene 3VL + Decimal + HierarchyMatch + SQL pushdown pagination)" {
+async test "match_semantics_fuzz SQLite (Kleene 3VL + Decimal + HierarchyMatch + SQL pushdown pagination)" {
   let seeds = fuzz_seed_count()
   let schema = build_match_fuzz_schema()
   let mut ran = 0
@@ -2548,7 +2548,7 @@ async test "[Q03-C3-Z1] match_semantics_fuzz SQLite (Kleene 3VL + Decimal + Hier
 }
 
 ///|
-async test "[Q03-C3-Z1] match_semantics_fuzz Postgres (Kleene 3VL + Decimal + HierarchyMatch + SQL pushdown pagination)" {
+async test "match_semantics_fuzz Postgres (Kleene 3VL + Decimal + HierarchyMatch + SQL pushdown pagination)" {
   let seeds = fuzz_seed_count()
   let schema = build_match_fuzz_schema()
   @driver.with_isolated_pg_db("match_fuzz", async fn(pg) {
@@ -2582,7 +2582,7 @@ async test "[Q03-C3-Z1] match_semantics_fuzz Postgres (Kleene 3VL + Decimal + Hi
 }
 
 ///|
-async test "[Q03-C3-Z2] match_semantics_fuzz bad-truth sensitivity (3VL, Decimal lex, Hierarchy depth/cycle, Pagination total/pushdown)" {
+async test "match_semantics_fuzz bad-truth sensitivity (3VL, Decimal lex, Hierarchy depth/cycle, Pagination total/pushdown)" {
   let schema = build_match_fuzz_schema()
   let faults : Array[(String, MatchOracleFault)] = [
     ("not_unknown_to_true", MatchOracleFault::CorruptNotUnknownToTrue),

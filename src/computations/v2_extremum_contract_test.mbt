@@ -1,14 +1,14 @@
 ///|
-/// Axiom v2 M-01.2 contracts:
-/// - D-01 / REQ-01: `"Min"`, `"Max"`, `"LatestBy"` factory registration (binding-aware & legacy)
-/// - D-03 / REQ-02: Semilattice extremum operators (`MinHandle`, `MaxHandle`, `LatestByHandle`)
+/// Axiom v2 extremum contracts:
+/// - Factory registration: `"Min"`, `"Max"`, `"LatestBy"` factory registration (binding-aware & legacy)
+/// - Semilattice operators: Semilattice extremum operators (`MinHandle`, `MaxHandle`, `LatestByHandle`)
 ///   across `KeyEquiJoin`, `RelationPath` (inline FK & JoinTable), legacy `property_name`, and
 ///   `Global` scopes; exact `Int`/`Float`/`Decimal(18,6)`/`Text`/`Bool` total ordering;
 ///   `LatestBy` `(order_field DESC, tie_breaker_field DESC NULLS LAST, id DESC)` with nullable
 ///   `value_field` and declared empty-group default fallback; O(1) optimal insert/update and
 ///   value-only winner update (0 source SELECTs); 0-SELECT non-winner deletion; exact 1-query
 ///   `ORDER BY ... LIMIT 1` winner deletion/downgrade fallback; PostgreSQL `FOR UPDATE` host lock.
-/// - D-08 / REQ-06: Independent full relational evaluation oracle + fresh-DB reconciliation +
+/// - Differential oracle: Independent full relational evaluation oracle + fresh-DB reconciliation +
 ///   `CompSqlSpyDriver` white-box assertions + bad-truth injection self-check on SQLite & Postgres.
 
 ///|
@@ -1958,8 +1958,8 @@ async test "v2 Extremum: independent full relational oracle + fresh-DB reconcili
 }
 
 ///|
-/// Bad-truth sensitivity self-check (D-08 / REQ-06):
-/// Proves the M-01.2 oracle and `CompSqlSpyDriver` immediately reject:
+/// Bad-truth sensitivity self-check:
+/// Proves the extremum oracle and `CompSqlSpyDriver` immediately reject:
 /// 1. Stale winner left behind on winner deletion (omitted re-election);
 /// 2. Spurious source-table `SELECT` on non-winner deletion;
 /// 3. `Decimal(18, 6)` precision truncation via IEEE 754 `Double`.

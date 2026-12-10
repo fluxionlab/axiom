@@ -1,6 +1,6 @@
 ///|
 /// Optional caller-supplied query filters, projection, and pagination/sorting modifiers
-/// for `ActionKind::Get` interactions (`REQ-04`, `D-07`). Merged monotonically with
+/// for `ActionKind::Get` interactions. Merged monotonically with
 /// the interaction's declarative `DataPolicy`.
 #derive(Eq, Debug)
 pub(all) struct GetQueryOptions {
@@ -19,7 +19,7 @@ pub fn GetQueryOptions::new(
 }
 
 ///|
-/// Transaction isolation, retry, and optional read-query policy for `Controller::dispatch` (`D-05`, `D-07`, `D-09`).
+/// Transaction isolation, retry, and optional read-query policy for `Controller::dispatch`.
 #derive(Eq, Debug)
 pub(all) struct DispatchOptions {
   isolation : @driver.IsolationLevel
@@ -63,7 +63,7 @@ pub fn DispatchOptions::new(
 ///|
 /// Resolves effective transaction isolation for a dispatch by honoring explicit caller
 /// overrides (`options.isolation_override`) and otherwise applying Pass 6 statically
-/// inferred `ExecutionIsolation` (`REQ-06`, `D-09`).
+/// inferred `ExecutionIsolation`.
 fn resolve_plan_isolation(
   plan_iso : @core.ExecutionIsolation,
   options : DispatchOptions,

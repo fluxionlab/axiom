@@ -1,12 +1,12 @@
 ///|
 /// Internal transactional ledger table coordinating dispatch idempotency across
-/// SQLite and PostgreSQL (`D-05`, `D-07`).
+/// SQLite and PostgreSQL.
 pub let dispatch_idempotency_table_name : String = "_DispatchIdempotency_"
 
 ///|
 /// Computes the fixed-length 64-character SHA-256 hex digest indexed as the primary key
 /// of `_DispatchIdempotency_` (`("namespace", "key_hash")`), keeping arbitrary >8KB business
-/// idempotency keys immune to PostgreSQL's 8191-byte B-Tree index row limit (`D-07`, `C03-01`).
+/// idempotency keys immune to PostgreSQL's 8191-byte B-Tree index row limit.
 pub fn dispatch_idempotency_key_hash(idempotency_key : String) -> String {
   @core.sha256_hex(idempotency_key)
 }
@@ -43,7 +43,7 @@ pub(all) enum DispatchIdempotencyClaimOutcome {
 
 ///|
 /// Creates the `_DispatchIdempotency_` ledger table if absent with fixed-width
-/// `PRIMARY KEY ("namespace", "key_hash")` (`D-07`).
+/// `PRIMARY KEY ("namespace", "key_hash")`.
 async fn setup_dispatch_idempotency_table(
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise StorageError {
@@ -154,7 +154,7 @@ fn decode_dispatch_idempotency_row(
 ///|
 /// Loads a `_DispatchIdempotency_` ledger entry inside an active transaction,
 /// matching BOTH indexed `key_hash` and exact original `idempotency_key` (zero hash collision
-/// false matches), optionally locking the row with `FOR UPDATE` on PostgreSQL (`D-07`).
+/// false matches), optionally locking the row with `FOR UPDATE` on PostgreSQL.
 pub async fn ERStorage::load_dispatch_idempotency_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -399,7 +399,7 @@ pub async fn ERStorage::finish_dispatch_idempotency_in_tx(
 ///|
 /// Queries `_DispatchIdempotency_` entries inside an active transaction whose
 /// `idempotency_key`, `result_json`, or `context_json` contains any non-empty token in
-/// `substrings`, using parameterized `LIKE ... ESCAPE '\'` predicates (`D-09`, `C03-07`).
+/// `substrings`, using parameterized `LIKE ... ESCAPE '\'` predicates.
 pub async fn ERStorage::find_dispatch_idempotency_candidates_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -490,7 +490,7 @@ pub async fn ERStorage::find_dispatch_idempotency_candidates_in_tx(
 
 ///|
 /// Deletes `_DispatchIdempotency_` entries identified by `(scope_namespace, key_hash)` pairs
-/// inside an active transaction and returns the total number of deleted rows (`D-09`, `C03-07`).
+/// inside an active transaction and returns the total number of deleted rows.
 pub async fn ERStorage::delete_dispatch_idempotency_entries_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,

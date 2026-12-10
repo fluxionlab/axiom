@@ -693,7 +693,7 @@ async fn run_c02_01_blind_update_and_fallback_suite(
 }
 
 ///|
-async test "[C02-01] Pass 3 blind set-level UPDATE (0 pre-SELECT), minimal column projection, and conservative fallback matrix on SQLite & PostgreSQL" {
+async test "Pass 3 blind set-level UPDATE (0 pre-SELECT), minimal column projection, and conservative fallback matrix on SQLite & PostgreSQL" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sqlite_drv : &@driver.DatabaseDriver = sqlite
   run_c02_01_blind_update_and_fallback_suite(sqlite_drv)
@@ -1024,7 +1024,7 @@ async fn run_c02_06_local_filtered_entity_suite(
 }
 
 ///|
-async test "[C02-06] Local-only FilteredEntity single-pass in-memory evaluation (0 extra snapshot SQL) and cross-table fallback on SQLite & PostgreSQL" {
+async test "Local-only FilteredEntity single-pass in-memory evaluation (0 extra snapshot SQL) and cross-table fallback on SQLite & PostgreSQL" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sqlite_drv : &@driver.DatabaseDriver = sqlite
   run_c02_06_local_filtered_entity_suite(sqlite_drv)
@@ -1183,7 +1183,7 @@ async fn run_batch_hydration_chunking_suite(
 }
 
 ///|
-async test "[REQ-03] Batch relation hydration >500 parent IDs chunking (n:n & self-symmetric, zero N+1) on SQLite & PostgreSQL" {
+async test "Batch relation hydration >500 parent IDs chunking (n:n & self-symmetric, zero N+1) on SQLite & PostgreSQL" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sqlite_drv : &@driver.DatabaseDriver = sqlite
   run_batch_hydration_chunking_suite(sqlite_drv)
@@ -1314,7 +1314,7 @@ async fn run_c02_02_to_05_primitives_suite(
     evs,
   )
 
-  // --- C02-02: RowLockMode locking reads ---
+  // --- RowLockMode locking reads ---
   let _ : Unit = @driver.with_transaction(drv, async fn(tx) {
     log.clear()
     let r_upd = storage.find_in_tx(
@@ -1349,7 +1349,7 @@ async fn run_c02_02_to_05_primitives_suite(
     }
   })
 
-  // --- C02-03: compare_and_set_record_in_tx ---
+  // --- compare_and_set_record_in_tx ---
   log.clear()
   let cas_evs : Array[@storage.RecordMutationEvent] = []
   let cas_ok = storage.compare_and_set_record(
@@ -1450,7 +1450,7 @@ async fn run_c02_02_to_05_primitives_suite(
     ("RunningJob", @core.MutationEventKind::Create),
   ])
 
-  // --- C02-04: upsert_by_key_in_tx (Inserted / Unchanged / Updated with strictly stable PK id) ---
+  // --- upsert_by_key_in_tx (Inserted / Unchanged / Updated with strictly stable PK id) ---
   let u_evs1 : Array[@storage.RecordMutationEvent] = []
   let up1 = storage.upsert_by_key(
     drv,
@@ -1516,7 +1516,7 @@ async fn run_c02_02_to_05_primitives_suite(
   assert_eq(u_evs3[0].kind, @core.MutationEventKind::Update)
   assert_eq(u_evs3[0].record_id, stable_id)
 
-  // --- C02-05: atomic_delta_in_tx (Int, Float, Decimal(18, 6), NULL COALESCE, CheckConstraint, overflow) ---
+  // --- atomic_delta_in_tx (Int, Float, Decimal(18, 6), NULL COALESCE, CheckConstraint, overflow) ---
   let _ = storage.create(
     drv,
     "Wallet",
@@ -1680,7 +1680,7 @@ async fn run_c02_02_to_05_primitives_suite(
 }
 
 ///|
-async test "[C02-02..C02-05] Q-03 concurrency-safe ERStorage primitives + PG dual-connection concurrency on SQLite & PostgreSQL" {
+async test "Concurrency-safe ERStorage primitives + PG dual-connection concurrency on SQLite & PostgreSQL" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sqlite_drv : &@driver.DatabaseDriver = sqlite
   run_c02_02_to_05_primitives_suite(sqlite_drv, false)
@@ -2052,7 +2052,7 @@ async fn run_c02_oracle_with_fault(fault : C02OracleFault) -> Unit {
 }
 
 ///|
-async test "[C-02 Qualification] Bad-truth sensitivity self-check for SQL interception & Q-03 primitive oracles" {
+async test "Bad-truth sensitivity self-check for SQL interception & concurrency-safe ERStorage primitive oracles" {
   run_c02_oracle_with_fault(C02OracleFault::NoFault)
 
   let faults : Array[C02OracleFault] = [

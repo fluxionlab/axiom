@@ -4,7 +4,7 @@ priv suberror SmContractRollback {
 }
 
 ///|
-/// Verifies `[Q04-C2-S1]` across `Property` (Entity & Relation hosts) and `Global`
+/// Verifies StateMachine contracts across `Property` (Entity & Relation hosts) and `Global`
 /// `StateMachine` scopes on both SQLite and real PostgreSQL:
 /// 1. Transactional persisted `current_state` decoupled from output value:
 ///    - Dynamic counter `compute_value` (`last + 1`) across multi-hop & self-loop transitions
@@ -1371,21 +1371,21 @@ async fn verify_q04_c2_s1_state_machine_suite(
 }
 
 ///|
-async test "[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on SQLite" {
+async test "StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q04_c2_s1_state_machine_suite(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C2-S1] StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on PostgreSQL" {
+async test "StateMachine Property (Entity & Relation hosts) + Global: persisted current_state, dynamic compute_value, ambiguity fail-fast & rollback on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c2_s1_suite", async fn(pg) {
     verify_q04_c2_s1_state_machine_suite(pg)
   })
 }
 
 ///|
-/// Verifies `[Q04-C2-S2]` for `Entity`- and `Relation`-scoped `StateMachine`s on
+/// Verifies Entity- and Relation-scoped StateMachine contracts for `Entity`- and `Relation`-scoped `StateMachine`s on
 /// both SQLite and real PostgreSQL:
 /// 1. `Entity` scope producing derived entity rows via `StateMutationFn`, initializing
 ///    derived properties on emitted rows (Phase A), and cascading into downstream `Count`
@@ -2038,14 +2038,14 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
 }
 
 ///|
-async test "[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on SQLite" {
+async test "StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_q04_c2_s2_entity_relation_state_machine_suite(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C2-S2] StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on PostgreSQL" {
+async test "StateMachine on Entity & Relation (JoinTable + InlineFK) scopes with Mutations propagation, idempotent setup & rollback on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c2_s2_suite", async fn(pg) {
     verify_q04_c2_s2_entity_relation_state_machine_suite(pg)
   })
@@ -2357,21 +2357,21 @@ async fn verify_state_machine_reference_sweep(
 }
 
 ///|
-async test "[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on SQLite" {
+async test "StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_state_machine_reference_sweep(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C2-S1] StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on PostgreSQL" {
+async test "StateMachine deterministic reference-model combination sweep (counter + non-injective + rollback) on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c2_s1_sweep", async fn(pg) {
     verify_state_machine_reference_sweep(pg)
   })
 }
 
 ///|
-/// Regression suite for `D-C14-01`:
+/// Regression suite for relation endpoint ID `trigger_match`:
 /// Verifies single authoritative relation-endpoint ID field resolution (`source.id`,
 /// `target.id`, `record.source.id`, `old_record.target.id`, and compound `And`/`Or`/`Not`)
 /// across `Relation` (JoinTable + InlineFK), `FilteredRelation`, and `MergedRelation`
@@ -3090,14 +3090,14 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
 }
 
 ///|
-async test "[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on SQLite" {
+async test "relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on SQLite" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   verify_d_c14_01_relation_endpoint_trigger_match(db)
   db.close()
 }
 
 ///|
-async test "[Q04-C2-S1] D-C14-01 relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on PostgreSQL" {
+async test "relation endpoint ID trigger_match across Relation/FilteredRelation/MergedRelation & all 4 scopes on PostgreSQL" {
   @driver.with_isolated_pg_db("q04_c2_s1_d_c14_01", async fn(pg) {
     verify_d_c14_01_relation_endpoint_trigger_match(pg)
   })

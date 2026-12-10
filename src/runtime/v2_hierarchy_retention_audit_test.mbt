@@ -392,7 +392,7 @@ fn rt22_dec(s : String) -> @driver.SqlValue raise {
 }
 
 ///|
-async test "M-02.2 C02-07 R-07: AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 18.4 concurrent FOR UPDATE serialization)" {
+async test "AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 18.4 concurrent FOR UPDATE serialization)" {
   let build_subtree_schema = fn(root_id : String) -> @core.Schema raise {
     let folder = @core.Entity::new("TreeFolder", properties=[
       @core.Property::string("name"),
@@ -654,7 +654,7 @@ async test "M-02.2 C02-07 R-07: AdmissionSnapshot HierarchyMatch subtree lock (S
 }
 
 ///|
-async test "M-02.2 C02-09: Controller::maintain_entity_retention SQL ROW_NUMBER() window Cap (0-SELECT direct DELETE vs ID-only subscribed propagate + bad-oracle self-check) on SQLite and PostgreSQL 18.4" {
+async test "Controller::maintain_entity_retention SQL ROW_NUMBER() window Cap (0-SELECT direct DELETE vs ID-only subscribed propagate + bad-oracle self-check) on SQLite and PostgreSQL 18.4" {
   let run_suite = async fn(raw_driver : &@driver.DatabaseDriver) -> Unit {
     let (spy, log) = Rt22SpyDriver::wrap(raw_driver)
     let unsub_cap = @core.Entity::new(
@@ -852,7 +852,7 @@ async test "M-02.2 C02-09: Controller::maintain_entity_retention SQL ROW_NUMBER(
 }
 
 ///|
-async test "M-02.2 C02-10 & C03-02: Controller/ReadOnlyQuery rich queries + _InteractionEvent_.result_ids_json + TransactionalAudit.retention_ttl_ms across SQLite and PostgreSQL 18.4" {
+async test "Controller/ReadOnlyQuery rich queries + _InteractionEvent_.result_ids_json + TransactionalAudit.retention_ttl_ms across SQLite and PostgreSQL 18.4" {
   let run_suite = async fn(raw_driver : &@driver.DatabaseDriver) -> Unit {
     let (spy, log) = Rt22SpyDriver::wrap(raw_driver)
     let clock = @runtime.ManualClock::new(initial_ms=1000L)
@@ -1174,7 +1174,7 @@ async test "M-02.2 C02-10 & C03-02: Controller/ReadOnlyQuery rich queries + _Int
 }
 
 ///|
-async test "M-02.2 BUG-C5-03 regression: TransactionalAudit(capture_result_ids=true) captures ordered IDs without leaking 'id' when omitted by DataPolicy, Fields, or Tree across SQLite and PostgreSQL 18.4" {
+async test "regression: TransactionalAudit(capture_result_ids=true) captures ordered IDs without leaking 'id' when omitted by DataPolicy, Fields, or Tree across SQLite and PostgreSQL 18.4" {
   let run_suite = async fn(raw_driver : &@driver.DatabaseDriver) -> Unit {
     let doc = @core.Entity::new("SecretAuditDoc", properties=[
       @core.Property::string("title"),

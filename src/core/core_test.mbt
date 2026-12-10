@@ -1440,7 +1440,7 @@ test "MergedEntity and MergedRelation schema conflict and cycle validation" {
 }
 
 ///|
-test "[Q08-C2-T1] Entity.identity guards: default_value, computation, unconditional same-set UniqueConstraint, and MergedEntity sharing" {
+test "Entity.identity guards: default_value, computation, unconditional same-set UniqueConstraint, and MergedEntity sharing" {
   // 1a. Entity.identity property with Literal default_value rejected
   let id_lit_default = @core.Entity::new(
     "TokenLit",
@@ -1715,7 +1715,7 @@ test "[Q08-C2-T1] Entity.identity guards: default_value, computation, unconditio
 }
 
 ///|
-test "[Q08-C2-T1] EventDepSpec.keys and StateTransferSpec.trigger_keys guards across Update/non-Update, invalid paths, unknown roots, and legal twins" {
+test "EventDepSpec.keys and StateTransferSpec.trigger_keys guards across Update/non-Update, invalid paths, unknown roots, and legal twins" {
   let user = @core.Entity::new("User", properties=[
     @core.Property::string("name"),
   ])
@@ -2195,7 +2195,7 @@ test "[Q08-C2-T1] EventDepSpec.keys and StateTransferSpec.trigger_keys guards ac
 }
 
 ///|
-test "[Q08-C2-T1] Core declaration guard matrix: reserved fields, duplicate names, structural view cycles, and computation ownership" {
+test "Core declaration guard matrix: reserved fields, duplicate names, structural view cycles, and computation ownership" {
   // 1. Reserved entity & relation fields (_rowId, id, source, target, __type on merged)
   let e_rowid = capture_schema_error(() => {
     @core.Schema::new(entities=[

@@ -6,7 +6,7 @@ priv suberror ComplianceTestFault {
 ///|
 /// Derived computation handle verifying that inside a transaction, `Scheduler::propagate`
 /// still sees raw `@secret` column values so business derivations work normally while
-/// all external channels remain strictly redacted (`C03-06`).
+/// all external channels remain strictly redacted.
 priv struct SecretPresenceComputation {
   id_ : String
 }
@@ -190,7 +190,7 @@ impl @runtime.RuntimeHook for SecretAuditHook with fn requires_full_old_record(
 }
 
 ///|
-/// Full-channel `@secret` leak counter scanning every external surface (`C03-06`).
+/// Full-channel `@secret` leak counter scanning every external surface.
 fn scan_sql_map_for_secrets(
   map : Map[String, @driver.SqlValue],
   secret_keys : Array[String],
@@ -812,7 +812,7 @@ async fn verify_secret_full_channel_redaction(
     ]),
   )
   let create_res = ctrl.dispatch("create_vault_account", create_ctx)
-  // Verify Cycle 7 non-blocking memo: SqlValue::Null was NOT offloaded as 4-byte "null" blob
+  // Verify null blob boundary: SqlValue::Null was NOT offloaded as 4-byte "null" blob
   assert_eq(blob_store.put_count(), 0)
 
   // Verify in-tx Scheduler::propagate DID see raw password_hash and computed `has_secret = true`!
@@ -1182,7 +1182,7 @@ async fn verify_secret_full_channel_redaction(
 }
 
 ///|
-/// Global `Count` handle tracking `PiiUser` rows for `erase_subject` propagation audit (`C03-07`).
+/// Global `Count` handle tracking `PiiUser` rows for `erase_subject` propagation audit.
 priv struct PiiUserCountHandle {
   id_ : String
 }
@@ -1270,7 +1270,7 @@ impl @runtime.ComputationHandle for PiiUserCountHandle with fn apply_event(
 }
 
 ///|
-/// Global `Summation` handle tracking `PiiNote.score` for `erase_subject` propagation audit (`C03-07`).
+/// Global `Summation` handle tracking `PiiNote.score` for `erase_subject` propagation audit.
 priv struct PiiNoteScoreSumHandle {
   id_ : String
 }
@@ -1366,7 +1366,7 @@ impl @runtime.ComputationHandle for PiiNoteScoreSumHandle with fn apply_event(
 
 ///|
 /// Derived property handle mirroring `PiiUser.email` into `PiiUser.email_mirror`
-/// to verify that `PiiErasureMode::Pseudonymize` cascades updates into derived columns (`C03-07`).
+/// to verify that `PiiErasureMode::Pseudonymize` cascades updates into derived columns.
 priv struct PiiEmailMirrorHandle {
   id_ : String
 }
@@ -1490,7 +1490,7 @@ impl @runtime.ComputationHandle for PiiEmailMirrorHandle with fn apply_event(
 
 ///|
 /// Transactional `PiiErasureHook` writing to a custom shadow table `_PiiShadowOutbox_`
-/// inside `tx`, with an optional fault switch to verify atomic rollback (`R-08`).
+/// inside `tx`, with an optional fault switch to verify atomic rollback.
 priv struct TransactionalPiiOutboxHook {
   mut should_fail : Bool
   calls : Array[(String, String, @runtime.PiiErasureMode)]
@@ -1533,7 +1533,7 @@ impl @runtime.PiiErasureHook for TransactionalPiiOutboxHook with fn on_erase_sub
 
 ///|
 /// Compliance audit oracle verifying zero PII residue in internal tables and exact
-/// downstream derived convergence (`C03-07`, `R-08`).
+/// downstream derived convergence.
 fn assert_pii_erasure_audit_oracle(
   subject_id : String,
   remaining_interaction_events : Int32,
@@ -2216,7 +2216,7 @@ async fn verify_erase_subject_end_to_end(
   assert_eq(ev_u20_rem, 1)
   assert_eq(idem_u20_rem, 1)
 
-  // --- Bad-oracle sensitivity self-checks (C03-07) ---
+  // --- Bad-oracle sensitivity self-checks ---
   // Fault 1: simulated leftover `_DispatchIdempotency_` row MUST turn audit oracle RED
   let mut caught_idem_residue = false
   assert_pii_erasure_audit_oracle("u2", 0, 1, 3L, 3L, 70L, 70L) catch {
@@ -2233,28 +2233,28 @@ async fn verify_erase_subject_end_to_end(
 }
 
 ///|
-async test "M-03.2 C03-06: @sensitivity(Secret) full-channel zero-leak audit and bad-oracle self-check (SQLite)" {
+async test "@sensitivity(Secret) full-channel zero-leak audit and bad-oracle self-check (SQLite)" {
   let driver = @driver.SqliteDriver::open_memory()
   verify_secret_full_channel_redaction(driver)
   @driver.DatabaseDriver::close(driver)
 }
 
 ///|
-async test "M-03.2 C03-06: @sensitivity(Secret) full-channel zero-leak audit and bad-oracle self-check (PostgreSQL 18.4)" {
+async test "@sensitivity(Secret) full-channel zero-leak audit and bad-oracle self-check (PostgreSQL 18.4)" {
   @driver.with_isolated_pg_db("m03_2_secret_audit", async fn(pg) {
     verify_secret_full_channel_redaction(pg)
   })
 }
 
 ///|
-async test "M-03.2 C03-07 / R-08: Controller::erase_subject Erase/Pseudonymize, FK order, downstream cascade, internal zero-residue, hook rollback, and bad-oracle self-check (SQLite)" {
+async test "Controller::erase_subject Erase/Pseudonymize, FK order, downstream cascade, internal zero-residue, hook rollback, and bad-oracle self-check (SQLite)" {
   let driver = @driver.SqliteDriver::open_memory()
   verify_erase_subject_end_to_end(driver)
   @driver.DatabaseDriver::close(driver)
 }
 
 ///|
-async test "M-03.2 C03-07 / R-08: Controller::erase_subject Erase/Pseudonymize, FK order, downstream cascade, internal zero-residue, hook rollback, and bad-oracle self-check (PostgreSQL 18.4)" {
+async test "Controller::erase_subject Erase/Pseudonymize, FK order, downstream cascade, internal zero-residue, hook rollback, and bad-oracle self-check (PostgreSQL 18.4)" {
   @driver.with_isolated_pg_db("m03_2_erase_subject", async fn(pg) {
     verify_erase_subject_end_to_end(pg)
   })

@@ -1,6 +1,6 @@
 ///|
-/// C-01 Storage Physical Layer Acceptance & Differential Verification Suite (M-01.2):
-/// Covers C01-05..C01-09, R-04 boundary checks, SQLite + PostgreSQL 18.4 catalog introspection,
+/// Storage Physical Layer Acceptance & Differential Verification Suite:
+/// Covers Decimal/CheckConstraint/Index/Naming DDL, overflow boundary checks, SQLite + PostgreSQL 18.4 catalog introspection,
 /// 1,000-step Decimal(18, 6) precision/order/SUM/MIN/MAX/CHECK parity, >63B UTF-8 readable naming,
 /// CheckConstraint double-layer enforcement & transaction rollback, explicit + Pass 5 + KeyedProjection
 /// secondary indexes (including PG GIN live creation & HNSW DDL), and bad-oracle sensitivity self-checks.
@@ -853,7 +853,7 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
   }
   assert_true(saw_kp_unique_err)
 
-  // 6. Verify C-01 Oracle positive & negative bad-oracle sensitivity
+  // 6. Verify storage DDL oracle positive & negative bad-oracle sensitivity
   let all_phys_idents : Array[String] = [
     em.table_name,
     expected_chk_phys,
@@ -902,7 +902,7 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
 }
 
 ///|
-async test "[C-01] Decimal(18,6) 1000-op parity, CheckConstraint double-layer & rollback, Pass 5 + KeyedProjection indexes & bad-oracle self-check (SQLite + PG)" {
+async test "Decimal(18,6) 1000-op parity, CheckConstraint double-layer & rollback, Pass 5 + KeyedProjection indexes & bad-oracle self-check (SQLite + PG)" {
   let sqlite_drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let (sq_order, sq_sum, sq_min, sq_max) = run_c01_decimal_1000_ops_and_check_suite(
     sqlite_drv,
@@ -925,7 +925,7 @@ async test "[C-01] Decimal(18,6) 1000-op parity, CheckConstraint double-layer & 
 }
 
 ///|
-async test "[C-01] Decimal precision > 18 rejected on SQLite with Unsupported and works natively on PostgreSQL" {
+async test "Decimal precision > 18 rejected on SQLite with Unsupported and works natively on PostgreSQL" {
   let high_prec_schema = @core.Schema::new(entities=[
     @core.Entity::new("TreasuryVault", properties=[
       @core.Property::decimal("amount", precision=19, scale=4, nullable=false),
@@ -993,7 +993,7 @@ async test "[C-01] Decimal precision > 18 rejected on SQLite with Unsupported an
 }
 
 ///|
-async test "[C-01] Readable physical naming (>63B ASCII & multi-byte UTF-8 truncation + short hash) & GIN/HNSW DDL on SQLite and PostgreSQL" {
+async test "Readable physical naming (>63B ASCII & multi-byte UTF-8 truncation + short hash) & GIN/HNSW DDL on SQLite and PostgreSQL" {
   // 1. Direct readable_physical_identifier contract tests
   assert_eq(@storage.readable_physical_identifier("", "OrderItem"), "OrderItem")
   assert_eq(

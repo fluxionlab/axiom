@@ -993,7 +993,7 @@ fn register_editorial_handlers(controller : @runtime.Controller) -> Unit raise {
 ///|
 /// Independenly invokes `CountHandle::compute_full` for every global and property
 /// `Count` in the editorial schema and asserts 100% equivalence against persisted
-/// `Controller` values and direct underlying storage row counts (`R-05`).
+/// `Controller` values and direct underlying storage row counts.
 async fn assert_all_editorial_counts_match_full_recompute(
   schema : @core.Schema,
   driver : &@driver.DatabaseDriver,
@@ -1722,7 +1722,7 @@ async test "e2e vertical spine: multi-step editorial workflow (Interaction -> Ev
 }
 
 ///|
-async test "e2e vertical spine: three-way single-transaction atomic rollback (condition, action, computation) and post-rollback Count zero-drift (R-05)" {
+async test "e2e vertical spine: three-way single-transaction atomic rollback (condition, action, computation) and post-rollback Count zero-drift" {
   let schema = build_editorial_schema(include_audit_mirror=true)
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=1700001000000L)
@@ -1978,7 +1978,7 @@ async test "e2e vertical spine: three-way single-transaction atomic rollback (co
   )
   assert_eq(hook.after_commit_count, snap_before_pub_fail_commits)
 
-  // R-05 Zero-Drift Proof: subsequent valid dispatches after all rollbacks MUST read
+  // Post-rollback zero-drift proof: subsequent valid dispatches after all rollbacks MUST read
   // the true persisted baseline via Incremental (not stale in-memory cache) and match compute_full.
   audit_handle.fail_on_publish = false
   let t_total_posts = tracer.get("global:total_posts").unwrap()
@@ -2692,7 +2692,7 @@ async test "e2e vertical spine: StateMachine illegal transition rejection, non-m
 }
 
 ///|
-async test "e2e vertical spine: REQ-07 scope boundary typed errors for reserved unimplemented capabilities" {
+async test "e2e vertical spine: scope boundary typed errors for reserved unimplemented capabilities" {
   // 1. Live PostgresDriver::open rejects invalid configuration with typed DriverError::ConnectionFailed
   //    and SQLite capability guard rejects unsupported FOR UPDATE with DriverError::TransactionCapability
   let mut saw_pg_conn_err = false

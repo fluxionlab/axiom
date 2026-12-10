@@ -1,7 +1,6 @@
 ///|
 /// Natural-key identity data projection view (`KeyedProjectionHandle`) supporting
-/// single-source and multi-source fan-in onto a derived `Entity` or `Relation`
-/// (`D-05`, `REQ-04`).
+/// single-source and multi-source fan-in onto a derived `Entity` or `Relation`.
 ///
 /// Algorithmic & concurrency invariants:
 /// - Entity targets converge new natural keys via `ERStorage::upsert_by_key_in_tx`
@@ -1224,7 +1223,7 @@ async fn KeyedProjectionHandle::update_locked_entity_if_changed(
 ///|
 /// Entity upsert with bounded immediate retry (`<= 4`) for PG `READ COMMITTED`
 /// concurrent-delete `StorageError::InvalidRecord` races and escalation to
-/// `RuntimeError::RetryableWriteConflict` (`D-05`, `R-06`).
+/// `RuntimeError::RetryableWriteConflict`.
 async fn KeyedProjectionHandle::upsert_entity_with_retry(
   self : KeyedProjectionHandle,
   ctx : @runtime.ComputationContext,

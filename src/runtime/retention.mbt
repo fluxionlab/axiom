@@ -74,7 +74,7 @@ fn side_effect_watches_delete(
 
 ///|
 /// Determines whether `EntityRetention::Cap` on `entity_name` can be pushed down to a
-/// single SQL `ROW_NUMBER() OVER (...)` window `DELETE` with zero `SELECT` round-trips (`D-05`).
+/// single SQL `ROW_NUMBER() OVER (...)` window `DELETE` with zero `SELECT` round-trips.
 /// Returns `false` whenever any downstream `Delete` subscriber, hook, side effect, derived view,
 /// merged discriminator, relation endpoint, or incoming foreign key requires `delete_in_tx` +
 /// `Scheduler::propagate`.
@@ -222,7 +222,7 @@ async fn Controller::delete_expired_by_ttl(
 }
 
 ///|
-/// Enforces `EntityRetention::Cap` using pure SQL `ROW_NUMBER() OVER (...)` window pushdown (`D-05`):
+/// Enforces `EntityRetention::Cap` using pure SQL `ROW_NUMBER() OVER (...)` window pushdown:
 /// - Without downstream `Delete` subscribers/hooks/relations: executes a single SQL window `DELETE`
 ///   with zero `SELECT` round-trips.
 /// - With downstream `Delete` subscribers: queries ONLY excess record IDs (`__rn > retain_latest`,
@@ -309,7 +309,7 @@ async fn Controller::delete_beyond_cap(
 
 ///|
 /// Cleans up expired `_InteractionEvent_` audit rows for a single interaction that declared
-/// `EventPersistence::TransactionalAudit(retention_ttl_ms=Some(ttl_ms))` (`D-07`, `C03-02`).
+/// `EventPersistence::TransactionalAudit(retention_ttl_ms=Some(ttl_ms))`.
 async fn Controller::delete_expired_audit_for_interaction(
   self : Controller,
   sched : Scheduler,
@@ -516,7 +516,7 @@ pub async fn Controller::maintain_entity_retention(
     }
   }
 
-  // Per-interaction TransactionalAudit TTL cleanup (`D-07`, `C03-02`)
+  // Per-interaction TransactionalAudit TTL cleanup
   let audit_removed_by_entity : Map[String, Int32] = Map([])
   let audit_entity_order : Array[String] = []
   for ip in self.schema.plan().interaction_plans {

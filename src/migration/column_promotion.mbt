@@ -1,5 +1,5 @@
 ///|
-/// Classification of a single existing column's type and nullability evolution (`REQ-04`, `D-04`).
+/// Classification of a single existing column's type and nullability evolution.
 #derive(Eq, Debug)
 pub(all) enum ColumnEvolutionKind {
   Unchanged
@@ -63,7 +63,7 @@ pub fn ColumnEvolutionKind::changes_type(self : ColumnEvolutionKind) -> Bool {
 }
 
 ///|
-/// Planned lossless column promotion / nullability evolution operation (`REQ-04`, `D-04`).
+/// Planned lossless column promotion / nullability evolution operation.
 #derive(Eq, Debug)
 pub(all) struct ColumnPromotionOp {
   table_name : String
@@ -103,7 +103,7 @@ fn parse_decimal_logical_kind(kind : String) -> (Int32, Int32)? {
 }
 
 ///|
-/// Classifies the evolution of an existing physical column between two manifests (`REQ-04`, `D-04`).
+/// Classifies the evolution of an existing physical column between two manifests.
 ///
 /// Lossless evolutions allowed:
 /// 1. `Int -> Float`
@@ -457,7 +457,7 @@ fn migration_pow10_i64(exp : Int32) -> Int64 {
 
 ///|
 /// Returns the exact inclusive `[min_allowed, max_allowed]` raw SQLite integer range for
-/// lossless fixed-point scaling (`D-04`, `N-06`). Avoids `ABS(Int64::min)` integer overflow
+/// lossless fixed-point scaling. Avoids `ABS(Int64::min)` integer overflow
 /// in SQLite by using direct `col < min_allowed OR col > max_allowed` range predicates.
 fn sqlite_decimal_overflow_bounds(
   evolution : ColumnEvolutionKind,
@@ -690,7 +690,7 @@ async fn collect_already_promoted_tables(
 /// Rewrites identifier references to scaled columns inside the `WHERE ...` clause of a
 /// preserved SQLite partial index definition (`"col"` -> `("col" / factor)`) so existing
 /// rows scaled by `factor = 10^delta_scale` during Phase 1 shadow rebuild preserve exact
-/// v1 partial-index membership until Phase 2 reconciles constraints (`DEF-01`).
+/// v1 partial-index membership until Phase 2 reconciles constraints.
 fn rewrite_sqlite_partial_index_where_for_scaling(
   index_def : String,
   scaled_factors : Map[String, Int64],
@@ -790,7 +790,7 @@ fn rewrite_sqlite_partial_index_where_for_scaling(
 
 ///|
 /// Unified Phase 1 index preservation helper for SQLite shadow table rebuilds (covers both
-/// entity tables and `ManyToMany` join tables, closing `DEF-01` across all 4 same-class sites):
+/// entity tables and `ManyToMany` join tables, keeping Phase 1 and Phase 2 index boundaries consistent):
 /// 1. Preserves ALL pre-existing live indexes from `pre_catalog` verbatim (with scaling-aware
 ///    `WHERE` preservation for changed/removed partial indexes referencing a scaled column),
 ///    so no existing `UniqueConstraint`, `PartialUniqueConstraint`, `EntityIdentity`, or
@@ -873,7 +873,7 @@ fn compile_sqlite_preserved_indexes_for_table(
 
 ///|
 /// Builds the SQLite shadow `CREATE TABLE`, row-copy `INSERT ... SELECT`, and post-rename
-/// index DDL statements for an existing retained entity or join table (`D-04`, `R-04`).
+/// index DDL statements for an existing retained entity or join table.
 fn compile_sqlite_shadow_rebuild_plan(
   storage : @storage.ERStorage,
   previous_manifest : MigrationManifest,
@@ -1006,7 +1006,7 @@ fn compile_sqlite_shadow_rebuild_plan(
         qtable
 
       // Preserve ALL pre-existing live indexes from `pre_catalog` plus any newly-added
-      // Step-3 structural FK / 1:1 unique indexes (`DEF-01` unified Phase 1/Phase 2 boundary).
+      // Step-3 structural FK / 1:1 unique indexes (unified Phase 1/Phase 2 boundary).
       let structural_fallbacks : Array[(String, String)] = []
       for pair in em.unique_indexes {
         let (idx_name, cols) = pair
@@ -1337,7 +1337,7 @@ async fn run_sqlite_promotion_prechecks_with_query(
 /// Executes atomic SQLite table evolution (column promotion / nullability / `CheckConstraint`)
 /// using outside-tx `PRAGMA foreign_keys = OFF` + guaranteed `PRAGMA foreign_keys = ON` +
 /// single-transaction shadow table rebuild + `PRAGMA foreign_key_check` + atomic `_MigrationOpLog_`
-/// commit (`D-04`, `R-04`).
+/// commit.
 async fn execute_sqlite_table_evolution_with_op_log(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
@@ -1440,7 +1440,7 @@ async fn execute_sqlite_table_evolution_with_op_log(
 
 ///|
 /// Executes PostgreSQL native `ALTER TABLE ... ALTER COLUMN ... TYPE ...` and nullability
-/// evolution inside `tx` (`D-04`, `C02-01`).
+/// evolution inside `tx`.
 async fn apply_postgres_table_evolution_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
@@ -1625,7 +1625,7 @@ async fn apply_postgres_table_evolution_in_tx(
 
 ///|
 /// Executes PostgreSQL Phase 1 table evolution inside a single atomic transaction together
-/// with its `_MigrationOpLog_` completion marker (`D-04`, `C02-01`).
+/// with its `_MigrationOpLog_` completion marker.
 async fn execute_postgres_table_evolution_with_op_log(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
@@ -1663,7 +1663,7 @@ async fn execute_postgres_table_evolution_with_op_log(
 
 ///|
 /// Applies all planned Phase 1 column promotions and SQLite `CheckConstraint` evolutions
-/// guarded by `_MigrationOpLog_` (`D-04`, `REQ-04`).
+/// guarded by `_MigrationOpLog_`.
 async fn apply_table_evolutions_with_op_log(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,

@@ -1,5 +1,5 @@
 ///|
-/// C01-10 & R-05: Transitional compatibility tests verifying `src/migration/` handles
+/// Transitional compatibility tests verifying `src/migration/` handles
 /// `ColumnLogicalKind::Decimal(18, 6)`, `CheckConstraint` (`axiom_chk_*`), and
 /// explicit + Pass 5 + `KeyedProjection` secondary indexes (`idx_*`, `idx_inf_*`, `idx_kp_*`)
 /// cleanly with zero false-positive violations on both SQLite and real PostgreSQL 18.4.
@@ -133,7 +133,7 @@ async fn run_v2_migration_compat_suite(
 }
 
 ///|
-async test "[C01-10][R-05] Migration catalog/setup_acceptance transitional compatibility for Decimal, axiom_chk_* & idx_* (SQLite + PG)" {
+async test "Migration catalog/setup_acceptance transitional compatibility for Decimal, axiom_chk_* & idx_* (SQLite + PG)" {
   let sq : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_v2_migration_compat_suite(sq)
   sq.close()

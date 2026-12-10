@@ -881,7 +881,7 @@ async fn run_c02_01_ddl_status_and_plan_driven_suite(
     None,
   )
 
-  // 3. `PlanDriven` blind set-update preservation (`D-03`: requires_full_old_record => false)
+  // 3. `PlanDriven` blind set-update preservation (requires_full_old_record => false)
   // AND updating unrelated column `note` on an ALREADY-FIRED host must NOT resurrect trigger!
   let schema = build_hold_trigger_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
@@ -1609,7 +1609,7 @@ async fn run_c02_04_target_interaction_and_event_source_suite(
   })
   controller.setup()
 
-  // 1. `target_interaction` (N-03: non-nested tx on SQLite & zero self-deadlock on PG)
+  // 1. `target_interaction` (non-nested tx on SQLite & zero self-deadlock on PG)
   let _ = controller.create_fact(
     "Job",
     Map([
@@ -1621,7 +1621,7 @@ async fn run_c02_04_target_interaction_and_event_source_suite(
       ("amount", @driver.SqlValue::Decimal(st_dec("12.00"))),
     ]),
   )
-  // 2. `target_event_source` (N-03: creates JobTimeoutEvent + cascades to _Outbox_)
+  // 2. `target_event_source` (creates JobTimeoutEvent + cascades to _Outbox_)
   let _ = controller.create_fact(
     "Job",
     Map([
@@ -1856,7 +1856,7 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
     @async_computations.ScheduledTriggerStatus::Fired,
   )
 
-  // Path B: Explicit `now_ms=Some(...)` while ManualClock stays FIXED at 10000L (`D-09`, `N-02`)!
+  // Path B: Explicit `now_ms=Some(...)` while ManualClock stays FIXED at 10000L!
   clock.set(10000L)
   let _ = controller.create_fact(
     "Subscription",
@@ -2209,7 +2209,7 @@ async fn run_c02_06_concurrent_drain_suite(
 }
 
 ///|
-async test "[Q04-C02-01] ScheduledTrigger DDL, status/kind fail-closed, and PlanDriven blind update preservation on SQLite and real PostgreSQL" {
+async test "ScheduledTrigger DDL, status/kind fail-closed, and PlanDriven blind update preservation on SQLite and real PostgreSQL" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s
   run_c02_01_ddl_status_and_plan_driven_suite(s_drv)
@@ -2222,7 +2222,7 @@ async test "[Q04-C02-01] ScheduledTrigger DDL, status/kind fail-closed, and Plan
 }
 
 ///|
-async test "[Q04-C02-02] ScheduledTriggerSpec same-tx register/refresh/cancel/delete, @secret redaction, and rollback atomicity on SQLite and real PostgreSQL" {
+async test "ScheduledTriggerSpec same-tx register/refresh/cancel/delete, @secret redaction, and rollback atomicity on SQLite and real PostgreSQL" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s
   run_c02_02_tx_lifecycle_redaction_and_rollback_suite(s_drv)
@@ -2235,7 +2235,7 @@ async test "[Q04-C02-02] ScheduledTriggerSpec same-tx register/refresh/cancel/de
 }
 
 ///|
-async test "[Q04-C02-03] drain_due_triggers on_due_patches Decimal quota release, downstream Summation, cascading Outbox, and StaleFenceSkipped on SQLite and real PostgreSQL" {
+async test "drain_due_triggers on_due_patches Decimal quota release, downstream Summation, cascading Outbox, and StaleFenceSkipped on SQLite and real PostgreSQL" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s
   run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite(s_drv)
@@ -2250,7 +2250,7 @@ async test "[Q04-C02-03] drain_due_triggers on_due_patches Decimal quota release
 }
 
 ///|
-async test "[Q04-C02-04] ScheduledTriggerSpec target_interaction and target_event_source non-nested dispatch and retry/dead-letter on SQLite and real PostgreSQL" {
+async test "ScheduledTriggerSpec target_interaction and target_event_source non-nested dispatch and retry/dead-letter on SQLite and real PostgreSQL" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s
   run_c02_04_target_interaction_and_event_source_suite(s_drv)
@@ -2263,7 +2263,7 @@ async test "[Q04-C02-04] ScheduledTriggerSpec target_interaction and target_even
 }
 
 ///|
-async test "[Q04-C02-05] RealTime on_schedule_timer precision recompute via ManualClock and explicit now_ms=Some(...) on SQLite and real PostgreSQL" {
+async test "RealTime on_schedule_timer precision recompute via ManualClock and explicit now_ms=Some(...) on SQLite and real PostgreSQL" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s
   run_c02_05_realtime_dual_clock_paths_suite(s_drv)
@@ -2505,7 +2505,7 @@ async fn run_c02_adversarial_recurring_and_edge_suite(
 }
 
 ///|
-async test "[Q04-C02-ADVERSARIAL] Recurring timer re-arm via ScalarExpr and RealTime stale-fence/deleted-host StaleFenceSkipped on SQLite and real PostgreSQL" {
+async test "Recurring timer re-arm via ScalarExpr and RealTime stale-fence/deleted-host StaleFenceSkipped on SQLite and real PostgreSQL" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s
   run_c02_adversarial_recurring_and_edge_suite(s_drv)
@@ -2687,7 +2687,7 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
     other =>
       abort("expected FailedRetry, got " + Debug::to_repr(other).to_string())
   }
-  // CRITICAL BUG-M02-01 check: DB row MUST be Pending (NOT Cancelled!), attempts==1, due==5500!
+  // CRITICAL retry-preservation check: DB row MUST be Pending (NOT Cancelled!), attempts==1, due==5500!
   let t1_after_fail = trig_engine
     .find_trigger_by_key(driver, "spec:combo_patch_and_inter:co1")
     .unwrap()
@@ -3116,7 +3116,7 @@ async fn run_c02_external_process_timeout_suite(
     ]),
     [],
   )
-  // Mark rj_settled as terminally settled at fence 2 in _RealDictionary_ (D-06)
+  // Mark rj_settled as terminally settled at fence 2 in _RealDictionary_
   controller.storage.set_global_value(
     driver,
     "__axiom_ep_settled__:render_video:rj_settled",
@@ -3300,7 +3300,7 @@ async fn run_c02_external_process_timeout_suite(
 }
 
 ///|
-async test "[Q04-C02-BUG-M02-01] Combined on_due_patches + target_interaction/target_event_source failure retry consistency & idempotency on SQLite and real PostgreSQL" {
+async test "Combined on_due_patches + target_interaction/target_event_source failure retry consistency & idempotency on SQLite and real PostgreSQL" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s
   run_c02_bug_m02_01_combined_dispatch_retry_suite(s_drv)
@@ -3313,7 +3313,7 @@ async test "[Q04-C02-BUG-M02-01] Combined on_due_patches + target_interaction/ta
 }
 
 ///|
-async test "[Q04-C02-BUG-M02-03] ScheduledTriggerSpec relation-path match_exp same-tx register/refresh/cancel on SQLite and real PostgreSQL" {
+async test "ScheduledTriggerSpec relation-path match_exp same-tx register/refresh/cancel on SQLite and real PostgreSQL" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s
   run_c02_bug_m02_03_relation_match_exp_suite(s_drv)
@@ -3326,7 +3326,7 @@ async test "[Q04-C02-BUG-M02-03] ScheduledTriggerSpec relation-path match_exp sa
 }
 
 ///|
-async test "[Q04-C02-EXTPROC-TIMEOUT] ScheduledTriggerKind::ExternalProcessTimeout drain_due_triggers hit/stale-fence/already-settled on SQLite and real PostgreSQL" {
+async test "ScheduledTriggerKind::ExternalProcessTimeout drain_due_triggers hit/stale-fence/already-settled on SQLite and real PostgreSQL" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s
   run_c02_external_process_timeout_suite(s_drv)
@@ -3980,7 +3980,7 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
 }
 
 ///|
-async test "[Q04-C02-BUG-M02-04] Relation-path trigger self-dispatch mutating related entity preserves lease across on_due_patches, single-target, and multi-stage retry on SQLite and real PostgreSQL" {
+async test "Relation-path trigger self-dispatch mutating related entity preserves lease across on_due_patches, single-target, and multi-stage retry on SQLite and real PostgreSQL" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s
   run_c02_bug_m02_04_related_entity_dispatch_suite(s_drv)
@@ -3993,7 +3993,7 @@ async test "[Q04-C02-BUG-M02-04] Relation-path trigger self-dispatch mutating re
 }
 
 ///|
-async test "[Q04-C02-BUG-M02-05] External cancel_trigger and concurrent external business tx cancellation never resurrected by failing trigger dispatch on SQLite and real PostgreSQL" {
+async test "External cancel_trigger and concurrent external business tx cancellation never resurrected by failing trigger dispatch on SQLite and real PostgreSQL" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s
   run_c02_bug_m02_05_external_cancel_no_resurrection_suite(s_drv, false)
@@ -4780,7 +4780,7 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
 }
 
 ///|
-async test "[Q04-C02-BUG-M02-06] Multi-stage dispatch progress is isolated per armed cycle and protected from late expired-lease workers on SQLite and real PostgreSQL" {
+async test "Multi-stage dispatch progress is isolated per armed cycle and protected from late expired-lease workers on SQLite and real PostgreSQL" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s
   run_c02_bug_m02_06_progress_isolation_suite(s_drv, false)
@@ -4793,7 +4793,7 @@ async test "[Q04-C02-BUG-M02-06] Multi-stage dispatch progress is isolated per a
 }
 
 ///|
-async test "[Q04-C02-06] Multi-replica concurrent drain_due_triggers and expired lease reclamation on SQLite and real PostgreSQL (10-conn pool, SKIP LOCKED)" {
+async test "Multi-replica concurrent drain_due_triggers and expired lease reclamation on SQLite and real PostgreSQL (10-conn pool, SKIP LOCKED)" {
   let s = @driver.SqliteDriver::open_memory()
   let s_drv : &@driver.DatabaseDriver = s
   run_c02_06_concurrent_drain_suite(s_drv, 20, 4)

@@ -1,6 +1,6 @@
 ///|
 /// Per-record-type summary of `@pii` erasure or pseudonymization performed by
-/// `Controller::erase_subject` (`D-09`, `C03-07`, `R-08`).
+/// `Controller::erase_subject`.
 #derive(Eq, Debug)
 pub(all) struct SubjectErasureRecordReport {
   record_name : String
@@ -10,7 +10,7 @@ pub(all) struct SubjectErasureRecordReport {
 }
 
 ///|
-/// Atomic compliance report returned by `Controller::erase_subject` (`D-09`, `C03-07`, `R-08`).
+/// Atomic compliance report returned by `Controller::erase_subject`.
 #derive(Eq, Debug)
 pub(all) struct SubjectErasureReport {
   subject_kind : String
@@ -27,7 +27,7 @@ pub(all) struct SubjectErasureReport {
 
 ///|
 /// Collects every `@sensitivity(Secret)` column name and payload item name across
-/// the entire compiled schema plan (`D-09`, `C03-06`).
+/// the entire compiled schema plan.
 fn collect_all_schema_secret_keys(schema : @core.Schema) -> Map[String, Bool] {
   let out : Map[String, Bool] = Map([])
   let plan = schema.plan()
@@ -57,7 +57,7 @@ fn collect_all_schema_secret_keys(schema : @core.Schema) -> Map[String, Bool] {
 
 ///|
 /// Collects `@sensitivity(Secret)` payload item names declared for `interaction_name`
-/// together with all schema-level `@secret` column names (`D-09`, `C03-06`).
+/// together with all schema-level `@secret` column names.
 fn collect_interaction_secret_keys(
   schema : @core.Schema,
   interaction_name : String,
@@ -284,7 +284,7 @@ fn redact_single_record_secrets(
 ///|
 /// Strips all Pass 4 `@sensitivity(Secret)` columns from every `RecordMutationEvent`'s
 /// `record` and `old_record` (including nested hydrated relations) prior to external exposure
-/// (`DispatchResult.mutations`, `PostCommit`, `RecordMutationSideEffect`, `after_commit`) (`D-09`, `C03-06`).
+/// (`DispatchResult.mutations`, `PostCommit`, `RecordMutationSideEffect`, `after_commit`).
 pub fn Controller::redact_mutation_events(
   self : Controller,
   events : Array[@storage.RecordMutationEvent],
@@ -319,7 +319,7 @@ pub fn Controller::redact_mutation_events(
 
 ///|
 /// Strips all `@sensitivity(Secret)` payload and metadata entries from an `InteractionContext`
-/// prior to exposing it to external post-commit handlers (`D-09`, `C03-06`).
+/// prior to exposing it to external post-commit handlers.
 fn redact_interaction_context_secrets(
   ctx : InteractionContext,
   secret_keys : Map[String, Bool],
@@ -344,7 +344,7 @@ fn redact_interaction_context_secrets(
 
 ///|
 /// Recursively strips keys declared `@sensitivity(Secret)` from JSON objects and scrubs
-/// any plaintext secret values from JSON strings at arbitrary depth (`D-09`, `C03-06`).
+/// any plaintext secret values from JSON strings at arbitrary depth.
 fn redact_json_secrets(
   val : Json,
   secret_keys : Map[String, Bool],
@@ -400,7 +400,7 @@ fn redact_json_string_secrets(
 
 ///|
 /// Scrubs plaintext `@sensitivity(Secret)` values from every human-readable text field
-/// of a `RuntimeError` (including nested `StorageError` and `DriverError` payloads) (`D-09`, `C03-06`).
+/// of a `RuntimeError` (including nested `StorageError` and `DriverError` payloads).
 pub fn sanitize_runtime_error(
   err : RuntimeError,
   secret_values : Array[String],
@@ -711,7 +711,7 @@ fn build_subject_match_exp_for_entity(
 ///|
 /// Topologically orders target fact entities for `Erase` mode so child entities holding
 /// foreign keys or relation paths pointing to parent entities are deleted BEFORE parents,
-/// preventing FK constraint conflicts and broken reference chains (`D-09`, `R-08`).
+/// preventing FK constraint conflicts and broken reference chains.
 fn topological_sort_entities_for_erase(
   storage : @storage.ERStorage,
   target_names : Array[String],
@@ -1079,7 +1079,7 @@ async fn find_matching_pii_relation_links_in_tx(
 
 ///|
 /// Atomically erases or pseudonymizes all `@sensitivity(Pii)` data belonging to
-/// `(subject_kind, subject_id)` inside a single retryable database transaction (`D-09`, `C03-07`, `R-08`):
+/// `(subject_kind, subject_id)` inside a single retryable database transaction:
 /// 1. Collects all target fact entities and relations from `schema.plan().pii_bindings_for_subject(subject_kind)`
 ///    (skipping derived records and filtered/abstract views) and pre-resolves matching record IDs
 ///    along direct or multi-hop FK/relation `subject_key_path`s;

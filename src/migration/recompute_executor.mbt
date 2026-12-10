@@ -170,7 +170,7 @@ fn resolve_default_backfill_value(
 }
 
 ///|
-/// Backfills a single row for `bf` if `bf.property_name` is currently NULL (`REQ-05`, `D-06`).
+/// Backfills a single row for `bf` if `bf.property_name` is currently NULL inside the active migration transaction.
 async fn apply_fact_backfill_row_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
@@ -228,7 +228,7 @@ async fn apply_fact_backfill_row_in_tx(
 ///|
 /// Backfills declared default values (`Literal`, `NowMs`, `NamedGenerator`) on all existing
 /// rows whose newly added fact property column is currently NULL, preserving any already
-/// populated column values and emitting real storage `RecordMutationEvent`s (`REQ-05`, `D-06`).
+/// populated column values and emitting real storage `RecordMutationEvent`s inside the active migration transaction.
 async fn backfill_new_fact_property_defaults_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
@@ -633,7 +633,7 @@ fn build_old_filtered_eval_storage(
 
 ///|
 /// Computes membership enter/leave `RecordMutationEvent`s for added or predicate-changed
-/// `FilteredEntity` and `FilteredRelation` views inside `tx` (`REQ-05`, `D-06`).
+/// `FilteredEntity` and `FilteredRelation` views inside `tx` inside the active migration transaction.
 async fn recompute_filtered_memberships_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
@@ -1225,7 +1225,7 @@ fn manifest_data_context_for_target(
 
 ///|
 /// Re-verifies inside `tx` that all approved `ComputationTakeover` counts still match the
-/// live database before discarding old fact values or records (`REQ-05`, `D-05`, `D-06`).
+/// live database before discarding old fact values or records.
 async fn assert_computation_takeover_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
@@ -1534,7 +1534,7 @@ fn extract_manifest_async_task_table(c : ComputationManifest) -> String? {
 
 ///|
 /// Physically invalidates unapplied (`pending`/`success`) rows in `task_table` directly inside
-/// the active migration transaction `tx` (never opening a nested transaction — `N-01`, `D-06`),
+/// the active migration transaction `tx` (never opening a nested transaction),
 /// deduplicated per table via `invalidated_tables`.
 async fn invalidate_async_task_table_by_name_in_tx(
   tx : &@driver.TransactionConn,
@@ -1562,7 +1562,7 @@ async fn invalidate_async_task_table_by_name_in_tx(
 ///|
 /// Physically invalidates unapplied (`pending`/`success`) async tasks directly inside the
 /// active migration transaction `tx` using `@async_computations.resolve_task_table_name`
-/// and live catalog existence (never opening a nested transaction — `N-01`, `D-06`).
+/// and live catalog existence (never opening a nested transaction).
 async fn invalidate_async_tasks_for_target_in_tx(
   schema : @core.Schema,
   tx : &@driver.TransactionConn,
@@ -1586,8 +1586,8 @@ async fn invalidate_async_tasks_for_target_in_tx(
 
 ///|
 /// Invalidates old unapplied (`pending`/`success`) tasks for every v1 async computation that
-/// was removed, switched to synchronous, or moved to a different `task_record_name` in v2
-/// (`DEF-C5-04`). Runs even when `rebuild_plan` is empty (e.g., async computation removal).
+/// was removed, switched to synchronous, or moved to a different `task_record_name` in v2.
+/// Runs even when `rebuild_plan` is empty (e.g., async computation removal).
 async fn invalidate_retired_async_task_tables_in_tx(
   tx : &@driver.TransactionConn,
   previous_manifest : MigrationManifest,
@@ -1629,7 +1629,7 @@ async fn invalidate_retired_async_task_tables_in_tx(
 
 ///|
 /// Escapes SQL `LIKE` wildcard characters (`\`, `%`, `_`) using `\` as the ESCAPE character
-/// so prefix cleanup in `_RealDictionary_` never matches unrelated computation IDs (`DEF-C5-03`).
+/// so prefix cleanup in `_RealDictionary_` never matches unrelated computation IDs.
 fn escape_sql_like_literal(raw : String) -> String {
   let buf = StringBuilder()
   for c in raw.to_array() {
@@ -1816,7 +1816,7 @@ fn describe_sql_value_for_error(val : @driver.SqlValue?) -> String {
 ///|
 /// Validates all `CheckConstraint`s declared on `host_record`'s physical table inside `tx`
 /// by compiling each check expression via `@storage.compile_check_constraint_ddl` and querying
-/// `SELECT COUNT(*) FROM "<table>" WHERE NOT (<expr>)` (`REQ-05`, `D-05`).
+/// `SELECT COUNT(*) FROM "<table>" WHERE NOT (<expr>)`.
 async fn validate_takeover_preserve_check_constraints_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
@@ -2038,7 +2038,7 @@ async fn validate_takeover_preserve_checks_before_phase1(
 
 ///|
 /// Executes all `TakeoverPreserveExisting` validations, `StateMachine` `__axiom_sm__`
-/// synchronization, and internal cache invalidation atomically inside `tx` (`REQ-05`, `D-05`):
+/// synchronization, and internal cache invalidation atomically inside `tx`:
 /// 1. Non-null columns (`nullable == false`) & `NonNullConstraint` have zero `NULL` values;
 /// 2. `StateMachine` / `RecordStateMachine` state values all belong to declared `states`
 ///    (syncing `__axiom_sm__` for `StateMachine`, and validating non-null non-negative integer
@@ -2775,8 +2775,7 @@ pub(all) struct RecomputeExecutionOutcome {
 
 ///|
 /// Full-graph topological ordering over `rebuild_plan` backed exclusively by the single
-/// authoritative property-level `MigrationDependencyGraph` (`dependency_graph.mbt`,
-/// `DEF-C8-02`, `N-04`):
+/// authoritative property-level `MigrationDependencyGraph` (`dependency_graph.mbt`):
 /// - Uses the exact three-channel graph (`lifecycle:<R>`, `prop:<R>.<P>` / `allprops:<R>`,
 ///   `dict:<D>`) + structural ownership edges (`Entity`/`Relation` before mounted `Property`);
 /// - Never applies coarse runtime `ComputationSourceMap` (`sm_reaches`) hard-edge overrides;
@@ -2904,7 +2903,7 @@ fn sort_rebuild_plan_topologically(
 
 ///|
 /// Precomputed topological plan & handle/decision lookup tables shared by atomic and batched
-/// recomputation paths (`D-06`, single source of truth).
+/// recomputation paths (single source of truth).
 priv struct RecomputePlanMetadata {
   sorted_plan : Array[ComputationRebuildItem]
   handle_by_ctx : Map[String, &@runtime.ComputationHandle]
@@ -3431,9 +3430,9 @@ async fn apply_event_rebuild_properties_row_in_tx(
 
 ///|
 /// Executes affected computations in topological order (`ComputationSourceMap::topo_rank`)
-/// inside `tx` (`REQ-05`, `D-06`), enforcing:
+/// inside `tx`, enforcing:
 /// - `rebuild_output == false` (`Unchanged`/`StateOnly`) never recomputes outputs;
-/// - Pre-rebuild transactional async task invalidation (`N-01`) + `AsyncCompletionHandler`;
+/// - Pre-rebuild transactional async task invalidation + `AsyncCompletionHandler`;
 /// - `EventRebuildHandler` for event-based computations;
 /// - Fact-to-computation takeover (`Property`, `Entity`, `Relation`) discard & rebuild;
 /// - Keyset cursor pagination (`WHERE id > $last_id ORDER BY id ASC LIMIT $batch_size`) for
@@ -3560,7 +3559,7 @@ async fn run_migration_recomputations_in_tx(
 
     // TakeoverPreserveExisting: validate non-null / state-graph / version & fence / CheckConstraints,
     // sync StateMachine `__axiom_sm__` persisted state, and clear stale internal caches without
-    // overwriting existing fact data (`REQ-05`, `D-05`).
+    // overwriting existing fact data.
     if is_preserve_takeover {
       validate_and_sync_takeover_preserve_existing_in_tx(
         controller,
@@ -3650,7 +3649,7 @@ async fn run_migration_recomputations_in_tx(
       continue
     }
 
-    // Enforce-mode existence gate for hard-deletion properties on pre-existing hosts (`D-07`).
+    // Enforce-mode existence gate for hard-deletion properties on pre-existing hosts.
     match audit {
       Some(a) if a.mode == MigrationAuditMode::Enforce =>
         if comp_manifest.target_kind == "property" &&
@@ -4623,7 +4622,7 @@ fn build_seq_seed_attribute_query(
 /// Enforces `ScopedSequenceNoSeed` zero-host assertions and executes `ScopedSequenceSeed`
 /// (`Max` / `Replace`) counter seeding in `_RealDictionary_` under the exact
 /// `__axiom_seq__:<seq_name>:<canonical_scope_json>` key format used by `ScopedSequenceHandle`
-/// (`REQ-05`, `D-06`).
+/// inside the active migration transaction.
 async fn seed_scoped_sequences_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,

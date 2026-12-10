@@ -82,7 +82,7 @@ fn resolve_remapped_sm_output_value(
 
 ///|
 /// Applies an approved `StateGraphMapping` to a `StateMachine`'s persisted state in
-/// `_RealDictionary_` inside `tx` (`REQ-05`, `D-06`, `DEF-C8-01`):
+/// `_RealDictionary_` inside `tx`:
 /// - Remaps only records/global state whose persisted state name is a key in `mapping`
 ///   (`Some(target)` -> `target`, `None` -> `sm_spec.initial_state`);
 /// - Leaves records already in legal states untouched;
@@ -274,7 +274,7 @@ async fn apply_state_graph_mapping_in_tx(
 }
 
 ///|
-/// Enforces the persisted state-name legality invariant (`REQ-05`, `D-06`) for every
+/// Enforces the persisted state-name legality invariant for every
 /// `StateMachine` touched by the migration rebuild plan (including `state-only` items where
 /// `rebuild_output == false`). Raises `MigrationError::InvalidPersistedState` on the first
 /// persisted state outside the target state graph so the surrounding transaction rolls back.

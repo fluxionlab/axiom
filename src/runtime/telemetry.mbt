@@ -1,7 +1,7 @@
 ///|
 /// Structured telemetry event delivered to `TelemetrySink` when an interaction or
 /// event source compiles with `plan.emit_telemetry == true`
-/// (`EventPersistence::TelemetryStream`, `D-06`, `C03-04`).
+/// (`EventPersistence::TelemetryStream`).
 /// All `@secret` payload items are redacted prior to emission.
 #derive(Eq, Debug)
 pub(all) struct TelemetryEvent {
@@ -18,7 +18,7 @@ pub(all) struct TelemetryEvent {
 
 ///|
 /// Pluggable sink trait receiving `TelemetryEvent`s emitted by `EventPersistence::TelemetryStream`
-/// interactions and event sources (`D-06`, `C03-04`).
+/// interactions and event sources.
 /// Errors raised by `emit` are isolated by `Controller` and never roll back committed transactions.
 pub(open) trait TelemetrySink {
   async fn emit(Self, TelemetryEvent) -> Unit

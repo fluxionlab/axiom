@@ -3,7 +3,7 @@
 /// (`Global`, `Entity`, `Relation`, `Property`), both `DataBased` and `EventBased`
 /// tracks, explicit `plan_incremental` (including `IncrementalPlan::Async`
 /// pass-through to `RuntimeHook::on_async_scheduled`), `use_last_value` enforcement,
-/// fail-fast dual non-empty `data_deps` + `event_deps` rejection (`N-02`),
+/// fail-fast dual non-empty `data_deps` + `event_deps` rejection,
 /// and fail-fast missing handler errors.
 pub struct CustomHandle {
   priv handle_id : String
@@ -24,7 +24,7 @@ fn CustomHandle::from_table_map(
   trace : ExecutionTrace,
   callbacks : ComputationCallbacks?,
 ) -> CustomHandle raise @runtime.RuntimeError {
-  // Enforce N-02: reject ambiguous dual non-empty data_deps + event_deps declaration
+  // Enforce track exclusivity: reject ambiguous dual non-empty data_deps + event_deps declaration
   // rather than silently dropping event_deps in the single-track Scheduler router.
   if spec.data_deps.length() > 0 && spec.event_deps.length() > 0 {
     raise @runtime.RuntimeError::ComputationFailed(

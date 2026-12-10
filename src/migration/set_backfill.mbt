@@ -1,6 +1,6 @@
 ///|
 /// White-box execution statistics returned inside `MigrationPlan` to prove set-based SQL
-/// backfill pushdown and Keyset batching invariants (`REQ-06`, `D-06`, `C02-07..C02-10`).
+/// backfill pushdown and Keyset batching invariants and Keyset batching invariants.
 #derive(Eq, Debug)
 pub(all) struct MigrationExecutionStats {
   set_based_sql_backfills : Int32
@@ -838,8 +838,8 @@ fn resolve_set_backfill_table_spec(
 }
 
 ///|
-/// Set-based parameterized SQL backfill for newly added fact property defaults (`Literal` / `NowMs`,
-/// `REQ-06`, `D-06`, `C02-07`). Returns `true` if executed in database via single `UPDATE ... WHERE <col> IS NULL`
+/// Set-based parameterized SQL backfill for newly added fact property defaults (`Literal` / `NowMs`).
+/// Returns `true` if executed in database via single `UPDATE ... WHERE <col> IS NULL`
 /// without pulling any rows into heap memory; returns `false` for `NamedGenerator`, custom codecs,
 /// or `ExternalBlobRef` so caller falls back to the storage row API.
 async fn try_backfill_fact_property_set_sql_in_tx(
@@ -1487,7 +1487,7 @@ async fn sqlite_col_scale_fits_int64_in_tx(
 
 ///|
 /// Builds the exact decimal literal `"1" + "0"*scale` for PostgreSQL exact `NUMERIC`
-/// scale-up prior to `DIV(...)`, avoiding PG's heuristic `rscale` rounding (`DEF-03`).
+/// scale-up prior to `DIV(...)`, avoiding PG's heuristic `rscale` rounding.
 fn pg_pow10_up_literal(scale : Int32) -> String {
   let buf = StringBuilder()
   buf.write_char('1')
@@ -1499,7 +1499,7 @@ fn pg_pow10_up_literal(scale : Int32) -> String {
 
 ///|
 /// Builds the exact decimal literal `"0." + "0"*(scale-1) + "1"` for PostgreSQL exact
-/// `NUMERIC` scale-down after `DIV(...)` (exact multiplication with zero rounding, `DEF-03`).
+/// `NUMERIC` scale-down after `DIV(...)` (exact multiplication with zero rounding).
 fn pg_pow10_down_literal(scale : Int32) -> String {
   if scale <= 0 {
     return "1"
@@ -1515,7 +1515,7 @@ fn pg_pow10_down_literal(scale : Int32) -> String {
 
 ///|
 /// Queries `COUNT(*)` on an optional join table so SQLite `SUM` / `WeightedSummation` /
-/// `Average` overflow bounds safely account for JoinTable fanout or duplicate edges (`DEF-04`).
+/// `Average` overflow bounds safely account for JoinTable fanout or duplicate edges.
 async fn sqlite_join_table_row_count_in_tx(
   tx : &@driver.TransactionConn,
   join_table_opt : String?,
@@ -1754,7 +1754,7 @@ fn self_table_write_conflicts_with_reads(
 
 ///|
 /// Set-based parameterized SQL backfill for `LookupSpec` (both single `Property` and
-/// multi-column `Properties` targets, `REQ-06`, `D-06`, `C02-07`).
+/// multi-column `Properties` targets).
 async fn try_recompute_lookup_set_sql_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
@@ -1811,7 +1811,7 @@ async fn try_recompute_lookup_set_sql_in_tx(
 
   // Upstream `LookupHandle::evaluate_host_lookup` picks min `other_id` from the JoinTable
   // BEFORE checking `target_entity`'s filter/discriminator (`extra_match`). Explicitly fall
-  // back to `handle.compute_full` when targeting a filtered/merged view over JoinTable (`DEF-05`, `R-05`).
+  // back to `handle.compute_full` when targeting a filtered/merged view over JoinTable.
   match (join_plan, src_spec.extra_match) {
     (SetBackfillJoinPlan::JoinTable(..), Some(_)) => return false
     _ => ()
@@ -1870,7 +1870,7 @@ async fn try_recompute_lookup_set_sql_in_tx(
       None => return false
     }
     // On SQLite, ALWAYS check Decimal(hp, hs) target precision bounds (including `scale_factor == 1L`
-    // such as `Int -> Decimal(hp, 0)`) so overflowing rows fall back to `encode_decimal_output` (`DEF-04`).
+    // such as `Int -> Decimal(hp, 0)`) so overflowing rows fall back to `encode_decimal_output`.
     let hp_opt : Int32? = match hcol.logical_kind {
       @storage.ColumnLogicalKind::Decimal(precision~, ..) => Some(precision)
       _ => None
@@ -1998,7 +1998,7 @@ fn extract_direct_source_col(
 ///|
 /// Set-based parameterized SQL backfill for white-box `Keyed GroupBy` & relation-path
 /// Abelian aggregations (`Count`, `Summation`, `WeightedSummation`, `Average`, `Every`, `Any`)
-/// (`REQ-06`, `D-06`, `R-05`, `C02-07`).
+/// with explicit fallback safety.
 async fn try_recompute_abelian_agg_set_sql_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
@@ -2363,7 +2363,7 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
           match d {
             @driver.Dialect::Postgres => {
               // Use arbitrary-precision `DIV(sum * 10^hs, COUNT(*)) * 10^-hs` so PG NEVER
-              // applies heuristic `rscale` rounding before truncation (`DEF-03`).
+              // applies heuristic `rscale` rounding before truncation.
               let sum_num = "CAST(COALESCE(SUM(COALESCE(" +
                 sref +
                 ", 0)), 0) AS NUMERIC)"
@@ -2397,7 +2397,7 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
               let ds = hs - ss
               let factor = if ds == 0 { 1L } else { migration_pow10_i64(ds) }
               // Verify BOTH numerator `SUM * factor` fits Int64 AND every scaled source row
-              // fits target `Decimal(hp, hs)` (`|avg| <= max_i |val_i * factor| <= 10^hp - 1`, `DEF-04`).
+              // fits target `Decimal(hp, hs)` (`|avg| <= max_i |val_i * factor| <= 10^hp - 1`).
               if !sqlite_sum_fits_int64_in_tx(
                   tx,
                   src_spec.table_name,
@@ -2711,7 +2711,7 @@ priv enum SetExtremumKind {
 
 ///|
 /// Set-based parameterized SQL backfill for semilattice extremum operators
-/// (`Min`, `Max`, `LatestBy`, `REQ-06`, `D-06`, `R-05`, `C02-07`), matching exact
+/// (`Min`, `Max`, `LatestBy`), matching exact
 /// tie-breaking `(order_field ASC/DESC, [tie_breaker DESC NULLS LAST], id ASC/DESC)`,
 /// UTF-8 codepoint (`COLLATE "C"`) text ordering, and empty-group vs NULL-value distinction.
 async fn try_recompute_extremum_set_sql_in_tx(
@@ -2775,7 +2775,7 @@ async fn try_recompute_extremum_set_sql_in_tx(
     None => return false
   }
   // On SQLite, ALWAYS check Decimal(hp, hs) target precision bounds (including `scale_factor == 1L`
-  // such as `Int -> Decimal(hp, 0)`) so overflowing rows fall back to `encode_decimal_output` (`DEF-04`).
+  // such as `Int -> Decimal(hp, 0)`) so overflowing rows fall back to `encode_decimal_output`.
   let hp_opt : Int32? = match hcol.logical_kind {
     @storage.ColumnLogicalKind::Decimal(precision~, ..) => Some(precision)
     _ => None
@@ -2987,7 +2987,7 @@ async fn try_recompute_extremum_set_sql_in_tx(
 /// `Every`, `Any`, `Min`, `Max`, `LatestBy`) targeting concrete entity/relation properties.
 /// Returns `true` when executed in-DB (zero full-table heap load) and `false` whenever
 /// a computation uses callbacks, non-local predicates, unsupported types, or requires
-/// fallback to `handle.compute_full` (`REQ-06`, `D-06`, `R-05`).
+/// fallback to `handle.compute_full`.
 async fn try_recompute_computation_set_sql_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,

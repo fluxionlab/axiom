@@ -60,7 +60,7 @@ fn wb_has_key_intersection(
 }
 
 ///|
-test "[Q04-C1-D1] D-C12-01 subscription-relevance symmetry across DataDepSpec & attribute_query matrix" {
+test "subscription-relevance symmetry across DataDepSpec & attribute_query matrix" {
   let schema = @core.Schema::new(
     entities=[
       @core.Entity::new("SymCust", properties=[

@@ -1,13 +1,13 @@
 ///|
-/// Dedicated system table tracking phased migration execution runs (`D-08`, `REQ-06`).
+/// Dedicated system table tracking phased migration execution runs.
 let migration_run_state_table_name : String = "_MigrationRunState_"
 
 ///|
-/// Dedicated system table recording idempotent completed DDL/manifest operations per run (`D-08`, `REQ-06`).
+/// Dedicated system table recording idempotent completed DDL/manifest operations per run.
 let migration_op_log_table_name : String = "_MigrationOpLog_"
 
 ///|
-/// Strictly monotonic execution phase of an online schema migration run (`D-08`).
+/// Strictly monotonic execution phase of an online schema migration run.
 #derive(Eq, Debug)
 pub(all) enum MigrationPhase {
   Pending
@@ -103,7 +103,7 @@ pub fn MigrationRunStatus::from_str(s : String) -> MigrationRunStatus? {
 
 ///|
 /// Durable batch progress cursor stored inside `_MigrationRunState_.checkpoint_json`
-/// for Keyset batched short-transaction migrations (`REQ-06`, `D-06`).
+/// for Keyset batched short-transaction migrations.
 #derive(Eq, Debug)
 pub(all) struct MigrationBatchCheckpoint {
   stage : String
@@ -207,7 +207,7 @@ pub fn MigrationBatchCheckpoint::from_json_string(
 }
 
 ///|
-/// Persisted row in `_MigrationRunState_` (`D-08`, `REQ-06`).
+/// Persisted row in `_MigrationRunState_`.
 #derive(Eq, Debug)
 pub(all) struct MigrationRunState {
   id : String
@@ -221,7 +221,7 @@ pub(all) struct MigrationRunState {
 }
 
 ///|
-/// Persisted row in `_MigrationOpLog_` (`D-08`, `REQ-06`).
+/// Persisted row in `_MigrationOpLog_`.
 #derive(Eq, Debug)
 pub(all) struct MigrationOpLogEntry {
   migration_id : String
@@ -722,7 +722,7 @@ async fn next_monotonic_run_timestamp(
 ///|
 /// Begins a new migration run or resumes an existing unfinished run for `target_model_hash`.
 /// Raises `MigrationError::MigrationRunConflict` if an unfinished run targets a different
-/// `target_model_hash`, preventing silent cross-model `_MigrationOpLog_` mixing (`D-08`, `REQ-06`).
+/// `target_model_hash`, preventing silent cross-model `_MigrationOpLog_` mixing.
 async fn begin_or_resume_migration_run(
   driver : &@driver.DatabaseDriver,
   target_model_hash : String,
@@ -964,7 +964,7 @@ async fn update_migration_run_phase_in_tx(
 
 ///|
 /// Atomically persists (or clears) `_MigrationRunState_.checkpoint_json` inside an active
-/// batch transaction `tx` (`REQ-06`, `D-06`).
+/// batch transaction `tx`.
 async fn update_migration_run_checkpoint_in_tx(
   tx : &@driver.TransactionConn,
   migration_id : String,
