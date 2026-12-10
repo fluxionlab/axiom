@@ -155,6 +155,17 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn event_dep_sources(
 }
 
 ///|
+pub impl @runtime.ComputationHandle for CustomHandle with fn event_interaction_names(
+  self,
+) {
+  if self.is_event_track {
+    collect_event_dep_interaction_names(self.spec.event_deps)
+  } else {
+    []
+  }
+}
+
+///|
 pub impl @runtime.ComputationHandle for CustomHandle with fn plan_incremental(
   self,
   event,

@@ -1096,6 +1096,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
               mutation_type: @core.MutationEventKind::Create,
               keys: [],
               phase: @core.ComputationPhase::Normal,
+              interaction_names: [],
             },
           ]),
           callback_name: "event_prop_tx",

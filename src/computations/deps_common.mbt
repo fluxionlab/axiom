@@ -1616,6 +1616,33 @@ fn collect_event_dep_sources(
 }
 
 ///|
+/// Extracts deduplicated exact interaction names for `_InteractionEvent_` dependencies.
+/// Returns an empty array if no `_InteractionEvent_` dependency is present or if any
+/// `_InteractionEvent_` dependency omits `interaction_names` (wildcard fallback).
+fn collect_event_dep_interaction_names(
+  event_deps : Array[@core.EventDepSpec],
+) -> Array[String] {
+  let names : Array[String] = []
+  let mut has_interaction_dep = false
+  for dep in event_deps {
+    if dep.record_name == @core.interaction_event_entity_name {
+      has_interaction_dep = true
+      if dep.interaction_names.length() == 0 {
+        return []
+      }
+      for iname in dep.interaction_names {
+        push_unique_str(names, iname)
+      }
+    }
+  }
+  if has_interaction_dep {
+    names
+  } else {
+    []
+  }
+}
+
+///|
 /// Tests whether a single `@storage.RecordMutationEvent` matches `dep`.
 fn event_matches_dep(
   dep : @core.EventDepSpec,
@@ -1628,6 +1655,16 @@ fn event_matches_dep(
     dep.mutation_type == event.kind
   if !kind_ok {
     return false
+  }
+  if dep.interaction_names.length() > 0 {
+    let ev_interaction = match event.record {
+      Some(rec) => rec.get("interaction_name").bind(@driver.SqlValue::as_text)
+      None => None
+    }
+    match ev_interaction {
+      Some(iname) if dep.interaction_names.contains(iname) => ()
+      _ => return false
+    }
   }
   if dep.keys.length() == 0 {
     return true

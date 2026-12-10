@@ -649,6 +649,12 @@ fn encode_event_dep_spec(dep : @core.EventDepSpec) -> Json {
   )
   obj.set("keys", string_array_to_json(sorted_strings(dep.keys)))
   obj.set("phase", Json::string(computation_phase_str(dep.phase)))
+  if dep.interaction_names.length() > 0 {
+    obj.set(
+      "interaction_names",
+      string_array_to_json(sorted_strings(dep.interaction_names)),
+    )
+  }
   Json::object(obj)
 }
 
@@ -979,6 +985,35 @@ fn encode_admission_snapshot(snap : @core.AdmissionSnapshot) -> Json {
         lobj.set("tag", Json::string("MatchLock"))
         lobj.set("record_name", Json::string(record_name))
         lobj.set("match_exp", encode_bool_exp(match_exp))
+        lobj.set(
+          "attribute_query",
+          string_array_to_json(sorted_strings(attribute_query)),
+        )
+      }
+      @core.AdmissionLockMode::HierarchyLock(
+        record_name~,
+        parent_key~,
+        root_id_path~,
+        direction~,
+        include_self~,
+        max_depth~,
+        attribute_query~,
+      ) => {
+        lobj.set("tag", Json::string("HierarchyLock"))
+        lobj.set("record_name", Json::string(record_name))
+        lobj.set("parent_key", Json::string(parent_key))
+        lobj.set("root_id_path", Json::string(root_id_path))
+        lobj.set(
+          "direction",
+          Json::string(
+            match direction {
+              @core.HierarchyDirection::Descendants => "Descendants"
+              @core.HierarchyDirection::Ancestors => "Ancestors"
+            },
+          ),
+        )
+        lobj.set("include_self", Json::boolean(include_self))
+        lobj.set("max_depth", Json::number(max_depth.to_double()))
         lobj.set(
           "attribute_query",
           string_array_to_json(sorted_strings(attribute_query)),

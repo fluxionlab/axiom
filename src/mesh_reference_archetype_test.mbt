@@ -167,9 +167,7 @@ fn mesh_account_mod() -> @axiom.SchemaModule {
 /// (`HierarchyMatch` + `AdmissionSnapshot` subtree lock), `DriveVersion` pointer multi-column
 /// `LookupSpec`, and cross-module keyless `KeyEquiJoin` `SummationSpec` + `LatestBySpec`
 /// targeting `Workspace` in `account_mod` without any physical `Relation`.
-fn mesh_workspace_drive_mod(
-  subtree_lock_root_id~ : String = "node_root_a",
-) -> @axiom.SchemaModule {
+fn mesh_workspace_drive_mod() -> @axiom.SchemaModule {
   let drive_version = @axiom.Entity::new("DriveVersion", properties=[
     @axiom.Property::string("workspace_id"),
     @axiom.Property::string("version_tag"),
@@ -246,15 +244,13 @@ fn mesh_workspace_drive_mod(
     ),
     admission_snapshot=Some(
       @axiom.AdmissionSnapshot::new([
-        @axiom.AdmissionLockMode::MatchLock(
+        @axiom.AdmissionLockMode::HierarchyLock(
           record_name="DriveNode",
-          match_exp=@axiom.BoolExp::hierarchy_match(
-            parent_key="parent_id",
-            root_id=Json::string(subtree_lock_root_id),
-            direction=@axiom.HierarchyDirection::Descendants,
-            include_self=true,
-            max_depth=64,
-          ),
+          parent_key="parent_id",
+          root_id_path="payload.root_folder_id",
+          direction=@axiom.HierarchyDirection::Descendants,
+          include_self=true,
+          max_depth=64,
           attribute_query=["id", "name", "parent_id", "lock_touches"],
         ),
       ]),
@@ -1082,13 +1078,12 @@ fn mesh_canvas_companion_mod() -> @axiom.SchemaModule {
 ///|
 /// Closed-world compilation of all 6 independent Mesh `SchemaModule`s.
 fn build_mesh_archetype_schema(
-  subtree_lock_root_id~ : String = "node_root_a",
   with_view_count_binding~ : Bool = false,
   with_v2_migration_bindings~ : Bool = false,
 ) -> @axiom.Schema raise Error {
   @axiom.Schema::compile([
     mesh_account_mod(),
-    mesh_workspace_drive_mod(subtree_lock_root_id~),
+    mesh_workspace_drive_mod(),
     mesh_project_index_mod(
       with_view_count_binding~,
       with_v2_migration_bindings~,
@@ -1746,7 +1741,7 @@ async fn run_mesh_loops_1_and_2(
   drv : &@axiom.DatabaseDriver,
   label : String,
 ) -> Unit raise Error {
-  let schema = build_mesh_archetype_schema(subtree_lock_root_id="node_root_a")
+  let schema = build_mesh_archetype_schema()
 
   // Verify closed-world 6-module compilation plan invariants:
   // - zero physical relations (Workspace <-> DriveNode uses keyless KeyEquiJoin)
@@ -1856,11 +1851,18 @@ async fn run_mesh_loops_1_and_2(
   let tree_nodes : Array[
     (String, String, @axiom.SqlValue, String, Int64, Int64),
   ] = [
-    ("node_root_a", "ws_alpha", @axiom.SqlValue::Null, "RootA", 100L, 1000L),
+    (
+      "folder_alpha_root",
+      "ws_alpha",
+      @axiom.SqlValue::Null,
+      "RootA",
+      100L,
+      1000L,
+    ),
     (
       "node_a_l1",
       "ws_alpha",
-      @axiom.SqlValue::Text("node_root_a"),
+      @axiom.SqlValue::Text("folder_alpha_root"),
       "Level1",
       200L,
       2000L,
@@ -1939,7 +1941,7 @@ async fn run_mesh_loops_1_and_2(
     "DriveNode",
     match_exp=@axiom.MatchExp::HierarchyMatch(
       parent_key="parent_id",
-      root_id=@axiom.SqlValue::Text("node_root_a"),
+      root_id=@axiom.SqlValue::Text("folder_alpha_root"),
       direction=@axiom.HierarchyDirection::Descendants,
       include_self=true,
       max_depth=64,
@@ -1950,16 +1952,16 @@ async fn run_mesh_loops_1_and_2(
   assert_eq(
     desc_ids,
     [
-      "node_a_l1", "node_a_l2", "node_a_l3", "node_a_l4", "node_a_l5", "node_root_a",
+      "folder_alpha_root", "node_a_l1", "node_a_l2", "node_a_l3", "node_a_l4", "node_a_l5",
     ],
-    msg=label + ": Descendants(node_root_a, include_self=true)",
+    msg=label + ": Descendants(folder_alpha_root, include_self=true)",
   )
 
   let desc_no_self = ctrl.find_records(
     "DriveNode",
     match_exp=@axiom.MatchExp::HierarchyMatch(
       parent_key="parent_id",
-      root_id=@axiom.SqlValue::Text("node_root_a"),
+      root_id=@axiom.SqlValue::Text("folder_alpha_root"),
       direction=@axiom.HierarchyDirection::Descendants,
       include_self=false,
       max_depth=64,
@@ -1982,16 +1984,18 @@ async fn run_mesh_loops_1_and_2(
   assert_eq(
     anc_ids,
     [
-      "node_a_l1", "node_a_l2", "node_a_l3", "node_a_l4", "node_a_l5", "node_root_a",
+      "folder_alpha_root", "node_a_l1", "node_a_l2", "node_a_l3", "node_a_l4", "node_a_l5",
     ],
-    msg=label + ": Ancestors(node_a_l5) reaches node_root_a without siblings",
+    msg=label +
+      ": Ancestors(node_a_l5) reaches folder_alpha_root without siblings",
   )
 
-  // 1a (cont). Verify Protected LockDriveSubtree with AdmissionSnapshot HierarchyMatch lock
+  // 1a (cont). Verify Protected LockDriveSubtree with dynamic AdmissionLockMode::HierarchyLock
   let _ = ctrl.dispatch(
     "LockDriveSubtree",
     @axiom.InteractionContext::new(
       payload=Map([
+        ("root_folder_id", @axiom.SqlValue::Text("folder_alpha_root")),
         ("target_node_id", @axiom.SqlValue::Text("node_a_l5")),
         ("next_touches", @axiom.SqlValue::Int(1L)),
       ]),
@@ -2000,9 +2004,10 @@ async fn run_mesh_loops_1_and_2(
   assert_eq(
     locked_subtree_log,
     [
-      "node_a_l1", "node_a_l2", "node_a_l3", "node_a_l4", "node_a_l5", "node_root_a",
+      "folder_alpha_root", "node_a_l1", "node_a_l2", "node_a_l3", "node_a_l4", "node_a_l5",
     ],
-    msg=label + ": AdmissionSnapshot captured exact subtree excluding siblings",
+    msg=label +
+      ": AdmissionSnapshot captured exact dynamic subtree excluding siblings",
   )
   let leaf_after_lock = ctrl
     .find_one(
@@ -2019,6 +2024,7 @@ async fn run_mesh_loops_1_and_2(
       "LockDriveSubtree",
       @axiom.InteractionContext::new(
         payload=Map([
+          ("root_folder_id", @axiom.SqlValue::Text("folder_alpha_root")),
           ("target_node_id", @axiom.SqlValue::Text("node_root_b")),
           ("next_touches", @axiom.SqlValue::Int(99L)),
         ]),
@@ -2032,6 +2038,24 @@ async fn run_mesh_loops_1_and_2(
   assert_true(
     sibling_denied,
     msg=label + ": sibling outside locked subtree must raise AdmissionDenied",
+  )
+
+  // Dynamically locking sibling subtree `node_root_b` with the exact same compiled schema
+  let _ = ctrl.dispatch(
+    "LockDriveSubtree",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("root_folder_id", @axiom.SqlValue::Text("node_root_b")),
+        ("target_node_id", @axiom.SqlValue::Text("node_b_l1")),
+        ("next_touches", @axiom.SqlValue::Int(2L)),
+      ]),
+    ),
+  )
+  assert_eq(
+    locked_subtree_log,
+    ["node_b_l1", "node_root_b"],
+    msg=label +
+      ": dynamic HierarchyLock switches root subtree at runtime without recompiling schema",
   )
 
   // 1b. Multi-column Lookup (`DriveNode.current_version_id -> DriveVersion`):
@@ -2391,7 +2415,7 @@ async fn run_mesh_loops_1_and_2(
       payload=Map([
         ("id", @axiom.SqlValue::Text("node_a_peak")),
         ("workspace_id", @axiom.SqlValue::Text("ws_alpha")),
-        ("parent_id", @axiom.SqlValue::Text("node_root_a")),
+        ("parent_id", @axiom.SqlValue::Text("folder_alpha_root")),
         ("owner_user_id", @axiom.SqlValue::Text("usr_alice")),
         ("name", @axiom.SqlValue::Text("PeakLeaf.mov")),
         ("node_kind", @axiom.SqlValue::Text("asset")),
@@ -2891,9 +2915,7 @@ async test "[Q06-C3-M2] Mesh 6-module archetype Loops 1-2 + PG dual-connection s
       let drv_b : &@axiom.DatabaseDriver = (pg_b : &@axiom.DatabaseDriver)
       defer @async.protect_from_cancel(async fn() { @axiom.close_driver(drv_b) })
 
-      let schema = build_mesh_archetype_schema(
-        subtree_lock_root_id="node_root_a",
-      )
+      let schema = build_mesh_archetype_schema()
       let clock_a = @axiom.ManualClock::new(initial_ms=1710000100000L)
       let clock_b = @axiom.ManualClock::new(initial_ms=1710000100000L)
       let ctrl_a = wire_mesh_controller(schema, drv_a, clock=clock_a)
@@ -2901,8 +2923,8 @@ async test "[Q06-C3-M2] Mesh 6-module archetype Loops 1-2 + PG dual-connection s
       ctrl_a.setup_with_mode(@axiom.SetupMode::Attach)
       ctrl_b.setup_with_mode(@axiom.SetupMode::Attach)
 
-      // 3. Real PG dual-connection AdmissionSnapshot HierarchyMatch FOR UPDATE serialization:
-      //    Conn A holds subtree lock on `node_root_a` (covering `node_a_l5`) while:
+      // 3. Real PG dual-connection dynamic AdmissionLockMode::HierarchyLock FOR UPDATE serialization:
+      //    Conn A holds subtree lock on `folder_alpha_root` (covering `node_a_l5`) while:
       //    - Conn B updates sibling `node_root_b` UNBLOCKED
       //    - Conn B attempts `FOR UPDATE` on `node_a_l5` and MUST wait until Conn A commits
       let timeline : Array[String] = []
@@ -2938,6 +2960,7 @@ async test "[Q06-C3-M2] Mesh 6-module archetype Loops 1-2 + PG dual-connection s
             "LockDriveSubtree",
             @axiom.InteractionContext::new(
               payload=Map([
+                ("root_folder_id", @axiom.SqlValue::Text("folder_alpha_root")),
                 ("target_node_id", @axiom.SqlValue::Text("node_a_l5")),
               ]),
             ),
@@ -3398,7 +3421,7 @@ async fn run_mesh_loops_3_and_4(
   let replica_drv : &@axiom.DatabaseDriver = (
     replica_proxy : &@axiom.DatabaseDriver)
 
-  let schema = build_mesh_archetype_schema(subtree_lock_root_id="node_root_a")
+  let schema = build_mesh_archetype_schema()
   let clock = @axiom.ManualClock::new(initial_ms=1720000000000L)
   let blob_store = @axiom.InMemoryBlobStore::new()
   let outbox_engine = @axiom.OutboxEngine::new(schema, clock~)
@@ -4447,7 +4470,6 @@ async fn run_mesh_loops_3_and_4(
 
   // Add external ComputationBinding counting GetProject visits -> auto-upgrades to TransactionalWrite!
   let upgraded_schema = build_mesh_archetype_schema(
-    subtree_lock_root_id="node_root_a",
     with_view_count_binding=true,
   )
   let get_plan_after = upgraded_schema.plan
@@ -4537,10 +4559,7 @@ async fn run_mesh_v1_to_v2_migration(
   let engine = @axiom.MigrationEngine::new()
 
   // V1: 6-module Mesh schema where Project.clip_count is a plain nullable fact column
-  let s_v1 = build_mesh_archetype_schema(
-    subtree_lock_root_id="node_root_a",
-    with_v2_migration_bindings=false,
-  )
+  let s_v1 = build_mesh_archetype_schema(with_v2_migration_bindings=false)
   let v1_has_clip_pid_idx = s_v1.plan.inferred_indexes
     .iter()
     .any(fn(idx) {
@@ -4634,10 +4653,7 @@ async fn run_mesh_v1_to_v2_migration(
   }
 
   // V2: Add external KeyEquiJoin Count takeover on Project.clip_count + Custom DataBased Project.clip_summary
-  let s_v2 = build_mesh_archetype_schema(
-    subtree_lock_root_id="node_root_a",
-    with_v2_migration_bindings=true,
-  )
+  let s_v2 = build_mesh_archetype_schema(with_v2_migration_bindings=true)
   let v2_has_clip_pid_idx = s_v2.plan.inferred_indexes
     .iter()
     .any(fn(idx) {
@@ -4833,9 +4849,7 @@ async test "[Q06-C3-M4] Mesh 6-module archetype Loops 3-4 + PG multi-connection 
       // Emit 12 MediaJobs into `_Outbox_` (`mesh.media.generate`) and race 4 independent PG
       // connection pools calling `claim_outbox_batch` (`FOR UPDATE SKIP LOCKED`), settling each
       // claimed job via `settle_external_process` and acking via `ack_outbox`.
-      let schema = build_mesh_archetype_schema(
-        subtree_lock_root_id="node_root_a",
-      )
+      let schema = build_mesh_archetype_schema()
       let clock = @axiom.ManualClock::new(initial_ms=1720000500000L)
       let outbox_main = @axiom.OutboxEngine::new(schema, clock~)
       let trig_main = @axiom.ScheduledTriggerEngine::new(schema, clock~)

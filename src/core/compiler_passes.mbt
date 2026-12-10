@@ -287,6 +287,36 @@ fn WatchAccumulator::record_event_entity_subscription(
 }
 
 ///|
+fn WatchAccumulator::record_event_entity_interaction_names(
+  self : WatchAccumulator,
+  record_name : String,
+  interaction_names : Array[String],
+  interaction_event_entities : Map[String, Bool],
+) -> Unit {
+  if !interaction_event_entities.contains(record_name) {
+    return
+  }
+  let is_default_event_entity = record_name == interaction_event_entity_name
+  if interaction_names.length() == 0 {
+    self.event_entity_wildcards[record_name] = true
+    if is_default_event_entity {
+      self.wildcard_interaction = true
+    }
+  } else {
+    let prev = self.event_entity_names.get(record_name).unwrap_or([])
+    self.event_entity_names[record_name] = union_sorted_strings(
+      prev,
+      sort_dedup_strings(interaction_names),
+    )
+    if is_default_event_entity {
+      for n in interaction_names {
+        self.interaction_names.push(n)
+      }
+    }
+  }
+}
+
+///|
 fn WatchAccumulator::finalize(
   self : WatchAccumulator,
   binding_id : String,
@@ -753,9 +783,9 @@ fn run_pass_2_for_binding(
                 ed.mutation_type,
                 MutationEventKind::Create,
               ) {
-              acc.record_event_entity_subscription(
+              acc.record_event_entity_interaction_names(
                 ed.record_name,
-                None,
+                ed.interaction_names,
                 interaction_event_entities,
               )
             }
@@ -844,9 +874,9 @@ fn run_pass_2_for_binding(
             ed.mutation_type,
             MutationEventKind::Create,
           ) {
-          acc.record_event_entity_subscription(
+          acc.record_event_entity_interaction_names(
             ed.record_name,
-            None,
+            ed.interaction_names,
             interaction_event_entities,
           )
         }
@@ -917,7 +947,9 @@ fn collect_admission_locked_records_from_snapshot(
     Some(s) =>
       for lock in s.locks {
         match lock {
-          RecordLock(record_name~, ..) | MatchLock(record_name~, ..) =>
+          RecordLock(record_name~, ..)
+          | MatchLock(record_name~, ..)
+          | AdmissionLockMode::HierarchyLock(record_name~, ..) =>
             out.push(record_name)
         }
       }
@@ -2815,6 +2847,16 @@ fn extract_indexes_from_admission_snapshot(
               record_name,
               match_exp,
               "AdmissionSnapshot MatchLock on \{owner_label}",
+              idx,
+              phys_cols_map,
+              candidates,
+            )
+          AdmissionLockMode::HierarchyLock(record_name~, parent_key~, ..) =>
+            push_index_candidate(
+              record_name,
+              [parent_key],
+              None,
+              "inferred from AdmissionSnapshot HierarchyLock parent_key on \{owner_label}",
               idx,
               phys_cols_map,
               candidates,

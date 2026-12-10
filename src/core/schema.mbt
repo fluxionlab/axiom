@@ -1551,6 +1551,7 @@ fn validate_event_deps(
   entity_prop_maps : Map[String, Map[String, Property]],
   entity_rel_props : Map[String, Map[String, String]],
   relation_prop_maps : Map[String, Map[String, Property]],
+  interaction_map : Map[String, Interaction],
 ) -> Unit raise SchemaError {
   let seen : Map[String, Bool] = Map([])
   for d in deps {
@@ -1569,6 +1570,24 @@ fn validate_event_deps(
         ref_kind="Record",
         ref_name=d.record_name,
       )
+    }
+    for iname in d.interaction_names {
+      match interaction_map.get(iname) {
+        None =>
+          raise SchemaError::UnknownReference(
+            owner_kind="EventDepSpec",
+            owner_name="\{owner}.\{d.alias_name}",
+            ref_kind="Interaction",
+            ref_name=iname,
+          )
+        Some(it) =>
+          if it.event_entity_name != d.record_name {
+            raise SchemaError::InvalidComputation(
+              owner~,
+              detail="EventDepSpec '\{d.alias_name}' interaction_names entry '\{iname}' uses event entity '\{it.event_entity_name}', not '\{d.record_name}'",
+            )
+          }
+      }
     }
     validate_mutation_event_keys(
       "EventDepSpec",
@@ -1631,6 +1650,7 @@ fn validate_computation_spec(
   entity_rel_props : Map[String, Map[String, String]],
   relation_prop_maps : Map[String, Map[String, Property]],
   dict_map : Map[String, RealDictionary],
+  interaction_map : Map[String, Interaction],
 ) -> Unit raise SchemaError {
   validate_async_config(owner, spec.async_config())
   match spec {
@@ -1871,7 +1891,7 @@ fn validate_computation_spec(
           }
           validate_event_deps(
             owner, event_deps, entity_map, relation_map, entity_prop_maps, entity_rel_props,
-            relation_prop_maps,
+            relation_prop_maps, interaction_map,
           )
         }
       }
@@ -2127,6 +2147,7 @@ fn validate_computation_spec(
         entity_prop_maps,
         entity_rel_props,
         relation_prop_maps,
+        interaction_map,
       )
     }
     Min(m) => {
@@ -2416,6 +2437,53 @@ fn validate_admission_snapshot(
             validate_record_match_exp(
               owner_kind, owner_name, record_name, match_exp, entity_map, relation_map,
               entity_prop_maps, entity_rel_props, relation_prop_maps,
+            )
+          }
+          AdmissionLockMode::HierarchyLock(
+            record_name~,
+            parent_key~,
+            root_id_path~,
+            direction~,
+            include_self~,
+            max_depth~,
+            ..
+          ) => {
+            if !is_known_record(record_name, entity_map, relation_map) {
+              raise SchemaError::UnknownReference(
+                owner_kind~,
+                owner_name~,
+                ref_kind="Record",
+                ref_name=record_name,
+              )
+            }
+            if !is_valid_dotted_path(root_id_path) {
+              raise SchemaError::InvalidInteraction(
+                interaction=owner_name,
+                detail="HierarchyLock root_id_path '\{root_id_path}' must be a valid dotted path",
+              )
+            }
+            if max_depth <= 0 {
+              raise SchemaError::InvalidInteraction(
+                interaction=owner_name,
+                detail="HierarchyLock max_depth must be positive on '\{record_name}'",
+              )
+            }
+            validate_record_match_exp(
+              owner_kind,
+              owner_name,
+              record_name,
+              BoolExp::HierarchyMatch(
+                parent_key~,
+                root_id=Json::string("__placeholder__"),
+                direction~,
+                include_self~,
+                max_depth~,
+              ),
+              entity_map,
+              relation_map,
+              entity_prop_maps,
+              entity_rel_props,
+              relation_prop_maps,
             )
           }
         }

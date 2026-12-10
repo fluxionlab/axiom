@@ -457,6 +457,46 @@ async fn acquire_admission_snapshot(
           snapshot.put(record_name, rec)
         }
       }
+      @core.AdmissionLockMode::HierarchyLock(
+        record_name~,
+        parent_key~,
+        root_id_path~,
+        direction~,
+        include_self~,
+        max_depth~,
+        attribute_query~,
+      ) =>
+        match extract_context_path_string(ctx, root_id_path) {
+          Some(root_id) => {
+            let storage_match = @storage.MatchExp::HierarchyMatch(
+              parent_key~,
+              root_id=@driver.SqlValue::Text(root_id),
+              direction~,
+              include_self~,
+              max_depth~,
+            )
+            let query = build_admission_attribute_query(attribute_query)
+            let lock_mode = if use_for_update {
+              Some(@storage.RowLockMode::ForUpdate)
+            } else {
+              None
+            }
+            let rows = storage.find_in_tx(
+              tx,
+              record_name,
+              match_exp=storage_match,
+              query~,
+              for_update=use_for_update,
+              lock_mode~,
+            ) catch {
+              err => raise RuntimeError::Storage(err)
+            }
+            for rec in rows {
+              snapshot.put(record_name, rec)
+            }
+          }
+          None => ()
+        }
     }
   }
   snapshot.seal()

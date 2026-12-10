@@ -327,6 +327,82 @@ pub impl @runtime.ComputationHandle for RealTimeHandle with fn plan_incremental(
 }
 
 ///|
+/// Extracted targeted wake-up metadata from a synthetic `_ClockTick_` event emitted
+/// by `ScheduledTriggerEngine::execute_realtime_trigger`.
+priv struct TargetedClockTick {
+  host_entity : String
+  record_id : String
+  trigger_key : String?
+  generation_fence : Int64?
+}
+
+///|
+fn extract_targeted_clock_tick(
+  event : @storage.RecordMutationEvent,
+) -> TargetedClockTick? {
+  match event.record {
+    None => None
+    Some(rec) => {
+      let host_entity = match
+        rec.get("host_entity").bind(@driver.SqlValue::as_text) {
+        Some(s) if s.length() > 0 => s
+        _ => return None
+      }
+      let record_id = match
+        rec.get("record_id").bind(@driver.SqlValue::as_text) {
+        Some(s) if s.length() > 0 => s
+        _ => return None
+      }
+      let trigger_key = match
+        rec.get("trigger_key").bind(@driver.SqlValue::as_text) {
+        Some(s) if s.length() > 0 => Some(s)
+        _ => None
+      }
+      let generation_fence = match rec.get("generation_fence") {
+        Some(@driver.SqlValue::Int(g)) => Some(g)
+        _ => None
+      }
+      Some({ host_entity, record_id, trigger_key, generation_fence, })
+    }
+  }
+}
+
+///|
+async fn RealTimeHandle::matches_targeted_clock_tick(
+  self : RealTimeHandle,
+  ctx : @runtime.ComputationContext,
+  tick : TargetedClockTick,
+  host_id : String?,
+) -> Bool raise @runtime.RuntimeError {
+  if tick.host_entity != rt_target_record_name(self.target_scope) {
+    return false
+  }
+  let expected_host_key = rt_host_key(host_id)
+  if tick.record_id != expected_host_key {
+    return false
+  }
+  match tick.trigger_key {
+    Some(tk) => {
+      let expected_tk = "realtime:" + self.handle_id + ":" + expected_host_key
+      if tk != expected_tk {
+        return false
+      }
+    }
+    None => ()
+  }
+  match tick.generation_fence {
+    Some(fence) =>
+      match ctx.get_global_value(rt_gen_key(self.handle_id, host_id)) {
+        Some(@driver.SqlValue::Int(stored_gen)) if stored_gen != fence =>
+          return false
+        _ => ()
+      }
+    None => ()
+  }
+  self.is_host_due(ctx, host_id)
+}
+
+///|
 pub impl @runtime.ComputationHandle for RealTimeHandle with fn resolve_target_ids(
   self,
   ctx,
@@ -335,17 +411,34 @@ pub impl @runtime.ComputationHandle for RealTimeHandle with fn resolve_target_id
   match self.target_scope {
     @runtime.ComputationTarget::Property(entity~, ..) =>
       if event.record_name == @runtime.clock_tick_event_record_name {
-        let all_ids = find_all_host_ids(ctx, entity)
-        let due_ids : Array[String] = []
-        for rid in all_ids {
-          if self.is_host_due(ctx, Some(rid)) {
-            due_ids.push(rid)
+        match extract_targeted_clock_tick(event) {
+          Some(tick) => {
+            if tick.host_entity != entity {
+              self.trace.record_skip()
+              return []
+            }
+            let rid = tick.record_id
+            if self.matches_targeted_clock_tick(ctx, tick, Some(rid)) {
+              [rid]
+            } else {
+              self.trace.record_skip()
+              []
+            }
+          }
+          None => {
+            let all_ids = find_all_host_ids(ctx, entity)
+            let due_ids : Array[String] = []
+            for rid in all_ids {
+              if self.is_host_due(ctx, Some(rid)) {
+                due_ids.push(rid)
+              }
+            }
+            if due_ids.length() == 0 {
+              self.trace.record_skip()
+            }
+            due_ids
           }
         }
-        if due_ids.length() == 0 {
-          self.trace.record_skip()
-        }
-        due_ids
       } else {
         resolve_property_data_dep_target_ids(
           ctx,
@@ -379,7 +472,11 @@ pub impl @runtime.ComputationHandle for RealTimeHandle with fn compute_increment
   _last_value,
 ) {
   if event.record_name == @runtime.clock_tick_event_record_name {
-    if !self.is_host_due(ctx, host_id) {
+    let is_due = match extract_targeted_clock_tick(event) {
+      Some(tick) => self.matches_targeted_clock_tick(ctx, tick, host_id)
+      None => self.is_host_due(ctx, host_id)
+    }
+    if !is_due {
       self.trace.record_skip()
       return @runtime.ComputationOutput::Skip
     }

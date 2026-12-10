@@ -83,7 +83,9 @@ pub(all) enum ActionKind {
 pub(all) enum AdmissionLockMode {
   RecordLock(record_name~ : String, id_path~ : String, attribute_query~ : Array[String])
   MatchLock(record_name~ : String, match_exp~ : BoolExp, attribute_query~ : Array[String])
+  HierarchyLock(record_name~ : String, parent_key~ : String, root_id_path~ : String, direction~ : HierarchyDirection, include_self~ : Bool, max_depth~ : Int32, attribute_query~ : Array[String])
 }
+pub fn AdmissionLockMode::hierarchy_lock(record_name~ : String, parent_key~ : String, root_id_path~ : String, direction? : HierarchyDirection, include_self? : Bool, max_depth? : Int32, attribute_query? : Array[String]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct AdmissionSnapshot {
@@ -211,6 +213,7 @@ pub fn CompiledSchemaPlan::inferred_indexes_for(Self, String) -> Array[InferredI
 pub fn CompiledSchemaPlan::live_old_columns_for(Self, String) -> Array[String]
 pub fn CompiledSchemaPlan::pii_bindings_for_subject(Self, String) -> Array[(String, PiiFieldBinding)]
 pub fn CompiledSchemaPlan::subscribers_for_interaction(Self, String) -> Array[String]
+pub fn CompiledSchemaPlan::wildcard_interaction_listeners(Self) -> Array[String]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ComputationBinding {
@@ -428,8 +431,10 @@ pub(all) struct EventDepSpec {
   mutation_type : MutationEventKind
   keys : Array[String]
   phase : ComputationPhase
+  interaction_names : Array[String]
 }
-pub fn EventDepSpec::new(String, String, mutation_type? : MutationEventKind, keys? : Array[String], phase? : ComputationPhase) -> Self
+pub fn EventDepSpec::for_interactions(String, Array[String], keys? : Array[String], phase? : ComputationPhase) -> Self
+pub fn EventDepSpec::new(String, String, mutation_type? : MutationEventKind, keys? : Array[String], phase? : ComputationPhase, interaction_names? : Array[String]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum EventPersistence {

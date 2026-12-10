@@ -3073,3 +3073,319 @@ test "C-02 40-seed deterministic mulberry32 multi-module compiler invariant chec
     verify_seed_multi_module_invariants(seed)
   }
 }
+
+///|
+test "EventDepSpec::for_interactions prevents wildcard interaction pollution and explains wildcard listeners" {
+  let doc = @core.Entity::new("RouteDoc", properties=[
+    @core.Property::string("title"),
+  ])
+  let log_item = @core.Entity::new("RouteLog", properties=[
+    @core.Property::string("summary"),
+  ])
+  let custom_log = @core.Entity::new("RouteCustomLog", properties=[
+    @core.Property::string("note"),
+  ])
+  let get_docs = @core.Interaction::public(
+    name="GetRouteDocs",
+    action=@core.Action::new("getRouteDocs", kind=@core.ActionKind::Get),
+    data=Some(@core.Data::new("RouteDoc")),
+    read_consistency=@core.ReadConsistency::Replica(max_staleness_ms=None),
+  )
+  let ephem_ping = @core.Interaction::public(
+    name="PingRouteHealth",
+    action=@core.Action::new("ping", kind=@core.ActionKind::Get),
+    data=Some(@core.Data::new("RouteDoc")),
+    persistence=@core.EventPersistence::Ephemeral,
+  )
+  let publish_doc = @core.Interaction::public(
+    name="PublishRouteDoc",
+    action=@core.Action::new("publish", kind=@core.ActionKind::Create),
+    data=Some(@core.Data::new("RouteDoc")),
+  )
+  let archive_doc = @core.Interaction::public(
+    name="ArchiveRouteDoc",
+    action=@core.Action::new("archive", kind=@core.ActionKind::Create),
+    data=Some(@core.Data::new("RouteDoc")),
+  )
+
+  let exact_schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "exact_routing",
+      entities=[doc, log_item, custom_log],
+      interactions=[get_docs, ephem_ping, publish_doc, archive_doc],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("tf_publish_log"),
+          target=@core.BindingTarget::Entity("RouteLog"),
+          spec=@core.ComputationSpec::Transform(
+            @core.TransformSpec::new(
+              track=@core.TransformTrack::EventTrack(event_deps=[
+                @core.EventDepSpec::for_interactions("pub_ev", [
+                  "PublishRouteDoc",
+                ]),
+              ]),
+              callback_name="emit_publish_log",
+            ),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("custom_archive_log"),
+          target=@core.BindingTarget::Entity("RouteCustomLog"),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(name="emit_archive_log", event_deps=[
+              @core.EventDepSpec::for_interactions("arch_ev", [
+                "ArchiveRouteDoc",
+              ]),
+            ]),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let plan = exact_schema.plan()
+  assert_eq(plan.wildcard_interaction_listeners(), [])
+  assert_true(plan.explain().contains("wildcard_interaction_listeners: []"))
+
+  let get_plan = plan.find_interaction_plan("GetRouteDocs").unwrap()
+  assert_eq(get_plan.execution_mode, @core.ExecutionMode::ReadOnlyQuery)
+  assert_false(get_plan.persist_interaction_event)
+  assert_true(get_plan.route_to_read_replica)
+  assert_true(get_plan.skip_scheduler_wakeup)
+  assert_eq(get_plan.direct_subscriber_ids, [])
+
+  let ping_plan = plan.find_interaction_plan("PingRouteHealth").unwrap()
+  assert_eq(ping_plan.execution_mode, @core.ExecutionMode::ReadOnlyQuery)
+  assert_false(ping_plan.persist_interaction_event)
+
+  let pub_plan = plan.find_interaction_plan("PublishRouteDoc").unwrap()
+  assert_eq(pub_plan.direct_subscriber_ids, ["tf_publish_log"])
+  let arch_plan = plan.find_interaction_plan("ArchiveRouteDoc").unwrap()
+  assert_eq(arch_plan.direct_subscriber_ids, ["custom_archive_log"])
+
+  let tf_route = plan.find_computation_route("tf_publish_log").unwrap()
+  assert_false(tf_route.wildcard_interaction)
+  assert_eq(tf_route.interaction_names, ["PublishRouteDoc"])
+
+  let custom_route = plan.find_computation_route("custom_archive_log").unwrap()
+  assert_false(custom_route.wildcard_interaction)
+  assert_eq(custom_route.interaction_names, ["ArchiveRouteDoc"])
+
+  // Wildcard EventDepSpec without interaction_names must be surfaced in wildcard_interaction_listeners & explain()
+  let wild_schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "wild_routing",
+      entities=[doc, log_item],
+      interactions=[get_docs, publish_doc],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("wild_all_interactions"),
+          target=@core.BindingTarget::Entity("RouteLog"),
+          spec=@core.ComputationSpec::Transform(
+            @core.TransformSpec::new(
+              track=@core.TransformTrack::EventTrack(event_deps=[
+                @core.EventDepSpec::new(
+                  "any_ev", @core.interaction_event_entity_name,
+                ),
+              ]),
+              callback_name="emit_all_log",
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let wild_plan = wild_schema.plan()
+  assert_eq(wild_plan.wildcard_interaction_listeners(), [
+    "wild_all_interactions",
+  ])
+  assert_true(
+    wild_plan
+    .explain()
+    .contains("wildcard_interaction_listeners: [wild_all_interactions]"),
+  )
+  assert_eq(
+    wild_plan.find_interaction_plan("GetRouteDocs").unwrap().execution_mode,
+    @core.ExecutionMode::TransactionalWrite,
+  )
+
+  // Unknown interaction name in EventDepSpec.interaction_names must be rejected at compile time
+  let mut rejected_unknown = false
+  try {
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "bad_ref",
+        entities=[doc, log_item],
+        interactions=[publish_doc],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("bad_tf"),
+            target=@core.BindingTarget::Entity("RouteLog"),
+            spec=@core.ComputationSpec::Transform(
+              @core.TransformSpec::new(
+                track=@core.TransformTrack::EventTrack(event_deps=[
+                  @core.EventDepSpec::for_interactions("bad_ev", [
+                    "DoesNotExist",
+                  ]),
+                ]),
+                callback_name="emit_bad",
+              ),
+            ),
+          ),
+        ],
+      ),
+    ])
+  } catch {
+    @core.SchemaError::UnknownReference(
+      owner_kind="EventDepSpec",
+      ref_kind="Interaction",
+      ref_name="DoesNotExist",
+      ..
+    ) => rejected_unknown = true
+    err => raise err
+  }
+  assert_true(rejected_unknown)
+}
+
+///|
+test "AdmissionLockMode::HierarchyLock validation, Pass 1 lock upgrade, and Pass 5 parent_key index synthesis" {
+  let folder = @core.Entity::new("DynFolder", properties=[
+    @core.Property::string("parent_id", nullable=true),
+    @core.Property::string("title"),
+  ])
+  let move_folder = @core.Interaction::public(
+    name="MoveDynFolder",
+    action=@core.Action::new("moveDynFolder", kind=@core.ActionKind::Update),
+    data=Some(@core.Data::new("DynFolder")),
+    admission_snapshot=Some(
+      @core.AdmissionSnapshot::new([
+        @core.AdmissionLockMode::hierarchy_lock(
+          record_name="DynFolder",
+          parent_key="parent_id",
+          root_id_path="payload.root_id",
+          attribute_query=["id", "parent_id"],
+        ),
+      ]),
+    ),
+  )
+  let get_locked_folder = @core.Interaction::public(
+    name="GetLockedDynFolder",
+    action=@core.Action::new("getLocked", kind=@core.ActionKind::Get),
+    data=Some(@core.Data::new("DynFolder")),
+    admission_snapshot=Some(
+      @core.AdmissionSnapshot::new([
+        @core.AdmissionLockMode::HierarchyLock(
+          record_name="DynFolder",
+          parent_key="parent_id",
+          root_id_path="payload.root_id",
+          direction=@core.HierarchyDirection::Descendants,
+          include_self=true,
+          max_depth=32,
+          attribute_query=["id"],
+        ),
+      ]),
+    ),
+  )
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("dyn_hierarchy_mod", entities=[folder], interactions=[
+      move_folder, get_locked_folder,
+    ]),
+  ])
+  let plan = schema.plan()
+  let has_parent_idx = plan
+    .inferred_indexes_for("DynFolder")
+    .iter()
+    .any(fn(i) { i.index.columns == ["parent_id"] })
+  assert_true(has_parent_idx)
+  assert_eq(
+    plan.find_interaction_plan("GetLockedDynFolder").unwrap().execution_mode,
+    @core.ExecutionMode::TransactionalRead,
+  )
+
+  // Invalid root_id_path rejected
+  let mut bad_path_rejected = false
+  try {
+    let bad_it = @core.Interaction::public(
+      name="BadPathMove",
+      action=@core.Action::new("badPath", kind=@core.ActionKind::Update),
+      data=Some(@core.Data::new("DynFolder")),
+      admission_snapshot=Some(
+        @core.AdmissionSnapshot::new([
+          @core.AdmissionLockMode::hierarchy_lock(
+            record_name="DynFolder",
+            parent_key="parent_id",
+            root_id_path="payload..bad",
+          ),
+        ]),
+      ),
+    )
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new("bad_path_mod", entities=[folder], interactions=[
+        bad_it,
+      ]),
+    ])
+  } catch {
+    @core.SchemaError::InvalidInteraction(interaction="BadPathMove", ..) =>
+      bad_path_rejected = true
+    err => raise err
+  }
+  assert_true(bad_path_rejected)
+
+  // Unknown parent_key rejected
+  let mut bad_parent_rejected = false
+  try {
+    let bad_it = @core.Interaction::public(
+      name="BadParentMove",
+      action=@core.Action::new("badParent", kind=@core.ActionKind::Update),
+      data=Some(@core.Data::new("DynFolder")),
+      admission_snapshot=Some(
+        @core.AdmissionSnapshot::new([
+          @core.AdmissionLockMode::hierarchy_lock(
+            record_name="DynFolder",
+            parent_key="no_such_parent",
+            root_id_path="payload.root_id",
+          ),
+        ]),
+      ),
+    )
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new("bad_parent_mod", entities=[folder], interactions=[
+        bad_it,
+      ]),
+    ])
+  } catch {
+    @core.SchemaError::UnknownReference(..) => bad_parent_rejected = true
+    err => raise err
+  }
+  assert_true(bad_parent_rejected)
+
+  // Non-positive max_depth rejected
+  let mut bad_depth_rejected = false
+  try {
+    let bad_it = @core.Interaction::public(
+      name="BadDepthMove",
+      action=@core.Action::new("badDepth", kind=@core.ActionKind::Update),
+      data=Some(@core.Data::new("DynFolder")),
+      admission_snapshot=Some(
+        @core.AdmissionSnapshot::new([
+          @core.AdmissionLockMode::hierarchy_lock(
+            record_name="DynFolder",
+            parent_key="parent_id",
+            root_id_path="payload.root_id",
+            max_depth=0,
+          ),
+        ]),
+      ),
+    )
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new("bad_depth_mod", entities=[folder], interactions=[
+        bad_it,
+      ]),
+    ])
+  } catch {
+    @core.SchemaError::InvalidInteraction(interaction="BadDepthMove", ..) =>
+      bad_depth_rejected = true
+    err => raise err
+  }
+  assert_true(bad_depth_rejected)
+}

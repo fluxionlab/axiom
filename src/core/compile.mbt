@@ -650,6 +650,7 @@ fn validate_all_computation_bindings(
       idx.entity_rel_props,
       idx.relation_prop_maps,
       idx.dict_map,
+      idx.interaction_map,
     )
 
     // 3. Deep v2 spec & JoinKeySpec validation

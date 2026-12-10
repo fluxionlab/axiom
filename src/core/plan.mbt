@@ -246,6 +246,24 @@ pub fn CompiledSchemaPlan::inferred_indexes_for(
 }
 
 ///|
+/// Returns the sorted binding IDs of computations registered as wildcard
+/// `_InteractionEvent_` listeners. Any non-empty list forces all `Auto`
+/// interactions sharing `_InteractionEvent_` to persist events instead of
+/// taking the zero-write `ReadOnlyQuery` fast path.
+pub fn CompiledSchemaPlan::wildcard_interaction_listeners(
+  self : CompiledSchemaPlan,
+) -> Array[String] {
+  let out : Array[String] = []
+  for cr in self.computation_routes {
+    if cr.wildcard_interaction {
+      out.push(cr.binding_id)
+    }
+  }
+  out.sort_by(fn(a, b) { a.lexical_compare(b) })
+  out
+}
+
+///|
 /// Renders a deterministic, human-readable diagnostic summary of this compiled schema plan
 /// covering all 6 backward-inference passes.
 pub fn CompiledSchemaPlan::explain(self : CompiledSchemaPlan) -> String {
@@ -323,6 +341,10 @@ pub fn CompiledSchemaPlan::explain(self : CompiledSchemaPlan) -> String {
     buf.write_string(cr.record_watches.length().to_string())
     buf.write_string("\n")
   }
+  let wildcard_listeners = self.wildcard_interaction_listeners()
+  buf.write_string("  wildcard_interaction_listeners: [")
+  buf.write_string(wildcard_listeners.join(", "))
+  buf.write_string("]\n")
   buf.write_string("  records: ")
   buf.write_string(self.record_plans.length().to_string())
   buf.write_string("\n")

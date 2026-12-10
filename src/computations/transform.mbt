@@ -818,6 +818,17 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn event_dep_source
 }
 
 ///|
+pub impl @runtime.ComputationHandle for TransformHandle with fn event_interaction_names(
+  self,
+) {
+  match self.spec.track {
+    @core.TransformTrack::DataTrack(..) => []
+    @core.TransformTrack::EventTrack(event_deps~) =>
+      collect_event_dep_interaction_names(event_deps)
+  }
+}
+
+///|
 pub impl @runtime.ComputationHandle for TransformHandle with fn plan_incremental(
   self,
   event,

@@ -1390,3 +1390,421 @@ async test "M-02.2 BUG-C5-03 regression: TransactionalAudit(capture_result_ids=t
     run_suite(pg_drv)
   })
 }
+
+///|
+priv struct DynLockSqlSpyTx {
+  inner : &@driver.TransactionConn
+  sqls : Array[String]
+}
+
+///|
+impl @driver.TransactionConn for DynLockSqlSpyTx with fn tx_id(self) {
+  self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for DynLockSqlSpyTx with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.TransactionConn for DynLockSqlSpyTx with fn query(
+  self,
+  sql,
+  params,
+) {
+  self.sqls.push(sql)
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for DynLockSqlSpyTx with fn execute(
+  self,
+  sql,
+  params,
+) {
+  self.sqls.push(sql)
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for DynLockSqlSpyTx with fn savepoint(self, name) {
+  self.inner.savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for DynLockSqlSpyTx with fn release_savepoint(
+  self,
+  name,
+) {
+  self.inner.release_savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for DynLockSqlSpyTx with fn rollback_to_savepoint(
+  self,
+  name,
+) {
+  self.inner.rollback_to_savepoint(name)
+}
+
+///|
+priv struct DynLockSqlSpyDriver {
+  inner : &@driver.DatabaseDriver
+  sqls : Array[String]
+}
+
+///|
+impl @driver.DatabaseDriver for DynLockSqlSpyDriver with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for DynLockSqlSpyDriver with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for DynLockSqlSpyDriver with fn query(
+  self,
+  sql,
+  params,
+) {
+  self.sqls.push(sql)
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for DynLockSqlSpyDriver with fn execute(
+  self,
+  sql,
+  params,
+) {
+  self.sqls.push(sql)
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for DynLockSqlSpyDriver with fn begin_transaction(
+  self,
+  isolation,
+) {
+  let tx = self.inner.begin_transaction(isolation)
+  let wrapped : DynLockSqlSpyTx = { inner: tx, sqls: self.sqls, }
+  (wrapped : &@driver.TransactionConn)
+}
+
+///|
+impl @driver.DatabaseDriver for DynLockSqlSpyDriver with fn commit(self, tx) {
+  self.inner.commit(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for DynLockSqlSpyDriver with fn rollback(self, tx) {
+  self.inner.rollback(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for DynLockSqlSpyDriver with fn close(self) {
+  self.inner.close()
+}
+
+///|
+async test "dynamic_hierarchy_lock_pg_concurrency" {
+  let folder = @core.Entity::new("DynTreeFolder", properties=[
+    @core.Property::string("name"),
+    @core.Property::string("parent_id", nullable=true),
+    @core.Property::int("touches"),
+  ])
+  let lock_dynamic_subtree = @core.Interaction::new(
+    name="LockDynamicSubtree",
+    action=@core.Action::new(
+      "lockDynamicSubtree",
+      kind=@core.ActionKind::Update,
+    ),
+    data=Some(@core.Data::new("DynTreeFolder")),
+    visibility=@core.InteractionVisibility::Public,
+    conditions=Some(
+      @core.Conditions::single(
+        @core.Condition::new(
+          "check_dynamic_subtree",
+          handler_name=Some("check_dynamic_subtree"),
+        ),
+      ),
+    ),
+    admission_snapshot=Some(
+      @core.AdmissionSnapshot::new([
+        @core.AdmissionLockMode::HierarchyLock(
+          record_name="DynTreeFolder",
+          parent_key="parent_id",
+          root_id_path="payload.folder_root_id",
+          direction=@core.HierarchyDirection::Descendants,
+          include_self=true,
+          max_depth=16,
+          attribute_query=["id", "name", "touches"],
+        ),
+      ]),
+    ),
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("dyn_lock_mod", entities=[folder], interactions=[
+      lock_dynamic_subtree,
+    ]),
+  ])
+
+  let seed_tree = async fn(ctrl : @runtime.Controller) -> Unit raise Error {
+    let rows : Array[(String, String, @driver.SqlValue)] = [
+      ("root_a", "RootA", @driver.SqlValue::Null),
+      ("a_child", "ChildA", @driver.SqlValue::Text("root_a")),
+      ("a_leaf", "LeafA", @driver.SqlValue::Text("a_child")),
+      ("root_b", "RootB", @driver.SqlValue::Null),
+      ("b_child", "ChildB", @driver.SqlValue::Text("root_b")),
+    ]
+    for r in rows {
+      let (id, name, parent_id) = r
+      let _ = ctrl.create_fact(
+        "DynTreeFolder",
+        Map([
+          ("id", @driver.SqlValue::Text(id)),
+          ("name", @driver.SqlValue::Text(name)),
+          ("parent_id", parent_id),
+          ("touches", @driver.SqlValue::Int(0L)),
+        ]),
+      )
+    }
+  }
+
+  // 1. SQLite: single compiled schema dynamically locks different subtrees based on payload.folder_root_id
+  let sq_raw = @driver.SqliteDriver::open(":memory:")
+  let sq_spy : DynLockSqlSpyDriver = {
+    inner: (sq_raw : &@driver.DatabaseDriver),
+    sqls: [],
+  }
+  let sq_ctrl = @runtime.Controller::new(
+    schema,
+    (sq_spy : &@driver.DatabaseDriver),
+  )
+  sq_ctrl.setup()
+  seed_tree(sq_ctrl)
+
+  let captured_ids : Array[String] = []
+  sq_ctrl.register_condition("check_dynamic_subtree", cctx => {
+    assert_true(cctx.snapshot().is_sealed())
+    captured_ids.clear()
+    for rec in cctx.snapshot().get_all("DynTreeFolder") {
+      captured_ids.push(rec.id().unwrap())
+    }
+    captured_ids.sort_by(fn(a, b) { a.lexical_compare(b) })
+    captured_ids.length() > 0
+  })
+  sq_ctrl.register_action("LockDynamicSubtree", async fn(wctx, ictx) {
+    let target_id = ictx.payload
+      .get("target_id")
+      .bind(@driver.SqlValue::as_text)
+      .unwrap()
+    let _ = wctx.update_fact(
+      "DynTreeFolder",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_id)),
+      Map([("touches", @driver.SqlValue::Int(1L))]),
+    )
+  })
+
+  sq_spy.sqls.clear()
+  let _ = sq_ctrl.dispatch(
+    "LockDynamicSubtree",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("folder_root_id", @driver.SqlValue::Text("root_a")),
+        ("target_id", @driver.SqlValue::Text("a_leaf")),
+      ]),
+    ),
+  )
+  assert_eq(captured_ids, ["a_child", "a_leaf", "root_a"])
+  assert_true(
+    sq_spy.sqls
+    .iter()
+    .any(fn(s) { s.contains("WITH RECURSIVE") && s.contains("ORDER BY") }),
+  )
+
+  let _ = sq_ctrl.dispatch(
+    "LockDynamicSubtree",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("folder_root_id", @driver.SqlValue::Text("root_b")),
+        ("target_id", @driver.SqlValue::Text("b_child")),
+      ]),
+    ),
+  )
+  assert_eq(captured_ids, ["b_child", "root_b"])
+
+  // Missing root_id_path produces empty snapshot -> condition rejects with AdmissionDenied
+  let mut missing_denied = false
+  try {
+    let _ = sq_ctrl.dispatch(
+      "LockDynamicSubtree",
+      @runtime.InteractionContext::new(),
+    )
+  } catch {
+    @runtime.RuntimeError::AdmissionDenied(interaction="LockDynamicSubtree", ..) =>
+      missing_denied = true
+    err => raise err
+  }
+  assert_true(missing_denied)
+  @driver.DatabaseDriver::close(sq_raw)
+
+  // 2. Real PostgreSQL dual-connection concurrency:
+  //    Conn A holds dynamic HierarchyLock on `root_a` while:
+  //    - Conn B dynamically locks disjoint `root_b` and commits UNBLOCKED
+  //    - Conn B dynamically locks overlapping `root_a` and MUST wait until Conn A commits
+  let _ : Unit = @driver.with_isolated_pg_db("dyn_hier_lock", async fn(pg_a) {
+    let pg_b = @driver.PostgresDriver::open(pg_a.url(), max_connections=8)
+    let drv_b : &@driver.DatabaseDriver = (pg_b : &@driver.DatabaseDriver)
+    defer @async.protect_from_cancel(async fn() {
+      @driver.DatabaseDriver::close(drv_b)
+    })
+
+    let pg_spy_a : DynLockSqlSpyDriver = {
+      inner: (pg_a : &@driver.DatabaseDriver),
+      sqls: [],
+    }
+    let ctrl_a = @runtime.Controller::new(
+      schema,
+      (pg_spy_a : &@driver.DatabaseDriver),
+    )
+    let ctrl_b = @runtime.Controller::new(schema, drv_b)
+    ctrl_a.setup()
+    ctrl_b.setup_with_mode(@runtime.SetupMode::Attach)
+    seed_tree(ctrl_a)
+
+    let timeline : Array[String] = []
+    let mut tx_a_locked = false
+    let mut sibling_b_done = false
+
+    ctrl_a.register_condition("check_dynamic_subtree", async fn(cctx) {
+      let snap = cctx.snapshot()
+      assert_true(snap.is_sealed())
+      assert_true(snap.get("DynTreeFolder", "a_leaf") is Some(_))
+      assert_true(snap.get("DynTreeFolder", "root_b") is None)
+      timeline.push("tx_a_locked_root_a")
+      tx_a_locked = true
+      let mut waited = 0
+      while !sibling_b_done && waited < 3000 {
+        @async.sleep(10)
+        waited = waited + 10
+      }
+      @async.sleep(120)
+      true
+    })
+    ctrl_a.register_action("LockDynamicSubtree", async fn(wctx, _ictx) {
+      let _ = wctx.update_fact(
+        "DynTreeFolder",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("a_leaf")),
+        Map([("touches", @driver.SqlValue::Int(10L))]),
+      )
+      timeline.push("tx_a_updated_a_leaf")
+    })
+
+    ctrl_b.register_condition("check_dynamic_subtree", cctx => {
+      let root = cctx.interaction_ctx.payload
+        .get("folder_root_id")
+        .bind(@driver.SqlValue::as_text)
+        .unwrap()
+      if root == "root_b" {
+        assert_true(cctx.snapshot().get("DynTreeFolder", "b_child") is Some(_))
+        assert_true(cctx.snapshot().get("DynTreeFolder", "a_leaf") is None)
+      } else {
+        let leaf = cctx.snapshot().get("DynTreeFolder", "a_leaf").unwrap()
+        let seen_touches = match leaf.get("touches") {
+          Some(@driver.SqlValue::Int(v)) => v
+          _ => -1L
+        }
+        assert_eq(seen_touches, 10L)
+        timeline.push("tx_b_acquired_root_a_after_commit")
+      }
+      true
+    })
+    ctrl_b.register_action("LockDynamicSubtree", async fn(wctx, ictx) {
+      let root = ictx.payload
+        .get("folder_root_id")
+        .bind(@driver.SqlValue::as_text)
+        .unwrap()
+      if root == "root_b" {
+        let _ = wctx.update_fact(
+          "DynTreeFolder",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text("b_child")),
+          Map([("touches", @driver.SqlValue::Int(5L))]),
+        )
+        timeline.push("tx_b_finished_root_b")
+      } else {
+        let _ = wctx.update_fact(
+          "DynTreeFolder",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text("a_leaf")),
+          Map([("touches", @driver.SqlValue::Int(11L))]),
+        )
+      }
+    })
+
+    pg_spy_a.sqls.clear()
+    @async.with_task_group(async fn(group) {
+      let t_a = group.spawn(async fn() {
+        let _ = ctrl_a.dispatch(
+          "LockDynamicSubtree",
+          @runtime.InteractionContext::new(
+            payload=Map([("folder_root_id", @driver.SqlValue::Text("root_a"))]),
+          ),
+        )
+      })
+      let t_sib = group.spawn(async fn() {
+        while !tx_a_locked {
+          @async.sleep(5)
+        }
+        let _ = ctrl_b.dispatch(
+          "LockDynamicSubtree",
+          @runtime.InteractionContext::new(
+            payload=Map([("folder_root_id", @driver.SqlValue::Text("root_b"))]),
+          ),
+        )
+        sibling_b_done = true
+      })
+      let t_overlap = group.spawn(async fn() {
+        while !tx_a_locked {
+          @async.sleep(5)
+        }
+        let _ = ctrl_b.dispatch(
+          "LockDynamicSubtree",
+          @runtime.InteractionContext::new(
+            payload=Map([("folder_root_id", @driver.SqlValue::Text("root_a"))]),
+          ),
+        )
+      })
+      t_a.wait()
+      t_sib.wait()
+      t_overlap.wait()
+    })
+
+    // Verify parameterized WITH RECURSIVE + deterministic COLLATE "C" ASC + FOR UPDATE on PG
+    assert_true(
+      pg_spy_a.sqls
+      .iter()
+      .any(fn(s) {
+        s.contains("WITH RECURSIVE") &&
+        s.contains("COLLATE \"C\" ASC") &&
+        s.has_suffix(" FOR UPDATE")
+      }),
+    )
+
+    // Verify exact serialization timeline: sibling root_b completes BEFORE tx_a commits,
+    // while overlapping root_a waits until AFTER tx_a updates and commits!
+    assert_eq(timeline, [
+      "tx_a_locked_root_a", "tx_b_finished_root_b", "tx_a_updated_a_leaf", "tx_b_acquired_root_a_after_commit",
+    ])
+
+    let final_leaf = ctrl_a
+      .find_one(
+        "DynTreeFolder",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("a_leaf")),
+      )
+      .unwrap()
+    assert_eq(final_leaf.get("touches"), Some(@driver.SqlValue::Int(11L)))
+  })
+}

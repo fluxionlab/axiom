@@ -101,6 +101,7 @@ pub(all) struct EventDepSpec {
   mutation_type : MutationEventKind
   keys : Array[String]
   phase : ComputationPhase
+  interaction_names : Array[String]
 }
 
 ///|
@@ -110,8 +111,28 @@ pub fn EventDepSpec::new(
   mutation_type~ : MutationEventKind = MutationEventKind::Create,
   keys~ : Array[String] = [],
   phase~ : ComputationPhase = ComputationPhase::Normal,
+  interaction_names~ : Array[String] = [],
 ) -> EventDepSpec {
-  { alias_name, record_name, mutation_type, keys, phase, }
+  { alias_name, record_name, mutation_type, keys, phase, interaction_names, }
+}
+
+///|
+/// Convenience constructor subscribing exclusively to the named interactions on
+/// `_InteractionEvent_` (`Create` mutation) without triggering wildcard routing.
+pub fn EventDepSpec::for_interactions(
+  alias_name : String,
+  interaction_names : Array[String],
+  keys~ : Array[String] = [],
+  phase~ : ComputationPhase = ComputationPhase::Normal,
+) -> EventDepSpec {
+  {
+    alias_name,
+    record_name: interaction_event_entity_name,
+    mutation_type: MutationEventKind::Create,
+    keys,
+    phase,
+    interaction_names,
+  }
 }
 
 ///|

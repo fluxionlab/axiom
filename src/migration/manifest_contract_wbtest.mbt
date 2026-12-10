@@ -830,3 +830,78 @@ async test "[Q07-C1-M1] Pure MoonBit SHA-256, canonical JSON, order-invariance, 
   })
   assert_true(pg_ok)
 }
+
+///|
+test "manifest deterministically encodes EventDepSpec.interaction_names and AdmissionLockMode::HierarchyLock" {
+  let make_schema = fn(
+    target_interaction : String,
+    root_path : String,
+  ) -> @core.Schema raise {
+    let folder = @core.Entity::new("ManFolder", properties=[
+      @core.Property::string("parent_id", nullable=true),
+      @core.Property::string("name"),
+    ])
+    let audit = @core.Entity::new("ManAudit", properties=[
+      @core.Property::string("note"),
+    ])
+    let i_a = @core.Interaction::public(
+      name="MoveA",
+      action=@core.Action::new("moveA", kind=@core.ActionKind::Update),
+      data=Some(@core.Data::new("ManFolder")),
+    )
+    let i_b = @core.Interaction::public(
+      name="MoveB",
+      action=@core.Action::new("moveB", kind=@core.ActionKind::Update),
+      data=Some(@core.Data::new("ManFolder")),
+    )
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "man_mod",
+        entities=[folder, audit],
+        interactions=[i_a, i_b],
+        policy_bindings=[
+          @core.PolicyBinding::new(
+            interaction_name="MoveA",
+            conditions=@core.Conditions::single(
+              @core.Condition::new(
+                "lock_folder_subtree",
+                handler_name=Some("check_folder_subtree"),
+                admission_snapshot=Some(
+                  @core.AdmissionSnapshot::new([
+                    @core.AdmissionLockMode::hierarchy_lock(
+                      record_name="ManFolder",
+                      parent_key="parent_id",
+                      root_id_path=root_path,
+                      attribute_query=["id", "parent_id"],
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("audit_tf"),
+            target=@core.BindingTarget::Entity("ManAudit"),
+            spec=@core.ComputationSpec::Transform(
+              @core.TransformSpec::new(
+                track=@core.TransformTrack::EventTrack(event_deps=[
+                  @core.EventDepSpec::for_interactions("ev", [
+                    target_interaction,
+                  ]),
+                ]),
+                callback_name="emit_man_audit",
+              ),
+            ),
+          ),
+        ],
+      ),
+    ])
+  }
+  let m1 = build_migration_manifest(make_schema("MoveA", "payload.folder_id"))
+  let m2 = build_migration_manifest(make_schema("MoveB", "payload.folder_id"))
+  let m3 = build_migration_manifest(make_schema("MoveA", "payload.target_root"))
+  assert_true(m1.model_hash != m2.model_hash)
+  assert_true(m1.model_hash != m3.model_hash)
+}

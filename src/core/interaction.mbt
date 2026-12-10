@@ -98,6 +98,37 @@ pub(all) enum AdmissionLockMode {
     match_exp~ : BoolExp,
     attribute_query~ : Array[String],
   )
+  HierarchyLock(
+    record_name~ : String,
+    parent_key~ : String,
+    root_id_path~ : String,
+    direction~ : HierarchyDirection,
+    include_self~ : Bool,
+    max_depth~ : Int32,
+    attribute_query~ : Array[String],
+  )
+}
+
+///|
+/// Convenience constructor for runtime-dynamic recursive hierarchy subtree locking.
+pub fn AdmissionLockMode::hierarchy_lock(
+  record_name~ : String,
+  parent_key~ : String,
+  root_id_path~ : String,
+  direction~ : HierarchyDirection = HierarchyDirection::Descendants,
+  include_self~ : Bool = true,
+  max_depth~ : Int32 = 64,
+  attribute_query~ : Array[String] = [],
+) -> AdmissionLockMode {
+  AdmissionLockMode::HierarchyLock(
+    record_name~,
+    parent_key~,
+    root_id_path~,
+    direction~,
+    include_self~,
+    max_depth~,
+    attribute_query~,
+  )
 }
 
 ///|
