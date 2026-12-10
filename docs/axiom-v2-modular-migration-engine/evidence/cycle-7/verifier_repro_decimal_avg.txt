@@ -1,0 +1,38 @@
+=== NATIVE PROBES ===
+PROBE1[sqlite] set_based_sql_backfills=1
+PROBE1[sqlite] pos mig=D:6666666666666.6666 fresh=D:6666666666666.6666 | neg mig=D:-6666666666666.6666 fresh=D:-6666666666666.6666
+PROBE2[sqlite] set_based_sql_backfills=5
+PROBE3 sqlite SILENTLY WROTE OVERFLOW: D:2000000.0000
+PROBE3B sqlite SILENTLY WROTE OVERFLOW: looked_up_dec=D:9999999 min_dec=D:9999999
+PROBE4[sqlite] set_sql=1 mig=T:ActiveOne fresh=T:NONE
+PROBE1[pg] set_based_sql_backfills=1
+PROBE1[pg] pos mig=D:6666666666666.6667 fresh=D:6666666666666.6666 | neg mig=D:-6666666666666.6667 fresh=D:-6666666666666.6666
+PROBE2[pg] set_based_sql_backfills=5
+[fluxionlab/axiom] test migration/verifier_c7_probes_wbtest.mbt:605 ("[VERIFIER_C7_PROBE_3] SQLite Average Decimal(10,4) precision overflow parity vs PG & fresh DB") failed: src/migration/verifier_c7_probes_wbtest.mbt:724:3-724:22@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test migration/verifier_c7_probes_wbtest.mbt:728 ("[VERIFIER_C7_PROBE_3B] SQLite Lookup & Min Int -> Decimal(6,0) precision overflow parity") failed: src/migration/verifier_c7_probes_wbtest.mbt:816:3-816:22@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test migration/verifier_c7_probes_wbtest.mbt:820 ("[VERIFIER_C7_PROBE_4] Lookup over JoinTable targeting FilteredEntity parity (SQLite + PG)") failed: src/migration/verifier_c7_probes_wbtest.mbt:915:5-915:104@fluxionlab/axiom FAILED: `"T:ActiveOne" != "T:NONE"`
+diff:
+-"T:ActiveOne" +"T:NONE"
+[fluxionlab/axiom] test migration/verifier_c7_probes_wbtest.mbt:224 ("[VERIFIER_C7_PROBE_1] Average Decimal(18,4) truncation parity on large values (SQLite + PG)") failed: src/migration/verifier_c7_probes_wbtest.mbt:219:3-219:26@fluxionlab/axiom FAILED: `"D:6666666666666.6667" != "D:6666666666666.6666"`
+diff:
+-"D:6666666666666.6667" +"D:6666666666666.6666"
+Total tests: 5, passed: 1, failed: 4.
+=== JS PROBES ===
+PROBE1[sqlite] set_based_sql_backfills=1
+PROBE1[sqlite] pos mig=D:6666666666666.6666 fresh=D:6666666666666.6666 | neg mig=D:-6666666666666.6666 fresh=D:-6666666666666.6666
+PROBE2[sqlite] set_based_sql_backfills=5
+PROBE3 sqlite SILENTLY WROTE OVERFLOW: D:2000000.0000
+PROBE3B sqlite SILENTLY WROTE OVERFLOW: looked_up_dec=D:9999999 min_dec=D:9999999
+PROBE4[sqlite] set_sql=1 mig=T:ActiveOne fresh=T:NONE
+PROBE2[pg] set_based_sql_backfills=5
+PROBE1[pg] set_based_sql_backfills=1
+PROBE1[pg] pos mig=D:6666666666666.6667 fresh=D:6666666666666.6666 | neg mig=D:-6666666666666.6667 fresh=D:-6666666666666.6666
+[fluxionlab/axiom] test migration/verifier_c7_probes_wbtest.mbt:605 ("[VERIFIER_C7_PROBE_3] SQLite Average Decimal(10,4) precision overflow parity vs PG & fresh DB") failed: src/migration/verifier_c7_probes_wbtest.mbt:724:3-724:22@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test migration/verifier_c7_probes_wbtest.mbt:728 ("[VERIFIER_C7_PROBE_3B] SQLite Lookup & Min Int -> Decimal(6,0) precision overflow parity") failed: src/migration/verifier_c7_probes_wbtest.mbt:816:3-816:22@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test migration/verifier_c7_probes_wbtest.mbt:820 ("[VERIFIER_C7_PROBE_4] Lookup over JoinTable targeting FilteredEntity parity (SQLite + PG)") failed: src/migration/verifier_c7_probes_wbtest.mbt:915:5-915:104@fluxionlab/axiom FAILED: `"T:ActiveOne" != "T:NONE"`
+diff:
+-"T:ActiveOne" +"T:NONE"
+[fluxionlab/axiom] test migration/verifier_c7_probes_wbtest.mbt:224 ("[VERIFIER_C7_PROBE_1] Average Decimal(18,4) truncation parity on large values (SQLite + PG)") failed: src/migration/verifier_c7_probes_wbtest.mbt:219:3-219:26@fluxionlab/axiom FAILED: `"D:6666666666666.6667" != "D:6666666666666.6666"`
+diff:
+-"D:6666666666666.6667" +"D:6666666666666.6666"
+Total tests: 5, passed: 1, failed: 4.

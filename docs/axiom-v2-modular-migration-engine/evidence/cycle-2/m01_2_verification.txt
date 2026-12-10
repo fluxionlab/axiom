@@ -1,0 +1,14 @@
+=== 1. moon fmt --check ===
+Finished. moon: ran 229 tasks, now up to date
+EXIT=0
+=== 2. moon info (native vs js zero divergence) ===
+Finished. moon: ran 11 tasks, now up to date
+MBTI_DIFF_EXIT=0
+Finished. moon: no work to do
+=== 3. moon check --deny-warn (native & js) ===
+Finished. moon: ran 11 tasks, now up to date
+Finished. moon: ran 11 tasks, now up to date
+=== 4. moon test -p fluxionlab/axiom/migration --target native ===
+Total tests: 23, passed: 23, failed: 0.
+=== 5. moon test -p fluxionlab/axiom/migration --target js ===
+Total tests: 23, passed: 23, failed: 0.

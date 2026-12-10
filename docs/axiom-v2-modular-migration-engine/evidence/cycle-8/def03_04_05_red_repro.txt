@@ -1,0 +1,23 @@
+=== RED REPRO (BEFORE FIX) ===
+[fluxionlab/axiom] test migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:3017 ("[C02-07][DEF-04] SQLite Decimal(hp,hs) precision overflow guard across Average, Lookup, Min, Max & LatestBy") failed: src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:3157:3-3157:31@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:3639 ("[C02-07][DEF-05] Lookup over JoinTable RelationPath targeting FilteredEntity parity (SQLite + PG)") failed: src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:3600:3-3600:61@fluxionlab/axiom FAILED: `1 != 0`
+diff:
+-1 +0
+[fluxionlab/axiom] test migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:2685 ("[C02-07][DEF-03] PG Average Decimal exact div_trunc on large Decimal(18,4) & high-scale Decimal(24,20)/(28,22)/(10,0) (SQLite + PG)") failed: src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:2658:3-2661:4@fluxionlab/axiom FAILED: `[
+  "id=T:b_neg|name=T:NegLarge|avg_val=D:-6666666666666.6667",
+  "id=T:b_pos|name=T:PosLarge|avg_val=D:6666666666666.6667",
+] != [
+  "id=T:b_neg|name=T:NegLarge|avg_val=D:-6666666666666.6666",
+  "id=T:b_pos|name=T:PosLarge|avg_val=D:6666666666666.6666",
+]`
+diff:
+-[
+  "id=T:b_neg|name=T:NegLarge|avg_val=D:-6666666666666.6667",
+  "id=T:b_pos|name=T:PosLarge|avg_val=D:6666666666666.6667",
+]
++[
+  "id=T:b_neg|name=T:NegLarge|avg_val=D:-6666666666666.6666",
+  "id=T:b_pos|name=T:PosLarge|avg_val=D:6666666666666.6666",
+]
+Total tests: 7, passed: 4, failed: 3.
+EXIT_CODE=2

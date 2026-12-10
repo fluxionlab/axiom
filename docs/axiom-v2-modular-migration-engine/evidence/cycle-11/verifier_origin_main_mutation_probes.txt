@@ -1,0 +1,42 @@
+=== VERIFIER CYCLE 11 REAL SOURCE MUTATION PROBES ON origin/main ===
+REV=9008c7c3db9dd75406a2bd8bd679da06aff50218
+
+=== PROBE 1: VERIFIER_C11_MUTATION_1_POLICY_MODULE_DRIFT ===
+diff --git a/src/migration/manifest.mbt b/src/migration/manifest.mbt
+index e660143..c6f7d79 100644
+--- a/src/migration/manifest.mbt
++++ b/src/migration/manifest.mbt
+@@ -3158,6 +3158,7 @@ pub fn build_migration_manifest(
+       let sig_obj : Map[String, Json] = Map([])
+       sig_obj.set("interaction_name", Json::string(pb.interaction_name))
+       sig_obj.set("conditions", cond_json)
++      sig_obj.set("module_name", Json::string(pb.module_name.unwrap_or("")))
+       {
+         interaction_name: pb.interaction_name,
+         conditions_json: cond_json,
+[fluxionlab/axiom] test migration/migration_generative_fuzz_wbtest.mbt:3590 ("[C03-02] migration_v2_modular_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, cross-module bindings/relocation, managed indexes, column promotions, dual takeover, set-based SQL & small batch_size Keyset kill-resume, fresh-twin parity) on SQLite and real PostgreSQL") failed: src/migration/migration_generative_fuzz_wbtest.mbt:2371:5-2379:6@fluxionlab/axiom FAILED: [mig-v2-gen-fuzz backend=sqlite seed=1 step=oracle-v2-cross-module-sig promo=promoNone takeover=takeoverNone bs=11] module relocation drifted model_hash: main=cbb9d1d414f62cc318e3dd718376f480ca840443ebc7ac927c67164e9221385c relocated=bafe177fce11c3389dba2b616a4960cc2137a59d87ae73f955417f94aa5e6f69
+Total tests: 1, passed: 0, failed: 1.
+PROBE_1_EXIT=2
+
+=== PROBE 2: VERIFIER_C11_MUTATION_2_KEYSET_RESUME_OFF_BY_ONE ===
+diff --git a/src/migration/keyset_batch.mbt b/src/migration/keyset_batch.mbt
+index 7607255..160532d 100644
+--- a/src/migration/keyset_batch.mbt
++++ b/src/migration/keyset_batch.mbt
+@@ -510,7 +510,10 @@ async fn run_batched_short_tx_phase2(
+ 
+   // Decode existing checkpoint (if resuming an interrupted batched run)
+   let mut cp : MigrationBatchCheckpoint = match run.checkpoint_json {
+-    Some(raw) => MigrationBatchCheckpoint::from_json_string(raw)
++    Some(raw) => {
++      let decoded = MigrationBatchCheckpoint::from_json_string(raw)
++      { ..decoded, item_index: decoded.item_index + 1 }
++    }
+     None =>
+       {
+         stage: "init",
+[fluxionlab/axiom] test migration/migration_generative_fuzz_wbtest.mbt:3590 ("[C03-02] migration_v2_modular_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, cross-module bindings/relocation, managed indexes, column promotions, dual takeover, set-based SQL & small batch_size Keyset kill-resume, fresh-twin parity) on SQLite and real PostgreSQL") failed: src/migration/migration_generative_fuzz_wbtest.mbt:3053:7-3062:8@fluxionlab/axiom FAILED: [mig-v2-gen-fuzz backend=sqlite seed=2 step=oracle-v2-keyset-batch promo=promoIntToFloat takeover=takeoverLookupBackfill bs=11 batch-kill-resume] ac_00.added_gen mismatch: actual=Null expected=gen:ac_00
+Total tests: 1, passed: 0, failed: 1.
+PROBE_2_EXIT=2
+
+=== VERIFY CLEAN WORKTREE AFTER PROBES ===

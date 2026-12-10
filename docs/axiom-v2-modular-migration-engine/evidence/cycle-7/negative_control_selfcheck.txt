@@ -1,0 +1,38 @@
+=== NEGATIVE CONTROL A: disable set-based computation SQL pushdown ===
+[fluxionlab/axiom] test migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:2373 ("[C02-07] Set-based SQL backfill for Literal (Decimal) & NowMs fact defaults + downstream parity (SQLite + PG)") failed: src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:502:3-502:61@fluxionlab/axiom FAILED: `4 != 6`
+diff:
+-4 +6
+[fluxionlab/axiom] test migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:2386 ("[C02-07] Set-based SQL backfill for white-box Lookup, Keyed GroupBy, Min/Max/LatestBy + cache clear & incremental convergence (SQLite + PG)") failed: src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:1478:3-1478:62@fluxionlab/axiom FAILED: `0 != 13`
+diff:
+-0 +13
+[fluxionlab/axiom] test migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:2399 ("[C02-07][R-05] Explicit fallback for NamedGenerator, callback Count & non-local FilteredEntity predicate (SQLite + PG)") failed: src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:1916:3-1916:61@fluxionlab/axiom FAILED: `0 != 1`
+diff:
+-0 +1
+[fluxionlab/axiom] test migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:2412 ("[C02-07] Set-based SQL backfill for ManyToMany JoinTable RelationPath, case-sensitive string/3VL predicates & TakeoverWithBackfill (SQLite + PG)") failed: src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:2325:3-2325:61@fluxionlab/axiom FAILED: `0 != 4`
+diff:
+-0 +4
+Total tests: 4, passed: 0, failed: 4.
+EXIT_CODE=2
+
+=== NEGATIVE CONTROL B: naive COALESCE for LatestBy winning NULL value ===
+[fluxionlab/axiom] test migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:2386 ("[C02-07] Set-based SQL backfill for white-box Lookup, Keyed GroupBy, Min/Max/LatestBy + cache clear & incremental convergence (SQLite + PG)") failed: src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:1500:3-1503:4@fluxionlab/axiom FAILED: `[
+  "id=T:a_empty|name=T:EmptyActive|tier_code=NULL|cur_tier_label=T:BASIC|cur_discount=D:0.00|cur_note=NULL|primary_catalog_label=T:NO_PRIMARY|active_high_count=I:0|active_total_amount=D:0.0000|active_weighted_value=D:0.0000|avg_entry_amount=D:7.5000|avg_entry_score=F:5|all_verified=B:true|all_verified_non_empty=B:false|any_flagged=B:false|min_unit_price=NULL|max_tag=NULL|latest_label=T:NO_ENTRIES",
+  "id=T:a_missing|name=T:MissingTarget|tier_code=T:GHOST|cur_tier_label=T:BASIC|cur_discount=D:0.00|cur_note=NULL|primary_catalog_label=T:NO_PRIMARY|active_high_count=I:2|active_total_amount=D:10.0000|active_weighted_value=D:44.0000|avg_entry_amount=D:5.0000|avg_entry_score=F:5|all_verified=B:true|all_verified_non_empty=B:true|any_flagged=B:false|min_unit_price=D:12.00|max_tag=T:a|latest_label=T:second",
+  "id=T:a_neg|name=T:NegAvg|tier_code=T:PRO|cur_tier_label=T:Pro-A|cur_discount=D:12.50|cur_note=T:from-a|primary_catalog_label=T:Pro-B|active_high_count=I:2|active_total_amount=D:-10.0000|active_weighted_value=D:61.0000|avg_entry_amount=D:-3.3333|avg_entry_score=F:4|all_verified=B:false|all_verified_non_empty=B:false|any_flagged=B:true|min_unit_price=D:5.25|max_tag=T:beta|latest_label=T:win-e3",
+  "id=T:a_null_win|name=T:NullWinner|tier_code=T:NULLS|cur_tier_label=T:BASIC|cur_discount=D:0.00|cur_note=NULL|primary_catalog_label=T:NO_PRIMARY|active_high_count=I:1|active_total_amount=D:30.0000|active_weighted_value=D:109.0000|avg_entry_amount=D:10.0000|avg_entry_score=F:5|all_verified=B:true|all_verified_non_empty=B:true|any_flagged=B:false|min_unit_price=D:2.50|max_tag=NULL|latest_label=T:NO_ENTRIES",
+] != [
+  "id=T:a_empty|name=T:EmptyActive|tier_code=NULL|cur_tier_label=T:BASIC|cur_discount=D:0.00|cur_note=NULL|primary_catalog_label=T:NO_PRIMARY|active_high_count=I:0|active_total_amount=D:0.0000|active_weighted_value=D:0.0000|avg_entry_amount=D:7.5000|avg_entry_score=F:5|all_verified=B:true|all_verified_non_empty=B:false|any_flagged=B:false|min_unit_price=NULL|max_tag=NULL|latest_label=T:NO_ENTRIES",
+  "id=T:a_missing|name=T:MissingTarget|tier_code=T:GHOST|cur_tier_label=T:BASIC|cur_discount=D:0.00|cur_note=NULL|primary_catalog_label=T:NO_PRIMARY|active_high_count=I:2|active_total_amount=D:10.0000|active_weighted_value=D:44.0000|avg_entry_amount=D:5.0000|avg_entry_score=F:5|all_verified=B:true|all_verified_non_empty=B:true|any_flagged=B:false|min_unit_price=D:12.00|max_tag=T:a|latest_label=T:second",
+  "id=T:a_neg|name=T:NegAvg|tier_code=T:PRO|cur_tier_label=T:Pro-A|cur_discount=D:12.50|cur_note=T:from-a|primary_catalog_label=T:Pro-B|active_high_count=I:2|active_total_amount=D:-10.0000|active_weighted_value=D:61.0000|avg_entry_amount=D:-3.3333|avg_entry_score=F:4|all_verified=B:false|all_verified_non_empty=B:false|any_flagged=B:true|min_unit_price=D:5.25|max_tag=T:beta|latest_label=T:win-e3",
+  "id=T:a_null_win|name=T:NullWinner|tier_code=T:NULLS|cur_tier_label=T:BASIC|cur_discount=D:0.00|cur_note=NULL|primary_catalog_label=T:NO_PRIMARY|active_high_count=I:1|active_total_amount=D:30.0000|active_weighted_value=D:109.0000|avg_entry_amount=D:10.0000|avg_entry_score=F:5|all_verified=B:true|all_verified_non_empty=B:true|any_flagged=B:false|min_unit_price=D:2.50|max_tag=NULL|latest_label=NULL",
+]`
+diff:
+[
+  "id=T:a_empty|name=T:EmptyActive|tier_code=NULL|cur_tier_label=T:BASIC|cur_discount=D:0.00|cur_note=NULL|primary_catalog_label=T:NO_PRIMARY|active_high_count=I:0|active_total_amount=D:0.0000|active_weighted_value=D:0.0000|avg_entry_amount=D:7.5000|avg_entry_score=F:5|all_verified=B:true|all_verified_non_empty=B:false|any_flagged=B:false|min_unit_price=NULL|max_tag=NULL|latest_label=T:NO_ENTRIES",
+  "id=T:a_missing|name=T:MissingTarget|tier_code=T:GHOST|cur_tier_label=T:BASIC|cur_discount=D:0.00|cur_note=NULL|primary_catalog_label=T:NO_PRIMARY|active_high_count=I:2|active_total_amount=D:10.0000|active_weighted_value=D:44.0000|avg_entry_amount=D:5.0000|avg_entry_score=F:5|all_verified=B:true|all_verified_non_empty=B:true|any_flagged=B:false|min_unit_price=D:12.00|max_tag=T:a|latest_label=T:second",
+  "id=T:a_neg|name=T:NegAvg|tier_code=T:PRO|cur_tier_label=T:Pro-A|cur_discount=D:12.50|cur_note=T:from-a|primary_catalog_label=T:Pro-B|active_high_count=I:2|active_total_amount=D:-10.0000|active_weighted_value=D:61.0000|avg_entry_amount=D:-3.3333|avg_entry_score=F:4|all_verified=B:false|all_verified_non_empty=B:false|any_flagged=B:true|min_unit_price=D:5.25|max_tag=T:beta|latest_label=T:win-e3",
+  -"id=T:a_null_win|name=T:NullWinner|tier_code=T:NULLS|cur_tier_label=T:BASIC|cur_discount=D:0.00|cur_note=NULL|primary_catalog_label=T:NO_PRIMARY|active_high_count=I:1|active_total_amount=D:30.0000|active_weighted_value=D:109.0000|avg_entry_amount=D:10.0000|avg_entry_score=F:5|all_verified=B:true|all_verified_non_empty=B:true|any_flagged=B:false|min_unit_price=D:2.50|max_tag=NULL|latest_label=T:NO_ENTRIES"
+  +"id=T:a_null_win|name=T:NullWinner|tier_code=T:NULLS|cur_tier_label=T:BASIC|cur_discount=D:0.00|cur_note=NULL|primary_catalog_label=T:NO_PRIMARY|active_high_count=I:1|active_total_amount=D:30.0000|active_weighted_value=D:109.0000|avg_entry_amount=D:10.0000|avg_entry_score=F:5|all_verified=B:true|all_verified_non_empty=B:true|any_flagged=B:false|min_unit_price=D:2.50|max_tag=NULL|latest_label=NULL",
+]
+Total tests: 4, passed: 3, failed: 1.
+EXIT_CODE=2

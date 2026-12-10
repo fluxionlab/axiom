@@ -1,0 +1,8 @@
+=== Cycle 5 Verifier Repro for DEF-02 (Commit 1700c1f) ===
+DEF-02 REPRO_1A: migration SUCCEEDED and persisted status=Some(Text("illegal_bogus_state"))
+DEF-02 REPRO_1B: None handler persisted status=Some(Null)
+[fluxionlab/axiom] test migration/verifier_c5_repro_wbtest.mbt:2 ("VERIFIER_C5_REPRO_1A single-property RecordStateMachine TakeoverWithBackfill silently accepts illegal state") failed: src/migration/verifier_c5_repro_wbtest.mbt:114:3-114:32@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test migration/verifier_c5_repro_wbtest.mbt:118 ("VERIFIER_C5_REPRO_1B single-property RecordStateMachine TakeoverWithBackfill None writes NULL instead of initial_state") failed: src/migration/verifier_c5_repro_wbtest.mbt:215:3-215:69@fluxionlab/axiom FAILED: `Some(Null) != Some(Text("open"))`
+diff:
+Some(-Null +Text("open"))
+Total tests: 2, passed: 0, failed: 2.

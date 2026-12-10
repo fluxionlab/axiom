@@ -1,0 +1,3 @@
+toggle_inside_tx: FAIL err=FOREIGN KEY constraint failed fk_on=1
+toggle_outside_tx: PASS rows=[{"id":"p1","amt":420000,"ty":"integer"},{"id":"p2","amt":-150000,"ty":"integer"}] fk_on=1
+overflow_probe: raw_ty=real guard_caught_cnt=1

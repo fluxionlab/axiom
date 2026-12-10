@@ -1,0 +1,11 @@
+=== 1. Extended AXIOM_MIGRATION_FUZZ_SEEDS=120 src/migration --target native ===
+Total tests: 43, passed: 43, failed: 0.
+real 117.64
+user 35.40
+sys 11.91
+=== 2. Extended AXIOM_MIGRATION_FUZZ_SEEDS=120 src/migration --target js ===
+Total tests: 43, passed: 43, failed: 0.
+real 79.93
+user 41.22
+sys 11.49
+=== ALL 120-SEED EXTENDED CHECKS PASSED ===

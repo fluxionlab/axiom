@@ -1,0 +1,63 @@
+=== Cycle 10 Independent Clean Clone Verification (commit 836696f45f5970708c30b8f827e5bc8c20eb40cc) ===
+Temporary worktree: /tmp/axiom-q05-verify-c10-74219 (removed after verification)
+
+--- Exclusive Write Boundary (git diff --name-only 7d8e2a8...836696f) ---
+src/migration/catalog.mbt
+src/migration/column_promotion.mbt
+src/migration/ddl_executor.mbt
+src/migration/dependency_graph.mbt
+src/migration/destructive_audit.mbt
+src/migration/diff.mbt
+src/migration/diff_validation.mbt
+src/migration/errors.mbt
+src/migration/fault_injector.mbt
+src/migration/fuzz_common_wbtest.mbt
+src/migration/keyset_batch.mbt
+src/migration/lock.mbt
+src/migration/manifest.mbt
+src/migration/migrate.mbt
+src/migration/migration_destructive_fuzz_wbtest.mbt
+src/migration/migration_generative_fuzz_wbtest.mbt
+src/migration/migration_qualification_wbtest.mbt
+src/migration/pkg.generated.mbti
+src/migration/recompute_executor.mbt
+src/migration/run_state.mbt
+src/migration/set_backfill.mbt
+src/migration/setup_acceptance.mbt
+src/migration/state_machine_migration.mbt
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt
+src/migration/v2_migration_lock_contract_wbtest.mbt
+src/migration/v2_modular_migration_contract_wbtest.mbt
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt
+OUT_OF_BOUNDS_COUNT=0
+
+--- Static Checks ---
+moon fmt --check: PASS
+moon info --target native vs js: MIG_MBTI_IDENTICAL, ROOT_MBTI_IDENTICAL, MBTI_ZERO_DRIFT
+moon check --deny-warn --target native && --target js: PASS (0 warnings)
+
+--- Steady 40 Seeds + Parity E2E ---
+=== STEADY 40 SEEDS: native ===
+Total tests: 43, passed: 43, failed: 0.
+STEADY_NATIVE_ELAPSED=71s
+=== STEADY 40 SEEDS: js ===
+Total tests: 43, passed: 43, failed: 0.
+STEADY_JS_ELAPSED=40s
+=== PARITY E2E: native ===
+AXIOM_Q08_SNAPSHOT:sqlite={...}
+AXIOM_Q08_SNAPSHOT:postgres={...}
+Total tests: 2, passed: 2, failed: 0.
+=== PARITY E2E: js ===
+AXIOM_Q08_SNAPSHOT:sqlite={...}
+AXIOM_Q08_SNAPSHOT:postgres={...}
+Total tests: 2, passed: 2, failed: 0.
+=== STEADY_AND_PARITY_OK ===
+
+--- Extended AXIOM_MIGRATION_FUZZ_SEEDS=120 ---
+=== EXTENDED 120 SEEDS: native ===
+Total tests: 43, passed: 43, failed: 0.
+EXT120_NATIVE_ELAPSED=117s
+=== EXTENDED 120 SEEDS: js ===
+Total tests: 43, passed: 43, failed: 0.
+EXT120_JS_ELAPSED=81s
+=== EXTENDED_120_OK ===

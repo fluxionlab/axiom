@@ -1,0 +1,4 @@
+[fluxionlab/axiom] test migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:4634 ("[C02-09] Batched short-tx _MigrationRunState_.checkpoint_json, legacy table auto-upgrade, multi-crash at_recompute_batch kill-resume & RecordStateMachine Properties parity (SQLite + PG)") failed: src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:4571:3-4571:69@fluxionlab/axiom FAILED: `16 != 6`
+diff:
+-16 +6
+Total tests: 1, passed: 0, failed: 1.

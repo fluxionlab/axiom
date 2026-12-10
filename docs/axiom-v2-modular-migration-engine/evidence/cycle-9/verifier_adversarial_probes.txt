@@ -1,0 +1,64 @@
+=== Cycle 9 Independent Verifier Adversarial Probes (5 probes) ===
+--- Native ---
+Warning: [0024]
+     ╭─[ /private/tmp/axiom-q05-verify-c9-93142/src/migration/verifier_c9_probes_wbtest.mbt:162:31 ]
+     │
+ 162 │   ) -> @driver.SqlValue raise MigrationError {
+     │                               ───────┬──────  
+     │                                      ╰──────── Warning (unused_error_type): The error type of this function is never used.
+─────╯
+Warning: [0024]
+     ╭─[ /private/tmp/axiom-q05-verify-c9-93142/src/migration/verifier_c9_probes_wbtest.mbt:174:31 ]
+     │
+ 174 │   ) -> @driver.SqlValue raise MigrationError {
+     │                               ───────┬──────  
+     │                                      ╰──────── Warning (unused_error_type): The error type of this function is never used.
+─────╯
+Warning: [0067]
+      ╭─[ /private/tmp/axiom-q05-verify-c9-93142/src/migration/verifier_c9_probes_wbtest.mbt:1177:27 ]
+      │
+ 1177 │         compute_full=Some(async fn(
+      │                           ──┬──  
+      │                             ╰──── Warning (unused_async): This `async` annotation is useless.
+──────╯
+Warning: [0024]
+      ╭─[ /private/tmp/axiom-q05-verify-c9-93142/src/migration/verifier_c9_probes_wbtest.mbt:1181:47 ]
+      │
+ 1181 │         ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+      │                                               ──────────┬──────────  
+      │                                                         ╰──────────── Warning (unused_error_type): The error type of this function is never used.
+──────╯
+Total tests: 5, passed: 5, failed: 0.
+PROBE_NATIVE_EXIT=0
+
+--- JS ---
+Warning: [0024]
+     ╭─[ /private/tmp/axiom-q05-verify-c9-93142/src/migration/verifier_c9_probes_wbtest.mbt:162:31 ]
+     │
+ 162 │   ) -> @driver.SqlValue raise MigrationError {
+     │                               ───────┬──────  
+     │                                      ╰──────── Warning (unused_error_type): The error type of this function is never used.
+─────╯
+Warning: [0024]
+     ╭─[ /private/tmp/axiom-q05-verify-c9-93142/src/migration/verifier_c9_probes_wbtest.mbt:174:31 ]
+     │
+ 174 │   ) -> @driver.SqlValue raise MigrationError {
+     │                               ───────┬──────  
+     │                                      ╰──────── Warning (unused_error_type): The error type of this function is never used.
+─────╯
+Warning: [0067]
+      ╭─[ /private/tmp/axiom-q05-verify-c9-93142/src/migration/verifier_c9_probes_wbtest.mbt:1177:27 ]
+      │
+ 1177 │         compute_full=Some(async fn(
+      │                           ──┬──  
+      │                             ╰──── Warning (unused_async): This `async` annotation is useless.
+──────╯
+Warning: [0024]
+      ╭─[ /private/tmp/axiom-q05-verify-c9-93142/src/migration/verifier_c9_probes_wbtest.mbt:1181:47 ]
+      │
+ 1181 │         ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+      │                                               ──────────┬──────────  
+      │                                                         ╰──────────── Warning (unused_error_type): The error type of this function is never used.
+──────╯
+Total tests: 5, passed: 5, failed: 0.
+PROBE_JS_EXIT=0

@@ -1,0 +1,6 @@
+=== ADVERSARIAL PROBES: Cycle 6 (720979b75d3b9f619a55eb4d1bd31b70ab2d9516) ===
+--- native ---
+Total tests: 1, passed: 1, failed: 0.
+--- js ---
+Total tests: 1, passed: 1, failed: 0.
+=== ALL ADVERSARIAL PROBES PASSED ===

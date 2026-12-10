@@ -1,0 +1,46 @@
+=== GH PR MERGE ===
+=== GH PR VIEW AFTER MERGE ===
+{"baseRefName":"main","file_count":27,"headRefName":"axiom-v2-modular-migration-engine","mergeCommit":{"oid":"9008c7c3db9dd75406a2bd8bd679da06aff50218"},"mergedAt":"2026-12-09T23:59:47Z","number":7,"out_of_bounds":[],"state":"MERGED","url":"https://github.com/fluxionlab/axiom/pull/7"}
+=== GIT FETCH ORIGIN ===
+From https://github.com/fluxionlab/axiom
+   7d8e2a8..9008c7c  main       -> origin/main
+=== ORIGIN/MAIN REV ===
+9008c7c3db9dd75406a2bd8bd679da06aff50218
+9008c7c Merge pull request #7 from fluxionlab/axiom-v2-modular-migration-engine
+836696f test(migration): upgrade v2 generative/destructive fuzz suites and 14-class bad-truth qualification (M-04.1)
+27e6698 feat(migration): Keyset cursor batched short-tx recomputation, checkpoint_json resume & atomic rollback guards (M-03.2)
+bc5b379 fix(migration): close DEF-03 PG Decimal DIV truncation, DEF-04 SQLite precision bounds & DEF-05 JoinTable filtered Lookup parity
+f5af21b feat(migration): implement set-based parameterized SQL backfill & MigrationExecutionStats (M-03.1)
+=== EXCLUSIVE WRITE BOUNDARY CHECK (7d8e2a8...origin/main) ===
+src/migration/catalog.mbt
+src/migration/column_promotion.mbt
+src/migration/ddl_executor.mbt
+src/migration/dependency_graph.mbt
+src/migration/destructive_audit.mbt
+src/migration/diff.mbt
+src/migration/diff_validation.mbt
+src/migration/errors.mbt
+src/migration/fault_injector.mbt
+src/migration/fuzz_common_wbtest.mbt
+src/migration/keyset_batch.mbt
+src/migration/lock.mbt
+src/migration/manifest.mbt
+src/migration/migrate.mbt
+src/migration/migration_destructive_fuzz_wbtest.mbt
+src/migration/migration_generative_fuzz_wbtest.mbt
+src/migration/migration_qualification_wbtest.mbt
+src/migration/pkg.generated.mbti
+src/migration/recompute_executor.mbt
+src/migration/run_state.mbt
+src/migration/set_backfill.mbt
+src/migration/setup_acceptance.mbt
+src/migration/state_machine_migration.mbt
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt
+src/migration/v2_migration_lock_contract_wbtest.mbt
+src/migration/v2_modular_migration_contract_wbtest.mbt
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt
+OUT_OF_BOUNDS_COUNT=0
+=== ROOT MBTI DIFF CHECK ===
+ROOT_MBTI_CHANGES=0
+=== GIT STATUS ===
+?? docs/axiom-v2-modular-migration-engine/

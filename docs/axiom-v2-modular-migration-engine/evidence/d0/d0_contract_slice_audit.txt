@@ -1,0 +1,25 @@
+Q-05 d0 Contract Population Audit: total=24, passed=0, missing=24, unknown=0
+  [MISS] C01-01: Open Schema resolved_bindings() in manifest
+  [MISS] C01-02: v2 PolicyBinding/IndexSpec/Outbox/ScheduledTrigger/ExternalProcess in manifest
+  [MISS] C01-03: AST + explicit semantic version module-move stability test
+  [MISS] C01-04: PG NUMERIC(p,s) precision & Outbox/ScheduledTrigger DDL reuse in migration
+  [MISS] C01-05: PG Session-Pinned Advisory Lock + MigrationLockBusy
+  [MISS] C01-06: SQLite TTL lease lock with heartbeat
+  [MISS] C01-07: N-1 rolling update compatibility allows additive index/outbox/trigger
+  [MISS] C01-08: N-1 rolling update compatibility blocks narrowing/destructive changes
+  [MISS] C01-09: DependencyGraph & cache cleanup for v2 computations (__axiom_ext__/__axiom_kp_)
+  [MISS] C02-01: Safe ALTER COLUMN promotion classification in diff
+  [MISS] C02-02: PG native ALTER COLUMN TYPE execution
+  [MISS] C02-03: SQLite scaled-INTEGER conversion + shadow table atomic rebuild
+  [MISS] C02-04: ComputationTakeover dual strategy (TakeoverWithBackfill / TakeoverPreserveExisting)
+  [MISS] C02-05: TakeoverWithBackfill end-to-end for Lookup/KeyedGroupBy/RecordStateMachine
+  [MISS] C02-06: TakeoverPreserveExisting validation & enforcement
+  [MISS] C02-07: Set-based SQL backfill pushdown for defaults & white-box AST computations
+  [MISS] C02-08: Keyset cursor batched short-tx recompute persisted in _MigrationRunState_
+  [MISS] C02-09: batch_size=17 multi-batch kill-resume parity test
+  [MISS] C02-10: RecordStateMachine & Properties target migration + DuringRecomputeBatch fault point
+  [MISS] C03-01: Upgraded migration_generative_fuzz with v2 Open Schema/index/promotion/keyset
+  [MISS] C03-02: Upgraded migration_destructive_fuzz with v2 takeover dual strategy & narrowing
+  [MISS] C03-03: Upgraded bad-truth qualification with v2 fault classes
+  [MISS] C03-04: Extended 120-seed dual-backend SQLite+PG fuzz acceptance
+  [MISS] C03-05: Merge origin/main + exclusive boundary + ci.sh + PR merged + clean clone

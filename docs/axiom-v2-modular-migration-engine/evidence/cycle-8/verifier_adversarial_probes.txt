@@ -1,0 +1,4 @@
+=== ADVERSARIAL PROBES (native) ===
+Total tests: 3, passed: 3, failed: 0.
+=== ADVERSARIAL PROBES (js) ===
+Total tests: 3, passed: 3, failed: 0.

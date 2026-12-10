@@ -1,0 +1,4 @@
+=== Cycle 3 Adversarial Reproduction Evidence (Commit 74aca61) ===
+[fluxionlab/axiom] test migration/verifier_repro_wbtest.mbt:2 ("VERIFIER_REPRO_1_sqlite_unique_removal_kill_resume") failed: fluxionlab/axiom/migration.MigrationError.InvalidApprovedDiff
+[fluxionlab/axiom] test migration/verifier_repro_wbtest.mbt:69 ("VERIFIER_REPRO_2_sqlite_unique_change_rollback") failed: src/migration/verifier_repro_wbtest.mbt:133:3-133:66@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 3, passed: 1, failed: 2.

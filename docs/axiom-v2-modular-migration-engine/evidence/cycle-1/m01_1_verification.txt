@@ -1,0 +1,12 @@
+=== 1. moon fmt --check ===
+Finished. moon: no work to do
+=== 2. moon check --deny-warn (native & js) ===
+Finished. moon: ran 12 tasks, now up to date
+Finished. moon: ran 12 tasks, now up to date
+=== 3. moon test -p fluxionlab/axiom/migration --target native ===
+Total tests: 21, passed: 21, failed: 0.
+=== 4. moon test -p fluxionlab/axiom/migration --target js ===
+Total tests: 21, passed: 21, failed: 0.
+=== 5. full_stack_parity_e2e_test (native) ===
+Warning: no test entry found.
+Total tests: 0, passed: 0, failed: 0.
