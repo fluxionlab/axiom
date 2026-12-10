@@ -119,7 +119,7 @@ ${范围}，深度求证其中指出的所有问题，如果问题存在就进�
 | Q-03 | P1 | 已修复 | 编排 | axiom-v2-relational-ivm-and-reducers | Q-02 | worktree | 阅读本文 Q-03 正文 |
 | Q-04 | P1 | 已修复 | 编排 | axiom-v2-outbox-timers-and-external-process | Q-02 | worktree | 阅读本文 Q-04 正文 |
 | Q-05 | P1 | 已修复 | 编排 | axiom-v2-modular-migration-engine | Q-03, Q-04 | worktree | 阅读本文 Q-05 正文 |
-| Q-06 | P2 | 未修复 | 编排 | axiom-v2-mesh-archetype-and-facade | Q-05 | main | 阅读本文 Q-06 正文 |
+| Q-06 | P2 | 修复中 | 编排 | axiom-v2-mesh-archetype-and-facade | Q-05 | main | 阅读本文 Q-06 正文 |
 
 ### 各项共同约定
 
