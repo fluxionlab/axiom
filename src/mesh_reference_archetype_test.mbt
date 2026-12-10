@@ -144,10 +144,21 @@ fn mesh_account_mod() -> @axiom.SchemaModule {
     action=@axiom.Action::new("CreateWorkspace", kind=@axiom.ActionKind::Create),
     data=Some(@axiom.Data::new("Workspace")),
   )
+  let user_audit_outbox = @axiom.OutboxSpec::new(
+    name="mesh_user_audit_outbox",
+    topic="mesh.users.audit",
+    source_record="User",
+    mutation_types=[
+      @axiom.MutationEventKind::Create,
+      @axiom.MutationEventKind::Update,
+    ],
+    include_old_record=true,
+  )
   @axiom.SchemaModule::new(
     "account_mod",
     entities=[user_entity, workspace_entity],
     interactions=[create_user, create_workspace],
+    outboxes=[user_audit_outbox],
   )
 }
 
@@ -315,6 +326,18 @@ fn mesh_workspace_drive_mod(
     ),
   ]
 
+  let drive_audit_outbox = @axiom.OutboxSpec::new(
+    name="mesh_drive_audit_outbox",
+    topic="mesh.drive.audit",
+    source_record="DriveNode",
+    mutation_types=[
+      @axiom.MutationEventKind::Create,
+      @axiom.MutationEventKind::Update,
+      @axiom.MutationEventKind::Delete,
+    ],
+    include_old_record=true,
+  )
+
   @axiom.SchemaModule::new(
     "workspace_drive_mod",
     entities=[drive_version, drive_node],
@@ -323,6 +346,7 @@ fn mesh_workspace_drive_mod(
       lock_drive_subtree,
     ],
     computation_bindings=bindings,
+    outboxes=[drive_audit_outbox],
   )
 }
 
@@ -330,13 +354,21 @@ fn mesh_workspace_drive_mod(
 /// Module 3/6 (`project_index_mod`): `Project`, `TimelineClip`, `AudioTrackClip`,
 /// multi-source natural-key `(project_id, drive_node_id)` `KeyedProjectionSpec`
 /// `ProjectMaterialIndex`, and `Auto` `ReadConsistency::Replica` `GetProject`.
-fn mesh_project_index_mod() -> @axiom.SchemaModule {
-  let project_entity = @axiom.Entity::new("Project", properties=[
+fn mesh_project_index_mod(
+  with_view_count_binding~ : Bool = false,
+  with_v2_migration_bindings~ : Bool = false,
+) -> @axiom.SchemaModule {
+  let project_props : Array[@axiom.Property] = [
     @axiom.Property::string("workspace_id"),
     @axiom.Property::string("owner_user_id"),
     @axiom.Property::string("title"),
     @axiom.Property::int("view_count", nullable=true),
-  ])
+    @axiom.Property::int("clip_count", nullable=true),
+  ]
+  if with_v2_migration_bindings {
+    project_props.push(@axiom.Property::string("clip_summary", nullable=true))
+  }
+  let project_entity = @axiom.Entity::new("Project", properties=project_props)
   let timeline_clip = @axiom.Entity::new("TimelineClip", properties=[
     @axiom.Property::string("project_id"),
     @axiom.Property::string("drive_node_id"),
@@ -424,6 +456,74 @@ fn mesh_project_index_mod() -> @axiom.SchemaModule {
     ),
   )
 
+  let bindings : Array[@axiom.ComputationBinding] = [material_index_binding]
+  if with_view_count_binding {
+    bindings.push(
+      @axiom.ComputationBinding::new(
+        id=Some("mesh_project_view_count_binding"),
+        target=@axiom.BindingTarget::Property(
+          record="Project",
+          property="view_count",
+        ),
+        spec=@axiom.ComputationSpec::Custom(
+          @axiom.CustomComputationSpec::new(
+            name="mesh_project_view_count",
+            event_deps=[
+              @axiom.EventDepSpec::new(
+                "get_project_ev",
+                @axiom.interaction_event_entity_name,
+                mutation_type=@axiom.MutationEventKind::Create,
+              ),
+            ],
+            use_last_value=true,
+          ),
+        ),
+      ),
+    )
+  }
+  if with_v2_migration_bindings {
+    let proj_clip_join = @axiom.JoinKeySpec::KeyEquiJoin(pairs=[
+      @axiom.KeyEquiJoinPair::new(
+        host_property="id",
+        source_property="project_id",
+      ),
+    ])
+    bindings.push(
+      @axiom.ComputationBinding::new(
+        id=Some("mesh_project_clip_count_v2"),
+        target=@axiom.BindingTarget::Property(
+          record="Project",
+          property="clip_count",
+        ),
+        spec=@axiom.ComputationSpec::Count(
+          @axiom.CountSpec::new(record_name="TimelineClip"),
+        ),
+        join_key=Some(proj_clip_join),
+      ),
+    )
+    bindings.push(
+      @axiom.ComputationBinding::new(
+        id=Some("mesh_project_clip_summary_v2"),
+        target=@axiom.BindingTarget::Property(
+          record="Project",
+          property="clip_summary",
+        ),
+        spec=@axiom.ComputationSpec::Custom(
+          @axiom.CustomComputationSpec::new(name="mesh_project_clip_summary", data_deps=[
+            @axiom.DataDepSpec::new(
+              "clips",
+              @axiom.DataDepKind::RecordDep(
+                record_name="TimelineClip",
+                attribute_query=["project_id", "clip_label"],
+                match_exp=None,
+              ),
+            ),
+          ]),
+        ),
+      ),
+    )
+  }
+
   @axiom.SchemaModule::new(
     "project_index_mod",
     entities=[
@@ -433,7 +533,7 @@ fn mesh_project_index_mod() -> @axiom.SchemaModule {
       create_project, get_project, add_timeline_clip, remove_timeline_clip, add_audio_clip,
       remove_audio_clip,
     ],
-    computation_bindings=[material_index_binding],
+    computation_bindings=bindings,
   )
 }
 
@@ -460,6 +560,7 @@ fn mesh_billing_ledger_mod() -> @axiom.SchemaModule {
         ),
       ),
       @axiom.Property::int("updated_at"),
+      @axiom.Property::string("last_settled_job_id", nullable=true),
     ],
     constraints=[
       @axiom.UniqueConstraint::new("uq_credit_balance_ws", ["workspace_id"]),
@@ -689,6 +790,35 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
       scale=4,
       nullable=true,
     ),
+    @axiom.Property::decimal(
+      "held_credits",
+      precision=18,
+      scale=4,
+      default_value=Some(
+        @axiom.DefaultValueSpec::Literal(Json::string("0.0000")),
+      ),
+    ),
+    @axiom.Property::decimal(
+      "charged_credits",
+      precision=18,
+      scale=4,
+      default_value=Some(
+        @axiom.DefaultValueSpec::Literal(Json::string("0.0000")),
+      ),
+    ),
+    @axiom.Property::decimal(
+      "refunded_credits",
+      precision=18,
+      scale=4,
+      default_value=Some(
+        @axiom.DefaultValueSpec::Literal(Json::string("0.0000")),
+      ),
+    ),
+    @axiom.Property::string(
+      "worker_secret",
+      nullable=true,
+      sensitivity=@axiom.FieldSensitivity::Secret,
+    ),
   ])
 
   let media_rsm = @axiom.RecordStateMachineSpec::new(
@@ -731,7 +861,10 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
     outbox_topic="mesh.media.generate",
     state_property=Some("status"),
     trigger_state=Some("running"),
-    input_projection=["workspace_id", "reservation_id", "prompt"],
+    trigger_interaction_names=["RetryMediaJob"],
+    input_projection=[
+      "workspace_id", "reservation_id", "prompt", "worker_secret",
+    ],
     timeout_ms=Some(30000L),
     on_completed=[
       @axiom.FieldPatchSpec::new(
@@ -741,6 +874,17 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
       @axiom.FieldPatchSpec::new(
         property="output_url",
         expr=@axiom.FieldPatchExpr::OutcomePath("output_url"),
+      ),
+      @axiom.FieldPatchSpec::new(
+        property="charged_credits",
+        expr=@axiom.FieldPatchExpr::AddDecimal(
+          field="charged_credits",
+          delta_expr=@axiom.FieldPatchExpr::HostField("held_credits"),
+        ),
+      ),
+      @axiom.FieldPatchSpec::new(
+        property="held_credits",
+        expr=@axiom.FieldPatchExpr::DecimalLiteral(mesh_dec("0.0000")),
       ),
     ],
     on_failed=[
@@ -752,6 +896,17 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
         property="error_reason",
         expr=@axiom.FieldPatchExpr::OutcomePath("reason"),
       ),
+      @axiom.FieldPatchSpec::new(
+        property="refunded_credits",
+        expr=@axiom.FieldPatchExpr::AddDecimal(
+          field="refunded_credits",
+          delta_expr=@axiom.FieldPatchExpr::HostField("held_credits"),
+        ),
+      ),
+      @axiom.FieldPatchSpec::new(
+        property="held_credits",
+        expr=@axiom.FieldPatchExpr::DecimalLiteral(mesh_dec("0.0000")),
+      ),
     ],
     on_expired=[
       @axiom.FieldPatchSpec::new(
@@ -761,6 +916,17 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
       @axiom.FieldPatchSpec::new(
         property="error_reason",
         expr=@axiom.FieldPatchExpr::Literal(Json::string("deadline_timeout")),
+      ),
+      @axiom.FieldPatchSpec::new(
+        property="refunded_credits",
+        expr=@axiom.FieldPatchExpr::AddDecimal(
+          field="refunded_credits",
+          delta_expr=@axiom.FieldPatchExpr::HostField("held_credits"),
+        ),
+      ),
+      @axiom.FieldPatchSpec::new(
+        property="held_credits",
+        expr=@axiom.FieldPatchExpr::DecimalLiteral(mesh_dec("0.0000")),
       ),
     ],
   )
@@ -804,6 +970,25 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
           properties=media_rsm.all_owned_properties(),
         ),
         spec=@axiom.ComputationSpec::RecordStateMachine(media_rsm),
+      ),
+      @axiom.ComputationBinding::new(
+        id=Some("mesh_media_ledger_reconcile_binding"),
+        target=@axiom.BindingTarget::Property(
+          record="CreditBalance",
+          property="last_settled_job_id",
+        ),
+        spec=@axiom.ComputationSpec::Custom(
+          @axiom.CustomComputationSpec::new(
+            name="mesh_media_ledger_reconcile",
+            event_deps=[
+              @axiom.EventDepSpec::new(
+                "media_job_update",
+                "MediaJob",
+                mutation_type=@axiom.MutationEventKind::Update,
+              ),
+            ],
+          ),
+        ),
       ),
     ],
     policy_bindings=[billing_active_policy],
@@ -898,11 +1083,16 @@ fn mesh_canvas_companion_mod() -> @axiom.SchemaModule {
 /// Closed-world compilation of all 6 independent Mesh `SchemaModule`s.
 fn build_mesh_archetype_schema(
   subtree_lock_root_id~ : String = "node_root_a",
+  with_view_count_binding~ : Bool = false,
+  with_v2_migration_bindings~ : Bool = false,
 ) -> @axiom.Schema raise Error {
   @axiom.Schema::compile([
     mesh_account_mod(),
     mesh_workspace_drive_mod(subtree_lock_root_id~),
-    mesh_project_index_mod(),
+    mesh_project_index_mod(
+      with_view_count_binding~,
+      with_v2_migration_bindings~,
+    ),
     mesh_billing_ledger_mod(),
     mesh_media_lro_mod(),
     mesh_canvas_companion_mod(),
@@ -917,6 +1107,8 @@ fn wire_mesh_controller(
   drv : &@axiom.DatabaseDriver,
   clock~ : @axiom.ManualClock,
   locked_subtree_log~ : Array[String]? = None,
+  read_replica_driver~ : &@axiom.DatabaseDriver? = None,
+  blob_store~ : &@axiom.ExternalBlobStore? = None,
 ) -> @axiom.Controller raise Error {
   let callbacks = @axiom.ComputationCallbacks::new()
   callbacks.register_keyed_projection("mesh_project_material_index", fn(
@@ -943,11 +1135,256 @@ fn wire_mesh_controller(
       ),
     ]
   })
+  callbacks.register_custom_handlers(
+    "mesh_media_ledger_reconcile",
+    @axiom.CustomComputationHandlers::new(
+      plan_incremental=Some(fn(ev) {
+        if ev.record_name == "MediaJob" &&
+          ev.kind == @axiom.MutationEventKind::Update &&
+          ev.changed_keys.contains("status") {
+          @axiom.IncrementalPlan::Incremental([], false)
+        } else {
+          @axiom.IncrementalPlan::Skip("unrelated")
+        }
+      }),
+      resolve_target_ids=Some(async fn(
+        ctx,
+        ev,
+      ) -> Array[String] raise @axiom.RuntimeError {
+        match ev.record {
+          Some(rec) => {
+            let st = mesh_sql_text(rec.get("status"))
+            if st != "completed" && st != "expired" && st != "failed" {
+              return []
+            }
+            let ws_id = mesh_sql_text(rec.get("workspace_id"))
+            if ws_id.length() == 0 {
+              return []
+            }
+            match
+              ctx.find_one(
+                "CreditBalance",
+                @axiom.MatchExp::Eq(
+                  "workspace_id",
+                  @axiom.SqlValue::Text(ws_id),
+                ),
+              ) {
+              Some(bal) =>
+                match bal.id() {
+                  Some(bid) => [bid]
+                  None => []
+                }
+              None => []
+            }
+          }
+          None => []
+        }
+      }),
+      compute_full=Some(fn(_ctx, _host_id, _deps) {
+        @axiom.ComputationOutput::Skip
+      }),
+      apply_event=Some(async fn(
+        ctx,
+        ev,
+        host_id,
+        _last,
+      ) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        let bid = match host_id {
+          Some(id) => id
+          None => return @axiom.ComputationOutput::Skip
+        }
+        let job_rec = match ev.record {
+          Some(r) => r
+          None => return @axiom.ComputationOutput::Skip
+        }
+        let new_st = mesh_sql_text(job_rec.get("status"))
+        if new_st != "completed" && new_st != "expired" && new_st != "failed" {
+          return @axiom.ComputationOutput::Skip
+        }
+        match ev.old_record {
+          Some(old_r) => {
+            let old_st = mesh_sql_text(old_r.get("status"))
+            if old_st == "completed" ||
+              old_st == "expired" ||
+              old_st == "failed" {
+              return @axiom.ComputationOutput::Skip
+            }
+          }
+          None => ()
+        }
+        let cost = match job_rec.get("cost_amount") {
+          Some(@axiom.SqlValue::Decimal(d)) => d
+          _ => mesh_dec("0.0000")
+        }
+        if cost.signum() <= 0 {
+          return @axiom.ComputationOutput::Value(
+            @axiom.SqlValue::Text(ev.record_id),
+          )
+        }
+        let bal = ctx.storage.find_one_in_tx(
+          ctx.tx,
+          "CreditBalance",
+          @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(bid)),
+          for_update=ctx.tx.dialect() == @axiom.Dialect::Postgres,
+        ) catch {
+          err => raise @axiom.RuntimeError::Storage(err)
+        }
+        let bal_rec = match bal {
+          Some(b) => b
+          None => return @axiom.ComputationOutput::Skip
+        }
+        let cur_avail = match bal_rec.get("available") {
+          Some(@axiom.SqlValue::Decimal(d)) => d
+          _ => mesh_dec("0.0000")
+        }
+        let cur_res = match bal_rec.get("reserved") {
+          Some(@axiom.SqlValue::Decimal(d)) => d
+          _ => mesh_dec("0.0000")
+        }
+        let next_res = cur_res.sub(cost)
+        let next_avail = if new_st == "completed" {
+          cur_avail
+        } else {
+          cur_avail.add(cost)
+        }
+        let _ = ctx.storage.update_in_tx(
+          ctx.tx,
+          "CreditBalance",
+          @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(bid)),
+          Map([
+            ("available", @axiom.SqlValue::Decimal(next_avail)),
+            ("reserved", @axiom.SqlValue::Decimal(next_res)),
+            ("updated_at", @axiom.SqlValue::Int(ctx.now_ms)),
+          ]),
+          [],
+        ) catch {
+          err => raise @axiom.RuntimeError::Storage(err)
+        }
+        @axiom.ComputationOutput::Value(@axiom.SqlValue::Text(ev.record_id))
+      }),
+    ),
+  )
+  callbacks.register_custom_handlers(
+    "mesh_project_view_count",
+    @axiom.CustomComputationHandlers::new(
+      plan_incremental=Some(fn(ev) {
+        if ev.record_name == @axiom.interaction_event_entity_name &&
+          ev.kind == @axiom.MutationEventKind::Create {
+          @axiom.IncrementalPlan::Incremental([], false)
+        } else {
+          @axiom.IncrementalPlan::Skip("not interaction event")
+        }
+      }),
+      resolve_target_ids=Some(fn(_ctx, ev) {
+        match ev.record {
+          Some(rec) => {
+            if mesh_sql_text(rec.get("interaction_name")) != "GetProject" {
+              return []
+            }
+            match rec.get("payload_json") {
+              Some(@axiom.SqlValue::Text(raw)) => {
+                let parsed = @json.parse(raw) catch { _ => return [] }
+                match parsed {
+                  Json::Object(obj) =>
+                    match obj.get("project_id") {
+                      Some(Json::String(pid)) if pid.length() > 0 => [pid]
+                      _ => []
+                    }
+                  _ => []
+                }
+              }
+              _ => []
+            }
+          }
+          None => []
+        }
+      }),
+      compute_full=Some(fn(_ctx, _host_id, _deps) {
+        @axiom.ComputationOutput::Skip
+      }),
+      apply_event=Some(fn(_ctx, ev, _host_id, last) {
+        match ev.record {
+          Some(rec) =>
+            if mesh_sql_text(rec.get("interaction_name")) != "GetProject" {
+              return @axiom.ComputationOutput::Skip
+            }
+          None => return @axiom.ComputationOutput::Skip
+        }
+        let prev = match last {
+          Some(@axiom.SqlValue::Int(n)) => n
+          _ => 0L
+        }
+        @axiom.ComputationOutput::Value(@axiom.SqlValue::Int(prev + 1L))
+      }),
+    ),
+  )
+  callbacks.register_custom_handlers(
+    "mesh_project_clip_summary",
+    @axiom.CustomComputationHandlers::new(
+      plan_incremental=Some(fn(ev) {
+        if ev.record_name == "TimelineClip" {
+          @axiom.IncrementalPlan::FullRecompute("clip changed")
+        } else {
+          @axiom.IncrementalPlan::Skip("not TimelineClip")
+        }
+      }),
+      resolve_target_ids=Some(fn(_ctx, ev) {
+        let out : Array[String] = []
+        match ev.record {
+          Some(r) => {
+            let pid = mesh_sql_text(r.get("project_id"))
+            if pid.length() > 0 && !out.contains(pid) {
+              out.push(pid)
+            }
+          }
+          None => ()
+        }
+        match ev.old_record {
+          Some(r) => {
+            let pid = mesh_sql_text(r.get("project_id"))
+            if pid.length() > 0 && !out.contains(pid) {
+              out.push(pid)
+            }
+          }
+          None => ()
+        }
+        out
+      }),
+      compute_full=Some(async fn(
+        ctx,
+        host_id,
+        _deps,
+      ) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        match host_id {
+          Some(pid) => {
+            let cnt = ctx.count(
+              "TimelineClip",
+              match_exp=@axiom.MatchExp::Eq(
+                "project_id",
+                @axiom.SqlValue::Text(pid),
+              ),
+            )
+            @axiom.ComputationOutput::Value(
+              @axiom.SqlValue::Text("clips:" + cnt.to_string()),
+            )
+          }
+          None => @axiom.ComputationOutput::Skip
+        }
+      }),
+    ),
+  )
   let registry = @axiom.builtin_computation_registry(
     schema,
     callbacks=Some(callbacks),
   )
-  let ctrl = @axiom.Controller::new(schema, drv, clock~, registry~)
+  let ctrl = @axiom.Controller::new(
+    schema,
+    drv,
+    clock~,
+    registry~,
+    read_replica_driver~,
+    blob_store~,
+  )
 
   // Account actions
   ctrl.register_action("CreateUser", async fn(wctx, ictx) {
@@ -1090,6 +1527,10 @@ fn wire_mesh_controller(
       Some(id_v) => fields.set("id", id_v)
       None => ()
     }
+    match ictx.payload.get("clip_count") {
+      Some(cc_v) => fields.set("clip_count", cc_v)
+      None => ()
+    }
     let _ = wctx.create_fact("Project", fields)
   })
   ctrl.register_action("AddTimelineClip", async fn(wctx, ictx) {
@@ -1216,29 +1657,83 @@ fn wire_mesh_controller(
   ctrl.register_action("RefundReservation", fn(_wctx, _ictx) { () })
 
   // Media LRO & Canvas Companion actions (wired for complete 6-module compilation)
-  ctrl.register_action("StartMediaJob", fn(_wctx, _ictx) { () })
+  ctrl.register_action("StartMediaJob", async fn(wctx, ictx) {
+    let job_id = mesh_sql_text(ictx.payload.get("job_id"))
+    let ws_id = mesh_sql_text(ictx.payload.get("workspace_id"))
+    let res_id = mesh_sql_text(ictx.payload.get("reservation_id"))
+    let prompt = mesh_sql_text(ictx.payload.get("prompt"))
+    let cost_amt = match ictx.payload.get("cost_amount") {
+      Some(@axiom.SqlValue::Decimal(d)) => d
+      _ => mesh_dec("0.0000")
+    }
+    if cost_amt.signum() > 0 {
+      match
+        wctx.find_one(
+          "CreditBalance",
+          @axiom.MatchExp::Eq("workspace_id", @axiom.SqlValue::Text(ws_id)),
+        ) {
+        Some(bal) => {
+          let cur_avail = match bal.get("available") {
+            Some(@axiom.SqlValue::Decimal(d)) => d
+            _ => mesh_dec("0.0000")
+          }
+          let cur_res = match bal.get("reserved") {
+            Some(@axiom.SqlValue::Decimal(d)) => d
+            _ => mesh_dec("0.0000")
+          }
+          let _ = wctx.update_fact(
+            "CreditBalance",
+            @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(bal.id().unwrap())),
+            Map([
+              ("available", @axiom.SqlValue::Decimal(cur_avail.sub(cost_amt))),
+              ("reserved", @axiom.SqlValue::Decimal(cur_res.add(cost_amt))),
+              ("updated_at", @axiom.SqlValue::Int(wctx.now_ms())),
+            ]),
+          )
+        }
+        None => ()
+      }
+    }
+    let fields : Map[String, @axiom.SqlValue] = Map([
+      ("id", @axiom.SqlValue::Text(job_id)),
+      ("workspace_id", @axiom.SqlValue::Text(ws_id)),
+      ("reservation_id", @axiom.SqlValue::Text(res_id)),
+      ("prompt", @axiom.SqlValue::Text(prompt)),
+      ("cost_amount", @axiom.SqlValue::Decimal(cost_amt)),
+      ("held_credits", @axiom.SqlValue::Decimal(cost_amt)),
+    ])
+    match ictx.payload.get("worker_secret") {
+      Some(sv) => fields.set("worker_secret", sv)
+      None => ()
+    }
+    let _ = wctx.create_fact("MediaJob", fields)
+  })
   ctrl.register_action("RetryMediaJob", fn(_wctx, _ictx) { () })
   ctrl.register_action("SaveCanvasSnapshot", async fn(wctx, ictx) {
-    let _ = wctx.create_fact(
-      "CanvasSnapshot",
-      Map([
-        ("workspace_id", ictx.payload.get("workspace_id").unwrap()),
-        ("doc_id", ictx.payload.get("doc_id").unwrap()),
-        ("payload_blob", ictx.payload.get("payload_blob").unwrap()),
-        ("created_at", @axiom.SqlValue::Int(wctx.now_ms())),
-      ]),
-    )
+    let fields : Map[String, @axiom.SqlValue] = Map([
+      ("workspace_id", ictx.payload.get("workspace_id").unwrap()),
+      ("doc_id", ictx.payload.get("doc_id").unwrap()),
+      ("payload_blob", ictx.payload.get("payload_blob").unwrap()),
+      ("created_at", @axiom.SqlValue::Int(wctx.now_ms())),
+    ])
+    match ictx.payload.get("id") {
+      Some(id_v) => fields.set("id", id_v)
+      None => ()
+    }
+    let _ = wctx.create_fact("CanvasSnapshot", fields)
   })
   ctrl.register_action("AppendCanvasOp", async fn(wctx, ictx) {
-    let _ = wctx.create_fact(
-      "CanvasOpReceipt",
-      Map([
-        ("workspace_id", ictx.payload.get("workspace_id").unwrap()),
-        ("doc_id", ictx.payload.get("doc_id").unwrap()),
-        ("op_hash", ictx.payload.get("op_hash").unwrap()),
-        ("created_at", @axiom.SqlValue::Int(wctx.now_ms())),
-      ]),
-    )
+    let fields : Map[String, @axiom.SqlValue] = Map([
+      ("workspace_id", ictx.payload.get("workspace_id").unwrap()),
+      ("doc_id", ictx.payload.get("doc_id").unwrap()),
+      ("op_hash", ictx.payload.get("op_hash").unwrap()),
+      ("created_at", @axiom.SqlValue::Int(wctx.now_ms())),
+    ])
+    match ictx.payload.get("id") {
+      Some(id_v) => fields.set("id", id_v)
+      None => ()
+    }
+    let _ = wctx.create_fact("CanvasOpReceipt", fields)
   })
 
   ctrl
@@ -2709,6 +3204,1813 @@ async test "[Q06-C3-M2] Mesh 6-module archetype Loops 1-2 + PG dual-connection s
           )
         }
       }
+    },
+  )
+}
+
+///|
+/// SQL-counting proxy driver implementing `@axiom.DatabaseDriver` to verify
+/// `read_replica_driver` zero-primary routing and auto-upgrade back to primary.
+priv struct MeshCountingDriver {
+  inner : &@axiom.DatabaseDriver
+  mut query_count : Int32
+  mut execute_count : Int32
+  mut tx_count : Int32
+}
+
+///|
+fn MeshCountingDriver::wrap(
+  inner : &@axiom.DatabaseDriver,
+) -> MeshCountingDriver {
+  { inner, query_count: 0, execute_count: 0, tx_count: 0, }
+}
+
+///|
+fn MeshCountingDriver::reset(self : MeshCountingDriver) -> Unit {
+  self.query_count = 0
+  self.execute_count = 0
+  self.tx_count = 0
+}
+
+///|
+fn MeshCountingDriver::total_ops(self : MeshCountingDriver) -> Int32 {
+  self.query_count + self.execute_count + self.tx_count
+}
+
+///|
+impl @axiom.DatabaseDriver for MeshCountingDriver with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @axiom.DatabaseDriver for MeshCountingDriver with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @axiom.DatabaseDriver for MeshCountingDriver with fn query(
+  self,
+  sql,
+  params,
+) {
+  self.query_count = self.query_count + 1
+  self.inner.query(sql, params)
+}
+
+///|
+impl @axiom.DatabaseDriver for MeshCountingDriver with fn execute(
+  self,
+  sql,
+  params,
+) {
+  self.execute_count = self.execute_count + 1
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @axiom.DatabaseDriver for MeshCountingDriver with fn begin_transaction(
+  self,
+  iso,
+) {
+  self.tx_count = self.tx_count + 1
+  self.inner.begin_transaction(iso)
+}
+
+///|
+impl @axiom.DatabaseDriver for MeshCountingDriver with fn commit(self, tx) {
+  self.inner.commit(tx)
+}
+
+///|
+impl @axiom.DatabaseDriver for MeshCountingDriver with fn rollback(self, tx) {
+  self.inner.rollback(tx)
+}
+
+///|
+impl @axiom.DatabaseDriver for MeshCountingDriver with fn close(self) {
+  self.inner.close()
+}
+
+///|
+impl @axiom.DatabaseDriver for MeshCountingDriver with fn try_acquire_advisory_lock(
+  self,
+  key,
+) {
+  self.inner.try_acquire_advisory_lock(key)
+}
+
+///|
+fn mesh_json_get_str(j : Json, key : String) -> String? {
+  match j {
+    Json::Object(obj) =>
+      match obj.get(key) {
+        Some(Json::String(s)) => Some(s)
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+fn mesh_json_get_int(j : Json, key : String) -> Int64? {
+  match j {
+    Json::Object(obj) =>
+      match obj.get(key) {
+        Some(Json::Number(n, ..)) => Some(n.to_int64())
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+fn mesh_make_large_string(
+  prefix : String,
+  total_len : Int32,
+  tail : String,
+) -> String {
+  let buf = StringBuilder()
+  buf.write_string(prefix)
+  let pattern = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_"
+  let plen = pattern.length()
+  let mut remaining = total_len - prefix.length() - tail.length()
+  let mut idx = 0
+  while remaining > 0 {
+    let ch = pattern.code_unit_at(idx % plen).to_int().unsafe_to_char()
+    buf.write_char(ch)
+    idx = idx + 1
+    remaining = remaining - 1
+  }
+  buf.write_string(tail)
+  buf.to_string()
+}
+
+///|
+fn mesh_canvas_seq_spec() -> @axiom.ScopedSequenceSpec {
+  @axiom.ScopedSequenceSpec::new(
+    name="mesh_canvas_doc_seq",
+    scope=[
+      @axiom.ScopedSequenceScopeItem::ScalarScope(
+        name="doc_id",
+        scalar_type=@axiom.ScalarType::String,
+        path="doc_id",
+      ),
+    ],
+    initial_value=1L,
+    step=1L,
+  )
+}
+
+///|
+fn mesh_record_contains_secret(
+  rec : @axiom.Record,
+  secret_key : String,
+  secret_token : String,
+) -> Bool {
+  if rec.fields.contains(secret_key) {
+    match rec.fields.get(secret_key) {
+      Some(@axiom.SqlValue::Text(s)) if s == @axiom.redacted_secret_placeholder =>
+        ()
+      _ => return true
+    }
+  }
+  let mut leaked = false
+  rec.fields.each(fn(_k, v) {
+    match v {
+      @axiom.SqlValue::Text(s) => if s.contains(secret_token) { leaked = true }
+      _ => ()
+    }
+  })
+  leaked
+}
+
+///|
+/// Shared four-quadrant test driver for Mesh 6-module Loops 3 & 4 (`REQ-05` second half + `REQ-06`).
+/// Runs identically on SQLite and real PostgreSQL (`127.0.0.1:55439`).
+async fn run_mesh_loops_3_and_4(
+  base_drv : &@axiom.DatabaseDriver,
+  label : String,
+) -> Unit raise Error {
+  let primary_proxy = MeshCountingDriver::wrap(base_drv)
+  let replica_proxy = MeshCountingDriver::wrap(base_drv)
+  let primary_drv : &@axiom.DatabaseDriver = (
+    primary_proxy : &@axiom.DatabaseDriver)
+  let replica_drv : &@axiom.DatabaseDriver = (
+    replica_proxy : &@axiom.DatabaseDriver)
+
+  let schema = build_mesh_archetype_schema(subtree_lock_root_id="node_root_a")
+  let clock = @axiom.ManualClock::new(initial_ms=1720000000000L)
+  let blob_store = @axiom.InMemoryBlobStore::new()
+  let outbox_engine = @axiom.OutboxEngine::new(schema, clock~)
+  let trig_engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
+  let ep_engine = @axiom.ExternalProcessEngine::new(schema, clock~)
+
+  let ctrl = wire_mesh_controller(
+    schema,
+    primary_drv,
+    clock~,
+    read_replica_driver=Some(replica_drv),
+    blob_store=Some(blob_store),
+  )
+  outbox_engine.attach(ctrl)
+  trig_engine.attach(ctrl)
+  ep_engine.attach(ctrl)
+  ctrl.setup()
+
+  // Seed User, Workspace & CreditBalance
+  let _ = ctrl.dispatch(
+    "CreateUser",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("usr_lro")),
+        ("email", @axiom.SqlValue::Text("lro@mesh.test")),
+        ("display_name", @axiom.SqlValue::Text("LRO Owner")),
+        ("api_key_hash", @axiom.SqlValue::Text("sk_live_LRO_SECRET_1111")),
+        ("role", @axiom.SqlValue::Text("owner")),
+      ]),
+    ),
+  )
+  let _ = ctrl.dispatch(
+    "CreateWorkspace",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("ws_lro")),
+        ("slug", @axiom.SqlValue::Text("lro-studio")),
+        ("owner_user_id", @axiom.SqlValue::Text("usr_lro")),
+        ("status", @axiom.SqlValue::Text("active")),
+      ]),
+    ),
+  )
+  let _ = ctrl.dispatch(
+    "CreateCreditBalance",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("bal_lro")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
+        ("available", mesh_dec_sql("100.0000")),
+        ("reserved", mesh_dec_sql("0.0000")),
+      ]),
+    ),
+  )
+
+  // ===========================================================================
+  // LOOP 3 (`REQ-05` second half):
+  //   Declarative `ExternalProcess` + transactional `_Outbox_` + `attempt_fence`
+  //   + `StaleAttemptIgnored` + `AlreadySettled` + `drain_due_triggers` timeout refund
+  // ===========================================================================
+  let ep_worker_secret = "sk_worker_MESH_EP_SECRET_4242"
+  let _ = ctrl.dispatch(
+    "StartMediaJob",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("job_id", @axiom.SqlValue::Text("job_ok")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
+        ("reservation_id", @axiom.SqlValue::Text("res_job_ok")),
+        ("prompt", @axiom.SqlValue::Text("render cinematic opening")),
+        ("cost_amount", mesh_dec_sql("18.7500")),
+        ("worker_secret", @axiom.SqlValue::Text(ep_worker_secret)),
+      ]),
+    ),
+  )
+
+  // Verify same-transaction state transition, fence=1, CreditBalance hold, _Outbox_ & _ScheduledTrigger_
+  let job1 = ctrl
+    .find_one(
+      "MediaJob",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("job_ok")),
+    )
+    .unwrap()
+  assert_eq(
+    mesh_sql_text(job1.get("status")),
+    "running",
+    msg=label + ": StartMediaJob must transition status to running",
+  )
+  assert_eq(
+    mesh_sql_int(job1.get("attempt_fence")),
+    1L,
+    msg=label + ": ExternalProcessEngine must increment attempt_fence to 1",
+  )
+  mesh_assert_dec_eq(job1.get("held_credits"), "18.7500")
+  let bal1 = ctrl
+    .find_one(
+      "CreditBalance",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("bal_lro")),
+    )
+    .unwrap()
+  mesh_assert_dec_eq(bal1.get("available"), "81.2500")
+  mesh_assert_dec_eq(bal1.get("reserved"), "18.7500")
+
+  let ob_entries_1 = outbox_engine.list_entries(
+    base_drv,
+    topic=Some("mesh.media.generate"),
+  )
+  assert_eq(
+    ob_entries_1.length(),
+    1,
+    msg=label + ": StartMediaJob must emit 1 _Outbox_ command atomically",
+  )
+  assert_eq(
+    mesh_json_get_str(ob_entries_1[0].payload, "record_id"),
+    Some("job_ok"),
+  )
+  assert_eq(
+    mesh_json_get_int(ob_entries_1[0].payload, "attempt_fence"),
+    Some(1L),
+  )
+  let ob1_payload_str = ob_entries_1[0].payload.stringify()
+  assert_true(
+    ob1_payload_str.contains("render cinematic opening"),
+    msg=label + ": _Outbox_ payload must include input_projection prompt",
+  )
+  assert_false(
+    ob1_payload_str.contains(ep_worker_secret),
+    msg=label + ": _Outbox_ command payload MUST redact @secret worker_secret",
+  )
+
+  let trigs_1 = trig_engine.list_triggers(
+    base_drv,
+    trigger_kind=Some(@axiom.ScheduledTriggerKind::ExternalProcessTimeout),
+    status=Some(@axiom.ScheduledTriggerStatus::Pending),
+  )
+  assert_eq(
+    trigs_1.length(),
+    1,
+    msg=label + ": StartMediaJob must register 1 pending timeout trigger",
+  )
+  assert_eq(trigs_1[0].record_id, "job_ok")
+  assert_eq(trigs_1[0].generation_fence, 1L)
+  assert_eq(trigs_1[0].due_at_ms, 1720000030000L)
+
+  // RetryMediaJob advances attempt_fence 1 -> 2, emits second _Outbox_ command, cancels fence 1 timeout
+  let _ = ctrl.dispatch(
+    "RetryMediaJob",
+    @axiom.InteractionContext::new(
+      payload=Map([("job_id", @axiom.SqlValue::Text("job_ok"))]),
+    ),
+  )
+  let job2 = ctrl
+    .find_one(
+      "MediaJob",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("job_ok")),
+    )
+    .unwrap()
+  assert_eq(mesh_sql_text(job2.get("status")), "running")
+  assert_eq(
+    mesh_sql_int(job2.get("attempt_fence")),
+    2L,
+    msg=label + ": RetryMediaJob must advance attempt_fence to 2",
+  )
+  let pending_trigs_after_retry = trig_engine.list_triggers(
+    base_drv,
+    trigger_kind=Some(@axiom.ScheduledTriggerKind::ExternalProcessTimeout),
+    status=Some(@axiom.ScheduledTriggerStatus::Pending),
+  )
+  assert_eq(pending_trigs_after_retry.length(), 1)
+  assert_eq(pending_trigs_after_retry[0].generation_fence, 2L)
+
+  // Zombie worker callback with stale attempt_fence = 1 -> StaleAttemptIgnored, zero pollution!
+  let zombie_res = @axiom.settle_external_process(
+    ctrl,
+    "mesh_media_generation",
+    "job_ok",
+    1L,
+    @axiom.ExternalProcessOutcome::Completed(
+      Map([("output_url", Json::string("https://zombie.mesh.test/corrupt.mp4"))]),
+    ),
+  )
+  match zombie_res {
+    @axiom.SettleOutcome::StaleAttemptIgnored(
+      expected_fence=1L,
+      actual_fence=Some(2L),
+      ..
+    ) => ()
+    other =>
+      fail(
+        label +
+        ": expected StaleAttemptIgnored for zombie fence 1, got " +
+        @debug.to_string(other),
+      )
+  }
+  let job_after_zombie = ctrl
+    .find_one(
+      "MediaJob",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("job_ok")),
+    )
+    .unwrap()
+  assert_eq(mesh_sql_text(job_after_zombie.get("status")), "running")
+  assert_eq(mesh_sql_int(job_after_zombie.get("attempt_fence")), 2L)
+  assert_eq(job_after_zombie.get("output_url"), Some(@axiom.SqlValue::Null))
+  mesh_assert_dec_eq(job_after_zombie.get("held_credits"), "18.7500")
+  let bal_after_zombie = ctrl
+    .find_one(
+      "CreditBalance",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("bal_lro")),
+    )
+    .unwrap()
+  mesh_assert_dec_eq(bal_after_zombie.get("available"), "81.2500")
+  mesh_assert_dec_eq(bal_after_zombie.get("reserved"), "18.7500")
+
+  // Claim _Outbox_ batch via atomic lease (second worker sees 0 while leased)
+  let claimed_w1 = outbox_engine.claim_outbox_batch(
+    base_drv,
+    "mesh-worker-1",
+    topic=Some("mesh.media.generate"),
+    limit=10,
+  )
+  assert_eq(
+    claimed_w1.length(),
+    2,
+    msg=label +
+      ": worker-1 should claim both fence=1 and fence=2 outbox commands",
+  )
+  let claimed_w2 = outbox_engine.claim_outbox_batch(
+    base_drv,
+    "mesh-worker-2",
+    topic=Some("mesh.media.generate"),
+    limit=10,
+  )
+  assert_eq(
+    claimed_w2.length(),
+    0,
+    msg=label + ": leased outbox entries must not be double-claimed by worker-2",
+  )
+  for entry in claimed_w1 {
+    assert_true(outbox_engine.ack_outbox(base_drv, entry.id, "mesh-worker-1"))
+  }
+
+  // Active worker settles attempt_fence = 2 -> Applied + atomic CreditBalance settlement
+  let active_res = @axiom.settle_external_process(
+    ctrl,
+    "mesh_media_generation",
+    "job_ok",
+    2L,
+    @axiom.ExternalProcessOutcome::Completed(
+      Map([("output_url", Json::string("https://cdn.mesh.test/final_v2.mp4"))]),
+    ),
+  )
+  match active_res {
+    @axiom.SettleOutcome::Applied(attempt_fence=2L, ..) => ()
+    other =>
+      fail(
+        label + ": expected Applied for fence 2, got " + @debug.to_string(other),
+      )
+  }
+  let job_done = ctrl
+    .find_one(
+      "MediaJob",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("job_ok")),
+    )
+    .unwrap()
+  assert_eq(mesh_sql_text(job_done.get("status")), "completed")
+  assert_eq(
+    mesh_sql_text(job_done.get("output_url")),
+    "https://cdn.mesh.test/final_v2.mp4",
+  )
+  mesh_assert_dec_eq(job_done.get("charged_credits"), "18.7500")
+  mesh_assert_dec_eq(job_done.get("held_credits"), "0.0000")
+  mesh_assert_dec_eq(job_done.get("refunded_credits"), "0.0000")
+  let bal_settled = ctrl
+    .find_one(
+      "CreditBalance",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("bal_lro")),
+    )
+    .unwrap()
+  mesh_assert_dec_eq(
+    bal_settled.get("available"),
+    "81.2500",
+    msg=label + ": settled credits stay deducted from available",
+  )
+  mesh_assert_dec_eq(
+    bal_settled.get("reserved"),
+    "0.0000",
+    msg=label + ": reserved credits cleared atomically on Completed settlement",
+  )
+  assert_eq(mesh_sql_text(bal_settled.get("last_settled_job_id")), "job_ok")
+
+  // Duplicate settlement on same fence 2 -> AlreadySettled, zero double charge!
+  let dup_res = @axiom.settle_external_process(
+    ctrl,
+    "mesh_media_generation",
+    "job_ok",
+    2L,
+    @axiom.ExternalProcessOutcome::Completed(
+      Map([("output_url", Json::string("https://cdn.mesh.test/dup.mp4"))]),
+    ),
+  )
+  match dup_res {
+    @axiom.SettleOutcome::AlreadySettled(
+      attempt_fence=2L,
+      settled_as="completed",
+      ..
+    ) => ()
+    other =>
+      fail(
+        label +
+        ": expected AlreadySettled on duplicate fence 2, got " +
+        @debug.to_string(other),
+      )
+  }
+  let bal_after_dup = ctrl
+    .find_one(
+      "CreditBalance",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("bal_lro")),
+    )
+    .unwrap()
+  mesh_assert_dec_eq(bal_after_dup.get("available"), "81.2500")
+  mesh_assert_dec_eq(bal_after_dup.get("reserved"), "0.0000")
+
+  // Timeout & automatic refund via ManualClock + drain_due_triggers
+  let _ = ctrl.dispatch(
+    "StartMediaJob",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("job_id", @axiom.SqlValue::Text("job_timeout")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
+        ("reservation_id", @axiom.SqlValue::Text("res_job_timeout")),
+        ("prompt", @axiom.SqlValue::Text("render stalled scene")),
+        ("cost_amount", mesh_dec_sql("12.5000")),
+      ]),
+    ),
+  )
+  let bal_before_timeout = ctrl
+    .find_one(
+      "CreditBalance",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("bal_lro")),
+    )
+    .unwrap()
+  mesh_assert_dec_eq(bal_before_timeout.get("available"), "68.7500")
+  mesh_assert_dec_eq(bal_before_timeout.get("reserved"), "12.5000")
+
+  // Advance ManualClock past timeout_ms (30_000 ms) and drain due triggers
+  clock.advance(35000L)
+  let drain_outcomes = @axiom.drain_due_triggers(
+    ctrl,
+    now_ms=Some(@axiom.Clock::now_ms(clock)),
+    limit=10,
+    lease_owner="mesh-timer-worker",
+  )
+  let mut fired_timeout = false
+  for out in drain_outcomes {
+    match out {
+      @axiom.DrainTriggerOutcome::Fired(
+        record_id="job_timeout",
+        generation_fence=1L,
+        ..
+      ) => fired_timeout = true
+      _ => ()
+    }
+  }
+  assert_true(
+    fired_timeout,
+    msg=label +
+      ": drain_due_triggers must fire ExternalProcessTimeout for job_timeout",
+  )
+
+  let job_expired = ctrl
+    .find_one(
+      "MediaJob",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("job_timeout")),
+    )
+    .unwrap()
+  assert_eq(
+    mesh_sql_text(job_expired.get("status")),
+    "expired",
+    msg=label + ": timed out job must transition to expired",
+  )
+  assert_eq(mesh_sql_text(job_expired.get("error_reason")), "deadline_timeout")
+  mesh_assert_dec_eq(job_expired.get("refunded_credits"), "12.5000")
+  mesh_assert_dec_eq(job_expired.get("held_credits"), "0.0000")
+  mesh_assert_dec_eq(job_expired.get("charged_credits"), "0.0000")
+
+  // Exact Decimal conservation: reserved 12.5000 atomically refunded to available (68.7500 + 12.5000 = 81.2500)
+  let bal_refunded = ctrl
+    .find_one(
+      "CreditBalance",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("bal_lro")),
+    )
+    .unwrap()
+  mesh_assert_dec_eq(
+    bal_refunded.get("available"),
+    "81.2500",
+    msg=label +
+      ": timeout must atomically refund reserved Decimal credits to available",
+  )
+  mesh_assert_dec_eq(
+    bal_refunded.get("reserved"),
+    "0.0000",
+    msg=label + ": reserved credits must return to 0.0000 after timeout refund",
+  )
+  assert_eq(
+    mesh_sql_text(bal_refunded.get("last_settled_job_id")),
+    "job_timeout",
+  )
+
+  // Calling settle_external_process(..., Expired) after drain_due_triggers returns AlreadySettled (zero double-refund)
+  let dup_exp = @axiom.settle_external_process(
+    ctrl,
+    "mesh_media_generation",
+    "job_timeout",
+    1L,
+    @axiom.ExternalProcessOutcome::Expired,
+  )
+  match dup_exp {
+    @axiom.SettleOutcome::AlreadySettled(
+      attempt_fence=1L,
+      settled_as="expired",
+      ..
+    ) => ()
+    other =>
+      fail(
+        label +
+        ": expected AlreadySettled(expired), got " +
+        @debug.to_string(other),
+      )
+  }
+  let bal_after_dup_exp = ctrl
+    .find_one(
+      "CreditBalance",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("bal_lro")),
+    )
+    .unwrap()
+  mesh_assert_dec_eq(bal_after_dup_exp.get("available"), "81.2500")
+  mesh_assert_dec_eq(bal_after_dup_exp.get("reserved"), "0.0000")
+
+  // Acknowledge timeout job's outbox command so later outbox assertions stay clean
+  let rem_media_ob = outbox_engine.claim_outbox_batch(
+    base_drv,
+    "mesh-worker-cleanup",
+    topic=Some("mesh.media.generate"),
+    limit=20,
+  )
+  for e in rem_media_ob {
+    let _ = outbox_engine.ack_outbox(base_drv, e.id, "mesh-worker-cleanup")
+  }
+
+  // ===========================================================================
+  // LOOP 4a (`REQ-06` part 1):
+  //   `ExternalBlobRef` offload + `ScopedSequence` `reserve_sequence_range`
+  //   + SQL window `EntityRetention::Cap` + `>8KB` hashed `IdempotencySpec`
+  // ===========================================================================
+  // 4a-1. Small CanvasSnapshot (<= 256 bytes) stays inline
+  let small_payload = "inline-canvas-state-v1"
+  let _ = ctrl.dispatch(
+    "SaveCanvasSnapshot",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("snap_small")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
+        ("doc_id", @axiom.SqlValue::Text("doc_canvas_a")),
+        ("payload_blob", @axiom.SqlValue::Text(small_payload)),
+      ]),
+    ),
+  )
+  assert_eq(
+    blob_store.len(),
+    0,
+    msg=label + ": payload <= 256 bytes must stay inline without blob offload",
+  )
+
+  // 4a-2. Oversized CanvasSnapshot (> 256 bytes) offloads to ExternalBlobStore & hydrates transparently
+  let large_payload = mesh_make_large_string("CANVAS_V2:", 1024, ":END_BLOB")
+  assert_true(large_payload.length() == 1024)
+  let _ = ctrl.dispatch(
+    "SaveCanvasSnapshot",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("snap_big_1")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
+        ("doc_id", @axiom.SqlValue::Text("doc_canvas_a")),
+        ("payload_blob", @axiom.SqlValue::Text(large_payload)),
+      ]),
+    ),
+  )
+  assert_eq(
+    blob_store.len(),
+    1,
+    msg=label + ": oversized payload must offload 1 blob into ExternalBlobStore",
+  )
+  // Verify raw SQL column stores compact ExternalBlobDescriptor marker, not the 1024-byte body
+  let snap_tbl = ctrl.storage.table_map.get_entity("CanvasSnapshot").unwrap()
+  let blob_col = snap_tbl.column_by_property.get("payload_blob").unwrap()
+  let d = base_drv.dialect()
+  let raw_blob_rows = base_drv.query(
+    "SELECT " +
+    d.quote_identifier(blob_col.column_name) +
+    " FROM " +
+    d.quote_identifier(snap_tbl.table_name) +
+    " WHERE " +
+    d.quote_identifier("id") +
+    " = " +
+    d.placeholder(1),
+    [@axiom.SqlValue::Text("snap_big_1")],
+  )
+  assert_eq(raw_blob_rows.length(), 1)
+  let raw_blob_cell = mesh_sql_text(raw_blob_rows[0].get(blob_col.column_name))
+  assert_true(
+    raw_blob_cell.contains(@axiom.external_blob_ref_marker_key),
+    msg=label + ": raw DB column must hold ExternalBlobDescriptor marker",
+  )
+  assert_false(
+    raw_blob_cell.contains("CANVAS_V2:"),
+    msg=label + ": raw DB column must not inline oversized payload body",
+  )
+  // Read-back returns canonical ExternalBlobDescriptor and resolves exact 1024-byte payload via ExternalBlobStore
+  let snap_row = ctrl
+    .find_one(
+      "CanvasSnapshot",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("snap_big_1")),
+    )
+    .unwrap()
+  let desc = @axiom.ExternalBlobDescriptor::parse(
+    mesh_sql_text(snap_row.get("payload_blob")),
+  ).unwrap()
+  assert_eq(desc.byte_length, 1024)
+  assert_eq(desc.sha256, @axiom.sha256_hex(large_payload))
+  let loaded_bytes = @axiom.ExternalBlobStore::get(blob_store, desc.uri).unwrap()
+  assert_eq(
+    @axiom.utf8_decode_bytes(loaded_bytes),
+    Some(large_payload),
+    msg=label +
+      ": ExternalBlobStore::get must dereference exact offloaded payload",
+  )
+  // Content-addressed deduplication: identical oversized payload reuses same blob
+  let _ = ctrl.dispatch(
+    "SaveCanvasSnapshot",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("snap_big_2")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
+        ("doc_id", @axiom.SqlValue::Text("doc_canvas_a")),
+        ("payload_blob", @axiom.SqlValue::Text(large_payload)),
+      ]),
+    ),
+  )
+  assert_eq(
+    blob_store.len(),
+    1,
+    msg=label + ": identical oversized payload must deduplicate by SHA-256",
+  )
+
+  // 4a-3. ScopedSequence automatic increment + explicit `reserve_sequence_range` + SQL window `EntityRetention::Cap`
+  for i = 1; i <= 2; i = i + 1 {
+    let _ = ctrl.dispatch(
+      "AppendCanvasOp",
+      @axiom.InteractionContext::new(
+        payload=Map([
+          ("id", @axiom.SqlValue::Text("op_a_" + i.to_string())),
+          ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
+          ("doc_id", @axiom.SqlValue::Text("doc_canvas_a")),
+          ("op_hash", @axiom.SqlValue::Text("hash_a_" + i.to_string())),
+          ("idempotency_key", @axiom.SqlValue::Text("ik_a_" + i.to_string())),
+        ]),
+      ),
+    )
+  }
+  let op_a2 = ctrl
+    .find_one(
+      "CanvasOpReceipt",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("op_a_2")),
+    )
+    .unwrap()
+  assert_eq(mesh_sql_int(op_a2.get("op_seq")), 2L)
+
+  let seq_spec = mesh_canvas_seq_spec()
+  let scope_key_a = @axiom.encode_scoped_sequence_key(
+    seq_spec,
+    Map([("doc_id", @axiom.SqlValue::Text("doc_canvas_a"))]),
+  )
+  let reserved_rng = @axiom.reserve_sequence_range(
+    ctrl, seq_spec, scope_key_a, 5,
+  )
+  assert_eq(reserved_rng.start, 3L)
+  assert_eq(reserved_rng.end, 7L)
+  assert_eq(reserved_rng.values(), [3L, 4L, 5L, 6L, 7L])
+
+  // Subsequent AppendCanvasOp on doc_canvas_a MUST continue at 8, 9, 10, 11 (zero overlap!)
+  for i = 3; i <= 6; i = i + 1 {
+    let _ = ctrl.dispatch(
+      "AppendCanvasOp",
+      @axiom.InteractionContext::new(
+        payload=Map([
+          ("id", @axiom.SqlValue::Text("op_a_" + i.to_string())),
+          ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
+          ("doc_id", @axiom.SqlValue::Text("doc_canvas_a")),
+          ("op_hash", @axiom.SqlValue::Text("hash_a_" + i.to_string())),
+          ("idempotency_key", @axiom.SqlValue::Text("ik_a_" + i.to_string())),
+        ]),
+      ),
+    )
+  }
+  let op_a3 = ctrl
+    .find_one(
+      "CanvasOpReceipt",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("op_a_3")),
+    )
+    .unwrap()
+  assert_eq(
+    mesh_sql_int(op_a3.get("op_seq")),
+    8L,
+    msg=label + ": next op_seq after reserve_sequence_range(3..7) must be 8",
+  )
+
+  // Independent scope doc_canvas_b starts at 1..4
+  for i = 1; i <= 4; i = i + 1 {
+    let _ = ctrl.dispatch(
+      "AppendCanvasOp",
+      @axiom.InteractionContext::new(
+        payload=Map([
+          ("id", @axiom.SqlValue::Text("op_b_" + i.to_string())),
+          ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
+          ("doc_id", @axiom.SqlValue::Text("doc_canvas_b")),
+          ("op_hash", @axiom.SqlValue::Text("hash_b_" + i.to_string())),
+          ("idempotency_key", @axiom.SqlValue::Text("ik_b_" + i.to_string())),
+        ]),
+      ),
+    )
+  }
+
+  // SQL window EntityRetention::Cap(partition_by=["doc_id"], retain_latest=3, order_by=["op_seq"])
+  let ret_report = ctrl.maintain_entity_retention(
+    entity_names=Some(["CanvasOpReceipt"]),
+  )
+  assert_eq(
+    ret_report.removed,
+    4,
+    msg=label + ": Cap(retain_latest=3) must prune 3 from doc_a + 1 from doc_b",
+  )
+  let doc_a_left = ctrl.find_records(
+    "CanvasOpReceipt",
+    match_exp=@axiom.MatchExp::Eq(
+      "doc_id",
+      @axiom.SqlValue::Text("doc_canvas_a"),
+    ),
+    modifier=Some(
+      @axiom.Modifier::new(order_by=[@axiom.OrderBy::asc("op_seq")]),
+    ),
+  )
+  assert_eq(doc_a_left.length(), 3)
+  assert_eq(
+    doc_a_left.map(fn(r) { mesh_sql_int(r.get("op_seq")) }),
+    [9L, 10L, 11L],
+    msg=label +
+      ": doc_canvas_a must retain strictly latest 3 op_seq [9, 10, 11]",
+  )
+  let doc_b_left = ctrl.find_records(
+    "CanvasOpReceipt",
+    match_exp=@axiom.MatchExp::Eq(
+      "doc_id",
+      @axiom.SqlValue::Text("doc_canvas_b"),
+    ),
+    modifier=Some(
+      @axiom.Modifier::new(order_by=[@axiom.OrderBy::asc("op_seq")]),
+    ),
+  )
+  assert_eq(doc_b_left.length(), 3)
+  assert_eq(
+    doc_b_left.map(fn(r) { mesh_sql_int(r.get("op_seq")) }),
+    [2L, 3L, 4L],
+    msg=label + ": doc_canvas_b must retain strictly latest 3 op_seq [2, 3, 4]",
+  )
+
+  // 4a-4. >8KB hashed IdempotencySpec (9000 bytes): exact replay + full-hash tail sensitivity
+  let long_key_1 = mesh_make_large_string("IDEM_9KB_", 9000, "_A")
+  let long_key_2 = mesh_make_large_string("IDEM_9KB_", 9000, "_B")
+  assert_true(long_key_1.length() > 8192)
+  assert_true(long_key_2.length() > 8192)
+  let r_idem_1 = ctrl.dispatch(
+    "AppendCanvasOp",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("op_idem_1")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
+        ("doc_id", @axiom.SqlValue::Text("doc_canvas_a")),
+        ("op_hash", @axiom.SqlValue::Text("hash_idem_1")),
+        ("idempotency_key", @axiom.SqlValue::Text(long_key_1)),
+      ]),
+    ),
+  )
+  assert_eq(r_idem_1.outcome, Some(@axiom.DispatchOutcome::Applied))
+  let count_after_idem_1 = ctrl.count(
+    "CanvasOpReceipt",
+    match_exp=@axiom.MatchExp::Eq(
+      "doc_id",
+      @axiom.SqlValue::Text("doc_canvas_a"),
+    ),
+  )
+  assert_eq(count_after_idem_1, 4L)
+
+  // Replay identical >8KB key -> Replayed, zero new row
+  let r_idem_replay = ctrl.dispatch(
+    "AppendCanvasOp",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("op_idem_dup_ignored")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
+        ("doc_id", @axiom.SqlValue::Text("doc_canvas_a")),
+        ("op_hash", @axiom.SqlValue::Text("hash_idem_1")),
+        ("idempotency_key", @axiom.SqlValue::Text(long_key_1)),
+      ]),
+    ),
+  )
+  assert_eq(r_idem_replay.outcome, Some(@axiom.DispatchOutcome::Replayed))
+  assert_eq(
+    ctrl.count(
+      "CanvasOpReceipt",
+      match_exp=@axiom.MatchExp::Eq(
+        "doc_id",
+        @axiom.SqlValue::Text("doc_canvas_a"),
+      ),
+    ),
+    4L,
+  )
+
+  // Distinct tail byte after 8998 identical prefix bytes -> Applied (full SHA-256 hash)
+  let r_idem_2 = ctrl.dispatch(
+    "AppendCanvasOp",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("op_idem_2")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
+        ("doc_id", @axiom.SqlValue::Text("doc_canvas_a")),
+        ("op_hash", @axiom.SqlValue::Text("hash_idem_2")),
+        ("idempotency_key", @axiom.SqlValue::Text(long_key_2)),
+      ]),
+    ),
+  )
+  assert_eq(r_idem_2.outcome, Some(@axiom.DispatchOutcome::Applied))
+  assert_eq(
+    ctrl.count(
+      "CanvasOpReceipt",
+      match_exp=@axiom.MatchExp::Eq(
+        "doc_id",
+        @axiom.SqlValue::Text("doc_canvas_a"),
+      ),
+    ),
+    5L,
+  )
+
+  // ===========================================================================
+  // LOOP 4c (`REQ-06` part 3):
+  //   `@secret` redaction across `DispatchResult` / `_InteractionEvent_` / `_Outbox_`
+  //   + `erase_subject("User", uid, Erase)` cross-table & Scheduler cascade
+  // ===========================================================================
+  let victim_secret = "sk_live_VICTIM_TOP_SECRET_9988"
+  let survivor_secret = "sk_live_SURVIVOR_TOP_SECRET_7766"
+  let victim_create_res = ctrl.dispatch(
+    "CreateUser",
+    @axiom.InteractionContext::new(
+      user_id=Some("usr_pii_victim"),
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("usr_pii_victim")),
+        ("email", @axiom.SqlValue::Text("victim@mesh.test")),
+        ("display_name", @axiom.SqlValue::Text("Victim User")),
+        ("api_key_hash", @axiom.SqlValue::Text(victim_secret)),
+        ("role", @axiom.SqlValue::Text("editor")),
+      ]),
+    ),
+  )
+  // Prefix-overlapping subject `usr_pii_victim_2` MUST survive erasure untouched!
+  let _ = ctrl.dispatch(
+    "CreateUser",
+    @axiom.InteractionContext::new(
+      user_id=Some("usr_pii_victim_2"),
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("usr_pii_victim_2")),
+        ("email", @axiom.SqlValue::Text("survivor@mesh.test")),
+        ("display_name", @axiom.SqlValue::Text("Survivor User")),
+        ("api_key_hash", @axiom.SqlValue::Text(survivor_secret)),
+        ("role", @axiom.SqlValue::Text("editor")),
+      ]),
+    ),
+  )
+
+  // 1. Assert @secret 100% redacted from DispatchResult.mutations
+  assert_true(victim_create_res.mutations.length() > 0)
+  for ev in victim_create_res.mutations {
+    match ev.record {
+      Some(r) =>
+        assert_false(
+          mesh_record_contains_secret(r, "api_key_hash", victim_secret),
+          msg=label +
+            ": DispatchResult.mutations MUST NOT leak @secret api_key_hash",
+        )
+      None => ()
+    }
+  }
+  // 2. Assert @secret 100% redacted from _InteractionEvent_.payload_json
+  let victim_ev = ctrl
+    .find_one(
+      @axiom.interaction_event_entity_name,
+      @axiom.MatchExp::Eq(
+        "id",
+        @axiom.SqlValue::Text(victim_create_res.event_id),
+      ),
+    )
+    .unwrap()
+  let victim_ev_json = mesh_sql_text(victim_ev.get("payload_json"))
+  assert_false(
+    victim_ev_json.contains(victim_secret),
+    msg=label + ": _InteractionEvent_.payload_json MUST NOT leak @secret",
+  )
+  // 3. Assert @secret 100% redacted from _Outbox_ `mesh.users.audit`
+  let user_ob_before = outbox_engine.list_entries(
+    base_drv,
+    topic=Some("mesh.users.audit"),
+  )
+  assert_true(user_ob_before.length() >= 2)
+  for ob in user_ob_before {
+    let raw = ob.payload.stringify()
+    assert_false(
+      raw.contains(victim_secret) || raw.contains(survivor_secret),
+      msg=label + ": _Outbox_ snapshot MUST NOT leak @secret api_key_hash",
+    )
+  }
+
+  // Seed workspace + DriveNodes owned by victim & survivor + idempotent dispatch by victim
+  let _ = ctrl.dispatch(
+    "CreateWorkspace",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("ws_pii")),
+        ("slug", @axiom.SqlValue::Text("pii-studio")),
+        ("owner_user_id", @axiom.SqlValue::Text("usr_pii_victim_2")),
+        ("status", @axiom.SqlValue::Text("active")),
+      ]),
+    ),
+  )
+  let _ = ctrl.dispatch(
+    "CreateDriveNode",
+    @axiom.InteractionContext::new(
+      user_id=Some("usr_pii_victim"),
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("dn_victim")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_pii")),
+        ("owner_user_id", @axiom.SqlValue::Text("usr_pii_victim")),
+        ("name", @axiom.SqlValue::Text("victim_footage.mov")),
+        ("node_kind", @axiom.SqlValue::Text("file")),
+        ("size_bytes", @axiom.SqlValue::Int(500L)),
+        ("updated_at", @axiom.SqlValue::Int(99000L)),
+      ]),
+    ),
+  )
+  let _ = ctrl.dispatch(
+    "CreateDriveNode",
+    @axiom.InteractionContext::new(
+      user_id=Some("usr_pii_victim_2"),
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("dn_survivor")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_pii")),
+        ("owner_user_id", @axiom.SqlValue::Text("usr_pii_victim_2")),
+        ("name", @axiom.SqlValue::Text("survivor_footage.mov")),
+        ("node_kind", @axiom.SqlValue::Text("file")),
+        ("size_bytes", @axiom.SqlValue::Int(700L)),
+        ("updated_at", @axiom.SqlValue::Int(50000L)),
+      ]),
+    ),
+  )
+  let _ = ctrl.dispatch(
+    "AppendCanvasOp",
+    @axiom.InteractionContext::new(
+      user_id=Some("usr_pii_victim"),
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("op_victim_idem")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_pii")),
+        ("doc_id", @axiom.SqlValue::Text("doc_pii")),
+        ("op_hash", @axiom.SqlValue::Text("hash_victim")),
+        ("idempotency_key", @axiom.SqlValue::Text("ik_victim_usr_pii_victim")),
+      ]),
+    ),
+  )
+
+  let ws_pii_before = ctrl
+    .find_one(
+      "Workspace",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("ws_pii")),
+    )
+    .unwrap()
+  assert_eq(mesh_sql_int(ws_pii_before.get("used_bytes")), 1200L)
+  assert_eq(mesh_sql_int(ws_pii_before.get("last_active_at")), 99000L)
+
+  // Execute cross-table + framework-table + Outbox PII erasure for `usr_pii_victim`
+  let erase_rep = ctrl.erase_subject(
+    "User",
+    "usr_pii_victim",
+    @axiom.PiiErasureMode::Erase,
+  )
+  assert_true(
+    erase_rep.fact_rows_erased >= 2,
+    msg=label + ": erase_subject must erase User + DriveNode fact rows",
+  )
+  assert_true(
+    erase_rep.derived_mutations_propagated >= 1,
+    msg=label + ": erase_subject must propagate downstream Scheduler updates",
+  )
+  assert_true(
+    erase_rep.interaction_events_erased >= 1,
+    msg=label + ": erase_subject must erase _InteractionEvent_ rows",
+  )
+  assert_true(
+    erase_rep.idempotency_rows_erased >= 1,
+    msg=label + ": erase_subject must erase _DispatchIdempotency_ rows",
+  )
+  assert_true(
+    erase_rep.hook_rows_erased >= 1,
+    msg=label + ": erase_subject must invoke OutboxEngine PiiErasureHook",
+  )
+
+  // Verify victim completely erased across User, DriveNode, _Outbox_, and Scheduler refreshed ws_pii!
+  assert_true(
+    ctrl.find_one(
+      "User",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("usr_pii_victim")),
+    )
+    is None,
+  )
+  assert_true(
+    ctrl.find_one(
+      "DriveNode",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("dn_victim")),
+    )
+    is None,
+  )
+  let ws_pii_after = ctrl
+    .find_one(
+      "Workspace",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("ws_pii")),
+    )
+    .unwrap()
+  assert_eq(
+    mesh_sql_int(ws_pii_after.get("used_bytes")),
+    700L,
+    msg=label +
+      ": Scheduler must decrement ws_pii.used_bytes from 1200 to 700 on erase_subject",
+  )
+  assert_eq(
+    mesh_sql_int(ws_pii_after.get("last_active_at")),
+    50000L,
+    msg=label +
+      ": Scheduler must fall back ws_pii.last_active_at from 99000 to 50000 on erase_subject",
+  )
+  let all_ob_after_erase = outbox_engine.list_entries(base_drv)
+  for ob in all_ob_after_erase {
+    let raw = ob.payload.stringify()
+    assert_false(
+      raw.contains("victim@mesh.test") || raw.contains("Victim User"),
+      msg=label + ": _Outbox_ must not retain erased subject PII",
+    )
+  }
+
+  // Verify prefix-overlapping `usr_pii_victim_2` survived 100% intact!
+  let survivor_u = ctrl
+    .find_one(
+      "User",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("usr_pii_victim_2")),
+    )
+    .unwrap()
+  assert_eq(mesh_sql_text(survivor_u.get("email")), "survivor@mesh.test")
+  assert_true(
+    ctrl.find_one(
+      "DriveNode",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("dn_survivor")),
+    )
+    is Some(_),
+  )
+
+  // ===========================================================================
+  // LOOP 4b (`REQ-06` part 2):
+  //   `Auto` `GetProject` zero-`_InteractionEvent_` `ReadOnlyQuery` on `read_replica_driver`
+  //   + automatic upgrade to `TransactionalWrite` after adding external `ComputationBinding`
+  // ===========================================================================
+  let _ = ctrl.dispatch(
+    "CreateProject",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("proj_rep_1")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
+        ("owner_user_id", @axiom.SqlValue::Text("usr_lro")),
+        ("title", @axiom.SqlValue::Text("Replica Cinema Cut")),
+      ]),
+    ),
+  )
+  let get_plan_before = schema.plan.find_interaction_plan("GetProject").unwrap()
+  assert_eq(get_plan_before.execution_mode, @axiom.ExecutionMode::ReadOnlyQuery)
+  assert_false(get_plan_before.persist_interaction_event)
+  assert_true(get_plan_before.route_to_read_replica)
+
+  let ev_cnt_before_get = ctrl.count(@axiom.interaction_event_entity_name)
+  primary_proxy.reset()
+  replica_proxy.reset()
+  let get_ro_res = ctrl.dispatch(
+    "GetProject",
+    @axiom.InteractionContext::new(
+      payload=Map([("project_id", @axiom.SqlValue::Text("proj_rep_1"))]),
+    ),
+    options=@axiom.DispatchOptions::new(
+      query=Some(
+        @axiom.GetQueryOptions::new(
+          match_exp=Some(
+            @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("proj_rep_1")),
+          ),
+        ),
+      ),
+    ),
+  )
+  assert_true(
+    get_ro_res.read_only,
+    msg=label + ": unsubscribed Auto GetProject must execute as ReadOnlyQuery",
+  )
+  assert_eq(get_ro_res.data.length(), 1)
+  assert_eq(
+    mesh_sql_text(get_ro_res.data[0].get("title")),
+    "Replica Cinema Cut",
+  )
+  assert_eq(
+    primary_proxy.total_ops(),
+    0,
+    msg=label + ": ReadConsistency::Replica GetProject must hit primary 0 times",
+  )
+  assert_true(
+    replica_proxy.query_count >= 1,
+    msg=label + ": GetProject must route queries to read_replica_driver",
+  )
+  assert_eq(
+    replica_proxy.tx_count,
+    0,
+    msg=label + ": ReadOnlyQuery on replica must open 0 transactions",
+  )
+  assert_eq(
+    ctrl.count(@axiom.interaction_event_entity_name),
+    ev_cnt_before_get,
+    msg=label +
+      ": unsubscribed Auto GetProject must write 0 _InteractionEvent_ rows",
+  )
+
+  // Add external ComputationBinding counting GetProject visits -> auto-upgrades to TransactionalWrite!
+  let upgraded_schema = build_mesh_archetype_schema(
+    subtree_lock_root_id="node_root_a",
+    with_view_count_binding=true,
+  )
+  let get_plan_after = upgraded_schema.plan
+    .find_interaction_plan("GetProject")
+    .unwrap()
+  assert_eq(
+    get_plan_after.execution_mode,
+    @axiom.ExecutionMode::TransactionalWrite,
+    msg=label +
+      ": adding ComputationBinding on GetProject must auto-upgrade execution_mode to TransactionalWrite",
+  )
+  assert_true(get_plan_after.persist_interaction_event)
+  assert_false(get_plan_after.route_to_read_replica)
+
+  let upgraded_ctrl = wire_mesh_controller(
+    upgraded_schema,
+    primary_drv,
+    clock~,
+    read_replica_driver=Some(replica_drv),
+    blob_store=Some(blob_store),
+  )
+  upgraded_ctrl.setup_with_mode(@axiom.SetupMode::Attach)
+
+  let ev_cnt_before_upg = upgraded_ctrl.count(
+    @axiom.interaction_event_entity_name,
+  )
+  primary_proxy.reset()
+  replica_proxy.reset()
+  for _v = 0; _v < 2; _v = _v + 1 {
+    let get_wr_res = upgraded_ctrl.dispatch(
+      "GetProject",
+      @axiom.InteractionContext::new(
+        payload=Map([("project_id", @axiom.SqlValue::Text("proj_rep_1"))]),
+      ),
+      options=@axiom.DispatchOptions::new(
+        query=Some(
+          @axiom.GetQueryOptions::new(
+            match_exp=Some(
+              @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("proj_rep_1")),
+            ),
+          ),
+        ),
+      ),
+    )
+    assert_false(
+      get_wr_res.read_only,
+      msg=label + ": upgraded GetProject must run in TransactionalWrite mode",
+    )
+    assert_eq(get_wr_res.data.length(), 1)
+  }
+  assert_eq(
+    replica_proxy.total_ops(),
+    0,
+    msg=label + ": upgraded GetProject must NOT route to read_replica_driver",
+  )
+  assert_true(primary_proxy.tx_count >= 2)
+  assert_eq(
+    upgraded_ctrl.count(@axiom.interaction_event_entity_name),
+    ev_cnt_before_upg + 2L,
+    msg=label + ": upgraded GetProject must persist 2 _InteractionEvent_ rows",
+  )
+  let proj_after_views = upgraded_ctrl
+    .find_one(
+      "Project",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("proj_rep_1")),
+    )
+    .unwrap()
+  assert_eq(
+    mesh_sql_int(proj_after_views.get("view_count")),
+    2L,
+    msg=label +
+      ": Project.view_count must incrementally reach 2 after 2 GetProject calls",
+  )
+}
+
+///|
+/// Shared four-quadrant test driver for Mesh V1 -> V2 Online Modular Migration (`REQ-06` part 4):
+/// - New cross-module external ComputationBindings (`KeyEquiJoin Count` + `Custom` DataBased)
+/// - Pass 5 automatic `inferred_indexes` synthesis & physical DB catalog creation
+/// - Audited `Fact -> Derived` `ComputationTakeover` (`TakeoverWithBackfill`)
+/// - Small `batch_size = Some(3)` Keyset cursor batching & post-migration live incremental updates.
+async fn run_mesh_v1_to_v2_migration(
+  drv : &@axiom.DatabaseDriver,
+  label : String,
+) -> Unit raise Error {
+  let clock = @axiom.ManualClock::new(initial_ms=1730000000000L)
+  let engine = @axiom.MigrationEngine::new()
+
+  // V1: 6-module Mesh schema where Project.clip_count is a plain nullable fact column
+  let s_v1 = build_mesh_archetype_schema(
+    subtree_lock_root_id="node_root_a",
+    with_v2_migration_bindings=false,
+  )
+  let v1_has_clip_pid_idx = s_v1.plan.inferred_indexes
+    .iter()
+    .any(fn(idx) {
+      idx.owner_record == "TimelineClip" && idx.index.columns == ["project_id"]
+    })
+  assert_false(
+    v1_has_clip_pid_idx,
+    msg=label +
+      ": V1 must not yet have Pass 5 inferred index on TimelineClip(project_id)",
+  )
+
+  let ctrl_v1 = wire_mesh_controller(s_v1, drv, clock~)
+  let install_out = engine.setup(
+    ctrl_v1,
+    options=@axiom.SetupMigrationOptions::install(),
+  )
+  assert_true(install_out.installed)
+
+  // Seed 9 Projects with STALE fact `clip_count = 777` + real TimelineClip rows (i % 4 clips each)
+  let _ = ctrl_v1.dispatch(
+    "CreateUser",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("usr_mig")),
+        ("email", @axiom.SqlValue::Text("mig@mesh.test")),
+        ("display_name", @axiom.SqlValue::Text("Mig User")),
+        ("api_key_hash", @axiom.SqlValue::Text("sk_mig_secret")),
+        ("role", @axiom.SqlValue::Text("owner")),
+      ]),
+    ),
+  )
+  let _ = ctrl_v1.dispatch(
+    "CreateWorkspace",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("ws_mig")),
+        ("slug", @axiom.SqlValue::Text("mig-studio")),
+        ("owner_user_id", @axiom.SqlValue::Text("usr_mig")),
+        ("status", @axiom.SqlValue::Text("active")),
+      ]),
+    ),
+  )
+  let _ = ctrl_v1.dispatch(
+    "CreateDriveNode",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("dn_mig")),
+        ("workspace_id", @axiom.SqlValue::Text("ws_mig")),
+        ("name", @axiom.SqlValue::Text("mig_asset.mp4")),
+        ("node_kind", @axiom.SqlValue::Text("file")),
+        ("size_bytes", @axiom.SqlValue::Int(100L)),
+        ("updated_at", @axiom.SqlValue::Int(1000L)),
+      ]),
+    ),
+  )
+  for i = 0; i < 9; i = i + 1 {
+    let pid = "proj_mig_" + i.to_string()
+    let _ = ctrl_v1.dispatch(
+      "CreateProject",
+      @axiom.InteractionContext::new(
+        payload=Map([
+          ("id", @axiom.SqlValue::Text(pid)),
+          ("workspace_id", @axiom.SqlValue::Text("ws_mig")),
+          ("owner_user_id", @axiom.SqlValue::Text("usr_mig")),
+          ("title", @axiom.SqlValue::Text("Project " + i.to_string())),
+          ("clip_count", @axiom.SqlValue::Int(777L)),
+        ]),
+      ),
+    )
+    let n_clips = i % 4
+    for c = 0; c < n_clips; c = c + 1 {
+      let _ = ctrl_v1.dispatch(
+        "AddTimelineClip",
+        @axiom.InteractionContext::new(
+          payload=Map([
+            (
+              "id",
+              @axiom.SqlValue::Text(
+                "clip_mig_" + i.to_string() + "_" + c.to_string(),
+              ),
+            ),
+            ("project_id", @axiom.SqlValue::Text(pid)),
+            ("drive_node_id", @axiom.SqlValue::Text("dn_mig")),
+            ("clip_label", @axiom.SqlValue::Text("c_" + c.to_string())),
+            ("in_ms", @axiom.SqlValue::Int(0L)),
+            ("out_ms", @axiom.SqlValue::Int(1000L)),
+          ]),
+        ),
+      )
+    }
+  }
+
+  // V2: Add external KeyEquiJoin Count takeover on Project.clip_count + Custom DataBased Project.clip_summary
+  let s_v2 = build_mesh_archetype_schema(
+    subtree_lock_root_id="node_root_a",
+    with_v2_migration_bindings=true,
+  )
+  let v2_has_clip_pid_idx = s_v2.plan.inferred_indexes
+    .iter()
+    .any(fn(idx) {
+      idx.owner_record == "TimelineClip" && idx.index.columns == ["project_id"]
+    })
+  assert_true(
+    v2_has_clip_pid_idx,
+    msg=label +
+      ": V2 Pass 5 must synthesize inferred_indexes entry on TimelineClip(project_id)",
+  )
+
+  let ctrl_v2 = wire_mesh_controller(s_v2, drv, clock~)
+  let diff = engine.generate_migration_diff(ctrl_v2)
+  assert_eq(
+    diff.safety.blocking_changes,
+    [],
+    msg=label + ": V1->V2 migration must have 0 blocking changes",
+  )
+  assert_eq(
+    diff.summary.computation_takeovers.length(),
+    1,
+    msg=label +
+      ": V1->V2 diff must detect Project.clip_count ComputationTakeover",
+  )
+
+  // Approve decisions explicitly choosing `TakeoverWithBackfill`
+  let decisions : Array[@axiom.MigrationDecision] = []
+  for req in diff.required_decisions {
+    match req {
+      @axiom.MigrationDecisionRequirement::Computation(
+        id~,
+        data_context~,
+        recommended_decision~,
+        ..
+      ) =>
+        decisions.push(
+          @axiom.MigrationDecision::Computation(
+            id~,
+            data_context~,
+            decision=recommended_decision,
+            reason="approve V2 external computation binding",
+          ),
+        )
+      @axiom.MigrationDecisionRequirement::ComputationTakeover(
+        data_context~,
+        computation_id~,
+        target_type~,
+        expected_existing_count~,
+        expected_host_count~,
+        destructive_scope_ref~,
+        ..
+      ) =>
+        decisions.push(
+          @axiom.MigrationDecision::ComputationTakeover(
+            data_context~,
+            computation_id~,
+            target_type~,
+            old_data_strategy=@axiom.TakeoverStrategy::TakeoverWithBackfill.as_str(),
+            expected_existing_count~,
+            expected_host_count~,
+            destructive_scope_ref~,
+            reason="takeover Project.clip_count via TakeoverWithBackfill",
+          ),
+        )
+      _ => ()
+    }
+  }
+  let approved = @axiom.approve_migration_diff(diff, decisions)
+
+  // Execute V1->V2 online modular migration with small Keyset `batch_size = Some(3)`
+  let plan = engine.migrate(
+    ctrl_v2,
+    options=@axiom.MigrationOptions::new(
+      approved_diff=Some(approved),
+      batch_size=Some(3),
+    ),
+  )
+  assert_true(
+    plan.execution_stats.set_based_sql_backfills >= 1,
+    msg=label +
+      ": Project.clip_count takeover must execute set-based SQL backfill",
+  )
+  assert_true(
+    plan.execution_stats.keyset_batches_executed >= 3,
+    msg=label +
+      ": 9 Projects with batch_size=3 must execute >= 3 Keyset batches",
+  )
+  assert_true(
+    plan.execution_stats.max_batch_rows_read <= 3,
+    msg=label + ": Keyset batch reader must never exceed batch_size=3",
+  )
+  assert_true(
+    plan.execution_stats.used_batched_short_tx,
+    msg=label + ": migration must use batched short transactions",
+  )
+
+  // Verify all 9 Projects backfilled accurately (stale 777 overwritten!)
+  for i = 0; i < 9; i = i + 1 {
+    let pid = "proj_mig_" + i.to_string()
+    let expected_cnt = (i % 4).to_int64()
+    let p_row = ctrl_v2
+      .find_one(
+        "Project",
+        @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(pid)),
+      )
+      .unwrap()
+    assert_eq(
+      mesh_sql_int(p_row.get("clip_count")),
+      expected_cnt,
+      msg=label +
+        ": Project.clip_count must be accurately backfilled for " +
+        pid,
+    )
+    assert_eq(
+      mesh_sql_text(p_row.get("clip_summary")),
+      "clips:" + expected_cnt.to_string(),
+      msg=label + ": Project.clip_summary must be Keyset-batched for " + pid,
+    )
+  }
+
+  // Verify Pass 5 synthesized TimelineClip(project_id) index physically exists in DB catalog!
+  let catalog = @axiom.introspect_database_catalog(drv)
+  let clip_tbl = ctrl_v2.storage.table_map.get_entity("TimelineClip").unwrap()
+  let cat_clip_tbl = catalog.tables.get(clip_tbl.table_name).unwrap()
+  let mut found_inferred_idx = false
+  cat_clip_tbl.indexes.each(fn(_iname, cidx) {
+    if cidx.definition.contains("project_id") {
+      found_inferred_idx = true
+    }
+  })
+  assert_true(
+    found_inferred_idx,
+    msg=label +
+      ": Pass 5 inferred index on TimelineClip(project_id) must physically exist in DB catalog",
+  )
+
+  // Post-migration live incremental update & Exact attach verification
+  let attach_out = engine.setup(
+    ctrl_v2,
+    options=@axiom.SetupMigrationOptions::attach(),
+  )
+  assert_eq(attach_out.mode, Some(@axiom.SetupManifestMode::Exact))
+  let _ = ctrl_v2.dispatch(
+    "AddTimelineClip",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("id", @axiom.SqlValue::Text("clip_mig_live_1")),
+        ("project_id", @axiom.SqlValue::Text("proj_mig_0")),
+        ("drive_node_id", @axiom.SqlValue::Text("dn_mig")),
+        ("clip_label", @axiom.SqlValue::Text("live_post_mig")),
+        ("in_ms", @axiom.SqlValue::Int(0L)),
+        ("out_ms", @axiom.SqlValue::Int(500L)),
+      ]),
+    ),
+  )
+  let p0_live = ctrl_v2
+    .find_one(
+      "Project",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("proj_mig_0")),
+    )
+    .unwrap()
+  assert_eq(mesh_sql_int(p0_live.get("clip_count")), 1L)
+  assert_eq(mesh_sql_text(p0_live.get("clip_summary")), "clips:1")
+}
+
+///|
+async test "[Q06-C3-M3] Mesh 6-module archetype Loops 3-4 & V1->V2 online migration on SQLite" {
+  // 1. Loops 3 & 4 on fresh in-memory SQLite
+  let sqlite_loops = @axiom.SqliteDriver::open_memory()
+  let drv_loops : &@axiom.DatabaseDriver = (
+    sqlite_loops : &@axiom.DatabaseDriver)
+  defer @async.protect_from_cancel(async fn() { @axiom.close_driver(drv_loops) })
+  run_mesh_loops_3_and_4(drv_loops, "SQLite")
+
+  // 2. V1 -> V2 online modular migration on fresh in-memory SQLite
+  let sqlite_mig = @axiom.SqliteDriver::open_memory()
+  let drv_mig : &@axiom.DatabaseDriver = (sqlite_mig : &@axiom.DatabaseDriver)
+  defer @async.protect_from_cancel(async fn() { @axiom.close_driver(drv_mig) })
+  run_mesh_v1_to_v2_migration(drv_mig, "SQLite")
+}
+
+///|
+async test "[Q06-C3-M4] Mesh 6-module archetype Loops 3-4 + PG multi-connection SKIP LOCKED & V1->V2 online migration" {
+  // 1. Loops 3 & 4 + real PostgreSQL multi-connection FOR UPDATE SKIP LOCKED Outbox contention
+  let _ : Unit = @axiom.with_isolated_pg_db(
+    "mesh_archetype_m032_loops",
+    max_connections=12,
+    async fn(pg_main) {
+      let drv_main : &@axiom.DatabaseDriver = (pg_main : &@axiom.DatabaseDriver)
+      run_mesh_loops_3_and_4(drv_main, "PostgreSQL")
+
+      // Real PG multi-connection SKIP LOCKED concurrency:
+      // Emit 12 MediaJobs into `_Outbox_` (`mesh.media.generate`) and race 4 independent PG
+      // connection pools calling `claim_outbox_batch` (`FOR UPDATE SKIP LOCKED`), settling each
+      // claimed job via `settle_external_process` and acking via `ack_outbox`.
+      let schema = build_mesh_archetype_schema(
+        subtree_lock_root_id="node_root_a",
+      )
+      let clock = @axiom.ManualClock::new(initial_ms=1720000500000L)
+      let outbox_main = @axiom.OutboxEngine::new(schema, clock~)
+      let trig_main = @axiom.ScheduledTriggerEngine::new(schema, clock~)
+      let ep_main = @axiom.ExternalProcessEngine::new(schema, clock~)
+      let ctrl_main = wire_mesh_controller(schema, drv_main, clock~)
+      outbox_main.attach(ctrl_main)
+      trig_main.attach(ctrl_main)
+      ep_main.attach(ctrl_main)
+      ctrl_main.setup_with_mode(@axiom.SetupMode::Attach)
+
+      // Seed dedicated workspace + balance for the 12-job concurrent SKIP LOCKED batch
+      let _ = ctrl_main.dispatch(
+        "CreateWorkspace",
+        @axiom.InteractionContext::new(
+          payload=Map([
+            ("id", @axiom.SqlValue::Text("ws_skip_locked")),
+            ("slug", @axiom.SqlValue::Text("skip-locked-studio")),
+            ("owner_user_id", @axiom.SqlValue::Text("usr_lro")),
+            ("status", @axiom.SqlValue::Text("active")),
+          ]),
+        ),
+      )
+      let _ = ctrl_main.dispatch(
+        "CreateCreditBalance",
+        @axiom.InteractionContext::new(
+          payload=Map([
+            ("id", @axiom.SqlValue::Text("bal_skip_locked")),
+            ("workspace_id", @axiom.SqlValue::Text("ws_skip_locked")),
+            ("available", mesh_dec_sql("200.0000")),
+            ("reserved", mesh_dec_sql("0.0000")),
+          ]),
+        ),
+      )
+
+      let job_count = 12
+      for j = 0; j < job_count; j = j + 1 {
+        let _ = ctrl_main.dispatch(
+          "StartMediaJob",
+          @axiom.InteractionContext::new(
+            payload=Map([
+              ("job_id", @axiom.SqlValue::Text("job_sl_" + j.to_string())),
+              ("workspace_id", @axiom.SqlValue::Text("ws_skip_locked")),
+              (
+                "reservation_id",
+                @axiom.SqlValue::Text("res_sl_" + j.to_string()),
+              ),
+              (
+                "prompt",
+                @axiom.SqlValue::Text("skip locked job " + j.to_string()),
+              ),
+              ("cost_amount", mesh_dec_sql("5.0000")),
+            ]),
+          ),
+        )
+      }
+
+      // Open 4 independent PG connection pools competing concurrently via SKIP LOCKED
+      let worker_count = 4
+      let worker_drivers : Array[@axiom.PostgresDriver] = []
+      for _w = 0; _w < worker_count; _w = _w + 1 {
+        worker_drivers.push(
+          @axiom.PostgresDriver::open(pg_main.url(), max_connections=4),
+        )
+      }
+      defer @async.protect_from_cancel(async fn() {
+        for wd in worker_drivers {
+          @axiom.close_driver((wd : &@axiom.DatabaseDriver))
+        }
+      })
+
+      let claimed_ids : Array[Array[Int64]] = Array::makei(worker_count, fn(_) {
+        []
+      })
+      @async.with_task_group(fn(group) {
+        for w = 0; w < worker_count; w = w + 1 {
+          let wid = w
+          let w_drv : &@axiom.DatabaseDriver = (
+            worker_drivers[wid] : &@axiom.DatabaseDriver)
+          group.spawn_bg(async fn() {
+            let w_clock = @axiom.ManualClock::new(initial_ms=1720000500000L)
+            let w_outbox = @axiom.OutboxEngine::new(schema, clock=w_clock)
+            let w_trig = @axiom.ScheduledTriggerEngine::new(
+              schema,
+              clock=w_clock,
+            )
+            let w_ep = @axiom.ExternalProcessEngine::new(schema, clock=w_clock)
+            let w_ctrl = wire_mesh_controller(schema, w_drv, clock=w_clock)
+            w_outbox.attach(w_ctrl)
+            w_trig.attach(w_ctrl)
+            w_ep.attach(w_ctrl)
+            w_ctrl.setup_with_mode(@axiom.SetupMode::Attach)
+
+            let owner = "pg-sl-worker-" + wid.to_string()
+            let mut keep = true
+            while keep {
+              let batch = w_outbox.claim_outbox_batch(
+                w_drv,
+                owner,
+                topic=Some("mesh.media.generate"),
+                limit=2,
+              )
+              if batch.length() == 0 {
+                keep = false
+              } else {
+                for entry in batch {
+                  claimed_ids[wid].push(entry.id)
+                  let rid = mesh_json_get_str(entry.payload, "record_id").unwrap()
+                  let fence = mesh_json_get_int(entry.payload, "attempt_fence").unwrap()
+                  let s_out = @axiom.settle_external_process(
+                    w_ctrl,
+                    "mesh_media_generation",
+                    rid,
+                    fence,
+                    @axiom.ExternalProcessOutcome::Completed(
+                      Map([
+                        (
+                          "output_url",
+                          Json::string("https://pg-sl.mesh.test/" + rid),
+                        ),
+                      ]),
+                    ),
+                  )
+                  match s_out {
+                    @axiom.SettleOutcome::Applied(..) => ()
+                    other =>
+                      fail(
+                        "PG SKIP LOCKED settle expected Applied on " +
+                        rid +
+                        ", got " +
+                        @debug.to_string(other),
+                      )
+                  }
+                  assert_true(w_outbox.ack_outbox(w_drv, entry.id, owner))
+                }
+              }
+            }
+          })
+        }
+      })
+
+      // Assert strictly 0 duplicate claims and 100% coverage of all 12 commands
+      let seen_ids : Map[Int64, Bool] = Map([])
+      let mut total_claimed = 0
+      for w = 0; w < worker_count; w = w + 1 {
+        for eid in claimed_ids[w] {
+          assert_false(
+            seen_ids.contains(eid),
+            msg="PG SKIP LOCKED duplicate outbox claim detected for id=" +
+              eid.to_string(),
+          )
+          seen_ids.set(eid, true)
+          total_claimed = total_claimed + 1
+        }
+      }
+      assert_eq(total_claimed, job_count)
+
+      // Exact Decimal conservation across all 12 concurrently settled jobs: 200 - 12*5 = 140.0000 available, 0.0000 reserved
+      let bal_sl = ctrl_main
+        .find_one(
+          "CreditBalance",
+          @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("bal_skip_locked")),
+        )
+        .unwrap()
+      mesh_assert_dec_eq(bal_sl.get("available"), "140.0000")
+      mesh_assert_dec_eq(bal_sl.get("reserved"), "0.0000")
+    },
+  )
+
+  // 2. V1 -> V2 Online Modular Migration on fresh isolated PostgreSQL DB
+  let _ : Unit = @axiom.with_isolated_pg_db(
+    "mesh_archetype_m032_mig",
+    max_connections=8,
+    async fn(pg_mig) {
+      let drv_mig : &@axiom.DatabaseDriver = (pg_mig : &@axiom.DatabaseDriver)
+      run_mesh_v1_to_v2_migration(drv_mig, "PostgreSQL")
     },
   )
 }
