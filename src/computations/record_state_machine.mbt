@@ -11,10 +11,10 @@
 ///   `fence_property` guard or any unowned column (rejecting violations with
 ///   `RuntimeError::ComputationFailed`).
 /// - Atomic multi-column CAS: Entity hosts execute a single conditional
-///   `ERStorage::compare_and_set_record_in_tx` (`expected_state`, optional
-///   `expected_version` and `expected_fence`, `PlanDriven` old-record policy) and
-///   Relation hosts execute transactional CAS + `update_relation_by_id_in_tx`,
-///   emitting strictly 1 consolidated multi-column `Update` event (zero Torn Rows).
+///   `ERStorage::compare_and_set_record_in_tx` and Relation hosts execute a single
+///   conditional `ERStorage::compare_and_set_relation_in_tx` (`expected_state`, optional
+///   `expected_version` and `expected_fence`), emitting strictly 1 consolidated
+///   multi-column `Update` event (zero Torn Rows).
 /// - Exact `R-04` conflict semantics: events not matching any transfer trigger
 ///   always `Skip`; events matching >= 1 transfer trigger whose host state/version/fence
 ///   fail CAS either raise `RuntimeError::ConcurrencyConflict(StateCasMismatch |
@@ -97,6 +97,10 @@ pub fn RecordStateMachineHandle::from_table_map(
       match spec.fence_property {
         Some(fp) => push_unique_str(inspect_props, fp)
         None => ()
+      }
+      match spec.target_lookup_key {
+        Some(lk) if lk != "id" => push_unique_str(inspect_props, lk)
+        _ => ()
       }
       for p in inspect_props {
         match lookup_find_host_column_mapping(tm, host_record, p) {
@@ -252,7 +256,57 @@ async fn RecordStateMachineHandle::extract_transfer_targets(
               fn_name,
           )
       }
-    None => extract_id_strings_from_event(event, tr.target_id_path)
+    None =>
+      match self.spec.target_lookup_key {
+        Some(lk) if lk != "id" => {
+          let key_kind = self.col_kinds.get(lk)
+          match
+            extract_event_value_for_kind(
+              self.handle_id,
+              event,
+              tr.target_id_path,
+              key_kind,
+            ) {
+            None | Some(@driver.SqlValue::Null) => []
+            Some(raw_val) => {
+              let lookup_val = normalize_patch_value_for_column(
+                self.handle_id,
+                lk,
+                raw_val,
+                key_kind,
+              )
+              let matched_opt = if ctx.storage.table_map.is_relation_or_relation_view(
+                  self.host_record,
+                ) {
+                ctx.storage.find_first_relation_by_fields_in_tx(
+                  ctx.tx,
+                  self.host_record,
+                  [(lk, lookup_val)],
+                ) catch {
+                  err => raise @runtime.RuntimeError::Storage(err)
+                }
+              } else {
+                ctx.storage.find_one_in_tx(
+                  ctx.tx,
+                  self.host_record,
+                  @storage.MatchExp::Eq(lk, lookup_val),
+                ) catch {
+                  err => raise @runtime.RuntimeError::Storage(err)
+                }
+              }
+              match matched_opt {
+                Some(rec) =>
+                  match rec.id() {
+                    Some(rid) if rid.length() > 0 => [rid]
+                    _ => []
+                  }
+                None => []
+              }
+            }
+          }
+        }
+        _ => extract_id_strings_from_event(event, tr.target_id_path)
+      }
   }
 }
 
@@ -950,88 +1004,26 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
     event,
   )
 
-  if ctx.storage.table_map.is_relation_or_relation_view(self.host_record) {
-    // Relation host: validate state/version/fence CAS in the exact same precedence order
-    // as ERStorage::classify_cas_mismatch, then emit a single consolidated multi-column update.
-    match expected_state {
-      Some((prop, exp_val)) => {
-        let actual = host_rec.get(prop).unwrap_or(@driver.SqlValue::Null)
-        if actual != exp_val {
-          return self.handle_cas_conflict(
-            @runtime.ConcurrencyConflictKind::StateCasMismatch,
-            rid,
-            "state CAS mismatch on relation '" +
-            self.host_record +
-            "." +
-            prop +
-            "' (expected " +
-            patch_sql_value_desc(exp_val) +
-            ", actual " +
-            patch_sql_value_desc(actual) +
-            ")",
-          )
-        }
-      }
-      None => ()
-    }
-    match expected_version {
-      Some((prop, exp_val)) => {
-        let actual = host_rec.get(prop).unwrap_or(@driver.SqlValue::Null)
-        if actual != exp_val {
-          return self.handle_cas_conflict(
-            @runtime.ConcurrencyConflictKind::VersionConflict,
-            rid,
-            "version CAS mismatch on relation '" +
-            self.host_record +
-            "." +
-            prop +
-            "' (expected " +
-            patch_sql_value_desc(exp_val) +
-            ", actual " +
-            patch_sql_value_desc(actual) +
-            ")",
-          )
-        }
-      }
-      None => ()
-    }
-    match expected_fence {
-      Some((prop, exp_val)) => {
-        let actual = host_rec.get(prop).unwrap_or(@driver.SqlValue::Null)
-        if actual != exp_val {
-          return self.handle_cas_conflict(
-            @runtime.ConcurrencyConflictKind::FenceLost,
-            rid,
-            "fence CAS mismatch on relation '" +
-            self.host_record +
-            "." +
-            prop +
-            "' (expected " +
-            patch_sql_value_desc(exp_val) +
-            ", actual " +
-            patch_sql_value_desc(actual) +
-            ")",
-          )
-        }
-      }
-      None => ()
-    }
-    let emitted : Array[@storage.RecordMutationEvent] = []
-    let _ = ctx.storage.update_relation_by_id_in_tx(
+  let emitted : Array[@storage.RecordMutationEvent] = []
+  let outcome = if ctx.storage.table_map.is_relation_or_relation_view(
+      self.host_record,
+    ) {
+    // Relation host: single SQL conditional UPDATE <rel_table> SET ... WHERE id = $1 AND state = $2 ... RETURNING *
+    ctx.storage.compare_and_set_relation_in_tx(
       ctx.tx,
       self.host_record,
       rid,
       patch,
       emitted,
+      expected_state~,
+      expected_version~,
+      expected_fence~,
     ) catch {
       err => raise @runtime.RuntimeError::Storage(err)
     }
-    self.trace.record_incremental()
-    @runtime.ComputationOutput::Mutations(emitted)
   } else {
     // Entity host: single SQL conditional UPDATE ... WHERE id = $1 AND state = $2 ... RETURNING *
-    let emitted : Array[@storage.RecordMutationEvent] = []
-    let outcome = ctx.storage.compare_and_set_record_in_tx(
+    ctx.storage.compare_and_set_record_in_tx(
       ctx.tx,
       self.host_record,
       rid,
@@ -1044,49 +1036,49 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
     ) catch {
       err => raise @runtime.RuntimeError::Storage(err)
     }
-    match outcome {
-      @storage.CasUpdateOutcome::Applied(_) => {
-        self.trace.record_incremental()
-        @runtime.ComputationOutput::Mutations(emitted)
-      }
-      @storage.CasUpdateOutcome::NotFound => {
-        self.trace.record_skip()
-        @runtime.ComputationOutput::Skip
-      }
-      @storage.CasUpdateOutcome::StateMismatch(actual~) =>
-        self.handle_cas_conflict(
-          @runtime.ConcurrencyConflictKind::StateCasMismatch,
-          rid,
-          "state CAS mismatch on '" +
-          self.host_record +
-          "." +
-          self.spec.state_property +
-          "' (expected '" +
-          tr.current +
-          "', actual " +
-          patch_sql_value_desc(actual) +
-          ")",
-        )
-      @storage.CasUpdateOutcome::VersionMismatch(actual~) =>
-        self.handle_cas_conflict(
-          @runtime.ConcurrencyConflictKind::VersionConflict,
-          rid,
-          "version CAS mismatch on '" +
-          self.host_record +
-          "' (actual " +
-          patch_sql_value_desc(actual) +
-          ")",
-        )
-      @storage.CasUpdateOutcome::FenceMismatch(actual~) =>
-        self.handle_cas_conflict(
-          @runtime.ConcurrencyConflictKind::FenceLost,
-          rid,
-          "fence CAS mismatch on '" +
-          self.host_record +
-          "' (actual " +
-          patch_sql_value_desc(actual) +
-          ")",
-        )
+  }
+  match outcome {
+    @storage.CasUpdateOutcome::Applied(_) => {
+      self.trace.record_incremental()
+      @runtime.ComputationOutput::Mutations(emitted)
     }
+    @storage.CasUpdateOutcome::NotFound => {
+      self.trace.record_skip()
+      @runtime.ComputationOutput::Skip
+    }
+    @storage.CasUpdateOutcome::StateMismatch(actual~) =>
+      self.handle_cas_conflict(
+        @runtime.ConcurrencyConflictKind::StateCasMismatch,
+        rid,
+        "state CAS mismatch on '" +
+        self.host_record +
+        "." +
+        self.spec.state_property +
+        "' (expected '" +
+        tr.current +
+        "', actual " +
+        patch_sql_value_desc(actual) +
+        ")",
+      )
+    @storage.CasUpdateOutcome::VersionMismatch(actual~) =>
+      self.handle_cas_conflict(
+        @runtime.ConcurrencyConflictKind::VersionConflict,
+        rid,
+        "version CAS mismatch on '" +
+        self.host_record +
+        "' (actual " +
+        patch_sql_value_desc(actual) +
+        ")",
+      )
+    @storage.CasUpdateOutcome::FenceMismatch(actual~) =>
+      self.handle_cas_conflict(
+        @runtime.ConcurrencyConflictKind::FenceLost,
+        rid,
+        "fence CAS mismatch on '" +
+        self.host_record +
+        "' (actual " +
+        patch_sql_value_desc(actual) +
+        ")",
+      )
   }
 }

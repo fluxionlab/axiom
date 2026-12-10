@@ -326,6 +326,23 @@ pub fn Schema::derived_fields(self : Schema) -> Array[(String, String)] {
       Some(sp) => add(ep.host_entity, sp)
       None => ()
     }
+    let ep_patch_lists = [
+      ep.on_started,
+      ep.on_completed,
+      ep.on_failed,
+      ep.on_cancelled,
+      ep.on_expired,
+    ]
+    for patch_list in ep_patch_lists {
+      for pf in patch_list {
+        add(ep.host_entity, pf.property)
+      }
+    }
+  }
+  for st in self.scheduled_triggers {
+    for pf in st.on_due_patches {
+      add(st.host_entity, pf.property)
+    }
   }
   out
 }

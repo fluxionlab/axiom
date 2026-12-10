@@ -868,6 +868,7 @@ pub(all) struct RecordStateMachineSpec {
   states : Array[StateNodeSpec]
   initial_state : String
   transfers : Array[RecordStateTransferSpec]
+  target_lookup_key : String?
   version_property : String?
   expected_version_path : String?
   fence_property : String?
@@ -883,6 +884,7 @@ pub fn RecordStateMachineSpec::new(
   initial_state~ : String,
   transfers~ : Array[RecordStateTransferSpec],
   owned_properties~ : Array[String] = [],
+  target_lookup_key~ : String? = None,
   version_property~ : String? = None,
   expected_version_path~ : String? = None,
   fence_property~ : String? = None,
@@ -896,6 +898,7 @@ pub fn RecordStateMachineSpec::new(
     states,
     initial_state,
     transfers,
+    target_lookup_key,
     version_property,
     expected_version_path,
     fence_property,

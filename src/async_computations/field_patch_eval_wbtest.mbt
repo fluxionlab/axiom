@@ -772,3 +772,132 @@ test "Q04-M02-WB-03 (BUG-M02-02): Scientific notation Double and Json::Number to
   }
   assert_true(sci_overflow)
 }
+
+///|
+test "field_patch_eval wb: If short-circuit, SubDecimal, AddInt, SubInt, and Div/Mod zero guards" {
+  let host_fields : Map[String, @driver.SqlValue] = Map([
+    ("balance", @driver.SqlValue::Decimal(dec_wb("100.5000"))),
+    ("quota", @driver.SqlValue::Int(25L)),
+    ("denom_zero", @driver.SqlValue::Int(0L)),
+    ("f_zero", @driver.SqlValue::Float(0.0)),
+    ("d_zero", @driver.SqlValue::Decimal(dec_wb("0.0000"))),
+    ("flag", @driver.SqlValue::Bool(true)),
+  ])
+  let ctx = PatchEvalContext::new(
+    host_fields,
+    2000L,
+    outcome_fields=Map([
+      ("amount", @driver.SqlValue::Text("12.2500")),
+      ("delta_int", @driver.SqlValue::Int(7L)),
+    ]),
+  )
+
+  // ScalarExpr::If short-circuits over divide-by-zero
+  assert_eq(
+    eval_scalar_expr(
+      @core.ScalarExpr::if_(
+        cond=@core.ScalarExpr::ne(
+          @core.ScalarExpr::col("denom_zero"),
+          @core.ScalarExpr::int(0L),
+        ),
+        then_expr=@core.ScalarExpr::div(
+          @core.ScalarExpr::int(10L),
+          @core.ScalarExpr::col("denom_zero"),
+        ),
+        else_expr=@core.ScalarExpr::int(99L),
+      ),
+      host_fields,
+    ),
+    @driver.SqlValue::Int(99L),
+  )
+
+  // SubDecimal, AddInt, SubInt, FieldPatchExpr::If
+  assert_eq(
+    eval_field_patch_expr(
+      @core.FieldPatchExpr::SubDecimal(
+        field="balance",
+        delta_expr=@core.FieldPatchExpr::OutcomePath("amount"),
+      ),
+      ctx,
+    ),
+    @driver.SqlValue::Decimal(dec_wb("88.2500")),
+  )
+  assert_eq(
+    eval_field_patch_expr(
+      @core.FieldPatchExpr::AddInt(
+        field="quota",
+        delta_expr=@core.FieldPatchExpr::OutcomePath("delta_int"),
+      ),
+      ctx,
+    ),
+    @driver.SqlValue::Int(32L),
+  )
+  assert_eq(
+    eval_field_patch_expr(
+      @core.FieldPatchExpr::SubInt(
+        field="quota",
+        delta_expr=@core.FieldPatchExpr::OutcomePath("delta_int"),
+      ),
+      ctx,
+    ),
+    @driver.SqlValue::Int(18L),
+  )
+  assert_eq(
+    eval_field_patch_expr(
+      @core.FieldPatchExpr::If(
+        cond=@core.ScalarExpr::col("flag"),
+        then_expr=@core.FieldPatchExpr::SubDecimal(
+          field="balance",
+          delta_expr=@core.FieldPatchExpr::OutcomePath("amount"),
+        ),
+        else_expr=@core.FieldPatchExpr::HostField("balance"),
+      ),
+      ctx,
+    ),
+    @driver.SqlValue::Decimal(dec_wb("88.2500")),
+  )
+
+  // All 6 Div/Mod by zero combinations must raise InvalidConfiguration
+  let zero_exprs : Array[@core.ScalarExpr] = [
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Div,
+      lhs=@core.ScalarExpr::int(10L),
+      rhs=@core.ScalarExpr::col("denom_zero"),
+    ),
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Mod,
+      lhs=@core.ScalarExpr::int(10L),
+      rhs=@core.ScalarExpr::col("denom_zero"),
+    ),
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Div,
+      lhs=@core.ScalarExpr::float(10.0),
+      rhs=@core.ScalarExpr::col("f_zero"),
+    ),
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Mod,
+      lhs=@core.ScalarExpr::float(10.0),
+      rhs=@core.ScalarExpr::col("f_zero"),
+    ),
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Div,
+      lhs=@core.ScalarExpr::col("balance"),
+      rhs=@core.ScalarExpr::col("d_zero"),
+    ),
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Mod,
+      lhs=@core.ScalarExpr::col("balance"),
+      rhs=@core.ScalarExpr::col("d_zero"),
+    ),
+  ]
+  for zexpr in zero_exprs {
+    let failed = try {
+      let _ = eval_scalar_expr(zexpr, host_fields)
+      false
+    } catch {
+      AsyncError::InvalidConfiguration(_) => true
+      _ => false
+    }
+    assert_true(failed)
+  }
+}

@@ -424,6 +424,37 @@ fn compile_scalar_expr_ddl(
         exact_literal: None,
       }
     }
+    @core.ScalarExpr::If(cond~, then_expr~, else_expr~) => {
+      let cc = compile_scalar_expr_ddl(dialect, col_by_prop, owner_name, cond)
+      let tc = compile_scalar_expr_ddl(
+        dialect, col_by_prop, owner_name, then_expr,
+      )
+      let ec = compile_scalar_expr_ddl(
+        dialect, col_by_prop, owner_name, else_expr,
+      )
+      let max_scale : Int32? = match (tc.decimal_scale, ec.decimal_scale) {
+        (Some(ts), Some(es)) => Some(if ts > es { ts } else { es })
+        (Some(ts), None) => Some(ts)
+        (None, Some(es)) => Some(es)
+        (None, None) => None
+      }
+      let (tsql, esql) = match (dialect.dialect, max_scale) {
+        (@driver.Dialect::Sqlite, Some(ms)) =>
+          (align_sqlite_scalar_expr(tc, ms), align_sqlite_scalar_expr(ec, ms))
+        _ => (tc.sql, ec.sql)
+      }
+      {
+        sql: "(CASE WHEN " +
+        cc.sql +
+        " THEN " +
+        tsql +
+        " ELSE " +
+        esql +
+        " END)",
+        decimal_scale: max_scale,
+        exact_literal: None,
+      }
+    }
   }
 }
 
@@ -731,6 +762,12 @@ fn eval_scalar_expr_on_fields(
       match eval_scalar_expr_on_fields(inner, fields) {
         EvalScalarValue::Null => EvalScalarValue::Bool(false)
         _ => EvalScalarValue::Bool(true)
+      }
+    @core.ScalarExpr::If(cond~, then_expr~, else_expr~) =>
+      match eval_scalar_expr_on_fields(cond, fields) {
+        EvalScalarValue::Bool(true) =>
+          eval_scalar_expr_on_fields(then_expr, fields)
+        _ => eval_scalar_expr_on_fields(else_expr, fields)
       }
   }
 }

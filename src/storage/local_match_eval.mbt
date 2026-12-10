@@ -164,6 +164,11 @@ fn collect_scalar_expr_columns(
       collect_scalar_expr_columns(lhs, out)
       collect_scalar_expr_columns(rhs, out)
     }
+    @core.ScalarExpr::If(cond~, then_expr~, else_expr~) => {
+      collect_scalar_expr_columns(cond, out)
+      collect_scalar_expr_columns(then_expr, out)
+      collect_scalar_expr_columns(else_expr, out)
+    }
   }
 }
 

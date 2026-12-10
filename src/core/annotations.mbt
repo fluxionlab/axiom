@@ -126,6 +126,7 @@ pub(all) enum ScalarExpr {
   Not(ScalarExpr)
   IsNull(ScalarExpr)
   IsNotNull(ScalarExpr)
+  If(cond~ : ScalarExpr, then_expr~ : ScalarExpr, else_expr~ : ScalarExpr)
 }
 
 ///|
@@ -224,6 +225,15 @@ pub fn ScalarExpr::not_(inner : ScalarExpr) -> ScalarExpr {
 }
 
 ///|
+pub fn ScalarExpr::if_(
+  cond~ : ScalarExpr,
+  then_expr~ : ScalarExpr,
+  else_expr~ : ScalarExpr,
+) -> ScalarExpr {
+  ScalarExpr::If(cond~, then_expr~, else_expr~)
+}
+
+///|
 /// Collects all unique column names referenced inside this `ScalarExpr` in encounter order.
 pub fn ScalarExpr::referenced_columns(self : ScalarExpr) -> Array[String] {
   let out : Array[String] = []
@@ -253,6 +263,11 @@ pub fn ScalarExpr::referenced_columns(self : ScalarExpr) -> Array[String] {
         for item in items {
           visit(item)
         }
+      If(cond~, then_expr~, else_expr~) => {
+        visit(cond)
+        visit(then_expr)
+        visit(else_expr)
+      }
     }
   }
   visit(self)

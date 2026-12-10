@@ -838,6 +838,12 @@ fn encode_scalar_expr(expr : @core.ScalarExpr) -> Json {
       obj.set("tag", Json::string("IsNotNull"))
       obj.set("inner", encode_scalar_expr(inner))
     }
+    @core.ScalarExpr::If(cond~, then_expr~, else_expr~) => {
+      obj.set("tag", Json::string("If"))
+      obj.set("cond", encode_scalar_expr(cond))
+      obj.set("then_expr", encode_scalar_expr(then_expr))
+      obj.set("else_expr", encode_scalar_expr(else_expr))
+    }
   }
   Json::object(obj)
 }
@@ -926,10 +932,31 @@ fn encode_field_patch_expr(expr : @core.FieldPatchExpr) -> Json {
       obj.set("field", Json::string(field))
       obj.set("delta", Json::string(delta.to_string()))
     }
+    @core.FieldPatchExpr::AddInt(field~, delta_expr~) => {
+      obj.set("tag", Json::string("AddInt"))
+      obj.set("field", Json::string(field))
+      obj.set("delta_expr", encode_field_patch_expr(delta_expr))
+    }
+    @core.FieldPatchExpr::SubInt(field~, delta_expr~) => {
+      obj.set("tag", Json::string("SubInt"))
+      obj.set("field", Json::string(field))
+      obj.set("delta_expr", encode_field_patch_expr(delta_expr))
+    }
     @core.FieldPatchExpr::AddDecimal(field~, delta_expr~) => {
       obj.set("tag", Json::string("AddDecimal"))
       obj.set("field", Json::string(field))
       obj.set("delta_expr", encode_field_patch_expr(delta_expr))
+    }
+    @core.FieldPatchExpr::SubDecimal(field~, delta_expr~) => {
+      obj.set("tag", Json::string("SubDecimal"))
+      obj.set("field", Json::string(field))
+      obj.set("delta_expr", encode_field_patch_expr(delta_expr))
+    }
+    @core.FieldPatchExpr::If(cond~, then_expr~, else_expr~) => {
+      obj.set("tag", Json::string("If"))
+      obj.set("cond", encode_scalar_expr(cond))
+      obj.set("then_expr", encode_field_patch_expr(then_expr))
+      obj.set("else_expr", encode_field_patch_expr(else_expr))
     }
     @core.FieldPatchExpr::Scalar(se) => {
       obj.set("tag", Json::string("Scalar"))
@@ -1997,6 +2024,7 @@ fn build_computation_manifest(
       args_obj.set("owned_properties", string_array_to_json(owned))
       args_obj.set("states", Json::array(encoded_nodes))
       args_obj.set("transfers", transfers_json)
+      args_obj.set("target_lookup_key", opt_string_to_json(s.target_lookup_key))
       args_obj.set("version_property", opt_string_to_json(s.version_property))
       args_obj.set(
         "expected_version_path",

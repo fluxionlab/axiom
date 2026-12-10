@@ -138,15 +138,21 @@ test "patch_eval wb: all 17 ScalarExpr variants + exact 18-digit Decimal + 3VL" 
     host,
   )
   assert_eq(div_dec, @driver.SqlValue::Decimal(wb_dec("2.500000")))
-  let div_zero = eval_scalar_expr(
-    h,
-    @core.ScalarExpr::div(
-      @core.ScalarExpr::decimal(wb_dec("10.00")),
-      @core.ScalarExpr::int(0L),
-    ),
-    host,
-  )
-  assert_eq(div_zero, @driver.SqlValue::Null)
+  let mut div_zero_failed = false
+  try {
+    let _ = eval_scalar_expr(
+      h,
+      @core.ScalarExpr::div(
+        @core.ScalarExpr::decimal(wb_dec("10.00")),
+        @core.ScalarExpr::int(0L),
+      ),
+      host,
+    )
+  } catch {
+    @runtime.RuntimeError::ComputationFailed(..) => div_zero_failed = true
+    _ => ()
+  }
+  assert_true(div_zero_failed)
   let mod_dec = eval_scalar_expr(
     h,
     @core.ScalarExpr::Binary(
@@ -542,4 +548,185 @@ test "patch_eval wb: all 10 FieldPatchExpr variants + ColumnLogicalKind normaliz
     _ => false
   }
   assert_true(frac_to_int_rejected)
+}
+
+///|
+test "patch_eval wb: If short-circuit, SubDecimal, AddInt, SubInt, and unified Div/Mod zero errors" {
+  let host = @storage.Record::new(
+    fields=Map([
+      ("balance", @driver.SqlValue::Decimal(wb_dec("100.5000"))),
+      ("quota", @driver.SqlValue::Int(25L)),
+      ("denom_zero", @driver.SqlValue::Int(0L)),
+      ("f_zero", @driver.SqlValue::Float(0.0)),
+      ("d_zero", @driver.SqlValue::Decimal(wb_dec("0.0000"))),
+      ("flag", @driver.SqlValue::Bool(true)),
+      ("null_flag", @driver.SqlValue::Null),
+    ]),
+  )
+  let ev = @storage.RecordMutationEvent::new(
+    kind=@core.MutationEventKind::Create,
+    record_name="_InteractionEvent_",
+    record_id="ev_1",
+    record=Some(
+      @storage.Record::new(
+        fields=Map([
+          (
+            "payload_json",
+            @driver.SqlValue::Text(
+              "{\"amount\":\"12.2500\",\"delta_int\":7,\"neg_delta\":-3}",
+            ),
+          ),
+        ]),
+      ),
+    ),
+  )
+  let h = "wb_extended_patch"
+
+  // ScalarExpr::If true, false, null, and short-circuiting over divide-by-zero
+  assert_eq(
+    eval_scalar_expr(
+      h,
+      @core.ScalarExpr::if_(
+        cond=@core.ScalarExpr::ne(
+          @core.ScalarExpr::col("denom_zero"),
+          @core.ScalarExpr::int(0L),
+        ),
+        then_expr=@core.ScalarExpr::div(
+          @core.ScalarExpr::int(10L),
+          @core.ScalarExpr::col("denom_zero"),
+        ),
+        else_expr=@core.ScalarExpr::int(99L),
+      ),
+      host,
+    ),
+    @driver.SqlValue::Int(99L),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      h,
+      @core.ScalarExpr::if_(
+        cond=@core.ScalarExpr::col("flag"),
+        then_expr=@core.ScalarExpr::str("yes"),
+        else_expr=@core.ScalarExpr::str("no"),
+      ),
+      host,
+    ),
+    @driver.SqlValue::Text("yes"),
+  )
+  assert_eq(
+    eval_scalar_expr(
+      h,
+      @core.ScalarExpr::if_(
+        cond=@core.ScalarExpr::col("null_flag"),
+        then_expr=@core.ScalarExpr::str("yes"),
+        else_expr=@core.ScalarExpr::str("fallback"),
+      ),
+      host,
+    ),
+    @driver.SqlValue::Text("fallback"),
+  )
+
+  // FieldPatchExpr::SubDecimal, AddInt, SubInt, If
+  let sub_dec = eval_field_patch_expr(
+    h,
+    @core.FieldPatchExpr::SubDecimal(
+      field="balance",
+      delta_expr=@core.FieldPatchExpr::EventPath("payload.amount"),
+    ),
+    host,
+    Some(ev),
+    1000L,
+    target_kind=Some(@storage.ColumnLogicalKind::Decimal(precision=18, scale=4)),
+  )
+  assert_eq(sub_dec, @driver.SqlValue::Decimal(wb_dec("88.2500")))
+
+  let add_i = eval_field_patch_expr(
+    h,
+    @core.FieldPatchExpr::AddInt(
+      field="quota",
+      delta_expr=@core.FieldPatchExpr::EventPath("payload.delta_int"),
+    ),
+    host,
+    Some(ev),
+    1000L,
+    target_kind=Some(@storage.ColumnLogicalKind::Int),
+  )
+  assert_eq(add_i, @driver.SqlValue::Int(32L))
+
+  let sub_i = eval_field_patch_expr(
+    h,
+    @core.FieldPatchExpr::SubInt(
+      field="quota",
+      delta_expr=@core.FieldPatchExpr::EventPath("payload.delta_int"),
+    ),
+    host,
+    Some(ev),
+    1000L,
+    target_kind=Some(@storage.ColumnLogicalKind::Int),
+  )
+  assert_eq(sub_i, @driver.SqlValue::Int(18L))
+
+  let patch_if = eval_field_patch_expr(
+    h,
+    @core.FieldPatchExpr::If(
+      cond=@core.ScalarExpr::gte(
+        @core.ScalarExpr::col("balance"),
+        @core.ScalarExpr::decimal(wb_dec("50.0000")),
+      ),
+      then_expr=@core.FieldPatchExpr::SubDecimal(
+        field="balance",
+        delta_expr=@core.FieldPatchExpr::EventPath("payload.amount"),
+      ),
+      else_expr=@core.FieldPatchExpr::HostField("balance"),
+    ),
+    host,
+    Some(ev),
+    1000L,
+    target_kind=Some(@storage.ColumnLogicalKind::Decimal(precision=18, scale=4)),
+  )
+  assert_eq(patch_if, @driver.SqlValue::Decimal(wb_dec("88.2500")))
+
+  // All 6 Div/Mod by zero combinations (Int, Float, Decimal) must raise ComputationFailed
+  let zero_exprs : Array[@core.ScalarExpr] = [
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Div,
+      lhs=@core.ScalarExpr::int(10L),
+      rhs=@core.ScalarExpr::col("denom_zero"),
+    ),
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Mod,
+      lhs=@core.ScalarExpr::int(10L),
+      rhs=@core.ScalarExpr::col("denom_zero"),
+    ),
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Div,
+      lhs=@core.ScalarExpr::float(10.0),
+      rhs=@core.ScalarExpr::col("f_zero"),
+    ),
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Mod,
+      lhs=@core.ScalarExpr::float(10.0),
+      rhs=@core.ScalarExpr::col("f_zero"),
+    ),
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Div,
+      lhs=@core.ScalarExpr::col("balance"),
+      rhs=@core.ScalarExpr::col("d_zero"),
+    ),
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Mod,
+      lhs=@core.ScalarExpr::col("balance"),
+      rhs=@core.ScalarExpr::col("d_zero"),
+    ),
+  ]
+  for zexpr in zero_exprs {
+    let failed = try {
+      let _ = eval_scalar_expr(h, zexpr, host)
+      false
+    } catch {
+      @runtime.RuntimeError::ComputationFailed(..) => true
+      _ => false
+    }
+    assert_true(failed)
+  }
 }

@@ -441,7 +441,13 @@ impl @runtime.ComputationHandle for RenderJobRsmHandle with fn apply_event(
   let patch : Map[String, @driver.SqlValue] = Map([
     (self.spec.state_property, @driver.SqlValue::Text(tr.next)),
   ])
-  if iname == "RetryRender" {
+  if iname == "StartRender" {
+    match host.get("cost_credits") {
+      Some(@driver.SqlValue::Decimal(cost)) =>
+        patch.set("held_credits", @driver.SqlValue::Decimal(cost))
+      _ => ()
+    }
+  } else if iname == "RetryRender" {
     let prev_rc = match host.get("retry_count") {
       Some(@driver.SqlValue::Int(i)) => i
       _ => 0L
@@ -1040,7 +1046,6 @@ fn register_render_lifecycle_handlers(
       ("account_id", @driver.SqlValue::Text(aid)),
       ("prompt", @driver.SqlValue::Text(prompt)),
       ("cost_credits", @driver.SqlValue::Decimal(ep_dec("15.50"))),
-      ("held_credits", @driver.SqlValue::Decimal(ep_dec("15.50"))),
     ])
     match ictx.payload.get("api_key") {
       Some(@driver.SqlValue::Text(k)) =>
@@ -3051,14 +3056,18 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
     ),
     timeout_ms=Some(5000L),
     on_started=[
-      // Dynamic `ScalarExpr::Coalesce` assigning `state_property` (including colon-containing state `"running_fast"`)
+      // Conditional `FieldPatchExpr::If` selecting among statically declared running states
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Scalar(
-          @core.ScalarExpr::Coalesce([
-            @core.ScalarExpr::Column("preferred_run_state"),
-            @core.ScalarExpr::StringLit("running_default"),
-          ]),
+        expr=@core.FieldPatchExpr::If(
+          cond=@core.ScalarExpr::eq(
+            @core.ScalarExpr::col("preferred_run_state"),
+            @core.ScalarExpr::str("running_fast"),
+          ),
+          then_expr=@core.FieldPatchExpr::Literal(Json::string("running_fast")),
+          else_expr=@core.FieldPatchExpr::Literal(
+            Json::string("running_default"),
+          ),
         ),
       ),
     ],

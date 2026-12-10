@@ -3651,6 +3651,238 @@ fn registered_taboo_cells() -> Array[TabooCell] {
       }),
     },
     {
+      name: "external_process_coowned_state_dynamic_outcome_path",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "EpDynSt", properties=[
+          @axiom.Property::string("status", nullable=true),
+          @axiom.Property::string("hint", nullable=true),
+          @axiom.Property::int("attempt_fence"),
+        ])
+        let rsm = @axiom.RecordStateMachineSpec::new(
+          state_property="status",
+          owned_properties=[],
+          states=[
+            @axiom.StateNodeSpec::new("draft"),
+            @axiom.StateNodeSpec::new("running"),
+            @axiom.StateNodeSpec::new("done"),
+          ],
+          initial_state="draft",
+          transfers=[],
+        )
+        let bad_state_expr = match rng.next_int(3) {
+          0 => @axiom.FieldPatchExpr::OutcomePath("next_state")
+          1 =>
+            @axiom.FieldPatchExpr::If(
+              cond=@axiom.ScalarExpr::eq(
+                @axiom.ScalarExpr::col("hint"),
+                @axiom.ScalarExpr::str("fast"),
+              ),
+              then_expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+              else_expr=@axiom.FieldPatchExpr::OutcomePath("fallback_state"),
+            )
+          _ =>
+            @axiom.FieldPatchExpr::Scalar(
+              @axiom.ScalarExpr::If(
+                cond=@axiom.ScalarExpr::eq(
+                  @axiom.ScalarExpr::col("hint"),
+                  @axiom.ScalarExpr::str("fast"),
+                ),
+                then_expr=@axiom.ScalarExpr::StringLit("done"),
+                else_expr=@axiom.ScalarExpr::StringLit("undeclared_branch"),
+              ),
+            )
+        }
+        let ep = @axiom.ExternalProcessSpec::new(
+          name="ep_dyn_st_" + tag,
+          host_entity=host.name,
+          attempt_fence_property="attempt_fence",
+          outbox_topic="ep.jobs",
+          state_property=Some("status"),
+          trigger_state=Some("running"),
+          on_completed=[
+            @axiom.FieldPatchSpec::new(property="status", expr=bad_state_expr),
+          ],
+        )
+        expect_schema_error(
+          () => {
+            compile_modules_with(sur, tag, [
+              @axiom.SchemaModule::new(
+                "m_ep_dyn_" + tag,
+                entities=[host],
+                computation_bindings=[
+                  @axiom.ComputationBinding::new(
+                    id=Some("rsm_dyn_st_" + tag),
+                    target=@axiom.BindingTarget::Property(
+                      record=host.name,
+                      property="status",
+                    ),
+                    spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
+                  ),
+                ],
+                external_processes=[ep],
+              ),
+            ])
+          },
+          fn(err) {
+            match err {
+              @axiom.SchemaError::InvalidExternalProcess(..) =>
+                Some(
+                  "SchemaError::InvalidExternalProcess(coowned-dynamic-state)",
+                )
+              _ => None
+            }
+          },
+        )
+      }),
+    },
+    {
+      name: "external_process_non_state_patch_duplicate_owner",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "EpOwn", properties=[
+          @axiom.Property::int("attempt_fence"),
+          @axiom.Property::int("result_metric", nullable=true),
+        ])
+        let src = @axiom.Entity::new("Tb" + tag + "EpOwnSrc", properties=[
+          @axiom.Property::string("host_id"),
+        ])
+        let ep = @axiom.ExternalProcessSpec::new(
+          name="ep_own_" + tag,
+          host_entity=host.name,
+          attempt_fence_property="attempt_fence",
+          outbox_topic="ep.own",
+          on_completed=[
+            @axiom.FieldPatchSpec::new(
+              property="result_metric",
+              expr=@axiom.FieldPatchExpr::Literal(Json::number(1.0)),
+            ),
+          ],
+        )
+        let competing = @axiom.ComputationBinding::new(
+          id=Some("cnt_conflict_" + tag),
+          target=@axiom.BindingTarget::Property(
+            record=host.name,
+            property="result_metric",
+          ),
+          spec=@axiom.ComputationSpec::Count(
+            @axiom.CountSpec::new(record_name=src.name),
+          ),
+          join_key=Some(
+            @axiom.JoinKeySpec::KeyEquiJoin(pairs=[
+              @axiom.KeyEquiJoinPair::new(
+                host_property="id",
+                source_property="host_id",
+              ),
+            ]),
+          ),
+        )
+        let mods = if rng.next_bool() {
+          [
+            @axiom.SchemaModule::new(
+              "m_ep_own1_" + tag,
+              entities=[host, src],
+              computation_bindings=[competing],
+              external_processes=[ep],
+            ),
+          ]
+        } else {
+          [
+            @axiom.SchemaModule::new("m_ep_own_e_" + tag, entities=[host, src]),
+            @axiom.SchemaModule::new("m_ep_own_p_" + tag, external_processes=[
+              ep,
+            ]),
+            @axiom.SchemaModule::new("m_ep_own_c_" + tag, computation_bindings=[
+              competing,
+            ]),
+          ]
+        }
+        expect_schema_error(() => compile_modules_with(sur, tag, mods), fn(
+          err,
+        ) {
+          match err {
+            @axiom.SchemaError::DuplicateDerivedOwner(..) =>
+              Some("SchemaError::DuplicateDerivedOwner(ep-non-state-patch)")
+            _ => None
+          }
+        })
+      }),
+    },
+    {
+      name: "scheduled_trigger_on_due_patch_duplicate_owner",
+      phase: "compile",
+      run: TabooRunner::Sync(fn(sur, rng, tag) {
+        let host = @axiom.Entity::new("Tb" + tag + "StOwn", properties=[
+          @axiom.Property::timestamp("due_at"),
+          @axiom.Property::int("due_counter", nullable=true),
+        ])
+        let src = @axiom.Entity::new("Tb" + tag + "StOwnSrc", properties=[
+          @axiom.Property::string("host_id"),
+        ])
+        let st = @axiom.ScheduledTriggerSpec::new(
+          name="st_own_" + tag,
+          host_entity=host.name,
+          due_at_property="due_at",
+          on_due_patches=[
+            @axiom.FieldPatchSpec::new(
+              property="due_counter",
+              expr=@axiom.FieldPatchExpr::IncrementInt(
+                field="due_counter",
+                delta=1L,
+              ),
+            ),
+          ],
+        )
+        let competing = @axiom.ComputationBinding::new(
+          id=Some("st_cnt_conflict_" + tag),
+          target=@axiom.BindingTarget::Property(
+            record=host.name,
+            property="due_counter",
+          ),
+          spec=@axiom.ComputationSpec::Count(
+            @axiom.CountSpec::new(record_name=src.name),
+          ),
+          join_key=Some(
+            @axiom.JoinKeySpec::KeyEquiJoin(pairs=[
+              @axiom.KeyEquiJoinPair::new(
+                host_property="id",
+                source_property="host_id",
+              ),
+            ]),
+          ),
+        )
+        let mods = if rng.next_bool() {
+          [
+            @axiom.SchemaModule::new(
+              "m_st_own1_" + tag,
+              entities=[host, src],
+              computation_bindings=[competing],
+              scheduled_triggers=[st],
+            ),
+          ]
+        } else {
+          [
+            @axiom.SchemaModule::new("m_st_own_e_" + tag, entities=[host, src]),
+            @axiom.SchemaModule::new("m_st_own_t_" + tag, scheduled_triggers=[
+              st,
+            ]),
+            @axiom.SchemaModule::new("m_st_own_c_" + tag, computation_bindings=[
+              competing,
+            ]),
+          ]
+        }
+        expect_schema_error(() => compile_modules_with(sur, tag, mods), fn(
+          err,
+        ) {
+          match err {
+            @axiom.SchemaError::DuplicateDerivedOwner(..) =>
+              Some("SchemaError::DuplicateDerivedOwner(st-on-due-patch)")
+            _ => None
+          }
+        })
+      }),
+    },
+    {
       name: "external_process_unknown_patch_property",
       phase: "compile",
       run: TabooRunner::Sync(fn(sur, _rng, tag) {
@@ -4426,7 +4658,12 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
           @axiom.Property::string("ws_id"),
           @axiom.Property::timestamp("due_at"),
           @axiom.Property::int("fence"),
-          @axiom.Property::string("state"),
+          @axiom.Property::string(
+            "state",
+            default_value=Some(
+              @axiom.DefaultValueSpec::Literal(Json::string("active")),
+            ),
+          ),
         ])
         let get_ws_inter = @axiom.Interaction::new(
           name=get_ws_name,
@@ -4566,7 +4803,6 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
               ("ws_id", @axiom.SqlValue::Text(wid)),
               ("due_at", @axiom.SqlValue::Int(1700000000000L)),
               ("fence", @axiom.SqlValue::Int(1L)),
-              ("state", @axiom.SqlValue::Text("active")),
             ]),
           )
           let ws_after = ctrl

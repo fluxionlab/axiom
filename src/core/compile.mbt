@@ -134,6 +134,11 @@ fn validate_scalar_expr_structure(
         validate_scalar_expr_structure(owner, constraint_name, item)
       }
     }
+    If(cond~, then_expr~, else_expr~) => {
+      validate_scalar_expr_structure(owner, constraint_name, cond)
+      validate_scalar_expr_structure(owner, constraint_name, then_expr)
+      validate_scalar_expr_structure(owner, constraint_name, else_expr)
+    }
   }
 }
 
@@ -485,7 +490,10 @@ fn validate_field_patch_expr(
           ref_name="\{host_record}.\{field}",
         )
       }
-    AddDecimal(field~, delta_expr~) => {
+    AddDecimal(field~, delta_expr~)
+    | SubDecimal(field~, delta_expr~)
+    | AddInt(field~, delta_expr~)
+    | SubInt(field~, delta_expr~) => {
       if !host_known.contains(field) {
         raise SchemaError::UnknownReference(
           owner_kind~,
@@ -496,6 +504,25 @@ fn validate_field_patch_expr(
       }
       validate_field_patch_expr(
         owner_kind, owner_name, host_record, host_known, delta_expr,
+      )
+    }
+    If(cond~, then_expr~, else_expr~) => {
+      validate_scalar_expr_structure(host_record, owner_name, cond)
+      for col in cond.referenced_columns() {
+        if !host_known.contains(col) {
+          raise SchemaError::UnknownReference(
+            owner_kind~,
+            owner_name~,
+            ref_kind="Property",
+            ref_name="\{host_record}.\{col}",
+          )
+        }
+      }
+      validate_field_patch_expr(
+        owner_kind, owner_name, host_record, host_known, then_expr,
+      )
+      validate_field_patch_expr(
+        owner_kind, owner_name, host_record, host_known, else_expr,
       )
     }
     Scalar(se) => {
@@ -1004,6 +1031,30 @@ fn validate_all_computation_bindings(
               ref_kind="Property",
               ref_name="\{host}.\{op}",
             )
+          }
+        }
+        match rsm.target_lookup_key {
+          None => ()
+          Some(lk) => {
+            assert_valid_identifier("RecordStateMachine.target_lookup_key", lk)
+            if lk != "id" {
+              if find_declared_property_on_record(host, lk, idx) is None {
+                raise SchemaError::UnknownReference(
+                  owner_kind="RecordStateMachine",
+                  owner_name=owner,
+                  ref_kind="Property",
+                  ref_name="\{host}.\{lk}",
+                )
+              }
+              if !has_single_column_unconditional_unique_on_record(
+                  host, lk, idx, 0,
+                ) {
+                raise SchemaError::InvalidComputation(
+                  owner~,
+                  detail="RecordStateMachine target_lookup_key '\{host}.\{lk}' must be 'id' or backed by a single-column unconditional UniqueConstraint or Entity.identity",
+                )
+              }
+            }
           }
         }
         match rsm.version_property {
@@ -1641,6 +1692,71 @@ fn binding_owned_target_keys(b : ComputationBinding) -> Array[String] {
 }
 
 ///|
+fn has_single_column_unconditional_unique_on_record(
+  record_name : String,
+  prop_name : String,
+  idx : SchemaIndex,
+  depth : Int32,
+) -> Bool {
+  if depth > 32 {
+    return false
+  }
+  match idx.entity_map.get(record_name) {
+    Some(ent) => {
+      match ent.identity {
+        Some(ident) =>
+          if ident.properties.length() == 1 && ident.properties[0] == prop_name {
+            return true
+          }
+        None => ()
+      }
+      for uq in ent.constraints {
+        if uq.where_clause is None &&
+          uq.properties.length() == 1 &&
+          uq.properties[0] == prop_name {
+          return true
+        }
+      }
+      match ent.filtered {
+        Some(fe) =>
+          return has_single_column_unconditional_unique_on_record(
+            fe.base_entity,
+            prop_name,
+            idx,
+            depth + 1,
+          )
+        None => ()
+      }
+      false
+    }
+    None =>
+      match idx.relation_map.get(record_name) {
+        Some(rel) => {
+          for uq in rel.constraints {
+            if uq.where_clause is None &&
+              uq.properties.length() == 1 &&
+              uq.properties[0] == prop_name {
+              return true
+            }
+          }
+          match rel.filtered {
+            Some(fr) =>
+              return has_single_column_unconditional_unique_on_record(
+                fr.base_relation,
+                prop_name,
+                idx,
+                depth + 1,
+              )
+            None => ()
+          }
+          false
+        }
+        None => false
+      }
+  }
+}
+
+///|
 fn validate_external_process_state_coownership(
   ep : ExternalProcessSpec,
   state_prop : String,
@@ -1660,6 +1776,79 @@ fn validate_external_process_state_coownership(
       }
     None => ()
   }
+  fn validate_scalar_state_expr(
+    hook_name : String,
+    se : ScalarExpr,
+  ) -> Unit raise SchemaError {
+    match se {
+      ScalarExpr::StringLit(st_val) =>
+        if !valid_states.contains(st_val) {
+          raise SchemaError::InvalidExternalProcess(
+            process=ep.name,
+            detail="\{hook_name} sets state_property '\{state_prop}' to undeclared state '\{st_val}' not in host RecordStateMachine",
+          )
+        }
+      ScalarExpr::If(then_expr~, else_expr~, ..) => {
+        validate_scalar_state_expr(hook_name, then_expr)
+        validate_scalar_state_expr(hook_name, else_expr)
+      }
+      ScalarExpr::Column(_)
+      | ScalarExpr::IntLit(_)
+      | ScalarExpr::FloatLit(_)
+      | ScalarExpr::DecimalLit(_)
+      | ScalarExpr::BoolLit(_)
+      | ScalarExpr::NullLit
+      | ScalarExpr::Neg(_)
+      | ScalarExpr::Abs(_)
+      | ScalarExpr::Binary(..)
+      | ScalarExpr::Coalesce(_)
+      | ScalarExpr::Compare(..)
+      | ScalarExpr::And(_, _)
+      | ScalarExpr::Or(_, _)
+      | ScalarExpr::Not(_)
+      | ScalarExpr::IsNull(_)
+      | ScalarExpr::IsNotNull(_) =>
+        raise SchemaError::InvalidExternalProcess(
+          process=ep.name,
+          detail="\{hook_name} must assign a statically verifiable declared string state literal (or If of literals) to co-owned state_property '\{state_prop}'",
+        )
+    }
+  }
+  fn validate_patch_state_expr(
+    hook_name : String,
+    expr : FieldPatchExpr,
+  ) -> Unit raise SchemaError {
+    match expr {
+      FieldPatchExpr::Literal(Json::String(st_val)) =>
+        if !valid_states.contains(st_val) {
+          raise SchemaError::InvalidExternalProcess(
+            process=ep.name,
+            detail="\{hook_name} sets state_property '\{state_prop}' to undeclared state '\{st_val}' not in host RecordStateMachine",
+          )
+        }
+      FieldPatchExpr::Scalar(se) => validate_scalar_state_expr(hook_name, se)
+      FieldPatchExpr::If(then_expr~, else_expr~, ..) => {
+        validate_patch_state_expr(hook_name, then_expr)
+        validate_patch_state_expr(hook_name, else_expr)
+      }
+      FieldPatchExpr::Literal(_)
+      | FieldPatchExpr::DecimalLiteral(_)
+      | FieldPatchExpr::Null
+      | FieldPatchExpr::NowMs
+      | FieldPatchExpr::OutcomePath(_)
+      | FieldPatchExpr::HostField(_)
+      | FieldPatchExpr::EventPath(_)
+      | FieldPatchExpr::IncrementInt(..)
+      | FieldPatchExpr::AddInt(..)
+      | FieldPatchExpr::SubInt(..)
+      | FieldPatchExpr::AddDecimal(..)
+      | FieldPatchExpr::SubDecimal(..) =>
+        raise SchemaError::InvalidExternalProcess(
+          process=ep.name,
+          detail="\{hook_name} must assign a statically verifiable declared string state literal (or If of literals) to co-owned state_property '\{state_prop}'; dynamic expressions are forbidden",
+        )
+    }
+  }
   let lifecycle_hooks : Array[(String, Array[FieldPatchSpec])] = [
     ("on_started", ep.on_started),
     ("on_completed", ep.on_completed),
@@ -1671,25 +1860,7 @@ fn validate_external_process_state_coownership(
     let (hook_name, patches) = pair
     for pf in patches {
       if pf.property == state_prop {
-        match pf.expr {
-          FieldPatchExpr::Literal(Json::String(st_val))
-          | FieldPatchExpr::Scalar(ScalarExpr::StringLit(st_val)) =>
-            if !valid_states.contains(st_val) {
-              raise SchemaError::InvalidExternalProcess(
-                process=ep.name,
-                detail="\{hook_name} sets state_property '\{state_prop}' to undeclared state '\{st_val}' not in host RecordStateMachine",
-              )
-            }
-          FieldPatchExpr::Literal(_)
-          | FieldPatchExpr::DecimalLiteral(_)
-          | FieldPatchExpr::Null
-          | FieldPatchExpr::NowMs =>
-            raise SchemaError::InvalidExternalProcess(
-              process=ep.name,
-              detail="\{hook_name} must assign a declared string state literal to co-owned state_property '\{state_prop}'",
-            )
-          _ => ()
-        }
+        validate_patch_state_expr(hook_name, pf.expr)
       }
     }
   }
@@ -1699,11 +1870,16 @@ fn validate_external_process_state_coownership(
 /// Compile-time Security Theorem 1:
 /// Global unique derived owner across inline views, `computed_expr`, normalized
 /// `ComputationBinding`s (including `Lookup` and `RecordStateMachine` multi-column ownership),
-/// and `ExternalProcessSpec.attempt_fence_property`, with the single controlled co-ownership
-/// exception for `ExternalProcessSpec.state_property` + host `RecordStateMachineSpec.state_property`.
+/// `ExternalProcessSpec` (`attempt_fence_property`, `state_property`, and all `on_*` patch
+/// columns), and `ScheduledTriggerSpec.on_due_patches`, permitting controlled co-ownership
+/// among same-host `RecordStateMachine`, `ExternalProcessSpec`, and `ScheduledTriggerSpec`
+/// managed columns while keeping `attempt_fence_property` strictly exclusive.
 fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
   let owner_map : Map[String, String] = Map([])
   let rsm_state_owners : Map[String, (String, RecordStateMachineSpec)] = Map([])
+  let rsm_all_owners : Map[String, String] = Map([])
+  let exclusive_fence_owners : Map[String, String] = Map([])
+  let port_owners : Map[String, String] = Map([])
 
   // 1. Whole-entity / whole-relation filtered & merged views
   for e in schema.entities {
@@ -1755,6 +1931,9 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
       (RecordStateMachine(rsm), Some(host)) => {
         let sk = "property:" + host + "." + rsm.state_property
         rsm_state_owners[sk] = (label, rsm)
+        for p in rsm.all_owned_properties() {
+          rsm_all_owners["property:" + host + "." + p] = label
+        }
       }
       _ => ()
     }
@@ -1769,7 +1948,8 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
     seen_binding_ids[b.id] = true
   }
 
-  // 3. ExternalProcessSpec: strictly exclusive `attempt_fence_property` + controlled `state_property` co-ownership
+  // 3. ExternalProcessSpec: strictly exclusive `attempt_fence_property`, controlled
+  //    `state_property` co-ownership, and Theorem 1 tracking of all `on_*` patch columns.
   for ep in schema.external_processes {
     let ep_label = "external_process:" + ep.name
     let fence_key = "property:" +
@@ -1783,26 +1963,127 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
           first_owner~,
           second_owner=ep_label,
         )
-      None => owner_map[fence_key] = ep_label
+      None => {
+        owner_map[fence_key] = ep_label
+        exclusive_fence_owners[fence_key] = ep_label
+      }
     }
     match ep.state_property {
       None => ()
       Some(sp) => {
         let state_key = "property:" + ep.host_entity + "." + sp
         match owner_map.get(state_key) {
-          None => owner_map[state_key] = ep_label
+          None => {
+            owner_map[state_key] = ep_label
+            port_owners[state_key] = ep_label
+          }
           Some(first_owner) =>
             match rsm_state_owners.get(state_key) {
               Some((_, rsm)) =>
                 validate_external_process_state_coownership(ep, sp, rsm)
               None =>
-                raise SchemaError::DuplicateDerivedOwner(
-                  target=state_key,
-                  first_owner~,
-                  second_owner=ep_label,
-                )
+                if !exclusive_fence_owners.contains(state_key) &&
+                  port_owners.contains(state_key) {
+                  ()
+                } else {
+                  raise SchemaError::DuplicateDerivedOwner(
+                    target=state_key,
+                    first_owner~,
+                    second_owner=ep_label,
+                  )
+                }
             }
         }
+      }
+    }
+    let seen_ep_props : Map[String, Bool] = Map([])
+    let ep_patch_lists = [
+      ep.on_started,
+      ep.on_completed,
+      ep.on_failed,
+      ep.on_cancelled,
+      ep.on_expired,
+    ]
+    for patch_list in ep_patch_lists {
+      for pf in patch_list {
+        let prop = pf.property
+        if prop == ep.attempt_fence_property || Some(prop) == ep.state_property {
+          continue
+        }
+        if seen_ep_props.contains(prop) {
+          continue
+        }
+        seen_ep_props[prop] = true
+        let pk = "property:" + ep.host_entity + "." + prop
+        match exclusive_fence_owners.get(pk) {
+          Some(first_owner) =>
+            raise SchemaError::DuplicateDerivedOwner(
+              target=pk,
+              first_owner~,
+              second_owner=ep_label,
+            )
+          None => ()
+        }
+        match owner_map.get(pk) {
+          None => {
+            owner_map[pk] = ep_label
+            port_owners[pk] = ep_label
+          }
+          Some(first_owner) =>
+            match rsm_state_owners.get(pk) {
+              Some((_, rsm)) =>
+                validate_external_process_state_coownership(ep, prop, rsm)
+              None =>
+                if rsm_all_owners.contains(pk) || port_owners.contains(pk) {
+                  ()
+                } else {
+                  raise SchemaError::DuplicateDerivedOwner(
+                    target=pk,
+                    first_owner~,
+                    second_owner=ep_label,
+                  )
+                }
+            }
+        }
+      }
+    }
+  }
+
+  // 4. ScheduledTriggerSpec: track all `on_due_patches` columns under Theorem 1
+  for st in schema.scheduled_triggers {
+    let st_label = "scheduled_trigger:" + st.name
+    let seen_st_props : Map[String, Bool] = Map([])
+    for pf in st.on_due_patches {
+      let prop = pf.property
+      if seen_st_props.contains(prop) {
+        continue
+      }
+      seen_st_props[prop] = true
+      let pk = "property:" + st.host_entity + "." + prop
+      match exclusive_fence_owners.get(pk) {
+        Some(first_owner) =>
+          raise SchemaError::DuplicateDerivedOwner(
+            target=pk,
+            first_owner~,
+            second_owner=st_label,
+          )
+        None => ()
+      }
+      match owner_map.get(pk) {
+        None => {
+          owner_map[pk] = st_label
+          port_owners[pk] = st_label
+        }
+        Some(first_owner) =>
+          if rsm_all_owners.contains(pk) || port_owners.contains(pk) {
+            ()
+          } else {
+            raise SchemaError::DuplicateDerivedOwner(
+              target=pk,
+              first_owner~,
+              second_owner=st_label,
+            )
+          }
       }
     }
   }
@@ -2035,11 +2316,23 @@ fn add_patch_expr_host_deps(
       if !owned_set.contains(field) {
         deps.push(DepRef::RecordField(host_record, field))
       }
-    AddDecimal(field~, delta_expr~) => {
+    AddDecimal(field~, delta_expr~)
+    | SubDecimal(field~, delta_expr~)
+    | AddInt(field~, delta_expr~)
+    | SubInt(field~, delta_expr~) => {
       if !owned_set.contains(field) {
         deps.push(DepRef::RecordField(host_record, field))
       }
       add_patch_expr_host_deps(host_record, owned_set, delta_expr, deps)
+    }
+    If(cond~, then_expr~, else_expr~) => {
+      for col in cond.referenced_columns() {
+        if !owned_set.contains(col) {
+          deps.push(DepRef::RecordField(host_record, col))
+        }
+      }
+      add_patch_expr_host_deps(host_record, owned_set, then_expr, deps)
+      add_patch_expr_host_deps(host_record, owned_set, else_expr, deps)
     }
     Scalar(se) =>
       for col in se.referenced_columns() {

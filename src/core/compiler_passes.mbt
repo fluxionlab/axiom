@@ -3512,7 +3512,20 @@ fn run_pass_5_inferred_indexes(
             None => ()
           }
         }
-      RecordStateMachine(rsm) =>
+      RecordStateMachine(rsm) => {
+        match (owner_rec, rsm.target_lookup_key) {
+          (Some(hr), Some(lk)) if lk != "id" =>
+            push_index_candidate(
+              hr,
+              [lk],
+              None,
+              "inferred from RecordStateMachine \{b.id} target_lookup_key",
+              idx,
+              phys_cols_map,
+              candidates,
+            )
+          _ => ()
+        }
         for tr in rsm.transfers {
           match tr.trigger_match {
             Some(expr) =>
@@ -3527,6 +3540,7 @@ fn run_pass_5_inferred_indexes(
             None => ()
           }
         }
+      }
       ScopedSequence(seq) =>
         match owner_rec {
           Some(hr) => {

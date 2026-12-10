@@ -456,7 +456,8 @@ test "C-01: multi-module Open Schema assembly, inline desugaring, derived views,
   assert_true(df.contains(("RenderJob", "attemptFence")))
   assert_true(df.contains(("AuditStat", "renderCount")))
   assert_false(df.contains(("FileNode", "ownerId")))
-  assert_false(df.contains(("RenderJob", "resultUrl")))
+  assert_true(df.contains(("RenderJob", "resultUrl")))
+  assert_false(df.contains(("RenderJob", "fileId")))
 
   // derived_entities includes external BindingTarget::Entity("FolderSummary")
   assert_true(schema.derived_entities().contains("FolderSummary"))
@@ -2143,4 +2144,297 @@ test "C-01: additional edge-case guard matrix (Relation bindings, RelationPath j
   assert_true(m_compiled.derived_fields().contains(("Actor", "inlineCnt")))
   assert_true(m_compiled.derived_fields().contains(("Actor", "extCnt")))
   assert_true(m_compiled.derived_fields().contains(("AllFollows", "edgeScore")))
+}
+
+///|
+test "RecordStateMachine target_lookup_key uniqueness validation, Pass 5 index inference, and strict co-owned state checks" {
+  let account = @core.Entity::new(
+    "LedgerAccount",
+    properties=[
+      @core.Property::string("workspace_id"),
+      @core.Property::string("region"),
+      @core.Property::string("status", nullable=true),
+      @core.Property::decimal("available", precision=18, scale=4),
+      @core.Property::int("attempt_fence"),
+      @core.Property::string("hint", nullable=true),
+      @core.Property::string("result_url", nullable=true),
+      @core.Property::timestamp("due_at", nullable=true),
+      @core.Property::int("due_hits", nullable=true),
+    ],
+    constraints=[
+      @core.UniqueConstraint::new("uq_workspace", ["workspace_id"]),
+      @core.UniqueConstraint::new(
+        "uq_partial_region",
+        ["region"],
+        where_clause=Some(
+          @core.BoolExp::atom("region", @core.MatchOp::IsNotNull),
+        ),
+      ),
+    ],
+  )
+  let item = @core.Entity::new("LedgerItem", properties=[
+    @core.Property::string("acct_id"),
+  ])
+  let rsm_ok = @core.RecordStateMachineSpec::new(
+    state_property="status",
+    owned_properties=["available"],
+    target_lookup_key=Some("workspace_id"),
+    states=[
+      @core.StateNodeSpec::new("active"),
+      @core.StateNodeSpec::new("running"),
+      @core.StateNodeSpec::new("done"),
+      @core.StateNodeSpec::new("failed"),
+    ],
+    initial_state="active",
+    transfers=[],
+  )
+  // Valid target_lookup_key backed by single-column unconditional UniqueConstraint + valid static If on co-owned state_property
+  let ep_if_ok = @core.ExternalProcessSpec::new(
+    name="ep_if_ok",
+    host_entity="LedgerAccount",
+    attempt_fence_property="attempt_fence",
+    outbox_topic="ledger.jobs",
+    state_property=Some("status"),
+    trigger_state=Some("running"),
+    on_completed=[
+      @core.FieldPatchSpec::new(
+        property="status",
+        expr=@core.FieldPatchExpr::If(
+          cond=@core.ScalarExpr::eq(
+            @core.ScalarExpr::col("hint"),
+            @core.ScalarExpr::str("ok"),
+          ),
+          then_expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+          else_expr=@core.FieldPatchExpr::Scalar(
+            @core.ScalarExpr::if_(
+              cond=@core.ScalarExpr::IsNotNull(@core.ScalarExpr::col("hint")),
+              then_expr=@core.ScalarExpr::str("failed"),
+              else_expr=@core.ScalarExpr::str("active"),
+            ),
+          ),
+        ),
+      ),
+      @core.FieldPatchSpec::new(
+        property="result_url",
+        expr=@core.FieldPatchExpr::OutcomePath("url"),
+      ),
+    ],
+  )
+  let st_ok = @core.ScheduledTriggerSpec::new(
+    name="st_due_ok",
+    host_entity="LedgerAccount",
+    due_at_property="due_at",
+    on_due_patches=[
+      @core.FieldPatchSpec::new(
+        property="status",
+        expr=@core.FieldPatchExpr::Literal(Json::string("failed")),
+      ),
+      @core.FieldPatchSpec::new(
+        property="due_hits",
+        expr=@core.FieldPatchExpr::IncrementInt(field="due_hits", delta=1L),
+      ),
+    ],
+  )
+  let compiled_ok = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ledger_ok",
+      entities=[account, item],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("rsm_ledger_ok"),
+          target=@core.BindingTarget::Properties(record="LedgerAccount", properties=[
+            "status", "available",
+          ]),
+          spec=@core.ComputationSpec::RecordStateMachine(rsm_ok),
+        ),
+      ],
+      external_processes=[ep_if_ok],
+      scheduled_triggers=[st_ok],
+    ),
+  ])
+  let df = compiled_ok.derived_fields()
+  assert_true(df.contains(("LedgerAccount", "result_url")))
+  assert_true(df.contains(("LedgerAccount", "due_hits")))
+  assert_true(df.contains(("LedgerAccount", "status")))
+  assert_true(df.contains(("LedgerAccount", "attempt_fence")))
+  assert_false(df.contains(("LedgerAccount", "workspace_id")))
+
+  // Entity.identity single-column natural key also accepted for target_lookup_key
+  let id_ent = @core.Entity::new(
+    "IdentHost",
+    properties=[
+      @core.Property::string("ext_code"),
+      @core.Property::string("status", nullable=true),
+    ],
+    identity=Some(@core.EntityIdentity::new("id_ext_code", ["ext_code"])),
+  )
+  let _ = @core.Schema::compile([
+    @core.SchemaModule::new("ident_ok", entities=[id_ent], computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("rsm_ident_ok"),
+        target=@core.BindingTarget::Property(
+          record="IdentHost",
+          property="status",
+        ),
+        spec=@core.ComputationSpec::RecordStateMachine(
+          @core.RecordStateMachineSpec::new(
+            state_property="status",
+            target_lookup_key=Some("ext_code"),
+            states=[@core.StateNodeSpec::new("init")],
+            initial_state="init",
+            transfers=[],
+          ),
+        ),
+      ),
+    ]),
+  ])
+
+  // Partial unique constraint is rejected for target_lookup_key
+  let mut partial_err : @core.SchemaError? = None
+  try {
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new("partial_bad", entities=[account], computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("rsm_partial_bad"),
+          target=@core.BindingTarget::Property(
+            record="LedgerAccount",
+            property="status",
+          ),
+          spec=@core.ComputationSpec::RecordStateMachine(
+            @core.RecordStateMachineSpec::new(
+              state_property="status",
+              target_lookup_key=Some("region"),
+              states=[@core.StateNodeSpec::new("active")],
+              initial_state="active",
+              transfers=[],
+            ),
+          ),
+        ),
+      ]),
+    ])
+  } catch {
+    e => partial_err = Some(e)
+  }
+  assert_true(partial_err is Some(@core.SchemaError::InvalidComputation(..)))
+
+  // Non-unique property is rejected for target_lookup_key
+  let mut nonuniq_err : @core.SchemaError? = None
+  try {
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new("nonuniq_bad", entities=[account], computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("rsm_nonuniq_bad"),
+          target=@core.BindingTarget::Property(
+            record="LedgerAccount",
+            property="status",
+          ),
+          spec=@core.ComputationSpec::RecordStateMachine(
+            @core.RecordStateMachineSpec::new(
+              state_property="status",
+              target_lookup_key=Some("hint"),
+              states=[@core.StateNodeSpec::new("active")],
+              initial_state="active",
+              transfers=[],
+            ),
+          ),
+        ),
+      ]),
+    ])
+  } catch {
+    e => nonuniq_err = Some(e)
+  }
+  assert_true(nonuniq_err is Some(@core.SchemaError::InvalidComputation(..)))
+
+  // Dynamic OutcomePath or If with dynamic leaf on co-owned state_property rejected
+  for
+    bad_expr in [
+      @core.FieldPatchExpr::OutcomePath("dynamic_state"),
+      @core.FieldPatchExpr::EventPath("state"),
+      @core.FieldPatchExpr::HostField("hint"),
+      @core.FieldPatchExpr::If(
+        cond=@core.ScalarExpr::bool_(true),
+        then_expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+        else_expr=@core.FieldPatchExpr::OutcomePath("other_state"),
+      ),
+    ] {
+    let mut co_err : @core.SchemaError? = None
+    try {
+      let _ = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "co_dyn_bad",
+          entities=[account],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              id=Some("rsm_co_bad"),
+              target=@core.BindingTarget::Property(
+                record="LedgerAccount",
+                property="status",
+              ),
+              spec=@core.ComputationSpec::RecordStateMachine(rsm_ok),
+            ),
+          ],
+          external_processes=[
+            @core.ExternalProcessSpec::new(
+              name="ep_dyn_bad",
+              host_entity="LedgerAccount",
+              attempt_fence_property="attempt_fence",
+              outbox_topic="ledger.jobs",
+              state_property=Some("status"),
+              trigger_state=Some("running"),
+              on_completed=[
+                @core.FieldPatchSpec::new(property="status", expr=bad_expr),
+              ],
+            ),
+          ],
+        ),
+      ])
+    } catch {
+      e => co_err = Some(e)
+    }
+    assert_true(
+      co_err
+      is Some(
+        @core.SchemaError::InvalidExternalProcess(process="ep_dyn_bad", ..),
+      ),
+    )
+  }
+
+  // ScheduledTrigger patching ExternalProcess attempt_fence_property -> DuplicateDerivedOwner
+  let mut fence_err : @core.SchemaError? = None
+  try {
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "fence_st_bad",
+        entities=[account],
+        external_processes=[ep_if_ok],
+        scheduled_triggers=[
+          @core.ScheduledTriggerSpec::new(
+            name="st_steal_fence",
+            host_entity="LedgerAccount",
+            due_at_property="due_at",
+            on_due_patches=[
+              @core.FieldPatchSpec::new(
+                property="attempt_fence",
+                expr=@core.FieldPatchExpr::IncrementInt(
+                  field="attempt_fence",
+                  delta=1L,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ])
+  } catch {
+    e => fence_err = Some(e)
+  }
+  assert_true(
+    fence_err
+    is Some(
+      @core.SchemaError::DuplicateDerivedOwner(
+        target="property:LedgerAccount.attempt_fence",
+        ..
+      ),
+    ),
+  )
 }

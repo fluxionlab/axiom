@@ -819,7 +819,7 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
 
   let media_rsm = @axiom.RecordStateMachineSpec::new(
     state_property="status",
-    owned_properties=["output_url", "error_reason"],
+    owned_properties=["output_url", "error_reason", "held_credits"],
     states=[
       @axiom.StateNodeSpec::new("queued"),
       @axiom.StateNodeSpec::new("running"),
@@ -836,7 +836,12 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
         target_id_path="payload.job_id",
         trigger_mutation=@axiom.MutationEventKind::Create,
         trigger_match=Some(mesh_eq("interaction_name", "StartMediaJob")),
-        patch_fields=[],
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="held_credits",
+            expr=@axiom.FieldPatchExpr::HostField("cost_amount"),
+          ),
+        ],
       ),
       @axiom.RecordStateTransferSpec::new(
         current="running",
@@ -1695,7 +1700,6 @@ fn wire_mesh_controller(
       ("reservation_id", @axiom.SqlValue::Text(res_id)),
       ("prompt", @axiom.SqlValue::Text(prompt)),
       ("cost_amount", @axiom.SqlValue::Decimal(cost_amt)),
-      ("held_credits", @axiom.SqlValue::Decimal(cost_amt)),
     ])
     match ictx.payload.get("worker_secret") {
       Some(sv) => fields.set("worker_secret", sv)

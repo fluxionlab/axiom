@@ -675,7 +675,15 @@ impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn apply_event(
   let patch : Map[String, @driver.SqlValue] = Map([
     (self.spec.state_property, @driver.SqlValue::Text(tr.next)),
   ])
-  if iname == "RetryFuzzJob" {
+  if iname == "CreateFuzzJobQueued" || iname == "CreateFuzzJobDraft" {
+    match payload_obj.get("held_credits") {
+      Some(Json::String(hs)) =>
+        patch.set("held_credits", @driver.SqlValue::Decimal(mf_dec(hs)))
+      _ => ()
+    }
+  } else if iname == "CreateFuzzJobRollback" {
+    patch.set("held_credits", @driver.SqlValue::Decimal(mf_dec("99.99")))
+  } else if iname == "RetryFuzzJob" {
     match payload_obj.get("held_credits") {
       Some(Json::String(hs)) =>
         patch.set("held_credits", @driver.SqlValue::Decimal(mf_dec(hs)))
@@ -885,6 +893,18 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
         @core.BoolExp::atom(
           "interaction_name",
           @core.MatchOp::Eq(Json::string("CreateFuzzJobQueued")),
+        ),
+      ),
+    ),
+    @core.RecordStateTransferSpec::new(
+      current="draft",
+      next="draft",
+      trigger_record=@core.interaction_event_entity_name,
+      target_id_path="payload.id",
+      trigger_match=Some(
+        @core.BoolExp::atom(
+          "interaction_name",
+          @core.MatchOp::Eq(Json::string("CreateFuzzJobDraft")),
         ),
       ),
     ),
@@ -1431,6 +1451,17 @@ fn ManagedEffectsOracle::on_create_job(
       record_id=id,
       generation_fence=fence,
       due_at_ms=now_ms + 1000L,
+      now_ms~,
+    )
+  } else {
+    // RSM draft -> draft Update initializing managed held_credits
+    self.push_outbox(
+      spec_name="fuzz_job_audit_outbox",
+      topic="fuzz.job.audit",
+      record_id=id,
+      mutation_kind="update",
+      has_old_record=true,
+      account_id_ref=account_id,
       now_ms~,
     )
   }
@@ -2382,10 +2413,6 @@ async fn run_managed_effects_fuzz_seed(
       Some(@driver.SqlValue::Text(s)) => s
       _ => ""
     }
-    let held_str = match ictx.payload.get("held_credits") {
-      Some(@driver.SqlValue::Text(s)) => s
-      _ => "0.00"
-    }
     let sla_due_val = match ictx.payload.get("sla_due_at") {
       Some(@driver.SqlValue::Int(n)) => @driver.SqlValue::Int(n)
       _ => @driver.SqlValue::Null
@@ -2401,13 +2428,8 @@ async fn run_managed_effects_fuzz_seed(
         ("account_id", @driver.SqlValue::Text(account_id)),
         ("owner_note", @driver.SqlValue::Text(owner_note)),
         ("secret_token", @driver.SqlValue::Text(secret_token)),
-        ("held_credits", @driver.SqlValue::Decimal(mf_dec(held_str))),
-        ("result_summary", @driver.SqlValue::Null),
-        ("retry_count", @driver.SqlValue::Int(0L)),
-        ("last_settled_at", @driver.SqlValue::Null),
         ("sla_due_at", sla_due_val),
         ("sla_fence", @driver.SqlValue::Int(sla_fence)),
-        ("sla_escalated", @driver.SqlValue::Int(0L)),
       ]),
     )
   }
@@ -2434,13 +2456,8 @@ async fn run_managed_effects_fuzz_seed(
         ("account_id", @driver.SqlValue::Text(account_id)),
         ("owner_note", @driver.SqlValue::Text("rollback-note-" + id)),
         ("secret_token", @driver.SqlValue::Text("rollback-secret-" + id)),
-        ("held_credits", @driver.SqlValue::Decimal(mf_dec("99.99"))),
-        ("result_summary", @driver.SqlValue::Null),
-        ("retry_count", @driver.SqlValue::Int(0L)),
-        ("last_settled_at", @driver.SqlValue::Null),
         ("sla_due_at", @driver.SqlValue::Int(due_ms)),
         ("sla_fence", @driver.SqlValue::Int(1L)),
-        ("sla_escalated", @driver.SqlValue::Int(0L)),
       ]),
     )
   })

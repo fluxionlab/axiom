@@ -852,6 +852,17 @@ fn eval_scalar_expr(
       @driver.SqlValue::Bool(
         !eval_scalar_expr(inner, host_fields, target_decimal_scale~).is_null(),
       )
+    @core.ScalarExpr::If(cond~, then_expr~, else_expr~) =>
+      match eval_scalar_expr(cond, host_fields, target_decimal_scale~) {
+        @driver.SqlValue::Bool(true) =>
+          eval_scalar_expr(then_expr, host_fields, target_decimal_scale~)
+        @driver.SqlValue::Bool(false) | @driver.SqlValue::Null =>
+          eval_scalar_expr(else_expr, host_fields, target_decimal_scale~)
+        _ =>
+          raise AsyncError::InvalidConfiguration(
+            "non-boolean condition in ScalarExpr::If",
+          )
+      }
   }
 }
 
@@ -1057,6 +1068,94 @@ fn eval_field_patch_expr(
       }
       @driver.SqlValue::Int(cur + delta)
     }
+    @core.FieldPatchExpr::AddInt(field~, delta_expr~) => {
+      let cur = match ctx.host_fields.get(field) {
+        None | Some(@driver.SqlValue::Null) => 0L
+        Some(@driver.SqlValue::Int(i)) => i
+        Some(_) =>
+          raise AsyncError::InvalidConfiguration(
+            "AddInt requires integer field '" + field + "'",
+          )
+      }
+      let delta_val = eval_field_patch_expr(delta_expr, ctx, target_col=None)
+      if delta_val.is_null() {
+        @driver.SqlValue::Null
+      } else {
+        let delta = match delta_val {
+          @driver.SqlValue::Int(i) => i
+          @driver.SqlValue::Float(f) => {
+            let i = f.to_int64()
+            if i.to_double() == f {
+              i
+            } else {
+              raise AsyncError::InvalidConfiguration(
+                "AddInt delta_expr requires exact integer value",
+              )
+            }
+          }
+          @driver.SqlValue::Decimal(d) => {
+            let norm = d.normalize()
+            if norm.scale == 0 {
+              parse_int64_str_checked(norm.to_string())
+            } else {
+              raise AsyncError::InvalidConfiguration(
+                "AddInt delta_expr requires integer Decimal value",
+              )
+            }
+          }
+          @driver.SqlValue::Text(s) => parse_int64_str_checked(s)
+          _ =>
+            raise AsyncError::InvalidConfiguration(
+              "AddInt delta_expr requires integer value",
+            )
+        }
+        @driver.SqlValue::Int(cur + delta)
+      }
+    }
+    @core.FieldPatchExpr::SubInt(field~, delta_expr~) => {
+      let cur = match ctx.host_fields.get(field) {
+        None | Some(@driver.SqlValue::Null) => 0L
+        Some(@driver.SqlValue::Int(i)) => i
+        Some(_) =>
+          raise AsyncError::InvalidConfiguration(
+            "SubInt requires integer field '" + field + "'",
+          )
+      }
+      let delta_val = eval_field_patch_expr(delta_expr, ctx, target_col=None)
+      if delta_val.is_null() {
+        @driver.SqlValue::Null
+      } else {
+        let delta = match delta_val {
+          @driver.SqlValue::Int(i) => i
+          @driver.SqlValue::Float(f) => {
+            let i = f.to_int64()
+            if i.to_double() == f {
+              i
+            } else {
+              raise AsyncError::InvalidConfiguration(
+                "SubInt delta_expr requires exact integer value",
+              )
+            }
+          }
+          @driver.SqlValue::Decimal(d) => {
+            let norm = d.normalize()
+            if norm.scale == 0 {
+              parse_int64_str_checked(norm.to_string())
+            } else {
+              raise AsyncError::InvalidConfiguration(
+                "SubInt delta_expr requires integer Decimal value",
+              )
+            }
+          }
+          @driver.SqlValue::Text(s) => parse_int64_str_checked(s)
+          _ =>
+            raise AsyncError::InvalidConfiguration(
+              "SubInt delta_expr requires integer value",
+            )
+        }
+        @driver.SqlValue::Int(cur - delta)
+      }
+    }
     @core.FieldPatchExpr::AddDecimal(field~, delta_expr~) => {
       let base_dec = match ctx.host_fields.get(field) {
         None | Some(@driver.SqlValue::Null) =>
@@ -1078,6 +1177,38 @@ fn eval_field_patch_expr(
         @driver.SqlValue::Decimal(base_dec.add(delta_dec))
       }
     }
+    @core.FieldPatchExpr::SubDecimal(field~, delta_expr~) => {
+      let base_dec = match ctx.host_fields.get(field) {
+        None | Some(@driver.SqlValue::Null) =>
+          @core.DecimalValue::zero(scale=target_decimal_scale.unwrap_or(0)) catch {
+            err =>
+              raise AsyncError::InvalidConfiguration(
+                "SubDecimal zero init failed: " + decimal_error_message(err),
+              )
+          }
+        Some(v) => decimal_from_sql_value(v, "SubDecimal field '" + field + "'")
+      }
+      let delta_val = eval_field_patch_expr(delta_expr, ctx, target_col=None)
+      if delta_val.is_null() {
+        @driver.SqlValue::Null
+      } else {
+        let delta_dec = decimal_from_sql_value(
+          delta_val, "SubDecimal delta_expr",
+        )
+        @driver.SqlValue::Decimal(base_dec.sub(delta_dec))
+      }
+    }
+    @core.FieldPatchExpr::If(cond~, then_expr~, else_expr~) =>
+      match eval_scalar_expr(cond, ctx.host_fields, target_decimal_scale~) {
+        @driver.SqlValue::Bool(true) =>
+          eval_field_patch_expr(then_expr, ctx, target_col~)
+        @driver.SqlValue::Bool(false) | @driver.SqlValue::Null =>
+          eval_field_patch_expr(else_expr, ctx, target_col~)
+        _ =>
+          raise AsyncError::InvalidConfiguration(
+            "non-boolean condition in FieldPatchExpr::If",
+          )
+      }
     @core.FieldPatchExpr::Scalar(se) =>
       eval_scalar_expr(se, ctx.host_fields, target_decimal_scale~)
   }

@@ -1,7 +1,7 @@
 ///|
-/// Pure white-box evaluator for `@core.ScalarExpr` (all 17 variants) and
-/// `@core.FieldPatchExpr` (all 10 variants) with exact `@core.DecimalValue`
-/// (`BigInt`) arithmetic and `ColumnLogicalKind` output normalization.
+/// Pure white-box evaluator for `@core.ScalarExpr` and `@core.FieldPatchExpr`
+/// with exact `@core.DecimalValue` (`BigInt`) arithmetic and `ColumnLogicalKind`
+/// output normalization.
 
 ///|
 fn patch_sql_value_desc(val : @driver.SqlValue) -> String {
@@ -130,7 +130,10 @@ fn eval_decimal_binary_sql(
     @core.ScalarBinaryOp::Mul => @driver.SqlValue::Decimal(a.mul(b))
     @core.ScalarBinaryOp::Div => {
       if b.is_zero() {
-        return @driver.SqlValue::Null
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=handle_id,
+          message="division by zero in ScalarExpr::Binary(Div)",
+        )
       }
       let target_scale = if a.scale > b.scale { a.scale } else { b.scale }
       let q = a.div_trunc(b, target_scale) catch {
@@ -144,7 +147,10 @@ fn eval_decimal_binary_sql(
     }
     @core.ScalarBinaryOp::Mod => {
       if b.is_zero() {
-        return @driver.SqlValue::Null
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=handle_id,
+          message="modulo by zero in ScalarExpr::Binary(Mod)",
+        )
       }
       let q = a.div_trunc(b, 0) catch {
         err =>
@@ -160,23 +166,30 @@ fn eval_decimal_binary_sql(
 
 ///|
 fn eval_float_binary_sql(
+  handle_id : String,
   op : @core.ScalarBinaryOp,
   a : Double,
   b : Double,
-) -> @driver.SqlValue {
+) -> @driver.SqlValue raise @runtime.RuntimeError {
   match op {
     @core.ScalarBinaryOp::Add => @driver.SqlValue::Float(sanitize_double(a + b))
     @core.ScalarBinaryOp::Sub => @driver.SqlValue::Float(sanitize_double(a - b))
     @core.ScalarBinaryOp::Mul => @driver.SqlValue::Float(sanitize_double(a * b))
     @core.ScalarBinaryOp::Div =>
       if b == 0.0 {
-        @driver.SqlValue::Null
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=handle_id,
+          message="float division by zero in ScalarExpr::Binary(Div)",
+        )
       } else {
         @driver.SqlValue::Float(sanitize_double(a / b))
       }
     @core.ScalarBinaryOp::Mod =>
       if b == 0.0 {
-        @driver.SqlValue::Null
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=handle_id,
+          message="float modulo by zero in ScalarExpr::Binary(Mod)",
+        )
       } else {
         @driver.SqlValue::Float(sanitize_double(a % b))
       }
@@ -299,23 +312,29 @@ fn eval_scalar_expr(
             @core.ScalarBinaryOp::Mul => @driver.SqlValue::Int(a * b)
             @core.ScalarBinaryOp::Div =>
               if b == 0L {
-                @driver.SqlValue::Null
+                raise @runtime.RuntimeError::ComputationFailed(
+                  computation=handle_id,
+                  message="integer division by zero in ScalarExpr::Binary(Div)",
+                )
               } else {
                 @driver.SqlValue::Int(a / b)
               }
             @core.ScalarBinaryOp::Mod =>
               if b == 0L {
-                @driver.SqlValue::Null
+                raise @runtime.RuntimeError::ComputationFailed(
+                  computation=handle_id,
+                  message="integer modulo by zero in ScalarExpr::Binary(Mod)",
+                )
               } else {
                 @driver.SqlValue::Int(a % b)
               }
           }
         (@driver.SqlValue::Float(a), @driver.SqlValue::Float(b)) =>
-          eval_float_binary_sql(op, a, b)
+          eval_float_binary_sql(handle_id, op, a, b)
         (@driver.SqlValue::Float(a), @driver.SqlValue::Int(b)) =>
-          eval_float_binary_sql(op, a, b.to_double())
+          eval_float_binary_sql(handle_id, op, a, b.to_double())
         (@driver.SqlValue::Int(a), @driver.SqlValue::Float(b)) =>
-          eval_float_binary_sql(op, a.to_double(), b)
+          eval_float_binary_sql(handle_id, op, a.to_double(), b)
         _ =>
           raise @runtime.RuntimeError::ComputationFailed(
             computation=handle_id,
@@ -505,6 +524,19 @@ fn eval_scalar_expr(
       match eval_scalar_expr(handle_id, inner, host) {
         @driver.SqlValue::Null => @driver.SqlValue::Bool(false)
         _ => @driver.SqlValue::Bool(true)
+      }
+    @core.ScalarExpr::If(cond~, then_expr~, else_expr~) =>
+      match eval_scalar_expr(handle_id, cond, host) {
+        @driver.SqlValue::Bool(true) =>
+          eval_scalar_expr(handle_id, then_expr, host)
+        @driver.SqlValue::Bool(false) | @driver.SqlValue::Null =>
+          eval_scalar_expr(handle_id, else_expr, host)
+        other =>
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=handle_id,
+            message="ScalarExpr::If expects boolean/null condition, got " +
+              patch_sql_value_desc(other),
+          )
       }
   }
 }
@@ -898,6 +930,92 @@ fn eval_field_patch_expr(
       }
       @driver.SqlValue::Int(cur + delta)
     }
+    @core.FieldPatchExpr::AddInt(field~, delta_expr~) => {
+      let cur = match host.get(field) {
+        None | Some(@driver.SqlValue::Null) => 0L
+        Some(@driver.SqlValue::Int(n)) => n
+        Some(other) =>
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=handle_id,
+            message="FieldPatchExpr::AddInt on field '" +
+              field +
+              "' expects Int or Null, got " +
+              patch_sql_value_desc(other),
+          )
+      }
+      let delta_sql = eval_field_patch_expr(
+        handle_id,
+        delta_expr,
+        host,
+        event,
+        now_ms,
+        outcome~,
+        target_kind=Some(@storage.ColumnLogicalKind::Int),
+        decimal_hint=false,
+      )
+      match delta_sql {
+        @driver.SqlValue::Null => @driver.SqlValue::Null
+        _ =>
+          match
+            normalize_patch_value_for_column(
+              handle_id,
+              field,
+              delta_sql,
+              Some(@storage.ColumnLogicalKind::Int),
+            ) {
+            @driver.SqlValue::Int(delta) => @driver.SqlValue::Int(cur + delta)
+            other =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="FieldPatchExpr::AddInt delta_expr expects Int, got " +
+                  patch_sql_value_desc(other),
+              )
+          }
+      }
+    }
+    @core.FieldPatchExpr::SubInt(field~, delta_expr~) => {
+      let cur = match host.get(field) {
+        None | Some(@driver.SqlValue::Null) => 0L
+        Some(@driver.SqlValue::Int(n)) => n
+        Some(other) =>
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=handle_id,
+            message="FieldPatchExpr::SubInt on field '" +
+              field +
+              "' expects Int or Null, got " +
+              patch_sql_value_desc(other),
+          )
+      }
+      let delta_sql = eval_field_patch_expr(
+        handle_id,
+        delta_expr,
+        host,
+        event,
+        now_ms,
+        outcome~,
+        target_kind=Some(@storage.ColumnLogicalKind::Int),
+        decimal_hint=false,
+      )
+      match delta_sql {
+        @driver.SqlValue::Null => @driver.SqlValue::Null
+        _ =>
+          match
+            normalize_patch_value_for_column(
+              handle_id,
+              field,
+              delta_sql,
+              Some(@storage.ColumnLogicalKind::Int),
+            ) {
+            @driver.SqlValue::Int(delta) => @driver.SqlValue::Int(cur - delta)
+            other =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="FieldPatchExpr::SubInt delta_expr expects Int, got " +
+                  patch_sql_value_desc(other),
+              )
+          }
+      }
+    }
     @core.FieldPatchExpr::AddDecimal(field~, delta_expr~) => {
       let base = match host.get(field) {
         None | Some(@driver.SqlValue::Null) =>
@@ -929,6 +1047,68 @@ fn eval_field_patch_expr(
         }
       }
     }
+    @core.FieldPatchExpr::SubDecimal(field~, delta_expr~) => {
+      let base = match host.get(field) {
+        None | Some(@driver.SqlValue::Null) =>
+          @core.DecimalValue::zero(scale=0) catch {
+            err =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="failed to initialize zero Decimal: " +
+                  decimal_error_message(err),
+              )
+          }
+        Some(v) => patch_decimal_from_sql_value(handle_id, v)
+      }
+      let delta_sql = eval_field_patch_expr(
+        handle_id,
+        delta_expr,
+        host,
+        event,
+        now_ms,
+        outcome~,
+        target_kind=None,
+        decimal_hint=true,
+      )
+      match delta_sql {
+        @driver.SqlValue::Null => @driver.SqlValue::Null
+        _ => {
+          let delta = patch_decimal_from_sql_value(handle_id, delta_sql)
+          @driver.SqlValue::Decimal(base.sub(delta))
+        }
+      }
+    }
+    @core.FieldPatchExpr::If(cond~, then_expr~, else_expr~) =>
+      match eval_scalar_expr(handle_id, cond, host) {
+        @driver.SqlValue::Bool(true) =>
+          eval_field_patch_expr(
+            handle_id,
+            then_expr,
+            host,
+            event,
+            now_ms,
+            outcome~,
+            target_kind~,
+            decimal_hint~,
+          )
+        @driver.SqlValue::Bool(false) | @driver.SqlValue::Null =>
+          eval_field_patch_expr(
+            handle_id,
+            else_expr,
+            host,
+            event,
+            now_ms,
+            outcome~,
+            target_kind~,
+            decimal_hint~,
+          )
+        other =>
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=handle_id,
+            message="FieldPatchExpr::If expects boolean/null condition, got " +
+              patch_sql_value_desc(other),
+          )
+      }
     @core.FieldPatchExpr::Scalar(se) => eval_scalar_expr(handle_id, se, host)
   }
 }
@@ -1103,9 +1283,19 @@ fn collect_field_patch_host_fields(
     @core.FieldPatchExpr::HostField(f) => push_unique_str(out, f)
     @core.FieldPatchExpr::IncrementInt(field~, ..) =>
       push_unique_str(out, field)
-    @core.FieldPatchExpr::AddDecimal(field~, delta_expr~) => {
+    @core.FieldPatchExpr::AddDecimal(field~, delta_expr~)
+    | @core.FieldPatchExpr::SubDecimal(field~, delta_expr~)
+    | @core.FieldPatchExpr::AddInt(field~, delta_expr~)
+    | @core.FieldPatchExpr::SubInt(field~, delta_expr~) => {
       push_unique_str(out, field)
       collect_field_patch_host_fields(delta_expr, out)
+    }
+    @core.FieldPatchExpr::If(cond~, then_expr~, else_expr~) => {
+      for col in cond.referenced_columns() {
+        push_unique_str(out, col)
+      }
+      collect_field_patch_host_fields(then_expr, out)
+      collect_field_patch_host_fields(else_expr, out)
     }
     @core.FieldPatchExpr::Scalar(se) =>
       for col in se.referenced_columns() {

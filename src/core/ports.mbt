@@ -11,7 +11,15 @@ pub(all) enum FieldPatchExpr {
   HostField(String)
   EventPath(String)
   IncrementInt(field~ : String, delta~ : Int64)
+  AddInt(field~ : String, delta_expr~ : FieldPatchExpr)
+  SubInt(field~ : String, delta_expr~ : FieldPatchExpr)
   AddDecimal(field~ : String, delta_expr~ : FieldPatchExpr)
+  SubDecimal(field~ : String, delta_expr~ : FieldPatchExpr)
+  If(
+    cond~ : ScalarExpr,
+    then_expr~ : FieldPatchExpr,
+    else_expr~ : FieldPatchExpr,
+  )
   Scalar(ScalarExpr)
 }
 

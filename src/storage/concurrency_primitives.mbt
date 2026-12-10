@@ -491,6 +491,298 @@ pub async fn ERStorage::compare_and_set_record(
 }
 
 ///|
+/// Atomically updates attached properties of a single join-table relation link
+/// conditioned on optional `expected_state`, `expected_version`, and `expected_fence`
+/// guards using a single database-level `UPDATE <rel_table> SET ... WHERE id = $1 AND ... RETURNING ...`.
+pub async fn ERStorage::compare_and_set_relation_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  relation_name : String,
+  link_id : String,
+  patch : Map[String, @driver.SqlValue],
+  events : Array[RecordMutationEvent],
+  expected_state~ : (String, @driver.SqlValue)? = None,
+  expected_version~ : (String, @driver.SqlValue)? = None,
+  expected_fence~ : (String, @driver.SqlValue)? = None,
+) -> CasUpdateOutcome raise StorageError {
+  self.compare_and_set_relation_in_tx_inner(
+    tx,
+    relation_name,
+    link_id,
+    patch,
+    events,
+    expected_state~,
+    expected_version~,
+    expected_fence~,
+  ) catch {
+    err => raise self.sanitize_write_error(relation_name, patch, err)
+  }
+}
+
+///|
+async fn ERStorage::compare_and_set_relation_in_tx_inner(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  relation_name : String,
+  link_id : String,
+  patch : Map[String, @driver.SqlValue],
+  events : Array[RecordMutationEvent],
+  expected_state~ : (String, @driver.SqlValue)? = None,
+  expected_version~ : (String, @driver.SqlValue)? = None,
+  expected_fence~ : (String, @driver.SqlValue)? = None,
+) -> CasUpdateOutcome raise StorageError {
+  let (rel, _) = self.resolve_relation_target(relation_name)
+  let base_rel_name = rel.relation_name
+  if patch.length() == 0 {
+    raise StorageError::InvalidRecord(
+      "compare_and_set_relation_in_tx requires non-empty patch on relation " +
+      relation_name,
+    )
+  }
+  let target_rel_input_opt = self.table_map.resolve_merged_relation_input(
+    relation_name,
+  )
+  validate_relation_property_map(
+    relation_name,
+    rel,
+    patch,
+    merged_input_opt=target_rel_input_opt,
+    check_null_required=true,
+  )
+  let rel_mapping = match relation_as_entity_mapping(rel) {
+    Some(m) => m
+    None =>
+      raise StorageError::InvalidQuery(
+        "relation '" +
+        relation_name +
+        "' has no updatable attached properties for compare_and_set_relation_in_tx",
+      )
+  }
+  match expected_state {
+    Some((prop, _)) => {
+      let _ = require_column(rel_mapping, prop)
+    }
+    None => ()
+  }
+  match expected_version {
+    Some((prop, _)) => {
+      let _ = require_column(rel_mapping, prop)
+    }
+    None => ()
+  }
+  match expected_fence {
+    Some((prop, _)) => {
+      let _ = require_column(rel_mapping, prop)
+    }
+    None => ()
+  }
+  let patch = self.offload_external_blob_fields(
+    relation_name,
+    base_rel_name,
+    rel.columns,
+    patch,
+  )
+
+  // Acquire FOR UPDATE row lock on PostgreSQL so ReadCommitted concurrent CAS races
+  // observe the latest committed relation row before view checks and conditional UPDATE.
+  let existing_opt = self.find_first_relation_by_fields_in_tx(
+    tx,
+    relation_name,
+    [("id", @driver.SqlValue::Text(link_id))],
+    lock_mode=Some(RowLockMode::ForUpdate),
+  )
+  let old_rec = match existing_opt {
+    None => return CasUpdateOutcome::NotFound
+    Some(r) => r
+  }
+  match
+    self.classify_cas_mismatch(
+      rel_mapping, old_rec, expected_state, expected_version, expected_fence,
+    ) {
+    CasUpdateOutcome::NotFound => ()
+    mismatch => return mismatch
+  }
+  if rel.has_discriminator {
+    match old_rec.get(merged_type_column_name) {
+      Some(@driver.SqlValue::Text(row_type)) =>
+        match self.table_map.resolve_merged_relation_input(row_type) {
+          Some(row_inp) =>
+            validate_relation_property_map(
+              row_type,
+              rel,
+              patch,
+              merged_input_opt=Some(row_inp),
+              check_null_required=true,
+            )
+          None => ()
+        }
+      _ => ()
+    }
+  }
+  let ledger = MembershipLedger::new()
+  let before_map : Map[String, Record] = Map([])
+  before_map.set(link_id, old_rec)
+  let src_ids : Array[String] = []
+  let tgt_ids : Array[String] = []
+  match old_rec.get("source_id") {
+    Some(@driver.SqlValue::Text(sid)) => append_unique_str(src_ids, sid)
+    _ => ()
+  }
+  match old_rec.get("target_id") {
+    Some(@driver.SqlValue::Text(tid)) => append_unique_str(tgt_ids, tid)
+    _ => ()
+  }
+  let direct_rel_checks = self.collect_direct_join_rel_view_checks_in_tx(
+    tx,
+    rel,
+    [link_id],
+    before_map,
+  )
+  let before_ep_checks = self.collect_link_endpoint_checks_in_tx(
+    tx, rel, src_ids, tgt_ids,
+  )
+
+  let set_clauses : Array[String] = []
+  let params : Array[@driver.SqlValue] = []
+  let new_rec_candidate = old_rec.clone()
+  let changed_keys : Array[String] = []
+  for col in rel.columns {
+    let k = col.property_name
+    match patch.get(k) {
+      Some(raw_val) => {
+        let db_val = self.encode_value_for_column(col, raw_val)
+        let new_val = self.decode_value_for_column(col, db_val)
+        params.push(db_val)
+        set_clauses.push(
+          self.dialect.quote_identifier(col.column_name) +
+          " = " +
+          self.dialect.placeholder(params.length()),
+        )
+        let old_val = old_rec.get(k).unwrap_or(@driver.SqlValue::Null)
+        if old_val != new_val {
+          changed_keys.push(k)
+        }
+        new_rec_candidate.fields.set(k, new_val)
+      }
+      None => ()
+    }
+  }
+  validate_check_constraints_for_row(
+    base_rel_name,
+    rel.managed_constraints,
+    new_rec_candidate.fields,
+  )
+  let cas_match = build_cas_match_exp(
+    link_id,
+    None,
+    expected_state,
+    expected_version,
+    expected_fence,
+  )
+  let returning_sql = compile_returning_columns_sql(self.dialect, rel_mapping)
+  let root_alias = "t0"
+  let (where_sql, _) = self.compile_match_exp_with_alias(
+    rel_mapping, cas_match, root_alias, params, 1,
+  )
+  let sql = "UPDATE " +
+    self.dialect.quote_identifier(rel_mapping.table_name) +
+    " AS " +
+    self.dialect.quote_identifier(root_alias) +
+    " SET " +
+    set_clauses.join(", ") +
+    " WHERE " +
+    where_sql +
+    " RETURNING " +
+    returning_sql
+  validate_compiled_sql(self.dialect, sql, params)
+  let rows = tx.query(sql, params) catch {
+    err =>
+      raise classify_managed_write_error(
+        self.dialect,
+        base_rel_name,
+        rel.managed_constraints,
+        err,
+        new_rec_candidate.fields,
+      )
+  }
+  if rows.length() == 0 {
+    match self.find_relation_by_id_in_tx(tx, relation_name, link_id) {
+      None => return CasUpdateOutcome::NotFound
+      Some(current) =>
+        return self.classify_cas_mismatch(
+          rel_mapping, current, expected_state, expected_version, expected_fence,
+        )
+    }
+  }
+  let new_rec = Record::new(
+    fields=self.decode_row_to_fields(rel.column_by_property, rows[0]),
+  )
+  self.push_mutation_event(
+    events,
+    RecordMutationEvent::new(
+      kind=@core.MutationEventKind::Update,
+      record_name=base_rel_name,
+      record_id=link_id,
+      record=Some(new_rec.clone()),
+      old_record=Some(old_rec.clone()),
+      changed_keys~,
+    ),
+  )
+  let direct_rel_updates : Map[String, (String, Record, Record, Array[String])] = Map([],
+  )
+  if changed_keys.length() > 0 {
+    direct_rel_updates.set(
+      link_id,
+      (base_rel_name, old_rec.clone(), new_rec.clone(), changed_keys),
+    )
+  }
+  self.settle_before_view_checks_in_tx(
+    tx,
+    direct_rel_checks,
+    events,
+    ledger,
+    direct_rel_updates~,
+  )
+  self.settle_before_view_checks_in_tx(tx, before_ep_checks, events, ledger)
+  CasUpdateOutcome::Applied(new_rec)
+}
+
+///|
+/// Non-transactional convenience wrapper around `compare_and_set_relation_in_tx`.
+pub async fn ERStorage::compare_and_set_relation(
+  self : ERStorage,
+  driver : &@driver.DatabaseDriver,
+  relation_name : String,
+  link_id : String,
+  patch : Map[String, @driver.SqlValue],
+  events : Array[RecordMutationEvent],
+  expected_state~ : (String, @driver.SqlValue)? = None,
+  expected_version~ : (String, @driver.SqlValue)? = None,
+  expected_fence~ : (String, @driver.SqlValue)? = None,
+) -> CasUpdateOutcome raise StorageError {
+  let (outcome, tx_events) = @driver.with_transaction(driver, async fn(tx) {
+    let local_events : Array[RecordMutationEvent] = []
+    let out = self.compare_and_set_relation_in_tx(
+      tx,
+      relation_name,
+      link_id,
+      patch,
+      local_events,
+      expected_state~,
+      expected_version~,
+      expected_fence~,
+    )
+    (out, local_events)
+  }) catch {
+    err => raise lift_driver_or_storage_error(err)
+  }
+  for ev in tx_events {
+    events.push(ev)
+  }
+  outcome
+}
+
+///|
 /// Atomically upserts an entity record by natural `key_properties` backed by a physical unique index:
 /// - Executes `INSERT ... ON CONFLICT (<key_cols>) DO NOTHING RETURNING ...`.
 /// - On insert (`rows.length() == 1`): emits `Create` (plus view events) and returns `UpsertOutcome::Inserted`.

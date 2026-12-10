@@ -527,7 +527,11 @@ pub(all) enum FieldPatchExpr {
   HostField(String)
   EventPath(String)
   IncrementInt(field~ : String, delta~ : Int64)
+  AddInt(field~ : String, delta_expr~ : FieldPatchExpr)
+  SubInt(field~ : String, delta_expr~ : FieldPatchExpr)
   AddDecimal(field~ : String, delta_expr~ : FieldPatchExpr)
+  SubDecimal(field~ : String, delta_expr~ : FieldPatchExpr)
+  If(cond~ : ScalarExpr, then_expr~ : FieldPatchExpr, else_expr~ : FieldPatchExpr)
   Scalar(ScalarExpr)
 }
 
@@ -959,6 +963,7 @@ pub(all) struct RecordStateMachineSpec {
   states : Array[StateNodeSpec]
   initial_state : String
   transfers : Array[RecordStateTransferSpec]
+  target_lookup_key : String?
   version_property : String?
   expected_version_path : String?
   fence_property : String?
@@ -967,7 +972,7 @@ pub(all) struct RecordStateMachineSpec {
   version : String?
 }
 pub fn RecordStateMachineSpec::all_owned_properties(Self) -> Array[String]
-pub fn RecordStateMachineSpec::new(state_property~ : String, states~ : Array[StateNodeSpec], initial_state~ : String, transfers~ : Array[RecordStateTransferSpec], owned_properties? : Array[String], version_property? : String?, expected_version_path? : String?, fence_property? : String?, expected_fence_path? : String?, cas_conflict_policy? : CasConflictPolicy, version? : String?) -> Self
+pub fn RecordStateMachineSpec::new(state_property~ : String, states~ : Array[StateNodeSpec], initial_state~ : String, transfers~ : Array[RecordStateTransferSpec], owned_properties? : Array[String], target_lookup_key? : String?, version_property? : String?, expected_version_path? : String?, fence_property? : String?, expected_fence_path? : String?, cas_conflict_policy? : CasConflictPolicy, version? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RecordStateTransferSpec {
@@ -1056,6 +1061,7 @@ pub(all) enum ScalarExpr {
   Not(ScalarExpr)
   IsNull(ScalarExpr)
   IsNotNull(ScalarExpr)
+  If(cond~ : ScalarExpr, then_expr~ : ScalarExpr, else_expr~ : ScalarExpr)
 }
 pub fn ScalarExpr::add(Self, Self) -> Self
 pub fn ScalarExpr::and_(Self, Self) -> Self
@@ -1067,6 +1073,7 @@ pub fn ScalarExpr::eq(Self, Self) -> Self
 pub fn ScalarExpr::float(Double) -> Self
 pub fn ScalarExpr::gt(Self, Self) -> Self
 pub fn ScalarExpr::gte(Self, Self) -> Self
+pub fn ScalarExpr::if_(cond~ : Self, then_expr~ : Self, else_expr~ : Self) -> Self
 pub fn ScalarExpr::int(Int64) -> Self
 pub fn ScalarExpr::lt(Self, Self) -> Self
 pub fn ScalarExpr::lte(Self, Self) -> Self

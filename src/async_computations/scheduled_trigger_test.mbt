@@ -393,6 +393,232 @@ impl @runtime.ComputationHandle for SubscriptionRealTimeHandle with fn apply_eve
 }
 
 ///|
+priv struct HoldRsmHandle {
+  handle_id : String
+}
+
+///|
+fn HoldRsmHandle::new() -> HoldRsmHandle {
+  { handle_id: "hold_rsm", }
+}
+
+///|
+impl @runtime.ComputationHandle for HoldRsmHandle with fn id(self) {
+  self.handle_id
+}
+
+///|
+impl @runtime.ComputationHandle for HoldRsmHandle with fn target(_self) {
+  @runtime.ComputationTarget::Properties(record="Hold", properties=[
+    "status", "held_amount",
+  ])
+}
+
+///|
+impl @runtime.ComputationHandle for HoldRsmHandle with fn kind(_self) {
+  @runtime.ComputationKind::EventBased
+}
+
+///|
+impl @runtime.ComputationHandle for HoldRsmHandle with fn data_dep_sources(
+  _self,
+) {
+  []
+}
+
+///|
+fn register_hold_rsm_factory(controller : @runtime.Controller) -> Unit {
+  controller.register_computation_factory("RecordStateMachine", fn(
+    _id,
+    _target,
+    _spec,
+  ) {
+    (HoldRsmHandle::new() : &@runtime.ComputationHandle)
+  })
+}
+
+///|
+impl @runtime.ComputationHandle for HoldRsmHandle with fn event_dep_sources(
+  _self,
+) {
+  ["Hold.initial_amount", @core.interaction_event_entity_name]
+}
+
+///|
+impl @runtime.ComputationHandle for HoldRsmHandle with fn watched_fields_for_source(
+  _self,
+  source_record,
+) {
+  if source_record == "Hold" {
+    ["initial_amount"]
+  } else {
+    []
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for HoldRsmHandle with fn event_interaction_names(
+  _self,
+) {
+  ["SettleHold", "ReactivateHold"]
+}
+
+///|
+impl @runtime.ComputationHandle for HoldRsmHandle with fn plan_incremental(
+  _self,
+  ev,
+) {
+  if (ev.record_name == "Hold" && ev.kind == @core.MutationEventKind::Create) ||
+    (
+      ev.record_name == @core.interaction_event_entity_name &&
+      ev.kind == @core.MutationEventKind::Create
+    ) {
+    @runtime.IncrementalPlan::FullRecompute("hold rsm event")
+  } else {
+    @runtime.IncrementalPlan::Skip("ignore")
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for HoldRsmHandle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  ev,
+) {
+  if ev.record_name == "Hold" && ev.kind == @core.MutationEventKind::Create {
+    return if ev.record_id.length() > 0 { [ev.record_id] } else { [] }
+  }
+  match ev.record {
+    Some(r) =>
+      match r.get("payload_json") {
+        Some(@driver.SqlValue::Text(raw)) => {
+          let parsed = @json.parse(raw) catch { _ => return [] }
+          match parsed {
+            Json::Object(obj) =>
+              match obj.get("id") {
+                Some(Json::String(hid)) if hid.length() > 0 => [hid]
+                _ => []
+              }
+            _ => []
+          }
+        }
+        _ => []
+      }
+    None => []
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for HoldRsmHandle with fn compute_full(
+  _self,
+  ctx,
+  host_id,
+) {
+  let hid = match host_id {
+    Some(id) => id
+    None => return @runtime.ComputationOutput::Skip
+  }
+  match
+    ctx.find_one(
+      "Hold",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+    ) {
+    Some(h) =>
+      match h.get("initial_amount") {
+        Some(@driver.SqlValue::Decimal(init_amt)) =>
+          @runtime.ComputationOutput::RecordPatch(
+            Map([("held_amount", @driver.SqlValue::Decimal(init_amt))]),
+          )
+        _ => @runtime.ComputationOutput::Skip
+      }
+    None => @runtime.ComputationOutput::Skip
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for HoldRsmHandle with fn compute_incremental(
+  _self,
+  _ctx,
+  _ev,
+  _host_id,
+  _last,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for HoldRsmHandle with fn apply_event(
+  _self,
+  ctx,
+  ev,
+  host_id,
+  _cur,
+) {
+  let hid = match host_id {
+    Some(id) => id
+    None => return @runtime.ComputationOutput::Skip
+  }
+  if ev.record_name == "Hold" && ev.kind == @core.MutationEventKind::Create {
+    match ev.record {
+      Some(r) =>
+        match r.get("initial_amount") {
+          Some(@driver.SqlValue::Decimal(init_amt)) => {
+            let emitted : Array[@storage.RecordMutationEvent] = []
+            let out = ctx.storage.compare_and_set_record_in_tx(
+              ctx.tx,
+              "Hold",
+              hid,
+              Map([("held_amount", @driver.SqlValue::Decimal(init_amt))]),
+              emitted,
+              expected_state=Some(("status", @driver.SqlValue::Text("active"))),
+            ) catch {
+              err => raise @runtime.RuntimeError::Storage(err)
+            }
+            return match out {
+              @storage.CasUpdateOutcome::Applied(_) =>
+                @runtime.ComputationOutput::Mutations(emitted)
+              _ => @runtime.ComputationOutput::Skip
+            }
+          }
+          _ => return @runtime.ComputationOutput::Skip
+        }
+      None => return @runtime.ComputationOutput::Skip
+    }
+  }
+  let iname = match ev.record {
+    Some(r) =>
+      match r.get("interaction_name") {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ => return @runtime.ComputationOutput::Skip
+      }
+    None => return @runtime.ComputationOutput::Skip
+  }
+  let (exp_state, next_state) = if iname == "SettleHold" {
+    ("active", "settled")
+  } else if iname == "ReactivateHold" {
+    ("settled", "active")
+  } else {
+    return @runtime.ComputationOutput::Skip
+  }
+  let emitted : Array[@storage.RecordMutationEvent] = []
+  let out = ctx.storage.compare_and_set_record_in_tx(
+    ctx.tx,
+    "Hold",
+    hid,
+    Map([("status", @driver.SqlValue::Text(next_state))]),
+    emitted,
+    expected_state=Some(("status", @driver.SqlValue::Text(exp_state))),
+  ) catch {
+    err => raise @runtime.RuntimeError::Storage(err)
+  }
+  match out {
+    @storage.CasUpdateOutcome::Applied(_) =>
+      @runtime.ComputationOutput::Mutations(emitted)
+    _ => @runtime.ComputationOutput::Skip
+  }
+}
+
+///|
 fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
   let account = @core.Entity::new("Account", properties=[
     @core.Property::string("name"),
@@ -406,12 +632,25 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
   ])
   let hold = @core.Entity::new("Hold", properties=[
     @core.Property::string("account_id"),
-    @core.Property::string("status"),
+    @core.Property::string(
+      "status",
+      default_value=Some(
+        @core.DefaultValueSpec::Literal(Json::string("active")),
+      ),
+    ),
+    @core.Property::new(
+      "initial_amount",
+      @core.PropertyKind::Scalar(
+        @core.ScalarType::Decimal(precision=10, scale=2),
+      ),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+    ),
     @core.Property::new(
       "held_amount",
       @core.PropertyKind::Scalar(
         @core.ScalarType::Decimal(precision=10, scale=2),
       ),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
     ),
     @core.Property::new(
       "released_amount",
@@ -441,6 +680,7 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
       nullable=true,
     ),
     @core.Property::string("note", nullable=true),
+    @core.Property::string("expired_note", nullable=true),
     @core.Property::string(
       "api_token",
       nullable=true,
@@ -458,6 +698,16 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
     action=@core.Action::new("update_hold_note", kind=@core.ActionKind::Update),
     visibility=@core.InteractionVisibility::Public,
   )
+  let settle_hold = @core.Interaction::new(
+    name="SettleHold",
+    action=@core.Action::new("settle_hold", kind=@core.ActionKind::Update),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let reactivate_hold = @core.Interaction::new(
+    name="ReactivateHold",
+    action=@core.Action::new("reactivate_hold", kind=@core.ActionKind::Update),
+    visibility=@core.InteractionVisibility::Public,
+  )
   let failing_hold = @core.Interaction::new(
     name="CreateHoldFailing",
     action=@core.Action::new(
@@ -473,6 +723,43 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
       kind=@core.ActionKind::Create,
     ),
     visibility=@core.InteractionVisibility::Public,
+  )
+
+  let hold_rsm_spec = @core.RecordStateMachineSpec::new(
+    state_property="status",
+    owned_properties=["held_amount"],
+    states=[
+      @core.StateNodeSpec::new("active"),
+      @core.StateNodeSpec::new("settled"),
+      @core.StateNodeSpec::new("expired"),
+    ],
+    initial_state="active",
+    transfers=[
+      @core.RecordStateTransferSpec::new(
+        current="active",
+        next="settled",
+        trigger_record=@core.interaction_event_entity_name,
+        target_id_path="payload.id",
+        trigger_match=Some(
+          @core.BoolExp::atom(
+            "interaction_name",
+            @core.MatchOp::Eq(Json::string("SettleHold")),
+          ),
+        ),
+      ),
+      @core.RecordStateTransferSpec::new(
+        current="settled",
+        next="active",
+        trigger_record=@core.interaction_event_entity_name,
+        target_id_path="payload.id",
+        trigger_match=Some(
+          @core.BoolExp::atom(
+            "interaction_name",
+            @core.MatchOp::Eq(Json::string("ReactivateHold")),
+          ),
+        ),
+      ),
+    ],
   )
 
   let expire_trigger = @core.ScheduledTriggerSpec::new(
@@ -508,7 +795,7 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
         expr=@core.FieldPatchExpr::NowMs,
       ),
       @core.FieldPatchSpec::new(
-        property="note",
+        property="expired_note",
         expr=@core.FieldPatchExpr::EventPath("note"),
       ),
     ],
@@ -532,7 +819,17 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
       "hold_timers",
       entities=[account, hold],
       interactions=[
-        create_hold, update_hold_note, failing_hold, failing_after_dispatch,
+        create_hold, update_hold_note, settle_hold, reactivate_hold, failing_hold,
+        failing_after_dispatch,
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("hold_rsm"),
+          target=@core.BindingTarget::Properties(record="Hold", properties=[
+            "status", "held_amount",
+          ]),
+          spec=@core.ComputationSpec::RecordStateMachine(hold_rsm_spec),
+        ),
       ],
       scheduled_triggers=[expire_trigger],
       outboxes=[outbox_expired],
@@ -617,6 +914,7 @@ async fn run_c02_01_ddl_status_and_plan_driven_suite(
     clock~,
   )
   let controller = @runtime.Controller::new(schema, spy_drv, clock~)
+  register_hold_rsm_factory(controller)
   trig_engine.attach(controller)
   controller.register_action("UpdateHoldNote", async fn(wctx, ictx) {
     let hid = match ictx.payload.get("id") {
@@ -642,8 +940,7 @@ async fn run_c02_01_ddl_status_and_plan_driven_suite(
     Map([
       ("id", @driver.SqlValue::Text("h1")),
       ("account_id", @driver.SqlValue::Text("a1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("held_amount", @driver.SqlValue::Decimal(st_dec("25.00"))),
+      ("initial_amount", @driver.SqlValue::Decimal(st_dec("25.00"))),
       ("due_at_ms", @driver.SqlValue::Int(5000L)),
       ("fence", @driver.SqlValue::Int(1L)),
       ("note", @driver.SqlValue::Text("v1")),
@@ -744,12 +1041,15 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
   )
   let fail_once_hook : FailingOnceBeforeCommitHook = { remaining_failures: 0, }
   let controller = @runtime.Controller::new(schema, driver, clock~)
+  register_hold_rsm_factory(controller)
   trig_engine.attach(controller)
   controller.register_hook(fail_once_hook)
 
   controller.register_action("CreateHold", async fn(wctx, ictx) {
     let _ = wctx.create_fact("Hold", ictx.payload)
   })
+  controller.register_action("SettleHold", fn(_wctx, _ictx) { () })
+  controller.register_action("ReactivateHold", fn(_wctx, _ictx) { () })
   controller.register_action("CreateHoldFailing", async fn(wctx, ictx) {
     let _ = wctx.create_fact("Hold", ictx.payload)
     raise @runtime.RuntimeError::ActionFailed(
@@ -780,8 +1080,7 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
       payload=Map([
         ("id", @driver.SqlValue::Text("h_ok")),
         ("account_id", @driver.SqlValue::Text("a1")),
-        ("status", @driver.SqlValue::Text("active")),
-        ("held_amount", @driver.SqlValue::Decimal(st_dec("15.00"))),
+        ("initial_amount", @driver.SqlValue::Decimal(st_dec("15.00"))),
         ("due_at_ms", @driver.SqlValue::Int(6000L)),
         ("fence", @driver.SqlValue::Int(1L)),
         ("note", @driver.SqlValue::Text("hold-note")),
@@ -817,19 +1116,21 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
   )
 
   // 3. Leave match_exp -> cancelled; re-enter match_exp -> pending again
-  let _ = controller.update_fact(
-    "Hold",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h_ok")),
-    Map([("status", @driver.SqlValue::Text("settled"))]),
+  let _ = controller.dispatch(
+    "SettleHold",
+    @runtime.InteractionContext::new(
+      payload=Map([("id", @driver.SqlValue::Text("h_ok"))]),
+    ),
   )
   assert_eq(
     trig_engine.find_trigger_by_key(driver, "spec:expire_hold:h_ok").unwrap().status,
     @async_computations.ScheduledTriggerStatus::Cancelled,
   )
-  let _ = controller.update_fact(
-    "Hold",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h_ok")),
-    Map([("status", @driver.SqlValue::Text("active"))]),
+  let _ = controller.dispatch(
+    "ReactivateHold",
+    @runtime.InteractionContext::new(
+      payload=Map([("id", @driver.SqlValue::Text("h_ok"))]),
+    ),
   )
   assert_eq(
     trig_engine.find_trigger_by_key(driver, "spec:expire_hold:h_ok").unwrap().status,
@@ -872,8 +1173,7 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
         payload=Map([
           ("id", @driver.SqlValue::Text("h_fail_act")),
           ("account_id", @driver.SqlValue::Text("a1")),
-          ("status", @driver.SqlValue::Text("active")),
-          ("held_amount", @driver.SqlValue::Decimal(st_dec("10.00"))),
+          ("initial_amount", @driver.SqlValue::Decimal(st_dec("10.00"))),
           ("due_at_ms", @driver.SqlValue::Int(7000L)),
         ]),
       ),
@@ -895,8 +1195,7 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
         payload=Map([
           ("id", @driver.SqlValue::Text("h_fail_ad")),
           ("account_id", @driver.SqlValue::Text("a1")),
-          ("status", @driver.SqlValue::Text("active")),
-          ("held_amount", @driver.SqlValue::Decimal(st_dec("10.00"))),
+          ("initial_amount", @driver.SqlValue::Decimal(st_dec("10.00"))),
           ("due_at_ms", @driver.SqlValue::Int(7000L)),
         ]),
       ),
@@ -924,8 +1223,7 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
           payload=Map([
             ("id", @driver.SqlValue::Text("h_sp_ok")),
             ("account_id", @driver.SqlValue::Text("a1")),
-            ("status", @driver.SqlValue::Text("active")),
-            ("held_amount", @driver.SqlValue::Decimal(st_dec("5.00"))),
+            ("initial_amount", @driver.SqlValue::Decimal(st_dec("5.00"))),
             ("due_at_ms", @driver.SqlValue::Int(8000L)),
           ]),
         ),
@@ -937,8 +1235,7 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
             payload=Map([
               ("id", @driver.SqlValue::Text("h_sp_fail")),
               ("account_id", @driver.SqlValue::Text("a1")),
-              ("status", @driver.SqlValue::Text("active")),
-              ("held_amount", @driver.SqlValue::Decimal(st_dec("5.00"))),
+              ("initial_amount", @driver.SqlValue::Decimal(st_dec("5.00"))),
               ("due_at_ms", @driver.SqlValue::Int(8000L)),
             ]),
           ),
@@ -965,8 +1262,7 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
       payload=Map([
         ("id", @driver.SqlValue::Text("h_retry_ok")),
         ("account_id", @driver.SqlValue::Text("a1")),
-        ("status", @driver.SqlValue::Text("active")),
-        ("held_amount", @driver.SqlValue::Decimal(st_dec("9.00"))),
+        ("initial_amount", @driver.SqlValue::Decimal(st_dec("9.00"))),
         ("due_at_ms", @driver.SqlValue::Int(8500L)),
       ]),
     ),
@@ -993,6 +1289,7 @@ async fn run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite(
   let outbox_engine = @async_computations.OutboxEngine::new(schema, clock~)
   let sum_handle = HoldTotalSummationHandle::new()
   let controller = @runtime.Controller::new(schema, driver, clock~)
+  register_hold_rsm_factory(controller)
   controller.register_computation(sum_handle)
   trig_engine.attach(controller)
   outbox_engine.attach(controller)
@@ -1010,8 +1307,7 @@ async fn run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite(
     Map([
       ("id", @driver.SqlValue::Text("h_due")),
       ("account_id", @driver.SqlValue::Text("acc1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("held_amount", @driver.SqlValue::Decimal(st_dec("40.50"))),
+      ("initial_amount", @driver.SqlValue::Decimal(st_dec("40.50"))),
       ("due_at_ms", @driver.SqlValue::Int(5000L)),
       ("fence", @driver.SqlValue::Int(1L)),
       ("note", @driver.SqlValue::Text("auto-release-quota")),
@@ -1022,8 +1318,7 @@ async fn run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite(
     Map([
       ("id", @driver.SqlValue::Text("h_future")),
       ("account_id", @driver.SqlValue::Text("acc1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("held_amount", @driver.SqlValue::Decimal(st_dec("10.25"))),
+      ("initial_amount", @driver.SqlValue::Decimal(st_dec("10.25"))),
       ("due_at_ms", @driver.SqlValue::Int(9000L)),
       ("fence", @driver.SqlValue::Int(1L)),
     ]),
@@ -1033,8 +1328,7 @@ async fn run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite(
     Map([
       ("id", @driver.SqlValue::Text("h_stale")),
       ("account_id", @driver.SqlValue::Text("acc1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("held_amount", @driver.SqlValue::Decimal(st_dec("20.00"))),
+      ("initial_amount", @driver.SqlValue::Decimal(st_dec("20.00"))),
       ("due_at_ms", @driver.SqlValue::Int(4500L)),
       ("fence", @driver.SqlValue::Int(1L)),
     ]),
@@ -1145,7 +1439,7 @@ async fn run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite(
   assert_eq(h_due_rec.get("fire_count"), Some(@driver.SqlValue::Int(1L)))
   assert_eq(h_due_rec.get("expired_at_ms"), Some(@driver.SqlValue::Int(5000L)))
   assert_eq(
-    h_due_rec.get("note"),
+    h_due_rec.get("expired_note"),
     Some(@driver.SqlValue::Text("auto-release-quota")),
   )
 
@@ -1705,6 +1999,7 @@ async fn run_c02_06_concurrent_drain_suite(
     clock~,
   )
   let controller = @runtime.Controller::new(schema, driver, clock~)
+  register_hold_rsm_factory(controller)
   trig_engine.attach(controller)
   controller.setup()
 
@@ -1716,8 +2011,7 @@ async fn run_c02_06_concurrent_drain_suite(
       Map([
         ("id", @driver.SqlValue::Text(hid)),
         ("account_id", @driver.SqlValue::Text("acc_conc")),
-        ("status", @driver.SqlValue::Text("active")),
-        ("held_amount", @driver.SqlValue::Decimal(st_dec("1.00"))),
+        ("initial_amount", @driver.SqlValue::Decimal(st_dec("1.00"))),
         ("due_at_ms", @driver.SqlValue::Int(2000L + i.to_int64())),
         ("fence", @driver.SqlValue::Int(1L)),
       ]),
@@ -1797,8 +2091,7 @@ async fn run_c02_06_concurrent_drain_suite(
       Map([
         ("id", @driver.SqlValue::Text(hid)),
         ("account_id", @driver.SqlValue::Text("acc_conc")),
-        ("status", @driver.SqlValue::Text("active")),
-        ("held_amount", @driver.SqlValue::Decimal(st_dec("2.00"))),
+        ("initial_amount", @driver.SqlValue::Decimal(st_dec("2.00"))),
         ("due_at_ms", @driver.SqlValue::Int(6000L)),
         ("fence", @driver.SqlValue::Int(1L)),
       ]),
@@ -1897,8 +2190,7 @@ async fn run_c02_06_concurrent_drain_suite(
     Map([
       ("id", @driver.SqlValue::Text("exp_api")),
       ("account_id", @driver.SqlValue::Text("acc_conc")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("held_amount", @driver.SqlValue::Decimal(st_dec("3.00"))),
+      ("initial_amount", @driver.SqlValue::Decimal(st_dec("3.00"))),
       ("due_at_ms", @driver.SqlValue::Int(8000L)),
       ("fence", @driver.SqlValue::Int(1L)),
     ]),
@@ -2015,6 +2307,7 @@ async fn run_c02_adversarial_recurring_and_edge_suite(
     @core.Property::new(
       "due_at_ms",
       @core.PropertyKind::Scalar(@core.ScalarType::Timestamp),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(5000.0))),
     ),
     @core.Property::new(
       "fire_count",
@@ -2103,10 +2396,7 @@ async fn run_c02_adversarial_recurring_and_edge_suite(
 
   let _ = controller.create_fact(
     "Reminder",
-    Map([
-      ("id", @driver.SqlValue::Text("rem1")),
-      ("due_at_ms", @driver.SqlValue::Int(5000L)),
-    ]),
+    Map([("id", @driver.SqlValue::Text("rem1"))]),
   )
   // Fire #1 at t = 5000 -> fire_count=1, due_at_ms=8000, fee=1.25, trigger RE-ARMED to Pending!
   let o1 = @async_computations.drain_due_triggers(
@@ -2254,7 +2544,14 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let order = @core.Entity::new("ComboOrder", properties=[
-    @core.Property::string("status"),
+    @core.Property::string(
+      "status",
+      default_value=Some(
+        @core.DefaultValueSpec::Literal(Json::string("pending_a")),
+      ),
+    ),
+    @core.Property::string("stage_b", nullable=true),
+    @core.Property::string("lane"),
     @core.Property::new(
       "due_at_ms",
       @core.PropertyKind::Scalar(@core.ScalarType::Timestamp),
@@ -2266,6 +2563,11 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
     ),
     @core.Property::new(
       "fire_count",
+      @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::new(
+      "dual_fire_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
       default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
     ),
@@ -2294,9 +2596,12 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
     due_at_property="due_at_ms",
     fence_property=Some("fence"),
     match_exp=Some(
-      @core.BoolExp::atom(
-        "status",
-        @core.MatchOp::Eq(Json::string("pending_a")),
+      @core.BoolExp::and_(
+        @core.BoolExp::atom(
+          "status",
+          @core.MatchOp::Eq(Json::string("pending_a")),
+        ),
+        @core.BoolExp::atom("lane", @core.MatchOp::Eq(Json::string("a"))),
       ),
     ),
     target_interaction=Some("NotifyComboExpired"),
@@ -2320,7 +2625,7 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
     fence_property=Some("fence"),
     match_exp=Some(
       @core.BoolExp::atom(
-        "status",
+        "stage_b",
         @core.MatchOp::Eq(Json::string("pending_b")),
       ),
     ),
@@ -2370,8 +2675,8 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
       "ComboOrder",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
       Map([
-        ("status", @driver.SqlValue::Text("expired_b")),
-        ("fire_count", @driver.SqlValue::Int(1L)),
+        ("stage_b", @driver.SqlValue::Text("expired_b")),
+        ("dual_fire_count", @driver.SqlValue::Int(1L)),
       ]),
     )
   })
@@ -2384,7 +2689,7 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
     "ComboOrder",
     Map([
       ("id", @driver.SqlValue::Text("co1")),
-      ("status", @driver.SqlValue::Text("pending_a")),
+      ("lane", @driver.SqlValue::Text("a")),
       ("due_at_ms", @driver.SqlValue::Int(5000L)),
       ("fence", @driver.SqlValue::Int(1L)),
       ("tag", @driver.SqlValue::Text("t1")),
@@ -2456,7 +2761,8 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
     "ComboOrder",
     Map([
       ("id", @driver.SqlValue::Text("co2")),
-      ("status", @driver.SqlValue::Text("pending_b")),
+      ("lane", @driver.SqlValue::Text("b")),
+      ("stage_b", @driver.SqlValue::Text("pending_b")),
       ("due_at_ms", @driver.SqlValue::Int(6000L)),
       ("fence", @driver.SqlValue::Int(1L)),
       ("tag", @driver.SqlValue::Text("t2")),
@@ -2531,7 +2837,10 @@ async fn run_c02_bug_m02_03_relation_match_exp_suite(
 ) -> Unit {
   let org = @core.Entity::new("Org", properties=[@core.Property::string("tier")])
   let task = @core.Entity::new("RelTask", properties=[
-    @core.Property::string("status"),
+    @core.Property::string(
+      "status",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("open"))),
+    ),
     @core.Property::new(
       "due_at_ms",
       @core.PropertyKind::Scalar(@core.ScalarType::Timestamp),
@@ -2610,7 +2919,6 @@ async fn run_c02_bug_m02_03_relation_match_exp_suite(
     "RelTask",
     Map([
       ("id", @driver.SqlValue::Text("t_vip")),
-      ("status", @driver.SqlValue::Text("open")),
       ("org", @driver.SqlValue::Text("o_vip")),
       ("due_at_ms", @driver.SqlValue::Int(5000L)),
     ]),
@@ -2626,7 +2934,6 @@ async fn run_c02_bug_m02_03_relation_match_exp_suite(
     "RelTask",
     Map([
       ("id", @driver.SqlValue::Text("t_free")),
-      ("status", @driver.SqlValue::Text("open")),
       ("org", @driver.SqlValue::Text("o_free")),
       ("due_at_ms", @driver.SqlValue::Int(5000L)),
     ]),

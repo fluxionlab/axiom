@@ -172,6 +172,135 @@ pub async fn ERStorage::find_relation_by_id_in_tx(
 }
 
 ///|
+/// Finds the first join-table relation link matching all `(property, value)` equality pairs
+/// inside an active transaction, optionally acquiring `FOR UPDATE` on PostgreSQL.
+pub async fn ERStorage::find_first_relation_by_fields_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  relation_name : String,
+  eq_fields : Array[(String, @driver.SqlValue)],
+  lock_mode~ : RowLockMode? = None,
+) -> Record? raise StorageError {
+  let (rel, rel_view_opt) = self.resolve_relation_target(relation_name)
+  match rel.layout {
+    RelationLayout::InlineForeignKey(..) => None
+    RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
+      let join_alias = "j0"
+      let select_cols = rel.columns.map(fn(c) {
+        self.qualified_col(join_alias, c.column_name) +
+        " AS " +
+        self.dialect.quote_identifier(c.property_name)
+      })
+      let params : Array[@driver.SqlValue] = []
+      let where_parts : Array[String] = []
+      for pair in eq_fields {
+        let (prop, raw_val) = pair
+        let col = match rel.column_by_property.get(prop) {
+          Some(c) => c
+          None =>
+            raise StorageError::UnknownProperty(
+              entity=relation_name,
+              property=prop,
+            )
+        }
+        let qcol = self.qualified_col(join_alias, col.column_name)
+        if raw_val.is_null() {
+          where_parts.push(qcol + " IS NULL")
+        } else {
+          let db_val = self.encode_match_value_for_column(col, raw_val)
+          params.push(db_val)
+          where_parts.push(
+            qcol + " = " + self.dialect.placeholder(params.length()),
+          )
+        }
+      }
+      let (join_clauses, view_clause) = match rel_view_opt {
+        Some(rv) => {
+          let src_m = self.require_entity(rel.source_entity)
+          let tgt_m = self.require_entity(rel.target_entity)
+          let (rv_sql, _) = self.compile_relation_match_exp_with_aliases(
+            rel,
+            src_m,
+            tgt_m,
+            rv.resolved_match_exp,
+            Some(join_alias),
+            "s0",
+            "t0",
+            params,
+            1,
+          )
+          (
+            " INNER JOIN " +
+            self.dialect.quote_identifier(src_m.table_name) +
+            " AS " +
+            self.dialect.quote_identifier("s0") +
+            " ON " +
+            self.qualified_col("s0", "id") +
+            " = " +
+            self.qualified_col(join_alias, source_column) +
+            " INNER JOIN " +
+            self.dialect.quote_identifier(tgt_m.table_name) +
+            " AS " +
+            self.dialect.quote_identifier("t0") +
+            " ON " +
+            self.qualified_col("t0", "id") +
+            " = " +
+            self.qualified_col(join_alias, target_column),
+            "(" + rv_sql + ")",
+          )
+        }
+        None => ("", "")
+      }
+      if view_clause.length() > 0 {
+        where_parts.push(view_clause)
+      }
+      let where_sql = if where_parts.length() > 0 {
+        " WHERE " + where_parts.join(" AND ")
+      } else {
+        ""
+      }
+      let lock_sql = match (self.dialect, lock_mode) {
+        (@driver.Dialect::Postgres, Some(RowLockMode::ForUpdate)) =>
+          match rel_view_opt {
+            Some(_) =>
+              " FOR UPDATE OF " + self.dialect.quote_identifier(join_alias)
+            None => " FOR UPDATE"
+          }
+        (@driver.Dialect::Postgres, Some(RowLockMode::ForShare)) =>
+          match rel_view_opt {
+            Some(_) =>
+              " FOR SHARE OF " + self.dialect.quote_identifier(join_alias)
+            None => " FOR SHARE"
+          }
+        _ => ""
+      }
+      let sql = "SELECT " +
+        select_cols.join(", ") +
+        " FROM " +
+        self.dialect.quote_identifier(table_name) +
+        " AS " +
+        self.dialect.quote_identifier(join_alias) +
+        join_clauses +
+        where_sql +
+        " ORDER BY " +
+        self.qualified_col(join_alias, "id") +
+        " ASC LIMIT 1" +
+        lock_sql
+      let rows = self.checked_query_tx(tx, sql, params)
+      if rows.length() == 0 {
+        None
+      } else {
+        Some(
+          Record::new(
+            fields=self.decode_row_to_fields(rel.column_by_property, rows[0]),
+          ),
+        )
+      }
+    }
+  }
+}
+
+///|
 /// Finds a single join-table relation link record by its `id` directly on `driver`.
 pub async fn ERStorage::find_relation_by_id(
   self : ERStorage,
