@@ -850,10 +850,11 @@ async fn run_batched_short_tx_phase2(
         continue
       }
 
-      // 2b. StateMachine pre-rebuild state-graph mapping & legality guard (runs once per item)
+      // 2b. StateMachine / RecordStateMachine pre-rebuild state-graph mapping & legality guard (runs once per item)
       if !is_backfill_takeover {
         match schema_spec_opt {
-          Some(@core.ComputationSpec::StateMachine(sm_spec)) => {
+          Some(@core.ComputationSpec::StateMachine(_))
+          | Some(@core.ComputationSpec::RecordStateMachine(_)) => {
             let sm_op_key = "recompute:sm-state:" + item.computation_id
             if cp.last_id is None &&
               !is_migration_op_complete(driver, run.id, sm_op_key) {
@@ -865,32 +866,64 @@ async fn run_batched_short_tx_phase2(
                 async fn(tx) -> Unit {
                   let remap_events : Array[@storage.RecordMutationEvent] = []
                   match meta.state_graph_mapping_by_ctx.get(item.data_context) {
-                    Some(mapping) => {
-                      let _ = apply_state_graph_mapping_in_tx(
-                        controller,
-                        tx,
-                        handle_id,
-                        target,
-                        sm_spec,
-                        mapping,
-                        handlers,
-                        remap_events,
-                        align_output=!item.rebuild_output,
-                        batch_size~,
-                      )
-                    }
+                    Some(mapping) =>
+                      match schema_spec_opt {
+                        Some(@core.ComputationSpec::StateMachine(sm_spec)) => {
+                          let _ = apply_state_graph_mapping_in_tx(
+                            controller,
+                            tx,
+                            handle_id,
+                            target,
+                            sm_spec,
+                            mapping,
+                            handlers,
+                            remap_events,
+                            align_output=!item.rebuild_output,
+                            batch_size~,
+                          )
+                        }
+                        Some(
+                          @core.ComputationSpec::RecordStateMachine(rsm_spec),
+                        ) => {
+                          let _ = apply_rsm_state_graph_mapping_in_tx(
+                            controller,
+                            tx,
+                            target,
+                            rsm_spec,
+                            mapping,
+                            handlers,
+                            remap_events,
+                            align_output=!item.rebuild_output,
+                            batch_size~,
+                          )
+                        }
+                        _ => ()
+                      }
                     None => ()
                   }
                   if item.rebuild_state || item.rebuild_output {
-                    assert_persisted_states_legal_in_tx(
-                      controller,
-                      tx,
-                      item.data_context,
-                      handle_id,
-                      target,
-                      sm_spec,
-                      batch_size~,
-                    )
+                    match schema_spec_opt {
+                      Some(@core.ComputationSpec::StateMachine(sm_spec)) =>
+                        assert_persisted_states_legal_in_tx(
+                          controller,
+                          tx,
+                          item.data_context,
+                          handle_id,
+                          target,
+                          sm_spec,
+                          batch_size~,
+                        )
+                      Some(@core.ComputationSpec::RecordStateMachine(rsm_spec)) =>
+                        assert_rsm_persisted_states_legal_in_tx(
+                          controller,
+                          tx,
+                          item.data_context,
+                          target,
+                          rsm_spec,
+                          batch_size~,
+                        )
+                      _ => ()
+                    }
                   }
                   mark_migration_op_complete_in_tx(
                     tx,
@@ -1258,6 +1291,16 @@ async fn run_batched_short_tx_phase2(
                           sm_spec,
                           batch_size~,
                         )
+                      Some(@core.ComputationSpec::RecordStateMachine(rsm_spec)) =>
+                        assert_rsm_persisted_states_legal_in_tx(
+                          controller,
+                          tx,
+                          item.data_context,
+                          target,
+                          rsm_spec,
+                          require_non_null=true,
+                          batch_size~,
+                        )
                       _ => ()
                     }
                   }
@@ -1351,6 +1394,21 @@ async fn run_batched_short_tx_phase2(
                   }
                   let is_done = n_read < batch_size ||
                     extract_batch_last_id(rows, is_rel) is None
+                  if is_done && is_backfill_takeover {
+                    match schema_spec_opt {
+                      Some(@core.ComputationSpec::RecordStateMachine(rsm_spec)) =>
+                        assert_rsm_persisted_states_legal_in_tx(
+                          controller,
+                          tx,
+                          item.data_context,
+                          target,
+                          rsm_spec,
+                          require_non_null=true,
+                          batch_size~,
+                        )
+                      _ => ()
+                    }
+                  }
                   let next_cp : MigrationBatchCheckpoint = if is_done {
                     {
                       stage: "recompute",

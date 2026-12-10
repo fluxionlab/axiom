@@ -3836,7 +3836,11 @@ fn build_affected_rebuild_plan_from_seeds(
       // exact output channel (`prop:<R>.<P>`, `dict:<D>`, or `lifecycle:<R>` for `_isDeleted_`).
       // Pure StateOnly (without StateGraphMapping) leaves outputs untouched and does not dirty downstream.
       if seed_state_remap_ids.contains(c.id) &&
-        (c.target_kind == "property" || c.target_kind == "global") {
+        (
+          c.target_kind == "property" ||
+          c.target_kind == "properties" ||
+          c.target_kind == "global"
+        ) {
         let _ = graph.seed_computation_output(c, dirty, include_deleting=true)
       }
     }

@@ -149,7 +149,79 @@ extern "js" fn js_pg_client_release(c : JsPgClient, destroy : Bool) -> Unit =
   #| }
 
 ///|
-extern "js" fn js_pg_client_destroy_async(
+extern "js" fn js_pg_dedicated_connect(
+  url : String,
+  signal : @js_async.AbortSignal,
+) -> @js_async.Promise[JsPgConnectResult] =
+  #| (url, signal) => {
+  #|   return new Promise((resolve, reject) => {
+  #|     const { Client, types } = require("pg");
+  #|     const byteaParser = types.getTypeParser(17, "text");
+  #|     const customTypes = {
+  #|       getTypeParser(oid, format) {
+  #|         if (oid === 17) return byteaParser;
+  #|         return (v) => v;
+  #|       },
+  #|     };
+  #|     const client = new Client({
+  #|       connectionString: url,
+  #|       types: customTypes,
+  #|     });
+  #|     client.__axiomBroken = false;
+  #|     client.__axiomReleased = false;
+  #|     client.__axiomDedicated = true;
+  #|     client.on("error", () => { client.__axiomBroken = true; });
+  #|     let done = false;
+  #|     const onAbort = () => {
+  #|       if (!done) {
+  #|         done = true;
+  #|         client.__axiomReleased = true;
+  #|         try { client.end().catch(() => {}); } catch (_) {}
+  #|         const err = new Error("dedicated connection connect aborted");
+  #|         err.name = "AbortError";
+  #|         reject(err);
+  #|       }
+  #|     };
+  #|     if (signal && signal.aborted) {
+  #|       onAbort();
+  #|       return;
+  #|     }
+  #|     if (signal) signal.addEventListener("abort", onAbort, { once: true });
+  #|     client.connect().then(
+  #|       () => {
+  #|         if (signal) signal.removeEventListener("abort", onAbort);
+  #|         if (done) {
+  #|           client.__axiomReleased = true;
+  #|           try { client.end().catch(() => {}); } catch (_) {}
+  #|           return;
+  #|         }
+  #|         done = true;
+  #|         resolve({ ok: true, client, message: "" });
+  #|       },
+  #|       (err) => {
+  #|         if (signal) signal.removeEventListener("abort", onAbort);
+  #|         client.__axiomReleased = true;
+  #|         try { client.end().catch(() => {}); } catch (_) {}
+  #|         if (!done) {
+  #|           done = true;
+  #|           resolve({ ok: false, client: null, message: String(err?.message || err) });
+  #|         }
+  #|       }
+  #|     );
+  #|   });
+  #| }
+
+///|
+extern "js" fn js_pg_dedicated_destroy_fire_and_forget(c : JsPgClient) -> Unit =
+  #| (c) => {
+  #|   if (c && !c.__axiomReleased) {
+  #|     c.__axiomReleased = true;
+  #|     try { c.end().catch(() => {}); } catch (_) {}
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_pg_dedicated_destroy_async(
   c : JsPgClient,
 ) -> @js_async.Promise[Unit] =
   #| (c) => {
@@ -165,7 +237,8 @@ extern "js" fn js_pg_client_destroy_async(
   #|     : Promise.resolve();
   #|   if (!c.__axiomReleased) {
   #|     c.__axiomReleased = true;
-  #|     try { c.release(true); } catch (_) {}
+  #|     const p = c.end().catch(() => {});
+  #|     return Promise.all([p, waitClosed]).then(() => undefined);
   #|   }
   #|   return waitClosed;
   #| }
@@ -657,6 +730,29 @@ async fn PostgresDriver::acquire_conn(
 }
 
 ///|
+async fn PostgresDriver::connect_dedicated_conn(
+  self : PostgresDriver,
+) -> PgJsConnSlot raise DriverError {
+  self.ensure_open()
+  let conn_res = @js_async.run_promise(fn(signal) {
+    js_pg_dedicated_connect(self.url, signal)
+  }) catch {
+    err => raise DriverError::ConnectionFailed(err.to_string())
+  }
+  if !js_pg_conn_res_ok(conn_res) {
+    raise DriverError::ConnectionFailed(js_pg_conn_res_message(conn_res))
+  }
+  let client = js_pg_conn_res_client(conn_res)
+  if self.closed {
+    js_pg_dedicated_destroy_async(client).wait() catch {
+      _ => ()
+    }
+    raise DriverError::Closed
+  }
+  { client, broken: false, }
+}
+
+///|
 fn PostgresDriver::release_conn(
   self : PostgresDriver,
   slot : PgJsConnSlot,
@@ -877,14 +973,14 @@ impl AdvisoryLockHandle for PostgresAdvisoryLock with fn release(self) {
     None => return
   }
   self.driver.active_advisory_locks.remove(self.lock_id)
-  errdefer self.driver.release_conn(slot, true)
+  errdefer js_pg_dedicated_destroy_fire_and_forget(slot.client)
   if !slot.broken && !js_pg_client_is_broken(slot.client) {
     let _ = run_pg_raw_js(slot, "SELECT pg_advisory_unlock($1::bigint)", [
       SqlValue::Int(self.key),
     ])
-    self.driver.release_conn(slot, false)
-  } else {
-    self.driver.release_conn(slot, true)
+  }
+  js_pg_dedicated_destroy_async(slot.client).wait() catch {
+    _ => ()
   }
 }
 
@@ -894,9 +990,11 @@ pub impl DatabaseDriver for PostgresDriver with fn try_acquire_advisory_lock(
   key,
 ) {
   self.ensure_open()
-  let slot = self.acquire_conn()
+  let slot = self.connect_dedicated_conn()
   let mut keep_slot = false
-  errdefer (if !keep_slot { self.release_conn(slot, true) })
+  errdefer (if !keep_slot {
+    js_pg_dedicated_destroy_fire_and_forget(slot.client)
+  })
   let res = run_pg_raw_js(
     slot,
     "SELECT pg_try_advisory_lock($1::bigint) AS acquired",
@@ -912,12 +1010,21 @@ pub impl DatabaseDriver for PostgresDriver with fn try_acquire_advisory_lock(
     None => false
   }
   if acquired {
+    if self.closed {
+      js_pg_dedicated_destroy_async(slot.client).wait() catch {
+        _ => ()
+      }
+      keep_slot = true
+      raise DriverError::Closed
+    }
     let lock_id = next_global_tx_id()
     self.active_advisory_locks.set(lock_id, slot)
     keep_slot = true
     Some(PostgresAdvisoryLock::{ driver: self, lock_id, key, released: false, })
   } else {
-    self.release_conn(slot, false)
+    js_pg_dedicated_destroy_async(slot.client).wait() catch {
+      _ => ()
+    }
     keep_slot = true
     None
   }
@@ -934,7 +1041,7 @@ pub impl DatabaseDriver for PostgresDriver with fn close(self) {
   }
   self.active_txs.clear()
   for _, slot in self.active_advisory_locks {
-    js_pg_client_destroy_async(slot.client).wait() catch {
+    js_pg_dedicated_destroy_async(slot.client).wait() catch {
       _ => ()
     }
   }

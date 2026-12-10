@@ -143,6 +143,11 @@ fn extract_bool_exp_atom_keys(json : Json, out : Array[String]) -> Unit {
             Some(inner) => extract_bool_exp_atom_keys(inner, out)
             None => ()
           }
+        Some(Json::String("HierarchyMatch")) =>
+          match obj.get("parent_key") {
+            Some(Json::String(pk)) => dep_graph_push_unique(out, pk)
+            _ => ()
+          }
         _ => ()
       }
     _ => ()

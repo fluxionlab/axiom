@@ -390,3 +390,247 @@ async fn assert_persisted_states_legal_in_tx(
       }
   }
 }
+
+///|
+fn resolve_rsm_host_record(target : @runtime.ComputationTarget) -> String? {
+  match target {
+    @runtime.ComputationTarget::Property(entity~, ..) => Some(entity)
+    @runtime.ComputationTarget::Properties(record~, ..) => Some(record)
+    _ => None
+  }
+}
+
+///|
+/// Applies an approved `StateGraphMapping` to a `RecordStateMachine`'s physical
+/// `state_property` column on its host Entity or Relation inside `tx`:
+/// - Remaps rows whose persisted `state_property` value is a key in `mapping`
+///   (`Some(target)` -> `target`, `None` -> `rsm_spec.initial_state`);
+/// - Leaves rows already in legal states untouched;
+/// - When `align_output == true` (`StateOnly`), writes via `write_migration_scalar_value_in_tx`
+///   (supporting custom `handlers.state_values` and emitting storage mutation events);
+/// - When `align_output == false` (`Changed` / `rebuild_output == true`), updates the physical
+///   `state_property` column directly to the remapped state name so subsequent legality checks
+///   and `EventRebuildHandler` observe the remapped persisted state without prematurely triggering
+///   hard-deletion semantics.
+async fn apply_rsm_state_graph_mapping_in_tx(
+  controller : @runtime.Controller,
+  tx : &@driver.TransactionConn,
+  target : @runtime.ComputationTarget,
+  rsm_spec : @core.RecordStateMachineSpec,
+  mapping : Map[String, String?],
+  handlers : MigrationHandlers,
+  emitted_out : Array[@storage.RecordMutationEvent],
+  align_output~ : Bool = true,
+  batch_size~ : Int32 = default_migration_keyset_batch_size,
+) -> Int32 raise MigrationError {
+  let host_record = match resolve_rsm_host_record(target) {
+    Some(h) => h
+    None => return 0
+  }
+  let storage = controller.storage
+  let node_by_name : Map[String, @core.StateNodeSpec] = Map([])
+  for st in rsm_spec.states {
+    node_by_name.set(st.name, st)
+  }
+  let state_prop = rsm_spec.state_property
+  let state_target = @runtime.ComputationTarget::Property(
+    entity=host_record,
+    property=state_prop,
+  )
+  let is_rel = storage.table_map.is_relation_or_relation_view(host_record)
+  let mut remapped_count : Int32 = 0
+  let mut last_id : String? = None
+  while true {
+    let rows = fetch_record_keyset_batch_in_tx(
+      storage, tx, host_record, last_id, batch_size,
+    )
+    if rows.length() == 0 {
+      break
+    }
+    for rec in rows {
+      let rid = rec.id().unwrap_or("")
+      if rid.length() == 0 {
+        continue
+      }
+      match rec.get(state_prop) {
+        Some(@driver.SqlValue::Text(cur_state)) if mapping.contains(cur_state) => {
+          let next_state = match mapping.get(cur_state) {
+            Some(Some(t)) => t
+            _ => rsm_spec.initial_state
+          }
+          remapped_count = remapped_count + 1
+          if align_output {
+            let out_val = match
+              resolve_remapped_sm_output_value(
+                node_by_name,
+                next_state,
+                rec.get(state_prop),
+                handlers,
+              ) {
+              Some(v) => v
+              None => @driver.SqlValue::Text(next_state)
+            }
+            write_migration_scalar_value_in_tx(
+              storage,
+              tx,
+              state_target,
+              Some(rid),
+              out_val,
+              emitted_out,
+            )
+          } else {
+            let patch : Map[String, @driver.SqlValue] = Map([])
+            patch.set(state_prop, @driver.SqlValue::Text(next_state))
+            if is_rel {
+              let _ = storage.update_relation_by_id_in_tx(
+                tx, host_record, rid, patch, emitted_out,
+              ) catch {
+                err => raise MigrationError::Storage(err)
+              }
+            } else {
+              let _ = storage.update_in_tx(
+                tx,
+                host_record,
+                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+                patch,
+                emitted_out,
+              ) catch {
+                err => raise MigrationError::Storage(err)
+              }
+            }
+          }
+        }
+        _ => ()
+      }
+    }
+    if rows.length() < batch_size {
+      break
+    }
+    match extract_batch_last_id(rows, is_rel) {
+      Some(cid) => last_id = Some(cid)
+      None => break
+    }
+  }
+  remapped_count
+}
+
+///|
+/// Enforces the persisted state-name legality invariant for a `RecordStateMachine`
+/// by validating its physical `state_property` column across all rows of its host
+/// Entity or Relation inside `tx`. Raises `MigrationError::InvalidPersistedState`
+/// on the first row holding a state outside `rsm_spec.states`.
+async fn assert_rsm_persisted_states_legal_in_tx(
+  controller : @runtime.Controller,
+  tx : &@driver.TransactionConn,
+  data_context : String,
+  target : @runtime.ComputationTarget,
+  rsm_spec : @core.RecordStateMachineSpec,
+  require_non_null~ : Bool = false,
+  batch_size~ : Int32 = default_migration_keyset_batch_size,
+) -> Unit raise MigrationError {
+  let host_record = match resolve_rsm_host_record(target) {
+    Some(h) => h
+    None => return
+  }
+  let storage = controller.storage
+  let allowed_set : Map[String, Bool] = Map([])
+  let allowed_states : Array[String] = []
+  let mut all_nodes_plain_text = true
+  for st in rsm_spec.states {
+    if !allowed_set.contains(st.name) {
+      allowed_set.set(st.name, true)
+      allowed_states.push(st.name)
+    }
+    if st.compute_value_name is Some(_) {
+      all_nodes_plain_text = false
+    }
+  }
+  allowed_states.sort()
+  if allowed_states.length() == 0 || !all_nodes_plain_text {
+    return
+  }
+  let state_prop = rsm_spec.state_property
+  let is_rel = storage.table_map.is_relation_or_relation_view(host_record)
+  let mut last_id : String? = None
+  while true {
+    let rows = fetch_record_keyset_batch_in_tx(
+      storage, tx, host_record, last_id, batch_size,
+    )
+    if rows.length() == 0 {
+      break
+    }
+    for rec in rows {
+      let rid = rec.id().unwrap_or("")
+      if rid.length() == 0 {
+        continue
+      }
+      match rec.get(state_prop) {
+        None | Some(@driver.SqlValue::Null) =>
+          if require_non_null {
+            raise MigrationError::InvalidPersistedState(
+              data_context~,
+              host_id=rid,
+              persisted_state="NULL",
+              allowed_states~,
+              message="RecordStateMachine " +
+                data_context +
+                " (host '" +
+                rid +
+                "') has NULL state in '" +
+                state_prop +
+                "' outside the target state graph [" +
+                allowed_states.join(", ") +
+                "].",
+            )
+          }
+        Some(@driver.SqlValue::Text(s)) =>
+          if !allowed_set.contains(s) {
+            raise MigrationError::InvalidPersistedState(
+              data_context~,
+              host_id=rid,
+              persisted_state=s,
+              allowed_states~,
+              message="RecordStateMachine " +
+                data_context +
+                " (host '" +
+                rid +
+                "') has persisted state '" +
+                s +
+                "' in '" +
+                state_prop +
+                "' outside the target state graph [" +
+                allowed_states.join(", ") +
+                "]. Provide a state-graph-mapping decision covering every removed state or fix the corrupted persisted state before migrating.",
+            )
+          }
+        Some(other) => {
+          let actual = describe_sql_value_for_error(Some(other))
+          raise MigrationError::InvalidPersistedState(
+            data_context~,
+            host_id=rid,
+            persisted_state=actual,
+            allowed_states~,
+            message="RecordStateMachine " +
+              data_context +
+              " (host '" +
+              rid +
+              "') has non-text persisted state '" +
+              actual +
+              "' in '" +
+              state_prop +
+              "' outside the target state graph [" +
+              allowed_states.join(", ") +
+              "].",
+          )
+        }
+      }
+    }
+    if rows.length() < batch_size {
+      break
+    }
+    match extract_batch_last_id(rows, is_rel) {
+      Some(cid) => last_id = Some(cid)
+      None => break
+    }
+  }
+}

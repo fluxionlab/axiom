@@ -733,16 +733,14 @@ impl AdvisoryLockHandle for PostgresAdvisoryLock with fn release(self) {
     None => return
   }
   self.driver.active_advisory_locks.remove(self.lock_id)
-  errdefer self.driver.release_conn(slot, true)
+  errdefer c_pg_finish_sync(slot.handle)
   if !slot.broken && c_pg_is_ok(slot.handle) == 1 {
     let res = run_pg_raw_native(slot, "SELECT pg_advisory_unlock($1::bigint)", [
       SqlValue::Int(self.key),
     ])
     c_pg_res_clear(res)
-    self.driver.release_conn(slot, false)
-  } else {
-    self.driver.release_conn(slot, true)
   }
+  c_pg_finish_sync(slot.handle)
 }
 
 ///|
@@ -751,9 +749,13 @@ pub impl DatabaseDriver for PostgresDriver with fn try_acquire_advisory_lock(
   key,
 ) {
   self.ensure_open()
-  let slot = self.acquire_conn()
+  let conn = connect_pg_nonblocking(self.url)
+  let slot : PgConnSlot = { handle: conn, broken: false, }
   let mut keep_slot = false
-  errdefer (if !keep_slot { self.release_conn(slot, true) })
+  errdefer (if !keep_slot { c_pg_finish_sync(slot.handle) })
+  if self.closed {
+    raise DriverError::Closed
+  }
   let res = run_pg_raw_native(
     slot,
     "SELECT pg_try_advisory_lock($1::bigint) AS acquired",
@@ -769,12 +771,15 @@ pub impl DatabaseDriver for PostgresDriver with fn try_acquire_advisory_lock(
     None => false
   }
   if acquired {
+    if self.closed {
+      raise DriverError::Closed
+    }
     let lock_id = next_global_tx_id()
     self.active_advisory_locks.set(lock_id, slot)
     keep_slot = true
     Some(PostgresAdvisoryLock::{ driver: self, lock_id, key, released: false, })
   } else {
-    self.release_conn(slot, false)
+    c_pg_finish_sync(slot.handle)
     keep_slot = true
     None
   }

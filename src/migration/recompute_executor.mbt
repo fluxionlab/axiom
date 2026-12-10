@@ -440,6 +440,57 @@ fn decode_bool_exp_json(j : Json) -> @core.BoolExp raise MigrationError {
       }
       @core.BoolExp::not_(inner)
     }
+    "HierarchyMatch" => {
+      let parent_key = match obj.get("parent_key") {
+        Some(String(s)) => s
+        _ =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing 'parent_key' in BoolExp::HierarchyMatch JSON",
+          )
+      }
+      let root_id = match obj.get("root_id") {
+        Some(v) => v
+        None =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing 'root_id' in BoolExp::HierarchyMatch JSON",
+          )
+      }
+      let direction = match obj.get("direction") {
+        Some(String("Descendants")) => @core.HierarchyDirection::Descendants
+        Some(String("Ancestors")) => @core.HierarchyDirection::Ancestors
+        _ =>
+          raise MigrationError::ManifestCorrupted(
+            message="Invalid or missing 'direction' in BoolExp::HierarchyMatch JSON",
+          )
+      }
+      let include_self = match obj.get("include_self") {
+        Some(True) => true
+        Some(False) => false
+        _ =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing 'include_self' in BoolExp::HierarchyMatch JSON",
+          )
+      }
+      let max_depth = match obj.get("max_depth") {
+        Some(Number(n, ..)) => n.to_int()
+        _ =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing 'max_depth' in BoolExp::HierarchyMatch JSON",
+          )
+      }
+      if max_depth <= 0 {
+        raise MigrationError::ManifestCorrupted(
+          message="Invalid non-positive 'max_depth' in BoolExp::HierarchyMatch JSON",
+        )
+      }
+      @core.BoolExp::HierarchyMatch(
+        parent_key~,
+        root_id~,
+        direction~,
+        include_self~,
+        max_depth~,
+      )
+    }
     _ =>
       raise MigrationError::ManifestCorrupted(
         message="Unknown BoolExp tag '" + tag + "'",
@@ -3525,38 +3576,69 @@ async fn run_migration_recomputations_in_tx(
 
     if !is_backfill_takeover {
       match schema_spec_opt {
-        Some(@core.ComputationSpec::StateMachine(sm_spec)) => {
+        Some(@core.ComputationSpec::StateMachine(_))
+        | Some(@core.ComputationSpec::RecordStateMachine(_)) => {
           let remap_events : Array[@storage.RecordMutationEvent] = []
           match state_graph_mapping_by_ctx.get(item.data_context) {
-            Some(mapping) => {
-              let _ = apply_state_graph_mapping_in_tx(
-                controller,
-                tx,
-                handle_id,
-                target,
-                sm_spec,
-                mapping,
-                handlers,
-                remap_events,
-                align_output=!item.rebuild_output,
-                batch_size~,
-              )
-            }
+            Some(mapping) =>
+              match schema_spec_opt {
+                Some(@core.ComputationSpec::StateMachine(sm_spec)) => {
+                  let _ = apply_state_graph_mapping_in_tx(
+                    controller,
+                    tx,
+                    handle_id,
+                    target,
+                    sm_spec,
+                    mapping,
+                    handlers,
+                    remap_events,
+                    align_output=!item.rebuild_output,
+                    batch_size~,
+                  )
+                }
+                Some(@core.ComputationSpec::RecordStateMachine(rsm_spec)) => {
+                  let _ = apply_rsm_state_graph_mapping_in_tx(
+                    controller,
+                    tx,
+                    target,
+                    rsm_spec,
+                    mapping,
+                    handlers,
+                    remap_events,
+                    align_output=!item.rebuild_output,
+                    batch_size~,
+                  )
+                }
+                _ => ()
+              }
             None => ()
           }
           if remap_events.length() > 0 {
             finalize_item_events(comp_manifest, item, remap_events)
           }
           if item.rebuild_state || item.rebuild_output {
-            assert_persisted_states_legal_in_tx(
-              controller,
-              tx,
-              item.data_context,
-              handle_id,
-              target,
-              sm_spec,
-              batch_size~,
-            )
+            match schema_spec_opt {
+              Some(@core.ComputationSpec::StateMachine(sm_spec)) =>
+                assert_persisted_states_legal_in_tx(
+                  controller,
+                  tx,
+                  item.data_context,
+                  handle_id,
+                  target,
+                  sm_spec,
+                  batch_size~,
+                )
+              Some(@core.ComputationSpec::RecordStateMachine(rsm_spec)) =>
+                assert_rsm_persisted_states_legal_in_tx(
+                  controller,
+                  tx,
+                  item.data_context,
+                  target,
+                  rsm_spec,
+                  batch_size~,
+                )
+              _ => ()
+            }
           }
         }
         _ => ()
@@ -3807,6 +3889,16 @@ async fn run_migration_recomputations_in_tx(
                   sm_spec,
                   batch_size~,
                 )
+              Some(@core.ComputationSpec::RecordStateMachine(rsm_spec)) =>
+                assert_rsm_persisted_states_legal_in_tx(
+                  controller,
+                  tx,
+                  item.data_context,
+                  target,
+                  rsm_spec,
+                  require_non_null=true,
+                  batch_size~,
+                )
               _ => ()
             }
           }
@@ -3856,6 +3948,21 @@ async fn run_migration_recomputations_in_tx(
             match extract_batch_last_id(rows, is_rel) {
               Some(cid) => last_id = Some(cid)
               None => break
+            }
+          }
+          if is_backfill_takeover {
+            match schema_spec_opt {
+              Some(@core.ComputationSpec::RecordStateMachine(rsm_spec)) =>
+                assert_rsm_persisted_states_legal_in_tx(
+                  controller,
+                  tx,
+                  item.data_context,
+                  target,
+                  rsm_spec,
+                  require_non_null=true,
+                  batch_size~,
+                )
+              _ => ()
             }
           }
         }
