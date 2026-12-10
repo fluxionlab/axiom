@@ -2,7 +2,7 @@
 /// End-to-end tests for:
 /// - `[Q03-C2-M1]`: Controller + DerivedFieldGuard + Count convergence over MergedEntity / concrete inputs / FilteredEntity-over-MergedEntity.
 /// - `[Q03-C2-D1]`: Downstream Q-04 / Q-05 / Q-06 frozen public interface check:
-///     1. Namespaced EventSource / Interaction (`<activityName>:<interactionName>`) in core + Controller::dispatch;
+///     1. Namespaced EventSource / Interaction (`<namespace>:<interactionName>`) in core + Controller::dispatch;
 ///     2. Scheduler all 4 `ComputationTarget::Property` paths mounted on a `Relation`
 ///        (`initialize_all`, `propagate` Phase A, `read_target_current_value`, `apply_computation_output`)
 ///        cascading into `FilteredRelation` + reverse-declared `Count`, plus `DerivedFieldGuard` on all 3 `update_relation` entrypoints;

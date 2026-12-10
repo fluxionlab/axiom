@@ -63,7 +63,7 @@ pub fn is_valid_identifier(name : String) -> Bool {
 
 ///|
 /// Checks whether `name` is either a valid SQL-safe identifier (`ident`) or a
-/// single-colon namespaced identifier (`ident:ident`, e.g. `<activityName>:<interactionName>`).
+/// single-colon namespaced identifier (`ident:ident`, e.g. `<namespace>:<interactionName>`).
 pub fn is_valid_namespaced_identifier(name : String) -> Bool {
   if !name.contains(":") {
     return is_valid_identifier(name)

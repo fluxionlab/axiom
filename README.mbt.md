@@ -4,30 +4,29 @@
 
 > **Declare invariants, not mutations.** Reactive entity-relation & transactional state engine in MoonBit 1.0, built for humans and AI agents.
 
-`fluxionlab/axiom` compiles declarative `Entity`, `Property`, `Relation`, `RealDictionary`, `Interaction`, `Activity`, and incremental `Computation` models directly into parameterized SQL and atomic database transactions across **SQLite** (`native` C-FFI `-lsqlite3` & `js` Node 26 `node:sqlite`) and **PostgreSQL** (`native` C-FFI `libpq` & `js` `pg`).
+`fluxionlab/axiom` compiles declarative `Entity`, `Property`, `Relation`, `RealDictionary`, `Interaction`, Open Schema `SchemaModule` bindings (`ComputationBinding`, `PolicyBinding`), incremental relational IVM `Computation`s, and managed `ExternalProcess` / `_Outbox_` / `_ScheduledTrigger_` ports directly into parameterized SQL and atomic database transactions across **SQLite** (`native` C-FFI `-lsqlite3` & `js` Node 26 `node:sqlite`) and **PostgreSQL** (`native` C-FFI `libpq` & `js` `pg`).
 
 ## Architecture Overview
 
-Axiom is organized as a strict acyclic DAG of eight focused subpackages unified behind the single top-level `@axiom` facade (`fluxionlab/axiom`), with zero dependency on external signal or UI packages (`@delta` / `@facet`):
+Axiom v2 is organized as a strict acyclic DAG of seven active subpackages unified behind the single top-level `@axiom` facade (`fluxionlab/axiom`), with zero dependency on external signal or UI packages (`@delta` / `@facet`):
 
 | Package | Import Path | Responsibility | Targets |
 |---|---|---|---|
-| Root facade (`src/`) | `fluxionlab/axiom` | Unified `@axiom` facade (`pub using` re-exports across all 8 subpackages + disambiguated `ComputationNodeId` / `ActivityNodeId` & `close_driver`) | `native`, `js` |
-| `src/core/` | `fluxionlab/axiom/core` | Pure FFI-free immutable declarations (`Entity`, `Property`, `Relation`, `RealDictionary`, `EventSource`, `BoolExp`, `ComputationSpec`, `Interaction`, `Schema`) & declaration-time guards | `native`, `js`, `wasm-gc` |
-| `src/driver/` | `fluxionlab/axiom/driver` | Async `DatabaseDriver` / `TransactionConn` traits, typed `DriverError` SQLSTATE classification, SQLite & PostgreSQL drivers (all C-FFI / JS `extern` isolated here) | `native`, `js` |
-| `src/storage/` | `fluxionlab/axiom/storage` | `ERStorage` relational compiler (`EntityToTableMap`, table merging, `MatchExp` 3-valued NULL semantics, `AttributeQuery`, `Modifier`, `FilteredEntity` / `MergedEntity` views, `storage.atomic`) | `native`, `js` |
-| `src/runtime/` | `fluxionlab/axiom/runtime` | `Controller`, topological `ComputationSourceMap` & `Scheduler`, retryable `dispatch` transactions, `AdmissionSnapshot`, `BusinessTransactionScope` (`SAVEPOINT`), `post_commit` & side-effect isolation, injectable `Clock` | `native`, `js` |
-| `src/computations/` | `fluxionlab/axiom/computations` | Built-in incremental data & event computation handles (`Count`, `Summation`, `WeightedSummation`, `Average`, `Every`, `Any`, `Transform`, `StateMachine`, `RealTime`, `RealDictionary`, `ScopedSequence`, `Custom`) | `native`, `js` |
-| `src/activity/` | `fluxionlab/axiom/activity` | Multi-step workflow orchestration (`Activity`, `ActivityGroup`, `Gateway`, `Transfer`), arena-indexed acyclic `ActivityCall`, and optimistic-CAS `ActivityManager` | `native`, `js` |
-| `src/async_computations/` | `fluxionlab/axiom/async_computations` | Cross-transaction `AsyncComputationEngine` task tables, `freshnessKey` stale-result protection, orphan parking, and `cleanup_async_tasks` | `native`, `js` |
-| `src/migration/` | `fluxionlab/axiom/migration` | `_MigrationManifest_` canonical `modelHash`, setup acceptance, two-stage `generate_migration_diff` / `approve_migration_diff`, SQLite & PostgreSQL DDL evolution, default backfill, computation takeover, and kill-resume | `native`, `js` |
+| Root facade (`src/`) | `fluxionlab/axiom` | Unified `@axiom` v2 facade (`pub using` re-exports across all 7 active subpackages + `NodeId` / `ComputationNodeId` & `close_driver`) | `native`, `js` |
+| `src/core/` | `fluxionlab/axiom/core` | Pure FFI-free immutable Open Schema declarations (`SchemaModule`, `ComputationBinding`, `PolicyBinding`, `Entity`, `Property`, `Decimal`, `CheckConstraint`, `IndexSpec`, `ExternalProcessSpec`, `OutboxSpec`, `ScheduledTriggerSpec`, annotations) & `Schema::compile` 6-pass backward inference (`CompiledSchemaPlan`) | `native`, `js`, `wasm-gc` |
+| `src/driver/` | `fluxionlab/axiom/driver` | Async `DatabaseDriver` / `TransactionConn` traits, exact `Decimal` `SqlValue`, advisory locks, typed `DriverError` SQLSTATE classification (`23505`/`23514`/`40001`), SQLite & PostgreSQL drivers (all C-FFI / JS `extern` isolated here) | `native`, `js` |
+| `src/storage/` | `fluxionlab/axiom/storage` | `ERStorage` relational compiler (`EntityToTableMap`, readable physical names, `CheckConstraint` & inferred `IndexSpec` DDL, `WITH RECURSIVE` hierarchy queries, SQL window `Retention::Cap`, Keyset pagination, `ExternalBlobStore`, hashed idempotency, `@pii` erasure) | `native`, `js` |
+| `src/runtime/` | `fluxionlab/axiom/runtime` | `Controller`, `CompiledSchemaPlan`-driven read-only/replica routing & `TelemetrySink`, static isolation dispatch, 4D `ComputationSourceMap` & `Scheduler`, atomic multi-column patches, `@secret` redaction, `BusinessTransactionScope` (`SAVEPOINT`), injectable `Clock` | `native`, `js` |
+| `src/computations/` | `fluxionlab/axiom/computations` | Built-in incremental relational IVM & event-folding handles (`Keyed GroupBy` `Count`/`Summation`/`WeightedSummation`/`Average`/`Every`/`Any`, `Min`/`Max`/`LatestBy`, `Lookup`, `KeyedProjection`, multi-column CAS `RecordStateMachine`, `StateMachine`, `Transform`, `RealTime`, `RealDictionary`, `ScopedSequence` + `reserve_sequence_range`, `Custom`) | `native`, `js` |
+| `src/async_computations/` | `fluxionlab/axiom/async_computations` | Managed external-world & time ports: transactional `_Outbox_` (`OutboxEngine` with `FOR UPDATE SKIP LOCKED`), persistent `_ScheduledTrigger_` (`ScheduledTriggerEngine` + `drain_due_triggers`), fenced `ExternalProcessEngine` (`settle_external_process`), and cross-transaction `AsyncComputationEngine` | `native`, `js` |
+| `src/migration/` | `fluxionlab/axiom/migration` | Modular online schema migration engine: v2 `_MigrationManifest_`, PostgreSQL `pg_try_advisory_lock`, safe `ALTER COLUMN` promotions, audited `Computation Takeover`, set-based SQL backfill & Keyset batched recomputation, N-1 compatibility & kill-resume | `native`, `js` |
 
 ### Core Design Invariants
 
-- **Unidirectional Data Flow**: `Interaction -> Event -> Computation -> Data`. Fact mutations happen inside `Interaction` actions or explicit storage bootstrap; derived properties, views, and dictionaries are owned exclusively by `Computation`.
-- **Immutable Schemas, Zero Global Registry**: All schema declarations are immutable MoonBit values explicitly composed into a `Schema` and `Controller`, eliminating hidden global state and enabling isolated multi-instance execution.
-- **Perceus Reference-Counting Discipline (`native`)**: Long-lived graphs (`EntityToTableMap`, `ComputationSourceMap`, `ActivityCall`) use arena arrays and integer/string IDs (`ComputationNodeId`, `ActivityNodeId`) with zero reference cycles.
-- **Integrity vs. Natural-Key Observation**: `UniqueConstraint` fails and rolls back on conflict, whereas `Entity.identity` converges concurrent duplicate observations onto the same record via `ON CONFLICT (...) DO NOTHING` + re-select.
+- **Unidirectional Data Flow & Closed-World Compilation**: `Interaction -> Event -> Computation -> Data`, optimized by `Schema::compile` backward inference (`Auto` unsubscribed `Get` runs zero-write `ReadOnlyQuery`, while subscribed `Get` auto-upgrades to event persistence; `Protected` interactions enforce conjunctive `AND` policies fail-closed).
+- **Immutable Open Schemas, Zero Global Registry**: All schema declarations are immutable MoonBit values explicitly composed from independent `SchemaModule`s via `Schema::compile`, eliminating hidden global state and enabling isolated multi-instance execution.
+- **Perceus Reference-Counting Discipline (`native`)**: Long-lived graphs (`CompiledSchemaPlan`, `EntityToTableMap`, `ComputationSourceMap`) use arena arrays and integer/string IDs (`NodeId` / `ComputationNodeId`) with zero reference cycles.
+- **Integrity vs. Natural-Key Observation**: `UniqueConstraint` and `CheckConstraint` fail and roll back on conflict, whereas `Entity.identity` converges concurrent duplicate observations onto the same record via `ON CONFLICT (...) DO NOTHING` + re-select.
 
 ---
 
@@ -347,155 +346,185 @@ async test "readme: incremental aggregations and state machine" {
 }
 ```
 
-### 4. Multi-Role `Activity` Workflow (`ActivityGroup` & Conditional `Gateway`)
+### 4. Open Schema `RecordStateMachine`, Fenced `ExternalProcess` & Transactional `_Outbox_`
 
-Compose parallel sign-off groups (`ActivityGroup::every`) and conditional branching (`Gateway::exclusive_split`) with optimistic-CAS workflow state managed by `@axiom.ActivityManager`:
+Compose independent `SchemaModule`s with `Schema::compile`, coordinate multi-column atomic transitions (`RecordStateMachineSpec`) with managed external async jobs (`ExternalProcessSpec`), claim transactional `_Outbox_` messages, and reject stale worker callbacks via monotonic `attempt_fence` fencing (`settle_external_process`):
 
 ```mbt check
 ///|
-async test "readme: multi-role activity workflow" {
-  let submit = @axiom.Interaction::new(
-    name="submit",
-    action=@axiom.Action::new(
-      "submit",
-      kind=@axiom.ActionKind::Custom("submit"),
+async test "readme: open schema record state machine and fenced external process" {
+  let job = @axiom.Entity::new("RenderJob", properties=[
+    @axiom.Property::string("prompt"),
+    @axiom.Property::string("status", nullable=true),
+    @axiom.Property::string("reviewer", nullable=true),
+    @axiom.Property::string("output_url", nullable=true),
+    @axiom.Property::int(
+      "attempt_fence",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
     ),
-  )
-  let compliance_check = @axiom.Interaction::new(
-    name="compliance_check",
-    action=@axiom.Action::new(
-      "compliance_check",
-      kind=@axiom.ActionKind::Custom("compliance_check"),
-    ),
-  )
-  let risk_check = @axiom.Interaction::new(
-    name="risk_check",
-    action=@axiom.Action::new(
-      "risk_check",
-      kind=@axiom.ActionKind::Custom("risk_check"),
-    ),
-  )
-  let approve = @axiom.Interaction::new(
-    name="approve",
-    action=@axiom.Action::new(
-      "approve",
-      kind=@axiom.ActionKind::Custom("approve"),
-    ),
-  )
-  let reject = @axiom.Interaction::new(
-    name="reject",
-    action=@axiom.Action::new(
-      "reject",
-      kind=@axiom.ActionKind::Custom("reject"),
-    ),
-  )
-
-  let dual_review = @axiom.ActivityGroup::every("dual_review", [
-    @axiom.Activity::new("compliance_branch", interactions=[compliance_check]),
-    @axiom.Activity::new("risk_branch", interactions=[risk_check]),
   ])
-  let flow = @axiom.Activity::new(
-    "RiskApproval",
-    interactions=[submit, approve, reject],
-    groups=[dual_review],
-    gateways=[
-      @axiom.Gateway::exclusive_split("decision"),
-      @axiom.Gateway::exclusive_join("decision_join"),
+  let submit_job = @axiom.Interaction::public(
+    name="submitJob",
+    action=@axiom.Action::new(
+      "submitJob",
+      kind=@axiom.ActionKind::Custom("submitJob"),
+    ),
+  )
+  let rsm = @axiom.RecordStateMachineSpec::new(
+    state_property="status",
+    owned_properties=["reviewer", "output_url"],
+    states=[
+      @axiom.StateNodeSpec::new("draft"),
+      @axiom.StateNodeSpec::new("queued"),
+      @axiom.StateNodeSpec::new("completed"),
+      @axiom.StateNodeSpec::new("expired"),
     ],
+    initial_state="draft",
     transfers=[
-      @axiom.Transfer::new("t_start", source="submit", target="dual_review"),
-      @axiom.Transfer::new("t_gate", source="dual_review", target="decision"),
-      @axiom.Transfer::conditional(
-        "t_ok",
-        source="decision",
-        target="approve",
-        predicate=@axiom.BoolExp::atom(
-          "approved",
-          @axiom.MatchOp::Eq(Json::boolean(true)),
+      @axiom.RecordStateTransferSpec::new(
+        current="draft",
+        next="queued",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.job_id",
+        trigger_mutation=@axiom.MutationEventKind::Create,
+        trigger_match=Some(
+          @axiom.BoolExp::atom(
+            "interaction_name",
+            @axiom.MatchOp::Eq(Json::string("submitJob")),
+          ),
         ),
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="reviewer",
+            expr=@axiom.FieldPatchExpr::EventPath("payload.reviewer"),
+          ),
+        ],
       ),
-      @axiom.Transfer::default_branch(
-        "t_no",
-        source="decision",
-        target="reject",
+    ],
+  )
+  let ep = @axiom.ExternalProcessSpec::new(
+    name="render_media_proc",
+    host_entity="RenderJob",
+    attempt_fence_property="attempt_fence",
+    outbox_topic="media.render",
+    state_property=Some("status"),
+    trigger_state=Some("queued"),
+    input_projection=["prompt", "reviewer"],
+    timeout_ms=Some(10000L),
+    on_completed=[
+      @axiom.FieldPatchSpec::new(
+        property="status",
+        expr=@axiom.FieldPatchExpr::Literal(Json::string("completed")),
       ),
-      @axiom.Transfer::new("t_ok_end", source="approve", target="decision_join"),
-      @axiom.Transfer::new("t_no_end", source="reject", target="decision_join"),
+      @axiom.FieldPatchSpec::new(
+        property="output_url",
+        expr=@axiom.FieldPatchExpr::OutcomePath("url"),
+      ),
+    ],
+    on_expired=[
+      @axiom.FieldPatchSpec::new(
+        property="status",
+        expr=@axiom.FieldPatchExpr::Literal(Json::string("expired")),
+      ),
     ],
   )
 
-  let mgr = @axiom.ActivityManager::new([flow])
-  let schema = mgr.build_schema()
+  let domain_mod = @axiom.SchemaModule::new("media_domain", entities=[job], interactions=[
+    submit_job,
+  ])
+  let workflow_mod = @axiom.SchemaModule::new(
+    "media_workflow",
+    computation_bindings=[
+      @axiom.ComputationBinding::new(
+        id=Some("rsm_render_job"),
+        target=@axiom.BindingTarget::Properties(
+          record="RenderJob",
+          properties=rsm.all_owned_properties(),
+        ),
+        spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
+      ),
+    ],
+    external_processes=[ep],
+  )
+
+  let schema = @axiom.Schema::compile([domain_mod, workflow_mod])
   let db = @axiom.SqliteDriver::open_memory()
-  let ctrl = @axiom.Controller::new(schema, db)
-  mgr.bind_controller(ctrl)
-  for step in ["submit", "compliance_check", "risk_check", "approve", "reject"] {
-    mgr.register_step_action("RiskApproval", step, fn(_wctx, _ictx, _aid) { () })
-  }
+  let clock = @axiom.ManualClock::new(initial_ms=1700000000000L)
+  let ctrl = @axiom.Controller::new(
+    schema,
+    db,
+    clock~,
+    registry=@axiom.builtin_computation_registry(schema),
+  )
+  let outbox = @axiom.OutboxEngine::new(schema, clock~)
+  let triggers = @axiom.ScheduledTriggerEngine::new(schema, clock~)
+  let ep_engine = @axiom.ExternalProcessEngine::new(schema, clock~)
+  outbox.attach(ctrl)
+  triggers.attach(ctrl)
+  ep_engine.attach(ctrl)
+  ctrl.register_action("submitJob", fn(_wctx, _ictx) { () })
   ctrl.setup()
 
-  let start_res = mgr.dispatch(
-    ctrl,
-    "RiskApproval",
-    "submit",
-    @axiom.InteractionContext::new(),
+  let rec = ctrl.create_fact(
+    "RenderJob",
+    Map([("prompt", @axiom.SqlValue::Text("cinematic sunset"))]),
   )
-  let mut aid = ""
-  for m in start_res.mutations {
-    if m.record_name == @axiom.activity_entity_name {
-      aid = m.record_id
-      break
-    }
-  }
+  let job_id = rec.id().unwrap()
 
-  // Skipping parallel reviews fails with structured ActivityStateError
-  let mut blocked = false
-  try {
-    let _ = mgr.dispatch(
-      ctrl,
-      "RiskApproval",
-      "approve",
-      @axiom.InteractionContext::new(),
-      activity_id=Some(aid),
-    )
-  } catch {
-    err =>
-      match @axiom.classify_runtime_error(err) {
-        Some(@axiom.ActivityStateError::InteractionNotAvailable(..)) =>
-          blocked = true
-        _ => ()
-      }
-  }
-  assert_true(blocked)
-
-  // Complete both parallel branches, then route through the conditional gateway
-  let _ = mgr.dispatch(
-    ctrl,
-    "RiskApproval",
-    "compliance_check",
-    @axiom.InteractionContext::new(),
-    activity_id=Some(aid),
-  )
-  let _ = mgr.dispatch(
-    ctrl,
-    "RiskApproval",
-    "risk_check",
+  // Atomic transition draft -> queued increments attempt_fence=1 and writes transactional _Outbox_
+  let _ = ctrl.dispatch(
+    "submitJob",
     @axiom.InteractionContext::new(
-      payload=Map([("approved", @axiom.SqlValue::Bool(true))]),
+      payload=Map([
+        ("job_id", @axiom.SqlValue::Text(job_id)),
+        ("reviewer", @axiom.SqlValue::Text("studio_ops")),
+      ]),
     ),
-    activity_id=Some(aid),
   )
-  let _ = mgr.dispatch(
-    ctrl,
-    "RiskApproval",
-    "approve",
-    @axiom.InteractionContext::new(),
-    activity_id=Some(aid),
+  let leased = outbox.claim_outbox_batch(
+    db,
+    "render-worker-1",
+    topic=Some("media.render"),
+    limit=10,
   )
+  assert_eq(leased.length(), 1)
+  assert_true(outbox.ack_outbox(db, leased[0].id, "render-worker-1"))
 
-  let (final_state, final_version) = mgr.get_state(ctrl, "RiskApproval", aid)
-  assert_true(final_state.is_completed())
-  assert_true(final_version >= 4L)
+  // Zombie worker with stale fence is safely ignored without mutating state
+  let stale = @axiom.settle_external_process(
+    ctrl,
+    "render_media_proc",
+    job_id,
+    99L,
+    @axiom.ExternalProcessOutcome::Completed(
+      Map([("url", Json::string("https://stale.example/video.mp4"))]),
+    ),
+  )
+  assert_true(stale is @axiom.SettleOutcome::StaleAttemptIgnored(..))
+
+  // Matching attempt_fence=1 settles atomically via declarative FieldPatchSpec AST
+  let applied = @axiom.settle_external_process(
+    ctrl,
+    "render_media_proc",
+    job_id,
+    1L,
+    @axiom.ExternalProcessOutcome::Completed(
+      Map([("url", Json::string("https://cdn.example/video.mp4"))]),
+    ),
+  )
+  assert_true(applied is @axiom.SettleOutcome::Applied(..))
+
+  let final_job = ctrl
+    .find_one(
+      "RenderJob",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(job_id)),
+    )
+    .unwrap()
+  assert_eq(final_job.get("status"), Some(@axiom.SqlValue::Text("completed")))
+  assert_eq(
+    final_job.get("output_url"),
+    Some(@axiom.SqlValue::Text("https://cdn.example/video.mp4")),
+  )
 
   @axiom.close_driver(db)
 }

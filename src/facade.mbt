@@ -1,5 +1,5 @@
 // Unified top-level `@axiom` facade re-exporting the public API surface of all
-// eight `fluxionlab/axiom/*` subpackages (`D-01`).
+// seven active `fluxionlab/axiom/*` subpackages (`D-02`).
 
 ///|
 /// Core declarative schema, entity, property, relation, constraint, computation,
@@ -254,8 +254,8 @@ pub using @storage {
 
 ///|
 /// Transactional controller, scheduler, clocks, and lifecycle hooks (`fluxionlab/axiom/runtime`).
-/// Note: `@runtime.NodeId` is exposed as `ComputationNodeId` below to disambiguate it
-/// from `@activity.NodeId` (`ActivityNodeId`).
+/// Note: `@runtime.NodeId` is exposed directly as `NodeId` and also via the
+/// backward-compatible alias `ComputationNodeId` below.
 pub using @runtime {
   type RuntimeError,
   type ActionWriteContext,
@@ -288,6 +288,7 @@ pub using @runtime {
   type IncrementalPlan,
   type InteractionContext,
   type ManualClock,
+  type NodeId,
   type PiiErasureMode,
   type PostCommitContext,
   type PostCommitPhase,
@@ -336,8 +337,15 @@ pub using @computations {
   type EveryHandle,
   type ExecutionTrace,
   type ExecutionTraceBook,
+  type KeyedProjectionHandle,
+  type LatestByHandle,
+  type LookupHandle,
+  type MaxHandle,
+  type MinHandle,
   type RealDictionaryHandle,
   type RealTimeHandle,
+  type RecordStateMachineHandle,
+  type ReservedSequenceRange,
   type ResolvedDataDep,
   type ResolvedDataDeps,
   type ScopedSequenceHandle,
@@ -356,8 +364,10 @@ pub using @computations {
   type DictionaryComputeFn,
   type DictionaryIncrementalFn,
   type DictionaryPlanFn,
+  type KeyedProjectionFn,
   type RealTimeNextFn,
   type RealTimeValueFn,
+  type RecordStatePatchFn,
   type StateMutationFn,
   type StateTargetFn,
   type StateValueFn,
@@ -369,50 +379,17 @@ pub using @computations {
   type ValueExtractorFn,
   type WeightedValueFn,
   build_computation_handle,
+  build_computation_handle_from_binding,
   builtin_computation_registry,
+  encode_scoped_sequence_key,
   register_builtin_computations,
   register_builtin_computations_on_controller,
+  reserve_sequence_range,
 }
 
 ///|
-/// Multi-step workflow orchestration with groups, gateways, and optimistic-CAS state (`fluxionlab/axiom/activity`).
-/// Note: `@activity.NodeId` is exposed as `ActivityNodeId` below to disambiguate it
-/// from `@runtime.NodeId` (`ComputationNodeId`).
-pub using @activity {
-  type ActivityError,
-  type ActivityStateError,
-  type Activity,
-  type ActivityCall,
-  type ActivityEvent,
-  type ActivityGroup,
-  type ActivityManager,
-  type ActivityManagerOutput,
-  type ActivitySeq,
-  type ActivityStateData,
-  type CompiledTransfer,
-  type Gateway,
-  type GatewayKind,
-  type GraphNode,
-  type GraphNodeKind,
-  type GroupKind,
-  type NodeStateData,
-  type SeqId,
-  type SeqStateData,
-  type Transfer,
-  type TransferCondition,
-  type TransferId,
-  activity_entity_name,
-  activity_interaction_relation_name,
-  classify_runtime_error,
-  extract_activity_id,
-  find_activity_events,
-  find_activity_events_in_condition,
-  scoped_interaction_name,
-  with_activity_id,
-}
-
-///|
-/// Cross-transaction asynchronous computation task engine (`fluxionlab/axiom/async_computations`).
+/// Cross-transaction async computations, transactional `_Outbox_`, persistent
+/// `_ScheduledTrigger_` timers, and fenced `ExternalProcess` ports (`fluxionlab/axiom/async_computations`).
 pub using @async_computations {
   type AsyncError,
   type AsyncCleanupFailure,
@@ -430,8 +407,27 @@ pub using @async_computations {
   type AsyncReturnSkipReason,
   type AsyncTaskRecord,
   type AsyncTaskStatus,
+  type DrainTriggerOutcome,
+  type ExternalProcessEngine,
+  type ExternalProcessOutcome,
+  type OutboxEngine,
+  type OutboxEntry,
+  type OutboxFailOutcome,
+  type OutboxStatus,
+  type OutboxSubjectRef,
+  type ScheduledTriggerEngine,
+  type ScheduledTriggerEntry,
+  type ScheduledTriggerKind,
+  type ScheduledTriggerStatus,
+  type SettleOutcome,
   bounded_async_index_name,
+  compile_outbox_ddl,
+  compile_scheduled_trigger_ddl,
+  drain_due_triggers,
+  outbox_table_name,
   resolve_task_table_name,
+  scheduled_trigger_table_name,
+  settle_external_process,
 }
 
 ///|
@@ -447,6 +443,8 @@ pub using @migration {
   type CatalogIndex,
   type CatalogTable,
   type ChangeType,
+  type ColumnEvolutionKind,
+  type ColumnPromotionOp,
   type ComputationChangeType,
   type ComputationDecisionKind,
   type ComputationDetected,
@@ -462,11 +460,14 @@ pub using @migration {
   type DriverFaultState,
   type DryRunPlan,
   type EntityManifest,
+  type ExternalProcessManifest,
   type FactPropertyBackfillPlan,
   type FaultInjectingDriver,
   type GenerateMigrationDiffOptions,
   type ManagedConstraintManifest,
+  type ManagedIndexManifest,
   type MigrationAuditMode,
+  type MigrationBatchCheckpoint,
   type MigrationChange,
   type MigrationCompatibility,
   type MigrationConstraintChange,
@@ -477,10 +478,12 @@ pub using @migration {
   type MigrationDiffStatus,
   type MigrationDiffSummary,
   type MigrationEngine,
+  type MigrationExecutionStats,
   type MigrationFaultInjector,
   type MigrationFaultPoint,
   type MigrationHandlerContext,
   type MigrationHandlers,
+  type MigrationLockLease,
   type MigrationManifest,
   type MigrationOpLogEntry,
   type MigrationOptions,
@@ -491,9 +494,12 @@ pub using @migration {
   type MigrationSafetyReview,
   type MigrationSchemaPlan,
   type MigrationSetupHook,
+  type OutboxManifest,
+  type PolicyBindingManifest,
   type PropertyManifest,
   type RecomputeExecutionOutcome,
   type RelationManifest,
+  type ScheduledTriggerManifest,
   type SchemaSupersetViolation,
   type SchemaSupersetViolationKind,
   type ScopedSequenceManifest,
@@ -510,6 +516,7 @@ pub using @migration {
   type StorageManifest,
   type StorageRecordManifest,
   type StorageTableManifest,
+  type TakeoverStrategy,
   type TakeoverTargetType,
   type AsyncCompletionHandlerFn,
   type DefaultGeneratorFn,
@@ -518,29 +525,27 @@ pub using @migration {
   all_migration_fault_points,
   approve_migration_diff,
   build_migration_manifest,
+  classify_column_evolution,
   compute_migration_diff_hash,
   declare_migration_compatibility,
+  default_migration_lock_lease_ttl_ms,
   discard_unfinished_migration_run,
   introspect_database_catalog,
   list_migration_runs,
   load_latest_migration_run,
+  load_migration_lock_lease,
   load_migration_manifest,
   load_unfinished_migration_run,
+  migration_advisory_lock_key,
+  migration_lock_table_name,
   migration_manifest_table_name,
   save_migration_manifest,
 }
 
 ///|
-/// Disambiguated alias for `@runtime.NodeId` (computation dependency graph arena node ID).
-/// Distinct from `ActivityNodeId` (`@activity.NodeId`) so both graph node ID types can be
-/// named unambiguously through the unified `@axiom` facade.
+/// Backward-compatible alias for `@runtime.NodeId` (computation dependency graph arena node ID).
+/// `@runtime.NodeId` is also re-exported directly as `@axiom.NodeId`.
 pub type ComputationNodeId = @runtime.NodeId
-
-///|
-/// Disambiguated alias for `@activity.NodeId` (activity workflow graph arena node ID).
-/// Distinct from `ComputationNodeId` (`@runtime.NodeId`) so both graph node ID types can be
-/// named unambiguously through the unified `@axiom` facade.
-pub type ActivityNodeId = @activity.NodeId
 
 ///|
 /// Ergonomic helper to close any `DatabaseDriver` implementation (`SqliteDriver`,

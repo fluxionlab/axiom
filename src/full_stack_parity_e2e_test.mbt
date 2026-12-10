@@ -1,7 +1,7 @@
 ///|
-/// `[Q08-C3-E1]` & `[Q08-C3-E2]` Full-stack 8-subsystem E2E domain application
+/// `[Q06-C3-E1]` & `[Q06-C3-E2]` Full-stack 7-subsystem E2E domain application
 /// (**Multi-Merchant Order Fulfillment & Risk Approval**) implemented exclusively
-/// through the top-level `@axiom` facade (`D-05`, `REQ-05`), verifying byte-for-byte
+/// through the top-level `@axiom` facade (`D-01`), verifying byte-for-byte
 /// 4-quadrant canonical snapshot parity across `{SQLite, PostgreSQL} × {native, js}`.
 
 ///|
@@ -164,100 +164,101 @@ fn e2e_map_id(id_to_logical : Map[String, String], raw_id : String) -> String {
 }
 
 ///|
-fn build_risk_approval_activity() -> @axiom.Activity {
-  let submit_review = @axiom.Interaction::new(
-    name="submit_review",
-    action=@axiom.Action::new(
-      "submit_review",
-      kind=@axiom.ActionKind::Custom("submit_review"),
-    ),
+fn build_risk_approval_specs() -> (
+  @axiom.Entity,
+  @axiom.RecordStateMachineSpec,
+  @axiom.ExternalProcessSpec,
+) {
+  let entity = @axiom.Entity::new(
+    "RiskApprovalCase",
+    properties=[
+      @axiom.Property::string("order_no"),
+      @axiom.Property::string("status", nullable=true),
+      @axiom.Property::string("reviewer", nullable=true),
+      @axiom.Property::string("decision_note", nullable=true),
+      @axiom.Property::int(
+        "version",
+        default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      ),
+      @axiom.Property::int(
+        "attempt_fence",
+        default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      ),
+    ],
+    constraints=[
+      @axiom.UniqueConstraint::new("uq_risk_case_order", ["order_no"]),
+    ],
   )
-  let compliance_sign = @axiom.Interaction::new(
-    name="compliance_sign",
-    action=@axiom.Action::new(
-      "compliance_sign",
-      kind=@axiom.ActionKind::Custom("compliance_sign"),
-    ),
-  )
-  let risk_sign = @axiom.Interaction::new(
-    name="risk_sign",
-    action=@axiom.Action::new(
-      "risk_sign",
-      kind=@axiom.ActionKind::Custom("risk_sign"),
-    ),
-  )
-  let finalize_approve = @axiom.Interaction::new(
-    name="finalize_approve",
-    action=@axiom.Action::new(
-      "finalize_approve",
-      kind=@axiom.ActionKind::Custom("finalize_approve"),
-    ),
-  )
-  let finalize_reject = @axiom.Interaction::new(
-    name="finalize_reject",
-    action=@axiom.Action::new(
-      "finalize_reject",
-      kind=@axiom.ActionKind::Custom("finalize_reject"),
-    ),
-  )
-
-  let dual_signoff = @axiom.ActivityGroup::every("dual_signoff", [
-    @axiom.Activity::new("compliance_branch", interactions=[compliance_sign]),
-    @axiom.Activity::new("risk_branch", interactions=[risk_sign]),
-  ])
-  let risk_gate = @axiom.Gateway::exclusive_split("risk_gate")
-  let risk_join = @axiom.Gateway::exclusive_join("risk_join")
-
-  @axiom.Activity::new(
-    "RiskApprovalFlow",
-    uuid=Some("risk-approval-flow-v1"),
-    interactions=[submit_review, finalize_approve, finalize_reject],
-    groups=[dual_signoff],
-    gateways=[risk_gate, risk_join],
+  let rsm = @axiom.RecordStateMachineSpec::new(
+    state_property="status",
+    owned_properties=["reviewer", "decision_note"],
+    version_property=Some("version"),
+    expected_version_path=Some("payload.expected_version"),
+    cas_conflict_policy=@axiom.CasConflictPolicy::FailWithConflict,
+    states=[
+      @axiom.StateNodeSpec::new("draft"),
+      @axiom.StateNodeSpec::new("screening"),
+      @axiom.StateNodeSpec::new("approved"),
+      @axiom.StateNodeSpec::new("rejected"),
+    ],
+    initial_state="draft",
     transfers=[
-      @axiom.Transfer::new(
-        "t_submit_to_group",
-        source="submit_review",
-        target="dual_signoff",
-      ),
-      @axiom.Transfer::new(
-        "t_group_to_gate",
-        source="dual_signoff",
-        target="risk_gate",
-      ),
-      @axiom.Transfer::conditional(
-        "t_gate_approve",
-        source="risk_gate",
-        target="finalize_approve",
-        predicate=@axiom.BoolExp::atom(
-          "approved",
-          @axiom.MatchOp::Eq(Json::boolean(true)),
+      @axiom.RecordStateTransferSpec::new(
+        current="draft",
+        next="screening",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.case_id",
+        trigger_mutation=@axiom.MutationEventKind::Create,
+        trigger_match=Some(
+          @axiom.BoolExp::atom(
+            "interaction_name",
+            @axiom.MatchOp::Eq(Json::string("submit_review")),
+          ),
         ),
-      ),
-      @axiom.Transfer::default_branch(
-        "t_gate_reject",
-        source="risk_gate",
-        target="finalize_reject",
-      ),
-      @axiom.Transfer::new(
-        "t_approve_to_join",
-        source="finalize_approve",
-        target="risk_join",
-      ),
-      @axiom.Transfer::new(
-        "t_reject_to_join",
-        source="finalize_reject",
-        target="risk_join",
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="reviewer",
+            expr=@axiom.FieldPatchExpr::EventPath("payload.reviewer"),
+          ),
+        ],
       ),
     ],
   )
+  let ep = @axiom.ExternalProcessSpec::new(
+    name="risk_screening_proc",
+    host_entity="RiskApprovalCase",
+    attempt_fence_property="attempt_fence",
+    outbox_topic="risk.approval.screening",
+    state_property=Some("status"),
+    trigger_state=Some("screening"),
+    input_projection=["order_no", "reviewer"],
+    timeout_ms=Some(60000L),
+    on_completed=[
+      @axiom.FieldPatchSpec::new(
+        property="status",
+        expr=@axiom.FieldPatchExpr::Literal(Json::string("approved")),
+      ),
+      @axiom.FieldPatchSpec::new(
+        property="decision_note",
+        expr=@axiom.FieldPatchExpr::OutcomePath("note"),
+      ),
+    ],
+    on_failed=[
+      @axiom.FieldPatchSpec::new(
+        property="status",
+        expr=@axiom.FieldPatchExpr::Literal(Json::string("rejected")),
+      ),
+      @axiom.FieldPatchSpec::new(
+        property="decision_note",
+        expr=@axiom.FieldPatchExpr::OutcomePath("note"),
+      ),
+    ],
+  )
+  (entity, rsm, ep)
 }
 
 ///|
-fn build_fulfillment_schema(
-  activity_mgr : @axiom.ActivityManager,
-  is_v2~ : Bool,
-) -> @axiom.Schema raise Error {
+fn build_fulfillment_schema(is_v2~ : Bool) -> @axiom.Schema raise Error {
   let merchant_props : Array[@axiom.Property] = [
     @axiom.Property::string("code"),
     @axiom.Property::string("name"),
@@ -635,7 +636,7 @@ fn build_fulfillment_schema(
   }
 
   // Interactions
-  let create_order = @axiom.Interaction::new(
+  let create_order = @axiom.Interaction::public(
     name="createOrder",
     action=@axiom.Action::new("createOrder", kind=@axiom.ActionKind::Create),
     conditions=Some(
@@ -644,64 +645,87 @@ fn build_fulfillment_schema(
       ),
     ),
   )
-  let update_order_amount = @axiom.Interaction::new(
+  let update_order_amount = @axiom.Interaction::public(
     name="updateOrderAmount",
     action=@axiom.Action::new(
       "updateOrderAmount",
       kind=@axiom.ActionKind::Update,
     ),
   )
-  let approve_order = @axiom.Interaction::new(
+  let approve_order = @axiom.Interaction::public(
     name="approveOrder",
     action=@axiom.Action::new(
       "approveOrder",
       kind=@axiom.ActionKind::Custom("approveOrder"),
     ),
   )
-  let settle_order = @axiom.Interaction::new(
+  let settle_order = @axiom.Interaction::public(
     name="settleOrder",
     action=@axiom.Action::new(
       "settleOrder",
       kind=@axiom.ActionKind::Custom("settleOrder"),
     ),
   )
-  let reject_order = @axiom.Interaction::new(
+  let reject_order = @axiom.Interaction::public(
     name="rejectOrder",
     action=@axiom.Action::new(
       "rejectOrder",
       kind=@axiom.ActionKind::Custom("rejectOrder"),
     ),
   )
-  let delete_order = @axiom.Interaction::new(
+  let delete_order = @axiom.Interaction::public(
     name="deleteOrder",
     action=@axiom.Action::new("deleteOrder", kind=@axiom.ActionKind::Delete),
   )
-  let file_dispute = @axiom.Interaction::new(
+  let file_dispute = @axiom.Interaction::public(
     name="fileDispute",
     action=@axiom.Action::new("fileDispute", kind=@axiom.ActionKind::Create),
   )
-  let record_payment_receipt = @axiom.Interaction::new(
+  let record_payment_receipt = @axiom.Interaction::public(
     name="recordPaymentReceipt",
     action=@axiom.Action::new(
       "recordPaymentReceipt",
       kind=@axiom.ActionKind::Create,
     ),
   )
-
-  activity_mgr.build_schema(
-    entities=[
-      merchant_entity, order_entity, dispute_entity, high_value_order, review_case,
-      risk_tag_entity, shipment_entity, payment_receipt_entity,
-    ],
-    relations=[
-      merchant_orders, order_risk_tags, order_shipment, merchant_partners,
-    ],
-    dictionaries=dicts,
-    interactions=[
-      create_order, update_order_amount, approve_order, settle_order, reject_order,
-      delete_order, file_dispute, record_payment_receipt,
-    ],
+  let submit_review = @axiom.Interaction::public(
+    name="submit_review",
+    action=@axiom.Action::new(
+      "submit_review",
+      kind=@axiom.ActionKind::Custom("submit_review"),
+    ),
   )
+
+  let (risk_case_entity, risk_rsm, risk_ep) = build_risk_approval_specs()
+
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "fulfillment_parity_mod",
+      entities=[
+        merchant_entity, order_entity, dispute_entity, high_value_order, review_case,
+        risk_tag_entity, shipment_entity, payment_receipt_entity, risk_case_entity,
+      ],
+      relations=[
+        merchant_orders, order_risk_tags, order_shipment, merchant_partners,
+      ],
+      dictionaries=dicts,
+      interactions=[
+        create_order, update_order_amount, approve_order, settle_order, reject_order,
+        delete_order, file_dispute, record_payment_receipt, submit_review,
+      ],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(
+          id=Some("rsm_risk_approval_case"),
+          target=@axiom.BindingTarget::Properties(
+            record="RiskApprovalCase",
+            properties=risk_rsm.all_owned_properties(),
+          ),
+          spec=@axiom.ComputationSpec::RecordStateMachine(risk_rsm),
+        ),
+      ],
+      external_processes=[risk_ep],
+    ),
+  ])
 }
 
 ///|
@@ -810,7 +834,6 @@ fn build_fulfillment_async_engine() -> @axiom.AsyncComputationEngine raise Error
 ///|
 fn register_fulfillment_handlers(
   ctrl : @axiom.Controller,
-  activity_mgr : @axiom.ActivityManager,
   is_v2~ : Bool,
 ) -> Unit raise {
   ctrl.register_condition("pos_amt", fn(cctx) {
@@ -919,57 +942,21 @@ fn register_fulfillment_handlers(
     )
   })
 
-  activity_mgr.register_step_action("RiskApprovalFlow", "submit_review", fn(
-    _wctx,
-    _ictx,
-    _aid,
-  ) {
-    ()
-  })
-  activity_mgr.register_step_action("RiskApprovalFlow", "compliance_sign", fn(
-    _wctx,
-    _ictx,
-    _aid,
-  ) {
-    ()
-  })
-  activity_mgr.register_step_action("RiskApprovalFlow", "risk_sign", fn(
-    _wctx,
-    _ictx,
-    _aid,
-  ) {
-    ()
-  })
-  activity_mgr.register_step_action("RiskApprovalFlow", "finalize_approve", fn(
-    _wctx,
-    _ictx,
-    _aid,
-  ) {
-    ()
-  })
-  activity_mgr.register_step_action("RiskApprovalFlow", "finalize_reject", fn(
-    _wctx,
-    _ictx,
-    _aid,
-  ) {
-    ()
-  })
+  ctrl.register_action("submit_review", fn(_wctx, _ictx) { () })
 }
 
 ///|
-/// Executes the complete 8-subsystem Multi-Merchant Order Fulfillment & Risk
+/// Executes the complete 7-subsystem Multi-Merchant Order Fulfillment & Risk
 /// Approval scenario against `driver` (SQLite or PostgreSQL) and returns a
 /// canonical key-sorted JSON snapshot string covering all domain records,
-/// derived values, views, relations, sequences, workflows, async tasks, and
-/// V1->V2 migration state.
+/// derived values, views, relations, sequences, v2 RecordStateMachine +
+/// ExternalProcess workflows, async tasks, and V1->V2 migration state.
 async fn run_fulfillment_parity_scenario(
   driver : &@axiom.DatabaseDriver,
 ) -> String raise Error {
   let clock = @axiom.ManualClock::new(initial_ms=1700000000000L)
   let callbacks = build_fulfillment_callbacks()
-  let approval_flow = build_risk_approval_activity()
-  let activity_mgr_v1 = @axiom.ActivityManager::new([approval_flow])
-  let schema_v1 = build_fulfillment_schema(activity_mgr_v1, is_v2=false)
+  let schema_v1 = build_fulfillment_schema(is_v2=false)
   let async_engine = build_fulfillment_async_engine()
   let migration_engine = @axiom.MigrationEngine::new()
 
@@ -983,9 +970,14 @@ async fn run_fulfillment_parity_scenario(
     ),
     config=@axiom.ControllerConfig::default(),
   )
-  activity_mgr_v1.bind_controller(ctrl_v1)
+  let outbox_v1 = @axiom.OutboxEngine::new(schema_v1, clock~)
+  let trigger_v1 = @axiom.ScheduledTriggerEngine::new(schema_v1, clock~)
+  let ep_v1 = @axiom.ExternalProcessEngine::new(schema_v1, clock~)
+  outbox_v1.attach(ctrl_v1)
+  trigger_v1.attach(ctrl_v1)
+  ep_v1.attach(ctrl_v1)
   async_engine.attach(ctrl_v1)
-  register_fulfillment_handlers(ctrl_v1, activity_mgr_v1, is_v2=false)
+  register_fulfillment_handlers(ctrl_v1, is_v2=false)
 
   // 1. V1 install with MigrationEngine
   let setup_v1 = migration_engine.setup(
@@ -1450,115 +1442,118 @@ async fn run_fulfillment_parity_scenario(
   assert_eq(e2e_sql_str(ord_a1_after_tick.get("sla_state")), "breached")
   assert_eq(e2e_sql_str(ord_b1_after_tick.get("sla_state")), "on_time")
 
-  // 8. Activity multi-role concurrent workflow (both approved & rejected gateway branches!)
-  // Flow 1: submit_review -> (compliance_sign, risk_sign) -> approved=true -> finalize_approve
-  let flow1_start = activity_mgr_v1.dispatch(
-    ctrl_v1,
-    "RiskApprovalFlow",
+  // 8. Axiom v2 RecordStateMachine + ExternalProcess + Outbox risk screening workflow
+  //    (both approved & rejected branches, optimistic version CAS, and stale fence protection!)
+  let case1 = ctrl_v1.create_fact(
+    "RiskApprovalCase",
+    Map([("order_no", @axiom.SqlValue::Text("ORD-A2"))]),
+  )
+  let case1_id = case1.id().unwrap()
+
+  // Verify stale optimistic version CAS fails with structured ConcurrencyConflict
+  let mut saw_cas_conflict = false
+  try {
+    let _ = ctrl_v1.dispatch(
+      "submit_review",
+      @axiom.InteractionContext::new(
+        user_id=Some("ops_1"),
+        payload=Map([
+          ("case_id", @axiom.SqlValue::Text(case1_id)),
+          ("reviewer", @axiom.SqlValue::Text("compliance_1")),
+          ("expected_version", @axiom.SqlValue::Int(99L)),
+        ]),
+      ),
+    )
+  } catch {
+    @axiom.RuntimeError::ConcurrencyConflict(
+      kind=@axiom.ConcurrencyConflictKind::VersionConflict,
+      ..
+    ) => saw_cas_conflict = true
+    _ => ()
+  }
+  assert_true(saw_cas_conflict)
+
+  // Flow 1: submit_review (version 0 -> 1) -> ExternalProcess attempt_fence=1 -> Completed (approved)
+  let _ = ctrl_v1.dispatch(
     "submit_review",
     @axiom.InteractionContext::new(
       user_id=Some("ops_1"),
-      payload=Map([("order_no", @axiom.SqlValue::Text("ORD-A2"))]),
+      payload=Map([
+        ("case_id", @axiom.SqlValue::Text(case1_id)),
+        ("reviewer", @axiom.SqlValue::Text("compliance_1")),
+        ("expected_version", @axiom.SqlValue::Int(0L)),
+      ]),
     ),
   )
-  let flow1_id = flow1_start.mutations
-    .iter()
-    .filter(fn(m) { m.record_name == @axiom.activity_entity_name })
-    .head()
-    .unwrap().record_id
-
-  // Verify out-of-order rejection
-  let mut saw_out_of_order = false
-  try {
-    let _ = activity_mgr_v1.dispatch(
-      ctrl_v1,
-      "RiskApprovalFlow",
-      "finalize_approve",
-      @axiom.InteractionContext::new(),
-      activity_id=Some(flow1_id),
-    )
-  } catch {
-    err =>
-      match @axiom.classify_runtime_error(err) {
-        Some(@axiom.ActivityStateError::InteractionNotAvailable(..)) =>
-          saw_out_of_order = true
-        _ => ()
-      }
-  }
-  assert_true(saw_out_of_order)
-
-  let _ = activity_mgr_v1.dispatch(
-    ctrl_v1,
-    "RiskApprovalFlow",
-    "compliance_sign",
-    @axiom.InteractionContext::new(user_id=Some("compliance_1")),
-    activity_id=Some(flow1_id),
+  let outbox_case1 = outbox_v1.claim_outbox_batch(
+    driver,
+    "risk-worker-1",
+    topic=Some("risk.approval.screening"),
+    limit=10,
   )
-  let _ = activity_mgr_v1.dispatch(
+  assert_eq(outbox_case1.length(), 1)
+  assert_true(outbox_v1.ack_outbox(driver, outbox_case1[0].id, "risk-worker-1"))
+
+  let stale_case1_settle = @axiom.settle_external_process(
     ctrl_v1,
-    "RiskApprovalFlow",
-    "risk_sign",
-    @axiom.InteractionContext::new(
-      user_id=Some("risk_1"),
-      payload=Map([("approved", @axiom.SqlValue::Bool(true))]),
+    "risk_screening_proc",
+    case1_id,
+    99L,
+    @axiom.ExternalProcessOutcome::Completed(
+      Map([("note", Json::string("stale_worker"))]),
     ),
-    activity_id=Some(flow1_id),
   )
-  let _ = activity_mgr_v1.dispatch(
-    ctrl_v1,
-    "RiskApprovalFlow",
-    "finalize_approve",
-    @axiom.InteractionContext::new(user_id=Some("approver_1")),
-    activity_id=Some(flow1_id),
+  assert_true(
+    stale_case1_settle is @axiom.SettleOutcome::StaleAttemptIgnored(..),
   )
-  let (flow1_state, flow1_ver) = activity_mgr_v1.get_state(
-    ctrl_v1, "RiskApprovalFlow", flow1_id,
-  )
-  assert_true(flow1_state.is_completed())
 
-  // Flow 2: submit_review -> (risk_sign, compliance_sign) -> approved=false -> finalize_reject
-  let flow2_start = activity_mgr_v1.dispatch(
+  let applied_case1_settle = @axiom.settle_external_process(
     ctrl_v1,
-    "RiskApprovalFlow",
+    "risk_screening_proc",
+    case1_id,
+    1L,
+    @axiom.ExternalProcessOutcome::Completed(
+      Map([("note", Json::string("dual_signoff_approved"))]),
+    ),
+  )
+  assert_true(applied_case1_settle is @axiom.SettleOutcome::Applied(..))
+
+  // Flow 2: submit_review -> ExternalProcess attempt_fence=1 -> Failed (rejected)
+  let case2 = ctrl_v1.create_fact(
+    "RiskApprovalCase",
+    Map([("order_no", @axiom.SqlValue::Text("ORD-B1"))]),
+  )
+  let case2_id = case2.id().unwrap()
+  let _ = ctrl_v1.dispatch(
     "submit_review",
     @axiom.InteractionContext::new(
       user_id=Some("ops_2"),
-      payload=Map([("order_no", @axiom.SqlValue::Text("ORD-B1"))]),
+      payload=Map([
+        ("case_id", @axiom.SqlValue::Text(case2_id)),
+        ("reviewer", @axiom.SqlValue::Text("risk_2")),
+        ("expected_version", @axiom.SqlValue::Int(0L)),
+      ]),
     ),
   )
-  let flow2_id = flow2_start.mutations
-    .iter()
-    .filter(fn(m) { m.record_name == @axiom.activity_entity_name })
-    .head()
-    .unwrap().record_id
-  let _ = activity_mgr_v1.dispatch(
-    ctrl_v1,
-    "RiskApprovalFlow",
-    "risk_sign",
-    @axiom.InteractionContext::new(user_id=Some("risk_2")),
-    activity_id=Some(flow2_id),
+  let outbox_case2 = outbox_v1.claim_outbox_batch(
+    driver,
+    "risk-worker-2",
+    topic=Some("risk.approval.screening"),
+    limit=10,
   )
-  let _ = activity_mgr_v1.dispatch(
+  assert_eq(outbox_case2.length(), 1)
+  assert_true(outbox_v1.ack_outbox(driver, outbox_case2[0].id, "risk-worker-2"))
+
+  let applied_case2_settle = @axiom.settle_external_process(
     ctrl_v1,
-    "RiskApprovalFlow",
-    "compliance_sign",
-    @axiom.InteractionContext::new(
-      user_id=Some("compliance_2"),
-      payload=Map([("approved", @axiom.SqlValue::Bool(false))]),
+    "risk_screening_proc",
+    case2_id,
+    1L,
+    @axiom.ExternalProcessOutcome::Failed(
+      Map([("note", Json::string("risk_policy_rejected"))]),
     ),
-    activity_id=Some(flow2_id),
   )
-  let _ = activity_mgr_v1.dispatch(
-    ctrl_v1,
-    "RiskApprovalFlow",
-    "finalize_reject",
-    @axiom.InteractionContext::new(user_id=Some("approver_2")),
-    activity_id=Some(flow2_id),
-  )
-  let (flow2_state, flow2_ver) = activity_mgr_v1.get_state(
-    ctrl_v1, "RiskApprovalFlow", flow2_id,
-  )
-  assert_true(flow2_state.is_completed())
+  assert_true(applied_case2_settle is @axiom.SettleOutcome::Applied(..))
 
   // 9. Complete ORD-A2's single-record async task T3 + cleanup_async_tasks
   let v1_tasks = async_engine.list_tasks(driver, async_comp_id)
@@ -1622,8 +1617,7 @@ async fn run_fulfillment_parity_scenario(
   // 10. Online Schema Migration (V1 -> V2): add Order.currency ("USD" backfill)
   //     + Merchant.high_value_order_count + v2_high_value_count dictionary
   clock.advance(10000L) // t = 1700000025000L (> ORD-B1 deadline 1700000020000L)
-  let activity_mgr_v2 = @axiom.ActivityManager::new([approval_flow])
-  let schema_v2 = build_fulfillment_schema(activity_mgr_v2, is_v2=true)
+  let schema_v2 = build_fulfillment_schema(is_v2=true)
   let ctrl_v2 = @axiom.Controller::new(
     schema_v2,
     driver,
@@ -1634,9 +1628,14 @@ async fn run_fulfillment_parity_scenario(
     ),
     config=@axiom.ControllerConfig::default(),
   )
-  activity_mgr_v2.bind_controller(ctrl_v2)
+  let outbox_v2 = @axiom.OutboxEngine::new(schema_v2, clock~)
+  let trigger_v2 = @axiom.ScheduledTriggerEngine::new(schema_v2, clock~)
+  let ep_v2 = @axiom.ExternalProcessEngine::new(schema_v2, clock~)
+  outbox_v2.attach(ctrl_v2)
+  trigger_v2.attach(ctrl_v2)
+  ep_v2.attach(ctrl_v2)
   async_engine.attach(ctrl_v2)
-  register_fulfillment_handlers(ctrl_v2, activity_mgr_v2, is_v2=true)
+  register_fulfillment_handlers(ctrl_v2, is_v2=true)
 
   let diff_v2 = migration_engine.generate_migration_diff(ctrl_v2)
   let decisions_v2 : Array[@axiom.MigrationDecision] = []
@@ -2101,44 +2100,41 @@ async fn run_fulfillment_parity_scenario(
     )
   }
 
-  // Serialize Activity workflow states & persisted activity interaction events
-  let flow1_events = @axiom.find_activity_events(ctrl_v2, flow1_id)
-  let flow1_event_names : Array[String] = flow1_events.map(fn(ev) {
-    e2e_sql_str(ev.get("interaction_name"))
+  // Serialize v2 RiskApprovalCase records & acknowledged Outbox entries
+  let risk_cases = ctrl_v2.find_records("RiskApprovalCase")
+  risk_cases.sort_by(fn(a, b) {
+    e2e_lex_compare(
+      e2e_sql_str(a.get("order_no")),
+      e2e_sql_str(b.get("order_no")),
+    )
   })
-  flow1_event_names.sort_by(e2e_lex_compare)
-  let flow2_events = @axiom.find_activity_events(ctrl_v2, flow2_id)
-  let flow2_event_names : Array[String] = flow2_events.map(fn(ev) {
-    e2e_sql_str(ev.get("interaction_name"))
-  })
-  flow2_event_names.sort_by(e2e_lex_compare)
-
-  let activities_json = Json::array([
-    Json::object(
-      Map([
-        ("flow", Json::string("RiskApprovalFlow#approved")),
-        ("completed", Json::boolean(flow1_state.is_completed())),
-        ("version", Json::number(flow1_ver.to_double())),
-        ("state", Json::string(flow1_state.to_canonical_json_string())),
-        (
-          "events",
-          Json::array(flow1_event_names.map(fn(s) { Json::string(s) })),
-        ),
-      ]),
-    ),
-    Json::object(
-      Map([
-        ("flow", Json::string("RiskApprovalFlow#rejected")),
-        ("completed", Json::boolean(flow2_state.is_completed())),
-        ("version", Json::number(flow2_ver.to_double())),
-        ("state", Json::string(flow2_state.to_canonical_json_string())),
-        (
-          "events",
-          Json::array(flow2_event_names.map(fn(s) { Json::string(s) })),
-        ),
-      ]),
-    ),
-  ])
+  let risk_cases_json : Array[Json] = []
+  for rc in risk_cases {
+    risk_cases_json.push(
+      Json::object(
+        Map([
+          ("order_no", e2e_sql_to_json(rc.get("order_no"))),
+          ("status", e2e_sql_to_json(rc.get("status"))),
+          ("reviewer", e2e_sql_to_json(rc.get("reviewer"))),
+          ("decision_note", e2e_sql_to_json(rc.get("decision_note"))),
+          ("version", e2e_sql_to_json(rc.get("version"))),
+          ("attempt_fence", e2e_sql_to_json(rc.get("attempt_fence"))),
+        ]),
+      ),
+    )
+  }
+  let acked_outbox = outbox_v2.list_entries(
+    driver,
+    topic=Some("risk.approval.screening"),
+    status=Some(@axiom.OutboxStatus::Acked),
+  )
+  assert_eq(acked_outbox.length(), 2)
+  let risk_approvals_json = Json::object(
+    Map([
+      ("cases", Json::array(risk_cases_json)),
+      ("acked_outbox_count", Json::number(acked_outbox.length().to_double())),
+    ]),
+  )
 
   // Serialize Migration manifest & runs
   let loaded_manifest = @axiom.load_migration_manifest(driver).unwrap()
@@ -2199,7 +2195,7 @@ async fn run_fulfillment_parity_scenario(
           ]),
         ),
       ),
-      ("activities", activities_json),
+      ("risk_approvals", risk_approvals_json),
       (
         "async_computations",
         Json::object(
@@ -2241,20 +2237,25 @@ async fn run_fulfillment_parity_scenario(
 }
 
 ///|
-/// `[Q08-C3-E1]` Full-stack 8-subsystem E2E via `@axiom` facade on SQLite.
-async test "[Q08-C3-E1] full-stack 8-subsystem E2E via @axiom facade on SQLite" {
+/// `[Q06-C3-E1]` Full-stack 7-subsystem E2E via `@axiom` facade on SQLite.
+async test "[Q06-C3-E1] full-stack 7-subsystem E2E via @axiom facade on SQLite" {
   let sqlite = @axiom.SqliteDriver::open_memory()
   let snap = run_fulfillment_parity_scenario(sqlite)
-  println("AXIOM_Q08_SNAPSHOT:sqlite=" + snap)
+  println("AXIOM_Q06_SNAPSHOT:sqlite=" + snap)
   @axiom.close_driver(sqlite)
 }
 
 ///|
-/// `[Q08-C3-E2]` Full-stack 8-subsystem E2E via `@axiom` facade on PostgreSQL
-/// (`127.0.0.1:55439` isolated temporary database with automatic cleanup).
-async test "[Q08-C3-E2] full-stack 8-subsystem E2E via @axiom facade on PostgreSQL" {
-  let snap = @axiom.with_isolated_pg_db("q08_c3_e2_parity", async fn(pg) {
+/// `[Q06-C3-E2]` Full-stack 7-subsystem E2E via `@axiom` facade on PostgreSQL
+/// (`127.0.0.1:55439` isolated temporary database with automatic cleanup) plus
+/// direct SQLite vs PostgreSQL byte-for-byte canonical snapshot equality check.
+async test "[Q06-C3-E2] full-stack 7-subsystem E2E via @axiom facade on PostgreSQL" {
+  let sqlite = @axiom.SqliteDriver::open_memory()
+  let sqlite_snap = run_fulfillment_parity_scenario(sqlite)
+  @axiom.close_driver(sqlite)
+  let pg_snap = @axiom.with_isolated_pg_db("q06_c3_e2_parity", async fn(pg) {
     run_fulfillment_parity_scenario(pg)
   })
-  println("AXIOM_Q08_SNAPSHOT:postgres=" + snap)
+  assert_eq(pg_snap, sqlite_snap)
+  println("AXIOM_Q06_SNAPSHOT:postgres=" + pg_snap)
 }

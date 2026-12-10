@@ -379,23 +379,6 @@ fn expect_schema_error(
 }
 
 ///|
-fn expect_activity_error(
-  build : () -> @axiom.ActivityManager raise @axiom.ActivityError,
-  predicate : (@axiom.ActivityError) -> String?,
-) -> TabooOutcome {
-  try {
-    let _ = build()
-    TabooOutcome::SilentlyAccepted
-  } catch {
-    err =>
-      match predicate(err) {
-        Some(tag) => TabooOutcome::RejectedExpected(tag)
-        None => TabooOutcome::RejectedUnexpected(@debug.to_string(err))
-      }
-  }
-}
-
-///|
 priv enum TabooRunner {
   Sync((SurroundingSchema, Mulberry32, String) -> TabooOutcome)
   Async(async (SurroundingSchema, Mulberry32, String) -> TabooOutcome)
@@ -1642,169 +1625,6 @@ fn registered_taboo_cells() -> Array[TabooCell] {
         outcome
       }),
     },
-    // ----- Category 6: Activity workflow graph taboos (6 cells) -----
-    {
-      name: "activity_empty_group",
-      phase: "construct",
-      run: TabooRunner::Sync(fn(_sur, _rng, tag) {
-        let head = mk_simple_interaction("tb" + tag + "head")
-        let empty_group = @axiom.ActivityGroup::every("tb" + tag + "eg", [])
-        let act = @axiom.Activity::new(
-          "tb" + tag + "empty_act",
-          interactions=[head],
-          groups=[empty_group],
-          transfers=[
-            @axiom.Transfer::new(
-              "t_empty",
-              source=head.name,
-              target=empty_group.name,
-            ),
-          ],
-        )
-        expect_activity_error(() => @axiom.ActivityManager::new([act]), fn(
-          err,
-        ) {
-          match err {
-            @axiom.ActivityError::EmptyGroup(..) =>
-              Some("ActivityError::EmptyGroup")
-            _ => None
-          }
-        })
-      }),
-    },
-    {
-      name: "activity_cross_level_transfer",
-      phase: "construct",
-      run: TabooRunner::Sync(fn(_sur, _rng, tag) {
-        let head = mk_simple_interaction("tb" + tag + "chead")
-        let a1 = mk_simple_interaction("tb" + tag + "ca1")
-        let b1 = mk_simple_interaction("tb" + tag + "cb1")
-        let grp = @axiom.ActivityGroup::any("tb" + tag + "cgrp", [
-          @axiom.Activity::new("tb" + tag + "cbrA", interactions=[a1]),
-          @axiom.Activity::new("tb" + tag + "cbrB", interactions=[b1]),
-        ])
-        let act = @axiom.Activity::new(
-          "tb" + tag + "cross_act",
-          interactions=[head],
-          groups=[grp],
-          transfers=[
-            @axiom.Transfer::new("t1", source=head.name, target=grp.name),
-            @axiom.Transfer::new("t2", source=a1.name, target=b1.name),
-          ],
-        )
-        expect_activity_error(() => @axiom.ActivityManager::new([act]), fn(
-          err,
-        ) {
-          match err {
-            @axiom.ActivityError::CrossLevelTransfer(..) =>
-              Some("ActivityError::CrossLevelTransfer")
-            _ => None
-          }
-        })
-      }),
-    },
-    {
-      name: "activity_duplicate_interaction",
-      phase: "construct",
-      run: TabooRunner::Sync(fn(_sur, _rng, tag) {
-        let one = mk_simple_interaction("tb" + tag + "dup1")
-        let other = mk_simple_interaction("tb" + tag + "dup2")
-        let act = @axiom.Activity::new(
-          "tb" + tag + "dup_act",
-          interactions=[one, other, one],
-          transfers=[
-            @axiom.Transfer::new("t_dup", source=one.name, target=other.name),
-          ],
-        )
-        expect_activity_error(() => @axiom.ActivityManager::new([act]), fn(
-          err,
-        ) {
-          match err {
-            @axiom.ActivityError::DuplicateInteractionName(..) =>
-              Some("ActivityError::DuplicateInteractionName")
-            _ => None
-          }
-        })
-      }),
-    },
-    {
-      name: "activity_multiple_outgoing_transfers",
-      phase: "construct",
-      run: TabooRunner::Sync(fn(_sur, _rng, tag) {
-        let a = mk_simple_interaction("tb" + tag + "m1")
-        let b = mk_simple_interaction("tb" + tag + "m2")
-        let c = mk_simple_interaction("tb" + tag + "m3")
-        let act = @axiom.Activity::new(
-          "tb" + tag + "multi_act",
-          interactions=[a, b, c],
-          transfers=[
-            @axiom.Transfer::new("t1", source=a.name, target=b.name),
-            @axiom.Transfer::new("t2", source=a.name, target=c.name),
-          ],
-        )
-        expect_activity_error(() => @axiom.ActivityManager::new([act]), fn(
-          err,
-        ) {
-          match err {
-            @axiom.ActivityError::MultipleOutgoingTransfers(..) =>
-              Some("ActivityError::MultipleOutgoingTransfers")
-            _ => None
-          }
-        })
-      }),
-    },
-    {
-      name: "activity_cyclic_graph",
-      phase: "construct",
-      run: TabooRunner::Sync(fn(_sur, _rng, tag) {
-        let a = mk_simple_interaction("tb" + tag + "cy1")
-        let b = mk_simple_interaction("tb" + tag + "cy2")
-        let act = @axiom.Activity::new(
-          "tb" + tag + "cyc_act",
-          interactions=[a, b],
-          transfers=[
-            @axiom.Transfer::new("t1", source=a.name, target=b.name),
-            @axiom.Transfer::new("t2", source=b.name, target=a.name),
-          ],
-        )
-        expect_activity_error(() => @axiom.ActivityManager::new([act]), fn(
-          err,
-        ) {
-          match err {
-            @axiom.ActivityError::CyclicGraph(..) =>
-              Some("ActivityError::CyclicGraph")
-            _ => None
-          }
-        })
-      }),
-    },
-    {
-      name: "activity_invalid_gateway",
-      phase: "construct",
-      run: TabooRunner::Sync(fn(_sur, _rng, tag) {
-        let a = mk_simple_interaction("tb" + tag + "gw1")
-        let b = mk_simple_interaction("tb" + tag + "gw2")
-        let bad_gw = @axiom.Gateway::unconfigured("tb" + tag + "bad_gw")
-        let act = @axiom.Activity::new(
-          "tb" + tag + "gw_act",
-          interactions=[a, b],
-          gateways=[bad_gw],
-          transfers=[
-            @axiom.Transfer::new("t1", source=a.name, target=bad_gw.name),
-            @axiom.Transfer::new("t2", source=bad_gw.name, target=b.name),
-          ],
-        )
-        expect_activity_error(() => @axiom.ActivityManager::new([act]), fn(
-          err,
-        ) {
-          match err {
-            @axiom.ActivityError::InvalidGateway(..) =>
-              Some("ActivityError::InvalidGateway")
-            _ => None
-          }
-        })
-      }),
-    },
   ]
 }
 
@@ -1976,38 +1796,104 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         res
       }),
     },
-    // 3. Well-formed Activity with group builds and dispatches end-to-end
+    // 3. Well-formed RecordStateMachine + ExternalProcess co-owning state_property dispatches & settles end-to-end
     {
-      name: "legal_twin_activity_with_group_dispatch",
+      name: "legal_twin_record_state_machine_and_external_process",
       run: LegalTwinRunner::Async(async fn(sur, _rng, tag) {
-        let head = mk_simple_interaction("lg" + tag + "head")
-        let a1 = mk_simple_interaction("lg" + tag + "a1")
-        let b1 = mk_simple_interaction("lg" + tag + "b1")
-        let grp = @axiom.ActivityGroup::any("lg" + tag + "grp", [
-          @axiom.Activity::new("lg" + tag + "brA", interactions=[a1]),
-          @axiom.Activity::new("lg" + tag + "brB", interactions=[b1]),
+        let job_name = "Lg" + tag + "EpJob"
+        let start_name = "lg" + tag + "start"
+        let proc_name = "lg" + tag + "proc"
+        let job_ent = @axiom.Entity::new(job_name, properties=[
+          @axiom.Property::string("status", nullable=true),
+          @axiom.Property::int(
+            "attempt_fence",
+            default_value=Some(
+              @axiom.DefaultValueSpec::Literal(Json::number(0.0)),
+            ),
+          ),
+          @axiom.Property::string("result_note", nullable=true),
         ])
-        let act_name = "lg" + tag + "act"
-        let act = @axiom.Activity::new(
-          act_name,
-          interactions=[head],
-          groups=[grp],
+        let rsm = @axiom.RecordStateMachineSpec::new(
+          state_property="status",
+          owned_properties=["result_note"],
+          states=[
+            @axiom.StateNodeSpec::new("draft"),
+            @axiom.StateNodeSpec::new("running"),
+            @axiom.StateNodeSpec::new("done"),
+          ],
+          initial_state="draft",
           transfers=[
-            @axiom.Transfer::new("t", source=head.name, target=grp.name),
+            @axiom.RecordStateTransferSpec::new(
+              current="draft",
+              next="running",
+              trigger_record=@axiom.interaction_event_entity_name,
+              target_id_path="payload.job_id",
+              trigger_mutation=@axiom.MutationEventKind::Create,
+              trigger_match=Some(
+                @axiom.BoolExp::atom(
+                  "interaction_name",
+                  @axiom.MatchOp::Eq(Json::string(start_name)),
+                ),
+              ),
+            ),
           ],
         )
-        let mgr = @axiom.ActivityManager::new([act]) catch {
-          err =>
-            return Err("ActivityManager::new failed: " + @debug.to_string(err))
-        }
-        let schema = mgr.build_schema(
-          entities=sur.entities,
-          relations=sur.relations,
-          dictionaries=sur.dictionaries,
-          event_sources=sur.event_sources,
-          interactions=sur.interactions,
-        ) catch {
-          err => return Err("build_schema failed: " + @debug.to_string(err))
+        let ep = @axiom.ExternalProcessSpec::new(
+          name=proc_name,
+          host_entity=job_name,
+          attempt_fence_property="attempt_fence",
+          outbox_topic="lg." + tag + ".jobs",
+          state_property=Some("status"),
+          trigger_state=Some("running"),
+          on_completed=[
+            @axiom.FieldPatchSpec::new(
+              property="status",
+              expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+            ),
+            @axiom.FieldPatchSpec::new(
+              property="result_note",
+              expr=@axiom.FieldPatchExpr::OutcomePath("note"),
+            ),
+          ],
+        )
+        let start_inter = @axiom.Interaction::public(
+          name=start_name,
+          action=@axiom.Action::new(
+            start_name,
+            kind=@axiom.ActionKind::Custom(start_name),
+          ),
+        )
+        let public_sur_inters = sur.interactions.map(fn(inter) {
+          @axiom.Interaction::public(
+            name=inter.name,
+            action=inter.action,
+            payload=inter.payload,
+            data=inter.data,
+            conditions=inter.conditions,
+          )
+        })
+        let schema = @axiom.Schema::compile([
+          @axiom.SchemaModule::new(
+            "lg_sur_" + tag,
+            entities=merge_entities(sur.entities, [job_ent]),
+            relations=sur.relations,
+            dictionaries=sur.dictionaries,
+            event_sources=sur.event_sources,
+            interactions=merge_interactions(public_sur_inters, [start_inter]),
+            computation_bindings=[
+              @axiom.ComputationBinding::new(
+                id=Some("rsm_" + tag),
+                target=@axiom.BindingTarget::Properties(
+                  record=job_name,
+                  properties=rsm.all_owned_properties(),
+                ),
+                spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
+              ),
+            ],
+            external_processes=[ep],
+          ),
+        ]) catch {
+          err => return Err("Schema::compile failed: " + @debug.to_string(err))
         }
         let db = @axiom.SqliteDriver::open_memory() catch {
           err => return Err("open_memory failed: " + @debug.to_string(err))
@@ -2017,43 +1903,47 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
           db,
           registry=@axiom.builtin_computation_registry(schema),
         )
-        mgr.bind_controller(ctrl)
-        mgr.register_step_action(act_name, head.name, fn(_w, _i, _a) { () })
-        mgr.register_step_action(act_name, a1.name, fn(_w, _i, _a) { () })
-        mgr.register_step_action(act_name, b1.name, fn(_w, _i, _a) { () })
+        let outbox = @axiom.OutboxEngine::new(schema)
+        let ep_engine = @axiom.ExternalProcessEngine::new(schema)
+        outbox.attach(ctrl)
+        ep_engine.attach(ctrl)
+        ctrl.register_action(start_name, fn(_w, _i) { () })
         let res : Result[Unit, String] = try {
           ctrl.setup()
-          let r1 = mgr.dispatch(
-            ctrl,
-            act_name,
-            head.name,
-            @axiom.InteractionContext::new(),
+          let rec = ctrl.create_fact(job_name, Map([]))
+          let jid = rec.id().unwrap()
+          let _ = ctrl.dispatch(
+            start_name,
+            @axiom.InteractionContext::new(
+              payload=Map([("job_id", @axiom.SqlValue::Text(jid))]),
+            ),
           )
-          let mut act_id = ""
-          for m in r1.mutations {
-            if m.record_name == @axiom.activity_entity_name {
-              act_id = m.record_id
-              break
+          let outcome = @axiom.settle_external_process(
+            ctrl,
+            proc_name,
+            jid,
+            1L,
+            @axiom.ExternalProcessOutcome::Completed(
+              Map([("note", Json::string("ok"))]),
+            ),
+          )
+          match outcome {
+            @axiom.SettleOutcome::Applied(..) => {
+              let after = ctrl
+                .find_one(
+                  job_name,
+                  @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(jid)),
+                )
+                .unwrap()
+              if after.get("status") == Some(@axiom.SqlValue::Text("done")) &&
+                after.get("result_note") == Some(@axiom.SqlValue::Text("ok")) {
+                Ok(())
+              } else {
+                Err("external process settlement did not converge status/note")
+              }
             }
-          }
-          if act_id.length() == 0 {
-            Err("activity dispatch did not emit _Activity_ record")
-          } else {
-            let _ = mgr.dispatch(
-              ctrl,
-              act_name,
-              a1.name,
-              @axiom.InteractionContext::new(),
-              activity_id=Some(act_id),
-            )
-            let (st, _ver) = mgr.get_state(ctrl, act_name, act_id) catch {
-              err => return Err("get_state failed: " + @debug.to_string(err))
-            }
-            if st.is_completed() {
-              Ok(())
-            } else {
-              Err("expected activity to complete after any-group branch")
-            }
+            other =>
+              Err("unexpected settle outcome: " + @debug.to_string(other))
           }
         } catch {
           err => Err("runtime error: " + @debug.to_string(err))
@@ -2648,11 +2538,11 @@ async test "[Q08-C2-T3] declaration_taboo_fuzz bad-truth sensitivity self-check"
   // 3. Fault injection: wrong error family MUST fail immediately (never treated as pass)
   let r3 = run_declaration_taboo_matrix(
     1,
-    fault=EvalFaultInjection::WrongErrorFamily("activity_cross_level_transfer"),
-    filter_cell=Some("activity_cross_level_transfer"),
+    fault=EvalFaultInjection::WrongErrorFamily("cyclic_computation_dependency"),
+    filter_cell=Some("cyclic_computation_dependency"),
   )
   assert_eq(r3.failures.length(), 1)
-  assert_eq(r3.failures[0].cell_name, "activity_cross_level_transfer")
+  assert_eq(r3.failures[0].cell_name, "cyclic_computation_dependency")
   assert_true(r3.failures[0].detail.contains("unexpected error variant"))
 
   // 4. Fault injection: breaking a legal twin MUST fail immediately

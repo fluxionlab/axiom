@@ -1,4 +1,4 @@
-// Root package of fluxionlab/axiom — unified facade over all 8 subpackages.
+// Root package of fluxionlab/axiom — unified facade over all 7 active subpackages.
 
 import {
   "fluxionlab/axiom/core",
@@ -6,7 +6,6 @@ import {
   "fluxionlab/axiom/storage",
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/computations",
-  "fluxionlab/axiom/activity",
   "fluxionlab/axiom/async_computations",
   "fluxionlab/axiom/migration",
 }

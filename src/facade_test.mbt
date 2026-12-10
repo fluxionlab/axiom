@@ -1,8 +1,8 @@
 ///|
-/// `[Q08-C1-F1]` Top-level `@axiom` facade blackbox test covering all 8 subpackages
-/// (`core`, `driver`, `storage`, `runtime`, `computations`, `activity`,
-/// `async_computations`, `migration`) using ONLY `@axiom.*` imports.
-async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-to-end" {
+/// Top-level `@axiom` facade blackbox test covering all 7 active subpackages
+/// (`core`, `driver`, `storage`, `runtime`, `computations`, `async_computations`,
+/// `migration`) and Axiom v2 capabilities using ONLY `@axiom.*` imports.
+async test "[Q06-C1-F1] top-level @axiom facade exercises all 7 subpackages end-to-end" {
   // 0. Root facade version & identifier helpers (core)
   assert_eq(@axiom.version(), "0.1.0")
   assert_true(@axiom.is_valid_identifier("Order"))
@@ -38,96 +38,97 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
   }
   assert_true(saw_driver_err)
 
-  // 2. Activity workflow definition & compiled graph node disambiguation (activity)
-  let submit_inter = @axiom.Interaction::new(
-    name="submit",
-    action=@axiom.Action::new(
-      "submit",
-      kind=@axiom.ActionKind::Custom("submit"),
-    ),
-  )
-  let review_a = @axiom.Interaction::new(
-    name="review_a",
-    action=@axiom.Action::new(
-      "review_a",
-      kind=@axiom.ActionKind::Custom("review_a"),
-    ),
-  )
-  let review_b = @axiom.Interaction::new(
-    name="review_b",
-    action=@axiom.Action::new(
-      "review_b",
-      kind=@axiom.ActionKind::Custom("review_b"),
-    ),
-  )
-  let approve_inter = @axiom.Interaction::new(
-    name="approve",
-    action=@axiom.Action::new(
-      "approve",
-      kind=@axiom.ActionKind::Custom("approve"),
-    ),
-  )
-  let reject_inter = @axiom.Interaction::new(
-    name="reject",
-    action=@axiom.Action::new(
-      "reject",
-      kind=@axiom.ActionKind::Custom("reject"),
-    ),
-  )
-
-  let review_group = @axiom.ActivityGroup::every("reviews", [
-    @axiom.Activity::new("branch_a", interactions=[review_a]),
-    @axiom.Activity::new("branch_b", interactions=[review_b]),
-  ])
-  let decision_gw = @axiom.Gateway::exclusive_split("decision")
-  let decision_join = @axiom.Gateway::exclusive_join("decision_join")
-  let approval_flow = @axiom.Activity::new(
-    "ApprovalFlow",
-    interactions=[submit_inter, approve_inter, reject_inter],
-    groups=[review_group],
-    gateways=[decision_gw, decision_join],
+  // 2. Domain schema assembled via Open Schema (`Schema::compile`) with entities,
+  //    relation, unique/identity, incremental computations (Count, Summation, Min,
+  //    Max, LatestBy, Lookup, KeyedProjection, RecordStateMachine, ScopedSequence),
+  //    dictionary, ExternalProcess, Outbox, and ScheduledTrigger (core + computations + async_computations)
+  let approval_rsm = @axiom.RecordStateMachineSpec::new(
+    state_property="review_status",
+    owned_properties=["reviewer", "decision_note"],
+    states=[
+      @axiom.StateNodeSpec::new("draft"),
+      @axiom.StateNodeSpec::new("screening"),
+      @axiom.StateNodeSpec::new("approved"),
+      @axiom.StateNodeSpec::new("rejected"),
+      @axiom.StateNodeSpec::new("expired"),
+    ],
+    initial_state="draft",
     transfers=[
-      @axiom.Transfer::new("t_submit", source="submit", target="reviews"),
-      @axiom.Transfer::new("t_reviewed", source="reviews", target="decision"),
-      @axiom.Transfer::conditional(
-        "t_approve",
-        source="decision",
-        target="approve",
-        predicate=@axiom.BoolExp::atom(
-          "approved",
-          @axiom.MatchOp::Eq(Json::boolean(true)),
+      @axiom.RecordStateTransferSpec::new(
+        current="draft",
+        next="screening",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.case_id",
+        trigger_mutation=@axiom.MutationEventKind::Create,
+        trigger_match=Some(
+          @axiom.BoolExp::atom(
+            "interaction_name",
+            @axiom.MatchOp::Eq(Json::string("submitReview")),
+          ),
         ),
-      ),
-      @axiom.Transfer::default_branch(
-        "t_reject",
-        source="decision",
-        target="reject",
-      ),
-      @axiom.Transfer::new(
-        "t_approve_join",
-        source="approve",
-        target="decision_join",
-      ),
-      @axiom.Transfer::new(
-        "t_reject_join",
-        source="reject",
-        target="decision_join",
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="reviewer",
+            expr=@axiom.FieldPatchExpr::EventPath("payload.reviewer"),
+          ),
+        ],
       ),
     ],
   )
-  let compiled_call = @axiom.ActivityCall::compile(approval_flow)
-  let submit_node = compiled_call.find_interaction_node("submit").unwrap()
-  let activity_node_id : @axiom.ActivityNodeId = submit_node.id
-  assert_true(compiled_call.is_start_node(activity_node_id))
+  let approval_ep = @axiom.ExternalProcessSpec::new(
+    name="approval_screening_proc",
+    host_entity="ApprovalCase",
+    attempt_fence_property="attempt_fence",
+    outbox_topic="approval.screening",
+    state_property=Some("review_status"),
+    trigger_state=Some("screening"),
+    input_projection=["case_code", "reviewer"],
+    timeout_ms=Some(10000L),
+    on_completed=[
+      @axiom.FieldPatchSpec::new(
+        property="review_status",
+        expr=@axiom.FieldPatchExpr::Literal(Json::string("approved")),
+      ),
+      @axiom.FieldPatchSpec::new(
+        property="decision_note",
+        expr=@axiom.FieldPatchExpr::OutcomePath("note"),
+      ),
+    ],
+    on_failed=[
+      @axiom.FieldPatchSpec::new(
+        property="review_status",
+        expr=@axiom.FieldPatchExpr::Literal(Json::string("rejected")),
+      ),
+    ],
+    on_expired=[
+      @axiom.FieldPatchSpec::new(
+        property="review_status",
+        expr=@axiom.FieldPatchExpr::Literal(Json::string("expired")),
+      ),
+    ],
+  )
+  let approval_case = @axiom.Entity::new("ApprovalCase", properties=[
+    @axiom.Property::string("case_code"),
+    @axiom.Property::string("review_status", nullable=true),
+    @axiom.Property::string("reviewer", nullable=true),
+    @axiom.Property::string("decision_note", nullable=true),
+    @axiom.Property::int(
+      "attempt_fence",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+  ])
 
-  let activity_mgr = @axiom.ActivityManager::new([approval_flow])
+  let catalog_item = @axiom.Entity::new("CatalogItem", properties=[
+    @axiom.Property::string("sku"),
+    @axiom.Property::string("title"),
+  ])
 
-  // 3. Domain schema with entities, relation, unique/identity, computations,
-  //    dictionary, and interaction merged with ActivityManager (core + activity)
   let customer_entity = @axiom.Entity::new(
     "Customer",
     properties=[
       @axiom.Property::string("code"),
+      @axiom.Property::string("featured_item_id", nullable=true),
+      @axiom.Property::string("featured_title", nullable=true),
       @axiom.Property::int(
         "order_count",
         computation=Some(
@@ -152,6 +153,9 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
           }),
         ),
       ),
+      @axiom.Property::int("min_order_amount", nullable=true),
+      @axiom.Property::int("max_order_amount", nullable=true),
+      @axiom.Property::string("latest_order_no", nullable=true),
     ],
     identity=Some(@axiom.EntityIdentity::new("customer_code", ["code"])),
   )
@@ -179,11 +183,26 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
     ],
   )
 
+  let order_seq_spec = @axiom.ScopedSequenceSpec::new(
+    name="facade_order_seq",
+    scope=[
+      @axiom.ScopedSequenceScopeItem::ScalarScope(
+        name="customer_code",
+        scalar_type=@axiom.ScalarType::String,
+        path="customer_code",
+      ),
+    ],
+    initial_value=1L,
+    step=1L,
+  )
+
   let order_entity_v1 = @axiom.Entity::new(
     "Order",
     properties=[
       @axiom.Property::string("order_no"),
+      @axiom.Property::string("customer_code"),
       @axiom.Property::int("amount"),
+      @axiom.Property::int("seq_no", nullable=true),
       @axiom.Property::string(
         "status",
         computation=Some(@axiom.ComputationSpec::StateMachine(order_sm)),
@@ -207,6 +226,11 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
     constraints=[@axiom.UniqueConstraint::new("uq_order_no", ["order_no"])],
   )
 
+  let order_summary_entity = @axiom.Entity::new("OrderSummary", properties=[
+    @axiom.Property::string("order_no"),
+    @axiom.Property::int("amount"),
+  ])
+
   let customer_orders_rel = @axiom.Relation::new(
     name=Some("CustomerOrders"),
     source="Customer",
@@ -216,7 +240,7 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
     cardinality=@axiom.Cardinality::OneToMany,
   )
 
-  let create_order_inter = @axiom.Interaction::new(
+  let create_order_inter = @axiom.Interaction::public(
     name="createOrder",
     action=@axiom.Action::new("createOrder", kind=@axiom.ActionKind::Create),
     payload=Some(
@@ -242,11 +266,19 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
     ),
   )
 
-  let approve_order_inter = @axiom.Interaction::new(
+  let approve_order_inter = @axiom.Interaction::public(
     name="approveOrder",
     action=@axiom.Action::new(
       "approveOrder",
       kind=@axiom.ActionKind::Custom("approveOrder"),
+    ),
+  )
+
+  let submit_review_inter = @axiom.Interaction::public(
+    name="submitReview",
+    action=@axiom.Action::new(
+      "submitReview",
+      kind=@axiom.ActionKind::Custom("submitReview"),
     ),
   )
 
@@ -258,18 +290,130 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
     ),
   )
 
-  let schema_v1 = activity_mgr.build_schema(
-    entities=[customer_entity, order_entity_v1],
-    relations=[customer_orders_rel],
-    dictionaries=[gmv_dict],
-    interactions=[create_order_inter, approve_order_inter],
-  )
+  let v2_bindings : Array[@axiom.ComputationBinding] = [
+    @axiom.ComputationBinding::new(
+      id=Some("rsm_approval_case"),
+      target=@axiom.BindingTarget::Properties(
+        record="ApprovalCase",
+        properties=approval_rsm.all_owned_properties(),
+      ),
+      spec=@axiom.ComputationSpec::RecordStateMachine(approval_rsm),
+    ),
+    @axiom.ComputationBinding::new(
+      id=Some("lookup_customer_featured"),
+      target=@axiom.BindingTarget::Properties(record="Customer", properties=[
+        "featured_title",
+      ]),
+      spec=@axiom.ComputationSpec::Lookup(
+        @axiom.LookupSpec::new(
+          pointer_property="featured_item_id",
+          target_entity="CatalogItem",
+          projections=[
+            @axiom.LookupProjectionField::new(
+              host_property="featured_title",
+              target_property="title",
+            ),
+          ],
+        ),
+      ),
+    ),
+    @axiom.ComputationBinding::new(
+      id=Some("min_customer_order"),
+      target=@axiom.BindingTarget::Property(
+        record="Customer",
+        property="min_order_amount",
+      ),
+      spec=@axiom.ComputationSpec::Min(
+        @axiom.MinSpec::new(
+          record_name="Order",
+          value_field="amount",
+          property_name=Some("orders"),
+        ),
+      ),
+    ),
+    @axiom.ComputationBinding::new(
+      id=Some("max_customer_order"),
+      target=@axiom.BindingTarget::Property(
+        record="Customer",
+        property="max_order_amount",
+      ),
+      spec=@axiom.ComputationSpec::Max(
+        @axiom.MaxSpec::new(
+          record_name="Order",
+          value_field="amount",
+          property_name=Some("orders"),
+        ),
+      ),
+    ),
+    @axiom.ComputationBinding::new(
+      id=Some("latest_customer_order"),
+      target=@axiom.BindingTarget::Property(
+        record="Customer",
+        property="latest_order_no",
+      ),
+      spec=@axiom.ComputationSpec::LatestBy(
+        @axiom.LatestBySpec::new(
+          record_name="Order",
+          order_field="amount",
+          value_field="order_no",
+          property_name=Some("orders"),
+        ),
+      ),
+    ),
+    @axiom.ComputationBinding::new(
+      id=Some("kp_order_summary"),
+      target=@axiom.BindingTarget::Entity("OrderSummary"),
+      spec=@axiom.ComputationSpec::KeyedProjection(
+        @axiom.KeyedProjectionSpec::single_source(
+          record_name="Order",
+          key_properties=["order_no"],
+          callback_name="project_order_summary",
+          attribute_query=["order_no", "amount"],
+        ),
+      ),
+    ),
+    @axiom.ComputationBinding::new(
+      id=Some("seq_order_no"),
+      target=@axiom.BindingTarget::Property(record="Order", property="seq_no"),
+      spec=@axiom.ComputationSpec::ScopedSequence(order_seq_spec),
+    ),
+  ]
 
-  // 4. SQLite driver, Controller, ManualClock, Computations, AsyncEngine, MigrationEngine
+  let schema_v1 = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "facade_v1_mod",
+      entities=[
+        catalog_item, customer_entity, order_entity_v1, order_summary_entity, approval_case,
+      ],
+      relations=[customer_orders_rel],
+      dictionaries=[gmv_dict],
+      interactions=[
+        create_order_inter, approve_order_inter, submit_review_inter,
+      ],
+      computation_bindings=v2_bindings,
+      external_processes=[approval_ep],
+    ),
+  ])
+
+  // 3. SQLite driver, Controller, ManualClock, Computations, Outbox/Trigger/ExternalProcess/AsyncEngine, MigrationEngine
   let sqlite = @axiom.SqliteDriver::open_memory()
   let clock = @axiom.ManualClock::new(initial_ms=1700000000000L)
   let trace_book = @axiom.ExecutionTraceBook::new()
   let callbacks = @axiom.ComputationCallbacks::new()
+  callbacks.register_keyed_projection("project_order_summary", fn(
+    _ctx,
+    _alias,
+    rec,
+    _deps,
+  ) {
+    let ono = rec.get("order_no").unwrap()
+    let amt = rec.get("amount").unwrap()
+    [
+      @axiom.TransformRowOutput::entity(
+        Map([("order_no", ono), ("amount", amt)]),
+      ),
+    ]
+  })
   let registry = @axiom.builtin_computation_registry(
     schema_v1,
     tracer=Some(trace_book),
@@ -282,7 +426,12 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
     registry~,
     config=@axiom.ControllerConfig::default(),
   )
-  activity_mgr.bind_controller(ctrl_v1)
+  let outbox_engine = @axiom.OutboxEngine::new(schema_v1, clock~)
+  let trigger_engine = @axiom.ScheduledTriggerEngine::new(schema_v1, clock~)
+  let ep_engine = @axiom.ExternalProcessEngine::new(schema_v1, clock~)
+  outbox_engine.attach(ctrl_v1)
+  trigger_engine.attach(ctrl_v1)
+  ep_engine.attach(ctrl_v1)
 
   // Register AsyncComputationEngine for Order.risk_badge (async_computations)
   let async_engine = @axiom.AsyncComputationEngine::new()
@@ -332,11 +481,13 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
   )
   async_engine.attach(ctrl_v1)
 
-  // Inspect ComputationSourceMap & disambiguated ComputationNodeId (runtime)
+  // Inspect ComputationSourceMap & both direct `@axiom.NodeId` and alias `ComputationNodeId` (runtime)
   let source_map = ctrl_v1.build_source_map()
   assert_true(source_map.node_count() >= 4)
   let first_comp_node_id : @axiom.ComputationNodeId = source_map.nodes[0].node_id
+  let direct_node_id : @axiom.NodeId = source_map.nodes[0].node_id
   assert_eq(first_comp_node_id.index, 0)
+  assert_eq(direct_node_id, first_comp_node_id)
 
   // Register condition, actions, and post_commit hook (runtime)
   ctrl_v1.register_condition("pos_amt", fn(cctx) {
@@ -353,54 +504,19 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
       "Order",
       Map([
         ("order_no", @axiom.SqlValue::Text(order_no)),
+        ("customer_code", @axiom.SqlValue::Text("ACME")),
         ("amount", @axiom.SqlValue::Int(amt)),
       ]),
     )
     let _ = wctx.create_relation("CustomerOrders", cid, ord.id().unwrap())
   })
   ctrl_v1.register_action("approveOrder", fn(_wctx, _ictx) { () })
+  ctrl_v1.register_action("submitReview", fn(_wctx, _ictx) { () })
 
   let post_commit_events : Array[String] = []
   ctrl_v1.register_post_commit("createOrder", fn(pctx) {
     post_commit_events.push(pctx.event_id)
     Some(Json::string("notified"))
-  })
-
-  // Register activity step actions
-  activity_mgr.register_step_action("ApprovalFlow", "submit", fn(
-    _wctx,
-    _ictx,
-    _aid,
-  ) {
-    ()
-  })
-  activity_mgr.register_step_action("ApprovalFlow", "review_a", fn(
-    _wctx,
-    _ictx,
-    _aid,
-  ) {
-    ()
-  })
-  activity_mgr.register_step_action("ApprovalFlow", "review_b", fn(
-    _wctx,
-    _ictx,
-    _aid,
-  ) {
-    ()
-  })
-  activity_mgr.register_step_action("ApprovalFlow", "approve", fn(
-    _wctx,
-    _ictx,
-    _aid,
-  ) {
-    ()
-  })
-  activity_mgr.register_step_action("ApprovalFlow", "reject", fn(
-    _wctx,
-    _ictx,
-    _aid,
-  ) {
-    ()
   })
 
   // Install V1 schema with MigrationEngine (migration + runtime)
@@ -412,17 +528,39 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
   assert_true(setup_outcome.installed)
   assert_true(@axiom.load_migration_manifest(sqlite) is Some(_))
 
-  // 5. Exercise Entity.identity idempotency & storage query/modifier/atomic (storage)
+  // 5. Exercise Entity.identity idempotency, Lookup, KeyedProjection, Min/Max/LatestBy, and reserve_sequence_range
+  let item = ctrl_v1.create_fact(
+    "CatalogItem",
+    Map([
+      ("sku", @axiom.SqlValue::Text("SKU-1")),
+      ("title", @axiom.SqlValue::Text("Pro Workstation")),
+    ]),
+  )
+  let item_id = item.id().unwrap()
   let cust1 = ctrl_v1.create_fact(
     "Customer",
-    Map([("code", @axiom.SqlValue::Text("ACME"))]),
+    Map([
+      ("code", @axiom.SqlValue::Text("ACME")),
+      ("featured_item_id", @axiom.SqlValue::Text(item_id)),
+    ]),
   )
   let cust1_dup = ctrl_v1.create_fact(
     "Customer",
-    Map([("code", @axiom.SqlValue::Text("ACME"))]),
+    Map([
+      ("code", @axiom.SqlValue::Text("ACME")),
+      ("featured_item_id", @axiom.SqlValue::Text(item_id)),
+    ]),
   )
   assert_eq(cust1.id(), cust1_dup.id())
   let cust_id = cust1.id().unwrap()
+  let seq_key = @axiom.encode_scoped_sequence_key(
+    order_seq_spec,
+    Map([("customer_code", @axiom.SqlValue::Text("ACME"))]),
+  )
+  let reserved : @axiom.ReservedSequenceRange = @axiom.reserve_sequence_range(
+    ctrl_v1, order_seq_spec, seq_key, 3,
+  )
+  assert_eq(reserved.values(), [1L, 2L, 3L])
 
   // Verify condition admission denial raises typed RuntimeError
   let mut denied = false
@@ -477,7 +615,7 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
   )
   assert_eq(bt_res.value, "ok")
 
-  // Verify incremental Count, Summation, and global RealDictionary
+  // Verify incremental Count, Summation, Min, Max, LatestBy, Lookup, KeyedProjection, and RealDictionary
   let refreshed_cust = ctrl_v1
     .find_one(
       "Customer",
@@ -490,6 +628,23 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
     refreshed_cust.get("total_amount"),
     Some(@axiom.SqlValue::Float(1000.0)),
   )
+  assert_eq(
+    refreshed_cust.get("min_order_amount"),
+    Some(@axiom.SqlValue::Int(250L)),
+  )
+  assert_eq(
+    refreshed_cust.get("max_order_amount"),
+    Some(@axiom.SqlValue::Int(750L)),
+  )
+  assert_eq(
+    refreshed_cust.get("latest_order_no"),
+    Some(@axiom.SqlValue::Text("ORD-2")),
+  )
+  assert_eq(
+    refreshed_cust.get("featured_title"),
+    Some(@axiom.SqlValue::Text("Pro Workstation")),
+  )
+  assert_eq(ctrl_v1.find_records("OrderSummary").length(), 2)
   assert_eq(
     ctrl_v1.get_global_value("global_order_count"),
     Some(@axiom.SqlValue::Int(2L)),
@@ -533,67 +688,76 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
     .unwrap()
   assert_eq(order2_after.get("status"), Some(@axiom.SqlValue::Text("approved")))
 
-  // 6. Exercise Activity workflow end-to-end (activity)
-  let act_start = activity_mgr.dispatch(
-    ctrl_v1,
-    "ApprovalFlow",
-    "submit",
-    @axiom.InteractionContext::new(),
+  // 6. Exercise RecordStateMachine + ExternalProcess + Outbox + ScheduledTrigger end-to-end
+  let approval_rec = ctrl_v1.create_fact(
+    "ApprovalCase",
+    Map([("case_code", @axiom.SqlValue::Text("CASE-1"))]),
   )
-  let act_id = act_start.mutations
-    .iter()
-    .filter(fn(m) { m.record_name == @axiom.activity_entity_name })
-    .head()
-    .unwrap().record_id
-
-  // Out-of-order step fails with typed ActivityStateError
-  let mut saw_not_avail = false
-  try {
-    let _ = activity_mgr.dispatch(
-      ctrl_v1,
-      "ApprovalFlow",
-      "approve",
-      @axiom.InteractionContext::new(),
-      activity_id=Some(act_id),
-    )
-  } catch {
-    err =>
-      match @axiom.classify_runtime_error(err) {
-        Some(@axiom.ActivityStateError::InteractionNotAvailable(..)) =>
-          saw_not_avail = true
-        _ => ()
-      }
-  }
-  assert_true(saw_not_avail)
-
-  let _ = activity_mgr.dispatch(
-    ctrl_v1,
-    "ApprovalFlow",
-    "review_a",
-    @axiom.InteractionContext::new(),
-    activity_id=Some(act_id),
-  )
-  let _ = activity_mgr.dispatch(
-    ctrl_v1,
-    "ApprovalFlow",
-    "review_b",
+  let case_id = approval_rec.id().unwrap()
+  let _ = ctrl_v1.dispatch(
+    "submitReview",
     @axiom.InteractionContext::new(
-      payload=Map([("approved", @axiom.SqlValue::Bool(true))]),
+      payload=Map([
+        ("case_id", @axiom.SqlValue::Text(case_id)),
+        ("reviewer", @axiom.SqlValue::Text("alice")),
+      ]),
     ),
-    activity_id=Some(act_id),
   )
-  let _ = activity_mgr.dispatch(
+  let outbox_batch = outbox_engine.claim_outbox_batch(
+    sqlite,
+    "worker-1",
+    topic=Some("approval.screening"),
+    limit=10,
+  )
+  assert_eq(outbox_batch.length(), 1)
+  assert_true(outbox_engine.ack_outbox(sqlite, outbox_batch[0].id, "worker-1"))
+
+  // Stale fence is ignored safely without mutating the host record
+  let stale_settle = @axiom.settle_external_process(
     ctrl_v1,
-    "ApprovalFlow",
-    "approve",
-    @axiom.InteractionContext::new(),
-    activity_id=Some(act_id),
+    "approval_screening_proc",
+    case_id,
+    99L,
+    @axiom.ExternalProcessOutcome::Completed(
+      Map([("note", Json::string("stale"))]),
+    ),
   )
-  let (final_act_state, final_ver) = activity_mgr.get_state(
-    ctrl_v1, "ApprovalFlow", act_id,
+  assert_true(stale_settle is @axiom.SettleOutcome::StaleAttemptIgnored(..))
+
+  // Matching fence settles atomically and applies pure FieldPatchSpec AST
+  let applied_settle = @axiom.settle_external_process(
+    ctrl_v1,
+    "approval_screening_proc",
+    case_id,
+    1L,
+    @axiom.ExternalProcessOutcome::Completed(
+      Map([("note", Json::string("cleared"))]),
+    ),
   )
-  assert_true(final_act_state.is_completed())
-  assert_true(final_ver >= 4L)
+  assert_true(applied_settle is @axiom.SettleOutcome::Applied(..))
+  let settled_case = ctrl_v1
+    .find_one(
+      "ApprovalCase",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(case_id)),
+    )
+    .unwrap()
+  assert_eq(
+    settled_case.get("review_status"),
+    Some(@axiom.SqlValue::Text("approved")),
+  )
+  assert_eq(
+    settled_case.get("decision_note"),
+    Some(@axiom.SqlValue::Text("cleared")),
+  )
+  // Trigger table & top-level drain_due_triggers helper accessible via @axiom
+  assert_eq(@axiom.outbox_table_name, "_Outbox_")
+  assert_eq(@axiom.scheduled_trigger_table_name, "_ScheduledTrigger_")
+  let drained = @axiom.drain_due_triggers(
+    ctrl_v1,
+    now_ms=Some(1700000020000L),
+    limit=10,
+  )
+  assert_true(drained.length() >= 0)
 
   // 7. Exercise AsyncComputationEngine delivery & cleanup (async_computations)
   let tasks = async_engine.list_tasks(sqlite, "property:Order.risk_badge")
@@ -634,12 +798,14 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
   ])
   assert_eq(cleanup_reports[0].removed, 2L)
 
-  // 8. Exercise online V1 -> V2 Schema Migration with default backfill (migration)
+  // 8. Exercise online V1 -> V2 Schema Migration with default backfill & v2 stats (migration)
   let order_entity_v2 = @axiom.Entity::new(
     "Order",
     properties=[
       @axiom.Property::string("order_no"),
+      @axiom.Property::string("customer_code"),
       @axiom.Property::int("amount"),
+      @axiom.Property::int("seq_no", nullable=true),
       @axiom.Property::string(
         "currency",
         default_value=Some(
@@ -668,17 +834,29 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
     ],
     constraints=[@axiom.UniqueConstraint::new("uq_order_no", ["order_no"])],
   )
-  let schema_v2 = activity_mgr.build_schema(
-    entities=[customer_entity, order_entity_v2],
-    relations=[customer_orders_rel],
-    dictionaries=[gmv_dict],
-    interactions=[create_order_inter, approve_order_inter],
-  )
+  let schema_v2 = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "facade_v2_mod",
+      entities=[
+        catalog_item, customer_entity, order_entity_v2, order_summary_entity, approval_case,
+      ],
+      relations=[customer_orders_rel],
+      dictionaries=[gmv_dict],
+      interactions=[
+        create_order_inter, approve_order_inter, submit_review_inter,
+      ],
+      computation_bindings=v2_bindings,
+      external_processes=[approval_ep],
+    ),
+  ])
   let ctrl_v2 = @axiom.Controller::new(
     schema_v2,
     sqlite,
     clock~,
-    registry=@axiom.builtin_computation_registry(schema_v2),
+    registry=@axiom.builtin_computation_registry(
+      schema_v2,
+      callbacks=Some(callbacks),
+    ),
   )
   async_engine.attach(ctrl_v2)
 
@@ -686,9 +864,17 @@ async test "[Q08-C1-F1] top-level @axiom facade exercises all 8 subpackages end-
   let approved = @axiom.approve_migration_diff(diff, [])
   let plan = migration_engine.migrate(
     ctrl_v2,
-    options=@axiom.MigrationOptions::new(approved_diff=Some(approved)),
+    options=@axiom.MigrationOptions::new(
+      approved_diff=Some(approved),
+      batch_size=Some(50),
+    ),
   )
   assert_eq(plan.fact_property_backfills.length(), 1)
+  let stats : @axiom.MigrationExecutionStats = plan.execution_stats
+  assert_true(stats.set_based_sql_backfills >= 1)
+  let _strat : @axiom.TakeoverStrategy = @axiom.TakeoverStrategy::TakeoverWithBackfill
+  let _evo : @axiom.ColumnEvolutionKind = @axiom.ColumnEvolutionKind::IntToFloat
+  assert_eq(@axiom.migration_lock_table_name, "_MigrationLock_")
   let order2_v2 = ctrl_v2
     .find_one(
       "Order",
