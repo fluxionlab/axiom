@@ -2031,13 +2031,13 @@ async fn run_c1_a4_advanced_scenario(
   assert_bool_sql(
     p1_c1.get("every_active_review_link_ok"),
     true,
-    "D-C2-01 link status=ok wins over doc status=draft",
+    "relation-priority link status=ok wins over doc status=draft",
   )
   // Doc status is "draft" -> any_active_doc_status_pub MUST be false!
   assert_bool_sql(
     p1_c1.get("any_active_doc_status_pub"),
     false,
-    "D-C2-01 doc status=draft",
+    "relation-priority doc status=draft",
   )
   // Update d1.status -> "published": any_active_doc_status_pub becomes true, link status still "ok" -> true!
   let _ = controller.update_fact(
@@ -2054,12 +2054,12 @@ async fn run_c1_a4_advanced_scenario(
   assert_bool_sql(
     p1_c2.get("every_active_review_link_ok"),
     true,
-    "D-C2-01 link status still ok",
+    "relation-priority link status still ok",
   )
   assert_bool_sql(
     p1_c2.get("any_active_doc_status_pub"),
     true,
-    "D-C2-01 doc status->published",
+    "relation-priority doc status->published",
   )
   // Now make d1 inactive (leaves BA_ActiveDoc view!): BOTH must become false!
   let _ = controller.update_fact(
@@ -2076,12 +2076,12 @@ async fn run_c1_a4_advanced_scenario(
   assert_bool_sql(
     p1_c3.get("every_active_review_link_ok"),
     false,
-    "D-C2-01 doc left view -> empty -> false",
+    "relation-priority doc left view -> empty -> false",
   )
   assert_bool_sql(
     p1_c3.get("any_active_doc_status_pub"),
     false,
-    "D-C2-01 doc left view -> any false",
+    "relation-priority doc left view -> any false",
   )
   // Re-activate d1 (re-enters BA_ActiveDoc view!): BOTH restore true!
   let _ = controller.update_fact(
@@ -2098,12 +2098,12 @@ async fn run_c1_a4_advanced_scenario(
   assert_bool_sql(
     p1_c4.get("every_active_review_link_ok"),
     true,
-    "D-C2-01 doc re-entered view -> true",
+    "relation-priority doc re-entered view -> true",
   )
   assert_bool_sql(
     p1_c4.get("any_active_doc_status_pub"),
     true,
-    "D-C2-01 doc re-entered view -> any true",
+    "relation-priority doc re-entered view -> any true",
   )
 
   // 3. Symmetric self-relation (including self-loop!)
@@ -3141,27 +3141,27 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   assert_bool_sql(
     p1_after_drop.get("any_and"),
     false,
-    "D-C4-01 Case 1: Any AND dual (10,true)->(1,false) MUST become false",
+    "dual-predicate Case 1: Any AND dual (10,true)->(1,false) MUST become false",
   )
   assert_bool_sql(
     p1_after_drop.get("every_and_vac"),
     false,
-    "D-C4-01 Case 3: Every AND vac dual -> false",
+    "dual-predicate Case 3: Every AND vac dual -> false",
   )
   assert_bool_sql(
     p1_after_drop.get("every_and_ne"),
     false,
-    "D-C4-01 Case 3: Every AND ne dual -> false",
+    "dual-predicate Case 3: Every AND ne dual -> false",
   )
   assert_bool_sql(
     p1_after_drop.get("every_or_vac"),
     false,
-    "D-C4-01 Case 2 prep: Every OR vac -> false",
+    "dual-predicate Case 2 prep: Every OR vac -> false",
   )
   assert_bool_sql(
     p1_after_drop.get("every_or_ne"),
     false,
-    "D-C4-01 Case 2 prep: Every OR ne -> false",
+    "dual-predicate Case 2 prep: Every OR ne -> false",
   )
   // ExecutionTrace verification:
   // Persisted dual counters keep BOTH Any AND and Every AND strictly O(1) Incremental (full=0)!
@@ -3199,27 +3199,27 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   assert_bool_sql(
     p1_after_restore.get("every_or_vac"),
     true,
-    "D-C4-01 Case 2: Every OR vac dual (1,false)->(10,true) MUST restore true",
+    "dual-predicate Case 2: Every OR vac dual (1,false)->(10,true) MUST restore true",
   )
   assert_bool_sql(
     p1_after_restore.get("every_or_ne"),
     true,
-    "D-C4-01 Case 2: Every OR ne dual (1,false)->(10,true) MUST restore true",
+    "dual-predicate Case 2: Every OR ne dual (1,false)->(10,true) MUST restore true",
   )
   assert_bool_sql(
     p1_after_restore.get("every_and_vac"),
     true,
-    "D-C4-01 Case 3: Every AND vac dual (1,false)->(10,true) MUST restore true",
+    "dual-predicate Case 3: Every AND vac dual (1,false)->(10,true) MUST restore true",
   )
   assert_bool_sql(
     p1_after_restore.get("every_and_ne"),
     true,
-    "D-C4-01 Case 3: Every AND ne dual (1,false)->(10,true) MUST restore true",
+    "dual-predicate Case 3: Every AND ne dual (1,false)->(10,true) MUST restore true",
   )
   assert_bool_sql(
     p1_after_restore.get("any_and"),
     true,
-    "D-C4-01 Case 1 restore: Any AND short-circuits to true",
+    "dual-predicate Case 1 restore: Any AND short-circuits to true",
   )
   // ExecutionTrace verification:
   // Persisted dual counters keep Every OR, Every AND, and Any AND strictly O(1) Incremental (ZERO full recompute)!
@@ -3433,17 +3433,17 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   assert_bool_sql(
     p2_exited.get("any_active_high"),
     false,
-    "D-C4-01 Case 4A: FilteredEntity exit + link drop MUST flip Any to false",
+    "dual-predicate Case 4A: FilteredEntity exit + link drop MUST flip Any to false",
   )
   assert_bool_sql(
     p2_exited.get("every_active_high_ne"),
     false,
-    "D-C4-01 Case 4A: FilteredEntity exit -> empty -> Every(not_empty=true) false",
+    "dual-predicate Case 4A: FilteredEntity exit -> empty -> Every(not_empty=true) false",
   )
   assert_bool_sql(
     p2_exited.get("every_active_high_vac"),
     true,
-    "D-C4-01 Case 4A: FilteredEntity exit -> empty -> Every(not_empty=false) true",
+    "dual-predicate Case 4A: FilteredEntity exit -> empty -> Every(not_empty=false) true",
   )
   assert_eq(tr_any_active.full_recompute_count(), active_full_before)
   assert_true(tr_any_active.incremental_count() > active_inc_before)
@@ -3470,17 +3470,17 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   assert_bool_sql(
     p2_reentered.get("any_active_high"),
     true,
-    "D-C4-01 Case 4B: FilteredEntity re-entry + link restore -> Any true",
+    "dual-predicate Case 4B: FilteredEntity re-entry + link restore -> Any true",
   )
   assert_bool_sql(
     p2_reentered.get("every_active_high_ne"),
     true,
-    "D-C4-01 Case 4B: FilteredEntity re-entry + link restore -> Every(ne) true",
+    "dual-predicate Case 4B: FilteredEntity re-entry + link restore -> Every(ne) true",
   )
   assert_bool_sql(
     p2_reentered.get("every_active_high_vac"),
     true,
-    "D-C4-01 Case 4B: FilteredEntity re-entry + link restore -> Every(vac) true",
+    "dual-predicate Case 4B: FilteredEntity re-entry + link restore -> Every(vac) true",
   )
 
   // Order B reverse: target exits D4ActiveTag FIRST, THEN link score drops 10 -> 1
@@ -3505,17 +3505,17 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   assert_bool_sql(
     p2_exited_rev.get("any_active_high"),
     false,
-    "D-C4-01 Case 4C: target-first view exit + link drop -> Any false",
+    "dual-predicate Case 4C: target-first view exit + link drop -> Any false",
   )
   assert_bool_sql(
     p2_exited_rev.get("every_active_high_ne"),
     false,
-    "D-C4-01 Case 4C: target-first view exit -> Every(ne) false",
+    "dual-predicate Case 4C: target-first view exit -> Every(ne) false",
   )
   assert_bool_sql(
     p2_exited_rev.get("every_active_high_vac"),
     true,
-    "D-C4-01 Case 4C: target-first view exit -> Every(vac) true",
+    "dual-predicate Case 4C: target-first view exit -> Every(vac) true",
   )
 
   // --- Case 5: Reverse TargetToSource dual update (link.score + source D4RevProj.enabled) ---
@@ -3577,12 +3577,12 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   assert_bool_sql(
     t1_rev_drop.get("any_rev_and"),
     false,
-    "D-C4-01 Case 5: Reverse TargetToSource Any AND dual (10,true)->(1,false) MUST become false",
+    "dual-predicate Case 5: Reverse TargetToSource Any AND dual (10,true)->(1,false) MUST become false",
   )
   assert_bool_sql(
     t1_rev_drop.get("every_rev_or_ne"),
     false,
-    "D-C4-01 Case 5: Reverse TargetToSource Every OR dual -> false",
+    "dual-predicate Case 5: Reverse TargetToSource Every OR dual -> false",
   )
 
   let _ = controller.dispatch(
@@ -3605,12 +3605,12 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   assert_bool_sql(
     t1_rev_restore.get("any_rev_and"),
     true,
-    "D-C4-01 Case 5: Reverse TargetToSource Any AND dual restore -> true",
+    "dual-predicate Case 5: Reverse TargetToSource Any AND dual restore -> true",
   )
   assert_bool_sql(
     t1_rev_restore.get("every_rev_or_ne"),
     true,
-    "D-C4-01 Case 5: Reverse TargetToSource Every OR dual (1,false)->(10,true) MUST restore true",
+    "dual-predicate Case 5: Reverse TargetToSource Every OR dual (1,false)->(10,true) MUST restore true",
   )
 
   // --- Case 6: Symmetric JoinTableLink dual update (link.weight + peer.online) ---
@@ -3658,12 +3658,12 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   assert_bool_sql(
     n1_sym_drop.get("any_sym_and"),
     false,
-    "D-C4-01 Case 6: Symmetric Any AND dual (10,true)->(1,false) MUST become false",
+    "dual-predicate Case 6: Symmetric Any AND dual (10,true)->(1,false) MUST become false",
   )
   assert_bool_sql(
     n1_sym_drop.get("every_sym_or_ne"),
     false,
-    "D-C4-01 Case 6: Symmetric Every OR dual -> false",
+    "dual-predicate Case 6: Symmetric Every OR dual -> false",
   )
 
   let _ = controller.dispatch(
@@ -3686,12 +3686,12 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   assert_bool_sql(
     n1_sym_restore.get("any_sym_and"),
     true,
-    "D-C4-01 Case 6: Symmetric Any AND restore -> true",
+    "dual-predicate Case 6: Symmetric Any AND restore -> true",
   )
   assert_bool_sql(
     n1_sym_restore.get("every_sym_or_ne"),
     true,
-    "D-C4-01 Case 6: Symmetric Every OR dual (1,false)->(10,true) MUST restore true",
+    "dual-predicate Case 6: Symmetric Every OR dual (1,false)->(10,true) MUST restore true",
   )
 
   // --- Case 8: Fresh-DB full-recompute oracle reconciliation ---
@@ -4108,7 +4108,7 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   controller.register_after_dispatch("d6_emp_update_and_abort", _adctx => {
     raise @runtime.RuntimeError::ComputationFailed(
       computation="d6_emp_update_and_abort",
-      message="intentional rollback for D-C6-01 verification",
+      message="intentional rollback for self-referencing inline FK verification",
     )
   })
 
@@ -4216,17 +4216,17 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   assert_bool_sql(
     e1_a.get("mgr_any"),
     true,
-    "D-C6-01 Case A: emp1 mgr_any after boss.active=true",
+    "self-ref Case A: emp1 mgr_any after boss.active=true",
   )
   assert_bool_sql(
     e1_a.get("mgr_every_vac"),
     true,
-    "D-C6-01 Case A: emp1 mgr_every_vac after boss.active=true",
+    "self-ref Case A: emp1 mgr_every_vac after boss.active=true",
   )
   assert_bool_sql(
     e1_a.get("mgr_every_ne"),
     true,
-    "D-C6-01 Case A: emp1 mgr_every_ne after boss.active=true",
+    "self-ref Case A: emp1 mgr_every_ne after boss.active=true",
   )
   // Boss itself has manager == null -> MUST NOT be corrupted by boss.active=true!
   assert_eq(b_a.get("mgr_cnt"), Some(@driver.SqlValue::Int(0L)))
@@ -4344,17 +4344,17 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   assert_bool_sql(
     jr_b.get("mgr_any"),
     true,
-    "D-C6-01 Case B: jr after manager=ceo(active) mgr_any",
+    "self-ref Case B: jr after manager=ceo(active) mgr_any",
   )
   assert_bool_sql(
     jr_b.get("mgr_every_vac"),
     true,
-    "D-C6-01 Case B: jr after manager=ceo(active) mgr_every_vac",
+    "self-ref Case B: jr after manager=ceo(active) mgr_every_vac",
   )
   assert_bool_sql(
     jr_b.get("mgr_every_ne"),
     true,
-    "D-C6-01 Case B: jr after manager=ceo(active) mgr_every_ne",
+    "self-ref Case B: jr after manager=ceo(active) mgr_every_ne",
   )
 
   // --- Case C: jr2.manager: null -> inact (inact.active=false, jr2.active=true) ---
@@ -4393,17 +4393,17 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   assert_bool_sql(
     jr2_c.get("mgr_every_vac"),
     false,
-    "D-C6-01 Case C: jr2 after manager=inact(inactive) mgr_every_vac",
+    "self-ref Case C: jr2 after manager=inact(inactive) mgr_every_vac",
   )
   assert_bool_sql(
     jr2_c.get("mgr_every_ne"),
     false,
-    "D-C6-01 Case C: jr2 after manager=inact(inactive) mgr_every_ne",
+    "self-ref Case C: jr2 after manager=inact(inactive) mgr_every_ne",
   )
   assert_bool_sql(
     jr2_c.get("mgr_any"),
     false,
-    "D-C6-01 Case C: jr2 after manager=inact(inactive) mgr_any",
+    "self-ref Case C: jr2 after manager=inact(inactive) mgr_any",
   )
 
   // --- Case D: Self-loop solo.manager = solo + active flips + unbind + simultaneous bind+activate ---
@@ -4433,7 +4433,7 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   assert_bool_sql(
     s_d1.get("mgr_every_vac"),
     false,
-    "D-C6-01 Case D1: solo self-loop inactive mgr_every_vac",
+    "self-ref Case D1: solo self-loop inactive mgr_every_vac",
   )
   assert_bool_sql(s_d1.get("mgr_every_ne"), false, "Case D1 mgr_every_ne")
   assert_bool_sql(s_d1.get("mgr_any"), false, "Case D1 mgr_any")
@@ -4453,17 +4453,17 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   assert_bool_sql(
     s_d2.get("mgr_any"),
     true,
-    "D-C6-01 Case D2: solo self-loop active=true mgr_any",
+    "self-ref Case D2: solo self-loop active=true mgr_any",
   )
   assert_bool_sql(
     s_d2.get("mgr_every_vac"),
     true,
-    "D-C6-01 Case D2: solo self-loop active=true mgr_every_vac",
+    "self-ref Case D2: solo self-loop active=true mgr_every_vac",
   )
   assert_bool_sql(
     s_d2.get("mgr_every_ne"),
     true,
-    "D-C6-01 Case D2: solo self-loop active=true mgr_every_ne",
+    "self-ref Case D2: solo self-loop active=true mgr_every_ne",
   )
 
   // D3: Flip solo.active: true -> false
@@ -4481,7 +4481,7 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   assert_bool_sql(
     s_d3.get("mgr_every_vac"),
     false,
-    "D-C6-01 Case D3: solo self-loop active=false mgr_every_vac",
+    "self-ref Case D3: solo self-loop active=false mgr_every_vac",
   )
   assert_bool_sql(s_d3.get("mgr_every_ne"), false, "Case D3 mgr_every_ne")
   assert_bool_sql(s_d3.get("mgr_any"), false, "Case D3 mgr_any")
@@ -4828,17 +4828,17 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
   assert_bool_sql(
     controller.get_global_value("any_in_null"),
     false,
-    "D-C6-02: NULL IN (10, NULL) must be UNKNOWN (false)",
+    "3VL IN: NULL IN (10, NULL) must be UNKNOWN (false)",
   )
   assert_bool_sql(
     controller.get_global_value("any_not_in_null"),
     false,
-    "D-C6-02: NOT(NULL IN (10, NULL)) must be UNKNOWN (false)",
+    "3VL IN: NOT(NULL IN (10, NULL)) must be UNKNOWN (false)",
   )
   assert_bool_sql(
     controller.get_global_value("every_in_null_vac"),
     false,
-    "D-C6-02: Every with NULL row -> false",
+    "3VL IN: Every with NULL row -> false",
   )
 
   // Step 2: Insert score = 20 -> 20 IN (10, NULL) is UNKNOWN, NOT(20 IN (10, NULL)) is UNKNOWN!
@@ -4875,12 +4875,12 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
   assert_bool_sql(
     controller.get_global_value("any_not_in_null"),
     false,
-    "D-C6-02: NOT(20 IN (10, NULL)) must be UNKNOWN (false)",
+    "3VL IN: NOT(20 IN (10, NULL)) must be UNKNOWN (false)",
   )
   assert_bool_sql(
     controller.get_global_value("every_not_in_null_ne"),
     false,
-    "D-C6-02: Every NOT(In([10, Null])) false",
+    "3VL IN: Every NOT(In([10, Null])) false",
   )
 
   // Step 3: Insert score = 10 -> 10 IN (10, NULL) IS TRUE!
@@ -4915,12 +4915,12 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
   assert_bool_sql(
     controller.get_global_value("any_in_null"),
     true,
-    "D-C6-02: 10 IN (10, NULL) is TRUE -> Any true",
+    "3VL IN: 10 IN (10, NULL) is TRUE -> Any true",
   )
   assert_bool_sql(
     controller.get_global_value("every_in_null_vac"),
     false,
-    "D-C6-02: NULL & 20 rows keep Every false",
+    "3VL IN: NULL & 20 rows keep Every false",
   )
 
   // Step 4: Update score=20 -> 10 and delete score=NULL -> Every(in_10_null) MUST restore true!
@@ -4948,7 +4948,7 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
   assert_bool_sql(
     controller.get_global_value("every_in_null_vac"),
     true,
-    "D-C6-02: after updating 20->10 and deleting NULL, Every restores true",
+    "3VL IN: after updating 20->10 and deleting NULL, Every restores true",
   )
 
   // Re-insert NULL & 20 so the final DB snapshot exercises ALL 3 values (Null, 10, 20) in oracle parity!

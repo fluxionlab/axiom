@@ -266,6 +266,7 @@ pub async fn ERStorage::finish_dispatch_idempotency_in_tx(Self, &@driver.Transac
 pub async fn ERStorage::get_global_value(Self, &@driver.DatabaseDriver, String) -> @driver.SqlValue? raise StorageError
 pub async fn ERStorage::get_global_value_in_tx(Self, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
 pub async fn ERStorage::load_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, supports_for_update? : Bool?) -> DispatchIdempotencyRow? raise StorageError
+pub async fn ERStorage::lock_global_key_in_tx(Self, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
 pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?) -> Self
 pub fn ERStorage::set_blob_store(Self, &ExternalBlobStore?) -> Unit
 pub async fn ERStorage::set_global_value(Self, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError

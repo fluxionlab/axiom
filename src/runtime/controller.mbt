@@ -916,7 +916,37 @@ pub async fn[T] Controller::run_in_retryable_framework_transaction(
   f : async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T,
   options~ : DispatchOptions = DispatchOptions::default(),
 ) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError {
-  run_with_transaction_retry(self.driver, operation, options, f)
+  run_with_transaction_retry(self.driver, operation, options, f, on_rollback=fn(
+    tid,
+  ) {
+    self.notify_rollback(tid)
+  })
+}
+
+///|
+/// Invokes all registered `RuntimeHook::on_rollback` callbacks after a transaction
+/// or savepoint attempt rolls back so per-transaction ephemeral hook state is cleaned up.
+pub fn Controller::notify_rollback(self : Controller, tx_id : Int64) -> Unit {
+  for hook in self.hooks {
+    hook.on_rollback(tx_id)
+  }
+}
+
+///|
+async fn[T] Controller::with_hooked_transaction(
+  self : Controller,
+  f : async (&@driver.TransactionConn) -> T,
+  isolation~ : @driver.IsolationLevel = @driver.IsolationLevel::ReadCommitted,
+) -> T {
+  let mut tx_id_opt : Int64? = None
+  errdefer (match tx_id_opt {
+    Some(tid) => self.notify_rollback(tid)
+    None => ()
+  })
+  @driver.with_transaction(self.driver, isolation~, async fn(tx) {
+    tx_id_opt = Some(tx.tx_id())
+    f(tx)
+  })
 }
 
 ///|
@@ -975,6 +1005,7 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
   max_chain_depth~ : Int32 = 8,
   run_before_commit~ : Bool = true,
 ) -> Unit raise RuntimeError {
+  errdefer self.notify_rollback(tx.tx_id())
   if max_chain_depth < 0 {
     raise RuntimeError::ComputationFailed(
       computation="external_process_chain",
@@ -1100,9 +1131,9 @@ pub async fn Controller::recompute_time_dependent(
 ) -> Array[@storage.RecordMutationEvent] raise RuntimeError {
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let events : Array[@storage.RecordMutationEvent] = @driver.with_transaction(
-    self.driver,
-    async fn(tx) {
+  let events : Array[@storage.RecordMutationEvent] = self.with_hooked_transaction(async fn(
+      tx,
+    ) {
       let tick_fields : Map[String, @driver.SqlValue] = Map([])
       tick_fields.set("now_ms", @driver.SqlValue::Int(now_ms))
       let tick_event = @storage.RecordMutationEvent::new(
@@ -1420,7 +1451,7 @@ pub async fn Controller::setup_with_mode(
     }
     let sched = self.ensure_scheduler()
     let now_ms = self.clock.now_ms()
-    @driver.with_transaction(self.driver, async fn(tx) {
+    self.with_hooked_transaction(async fn(tx) {
       sched.initialize_all_with_async_hooks(
         self.storage,
         tx,
@@ -1457,7 +1488,7 @@ pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
   }
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  @driver.with_transaction(self.driver, async fn(tx) {
+  self.with_hooked_transaction(async fn(tx) {
     sched.initialize_all_with_async_hooks(
       self.storage,
       tx,
@@ -2200,6 +2231,36 @@ async fn Controller::execute_dispatch_attempt_in_tx(
   Map[String, Json],
   String?,
 ) raise RuntimeError {
+  errdefer self.notify_rollback(tx.tx_id())
+  self.execute_dispatch_attempt_in_tx_inner(
+    tx, interaction, plan_opt, ctx, query_opt, participation, sched, now_ms, attempt_isolation,
+    use_for_update, secret_keys, secret_values,
+  )
+}
+
+///|
+async fn Controller::execute_dispatch_attempt_in_tx_inner(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  interaction : @core.Interaction,
+  plan_opt : @core.InteractionExecutionPlan?,
+  ctx : InteractionContext,
+  query_opt : GetQueryOptions?,
+  participation : (String, String)?,
+  sched : Scheduler,
+  now_ms : Int64,
+  attempt_isolation : @driver.IsolationLevel,
+  use_for_update : Bool,
+  secret_keys : Map[String, Bool],
+  secret_values : Array[String],
+) -> (
+  String,
+  Array[@storage.RecordMutationEvent],
+  Array[@storage.Record],
+  DispatchOutcome?,
+  Map[String, Json],
+  String?,
+) raise RuntimeError {
   let interaction_name = interaction.name
   let is_get = interaction.action.kind == @core.ActionKind::Get
   let persist_event = match plan_opt {
@@ -2737,6 +2798,7 @@ pub async fn Controller::dispatch(
           secret_values,
         )
       },
+      on_rollback=fn(tid) { self.notify_rollback(tid) },
     )
 
     if outcome == Some(DispatchOutcome::Replayed) {
@@ -3242,6 +3304,7 @@ pub async fn Controller::dispatch_event_source(
         }
         (ev_id, events, outcome, clean_after_dispatch_context)
       },
+      on_rollback=fn(tid) { self.notify_rollback(tid) },
     )
 
     if outcome == Some(DispatchOutcome::Replayed) {
@@ -3359,9 +3422,9 @@ pub async fn Controller::create_fact(
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
-  let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = @driver.with_transaction(
-    self.driver,
-    async fn(tx) {
+  let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
+      tx,
+    ) {
       let events : Array[@storage.RecordMutationEvent] = []
       let rec = self.storage.create_in_tx(tx, entity_name, data, events) catch {
         err => raise RuntimeError::Storage(err)
@@ -3428,7 +3491,7 @@ pub async fn Controller::update_fact(
   let (updated, events) : (
     Array[@storage.Record],
     Array[@storage.RecordMutationEvent],
-  ) = @driver.with_transaction(self.driver, async fn(tx) {
+  ) = self.with_hooked_transaction(async fn(tx) {
     let events : Array[@storage.RecordMutationEvent] = []
     let updated = self.storage.update_in_tx(
       tx,
@@ -3490,7 +3553,7 @@ pub async fn Controller::delete_fact(
   let (deleted, events) : (
     Array[@storage.Record],
     Array[@storage.RecordMutationEvent],
-  ) = @driver.with_transaction(self.driver, async fn(tx) {
+  ) = self.with_hooked_transaction(async fn(tx) {
     let events : Array[@storage.RecordMutationEvent] = []
     let deleted = self.storage.delete_in_tx(tx, entity_name, match_exp, events) catch {
       err => raise RuntimeError::Storage(err)
@@ -3531,9 +3594,9 @@ pub async fn Controller::create_relation(
   self.derived_guard.check_relation_write(relation_name, properties)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = @driver.with_transaction(
-    self.driver,
-    async fn(tx) {
+  let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
+      tx,
+    ) {
       let events : Array[@storage.RecordMutationEvent] = []
       let rec = self.storage.create_relation_in_tx(
         tx,
@@ -3596,9 +3659,9 @@ pub async fn Controller::update_relation(
   self.derived_guard.check_relation_write(relation_name, properties)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = @driver.with_transaction(
-    self.driver,
-    async fn(tx) {
+  let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
+      tx,
+    ) {
       let events : Array[@storage.RecordMutationEvent] = []
       let rec = self.storage.update_relation_by_id_in_tx(
         tx, relation_name, link_id, properties, events,
@@ -3658,7 +3721,7 @@ pub async fn Controller::delete_relation(
   let (deleted, events) : (
     Array[@storage.Record],
     Array[@storage.RecordMutationEvent],
-  ) = @driver.with_transaction(self.driver, async fn(tx) {
+  ) = self.with_hooked_transaction(async fn(tx) {
     let events : Array[@storage.RecordMutationEvent] = []
     let deleted = self.storage.delete_relation_in_tx(
       tx, relation_name, source_id, target_id, events,

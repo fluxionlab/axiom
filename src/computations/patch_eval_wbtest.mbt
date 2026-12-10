@@ -730,3 +730,64 @@ test "patch_eval wb: If short-circuit, SubDecimal, AddInt, SubInt, and unified D
     assert_true(failed)
   }
 }
+
+///|
+test "sync patch_eval Decimal Div honors target Decimal(18, 4) column scale (1 / 3 -> 0.3333)" {
+  let h = "wb_dec_div_scale"
+  let host = @storage.Record::new(
+    fields=Map([
+      ("id", @driver.SqlValue::Text("row-1")),
+      ("num", @driver.SqlValue::Decimal(wb_dec("1"))),
+      ("den", @driver.SqlValue::Decimal(wb_dec("3"))),
+    ]),
+  )
+  let target_kind = Some(
+    @storage.ColumnLogicalKind::Decimal(precision=18, scale=4),
+  )
+
+  // Decimal(scale=0) / Decimal(scale=0) targeting Decimal(18, 4) -> 0.3333
+  let div_expr = @core.FieldPatchExpr::Scalar(
+    @core.ScalarExpr::Binary(
+      op=@core.ScalarBinaryOp::Div,
+      lhs=@core.ScalarExpr::Column("num"),
+      rhs=@core.ScalarExpr::Column("den"),
+    ),
+  )
+  let raw_div = eval_field_patch_expr(
+    h,
+    div_expr,
+    host,
+    None,
+    1000L,
+    target_kind~,
+  )
+  let norm_div = normalize_patch_value_for_column(
+    h, "ratio", raw_div, target_kind,
+  )
+  assert_eq(norm_div, @driver.SqlValue::Decimal(wb_dec("0.3333")))
+
+  // Int(1) / Decimal(3) nested inside If targeting Decimal(18, 4) -> 0.3333
+  let if_div_expr = @core.FieldPatchExpr::If(
+    cond=@core.ScalarExpr::BoolLit(true),
+    then_expr=@core.FieldPatchExpr::Scalar(
+      @core.ScalarExpr::Binary(
+        op=@core.ScalarBinaryOp::Div,
+        lhs=@core.ScalarExpr::IntLit(1L),
+        rhs=@core.ScalarExpr::DecimalLit(wb_dec("3")),
+      ),
+    ),
+    else_expr=@core.FieldPatchExpr::DecimalLiteral(wb_dec("0")),
+  )
+  let raw_if = eval_field_patch_expr(
+    h,
+    if_div_expr,
+    host,
+    None,
+    1000L,
+    target_kind~,
+  )
+  let norm_if = normalize_patch_value_for_column(
+    h, "ratio", raw_if, target_kind,
+  )
+  assert_eq(norm_if, @driver.SqlValue::Decimal(wb_dec("0.3333")))
+}

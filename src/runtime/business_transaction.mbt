@@ -323,6 +323,7 @@ pub async fn BusinessTransactionScope::dispatch(
                 _ => ()
               }
             }
+            self.controller.notify_rollback(self.tx.tx_id())
             raise lift_runtime_error(interaction_name, err)
           }
         }
@@ -389,6 +390,7 @@ pub async fn BusinessTransactionScope::dispatch(
               _ => ()
             }
           }
+          self.controller.notify_rollback(self.tx.tx_id())
           let lifted = lift_runtime_error(interaction_name, err)
           if sp_rollback_ok && is_bt_savepoint_retryable_error(lifted) {
             if attempts_done < max_attempts {
@@ -1059,9 +1061,7 @@ pub async fn[T] Controller::run_in_storage_transaction(
     err => raise RuntimeError::Driver(err)
   }
   let mut scope_opt : StorageTransactionScope? = None
-  let value : T = @driver.with_transaction(self.driver, isolation~, async fn(
-    tx,
-  ) {
+  let value : T = self.with_hooked_transaction(isolation~, async fn(tx) {
     let scope : StorageTransactionScope = {
       controller: self,
       tx,
@@ -1122,38 +1122,36 @@ pub async fn[T] Controller::run_in_business_transaction(
     )
   }
   let mut scope_opt : BusinessTransactionScope? = None
-  let value : T = @driver.with_transaction(
-    self.driver,
-    isolation=options.isolation,
-    async fn(tx) {
-      let bt : BusinessTransactionScope = {
-        controller: self,
-        tx,
-        name: options.name,
-        isolation: options.isolation,
-        on_dispatch_error: options.on_dispatch_error,
-        max_retries: options.max_retries,
-        retry_backoff_ms: options.retry_backoff_ms,
-        deferred: [],
-        deferred_telemetry: [],
-        active: true,
-        aborted: false,
-        savepoint_seq: 0,
-      }
-      scope_opt = Some(bt)
-      let res = f(bt)
-      if bt.aborted {
-        raise RuntimeError::BusinessTransactionBoundary(
-          code=BusinessTransactionBoundaryCode::Aborted,
-          business_transaction_name=Some(bt.name),
-          message="business transaction '" +
-            bt.name +
-            "' was aborted by a failed dispatch and cannot commit",
-        )
-      }
-      res
-    },
-  ) catch {
+  let value : T = self.with_hooked_transaction(isolation=options.isolation, async fn(
+    tx,
+  ) {
+    let bt : BusinessTransactionScope = {
+      controller: self,
+      tx,
+      name: options.name,
+      isolation: options.isolation,
+      on_dispatch_error: options.on_dispatch_error,
+      max_retries: options.max_retries,
+      retry_backoff_ms: options.retry_backoff_ms,
+      deferred: [],
+      deferred_telemetry: [],
+      active: true,
+      aborted: false,
+      savepoint_seq: 0,
+    }
+    scope_opt = Some(bt)
+    let res = f(bt)
+    if bt.aborted {
+      raise RuntimeError::BusinessTransactionBoundary(
+        code=BusinessTransactionBoundaryCode::Aborted,
+        business_transaction_name=Some(bt.name),
+        message="business transaction '" +
+          bt.name +
+          "' was aborted by a failed dispatch and cannot commit",
+      )
+    }
+    res
+  }) catch {
     err => {
       match scope_opt {
         Some(bt) => {

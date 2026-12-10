@@ -18,14 +18,14 @@ async fn q1_assert_bad_truth_fails(
   match caught_msg {
     None =>
       fail(
-        "[Q07-C3-Q1] bad-truth fault '" +
+        "[bad-truth-qualification] fault '" +
         label +
         "' unexpectedly PASSED (oracle blind spot!)",
       )
     Some(msg) => {
       if !msg.contains("seed=") {
         fail(
-          "[Q07-C3-Q1] bad-truth fault '" +
+          "[bad-truth-qualification] fault '" +
           label +
           "' failed without printing 'seed=': " +
           msg,
@@ -33,7 +33,7 @@ async fn q1_assert_bad_truth_fails(
       }
       if !msg.contains("step=") {
         fail(
-          "[Q07-C3-Q1] bad-truth fault '" +
+          "[bad-truth-qualification] fault '" +
           label +
           "' failed without printing 'step=': " +
           msg,

@@ -147,6 +147,7 @@ async fn[T] run_with_transaction_retry(
   operation : String,
   options : DispatchOptions,
   run_attempt : async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T,
+  on_rollback~ : (Int64) -> Unit = fn(_) { () },
 ) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError {
   if options.max_retries < 0 {
     raise RuntimeError::Unsupported(
@@ -164,15 +165,23 @@ async fn[T] run_with_transaction_retry(
   let mut attempt = 0
   for ;; {
     attempt = attempt + 1
+    let mut attempt_tx_id : Int64? = None
     try {
       let value = @driver.with_transaction(
         driver,
         isolation=current_isolation,
-        async fn(tx) { run_attempt(tx, current_isolation, attempt) },
+        async fn(tx) {
+          attempt_tx_id = Some(tx.tx_id())
+          run_attempt(tx, current_isolation, attempt)
+        },
       )
       return (value, attempt, current_isolation)
     } catch {
       err => {
+        match attempt_tx_id {
+          Some(tid) => on_rollback(tid)
+          None => ()
+        }
         let lifted = lift_runtime_error(operation, err)
         if is_require_serializable_retry(lifted) {
           let next_iso = @driver.IsolationLevel::Serializable

@@ -744,6 +744,7 @@ pub async fn ManagedRuntime::drain_due_triggers(
   lease_owner~ : String = "default-timer-worker",
   lease_timeout_ms~ : Int64? = None,
   options~ : DispatchOptions = DispatchOptions::default(),
+  max_chain_depth~ : Int32 = 8,
 ) -> Array[DrainTriggerOutcome] raise AsyncError {
   match self.triggers {
     Some(eng) =>
@@ -754,6 +755,7 @@ pub async fn ManagedRuntime::drain_due_triggers(
         lease_owner~,
         lease_timeout_ms~,
         options~,
+        max_chain_depth~,
       )
     None =>
       drain_due_triggers(
@@ -763,6 +765,7 @@ pub async fn ManagedRuntime::drain_due_triggers(
         lease_owner~,
         lease_timeout_ms~,
         options~,
+        max_chain_depth~,
       )
   }
 }

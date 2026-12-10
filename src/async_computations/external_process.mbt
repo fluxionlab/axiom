@@ -110,9 +110,6 @@ fn mark_active_started_settlement_tx(
   process_name : String,
   record_id : String,
 ) -> Unit {
-  if active_started_settlement_txs.length() > 256 {
-    active_started_settlement_txs.clear()
-  }
   let tag = started_settlement_tag(process_name, record_id)
   match active_started_settlement_txs.get(tx_id) {
     Some(list) => if !list.contains(tag) { list.push(tag) }
@@ -734,10 +731,22 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn requires_full_ol
 }
 
 ///|
+/// Releases all per-transaction staged commands, timestamps, and settlement markers
+/// when a transaction or savepoint attempt rolls back, preventing map leakage without
+/// ever disturbing concurrent in-flight transactions.
+pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_rollback(
+  self,
+  tx_id,
+) {
+  self.pending_by_tx.remove(tx_id)
+  self.tx_timestamps.remove(tx_id)
+  clear_active_started_settlement_tx(tx_id)
+}
+
+///|
 /// Phase 1 transactional hook:
-/// Clears any stale staged commands for `ctx.tx.tx_id()` (preventing `BusinessTransactionScope`
-/// SAVEPOINT rollback leakage), detects legally triggered `ExternalProcessSpec` hosts,
-/// atomically increments `attempt_fence_property` in-tx, stages Phase 2 Outbox/Timeout commands,
+/// Detects legally triggered `ExternalProcessSpec` hosts, atomically increments
+/// `attempt_fence_property` in-tx, stages Phase 2 Outbox/Timeout commands keyed by `tx_id`,
 /// and returns the controlled `Update` events for a single non-reentrant propagation wave.
 pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagation_before_finalize(
   self,
@@ -745,12 +754,6 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
   snapshot_events,
 ) {
   let tx_id = ctx.tx_id()
-  if self.tx_timestamps.length() > 256 {
-    self.tx_timestamps.clear()
-  }
-  if self.pending_by_tx.length() > 256 {
-    self.pending_by_tx.clear()
-  }
   self.tx_timestamps.set(tx_id, ctx.now_ms)
 
   let procs = self.schema.external_processes

@@ -82,6 +82,7 @@ async fn compute_bool_agg_incremental(
   last_value : @driver.SqlValue?,
   item_predicate : (@storage.Record) -> Bool,
 ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+  let state_key = bool_state_key(handle_id, host_id)
   let mut locked_host_rec : @storage.Record? = None
   let effective_last_value = match
     lock_entity_host_for_update_if_pg(ctx, target_scope, host_id) {
@@ -96,14 +97,47 @@ async fn compute_bool_agg_incremental(
         _ => last_value
       }
     }
-    HostLockOutcome::NotApplicable =>
-      match (target_scope, last_value) {
-        (@runtime.ComputationTarget::Property(..), None) => {
-          trace.record_skip()
-          return @runtime.ComputationOutput::Skip
-        }
+    HostLockOutcome::NotApplicable => {
+      lock_internal_state_for_update_if_pg(ctx, state_key)
+      match target_scope {
+        @runtime.ComputationTarget::Global(name) =>
+          if ctx.dialect() == @driver.Dialect::Postgres {
+            ctx.get_global_value(name)
+          } else {
+            last_value
+          }
+        @runtime.ComputationTarget::Property(entity~, property~) =>
+          if ctx.dialect() == @driver.Dialect::Postgres &&
+            ctx.table_map().is_relation_or_relation_view(entity) {
+            match host_id {
+              Some(rid) =>
+                match ctx.find_relation_by_id(entity, rid) {
+                  Some(rel_rec) => {
+                    locked_host_rec = Some(rel_rec)
+                    rel_rec.get(property)
+                  }
+                  None => {
+                    trace.record_skip()
+                    return @runtime.ComputationOutput::Skip
+                  }
+                }
+              None => {
+                trace.record_skip()
+                return @runtime.ComputationOutput::Skip
+              }
+            }
+          } else {
+            match last_value {
+              None => {
+                trace.record_skip()
+                return @runtime.ComputationOutput::Skip
+              }
+              Some(_) => last_value
+            }
+          }
         _ => last_value
       }
+    }
   }
   let last_bool : Bool? = match effective_last_value {
     Some(@driver.SqlValue::Bool(b)) => Some(b)
@@ -407,7 +441,12 @@ pub impl @runtime.ComputationHandle for EveryHandle with fn compute_full(
       self.trace.record_skip()
       return @runtime.ComputationOutput::Skip
     }
-    _ => ()
+    HostLockOutcome::Locked(_) => ()
+    HostLockOutcome::NotApplicable =>
+      lock_internal_state_for_update_if_pg(
+        ctx,
+        bool_state_key(self.handle_id, host_id),
+      )
   }
   self.trace.record_full_recompute()
   let pred = self.resolve_predicate()
@@ -668,7 +707,12 @@ pub impl @runtime.ComputationHandle for AnyHandle with fn compute_full(
       self.trace.record_skip()
       return @runtime.ComputationOutput::Skip
     }
-    _ => ()
+    HostLockOutcome::Locked(_) => ()
+    HostLockOutcome::NotApplicable =>
+      lock_internal_state_for_update_if_pg(
+        ctx,
+        bool_state_key(self.handle_id, host_id),
+      )
   }
   self.trace.record_full_recompute()
   let pred = self.resolve_predicate()

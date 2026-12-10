@@ -17,7 +17,7 @@ pub fn compile_outbox_ddl(@storage.SchemaDialect) -> Array[String]
 
 pub fn compile_scheduled_trigger_ddl(@storage.SchemaDialect) -> Array[String]
 
-pub async fn drain_due_triggers(@runtime.Controller, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions) -> Array[DrainTriggerOutcome] raise AsyncError
+pub async fn drain_due_triggers(@runtime.Controller, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> Array[DrainTriggerOutcome] raise AsyncError
 
 pub let outbox_table_name : String
 
@@ -282,7 +282,7 @@ pub struct ScheduledTriggerEngine {
 pub fn ScheduledTriggerEngine::attach(Self, @runtime.Controller) -> Unit
 pub async fn ScheduledTriggerEngine::cancel_trigger(Self, &@driver.DatabaseDriver, String, now_ms? : Int64?) -> Bool raise AsyncError
 pub async fn ScheduledTriggerEngine::cleanup_terminal_triggers(Self, &@driver.DatabaseDriver, statuses? : Array[ScheduledTriggerStatus], older_than_ms? : Int64?, now_ms? : Int64?) -> Int64 raise AsyncError
-pub async fn ScheduledTriggerEngine::drain_due_triggers(Self, @runtime.Controller, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions) -> Array[DrainTriggerOutcome] raise AsyncError
+pub async fn ScheduledTriggerEngine::drain_due_triggers(Self, @runtime.Controller, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> Array[DrainTriggerOutcome] raise AsyncError
 pub async fn ScheduledTriggerEngine::find_trigger(Self, &@driver.DatabaseDriver, Int64) -> ScheduledTriggerEntry? raise AsyncError
 pub async fn ScheduledTriggerEngine::find_trigger_by_key(Self, &@driver.DatabaseDriver, String) -> ScheduledTriggerEntry? raise AsyncError
 pub async fn ScheduledTriggerEngine::list_triggers(Self, &@driver.DatabaseDriver, trigger_kind? : ScheduledTriggerKind?, spec_name? : String?, status? : ScheduledTriggerStatus?) -> Array[ScheduledTriggerEntry] raise AsyncError

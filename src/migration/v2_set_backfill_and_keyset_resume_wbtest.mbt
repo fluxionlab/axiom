@@ -2533,7 +2533,7 @@ async fn run_c02_07_def03_large_dec_avg_on_driver(
       ),
     ]),
   ]) catch {
-    err => abort("DEF-03 v1 schema failed: " + @debug.to_string(err))
+    err => abort("migration v1 schema failed: " + @debug.to_string(err))
   }
   let s_v2 = @core.Schema::compile([
     @core.SchemaModule::new("base", entities=[
@@ -2579,7 +2579,7 @@ async fn run_c02_07_def03_large_dec_avg_on_driver(
       ),
     ]),
   ]) catch {
-    err => abort("DEF-03 v2 schema failed: " + @debug.to_string(err))
+    err => abort("migration v2 schema failed: " + @debug.to_string(err))
   }
 
   let seed = async fn(ctrl : @runtime.Controller) -> Unit {
@@ -2762,7 +2762,7 @@ async test "PG Average Decimal exact div_trunc on large Decimal(18,4) & high-sca
           ),
         ]),
       ]) catch {
-        err => abort("DEF-03 hi v1 failed: " + @debug.to_string(err))
+        err => abort("high-scale v1 schema failed: " + @debug.to_string(err))
       }
       let s_v2 = @core.Schema::compile([
         @core.SchemaModule::new("base", entities=[
@@ -2855,7 +2855,7 @@ async test "PG Average Decimal exact div_trunc on large Decimal(18,4) & high-sca
           ),
         ]),
       ]) catch {
-        err => abort("DEF-03 hi v2 failed: " + @debug.to_string(err))
+        err => abort("high-scale v2 schema failed: " + @debug.to_string(err))
       }
 
       let seed = async fn(ctrl : @runtime.Controller) -> Unit {
@@ -3044,7 +3044,7 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
         ),
       ]),
     ]) catch {
-      err => abort("DEF-04 avg v1 failed: " + @debug.to_string(err))
+      err => abort("decimal average v1 schema failed: " + @debug.to_string(err))
     }
     let v2 = @core.Schema::compile([
       @core.SchemaModule::new("base", entities=[
@@ -3087,7 +3087,7 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
         ),
       ]),
     ]) catch {
-      err => abort("DEF-04 avg v2 failed: " + @debug.to_string(err))
+      err => abort("decimal average v2 schema failed: " + @debug.to_string(err))
     }
     (v1, v2)
   }
@@ -3207,7 +3207,7 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
         ),
       ]),
     ]) catch {
-      err => abort("DEF-04 scale0 v1 failed: " + @debug.to_string(err))
+      err => abort("scale0 average v1 schema failed: " + @debug.to_string(err))
     }
   }
   let build_scale0_v2 = fn(op_kind : String) -> @core.Schema {
@@ -3308,7 +3308,7 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
       ]),
       @core.SchemaModule::new("rules", computation_bindings=[binding]),
     ]) catch {
-      err => abort("DEF-04 scale0 v2 failed: " + @debug.to_string(err))
+      err => abort("scale0 average v2 schema failed: " + @debug.to_string(err))
     }
   }
 
@@ -3463,7 +3463,7 @@ async fn run_c02_07_def05_lookup_jt_filtered_on_driver(
     cardinality=@core.Cardinality::ManyToMany,
   )
   let s_v1 = @core.Schema::new(entities=[tag_ent, item_v1], relations=[rel]) catch {
-    err => abort("DEF-05 v1 schema failed: " + @debug.to_string(err))
+    err => abort("keyset resume v1 schema failed: " + @debug.to_string(err))
   }
   let s_v2 = @core.Schema::compile([
     @core.SchemaModule::new("base", entities=[tag_ent, active_tag, item_v2], relations=[
@@ -3492,7 +3492,7 @@ async fn run_c02_07_def05_lookup_jt_filtered_on_driver(
       ),
     ]),
   ]) catch {
-    err => abort("DEF-05 v2 schema failed: " + @debug.to_string(err))
+    err => abort("keyset resume v2 schema failed: " + @debug.to_string(err))
   }
 
   let seed = async fn(ctrl : @runtime.Controller) -> Unit {

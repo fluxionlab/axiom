@@ -4716,7 +4716,7 @@ async fn run_def02_single_property_rsm_on_driver(
       ) => got_invalid_state = true
       other =>
         fail(
-          "DEF-02: expected InvalidPersistedState for illegal single-property RSM state, got: " +
+          "expected InvalidPersistedState for illegal single-property RSM state, got: " +
           other.message(),
         )
     }

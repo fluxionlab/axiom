@@ -3758,7 +3758,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
   // Pure inline FK presence must use strict Incremental!
   if tr_inline.incremental_count() <= inline_inc0 ||
     tr_inline.full_recompute_count() != inline_full0 {
-    fail("D-C8-02: pure InlineForeignKey count must run strict Incremental")
+    fail("pure InlineForeignKey count must run strict Incremental")
   }
 
   // Step 2: Create JoinTable link & MergedRelation links
@@ -3801,11 +3801,11 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
   )
   if tr_jt_pure.incremental_count() <= jt_inc0 ||
     tr_jt_pure.full_recompute_count() != jt_full0 {
-    fail("D-C8-02: pure JoinTable link count must run strict Incremental")
+    fail("pure JoinTable link count must run strict Incremental")
   }
   if tr_merged.incremental_count() <= m_inc0 ||
     tr_merged.full_recompute_count() != m_full0 {
-    fail("D-C8-02: pure MergedRelation sum must run strict Incremental")
+    fail("pure MergedRelation sum must run strict Incremental")
   }
 
   // Step 3: Mutate endpoints & nested vendor & FilteredEntity membership & link properties

@@ -182,6 +182,7 @@ pub async fn ComputationContext::find_records(Self, String, match_exp? : @storag
 pub async fn ComputationContext::find_relation_by_id(Self, String, String) -> @storage.Record? raise RuntimeError
 pub async fn ComputationContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn ComputationContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub async fn ComputationContext::lock_internal_state(Self, String) -> @driver.SqlValue? raise RuntimeError
 pub fn ComputationContext::new(storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationTarget?) -> Self
 pub async fn ComputationContext::schedule_timer(Self, TimerScheduleRequest) -> Unit raise RuntimeError
 pub fn ComputationContext::schema(Self) -> @core.Schema
@@ -342,6 +343,7 @@ pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, r
 pub async fn Controller::notify_after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
 pub async fn Controller::notify_before_commit_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
 pub async fn Controller::notify_pii_erasure_hooks_in_tx(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise RuntimeError
+pub fn Controller::notify_rollback(Self, Int64) -> Unit
 pub fn Controller::now_ms(Self) -> Int64
 pub async fn Controller::propagate_mutations_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool) -> Unit raise RuntimeError
 pub async fn Controller::propagate_mutations_with_phase1_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], now_ms? : Int64?, from_computation_id? : String?, max_chain_depth? : Int32, run_before_commit? : Bool) -> Unit raise RuntimeError
@@ -732,6 +734,7 @@ pub(open) trait RuntimeHook {
   async fn after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
   async fn on_async_scheduled(Self, ComputationContext, String, ComputationTarget, String?, @json.Json) -> Unit raise RuntimeError
   async fn on_schedule_timer(Self, &@driver.TransactionConn, ComputationContext, TimerScheduleRequest) -> Unit raise RuntimeError = _
+  fn on_rollback(Self, Int64) -> Unit = _
   fn requires_full_old_record(Self, String) -> Bool = _
 }
 

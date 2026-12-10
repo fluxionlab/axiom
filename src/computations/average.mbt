@@ -300,15 +300,17 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_full(
   ctx,
   host_id,
 ) {
+  let state_key = avg_state_key(self.handle_id, host_id)
   match lock_entity_host_for_update_if_pg(ctx, self.target_scope, host_id) {
     HostLockOutcome::Missing => {
       self.trace.record_skip()
       return @runtime.ComputationOutput::Skip
     }
-    _ => ()
+    HostLockOutcome::Locked(_) => ()
+    HostLockOutcome::NotApplicable =>
+      lock_internal_state_for_update_if_pg(ctx, state_key)
   }
   self.trace.record_full_recompute()
-  let state_key = avg_state_key(self.handle_id, host_id)
   match self.output_kind {
     AggNumericOutputKind::Decimal(precision~, scale~) => {
       let eval_decimal = self.resolve_decimal_evaluator()
@@ -373,6 +375,7 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
   host_id,
   last_value,
 ) {
+  let state_key = avg_state_key(self.handle_id, host_id)
   let mut locked_host_rec : @storage.Record? = None
   match lock_entity_host_for_update_if_pg(ctx, self.target_scope, host_id) {
     HostLockOutcome::Missing => {
@@ -380,8 +383,26 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
       return @runtime.ComputationOutput::Skip
     }
     HostLockOutcome::Locked(rec) => locked_host_rec = Some(rec)
-    HostLockOutcome::NotApplicable =>
+    HostLockOutcome::NotApplicable => {
+      lock_internal_state_for_update_if_pg(ctx, state_key)
       match (self.target_scope, last_value) {
+        (@runtime.ComputationTarget::Property(entity~, ..), _) if ctx.dialect() ==
+          @driver.Dialect::Postgres &&
+          ctx.table_map().is_relation_or_relation_view(entity) =>
+          match host_id {
+            Some(rid) =>
+              match ctx.find_relation_by_id(entity, rid) {
+                Some(rel_rec) => locked_host_rec = Some(rel_rec)
+                None => {
+                  self.trace.record_skip()
+                  return @runtime.ComputationOutput::Skip
+                }
+              }
+            None => {
+              self.trace.record_skip()
+              return @runtime.ComputationOutput::Skip
+            }
+          }
         (@runtime.ComputationTarget::Property(..), None) => {
           // Host record disappeared (e.g. deleted in this transaction or outside host view).
           self.trace.record_skip()
@@ -389,8 +410,8 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incrementa
         }
         _ => ()
       }
+    }
   }
-  let state_key = avg_state_key(self.handle_id, host_id)
   match self.output_kind {
     AggNumericOutputKind::Decimal(precision~, scale~) => {
       let (old_sum, old_count) = match

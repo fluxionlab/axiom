@@ -778,6 +778,20 @@ async fn lock_entity_host_for_update_if_pg(
 }
 
 ///|
+/// On PostgreSQL, acquires an exclusive `FOR UPDATE` row lock on an internal `_RealDictionary_`
+/// state key (creating a `'null'` placeholder row via `ON CONFLICT DO NOTHING` if absent)
+/// when an aggregate target has no `Entity` host row to lock (i.e. `Global` or `Relation` host).
+async fn lock_internal_state_for_update_if_pg(
+  ctx : @runtime.ComputationContext,
+  state_key : String,
+) -> Unit raise @runtime.RuntimeError {
+  if ctx.dialect() != @driver.Dialect::Postgres {
+    return
+  }
+  let _ = ctx.lock_internal_state(state_key)
+}
+
+///|
 /// Pushes down a single-column additive delta via `ERStorage::atomic_delta_in_tx`
 /// (`SET col = COALESCE(col, 0) + $delta WHERE id = $rid RETURNING *`) using
 /// `UpdateOldRecordPolicy::PlanDriven`.

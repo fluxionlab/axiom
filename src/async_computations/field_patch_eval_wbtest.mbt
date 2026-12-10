@@ -901,3 +901,44 @@ test "field_patch_eval wb: If short-circuit, SubDecimal, AddInt, SubInt, and Div
     assert_true(failed)
   }
 }
+
+///|
+test "async field_patch_eval Decimal Div matches sync patch_eval on Decimal(18, 4) (1 / 3 -> 0.3333)" {
+  let entity = @core.Entity::new("DivAlign", properties=[
+    @core.Property::decimal("num", precision=18, scale=0),
+    @core.Property::decimal("den", precision=18, scale=0),
+    @core.Property::decimal("ratio", precision=18, scale=4, nullable=true),
+  ])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("div_align_mod", entities=[entity]),
+  ])
+  let table_map = @storage.EntityToTableMap::from_schema(schema)
+  let ctx = PatchEvalContext::new(
+    Map([
+      ("num", @driver.SqlValue::Decimal(dec_wb("1"))),
+      ("den", @driver.SqlValue::Decimal(dec_wb("3"))),
+    ]),
+    1000L,
+  )
+  let patch_res = eval_field_patches(
+    table_map,
+    "DivAlign",
+    [
+      @core.FieldPatchSpec::new(
+        property="ratio",
+        expr=@core.FieldPatchExpr::Scalar(
+          @core.ScalarExpr::Binary(
+            op=@core.ScalarBinaryOp::Div,
+            lhs=@core.ScalarExpr::Column("num"),
+            rhs=@core.ScalarExpr::Column("den"),
+          ),
+        ),
+      ),
+    ],
+    ctx,
+  )
+  assert_eq(
+    patch_res.get("ratio"),
+    Some(@driver.SqlValue::Decimal(dec_wb("0.3333"))),
+  )
+}

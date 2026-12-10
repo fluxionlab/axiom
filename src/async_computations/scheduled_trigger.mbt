@@ -899,14 +899,20 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn requires_full_o
 }
 
 ///|
+/// Releases per-transaction timestamp cache entry on rollback without disturbing concurrent transactions.
+pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_rollback(
+  self,
+  tx_id,
+) {
+  self.tx_timestamps.remove(tx_id)
+}
+
+///|
 pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_propagation_before_finalize(
   self,
   ctx,
   _events,
 ) {
-  if self.tx_timestamps.length() > 4096 {
-    self.tx_timestamps.clear()
-  }
   self.tx_timestamps.set(ctx.tx_id(), ctx.now_ms)
   []
 }
@@ -2082,9 +2088,6 @@ async fn propagate_trigger_events_in_tx(
     tx_events
   }
   if derived_events.length() > 0 {
-    if engine.tx_timestamps.length() > 4096 {
-      engine.tx_timestamps.clear()
-    }
     engine.tx_timestamps.set(tx.tx_id(), effective_now)
     controller.notify_before_commit_in_tx(tx, derived_events)
   }
@@ -2593,6 +2596,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
   lease_owner : String,
   effective_now : Int64,
   options : @runtime.DispatchOptions,
+  max_chain_depth : Int32,
 ) -> DrainTriggerOutcome? raise AsyncError {
   let supports_for_update = controller.capabilities().supports_for_update
   let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
@@ -2900,6 +2904,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
           effective_now,
           tx_events,
           skip_first_for_before_commit=false,
+          max_chain_depth~,
         )
       } else {
         []
@@ -2958,6 +2963,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
   lease_owner : String,
   effective_now : Int64,
   options : @runtime.DispatchOptions,
+  max_chain_depth : Int32,
 ) -> DrainTriggerOutcome? raise AsyncError {
   // Step 1: Verify lease & load authoritative `dispatch_progress_json` from `_ScheduledTrigger_`
   let progress = match
@@ -3495,6 +3501,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
           effective_now,
           tx_events,
           skip_first_for_before_commit=false,
+          max_chain_depth~,
         )
       } else {
         []
@@ -3540,6 +3547,7 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
   lease_owner : String,
   effective_now : Int64,
   options : @runtime.DispatchOptions,
+  max_chain_depth : Int32,
 ) -> DrainTriggerOutcome? raise AsyncError {
   let supports_for_update = controller.capabilities().supports_for_update
   let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
@@ -3682,6 +3690,7 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
         effective_now,
         tx_events,
         skip_first_for_before_commit=true,
+        max_chain_depth~,
       )
       (
         Some(
@@ -3749,6 +3758,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
   lease_owner : String,
   effective_now : Int64,
   options : @runtime.DispatchOptions,
+  max_chain_depth : Int32,
 ) -> DrainTriggerOutcome? raise AsyncError {
   let supports_for_update = controller.capabilities().supports_for_update
   let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
@@ -4033,6 +4043,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
           effective_now,
           tx_events,
           skip_first_for_before_commit=false,
+          max_chain_depth~,
         )
       } else {
         []
@@ -4081,6 +4092,7 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
   lease_owner~ : String = "default-timer-worker",
   lease_timeout_ms~ : Int64? = None,
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
+  max_chain_depth~ : Int32 = 8,
 ) -> Array[DrainTriggerOutcome] raise AsyncError {
   if lease_owner.trim().length() == 0 {
     raise AsyncError::InvalidConfiguration(
@@ -4090,6 +4102,11 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
   if limit < 0 {
     raise AsyncError::InvalidConfiguration(
       "drain_due_triggers limit must be non-negative",
+    )
+  }
+  if max_chain_depth < 0 {
+    raise AsyncError::InvalidConfiguration(
+      "drain_due_triggers max_chain_depth must be non-negative",
     )
   }
   match lease_timeout_ms {
@@ -4151,11 +4168,11 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
               if spec.target_interaction is Some(_) ||
                 spec.target_event_source is Some(_) {
                 self.execute_spec_trigger_with_dispatch(
-                  controller, spec, entry, lease_owner, effective_now, options,
+                  controller, spec, entry, lease_owner, effective_now, options, max_chain_depth,
                 )
               } else {
                 self.execute_spec_trigger_atomic(
-                  controller, spec, entry, lease_owner, effective_now, options,
+                  controller, spec, entry, lease_owner, effective_now, options, max_chain_depth,
                 )
               }
             None =>
@@ -4165,13 +4182,13 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
           }
         ScheduledTriggerKind::RealTime =>
           self.execute_realtime_trigger(
-            controller, entry, lease_owner, effective_now, options,
+            controller, entry, lease_owner, effective_now, options, max_chain_depth,
           )
         ScheduledTriggerKind::ExternalProcessTimeout =>
           match find_external_process_spec(controller.schema, entry.spec_name) {
             Some(proc) =>
               self.execute_external_process_timeout_trigger(
-                controller, proc, entry, lease_owner, effective_now, options,
+                controller, proc, entry, lease_owner, effective_now, options, max_chain_depth,
               )
             None =>
               raise AsyncError::InvalidConfiguration(
@@ -4207,6 +4224,7 @@ pub async fn drain_due_triggers(
   lease_owner~ : String = "default-timer-worker",
   lease_timeout_ms~ : Int64? = None,
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
+  max_chain_depth~ : Int32 = 8,
 ) -> Array[DrainTriggerOutcome] raise AsyncError {
   let engine = ScheduledTriggerEngine::new(controller.schema)
   engine.drain_due_triggers(
@@ -4216,6 +4234,7 @@ pub async fn drain_due_triggers(
     lease_owner~,
     lease_timeout_ms~,
     options~,
+    max_chain_depth~,
   )
 }
 

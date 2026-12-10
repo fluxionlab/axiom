@@ -1867,6 +1867,92 @@ fn validate_external_process_state_coownership(
 }
 
 ///|
+fn validate_scheduled_trigger_state_coownership(
+  st : ScheduledTriggerSpec,
+  state_prop : String,
+  rsm : RecordStateMachineSpec,
+) -> Unit raise SchemaError {
+  let valid_states : Map[String, Bool] = Map([])
+  for s in rsm.states {
+    valid_states[s.name] = true
+  }
+  fn validate_scalar_state_expr(se : ScalarExpr) -> Unit raise SchemaError {
+    match se {
+      ScalarExpr::StringLit(st_val) =>
+        if !valid_states.contains(st_val) {
+          raise SchemaError::InvalidScheduledTrigger(
+            trigger=st.name,
+            detail="on_due_patches sets state_property '\{state_prop}' to undeclared state '\{st_val}' not in host RecordStateMachine",
+          )
+        }
+      ScalarExpr::If(then_expr~, else_expr~, ..) => {
+        validate_scalar_state_expr(then_expr)
+        validate_scalar_state_expr(else_expr)
+      }
+      ScalarExpr::Column(_)
+      | ScalarExpr::IntLit(_)
+      | ScalarExpr::FloatLit(_)
+      | ScalarExpr::DecimalLit(_)
+      | ScalarExpr::BoolLit(_)
+      | ScalarExpr::NullLit
+      | ScalarExpr::Neg(_)
+      | ScalarExpr::Abs(_)
+      | ScalarExpr::Binary(..)
+      | ScalarExpr::Coalesce(_)
+      | ScalarExpr::Compare(..)
+      | ScalarExpr::And(_, _)
+      | ScalarExpr::Or(_, _)
+      | ScalarExpr::Not(_)
+      | ScalarExpr::IsNull(_)
+      | ScalarExpr::IsNotNull(_) =>
+        raise SchemaError::InvalidScheduledTrigger(
+          trigger=st.name,
+          detail="on_due_patches must assign a statically verifiable declared string state literal (or If of literals) to co-owned state_property '\{state_prop}'",
+        )
+    }
+  }
+  fn validate_patch_state_expr(
+    expr : FieldPatchExpr,
+  ) -> Unit raise SchemaError {
+    match expr {
+      FieldPatchExpr::Literal(Json::String(st_val)) =>
+        if !valid_states.contains(st_val) {
+          raise SchemaError::InvalidScheduledTrigger(
+            trigger=st.name,
+            detail="on_due_patches sets state_property '\{state_prop}' to undeclared state '\{st_val}' not in host RecordStateMachine",
+          )
+        }
+      FieldPatchExpr::Scalar(se) => validate_scalar_state_expr(se)
+      FieldPatchExpr::If(then_expr~, else_expr~, ..) => {
+        validate_patch_state_expr(then_expr)
+        validate_patch_state_expr(else_expr)
+      }
+      FieldPatchExpr::Literal(_)
+      | FieldPatchExpr::DecimalLiteral(_)
+      | FieldPatchExpr::Null
+      | FieldPatchExpr::NowMs
+      | FieldPatchExpr::OutcomePath(_)
+      | FieldPatchExpr::HostField(_)
+      | FieldPatchExpr::EventPath(_)
+      | FieldPatchExpr::IncrementInt(..)
+      | FieldPatchExpr::AddInt(..)
+      | FieldPatchExpr::SubInt(..)
+      | FieldPatchExpr::AddDecimal(..)
+      | FieldPatchExpr::SubDecimal(..) =>
+        raise SchemaError::InvalidScheduledTrigger(
+          trigger=st.name,
+          detail="on_due_patches must assign a statically verifiable declared string state literal (or If of literals) to co-owned state_property '\{state_prop}'; dynamic expressions are forbidden",
+        )
+    }
+  }
+  for pf in st.on_due_patches {
+    if pf.property == state_prop {
+      validate_patch_state_expr(pf.expr)
+    }
+  }
+}
+
+///|
 /// Compile-time Security Theorem 1:
 /// Global unique derived owner across inline views, normalized
 /// `ComputationBinding`s (including `Lookup` and `RecordStateMachine` multi-column ownership),
@@ -2059,14 +2145,19 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
           port_owners[pk] = st_label
         }
         Some(first_owner) =>
-          if rsm_all_owners.contains(pk) || port_owners.contains(pk) {
-            ()
-          } else {
-            raise SchemaError::DuplicateDerivedOwner(
-              target=pk,
-              first_owner~,
-              second_owner=st_label,
-            )
+          match rsm_state_owners.get(pk) {
+            Some((_, rsm)) =>
+              validate_scheduled_trigger_state_coownership(st, prop, rsm)
+            None =>
+              if rsm_all_owners.contains(pk) || port_owners.contains(pk) {
+                ()
+              } else {
+                raise SchemaError::DuplicateDerivedOwner(
+                  target=pk,
+                  first_owner~,
+                  second_owner=st_label,
+                )
+              }
           }
       }
     }

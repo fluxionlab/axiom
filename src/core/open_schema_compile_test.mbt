@@ -2413,4 +2413,109 @@ test "RecordStateMachine target_lookup_key uniqueness validation, Pass 5 index i
       ),
     ),
   )
+
+  // ScheduledTriggerSpec on_due_patches co-owning RecordStateMachine.state_property:
+  // Legal static state literals & If of literals compile cleanly
+  let rsm_for_st = @core.ComputationBinding::new(
+    id=Some("rsm_ledger_st"),
+    target=@core.BindingTarget::Properties(record="LedgerAccount", properties=[
+      "status",
+    ]),
+    spec=@core.ComputationSpec::RecordStateMachine(
+      @core.RecordStateMachineSpec::new(
+        state_property="status",
+        initial_state="pending",
+        states=[
+          @core.StateNodeSpec::new("pending"),
+          @core.StateNodeSpec::new("expired"),
+          @core.StateNodeSpec::new("cancelled"),
+        ],
+        transfers=[],
+      ),
+    ),
+  )
+  let _ = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "st_state_ok",
+      entities=[account],
+      computation_bindings=[rsm_for_st],
+      scheduled_triggers=[
+        @core.ScheduledTriggerSpec::new(
+          name="st_expire_literal",
+          host_entity="LedgerAccount",
+          due_at_property="due_at",
+          on_due_patches=[
+            @core.FieldPatchSpec::new(
+              property="status",
+              expr=@core.FieldPatchExpr::If(
+                cond=@core.ScalarExpr::Compare(
+                  op=@core.ScalarCompareOp::Eq,
+                  lhs=@core.ScalarExpr::Column("status"),
+                  rhs=@core.ScalarExpr::StringLit("pending"),
+                ),
+                then_expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+                else_expr=@core.FieldPatchExpr::Scalar(
+                  @core.ScalarExpr::StringLit("cancelled"),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+
+  // Illegal ScheduledTriggerSpec co-owning state_property must be rejected at compile time
+  let bad_st_exprs : Array[(String, @core.FieldPatchExpr)] = [
+    ("st_bad_undeclared", @core.FieldPatchExpr::Literal(Json::string("bogus"))),
+    (
+      "st_bad_scalar_undeclared",
+      @core.FieldPatchExpr::Scalar(@core.ScalarExpr::StringLit("ghost")),
+    ),
+    (
+      "st_bad_if_branch",
+      @core.FieldPatchExpr::If(
+        cond=@core.ScalarExpr::BoolLit(true),
+        then_expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+        else_expr=@core.FieldPatchExpr::Literal(Json::string("unknown_state")),
+      ),
+    ),
+    ("st_bad_null", @core.FieldPatchExpr::Null),
+    ("st_bad_host_field", @core.FieldPatchExpr::HostField("workspace_id")),
+    (
+      "st_bad_scalar_col",
+      @core.FieldPatchExpr::Scalar(@core.ScalarExpr::Column("workspace_id")),
+    ),
+    ("st_bad_event_path", @core.FieldPatchExpr::EventPath("next_status")),
+  ]
+  for pair in bad_st_exprs {
+    let (tname, bad_expr) = pair
+    let mut st_err : @core.SchemaError? = None
+    try {
+      let _ = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "st_state_bad_" + tname,
+          entities=[account],
+          computation_bindings=[rsm_for_st],
+          scheduled_triggers=[
+            @core.ScheduledTriggerSpec::new(
+              name=tname,
+              host_entity="LedgerAccount",
+              due_at_property="due_at",
+              on_due_patches=[
+                @core.FieldPatchSpec::new(property="status", expr=bad_expr),
+              ],
+            ),
+          ],
+        ),
+      ])
+    } catch {
+      e => st_err = Some(e)
+    }
+    assert_true(
+      st_err is Some(@core.SchemaError::InvalidScheduledTrigger(trigger=t, ..)) &&
+      t == tname,
+      msg="expected InvalidScheduledTrigger for " + tname,
+    )
+  }
 }

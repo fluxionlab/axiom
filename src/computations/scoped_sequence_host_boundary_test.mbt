@@ -197,11 +197,7 @@ fn r1_assert_computation_failed_not_unsupported(
       }
     }
     @runtime.RuntimeError::Unsupported(msg) =>
-      fail(
-        context +
-        ": MUST NOT raise RuntimeError::Unsupported (REQ-07), got: " +
-        msg,
-      )
+      fail(context + ": MUST NOT raise RuntimeError::Unsupported, got: " + msg)
     _ =>
       fail(
         context +

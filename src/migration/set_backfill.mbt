@@ -1,6 +1,6 @@
 ///|
 /// White-box execution statistics returned inside `MigrationPlan` to prove set-based SQL
-/// backfill pushdown and Keyset batching invariants and Keyset batching invariants.
+/// backfill pushdown and Keyset batching invariants.
 #derive(Eq, Debug)
 pub(all) struct MigrationExecutionStats {
   set_based_sql_backfills : Int32

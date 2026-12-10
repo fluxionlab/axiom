@@ -240,6 +240,67 @@ fn build_upsert_global_sql(d : @driver.Dialect) -> String {
 }
 
 ///|
+fn build_ensure_global_placeholder_sql(d : @driver.Dialect) -> String {
+  let k = d.quote_identifier("key")
+  let vt = d.quote_identifier("value_type")
+  let vi = d.quote_identifier("value_int")
+  let vf = d.quote_identifier("value_float")
+  let vs = d.quote_identifier("value_text")
+  let vb = d.quote_identifier("value_bytes")
+  "INSERT INTO " +
+  d.quote_identifier(real_dictionary_table_name) +
+  " (" +
+  k +
+  ", " +
+  vt +
+  ", " +
+  vi +
+  ", " +
+  vf +
+  ", " +
+  vs +
+  ", " +
+  vb +
+  ") VALUES (" +
+  d.placeholder(1) +
+  ", 'null', NULL, NULL, NULL, NULL) ON CONFLICT (" +
+  k +
+  ") DO NOTHING"
+}
+
+///|
+/// Acquires an exclusive row lock (`FOR UPDATE` on PostgreSQL) on a `_RealDictionary_`
+/// key inside an active transaction. When the key does not yet exist on PostgreSQL,
+/// idempotently inserts a `'null'` placeholder row (`ON CONFLICT ("key") DO NOTHING`)
+/// before locking with `SELECT ... FOR UPDATE` so concurrent transactions serialize
+/// cleanly even on initial creation.
+pub async fn ERStorage::lock_global_key_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  key : String,
+) -> @driver.SqlValue? raise StorageError {
+  let _ = self
+  let d = tx.dialect()
+  if d == @driver.Dialect::Postgres {
+    let ensure_sql = build_ensure_global_placeholder_sql(d)
+    let _ = tx.execute(ensure_sql, [@driver.SqlValue::Text(key)]) catch {
+      err => raise StorageError::Driver(err)
+    }
+    let select_sql = build_select_global_sql(d, for_update=true)
+    let rows = tx.query(select_sql, [@driver.SqlValue::Text(key)]) catch {
+      err => raise StorageError::Driver(err)
+    }
+    if rows.length() == 0 {
+      None
+    } else {
+      Some(decode_global_row(rows[0]))
+    }
+  } else {
+    self.get_global_value_in_tx(tx, key)
+  }
+}
+
+///|
 /// Reads a global state value from `_RealDictionary_` inside an active transaction.
 pub async fn ERStorage::get_global_value_in_tx(
   self : ERStorage,

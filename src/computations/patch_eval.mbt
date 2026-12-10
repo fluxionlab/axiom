@@ -123,6 +123,7 @@ fn eval_decimal_binary_sql(
   op : @core.ScalarBinaryOp,
   a : @core.DecimalValue,
   b : @core.DecimalValue,
+  target_decimal_scale~ : Int32? = None,
 ) -> @driver.SqlValue raise @runtime.RuntimeError {
   match op {
     @core.ScalarBinaryOp::Add => @driver.SqlValue::Decimal(a.add(b))
@@ -135,7 +136,11 @@ fn eval_decimal_binary_sql(
           message="division by zero in ScalarExpr::Binary(Div)",
         )
       }
-      let target_scale = if a.scale > b.scale { a.scale } else { b.scale }
+      let mut target_scale = if a.scale > b.scale { a.scale } else { b.scale }
+      match target_decimal_scale {
+        Some(ts) if ts > target_scale => target_scale = ts
+        _ => ()
+      }
       let q = a.div_trunc(b, target_scale) catch {
         err =>
           raise @runtime.RuntimeError::ComputationFailed(
@@ -213,6 +218,7 @@ fn eval_scalar_expr(
   handle_id : String,
   expr : @core.ScalarExpr,
   host : @storage.Record,
+  target_decimal_scale~ : Int32? = None,
 ) -> @driver.SqlValue raise @runtime.RuntimeError {
   match expr {
     @core.ScalarExpr::Column(name) =>
@@ -231,7 +237,7 @@ fn eval_scalar_expr(
     @core.ScalarExpr::BoolLit(b) => @driver.SqlValue::Bool(b)
     @core.ScalarExpr::NullLit => @driver.SqlValue::Null
     @core.ScalarExpr::Neg(inner) =>
-      match eval_scalar_expr(handle_id, inner, host) {
+      match eval_scalar_expr(handle_id, inner, host, target_decimal_scale~) {
         @driver.SqlValue::Null => @driver.SqlValue::Null
         @driver.SqlValue::Int(i) => @driver.SqlValue::Int(-i)
         @driver.SqlValue::Float(f) =>
@@ -245,7 +251,7 @@ fn eval_scalar_expr(
           )
       }
     @core.ScalarExpr::Abs(inner) =>
-      match eval_scalar_expr(handle_id, inner, host) {
+      match eval_scalar_expr(handle_id, inner, host, target_decimal_scale~) {
         @driver.SqlValue::Null => @driver.SqlValue::Null
         @driver.SqlValue::Int(i) =>
           @driver.SqlValue::Int(if i < 0L { -i } else { i })
@@ -261,7 +267,7 @@ fn eval_scalar_expr(
       }
     @core.ScalarExpr::Coalesce(items) => {
       for item in items {
-        let v = eval_scalar_expr(handle_id, item, host)
+        let v = eval_scalar_expr(handle_id, item, host, target_decimal_scale~)
         match v {
           @driver.SqlValue::Null => ()
           _ => return v
@@ -270,19 +276,20 @@ fn eval_scalar_expr(
       @driver.SqlValue::Null
     }
     @core.ScalarExpr::Binary(op~, lhs~, rhs~) => {
-      let lv = eval_scalar_expr(handle_id, lhs, host)
-      let rv = eval_scalar_expr(handle_id, rhs, host)
+      let lv = eval_scalar_expr(handle_id, lhs, host, target_decimal_scale~)
+      let rv = eval_scalar_expr(handle_id, rhs, host, target_decimal_scale~)
       match (lv, rv) {
         (@driver.SqlValue::Null, _) | (_, @driver.SqlValue::Null) =>
           @driver.SqlValue::Null
         (@driver.SqlValue::Decimal(a), @driver.SqlValue::Decimal(b)) =>
-          eval_decimal_binary_sql(handle_id, op, a, b)
+          eval_decimal_binary_sql(handle_id, op, a, b, target_decimal_scale~)
         (@driver.SqlValue::Decimal(a), @driver.SqlValue::Int(b)) =>
           eval_decimal_binary_sql(
             handle_id,
             op,
             a,
             patch_decimal_from_int64(handle_id, b),
+            target_decimal_scale~,
           )
         (@driver.SqlValue::Int(a), @driver.SqlValue::Decimal(b)) =>
           eval_decimal_binary_sql(
@@ -290,6 +297,7 @@ fn eval_scalar_expr(
             op,
             patch_decimal_from_int64(handle_id, a),
             b,
+            target_decimal_scale~,
           )
         (@driver.SqlValue::Decimal(a), @driver.SqlValue::Float(b)) =>
           eval_decimal_binary_sql(
@@ -297,6 +305,7 @@ fn eval_scalar_expr(
             op,
             a,
             patch_decimal_from_float(handle_id, b),
+            target_decimal_scale~,
           )
         (@driver.SqlValue::Float(a), @driver.SqlValue::Decimal(b)) =>
           eval_decimal_binary_sql(
@@ -304,6 +313,7 @@ fn eval_scalar_expr(
             op,
             patch_decimal_from_float(handle_id, a),
             b,
+            target_decimal_scale~,
           )
         (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
           match op {
@@ -347,8 +357,8 @@ fn eval_scalar_expr(
       }
     }
     @core.ScalarExpr::Compare(op~, lhs~, rhs~) => {
-      let lv = eval_scalar_expr(handle_id, lhs, host)
-      let rv = eval_scalar_expr(handle_id, rhs, host)
+      let lv = eval_scalar_expr(handle_id, lhs, host, target_decimal_scale~)
+      let rv = eval_scalar_expr(handle_id, rhs, host, target_decimal_scale~)
       match (lv, rv) {
         (@driver.SqlValue::Null, _) | (_, @driver.SqlValue::Null) =>
           @driver.SqlValue::Null
@@ -459,8 +469,8 @@ fn eval_scalar_expr(
       }
     }
     @core.ScalarExpr::And(l, r) => {
-      let lv = eval_scalar_expr(handle_id, l, host)
-      let rv = eval_scalar_expr(handle_id, r, host)
+      let lv = eval_scalar_expr(handle_id, l, host, target_decimal_scale~)
+      let rv = eval_scalar_expr(handle_id, r, host, target_decimal_scale~)
       match (lv, rv) {
         (@driver.SqlValue::Bool(false), _)
         | (_, @driver.SqlValue::Bool(false)) => @driver.SqlValue::Bool(false)
@@ -482,8 +492,8 @@ fn eval_scalar_expr(
       }
     }
     @core.ScalarExpr::Or(l, r) => {
-      let lv = eval_scalar_expr(handle_id, l, host)
-      let rv = eval_scalar_expr(handle_id, r, host)
+      let lv = eval_scalar_expr(handle_id, l, host, target_decimal_scale~)
+      let rv = eval_scalar_expr(handle_id, r, host, target_decimal_scale~)
       match (lv, rv) {
         (@driver.SqlValue::Bool(true), _) | (_, @driver.SqlValue::Bool(true)) =>
           @driver.SqlValue::Bool(true)
@@ -505,7 +515,7 @@ fn eval_scalar_expr(
       }
     }
     @core.ScalarExpr::Not(inner) =>
-      match eval_scalar_expr(handle_id, inner, host) {
+      match eval_scalar_expr(handle_id, inner, host, target_decimal_scale~) {
         @driver.SqlValue::Bool(b) => @driver.SqlValue::Bool(!b)
         @driver.SqlValue::Null => @driver.SqlValue::Null
         other =>
@@ -516,21 +526,21 @@ fn eval_scalar_expr(
           )
       }
     @core.ScalarExpr::IsNull(inner) =>
-      match eval_scalar_expr(handle_id, inner, host) {
+      match eval_scalar_expr(handle_id, inner, host, target_decimal_scale~) {
         @driver.SqlValue::Null => @driver.SqlValue::Bool(true)
         _ => @driver.SqlValue::Bool(false)
       }
     @core.ScalarExpr::IsNotNull(inner) =>
-      match eval_scalar_expr(handle_id, inner, host) {
+      match eval_scalar_expr(handle_id, inner, host, target_decimal_scale~) {
         @driver.SqlValue::Null => @driver.SqlValue::Bool(false)
         _ => @driver.SqlValue::Bool(true)
       }
     @core.ScalarExpr::If(cond~, then_expr~, else_expr~) =>
-      match eval_scalar_expr(handle_id, cond, host) {
+      match eval_scalar_expr(handle_id, cond, host, target_decimal_scale~) {
         @driver.SqlValue::Bool(true) =>
-          eval_scalar_expr(handle_id, then_expr, host)
+          eval_scalar_expr(handle_id, then_expr, host, target_decimal_scale~)
         @driver.SqlValue::Bool(false) | @driver.SqlValue::Null =>
-          eval_scalar_expr(handle_id, else_expr, host)
+          eval_scalar_expr(handle_id, else_expr, host, target_decimal_scale~)
         other =>
           raise @runtime.RuntimeError::ComputationFailed(
             computation=handle_id,
@@ -841,6 +851,10 @@ fn eval_field_patch_expr(
   target_kind~ : @storage.ColumnLogicalKind? = None,
   decimal_hint~ : Bool = false,
 ) -> @driver.SqlValue raise @runtime.RuntimeError {
+  let target_decimal_scale : Int32? = match target_kind {
+    Some(@storage.ColumnLogicalKind::Decimal(scale~, ..)) => Some(scale)
+    _ => None
+  }
   match expr {
     @core.FieldPatchExpr::Literal(j) =>
       patch_json_to_sql_value(handle_id, j, target_kind, decimal_hint~)
@@ -1079,7 +1093,7 @@ fn eval_field_patch_expr(
       }
     }
     @core.FieldPatchExpr::If(cond~, then_expr~, else_expr~) =>
-      match eval_scalar_expr(handle_id, cond, host) {
+      match eval_scalar_expr(handle_id, cond, host, target_decimal_scale~) {
         @driver.SqlValue::Bool(true) =>
           eval_field_patch_expr(
             handle_id,
@@ -1109,7 +1123,8 @@ fn eval_field_patch_expr(
               patch_sql_value_desc(other),
           )
       }
-    @core.FieldPatchExpr::Scalar(se) => eval_scalar_expr(handle_id, se, host)
+    @core.FieldPatchExpr::Scalar(se) =>
+      eval_scalar_expr(handle_id, se, host, target_decimal_scale~)
   }
 }
 

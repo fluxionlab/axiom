@@ -679,12 +679,14 @@ fn RecordStateMachineHandle::needs_pg_self_loop_row_lock(
   self : RecordStateMachineHandle,
   transfers : Array[@core.RecordStateTransferSpec],
 ) -> Bool {
-  if self.spec.version_property is Some(_) ||
-    self.spec.fence_property is Some(_) {
+  if self.spec.version_property is Some(_) {
     return false
   }
   for tr in transfers {
     if tr.current == tr.next {
+      if tr.compute_patch_name is Some(_) {
+        return true
+      }
       for fp in tr.patch_fields {
         if rsm_patch_reads_host_fields(fp.expr) {
           return true

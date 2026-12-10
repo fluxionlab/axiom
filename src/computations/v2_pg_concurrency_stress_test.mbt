@@ -1760,3 +1760,783 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [5/5]: reserve_sequ
     )
   })
 }
+
+///|
+/// Scenario 6: `RecordStateMachine` self-loop transitions (`active -> active`) on a host
+/// configured with `fence_property` (and NO `version_property`) under PostgreSQL
+/// `READ COMMITTED` dual-connection concurrency:
+/// - `SubDecimal` concurrent deductions across 2 connections (zero Lost Update)
+/// - `compute_patch_name` callback concurrent increments across 2 connections (zero Lost Update)
+/// - Plus sync `ScalarExpr::Binary(Div)` `1 / 3 -> 0.3333` into `Decimal(18, 4)` column.
+async test "v2 PG READ COMMITTED dual-connection concurrency [6/7]: RecordStateMachine self-loop with fence_property (SubDecimal & compute_patch_name) zero Lost Update" {
+  @driver.with_isolated_pg_db("v2_pg_conc_rsm_selfloop", max_connections=8, async fn(
+    pg_a,
+  ) {
+    let pg_b = @driver.PostgresDriver::open(pg_a.url(), max_connections=8)
+    let drv_a : &@driver.DatabaseDriver = (pg_a : &@driver.DatabaseDriver)
+    let drv_b : &@driver.DatabaseDriver = (pg_b : &@driver.DatabaseDriver)
+    defer @async.protect_from_cancel(async fn() { drv_b.close() })
+
+    let ledger = @core.Entity::new("PgLoopLedger", properties=[
+      @core.Property::string("status", nullable=true),
+      @core.Property::int(
+        "attempt_fence",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      ),
+      @core.Property::decimal("balance", precision=18, scale=2),
+      @core.Property::int(
+        "bonus",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      ),
+      @core.Property::decimal("ratio", precision=18, scale=4, nullable=true),
+    ])
+    let debit_ev = @core.Entity::new("PgLoopDebitEv", properties=[
+      @core.Property::string("ledger_id"),
+      @core.Property::decimal("amount", precision=18, scale=2),
+    ])
+    let bonus_ev = @core.Entity::new("PgLoopBonusEv", properties=[
+      @core.Property::string("ledger_id"),
+      @core.Property::int("delta"),
+    ])
+    let ratio_ev = @core.Entity::new("PgLoopRatioEv", properties=[
+      @core.Property::string("ledger_id"),
+    ])
+
+    let act_debit = @core.Interaction::public(
+      name="loop_debit",
+      action=@core.Action::new(
+        "loop_debit",
+        kind=@core.ActionKind::Custom("custom"),
+      ),
+    )
+    let act_bonus = @core.Interaction::public(
+      name="loop_bonus",
+      action=@core.Action::new(
+        "loop_bonus",
+        kind=@core.ActionKind::Custom("custom"),
+      ),
+    )
+    let act_ratio = @core.Interaction::public(
+      name="loop_ratio",
+      action=@core.Action::new(
+        "loop_ratio",
+        kind=@core.ActionKind::Custom("custom"),
+      ),
+    )
+
+    let rsm_spec = @core.RecordStateMachineSpec::new(
+      state_property="status",
+      initial_state="active",
+      owned_properties=["balance", "bonus", "ratio"],
+      fence_property=Some("attempt_fence"),
+      states=[@core.StateNodeSpec::new("active")],
+      transfers=[
+        @core.RecordStateTransferSpec::new(
+          current="active",
+          next="active",
+          trigger_record="PgLoopDebitEv",
+          target_id_path="ledger_id",
+          patch_fields=[
+            @core.FieldPatchSpec::new(
+              property="balance",
+              expr=@core.FieldPatchExpr::SubDecimal(
+                field="balance",
+                delta_expr=@core.FieldPatchExpr::EventPath("amount"),
+              ),
+            ),
+          ],
+        ),
+        @core.RecordStateTransferSpec::new(
+          current="active",
+          next="active",
+          trigger_record="PgLoopBonusEv",
+          target_id_path="ledger_id",
+          compute_patch_name=Some("pg_loop_add_bonus"),
+        ),
+        @core.RecordStateTransferSpec::new(
+          current="active",
+          next="active",
+          trigger_record="PgLoopRatioEv",
+          target_id_path="ledger_id",
+          patch_fields=[
+            @core.FieldPatchSpec::new(
+              property="ratio",
+              expr=@core.FieldPatchExpr::Scalar(
+                @core.ScalarExpr::Binary(
+                  op=@core.ScalarBinaryOp::Div,
+                  lhs=@core.ScalarExpr::DecimalLit(pg_conc_dec("1")),
+                  rhs=@core.ScalarExpr::DecimalLit(pg_conc_dec("3")),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    )
+
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "pg_conc_rsm_selfloop_mod",
+        entities=[ledger, debit_ev, bonus_ev, ratio_ev],
+        interactions=[act_debit, act_bonus, act_ratio],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("rsm_pg_loop_ledger"),
+            target=@core.BindingTarget::Properties(record="PgLoopLedger", properties=[
+              "status", "balance", "bonus", "ratio",
+            ]),
+            spec=@core.ComputationSpec::RecordStateMachine(rsm_spec),
+          ),
+        ],
+      ),
+    ])
+
+    let wire_ctrl = fn(
+      drv : &@driver.DatabaseDriver,
+    ) -> @runtime.Controller raise {
+      let cbs = @computations.ComputationCallbacks::new()
+      cbs.register_record_state_patch("pg_loop_add_bonus", fn(
+        _ctx,
+        host_rec,
+        event,
+      ) {
+        let cur_bonus : Int64 = match host_rec.get("bonus") {
+          Some(@driver.SqlValue::Int(i)) => i
+          _ => 0L
+        }
+        let delta : Int64 = match event.record {
+          Some(r) =>
+            match r.get("delta") {
+              Some(@driver.SqlValue::Int(i)) => i
+              _ => 1L
+            }
+          None => 1L
+        }
+        Map([("bonus", @driver.SqlValue::Int(cur_bonus + delta))])
+      })
+      let reg = @runtime.ComputationRegistry::new()
+      @computations.register_builtin_computations(
+        reg,
+        schema,
+        callbacks=Some(cbs),
+      )
+      let ctrl = @runtime.Controller::new(schema, drv, registry=reg)
+      ctrl.register_action("loop_debit", async fn(actx, ic) {
+        let lid = match ic.payload.get("ledger_id") {
+          Some(@driver.SqlValue::Text(s)) => s
+          _ => ""
+        }
+        let amt = match ic.payload.get("amount") {
+          Some(v) => v
+          None => @driver.SqlValue::Decimal(pg_conc_dec("10.00"))
+        }
+        let _ = actx.create_fact(
+          "PgLoopDebitEv",
+          Map([("ledger_id", @driver.SqlValue::Text(lid)), ("amount", amt)]),
+        )
+      })
+      ctrl.register_action("loop_bonus", async fn(actx, ic) {
+        let lid = match ic.payload.get("ledger_id") {
+          Some(@driver.SqlValue::Text(s)) => s
+          _ => ""
+        }
+        let delta = match ic.payload.get("delta") {
+          Some(v) => v
+          None => @driver.SqlValue::Int(1L)
+        }
+        let _ = actx.create_fact(
+          "PgLoopBonusEv",
+          Map([("ledger_id", @driver.SqlValue::Text(lid)), ("delta", delta)]),
+        )
+      })
+      ctrl.register_action("loop_ratio", async fn(actx, ic) {
+        let lid = match ic.payload.get("ledger_id") {
+          Some(@driver.SqlValue::Text(s)) => s
+          _ => ""
+        }
+        let _ = actx.create_fact(
+          "PgLoopRatioEv",
+          Map([("ledger_id", @driver.SqlValue::Text(lid))]),
+        )
+      })
+      ctrl
+    }
+
+    let ctrl_a = wire_ctrl(drv_a)
+    let ctrl_b = wire_ctrl(drv_b)
+    ctrl_a.setup()
+    let _ = ctrl_b.initialize_scheduler_only()
+
+    // Create host ledger with balance = 100.00, bonus = 0, attempt_fence = 1 (via direct storage seed + RSM init)
+    let lid = "loop_ledger_1"
+    let _ = @driver.with_transaction(drv_a, async fn(tx) {
+      let evs : Array[@storage.RecordMutationEvent] = []
+      let _ = ctrl_a.storage.create_in_tx(
+        tx,
+        "PgLoopLedger",
+        Map([
+          ("id", @driver.SqlValue::Text(lid)),
+          ("status", @driver.SqlValue::Text("active")),
+          ("attempt_fence", @driver.SqlValue::Int(1L)),
+          ("balance", @driver.SqlValue::Decimal(pg_conc_dec("100.00"))),
+          ("bonus", @driver.SqlValue::Int(0L)),
+        ]),
+        evs,
+      ) catch {
+        err => raise @runtime.RuntimeError::Storage(err)
+      }
+    })
+
+    // 1. Concurrent SubDecimal deductions: 2 independent PG connections x 5 rounds of -10.00 each = -100.00 total
+    let opts = @runtime.DispatchOptions::new(
+      isolation=@driver.IsolationLevel::ReadCommitted,
+      max_retries=10,
+    )
+    @async.with_task_group(fn(group) {
+      for worker = 0; worker < 2; worker = worker + 1 {
+        let ctrl = if worker == 0 { ctrl_a } else { ctrl_b }
+        group.spawn_bg(async fn() {
+          for _round = 0; _round < 5; _round = _round + 1 {
+            let _ = ctrl.dispatch(
+              "loop_debit",
+              @runtime.InteractionContext::new(
+                payload=Map([
+                  ("ledger_id", @driver.SqlValue::Text(lid)),
+                  ("amount", @driver.SqlValue::Decimal(pg_conc_dec("10.00"))),
+                ]),
+              ),
+              options=opts,
+            )
+          }
+        })
+      }
+    })
+
+    let after_debit = ctrl_a
+      .find_one(
+        "PgLoopLedger",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(lid)),
+      )
+      .unwrap()
+    assert_eq(
+      after_debit.get("balance"),
+      Some(@driver.SqlValue::Decimal(pg_conc_dec("0.00"))),
+      msg="SubDecimal self-loop with fence_property must have zero Lost Update",
+    )
+
+    // 2. Concurrent compute_patch_name increments: 2 independent PG connections x 5 rounds of +3 each = +30 total
+    @async.with_task_group(fn(group) {
+      for worker = 0; worker < 2; worker = worker + 1 {
+        let ctrl = if worker == 0 { ctrl_a } else { ctrl_b }
+        group.spawn_bg(async fn() {
+          for _round = 0; _round < 5; _round = _round + 1 {
+            let _ = ctrl.dispatch(
+              "loop_bonus",
+              @runtime.InteractionContext::new(
+                payload=Map([
+                  ("ledger_id", @driver.SqlValue::Text(lid)),
+                  ("delta", @driver.SqlValue::Int(3L)),
+                ]),
+              ),
+              options=opts,
+            )
+          }
+        })
+      }
+    })
+
+    // 3. Also verify end-to-end sync RSM Decimal Div `1 / 3` -> `0.3333` in Decimal(18, 4) column
+    let _ = ctrl_a.dispatch(
+      "loop_ratio",
+      @runtime.InteractionContext::new(
+        payload=Map([("ledger_id", @driver.SqlValue::Text(lid))]),
+      ),
+      options=opts,
+    )
+
+    let final_rec = ctrl_a
+      .find_one(
+        "PgLoopLedger",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(lid)),
+      )
+      .unwrap()
+    assert_eq(
+      final_rec.get("bonus"),
+      Some(@driver.SqlValue::Int(30L)),
+      msg="compute_patch_name self-loop with fence_property must have zero Lost Update",
+    )
+    assert_eq(
+      final_rec.get("ratio"),
+      Some(@driver.SqlValue::Decimal(pg_conc_dec("0.3333"))),
+      msg="sync RSM Decimal Div 1 / 3 targeting Decimal(18, 4) must produce 0.3333",
+    )
+    println(
+      "[v2_pg_concurrency][6/7 RSM self-loop fence_property] SubDecimal & compute_patch_name zero Lost Update + 1/3=0.3333 ok",
+    )
+  })
+}
+
+///|
+/// Scenario 7: `Global` and `Relation`-host `Any` / `Every` / `Average` dual-counter
+/// dictionary locking under PostgreSQL `READ COMMITTED` dual-connection concurrency.
+/// Verifies zero counter drift when 2 independent connections concurrently delete the last
+/// 2 `true` records, race delete-last-true vs insert-new-true, and concurrently insert/delete
+/// numeric records for `Average`.
+async test "v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Relation-host Every/Any/Average dual-counter lock zero drift" {
+  @driver.with_isolated_pg_db("v2_pg_conc_global_rel_agg", max_connections=8, async fn(
+    pg_a,
+  ) {
+    let pg_b = @driver.PostgresDriver::open(pg_a.url(), max_connections=8)
+    let drv_a : &@driver.DatabaseDriver = (pg_a : &@driver.DatabaseDriver)
+    let drv_b : &@driver.DatabaseDriver = (pg_b : &@driver.DatabaseDriver)
+    defer @async.protect_from_cancel(async fn() { drv_b.close() })
+
+    let item = @core.Entity::new("PgAggItem", properties=[
+      @core.Property::boolean("active"),
+      @core.Property::float("score"),
+      @core.Property::decimal("amount", precision=18, scale=2),
+    ])
+    let team = @core.Entity::new("PgAggTeam", properties=[
+      @core.Property::string("name"),
+    ])
+    let agg_member = @core.Entity::new("PgAggMember", properties=[
+      @core.Property::string("name"),
+    ])
+    let team_member = @core.Relation::new(
+      name=Some("PgAggTeamMember"),
+      source="PgAggTeam",
+      source_property="members",
+      target="PgAggMember",
+      target_property="teams",
+      cardinality=@core.Cardinality::ManyToMany,
+      properties=[
+        @core.Property::boolean(
+          "rel_any_active",
+          default_value=Some(
+            @core.DefaultValueSpec::Literal(Json::boolean(false)),
+          ),
+        ),
+        @core.Property::boolean(
+          "rel_every_active_ne",
+          default_value=Some(
+            @core.DefaultValueSpec::Literal(Json::boolean(false)),
+          ),
+        ),
+        @core.Property::float(
+          "rel_avg_score",
+          default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+        ),
+      ],
+    )
+
+    let active_pred = @core.BoolExp::atom(
+      "active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    )
+
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "pg_conc_global_rel_agg_mod",
+        entities=[item, team, agg_member],
+        relations=[team_member],
+        dictionaries=[
+          @core.RealDictionary::new(
+            "g_any_active",
+            @core.ScalarType::Boolean,
+            computation=Some(
+              @core.ComputationSpec::Any(
+                @core.AnySpec::new(
+                  record_name="PgAggItem",
+                  match_exp=Some(active_pred),
+                ),
+              ),
+            ),
+          ),
+          @core.RealDictionary::new(
+            "g_every_active_vac",
+            @core.ScalarType::Boolean,
+            computation=Some(
+              @core.ComputationSpec::Every(
+                @core.EverySpec::new(
+                  record_name="PgAggItem",
+                  match_exp=Some(active_pred),
+                  not_empty=false,
+                ),
+              ),
+            ),
+          ),
+          @core.RealDictionary::new(
+            "g_every_active_ne",
+            @core.ScalarType::Boolean,
+            computation=Some(
+              @core.ComputationSpec::Every(
+                @core.EverySpec::new(
+                  record_name="PgAggItem",
+                  match_exp=Some(active_pred),
+                  not_empty=true,
+                ),
+              ),
+            ),
+          ),
+          @core.RealDictionary::new(
+            "g_avg_score",
+            @core.ScalarType::Float,
+            computation=Some(
+              @core.ComputationSpec::Average(
+                @core.AverageSpec::new(
+                  record_name="PgAggItem",
+                  value_field="score",
+                ),
+              ),
+            ),
+          ),
+          @core.RealDictionary::new(
+            "g_avg_amount",
+            @core.ScalarType::Decimal(precision=18, scale=2),
+            computation=Some(
+              @core.ComputationSpec::Average(
+                @core.AverageSpec::new(
+                  record_name="PgAggItem",
+                  value_field="amount",
+                ),
+              ),
+            ),
+          ),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("rel_any_active_bind"),
+            target=@core.BindingTarget::Property(
+              record="PgAggTeamMember",
+              property="rel_any_active",
+            ),
+            spec=@core.ComputationSpec::Any(
+              @core.AnySpec::new(
+                record_name="PgAggItem",
+                match_exp=Some(active_pred),
+              ),
+            ),
+          ),
+          @core.ComputationBinding::new(
+            id=Some("rel_every_active_ne_bind"),
+            target=@core.BindingTarget::Property(
+              record="PgAggTeamMember",
+              property="rel_every_active_ne",
+            ),
+            spec=@core.ComputationSpec::Every(
+              @core.EverySpec::new(
+                record_name="PgAggItem",
+                match_exp=Some(active_pred),
+                not_empty=true,
+              ),
+            ),
+          ),
+          @core.ComputationBinding::new(
+            id=Some("rel_avg_score_bind"),
+            target=@core.BindingTarget::Property(
+              record="PgAggTeamMember",
+              property="rel_avg_score",
+            ),
+            spec=@core.ComputationSpec::Average(
+              @core.AverageSpec::new(
+                record_name="PgAggItem",
+                value_field="score",
+              ),
+            ),
+          ),
+        ],
+      ),
+    ])
+
+    let wire_ctrl = fn(drv : &@driver.DatabaseDriver) -> @runtime.Controller {
+      let reg = @runtime.ComputationRegistry::new()
+      @computations.register_builtin_computations(reg, schema)
+      @runtime.Controller::new(schema, drv, registry=reg)
+    }
+
+    let ctrl_a = wire_ctrl(drv_a)
+    let ctrl_b = wire_ctrl(drv_b)
+    ctrl_a.setup()
+    let _ = ctrl_b.initialize_scheduler_only()
+
+    // Create Relation host row (`PgAggTeamMember`)
+    let t1 = ctrl_a.create_fact(
+      "PgAggTeam",
+      Map([("name", @driver.SqlValue::Text("Core"))]),
+    )
+    let m1 = ctrl_a.create_fact(
+      "PgAggMember",
+      Map([("name", @driver.SqlValue::Text("Alice"))]),
+    )
+    let rel_row = ctrl_a.create_relation(
+      "PgAggTeamMember",
+      t1.id().unwrap(),
+      m1.id().unwrap(),
+    )
+    let rel_id = rel_row.id().unwrap()
+
+    // Part A: Repeat 6 rounds of seeding 2 `active=true` items and concurrently deleting
+    // both on 2 independent PG connections under READ COMMITTED.
+    for round = 0; round < 6; round = round + 1 {
+      let i1 = ctrl_a.create_fact(
+        "PgAggItem",
+        Map([
+          ("active", @driver.SqlValue::Bool(true)),
+          ("score", @driver.SqlValue::Float(10.0)),
+          ("amount", @driver.SqlValue::Decimal(pg_conc_dec("10.00"))),
+        ]),
+      )
+      let i2 = ctrl_b.create_fact(
+        "PgAggItem",
+        Map([
+          ("active", @driver.SqlValue::Bool(true)),
+          ("score", @driver.SqlValue::Float(20.0)),
+          ("amount", @driver.SqlValue::Decimal(pg_conc_dec("20.00"))),
+        ]),
+      )
+      let id1 = i1.id().unwrap()
+      let id2 = i2.id().unwrap()
+
+      assert_eq(
+        ctrl_a.get_global_value("g_any_active"),
+        Some(@driver.SqlValue::Bool(true)),
+      )
+      assert_eq(
+        ctrl_a.get_global_value("g_avg_score"),
+        Some(@driver.SqlValue::Float(15.0)),
+      )
+
+      @async.with_task_group(fn(group) {
+        group.spawn_bg(async fn() {
+          let _ = ctrl_a.delete_fact(
+            "PgAggItem",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id1)),
+          )
+        })
+        group.spawn_bg(async fn() {
+          let _ = ctrl_b.delete_fact(
+            "PgAggItem",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id2)),
+          )
+        })
+      })
+
+      assert_eq(
+        ctrl_a.get_global_value("g_any_active"),
+        Some(@driver.SqlValue::Bool(false)),
+        msg="round " + round.to_string() + ": Global Any must converge to false",
+      )
+      assert_eq(
+        ctrl_a.get_global_value("g_every_active_ne"),
+        Some(@driver.SqlValue::Bool(false)),
+        msg="round " +
+          round.to_string() +
+          ": Global Every(not_empty=true) must converge to false",
+      )
+      assert_eq(
+        ctrl_a.get_global_value("g_every_active_vac"),
+        Some(@driver.SqlValue::Bool(true)),
+        msg="round " +
+          round.to_string() +
+          ": Global Every(not_empty=false) must converge to true",
+      )
+      assert_eq(
+        ctrl_a.get_global_value("g_avg_score"),
+        Some(@driver.SqlValue::Float(0.0)),
+        msg="round " +
+          round.to_string() +
+          ": Global Float Average must converge to 0.0",
+      )
+      assert_eq(
+        ctrl_a.get_global_value("g_avg_amount"),
+        Some(@driver.SqlValue::Decimal(pg_conc_dec("0.00"))),
+        msg="round " +
+          round.to_string() +
+          ": Global Decimal Average must converge to 0.00",
+      )
+      let rel_after = ctrl_a.storage
+        .find_relation_by_id(drv_a, "PgAggTeamMember", rel_id)
+        .unwrap()
+      assert_eq(
+        rel_after.get("rel_any_active"),
+        Some(@driver.SqlValue::Bool(false)),
+        msg="round " +
+          round.to_string() +
+          ": Relation-host Any must converge to false",
+      )
+      assert_eq(
+        rel_after.get("rel_every_active_ne"),
+        Some(@driver.SqlValue::Bool(false)),
+        msg="round " +
+          round.to_string() +
+          ": Relation-host Every must converge to false",
+      )
+      assert_eq(
+        rel_after.get("rel_avg_score"),
+        Some(@driver.SqlValue::Float(0.0)),
+        msg="round " +
+          round.to_string() +
+          ": Relation-host Average must converge to 0.0",
+      )
+    }
+
+    // Part B: Concurrent delete-last-true vs insert-new-true race (4 rounds)
+    // Proves post-lock refresh prevents stale `last_value == true` from skipping write!
+    for round = 0; round < 4; round = round + 1 {
+      let seed = ctrl_a.create_fact(
+        "PgAggItem",
+        Map([
+          ("active", @driver.SqlValue::Bool(true)),
+          ("score", @driver.SqlValue::Float(100.0)),
+          ("amount", @driver.SqlValue::Decimal(pg_conc_dec("100.00"))),
+        ]),
+      )
+      let seed_id = seed.id().unwrap()
+      let new_id_ref : Ref[String] = { val: "", }
+      @async.with_task_group(fn(group) {
+        group.spawn_bg(async fn() {
+          let _ = ctrl_a.delete_fact(
+            "PgAggItem",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_id)),
+          )
+        })
+        group.spawn_bg(async fn() {
+          let created = ctrl_b.create_fact(
+            "PgAggItem",
+            Map([
+              ("active", @driver.SqlValue::Bool(true)),
+              ("score", @driver.SqlValue::Float(40.0)),
+              ("amount", @driver.SqlValue::Decimal(pg_conc_dec("40.00"))),
+            ]),
+          )
+          new_id_ref.val = created.id().unwrap()
+        })
+      })
+
+      assert_eq(
+        ctrl_a.get_global_value("g_any_active"),
+        Some(@driver.SqlValue::Bool(true)),
+        msg="delete-vs-insert round " +
+          round.to_string() +
+          ": Global Any must remain true",
+      )
+      assert_eq(
+        ctrl_a.get_global_value("g_avg_score"),
+        Some(@driver.SqlValue::Float(40.0)),
+        msg="delete-vs-insert round " +
+          round.to_string() +
+          ": Global Average must be 40.0",
+      )
+      assert_eq(
+        ctrl_a.get_global_value("g_avg_amount"),
+        Some(@driver.SqlValue::Decimal(pg_conc_dec("40.00"))),
+      )
+      let rel_mid = ctrl_a.storage
+        .find_relation_by_id(drv_a, "PgAggTeamMember", rel_id)
+        .unwrap()
+      assert_eq(
+        rel_mid.get("rel_any_active"),
+        Some(@driver.SqlValue::Bool(true)),
+      )
+      assert_eq(
+        rel_mid.get("rel_avg_score"),
+        Some(@driver.SqlValue::Float(40.0)),
+      )
+
+      // Cleanup before next round
+      let _ = ctrl_a.delete_fact(
+        "PgAggItem",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(new_id_ref.val)),
+      )
+    }
+
+    // Part C: Concurrent multi-record insert/delete batch for Average precision
+    let pre1 = ctrl_a.create_fact(
+      "PgAggItem",
+      Map([
+        ("active", @driver.SqlValue::Bool(true)),
+        ("score", @driver.SqlValue::Float(5.0)),
+        ("amount", @driver.SqlValue::Decimal(pg_conc_dec("5.00"))),
+      ]),
+    )
+    let pre2 = ctrl_b.create_fact(
+      "PgAggItem",
+      Map([
+        ("active", @driver.SqlValue::Bool(true)),
+        ("score", @driver.SqlValue::Float(15.0)),
+        ("amount", @driver.SqlValue::Decimal(pg_conc_dec("15.00"))),
+      ]),
+    )
+    let pre1_id = pre1.id().unwrap()
+    let pre2_id = pre2.id().unwrap()
+
+    @async.with_task_group(fn(group) {
+      group.spawn_bg(async fn() {
+        for v in [10.0, 20.0, 30.0, 40.0] {
+          let dec_s = v.to_int64().to_string() + ".00"
+          let _ = ctrl_a.create_fact(
+            "PgAggItem",
+            Map([
+              ("active", @driver.SqlValue::Bool(true)),
+              ("score", @driver.SqlValue::Float(v)),
+              ("amount", @driver.SqlValue::Decimal(pg_conc_dec(dec_s))),
+            ]),
+          )
+        }
+      })
+      group.spawn_bg(async fn() {
+        let _ = ctrl_b.delete_fact(
+          "PgAggItem",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pre1_id)),
+        )
+        let _ = ctrl_b.delete_fact(
+          "PgAggItem",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pre2_id)),
+        )
+        for v in [50.0, 60.0] {
+          let dec_s = v.to_int64().to_string() + ".00"
+          let _ = ctrl_b.create_fact(
+            "PgAggItem",
+            Map([
+              ("active", @driver.SqlValue::Bool(true)),
+              ("score", @driver.SqlValue::Float(v)),
+              ("amount", @driver.SqlValue::Decimal(pg_conc_dec(dec_s))),
+            ]),
+          )
+        }
+      })
+    })
+
+    // Remaining items: 10, 20, 30, 40, 50, 60 -> sum = 210, count = 6, avg = 35.0
+    assert_eq(
+      ctrl_a.get_global_value("g_avg_score"),
+      Some(@driver.SqlValue::Float(35.0)),
+    )
+    assert_eq(
+      ctrl_a.get_global_value("g_avg_amount"),
+      Some(@driver.SqlValue::Decimal(pg_conc_dec("35.00"))),
+    )
+    assert_eq(
+      ctrl_a.get_global_value("g_every_active_ne"),
+      Some(@driver.SqlValue::Bool(true)),
+    )
+    let rel_final = ctrl_a.storage
+      .find_relation_by_id(drv_a, "PgAggTeamMember", rel_id)
+      .unwrap()
+    assert_eq(
+      rel_final.get("rel_avg_score"),
+      Some(@driver.SqlValue::Float(35.0)),
+    )
+    assert_eq(
+      rel_final.get("rel_any_active"),
+      Some(@driver.SqlValue::Bool(true)),
+    )
+    assert_eq(
+      rel_final.get("rel_every_active_ne"),
+      Some(@driver.SqlValue::Bool(true)),
+    )
+    println(
+      "[v2_pg_concurrency][7/7 Global & Relation Every/Any/Average] dual-counter PG row lock zero drift ok",
+    )
+  })
+}

@@ -495,6 +495,21 @@ fn ComputationContext::require_patch_properties_owned(
 }
 
 ///|
+/// Acquires an exclusive database-level row lock on an internal `"__axiom_"` state key
+/// in `_RealDictionary_` inside the active transaction (`ON CONFLICT ("key") DO NOTHING`
+/// + `SELECT ... FOR UPDATE` on PostgreSQL). Keys must start with `"__axiom_"`; any other
+/// key raises `DerivedFieldWriteForbidden`.
+pub async fn ComputationContext::lock_internal_state(
+  self : ComputationContext,
+  key : String,
+) -> @driver.SqlValue? raise RuntimeError {
+  require_internal_state_key(key)
+  self.storage.lock_global_key_in_tx(self.tx, key) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
 /// Writes an internal framework state key in `_RealDictionary_` inside the active transaction.
 /// Keys must start with `"__axiom_"`; any other key raises `DerivedFieldWriteForbidden`.
 pub async fn ComputationContext::set_internal_state(
@@ -1398,6 +1413,7 @@ pub(open) trait RuntimeHook {
     ComputationContext,
     TimerScheduleRequest,
   ) -> Unit raise RuntimeError = _
+  fn on_rollback(Self, Int64) -> Unit = _
   fn requires_full_old_record(Self, String) -> Bool = _
 }
 
@@ -1408,6 +1424,13 @@ impl RuntimeHook with fn after_propagation_before_finalize(_self, _ctx, _events)
 
 ///|
 impl RuntimeHook with fn on_schedule_timer(_self, _tx, _ctx, _request) {
+  ()
+}
+
+///|
+/// Default no-op rollback cleanup hook invoked whenever a transaction or savepoint attempt
+/// rolls back so hooks holding per-`tx_id` ephemeral state can deterministically release it.
+impl RuntimeHook with fn on_rollback(_self, _tx_id) {
   ()
 }
 
