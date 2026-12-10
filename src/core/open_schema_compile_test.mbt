@@ -66,11 +66,7 @@ test "C-01: multi-module Open Schema assembly, inline desugaring, derived views,
           @core.Property::int("minSize"),
           @core.Property::int("maxSize"),
           @core.Property::int("latestSize"),
-          @core.Property::new(
-            "label",
-            @core.PropertyKind::Scalar(@core.ScalarType::String),
-            computed_expr=Some("mimeType"),
-          ),
+          @core.Property::string("label"),
         ],
         check_constraints=[
           @core.CheckConstraint::new(
@@ -438,11 +434,11 @@ test "C-01: multi-module Open Schema assembly, inline desugaring, derived views,
     Some("rules_drive"),
   )
 
-  // derived_fields reflects inline computed_expr, inline computation, external Property/Properties,
+  // derived_fields reflects inline computation, external Property/Properties,
   // Lookup owned_properties, RecordStateMachine all_owned_properties (including version_property),
   // and ExternalProcess attempt_fence_property + state_property, excluding fact fields.
   let df = schema.derived_fields()
-  assert_true(df.contains(("FileNode", "label")))
+  assert_false(df.contains(("FileNode", "label")))
   assert_true(df.contains(("FileNode", "durationMs")))
   assert_true(df.contains(("FileNode", "mimeType")))
   assert_true(df.contains(("FileNode", "versionCount")))
@@ -524,11 +520,6 @@ test "C-01 Theorem 1: unique derived owner rejection matrix and ExternalProcess/
       @core.Property::string("badFenceStr"),
       @core.Property::int("cnt"),
       @core.Property::string("refTitle"),
-      @core.Property::new(
-        "exprCol",
-        @core.PropertyKind::Scalar(@core.ScalarType::String),
-        computed_expr=Some("status"),
-      ),
     ]),
     @core.Entity::filtered(
       "FilteredItem",
@@ -606,33 +597,18 @@ test "C-01 Theorem 1: unique derived owner rejection matrix and ExternalProcess/
     is Some(@core.SchemaError::DuplicateDerivedOwner(target="property:B.n", ..)),
   )
 
-  // 3. Inline computed_expr + external binding -> DuplicateDerivedOwner
-  let mut err3 : @core.SchemaError? = None
-  try {
-    let _ = @core.Schema::compile([
-      base_vocab,
-      @core.SchemaModule::new("m_expr_dup", computation_bindings=[
-        @core.ComputationBinding::new(
-          target=@core.BindingTarget::Property(
-            record="Host",
-            property="exprCol",
-          ),
-          spec=count_item,
-        ),
-      ]),
-    ])
-  } catch {
-    e => err3 = Some(e)
-  }
-  assert_true(
-    err3
-    is Some(
-      @core.SchemaError::DuplicateDerivedOwner(
-        target="property:Host.exprCol",
-        ..
+  // 3. Duplicate inline computation + external binding on same property covered above;
+  // verify a single external binding on Host.cnt succeeds without conflict.
+  let ok_single = @core.Schema::compile([
+    base_vocab,
+    @core.SchemaModule::new("m_single_cnt", computation_bindings=[
+      @core.ComputationBinding::new(
+        target=@core.BindingTarget::Property(record="Host", property="cnt"),
+        spec=count_item,
       ),
-    ),
-  )
+    ]),
+  ])
+  assert_true(ok_single.is_derived_field("Host", "cnt"))
 
   // 4. FilteredEntity + external ComputationBinding(Entity) -> DuplicateDerivedOwner
   let mut err4 : @core.SchemaError? = None

@@ -87,7 +87,6 @@ pub(all) struct PropertyManifest {
   collection : Bool
   nullable : Bool
   default_value_json : Json?
-  computed_expr : String?
   computed : Bool
 }
 
@@ -1347,7 +1346,6 @@ fn build_property_manifest(
     collection: prop.collection,
     nullable: prop.nullable,
     default_value_json: prop.default_value.map(encode_default_value),
-    computed_expr: prop.computed_expr,
     computed,
   }
 }
@@ -2516,7 +2514,6 @@ fn property_manifest_to_json(p : PropertyManifest) -> Json {
   obj.set("collection", Json::boolean(p.collection))
   obj.set("nullable", Json::boolean(p.nullable))
   obj.set("default_value", opt_json_to_json(p.default_value_json))
-  obj.set("computed_expr", opt_string_to_json(p.computed_expr))
   obj.set("computed", Json::boolean(p.computed))
   Json::object(obj)
 }
@@ -3508,7 +3505,6 @@ fn property_manifest_from_json(
     collection: req_bool(m, "collection", "PropertyManifest"),
     nullable: req_bool(m, "nullable", "PropertyManifest"),
     default_value_json: opt_json_field(m, "default_value"),
-    computed_expr: opt_str(m, "computed_expr", "PropertyManifest"),
     computed: req_bool(m, "computed", "PropertyManifest"),
   }
 }

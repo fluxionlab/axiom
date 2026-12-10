@@ -1772,7 +1772,21 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
   let get2 = @core.Interaction::new(
     name="GetTwo_" + tag,
     action=@core.Action::new("g2", kind=@core.ActionKind::Get),
-    data=Some(@core.Data::new(item_name)),
+    data=Some(
+      @core.Data::new(
+        item_name,
+        policy=Some(
+          @core.DataPolicy::new(
+            match_exp=Some(
+              @core.BoolExp::hierarchy_match(
+                parent_key="parent_id",
+                root_id=Json::string("r"),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
     payload=Some(
       @core.Payload::new([
         @core.PayloadItem::new(
@@ -2011,15 +2025,9 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
           @core.Condition::new(
             "p_" + tag,
             predicate=Some(
-              @core.BoolExp::and_(
-                @core.BoolExp::atom(
-                  "tenant_id",
-                  @core.MatchOp::Eq(Json::string("t")),
-                ),
-                @core.BoolExp::hierarchy_match(
-                  parent_key="parent_id",
-                  root_id=Json::string("r"),
-                ),
+              @core.BoolExp::atom(
+                "payload.tenant_id",
+                @core.MatchOp::Eq(Json::string("t")),
               ),
             ),
           ),
@@ -3388,4 +3396,112 @@ test "AdmissionLockMode::HierarchyLock validation, Pass 1 lock upgrade, and Pass
     err => raise err
   }
   assert_true(bad_depth_rejected)
+}
+
+///|
+test "condition_predicate_no_redundant_table_index: pure payload Condition.predicate does not synthesize table indexes while DataPolicy and AdmissionSnapshot still do" {
+  let order = @core.Entity::new("Order", properties=[
+    @core.Property::string("status"),
+    @core.Property::string("customer_tier"),
+    @core.Property::string("region"),
+    @core.Property::decimal("amount", precision=18, scale=4),
+    @core.Property::bytes("attachment", nullable=true),
+  ])
+  let folder = @core.Entity::new("Folder", properties=[
+    @core.Property::string("parent_id", nullable=true),
+    @core.Property::string("name"),
+  ])
+  let submit_order = @core.Interaction::new(
+    name="SubmitOrder",
+    action=@core.Action::new("submitOrder", kind=@core.ActionKind::Create),
+    data=Some(
+      @core.Data::new(
+        "Order",
+        policy=Some(
+          @core.DataPolicy::new(
+            match_exp=Some(
+              @core.BoolExp::atom(
+                "region",
+                @core.MatchOp::Eq(Json::string("us")),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    visibility=@core.InteractionVisibility::Protected,
+  )
+  let cond_payload_only = @core.Condition::new(
+    "payload_tier_guard",
+    predicate=Some(
+      @core.BoolExp::and_(
+        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("open"))),
+        @core.BoolExp::atom(
+          "customer_tier",
+          @core.MatchOp::Eq(Json::string("vip")),
+        ),
+      ),
+    ),
+  )
+  let cond_with_snapshot = @core.Condition::new(
+    "folder_lock_guard",
+    predicate=Some(
+      @core.BoolExp::atom("amount", @core.MatchOp::Gt(Json::string("0.0000"))),
+    ),
+    admission_snapshot=Some(
+      @core.AdmissionSnapshot::new([
+        @core.AdmissionLockMode::hierarchy_lock(
+          record_name="Folder",
+          parent_key="parent_id",
+          root_id_path="payload.folder_id",
+        ),
+      ]),
+    ),
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("order_mod", entities=[order, folder], interactions=[
+      submit_order,
+    ]),
+    @core.SchemaModule::new("policy_mod", policy_bindings=[
+      @core.PolicyBinding::new(
+        interaction_name="SubmitOrder",
+        conditions=@core.Conditions::and_(
+          @core.Conditions::single(cond_payload_only),
+          @core.Conditions::single(cond_with_snapshot),
+        ),
+      ),
+    ]),
+  ])
+  let plan = schema.plan()
+  let order_indexes = plan.inferred_indexes_for("Order")
+  let has_region_idx = order_indexes
+    .iter()
+    .any(fn(i) { i.index.columns == ["region"] })
+  assert_true(has_region_idx)
+  for inf in order_indexes {
+    assert_false(inf.index.columns.contains("status"))
+    assert_false(inf.index.columns.contains("customer_tier"))
+    assert_false(inf.index.columns.contains("amount"))
+  }
+  let folder_indexes = plan.inferred_indexes_for("Folder")
+  assert_true(
+    folder_indexes.iter().any(fn(i) { i.index.columns == ["parent_id"] }),
+  )
+
+  // Verify Property::bytes and ScopedSequenceInitializer::new convenience constructors
+  let bytes_prop = @core.Property::bytes("raw_payload", nullable=false)
+  assert_eq(
+    bytes_prop.kind,
+    @core.PropertyKind::Scalar(@core.ScalarType::Bytes),
+  )
+  assert_false(bytes_prop.nullable)
+  let seq_init = @core.ScopedSequenceInitializer::new(
+    record_name="Order",
+    value_path="seq_no",
+    scope_paths=[("region", "region")],
+  )
+  assert_eq(seq_init.record_name, "Order")
+  assert_eq(seq_init.value_path, "seq_no")
+  assert_eq(seq_init.scope_paths, [("region", "region")])
+  assert_eq(seq_init.match_exp, None)
 }

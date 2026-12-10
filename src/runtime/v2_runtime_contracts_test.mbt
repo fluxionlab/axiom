@@ -2404,3 +2404,231 @@ async test "M-03.1 D-C5-02: Controller::dispatch_event_source blocks system colu
 
   @driver.DatabaseDriver::close(driver)
 }
+
+///|
+async test "payload_condition_decimal_comparison: Condition.predicate evaluates DecimalValue payload predicates with exact precision" {
+  let transfer = @core.Entity::new("DecimalTransfer", properties=[
+    @core.Property::decimal("amount", precision=18, scale=4),
+    @core.Property::string("currency"),
+  ])
+  let high_prec_threshold = "100000000000000000000.0000"
+  let submit_high = @core.Interaction::new(
+    name="SubmitHighPrecision",
+    action=@core.Action::new("submitHigh", kind=@core.ActionKind::Create),
+    data=Some(@core.Data::new("DecimalTransfer")),
+    visibility=@core.InteractionVisibility::Protected,
+    conditions=Some(
+      @core.Conditions::and_(
+        @core.Conditions::single(
+          @core.Condition::new(
+            "min_exact_decimal",
+            predicate=Some(
+              @core.BoolExp::atom(
+                "payload.amount",
+                @core.MatchOp::Gt(Json::string(high_prec_threshold)),
+              ),
+            ),
+          ),
+        ),
+        @core.Conditions::single(
+          @core.Condition::new(
+            "fee_bounds",
+            predicate=Some(
+              @core.BoolExp::and_(
+                @core.BoolExp::atom(
+                  "payload.fee",
+                  @core.MatchOp::Gte(Json::number(0.5)),
+                ),
+                @core.BoolExp::atom(
+                  "payload.fee",
+                  @core.MatchOp::Lte(Json::string("10.5000")),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  )
+  let check_eq_in = @core.Interaction::new(
+    name="CheckDecimalEqIn",
+    action=@core.Action::new("checkEqIn", kind=@core.ActionKind::Create),
+    data=Some(@core.Data::new("DecimalTransfer")),
+    visibility=@core.InteractionVisibility::Protected,
+    conditions=Some(
+      @core.Conditions::single(
+        @core.Condition::new(
+          "exact_eq_and_in",
+          predicate=Some(
+            @core.BoolExp::and_(
+              @core.BoolExp::atom(
+                "payload.amount",
+                @core.MatchOp::Eq(Json::string("10.5")),
+              ),
+              @core.BoolExp::and_(
+                @core.BoolExp::atom(
+                  "payload.amount",
+                  @core.MatchOp::In([Json::number(5.0), Json::string("10.500")]),
+                ),
+                @core.BoolExp::atom(
+                  "payload.delta",
+                  @core.MatchOp::Lt(Json::string("0.0000")),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("decimal_payload_cond_mod", entities=[transfer], interactions=[
+      submit_high, check_eq_in,
+    ]),
+  ])
+  assert_eq(schema.plan().inferred_indexes_for("DecimalTransfer").length(), 0)
+
+  let driver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.register_action("SubmitHighPrecision", fn(_wctx, _ictx) { () })
+  ctrl.register_action("CheckDecimalEqIn", fn(_wctx, _ictx) { () })
+  ctrl.setup()
+
+  // Exact high-precision comparison: 100000000000000000000.0001 > 100000000000000000000.0000 must pass
+  let ok_high = ctrl.dispatch(
+    "SubmitHighPrecision",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        (
+          "amount",
+          @driver.SqlValue::Decimal(
+            @core.DecimalValue::from_string("100000000000000000000.0001"),
+          ),
+        ),
+        (
+          "fee",
+          @driver.SqlValue::Decimal(@core.DecimalValue::from_string("10.50")),
+        ),
+      ]),
+    ),
+  )
+  assert_true(ok_high.event_id.length() > 0)
+
+  // Equal boundary value must deny strict Gt
+  let mut denied_eq = false
+  try {
+    let _ = ctrl.dispatch(
+      "SubmitHighPrecision",
+      @runtime.InteractionContext::new(
+        payload=Map([
+          (
+            "amount",
+            @driver.SqlValue::Decimal(
+              @core.DecimalValue::from_string("100000000000000000000.0000"),
+            ),
+          ),
+          (
+            "fee",
+            @driver.SqlValue::Decimal(@core.DecimalValue::from_string("1.00")),
+          ),
+        ]),
+      ),
+    )
+  } catch {
+    @runtime.RuntimeError::AdmissionDenied(
+      interaction="SubmitHighPrecision",
+      condition="min_exact_decimal",
+      ..
+    ) => denied_eq = true
+    other =>
+      fail(
+        "expected AdmissionDenied(min_exact_decimal), got: " + other.to_string(),
+      )
+  }
+  assert_true(denied_eq)
+
+  // Fee exceeding upper bound (10.5001 > 10.5000) must deny
+  let mut denied_fee = false
+  try {
+    let _ = ctrl.dispatch(
+      "SubmitHighPrecision",
+      @runtime.InteractionContext::new(
+        payload=Map([
+          (
+            "amount",
+            @driver.SqlValue::Decimal(
+              @core.DecimalValue::from_string("100000000000000000000.0001"),
+            ),
+          ),
+          (
+            "fee",
+            @driver.SqlValue::Decimal(
+              @core.DecimalValue::from_string("10.5001"),
+            ),
+          ),
+        ]),
+      ),
+    )
+  } catch {
+    @runtime.RuntimeError::AdmissionDenied(
+      interaction="SubmitHighPrecision",
+      condition="fee_bounds",
+      ..
+    ) => denied_fee = true
+    other =>
+      fail("expected AdmissionDenied(fee_bounds), got: " + other.to_string())
+  }
+  assert_true(denied_fee)
+
+  // Scale-normalized Eq/In and negative Lt
+  let ok_eq = ctrl.dispatch(
+    "CheckDecimalEqIn",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        (
+          "amount",
+          @driver.SqlValue::Decimal(@core.DecimalValue::from_string("10.5000")),
+        ),
+        (
+          "delta",
+          @driver.SqlValue::Decimal(@core.DecimalValue::from_string("-0.0001")),
+        ),
+      ]),
+    ),
+  )
+  assert_true(ok_eq.event_id.length() > 0)
+
+  let mut denied_neg = false
+  try {
+    let _ = ctrl.dispatch(
+      "CheckDecimalEqIn",
+      @runtime.InteractionContext::new(
+        payload=Map([
+          (
+            "amount",
+            @driver.SqlValue::Decimal(
+              @core.DecimalValue::from_string("10.5000"),
+            ),
+          ),
+          (
+            "delta",
+            @driver.SqlValue::Decimal(@core.DecimalValue::from_string("0.0000")),
+          ),
+        ]),
+      ),
+    )
+  } catch {
+    @runtime.RuntimeError::AdmissionDenied(
+      interaction="CheckDecimalEqIn",
+      condition="exact_eq_and_in",
+      ..
+    ) => denied_neg = true
+    other =>
+      fail(
+        "expected AdmissionDenied(exact_eq_and_in), got: " + other.to_string(),
+      )
+  }
+  assert_true(denied_neg)
+
+  @driver.DatabaseDriver::close(driver)
+}

@@ -2063,18 +2063,15 @@ async fn propagate_trigger_events_in_tx(
   effective_now : Int64,
   tx_events : Array[@storage.RecordMutationEvent],
   skip_first_for_before_commit~ : Bool = false,
+  max_chain_depth~ : Int32 = 8,
 ) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError {
-  if effective_now == controller.now_ms() {
-    controller.propagate_mutations_in_tx(tx, tx_events, run_before_commit=false)
-  } else {
-    // `D-09` & `N-02`: pass `[engine as &@runtime.RuntimeHook]` so computations
-    // (such as `RealTime`) calling `ctx.schedule_timer` persist their next timer
-    // with `effective_now`, then notify all attached hooks via `notify_before_commit_in_tx`.
-    let sched = controller.initialize_scheduler_only()
-    sched.propagate(controller.storage, tx, effective_now, tx_events, [
-      engine as &@runtime.RuntimeHook,
-    ])
-  }
+  controller.propagate_mutations_with_phase1_in_tx(
+    tx,
+    tx_events,
+    now_ms=Some(effective_now),
+    max_chain_depth~,
+    run_before_commit=false,
+  )
   let derived_events : Array[@storage.RecordMutationEvent] = if skip_first_for_before_commit {
     let sliced : Array[@storage.RecordMutationEvent] = []
     for i = 1; i < tx_events.length(); i = i + 1 {

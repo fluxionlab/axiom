@@ -749,7 +749,6 @@ pub(all) struct PropertyManifest {
   collection : Bool
   nullable : Bool
   default_value_json : @json.Json?
-  computed_expr : String?
   computed : Bool
 }
 

@@ -96,7 +96,6 @@ pub(all) struct Property {
   collection : Bool
   nullable : Bool
   default_value : DefaultValueSpec?
-  computed_expr : String?
   computation : ComputationSpec?
   sensitivity : FieldSensitivity
   storage_mode : StorageMode
@@ -111,7 +110,6 @@ pub fn Property::new(
   collection~ : Bool = false,
   nullable~ : Bool = true,
   default_value~ : DefaultValueSpec? = None,
-  computed_expr~ : String? = None,
   computation~ : ComputationSpec? = None,
   sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
   storage_mode~ : StorageMode = StorageMode::Inline,
@@ -124,7 +122,6 @@ pub fn Property::new(
     collection,
     nullable,
     default_value,
-    computed_expr,
     computation,
     sensitivity,
     storage_mode,
@@ -276,6 +273,26 @@ pub fn Property::json(
 }
 
 ///|
+pub fn Property::bytes(
+  name : String,
+  nullable~ : Bool = true,
+  default_value~ : DefaultValueSpec? = None,
+  computation~ : ComputationSpec? = None,
+  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+  storage_mode~ : StorageMode = StorageMode::Inline,
+) -> Property {
+  Property::new(
+    name,
+    PropertyKind::Scalar(ScalarType::Bytes),
+    nullable~,
+    default_value~,
+    computation~,
+    sensitivity~,
+    storage_mode~,
+  )
+}
+
+///|
 pub fn Property::id(
   name : String,
   nullable~ : Bool = true,
@@ -315,7 +332,7 @@ pub fn Property::custom(
 }
 
 ///|
-/// Returns true if this property is derived (owned by a reactive computation or row-local computed expression).
+/// Returns true if this property is derived (owned by a reactive computation).
 pub fn Property::is_derived(self : Property) -> Bool {
-  self.computation is Some(_) || self.computed_expr is Some(_)
+  self.computation is Some(_)
 }

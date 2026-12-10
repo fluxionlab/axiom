@@ -225,6 +225,16 @@ pub(all) struct ScopedSequenceInitializer {
 }
 
 ///|
+pub fn ScopedSequenceInitializer::new(
+  record_name~ : String,
+  value_path~ : String,
+  scope_paths~ : Array[(String, String)] = [],
+  match_exp~ : BoolExp? = None,
+) -> ScopedSequenceInitializer {
+  { record_name, value_path, scope_paths, match_exp, }
+}
+
+///|
 /// Declarative `ScopedSequence` specification for monotonic per-scope numbering.
 #derive(Eq, Debug)
 pub(all) struct ScopedSequenceSpec {

@@ -344,6 +344,7 @@ pub async fn Controller::notify_before_commit_in_tx(Self, &@driver.TransactionCo
 pub async fn Controller::notify_pii_erasure_hooks_in_tx(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise RuntimeError
 pub fn Controller::now_ms(Self) -> Int64
 pub async fn Controller::propagate_mutations_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool) -> Unit raise RuntimeError
+pub async fn Controller::propagate_mutations_with_phase1_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], now_ms? : Int64?, from_computation_id? : String?, max_chain_depth? : Int32, run_before_commit? : Bool) -> Unit raise RuntimeError
 pub fn Controller::read_replica_driver(Self) -> &@driver.DatabaseDriver?
 pub async fn Controller::recompute_time_dependent(Self) -> Array[@storage.RecordMutationEvent] raise RuntimeError
 pub fn Controller::redact_mutation_events(Self, Array[@storage.RecordMutationEvent]) -> Array[@storage.RecordMutationEvent]

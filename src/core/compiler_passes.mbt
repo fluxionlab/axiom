@@ -2870,13 +2870,12 @@ fn extract_indexes_from_admission_snapshot(
 fn extract_indexes_from_conditions(
   conds : Conditions,
   interaction_name : String,
-  data_record : String?,
   idx : SchemaIndex,
   phys_cols_map : Map[String, Map[String, Bool]],
   candidates : Array[IndexCandidate],
 ) -> Unit {
   match conds {
-    Single(c) => {
+    Single(c) =>
       extract_indexes_from_admission_snapshot(
         c.admission_snapshot,
         "\{interaction_name}.\{c.name}",
@@ -2884,30 +2883,17 @@ fn extract_indexes_from_conditions(
         phys_cols_map,
         candidates,
       )
-      match (c.predicate, data_record) {
-        (Some(expr), Some(rec)) =>
-          extract_conjunction_columns_and_hierarchy(
-            rec,
-            expr,
-            "Policy/Condition \{interaction_name}.\{c.name}",
-            idx,
-            phys_cols_map,
-            candidates,
-          )
-        _ => ()
-      }
-    }
     And(l, r) | Or(l, r) => {
       extract_indexes_from_conditions(
-        l, interaction_name, data_record, idx, phys_cols_map, candidates,
+        l, interaction_name, idx, phys_cols_map, candidates,
       )
       extract_indexes_from_conditions(
-        r, interaction_name, data_record, idx, phys_cols_map, candidates,
+        r, interaction_name, idx, phys_cols_map, candidates,
       )
     }
     Not(inner) =>
       extract_indexes_from_conditions(
-        inner, interaction_name, data_record, idx, phys_cols_map, candidates,
+        inner, interaction_name, idx, phys_cols_map, candidates,
       )
   }
 }
@@ -3054,12 +3040,8 @@ fn run_pass_5_inferred_indexes(
 
   let candidates : Array[IndexCandidate] = []
 
-  // 2. PolicyBinding / inline Conditions / DataPolicy / AdmissionSnapshot MatchLock
+  // 2. PolicyBinding / inline Conditions (AdmissionSnapshot locks) / DataPolicy
   for it in schema.interactions {
-    let data_rec = match it.data {
-      Some(ds) => Some(ds.record_name)
-      None => None
-    }
     extract_indexes_from_admission_snapshot(
       it.admission_snapshot,
       it.name,
@@ -3072,7 +3054,6 @@ fn run_pass_5_inferred_indexes(
         extract_indexes_from_conditions(
           conds,
           it.name,
-          data_rec,
           idx,
           phys_cols_map,
           candidates,

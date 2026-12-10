@@ -25,7 +25,7 @@ pub fn resolve_task_table_name(@runtime.ComputationTarget, @core.AsyncConfig) ->
 
 pub let scheduled_trigger_table_name : String
 
-pub async fn settle_external_process(@runtime.Controller, String, String, Int64, ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions) -> SettleOutcome raise AsyncError
+pub async fn settle_external_process(@runtime.Controller, String, String, Int64, ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> SettleOutcome raise AsyncError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -194,7 +194,7 @@ pub struct ExternalProcessEngine {
 }
 pub fn ExternalProcessEngine::attach(Self, @runtime.Controller) -> Unit
 pub fn ExternalProcessEngine::new(@core.Schema, clock? : &@runtime.Clock, outbox_max_retries? : Int32, outbox_retry_backoff_ms? : Int64, outbox_lease_timeout_ms? : Int64) -> Self
-pub async fn ExternalProcessEngine::settle_external_process(Self, @runtime.Controller, String, String, Int64, ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions) -> SettleOutcome raise AsyncError
+pub async fn ExternalProcessEngine::settle_external_process(Self, @runtime.Controller, String, String, Int64, ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> SettleOutcome raise AsyncError
 pub impl @runtime.RuntimeHook for ExternalProcessEngine
 
 #derive(Eq, @debug.Debug)

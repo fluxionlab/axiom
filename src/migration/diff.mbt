@@ -2609,8 +2609,7 @@ fn diff_property_lists(
           if old_p.default_value_json != p.default_value_json {
             diffs.push("default_value")
           }
-          if old_p.computed != p.computed ||
-            old_p.computed_expr != p.computed_expr {
+          if old_p.computed != p.computed {
             diffs.push("computed")
           }
           changes_out.push(

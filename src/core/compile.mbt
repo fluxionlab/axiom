@@ -1868,7 +1868,7 @@ fn validate_external_process_state_coownership(
 
 ///|
 /// Compile-time Security Theorem 1:
-/// Global unique derived owner across inline views, `computed_expr`, normalized
+/// Global unique derived owner across inline views, normalized
 /// `ComputationBinding`s (including `Lookup` and `RecordStateMachine` multi-column ownership),
 /// `ExternalProcessSpec` (`attempt_fence_property`, `state_property`, and all `on_*` patch
 /// columns), and `ScheduledTriggerSpec.on_due_patches`, permitting controlled co-ownership
@@ -1888,28 +1888,12 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
     } else if e.merged is Some(_) {
       owner_map["entity:" + e.name] = "merged_entity:" + e.name
     }
-    for p in e.declared_properties() {
-      if p.computed_expr is Some(_) {
-        owner_map["property:" + e.name + "." + p.name] = "computed_expr:" +
-          e.name +
-          "." +
-          p.name
-      }
-    }
   }
   for r in schema.relations {
     if r.filtered is Some(_) {
       owner_map["relation:" + r.name] = "filtered_relation:" + r.name
     } else if r.merged is Some(_) {
       owner_map["relation:" + r.name] = "merged_relation:" + r.name
-    }
-    for p in r.declared_properties() {
-      if p.computed_expr is Some(_) {
-        owner_map["property:" + r.name + "." + p.name] = "computed_expr:" +
-          r.name +
-          "." +
-          p.name
-      }
     }
   }
 

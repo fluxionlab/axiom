@@ -205,13 +205,6 @@ pub(all) enum DispatchIdempotencyState {
   Succeeded
 }
 
-#derive(Eq, @debug.Debug)
-pub(all) enum DistanceMetric {
-  L2
-  Cosine
-  InnerProduct
-}
-
 pub struct ERStorage {
   schema : @core.Schema
   table_map : EntityToTableMap
@@ -555,12 +548,12 @@ pub(all) struct OrderBy {
 pub fn OrderBy::asc(String, nulls? : NullsOrder?) -> Self
 pub fn OrderBy::by_expr(OrderByExpr, direction? : SortDirection, nulls? : NullsOrder?) -> Self
 pub fn OrderBy::desc(String, nulls? : NullsOrder?) -> Self
-pub fn OrderBy::distance(String, Array[Double], metric? : DistanceMetric, direction? : SortDirection, nulls? : NullsOrder?) -> Self
+pub fn OrderBy::distance(String, Array[Double], metric? : @core.VectorMetric, direction? : SortDirection, nulls? : NullsOrder?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum OrderByExpr {
   Property(String)
-  Distance(property~ : String, vector~ : Array[Double], metric~ : DistanceMetric)
+  Distance(property~ : String, vector~ : Array[Double], metric~ : @core.VectorMetric)
 }
 
 #derive(Eq, @debug.Debug)
@@ -809,6 +802,7 @@ pub fn WriteWithRelations::add_nested(Self, NestedWriteNode) -> Int32
 pub fn WriteWithRelations::new(fields? : Map[String, @driver.SqlValue], relations? : Map[String, RelationWriteOp], nested_nodes? : Array[NestedWriteNode]) -> Self
 
 // Type aliases
+pub using @core {type VectorMetric as DistanceMetric}
 
 // Traits
 pub(open) trait ExternalBlobStore {

@@ -593,20 +593,11 @@ async test "readme: record state machine, fenced external process, outbox, and s
   let schema = @axiom.Schema::compile([domain_mod, workflow_mod])
   let db = @axiom.SqliteDriver::open_memory()
   let clock = @axiom.ManualClock::new(initial_ms=1700000000000L)
-  let ctrl = @axiom.Controller::new(
-    schema,
-    db,
-    clock~,
-    registry=@axiom.builtin_computation_registry(schema),
-  )
-  let outbox = @axiom.OutboxEngine::new(schema, clock~)
-  let triggers = @axiom.ScheduledTriggerEngine::new(schema, clock~)
-  let ep_engine = @axiom.ExternalProcessEngine::new(schema, clock~)
-  outbox.attach(ctrl)
-  triggers.attach(ctrl)
-  ep_engine.attach(ctrl)
+  let rt = @axiom.new_managed_controller(schema, db, clock~)
+  let ctrl = rt.controller
+  let outbox = rt.outbox.unwrap()
   ctrl.register_action("submitJob", fn(_wctx, _ictx) { () })
-  ctrl.setup()
+  rt.setup()
 
   let j1 = ctrl.create_fact(
     "RenderJob",

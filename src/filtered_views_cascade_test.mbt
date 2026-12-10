@@ -206,11 +206,18 @@ fn build_f3_filtered_views_cascade_schema() -> @core.Schema raise @core.SchemaEr
     properties=[
       @core.Property::string("role"),
       @core.Property::boolean("isActive"),
-      @core.Property::new(
+      @core.Property::string(
         "computed_note",
-        @core.PropertyKind::Scalar(@core.ScalarType::String),
         nullable=true,
-        computed_expr=Some("concat(role, '_derived')"),
+        computation=Some(
+          @core.ComputationSpec::StateMachine(
+            @core.StateMachineSpec::new(
+              states=[@core.StateNodeSpec::new("init")],
+              initial_state="init",
+              transfers=[],
+            ),
+          ),
+        ),
       ),
     ],
   )

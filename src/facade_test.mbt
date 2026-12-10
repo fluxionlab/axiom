@@ -1317,3 +1317,224 @@ async test "M-04.1: top-level @axiom facade re-exports v2 physical-layer, pushdo
   @axiom.close_driver(replica)
   @axiom.close_driver(primary)
 }
+
+///|
+async test "top-level ManagedRuntime factory, DistanceMetric alias, Property::bytes, and ScopedSequenceInitializer::new ergonomics" {
+  // 1. Unified DistanceMetric aliases @core.VectorMetric with full type identity
+  let vm : @axiom.VectorMetric = @axiom.DistanceMetric::Cosine
+  let dm : @axiom.DistanceMetric = @axiom.VectorMetric::L2
+  assert_eq(vm, @axiom.VectorMetric::Cosine)
+  assert_eq(dm, @axiom.DistanceMetric::L2)
+
+  // 2. Property::bytes and ScopedSequenceInitializer::new convenience constructors
+  let bytes_prop = @axiom.Property::bytes("raw_chunk", nullable=true)
+  assert_eq(
+    bytes_prop.kind,
+    @axiom.PropertyKind::Scalar(@axiom.ScalarType::Bytes),
+  )
+  let seq_init = @axiom.ScopedSequenceInitializer::new(
+    record_name="ManagedJob",
+    value_path="seq_num",
+    scope_paths=[("tenant_id", "tenant_id")],
+  )
+  assert_eq(seq_init.record_name, "ManagedJob")
+  assert_eq(seq_init.value_path, "seq_num")
+
+  // 3. Minimal schema without managed ports leaves optional engines as None
+  let plain_schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("plain_managed_mod", entities=[
+      @axiom.Entity::new("PlainItem", properties=[
+        @axiom.Property::string("label"),
+        bytes_prop,
+      ]),
+    ]),
+  ])
+  let plain_db = @axiom.SqliteDriver::open_memory()
+  let plain_rt = @axiom.new_managed_controller(plain_schema, plain_db)
+  assert_true(plain_rt.outbox is None)
+  assert_true(plain_rt.triggers is None)
+  assert_true(plain_rt.external_processes is None)
+  plain_rt.setup()
+  let created = plain_rt.create_fact(
+    "PlainItem",
+    Map([("label", @axiom.SqlValue::Text("hello"))]),
+  )
+  assert_eq(plain_rt.count("PlainItem"), 1L)
+  assert_eq(
+    plain_rt
+    .find_one(
+      "PlainItem",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(created.id().unwrap())),
+    )
+    .unwrap()
+    .get("label"),
+    Some(@axiom.SqlValue::Text("hello")),
+  )
+  plain_rt.close()
+
+  // 4. Full managed schema auto-wires OutboxEngine, ScheduledTriggerEngine, and ExternalProcessEngine
+  let job = @axiom.Entity::new("ManagedJob", properties=[
+    @axiom.Property::string("tenant_id"),
+    @axiom.Property::string("status", nullable=true),
+    @axiom.Property::int(
+      "attempt_fence",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @axiom.Property::string("result_ref", nullable=true),
+  ])
+  let start_job = @axiom.Interaction::public(
+    name="StartManagedJob",
+    action=@axiom.Action::new(
+      "startManagedJob",
+      kind=@axiom.ActionKind::Custom("StartManagedJob"),
+    ),
+  )
+  let rsm = @axiom.RecordStateMachineSpec::new(
+    state_property="status",
+    owned_properties=["result_ref"],
+    states=[
+      @axiom.StateNodeSpec::new("draft"),
+      @axiom.StateNodeSpec::new("queued"),
+      @axiom.StateNodeSpec::new("done"),
+      @axiom.StateNodeSpec::new("expired"),
+    ],
+    initial_state="draft",
+    transfers=[
+      @axiom.RecordStateTransferSpec::new(
+        current="draft",
+        next="queued",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.job_id",
+        trigger_mutation=@axiom.MutationEventKind::Create,
+        trigger_match=Some(
+          @axiom.BoolExp::atom(
+            "interaction_name",
+            @axiom.MatchOp::Eq(Json::string("StartManagedJob")),
+          ),
+        ),
+      ),
+    ],
+  )
+  let ep = @axiom.ExternalProcessSpec::new(
+    name="managed_job_proc",
+    host_entity="ManagedJob",
+    attempt_fence_property="attempt_fence",
+    outbox_topic="managed.job.run",
+    state_property=Some("status"),
+    trigger_state=Some("queued"),
+    timeout_ms=Some(5000L),
+    on_completed=[
+      @axiom.FieldPatchSpec::new(
+        property="status",
+        expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+      ),
+      @axiom.FieldPatchSpec::new(
+        property="result_ref",
+        expr=@axiom.FieldPatchExpr::OutcomePath("ref"),
+      ),
+    ],
+    on_expired=[
+      @axiom.FieldPatchSpec::new(
+        property="status",
+        expr=@axiom.FieldPatchExpr::Literal(Json::string("expired")),
+      ),
+    ],
+  )
+  let full_schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "full_managed_mod",
+      entities=[job],
+      interactions=[start_job],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(
+          id=Some("managed_job_rsm"),
+          target=@axiom.BindingTarget::Properties(
+            record="ManagedJob",
+            properties=rsm.all_owned_properties(),
+          ),
+          spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
+        ),
+      ],
+      external_processes=[ep],
+    ),
+  ])
+  let full_db = @axiom.SqliteDriver::open_memory()
+  let clock = @axiom.ManualClock::new(initial_ms=1700000000000L)
+  let rt = @axiom.new_managed_controller(full_schema, full_db, clock~)
+  assert_true(rt.outbox is Some(_))
+  assert_true(rt.triggers is Some(_))
+  assert_true(rt.external_processes is Some(_))
+  rt.controller.register_action("StartManagedJob", fn(_wctx, _ictx) { () })
+  rt.setup()
+
+  let j1 = rt.create_fact(
+    "ManagedJob",
+    Map([("tenant_id", @axiom.SqlValue::Text("t1"))]),
+  )
+  let j2 = rt.create_fact(
+    "ManagedJob",
+    Map([("tenant_id", @axiom.SqlValue::Text("t1"))]),
+  )
+  let _ = rt.dispatch(
+    "StartManagedJob",
+    @axiom.InteractionContext::new(
+      payload=Map([("job_id", @axiom.SqlValue::Text(j1.id().unwrap()))]),
+    ),
+  )
+  let _ = rt.dispatch(
+    "StartManagedJob",
+    @axiom.InteractionContext::new(
+      payload=Map([("job_id", @axiom.SqlValue::Text(j2.id().unwrap()))]),
+    ),
+  )
+
+  let outbox = rt.outbox.unwrap()
+  let batch = outbox.claim_outbox_batch(
+    full_db,
+    "managed-worker",
+    topic=Some("managed.job.run"),
+    limit=10,
+  )
+  assert_eq(batch.length(), 2)
+  for msg in batch {
+    assert_true(outbox.ack_outbox(full_db, msg.id, "managed-worker"))
+  }
+
+  let settled = rt.settle_external_process(
+    "managed_job_proc",
+    j1.id().unwrap(),
+    1L,
+    @axiom.ExternalProcessOutcome::Completed(
+      Map([("ref", Json::string("s3://bucket/j1"))]),
+    ),
+  )
+  assert_true(settled is @axiom.SettleOutcome::Applied(..))
+
+  clock.advance(6000L)
+  let drained = rt.drain_due_triggers(
+    now_ms=Some(@axiom.Clock::now_ms(clock)),
+    limit=10,
+  )
+  assert_eq(drained.length(), 1)
+  assert_eq(
+    rt
+    .find_one(
+      "ManagedJob",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(j1.id().unwrap())),
+    )
+    .unwrap()
+    .get("status"),
+    Some(@axiom.SqlValue::Text("done")),
+  )
+  assert_eq(
+    rt
+    .find_one(
+      "ManagedJob",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(j2.id().unwrap())),
+    )
+    .unwrap()
+    .get("status"),
+    Some(@axiom.SqlValue::Text("expired")),
+  )
+  rt.close()
+}

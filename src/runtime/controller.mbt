@@ -959,6 +959,109 @@ pub async fn Controller::propagate_mutations_in_tx(
 }
 
 ///|
+/// Propagates `events` through the controller's topological `Scheduler` inside an active
+/// transaction `tx`, followed by bounded-depth Phase 1 hook waves (`after_propagation_before_finalize`)
+/// so chained `ExternalProcess` triggers and scheduled-trigger cascades converge atomically in the
+/// same database transaction.
+///
+/// Raises `RuntimeError::ComputationFailed` if Phase 1 hooks continue triggering new mutations
+/// beyond `max_chain_depth` (default `8`), rolling back cyclic workflow configurations.
+pub async fn Controller::propagate_mutations_with_phase1_in_tx(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  events : Array[@storage.RecordMutationEvent],
+  now_ms~ : Int64? = None,
+  from_computation_id~ : String? = None,
+  max_chain_depth~ : Int32 = 8,
+  run_before_commit~ : Bool = true,
+) -> Unit raise RuntimeError {
+  if max_chain_depth < 0 {
+    raise RuntimeError::ComputationFailed(
+      computation="external_process_chain",
+      message="max_chain_depth must be non-negative",
+    )
+  }
+  let sched = self.ensure_scheduler()
+  let effective_now = now_ms.unwrap_or(self.clock.now_ms())
+  let start_rank : Int32 = match from_computation_id {
+    Some(cid) =>
+      match sched.source_map.find_node(cid) {
+        Some(node) => sched.source_map.topo_rank[node.node_id.index] + 1
+        None => 0
+      }
+    None => 0
+  }
+  let dyn_full = self.compute_dynamic_full_old_record_entities()
+  sched.propagate_with_async_hooks(
+    self.storage,
+    tx,
+    effective_now,
+    events,
+    self.hooks,
+    self.async_hooks,
+    start_rank~,
+    full_old_record_entities=Some(dyn_full),
+  )
+
+  if self.hooks.length() > 0 && events.length() > 0 {
+    let mut depth = 0
+    let mut wave_input = events.copy()
+    while wave_input.length() > 0 {
+      let phase1_ctx = ComputationContext::for_runtime_hook(
+        storage=self.storage,
+        tx~,
+        now_ms=effective_now,
+        hooks=self.hooks,
+      )
+      let phase1_wave : Array[@storage.RecordMutationEvent] = []
+      for hook in self.hooks {
+        let extra = hook.after_propagation_before_finalize(
+          phase1_ctx, wave_input,
+        )
+        for ev in extra {
+          phase1_wave.push(ev)
+        }
+      }
+      if phase1_wave.length() == 0 {
+        break
+      }
+      if depth >= max_chain_depth {
+        raise RuntimeError::ComputationFailed(
+          computation="external_process_chain",
+          message="chained external process propagation exceeded max_chain_depth (\{max_chain_depth})",
+        )
+      }
+      depth += 1
+      let seed_len = phase1_wave.length()
+      for i = 0; i < seed_len; i = i + 1 {
+        events.push(phase1_wave[i])
+      }
+      sched.propagate_with_async_hooks(
+        self.storage,
+        tx,
+        effective_now,
+        phase1_wave,
+        self.hooks,
+        self.async_hooks,
+        full_old_record_entities=Some(dyn_full),
+      )
+      let next_wave : Array[@storage.RecordMutationEvent] = []
+      for i = seed_len; i < phase1_wave.length(); i = i + 1 {
+        events.push(phase1_wave[i])
+        next_wave.push(phase1_wave[i])
+      }
+      wave_input = next_wave
+    }
+  }
+
+  if run_before_commit {
+    for hook in self.hooks {
+      hook.before_commit(tx, events)
+    }
+  }
+}
+
+///|
 /// Invokes all registered `RuntimeHook::before_commit` callbacks inside an active transaction `tx`.
 pub async fn Controller::notify_before_commit_in_tx(
   self : Controller,
@@ -1391,10 +1494,64 @@ fn validate_payload(
 }
 
 ///|
+fn json_to_decimal_value(j : Json) -> @core.DecimalValue? {
+  match j {
+    String(s) => Some(@core.DecimalValue::from_string(s)) catch { _ => None }
+    Number(n, repr=Some(r)) =>
+      Some(@core.DecimalValue::from_string(r)) catch {
+        _ =>
+          Some(@core.DecimalValue::from_string(n.to_string())) catch {
+            _ => None
+          }
+      }
+    Number(n, repr=None) =>
+      Some(@core.DecimalValue::from_string(n.to_string())) catch {
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+/// Performs exact `DecimalValue` comparison for payload predicates, eliminating
+/// floating-point precision loss when comparing `SqlValue::Decimal` or `SqlValue::Int`
+/// values against numeric or decimal-string JSON literals.
+fn eval_payload_decimal_compare(
+  actual : @driver.SqlValue?,
+  expected : Json,
+) -> Int32? {
+  let lhs : @core.DecimalValue? = match actual {
+    Some(@driver.SqlValue::Decimal(d)) => Some(d)
+    Some(@driver.SqlValue::Int(i)) =>
+      Some(@core.DecimalValue::from_int64(i)) catch {
+        _ => None
+      }
+    Some(@driver.SqlValue::Float(f)) =>
+      Some(@core.DecimalValue::from_string(f.to_string())) catch {
+        _ => None
+      }
+    _ => None
+  }
+  match (lhs, json_to_decimal_value(expected)) {
+    (Some(l), Some(r)) => Some(l.compare(r))
+    _ => None
+  }
+}
+
+///|
 fn sql_value_equals_json(val : @driver.SqlValue?, expected : Json) -> Bool {
   match (val, expected) {
     (Some(@driver.SqlValue::Text(s)), String(e)) => s == e
-    (Some(@driver.SqlValue::Int(i)), Number(n, ..)) => i.to_double() == n
+    (Some(@driver.SqlValue::Decimal(_)), _) =>
+      match eval_payload_decimal_compare(val, expected) {
+        Some(cmp) => cmp == 0
+        None => false
+      }
+    (Some(@driver.SqlValue::Int(i)), Number(n, ..)) =>
+      match eval_payload_decimal_compare(val, expected) {
+        Some(cmp) => cmp == 0
+        None => i.to_double() == n
+      }
     (Some(@driver.SqlValue::Float(f)), Number(n, ..)) => f == n
     (Some(@driver.SqlValue::Bool(b)), True) => b
     (Some(@driver.SqlValue::Bool(b)), False) => !b
@@ -1410,6 +1567,38 @@ fn sql_value_as_number(val : @driver.SqlValue?) -> Double? {
   match val {
     Some(@driver.SqlValue::Int(i)) => Some(i.to_double())
     Some(@driver.SqlValue::Float(f)) => Some(f)
+    _ => None
+  }
+}
+
+///|
+fn eval_payload_ordered_compare(
+  actual : @driver.SqlValue?,
+  expected : Json,
+) -> Int32? {
+  match actual {
+    Some(@driver.SqlValue::Decimal(_)) =>
+      eval_payload_decimal_compare(actual, expected)
+    Some(@driver.SqlValue::Int(_)) | Some(@driver.SqlValue::Float(_)) =>
+      match expected {
+        Number(n, ..) =>
+          match eval_payload_decimal_compare(actual, expected) {
+            Some(cmp) => Some(cmp)
+            None =>
+              match sql_value_as_number(actual) {
+                Some(v) =>
+                  if v < n {
+                    Some(-1)
+                  } else if v > n {
+                    Some(1)
+                  } else {
+                    Some(0)
+                  }
+                None => None
+              }
+          }
+        _ => None
+      }
     _ => None
   }
 }
@@ -1442,24 +1631,24 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
       match atom.op {
         @core.MatchOp::Eq(expected) => sql_value_equals_json(actual, expected)
         @core.MatchOp::Ne(expected) => !sql_value_equals_json(actual, expected)
-        @core.MatchOp::Gt(Number(n, ..)) =>
-          match sql_value_as_number(actual) {
-            Some(v) => v > n
+        @core.MatchOp::Gt(expected) =>
+          match eval_payload_ordered_compare(actual, expected) {
+            Some(cmp) => cmp > 0
             None => false
           }
-        @core.MatchOp::Gte(Number(n, ..)) =>
-          match sql_value_as_number(actual) {
-            Some(v) => v >= n
+        @core.MatchOp::Gte(expected) =>
+          match eval_payload_ordered_compare(actual, expected) {
+            Some(cmp) => cmp >= 0
             None => false
           }
-        @core.MatchOp::Lt(Number(n, ..)) =>
-          match sql_value_as_number(actual) {
-            Some(v) => v < n
+        @core.MatchOp::Lt(expected) =>
+          match eval_payload_ordered_compare(actual, expected) {
+            Some(cmp) => cmp < 0
             None => false
           }
-        @core.MatchOp::Lte(Number(n, ..)) =>
-          match sql_value_as_number(actual) {
-            Some(v) => v <= n
+        @core.MatchOp::Lte(expected) =>
+          match eval_payload_ordered_compare(actual, expected) {
+            Some(cmp) => cmp <= 0
             None => false
           }
         @core.MatchOp::In(items) => {
@@ -1503,7 +1692,6 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
             None | Some(@driver.SqlValue::Null) => false
             _ => true
           }
-        _ => false
       }
     }
   }

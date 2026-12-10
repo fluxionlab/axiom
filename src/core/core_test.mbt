@@ -1440,7 +1440,7 @@ test "MergedEntity and MergedRelation schema conflict and cycle validation" {
 }
 
 ///|
-test "[Q08-C2-T1] Entity.identity guards: default_value, computed_expr, unconditional same-set UniqueConstraint, and MergedEntity sharing" {
+test "[Q08-C2-T1] Entity.identity guards: default_value, computation, unconditional same-set UniqueConstraint, and MergedEntity sharing" {
   // 1a. Entity.identity property with Literal default_value rejected
   let id_lit_default = @core.Entity::new(
     "TokenLit",
@@ -1498,23 +1498,29 @@ test "[Q08-C2-T1] Entity.identity guards: default_value, computed_expr, uncondit
     e_gen is Some(@core.SchemaError::InvalidIdentity(entity="TokenGen", ..)),
   )
 
-  // 1d. Entity.identity property with computed_expr rejected
-  let id_computed_expr = @core.Entity::new(
+  // 1d. Entity.identity property with inline computation rejected
+  let id_computed_prop = @core.Entity::new(
     "TokenExpr",
     properties=[
-      @core.Property::new(
+      @core.Property::int(
         "code",
-        @core.PropertyKind::Scalar(@core.ScalarType::String),
-        computed_expr=Some("lower(raw)"),
+        computation=Some(
+          @core.ComputationSpec::Count(
+            @core.CountSpec::new(record_name="TokenSource"),
+          ),
+        ),
       ),
     ],
     identity=Some(@core.EntityIdentity::new("by_code", ["code"])),
   )
-  let e_cexpr = capture_schema_error(() => {
-    @core.Schema::new(entities=[id_computed_expr])
+  let id_source = @core.Entity::new("TokenSource", properties=[
+    @core.Property::string("label"),
+  ])
+  let e_ccomp = capture_schema_error(() => {
+    @core.Schema::new(entities=[id_source, id_computed_prop])
   })
   assert_true(
-    e_cexpr is Some(@core.SchemaError::InvalidIdentity(entity="TokenExpr", ..)),
+    e_ccomp is Some(@core.SchemaError::InvalidIdentity(entity="TokenExpr", ..)),
   )
 
   // 1e. Legal twin: non-identity property on the same entity MAY declare default_value
@@ -2270,7 +2276,7 @@ test "[Q08-C2-T1] Core declaration guard matrix: reserved fields, duplicate name
     is Some(@core.SchemaError::ConflictingDeclaration(kind="Entity", ..)),
   )
 
-  // 4. Conflicting property ownership (computed_expr + computation) & dictionary (default_value + computation)
+  // 4. Conflicting property ownership (default_value + computation) & dictionary (default_value + computation)
   let e_prop_conflict = capture_schema_error(() => {
     @core.Schema::new(entities=[
       u,
@@ -2278,7 +2284,7 @@ test "[Q08-C2-T1] Core declaration guard matrix: reserved fields, duplicate name
         @core.Property::new(
           "x",
           @core.PropertyKind::Scalar(@core.ScalarType::Int),
-          computed_expr=Some("1 + 1"),
+          default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
           computation=Some(
             @core.ComputationSpec::Count(@core.CountSpec::new(record_name="U")),
           ),

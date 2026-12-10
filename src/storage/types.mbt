@@ -347,13 +347,9 @@ pub(all) enum NullsOrder {
 }
 
 ///|
-/// Vector distance metric for PostgreSQL `pgvector` distance ordering (`OrderByExpr::Distance`).
-#derive(Eq, Debug)
-pub(all) enum DistanceMetric {
-  L2
-  Cosine
-  InnerProduct
-}
+/// Vector distance metric for PostgreSQL `pgvector` distance ordering (`OrderByExpr::Distance`),
+/// unified as a type alias to `@core.VectorMetric`.
+pub type DistanceMetric = @core.VectorMetric
 
 ///|
 /// Ordering expression supporting standard scalar/to-one property paths and
@@ -415,7 +411,7 @@ pub fn OrderBy::by_expr(
 pub fn OrderBy::distance(
   property : String,
   vector : Array[Double],
-  metric~ : DistanceMetric = DistanceMetric::Cosine,
+  metric~ : DistanceMetric = @core.VectorMetric::Cosine,
   direction~ : SortDirection = SortDirection::Asc,
   nulls~ : NullsOrder? = None,
 ) -> OrderBy {

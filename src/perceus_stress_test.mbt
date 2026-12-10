@@ -85,6 +85,10 @@ fn perceus_build_v2_schema() -> @axiom.Schema raise Error {
       "attempt_fence",
       default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
     ),
+    @axiom.Property::int(
+      "postprocess_fence",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
   ])
 
   let create_user = @axiom.Interaction::public(
@@ -136,6 +140,7 @@ fn perceus_build_v2_schema() -> @axiom.Schema raise Error {
     states=[
       @axiom.StateNodeSpec::new("draft"),
       @axiom.StateNodeSpec::new("queued"),
+      @axiom.StateNodeSpec::new("postprocessing"),
       @axiom.StateNodeSpec::new("completed"),
       @axiom.StateNodeSpec::new("expired"),
     ],
@@ -175,7 +180,7 @@ fn perceus_build_v2_schema() -> @axiom.Schema raise Error {
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("completed")),
+        expr=@axiom.FieldPatchExpr::Literal(Json::string("postprocessing")),
       ),
       @axiom.FieldPatchSpec::new(
         property="output_url",
@@ -186,6 +191,22 @@ fn perceus_build_v2_schema() -> @axiom.Schema raise Error {
       @axiom.FieldPatchSpec::new(
         property="status",
         expr=@axiom.FieldPatchExpr::Literal(Json::string("expired")),
+      ),
+    ],
+  )
+
+  let postprocess_ep_spec = @axiom.ExternalProcessSpec::new(
+    name="perceus_postprocess_proc",
+    host_entity="RenderJob",
+    attempt_fence_property="postprocess_fence",
+    outbox_topic="perceus.postprocess",
+    state_property=Some("status"),
+    trigger_state=Some("postprocessing"),
+    input_projection=["output_url"],
+    on_completed=[
+      @axiom.FieldPatchSpec::new(
+        property="status",
+        expr=@axiom.FieldPatchExpr::Literal(Json::string("completed")),
       ),
     ],
   )
@@ -261,7 +282,7 @@ fn perceus_build_v2_schema() -> @axiom.Schema raise Error {
         spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
       ),
     ],
-    external_processes=[ep_spec],
+    external_processes=[ep_spec, postprocess_ep_spec],
   )
 
   @axiom.Schema::compile([core_mod, workflow_mod])
@@ -310,24 +331,15 @@ async fn run_perceus_v2_lifecycle_iteration(iter : Int32) -> Int32 {
       _ => []
     }
   })
-  let registry = @axiom.builtin_computation_registry(
-    schema,
-    callbacks=Some(callbacks),
-  )
-  let ctrl = @axiom.Controller::new(
+  let managed = @axiom.new_managed_controller(
     schema,
     db,
     clock~,
-    registry~,
+    callbacks=Some(callbacks),
     config=@axiom.ControllerConfig::default(),
   )
-
-  let outbox_engine = @axiom.OutboxEngine::new(schema, clock~)
-  let trigger_engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
-  let ep_engine = @axiom.ExternalProcessEngine::new(schema, clock~)
-  outbox_engine.attach(ctrl)
-  trigger_engine.attach(ctrl)
-  ep_engine.attach(ctrl)
+  let ctrl = managed.controller
+  let outbox_engine = managed.outbox.unwrap()
 
   ctrl.register_action("CreateUser", async fn(wctx, ictx) {
     let email = ictx.payload.get("email").unwrap().as_text().unwrap()
@@ -497,6 +509,28 @@ async fn run_perceus_v2_lifecycle_iteration(iter : Int32) -> Int32 {
       ),
     )
     assert_true(applied is @axiom.SettleOutcome::Applied(..))
+    // Verify same-tx chained ExternalProcess (perceus_render_proc -> perceus_postprocess_proc)
+    let chained_outbox = outbox_engine.claim_outbox_batch(
+      db,
+      "perceus-postprocess-worker",
+      topic=Some("perceus.postprocess"),
+      limit=10,
+    )
+    assert_eq(chained_outbox.length(), 1)
+    assert_true(
+      outbox_engine.ack_outbox(
+        db,
+        chained_outbox[0].id,
+        "perceus-postprocess-worker",
+      ),
+    )
+    let post_applied = managed.settle_external_process(
+      "perceus_postprocess_proc",
+      job_id,
+      1L,
+      @axiom.ExternalProcessOutcome::Completed(Map([])),
+    )
+    assert_true(post_applied is @axiom.SettleOutcome::Applied(..))
     let settled = ctrl
       .find_one(
         "RenderJob",
@@ -504,6 +538,7 @@ async fn run_perceus_v2_lifecycle_iteration(iter : Int32) -> Int32 {
       )
       .unwrap()
     assert_eq(settled.get("status"), Some(@axiom.SqlValue::Text("completed")))
+    assert_eq(settled.get("postprocess_fence"), Some(@axiom.SqlValue::Int(1L)))
   } else {
     // Odd iterations: advance ManualClock past timeout_ms and fire ScheduledTrigger
     clock.advance(6000L)
@@ -544,7 +579,7 @@ async fn run_perceus_v2_lifecycle_iteration(iter : Int32) -> Int32 {
   assert_true(@axiom.load_migration_manifest(db) is Some(_))
 
   // 7. Explicitly close SQLite handle before Perceus drops all handles
-  @axiom.close_driver(db)
+  managed.close()
   dispatches
 }
 

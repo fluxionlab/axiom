@@ -877,7 +877,6 @@ pub(all) struct Property {
   collection : Bool
   nullable : Bool
   default_value : DefaultValueSpec?
-  computed_expr : String?
   computation : ComputationSpec?
   sensitivity : FieldSensitivity
   storage_mode : StorageMode
@@ -885,6 +884,7 @@ pub(all) struct Property {
   computation_version : String?
 }
 pub fn Property::boolean(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
+pub fn Property::bytes(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
 pub fn Property::custom(String, CustomPropertyTypeDesc, collection? : Bool, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
 pub fn Property::decimal(String, precision? : Int32, scale? : Int32, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
 pub fn Property::float(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
@@ -892,7 +892,7 @@ pub fn Property::id(String, nullable? : Bool, default_value? : DefaultValueSpec?
 pub fn Property::int(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
 pub fn Property::is_derived(Self) -> Bool
 pub fn Property::json(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
-pub fn Property::new(String, PropertyKind, collection? : Bool, nullable? : Bool, default_value? : DefaultValueSpec?, computed_expr? : String?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode, join_key? : JoinKeySpec?, computation_version? : String?) -> Self
+pub fn Property::new(String, PropertyKind, collection? : Bool, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode, join_key? : JoinKeySpec?, computation_version? : String?) -> Self
 pub fn Property::string(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
 pub fn Property::timestamp(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
 
@@ -1178,6 +1178,7 @@ pub(all) struct ScopedSequenceInitializer {
   scope_paths : Array[(String, String)]
   match_exp : BoolExp?
 }
+pub fn ScopedSequenceInitializer::new(record_name~ : String, value_path~ : String, scope_paths? : Array[(String, String)], match_exp? : BoolExp?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ScopedSequenceScopeItem {

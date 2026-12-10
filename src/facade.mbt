@@ -554,3 +554,223 @@ pub type ComputationNodeId = @runtime.NodeId
 pub async fn close_driver(driver : &DatabaseDriver) -> Unit raise DriverError {
   driver.close()
 }
+
+///|
+fn schema_has_realtime_computation(schema : Schema) -> Bool {
+  for b in schema.computation_bindings {
+    if b.spec is ComputationSpec::RealTime(_) {
+      return true
+    }
+  }
+  for e in schema.entities {
+    for p in e.properties {
+      if p.computation is Some(ComputationSpec::RealTime(_)) {
+        return true
+      }
+    }
+  }
+  for r in schema.relations {
+    for p in r.properties {
+      if p.computation is Some(ComputationSpec::RealTime(_)) {
+        return true
+      }
+    }
+  }
+  for d in schema.dictionaries {
+    if d.computation is Some(ComputationSpec::RealTime(_)) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Acyclic immutable runtime bundle returned by `new_managed_controller`.
+/// Holds the wired `Controller` alongside automatically attached managed-effect engines
+/// (`OutboxEngine`, `ScheduledTriggerEngine`, `ExternalProcessEngine`) without introducing
+/// any back-reference cycles under native Perceus reference counting.
+pub struct ManagedRuntime {
+  controller : Controller
+  outbox : OutboxEngine?
+  triggers : ScheduledTriggerEngine?
+  external_processes : ExternalProcessEngine?
+}
+
+///|
+/// One-stop ergonomic runtime factory that constructs a `Controller` with all built-in
+/// computations registered and automatically instantiates and attaches `OutboxEngine`,
+/// `ScheduledTriggerEngine`, and `ExternalProcessEngine` based on the compiled `Schema`.
+pub fn new_managed_controller(
+  schema : Schema,
+  driver : &DatabaseDriver,
+  clock~ : &Clock = SystemClock::new(),
+  callbacks~ : ComputationCallbacks? = None,
+  tracer~ : ExecutionTraceBook? = None,
+  config~ : ControllerConfig = ControllerConfig::default(),
+  read_replica_driver~ : &DatabaseDriver? = None,
+  telemetry_sink~ : &TelemetrySink? = None,
+  blob_store~ : &ExternalBlobStore? = None,
+) -> ManagedRuntime {
+  let registry = builtin_computation_registry(schema, tracer~, callbacks~)
+  let controller = Controller::new(
+    schema,
+    driver,
+    clock~,
+    registry~,
+    config~,
+    read_replica_driver~,
+    telemetry_sink~,
+    blob_store~,
+  )
+  let need_outbox = schema.outboxes.length() > 0 ||
+    schema.external_processes.length() > 0
+  let need_triggers = schema.scheduled_triggers.length() > 0 ||
+    schema.external_processes.length() > 0 ||
+    schema_has_realtime_computation(schema)
+  let need_external_processes = schema.external_processes.length() > 0
+
+  let outbox : OutboxEngine? = if need_outbox {
+    let eng = OutboxEngine::new(schema, clock~)
+    eng.attach(controller)
+    Some(eng)
+  } else {
+    None
+  }
+  let triggers : ScheduledTriggerEngine? = if need_triggers {
+    let eng = ScheduledTriggerEngine::new(schema, clock~)
+    eng.attach(controller)
+    Some(eng)
+  } else {
+    None
+  }
+  let external_processes : ExternalProcessEngine? = if need_external_processes {
+    let eng = ExternalProcessEngine::new(schema, clock~)
+    eng.attach(controller)
+    Some(eng)
+  } else {
+    None
+  }
+  { controller, outbox, triggers, external_processes, }
+}
+
+///|
+/// Initializes database tables, constraints, indexes, and attached engine tables.
+pub async fn ManagedRuntime::setup(
+  self : ManagedRuntime,
+  mode~ : SetupMode = SetupMode::Default,
+) -> Unit raise RuntimeError {
+  if mode == SetupMode::Default {
+    self.controller.setup()
+  } else {
+    self.controller.setup_with_mode(mode)
+  }
+}
+
+///|
+/// Creates a fact record through the managed controller, enforcing `DerivedFieldGuard`
+/// and propagating reactive computations and attached engine hooks.
+pub async fn ManagedRuntime::create_fact(
+  self : ManagedRuntime,
+  entity_name : String,
+  data : Map[String, SqlValue],
+) -> Record raise RuntimeError {
+  self.controller.create_fact(entity_name, data)
+}
+
+///|
+/// Queries a single record matching `match_exp` through the managed controller.
+pub async fn ManagedRuntime::find_one(
+  self : ManagedRuntime,
+  record_name : String,
+  match_exp : MatchExp,
+  query~ : AttributeQuery = AttributeQuery::All,
+  modifier~ : Modifier? = None,
+) -> Record? raise RuntimeError {
+  self.controller.find_one(record_name, match_exp, query~, modifier~)
+}
+
+///|
+/// Counts records matching `match_exp` through the managed controller.
+pub async fn ManagedRuntime::count(
+  self : ManagedRuntime,
+  record_name : String,
+  match_exp~ : MatchExp = MatchExp::All,
+) -> Int64 raise RuntimeError {
+  self.controller.count(record_name, match_exp~)
+}
+
+///|
+/// Dispatches an interaction through the managed controller.
+pub async fn ManagedRuntime::dispatch(
+  self : ManagedRuntime,
+  interaction_name : String,
+  ctx : InteractionContext,
+  options~ : DispatchOptions = DispatchOptions::default(),
+) -> DispatchResult raise RuntimeError {
+  self.controller.dispatch(interaction_name, ctx, options~)
+}
+
+///|
+/// Settles an active external process attempt under generation-fence protection.
+pub async fn ManagedRuntime::settle_external_process(
+  self : ManagedRuntime,
+  process_name : String,
+  record_id : String,
+  attempt_fence : Int64,
+  outcome : ExternalProcessOutcome,
+  now_ms~ : Int64? = None,
+  options~ : DispatchOptions = DispatchOptions::default(),
+  max_chain_depth~ : Int32 = 8,
+) -> SettleOutcome raise AsyncError {
+  settle_external_process(
+    self.controller,
+    process_name,
+    record_id,
+    attempt_fence,
+    outcome,
+    now_ms~,
+    options~,
+    max_chain_depth~,
+  )
+}
+
+///|
+/// Drains due persistent scheduled triggers using the attached `ScheduledTriggerEngine`
+/// (or a default engine bound to the managed controller).
+pub async fn ManagedRuntime::drain_due_triggers(
+  self : ManagedRuntime,
+  now_ms~ : Int64? = None,
+  limit~ : Int32 = 50,
+  lease_owner~ : String = "default-timer-worker",
+  lease_timeout_ms~ : Int64? = None,
+  options~ : DispatchOptions = DispatchOptions::default(),
+) -> Array[DrainTriggerOutcome] raise AsyncError {
+  match self.triggers {
+    Some(eng) =>
+      eng.drain_due_triggers(
+        self.controller,
+        now_ms~,
+        limit~,
+        lease_owner~,
+        lease_timeout_ms~,
+        options~,
+      )
+    None =>
+      drain_due_triggers(
+        self.controller,
+        now_ms~,
+        limit~,
+        lease_owner~,
+        lease_timeout_ms~,
+        options~,
+      )
+  }
+}
+
+///|
+/// Closes the primary database driver owned by this managed runtime.
+pub async fn ManagedRuntime::close(
+  self : ManagedRuntime,
+) -> Unit raise DriverError {
+  self.controller.driver().close()
+}

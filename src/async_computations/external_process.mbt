@@ -745,9 +745,6 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
   snapshot_events,
 ) {
   let tx_id = ctx.tx_id()
-  // Clear any stale staged entry for this `tx_id` before evaluating
-  // the current attempt so rolled-back SAVEPOINT commands can never leak into a later dispatch.
-  self.pending_by_tx.remove(tx_id)
   if self.tx_timestamps.length() > 256 {
     self.tx_timestamps.clear()
   }
@@ -940,7 +937,26 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
   }
 
   if staged.length() > 0 {
-    self.pending_by_tx.set(tx_id, staged)
+    let merged : Array[StagedExternalProcessCommand] = match
+      self.pending_by_tx.get(tx_id) {
+      Some(existing) => existing
+      None => []
+    }
+    for cmd in staged {
+      let mut replaced = false
+      for i = 0; i < merged.length(); i = i + 1 {
+        if merged[i].process_name == cmd.process_name &&
+          merged[i].record_id == cmd.record_id {
+          merged[i] = cmd
+          replaced = true
+          break
+        }
+      }
+      if !replaced {
+        merged.push(cmd)
+      }
+    }
+    self.pending_by_tx.set(tx_id, merged)
   }
   extra_events
 }
@@ -1253,6 +1269,7 @@ async fn settle_external_process_impl(
   outcome : ExternalProcessOutcome,
   now_ms : Int64?,
   options : @runtime.DispatchOptions,
+  max_chain_depth : Int32,
 ) -> SettleOutcome raise AsyncError {
   let proc = match find_external_process_spec(controller.schema, process_name) {
     Some(p) => p
@@ -1544,23 +1561,13 @@ async fn settle_external_process_impl(
       }
       if tx_events.length() > 0 {
         let prop_res : Result[Unit, @runtime.RuntimeError] = try {
-          if effective_now == controller.now_ms() {
-            controller.propagate_mutations_in_tx(
-              tx,
-              tx_events,
-              run_before_commit=true,
-            )
-          } else {
-            let sched = controller.initialize_scheduler_only()
-            let timer_helper = ScheduledTriggerEngine::new(
-              controller.schema,
-              clock=@runtime.ManualClock::new(initial_ms=effective_now),
-            )
-            sched.propagate(controller.storage, tx, effective_now, tx_events, [
-              (timer_helper : &@runtime.RuntimeHook),
-            ])
-            controller.notify_before_commit_in_tx(tx, tx_events)
-          }
+          controller.propagate_mutations_with_phase1_in_tx(
+            tx,
+            tx_events,
+            now_ms=Some(effective_now),
+            max_chain_depth~,
+            run_before_commit=true,
+          )
           Ok(())
         } catch {
           err => Err(err)
@@ -1612,10 +1619,12 @@ pub async fn ExternalProcessEngine::settle_external_process(
   outcome : ExternalProcessOutcome,
   now_ms~ : Int64? = None,
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
+  max_chain_depth~ : Int32 = 8,
 ) -> SettleOutcome raise AsyncError {
   let _ = self
   settle_external_process_impl(
     controller, process_name, record_id, attempt_fence, outcome, now_ms, options,
+    max_chain_depth,
   )
 }
 
@@ -1630,8 +1639,10 @@ pub async fn settle_external_process(
   outcome : ExternalProcessOutcome,
   now_ms~ : Int64? = None,
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
+  max_chain_depth~ : Int32 = 8,
 ) -> SettleOutcome raise AsyncError {
   settle_external_process_impl(
     controller, process_name, record_id, attempt_fence, outcome, now_ms, options,
+    max_chain_depth,
   )
 }

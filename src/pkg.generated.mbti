@@ -129,6 +129,8 @@ pub let migration_lock_table_name : String
 
 pub let migration_manifest_table_name : String
 
+pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.ComputationCallbacks?, tracer? : @computations.ExecutionTraceBook?, config? : @runtime.ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &@runtime.TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> ManagedRuntime
+
 pub let outbox_table_name : String
 
 pub let postgres_id_sequence_name : String
@@ -159,7 +161,7 @@ pub async fn save_migration_manifest(&@driver.DatabaseDriver, @migration.Migrati
 
 pub let scheduled_trigger_table_name : String
 
-pub async fn settle_external_process(@runtime.Controller, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions) -> @async_computations.SettleOutcome raise @async_computations.AsyncError
+pub async fn settle_external_process(@runtime.Controller, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> @async_computations.SettleOutcome raise @async_computations.AsyncError
 
 pub fn sha256_bytes_hex(Bytes) -> String
 
@@ -186,6 +188,20 @@ pub async fn[T] with_transaction(&@driver.DatabaseDriver, isolation? : @driver.I
 // Errors
 
 // Types and methods
+pub struct ManagedRuntime {
+  controller : @runtime.Controller
+  outbox : @async_computations.OutboxEngine?
+  triggers : @async_computations.ScheduledTriggerEngine?
+  external_processes : @async_computations.ExternalProcessEngine?
+}
+pub async fn ManagedRuntime::close(Self) -> Unit raise @driver.DriverError
+pub async fn ManagedRuntime::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise @runtime.RuntimeError
+pub async fn ManagedRuntime::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise @runtime.RuntimeError
+pub async fn ManagedRuntime::dispatch(Self, String, @runtime.InteractionContext, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
+pub async fn ManagedRuntime::drain_due_triggers(Self, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions) -> Array[@async_computations.DrainTriggerOutcome] raise @async_computations.AsyncError
+pub async fn ManagedRuntime::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> @storage.Record? raise @runtime.RuntimeError
+pub async fn ManagedRuntime::settle_external_process(Self, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> @async_computations.SettleOutcome raise @async_computations.AsyncError
+pub async fn ManagedRuntime::setup(Self, mode? : @runtime.SetupMode) -> Unit raise @runtime.RuntimeError
 
 // Type aliases
 pub using @core {type Action}
@@ -446,7 +462,7 @@ pub using @runtime {type DispatchOutcome}
 
 pub using @runtime {type DispatchResult}
 
-pub using @storage {type DistanceMetric}
+pub using @core {type VectorMetric as DistanceMetric}
 
 pub using @async_computations {type DrainTriggerOutcome}
 

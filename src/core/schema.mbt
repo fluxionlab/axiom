@@ -418,7 +418,7 @@ pub fn Schema::is_derived_relation(
 
 ///|
 /// Authoritative compiled check for whether `(record_name, property_name)` is a derived
-/// field (via inline `computation`/`computed_expr`, external `ComputationBinding`
+/// field (via inline `computation`, external `ComputationBinding`
 /// `Property`/`Properties`/`Lookup`/`RecordStateMachine`, `ExternalProcess`, or
 /// transitive `MergedEntity`/`MergedRelation` propagation).
 pub fn Schema::is_derived_field(
@@ -1070,13 +1070,6 @@ fn validate_properties(
         name="\{owner_name}.\{p.name}",
       )
     }
-    if p.computed_expr is Some(_) && p.computation is Some(_) {
-      raise SchemaError::ConflictingDeclaration(
-        kind="Property",
-        name="\{owner_name}.\{p.name}",
-        detail="cannot declare both computed_expr and computation",
-      )
-    }
     if p.default_value is Some(_) && p.computation is Some(_) {
       raise SchemaError::ConflictingDeclaration(
         kind="Property",
@@ -1218,7 +1211,7 @@ fn validate_entity_identity(
                 detail="identity property '\{pname}' cannot be a collection",
               )
             }
-            if prop.computation is Some(_) || prop.computed_expr is Some(_) {
+            if prop.computation is Some(_) {
               raise SchemaError::InvalidIdentity(
                 entity=entity.name,
                 detail="identity property '\{pname}' cannot be owned by a computation",
