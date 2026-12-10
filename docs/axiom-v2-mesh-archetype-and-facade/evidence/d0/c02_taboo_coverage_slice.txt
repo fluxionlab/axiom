@@ -1,0 +1,35 @@
+C-02 SchemaError & v2 Taboo Structural Oracle (/Users/camus/Work/fluxionlab/axiom)
+Total members: 35 (SchemaError variants=21, v2 anchors=14) | pass: 6 | fail: 29 | unknown: 0
+Median per-member check cost: 0.0356 ms (samples=35)
+
+--- FAIL ITEMS ---
+[FAIL] schema_error_variant InvalidCardinality: SchemaError::InvalidCardinality has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] schema_error_variant InvalidConstraint: SchemaError::InvalidConstraint has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] schema_error_variant InvalidRetention: SchemaError::InvalidRetention has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] schema_error_variant InvalidPropertyType: SchemaError::InvalidPropertyType has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] schema_error_variant InvalidInteraction: SchemaError::InvalidInteraction has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] schema_error_variant InvalidEventSource: SchemaError::InvalidEventSource has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] schema_error_variant DuplicateDerivedOwner: SchemaError::DuplicateDerivedOwner has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] schema_error_variant CyclicDependency: SchemaError::CyclicDependency has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] schema_error_variant UnprotectedInteraction: SchemaError::UnprotectedInteraction has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] schema_error_variant ConflictingPersistenceAnnotation: SchemaError::ConflictingPersistenceAnnotation has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] schema_error_variant ConflictingReadConsistencyAnnotation: SchemaError::ConflictingReadConsistencyAnnotation has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] schema_error_variant InvalidExternalProcess: SchemaError::InvalidExternalProcess has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] schema_error_variant InvalidIndex: SchemaError::InvalidIndex has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] schema_error_variant InvalidOutbox: SchemaError::InvalidOutbox has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] schema_error_variant InvalidScheduledTrigger: SchemaError::InvalidScheduledTrigger has no taboo cell assertion in declaration_taboo_fuzz_test.mbt
+[FAIL] v2_taboo_anchor v2_compile_entry: missing: uses Open Schema Schema::compile
+[FAIL] v2_taboo_anchor v2_protected_fail_closed: missing: Protected interaction missing PolicyBinding (Fail-Closed)
+[FAIL] v2_taboo_anchor v2_duplicate_derived_owner: missing: cross-module ComputationBinding / Lookup / RecordStateMachine / ExternalProcess owner conflict
+[FAIL] v2_taboo_anchor v2_ephemeral_conflict: missing: Ephemeral interaction with active consumer
+[FAIL] v2_taboo_anchor v2_replica_lock_conflict: missing: Get with lock/idempotency annotated Replica
+[FAIL] v2_taboo_anchor v2_invalid_decimal: missing: invalid Decimal(precision, scale) parameter guard
+[FAIL] v2_taboo_anchor v2_check_constraint_taboo: missing: CheckConstraint unknown column / invalid expression guard
+[FAIL] v2_taboo_anchor v2_index_spec_taboo: missing: IndexSpec unknown column / invalid index guard
+[FAIL] v2_taboo_anchor v2_key_equi_join_taboo: missing: KeyEquiJoin unknown column guard
+[FAIL] v2_taboo_anchor v2_keyed_projection_taboo: missing: KeyedProjectionSpec unknown key/source guard
+[FAIL] v2_taboo_anchor v2_record_state_machine_taboo: missing: RecordStateMachineSpec owned_properties / state guard
+[FAIL] v2_taboo_anchor v2_external_process_taboo: missing: ExternalProcessSpec invalid state / fence guard
+[FAIL] v2_taboo_anchor v2_no_activity_taboo: violated: zero retired Activity taboo cells remain
+[FAIL] v2_taboo_anchor v2_default_seeds_ge_40: missing: default CI seed count >= 40 in parse_taboo_seeds
+EXIT=1

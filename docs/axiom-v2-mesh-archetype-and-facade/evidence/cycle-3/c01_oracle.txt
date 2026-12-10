@@ -1,0 +1,3 @@
+C-01 Structural Facade & Activity Oracle (/Users/camus/Work/fluxionlab/axiom)
+Total members: 508 | pass: 508 | fail: 0 | unknown: 0
+Median per-member check cost: 0.0157 ms (samples=508)

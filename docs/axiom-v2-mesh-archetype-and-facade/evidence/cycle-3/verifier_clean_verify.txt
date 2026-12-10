@@ -1,0 +1,48 @@
+=== CLEAN WORKTREE VERIFY (0cdfb1d) ===
+--- [0] ensure-deps.sh ---
+--- [1] C-01 oracle ---
+C-01 Structural Facade & Activity Oracle (/tmp/axiom-q06-verify-c3)
+Total members: 508 | pass: 508 | fail: 0 | unknown: 0
+Median per-member check cost: 0.0158 ms (samples=508)
+--- [2] C-02 oracle ---
+C-02 SchemaError & v2 Taboo Structural Oracle (/tmp/axiom-q06-verify-c3)
+Total members: 35 (SchemaError variants=21, v2 anchors=14) | pass: 35 | fail: 0 | unknown: 0
+Median per-member check cost: 0.0294 ms (samples=35)
+--- [3] C-03 oracle ---
+C-03 Mesh 6-Module Archetype & Perceus Structural Oracle (/tmp/axiom-q06-verify-c3)
+Total members: 24 | pass: 16 | fail: 8 | unknown: 0
+Median per-member check cost: 0.0150 ms (samples=24)
+
+--- FAIL ITEMS ---
+[FAIL] mesh_capability external_process_outbox_fence_timeout: missing (ExternalProcessEngine && OutboxEngine && claim_outbox_batch && StaleAttemptIgnored && drain_due_triggers && Expired): ExternalProcess + transactional _Outbox_ + SKIP LOCKED + StaleAttemptIgnored + drain_due_triggers timeout refund
+[FAIL] mesh_capability companion_blob_seq_cap_idempotency: missing (reserve_sequence_range): ExternalBlobRef + ScopedSequence range + SQL window Retention::Cap + >8KB idempotency
+[FAIL] mesh_capability backward_inference_readonly_replica_upgrade: missing (read_replica_driver): Auto GetProject zero-_Interaction_ ReadOnlyQuery on read_replica_driver + auto-upgrade on ComputationBinding
+[FAIL] mesh_capability secret_redaction_and_pii_erasure: missing (erase_subject): @secret redaction across DispatchResult/_Outbox_ + erase_subject cascade
+[FAIL] mesh_capability online_v1_to_v2_migration: missing (MigrationEngine && batch_size && TakeoverWithBackfill|TakeoverPreserveExisting): V1->V2 modular migration (external binding, Pass 5 index, takeover, Keyset batch_size)
+[FAIL] perceus_stress perceus_uses_v2_compile: missing (@axiom\.Schema::compile\( && compiled_plan): exercises v2 Schema::compile & CompiledSchemaPlan
+[FAIL] perceus_stress perceus_uses_v2_engines: missing (LookupSpec && KeyedProjectionSpec && RecordStateMachineSpec && ExternalProcessEngine && OutboxEngine && ScheduledTriggerEngine): exercises all v2 engines (Lookup, KeyedProjection, RecordStateMachine, ExternalProcess, Outbox, ScheduledTrigger, Migration)
+[FAIL] perceus_stress perceus_emits_marker: missing (AXIOM_V2_PERCEUS:): emits structured AXIOM_V2_PERCEUS iteration marker for external RSS curve verification
+C03_EXIT=1
+--- [4] count_progress ---
+C-01: total=508 pass=508 fail=0 unknown=0 exit=0
+C-02: total=35 pass=35 fail=0 unknown=0 exit=0
+C-03: total=24 pass=16 fail=8 unknown=0 exit=1
+SUMMARY: total_members=567 pass=559 unknown=0 q06_contract_gaps=8
+PROGRESS_EXIT=1
+--- [5] moon fmt --check ---
+Finished. moon: ran 220 tasks, now up to date
+--- [6] moon check --deny-warn --target native ---
+Finished. moon: ran 28 tasks, now up to date
+--- [7] moon check --deny-warn --target js ---
+Finished. moon: ran 20 tasks, now up to date
+--- [8] moon test --target native -v src/mesh_reference_archetype_test.mbt ---
+./_build/native/debug/test/axiom.blackbox_test.exe mesh_reference_archetype_test.mbt:0-2
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2376 ("[Q06-C3-M1] Mesh 6-module archetype Loops 1-2 on SQLite") ok
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2384 ("[Q06-C3-M2] Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS") ok
+Total tests: 2, passed: 2, failed: 0.
+--- [9] moon test --target js -v src/mesh_reference_archetype_test.mbt ---
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/axiom.blackbox_test.js mesh_reference_archetype_test.mbt:0-2
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2376 ("[Q06-C3-M1] Mesh 6-module archetype Loops 1-2 on SQLite") ok
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2384 ("[Q06-C3-M2] Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS") ok
+Total tests: 2, passed: 2, failed: 0.
+=== ALL CLEAN CHECKS DONE ===

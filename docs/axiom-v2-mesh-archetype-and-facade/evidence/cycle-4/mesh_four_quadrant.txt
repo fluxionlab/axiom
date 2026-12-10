@@ -1,0 +1,17 @@
+=== NATIVE ===
+./_build/native/debug/test/axiom.blackbox_test.exe mesh_reference_archetype_test.mbt:0-4
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2871 ("[Q06-C3-M1] Mesh 6-module archetype Loops 1-2 on SQLite") ok
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:4807 ("[Q06-C3-M3] Mesh 6-module archetype Loops 3-4 & V1->V2 online migration on SQLite") ok
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2879 ("[Q06-C3-M2] Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS") ok
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:4823 ("[Q06-C3-M4] Mesh 6-module archetype Loops 3-4 + PG multi-connection SKIP LOCKED & V1->V2 online migration") ok
+Total tests: 4, passed: 4, failed: 0.
+NATIVE_EXIT=0
+
+=== JS ===
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/axiom.blackbox_test.js mesh_reference_archetype_test.mbt:0-4
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2871 ("[Q06-C3-M1] Mesh 6-module archetype Loops 1-2 on SQLite") ok
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:4807 ("[Q06-C3-M3] Mesh 6-module archetype Loops 3-4 & V1->V2 online migration on SQLite") ok
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2879 ("[Q06-C3-M2] Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS") ok
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:4823 ("[Q06-C3-M4] Mesh 6-module archetype Loops 3-4 + PG multi-connection SKIP LOCKED & V1->V2 online migration") ok
+Total tests: 4, passed: 4, failed: 0.
+JS_EXIT=0

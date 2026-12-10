@@ -1,0 +1,30 @@
+=== MEASURE PERCEUS RSS (200 vs 600) ===
+C-03 Direct Native Perceus RSS Oracle (/Users/camus/Work/fluxionlab/axiom/_build/native/debug/test/axiom.blackbox_test.exe)
+Low  window (iters=200, dispatches=800): real=0.82s, rss=16384000 B, peak=5702112 B
+High window (iters=600, dispatches=2400): real=2.47s, rss=16384000 B, peak=5702112 B
+RSS  check: delta=0 B, limit=23035904 B -> PASS
+Peak check: delta=0 B, limit=8654580 B -> PASS
+MEASURE_EXIT=0
+
+=== DIRECT BINARY OUTPUT CHECK (N-02 message=="") ===
+----- BEGIN MOON TEST RESULT -----
+{"type":"start","file":"perceus_stress_test.mbt","index":0}
+----- END MOON TEST RESULT -----
+AXIOM_V2_PERCEUS:iters=10,dispatches=40
+----- BEGIN MOON TEST RESULT -----
+{"type":"result","file":"perceus_stress_test.mbt","index":0,"message":""}
+----- END MOON TEST RESULT -----
+DIRECT_EXIT=0
+
+=== NEGATIVE SELF-CHECK: WRONG MARKER MUST FAIL ===
+WRONG_MARKER_EXIT=1
+
+=== HYGIENE & SYMLINK CHECKS ===
+lrwxr-xr-x@ 1 camus  staff  16 Dec  9 11:29 src/README.mbt.md -> ../README.mbt.md
+Subpkg bypass scan (perceus + README):
+ZERO_BYPASS
+Profile Activity retirement wording check:
+49:   - **声明式 `ExternalProcess` 端口（旧版 BPMN `Activity` 已正式退役移除）**：声明宿主实体的外部异步作业契约（独占 `attempt_fence_property`、允许与同宿主 `RecordStateMachine` 协同管辖 `state_property`、输入投影、超时、纯表达式补丁 AST 终态归约），自动维护单调 `attempt_fence` 代际围栏、Outbox 投递与超时注册，通过 `settle_external_process` 原子拦截僵尸 Worker 迟到写回（返回幂等枚举 `SettleOutcome::StaleAttemptIgnored | AlreadySettled | Applied`）并联动账本/配额结算；同时保留跨事务异步计算任务队列（`AsyncComputationEngine`）。
+59:- **不内置异构异步 Worker 执行器、50MB 文档内存协同引擎、动态列用户态表格引擎或 HTTP/WS 网络网关**：外部 IO/LLM 流执行、高频画布/时间线内存操作归约与动态电子表格均通过声明式 `ExternalProcess`、`_Outbox_` 与伴生封套标准对接；旧版半成品 BPMN `Activity` 子系统（原 `src/activity/`）已正式退役移除，仓库终态为 7 个活跃子包与统一根包 `@axiom` 门面。
+74:仓库源码位于 `src/`（模块名 `fluxionlab/axiom`），按**严格单向无环（DAG）分层**拆分为 7 个活跃子包与顶层统一 `@axiom` 门面根包（旧 `src/activity/` 已正式退役移除），确保核心层稳定且并行 `worktree` 任务拥有互不重叠的目录写边界：
+85:| `src/`（根包） | `fluxionlab/axiom` | 面向外部用户的统一 `@axiom` v2 门面重导出（完整覆盖全部 7 个活跃子包；旧 `src/activity/` 子包已正式退役移除）、v2 声明期禁忌防御矩阵、`Mesh` 6 模块全景参考原型四象限验收测试、Perceus 原生零环内存稳定性压测与 `README.mbt.md` 可执行文档 | 上述全部 7 个活跃子包 |

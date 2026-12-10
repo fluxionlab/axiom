@@ -1,0 +1,3 @@
+C-02 SchemaError & v2 Taboo Structural Oracle (/Users/camus/Work/fluxionlab/axiom)
+Total members: 35 (SchemaError variants=21, v2 anchors=14) | pass: 35 | fail: 0 | unknown: 0
+Median per-member check cost: 0.0297 ms (samples=35)

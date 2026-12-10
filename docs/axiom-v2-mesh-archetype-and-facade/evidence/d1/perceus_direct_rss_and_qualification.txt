@@ -1,0 +1,59 @@
+=== 1. Direct Native Binary Baseline (200 vs 600) ===
+C-03 Direct Native Perceus RSS Oracle (/Users/camus/Work/fluxionlab/axiom/_build/native/debug/test/axiom.blackbox_test.exe)
+Low  window (iters=200, dispatches=1000): real=0.69s, rss=14827520 B, peak=5554656 B
+High window (iters=600, dispatches=3000): real=2.1s, rss=15024128 B, peak=5751264 B
+RSS  check: delta=196608 B, limit=21245952 B -> PASS
+Peak check: delta=196608 B, limit=8485006 B -> PASS
+BASELINE_EXIT=0
+=== 2. Negative Qual #1: Intentional 64KB/iter Native Leak Binary ===
+C-03 Direct Native Perceus RSS Oracle (/tmp/axiom_leak_probe)
+Low  window (iters=200, dispatches=400): real=3.02s, rss=15089664 B, peak=14533016 B
+High window (iters=600, dispatches=1200): real=0s, rss=41402368 B, peak=40845720 B
+RSS  check: delta=26312704 B, limit=21547417 B -> FAIL
+Peak check: delta=26312704 B, limit=18810120 B -> FAIL
+LEAK_QUAL_EXIT=1
+=== 3. Negative Qual #2: Missing AXIOM_V2_PERCEUS Marker ===
+[FAIL] low window (200 iters): missing required marker AXIOM_V2_PERCEUS:iters=<N>,dispatches=<D>
+----- BEGIN MOON TEST RESULT -----
+{"type":"start","file":"perceus_stress_test.mbt","index":0}
+----- END MOON TEST RESULT -----
+AXIOM_Q08_PERCEUS:iters=200,dispatches=1000
+----- BEGIN MOON TEST RESULT -----
+{"type":"result","file":"perceus_stress_test.mbt","index":0,"message":""}
+----- END MOON TEST RESULT -----
+
+        0.70 real         0.68 user         0.01 sys
+            14827520  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                5656  page reclaims
+                  48  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   1  messages sent
+           
+MISSING_MARKER_EXIT=1
+=== 4. Negative Qual #3: Invalid Selector (Non-Zero / Panic) ===
+[FAIL] low window (200 iters): missing required marker AXIOM_Q08_PERCEUS:iters=<N>,dispatches=<D>
+----- BEGIN MOON TEST RESULT -----
+{"type":"result","file":"bogus_nonexistent.mbt","index":0,"message":"skipped test"}
+----- END MOON TEST RESULT -----
+
+        0.00 real         0.00 user         0.00 sys
+             4734976  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                 478  page reclaims
+                  10  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   1  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+                  15  involuntary context swi
+BAD_SELECTOR_EXIT=1

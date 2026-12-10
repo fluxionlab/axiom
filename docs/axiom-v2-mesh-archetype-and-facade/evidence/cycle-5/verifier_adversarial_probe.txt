@@ -1,0 +1,50 @@
+=== 1. EXPLICIT README.mbt.md VERBOSE RUN (NATIVE & JS) ===
+Warning: no test entry found.
+Total tests: 0, passed: 0, failed: 0.
+README_NATIVE_EXIT=0
+Warning: no test entry found.
+Total tests: 0, passed: 0, failed: 0.
+README_JS_EXIT=0
+=== 2. PROBE A: REAL RETAINED-CONTROLLER LEAK IN src/perceus_stress_test.mbt ===
+C-03 Direct Native Perceus RSS Oracle (/tmp/axiom-q06-verify-c5/_build/native/debug/test/axiom.blackbox_test.exe)
+Low  window (iters=200, dispatches=800): real=3.86s, rss=104513536 B, peak=93880848 B
+High window (iters=600, dispatches=2400): real=2.51s, rss=279248896 B, peak=268714656 B
+RSS  check: delta=174735360 B, limit=124384870 B -> FAIL
+Peak check: delta=174833808 B, limit=110060127 B -> FAIL
+LEAK_PROBE_EXIT=1
+=== 3. PROBE B: README.mbt.md LIVE ASSERTION MUTATION ===
+Warning: no test entry found.
+Total tests: 0, passed: 0, failed: 0.
+README_MUTATION_EXIT=0
+=== WORKTREE LIST AFTER CLEANUP ===
+/Users/camus/Work/fluxionlab/axiom  cb41bbc [main]
+
+=== 4. README.mbt.md EXPLICIT 5/5 VERBOSE RUN (NATIVE & JS) & MUTATION PROBE ===
+./_build/native/debug/test/axiom.blackbox_test.exe README.mbt.md:0-1/README.mbt.md:1-5
+[fluxionlab/axiom] test README.mbt.md:41 ("readme: version and identifier helpers") ok
+[fluxionlab/axiom] test README.mbt.md:56 ("readme: open schema modules, decimal check constraint, and relational IVM") ok
+[fluxionlab/axiom] test README.mbt.md:336 ("readme: backward inference, replica routing, secret redaction, blob offload, and PII erasure") ok
+[fluxionlab/axiom] test README.mbt.md:498 ("readme: record state machine, fenced external process, outbox, and scheduled triggers") ok
+[fluxionlab/axiom] test README.mbt.md:714 ("readme: modular V1 to V2 online migration with Keyset takeover") ok
+Total tests: 5, passed: 5, failed: 0.
+README_NATIVE_5OF5_EXIT=0
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/axiom.blackbox_test.js README.mbt.md:0-1/README.mbt.md:1-5
+[fluxionlab/axiom] test README.mbt.md:41 ("readme: version and identifier helpers") ok
+[fluxionlab/axiom] test README.mbt.md:56 ("readme: open schema modules, decimal check constraint, and relational IVM") ok
+[fluxionlab/axiom] test README.mbt.md:336 ("readme: backward inference, replica routing, secret redaction, blob offload, and PII erasure") ok
+[fluxionlab/axiom] test README.mbt.md:498 ("readme: record state machine, fenced external process, outbox, and scheduled triggers") ok
+[fluxionlab/axiom] test README.mbt.md:714 ("readme: modular V1 to V2 online migration with Keyset takeover") ok
+Total tests: 5, passed: 5, failed: 0.
+README_JS_5OF5_EXIT=0
+./_build/native/debug/test/axiom.blackbox_test.exe README.mbt.md:0-1/README.mbt.md:1-5
+[fluxionlab/axiom] test README.mbt.md:41 ("readme: version and identifier helpers") ok
+[fluxionlab/axiom] test README.mbt.md:56 ("readme: open schema modules, decimal check constraint, and relational IVM") ok
+[fluxionlab/axiom] test README.mbt.md:336 ("readme: backward inference, replica routing, secret redaction, blob offload, and PII erasure") ok
+[fluxionlab/axiom] test README.mbt.md:498 ("readme: record state machine, fenced external process, outbox, and scheduled triggers") ok
+[fluxionlab/axiom] test README.mbt.md:714 ("readme: modular V1 to V2 online migration with Keyset takeover") failed: src/README.mbt.md:863:3-863:73@fluxionlab/axiom FAILED: `Some(Int(3)) != Some(Int(999))`
+diff:
+Some(Int(-3 +999))
+Total tests: 5, passed: 4, failed: 1.
+README_MUTATION_LIVE_EXIT=2
+=== FINAL WORKTREE LIST ===
+/Users/camus/Work/fluxionlab/axiom  cb41bbc [main]

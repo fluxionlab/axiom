@@ -1,0 +1,8 @@
+Static hygiene: subpkg_bypass_hits=0, code_dot_resolve_hits=0
+Negative probe (dropped cross-module PolicyBinding): exit_code=2
+   [fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2376 ("[Q06-C3-M1] Mesh 6-module archetype Loops 1-2 on SQLite") failed: src/mesh_reference_archetype_test.mbt:2086:3-2089:4@fluxionlab/axiom FAILED: SQLite: cross-module PolicyBinding AND must deny suspended workspace
+   [fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2384 ("[Q06-C3-M2] Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS") failed: src/mesh_reference_archetype_test.mbt:2086:3-2089:4@fluxionlab/axiom FAILED: PostgreSQL: cross-module PolicyBinding AND must deny suspended workspace
+   Total tests: 2, passed: 0, failed: 2.
+    785 │   let billing_active_policy = @axiom.PolicyBinding::new(
+Restored verification: exit_code=0
+   Total tests: 2, passed: 2, failed: 0.

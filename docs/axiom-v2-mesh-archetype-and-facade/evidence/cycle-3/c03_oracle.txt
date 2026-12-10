@@ -1,0 +1,13 @@
+C-03 Mesh 6-Module Archetype & Perceus Structural Oracle (/Users/camus/Work/fluxionlab/axiom)
+Total members: 24 | pass: 16 | fail: 8 | unknown: 0
+Median per-member check cost: 0.0147 ms (samples=24)
+
+--- FAIL ITEMS ---
+[FAIL] mesh_capability external_process_outbox_fence_timeout: missing (ExternalProcessEngine && OutboxEngine && claim_outbox_batch && StaleAttemptIgnored && drain_due_triggers && Expired): ExternalProcess + transactional _Outbox_ + SKIP LOCKED + StaleAttemptIgnored + drain_due_triggers timeout refund
+[FAIL] mesh_capability companion_blob_seq_cap_idempotency: missing (reserve_sequence_range): ExternalBlobRef + ScopedSequence range + SQL window Retention::Cap + >8KB idempotency
+[FAIL] mesh_capability backward_inference_readonly_replica_upgrade: missing (read_replica_driver): Auto GetProject zero-_Interaction_ ReadOnlyQuery on read_replica_driver + auto-upgrade on ComputationBinding
+[FAIL] mesh_capability secret_redaction_and_pii_erasure: missing (erase_subject): @secret redaction across DispatchResult/_Outbox_ + erase_subject cascade
+[FAIL] mesh_capability online_v1_to_v2_migration: missing (MigrationEngine && batch_size && TakeoverWithBackfill|TakeoverPreserveExisting): V1->V2 modular migration (external binding, Pass 5 index, takeover, Keyset batch_size)
+[FAIL] perceus_stress perceus_uses_v2_compile: missing (@axiom\.Schema::compile\( && compiled_plan): exercises v2 Schema::compile & CompiledSchemaPlan
+[FAIL] perceus_stress perceus_uses_v2_engines: missing (LookupSpec && KeyedProjectionSpec && RecordStateMachineSpec && ExternalProcessEngine && OutboxEngine && ScheduledTriggerEngine): exercises all v2 engines (Lookup, KeyedProjection, RecordStateMachine, ExternalProcess, Outbox, ScheduledTrigger, Migration)
+[FAIL] perceus_stress perceus_emits_marker: missing (AXIOM_V2_PERCEUS:): emits structured AXIOM_V2_PERCEUS iteration marker for external RSS curve verification

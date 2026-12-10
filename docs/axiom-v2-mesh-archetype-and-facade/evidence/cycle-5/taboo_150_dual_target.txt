@@ -1,0 +1,15 @@
+=== AXIOM_TABOO_SEEDS=150 NATIVE ===
+AXIOM_Q08_TABOO_FUZZ:seeds=150,taboo_cells=88,legal_twins=8,scenarios=14400,passed=14400
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:5315 ("[Q08-C2-T4] compile-time unrepresentable taboo registry and static type-signature audit") ok
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:4977 ("[Q08-C2-T2] declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins") ok
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:5000 ("[Q08-C2-T3] declaration_taboo_fuzz bad-truth sensitivity self-check") ok
+Total tests: 3, passed: 3, failed: 0.
+NATIVE_EXIT=0
+
+=== AXIOM_TABOO_SEEDS=150 JS ===
+AXIOM_Q08_TABOO_FUZZ:seeds=150,taboo_cells=88,legal_twins=8,scenarios=14400,passed=14400
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:5315 ("[Q08-C2-T4] compile-time unrepresentable taboo registry and static type-signature audit") ok
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:4977 ("[Q08-C2-T2] declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins") ok
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:5000 ("[Q08-C2-T3] declaration_taboo_fuzz bad-truth sensitivity self-check") ok
+Total tests: 3, passed: 3, failed: 0.
+JS_EXIT=0

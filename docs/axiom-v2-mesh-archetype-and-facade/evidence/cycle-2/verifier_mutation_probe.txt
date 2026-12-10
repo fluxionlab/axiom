@@ -1,0 +1,8 @@
+=== Live adversarial mutation probe: disable enforce_theorem_3_fail_closed_policies in src/core/compile.mbt ===
+./_build/native/debug/test/axiom.blackbox_test.exe 'declaration_taboo_fuzz_test.mbt:2-3,0-2'
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:5315 ("[Q08-C2-T4] compile-time unrepresentable taboo registry and static type-signature audit") ok
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:4977 ("[Q08-C2-T2] declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins") failed: src/declaration_taboo_fuzz_test.mbt:4985:5-4988:6@fluxionlab/axiom FAILED: declaration_taboo_fuzz failed (1/96 scenarios):
+[taboo] cell='protected_interaction_missing_policy_fail_closed' seed=1: taboo guard failed to fire in phase 'compile': declaration was silently accepted
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:5000 ("[Q08-C2-T3] declaration_taboo_fuzz bad-truth sensitivity self-check") failed: src/declaration_taboo_fuzz_test.mbt:5297:7-5297:65@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 3, passed: 1, failed: 2.
+MUTATION_PROBE_EXIT=2

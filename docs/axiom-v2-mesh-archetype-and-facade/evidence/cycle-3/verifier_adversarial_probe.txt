@@ -1,0 +1,19 @@
+=== ADVERSARIAL STATIC HYGIENE CHECK ===
+All @pkg prefixes used in src/mesh_reference_archetype_test.mbt:
+@async.
+@axiom.
+@debug.
+@mesh.
+Occurrences of .resolve in non-comment lines:
+(none)
+
+=== ADVERSARIAL LIVE ENGINE MUTATION PROBE (break Lookup pointer-clear in src/computations/lookup.mbt) ===
+src/computations/lookup.mbt
+Mutated src/computations/lookup.mbt successfully
+./_build/native/debug/test/axiom.blackbox_test.exe mesh_reference_archetype_test.mbt:0-2
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2376 ("[Q06-C3-M1] Mesh 6-module archetype Loops 1-2 on SQLite") failed: src/mesh_reference_archetype_test.mbt:1649:3-1652:4@fluxionlab/axiom FAILED: `Some(Text("CORRUPTED_BY_PROBE")) != Some(Null)`
+diff:
+Some(-Text("CORRUPTED_BY_PROBE") +Null)
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2384 ("[Q06-C3-M2] Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 2, passed: 0, failed: 2.
+LOOKUP_MUTATION_PROBE_EXIT=2

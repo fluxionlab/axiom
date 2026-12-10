@@ -1,0 +1,41 @@
+=== PROBE 1: Loop 3 live engine mutation (bypass ExternalProcess attempt_fence guard in src/async_computations/external_process.mbt) ===
+./_build/native/debug/test/axiom.blackbox_test.exe mesh_reference_archetype_test.mbt:0-4
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2871 ("[Q06-C3-M1] Mesh 6-module archetype Loops 1-2 on SQLite") ok
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:4807 ("[Q06-C3-M3] Mesh 6-module archetype Loops 3-4 & V1->V2 online migration on SQLite") ok
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2879 ("[Q06-C3-M2] Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS") ok
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:4823 ("[Q06-C3-M4] Mesh 6-module archetype Loops 3-4 + PG multi-connection SKIP LOCKED & V1->V2 online migration") ok
+Total tests: 4, passed: 4, failed: 0.
+PROBE_1_EXIT=0
+
+=== PROBE 2: Loop 4 live engine mutation (skip PiiErasureHook in src/runtime/compliance.mbt) ===
+./_build/native/debug/test/axiom.blackbox_test.exe mesh_reference_archetype_test.mbt:0-4
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2871 ("[Q06-C3-M1] Mesh 6-module archetype Loops 1-2 on SQLite") ok
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:4807 ("[Q06-C3-M3] Mesh 6-module archetype Loops 3-4 & V1->V2 online migration on SQLite") failed: src/mesh_reference_archetype_test.mbt:4316:3-4319:4@fluxionlab/axiom FAILED: SQLite: erase_subject must invoke OutboxEngine PiiErasureHook
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:4823 ("[Q06-C3-M4] Mesh 6-module archetype Loops 3-4 + PG multi-connection SKIP LOCKED & V1->V2 online migration") failed: src/mesh_reference_archetype_test.mbt:4316:3-4319:4@fluxionlab/axiom FAILED: PostgreSQL: erase_subject must invoke OutboxEngine PiiErasureHook
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2879 ("[Q06-C3-M2] Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS") ok
+Total tests: 4, passed: 2, failed: 2.
+PROBE_2_EXIT=2
+
+=== RESTORE VERIFICATION ===
+
+=== PROBE 1b: Loop 3 live engine mutation (bypass BOTH pre-check AND DB-level expected_fence CAS in src/async_computations/external_process.mbt) ===
+./_build/native/debug/test/axiom.blackbox_test.exe mesh_reference_archetype_test.mbt:0-4
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2871 ("[Q06-C3-M1] Mesh 6-module archetype Loops 1-2 on SQLite") ok
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:4807 ("[Q06-C3-M3] Mesh 6-module archetype Loops 3-4 & V1->V2 online migration on SQLite") failed: src/mesh_reference_archetype_test.mbt:3588:7-3592:8@fluxionlab/axiom FAILED: SQLite: expected StaleAttemptIgnored for zombie fence 1, got Applied(
+  process_name="mesh_media_generation",
+  host_entity="MediaJob",
+  record_id="job_ok",
+  attempt_fence=1,
+  mutation_count=2,
+)
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:4823 ("[Q06-C3-M4] Mesh 6-module archetype Loops 3-4 + PG multi-connection SKIP LOCKED & V1->V2 online migration") failed: src/mesh_reference_archetype_test.mbt:3588:7-3592:8@fluxionlab/axiom FAILED: PostgreSQL: expected StaleAttemptIgnored for zombie fence 1, got Applied(
+  process_name="mesh_media_generation",
+  host_entity="MediaJob",
+  record_id="job_ok",
+  attempt_fence=1,
+  mutation_count=2,
+)
+[fluxionlab/axiom] test mesh_reference_archetype_test.mbt:2879 ("[Q06-C3-M2] Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS") ok
+Total tests: 4, passed: 2, failed: 2.
+PROBE_1B_EXIT=2
+=== RESTORE VERIFICATION 1b ===

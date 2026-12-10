@@ -1,0 +1,10 @@
+=== Perceus Baseline 200 iters ===
+AXIOM_Q08_PERCEUS:iters=200,dispatches=1000
+Total tests: 1, passed: 1, failed: 0.
+        0.73 real         0.70 user         0.03 sys
+            17924096  maximum resident set size
+=== Perceus Baseline 600 iters ===
+AXIOM_Q08_PERCEUS:iters=600,dispatches=3000
+Total tests: 1, passed: 1, failed: 0.
+        2.14 real         2.08 user         0.07 sys
+            17924096  maximum resident set size

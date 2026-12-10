@@ -1,0 +1,29 @@
+=== C-01 ===
+C-01 Structural Facade & Activity Oracle (/Users/camus/Work/fluxionlab/axiom)
+Total members: 508 | pass: 508 | fail: 0 | unknown: 0
+Median per-member check cost: 0.0160 ms (samples=508)
+C01_EXIT=0
+
+=== C-02 ===
+C-02 SchemaError & v2 Taboo Structural Oracle (/Users/camus/Work/fluxionlab/axiom)
+Total members: 35 (SchemaError variants=21, v2 anchors=14) | pass: 35 | fail: 0 | unknown: 0
+Median per-member check cost: 0.0276 ms (samples=35)
+C02_EXIT=0
+
+=== C-03 ===
+C-03 Mesh 6-Module Archetype & Perceus Structural Oracle (/Users/camus/Work/fluxionlab/axiom)
+Total members: 24 | pass: 21 | fail: 3 | unknown: 0
+Median per-member check cost: 0.0168 ms (samples=24)
+
+--- FAIL ITEMS ---
+[FAIL] perceus_stress perceus_uses_v2_compile: missing (@axiom\.Schema::compile\( && compiled_plan): exercises v2 Schema::compile & CompiledSchemaPlan
+[FAIL] perceus_stress perceus_uses_v2_engines: missing (LookupSpec && KeyedProjectionSpec && RecordStateMachineSpec && ExternalProcessEngine && OutboxEngine && ScheduledTriggerEngine): exercises all v2 engines (Lookup, KeyedProjection, RecordStateMachine, ExternalProcess, Outbox, ScheduledTrigger, Migration)
+[FAIL] perceus_stress perceus_emits_marker: missing (AXIOM_V2_PERCEUS:): emits structured AXIOM_V2_PERCEUS iteration marker for external RSS curve verification
+C03_EXIT=1
+
+=== PROGRESS ===
+C-01: total=508 pass=508 fail=0 unknown=0 exit=0
+C-02: total=35 pass=35 fail=0 unknown=0 exit=0
+C-03: total=24 pass=21 fail=3 unknown=0 exit=1
+SUMMARY: total_members=567 pass=564 unknown=0 q06_contract_gaps=3
+PROG_EXIT=1

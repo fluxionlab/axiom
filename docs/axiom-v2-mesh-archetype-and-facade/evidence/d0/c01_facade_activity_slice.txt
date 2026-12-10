@@ -1,0 +1,58 @@
+C-01 Structural Facade & Activity Oracle (/Users/camus/Work/fluxionlab/axiom)
+Total members: 508 | pass: 456 | fail: 52 | unknown: 0
+Median per-member check cost: 0.0145 ms (samples=508)
+
+--- FAIL ITEMS ---
+[FAIL] activity_retirement dir:src/activity: src/activity directory still exists
+[FAIL] activity_retirement import:src/moon.pkg: src/moon.pkg still imports fluxionlab/axiom/activity
+[FAIL] activity_retirement facade:src/facade.mbt: src/facade.mbt or src/pkg.generated.mbti still references @activity
+[FAIL] activity_retirement doc:README.mbt.md: README.mbt.md still references retired Activity subsystem
+[FAIL] activity_retirement scan:src/**: active files still reference Activity: src/declaration_taboo_fuzz_test.mbt, src/facade.mbt, src/facade_test.mbt, src/full_stack_parity_e2e_test.mbt, src/moon.pkg, src/perceus_stress_test.mbt
+[FAIL] facade_symbol computations::val:build_computation_handle_from_binding: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol computations::val:encode_scoped_sequence_key: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol computations::val:reserve_sequence_range: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol computations::type:KeyedProjectionHandle: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol computations::type:LatestByHandle: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol computations::type:LookupHandle: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol computations::type:MaxHandle: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol computations::type:MinHandle: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol computations::type:RecordStateMachineHandle: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol computations::type:ReservedSequenceRange: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol computations::type:KeyedProjectionFn: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol computations::type:RecordStatePatchFn: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::val:compile_outbox_ddl: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::val:compile_scheduled_trigger_ddl: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::val:drain_due_triggers: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::val:outbox_table_name: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::val:scheduled_trigger_table_name: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::val:settle_external_process: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::type:DrainTriggerOutcome: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::type:ExternalProcessEngine: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::type:ExternalProcessOutcome: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::type:OutboxEngine: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::type:OutboxEntry: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::type:OutboxFailOutcome: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::type:OutboxStatus: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::type:OutboxSubjectRef: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::type:ScheduledTriggerEngine: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::type:ScheduledTriggerEntry: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::type:ScheduledTriggerKind: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::type:ScheduledTriggerStatus: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol async_computations::type:SettleOutcome: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::val:classify_column_evolution: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::val:default_migration_lock_lease_ttl_ms: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::val:load_migration_lock_lease: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::val:migration_advisory_lock_key: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::val:migration_lock_table_name: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::type:ColumnEvolutionKind: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::type:ColumnPromotionOp: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::type:ExternalProcessManifest: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::type:ManagedIndexManifest: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::type:MigrationBatchCheckpoint: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::type:MigrationExecutionStats: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::type:MigrationLockLease: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::type:OutboxManifest: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::type:PolicyBindingManifest: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::type:ScheduledTriggerManifest: missing top-level re-export in src/facade.mbt
+[FAIL] facade_symbol migration::type:TakeoverStrategy: missing top-level re-export in src/facade.mbt
+EXIT=1

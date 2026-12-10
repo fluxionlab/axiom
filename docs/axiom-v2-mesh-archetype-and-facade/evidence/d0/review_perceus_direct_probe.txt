@@ -1,0 +1,22 @@
+=== Independent Reviewer Probe: Direct Binary vs moon test Wrapper ===
+{"artifacts_path":["/Users/camus/Work/fluxionlab/axiom/_build/native/debug/test/axiom.blackbox_test.exe"]}
+--- Direct binary 200 iters ---
+AXIOM_Q08_PERCEUS:iters=200,dispatches=1000
+        0.73 real         0.70 user         0.01 sys
+            14958592  maximum resident set size
+             5685728  peak memory footprint
+--- Direct binary 600 iters ---
+AXIOM_Q08_PERCEUS:iters=600,dispatches=3000
+        2.10 real         2.05 user         0.04 sys
+            14811136  maximum resident set size
+             5538272  peak memory footprint
+--- moon test wrapper 2 iters ---
+AXIOM_Q08_PERCEUS:iters=2,dispatches=10
+        0.05 real         0.03 user         0.03 sys
+            18104320  maximum resident set size
+             9814496  peak memory footprint
+--- moon test wrapper 200 iters ---
+AXIOM_Q08_PERCEUS:iters=200,dispatches=1000
+        0.73 real         0.70 user         0.04 sys
+            18055168  maximum resident set size
+             9765344  peak memory footprint

@@ -1,0 +1,30 @@
+C-03 Mesh 6-Module Archetype & Perceus Structural Oracle (/Users/camus/Work/fluxionlab/axiom)
+Total members: 24 | pass: 0 | fail: 24 | unknown: 0
+Median per-member check cost: 0.0005 ms (samples=24)
+
+--- FAIL ITEMS ---
+[FAIL] mesh_module account_mod: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_module workspace_drive_mod: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_module project_index_mod: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_module billing_ledger_mod: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_module media_lro_mod: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_module canvas_companion_mod: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_capability compile_open_schema: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_capability hierarchy_match_and_subtree_lock: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_capability lookup_version_projection: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_capability keyed_projection_multiplicity: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_capability keyed_groupby_and_latest_by: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_capability decimal_ledger_and_check_constraint: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_capability record_state_machine_and_cas: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_capability external_process_outbox_fence_timeout: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_capability companion_blob_seq_cap_idempotency: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_capability backward_inference_readonly_replica_upgrade: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_capability secret_redaction_and_pii_erasure: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_capability online_v1_to_v2_migration: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_capability postgres_e2e_and_concurrency: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] mesh_capability strictly_facade_only_imports: src/mesh_reference_archetype_test.mbt does not exist yet
+[FAIL] perceus_stress perceus_uses_v2_compile: missing: exercises v2 Schema::compile & CompiledSchemaPlan
+[FAIL] perceus_stress perceus_uses_v2_engines: missing: exercises v2 RecordStateMachine / ExternalProcess / Outbox lifecycle
+[FAIL] perceus_stress perceus_no_retired_activity: violated: zero retired Activity references in perceus_stress_test.mbt
+[FAIL] perceus_stress perceus_emits_marker: missing: emits structured AXIOM_V2_PERCEUS iteration marker for external RSS curve verification
+EXIT=1

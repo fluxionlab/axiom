@@ -1,0 +1,5 @@
+C-01: total=508 pass=456 fail=52 unknown=0 exit=1
+C-02: total=35 pass=6 fail=29 unknown=0 exit=1
+C-03: total=24 pass=0 fail=24 unknown=0 exit=1
+SUMMARY: total_members=567 pass=462 unknown=0 q06_contract_gaps=105
+EXIT=1

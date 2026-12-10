@@ -1,0 +1,11 @@
+=== C-02 Qual A (Unknown SchemaError line) EXIT=2 ===
+[UNKNOWN] Unrecognized SchemaError member line: 123_not_a_variant
+
+=== C-02 Qual B (InvalidPropertyType without Decimal) EXIT=1 ===
+[FAIL] v2_taboo_anchor v2_invalid_decimal: missing (Decimal\s*\(): invalid Decimal(precision, scale) parameter guard raising InvalidPropertyType
+
+=== C-03 Qual (Strict Conjunction Rejects Partial Omissions) EXIT=1 ===
+[FAIL] mesh_capability external_process_outbox_fence_timeout: missing (drain_due_triggers): ExternalProcess + transactional _Outbox_ + SKIP LOCKED + StaleAttemptIgnored + drain_due_triggers timeout refund
+[FAIL] mesh_capability companion_blob_seq_cap_idempotency: missing (reserve_sequence_range && EntityRetention::Cap): ExternalBlobRef + ScopedSequence range + SQL window Retention::Cap + >8KB idempotency
+[FAIL] mesh_capability online_v1_to_v2_migration: missing (batch_size): V1->V2 modular migration (external binding, Pass 5 index, takeover, Keyset batch_size)
+[FAIL] perceus_stress perceus_uses_v2_engines: missing (LookupSpec && KeyedProjectionSpec && ScheduledTriggerEngine && MigrationEngine): exercises all v2 engines (Lookup, KeyedProjection, RecordStateMachine, ExternalProcess, Outbox, ScheduledTrigger, Migration)

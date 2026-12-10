@@ -1,0 +1,19 @@
+=== Taboo Fuzz 5 seeds (native) ===
+AXIOM_Q08_TABOO_FUZZ:seeds=5,taboo_cells=42,legal_twins=6,scenarios=240,passed=240
+Total tests: 3, passed: 3, failed: 0.
+real 0.07
+user 0.05
+sys 0.03
+=== Taboo Fuzz 5 seeds (js) ===
+AXIOM_Q08_TABOO_FUZZ:seeds=5,taboo_cells=42,legal_twins=6,scenarios=240,passed=240
+Total tests: 3, passed: 3, failed: 0.
+real 0.30
+user 0.38
+sys 0.04
+=== Direct native perceus binary 200 vs 600 ===
+        0.01 real         0.01 user         0.00 sys
+            16564224  maximum resident set size
+            11157960  peak memory footprint
+        0.01 real         0.01 user         0.00 sys
+            16564224  maximum resident set size
+            11157960  peak memory footprint
