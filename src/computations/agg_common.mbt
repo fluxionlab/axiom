@@ -755,22 +755,19 @@ async fn lock_entity_host_for_update_if_pg(
   target_scope : @runtime.ComputationTarget,
   host_id : String?,
 ) -> HostLockOutcome raise @runtime.RuntimeError {
-  if ctx.storage.dialect != @driver.Dialect::Postgres {
+  if ctx.dialect() != @driver.Dialect::Postgres {
     return HostLockOutcome::NotApplicable
   }
   match (target_scope, host_id) {
     (@runtime.ComputationTarget::Property(entity~, ..), Some(rid)) => {
-      if ctx.storage.table_map.is_relation_or_relation_view(entity) {
+      if ctx.table_map().is_relation_or_relation_view(entity) {
         return HostLockOutcome::NotApplicable
       }
-      let locked = ctx.storage.find_one_in_tx(
-        ctx.tx,
+      let locked = ctx.find_one(
         entity,
         @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
         lock_mode=Some(@storage.RowLockMode::ForUpdate),
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      )
       match locked {
         Some(rec) => HostLockOutcome::Locked(rec)
         None => HostLockOutcome::Missing
@@ -794,16 +791,13 @@ async fn apply_sql_atomic_delta_in_tx(
   let deltas : Map[String, @driver.SqlValue] = Map([])
   deltas.set(property, delta_val)
   let events : Array[@storage.RecordMutationEvent] = []
-  let updated = ctx.storage.atomic_delta_in_tx(
-    ctx.tx,
+  let updated = ctx.atomic_delta_owned(
     entity,
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+    rid,
     deltas,
     events,
     old_record_policy=@storage.UpdateOldRecordPolicy::PlanDriven,
-  ) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  )
   if updated.length() == 0 || events.length() == 0 {
     @runtime.ComputationOutput::Skip
   } else {
@@ -1837,7 +1831,7 @@ async fn find_all_host_ids(
   ctx : @runtime.ComputationContext,
   host_name : String,
 ) -> Array[String] raise @runtime.RuntimeError {
-  let rows = if ctx.storage.table_map.is_relation_or_relation_view(host_name) {
+  let rows = if ctx.table_map().is_relation_or_relation_view(host_name) {
     ctx.find_relations(host_name)
   } else {
     ctx.find_records(host_name, query=@storage.AttributeQuery::Fields(["id"]))
@@ -2011,9 +2005,9 @@ async fn resolve_agg_target_ids(
         }
       }
       if event.record_name == source_entity {
-        let host_is_rel = ctx.storage.table_map.is_relation_or_relation_view(
-          logical_host,
-        )
+        let host_is_rel = ctx
+          .table_map()
+          .is_relation_or_relation_view(logical_host)
         let find_hosts_for_vals = async fn(
           vals : Array[@driver.SqlValue],
         ) -> Unit raise @runtime.RuntimeError {
@@ -2641,9 +2635,7 @@ async fn set_internal_state_in_tx(
   key : String,
   val : @driver.SqlValue,
 ) -> Unit raise @runtime.RuntimeError {
-  ctx.storage.set_global_value_in_tx(ctx.tx, key, val) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  ctx.set_internal_state(key, val)
 }
 
 ///|
@@ -3088,7 +3080,7 @@ async fn precompute_single_entity_atom(
   if ids.length() == 0 {
     return None
   }
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   match classify_entity_dotted_path(tm, entity_name, inner_key) {
     EntityPathKind::DirectColumn | EntityPathKind::LocalJsonPath => None
     EntityPathKind::RelationScalar(hop_segs~, leaf_column~, has_to_many~) => {
@@ -3963,7 +3955,7 @@ async fn compute_agg_full_summary(
     entity_name : String,
     scope_match : @storage.MatchExp,
   ) -> AggFullSummary raise @runtime.RuntimeError {
-    let tm = ctx.storage.table_map
+    let tm = ctx.table_map()
     let eval_with_precomputed_atoms = async fn(
       all_rows : Array[@storage.Record],
       expr : @core.BoolExp,
@@ -4121,9 +4113,9 @@ async fn compute_agg_full_summary(
 
   match binding {
     AggRelationBinding::Unbound =>
-      if ctx.storage.table_map.is_entity_or_entity_view(record_name) {
+      if ctx.table_map().is_entity_or_entity_view(record_name) {
         eval_entity_rows(record_name, @storage.MatchExp::All)
-      } else if ctx.storage.table_map.is_relation_or_relation_view(record_name) {
+      } else if ctx.table_map().is_relation_or_relation_view(record_name) {
         let wrapped = ctx
           .find_relations(record_name)
           .map(fn(l) { wrap_link_record_prefixes(l) })
@@ -4488,7 +4480,7 @@ async fn compute_agg_full_summary(
       match host_id {
         None => zero_summary
         Some(hid) =>
-          if !ctx.storage.table_map.is_relation_or_relation_view(host_entity) &&
+          if !ctx.table_map().is_relation_or_relation_view(host_entity) &&
             pairs.length() == 1 &&
             pairs[0].host_property == "id" {
             let scope_match = @storage.MatchExp::Eq(
@@ -4497,9 +4489,9 @@ async fn compute_agg_full_summary(
             )
             eval_entity_rows(source_entity, scope_match)
           } else {
-            let host_rec_opt = if ctx.storage.table_map.is_relation_or_relation_view(
-                host_entity,
-              ) {
+            let host_rec_opt = if ctx
+              .table_map()
+              .is_relation_or_relation_view(host_entity) {
               ctx.find_relation_by_id(host_entity, hid)
             } else {
               ctx.find_one(
@@ -5166,9 +5158,9 @@ async fn compute_agg_incremental_step(
       if event.record_name != source_entity {
         return AggIncrementalStep::Transitions([])
       }
-      let host_is_rel = ctx.storage.table_map.is_relation_or_relation_view(
-        host_entity,
-      )
+      let host_is_rel = ctx
+        .table_map()
+        .is_relation_or_relation_view(host_entity)
       let host_rec_opt : @storage.Record? = if !host_is_rel &&
         pairs.length() == 1 &&
         pairs[0].host_property == "id" {

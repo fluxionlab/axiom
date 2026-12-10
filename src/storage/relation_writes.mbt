@@ -174,14 +174,22 @@ pub async fn ERStorage::find_relation_by_id_in_tx(
 ///|
 /// Finds the first join-table relation link matching all `(property, value)` equality pairs
 /// inside an active transaction, optionally acquiring `FOR UPDATE` on PostgreSQL.
+/// Supports base relations, `FilteredRelation` views, `MergedRelation` inputs, and
+/// symmetric endpoint matching when `symmetric_endpoints=true`.
 pub async fn ERStorage::find_first_relation_by_fields_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
   relation_name : String,
   eq_fields : Array[(String, @driver.SqlValue)],
   lock_mode~ : RowLockMode? = None,
+  symmetric_endpoints~ : Bool = false,
 ) -> Record? raise StorageError {
-  let (rel, rel_view_opt) = self.resolve_relation_target(relation_name)
+  let merged_inp_opt = self.table_map.get_merged_relation_input(relation_name)
+  let (rel, rel_view_opt) : (RelationMapping, ViewMapping?) = match
+    merged_inp_opt {
+    Some(inp) => (self.require_relation(inp.physical_base_name), None)
+    None => self.resolve_relation_target(relation_name)
+  }
   match rel.layout {
     RelationLayout::InlineForeignKey(..) => None
     RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
@@ -193,8 +201,70 @@ pub async fn ERStorage::find_first_relation_by_fields_in_tx(
       })
       let params : Array[@driver.SqlValue] = []
       let where_parts : Array[String] = []
+      let mut sym_src_val : @driver.SqlValue? = None
+      let mut sym_tgt_val : @driver.SqlValue? = None
+      if symmetric_endpoints &&
+        rel.is_symmetric &&
+        rel.source_entity == rel.target_entity {
+        for pair in eq_fields {
+          let (prop, raw_val) = pair
+          if prop == "source_id" && !raw_val.is_null() {
+            sym_src_val = Some(raw_val)
+          } else if prop == "target_id" && !raw_val.is_null() {
+            sym_tgt_val = Some(raw_val)
+          }
+        }
+      }
+      let use_symmetric_pair = sym_src_val is Some(_) && sym_tgt_val is Some(_)
+      if use_symmetric_pair {
+        match
+          (
+            rel.column_by_property.get("source_id"),
+            rel.column_by_property.get("target_id"),
+            sym_src_val,
+            sym_tgt_val,
+          ) {
+          (Some(sc), Some(tc), Some(sv), Some(tv)) => {
+            let enc_s = self.encode_match_value_for_column(sc, sv)
+            let enc_t = self.encode_match_value_for_column(tc, tv)
+            let qsc = self.qualified_col(join_alias, sc.column_name)
+            let qtc = self.qualified_col(join_alias, tc.column_name)
+            params.push(enc_s)
+            let p1 = self.dialect.placeholder(params.length())
+            params.push(enc_t)
+            let p2 = self.dialect.placeholder(params.length())
+            params.push(enc_t)
+            let p3 = self.dialect.placeholder(params.length())
+            params.push(enc_s)
+            let p4 = self.dialect.placeholder(params.length())
+            where_parts.push(
+              "((" +
+              qsc +
+              " = " +
+              p1 +
+              " AND " +
+              qtc +
+              " = " +
+              p2 +
+              ") OR (" +
+              qsc +
+              " = " +
+              p3 +
+              " AND " +
+              qtc +
+              " = " +
+              p4 +
+              "))",
+            )
+          }
+          _ => ()
+        }
+      }
       for pair in eq_fields {
         let (prop, raw_val) = pair
+        if use_symmetric_pair && (prop == "source_id" || prop == "target_id") {
+          continue
+        }
         let col = match rel.column_by_property.get(prop) {
           Some(c) => c
           None =>
@@ -213,6 +283,21 @@ pub async fn ERStorage::find_first_relation_by_fields_in_tx(
             qcol + " = " + self.dialect.placeholder(params.length()),
           )
         }
+      }
+      match merged_inp_opt {
+        Some(inp) =>
+          match rel.column_by_property.get("__merged_type__") {
+            Some(dcol) => {
+              params.push(@driver.SqlValue::Text(inp.discriminator_value))
+              where_parts.push(
+                self.qualified_col(join_alias, dcol.column_name) +
+                " = " +
+                self.dialect.placeholder(params.length()),
+              )
+            }
+            None => ()
+          }
+        None => ()
       }
       let (join_clauses, view_clause) = match rel_view_opt {
         Some(rv) => {

@@ -1459,14 +1459,11 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
           )
         }
         let emitted : Array[@storage.RecordMutationEvent] = []
-        let _ = ctx.storage.create_in_tx(
-          ctx.tx,
+        let _ = ctx.create_owned_entity(
           "CeAudit",
           Map([("summary", @driver.SqlValue::Text("created:" + code))]),
           emitted,
-        ) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+        )
         @runtime.ComputationOutput::Mutations(emitted)
       }),
     ),
@@ -1494,15 +1491,9 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
             match (obj.get("order_id"), obj.get("tag_id")) {
               (Some(String(oid)), Some(String(tid))) => {
                 let emitted : Array[@storage.RecordMutationEvent] = []
-                let _ = ctx.storage.create_relation_in_tx(
-                  ctx.tx,
-                  "CeOrderTag",
-                  oid,
-                  tid,
-                  emitted,
-                ) catch {
-                  err => raise @runtime.RuntimeError::Storage(err)
-                }
+                let _ = ctx.create_owned_relation(
+                  "CeOrderTag", oid, tid, emitted,
+                )
                 @runtime.ComputationOutput::Mutations(emitted)
               }
               _ => @runtime.ComputationOutput::Skip
@@ -2974,14 +2965,11 @@ async fn verify_d_c14_02_custom_use_last_value_clamp(
       ) raise @runtime.RuntimeError {
         seen_ev_ent_false.push(cur)
         let emitted : Array[@storage.RecordMutationEvent] = []
-        let _ = ctx.storage.create_in_tx(
-          ctx.tx,
+        let _ = ctx.create_owned_entity(
           "D14CEvEnt",
           Map([("msg", @driver.SqlValue::Text("ok"))]),
           emitted,
-        ) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+        )
         @runtime.ComputationOutput::Mutations(emitted)
       }),
     ),
@@ -3014,15 +3002,7 @@ async fn verify_d_c14_02_custom_use_last_value_clamp(
         }
         if sid.length() > 0 && tid.length() > 0 {
           let emitted : Array[@storage.RecordMutationEvent] = []
-          let _ = ctx.storage.create_relation_in_tx(
-            ctx.tx,
-            "D14CEvRel",
-            sid,
-            tid,
-            emitted,
-          ) catch {
-            err => raise @runtime.RuntimeError::Storage(err)
-          }
+          let _ = ctx.create_owned_relation("D14CEvRel", sid, tid, emitted)
           @runtime.ComputationOutput::Mutations(emitted)
         } else {
           @runtime.ComputationOutput::Skip

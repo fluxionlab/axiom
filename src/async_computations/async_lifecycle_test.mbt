@@ -87,9 +87,7 @@ async fn compute_prefix_full(
   match host_id {
     None => @runtime.ComputationOutput::Skip
     Some(rid) => {
-      let row = if ctx.storage.table_map.is_relation_or_relation_view(
-          h.host_entity,
-        ) {
+      let row = if ctx.table_map().is_relation_or_relation_view(h.host_entity) {
         ctx.find_relation_by_id(h.host_entity, rid)
       } else {
         ctx.find_one(
@@ -1360,11 +1358,8 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
             let rec : Map[String, @driver.SqlValue] = Map([])
             rec.set("product_id", @driver.SqlValue::Text("patched_p"))
             rec.set("score", @driver.SqlValue::Text("0.99"))
-            let _ = rctx.comp_ctx.storage.create_in_tx(
-              rctx.comp_ctx.tx,
-              "Recommendation",
-              rec,
-              emitted,
+            let _ = rctx.comp_ctx.create_owned_entity(
+              "Recommendation", rec, emitted,
             )
             @async_computations.AsyncReturnApplyResult::Mutations(emitted)
           }

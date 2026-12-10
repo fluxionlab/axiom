@@ -287,18 +287,12 @@ impl @runtime.RuntimeHook for V2TwoPhaseSpyHook with fn after_propagation_before
   let emitted : Array[@storage.RecordMutationEvent] = []
   for ev in events {
     if ev.record_name == "Job" && ev.kind == @core.MutationEventKind::Create {
-      let patch : Map[String, @driver.SqlValue] = Map([])
-      patch.set("attempt_fence", @driver.SqlValue::Int(1L))
-      patch.set("status", @driver.SqlValue::Text("dispatched"))
-      let _ = ctx.storage.update_in_tx(
-        ctx.tx,
-        "Job",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ev.record_id)),
-        patch,
+      let _ = ctx.advance_external_process_fence(
+        "spy_job_process",
+        ev.record_id,
+        1L,
         emitted,
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      )
     }
   }
   emitted
@@ -340,6 +334,7 @@ impl @runtime.RuntimeHook for V2TwoPhaseSpyHook with fn on_async_scheduled(
 ///|
 impl @runtime.RuntimeHook for V2TwoPhaseSpyHook with fn on_schedule_timer(
   self,
+  _tx,
   _ctx,
   request,
 ) {
@@ -1638,6 +1633,7 @@ async test "M-03.1 REQ-06 / R-08: two-phase non-reentrant RuntimeHook, after_dis
     @core.Property::new(
       "attempt_fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
     ),
   ])
   let event_entity = @core.Entity::new(@core.interaction_event_entity_name, properties=[
@@ -1673,12 +1669,19 @@ async test "M-03.1 REQ-06 / R-08: two-phase non-reentrant RuntimeHook, after_dis
       ),
     ),
   )
+  let spy_proc = @core.ExternalProcessSpec::new(
+    name="spy_job_process",
+    host_entity="Job",
+    attempt_fence_property="attempt_fence",
+    outbox_topic="spy.job.dispatch",
+  )
   let schema = @core.Schema::compile([
     @core.SchemaModule::new(
       "jobs_mod",
       entities=[job, event_entity],
       dictionaries=[latest_fence_dict],
       interactions=[start_job],
+      external_processes=[spy_proc],
     ),
   ])
 
@@ -1702,10 +1705,7 @@ async test "M-03.1 REQ-06 / R-08: two-phase non-reentrant RuntimeHook, after_dis
   ctrl.register_action("StartJob", async fn(wctx, _ictx) {
     let created = wctx.create_fact(
       "Job",
-      Map([
-        ("status", @driver.SqlValue::Text("queued")),
-        ("attempt_fence", @driver.SqlValue::Int(0L)),
-      ]),
+      Map([("status", @driver.SqlValue::Text("queued"))]),
     )
     job_id_box.val = created.id().unwrap()
   })

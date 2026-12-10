@@ -153,7 +153,7 @@ fn SubscriptionRealTimeHandle::new() -> SubscriptionRealTimeHandle {
 
 ///|
 fn sub_rt_next_key(rid : String) -> String {
-  "__test_sub_rt__:" + rid + ":next"
+  "__axiom_test_sub_rt__:" + rid + ":next"
 }
 
 ///|
@@ -197,13 +197,7 @@ async fn SubscriptionRealTimeHandle::evaluate_host(
     _ => 0L
   }
   if cancelled {
-    ctx.storage.set_global_value_in_tx(
-      ctx.tx,
-      sub_rt_next_key(rid),
-      @driver.SqlValue::Null,
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    ctx.set_internal_state(sub_rt_next_key(rid), @driver.SqlValue::Null)
     ctx.schedule_timer(
       @runtime.TimerScheduleRequest::new(
         trigger_key=sub_rt_trigger_key(rid),
@@ -235,13 +229,10 @@ async fn SubscriptionRealTimeHandle::evaluate_host(
   }
   match next_opt {
     Some(next_ms) => {
-      ctx.storage.set_global_value_in_tx(
-        ctx.tx,
+      ctx.set_internal_state(
         sub_rt_next_key(rid),
         @driver.SqlValue::Int(next_ms),
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      )
       ctx.schedule_timer(
         @runtime.TimerScheduleRequest::new(
           trigger_key=sub_rt_trigger_key(rid),
@@ -255,14 +246,7 @@ async fn SubscriptionRealTimeHandle::evaluate_host(
         ),
       )
     }
-    None =>
-      ctx.storage.set_global_value_in_tx(
-        ctx.tx,
-        sub_rt_next_key(rid),
-        @driver.SqlValue::Null,
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+    None => ctx.set_internal_state(sub_rt_next_key(rid), @driver.SqlValue::Null)
   }
   @runtime.ComputationOutput::Value(@driver.SqlValue::Text(stage))
 }
@@ -564,16 +548,13 @@ impl @runtime.ComputationHandle for HoldRsmHandle with fn apply_event(
         match r.get("initial_amount") {
           Some(@driver.SqlValue::Decimal(init_amt)) => {
             let emitted : Array[@storage.RecordMutationEvent] = []
-            let out = ctx.storage.compare_and_set_record_in_tx(
-              ctx.tx,
+            let out = ctx.compare_and_set_owned(
               "Hold",
               hid,
               Map([("held_amount", @driver.SqlValue::Decimal(init_amt))]),
               emitted,
               expected_state=Some(("status", @driver.SqlValue::Text("active"))),
-            ) catch {
-              err => raise @runtime.RuntimeError::Storage(err)
-            }
+            )
             return match out {
               @storage.CasUpdateOutcome::Applied(_) =>
                 @runtime.ComputationOutput::Mutations(emitted)
@@ -601,16 +582,13 @@ impl @runtime.ComputationHandle for HoldRsmHandle with fn apply_event(
     return @runtime.ComputationOutput::Skip
   }
   let emitted : Array[@storage.RecordMutationEvent] = []
-  let out = ctx.storage.compare_and_set_record_in_tx(
-    ctx.tx,
+  let out = ctx.compare_and_set_owned(
     "Hold",
     hid,
     Map([("status", @driver.SqlValue::Text(next_state))]),
     emitted,
     expected_state=Some(("status", @driver.SqlValue::Text(exp_state))),
-  ) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  )
   match out {
     @storage.CasUpdateOutcome::Applied(_) =>
       @runtime.ComputationOutput::Mutations(emitted)

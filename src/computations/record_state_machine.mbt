@@ -275,24 +275,19 @@ async fn RecordStateMachineHandle::extract_transfer_targets(
                 raw_val,
                 key_kind,
               )
-              let matched_opt = if ctx.storage.table_map.is_relation_or_relation_view(
-                  self.host_record,
-                ) {
-                ctx.storage.find_first_relation_by_fields_in_tx(
-                  ctx.tx,
+              let matched_opt = if ctx
+                .table_map()
+                .is_relation_or_relation_view(self.host_record) {
+                ctx.find_first_relation_by_fields_for_update(
                   self.host_record,
                   [(lk, lookup_val)],
-                ) catch {
-                  err => raise @runtime.RuntimeError::Storage(err)
-                }
+                  lock_mode=None,
+                )
               } else {
-                ctx.storage.find_one_in_tx(
-                  ctx.tx,
+                ctx.find_one(
                   self.host_record,
                   @storage.MatchExp::Eq(lk, lookup_val),
-                ) catch {
-                  err => raise @runtime.RuntimeError::Storage(err)
-                }
+                )
               }
               match matched_opt {
                 Some(rec) =>
@@ -316,7 +311,7 @@ async fn RecordStateMachineHandle::resolve_targets_for_event_cached(
   ctx : @runtime.ComputationContext,
   event : @storage.RecordMutationEvent,
 ) -> Map[String, Array[String]] raise @runtime.RuntimeError {
-  let tx_id = ctx.tx.tx_id()
+  let tx_id = ctx.tx_id()
   match self.resolved_targets_cache.get(tx_id) {
     Some(cached) if cached.event == event => return cached.by_resolver
     _ => ()
@@ -673,23 +668,56 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn resolve
 }
 
 ///|
+fn rsm_patch_reads_host_fields(expr : @core.FieldPatchExpr) -> Bool {
+  let host_refs : Array[String] = []
+  collect_field_patch_host_fields(expr, host_refs)
+  host_refs.length() > 0
+}
+
+///|
+fn RecordStateMachineHandle::needs_pg_self_loop_row_lock(
+  self : RecordStateMachineHandle,
+  transfers : Array[@core.RecordStateTransferSpec],
+) -> Bool {
+  if self.spec.version_property is Some(_) ||
+    self.spec.fence_property is Some(_) {
+    return false
+  }
+  for tr in transfers {
+    if tr.current == tr.next {
+      for fp in tr.patch_fields {
+        if rsm_patch_reads_host_fields(fp.expr) {
+          return true
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
 async fn RecordStateMachineHandle::fetch_host_record(
   self : RecordStateMachineHandle,
   ctx : @runtime.ComputationContext,
   rid : String,
+  for_update~ : Bool = false,
 ) -> @storage.Record? raise @runtime.RuntimeError {
-  if ctx.storage.table_map.is_relation_or_relation_view(self.host_record) {
-    ctx.storage.find_relation_by_id_in_tx(ctx.tx, self.host_record, rid) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
+  if ctx.table_map().is_relation_or_relation_view(self.host_record) {
+    if for_update && ctx.dialect() == @driver.Dialect::Postgres {
+      ctx.find_first_relation_by_fields_for_update(
+        self.host_record,
+        [("id", @driver.SqlValue::Text(rid))],
+        lock_mode=Some(@storage.RowLockMode::ForUpdate),
+      )
+    } else {
+      ctx.find_relation_by_id(self.host_record, rid)
     }
   } else {
-    ctx.storage.find_one_in_tx(
-      ctx.tx,
+    ctx.find_one(
       self.host_record,
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+      for_update=for_update && ctx.dialect() == @driver.Dialect::Postgres,
+    )
   }
 }
 
@@ -836,7 +864,9 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
     return @runtime.ComputationOutput::Skip
   }
 
-  let host_rec = match self.fetch_host_record(ctx, rid) {
+  let need_row_lock = self.needs_pg_self_loop_row_lock(event_matched_transfers)
+  let host_rec = match
+    self.fetch_host_record(ctx, rid, for_update=need_row_lock) {
     Some(rec) => rec
     None => {
       self.trace.record_skip()
@@ -1005,12 +1035,11 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
   )
 
   let emitted : Array[@storage.RecordMutationEvent] = []
-  let outcome = if ctx.storage.table_map.is_relation_or_relation_view(
-      self.host_record,
-    ) {
+  let outcome = if ctx
+    .table_map()
+    .is_relation_or_relation_view(self.host_record) {
     // Relation host: single SQL conditional UPDATE <rel_table> SET ... WHERE id = $1 AND state = $2 ... RETURNING *
-    ctx.storage.compare_and_set_relation_in_tx(
-      ctx.tx,
+    ctx.compare_and_set_relation_owned(
       self.host_record,
       rid,
       patch,
@@ -1018,13 +1047,10 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
       expected_state~,
       expected_version~,
       expected_fence~,
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    )
   } else {
     // Entity host: single SQL conditional UPDATE ... WHERE id = $1 AND state = $2 ... RETURNING *
-    ctx.storage.compare_and_set_record_in_tx(
-      ctx.tx,
+    ctx.compare_and_set_owned(
       self.host_record,
       rid,
       patch,
@@ -1033,9 +1059,7 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
       expected_version~,
       expected_fence~,
       old_record_policy=@storage.UpdateOldRecordPolicy::PlanDriven,
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    )
   }
   match outcome {
     @storage.CasUpdateOutcome::Applied(_) => {

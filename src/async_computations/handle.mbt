@@ -129,18 +129,9 @@ async fn replace_entity_records_in_tx(
   new_records : Array[Map[String, @driver.SqlValue]],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
-  let _ = ctx.storage.delete_in_tx(
-    ctx.tx,
-    entity_name,
-    @storage.MatchExp::All,
-    emitted,
-  ) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  let _ = ctx.delete_owned_entity(entity_name, @storage.MatchExp::All, emitted)
   for rec_fields in new_records {
-    let _ = ctx.storage.create_in_tx(ctx.tx, entity_name, rec_fields, emitted) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    let _ = ctx.create_owned_entity(entity_name, rec_fields, emitted)
   }
 }
 
@@ -152,9 +143,7 @@ async fn replace_relation_links_in_tx(
   new_links : Array[AsyncRelationLink],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
-  let existing = ctx.storage.find_relations_in_tx(ctx.tx, relation_name) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  let existing = ctx.find_relations(relation_name)
   let seen_pairs : Map[String, Bool] = Map([])
   for row in existing {
     match (row.get("source_id"), row.get("target_id")) {
@@ -162,31 +151,20 @@ async fn replace_relation_links_in_tx(
         let pair_key = sid + "\u{0001}" + tid
         if !seen_pairs.contains(pair_key) {
           seen_pairs.set(pair_key, true)
-          let _ = ctx.storage.delete_relation_in_tx(
-            ctx.tx,
-            relation_name,
-            sid,
-            tid,
-            emitted,
-          ) catch {
-            err => raise @runtime.RuntimeError::Storage(err)
-          }
+          let _ = ctx.delete_owned_relation(relation_name, sid, tid, emitted)
         }
       }
       _ => ()
     }
   }
   for link in new_links {
-    let _ = ctx.storage.create_relation_in_tx(
-      ctx.tx,
+    let _ = ctx.create_owned_relation(
       relation_name,
       link.source_id,
       link.target_id,
       emitted,
       properties=link.properties,
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    )
   }
 }
 
@@ -227,13 +205,9 @@ async fn apply_return_result_in_tx(
     AsyncReturnApplyResult::Value(new_val) =>
       match target {
         @runtime.ComputationTarget::Global(key) => {
-          let old_val = ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {
-            err => raise @runtime.RuntimeError::Storage(err)
-          }
+          let old_val = ctx.get_global_value(key)
           if old_val != Some(new_val) {
-            ctx.storage.set_global_value_in_tx(ctx.tx, key, new_val) catch {
-              err => raise @runtime.RuntimeError::Storage(err)
-            }
+            ctx.set_owned_global_value(key, new_val)
             let new_fields : Map[String, @driver.SqlValue] = Map([])
             new_fields.set("key", @driver.SqlValue::Text(key))
             new_fields.set("value", new_val)
@@ -265,54 +239,29 @@ async fn apply_return_result_in_tx(
         @runtime.ComputationTarget::Property(entity~, property~) =>
           match host_id {
             Some(rid) =>
-              if ctx.storage.table_map.is_relation_or_relation_view(entity) {
-                let existing = ctx.storage.find_relation_by_id_in_tx(
-                  ctx.tx,
-                  entity,
-                  rid,
-                ) catch {
-                  err => raise @runtime.RuntimeError::Storage(err)
-                }
+              if ctx.table_map().is_relation_or_relation_view(entity) {
+                let existing = ctx.find_relation_by_id(entity, rid)
                 match existing {
                   None => ()
                   Some(rec) =>
                     if rec.get(property) != Some(new_val) {
-                      let patch : Map[String, @driver.SqlValue] = Map([])
-                      patch.set(property, new_val)
-                      let _ = ctx.storage.update_relation_by_id_in_tx(
-                        ctx.tx,
-                        entity,
-                        rid,
-                        patch,
-                        emitted,
-                      ) catch {
-                        err => raise @runtime.RuntimeError::Storage(err)
-                      }
+                      ctx.update_owned_property(
+                        entity, rid, property, new_val, emitted,
+                      )
                     }
                 }
               } else {
-                let existing = ctx.storage.find_one_in_tx(
-                  ctx.tx,
+                let existing = ctx.find_one(
                   entity,
                   @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                ) catch {
-                  err => raise @runtime.RuntimeError::Storage(err)
-                }
+                )
                 match existing {
                   None => ()
                   Some(rec) =>
                     if rec.get(property) != Some(new_val) {
-                      let patch : Map[String, @driver.SqlValue] = Map([])
-                      patch.set(property, new_val)
-                      let _ = ctx.storage.update_in_tx(
-                        ctx.tx,
-                        entity,
-                        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                        patch,
-                        emitted,
-                      ) catch {
-                        err => raise @runtime.RuntimeError::Storage(err)
-                      }
+                      ctx.update_owned_property(
+                        entity, rid, property, new_val, emitted,
+                      )
                     }
                 }
               }
@@ -549,16 +498,10 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn resolve_t
               []
             }
           } else {
-            let rows = if ctx.storage.table_map.is_relation_or_relation_view(
-                entity,
-              ) {
-              ctx.storage.find_relations_in_tx(ctx.tx, entity) catch {
-                err => raise @runtime.RuntimeError::Storage(err)
-              }
+            let rows = if ctx.table_map().is_relation_or_relation_view(entity) {
+              ctx.find_relations(entity)
             } else {
-              ctx.storage.find_in_tx(ctx.tx, entity) catch {
-                err => raise @runtime.RuntimeError::Storage(err)
-              }
+              ctx.find_records(entity)
             }
             let ids : Array[String] = []
             for row in rows {

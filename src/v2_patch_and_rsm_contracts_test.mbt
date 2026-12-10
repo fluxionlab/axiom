@@ -1240,3 +1240,338 @@ async test "relation_rsm_sql_where_cas: Relation RecordStateMachine executes sin
     run_relation_rsm_sql_where_cas_suite(pg_ref, run_pg_concurrency=true)
   })
 }
+
+///|
+/// Verifies that `ComputationContext` strictly enforces `active_owner` write boundaries
+/// and internal `"__axiom_"` dictionary prefixes across `Property`-scoped and `Entity`-scoped
+/// `Custom` callbacks on both SQLite and real PostgreSQL.
+async fn run_computation_context_encapsulation_negative_suite(
+  driver : &@axiom.DatabaseDriver,
+  label : String,
+) -> Unit raise Error {
+  let host_entity = @axiom.Entity::new("EncapHost", properties=[
+    @axiom.Property::string("mode"),
+    @axiom.Property::int(
+      "unowned_counter",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(10.0))),
+    ),
+    @axiom.Property::int(
+      "attempt_fence",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @axiom.Property::string("derived_tag", nullable=true),
+  ])
+  let target_entity = @axiom.Entity::new(
+    "EncapTarget",
+    properties=[
+      @axiom.Property::string("code"),
+      @axiom.Property::string("note"),
+    ],
+    constraints=[@axiom.UniqueConstraint::new("uq_encap_target_code", ["code"])],
+  )
+  let owned_mirror = @axiom.Entity::new("EncapOwnedMirror", properties=[
+    @axiom.Property::string("source_id"),
+    @axiom.Property::string("summary"),
+  ])
+  let target_rel = @axiom.Relation::new(
+    name=Some("EncapLink"),
+    source="EncapHost",
+    target="EncapTarget",
+    source_property="links",
+    target_property="hosts",
+    cardinality=@axiom.Cardinality::ManyToMany,
+  )
+  let ep_spec = @axiom.ExternalProcessSpec::new(
+    name="encap_ep",
+    host_entity="EncapHost",
+    attempt_fence_property="attempt_fence",
+    outbox_topic="encap.ep",
+  )
+
+  let prop_custom = @axiom.ComputationBinding::new(
+    id=Some("encap_prop_custom"),
+    target=@axiom.BindingTarget::Property(
+      record="EncapHost",
+      property="derived_tag",
+    ),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="encap_prop_custom_cb", event_deps=[
+        @axiom.EventDepSpec::new(
+          "host_create",
+          "EncapHost",
+          mutation_type=@axiom.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+  let entity_custom = @axiom.ComputationBinding::new(
+    id=Some("encap_entity_custom"),
+    target=@axiom.BindingTarget::Entity("EncapOwnedMirror"),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="encap_entity_custom_cb", event_deps=[
+        @axiom.EventDepSpec::new(
+          "host_create_mirror",
+          "EncapHost",
+          mutation_type=@axiom.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "encap_mod",
+      entities=[host_entity, target_entity, owned_mirror],
+      relations=[target_rel],
+      computation_bindings=[prop_custom, entity_custom],
+      external_processes=[ep_spec],
+    ),
+  ])
+
+  let seed_target_id : Ref[String] = { val: "", }
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "encap_prop_custom_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @axiom.ComputationOutput::Value(@axiom.SqlValue::Text("init"))
+      }),
+      apply_event=Some(async fn(
+        ctx,
+        ev,
+        host_id,
+        _cur,
+      ) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        let mode = match ev.record {
+          Some(r) => r.get("mode").bind(@axiom.SqlValue::as_text).unwrap_or("")
+          None => ""
+        }
+        let hid = host_id.unwrap_or(ev.record_id)
+        let emitted : Array[@axiom.RecordMutationEvent] = []
+        match mode {
+          "ok" =>
+            @axiom.ComputationOutput::Value(@axiom.SqlValue::Text("clean"))
+          "forbid_create_entity" => {
+            let _ = ctx.create_owned_entity(
+              "EncapTarget",
+              Map([
+                ("code", @axiom.SqlValue::Text("rogue")),
+                ("note", @axiom.SqlValue::Text("bypass")),
+              ]),
+              emitted,
+            )
+            @axiom.ComputationOutput::Skip
+          }
+          "forbid_update_entity" => {
+            let _ = ctx.update_owned_entity(
+              "EncapTarget",
+              @axiom.MatchExp::Eq("code", @axiom.SqlValue::Text("seed")),
+              Map([("note", @axiom.SqlValue::Text("tampered"))]),
+              emitted,
+            )
+            @axiom.ComputationOutput::Skip
+          }
+          "forbid_delete_entity" => {
+            let _ = ctx.delete_owned_entity(
+              "EncapTarget",
+              @axiom.MatchExp::Eq("code", @axiom.SqlValue::Text("seed")),
+              emitted,
+            )
+            @axiom.ComputationOutput::Skip
+          }
+          "forbid_upsert_entity" => {
+            let _ = ctx.upsert_owned_entity_by_key(
+              "EncapTarget",
+              ["code"],
+              Map([
+                ("code", @axiom.SqlValue::Text("seed")),
+                ("note", @axiom.SqlValue::Text("upserted")),
+              ]),
+              emitted,
+            )
+            @axiom.ComputationOutput::Skip
+          }
+          "forbid_create_relation" => {
+            let _ = ctx.create_owned_relation(
+              "EncapLink",
+              hid,
+              seed_target_id.val,
+              emitted,
+            )
+            @axiom.ComputationOutput::Skip
+          }
+          "forbid_update_unowned_prop" => {
+            ctx.update_owned_property(
+              "EncapHost",
+              hid,
+              "unowned_counter",
+              @axiom.SqlValue::Int(999L),
+              emitted,
+            )
+            @axiom.ComputationOutput::Skip
+          }
+          "forbid_cas_unowned_prop" => {
+            let _ = ctx.compare_and_set_owned(
+              "EncapHost",
+              hid,
+              Map([("unowned_counter", @axiom.SqlValue::Int(999L))]),
+              emitted,
+            )
+            @axiom.ComputationOutput::Skip
+          }
+          "forbid_delta_unowned_prop" => {
+            let _ = ctx.atomic_delta_owned(
+              "EncapHost",
+              hid,
+              Map([("unowned_counter", @axiom.SqlValue::Int(5L))]),
+              emitted,
+            )
+            @axiom.ComputationOutput::Skip
+          }
+          "forbid_non_internal_dict" => {
+            ctx.set_internal_state(
+              "user_namespace_key",
+              @axiom.SqlValue::Text("tampered"),
+            )
+            @axiom.ComputationOutput::Skip
+          }
+          "forbid_fence_escalation" => {
+            let _ = ctx.advance_external_process_fence(
+              "encap_ep", hid, 42L, emitted,
+            )
+            @axiom.ComputationOutput::Skip
+          }
+          _ => @axiom.ComputationOutput::Value(@axiom.SqlValue::Text("clean"))
+        }
+      }),
+    ),
+  )
+  cbs.register_custom_handlers(
+    "encap_entity_custom_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(
+        ctx,
+        ev,
+        _host_id,
+        _cur,
+      ) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        let mode = match ev.record {
+          Some(r) => r.get("mode").bind(@axiom.SqlValue::as_text).unwrap_or("")
+          None => ""
+        }
+        let emitted : Array[@axiom.RecordMutationEvent] = []
+        if mode == "entity_forbid_cross_write" {
+          let _ = ctx.create_owned_entity(
+            "EncapTarget",
+            Map([
+              ("code", @axiom.SqlValue::Text("cross_bypass")),
+              ("note", @axiom.SqlValue::Text("illegal")),
+            ]),
+            emitted,
+          )
+          return @axiom.ComputationOutput::Mutations(emitted)
+        }
+        let _ = ctx.create_owned_entity(
+          "EncapOwnedMirror",
+          Map([
+            ("source_id", @axiom.SqlValue::Text(ev.record_id)),
+            ("summary", @axiom.SqlValue::Text("mirrored:" + mode)),
+          ]),
+          emitted,
+        )
+        @axiom.ComputationOutput::Mutations(emitted)
+      }),
+    ),
+  )
+
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  ctrl.setup()
+
+  let seed_tgt = ctrl.create_fact(
+    "EncapTarget",
+    Map([
+      ("code", @axiom.SqlValue::Text("seed")),
+      ("note", @axiom.SqlValue::Text("original")),
+    ]),
+  )
+  seed_target_id.val = seed_tgt.id().unwrap()
+
+  // Legitimate execution succeeds: Property Custom returns Value, Entity Custom writes EncapOwnedMirror
+  let ok_host = ctrl.create_fact(
+    "EncapHost",
+    Map([("mode", @axiom.SqlValue::Text("ok"))]),
+  )
+  let ok_reloaded = ctrl
+    .find_one(
+      "EncapHost",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(ok_host.id().unwrap())),
+    )
+    .unwrap()
+  assert_eq(
+    ok_reloaded.get("derived_tag"),
+    Some(@axiom.SqlValue::Text("clean")),
+  )
+  assert_eq(ctrl.find_records("EncapOwnedMirror").length(), 1)
+
+  // Every unauthorized write vector MUST raise RuntimeError::DerivedFieldWriteForbidden and roll back cleanly
+  let forbidden_modes = [
+    "forbid_create_entity", "forbid_update_entity", "forbid_delete_entity", "forbid_upsert_entity",
+    "forbid_create_relation", "forbid_update_unowned_prop", "forbid_cas_unowned_prop",
+    "forbid_delta_unowned_prop", "forbid_non_internal_dict", "forbid_fence_escalation",
+    "entity_forbid_cross_write",
+  ]
+  for mode in forbidden_modes {
+    let mut caught = false
+    try {
+      let _ = ctrl.create_fact(
+        "EncapHost",
+        Map([("mode", @axiom.SqlValue::Text(mode))]),
+      )
+    } catch {
+      @axiom.RuntimeError::DerivedFieldWriteForbidden(..) => caught = true
+      other =>
+        fail(
+          label +
+          " mode=" +
+          mode +
+          ": expected DerivedFieldWriteForbidden, got " +
+          @debug.to_string(other),
+        )
+    }
+    assert_true(
+      caught,
+      msg=label +
+        " mode=" +
+        mode +
+        ": must raise RuntimeError::DerivedFieldWriteForbidden",
+    )
+  }
+
+  // Zero side-effect leakage after all 11 rejected attempts
+  assert_eq(ctrl.find_records("EncapHost").length(), 1)
+  let targets = ctrl.find_records("EncapTarget")
+  assert_eq(targets.length(), 1)
+  assert_eq(targets[0].get("note"), Some(@axiom.SqlValue::Text("original")))
+  assert_eq(ctrl.find_records("EncapOwnedMirror").length(), 1)
+  assert_eq(ctrl.get_global_value("user_namespace_key"), None)
+}
+
+///|
+async test "computation_context_encapsulation: unauthorized writes from Property and Entity Custom callbacks raise DerivedFieldWriteForbidden on SQLite and real PostgreSQL" {
+  let sqlite_drv = @axiom.SqliteDriver::open_memory()
+  let sqlite_ref : &@axiom.DatabaseDriver = sqlite_drv
+  run_computation_context_encapsulation_negative_suite(sqlite_ref, "SQLite")
+  sqlite_ref.close()
+
+  @axiom.with_isolated_pg_db("comp_ctx_encap_neg", max_connections=4, async fn(
+    pg,
+  ) {
+    let pg_ref : &@axiom.DatabaseDriver = pg
+    run_computation_context_encapsulation_negative_suite(pg_ref, "PostgreSQL")
+  })
+}

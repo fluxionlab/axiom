@@ -3439,11 +3439,6 @@ async fn run_migration_recomputations_in_tx(
     skip_entities=deferred_identity_entities,
   )
 
-  let comp_ctx = @runtime.ComputationContext::new(
-    storage=controller.storage,
-    tx~,
-    now_ms=controller.now_ms(),
-  )
   let created_in_migration : Map[String, Bool] = Map([])
   let finalize_item_events = fn(
     comp_manifest : ComputationManifest,
@@ -4001,6 +3996,13 @@ async fn run_migration_recomputations_in_tx(
         _ => ()
       }
     }
+
+    let comp_ctx = @runtime.ComputationContext::new(
+      storage=controller.storage,
+      tx~,
+      now_ms=controller.now_ms(),
+      active_owner=Some(target),
+    )
 
     match target {
       @runtime.ComputationTarget::Global(_)

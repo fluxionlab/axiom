@@ -370,7 +370,7 @@ pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn shou
 ///|
 pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_sync_output_produced(
   self,
-  ctx,
+  tx,
   computation_id,
   _target,
   host_id,
@@ -390,7 +390,7 @@ pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_s
         | @runtime.ComputationTarget::Entity(_)
         | @runtime.ComputationTarget::Relation(_) => AsyncInvalidationScope::All
       }
-      let _ = invalidate_unapplied_in_tx(ctx.tx, entry, scope)
+      let _ = invalidate_unapplied_in_tx(tx, entry, scope)
     }
   }
 }
@@ -398,7 +398,7 @@ pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_s
 ///|
 pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_async_scheduled(
   self,
-  ctx,
+  tx,
   computation_id,
   _target,
   host_id,
@@ -414,13 +414,7 @@ pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_a
         entry.def.config,
         host_id,
       )
-      let _ = insert_pending_task_in_tx(
-        ctx.tx,
-        entry,
-        host_id,
-        args,
-        freshness_key,
-      )
+      let _ = insert_pending_task_in_tx(tx, entry, host_id, args, freshness_key)
     }
   }
 }
@@ -428,7 +422,7 @@ pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_a
 ///|
 pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_mutations_propagated(
   self,
-  ctx,
+  tx,
   events,
 ) {
   let seen : Map[String, Bool] = Map([])
@@ -444,11 +438,7 @@ pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_m
     match self.property_entries_by_host.get(ev.record_name) {
       Some(entry_indices) =>
         for idx in entry_indices {
-          detach_host_tasks_on_delete_in_tx(
-            ctx.tx,
-            self.entries[idx],
-            ev.record_id,
-          )
+          detach_host_tasks_on_delete_in_tx(tx, self.entries[idx], ev.record_id)
         }
       None => ()
     }
@@ -831,6 +821,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
         storage=controller.storage,
         tx~,
         now_ms=controller.now_ms(),
+        active_owner=Some(entry.def.target),
       )
       let rctx : AsyncReturnContext = {
         comp_ctx,

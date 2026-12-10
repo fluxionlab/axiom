@@ -1869,7 +1869,7 @@ async fn record_matches_bool_exp_in_tx(
   rid : String,
   expr : @core.BoolExp,
 ) -> Bool raise @runtime.RuntimeError {
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   if tm.is_relation_or_relation_view(record_name) {
     let (source_entity, target_entity) = resolve_relation_logical_endpoints(
       tm, record_name,
@@ -1972,7 +1972,7 @@ async fn compute_seed_from_initializer_for_spec(
   init : @core.ScopedSequenceInitializer,
   target_scope_json : String,
 ) -> Int64? raise @runtime.RuntimeError {
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   let init_paths = collect_scope_hydrate_paths(
     spec.scope,
     init.match_exp,
@@ -2139,15 +2139,12 @@ async fn allocate_steps_in_tx_for_spec(
       // Step A: Atomic first-write seed via INSERT ... ON CONFLICT ("key") DO NOTHING.
       // Concurrent racers on a brand-new scope block on the PK lock until the first
       // transaction commits (returning false) or rolls back (letting the next racer seed).
-      let inserted_seed = ctx.storage.atomic_compare_and_set_global_in_tx(
-        ctx.tx,
+      let inserted_seed = ctx.atomic_compare_and_set_internal_state(
         counter_key,
         @driver.SqlValue::Null,
         @driver.SqlValue::Int(seed_before_first),
         default_value=Some(@driver.SqlValue::Null),
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      )
       if !inserted_seed {
         seeded_by_concurrent_tx = true
       }
@@ -2155,12 +2152,11 @@ async fn allocate_steps_in_tx_for_spec(
   }
 
   // Step B: Single row-locked atomic increment returning the exact end value of the range.
-  let next_val = ctx.storage.atomic_increment_global_in_tx(
-    ctx.tx,
+  let next_val = ctx.atomic_increment_internal_state(
     counter_key,
     @driver.SqlValue::Int(total_delta),
   ) catch {
-    @storage.StorageError::InvalidRecord(msg) if seeded_by_concurrent_tx =>
+    @runtime.RuntimeError::Storage(@storage.StorageError::InvalidRecord(msg)) if seeded_by_concurrent_tx =>
       // Under PostgreSQL SERIALIZABLE isolation, a concurrent transaction may have
       // committed the brand-new counter row after this snapshot began, causing Step B's
       // UPDATE to see 0 rows in the stale snapshot. Surface as RetryableWriteConflict
@@ -2171,7 +2167,7 @@ async fn allocate_steps_in_tx_for_spec(
           "' concurrent scope initialization conflict: " +
           msg,
       )
-    err => raise @runtime.RuntimeError::Storage(err)
+    err => raise err
   }
   match next_val {
     @driver.SqlValue::Int(end_val) => {
@@ -2260,7 +2256,7 @@ pub async fn ScopedSequenceHandle::reserve_sequence_range_in_tx(
     self.spec.name,
     self.host_entity,
     self.host_property,
-    ctx.storage.table_map,
+    ctx.table_map(),
   )
   let canonical_scope_json = normalize_scope_key_for_spec(
     self.handle_id,
@@ -2473,7 +2469,7 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn resolve_tar
     self.spec.name,
     self.host_entity,
     self.host_property,
-    ctx.storage.table_map,
+    ctx.table_map(),
   )
   if event.record_id.length() == 0 {
     return []
@@ -2496,7 +2492,7 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_ful
     self.spec.name,
     self.host_entity,
     self.host_property,
-    ctx.storage.table_map,
+    ctx.table_map(),
   )
   let rid = match host_id {
     Some(id) if id.length() > 0 => id
@@ -2556,7 +2552,7 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_inc
     self.spec.name,
     self.host_entity,
     self.host_property,
-    ctx.storage.table_map,
+    ctx.table_map(),
   )
   self.trace.record_skip()
   @runtime.ComputationOutput::Skip
@@ -2609,7 +2605,7 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event
     self.spec.name,
     self.host_entity,
     self.host_property,
-    ctx.storage.table_map,
+    ctx.table_map(),
   )
   let rid = match host_id {
     Some(id) if id.length() > 0 => id

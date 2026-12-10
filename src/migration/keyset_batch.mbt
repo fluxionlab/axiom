@@ -1525,6 +1525,7 @@ async fn run_batched_short_tx_phase2(
                 storage=controller.storage,
                 tx~,
                 now_ms=controller.now_ms(),
+                active_owner=Some(target),
               )
               let out = handle.compute_full(comp_ctx, None) catch {
                 err => raise MigrationError::Runtime(err)
@@ -1620,6 +1621,7 @@ async fn run_batched_short_tx_phase2(
                   storage=controller.storage,
                   tx~,
                   now_ms=controller.now_ms(),
+                  active_owner=Some(target),
                 )
                 let batch_events : Array[@storage.RecordMutationEvent] = []
                 for rec in rows {

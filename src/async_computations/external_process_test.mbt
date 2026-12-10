@@ -104,15 +104,12 @@ impl @runtime.ComputationHandle for MediaAccountHeldSummationHandle with fn comp
     None => return @runtime.ComputationOutput::Skip
   }
   // Serialize concurrent ReadCommitted updates to different child RenderJobs on the parent MediaAccount row
-  if ctx.tx.dialect() == @driver.Dialect::Postgres {
-    let _ = ctx.storage.find_one_in_tx(
-      ctx.tx,
+  if ctx.dialect() == @driver.Dialect::Postgres {
+    let _ = ctx.find_one(
       "MediaAccount",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(aid)),
       for_update=true,
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    )
   }
   let jobs = ctx.find_records(
     "RenderJob",
@@ -301,10 +298,12 @@ impl @runtime.ComputationHandle for RenderJobRsmHandle with fn id(self) {
 
 ///|
 impl @runtime.ComputationHandle for RenderJobRsmHandle with fn target(self) {
-  @runtime.ComputationTarget::Property(
-    entity="RenderJob",
-    property=self.spec.state_property,
-  )
+  @runtime.ComputationTarget::Properties(record="RenderJob", properties=[
+    self.spec.state_property,
+    "retry_count",
+    "held_credits",
+    "refunded_credits",
+  ])
 }
 
 ///|
@@ -474,8 +473,7 @@ impl @runtime.ComputationHandle for RenderJobRsmHandle with fn apply_event(
     patch.set("held_credits", @driver.SqlValue::Decimal(ep_dec("0.00")))
   }
   let out_events : Array[@storage.RecordMutationEvent] = []
-  let cas_res = ctx.storage.compare_and_set_record_in_tx(
-    ctx.tx,
+  let cas_res = ctx.compare_and_set_owned(
     "RenderJob",
     rid,
     patch,
@@ -483,9 +481,7 @@ impl @runtime.ComputationHandle for RenderJobRsmHandle with fn apply_event(
     expected_state=Some(
       (self.spec.state_property, @driver.SqlValue::Text(cur_state)),
     ),
-  ) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  )
   match cas_res {
     @storage.CasUpdateOutcome::Applied(_) =>
       @runtime.ComputationOutput::Mutations(out_events)
@@ -2917,8 +2913,7 @@ impl @runtime.ComputationHandle for DynRenderRsmHandle with fn apply_event(
     None => return @runtime.ComputationOutput::Skip
   }
   let out_events : Array[@storage.RecordMutationEvent] = []
-  let cas_res = ctx.storage.compare_and_set_record_in_tx(
-    ctx.tx,
+  let cas_res = ctx.compare_and_set_owned(
     "DynRenderJob",
     rid,
     Map([(self.spec.state_property, @driver.SqlValue::Text(tr.next))]),
@@ -2926,9 +2921,7 @@ impl @runtime.ComputationHandle for DynRenderRsmHandle with fn apply_event(
     expected_state=Some(
       (self.spec.state_property, @driver.SqlValue::Text(cur_state)),
     ),
-  ) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  )
   match cas_res {
     @storage.CasUpdateOutcome::Applied(_) =>
       @runtime.ComputationOutput::Mutations(out_events)

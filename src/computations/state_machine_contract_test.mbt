@@ -1673,14 +1673,11 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
       )
     }
     let emitted : Array[@storage.RecordMutationEvent] = []
-    let _ = ctx.storage.create_in_tx(
-      ctx.tx,
+    let _ = ctx.create_owned_entity(
       "SmAlert",
       Map([("level", @driver.SqlValue::Text("critical"))]),
       emitted,
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    )
     emitted
   })
   callbacks.register_state_mutation("emit_alert_resolved", async fn(
@@ -1696,14 +1693,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
       )
     }
     let emitted : Array[@storage.RecordMutationEvent] = []
-    let _ = ctx.storage.delete_in_tx(
-      ctx.tx,
-      "SmAlert",
-      @storage.MatchExp::All,
-      emitted,
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    let _ = ctx.delete_owned_entity("SmAlert", @storage.MatchExp::All, emitted)
     emitted
   })
   callbacks.register_state_mutation("emit_alert_failing", async fn(
@@ -1713,14 +1703,11 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
     _ev,
   ) raise @runtime.RuntimeError {
     let emitted : Array[@storage.RecordMutationEvent] = []
-    let _ = ctx.storage.create_in_tx(
-      ctx.tx,
+    let _ = ctx.create_owned_entity(
       "SmAlert",
       Map([("level", @driver.SqlValue::Text("ghost"))]),
       emitted,
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    )
     raise @runtime.RuntimeError::ComputationFailed(
       computation="entity:SmAlert",
       message="injected mutation failure for rollback check",
@@ -1750,16 +1737,13 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
         match (obj.get("src"), obj.get("tgt")) {
           (Some(String(src)), Some(String(tgt))) => {
             let emitted : Array[@storage.RecordMutationEvent] = []
-            let _ = ctx.storage.create_relation_in_tx(
-              ctx.tx,
+            let _ = ctx.create_owned_relation(
               "SmPeerLink",
               src,
               tgt,
               emitted,
               properties=Map([("phase", @driver.SqlValue::Text("active"))]),
-            ) catch {
-              err => raise @runtime.RuntimeError::Storage(err)
-            }
+            )
             emitted
           }
           _ => []
@@ -1791,15 +1775,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
         match (obj.get("src"), obj.get("tgt")) {
           (Some(String(src)), Some(String(tgt))) => {
             let emitted : Array[@storage.RecordMutationEvent] = []
-            let _ = ctx.storage.delete_relation_in_tx(
-              ctx.tx,
-              "SmPeerLink",
-              src,
-              tgt,
-              emitted,
-            ) catch {
-              err => raise @runtime.RuntimeError::Storage(err)
-            }
+            let _ = ctx.delete_owned_relation("SmPeerLink", src, tgt, emitted)
             emitted
           }
           _ => []
@@ -1831,15 +1807,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
         match (obj.get("src"), obj.get("tgt")) {
           (Some(String(src)), Some(String(tgt))) => {
             let emitted : Array[@storage.RecordMutationEvent] = []
-            let _ = ctx.storage.create_relation_in_tx(
-              ctx.tx,
-              "SmPinRel",
-              src,
-              tgt,
-              emitted,
-            ) catch {
-              err => raise @runtime.RuntimeError::Storage(err)
-            }
+            let _ = ctx.create_owned_relation("SmPinRel", src, tgt, emitted)
             emitted
           }
           _ => []
@@ -2816,14 +2784,11 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
     _ev,
   ) raise @runtime.RuntimeError {
     let emitted : Array[@storage.RecordMutationEvent] = []
-    let _ = ctx.storage.create_in_tx(
-      ctx.tx,
+    let _ = ctx.create_owned_entity(
       "D14AuditEnt",
       Map([("note", @driver.SqlValue::Text("matched_pair"))]),
       emitted,
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    )
     emitted
   })
   callbacks.register_state_mutation("d14_rel_mut", async fn(
@@ -2833,15 +2798,9 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
     _ev,
   ) raise @runtime.RuntimeError {
     let emitted : Array[@storage.RecordMutationEvent] = []
-    let _ = ctx.storage.create_relation_in_tx(
-      ctx.tx,
-      "D14DerivedRel",
-      special_parent,
-      special_child,
-      emitted,
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    let _ = ctx.create_owned_relation(
+      "D14DerivedRel", special_parent, special_child, emitted,
+    )
     emitted
   })
 

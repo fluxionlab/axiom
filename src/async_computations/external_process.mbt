@@ -421,6 +421,41 @@ fn external_process_state_matches_trigger(
 }
 
 ///|
+async fn check_external_process_trigger_match_in_ctx(
+  ctx : @runtime.ComputationContext,
+  proc : @core.ExternalProcessSpec,
+  record_id : String,
+  fields : Map[String, @driver.SqlValue],
+) -> Bool raise @runtime.RuntimeError {
+  match proc.trigger_match {
+    None => true
+    Some(expr) => {
+      let match_exp = @storage.bool_exp_to_match_exp(expr)
+      let tm = ctx.table_map()
+      let base_ent = tm.resolve_base_entity_name(proc.host_entity)
+      match tm.get_entity(base_ent) {
+        Some(mapping) =>
+          if @storage.is_local_only_match_exp(mapping, match_exp) {
+            eval_bool_exp_on_fields(expr, fields)
+          } else {
+            let combined = @storage.MatchExp::And(
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
+              match_exp,
+            )
+            let found = ctx.find_one(
+              proc.host_entity,
+              combined,
+              for_update=false,
+            )
+            found is Some(_)
+          }
+        None => eval_bool_exp_on_fields(expr, fields)
+      }
+    }
+  }
+}
+
+///|
 async fn check_external_process_trigger_match_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
@@ -709,8 +744,8 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
   ctx,
   snapshot_events,
 ) {
-  let tx_id = ctx.tx.tx_id()
-  // `N-04 ③`: always clear any stale staged entry for this `tx_id` before evaluating
+  let tx_id = ctx.tx_id()
+  // Clear any stale staged entry for this `tx_id` before evaluating
   // the current attempt so rolled-back SAVEPOINT commands can never leak into a later dispatch.
   self.pending_by_tx.remove(tx_id)
   if self.tx_timestamps.length() > 256 {
@@ -720,7 +755,6 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
     self.pending_by_tx.clear()
   }
   self.tx_timestamps.set(tx_id, ctx.now_ms)
-  self.storage_cache = Some(ctx.storage)
 
   let procs = self.schema.external_processes
   if procs.length() == 0 || snapshot_events.length() == 0 {
@@ -788,9 +822,8 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
       if !external_process_state_matches_trigger(proc, working_fields) {
         continue
       }
-      let cur_match_ok = check_external_process_trigger_match_in_tx(
-        ctx.storage,
-        ctx.tx,
+      let cur_match_ok = check_external_process_trigger_match_in_ctx(
+        ctx,
         proc,
         entry.record_id,
         working_fields,
@@ -878,16 +911,12 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
         proc.attempt_fence_property,
       ).unwrap_or(0L)
       let next_fence = current_fence + 1L
-      let updated_recs = ctx.storage.update_in_tx(
-        ctx.tx,
-        proc.host_entity,
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(entry.record_id)),
-        Map([(proc.attempt_fence_property, @driver.SqlValue::Int(next_fence))]),
+      let updated_recs = ctx.advance_external_process_fence(
+        proc.name,
+        entry.record_id,
+        next_fence,
         extra_events,
-        old_record_policy=@storage.UpdateOldRecordPolicy::PlanDriven,
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      )
       if updated_recs.length() > 0 {
         working_fields = updated_recs[0].fields
       } else {

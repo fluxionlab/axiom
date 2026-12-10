@@ -563,6 +563,7 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
         storage=ctrl_race.storage,
         tx~,
         now_ms=2000L,
+        active_owner=Some(h_bind.target()),
       )
       let evs : Array[@storage.RecordMutationEvent] = []
       let rec = ctrl_race.storage.create_in_tx(

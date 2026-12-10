@@ -80,28 +80,31 @@ fn kp_is_upsert_concurrent_delete_race(err : @storage.StorageError) -> Bool {
 
 ///|
 async fn[T] kp_run_with_upsert_race_retry(
-  op : async () -> T raise @storage.StorageError,
+  op : async () -> T raise @runtime.RuntimeError,
 ) -> T raise @runtime.RuntimeError {
   let mut attempt : Int32 = 0
   while true {
-    let outcome : Result[T, @storage.StorageError] = Ok(op()) catch {
+    let outcome : Result[T, @runtime.RuntimeError] = Ok(op()) catch {
       err => Err(err)
     }
     match outcome {
       Ok(val) => return val
       Err(err) =>
-        if kp_is_upsert_concurrent_delete_race(err) {
-          if attempt < kp_max_upsert_race_retries {
-            attempt = attempt + 1
-            continue
+        match err {
+          @runtime.RuntimeError::Storage(serr) if kp_is_upsert_concurrent_delete_race(
+              serr,
+            ) => {
+            if attempt < kp_max_upsert_race_retries {
+              attempt = attempt + 1
+              continue
+            }
+            match serr {
+              @storage.StorageError::InvalidRecord(msg) =>
+                raise @runtime.RuntimeError::RetryableWriteConflict(reason=msg)
+              _ => raise err
+            }
           }
-          match err {
-            @storage.StorageError::InvalidRecord(msg) =>
-              raise @runtime.RuntimeError::RetryableWriteConflict(reason=msg)
-            _ => raise @runtime.RuntimeError::Storage(err)
-          }
-        } else {
-          raise @runtime.RuntimeError::Storage(err)
+          _ => raise err
         }
     }
   }
@@ -967,7 +970,7 @@ async fn kp_load_single_matching_source_record(
   src : @core.KeyedProjectionSourceSpec,
   source_id : String,
 ) -> @storage.Record? raise @runtime.RuntimeError {
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   if tm.is_relation_or_relation_view(src.record_name) {
     let link = match ctx.find_relation_by_id(src.record_name, source_id) {
       Some(l) => l
@@ -1098,9 +1101,7 @@ async fn kp_load_all_matching_source_records(
   ctx : @runtime.ComputationContext,
   src : @core.KeyedProjectionSourceSpec,
 ) -> Array[@storage.Record] raise @runtime.RuntimeError {
-  let rows = if ctx.storage.table_map.is_relation_or_relation_view(
-      src.record_name,
-    ) {
+  let rows = if ctx.table_map().is_relation_or_relation_view(src.record_name) {
     filter_relation_records_in_tx(
       ctx,
       src.record_name,
@@ -1159,7 +1160,7 @@ async fn KeyedProjectionHandle::update_locked_entity_if_changed(
   fields : Map[String, @driver.SqlValue],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.Record raise @runtime.RuntimeError {
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   let existing_id = match existing.id() {
     Some(id) if id.length() > 0 => id
     _ =>
@@ -1206,16 +1207,13 @@ async fn KeyedProjectionHandle::update_locked_entity_if_changed(
   if patch.length() == 0 {
     return existing
   }
-  let updated = ctx.storage.update_in_tx(
-    ctx.tx,
+  let updated = ctx.update_owned_entity(
     target_entity,
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(existing_id)),
     patch,
     emitted,
     old_record_policy=@storage.UpdateOldRecordPolicy::FullSnapshot,
-  ) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  )
   if updated.length() > 0 {
     updated[0]
   } else {
@@ -1234,9 +1232,8 @@ async fn KeyedProjectionHandle::upsert_entity_with_retry(
   fields : Map[String, @driver.SqlValue],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.UpsertOutcome raise @runtime.RuntimeError {
-  kp_run_with_upsert_race_retry(async fn() raise @storage.StorageError {
-    ctx.storage.upsert_by_key_in_tx(
-      ctx.tx,
+  kp_run_with_upsert_race_retry(async fn() raise @runtime.RuntimeError {
+    ctx.upsert_owned_entity_by_key(
       target_entity,
       self.spec.key_properties,
       fields,
@@ -1260,7 +1257,7 @@ async fn KeyedProjectionHandle::resolve_surviving_entity_winner(
 ) -> (Array[String], KpEntityEntry?) raise @runtime.RuntimeError {
   let ordered = self.sort_tokens_desc(candidates)
   let cb = self.require_callback()
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   for i = 0; i < ordered.length(); i = i + 1 {
     let tok = ordered[i]
     match current_override {
@@ -1321,14 +1318,11 @@ async fn KeyedProjectionHandle::upsert_entity_key_for_source(
     self.spec.key_properties,
     entry.key.key_fields,
   )
-  let existing_opt = ctx.storage.find_one_in_tx(
-    ctx.tx,
+  let existing_opt = ctx.find_one(
     target_entity,
     key_match,
     lock_mode=Some(@storage.RowLockMode::ForUpdate),
-  ) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  )
   match existing_opt {
     Some(existing) => {
       // Holding FOR UPDATE lock on existing row; read contributor set inside critical section.
@@ -1484,14 +1478,11 @@ async fn KeyedProjectionHandle::withdraw_entity_key_for_source(
     old_key.key_fields,
   )
   // Step 1: Lock target derived row (FOR UPDATE on PG) to serialize with concurrent Upserts.
-  let existing_opt = ctx.storage.find_one_in_tx(
-    ctx.tx,
+  let existing_opt = ctx.find_one(
     target_entity,
     key_match,
     lock_mode=Some(@storage.RowLockMode::ForUpdate),
-  ) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  )
   // Step 2: Read contributors and remove `cur_token`.
   let remaining : Array[String] = []
   match kp_read_key_state(ctx, self.handle_id, key_id) {
@@ -1552,14 +1543,11 @@ async fn KeyedProjectionHandle::withdraw_entity_key_for_source(
         Some(existing) =>
           match existing.id() {
             Some(eid) if eid.length() > 0 => {
-              let _ = ctx.storage.delete_in_tx(
-                ctx.tx,
+              let _ = ctx.delete_owned_entity(
                 target_entity,
                 @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
                 emitted,
-              ) catch {
-                err => raise @runtime.RuntimeError::Storage(err)
-              }
+              )
             }
             _ => ()
           }
@@ -1651,116 +1639,41 @@ async fn KeyedProjectionHandle::find_and_lock_relation_by_key(
   kp_key : KpNormalizedKey,
   hint_link_id : String?,
 ) -> @storage.Record? raise @runtime.RuntimeError {
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   let base_rel = tm.resolve_base_relation_name(target_relation)
   let rel_map_opt = tm.get_relation(base_rel)
   match rel_map_opt {
     Some(rm) =>
       match rm.layout {
-        @storage.RelationLayout::JoinTable(table_name~, ..) => {
+        @storage.RelationLayout::JoinTable(..) => {
           // On PostgreSQL, acquire FOR UPDATE lock on the physical join-table row first.
-          if ctx.storage.dialect == @driver.Dialect::Postgres {
-            let is_sym = rm.is_symmetric && rm.source_entity == rm.target_entity
+          if ctx.dialect() == @driver.Dialect::Postgres {
             let has_both_ep = kp_has_both_rel_endpoint_keys(
               self.spec.key_properties,
             )
-            let dialect = ctx.storage.dialect
-            let params : Array[@driver.SqlValue] = []
-            let clauses : Array[String] = []
+            let eq_fields : Array[(String, @driver.SqlValue)] = []
             let mut all_cols_ok = true
-            if is_sym && has_both_ep {
-              match
-                (
-                  rm.column_by_property.get("source_id"),
-                  rm.column_by_property.get("target_id"),
-                  kp_key_fields_rel_source_id(kp_key.key_fields),
-                  kp_key_fields_rel_target_id(kp_key.key_fields),
-                ) {
-                (Some(sc), Some(tc), Some(sv), Some(tv)) => {
-                  params.push(@driver.SqlValue::Text(sv))
-                  let p1 = dialect.placeholder(params.length())
-                  params.push(@driver.SqlValue::Text(tv))
-                  let p2 = dialect.placeholder(params.length())
-                  params.push(@driver.SqlValue::Text(tv))
-                  let p3 = dialect.placeholder(params.length())
-                  params.push(@driver.SqlValue::Text(sv))
-                  let p4 = dialect.placeholder(params.length())
-                  clauses.push(
-                    "((" +
-                    dialect.quote_identifier(sc.column_name) +
-                    " = " +
-                    p1 +
-                    " AND " +
-                    dialect.quote_identifier(tc.column_name) +
-                    " = " +
-                    p2 +
-                    ") OR (" +
-                    dialect.quote_identifier(sc.column_name) +
-                    " = " +
-                    p3 +
-                    " AND " +
-                    dialect.quote_identifier(tc.column_name) +
-                    " = " +
-                    p4 +
-                    "))",
-                  )
-                }
-                _ => all_cols_ok = false
-              }
-            }
             for kp in self.spec.key_properties {
-              if is_sym &&
-                has_both_ep &&
-                (kp_is_rel_source_key(kp) || kp_is_rel_target_key(kp)) {
-                continue
+              let prop_name = if kp_is_rel_source_key(kp) {
+                "source_id"
+              } else if kp_is_rel_target_key(kp) {
+                "target_id"
+              } else {
+                kp
               }
               match
                 (kp_rel_column_for_key_prop(rm, kp), kp_key.key_fields.get(kp)) {
-                (Some(col), Some(v)) => {
-                  params.push(v)
-                  let ph = dialect.placeholder(params.length())
-                  clauses.push(
-                    dialect.quote_identifier(col.column_name) + " = " + ph,
-                  )
-                }
+                (Some(_), Some(v)) => eq_fields.push((prop_name, v))
                 _ => all_cols_ok = false
               }
             }
-            match tm.get_merged_relation_input(target_relation) {
-              Some(inp) =>
-                match rm.column_by_property.get("__merged_type__") {
-                  Some(dcol) => {
-                    params.push(@driver.SqlValue::Text(inp.discriminator_value))
-                    let ph = dialect.placeholder(params.length())
-                    clauses.push(
-                      dialect.quote_identifier(dcol.column_name) + " = " + ph,
-                    )
-                  }
-                  None => ()
-                }
-              None => ()
-            }
-            if all_cols_ok && clauses.length() > 0 {
-              let sql = "SELECT " +
-                dialect.quote_identifier("id") +
-                " FROM " +
-                dialect.quote_identifier(table_name) +
-                " WHERE " +
-                clauses.join(" AND ") +
-                " ORDER BY " +
-                dialect.quote_identifier("id") +
-                " ASC LIMIT 1 FOR UPDATE"
-              let rows = ctx.tx.query(sql, params) catch {
-                err => raise @runtime.RuntimeError::Driver(err)
-              }
-              if rows.length() == 0 {
-                return None
-              }
-              match rows[0].get("id") {
-                Some(@driver.SqlValue::Text(lid)) if lid.length() > 0 =>
-                  return ctx.find_relation_by_id(target_relation, lid)
-                _ => ()
-              }
+            if all_cols_ok && eq_fields.length() > 0 {
+              return ctx.find_first_relation_by_fields_for_update(
+                target_relation,
+                eq_fields,
+                lock_mode=Some(@storage.RowLockMode::ForUpdate),
+                symmetric_endpoints=has_both_ep,
+              )
             }
           }
           // Fast point lookup by cached link_id if available.
@@ -1841,7 +1754,7 @@ async fn KeyedProjectionHandle::apply_relation_entry(
   entry : KpRelationEntry,
   emitted : Array[@storage.RecordMutationEvent],
 ) -> String? raise @runtime.RuntimeError {
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   let is_inline_fk = inline_fk_host_info(Some(tm), target_relation) is Some(_)
   let is_sym = kp_is_symmetric_self_relation(tm, target_relation)
   match existing_opt {
@@ -1892,53 +1805,33 @@ async fn KeyedProjectionHandle::apply_relation_entry(
           }
         }
         if diff_patch.length() > 0 {
-          let _ = ctx.storage.update_relation_by_id_in_tx(
-            ctx.tx,
-            target_relation,
-            lid,
-            diff_patch,
-            emitted,
-          ) catch {
-            err => raise @runtime.RuntimeError::Storage(err)
-          }
+          let _ = ctx.update_owned_relation_by_id(
+            target_relation, lid, diff_patch, emitted,
+          )
         }
         return Some(lid)
       }
       // Endpoints changed for the same custom key: delete old edge and create new edge.
       if ex_s.length() > 0 && ex_t.length() > 0 {
-        let _ = ctx.storage.delete_relation_in_tx(
-          ctx.tx,
-          target_relation,
-          ex_s,
-          ex_t,
-          emitted,
-        ) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+        let _ = ctx.delete_owned_relation(target_relation, ex_s, ex_t, emitted)
       }
-      let created = ctx.storage.create_relation_in_tx(
-        ctx.tx,
+      let created = ctx.create_owned_relation(
         target_relation,
         entry.source_id,
         entry.target_id,
         emitted,
         properties=entry.properties,
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      )
       created.id()
     }
     None => {
-      let created = ctx.storage.create_relation_in_tx(
-        ctx.tx,
+      let created = ctx.create_owned_relation(
         target_relation,
         entry.source_id,
         entry.target_id,
         emitted,
         properties=entry.properties,
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      )
       if is_inline_fk {
         None
       } else {
@@ -1960,7 +1853,7 @@ async fn KeyedProjectionHandle::resolve_surviving_relation_winner(
 ) -> (Array[String], KpRelationEntry?) raise @runtime.RuntimeError {
   let ordered = self.sort_tokens_desc(candidates)
   let cb = self.require_callback()
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   for i = 0; i < ordered.length(); i = i + 1 {
     let tok = ordered[i]
     match current_override {
@@ -2139,15 +2032,9 @@ async fn KeyedProjectionHandle::withdraw_relation_key_for_source(
           let ex_s = record_field_id(existing, "source_id").unwrap_or("")
           let ex_t = record_field_id(existing, "target_id").unwrap_or("")
           if ex_s.length() > 0 && ex_t.length() > 0 {
-            let _ = ctx.storage.delete_relation_in_tx(
-              ctx.tx,
-              target_relation,
-              ex_s,
-              ex_t,
-              emitted,
-            ) catch {
-              err => raise @runtime.RuntimeError::Storage(err)
-            }
+            let _ = ctx.delete_owned_relation(
+              target_relation, ex_s, ex_t, emitted,
+            )
           }
         }
         None => ()
@@ -2190,7 +2077,7 @@ async fn KeyedProjectionHandle::reconcile_source_incremental_entity(
   deps_cache : Ref[ResolvedDataDeps?],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   let cur_token = kp_source_token(src.alias_name, source_id)
   let old_keys = kp_read_source_keys(
     ctx,
@@ -2262,7 +2149,7 @@ async fn KeyedProjectionHandle::reconcile_source_incremental_relation(
   deps_cache : Ref[ResolvedDataDeps?],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   let cur_token = kp_source_token(src.alias_name, source_id)
   let old_keys = kp_read_source_keys(
     ctx,
@@ -2350,7 +2237,7 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_entity(
     )
     return
   }
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   let plans : Array[
     (
       @core.KeyedProjectionSourceSpec,
@@ -2476,7 +2363,7 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_relation(
     )
     return
   }
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   let plans : Array[
     (
       @core.KeyedProjectionSourceSpec,
@@ -2582,7 +2469,7 @@ async fn KeyedProjectionHandle::compute_full_entity(
   target_entity : String,
 ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
   let cb = self.require_callback()
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   let deps = if self.spec.data_deps.length() == 0 {
     ResolvedDataDeps::empty()
   } else {
@@ -2661,14 +2548,11 @@ async fn KeyedProjectionHandle::compute_full_entity(
 
   // Delete unkeyed orphan rows and orphan keyed rows no longer produced by any source.
   for oid in unkeyed_orphan_ids {
-    let _ = ctx.storage.delete_in_tx(
-      ctx.tx,
+    let _ = ctx.delete_owned_entity(
       target_entity,
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
       emitted,
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    )
   }
   let orphan_key_ids : Array[String] = []
   existing_by_key.each(fn(kid, _row) {
@@ -2682,14 +2566,11 @@ async fn KeyedProjectionHandle::compute_full_entity(
       Some(row) =>
         match row.id() {
           Some(oid) if oid.length() > 0 => {
-            let _ = ctx.storage.delete_in_tx(
-              ctx.tx,
+            let _ = ctx.delete_owned_entity(
               target_entity,
               @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
               emitted,
-            ) catch {
-              err => raise @runtime.RuntimeError::Storage(err)
-            }
+            )
           }
           _ => ()
         }
@@ -2793,7 +2674,7 @@ async fn KeyedProjectionHandle::compute_full_relation(
   target_relation : String,
 ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
   let cb = self.require_callback()
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   let deps = if self.spec.data_deps.length() == 0 {
     ResolvedDataDeps::empty()
   } else {
@@ -2874,15 +2755,7 @@ async fn KeyedProjectionHandle::compute_full_relation(
   // Delete orphan relation edges first (prevents InlineForeignKey overwrite collisions).
   for pair in unkeyed_orphans {
     let (es, et) = pair
-    let _ = ctx.storage.delete_relation_in_tx(
-      ctx.tx,
-      target_relation,
-      es,
-      et,
-      emitted,
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    let _ = ctx.delete_owned_relation(target_relation, es, et, emitted)
   }
   let orphan_key_ids : Array[String] = []
   existing_by_key.each(fn(kid, _link) {
@@ -2897,15 +2770,7 @@ async fn KeyedProjectionHandle::compute_full_relation(
         let es = record_field_id(link, "source_id").unwrap_or("")
         let et = record_field_id(link, "target_id").unwrap_or("")
         if es.length() > 0 && et.length() > 0 {
-          let _ = ctx.storage.delete_relation_in_tx(
-            ctx.tx,
-            target_relation,
-            es,
-            et,
-            emitted,
-          ) catch {
-            err => raise @runtime.RuntimeError::Storage(err)
-          }
+          let _ = ctx.delete_owned_relation(target_relation, es, et, emitted)
         }
       }
       None => ()

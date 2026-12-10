@@ -907,22 +907,23 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_propagati
   if self.tx_timestamps.length() > 4096 {
     self.tx_timestamps.clear()
   }
-  self.tx_timestamps.set(ctx.tx.tx_id(), ctx.now_ms)
+  self.tx_timestamps.set(ctx.tx_id(), ctx.now_ms)
   []
 }
 
 ///|
 /// Receives synchronous computation timer schedule/cancel requests (e.g., `RealTime`)
-/// and persists or cancels them atomically inside `ctx.tx` (`REQ-04`, `D-05`).
+/// and persists or cancels them atomically inside `tx`.
 pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_timer(
   self,
+  tx,
   ctx,
   request,
 ) {
   let _ = self
   if request.cancel {
     let _ = cancel_scheduled_trigger_by_key_in_tx(
-      ctx.tx,
+      tx,
       request.trigger_key,
       ctx.now_ms,
     )
@@ -931,7 +932,7 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_tim
   let payload_json = normalize_json_text_or_empty_obj(request.payload_json)
   let spec_name = extract_realtime_spec_name(request)
   upsert_scheduled_trigger_in_tx(
-    ctx.tx,
+    tx,
     trigger_key=request.trigger_key,
     trigger_kind=ScheduledTriggerKind::RealTime,
     spec_name~,

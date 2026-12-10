@@ -1522,12 +1522,12 @@ async fn apply_computation_output(
         hook.on_async_scheduled(ctx, handle.id(), target, host_id, payload)
       }
       for ahook in async_hooks {
-        ahook.on_async_scheduled(ctx, handle.id(), target, host_id, payload)
+        ahook.on_async_scheduled(ctx.tx, handle.id(), target, host_id, payload)
       }
     }
     ComputationOutput::Mutations(muts) => {
       for ahook in async_hooks {
-        ahook.on_sync_output_produced(ctx, handle.id(), target, host_id)
+        ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
       }
       for m in muts {
         emitted_out.push(m)
@@ -1535,7 +1535,7 @@ async fn apply_computation_output(
     }
     ComputationOutput::RecordPatch(patch) => {
       for ahook in async_hooks {
-        ahook.on_sync_output_produced(ctx, handle.id(), target, host_id)
+        ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
       }
       match target {
         ComputationTarget::Properties(record~, properties~) =>
@@ -1564,7 +1564,7 @@ async fn apply_computation_output(
       // pending/success tasks for this data context are physically invalidated even when
       // the newly computed synchronous/resolved value equals the previously stored value.
       for ahook in async_hooks {
-        ahook.on_sync_output_produced(ctx, handle.id(), target, host_id)
+        ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
       }
       match target {
         ComputationTarget::Global(key) => {
@@ -1713,6 +1713,7 @@ pub async fn Scheduler::initialize_all_with_async_hooks(
   for node_idx in self.source_map.topo_order {
     let handle = self.handles[node_idx]
     let target = handle.target()
+    let handle_ctx = ctx.with_owner_scope(Some(target))
     let emitted : Array[@storage.RecordMutationEvent] = []
     match target {
       ComputationTarget::Global(key) => {
@@ -1723,10 +1724,10 @@ pub async fn Scheduler::initialize_all_with_async_hooks(
           err => raise RuntimeError::Storage(err)
         }
         if existing is None {
-          let out = handle.compute_full(ctx, None)
+          let out = handle.compute_full(handle_ctx, None)
           apply_computation_output(
             handle,
-            ctx,
+            handle_ctx,
             None,
             out,
             hooks,
@@ -1750,10 +1751,10 @@ pub async fn Scheduler::initialize_all_with_async_hooks(
             Some(rid) =>
               match row.get(property) {
                 None | Some(@driver.SqlValue::Null) => {
-                  let out = handle.compute_full(ctx, Some(rid))
+                  let out = handle.compute_full(handle_ctx, Some(rid))
                   apply_computation_output(
                     handle,
-                    ctx,
+                    handle_ctx,
                     Some(rid),
                     out,
                     hooks,
@@ -1794,10 +1795,10 @@ pub async fn Scheduler::initialize_all_with_async_hooks(
                 }
               }
               if all_unset {
-                let out = handle.compute_full(ctx, Some(rid))
+                let out = handle.compute_full(handle_ctx, Some(rid))
                 apply_computation_output(
                   handle,
-                  ctx,
+                  handle_ctx,
                   Some(rid),
                   out,
                   hooks,
@@ -1814,10 +1815,10 @@ pub async fn Scheduler::initialize_all_with_async_hooks(
         if any_async_hook_skips_setup(async_hooks, handle.id(), target) {
           continue
         }
-        let out = handle.compute_full(ctx, None)
+        let out = handle.compute_full(handle_ctx, None)
         apply_computation_output(
           handle,
-          ctx,
+          handle_ctx,
           None,
           out,
           hooks,
@@ -1904,6 +1905,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
       let node_idx = self.source_map.topo_order[rank]
       let handle = self.handles[node_idx]
       let target = handle.target()
+      let handle_ctx = ctx.with_owner_scope(Some(target))
       let initialized_hosts : Map[String, Bool] = Map([])
       let full_recomputed_hosts : Map[String, Bool] = Map([])
       let host_key_of = fn(hid : String?) -> String {
@@ -1944,11 +1946,11 @@ pub async fn Scheduler::propagate_with_async_hooks(
                       Some(_) => is_view_reentry_recompute
                     }
                     if needs_init {
-                      let out = handle.compute_full(ctx, Some(rid))
+                      let out = handle.compute_full(handle_ctx, Some(rid))
                       let emitted : Array[@storage.RecordMutationEvent] = []
                       apply_computation_output(
                         handle,
-                        ctx,
+                        handle_ctx,
                         Some(rid),
                         out,
                         hooks,
@@ -2007,11 +2009,11 @@ pub async fn Scheduler::propagate_with_async_hooks(
                       }
                     }
                     if needs_init {
-                      let out = handle.compute_full(ctx, Some(rid))
+                      let out = handle.compute_full(handle_ctx, Some(rid))
                       let emitted : Array[@storage.RecordMutationEvent] = []
                       apply_computation_output(
                         handle,
-                        ctx,
+                        handle_ctx,
                         Some(rid),
                         out,
                         hooks,
@@ -2046,11 +2048,11 @@ pub async fn Scheduler::propagate_with_async_hooks(
             match plan {
               IncrementalPlan::Skip(_) => ()
               IncrementalPlan::Async(payload) => {
-                let hosts = resolve_target_hosts(handle, ctx, ev)
+                let hosts = resolve_target_hosts(handle, handle_ctx, ev)
                 for host_id in hosts {
                   for hook in hooks {
                     hook.on_async_scheduled(
-                      ctx,
+                      handle_ctx,
                       handle.id(),
                       target,
                       host_id,
@@ -2059,7 +2061,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
                   }
                   for ahook in async_hooks {
                     ahook.on_async_scheduled(
-                      ctx,
+                      tx,
                       handle.id(),
                       target,
                       host_id,
@@ -2069,21 +2071,21 @@ pub async fn Scheduler::propagate_with_async_hooks(
                 }
               }
               IncrementalPlan::FullRecompute(_) => {
-                let hosts = resolve_target_hosts(handle, ctx, ev)
+                let hosts = resolve_target_hosts(handle, handle_ctx, ev)
                 for host_id in hosts {
                   let hk = host_key_of(host_id)
                   if full_recomputed_hosts.contains(hk) {
                     continue
                   }
-                  let out = handle.compute_full(ctx, host_id)
+                  let out = handle.compute_full(handle_ctx, host_id)
                   full_recomputed_hosts.set(hk, true)
                   apply_computation_output(
-                    handle, ctx, host_id, out, hooks, async_hooks, emitted,
+                    handle, handle_ctx, host_id, out, hooks, async_hooks, emitted,
                   )
                 }
               }
               IncrementalPlan::Incremental(_dep_keys, needs_last_value) => {
-                let hosts = resolve_target_hosts(handle, ctx, ev)
+                let hosts = resolve_target_hosts(handle, handle_ctx, ev)
                 for host_id in hosts {
                   match host_id {
                     Some(rid) if is_initial_wave &&
@@ -2095,39 +2097,43 @@ pub async fn Scheduler::propagate_with_async_hooks(
                     continue
                   }
                   let last_val = if needs_last_value {
-                    read_target_current_value(ctx, target, host_id)
+                    read_target_current_value(handle_ctx, target, host_id)
                   } else {
                     None
                   }
                   let mut out = handle.compute_incremental(
-                    ctx, ev, host_id, last_val,
+                    handle_ctx, ev, host_id, last_val,
                   )
                   match out {
                     ComputationOutput::FullRecomputeFallback(_) => {
-                      out = handle.compute_full(ctx, host_id)
+                      out = handle.compute_full(handle_ctx, host_id)
                       full_recomputed_hosts.set(hk, true)
                     }
                     _ => ()
                   }
                   apply_computation_output(
-                    handle, ctx, host_id, out, hooks, async_hooks, emitted,
+                    handle, handle_ctx, host_id, out, hooks, async_hooks, emitted,
                   )
                 }
               }
             }
           }
           ComputationKind::EventBased => {
-            let hosts = resolve_target_hosts(handle, ctx, ev)
+            let hosts = resolve_target_hosts(handle, handle_ctx, ev)
             for host_id in hosts {
-              let current_val = read_target_current_value(ctx, target, host_id)
-              let mut out = handle.apply_event(ctx, ev, host_id, current_val)
+              let current_val = read_target_current_value(
+                handle_ctx, target, host_id,
+              )
+              let mut out = handle.apply_event(
+                handle_ctx, ev, host_id, current_val,
+              )
               match out {
                 ComputationOutput::FullRecomputeFallback(_) =>
-                  out = handle.compute_full(ctx, host_id)
+                  out = handle.compute_full(handle_ctx, host_id)
                 _ => ()
               }
               apply_computation_output(
-                handle, ctx, host_id, out, hooks, async_hooks, emitted,
+                handle, handle_ctx, host_id, out, hooks, async_hooks, emitted,
               )
             }
           }
@@ -2152,7 +2158,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
     }
   }
   for ahook in async_hooks {
-    ahook.on_mutations_propagated(ctx, events)
+    ahook.on_mutations_propagated(tx, events)
   }
 }
 

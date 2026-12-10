@@ -7,14 +7,14 @@ pub(open) trait AsyncTaskLifecycleHook {
   fn should_skip_setup_init(Self, String, ComputationTarget) -> Bool
   async fn on_sync_output_produced(
     Self,
-    ComputationContext,
+    &@driver.TransactionConn,
     String,
     ComputationTarget,
     String?,
   ) -> Unit raise RuntimeError
   async fn on_async_scheduled(
     Self,
-    ComputationContext,
+    &@driver.TransactionConn,
     String,
     ComputationTarget,
     String?,
@@ -22,7 +22,7 @@ pub(open) trait AsyncTaskLifecycleHook {
   ) -> Unit raise RuntimeError
   async fn on_mutations_propagated(
     Self,
-    ComputationContext,
+    &@driver.TransactionConn,
     Array[@storage.RecordMutationEvent],
   ) -> Unit raise RuntimeError
 }

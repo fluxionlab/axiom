@@ -1861,7 +1861,7 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
   if self.hooks.length() == 0 {
     return
   }
-  let phase1_ctx = ComputationContext::new(
+  let phase1_ctx = ComputationContext::for_runtime_hook(
     storage=self.storage,
     tx~,
     now_ms~,

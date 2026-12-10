@@ -558,9 +558,7 @@ async fn read_winner_state(
   host_id : String?,
 ) -> WinnerState raise @runtime.RuntimeError {
   let key = extremum_state_key(handle_id, host_id)
-  let raw_opt = ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  let raw_opt = ctx.get_global_value(key)
   match raw_opt {
     Some(@driver.SqlValue::Text(s)) => parse_winner_state_json(s)
     _ => WinnerState::Uninitialized
@@ -1214,14 +1212,11 @@ async fn ExtremumCore::query_extremum_limit1(
       obs
     }
   }
-  let rows = ctx.storage.find_in_tx(
-    ctx.tx,
+  let rows = ctx.find_records(
     entity_name,
     match_exp=combined,
     modifier=Some(@storage.Modifier::new(order_by~, limit=Some(1))),
-  ) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  )
   if rows.length() == 0 {
     None
   } else {
@@ -1246,18 +1241,13 @@ async fn resolve_equi_join_host_key_values(
   let host_rec_opt : @storage.Record? = match locked_host_rec {
     Some(r) => Some(r)
     None =>
-      if ctx.storage.table_map.is_relation_or_relation_view(host_entity) {
-        ctx.storage.find_relation_by_id_in_tx(ctx.tx, host_entity, host_id) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+      if ctx.table_map().is_relation_or_relation_view(host_entity) {
+        ctx.find_relation_by_id(host_entity, host_id)
       } else {
-        ctx.storage.find_one_in_tx(
-          ctx.tx,
+        ctx.find_one(
           host_entity,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(host_id)),
-        ) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+        )
       }
   }
   match host_rec_opt {
@@ -1407,13 +1397,10 @@ async fn ExtremumCore::elect_winner_for_host(
       let host_rec = match locked_host_rec {
         Some(r) => Some(r)
         None =>
-          ctx.storage.find_one_in_tx(
-            ctx.tx,
+          ctx.find_one(
             host_entity,
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
-          ) catch {
-            err => raise @runtime.RuntimeError::Storage(err)
-          }
+          )
       }
       let fk_id = match host_rec {
         Some(hr) => record_field_id(hr, fk_property)
@@ -1562,7 +1549,7 @@ async fn ExtremumCore::elect_winner_for_host(
       best
     }
     AggRelationBinding::Unbound =>
-      if !ctx.storage.table_map.is_relation_or_relation_view(self.record_name) {
+      if !ctx.table_map().is_relation_or_relation_view(self.record_name) {
         if self.sql_limit1_eligible {
           self.query_extremum_limit1(ctx, self.record_name, None)
         } else {
@@ -2077,9 +2064,9 @@ async fn ExtremumCore::compute_incremental(
           "uninitialized Global extremum winner state",
         )
       }
-      let is_rel = ctx.storage.table_map.is_relation_or_relation_view(
-        self.record_name,
-      )
+      let is_rel = ctx
+        .table_map()
+        .is_relation_or_relation_view(self.record_name)
       let src_id = if is_rel {
         match event.record {
           Some(r) => canonical_link_id(r, event.record_id)

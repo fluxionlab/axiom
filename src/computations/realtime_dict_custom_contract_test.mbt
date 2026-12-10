@@ -959,17 +959,14 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
           None => 0L
         }
         let emitted : Array[@storage.RecordMutationEvent] = []
-        let _ = ctx.storage.create_in_tx(
-          ctx.tx,
+        let _ = ctx.create_owned_entity(
           "DcMirror",
           Map([
             ("src_id", @driver.SqlValue::Text(ev.record_id)),
             ("val", @driver.SqlValue::Int(p)),
           ]),
           emitted,
-        ) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+        )
         @runtime.ComputationOutput::Mutations(emitted)
       }),
     ),
@@ -991,15 +988,12 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
           return @runtime.ComputationOutput::Skip
         }
         let emitted : Array[@storage.RecordMutationEvent] = []
-        let _ = ctx.storage.create_relation_in_tx(
-          ctx.tx,
+        let _ = ctx.create_owned_relation(
           "DcCustomLink",
           ev.record_id,
           default_tag_id[0],
           emitted,
-        ) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+        )
         @runtime.ComputationOutput::Mutations(emitted)
       }),
     ),

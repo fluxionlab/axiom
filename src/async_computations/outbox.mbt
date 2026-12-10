@@ -1877,7 +1877,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn after_propagation_before_
   if self.tx_timestamps.length() > 4096 {
     self.tx_timestamps.clear()
   }
-  self.tx_timestamps.set(ctx.tx.tx_id(), ctx.now_ms)
+  self.tx_timestamps.set(ctx.tx_id(), ctx.now_ms)
   []
 }
 

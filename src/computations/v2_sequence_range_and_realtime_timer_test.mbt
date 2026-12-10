@@ -85,6 +85,7 @@ impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_async_scheduled(
 ///|
 impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_schedule_timer(
   self,
+  _tx,
   ctx,
   request,
 ) {
@@ -102,13 +103,7 @@ impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_schedule_timer(
         request.record_name +
         "|id=" +
         request.record_id
-      ctx.storage.set_global_value_in_tx(
-        ctx.tx,
-        key,
-        @driver.SqlValue::Text(encoded),
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      ctx.set_internal_state(key, @driver.SqlValue::Text(encoded))
     }
     None => ()
   }
@@ -1302,7 +1297,7 @@ async fn verify_m032_realtime_schedule_timer_suite(
   })
 
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let hook = V2RtTimerHookSpy::new(persist_prefix=Some("__test_timer__:"))
+  let hook = V2RtTimerHookSpy::new(persist_prefix=Some("__axiom_test_timer__:"))
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
@@ -1558,7 +1553,8 @@ async fn verify_m032_realtime_schedule_timer_suite(
 
   // 4. Transactional rollback atomicity: aborted update rolls back BOTH gen counter AND tx-persisted timer row!
   abort_task_id[0] = t1_id
-  let t1_timer_db_key = "__test_timer__:realtime:Rt2Task.is_expired:" + t1_id
+  let t1_timer_db_key = "__axiom_test_timer__:realtime:Rt2Task.is_expired:" +
+    t1_id
   let before_abort_timer = ctrl.get_global_value(t1_timer_db_key)
   assert_eq(
     before_abort_timer,

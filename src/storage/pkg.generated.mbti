@@ -259,7 +259,7 @@ pub fn ERStorage::eval_local_match_exp_bool(Self, EntityMapping, MatchExp, Map[S
 pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_beyond_cap_ids_in_tx(Self, &@driver.TransactionConn, String, Array[String], Int32, Array[String], limit? : Int32?) -> Array[String] raise StorageError
 pub async fn ERStorage::find_dispatch_idempotency_candidates_in_tx(Self, &@driver.TransactionConn, Array[String]) -> Array[DispatchIdempotencyRow] raise StorageError
-pub async fn ERStorage::find_first_relation_by_fields_in_tx(Self, &@driver.TransactionConn, String, Array[(String, @driver.SqlValue)], lock_mode? : RowLockMode?) -> Record? raise StorageError
+pub async fn ERStorage::find_first_relation_by_fields_in_tx(Self, &@driver.TransactionConn, String, Array[(String, @driver.SqlValue)], lock_mode? : RowLockMode?, symmetric_endpoints? : Bool) -> Record? raise StorageError
 pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_one(Self, &@driver.DatabaseDriver, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?) -> Record? raise StorageError
 pub async fn ERStorage::find_one_in_tx(Self, &@driver.TransactionConn, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?) -> Record? raise StorageError

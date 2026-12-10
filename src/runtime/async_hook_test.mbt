@@ -25,7 +25,7 @@ impl @runtime.AsyncTaskLifecycleHook for RecordingAsyncHook with fn should_skip_
 ///|
 impl @runtime.AsyncTaskLifecycleHook for RecordingAsyncHook with fn on_sync_output_produced(
   _self,
-  _ctx,
+  _tx,
   _comp_id,
   _target,
   _host_id,
@@ -36,7 +36,7 @@ impl @runtime.AsyncTaskLifecycleHook for RecordingAsyncHook with fn on_sync_outp
 ///|
 impl @runtime.AsyncTaskLifecycleHook for RecordingAsyncHook with fn on_async_scheduled(
   _self,
-  _ctx,
+  _tx,
   _comp_id,
   _target,
   _host_id,
@@ -48,7 +48,7 @@ impl @runtime.AsyncTaskLifecycleHook for RecordingAsyncHook with fn on_async_sch
 ///|
 impl @runtime.AsyncTaskLifecycleHook for RecordingAsyncHook with fn on_mutations_propagated(
   self,
-  _ctx,
+  _tx,
   events,
 ) {
   for ev in events {

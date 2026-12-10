@@ -119,14 +119,11 @@ async test "event_dep_exact_interaction_preserves_auto_get_readonly" {
             None => "unknown"
           }
           let emitted : Array[@storage.RecordMutationEvent] = []
-          let _ = ctx.storage.create_in_tx(
-            ctx.tx,
+          let _ = ctx.create_owned_entity(
             "ExactArchAudit",
             Map([("note", @driver.SqlValue::Text("archived:" + iname))]),
             emitted,
-          ) catch {
-            err => raise @runtime.RuntimeError::Storage(err)
-          }
+          )
           @runtime.ComputationOutput::Mutations(emitted)
         }),
       ),

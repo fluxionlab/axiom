@@ -5432,13 +5432,10 @@ async fn run_c2_e4_def_c8_02_regressions(
         ) raise @runtime.RuntimeError {
           let pts = match host_opt {
             Some(hid) => {
-              let found = ctx.storage.find_one_in_tx(
-                ctx.tx,
+              let found = ctx.find_one(
                 "WOwner",
                 @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
-              ) catch {
-                err => raise @runtime.RuntimeError::Storage(err)
-              }
+              )
               match found {
                 Some(r) =>
                   r.get("points").bind(@driver.SqlValue::as_int).unwrap_or(0L)
@@ -5463,13 +5460,10 @@ async fn run_c2_e4_def_c8_02_regressions(
         ) raise @runtime.RuntimeError {
           let pts = match host_opt {
             Some(hid) => {
-              let found = ctx.storage.find_one_in_tx(
-                ctx.tx,
+              let found = ctx.find_one(
                 "WOwner",
                 @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
-              ) catch {
-                err => raise @runtime.RuntimeError::Storage(err)
-              }
+              )
               match found {
                 Some(r) =>
                   r.get("points").bind(@driver.SqlValue::as_int).unwrap_or(0L)
@@ -6088,13 +6082,7 @@ async fn run_c2_e4_def_c10_01_regressions(
         ) raise @runtime.RuntimeError {
           let base = match host_opt {
             Some(hid) => {
-              let found = ctx.storage.find_relation_by_id_in_tx(
-                ctx.tx,
-                "RelA",
-                hid,
-              ) catch {
-                err => raise @runtime.RuntimeError::Storage(err)
-              }
+              let found = ctx.find_relation_by_id("RelA", hid)
               match found {
                 Some(r) =>
                   r
@@ -6120,13 +6108,7 @@ async fn run_c2_e4_def_c10_01_regressions(
         ) raise @runtime.RuntimeError {
           let base = match host_opt {
             Some(hid) => {
-              let found = ctx.storage.find_relation_by_id_in_tx(
-                ctx.tx,
-                "RelA",
-                hid,
-              ) catch {
-                err => raise @runtime.RuntimeError::Storage(err)
-              }
+              let found = ctx.find_relation_by_id("RelA", hid)
               match found {
                 Some(r) =>
                   r

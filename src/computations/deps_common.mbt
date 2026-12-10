@@ -311,7 +311,7 @@ async fn hydrate_relation_records_in_tx(
   if links.length() == 0 {
     return links
   }
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   let mut needs_source = false
   let mut needs_target = false
   let source_paths : Array[String] = []
@@ -1254,7 +1254,7 @@ async fn resolve_property_data_dep_target_ids(
       match
         classify_data_dep_event_impact(
           target_scope,
-          Some(ctx.storage.table_map),
+          Some(ctx.table_map()),
           data_deps,
           attribute_query,
           event,
@@ -1282,7 +1282,7 @@ async fn resolve_event_property_default_target_ids(
   entity : String,
   event : @storage.RecordMutationEvent,
 ) -> Array[String] raise @runtime.RuntimeError {
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   if event.record_name == entity ||
     same_physical_entity(tm, event.record_name, entity) {
     if event.kind == @core.MutationEventKind::Delete {
@@ -1339,7 +1339,7 @@ async fn load_property_host_record(
   host_id : String,
   paths : Array[String],
 ) -> @storage.Record? raise @runtime.RuntimeError {
-  if ctx.storage.table_map.is_relation_or_relation_view(entity) {
+  if ctx.table_map().is_relation_or_relation_view(entity) {
     match ctx.find_relation_by_id(entity, host_id) {
       Some(link) => {
         let hydrated = hydrate_relation_records_in_tx(
@@ -1357,7 +1357,7 @@ async fn load_property_host_record(
       None => None
     }
   } else {
-    let q = build_entity_attribute_query(ctx.storage.table_map, entity, paths)
+    let q = build_entity_attribute_query(ctx.table_map(), entity, paths)
     ctx.find_one(
       entity,
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(host_id)),
@@ -1378,7 +1378,7 @@ async fn filter_entity_records_in_tx(
   attribute_query : Array[String],
   match_exp : @core.BoolExp?,
 ) -> Array[@storage.Record] raise @runtime.RuntimeError {
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   let q = build_entity_attribute_query(tm, record_name, attribute_query)
   match match_exp {
     None => ctx.find_records(record_name, query=q)
@@ -1432,7 +1432,7 @@ async fn filter_relation_records_in_tx(
   attribute_query : Array[String],
   match_exp : @core.BoolExp?,
 ) -> Array[@storage.Record] raise @runtime.RuntimeError {
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   let links = ctx.find_relations(record_name)
   if links.length() == 0 {
     return []
@@ -1515,7 +1515,7 @@ async fn resolve_data_deps_in_tx(
   attribute_query : Array[String],
   selected_aliases : Array[String]?,
 ) -> ResolvedDataDeps raise @runtime.RuntimeError {
-  let tm = ctx.storage.table_map
+  let tm = ctx.table_map()
   let host_entity = match target_scope {
     @runtime.ComputationTarget::Property(entity~, ..) => Some(entity)
     _ => None

@@ -115,12 +115,16 @@ pub fn TimerScheduleRequest::new(
 
 ///|
 /// Transactional execution context passed to computation handles and lifecycle hooks.
+/// Direct storage and transaction handles are encapsulated as private fields so
+/// computation code can only perform controlled reads and owner-scoped writes.
 pub struct ComputationContext {
-  storage : @storage.ERStorage
-  tx : &@driver.TransactionConn
+  priv storage : @storage.ERStorage
+  priv tx : &@driver.TransactionConn
   now_ms : Int64
   priv hooks : Array[&RuntimeHook]
   priv full_old_record_entities : Map[String, Bool]?
+  priv active_owner : ComputationTarget?
+  priv allow_external_process_fence : Bool
 }
 
 ///|
@@ -130,8 +134,17 @@ pub fn ComputationContext::new(
   tx~ : &@driver.TransactionConn,
   now_ms~ : Int64,
   hooks~ : Array[&RuntimeHook] = [],
+  active_owner~ : ComputationTarget? = None,
 ) -> ComputationContext {
-  { storage, tx, now_ms, hooks, full_old_record_entities: None, }
+  {
+    storage,
+    tx,
+    now_ms,
+    hooks,
+    full_old_record_entities: None,
+    active_owner,
+    allow_external_process_fence: false,
+  }
 }
 
 ///|
@@ -142,7 +155,49 @@ fn ComputationContext::with_full_old_record_entities(
   hooks~ : Array[&RuntimeHook],
   full_old_record_entities : Map[String, Bool]?,
 ) -> ComputationContext {
-  { storage, tx, now_ms, hooks, full_old_record_entities, }
+  {
+    storage,
+    tx,
+    now_ms,
+    hooks,
+    full_old_record_entities,
+    active_owner: None,
+    allow_external_process_fence: false,
+  }
+}
+
+///|
+fn ComputationContext::for_runtime_hook(
+  storage~ : @storage.ERStorage,
+  tx~ : &@driver.TransactionConn,
+  now_ms~ : Int64,
+  hooks~ : Array[&RuntimeHook],
+) -> ComputationContext {
+  {
+    storage,
+    tx,
+    now_ms,
+    hooks,
+    full_old_record_entities: None,
+    active_owner: None,
+    allow_external_process_fence: true,
+  }
+}
+
+///|
+fn ComputationContext::with_owner_scope(
+  self : ComputationContext,
+  owner : ComputationTarget?,
+) -> ComputationContext {
+  {
+    storage: self.storage,
+    tx: self.tx,
+    now_ms: self.now_ms,
+    hooks: self.hooks,
+    full_old_record_entities: self.full_old_record_entities,
+    active_owner: owner,
+    allow_external_process_fence: false,
+  }
 }
 
 ///|
@@ -208,14 +263,42 @@ fn ComputationContext::update_old_record_policy(
 
 ///|
 /// Forwards a declarative timer scheduling or cancellation request to all registered
-/// `RuntimeHook::on_schedule_timer` hooks within the active transaction (`D-10`).
+/// `RuntimeHook::on_schedule_timer` hooks within the active transaction.
 pub async fn ComputationContext::schedule_timer(
   self : ComputationContext,
   request : TimerScheduleRequest,
 ) -> Unit raise RuntimeError {
   for hook in self.hooks {
-    hook.on_schedule_timer(self, request)
+    hook.on_schedule_timer(self.tx, self, request)
   }
+}
+
+///|
+/// Returns the active SQL dialect for this transaction.
+pub fn ComputationContext::dialect(
+  self : ComputationContext,
+) -> @driver.Dialect {
+  self.storage.dialect
+}
+
+///|
+/// Returns the monotonically increasing transaction identifier for the active transaction.
+pub fn ComputationContext::tx_id(self : ComputationContext) -> Int64 {
+  self.tx.tx_id()
+}
+
+///|
+/// Returns the immutable compiled `Schema` associated with this context.
+pub fn ComputationContext::schema(self : ComputationContext) -> @core.Schema {
+  self.storage.schema
+}
+
+///|
+/// Returns the immutable `EntityToTableMap` metadata associated with this context.
+pub fn ComputationContext::table_map(
+  self : ComputationContext,
+) -> @storage.EntityToTableMap {
+  self.storage.table_map
 }
 
 ///|
@@ -236,8 +319,9 @@ pub async fn ComputationContext::find_records(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  modifier~ : @storage.Modifier? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find_in_tx(self.tx, entity_name, match_exp~, query~) catch {
+  self.storage.find_in_tx(self.tx, entity_name, match_exp~, query~, modifier~) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -249,8 +333,19 @@ pub async fn ComputationContext::find_one(
   entity_name : String,
   match_exp : @storage.MatchExp,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  modifier~ : @storage.Modifier? = None,
+  for_update~ : Bool = false,
+  lock_mode~ : @storage.RowLockMode? = None,
 ) -> @storage.Record? raise RuntimeError {
-  self.storage.find_one_in_tx(self.tx, entity_name, match_exp, query~) catch {
+  self.storage.find_one_in_tx(
+    self.tx,
+    entity_name,
+    match_exp,
+    query~,
+    modifier~,
+    for_update~,
+    lock_mode~,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -281,6 +376,489 @@ pub async fn ComputationContext::find_relation_by_id(
   link_id : String,
 ) -> @storage.Record? raise RuntimeError {
   self.storage.find_relation_by_id_in_tx(self.tx, relation_name, link_id) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Finds the first join-table relation link matching all `(property, value)` equality pairs
+/// inside the active transaction, optionally acquiring a `FOR UPDATE` row lock on PostgreSQL.
+pub async fn ComputationContext::find_first_relation_by_fields_for_update(
+  self : ComputationContext,
+  relation_name : String,
+  eq_fields : Array[(String, @driver.SqlValue)],
+  lock_mode~ : @storage.RowLockMode? = Some(@storage.RowLockMode::ForUpdate),
+  symmetric_endpoints~ : Bool = false,
+) -> @storage.Record? raise RuntimeError {
+  self.storage.find_first_relation_by_fields_in_tx(
+    self.tx,
+    relation_name,
+    eq_fields,
+    lock_mode~,
+    symmetric_endpoints~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+fn require_internal_state_key(key : String) -> Unit raise RuntimeError {
+  if !key.has_prefix("__axiom_") {
+    raise RuntimeError::DerivedFieldWriteForbidden(
+      entity=real_dictionary_table_name,
+      field=key,
+    )
+  }
+}
+
+///|
+fn ComputationContext::require_entity_owner(
+  self : ComputationContext,
+  entity_name : String,
+) -> Unit raise RuntimeError {
+  match self.active_owner {
+    Some(ComputationTarget::Entity(owned)) if owned == entity_name => ()
+    _ =>
+      raise RuntimeError::DerivedFieldWriteForbidden(
+        entity=entity_name,
+        field="*",
+      )
+  }
+}
+
+///|
+fn ComputationContext::require_relation_owner(
+  self : ComputationContext,
+  relation_name : String,
+) -> Unit raise RuntimeError {
+  match self.active_owner {
+    Some(ComputationTarget::Relation(owned)) if owned == relation_name => ()
+    _ =>
+      raise RuntimeError::DerivedFieldWriteForbidden(
+        entity=relation_name,
+        field="*",
+      )
+  }
+}
+
+///|
+fn ComputationContext::require_global_owner(
+  self : ComputationContext,
+  key : String,
+) -> Unit raise RuntimeError {
+  match self.active_owner {
+    Some(ComputationTarget::Global(owned)) if owned == key => ()
+    _ =>
+      raise RuntimeError::DerivedFieldWriteForbidden(
+        entity=real_dictionary_table_name,
+        field=key,
+      )
+  }
+}
+
+///|
+fn ComputationContext::require_property_owner(
+  self : ComputationContext,
+  record_name : String,
+  property : String,
+) -> Unit raise RuntimeError {
+  match self.active_owner {
+    Some(ComputationTarget::Property(entity~, property=owned_prop)) if entity ==
+      record_name &&
+      owned_prop == property => ()
+    Some(ComputationTarget::Properties(record~, properties~)) if record ==
+      record_name &&
+      properties.contains(property) => ()
+    _ =>
+      raise RuntimeError::DerivedFieldWriteForbidden(
+        entity=record_name,
+        field=property,
+      )
+  }
+}
+
+///|
+fn ComputationContext::require_patch_properties_owned(
+  self : ComputationContext,
+  record_name : String,
+  patch : Map[String, @driver.SqlValue],
+) -> Unit raise RuntimeError {
+  if patch.length() == 0 {
+    raise RuntimeError::DerivedFieldWriteForbidden(
+      entity=record_name,
+      field="*",
+    )
+  }
+  for k, _ in patch {
+    self.require_property_owner(record_name, k)
+  }
+}
+
+///|
+/// Writes an internal framework state key in `_RealDictionary_` inside the active transaction.
+/// Keys must start with `"__axiom_"`; any other key raises `DerivedFieldWriteForbidden`.
+pub async fn ComputationContext::set_internal_state(
+  self : ComputationContext,
+  key : String,
+  value : @driver.SqlValue,
+) -> Unit raise RuntimeError {
+  require_internal_state_key(key)
+  self.storage.set_global_value_in_tx(self.tx, key, value) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Performs an atomic compare-and-set on an internal `"__axiom_"` dictionary key inside `tx`.
+pub async fn ComputationContext::atomic_compare_and_set_internal_state(
+  self : ComputationContext,
+  key : String,
+  expected : @driver.SqlValue,
+  next : @driver.SqlValue,
+  default_value~ : @driver.SqlValue? = None,
+) -> Bool raise RuntimeError {
+  require_internal_state_key(key)
+  self.storage.atomic_compare_and_set_global_in_tx(
+    self.tx,
+    key,
+    expected,
+    next,
+    default_value~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Performs an atomic increment on an internal `"__axiom_"` dictionary key inside `tx`.
+pub async fn ComputationContext::atomic_increment_internal_state(
+  self : ComputationContext,
+  key : String,
+  delta : @driver.SqlValue,
+) -> @driver.SqlValue raise RuntimeError {
+  require_internal_state_key(key)
+  self.storage.atomic_increment_global_in_tx(self.tx, key, delta) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Writes the owned `Global(key)` dictionary entry inside the active transaction.
+/// Enforces `active_owner == Some(Global(key))`.
+pub async fn ComputationContext::set_owned_global_value(
+  self : ComputationContext,
+  key : String,
+  value : @driver.SqlValue,
+) -> Unit raise RuntimeError {
+  self.require_global_owner(key)
+  self.storage.set_global_value_in_tx(self.tx, key, value) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Creates a record in a derived entity owned by the active computation scope.
+/// Enforces `active_owner == Some(Entity(entity_name))`.
+pub async fn ComputationContext::create_owned_entity(
+  self : ComputationContext,
+  entity_name : String,
+  fields : Map[String, @driver.SqlValue],
+  emitted : Array[@storage.RecordMutationEvent],
+) -> @storage.Record raise RuntimeError {
+  self.require_entity_owner(entity_name)
+  self.storage.create_in_tx(self.tx, entity_name, fields, emitted) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Updates records in a derived entity owned by the active computation scope.
+/// Enforces `active_owner == Some(Entity(entity_name))`.
+pub async fn ComputationContext::update_owned_entity(
+  self : ComputationContext,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  patch : Map[String, @driver.SqlValue],
+  emitted : Array[@storage.RecordMutationEvent],
+  old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.require_entity_owner(entity_name)
+  self.storage.update_in_tx(
+    self.tx,
+    entity_name,
+    match_exp,
+    patch,
+    emitted,
+    old_record_policy~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Upserts a record by natural key in a derived entity owned by the active computation scope.
+/// Enforces `active_owner == Some(Entity(entity_name))`.
+pub async fn ComputationContext::upsert_owned_entity_by_key(
+  self : ComputationContext,
+  entity_name : String,
+  key_properties : Array[String],
+  fields : Map[String, @driver.SqlValue],
+  emitted : Array[@storage.RecordMutationEvent],
+) -> @storage.UpsertOutcome raise RuntimeError {
+  self.require_entity_owner(entity_name)
+  self.storage.upsert_by_key_in_tx(
+    self.tx,
+    entity_name,
+    key_properties,
+    fields,
+    emitted,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Deletes records from a derived entity owned by the active computation scope.
+/// Enforces `active_owner == Some(Entity(entity_name))`.
+pub async fn ComputationContext::delete_owned_entity(
+  self : ComputationContext,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  emitted : Array[@storage.RecordMutationEvent],
+) -> Array[@storage.Record] raise RuntimeError {
+  self.require_entity_owner(entity_name)
+  self.storage.delete_in_tx(self.tx, entity_name, match_exp, emitted) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Creates a link in a derived relation owned by the active computation scope.
+/// Enforces `active_owner == Some(Relation(relation_name))`.
+pub async fn ComputationContext::create_owned_relation(
+  self : ComputationContext,
+  relation_name : String,
+  source_id : String,
+  target_id : String,
+  emitted : Array[@storage.RecordMutationEvent],
+  properties~ : Map[String, @driver.SqlValue] = Map([]),
+) -> @storage.Record raise RuntimeError {
+  self.require_relation_owner(relation_name)
+  self.storage.create_relation_in_tx(
+    self.tx,
+    relation_name,
+    source_id,
+    target_id,
+    emitted,
+    properties~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Updates a join-table link by `id` in a derived relation owned by the active computation scope.
+/// Enforces `active_owner == Some(Relation(relation_name))`.
+pub async fn ComputationContext::update_owned_relation_by_id(
+  self : ComputationContext,
+  relation_name : String,
+  link_id : String,
+  patch : Map[String, @driver.SqlValue],
+  emitted : Array[@storage.RecordMutationEvent],
+) -> @storage.Record raise RuntimeError {
+  self.require_relation_owner(relation_name)
+  self.storage.update_relation_by_id_in_tx(
+    self.tx,
+    relation_name,
+    link_id,
+    patch,
+    emitted,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Deletes a link in a derived relation owned by the active computation scope.
+/// Enforces `active_owner == Some(Relation(relation_name))`.
+pub async fn ComputationContext::delete_owned_relation(
+  self : ComputationContext,
+  relation_name : String,
+  source_id : String,
+  target_id : String,
+  emitted : Array[@storage.RecordMutationEvent],
+) -> Array[@storage.Record] raise RuntimeError {
+  self.require_relation_owner(relation_name)
+  self.storage.delete_relation_in_tx(
+    self.tx,
+    relation_name,
+    source_id,
+    target_id,
+    emitted,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Updates a single derived property on an entity or join-table relation row owned by
+/// the active `Property` or `Properties` computation scope.
+pub async fn ComputationContext::update_owned_property(
+  self : ComputationContext,
+  record_name : String,
+  record_id : String,
+  property : String,
+  value : @driver.SqlValue,
+  emitted : Array[@storage.RecordMutationEvent],
+) -> Unit raise RuntimeError {
+  self.require_property_owner(record_name, property)
+  let patch : Map[String, @driver.SqlValue] = Map([])
+  patch.set(property, value)
+  if self.storage.table_map.is_relation_or_relation_view(record_name) {
+    let _ = self.storage.update_relation_by_id_in_tx(
+      self.tx,
+      record_name,
+      record_id,
+      patch,
+      emitted,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  } else {
+    let _ = self.storage.update_in_tx(
+      self.tx,
+      record_name,
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
+      patch,
+      emitted,
+      old_record_policy=self.update_old_record_policy(record_name),
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  }
+}
+
+///|
+/// Applies an atomic SQL additive delta on properties owned by the active computation scope.
+pub async fn ComputationContext::atomic_delta_owned(
+  self : ComputationContext,
+  entity_name : String,
+  record_id : String,
+  deltas : Map[String, @driver.SqlValue],
+  emitted : Array[@storage.RecordMutationEvent],
+  old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
+) -> Array[@storage.Record] raise RuntimeError {
+  self.require_patch_properties_owned(entity_name, deltas)
+  self.storage.atomic_delta_in_tx(
+    self.tx,
+    entity_name,
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
+    deltas,
+    emitted,
+    old_record_policy~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Performs a database-level conditional compare-and-set update on an entity row for
+/// properties owned by the active computation scope.
+pub async fn ComputationContext::compare_and_set_owned(
+  self : ComputationContext,
+  entity_name : String,
+  record_id : String,
+  patch : Map[String, @driver.SqlValue],
+  emitted : Array[@storage.RecordMutationEvent],
+  expected_state~ : (String, @driver.SqlValue)? = None,
+  expected_version~ : (String, @driver.SqlValue)? = None,
+  expected_fence~ : (String, @driver.SqlValue)? = None,
+  old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
+) -> @storage.CasUpdateOutcome raise RuntimeError {
+  self.require_patch_properties_owned(entity_name, patch)
+  self.storage.compare_and_set_record_in_tx(
+    self.tx,
+    entity_name,
+    record_id,
+    patch,
+    emitted,
+    expected_state~,
+    expected_version~,
+    expected_fence~,
+    old_record_policy~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Performs a database-level conditional compare-and-set update on a join-table relation row
+/// for properties owned by the active computation scope.
+pub async fn ComputationContext::compare_and_set_relation_owned(
+  self : ComputationContext,
+  relation_name : String,
+  link_id : String,
+  patch : Map[String, @driver.SqlValue],
+  emitted : Array[@storage.RecordMutationEvent],
+  expected_state~ : (String, @driver.SqlValue)? = None,
+  expected_version~ : (String, @driver.SqlValue)? = None,
+  expected_fence~ : (String, @driver.SqlValue)? = None,
+) -> @storage.CasUpdateOutcome raise RuntimeError {
+  self.require_patch_properties_owned(relation_name, patch)
+  self.storage.compare_and_set_relation_in_tx(
+    self.tx,
+    relation_name,
+    link_id,
+    patch,
+    emitted,
+    expected_state~,
+    expected_version~,
+    expected_fence~,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Advances the declared `attempt_fence_property` of a compiled `ExternalProcessSpec`
+/// inside a Phase 1 `RuntimeHook` context. Rejects calls from computation handle scopes
+/// or undeclared process names with `DerivedFieldWriteForbidden`.
+pub async fn ComputationContext::advance_external_process_fence(
+  self : ComputationContext,
+  process_name : String,
+  record_id : String,
+  next_fence : Int64,
+  emitted : Array[@storage.RecordMutationEvent],
+) -> Array[@storage.Record] raise RuntimeError {
+  if !self.allow_external_process_fence {
+    raise RuntimeError::DerivedFieldWriteForbidden(
+      entity=process_name,
+      field="attempt_fence",
+    )
+  }
+  let mut matched_proc : @core.ExternalProcessSpec? = None
+  for proc in self.storage.schema.external_processes {
+    if proc.name == process_name {
+      matched_proc = Some(proc)
+      break
+    }
+  }
+  let proc = match matched_proc {
+    Some(p) => p
+    None =>
+      raise RuntimeError::DerivedFieldWriteForbidden(
+        entity=process_name,
+        field="attempt_fence",
+      )
+  }
+  self.storage.update_in_tx(
+    self.tx,
+    proc.host_entity,
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
+    Map([(proc.attempt_fence_property, @driver.SqlValue::Int(next_fence))]),
+    emitted,
+    old_record_policy=@storage.UpdateOldRecordPolicy::PlanDriven,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -814,7 +1392,12 @@ pub(open) trait RuntimeHook {
     String?,
     Json,
   ) -> Unit raise RuntimeError
-  async fn on_schedule_timer(Self, ComputationContext, TimerScheduleRequest) -> Unit raise RuntimeError = _
+  async fn on_schedule_timer(
+    Self,
+    &@driver.TransactionConn,
+    ComputationContext,
+    TimerScheduleRequest,
+  ) -> Unit raise RuntimeError = _
   fn requires_full_old_record(Self, String) -> Bool = _
 }
 
@@ -824,7 +1407,7 @@ impl RuntimeHook with fn after_propagation_before_finalize(_self, _ctx, _events)
 }
 
 ///|
-impl RuntimeHook with fn on_schedule_timer(_self, _ctx, _request) {
+impl RuntimeHook with fn on_schedule_timer(_self, _tx, _ctx, _request) {
   ()
 }
 

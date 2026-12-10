@@ -520,10 +520,13 @@ impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn id(self) {
 
 ///|
 impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn target(self) {
-  @runtime.ComputationTarget::Property(
-    entity="FuzzJob",
-    property=self.spec.state_property,
-  )
+  @runtime.ComputationTarget::Properties(record="FuzzJob", properties=[
+    self.spec.state_property,
+    "held_credits",
+    "sla_fence",
+    "sla_due_at",
+    "secret_token",
+  ])
 }
 
 ///|
@@ -708,8 +711,7 @@ impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn apply_event(
     patch.set("held_credits", @driver.SqlValue::Decimal(mf_dec("0.00")))
   }
   let out_events : Array[@storage.RecordMutationEvent] = []
-  let cas_res = ctx.storage.compare_and_set_record_in_tx(
-    ctx.tx,
+  let cas_res = ctx.compare_and_set_owned(
     "FuzzJob",
     rid,
     patch,
@@ -717,9 +719,7 @@ impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn apply_event(
     expected_state=Some(
       (self.spec.state_property, @driver.SqlValue::Text(cur_state)),
     ),
-  ) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  )
   match cas_res {
     @storage.CasUpdateOutcome::Applied(_) =>
       @runtime.ComputationOutput::Mutations(out_events)

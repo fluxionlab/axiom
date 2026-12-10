@@ -712,14 +712,11 @@ async fn lookup_find_hosts_matching_tuple(
         tgt_filter = tuple[i].as_text()
       }
     }
-    let rels = ctx.storage.find_relations_in_tx(
-      ctx.tx,
+    let rels = ctx.find_relations(
       host_record,
       source_id=src_filter,
       target_id=tgt_filter,
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    )
     for rel in rels {
       let mut all_match = true
       for i = 0; i < host_cols.length(); i = i + 1 {
@@ -743,14 +740,11 @@ async fn lookup_find_hosts_matching_tuple(
     // Reverse lookup hits Pass 5 synthesized `host(pointer_property)` secondary index.
     // Deliberately NO row lock here: if 0 hosts point to this target (e.g. historical version),
     // we return `[]` with strictly 0 host locks and 0 host writes.
-    let rows = ctx.storage.find_in_tx(
-      ctx.tx,
+    let rows = ctx.find_records(
       host_record,
       match_exp~,
       query=@storage.AttributeQuery::Fields(["id"]),
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    )
     for row in rows {
       match row.id() {
         Some(id) => push_unique_str(out, id)
@@ -772,7 +766,7 @@ fn LookupHandle::resolve_projection_kind_and_default(
     None =>
       match
         lookup_find_host_column_mapping(
-          ctx.storage.table_map,
+          ctx.table_map(),
           self.host_record,
           proj.host_property,
         ) {
@@ -807,32 +801,27 @@ async fn LookupHandle::evaluate_host_lookup(
   ctx : @runtime.ComputationContext,
   rid : String,
 ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
-  let is_pg = ctx.storage.dialect == @driver.Dialect::Postgres
-  let host_is_rel = ctx.storage.table_map.is_relation_or_relation_view(
-    self.host_record,
-  )
-  let target_is_rel = ctx.storage.table_map.is_relation_or_relation_view(
-    self.spec.target_entity,
-  )
+  let is_pg = ctx.dialect() == @driver.Dialect::Postgres
+  let host_is_rel = ctx
+    .table_map()
+    .is_relation_or_relation_view(self.host_record)
+  let target_is_rel = ctx
+    .table_map()
+    .is_relation_or_relation_view(self.spec.target_entity)
   // Step 1: Lock and read latest host row
   let host_rec_opt = if host_is_rel {
-    ctx.storage.find_relation_by_id_in_tx(ctx.tx, self.host_record, rid) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    ctx.find_relation_by_id(self.host_record, rid)
   } else {
     let host_lock = if is_pg {
       Some(@storage.RowLockMode::ForUpdate)
     } else {
       None
     }
-    ctx.storage.find_one_in_tx(
-      ctx.tx,
+    ctx.find_one(
       self.host_record,
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
       lock_mode=host_lock,
-    ) catch {
-      err => raise @runtime.RuntimeError::Storage(err)
-    }
+    )
   }
   let host_rec = match host_rec_opt {
     Some(r) => r
@@ -861,14 +850,11 @@ async fn LookupHandle::evaluate_host_lookup(
                 tgt_filter = join_vals[i].as_text()
               }
             }
-            let rels = ctx.storage.find_relations_in_tx(
-              ctx.tx,
+            let rels = ctx.find_relations(
               self.spec.target_entity,
               source_id=src_filter,
               target_id=tgt_filter,
-            ) catch {
-              err => raise @runtime.RuntimeError::Storage(err)
-            }
+            )
             let mut best : @storage.Record? = None
             let mut best_id = ""
             for rel in rels {
@@ -910,15 +896,12 @@ async fn LookupHandle::evaluate_host_lookup(
                 @storage.Modifier::new(order_by=[@storage.OrderBy::asc("id")]),
               )
             }
-            ctx.storage.find_one_in_tx(
-              ctx.tx,
+            ctx.find_one(
               self.spec.target_entity,
               match_exp,
               modifier~,
               lock_mode=target_lock,
-            ) catch {
-              err => raise @runtime.RuntimeError::Storage(err)
-            }
+            )
           }
       }
     }
@@ -942,22 +925,13 @@ async fn LookupHandle::evaluate_host_lookup(
         None => None
         Some(tid) =>
           if target_is_rel {
-            ctx.storage.find_relation_by_id_in_tx(
-              ctx.tx,
-              self.spec.target_entity,
-              tid,
-            ) catch {
-              err => raise @runtime.RuntimeError::Storage(err)
-            }
+            ctx.find_relation_by_id(self.spec.target_entity, tid)
           } else {
-            ctx.storage.find_one_in_tx(
-              ctx.tx,
+            ctx.find_one(
               self.spec.target_entity,
               @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
               lock_mode=target_lock,
-            ) catch {
-              err => raise @runtime.RuntimeError::Storage(err)
-            }
+            )
           }
       }
     }
@@ -1128,9 +1102,9 @@ pub impl @runtime.ComputationHandle for LookupHandle with fn resolve_target_ids(
   event,
 ) {
   let out : Array[String] = []
-  let host_is_rel = ctx.storage.table_map.is_relation_or_relation_view(
-    self.host_record,
-  )
+  let host_is_rel = ctx
+    .table_map()
+    .is_relation_or_relation_view(self.host_record)
   // 1. Forward leg: host created (non-null col default / self-lookup) or host join cols changed
   if event.record_name == self.host_record {
     match event.kind {

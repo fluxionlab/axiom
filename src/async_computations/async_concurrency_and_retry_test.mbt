@@ -926,24 +926,15 @@ async fn run_c2_p2_retry_contract_on_driver(
           Some(Json::String(s)) => s
           _ => "empty"
         }
-        // Perform a real transactional write so rollback of failed attempts is observable
-        let audit_events : Array[@storage.RecordMutationEvent] = []
-        let _ = rctx.comp_ctx.storage.create_in_tx(
-          rctx.comp_ctx.tx,
-          "RetryAudit",
-          Map([
-            (
-              "tag",
-              @driver.SqlValue::Text(
-                res_str + "_attempt_" + rctx.attempt.to_string(),
-              ),
-            ),
-            ("attempt_no", @driver.SqlValue::Int(rctx.attempt.to_int64())),
-          ]),
-          audit_events,
-        ) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+        // Perform a real transactional write into `_RealDictionary_` so rollback of
+        // failed attempts is directly observable via the encapsulated context API
+        rctx.comp_ctx.set_internal_state(
+          "__axiom_test_retry_audit:" +
+          res_str +
+          "_attempt_" +
+          rctx.attempt.to_string(),
+          @driver.SqlValue::Int(rctx.attempt.to_int64()),
+        )
 
         let fm = fault_mode.val
         if fm == "require_serializable" &&
@@ -1061,28 +1052,12 @@ async fn run_c2_p2_retry_contract_on_driver(
   assert_eq(hook.after_commit_calls - hooks_before_1, 1)
   // Attempt 1 audit write must be rolled back; only attempt 2 exists
   assert_eq(
-    controller
-    .find_records(
-      "RetryAudit",
-      match_exp=@storage.MatchExp::Eq(
-        "tag",
-        @driver.SqlValue::Text("upg_case_attempt_1"),
-      ),
-    )
-    .length(),
-    0,
+    controller.get_global_value("__axiom_test_retry_audit:upg_case_attempt_1"),
+    None,
   )
   assert_eq(
-    controller
-    .find_records(
-      "RetryAudit",
-      match_exp=@storage.MatchExp::Eq(
-        "tag",
-        @driver.SqlValue::Text("upg_case_attempt_2"),
-      ),
-    )
-    .length(),
-    1,
+    controller.get_global_value("__axiom_test_retry_audit:upg_case_attempt_2"),
+    Some(@driver.SqlValue::Int(2L)),
   )
   let upg_row = controller.find_records(
     "RetryItem",
@@ -1134,16 +1109,10 @@ async fn run_c2_p2_retry_contract_on_driver(
   assert_true(got_upg0_exhausted)
   assert_eq(hook.after_commit_calls, hooks_before_2)
   assert_eq(
-    controller
-    .find_records(
-      "RetryAudit",
-      match_exp=@storage.MatchExp::Eq(
-        "tag",
-        @driver.SqlValue::Text("upg_zero_budget_attempt_1"),
-      ),
-    )
-    .length(),
-    0,
+    controller.get_global_value(
+      "__axiom_test_retry_audit:upg_zero_budget_attempt_1",
+    ),
+    None,
   )
   assert_eq(
     engine.find_task(driver, "prop:RetryItem.result_val", t_upg0).unwrap().status,
@@ -1200,31 +1169,23 @@ async fn run_c2_p2_retry_contract_on_driver(
     assert_eq(hook.after_commit_calls - hooks_before_c, 1)
     for failed_a = 1; failed_a < expected_attempts; failed_a = failed_a + 1 {
       assert_eq(
-        controller
-        .find_records(
-          "RetryAudit",
-          match_exp=@storage.MatchExp::Eq(
-            "tag",
-            @driver.SqlValue::Text(mode + "_attempt_" + failed_a.to_string()),
-          ),
-        )
-        .length(),
-        0,
+        controller.get_global_value(
+          "__axiom_test_retry_audit:" +
+          mode +
+          "_attempt_" +
+          failed_a.to_string(),
+        ),
+        None,
       )
     }
     assert_eq(
-      controller
-      .find_records(
-        "RetryAudit",
-        match_exp=@storage.MatchExp::Eq(
-          "tag",
-          @driver.SqlValue::Text(
-            mode + "_attempt_" + expected_attempts.to_string(),
-          ),
-        ),
-      )
-      .length(),
-      1,
+      controller.get_global_value(
+        "__axiom_test_retry_audit:" +
+        mode +
+        "_attempt_" +
+        expected_attempts.to_string(),
+      ),
+      Some(@driver.SqlValue::Int(expected_attempts.to_int64())),
     )
     let row = controller.find_records(
       "RetryItem",
@@ -1262,28 +1223,16 @@ async fn run_c2_p2_retry_contract_on_driver(
   assert_eq(observed_attempts.length(), 2)
   assert_eq(hook.after_commit_calls - hooks_before_late, 1)
   assert_eq(
-    controller
-    .find_records(
-      "RetryAudit",
-      match_exp=@storage.MatchExp::Eq(
-        "tag",
-        @driver.SqlValue::Text("late_bc_40001_attempt_1"),
-      ),
-    )
-    .length(),
-    0,
+    controller.get_global_value(
+      "__axiom_test_retry_audit:late_bc_40001_attempt_1",
+    ),
+    None,
   )
   assert_eq(
-    controller
-    .find_records(
-      "RetryAudit",
-      match_exp=@storage.MatchExp::Eq(
-        "tag",
-        @driver.SqlValue::Text("late_bc_40001_attempt_2"),
-      ),
-    )
-    .length(),
-    1,
+    controller.get_global_value(
+      "__axiom_test_retry_audit:late_bc_40001_attempt_2",
+    ),
+    Some(@driver.SqlValue::Int(2L)),
   )
   let late_row = controller.find_records(
     "RetryItem",
@@ -1337,16 +1286,10 @@ async fn run_c2_p2_retry_contract_on_driver(
   )
   for a = 1; a <= 3; a = a + 1 {
     assert_eq(
-      controller
-      .find_records(
-        "RetryAudit",
-        match_exp=@storage.MatchExp::Eq(
-          "tag",
-          @driver.SqlValue::Text("exhausted_40001_attempt_" + a.to_string()),
-        ),
-      )
-      .length(),
-      0,
+      controller.get_global_value(
+        "__axiom_test_retry_audit:exhausted_40001_attempt_" + a.to_string(),
+      ),
+      None,
     )
   }
   let exh_row_before = controller.find_records(
@@ -1466,13 +1409,17 @@ async test "[Q06-C2-P2] handle_async_return retryable framework transaction (Req
             Some(j) => json_get_string(j, "slot")
             None => ""
           }
-          let active_rows = rctx.comp_ctx.find_records(
-            "SharedBudget",
-            match_exp=@storage.MatchExp::And(
-              @storage.MatchExp::Eq("round_no", @driver.SqlValue::Int(round_no)),
-              @storage.MatchExp::Eq("active", @driver.SqlValue::Bool(true)),
-            ),
-          )
+          let s1_key = "__axiom_test_ssi_budget:" + round_no.to_string() + ":s1"
+          let s2_key = "__axiom_test_ssi_budget:" + round_no.to_string() + ":s2"
+          let s1_val = rctx.comp_ctx.get_global_value(s1_key)
+          let s2_val = rctx.comp_ctx.get_global_value(s2_key)
+          let mut active_count = 0
+          if s1_val == Some(@driver.SqlValue::Text("active")) {
+            active_count = active_count + 1
+          }
+          if s2_val == Some(@driver.SqlValue::Text("active")) {
+            active_count = active_count + 1
+          }
           // Barrier on first SERIALIZABLE attempt so both concurrent transactions
           // observe the exact same snapshot of 2 active slots and trigger genuine PG 40001.
           if barrier_round.val == round_no.to_int() &&
@@ -1485,23 +1432,15 @@ async test "[Q06-C2-P2] handle_async_return retryable framework transaction (Req
               spins = spins + 1
             }
           }
-          if active_rows.length() >= 2 {
-            let dummy_muts : Array[@storage.RecordMutationEvent] = []
-            let _ = rctx.comp_ctx.storage.update_in_tx(
-              rctx.comp_ctx.tx,
-              "SharedBudget",
-              @storage.MatchExp::And(
-                @storage.MatchExp::Eq(
-                  "round_no",
-                  @driver.SqlValue::Int(round_no),
-                ),
-                @storage.MatchExp::Eq("slot", @driver.SqlValue::Text(slot)),
-              ),
-              Map([("active", @driver.SqlValue::Bool(false))]),
-              dummy_muts,
-            ) catch {
-              err => raise @runtime.RuntimeError::Storage(err)
-            }
+          if active_count >= 2 {
+            let own_key = "__axiom_test_ssi_budget:" +
+              round_no.to_string() +
+              ":" +
+              slot
+            rctx.comp_ctx.set_internal_state(
+              own_key,
+              @driver.SqlValue::Text("inactive"),
+            )
             @async_computations.AsyncReturnApplyResult::Value(
               @driver.SqlValue::Text("claimed:" + slot),
             )
@@ -1532,21 +1471,15 @@ async test "[Q06-C2-P2] handle_async_return retryable framework transaction (Req
 
     // 3 rounds of genuine PG SSI 40001 write-skew retry inside handle_async_return
     for r = 1; r <= 3; r = r + 1 {
-      let _ = controller.create_fact(
-        "SharedBudget",
-        Map([
-          ("round_no", @driver.SqlValue::Int(r.to_int64())),
-          ("slot", @driver.SqlValue::Text("s1")),
-          ("active", @driver.SqlValue::Bool(true)),
-        ]),
+      controller.storage.set_global_value(
+        driver,
+        "__axiom_test_ssi_budget:" + r.to_string() + ":s1",
+        @driver.SqlValue::Text("active"),
       )
-      let _ = controller.create_fact(
-        "SharedBudget",
-        Map([
-          ("round_no", @driver.SqlValue::Int(r.to_int64())),
-          ("slot", @driver.SqlValue::Text("s2")),
-          ("active", @driver.SqlValue::Bool(true)),
-        ]),
+      controller.storage.set_global_value(
+        driver,
+        "__axiom_test_ssi_budget:" + r.to_string() + ":s2",
+        @driver.SqlValue::Text("active"),
       )
 
       let item1 = controller.create_fact(
@@ -1639,15 +1572,21 @@ async test "[Q06-C2-P2] handle_async_return retryable framework transaction (Req
       assert_eq(out2, Some(@async_computations.AsyncReturnOutcome::Applied))
       // Genuine PostgreSQL SSI 40001 retry must execute SERIALIZABLE body >= 3 times
       assert_true(round_serializable_calls.val >= 3)
-      // Exactly 1 SharedBudget row must remain active (zero write-skew!)
-      let still_active = controller.find_records(
-        "SharedBudget",
-        match_exp=@storage.MatchExp::And(
-          @storage.MatchExp::Eq("round_no", @driver.SqlValue::Int(r.to_int64())),
-          @storage.MatchExp::Eq("active", @driver.SqlValue::Bool(true)),
-        ),
-      )
-      assert_eq(still_active.length(), 1)
+      // Exactly 1 SSI budget slot must remain active (zero write-skew!)
+      let mut still_active_count = 0
+      if controller.get_global_value(
+          "__axiom_test_ssi_budget:" + r.to_string() + ":s1",
+        ) ==
+        Some(@driver.SqlValue::Text("active")) {
+        still_active_count = still_active_count + 1
+      }
+      if controller.get_global_value(
+          "__axiom_test_ssi_budget:" + r.to_string() + ":s2",
+        ) ==
+        Some(@driver.SqlValue::Text("active")) {
+        still_active_count = still_active_count + 1
+      }
+      assert_eq(still_active_count, 1)
       let r1 = controller.find_records(
           "RetryItem",
           match_exp=@storage.MatchExp::Eq(

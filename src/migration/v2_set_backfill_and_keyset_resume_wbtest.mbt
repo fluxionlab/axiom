@@ -3793,13 +3793,10 @@ fn c0208_register_custom(ctrl : @runtime.Controller) -> Unit {
         _deps,
       ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
         let hid = host_id.unwrap_or("")
-        let rec = ctx.storage.find_one_in_tx(
-          ctx.tx,
+        let rec = ctx.find_one(
           "K8Item",
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
-        ) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+        )
         match rec {
           Some(r) => {
             let code = r
@@ -4249,13 +4246,10 @@ fn c0209_register_custom(ctrl : @runtime.Controller) -> Unit {
         _deps,
       ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
         let hid = host_id.unwrap_or("")
-        let rec = ctx.storage.find_one_in_tx(
-          ctx.tx,
+        let rec = ctx.find_one(
           "K9Job",
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
-        ) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+        )
         match rec {
           Some(r) => {
             let st = r
@@ -4790,13 +4784,10 @@ async fn run_c02_09_exact_multiple_takeover_resume(
           _deps,
         ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
           let hid = host_id.unwrap_or("")
-          let rec = ctx.storage.find_one_in_tx(
-            ctx.tx,
+          let rec = ctx.find_one(
             "K9TkItem",
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
-          ) catch {
-            err => raise @runtime.RuntimeError::Storage(err)
-          }
+          )
           match rec {
             Some(r) => {
               let bv = match r.get("base_val") {
@@ -5088,13 +5079,10 @@ async fn run_c02_10_atomic_guards_on_driver(
           _deps,
         ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
           let hid = host_id.unwrap_or("")
-          let rec = ctx.storage.find_one_in_tx(
-            ctx.tx,
+          let rec = ctx.find_one(
             "K10Doc",
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
-          ) catch {
-            err => raise @runtime.RuntimeError::Storage(err)
-          }
+          )
           match rec {
             Some(r) =>
               match r.get("score") {
@@ -5243,13 +5231,10 @@ async fn run_c02_10_atomic_guards_on_driver(
           _deps,
         ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
           let hid = host_id.unwrap_or("")
-          let rec = ctx.storage.find_one_in_tx(
-            ctx.tx,
+          let rec = ctx.find_one(
             "K10User",
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
-          ) catch {
-            err => raise @runtime.RuntimeError::Storage(err)
-          }
+          )
           match rec {
             Some(r) =>
               @runtime.ComputationOutput::Value(
@@ -5408,13 +5393,10 @@ async fn run_c02_10_atomic_guards_on_driver(
           _deps,
         ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
           let hid = host_id.unwrap_or("")
-          let rec = ctx.storage.find_one_in_tx(
-            ctx.tx,
+          let rec = ctx.find_one(
             "K10Note",
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
-          ) catch {
-            err => raise @runtime.RuntimeError::Storage(err)
-          }
+          )
           match rec {
             Some(r) =>
               @runtime.ComputationOutput::Value(

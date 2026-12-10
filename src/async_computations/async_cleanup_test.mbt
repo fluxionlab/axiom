@@ -372,11 +372,7 @@ async fn run_c2_r1_retention_contract_on_driver(
         match host_id {
           None => @async_computations.AsyncComputeOutcome::Skip
           Some(rid) => {
-            let row = ctx.storage.find_relation_by_id_in_tx(
-              ctx.tx,
-              "RetEdge",
-              rid,
-            )
+            let row = ctx.find_relation_by_id("RetEdge", rid)
             match row {
               None => @async_computations.AsyncComputeOutcome::Skip
               Some(r) => {

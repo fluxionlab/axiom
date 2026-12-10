@@ -110,6 +110,12 @@ fn mesh_account_mod() -> @axiom.SchemaModule {
       @axiom.Property::string("status"),
       @axiom.Property::int("used_bytes", nullable=true),
       @axiom.Property::int("last_active_at", nullable=true),
+      @axiom.Property::decimal(
+        "ledger_reserved_total",
+        precision=18,
+        scale=4,
+        nullable=true,
+      ),
     ],
     identity=Some(@axiom.EntityIdentity::new("workspace_slug", ["slug"])),
   )
@@ -543,10 +549,14 @@ fn mesh_billing_ledger_mod() -> @axiom.SchemaModule {
     "CreditBalance",
     properties=[
       @axiom.Property::string("workspace_id"),
+      @axiom.Property::string("ledger_state", nullable=true),
       @axiom.Property::new(
         "available",
         @axiom.PropertyKind::Scalar(
           @axiom.ScalarType::Decimal(precision=18, scale=4),
+        ),
+        default_value=Some(
+          @axiom.DefaultValueSpec::Literal(Json::string("0.0000")),
         ),
       ),
       @axiom.Property::new(
@@ -554,8 +564,14 @@ fn mesh_billing_ledger_mod() -> @axiom.SchemaModule {
         @axiom.PropertyKind::Scalar(
           @axiom.ScalarType::Decimal(precision=18, scale=4),
         ),
+        default_value=Some(
+          @axiom.DefaultValueSpec::Literal(Json::string("0.0000")),
+        ),
       ),
-      @axiom.Property::int("updated_at"),
+      @axiom.Property::int(
+        "updated_at",
+        default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      ),
       @axiom.Property::string("last_settled_job_id", nullable=true),
     ],
     constraints=[
@@ -574,6 +590,170 @@ fn mesh_billing_ledger_mod() -> @axiom.SchemaModule {
             @axiom.ScalarExpr::int(0L),
           ),
         ),
+      ),
+    ],
+  )
+
+  let credit_balance_rsm = @axiom.RecordStateMachineSpec::new(
+    state_property="ledger_state",
+    owned_properties=[
+      "available", "reserved", "updated_at", "last_settled_job_id",
+    ],
+    target_lookup_key=Some("workspace_id"),
+    cas_conflict_policy=@axiom.CasConflictPolicy::FailWithConflict,
+    states=[
+      @axiom.StateNodeSpec::new("uninitialized"),
+      @axiom.StateNodeSpec::new("active"),
+    ],
+    initial_state="uninitialized",
+    transfers=[
+      @axiom.RecordStateTransferSpec::new(
+        current="uninitialized",
+        next="active",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.workspace_id",
+        trigger_mutation=@axiom.MutationEventKind::Create,
+        trigger_match=Some(mesh_eq("interaction_name", "CreateCreditBalance")),
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="available",
+            expr=@axiom.FieldPatchExpr::EventPath("payload.available"),
+          ),
+          @axiom.FieldPatchSpec::new(
+            property="reserved",
+            expr=@axiom.FieldPatchExpr::EventPath("payload.reserved"),
+          ),
+          @axiom.FieldPatchSpec::new(
+            property="updated_at",
+            expr=@axiom.FieldPatchExpr::NowMs,
+          ),
+        ],
+      ),
+      @axiom.RecordStateTransferSpec::new(
+        current="active",
+        next="active",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.workspace_id",
+        trigger_mutation=@axiom.MutationEventKind::Create,
+        trigger_match=Some(mesh_eq("interaction_name", "ReserveCredits")),
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="available",
+            expr=@axiom.FieldPatchExpr::SubDecimal(
+              field="available",
+              delta_expr=@axiom.FieldPatchExpr::EventPath("payload.amount"),
+            ),
+          ),
+          @axiom.FieldPatchSpec::new(
+            property="reserved",
+            expr=@axiom.FieldPatchExpr::AddDecimal(
+              field="reserved",
+              delta_expr=@axiom.FieldPatchExpr::EventPath("payload.amount"),
+            ),
+          ),
+          @axiom.FieldPatchSpec::new(
+            property="updated_at",
+            expr=@axiom.FieldPatchExpr::NowMs,
+          ),
+        ],
+      ),
+      @axiom.RecordStateTransferSpec::new(
+        current="active",
+        next="active",
+        trigger_record="MediaJob",
+        target_id_path="workspace_id",
+        trigger_mutation=@axiom.MutationEventKind::Create,
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="available",
+            expr=@axiom.FieldPatchExpr::SubDecimal(
+              field="available",
+              delta_expr=@axiom.FieldPatchExpr::EventPath("cost_amount"),
+            ),
+          ),
+          @axiom.FieldPatchSpec::new(
+            property="reserved",
+            expr=@axiom.FieldPatchExpr::AddDecimal(
+              field="reserved",
+              delta_expr=@axiom.FieldPatchExpr::EventPath("cost_amount"),
+            ),
+          ),
+          @axiom.FieldPatchSpec::new(
+            property="updated_at",
+            expr=@axiom.FieldPatchExpr::NowMs,
+          ),
+        ],
+      ),
+      @axiom.RecordStateTransferSpec::new(
+        current="active",
+        next="active",
+        trigger_record="MediaJob",
+        target_id_path="workspace_id",
+        trigger_mutation=@axiom.MutationEventKind::Update,
+        trigger_keys=["status"],
+        trigger_match=Some(mesh_eq("status", "completed")),
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="reserved",
+            expr=@axiom.FieldPatchExpr::SubDecimal(
+              field="reserved",
+              delta_expr=@axiom.FieldPatchExpr::EventPath("cost_amount"),
+            ),
+          ),
+          @axiom.FieldPatchSpec::new(
+            property="updated_at",
+            expr=@axiom.FieldPatchExpr::NowMs,
+          ),
+          @axiom.FieldPatchSpec::new(
+            property="last_settled_job_id",
+            expr=@axiom.FieldPatchExpr::EventPath("id"),
+          ),
+        ],
+      ),
+      @axiom.RecordStateTransferSpec::new(
+        current="active",
+        next="active",
+        trigger_record="MediaJob",
+        target_id_path="workspace_id",
+        trigger_mutation=@axiom.MutationEventKind::Update,
+        trigger_keys=["status"],
+        trigger_match=Some(
+          @axiom.BoolExp::Or(
+            mesh_eq("status", "expired"),
+            mesh_eq("status", "failed"),
+          ),
+        ),
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="available",
+            expr=@axiom.FieldPatchExpr::If(
+              cond=@axiom.ScalarExpr::gt(
+                @axiom.ScalarExpr::col("reserved"),
+                @axiom.ScalarExpr::int(0L),
+              ),
+              then_expr=@axiom.FieldPatchExpr::AddDecimal(
+                field="available",
+                delta_expr=@axiom.FieldPatchExpr::EventPath("cost_amount"),
+              ),
+              else_expr=@axiom.FieldPatchExpr::HostField("available"),
+            ),
+          ),
+          @axiom.FieldPatchSpec::new(
+            property="reserved",
+            expr=@axiom.FieldPatchExpr::SubDecimal(
+              field="reserved",
+              delta_expr=@axiom.FieldPatchExpr::EventPath("cost_amount"),
+            ),
+          ),
+          @axiom.FieldPatchSpec::new(
+            property="updated_at",
+            expr=@axiom.FieldPatchExpr::NowMs,
+          ),
+          @axiom.FieldPatchSpec::new(
+            property="last_settled_job_id",
+            expr=@axiom.FieldPatchExpr::EventPath("id"),
+          ),
+        ],
       ),
     ],
   )
@@ -745,6 +925,14 @@ fn mesh_billing_ledger_mod() -> @axiom.SchemaModule {
     ),
   )
 
+  let billing_balance_outbox = @axiom.OutboxSpec::new(
+    name="mesh_billing_balance_outbox",
+    topic="mesh.billing.balance_changed",
+    source_record="CreditBalance",
+    mutation_types=[@axiom.MutationEventKind::Update],
+    include_old_record=true,
+  )
+
   @axiom.SchemaModule::new(
     "billing_ledger_mod",
     entities=[credit_balance, credit_reservation],
@@ -752,6 +940,35 @@ fn mesh_billing_ledger_mod() -> @axiom.SchemaModule {
       create_balance, reserve_credits, claim_res, update_res_note, settle_res, refund_res,
     ],
     computation_bindings=[
+      @axiom.ComputationBinding::new(
+        id=Some("mesh_credit_balance_rsm"),
+        target=@axiom.BindingTarget::Properties(
+          record="CreditBalance",
+          properties=credit_balance_rsm.all_owned_properties(),
+        ),
+        spec=@axiom.ComputationSpec::RecordStateMachine(credit_balance_rsm),
+      ),
+      @axiom.ComputationBinding::new(
+        id=Some("mesh_workspace_ledger_reserved_total"),
+        target=@axiom.BindingTarget::Property(
+          record="Workspace",
+          property="ledger_reserved_total",
+        ),
+        spec=@axiom.ComputationSpec::Summation(
+          @axiom.SummationSpec::new(
+            record_name="CreditBalance",
+            value_field="reserved",
+          ),
+        ),
+        join_key=Some(
+          @axiom.JoinKeySpec::KeyEquiJoin(pairs=[
+            @axiom.KeyEquiJoinPair::new(
+              host_property="id",
+              source_property="workspace_id",
+            ),
+          ]),
+        ),
+      ),
       @axiom.ComputationBinding::new(
         id=Some("mesh_credit_reservation_rsm"),
         target=@axiom.BindingTarget::Properties(
@@ -761,6 +978,7 @@ fn mesh_billing_ledger_mod() -> @axiom.SchemaModule {
         spec=@axiom.ComputationSpec::RecordStateMachine(reservation_rsm),
       ),
     ],
+    outboxes=[billing_balance_outbox],
   )
 }
 
@@ -972,25 +1190,6 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
         ),
         spec=@axiom.ComputationSpec::RecordStateMachine(media_rsm),
       ),
-      @axiom.ComputationBinding::new(
-        id=Some("mesh_media_ledger_reconcile_binding"),
-        target=@axiom.BindingTarget::Property(
-          record="CreditBalance",
-          property="last_settled_job_id",
-        ),
-        spec=@axiom.ComputationSpec::Custom(
-          @axiom.CustomComputationSpec::new(
-            name="mesh_media_ledger_reconcile",
-            event_deps=[
-              @axiom.EventDepSpec::new(
-                "media_job_update",
-                "MediaJob",
-                mutation_type=@axiom.MutationEventKind::Update,
-              ),
-            ],
-          ),
-        ),
-      ),
     ],
     policy_bindings=[billing_active_policy],
     external_processes=[media_ep],
@@ -1135,135 +1334,6 @@ fn wire_mesh_controller(
       ),
     ]
   })
-  callbacks.register_custom_handlers(
-    "mesh_media_ledger_reconcile",
-    @axiom.CustomComputationHandlers::new(
-      plan_incremental=Some(fn(ev) {
-        if ev.record_name == "MediaJob" &&
-          ev.kind == @axiom.MutationEventKind::Update &&
-          ev.changed_keys.contains("status") {
-          @axiom.IncrementalPlan::Incremental([], false)
-        } else {
-          @axiom.IncrementalPlan::Skip("unrelated")
-        }
-      }),
-      resolve_target_ids=Some(async fn(
-        ctx,
-        ev,
-      ) -> Array[String] raise @axiom.RuntimeError {
-        match ev.record {
-          Some(rec) => {
-            let st = mesh_sql_text(rec.get("status"))
-            if st != "completed" && st != "expired" && st != "failed" {
-              return []
-            }
-            let ws_id = mesh_sql_text(rec.get("workspace_id"))
-            if ws_id.length() == 0 {
-              return []
-            }
-            match
-              ctx.find_one(
-                "CreditBalance",
-                @axiom.MatchExp::Eq(
-                  "workspace_id",
-                  @axiom.SqlValue::Text(ws_id),
-                ),
-              ) {
-              Some(bal) =>
-                match bal.id() {
-                  Some(bid) => [bid]
-                  None => []
-                }
-              None => []
-            }
-          }
-          None => []
-        }
-      }),
-      compute_full=Some(fn(_ctx, _host_id, _deps) {
-        @axiom.ComputationOutput::Skip
-      }),
-      apply_event=Some(async fn(
-        ctx,
-        ev,
-        host_id,
-        _last,
-      ) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
-        let bid = match host_id {
-          Some(id) => id
-          None => return @axiom.ComputationOutput::Skip
-        }
-        let job_rec = match ev.record {
-          Some(r) => r
-          None => return @axiom.ComputationOutput::Skip
-        }
-        let new_st = mesh_sql_text(job_rec.get("status"))
-        if new_st != "completed" && new_st != "expired" && new_st != "failed" {
-          return @axiom.ComputationOutput::Skip
-        }
-        match ev.old_record {
-          Some(old_r) => {
-            let old_st = mesh_sql_text(old_r.get("status"))
-            if old_st == "completed" ||
-              old_st == "expired" ||
-              old_st == "failed" {
-              return @axiom.ComputationOutput::Skip
-            }
-          }
-          None => ()
-        }
-        let cost = match job_rec.get("cost_amount") {
-          Some(@axiom.SqlValue::Decimal(d)) => d
-          _ => mesh_dec("0.0000")
-        }
-        if cost.signum() <= 0 {
-          return @axiom.ComputationOutput::Value(
-            @axiom.SqlValue::Text(ev.record_id),
-          )
-        }
-        let bal = ctx.storage.find_one_in_tx(
-          ctx.tx,
-          "CreditBalance",
-          @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(bid)),
-          for_update=ctx.tx.dialect() == @axiom.Dialect::Postgres,
-        ) catch {
-          err => raise @axiom.RuntimeError::Storage(err)
-        }
-        let bal_rec = match bal {
-          Some(b) => b
-          None => return @axiom.ComputationOutput::Skip
-        }
-        let cur_avail = match bal_rec.get("available") {
-          Some(@axiom.SqlValue::Decimal(d)) => d
-          _ => mesh_dec("0.0000")
-        }
-        let cur_res = match bal_rec.get("reserved") {
-          Some(@axiom.SqlValue::Decimal(d)) => d
-          _ => mesh_dec("0.0000")
-        }
-        let next_res = cur_res.sub(cost)
-        let next_avail = if new_st == "completed" {
-          cur_avail
-        } else {
-          cur_avail.add(cost)
-        }
-        let _ = ctx.storage.update_in_tx(
-          ctx.tx,
-          "CreditBalance",
-          @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(bid)),
-          Map([
-            ("available", @axiom.SqlValue::Decimal(next_avail)),
-            ("reserved", @axiom.SqlValue::Decimal(next_res)),
-            ("updated_at", @axiom.SqlValue::Int(ctx.now_ms)),
-          ]),
-          [],
-        ) catch {
-          err => raise @axiom.RuntimeError::Storage(err)
-        }
-        @axiom.ComputationOutput::Value(@axiom.SqlValue::Text(ev.record_id))
-      }),
-    ),
-  )
   callbacks.register_custom_handlers(
     "mesh_project_view_count",
     @axiom.CustomComputationHandlers::new(
@@ -1579,9 +1649,6 @@ fn wire_mesh_controller(
   ctrl.register_action("CreateCreditBalance", async fn(wctx, ictx) {
     let fields : Map[String, @axiom.SqlValue] = Map([
       ("workspace_id", ictx.payload.get("workspace_id").unwrap()),
-      ("available", ictx.payload.get("available").unwrap()),
-      ("reserved", ictx.payload.get("reserved").unwrap()),
-      ("updated_at", @axiom.SqlValue::Int(wctx.now_ms())),
     ])
     match ictx.payload.get("id") {
       Some(id_v) => fields.set("id", id_v)
@@ -1611,11 +1678,8 @@ fn wire_mesh_controller(
   ctrl.register_action("ReserveCredits", async fn(wctx, ictx) {
     let ws_id = mesh_sql_text(ictx.payload.get("workspace_id"))
     let job_ref = mesh_sql_text(ictx.payload.get("job_ref"))
-    let req_amt = match ictx.payload.get("amount") {
-      Some(@axiom.SqlValue::Decimal(d)) => d
-      _ => mesh_dec("0.0000")
-    }
-    // Insert a sibling CreditReservation BEFORE updating CreditBalance so that
+    // Insert a sibling CreditReservation; CreditBalance deduction executes
+    // declaratively via `mesh_credit_balance_rsm` in the same SQL transaction so
     // any CheckConstraintViolation on CreditBalance proves full SQL tx rollback.
     let _ = wctx.create_fact(
       "CreditReservation",
@@ -1623,31 +1687,6 @@ fn wire_mesh_controller(
         ("workspace_id", @axiom.SqlValue::Text(ws_id)),
         ("job_ref", @axiom.SqlValue::Text(job_ref)),
         ("fence", @axiom.SqlValue::Int(1L)),
-      ]),
-    )
-    let bal = wctx
-      .find_one(
-        "CreditBalance",
-        @axiom.MatchExp::Eq("workspace_id", @axiom.SqlValue::Text(ws_id)),
-      )
-      .unwrap()
-    let cur_avail = match bal.get("available") {
-      Some(@axiom.SqlValue::Decimal(d)) => d
-      _ => mesh_dec("0.0000")
-    }
-    let cur_res = match bal.get("reserved") {
-      Some(@axiom.SqlValue::Decimal(d)) => d
-      _ => mesh_dec("0.0000")
-    }
-    let next_avail = cur_avail.sub(req_amt)
-    let next_res = cur_res.add(req_amt)
-    let _ = wctx.update_fact(
-      "CreditBalance",
-      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(bal.id().unwrap())),
-      Map([
-        ("available", @axiom.SqlValue::Decimal(next_avail)),
-        ("reserved", @axiom.SqlValue::Decimal(next_res)),
-        ("updated_at", @axiom.SqlValue::Int(wctx.now_ms())),
       ]),
     )
   })
@@ -1665,34 +1704,6 @@ fn wire_mesh_controller(
     let cost_amt = match ictx.payload.get("cost_amount") {
       Some(@axiom.SqlValue::Decimal(d)) => d
       _ => mesh_dec("0.0000")
-    }
-    if cost_amt.signum() > 0 {
-      match
-        wctx.find_one(
-          "CreditBalance",
-          @axiom.MatchExp::Eq("workspace_id", @axiom.SqlValue::Text(ws_id)),
-        ) {
-        Some(bal) => {
-          let cur_avail = match bal.get("available") {
-            Some(@axiom.SqlValue::Decimal(d)) => d
-            _ => mesh_dec("0.0000")
-          }
-          let cur_res = match bal.get("reserved") {
-            Some(@axiom.SqlValue::Decimal(d)) => d
-            _ => mesh_dec("0.0000")
-          }
-          let _ = wctx.update_fact(
-            "CreditBalance",
-            @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(bal.id().unwrap())),
-            Map([
-              ("available", @axiom.SqlValue::Decimal(cur_avail.sub(cost_amt))),
-              ("reserved", @axiom.SqlValue::Decimal(cur_res.add(cost_amt))),
-              ("updated_at", @axiom.SqlValue::Int(wctx.now_ms())),
-            ]),
-          )
-        }
-        None => ()
-      }
     }
     let fields : Map[String, @axiom.SqlValue] = Map([
       ("id", @axiom.SqlValue::Text(job_id)),
@@ -2556,6 +2567,19 @@ async fn run_mesh_loops_1_and_2(
     "33.6333",
     msg=label + ": exact Decimal reserved",
   )
+  // Verify declarative CreditBalance RSM mutations propagate downstream to Workspace.ledger_reserved_total
+  let ws_alpha_after_reserve = ctrl
+    .find_one(
+      "Workspace",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("ws_alpha")),
+    )
+    .unwrap()
+  mesh_assert_dec_eq(
+    ws_alpha_after_reserve.get("ledger_reserved_total"),
+    "33.6333",
+    msg=label +
+      ": declarative CreditBalance reserve must propagate to Workspace.ledger_reserved_total",
+  )
   let res_count_before = ctrl.find_records("CreditReservation").length()
   assert_eq(res_count_before, 3)
 
@@ -2697,13 +2721,40 @@ async fn run_mesh_loops_1_and_2(
       ": physical SQL CHECK DDL must raise DriverError::CheckViolation",
   )
 
-  // Also verify second conjunct of CheckConstraint (`reserved >= 0`) rejects negative `reserved`
-  let mut saw_reserved_neg = false
+  // Verify DerivedFieldGuard rejects direct fact write to derived CreditBalance.reserved
+  let mut saw_derived_guard = false
   try {
     let _ = ctrl.update_fact(
       "CreditBalance",
       @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("bal_alpha")),
       Map([("reserved", mesh_dec_sql("-0.0001"))]),
+    )
+  } catch {
+    @axiom.RuntimeError::DerivedFieldWriteForbidden(
+      entity="CreditBalance",
+      field="reserved",
+    ) => saw_derived_guard = true
+    err => raise err
+  }
+  assert_true(
+    saw_derived_guard,
+    msg=label + ": DerivedFieldGuard must block direct fact write to reserved",
+  )
+
+  // Also verify second conjunct of CheckConstraint (`reserved >= 0`) rejects negative `reserved`
+  // through the declarative CreateCreditBalance front-door path
+  let mut saw_reserved_neg = false
+  try {
+    let _ = ctrl.dispatch(
+      "CreateCreditBalance",
+      @axiom.InteractionContext::new(
+        payload=Map([
+          ("id", @axiom.SqlValue::Text("bal_neg_reserved")),
+          ("workspace_id", @axiom.SqlValue::Text("ws_neg_reserved")),
+          ("available", mesh_dec_sql("10.0000")),
+          ("reserved", mesh_dec_sql("-0.0001")),
+        ]),
+      ),
     )
   } catch {
     @axiom.RuntimeError::Storage(
@@ -3526,6 +3577,27 @@ async fn run_mesh_loops_3_and_4(
     .unwrap()
   mesh_assert_dec_eq(bal1.get("available"), "81.2500")
   mesh_assert_dec_eq(bal1.get("reserved"), "18.7500")
+  let ws_lro_after_hold = ctrl
+    .find_one(
+      "Workspace",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("ws_lro")),
+    )
+    .unwrap()
+  mesh_assert_dec_eq(
+    ws_lro_after_hold.get("ledger_reserved_total"),
+    "18.7500",
+    msg=label +
+      ": StartMediaJob hold must propagate to Workspace.ledger_reserved_total",
+  )
+  let billing_ob_after_hold = outbox_engine.list_entries(
+    base_drv,
+    topic=Some("mesh.billing.balance_changed"),
+  )
+  assert_true(
+    billing_ob_after_hold.length() >= 2,
+    msg=label +
+      ": CreditBalance hold must emit transactional billing outbox entry",
+  )
 
   let ob_entries_1 = outbox_engine.list_entries(
     base_drv,
@@ -3713,6 +3785,28 @@ async fn run_mesh_loops_3_and_4(
     msg=label + ": reserved credits cleared atomically on Completed settlement",
   )
   assert_eq(mesh_sql_text(bal_settled.get("last_settled_job_id")), "job_ok")
+  // Verify declarative CreditBalance settlement propagated downstream to Workspace & Outbox
+  let ws_lro_after_settle = ctrl
+    .find_one(
+      "Workspace",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("ws_lro")),
+    )
+    .unwrap()
+  mesh_assert_dec_eq(
+    ws_lro_after_settle.get("ledger_reserved_total"),
+    "0.0000",
+    msg=label +
+      ": Completed settlement must propagate to Workspace.ledger_reserved_total",
+  )
+  let billing_ob_after_settle = outbox_engine.list_entries(
+    base_drv,
+    topic=Some("mesh.billing.balance_changed"),
+  )
+  assert_true(
+    billing_ob_after_settle.length() > billing_ob_after_hold.length(),
+    msg=label +
+      ": Completed settlement must emit transactional billing outbox entry",
+  )
 
   // Duplicate settlement on same fence 2 -> AlreadySettled, zero double charge!
   let dup_res = @axiom.settle_external_process(
@@ -3830,6 +3924,26 @@ async fn run_mesh_loops_3_and_4(
   assert_eq(
     mesh_sql_text(bal_refunded.get("last_settled_job_id")),
     "job_timeout",
+  )
+  let ws_lro_after_refund = ctrl
+    .find_one(
+      "Workspace",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("ws_lro")),
+    )
+    .unwrap()
+  mesh_assert_dec_eq(
+    ws_lro_after_refund.get("ledger_reserved_total"),
+    "0.0000",
+    msg=label +
+      ": Timeout refund must propagate to Workspace.ledger_reserved_total",
+  )
+  let billing_ob_after_refund = outbox_engine.list_entries(
+    base_drv,
+    topic=Some("mesh.billing.balance_changed"),
+  )
+  assert_true(
+    billing_ob_after_refund.length() > billing_ob_after_settle.length(),
+    msg=label + ": Timeout refund must emit transactional billing outbox entry",
   )
 
   // Calling settle_external_process(..., Expired) after drain_due_triggers returns AlreadySettled (zero double-refund)
