@@ -352,6 +352,17 @@ pub(all) enum NullsOrder {
 pub type DistanceMetric = @core.VectorMetric
 
 ///|
+/// PostgreSQL `pgvector` HNSW iterative scan mode (`SET LOCAL hnsw.iterative_scan = ...`)
+/// to prevent post-filtering recall cliffs on low-selectivity `WHERE` predicates.
+/// Safely ignored on SQLite.
+#derive(Eq, Debug)
+pub(all) enum HnswIterativeScan {
+  Off
+  RelaxedOrder
+  StrictOrder
+}
+
+///|
 /// Ordering expression supporting standard scalar/to-one property paths and
 /// PostgreSQL parameterized vector distance expressions.
 #derive(Eq, Debug)
@@ -903,4 +914,33 @@ pub(all) struct PageResult {
   total_count : Int64?
   next_cursor : String?
   has_more : Bool
+}
+
+///|
+/// Declarative specification for cross-entity batch equi-join lookup hydration
+/// (`ERStorage::hydrate_equi_joins` / `Controller::hydrate_lookups`), attaching
+/// matched target records to each parent record's `relations[alias_name]` without
+/// requiring a pre-declared physical `Relation`.
+#derive(Eq, Debug)
+pub(all) struct EquiJoinLookupSpec {
+  alias_name : String
+  target_entity : String
+  join_pairs : Array[@core.KeyEquiJoinPair]
+  fields : Array[String]
+  filter : MatchExp
+  many : Bool
+  order_by : Array[OrderBy]
+}
+
+///|
+pub fn EquiJoinLookupSpec::new(
+  alias_name~ : String,
+  target_entity~ : String,
+  join_pairs~ : Array[@core.KeyEquiJoinPair],
+  fields~ : Array[String] = ["*"],
+  filter~ : MatchExp = MatchExp::All,
+  many~ : Bool = false,
+  order_by~ : Array[OrderBy] = [],
+) -> EquiJoinLookupSpec {
+  { alias_name, target_entity, join_pairs, fields, filter, many, order_by, }
 }

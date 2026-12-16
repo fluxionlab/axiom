@@ -84,10 +84,11 @@ pub async fn ActionWriteContext::delete_fact(Self, String, @storage.MatchExp) ->
 pub async fn ActionWriteContext::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
 pub fn ActionWriteContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
 pub async fn ActionWriteContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, for_update? : Bool, lock_mode? : @storage.RowLockMode?) -> @storage.Record? raise RuntimeError
-pub async fn ActionWriteContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+pub async fn ActionWriteContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise RuntimeError
 pub async fn ActionWriteContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, for_update? : Bool, lock_mode? : @storage.RowLockMode?) -> Array[@storage.Record] raise RuntimeError
 pub async fn ActionWriteContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn ActionWriteContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub async fn ActionWriteContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub async fn ActionWriteContext::lock_records(Self, Array[LockRecordTarget], lock_mode? : @storage.RowLockMode) -> Array[@storage.Record] raise RuntimeError
 pub fn ActionWriteContext::now_ms(Self) -> Int64
 pub fn ActionWriteContext::reject(Self, code~ : String, message~ : String, status_hint? : Int32?, retryable? : Bool, params? : Map[String, @json.Json]?) -> Unit raise RuntimeError
@@ -117,10 +118,11 @@ pub async fn AfterDispatchContext::count(Self, String, match_exp? : @storage.Mat
 pub fn AfterDispatchContext::current_isolation(Self) -> @driver.IsolationLevel
 pub fn AfterDispatchContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
 pub async fn AfterDispatchContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
-pub async fn AfterDispatchContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+pub async fn AfterDispatchContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise RuntimeError
 pub async fn AfterDispatchContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn AfterDispatchContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn AfterDispatchContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub async fn AfterDispatchContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn AfterDispatchContext::now_ms(Self) -> Int64
 pub impl RecordReader for AfterDispatchContext
 
@@ -189,10 +191,11 @@ pub async fn BusinessTransactionScope::delete_relation(Self, String, String, Str
 pub async fn BusinessTransactionScope::dispatch(Self, String, InteractionContext, max_retries? : Int32?, query? : GetQueryOptions?, internal_credential? : InternalDispatchCredential?) -> DispatchResult raise RuntimeError
 pub async fn BusinessTransactionScope::dispatch_internal(Self, String, InteractionContext, credential? : InternalDispatchCredential, max_retries? : Int32?, query? : GetQueryOptions?) -> DispatchResult raise RuntimeError
 pub async fn BusinessTransactionScope::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, for_update? : Bool, lock_mode? : @storage.RowLockMode?) -> @storage.Record? raise RuntimeError
-pub async fn BusinessTransactionScope::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+pub async fn BusinessTransactionScope::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise RuntimeError
 pub async fn BusinessTransactionScope::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, for_update? : Bool, lock_mode? : @storage.RowLockMode?) -> Array[@storage.Record] raise RuntimeError
 pub async fn BusinessTransactionScope::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn BusinessTransactionScope::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub async fn BusinessTransactionScope::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn BusinessTransactionScope::is_aborted(Self) -> Bool
 pub fn BusinessTransactionScope::is_active(Self) -> Bool
 pub async fn BusinessTransactionScope::lock_records(Self, Array[LockRecordTarget], lock_mode? : @storage.RowLockMode) -> Array[@storage.Record] raise RuntimeError
@@ -341,12 +344,13 @@ pub async fn ConditionCheckContext::count(Self, String, match_exp? : @storage.Ma
 pub fn ConditionCheckContext::current_isolation(Self) -> @driver.IsolationLevel
 pub fn ConditionCheckContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
 pub async fn ConditionCheckContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
-pub async fn ConditionCheckContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+pub async fn ConditionCheckContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise RuntimeError
 pub async fn ConditionCheckContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn ConditionCheckContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn ConditionCheckContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
 pub fn ConditionCheckContext::get_locked_record(Self, String, String) -> @storage.Record?
 pub fn ConditionCheckContext::get_locked_records(Self, String) -> Array[@storage.Record]
+pub async fn ConditionCheckContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn ConditionCheckContext::now_ms(Self) -> Int64
 pub fn ConditionCheckContext::snapshot(Self) -> AdmissionSnapshotView
 pub impl RecordReader for ConditionCheckContext
@@ -382,12 +386,13 @@ pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
 pub fn Controller::effective_update_old_record_policy(Self, String) -> @storage.UpdateOldRecordPolicy
 pub fn Controller::encode_record_json(Self, String, @storage.Record, options? : @storage.RecordJsonEncodeOptions) -> @json.Json
 pub async fn Controller::erase_subject(Self, String, String, PiiErasureMode, options? : DispatchOptions) -> SubjectErasureReport raise RuntimeError
-pub async fn Controller::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> @storage.Record? raise RuntimeError
-pub async fn Controller::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
-pub async fn Controller::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> Array[@storage.Record] raise RuntimeError
+pub async fn Controller::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.Record? raise RuntimeError
+pub async fn Controller::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise RuntimeError
+pub async fn Controller::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::finish_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, result_json? : String?, context_json? : String?, created_at? : Int64?) -> Unit raise RuntimeError
 pub async fn Controller::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub async fn Controller::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn Controller::initialize_scheduler_only(Self, strict? : Bool) -> Scheduler raise RuntimeError
 pub fn Controller::last_routed_candidate_count(Self) -> Int32
 pub fn Controller::last_routed_computation_ids(Self) -> Array[String]
@@ -509,8 +514,10 @@ pub(all) struct GetQueryOptions {
   match_exp : @storage.MatchExp?
   attribute_query : @storage.AttributeQuery?
   modifier : @storage.Modifier?
+  include_distance_as : String?
+  iterative_scan : @storage.HnswIterativeScan?
 }
-pub fn GetQueryOptions::new(match_exp? : @storage.MatchExp?, attribute_query? : @storage.AttributeQuery?, modifier? : @storage.Modifier?) -> Self
+pub fn GetQueryOptions::new(match_exp? : @storage.MatchExp?, attribute_query? : @storage.AttributeQuery?, modifier? : @storage.Modifier?, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum IdempotencyErrorCode {
@@ -617,10 +624,11 @@ pub async fn PostCommitContext::dispatch(Self, String, InteractionContext, optio
 pub async fn PostCommitContext::dispatch_event_source(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
 pub async fn PostCommitContext::erase_subject(Self, String, String, PiiErasureMode, options? : DispatchOptions) -> SubjectErasureReport raise RuntimeError
 pub async fn PostCommitContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
-pub async fn PostCommitContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+pub async fn PostCommitContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise RuntimeError
 pub async fn PostCommitContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn PostCommitContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn PostCommitContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub async fn PostCommitContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn PostCommitContext::now_ms(Self) -> Int64
 pub impl RecordReader for PostCommitContext
 
@@ -711,10 +719,11 @@ pub struct SideEffectContext {
 pub async fn SideEffectContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
 pub async fn SideEffectContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 pub async fn SideEffectContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
-pub async fn SideEffectContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+pub async fn SideEffectContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise RuntimeError
 pub async fn SideEffectContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn SideEffectContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn SideEffectContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub async fn SideEffectContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn SideEffectContext::now_ms(Self) -> Int64
 pub impl RecordReader for SideEffectContext
 
@@ -743,8 +752,9 @@ pub async fn StorageTransactionScope::create_fact(Self, String, Map[String, @dri
 pub async fn StorageTransactionScope::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
 pub fn StorageTransactionScope::dispatch(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
 pub async fn StorageTransactionScope::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
-pub async fn StorageTransactionScope::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+pub async fn StorageTransactionScope::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise RuntimeError
 pub async fn StorageTransactionScope::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn StorageTransactionScope::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn StorageTransactionScope::is_active(Self) -> Bool
 pub fn[T] StorageTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) -> T) -> BusinessTransactionResult[T] raise RuntimeError
 
@@ -821,10 +831,11 @@ pub async fn TransactionalAuditContext::create_facts_batch(Self, String, Array[M
 pub fn TransactionalAuditContext::current_isolation(Self) -> @driver.IsolationLevel
 pub fn TransactionalAuditContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
 pub async fn TransactionalAuditContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
-pub async fn TransactionalAuditContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+pub async fn TransactionalAuditContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise RuntimeError
 pub async fn TransactionalAuditContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
 pub async fn TransactionalAuditContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn TransactionalAuditContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub async fn TransactionalAuditContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn TransactionalAuditContext::now_ms(Self) -> Int64
 pub impl RecordReader for TransactionalAuditContext
 

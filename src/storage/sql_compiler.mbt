@@ -3073,6 +3073,136 @@ fn compile_returning_columns_sql(
 }
 
 ///|
+fn hnsw_iterative_scan_sql(mode : HnswIterativeScan) -> String {
+  match mode {
+    HnswIterativeScan::Off => "SET LOCAL hnsw.iterative_scan = 'off'"
+    HnswIterativeScan::RelaxedOrder =>
+      "SET LOCAL hnsw.iterative_scan = 'relaxed_order'"
+    HnswIterativeScan::StrictOrder =>
+      "SET LOCAL hnsw.iterative_scan = 'strict_order'"
+  }
+}
+
+///|
+fn validate_distance_alias(
+  mapping : EntityMapping,
+  alias_name : String,
+) -> Unit raise StorageError {
+  if !@core.is_valid_identifier(alias_name) {
+    raise StorageError::InvalidQuery(
+      "include_distance_as alias '" +
+      alias_name +
+      "' must be a valid identifier",
+    )
+  }
+  if alias_name == "__axiom_total_count" || alias_name.has_prefix("__axiom_ck_") {
+    raise StorageError::InvalidQuery(
+      "include_distance_as alias '" +
+      alias_name +
+      "' conflicts with reserved internal column",
+    )
+  }
+  if mapping.column_by_property.contains(alias_name) {
+    raise StorageError::InvalidQuery(
+      "include_distance_as alias '" +
+      alias_name +
+      "' conflicts with existing property on " +
+      mapping.entity_name,
+    )
+  }
+  for col in mapping.columns {
+    if col.column_name == alias_name {
+      raise StorageError::InvalidQuery(
+        "include_distance_as alias '" +
+        alias_name +
+        "' conflicts with existing column on " +
+        mapping.entity_name,
+      )
+    }
+  }
+}
+
+///|
+fn find_first_distance_order_by(
+  order_by : Array[OrderBy],
+) -> (String, Array[Double], DistanceMetric)? {
+  for ob in order_by {
+    match ob.expr {
+      OrderByExpr::Distance(property~, vector~, metric~) =>
+        return Some((property, vector, metric))
+      _ => ()
+    }
+  }
+  None
+}
+
+///|
+fn ERStorage::compile_distance_select_projection(
+  self : ERStorage,
+  mapping : EntityMapping,
+  order_by : Array[OrderBy],
+  alias_name : String,
+  root_alias : String,
+  params : Array[@driver.SqlValue],
+  next_alias : Int32,
+) -> (String, Int32) raise StorageError {
+  validate_distance_alias(mapping, alias_name)
+  let (property, vector, metric) = match
+    find_first_distance_order_by(order_by) {
+    Some(d) => d
+    None =>
+      raise StorageError::InvalidQuery(
+        "include_distance_as requires an OrderByExpr::Distance in order_by",
+      )
+  }
+  let vec_lit = format_pg_vector_literal(vector)
+  let (expr_sql, na) = match
+    self.resolve_scalar_path(mapping, property, root_alias, params, next_alias) {
+    ResolvedScalarPath::DirectOrToOne(sql_expr~, next_alias=n, ..) =>
+      (sql_expr, n)
+    ResolvedScalarPath::ToManyChain(..) =>
+      raise StorageError::InvalidQuery(
+        "OrderByExpr::Distance does not support to-many relation path '" +
+        property +
+        "'",
+      )
+  }
+  if self.dialect == @driver.Dialect::Sqlite {
+    raise StorageError::Unsupported(
+      "OrderByExpr::Distance is not supported on SQLite (requires PostgreSQL pgvector)",
+    )
+  }
+  let op = match metric {
+    DistanceMetric::L2 => "<->"
+    DistanceMetric::Cosine => "<=>"
+    DistanceMetric::InnerProduct => "<#>"
+  }
+  params.push(@driver.SqlValue::Text(vec_lit))
+  let dist_sql = "(" +
+    expr_sql +
+    " " +
+    op +
+    " " +
+    self.dialect.placeholder(params.length()) +
+    "::vector) AS " +
+    self.dialect.quote_identifier(alias_name)
+  (dist_sql, na)
+}
+
+///|
+fn decode_virtual_distance_value(
+  raw : @driver.SqlValue,
+) -> @driver.SqlValue raise StorageError {
+  if raw.is_null() {
+    @driver.SqlValue::Null
+  } else {
+    @driver.SqlValue::Float(
+      parse_double_from_sql_value(raw, "include_distance_as"),
+    )
+  }
+}
+
+///|
 fn ERStorage::build_select_sql_for_props(
   self : ERStorage,
   mapping : EntityMapping,
@@ -3082,6 +3212,7 @@ fn ERStorage::build_select_sql_for_props(
   modifier~ : Modifier? = None,
   for_update~ : Bool = false,
   lock_mode~ : RowLockMode? = None,
+  include_distance_as~ : String? = None,
 ) -> (String, Array[@driver.SqlValue]) raise StorageError {
   let root_alias = "t0"
   let selected_cols : Array[String] = []
@@ -3094,13 +3225,24 @@ fn ERStorage::build_select_sql_for_props(
     )
   }
   let params : Array[@driver.SqlValue] = []
-  let (where_sql, after_where_alias) = self.compile_match_exp_with_alias(
-    mapping, match_exp, root_alias, params, 1,
-  )
   let order_by = match modifier {
     Some(m) => m.order_by
     None => []
   }
+  let mut cur_alias = 1
+  match include_distance_as {
+    Some(alias_name) => {
+      let (dist_col_sql, na) = self.compile_distance_select_projection(
+        mapping, order_by, alias_name, root_alias, params, cur_alias,
+      )
+      selected_cols.push(dist_col_sql)
+      cur_alias = na
+    }
+    None => ()
+  }
+  let (where_sql, after_where_alias) = self.compile_match_exp_with_alias(
+    mapping, match_exp, root_alias, params, cur_alias,
+  )
   let (order_sql, _) = self.compile_order_by_sql(
     mapping, order_by, root_alias, params, after_where_alias,
   )

@@ -2369,6 +2369,8 @@ async fn ERStorage::find_with_query_fn(
   modifier~ : Modifier? = None,
   for_update~ : Bool = false,
   lock_mode~ : RowLockMode? = None,
+  include_distance_as~ : String? = None,
+  before_query~ : (async () -> Unit)? = None,
 ) -> Array[Record] raise StorageError {
   let (mapping, view_match_opt) = self.resolve_entity_target(entity_name)
   let effective_match = match view_match_opt {
@@ -2388,7 +2390,22 @@ async fn ERStorage::find_with_query_fn(
       )
   }
 
-  // Up-front validation of modifier and every requested relation query (fails fast even on 0 parent rows)
+  // Up-front validation of include_distance_as, modifier, and every requested relation query
+  match include_distance_as {
+    Some(alias_name) => {
+      validate_distance_alias(mapping, alias_name)
+      let ob_list = match modifier {
+        Some(m) => m.order_by
+        None => []
+      }
+      if find_first_distance_order_by(ob_list) is None {
+        raise StorageError::InvalidQuery(
+          "include_distance_as requires an OrderByExpr::Distance in order_by",
+        )
+      }
+    }
+    None => ()
+  }
   self.validate_modifier(mapping, modifier)
   let internal_select_props : Array[String] = []
   for p in visible_props {
@@ -2446,16 +2463,33 @@ async fn ERStorage::find_with_query_fn(
     modifier~,
     for_update~,
     lock_mode~,
+    include_distance_as~,
   )
+  match before_query {
+    Some(f) => f() catch { err => raise lift_driver_or_storage_error(err) }
+    None => ()
+  }
   let rows = run_query(sql, params) catch {
     err => raise lift_driver_or_storage_error(err)
   }
+  let dist_col_idx = internal_select_props.length()
   let parent_internals : Array[Map[String, @driver.SqlValue]] = []
   let out : Array[Record] = []
   for row in rows {
     let decoded = self.decode_row_to_fields(mapping.column_by_property, row)
     parent_internals.push(decoded)
     let visible = extract_visible_fields(decoded, visible_props)
+    match include_distance_as {
+      Some(alias_name) => {
+        let raw_dist = if dist_col_idx < row.values.length() {
+          row.values[dist_col_idx]
+        } else {
+          @driver.SqlValue::Null
+        }
+        visible.set(alias_name, decode_virtual_distance_value(raw_dist))
+      }
+      None => ()
+    }
     out.push(Record::new(fields=visible))
   }
   for rq in rel_queries {
@@ -2467,7 +2501,9 @@ async fn ERStorage::find_with_query_fn(
 ///|
 /// Queries records matching `match_exp` inside an active transaction,
 /// supporting `All`, `Fields`, and multi-level Arena `Tree` relation hydration,
-/// cross-dialect `Modifier` sorting/pagination, and optional PostgreSQL row locking
+/// cross-dialect `Modifier` sorting/pagination, optional virtual vector distance projection
+/// (`include_distance_as`), PostgreSQL `HnswIterativeScan` (`SET LOCAL hnsw.iterative_scan`),
+/// and optional PostgreSQL row locking
 /// (`lock_mode`: `ForUpdate`, `ForShare`, `ForUpdateSkipLocked`; `for_update` kept for backward compatibility).
 pub async fn ERStorage::find_in_tx(
   self : ERStorage,
@@ -2479,6 +2515,8 @@ pub async fn ERStorage::find_in_tx(
   modifier~ : Modifier? = None,
   for_update~ : Bool = false,
   lock_mode~ : RowLockMode? = None,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : HnswIterativeScan? = None,
 ) -> Array[Record] raise StorageError {
   self.find_with_query_fn(
     async fn(sql, params) { tx.query(sql, params) },
@@ -2489,12 +2527,23 @@ pub async fn ERStorage::find_in_tx(
     modifier~,
     for_update~,
     lock_mode~,
+    include_distance_as~,
+    before_query=match (self.dialect, iterative_scan) {
+      (@driver.Dialect::Postgres, Some(mode)) =>
+        Some(async fn() {
+          let _ = tx.execute(hnsw_iterative_scan_sql(mode), []) catch {
+            err => raise StorageError::Driver(err)
+          }
+        })
+      _ => None
+    },
   )
 }
 
 ///|
 /// Queries at most one record matching `match_exp` inside an active transaction,
-/// with optional `Modifier` ordering and PostgreSQL row locking (`lock_mode` / `for_update`).
+/// with optional `Modifier` ordering, virtual distance projection, HNSW iterative scan,
+/// and PostgreSQL row locking (`lock_mode` / `for_update`).
 pub async fn ERStorage::find_one_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -2504,6 +2553,8 @@ pub async fn ERStorage::find_one_in_tx(
   modifier~ : Modifier? = None,
   for_update~ : Bool = false,
   lock_mode~ : RowLockMode? = None,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : HnswIterativeScan? = None,
 ) -> Record? raise StorageError {
   let rows = self.find_in_tx(
     tx,
@@ -2514,6 +2565,8 @@ pub async fn ERStorage::find_one_in_tx(
     modifier~,
     for_update~,
     lock_mode~,
+    include_distance_as~,
+    iterative_scan~,
   )
   if rows.length() == 0 {
     None
@@ -5050,6 +5103,8 @@ pub async fn ERStorage::find_relations(
 
 ///|
 /// Queries records outside an explicit transaction directly on `driver`.
+/// On PostgreSQL when `iterative_scan` is set, wraps execution in a short transaction so
+/// `SET LOCAL hnsw.iterative_scan` takes effect without polluting the connection pool.
 pub async fn ERStorage::find(
   self : ERStorage,
   driver : &@driver.DatabaseDriver,
@@ -5058,15 +5113,36 @@ pub async fn ERStorage::find(
   query~ : AttributeQuery = AttributeQuery::All,
   limit~ : Int32? = None,
   modifier~ : Modifier? = None,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : HnswIterativeScan? = None,
 ) -> Array[Record] raise StorageError {
-  self.find_with_query_fn(
-    async fn(sql, params) { driver.query(sql, params) },
-    entity_name,
-    match_exp,
-    query,
-    limit~,
-    modifier~,
-  )
+  match (self.dialect, iterative_scan) {
+    (@driver.Dialect::Postgres, Some(_)) =>
+      @driver.with_transaction(driver, async fn(tx) {
+        self.find_in_tx(
+          tx,
+          entity_name,
+          match_exp~,
+          query~,
+          limit~,
+          modifier~,
+          include_distance_as~,
+          iterative_scan~,
+        )
+      }) catch {
+        err => raise lift_driver_or_storage_error(err)
+      }
+    _ =>
+      self.find_with_query_fn(
+        async fn(sql, params) { driver.query(sql, params) },
+        entity_name,
+        match_exp,
+        query,
+        limit~,
+        modifier~,
+        include_distance_as~,
+      )
+  }
 }
 
 ///|
@@ -5078,6 +5154,8 @@ pub async fn ERStorage::find_one(
   match_exp : MatchExp,
   query~ : AttributeQuery = AttributeQuery::All,
   modifier~ : Modifier? = None,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : HnswIterativeScan? = None,
 ) -> Record? raise StorageError {
   let rows = self.find(
     driver,
@@ -5086,6 +5164,8 @@ pub async fn ERStorage::find_one(
     query~,
     limit=Some(1),
     modifier~,
+    include_distance_as~,
+    iterative_scan~,
   )
   if rows.length() == 0 {
     None

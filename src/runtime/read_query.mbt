@@ -16,14 +16,34 @@ async fn ReadExecutor::find_records(
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
   limit~ : Int32? = None,
   modifier~ : @storage.Modifier? = None,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
   match self {
     ReadExecutor::Driver(driver) =>
-      storage.find(driver, entity_name, match_exp~, query~, limit~, modifier~) catch {
+      storage.find(
+        driver,
+        entity_name,
+        match_exp~,
+        query~,
+        limit~,
+        modifier~,
+        include_distance_as~,
+        iterative_scan~,
+      ) catch {
         err => raise RuntimeError::Storage(err)
       }
     ReadExecutor::Tx(tx) =>
-      storage.find_in_tx(tx, entity_name, match_exp~, query~, limit~, modifier~) catch {
+      storage.find_in_tx(
+        tx,
+        entity_name,
+        match_exp~,
+        query~,
+        limit~,
+        modifier~,
+        include_distance_as~,
+        iterative_scan~,
+      ) catch {
         err => raise RuntimeError::Storage(err)
       }
   }
@@ -37,14 +57,32 @@ async fn ReadExecutor::find_one(
   match_exp : @storage.MatchExp,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
   modifier~ : @storage.Modifier? = None,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.Record? raise RuntimeError {
   match self {
     ReadExecutor::Driver(driver) =>
-      storage.find_one(driver, entity_name, match_exp, query~, modifier~) catch {
+      storage.find_one(
+        driver,
+        entity_name,
+        match_exp,
+        query~,
+        modifier~,
+        include_distance_as~,
+        iterative_scan~,
+      ) catch {
         err => raise RuntimeError::Storage(err)
       }
     ReadExecutor::Tx(tx) =>
-      storage.find_one_in_tx(tx, entity_name, match_exp, query~, modifier~) catch {
+      storage.find_one_in_tx(
+        tx,
+        entity_name,
+        match_exp,
+        query~,
+        modifier~,
+        include_distance_as~,
+        iterative_scan~,
+      ) catch {
         err => raise RuntimeError::Storage(err)
       }
   }
@@ -136,6 +174,8 @@ async fn ReadExecutor::find_page(
   order_by~ : Array[@storage.OrderBy] = [],
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
   match self {
     ReadExecutor::Driver(driver) =>
@@ -147,6 +187,8 @@ async fn ReadExecutor::find_page(
         order_by~,
         page~,
         include_total~,
+        include_distance_as~,
+        iterative_scan~,
       ) catch {
         err => raise RuntimeError::Storage(err)
       }
@@ -159,10 +201,105 @@ async fn ReadExecutor::find_page(
         order_by~,
         page~,
         include_total~,
+        include_distance_as~,
+        iterative_scan~,
       ) catch {
         err => raise RuntimeError::Storage(err)
       }
   }
+}
+
+///|
+/// Strips Pass 4 `@secret` and `@secretPii` columns from every hydrated `EquiJoinLookupSpec`
+/// target attached to `records.relations[lookup.alias_name]`.
+fn redact_equi_join_lookups(
+  plan : @core.CompiledSchemaPlan,
+  table_map : @storage.EntityToTableMap,
+  records : Array[@storage.Record],
+  lookups : Array[@storage.EquiJoinLookupSpec],
+) -> Array[@storage.Record] {
+  if lookups.length() == 0 || records.length() == 0 {
+    return records
+  }
+  let secrets_by_alias : Map[String, Map[String, Bool]] = Map([])
+  let mut any_secret = false
+  for lookup in lookups {
+    let secret_set = collect_secret_columns(
+      plan,
+      table_map,
+      lookup.target_entity,
+    )
+    if !secret_set.is_empty() {
+      any_secret = true
+      secrets_by_alias.set(lookup.alias_name, secret_set)
+    }
+  }
+  if !any_secret {
+    return records
+  }
+  let out : Array[@storage.Record] = []
+  for rec in records {
+    let clean_relations : Map[String, @storage.HydratedRelation] = Map([])
+    rec.relations.each(fn(alias_name, hrel) {
+      match secrets_by_alias.get(alias_name) {
+        Some(secret_set) => {
+          let redacted_hrel = match hrel {
+            @storage.HydratedRelation::One(None) =>
+              @storage.HydratedRelation::One(None)
+            @storage.HydratedRelation::One(Some(rr)) =>
+              @storage.HydratedRelation::One(
+                Some(
+                  @storage.RelatedRecord::new(
+                    fields=strip_secret_fields_map(rr.fields, secret_set),
+                    nested_nodes=rr.nested_nodes,
+                    nested_links=rr.nested_links,
+                  ),
+                ),
+              )
+            @storage.HydratedRelation::Many(list) =>
+              @storage.HydratedRelation::Many(
+                list.map(fn(rr) {
+                  @storage.RelatedRecord::new(
+                    fields=strip_secret_fields_map(rr.fields, secret_set),
+                    nested_nodes=rr.nested_nodes,
+                    nested_links=rr.nested_links,
+                  )
+                }),
+              )
+          }
+          clean_relations.set(alias_name, redacted_hrel)
+        }
+        None => clean_relations.set(alias_name, hrel)
+      }
+    })
+    out.push(@storage.Record::new(fields=rec.fields, relations=clean_relations))
+  }
+  out
+}
+
+///|
+async fn ReadExecutor::hydrate_lookups(
+  self : ReadExecutor,
+  storage : @storage.ERStorage,
+  records : Array[@storage.Record],
+  lookups : Array[@storage.EquiJoinLookupSpec],
+) -> Array[@storage.Record] raise RuntimeError {
+  let hydrated = match self {
+    ReadExecutor::Driver(driver) =>
+      storage.hydrate_equi_joins(driver, records, lookups) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+    ReadExecutor::Tx(tx) =>
+      storage.hydrate_equi_joins_in_tx(tx, records, lookups) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+  }
+  redact_equi_join_lookups(
+    storage.schema.plan(),
+    storage.table_map,
+    hydrated,
+    lookups,
+  )
 }
 
 ///|
@@ -685,6 +822,34 @@ fn strip_internal_id_from_records(
 }
 
 ///|
+fn is_property_path_secret(
+  plan : @core.CompiledSchemaPlan,
+  table_map : @storage.EntityToTableMap,
+  record_name : String,
+  path : String,
+) -> Bool {
+  let segs : Array[String] = []
+  for part in path.split(".") {
+    segs.push(part.to_owned())
+  }
+  let mut cur = record_name
+  for i = 0; i < segs.length(); i = i + 1 {
+    let seg = segs[i]
+    let secrets = collect_secret_columns(plan, table_map, cur)
+    if secrets.contains(seg) {
+      return true
+    }
+    if i + 1 < segs.length() {
+      match table_map.get_relation_endpoint(cur, seg) {
+        Some(ep) => cur = ep.target_entity
+        None => break
+      }
+    }
+  }
+  false
+}
+
+///|
 /// Executes the declarative `interaction.data` read query for an `ActionKind::Get`
 /// interaction via `reader`, monotonically merging `DataPolicy` and caller `GetQueryOptions`
 /// and applying full-depth Pass 4 `@secret` response redaction.
@@ -704,6 +869,15 @@ async fn Controller::execute_get_query_with_audit_ids(
   }
   let record_name = data_spec.record_name
   if self.storage.table_map.is_relation_or_relation_view(record_name) {
+    match caller_query {
+      Some(q) if q.include_distance_as is Some(_) =>
+        raise RuntimeError::Storage(
+          @storage.StorageError::InvalidQuery(
+            "include_distance_as is not supported on relation targets",
+          ),
+        )
+      _ => ()
+    }
     let rels = reader.find_relations(self.storage, record_name)
     let captured : Array[String] = []
     if capture_ids {
@@ -726,9 +900,22 @@ async fn Controller::execute_get_query_with_audit_ids(
     Some(p) => (p.match_exp, p.attribute_query, p.modifier)
     None => (None, [], None)
   }
-  let (caller_match, caller_attr, caller_mod) = match caller_query {
-    Some(q) => (q.match_exp, q.attribute_query, q.modifier)
-    None => (None, None, None)
+  let (
+    caller_match,
+    caller_attr,
+    caller_mod,
+    caller_dist_alias,
+    caller_iter_scan,
+  ) = match caller_query {
+    Some(q) =>
+      (
+        q.match_exp,
+        q.attribute_query,
+        q.modifier,
+        q.include_distance_as,
+        q.iterative_scan,
+      )
+    None => (None, None, None, None, None)
   }
   let effective_match = merge_get_match_exp(policy_match, caller_match)
   let effective_query = merge_get_attribute_query(
@@ -737,6 +924,31 @@ async fn Controller::execute_get_query_with_audit_ids(
     caller_attr,
   )
   let effective_modifier = merge_get_modifier(policy_mod, caller_mod)
+  // Protect @secret / @secretPii vector columns from distance ordering/projection leakage.
+  match effective_modifier {
+    Some(m) =>
+      for ob in m.order_by {
+        match ob.expr {
+          @storage.OrderByExpr::Distance(property~, ..) =>
+            if is_property_path_secret(
+                self.schema.plan(),
+                self.storage.table_map,
+                record_name,
+                property,
+              ) {
+              raise RuntimeError::admission_denied(
+                interaction=interaction.name,
+                condition="FieldSensitivity::Secret",
+                reason="vector distance query on secret property '" +
+                  property +
+                  "' is not permitted",
+              )
+            }
+          _ => ()
+        }
+      }
+    None => ()
+  }
   let injected_internal_id = capture_ids &&
     !query_includes_id_field(effective_query)
   let exec_query = if injected_internal_id {
@@ -750,6 +962,8 @@ async fn Controller::execute_get_query_with_audit_ids(
     match_exp=effective_match,
     query=exec_query,
     modifier=effective_modifier,
+    include_distance_as=caller_dist_alias,
+    iterative_scan=caller_iter_scan,
   )
   let captured : Array[String] = []
   if capture_ids {

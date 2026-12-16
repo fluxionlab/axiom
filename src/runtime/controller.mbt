@@ -239,6 +239,8 @@ pub async fn ConditionCheckContext::find_page(
   order_by~ : Array[@storage.OrderBy] = [],
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
   let page_res = self.reader.find_page(
     self.storage,
@@ -248,6 +250,8 @@ pub async fn ConditionCheckContext::find_page(
     order_by~,
     page~,
     include_total~,
+    include_distance_as~,
+    iterative_scan~,
   )
   for rec in page_res.items {
     append_record_secret_values(
@@ -259,6 +263,17 @@ pub async fn ConditionCheckContext::find_page(
     )
   }
   page_res
+}
+
+///|
+/// Batch-hydrates cross-entity equi-join lookups onto cloned `records` using constant
+/// $K$ parameterized SQL queries and automatic Pass 4 `@secret`/`@secretPii` redaction.
+pub async fn ConditionCheckContext::hydrate_lookups(
+  self : ConditionCheckContext,
+  records : Array[@storage.Record],
+  lookups : Array[@storage.EquiJoinLookupSpec],
+) -> Array[@storage.Record] raise RuntimeError {
+  self.reader.hydrate_lookups(self.storage, records, lookups)
 }
 
 ///|
@@ -745,6 +760,8 @@ pub async fn ActionWriteContext::find_page(
   order_by~ : Array[@storage.OrderBy] = [],
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
   let page_res = self.storage.find_page_in_tx(
     self.tx,
@@ -754,6 +771,8 @@ pub async fn ActionWriteContext::find_page(
     order_by~,
     page~,
     include_total~,
+    include_distance_as~,
+    iterative_scan~,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -767,6 +786,18 @@ pub async fn ActionWriteContext::find_page(
     )
   }
   page_res
+}
+
+///|
+/// Batch-hydrates cross-entity equi-join lookups onto cloned `records` inside the active
+/// transaction using constant $K$ parameterized SQL queries and automatic Pass 4
+/// `@secret`/`@secretPii` redaction.
+pub async fn ActionWriteContext::hydrate_lookups(
+  self : ActionWriteContext,
+  records : Array[@storage.Record],
+  lookups : Array[@storage.EquiJoinLookupSpec],
+) -> Array[@storage.Record] raise RuntimeError {
+  ReadExecutor::Tx(self.tx).hydrate_lookups(self.storage, records, lookups)
 }
 
 ///|
@@ -4746,8 +4777,18 @@ pub async fn Controller::find_records(
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
   modifier~ : @storage.Modifier? = None,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find(self.driver, entity_name, match_exp~, query~, modifier~) catch {
+  self.storage.find(
+    self.driver,
+    entity_name,
+    match_exp~,
+    query~,
+    modifier~,
+    include_distance_as~,
+    iterative_scan~,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -4760,8 +4801,18 @@ pub async fn Controller::find_one(
   match_exp : @storage.MatchExp,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
   modifier~ : @storage.Modifier? = None,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.Record? raise RuntimeError {
-  self.storage.find_one(self.driver, entity_name, match_exp, query~, modifier~) catch {
+  self.storage.find_one(
+    self.driver,
+    entity_name,
+    match_exp,
+    query~,
+    modifier~,
+    include_distance_as~,
+    iterative_scan~,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -4800,6 +4851,8 @@ pub async fn Controller::find_page(
   order_by~ : Array[@storage.OrderBy] = [],
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
   self.storage.find_page(
     self.driver,
@@ -4809,9 +4862,26 @@ pub async fn Controller::find_page(
     order_by~,
     page~,
     include_total~,
+    include_distance_as~,
+    iterative_scan~,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+}
+
+///|
+/// Batch-hydrates cross-entity equi-join lookups onto cloned `records` using constant
+/// $K$ deduplicated parameterized SQL queries and automatic Pass 4 `@secret`/`@secretPii` redaction.
+pub async fn Controller::hydrate_lookups(
+  self : Controller,
+  records : Array[@storage.Record],
+  lookups : Array[@storage.EquiJoinLookupSpec],
+) -> Array[@storage.Record] raise RuntimeError {
+  ReadExecutor::Driver(self.driver).hydrate_lookups(
+    self.storage,
+    records,
+    lookups,
+  )
 }
 
 ///|
