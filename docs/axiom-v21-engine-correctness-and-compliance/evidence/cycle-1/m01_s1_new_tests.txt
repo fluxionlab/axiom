@@ -1,0 +1,8 @@
+Finished. moon: ran 233 tasks, now up to date
+Finished. moon: ran 233 tasks, now up to date
+Finished. moon: ran 3 tasks, now up to date
+Finished. moon: ran 3 tasks, now up to date
+=== NEW TESTS AFTER TERMINOLOGY CLEANUP (native) ===
+Total tests: 6, passed: 6, failed: 0.
+=== NEW TESTS AFTER TERMINOLOGY CLEANUP (js) ===
+Total tests: 6, passed: 6, failed: 0.

@@ -1,0 +1,4 @@
+=== AFTER REQ-02 FIX: v21_concurrency_row_lock_test (native) ===
+Total tests: 2, passed: 2, failed: 0.
+=== AFTER REQ-02 FIX: v21_concurrency_row_lock_test (js) ===
+Total tests: 2, passed: 2, failed: 0.

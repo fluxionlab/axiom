@@ -1,0 +1,19 @@
+=== AFTER REQ-01 FIX ===
+ensure-pg.sh exit: 0
+--- docker inspect axiom-pg-test image ---
+pgvector/pgvector:pg18
+--- check vector.control inside axiom-pg-test ---
+/usr/share/postgresql/18/extension/vector.control
+--- check pg_extension in axiom_default (should NOT preinstall vector) ---
+plpgsql
+--- check isolated DB default no-vector + on-demand CREATE EXTENSION vector ---
+CREATE DATABASE
+Extensions before CREATE EXTENSION:
+plpgsql
+CREATE EXTENSION IF NOT EXISTS vector:
+CREATE EXTENSION
+Vector cosine distance query:
+1
+DROP DATABASE
+--- idempotent second run of ensure-pg.sh ---
+second ensure-pg.sh exit: 0

@@ -1,0 +1,4 @@
+=== R-03 verification: v2_modular_migration_contract_wbtest (native) ===
+Total tests: 6, passed: 6, failed: 0.
+=== R-03 verification: v2_modular_migration_contract_wbtest (js) ===
+Total tests: 6, passed: 6, failed: 0.

@@ -48,4 +48,29 @@
 
 ## 工作者提案
 
-（待 `M-01-S1` 工作者填写）
+- **目标步**：`M-01-S1`（对应条目 `REQ-01`、`REQ-02`、`REQ-03` 及风险 `R-03`；里程碑 `M-01` 保持 `开放`，待 `M-01-S2` 完成后标 `待审`）。
+- **检查点提交**：`8ddf34d8ce271adaf3485de08e718276cabd1066`（分支 `axiom-v21-engine-correctness-and-compliance`）。
+- **修改与新增文件清单**：
+  - `scripts/ensure-pg.sh`
+  - `src/storage/er_storage.mbt`
+  - `src/storage/filtered_views.mbt`
+  - `src/storage/v21_concurrency_row_lock_test.mbt`（新增）
+  - `src/runtime/row_locking.mbt`（新增）
+  - `src/runtime/controller.mbt`
+  - `src/runtime/business_transaction.mbt`
+  - `src/runtime/pkg.generated.mbti`
+  - `src/runtime/v21_row_lock_and_lock_records_test.mbt`（新增）
+  - `src/async_computations/v21_outbox_concurrency_test.mbt`（新增）
+  - `src/facade.mbt`
+  - `src/pkg.generated.mbti`
+- **执行的验证命令与退出码**：
+  - 修复前 `REQ-01` 基线探测（`docker inspect` / `vector.control` / `CREATE EXTENSION vector`）：输出记录于 `evidence/cycle-1/req01_before_red.txt`（旧 `postgres:18` 容器缺失 `vector.control`）。
+  - `bash scripts/ensure-pg.sh` + 隔离库扩展检查：退出 `0`（`evidence/cycle-1/req01_after_green.txt`）。
+  - `moon test --target native ./src/migration/v2_modular_migration_contract_wbtest.mbt`（6/6，退出 `0`）与 `NODE_PATH="$PWD/node_modules" moon test --target js ./src/migration/v2_modular_migration_contract_wbtest.mbt`（6/6，退出 `0`）（`evidence/cycle-1/r03_42704_neg_control.txt`）。
+  - 修复前 `REQ-02` 复现 `moon test --target native ./src/storage/v21_concurrency_row_lock_test.mbt`：失败（`1 != 0`，`evidence/cycle-1/req02_before_red.txt`）；修复后重跑 `native` 2/2、`js` 2/2，退出 `0`（`evidence/cycle-1/req02_after_green.txt`）。
+  - 受影响包与接口卫生全量检查（`bash scripts/ensure-pg.sh`、`moon fmt --check`、`moon info --target js`、`moon check --deny-warn` 三目标、`src/core` `wasm-gc` 38/38、`native` 与 `js` 下 `./src/storage ./src/runtime ./src/async_computations ./src/migration` 各 207/207）：退出 `0`（`evidence/cycle-1/m01_s1_gate_suite.txt`）。
+  - 测试名称规范化后复跑 `moon fmt --check`、`moon check --deny-warn --target native && moon check --deny-warn --target js` 及全部 3 个新增测试文件（`native` 6/6、`js` 6/6）：退出 `0`（`evidence/cycle-1/m01_s1_new_tests.txt`）。
+- **进度量本步实测值**：剩余未闭合编号要求数 `8`（`REQ-01`、`REQ-02`、`REQ-03` 已提交实现与双库双目标测试，待验收者独立复验确认；`R-03` 已有双目标 `42704` 负控与正向扩展实证待验收者退休）。
+- **实际投入**：活动墙钟约 19 分钟（含受影响 4 子包 `native` + `js` 全量回归约 1m39s）。
+- **下一步 / 复评 / 换量请求**：建议验收者核验 `M-01-S1` 并退休 `R-03` 后，将 `next-step` 推进至 `M-01-S2`（`REQ-04`）。无复评或换量请求。
+- **向主 agent 提过的问题及回答**：无。

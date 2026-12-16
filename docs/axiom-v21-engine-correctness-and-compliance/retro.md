@@ -80,3 +80,18 @@
 - **用量**：无
 - **活动墙钟**：< 1 分钟
 - **下一步**：等待工作者完成 `M-01-S1` 并提交检查点与「工作者提案」。
+
+## 步 M-01-S1 · 工作者
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-01-S1`（`REQ-01`、`REQ-02`、`REQ-03` 与 `R-03` 实证），提交检查点 `8ddf34d8ce271adaf3485de08e718276cabd1066` 并写入「工作者提案」，交付验收者复验（`M-01` 保持 `开放`）。
+- **上一轮预期核对**：由下一圈独立验收者核对。
+- **本轮预期与预计投入**：交付验收者核验 `M-01-S1` 全部三项不变量及 `R-03` 退休证据；预计验收者 5–8 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 检查点提交：`8ddf34d8ce271adaf3485de08e718276cabd1066`
+  - 工作者提案：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
+  - 运行与先红后绿证据：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-1/`（`req01_before_red.txt`、`req01_after_green.txt`、`r03_42704_neg_control.txt`、`req02_before_red.txt`、`req02_after_green.txt`、`m01_s1_new_tests.txt`、`m01_s1_gate_suite.txt`）
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 19 分钟
+- **下一步**：交由主 agent 派发独立验收者执行圈 `c=1` 验收。
