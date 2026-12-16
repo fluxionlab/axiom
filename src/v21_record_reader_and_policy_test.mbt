@@ -1641,7 +1641,7 @@ async fn run_policy_decision_and_action_rejected_suite(
 }
 
 ///|
-async test "REQ-01 RecordReader unified trait across all 8 types (generic + trait object) on SQLite and PostgreSQL" {
+async test "RecordReader unified trait across all 8 types (generic + trait object) on SQLite and PostgreSQL" {
   let sq : &@axiom.DatabaseDriver = (
     @axiom.SqliteDriver::open_memory() : &@axiom.DatabaseDriver)
   run_record_reader_all_8_types_suite(sq)
@@ -1653,7 +1653,7 @@ async test "REQ-01 RecordReader unified trait across all 8 types (generic + trai
 }
 
 ///|
-async test "REQ-02 PolicyDecision, Condition.violation_code, structured AdmissionDenied & ActionRejected with secret redaction on SQLite and PostgreSQL" {
+async test "PolicyDecision, Condition.violation_code, structured AdmissionDenied & ActionRejected with secret redaction on SQLite and PostgreSQL" {
   let sq : &@axiom.DatabaseDriver = (
     @axiom.SqliteDriver::open_memory() : &@axiom.DatabaseDriver)
   run_policy_decision_and_action_rejected_suite(sq)

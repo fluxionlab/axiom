@@ -1,5 +1,5 @@
 ///|
-/// Root `@axiom` facade end-to-end contract for REQ-04 & REQ-05:
+/// Root `@axiom` facade end-to-end contract for Mealy `RecordStateMachine` & atomic insert materialization:
 /// verifies top-level re-exports (`BoolExp::field_ref`, `RecordStateTransferSpec::from_many`,
 /// `RecordStateTransferSpec::source_states`, `RecordStateMachineSpec.initial_state_rules`),
 /// `OutboxSpec.match_exp` with `BoolExp::FieldRef`, and `ManagedRuntime` parity on SQLite & Postgres.
@@ -168,7 +168,7 @@ async fn run_v21_mealy_facade_case(
 }
 
 ///|
-async test "REQ-04/REQ-05 root @axiom facade Mealy RSM, atomic init, and Outbox FieldRef (SQLite & Postgres)" {
+async test "Root @axiom facade Mealy RSM, atomic init, and Outbox FieldRef (SQLite & Postgres)" {
   let sqlite = @axiom.SqliteDriver::open_memory()
   let sdrv : &@axiom.DatabaseDriver = (sqlite : &@axiom.DatabaseDriver)
   defer @async.protect_from_cancel(async fn() { sdrv.close() })

@@ -1,12 +1,12 @@
 ///|
-/// Axiom v2.1 REQ-04 & REQ-05 static compiler tests (runs on wasm-gc, native, js):
+/// Axiom v2.1 Mealy `RecordStateMachine` & `BoolExp::FieldRef` static compiler tests (runs on wasm-gc, native, js):
 /// - `BoolExp::FieldRef` referenced_keys, compile-time field validation & negative controls
 /// - `RecordStateTransferSpec` multi-source `from_states` (`source_states`, `from_many`)
 ///   and `host_match : BoolExp?` compile validation, Theorem 2 DAG, Pass 3 & Pass 5
 /// - `RecordStateMachineSpec.initial_state_rules` compile validation & negative controls
 
 ///|
-test "REQ-04 BoolExp::FieldRef referenced_keys and compile validation (positive & negative)" {
+test "BoolExp::FieldRef referenced_keys and compile validation (positive & negative)" {
   let expr = @core.BoolExp::and_(
     @core.BoolExp::field_ref(
       "retry_count",
@@ -92,7 +92,7 @@ test "REQ-04 BoolExp::FieldRef referenced_keys and compile validation (positive 
 }
 
 ///|
-test "REQ-04 Mealy RecordStateTransferSpec from_states, host_match, Pass 3/5 and negative controls" {
+test "Mealy RecordStateTransferSpec from_states, host_match, Pass 3/5 and negative controls" {
   // Helper constructor & source_states deduplication
   let tr_many = @core.RecordStateTransferSpec::from_many(
     from_states=["pending", "running", "pending"],
@@ -357,7 +357,7 @@ test "REQ-04 Mealy RecordStateTransferSpec from_states, host_match, Pass 3/5 and
 }
 
 ///|
-test "REQ-05 RecordStateMachineSpec initial_state_rules compile validation and Theorem 2 cycle detection" {
+test "RecordStateMachineSpec initial_state_rules compile validation and Theorem 2 cycle detection" {
   let states = [
     @core.StateNodeSpec::new("standard"),
     @core.StateNodeSpec::new("vip"),

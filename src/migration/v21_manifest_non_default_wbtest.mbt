@@ -83,7 +83,7 @@ test "v2.1 MigrationManifest omits default auto_create_host and allow_implicit_c
 }
 
 ///|
-test "REQ-04/REQ-05 MigrationManifest BoolExp::FieldRef codec & non-default from_states/host_match/initial_state_rules (zero drift on defaults)" {
+test "MigrationManifest BoolExp::FieldRef codec & non-default from_states/host_match/initial_state_rules (zero drift on defaults)" {
   // 1. BoolExp::FieldRef encode -> decode round-trip & extract_bool_exp_atom_keys
   let fr_exp = @core.BoolExp::and_(
     @core.BoolExp::field_ref(

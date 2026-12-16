@@ -1,19 +1,19 @@
 ///|
-/// Axiom v2.1 REQ-04 & REQ-05 dual-database (SQLite + real PostgreSQL 18),
+/// Axiom v2.1 Mealy `RecordStateMachine` & atomic insert materialization dual-database (SQLite + real PostgreSQL 18),
 /// dual-target (native + js) contract & concurrency tests:
-/// - REQ-04: Mealy `RecordStateTransferSpec` multi-source `from_states`,
+/// - Mealy `RecordStateTransferSpec` multi-source `from_states`,
 ///   `host_match` (literal & `BoolExp::FieldRef` column-to-column comparison),
 ///   unsatisfied `host_match` -> Skip (no transition), CAS real-state matching
 ///   (`cur_state != tr.current`), ambiguity rejection, PG concurrent CAS &
 ///   multi-source self-loop row lock zero lost updates.
-/// - REQ-05: `RecordStateMachineSpec.initial_state_rules` with literal
+/// - `RecordStateMachineSpec.initial_state_rules` with literal
 ///   `default_value` overlay + atomic insert-time materialization of `NOT NULL`
 ///   `state_property` and `version_property = 0` across `Controller`,
 ///   `ActionWriteContext`, and `BusinessTransactionScope` (single & batch),
 ///   same-transaction visibility before scheduler propagation, `fence_property`
 ///   protection, `DerivedFieldGuard` preservation, `compute_full` idempotency,
 ///   custom `compute_value_name` fallback, and relation-hosted `NOT NULL` RSM.
-/// - REQ-04: `BoolExp::FieldRef` end-to-end across `FilteredEntity`, `Count`
+/// - `BoolExp::FieldRef` end-to-end across `FilteredEntity`, `Count`
 ///   IVM, and `AdmissionLockMode::MatchLock`.
 
 ///|
@@ -463,7 +463,7 @@ async fn run_mealy_rsm_case(
 }
 
 ///|
-async test "REQ-04 Mealy RecordStateTransferSpec from_states & host_match (SQLite & Postgres)" {
+async test "Mealy RecordStateTransferSpec from_states & host_match (SQLite & Postgres)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sdrv : &@driver.DatabaseDriver = (sqlite : &@driver.DatabaseDriver)
   defer @async.protect_from_cancel(async fn() { sdrv.close() })
@@ -475,7 +475,7 @@ async test "REQ-04 Mealy RecordStateTransferSpec from_states & host_match (SQLit
 }
 
 ///|
-async test "REQ-04 Postgres concurrent multi-source CAS & self-loop row lock (zero lost update)" {
+async test "Postgres concurrent multi-source CAS & self-loop row lock (zero lost update)" {
   @driver.with_isolated_pg_db("v21_mealy_pg_conc", async fn(pg) {
     let drv : &@driver.DatabaseDriver = (pg : &@driver.DatabaseDriver)
     let job = @core.Entity::new("ConcMealyJob", properties=[
@@ -1128,7 +1128,7 @@ async fn run_atomic_init_rules_case(
 }
 
 ///|
-async test "REQ-05 RecordStateMachineSpec initial_state_rules & atomic NOT NULL insert materialization (SQLite & Postgres)" {
+async test "RecordStateMachineSpec initial_state_rules & atomic NOT NULL insert materialization (SQLite & Postgres)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sdrv : &@driver.DatabaseDriver = (sqlite : &@driver.DatabaseDriver)
   defer @async.protect_from_cancel(async fn() { sdrv.close() })
@@ -1312,7 +1312,7 @@ async fn run_field_ref_e2e_case(
 }
 
 ///|
-async test "REQ-04 BoolExp::FieldRef end-to-end across FilteredEntity, Count IVM, and MatchLock (SQLite & Postgres)" {
+async test "BoolExp::FieldRef end-to-end across FilteredEntity, Count IVM, and MatchLock (SQLite & Postgres)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sdrv : &@driver.DatabaseDriver = (sqlite : &@driver.DatabaseDriver)
   defer @async.protect_from_cancel(async fn() { sdrv.close() })
@@ -1324,7 +1324,7 @@ async test "REQ-04 BoolExp::FieldRef end-to-end across FilteredEntity, Count IVM
 }
 
 ///|
-async fn run_def01_shared_event_truth_table_case(
+async fn run_shared_event_host_match_truth_table_case(
   drv : &@driver.DatabaseDriver,
   label : String,
 ) -> Unit {
@@ -1428,9 +1428,9 @@ async fn run_def01_shared_event_truth_table_case(
     ],
   )
   let schema = @core.Schema::compile([
-    @core.SchemaModule::new("def01_mod", entities=[job, evt], computation_bindings=[
+    @core.SchemaModule::new("shared_evt_truth_mod", entities=[job, evt], computation_bindings=[
       @core.ComputationBinding::new(
-        id=Some("rsm_def01"),
+        id=Some("rsm_shared_evt_truth"),
         target=@core.BindingTarget::Properties(record="SharedEvtJob", properties=[
           "status", "ver",
         ]),
@@ -1442,7 +1442,7 @@ async fn run_def01_shared_event_truth_table_case(
   @computations.register_builtin_computations_on_controller(ctrl)
   ctrl.setup()
 
-  // Case 3 (DEF-01): cur_state='running' has T1/T3 whose host_match are ALL false,
+  // Case 3 (host_match guard priority): cur_state='running' has T1/T3 whose host_match are ALL false,
   // while another state 'retrying' has unconditional T2 -> MUST Skip (no StateCasMismatch)!
   let j1 = ctrl.create_fact(
     "SharedEvtJob",
@@ -1589,14 +1589,14 @@ async fn run_def01_shared_event_truth_table_case(
 }
 
 ///|
-async test "REQ-04 DEF-01 multi-state shared trigger event with host_match 5-case truth table (SQLite & Postgres)" {
+async test "Mealy multi-state shared trigger event with host_match 5-case truth table (SQLite & Postgres)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sdrv : &@driver.DatabaseDriver = (sqlite : &@driver.DatabaseDriver)
   defer @async.protect_from_cancel(async fn() { sdrv.close() })
-  run_def01_shared_event_truth_table_case(sdrv, "sqlite")
+  run_shared_event_host_match_truth_table_case(sdrv, "sqlite")
 
-  @driver.with_isolated_pg_db("v21_def01_truth", async fn(pg) {
-    run_def01_shared_event_truth_table_case(
+  @driver.with_isolated_pg_db("v21_host_match_truth", async fn(pg) {
+    run_shared_event_host_match_truth_table_case(
       (pg : &@driver.DatabaseDriver),
       "postgres",
     )
@@ -1693,7 +1693,7 @@ async fn assert_raw_sql_fails(
 }
 
 ///|
-async fn run_def02_real_db_not_null_case(
+async fn run_real_db_not_null_ddl_parity_case(
   drv : &@driver.DatabaseDriver,
   label : String,
 ) -> Unit {
@@ -1795,7 +1795,7 @@ async fn run_def02_real_db_not_null_case(
 
   let schema = @core.Schema::compile([
     @core.SchemaModule::new(
-      "def02_nn_mod",
+      "real_db_nn_mod",
       entities=[nn_ent, nn_child, nn_custom, nn_u, nn_g, nn_ma, nn_mb, nn_m_all],
       relations=[nn_rel, nn_ra, nn_rb, nn_r_all],
       computation_bindings=[
@@ -2103,13 +2103,16 @@ async fn run_def02_real_db_not_null_case(
 }
 
 ///|
-async test "REQ-05 DEF-02 real DB NOT NULL DDL & raw SQL NULL rejection across Entity, Relation, MergedEntity & MergedRelation (SQLite & Postgres)" {
+async test "RecordStateMachine real DB NOT NULL DDL & raw SQL NULL rejection across Entity, Relation, MergedEntity & MergedRelation (SQLite & Postgres)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sdrv : &@driver.DatabaseDriver = (sqlite : &@driver.DatabaseDriver)
   defer @async.protect_from_cancel(async fn() { sdrv.close() })
-  run_def02_real_db_not_null_case(sdrv, "sqlite")
+  run_real_db_not_null_ddl_parity_case(sdrv, "sqlite")
 
-  @driver.with_isolated_pg_db("v21_def02_notnull", async fn(pg) {
-    run_def02_real_db_not_null_case((pg : &@driver.DatabaseDriver), "postgres")
+  @driver.with_isolated_pg_db("v21_rsm_notnull_ddl", async fn(pg) {
+    run_real_db_not_null_ddl_parity_case(
+      (pg : &@driver.DatabaseDriver),
+      "postgres",
+    )
   })
 }
