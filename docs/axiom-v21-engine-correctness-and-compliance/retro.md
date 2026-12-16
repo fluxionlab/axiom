@@ -197,3 +197,18 @@
 - **用量**：无
 - **活动墙钟**：< 1 分钟
 - **下一步**：等待新工作者完成 `M-02-S1`（`REQ-06` + `REQ-05` 编译期部分）并提交检查点与「工作者提案」。
+
+## 步 M-02-S1 · 工作者
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-02-S1`（`REQ-06` 全仓 B1 闭合与全渠道子串脱敏、`MigrationManifest` 非默认敏感度编码且 `Public` 零哈希漂移，及 `REQ-05` 编译期纯 `DataBased` 派生列 `@pii`/`@secret_pii` 无条件拒绝与 `CompileOptions::strict()`），提交代码检查点 `483b26062d7b076784f53edfd2b407d9cef687d8` 并写入「工作者提案」，`M-02` 保持 `开放`，交付验收者执行圈 `c=3` 复验。
+- **上一轮预期核对**：由下一圈独立验收者核对。
+- **本轮预期与预计投入**：交付验收者核验 `M-02-S1` 四项不变量、B1 人口清查与三目标受影响包门禁；预计验收者 5–8 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点提交：`483b26062d7b076784f53edfd2b407d9cef687d8`
+  - 工作者提案：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
+  - 先红后绿、B1 审计与门禁证据：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-3/`（`m02_s1_before_red.txt`、`m02_s1_b1_audit.txt`、`m02_s1_after_green_new_tests.txt`、`m02_s1_gates.txt`）
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 20 分钟
+- **下一步**：交由主 agent 派发独立验收者执行圈 `c=3` 验收。

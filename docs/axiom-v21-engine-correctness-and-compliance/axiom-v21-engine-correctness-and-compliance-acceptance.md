@@ -57,4 +57,25 @@
 
 ## 工作者提案
 
-（待 `M-02-S1` 工作者填写）
+- **步编号与代码检查点**：`M-02-S1`（代码提交 `483b26062d7b076784f53edfd2b407d9cef687d8`，里程碑 `M-02` 保持 `开放`）。
+- **交付与修改文件清单**：
+  - `src/core/annotations.mbt`：新增 `FieldSensitivity::SecretPii(subject_kind~ : String, subject_key_path~ : String)` 及 `is_secret()` / `pii_target()` / `is_pii()`。
+  - `src/core/open_schema.mbt`：在 `CompileOptions` 新增 `enforce_pii_subject_entities : Bool`，增补 `CompileOptions::new(...)` 与 `CompileOptions::strict()`（`default()` 与 `legacy_compat()` 保持 `false`）。
+  - `src/core/schema.mbt`：`validate_field_annotations` 支持 `SecretPii`；新增 `Schema::data_based_derived_fields()` 与 `Schema::is_data_based_derived_field(...)`。
+  - `src/core/compile.mbt`：新增 `validate_pii_annotations`，无条件拒绝纯 `DataBased` 派生属性列标注 `Pii`/`SecretPii`（`SchemaError::ConflictingDeclaration`），并在 `enforce_pii_subject_entities == true` 时校验实体/关系属性与交互载荷 `subject_kind` 对应已声明 `Entity`（`SchemaError::UnknownReference`）。
+  - `src/core/compiler_passes.mbt`：Pass 4 交互载荷与记录标注收集按 `is_secret()` 与显式 `SecretPii` 分支同时写入 `redacted_secret_columns` 与 `pii_bindings`。
+  - `src/storage/secret_sanitize.mbt`：`sanitize_secret_text` 升级为单遍重叠区间合并替换（空串安全、重叠无尾漏、不重扫 `[REDACTED]`）。
+  - `src/runtime/compliance.mbt`、`src/runtime/controller.mbt`、`src/runtime/row_locking.mbt`、`src/runtime/business_transaction.mbt`：闭合 `SecretPii` 收集与 `ConditionCheckContext`/`ActionWriteContext`/`BusinessTransactionScope` 读/写触达秘密值追踪，确保 `RuntimeError` 全渠道脱敏。
+  - `src/async_computations/outbox.mbt`、`src/async_computations/scheduled_trigger.mbt`：闭合 `SecretPii` 收集；新增共享事务内查表采集函数 `collect_target_record_secrets_in_tx`；`OutboxEngine::fail_outbox`（新增可选 `secret_values~ : Array[String] = []`）与 `ScheduledTriggerEngine::record_trigger_failure` 写入 `last_error` 与返回错误前统一执行 `sanitize_secret_text`。
+  - `src/migration/manifest.mbt`、`src/migration/diff.mbt`：`PropertyManifest` 新增 `sensitivity_json : Json?`，仅非 `Public` 写入 JSON（`Public` 省略键），`diff_property_lists` 识别敏感度变更。
+  - 生成接口文件（`moon info`）：`src/core/pkg.generated.mbti`、`src/async_computations/pkg.generated.mbti`、`src/migration/pkg.generated.mbti`（`src/facade.mbt` 已重导出 `FieldSensitivity` 与 `CompileOptions`）。
+  - 新增与扩展测试：`src/core/v21_secret_pii_and_compile_test.mbt`、`src/storage/v21_secret_sanitize_test.mbt`、`src/runtime/v21_secret_pii_runtime_test.mbt`、`src/async_computations/v21_secret_pii_channels_test.mbt`、`src/migration/v21_sensitivity_manifest_wbtest.mbt`、`src/facade_test.mbt`。
+- **执行的验证命令、退出码与证据索引**：
+  - 修复前先红复现（3 项目标断言失败）：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-3/m02_s1_before_red.txt`
+  - B1 全仓 `rg` 人口清查与 `native`/`js` `.mbti` 零分叉检查（退出 `0`，裸等比较 `0`）：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-3/m02_s1_b1_audit.txt`
+  - 新增测试三目标运行（`core wasm-gc` 4/4、`native` 14/14、`js` 14/14，退出 `0`）：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-3/m02_s1_after_green_new_tests.txt`
+  - 完整 `M-02-S1` 门禁套件（`moon fmt --check`、`moon check --deny-warn` 三目标、`core wasm-gc` 42/42、`native` 受影响子包 + 根包 309/309、`js` 受影响子包 + 根包 309/309，`AXIOM_Q06_SNAPSHOT` `v1_model_hash=3341b4f1...`/`v2_model_hash=3979ad27...` 与 `cycle-2` 一致，退出 `0`）：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-3/m02_s1_gates.txt`
+- **进度量本步实测值与来源**：待验收者独立复验确认后更新（若验收通过 `REQ-06` 闭合，剩余未闭合编号要求数由 `7` 降至 `6`；`REQ-05` 运行时部分留待 `M-02-S2`）。
+- **实际投入**：约 20 分钟（含三目标门禁实跑 1m25s）。
+- **下一步请求**：由验收者执行圈 `c=3` 独立验收；若接受，下一步推进至 `M-02-S2`（实现 `REQ-05` 运行时部分、运行完整 `bash scripts/ci.sh` 并标 `M-02` `待审`）。
+- **向主 agent 提过的问题及回答**：无。

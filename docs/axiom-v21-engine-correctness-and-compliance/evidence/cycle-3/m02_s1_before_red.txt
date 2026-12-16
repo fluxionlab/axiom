@@ -1,0 +1,13 @@
+=== RED 1: core pure DataBased @pii compile rejection ===
+[fluxionlab/axiom] test core/v21_secret_pii_and_compile_test.mbt:2 ("REQ-05 compile-time: Schema::compile unconditionally rejects FieldSensitivity::Pii on pure DataBased derived properties") failed: src/core/v21_secret_pii_and_compile_test.mbt:38:3-38:78@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 1, passed: 0, failed: 1.
+
+=== RED 2: storage sanitize_secret_text overlapping/placeholder collision ===
+[fluxionlab/axiom] test storage/v21_secret_sanitize_test.mbt:2 ("REQ-06 sanitize_secret_text handles overlapping secrets, placeholder collisions, and empty strings safely") failed: src/storage/v21_secret_sanitize_test.mbt:3:3-3:90@fluxionlab/axiom FAILED: `"tok=ab[REDACTED]" != "tok=[REDACTED]"`
+diff:
+-"tok=ab[REDACTED]" +"tok=[REDACTED]"
+Total tests: 1, passed: 0, failed: 1.
+
+=== RED 3: async_computations Outbox & ScheduledTrigger last_error leak ===
+[fluxionlab/axiom] test async_computations/v21_secret_pii_channels_test.mbt:7 ("REQ-06 red-first: OutboxEngine::fail_outbox and ScheduledTriggerEngine::drain_due_triggers scrub DB secret substrings from last_error") failed: src/async_computations/v21_secret_pii_channels_test.mbt:130:3-130:44@fluxionlab/axiom FAILED: `true` is not false
+Total tests: 1, passed: 0, failed: 1.

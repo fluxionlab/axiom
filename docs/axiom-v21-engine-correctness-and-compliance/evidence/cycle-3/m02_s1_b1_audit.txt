@@ -1,0 +1,62 @@
+=== B1 Audit 1: All FieldSensitivity / .sensitivity occurrences in non-test src/ ===
+src/migration/diff.mbt:2615:          if old_p.sensitivity_json != p.sensitivity_json {
+src/migration/manifest.mbt:1309:fn encode_field_sensitivity(s : @core.FieldSensitivity) -> Json? {
+src/migration/manifest.mbt:1311:    @core.FieldSensitivity::Public => None
+src/migration/manifest.mbt:1312:    @core.FieldSensitivity::Secret =>
+src/migration/manifest.mbt:1314:    @core.FieldSensitivity::Pii(subject_kind~, subject_key_path~) =>
+src/migration/manifest.mbt:1324:    @core.FieldSensitivity::SecretPii(subject_kind~, subject_key_path~) =>
+src/migration/manifest.mbt:1380:    sensitivity_json: encode_field_sensitivity(prop.sensitivity),
+src/migration/manifest.mbt:2549:  match p.sensitivity_json {
+src/facade.mbt:55:  type FieldSensitivity,
+src/core/property.mbt:100:  sensitivity : FieldSensitivity
+src/core/property.mbt:114:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:139:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:159:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:179:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:201:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:221:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:241:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:261:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:281:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:300:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:319:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/interaction.mbt:50:  sensitivity : FieldSensitivity
+src/core/interaction.mbt:61:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/annotations.mbt:22:pub(all) enum FieldSensitivity {
+src/core/annotations.mbt:32:pub fn FieldSensitivity::is_secret(self : FieldSensitivity) -> Bool {
+src/core/annotations.mbt:42:pub fn FieldSensitivity::pii_target(
+src/core/annotations.mbt:43:  self : FieldSensitivity,
+src/core/annotations.mbt:55:pub fn FieldSensitivity::is_pii(self : FieldSensitivity) -> Bool {
+src/core/compile.mbt:3040:/// 1. Unconditionally rejects `FieldSensitivity::Pii` / `FieldSensitivity::SecretPii`
+src/core/compile.mbt:3058:    match p.sensitivity.pii_target() {
+src/core/compile.mbt:3064:              kind="FieldSensitivity",
+src/core/compile.mbt:3066:              detail="pure DataBased derived property '\{record_name}.\{p.name}' cannot carry FieldSensitivity::Pii or FieldSensitivity::SecretPii; annotate fact or event-folded/state-machine columns instead",
+src/core/compile.mbt:3073:            owner_kind="FieldSensitivity",
+src/core/compile.mbt:3097:            match item.sensitivity.pii_target() {
+src/core/compile.mbt:3101:                    owner_kind="FieldSensitivity",
+src/core/schema.mbt:1102:  sensitivity : FieldSensitivity,
+src/core/schema.mbt:1108:      assert_valid_identifier("FieldSensitivity.Pii", subject_kind)
+src/core/schema.mbt:1111:          kind="FieldSensitivity.Pii",
+src/core/schema.mbt:1118:      assert_valid_identifier("FieldSensitivity.SecretPii", subject_kind)
+src/core/schema.mbt:1121:          kind="FieldSensitivity.SecretPii",
+src/core/schema.mbt:1179:      p.sensitivity,
+src/core/schema.mbt:3404:            item.sensitivity,
+src/async_computations/outbox.mbt:504:          if item.sensitivity.is_secret() {
+src/async_computations/outbox.mbt:544:                  if item.sensitivity.is_secret() {
+src/core/compiler_passes.mbt:1370:          if item.sensitivity.is_secret() {
+src/core/compiler_passes.mbt:1824:    match p.sensitivity {
+src/runtime/controller.mbt:2128:        match item.sensitivity {
+src/runtime/controller.mbt:2129:          @core.FieldSensitivity::Secret
+src/runtime/controller.mbt:2130:          | @core.FieldSensitivity::SecretPii(..) =>
+src/runtime/controller.mbt:2132:          @core.FieldSensitivity::Public => explicit_public.set(item.name, true)
+src/runtime/controller.mbt:2133:          @core.FieldSensitivity::Pii(..) => ()
+src/runtime/compliance.mbt:48:          if item.sensitivity.is_secret() {
+src/runtime/compliance.mbt:78:            if item.sensitivity.is_secret() {
+
+=== B1 Audit 2: Bare equality against FieldSensitivity::Secret or FieldSensitivity::Pii (must be ZERO) ===
+ZERO bare equality comparisons (PASS)
+
+=== B1 Audit 3: native vs js .mbti parity ===
+Finished. moon: ran 14 tasks, now up to date
+Finished. moon: no work to do
+mbti parity check complete
