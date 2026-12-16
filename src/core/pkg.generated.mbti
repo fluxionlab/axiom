@@ -606,8 +606,9 @@ pub(all) struct IndexSpec {
   unique : Bool
   where_clause : BoolExp?
   index_method : IndexMethod
+  skip_if_unsupported : Bool
 }
-pub fn IndexSpec::new(String, Array[String], unique? : Bool, where_clause? : BoolExp?, index_method? : IndexMethod) -> Self
+pub fn IndexSpec::new(String, Array[String], unique? : Bool, where_clause? : BoolExp?, index_method? : IndexMethod, skip_if_unsupported? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct InferredIndexSpec {
@@ -1124,7 +1125,7 @@ pub(all) struct ScheduledTriggerSpec {
 pub fn ScheduledTriggerSpec::new(name~ : String, host_entity~ : String, due_at_property~ : String, fence_property? : String?, match_exp? : BoolExp?, target_interaction? : String?, target_event_source? : String?, on_due_patches? : Array[FieldPatchSpec], payload_fields? : Array[String]) -> Self
 
 #derive(Eq, @debug.Debug)
-pub(all) struct Schema {
+pub struct Schema {
   entities : Array[Entity]
   relations : Array[Relation]
   dictionaries : Array[RealDictionary]
@@ -1138,6 +1139,7 @@ pub(all) struct Schema {
   scheduled_triggers : Array[ScheduledTriggerSpec]
   external_processes : Array[ExternalProcessSpec]
   plan : CompiledSchemaPlan
+  // private fields
 }
 pub fn Schema::compile(Array[SchemaModule], options? : CompileOptions) -> Self raise SchemaError
 pub fn Schema::data_based_derived_fields(Self) -> Array[(String, String)]

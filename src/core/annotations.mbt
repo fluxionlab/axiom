@@ -99,6 +99,7 @@ pub(all) struct IndexSpec {
   unique : Bool
   where_clause : BoolExp?
   index_method : IndexMethod
+  skip_if_unsupported : Bool
 }
 
 ///|
@@ -108,8 +109,9 @@ pub fn IndexSpec::new(
   unique~ : Bool = false,
   where_clause~ : BoolExp? = None,
   index_method~ : IndexMethod = IndexMethod::BTree,
+  skip_if_unsupported~ : Bool = false,
 ) -> IndexSpec {
-  { name, columns, unique, where_clause, index_method, }
+  { name, columns, unique, where_clause, index_method, skip_if_unsupported, }
 }
 
 ///|

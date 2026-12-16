@@ -1,14 +1,14 @@
 ///|
-/// Axiom v2.1 M-03-S1 compile-time contracts (`wasm-gc`, `native`, `js`):
-/// - REQ-07 #2: `ComputationBinding.auto_create_host` validation across all 9
+/// Axiom v2.1 IVM auto-host and RSM CAS compile-time contracts (`wasm-gc`, `native`, `js`):
+/// - `ComputationBinding.auto_create_host` validation across all 9
 ///   `Keyed GroupBy` operators, concrete non-derived entity hosts, non-empty
 ///   `KeyEquiJoin`, and unconditional host join-key uniqueness (`id`, `Entity.identity`,
 ///   `UniqueConstraint`, or unique `BTree` `IndexSpec`).
-/// - REQ-08: `CompileOptions.enforce_explicit_rsm_cas_paths`, `CompileOptions::strict()`,
+/// - `CompileOptions.enforce_explicit_rsm_cas_paths`, `CompileOptions::strict()`,
 ///   and `RecordStateMachineSpec.allow_implicit_cas_paths`.
 
 ///|
-fn try_compile_m03s1_err(
+fn try_compile_ivm_rsm_err(
   modules : Array[@core.SchemaModule],
   options~ : @core.CompileOptions = @core.CompileOptions::default(),
 ) -> @core.SchemaError? {
@@ -32,7 +32,7 @@ fn make_auto_host_source_entity() -> @core.Entity {
 }
 
 ///|
-test "v2.1 REQ-07 #2: auto_create_host accepts all 9 Keyed GroupBy operators with unique host keys" {
+test "v2.1 Keyed GroupBy auto_create_host accepts all 9 operators with unique host keys" {
   let src = make_auto_host_source_entity()
 
   // Host 1: backed by composite Entity.identity(["org", "bucket"])
@@ -295,7 +295,7 @@ test "v2.1 REQ-07 #2: auto_create_host accepts all 9 Keyed GroupBy operators wit
 }
 
 ///|
-test "v2.1 REQ-07 #2: auto_create_host rejects invalid operator, non-KeyEquiJoin, derived host, or non-unique host key" {
+test "v2.1 Keyed GroupBy auto_create_host rejects invalid operator, non-KeyEquiJoin, derived host, or non-unique host key" {
   let src = make_auto_host_source_entity()
   let host_plain = @core.Entity::new("AcPlainHost", properties=[
     @core.Property::string("org"),
@@ -337,7 +337,7 @@ test "v2.1 REQ-07 #2: auto_create_host rejects invalid operator, non-KeyEquiJoin
   ])
 
   // 1. Non-unique host key rejected
-  let r1 = try_compile_m03s1_err([
+  let r1 = try_compile_ivm_rsm_err([
     @core.SchemaModule::new("m1", entities=[src, host_plain], computation_bindings=[
       @core.ComputationBinding::new(
         id=Some("bad_non_unique"),
@@ -356,7 +356,7 @@ test "v2.1 REQ-07 #2: auto_create_host rejects invalid operator, non-KeyEquiJoin
   assert_true(r1 is Some(@core.SchemaError::InvalidComputation(..)))
 
   // 2. Partial UniqueConstraint rejected (ON CONFLICT requires unconditional uniqueness)
-  let r2 = try_compile_m03s1_err([
+  let r2 = try_compile_ivm_rsm_err([
     @core.SchemaModule::new("m2", entities=[src, host_partial_uq], computation_bindings=[
       @core.ComputationBinding::new(
         id=Some("bad_partial_uq"),
@@ -375,7 +375,7 @@ test "v2.1 REQ-07 #2: auto_create_host rejects invalid operator, non-KeyEquiJoin
   assert_true(r2 is Some(@core.SchemaError::InvalidComputation(..)))
 
   // 3. Derived (FilteredEntity) host rejected
-  let r3 = try_compile_m03s1_err([
+  let r3 = try_compile_ivm_rsm_err([
     @core.SchemaModule::new("m3", entities=[src, host_base, host_filtered], computation_bindings=[
       @core.ComputationBinding::new(
         id=Some("bad_filtered_host"),
@@ -394,7 +394,7 @@ test "v2.1 REQ-07 #2: auto_create_host rejects invalid operator, non-KeyEquiJoin
   assert_true(r3 is Some(@core.SchemaError::InvalidComputation(..)))
 
   // 4. Missing KeyEquiJoin (RelationPath or None) rejected
-  let r4 = try_compile_m03s1_err([
+  let r4 = try_compile_ivm_rsm_err([
     @core.SchemaModule::new("m4", entities=[src, host_base], computation_bindings=[
       @core.ComputationBinding::new(
         id=Some("bad_no_jk"),
@@ -416,7 +416,7 @@ test "v2.1 REQ-07 #2: auto_create_host rejects invalid operator, non-KeyEquiJoin
     @core.Property::string("ptr", nullable=true),
     @core.Property::string("resolved_tag", nullable=true),
   ])
-  let r5 = try_compile_m03s1_err([
+  let r5 = try_compile_ivm_rsm_err([
     @core.SchemaModule::new("m5", entities=[src, host_lookup], computation_bindings=[
       @core.ComputationBinding::new(
         id=Some("bad_lookup"),
@@ -451,7 +451,7 @@ test "v2.1 REQ-07 #2: auto_create_host rejects invalid operator, non-KeyEquiJoin
   assert_true(r5 is Some(@core.SchemaError::InvalidComputation(..)))
 
   // 6. Duplicate host_property in KeyEquiJoin rejected
-  let r6 = try_compile_m03s1_err([
+  let r6 = try_compile_ivm_rsm_err([
     @core.SchemaModule::new("m6", entities=[src, host_base], computation_bindings=[
       @core.ComputationBinding::new(
         id=Some("bad_dup_hp"),
@@ -482,7 +482,7 @@ test "v2.1 REQ-07 #2: auto_create_host rejects invalid operator, non-KeyEquiJoin
 }
 
 ///|
-test "v2.1 REQ-08 compile: enforce_explicit_rsm_cas_paths, CompileOptions::strict(), and allow_implicit_cas_paths" {
+test "v2.1 RSM compile guard: enforce_explicit_rsm_cas_paths, CompileOptions::strict(), and allow_implicit_cas_paths" {
   assert_false(@core.CompileOptions::default().enforce_explicit_rsm_cas_paths)
   assert_false(
     @core.CompileOptions::legacy_compat().enforce_explicit_rsm_cas_paths,
@@ -512,7 +512,7 @@ test "v2.1 REQ-08 compile: enforce_explicit_rsm_cas_paths, CompileOptions::stric
     rsm : @core.RecordStateMachineSpec,
     opts : @core.CompileOptions,
   ) -> @core.SchemaError? {
-    try_compile_m03s1_err(
+    try_compile_ivm_rsm_err(
       [
         @core.SchemaModule::new(
           "rsm_strict_mod",

@@ -1,18 +1,18 @@
 ///|
-/// Axiom v2.1 M-03-S1 dual-database (SQLite + real PostgreSQL `127.0.0.1:55439`)
-/// and dual-connection PG concurrency regression suite:
-/// 1. REQ-07 #1: `DataBased` derived single `Property` and multi-column `Properties`
+/// Axiom v2.1 IVM initial computation, auto-created group host, and RSM CAS guard
+/// dual-database (SQLite + real PostgreSQL `127.0.0.1:55439`) regression suite:
+/// 1. `DataBased` derived single `Property` and multi-column `Properties`
 ///    with non-null `default_value` run `compute_full` on newly created hosts, while
 ///    `EventBased` (`RecordStateMachine`) preserves existing non-null initial state.
-/// 2. REQ-07 #2: `Keyed GroupBy` `auto_create_host=true` across all 9 operators
+/// 2. `Keyed GroupBy` `auto_create_host=true` across all 9 operators
 ///    (`Count`, `Summation`, `WeightedSummation`, `Average`, `Every`, `Any`, `Min`,
 ///    `Max`, `LatestBy`), composite `Entity.identity`, PK `["id"]`, `UniqueConstraint`,
 ///    null join-key skipping, delete non-creation, group migration, same-tx batch
 ///    creates, earlier-rank RSM initialization, and required non-key column error reporting.
-/// 3. REQ-07 #2 / Retire R-05: Real PostgreSQL dual-connection concurrent inserts
-///    targeting the same not-yet-existing group host under `READ COMMITTED`, verifying
-///    zero unique/PK conflict errors, exactly 1 converged host row, and exact aggregates.
-/// 4. REQ-08 runtime: `RecordStateMachine` Fail-Closed rejection on missing, `Null`,
+/// 3. Real PostgreSQL dual-connection concurrent inserts targeting the same
+///    not-yet-existing group host under `READ COMMITTED`, verifying zero unique/PK
+///    conflict errors, exactly 1 converged host row, and exact aggregates.
+/// 4. `RecordStateMachine` Fail-Closed rejection on missing, `Null`,
 ///    or non-integer `expected_version_path` / `expected_fence_path` under both
 ///    `FailWithConflict` and `IgnoreStale`, plus backward compatibility when unconfigured.
 
@@ -341,7 +341,7 @@ async fn run_v21_def_init_case(
 }
 
 ///|
-async test "v2.1 REQ-07 #1: DataBased derived property with non-null default_value computes full on new host (SQLite & Postgres)" {
+async test "v2.1 DataBased derived property with non-null default_value computes full on new host (SQLite & Postgres)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sdrv : &@driver.DatabaseDriver = (sqlite : &@driver.DatabaseDriver)
   defer @async.protect_from_cancel(async fn() { sdrv.close() })
@@ -881,7 +881,7 @@ async fn run_v21_auto_create_host_matrix(
 }
 
 ///|
-async test "v2.1 REQ-07 #2: Keyed GroupBy auto_create_host full operator matrix (SQLite & Postgres)" {
+async test "v2.1 Keyed GroupBy auto_create_host full operator matrix (SQLite & Postgres)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sdrv : &@driver.DatabaseDriver = (sqlite : &@driver.DatabaseDriver)
   defer @async.protect_from_cancel(async fn() { sdrv.close() })
@@ -893,10 +893,10 @@ async test "v2.1 REQ-07 #2: Keyed GroupBy auto_create_host full operator matrix 
 }
 
 ///|
-/// Retires R-05: Real PostgreSQL (`127.0.0.1:55439`) dual-connection concurrent
-/// inserts targeting the same not-yet-existing group host under `READ COMMITTED`.
-async test "v2.1 REQ-07 #2 / R-05: PG dual-connection concurrent auto_create_host converges to single host with exact Count/Summation/Average/Max/LatestBy" {
-  @driver.with_isolated_pg_db("v21_r05_auto_host_conc", max_connections=8, async fn(
+/// Real PostgreSQL (`127.0.0.1:55439`) dual-connection concurrent inserts
+/// targeting the same not-yet-existing group host under `READ COMMITTED`.
+async test "v2.1 PG dual-connection concurrent auto_create_host converges to single host with exact Count/Summation/Average/Max/LatestBy" {
+  @driver.with_isolated_pg_db("v21_auto_host_conc", max_connections=8, async fn(
     pg_a,
   ) {
     let pg_b = @driver.PostgresDriver::open(pg_a.url(), max_connections=8)
@@ -1438,7 +1438,7 @@ async fn run_v21_rsm_cas_guard_case(
 }
 
 ///|
-async test "v2.1 REQ-08 runtime: RSM Fail-Closed CAS guard matrix (SQLite & Postgres)" {
+async test "v2.1 RSM Fail-Closed CAS guard matrix (SQLite & Postgres)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sdrv : &@driver.DatabaseDriver = (sqlite : &@driver.DatabaseDriver)
   defer @async.protect_from_cancel(async fn() { sdrv.close() })

@@ -483,7 +483,7 @@ pub async fn ERStorage::atomic_compare_and_set_in_tx(
         if rows.length() == 0 {
           return false
         }
-        let raw_cur = normalize_value_for_column(
+        let raw_cur = self.decode_value_for_column(
           col,
           rows[0].get_at(0).unwrap_or(@driver.SqlValue::Null),
         )

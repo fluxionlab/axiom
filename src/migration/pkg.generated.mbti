@@ -399,6 +399,7 @@ pub(all) struct ManagedIndexManifest {
   where_clause_json : @json.Json?
   index_method_json : @json.Json
   source_json : @json.Json
+  skip_if_unsupported : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -532,7 +533,7 @@ pub fn MigrationEngine::build_manifest(Self, @core.Schema) -> MigrationManifest
 pub async fn MigrationEngine::create_migration_baseline(Self, @runtime.Controller) -> MigrationManifest raise MigrationError
 pub async fn MigrationEngine::generate_migration_diff(Self, @runtime.Controller, options? : GenerateMigrationDiffOptions, handlers? : MigrationHandlers) -> MigrationDiff raise MigrationError
 pub async fn MigrationEngine::migrate(Self, @runtime.Controller, options? : MigrationOptions) -> MigrationPlan raise MigrationError
-pub fn MigrationEngine::new(function_versions? : Map[String, String]) -> Self
+pub fn MigrationEngine::new(function_versions? : Map[String, String], ignore_unsupported_index_methods? : Bool) -> Self
 pub async fn MigrationEngine::setup(Self, @runtime.Controller, options? : SetupMigrationOptions) -> SetupOutcome raise MigrationError
 pub async fn MigrationEngine::validate_approved_diff(Self, @runtime.Controller, MigrationDiff?, handlers? : MigrationHandlers) -> DryRunPlan raise MigrationError
 

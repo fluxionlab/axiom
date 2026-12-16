@@ -3,7 +3,7 @@
 /// Replaces legacy global static registries with explicit, isolated schema values.
 /// Holds `plan : CompiledSchemaPlan` unidirectionally (Perceus cycle-free).
 #derive(Eq, Debug)
-pub(all) struct Schema {
+pub struct Schema {
   entities : Array[Entity]
   relations : Array[Relation]
   dictionaries : Array[RealDictionary]
@@ -17,6 +17,16 @@ pub(all) struct Schema {
   scheduled_triggers : Array[ScheduledTriggerSpec]
   external_processes : Array[ExternalProcessSpec]
   plan : CompiledSchemaPlan
+  priv entity_index_by_name : Map[String, Int32]
+  priv relation_index_by_name : Map[String, Int32]
+  priv derived_fields_cache : Array[(String, String)]
+  priv derived_field_set : Map[String, Bool]
+  priv data_based_derived_fields_cache : Array[(String, String)]
+  priv data_based_derived_field_set : Map[String, Bool]
+  priv derived_entities_cache : Array[String]
+  priv derived_entity_set : Map[String, Bool]
+  priv derived_relations_cache : Array[String]
+  priv derived_relation_set : Map[String, Bool]
 }
 
 ///|
@@ -123,25 +133,23 @@ pub fn Schema::explain_plan(self : Schema) -> String {
 }
 
 ///|
-/// Looks up an entity by name.
+/// Looks up an entity by name in O(1) via the compile-time entity index map.
 pub fn Schema::find_entity(self : Schema, name : String) -> Entity? {
-  for e in self.entities {
-    if e.name == name {
-      return Some(e)
-    }
+  match self.entity_index_by_name.get(name) {
+    Some(idx) if idx >= 0 && idx < self.entities.length() =>
+      Some(self.entities[idx])
+    _ => None
   }
-  None
 }
 
 ///|
-/// Looks up a relation by name.
+/// Looks up a relation by name in O(1) via the compile-time relation index map.
 pub fn Schema::find_relation(self : Schema, name : String) -> Relation? {
-  for r in self.relations {
-    if r.name == name {
-      return Some(r)
-    }
+  match self.relation_index_by_name.get(name) {
+    Some(idx) if idx >= 0 && idx < self.relations.length() =>
+      Some(self.relations[idx])
+    _ => None
   }
-  None
 }
 
 ///|
@@ -254,38 +262,43 @@ fn expand_derived_field_owners(
 }
 
 ///|
-/// Returns all `(record_name, property_name)` pairs owned by reactive computations
-/// (inline or external `ComputationBinding`, including multi-column `Properties`,
-/// `Lookup`, `RecordStateMachine`), row-local computed expressions, or `ExternalProcess` ports,
-/// including transitive propagation from `MergedEntity`/`MergedRelation` views onto their
-/// concrete members. Single authoritative source for `storage` and `runtime`.
-pub fn Schema::derived_fields(self : Schema) -> Array[(String, String)] {
+fn derived_field_cache_key(
+  record_name : String,
+  property_name : String,
+) -> String {
+  record_name + "\u0000" + property_name
+}
+
+///|
+fn compute_derived_fields_cache(
+  schema : Schema,
+) -> (Array[(String, String)], Map[String, Bool]) {
   let out : Array[(String, String)] = []
   let seen : Map[String, Bool] = Map([])
   let add = fn(rec : String, prop : String) -> Unit {
-    for owner in expand_derived_field_owners(self, rec) {
-      let key = owner + "." + prop
+    for owner in expand_derived_field_owners(schema, rec) {
+      let key = derived_field_cache_key(owner, prop)
       if !seen.contains(key) {
         seen[key] = true
         out.push((owner, prop))
       }
     }
   }
-  for e in self.entities {
+  for e in schema.entities {
     for p in e.declared_properties() {
       if p.is_derived() {
         add(e.name, p.name)
       }
     }
   }
-  for r in self.relations {
+  for r in schema.relations {
     for p in r.declared_properties() {
       if p.is_derived() {
         add(r.name, p.name)
       }
     }
   }
-  for b in self.computation_bindings {
+  for b in schema.computation_bindings {
     match b.target {
       BindingTarget::Property(record~, property~) => {
         add(record, property)
@@ -320,7 +333,7 @@ pub fn Schema::derived_fields(self : Schema) -> Array[(String, String)] {
       _ => ()
     }
   }
-  for ep in self.external_processes {
+  for ep in schema.external_processes {
     add(ep.host_entity, ep.attempt_fence_property)
     match ep.state_property {
       Some(sp) => add(ep.host_entity, sp)
@@ -339,18 +352,18 @@ pub fn Schema::derived_fields(self : Schema) -> Array[(String, String)] {
       }
     }
   }
-  for st in self.scheduled_triggers {
+  for st in schema.scheduled_triggers {
     for pf in st.on_due_patches {
       add(st.host_entity, pf.property)
     }
   }
-  out
+  (out, seen)
 }
 
 ///|
-/// Returns all entity names whose rows are derived (inline computed/filtered/merged
-/// or bound via an external `ComputationBinding`).
-pub fn Schema::derived_entities(self : Schema) -> Array[String] {
+fn compute_derived_entities_cache(
+  schema : Schema,
+) -> (Array[String], Map[String, Bool]) {
   let out : Array[String] = []
   let seen : Map[String, Bool] = Map([])
   let add = fn(name : String) -> Unit {
@@ -359,24 +372,24 @@ pub fn Schema::derived_entities(self : Schema) -> Array[String] {
       out.push(name)
     }
   }
-  for e in self.entities {
+  for e in schema.entities {
     if e.is_derived() {
       add(e.name)
     }
   }
-  for b in self.computation_bindings {
+  for b in schema.computation_bindings {
     match b.target {
       BindingTarget::Entity(name) => add(name)
       _ => ()
     }
   }
-  out
+  (out, seen)
 }
 
 ///|
-/// Returns all relation names whose edges are derived (inline computed/filtered/merged
-/// or bound via an external `ComputationBinding`).
-pub fn Schema::derived_relations(self : Schema) -> Array[String] {
+fn compute_derived_relations_cache(
+  schema : Schema,
+) -> (Array[String], Map[String, Bool]) {
   let out : Array[String] = []
   let seen : Map[String, Bool] = Map([])
   let add = fn(name : String) -> Unit {
@@ -385,77 +398,36 @@ pub fn Schema::derived_relations(self : Schema) -> Array[String] {
       out.push(name)
     }
   }
-  for r in self.relations {
+  for r in schema.relations {
     if r.is_derived() {
       add(r.name)
     }
   }
-  for b in self.computation_bindings {
+  for b in schema.computation_bindings {
     match b.target {
       BindingTarget::Relation(name) => add(name)
       _ => ()
     }
   }
-  out
+  (out, seen)
 }
 
 ///|
-/// Authoritative compiled check for whether `entity_name` is a derived entity
-/// (via inline `computation`/`filtered`/`merged` OR external `ComputationBinding`).
-pub fn Schema::is_derived_entity(self : Schema, entity_name : String) -> Bool {
-  self.derived_entities().contains(entity_name)
-}
-
-///|
-/// Authoritative compiled check for whether `relation_name` is a derived relation
-/// (via inline `computation`/`filtered`/`merged` OR external `ComputationBinding`).
-pub fn Schema::is_derived_relation(
-  self : Schema,
-  relation_name : String,
-) -> Bool {
-  self.derived_relations().contains(relation_name)
-}
-
-///|
-/// Authoritative compiled check for whether `(record_name, property_name)` is a derived
-/// field (via inline `computation`, external `ComputationBinding`
-/// `Property`/`Properties`/`Lookup`/`RecordStateMachine`, `ExternalProcess`, or
-/// transitive `MergedEntity`/`MergedRelation` propagation).
-pub fn Schema::is_derived_field(
-  self : Schema,
-  record_name : String,
-  property_name : String,
-) -> Bool {
-  self.derived_fields().contains((record_name, property_name))
-}
-
-///|
-/// Returns all `(record_name, property_name)` pairs owned by pure `DataBased`
-/// reactive computations (inline or external `ComputationBinding` where
-/// `ComputationSpec::is_event_based()` is `false`, including `Count`, `Summation`,
-/// `WeightedSummation`, `Average`, `Every`, `Any`, `Min`, `Max`, `LatestBy`,
-/// `Lookup`, `RealTime`, data-track `Transform`, and data-based `Custom`),
-/// including transitive propagation from `MergedEntity`/`MergedRelation` views
-/// onto their concrete members.
-///
-/// Excludes event-folding & persistent state-governed columns (`StateMachine`,
-/// `RecordStateMachine`, `ScopedSequence`, event-track `Transform`, event-only
-/// `Custom`, `ExternalProcess`, and `ScheduledTrigger` patch columns).
-pub fn Schema::data_based_derived_fields(
-  self : Schema,
-) -> Array[(String, String)] {
+fn compute_data_based_derived_fields_cache(
+  schema : Schema,
+) -> (Array[(String, String)], Map[String, Bool]) {
   let out : Array[(String, String)] = []
   let seen : Map[String, Bool] = Map([])
   let add = fn(rec : String, prop : String) -> Unit {
-    for owner in expand_derived_field_owners(self, rec) {
-      let key = owner + "\u0000" + prop
+    for owner in expand_derived_field_owners(schema, rec) {
+      let key = derived_field_cache_key(owner, prop)
       if !seen.contains(key) {
         seen[key] = true
         out.push((owner, prop))
       }
     }
   }
-  for e in self.entities {
+  for e in schema.entities {
     for p in e.declared_properties() {
       match p.computation {
         Some(spec) if !spec.is_event_based() => add(e.name, p.name)
@@ -463,7 +435,7 @@ pub fn Schema::data_based_derived_fields(
       }
     }
   }
-  for r in self.relations {
+  for r in schema.relations {
     for p in r.declared_properties() {
       match p.computation {
         Some(spec) if !spec.is_event_based() => add(r.name, p.name)
@@ -471,7 +443,7 @@ pub fn Schema::data_based_derived_fields(
       }
     }
   }
-  for b in self.computation_bindings {
+  for b in schema.computation_bindings {
     if b.spec.is_event_based() {
       continue
     }
@@ -501,11 +473,85 @@ pub fn Schema::data_based_derived_fields(
       _ => ()
     }
   }
-  out
+  (out, seen)
 }
 
 ///|
-/// Authoritative compiled check for whether `(record_name, property_name)` is owned
+/// Returns all `(record_name, property_name)` pairs owned by reactive computations
+/// (inline or external `ComputationBinding`, including multi-column `Properties`,
+/// `Lookup`, `RecordStateMachine`), row-local computed expressions, or `ExternalProcess` ports,
+/// including transitive propagation from `MergedEntity`/`MergedRelation` views onto their
+/// concrete members. Backed by the compile-time cache built once in `Schema::compile`.
+pub fn Schema::derived_fields(self : Schema) -> Array[(String, String)] {
+  self.derived_fields_cache.copy()
+}
+
+///|
+/// Returns all entity names whose rows are derived (inline computed/filtered/merged
+/// or bound via an external `ComputationBinding`).
+pub fn Schema::derived_entities(self : Schema) -> Array[String] {
+  self.derived_entities_cache.copy()
+}
+
+///|
+/// Returns all relation names whose edges are derived (inline computed/filtered/merged
+/// or bound via an external `ComputationBinding`).
+pub fn Schema::derived_relations(self : Schema) -> Array[String] {
+  self.derived_relations_cache.copy()
+}
+
+///|
+/// Authoritative compiled O(1) check for whether `entity_name` is a derived entity
+/// (via inline `computation`/`filtered`/`merged` OR external `ComputationBinding`).
+pub fn Schema::is_derived_entity(self : Schema, entity_name : String) -> Bool {
+  self.derived_entity_set.contains(entity_name)
+}
+
+///|
+/// Authoritative compiled O(1) check for whether `relation_name` is a derived relation
+/// (via inline `computation`/`filtered`/`merged` OR external `ComputationBinding`).
+pub fn Schema::is_derived_relation(
+  self : Schema,
+  relation_name : String,
+) -> Bool {
+  self.derived_relation_set.contains(relation_name)
+}
+
+///|
+/// Authoritative compiled O(1) check for whether `(record_name, property_name)` is a derived
+/// field (via inline `computation`, external `ComputationBinding`
+/// `Property`/`Properties`/`Lookup`/`RecordStateMachine`, `ExternalProcess`, or
+/// transitive `MergedEntity`/`MergedRelation` propagation).
+pub fn Schema::is_derived_field(
+  self : Schema,
+  record_name : String,
+  property_name : String,
+) -> Bool {
+  self.derived_field_set.contains(
+    derived_field_cache_key(record_name, property_name),
+  )
+}
+
+///|
+/// Returns all `(record_name, property_name)` pairs owned by pure `DataBased`
+/// reactive computations (inline or external `ComputationBinding` where
+/// `ComputationSpec::is_event_based()` is `false`, including `Count`, `Summation`,
+/// `WeightedSummation`, `Average`, `Every`, `Any`, `Min`, `Max`, `LatestBy`,
+/// `Lookup`, `RealTime`, data-track `Transform`, and data-based `Custom`),
+/// including transitive propagation from `MergedEntity`/`MergedRelation` views
+/// onto their concrete members.
+///
+/// Excludes event-folding & persistent state-governed columns (`StateMachine`,
+/// `RecordStateMachine`, `ScopedSequence`, event-track `Transform`, event-only
+/// `Custom`, `ExternalProcess`, and `ScheduledTrigger` patch columns).
+pub fn Schema::data_based_derived_fields(
+  self : Schema,
+) -> Array[(String, String)] {
+  self.data_based_derived_fields_cache.copy()
+}
+
+///|
+/// Authoritative compiled O(1) check for whether `(record_name, property_name)` is owned
 /// by a pure `DataBased` computation (excluding event-folding `RecordStateMachine`,
 /// `StateMachine`, `ScopedSequence`, and `ExternalProcess` governed columns).
 pub fn Schema::is_data_based_derived_field(
@@ -513,7 +559,9 @@ pub fn Schema::is_data_based_derived_field(
   record_name : String,
   property_name : String,
 ) -> Bool {
-  self.data_based_derived_fields().contains((record_name, property_name))
+  self.data_based_derived_field_set.contains(
+    derived_field_cache_key(record_name, property_name),
+  )
 }
 
 ///|
@@ -2670,14 +2718,21 @@ priv struct SchemaIndex {
 
 ///|
 fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {
-  // 1. Validate schema-level custom property type registry
+  // 1. Validate schema-level custom property type registry (idempotent merge on structural equality)
   let custom_types : Map[String, CustomPropertyTypeDesc] = Map([])
   for ct in schema.custom_property_types {
     validate_custom_property_type(ct.name, ct)
-    if custom_types.contains(ct.name) {
-      raise SchemaError::DuplicateName(kind="CustomPropertyType", name=ct.name)
+    match custom_types.get(ct.name) {
+      Some(existing) =>
+        if existing != ct {
+          raise SchemaError::ConflictingDeclaration(
+            kind="CustomPropertyType",
+            name=ct.name,
+            detail="conflicting custom property type declarations for '\{ct.name}' (sqlite_type/postgres_type/args differ)",
+          )
+        }
+      None => custom_types[ct.name] = ct
     }
-    custom_types[ct.name] = ct
   }
 
   // 2. Index and validate entities

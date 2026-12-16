@@ -27,19 +27,29 @@ pub fn InteractionContext::new(
 pub(all) struct ControllerConfig {
   run_retention_after_dispatch : Bool
   retention_batch_size : Int32
+  ignore_unsupported_index_methods : Bool
 }
 
 ///|
 pub fn ControllerConfig::default() -> ControllerConfig {
-  { run_retention_after_dispatch: false, retention_batch_size: 500, }
+  {
+    run_retention_after_dispatch: false,
+    retention_batch_size: 500,
+    ignore_unsupported_index_methods: false,
+  }
 }
 
 ///|
 pub fn ControllerConfig::new(
   run_retention_after_dispatch~ : Bool = false,
   retention_batch_size~ : Int32 = 500,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> ControllerConfig {
-  { run_retention_after_dispatch, retention_batch_size, }
+  {
+    run_retention_after_dispatch,
+    retention_batch_size,
+    ignore_unsupported_index_methods,
+  }
 }
 
 ///|
@@ -306,6 +316,32 @@ pub async fn ActionWriteContext::create_fact(
   }
   self.derived_guard.check_write(entity_name, data)
   self.storage.create_in_tx(self.tx, entity_name, data, self.events) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Inserts a batch of fact records inside the active action transaction,
+/// enforcing `DerivedFieldGuard` on every row and appending all mutation events
+/// for unified post-action reactive propagation.
+pub async fn ActionWriteContext::create_facts_batch(
+  self : ActionWriteContext,
+  entity_name : String,
+  rows : Array[Map[String, @driver.SqlValue]],
+) -> Array[@storage.Record] raise RuntimeError {
+  for data in rows {
+    for
+      sv in collect_secret_values_from_fields(
+        self.storage.schema.plan(),
+        self.storage.table_map,
+        entity_name,
+        data,
+      ) {
+      self.touched_secret_values.push(sv)
+    }
+    self.derived_guard.check_write(entity_name, data)
+  }
+  self.storage.create_batch_in_tx(self.tx, entity_name, rows, self.events) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -754,7 +790,12 @@ pub fn Controller::new(
   telemetry_sink~ : &TelemetrySink? = None,
   blob_store~ : &@storage.ExternalBlobStore? = None,
 ) -> Controller {
-  let storage = @storage.ERStorage::new(schema, driver.dialect(), blob_store~)
+  let storage = @storage.ERStorage::new(
+    schema,
+    driver.dialect(),
+    blob_store~,
+    ignore_unsupported_index_methods=config.ignore_unsupported_index_methods,
+  )
   let derived_guard = DerivedFieldGuard::from_schema(schema)
   {
     schema,
@@ -1641,6 +1682,7 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
 pub async fn Controller::setup_with_mode(
   self : Controller,
   mode : SetupMode,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise RuntimeError {
   let mut skip_init = false
   if self.setup_hooks.length() == 0 {
@@ -1659,7 +1701,7 @@ pub async fn Controller::setup_with_mode(
   if skip_init {
     let _ = self.ensure_scheduler()
   } else {
-    self.storage.setup(self.driver) catch {
+    self.storage.setup(self.driver, ignore_unsupported_index_methods~) catch {
       err => raise RuntimeError::Storage(err)
     }
     for hook in self.hooks {
@@ -3696,6 +3738,94 @@ pub async fn Controller::create_fact(
     hook.after_commit(ev_id, redacted_events)
   }
   rec
+}
+
+///|
+/// Inserts a batch of fact records outside an interaction inside a single atomic transaction
+/// while enforcing `DerivedFieldGuard` on every row and executing a single unified reactive
+/// propagation pass and two-phase pre-commit hook cycle (`Outbox`, `ExternalProcess`,
+/// `ScheduledTrigger`).
+pub async fn Controller::create_facts_batch(
+  self : Controller,
+  entity_name : String,
+  rows : Array[Map[String, @driver.SqlValue]],
+) -> Array[@storage.Record] raise RuntimeError {
+  for data in rows {
+    self.derived_guard.check_write(entity_name, data)
+  }
+  if rows.length() == 0 {
+    // Still validate entity target via storage without opening unnecessary hooks
+    let empty_events : Array[@storage.RecordMutationEvent] = []
+    return self.with_hooked_transaction(async fn(tx) {
+      self.storage.create_batch_in_tx(tx, entity_name, [], empty_events) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+    }) catch {
+      err => raise lift_runtime_error("create_facts_batch", err)
+    }
+  }
+  let sched = self.ensure_scheduler()
+  let now_ms = self.clock.now_ms()
+  let dyn_full = self.compute_dynamic_full_old_record_entities()
+  let (recs, events) : (
+    Array[@storage.Record],
+    Array[@storage.RecordMutationEvent],
+  ) = self.with_hooked_transaction(async fn(tx) {
+    let events : Array[@storage.RecordMutationEvent] = []
+    let recs = self.storage.create_batch_in_tx(tx, entity_name, rows, events) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    if events.length() > 0 {
+      sched.propagate_with_async_hooks(
+        self.storage,
+        tx,
+        now_ms,
+        events,
+        self.hooks,
+        self.async_hooks,
+        full_old_record_entities=Some(dyn_full),
+      )
+      self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+      for hook in self.hooks {
+        hook.before_commit(tx, events)
+      }
+    }
+    (recs, events)
+  }) catch {
+    err => {
+      let secret_values : Array[String] = []
+      for data in rows {
+        for
+          sv in collect_secret_values_from_fields(
+            self.schema.plan(),
+            self.storage.table_map,
+            entity_name,
+            data,
+          ) {
+          secret_values.push(sv)
+        }
+      }
+      raise sanitize_runtime_error(
+        lift_runtime_error("create_facts_batch", err),
+        secret_values,
+      )
+    }
+  }
+  let ev_id = if recs.length() > 0 {
+    match recs[0].id() {
+      Some(id) => id
+      None => ""
+    }
+  } else {
+    ""
+  }
+  if events.length() > 0 {
+    let redacted_events = self.redact_mutation_events(events)
+    for hook in self.hooks {
+      hook.after_commit(ev_id, redacted_events)
+    }
+  }
+  recs
 }
 
 ///|

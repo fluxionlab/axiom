@@ -87,6 +87,8 @@ pub let interaction_event_entity_name : String
 
 pub async fn introspect_database_catalog(&@driver.DatabaseDriver) -> @migration.DatabaseCatalog raise @migration.MigrationError
 
+pub fn is_index_method_supported(@driver.Dialect, @core.IndexMethod) -> Bool
+
 pub fn is_local_only_match_exp(@storage.EntityMapping, @storage.MatchExp) -> Bool
 
 pub fn is_post_commit_phase_complete(@runtime.DispatchResult) -> Bool
@@ -168,6 +170,8 @@ pub fn sha256_bytes_hex(Bytes) -> String
 pub fn sha256_canonical_json(@json.Json) -> String
 
 pub fn sha256_hex(String) -> String
+
+pub fn should_skip_managed_index(@driver.Dialect, @storage.ManagedIndexSpec, Bool) -> Bool
 
 pub fn test_pg_base_url() -> String raise @driver.DriverError
 

@@ -957,6 +957,38 @@ pub impl @runtime.ComputationHandle for SummationHandle with fn compute_incremen
 }
 
 ///|
+pub impl @runtime.ComputationHandle for SummationHandle with fn compute_batch_incremental(
+  self,
+  ctx,
+  events,
+  skip_hosts,
+) {
+  if !self.use_sql_delta_pushdown ||
+    self.output_kind != AggNumericOutputKind::Int ||
+    !self.source_is_exact_int {
+    return None
+  }
+  let value_field = self.spec.value_field
+  try_coalesce_int_create_batch_delta(
+    ctx,
+    self.binding,
+    self.target_scope,
+    self.spec.match_exp,
+    self.spec.callback_name is Some(_),
+    events,
+    skip_hosts,
+    fn(rec) {
+      match rec.get(value_field) {
+        None | Some(@driver.SqlValue::Null) => Some(0L)
+        Some(@driver.SqlValue::Int(i)) => Some(i)
+        _ => None
+      }
+    },
+    self.trace,
+  )
+}
+
+///|
 pub impl @runtime.ComputationHandle for SummationHandle with fn apply_event(
   self,
   _ctx,

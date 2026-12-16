@@ -3281,6 +3281,7 @@ pub fn Schema::compile(
   let interactions : Array[Interaction] = []
   let side_effects : Array[RecordMutationSideEffect] = []
   let custom_property_types : Array[CustomPropertyTypeDesc] = []
+  let seen_custom_types : Map[String, CustomPropertyTypeDesc] = Map([])
   let computation_bindings : Array[ComputationBinding] = []
   let policy_bindings : Array[PolicyBinding] = []
   let outboxes : Array[OutboxSpec] = []
@@ -3384,7 +3385,21 @@ pub fn Schema::compile(
       side_effects.push(se)
     }
     for ct in m.custom_property_types {
-      custom_property_types.push(ct)
+      validate_custom_property_type(ct.name, ct)
+      match seen_custom_types.get(ct.name) {
+        Some(existing) =>
+          if existing != ct {
+            raise SchemaError::ConflictingDeclaration(
+              kind="CustomPropertyType",
+              name=ct.name,
+              detail="conflicting custom property type declarations for '\{ct.name}' across modules (sqlite_type/postgres_type/args differ)",
+            )
+          }
+        None => {
+          seen_custom_types[ct.name] = ct
+          custom_property_types.push(ct)
+        }
+      }
     }
     for b in m.computation_bindings {
       let stamped_mod = match b.module_name {
@@ -3424,6 +3439,21 @@ pub fn Schema::compile(
     }
   }
 
+  let entity_index_by_name : Map[String, Int32] = Map([])
+  for i = 0; i < entities.length(); i = i + 1 {
+    let ename = entities[i].name
+    if !entity_index_by_name.contains(ename) {
+      entity_index_by_name[ename] = i
+    }
+  }
+  let relation_index_by_name : Map[String, Int32] = Map([])
+  for i = 0; i < relations.length(); i = i + 1 {
+    let rname = relations[i].name
+    if !relation_index_by_name.contains(rname) {
+      relation_index_by_name[rname] = i
+    }
+  }
+
   let draft : Schema = {
     entities,
     relations,
@@ -3438,6 +3468,16 @@ pub fn Schema::compile(
     scheduled_triggers,
     external_processes,
     plan: CompiledSchemaPlan::empty(),
+    entity_index_by_name,
+    relation_index_by_name,
+    derived_fields_cache: [],
+    derived_field_set: Map([]),
+    data_based_derived_fields_cache: [],
+    data_based_derived_field_set: Map([]),
+    derived_entities_cache: [],
+    derived_entity_set: Map([]),
+    derived_relations_cache: [],
+    derived_relation_set: Map([]),
   }
 
   // 1. Base concept & reference validation
@@ -3468,26 +3508,39 @@ pub fn Schema::compile(
   // 7. Theorem 3: Monotonic policy conjunction & default Fail-Closed
   enforce_theorem_3_fail_closed_policies(draft, options)
 
+  // Precompute derived field / entity / relation lookup caches once at compile time
+  let (derived_fields_cache, derived_field_set) = compute_derived_fields_cache(
+    draft,
+  )
+  let (data_based_derived_fields_cache, data_based_derived_field_set) = compute_data_based_derived_fields_cache(
+    draft,
+  )
+  let (derived_entities_cache, derived_entity_set) = compute_derived_entities_cache(
+    draft,
+  )
+  let (derived_relations_cache, derived_relation_set) = compute_derived_relations_cache(
+    draft,
+  )
+  let cached_draft : Schema = {
+    ..draft,
+    derived_fields_cache,
+    derived_field_set,
+    data_based_derived_fields_cache,
+    data_based_derived_field_set,
+    derived_entities_cache,
+    derived_entity_set,
+    derived_relations_cache,
+    derived_relation_set,
+  }
+
   // 7b. Compliance invariants: reject @pii/@secret_pii on pure DataBased derived columns
   //     and optionally enforce declared subject_kind entities
-  validate_pii_annotations(draft, idx, options)
+  validate_pii_annotations(cached_draft, idx, options)
 
   // 8. Six Backward-Inference Static Compiler Passes (Pass 1 - Pass 6)
-  let compiled_plan = run_backward_inference_passes(draft, idx, dep_graph)
+  let compiled_plan = run_backward_inference_passes(
+    cached_draft, idx, dep_graph,
+  )
 
-  {
-    entities: draft.entities,
-    relations: draft.relations,
-    dictionaries: draft.dictionaries,
-    event_sources: draft.event_sources,
-    interactions: draft.interactions,
-    side_effects: draft.side_effects,
-    custom_property_types: draft.custom_property_types,
-    computation_bindings: draft.computation_bindings,
-    policy_bindings: draft.policy_bindings,
-    outboxes: draft.outboxes,
-    scheduled_triggers: draft.scheduled_triggers,
-    external_processes: draft.external_processes,
-    plan: compiled_plan,
-  }
+  { ..cached_draft, plan: compiled_plan, }
 }

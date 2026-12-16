@@ -10,6 +10,7 @@ pub struct ERStorage {
   dialect : @driver.Dialect
   schema_dialect : SchemaDialect
   property_types : PropertyTypeRegistry
+  ignore_unsupported_index_methods : Bool
   priv mut blob_store : &ExternalBlobStore?
   priv mut next_id : Int64
   priv mut id_synced : Bool
@@ -25,6 +26,7 @@ pub fn ERStorage::new(
   dialect : @driver.Dialect,
   property_types~ : PropertyTypeRegistry? = None,
   blob_store~ : &ExternalBlobStore? = None,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> ERStorage {
   let registry = match property_types {
     Some(r) => r
@@ -45,6 +47,7 @@ pub fn ERStorage::new(
     dialect,
     schema_dialect: SchemaDialect::from_dialect(dialect),
     property_types: registry,
+    ignore_unsupported_index_methods,
     blob_store: resolved_blob_store,
     next_id: 1L,
     id_synced: false,
@@ -58,8 +61,15 @@ pub fn ERStorage::with_blob_store(
   dialect : @driver.Dialect,
   blob_store : &ExternalBlobStore,
   property_types~ : PropertyTypeRegistry? = None,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> ERStorage {
-  ERStorage::new(schema, dialect, property_types~, blob_store=Some(blob_store))
+  ERStorage::new(
+    schema,
+    dialect,
+    property_types~,
+    blob_store=Some(blob_store),
+    ignore_unsupported_index_methods~,
+  )
 }
 
 ///|
@@ -291,6 +301,68 @@ async fn ERStorage::allocate_id_in_tx(
 }
 
 ///|
+/// Allocates `count` unique automatic record IDs inside `tx` in a single database round-trip
+/// on PostgreSQL (`generate_series`) or zero extra round-trips after sync on SQLite.
+async fn ERStorage::allocate_ids_batch_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  count : Int32,
+) -> Array[String] raise StorageError {
+  if count <= 0 {
+    return []
+  }
+  match self.dialect {
+    @driver.Dialect::Postgres => {
+      let qseq = self.dialect.quote_identifier(postgres_id_sequence_name)
+      let sql = "SELECT nextval('" +
+        qseq +
+        "') AS \"id\" FROM generate_series(1, $1::int)"
+      let rows = tx.query(sql, [@driver.SqlValue::Int(count.to_int64())]) catch {
+        err => raise StorageError::Driver(err)
+      }
+      if rows.length() != count {
+        raise StorageError::InvalidRecord(
+          "PostgreSQL sequence '" +
+          postgres_id_sequence_name +
+          "' returned " +
+          rows.length().to_string() +
+          " ids, expected " +
+          count.to_string(),
+        )
+      }
+      let out : Array[String] = []
+      for r in rows {
+        match r.get_at(0) {
+          Some(@driver.SqlValue::Int(n)) => out.push("rec_" + n.to_string())
+          Some(@driver.SqlValue::Text(s)) => out.push("rec_" + s)
+          _ =>
+            raise StorageError::InvalidRecord(
+              "PostgreSQL sequence '" +
+              postgres_id_sequence_name +
+              "' returned non-integer value",
+            )
+        }
+      }
+      out
+    }
+    @driver.Dialect::Sqlite => {
+      if !self.id_synced {
+        self.sync_next_id_with_query(async fn(sql, params) {
+          tx.query(sql, params)
+        })
+      }
+      let out : Array[String] = []
+      for _i = 0; _i < count; _i = _i + 1 {
+        let id = self.next_id
+        self.next_id = id + 1L
+        out.push("rec_" + id.to_string())
+      }
+      out
+    }
+  }
+}
+
+///|
 async fn ERStorage::observe_explicit_id_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -469,6 +541,7 @@ fn require_column(
 pub async fn ERStorage::setup(
   self : ERStorage,
   driver : &@driver.DatabaseDriver,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise StorageError {
   let ordered_names = self.entity_creation_order()
   let entity_mappings : Array[EntityMapping] = []
@@ -499,7 +572,11 @@ pub async fn ERStorage::setup(
     }
   }
   for m in entity_mappings {
-    for idx_ddl in self.compile_entity_indexes_sql(m) {
+    for
+      idx_ddl in self.compile_entity_indexes_sql(
+        m,
+        ignore_unsupported_index_methods~,
+      ) {
       try {
         let _ = driver.execute(idx_ddl, [])
       } catch {
@@ -510,7 +587,11 @@ pub async fn ERStorage::setup(
   for rname in self.table_map.relation_order {
     match self.table_map.relations.get(rname) {
       Some(r) =>
-        for ddl in self.compile_join_table_sql(r) {
+        for
+          ddl in self.compile_join_table_sql(
+            r,
+            ignore_unsupported_index_methods~,
+          ) {
           try {
             let _ = driver.execute(ddl, [])
           } catch {
@@ -878,6 +959,386 @@ async fn ERStorage::create_in_tx_with_ledger(
       created
     }
   }
+}
+
+///|
+priv struct PreparedBatchCreateRow {
+  record_id : String
+  db_values : Array[@driver.SqlValue]
+  stored_fields : Map[String, @driver.SqlValue]
+  changed_keys : Array[String]
+}
+
+///|
+/// Inserts a batch of entity records inside a single active transaction using chunked
+/// multi-row parameterized `INSERT INTO ... VALUES (...), (...)` statements while
+/// preserving full property validation, default values, `CheckConstraint` checks,
+/// `@storageMode(ExternalBlobRef)` offloading, view membership events, and secret-sanitized
+/// constraint classification.
+pub async fn ERStorage::create_batch_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  entity_name : String,
+  rows : Array[Map[String, @driver.SqlValue]],
+  events : Array[RecordMutationEvent],
+) -> Array[Record] raise StorageError {
+  self.create_batch_in_tx_with_ledger(
+    tx,
+    entity_name,
+    rows,
+    events,
+    MembershipLedger::new(),
+  ) catch {
+    err => {
+      let all_secrets : Array[String] = []
+      for row in rows {
+        for sv in self.collect_record_secret_values(entity_name, row) {
+          all_secrets.push(sv)
+        }
+      }
+      raise sanitize_storage_error(err, all_secrets)
+    }
+  }
+}
+
+///|
+async fn ERStorage::create_batch_in_tx_with_ledger(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  entity_name : String,
+  rows : Array[Map[String, @driver.SqlValue]],
+  events : Array[RecordMutationEvent],
+  ledger : MembershipLedger,
+) -> Array[Record] raise StorageError {
+  if self.table_map.is_abstract_entity(entity_name) {
+    raise StorageError::InvalidRecord(
+      "cannot directly create record on merged (abstract) entity '" +
+      entity_name +
+      "'; create via a concrete input entity instead",
+    )
+  }
+  let merged_input_opt = self.table_map.get_merged_entity_input(entity_name)
+  let mapping = match merged_input_opt {
+    Some(inp) => self.require_entity(inp.physical_base_name)
+    None => {
+      match self.table_map.get_view(entity_name) {
+        Some(v) if v.is_entity_view() =>
+          raise StorageError::InvalidRecord(
+            "cannot directly create record on filtered entity '" +
+            entity_name +
+            "'; create on base entity '" +
+            v.resolved_base_name +
+            "' instead",
+          )
+        _ => ()
+      }
+      self.require_entity(entity_name)
+    }
+  }
+  if rows.length() == 0 {
+    return []
+  }
+
+  // Entities with natural-key `Entity.identity` require per-row set-semantic observe
+  // (handling intra-batch and pre-existing duplicate keys deterministically in the same tx).
+  if mapping.identity is Some(_) {
+    let created_rows : Array[Record] = []
+    for row_data in rows {
+      created_rows.push(
+        self.create_in_tx_with_ledger(tx, entity_name, row_data, events, ledger),
+      )
+    }
+    return created_rows
+  }
+
+  let phys_entity_name = mapping.entity_name
+  // Count rows needing auto-allocated IDs and allocate them in one batch round-trip
+  let mut auto_id_needed = 0
+  for row_data in rows {
+    if !row_data.contains("id") {
+      auto_id_needed = auto_id_needed + 1
+    }
+  }
+  let allocated_ids = self.allocate_ids_batch_in_tx(tx, auto_id_needed)
+  let mut auto_id_cursor = 0
+
+  // Pre-collect inline FK relations hosted on this physical entity once for the whole batch
+  let hosted_inline_fks : Array[(RelationMapping, String)] = []
+  for rname in self.table_map.relation_order {
+    match self.table_map.get_relation(rname) {
+      Some(rel) =>
+        match rel.layout {
+          RelationLayout::InlineForeignKey(host_entity~, fk_property~, ..) if host_entity ==
+            phys_entity_name => hosted_inline_fks.push((rel, fk_property))
+          _ => ()
+        }
+      None => ()
+    }
+  }
+
+  let prepared : Array[PreparedBatchCreateRow] = []
+  let before_fk_checks = BeforeViewChecks::empty()
+  let mut max_explicit_auto_id : Int64? = None
+
+  for row_data in rows {
+    let supplied_keys : Array[String] = []
+    row_data.each(fn(k, _v) { supplied_keys.push(k) })
+    for k in supplied_keys {
+      if mapping.has_discriminator && k == merged_type_column_name {
+        raise StorageError::InvalidRecord(
+          "cannot explicitly set discriminator column '" +
+          merged_type_column_name +
+          "' on entity '" +
+          entity_name +
+          "'",
+        )
+      }
+      match merged_input_opt {
+        Some(inp) =>
+          if !inp.writable_properties.contains(k) {
+            raise StorageError::UnknownProperty(entity=entity_name, property=k)
+          }
+        None => ()
+      }
+      let _ = require_column(mapping, k)
+    }
+
+    let data = self.offload_external_blob_fields(
+      entity_name,
+      phys_entity_name,
+      mapping.columns,
+      row_data,
+    )
+
+    let (record_id, has_explicit_id) = match data.get("id") {
+      Some(@driver.SqlValue::Text(s)) => {
+        if s.length() == 0 {
+          raise StorageError::InvalidRecord(
+            "record id must not be empty for entity " + entity_name,
+          )
+        }
+        (s, true)
+      }
+      Some(@driver.SqlValue::Int(i)) => (i.to_string(), true)
+      Some(_) =>
+        raise StorageError::InvalidRecord(
+          "record id must be Text or Int for entity " + entity_name,
+        )
+      None => {
+        let id = allocated_ids[auto_id_cursor]
+        auto_id_cursor = auto_id_cursor + 1
+        (id, false)
+      }
+    }
+
+    if has_explicit_id {
+      match parse_auto_id_num(record_id) {
+        Some(n) =>
+          match max_explicit_auto_id {
+            Some(prev) => if n > prev { max_explicit_auto_id = Some(n) }
+            None => max_explicit_auto_id = Some(n)
+          }
+        None => ()
+      }
+    }
+
+    let db_values : Array[@driver.SqlValue] = []
+    let stored_fields : Map[String, @driver.SqlValue] = Map([])
+    let changed_keys : Array[String] = []
+
+    for col in mapping.columns {
+      let (raw_value, was_populated) = if col.property_name == "id" {
+        (@driver.SqlValue::Text(record_id), true)
+      } else if mapping.has_discriminator &&
+        col.property_name == merged_type_column_name {
+        match merged_input_opt {
+          Some(inp) => (@driver.SqlValue::Text(inp.discriminator_value), true)
+          None => (@driver.SqlValue::Text(entity_name), true)
+        }
+      } else {
+        match data.get(col.property_name) {
+          Some(v) => (v, true)
+          None =>
+            match merged_input_opt {
+              Some(inp) =>
+                match inp.default_values.get(col.property_name) {
+                  Some(dv) => (dv, true)
+                  None => (@driver.SqlValue::Null, false)
+                }
+              None =>
+                match col.default_value {
+                  Some(dv) => (dv, true)
+                  None => (@driver.SqlValue::Null, false)
+                }
+            }
+        }
+      }
+      let db_val = self.encode_value_for_column(col, raw_value)
+      let logical_val = self.decode_value_for_column(col, db_val)
+      db_values.push(db_val)
+      stored_fields.set(col.property_name, logical_val)
+      if was_populated {
+        changed_keys.push(col.property_name)
+      }
+    }
+
+    match merged_input_opt {
+      Some(inp) =>
+        for req_prop in inp.required_properties {
+          match stored_fields.get(req_prop) {
+            None | Some(@driver.SqlValue::Null) =>
+              raise StorageError::InvalidRecord(
+                "missing required property '" +
+                req_prop +
+                "' on entity '" +
+                entity_name +
+                "'",
+              )
+            Some(_) => ()
+          }
+        }
+      None => ()
+    }
+
+    validate_check_constraints_for_row(
+      phys_entity_name,
+      mapping.managed_constraints,
+      stored_fields,
+    )
+
+    for pair in hosted_inline_fks {
+      let (rel, fk_property) = pair
+      match stored_fields.get(fk_property) {
+        Some(@driver.SqlValue::Text(ref_id)) if ref_id.length() > 0 => {
+          let (src_ids, tgt_ids) = if rel.cardinality ==
+            @core.Cardinality::OneToMany {
+            ([ref_id], [])
+          } else {
+            ([], [ref_id])
+          }
+          before_fk_checks.append_from(
+            self.collect_link_endpoint_checks_in_tx(tx, rel, src_ids, tgt_ids),
+          )
+        }
+        _ => ()
+      }
+    }
+
+    prepared.push({ record_id, db_values, stored_fields, changed_keys, })
+  }
+
+  let insert_cols : Array[String] = []
+  for col in mapping.columns {
+    insert_cols.push(self.dialect.quote_identifier(col.column_name))
+  }
+  let cols_per_row = mapping.columns.length()
+  let max_params = match self.dialect {
+    @driver.Dialect::Sqlite => 900
+    @driver.Dialect::Postgres => 4000
+  }
+  let chunk_size = if cols_per_row <= 0 {
+    1
+  } else {
+    let c = max_params / cols_per_row
+    if c < 1 {
+      1
+    } else {
+      c
+    }
+  }
+  let sql_prefix = "INSERT INTO " +
+    self.dialect.quote_identifier(mapping.table_name) +
+    " (" +
+    insert_cols.join(", ") +
+    ") VALUES "
+
+  let mut start = 0
+  while start < prepared.length() {
+    let end = if start + chunk_size < prepared.length() {
+      start + chunk_size
+    } else {
+      prepared.length()
+    }
+    let chunk_params : Array[@driver.SqlValue] = []
+    let value_tuples : Array[String] = []
+    for i = start; i < end; i = i + 1 {
+      let row_ph : Array[String] = []
+      for v in prepared[i].db_values {
+        chunk_params.push(v)
+        row_ph.push(self.dialect.placeholder(chunk_params.length()))
+      }
+      value_tuples.push("(" + row_ph.join(", ") + ")")
+    }
+    let sql = sql_prefix + value_tuples.join(", ")
+    try {
+      let _ = tx.execute(sql, chunk_params)
+    } catch {
+      err => {
+        let mut classified = classify_managed_write_error(
+          self.dialect,
+          phys_entity_name,
+          mapping.managed_constraints,
+          err,
+          prepared[start].stored_fields,
+        )
+        // If SQLite partial unique constraint needs per-row predicate evaluation, check chunk rows
+        match classified {
+          StorageError::Driver(_) =>
+            for i = start + 1; i < end; i = i + 1 {
+              let candidate = classify_managed_write_error(
+                self.dialect,
+                phys_entity_name,
+                mapping.managed_constraints,
+                err,
+                prepared[i].stored_fields,
+              )
+              match candidate {
+                StorageError::Driver(_) => ()
+                _ => {
+                  classified = candidate
+                  break
+                }
+              }
+            }
+          _ => ()
+        }
+        raise classified
+      }
+    }
+    start = end
+  }
+
+  match max_explicit_auto_id {
+    Some(n) => self.observe_explicit_id_in_tx(tx, "rec_" + n.to_string())
+    None => ()
+  }
+
+  let created_records : Array[Record] = []
+  for item in prepared {
+    let created = Record::new(fields=item.stored_fields)
+    self.push_mutation_event(
+      events,
+      RecordMutationEvent::new(
+        kind=@core.MutationEventKind::Create,
+        record_name=phys_entity_name,
+        record_id=item.record_id,
+        record=Some(created.clone()),
+        old_record=None,
+        changed_keys=item.changed_keys,
+      ),
+    )
+    self.emit_creation_view_events_in_tx(
+      tx,
+      phys_entity_name,
+      item.record_id,
+      created,
+      events,
+      ledger,
+    )
+    created_records.push(created)
+  }
+  self.settle_before_view_checks_in_tx(tx, before_fk_checks, events, ledger)
+  created_records
 }
 
 ///|
@@ -4654,6 +5115,29 @@ pub async fn ERStorage::create(
     events.push(ev)
   }
   rec
+}
+
+///|
+/// Inserts a batch of entity records in a single atomic transaction on `driver`.
+/// Mutation events are appended to `events` only after the transaction commits.
+pub async fn ERStorage::create_batch(
+  self : ERStorage,
+  driver : &@driver.DatabaseDriver,
+  entity_name : String,
+  rows : Array[Map[String, @driver.SqlValue]],
+  events : Array[RecordMutationEvent],
+) -> Array[Record] raise StorageError {
+  let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
+    let local_events : Array[RecordMutationEvent] = []
+    let created = self.create_batch_in_tx(tx, entity_name, rows, local_events)
+    (created, local_events)
+  }) catch {
+    err => raise lift_driver_or_storage_error(err)
+  }
+  for ev in tx_events {
+    events.push(ev)
+  }
+  recs
 }
 
 ///|

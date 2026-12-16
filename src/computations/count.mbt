@@ -351,6 +351,29 @@ pub impl @runtime.ComputationHandle for CountHandle with fn compute_incremental(
 }
 
 ///|
+pub impl @runtime.ComputationHandle for CountHandle with fn compute_batch_incremental(
+  self,
+  ctx,
+  events,
+  skip_hosts,
+) {
+  if !self.use_sql_delta_pushdown {
+    return None
+  }
+  try_coalesce_int_create_batch_delta(
+    ctx,
+    self.binding,
+    self.target_scope,
+    self.spec.match_exp,
+    self.spec.callback_name is Some(_),
+    events,
+    skip_hosts,
+    fn(_rec) { Some(1L) },
+    self.trace,
+  )
+}
+
+///|
 pub impl @runtime.ComputationHandle for CountHandle with fn apply_event(
   self,
   _ctx,

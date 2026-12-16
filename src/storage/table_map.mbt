@@ -2858,6 +2858,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                   where_clause: eff_where,
                   index_method: idx.index_method,
                   source: ManagedIndexSource::Explicit,
+                  skip_if_unsupported: idx.skip_if_unsupported,
                 })
               }
             }
@@ -2923,6 +2924,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                       where_clause: eff_where,
                       index_method: idx.index_method,
                       source: ManagedIndexSource::Explicit,
+                      skip_if_unsupported: idx.skip_if_unsupported,
                     })
                   }
                 }
@@ -2987,6 +2989,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                         source: ManagedIndexSource::KeyedProjection(
                           binding_id=binding.id,
                         ),
+                        skip_if_unsupported: false,
                       })
                     }
                   }
@@ -3043,6 +3046,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                             source: ManagedIndexSource::KeyedProjection(
                               binding_id=binding.id,
                             ),
+                            skip_if_unsupported: false,
                           })
                         }
                       }
@@ -3091,6 +3095,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                   where_clause: inf.index.where_clause,
                   index_method: inf.index.index_method,
                   source: ManagedIndexSource::Inferred(reason=inf.reason),
+                  skip_if_unsupported: inf.index.skip_if_unsupported,
                 })
               }
             None => ()
@@ -3129,6 +3134,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                       where_clause: inf.index.where_clause,
                       index_method: inf.index.index_method,
                       source: ManagedIndexSource::Inferred(reason=inf.reason),
+                      skip_if_unsupported: inf.index.skip_if_unsupported,
                     })
                   }
                 None => ()

@@ -1,13 +1,15 @@
 ///|
-/// Axiom v2.1 M-03-S1 MigrationManifest non-default encoding contract (guarding R-04):
+/// Axiom v2.1 MigrationManifest non-default encoding contract (zero hash drift on defaults):
 /// - `auto_create_host=false` (default) is omitted from manifest JSON (zero hash drift);
 ///   `auto_create_host=true` is encoded into `args.auto_create_host` and deterministically
 ///   changes `model_hash`.
 /// - `allow_implicit_cas_paths=false` (default) is omitted from manifest JSON;
 ///   `allow_implicit_cas_paths=true` is encoded into `args.allow_implicit_cas_paths`.
+/// - `IndexSpec.skip_if_unsupported=false` (default) is omitted from `ManagedIndexManifest`
+///   JSON; `skip_if_unsupported=true` is encoded and round-trips through JSON codecs.
 
 ///|
-test "v2.1 REQ-07/REQ-08: MigrationManifest omits default auto_create_host and allow_implicit_cas_paths and encodes non-default true" {
+test "v2.1 MigrationManifest omits default auto_create_host and allow_implicit_cas_paths and encodes non-default true" {
   let src = @core.Entity::new("ManAcSrc", properties=[
     @core.Property::string("code"),
   ])

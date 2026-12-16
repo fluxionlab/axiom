@@ -658,6 +658,78 @@ pub async fn BusinessTransactionScope::create_fact(
 }
 
 ///|
+/// Inserts a batch of fact records inside the active business transaction,
+/// performing a single unified reactive propagation pass and accumulating all
+/// mutation events for outer pre-commit hooks (`Outbox`, `ExternalProcess`,
+/// `ScheduledTrigger`) and `SAVEPOINT` rollback truncation.
+pub async fn BusinessTransactionScope::create_facts_batch(
+  self : BusinessTransactionScope,
+  entity_name : String,
+  rows : Array[Map[String, @driver.SqlValue]],
+) -> Array[@storage.Record] raise RuntimeError {
+  self.assert_usable()
+  let field_secrets : Array[String] = []
+  for data in rows {
+    self.controller.derived_guard.check_write(entity_name, data)
+    for
+      sv in collect_secret_values_from_fields(
+        self.controller.schema.plan(),
+        self.controller.storage.table_map,
+        entity_name,
+        data,
+      ) {
+      field_secrets.push(sv)
+    }
+  }
+  let sched = self.controller.ensure_scheduler()
+  let now_ms = self.controller.clock.now_ms()
+  let dyn_full = self.controller.compute_dynamic_full_old_record_entities()
+  let events : Array[@storage.RecordMutationEvent] = []
+  let recs = try {
+    let created = self.controller.storage.create_batch_in_tx(
+      self.tx,
+      entity_name,
+      rows,
+      events,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    if events.length() > 0 {
+      sched.propagate_with_async_hooks(
+        self.controller.storage,
+        self.tx,
+        now_ms,
+        events,
+        self.controller.hooks,
+        self.controller.async_hooks,
+        full_old_record_entities=Some(dyn_full),
+      )
+    }
+    created
+  } catch {
+    err => {
+      collect_secret_values_from_events(
+        self.controller.schema.plan(),
+        self.controller.storage.table_map,
+        events,
+        field_secrets,
+      )
+      raise sanitize_runtime_error(
+        lift_runtime_error("create_facts_batch", err),
+        field_secrets,
+      )
+    }
+  }
+  for sv in field_secrets {
+    self.direct_secret_values.push(sv)
+  }
+  for ev in events {
+    self.direct_events.push(ev)
+  }
+  recs
+}
+
+///|
 pub async fn BusinessTransactionScope::update_fact(
   self : BusinessTransactionScope,
   entity_name : String,
@@ -1313,6 +1385,40 @@ pub async fn StorageTransactionScope::create_fact(
     self.controller.async_hooks,
   )
   rec
+}
+
+///|
+pub async fn StorageTransactionScope::create_facts_batch(
+  self : StorageTransactionScope,
+  entity_name : String,
+  rows : Array[Map[String, @driver.SqlValue]],
+) -> Array[@storage.Record] raise RuntimeError {
+  self.assert_active()
+  for data in rows {
+    self.controller.derived_guard.check_write(entity_name, data)
+  }
+  let sched = self.controller.ensure_scheduler()
+  let now_ms = self.controller.clock.now_ms()
+  let events : Array[@storage.RecordMutationEvent] = []
+  let recs = self.controller.storage.create_batch_in_tx(
+    self.tx,
+    entity_name,
+    rows,
+    events,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  if events.length() > 0 {
+    sched.propagate_with_async_hooks(
+      self.controller.storage,
+      self.tx,
+      now_ms,
+      events,
+      self.controller.hooks,
+      self.controller.async_hooks,
+    )
+  }
+  recs
 }
 
 ///|

@@ -232,6 +232,7 @@ pub using @storage {
   encode_decimal_for_column,
   external_blob_ref_marker_key,
   external_blob_uri_prefix,
+  is_index_method_supported,
   is_local_only_match_exp,
   managed_check_constraint_name,
   managed_identity_index_name,
@@ -248,6 +249,7 @@ pub using @storage {
   sanitize_secret_text,
   sanitize_storage_error,
   sha256_bytes_hex,
+  should_skip_managed_index,
   utf8_decode_bytes,
   utf8_encode_string,
 }

@@ -236,6 +236,7 @@ pub(all) struct ManagedIndexManifest {
   where_clause_json : Json?
   index_method_json : Json
   source_json : Json
+  skip_if_unsupported : Bool
 }
 
 ///|
@@ -2525,6 +2526,7 @@ fn build_storage_manifest(
         where_clause_json: mi.where_clause.map(encode_bool_exp),
         index_method_json: encode_index_method(mi.index_method),
         source_json: encode_managed_index_source(mi.source),
+        skip_if_unsupported: mi.skip_if_unsupported,
       }
     })
   managed_indexes.sort_by(fn(a, b) {
@@ -2772,6 +2774,9 @@ fn managed_index_to_json(mi : ManagedIndexManifest) -> Json {
   obj.set("where_clause", opt_json_to_json(mi.where_clause_json))
   obj.set("index_method", mi.index_method_json)
   obj.set("source", mi.source_json)
+  if mi.skip_if_unsupported {
+    obj.set("skip_if_unsupported", Json::boolean(true))
+  }
   Json::object(obj)
 }
 
@@ -3893,6 +3898,10 @@ fn managed_index_from_json(
     where_clause_json: opt_json_field(m, "where_clause"),
     index_method_json,
     source_json,
+    skip_if_unsupported: match m.get("skip_if_unsupported") {
+      Some(True) => true
+      _ => false
+    },
   }
 }
 

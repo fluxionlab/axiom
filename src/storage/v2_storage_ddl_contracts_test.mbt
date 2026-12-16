@@ -1121,6 +1121,7 @@ async test "Readable physical naming (>63B ASCII & multi-byte UTF-8 truncation +
       ef_construction=64,
     ),
     source: @storage.ManagedIndexSource::Explicit,
+    skip_if_unsupported: false,
   }
   let pg_hnsw_ddl = @storage.compile_managed_index_ddl(
     @storage.SchemaDialect::postgres(),

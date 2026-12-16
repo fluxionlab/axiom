@@ -1875,16 +1875,25 @@ pub async fn Scheduler::propagate_with_async_hooks(
   if n > 0 && effective_start < self.source_map.topo_order.length() {
     let initial_count = events.length()
 
-    // Index newly created record IDs by entity name so Property computations initialize them.
+    // Index newly created record IDs by entity name in O(1) so Property computations initialize them.
     let created_by_entity : Map[String, Array[String]] = Map([])
+    let created_seen_by_entity : Map[String, Map[String, Bool]] = Map([])
     let record_created = fn(ev : @storage.RecordMutationEvent) -> Unit {
       if ev.kind == @core.MutationEventKind::Create && ev.record_id.length() > 0 {
-        match created_by_entity.get(ev.record_name) {
-          Some(list) =>
-            if !list.contains(ev.record_id) {
-              list.push(ev.record_id)
-            }
-          None => created_by_entity.set(ev.record_name, [ev.record_id])
+        let seen_map = match created_seen_by_entity.get(ev.record_name) {
+          Some(m) => m
+          None => {
+            let m : Map[String, Bool] = Map([])
+            created_seen_by_entity.set(ev.record_name, m)
+            m
+          }
+        }
+        if !seen_map.contains(ev.record_id) {
+          seen_map.set(ev.record_id, true)
+          match created_by_entity.get(ev.record_name) {
+            Some(list) => list.push(ev.record_id)
+            None => created_by_entity.set(ev.record_name, [ev.record_id])
+          }
         }
       }
     }
@@ -2117,6 +2126,47 @@ pub async fn Scheduler::propagate_with_async_hooks(
       }
 
       // Phase B: Process routed events for this computation node.
+      if handle.kind() == ComputationKind::DataBased &&
+        pending[node_idx].length() >= 2 {
+        let mut all_initial_wave = true
+        let batch_events : Array[@storage.RecordMutationEvent] = []
+        for item in pending[node_idx] {
+          if !item.1 {
+            all_initial_wave = false
+          }
+          batch_events.push(item.0)
+        }
+        if all_initial_wave || initialized_hosts.is_empty() {
+          let skip_hosts : Map[String, Bool] = Map([])
+          full_recomputed_hosts.each(fn(k, _v) { skip_hosts.set(k, true) })
+          if all_initial_wave {
+            initialized_hosts.each(fn(k, _v) { skip_hosts.set(k, true) })
+          }
+          match
+            handle.compute_batch_incremental(
+              handle_ctx, batch_events, skip_hosts,
+            ) {
+            Some(batch_emitted) => {
+              for em in batch_emitted {
+                for ahook in async_hooks {
+                  ahook.on_sync_output_produced(
+                    tx,
+                    handle.id(),
+                    target,
+                    Some(em.record_id),
+                  )
+                }
+                events.push(em)
+                record_created(em)
+                self.route_event(em, rank + 1, false, pending)
+              }
+              continue
+            }
+            None => ()
+          }
+        }
+      }
+
       for item in pending[node_idx] {
         let (ev, is_initial_wave) = item
         let emitted : Array[@storage.RecordMutationEvent] = []

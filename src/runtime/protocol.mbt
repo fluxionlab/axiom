@@ -1002,6 +1002,12 @@ pub(open) trait ComputationHandle {
     String?,
     @driver.SqlValue?,
   ) -> ComputationOutput raise RuntimeError
+  async fn compute_batch_incremental(
+    Self,
+    ComputationContext,
+    Array[@storage.RecordMutationEvent],
+    Map[String, Bool],
+  ) -> Array[@storage.RecordMutationEvent]? raise RuntimeError = _
   async fn apply_event(
     Self,
     ComputationContext,
@@ -1019,6 +1025,16 @@ impl ComputationHandle with fn event_interaction_names(_self) {
 ///|
 impl ComputationHandle with fn watched_fields_for_source(_self, _source_record) {
   []
+}
+
+///|
+impl ComputationHandle with fn compute_batch_incremental(
+  _self,
+  _ctx,
+  _events,
+  _skip_hosts,
+) {
+  None
 }
 
 ///|
