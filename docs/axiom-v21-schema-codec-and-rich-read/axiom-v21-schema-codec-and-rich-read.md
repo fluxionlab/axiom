@@ -1,13 +1,13 @@
 ```text
-status: 实现中
+status: 已完成
 design-round: 1/3
-cycle: 4/6
+cycle: 5/6
 current-milestone: M-03
-milestones: 2/3
+milestones: 3/3
 risks: 5/5
-progress: 剩余未闭合编号要求数(down): 10, 8, 7, 5, 3
+progress: 剩余未闭合编号要求数(down): 10, 8, 7, 5, 3, 0
 reentries: 0
-next-step: M-03-S1（REQ-08、REQ-09、REQ-10：@axiom 门面闭合与 ManagedRuntime 转发、README.mbt.md v2.1 示例、B1/B2/B3 与术语卫生清查含 D-C4-01、合入 origin/axiom-v2-1 并标 M-03 待审）
+next-step: 已完成
 ```
 
 # 设计文档：Axiom v2.1 Schema 驱动编解码、幂等重放保留与丰富只读查询下推（Q-03）
@@ -257,7 +257,7 @@ next-step: M-03-S1（REQ-08、REQ-09、REQ-10：@axiom 门面闭合与 ManagedRu
 |---|---|---|---|---|---|---|
 | `M-01` | 已完成 | `REQ-01`, `REQ-02`, `REQ-03` | 无 | `R-04` | `剩余未闭合编号要求数(down)`（10 → 7） | 2 |
 | `M-02` | 已完成 | `REQ-04`, `REQ-05`, `REQ-06`, `REQ-07` | `M-01` | `R-03`, `R-05` | `剩余未闭合编号要求数(down)`（7 → 3） | 2–3 |
-| `M-03` | 待审 | `REQ-08`, `REQ-09`, `REQ-10` | `M-02` | 无（全清） | `剩余未闭合编号要求数(down)`（3 → 0） | 1 |
+| `M-03` | 已完成 | `REQ-08`, `REQ-09`, `REQ-10` | `M-02` | 无（全清） | `剩余未闭合编号要求数(down)`（3 → 0） | 1 |
 
 ### M-01：Schema 驱动 JSON ↔ `SqlValue` 编解码与写交互幂等重放保留（首里程碑竖切）
 

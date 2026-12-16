@@ -363,3 +363,74 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 11 分钟
 - **下一步**：交付验收者在 `origin/axiom-v2-1` 干净克隆上执行第 5 圈终验。
+
+## 派发 · 主 agent（终验 · 验收者 · 圈 c=5 / M-03-S1 & M-03 待审）
+
+- **派发对象**：验收者（圈 `c=5`，在 `origin/axiom-v2-1` 干净克隆上核验 `M-03-S1` / PR `#10` 合入 `9a0a9ab` 与全任务终验）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 4/6` -> 待验收者推进至 `5/6`、`current-milestone: M-03`（`待审`）、`risks: 5/5`、`next-step: M-03-S1`
+- **结论摘要（步 M-03-S1）**：工作者已提交代码检查点 `4c244bd`、经 PR `#10` 合入 `origin/axiom-v2-1`（`9a0a9ab`）、记录证据 `04fab4d` 并将 `M-03` 标为 `待审`
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在 `origin/axiom-v2-1` 干净克隆上完成终验并给出最终结论。
+
+
+## Cycle 5 · 验收者（终验 · M-03-S1 & M-03 待审 & origin/axiom-v2-1 干净克隆）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：**已完成**（在 `origin/axiom-v2-1` 合入提交 `9a0a9ab` 的干净克隆上独立复验完整 `bash scripts/ci.sh`、B1/B2/B3 全量结构清查、PR 元数据与对抗性审查全部通过，0 阻塞实现缺陷；`D-C4-01` 已彻底闭合，`REQ-08`、`REQ-09`、`REQ-10` 闭合，契约 `C-01`、`C-02`、`C-03` 全部达标，`M-03` 标为 `已完成`（`milestones: 3/3`），`risks: 5/5`，`progress` 由 `3` 降至 `0`，`cycle` 推进至 `5/6`，`status` 转为 `已完成`；另按概念 8 登记 1 项在基线 `fa73413` 上复现的既有 PG 微基准绝对墙钟脆性 `D-C5-BASE-01` 为范围外不阻塞项）。
+- **上一轮预期核对**：
+  1. 在 `origin/axiom-v2-1` 干净克隆上执行完整门禁 `bash scripts/ci.sh` 退出 `0`（含 `moon fmt --check`、`.mbti` `native`/`js` 零漂移零分叉、`src/core wasm-gc`、`native` 与 `js` 全量测试含 `README.mbt.md` 新增 v2.1 `mbt check` 块、以及 `AXIOM_Q06_SNAPSHOT` 三项哈希零漂移）：**命中**（在 `9a0a9ab` 干净克隆上实测 `bash scripts/ci.sh` 退出 `0`，耗时 `157s`：`wasm-gc 62/62`、`native 611/611`、`js 610/610`、`README.mbt.md` `native 6/6` & `js 6/6`、`v21_codec_and_rich_read_facade_test.mbt` `native 2/2` & `js 2/2`、`AXIOM_Q06_SNAPSHOT` 4/4 三项哈希零漂移；证据：`docs/axiom-v21-schema-codec-and-rich-read/evidence/cycle-5/c5_acceptance_clean_clone.txt`）。
+  2. B1/B2/B3 全量清查残余全部为 `0`（全部 Q-03 新增顶层公开符号及 `ManagedRuntime` 转发方法在 `src/pkg.generated.mbti` 导出、`D-C4-01` 清零且 `src/` 术语卫生 0 命中、PR 仅合并至 `axiom-v2-1`、`origin/main` 与 `/Users/camus/Work/fluxionlab/axiom` 零变动）：**命中**（独立从 `fa73413..9a0a9ab` 提取核验：B1 `21/21`、B2 `11/11` 顶层符号 + `7/7` `ManagedRuntime` 转发方法、`src/driver/` 外 `extern=0`、`src/` & `README.mbt.md` 内部编号 `=0`、新增 diff 禁用术语 `=0`、基线 `582` 测 `0` 删减、`NestedDispatch` 守卫完好、PR `#10` 唯一且 `baseRefName="axiom-v2-1"` `state="MERGED"` `mergeCommit="9a0a9ab"`、`origin/main` 保持 `4328fb17a0809d58a42fa670c565a3cbc33bb95d`、主目录 `0` 改动；证据同上）。
+  3. `c=5` 终验通过后 `progress` 由 `3` 降至 `0`、`M-03` 转为 `已完成`（`milestones: 3/3`）、`risks: 5/5`、`status` 转为 `已完成`：**命中**；投入预计工作者 `20–30m` + 验收者 `10–15m`，实测工作者 `11m` + 验收者 `~7m`。
+- **缺陷检索行**：
+  - `缺陷 | Task §5.5 & §任务特定说明 4 & REQ-09 (B3) 术语卫生 | 其它·跨模块（src/storage & src/runtime 测试文件） | 新增测试注释与测试标题含内部需求/风险编号 REQ-06/REQ-07/R-05（7 行） | D-C4-01（已关闭） | 4c244bd / 9a0a9ab（src/ 与 README.mbt.md 内部编号扫描 0 命中）`
+  - `缺陷 | 主干既有微基准绝对墙钟断言（范围外） | 其它·src（src/v21_batch_create_and_facade_test.mbt:457） | 并行运行 fluxionlab/axiom 根包测试时本地 PG 容器抖动导致 batch_ms=1210..1244ms 触发 assert_true(batch_ms < 500L) | D-C5-BASE-01（范围外不阻塞，已登记后续维护） | fa73413 基线 3 次运行第 3 次复现（batch_ms=1210ms），完整 bash scripts/ci.sh 611/611 全绿，evidence/cycle-5/c5_acceptance_clean_clone.txt`
+- **本轮预期与预计投入**：无（任务已达终态 `已完成`，交主 agent 补充终止总结、合入记录提交至 `origin/axiom-v2-1` 并执行队列接力）。
+- **偏离说明**：无。
+- **证据位置**：
+  - 干净克隆终验与概念 8 基线复现日志：`docs/axiom-v21-schema-codec-and-rich-read/evidence/cycle-5/c5_acceptance_clean_clone.txt`
+  - 验收记录与缺陷卡：`docs/axiom-v21-schema-codec-and-rich-read/axiom-v21-schema-codec-and-rich-read-acceptance.md`
+  - 设计文档终态状态头与里程碑表：`docs/axiom-v21-schema-codec-and-rich-read/axiom-v21-schema-codec-and-rich-read.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 7 分钟（`2026-12-16T21:48:23Z` – `2026-12-16T21:55:20Z`，含 `origin/axiom-v2-1` 干净克隆全量 `bash scripts/ci.sh` `157s`、根包 `README`/`facade` 显式复验与概念 8 基线 `fa73413` 3 次复现）
+- **下一步**：`已完成`（交主 agent 补充终止总结、推送终态记录提交至 `origin/axiom-v2-1` 并按队列条款接力）。
+
+## 终止总结 · 主 agent（status: 已完成）
+
+- **终止状态与原因**：`status: 已完成`；核心目标 1、2、3 与编号要求 `REQ-01..REQ-10`、`C-01..C-03` 全部 100% 闭合，全部风险 `R-01..R-05` 已退休，PR `#10` 已以 `--base axiom-v2-1` 合入 `origin/axiom-v2-1`（合并提交 `9a0a9abf86504153871e56da3218ec452cd647ef`）并经第 5 圈独立验收者在 `origin/axiom-v2-1` 干净克隆上完整复验通过。
+- **立项轮数、圈数与各里程碑最终状态**：
+  - 立项轮数：`design-round: 1/3`（`d=0` `需要修订` → `d=1` `通过`）。
+  - 实现与验收圈数：`cycle: 5/6`（原估算 `C = 6`，5 步 0 返工一次全部通过）。
+  - 里程碑最终状态（`3/3`）：`M-01 已完成`（`c=2`）、`M-02 已完成`（`c=4`）、`M-03 已完成`（`c=5`）。
+  - 风险最终状态（`5/5`）：`R-01`、`R-02`（立项 `d=0` 退休）、`R-04`（`c=2` 退休）、`R-03`（`c=3` 退休）、`R-05`（`c=4` 退休）。
+- **预期核对命中情况**：
+  - 立项预期：`2/2` 命中（`d=0`、`d=1`）。
+  - 验收预期：`c=1..c=5` 共 `15/15` 条可二元判定预期全部命中（合计 `17/17` 命中、`0` 未命中、`0` 无法判断）。
+- **评审账本统计**：
+  - 阻塞问题：`1`（`L-01`，于 `d=1` 实质修订并关闭）
+  - 注意事项：`2`（`L-02`、`L-03`）
+  - 驳回：`0`
+  - 转换为风险：`0`
+  - 范围外发现：`0`
+- **再入次数与原因**：`reentries: 0`（无运行期独立复评或再设计）。
+- **实现缺陷、验证缺口与结构性修改**：
+  - 实现缺陷：`1` 项（已闭合，残余 `0`）；验证缺口：`0` 项未闭合。
+  - 逃逸类别分布：**A 验证体系缺陷** `1` 项（`D-C4-01`）、**B 用例不足** `0` 项、**C 其他** `0` 项。
+  - 机制·模块与完成的结构性修改：
+    1. `其它·跨模块（src/storage & src/runtime 测试文件）`（`D-C4-01`）：清理 `M-02-S2` 2 个测试文件共 7 行注释/测试名中的内部需求与风险编号为自解释专业技术术语（修复提交 `4c244bd`），并将 `rg -n "REQ-[0-9]|R-0[1-9]|M-0[1-9]|C-0[1-9]" src/` 纳入 B3 门禁强校验确认 `0` 命中。
+- **进度量完整序列**：`剩余未闭合编号要求数(down): 10, 8, 7, 5, 3, 0`。
+- **主干既有缺陷及登记**：
+  - `D-C5-BASE-01`（范围外不阻塞 · 概念 8）：单包并行运行 `moon test --target native -p fluxionlab/axiom` 时，既有微基准 `src/v21_batch_create_and_facade_test.mbt:457`（`assert_true(batch_ms < 500L)`）偶发因容器延迟抖动超 500ms（`1238–1244ms`）；已在干净基线 `fa73413` 同机器同命令下 3 次内复现（Run 3 `batch_ms=1210ms`），完整 `bash scripts/ci.sh` 全绿（`611/611`）。已登记于 `axiom-v21-schema-codec-and-rich-read-acceptance.md` 与 `evidence/cycle-5/c5_acceptance_clean_clone.txt`（建议后续放宽并发基准阈值或采用独立基准套件，不阻塞 Q-03）。
+- **对编号要求的全部取舍**：无任何放宽或删减；`REQ-01..REQ-10` 100% 按原契约闭合（证据：`evidence/cycle-1..5/c*_acceptance_clean_clone.txt`）。
+- **各角色用量合计与实测单位成本**：
+  - Token/费用报告：执行环境未报告 token 数；外部付费 `USD 0`（硬预算 `USD 0`）。
+  - 立项独立评审（2 次）：`4m`、`3m` — 平均 **`3.5` 分钟/次**。
+  - 工作者（5 步，0 局部返工）：`M-01-S1` `19m`、`M-01-S2` `15m`、`M-02-S1` `22m`、`M-02-S2` `26m`、`M-03-S1` `11m` — 合计 `93m`，平均 **`18.6` 分钟/步**、中位 **`19` 分钟/步**。
+  - 验收者（5 圈，含干净克隆与完整 CI）：`c=1` `6m`、`c=2` `5m`、`c=3` `5.5m`、`c=4` `7.5m`、`c=5` `7m` — 合计 `31m`，平均 **`6.2` 分钟/圈**、中位 **`6` 分钟/圈**。
+  - 复评次数与圈数之比：`0 / 5 = 0.00`。
+- **人工介入次数**：`0` 次（全流程自主闭环至终态）。
+- **对协议的改进建议**：
+  1. 立项期对涉及新增 AST 枚举变体的任务，结构性人口扫描应同时检索 `=>` 通配符臂（`_ =>`）与规范 JSON `"tag"` 字符串匹配，避免仅靠单一构造器锚点漏掉含通配符的盲区文件（证据：立项 `d=0` `L-01` 提前拦截 `dependency_graph.mbt` 与 `filtered_views.mbt`，使 `M-02-S1` 一次零返工通过）。
+  2. 立项期对跨数据库 SQL 语法（如复合行值元组 `IN` 与 `pgvector` `SET LOCAL hnsw.iterative_scan`）执行 5 秒真库最小实证实验，可直接消除实现期 PostgreSQL 类型推导与连接池 GUC 污染风险（证据：`evidence/d0/exp_02_pgvector_hnsw_iterative_scan.txt`、`exp_03_exists_recursive_and_composite_in.txt` 促成 5 圈 0 返工）。
+  3. 建议在工作者的交验自查中将内部编号术语正则扫描（`rg -n "REQ-[0-9]|R-0[1-9]|M-0[1-9]|C-0[1-9]" src/`）作为默认单行检查，避免测试注释漏网至最后一个里程碑清理（证据：`D-C4-01`）。
