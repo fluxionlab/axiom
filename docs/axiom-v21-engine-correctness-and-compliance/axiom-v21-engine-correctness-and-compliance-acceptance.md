@@ -70,4 +70,20 @@
 
 ## 工作者提案
 
-（待下一圈 `M-02-S2` 工作者填写）
+- **步编号与代码检查点提交**：`M-02-S2`；代码检查点提交 `e142017`（随后追加文档/证据提交）。
+- **修改与新增文件清单**：
+  - `src/runtime/protocol.mbt`：新增 `PiiErasureSnapshot`、`PiiErasureHookContext` 结构体及构造函数；在 `pub(open) trait PiiErasureHook` 保留原 5 参数 `on_erase_subject`，新增默认实现 `= _` 的 `on_erase_subject_with_context` 转发至 `on_erase_subject`。
+  - `src/runtime/controller.mbt`：新增 `Controller::notify_pii_erasure_hooks_with_context_in_tx` 并由 `notify_pii_erasure_hooks_in_tx` 委托；为 `ActionWriteContext::create_relation` / `update_relation` 补齐 `collect_secret_values_from_fields` 写入 `touched_secret_values`。
+  - `src/runtime/compliance.mbt`：`Controller::erase_subject` 升级为 `(record_name, subject_key_path)` 分桶隔离（含自引用多路径合并）、`Pseudonymize` 改按 `Schema::data_based_derived_fields` 仅跳过纯 `DataBased` 派生列（允许覆写 RSM/`ExternalProcess`/`ScheduledTrigger` 列）、Phase B 前采集经 `redact_single_record_secrets` 脱敏的 `PiiErasureSnapshot` 与去重 `ExternalBlobDescriptor`、Phase E 调用 `notify_pii_erasure_hooks_with_context_in_tx`、数据库事务 `COMMIT` 成功后调用 `ExternalBlobStore::delete`（失败包装为 `RuntimeError::Storage` 向上传播）；`SubjectErasureReport` 字段零改动。
+  - `src/facade.mbt`、`src/facade_test.mbt`、`src/runtime/pkg.generated.mbti`、`src/pkg.generated.mbti`：重导出并测试 `PiiErasureSnapshot`、`PiiErasureHookContext` 及 `notify_pii_erasure_hooks_with_context_in_tx`，重新生成并格式化 `.mbti`。
+  - `src/runtime/v21_erase_subject_compliance_test.mbt`（新增）：SQLite + PostgreSQL 双库双目标回归测试（多主体实体与关系分桶隔离、RSM/`ExternalProcess`/`ScheduledTrigger` 列假名化、`ExternalBlobRef` 提交后回收 + 钩子失败回滚保活 + 新旧 `PiiErasureHook` 双实现 + `delete` 错误传播、`ActionWriteContext` 关系写密钥脱敏）。
+  - `src/v21_erase_subject_rsm_ep_test.mbt`（新增）：根包 `@axiom` `ManagedRuntime` 端到端测试（真实 `RecordStateMachineHandle` + `ExternalProcessEngine` + `OutboxEngine` + `Count` + `ExternalBlobRef` + `PiiErasureHookContext`，SQLite + PostgreSQL）。
+  - `src/runtime/v21_row_lock_and_lock_records_test.mbt`、`src/async_computations/v21_outbox_concurrency_test.mbt`：闭合 `DEF-01`，移除裸 `@async.sleep` 竞速假设，替换为确定性持锁/进入/释放握手。
+- **实际投入**：约 20 分钟（含先红后绿、5 轮双目标 `DEF-01` 稳定性压测与完整 `bash scripts/ci.sh` 2m22s）。
+- **验证命令、退出码与证据索引**：
+  - 修复前先红复现：`moon test --target native ./src/runtime/v21_erase_subject_compliance_test.mbt` -> `Total tests: 3, passed: 0, failed: 3`（`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-4/red_before_fix.txt`）。
+  - `DEF-01` 稳定性 5 轮连续压测（native + js 各 5 轮）：`moon test --target native/js ./src/runtime/v21_row_lock_and_lock_records_test.mbt ./src/async_computations/v21_outbox_concurrency_test.mbt` -> 退出码 `0`（10/10 轮全绿，`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-4/def01_stability.txt`）。
+  - 全仓门禁：`bash scripts/ci.sh`（于检查点提交 `e142017` 上执行）-> 退出码 `0`（`moon fmt --check` 通过、`moon info` native/js `.mbti` 零漂移零分叉、三目标 `moon check --deny-warn` 零警告、`src/core` `wasm-gc` `42/42`、`native` `508/508`、`js` `507/507`、`AXIOM_Q06_SNAPSHOT` 哈希零漂移；`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-4/ci_full.txt`）。
+- **进度量本步实测值与来源**：剩余未闭合编号要求数实测 `5`（`REQ-05` 运行时部分与 `DEF-01` 已在 `e142017` 闭合，剩余 `REQ-07..REQ-11`；待验收者独立复验确认）。
+- **里程碑状态与下一步请求**：已在设计文档中将 `M-02` 标为 `待审`，请求独立验收者执行圈 `c=4` 复验（核验 `M-02-S2`、`DEF-01` 闭合与 `M-02` 完整门禁）。
+- **向主 agent 提过的问题及回答**：无。
