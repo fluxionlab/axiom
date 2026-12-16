@@ -330,3 +330,46 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 22 分钟
 - **下一步**：交由主 agent 派发独立验收者执行圈 `c=5` 验收。
+
+## 派发 · 主 agent（验收 c=5 / M-03-S1）
+
+- **派发对象**：验收者（圈 `c=5`，核验 `M-03-S1` 检查点 `d27feef` 及风险 `R-05` 退休）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 4/8` -> 待验收者推进至 `5/8`、`current-milestone: M-03`
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在干净克隆上完成 `c=5` 复验并给出结论。
+
+## 圈 c=5 · 验收者（核验 M-03-S1 / d27feef & 风险 R-05 退休）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`（`REQ-07`、`REQ-08` 独立复验闭合，风险 `R-05` 实证退休，`risks: 3/5 -> 4/5`，`progress: 11, 8, 7, 6, 5 -> 3`，`cycle: 4/8 -> 5/8`，`M-03` 保持 `开放`，`next-step` 推进至 `M-03-S2`）。
+- **上一轮预期核对**：
+  1. 预期 1（`DataBased` 派生属性列带非空 `default_value` 新建宿主时在双库双目标先红后绿正确初算，且 `Keyed GroupBy` `auto_create_host=true` 覆盖阿贝尔群与 `Min`/`Max`/`LatestBy` 在 SQLite 与真实 PostgreSQL 含双连接并发下幂等收敛无冲突、无计数漂移，实证退休 `R-05`）：**命中**（证据：`evidence/cycle-5/red_repro.txt`、`evidence/cycle-5/verifier_c5.txt`，干净克隆三目标门禁全绿，MC1/MC2 精确捕获回归，真实 PG 双连接池并发测试在 `native` 3/3 + `js` 3/3 连续复跑 6/6 全绿）。
+  2. 预期 2（`RecordStateMachine` 已配置 `expected_version_path`/`expected_fence_path` 但事件缺失或为 `Null` 时 Fail-Closed 拒绝，`CompileOptions::strict()` / `enforce_explicit_rsm_cas_paths=true` 拒绝缺路径状态机而 `allow_implicit_cas_paths=true` 与 `default()` 均通过）：**命中**（证据：`evidence/cycle-5/red_repro.txt`、`evidence/cycle-5/verifier_c5.txt`，MC3/MC4 精确捕获回归，既有 RSM 并发测试与 fuzz 参考预言机对齐 Fail-Closed 语义且全绿）。
+  3. 预期 3（`src/core` `wasm-gc` 与受影响子包在 `native` 与 `js` 双目标零警告全绿，`native`/`js` `.mbti` 零分叉，既有 `MigrationManifest` 与 `AXIOM_Q06_SNAPSHOT` 哈希零漂移）：**命中**（证据：`evidence/cycle-5/verifier_c5.txt`，`src/core` `wasm-gc` 45/45、`native` 445/445、`js` 445/445、`.mbti` 零分叉、`AXIOM_Q06_SNAPSHOT` `v1_model_hash=3341b4f1...`/`v2_model_hash=3979ad27...` 零漂移）。
+  4. 预计投入核对：工作者预计 16–24 分钟（实测约 22 分钟，命中）；验收者预计 6–10 分钟（实测约 8 分钟，命中）。
+- **本轮预期与预计投入**：
+  - 预期 1（c=6）：`derived_fields` 编译期缓存（45+ 实体多模块基准单次毫秒级且显著消除 $O(N^2)$）、`create_facts_batch`（250+ 行单事务毫秒级且完整触发 IVM 与提交前钩子）及等价 `CustomPropertyTypeDesc` 幂等合并/冲突拒绝在三目标与双库下全部通过。
+  - 预期 2（c=6）：B2 人口全路径普查确认 `src/storage/` 零绕过解码路径且 SQLite vs PostgreSQL `Bool`/`Decimal`/`Float` 全路径差分一致；`IndexSpec.skip_if_unsupported` 与 `ignore_unsupported_index_methods` 在 SQLite 上安全跳过 `Hnsw`/`Gin` 且默认关闭时既有严格负控 100% 原样通过，既有 `MigrationManifest` 与 `AXIOM_Q06_SNAPSHOT` 哈希零漂移（实证退休 `R-04`）。
+  - 预期 3（c=6）：完整 `bash scripts/ci.sh` 在干净克隆上退出 `0`，里程碑 `M-03` 全部完成条件达成并可标为 `已完成`。
+  - 预计投入：工作者 20–28 分钟，验收者 7–10 分钟。
+- **偏离说明**：无（另将 3 个新增测试文件注释/标题中含内部轮次/风险编号的术语整洁项纳入 `M-03-S2` 顺手清理，非阻塞缺陷）。
+- **缺陷检索行**：无（本圈 0 实现缺陷、0 验证缺口）。
+- **证据位置**：
+  - 干净克隆三目标门禁、MC1–MC4 负向变异控制与 `R-05` 6 轮并发稳定性复验：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-5/verifier_c5.txt`
+  - 验收记录与下一步：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
+  - 状态头与风险 `R-05` 退休更新：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 8 分钟（含干净克隆三目标门禁 2m20s、MC1–MC4 负向变异控制 35s、6 轮 PG 并发稳定性复跑 17s 与对抗代码审查）
+- **下一步**：由主 agent 派发新工作者执行 `M-03-S2`（实现 `REQ-09`、实证退休 `R-04`、运行完整 `bash scripts/ci.sh` 并将 `M-03` 标为 `待审`）。
+
+## 派发 · 主 agent（M-03-S2）
+
+- **派发对象**：工作者（`M-03-S2`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 5/8`、`current-milestone: M-03`、`milestones: 2/4`、`risks: 4/5`（`R-05` 已退休）、`next-step: M-03-S2`
+- **结论摘要（上圈 c=5）**：`接受`（`REQ-07`、`REQ-08` 闭合，`R-05` 退休，进度 `5 -> 3`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待新工作者完成 `M-03-S2`（`REQ-09` + 实证退休 `R-04` + 清理 3 处测试注释内部代号 + 完整 `bash scripts/ci.sh`），并将 `M-03` 标为 `待审`。

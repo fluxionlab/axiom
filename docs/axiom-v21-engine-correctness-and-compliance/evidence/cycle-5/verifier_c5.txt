@@ -1,0 +1,42 @@
+# Independent Verifier Evidence — Cycle c=5 (M-03-S1 / commit d27feef)
+
+## 1. Clean Clone Gate Verification
+- Clean clone path: `/tmp/axiom-accept-axiom-v21-engine-correctness-and-compliance-c5` (checked out `d27feef`, cleaned up after verification)
+- Wall clock: 2m20s
+- Exit code: 0
+- Results:
+  - `[1] moon fmt --check`: PASS (245 tasks)
+  - `[2] moon info --target native` vs `moon info --target js` (`diff -ru` + `git diff --exit-code` on `src/**/*.mbti`): PASS (0 drift, 0 divergence)
+  - `[3] moon check --deny-warn` (`--target native`, `--target js`, `--target wasm-gc ./src/core`): PASS (0 warnings)
+  - `[4] moon test --target wasm-gc ./src/core`: PASS (45/45)
+  - `[5] moon test --target native ./src/core ./src/storage ./src/runtime ./src/computations ./src/migration ./src`: PASS (445/445)
+    - `AXIOM_V2_PERCEUS:iters=200,dispatches=800`
+    - `AXIOM_Q06_SNAPSHOT` `v1_model_hash=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f`, `v2_model_hash=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d` (zero drift vs baseline)
+  - `[6] NODE_PATH="$PWD/node_modules" moon test --target js ./src/core ./src/storage ./src/runtime ./src/computations ./src/migration ./src`: PASS (445/445)
+
+## 2. Independent Negative Mutation Controls (MC1–MC4 on clean clone, restored via `git checkout -- .`)
+- MC1 (degrade `DataBased` non-null `default_value` init check in `src/runtime/scheduler.mbt` back to `None | Some(Null)`):
+  - `moon test --target native src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` FAILED as expected (`3/4` passed, `1` failed at `v21_ivm_auto_host_and_rsm_cas_test.mbt:274`: `sqlite: item_count must ignore default 0 and compute 2`).
+- MC2 (disable `can_auto_create` in `src/computations/agg_common.mbt`):
+  - `moon test --target native src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` FAILED as expected (`2/4` passed, `2` failed: operator matrix at line 676 and PG dual-connection concurrent wave 0 at line 1086).
+- MC3 (re-introduce silent `host_rec.get(prop)` self-comparison fallback for missing/`Null` `expected_*_path` in `src/computations/record_state_machine.mbt`):
+  - `moon test --target native src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` FAILED as expected (`3/4` passed, `1` failed at line 1279: `sqlite missing_version: expected conflict`).
+- MC4 (disable `options.enforce_explicit_rsm_cas_paths` compile check in `src/core/compile.mbt`):
+  - `moon test --target native src/core/v21_ivm_and_rsm_compile_test.mbt` FAILED as expected (`2/3` passed, `1` failed at line 549).
+
+## 3. R-05 Real PostgreSQL Dual-Connection Concurrency Stability Repeatability (3x native + 3x js)
+- `moon test --target native src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt`:
+  - Round 1/3: 4/4 PASS
+  - Round 2/3: 4/4 PASS
+  - Round 3/3: 4/4 PASS
+- `NODE_PATH="$PWD/node_modules" moon test --target js src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt`:
+  - Round 1/3: 4/4 PASS
+  - Round 2/3: 4/4 PASS
+  - Round 3/3: 4/4 PASS
+- Duration: 17s total; 6/6 consecutive runs zero failure -> Risk `R-05` retired.
+
+## 4. Static & Hygiene Audits (`e142017..d27feef`)
+- Deleted existing tests: 0 (existing RSM fuzz oracle & 8-way race test properly aligned to Fail-Closed explicit `expected_version`/`expected_fence` semantics without dropping any test case).
+- `NestedDispatch` / Perceus reference cycles / external repo edits: 0.
+- Non-test production source terminology hygiene: 100% clean.
+- Minor test comment/title cleanup noted for `M-03-S2` / `M-04-S1`: replace internal orchestration labels (`M-03-S1`, `R-04`, `R-05`) in header comments/titles of `src/core/v21_ivm_and_rsm_compile_test.mbt`, `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt`, and `src/migration/v21_manifest_non_default_wbtest.mbt` with self-explanatory technical terms.

@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 4/8
+cycle: 5/8
 current-milestone: M-03
 milestones: 2/4
-risks: 3/5
-progress: 剩余未闭合编号要求数(down): 11, 8, 7, 6, 5
+risks: 4/5
+progress: 剩余未闭合编号要求数(down): 11, 8, 7, 6, 5, 3
 reentries: 0
-next-step: M-03-S1：实现 REQ-07（DataBased 派生列非空默认值新建宿主初算 + Keyed GroupBy 可选 auto_create_host 并发幂等创建与 MigrationManifest 非默认同步）与 REQ-08（封堵 RecordStateMachine 已配置 expected_version_path/expected_fence_path 缺失或 Null 静默自比较漏洞 + CompileOptions::enforce_explicit_rsm_cas_paths 与豁免标注），补齐双库双目标先红后绿与负控测试并实证退休 R-05
+next-step: M-03-S2：实现 REQ-09（Schema::compile 缓存 derived_fields 与 45+ 实体性能基准、单事务 create_facts_batch 与 250+ 行基准、ERStorage B2 跨方言行解码全路径归一化、等价 CustomPropertyTypeDesc 幂等合并、IndexSpec/ControllerConfig 不支持索引优雅降级开关并保留默认严格负控），清理 M-03-S1 新增测试注释中的内部轮次/风险代号，实证退休 R-04，运行完整 bash scripts/ci.sh 并标 M-03 待审
 ```
 
 # 设计文档：Axiom v2.1 内核并发原子性、合规擦除与计算/编译期加固（Q-01）
@@ -193,8 +193,8 @@ next-step: M-03-S1：实现 REQ-07（DataBased 派生列非空默认值新建宿
 | `R-01` | MoonBit 1.0 `pub(open) trait` 默认方法 `= _` 语法是否受当前 `moonc v1.0.0-rc1` 支持 | `D-05` | 立项期源码检索验证（`evidence/d0/exp_04_05_06.txt` 证实已在 `runtime/protocol.mbt`、`driver/traits.mbt` 使用） | 已退休 |
 | `R-02` | 本机 Docker `pgvector/pgvector:pg18` 缓存是否含 `vector.control` 且可零外网启动 | `D-01` | 立项期 Docker 实测验证（`evidence/d0/exp_01_02_03.txt` 证实存在 `/usr/share/postgresql/18/extension/vector.control`） | 已退休 |
 | `R-03` | `axiom-pg-test` 切换至 `pgvector/pgvector:pg18` 后，既有未装扩展库 `42704` 负控单测是否仍原样通过 | `D-01` | M-01-S1 重建容器后立刻实跑 `v2_modular_migration_contract_wbtest` 与新建扩展正向测试；c=1 验收在干净克隆实证 `pgvector/pgvector:pg18` 含 `vector.control`、默认新隔离库 `42704` 负控与 `v2_modular_migration_contract_wbtest` 6/6 双目标通过、按需 `CREATE EXTENSION IF NOT EXISTS vector` + HNSW 查询可用 | 已退休 |
-| `R-04` | `MigrationManifest` 增补 `sensitivity`/`auto_create_host`/`skip_if_unsupported` 非默认字段是否引起既有 `AXIOM_Q06_SNAPSHOT` 或 manifest 哈希漂移 | `D-06`, `D-07`, `D-09` | M-02-S1 与 M-03-S1/S2 后分别运行 `src/migration` 全量测试及根包 `full_stack_parity_e2e_test`；若任何默认字段被写入 JSON 导致哈希变化，立即确保默认值省略序列化（M-02 已在 c=3/c=4 实证 `sensitivity` 非默认编码零漂移，剩余 `auto_create_host`/`skip_if_unsupported` 待 M-03 最终验证后退休） | 开放（M-03 最终消除） |
-| `R-05` | `Keyed GroupBy` `auto_create_host` 在 PostgreSQL 双连接并发插入同分组新源行时是否发生主键/唯一键冲突失败或计数漂移 | `D-07` | M-03-S1 编写 PG 真实并发双连接测试验证幂等收敛（采用 `ON CONFLICT DO NOTHING` / 冲突回查 + 行锁重算）；若普通表无唯一索引保护则在编译期要求 `auto_create_host` 宿主连接键须为 `id`、`identity` 或受 `UniqueConstraint`/唯一索引覆盖 | 开放（M-03 消除） |
+| `R-04` | `MigrationManifest` 增补 `sensitivity`/`auto_create_host`/`skip_if_unsupported` 非默认字段是否引起既有 `AXIOM_Q06_SNAPSHOT` 或 manifest 哈希漂移 | `D-06`, `D-07`, `D-09` | M-02-S1 与 M-03-S1/S2 后分别运行 `src/migration` 全量测试及根包 `full_stack_parity_e2e_test`；若任何默认字段被写入 JSON 导致哈希变化，立即确保默认值省略序列化（M-02 已在 c=3/c=4 实证 `sensitivity` 零漂移，M-03-S1 已在 c=5 实证 `auto_create_host`/`allow_implicit_cas_paths` 零漂移，剩余 `skip_if_unsupported` 待 M-03-S2 最终验证后退休） | 开放（M-03-S2 最终消除） |
+| `R-05` | `Keyed GroupBy` `auto_create_host` 在 PostgreSQL 双连接并发插入同分组新源行时是否发生主键/唯一键冲突失败或计数漂移 | `D-07` | M-03-S1 在编译期强制要求宿主连接键为 `id` 或无条件 `Entity.identity`/`UniqueConstraint`/唯一 BTree 索引覆盖，运行时通过 `ensure_record_by_key_in_tx`（`ON CONFLICT (...) DO NOTHING RETURNING *` + `FOR UPDATE` 回查）收敛；c=5 验收在干净克隆实证真实 PG（`127.0.0.1:55439`）双连接池 3 轮 × 6 并发写入 `Count`/`Summation`/`Average`/`Max`/`LatestBy` 零漂移且 native 3/3 + js 3/3 连续复跑全绿 | 已退休 |
 
 ## 5. 验收契约
 
