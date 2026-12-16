@@ -489,3 +489,61 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 29 分钟
 - **下一步**：交由 Cycle 7 独立验收者复验 `M-03-S1`（`REQ-07`、`REQ-08`、`R-05` 与 `R-04` 阶段 1）。
+
+## 派发 · 主 agent（验收者 · 圈 c=7 / M-03-S1）
+
+- **派发对象**：验收者（圈 `c=7`，核验 `M-03-S1` 检查点 `1b78140`、`REQ-07`/`REQ-08`、`R-05` 及 `R-04` 阶段 1 Perceus 压测）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 6/8` -> 待验收者推进至 `7/8`、`current-milestone: M-03`（`开放`）
+- **结论摘要（步 M-03-S1）**：工作者已提交检查点 `1b78140` 与证据 `44b918d` 并写入「工作者提案」
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在干净克隆上完成 `c=7` 复验并给出结论。
+
+## Cycle 7 · 验收者（M-03-S1）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`（代码检查点 `1b7814074d6615a4111f8b62b9478984a782d503` 在独立干净克隆上通过全部静态/接口门禁、受影响 5 包双目标与 `src/core` `wasm-gc` 测试、原生 Perceus 200 vs 600 轮 RSS 实测、3 组独立对抗探针 P1a–P1d / P2a–P2b / P3a–P3c 与 7 项独立负向变异控制 M1–M7 精准击杀；`REQ-07` 与 `REQ-08` 闭合，风险 `R-05` 标为 `已退休` [`risks: 3/6 -> 4/6`]，`R-04` 阶段 1 已实证；进度量 `剩余未闭合编号要求数(down): 12, 10, 9, 9, 7, 7, 6 -> 4`；`cycle: 6/8 -> 7/8`；`M-03` 维持 `开放`，`next-step` 推进至 `M-03-S2`）。
+- **上一轮预期核对**（对照 Cycle 6 验收记录写下的 Cycle 7 预期）：
+  - 预期 1（`PostCommitContext` 零环借用含原生 Perceus 200 vs 600 轮 RSS 稳定验证，与同事务尾阶段自动 `erase_subject` 含幂等重放、`_InteractionEvent_` 保全、单次 `before_commit` 及 `dispatch`/`BusinessTransactionScope` `SAVEPOINT`/外层回滚零误删 Blob 在 SQLite + PostgreSQL、`native` + `js` 正负控 100% 通过）：**命中**（受影响 5 包 `native 306/306` / `js 306/306` 全绿；原生 Perceus 200 轮 max RSS `11,829,248 B` vs 600 轮 `11,927,552 B` [`+96 KiB`]；对抗探针 P2a [无 action + `Ephemeral` 自动擦除] / P2b [`40001` 重试零提前删 Blob + `result_ids_json` + 幂等重放] 双库双目标全绿；变异 M1/M2/M3 精准击杀 `EXIT=2`；见 `evidence/cycle-7/verifier_c7_report.txt`）。
+  - 预期 2（`InteractionVisibility::Internal` 全仓 B2 闭合与 Fail-Closed 保护，以及 `_ScheduledTrigger_` 双路径显式延期重排短路退休 `R-05` 在 SQLite + PostgreSQL、`native` + `js` 与 `src/core` `wasm-gc` 100% 通过）：**命中**（B2 `InteractionVisibility` 穷尽无遗漏；`src/core` `wasm-gc 58/58`、双库双目标全绿；对抗探针 P1a–P1d [`Internal` `ActionKind::Get` `ReadOnlyQuery` 经 `Controller`/`BusinessTransactionScope`/`PostCommitContext` Fail-Closed 403 与凭证放行] 与 P3a–P3c [先失败再路径 A/B 延期重置 `attempts=0`/`last_error=None`、外部取消拦截、异记录修改不误重排、`<= 0L` 拒收] 双库双目标全绿；变异 M4/M5/M6 精准击杀；见 `evidence/cycle-7/verifier_c7_report.txt`）。
+  - 预期 3（受影响包双目标测试与 `src/core` `wasm-gc` 退出 `0`、`moon fmt --check` 与 `moon info` `.mbti` 零分叉、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移、零 `NestedDispatch` 违规、零越界改动 `M-03-S2`）：**命中**（`moon fmt --check`、`moon info` native/js 零漂移零分叉、三目标 `--deny-warn` 退出 `0`、`AXIOM_Q06_SNAPSHOT` 三项哈希逐字符一致、M7 击杀 `EXIT=2`、术语与 `NestedDispatch` 红线全净、未触碰 `REQ-09`/`REQ-10`；见 `evidence/cycle-7/verifier_c7_report.txt`）。
+  - 预计投入核对：工作者预计 `22–28m`、实测 `~29m`（基本命中）；验收者预计 `12–15m`、实测 `~13m`（命中）。
+- **本轮预期与预计投入**（Cycle 8 `M-03-S2`）：
+  - 预期 1：`REQ-09`（无损 `Int64` `ExternalProcessCommand` 含超 `2^53-1`、多 Topic 单条 SQL `WHERE topic IN (...)` 拦截断言、零环 `ManagedWorker` 含 `verify_topic_closure` 闭合自检、真实 PG Advisory Lock 双连接确定性互斥与异常释放锁、SQLite 互斥及原生 Perceus `ManagedWorker` 200 vs 600 轮 RSS 稳定）在 SQLite + PostgreSQL、`native` + `js` 正负控 100% 通过。
+  - 预期 2：`REQ-10`（`TransactionalAudit` 原生事务级批次审计回调：4 类多帧合并与净消除、`@secret`/`SecretPii` 脱敏、单次 `dispatch` 与 `run_in_business_transaction` 含 `SAVEPOINT` 回滚排除、同事务写审计表无递归/无 `NestedDispatch`、回调抛错整事务回滚、非 `TransactionalAudit` 不误触发）在 SQLite + PostgreSQL、`native` + `js` 正负控 100% 通过。
+  - 预期 3：完整 `bash scripts/ci.sh` 退出 `0`（`native`/`js`/`core wasm-gc` 全绿、`.mbti` 零漂移零分叉、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移、既有测试零删减），`M-03` 标为 `待审` 且具备退休 `R-04` 与 `R-06` 的充分证据。
+  - 预计投入：工作者约 `28–35` 分钟，验收者约 `12–16` 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 验收者独立复验、Perceus 压测、对抗探针与变异实验报告：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-7/verifier_c7_report.txt`
+  - 更新后的验收记录（含 `M-03-S2`「下一步要达成的结果」与门禁）：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`
+  - 更新后的设计文档与状态头（`R-05` `已退休`，`risks: 4/6`，`progress: ..., 4`，`cycle: 7/8`，`next-step: M-03-S2`）：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 13 分钟
+- **下一步**：主 agent 核对状态头与验收记录一致后，新起工作者执行 `M-03-S2`（`REQ-09`、`REQ-10`、`R-04` 阶段 2、`R-06` 与 `M-03` 完整 `bash scripts/ci.sh` 待审收口）。
+
+## 派发 · 主 agent（工作者 · M-03-S2）
+
+- **派发对象**：工作者（`M-03-S2`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 7/8`、`current-milestone: M-03`（`开放`）、`milestones: 2/4`、`risks: 4/6`（`R-05` 已退休）、`progress: 12, 10, 9, 9, 7, 7, 6, 4`、`next-step: M-03-S2`
+- **结论摘要（上圈 c=7）**：`接受`（`REQ-07`/`REQ-08` 闭合、`R-05` 退休、`R-04` 阶段 1 压测通过，进度 `6 -> 4`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待新工作者完成 `M-03-S2`（`REQ-09`、`REQ-10`、`R-04` 阶段 2 Perceus 压测、`R-06` PG Advisory Lock 互斥与 `M-03` 完整 `bash scripts/ci.sh` 待审收口），标 `M-03` 为 `待审` 并提交检查点与「工作者提案」。
+
+## Cycle 8 · 工作者（M-03-S2）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-03-S2`（`REQ-09`：无损 `Int64` `ExternalProcessCommand` 含超 `2^53 - 1` 编解码与负控、`OutboxEngine` 多 Topic 单条参数化 SQL `WHERE ... "topic" IN (...)` 拦截实证、零环 `ManagedWorker` 含 `verify_topic_closure` 闭合自检 / 4 类 `SettleOutcome` 结算 / PG Advisory Lock 双连接池确定性互斥与异常释放锁 / SQLite 互斥 / 原生 Perceus 200 vs 600 轮 RSS 压测；`REQ-10`：`EventPersistence::TransactionalAudit` 原生事务级批次审计回调含 4 类多帧合并与净消除、`@secret`/`SecretPii` 脱敏、`RecordReader` 实现、同事务写审计表无递归与 `NestedDispatch` 拒收、单次 `dispatch` 与 `run_in_business_transaction` `SAVEPOINT` 隔离与回滚安全；`@axiom` 门面同步重导出与 `ManagedRuntime::new_worker`），代码检查点提交 `881169afe3bfcf5f2b1ea88b0887aee90dddc5fc`，完整 `bash scripts/ci.sh` 退出 `0`（`wasm-gc 58/58`、`native 582/582`、`js 581/581`、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移）；已将 `M-03` 标为 `待审`，交 Cycle 8 独立验收者判定。
+- **上一轮预期核对**：不适用（由 Cycle 8 独立验收者按 Cycle 7 写下的预期逐条核对）。
+- **本轮预期与预计投入**：不适用（工作者不作继续判断）。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点提交：`881169afe3bfcf5f2b1ea88b0887aee90dddc5fc`
+  - 工作者提案：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`（末尾「工作者提案」段）
+  - 完整 CI、Perceus RSS 与接口差异证据：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-8/ci_full_run.txt`、`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-8/perceus_managed_worker_rss.txt`、`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-8/mbti_diff.txt`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 30 分钟
+- **下一步**：交由 Cycle 8 独立验收者复验 `M-03-S2` 与 `M-03` 全量待审门禁（并评估退休风险 `R-04` 与 `R-06`）。

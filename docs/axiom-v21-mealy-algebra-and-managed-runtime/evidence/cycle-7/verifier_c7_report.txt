@@ -1,0 +1,66 @@
+Cycle 7 Independent Verifier Report (M-03-S1)
+=============================================
+Checkpoint verified: 1b7814074d6615a4111f8b62b9478984a782d503 (detached clean clone at /tmp/axiom-v21-c7-verify, removed after verification)
+Previous checkpoint: fba595009d9fc3dd140001a252317460bbdee3c3
+Verdict: 接受 (M-03-S1 accepted; REQ-07 & REQ-08 closed; R-05 retired; R-04 Stage 1 verified; M-03 remains 开放 pending M-03-S2)
+
+1. Clean-Clone Static, Interface, and Affected-Package Test Verification
+------------------------------------------------------------------------
+- `bash scripts/ensure-deps.sh`: EXIT=0
+- `moon fmt --check`: EXIT=0
+- `moon info --target native` + `git diff --exit-code` on `.mbti`: EXIT=0 (zero drift)
+- `moon info --target js` + `git diff --exit-code` on `.mbti` + `diff -u` native vs js `.mbti`: EXIT=0 (zero divergence)
+- `moon check --deny-warn --target native`: EXIT=0
+- `moon check --deny-warn --target js`: EXIT=0
+- `moon check --deny-warn --target wasm-gc ./src/core`: EXIT=0
+- `moon test --target wasm-gc ./src/core`: EXIT=0 (58/58 passed)
+- `moon test --target native -p fluxionlab/axiom/{core,runtime,async_computations,migration} -p fluxionlab/axiom`: EXIT=0 (306/306 passed, SQLite + isolated PG 127.0.0.1:55439)
+- `NODE_PATH="$PWD/node_modules" moon test --target js -p fluxionlab/axiom/{core,runtime,async_computations,migration} -p fluxionlab/axiom`: EXIT=0 (306/306 passed, SQLite + isolated PG 127.0.0.1:55439)
+- `AXIOM_Q06_SNAPSHOT` hash parity (exact match vs baseline d7c99f5):
+  - v1_model_hash: 3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f
+  - v2_model_hash: 3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d
+  - diff_hash:     b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+
+2. Independent Native Perceus RSS Stress Benchmark (R-04 Stage 1)
+-----------------------------------------------------------------
+Command: `/usr/bin/time -l ./_build/native/debug/test/axiom.blackbox_test.exe perceus_stress_test.mbt:1-2`
+- AXIOM_PERCEUS_ITERS=200 (ops=1400): real=0.11s, max RSS=11,829,248 B, peak memory footprint=3,539,472 B
+- AXIOM_PERCEUS_ITERS=600 (ops=4200): real=0.30s, max RSS=11,927,552 B (+96 KiB for 3x ops), peak memory footprint=3,621,392 B (+80 KiB)
+Result: Zero linear RSS growth / zero Perceus reference cycle under stack-borrowed PostCommitContext dispatch/dispatch_event_source/erase_subject + auto_erase_subject.
+
+3. Scope, B2/B3 Population, Redline, and Terminology Audits
+-----------------------------------------------------------
+- B2 `InteractionVisibility` exhaustive closure across non-test `src/`:
+  - `src/core/annotations.mbt`, `src/core/interaction.mbt`, `src/core/compile.mbt` (Theorem 3), `src/core/compiler_passes.mbt`, `src/core/plan.mbt`, `src/runtime/protocol.mbt` (`visibility_allows_co_owned_write`), `src/runtime/controller.mbt` (`enforce_internal_visibility_gate`), `src/runtime/business_transaction.mbt`, `src/migration/manifest.mbt` (`"Internal"`), `src/facade.mbt`. Zero unclosed matches.
+- B3 `@axiom` facade sync:
+  - `AutoEraseMode`, `AutoEraseSubjectSpec`, `InternalDispatchCredential`, `InteractionManifest`, `max_post_commit_dispatch_depth`, `scheduled_trigger_defer_due_at_key`, `extract_deferred_trigger_due_at_ms`, `ManagedRuntime::dispatch_internal` all exported in `src/facade.mbt` and reflected in `src/pkg.generated.mbti`.
+- `NestedDispatch` redline: `ConditionCheckContext::dispatch`, `ActionWriteContext::dispatch`, and `AfterDispatchContext::dispatch` remain strict `RuntimeError::NestedDispatch` rejections.
+- Terminology hygiene: `git diff fba5950..1b78140 -- 'src/**'` zero violations.
+- Scope boundary: Zero changes touching `REQ-09` (`ExternalProcessCommand`, multi-topic `OutboxEngine`, `ManagedWorker`) or `REQ-10` (`TransactionalAudit` batch callback); `M-03` remains `开放`.
+
+4. Independent Adversarial Probes (SQLite + PostgreSQL, native + js)
+--------------------------------------------------------------------
+Executed in clean clone (removed after run):
+- P1 (`Internal` `ActionKind::Get` `ReadOnlyQuery` Fail-Closed):
+  - P1a: External `Controller::dispatch` on `Internal` `ReadOnlyQuery` rejected with `AdmissionDenied(code=Some("INTERNAL_INTERACTION_FORBIDDEN"), status_hint=Some(403))`.
+  - P1b: `Controller::dispatch_internal` succeeded with `read_only=true`.
+  - P1c: `BusinessTransactionScope::dispatch` without credential rejected with `INTERNAL_INTERACTION_FORBIDDEN(403)`; `BusinessTransactionScope::dispatch_internal` succeeded with read-your-own-writes.
+  - P1d: `PostCommitContext::dispatch` without credential rejected with `INTERNAL_INTERACTION_FORBIDDEN(403)`; with `InternalDispatchCredential` succeeded.
+- P2 (Same-tx `auto_erase_subject` + retry & audit edge cases):
+  - P2a: `EventPersistence::Ephemeral` + `auto_erase_subject` with NO registered action handler still runs tail-phase erasure (`skip_scheduler_wakeup=false`) and reclaims external blob strictly post-commit.
+  - P2b: `RetryableConflict(40001)` injected in `before_commit` on Attempt 1 after tail-phase erasure keeps external blob alive during Attempt 1 & Attempt 2; Attempt 2 commits, populates `_InteractionEvent_.result_ids_json`, preserves `_DispatchIdempotency_` for `DispatchOutcome::Replayed`, and reclaims external blob strictly after COMMIT.
+- P3 (`_ScheduledTrigger_` deferral edge cases):
+  - P3a: Path A (`defer_scheduled_trigger`) after prior transient failure (`attempts=1`) resets `attempts=0`, clears `last_error=None`, rejects `<= 0L` with `InvalidPayload`, and respects subsequent external host cancellation (`0` drained at deferred time).
+  - P3b: Path B (updating host `due_at_ms` to future) after prior transient failure (`attempts=1`) resets `attempts=0`, clears `last_error=None`, skips `on_due_patches` on deferred tick, and fires with `on_due_patches` on final tick.
+  - P3c: Path B negative control — updating a DIFFERENT record's `due_at_ms` to future does NOT falsely reschedule `entry.record_id`; trigger proceeds normally to `on_due_patches` and `Fired`.
+Result: All probes 100% PASSED on native (2/2) and js (2/2), SQLite + PostgreSQL.
+
+5. Independent Negative Mutation Controls (7/7 Cleanly Killed)
+--------------------------------------------------------------
+- M1 (`max_post_commit_dispatch_depth = 16 -> 999` in `src/runtime/post_commit.mbt`): KILLED (`EXIT=2`, `v21_post_commit_auto_erase_internal_test.mbt:265`).
+- M2 (`skip_idempotency_key=None` in `src/runtime/controller.mbt:3222`): KILLED (`EXIT=2`, `RuntimeError.Idempotency`).
+- M3 (disable `truncate_array(self.pending_blobs_to_delete, saved_blobs_len)` in `src/runtime/business_transaction.mbt:629`): KILLED (`EXIT=2`, `v21_post_commit_auto_erase_internal_test.mbt:724`).
+- M4 (no-op `enforce_internal_visibility_gate` in `src/runtime/controller.mbt:2833`): KILLED (`EXIT=2`, `v21_post_commit_auto_erase_internal_test.mbt:935`).
+- M5 (disable Path A short-circuit in `src/async_computations/scheduled_trigger.mbt`): KILLED (`EXIT=255`/SIGABRT in `v21_scheduled_trigger_defer_and_internal_test.mbt:562`).
+- M6 (disable Path B short-circuit in `src/async_computations/scheduled_trigger.mbt`): KILLED (`EXIT=2`, `v21_scheduled_trigger_defer_and_internal_test.mbt:439`).
+- M7 (serialize default `Public` visibility in `src/migration/manifest.mbt:3436`): KILLED (`EXIT=2`, `v21_manifest_non_default_wbtest.mbt:379`).

@@ -3,10 +3,9 @@
 ## 未闭合缺陷
 
 - **当前里程碑（`M-03`）未闭合阻塞缺陷数：`0`**。
-- Cycle 6 独立局部续验 `M-02-S2` 与里程碑 `M-02`（`待审`）（代码检查点 `fba595009d9fc3dd140001a252317460bbdee3c3`）结论为 **`接受`**：
-  - `DEF-03`（Case A/B/C/D 跨 `MergedEntity` 双向 Theorem 1 展开与 Case E 具体成员 RSM `version_property` 守卫列对称性）已**闭合**（独立干净克隆全量 `bash scripts/ci.sh` 退出 `0`、`wasm-gc 56/56`、`native 562/562`、`js 561/561`、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移；独立负向变异 M1–M4 4/4 精准击杀；独立对抗探针 P1 [P1a/P1b/P1c/P1e] 在 `native`/`js` 全绿；详见 `evidence/cycle-6/verifier_c6_report.txt`）。
-  - 里程碑 `M-02`（`REQ-04`、`REQ-05`、`REQ-06`、契约 `C-02`、`R-03`）已标为 **`已完成`**（`milestones: 1/4 -> 2/4`）；进度量更新为 `剩余未闭合编号要求数(down): 12, 10, 9, 9, 7, 7, 6`；`current-milestone` 推进至 `M-03`；`cycle` 推进至 `6/8`；`next-step` 推进至 `M-03-S1`。
-- `M-02` 历史缺陷卡片（`DEF-01`、`DEF-02`、`DEF-03`）均已闭合（保留记录见 `retro.md` 与 `evidence/cycle-4..6/`）。
+- Cycle 7 独立验收 `M-03-S1`（代码检查点 `1b7814074d6615a4111f8b62b9478984a782d503`）结论为 **`接受`**：
+  - `REQ-07`（零环调用栈借用 `PostCommitContext::{dispatch, dispatch_event_source, erase_subject}` + 递归深度上限 16 + 原生 Perceus 200 vs 600 轮 RSS 稳定验证；声明式 `Interaction.auto_erase_subject` 与命令式 `ActionWriteContext::schedule_erase_subject` 同事务尾阶段原子擦除、幂等重放与 `_InteractionEvent_` 保全、单次合并 `before_commit` 及独立 `dispatch` 重试 / `BusinessTransactionScope` `SAVEPOINT` / 外层回滚严格零误删外部 Blob）与 `REQ-08`（`InteractionVisibility::Internal` 全仓 B2 闭合与 Fail-Closed `INTERNAL_INTERACTION_FORBIDDEN(403)` 门控；`_ScheduledTrigger_` 路径 A/B 双路径显式延期重排短路与 `DrainTriggerOutcome::Rescheduled`）均已在独立干净克隆上复验闭合（受影响 5 包 `wasm-gc 58/58`、`native 306/306`、`js 306/306` 全绿，`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移；原生 Perceus 200 vs 600 轮 max RSS `11,829,248 B -> 11,927,552 B` [`+96 KiB`] 零线性泄漏；独立对抗探针 P1a–P1d / P2a–P2b / P3a–P3c 在 SQLite + PostgreSQL、`native` + `js` 全绿；7 项独立负向变异控制 M1–M7 7/7 精准击杀；详见 `evidence/cycle-7/verifier_c7_report.txt`）。
+  - 风险 `R-05` 标为 **`已退休`**（`risks: 3/6 -> 4/6`）；`R-04` 阶段 1 已实证通过（待 `M-03-S2` 补齐 `ManagedWorker` 全周期压测后退休）；进度量更新为 `剩余未闭合编号要求数(down): 12, 10, 9, 9, 7, 7, 6, 4`；`cycle` 推进至 `7/8`；`M-03` 维持 `开放`，`next-step` 推进至 `M-03-S2`。
 
 ## 根因与范围
 
@@ -14,70 +13,75 @@
 - 已完成里程碑：
   - `M-01`（`已完成`，`REQ-01..REQ-03`、`C-01`，`evidence/cycle-1/verifier_c1_report.txt`、`evidence/cycle-2/verifier_c2_report.txt`）；
   - `M-02`（`已完成`，`REQ-04..REQ-06`、`C-02`、`R-03` 已退休，`evidence/cycle-4/verifier_c4_report.txt`、`evidence/cycle-5/verifier_c5_report.txt`、`evidence/cycle-6/verifier_c6_report.txt`）。
-- 当前里程碑：`M-03`（`开放`，覆盖 `REQ-07..REQ-10`、契约 `C-03`、待退休风险 `R-04`、`R-05`、`R-06`）。
-- Cycle 6 未发现新的范围内或范围外缺陷。
+- 当前里程碑：`M-03`（`开放`，已完成 `M-03-S1` [`REQ-07`、`REQ-08`、`R-05` 已退休]，待完成 `M-03-S2` [`REQ-09`、`REQ-10`、退休 `R-04` 与 `R-06` 并标 `M-03` 为 `待审`]）。
+- Cycle 7 未发现新的范围内或范围外缺陷。
 
 ## 下一步要达成的结果
 
-- **目标步**：`M-03-S1`（实现并验证 `REQ-07` 与 `REQ-08`，退休风险 `R-05` 并完成 `R-04` 中 `PostCommitContext` 零环原生压测；本步不触碰 `REQ-09`/`REQ-10`/`M-03-S2`，暂不将 `M-03` 标为 `待审`）。
+- **目标步**：`M-03-S2`（实现并验证 `REQ-09` 与 `REQ-10`，完成 `R-04` 阶段 2 `ManagedWorker` Perceus 压测与 `R-06` PG Advisory Lock 双连接互斥 + `AXIOM_Q06_SNAPSHOT` 哈希零漂移实证，跑通完整 `bash scripts/ci.sh` 并将里程碑 `M-03` 标为 `待审`；本步不提前执行 `M-04` 的 `origin/axiom-v2-1` PR 合入）。
 - **必须成立的不变量、输入范围与完成条件**：
-  1. **Perceus 零环 `PostCommitContext` 调用栈临时借用（`REQ-07` / `D-07` / `R-04` 阶段 1）**：
-     - `PostCommitContext` 暴露 `dispatch(...)`、`dispatch_event_source(...)` 与 `erase_subject(...)`，通过调用栈临时借用执行，回调闭包零捕获 `Controller`/`ManagedRuntime`，并具备防自循环递归深度上限（16 层）；
-     - 严守架构红线：绝不在 `ConditionCheckContext`、`ActionWriteContext` 或 `AfterDispatchContext` 开放 `NestedDispatch`；
-     - 在 `src/perceus_stress_test.mbt` 增补高频 `PostCommitContext` 派发与擦除场景，在原生 `--target native` 上实测验证 200 轮与 600 轮下无引用计数环与 RSS 线性泄漏。
-  2. **同事务尾阶段自动 `erase_subject` 与严格提交后外部 Blob 回收（`REQ-07` / `D-07`）**：
-     - 支持声明式 `@core.Interaction.auto_erase_subject : AutoEraseSubjectSpec?`（默认 `None`，`MigrationManifest` 省略默认 `None` 保持 `AXIOM_Q06_SNAPSHOT` 哈希零漂移、非默认配置改变哈希）与命令式 `ActionWriteContext::schedule_erase_subject(...)`；
-     - 同事务原子性：业务写入与主体擦除（含 `PiiErasureHook`）在同一 SQL 事务内共同提交或共同回滚（任何一步报错均原子回滚）；
-     - 幂等/事件/钩子边界：嵌入 `dispatch` 尾阶段擦除时，必须保全本在途交互自身的 `_InteractionEvent_`（`capture_result_ids` 与返回 `event_id` 完整）和 `_DispatchIdempotency_` 行（确保落盘成功且后续重放返回 `Replayed`），并将擦除产生的级联变更事件并入本交互单次 `before_commit` 调用（绝不重复触发 `before_commit`）；
-     - 外部 Blob 回收边界：`ExternalBlobStore::delete` 必须严格在最外层事务成功 `COMMIT` 后执行——独立 `Controller::dispatch` 重试或回滚零误删 Blob，`BusinessTransactionScope` 中 `SAVEPOINT` 回滚、`Continue` 软失败或外层回滚均零误删 Blob，仅外层成功提交后统一回收。
-  3. **`InteractionVisibility::Internal` 全仓 B2 闭合与 Fail-Closed 保护（`REQ-08` / `D-08`）**：
-     - `@core.InteractionVisibility` 新增 `Internal`（含便捷构造器），在 `src/core`、`src/runtime`、`src/migration`、`src/async_computations`、`src/facade.mbt` 全仓穷尽闭合（三目标 `--deny-warn` 零警告，`MigrationManifest` 编码 `"Internal"`）；
-     - 编译期 Theorem 3 对 `Internal` 交互不强制外部 `conditions`（但允许可选附加）；
-     - 运行时普通外部 `dispatch` 调用 `Internal` 交互一律 Fail-Closed 抛出 `RuntimeError::AdmissionDenied`（携带 `code=Some("INTERNAL_INTERACTION_FORBIDDEN")`、`status_hint=Some(403)`）；仅携带 `InternalDispatchCredential`（如 `dispatch_internal` 或 `_ScheduledTrigger_` 自动凭证）时放行；同时验证可选条件失败时仍正常拒绝。
-  4. **`_ScheduledTrigger_` 显式延期重排双路径短路（`REQ-08` / `D-08` / 退休 `R-05`）**：
-     - 导出跨包延期信号载体（`scheduled_trigger_defer_due_at_key`、`extract_deferred_trigger_due_at_ms` 与 `ActionWriteContext::defer_scheduled_trigger(next_due_at_ms)`，拒绝 `<= 0L`）；
-     - 路径 A（`target_interaction` 调用 `defer_scheduled_trigger(next_due_at_ms)`）与路径 B（`target_interaction` 直接更新宿主 `due_at_property` 至未来 `new_due > effective_now`）在 `target_interaction` 返回后均立即短路，跳过 `save_trigger_dispatch_progress`、`target_event_source` 与 `on_due_patches`，重置 `attempts = 0`、`status = Pending` 并返回 `DrainTriggerOutcome::Rescheduled(..., next_due_at_ms~)`；
-     - 在 SQLite 与真实 PostgreSQL（`127.0.0.1:55439`）、`native` 与 `js` 上实证：连续 `max_retries + 5` 次延期（覆盖纯 `target_interaction` 与组合 `target_event_source + on_due_patches` 场景）`attempts` 恒为 `0`、永不进入 `DeadLetter`、中间延期轮次零触发 `target_event_source`/`on_due_patches`，并在最终到期时正常 `Fired`（且既有 `recurring_reminder` / 纯 `on_due_patches` 周期任务零回归）。
-  5. **门面同步、验证与检查点**：
+  1. **强类型 `ExternalProcessCommand` 与无损 `Int64` 编解码（`REQ-09` / `D-09`）**：
+     - 导出强类型 `ExternalProcessCommand`（含 `process_name`、`host_entity`、`record_id`、`attempt_fence : Int64`、`input : Json`）及 `from_json`、`from_outbox_entry`、`to_json`、`parse_external_process_command`；
+     - `attempt_fence` 覆盖安全整数范围内兼容与超 `2^53 - 1`（如 `9007199254740993L`、`9223372036854775807L`）无损往返编解码；缺失或非法字段明确拒绝报错。
+  2. **多 Topic 单条 SQL `WHERE topic IN (...)` `OutboxEngine`（`REQ-09` / `D-09`）**：
+     - `OutboxEngine::claim_outbox_batch`、`claim_outbox_batch_in_tx` 与 `reclaim_expired_leases` 支持 `topics~ : Array[String]?`（与既有 `topic~ : String?` 互斥，同时传入报错；空数组零 SQL 返回空/`0L`；既有单 `topic~` 调用 100% 兼容）；
+     - 在 SQLite 与真实 PostgreSQL（`127.0.0.1:55439`）、`native` 与 `js` 上通过 SQL 语句数/语句形态拦截断言实证多 Topic 认领与租约回收均仅发**单条参数化 SQL `WHERE ... "topic" IN (...)`**（PostgreSQL 覆盖 `FOR UPDATE SKIP LOCKED` CTE）。
+  3. **零环 `ManagedWorker`、PG Advisory Lock / SQLite 互斥与未注册 Topic 闭合自检（`REQ-09` / `D-09` / `R-04` 阶段 2 / `R-06`）**：
+     - 在 `src/async_computations` 实现并在顶层 `@axiom` 门面重导出 `ManagedWorker`、`ManagedWorkerConfig`、`ManagedWorkerTickReport` 与 `ManagedRuntime::new_worker`；严格单向引用，零 Perceus 引用计数环；
+     - 封装多 Topic Outbox 消费、ExternalProcess 处理器注册与自动 `ExternalProcessCommand` 解析 + `settle_external_process` + `ack_outbox`/`fail_outbox`（覆盖 `Applied`/`AlreadySettled`/`StaleAttemptIgnored`/`HostConditionUnsatisfied` 全部变体）、显式 `ignore_topic` 与 `verify_topic_closure()` 未注册 Topic 闭合自检（漏注册任何 Schema `OutboxSpec.topic` 或 `ExternalProcessSpec.outbox_topic` 时必须 Fail-Closed 报错）；
+     - `poll_triggers_once` 在真实 PostgreSQL（`127.0.0.1:55439`）通过 `driver.try_acquire_advisory_lock` 实现多连接池并发互斥（以确定性同步握手验证仅一方排空、另一方跳过并报告 `triggers_skipped_due_to_lock=true`，异常路径无条件释放锁），在 SQLite 上实现进程内按命名空间互斥防并发重入；
+     - 扩充 `src/perceus_stress_test.mbt` 覆盖 `ManagedWorker` 创建-轮询-结算-销毁全周期，原生 `--target native` 实测 200 vs 600 轮 RSS 零线性泄漏（为退休 `R-04` 提供实证）。
+  4. **`EventPersistence::TransactionalAudit` 原生事务级批次审计回调（`REQ-10` / `D-10`）**：
+     - 在 `src/runtime` 定义并导出 `AuditRecordDelta` 与 `TransactionalAuditContext`（实现 `RecordReader`，提供 `interaction_name`、`event_id`、`user_id`、`interaction_ctx`、`occurred_at_ms`、`isolation`、`deltas`，允许同事务 `create_fact`/`create_facts_batch` 写入独立审计表而不递归触发审计或开放 `NestedDispatch`）及 `Controller::register_transactional_audit_callback`；
+     - 聚合规则过滤内部 `_InteractionEvent_`/`_DispatchIdempotency_` 行，按 `(record_name, record_id)` 首次出现顺序合并多帧变更（`Create+Update -> Create(None, final)`、`Create+Delete -> 净消除`、`Update+Update -> Update(first_old, final, union_keys)`、`Update+Delete -> Delete(first_old, None)`），并全量经 `@secret`/`SecretPii` 脱敏；
+     - 注册回调后对带 `TransactionalAudit` 的单次 `dispatch` 与包含至少一个 `TransactionalAudit` 交互的 `run_in_business_transaction` 在 `Update` 自动保障完整首帧 `old_record`，于 `COMMIT` 前一次性触发回调（回调抛错则整体回滚，已回滚的 `SAVEPOINT` 变更不混入批次视图，非 `TransactionalAudit` 交互或事务失败回滚均不触发）。
+  5. **门面同步、全量 `M-03` 待审门禁与检查点**：
      - 全部新增公共类型、Trait 与函数在 `src/facade.mbt` 同步重导出，执行 `moon info && moon fmt` 验证 `native`/`js` `.mbti` 零漂移零分叉；
-     - 覆盖 `REQ-07`、`REQ-08` 全部正负控的先红后绿回归测试在 SQLite + PostgreSQL、`native` + `js` 与 `src/core` `wasm-gc` 全绿，验证 `AXIOM_Q06_SNAPSHOT` 三项哈希零漂移与专业术语规范；
-     - 提交干净检查点并推送至 `origin axiom-v21-mealy-algebra-and-managed-runtime`，在验收记录末尾写入客观「工作者提案」与 `evidence/cycle-7/` 证据。
-- **下一圈（Cycle 7）可二元判定的预期**：
-  1. `PostCommitContext` 零环借用（含原生 Perceus 200 vs 600 轮 RSS 稳定验证）与同事务尾阶段自动 `erase_subject`（含幂等重放、`_InteractionEvent_` 保全、单次 `before_commit` 及 `dispatch`/`BusinessTransactionScope` `SAVEPOINT`/外层回滚零误删 Blob）在 SQLite + PostgreSQL、`native` + `js` 正负控 100% 通过。
-  2. `InteractionVisibility::Internal` 全仓 B2 闭合与 Fail-Closed 保护，以及 `_ScheduledTrigger_` 双路径显式延期重排短路（连续 `max_retries + 5` 次延期 `attempts == 0` 永不进 `DeadLetter`、组合 `target_event_source + on_due_patches` 中间轮次零触发、最终正常 `Fired`、既有周期任务零回归，退休 `R-05`）在 SQLite + PostgreSQL、`native` + `js` 与 `src/core` `wasm-gc` 100% 通过。
-  3. 受影响包双目标测试与 `src/core` `wasm-gc` 退出 `0`、`moon fmt --check` 与 `moon info` `.mbti` 零分叉、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移、零 `NestedDispatch` 违规、零越界改动 `M-03-S2`（`REQ-09`/`REQ-10`）。
-- **预计投入**：工作者约 `22–28` 分钟，验收者约 `12–15` 分钟。
+     - 覆盖 `REQ-09`、`REQ-10` 全部正负控、SQL 语句数断言、PG Advisory Lock 双连接确定性并发握手及原生 Perceus 压测在 SQLite + PostgreSQL、`native` + `js` 与 `src/core` `wasm-gc` 100% 通过；
+     - 完整 `bash scripts/ci.sh` 退出 `0`、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移、零 `NestedDispatch` 违规、专业术语干净；将设计文档第 6 节 `M-03` 标为 `待审`，提交干净检查点并推送至 `origin axiom-v21-mealy-algebra-and-managed-runtime`，在验收记录末尾写入客观「工作者提案」与 `evidence/cycle-8/` 证据。
+- **下一圈（Cycle 8）可二元判定的预期**：
+  1. `REQ-09`（无损 `Int64` `ExternalProcessCommand` 含超 `2^53-1`、多 Topic 单条 SQL `WHERE topic IN (...)` 拦截断言、零环 `ManagedWorker` 含 `verify_topic_closure` 闭合自检、真实 PG Advisory Lock 双连接确定性互斥与异常释放锁、SQLite 互斥及原生 Perceus `ManagedWorker` 200 vs 600 轮 RSS 稳定）在 SQLite + PostgreSQL、`native` + `js` 正负控 100% 通过。
+  2. `REQ-10`（`TransactionalAudit` 原生事务级批次审计回调：4 类多帧合并与净消除、`@secret`/`SecretPii` 脱敏、单次 `dispatch` 与 `run_in_business_transaction` 含 `SAVEPOINT` 回滚排除、同事务写审计表无递归/无 `NestedDispatch`、回调抛错整事务回滚、非 `TransactionalAudit` 不误触发）在 SQLite + PostgreSQL、`native` + `js` 正负控 100% 通过。
+  3. 完整 `bash scripts/ci.sh` 退出 `0`（`native`/`js`/`core wasm-gc` 全绿、`.mbti` 零漂移零分叉、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移、既有测试零删减），`M-03` 标为 `待审` 且具备退休 `R-04` 与 `R-06` 的充分证据。
+- **预计投入**：工作者约 `28–35` 分钟，验收者约 `12–16` 分钟。
 
 ## 门禁
 
-- **当前应红（完成 `M-03-S1` 应转绿）**：
-  - `PostCommitContext` 借用 `dispatch`/`dispatch_event_source`/`erase_subject` 及递归深度护栏、原生 Perceus 压测零环；
-  - 声明式 `Interaction.auto_erase_subject` 与 `ActionWriteContext::schedule_erase_subject` 同事务原子擦除、幂等/事件保全、单次 `before_commit` 与提交后 Blob 回收（含 `SAVEPOINT`/外层回滚负控）；
-  - `InteractionVisibility::Internal` 编译/Manifest 闭合、外部 `dispatch` Fail-Closed `INTERNAL_INTERACTION_FORBIDDEN(403)` 与 `InternalDispatchCredential`/`_ScheduledTrigger_` 内部放行；
-  - `_ScheduledTrigger_` 路径 A（`defer_scheduled_trigger`）与路径 B（更新宿主 `due_at_property`）短路重排（`attempts == 0`、`Rescheduled`、不进 `DeadLetter`、跳过 `target_event_source`/`on_due_patches`、下次到期正常 `Fired`）。
-- **不得退化（完成 `M-03-S1` 须保持全绿）**：
-  - `moon fmt --check`、`moon info` native/js `.mbti` 零漂移零分叉、三目标 `moon check --deny-warn`；
-  - `moon test --target wasm-gc ./src/core` 及受影响包（`./src/core ./src/runtime ./src/async_computations ./src/migration .`）`--target native` 与 `--target js` 全部测试（含 `M-01`、`M-02` 与既有 `recurring_reminder` / `compliance` / `perceus_stress`）；
+- **当前应红（完成 `M-03-S2` 应转绿）**：
+  - `ExternalProcessCommand` 无损 `Int64`（含超 `2^53-1`）编解码与非法输入拒绝；
+  - `OutboxEngine` 多 Topic 单条 SQL `WHERE topic IN (...)` 批量认领与过期租约回收（含与 `topic~` 互斥与空数组负控）；
+  - `ManagedWorker` 多 Topic 轮询、ExternalProcess 自动结算、未注册 Topic `verify_topic_closure` Fail-Closed 自检、真实 PG Advisory Lock 双连接确定性互斥与异常释放、SQLite 互斥与原生 Perceus 200 vs 600 轮压测；
+  - `EventPersistence::TransactionalAudit` 原生事务级批次审计回调（首帧 `old_record` + 终帧 `record` 聚合、`@secret`/`SecretPii` 脱敏、单次 `dispatch` 与 `run_in_business_transaction` `SAVEPOINT` 隔离与回滚安全）。
+- **不得退化（完成 `M-03-S2` 须保持全绿）**：
+  - 完整 `bash scripts/ci.sh`（`moon fmt --check`、`moon info` native/js `.mbti` 零漂移零分叉、三目标 `moon check --deny-warn`、`src/core` `wasm-gc` 测试、`native` 与 `js` 全量测试含 `M-01`、`M-02`、`M-03-S1` 及既有回归）；
   - `AXIOM_Q06_SNAPSHOT` 三项哈希与基线（`v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f`、`v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d`、`diff=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf`）逐字符一致。
 
 ## 工作者提案
 
-- **步编号与代码检查点**：`M-03-S1`（`REQ-07`、`REQ-08`、`R-05`、`R-04` 阶段 1）；代码检查点提交 `1b7814074d6615a4111f8b62b9478984a782d503`（`M-03` 维持 `开放`，未改动 `REQ-09`/`REQ-10`）。
-- **交付与修改文件清单（24 个文件）**：
-  - `src/core`：`src/core/annotations.mbt`（`InteractionVisibility::Internal`）、`src/core/interaction.mbt`（`AutoEraseMode`、`AutoEraseSubjectSpec`、`Interaction.auto_erase_subject`、`Interaction::internal`）、`src/core/compile.mbt`（Theorem 3 放行 `Internal`、`auto_erase_subject` 编译校验）、`src/core/compiler_passes.mbt`（`skip_scheduler_wakeup` 考虑 `auto_erase_subject`）、`src/core/v21_internal_and_auto_erase_test.mbt`、`src/core/pkg.generated.mbti`
-  - `src/runtime`：`src/runtime/protocol.mbt`（`visibility_allows_co_owned_write` 覆盖 `Internal`）、`src/runtime/transaction_retry.mbt`（`InternalDispatchCredential`、`DispatchOptions.internal_credential` / `with_internal_credential`）、`src/runtime/post_commit.mbt`（`max_post_commit_dispatch_depth = 16`、`PostCommitContext::{dispatch, dispatch_event_source, erase_subject}` 调用栈借用与递归深度传递、保留结构化错误消息）、`src/runtime/compliance.mbt`（`erase_subject_in_tx`、`reclaim_committed_external_blobs`、`auto_erase_mode_to_pii_erasure_mode`）、`src/runtime/controller.mbt`（`scheduled_trigger_defer_due_at_key`、`extract_deferred_trigger_due_at_ms`、`ActionWriteContext::{schedule_erase_subject, defer_scheduled_trigger}`、`enforce_internal_visibility_gate`、`Controller::dispatch_internal`、尾阶段同事务擦除合并与提交后 Blob 回收）、`src/runtime/business_transaction.mbt`（`BusinessTransactionScope::dispatch` / `dispatch_internal` 凭证门控、`pending_blobs_to_delete` 随 `SAVEPOINT`/外层回滚截断清零且仅外层提交后回收）、`src/runtime/v21_post_commit_auto_erase_internal_test.mbt`、`src/runtime/pkg.generated.mbti`
-  - `src/async_computations`：`src/async_computations/scheduled_trigger.mbt`（`DrainTriggerOutcome::Rescheduled`、`target_interaction` 自动附带 `InternalDispatchCredential`、路径 A 与路径 B 双路径显式延期重排短路）、`src/async_computations/v21_scheduled_trigger_defer_and_internal_test.mbt`、`src/async_computations/pkg.generated.mbti`
-  - `src/migration`：`src/migration/manifest.mbt`（`InteractionManifest` 非默认 `visibility == Internal` / `auto_erase_subject` 编码与默认省略）、`src/migration/v21_manifest_non_default_wbtest.mbt`、`src/migration/pkg.generated.mbti`
-  - 根包：`src/facade.mbt`（新增符号重导出与 `ManagedRuntime::dispatch_internal`）、`src/perceus_stress_test.mbt`（`PostCommitContext` 零环与 `auto_erase_subject` 高频压测）、`src/v21_post_commit_internal_defer_facade_test.mbt`、`src/pkg.generated.mbti`
-- **实际投入**：约 `29` 分钟。
-- **执行的验证命令与退出码**：
-  - `moon fmt --check` -> 退出 `0`
-  - `moon info` + `native`/`js` `.mbti` 对比 `diff -u` -> 退出 `0`（零分叉，差异索引见 `evidence/cycle-7/mbti_diff.txt`）
-  - `moon check --deny-warn --target native && moon check --deny-warn --target js && moon check --deny-warn --target wasm-gc ./src/core` -> 退出 `0`
-  - `moon test --target wasm-gc ./src/core` -> 退出 `0`（`58/58` 通过）
-  - `moon test --target native -p fluxionlab/axiom/{core,runtime,async_computations,migration}` + `-p fluxionlab/axiom` -> 退出 `0`（`core 58/58`、`runtime 66/66`、`async_computations 55/55`、`migration 59/59`、根包 `69/69`；`AXIOM_Q06_SNAPSHOT` 三项哈希与基线逐字符一致；输出见 `evidence/cycle-7/worker_m03_s1_tests.txt`）
-  - `NODE_PATH="$PWD/node_modules" moon test --target js -p fluxionlab/axiom/{core,runtime,async_computations,migration}` + `-p fluxionlab/axiom` -> 退出 `0`（`core 58/58`、`runtime 66/66`、`async_computations 55/55`、`migration 59/59`、根包 `68/68`；输出见 `evidence/cycle-7/worker_m03_s1_tests.txt`）
-  - 原生二进制直测 Perceus RSS（`/usr/bin/time -l ./_build/native/debug/test/axiom.blackbox_test.exe perceus_stress_test.mbt:1-2`）：`AXIOM_PERCEUS_ITERS=200`（`ops=1400`，max RSS `11,862,016 B` / peak footprint `3,555,856 B`）vs `AXIOM_PERCEUS_ITERS=600`（`ops=4200`，max RSS `12,009,472 B` / peak footprint `3,703,312 B`，增量 `+144 KB`）-> 退出 `0`（输出见 `evidence/cycle-7/perceus_post_commit_rss.txt`）
-- **进度量本步实测值及来源**：待 Cycle 7 验收者核验 `REQ-07` 与 `REQ-08` 闭合后由 `6 -> 4`（并评估退休 `R-05`）。
-- **下一步或复评/换量请求**：请求 Cycle 7 独立验收者核验 `M-03-S1` 检查点 `1b7814074d6615a4111f8b62b9478984a782d503`，验收通过后推进至 `M-03-S2`（`REQ-09`、`REQ-10`、`R-04` 阶段 2、`R-06` 与 `M-03` 完整门禁）。无复评或换量请求。
+- **目标步与代码检查点**：`M-03-S2`；代码检查点提交 `881169afe3bfcf5f2b1ea88b0887aee90dddc5fc`；已将设计文档第 6 节里程碑 `M-03` 标为 `待审`。
+- **本步修改与交付文件清单**（17 个文件，均位于 `src/`）：
+  - `REQ-09` / `D-09` / `R-06`：
+    - `src/async_computations/external_process.mbt`（新增 `ExternalProcessCommand` 结构体、`new`、`to_json`、`from_json`、`from_outbox_entry`、`parse_external_process_command`，含安全整数范围兼容与超 `2^53 - 1` 无损 `Int64` 编解码；更新 `build_external_process_command_payload_json`）
+    - `src/async_computations/outbox.mbt`（`claim_outbox_batch_in_tx`、`claim_outbox_batch`、`reclaim_expired_leases` 新增 `topics~ : Array[String]?`，与 `topic~` 互斥，空数组零 SQL 返回，非空编译为单条参数化 SQL `WHERE ... "topic" IN (...)` 覆盖 PG `FOR UPDATE SKIP LOCKED` CTE 与 SQLite 单条 `UPDATE ... WHERE "id" IN (SELECT ...) RETURNING ...`）
+    - `src/async_computations/managed_worker.mbt`（新增零环 `ManagedWorker`、`ManagedWorkerConfig`、`ManagedWorkerTickReport`，含 `register_outbox_handler`、`register_external_process_handler`、`ignore_topic`、`unregistered_topics`、`verify_topic_closure`、`registered_topics`、`poll_outbox_once`、`poll_triggers_once` [PG `try_acquire_advisory_lock` + SQLite 互斥与异常 `errdefer` 释放]、`tick_once`）
+    - `src/async_computations/moon.pkg`（添加 `"moonbitlang/core/async"` 主导入用于 `errdefer` 取消保护）
+    - `src/async_computations/v21_managed_worker_and_multi_topic_test.mbt`（新增 6 项测试：无损 `Int64` 编解码与负控、SQLite/PG 单条 SQL 拦截断言与超 `2^53 - 1` 端到端、Topic 闭合自检与 4 类 `SettleOutcome` 结算、SQLite/PG 双连接池确定性握手互斥与异常释放锁）
+    - `src/async_computations/pkg.generated.mbti`
+  - `REQ-10` / `D-10`：
+    - `src/runtime/audit.mbt`（新增 `AuditRecordDelta`、`TransactionalAuditContext` [实现 `RecordReader`、同事务 `create_fact`/`create_facts_batch` 无递归、显式拒收 `NestedDispatch`]、`Controller::register_transactional_audit_callback`、4 类多帧合并/净消除与内部表过滤、`@secret`/`SecretPii` 脱敏及提交前调用内核）
+    - `src/runtime/protocol.mbt`、`src/runtime/compliance.mbt`、`src/runtime/controller.mbt`、`src/runtime/business_transaction.mbt`（注册回调时为 `TransactionalAudit` 单次 `dispatch` 与 `BusinessTransactionScope` 升级 `FullSnapshot`、接入提交前一次性批次审计及 `with_savepoint` 水位截断与回滚安全）
+    - `src/runtime/v21_transactional_audit_test.mbt`（新增 3 项测试：SQLite/PG 单次 `dispatch` 与 `run_in_business_transaction` + `SAVEPOINT`/`Continue`/回调失败回滚/脱敏/非 `TransactionalAudit` 静默）
+    - `src/runtime/pkg.generated.mbti`
+  - 根包门面与 Perceus 压测（`R-04` 阶段 2）：
+    - `src/facade.mbt`、`src/pkg.generated.mbti`（重导出 `AuditRecordDelta`、`TransactionalAuditContext`、`ExternalProcessCommand`、`parse_external_process_command`、`ManagedWorker`、`ManagedWorkerConfig`、`ManagedWorkerTickReport` 及新增 `ManagedRuntime::new_worker`）
+    - `src/v21_managed_worker_and_audit_facade_test.mbt`（新增 1 项根包 `@axiom` 门面 SQLite + PG 端到端测试）
+    - `src/perceus_stress_test.mbt`（新增 1 项原生 Perceus `ManagedWorker` + `TransactionalAudit` 压测）
+- **实际投入**：约 30 分钟。
+- **执行的验证命令、退出码与证据位置**：
+  - `moon info && moon fmt` -> 退出码 `0`（接口差异见 `docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-8/mbti_diff.txt`）
+  - `AXIOM_PERCEUS_ITERS=200 /usr/bin/time -l moon test --target native ./src --filter "*ManagedWorker and TransactionalAudit zero-cycle*"` -> 退出码 `0`（`1/1`，`max RSS = 18,169,856 B`，`peak footprint = 9,781,800 B`）
+  - `AXIOM_PERCEUS_ITERS=600 /usr/bin/time -l moon test --target native ./src --filter "*ManagedWorker and TransactionalAudit zero-cycle*"` -> 退出码 `0`（`1/1`，`max RSS = 18,251,776 B` [`+80 KiB`]，`peak footprint = 9,847,312 B` [`+64 KiB`]；原始输出见 `docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-8/perceus_managed_worker_rss.txt`）
+  - `bash scripts/ci.sh`（于检查点 `881169a` 上运行） -> 退出码 `0`（耗时 `2m25s`：`moon fmt --check` 通过；`moon info` native/js `.mbti` 零漂移零分叉通过；三目标 `moon check --deny-warn` 通过；`wasm-gc` `58/58`、`native` `582/582`、`js` `581/581` 全绿；`AXIOM_Q06_SNAPSHOT` 三项哈希 `v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f`、`v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d`、`diff=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf` 与基线逐字符一致；完整日志见 `docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-8/ci_full_run.txt`）
+- **进度量本步实测值**：候选 `剩余未闭合编号要求数(down) = 2`（对应 `REQ-09`、`REQ-10` 交付并就绪，待验收者独立判定并核验退休 `R-04` 与 `R-06`）。
+- **下一步请求**：请 Cycle 8 独立验收者复验检查点 `881169afe3bfcf5f2b1ea88b0887aee90dddc5fc` 与 `M-03` 全量待审门禁；若通过，将 `M-03` 标为 `已完成`、退休 `R-04` 与 `R-06` 并推进至 `M-04-S1`。
 - **向主 agent 提过的问题及回答**：无。
