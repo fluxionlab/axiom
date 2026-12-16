@@ -951,6 +951,14 @@ fn collect_admission_locked_records_from_snapshot(
           | MatchLock(record_name~, ..)
           | AdmissionLockMode::HierarchyLock(record_name~, ..) =>
             out.push(record_name)
+          AdmissionLockMode::RelatedRecordLock(
+            child_record_name~,
+            parent_record_name~,
+            ..
+          ) => {
+            out.push(child_record_name)
+            out.push(parent_record_name)
+          }
         }
       }
   }
@@ -2865,6 +2873,20 @@ fn extract_indexes_from_admission_snapshot(
               [parent_key],
               None,
               "inferred from AdmissionSnapshot HierarchyLock parent_key on \{owner_label}",
+              idx,
+              phys_cols_map,
+              candidates,
+            )
+          AdmissionLockMode::RelatedRecordLock(
+            child_record_name~,
+            foreign_key_field~,
+            ..
+          ) =>
+            push_index_candidate(
+              child_record_name,
+              [foreign_key_field],
+              None,
+              "inferred from AdmissionSnapshot RelatedRecordLock foreign_key_field on \{owner_label}",
               idx,
               phys_cols_map,
               candidates,

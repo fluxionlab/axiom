@@ -107,6 +107,14 @@ pub(all) enum AdmissionLockMode {
     max_depth~ : Int32,
     attribute_query~ : Array[String],
   )
+  RelatedRecordLock(
+    child_record_name~ : String,
+    child_id_path~ : String,
+    foreign_key_field~ : String,
+    parent_record_name~ : String,
+    child_attribute_query~ : Array[String],
+    parent_attribute_query~ : Array[String],
+  )
 }
 
 ///|
@@ -128,6 +136,26 @@ pub fn AdmissionLockMode::hierarchy_lock(
     include_self~,
     max_depth~,
     attribute_query~,
+  )
+}
+
+///|
+/// Convenience constructor for deadlock-free foreign-key related parent/child admission locking.
+pub fn AdmissionLockMode::related_record_lock(
+  child_record_name~ : String,
+  child_id_path~ : String,
+  foreign_key_field~ : String,
+  parent_record_name~ : String,
+  child_attribute_query~ : Array[String] = [],
+  parent_attribute_query~ : Array[String] = [],
+) -> AdmissionLockMode {
+  AdmissionLockMode::RelatedRecordLock(
+    child_record_name~,
+    child_id_path~,
+    foreign_key_field~,
+    parent_record_name~,
+    child_attribute_query~,
+    parent_attribute_query~,
   )
 }
 

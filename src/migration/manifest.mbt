@@ -1047,6 +1047,28 @@ fn encode_admission_snapshot(snap : @core.AdmissionSnapshot) -> Json {
           string_array_to_json(sorted_strings(attribute_query)),
         )
       }
+      @core.AdmissionLockMode::RelatedRecordLock(
+        child_record_name~,
+        child_id_path~,
+        foreign_key_field~,
+        parent_record_name~,
+        child_attribute_query~,
+        parent_attribute_query~,
+      ) => {
+        lobj.set("tag", Json::string("RelatedRecordLock"))
+        lobj.set("child_record_name", Json::string(child_record_name))
+        lobj.set("child_id_path", Json::string(child_id_path))
+        lobj.set("foreign_key_field", Json::string(foreign_key_field))
+        lobj.set("parent_record_name", Json::string(parent_record_name))
+        lobj.set(
+          "child_attribute_query",
+          string_array_to_json(sorted_strings(child_attribute_query)),
+        )
+        lobj.set(
+          "parent_attribute_query",
+          string_array_to_json(sorted_strings(parent_attribute_query)),
+        )
+      }
     }
     let lj = Json::object(lobj)
     (canonical_json_stringify(lj), lj)

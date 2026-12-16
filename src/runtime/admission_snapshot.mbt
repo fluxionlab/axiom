@@ -393,9 +393,113 @@ fn build_admission_attribute_query(
 }
 
 ///|
+priv struct PendingPointLock {
+  topo_index : Int32
+  base_entity : String
+  query_entity : String
+  is_view : Bool
+  record_id : String
+  mut snapshot_all : Bool
+  snapshot_fields : Map[String, Bool]
+  extra_verify_fields : Map[String, Bool]
+}
+
+///|
+priv struct RelatedLockCheck {
+  child_record_name : String
+  child_id : String
+  foreign_key_field : String
+  expected_parent_id : String?
+  preread_had_row : Bool
+}
+
+///|
+fn extract_fk_id_from_record(
+  rec : @storage.Record,
+  fk_field : String,
+) -> String? {
+  match rec.get(fk_field) {
+    Some(@driver.SqlValue::Text(s)) if s.length() > 0 => Some(s)
+    Some(@driver.SqlValue::Int(i)) => Some(i.to_string())
+    _ => None
+  }
+}
+
+///|
+fn resolve_admission_lock_base_entity(
+  storage : @storage.ERStorage,
+  record_name : String,
+) -> (String, Bool) {
+  match storage.table_map.get_entity(record_name) {
+    Some(m) => (m.entity_name, false)
+    None =>
+      match storage.table_map.get_view(record_name) {
+        Some(v) if v.is_entity_view() => (v.resolved_base_name, true)
+        _ => (record_name, false)
+      }
+  }
+}
+
+///|
+fn register_pending_point_lock(
+  storage : @storage.ERStorage,
+  topo_map : Map[String, Int32],
+  default_topo_index : Int32,
+  pending_map : Map[String, PendingPointLock],
+  record_name : String,
+  record_id : String,
+  attribute_query : Array[String],
+  extra_verify_field : String?,
+) -> Unit {
+  let key = record_name + "\u0000" + record_id
+  let entry = match pending_map.get(key) {
+    Some(existing) => existing
+    None => {
+      let (base_entity, is_view) = resolve_admission_lock_base_entity(
+        storage, record_name,
+      )
+      let topo_index = topo_map.get(base_entity).unwrap_or(default_topo_index)
+      let created : PendingPointLock = {
+        topo_index,
+        base_entity,
+        query_entity: record_name,
+        is_view,
+        record_id,
+        snapshot_all: false,
+        snapshot_fields: Map([]),
+        extra_verify_fields: Map([]),
+      }
+      pending_map.set(key, created)
+      created
+    }
+  }
+  if attribute_query.length() == 0 {
+    entry.snapshot_all = true
+  } else {
+    for f in attribute_query {
+      if is_wildcard_attr_token(f) {
+        entry.snapshot_all = true
+      } else {
+        entry.snapshot_fields.set(f, true)
+      }
+    }
+    entry.snapshot_fields.set("id", true)
+  }
+  match extra_verify_field {
+    Some(fk) => entry.extra_verify_fields.set(fk, true)
+    None => ()
+  }
+}
+
+///|
 /// Acquires all declared `AdmissionSnapshot` locks (interaction-level and condition-level)
 /// inside the active transaction using `FOR UPDATE` when supported by the driver, and seals
 /// the resulting snapshot before condition guards execute.
+///
+/// All `RecordLock` and `RelatedRecordLock` targets are merged and locked in a single
+/// global `(entity_creation_order, base_entity, record_id)` order matching `lock_records`
+/// to prevent PostgreSQL AB-BA deadlocks, followed by post-lock foreign-key TOCTOU
+/// re-verification and column projection trimming.
 async fn acquire_admission_snapshot(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
@@ -405,6 +509,17 @@ async fn acquire_admission_snapshot(
 ) -> AdmissionSnapshotView raise RuntimeError {
   let snapshot = AdmissionSnapshotView::new()
   let locks = collect_interaction_admission_locks(storage.schema, interaction)
+  let creation_order = storage.entity_creation_order()
+  let topo_map : Map[String, Int32] = Map([])
+  for i = 0; i < creation_order.length(); i = i + 1 {
+    topo_map.set(creation_order[i], i)
+  }
+  let default_topo_index = creation_order.length()
+
+  let pending_map : Map[String, PendingPointLock] = Map([])
+  let related_checks : Array[RelatedLockCheck] = []
+
+  // Phase 1: Collect direct RecordLock targets and lightweight unlocked pre-read for RelatedRecordLock
   for lock in locks {
     match lock {
       @core.AdmissionLockMode::RecordLock(
@@ -413,24 +528,220 @@ async fn acquire_admission_snapshot(
         attribute_query~,
       ) =>
         match extract_context_path_string(ctx, id_path) {
-          Some(target_id) => {
-            let query = build_admission_attribute_query(attribute_query)
-            let row = storage.find_one_in_tx(
-              tx,
+          Some(target_id) =>
+            register_pending_point_lock(
+              storage,
+              topo_map,
+              default_topo_index,
+              pending_map,
               record_name,
-              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_id)),
-              query~,
-              for_update=use_for_update,
+              target_id,
+              attribute_query,
+              None,
+            )
+          None => ()
+        }
+      @core.AdmissionLockMode::RelatedRecordLock(
+        child_record_name~,
+        child_id_path~,
+        foreign_key_field~,
+        parent_record_name~,
+        child_attribute_query~,
+        parent_attribute_query~,
+      ) =>
+        match extract_context_path_string(ctx, child_id_path) {
+          Some(child_id) => {
+            let preread_row = storage.find_one_in_tx(
+              tx,
+              child_record_name,
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(child_id)),
+              query=@storage.AttributeQuery::Fields(["id", foreign_key_field]),
+              for_update=false,
             ) catch {
               err => raise RuntimeError::Storage(err)
             }
-            match row {
-              Some(rec) => snapshot.put(record_name, rec)
+            let (preread_had_row, expected_parent_id) = match preread_row {
+              Some(rec) =>
+                (true, extract_fk_id_from_record(rec, foreign_key_field))
+              None => (false, None)
+            }
+            register_pending_point_lock(
+              storage,
+              topo_map,
+              default_topo_index,
+              pending_map,
+              child_record_name,
+              child_id,
+              child_attribute_query,
+              Some(foreign_key_field),
+            )
+            match expected_parent_id {
+              Some(parent_id) =>
+                register_pending_point_lock(
+                  storage,
+                  topo_map,
+                  default_topo_index,
+                  pending_map,
+                  parent_record_name,
+                  parent_id,
+                  parent_attribute_query,
+                  None,
+                )
               None => ()
             }
+            related_checks.push({
+              child_record_name,
+              child_id,
+              foreign_key_field,
+              expected_parent_id,
+              preread_had_row,
+            })
           }
           None => ()
         }
+      @core.AdmissionLockMode::MatchLock(..)
+      | @core.AdmissionLockMode::HierarchyLock(..) => ()
+    }
+  }
+
+  // Phase 2: Sort all merged point-lock targets in global topological lock order and acquire FOR UPDATE
+  let ordered_targets : Array[PendingPointLock] = []
+  pending_map.each(fn(_k, v) { ordered_targets.push(v) })
+  ordered_targets.sort_by(fn(a, b) {
+    if a.topo_index != b.topo_index {
+      a.topo_index.compare(b.topo_index)
+    } else {
+      let base_cmp = a.base_entity.lexical_compare(b.base_entity)
+      if base_cmp != 0 {
+        base_cmp
+      } else {
+        let id_cmp = a.record_id.lexical_compare(b.record_id)
+        if id_cmp != 0 {
+          id_cmp
+        } else if a.is_view != b.is_view {
+          if !a.is_view {
+            -1
+          } else {
+            1
+          }
+        } else {
+          a.query_entity.lexical_compare(b.query_entity)
+        }
+      }
+    }
+  })
+
+  let locked_rows : Map[String, @storage.Record] = Map([])
+  for target in ordered_targets {
+    let fetch_query = if target.snapshot_all {
+      @storage.AttributeQuery::All
+    } else {
+      let fields : Array[String] = []
+      let seen : Map[String, Bool] = Map([])
+      target.snapshot_fields.each(fn(k, _) {
+        if !seen.contains(k) {
+          seen.set(k, true)
+          fields.push(k)
+        }
+      })
+      target.extra_verify_fields.each(fn(k, _) {
+        if !seen.contains(k) {
+          seen.set(k, true)
+          fields.push(k)
+        }
+      })
+      if !seen.contains("id") {
+        fields.push("id")
+      }
+      @storage.AttributeQuery::Fields(fields)
+    }
+    let row = storage.find_one_in_tx(
+      tx,
+      target.query_entity,
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target.record_id)),
+      query=fetch_query,
+      for_update=use_for_update,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    match row {
+      Some(rec) =>
+        locked_rows.set(target.query_entity + "\u0000" + target.record_id, rec)
+      None => ()
+    }
+  }
+
+  // Phase 3: Post-lock foreign-key TOCTOU verification
+  for chk in related_checks {
+    let child_key = chk.child_record_name + "\u0000" + chk.child_id
+    match locked_rows.get(child_key) {
+      Some(locked_child) => {
+        let actual_parent_id = extract_fk_id_from_record(
+          locked_child,
+          chk.foreign_key_field,
+        )
+        if actual_parent_id != chk.expected_parent_id {
+          raise RuntimeError::RetryableWriteConflict(
+            reason="AdmissionSnapshot RelatedRecordLock foreign key drift detected on '" +
+              chk.child_record_name +
+              "' id='" +
+              chk.child_id +
+              "' field='" +
+              chk.foreign_key_field +
+              "'",
+          )
+        }
+      }
+      None =>
+        if chk.preread_had_row {
+          raise RuntimeError::RetryableWriteConflict(
+            reason="AdmissionSnapshot RelatedRecordLock child record disappeared concurrently on '" +
+              chk.child_record_name +
+              "' id='" +
+              chk.child_id +
+              "'",
+          )
+        }
+    }
+  }
+
+  // Phase 4: Trim temporarily fetched FK verification columns and populate snapshot
+  for target in ordered_targets {
+    let key = target.query_entity + "\u0000" + target.record_id
+    match locked_rows.get(key) {
+      Some(rec) => {
+        let projected = if target.snapshot_all {
+          rec
+        } else {
+          let mut needs_trim = false
+          target.extra_verify_fields.each(fn(k, _) {
+            if !target.snapshot_fields.contains(k) {
+              needs_trim = true
+            }
+          })
+          if needs_trim {
+            let trimmed_fields : Map[String, @driver.SqlValue] = Map([])
+            rec.fields.each(fn(k, v) {
+              if target.snapshot_fields.contains(k) {
+                trimmed_fields.set(k, v)
+              }
+            })
+            @storage.Record::new(fields=trimmed_fields, relations=rec.relations)
+          } else {
+            rec
+          }
+        }
+        snapshot.put(target.query_entity, projected)
+      }
+      None => ()
+    }
+  }
+
+  // Phase 5: Execute predicate-based MatchLock and recursive HierarchyLock entries
+  for lock in locks {
+    match lock {
+      @core.AdmissionLockMode::RecordLock(..)
+      | @core.AdmissionLockMode::RelatedRecordLock(..) => ()
       @core.AdmissionLockMode::MatchLock(
         record_name~,
         match_exp~,

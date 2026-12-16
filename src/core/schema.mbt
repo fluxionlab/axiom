@@ -2549,6 +2549,132 @@ fn validate_computation_spec(
 }
 
 ///|
+fn resolve_entity_base_name_for_fk(
+  entity_name : String,
+  entity_map : Map[String, Entity],
+) -> String {
+  let visited : Map[String, Bool] = Map([])
+  let mut cur = entity_name
+  while !visited.contains(cur) {
+    visited[cur] = true
+    match entity_map.get(cur) {
+      Some(e) =>
+        match e.filtered {
+          Some(f) => cur = f.base_entity
+          None => return cur
+        }
+      None => return cur
+    }
+  }
+  cur
+}
+
+///|
+fn merged_entity_contains_member(
+  merged_name : String,
+  target_base : String,
+  entity_map : Map[String, Entity],
+  visited : Map[String, Bool],
+) -> Bool {
+  if visited.contains(merged_name) {
+    return false
+  }
+  visited[merged_name] = true
+  match entity_map.get(merged_name) {
+    Some(e) =>
+      match e.merged {
+        Some(m) => {
+          for inp in m.input_entities {
+            let inp_base = resolve_entity_base_name_for_fk(inp, entity_map)
+            if inp == target_base ||
+              inp_base == target_base ||
+              merged_entity_contains_member(
+                inp, target_base, entity_map, visited,
+              ) {
+              return true
+            }
+          }
+          false
+        }
+        None => false
+      }
+    None => false
+  }
+}
+
+///|
+fn collect_entity_scalar_and_inline_fk_fields(
+  entity_name : String,
+  entity_map : Map[String, Entity],
+  relation_map : Map[String, Relation],
+  entity_prop_maps : Map[String, Map[String, Property]],
+  visited : Map[String, Bool],
+  out : Map[String, Bool],
+) -> Unit {
+  if visited.contains(entity_name) {
+    return
+  }
+  visited[entity_name] = true
+  match entity_prop_maps.get(entity_name) {
+    Some(pm) => pm.each(fn(k, _v) { out[k] = true })
+    None => ()
+  }
+  let target_base = resolve_entity_base_name_for_fk(entity_name, entity_map)
+  relation_map.each(fn(_rname, r) {
+    if r.filtered is None && r.merged is None {
+      let use_join_table = r.cardinality == Cardinality::ManyToMany ||
+        r.properties.length() > 0
+      if !use_join_table {
+        let (raw_host, fk_prop) = match r.cardinality {
+          ManyToOne | OneToOne => (r.source, r.source_property)
+          OneToMany => (r.target, r.target_property)
+          ManyToMany => (r.source, r.source_property)
+        }
+        let host_base = resolve_entity_base_name_for_fk(raw_host, entity_map)
+        let mvis : Map[String, Bool] = Map([])
+        if raw_host == entity_name ||
+          host_base == target_base ||
+          merged_entity_contains_member(
+            host_base, target_base, entity_map, mvis,
+          ) {
+          out[fk_prop] = true
+        }
+      }
+    }
+  })
+  match entity_map.get(entity_name) {
+    Some(e) => {
+      match e.filtered {
+        Some(f) =>
+          collect_entity_scalar_and_inline_fk_fields(
+            f.base_entity,
+            entity_map,
+            relation_map,
+            entity_prop_maps,
+            visited,
+            out,
+          )
+        None => ()
+      }
+      match e.merged {
+        Some(m) => {
+          for cp in m.common_properties {
+            out[cp.name] = true
+          }
+          for inp in m.input_entities {
+            collect_entity_scalar_and_inline_fk_fields(
+              inp, entity_map, relation_map, entity_prop_maps, visited, out,
+            )
+          }
+        }
+        None => ()
+      }
+    }
+    None => ()
+  }
+}
+
+///|
 fn validate_admission_snapshot(
   owner_kind : String,
   owner_name : String,
@@ -2640,6 +2766,56 @@ fn validate_admission_snapshot(
               entity_rel_props,
               relation_prop_maps,
             )
+          }
+          AdmissionLockMode::RelatedRecordLock(
+            child_record_name~,
+            child_id_path~,
+            foreign_key_field~,
+            parent_record_name~,
+            ..
+          ) => {
+            if !entity_map.contains(child_record_name) {
+              raise SchemaError::UnknownReference(
+                owner_kind~,
+                owner_name~,
+                ref_kind="Entity",
+                ref_name=child_record_name,
+              )
+            }
+            if !entity_map.contains(parent_record_name) {
+              raise SchemaError::UnknownReference(
+                owner_kind~,
+                owner_name~,
+                ref_kind="Entity",
+                ref_name=parent_record_name,
+              )
+            }
+            if !is_valid_dotted_path(child_id_path) {
+              raise SchemaError::InvalidInteraction(
+                interaction=owner_name,
+                detail="RelatedRecordLock child_id_path '\{child_id_path}' must be a valid dotted path",
+              )
+            }
+            if !is_valid_identifier(foreign_key_field) {
+              raise SchemaError::InvalidInteraction(
+                interaction=owner_name,
+                detail="RelatedRecordLock foreign_key_field '\{foreign_key_field}' must be a valid identifier",
+              )
+            }
+            let valid_fk_fields : Map[String, Bool] = Map([])
+            let visited_fk : Map[String, Bool] = Map([])
+            collect_entity_scalar_and_inline_fk_fields(
+              child_record_name, entity_map, relation_map, entity_prop_maps, visited_fk,
+              valid_fk_fields,
+            )
+            if !valid_fk_fields.contains(foreign_key_field) {
+              raise SchemaError::UnknownReference(
+                owner_kind~,
+                owner_name~,
+                ref_kind="Property",
+                ref_name="\{child_record_name}.\{foreign_key_field}",
+              )
+            }
           }
         }
       }
