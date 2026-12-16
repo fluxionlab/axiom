@@ -1,0 +1,11 @@
+Probe: Cross-dialect nested WITH RECURSIVE inside EXISTS + composite tuple IN parameter type inference
+- SQLite versions verified: python sqlite3 3.51.2, Node 26 node:sqlite 3.53.4, system sqlite3 3.54.0.
+- PostgreSQL verified: PostgreSQL 18 on 127.0.0.1:55439 (axiom-pg-test).
+- Nested WITH RECURSIVE inside EXISTS (SELECT 1 FROM folders AS f WHERE d.folder_id = f.id AND f.id IN (WITH RECURSIVE ...)):
+  * SQLite: [('d1',), ('d3',)] (OK)
+  * PostgreSQL: d1, d3 (OK)
+- Composite multi-column batch IN syntax for KeyEquiJoin hydration:
+  * PostgreSQL `WHERE (tenant, seq, amt, active) IN (VALUES ($1, $2, $3, $4), ...)` with untyped/text bound params -> FAILED (`ERROR: operator does not exist: bigint = text`)
+  * PostgreSQL `WHERE (tenant, seq, amt, active) IN (($1, $2, $3, $4), ...)` with untyped/text bound params -> PASSED (returns r1, r2; PG infers tuple element types from LHS columns)
+  * SQLite `WHERE (tenant_id, folder_id) IN ((?, ?))` (1 tuple) & `IN ((?, ?), (?, ?))` (2 tuples) -> PASSED on both python sqlite3 3.51.2 and Node 26 node:sqlite 3.53.4
+- Conclusion: Use `(<c1>, <c2>, ...) IN ((p1, p2), (p3, p4), ...)` for composite KeyEquiJoin batch hydration (single-column uses `<c1> IN (p1, p2, ...)`).

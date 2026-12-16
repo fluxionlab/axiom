@@ -1,0 +1,29 @@
+=== [1] moon fmt --check ===
+Finished. moon: ran 276 tasks, now up to date
+EXIT=0
+=== [2] moon info native vs js zero-divergence check ===
+Finished. moon: ran 8 tasks, now up to date
+Finished. moon: ran 10 tasks, now up to date
+MBTI_DIFF_EXIT=0
+Finished. moon: no work to do
+=== [3] moon check --deny-warn --target native && js ===
+Finished. moon: ran 18 tasks, now up to date
+CHECK_NATIVE_EXIT=0
+Finished. moon: ran 18 tasks, now up to date
+CHECK_JS_EXIT=0
+=== [4] moon test --target native -p fluxionlab/axiom/storage -p fluxionlab/axiom/runtime ===
+[fuzz-seeds] suite=write_path_structural_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=postgres seeds=40
+[fuzz-seeds] suite=driver_differential_fuzz backend=sqlite-vs-postgres seeds=40
+[fuzz-seeds] suite=write_path_structural_fuzz backend=postgres seeds=40
+Total tests: 141, passed: 141, failed: 0.
+TEST_NATIVE_EXIT=0
+=== [5] NODE_PATH=... moon test --target js -p fluxionlab/axiom/storage -p fluxionlab/axiom/runtime ===
+[fuzz-seeds] suite=write_path_structural_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=postgres seeds=40
+[fuzz-seeds] suite=driver_differential_fuzz backend=sqlite-vs-postgres seeds=40
+[fuzz-seeds] suite=write_path_structural_fuzz backend=postgres seeds=40
+Total tests: 141, passed: 141, failed: 0.
+TEST_JS_EXIT=0
