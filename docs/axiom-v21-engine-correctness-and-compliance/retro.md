@@ -315,3 +315,18 @@
 - **用量**：无
 - **活动墙钟**：< 1 分钟
 - **下一步**：等待新工作者完成 `M-03-S1`（`REQ-07` + `REQ-08` + 退休 `R-05`）并提交检查点与「工作者提案」。
+
+## 步 M-03-S1 · 工作者
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-03-S1`（`REQ-07`、`REQ-08` 与 `R-05` PG 双连接并发实证），提交代码检查点 `d27feef`（`M-03` 保持 `开放`），通过 `moon fmt --check`、native/js `.mbti` 零分叉校验、三目标 `moon check --deny-warn`、`src/core` `wasm-gc` 45/45 及受影响子包（`core`/`storage`/`runtime`/`computations`/`migration`/`src`）`native` 445/445 与 `js` 445/445 全绿（`AXIOM_Q06_SNAPSHOT` 哈希零漂移），并写入客观「工作者提案」交付独立验收者复验。
+- **上一轮预期核对**：由下一圈独立验收者核对。
+- **本轮预期与预计投入**：交付独立验收者执行圈 `c=5` 复验（含 `REQ-07`、`REQ-08` 与 `R-05` 退休判定）；预计验收者 6–10 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点提交：`d27feef`
+  - 工作者提案：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
+  - 红跑复现与多目标门禁输出：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-5/`（`red_repro.txt`、`m03_s1_gate.txt`）
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 22 分钟
+- **下一步**：交由主 agent 派发独立验收者执行圈 `c=5` 验收。

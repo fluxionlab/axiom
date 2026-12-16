@@ -1,0 +1,5 @@
+[fluxionlab/axiom] test computations/v21_ivm_auto_host_and_rsm_cas_test.mbt:9 ("v2.1 REQ-07 #1: DataBased derived property with non-null default_value computes full on new host (SQLite)") failed: src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt:98:3-98:73@fluxionlab/axiom FAILED: `Some(Int(0)) != Some(Int(2))`
+diff:
+Some(Int(-0 +2))
+[fluxionlab/axiom] test computations/v21_ivm_auto_host_and_rsm_cas_test.mbt:103 ("v2.1 REQ-08 runtime: RSM rejects missing or Null expected_version_path and expected_fence_path (SQLite)") failed: src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt:190:3-190:36@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 2, passed: 0, failed: 2.

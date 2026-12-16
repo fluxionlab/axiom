@@ -70,4 +70,23 @@
 
 ## 工作者提案
 
-（待 `M-03-S1` 工作者填写）
+- **目标步与代码检查点提交**：`M-03-S1`（代码提交 `d27feef`，`M-03` 保持 `开放`）。
+- **修改与新增文件清单**：
+  - `src/core/open_schema.mbt`、`src/core/computation.mbt`、`src/core/compile.mbt`、`src/core/pkg.generated.mbti`（`ComputationBinding.auto_create_host` 与编译期校验、`CompileOptions.enforce_explicit_rsm_cas_paths` / `CompileOptions::strict()`、`RecordStateMachineSpec.allow_implicit_cas_paths`）
+  - `src/storage/concurrency_primitives.mbt`、`src/storage/pkg.generated.mbti`（`ERStorage::ensure_record_by_key_in_tx`）
+  - `src/runtime/protocol.mbt`、`src/runtime/scheduler.mbt`、`src/runtime/pkg.generated.mbti`（`ComputationContext::ensure_group_host_by_key`、Phase A `DataBased` 非空默认值初算、Phase B `auto_create_host` 宿主创建事件回流与先序/当前/后序初始化）
+  - `src/computations/agg_common.mbt`、`src/computations/count.mbt`、`src/computations/summation.mbt`、`src/computations/average.mbt`、`src/computations/bool_agg.mbt`、`src/computations/extremum.mbt`、`src/computations/computations.mbt`、`src/computations/record_state_machine.mbt`（9 类 `Keyed GroupBy` 算子透传 `auto_create_host`；`RecordStateMachineHandle::extract_expected_int_guard` Fail-Closed 拒绝缺失/`Null`/非整数路径并保持 `State -> Version -> Fence` 冲突优先级）
+  - `src/migration/manifest.mbt`（仅非默认 `true` 时编码 `auto_create_host` 与 `allow_implicit_cas_paths`）
+  - 测试文件：新增 `src/core/v21_ivm_and_rsm_compile_test.mbt`、`src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt`、`src/migration/v21_manifest_non_default_wbtest.mbt`；更新 `src/facade_test.mbt`；对齐既有 RSM 回归测试以匹配 REQ-08 Fail-Closed 语义：`src/v2_patch_and_rsm_contracts_test.mbt`（8 路并发竞态显式传入声明的 `expected_version`/`expected_fence`）、`src/computations/v2_record_state_machine_fuzz_test.mbt`（参考预言机 `ref_rsm_apply_single` 缺失路径按 Fail-Closed 判定，`batch_approve` 传入 `expected_version`/`expected_fence`）。
+- **验证命令与退出码**（证据目录：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-5/`）：
+  - 基线复现红跑：`moon test --target native src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` -> 退出码 `2`（0/2 通过，见 `evidence/cycle-5/red_repro.txt`）
+  - `moon fmt --check` -> 退出码 `0`（见 `evidence/cycle-5/m03_s1_gate.txt`）
+  - `moon info --target native` vs `moon info --target js` `diff -ru` -> 退出码 `0`（零分叉，见 `evidence/cycle-5/m03_s1_gate.txt`）
+  - `moon check --deny-warn --target native && moon check --deny-warn --target js && moon check --deny-warn --target wasm-gc ./src/core` -> 退出码 `0`
+  - `moon test --target wasm-gc ./src/core` -> 退出码 `0`（45/45 通过）
+  - `moon test --target native ./src/core ./src/storage ./src/runtime ./src/computations ./src/migration ./src` -> 退出码 `0`（445/445 通过，`AXIOM_V2_PERCEUS:iters=200,dispatches=800`，`AXIOM_Q06_SNAPSHOT` `v1_model_hash=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f` / `v2_model_hash=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d`）
+  - `NODE_PATH="$PWD/node_modules" moon test --target js ./src/core ./src/storage ./src/runtime ./src/computations ./src/migration ./src` -> 退出码 `0`（445/445 通过）
+- **进度量本步实测值与来源**：`剩余未闭合编号要求数(down)` 预计由 `5` 降至 `3`（待验收者复验确认 `REQ-07`、`REQ-08` 闭合及风险 `R-05` 退休；剩余 `REQ-09`、`REQ-10`、`REQ-11`）。
+- **实际投入**：活动墙钟约 22 分钟（含多目标全量回归与 PG 并发压测）。
+- **下一步建议**：交由独立验收者执行圈 `c=5` 复验；验收通过后推进至 `M-03-S2`（实现 `REQ-09`、验证退休 `R-04`、运行完整 `bash scripts/ci.sh` 并标 `M-03` `待审`）。无复评或换量请求。
+- **向主 agent 提过的问题及回答**：无。
