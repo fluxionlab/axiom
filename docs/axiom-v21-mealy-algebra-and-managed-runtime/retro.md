@@ -606,3 +606,71 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 11 分钟
 - **下一步**：交由 Cycle 9 独立验收者在 `origin/axiom-v2-1`（`f7b3cb666b2630f935c222eafdb0a8c5c31ecb58`）干净克隆上执行 `M-04` 与全任务终验。
+
+## 派发 · 主 agent（终验 · 验收者 · 圈 c=9 / M-04-S1 & M-04 待审）
+
+- **派发对象**：验收者（圈 `c=9`，在 `origin/axiom-v2-1` 干净克隆上核验 `M-04-S1` / PR `#9` 合入 `f7b3cb6` 与全任务终验）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 8/8` -> 待验收者推进至 `9/8`、`current-milestone: M-04`（`待审`）、`risks: 6/6`
+- **结论摘要（步 M-04-S1）**：工作者已提交检查点 `102a204`、经 PR `#9` 合入 `origin/axiom-v2-1`（`f7b3cb6`）、记录证据 `caa5fa2` 并将 `M-04` 标为 `待审`
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在 `origin/axiom-v2-1` 干净克隆上完成终验并给出最终结论。
+
+## Cycle 9 · 验收者（M-04-S1 & M-04 待审 · 全任务终验）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`已完成`（在 `origin/axiom-v2-1` 合并提交 `f7b3cb666b2630f935c222eafdb0a8c5c31ecb58` [PR `#9` 合入 `102a2044856e4cea078f5f9434727d5009f51a06`] 的独立干净克隆 `/tmp/axiom-c9-verify` 上一次通过完整 `bash scripts/ci.sh` [`2m31s`，`wasm-gc 58/58`、`native 582/582`、`js 581/581`、`.mbti` 零漂移零分叉、4/4 `AXIOM_Q06_SNAPSHOT` 三项哈希零漂移]；独立 B1 [8+1 `RecordReader`] / B2 [AST 与 Manifest 非默认编码] / B3 [21/21 新增顶层公开符号全量重导出] 残余均为 `0`；架构红线 [`NestedDispatch` 4 处守卫、Perceus 零环、DAG 分层与 FFI 边界、既有测试零删减、术语卫生] 与 `origin/main` / 主仓库零触碰全部实证通过；`REQ-11` 与 `REQ-12` 闭合；里程碑 `M-04` 由 `待审` 标为 `已完成` [`milestones: 3/4 -> 4/4`]；风险 `R-01..R-06` 全部 `已退休` [`6/6`]；进度量 `剩余未闭合编号要求数(down): 12, 10, 9, 9, 7, 7, 6, 4, 2 -> 0`；`cycle: 8/8 -> 9/8`；`next-step: 已完成`；`status: 实现中 -> 已完成`）。
+- **上一轮预期核对**（对照 Cycle 8 验收记录写下的 Cycle 9 预期）：
+  - 预期 1（相对基线 `d7c99f55754c75939ce1340fa59e6b94f6423883` 的 B1、B2、B3 及架构红线残余均为 `0`）：**命中**（独立解析 `origin/axiom-v2-1` `.mbti` 确认 B1 8+1 处 `RecordReader` 实现与 8 方法 Trait 完整、B2 全仓枚举闭合与 4/4 `AXIOM_Q06_SNAPSHOT` 三项哈希零漂移、B3 21/21 新增顶层公开符号零遗漏、4 处 `NestedDispatch` 守卫完好、0 `extern` FFI 越界、0 既有测试删除、生产代码/测试名/错误信息 0 术语违规 [另记 2 处不阻塞的 `M-01` 测试注释括号标签 `(N-01)`/`N-02:`]；见 `evidence/cycle-9/verifier_c9_report.txt`）。
+  - 预期 2（PR 已以 `--base axiom-v2-1` 合并 `state = MERGED`，`origin/axiom-v2-1` 包含全部 Q-02 产品提交，且 `origin/main` 与主仓库目录未被触碰）：**命中**（`gh pr list` 确认唯一 PR `#9` `baseRefName=axiom-v2-1`、`state=MERGED`、`mergeCommit=f7b3cb666b2630f935c222eafdb0a8c5c31ecb58`；`git merge-base --is-ancestor` 证实 `d7c99f5` 与 `102a204` 均为 `origin/axiom-v2-1` 祖先；`origin/axiom-v2-1..HEAD` 仅含 `docs/axiom-v21-mealy-algebra-and-managed-runtime/`；`origin/main` 维持 `4328fb17a0809d58a42fa670c565a3cbc33bb95d` 且 `/Users/camus/Work/fluxionlab/axiom` 与 `/Users/camus/Work/fluxionlab/axiom-v2-1-main` 均干净未改；见 `evidence/cycle-9/verifier_c9_report.txt`）。
+  - 预期 3（独立验收者在 `origin/axiom-v2-1` 最新提交干净克隆上运行完整 `bash scripts/ci.sh` 退出 `0`，满足全部核心目标 1–3 与 `REQ-01..REQ-12` 终验条件）：**命中**（`/tmp/axiom-c9-verify` 在 `f7b3cb666b2630f935c222eafdb0a8c5c31ecb58` 上一次跑通 `bash scripts/ci.sh` 退出 `0`，耗时 `2m31s`，`wasm-gc 58/58`、`native 582/582`、`js 581/581`，4/4 `AXIOM_Q06_SNAPSHOT` 三项哈希零漂移，后置工作树全净；见 `evidence/cycle-9/verifier_c9_report.txt`）。
+  - 预计投入核对：工作者预计 `12–18m`、实测 `~11m`（命中）；验收者预计 `8–12m`、实测 `~6m`（命中）。
+- **本轮预期与预计投入**：无（任务已终态 `已完成`，交由主 agent 执行终态总结、终态记录合入 `origin/axiom-v2-1`、用户报告与队列接力）。
+- **偏离说明**：无。
+- **证据位置**：
+  - 验收者独立终验报告：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-9/verifier_c9_report.txt`
+  - 更新后的验收记录：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`
+  - 更新后的设计文档与状态头（`status: 已完成`，`M-04: 已完成`，`milestones: 4/4`，`risks: 6/6`，`progress: ..., 0`，`cycle: 9/8`，`next-step: 已完成`）：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 6 分钟
+- **下一步**：主 agent 补充 `retro.md` 终止总结、提交并合入终态文档记录至 `origin/axiom-v2-1`、向用户报告并启动队列接力会话。
+
+## 终态总结 · 主 agent
+
+- **终止状态与原因**：`已完成` — 全部核心目标（核心目标 1、2、3）、全部编号要求（`REQ-01..REQ-12`）、全部风险（`R-01..R-06`）与全部里程碑（`M-01..M-04`）均已交付并通过 PR `#9` 合入 `origin/axiom-v2-1`（`f7b3cb666b2630f935c222eafdb0a8c5c31ecb58`），独立验收者在 `origin/axiom-v2-1` 干净克隆上终验全绿（`bash scripts/ci.sh` 退出码 `0`：`wasm-gc` `58/58`、`native` `582/582`、`js` `581/581`，4/4 `AXIOM_Q06_SNAPSHOT` 哈希零漂移，`origin/main` 与主仓库目录零触碰）。
+- **立项轮数、圈数与各里程碑最终状态**：
+  - 立项轮数：`design-round: 1/3`（`d=0` 独立评审检出 2 项源码实证阻塞 `B-01`、`B-02`，`d=1` 实质修订后一次通过）。
+  - 执行圈数：`cycle: 9/8`（预计 `C=8`，实际 `9` 圈完成：7 个计划步 + 2 次首次退回局部返工，`M-01`/`M-03`/`M-04` 首验通过，`M-02` 两步各经 1 次局部返工闭合 3 项对抗检出缺陷）。
+  - 里程碑最终状态：`M-01` `已完成`（`c=2`）、`M-02` `已完成`（`c=6`）、`M-03` `已完成`（`c=8`）、`M-04` `已完成`（`c=9`）。
+- **预期核对命中情况**：
+  - 立项评审预期：`2/2` 命中（`d=0`、`d=1` 均命中）。
+  - 实现与验收预期：`c=1..c=9` 共 26 条可二元判定预期中 `23/26` 命中、`3/26` 未命中（`c=3` 未命中 2 条对应 `DEF-01`/`DEF-02`、`c=5` 未命中 1 条对应 `DEF-03`，均于下一圈局部续验全部命中闭合）。
+- **评审账本统计**：
+  - 阻塞问题：`2`（`B-01`、`B-02`，均于 `d=1` 实质修订并关闭）
+  - 注意事项：`4`（`N-01..N-04`）
+  - 驳回：`0`
+  - 转换为风险：`0`
+  - 范围外发现：`0`
+- **再入次数与原因**：`reentries: 0`（无运行期独立复评或再设计）。
+- **实现缺陷、验证缺口与结构性修改**：
+  - 实现缺陷：`3` 项（均已闭合，残余 `0`）；验证缺口：`0` 项未闭合。
+  - 逃逸类别分布：**A 验证体系缺陷** `1` 项（`DEF-02`）、**B 用例不足** `2` 项（`DEF-01`、`DEF-03`）、**C 其他** `0` 项。
+  - 各「机制·模块」与完成的结构性修改：
+    1. `状态模型缺维度 · src/computations`（`DEF-01`）：重构 `RecordStateMachineHandle::apply_event`（`src/computations/record_state_machine.mbt`）先按 `cur_state` 命中 `source_states()` 分区再求值 `host_match`，完整闭合 5 分支真值表（修复提交 `1d8b71c`）。
+    2. `多副本漂移 · 跨模块`（`DEF-02`）：在 `src/core/{computation,schema}.mbt` 建立单一权威 `RecordStateMachineSpec::is_state_insert_materializable` / `Schema::insert_materialized_rsm_fields` / `Schema::merged_record_owners`，统一贯通 `src/storage/table_map.mbt`（普通实体/关系连接表/`MergedEntity`/`MergedRelation`）、`src/runtime/rsm_init.mbt` 与 `src/migration/column_promotion.mbt`，并补齐 SQLite `PRAGMA table_info` + PostgreSQL `information_schema.columns` + 10/10 原始 SQL `INSERT NULL` 拒收负控（修复提交 `1d8b71c`）。
+    3. `多副本漂移 · 跨模块`（`DEF-03`）：统一 `enforce_theorem_1_unique_owners`（`src/core/compile.mbt`）与 `DerivedFieldGuard::from_schema`（`src/runtime/protocol.mbt`）沿 `schema.merged_record_owners` 的双向展开，闭合跨 `MergedEntity` 的独占 `attempt_fence_property` / 纯 `DataBased` / 非 RSM 独占列禁止规则及具体成员 RSM `version_property` 守卫对称性（修复提交 `fba5950`）。
+- **进度量完整序列**：`剩余未闭合编号要求数(down): 12, 10, 9, 9, 7, 7, 6, 4, 2, 0`。
+- **主干既有缺陷及登记**：无（基线 `d7c99f55754c75939ce1340fa59e6b94f6423883` 全绿 `531` native / `530` js / `48` wasm-gc；终态 `582` native / `581` js / `58` wasm-gc 全绿，既有测试零删减）。
+- **对编号要求的全部取舍**：无任何放宽或删减；`REQ-01..REQ-12` 100% 按原契约闭合（证据：`evidence/cycle-1..9/verifier_c*_report.txt`）。
+- **各角色用量合计与实测单位成本（供下游 `Q-03` 估算引用）**：
+  - Token/费用报告：执行环境未报告 token 数；外部付费 `USD 0`（硬预算 `USD 0`）。
+  - 立项独立评审（2 次）：`5m`、`4m` — **平均 `4.5` 分钟/次**。
+  - 工作者实测单位成本（共 9 次：7 主步 + 2 局部返工）：`M-01-S1` `26m`、`M-01-S2` `24m`、`M-02-S1` `29m` + 返工 `13m`、`M-02-S2` `24m` + 返工 `7m`、`M-03-S1` `29m`、`M-03-S2` `30m`、`M-04-S1` `11m` — **全量平均 `21.4` 分钟/次、中位 `24` 分钟/次（主步平均 `24.7` 分钟、中位 `26` 分钟；局部返工平均 `10` 分钟）**。
+  - 验收者实测单位成本（9 圈，含干净克隆、独立对抗探针与多组负向变异控制）：`c=1` `7m`、`c=2` `8m`、`c=3` `14m`、`c=4` `10m`、`c=5` `12m`、`c=6` `12m`、`c=7` `13m`、`c=8` `10m`、`c=9` `6m` — **平均 `10.2` 分钟/圈、中位 `10` 分钟/圈**。
+  - 复评次数与圈数之比：`0 / 9 = 0.00`。
+- **人工介入次数**：`0` 次（全流程自主闭环至终态）。
+- **对协议的改进建议**：
+  1. 对涉及 `MergedEntity` / `MergedRelation` 与多模块编译规则的新特性，建议在立项期「决定登记」或里程碑检查项中显式列出“跨 `MergedEntity` 宿主与具体成员正反双向”核对项，可提前预防类似 `DEF-02` / `DEF-03` 的多副本展开不对称（证据：`evidence/cycle-3/verifier_c3_report.txt`、`evidence/cycle-5/verifier_c5_report.txt`）。
+  2. 涉及数据库物理 DDL 约束（如 `NOT NULL`、`CHECK`、索引）的任务要求，工作者自查清单中强制包含一次数据库元数据查询（SQLite `PRAGMA table_info` / PG `information_schema`）+ 原始 SQL 违例拒收负控，防止“仅验证 Schema 声明未验证物理生效”（证据：`DEF-02`、`evidence/cycle-4/verifier_c4_report.txt`）。
+  3. 保持“每步首次验收 `不接受` 直接续用原工作者做局部返工”机制极为高效（两次局部返工仅耗时 `13m` 与 `7m` 即彻底闭合 `DEF-01..DEF-03` 且零引入新缺陷，证据：`evidence/cycle-4/verifier_c4_report.txt`、`evidence/cycle-6/verifier_c6_report.txt`）。

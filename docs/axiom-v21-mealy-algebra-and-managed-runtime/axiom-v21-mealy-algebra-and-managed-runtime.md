@@ -1,13 +1,13 @@
 ```text
-status: 实现中
+status: 已完成
 design-round: 1/3
-cycle: 8/8
+cycle: 9/8
 current-milestone: M-04
-milestones: 3/4
+milestones: 4/4
 risks: 6/6
-progress: 剩余未闭合编号要求数(down): 12, 10, 9, 9, 7, 7, 6, 4, 2
+progress: 剩余未闭合编号要求数(down): 12, 10, 9, 9, 7, 7, 6, 4, 2, 0
 reentries: 0
-next-step: M-04-S1
+next-step: 已完成
 ```
 
 # 设计文档：Axiom v2.1 声明式准入、Mealy 状态机代数闭合与托管运行时（Q-02）
@@ -264,7 +264,7 @@ next-step: M-04-S1
 | `M-01` | `已完成` | 8 类型统一实现 `RecordReader`；`PolicyDecision` + `Condition.violation_code` + 结构化 `AdmissionDenied`/`ActionRejected` 生效且脱敏；`RelatedRecordLock` 无死锁锁父子入快照并同步 manifest | `REQ-01`, `REQ-02`, `REQ-03` | 无 | `src/core` `wasm-gc` + 受影响包双目标；待审时 `bash scripts/ci.sh` | — | `剩余未闭合编号要求数(down)`: `12 -> 9`，估算 `2` 圈（竖切片） | `M-01-S1`（`REQ-01` + `REQ-02`）；`M-01-S2`（`REQ-03` + `M-01` 完整门禁） |
 | `M-02` | `已完成` | `BoolExp::FieldRef`、Mealy `from_states` + `host_match`、`initial_state_rules` + 插入即原子物化 `NOT NULL` 初态/版本号 0、`ExternalProcess` `co_owned_properties` 受控协同写与 `settle_host_match` 幂等跳过闭合 | `REQ-04`, `REQ-05`, `REQ-06` | `M-01` | `src/core` `wasm-gc` + 受影响包双目标；待审时 `bash scripts/ci.sh` | `R-03` | `剩余未闭合编号要求数(down)`: `9 -> 6`，估算 `2` 圈 | `M-02-S1`（`REQ-04` + `REQ-05`）；`M-02-S2`（`REQ-06` + `M-02` 完整门禁） |
 | `M-03` | `已完成` | 零环 `PostCommitContext` 与同事务自动擦除、`InteractionVisibility::Internal`、`_ScheduledTrigger_` 显式延期重排、无损 `Int64` `ExternalProcessCommand`、多 Topic 单 SQL `OutboxEngine`、零环 `ManagedWorker` 与 `TransactionalAudit` 批次审计回调闭合 | `REQ-07`, `REQ-08`, `REQ-09`, `REQ-10` | `M-02` | `src/core` `wasm-gc` + 受影响包双目标 + 原生 Perceus 压测；待审时 `bash scripts/ci.sh` | `R-04`, `R-05`, `R-06` | `剩余未闭合编号要求数(down)`: `6 -> 2`，估算 `2` 圈 | `M-03-S1`（`REQ-07` + `REQ-08`）；`M-03-S2`（`REQ-09` + `REQ-10` + `M-03` 完整门禁） |
-| `M-04` | `待审` | B1/B2/B3 全仓门面与接口卫生闭合、架构红线终检、合并最新 `origin/axiom-v2-1`、完整 `bash scripts/ci.sh` 通过并经 `--base axiom-v2-1` PR 合入，在 `origin/axiom-v2-1` 干净克隆终验全绿 | `REQ-11`, `REQ-12` | `M-03` | `origin/axiom-v2-1` 干净克隆上完整 `bash scripts/ci.sh` + `gh pr view` + `git merge-base` | — | `剩余未闭合编号要求数(down)`: `2 -> 0`，估算 `1` 圈 | `M-04-S1`（`REQ-11` + `REQ-12` 合入与终验） |
+| `M-04` | `已完成` | B1/B2/B3 全仓门面与接口卫生闭合、架构红线终检、合并最新 `origin/axiom-v2-1`、完整 `bash scripts/ci.sh` 通过并经 `--base axiom-v2-1` PR 合入，在 `origin/axiom-v2-1` 干净克隆终验全绿 | `REQ-11`, `REQ-12` | `M-03` | `origin/axiom-v2-1` 干净克隆上完整 `bash scripts/ci.sh` + `gh pr view` + `git merge-base` | — | `剩余未闭合编号要求数(down)`: `2 -> 0`，估算 `1` 圈 | `M-04-S1`（`REQ-11` + `REQ-12` 合入与终验） |
 
 **进度量说明**：全任务统一使用单调递减量 `剩余未闭合编号要求数(down)`（初值 `12`，对应 `REQ-01..REQ-12`），各里程碑下同时逐条核对契约中不可由单数字替代的负向变异控制、Perceus 压测、SQL 语句数与哈希零漂移条件。
 

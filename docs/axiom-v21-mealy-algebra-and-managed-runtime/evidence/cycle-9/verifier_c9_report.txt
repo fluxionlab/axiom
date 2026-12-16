@@ -1,0 +1,91 @@
+=== Cycle 9 Independent Verification Report (M-04-S1, M-04 Pending Review & Final Whole-Task Sign-off) ===
+Verifier: Cycle 9 Independent Acceptor (fresh subagent)
+Verified Commit (origin/axiom-v2-1): f7b3cb666b2630f935c222eafdb0a8c5c31ecb58
+Merged Code Commit: 102a2044856e4cea078f5f9434727d5009f51a06
+Baseline Commit: d7c99f55754c75939ce1340fa59e6b94f6423883
+Clean Clone Path: /tmp/axiom-c9-verify (detached HEAD at f7b3cb666b2630f935c222eafdb0a8c5c31ecb58, cleaned up post-run)
+
+--- 1. Git, PR & Branch Safety Verification (REQ-12) ---
+- origin/axiom-v2-1: f7b3cb666b2630f935c222eafdb0a8c5c31ecb58
+- origin/main: 4328fb17a0809d58a42fa670c565a3cbc33bb95d (untouched)
+- /Users/camus/Work/fluxionlab/axiom: clean working tree at 4328fb17a0809d58a42fa670c565a3cbc33bb95d (untouched)
+- /Users/camus/Work/fluxionlab/axiom-v2-1-main: clean working tree (untouched)
+- git merge-base --is-ancestor d7c99f55754c75939ce1340fa59e6b94f6423883 origin/axiom-v2-1 -> YES (exit 0)
+- git merge-base --is-ancestor 102a2044856e4cea078f5f9434727d5009f51a06 origin/axiom-v2-1 -> YES (exit 0)
+- gh pr list --head axiom-v21-mealy-algebra-and-managed-runtime --state all:
+  - Single PR #9 (https://github.com/fluxionlab/axiom/pull/9)
+  - baseRefName = axiom-v2-1, state = MERGED, mergeCommit = f7b3cb666b2630f935c222eafdb0a8c5c31ecb58, mergedAt = 2026-12-16T19:01:11Z
+  - Zero PRs targeting main.
+- git diff --stat origin/axiom-v2-1..HEAD: ONLY files inside docs/axiom-v21-mealy-algebra-and-managed-runtime/ (7 doc/evidence files); zero unmerged source/test/.mbti diffs.
+- Merge topology: standard merge commit (f7b3cb6), no rebase.
+
+--- 2. Clean-Clone Full CI Gate on origin/axiom-v2-1 (f7b3cb6) ---
+Command: bash scripts/ci.sh (in /tmp/axiom-c9-verify at f7b3cb666b2630f935c222eafdb0a8c5c31ecb58)
+Duration: 2m31s
+Exit Code: 0 (first run, no retries)
+Stage breakdown:
+  [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439): PASS
+  [1/6] moon fmt --check: PASS
+  [2/6] moon info & native/js .mbti zero drift / zero target divergence: PASS
+  [3/6] moon check --deny-warn (--target native & --target js): PASS
+  [4/6] src/core wasm-gc check & test: Total tests: 58, passed: 58, failed: 0 (vs baseline 48/48)
+  [5/6] moon test --target native: Total tests: 582, passed: 582, failed: 0 (vs baseline 531/531)
+        - PERF_CREATE_FACTS_BATCH_260[sqlite]: batch_ms=2 single_260_ms=28
+        - PERF_CREATE_FACTS_BATCH_260[postgres]: batch_ms=10 single_260_ms=4410
+        - AXIOM_V2_PERCEUS:iters=200,dispatches=800
+        - AXIOM_V21_POSTCOMMIT_PERCEUS:iters=200,ops=1400
+        - AXIOM_V21_MANAGED_WORKER_PERCEUS:iters=200,ops=1200
+        - PERF_DERIVED_FIELDS_48_ENTITIES: iterations=10 total_ms=191 avg_ms=19 hash=a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3
+  [6/6] moon test --target js: Total tests: 581, passed: 581, failed: 0 (vs baseline 530/530)
+        - PERF_CREATE_FACTS_BATCH_260[sqlite]: batch_ms=4 single_260_ms=57
+        - PERF_CREATE_FACTS_BATCH_260[postgres]: batch_ms=16 single_260_ms=5368
+        - AXIOM_V2_PERCEUS:iters=200,dispatches=800
+        - AXIOM_V21_POSTCOMMIT_PERCEUS:iters=200,ops=1400
+        - AXIOM_V21_MANAGED_WORKER_PERCEUS:iters=200,ops=1200
+        - PERF_DERIVED_FIELDS_48_ENTITIES: iterations=10 total_ms=128 avg_ms=12 hash=a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3
+  Post-CI git status in clean clone: clean (0 dirty files).
+
+--- 3. AXIOM_Q06_SNAPSHOT Zero Hash Drift Verification (B2) ---
+Expected baseline hashes:
+  v1_model_hash = 3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f
+  v2_model_hash = 3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d
+  diff_hash     = b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+Observed across all 4 clean-clone runs (native sqlite, native postgres, js sqlite, js postgres):
+  Run 1 (sqlite):   EXACT MATCH
+  Run 2 (postgres): EXACT MATCH
+  Run 3 (sqlite):   EXACT MATCH
+  Run 4 (postgres): EXACT MATCH
+  ALL_4_HASHES_EXACT_MATCH = True (residual = 0)
+
+--- 4. Independent B1 / B2 / B3 Population Audits on origin/axiom-v2-1 (REQ-11) ---
+- B1 (RecordReader 8 required types + TransactionalAuditContext):
+  - pub(open) trait RecordReader defines all 8 required methods (find_one, find_records, find_page, find_relations, count, aggregate, get_global_value, now_ms).
+  - src/runtime/pkg.generated.mbti: 8 pub impl RecordReader declarations (ActionWriteContext, AfterDispatchContext, BusinessTransactionScope, ConditionCheckContext, Controller, PostCommitContext, SideEffectContext, TransactionalAuditContext).
+  - src/pkg.generated.mbti: pub impl @runtime.RecordReader for ManagedRuntime + pub using @runtime {trait RecordReader} + read_one/read_records/read_page/read_relations/read_count.
+  - Residual = 0.
+- B2 (AST / Error Enum Exhaustiveness & MigrationManifest Non-Default Encoding):
+  - Verified full-repo non-test plumbing for RelatedRecordLock, InteractionVisibility (Internal), BoolExp::FieldRef, SettleOutcome::HostConditionUnsatisfied, RuntimeError::{AdmissionDenied, ActionRejected}, co_owned_properties, settle_host_match, initial_state_rules, from_states, host_match, auto_erase_subject, violation_code across core/storage/runtime/computations/async_computations/migration/facade.
+  - Verified src/migration/manifest.mbt omits all new optional fields at default values and encodes them when non-default; verified via AXIOM_Q06_SNAPSHOT 4/4 exact hash match and migration non-default hash change tests.
+  - Residual = 0.
+- B3 (@axiom Facade Re-Exports & Three-Target .mbti Zero Divergence):
+  - Independent AST/mbti parser over all 7 subpackage pkg.generated.mbti diffs (baseline d7c99f5..f7b3cb6):
+    21 newly added top-level public symbols (types/structs/enums/traits/functions/constants, including generic functions):
+    21/21 present in src/pkg.generated.mbti, 0 unparsed pub lines, 0 missing.
+  - Residual = 0.
+
+--- 5. Architecture Redlines & Hygiene Audit on origin/axiom-v2-1 (REQ-11) ---
+- NestedDispatch: Confirmed ConditionCheckContext::dispatch, ActionWriteContext::dispatch, AfterDispatchContext::dispatch, TransactionalAuditContext::dispatch all unconditionally raise RuntimeError::NestedDispatch.
+- Perceus Zero-Cycle: Inspected PostCommitContext (stack-transient borrow of Controller, not stored in Controller), TransactionalAuditContext (stack-transient tx/reader/storage, no Controller ref), ManagedWorker (strictly unidirectional refs to Controller/OutboxEngine/ScheduledTriggerEngine/ExternalProcessEngine). Combined with Cycle 7 & Cycle 8 native Perceus 200 vs 600 round RSS verification (R-04 retired) and clean-clone Perceus tests passing.
+- Package Dependency DAG & FFI Boundary: Verified all 8 moon.pkg files strictly follow acyclic DAG layering; 0 `extern` FFI declarations outside src/driver/.
+- Existing Tests Zero Deletion: git diff baseline..f7b3cb6 on all *test*.mbt files shows only 4 deleted lines across 4 pre-existing tests, all 1:1 constructor adaptations for RuntimeError::AdmissionDenied -> RuntimeError::admission_denied; 0 deleted test blocks or assertions.
+- Terminology Hygiene:
+  - 0 downstream project names (medeo, iris, fluxionlab/delta, fluxionlab/facet) anywhere in src/ diff.
+  - 0 internal requirement/defect/round/milestone identifiers (REQ-*, DEF-*, Q-0*, M-0*, D-0*, R-0*, C-0*, Cycle *) anywhere in src/ diff.
+  - Non-blocking minor observation: 2 explanatory `//` test comments in M-01 test files (src/v21_record_reader_and_policy_test.mbt:1169 "(N-01)" and src/v21_related_record_lock_test.mbt:502 "N-02:") retain parenthetical review-ledger note tags alongside full self-explanatory technical prose (zero production code, zero test names, zero error messages; consistent with pre-existing baseline src/computations/agg_differential_oracle_test.mbt:3242 "N-04(2):"). Classified non-blocking per Concept 8 & Fixed Constraint 9.
+
+--- 6. Final Whole-Task Sign-off Matrix ---
+- Core Goals 1, 2, 3: ALL SATISFIED
+- Requirements REQ-01..REQ-12: ALL 12/12 CLOSED (progress: 12 -> 0)
+- Risks R-01..R-06: ALL 6/6 RETIRED
+- Milestones M-01..M-04: ALL 4/4 COMPLETED (M-04: 待审 -> 已完成)
+- Verdict: 已完成
