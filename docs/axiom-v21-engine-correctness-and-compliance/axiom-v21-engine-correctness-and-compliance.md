@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 0/8
+cycle: 1/8
 current-milestone: M-01
 milestones: 0/4
-risks: 2/5
-progress: 剩余未闭合编号要求数(down): 11
+risks: 3/5
+progress: 剩余未闭合编号要求数(down): 11, 8
 reentries: 0
-next-step: M-01-S1：实现 REQ-01（ensure-pg.sh 升级至 pgvector/pgvector:pg18）、REQ-02（ERStorage::update_in_tx 非盲分支与 delete_in_tx PG ForUpdate + 安全 match_exp 重验）与 REQ-03（find_one/find_records 行锁参数 + 拓扑有序 lock_records），补齐双库双目标并发 Lost Update 与 AB-BA 死锁先红后绿回归并实证退休 R-03
+next-step: M-01-S2：实现 REQ-04（BusinessTransactionScope 直接写事件累积、SAVEPOINT 精准回滚裁剪、提交前两阶段钩子闭环与同事务 atomic_* + update_fact 基线快照合并），补齐覆盖 OutboxSpec/ExternalProcessSpec/ScheduledTriggerSpec 的双库双目标先红后绿回归，运行完整 bash scripts/ci.sh 并将 M-01 标为待审
 ```
 
 # 设计文档：Axiom v2.1 内核并发原子性、合规擦除与计算/编译期加固（Q-01）
@@ -192,7 +192,7 @@ next-step: M-01-S1：实现 REQ-01（ensure-pg.sh 升级至 pgvector/pgvector:pg
 |---|---|---|---|---|
 | `R-01` | MoonBit 1.0 `pub(open) trait` 默认方法 `= _` 语法是否受当前 `moonc v1.0.0-rc1` 支持 | `D-05` | 立项期源码检索验证（`evidence/d0/exp_04_05_06.txt` 证实已在 `runtime/protocol.mbt`、`driver/traits.mbt` 使用） | 已退休 |
 | `R-02` | 本机 Docker `pgvector/pgvector:pg18` 缓存是否含 `vector.control` 且可零外网启动 | `D-01` | 立项期 Docker 实测验证（`evidence/d0/exp_01_02_03.txt` 证实存在 `/usr/share/postgresql/18/extension/vector.control`） | 已退休 |
-| `R-03` | `axiom-pg-test` 切换至 `pgvector/pgvector:pg18` 后，既有未装扩展库 `42704` 负控单测是否仍原样通过 | `D-01` | M-01-S1 重建容器后立刻实跑 `v2_modular_migration_contract_wbtest` 与新建扩展正向测试；若 `template1` 意外预装扩展则显式保持新库未装扩展 | 开放（M-01 消除） |
+| `R-03` | `axiom-pg-test` 切换至 `pgvector/pgvector:pg18` 后，既有未装扩展库 `42704` 负控单测是否仍原样通过 | `D-01` | M-01-S1 重建容器后立刻实跑 `v2_modular_migration_contract_wbtest` 与新建扩展正向测试；c=1 验收在干净克隆实证 `pgvector/pgvector:pg18` 含 `vector.control`、默认新隔离库 `42704` 负控与 `v2_modular_migration_contract_wbtest` 6/6 双目标通过、按需 `CREATE EXTENSION IF NOT EXISTS vector` + HNSW 查询可用 | 已退休 |
 | `R-04` | `MigrationManifest` 增补 `sensitivity`/`auto_create_host`/`skip_if_unsupported` 非默认字段是否引起既有 `AXIOM_Q06_SNAPSHOT` 或 manifest 哈希漂移 | `D-06`, `D-07`, `D-09` | M-02-S1 与 M-03-S1/S2 后分别运行 `src/migration` 全量测试及根包 `full_stack_parity_e2e_test`；若任何默认字段被写入 JSON 导致哈希变化，立即确保默认值省略序列化 | 开放（M-02/M-03 消除） |
 | `R-05` | `Keyed GroupBy` `auto_create_host` 在 PostgreSQL 双连接并发插入同分组新源行时是否发生主键/唯一键冲突失败或计数漂移 | `D-07` | M-03-S1 编写 PG 真实并发双连接测试验证幂等收敛（采用 `ON CONFLICT DO NOTHING` / 冲突回查 + 行锁重算）；若普通表无唯一索引保护则在编译期要求 `auto_create_host` 宿主连接键须为 `id`、`identity` 或受 `UniqueConstraint`/唯一索引覆盖 | 开放（M-03 消除） |
 

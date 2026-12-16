@@ -2,75 +2,54 @@
 
 ## 未闭合缺陷
 
-无（立项刚通过，尚未进入实现期）。
+无（`c=1` 独立验收 `M-01-S1` 检查点 `8ddf34d` 全部通过；`REQ-01`、`REQ-02`、`REQ-03` 闭合，风险 `R-03` 实证退休，里程碑 `M-01` 保持 `开放` 等待 `M-01-S2` 完成 `REQ-04` 后标 `待审`）。
 
 ## 根因与范围
 
-无（立项阶段已闭合全部设计阻塞项 `B-01..B-03`，进入 `M-01` 竖切首步 `M-01-S1`）。
+- 本圈未检出实现缺陷或验证缺口。
+- 已在干净克隆 `/tmp/axiom-accept-axiom-v21-engine-correctness-and-compliance-c1`（检出 `8ddf34d8ce271adaf3485de08e718276cabd1066`，验后已清理）独立复验：
+  - `bash scripts/ensure-pg.sh` 退出 `0`，`axiom-pg-test` 为本机 `pgvector/pgvector:pg18` 含 `vector.control`，默认新隔离库保持未装扩展 `42704` 负控且按需 `CREATE EXTENSION IF NOT EXISTS vector` + HNSW `<=>` 可用（退休 `R-03`）。
+  - `moon fmt --check`、`moon info --target native/js` 零 `.mbti` 漂移与分叉、`moon check --deny-warn` 三目标、`src/core` `wasm-gc`（38/38）、`./src/storage ./src/runtime ./src/async_computations ./src/migration ./src` `native`（258/258）与 `js`（258/258）全部通过。
+  - 独立负向变异控制实证判别力：回退 `er_storage.mbt` / `filtered_views.mbt` 后 `v21_concurrency_row_lock_test.mbt`（2/3 失败）与 `v21_outbox_concurrency_test.mbt`（1/1 失败）必红；移除 `row_locking.mbt` 排序后 `v21_row_lock_and_lock_records_test.mbt`（2/2 失败，顺序不符且 PG `max_retries=0` 触发死锁）必红。
+  - 核对 `evidence/cycle-1/verifier_c1.txt` 与架构红线（零新增 `NestedDispatch`、零 Perceus 环、零内部术语、零删减测试）。
 
 ## 下一步要达成的结果
 
-- **目标步**：`M-01-S1`（属于里程碑 `M-01`，覆盖 `REQ-01`、`REQ-02`、`REQ-03` 及风险 `R-03` 退休）。
+- **目标步**：`M-01-S2`（属于里程碑 `M-01`，覆盖 `REQ-04` 并在完整门禁全绿后将 `M-01` 标为 `待审`）。
 - **须成立的不变量与验收判定标准**：
-  1. **本地 `pgvector/pgvector:pg18` 容器升级与默认隔离（`REQ-01` & `R-03`）**：
-     - `scripts/ensure-pg.sh` 仅使用本机已有镜像（零外网拉取，硬预算 `USD 0`），镜像选择优先 `pgvector/pgvector:pg18`；当运行中的 `127.0.0.1:55439` `axiom-pg-test` 缺少 `vector.control` 时自动重建为 `pgvector/pgvector:pg18`（绝不触碰宿主机 `5432`/`5433`/`55440` 或 `iris-wt-*` 容器）。
-     - 新建 `axiom_test_*` 隔离库默认不预装 `vector` 扩展，既有未装扩展负控测试（`42704`）原样通过；按需执行 `CREATE EXTENSION IF NOT EXISTS vector` 后可真实使用 `vector` 扩展。
-  2. **PostgreSQL `READ COMMITTED` 非盲更新与删除行锁及安全重验（`REQ-02`）**：
-     - `ERStorage::update_in_tx_with_ledger` 非 `BlindSetUpdate` 分支在 PostgreSQL 下预查询获取 `RowLockMode::ForUpdate` 排他行锁，且后续 `UPDATE` 附带 `effective_match`（含视图过滤）条件重验，未命中行不发事件、不进入返回列表。
-     - `ERStorage::delete_in_tx_with_ledger` 在 PostgreSQL 下 Phase 0 根预查询获取 `RowLockMode::ForUpdate`；Phase 3 仅在 `effective_match` 为纯本地标量谓词且不引用 Phase 2c 已置空根表外键列时附加条件重验；若已有连接表清理/外键置空/子级联删除副作用而根行实际删除数不足，必须抛出 `StorageError::Driver(@driver.DriverError::RetryableConflict(sqlstate=Some("40001"), ...))` 回滚重试，绝不留存半删除数据。
-     - 并发双连接 `READ COMMITTED` 竞态回归测试（覆盖挂载 `_Outbox_`/`_ScheduledTrigger_` 或需 `old_record` 的 IVM 算子，含更新竞争与删除竞争、含关系谓词/级联子表删除）先红后绿且零 Lost Update。
-  3. **行锁读取参数与无死锁拓扑有序批量锁 `lock_records`（`REQ-03`）**：
-     - `ActionWriteContext` 与 `BusinessTransactionScope` 的 `find_one` / `find_records` 暴露向后兼容默认参数 `for_update? : Bool` 与 `lock_mode? : @storage.RowLockMode?`（`lock_mode` 优先，`for_update=true` 解析为 `ForUpdate`，SQLite 保持兼容忽略）。
-     - 新增 `LockRecordTarget` 与 `lock_records(targets, lock_mode?)`，按 `(实体编译拓扑序号, record_id 字典序升序)` 自动排序去重加锁（含视图名解析至基表序号）；PostgreSQL 双连接乱序/反向顺序并发请求 `lock_records` 零 AB-BA 死锁，且 SQLite 与 PostgreSQL 双库 `native`/`js` 双目标均通过。
+  1. **`BusinessTransactionScope` 直接写事实/关系事件累积与提交前两阶段钩子闭环（`REQ-04` / `D-04` #1）**：
+     - `BusinessTransactionScope` 的 `create_fact` / `update_fact` / `delete_fact` / `create_relation` / `update_relation` / `delete_relation` 在传播同步计算时按动态 `compute_dynamic_full_old_record_entities()` 保留必要完整 `old_record`，并将成功写入与调度产生的变更事件累积至外层业务事务缓冲区（单次失败的写入不得污染缓冲区）。
+     - 在外层 `run_in_business_transaction` 回调成功返回、`!aborted` 且数据库 `COMMIT` 之前，若存在累积的直接写事件，必须按两阶段钩子时序统一执行：Phase 1（`run_phase1_hooks_and_propagate_once`，确保 `ExternalProcessSpec` 自增 `attempt_fence` 并填充待落库状态、`ScheduledTriggerSpec` 与 `OutboxSpec` Phase 1 钩子及非重入下游传播完整执行）与 Phase 2（`hook.before_commit`，同事务原子落库 `_Outbox_`、`_ScheduledTrigger_` 与 `ExternalProcess`）；外层事务成功 `COMMIT` 后对直接写事件执行敏感字段脱敏并分发 `hook.after_commit`。
+     - 直接写触发的 `OutboxSpec`、`ExternalProcessSpec` 与 `ScheduledTriggerSpec` 均须在 SQLite 与真实 PostgreSQL 双库、`native` 与 `js` 双目标下原子生效（事务回滚/中止时上述持久化条目零残留）。
+  2. **`SAVEPOINT` 精准回滚裁剪与事件隔离（`REQ-04` / `D-04` #1）**：
+     - 业务事务内混合调用直接写与 `bt.dispatch` 时：已回滚的 `bt.dispatch` `SAVEPOINT` 既不得向 `_Outbox_` / `_ScheduledTrigger_` / `ExternalProcess` 泄漏事件，也不得误清外层已累积的直接写事件或破坏其待触发状态。
+     - 事务内子检查点 / `SAVEPOINT` 包装（如 `with_savepoint`）在发生 `ROLLBACK TO SAVEPOINT` 时，必须精确截断该 `SAVEPOINT` 之后新增的直接写事件并还原 `tx_baseline_snapshots` 至进入 `SAVEPOINT` 前的状态，确保已回滚子块内直接写与 `atomic_*` 零泄漏。
+  3. **同事务 `atomic_*` + `update_fact` 事务前基线快照合并（`REQ-04` / `D-04` #2）**：
+     - 在 `ActionWriteContext` 与 `BusinessTransactionScope` 中，同事务内先对某实体行调用 `atomic_increment` 或 `atomic_compare_and_set`（CAS 命中返回 `true`），随后再调用 `update_fact` 更新该行时：
+       - `update_fact` 不得走丢弃 `old_record` 的 `BlindSetUpdate` / `MinimalColumnProjection` 分支，必须产出携带事务开始前（首次 `atomic_*` 之前）完整初始基线快照作为 `old_record` 的 `Update` 事件；
+       - 经 `atomic_*` 改写的字段以及基线快照与最终新记录之间全部值发生变化的字段，必须去重并入 `ev.changed_keys`；
+       - 合并后消耗该基线条目，使同事务内后续第二次 `update_fact` 以第一次 `update_fact` 后的状态为 `old_record` 而非重复回滚至初始基线；
+       - 挂载 `OutboxSpec` 与 `ScheduledTriggerSpec`（依赖 `changed_keys` 与 `old_record`）时，二者收到的 `old_record` 与触发决策与真实事务前状态 100% 一致。
 - **完成条件**：
-  - 上述三项不变量均具备先红后绿双库（SQLite + 真实 PostgreSQL `127.0.0.1:55439`）与双目标（`native` + `js`）回归测试及证据（存放于 `evidence/cycle-1/`），无既有测试删减。
-  - 风险 `R-03` 具备实证证据支持退休。
-  - 通过 `moon fmt --check`、`moon info` 零 `.mbti` 分叉检查、受影响包双目标 `moon check --deny-warn` 与 `moon test`，并留下检查点提交与客观「工作者提案」（`M-01` 仍保持 `开放`，待 `M-01-S2` 完成后标 `待审`）。
-- **下一圈可二元判定的预期（c=1）**：
-  1. `bash scripts/ensure-pg.sh` 将 `axiom-pg-test` 升级至本地 `pgvector/pgvector:pg18`（含 `vector.control`），且 `v2_modular_migration_contract_wbtest` 未装扩展 `42704` 负控与新建 `CREATE EXTENSION IF NOT EXISTS vector` 正向测试同时通过（退休 `R-03`）。
-  2. PostgreSQL `READ COMMITTED` 双连接并发测试在移除 `ForUpdate`/重验前稳定复现 Lost Update（先红），引入修复后在 `native` 与 `js` 双目标下零 Lost Update 且含关系谓词/级联删除的 `delete_in_tx` 零误拒、零半删（后绿）。
-  3. PostgreSQL 双连接反向传入多实体 `lock_records` 压测在 `native` 与 `js` 双目标下零 AB-BA 死锁，且受影响子包（`storage` / `runtime` / `async_computations` / `migration`）双目标测试全部通过。
-- **预计投入**：工作者 10–15 分钟，验收者 5–8 分钟。
+  - 上述三项不变量均具备先红后绿双库（SQLite + 真实 PostgreSQL `127.0.0.1:55439`）与双目标（`native` + `js`）回归测试及证据（存放于 `evidence/cycle-2/`），覆盖 `OutboxSpec`、`ExternalProcessSpec`、`ScheduledTriggerSpec`、混合 `SAVEPOINT` 回滚及 `ActionWriteContext` + `BusinessTransactionScope` 两条路径的 `atomic_* + update_fact`。
+  - 如有新增公开 API（如 `with_savepoint`），同步更新 `moon info && moon fmt` 并在 `src/facade.mbt`（若需重导出）保持接口卫生零分叉。
+  - 运行完整 `bash scripts/ci.sh` 退出 `0`（零警告、零 `.mbti` 分叉、三目标全绿、既有测试零删减），将设计文档中 `M-01` 状态标为 `待审`，留下检查点提交与客观「工作者提案」。
+- **下一圈可二元判定的预期（c=2）**：
+  1. `BusinessTransactionScope` 直接写事实/关系在 SQLite 与 PostgreSQL 双库、`native` 与 `js` 双目标下原子触发 `OutboxSpec`、`ExternalProcessSpec` 与 `ScheduledTriggerSpec`，且已回滚的 `bt.dispatch` / 子 `SAVEPOINT` 零事件泄漏、零破坏外层存活直接写事件（修复前对应测试必红，修复后全绿）。
+  2. 同事务 `atomic_increment` / `atomic_compare_and_set` + `update_fact`（覆盖 `ActionWriteContext` 与 `BusinessTransactionScope`）在双库双目标下将事务前初始快照作为 `old_record`、并入 `changed_keys` 并准确触发 `OutboxSpec` 与 `ScheduledTriggerSpec`（修复前必红，修复后全绿）。
+  3. 完整 `bash scripts/ci.sh` 在干净克隆上退出 `0`（`src/core` `wasm-gc`、`native`、`js` 全量零失败、零警告、零 `.mbti` 分叉），`M-01` 可顺利验收标记 `已完成`。
+- **预计投入**：工作者 12–20 分钟（含完整 `bash scripts/ci.sh` 约 2.5 分钟），验收者 6–10 分钟（含干净克隆完整 `bash scripts/ci.sh`）。
 
 ## 门禁
 
 - **当前应红（先红后绿复现目标）**：
-  - 新增 PG `READ COMMITTED` 非盲 `update_in_tx` / `delete_in_tx` 双连接 Lost Update 回归测试（修复前复现双赢覆盖）。
-  - 新增 `ensure-pg.sh` `vector.control` 就绪检测与 `CREATE EXTENSION IF NOT EXISTS vector` 正向测试（当前 `postgres:18` 容器缺失 `vector.control`）。
+  - `BusinessTransactionScope` 直接写事实/关系触发 `OutboxSpec` / `ExternalProcessSpec` / `ScheduledTriggerSpec` 回归测试（修复前直接写未累积事件且未调用提交前两阶段钩子，落库数为 0）。
+  - 同事务 `atomic_increment` / `atomic_compare_and_set` + `update_fact` 事务前基线快照与 `changed_keys` 合并回归测试（修复前 `old_record` 读取的是 `atomic_*` 改写后值且缺失 `atomic_*` 改写字段）。
 - **完成应绿**：
-  - `bash scripts/ensure-pg.sh`
-  - `moon fmt --check`
-  - `moon check --deny-warn --target native && moon check --deny-warn --target js`
-  - `moon test --target native ./src/storage ./src/runtime ./src/async_computations ./src/migration`
-  - `NODE_PATH="$PWD/node_modules" moon test --target js ./src/storage ./src/runtime ./src/async_computations ./src/migration`
+  - `bash scripts/ci.sh`（涵盖 `ensure-deps.sh`、`ensure-pg.sh`、`moon fmt --check`、`moon info` 零 `.mbti` 漂移与分叉、三目标 `moon check --deny-warn`、`wasm-gc` / `native` / `js` 全量测试）。
 - **不得退化**：
-  - 既有全部 478 个测试零删减、零新增失败；尤其 `v2_modular_migration_contract_wbtest` 的 `42704` 负控与 `src/core` `wasm-gc` 38/38 测试。
+  - 既有全部 484 个测试（含 `M-01-S1` 新增 6 个测试、`v2_modular_migration_contract_wbtest` `42704` 负控与 `pg_business_tx_and_post_commit_test` 既有 `SAVEPOINT`/`NestedDispatch` 契约）零删减、零新增失败。
 
 ## 工作者提案
 
-- **目标步**：`M-01-S1`（对应条目 `REQ-01`、`REQ-02`、`REQ-03` 及风险 `R-03`；里程碑 `M-01` 保持 `开放`，待 `M-01-S2` 完成后标 `待审`）。
-- **检查点提交**：`8ddf34d8ce271adaf3485de08e718276cabd1066`（分支 `axiom-v21-engine-correctness-and-compliance`）。
-- **修改与新增文件清单**：
-  - `scripts/ensure-pg.sh`
-  - `src/storage/er_storage.mbt`
-  - `src/storage/filtered_views.mbt`
-  - `src/storage/v21_concurrency_row_lock_test.mbt`（新增）
-  - `src/runtime/row_locking.mbt`（新增）
-  - `src/runtime/controller.mbt`
-  - `src/runtime/business_transaction.mbt`
-  - `src/runtime/pkg.generated.mbti`
-  - `src/runtime/v21_row_lock_and_lock_records_test.mbt`（新增）
-  - `src/async_computations/v21_outbox_concurrency_test.mbt`（新增）
-  - `src/facade.mbt`
-  - `src/pkg.generated.mbti`
-- **执行的验证命令与退出码**：
-  - 修复前 `REQ-01` 基线探测（`docker inspect` / `vector.control` / `CREATE EXTENSION vector`）：输出记录于 `evidence/cycle-1/req01_before_red.txt`（旧 `postgres:18` 容器缺失 `vector.control`）。
-  - `bash scripts/ensure-pg.sh` + 隔离库扩展检查：退出 `0`（`evidence/cycle-1/req01_after_green.txt`）。
-  - `moon test --target native ./src/migration/v2_modular_migration_contract_wbtest.mbt`（6/6，退出 `0`）与 `NODE_PATH="$PWD/node_modules" moon test --target js ./src/migration/v2_modular_migration_contract_wbtest.mbt`（6/6，退出 `0`）（`evidence/cycle-1/r03_42704_neg_control.txt`）。
-  - 修复前 `REQ-02` 复现 `moon test --target native ./src/storage/v21_concurrency_row_lock_test.mbt`：失败（`1 != 0`，`evidence/cycle-1/req02_before_red.txt`）；修复后重跑 `native` 2/2、`js` 2/2，退出 `0`（`evidence/cycle-1/req02_after_green.txt`）。
-  - 受影响包与接口卫生全量检查（`bash scripts/ensure-pg.sh`、`moon fmt --check`、`moon info --target js`、`moon check --deny-warn` 三目标、`src/core` `wasm-gc` 38/38、`native` 与 `js` 下 `./src/storage ./src/runtime ./src/async_computations ./src/migration` 各 207/207）：退出 `0`（`evidence/cycle-1/m01_s1_gate_suite.txt`）。
-  - 测试名称规范化后复跑 `moon fmt --check`、`moon check --deny-warn --target native && moon check --deny-warn --target js` 及全部 3 个新增测试文件（`native` 6/6、`js` 6/6）：退出 `0`（`evidence/cycle-1/m01_s1_new_tests.txt`）。
-- **进度量本步实测值**：剩余未闭合编号要求数 `8`（`REQ-01`、`REQ-02`、`REQ-03` 已提交实现与双库双目标测试，待验收者独立复验确认；`R-03` 已有双目标 `42704` 负控与正向扩展实证待验收者退休）。
-- **实际投入**：活动墙钟约 19 分钟（含受影响 4 子包 `native` + `js` 全量回归约 1m39s）。
-- **下一步 / 复评 / 换量请求**：建议验收者核验 `M-01-S1` 并退休 `R-03` 后，将 `next-step` 推进至 `M-01-S2`（`REQ-04`）。无复评或换量请求。
-- **向主 agent 提过的问题及回答**：无。
+（待 `M-01-S2` 工作者完成后覆盖填写。）

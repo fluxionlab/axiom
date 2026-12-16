@@ -1,0 +1,40 @@
+=== Independent Verifier c=1 (M-01-S1 / commit 8ddf34d8ce271adaf3485de08e718276cabd1066) ===
+Clean clone: /tmp/axiom-accept-axiom-v21-engine-correctness-and-compliance-c1 (cleaned up after verification)
+
+1. ensure-pg.sh & Docker inspection:
+   - bash scripts/ensure-pg.sh -> exit 0
+   - docker inspect axiom-pg-test image: pgvector/pgvector:pg18
+   - /usr/share/postgresql/18/extension/vector.control present (145 bytes)
+   - Zero external pull (local image check only; fails fast if absent)
+
+2. Format, .mbti zero drift/divergence, static checks:
+   - moon fmt --check -> exit 0 (233 tasks)
+   - moon info --target native && git diff --exit-code -- 'src/**/pkg.generated.mbti' 'src/pkg.generated.mbti' -> exit 0
+   - moon info --target js && git diff --exit-code -- 'src/**/pkg.generated.mbti' 'src/pkg.generated.mbti' -> exit 0
+   - moon check --deny-warn --target native -> exit 0
+   - moon check --deny-warn --target js -> exit 0
+   - moon check --deny-warn --target wasm-gc ./src/core -> exit 0
+
+3. Test suites in clean clone:
+   - moon test --target wasm-gc ./src/core -> 38/38 passed, 0 failed
+   - moon test --target native ./src/storage ./src/runtime ./src/async_computations ./src/migration ./src -> 258/258 passed, 0 failed
+   - NODE_PATH="$PWD/node_modules" moon test --target js ./src/storage ./src/runtime ./src/async_computations ./src/migration ./src -> 258/258 passed, 0 failed
+   (Includes v2_modular_migration_contract_wbtest 6/6 native & js, all 3 new test files 6/6 native & js, root facade & full-stack parity tests.)
+
+4. Independent Negative Mutation Controls (in disposable /tmp clone):
+   - MC1 (revert src/storage/er_storage.mbt & src/storage/filtered_views.mbt to baseline 95f3173):
+     * src/storage/v21_concurrency_row_lock_test.mbt -> 2 failed / 1 passed:
+       - "sqlite + pg delete safety, self-reliance, Phase 2c cleared FK, and partial-delete rollback guard" FAILED (`false` is not true)
+       - "pg READ COMMITTED non-blind update_in_tx and delete_in_tx eliminate Lost Update" FAILED (`1 != 0`)
+     * src/async_computations/v21_outbox_concurrency_test.mbt -> 1 failed / 0 passed:
+       - "end-to-end PG READ COMMITTED with attached _Outbox_: concurrent claim and delete have zero Lost Update" FAILED (`[1] != [0]`)
+   - MC2 (disable resolved.sort_by(...) in src/runtime/row_locking.mbt):
+     * src/runtime/v21_row_lock_and_lock_records_test.mbt -> 2 failed / 0 passed:
+       - "sqlite + pg parity for find_one/find_records row locking and topological lock_records" FAILED (`["c2", "p2", "c1", "p1"] != ["p1", "p2", "c1", "c2"]`)
+       - "pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records zero AB-BA deadlock" FAILED (`RuntimeError.Storage`, PG 40P01 deadlock with max_retries=0)
+
+5. Architecture & Hygiene Checks:
+   - Zero new NestedDispatch introductions
+   - Zero Perceus reference cycles (LockRecordTarget & ResolvedLockTarget are pure value structs)
+   - Zero internal task/round jargon in src/ & scripts/
+   - Zero deleted tests (6 new tests added cleanly)

@@ -95,3 +95,46 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 19 分钟
 - **下一步**：交由主 agent 派发独立验收者执行圈 `c=1` 验收。
+
+## 派发 · 主 agent（验收 c=1 / M-01-S1）
+
+- **派发对象**：验收者（圈 `c=1`，核验 `M-01-S1` 检查点 `8ddf34d`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 0/8` -> 待验收者推进至 `1/8`、`current-milestone: M-01`
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在干净克隆上完成 `c=1` 复验并给出结论。
+
+## 圈 c=1 · 验收者（核验 M-01-S1 / 8ddf34d）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`（`REQ-01`、`REQ-02`、`REQ-03` 独立复验全部闭合；风险 `R-03` 实证退休，`risks: 2/5 -> 3/5`；`progress: 11 -> 8`；`cycle: 0/8 -> 1/8`；`M-01` 保持 `开放`，`next-step` 推进至 `M-01-S2`）。
+- **上一轮预期核对**：
+  1. 预期 1（`ensure-pg.sh` 升级至本机 `pgvector/pgvector:pg18` 含 `vector.control`，`42704` 负控与按需 `CREATE EXTENSION IF NOT EXISTS vector` 同时通过，退休 `R-03`）：**命中**（证据：`evidence/cycle-1/verifier_c1.txt`、`v2_modular_migration_contract_wbtest` 6/6 双目标通过、`v21_concurrency_row_lock_test.mbt` pgvector 正反对照通过）。
+  2. 预期 2（PG `READ COMMITTED` 双连接并发测试先红后绿消除 Lost Update，且含关系谓词/Phase 2c 置空 FK/级联子表删除零误拒、零半删）：**命中**（证据：`evidence/cycle-1/verifier_c1.txt` 独立负向变异控制 MC1 使 `v21_concurrency_row_lock_test` 2/3 失败、`v21_outbox_concurrency_test` 1/1 失败；修复后 `native`/`js` 双目标全绿）。
+  3. 预期 3（PG 双连接反向多实体 `lock_records` 零 AB-BA 死锁，受影响子包双目标全通过）：**命中**（证据：`evidence/cycle-1/verifier_c1.txt` 独立负向变异控制 MC2 去掉 `resolved.sort_by` 后 `v21_row_lock_and_lock_records_test` 2/2 失败并触发 PG 死锁；修复后 `storage`/`runtime`/`async_computations`/`migration`/`src` `native` 258/258、`js` 258/258、`core` `wasm-gc` 38/38 全绿）。
+  4. 预计投入核对：工作者预计 10–15 分钟（实测约 19 分钟，略超），验收者预计 5–8 分钟（实测约 6 分钟，命中）。
+- **本轮预期与预计投入**：
+  - 预期 1（c=2）：`BusinessTransactionScope` 直接写事实/关系在双库双目标下原子触发 `OutboxSpec`、`ExternalProcessSpec` 与 `ScheduledTriggerSpec`，且已回滚的 `bt.dispatch` / 子 `SAVEPOINT` 零泄漏、零破坏外层存活事件（先红后绿）。
+  - 预期 2（c=2）：同事务 `atomic_increment` / `atomic_compare_and_set` + `update_fact`（覆盖 `ActionWriteContext` 与 `BusinessTransactionScope`）保留事务前初始基线快照并入 `changed_keys`，准确触发 `OutboxSpec` 与 `ScheduledTriggerSpec`（先红后绿）。
+  - 预期 3（c=2）：完整 `bash scripts/ci.sh` 在干净克隆上退出 `0`，`M-01` 可验收标为 `已完成`。
+  - 预计投入：工作者 12–20 分钟，验收者 6–10 分钟。
+- **偏离说明**：无。
+- **缺陷检索行**：无（本圈 0 实现缺陷、0 验证缺口）。
+- **证据位置**：
+  - 验收结论与下一步：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
+  - 干净克隆复验与独立负向变异控制记录：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-1/verifier_c1.txt`
+  - 状态头与风险更新：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 6 分钟
+- **下一步**：由主 agent 派发新工作者执行 `M-01-S2`（`REQ-04`）。
+
+## 派发 · 主 agent（M-01-S2）
+
+- **派发对象**：工作者（`M-01-S2`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 1/8`、`current-milestone: M-01`、`risks: 3/5`（`R-03` 已退休）、`next-step: M-01-S2`
+- **结论摘要（上圈 c=1）**：`接受`（`REQ-01..03` 闭合、`R-03` 退休，进度 `11 -> 8`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待新工作者完成 `M-01-S2`（`REQ-04`），运行完整 `bash scripts/ci.sh` 并将 `M-01` 标为 `待审`。
