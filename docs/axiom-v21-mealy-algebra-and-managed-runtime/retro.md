@@ -1,0 +1,126 @@
+# 运行记录：Axiom v2.1 声明式准入、Mealy 状态机代数闭合与托管运行时（Q-02）
+
+<!-- generated-by: orchestrated-task | template-sha256: 455f8a9a10ab | generated-at: 2026-12-16 -->
+
+本任务属于队列 `/Users/camus/Work/fluxionlab/axiom-v2-1-main/docs/axiom-v2-1/axiom-v2-1.md`。主 agent 在任何终止出口（状态头 status 为 已完成、停止尝试、不可实现 或 协议失败）向用户报告之后，使用 `/Users/camus/Work/fluxionlab/axiom-v2-1-main/prompt/skill/new-antigravity-session.md` 中的方法启动一个新的 chat，prompt 为 `Please execute /Users/camus/Work/fluxionlab/axiom-v2-1-main/docs/axiom-v2-1/axiom-v2-1.md`，启动参数 `-w /Users/camus/Work/fluxionlab/axiom-v2-1-main --project 25859a38-38b0-44d6-bc87-b1ab937cd468 --model gemini-4-neon-high`，只要启动就可以结束，不要自己执行队列文档。主会话中断后恢复的主 agent 到终态时同样执行本条。
+
+## 立项 d=0 · 主 agent
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成任务文件生成（`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-task.md`）、干净基线全量门禁运行（`d7c99f55754c75939ce1340fa59e6b94f6423883`，`bash scripts/ci.sh` `2m21s` 退出 `0`：`wasm-gc` `48/48`、`native` `531/531`、`js` `530/530`）、4 项立项实证实验（`evidence/d0/exp_01..04.txt`，退休立项期风险 `R-01`、`R-02`）及七部分设计文档编写，初始化状态头（`status: 立项中`、`design-round: 0/3`、`cycle: 0/8`、`milestones: 0/4`、`risks: 2/6`、`progress: 剩余未闭合编号要求数(down): 12`、`next-step: 待评审`）。
+- **上一轮预期核对**：无（首轮立项）。
+- **本轮预期与预计投入**：
+  - 预期 1：独立评审核验 `D-01..D-10`、`R-01..R-06`、`C-01..C-03` 与 `M-01..M-04` 计划，给出明确的 `通过` 或带具体攻击对象与后果的 `需要修订` 结论。
+  - 预计投入：独立评审 `4–6` 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 任务文件：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-task.md`
+  - 设计文档：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime.md`
+  - 立项实证：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/d0/`（`exp_01_record_reader_signatures.txt`、`exp_02_b2_ast_population.txt`、`exp_03_moonbit_syntax_probe.txt`、`exp_04_unit_cost.txt`）
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 9 分钟（含基线 `bash scripts/ci.sh` 2m21s 与 4 项实证探测）
+- **下一步**：派发独立评审执行首次立项评审（`design-round: 0/3`）。
+
+## 派发 · 主 agent（独立评审 · 首次立项评审 d=0）
+
+- **派发对象**：独立评审（首次立项的评审，`design-round: 0/3`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 立项中`、`design-round: 0/3`、`cycle: 0/8`、`milestones: 0/4`、`risks: 2/6`、`next-step: 待评审`
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立评审完成首次立项评审并读取账本与状态头结论。
+
+
+## 立项评审 d=0 · 独立评审
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`需要修订`（`design-round: 0/3 -> 1/3`，`status: 立项中`）。检出 2 项源码实证阻塞问题（`B-01`、`B-02`）与 4 项非阻塞注意事项（`N-01..N-04`）。
+- **上一轮预期核对**：
+  - 预期 1（独立评审核验 `D-01..D-10`、`R-01..R-06`、`C-01..C-03` 与 `M-01..M-04` 计划，给出明确的 `通过` 或带具体攻击对象与后果的 `需要修订` 结论）：**命中**（证据：`axiom-v21-mealy-algebra-and-managed-runtime-review.md`）。
+  - 预计投入（`4–6` 分钟）：**命中**（实际活动墙钟约 5 分钟）。
+- **本轮预期与预计投入**：
+  - 预期 1：主 agent 在 `d=1/3` 完整闭合 `B-01`（明确 `erase_subject_in_tx` 嵌入 `dispatch` 时对当前在途 `_DispatchIdempotency_` / `_InteractionEvent_` 的保护或终结顺序、单一 `before_commit` 归属，以及 `BusinessTransactionScope` 延迟提交后 Blob 回收与回滚丢弃协议）与 `B-02`（对齐 `scheduled_trigger.mbt` `before_commit` 对 `leased` 行的真实行为、延期路径跳过 `target_event_source`/`on_due_patches` 语义及 `src/runtime -> src/async_computations` 显式延期信号载体），不引入新阻塞项并在次轮复审通过。
+  - 预计投入：主 agent 再设计 `3–5` 分钟，次轮独立评审 `2–4` 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 评审账本：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-review.md`
+  - 设计文档状态头：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime.md`
+  - 核查源码：`src/runtime/compliance.mbt:1140-1360,1760-1975`、`src/runtime/controller.mbt:295-380,990-1065,1490-1545,2065-2140,2750-2905`、`src/runtime/business_transaction.mbt:1-390,710-780,1580-1764`、`src/async_computations/scheduled_trigger.mbt:367-510,959-1210,2960-3340`、`src/async_computations/external_process.mbt:650-715,1260-1420`、`src/async_computations/outbox.mbt:2485-2600`、`src/computations/record_state_machine.mbt:230-480,540-830,870-1215`、`src/core/compile.mbt:2105-2260,3130-3220`、`src/core/compiler_passes.mbt:930-990,2835-2890`、`src/core/schema.mbt:300-420,2560-2645`、`src/runtime/admission_snapshot.mbt:1-180,350-504`、`src/runtime/row_locking.mbt:1-168`、`src/runtime/protocol.mbt:1580-1730`、`src/runtime/post_commit.mbt:200-595`、`src/driver/types.mbt:413-428`、`src/facade.mbt:595-740`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 5 分钟
+- **下一步**：主 agent 按「再设计」流程先 `snapshot design-d0`，闭合 `B-01` 与 `B-02` 后重新派发首次立项独立评审（`design-round: 1/3`）。
+
+## 立项修订 d=1 · 主 agent
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：已存快照 `design-d1`，逐项实质修复并闭合 `B-01`（修订 `D-07` #2 与 `C-03`：明确 `erase_subject_in_tx` `skip_event_id` / `skip_idempotency_key` / `run_before_commit=false` 与 `BusinessTransactionScope` `pending_blobs_to_delete` `SAVEPOINT` 截断及外层 `COMMIT` 后回收）与 `B-02`（修订 `D-08` #3、`R-05` 与 `C-03`：对齐 `scheduled_trigger.mbt:1148-1166` `before_commit` upsert 机制，明确跨包延期载体 `scheduled_trigger_defer_due_at_key` 与路径 A/B 在 `target_interaction` 返回后立即短路 `save_trigger_dispatch_progress` / `target_event_source` / `on_due_patches` 并返回 `Rescheduled`，补齐宿主 `due_at_property` 未改写时的下次唤醒契约）。
+- **上一轮预期核对**：上轮预期独立评审给出明确 `通过` 或带具体攻击对象与后果的 `需要修订` 结论（预计 4–6 分钟）——**命中**（独立评审检出 2 项源码实证阻塞项 `B-01`/`B-02` 并给出精准行号证据）。
+- **本轮预期与预计投入**：
+  - 预期 1：独立评审核验 `diff design-d1` 确认 `B-01` 与 `B-02` 均已闭合且无新阻塞问题，四项评审条件全部满足，结论为 `通过`（`status -> 实现中`，`next-step -> M-01-S1`）。
+  - 预计投入：独立评审 `4–6` 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 快照与差异：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/snapshots/design-d1/`
+  - 修订后设计文档：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime.md`
+  - 评审账本：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-review.md`
+- **用量**：无
+- **活动墙钟**：约 4 分钟
+- **下一步**：派发独立评审执行首次立项复审（`design-round: 1/3`）。
+
+## 派发 · 主 agent（独立评审 · 首次立项评审 d=1）
+
+- **派发对象**：独立评审（首次立项的评审，`design-round: 1/3`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 立项中`、`design-round: 1/3`、`cycle: 0/8`、`milestones: 0/4`、`risks: 2/6`、`next-step: 待评审`
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立评审完成 `d=1` 复审并读取账本与状态头结论。
+
+## 立项评审 d=1 · 独立评审
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`通过`（`status: 立项中 -> 实现中`，`design-round: 1/3`，`next-step: M-01-S1`）。已基于 `diff design-d1` 与源码实证核验 `B-01`（`D-07` #2 & `C-03`）与 `B-02`（`D-08` #3、`R-05` & `C-03`）均已实质闭合且无新阻塞问题，四项评审条件全部成立。
+- **上一轮预期核对**：
+  - 预期 1（主 agent `d=1` 预期：独立评审核验 `diff design-d1` 确认 `B-01` 与 `B-02` 均已闭合且无新阻塞问题，四项评审条件全部满足，结论为 `通过`）：**命中**（证据：`axiom-v21-mealy-algebra-and-managed-runtime-review.md`、`axiom-v21-mealy-algebra-and-managed-runtime.md` 状态头）。
+  - 预计投入（`4–6` 分钟）：**命中**（实际活动墙钟约 4 分钟）。
+- **本轮预期与预计投入**：
+  - 预期 1（Cycle 1 `M-01-S1`）：8 个目标类型全部在 `.mbti` 导出 `pub impl RecordReader`，且根包双库测试通过 `[R : @axiom.RecordReader]` 与 `&@axiom.RecordReader` 驱动全部 8 个类型并零破坏既有调用。
+  - 预期 2（Cycle 1 `M-01-S1`）：`Condition.violation_code`、`PolicyDecision`（含 `And`/`Or`/`Not` 组合与 `register_condition` 兼容）、结构化 `AdmissionDenied` 与 `ActionRejected`（含 `@secret` 脱敏负控与 `MigrationManifest` 非默认编码 / `AXIOM_Q06_SNAPSHOT` 零哈希漂移）在 SQLite 与真实 PostgreSQL、`native` 与 `js`（`src/core` 含 `wasm-gc`）全绿。
+  - 预期 3（Cycle 1 `M-01-S1`）：仅推进 `M-01-S1`，交付干净检查点提交且零删减既有断言。
+  - 预计投入：工作者约 `20–25` 分钟，验收者约 `10–12` 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 评审账本：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-review.md`
+  - 设计文档状态头：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime.md`
+  - 验收记录（`M-01-S1` 下一步契约与预期）：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`
+  - 核查源码与测试：`src/runtime/compliance.mbt:1760-2010`、`src/runtime/controller.mbt:2740-2960`、`src/storage/idempotency.mbt:320-380`、`src/runtime/business_transaction.mbt:250-450,535-620,1580-1764`、`src/async_computations/scheduled_trigger.mbt:420-515,1120-1185,2990-3260`、`src/async_computations/scheduled_trigger_test.mbt:1780-1910,2365-2425,4385-4480`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 4 分钟
+- **下一步**：主 agent 核对状态头与验收记录一致后，派发工作者执行 `M-01-S1`（Cycle 1）。
+
+## 派发 · 主 agent（工作者 · M-01-S1）
+
+- **派发对象**：工作者（`M-01-S1`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`design-round: 1/3`、`cycle: 0/8`、`current-milestone: M-01`、`milestones: 0/4`、`risks: 2/6`、`next-step: M-01-S1`
+- **结论摘要（立项 d=1）**：独立评审 `通过`（`B-01`/`B-02` 均已闭合，`status -> 实现中`，`next-step -> M-01-S1`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待工作者完成 `M-01-S1` 并提交检查点与「工作者提案」。
+
+## Cycle 1 · 工作者（M-01-S1）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-01-S1`（`REQ-01` 与 `REQ-02`）实现、双库三目标回归与代码检查点提交 `da9b0c40f2b026b9171d51a18a956855d9e8ada1`；`M-01` 保持 `开放`（`M-01-S2` 待后续完成），交验收者独立核验。
+- **上一轮预期核对**：工作者不判定自身成果，留待 Cycle 1 验收者对照立项评审 `d=1` 预期核对。
+- **本轮预期与预计投入**：
+  - 预期 1：验收者在 `da9b0c40f2b026b9171d51a18a956855d9e8ada1` 干净克隆上复验 `M-01-S1`（B1 8 类型 `RecordReader` + `REQ-02` `PolicyDecision`/`Condition.violation_code`/`AdmissionDenied`/`ActionRejected`/脱敏/manifest 零漂移）全绿并推进至 `M-01-S2`。
+  - 预计投入：验收者约 `10–12` 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点提交：`da9b0c40f2b026b9171d51a18a956855d9e8ada1`
+  - 工作者提案：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`（末尾「工作者提案」段）
+  - 验证证据：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-1/b1_record_reader_mbti.txt`、`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-1/mbti_diff.txt`、`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-1/gate_results.txt`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 26 分钟
+- **下一步**：交由 Cycle 1 独立验收者核验 `M-01-S1`。

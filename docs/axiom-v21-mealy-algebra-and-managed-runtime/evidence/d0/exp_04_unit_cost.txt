@@ -1,0 +1,34 @@
+=== Baseline commit ===
+d7c99f55754c75939ce1340fa59e6b94f6423883
+=== Core wasm-gc slice timing ===
+Total tests: 48, passed: 48, failed: 0.
+moon test --target wasm-gc ./src/core  0.12s user 0.03s system 197% cpu 0.077 total
+=== Core native slice timing ===
+Total tests: 48, passed: 48, failed: 0.
+moon test --target native ./src/core  0.04s user 0.03s system 130% cpu 0.050 total
+=== AdmissionDenied construction sites (raise ...AdmissionDenied) ===
+src/mesh_reference_archetype_test.mbt:2055:    msg=label + ": sibling outside locked subtree must raise AdmissionDenied",
+src/runtime/v21_secret_pii_runtime_test.mbt:166:    raise @runtime.RuntimeError::AdmissionDenied(
+src/runtime/v2_compliance_secret_pii_test.mbt:678:        raise @runtime.RuntimeError::AdmissionDenied(
+src/runtime/pg_transaction_protocol_test.mbt:560:        raise @runtime.RuntimeError::AdmissionDenied(
+src/runtime/read_query.mbt:267:          raise RuntimeError::AdmissionDenied(
+src/runtime/read_query.mbt:298:        raise RuntimeError::AdmissionDenied(
+src/runtime/controller.mbt:2014:                  raise RuntimeError::AdmissionDenied(
+src/runtime/controller.mbt:2092:                  raise RuntimeError::AdmissionDenied(
+src/runtime/controller.mbt:2103:              raise RuntimeError::AdmissionDenied(
+src/runtime/controller.mbt:2422:          raise RuntimeError::AdmissionDenied(
+src/runtime/controller.mbt:2652:        raise RuntimeError::AdmissionDenied(
+=== AdmissionDenied pattern matches without .. ===
+src/runtime/pkg.generated.mbti:28:  AdmissionDenied(interaction~ : String, condition~ : String, reason~ : String)
+src/runtime/v2_runtime_contracts_test.mbt:939:      fail("expected AdmissionDenied(allow_reader), got: " + v2_err_str(other))
+src/runtime/v2_runtime_contracts_test.mbt:2545:        "expected AdmissionDenied(min_exact_decimal), got: " + other.to_string(),
+src/runtime/v2_runtime_contracts_test.mbt:2579:      fail("expected AdmissionDenied(fee_bounds), got: " + other.to_string())
+src/runtime/v2_runtime_contracts_test.mbt:2628:        "expected AdmissionDenied(exact_eq_and_in), got: " + other.to_string(),
+src/runtime/pg_transaction_protocol_test.mbt:942:      fail("expected AdmissionDenied(has_stock), got: " + rt_err_str(other))
+src/runtime/pg_transaction_protocol_test.mbt:975:        "expected AdmissionDenied(has_available_voucher), got: " +
+src/runtime/errors.mbt:49:  AdmissionDenied(interaction~ : String, condition~ : String, reason~ : String)
+src/runtime/compliance.mbt:419:    RuntimeError::AdmissionDenied(interaction~, condition~, reason~) =>
+src/runtime/compliance.mbt:420:      RuntimeError::AdmissionDenied(interaction~, condition~, reason=s(reason))
+src/runtime/controller.mbt:1500:    RuntimeError::AdmissionDenied(interaction~, condition~, reason~) =>
+src/runtime/controller.mbt:1501:      RuntimeError::AdmissionDenied(interaction~, condition~, reason~)
+src/runtime/controller.mbt:2013:                RuntimeError::AdmissionDenied(interaction~, condition~, reason~) =>

@@ -1,0 +1,64 @@
+=== B2 Census: AdmissionLockMode ===
+src/migration/manifest.mbt:995:      @core.AdmissionLockMode::RecordLock(
+src/migration/manifest.mbt:1000:        lobj.set("tag", Json::string("RecordLock"))
+src/migration/manifest.mbt:1008:      @core.AdmissionLockMode::MatchLock(
+src/migration/manifest.mbt:1013:        lobj.set("tag", Json::string("MatchLock"))
+src/migration/manifest.mbt:1021:      @core.AdmissionLockMode::HierarchyLock(
+src/migration/manifest.mbt:1030:        lobj.set("tag", Json::string("HierarchyLock"))
+src/facade.mbt:12:  type AdmissionLockMode,
+src/core/interaction.mbt:90:pub(all) enum AdmissionLockMode {
+src/core/interaction.mbt:91:  RecordLock(
+src/core/interaction.mbt:96:  MatchLock(
+src/core/interaction.mbt:101:  HierarchyLock(
+src/core/interaction.mbt:114:pub fn AdmissionLockMode::hierarchy_lock(
+src/core/interaction.mbt:122:) -> AdmissionLockMode {
+src/core/interaction.mbt:123:  AdmissionLockMode::HierarchyLock(
+src/core/interaction.mbt:138:  locks : Array[AdmissionLockMode]
+src/core/interaction.mbt:144:  locks : Array[AdmissionLockMode],
+src/runtime/admission_snapshot.mbt:267:        "AdmissionSnapshot MatchLock does not support string pattern operator on '" +
+src/runtime/admission_snapshot.mbt:328:  out : Array[@core.AdmissionLockMode],
+src/runtime/admission_snapshot.mbt:352:) -> Array[@core.AdmissionLockMode] {
+src/runtime/admission_snapshot.mbt:353:  let out : Array[@core.AdmissionLockMode] = []
+src/runtime/admission_snapshot.mbt:410:      @core.AdmissionLockMode::RecordLock(
+src/runtime/admission_snapshot.mbt:434:      @core.AdmissionLockMode::MatchLock(
+src/runtime/admission_snapshot.mbt:460:      @core.AdmissionLockMode::HierarchyLock(
+src/core/compiler_passes.mbt:950:          RecordLock(record_name~, ..)
+src/core/compiler_passes.mbt:951:          | MatchLock(record_name~, ..)
+src/core/compiler_passes.mbt:952:          | AdmissionLockMode::HierarchyLock(record_name~, ..) =>
+src/core/compiler_passes.mbt:2852:          RecordLock(..) => ()
+src/core/compiler_passes.mbt:2853:          MatchLock(record_name~, match_exp~, ..) =>
+src/core/compiler_passes.mbt:2857:              "AdmissionSnapshot MatchLock on \{owner_label}",
+src/core/compiler_passes.mbt:2862:          AdmissionLockMode::HierarchyLock(record_name~, parent_key~, ..) =>
+src/core/compiler_passes.mbt:2867:              "inferred from AdmissionSnapshot HierarchyLock parent_key on \{owner_label}",
+src/core/schema.mbt:2567:          RecordLock(record_name~, id_path~, ..) => {
+src/core/schema.mbt:2579:                detail="RecordLock id_path '\{id_path}' must be a valid dotted path",
+src/core/schema.mbt:2583:          MatchLock(record_name~, match_exp~, ..) => {
+src/core/schema.mbt:2597:          AdmissionLockMode::HierarchyLock(
+src/core/schema.mbt:2617:                detail="HierarchyLock root_id_path '\{root_id_path}' must be a valid dotted path",
+src/core/schema.mbt:2623:                detail="HierarchyLock max_depth must be positive on '\{record_name}'",
+
+=== B2 Census: InteractionVisibility ===
+src/facade.mbt:66:  type InteractionVisibility,
+src/core/interaction.mbt:243:  visibility : InteractionVisibility
+src/core/interaction.mbt:258:  visibility~ : InteractionVisibility = InteractionVisibility::Protected,
+src/core/interaction.mbt:300:    visibility=InteractionVisibility::Public,
+src/core/annotations.mbt:4:pub(all) enum InteractionVisibility {
+src/core/plan.mbt:25:  visibility : InteractionVisibility
+src/core/compile.mbt:3175:    if it.visibility == InteractionVisibility::Protected {
+src/core/compile.mbt:3179:          detail="Protected interaction '\{it.name}' has no effective admission policy; add inline conditions, attach a PolicyBinding, or mark InteractionVisibility::Public",
+
+=== B2 Census: AdmissionDenied ===
+src/runtime/controller.mbt:1500:    RuntimeError::AdmissionDenied(interaction~, condition~, reason~) =>
+src/runtime/controller.mbt:1501:      RuntimeError::AdmissionDenied(interaction~, condition~, reason~)
+src/runtime/controller.mbt:2013:                RuntimeError::AdmissionDenied(interaction~, condition~, reason~) =>
+src/runtime/controller.mbt:2014:                  raise RuntimeError::AdmissionDenied(
+src/runtime/controller.mbt:2092:                  raise RuntimeError::AdmissionDenied(
+src/runtime/controller.mbt:2103:              raise RuntimeError::AdmissionDenied(
+src/runtime/controller.mbt:2422:          raise RuntimeError::AdmissionDenied(
+src/runtime/controller.mbt:2652:        raise RuntimeError::AdmissionDenied(
+src/runtime/compliance.mbt:419:    RuntimeError::AdmissionDenied(interaction~, condition~, reason~) =>
+src/runtime/compliance.mbt:420:      RuntimeError::AdmissionDenied(interaction~, condition~, reason=s(reason))
+src/runtime/read_query.mbt:222:/// solely for non-permitted columns (empty intersection), fails closed with `AdmissionDenied`.
+src/runtime/read_query.mbt:267:          raise RuntimeError::AdmissionDenied(
+src/runtime/read_query.mbt:298:        raise RuntimeError::AdmissionDenied(
+src/runtime/errors.mbt:49:  AdmissionDenied(interaction~ : String, condition~ : String, reason~ : String)

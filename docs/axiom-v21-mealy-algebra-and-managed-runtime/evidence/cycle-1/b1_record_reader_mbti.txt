@@ -1,0 +1,8 @@
+src/pkg.generated.mbti:226:pub impl @runtime.RecordReader for ManagedRuntime
+src/runtime/pkg.generated.mbti:85:pub impl RecordReader for ActionWriteContext
+src/runtime/pkg.generated.mbti:113:pub impl RecordReader for AfterDispatchContext
+src/runtime/pkg.generated.mbti:182:pub impl RecordReader for BusinessTransactionScope
+src/runtime/pkg.generated.mbti:328:pub impl RecordReader for ConditionCheckContext
+src/runtime/pkg.generated.mbti:410:pub impl RecordReader for Controller
+src/runtime/pkg.generated.mbti:581:pub impl RecordReader for PostCommitContext
+src/runtime/pkg.generated.mbti:675:pub impl RecordReader for SideEffectContext
