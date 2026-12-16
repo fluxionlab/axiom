@@ -1946,6 +1946,7 @@ async fn ERStorage::emit_creation_join_rel_view_events_in_tx(
 /// Snapshot of `FilteredRelation` membership for a single `InlineForeignKey` column transition
 /// on a host entity row during `update_in_tx`.
 priv struct InlineFkTransitionCheck {
+  host_record_id : String
   relation_name : String
   old_pair : (String, String)?
   new_pair : (String, String)?
@@ -1990,7 +1991,7 @@ async fn ERStorage::collect_inline_fk_transition_checks_in_tx(
         let touched_src_ids : Array[String] = []
         let touched_tgt_ids : Array[String] = []
         let old_pairs_all : Array[(String, String)] = []
-        let row_pairs : Array[((String, String)?, (String, String)?)] = []
+        let row_pairs : Array[(String, (String, String)?, (String, String)?)] = []
         for old_rec in existing {
           let hid = match old_rec.id() {
             Some(id) => id
@@ -2030,7 +2031,7 @@ async fn ERStorage::collect_inline_fk_transition_checks_in_tx(
             }
             None => None
           }
-          row_pairs.push((old_pair, new_pair))
+          row_pairs.push((hid, old_pair, new_pair))
         }
         if touched_src_ids.length() > 0 || touched_tgt_ids.length() > 0 {
           endpoint_checks.append_from(
@@ -2048,7 +2049,7 @@ async fn ERStorage::collect_inline_fk_transition_checks_in_tx(
             before_by_view.set(rv.view_name, m)
           }
           for rp in row_pairs {
-            let (old_p, new_p) = rp
+            let (hid, old_p, new_p) = rp
             let old_members : Map[String, Bool] = Map([])
             match old_p {
               Some(op) => {
@@ -2064,6 +2065,7 @@ async fn ERStorage::collect_inline_fk_transition_checks_in_tx(
               None => ()
             }
             transitions.push({
+              host_record_id: hid,
               relation_name: rel.relation_name,
               old_pair: old_p,
               new_pair: new_p,

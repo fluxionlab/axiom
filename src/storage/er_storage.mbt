@@ -2428,12 +2428,28 @@ async fn ERStorage::update_in_tx_with_ledger(
     _ => ()
   }
 
+  let effective_match = match view_match_opt {
+    Some(vm) => MatchExp::And(vm, match_exp)
+    None => match_exp
+  }
   let (pre_query, use_returning_full) = match exec_plan {
     UpdateExecutionPlan::MinimalColumnProjection(min_props) =>
       (AttributeQuery::Fields(min_props), true)
     _ => (AttributeQuery::All, false)
   }
-  let existing = self.find_in_tx(tx, entity_name, match_exp~, query=pre_query)
+  let pre_lock_mode : RowLockMode? = if self.dialect ==
+    @driver.Dialect::Postgres {
+    Some(RowLockMode::ForUpdate)
+  } else {
+    None
+  }
+  let existing = self.find_in_tx(
+    tx,
+    entity_name,
+    match_exp~,
+    query=pre_query,
+    lock_mode=pre_lock_mode,
+  )
   if existing.length() == 0 {
     return []
   }
@@ -2526,17 +2542,28 @@ async fn ERStorage::update_in_tx_with_ledger(
       mapping.managed_constraints,
       new_rec_candidate.fields,
     )
+    let root_alias = "t0"
     params.push(@driver.SqlValue::Text(rec_id))
-    let new_rec = match returning_sql_opt {
+    let id_placeholder = self.dialect.placeholder(params.length())
+    let (recheck_where_sql, _) = self.compile_match_exp_with_alias(
+      mapping, effective_match, root_alias, params, 1,
+    )
+    let where_clause = self.qualified_col(root_alias, "id") +
+      " = " +
+      id_placeholder +
+      " AND (" +
+      recheck_where_sql +
+      ")"
+    let new_rec_opt : Record? = match returning_sql_opt {
       Some(ret_sql) => {
         let sql = "UPDATE " +
           self.dialect.quote_identifier(mapping.table_name) +
+          " AS " +
+          self.dialect.quote_identifier(root_alias) +
           " SET " +
           set_clauses.join(", ") +
           " WHERE " +
-          self.dialect.quote_identifier("id") +
-          " = " +
-          self.dialect.placeholder(params.length()) +
+          where_clause +
           " RETURNING " +
           ret_sql
         validate_compiled_sql(self.dialect, sql, params)
@@ -2551,29 +2578,29 @@ async fn ERStorage::update_in_tx_with_ledger(
             )
         }
         if rows.length() > 0 {
-          Record::new(
-            fields=self.decode_row_to_fields(
-              mapping.column_by_property,
-              rows[0],
+          Some(
+            Record::new(
+              fields=self.decode_row_to_fields(
+                mapping.column_by_property,
+                rows[0],
+              ),
             ),
           )
         } else {
-          new_rec_candidate
+          None
         }
       }
       None => {
         let sql = "UPDATE " +
           self.dialect.quote_identifier(mapping.table_name) +
+          " AS " +
+          self.dialect.quote_identifier(root_alias) +
           " SET " +
           set_clauses.join(", ") +
           " WHERE " +
-          self.dialect.quote_identifier("id") +
-          " = " +
-          self.dialect.placeholder(params.length())
+          where_clause
         validate_compiled_sql(self.dialect, sql, params)
-        try {
-          let _ = tx.execute(sql, params)
-        } catch {
+        let exec_res = tx.execute(sql, params) catch {
           err =>
             raise classify_managed_write_error(
               self.dialect,
@@ -2583,8 +2610,16 @@ async fn ERStorage::update_in_tx_with_ledger(
               new_rec_candidate.fields,
             )
         }
-        new_rec_candidate
+        if exec_res.rows_affected > 0L {
+          Some(new_rec_candidate)
+        } else {
+          None
+        }
       }
+    }
+    let new_rec = match new_rec_opt {
+      Some(r) => r
+      None => continue
     }
     self.push_mutation_event(
       events,
@@ -2606,6 +2641,9 @@ async fn ERStorage::update_in_tx_with_ledger(
     local_after_map.set(rec_id, new_rec)
     updated_records.push(new_rec)
   }
+  if updated_records.length() == 0 {
+    return []
+  }
   self.settle_before_view_checks_in_tx(
     tx,
     before_checks,
@@ -2614,7 +2652,14 @@ async fn ERStorage::update_in_tx_with_ledger(
     direct_entity_updates~,
     local_after_records=Some(local_after_map),
   )
-  self.settle_inline_fk_transitions_in_tx(tx, fk_transitions, events, ledger)
+  let applied_fk_transitions = if updated_records.length() == existing.length() {
+    fk_transitions
+  } else {
+    fk_transitions.filter(fn(tr) { local_after_map.contains(tr.host_record_id) })
+  }
+  self.settle_inline_fk_transitions_in_tx(
+    tx, applied_fk_transitions, events, ledger,
+  )
   self.settle_before_view_checks_in_tx(tx, fk_endpoint_checks, events, ledger)
   updated_records
 }
@@ -2677,9 +2722,24 @@ async fn ERStorage::delete_in_tx_with_ledger(
   events : Array[RecordMutationEvent],
   ledger : MembershipLedger,
 ) -> Array[Record] raise StorageError {
-  let (root_mapping, _) = self.resolve_entity_target(entity_name)
+  let (root_mapping, view_match_opt) = self.resolve_entity_target(entity_name)
   let base_entity_name = root_mapping.entity_name
-  let existing = self.find_in_tx(tx, entity_name, match_exp~)
+  let effective_match = match view_match_opt {
+    Some(vm) => MatchExp::And(vm, match_exp)
+    None => match_exp
+  }
+  let pre_lock_mode : RowLockMode? = if self.dialect ==
+    @driver.Dialect::Postgres {
+    Some(RowLockMode::ForUpdate)
+  } else {
+    None
+  }
+  let existing = self.find_in_tx(
+    tx,
+    entity_name,
+    match_exp~,
+    lock_mode=pre_lock_mode,
+  )
   if existing.length() == 0 {
     return []
   }
@@ -2928,7 +2988,7 @@ async fn ERStorage::delete_in_tx_with_ledger(
   }
 
   // Capture pre-delete FilteredRelation memberships for dying-host InlineForeignKey links
-  let dying_inline_rel_events : Array[(String, String, Record)] = []
+  let dying_inline_rel_events : Array[(String, String, Record, String, String)] = []
   let skip_link_keys : Map[String, Bool] = Map([])
   for rname in self.table_map.relation_order {
     let rel = match self.table_map.get_relation(rname) {
@@ -2996,8 +3056,20 @@ async fn ERStorage::delete_in_tx_with_ledger(
             for pair in dying_pairs {
               let lk = inline_link_key(pair.0, pair.1)
               if matched.contains(lk) {
+                let dying_host_id = if rel.cardinality ==
+                  @core.Cardinality::OneToMany {
+                  pair.1
+                } else {
+                  pair.0
+                }
                 dying_inline_rel_events.push(
-                  (rv.view_name, lk, make_inline_link_record(pair.0, pair.1)),
+                  (
+                    rv.view_name,
+                    lk,
+                    make_inline_link_record(pair.0, pair.1),
+                    host_entity,
+                    dying_host_id,
+                  ),
                 )
               }
             }
@@ -3010,6 +3082,7 @@ async fn ERStorage::delete_in_tx_with_ledger(
 
   // Phase 2a: Clean up all join-table links and surviving inline FK references touching dying records.
   // Dying-to-dying inline FKs are collected to be cleared after pre-delete snapshots are captured.
+  let mut has_prior_side_effects = ordered_targets.length() > root_ids.length()
   let dying_fk_clears : Map[String, (String, String, Array[String])] = Map([])
   let dying_fk_clear_keys : Array[String] = []
   let chunk_sz : Int32 = 200
@@ -3112,6 +3185,9 @@ async fn ERStorage::delete_in_tx_with_ledger(
             ),
           )
         }
+        if all_link_ids.length() > 0 {
+          has_prior_side_effects = true
+        }
         for chunk in chunk_strings(all_link_ids, chunk_sz) {
           let params : Array[@driver.SqlValue] = []
           let placeholders : Array[String] = []
@@ -3200,6 +3276,7 @@ async fn ERStorage::delete_in_tx_with_ledger(
           }
         }
         if surviving_host_ids.length() > 0 {
+          has_prior_side_effects = true
           let patch : Map[String, @driver.SqlValue] = Map([])
           patch.set(fk_property, @driver.SqlValue::Null)
           for chunk in chunk_strings(surviving_host_ids, chunk_sz) {
@@ -3263,9 +3340,16 @@ async fn ERStorage::delete_in_tx_with_ledger(
 
   // Phase 2c: Silently null dying-to-dying inline FKs so physical DELETE cannot fail on FK constraints
   // (covers 1:1 reliance where source holds FK, deep self-chains, and mutual reliance cycles).
+  let cleared_root_columns : Map[String, Bool] = Map([])
   for ck in dying_fk_clear_keys {
     match dying_fk_clears.get(ck) {
-      Some((table_name, fk_column, host_ids)) =>
+      Some((table_name, fk_column, host_ids)) => {
+        if host_ids.length() > 0 {
+          has_prior_side_effects = true
+          if table_name == root_mapping.table_name {
+            cleared_root_columns.set(fk_column, true)
+          }
+        }
         for chunk in chunk_strings(host_ids, chunk_sz) {
           let params : Array[@driver.SqlValue] = []
           let placeholders : Array[String] = []
@@ -3288,38 +3372,162 @@ async fn ERStorage::delete_in_tx_with_ledger(
             err => raise StorageError::Driver(err)
           }
         }
+      }
       None => ()
     }
   }
 
   // Phase 3: Execute physical DELETEs and emit Delete events in reverse discovery order (dependents first, roots last).
+  // Re-verify `effective_match` on root rows only when it is a pure local scalar predicate whose columns
+  // do not intersect with root columns cleared in Phase 2c; protect cascading deletes against partial deletion.
+  let mut can_reverify_root_delete = is_local_only_match_exp(
+    root_mapping, effective_match,
+  )
+  if can_reverify_root_delete && cleared_root_columns.length() > 0 {
+    let match_props : Array[String] = []
+    collect_local_match_columns(root_mapping, effective_match, match_props)
+    for prop in match_props {
+      match root_mapping.column_by_property.get(prop) {
+        Some(col) if cleared_root_columns.contains(col.column_name) => {
+          can_reverify_root_delete = false
+          break
+        }
+        _ => ()
+      }
+    }
+  }
+  let root_id_set : Map[String, Bool] = Map([])
+  for rid in root_ids {
+    root_id_set.set(rid, true)
+  }
+  let actually_deleted_root_ids : Map[String, Bool] = Map([])
   for ent in dying_entity_order {
     let ent_mapping = self.require_entity(ent)
     let ids = dying_ids_by_entity.get(ent).unwrap_or([])
-    for chunk in chunk_strings(ids, chunk_sz) {
-      let params : Array[@driver.SqlValue] = []
-      let placeholders : Array[String] = []
-      for id in chunk {
-        params.push(@driver.SqlValue::Text(id))
-        placeholders.push(self.dialect.placeholder(params.length()))
+    if ent == base_entity_name {
+      let ent_root_ids : Array[String] = []
+      let self_cascade_ids : Array[String] = []
+      for id in ids {
+        if root_id_set.contains(id) {
+          ent_root_ids.push(id)
+        } else {
+          self_cascade_ids.push(id)
+        }
       }
-      let del_sql = "DELETE FROM " +
-        self.dialect.quote_identifier(ent_mapping.table_name) +
-        " WHERE " +
-        self.dialect.quote_identifier("id") +
-        " IN (" +
-        placeholders.join(", ") +
-        ")"
-      try {
-        let _ = tx.execute(del_sql, params)
-      } catch {
-        err => raise StorageError::Driver(err)
+      for chunk in chunk_strings(ent_root_ids, chunk_sz) {
+        let params : Array[@driver.SqlValue] = []
+        let placeholders : Array[String] = []
+        for id in chunk {
+          params.push(@driver.SqlValue::Text(id))
+          placeholders.push(self.dialect.placeholder(params.length()))
+        }
+        let del_sql = if can_reverify_root_delete {
+          let root_alias = "t0"
+          let (recheck_where_sql, _) = self.compile_match_exp_with_alias(
+            root_mapping, effective_match, root_alias, params, 1,
+          )
+          "DELETE FROM " +
+          self.dialect.quote_identifier(root_mapping.table_name) +
+          " AS " +
+          self.dialect.quote_identifier(root_alias) +
+          " WHERE " +
+          self.qualified_col(root_alias, "id") +
+          " IN (" +
+          placeholders.join(", ") +
+          ") AND (" +
+          recheck_where_sql +
+          ") RETURNING " +
+          self.dialect.quote_identifier("id")
+        } else {
+          "DELETE FROM " +
+          self.dialect.quote_identifier(root_mapping.table_name) +
+          " WHERE " +
+          self.dialect.quote_identifier("id") +
+          " IN (" +
+          placeholders.join(", ") +
+          ") RETURNING " +
+          self.dialect.quote_identifier("id")
+        }
+        validate_compiled_sql(self.dialect, del_sql, params)
+        let del_rows = tx.query(del_sql, params) catch {
+          err => raise StorageError::Driver(err)
+        }
+        let mut deleted_count = 0
+        for dr in del_rows {
+          match dr.get_at(0) {
+            Some(@driver.SqlValue::Text(did)) => {
+              deleted_count = deleted_count + 1
+              actually_deleted_root_ids.set(did, true)
+            }
+            _ => ()
+          }
+        }
+        if deleted_count < chunk.length() && has_prior_side_effects {
+          raise StorageError::Driver(
+            @driver.DriverError::RetryableConflict(
+              sqlstate=Some("40001"),
+              message="concurrent modification detected during cascading delete on entity '" +
+                base_entity_name +
+                "'; rolling back to prevent partial deletion",
+            ),
+          )
+        }
+      }
+      for chunk in chunk_strings(self_cascade_ids, chunk_sz) {
+        let params : Array[@driver.SqlValue] = []
+        let placeholders : Array[String] = []
+        for id in chunk {
+          params.push(@driver.SqlValue::Text(id))
+          placeholders.push(self.dialect.placeholder(params.length()))
+        }
+        let del_sql = "DELETE FROM " +
+          self.dialect.quote_identifier(ent_mapping.table_name) +
+          " WHERE " +
+          self.dialect.quote_identifier("id") +
+          " IN (" +
+          placeholders.join(", ") +
+          ")"
+        try {
+          let _ = tx.execute(del_sql, params)
+        } catch {
+          err => raise StorageError::Driver(err)
+        }
+      }
+    } else {
+      for chunk in chunk_strings(ids, chunk_sz) {
+        let params : Array[@driver.SqlValue] = []
+        let placeholders : Array[String] = []
+        for id in chunk {
+          params.push(@driver.SqlValue::Text(id))
+          placeholders.push(self.dialect.placeholder(params.length()))
+        }
+        let del_sql = "DELETE FROM " +
+          self.dialect.quote_identifier(ent_mapping.table_name) +
+          " WHERE " +
+          self.dialect.quote_identifier("id") +
+          " IN (" +
+          placeholders.join(", ") +
+          ")"
+        try {
+          let _ = tx.execute(del_sql, params)
+        } catch {
+          err => raise StorageError::Driver(err)
+        }
       }
     }
   }
 
+  if !has_prior_side_effects && actually_deleted_root_ids.length() == 0 {
+    return []
+  }
+
   for item in dying_inline_rel_events {
-    let (vname, lk, old_rec) = item
+    let (vname, lk, old_rec, dying_ent, dying_host_id) = item
+    if dying_ent == base_entity_name &&
+      root_id_set.contains(dying_host_id) &&
+      !actually_deleted_root_ids.contains(dying_host_id) {
+      continue
+    }
     let was_member = ledger.get(vname, lk).unwrap_or(true)
     if was_member {
       self.push_mutation_event(
@@ -3339,6 +3547,11 @@ async fn ERStorage::delete_in_tx_with_ledger(
 
   for i = ordered_targets.length() - 1; i >= 0; i = i - 1 {
     let (dying_ent, dying_id) = ordered_targets[i]
+    if dying_ent == base_entity_name &&
+      root_id_set.contains(dying_id) &&
+      !actually_deleted_root_ids.contains(dying_id) {
+      continue
+    }
     let dkey = dying_record_key(dying_ent, dying_id)
     match snapshots.get(dkey) {
       Some(snap) => {
@@ -3379,17 +3592,33 @@ async fn ERStorage::delete_in_tx_with_ledger(
     }
   }
 
+  let deleted_visited : Map[String, Bool] = if actually_deleted_root_ids.length() ==
+    root_ids.length() {
+    visited
+  } else {
+    let filtered : Map[String, Bool] = Map([])
+    visited.each(fn(k, v) { filtered.set(k, v) })
+    for rid in root_ids {
+      if !actually_deleted_root_ids.contains(rid) {
+        filtered.remove(dying_record_key(base_entity_name, rid))
+      }
+    }
+    filtered
+  }
   self.settle_before_view_checks_in_tx(
     tx,
     before_surviving_checks,
     events,
     ledger,
-    skip_entity_keys=visited,
+    skip_entity_keys=deleted_visited,
     skip_link_keys~,
   )
 
   let deleted_snapshots : Array[Record] = []
   for rid in root_ids {
+    if !actually_deleted_root_ids.contains(rid) {
+      continue
+    }
     match snapshots.get(dying_record_key(base_entity_name, rid)) {
       Some(snap) => deleted_snapshots.push(snap)
       None => ()

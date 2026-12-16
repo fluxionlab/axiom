@@ -359,8 +359,17 @@ pub async fn ActionWriteContext::find_records(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  for_update~ : Bool = false,
+  lock_mode~ : @storage.RowLockMode? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find_in_tx(self.tx, entity_name, match_exp~, query~) catch {
+  self.storage.find_in_tx(
+    self.tx,
+    entity_name,
+    match_exp~,
+    query~,
+    for_update~,
+    lock_mode~,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -371,10 +380,28 @@ pub async fn ActionWriteContext::find_one(
   entity_name : String,
   match_exp : @storage.MatchExp,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
+  for_update~ : Bool = false,
+  lock_mode~ : @storage.RowLockMode? = None,
 ) -> @storage.Record? raise RuntimeError {
-  self.storage.find_one_in_tx(self.tx, entity_name, match_exp, query~) catch {
+  self.storage.find_one_in_tx(
+    self.tx,
+    entity_name,
+    match_exp,
+    query~,
+    for_update~,
+    lock_mode~,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
+}
+
+///|
+pub async fn ActionWriteContext::lock_records(
+  self : ActionWriteContext,
+  targets : Array[LockRecordTarget],
+  lock_mode~ : @storage.RowLockMode = @storage.RowLockMode::ForUpdate,
+) -> Array[@storage.Record] raise RuntimeError {
+  lock_records_in_tx(self.storage, self.tx, targets, lock_mode)
 }
 
 ///|

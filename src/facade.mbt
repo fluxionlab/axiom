@@ -287,6 +287,7 @@ pub using @runtime {
   type InMemoryTelemetrySink,
   type IncrementalPlan,
   type InteractionContext,
+  type LockRecordTarget,
   type ManualClock,
   type NodeId,
   type PiiErasureMode,

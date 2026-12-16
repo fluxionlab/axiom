@@ -604,6 +604,8 @@ pub using @computations {type LatestByHandle}
 
 pub using @core {type LatestBySpec}
 
+pub using @runtime {type LockRecordTarget}
+
 pub using @computations {type LookupHandle}
 
 pub using @core {type LookupProjectionField}
