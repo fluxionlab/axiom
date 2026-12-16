@@ -1,0 +1,25 @@
+diff --git a/src/core/pkg.generated.mbti b/src/core/pkg.generated.mbti
+index a60a26e..cb4a44f 100644
+--- a/src/core/pkg.generated.mbti
++++ b/src/core/pkg.generated.mbti
+@@ -989,6 +989,7 @@ pub(all) struct RecordStateMachineSpec {
+   allow_implicit_cas_paths : Bool
+ }
+ pub fn RecordStateMachineSpec::all_owned_properties(Self) -> Array[String]
++pub fn RecordStateMachineSpec::is_state_insert_materializable(Self) -> Bool
+ pub fn RecordStateMachineSpec::new(state_property~ : String, states~ : Array[StateNodeSpec], initial_state~ : String, transfers~ : Array[RecordStateTransferSpec], initial_state_rules? : Array[(BoolExp, String)], owned_properties? : Array[String], target_lookup_key? : String?, version_property? : String?, expected_version_path? : String?, fence_property? : String?, expected_fence_path? : String?, cas_conflict_policy? : CasConflictPolicy, version? : String?, allow_implicit_cas_paths? : Bool) -> Self
+ 
+ #derive(Eq, @debug.Debug)
+@@ -1166,10 +1167,12 @@ pub fn Schema::find_entity(Self, String) -> Entity?
+ pub fn Schema::find_event_source(Self, String) -> EventSource?
+ pub fn Schema::find_interaction(Self, String) -> Interaction?
+ pub fn Schema::find_relation(Self, String) -> Relation?
++pub fn Schema::insert_materialized_rsm_fields(Self) -> Array[(String, String)]
+ pub fn Schema::is_data_based_derived_field(Self, String, String) -> Bool
+ pub fn Schema::is_derived_entity(Self, String) -> Bool
+ pub fn Schema::is_derived_field(Self, String, String) -> Bool
+ pub fn Schema::is_derived_relation(Self, String) -> Bool
++pub fn Schema::merged_record_owners(Self, String) -> Array[String]
+ pub fn Schema::new(entities? : Array[Entity], relations? : Array[Relation], dictionaries? : Array[RealDictionary], event_sources? : Array[EventSource], interactions? : Array[Interaction], side_effects? : Array[RecordMutationSideEffect], custom_property_types? : Array[CustomPropertyTypeDesc]) -> Self raise SchemaError
+ pub fn Schema::outboxes(Self) -> Array[OutboxSpec]
+ pub fn Schema::plan(Self) -> CompiledSchemaPlan

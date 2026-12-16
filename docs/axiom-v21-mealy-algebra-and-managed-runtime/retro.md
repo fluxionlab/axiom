@@ -244,3 +244,67 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 29 分钟
 - **下一步**：交由 Cycle 3 独立验收者核验 `M-02-S1`（并评估退休风险 `R-03`）。
+
+## 派发 · 主 agent（验收者 · 圈 c=3 / M-02-S1）
+
+- **派发对象**：验收者（圈 `c=3`，核验 `M-02-S1` 检查点 `423a9ee` 及风险 `R-03`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 2/8` -> 待验收者推进至 `3/8`、`current-milestone: M-02`（`开放`）
+- **结论摘要（步 M-02-S1）**：工作者已提交检查点 `423a9ee` 与证据 `fc9c371` 并写入「工作者提案」
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在干净克隆上完成 `c=3` 复验并给出结论。
+
+## Cycle 3 · 验收者（M-02-S1）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`不接受`（代码检查点 `423a9ee7c76b81db3428fed50aa29c4842d35812` 在干净克隆上通过 `bash scripts/ci.sh` `wasm-gc 53/53`、`native 548/548`、`js 547/547`，但独立对抗审查与变异实验检出并稳定复现 2 项阻塞实现缺陷 `DEF-01` 与 `DEF-02`；本步为 `M-02-S1` 首次退回，按「何时复评」直接退回工作者局部返工，不提请独立复评；进度量 `剩余未闭合编号要求数(down): 12, 10, 9 -> 9`；`cycle: 2/8 -> 3/8`；`M-02` 与 `R-03` 均维持 `开放`；`next-step` 维持 `M-02-S1` 局部返工）。
+- **上一轮预期核对**（对照 Cycle 2 验收记录写下的 Cycle 3 预期）：
+  - 预期 1（`@core.BoolExp::FieldRef` 全仓闭合三目标 `--deny-warn` 零警告，`RecordStateTransferSpec` 多源 `from_states` 与 `host_match` 在 SQLite + PostgreSQL、`native` + `js` 正负控全绿）：**未命中**（`BoolExp::FieldRef` 全仓静态闭合、编译校验、Pass 3/5、Manifest 编码、CAS 实际命中源态 [M1 击杀] 与 PG 并发自环锁均通过，但独立复现证明 `src/computations/record_state_machine.mbt:978-1035` 在多状态共享同一触发事件且当前态 `host_match` 为假而他态 `host_match` 为真时误抛 `StateCasMismatch` 而非 `Skip`——见 `DEF-01` 与 `evidence/cycle-3/verifier_c3_report.txt`）。
+  - 预期 2（`RecordStateMachineSpec` `initial_state_rules` 与 `create_fact`/`create_facts_batch` 插入即原子物化初始 `state_property` 与 `version_property = 0` 通过 `NOT NULL` 约束、同事务立即可见、`compute_full` 幂等跳过验证，且既有 RSM 合约/模糊测试与 `src/migration` 测试全绿）：**未命中**（运行时 `rsm_init.mbt` 物化、同事务可见、`compute_full` 幂等跳过与既有测试均通过，但独立复现 `VERIFIER REPRO D2` 与负向变异 M3 证实 `src/storage/table_map.mbt:296` 仍将全部派生列无差别强制为 `nullable=true`，导致 `state_property`/`version_property` 声明 `nullable=false` 时物理 DB `CREATE TABLE` 根本未生成 `NOT NULL` 约束 [`PRAGMA_NOTNULL status=0 ver=0 amount=1`]——见 `DEF-02` 与 `evidence/cycle-3/verifier_c3_report.txt`）。
+  - 预期 3（受影响包双目标 + `src/core` `wasm-gc`、`moon fmt --check`、`moon info` 零分叉与 `AXIOM_Q06_SNAPSHOT` 三项哈希零漂移全部通过，形成干净检查点提交且未越界改动 `REQ-06`/`M-03`）：**命中**（干净克隆 `bash scripts/ci.sh` 耗时 `2m30s` 退出 `0`，`wasm-gc 53/53`、`native 548/548`、`js 547/547`，`AXIOM_Q06_SNAPSHOT` 三项哈希逐字符一致，零删减测试、零 `REQ-06`/`M-03` 越界改动；见 `evidence/cycle-3/verifier_c3_report.txt`）。
+  - 预计投入核对：工作者预计 `25–30m`、实测 `~29m`（但主要推进预期 1/2 未命中，按「可核对的预期」不计入投入准确）；验收者预计 `10–12m`、实测 `~14m`（含干净克隆全量 `ci.sh`、3 项变异实验与 2 项缺陷复现，基本命中）。
+- **同类缺陷检索行**：
+  - `缺陷 | REQ-04 / D-04（host_match 不满足必 Skip） | 状态模型缺维度·src/computations | 多源状态共享同一触发事件且当前态 host_match 为假而他态 host_match 为真 | DEF-01（新增·阻塞） | evidence/cycle-3/verifier_c3_report.txt`
+  - `缺陷 | REQ-05 / D-05（RSM state_property/version_property 真实 DB NOT NULL） | 多副本漂移·跨模块 | storage/table_map.mbt 对插入即物化 RSM 列仍强制 is_derived->nullable=true 且测试未核对真实 DB NOT NULL 元数据与原始 INSERT NULL 拒收 | DEF-02（新增·阻塞） | evidence/cycle-3/verifier_c3_report.txt`
+- **本轮预期与预计投入**（Cycle 4 `M-02-S1` 局部返工）：
+  - 预期 1：`DEF-01` 闭合，多状态共享同一触发事件且当前态 `host_match` 为假而他态 `host_match` 为真时在 SQLite + PostgreSQL、`native` + `js` 稳定 `Skip`（非法态仍报 `StateCasMismatch`）。
+  - 预期 2：`DEF-02` 闭合，RSM `state_property` 与 `version_property` 声明 `nullable=false` 在 SQLite（`PRAGMA table_info` `notnull=1` + 原始 SQL `INSERT NULL` 被拒）与 PostgreSQL（`information_schema.columns` `is_nullable='NO'` + 原始 SQL `INSERT NULL` 被拒）均真实生效（覆盖普通实体、关系连接表与 Merged 场景）。
+  - 预期 3：全部既有 RSM 合约/模糊测试、`src/migration` 全量测试、三目标 `--deny-warn`、`moon fmt --check`、`moon info` 零分叉与 `AXIOM_Q06_SNAPSHOT` 哈希零漂移 100% 全绿（具备退休 `R-03` 与闭合 `REQ-04`/`REQ-05` 的充分证据）。
+  - 预计投入：工作者局部返工约 `12–18` 分钟，验收者局部续验约 `8–10` 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 验收者独立复验、变异实验与缺陷复现报告：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-3/verifier_c3_report.txt`
+  - 更新后的验收记录（含 `DEF-01`/`DEF-02` 卡片）：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`
+  - 更新后的状态头：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 14 分钟
+- **下一步**：主 agent 续用 `M-02-S1` 工作者（按「验收的范围与局部保留续验」转述 `DEF-01`、`DEF-02` 与「下一步要达成的结果」），完成局部返工与检查点提交后派发 Cycle 4 验收者局部续验。
+
+## 派发 · 主 agent（续用工作者 · M-02-S1 局部返工 #1）
+
+- **派发对象**：续用同一工作者 `b7f0ff9a-f696-4e0e-92f2-a2b82c62438b`（`M-02-S1` 首次局部返工，闭合 `DEF-01`、`DEF-02`）
+- **模型与强度**：Gemini 4 Neon (High)（`send_message` 续用原上下文）
+- **派发状态**：`status: 实现中`、`cycle: 3/8`、`current-milestone: M-02`（`开放`）、`milestones: 1/4`、`risks: 2/6`、`progress: 12, 10, 9, 9`、`next-step: M-02-S1`
+- **结论摘要（上圈 c=3）**：`不接受`（首次退回，不提请复评；检出 2 项阻塞实现缺陷 `DEF-01` 与 `DEF-02`，其余 `M-02-S1` 产物局部保留）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待续用工作者完成 `DEF-01` 与 `DEF-02` 局部返工、验证 `R-03` 与受影响道并提交检查点与「工作者提案」。
+
+## Cycle 4 · 工作者（M-02-S1 局部返工 #1）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-02-S1` 局部返工，先红后绿闭合阻塞缺陷 `DEF-01`（多状态共享触发事件与 `host_match` 5 分支真值表）与 `DEF-02`（单一权威 `Schema::insert_materialized_rsm_fields` 贯通普通实体、关系连接表、`MergedEntity`/`MergedRelation` 真实 DB `NOT NULL` DDL 及 `src/migration/column_promotion.mbt` 同类副本收敛），在真实 DB `NOT NULL` 下完成 `R-03` 全量既有 RSM/迁移回归（`wasm-gc 53/53`、`native 550/550`、`js 549/549`、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移），代码检查点提交 `1d8b71ca238ba45763a5982947745f851a593533`；`M-02` 保持 `开放`，交 Cycle 4 验收者局部续验。
+- **上一轮预期核对**：工作者不判定自身成果，留待 Cycle 4 验收者对照 Cycle 3 验收记录写下的预期核对。
+- **本轮预期与预计投入**：
+  - 预期 1：Cycle 4 验收者在 `1d8b71ca238ba45763a5982947745f851a593533` 干净克隆上复验 `DEF-01`、`DEF-02` 闭合与 `R-03` 全量零退化通过，接受 `M-02-S1` 并推进至 `M-02-S2`。
+  - 预计投入：验收者局部续验约 `8–10` 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点提交：`1d8b71ca238ba45763a5982947745f851a593533`
+  - 工作者提案：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`（末尾「工作者提案」段）
+  - 修复前红证据：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-4/red_before_fix.txt`
+  - 修复后验证证据：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-4/worker_m02_s1_c4_gates.txt`、`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-4/mbti_diff.txt`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 13 分钟
+- **下一步**：交由 Cycle 4 独立验收者局部续验 `M-02-S1`（闭合 `DEF-01`/`DEF-02` 并评估退休 `R-03`）。

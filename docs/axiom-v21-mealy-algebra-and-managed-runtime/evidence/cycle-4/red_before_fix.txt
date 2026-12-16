@@ -1,0 +1,4 @@
+[fluxionlab/axiom] test computations/v21_mealy_rsm_and_atomic_init_test.mbt:1583 ("REQ-04 DEF-01 multi-state shared trigger event with host_match 5-case truth table (SQLite & Postgres)") failed: fluxionlab/axiom/runtime.RuntimeError.ConcurrencyConflict
+[fluxionlab/axiom] test computations/v21_mealy_rsm_and_atomic_init_test.mbt:2062 ("REQ-05 DEF-02 real DB NOT NULL DDL & raw SQL NULL rejection across Entity, Relation, MergedEntity & MergedRelation (SQLite & Postgres)") failed: src/computations/v21_mealy_rsm_and_atomic_init_test.mbt:1613:11-1622:12@fluxionlab/axiom FAILED: sqlite: SQLite PRAGMA table_info(NnOrder.status) notnull mismatch
+Total tests: 2, passed: 0, failed: 2.
+RED_EXIT=2

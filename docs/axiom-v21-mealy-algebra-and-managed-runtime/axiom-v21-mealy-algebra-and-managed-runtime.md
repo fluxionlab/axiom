@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 2/8
+cycle: 3/8
 current-milestone: M-02
 milestones: 1/4
 risks: 2/6
-progress: 剩余未闭合编号要求数(down): 12, 10, 9
+progress: 剩余未闭合编号要求数(down): 12, 10, 9, 9
 reentries: 0
-next-step: M-02-S1（REQ-04 BoolExp::FieldRef 全仓闭合 + Mealy RecordStateTransferSpec 多源 from_states 与 host_match + Pass 2/3/5/Manifest 闭合；REQ-05 RecordStateMachineSpec initial_state_rules 与 create_fact/create_facts_batch 原子插入物化初态与版本号 0 + compute_full 幂等 + R-03 验证）
+next-step: M-02-S1（局部返工闭合 DEF-01 多状态共享事件 host_match 判定与 DEF-02 RSM state_property/version_property 真实 DB NOT NULL DDL + 双库元数据与原始 INSERT NULL 负控 + R-03 复验）
 ```
 
 # 设计文档：Axiom v2.1 声明式准入、Mealy 状态机代数闭合与托管运行时（Q-02）
