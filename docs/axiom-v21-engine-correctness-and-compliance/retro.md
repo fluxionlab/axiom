@@ -389,3 +389,47 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 45 分钟（含缓存前/后 48 实体基准、260 行批次 IVM 合并与完整 `bash scripts/ci.sh` 2m37s）
 - **下一步**：交由主 agent 派发独立验收者执行圈 `c=6` 验收（核验 `M-03-S2` 与 `M-03` 整碑）。
+
+## 派发 · 主 agent（验收 c=6 / M-03-S2 & M-03 待审）
+
+- **派发对象**：验收者（圈 `c=6`，核验 `M-03-S2` 检查点 `940b01d`、风险 `R-04` 退休及里程碑 `M-03` 全量门禁）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 5/8` -> 待验收者推进至 `6/8`、`current-milestone: M-03`（`待审`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在干净克隆上执行 `c=6` 验收（含 `M-03` 完整门禁）。
+
+
+## 圈 c=6 · 验收者（核验 M-03-S2 / 940b01d、风险 R-04 退休 & M-03 待审）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`（`REQ-09` 独立复验闭合，风险 `R-04` 实证退休 `risks: 4/5 -> 5/5`，里程碑 `M-03` 标为 `已完成` `milestones: 2/4 -> 3/4`，`current-milestone: M-03 -> M-04`，`progress: 11, 8, 7, 6, 5, 3 -> 2`，`cycle: 5/8 -> 6/8`，`next-step` 推进至 `M-04-S1`）。
+- **上一轮预期核对**：
+  1. 预期 1（`derived_fields` 编译期缓存 45+ 实体多模块基准单次毫秒级且显著消除 $O(N^2)$、`create_facts_batch` 250+ 行单事务毫秒级且完整触发 IVM 与提交前钩子、等价 `CustomPropertyTypeDesc` 幂等合并/冲突拒绝在三目标与双库下全部通过）：**命中**（证据：`evidence/cycle-6/baseline_red_and_perf.txt`、`evidence/cycle-6/verifier_c6.txt`——干净克隆 `PERF_DERIVED_FIELDS_48_ENTITIES` `native` `203ms / avg 20ms` vs 基线 `650ms / 65ms`、`js` `139ms / avg 13ms` vs 基线 `494ms / 49ms`；`PERF_CREATE_FACTS_BATCH_260` `native` SQLite `2ms vs 26ms` / PG `28ms vs 3676ms`（独立单跑 `5ms vs 267ms`）、`js` SQLite `4ms vs 61ms` / PG `19ms vs 4506ms`；独立负向变异控制 `MC1` 捕获 `CustomPropertyTypeDesc` 合并、`MC5` 捕获 `create_facts_batch` Phase 1 + `before_commit` 钩子）。
+  2. 预期 2（B2 人口全路径普查确认 `src/storage/` 零绕过解码路径且 SQLite vs PostgreSQL `Bool`/`Decimal`/`Float` 全路径差分一致；`IndexSpec.skip_if_unsupported` 与 `ignore_unsupported_index_methods` 在 SQLite 上安全跳过 `Hnsw`/`Gin` 且默认关闭时既有严格负控 100% 原样通过，既有 `MigrationManifest` 与 `AXIOM_Q06_SNAPSHOT` 哈希零漂移，实证退休 `R-04`）：**命中**（证据：独立 `rg` 普查 `src/storage/` 全部实体/关系/`AggregateRow`/`RETURNING`/水合路径零绕过；`MC2` 捕获 `Bool` 归一、`MC3` 捕获索引降级跳过、`MC4` 捕获 `skip_if_unsupported` 默认省略哈希防漂移；`AXIOM_Q06_SNAPSHOT` 4 组快照 `v1_model_hash=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f` / `v2_model_hash=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d` 与基线完全一致，`R-04` 正式退休）。
+  3. 预期 3（完整 `bash scripts/ci.sh` 在干净克隆上退出 `0`，里程碑 `M-03` 全部完成条件达成并可标为 `已完成`）：**命中**（证据：`evidence/cycle-6/verifier_c6.txt`，干净克隆 `940b01d` 完整 `bash scripts/ci.sh` 2m31s 退出 `0`，`wasm-gc` `48/48`、`native` `530/530`、`js` `529/529`，零警告零 `.mbti` 分叉；`M-03-S1` 3 处测试内部代号注释已清理干净）。
+  4. 预计投入核对：工作者预计 20–28 分钟（实测约 45 分钟，因追加批次 IVM 合并优化超出预期）；验收者预计 7–10 分钟（实测约 9 分钟，命中）。
+- **本轮预期与预计投入**：
+  - 预期 1（c=7）：B3 全仓 `95f3173..HEAD` 新增公共符号在 `src/facade.mbt` 零遗漏重导出且 `src/facade_test.mbt` 通过，`moon fmt --check` 与 `moon info` native/js `.mbti` 零分叉。
+  - 预期 2（c=7）：合并最新 `origin/axiom-v2-1` 后完整 `bash scripts/ci.sh` 通过，PR 经 `gh pr create --base axiom-v2-1 --fill` 与 `gh pr merge --merge` 合入 `origin/axiom-v2-1`（`main` 未被触碰）。
+  - 预期 3（c=7）：独立验收者在 `origin/axiom-v2-1` 干净克隆上运行完整 `bash scripts/ci.sh` 退出 `0`，核心目标 1、2、3 与全部 `REQ-01..REQ-11` 闭合，任务判定 `已完成`。
+  - 预计投入：工作者 10–16 分钟，验收者 7–10 分钟。
+- **偏离说明**：`M-03` 完成切换至 `M-04` 时沿用全任务统一连续进度量 `剩余未闭合编号要求数(down)`（11 -> 8 -> 7 -> 6 -> 5 -> 3 -> 2），故使用 `progress append 2` 保持序列连续而不切分口径（与 `c=2`/`c=4` 一致），仍完整满足进度量可见性与不跨口径比较的目的。
+- **缺陷检索行**：无（本圈 0 实现缺陷、0 验证缺口）。
+- **证据位置**：
+  - 干净克隆全量 `bash scripts/ci.sh` 与 MC1–MC5 独立负向变异控制：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-6/verifier_c6.txt`
+  - 验收记录与下一步：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
+  - 状态头、里程碑 `M-03` 完成与风险 `R-04` 退休更新：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 9 分钟（含干净克隆完整 `bash scripts/ci.sh` 2m31s、B2 全路径独立审计与 MC1–MC5 负向变异控制）
+- **下一步**：由主 agent 派发新工作者执行 `M-04-S1`（B3 `@axiom` 门面全量核对与覆盖、合并最新 `origin/axiom-v2-1`、全量 CI 通过并经 PR 合入 `origin/axiom-v2-1`，将 `M-04` 标为 `待审`）。
+
+## 派发 · 主 agent（M-04-S1）
+
+- **派发对象**：工作者（`M-04-S1`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 6/8`、`current-milestone: M-04`、`milestones: 3/4`（`M-03` 已完成）、`risks: 5/5`（全部风险已退休）、`next-step: M-04-S1`
+- **结论摘要（上圈 c=6）**：`接受`（`REQ-09` 闭合、`R-04` 退休、`M-03` 标记 `已完成`，进度 `3 -> 2`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待新工作者完成 `M-04-S1`（B3 `@axiom` 门面全量核对、`REQ-10` 架构红线核验、合并最新 `origin/axiom-v2-1`、`bash scripts/ci.sh` 全绿并经 `--base axiom-v2-1` PR 合入 `origin/axiom-v2-1`），标 `M-04` 为 `待审`。
