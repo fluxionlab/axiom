@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 0/6
+cycle: 1/6
 current-milestone: M-01
 milestones: 0/3
 risks: 2/5
-progress: 剩余未闭合编号要求数(down): 10
+progress: 剩余未闭合编号要求数(down): 10, 8
 reentries: 0
-next-step: M-01-S1（REQ-01、REQ-02：Schema 驱动 JSON ↔ SqlValue 编解码器）
+next-step: M-01-S2（REQ-03：写交互幂等重放结果保留，退休 R-04）
 ```
 
 # 设计文档：Axiom v2.1 Schema 驱动编解码、幂等重放保留与丰富只读查询下推（Q-03）
@@ -255,7 +255,7 @@ next-step: M-01-S1（REQ-01、REQ-02：Schema 驱动 JSON ↔ SqlValue 编解码
 
 | 里程碑 | 状态 | 覆盖要求 | 前置 | 退休风险 | 进度量 | 预计圈数 |
 |---|---|---|---|---|---|---|
-| `M-01` | 开放 | `REQ-01`, `REQ-02`, `REQ-03` | 无 | `R-04` | `剩余未闭合编号要求数(down)`（10 → 7） | 2 |
+| `M-01` | 待审 | `REQ-01`, `REQ-02`, `REQ-03` | 无 | `R-04` | `剩余未闭合编号要求数(down)`（10 → 7） | 2 |
 | `M-02` | 开放 | `REQ-04`, `REQ-05`, `REQ-06`, `REQ-07` | `M-01` | `R-03`, `R-05` | `剩余未闭合编号要求数(down)`（7 → 3） | 2–3 |
 | `M-03` | 开放 | `REQ-08`, `REQ-09`, `REQ-10` | `M-02` | 无（全清） | `剩余未闭合编号要求数(down)`（3 → 0） | 1 |
 

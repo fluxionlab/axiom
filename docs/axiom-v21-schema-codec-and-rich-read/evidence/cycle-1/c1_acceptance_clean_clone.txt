@@ -1,0 +1,21 @@
+=== Cycle 1 Independent Acceptance (Clean Clone of commit 15e31b3) ===
+Clone source: /Users/camus/Work/fluxionlab/axiom-v21-schema-codec-and-rich-read
+Checked-out commit: 15e31b3 (feat(storage,runtime): implement schema-driven JSON <-> SqlValue codec and secret-redacting record encoder (M-01-S1))
+
+[0] bash scripts/ensure-deps.sh -> EXIT 0
+[1] moon fmt --check -> Finished. moon: ran 276 tasks, now up to date (EXIT 0)
+[2] moon info --target native && git diff --exit-code src/storage/pkg.generated.mbti src/runtime/pkg.generated.mbti -> EXIT 0
+    moon info --target js && git diff --exit-code src/storage/pkg.generated.mbti src/runtime/pkg.generated.mbti -> EXIT 0
+[3] moon check --deny-warn --target native -> Finished. moon: ran 21 tasks, now up to date (EXIT 0)
+    moon check --deny-warn --target js -> Finished. moon: ran 21 tasks, now up to date (EXIT 0)
+    moon check --deny-warn --target wasm-gc ./src/core -> Finished. moon: ran 2 tasks, now up to date (EXIT 0)
+[4] moon test --target native -p fluxionlab/axiom/storage -p fluxionlab/axiom/runtime -> Total tests: 141, passed: 141, failed: 0 (EXIT 0)
+[5] NODE_PATH="$PWD/node_modules" moon test --target js -p fluxionlab/axiom/storage -p fluxionlab/axiom/runtime -> Total tests: 141, passed: 141, failed: 0 (EXIT 0)
+
+=== Structural & Safety Checks ===
+- Changed files (fa73413..15e31b3): 6 files (src/storage/schema_codec.mbt, src/storage/v21_schema_codec_test.mbt, src/storage/pkg.generated.mbti, src/runtime/schema_codec.mbt, src/runtime/v21_schema_codec_test.mbt, src/runtime/pkg.generated.mbti)
+- src/core untouched: YES
+- extern outside src/driver: NONE
+- storage + runtime test count: baseline fa73413 = 135, current 15e31b3 = 141 (+6 new tests, 0 deleted)
+- origin/main ref: 4328fb17 (untouched)
+- /Users/camus/Work/fluxionlab/axiom working tree: clean on main (untouched)
