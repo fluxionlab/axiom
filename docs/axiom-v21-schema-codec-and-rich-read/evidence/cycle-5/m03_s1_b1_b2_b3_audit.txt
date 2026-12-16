@@ -1,0 +1,73 @@
+=== CI Test Totals & AXIOM_Q06_SNAPSHOT Verification ===
+==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+==> [1/6] Checking formatting (moon fmt --check)...
+==> [2/6] Updating & verifying package interfaces (.mbti)...
+==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Total tests: 62, passed: 62, failed: 0.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+Total tests: 611, passed: 611, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+Total tests: 610, passed: 610, failed: 0.
+AXIOM_Q06_SNAPSHOT count: 4
+  sqlite: v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d diff=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+  postgres: v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d diff=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+  sqlite: v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d diff=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+  postgres: v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d diff=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+AXIOM_Q06_SNAPSHOT_ALL_MATCH_OK
+=== B1: 21 Production Files BoolExp/MatchExp Closure ===
+src/async_computations/outbox.mbt
+src/async_computations/scheduled_trigger.mbt
+src/computations/agg_common.mbt
+src/computations/expr_eval.mbt
+src/core/bool_exp.mbt
+src/core/compile.mbt
+src/core/compiler_passes.mbt
+src/core/schema.mbt
+src/migration/dependency_graph.mbt
+src/migration/manifest.mbt
+src/migration/recompute_executor.mbt
+src/migration/set_backfill.mbt
+src/runtime/admission_snapshot.mbt
+src/runtime/controller.mbt
+src/runtime/rsm_init.mbt
+src/storage/filtered_views.mbt
+src/storage/local_match_eval.mbt
+src/storage/rich_queries.mbt
+src/storage/sql_compiler.mbt
+src/storage/table_map.mbt
+src/storage/types.mbt
+=== B2: Newly Added Subpackage Top-Level Symbols vs src/pkg.generated.mbti ===
+Exported: 11, Missing: 0
+  OK: storage::decode_entity_fields_json
+  OK: storage::decode_interaction_payload_fields_json
+  OK: storage::encode_record_json
+  OK: storage::DecimalJsonMode
+  OK: storage::EquiJoinLookupSpec
+  OK: storage::HnswIterativeScan
+  OK: storage::Int64JsonMode
+  OK: storage::JsonDecodeOptions
+  OK: storage::RecordJsonEncodeOptions
+  OK: runtime::decode_entity_patch_json
+  OK: runtime::decode_interaction_payload_json
+  ManagedRuntime::decode_entity_patch_json: True
+  ManagedRuntime::decode_interaction_payload_json: True
+  ManagedRuntime::encode_record_json: True
+  ManagedRuntime::find_one: True
+  ManagedRuntime::find_page: True
+  ManagedRuntime::find_records: True
+  ManagedRuntime::hydrate_lookups: True
+=== B3: Terminology Hygiene (src/ & README.mbt.md) ===
+Internal ID hits: 0
+Diff jargon hits: 0
+=== B3: FFI extern Boundary Outside src/driver/ ===
+FFI extern outside src/driver hits: 0
+=== B3: Zero Deleted Existing Tests vs fa73413 ===
+Deleted baseline tests: 0
+=== B3: origin/main & /Users/camus/Work/fluxionlab/axiom Untouched ===
+origin/main: 4328fb17a0809d58a42fa670c565a3cbc33bb95d
+main worktree status: 0 dirty files
+main worktree HEAD: 4328fb17a0809d58a42fa670c565a3cbc33bb95d
+=== README.mbt.md Test Count ===
+Total tests: 6, passed: 6, failed: 0.
+Total tests: 6, passed: 6, failed: 0.

@@ -2,100 +2,97 @@
 
 ## 未闭合缺陷
 
-无（第 3 圈 `M-02-S1` 在代码提交 `79d0c80` 的干净克隆上独立复验通过，结论：**接受**；`REQ-04`、`REQ-05` 已闭合，风险 `R-03` 已退休，`progress` 由 `7` 降至 `5`，`M-02` 保持 `开放` 并推进至第二步 `M-02-S2`）。
+无阻塞 `M-02` 的实现缺陷（第 4 圈 `M-02-S2` 与里程碑 `M-02` 在代码提交 `5683486` 的干净克隆上独立复验通过，结论：**接受**；`REQ-06`、`REQ-07` 已闭合，风险 `R-05` 已退休（`risks: 5/5`），契约 `C-02` 通过，`M-02` 标为 `已完成`（`milestones: 2/3`），`progress` 由 `5` 降至 `3`，推进至 `M-03-S1`）。
 
-- **非阻塞观察（供后续参考，不阻塞 `M-02-S1`）**：
-  1. `src/storage/v21_exists_pushdown_test.mbt` 中 `storage.update` 覆盖默认 `UpdateOldRecordPolicy::FullSnapshot` 路径；经源码审计，`UpdateOldRecordPolicy::NoOldRecord`（`BlindSetUpdate`，`src/storage/er_storage.mbt:2831-2846`）复用同一 `UPDATE ... AS "t0" ... WHERE ...` 与 `compile_match_exp_with_alias(..., "t0", params, 1)`，双库兼容，但未单独为 `NoOldRecord` 盲集合更新增加 `Exists` 断言。
-  2. `src/core/compiler_passes.mbt::resolve_physical_base_record` 遵循既有 Pass 5 架构对顶层 `MergedEntity` 返回 `None`（不直接在抽象合并实体上合成物理索引），对具体实体、`FilteredEntity`（展开至物理基表）及具体合并成员实体均正常合成目标列二级索引。
+### 已分配至 `M-03-S1`（`REQ-09` B3 术语卫生必达项）的缺陷卡片
+
+- **卡号 `D-C4-01`（实现缺陷 · 分配至 `M-03-S1` 阻塞 `M-03` 完成，不阻塞 `M-02`）**：
+  - **现象**：`M-02-S2` 新增的 2 个测试文件共 7 行注释与测试名称中写入了任务内部编号（`REQ-06`、`REQ-07`、`R-05`），违反 Task §5.5 与 §任务特定说明 4（术语卫生：代码注释、错误信息与测试名称须使用自解释专业技术术语，禁止内部轮次/任务编号缩写）。生产源码零违规。
+  - **证据**：在提交 `5683486` 上执行 `rg -n "REQ-[0-9]|R-0[1-9]|M-0[1-9]|C-0[1-9]" src/` 命中以下 7 行：
+    1. `src/storage/v21_vector_distance_and_iterative_scan_test.mbt:499`（注释含 `R-05`）
+    2. `src/runtime/v21_vector_and_lookup_hydration_test.mbt:3, 7, 183, 256, 837, 844`（注释含 `REQ-06`、`REQ-07`、`R-05`；3 处 `async test` 标题含 `REQ-06` / `REQ-07`）
+  - **根因机制·模块**：`其它`（测试命名与注释未遵守自解释专业技术术语规范，引入任务文档内部需求/风险编号）· `跨模块`（`src/storage` + `src/runtime` 测试文件）。
+  - **任务基线复现**：否（基线 `fa73413` 及全仓既有 `src/` 其他文件上述正则 0 命中，为 `5683486` 新引入）。
+  - **逃逸证明**：工作者在 `M-02-S2` 运行了 `bash scripts/ci.sh` 与 `extern` 扫描，但未对新增测试文件的注释与测试标题运行内部编号术语正则核查（未执行该检查）。
+  - **逃逸类别**：**A 验证体系缺陷**（缺少对 `src/` 新增 diff 的内部任务编号正则检查；`M-03-S1` 已列入 B3 门禁命令强校验）。
+  - **同类普查**：全仓 `src/**` 执行 `rg -n "REQ-[0-9]|R-0[1-9]|M-0[1-9]|C-0[1-9]" src/`，仅命中上述 2 个测试文件共 7 行；`git diff fa73413..5683486 -- src/` 核查下游项目名与轮次黑话（`medeo`/`interaqt`/`mesh`/`q-03`/`m-02`/`cycle-4`）均为 0 命中（仅测试数据字面量 `"s2"` 为普通字符串值）。
+  - **补救与阻塞分配依据（概念 8）**：`M-02` 全部核心功能与契约 `C-02`（`REQ-04..07`、`R-03`/`R-05`）已 100% 实证闭合，生产代码无违规；而术语卫生全仓核查归属 `REQ-09`（B3，位于 `M-03`），`M-03` 结果直接依赖 B3 术语卫生清零。依据概念 8，将 `D-C4-01` 明确分配为 `M-03-S1` 必达完成条件：将上述 7 行替换为自解释专业技术术语，并纳入 `M-03` 门禁检查确认 `0` 命中，未清零不得放行 `M-03`。
 
 ## 根因与范围
 
-- **第 3 圈独立复验结论与证据**（`docs/axiom-v21-schema-codec-and-rich-read/evidence/cycle-3/c3_acceptance_clean_clone.txt`）：
-  - 在代码提交 `79d0c80` 的干净克隆上独立执行完整门禁 `bash scripts/ci.sh` 与 `src/full_stack_parity_e2e_test.mbt`（总耗时 `2m31s`，全部退出 `0`）：
+- **第 4 圈独立复验结论与证据**（`docs/axiom-v21-schema-codec-and-rich-read/evidence/cycle-4/c4_acceptance_clean_clone.txt`）：
+  - 在代码提交 `5683486` 的干净克隆上独立执行完整门禁 `bash scripts/ci.sh`（总耗时 `2m33s`，退出 `0`）：
     - `[1/6] moon fmt --check`：退出 `0`。
     - `[2/6] moon info` + `moon info --target js` `.mbti` 校验：退出 `0`（零漂移、零目标分叉）。
     - `[3/6] moon check --deny-warn --target native` & `--target js`：均退出 `0`。
     - `[4/6] src/core --target wasm-gc`：`62/62` 通过，`0` 失败（较基线 `58` 净增 `4`）。
-    - `[5/6] moon test --target native`：`601/601` 通过，`0` 失败（较 `c=2` `592` 净增 `9`，较基线 `fa73413` `582` 净增 `19`，既有测试零删减）。
-    - `[6/6] NODE_PATH="$PWD/node_modules" moon test --target js`：`600/600` 通过，`0` 失败（较 `c=2` `591` 净增 `9`，覆盖 SQLite 与真实 PostgreSQL `127.0.0.1:55439`）。
+    - `[5/6] moon test --target native`：`608/608` 通过，`0` 失败（较 `c=3` `601` 净增 `7`，较基线 `fa73413` `582` 净增 `26`，既有测试 `0` 删减）。
+    - `[6/6] NODE_PATH="$PWD/node_modules" moon test --target js`：`607/607` 通过，`0` 失败（较 `c=3` `600` 净增 `7`，覆盖 SQLite 与真实 PostgreSQL `127.0.0.1:55439` 及 `pgvector 0.8.6`）。
     - `AXIOM_Q06_SNAPSHOT` 三项哈希在 SQLite 与 PostgreSQL、`native` 与 `js` 上均与基线完全一致（`v1_model_hash=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f`、`v2_model_hash=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d`、`diff_hash=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf`）。
-    - Perceus 内存稳定性压测、`AXIOM_Q08_TABOO_FUZZ`（`3960/3960`）与全部 7 项 PG 并发测试全绿。
-  - 独立 B1/B3 与对抗性代码审计：
-    - 独立 `rg` 复核全仓 `src/**`（不含测试与 `.mbti`），确认 B1 全部 `21` 个生产文件闭合（19 处穷尽 AST 匹配文件经三目标 `--deny-warn` 全绿 + 2 处 `_ =>` 通配符文件显式闭合：`src/migration/dependency_graph.mbt::extract_bool_exp_atom_keys` 显式提取 `Exists`/`NotExists` 外层 `host_property` 且不泄露目标列，`src/storage/filtered_views.mbt::compile_relation_match_exp_with_aliases` 显式抛出 `StorageError::InvalidQuery` 与 `Schema::compile` 双重 Fail-Closed），并经独立白盒单测实证。
-    - 逐文件审计 `src/core/{bool_exp,schema,compile,compiler_passes}.mbt`、`src/storage/{types,table_map,sql_compiler,local_match_eval,filtered_views,schema_dialect}.mbt`、`src/runtime/{admission_snapshot,controller,rsm_init}.mbt`、`src/computations/{agg_common,expr_eval}.mbt`、`src/async_computations/{outbox,scheduled_trigger}.mbt`、`src/migration/{dependency_graph,manifest,recompute_executor,set_backfill}.mbt`：确认 `BoolExp::referenced_keys()` 仅收集外层 `host_property`；确认 `Schema::compile` 对未知 `target_entity`/空 `join_pairs`/非法两侧属性/嵌套 `filter`/非法 `HierarchyMatch.max_depth` 以及全部 6 类单行/DDL/关系边上下文（`IndexSpec.where_clause`、`UniqueConstraint.where_clause`、`RecordStateMachine.initial_state_rules`、`RecordStateTransfer.host_match`、`ExternalProcessSpec.settle_host_match`、`FilteredRelationSpec.match_exp`）均 Fail-Closed 拒收；确认 Pass 5 跨 `DataPolicy`/`FilteredEntity`/`Not`/`Or` 及嵌套 `HierarchyMatch` 合成物理目标表前导索引并执行左前缀去重；确认 `ERStorage::compile_exists_match_exp` 严格保持 `$1..$N` 参数顺序、支持 `FilteredEntity`/`MergedEntity` 视图合取、嵌套 `HierarchyMatch` 递归 CTE、多层嵌套 `Exists`/`NotExists` 与 SQLite 跨标度 `Decimal` 对齐，且 `is_local_only_match_exp == false` 杜绝内存过滤；确认 `CountingDriver` 在双库上实证 `find`/`find_page`/`count`/`aggregate`/`DataPolicy` 单条 SQL 计数 = `1` 且贯通 `update`/`delete`/`AdmissionSnapshot.MatchLock`。
-    - 架构红线（B3 阶段核查）：`src/driver/` 外 `0` 处 `extern`、既有测试 `0` 删减、新增源码术语卫生干净、`origin/main` 与 `/Users/camus/Work/fluxionlab/axiom` 零触碰。
-- **实现缺陷与逃逸记录**：无（`0` 阻塞缺陷）。
+    - Perceus 内存稳定性压测、`AXIOM_Q08_TABOO_FUZZ`（`3960/3960`）与全部 PG 并发测试全绿。
+  - 独立对抗性源码与测试审计（`79d0c80..5683486`）：
+    - **`REQ-06` / `R-05`**：逐行审查 `src/storage/{types,sql_compiler,er_storage,rich_queries}.mbt` 与 `src/runtime/{transaction_retry,read_query,controller,post_commit,business_transaction,audit}.mbt`。确认 `HnswIterativeScan` 与可选参数 `include_distance_as~`/`iterative_scan~` 贯通 `ERStorage` 7 个接口、`GetQueryOptions`、`Controller` 4 个入口及全部 8 个 runtime 上下文 `find_page`（保持 `RecordReader` 8 方法与 `Modifier` 字面量 100% 向后兼容）；确认 `validate_distance_alias` 拦截非法标识符、保留列及实体逻辑/物理列冲突；确认 `compile_distance_select_projection` 与 `build_select_sql_for_props`/`find_page` 严格保持 `$1..$N` 占位符递增、`total_col_idx` 偏移对齐与 `limit=0 && include_total=true` 前置校验；确认 PostgreSQL 非事务读自动包裹短事务执行 `SET LOCAL` 且 `SHOW hnsw.iterative_scan` 验证零连接池 GUC 泄漏；确认真实 PostgreSQL `pgvector 0.8.6`（`native` + `js`）实证 Cosine/L2/InnerProduct 精确距离、`NULL` 向量、零原向量列回传、`DataPolicy.attribute_query` + `TransactionalAudit` 保留距离列、`@secret`/`@secretPii` 向量列 `AdmissionDenied` 拒收、HNSW 2% 选择性召回悬崖恢复（`Off < 10 -> RelaxedOrder/StrictOrder = 10`）及 SQLite `Unsupported` / 安全忽略负控。
+    - **`REQ-07`**：逐行审查 `src/storage/equi_join_hydration.mbt` 与 `src/runtime/read_query.mbt::redact_equi_join_lookups`。确认 `records = []` 时仍 Fail-Fast 校验全部 8 类非法规格；确认去重先于 `500` 参数分块保证跨块 `ORDER BY` 桶内序稳定；确认单列 `IN (...)` 与复合列 `(<c1>, <c2>, ...) IN ((...), ...)`、`NULL != NULL` 不匹配、0 有效键 0 SQL、`FilteredEntity`/`MergedEntity` 视图合取、跨标度 `Decimal(10,2)->Decimal(12,4)` 对齐、调用方输入 `records` 零原地篡改；确认双库 `CountingDriver` 实证 $N = 24, K = 3$ 与 runtime $N = 20, K = 3$ 严格执行 `3` 条 SQL，且 `Controller` 与 runtime 上下文自动剥离目标 `@secret`/`@secretPii` 字段。
+    - **架构红线与安全性核查**：`src/driver/` 外 `0` 处 `extern`、相对基线 `fa73413` `0` 项既有测试删减、`origin/main`（`4328fb17a0809d58a42fa670c565a3cbc33bb95d`）与 `/Users/camus/Work/fluxionlab/axiom` 零触碰；检出 1 项测试注释/标题术语卫生缺陷 `D-C4-01` 并分配至 `M-03-S1`（`REQ-09` B3）。
+    - **`M-02` 里程碑综合复核**：`M-02-S1`（`REQ-04`, `REQ-05`, `R-03`, B1 21 文件）与 `M-02-S2`（`REQ-06`, `REQ-07`, `R-05`）均在干净克隆全量 CI 中零退化通过，`C-02` 全部达标。
 
 ## 下一步要达成的结果
 
-- **当前步骤**：`M-02-S2`（归属里程碑 `M-02`，覆盖 `REQ-06`、`REQ-07`，退休风险 `R-05`；完成全部验收命令与完整 `bash scripts/ci.sh` 后将 `M-02` 标为 `待审`，不标 `已完成`）。
+- **当前步骤**：`M-03-S1`（归属里程碑 `M-03`，覆盖 `REQ-08`、`REQ-09`、`REQ-10` 及已分配缺陷 `D-C4-01`；完成后将 `M-03` 标为 `待审`，不标 `已完成`）。
 - **必须成立的不变量与输入范围**：
-  1. **向量距离虚拟列投影（`include_distance_as`）与 PostgreSQL `HnswIterativeScan`（`REQ-06`，退休 `R-05`）**：
-     - 在 `src/storage/types.mbt` 新增 `pub(all) enum HnswIterativeScan { Off; RelaxedOrder; StrictOrder }`；以可选默认参数贯通 `ERStorage::compile_find_sql`/`find`/`find_in_tx`/`find_one`/`find_one_in_tx`/`find_page`/`find_page_in_tx`、`GetQueryOptions`、`Controller::find_records`/`find_one`/`find_page`/`dispatch`（及 `ManagedRuntime` 若在 runtime 包内定义，否则在 `M-03` 补齐；保持既有 `RecordReader` 8 方法签名与 `Modifier` 字面量 100% 向后兼容）。
-     - 当 `include_distance_as = Some(alias_name)` 时：校验 `alias_name` 非空、合法标识符、不与实体已有属性冲突且 `order_by` 含 `OrderByExpr::Distance`（否则报 `StorageError::InvalidQuery`）；PostgreSQL 在 `SELECT` 直接投影距离表达式为指定虚拟列（严格满足 `validate_compiled_sql` 参数占位符 `$1..$N` 顺序递增，无需查询原向量列即可将距离解码为 `SqlValue::Float` / 空向量 `SqlValue::Null` 写入 `Record.fields[alias_name]`）；`find_page(PageRequest::Offset, include_total=true)` 精确处理 `__axiom_total_count` 与虚拟距离列偏移不发生错位；`PageRequest::Keyset` 保持既有不支持 `OrderByExpr::Distance` 的 `InvalidQuery` 契约；`Controller` 侧 `GetQueryOptions` 与受限 `DataPolicy.attribute_query`（含不含向量列的字段投影）保留该虚拟距离列不被误删，且若对应向量列为 `@secret`/`@secretPii` 时不泄露。
-     - `HnswIterativeScan` 执行语义：PostgreSQL 启用 `iterative_scan = Some(mode)` 时在事务内执行 `SET LOCAL hnsw.iterative_scan = 'off' | 'relaxed_order' | 'strict_order'`（非事务 `find`/`find_page` 自动包裹短事务避免连接池状态污染；`find_in_tx`/`find_page_in_tx` 直接复用当前 `tx`）；在真实 PostgreSQL（`127.0.0.1:55439` 测试库内执行 `CREATE EXTENSION IF NOT EXISTS vector`，`native` + `js`）上实证：低选择性过滤 + HNSW 索引下 `Off` 召回暴跌 vs `RelaxedOrder`/`StrictOrder` 召回恢复，以及零原向量列回传时精确距离值与原向量手工计算误差在浮点容差内；SQLite 保持既有 `OrderBy::distance -> StorageError::Unsupported` 契约，且无 `OrderBy::distance` 时安全忽略 `iterative_scan` 不报错。
-  2. **基于 `KeyEquiJoin` 的跨实体常数级批量关联水合（`REQ-07`）**：
-     - 在 `src/storage/types.mbt` 定义 `EquiJoinLookupSpec`（含 `EquiJoinLookupSpec::new` 便捷构造器）；实现 `ERStorage::hydrate_equi_joins` / `ERStorage::hydrate_equi_joins_in_tx`、`Controller::hydrate_lookups` 及 runtime 各上下文读入口（`ReadExecutor` 复用）。
-     - 校验与语义：即使 `records` 为空也 Fail-Fast 校验全部 `lookups`（非空唯一 `alias_name`、`target_entity` 存在、`join_pairs` 非空且两侧属性/目标列合法、`fields`/`filter`/`order_by` 合法）；任意 `host_property` 缺失或为 `SqlValue::Null` 时遵守 SQL `NULL != NULL` 不匹配语义；无有效键时执行 `0` 条 SQL；支持单列（`IN ($1..$U)`）与复合多列（`(<c1>, <c2>, ...) IN (($1, $2), ...)`）分块去重参数化查询、目标 `FilteredEntity`/`MergedEntity` 视图条件自动合取、可选 `filter`/`order_by`/`fields` 投影及 `many = false/true` 写入 `Record.relations[alias_name]`；`Controller` 与 runtime 入口自动经 Pass 4 剥离目标实体上的 `@secret` / `@secretPii` 字段。
-     - 在 SQLite 与真实 PostgreSQL（`127.0.0.1:55439`）、`native` 与 `js` 上以 `CountingDriver` 实证：$N \ge 20$ 条主记录 × $K = 3$ 个目标规格严格仅执行常数 $K = 3$ 条参数化 SQL（$0$ 有效键时严格 `0` 条 SQL），同时覆盖复合键、`NULL` 不匹配、视图目标、`filter`/`order_by`/`fields` 与 `@secret`/`@secretPii` 自动剥离。
-  3. **里程碑 `M-02` 收口与架构红线**：
-     - 保持 `src/core` `--target wasm-gc` 全绿、零 Perceus 引用环、零 `src/driver/` 外 `extern`、既有测试零删减、术语卫生干净、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移；运行完整 `bash scripts/ci.sh` 全绿后将 `M-02` 标为 `待审` 并推送检查点提交至 `origin axiom-v21-schema-codec-and-rich-read`（严禁触碰 `main` 与 `/Users/camus/Work/fluxionlab/axiom`）。
+  1. **顶层 `@axiom` 门面全量导出与 `ManagedRuntime` 闭合（`REQ-08` / B2）**：
+     - 相对基线 `fa73413`，在 `src/{core,driver,storage,runtime,computations,async_computations,migration}/pkg.generated.mbti` 新增的全部顶层公开类型、枚举、结构体与自由函数（含 `Int64JsonMode`、`DecimalJsonMode`、`RecordJsonEncodeOptions`、`JsonDecodeOptions`、`HnswIterativeScan`、`EquiJoinLookupSpec`、`encode_record_json`、`decode_entity_fields_json`、`decode_interaction_payload_fields_json`、`decode_interaction_payload_json`、`decode_entity_patch_json`）均在 `src/facade.mbt` 完整重导出，并在 `src/pkg.generated.mbti` 可见（B2 残余 = `0`）。
+     - `ManagedRuntime` 补齐全部 Q-03 新增转发方法：`decode_interaction_payload_json`、`decode_entity_patch_json`、`encode_record_json`、`find_records` / `find_one` / `find_page`（透传 `include_distance_as~` 与 `iterative_scan~`）及 `hydrate_lookups`（保持既有调用向后兼容）。
+     - 执行 `moon info && moon fmt`，确认全仓 `src/**/pkg.generated.mbti` 在 `native` 与 `js` 下零漂移、零目标分叉。
+  2. **`README.mbt.md` v2.1 可执行文档（`REQ-08` / A）**：
+     - 更新 `README.mbt.md`（含顶部能力/架构说明与新增 `mbt check` 可执行示例块），端到端展示 Axiom v2.1 新增核心原语（涵盖 `PolicyDecision` / `RecordReader` / Mealy RSM、Schema 驱动 JSON 编解码与 `@secret` 剥离、写交互幂等重放非空 `mutations`、`Exists`/`NotExists` 半连接与 `hydrate_lookups`），且原有 `5` 个 `mbt check` 块零删减零退化，全部 `mbt check` 块随 `moon test --target native` 与 `moon test --target js` 100% 通过。
+  3. **全仓架构红线、B1/B2/B3 核查与 `D-C4-01` 清零（`REQ-09` / B3）**：
+     - 闭合缺陷 `D-C4-01`：将 `src/storage/v21_vector_distance_and_iterative_scan_test.mbt:499` 与 `src/runtime/v21_vector_and_lookup_hydration_test.mbt:3,7,183,256,837,844` 中的内部需求/风险编号（`REQ-06`、`REQ-07`、`R-05`）替换为自解释专业技术术语；核查相对基线 `fa73413` 的全部 `src/**` 与 `README.mbt.md` 改动满足术语卫生零违规（0 内部轮次/需求/风险编号、0 下游业务项目名）。
+     - 实证 B1（21 生产文件与 `MigrationManifest` 闭合、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移）、B2（新增顶层公开符号 100% 门面导出且 `.mbti` 零分叉）、B3（`src/core` 零 FFI 通过 `wasm-gc`、`src/driver/` 外 `0` 处 `extern`、Perceus 零环、`NestedDispatch` 守卫完好、相对 `fa73413` 既有测试 `0` 删减、`origin/main` 与 `/Users/camus/Work/fluxionlab/axiom` 零触碰）。
+  4. **合入集成分支 `origin/axiom-v2-1`（`REQ-10` / A）**：
+     - 合并最新 `origin/axiom-v2-1`（`git fetch origin && git merge --no-edit origin/axiom-v2-1`，严禁 rebase），在合入前分支提交上运行完整 `bash scripts/ci.sh` 退出 `0`；
+     - 推送分支后执行 `gh pr create --base axiom-v2-1 --fill` 与 `gh pr merge --merge`（严禁向 `main` 建 PR 或合并，严禁触碰 `/Users/camus/Work/fluxionlab/axiom`）；
+     - 留存 PR 合并元数据与完整门禁日志至 `evidence/cycle-5/`，将 `M-03` 标为 `待审`（不标 `已完成`），填写客观「工作者提案」供第 5 圈验收者在 `origin/axiom-v2-1` 干净克隆上完成终验。
 - **判定标准与完成条件**：
-  - `REQ-06` 真实 PG `pgvector`（`native` + `js`）正负控测试全绿（`include_distance_as` 零向量列回传精确距离、`find`/`find_in_tx`/`find_one`/`find_page(Offset, include_total=true/false)`/`GetQueryOptions` + 受限 `DataPolicy.attribute_query`、`Keyset` 与非法 alias 负控、`HnswIterativeScan::Off` vs `RelaxedOrder`/`StrictOrder` 召回悬崖对照、非事务短事务无连接池污染）及 SQLite 负控（`OrderBy::distance -> Unsupported` 与 `iterative_scan` 安全忽略）全绿；
-  - `REQ-07` 双库双目标（SQLite + PG `55439`，`native` + `js`）回归测试全绿（$N \ge 20, K = 3$ 实证 SQL 计数 $= 3$、0 有效键 $= 0$ 条、复合键、`NULL` 不匹配、`FilteredEntity`/`MergedEntity`、`filter`/`order_by`/`fields`、`@secret`/`@secretPii` 剥离、空 `records` Fail-Fast 负控）；
-  - 完整门禁 `bash scripts/ci.sh`（`moon fmt --check`、`.mbti` `native`/`js` 零分叉、`wasm-gc`、`native`、`js` 全量测试与 `AXIOM_Q06_SNAPSHOT` 三项哈希零漂移）退出 `0`；
-  - 产出代码检查点提交、完整验证日志（`evidence/cycle-4/`）及客观「工作者提案」，并将 `M-02` 标为 `待审`。
-- **下一圈（`c=4`）可二元判定预期**：
-  1. 完整门禁 `bash scripts/ci.sh`（含 `moon fmt --check`、`.mbti` `native`/`js` 零漂移零分叉、`src/core wasm-gc`、`native` 与 `js` 全量测试及 `AXIOM_Q06_SNAPSHOT` 三项哈希零漂移）在代码检查点干净克隆上退出 `0`，且既有测试零删减。
-  2. `REQ-06`（真实 PG `pgvector 0.8.6` `include_distance_as` + `find_page(Offset, include_total=true)` + `DataPolicy.attribute_query` + `HnswIterativeScan` 召回对照 + SQLite 负控）与 `REQ-07`（SQLite + PG 双库双目标 $N \ge 20, K = 3$ 实证 `3` 条 SQL、复合键、`NULL`、视图、`@secret` 剥离）全部先红后绿测试 100% 通过。
-  3. `c=4` 验收通过后，`progress`（`剩余未闭合编号要求数(down)`）由 `5` 降至 `3`，`R-05` 退休（`risks: 5/5`），`M-02` 转为 `已完成`（`milestones: 2/3`），契约 `C-02` 通过并推进至 `M-03-S1`。
-- **预计投入**：工作者约 `30–40` 分钟 + 验收者约 `12–18` 分钟。
+  - B2 核查：相对 `fa73413` 各子包新增全部顶层公开符号 100% 出现于 `src/pkg.generated.mbti` 且 `ManagedRuntime` 转发方法齐备；
+  - `README.mbt.md` 全部 `mbt check` 块（>= 6 块）在 `--target native` 与 `--target js` 100% 通过；
+  - B3 核查：`D-C4-01` 7 行清零，`rg -n "REQ-[0-9]|R-0[1-9]|M-0[1-9]|C-0[1-9]" src/` 0 命中，`src/driver/` 外 `0` 处 `extern`，既有测试 `0` 删减，`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移；
+  - `gh pr list --head axiom-v21-schema-codec-and-rich-read --state merged --json number,baseRefName,state,mergeCommit` 证实 `baseRefName == "axiom-v2-1"` 且 `state == "MERGED"`，`origin/main` 与 `/Users/camus/Work/fluxionlab/axiom` 零变动；
+  - 完整门禁 `bash scripts/ci.sh` 退出 `0`，产出 `evidence/cycle-5/` 验证证据与客观「工作者提案」，并将 `M-03` 标为 `待审`。
+- **下一圈（`c=5`）可二元判定预期**：
+  1. 在 `origin/axiom-v2-1` 的干净克隆上执行完整门禁 `bash scripts/ci.sh` 退出 `0`（含 `moon fmt --check`、`.mbti` `native`/`js` 零漂移零分叉、`src/core wasm-gc`、`native` 与 `js` 全量测试含 `README.mbt.md` 新增 v2.1 `mbt check` 块、以及 `AXIOM_Q06_SNAPSHOT` 三项哈希零漂移）。
+  2. B1/B2/B3 全量清查残余全部为 `0`（全部 Q-03 新增顶层公开符号及 `ManagedRuntime` 方法在 `src/pkg.generated.mbti` 导出、`D-C4-01` 清零且 `src/` 术语卫生 0 命中、PR 仅合并至 `axiom-v2-1`、`origin/main` 与 `/Users/camus/Work/fluxionlab/axiom` 零变动）。
+  3. `c=5` 终验通过后，`progress`（`剩余未闭合编号要求数(down)`）由 `3` 降至 `0`，`M-03` 转为 `已完成`（`milestones: 3/3`），`risks: 5/5`，`status` 转为 `已完成`。
+- **预计投入**：工作者约 `20–30` 分钟 + 验收者约 `10–15` 分钟。
 
 ## 门禁
 
-- **当前应红（`M-02-S2` 新建先红后绿回归测试目标）**：PG `pgvector` 距离虚拟列投影与 `HnswIterativeScan`（`Off` vs `RelaxedOrder`/`StrictOrder` 召回悬崖对照、`find_page(Offset, include_total=true)`、`DataPolicy.attribute_query` 裁剪、`Keyset`/非法 alias/SQLite `Unsupported` 负控）测试，以及双库 `EquiJoinLookupSpec` / `hydrate_equi_joins` / `hydrate_lookups`（$N \ge 20, K = 3$ SQL 计数 = `3`、0 有效键 = `0`、复合键、`NULL`、视图、`@secret` 脱敏、Fail-Fast 负控）测试。
-- **本步完成应绿（`M-02` `待审` 完整验收门禁）**：
-  - `bash scripts/ci.sh`（`[0/6]..[6/6]` 全部退出 `0`，涵盖 `moon fmt --check`、`moon info` + `moon info --target js` `.mbti` 零分叉、`wasm-gc`/`native`/`js` 全部测试）
-  - `AXIOM_Q06_SNAPSHOT` 三项哈希零漂移核对。
-- **不得退化**：基线 `fa73413` 全部既有测试（`wasm-gc 58`、`native 582`、`js 581`）、`M-01`（`10` 项）与 `M-02-S1`（`9` 项）全部回归测试零删减、零新增失败；`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移；`src/core` 零 FFI；`origin/main` 与 `/Users/camus/Work/fluxionlab/axiom` 零触碰。
+- **当前应红（`M-03-S1` 待闭合项）**：
+  - B2：`src/pkg.generated.mbti` 尚未导出 Q-03 新增顶层符号及 `ManagedRuntime` 转发方法；
+  - `D-C4-01`：`rg -n "REQ-[0-9]|R-0[1-9]|M-0[1-9]|C-0[1-9]" src/` 当前命中 7 行（完成应为 `0` 命中）；
+  - `README.mbt.md` 尚未新增 v2.1 `mbt check` 示例块；
+  - PR 尚未合入 `origin/axiom-v2-1`。
+- **本步完成应绿（`M-03` `待审` 与最终终验门禁）**：
+  - `bash scripts/ci.sh`（分支与 `origin/axiom-v2-1` 干净克隆均退出 `0`）
+  - `rg -n "REQ-[0-9]|R-0[1-9]|M-0[1-9]|C-0[1-9]" src/`（0 命中）与 `rg -n "\bextern\b" src/ --glob '!src/driver/**' --glob '!**/*.mbti'`（0 命中）
+  - `gh pr list --head axiom-v21-schema-codec-and-rich-read --state merged --json number,baseRefName,state,mergeCommit`（`baseRefName == "axiom-v2-1"`, `state == "MERGED"`）
+  - `AXIOM_Q06_SNAPSHOT` 三项哈希零漂移与 `origin/main` 哈希不变（`4328fb17a0809d58a42fa670c565a3cbc33bb95d`）。
+- **不得退化**：基线 `fa73413` 全部既有测试（`wasm-gc 58`、`native 582`、`js 581`）、`M-01`（`10` 项）、`M-02-S1`（`9` 项）与 `M-02-S2`（`7` 项）全部回归测试零删减、零新增失败；`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移；`src/core` 零 FFI；`origin/main` 与 `/Users/camus/Work/fluxionlab/axiom` 零触碰。
 
 ## 工作者提案
 
-- **本步与检查点提交**：
-  - 步骤：`M-02-S2`（覆盖 `REQ-06`、`REQ-07`、`R-05`；里程碑 `M-02` 已标为 `待审`）
-  - 代码检查点提交：`5683486`（分支 `axiom-v21-schema-codec-and-rich-read`，已推送 `origin`）
-- **修改与新增文件清单**（`16` 个代码/接口文件）：
-  - 存储层（`src/storage/`）：
-    - `src/storage/types.mbt`（新增 `HnswIterativeScan`、`EquiJoinLookupSpec` 及 `EquiJoinLookupSpec::new`）
-    - `src/storage/sql_compiler.mbt`（新增 `hnsw_iterative_scan_sql`、`validate_distance_alias`、`find_first_distance_order_by`、`compile_distance_select_projection`、`decode_virtual_distance_value`，更新 `build_select_sql_for_props`）
-    - `src/storage/er_storage.mbt`（`find_with_query_fn` / `find_in_tx` / `find_one_in_tx` / `find` / `find_one` 支持 `include_distance_as~` 与 `iterative_scan~`）
-    - `src/storage/rich_queries.mbt`（`compile_find_sql` / `find_page_with_query_fn` / `find_page_in_tx` / `find_page` 支持 `include_distance_as~` 与 `iterative_scan~` 及 `Offset` `include_total` 虚拟列偏移对齐）
-    - `src/storage/equi_join_hydration.mbt`（新增 `ERStorage::hydrate_equi_joins` / `ERStorage::hydrate_equi_joins_in_tx`）
-    - `src/storage/pkg.generated.mbti`（`moon info` 自动更新）
-    - `src/storage/v21_vector_distance_and_iterative_scan_test.mbt`（新增 `REQ-06` / `R-05` 存储层与真实 PG `pgvector` 测试，2 测）
-    - `src/storage/v21_equi_join_hydration_test.mbt`（新增 `REQ-07` SQLite + PG 双库批量水合与 SQL 计数测试，2 测）
-  - 运行期层（`src/runtime/`）：
-    - `src/runtime/transaction_retry.mbt`（`GetQueryOptions` 及 `GetQueryOptions::new` 新增 `include_distance_as`、`iterative_scan`）
-    - `src/runtime/read_query.mbt`（`ReadExecutor::{find_records,find_one,find_page,hydrate_lookups}`、`redact_equi_join_lookups`、`is_property_path_secret`、`Controller::execute_get_query_with_audit_ids`）
-    - `src/runtime/controller.mbt`（`Controller::{find_records,find_one,find_page,hydrate_lookups}`、`ConditionCheckContext::{find_page,hydrate_lookups}`、`ActionWriteContext::{find_page,hydrate_lookups}`）
-    - `src/runtime/post_commit.mbt`（`AfterDispatchContext`/`PostCommitContext`/`SideEffectContext` 的 `find_page` 与 `hydrate_lookups`）
-    - `src/runtime/business_transaction.mbt`（`BusinessTransactionScope`/`StorageTransactionScope` 的 `find_page` 与 `hydrate_lookups`）
-    - `src/runtime/audit.mbt`（`TransactionalAuditContext::{find_page,hydrate_lookups}`）
-    - `src/runtime/pkg.generated.mbti`（`moon info` 自动更新）
-    - `src/runtime/v21_vector_and_lookup_hydration_test.mbt`（新增 `REQ-06` PG `GetQueryOptions`/`DataPolicy`/`TransactionalAudit`/`@secret` 向量防护 + SQLite 负控与 `REQ-07` 双库 6 个 runtime 上下文水合与脱敏测试，3 测）
-- **执行的验证命令与退出码**：
-  - `moon test --target native src/storage/v21_vector_distance_and_iterative_scan_test.mbt src/storage/v21_equi_join_hydration_test.mbt src/runtime/v21_vector_and_lookup_hydration_test.mbt`：退出 `0`（`7/7`）
-  - `NODE_PATH="$PWD/node_modules" moon test --target js src/storage/v21_vector_distance_and_iterative_scan_test.mbt src/storage/v21_equi_join_hydration_test.mbt src/runtime/v21_vector_and_lookup_hydration_test.mbt`：退出 `0`（`7/7`）
-  - `bash scripts/ci.sh`（日志 `docs/axiom-v21-schema-codec-and-rich-read/evidence/cycle-4/m02_s2_ci.txt`，在提交 `5683486` 上执行）：退出 `0`（耗时 `2m28s`）：
-    - `[1/6] moon fmt --check`：退出 `0`
-    - `[2/6] moon info` + `.mbti` `native`/`js` 零漂移零分叉：退出 `0`
-    - `[3/6] moon check --deny-warn --target native` & `--target js`：退出 `0`
-    - `[4/6] src/core --target wasm-gc`：`62/62` 通过，`0` 失败
-    - `[5/6] moon test --target native`：`608/608` 通过，`0` 失败（较 `c=3` `601` 净增 `7`）
-    - `[6/6] moon test --target js`：`607/607` 通过，`0` 失败（较 `c=3` `600` 净增 `7`）
-    - `AXIOM_Q06_SNAPSHOT` 三项哈希（`v1_model_hash=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f`、`v2_model_hash=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d`、`diff_hash=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf`）：零漂移
-  - `rg -n "\bextern\b" src/ --glob '!src/driver/**' --glob '!**/*.mbti'`：0 命中
-- **进度量本步自测参考值**：`剩余未闭合编号要求数(down)` 预期由 `5` 降至 `3`（剩余 `REQ-08`、`REQ-09`、`REQ-10` 归属 `M-03`；最终记账由第 4 圈验收者独立核验）。
-- **实际投入**：约 `26` 分钟。
-- **下一步请求**：请第 4 圈验收者在提交 `5683486` 的干净克隆上独立核验 `M-02-S2` 与里程碑 `M-02`（`待审`），核验通过后推进至 `M-03-S1`。
+- **步编号与代码检查点**：`M-03-S1`（`REQ-08`、`REQ-09`、`REQ-10`、缺陷 `D-C4-01`），代码检查点提交 `4c244bd`（已合入 `origin/axiom-v2-1` PR #10，合并提交 `9a0a9ab`），里程碑 `M-03` 已标为 `待审`。
+- **交付与修改文件清单**：
+  - `src/facade.mbt`：重导出全部 11 个新增顶层公开符号（`@storage`：`DecimalJsonMode`、`EquiJoinLookupSpec`、`HnswIterativeScan`、`Int64JsonMode`、`JsonDecodeOptions`、`RecordJsonEncodeOptions`、`decode_entity_fields_json`、`decode_interaction_payload_fields_json`、`encode_record_json`；`@runtime`：`decode_entity_patch_json`、`decode_interaction_payload_json`），补齐 `ManagedRuntime` 7 项转发方法（`decode_interaction_payload_json`、`decode_entity_patch_json`、`encode_record_json`、`find_one`、`find_records`、`find_page`、`hydrate_lookups`）。
+  - `src/pkg.generated.mbti`：由 `moon info && moon fmt` 自动更新，与 `native`/`js` 零漂移零分叉。
+  - `src/v21_codec_and_rich_read_facade_test.mbt`（新增）：覆盖全部 11 个顶层导出符号与 `ManagedRuntime` 转发方法（SQLite + 真实 PostgreSQL `pgvector 0.8.6`）。
+  - `README.mbt.md`：更新顶部架构能力表并新增第 6 个 `mbt check` 可执行示例块（`readme: v2.1 schema codec, idempotent replay, exists semi-join, and batch lookup hydration`），原 5 个块零修改零删减。
+  - `src/storage/v21_vector_distance_and_iterative_scan_test.mbt`（L499）与 `src/runtime/v21_vector_and_lookup_hydration_test.mbt`（L3, L7, L183, L256, L837, L844）：清除 `D-C4-01` 全部 7 处内部需求/风险编号为自解释专业技术术语。
+- **实际投入**：约 11 分钟（含全量 `bash scripts/ci.sh` `2m10s` 与 PR 创建合并）。
+- **执行的验证命令、退出码与证据位置**：
+  - `bash scripts/ci.sh`（于提交 `4c244bd`）：退出 `0`，耗时 `2m10s`（`moon fmt --check` 通过、`.mbti` `native`/`js` 零漂移零分叉、`wasm-gc 62/62`、`native 611/611`、`js 610/610`）；日志：`docs/axiom-v21-schema-codec-and-rich-read/evidence/cycle-5/m03_s1_ci.txt`。
+  - B1/B2/B3 与快照清查（`AXIOM_Q06_SNAPSHOT` 4/4 零漂移、B1 21 生产文件、B2 11/11 顶层符号 + 7/7 `ManagedRuntime` 方法、B3 `src/` & `README.mbt.md` 内部编号 0 命中、diff 术语 0 命中、`src/driver/` 外 `extern` 0 命中、基线测试 0 删减、`origin/main` `4328fb17a0809d58a42fa670c565a3cbc33bb95d` 与 `/Users/camus/Work/fluxionlab/axiom` 0 改动、`README.mbt.md` `native 6/6` & `js 6/6`）：退出 `0`；日志：`docs/axiom-v21-schema-codec-and-rich-read/evidence/cycle-5/m03_s1_b1_b2_b3_audit.txt`。
+  - `git fetch origin && git merge --no-edit origin/axiom-v2-1`、`gh pr create --base axiom-v2-1 --head axiom-v21-schema-codec-and-rich-read --fill`、`gh pr merge axiom-v21-schema-codec-and-rich-read --merge`、`gh pr list --head axiom-v21-schema-codec-and-rich-read --state merged --json number,baseRefName,headRefName,state,mergeCommit,url`：退出 `0`（PR `#10`，`baseRefName: "axiom-v2-1"`，`state: "MERGED"`，`mergeCommit: "9a0a9abf86504153871e56da3218ec452cd647ef"`）；日志：`docs/axiom-v21-schema-codec-and-rich-read/evidence/cycle-5/m03_s1_pr_merge.txt`。
+- **进度量本步实测值及来源**：`剩余未闭合编号要求数(down)` 工作者自测 `0`（对应 `REQ-08`、`REQ-09`、`REQ-10` 与 `D-C4-01` 已交付并合入 `origin/axiom-v2-1`），交第 5 圈验收者在 `origin/axiom-v2-1` 干净克隆上独立核验并记账。
+- **下一步 / 复评 / 换量请求**：请验收者在 `origin/axiom-v2-1`（`9a0a9ab`）干净克隆上执行第 5 圈终验。
 - **向主 agent 提过的问题及回答**：无。

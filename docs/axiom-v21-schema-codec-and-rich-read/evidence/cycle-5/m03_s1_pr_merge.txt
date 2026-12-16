@@ -1,0 +1,6 @@
+=== PR Merge Metadata ===
+[{"baseRefName":"axiom-v2-1","headRefName":"axiom-v21-schema-codec-and-rich-read","mergeCommit":{"oid":"9a0a9abf86504153871e56da3218ec452cd647ef"},"number":10,"state":"MERGED","url":"https://github.com/fluxionlab/axiom/pull/10"}]
+=== Git Refs After Merge ===
+origin/main: 4328fb17a0809d58a42fa670c565a3cbc33bb95d
+origin/axiom-v2-1: 9a0a9abf86504153871e56da3218ec452cd647ef
+HEAD: 4c244bdf4273b7cc0e5de23b43e5a776694bf0f1
