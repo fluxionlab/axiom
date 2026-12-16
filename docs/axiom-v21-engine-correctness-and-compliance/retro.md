@@ -445,7 +445,7 @@
   - 代码检查点提交：`c9af74d339e38550782c3e31403f2d18b2b71a4e`
   - PR 与合并提交：`#8`（`baseRefName = axiom-v2-1`，`mergeCommit = 993ce79eb949acb5cbb22a3a80d6a76a814d75f6`）
   - 工作者提案：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
-  - 审计、全量 CI 与合并证据：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-7/`（`b3_facade_and_hygiene_audit.txt`、`ci_full.log`、`pr_merge_verification.txt`）
+  - 审计、全量 CI 与合并证据：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-7/`（`b3_facade_and_hygiene_audit.txt`、`ci_full.txt`、`pr_merge_verification.txt`）
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 13 分钟（含完整 `bash scripts/ci.sh` 2m11s 与 PR 合并验证）
 - **下一步**：交由主 agent 派发独立验收者在 `origin/axiom-v2-1` 干净克隆上执行圈 `c=7` 终验。
