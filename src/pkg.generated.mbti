@@ -201,11 +201,12 @@ pub struct ManagedRuntime {
 pub async fn ManagedRuntime::close(Self) -> Unit raise @driver.DriverError
 pub async fn ManagedRuntime::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise @runtime.RuntimeError
 pub async fn ManagedRuntime::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise @runtime.RuntimeError
+pub async fn ManagedRuntime::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise @runtime.RuntimeError
 pub async fn ManagedRuntime::dispatch(Self, String, @runtime.InteractionContext, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
 pub async fn ManagedRuntime::drain_due_triggers(Self, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> Array[@async_computations.DrainTriggerOutcome] raise @async_computations.AsyncError
 pub async fn ManagedRuntime::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> @storage.Record? raise @runtime.RuntimeError
 pub async fn ManagedRuntime::settle_external_process(Self, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> @async_computations.SettleOutcome raise @async_computations.AsyncError
-pub async fn ManagedRuntime::setup(Self, mode? : @runtime.SetupMode) -> Unit raise @runtime.RuntimeError
+pub async fn ManagedRuntime::setup(Self, mode? : @runtime.SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise @runtime.RuntimeError
 
 // Type aliases
 pub using @core {type Action}

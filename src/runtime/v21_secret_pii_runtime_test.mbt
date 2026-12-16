@@ -328,7 +328,7 @@ async fn run_secret_pii_runtime_channels_and_erasure(
 }
 
 ///|
-async test "REQ-06 runtime: SecretPii full-channel redaction, RuntimeError scrubbing, and erase_subject on SQLite & PostgreSQL" {
+async test "runtime: SecretPii full-channel redaction, RuntimeError scrubbing, and erase_subject on SQLite & PostgreSQL" {
   let sqlite = @driver.SqliteDriver::open_memory()
   run_secret_pii_runtime_channels_and_erasure(sqlite)
   @driver.DatabaseDriver::close(sqlite)

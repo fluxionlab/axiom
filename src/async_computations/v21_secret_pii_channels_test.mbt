@@ -252,7 +252,7 @@ async fn run_secret_pii_outbox_and_trigger_channels_test(
 }
 
 ///|
-async test "REQ-06 async_computations: Secret & SecretPii scrubbed across Outbox payload/last_error, ScheduledTrigger last_error, and erase_subject on SQLite & PostgreSQL" {
+async test "async_computations: Secret & SecretPii scrubbed across Outbox payload/last_error, ScheduledTrigger last_error, and erase_subject on SQLite & PostgreSQL" {
   let sqlite = @driver.SqliteDriver::open_memory()
   run_secret_pii_outbox_and_trigger_channels_test(sqlite)
   @driver.DatabaseDriver::close(sqlite)

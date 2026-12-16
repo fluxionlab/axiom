@@ -1131,56 +1131,56 @@ async fn verify_action_relation_write_secret_sanitization(
 }
 
 ///|
-async test "v21 REQ-05 multi-subject (record_name, subject_key_path) bucketing isolation (SQLite)" {
+async test "erase_subject multi-subject (record_name, subject_key_path) bucketing isolation (SQLite)" {
   let drv = @driver.SqliteDriver::open_memory()
   verify_multi_subject_bucketing_isolation(drv)
   @driver.DatabaseDriver::close(drv)
 }
 
 ///|
-async test "v21 REQ-05 multi-subject (record_name, subject_key_path) bucketing isolation (PostgreSQL)" {
+async test "erase_subject multi-subject (record_name, subject_key_path) bucketing isolation (PostgreSQL)" {
   @driver.with_isolated_pg_db("v21_ms_bucket_pg", async fn(pg) {
     verify_multi_subject_bucketing_isolation(pg)
   })
 }
 
 ///|
-async test "v21 REQ-05 Pseudonymize overwrites RSM, ExternalProcess, and ScheduledTrigger governed columns (SQLite)" {
+async test "erase_subject Pseudonymize overwrites RSM, ExternalProcess, and ScheduledTrigger governed columns (SQLite)" {
   let drv = @driver.SqliteDriver::open_memory()
   verify_pseudonymize_rsm_and_external_process_columns(drv)
   @driver.DatabaseDriver::close(drv)
 }
 
 ///|
-async test "v21 REQ-05 Pseudonymize overwrites RSM, ExternalProcess, and ScheduledTrigger governed columns (PostgreSQL)" {
+async test "erase_subject Pseudonymize overwrites RSM, ExternalProcess, and ScheduledTrigger governed columns (PostgreSQL)" {
   @driver.with_isolated_pg_db("v21_gov_pseudo_pg", async fn(pg) {
     verify_pseudonymize_rsm_and_external_process_columns(pg)
   })
 }
 
 ///|
-async test "v21 REQ-05 ExternalBlobRef post-commit reclamation, rollback preservation, and PiiErasureHookContext (SQLite)" {
+async test "erase_subject ExternalBlobRef post-commit reclamation, rollback preservation, and PiiErasureHookContext (SQLite)" {
   let drv = @driver.SqliteDriver::open_memory()
   verify_external_blob_and_context_hook_contract(drv)
   @driver.DatabaseDriver::close(drv)
 }
 
 ///|
-async test "v21 REQ-05 ExternalBlobRef post-commit reclamation, rollback preservation, and PiiErasureHookContext (PostgreSQL)" {
+async test "erase_subject ExternalBlobRef post-commit reclamation, rollback preservation, and PiiErasureHookContext (PostgreSQL)" {
   @driver.with_isolated_pg_db("v21_blob_hook_pg", async fn(pg) {
     verify_external_blob_and_context_hook_contract(pg)
   })
 }
 
 ///|
-async test "v21 REQ-05 ExternalBlobStore delete error propagates as RuntimeError::Storage (SQLite)" {
+async test "erase_subject ExternalBlobStore delete error propagates as RuntimeError::Storage (SQLite)" {
   let drv = @driver.SqliteDriver::open_memory()
   verify_external_blob_delete_error_propagates(drv)
   @driver.DatabaseDriver::close(drv)
 }
 
 ///|
-async test "v21 REQ-05 ActionWriteContext relation write secret sanitization (SQLite)" {
+async test "ActionWriteContext relation write secret sanitization (SQLite)" {
   let drv = @driver.SqliteDriver::open_memory()
   verify_action_relation_write_secret_sanitization(drv)
   @driver.DatabaseDriver::close(drv)

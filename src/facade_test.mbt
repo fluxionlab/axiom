@@ -1643,7 +1643,7 @@ test "facade exposes auto_create_host, enforce_explicit_rsm_cas_paths, and allow
   let compiled = @axiom.Schema::compile(
     [
       @axiom.SchemaModule::new(
-        "m_facade_m03s1",
+        "m_facade_auto_create_rsm",
         entities=[src, host],
         interactions=[act],
         computation_bindings=[
@@ -1661,4 +1661,397 @@ test "facade exposes auto_create_host, enforce_explicit_rsm_cas_paths, and allow
     options=@axiom.CompileOptions::strict(),
   )
   assert_eq(compiled.resolved_bindings().length(), 2)
+}
+
+///|
+priv struct FacadeContextAwarePiiHook {
+  mut snapshot_count : Int32
+  mut blob_count : Int32
+  blob_uris : Array[String]
+}
+
+///|
+impl @axiom.PiiErasureHook for FacadeContextAwarePiiHook with fn on_erase_subject(
+  _self,
+  _tx,
+  _subject_kind,
+  _subject_id,
+  _mode,
+) {
+  0
+}
+
+///|
+impl @axiom.PiiErasureHook for FacadeContextAwarePiiHook with fn on_erase_subject_with_context(
+  self,
+  _tx,
+  ctx,
+) {
+  self.snapshot_count = self.snapshot_count + ctx.before_snapshots.length()
+  self.blob_count = self.blob_count + ctx.external_blobs.length()
+  for b in ctx.external_blobs {
+    self.blob_uris.push(b.uri)
+  }
+  ctx.before_snapshots.length()
+}
+
+///|
+async test "facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation" {
+  // 1. Storage helpers & IndexSpec.skip_if_unsupported
+  assert_true(
+    @axiom.is_index_method_supported(
+      @axiom.Dialect::Postgres,
+      @axiom.IndexMethod::Hnsw(
+        metric=@axiom.VectorMetric::Cosine,
+        m=16,
+        ef_construction=64,
+      ),
+    ),
+  )
+  assert_false(
+    @axiom.is_index_method_supported(
+      @axiom.Dialect::Sqlite,
+      @axiom.IndexMethod::Gin,
+    ),
+  )
+
+  let vec_type = @axiom.CustomPropertyTypeDesc::new(
+    "facade_v21_vec",
+    sqlite_type="TEXT",
+    postgres_type="vector(3)",
+  )
+  let user_ent = @axiom.Entity::new("FacadeV21User", properties=[
+    @axiom.Property::string("code"),
+  ])
+  let item_ent = @axiom.Entity::new(
+    "FacadeV21Item",
+    properties=[
+      @axiom.Property::string("code"),
+      @axiom.Property::string("owner_id"),
+      @axiom.Property::string(
+        "secret_gov_id",
+        nullable=true,
+        sensitivity=@axiom.FieldSensitivity::SecretPii(
+          subject_kind="FacadeV21User",
+          subject_key_path="owner_id",
+        ),
+      ),
+      @axiom.Property::string(
+        "pii_blob",
+        nullable=true,
+        sensitivity=@axiom.FieldSensitivity::Pii(
+          subject_kind="FacadeV21User",
+          subject_key_path="owner_id",
+        ),
+        storage_mode=@axiom.StorageMode::ExternalBlobRef(max_inline_bytes=8),
+      ),
+      @axiom.Property::custom("embedding", vec_type, nullable=true),
+    ],
+    identity=Some(@axiom.EntityIdentity::new("uk_fac_v21_item_code", ["code"])),
+    indexes=[
+      @axiom.IndexSpec::new(
+        "idx_fac_v21_emb_skip",
+        ["embedding"],
+        index_method=@axiom.IndexMethod::Hnsw(
+          metric=@axiom.VectorMetric::Cosine,
+          m=16,
+          ef_construction=64,
+        ),
+        skip_if_unsupported=true,
+      ),
+      @axiom.IndexSpec::new(
+        "idx_fac_v21_emb_strict",
+        ["embedding"],
+        index_method=@axiom.IndexMethod::Gin,
+      ),
+    ],
+  )
+  let lock_and_batch = @axiom.Interaction::public(
+    name="lockAndBatch",
+    action=@axiom.Action::new(
+      "lockAndBatch",
+      kind=@axiom.ActionKind::Custom("lockAndBatch"),
+    ),
+  )
+  let outbox_spec = @axiom.OutboxSpec::new(
+    name="ob_fac_v21_item",
+    topic="facade.v21.item",
+    source_record="FacadeV21Item",
+    mutation_types=[@axiom.MutationEventKind::Create],
+    payload_fields=["code"],
+  )
+  let schema = @axiom.Schema::compile(
+    [
+      @axiom.SchemaModule::new(
+        "mod_fac_v21_a",
+        entities=[user_ent, item_ent],
+        interactions=[lock_and_batch],
+        outboxes=[outbox_spec],
+        custom_property_types=[vec_type],
+      ),
+      // Equivalent CustomPropertyTypeDesc across modules deduplicates cleanly
+      @axiom.SchemaModule::new("mod_fac_v21_b", custom_property_types=[vec_type]),
+    ],
+    options=@axiom.CompileOptions::strict(),
+  )
+  assert_eq(schema.derived_fields().length(), 0)
+  assert_false(schema.is_derived_field("FacadeV21Item", "code"))
+  assert_eq(schema.data_based_derived_fields().length(), 0)
+  assert_false(schema.is_data_based_derived_field("FacadeV21Item", "code"))
+
+  // 2. MigrationManifest encodes non-Public sensitivity_json & skip_if_unsupported
+  let manifest = @axiom.build_migration_manifest(schema)
+  let item_manifest = manifest.entities
+    .iter()
+    .find_first(fn(e) { e.name == "FacadeV21Item" })
+    .unwrap()
+  let gov_prop = item_manifest.properties
+    .iter()
+    .find_first(fn(p) { p.name == "secret_gov_id" })
+    .unwrap()
+  assert_true(gov_prop.sensitivity_json is Some(_))
+  let skip_idx_manifest = manifest.storage.managed_indexes
+    .iter()
+    .find_first(fn(i) { i.index_name == "idx_fac_v21_emb_skip" })
+    .unwrap()
+  assert_true(skip_idx_manifest.skip_if_unsupported)
+
+  // 3. ERStorage::new / with_blob_store / setup(ignore_unsupported_index_methods=true),
+  //    create_batch, create_batch_in_tx, ensure_record_by_key_in_tx, and should_skip_managed_index
+  let st_drv = @axiom.SqliteDriver::open_memory()
+  let st_blob = @axiom.InMemoryBlobStore::new()
+  let st_direct = @axiom.ERStorage::new(
+    schema,
+    @axiom.Dialect::Sqlite,
+    ignore_unsupported_index_methods=true,
+  )
+  assert_true(st_direct.ignore_unsupported_index_methods)
+  let st_with_blob = @axiom.ERStorage::with_blob_store(
+    schema,
+    @axiom.Dialect::Sqlite,
+    st_blob,
+    ignore_unsupported_index_methods=false,
+  )
+  st_with_blob.setup(st_drv, ignore_unsupported_index_methods=true)
+  let managed_idx_skip = st_with_blob.table_map
+    .managed_indexes()
+    .iter()
+    .find_first(fn(m) { m.index_name == "idx_fac_v21_emb_skip" })
+    .unwrap()
+  assert_true(managed_idx_skip.skip_if_unsupported)
+  assert_true(
+    @axiom.should_skip_managed_index(
+      @axiom.Dialect::Sqlite,
+      managed_idx_skip,
+      false,
+    ),
+  )
+  let evs_direct : Array[@axiom.RecordMutationEvent] = []
+  let direct_created = st_with_blob.create_batch(
+    st_drv,
+    "FacadeV21Item",
+    [
+      Map([
+        ("code", @axiom.SqlValue::Text("ST-1")),
+        ("owner_id", @axiom.SqlValue::Text("u-st")),
+      ]),
+    ],
+    evs_direct,
+  )
+  assert_eq(direct_created.length(), 1)
+  let ensured_pair = @axiom.with_transaction(
+    st_drv,
+    isolation=@axiom.IsolationLevel::ReadCommitted,
+    async fn(tx) {
+      let evs_tx : Array[@axiom.RecordMutationEvent] = []
+      let _ = st_with_blob.create_batch_in_tx(
+        tx,
+        "FacadeV21Item",
+        [
+          Map([
+            ("code", @axiom.SqlValue::Text("ST-2")),
+            ("owner_id", @axiom.SqlValue::Text("u-st")),
+          ]),
+        ],
+        evs_tx,
+      )
+      st_with_blob.ensure_record_by_key_in_tx(
+        tx,
+        "FacadeV21Item",
+        ["code"],
+        Map([
+          ("code", @axiom.SqlValue::Text("ST-2")),
+          ("owner_id", @axiom.SqlValue::Text("u-st")),
+        ]),
+        evs_tx,
+      )
+    },
+  )
+  assert_false(ensured_pair.1)
+  @axiom.close_driver(st_drv)
+
+  // 4. ManagedRuntime::setup(ignore_unsupported_index_methods=true), ManagedRuntime::create_facts_batch,
+  //    MigrationEngine::new(ignore_unsupported_index_methods=true), StorageTransactionScope::create_facts_batch,
+  //    ActionWriteContext & BusinessTransactionScope locking / with_savepoint / batch,
+  //    OutboxEngine::fail_outbox(secret_values~), and PiiErasureHook::on_erase_subject_with_context
+  let drv = @axiom.SqliteDriver::open_memory()
+  let blob_store = @axiom.InMemoryBlobStore::new()
+  let rt = @axiom.new_managed_controller(
+    schema,
+    drv,
+    config=@axiom.ControllerConfig::new(ignore_unsupported_index_methods=false),
+    blob_store=Some(blob_store),
+  )
+  let mig = @axiom.MigrationEngine::new(ignore_unsupported_index_methods=true)
+  let _ = mig.setup(
+    rt.controller,
+    options=@axiom.SetupMigrationOptions::install(),
+  )
+
+  // Also exercise ManagedRuntime::setup(ignore_unsupported_index_methods=true) on a fresh DB
+  let drv2 = @axiom.SqliteDriver::open_memory()
+  let rt2 = @axiom.new_managed_controller(schema, drv2)
+  rt2.setup(ignore_unsupported_index_methods=true)
+  let rt2_rows = rt2.create_facts_batch("FacadeV21Item", [
+    Map([
+      ("code", @axiom.SqlValue::Text("RT2-1")),
+      ("owner_id", @axiom.SqlValue::Text("u-rt2")),
+    ]),
+  ])
+  assert_eq(rt2_rows.length(), 1)
+  rt2.close()
+
+  let u1 = rt.create_fact(
+    "FacadeV21User",
+    Map([("code", @axiom.SqlValue::Text("U1"))]),
+  )
+  let u1_id = u1.id().unwrap()
+  let seeded = rt.create_facts_batch("FacadeV21Item", [
+    Map([
+      ("code", @axiom.SqlValue::Text("IT-1")),
+      ("owner_id", @axiom.SqlValue::Text(u1_id)),
+      ("secret_gov_id", @axiom.SqlValue::Text("GOV-SECRET-9988")),
+      (
+        "pii_blob",
+        @axiom.SqlValue::Text("external-pii-payload-exceeding-inline-limit"),
+      ),
+    ]),
+  ])
+  let it1_id = seeded[0].id().unwrap()
+
+  // StorageTransactionScope::create_facts_batch
+  let _ = rt.controller.run_in_storage_transaction(async fn(st_scope) {
+    let created = st_scope.create_facts_batch("FacadeV21Item", [
+      Map([
+        ("code", @axiom.SqlValue::Text("IT-ST")),
+        ("owner_id", @axiom.SqlValue::Text(u1_id)),
+      ]),
+    ])
+    assert_eq(created.length(), 1)
+  })
+
+  // ActionWriteContext: find_one(for_update=true), find_records(lock_mode=...), lock_records, create_facts_batch
+  rt.controller.register_action("lockAndBatch", async fn(wctx, _ictx) {
+    let found_one = wctx.find_one(
+      "FacadeV21Item",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(it1_id)),
+      for_update=true,
+    )
+    assert_true(found_one is Some(_))
+    let found_many = wctx.find_records(
+      "FacadeV21Item",
+      match_exp=@axiom.MatchExp::Eq("owner_id", @axiom.SqlValue::Text(u1_id)),
+      lock_mode=Some(@axiom.RowLockMode::ForUpdate),
+    )
+    assert_true(found_many.length() >= 1)
+    let locked = wctx.lock_records(
+      [
+        @axiom.LockRecordTarget::new("FacadeV21Item", it1_id),
+        @axiom.LockRecordTarget::new("FacadeV21User", u1_id),
+      ],
+      lock_mode=@axiom.RowLockMode::ForUpdate,
+    )
+    assert_eq(locked.length(), 2)
+    let _ = wctx.create_facts_batch("FacadeV21Item", [
+      Map([
+        ("code", @axiom.SqlValue::Text("IT-ACT")),
+        ("owner_id", @axiom.SqlValue::Text(u1_id)),
+      ]),
+    ])
+  })
+  let _ = rt.dispatch("lockAndBatch", @axiom.InteractionContext::new())
+
+  // BusinessTransactionScope: find_one(for_update), find_records(lock_mode), lock_records, with_savepoint, create_facts_batch
+  let bt_out = rt.controller.run_in_business_transaction(
+    @axiom.BusinessTransactionOptions::new(name="bt_facade_v21"),
+    async fn(bt) {
+      let one = bt.find_one(
+        "FacadeV21Item",
+        @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(it1_id)),
+        for_update=true,
+      )
+      assert_true(one is Some(_))
+      let many = bt.find_records(
+        "FacadeV21Item",
+        match_exp=@axiom.MatchExp::Eq("owner_id", @axiom.SqlValue::Text(u1_id)),
+        lock_mode=Some(@axiom.RowLockMode::ForUpdate),
+      )
+      assert_true(many.length() >= 2)
+      let locked = bt.lock_records(
+        [
+          @axiom.LockRecordTarget::new("FacadeV21Item", it1_id),
+          @axiom.LockRecordTarget::new("FacadeV21User", u1_id),
+        ],
+        lock_mode=@axiom.RowLockMode::ForUpdate,
+      )
+      assert_eq(locked.length(), 2)
+      bt.with_savepoint(async fn(sp) {
+        let rows = sp.create_facts_batch("FacadeV21Item", [
+          Map([
+            ("code", @axiom.SqlValue::Text("IT-BT")),
+            ("owner_id", @axiom.SqlValue::Text(u1_id)),
+          ]),
+        ])
+        rows.length()
+      })
+    },
+  )
+  assert_eq(bt_out.value, 1)
+
+  // OutboxEngine::fail_outbox(secret_values~) scrubs secrets from last_error
+  let ob = rt.outbox.unwrap()
+  let claimed = ob.claim_outbox_batch(drv, "facade-worker", limit=1)
+  assert_eq(claimed.length(), 1)
+  let _ = ob.fail_outbox(
+    drv,
+    claimed[0].id,
+    "facade-worker",
+    "upstream rejected GOV-SECRET-9988 token",
+    secret_values=["GOV-SECRET-9988"],
+  )
+  let failed_entry = ob.find_entry(drv, claimed[0].id).unwrap()
+  let last_err = failed_entry.last_error.unwrap()
+  assert_false(last_err.contains("GOV-SECRET-9988"))
+  assert_true(last_err.contains(@axiom.redacted_secret_placeholder))
+
+  // PiiErasureHook::on_erase_subject_with_context receives before_snapshots and external_blobs
+  let ctx_spy : FacadeContextAwarePiiHook = {
+    snapshot_count: 0,
+    blob_count: 0,
+    blob_uris: [],
+  }
+  rt.controller.register_pii_erasure_hook(ctx_spy)
+  let report = rt.controller.erase_subject(
+    "FacadeV21User",
+    u1_id,
+    @axiom.PiiErasureMode::Pseudonymize("anon"),
+  )
+  assert_true(report.fact_rows_pseudonymized >= 1)
+  assert_true(ctx_spy.snapshot_count >= 1)
+  assert_eq(ctx_spy.blob_count, 1)
+  assert_eq(ctx_spy.blob_uris.length(), 1)
+  let blob_trait : &@axiom.ExternalBlobStore = blob_store
+  assert_true(blob_trait.get(ctx_spy.blob_uris[0]) is None)
+  assert_eq(blob_store.len(), 0)
+  rt.close()
 }

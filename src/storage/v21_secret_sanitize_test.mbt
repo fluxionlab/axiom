@@ -1,5 +1,5 @@
 ///|
-test "REQ-06 sanitize_secret_text handles overlapping secrets, self-overlaps, placeholder collisions, and empty strings safely" {
+test "sanitize_secret_text handles overlapping secrets, self-overlaps, placeholder collisions, and empty strings safely" {
   assert_eq(@storage.sanitize_secret_text("", ["abc"]), "")
   assert_eq(@storage.sanitize_secret_text("plain", []), "plain")
   assert_eq(@storage.sanitize_secret_text("plain", ["", ""]), "plain")
@@ -82,7 +82,7 @@ async fn run_secret_pii_storage_error_test(
 }
 
 ///|
-async test "REQ-06 storage: SecretPii unique violation error scrubs plaintext on SQLite and PostgreSQL" {
+async test "storage: SecretPii unique violation error scrubs plaintext on SQLite and PostgreSQL" {
   let sqlite = @driver.SqliteDriver::open_memory()
   run_secret_pii_storage_error_test(sqlite)
   @driver.DatabaseDriver::close(sqlite)

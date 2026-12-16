@@ -1,5 +1,5 @@
 ///|
-test "REQ-06 core: FieldSensitivity::SecretPii helpers, validation, and Pass 4 propagation across views and payloads" {
+test "core: FieldSensitivity::SecretPii helpers, validation, and Pass 4 propagation across views and payloads" {
   // 1. Semantic helper checks across all 4 variants
   assert_false(@core.FieldSensitivity::Public.is_secret())
   assert_false(@core.FieldSensitivity::Public.is_pii())
@@ -166,7 +166,7 @@ test "REQ-06 core: FieldSensitivity::SecretPii helpers, validation, and Pass 4 p
 }
 
 ///|
-test "REQ-05 compile-time: Schema::compile unconditionally rejects FieldSensitivity::Pii and SecretPii on pure DataBased derived properties" {
+test "compile-time: Schema::compile unconditionally rejects FieldSensitivity::Pii and SecretPii on pure DataBased derived properties" {
   let item = @core.Entity::new("OrderItem", properties=[
     @core.Property::string("owner_id"),
     @core.Property::int("qty"),
@@ -311,7 +311,7 @@ test "REQ-05 compile-time: Schema::compile unconditionally rejects FieldSensitiv
 }
 
 ///|
-test "REQ-05 compile-time: allows @pii / @secret_pii on fact, RecordStateMachine, StateMachine, and ExternalProcess columns" {
+test "compile-time: allows @pii / @secret_pii on fact, RecordStateMachine, StateMachine, and ExternalProcess columns" {
   let ev = @core.Entity::new("JobEvent", properties=[
     @core.Property::string("job_id"),
     @core.Property::string("note"),
@@ -440,7 +440,7 @@ test "REQ-05 compile-time: allows @pii / @secret_pii on fact, RecordStateMachine
 }
 
 ///|
-test "REQ-05 compile-time: CompileOptions::strict() enforces declared PII subject_kind entities while default() stays backward compatible" {
+test "compile-time: CompileOptions::strict() enforces declared PII subject_kind entities while default() stays backward compatible" {
   let profile = @core.Entity::new("MemberProfile", properties=[
     @core.Property::string(
       "email",

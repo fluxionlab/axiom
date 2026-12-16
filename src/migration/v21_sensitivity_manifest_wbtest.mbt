@@ -126,7 +126,7 @@ async fn run_sensitivity_manifest_migration_test(
 }
 
 ///|
-async test "REQ-06 migration: MigrationManifest omits Public sensitivity (zero hash drift) and tracks Secret/Pii/SecretPii diffs on SQLite & PostgreSQL" {
+async test "migration: MigrationManifest omits Public sensitivity (zero hash drift) and tracks Secret/Pii/SecretPii diffs on SQLite & PostgreSQL" {
   let sqlite = @driver.SqliteDriver::open_memory()
   run_sensitivity_manifest_migration_test(sqlite)
   @driver.DatabaseDriver::close(sqlite)
