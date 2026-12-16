@@ -1,10 +1,10 @@
 ///|
 /// Axiom v2.1 runtime tests for:
-/// - `REQ-06` (`GetQueryOptions.include_distance_as` + `iterative_scan`, `Controller::find_records`/
+/// - Vector distance projection & iterative scan (`GetQueryOptions.include_distance_as` + `iterative_scan`, `Controller::find_records`/
 ///   `find_one`/`find_page`/`dispatch`, `DataPolicy.attribute_query` omitting `id` and vector column,
 ///   `TransactionalAudit` `capture_ids` preservation without leaking `id` or stripping distance,
 ///   `@secret`/`@secretPii` vector column distance rejection, and SQLite negative controls)
-/// - `REQ-07` (`Controller::hydrate_lookups` + all 6 `RecordReader` runtime contexts
+/// - Batch `KeyEquiJoin` lookup hydration (`Controller::hydrate_lookups` + all 6 `RecordReader` runtime contexts
 ///   `ConditionCheckContext` / `ActionWriteContext` / `AfterDispatchContext` /
 ///   `BusinessTransactionScope` / `PostCommitContext` / `SideEffectContext` +
 ///   Pass 4 `@secret`/`@secretPii` automatic redaction + `CountingDriver` constant $K = 3$ SQL count
@@ -180,7 +180,7 @@ fn build_rt_vector_schema() -> @core.Schema raise {
 }
 
 ///|
-async test "v2.1 runtime REQ-06: real PG GetQueryOptions include_distance_as + DataPolicy.attribute_query + TransactionalAudit + @secret vector guard + SQLite contract" {
+async test "v2.1 runtime vector distance: real PG GetQueryOptions include_distance_as + DataPolicy.attribute_query + TransactionalAudit + @secret vector guard + SQLite contract" {
   let schema = build_rt_vector_schema()
 
   // 1. SQLite runtime contract: iterative_scan safely ignored when no OrderBy::distance;
@@ -253,7 +253,7 @@ async test "v2.1 runtime REQ-06: real PG GetQueryOptions include_distance_as + D
   assert_true(sq_dist_unsupported)
   sq_drv.close()
 
-  // 2. Real PostgreSQL (pgvector 0.8.6) runtime end-to-end verification (R-05)
+  // 2. Real PostgreSQL (pgvector 0.8.6) runtime end-to-end verification (virtual distance column alignment & iterative scan)
   let _ : Unit = @driver.with_isolated_pg_db("v21_rt_vec_get", async fn(
     pg_drv,
   ) {
@@ -834,14 +834,14 @@ async fn run_rt_hydrate_suite(driver : &@driver.DatabaseDriver) -> Unit {
 }
 
 ///|
-async test "v2.1 runtime REQ-07: SQLite Controller & 6 runtime contexts hydrate_lookups constant K=3 SQL and Pass 4 secret redaction" {
+async test "v2.1 runtime lookup hydration: SQLite Controller & 6 runtime contexts hydrate_lookups constant K=3 SQL and Pass 4 secret redaction" {
   let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_rt_hydrate_suite(drv)
   drv.close()
 }
 
 ///|
-async test "v2.1 runtime REQ-07: PostgreSQL Controller & 6 runtime contexts hydrate_lookups constant K=3 SQL and Pass 4 secret redaction" {
+async test "v2.1 runtime lookup hydration: PostgreSQL Controller & 6 runtime contexts hydrate_lookups constant K=3 SQL and Pass 4 secret redaction" {
   let _ : Unit = @driver.with_isolated_pg_db("v21_rt_hydr", async fn(pg_drv) {
     let drv : &@driver.DatabaseDriver = pg_drv
     run_rt_hydrate_suite(drv)

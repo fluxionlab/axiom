@@ -496,7 +496,7 @@ async test "v2.1 pgvector real PostgreSQL: include_distance_as exactness, NULL v
       None => fail("expected find_one result")
     }
 
-    // 3. find_page(PageRequest::Offset, include_total=true & false, limit=0) — verifies R-05 column offset
+    // 3. find_page(PageRequest::Offset, include_total=true & false, limit=0) — verifies virtual distance and total_count column offset alignment
     let page1 = storage.find_page(
       drv,
       "VecDoc",

@@ -171,6 +171,7 @@ pub using @storage {
   type ColumnLogicalKind,
   type ColumnMapping,
   type CompiledCustomMatch,
+  type DecimalJsonMode,
   type DispatchIdempotencyClaimOutcome,
   type DispatchIdempotencyRow,
   type DispatchIdempotencyState,
@@ -178,14 +179,18 @@ pub using @storage {
   type ERStorage,
   type EntityMapping,
   type EntityToTableMap,
+  type EquiJoinLookupSpec,
   type ExternalBlobDescriptor,
   type FieldRefOp,
   type HavingExp,
+  type HnswIterativeScan,
   type HydratedNode,
   type HydratedNodeLinks,
   type HydratedRelation,
   type IdentityMapping,
   type InMemoryBlobStore,
+  type Int64JsonMode,
+  type JsonDecodeOptions,
   type ManagedConstraintKind,
   type ManagedConstraintObjectType,
   type ManagedConstraintSpec,
@@ -205,6 +210,7 @@ pub using @storage {
   type PropertyTypeMatchContext,
   type PropertyTypeRegistry,
   type Record,
+  type RecordJsonEncodeOptions,
   type RecordMutationEvent,
   type RelatedRecord,
   type RelationDirection,
@@ -229,9 +235,12 @@ pub using @storage {
   compile_managed_constraint_ddl,
   compile_managed_index_ddl,
   decode_decimal_for_column,
+  decode_entity_fields_json,
+  decode_interaction_payload_fields_json,
   dispatch_idempotency_key_hash,
   dispatch_idempotency_table_name,
   encode_decimal_for_column,
+  encode_record_json,
   external_blob_ref_marker_key,
   external_blob_uri_prefix,
   is_index_method_supported,
@@ -333,6 +342,8 @@ pub using @runtime {
   trait TelemetrySink,
   clock_tick_event_record_name,
   computation_spec_kind_key,
+  decode_entity_patch_json,
+  decode_interaction_payload_json,
   extract_deferred_trigger_due_at_ms,
   is_post_commit_phase_complete,
   max_post_commit_dispatch_depth,
@@ -724,8 +735,17 @@ pub async fn ManagedRuntime::find_one(
   match_exp : MatchExp,
   query~ : AttributeQuery = AttributeQuery::All,
   modifier~ : Modifier? = None,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : HnswIterativeScan? = None,
 ) -> Record? raise RuntimeError {
-  self.controller.find_one(record_name, match_exp, query~, modifier~)
+  self.controller.find_one(
+    record_name,
+    match_exp,
+    query~,
+    modifier~,
+    include_distance_as~,
+    iterative_scan~,
+  )
 }
 
 ///|
@@ -736,8 +756,17 @@ pub async fn ManagedRuntime::find_records(
   match_exp~ : MatchExp = MatchExp::All,
   query~ : AttributeQuery = AttributeQuery::All,
   modifier~ : Modifier? = None,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : HnswIterativeScan? = None,
 ) -> Array[Record] raise RuntimeError {
-  self.controller.find_records(record_name, match_exp~, query~, modifier~)
+  self.controller.find_records(
+    record_name,
+    match_exp~,
+    query~,
+    modifier~,
+    include_distance_as~,
+    iterative_scan~,
+  )
 }
 
 ///|
@@ -750,6 +779,8 @@ pub async fn ManagedRuntime::find_page(
   order_by~ : Array[OrderBy] = [],
   page~ : PageRequest,
   include_total~ : Bool = false,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : HnswIterativeScan? = None,
 ) -> PageResult raise RuntimeError {
   self.controller.find_page(
     record_name,
@@ -758,7 +789,57 @@ pub async fn ManagedRuntime::find_page(
     order_by~,
     page~,
     include_total~,
+    include_distance_as~,
+    iterative_scan~,
   )
+}
+
+///|
+/// Batch-hydrates cross-entity equi-join lookups onto `records` in constant SQL
+/// queries while automatically stripping `@secret`/`@secretPii` columns.
+pub async fn ManagedRuntime::hydrate_lookups(
+  self : ManagedRuntime,
+  records : Array[Record],
+  lookups : Array[EquiJoinLookupSpec],
+) -> Array[Record] raise RuntimeError {
+  self.controller.hydrate_lookups(records, lookups)
+}
+
+///|
+/// Decodes an incoming JSON interaction payload against this runtime's compiled `Schema`.
+pub fn ManagedRuntime::decode_interaction_payload_json(
+  self : ManagedRuntime,
+  interaction_name : String,
+  raw : Json,
+  allow_unknown_fields~ : Bool = false,
+) -> Map[String, SqlValue] raise RuntimeError {
+  self.controller.decode_interaction_payload_json(
+    interaction_name,
+    raw,
+    allow_unknown_fields~,
+  )
+}
+
+///|
+/// Decodes an entity patch JSON object against this runtime's compiled `Schema`.
+pub fn ManagedRuntime::decode_entity_patch_json(
+  self : ManagedRuntime,
+  entity_name : String,
+  raw : Json,
+  options~ : JsonDecodeOptions = JsonDecodeOptions::default(),
+) -> Map[String, SqlValue] raise RuntimeError {
+  self.controller.decode_entity_patch_json(entity_name, raw, options~)
+}
+
+///|
+/// Encodes a `Record` into schema-aware lossless JSON with Pass 4 `@secret`/`@secretPii` stripping.
+pub fn ManagedRuntime::encode_record_json(
+  self : ManagedRuntime,
+  record_name : String,
+  record : Record,
+  options~ : RecordJsonEncodeOptions = RecordJsonEncodeOptions::default(),
+) -> Json {
+  self.controller.encode_record_json(record_name, record, options~)
 }
 
 ///|

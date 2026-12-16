@@ -59,6 +59,14 @@ pub fn declare_migration_compatibility(@migration.MigrationManifest, @migration.
 
 pub fn decode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise @storage.StorageError
 
+pub fn decode_entity_fields_json(@core.Schema, String, @json.Json, options? : @storage.JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise @storage.StorageError
+
+pub fn decode_entity_patch_json(@core.Schema, String, @json.Json, options? : @storage.JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
+
+pub fn decode_interaction_payload_fields_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise @storage.StorageError
+
+pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
+
 pub let default_migration_lock_lease_ttl_ms : Int64
 
 pub async fn discard_unfinished_migration_run(&@driver.DatabaseDriver, String) -> Bool raise @migration.MigrationError
@@ -70,6 +78,8 @@ pub let dispatch_idempotency_table_name : String
 pub async fn drain_due_triggers(@runtime.Controller, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> Array[@async_computations.DrainTriggerOutcome] raise @async_computations.AsyncError
 
 pub fn encode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise @storage.StorageError
+
+pub fn encode_record_json(@core.Schema, String, @storage.Record, options? : @storage.RecordJsonEncodeOptions) -> @json.Json
 
 pub fn encode_scoped_sequence_key(@core.ScopedSequenceSpec, Map[String, @driver.SqlValue]) -> String raise @runtime.RuntimeError
 
@@ -221,14 +231,18 @@ pub async fn ManagedRuntime::close(Self) -> Unit raise @driver.DriverError
 pub async fn ManagedRuntime::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise @runtime.RuntimeError
 pub async fn ManagedRuntime::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise @runtime.RuntimeError
 pub async fn ManagedRuntime::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise @runtime.RuntimeError
+pub fn ManagedRuntime::decode_entity_patch_json(Self, String, @json.Json, options? : @storage.JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
+pub fn ManagedRuntime::decode_interaction_payload_json(Self, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
 pub async fn ManagedRuntime::dispatch(Self, String, @runtime.InteractionContext, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
 pub async fn ManagedRuntime::dispatch_internal(Self, String, @runtime.InteractionContext, credential? : @runtime.InternalDispatchCredential, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
 pub async fn ManagedRuntime::drain_due_triggers(Self, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> Array[@async_computations.DrainTriggerOutcome] raise @async_computations.AsyncError
-pub async fn ManagedRuntime::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> @storage.Record? raise @runtime.RuntimeError
-pub async fn ManagedRuntime::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise @runtime.RuntimeError
-pub async fn ManagedRuntime::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> Array[@storage.Record] raise @runtime.RuntimeError
+pub fn ManagedRuntime::encode_record_json(Self, String, @storage.Record, options? : @storage.RecordJsonEncodeOptions) -> @json.Json
+pub async fn ManagedRuntime::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.Record? raise @runtime.RuntimeError
+pub async fn ManagedRuntime::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise @runtime.RuntimeError
+pub async fn ManagedRuntime::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> Array[@storage.Record] raise @runtime.RuntimeError
 pub async fn ManagedRuntime::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise @runtime.RuntimeError
 pub async fn ManagedRuntime::get_global_value(Self, String) -> @driver.SqlValue? raise @runtime.RuntimeError
+pub async fn ManagedRuntime::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise @runtime.RuntimeError
 pub fn ManagedRuntime::new_worker(Self, config? : @async_computations.ManagedWorkerConfig) -> @async_computations.ManagedWorker
 pub fn ManagedRuntime::now_ms(Self) -> Int64
 pub async fn ManagedRuntime::settle_external_process(Self, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> @async_computations.SettleOutcome raise @async_computations.AsyncError
@@ -466,6 +480,8 @@ pub using @migration {type DatabaseCatalog}
 
 pub using @core {type DecimalError}
 
+pub using @storage {type DecimalJsonMode}
+
 pub using @core {type DecimalValue}
 
 pub type DefaultGeneratorFn = (String, String, @storage.Record, Int64) -> @driver.SqlValue raise @migration.MigrationError
@@ -527,6 +543,8 @@ pub using @core {type EntityRetention}
 pub using @runtime {type EntityRetentionHookOutcome}
 
 pub using @storage {type EntityToTableMap}
+
+pub using @storage {type EquiJoinLookupSpec}
 
 pub using @core {type EventDepSpec}
 
@@ -590,6 +608,8 @@ pub using @storage {type HavingExp}
 
 pub using @core {type HierarchyDirection}
 
+pub using @storage {type HnswIterativeScan}
+
 pub using @storage {type HydratedNode}
 
 pub using @storage {type HydratedNodeLinks}
@@ -616,6 +636,8 @@ pub using @core {type IndexSpec}
 
 pub using @core {type InferredIndexSpec}
 
+pub using @storage {type Int64JsonMode}
+
 pub using @core {type Interaction}
 
 pub using @runtime {type InteractionContext}
@@ -633,6 +655,8 @@ pub using @driver {type IsolationLevel}
 pub using @core {type JoinDirection}
 
 pub using @core {type JoinKeySpec}
+
+pub using @storage {type JsonDecodeOptions}
 
 pub using @core {type KeyEquiJoinPair}
 
@@ -859,6 +883,8 @@ pub using @migration {type RecomputeExecutionOutcome}
 pub using @storage {type Record}
 
 pub using @core {type RecordAnalysisPlan}
+
+pub using @storage {type RecordJsonEncodeOptions}
 
 pub using @storage {type RecordMutationEvent}
 
