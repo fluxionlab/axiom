@@ -259,6 +259,34 @@ pub fn Data::new(record_name : String, policy~ : DataPolicy? = None) -> Data {
 }
 
 ///|
+/// Declarative PII erasure mode for `Interaction.auto_erase_subject`.
+#derive(Eq, Debug)
+pub(all) enum AutoEraseMode {
+  Erase
+  Pseudonymize(String)
+}
+
+///|
+/// Declarative same-transaction tail-phase subject PII erasure specification attached to an `Interaction`.
+/// Executes atomically in the interaction's database transaction after action writes and reactive
+/// propagation, while external blob deletion stays strictly post-commit.
+#derive(Eq, Debug)
+pub(all) struct AutoEraseSubjectSpec {
+  subject_kind : String
+  subject_id_path : String
+  mode : AutoEraseMode
+}
+
+///|
+pub fn AutoEraseSubjectSpec::new(
+  subject_kind~ : String,
+  subject_id_path~ : String,
+  mode~ : AutoEraseMode = AutoEraseMode::Erase,
+) -> AutoEraseSubjectSpec {
+  { subject_kind, subject_id_path, mode, }
+}
+
+///|
 /// Immutable declarative user/system interaction specification.
 #derive(Eq, Debug)
 pub(all) struct Interaction {
@@ -273,6 +301,7 @@ pub(all) struct Interaction {
   visibility : InteractionVisibility
   persistence : EventPersistence
   read_consistency : ReadConsistency
+  auto_erase_subject : AutoEraseSubjectSpec?
 }
 
 ///|
@@ -288,6 +317,7 @@ pub fn Interaction::new(
   visibility~ : InteractionVisibility = InteractionVisibility::Protected,
   persistence~ : EventPersistence = EventPersistence::Auto,
   read_consistency~ : ReadConsistency = ReadConsistency::Primary,
+  auto_erase_subject~ : AutoEraseSubjectSpec? = None,
 ) -> Interaction {
   {
     name,
@@ -301,6 +331,7 @@ pub fn Interaction::new(
     visibility,
     persistence,
     read_consistency,
+    auto_erase_subject,
   }
 }
 
@@ -317,6 +348,7 @@ pub fn Interaction::public(
   event_entity_name~ : String = interaction_event_entity_name,
   persistence~ : EventPersistence = EventPersistence::Auto,
   read_consistency~ : ReadConsistency = ReadConsistency::Primary,
+  auto_erase_subject~ : AutoEraseSubjectSpec? = None,
 ) -> Interaction {
   Interaction::new(
     name~,
@@ -330,5 +362,38 @@ pub fn Interaction::public(
     visibility=InteractionVisibility::Public,
     persistence~,
     read_consistency~,
+    auto_erase_subject~,
+  )
+}
+
+///|
+/// Convenience constructor for an `Internal` interaction restricted to internal framework subsystems
+/// (such as `_ScheduledTrigger_`) or callers presenting an explicit internal dispatch credential.
+pub fn Interaction::internal(
+  name~ : String,
+  action~ : Action,
+  payload~ : Payload? = None,
+  conditions~ : Conditions? = None,
+  data~ : Data? = None,
+  admission_snapshot~ : AdmissionSnapshot? = None,
+  idempotency~ : IdempotencySpec? = None,
+  event_entity_name~ : String = interaction_event_entity_name,
+  persistence~ : EventPersistence = EventPersistence::Auto,
+  read_consistency~ : ReadConsistency = ReadConsistency::Primary,
+  auto_erase_subject~ : AutoEraseSubjectSpec? = None,
+) -> Interaction {
+  Interaction::new(
+    name~,
+    action~,
+    payload~,
+    conditions~,
+    data~,
+    admission_snapshot~,
+    idempotency~,
+    event_entity_name~,
+    visibility=InteractionVisibility::Internal,
+    persistence~,
+    read_consistency~,
+    auto_erase_subject~,
   )
 }

@@ -3401,13 +3401,15 @@ fn enforce_theorem_3_fail_closed_policies(
     return
   }
   for it in schema.interactions {
-    if it.visibility == InteractionVisibility::Protected {
-      if schema.effective_conditions(it.name) is None {
-        raise SchemaError::UnprotectedInteraction(
-          interaction=it.name,
-          detail="Protected interaction '\{it.name}' has no effective admission policy; add inline conditions, attach a PolicyBinding, or mark InteractionVisibility::Public",
-        )
-      }
+    match it.visibility {
+      InteractionVisibility::Protected =>
+        if schema.effective_conditions(it.name) is None {
+          raise SchemaError::UnprotectedInteraction(
+            interaction=it.name,
+            detail="Protected interaction '\{it.name}' has no effective admission policy; add inline conditions, attach a PolicyBinding, or mark InteractionVisibility::Public",
+          )
+        }
+      InteractionVisibility::Public | InteractionVisibility::Internal => ()
     }
   }
 }
@@ -3464,6 +3466,48 @@ fn validate_pii_annotations(
   for r in schema.relations {
     for p in r.declared_properties() {
       check_record_prop(r.name, p)
+    }
+  }
+  for it in schema.interactions {
+    match it.auto_erase_subject {
+      Some(spec) => {
+        if it.action.kind == ActionKind::Get {
+          raise SchemaError::InvalidInteraction(
+            interaction=it.name,
+            detail="ActionKind::Get interaction '\{it.name}' cannot declare auto_erase_subject",
+          )
+        }
+        if spec.subject_kind.trim().length() == 0 {
+          raise SchemaError::InvalidInteraction(
+            interaction=it.name,
+            detail="auto_erase_subject.subject_kind must not be empty",
+          )
+        }
+        if !is_valid_dotted_path(spec.subject_id_path) {
+          raise SchemaError::InvalidInteraction(
+            interaction=it.name,
+            detail="auto_erase_subject.subject_id_path '\{spec.subject_id_path}' must be a valid dotted path",
+          )
+        }
+        match spec.mode {
+          AutoEraseMode::Pseudonymize(tok) if tok.trim().length() == 0 =>
+            raise SchemaError::InvalidInteraction(
+              interaction=it.name,
+              detail="auto_erase_subject Pseudonymize token must not be empty",
+            )
+          _ => ()
+        }
+        if options.enforce_pii_subject_entities &&
+          !idx.entity_map.contains(spec.subject_kind) {
+          raise SchemaError::UnknownReference(
+            owner_kind="AutoEraseSubjectSpec",
+            owner_name=it.name,
+            ref_kind="Entity",
+            ref_name=spec.subject_kind,
+          )
+        }
+      }
+      None => ()
     }
   }
   if options.enforce_pii_subject_entities {

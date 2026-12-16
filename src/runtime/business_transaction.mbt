@@ -102,6 +102,7 @@ pub struct BusinessTransactionScope {
   priv retry_backoff_ms : Array[Int32]
   priv deferred : Array[DeferredPostCommitItem]
   priv deferred_telemetry : Array[TelemetryEvent]
+  priv pending_blobs_to_delete : Array[@storage.ExternalBlobDescriptor]
   priv direct_events : Array[@storage.RecordMutationEvent]
   priv direct_secret_values : Array[String]
   priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
@@ -235,17 +236,40 @@ pub fn BusinessTransactionScope::rerun_create_mutation_side_effects(
 }
 
 ///|
+/// Dispatches an `InteractionVisibility::Internal` (or any) interaction inside this business
+/// transaction authorized with an explicit `InternalDispatchCredential`.
+pub async fn BusinessTransactionScope::dispatch_internal(
+  self : BusinessTransactionScope,
+  interaction_name : String,
+  ctx : InteractionContext,
+  credential~ : InternalDispatchCredential = InternalDispatchCredential::system(
+    "internal",
+  ),
+  max_retries~ : Int32? = None,
+  query~ : GetQueryOptions? = None,
+) -> DispatchResult raise RuntimeError {
+  self.dispatch(
+    interaction_name,
+    ctx,
+    max_retries~,
+    query~,
+    internal_credential=Some(credential),
+  )
+}
+
+///|
 /// Dispatches an interaction inside this business transaction using a dedicated `SAVEPOINT`
 /// per attempt. Reuses the outer transaction handle (`ReadExecutor::Tx`) for `ReadOnlyQuery`
 /// `ActionKind::Get` interactions so read-your-own-writes is preserved without writing
 /// `_InteractionEvent_`, and defers Stage P (`post_commit` + `RecordMutationSideEffect`)
-/// for transactional dispatches until the outer business transaction commits.
+/// and post-commit external blob reclamation until the outer business transaction commits.
 pub async fn BusinessTransactionScope::dispatch(
   self : BusinessTransactionScope,
   interaction_name : String,
   ctx : InteractionContext,
   max_retries~ : Int32? = None,
   query~ : GetQueryOptions? = None,
+  internal_credential~ : InternalDispatchCredential? = None,
 ) -> DispatchResult raise RuntimeError {
   self.assert_usable()
   let effective_max_retries = match max_retries {
@@ -271,6 +295,7 @@ pub async fn BusinessTransactionScope::dispatch(
       Some(i) => i
       None => raise RuntimeError::UnknownInteraction(interaction_name)
     }
+    enforce_internal_visibility_gate(interaction, internal_credential)
     validate_payload(interaction, ctx)
     let plan_opt = self.controller.schema
       .plan()
@@ -356,6 +381,7 @@ pub async fn BusinessTransactionScope::dispatch(
     let mut final_outcome : DispatchOutcome? = None
     let mut final_after_ctx : Map[String, Json] = Map([])
     let mut final_payload_json : String? = None
+    let mut final_blobs_to_delete : Array[@storage.ExternalBlobDescriptor] = []
 
     for ;; {
       attempts_done = attempts_done + 1
@@ -365,7 +391,7 @@ pub async fn BusinessTransactionScope::dispatch(
         err => raise RuntimeError::Driver(err)
       }
       try {
-        let (ev_id, events, data, outcome, after_ctx, persisted_payload_json) = self.controller.execute_dispatch_attempt_in_tx(
+        let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
           self.tx,
           interaction,
           plan_opt,
@@ -382,12 +408,13 @@ pub async fn BusinessTransactionScope::dispatch(
         self.tx.release_savepoint(sp_name) catch {
           err => raise RuntimeError::Driver(err)
         }
-        final_ev_id = ev_id
-        final_events = events
-        final_data = data
-        final_outcome = outcome
-        final_after_ctx = after_ctx
-        final_payload_json = persisted_payload_json
+        final_ev_id = attempt_out.event_id
+        final_events = attempt_out.events
+        final_data = attempt_out.data
+        final_outcome = attempt_out.outcome
+        final_after_ctx = attempt_out.after_dispatch_context
+        final_payload_json = attempt_out.persisted_payload_json
+        final_blobs_to_delete = attempt_out.blobs_to_delete
         break
       } catch {
         err => {
@@ -439,6 +466,9 @@ pub async fn BusinessTransactionScope::dispatch(
     )
 
     if final_outcome != Some(DispatchOutcome::Replayed) {
+      for desc in final_blobs_to_delete {
+        self.pending_blobs_to_delete.push(desc)
+      }
       let emit_telemetry = match plan_opt {
         Some(p) => p.emit_telemetry
         None => false
@@ -557,6 +587,7 @@ pub async fn[T] BusinessTransactionScope::with_savepoint(
   let saved_direct_secret_len = self.direct_secret_values.length()
   let saved_deferred_len = self.deferred.length()
   let saved_telemetry_len = self.deferred_telemetry.length()
+  let saved_blobs_len = self.pending_blobs_to_delete.length()
   let saved_baselines = clone_tx_baseline_snapshots(self.tx_baseline_snapshots)
   self.tx.savepoint(sp_name) catch {
     err => raise RuntimeError::Driver(err)
@@ -595,6 +626,7 @@ pub async fn[T] BusinessTransactionScope::with_savepoint(
       truncate_array(self.direct_secret_values, saved_direct_secret_len)
       truncate_array(self.deferred, saved_deferred_len)
       truncate_array(self.deferred_telemetry, saved_telemetry_len)
+      truncate_array(self.pending_blobs_to_delete, saved_blobs_len)
       restore_tx_baseline_snapshots(self.tx_baseline_snapshots, saved_baselines)
       self.controller.notify_rollback(self.tx.tx_id())
       raise sanitize_runtime_error_with_keys(
@@ -1636,6 +1668,7 @@ pub async fn[T] Controller::run_in_business_transaction(
       retry_backoff_ms: options.retry_backoff_ms,
       deferred: [],
       deferred_telemetry: [],
+      pending_blobs_to_delete: [],
       direct_events: [],
       direct_secret_values: [],
       tx_baseline_snapshots: Map([]),
@@ -1684,6 +1717,7 @@ pub async fn[T] Controller::run_in_business_transaction(
           bt.aborted = true
           bt.deferred.clear()
           bt.deferred_telemetry.clear()
+          bt.pending_blobs_to_delete.clear()
           bt.direct_events.clear()
           bt.direct_secret_values.clear()
           bt.tx_baseline_snapshots.clear()
@@ -1698,9 +1732,16 @@ pub async fn[T] Controller::run_in_business_transaction(
     }
   }
 
-  let (deferred_items, deferred_telemetry, direct_events, direct_secret_values) : (
+  let (
+    deferred_items,
+    deferred_telemetry,
+    pending_blobs,
+    direct_events,
+    direct_secret_values,
+  ) : (
     Array[DeferredPostCommitItem],
     Array[TelemetryEvent],
+    Array[@storage.ExternalBlobDescriptor],
     Array[@storage.RecordMutationEvent],
     Array[String],
   ) = match scope_opt {
@@ -1710,15 +1751,21 @@ pub async fn[T] Controller::run_in_business_transaction(
       bt.deferred.clear()
       let drained_tel = bt.deferred_telemetry.copy()
       bt.deferred_telemetry.clear()
+      let drained_blobs = bt.pending_blobs_to_delete.copy()
+      bt.pending_blobs_to_delete.clear()
       let drained_direct = bt.direct_events.copy()
       bt.direct_events.clear()
       let drained_secrets = bt.direct_secret_values.copy()
       bt.direct_secret_values.clear()
       bt.tx_baseline_snapshots.clear()
-      (drained, drained_tel, drained_direct, drained_secrets)
+      (drained, drained_tel, drained_blobs, drained_direct, drained_secrets)
     }
-    None => ([], [], [], [])
+    None => ([], [], [], [], [])
   }
+
+  // Strictly post-commit: reclaim all external blobs queued by committed
+  // same-transaction tail-phase subject erasures only after outer COMMIT succeeded.
+  self.reclaim_committed_external_blobs(pending_blobs)
 
   for tel_ev in deferred_telemetry {
     self.emit_telemetry_best_effort(tel_ev)

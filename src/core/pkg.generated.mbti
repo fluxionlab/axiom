@@ -125,6 +125,20 @@ pub(all) enum AsyncFreshnessStrategy {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum AutoEraseMode {
+  Erase
+  Pseudonymize(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AutoEraseSubjectSpec {
+  subject_kind : String
+  subject_id_path : String
+  mode : AutoEraseMode
+}
+pub fn AutoEraseSubjectSpec::new(subject_kind~ : String, subject_id_path~ : String, mode? : AutoEraseMode) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) struct AverageSpec {
   record_name : String
   property_name : String?
@@ -638,9 +652,11 @@ pub(all) struct Interaction {
   visibility : InteractionVisibility
   persistence : EventPersistence
   read_consistency : ReadConsistency
+  auto_erase_subject : AutoEraseSubjectSpec?
 }
-pub fn Interaction::new(name~ : String, action~ : Action, payload? : Payload?, conditions? : Conditions?, data? : Data?, admission_snapshot? : AdmissionSnapshot?, idempotency? : IdempotencySpec?, event_entity_name? : String, visibility? : InteractionVisibility, persistence? : EventPersistence, read_consistency? : ReadConsistency) -> Self
-pub fn Interaction::public(name~ : String, action~ : Action, payload? : Payload?, conditions? : Conditions?, data? : Data?, admission_snapshot? : AdmissionSnapshot?, idempotency? : IdempotencySpec?, event_entity_name? : String, persistence? : EventPersistence, read_consistency? : ReadConsistency) -> Self
+pub fn Interaction::internal(name~ : String, action~ : Action, payload? : Payload?, conditions? : Conditions?, data? : Data?, admission_snapshot? : AdmissionSnapshot?, idempotency? : IdempotencySpec?, event_entity_name? : String, persistence? : EventPersistence, read_consistency? : ReadConsistency, auto_erase_subject? : AutoEraseSubjectSpec?) -> Self
+pub fn Interaction::new(name~ : String, action~ : Action, payload? : Payload?, conditions? : Conditions?, data? : Data?, admission_snapshot? : AdmissionSnapshot?, idempotency? : IdempotencySpec?, event_entity_name? : String, visibility? : InteractionVisibility, persistence? : EventPersistence, read_consistency? : ReadConsistency, auto_erase_subject? : AutoEraseSubjectSpec?) -> Self
+pub fn Interaction::public(name~ : String, action~ : Action, payload? : Payload?, conditions? : Conditions?, data? : Data?, admission_snapshot? : AdmissionSnapshot?, idempotency? : IdempotencySpec?, event_entity_name? : String, persistence? : EventPersistence, read_consistency? : ReadConsistency, auto_erase_subject? : AutoEraseSubjectSpec?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct InteractionExecutionPlan {
@@ -669,6 +685,7 @@ pub(all) struct InteractionExecutionPlan {
 pub(all) enum InteractionVisibility {
   Public
   Protected
+  Internal
 }
 
 #derive(Eq, @debug.Debug)

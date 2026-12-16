@@ -373,6 +373,14 @@ pub fn GenerateMigrationDiffOptions::default() -> Self
 pub fn GenerateMigrationDiffOptions::new(include_destructive_scope? : Bool, dry_run? : Bool, seed_mode? : ScopedSequenceSeedMode) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct InteractionManifest {
+  name : String
+  visibility : String?
+  auto_erase_subject_json : @json.Json?
+  signature : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ManagedConstraintManifest {
   kind : @storage.ManagedConstraintKind
   object_type : @storage.ManagedConstraintObjectType
@@ -617,6 +625,7 @@ pub(all) struct MigrationManifest {
   computations : Array[ComputationManifest]
   sequences : Array[ScopedSequenceManifest]
   policy_bindings : Array[PolicyBindingManifest]
+  interactions : Array[InteractionManifest]
   outboxes : Array[OutboxManifest]
   scheduled_triggers : Array[ScheduledTriggerManifest]
   external_processes : Array[ExternalProcessManifest]

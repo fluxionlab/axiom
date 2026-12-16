@@ -14,6 +14,8 @@ pub using @core {
   type AnySpec,
   type AsyncConfig,
   type AsyncFreshnessStrategy,
+  type AutoEraseMode,
+  type AutoEraseSubjectSpec,
   type AverageSpec,
   type BindingTarget,
   type BoolExp,
@@ -289,6 +291,7 @@ pub using @runtime {
   type InMemoryTelemetrySink,
   type IncrementalPlan,
   type InteractionContext,
+  type InternalDispatchCredential,
   type LockRecordTarget,
   type ManualClock,
   type NodeId,
@@ -328,13 +331,16 @@ pub using @runtime {
   trait TelemetrySink,
   clock_tick_event_record_name,
   computation_spec_kind_key,
+  extract_deferred_trigger_due_at_ms,
   is_post_commit_phase_complete,
+  max_post_commit_dispatch_depth,
   read_count,
   read_one,
   read_page,
   read_records,
   read_relations,
   sanitize_runtime_error,
+  scheduled_trigger_defer_due_at_key,
 }
 
 ///|
@@ -476,6 +482,7 @@ pub using @migration {
   type FactPropertyBackfillPlan,
   type FaultInjectingDriver,
   type GenerateMigrationDiffOptions,
+  type InteractionManifest,
   type ManagedConstraintManifest,
   type ManagedIndexManifest,
   type MigrationAuditMode,
@@ -881,6 +888,26 @@ pub async fn ManagedRuntime::dispatch(
   options~ : DispatchOptions = DispatchOptions::default(),
 ) -> DispatchResult raise RuntimeError {
   self.controller.dispatch(interaction_name, ctx, options~)
+}
+
+///|
+/// Dispatches an `InteractionVisibility::Internal` (or any) interaction through
+/// the managed controller with an explicit `InternalDispatchCredential`.
+pub async fn ManagedRuntime::dispatch_internal(
+  self : ManagedRuntime,
+  interaction_name : String,
+  ctx : InteractionContext,
+  credential~ : InternalDispatchCredential = InternalDispatchCredential::system(
+    "internal",
+  ),
+  options~ : DispatchOptions = DispatchOptions::default(),
+) -> DispatchResult raise RuntimeError {
+  self.controller.dispatch_internal(
+    interaction_name,
+    ctx,
+    credential~,
+    options~,
+  )
 }
 
 ///|

@@ -1353,6 +1353,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
     let skip_scheduler_wakeup = if is_get {
       !persist_interaction_event || reachable_computation_ids.length() == 0
     } else {
+      it.auto_erase_subject is None &&
       reachable_computation_ids.length() == 0 &&
       (it.data is Some(_) || dep_graph.nodes.length() == 0)
     }

@@ -331,3 +331,106 @@ test "MigrationManifest ExternalProcessSpec co_owned_properties and settle_host_
   let decoded = MigrationManifest::from_json(m_both.to_json())
   assert_eq(decoded, m_both)
 }
+
+///|
+test "MigrationManifest omits default interactions and deterministically encodes InteractionVisibility::Internal and auto_erase_subject" {
+  let build_inter_schema = fn(
+    vis : @core.InteractionVisibility,
+    auto_erase : @core.AutoEraseSubjectSpec?,
+  ) -> @core.Schema raise @core.SchemaError {
+    let user = @core.Entity::new("User", properties=[
+      @core.Property::string(
+        "email",
+        sensitivity=@core.FieldSensitivity::Pii(
+          subject_kind="User",
+          subject_key_path="id",
+        ),
+      ),
+    ])
+    let conds : @core.Conditions? = match vis {
+      @core.InteractionVisibility::Protected =>
+        Some(
+          @core.Conditions::single(
+            @core.Condition::new("auth", handler_name=Some("check_auth")),
+          ),
+        )
+      @core.InteractionVisibility::Public
+      | @core.InteractionVisibility::Internal => None
+    }
+    let inter = @core.Interaction::new(
+      name="ManageAccount",
+      action=@core.Action::new("ManageAccount", kind=@core.ActionKind::Delete),
+      conditions=conds,
+      visibility=vis,
+      auto_erase_subject=auto_erase,
+    )
+    @core.Schema::compile([
+      @core.SchemaModule::new("man_inter_mod", entities=[user], interactions=[
+        inter,
+      ]),
+    ])
+  }
+
+  // Defaults (Public or Protected, auto_erase_subject = None) omit "interactions" completely (zero hash drift)
+  let m_pub = build_migration_manifest(
+    build_inter_schema(@core.InteractionVisibility::Public, None),
+  )
+  let pub_json = m_pub.to_canonical_json_string()
+  assert_eq(m_pub.interactions.length(), 0)
+  assert_false(pub_json.contains("\"interactions\""))
+  assert_false(pub_json.contains("auto_erase_subject"))
+
+  let m_prot = build_migration_manifest(
+    build_inter_schema(@core.InteractionVisibility::Protected, None),
+  )
+  let prot_json = m_prot.to_canonical_json_string()
+  assert_eq(m_prot.interactions.length(), 0)
+  assert_false(prot_json.contains("\"interactions\""))
+
+  // Non-default InteractionVisibility::Internal is encoded as "Internal" and changes model_hash
+  let m_int = build_migration_manifest(
+    build_inter_schema(@core.InteractionVisibility::Internal, None),
+  )
+  let int_json = m_int.to_canonical_json_string()
+  assert_eq(m_int.interactions.length(), 1)
+  assert_eq(m_int.interactions[0].visibility, Some("Internal"))
+  assert_true(m_int.interactions[0].auto_erase_subject_json is None)
+  assert_true(int_json.contains("\"visibility\":\"Internal\""))
+  assert_false(int_json.contains("auto_erase_subject"))
+  assert_true(m_int.model_hash != m_pub.model_hash)
+
+  // Non-default auto_erase_subject (Erase vs Pseudonymize) changes model_hash deterministically
+  let ae_erase = @core.AutoEraseSubjectSpec::new(
+    subject_kind="User",
+    subject_id_path="user_id",
+    mode=@core.AutoEraseMode::Erase,
+  )
+  let ae_pseudo = @core.AutoEraseSubjectSpec::new(
+    subject_kind="User",
+    subject_id_path="user_id",
+    mode=@core.AutoEraseMode::Pseudonymize("[ANON]"),
+  )
+  let m_erase = build_migration_manifest(
+    build_inter_schema(@core.InteractionVisibility::Public, Some(ae_erase)),
+  )
+  let m_pseudo = build_migration_manifest(
+    build_inter_schema(@core.InteractionVisibility::Public, Some(ae_pseudo)),
+  )
+  let erase_json = m_erase.to_canonical_json_string()
+  let pseudo_json = m_pseudo.to_canonical_json_string()
+  assert_true(erase_json.contains("\"auto_erase_subject\""))
+  assert_true(erase_json.contains("\"tag\":\"Erase\""))
+  assert_true(pseudo_json.contains("\"tag\":\"Pseudonymize\""))
+  assert_true(pseudo_json.contains("\"[ANON]\""))
+  assert_true(m_erase.model_hash != m_pub.model_hash)
+  assert_true(m_pseudo.model_hash != m_erase.model_hash)
+
+  // Combined Internal + auto_erase_subject round-trips cleanly through JSON codec
+  let m_both = build_migration_manifest(
+    build_inter_schema(@core.InteractionVisibility::Internal, Some(ae_pseudo)),
+  )
+  assert_true(m_both.model_hash != m_int.model_hash)
+  assert_true(m_both.model_hash != m_pseudo.model_hash)
+  let decoded = MigrationManifest::from_json(m_both.to_json())
+  assert_eq(decoded, m_both)
+}

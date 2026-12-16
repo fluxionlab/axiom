@@ -19,7 +19,34 @@ pub fn GetQueryOptions::new(
 }
 
 ///|
-/// Transaction isolation, retry, and optional read-query policy for `Controller::dispatch`.
+/// Opaque capability token authorizing dispatch of `InteractionVisibility::Internal`
+/// interactions by internal framework subsystems (such as `_ScheduledTrigger_`) or
+/// explicit system callers.
+#derive(Eq, Debug)
+pub struct InternalDispatchCredential {
+  priv caller : String
+}
+
+///|
+/// Mints a system `InternalDispatchCredential` tagged with a non-empty caller identity.
+pub fn InternalDispatchCredential::system(
+  caller : String,
+) -> InternalDispatchCredential {
+  let trimmed = caller.trim().to_owned()
+  { caller: if trimmed.length() > 0 { trimmed } else { "system" }, }
+}
+
+///|
+/// Returns the caller identity attached to this internal dispatch credential.
+pub fn InternalDispatchCredential::caller(
+  self : InternalDispatchCredential,
+) -> String {
+  self.caller
+}
+
+///|
+/// Transaction isolation, retry, optional read-query policy, and optional internal
+/// dispatch credential for `Controller::dispatch`.
 #derive(Eq, Debug)
 pub(all) struct DispatchOptions {
   isolation : @driver.IsolationLevel
@@ -27,6 +54,7 @@ pub(all) struct DispatchOptions {
   max_retries : Int32
   retry_backoff_ms : Array[Int32]
   query : GetQueryOptions?
+  internal_credential : InternalDispatchCredential?
 }
 
 ///|
@@ -37,6 +65,7 @@ pub fn DispatchOptions::default() -> DispatchOptions {
     max_retries: 5,
     retry_backoff_ms: [2, 5, 10, 25, 50],
     query: None,
+    internal_credential: None,
   }
 }
 
@@ -46,6 +75,7 @@ pub fn DispatchOptions::new(
   max_retries~ : Int32 = 5,
   retry_backoff_ms~ : Array[Int32] = [2, 5, 10, 25, 50],
   query~ : GetQueryOptions? = None,
+  internal_credential~ : InternalDispatchCredential? = None,
 ) -> DispatchOptions {
   let effective_iso = match isolation {
     Some(iso) => iso
@@ -57,7 +87,18 @@ pub fn DispatchOptions::new(
     max_retries,
     retry_backoff_ms,
     query,
+    internal_credential,
   }
+}
+
+///|
+/// Returns a copy of these `DispatchOptions` authorized with `credential` for
+/// dispatching `InteractionVisibility::Internal` interactions.
+pub fn DispatchOptions::with_internal_credential(
+  self : DispatchOptions,
+  credential : InternalDispatchCredential,
+) -> DispatchOptions {
+  { ..self, internal_credential: Some(credential), }
 }
 
 ///|

@@ -79,6 +79,8 @@ pub let external_blob_uri_prefix : String
 
 pub fn extract_constrained_interaction_names(@core.BoolExp?) -> Array[String]?
 
+pub fn extract_deferred_trigger_due_at_ms(@runtime.DispatchResult) -> Int64?
+
 pub fn get_env(String) -> String?
 
 pub let hard_deletion_property_name : String
@@ -122,6 +124,8 @@ pub fn managed_keyed_projection_index_name(String, Array[String]) -> String
 pub fn managed_non_null_check_name(String, String, String) -> String
 
 pub fn managed_unique_index_name(String, String, Array[String]) -> String
+
+pub let max_post_commit_dispatch_depth : Int32
 
 pub let merged_type_column_name : String
 
@@ -171,6 +175,8 @@ pub fn sanitize_storage_error(@storage.StorageError, Array[String]) -> @storage.
 
 pub async fn save_migration_manifest(&@driver.DatabaseDriver, @migration.MigrationManifest, Int64) -> Unit raise @migration.MigrationError
 
+pub let scheduled_trigger_defer_due_at_key : String
+
 pub let scheduled_trigger_table_name : String
 
 pub async fn settle_external_process(@runtime.Controller, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> @async_computations.SettleOutcome raise @async_computations.AsyncError
@@ -214,6 +220,7 @@ pub async fn ManagedRuntime::count(Self, String, match_exp? : @storage.MatchExp)
 pub async fn ManagedRuntime::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise @runtime.RuntimeError
 pub async fn ManagedRuntime::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise @runtime.RuntimeError
 pub async fn ManagedRuntime::dispatch(Self, String, @runtime.InteractionContext, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
+pub async fn ManagedRuntime::dispatch_internal(Self, String, @runtime.InteractionContext, credential? : @runtime.InternalDispatchCredential, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
 pub async fn ManagedRuntime::drain_due_triggers(Self, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> Array[@async_computations.DrainTriggerOutcome] raise @async_computations.AsyncError
 pub async fn ManagedRuntime::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> @storage.Record? raise @runtime.RuntimeError
 pub async fn ManagedRuntime::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise @runtime.RuntimeError
@@ -297,6 +304,10 @@ pub using @storage {type AtomicTarget}
 pub using @storage {type AttributeQuery}
 
 pub using @migration {type AuditedDeletionEntry}
+
+pub using @core {type AutoEraseMode}
+
+pub using @core {type AutoEraseSubjectSpec}
 
 pub using @computations {type AverageHandle}
 
@@ -604,7 +615,11 @@ pub using @runtime {type InteractionContext}
 
 pub using @core {type InteractionExecutionPlan}
 
+pub using @migration {type InteractionManifest}
+
 pub using @core {type InteractionVisibility}
+
+pub using @runtime {type InternalDispatchCredential}
 
 pub using @driver {type IsolationLevel}
 

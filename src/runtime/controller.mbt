@@ -280,6 +280,64 @@ pub fn ConditionCheckContext::dispatch(
 }
 
 ///|
+/// Reserved `after_dispatch_context` key carrying an explicit `_ScheduledTrigger_`
+/// deferral target timestamp (`Int64` epoch milliseconds encoded as decimal string).
+pub let scheduled_trigger_defer_due_at_key : String = "__axiom_scheduled_trigger_defer_due_at_ms"
+
+///|
+fn parse_positive_int64_decimal(raw : String) -> Int64? {
+  let trimmed = raw.trim().to_owned()
+  if trimmed.length() == 0 {
+    return None
+  }
+  let mut acc : Int64 = 0L
+  for c in trimmed {
+    if c < '0' || c > '9' {
+      return None
+    }
+    let digit = (c.to_int() - '0'.to_int()).to_int64()
+    if acc > (9223372036854775807L - digit) / 10L {
+      return None
+    }
+    acc = acc * 10L + digit
+  }
+  if acc > 0L {
+    Some(acc)
+  } else {
+    None
+  }
+}
+
+///|
+/// Extracts an explicit positive `_ScheduledTrigger_` deferral timestamp (`next_due_at_ms > 0`)
+/// emitted by `ActionWriteContext::defer_scheduled_trigger` from `DispatchResult.after_dispatch_context`.
+pub fn extract_deferred_trigger_due_at_ms(res : DispatchResult) -> Int64? {
+  match res.after_dispatch_context.get(scheduled_trigger_defer_due_at_key) {
+    Some(Json::String(s)) => parse_positive_int64_decimal(s)
+    Some(Json::Number(n, repr~)) =>
+      match repr {
+        Some(r) => parse_positive_int64_decimal(r)
+        None => {
+          let i = n.to_int64()
+          if i > 0L && i.to_double() == n {
+            Some(i)
+          } else {
+            None
+          }
+        }
+      }
+    _ => None
+  }
+}
+
+///|
+priv struct ScheduledSubjectErasure {
+  subject_kind : String
+  subject_id : String
+  mode : PiiErasureMode
+}
+
+///|
 /// Guarded transactional write context passed to interaction action handlers.
 /// Enforces `DerivedFieldGuard` on every fact and relation mutation.
 pub struct ActionWriteContext {
@@ -296,6 +354,8 @@ pub struct ActionWriteContext {
   priv full_old_record_entities : Map[String, Bool]
   priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
   priv touched_secret_values : Array[String]
+  priv scheduled_erasures : Array[ScheduledSubjectErasure]
+  priv deferred_trigger_due_at_ms : Array[Int64]
 }
 
 ///|
@@ -792,6 +852,39 @@ pub fn ActionWriteContext::reject(
     retryable~,
     params~,
   )
+}
+
+///|
+/// Queues an atomic subject PII erasure/pseudonymization to run in the tail phase of
+/// this interaction's database transaction (committing or rolling back together with the
+/// action's writes, while external blob deletion runs strictly post-commit).
+pub fn ActionWriteContext::schedule_erase_subject(
+  self : ActionWriteContext,
+  subject_kind : String,
+  subject_id : String,
+  mode : PiiErasureMode,
+) -> Unit {
+  self.scheduled_erasures.push({ subject_kind, subject_id, mode, })
+}
+
+///|
+/// Emits an explicit `_ScheduledTrigger_` deferral signal for the current interaction,
+/// instructing `ScheduledTriggerEngine` to short-circuit remaining trigger stages and
+/// reschedule the trigger to `next_due_at_ms` (`> 0`) with `attempts = 0`.
+pub fn ActionWriteContext::defer_scheduled_trigger(
+  self : ActionWriteContext,
+  next_due_at_ms : Int64,
+) -> Unit raise RuntimeError {
+  if next_due_at_ms <= 0L {
+    raise RuntimeError::InvalidPayload(
+      interaction=self.interaction_name,
+      detail="defer_scheduled_trigger requires next_due_at_ms > 0 (got " +
+        next_due_at_ms.to_string() +
+        ")",
+    )
+  }
+  self.deferred_trigger_due_at_ms.clear()
+  self.deferred_trigger_due_at_ms.push(next_due_at_ms)
 }
 
 ///|
@@ -2729,6 +2822,46 @@ async fn Controller::execute_readonly_get_dispatch(
 }
 
 ///|
+/// Enforces fail-closed access control for `InteractionVisibility::Internal` interactions.
+/// Rejects any dispatch lacking a valid `InternalDispatchCredential` with
+/// `RuntimeError::AdmissionDenied(code=Some("INTERNAL_INTERACTION_FORBIDDEN"), status_hint=Some(403))`.
+fn enforce_internal_visibility_gate(
+  interaction : @core.Interaction,
+  internal_credential : InternalDispatchCredential?,
+) -> Unit raise RuntimeError {
+  match interaction.visibility {
+    @core.InteractionVisibility::Internal =>
+      match internal_credential {
+        Some(cred) if cred.caller().trim().length() > 0 => ()
+        _ =>
+          raise RuntimeError::AdmissionDenied(
+            interaction=interaction.name,
+            condition="__internal_visibility",
+            reason="Interaction '" +
+              interaction.name +
+              "' has visibility Internal and cannot be dispatched without an InternalDispatchCredential",
+            code=Some("INTERNAL_INTERACTION_FORBIDDEN"),
+            status_hint=Some(403),
+            params=None,
+          )
+      }
+    @core.InteractionVisibility::Public
+    | @core.InteractionVisibility::Protected => ()
+  }
+}
+
+///|
+priv struct DispatchAttemptOutput {
+  event_id : String
+  events : Array[@storage.RecordMutationEvent]
+  data : Array[@storage.Record]
+  outcome : DispatchOutcome?
+  after_dispatch_context : Map[String, Json]
+  persisted_payload_json : String?
+  blobs_to_delete : Array[@storage.ExternalBlobDescriptor]
+}
+
+///|
 /// Executes one transactional dispatch attempt inside `tx` (shared single authoritative pipeline for both
 /// `Controller::dispatch` and `BusinessTransactionScope::dispatch`).
 async fn Controller::execute_dispatch_attempt_in_tx(
@@ -2745,14 +2878,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
   use_for_update : Bool,
   secret_keys : Map[String, Bool],
   secret_values : Array[String],
-) -> (
-  String,
-  Array[@storage.RecordMutationEvent],
-  Array[@storage.Record],
-  DispatchOutcome?,
-  Map[String, Json],
-  String?,
-) raise RuntimeError {
+) -> DispatchAttemptOutput raise RuntimeError {
   errdefer self.notify_rollback(tx.tx_id())
   self.execute_dispatch_attempt_in_tx_inner(
     tx, interaction, plan_opt, ctx, query_opt, participation, sched, now_ms, attempt_isolation,
@@ -2775,14 +2901,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   use_for_update : Bool,
   secret_keys : Map[String, Bool],
   secret_values : Array[String],
-) -> (
-  String,
-  Array[@storage.RecordMutationEvent],
-  Array[@storage.Record],
-  DispatchOutcome?,
-  Map[String, Json],
-  String?,
-) raise RuntimeError {
+) -> DispatchAttemptOutput raise RuntimeError {
   let interaction_name = interaction.name
   let is_get = interaction.action.kind == @core.ActionKind::Get
   let persist_event = match plan_opt {
@@ -2812,18 +2931,19 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         Some(row) =>
           match row.state {
             @storage.DispatchIdempotencyState::Succeeded =>
-              return (
-                decode_idempotency_event_id(row.result_json),
-                [],
-                [],
-                Some(DispatchOutcome::Replayed),
-                redact_json_map_secrets(
+              return {
+                event_id: decode_idempotency_event_id(row.result_json),
+                events: [],
+                data: [],
+                outcome: Some(DispatchOutcome::Replayed),
+                after_dispatch_context: redact_json_map_secrets(
                   decode_idempotency_after_context(row.context_json),
                   secret_keys,
                   secret_values,
                 ),
-                None,
-              )
+                persisted_payload_json: None,
+                blobs_to_delete: [],
+              }
             @storage.DispatchIdempotencyState::InFlight =>
               raise RuntimeError::Idempotency(
                 code=IdempotencyErrorCode::InFlight,
@@ -2851,18 +2971,19 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       match claim {
         @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
         @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) =>
-          return (
-            decode_idempotency_event_id(row.result_json),
-            [],
-            [],
-            Some(DispatchOutcome::Replayed),
-            redact_json_map_secrets(
+          return {
+            event_id: decode_idempotency_event_id(row.result_json),
+            events: [],
+            data: [],
+            outcome: Some(DispatchOutcome::Replayed),
+            after_dispatch_context: redact_json_map_secrets(
               decode_idempotency_after_context(row.context_json),
               secret_keys,
               secret_values,
             ),
-            None,
-          )
+            persisted_payload_json: None,
+            blobs_to_delete: [],
+          }
         @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
           raise RuntimeError::Idempotency(
             code=IdempotencyErrorCode::InFlight,
@@ -2958,6 +3079,8 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   }
 
   let dyn_full = self.compute_dynamic_full_old_record_entities()
+  let scheduled_erasures : Array[ScheduledSubjectErasure] = []
+  let deferred_trigger_due_at_ms : Array[Int64] = []
   if !is_get {
     match self.action_handlers.get(interaction_name) {
       Some(action_fn) => {
@@ -2975,6 +3098,8 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           full_old_record_entities: dyn_full,
           tx_baseline_snapshots: Map([]),
           touched_secret_values: secret_values,
+          scheduled_erasures,
+          deferred_trigger_due_at_ms,
         }
         action_fn(write_ctx, ctx) catch {
           err => {
@@ -3022,7 +3147,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   }
 
   // Phase 1 hook (non-reentrant): runs after propagation converges and BEFORE
-  // `Get` query readback, `after_dispatch`, and idempotency finalization.
+  // tail-phase auto `erase_subject`, `Get` query readback, `after_dispatch`, and idempotency finalization.
   self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events) catch {
     err => {
       collect_secret_values_from_events(
@@ -3032,6 +3157,92 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         secret_values,
       )
       raise sanitize_runtime_error(err, secret_values)
+    }
+  }
+
+  // Same-transaction tail-phase subject PII erasure (imperative `schedule_erase_subject`
+  // + declarative `Interaction.auto_erase_subject`). Preserves the in-flight interaction's
+  // own `_InteractionEvent_` and `_DispatchIdempotency_` rows, merges all erasure mutations
+  // into `events` for a single unified `before_commit`, and collects external blob descriptors
+  // strictly for post-commit reclamation.
+  match interaction.auto_erase_subject {
+    Some(auto_spec) => {
+      let resolved_sid = match
+        extract_context_path_string(ctx, auto_spec.subject_id_path) {
+        Some(sid) => sid
+        None =>
+          raise RuntimeError::InvalidPayload(
+            interaction=interaction_name,
+            detail="auto_erase_subject failed to resolve non-empty subject_id at path '" +
+              auto_spec.subject_id_path +
+              "'",
+          )
+      }
+      let pii_mode = auto_erase_mode_to_pii_erasure_mode(auto_spec.mode)
+      let mut already_queued = false
+      for req in scheduled_erasures {
+        if req.subject_kind == auto_spec.subject_kind &&
+          req.subject_id == resolved_sid &&
+          req.mode == pii_mode {
+          already_queued = true
+          break
+        }
+      }
+      if !already_queued {
+        scheduled_erasures.push({
+          subject_kind: auto_spec.subject_kind,
+          subject_id: resolved_sid,
+          mode: pii_mode,
+        })
+      }
+    }
+    None => ()
+  }
+  let attempt_blobs_to_delete : Array[@storage.ExternalBlobDescriptor] = []
+  let seen_blob_uris : Map[String, Bool] = Map([])
+  if scheduled_erasures.length() > 0 {
+    let skip_ev_id : String? = if ev_id.length() > 0 {
+      Some(ev_id)
+    } else {
+      None
+    }
+    let skip_idem_pair : (String, String)? = match participation {
+      Some((ns, key)) => Some((ns, @storage.dispatch_idempotency_key_hash(key)))
+      None => None
+    }
+    for req in scheduled_erasures {
+      let (_rep, erase_events, erase_blobs) = self.erase_subject_in_tx(
+        tx,
+        sched,
+        now_ms,
+        req.subject_kind,
+        req.subject_id,
+        req.mode,
+        skip_event_id=skip_ev_id,
+        skip_idempotency_key=skip_idem_pair,
+        run_before_commit=false,
+      ) catch {
+        err => {
+          collect_secret_values_from_events(
+            self.schema.plan(),
+            self.storage.table_map,
+            events,
+            secret_values,
+          )
+          raise sanitize_runtime_error_with_keys(
+            err, secret_keys, secret_values,
+          )
+        }
+      }
+      for ev in erase_events {
+        events.push(ev)
+      }
+      for desc in erase_blobs {
+        if !seen_blob_uris.contains(desc.uri) {
+          seen_blob_uris.set(desc.uri, true)
+          attempt_blobs_to_delete.push(desc)
+        }
+      }
     }
   }
 
@@ -3091,6 +3302,12 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   }
 
   let after_dispatch_context : Map[String, Json] = Map([])
+  if deferred_trigger_due_at_ms.length() > 0 {
+    after_dispatch_context.set(
+      scheduled_trigger_defer_due_at_key,
+      Json::string(deferred_trigger_due_at_ms[0].to_string()),
+    )
+  }
   match self.after_dispatch_handlers.get(interaction_name) {
     Some(handlers) => {
       let after_ctx : AfterDispatchContext = {
@@ -3180,8 +3397,33 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     Some(_) => Some(DispatchOutcome::Applied)
     None => None
   }
-  (
-    ev_id, events, data, outcome, clean_after_dispatch_context, persisted_payload_json,
+  {
+    event_id: ev_id,
+    events,
+    data,
+    outcome,
+    after_dispatch_context: clean_after_dispatch_context,
+    persisted_payload_json,
+    blobs_to_delete: attempt_blobs_to_delete,
+  }
+}
+
+///|
+/// Dispatches an `InteractionVisibility::Internal` (or any) interaction authorized with
+/// an explicit `InternalDispatchCredential`.
+pub async fn Controller::dispatch_internal(
+  self : Controller,
+  interaction_name : String,
+  ctx : InteractionContext,
+  credential~ : InternalDispatchCredential = InternalDispatchCredential::system(
+    "internal",
+  ),
+  options~ : DispatchOptions = DispatchOptions::default(),
+) -> DispatchResult raise RuntimeError {
+  self.dispatch(
+    interaction_name,
+    ctx,
+    options=options.with_internal_credential(credential),
   )
 }
 
@@ -3197,13 +3439,30 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
 ///   idempotency check/claim -> `AdmissionSnapshot` locking -> effective admission conditions ->
 ///   optional `_InteractionEvent_` insert -> guarded action execution -> topological `Scheduler`
 ///   propagation -> Phase 1 non-reentrant `after_propagation_before_finalize` hook ->
-///   optional `Get` data query -> in-transaction `after_dispatch` -> idempotency finish ->
-///   Phase 2 `before_commit` hooks -> commit -> telemetry / Stage P -> optional post-dispatch retention.
+///   optional tail-phase same-tx subject erasure -> optional `Get` data query ->
+///   in-transaction `after_dispatch` -> idempotency finish -> Phase 2 `before_commit` hooks ->
+///   commit -> post-commit blob reclaim / telemetry / Stage P -> optional post-dispatch retention.
 pub async fn Controller::dispatch(
   self : Controller,
   interaction_name : String,
   ctx : InteractionContext,
   options~ : DispatchOptions = DispatchOptions::default(),
+) -> DispatchResult raise RuntimeError {
+  self.dispatch_with_post_commit_depth(
+    interaction_name,
+    ctx,
+    options~,
+    post_commit_depth=0,
+  )
+}
+
+///|
+async fn Controller::dispatch_with_post_commit_depth(
+  self : Controller,
+  interaction_name : String,
+  ctx : InteractionContext,
+  options~ : DispatchOptions = DispatchOptions::default(),
+  post_commit_depth~ : Int32 = 0,
 ) -> DispatchResult raise RuntimeError {
   let secret_keys = collect_interaction_secret_keys(
     self.schema,
@@ -3215,6 +3474,7 @@ pub async fn Controller::dispatch(
       Some(i) => i
       None => raise RuntimeError::UnknownInteraction(interaction_name)
     }
+    enforce_internal_visibility_gate(interaction, options.internal_credential)
     validate_payload(interaction, ctx)
     let plan_opt = self.schema.plan().find_interaction_plan(interaction_name)
     let now_ms = self.clock.now_ms()
@@ -3293,26 +3553,8 @@ pub async fn Controller::dispatch(
     let sched = self.ensure_scheduler()
     let use_for_update = self.driver.capabilities().supports_for_update
 
-    let (
-      (
-        event_id,
-        events,
-        data,
-        outcome,
-        after_dispatch_context,
-        persisted_payload_json,
-      ),
-      attempts,
-      committed_isolation,
-    ) : (
-      (
-        String,
-        Array[@storage.RecordMutationEvent],
-        Array[@storage.Record],
-        DispatchOutcome?,
-        Map[String, Json],
-        String?,
-      ),
+    let (attempt_out, attempts, committed_isolation) : (
+      DispatchAttemptOutput,
       Int32,
       @driver.IsolationLevel,
     ) = run_with_transaction_retry(
@@ -3337,6 +3579,12 @@ pub async fn Controller::dispatch(
       },
       on_rollback=fn(tid) { self.notify_rollback(tid) },
     )
+    let event_id = attempt_out.event_id
+    let events = attempt_out.events
+    let data = attempt_out.data
+    let outcome = attempt_out.outcome
+    let after_dispatch_context = attempt_out.after_dispatch_context
+    let persisted_payload_json = attempt_out.persisted_payload_json
 
     if outcome == Some(DispatchOutcome::Replayed) {
       let clean_after_ctx = redact_json_map_secrets(
@@ -3358,6 +3606,10 @@ pub async fn Controller::dispatch(
         error: None,
       }
     }
+
+    // Strictly post-commit: reclaim any ExternalBlobRef objects collected by
+    // same-transaction tail-phase subject erasure only AFTER COMMIT succeeded.
+    self.reclaim_committed_external_blobs(attempt_out.blobs_to_delete)
 
     collect_secret_values_from_events(
       self.schema.plan(),
@@ -3410,6 +3662,7 @@ pub async fn Controller::dispatch(
       redacted_after_ctx,
       secret_keys~,
       secret_values~,
+      post_commit_depth~,
     )
 
     let entity_retention : EntityRetentionHookOutcome? = if self.config.run_retention_after_dispatch &&
@@ -3542,6 +3795,22 @@ pub async fn Controller::dispatch_event_source(
   event_source_name : String,
   ctx : InteractionContext,
   options~ : DispatchOptions = DispatchOptions::default(),
+) -> DispatchResult raise RuntimeError {
+  self.dispatch_event_source_with_post_commit_depth(
+    event_source_name,
+    ctx,
+    options~,
+    post_commit_depth=0,
+  )
+}
+
+///|
+async fn Controller::dispatch_event_source_with_post_commit_depth(
+  self : Controller,
+  event_source_name : String,
+  ctx : InteractionContext,
+  options~ : DispatchOptions = DispatchOptions::default(),
+  post_commit_depth~ : Int32 = 0,
 ) -> DispatchResult raise RuntimeError {
   let secret_keys = collect_all_schema_secret_keys(self.schema)
   let secret_values = collect_secret_values_from_context(ctx, secret_keys)
@@ -3904,6 +4173,7 @@ pub async fn Controller::dispatch_event_source(
       redacted_after_ctx,
       secret_keys~,
       secret_values~,
+      post_commit_depth~,
     )
 
     let entity_retention : EntityRetentionHookOutcome? = if self.config.run_retention_after_dispatch &&

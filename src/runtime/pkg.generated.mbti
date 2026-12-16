@@ -14,7 +14,11 @@ pub let clock_tick_event_record_name : String
 
 pub fn computation_spec_kind_key(@core.ComputationSpec) -> String
 
+pub fn extract_deferred_trigger_due_at_ms(DispatchResult) -> Int64?
+
 pub fn is_post_commit_phase_complete(DispatchResult) -> Bool
+
+pub let max_post_commit_dispatch_depth : Int32
 
 pub async fn[R : RecordReader] read_count(R, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 
@@ -29,6 +33,8 @@ pub async fn[R : RecordReader] read_relations(R, String, source_id? : String?, t
 pub let real_dictionary_table_name : String
 
 pub fn sanitize_runtime_error(RuntimeError, Array[String]) -> RuntimeError
+
+pub let scheduled_trigger_defer_due_at_key : String
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -69,6 +75,7 @@ pub async fn ActionWriteContext::create_fact(Self, String, Map[String, @driver.S
 pub async fn ActionWriteContext::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
 pub async fn ActionWriteContext::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub fn ActionWriteContext::current_isolation(Self) -> @driver.IsolationLevel
+pub fn ActionWriteContext::defer_scheduled_trigger(Self, Int64) -> Unit raise RuntimeError
 pub async fn ActionWriteContext::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
 pub async fn ActionWriteContext::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
 pub fn ActionWriteContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
@@ -80,6 +87,7 @@ pub async fn ActionWriteContext::get_global_value(Self, String) -> @driver.SqlVa
 pub async fn ActionWriteContext::lock_records(Self, Array[LockRecordTarget], lock_mode? : @storage.RowLockMode) -> Array[@storage.Record] raise RuntimeError
 pub fn ActionWriteContext::now_ms(Self) -> Int64
 pub fn ActionWriteContext::reject(Self, code~ : String, message~ : String, status_hint? : Int32?, retryable? : Bool, params? : Map[String, @json.Json]?) -> Unit raise RuntimeError
+pub fn ActionWriteContext::schedule_erase_subject(Self, String, String, PiiErasureMode) -> Unit
 pub async fn ActionWriteContext::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
 pub async fn ActionWriteContext::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub impl RecordReader for ActionWriteContext
@@ -163,7 +171,8 @@ pub fn BusinessTransactionScope::current_isolation(Self) -> @driver.IsolationLev
 pub fn BusinessTransactionScope::deferred_count(Self) -> Int32
 pub async fn BusinessTransactionScope::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
 pub async fn BusinessTransactionScope::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
-pub async fn BusinessTransactionScope::dispatch(Self, String, InteractionContext, max_retries? : Int32?, query? : GetQueryOptions?) -> DispatchResult raise RuntimeError
+pub async fn BusinessTransactionScope::dispatch(Self, String, InteractionContext, max_retries? : Int32?, query? : GetQueryOptions?, internal_credential? : InternalDispatchCredential?) -> DispatchResult raise RuntimeError
+pub async fn BusinessTransactionScope::dispatch_internal(Self, String, InteractionContext, credential? : InternalDispatchCredential, max_retries? : Int32?, query? : GetQueryOptions?) -> DispatchResult raise RuntimeError
 pub async fn BusinessTransactionScope::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, for_update? : Bool, lock_mode? : @storage.RowLockMode?) -> @storage.Record? raise RuntimeError
 pub async fn BusinessTransactionScope::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
 pub async fn BusinessTransactionScope::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, for_update? : Bool, lock_mode? : @storage.RowLockMode?) -> Array[@storage.Record] raise RuntimeError
@@ -351,6 +360,7 @@ pub async fn Controller::delete_relation(Self, String, String, String) -> Array[
 pub fn Controller::dialect(Self) -> @driver.Dialect
 pub async fn Controller::dispatch(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
 pub async fn Controller::dispatch_event_source(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub async fn Controller::dispatch_internal(Self, String, InteractionContext, credential? : InternalDispatchCredential, options? : DispatchOptions) -> DispatchResult raise RuntimeError
 pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
 pub fn Controller::effective_update_old_record_policy(Self, String) -> @storage.UpdateOldRecordPolicy
 pub async fn Controller::erase_subject(Self, String, String, PiiErasureMode, options? : DispatchOptions) -> SubjectErasureReport raise RuntimeError
@@ -440,9 +450,11 @@ pub(all) struct DispatchOptions {
   max_retries : Int32
   retry_backoff_ms : Array[Int32]
   query : GetQueryOptions?
+  internal_credential : InternalDispatchCredential?
 }
 pub fn DispatchOptions::default() -> Self
-pub fn DispatchOptions::new(isolation? : @driver.IsolationLevel, max_retries? : Int32, retry_backoff_ms? : Array[Int32], query? : GetQueryOptions?) -> Self
+pub fn DispatchOptions::new(isolation? : @driver.IsolationLevel, max_retries? : Int32, retry_backoff_ms? : Array[Int32], query? : GetQueryOptions?, internal_credential? : InternalDispatchCredential?) -> Self
+pub fn DispatchOptions::with_internal_credential(Self, InternalDispatchCredential) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DispatchOutcome {
@@ -512,6 +524,13 @@ pub(all) struct InteractionContext {
 pub fn InteractionContext::new(user_id? : String?, payload? : Map[String, @driver.SqlValue], metadata? : Map[String, @driver.SqlValue]) -> Self
 
 #derive(Eq, @debug.Debug)
+pub struct InternalDispatchCredential {
+  // private fields
+}
+pub fn InternalDispatchCredential::caller(Self) -> String
+pub fn InternalDispatchCredential::system(String) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) struct LockRecordTarget {
   entity_name : String
   record_id : String
@@ -575,6 +594,9 @@ pub struct PostCommitContext {
 }
 pub async fn PostCommitContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
 pub async fn PostCommitContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+pub async fn PostCommitContext::dispatch(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub async fn PostCommitContext::dispatch_event_source(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub async fn PostCommitContext::erase_subject(Self, String, String, PiiErasureMode, options? : DispatchOptions) -> SubjectErasureReport raise RuntimeError
 pub async fn PostCommitContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
 pub async fn PostCommitContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
 pub async fn PostCommitContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError

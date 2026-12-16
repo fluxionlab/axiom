@@ -1811,7 +1811,8 @@ fn visibility_allows_co_owned_write(
 ) -> Bool {
   match visibility {
     @core.InteractionVisibility::Public => false
-    @core.InteractionVisibility::Protected => true
+    @core.InteractionVisibility::Protected
+    | @core.InteractionVisibility::Internal => true
   }
 }
 

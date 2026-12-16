@@ -4,6 +4,7 @@
 pub(all) enum InteractionVisibility {
   Public
   Protected
+  Internal
 }
 
 ///|

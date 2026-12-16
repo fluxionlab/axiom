@@ -207,10 +207,19 @@ pub fn AfterDispatchContext::dispatch(
 }
 
 ///|
+/// Maximum allowed recursion depth for follow-up dispatches initiated from
+/// `PostCommitContext` handlers (prevents unbounded self-triggering post-commit loops).
+pub let max_post_commit_dispatch_depth : Int32 = 16
+
+///|
 /// Non-transactional context passed to `post_commit` handlers strictly after `COMMIT`.
+/// Borrows `controller` exclusively on the active invocation call stack so registered
+/// post-commit closures never capture `Controller` (strictly Perceus cycle-free).
 pub struct PostCommitContext {
   priv driver : &@driver.DatabaseDriver
   priv storage : @storage.ERStorage
+  priv controller : Controller
+  priv post_commit_depth : Int32
   priv current_ms : Int64
   interaction_name : String
   event_id : String
@@ -318,6 +327,89 @@ pub async fn PostCommitContext::find_page(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+}
+
+///|
+/// Dispatches a follow-up interaction strictly after the outer transaction has committed,
+/// borrowing the owning `Controller` on the call stack (zero Perceus reference cycles)
+/// with a hard recursion depth guard (`max_post_commit_dispatch_depth = 16`).
+pub async fn PostCommitContext::dispatch(
+  self : PostCommitContext,
+  interaction_name : String,
+  ctx : InteractionContext,
+  options~ : DispatchOptions = DispatchOptions::default(),
+) -> DispatchResult raise RuntimeError {
+  if self.post_commit_depth >= max_post_commit_dispatch_depth {
+    raise RuntimeError::ActionFailed(
+      interaction=interaction_name,
+      message="PostCommitContext dispatch recursion depth limit (" +
+        max_post_commit_dispatch_depth.to_string() +
+        ") exceeded while dispatching '" +
+        interaction_name +
+        "' from '" +
+        self.interaction_name +
+        "'",
+    )
+  }
+  self.controller.dispatch_with_post_commit_depth(
+    interaction_name,
+    ctx,
+    options~,
+    post_commit_depth=self.post_commit_depth + 1,
+  )
+}
+
+///|
+/// Dispatches a follow-up `EventSource` strictly after the outer transaction has committed,
+/// borrowing the owning `Controller` on the call stack (zero Perceus reference cycles)
+/// with a hard recursion depth guard (`max_post_commit_dispatch_depth = 16`).
+pub async fn PostCommitContext::dispatch_event_source(
+  self : PostCommitContext,
+  event_source_name : String,
+  ctx : InteractionContext,
+  options~ : DispatchOptions = DispatchOptions::default(),
+) -> DispatchResult raise RuntimeError {
+  if self.post_commit_depth >= max_post_commit_dispatch_depth {
+    raise RuntimeError::ActionFailed(
+      interaction=event_source_name,
+      message="PostCommitContext dispatch_event_source recursion depth limit (" +
+        max_post_commit_dispatch_depth.to_string() +
+        ") exceeded while dispatching '" +
+        event_source_name +
+        "' from '" +
+        self.interaction_name +
+        "'",
+    )
+  }
+  self.controller.dispatch_event_source_with_post_commit_depth(
+    event_source_name,
+    ctx,
+    options~,
+    post_commit_depth=self.post_commit_depth + 1,
+  )
+}
+
+///|
+/// Runs an atomic cross-table PII subject erasure strictly after the outer transaction has
+/// committed, borrowing the owning `Controller` on the call stack (zero Perceus reference cycles).
+pub async fn PostCommitContext::erase_subject(
+  self : PostCommitContext,
+  subject_kind : String,
+  subject_id : String,
+  mode : PiiErasureMode,
+  options~ : DispatchOptions = DispatchOptions::default(),
+) -> SubjectErasureReport raise RuntimeError {
+  if self.post_commit_depth >= max_post_commit_dispatch_depth {
+    raise RuntimeError::ActionFailed(
+      interaction="erase_subject",
+      message="PostCommitContext erase_subject recursion depth limit (" +
+        max_post_commit_dispatch_depth.to_string() +
+        ") exceeded from '" +
+        self.interaction_name +
+        "'",
+    )
+  }
+  self.controller.erase_subject(subject_kind, subject_id, mode, options~)
 }
 
 ///|
@@ -533,6 +625,7 @@ async fn Controller::run_post_commit_handlers(
   failures : Array[PostCommitPhaseFailure],
   secret_keys~ : Map[String, Bool] = Map([]),
   secret_values~ : Array[String] = [],
+  post_commit_depth~ : Int32 = 0,
 ) -> Unit noraise {
   match self.post_commit_handlers.get(interaction_name) {
     None => ()
@@ -541,6 +634,8 @@ async fn Controller::run_post_commit_handlers(
       let pc_ctx : PostCommitContext = {
         driver: self.driver,
         storage: self.storage,
+        controller: self,
+        post_commit_depth,
         current_ms: now_ms,
         interaction_name,
         event_id,
@@ -564,10 +659,15 @@ async fn Controller::run_post_commit_handlers(
           })
         } catch {
           err => {
-            let msg = @storage.sanitize_secret_text(
-              err.to_string(),
-              secret_values,
-            )
+            let raw_msg = match err {
+              RuntimeError::ActionFailed(message~, ..) => message
+              RuntimeError::AdmissionDenied(reason~, ..) => reason
+              RuntimeError::ActionRejected(message~, ..) => message
+              RuntimeError::ComputationFailed(message~, ..) => message
+              RuntimeError::Unsupported(message) => message
+              _ => err.to_string()
+            }
+            let msg = @storage.sanitize_secret_text(raw_msg, secret_values)
             results.push({
               name: entry.name,
               record_name: None,
@@ -690,6 +790,7 @@ async fn Controller::run_post_commit_phase(
   after_dispatch_context : Map[String, Json],
   secret_keys~ : Map[String, Bool] = Map([]),
   secret_values~ : Array[String] = [],
+  post_commit_depth~ : Int32 = 0,
 ) -> (PostCommitPhase, Array[SideEffectResultEntry]) raise RuntimeError {
   let results : Array[SideEffectResultEntry] = []
   let failures : Array[PostCommitPhaseFailure] = []
@@ -703,6 +804,7 @@ async fn Controller::run_post_commit_phase(
     failures,
     secret_keys~,
     secret_values~,
+    post_commit_depth~,
   )
   self.run_record_mutation_side_effects(
     mutations,

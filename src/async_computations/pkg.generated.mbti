@@ -187,6 +187,7 @@ pub(all) enum DrainTriggerOutcome {
   StaleFenceSkipped(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, expected_fence~ : Int64, actual_fence~ : Int64?, reason~ : String)
   FailedRetry(trigger_id~ : Int64, trigger_key~ : String, attempts~ : Int32, next_due_at_ms~ : Int64, error~ : String)
   MovedToDeadLetter(trigger_id~ : Int64, trigger_key~ : String, attempts~ : Int32, error~ : String)
+  Rescheduled(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, next_due_at_ms~ : Int64)
 }
 
 pub struct ExternalProcessEngine {
