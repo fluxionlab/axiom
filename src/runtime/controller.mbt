@@ -240,7 +240,7 @@ pub async fn ConditionCheckContext::find_page(
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
 ) -> @storage.PageResult raise RuntimeError {
-  self.reader.find_page(
+  let page_res = self.reader.find_page(
     self.storage,
     entity_name,
     match_exp~,
@@ -249,6 +249,16 @@ pub async fn ConditionCheckContext::find_page(
     page~,
     include_total~,
   )
+  for rec in page_res.items {
+    append_record_secret_values(
+      self.storage.schema.plan(),
+      self.storage.table_map,
+      entity_name,
+      rec,
+      self.touched_secret_values,
+    )
+  }
+  page_res
 }
 
 ///|
@@ -270,6 +280,64 @@ pub fn ConditionCheckContext::dispatch(
 }
 
 ///|
+/// Reserved `after_dispatch_context` key carrying an explicit `_ScheduledTrigger_`
+/// deferral target timestamp (`Int64` epoch milliseconds encoded as decimal string).
+pub let scheduled_trigger_defer_due_at_key : String = "__axiom_scheduled_trigger_defer_due_at_ms"
+
+///|
+fn parse_positive_int64_decimal(raw : String) -> Int64? {
+  let trimmed = raw.trim().to_owned()
+  if trimmed.length() == 0 {
+    return None
+  }
+  let mut acc : Int64 = 0L
+  for c in trimmed {
+    if c < '0' || c > '9' {
+      return None
+    }
+    let digit = (c.to_int() - '0'.to_int()).to_int64()
+    if acc > (9223372036854775807L - digit) / 10L {
+      return None
+    }
+    acc = acc * 10L + digit
+  }
+  if acc > 0L {
+    Some(acc)
+  } else {
+    None
+  }
+}
+
+///|
+/// Extracts an explicit positive `_ScheduledTrigger_` deferral timestamp (`next_due_at_ms > 0`)
+/// emitted by `ActionWriteContext::defer_scheduled_trigger` from `DispatchResult.after_dispatch_context`.
+pub fn extract_deferred_trigger_due_at_ms(res : DispatchResult) -> Int64? {
+  match res.after_dispatch_context.get(scheduled_trigger_defer_due_at_key) {
+    Some(Json::String(s)) => parse_positive_int64_decimal(s)
+    Some(Json::Number(n, repr~)) =>
+      match repr {
+        Some(r) => parse_positive_int64_decimal(r)
+        None => {
+          let i = n.to_int64()
+          if i > 0L && i.to_double() == n {
+            Some(i)
+          } else {
+            None
+          }
+        }
+      }
+    _ => None
+  }
+}
+
+///|
+priv struct ScheduledSubjectErasure {
+  subject_kind : String
+  subject_id : String
+  mode : PiiErasureMode
+}
+
+///|
 /// Guarded transactional write context passed to interaction action handlers.
 /// Enforces `DerivedFieldGuard` on every fact and relation mutation.
 pub struct ActionWriteContext {
@@ -281,10 +349,13 @@ pub struct ActionWriteContext {
   priv isolation : @driver.IsolationLevel
   priv supports_for_update : Bool
   priv interaction_name : String
+  priv interaction_visibility : @core.InteractionVisibility
   priv hooks : Array[&RuntimeHook]
   priv full_old_record_entities : Map[String, Bool]
   priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
   priv touched_secret_values : Array[String]
+  priv scheduled_erasures : Array[ScheduledSubjectErasure]
+  priv deferred_trigger_due_at_ms : Array[Int64]
 }
 
 ///|
@@ -314,8 +385,13 @@ pub async fn ActionWriteContext::create_fact(
     ) {
     self.touched_secret_values.push(sv)
   }
-  self.derived_guard.check_write(entity_name, data)
-  self.storage.create_in_tx(self.tx, entity_name, data, self.events) catch {
+  self.derived_guard.check_action_create(
+    entity_name,
+    data,
+    self.interaction_visibility,
+  )
+  let eff_data = materialize_rsm_initial_fields(self.storage, entity_name, data)
+  self.storage.create_in_tx(self.tx, entity_name, eff_data, self.events) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -339,9 +415,18 @@ pub async fn ActionWriteContext::create_facts_batch(
       ) {
       self.touched_secret_values.push(sv)
     }
-    self.derived_guard.check_write(entity_name, data)
+    self.derived_guard.check_action_create(
+      entity_name,
+      data,
+      self.interaction_visibility,
+    )
   }
-  self.storage.create_batch_in_tx(self.tx, entity_name, rows, self.events) catch {
+  let eff_rows = materialize_rsm_initial_fields_batch(
+    self.storage,
+    entity_name,
+    rows,
+  )
+  self.storage.create_batch_in_tx(self.tx, entity_name, eff_rows, self.events) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -362,7 +447,12 @@ pub async fn ActionWriteContext::update_fact(
     ) {
     self.touched_secret_values.push(sv)
   }
-  self.derived_guard.check_write(entity_name, patch)
+  self.derived_guard.check_action_update(
+    entity_name,
+    match_exp,
+    patch,
+    self.interaction_visibility,
+  )
   let policy = if has_tx_baseline_for_entity(
       self.storage,
       self.tx_baseline_snapshots,
@@ -440,13 +530,22 @@ pub async fn ActionWriteContext::create_relation(
     self.touched_secret_values.push(sv)
   }
   self.derived_guard.check_relation_write(relation_name, properties)
+  let eff_props = materialize_rsm_initial_fields(
+    self.storage,
+    relation_name,
+    properties,
+    extra_eval_fields=[
+      ("source_id", @driver.SqlValue::Text(source_id)),
+      ("target_id", @driver.SqlValue::Text(target_id)),
+    ],
+  )
   self.storage.create_relation_in_tx(
     self.tx,
     relation_name,
     source_id,
     target_id,
     self.events,
-    properties~,
+    properties=eff_props,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -647,7 +746,7 @@ pub async fn ActionWriteContext::find_page(
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
 ) -> @storage.PageResult raise RuntimeError {
-  self.storage.find_page_in_tx(
+  let page_res = self.storage.find_page_in_tx(
     self.tx,
     entity_name,
     match_exp~,
@@ -658,6 +757,16 @@ pub async fn ActionWriteContext::find_page(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+  for rec in page_res.items {
+    append_record_secret_values(
+      self.storage.schema.plan(),
+      self.storage.table_map,
+      entity_name,
+      rec,
+      self.touched_secret_values,
+    )
+  }
+  page_res
 }
 
 ///|
@@ -724,6 +833,61 @@ pub async fn ActionWriteContext::atomic_compare_and_set(
 }
 
 ///|
+/// Raises a structured domain-level `RuntimeError::ActionRejected` error for the current
+/// interaction, aborting and rolling back the active transaction (or `SAVEPOINT`) without
+/// downgrading the error into `RuntimeError::ActionFailed`.
+pub fn ActionWriteContext::reject(
+  self : ActionWriteContext,
+  code~ : String,
+  message~ : String,
+  status_hint~ : Int32? = None,
+  retryable~ : Bool = false,
+  params~ : Map[String, Json]? = None,
+) -> Unit raise RuntimeError {
+  raise RuntimeError::ActionRejected(
+    interaction=self.interaction_name,
+    code~,
+    message~,
+    status_hint~,
+    retryable~,
+    params~,
+  )
+}
+
+///|
+/// Queues an atomic subject PII erasure/pseudonymization to run in the tail phase of
+/// this interaction's database transaction (committing or rolling back together with the
+/// action's writes, while external blob deletion runs strictly post-commit).
+pub fn ActionWriteContext::schedule_erase_subject(
+  self : ActionWriteContext,
+  subject_kind : String,
+  subject_id : String,
+  mode : PiiErasureMode,
+) -> Unit {
+  self.scheduled_erasures.push({ subject_kind, subject_id, mode, })
+}
+
+///|
+/// Emits an explicit `_ScheduledTrigger_` deferral signal for the current interaction,
+/// instructing `ScheduledTriggerEngine` to short-circuit remaining trigger stages and
+/// reschedule the trigger to `next_due_at_ms` (`> 0`) with `attempts = 0`.
+pub fn ActionWriteContext::defer_scheduled_trigger(
+  self : ActionWriteContext,
+  next_due_at_ms : Int64,
+) -> Unit raise RuntimeError {
+  if next_due_at_ms <= 0L {
+    raise RuntimeError::InvalidPayload(
+      interaction=self.interaction_name,
+      detail="defer_scheduled_trigger requires next_due_at_ms > 0 (got " +
+        next_due_at_ms.to_string() +
+        ")",
+    )
+  }
+  self.deferred_trigger_due_at_ms.clear()
+  self.deferred_trigger_due_at_ms.push(next_due_at_ms)
+}
+
+///|
 /// Explicitly rejects nested `dispatch` calls from within interaction action handlers.
 pub fn ActionWriteContext::dispatch(
   self : ActionWriteContext,
@@ -757,6 +921,10 @@ pub struct Controller {
   priv mut scheduler : Scheduler?
   priv mut scheduler_dirty : Bool
   priv condition_handlers : Map[String, async (ConditionCheckContext) -> Bool]
+  priv policy_condition_handlers : Map[
+    String,
+    async (ConditionCheckContext) -> PolicyDecision,
+  ]
   priv action_handlers : Map[
     String,
     async (ActionWriteContext, InteractionContext) -> Unit,
@@ -766,6 +934,7 @@ pub struct Controller {
     Array[async (AfterDispatchContext) -> Map[String, Json]],
   ]
   priv post_commit_handlers : Map[String, Array[PostCommitHandlerEntry]]
+  priv transactional_audit_callbacks : Array[TransactionalAuditHandlerEntry]
   priv side_effect_handlers : Map[
     String,
     async (SideEffectContext, @storage.RecordMutationEvent) -> Json?,
@@ -810,9 +979,11 @@ pub fn Controller::new(
     scheduler: None,
     scheduler_dirty: true,
     condition_handlers: Map([]),
+    policy_condition_handlers: Map([]),
     action_handlers: Map([]),
     after_dispatch_handlers: Map([]),
     post_commit_handlers: Map([]),
+    transactional_audit_callbacks: [],
     side_effect_handlers: Map([]),
     extra_side_effects: [],
     hooks: [],
@@ -872,7 +1043,21 @@ pub fn Controller::register_condition(
   name : String,
   handler : async (ConditionCheckContext) -> Bool,
 ) -> Unit {
+  self.policy_condition_handlers.remove(name)
   self.condition_handlers.set(name, handler)
+}
+
+///|
+/// Registers a structured admission policy condition handler returning `PolicyDecision`
+/// (`Allow` or `Deny(code~, status_hint~, reason~, params~)`). Overrides any previously
+/// registered handler with the same `name`.
+pub fn Controller::register_policy_condition(
+  self : Controller,
+  name : String,
+  handler : async (ConditionCheckContext) -> PolicyDecision,
+) -> Unit {
+  self.condition_handlers.remove(name)
+  self.policy_condition_handlers.set(name, handler)
 }
 
 ///|
@@ -1000,8 +1185,13 @@ fn extract_dep_source_record_name(src : String) -> String? {
 ///   entity of `Property`/`Properties` targets.
 fn Controller::compute_dynamic_full_old_record_entities(
   self : Controller,
+  force_full_old_record~ : Bool = false,
 ) -> Map[String, Bool] {
   let full_map : Map[String, Bool] = Map([])
+  if force_full_old_record {
+    full_map.set("*", true)
+    return full_map
+  }
   let mark = fn(rec_name : String) -> Unit {
     if rec_name == "*" {
       for ename in self.storage.table_map.entity_order {
@@ -1497,8 +1687,38 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::UnknownInteraction(x) => RuntimeError::UnknownInteraction(x)
     RuntimeError::InvalidPayload(interaction~, detail~) =>
       RuntimeError::InvalidPayload(interaction~, detail~)
-    RuntimeError::AdmissionDenied(interaction~, condition~, reason~) =>
-      RuntimeError::AdmissionDenied(interaction~, condition~, reason~)
+    RuntimeError::AdmissionDenied(
+      interaction~,
+      condition~,
+      reason~,
+      code~,
+      status_hint~,
+      params~,
+    ) =>
+      RuntimeError::AdmissionDenied(
+        interaction~,
+        condition~,
+        reason~,
+        code~,
+        status_hint~,
+        params~,
+      )
+    RuntimeError::ActionRejected(
+      interaction~,
+      code~,
+      message~,
+      status_hint~,
+      retryable~,
+      params~,
+    ) =>
+      RuntimeError::ActionRejected(
+        interaction~,
+        code~,
+        message~,
+        status_hint~,
+        retryable~,
+        params~,
+      )
     RuntimeError::ActionFailed(interaction~, message~) =>
       RuntimeError::ActionFailed(interaction~, message~)
     RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
@@ -1905,6 +2125,27 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
       eval_payload_bool_exp(l, ctx) && eval_payload_bool_exp(r, ctx)
     @core.BoolExp::Or(l, r) =>
       eval_payload_bool_exp(l, ctx) || eval_payload_bool_exp(r, ctx)
+    @core.BoolExp::FieldRef(lhs~, op~, rhs~) => {
+      let resolve_key = fn(raw_key : String) -> @driver.SqlValue? {
+        if raw_key == "user_id" {
+          match ctx.user_id {
+            Some(u) => Some(@driver.SqlValue::Text(u))
+            None => Some(@driver.SqlValue::Null)
+          }
+        } else {
+          let lookup_key = if raw_key.has_prefix("payload.") {
+            raw_key[8:].to_owned()
+          } else {
+            raw_key
+          }
+          ctx.payload.get(lookup_key)
+        }
+      }
+      match eval_field_ref_tri_runtime(resolve_key(lhs), op, resolve_key(rhs)) {
+        RsmInitTriBool::True => true
+        _ => false
+      }
+    }
     @core.BoolExp::HierarchyMatch(..) => false
     @core.BoolExp::Atom(atom) => {
       let lookup_key = if atom.key.has_prefix("payload.") {
@@ -1990,149 +2231,258 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
 }
 
 ///|
+priv struct ConditionEvalFailure {
+  condition : String
+  reason : String
+  code : String?
+  status_hint : Int32?
+  params : Map[String, Json]?
+}
+
+///|
+fn lift_condition_handler_error(
+  interaction_name : String,
+  cond : @core.Condition,
+  err : Error,
+) -> RuntimeError {
+  match err {
+    RuntimeError::AdmissionDenied(
+      interaction~,
+      condition~,
+      reason~,
+      code~,
+      status_hint~,
+      params~,
+    ) =>
+      RuntimeError::AdmissionDenied(
+        interaction~,
+        condition~,
+        reason~,
+        code~,
+        status_hint~,
+        params~,
+      )
+    RuntimeError::ActionRejected(
+      interaction~,
+      code~,
+      message~,
+      status_hint~,
+      retryable~,
+      params~,
+    ) =>
+      RuntimeError::ActionRejected(
+        interaction~,
+        code~,
+        message~,
+        status_hint~,
+        retryable~,
+        params~,
+      )
+    RuntimeError::Driver(d) => RuntimeError::Driver(d)
+    RuntimeError::Storage(s) => RuntimeError::Storage(s)
+    RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
+      RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~)
+    RuntimeError::RetryableWriteConflict(reason~) =>
+      RuntimeError::RetryableWriteConflict(reason~)
+    RuntimeError::RequireSerializableRetry(reason~) =>
+      RuntimeError::RequireSerializableRetry(reason~)
+    RuntimeError::Idempotency(
+      code~,
+      scope_namespace~,
+      idempotency_key~,
+      interaction~,
+      message~,
+    ) =>
+      RuntimeError::Idempotency(
+        code~,
+        scope_namespace~,
+        idempotency_key~,
+        interaction~,
+        message~,
+      )
+    RuntimeError::NestedDispatch(
+      outer_interaction~,
+      nested_interaction~,
+      message~,
+    ) =>
+      RuntimeError::NestedDispatch(
+        outer_interaction~,
+        nested_interaction~,
+        message~,
+      )
+    RuntimeError::BusinessTransactionBoundary(
+      code~,
+      business_transaction_name~,
+      message~,
+    ) =>
+      RuntimeError::BusinessTransactionBoundary(
+        code~,
+        business_transaction_name~,
+        message~,
+      )
+    RuntimeError::PostCommitRerun(
+      code~,
+      record_name~,
+      record_id~,
+      business_transaction_name~,
+      message~,
+    ) =>
+      RuntimeError::PostCommitRerun(
+        code~,
+        record_name~,
+        record_id~,
+        business_transaction_name~,
+        message~,
+      )
+    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
+      RuntimeError::Driver(
+        @driver.DriverError::RetryableConflict(sqlstate~, message~),
+      )
+    @storage.StorageError::Driver(d) => RuntimeError::Driver(d)
+    other =>
+      RuntimeError::AdmissionDenied(
+        interaction=interaction_name,
+        condition=cond.name,
+        reason=other.to_string(),
+        code=cond.violation_code,
+        status_hint=None,
+        params=None,
+      )
+  }
+}
+
+///|
 async fn Controller::evaluate_conditions(
   self : Controller,
   interaction_name : String,
   conds : @core.Conditions,
   check_ctx : ConditionCheckContext,
-) -> (Bool, String) raise RuntimeError {
+) -> (Bool, ConditionEvalFailure) raise RuntimeError {
   match conds {
     @core.Conditions::Single(cond) => {
+      let default_failure : ConditionEvalFailure = {
+        condition: cond.name,
+        reason: "admission condition evaluated to false",
+        code: cond.violation_code,
+        status_hint: None,
+        params: None,
+      }
       match cond.predicate {
         Some(pred) =>
           if !eval_payload_bool_exp(pred, check_ctx.interaction_ctx) {
-            return (false, cond.name)
+            return (false, default_failure)
           }
         None => ()
       }
       match cond.handler_name {
         Some(hname) =>
-          match self.condition_handlers.get(hname) {
-            Some(handler) => {
-              let ok = handler(check_ctx) catch {
-                RuntimeError::AdmissionDenied(interaction~, condition~, reason~) =>
-                  raise RuntimeError::AdmissionDenied(
-                    interaction~,
-                    condition~,
-                    reason~,
-                  )
-                RuntimeError::Driver(d) => raise RuntimeError::Driver(d)
-                RuntimeError::Storage(s) => raise RuntimeError::Storage(s)
-                RuntimeError::ConcurrencyConflict(
-                  kind~,
-                  entity~,
-                  record_id~,
-                  detail~,
-                ) =>
-                  raise RuntimeError::ConcurrencyConflict(
-                    kind~,
-                    entity~,
-                    record_id~,
-                    detail~,
-                  )
-                RuntimeError::RetryableWriteConflict(reason~) =>
-                  raise RuntimeError::RetryableWriteConflict(reason~)
-                RuntimeError::RequireSerializableRetry(reason~) =>
-                  raise RuntimeError::RequireSerializableRetry(reason~)
-                RuntimeError::Idempotency(
-                  code~,
-                  scope_namespace~,
-                  idempotency_key~,
-                  interaction~,
-                  message~,
-                ) =>
-                  raise RuntimeError::Idempotency(
-                    code~,
-                    scope_namespace~,
-                    idempotency_key~,
-                    interaction~,
-                    message~,
-                  )
-                RuntimeError::NestedDispatch(
-                  outer_interaction~,
-                  nested_interaction~,
-                  message~,
-                ) =>
-                  raise RuntimeError::NestedDispatch(
-                    outer_interaction~,
-                    nested_interaction~,
-                    message~,
-                  )
-                RuntimeError::BusinessTransactionBoundary(
-                  code~,
-                  business_transaction_name~,
-                  message~,
-                ) =>
-                  raise RuntimeError::BusinessTransactionBoundary(
-                    code~,
-                    business_transaction_name~,
-                    message~,
-                  )
-                RuntimeError::PostCommitRerun(
-                  code~,
-                  record_name~,
-                  record_id~,
-                  business_transaction_name~,
-                  message~,
-                ) =>
-                  raise RuntimeError::PostCommitRerun(
-                    code~,
-                    record_name~,
-                    record_id~,
-                    business_transaction_name~,
-                    message~,
-                  )
-                @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
-                  raise RuntimeError::Driver(
-                    @driver.DriverError::RetryableConflict(sqlstate~, message~),
-                  )
-                @storage.StorageError::Driver(d) =>
-                  raise RuntimeError::Driver(d)
-                other =>
-                  raise RuntimeError::AdmissionDenied(
-                    interaction=interaction_name,
-                    condition=cond.name,
-                    reason=other.to_string(),
+          match self.policy_condition_handlers.get(hname) {
+            Some(policy_handler) => {
+              let decision = policy_handler(check_ctx) catch {
+                err =>
+                  raise lift_condition_handler_error(
+                    interaction_name, cond, err,
                   )
               }
-              if !ok {
-                return (false, cond.name)
+              match decision {
+                PolicyDecision::Allow => ()
+                PolicyDecision::Deny(code~, status_hint~, reason~, params~) => {
+                  let effective_code : String? = if code.length() > 0 {
+                    Some(code)
+                  } else {
+                    cond.violation_code
+                  }
+                  let effective_reason = if reason.length() > 0 {
+                    reason
+                  } else {
+                    "admission condition evaluated to false"
+                  }
+                  return (
+                    false,
+                    {
+                      condition: cond.name,
+                      reason: effective_reason,
+                      code: effective_code,
+                      status_hint,
+                      params,
+                    },
+                  )
+                }
               }
             }
             None =>
-              raise RuntimeError::AdmissionDenied(
-                interaction=interaction_name,
-                condition=cond.name,
-                reason="unregistered condition handler: " + hname,
-              )
+              match self.condition_handlers.get(hname) {
+                Some(handler) => {
+                  let ok = handler(check_ctx) catch {
+                    err =>
+                      raise lift_condition_handler_error(
+                        interaction_name, cond, err,
+                      )
+                  }
+                  if !ok {
+                    return (false, default_failure)
+                  }
+                }
+                None =>
+                  raise RuntimeError::AdmissionDenied(
+                    interaction=interaction_name,
+                    condition=cond.name,
+                    reason="unregistered condition handler: " + hname,
+                    code=cond.violation_code,
+                    status_hint=None,
+                    params=None,
+                  )
+              }
           }
         None => ()
       }
-      (true, cond.name)
+      (true, default_failure)
     }
     @core.Conditions::And(left, right) => {
-      let (ok_l, name_l) = self.evaluate_conditions(
+      let (ok_l, fail_l) = self.evaluate_conditions(
         interaction_name, left, check_ctx,
       )
       if !ok_l {
-        return (false, name_l)
+        return (false, fail_l)
       }
       self.evaluate_conditions(interaction_name, right, check_ctx)
     }
     @core.Conditions::Or(left, right) => {
-      let (ok_l, _name_l) = self.evaluate_conditions(
+      let (ok_l, fail_l) = self.evaluate_conditions(
         interaction_name, left, check_ctx,
       )
       if ok_l {
-        return (true, "")
+        return (true, fail_l)
       }
       self.evaluate_conditions(interaction_name, right, check_ctx)
     }
     @core.Conditions::Not(inner) => {
-      let (ok, name) = self.evaluate_conditions(
+      let (ok, info) = self.evaluate_conditions(
         interaction_name, inner, check_ctx,
       )
-      (!ok, name)
+      if ok {
+        (
+          false,
+          {
+            condition: info.condition,
+            reason: "admission condition evaluated to false",
+            code: info.code,
+            status_hint: None,
+            params: None,
+          },
+        )
+      } else {
+        (
+          true,
+          {
+            condition: info.condition,
+            reason: "admission condition evaluated to false",
+            code: None,
+            status_hint: None,
+            params: None,
+          },
+        )
+      }
     }
   }
 }
@@ -2339,15 +2689,20 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
   tx : &@driver.TransactionConn,
   now_ms : Int64,
   events : Array[@storage.RecordMutationEvent],
+  force_full_old_record~ : Bool = false,
 ) -> Unit raise RuntimeError {
   if self.hooks.length() == 0 {
     return
   }
+  let dyn_full = self.compute_dynamic_full_old_record_entities(
+    force_full_old_record~,
+  )
   let phase1_ctx = ComputationContext::for_runtime_hook(
     storage=self.storage,
     tx~,
     now_ms~,
     hooks=self.hooks,
+    full_old_record_entities=Some(dyn_full),
   )
   let phase1_wave : Array[@storage.RecordMutationEvent] = []
   let snapshot_events = events.copy()
@@ -2364,7 +2719,6 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
     for i = 0; i < seed_len; i = i + 1 {
       events.push(phase1_wave[i])
     }
-    let dyn_full = self.compute_dynamic_full_old_record_entities()
     sched.propagate_with_async_hooks(
       self.storage,
       tx,
@@ -2415,14 +2769,17 @@ async fn Controller::execute_readonly_get_dispatch(
           touched_secret_values: secret_values,
           interaction_ctx: ctx,
         }
-        let (admitted, failed_cond) = self.evaluate_conditions(
+        let (admitted, fail_info) = self.evaluate_conditions(
           interaction_name, conds, check_ctx,
         )
         if !admitted {
           raise RuntimeError::AdmissionDenied(
             interaction=interaction_name,
-            condition=failed_cond,
-            reason="admission condition evaluated to false",
+            condition=fail_info.condition,
+            reason=fail_info.reason,
+            code=fail_info.code,
+            status_hint=fail_info.status_hint,
+            params=fail_info.params,
           )
         }
       }
@@ -2470,8 +2827,49 @@ async fn Controller::execute_readonly_get_dispatch(
       error: None,
     }
   } catch {
-    err => raise sanitize_runtime_error(err, secret_values)
+    err =>
+      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)
   }
+}
+
+///|
+/// Enforces fail-closed access control for `InteractionVisibility::Internal` interactions.
+/// Rejects any dispatch lacking a valid `InternalDispatchCredential` with
+/// `RuntimeError::AdmissionDenied(code=Some("INTERNAL_INTERACTION_FORBIDDEN"), status_hint=Some(403))`.
+fn enforce_internal_visibility_gate(
+  interaction : @core.Interaction,
+  internal_credential : InternalDispatchCredential?,
+) -> Unit raise RuntimeError {
+  match interaction.visibility {
+    @core.InteractionVisibility::Internal =>
+      match internal_credential {
+        Some(cred) if cred.caller().trim().length() > 0 => ()
+        _ =>
+          raise RuntimeError::AdmissionDenied(
+            interaction=interaction.name,
+            condition="__internal_visibility",
+            reason="Interaction '" +
+              interaction.name +
+              "' has visibility Internal and cannot be dispatched without an InternalDispatchCredential",
+            code=Some("INTERNAL_INTERACTION_FORBIDDEN"),
+            status_hint=Some(403),
+            params=None,
+          )
+      }
+    @core.InteractionVisibility::Public
+    | @core.InteractionVisibility::Protected => ()
+  }
+}
+
+///|
+priv struct DispatchAttemptOutput {
+  event_id : String
+  events : Array[@storage.RecordMutationEvent]
+  data : Array[@storage.Record]
+  outcome : DispatchOutcome?
+  after_dispatch_context : Map[String, Json]
+  persisted_payload_json : String?
+  blobs_to_delete : Array[@storage.ExternalBlobDescriptor]
 }
 
 ///|
@@ -2491,18 +2889,25 @@ async fn Controller::execute_dispatch_attempt_in_tx(
   use_for_update : Bool,
   secret_keys : Map[String, Bool],
   secret_values : Array[String],
-) -> (
-  String,
-  Array[@storage.RecordMutationEvent],
-  Array[@storage.Record],
-  DispatchOutcome?,
-  Map[String, Json],
-  String?,
-) raise RuntimeError {
+  defer_transactional_audit~ : Bool = false,
+  force_audit_full_snapshot~ : Bool = false,
+) -> DispatchAttemptOutput raise RuntimeError {
   errdefer self.notify_rollback(tx.tx_id())
   self.execute_dispatch_attempt_in_tx_inner(
-    tx, interaction, plan_opt, ctx, query_opt, participation, sched, now_ms, attempt_isolation,
-    use_for_update, secret_keys, secret_values,
+    tx,
+    interaction,
+    plan_opt,
+    ctx,
+    query_opt,
+    participation,
+    sched,
+    now_ms,
+    attempt_isolation,
+    use_for_update,
+    secret_keys,
+    secret_values,
+    defer_transactional_audit~,
+    force_audit_full_snapshot~,
   )
 }
 
@@ -2521,14 +2926,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   use_for_update : Bool,
   secret_keys : Map[String, Bool],
   secret_values : Array[String],
-) -> (
-  String,
-  Array[@storage.RecordMutationEvent],
-  Array[@storage.Record],
-  DispatchOutcome?,
-  Map[String, Json],
-  String?,
-) raise RuntimeError {
+  defer_transactional_audit~ : Bool = false,
+  force_audit_full_snapshot~ : Bool = false,
+) -> DispatchAttemptOutput raise RuntimeError {
   let interaction_name = interaction.name
   let is_get = interaction.action.kind == @core.ActionKind::Get
   let persist_event = match plan_opt {
@@ -2558,18 +2958,19 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         Some(row) =>
           match row.state {
             @storage.DispatchIdempotencyState::Succeeded =>
-              return (
-                decode_idempotency_event_id(row.result_json),
-                [],
-                [],
-                Some(DispatchOutcome::Replayed),
-                redact_json_map_secrets(
+              return {
+                event_id: decode_idempotency_event_id(row.result_json),
+                events: [],
+                data: [],
+                outcome: Some(DispatchOutcome::Replayed),
+                after_dispatch_context: redact_json_map_secrets(
                   decode_idempotency_after_context(row.context_json),
                   secret_keys,
                   secret_values,
                 ),
-                None,
-              )
+                persisted_payload_json: None,
+                blobs_to_delete: [],
+              }
             @storage.DispatchIdempotencyState::InFlight =>
               raise RuntimeError::Idempotency(
                 code=IdempotencyErrorCode::InFlight,
@@ -2597,18 +2998,19 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       match claim {
         @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
         @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) =>
-          return (
-            decode_idempotency_event_id(row.result_json),
-            [],
-            [],
-            Some(DispatchOutcome::Replayed),
-            redact_json_map_secrets(
+          return {
+            event_id: decode_idempotency_event_id(row.result_json),
+            events: [],
+            data: [],
+            outcome: Some(DispatchOutcome::Replayed),
+            after_dispatch_context: redact_json_map_secrets(
               decode_idempotency_after_context(row.context_json),
               secret_keys,
               secret_values,
             ),
-            None,
-          )
+            persisted_payload_json: None,
+            blobs_to_delete: [],
+          }
         @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
           raise RuntimeError::Idempotency(
             code=IdempotencyErrorCode::InFlight,
@@ -2633,6 +3035,12 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     ctx,
     use_for_update,
   )
+  collect_secret_values_from_snapshot(
+    self.schema.plan(),
+    self.storage.table_map,
+    snapshot,
+    secret_values,
+  )
   match self.schema.effective_conditions(interaction_name) {
     Some(conds) => {
       let check_ctx : ConditionCheckContext = {
@@ -2645,14 +3053,17 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         touched_secret_values: secret_values,
         interaction_ctx: ctx,
       }
-      let (admitted, failed_cond) = self.evaluate_conditions(
+      let (admitted, fail_info) = self.evaluate_conditions(
         interaction_name, conds, check_ctx,
       )
       if !admitted {
         raise RuntimeError::AdmissionDenied(
           interaction=interaction_name,
-          condition=failed_cond,
-          reason="admission condition evaluated to false",
+          condition=fail_info.condition,
+          reason=fail_info.reason,
+          code=fail_info.code,
+          status_hint=fail_info.status_hint,
+          params=fail_info.params,
         )
       }
     }
@@ -2694,7 +3105,14 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     ("", None)
   }
 
-  let dyn_full = self.compute_dynamic_full_old_record_entities()
+  let is_tx_audit = is_transactional_audit_persistence(interaction.persistence)
+  let need_audit_full_snapshot = !self.transactional_audit_callbacks.is_empty() &&
+    (is_tx_audit || force_audit_full_snapshot)
+  let dyn_full = self.compute_dynamic_full_old_record_entities(
+    force_full_old_record=need_audit_full_snapshot,
+  )
+  let scheduled_erasures : Array[ScheduledSubjectErasure] = []
+  let deferred_trigger_due_at_ms : Array[Int64] = []
   if !is_get {
     match self.action_handlers.get(interaction_name) {
       Some(action_fn) => {
@@ -2707,10 +3125,13 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           isolation: attempt_isolation,
           supports_for_update: use_for_update,
           interaction_name,
+          interaction_visibility: interaction.visibility,
           hooks: self.hooks,
           full_old_record_entities: dyn_full,
           tx_baseline_snapshots: Map([]),
           touched_secret_values: secret_values,
+          scheduled_erasures,
+          deferred_trigger_due_at_ms,
         }
         action_fn(write_ctx, ctx) catch {
           err => {
@@ -2720,8 +3141,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
               events,
               secret_values,
             )
-            raise sanitize_runtime_error(
+            raise sanitize_runtime_error_with_keys(
               lift_runtime_error(interaction_name, err),
+              secret_keys,
               secret_values,
             )
           }
@@ -2757,8 +3179,14 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   }
 
   // Phase 1 hook (non-reentrant): runs after propagation converges and BEFORE
-  // `Get` query readback, `after_dispatch`, and idempotency finalization.
-  self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events) catch {
+  // tail-phase auto `erase_subject`, `Get` query readback, `after_dispatch`, and idempotency finalization.
+  self.run_phase1_hooks_and_propagate_once(
+    sched,
+    tx,
+    now_ms,
+    events,
+    force_full_old_record=need_audit_full_snapshot,
+  ) catch {
     err => {
       collect_secret_values_from_events(
         self.schema.plan(),
@@ -2767,6 +3195,93 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         secret_values,
       )
       raise sanitize_runtime_error(err, secret_values)
+    }
+  }
+
+  // Same-transaction tail-phase subject PII erasure (imperative `schedule_erase_subject`
+  // + declarative `Interaction.auto_erase_subject`). Preserves the in-flight interaction's
+  // own `_InteractionEvent_` and `_DispatchIdempotency_` rows, merges all erasure mutations
+  // into `events` for a single unified `before_commit`, and collects external blob descriptors
+  // strictly for post-commit reclamation.
+  match interaction.auto_erase_subject {
+    Some(auto_spec) => {
+      let resolved_sid = match
+        extract_context_path_string(ctx, auto_spec.subject_id_path) {
+        Some(sid) => sid
+        None =>
+          raise RuntimeError::InvalidPayload(
+            interaction=interaction_name,
+            detail="auto_erase_subject failed to resolve non-empty subject_id at path '" +
+              auto_spec.subject_id_path +
+              "'",
+          )
+      }
+      let pii_mode = auto_erase_mode_to_pii_erasure_mode(auto_spec.mode)
+      let mut already_queued = false
+      for req in scheduled_erasures {
+        if req.subject_kind == auto_spec.subject_kind &&
+          req.subject_id == resolved_sid &&
+          req.mode == pii_mode {
+          already_queued = true
+          break
+        }
+      }
+      if !already_queued {
+        scheduled_erasures.push({
+          subject_kind: auto_spec.subject_kind,
+          subject_id: resolved_sid,
+          mode: pii_mode,
+        })
+      }
+    }
+    None => ()
+  }
+  let attempt_blobs_to_delete : Array[@storage.ExternalBlobDescriptor] = []
+  let seen_blob_uris : Map[String, Bool] = Map([])
+  if scheduled_erasures.length() > 0 {
+    let skip_ev_id : String? = if ev_id.length() > 0 {
+      Some(ev_id)
+    } else {
+      None
+    }
+    let skip_idem_pair : (String, String)? = match participation {
+      Some((ns, key)) => Some((ns, @storage.dispatch_idempotency_key_hash(key)))
+      None => None
+    }
+    for req in scheduled_erasures {
+      let (_rep, erase_events, erase_blobs) = self.erase_subject_in_tx(
+        tx,
+        sched,
+        now_ms,
+        req.subject_kind,
+        req.subject_id,
+        req.mode,
+        skip_event_id=skip_ev_id,
+        skip_idempotency_key=skip_idem_pair,
+        run_before_commit=false,
+        force_full_old_record=need_audit_full_snapshot,
+      ) catch {
+        err => {
+          collect_secret_values_from_events(
+            self.schema.plan(),
+            self.storage.table_map,
+            events,
+            secret_values,
+          )
+          raise sanitize_runtime_error_with_keys(
+            err, secret_keys, secret_values,
+          )
+        }
+      }
+      for ev in erase_events {
+        events.push(ev)
+      }
+      for desc in erase_blobs {
+        if !seen_blob_uris.contains(desc.uri) {
+          seen_blob_uris.set(desc.uri, true)
+          attempt_blobs_to_delete.push(desc)
+        }
+      }
     }
   }
 
@@ -2826,6 +3341,12 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   }
 
   let after_dispatch_context : Map[String, Json] = Map([])
+  if deferred_trigger_due_at_ms.length() > 0 {
+    after_dispatch_context.set(
+      scheduled_trigger_defer_due_at_key,
+      Json::string(deferred_trigger_due_at_ms[0].to_string()),
+    )
+  }
   match self.after_dispatch_handlers.get(interaction_name) {
     Some(handlers) => {
       let after_ctx : AfterDispatchContext = {
@@ -2847,8 +3368,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
               events,
               secret_values,
             )
-            raise sanitize_runtime_error(
+            raise sanitize_runtime_error_with_keys(
               lift_runtime_error(interaction_name, err),
+              secret_keys,
               secret_values,
             )
           }
@@ -2868,6 +3390,24 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   let clean_after_dispatch_context = redact_json_map_secrets(
     after_dispatch_context, secret_keys, secret_values,
   )
+
+  if !defer_transactional_audit &&
+    is_tx_audit &&
+    !self.transactional_audit_callbacks.is_empty() {
+    self.run_transactional_audit_callbacks_in_tx(
+      tx,
+      interaction_name,
+      ev_id,
+      ctx.user_id,
+      ctx,
+      now_ms,
+      attempt_isolation,
+      events,
+      secret_keys,
+      secret_values,
+      extra_ignored_record_names=[interaction.event_entity_name],
+    )
+  }
 
   match participation {
     Some((ns, key)) => {
@@ -2914,8 +3454,33 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     Some(_) => Some(DispatchOutcome::Applied)
     None => None
   }
-  (
-    ev_id, events, data, outcome, clean_after_dispatch_context, persisted_payload_json,
+  {
+    event_id: ev_id,
+    events,
+    data,
+    outcome,
+    after_dispatch_context: clean_after_dispatch_context,
+    persisted_payload_json,
+    blobs_to_delete: attempt_blobs_to_delete,
+  }
+}
+
+///|
+/// Dispatches an `InteractionVisibility::Internal` (or any) interaction authorized with
+/// an explicit `InternalDispatchCredential`.
+pub async fn Controller::dispatch_internal(
+  self : Controller,
+  interaction_name : String,
+  ctx : InteractionContext,
+  credential~ : InternalDispatchCredential = InternalDispatchCredential::system(
+    "internal",
+  ),
+  options~ : DispatchOptions = DispatchOptions::default(),
+) -> DispatchResult raise RuntimeError {
+  self.dispatch(
+    interaction_name,
+    ctx,
+    options=options.with_internal_credential(credential),
   )
 }
 
@@ -2931,13 +3496,30 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
 ///   idempotency check/claim -> `AdmissionSnapshot` locking -> effective admission conditions ->
 ///   optional `_InteractionEvent_` insert -> guarded action execution -> topological `Scheduler`
 ///   propagation -> Phase 1 non-reentrant `after_propagation_before_finalize` hook ->
-///   optional `Get` data query -> in-transaction `after_dispatch` -> idempotency finish ->
-///   Phase 2 `before_commit` hooks -> commit -> telemetry / Stage P -> optional post-dispatch retention.
+///   optional tail-phase same-tx subject erasure -> optional `Get` data query ->
+///   in-transaction `after_dispatch` -> idempotency finish -> Phase 2 `before_commit` hooks ->
+///   commit -> post-commit blob reclaim / telemetry / Stage P -> optional post-dispatch retention.
 pub async fn Controller::dispatch(
   self : Controller,
   interaction_name : String,
   ctx : InteractionContext,
   options~ : DispatchOptions = DispatchOptions::default(),
+) -> DispatchResult raise RuntimeError {
+  self.dispatch_with_post_commit_depth(
+    interaction_name,
+    ctx,
+    options~,
+    post_commit_depth=0,
+  )
+}
+
+///|
+async fn Controller::dispatch_with_post_commit_depth(
+  self : Controller,
+  interaction_name : String,
+  ctx : InteractionContext,
+  options~ : DispatchOptions = DispatchOptions::default(),
+  post_commit_depth~ : Int32 = 0,
 ) -> DispatchResult raise RuntimeError {
   let secret_keys = collect_interaction_secret_keys(
     self.schema,
@@ -2949,6 +3531,7 @@ pub async fn Controller::dispatch(
       Some(i) => i
       None => raise RuntimeError::UnknownInteraction(interaction_name)
     }
+    enforce_internal_visibility_gate(interaction, options.internal_credential)
     validate_payload(interaction, ctx)
     let plan_opt = self.schema.plan().find_interaction_plan(interaction_name)
     let now_ms = self.clock.now_ms()
@@ -3027,26 +3610,8 @@ pub async fn Controller::dispatch(
     let sched = self.ensure_scheduler()
     let use_for_update = self.driver.capabilities().supports_for_update
 
-    let (
-      (
-        event_id,
-        events,
-        data,
-        outcome,
-        after_dispatch_context,
-        persisted_payload_json,
-      ),
-      attempts,
-      committed_isolation,
-    ) : (
-      (
-        String,
-        Array[@storage.RecordMutationEvent],
-        Array[@storage.Record],
-        DispatchOutcome?,
-        Map[String, Json],
-        String?,
-      ),
+    let (attempt_out, attempts, committed_isolation) : (
+      DispatchAttemptOutput,
       Int32,
       @driver.IsolationLevel,
     ) = run_with_transaction_retry(
@@ -3071,6 +3636,12 @@ pub async fn Controller::dispatch(
       },
       on_rollback=fn(tid) { self.notify_rollback(tid) },
     )
+    let event_id = attempt_out.event_id
+    let events = attempt_out.events
+    let data = attempt_out.data
+    let outcome = attempt_out.outcome
+    let after_dispatch_context = attempt_out.after_dispatch_context
+    let persisted_payload_json = attempt_out.persisted_payload_json
 
     if outcome == Some(DispatchOutcome::Replayed) {
       let clean_after_ctx = redact_json_map_secrets(
@@ -3092,6 +3663,10 @@ pub async fn Controller::dispatch(
         error: None,
       }
     }
+
+    // Strictly post-commit: reclaim any ExternalBlobRef objects collected by
+    // same-transaction tail-phase subject erasure only AFTER COMMIT succeeded.
+    self.reclaim_committed_external_blobs(attempt_out.blobs_to_delete)
 
     collect_secret_values_from_events(
       self.schema.plan(),
@@ -3144,6 +3719,7 @@ pub async fn Controller::dispatch(
       redacted_after_ctx,
       secret_keys~,
       secret_values~,
+      post_commit_depth~,
     )
 
     let entity_retention : EntityRetentionHookOutcome? = if self.config.run_retention_after_dispatch &&
@@ -3184,7 +3760,8 @@ pub async fn Controller::dispatch(
       error: None,
     }
   } catch {
-    err => raise sanitize_runtime_error(err, secret_values)
+    err =>
+      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)
   }
 }
 
@@ -3275,6 +3852,22 @@ pub async fn Controller::dispatch_event_source(
   event_source_name : String,
   ctx : InteractionContext,
   options~ : DispatchOptions = DispatchOptions::default(),
+) -> DispatchResult raise RuntimeError {
+  self.dispatch_event_source_with_post_commit_depth(
+    event_source_name,
+    ctx,
+    options~,
+    post_commit_depth=0,
+  )
+}
+
+///|
+async fn Controller::dispatch_event_source_with_post_commit_depth(
+  self : Controller,
+  event_source_name : String,
+  ctx : InteractionContext,
+  options~ : DispatchOptions = DispatchOptions::default(),
+  post_commit_depth~ : Int32 = 0,
 ) -> DispatchResult raise RuntimeError {
   let secret_keys = collect_all_schema_secret_keys(self.schema)
   let secret_values = collect_secret_values_from_context(ctx, secret_keys)
@@ -3637,6 +4230,7 @@ pub async fn Controller::dispatch_event_source(
       redacted_after_ctx,
       secret_keys~,
       secret_values~,
+      post_commit_depth~,
     )
 
     let entity_retention : EntityRetentionHookOutcome? = if self.config.run_retention_after_dispatch &&
@@ -3677,7 +4271,8 @@ pub async fn Controller::dispatch_event_source(
       error: None,
     }
   } catch {
-    err => raise sanitize_runtime_error(err, secret_values)
+    err =>
+      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)
   }
 }
 
@@ -3690,6 +4285,7 @@ pub async fn Controller::create_fact(
   data : Map[String, @driver.SqlValue],
 ) -> @storage.Record raise RuntimeError {
   self.derived_guard.check_write(entity_name, data)
+  let eff_data = materialize_rsm_initial_fields(self.storage, entity_name, data)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
@@ -3697,7 +4293,7 @@ pub async fn Controller::create_fact(
       tx,
     ) {
       let events : Array[@storage.RecordMutationEvent] = []
-      let rec = self.storage.create_in_tx(tx, entity_name, data, events) catch {
+      let rec = self.storage.create_in_tx(tx, entity_name, eff_data, events) catch {
         err => raise RuntimeError::Storage(err)
       }
       sched.propagate_with_async_hooks(
@@ -3764,6 +4360,11 @@ pub async fn Controller::create_facts_batch(
       err => raise lift_runtime_error("create_facts_batch", err)
     }
   }
+  let eff_rows = materialize_rsm_initial_fields_batch(
+    self.storage,
+    entity_name,
+    rows,
+  )
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
@@ -3772,7 +4373,9 @@ pub async fn Controller::create_facts_batch(
     Array[@storage.RecordMutationEvent],
   ) = self.with_hooked_transaction(async fn(tx) {
     let events : Array[@storage.RecordMutationEvent] = []
-    let recs = self.storage.create_batch_in_tx(tx, entity_name, rows, events) catch {
+    let recs = self.storage.create_batch_in_tx(
+      tx, entity_name, eff_rows, events,
+    ) catch {
       err => raise RuntimeError::Storage(err)
     }
     if events.length() > 0 {
@@ -3951,6 +4554,15 @@ pub async fn Controller::create_relation(
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> @storage.Record raise RuntimeError {
   self.derived_guard.check_relation_write(relation_name, properties)
+  let eff_props = materialize_rsm_initial_fields(
+    self.storage,
+    relation_name,
+    properties,
+    extra_eval_fields=[
+      ("source_id", @driver.SqlValue::Text(source_id)),
+      ("target_id", @driver.SqlValue::Text(target_id)),
+    ],
+  )
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
@@ -3963,7 +4575,7 @@ pub async fn Controller::create_relation(
         source_id,
         target_id,
         events,
-        properties~,
+        properties=eff_props,
       ) catch {
         err => raise RuntimeError::Storage(err)
       }

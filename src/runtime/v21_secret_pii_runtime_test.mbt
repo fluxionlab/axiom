@@ -163,7 +163,7 @@ async fn run_secret_pii_runtime_channels_and_erasure(
       Some(@driver.SqlValue::Text(s)) => s
       _ => ""
     }
-    raise @runtime.RuntimeError::AdmissionDenied(
+    raise @runtime.RuntimeError::admission_denied(
       interaction="guarded_check",
       condition="check_secret_token",
       reason="denied oauth_token=" + raw_tok,

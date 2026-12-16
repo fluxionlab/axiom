@@ -149,6 +149,15 @@ pub(all) enum DrainTriggerOutcome {
     attempts~ : Int32,
     error~ : String,
   )
+  Rescheduled(
+    trigger_id~ : Int64,
+    trigger_key~ : String,
+    trigger_kind~ : ScheduledTriggerKind,
+    spec_name~ : String,
+    host_entity~ : String,
+    record_id~ : String,
+    next_due_at_ms~ : Int64,
+  )
 }
 
 ///|
@@ -632,6 +641,16 @@ fn collect_bool_exp_root_keys(
         out.push(segs[0])
       }
     }
+    @core.BoolExp::FieldRef(lhs~, rhs~, ..) => {
+      let lsegs = split_dotted_path(lhs)
+      if lsegs.length() > 0 && !out.contains(lsegs[0]) {
+        out.push(lsegs[0])
+      }
+      let rsegs = split_dotted_path(rhs)
+      if rsegs.length() > 0 && !out.contains(rsegs[0]) {
+        out.push(rsegs[0])
+      }
+    }
     @core.BoolExp::HierarchyMatch(parent_key~, ..) =>
       if !out.contains(parent_key) {
         out.push(parent_key)
@@ -692,6 +711,31 @@ fn collect_bool_exp_related_entities(
         out.push(base_ent)
       }
     }
+    @core.BoolExp::FieldRef(lhs~, rhs~, ..) =>
+      for path in [lhs, rhs] {
+        let segs = split_dotted_path(path)
+        if segs.length() <= 1 {
+          continue
+        }
+        let mut cur_ent = table_map.resolve_base_entity_name(host_entity)
+        for i = 0; i < segs.length() - 1; i = i + 1 {
+          match table_map.get_relation_endpoint(cur_ent, segs[i]) {
+            Some(ep) => {
+              if !out.contains(ep.relation_name) {
+                out.push(ep.relation_name)
+              }
+              let target_base = table_map.resolve_base_entity_name(
+                ep.target_entity,
+              )
+              if !out.contains(target_base) {
+                out.push(target_base)
+              }
+              cur_ent = target_base
+            }
+            None => break
+          }
+        }
+      }
     @core.BoolExp::Atom(atom) => {
       let segs = split_dotted_path(atom.key)
       if segs.length() <= 1 {
@@ -2957,6 +3001,294 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
 }
 
 ///|
+/// Inspects `mutations` from a `target_interaction` dispatch and returns:
+/// - `mutated_due_at_ms`: the final `due_at_property` value written to `(spec.host_entity, record_id)` (if mutated);
+/// - `host_control_rearmed`: `true` if `due_at_property` or `fence_property` was mutated on `(spec.host_entity, record_id)`
+///   so `before_commit` may have already upserted the trigger row to `pending`.
+fn inspect_target_interaction_host_reschedule(
+  mutations : Array[@storage.RecordMutationEvent],
+  spec : @core.ScheduledTriggerSpec,
+  record_id : String,
+) -> (Int64?, Bool) {
+  let mut last_due : Int64? = None
+  let mut control_rearmed = false
+  for ev in mutations {
+    if ev.record_name != spec.host_entity || ev.record_id != record_id {
+      continue
+    }
+    match ev.kind {
+      @core.MutationEventKind::Update
+      | @core.MutationEventKind::Create
+      | @core.MutationEventKind::Any =>
+        match ev.record {
+          Some(rec) => {
+            let new_due_opt = read_int64_field_opt(
+              rec.fields,
+              spec.due_at_property,
+            )
+            let due_changed = ev.changed_keys.contains(spec.due_at_property) ||
+              (match ev.old_record {
+                Some(old) =>
+                  read_int64_field_opt(old.fields, spec.due_at_property) !=
+                  new_due_opt
+                None => false
+              })
+            if due_changed {
+              control_rearmed = true
+              last_due = new_due_opt
+            }
+            match spec.fence_property {
+              Some(fp) => {
+                let fence_changed = ev.changed_keys.contains(fp) ||
+                  (match ev.old_record {
+                    Some(old) =>
+                      read_int64_field_opt(old.fields, fp) !=
+                      read_int64_field_opt(rec.fields, fp)
+                    None => false
+                  })
+                if fence_changed {
+                  control_rearmed = true
+                }
+              }
+              None => ()
+            }
+          }
+          None => ()
+        }
+      @core.MutationEventKind::Delete => ()
+    }
+  }
+  (last_due, control_rearmed)
+}
+
+///|
+/// Atomically reschedules a leased (or same-dispatch `before_commit`-rearmed pending) trigger
+/// row to `status = 'pending'`, `due_at_ms = next_due_ms`, `attempts = 0`, clearing lease,
+/// error, progress, and fired columns. Returns `false` with zero writes if lease ownership was lost.
+async fn reschedule_trigger_via_defer_signal(
+  controller : @runtime.Controller,
+  entry : ScheduledTriggerEntry,
+  lease_owner : String,
+  effective_now : Int64,
+  next_due_ms : Int64,
+  host_control_rearmed : Bool,
+  options : @runtime.DispatchOptions,
+) -> Bool raise AsyncError {
+  let supports_for_update = controller.capabilities().supports_for_update
+  let (ok, _att, _iso) = controller.run_in_retryable_framework_transaction(
+    "drain_due_triggers:reschedule:" + entry.trigger_key,
+    options~,
+    async fn(tx, _iso, _attempt) {
+      let d = tx.dialect()
+      let qtable = d.quote_identifier(scheduled_trigger_table_name)
+      let pending_str = ScheduledTriggerStatus::Pending.to_db_string()
+      let lease_ok = verify_trigger_lease_in_tx(
+        tx,
+        entry.id,
+        lease_owner,
+        entry.lease_expires_at_ms,
+        supports_for_update,
+      )
+      if lease_ok {
+        let params : Array[@driver.SqlValue] = [
+          @driver.SqlValue::Text(pending_str),
+          @driver.SqlValue::Int(next_due_ms),
+          @driver.SqlValue::Int(effective_now),
+          @driver.SqlValue::Int(entry.id),
+          @driver.SqlValue::Text(ScheduledTriggerStatus::Leased.to_db_string()),
+          @driver.SqlValue::Text(lease_owner),
+        ]
+        let exp_clause = match entry.lease_expires_at_ms {
+          Some(exp) => {
+            params.push(@driver.SqlValue::Int(exp))
+            " AND " +
+            d.quote_identifier("lease_expires_at_ms") +
+            " = " +
+            d.placeholder(params.length())
+          }
+          None => ""
+        }
+        let sql = "UPDATE " +
+          qtable +
+          " SET " +
+          d.quote_identifier("status") +
+          " = " +
+          d.placeholder(1) +
+          ", " +
+          d.quote_identifier("due_at_ms") +
+          " = " +
+          d.placeholder(2) +
+          ", " +
+          d.quote_identifier("attempts") +
+          " = 0, " +
+          d.quote_identifier("lease_owner") +
+          " = NULL, " +
+          d.quote_identifier("lease_expires_at_ms") +
+          " = NULL, " +
+          d.quote_identifier("last_error") +
+          " = NULL, " +
+          d.quote_identifier("dispatch_progress_json") +
+          " = NULL, " +
+          d.quote_identifier("updated_at_ms") +
+          " = " +
+          d.placeholder(3) +
+          ", " +
+          d.quote_identifier("fired_at_ms") +
+          " = NULL WHERE " +
+          d.quote_identifier("id") +
+          " = " +
+          d.placeholder(4) +
+          " AND " +
+          d.quote_identifier("status") +
+          " = " +
+          d.placeholder(5) +
+          " AND " +
+          d.quote_identifier("lease_owner") +
+          " = " +
+          d.placeholder(6) +
+          exp_clause
+        let res = tx.execute(sql, params) catch {
+          err => raise @runtime.RuntimeError::Driver(err)
+        }
+        return res.rows_affected > 0L
+      }
+      if host_control_rearmed {
+        let qsql = "SELECT " +
+          d.quote_identifier("status") +
+          ", " +
+          d.quote_identifier("attempts") +
+          ", " +
+          d.quote_identifier("lease_owner") +
+          " FROM " +
+          qtable +
+          " WHERE " +
+          d.quote_identifier("id") +
+          " = " +
+          d.placeholder(1) +
+          (if supports_for_update { " FOR UPDATE" } else { "" })
+        let rows = tx.query(qsql, [@driver.SqlValue::Int(entry.id)]) catch {
+          err => raise @runtime.RuntimeError::Driver(err)
+        }
+        if rows.length() > 0 {
+          let is_pending = match rows[0].get("status") {
+            Some(@driver.SqlValue::Text(st)) => st == pending_str
+            _ => false
+          }
+          let att_zero = match rows[0].get("attempts") {
+            Some(@driver.SqlValue::Int(a)) => a == 0L
+            _ => false
+          }
+          let no_owner = match rows[0].get("lease_owner") {
+            None | Some(@driver.SqlValue::Null) => true
+            _ => false
+          }
+          if is_pending && att_zero && no_owner {
+            let usql = "UPDATE " +
+              qtable +
+              " SET " +
+              d.quote_identifier("due_at_ms") +
+              " = " +
+              d.placeholder(1) +
+              ", " +
+              d.quote_identifier("attempts") +
+              " = 0, " +
+              d.quote_identifier("lease_owner") +
+              " = NULL, " +
+              d.quote_identifier("lease_expires_at_ms") +
+              " = NULL, " +
+              d.quote_identifier("last_error") +
+              " = NULL, " +
+              d.quote_identifier("dispatch_progress_json") +
+              " = NULL, " +
+              d.quote_identifier("updated_at_ms") +
+              " = " +
+              d.placeholder(2) +
+              ", " +
+              d.quote_identifier("fired_at_ms") +
+              " = NULL WHERE " +
+              d.quote_identifier("id") +
+              " = " +
+              d.placeholder(3) +
+              " AND " +
+              d.quote_identifier("status") +
+              " = " +
+              d.placeholder(4) +
+              " AND " +
+              d.quote_identifier("attempts") +
+              " = 0 AND " +
+              d.quote_identifier("lease_owner") +
+              " IS NULL"
+            let ures = tx.execute(usql, [
+              @driver.SqlValue::Int(next_due_ms),
+              @driver.SqlValue::Int(effective_now),
+              @driver.SqlValue::Int(entry.id),
+              @driver.SqlValue::Text(pending_str),
+            ]) catch {
+              err => raise @runtime.RuntimeError::Driver(err)
+            }
+            return ures.rows_affected > 0L
+          }
+        }
+      }
+      false
+    },
+  ) catch {
+    err => raise AsyncError::Runtime(err)
+  }
+  ok
+}
+
+///|
+/// Confirms that `_ScheduledTrigger_` row `trigger_id` was atomically upserted by `before_commit`
+/// into `status = 'pending'`, `attempts = 0`, `due_at_ms = expected_due_ms`, and `lease_owner IS NULL`.
+async fn confirm_trigger_rescheduled_pending(
+  driver : &@driver.DatabaseDriver,
+  trigger_id : Int64,
+  expected_due_ms : Int64,
+) -> Bool raise AsyncError {
+  let d = driver.dialect()
+  let qtable = d.quote_identifier(scheduled_trigger_table_name)
+  let sql = "SELECT " +
+    d.quote_identifier("status") +
+    ", " +
+    d.quote_identifier("attempts") +
+    ", " +
+    d.quote_identifier("due_at_ms") +
+    ", " +
+    d.quote_identifier("lease_owner") +
+    " FROM " +
+    qtable +
+    " WHERE " +
+    d.quote_identifier("id") +
+    " = " +
+    d.placeholder(1)
+  let rows = driver.query(sql, [@driver.SqlValue::Int(trigger_id)]) catch {
+    err => raise AsyncError::Driver(err)
+  }
+  if rows.length() == 0 {
+    return false
+  }
+  let is_pending = match rows[0].get("status") {
+    Some(@driver.SqlValue::Text(st)) =>
+      st == ScheduledTriggerStatus::Pending.to_db_string()
+    _ => false
+  }
+  let att_zero = match rows[0].get("attempts") {
+    Some(@driver.SqlValue::Int(a)) => a == 0L
+    _ => false
+  }
+  let due_ok = match rows[0].get("due_at_ms") {
+    Some(@driver.SqlValue::Int(dm)) => dm == expected_due_ms
+    _ => false
+  }
+  let no_owner = match rows[0].get("lease_owner") {
+    None | Some(@driver.SqlValue::Null) => true
+    _ => false
+  }
+  is_pending && att_zero && due_ok && no_owner
+}
+
+///|
 /// Executes a `ScheduledTriggerSpec` that dispatches `target_interaction` and/or
 /// `target_event_source` strictly OUTSIDE any active transaction,
 /// preventing nested SQLite transactions, PostgreSQL self-deadlocks, lost failure retries,
@@ -3106,8 +3438,70 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
   match spec.target_interaction {
     Some(iname) if !progress.inter_done => {
       let ictx = build_trigger_interaction_context(spec, entry, effective_now)
-      let res = controller.dispatch(iname, ictx, options~) catch {
+      let dispatch_opts = options.with_internal_credential(
+        @runtime.InternalDispatchCredential::system(
+          "scheduled_trigger:" + spec.name,
+        ),
+      )
+      let res = controller.dispatch(iname, ictx, options=dispatch_opts) catch {
         err => raise AsyncError::Runtime(err)
+      }
+      let (mutated_due_opt, host_control_rearmed) = inspect_target_interaction_host_reschedule(
+        res.mutations,
+        spec,
+        entry.record_id,
+      )
+      // Path A: explicit deferral signal emitted by `ActionWriteContext::defer_scheduled_trigger`.
+      // Short-circuits immediately before `save_trigger_dispatch_progress`, `target_event_source`,
+      // and `on_due_patches`, resetting `attempts = 0` and returning `Rescheduled`.
+      match @runtime.extract_deferred_trigger_due_at_ms(res) {
+        Some(next_due_ms) => {
+          let rescheduled = reschedule_trigger_via_defer_signal(
+            controller, entry, lease_owner, effective_now, next_due_ms, host_control_rearmed,
+            options,
+          )
+          if !rescheduled {
+            return None
+          }
+          return Some(
+            DrainTriggerOutcome::Rescheduled(
+              trigger_id=entry.id,
+              trigger_key=entry.trigger_key,
+              trigger_kind=entry.trigger_kind,
+              spec_name=entry.spec_name,
+              host_entity=entry.host_entity,
+              record_id=entry.record_id,
+              next_due_at_ms=next_due_ms,
+            ),
+          )
+        }
+        None => ()
+      }
+      // Path B: `target_interaction` directly updated host `due_at_property` to future
+      // `new_due > effective_now`, which `before_commit` atomically upserted as `pending`
+      // with `attempts = 0`. Short-circuits remaining stages and returns `Rescheduled`.
+      match mutated_due_opt {
+        Some(new_due) if new_due > effective_now => {
+          let confirmed = confirm_trigger_rescheduled_pending(
+            controller.driver(),
+            entry.id,
+            new_due,
+          )
+          if confirmed {
+            return Some(
+              DrainTriggerOutcome::Rescheduled(
+                trigger_id=entry.id,
+                trigger_key=entry.trigger_key,
+                trigger_kind=entry.trigger_kind,
+                spec_name=entry.spec_name,
+                host_entity=entry.host_entity,
+                record_id=entry.record_id,
+                next_due_at_ms=new_due,
+              ),
+            )
+          }
+        }
+        _ => ()
       }
       total_mutations = total_mutations + res.mutations.length()
       progress.inter_done = true
@@ -3931,6 +4325,41 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
           )
         }
         None => ()
+      }
+      if proc.settle_host_match is Some(_) {
+        let settle_ok = check_external_process_settle_host_match_in_tx(
+          controller.storage,
+          tx,
+          proc,
+          entry.record_id,
+          host_rec.fields,
+        )
+        if !settle_ok {
+          let _ = mark_trigger_status_in_tx(
+            tx,
+            entry.id,
+            lease_owner,
+            ScheduledTriggerStatus::StaleFenceSkipped,
+            effective_now,
+            expected_lease_expires_at_ms=entry.lease_expires_at_ms,
+          )
+          return (
+            Some(
+              DrainTriggerOutcome::StaleFenceSkipped(
+                trigger_id=entry.id,
+                trigger_key=entry.trigger_key,
+                trigger_kind=entry.trigger_kind,
+                spec_name=entry.spec_name,
+                host_entity=entry.host_entity,
+                record_id=entry.record_id,
+                expected_fence=entry.generation_fence,
+                actual_fence~,
+                reason="external process settle_host_match unsatisfied",
+              ),
+            ),
+            [],
+          )
+        }
       }
 
       let event_fields = payload_json_to_sql_map(entry.payload)

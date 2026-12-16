@@ -905,3 +905,150 @@ test "manifest deterministically encodes EventDepSpec.interaction_names and Admi
   assert_true(m1.model_hash != m2.model_hash)
   assert_true(m1.model_hash != m3.model_hash)
 }
+
+///|
+test "manifest deterministically encodes AdmissionLockMode::RelatedRecordLock without disturbing default hashes" {
+  let make_schema = fn(
+    lock_opt : @core.AdmissionLockMode?,
+  ) -> @core.Schema raise {
+    let parent = @core.Entity::new("ManRelParent", properties=[
+      @core.Property::string("status"),
+      @core.Property::int("quota"),
+    ])
+    let child = @core.Entity::new("ManRelChild", properties=[
+      @core.Property::string("title"),
+      @core.Property::string("parent_id", nullable=true),
+      @core.Property::string("alt_parent_id", nullable=true),
+    ])
+    let it = @core.Interaction::public(
+      name="EditChild",
+      action=@core.Action::new("edit", kind=@core.ActionKind::Update),
+      data=Some(@core.Data::new("ManRelChild")),
+    )
+    let policy_bindings = [
+      @core.PolicyBinding::new(
+        interaction_name="EditChild",
+        conditions=@core.Conditions::single(
+          @core.Condition::new(
+            "lock_child_and_parent",
+            handler_name=Some("check_child_and_parent"),
+            admission_snapshot=match lock_opt {
+              Some(lk) => Some(@core.AdmissionSnapshot::new([lk]))
+              None => None
+            },
+          ),
+        ),
+      ),
+    ]
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "man_rel_lock_mod",
+        entities=[parent, child],
+        interactions=[it],
+        policy_bindings~,
+      ),
+    ])
+  }
+
+  let m_none = build_migration_manifest(make_schema(None))
+  let m_base = build_migration_manifest(
+    make_schema(
+      Some(
+        @core.AdmissionLockMode::related_record_lock(
+          child_record_name="ManRelChild",
+          child_id_path="payload.child_id",
+          foreign_key_field="parent_id",
+          parent_record_name="ManRelParent",
+          child_attribute_query=["title", "id"],
+          parent_attribute_query=["quota", "status"],
+        ),
+      ),
+    ),
+  )
+  // Reordered attribute_query arrays must produce the exact same canonical manifest hash
+  let m_base_reordered = build_migration_manifest(
+    make_schema(
+      Some(
+        @core.AdmissionLockMode::related_record_lock(
+          child_record_name="ManRelChild",
+          child_id_path="payload.child_id",
+          foreign_key_field="parent_id",
+          parent_record_name="ManRelParent",
+          child_attribute_query=["id", "title"],
+          parent_attribute_query=["status", "quota"],
+        ),
+      ),
+    ),
+  )
+  assert_eq(m_base.model_hash, m_base_reordered.model_hash)
+  assert_true(m_base.model_hash != m_none.model_hash)
+
+  // Verify JSON tag & fields are present
+  let json_str = m_base.to_canonical_json_string()
+  assert_true(json_str.contains("\"tag\":\"RelatedRecordLock\""))
+  assert_true(json_str.contains("\"child_record_name\":\"ManRelChild\""))
+  assert_true(json_str.contains("\"foreign_key_field\":\"parent_id\""))
+  assert_true(json_str.contains("\"parent_record_name\":\"ManRelParent\""))
+
+  // Changing child_id_path, foreign_key_field, child_attribute_query, or parent_attribute_query changes hash
+  let m_diff_path = build_migration_manifest(
+    make_schema(
+      Some(
+        @core.AdmissionLockMode::related_record_lock(
+          child_record_name="ManRelChild",
+          child_id_path="payload.item_id",
+          foreign_key_field="parent_id",
+          parent_record_name="ManRelParent",
+          child_attribute_query=["title", "id"],
+          parent_attribute_query=["quota", "status"],
+        ),
+      ),
+    ),
+  )
+  let m_diff_fk = build_migration_manifest(
+    make_schema(
+      Some(
+        @core.AdmissionLockMode::related_record_lock(
+          child_record_name="ManRelChild",
+          child_id_path="payload.child_id",
+          foreign_key_field="alt_parent_id",
+          parent_record_name="ManRelParent",
+          child_attribute_query=["title", "id"],
+          parent_attribute_query=["quota", "status"],
+        ),
+      ),
+    ),
+  )
+  let m_diff_child_q = build_migration_manifest(
+    make_schema(
+      Some(
+        @core.AdmissionLockMode::related_record_lock(
+          child_record_name="ManRelChild",
+          child_id_path="payload.child_id",
+          foreign_key_field="parent_id",
+          parent_record_name="ManRelParent",
+          child_attribute_query=["title"],
+          parent_attribute_query=["quota", "status"],
+        ),
+      ),
+    ),
+  )
+  let m_diff_parent_q = build_migration_manifest(
+    make_schema(
+      Some(
+        @core.AdmissionLockMode::related_record_lock(
+          child_record_name="ManRelChild",
+          child_id_path="payload.child_id",
+          foreign_key_field="parent_id",
+          parent_record_name="ManRelParent",
+          child_attribute_query=["title", "id"],
+          parent_attribute_query=["quota"],
+        ),
+      ),
+    ),
+  )
+  assert_true(m_base.model_hash != m_diff_path.model_hash)
+  assert_true(m_base.model_hash != m_diff_fk.model_hash)
+  assert_true(m_base.model_hash != m_diff_child_q.model_hash)
+  assert_true(m_base.model_hash != m_diff_parent_q.model_hash)
+}

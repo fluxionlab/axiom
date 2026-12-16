@@ -1,0 +1,231 @@
+commit 881169afe3bfcf5f2b1ea88b0887aee90dddc5fc
+Author: sskyy <skyking_H@hotmail.com>
+Date:   Thu Dec 17 02:34:40 2026 +0800
+
+    feat(runtime,async_computations,facade): add ExternalProcessCommand lossless Int64 codec, multi-topic OutboxEngine, zero-cycle ManagedWorker, and TransactionalAudit batch callback
+
+diff --git a/src/async_computations/pkg.generated.mbti b/src/async_computations/pkg.generated.mbti
+index a04abd5..e950714 100644
+--- a/src/async_computations/pkg.generated.mbti
++++ b/src/async_computations/pkg.generated.mbti
+@@ -21,6 +21,8 @@ pub async fn drain_due_triggers(@runtime.Controller, now_ms? : Int64?, limit? :
+ 
+ pub let outbox_table_name : String
+ 
++pub fn parse_external_process_command(@json.Json) -> ExternalProcessCommand raise AsyncError
++
+ pub fn resolve_task_table_name(@runtime.ComputationTarget, @core.AsyncConfig) -> String
+ 
+ pub let scheduled_trigger_table_name : String
+@@ -190,6 +192,19 @@ pub(all) enum DrainTriggerOutcome {
+   Rescheduled(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, next_due_at_ms~ : Int64)
+ }
+ 
++#derive(Eq, @debug.Debug)
++pub(all) struct ExternalProcessCommand {
++  process_name : String
++  host_entity : String
++  record_id : String
++  attempt_fence : Int64
++  input : @json.Json
++}
++pub fn ExternalProcessCommand::from_json(@json.Json) -> Self raise AsyncError
++pub fn ExternalProcessCommand::from_outbox_entry(OutboxEntry) -> Self raise AsyncError
++pub fn ExternalProcessCommand::new(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64, input? : @json.Json) -> Self
++pub fn ExternalProcessCommand::to_json(Self, stringify_fence? : Bool) -> @json.Json
++
+ pub struct ExternalProcessEngine {
+   // private fields
+ }
+@@ -209,19 +224,63 @@ pub(all) enum ExternalProcessOutcome {
+ pub fn ExternalProcessOutcome::is_terminal(Self) -> Bool
+ pub fn ExternalProcessOutcome::to_kind_string(Self) -> String
+ 
++pub struct ManagedWorker {
++  config : ManagedWorkerConfig
++  // private fields
++}
++pub fn ManagedWorker::ignore_topic(Self, String) -> Unit raise AsyncError
++pub fn ManagedWorker::new(@runtime.Controller, outbox? : OutboxEngine?, triggers? : ScheduledTriggerEngine?, external_processes? : ExternalProcessEngine?, config? : ManagedWorkerConfig) -> Self
++pub async fn ManagedWorker::poll_outbox_once(Self, now_ms? : Int64?, options? : @runtime.DispatchOptions) -> ManagedWorkerTickReport raise AsyncError
++pub async fn ManagedWorker::poll_triggers_once(Self, now_ms? : Int64?, options? : @runtime.DispatchOptions) -> ManagedWorkerTickReport raise AsyncError
++pub fn ManagedWorker::register_external_process_handler(Self, String, async (ExternalProcessCommand) -> ExternalProcessOutcome) -> Unit raise AsyncError
++pub fn ManagedWorker::register_outbox_handler(Self, String, async (OutboxEntry) -> Unit) -> Unit raise AsyncError
++pub fn ManagedWorker::registered_topics(Self) -> Array[String]
++pub async fn ManagedWorker::tick_once(Self, now_ms? : Int64?, options? : @runtime.DispatchOptions) -> ManagedWorkerTickReport raise AsyncError
++pub fn ManagedWorker::unregistered_topics(Self) -> Array[String]
++pub fn ManagedWorker::verify_topic_closure(Self) -> Unit raise AsyncError
++
++#derive(Eq, @debug.Debug)
++pub(all) struct ManagedWorkerConfig {
++  worker_id : String
++  outbox_batch_limit : Int32
++  outbox_lease_timeout_ms : Int64?
++  trigger_batch_limit : Int32
++  trigger_lease_timeout_ms : Int64?
++  trigger_lock_namespace : String
++  trigger_advisory_lock_key : Int64?
++  max_chain_depth : Int32
++  require_topic_closure : Bool
++}
++pub fn ManagedWorkerConfig::default() -> Self
++pub fn ManagedWorkerConfig::new(worker_id? : String, outbox_batch_limit? : Int32, outbox_lease_timeout_ms? : Int64?, trigger_batch_limit? : Int32, trigger_lease_timeout_ms? : Int64?, trigger_lock_namespace? : String, trigger_advisory_lock_key? : Int64?, max_chain_depth? : Int32, require_topic_closure? : Bool) -> Self
++pub fn ManagedWorkerConfig::resolved_trigger_lock_key(Self) -> Int64
++
++#derive(Eq, @debug.Debug)
++pub(all) struct ManagedWorkerTickReport {
++  reclaimed_outbox_leases : Int64
++  outbox_claimed : Int32
++  outbox_acked : Int32
++  outbox_failed : Int32
++  external_process_outcomes : Array[SettleOutcome]
++  triggers_skipped_due_to_lock : Bool
++  trigger_outcomes : Array[DrainTriggerOutcome]
++  outbox_errors : Array[String]
++}
++pub fn ManagedWorkerTickReport::empty() -> Self
++
+ pub struct OutboxEngine {
+   // private fields
+ }
+ pub async fn OutboxEngine::ack_outbox(Self, &@driver.DatabaseDriver, Int64, String, now_ms? : Int64?) -> Bool raise AsyncError
+ pub fn OutboxEngine::attach(Self, @runtime.Controller) -> Unit
+-pub async fn OutboxEngine::claim_outbox_batch(Self, &@driver.DatabaseDriver, String, topic? : String?, limit? : Int32, lease_timeout_ms? : Int64?, now_ms? : Int64?) -> Array[OutboxEntry] raise AsyncError
+-pub async fn OutboxEngine::claim_outbox_batch_in_tx(Self, &@driver.TransactionConn, String, topic? : String?, limit? : Int32, lease_timeout_ms? : Int64?, now_ms? : Int64?) -> Array[OutboxEntry] raise AsyncError
++pub async fn OutboxEngine::claim_outbox_batch(Self, &@driver.DatabaseDriver, String, topic? : String?, topics? : Array[String]?, limit? : Int32, lease_timeout_ms? : Int64?, now_ms? : Int64?) -> Array[OutboxEntry] raise AsyncError
++pub async fn OutboxEngine::claim_outbox_batch_in_tx(Self, &@driver.TransactionConn, String, topic? : String?, topics? : Array[String]?, limit? : Int32, lease_timeout_ms? : Int64?, now_ms? : Int64?) -> Array[OutboxEntry] raise AsyncError
+ pub async fn OutboxEngine::cleanup_terminal_entries(Self, &@driver.DatabaseDriver, statuses? : Array[OutboxStatus], older_than_ms? : Int64?, topic? : String?, now_ms? : Int64?) -> Int64 raise AsyncError
+ pub async fn OutboxEngine::fail_outbox(Self, &@driver.DatabaseDriver, Int64, String, String, error_code? : String?, now_ms? : Int64?, secret_values? : Array[String]) -> OutboxFailOutcome raise AsyncError
+ pub async fn OutboxEngine::find_entry(Self, &@driver.DatabaseDriver, Int64) -> OutboxEntry? raise AsyncError
+ pub async fn OutboxEngine::list_entries(Self, &@driver.DatabaseDriver, topic? : String?, status? : OutboxStatus?) -> Array[OutboxEntry] raise AsyncError
+ pub fn OutboxEngine::new(@core.Schema, clock? : &@runtime.Clock) -> Self
+-pub async fn OutboxEngine::reclaim_expired_leases(Self, &@driver.DatabaseDriver, topic? : String?, now_ms? : Int64?) -> Int64 raise AsyncError
++pub async fn OutboxEngine::reclaim_expired_leases(Self, &@driver.DatabaseDriver, topic? : String?, topics? : Array[String]?, now_ms? : Int64?) -> Int64 raise AsyncError
+ pub async fn OutboxEngine::replay_dead_letter(Self, &@driver.DatabaseDriver, entry_ids? : Array[Int64]?, topic? : String?, now_ms? : Int64?) -> Int64 raise AsyncError
+ pub impl @runtime.PiiErasureHook for OutboxEngine
+ pub impl @runtime.RuntimeHook for OutboxEngine
+diff --git a/src/pkg.generated.mbti b/src/pkg.generated.mbti
+index ea59cb1..fd8e418 100644
+--- a/src/pkg.generated.mbti
++++ b/src/pkg.generated.mbti
+@@ -139,6 +139,8 @@ pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@
+ 
+ pub let outbox_table_name : String
+ 
++pub fn parse_external_process_command(@json.Json) -> @async_computations.ExternalProcessCommand raise @async_computations.AsyncError
++
+ pub let postgres_id_sequence_name : String
+ 
+ pub async fn[R : @runtime.RecordReader] read_count(R, String, match_exp? : @storage.MatchExp) -> Int64 raise @runtime.RuntimeError
+@@ -227,6 +229,7 @@ pub async fn ManagedRuntime::find_page(Self, String, match_exp? : @storage.Match
+ pub async fn ManagedRuntime::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> Array[@storage.Record] raise @runtime.RuntimeError
+ pub async fn ManagedRuntime::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise @runtime.RuntimeError
+ pub async fn ManagedRuntime::get_global_value(Self, String) -> @driver.SqlValue? raise @runtime.RuntimeError
++pub fn ManagedRuntime::new_worker(Self, config? : @async_computations.ManagedWorkerConfig) -> @async_computations.ManagedWorker
+ pub fn ManagedRuntime::now_ms(Self) -> Int64
+ pub async fn ManagedRuntime::settle_external_process(Self, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> @async_computations.SettleOutcome raise @async_computations.AsyncError
+ pub async fn ManagedRuntime::setup(Self, mode? : @runtime.SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise @runtime.RuntimeError
+@@ -303,6 +306,8 @@ pub using @storage {type AtomicTarget}
+ 
+ pub using @storage {type AttributeQuery}
+ 
++pub using @runtime {type AuditRecordDelta}
++
+ pub using @migration {type AuditedDeletionEntry}
+ 
+ pub using @core {type AutoEraseMode}
+@@ -551,6 +556,8 @@ pub using @core {type ExternalBlobColumn}
+ 
+ pub using @storage {type ExternalBlobDescriptor}
+ 
++pub using @async_computations {type ExternalProcessCommand}
++
+ pub using @async_computations {type ExternalProcessEngine}
+ 
+ pub using @migration {type ExternalProcessManifest}
+@@ -663,6 +670,12 @@ pub using @storage {type ManagedIndexSource}
+ 
+ pub using @storage {type ManagedIndexSpec}
+ 
++pub using @async_computations {type ManagedWorker}
++
++pub using @async_computations {type ManagedWorkerConfig}
++
++pub using @async_computations {type ManagedWorkerTickReport}
++
+ pub using @runtime {type ManualClock}
+ 
+ pub using @core {type MatchAtom}
+@@ -1025,6 +1038,8 @@ pub using @runtime {type TelemetryEvent}
+ 
+ pub using @runtime {type TimerScheduleRequest}
+ 
++pub using @runtime {type TransactionalAuditContext}
++
+ pub type TransformDataFn = async (@runtime.ComputationContext, @storage.Record) -> Array[@computations.TransformRowOutput] raise @runtime.RuntimeError
+ 
+ pub type TransformEventFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[@computations.TransformRowOutput] raise @runtime.RuntimeError
+diff --git a/src/runtime/pkg.generated.mbti b/src/runtime/pkg.generated.mbti
+index 120eb9d..bf75ebd 100644
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+@@ -120,6 +120,17 @@ pub async fn AfterDispatchContext::get_global_value(Self, String) -> @driver.Sql
+ pub fn AfterDispatchContext::now_ms(Self) -> Int64
+ pub impl RecordReader for AfterDispatchContext
+ 
++#derive(Eq, @debug.Debug)
++pub(all) struct AuditRecordDelta {
++  record_name : String
++  record_id : String
++  is_relation : Bool
++  kind : @core.MutationEventKind
++  old_record : @storage.Record?
++  record : @storage.Record?
++  changed_keys : Array[String]
++}
++
+ #derive(Eq, @debug.Debug)
+ pub(all) enum BusinessTransactionBoundaryCode {
+   NestedStorageTransaction
+@@ -403,6 +414,7 @@ pub fn Controller::register_post_commit(Self, String, async (PostCommitContext)
+ pub fn Controller::register_record_mutation_side_effect(Self, @core.RecordMutationSideEffect, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit
+ pub fn Controller::register_setup_hook(Self, &SetupAcceptanceHook) -> Unit
+ pub fn Controller::register_side_effect_handler(Self, String, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit
++pub fn Controller::register_transactional_audit_callback(Self, async (TransactionalAuditContext) -> Unit, name? : String) -> Unit
+ pub async fn Controller::rerun_create_mutation_side_effects(Self, String, String, mutation_kind? : @core.MutationEventKind) -> PostCommitRerunResult raise RuntimeError
+ pub async fn Controller::rerun_post_commit(Self, String, InteractionContext, event_id? : String, mutations? : Array[@storage.RecordMutationEvent], after_dispatch_context? : Map[String, @json.Json]) -> PostCommitRerunResult raise RuntimeError
+ pub fn Controller::reset_scheduler(Self) -> Unit
+@@ -782,6 +794,33 @@ pub(all) struct TimerScheduleRequest {
+ }
+ pub fn TimerScheduleRequest::new(trigger_key~ : String, record_name~ : String, record_id~ : String, due_at_ms~ : Int64, generation_fence? : Int64, payload_json? : String?, cancel? : Bool) -> Self
+ 
++pub struct TransactionalAuditContext {
++  interaction_name : String
++  event_id : String
++  user_id : String?
++  interaction_ctx : InteractionContext
++  occurred_at_ms : Int64
++  isolation : @driver.IsolationLevel
++  deltas : Array[AuditRecordDelta]
++  interaction_names : Array[String]
++  event_ids : Array[String]
++  business_transaction_name : String?
++  // private fields
++}
++pub async fn TransactionalAuditContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
++pub async fn TransactionalAuditContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
++pub async fn TransactionalAuditContext::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
++pub async fn TransactionalAuditContext::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
++pub fn TransactionalAuditContext::current_isolation(Self) -> @driver.IsolationLevel
++pub fn TransactionalAuditContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
++pub async fn TransactionalAuditContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
++pub async fn TransactionalAuditContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
++pub async fn TransactionalAuditContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
++pub async fn TransactionalAuditContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
++pub async fn TransactionalAuditContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
++pub fn TransactionalAuditContext::now_ms(Self) -> Int64
++pub impl RecordReader for TransactionalAuditContext
++
+ // Type aliases
+ pub type ComputationBindingBuilder = (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError
+ 

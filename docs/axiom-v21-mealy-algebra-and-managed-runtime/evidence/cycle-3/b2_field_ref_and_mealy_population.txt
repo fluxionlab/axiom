@@ -1,0 +1,121 @@
+=== B2 BoolExp::FieldRef population audit (non-test src/) ===
+src/migration/recompute_executor.mbt:448:            message="Missing 'lhs' in BoolExp::FieldRef JSON",
+src/migration/recompute_executor.mbt:460:            message="Invalid or missing 'op' in BoolExp::FieldRef JSON",
+src/migration/recompute_executor.mbt:467:            message="Missing 'rhs' in BoolExp::FieldRef JSON",
+src/migration/set_backfill.mbt:672:    @storage.MatchExp::FieldRef(lf, op, rf) => {
+src/migration/set_backfill.mbt:1720:    @storage.MatchExp::FieldRef(l, _, r) => {
+src/migration/manifest.mbt:512:    @core.BoolExp::FieldRef(lhs~, op~, rhs~) => {
+src/computations/agg_common.mbt:3205:    @core.BoolExp::FieldRef(..) | @core.BoolExp::HierarchyMatch(..) => ()
+src/computations/expr_eval.mbt:706:    @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
+src/computations/expr_eval.mbt:734:    @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
+src/computations/expr_eval.mbt:841:    @core.BoolExp::HierarchyMatch(..) | @core.BoolExp::FieldRef(..) => false
+src/storage/types.mbt:466:  FieldRef(String, FieldRefOp, String)
+src/storage/schema_dialect.mbt:371:    @core.BoolExp::FieldRef(lhs~, op~, rhs~) => {
+src/storage/schema_dialect.mbt:587:    @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
+src/storage/local_match_eval.mbt:75:    MatchExp::FieldRef(l, _, r) =>
+src/storage/local_match_eval.mbt:116:    MatchExp::FieldRef(l, _, r) => {
+src/storage/local_match_eval.mbt:652:    MatchExp::FieldRef(lf, op, rf) => {
+src/storage/filtered_views.mbt:252:    MatchExp::FieldRef(left_k, op, right_k) => {
+src/storage/pkg.generated.mbti:497:  FieldRef(String, FieldRefOp, String)
+src/storage/sql_compiler.mbt:1713:    MatchExp::FieldRef(left_field, op, right_field) => {
+src/async_computations/scheduled_trigger.mbt:635:    @core.BoolExp::FieldRef(lhs~, rhs~, ..) => {
+src/async_computations/scheduled_trigger.mbt:705:    @core.BoolExp::FieldRef(lhs~, rhs~, ..) =>
+src/async_computations/outbox.mbt:402:    @core.BoolExp::FieldRef(lhs~, op~, rhs~) => {
+src/storage/table_map.mbt:682:    @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
+src/storage/table_map.mbt:683:      MatchExp::FieldRef(
+src/storage/table_map.mbt:836:    MatchExp::FieldRef(l, _, r) => {
+src/runtime/admission_snapshot.mbt:308:    @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
+src/runtime/admission_snapshot.mbt:309:      @storage.MatchExp::FieldRef(
+src/runtime/rsm_init.mbt:479:    @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
+src/core/pkg.generated.mbti:156:  FieldRef(lhs~ : String, op~ : ScalarCompareOp, rhs~ : String)
+src/runtime/controller.mbt:2014:    @core.BoolExp::FieldRef(lhs~, op~, rhs~) => {
+src/core/bool_exp.mbt:52:  FieldRef(lhs~ : String, op~ : ScalarCompareOp, rhs~ : String)
+src/core/bool_exp.mbt:90:  BoolExp::FieldRef(lhs~, op~, rhs~)
+src/core/bool_exp.mbt:152:      FieldRef(lhs~, rhs~, ..) => {
+src/core/compiler_passes.mbt:169:    Not(_) | FieldRef(..) | HierarchyMatch(..) => None
+src/core/compiler_passes.mbt:2763:      True | False | Atom(_) | FieldRef(..) => ()
+src/core/compiler_passes.mbt:2784:      True | False | FieldRef(..) => ()
+src/core/schema.mbt:630:    True | False | Atom(_) | FieldRef(..) => ()
+src/core/compile.mbt:93:    True | False | Atom(_) | FieldRef(..) => false
+=== B2 RecordStateTransferSpec/RecordStateMachineSpec from_states/host_match/initial_state_rules ===
+src/migration/manifest.mbt:2043:        if tr.from_states.length() > 0 {
+src/migration/manifest.mbt:2045:            "from_states",
+src/migration/manifest.mbt:2046:            string_array_to_json(sorted_strings(tr.from_states)),
+src/migration/manifest.mbt:2062:        match tr.host_match {
+src/migration/manifest.mbt:2063:          Some(hm) => tobj.set("host_match", encode_bool_exp(hm))
+src/migration/manifest.mbt:2118:      if s.initial_state_rules.length() > 0 {
+src/migration/manifest.mbt:2120:          s.initial_state_rules.map(fn(rule) {
+src/migration/manifest.mbt:2127:        state_obj.set("initial_state_rules", rules_json)
+src/migration/manifest.mbt:2128:        args_obj.set("initial_state_rules", rules_json)
+src/migration/manifest.mbt:2149:          if tr.from_states.length() > 0 {
+src/migration/manifest.mbt:2151:              "from_states",
+src/migration/manifest.mbt:2152:              string_array_to_json(sorted_strings(tr.from_states)),
+src/migration/manifest.mbt:2157:          match tr.host_match {
+src/migration/manifest.mbt:2158:            Some(hm) => tc.set("host_match", encode_bool_exp(hm))
+src/computations/lookup.mbt:1052:  let host_match = event.record_name == self.host_record
+src/computations/lookup.mbt:1058:  if !host_match && !target_match && !join_rel_match {
+src/computations/lookup.mbt:1070:      if host_match && self.all_proj_have_non_null_col_default {
+src/computations/lookup.mbt:1084:      let host_changed = host_match &&
+src/computations/record_state_machine.mbt:391:  for rule in self.spec.initial_state_rules {
+src/computations/record_state_machine.mbt:502:  for rule in self.spec.initial_state_rules {
+src/computations/record_state_machine.mbt:512:    match tr.host_match {
+src/computations/record_state_machine.mbt:721:    if tr.host_match is Some(_) {
+src/computations/record_state_machine.mbt:724:    if tr.source_states().contains(tr.next) {
+src/computations/record_state_machine.mbt:980:    let host_ok = match tr.host_match {
+src/computations/record_state_machine.mbt:989:  // Conflict rule 1b: if no event-matched transfer satisfies its `host_match` guard
+src/computations/record_state_machine.mbt:1001:        if tr.source_states().contains(cur_state) {
+src/computations/record_state_machine.mbt:1009:  // Conflict rule 2: event + host_match matched >= 1 transfer targeting `rid`, but current host state
+src/computations/record_state_machine.mbt:1018:      for st in tr.source_states() {
+src/runtime/rsm_init.mbt:3:/// (evaluating `initial_state_rules` with entity literal `default_value`s) and
+src/runtime/rsm_init.mbt:573:  // Overlay literal default values declared on the record so `initial_state_rules`
+src/runtime/rsm_init.mbt:627:      for rule in rsm.initial_state_rules {
+src/runtime/rsm_init.mbt:697:/// Materializes initial `state_property` (evaluating `initial_state_rules` with
+src/core/computation.mbt:834:  from_states : Array[String]
+src/core/computation.mbt:839:  host_match : BoolExp?
+src/core/computation.mbt:853:  from_states~ : Array[String] = [],
+src/core/computation.mbt:856:  host_match~ : BoolExp? = None,
+src/core/computation.mbt:864:    from_states,
+src/core/computation.mbt:869:    host_match,
+src/core/computation.mbt:880:/// `from_states` to `next` when both the event trigger and optional `host_match` hold.
+src/core/computation.mbt:882:  from_states~ : Array[String],
+src/core/computation.mbt:888:  host_match~ : BoolExp? = None,
+src/core/computation.mbt:894:  let current = if from_states.length() > 0 { from_states[0] } else { "" }
+src/core/computation.mbt:897:    from_states,
+src/core/computation.mbt:902:    host_match,
+src/core/computation.mbt:913:/// When `from_states` is non-empty, returns its unique elements in declaration order;
+src/core/computation.mbt:915:pub fn RecordStateTransferSpec::source_states(
+src/core/computation.mbt:919:  if self.from_states.length() > 0 {
+src/core/computation.mbt:920:    for st in self.from_states {
+src/core/computation.mbt:939:  initial_state_rules : Array[(BoolExp, String)]
+src/core/computation.mbt:957:  initial_state_rules~ : Array[(BoolExp, String)] = [],
+src/core/computation.mbt:973:    initial_state_rules,
+src/core/pkg.generated.mbti:980:  initial_state_rules : Array[(BoolExp, String)]
+src/core/pkg.generated.mbti:992:pub fn RecordStateMachineSpec::new(state_property~ : String, states~ : Array[StateNodeSpec], initial_state~ : String, transfers~ : Array[RecordStateTransferSpec], initial_state_rules? : Array[(BoolExp, String)], owned_properties? : Array[String], target_lookup_key? : String?, version_property? : String?, expected_version_path? : String?, fence_property? : String?, expected_fence_path? : String?, cas_conflict_policy? : CasConflictPolicy, version? : String?, allow_implicit_cas_paths? : Bool) -> Self
+src/core/pkg.generated.mbti:997:  from_states : Array[String]
+src/core/pkg.generated.mbti:1002:  host_match : BoolExp?
+src/core/pkg.generated.mbti:1009:pub fn RecordStateTransferSpec::from_many(from_states~ : Array[String], next~ : String, trigger_record~ : String, target_id_path~ : String, trigger_mutation? : MutationEventKind, trigger_match? : BoolExp?, host_match? : BoolExp?, trigger_keys? : Array[String], compute_target_name? : String?, compute_patch_name? : String?, patch_fields? : Array[FieldPatchSpec]) -> Self
+src/core/pkg.generated.mbti:1010:pub fn RecordStateTransferSpec::new(current~ : String, next~ : String, trigger_record~ : String, target_id_path~ : String, from_states? : Array[String], trigger_mutation? : MutationEventKind, trigger_match? : BoolExp?, host_match? : BoolExp?, trigger_keys? : Array[String], compute_target_name? : String?, compute_patch_name? : String?, patch_fields? : Array[FieldPatchSpec]) -> Self
+src/core/pkg.generated.mbti:1011:pub fn RecordStateTransferSpec::source_states(Self) -> Array[String]
+src/core/compile.mbt:1207:        for rule in rsm.initial_state_rules {
+src/core/compile.mbt:1212:              detail="RecordStateMachine initial_state_rules references undeclared state '\{rule_state}'",
+src/core/compile.mbt:1218:              detail="RecordStateMachine initial_state_rules does not allow HierarchyMatch",
+src/core/compile.mbt:1222:            "RecordStateMachine.initial_state_rules",
+src/core/compile.mbt:1286:          match tr.host_match {
+src/core/compile.mbt:1291:                  detail="RecordStateTransfer host_match does not allow HierarchyMatch",
+src/core/compile.mbt:1295:                "RecordStateTransfer.host_match",
+src/core/compile.mbt:2838:          for rule in rsm.initial_state_rules {
+src/core/compile.mbt:2860:            match tr.host_match {
+src/core/compiler_passes.mbt:2302:          match (owner_rec, tr.host_match) {
+src/core/compiler_passes.mbt:2306:                tr.host_match,
+src/core/compiler_passes.mbt:3564:          match (owner_rec, tr.host_match) {
+src/core/compiler_passes.mbt:3569:                "RecordStateMachine \{b.id} host_match",
+src/core/schema.mbt:2531:      for rule in rsm.initial_state_rules {
+src/core/schema.mbt:2536:            detail="RecordStateMachine initial_state_rules references undeclared state '\{rule_state}'",
+src/core/schema.mbt:2542:            detail="RecordStateMachine initial_state_rules does not allow HierarchyMatch",
+src/core/schema.mbt:2546:          "RecordStateMachine.initial_state_rules", owner, rule_expr,
+src/core/schema.mbt:2550:        let sources = tr.source_states()
+src/core/schema.mbt:2557:        for st in tr.from_states {
+src/core/schema.mbt:2561:              detail="RecordStateMachine transfer from_states references undeclared state '\{st}'",
+src/core/schema.mbt:2577:        match tr.host_match {
+src/core/schema.mbt:2582:                detail="RecordStateTransfer host_match does not allow HierarchyMatch",
+src/core/schema.mbt:2585:            validate_bool_exp_keys("RecordStateTransfer.host_match", owner, hm)

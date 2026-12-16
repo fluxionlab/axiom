@@ -79,6 +79,8 @@ pub let external_blob_uri_prefix : String
 
 pub fn extract_constrained_interaction_names(@core.BoolExp?) -> Array[String]?
 
+pub fn extract_deferred_trigger_due_at_ms(@runtime.DispatchResult) -> Int64?
+
 pub fn get_env(String) -> String?
 
 pub let hard_deletion_property_name : String
@@ -123,6 +125,8 @@ pub fn managed_non_null_check_name(String, String, String) -> String
 
 pub fn managed_unique_index_name(String, String, Array[String]) -> String
 
+pub let max_post_commit_dispatch_depth : Int32
+
 pub let merged_type_column_name : String
 
 pub let migration_advisory_lock_key : Int64
@@ -135,7 +139,19 @@ pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@
 
 pub let outbox_table_name : String
 
+pub fn parse_external_process_command(@json.Json) -> @async_computations.ExternalProcessCommand raise @async_computations.AsyncError
+
 pub let postgres_id_sequence_name : String
+
+pub async fn[R : @runtime.RecordReader] read_count(R, String, match_exp? : @storage.MatchExp) -> Int64 raise @runtime.RuntimeError
+
+pub async fn[R : @runtime.RecordReader] read_one(R, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise @runtime.RuntimeError
+
+pub async fn[R : @runtime.RecordReader] read_page(R, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise @runtime.RuntimeError
+
+pub async fn[R : @runtime.RecordReader] read_records(R, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise @runtime.RuntimeError
+
+pub async fn[R : @runtime.RecordReader] read_relations(R, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise @runtime.RuntimeError
 
 pub fn readable_physical_identifier(String, String, max_bytes? : Int32) -> String
 
@@ -160,6 +176,8 @@ pub fn sanitize_secret_text(String, Array[String]) -> String
 pub fn sanitize_storage_error(@storage.StorageError, Array[String]) -> @storage.StorageError
 
 pub async fn save_migration_manifest(&@driver.DatabaseDriver, @migration.MigrationManifest, Int64) -> Unit raise @migration.MigrationError
+
+pub let scheduled_trigger_defer_due_at_key : String
 
 pub let scheduled_trigger_table_name : String
 
@@ -198,15 +216,24 @@ pub struct ManagedRuntime {
   triggers : @async_computations.ScheduledTriggerEngine?
   external_processes : @async_computations.ExternalProcessEngine?
 }
+pub async fn ManagedRuntime::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise @runtime.RuntimeError
 pub async fn ManagedRuntime::close(Self) -> Unit raise @driver.DriverError
 pub async fn ManagedRuntime::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise @runtime.RuntimeError
 pub async fn ManagedRuntime::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise @runtime.RuntimeError
 pub async fn ManagedRuntime::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise @runtime.RuntimeError
 pub async fn ManagedRuntime::dispatch(Self, String, @runtime.InteractionContext, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
+pub async fn ManagedRuntime::dispatch_internal(Self, String, @runtime.InteractionContext, credential? : @runtime.InternalDispatchCredential, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
 pub async fn ManagedRuntime::drain_due_triggers(Self, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> Array[@async_computations.DrainTriggerOutcome] raise @async_computations.AsyncError
 pub async fn ManagedRuntime::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> @storage.Record? raise @runtime.RuntimeError
+pub async fn ManagedRuntime::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise @runtime.RuntimeError
+pub async fn ManagedRuntime::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> Array[@storage.Record] raise @runtime.RuntimeError
+pub async fn ManagedRuntime::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise @runtime.RuntimeError
+pub async fn ManagedRuntime::get_global_value(Self, String) -> @driver.SqlValue? raise @runtime.RuntimeError
+pub fn ManagedRuntime::new_worker(Self, config? : @async_computations.ManagedWorkerConfig) -> @async_computations.ManagedWorker
+pub fn ManagedRuntime::now_ms(Self) -> Int64
 pub async fn ManagedRuntime::settle_external_process(Self, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> @async_computations.SettleOutcome raise @async_computations.AsyncError
 pub async fn ManagedRuntime::setup(Self, mode? : @runtime.SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise @runtime.RuntimeError
+pub impl @runtime.RecordReader for ManagedRuntime
 
 // Type aliases
 pub using @core {type Action}
@@ -279,7 +306,13 @@ pub using @storage {type AtomicTarget}
 
 pub using @storage {type AttributeQuery}
 
+pub using @runtime {type AuditRecordDelta}
+
 pub using @migration {type AuditedDeletionEntry}
+
+pub using @core {type AutoEraseMode}
+
+pub using @core {type AutoEraseSubjectSpec}
 
 pub using @computations {type AverageHandle}
 
@@ -523,6 +556,8 @@ pub using @core {type ExternalBlobColumn}
 
 pub using @storage {type ExternalBlobDescriptor}
 
+pub using @async_computations {type ExternalProcessCommand}
+
 pub using @async_computations {type ExternalProcessEngine}
 
 pub using @migration {type ExternalProcessManifest}
@@ -587,7 +622,11 @@ pub using @runtime {type InteractionContext}
 
 pub using @core {type InteractionExecutionPlan}
 
+pub using @migration {type InteractionManifest}
+
 pub using @core {type InteractionVisibility}
+
+pub using @runtime {type InternalDispatchCredential}
 
 pub using @driver {type IsolationLevel}
 
@@ -630,6 +669,12 @@ pub using @migration {type ManagedIndexManifest}
 pub using @storage {type ManagedIndexSource}
 
 pub using @storage {type ManagedIndexSpec}
+
+pub using @async_computations {type ManagedWorker}
+
+pub using @async_computations {type ManagedWorkerConfig}
+
+pub using @async_computations {type ManagedWorkerTickReport}
 
 pub using @runtime {type ManualClock}
 
@@ -766,6 +811,8 @@ pub using @core {type PiiFieldBinding}
 pub using @core {type PolicyBinding}
 
 pub using @migration {type PolicyBindingManifest}
+
+pub using @runtime {type PolicyDecision}
 
 pub using @runtime {type PostCommitContext}
 
@@ -991,6 +1038,8 @@ pub using @runtime {type TelemetryEvent}
 
 pub using @runtime {type TimerScheduleRequest}
 
+pub using @runtime {type TransactionalAuditContext}
+
 pub type TransformDataFn = async (@runtime.ComputationContext, @storage.Record) -> Array[@computations.TransformRowOutput] raise @runtime.RuntimeError
 
 pub type TransformEventFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[@computations.TransformRowOutput] raise @runtime.RuntimeError
@@ -1046,6 +1095,8 @@ pub using @driver {trait DatabaseDriver}
 pub using @storage {trait ExternalBlobStore}
 
 pub using @runtime {trait PiiErasureHook}
+
+pub using @runtime {trait RecordReader}
 
 pub using @runtime {trait RuntimeHook}
 

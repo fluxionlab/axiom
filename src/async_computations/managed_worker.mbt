@@ -1,0 +1,653 @@
+///|
+/// Configuration for `ManagedWorker`, controlling batch limits, lease timeouts,
+/// advisory-lock namespace/key, chained settlement depth, and Fail-Closed topic closure.
+#derive(Eq, Debug)
+pub(all) struct ManagedWorkerConfig {
+  worker_id : String
+  outbox_batch_limit : Int32
+  outbox_lease_timeout_ms : Int64?
+  trigger_batch_limit : Int32
+  trigger_lease_timeout_ms : Int64?
+  trigger_lock_namespace : String
+  trigger_advisory_lock_key : Int64?
+  max_chain_depth : Int32
+  require_topic_closure : Bool
+}
+
+///|
+pub fn ManagedWorkerConfig::default() -> ManagedWorkerConfig {
+  {
+    worker_id: "managed-worker",
+    outbox_batch_limit: 50,
+    outbox_lease_timeout_ms: None,
+    trigger_batch_limit: 50,
+    trigger_lease_timeout_ms: None,
+    trigger_lock_namespace: "axiom_managed_worker_triggers",
+    trigger_advisory_lock_key: None,
+    max_chain_depth: 8,
+    require_topic_closure: true,
+  }
+}
+
+///|
+pub fn ManagedWorkerConfig::new(
+  worker_id~ : String = "managed-worker",
+  outbox_batch_limit~ : Int32 = 50,
+  outbox_lease_timeout_ms~ : Int64? = None,
+  trigger_batch_limit~ : Int32 = 50,
+  trigger_lease_timeout_ms~ : Int64? = None,
+  trigger_lock_namespace~ : String = "axiom_managed_worker_triggers",
+  trigger_advisory_lock_key~ : Int64? = None,
+  max_chain_depth~ : Int32 = 8,
+  require_topic_closure~ : Bool = true,
+) -> ManagedWorkerConfig {
+  {
+    worker_id,
+    outbox_batch_limit,
+    outbox_lease_timeout_ms,
+    trigger_batch_limit,
+    trigger_lease_timeout_ms,
+    trigger_lock_namespace,
+    trigger_advisory_lock_key,
+    max_chain_depth,
+    require_topic_closure,
+  }
+}
+
+///|
+fn hex_nibble_value(ch : Char) -> Int64 {
+  if ch >= '0' && ch <= '9' {
+    (ch.to_int() - '0'.to_int()).to_int64()
+  } else if ch >= 'a' && ch <= 'f' {
+    (ch.to_int() - 'a'.to_int() + 10).to_int64()
+  } else if ch >= 'A' && ch <= 'F' {
+    (ch.to_int() - 'A'.to_int() + 10).to_int64()
+  } else {
+    0L
+  }
+}
+
+///|
+fn derive_advisory_lock_key(lock_ns : String) -> Int64 {
+  let hex = @core.sha256_hex("axiom:managed_worker:triggers:" + lock_ns)
+  let mut acc : Int64 = 0L
+  let mut count = 0
+  for ch in hex {
+    if count >= 16 {
+      break
+    }
+    acc = (acc << 4) | hex_nibble_value(ch)
+    count += 1
+  }
+  acc
+}
+
+///|
+/// Returns the effective 64-bit advisory lock key for trigger draining.
+pub fn ManagedWorkerConfig::resolved_trigger_lock_key(
+  self : ManagedWorkerConfig,
+) -> Int64 {
+  match self.trigger_advisory_lock_key {
+    Some(k) => k
+    None => derive_advisory_lock_key(self.trigger_lock_namespace)
+  }
+}
+
+///|
+/// Summary returned by `ManagedWorker::poll_outbox_once`, `poll_triggers_once`,
+/// and `tick_once`.
+#derive(Eq, Debug)
+pub(all) struct ManagedWorkerTickReport {
+  reclaimed_outbox_leases : Int64
+  outbox_claimed : Int32
+  outbox_acked : Int32
+  outbox_failed : Int32
+  external_process_outcomes : Array[SettleOutcome]
+  triggers_skipped_due_to_lock : Bool
+  trigger_outcomes : Array[DrainTriggerOutcome]
+  outbox_errors : Array[String]
+}
+
+///|
+pub fn ManagedWorkerTickReport::empty() -> ManagedWorkerTickReport {
+  {
+    reclaimed_outbox_leases: 0L,
+    outbox_claimed: 0,
+    outbox_acked: 0,
+    outbox_failed: 0,
+    external_process_outcomes: [],
+    triggers_skipped_due_to_lock: false,
+    trigger_outcomes: [],
+    outbox_errors: [],
+  }
+}
+
+///|
+/// Process-wide fallback mutex map used ONLY when a custom `DatabaseDriver` raises
+/// `DriverError::Unsupported` from `try_acquire_advisory_lock`.
+/// Stores plain booleans keyed by namespace string (zero Perceus cycles).
+let fallback_trigger_mutex_by_ns : Map[String, Bool] = Map([])
+
+///|
+/// Perceus cycle-free managed worker unifying multi-topic single-SQL `_Outbox_`
+/// polling, `ExternalProcess` execution with automatic fenced settlement,
+/// advisory-lock-gated `_ScheduledTrigger_` draining, and Fail-Closed topic closure.
+/// Holds strictly unidirectional references to `Controller` and optional engines.
+pub struct ManagedWorker {
+  priv controller : @runtime.Controller
+  priv outbox : OutboxEngine?
+  priv triggers : ScheduledTriggerEngine?
+  priv external_processes : ExternalProcessEngine?
+  config : ManagedWorkerConfig
+  priv outbox_handlers : Map[String, async (OutboxEntry) -> Unit]
+  priv ep_handlers : Map[
+    String,
+    async (ExternalProcessCommand) -> ExternalProcessOutcome,
+  ]
+  priv ep_topics : Map[String, Array[String]]
+  priv ignored_topics : Map[String, Bool]
+}
+
+///|
+/// Constructs a `ManagedWorker` referencing `controller` and optional managed engines.
+pub fn ManagedWorker::new(
+  controller : @runtime.Controller,
+  outbox~ : OutboxEngine? = None,
+  triggers~ : ScheduledTriggerEngine? = None,
+  external_processes~ : ExternalProcessEngine? = None,
+  config~ : ManagedWorkerConfig = ManagedWorkerConfig::default(),
+) -> ManagedWorker {
+  {
+    controller,
+    outbox,
+    triggers,
+    external_processes,
+    config,
+    outbox_handlers: Map([]),
+    ep_handlers: Map([]),
+    ep_topics: Map([]),
+    ignored_topics: Map([]),
+  }
+}
+
+///|
+/// Registers an async handler for a raw `_Outbox_` topic.
+pub fn ManagedWorker::register_outbox_handler(
+  self : ManagedWorker,
+  topic : String,
+  handler : async (OutboxEntry) -> Unit,
+) -> Unit raise AsyncError {
+  if topic.trim().length() == 0 {
+    raise AsyncError::InvalidConfiguration(
+      "ManagedWorker::register_outbox_handler requires a non-empty topic",
+    )
+  }
+  if self.ep_topics.contains(topic) {
+    raise AsyncError::InvalidConfiguration(
+      "ManagedWorker topic '" +
+      topic +
+      "' is already bound to an ExternalProcess handler",
+    )
+  }
+  self.ignored_topics.remove(topic)
+  self.outbox_handlers.set(topic, handler)
+}
+
+///|
+/// Registers an async handler for a declared `ExternalProcessSpec`.
+/// Incoming `_Outbox_` entries on `spec.outbox_topic` are automatically decoded into
+/// lossless `ExternalProcessCommand` values, executed, settled via
+/// `settle_external_process`, and acknowledged/failed in `_Outbox_`.
+pub fn ManagedWorker::register_external_process_handler(
+  self : ManagedWorker,
+  process_name : String,
+  handler : async (ExternalProcessCommand) -> ExternalProcessOutcome,
+) -> Unit raise AsyncError {
+  if process_name.trim().length() == 0 {
+    raise AsyncError::InvalidConfiguration(
+      "ManagedWorker::register_external_process_handler requires a non-empty process_name",
+    )
+  }
+  let mut matched_spec : @core.ExternalProcessSpec? = None
+  for ep in self.controller.schema.external_processes {
+    if ep.name == process_name {
+      matched_spec = Some(ep)
+      break
+    }
+  }
+  let spec = match matched_spec {
+    Some(s) => s
+    None =>
+      raise AsyncError::InvalidConfiguration(
+        "ManagedWorker unknown ExternalProcessSpec '" + process_name + "'",
+      )
+  }
+  if self.outbox_handlers.contains(spec.outbox_topic) {
+    raise AsyncError::InvalidConfiguration(
+      "ManagedWorker topic '" +
+      spec.outbox_topic +
+      "' is already bound to a raw outbox handler",
+    )
+  }
+  self.ignored_topics.remove(spec.outbox_topic)
+  self.ep_handlers.set(process_name, handler)
+  match self.ep_topics.get(spec.outbox_topic) {
+    Some(list) => if !list.contains(process_name) { list.push(process_name) }
+    None => self.ep_topics.set(spec.outbox_topic, [process_name])
+  }
+}
+
+///|
+/// Explicitly excludes `topic` from this worker's polling set while satisfying
+/// `verify_topic_closure()`.
+pub fn ManagedWorker::ignore_topic(
+  self : ManagedWorker,
+  topic : String,
+) -> Unit raise AsyncError {
+  if topic.trim().length() == 0 {
+    raise AsyncError::InvalidConfiguration(
+      "ManagedWorker::ignore_topic requires a non-empty topic",
+    )
+  }
+  if self.outbox_handlers.contains(topic) || self.ep_topics.contains(topic) {
+    raise AsyncError::InvalidConfiguration(
+      "ManagedWorker cannot ignore topic '" +
+      topic +
+      "' because a handler is already registered for it",
+    )
+  }
+  self.ignored_topics.set(topic, true)
+}
+
+///|
+/// Returns the deterministically sorted list of schema-declared outbox topics
+/// (`OutboxSpec.topic` and `ExternalProcessSpec.outbox_topic`) that are neither
+/// registered with a handler nor explicitly ignored.
+pub fn ManagedWorker::unregistered_topics(
+  self : ManagedWorker,
+) -> Array[String] {
+  let missing : Array[String] = []
+  for ob in self.controller.schema.outboxes {
+    let covered = self.outbox_handlers.contains(ob.topic) ||
+      self.ignored_topics.contains(ob.topic)
+    if !covered && !missing.contains(ob.topic) {
+      missing.push(ob.topic)
+    }
+  }
+  for ep in self.controller.schema.external_processes {
+    let covered = self.ep_handlers.contains(ep.name) ||
+      self.outbox_handlers.contains(ep.outbox_topic) ||
+      self.ignored_topics.contains(ep.outbox_topic)
+    if !covered {
+      let label = if self.ep_topics.contains(ep.outbox_topic) {
+        ep.outbox_topic + " (process=" + ep.name + ")"
+      } else {
+        ep.outbox_topic
+      }
+      if !missing.contains(label) {
+        missing.push(label)
+      }
+    }
+  }
+  missing.sort_by(fn(a, b) { a.lexical_compare(b) })
+  missing
+}
+
+///|
+/// Fail-Closed self-check ensuring every `OutboxSpec.topic` and
+/// `ExternalProcessSpec.outbox_topic` declared in the compiled `Schema` is either
+/// handled or explicitly ignored on this `ManagedWorker`.
+pub fn ManagedWorker::verify_topic_closure(
+  self : ManagedWorker,
+) -> Unit raise AsyncError {
+  let missing = self.unregistered_topics()
+  if !missing.is_empty() {
+    raise AsyncError::InvalidConfiguration(
+      "ManagedWorker topic closure check failed; unregistered schema topics: " +
+      missing.join(", "),
+    )
+  }
+}
+
+///|
+/// Returns the sorted unique list of active polling topics registered on this worker.
+pub fn ManagedWorker::registered_topics(self : ManagedWorker) -> Array[String] {
+  let topics : Array[String] = []
+  self.outbox_handlers.each(fn(topic, _h) {
+    if !topics.contains(topic) {
+      topics.push(topic)
+    }
+  })
+  self.ep_topics.each(fn(topic, _procs) {
+    if !topics.contains(topic) {
+      topics.push(topic)
+    }
+  })
+  topics.sort_by(fn(a, b) { a.lexical_compare(b) })
+  topics
+}
+
+///|
+/// Reclaims expired leases and polls one batch across all registered topics using
+/// a single parameterized `WHERE ... "topic" IN (...)` SQL statement per step,
+/// dispatching raw outbox handlers and `ExternalProcess` handlers (with automatic
+/// `settle_external_process` and `ack_outbox`/`fail_outbox`).
+pub async fn ManagedWorker::poll_outbox_once(
+  self : ManagedWorker,
+  now_ms~ : Int64? = None,
+  options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
+) -> ManagedWorkerTickReport raise AsyncError {
+  let _ = self.external_processes
+  if self.config.worker_id.trim().length() == 0 {
+    raise AsyncError::InvalidConfiguration(
+      "ManagedWorker requires a non-empty worker_id",
+    )
+  }
+  if self.config.require_topic_closure {
+    self.verify_topic_closure()
+  }
+  let topics = self.registered_topics()
+  if topics.is_empty() {
+    return ManagedWorkerTickReport::empty()
+  }
+  let outbox_eng = match self.outbox {
+    Some(eng) => eng
+    None => OutboxEngine::new(self.controller.schema)
+  }
+  let driver = self.controller.driver()
+  let effective_now = now_ms.unwrap_or(self.controller.now_ms())
+  let reclaimed = outbox_eng.reclaim_expired_leases(
+    driver,
+    topics=Some(topics),
+    now_ms=Some(effective_now),
+  )
+  let claimed = outbox_eng.claim_outbox_batch(
+    driver,
+    self.config.worker_id,
+    topics=Some(topics),
+    limit=self.config.outbox_batch_limit,
+    lease_timeout_ms=self.config.outbox_lease_timeout_ms,
+    now_ms=Some(effective_now),
+  )
+
+  let mut acked = 0
+  let mut failed = 0
+  let ep_outcomes : Array[SettleOutcome] = []
+  let outbox_errors : Array[String] = []
+
+  for entry in claimed {
+    if self.ep_topics.contains(entry.topic) {
+      try {
+        let cmd = ExternalProcessCommand::from_outbox_entry(entry)
+        let handler = match self.ep_handlers.get(cmd.process_name) {
+          Some(h) => h
+          None =>
+            raise AsyncError::InvalidConfiguration(
+              "ManagedWorker no ExternalProcess handler registered for '" +
+              cmd.process_name +
+              "' on topic '" +
+              entry.topic +
+              "'",
+            )
+        }
+        let outcome = handler(cmd)
+        let settle_res = settle_external_process(
+          self.controller,
+          cmd.process_name,
+          cmd.record_id,
+          cmd.attempt_fence,
+          outcome,
+          now_ms=Some(effective_now),
+          options~,
+          max_chain_depth=self.config.max_chain_depth,
+        )
+        ep_outcomes.push(settle_res)
+        match settle_res {
+          SettleOutcome::Applied(..)
+          | SettleOutcome::AlreadySettled(..)
+          | SettleOutcome::StaleAttemptIgnored(..)
+          | SettleOutcome::HostConditionUnsatisfied(..)
+          | SettleOutcome::HostNotFound(..) => {
+            let ack_ok = outbox_eng.ack_outbox(
+              driver,
+              entry.id,
+              self.config.worker_id,
+              now_ms=Some(effective_now),
+            )
+            if ack_ok {
+              acked += 1
+            } else {
+              outbox_errors.push(
+                "outbox lease lost before ack for entry #" +
+                entry.id.to_string() +
+                " (topic=" +
+                entry.topic +
+                ")",
+              )
+            }
+          }
+        }
+      } catch {
+        err => {
+          let msg = err.to_string()
+          outbox_errors.push(msg)
+          let _ = outbox_eng.fail_outbox(
+            driver,
+            entry.id,
+            self.config.worker_id,
+            msg,
+            now_ms=Some(effective_now),
+          )
+          failed += 1
+        }
+      }
+    } else {
+      match self.outbox_handlers.get(entry.topic) {
+        Some(handler) =>
+          try {
+            handler(entry)
+            let ack_ok = outbox_eng.ack_outbox(
+              driver,
+              entry.id,
+              self.config.worker_id,
+              now_ms=Some(effective_now),
+            )
+            if ack_ok {
+              acked += 1
+            } else {
+              outbox_errors.push(
+                "outbox lease lost before ack for entry #" +
+                entry.id.to_string() +
+                " (topic=" +
+                entry.topic +
+                ")",
+              )
+            }
+          } catch {
+            err => {
+              let msg = err.to_string()
+              outbox_errors.push(msg)
+              let _ = outbox_eng.fail_outbox(
+                driver,
+                entry.id,
+                self.config.worker_id,
+                msg,
+                now_ms=Some(effective_now),
+              )
+              failed += 1
+            }
+          }
+        None => {
+          let msg = "ManagedWorker no handler registered for topic '" +
+            entry.topic +
+            "'"
+          outbox_errors.push(msg)
+          let _ = outbox_eng.fail_outbox(
+            driver,
+            entry.id,
+            self.config.worker_id,
+            msg,
+            now_ms=Some(effective_now),
+          )
+          failed += 1
+        }
+      }
+    }
+  }
+
+  {
+    reclaimed_outbox_leases: reclaimed,
+    outbox_claimed: claimed.length(),
+    outbox_acked: acked,
+    outbox_failed: failed,
+    external_process_outcomes: ep_outcomes,
+    triggers_skipped_due_to_lock: false,
+    trigger_outcomes: [],
+    outbox_errors,
+  }
+}
+
+///|
+/// Drains due `_ScheduledTrigger_` entries under mutual exclusion:
+/// - On PostgreSQL (`PostgresDriver`), acquires a session-scoped advisory lock via
+///   `driver.try_acquire_advisory_lock(lock_key)`.
+/// - On SQLite (`SqliteDriver`), acquires the driver's database-scoped in-process
+///   advisory lock (falling back to namespace-keyed in-process mutual exclusion for
+///   custom drivers without advisory-lock support).
+/// If another worker holds the lock, returns immediately with
+/// `triggers_skipped_due_to_lock = true`. Always releases the lock on both normal
+/// completion and error/cancellation paths.
+pub async fn ManagedWorker::poll_triggers_once(
+  self : ManagedWorker,
+  now_ms~ : Int64? = None,
+  options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
+) -> ManagedWorkerTickReport raise AsyncError {
+  if self.config.worker_id.trim().length() == 0 {
+    raise AsyncError::InvalidConfiguration(
+      "ManagedWorker requires a non-empty worker_id",
+    )
+  }
+  let driver = self.controller.driver()
+  let effective_now = now_ms.unwrap_or(self.controller.now_ms())
+  let lock_key = self.config.resolved_trigger_lock_key()
+
+  let mut used_fallback = false
+  let lock_handle : &@driver.AdvisoryLockHandle? = driver.try_acquire_advisory_lock(
+    lock_key,
+  ) catch {
+    @driver.DriverError::Unsupported(_) => {
+      used_fallback = true
+      None
+    }
+    err => raise AsyncError::Driver(err)
+  }
+
+  if used_fallback {
+    let ns = self.config.trigger_lock_namespace
+    if fallback_trigger_mutex_by_ns.get(ns) == Some(true) {
+      return {
+        ..ManagedWorkerTickReport::empty(),
+        triggers_skipped_due_to_lock: true,
+      }
+    }
+    fallback_trigger_mutex_by_ns.set(ns, true)
+    errdefer fallback_trigger_mutex_by_ns.remove(ns)
+    let outcomes = match self.triggers {
+      Some(eng) =>
+        eng.drain_due_triggers(
+          self.controller,
+          now_ms=Some(effective_now),
+          limit=self.config.trigger_batch_limit,
+          lease_owner=self.config.worker_id,
+          lease_timeout_ms=self.config.trigger_lease_timeout_ms,
+          options~,
+          max_chain_depth=self.config.max_chain_depth,
+        )
+      None =>
+        drain_due_triggers(
+          self.controller,
+          now_ms=Some(effective_now),
+          limit=self.config.trigger_batch_limit,
+          lease_owner=self.config.worker_id,
+          lease_timeout_ms=self.config.trigger_lease_timeout_ms,
+          options~,
+          max_chain_depth=self.config.max_chain_depth,
+        )
+    }
+    fallback_trigger_mutex_by_ns.remove(ns)
+    return {
+      ..ManagedWorkerTickReport::empty(),
+      triggers_skipped_due_to_lock: false,
+      trigger_outcomes: outcomes,
+    }
+  }
+
+  match lock_handle {
+    None =>
+      {
+        ..ManagedWorkerTickReport::empty(),
+        triggers_skipped_due_to_lock: true,
+      }
+    Some(handle) => {
+      errdefer (@async.protect_from_cancel(async fn() {
+        handle.release() catch {
+          _ => ()
+        }
+      }) catch {
+        _ => ()
+      })
+      let outcomes = match self.triggers {
+        Some(eng) =>
+          eng.drain_due_triggers(
+            self.controller,
+            now_ms=Some(effective_now),
+            limit=self.config.trigger_batch_limit,
+            lease_owner=self.config.worker_id,
+            lease_timeout_ms=self.config.trigger_lease_timeout_ms,
+            options~,
+            max_chain_depth=self.config.max_chain_depth,
+          )
+        None =>
+          drain_due_triggers(
+            self.controller,
+            now_ms=Some(effective_now),
+            limit=self.config.trigger_batch_limit,
+            lease_owner=self.config.worker_id,
+            lease_timeout_ms=self.config.trigger_lease_timeout_ms,
+            options~,
+            max_chain_depth=self.config.max_chain_depth,
+          )
+      }
+      handle.release() catch {
+        err => raise AsyncError::Driver(err)
+      }
+      {
+        ..ManagedWorkerTickReport::empty(),
+        triggers_skipped_due_to_lock: false,
+        trigger_outcomes: outcomes,
+      }
+    }
+  }
+}
+
+///|
+/// Executes one combined worker tick: drains multi-topic `_Outbox_` entries and
+/// mutex-gated due `_ScheduledTrigger_` entries, returning a merged report.
+pub async fn ManagedWorker::tick_once(
+  self : ManagedWorker,
+  now_ms~ : Int64? = None,
+  options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
+) -> ManagedWorkerTickReport raise AsyncError {
+  let outbox_rep = self.poll_outbox_once(now_ms~, options~)
+  let trig_rep = self.poll_triggers_once(now_ms~, options~)
+  {
+    reclaimed_outbox_leases: outbox_rep.reclaimed_outbox_leases,
+    outbox_claimed: outbox_rep.outbox_claimed,
+    outbox_acked: outbox_rep.outbox_acked,
+    outbox_failed: outbox_rep.outbox_failed,
+    external_process_outcomes: outbox_rep.external_process_outcomes,
+    triggers_skipped_due_to_lock: trig_rep.triggers_skipped_due_to_lock,
+    trigger_outcomes: trig_rep.trigger_outcomes,
+    outbox_errors: outbox_rep.outbox_errors,
+  }
+}

@@ -295,6 +295,19 @@ pub(all) struct StorageManifest {
 }
 
 ///|
+/// Non-default v2.1 interaction metadata entry persisted in `_MigrationManifest_`
+/// when an interaction declares `InteractionVisibility::Internal` or `auto_erase_subject`.
+/// Omitted completely from manifest JSON and `model_hash` when no interaction uses these
+/// non-default attributes (guaranteeing zero hash drift for existing schemas).
+#derive(Eq, Debug)
+pub(all) struct InteractionManifest {
+  name : String
+  visibility : String?
+  auto_erase_subject_json : Json?
+  signature : String
+}
+
+///|
 /// Complete canonical `_MigrationManifest_` document.
 /// `compatible_from` and `compatibility` are migration-time annotations excluded from `model_hash`.
 #derive(Eq, Debug)
@@ -310,6 +323,7 @@ pub(all) struct MigrationManifest {
   computations : Array[ComputationManifest]
   sequences : Array[ScopedSequenceManifest]
   policy_bindings : Array[PolicyBindingManifest]
+  interactions : Array[InteractionManifest]
   outboxes : Array[OutboxManifest]
   scheduled_triggers : Array[ScheduledTriggerManifest]
   external_processes : Array[ExternalProcessManifest]
@@ -508,6 +522,12 @@ fn encode_bool_exp(exp : @core.BoolExp) -> Json {
     @core.BoolExp::Not(inner) => {
       obj.set("tag", Json::string("Not"))
       obj.set("inner", encode_bool_exp(inner))
+    }
+    @core.BoolExp::FieldRef(lhs~, op~, rhs~) => {
+      obj.set("tag", Json::string("FieldRef"))
+      obj.set("lhs", Json::string(lhs))
+      obj.set("op", Json::string(encode_scalar_compare_op(op)))
+      obj.set("rhs", Json::string(rhs))
     }
     @core.BoolExp::HierarchyMatch(
       parent_key~,
@@ -1047,6 +1067,28 @@ fn encode_admission_snapshot(snap : @core.AdmissionSnapshot) -> Json {
           string_array_to_json(sorted_strings(attribute_query)),
         )
       }
+      @core.AdmissionLockMode::RelatedRecordLock(
+        child_record_name~,
+        child_id_path~,
+        foreign_key_field~,
+        parent_record_name~,
+        child_attribute_query~,
+        parent_attribute_query~,
+      ) => {
+        lobj.set("tag", Json::string("RelatedRecordLock"))
+        lobj.set("child_record_name", Json::string(child_record_name))
+        lobj.set("child_id_path", Json::string(child_id_path))
+        lobj.set("foreign_key_field", Json::string(foreign_key_field))
+        lobj.set("parent_record_name", Json::string(parent_record_name))
+        lobj.set(
+          "child_attribute_query",
+          string_array_to_json(sorted_strings(child_attribute_query)),
+        )
+        lobj.set(
+          "parent_attribute_query",
+          string_array_to_json(sorted_strings(parent_attribute_query)),
+        )
+      }
     }
     let lj = Json::object(lobj)
     (canonical_json_stringify(lj), lj)
@@ -1078,6 +1120,10 @@ fn encode_conditions(conds : @core.Conditions) -> Json {
           None => Json::null()
         },
       )
+      match c.violation_code {
+        Some(vc) => obj.set("violation_code", Json::string(vc))
+        None => ()
+      }
     }
     @core.Conditions::And(l, r) => {
       obj.set("tag", Json::string("And"))
@@ -1230,6 +1276,19 @@ fn encode_external_process_spec(ep : @core.ExternalProcessSpec) -> Json {
   obj.set("on_failed", encode_field_patches_sorted(ep.on_failed))
   obj.set("on_cancelled", encode_field_patches_sorted(ep.on_cancelled))
   obj.set("on_expired", encode_field_patches_sorted(ep.on_expired))
+  if ep.co_owned_properties.length() > 0 {
+    let deduped : Array[String] = []
+    for p in sorted_strings(ep.co_owned_properties) {
+      if deduped.length() == 0 || deduped[deduped.length() - 1] != p {
+        deduped.push(p)
+      }
+    }
+    obj.set("co_owned_properties", string_array_to_json(deduped))
+  }
+  match ep.settle_host_match {
+    Some(m) => obj.set("settle_host_match", encode_bool_exp(m))
+    None => ()
+  }
   Json::object(obj)
 }
 
@@ -2008,6 +2067,12 @@ fn build_computation_manifest(
       let encoded_transfers : Array[(String, Json)] = s.transfers.map(fn(tr) {
         let tobj : Map[String, Json] = Map([])
         tobj.set("current", Json::string(tr.current))
+        if tr.from_states.length() > 0 {
+          tobj.set(
+            "from_states",
+            string_array_to_json(sorted_strings(tr.from_states)),
+          )
+        }
         tobj.set("next", Json::string(tr.next))
         tobj.set("trigger_record", Json::string(tr.trigger_record))
         tobj.set(
@@ -2021,6 +2086,10 @@ fn build_computation_manifest(
             None => Json::null()
           },
         )
+        match tr.host_match {
+          Some(hm) => tobj.set("host_match", encode_bool_exp(hm))
+          None => ()
+        }
         tobj.set(
           "trigger_keys",
           string_array_to_json(sorted_strings(tr.trigger_keys)),
@@ -2073,6 +2142,18 @@ fn build_computation_manifest(
       if s.allow_implicit_cas_paths {
         args_obj.set("allow_implicit_cas_paths", Json::boolean(true))
       }
+      if s.initial_state_rules.length() > 0 {
+        let rules_json = Json::array(
+          s.initial_state_rules.map(fn(rule) {
+            let robj : Map[String, Json] = Map([])
+            robj.set("match_exp", encode_bool_exp(rule.0))
+            robj.set("state", Json::string(rule.1))
+            Json::object(robj)
+          }),
+        )
+        state_obj.set("initial_state_rules", rules_json)
+        args_obj.set("initial_state_rules", rules_json)
+      }
       event_deps_obj.set("transfers", transfers_json)
 
       let state_cbs : Array[Json] = []
@@ -2092,8 +2173,18 @@ fn build_computation_manifest(
         if tr.compute_target_name is Some(_) || tr.compute_patch_name is Some(_) {
           let tc : Map[String, Json] = Map([])
           tc.set("current", Json::string(tr.current))
+          if tr.from_states.length() > 0 {
+            tc.set(
+              "from_states",
+              string_array_to_json(sorted_strings(tr.from_states)),
+            )
+          }
           tc.set("next", Json::string(tr.next))
           tc.set("trigger_record", Json::string(tr.trigger_record))
+          match tr.host_match {
+            Some(hm) => tc.set("host_match", encode_bool_exp(hm))
+            None => ()
+          }
           tc.set(
             "compute_target_name",
             opt_string_to_json(tr.compute_target_name),
@@ -2851,6 +2942,54 @@ fn compatibility_to_json(c : MigrationCompatibility) -> Json {
 }
 
 ///|
+fn encode_auto_erase_subject_spec(spec : @core.AutoEraseSubjectSpec) -> Json {
+  let obj : Map[String, Json] = Map([])
+  obj.set("subject_kind", Json::string(spec.subject_kind))
+  obj.set("subject_id_path", Json::string(spec.subject_id_path))
+  let mode_obj : Map[String, Json] = Map([])
+  match spec.mode {
+    @core.AutoEraseMode::Erase => mode_obj.set("tag", Json::string("Erase"))
+    @core.AutoEraseMode::Pseudonymize(tok) => {
+      mode_obj.set("tag", Json::string("Pseudonymize"))
+      mode_obj.set("token", Json::string(tok))
+    }
+  }
+  obj.set("mode", Json::object(mode_obj))
+  Json::object(obj)
+}
+
+///|
+fn interaction_manifest_to_json(im : InteractionManifest) -> Json {
+  let obj : Map[String, Json] = Map([])
+  obj.set("name", Json::string(im.name))
+  match im.visibility {
+    Some(v) => obj.set("visibility", Json::string(v))
+    None => ()
+  }
+  match im.auto_erase_subject_json {
+    Some(ae) => obj.set("auto_erase_subject", ae)
+    None => ()
+  }
+  obj.set("signature", Json::string(im.signature))
+  Json::object(obj)
+}
+
+///|
+fn interaction_manifest_from_json(
+  j : Json,
+) -> InteractionManifest raise MigrationError {
+  let m = req_obj(j, "InteractionManifest")
+  let name = req_str(m, "name", "InteractionManifest")
+  let visibility = opt_str(m, "visibility", "InteractionManifest")
+  let auto_erase_subject_json = match m.get("auto_erase_subject") {
+    None | Some(Null) => None
+    Some(v) => Some(v)
+  }
+  let signature = req_str(m, "signature", "InteractionManifest")
+  { name, visibility, auto_erase_subject_json, signature, }
+}
+
+///|
 fn manifest_hash_payload_json(
   generator_version : String,
   entities : Array[EntityManifest],
@@ -2860,6 +2999,7 @@ fn manifest_hash_payload_json(
   computations : Array[ComputationManifest],
   sequences : Array[ScopedSequenceManifest],
   policy_bindings : Array[PolicyBindingManifest],
+  interactions : Array[InteractionManifest],
   outboxes : Array[OutboxManifest],
   scheduled_triggers : Array[ScheduledTriggerManifest],
   external_processes : Array[ExternalProcessManifest],
@@ -2886,6 +3026,12 @@ fn manifest_hash_payload_json(
     "policy_bindings",
     Json::array(policy_bindings.map(policy_binding_manifest_to_json)),
   )
+  if interactions.length() > 0 {
+    obj.set(
+      "interactions",
+      Json::array(interactions.map(interaction_manifest_to_json)),
+    )
+  }
   obj.set("outboxes", Json::array(outboxes.map(outbox_manifest_to_json)))
   obj.set(
     "scheduled_triggers",
@@ -3282,6 +3428,39 @@ pub fn build_migration_manifest(
     }
   })
 
+  // Non-default interaction metadata (`visibility == Internal` or `auto_erase_subject != None`)
+  let interactions : Array[InteractionManifest] = []
+  for it in schema.interactions {
+    let vis_opt : String? = match it.visibility {
+      @core.InteractionVisibility::Internal => Some("Internal")
+      @core.InteractionVisibility::Public
+      | @core.InteractionVisibility::Protected => None
+    }
+    let ae_opt : Json? = match it.auto_erase_subject {
+      Some(spec) => Some(encode_auto_erase_subject_spec(spec))
+      None => None
+    }
+    if vis_opt is Some(_) || ae_opt is Some(_) {
+      let sig_obj : Map[String, Json] = Map([])
+      sig_obj.set("name", Json::string(it.name))
+      match vis_opt {
+        Some(v) => sig_obj.set("visibility", Json::string(v))
+        None => ()
+      }
+      match ae_opt {
+        Some(ae) => sig_obj.set("auto_erase_subject", ae)
+        None => ()
+      }
+      interactions.push({
+        name: it.name,
+        visibility: vis_opt,
+        auto_erase_subject_json: ae_opt,
+        signature: sha256_canonical_json(Json::object(sig_obj)),
+      })
+    }
+  }
+  interactions.sort_by(fn(a, b) { a.name.compare(b.name) })
+
   // Outbox specs
   let outboxes : Array[OutboxManifest] = schema.outboxes.map(fn(ob) {
     let sj = encode_outbox_spec(ob)
@@ -3333,8 +3512,8 @@ pub fn build_migration_manifest(
   let storage = build_storage_manifest(schema, table_map)
   let payload = manifest_hash_payload_json(
     migration_manifest_generator_version, entities, relations, dictionaries, custom_property_types,
-    computations, sequences, policy_bindings, outboxes, scheduled_triggers, external_processes,
-    storage,
+    computations, sequences, policy_bindings, interactions, outboxes, scheduled_triggers,
+    external_processes, storage,
   )
   let model_hash = sha256_canonical_json(payload)
 
@@ -3350,6 +3529,7 @@ pub fn build_migration_manifest(
     computations,
     sequences,
     policy_bindings,
+    interactions,
     outboxes,
     scheduled_triggers,
     external_processes,
@@ -3396,6 +3576,12 @@ pub fn MigrationManifest::to_json(self : MigrationManifest) -> Json {
     "policy_bindings",
     Json::array(self.policy_bindings.map(policy_binding_manifest_to_json)),
   )
+  if self.interactions.length() > 0 {
+    obj.set(
+      "interactions",
+      Json::array(self.interactions.map(interaction_manifest_to_json)),
+    )
+  }
   obj.set("outboxes", Json::array(self.outboxes.map(outbox_manifest_to_json)))
   obj.set(
     "scheduled_triggers",
@@ -4095,6 +4281,10 @@ pub fn MigrationManifest::from_json(
   for pb in opt_arr_or_empty(m, "policy_bindings", "MigrationManifest") {
     policy_bindings.push(policy_binding_manifest_from_json(pb))
   }
+  let interactions : Array[InteractionManifest] = []
+  for im in opt_arr_or_empty(m, "interactions", "MigrationManifest") {
+    interactions.push(interaction_manifest_from_json(im))
+  }
   let outboxes : Array[OutboxManifest] = []
   for ob in opt_arr_or_empty(m, "outboxes", "MigrationManifest") {
     outboxes.push(outbox_manifest_from_json(ob))
@@ -4127,6 +4317,7 @@ pub fn MigrationManifest::from_json(
     computations,
     sequences,
     policy_bindings,
+    interactions,
     outboxes,
     scheduled_triggers,
     external_processes,

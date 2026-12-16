@@ -1,0 +1,67 @@
+# Cycle 5 独立验收者复验、变异实验与对抗探针报告（M-02-S2 & M-02 待审）
+
+- 核验提交：`95e5a025772a54b3a7186ff765fac3f0d2a0d6ec`
+- 核验环境：独立干净克隆（detached HEAD @ `95e5a025772a54b3a7186ff765fac3f0d2a0d6ec`，验收后已删除）
+- 目标步：`M-02-S2`（`REQ-06` 与 `M-02` 待审全量复验）
+- 结论：**不接受**（干净克隆完整 `bash scripts/ci.sh` 与 5 项负向变异 M1–M5 均通过，但独立对抗探针复现阻塞缺陷 `DEF-03`：`enforce_theorem_1_unique_owners` 对 `ExternalProcessSpec` 未沿 `schema.merged_record_owners(ep.host_entity)` 展开，导致跨 `MergedEntity` 宿主/成员 4 类违反 Theorem 1 的越权组合同时通过 `Schema::compile` 与 `DerivedFieldGuard`；本步为 `M-02-S2` 首次退回，直接退回工作者局部返工，`M-02` 恢复为 `开放`，不提请独立复评）。
+
+## 1. 干净克隆完整门禁（`bash scripts/ci.sh`）
+
+- 执行命令：`bash scripts/ci.sh`（于独立干净克隆 @ `95e5a02`，SQLite + PostgreSQL 18 `127.0.0.1:55439`）
+- 退出码：`0`（总耗时 `2m31s`）
+- 分段结果：
+  - `[1/6] moon fmt --check`：PASS（`263 tasks`）
+  - `[2/6] moon info` + native/js `.mbti` 零漂移零分叉：PASS（`16 tasks`）
+  - `[3/6] moon check --deny-warn --target native` & `--target js`：PASS（`21 tasks` x2）
+  - `[4/6] src/core wasm-gc`：`Total tests: 55, passed: 55, failed: 0.`（较 Cycle 4 `53` 新增 2 个测试，零删减）
+  - `[5/6] moon test --target native`：`Total tests: 559, passed: 559, failed: 0.`（较 Cycle 4 `550` 新增 9 个测试，零删减）
+  - `[6/6] NODE_PATH="$PWD/node_modules" moon test --target js`：`Total tests: 558, passed: 558, failed: 0.`（较 Cycle 4 `549` 新增 9 个测试，零删减）
+  - `AXIOM_Q06_SNAPSHOT`（SQLite + PG，`native` + `js`）：
+    - `v1_model_hash = 3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f`
+    - `v2_model_hash = 3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d`
+    - `diff_hash = b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf`
+    - 与基线 `d7c99f55754c75939ce1340fa59e6b94f6423883` 逐字符一致（零漂移）。
+- 门面重导出与术语卫生核查：
+  - `src/facade.mbt` 已重导出 `type ExternalProcessSpec`、`type DerivedFieldGuard`、`type SettleOutcome`（含新变体 `HostConditionUnsatisfied`）及 `settle_external_process` / `ManagedRuntime::settle_external_process`；
+  - 本步新增代码与测试均无内部轮次/缺陷卡/外部项目缩写，且零越界触碰 `REQ-07..REQ-10`（`M-03`）。
+
+## 2. 独立负向变异控制（于干净克隆 @ `95e5a02`）
+
+1. **Mutation M1（破坏 `src/runtime/protocol.mbt` `match_exp_constrains_any_column` 恒返 `true`）**：
+   - 命令：`moon test --target native ./src/runtime/external_process_coownership_guard_test.mbt -f '*SQLite*'`
+   - 结果：`EXIT=2`（`expected DerivedFieldWriteForbidden(result_url) for Protected update without guard, got Ok(())`）-> **精准击杀**。
+2. **Mutation M2（禁用 `src/async_computations/external_process.mbt` `settle_host_match` 校验）**：
+   - 命令：`moon test --target native ./src/async_computations/external_process_settle_host_match_test.mbt -f '*SQLite*'`
+   - 结果：`EXIT=2`（`SQLite: manual_locked=true must yield HostConditionUnsatisfied`）-> **精准击杀**。
+3. **Mutation M3（禁用 `src/async_computations/scheduled_trigger.mbt` 超时路径 `settle_host_match` 校验）**：
+   - 命令：`moon test --target native ./src/async_computations/external_process_settle_host_match_test.mbt -f '*SQLite*'`
+   - 结果：`EXIT=2`（`expected StaleFenceSkipped on unsatisfied settle_host_match timeout, got Fired(...)`）-> **精准击杀**。
+4. **Mutation M4（禁用 `src/core/compiler_passes.mbt` Pass 3 `ep.settle_host_match` 活跃列采集）**：
+   - 命令：`moon test --target native ./src/core/external_process_coownership_and_settle_match_test.mbt`
+   - 结果：`EXIT=2`（`external_process_coownership_and_settle_match_test.mbt:117`）-> **精准击杀**。
+5. **Mutation M5（禁用 `src/migration/manifest.mbt` `co_owned_properties` 非默认编码）**：
+   - 命令：`moon test --target native ./src/migration/v21_manifest_non_default_wbtest.mbt`
+   - 结果：`EXIT=2`（`v21_manifest_non_default_wbtest.mbt:291`）-> **精准击杀**。
+
+## 3. 对抗性代码审查与独立探针复现（检出阻塞缺陷 `DEF-03`）
+
+- **问题定位**：
+  - `src/core/schema.mbt:354`（`compute_derived_fields_cache`）、`src/core/compile.mbt:2242`（`data_based_owners`）及 `src/runtime/protocol.mbt:1742`（`DerivedFieldGuard::from_schema`）均沿 `schema.merged_record_owners(...)` 向下展开 `MergedEntity` 成员；
+  - 但 `src/core/compile.mbt:2270-2288`（`enforce_theorem_1_unique_owners` Step 3a `exclusive_fence_owners`）与 `src/core/compile.mbt:2373-2413`（Step 3b `co_owned_properties`）仅按 `ep.host_entity` 单层字符串构造 `pk`，未沿 `schema.merged_record_owners(ep.host_entity)` 展开；
+  - 此外 `src/runtime/protocol.mbt:1732` 仅按 `ep.host_entity` 查 `host_rsm_versions`，未按展开后的每个 `owner` 合并其同宿主 RSM `version_property`。
+- **独立探针复现结果（于干净克隆 @ `95e5a02`）**：
+  - **Case A（`MergedEntity` EP `co_owned_properties` 绕过具体成员 `DataBased` `Count` 派生列禁止）**：
+    - `ProbeSubJob` 声明 `DataBased` `Count` 派生列 `item_count`；`ProbeAllJobs = Entity::merged("ProbeAllJobs", input_entities=["ProbeSubJob"], common_properties=[fence_b, item_count])`；`ep_merged_db`（`host_entity="ProbeAllJobs"`, `co_owned_properties=["item_count"]`）。
+    - 实测输出：`CASE_A_COMPILED=true GUARD_ALLOWED=true` -> `Schema::compile` 放行且 `DerivedFieldGuard::check_action_update("ProbeSubJob", Eq("fence_b", 0L), {"item_count": 999L}, Protected)` 放行直接覆写 `Count` 派生列！
+  - **Case B（`MergedEntity` EP `co_owned_properties` 窃取具体成员 EP 独占 `attempt_fence_property`）**：
+    - `ep_child_fence`（`host_entity="ProbeSubJob"`, `attempt_fence_property="fence_a"`）；`ep_merged_steal_fence`（`host_entity="ProbeAllJobs"`, `attempt_fence_property="fence_b"`, `co_owned_properties=["fence_a"]`）。
+    - 实测输出：`CASE_B_COMPILED=true GUARD_ALLOWED=true` -> `Schema::compile` 放行且 `DerivedFieldGuard` 允许 `Protected` 交互覆写 `ep_child_fence` 独占围栏 `fence_a`！
+  - **Case C（具体成员 EP `co_owned_properties` 窃取 `MergedEntity` EP 独占 `attempt_fence_property`）**：
+    - `ep_merged_fence`（`host_entity="ProbeAllJobs"`, `attempt_fence_property="fence_a"`）；`ep_child_steal_fence`（`host_entity="ProbeSubJob"`, `attempt_fence_property="fence_b"`, `co_owned_properties=["fence_a"]`）。
+    - 实测输出：`CASE_C_COMPILED=true GUARD_ALLOWED=true` -> `Schema::compile` 放行且 `DerivedFieldGuard` 允许 `Protected` 交互覆写 `ep_merged_fence` 独占围栏 `fence_a`！
+  - **Case D（`MergedEntity` EP `co_owned_properties` 绕过具体成员 `ScopedSequence` 独占派生列）**：
+    - `ProbeSubJob2` 声明 `ScopedSequence` 派生列 `seq_no`；`ep_merged_seq`（`host_entity="ProbeAllJobs2"`, `co_owned_properties=["seq_no"]`）。
+    - 实测输出：`CASE_D_COMPILED=true GUARD_ALLOWED=true` -> `Schema::compile` 放行且 `DerivedFieldGuard` 放行直接覆写 `seq_no`！
+  - **Case E（同源次级不一致：`MergedEntity` EP 在具体成员上漏合具体成员自身 RSM `version_property`）**：
+    - `ProbeSubJob2` 声明 RSM（`version_property=Some("ver")`）；`ep_merged_rsm`（`host_entity="ProbeAllJobs2"`, `attempt_fence_property="fence_b"`, `co_owned_properties=["result_url"]`）。
+    - 实测输出：`CASE_E_GUARD_COLS=fence_b`（缺失具体成员 `ProbeSubJob2` 的 RSM `ver`）。

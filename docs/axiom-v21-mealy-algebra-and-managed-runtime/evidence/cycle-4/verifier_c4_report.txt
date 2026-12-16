@@ -1,0 +1,61 @@
+# Cycle 4 独立验收者复验与变异实验报告（M-02-S1 局部续验）
+
+- 核验提交：`1d8b71ca238ba45763a5982947745f851a593533`
+- 核验环境：独立干净克隆 `/tmp/axiom-c4-verify`（detached HEAD @ `1d8b71c`，验收后已删除）
+- 目标步：`M-02-S1` 局部返工（闭合 `DEF-01`、`DEF-02` 及复验 `R-03`）
+- 结论：**接受**（`DEF-01`、`DEF-02` 均已实质闭合；`REQ-04`、`REQ-05` 闭合；风险 `R-03` 退休；`M-02` 维持 `开放`，推进至 `M-02-S2`）
+
+## 1. 干净克隆完整门禁（`bash scripts/ci.sh`）
+
+- 执行命令：`bash scripts/ci.sh`（于 `/tmp/axiom-c4-verify`，真实 PostgreSQL 18 `127.0.0.1:55439` + SQLite）
+- 退出码：`0`（总耗时 `2m28s`）
+- 分段结果：
+  - `[1/6] moon fmt --check`：PASS（`259 tasks`）
+  - `[2/6] moon info` + native/js `.mbti` 零漂移零分叉：PASS（`16 tasks`）
+  - `[3/6] moon check --deny-warn --target native` & `--target js`：PASS（`21 tasks` x2）
+  - `[4/6] src/core wasm-gc`：`Total tests: 53, passed: 53, failed: 0.`
+  - `[5/6] moon test --target native`：`Total tests: 550, passed: 550, failed: 0.`（较 Cycle 3 `548` 新增 2 个双库回归测试，零删减）
+  - `[6/6] NODE_PATH="$PWD/node_modules" moon test --target js`：`Total tests: 549, passed: 549, failed: 0.`（较 Cycle 3 `547` 新增 2 个双库回归测试，零删减）
+  - `AXIOM_Q06_SNAPSHOT`（SQLite + PG，`native` + `js`）：
+    - `v1_model_hash = 3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f`
+    - `v2_model_hash = 3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d`
+    - `diff_hash = b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf`
+    - 与基线 `d7c99f55754c75939ce1340fa59e6b94f6423883` 逐字符一致（零漂移）。
+
+## 2. 对抗性代码审查与全仓同类普查
+
+1. **`DEF-01`（`src/computations/record_state_machine.mbt:978-1051`）**：
+   - 核对 `apply_event` 先按 `cur_state` 是否属于 `tr.source_states()` 分区得 `cur_state_event_transfers`，再在对应分区上求值 `host_match`，严格闭合全部 5 条真值表分支：
+     - 分支 1：`cur_state` 命中且 `host_match` 唯一 `next` -> 原子 CAS 转移；
+     - 分支 2：`cur_state` 命中且 `host_match` 命中多 `next` -> `ComputationFailed` 歧义报错；
+     - 分支 3：`cur_state` 命中至少 1 条事件转移但全部 `host_match` 为假 -> `Skip`（即使他态存在无条件转移亦不误报 `StateCasMismatch`）；
+     - 分支 4：`cur_state` 不在任何事件转移 `source_states()` 中且存在他态转移满足 `host_match` -> `handle_cas_conflict(StateCasMismatch, ...)`；
+     - 分支 5：全体事件转移均不满足 `host_match` -> `Skip`。
+2. **`DEF-02`（`src/core/{computation,schema}.mbt`、`src/storage/table_map.mbt`、`src/runtime/rsm_init.mbt`、`src/migration/column_promotion.mbt`）**：
+   - `RecordStateMachineSpec::is_state_insert_materializable` 与 `Schema::insert_materialized_rsm_fields` + `Schema::merged_record_owners` 建立单一权威判定：
+     - 排除 `fence_property`、非绑定目标列、含自定义 `compute_value_name` 初始态的 `state_property` 及 `FilteredEntity`/`FilteredRelation` 视图；
+     - `EntityToTableMap::from_schema` 统一从 `derived_field_set` 排除 `insert_materialized_rsm_fields()`，自动覆及普通实体、关系连接表、`MergedEntity`（且仅在全部 concrete roots 均声明非空时物理 `NOT NULL`，安全处理部分 RSM 合并）与 `MergedRelation`；
+     - `src/runtime/rsm_init.mbt` 同步复用 `storage.schema.merged_record_owners` 消除合并宿主展开副本漂移；
+     - `src/migration/column_promotion.mbt` 同步收敛 `is_computation_owned_property` 可空性推导为 `p.nullable || (attr.nullable && is_computation_owned_property(...))`，经 `rg` 全仓核查 `src/migration/` 与 `src/storage/` 无其余滞留副本；
+     - `src/core/pkg.generated.mbti` 新增 3 个方法位于已重导出的 `RecordStateMachineSpec` / `Schema` 类型上，根包 `src/facade.mbt` 已导出二者。
+3. **范围与纪律核查**：
+   - `git diff --stat 423a9ee..1d8b71c` 仅触及 `DEF-01`、`DEF-02` 及对应回归测试与 `.mbti`，零触碰 `REQ-06`/`M-03`，零删减既有测试。
+
+## 3. 独立负向变异控制与精确错误探针（于干净克隆 `/tmp/axiom-c4-verify`）
+
+1. **Mutation M1（破坏 `DEF-01` 分区早退 `Skip` 改为 `StateCasMismatch`）**：
+   - 命令：`moon test --target native ./src/computations/v21_mealy_rsm_and_atomic_init_test.mbt -f '*DEF-01*'`
+   - 结果：`EXIT=2`（`Total tests: 1, passed: 0, failed: 1`），失败于 `RuntimeError.ConcurrencyConflict` -> **精准击杀**。
+2. **Mutation M2（禁用 `src/runtime/rsm_init.mbt:643` `out.set(state_prop, sv)` — 复跑 Cycle 3 M3）**：
+   - 命令：`moon test --target native ./src/computations/v21_mealy_rsm_and_atomic_init_test.mbt -f '*DEF-02*'`
+   - 结果：`EXIT=2`（`Total tests: 1, passed: 0, failed: 1`），失败于 `RuntimeError.Storage`（数据库层直接拦截 `NOT NULL` 违例，与 Cycle 3 静默插入 `NULL` 形成鲜明对照）-> **精准击杀**。
+3. **Mutation M3（禁用 `src/storage/table_map.mbt:1231` `insert_materialized_rsm_set` 排除逻辑）**：
+   - 命令：`moon test --target native ./src/computations/v21_mealy_rsm_and_atomic_init_test.mbt -f '*DEF-02*'`
+   - 结果：`EXIT=2`（`Total tests: 1, passed: 0, failed: 1`），失败于 `sqlite: SQLite PRAGMA table_info(NnOrder.status) notnull mismatch` -> **精准击杀**。
+4. **Mutation M4（回退 `src/migration/column_promotion.mbt:356,372` `attr.nullable &&` 校验）**：
+   - 命令：`moon test --target native ./src/migration/migration_generative_fuzz_wbtest.mbt -f '*migration_v2_modular_generative_fuzz*'`
+   - 结果：`EXIT=2`（`Total tests: 1, passed: 0, failed: 1`），失败于 `[mig-v2-gen-fuzz backend=postgres seed=6 step=oracle-v2-twin-catalog promo=promoNone takeover=takeoverRsmBackfill]` -> **精准击杀**（实证同类定向扫查修复的必要性）。
+5. **Probe P1（核实 `assert_raw_sql_fails` 10 处原始 SQL `INSERT NULL` 拒收全部为精确 `@driver.DriverError::NotNullViolation`）**：
+   - SQLite（5/5）：`NOT NULL constraint failed: NnOrder.status` / `NnOrder.ver` / `rel_NnMemberLink.status` / `NnMergedAll.status` / `rel_NnMergedRelAll.status`；
+   - PostgreSQL（5/5）：`null value in column "status"|"ver" of relation "NnOrder"|"rel_NnMemberLink"|"NnMergedAll"|"rel_NnMergedRelAll" violates not-null constraint`；
+   - 结果：`EXIT=0`（`Total tests: 1, passed: 1, failed: 0`），10/10 精确命中 `NotNullViolation` 变体。

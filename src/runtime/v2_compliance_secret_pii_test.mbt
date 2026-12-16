@@ -675,7 +675,7 @@ async fn verify_secret_full_channel_redaction(
   ctrl.register_condition("check_secret_policy", fn(cctx) raise {
     match cctx.interaction_ctx.payload.get("password_hash") {
       Some(@driver.SqlValue::Text(pw)) if pw == "pw_deny_cond_777" =>
-        raise @runtime.RuntimeError::AdmissionDenied(
+        raise @runtime.RuntimeError::admission_denied(
           interaction="create_vault_account",
           condition="check_secret_policy",
           reason="denied password_hash=" + pw,

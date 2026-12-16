@@ -69,6 +69,276 @@ pub(all) enum SettleOutcome {
     host_entity~ : String,
     record_id~ : String,
   )
+  HostConditionUnsatisfied(
+    process_name~ : String,
+    host_entity~ : String,
+    record_id~ : String,
+    attempt_fence~ : Int64,
+  )
+}
+
+///|
+let max_safe_json_int64 : Int64 = 9007199254740991L
+
+///|
+let min_safe_json_int64 : Int64 = -9007199254740991L
+
+///|
+/// Strongly typed `_Outbox_` command envelope emitted when a declarative
+/// `ExternalProcessSpec` is triggered. Supports lossless `Int64` generation-fence
+/// encoding and decoding across both safe IEEE-754 integers and values beyond `2^53 - 1`.
+#derive(Eq, Debug)
+pub(all) struct ExternalProcessCommand {
+  process_name : String
+  host_entity : String
+  record_id : String
+  attempt_fence : Int64
+  input : Json
+}
+
+///|
+pub fn ExternalProcessCommand::new(
+  process_name~ : String,
+  host_entity~ : String,
+  record_id~ : String,
+  attempt_fence~ : Int64,
+  input~ : Json = Json::object(Map([])),
+) -> ExternalProcessCommand {
+  { process_name, host_entity, record_id, attempt_fence, input, }
+}
+
+///|
+fn parse_exact_decimal_int64(raw : String) -> Int64? {
+  if raw.length() == 0 {
+    return None
+  }
+  let mut idx = 0
+  let mut negative = false
+  let chars : Array[Char] = []
+  for ch in raw {
+    chars.push(ch)
+  }
+  if chars[0] == '-' {
+    negative = true
+    idx = 1
+  }
+  if idx >= chars.length() {
+    return None
+  }
+  let limit : Int64 = if negative {
+    -9223372036854775807L - 1L
+  } else {
+    -9223372036854775807L
+  }
+  let multmin : Int64 = limit / 10L
+  let mut acc : Int64 = 0L
+  for i = idx; i < chars.length(); i = i + 1 {
+    let ch = chars[i]
+    if ch < '0' || ch > '9' {
+      return None
+    }
+    let d = (ch.to_int() - '0'.to_int()).to_int64()
+    if acc < multmin {
+      return None
+    }
+    acc = acc * 10L
+    if acc < limit + d {
+      return None
+    }
+    acc = acc - d
+  }
+  if negative {
+    Some(acc)
+  } else {
+    Some(-acc)
+  }
+}
+
+///|
+fn parse_json_int64_field(
+  val : Json,
+  field_name : String,
+) -> Int64 raise AsyncError {
+  match val {
+    Json::String(s) =>
+      match parse_exact_decimal_int64(s) {
+        Some(v) => v
+        None =>
+          raise AsyncError::InvalidConfiguration(
+            "ExternalProcessCommand field '" +
+            field_name +
+            "' is not a valid Int64 string: '" +
+            s +
+            "'",
+          )
+      }
+    Json::Number(n, repr~) =>
+      match repr {
+        Some(r) if r.trim().length() > 0 =>
+          match parse_exact_decimal_int64(r.trim().to_owned()) {
+            Some(v) => v
+            None =>
+              raise AsyncError::InvalidConfiguration(
+                "ExternalProcessCommand field '" +
+                field_name +
+                "' is not an exact Int64 number: '" +
+                r +
+                "'",
+              )
+          }
+        _ => {
+          if n.is_nan() ||
+            n.is_inf() ||
+            n.trunc() != n ||
+            n > max_safe_json_int64.to_double() ||
+            n < min_safe_json_int64.to_double() {
+            raise AsyncError::InvalidConfiguration(
+              "ExternalProcessCommand field '" +
+              field_name +
+              "' must be an exact safe integer or string-encoded Int64",
+            )
+          }
+          n.to_int64()
+        }
+      }
+    _ =>
+      raise AsyncError::InvalidConfiguration(
+        "ExternalProcessCommand field '" +
+        field_name +
+        "' must be an integer or decimal string",
+      )
+  }
+}
+
+///|
+/// Encodes this `ExternalProcessCommand` to JSON.
+/// Writes `"attempt_fence"` as a JSON number when within IEEE-754 safe integer range
+/// (`|n| <= 2^53 - 1`) and `stringify_fence == false`; otherwise encodes `"attempt_fence"`
+/// as an exact decimal string alongside `"attempt_fence_str"` for lossless `Int64` transport.
+pub fn ExternalProcessCommand::to_json(
+  self : ExternalProcessCommand,
+  stringify_fence~ : Bool = false,
+) -> Json {
+  let obj : Map[String, Json] = Map([
+    ("process_name", Json::string(self.process_name)),
+    ("host_entity", Json::string(self.host_entity)),
+    ("record_id", Json::string(self.record_id)),
+  ])
+  let is_safe = self.attempt_fence >= min_safe_json_int64 &&
+    self.attempt_fence <= max_safe_json_int64
+  if stringify_fence || !is_safe {
+    let fence_str = self.attempt_fence.to_string()
+    obj.set("attempt_fence", Json::string(fence_str))
+    obj.set("attempt_fence_str", Json::string(fence_str))
+  } else {
+    obj.set("attempt_fence", Json::number(self.attempt_fence.to_double()))
+  }
+  obj.set("input", self.input)
+  Json::object(obj)
+}
+
+///|
+/// Decodes and validates an `ExternalProcessCommand` from its JSON envelope,
+/// prioritizing `"attempt_fence_str"` and lossless `Json::String` / `Json::Number(repr~)`
+/// parsing for exact `Int64` fidelity beyond `2^53 - 1`.
+pub fn ExternalProcessCommand::from_json(
+  json : Json,
+) -> ExternalProcessCommand raise AsyncError {
+  let obj = match json {
+    Json::Object(m) => m
+    _ =>
+      raise AsyncError::InvalidConfiguration(
+        "ExternalProcessCommand payload must be a JSON object",
+      )
+  }
+  let process_name = match obj.get("process_name") {
+    Some(Json::String(s)) if s.trim().length() > 0 => s
+    _ =>
+      raise AsyncError::InvalidConfiguration(
+        "ExternalProcessCommand requires a non-empty string 'process_name'",
+      )
+  }
+  let host_entity = match obj.get("host_entity") {
+    Some(Json::String(s)) if s.trim().length() > 0 => s
+    _ =>
+      raise AsyncError::InvalidConfiguration(
+        "ExternalProcessCommand requires a non-empty string 'host_entity'",
+      )
+  }
+  let record_id = match obj.get("record_id") {
+    Some(Json::String(s)) if s.trim().length() > 0 => s
+    _ =>
+      raise AsyncError::InvalidConfiguration(
+        "ExternalProcessCommand requires a non-empty string 'record_id'",
+      )
+  }
+  let attempt_fence = match obj.get("attempt_fence_str") {
+    Some(Json::String(s)) => {
+      let from_str = match parse_exact_decimal_int64(s) {
+        Some(v) => v
+        None =>
+          raise AsyncError::InvalidConfiguration(
+            "ExternalProcessCommand field 'attempt_fence_str' is not a valid Int64 string: '" +
+            s +
+            "'",
+          )
+      }
+      match obj.get("attempt_fence") {
+        Some(Json::String(raw_s)) =>
+          match parse_exact_decimal_int64(raw_s) {
+            Some(v) if v != from_str =>
+              raise AsyncError::InvalidConfiguration(
+                "ExternalProcessCommand conflicting 'attempt_fence' and 'attempt_fence_str'",
+              )
+            None =>
+              raise AsyncError::InvalidConfiguration(
+                "ExternalProcessCommand field 'attempt_fence' is not a valid Int64 string: '" +
+                raw_s +
+                "'",
+              )
+            _ => ()
+          }
+        _ => ()
+      }
+      from_str
+    }
+    Some(Json::Null) | None =>
+      match obj.get("attempt_fence") {
+        Some(v) => parse_json_int64_field(v, "attempt_fence")
+        None =>
+          raise AsyncError::InvalidConfiguration(
+            "ExternalProcessCommand requires 'attempt_fence' or 'attempt_fence_str'",
+          )
+      }
+    Some(_) =>
+      raise AsyncError::InvalidConfiguration(
+        "ExternalProcessCommand field 'attempt_fence_str' must be a decimal string",
+      )
+  }
+  let input = match obj.get("input") {
+    Some(v) => v
+    None =>
+      raise AsyncError::InvalidConfiguration(
+        "ExternalProcessCommand requires an 'input' field",
+      )
+  }
+  { process_name, host_entity, record_id, attempt_fence, input, }
+}
+
+///|
+/// Parses an `ExternalProcessCommand` directly from a claimed `_Outbox_` entry's `payload`.
+pub fn ExternalProcessCommand::from_outbox_entry(
+  entry : OutboxEntry,
+) -> ExternalProcessCommand raise AsyncError {
+  ExternalProcessCommand::from_json(entry.payload)
+}
+
+///|
+/// Convenience top-level parser for an `ExternalProcessCommand` JSON envelope.
+pub fn parse_external_process_command(
+  json : Json,
+) -> ExternalProcessCommand raise AsyncError {
+  ExternalProcessCommand::from_json(json)
 }
 
 ///|
@@ -453,20 +723,19 @@ async fn check_external_process_trigger_match_in_ctx(
 }
 
 ///|
-async fn check_external_process_trigger_match_in_tx(
+async fn check_external_process_match_exp_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
-  proc : @core.ExternalProcessSpec,
+  host_entity : String,
+  expr_opt : @core.BoolExp?,
   record_id : String,
   fields : Map[String, @driver.SqlValue],
 ) -> Bool raise @runtime.RuntimeError {
-  match proc.trigger_match {
+  match expr_opt {
     None => true
     Some(expr) => {
       let match_exp = @storage.bool_exp_to_match_exp(expr)
-      let base_ent = storage.table_map.resolve_base_entity_name(
-        proc.host_entity,
-      )
+      let base_ent = storage.table_map.resolve_base_entity_name(host_entity)
       match storage.table_map.get_entity(base_ent) {
         Some(mapping) =>
           if @storage.is_local_only_match_exp(mapping, match_exp) {
@@ -478,7 +747,7 @@ async fn check_external_process_trigger_match_in_tx(
             )
             let found = storage.find_one_in_tx(
               tx,
-              proc.host_entity,
+              host_entity,
               combined,
               for_update=false,
             ) catch {
@@ -490,6 +759,42 @@ async fn check_external_process_trigger_match_in_tx(
       }
     }
   }
+}
+
+///|
+async fn check_external_process_trigger_match_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  proc : @core.ExternalProcessSpec,
+  record_id : String,
+  fields : Map[String, @driver.SqlValue],
+) -> Bool raise @runtime.RuntimeError {
+  check_external_process_match_exp_in_tx(
+    storage,
+    tx,
+    proc.host_entity,
+    proc.trigger_match,
+    record_id,
+    fields,
+  )
+}
+
+///|
+async fn check_external_process_settle_host_match_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  proc : @core.ExternalProcessSpec,
+  record_id : String,
+  fields : Map[String, @driver.SqlValue],
+) -> Bool raise @runtime.RuntimeError {
+  check_external_process_match_exp_in_tx(
+    storage,
+    tx,
+    proc.host_entity,
+    proc.settle_host_match,
+    record_id,
+    fields,
+  )
 }
 
 ///|
@@ -681,14 +986,15 @@ fn build_external_process_command_payload_json(
     proc.input_projection,
     [],
   )
-  let obj : Map[String, Json] = Map([
-    ("process_name", Json::string(proc.name)),
-    ("host_entity", Json::string(proc.host_entity)),
-    ("record_id", Json::string(record_id)),
-    ("attempt_fence", Json::number(attempt_fence.to_double())),
-    ("input", input_json),
-  ])
-  Json::object(obj).stringify()
+  ExternalProcessCommand::new(
+    process_name=proc.name,
+    host_entity=proc.host_entity,
+    record_id~,
+    attempt_fence~,
+    input=input_json,
+  )
+  .to_json()
+  .stringify()
 }
 
 ///|
@@ -1410,6 +1716,29 @@ async fn settle_external_process_impl(
             }
           }
           _ => ()
+        }
+      }
+
+      // Check declarative settlement host precondition (`settle_host_match`):
+      // when unsatisfied, skip with zero writes so admin/user state updates are never overwritten.
+      if proc.settle_host_match is Some(_) {
+        let settle_ok = check_external_process_settle_host_match_in_tx(
+          controller.storage,
+          tx,
+          proc,
+          record_id,
+          host_rec.fields,
+        )
+        if !settle_ok {
+          return (
+            SettleOutcome::HostConditionUnsatisfied(
+              process_name=proc.name,
+              host_entity=proc.host_entity,
+              record_id~,
+              attempt_fence~,
+            ),
+            [],
+          )
         }
       }
 

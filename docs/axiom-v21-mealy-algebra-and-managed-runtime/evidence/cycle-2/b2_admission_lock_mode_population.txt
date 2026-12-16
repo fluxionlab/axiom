@@ -1,0 +1,24 @@
+src/migration/manifest.mbt:995:      @core.AdmissionLockMode::RecordLock(
+src/migration/manifest.mbt:1008:      @core.AdmissionLockMode::MatchLock(
+src/migration/manifest.mbt:1021:      @core.AdmissionLockMode::HierarchyLock(
+src/migration/manifest.mbt:1050:      @core.AdmissionLockMode::RelatedRecordLock(
+src/core/interaction.mbt:122:pub fn AdmissionLockMode::hierarchy_lock(
+src/core/interaction.mbt:131:  AdmissionLockMode::HierarchyLock(
+src/core/interaction.mbt:144:pub fn AdmissionLockMode::related_record_lock(
+src/core/interaction.mbt:152:  AdmissionLockMode::RelatedRecordLock(
+src/core/pkg.generated.mbti:89:pub fn AdmissionLockMode::hierarchy_lock(record_name~ : String, parent_key~ : String, root_id_path~ : String, direction? : HierarchyDirection, include_self? : Bool, max_depth? : Int32, attribute_query? : Array[String]) -> Self
+src/core/pkg.generated.mbti:90:pub fn AdmissionLockMode::related_record_lock(child_record_name~ : String, child_id_path~ : String, foreign_key_field~ : String, parent_record_name~ : String, child_attribute_query? : Array[String], parent_attribute_query? : Array[String]) -> Self
+src/core/schema.mbt:2723:          AdmissionLockMode::HierarchyLock(
+src/core/schema.mbt:2770:          AdmissionLockMode::RelatedRecordLock(
+src/core/compiler_passes.mbt:952:          | AdmissionLockMode::HierarchyLock(record_name~, ..) =>
+src/core/compiler_passes.mbt:954:          AdmissionLockMode::RelatedRecordLock(
+src/core/compiler_passes.mbt:2870:          AdmissionLockMode::HierarchyLock(record_name~, parent_key~, ..) =>
+src/core/compiler_passes.mbt:2880:          AdmissionLockMode::RelatedRecordLock(
+src/runtime/admission_snapshot.mbt:525:      @core.AdmissionLockMode::RecordLock(
+src/runtime/admission_snapshot.mbt:544:      @core.AdmissionLockMode::RelatedRecordLock(
+src/runtime/admission_snapshot.mbt:602:      @core.AdmissionLockMode::MatchLock(..)
+src/runtime/admission_snapshot.mbt:603:      | @core.AdmissionLockMode::HierarchyLock(..) => ()
+src/runtime/admission_snapshot.mbt:743:      @core.AdmissionLockMode::RecordLock(..)
+src/runtime/admission_snapshot.mbt:744:      | @core.AdmissionLockMode::RelatedRecordLock(..) => ()
+src/runtime/admission_snapshot.mbt:745:      @core.AdmissionLockMode::MatchLock(
+src/runtime/admission_snapshot.mbt:771:      @core.AdmissionLockMode::HierarchyLock(

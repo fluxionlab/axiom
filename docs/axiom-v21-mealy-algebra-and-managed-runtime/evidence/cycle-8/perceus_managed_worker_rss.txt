@@ -1,0 +1,42 @@
+=== 200 iters ===
+AXIOM_V21_MANAGED_WORKER_PERCEUS:iters=200,ops=1200
+Total tests: 1, passed: 1, failed: 0.
+        0.23 real         0.20 user         0.03 sys
+            18169856  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                9115  page reclaims
+                 117  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   1  messages sent
+                   1  messages received
+                   1  signals received
+                   4  voluntary context switches
+                 196  involuntary context switches
+           339565564  instructions retired
+           175772542  cycles elapsed
+             9781800  peak memory footprint
+=== 600 iters ===
+AXIOM_V21_MANAGED_WORKER_PERCEUS:iters=600,ops=3600
+Total tests: 1, passed: 1, failed: 0.
+        0.60 real         0.56 user         0.05 sys
+            18251776  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               18311  page reclaims
+                 117  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   1  messages sent
+                   1  messages received
+                   1  signals received
+                   4  voluntary context switches
+                 275  involuntary context switches
+           302620295  instructions retired
+           149404721  cycles elapsed
+             9847312  peak memory footprint

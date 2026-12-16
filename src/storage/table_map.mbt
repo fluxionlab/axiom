@@ -679,6 +679,19 @@ pub fn bool_exp_to_match_exp(exp : @core.BoolExp) -> MatchExp {
     @core.BoolExp::Or(l, r) =>
       MatchExp::Or(bool_exp_to_match_exp(l), bool_exp_to_match_exp(r))
     @core.BoolExp::Not(inner) => MatchExp::Not(bool_exp_to_match_exp(inner))
+    @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
+      MatchExp::FieldRef(
+        lhs,
+        match op {
+          @core.ScalarCompareOp::Eq => FieldRefOp::Eq
+          @core.ScalarCompareOp::Ne => FieldRefOp::Ne
+          @core.ScalarCompareOp::Gt => FieldRefOp::Gt
+          @core.ScalarCompareOp::Gte => FieldRefOp::Gte
+          @core.ScalarCompareOp::Lt => FieldRefOp::Lt
+          @core.ScalarCompareOp::Lte => FieldRefOp::Lte
+        },
+        rhs,
+      )
     @core.BoolExp::HierarchyMatch(
       parent_key~,
       root_id~,
@@ -1202,11 +1215,22 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
   let merged_entity_members : Map[String, Array[String]] = Map([])
   let merged_relation_members : Map[String, Array[String]] = Map([])
 
-  // 0. Index raw schema declarations and compiled authoritative derived-field set
+  // 0. Index raw schema declarations and compiled authoritative derived-field set.
+  // Insert-materialized `RecordStateMachine` `state_property` and `version_property`
+  // columns honor declared `nullable=false` in physical DB `CREATE TABLE` DDL while
+  // all other derived columns remain physically nullable.
+  let insert_materialized_rsm_set : Map[String, Bool] = Map([])
+  for pair in schema.insert_materialized_rsm_fields() {
+    let (rec_name, prop_name) = pair
+    insert_materialized_rsm_set.set(rec_name + "." + prop_name, true)
+  }
   let derived_field_set : Map[String, Bool] = Map([])
   for pair in schema.derived_fields() {
     let (rec_name, prop_name) = pair
-    derived_field_set.set(rec_name + "." + prop_name, true)
+    let key = rec_name + "." + prop_name
+    if !insert_materialized_rsm_set.contains(key) {
+      derived_field_set.set(key, true)
+    }
   }
   let is_compiled_derived_field = fn(
     rec_name : String,

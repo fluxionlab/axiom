@@ -147,6 +147,8 @@ pub(all) struct ExternalProcessSpec {
   on_failed : Array[FieldPatchSpec]
   on_cancelled : Array[FieldPatchSpec]
   on_expired : Array[FieldPatchSpec]
+  co_owned_properties : Array[String]
+  settle_host_match : BoolExp?
 }
 
 ///|
@@ -166,6 +168,8 @@ pub fn ExternalProcessSpec::new(
   on_failed~ : Array[FieldPatchSpec] = [],
   on_cancelled~ : Array[FieldPatchSpec] = [],
   on_expired~ : Array[FieldPatchSpec] = [],
+  co_owned_properties~ : Array[String] = [],
+  settle_host_match~ : BoolExp? = None,
 ) -> ExternalProcessSpec {
   {
     name,
@@ -183,5 +187,7 @@ pub fn ExternalProcessSpec::new(
     on_failed,
     on_cancelled,
     on_expired,
+    co_owned_properties,
+    settle_host_match,
   }
 }

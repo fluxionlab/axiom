@@ -440,6 +440,35 @@ fn decode_bool_exp_json(j : Json) -> @core.BoolExp raise MigrationError {
       }
       @core.BoolExp::not_(inner)
     }
+    "FieldRef" => {
+      let lhs = match obj.get("lhs") {
+        Some(String(s)) => s
+        _ =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing 'lhs' in BoolExp::FieldRef JSON",
+          )
+      }
+      let op = match obj.get("op") {
+        Some(String("Eq")) => @core.ScalarCompareOp::Eq
+        Some(String("Ne")) => @core.ScalarCompareOp::Ne
+        Some(String("Gt")) => @core.ScalarCompareOp::Gt
+        Some(String("Gte")) => @core.ScalarCompareOp::Gte
+        Some(String("Lt")) => @core.ScalarCompareOp::Lt
+        Some(String("Lte")) => @core.ScalarCompareOp::Lte
+        _ =>
+          raise MigrationError::ManifestCorrupted(
+            message="Invalid or missing 'op' in BoolExp::FieldRef JSON",
+          )
+      }
+      let rhs = match obj.get("rhs") {
+        Some(String(s)) => s
+        _ =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing 'rhs' in BoolExp::FieldRef JSON",
+          )
+      }
+      @core.BoolExp::field_ref(lhs, op, rhs)
+    }
     "HierarchyMatch" => {
       let parent_key = match obj.get("parent_key") {
         Some(String(s)) => s

@@ -557,7 +557,7 @@ async test "Controller.dispatch configurable isolation, conflict auto-retry with
         ),
       )
       if active.length() < 2 {
-        raise @runtime.RuntimeError::AdmissionDenied(
+        raise @runtime.RuntimeError::admission_denied(
           interaction="leave_on_call",
           condition="min_one_doctor_on_call",
           reason="cannot leave: fewer than 2 doctors on call",

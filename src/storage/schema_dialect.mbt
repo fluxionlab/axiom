@@ -368,6 +368,29 @@ fn compile_constraint_bool_exp(
       )
       "(NOT (" + s + "))"
     }
+    @core.BoolExp::FieldRef(lhs~, op~, rhs~) => {
+      let lcol = match col_by_prop.get(lhs) {
+        Some(c) => c
+        None =>
+          raise StorageError::UnknownProperty(entity=owner_name, property=lhs)
+      }
+      let rcol = match col_by_prop.get(rhs) {
+        Some(c) => c
+        None =>
+          raise StorageError::UnknownProperty(entity=owner_name, property=rhs)
+      }
+      let ql = dialect.quote_identifier(lcol.column_name)
+      let qr = dialect.quote_identifier(rcol.column_name)
+      let op_sql = match op {
+        @core.ScalarCompareOp::Eq => "="
+        @core.ScalarCompareOp::Ne => "<>"
+        @core.ScalarCompareOp::Gt => ">"
+        @core.ScalarCompareOp::Gte => ">="
+        @core.ScalarCompareOp::Lt => "<"
+        @core.ScalarCompareOp::Lte => "<="
+      }
+      ql + " " + op_sql + " " + qr
+    }
     @core.BoolExp::HierarchyMatch(..) =>
       raise StorageError::InvalidQuery(
         "HierarchyMatch is not supported in DDL constraint predicate on " +
@@ -561,6 +584,25 @@ fn eval_constraint_bool_exp(
     @core.BoolExp::Or(l, r) =>
       eval_constraint_bool_exp(l, fields) || eval_constraint_bool_exp(r, fields)
     @core.BoolExp::Not(inner) => !eval_constraint_bool_exp(inner, fields)
+    @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
+      match (fields.get(lhs), fields.get(rhs)) {
+        (Some(lv), Some(rv)) if !lv.is_null() && !rv.is_null() => {
+          let cmp = compare_sql_values_exact(lv, rv) catch { _ => None }
+          match cmp {
+            Some(ord) =>
+              match op {
+                @core.ScalarCompareOp::Eq => ord == 0
+                @core.ScalarCompareOp::Ne => ord != 0
+                @core.ScalarCompareOp::Gt => ord > 0
+                @core.ScalarCompareOp::Gte => ord >= 0
+                @core.ScalarCompareOp::Lt => ord < 0
+                @core.ScalarCompareOp::Lte => ord <= 0
+              }
+            None => false
+          }
+        }
+        _ => false
+      }
     @core.BoolExp::HierarchyMatch(..) => false
     @core.BoolExp::Atom(atom) => {
       let actual = fields.get(atom.key)

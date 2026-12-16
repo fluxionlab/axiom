@@ -41,12 +41,52 @@ pub(all) enum ConcurrencyConflictKind {
 }
 
 ///|
+/// Structured admission policy decision returned by handlers registered via
+/// `Controller::register_policy_condition`.
+#derive(Eq, Debug)
+pub(all) enum PolicyDecision {
+  Allow
+  Deny(
+    code~ : String,
+    status_hint~ : Int32?,
+    reason~ : String,
+    params~ : Map[String, Json]?,
+  )
+}
+
+///|
+/// Convenience constructor for `PolicyDecision::Deny` with optional defaults.
+pub fn PolicyDecision::deny(
+  code~ : String = "",
+  reason~ : String = "admission condition evaluated to false",
+  status_hint~ : Int32? = None,
+  params~ : Map[String, Json]? = None,
+) -> PolicyDecision {
+  PolicyDecision::Deny(code~, status_hint~, reason~, params~)
+}
+
+///|
 /// Structured errors emitted by the Axiom runtime scheduler and controller.
 #derive(Eq, Debug)
 pub(all) suberror RuntimeError {
   UnknownInteraction(String)
   InvalidPayload(interaction~ : String, detail~ : String)
-  AdmissionDenied(interaction~ : String, condition~ : String, reason~ : String)
+  AdmissionDenied(
+    interaction~ : String,
+    condition~ : String,
+    reason~ : String,
+    code~ : String?,
+    status_hint~ : Int32?,
+    params~ : Map[String, Json]?,
+  )
+  ActionRejected(
+    interaction~ : String,
+    code~ : String,
+    message~ : String,
+    status_hint~ : Int32?,
+    retryable~ : Bool,
+    params~ : Map[String, Json]?,
+  )
   ActionFailed(interaction~ : String, message~ : String)
   DerivedFieldWriteForbidden(entity~ : String, field~ : String)
   CyclicComputationDependency(Array[String])
@@ -92,5 +132,45 @@ pub(all) suberror RuntimeError {
     record_id~ : String?,
     business_transaction_name~ : String?,
     message~ : String,
+  )
+}
+
+///|
+/// Convenience constructor for `RuntimeError::AdmissionDenied` with optional structured diagnostic defaults.
+pub fn RuntimeError::admission_denied(
+  interaction~ : String,
+  condition~ : String,
+  reason~ : String,
+  code~ : String? = None,
+  status_hint~ : Int32? = None,
+  params~ : Map[String, Json]? = None,
+) -> RuntimeError {
+  RuntimeError::AdmissionDenied(
+    interaction~,
+    condition~,
+    reason~,
+    code~,
+    status_hint~,
+    params~,
+  )
+}
+
+///|
+/// Convenience constructor for `RuntimeError::ActionRejected` with optional structured diagnostic defaults.
+pub fn RuntimeError::action_rejected(
+  interaction~ : String,
+  code~ : String,
+  message~ : String,
+  status_hint~ : Int32? = None,
+  retryable~ : Bool = false,
+  params~ : Map[String, Json]? = None,
+) -> RuntimeError {
+  RuntimeError::ActionRejected(
+    interaction~,
+    code~,
+    message~,
+    status_hint~,
+    retryable~,
+    params~,
   )
 }

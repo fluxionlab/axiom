@@ -593,3 +593,404 @@ async test "native Perceus Axiom v2 high-frequency lifecycle stress without cycl
   assert_true(total_dispatches >= iters * 2)
   println("AXIOM_V2_PERCEUS:iters=\{iters},dispatches=\{total_dispatches}")
 }
+
+///|
+fn perceus_build_post_commit_schema() -> @axiom.Schema raise Error {
+  let user_ent = @axiom.Entity::new("PcStressUser", properties=[
+    @axiom.Property::string(
+      "email",
+      sensitivity=@axiom.FieldSensitivity::Pii(
+        subject_kind="PcStressUser",
+        subject_key_path="id",
+      ),
+    ),
+  ])
+  let audit_ent = @axiom.Entity::new("PcStressAudit", properties=[
+    @axiom.Property::string("label"),
+  ])
+  let es_ent = @axiom.Entity::new("PcStressFollowupEs", properties=[
+    @axiom.Property::string("tag"),
+    @axiom.Property::string("event_source_name", nullable=true),
+  ])
+  let followup_es = @axiom.EventSource::new(
+    "PcStressSource",
+    "PcStressFollowupEs",
+    persistence=@axiom.EventPersistence::TransactionalAudit(
+      capture_result_ids=false,
+      retention_ttl_ms=None,
+    ),
+  )
+  let onboard_inter = @axiom.Interaction::public(
+    name="PcStressOnboard",
+    action=@axiom.Action::new("PcStressOnboard", kind=@axiom.ActionKind::Create),
+  )
+  let internal_followup = @axiom.Interaction::internal(
+    name="PcStressInternalAudit",
+    action=@axiom.Action::new(
+      "PcStressInternalAudit",
+      kind=@axiom.ActionKind::Create,
+    ),
+  )
+  let close_inter = @axiom.Interaction::public(
+    name="PcStressCloseAccount",
+    action=@axiom.Action::new(
+      "PcStressCloseAccount",
+      kind=@axiom.ActionKind::Delete,
+    ),
+    auto_erase_subject=Some(
+      @axiom.AutoEraseSubjectSpec::new(
+        subject_kind="PcStressUser",
+        subject_id_path="user_id",
+        mode=@axiom.AutoEraseMode::Erase,
+      ),
+    ),
+  )
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "pc_stress_mod",
+      entities=[user_ent, audit_ent, es_ent],
+      event_sources=[followup_es],
+      interactions=[onboard_inter, internal_followup, close_inter],
+    ),
+  ])
+}
+
+///|
+async fn run_perceus_post_commit_iteration(iter : Int32) -> Int32 {
+  let schema = perceus_build_post_commit_schema()
+  let db = @axiom.SqliteDriver::open_memory()
+  let clock = @axiom.ManualClock::new(
+    initial_ms=1710000000000L + iter.to_int64() * 1000L,
+  )
+  let managed = @axiom.new_managed_controller(schema, db, clock~)
+  let ctrl = managed.controller
+  ctrl.setup()
+
+  let uid1 = "u_pc_a_\{iter}"
+  let uid2 = "u_pc_b_\{iter}"
+  ctrl.register_action("PcStressOnboard", async fn(wctx, ictx) {
+    let uid = ictx.payload.get("uid").unwrap().as_text().unwrap()
+    let _ = wctx.create_fact(
+      "PcStressUser",
+      Map([
+        ("id", @axiom.SqlValue::Text(uid)),
+        ("email", @axiom.SqlValue::Text(uid + "@stress.example")),
+      ]),
+    )
+  })
+  ctrl.register_action("PcStressInternalAudit", async fn(wctx, ictx) {
+    let lbl = ictx.payload.get("label").unwrap().as_text().unwrap()
+    let _ = wctx.create_fact(
+      "PcStressAudit",
+      Map([("label", @axiom.SqlValue::Text(lbl))]),
+    )
+  })
+  ctrl.register_action("PcStressCloseAccount", async fn(wctx, _ictx) {
+    let _ = wctx.create_fact(
+      "PcStressAudit",
+      Map([("label", @axiom.SqlValue::Text("closed"))]),
+    )
+  })
+
+  // Zero-cycle post_commit closure: captures NO Controller/ManagedRuntime reference!
+  ctrl.register_post_commit(
+    "PcStressOnboard",
+    async fn(pctx) {
+      let uid = pctx.interaction_ctx.payload
+        .get("uid")
+        .unwrap()
+        .as_text()
+        .unwrap()
+      let _ = pctx.dispatch(
+        "PcStressInternalAudit",
+        @axiom.InteractionContext::new(
+          payload=Map([("label", @axiom.SqlValue::Text("audit:" + uid))]),
+        ),
+        options=@axiom.DispatchOptions::default().with_internal_credential(
+          @axiom.InternalDispatchCredential::system("perceus_post_commit"),
+        ),
+      )
+      let _ = pctx.dispatch_event_source(
+        "PcStressSource",
+        @axiom.InteractionContext::new(
+          payload=Map([("tag", @axiom.SqlValue::Text("es:" + uid))]),
+        ),
+      )
+      if pctx.interaction_ctx.payload.get("erase_in_pc") ==
+        Some(@axiom.SqlValue::Bool(true)) {
+        let rep = pctx.erase_subject(
+          "PcStressUser",
+          uid,
+          @axiom.PiiErasureMode::Erase,
+        )
+        assert_eq(rep.fact_rows_erased, 1)
+      }
+      None
+    },
+    name="pc_stress_followup",
+  )
+
+  let r1 = managed.dispatch(
+    "PcStressOnboard",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("uid", @axiom.SqlValue::Text(uid1)),
+        ("erase_in_pc", @axiom.SqlValue::Bool(true)),
+      ]),
+    ),
+  )
+  assert_true(@axiom.is_post_commit_phase_complete(r1))
+  assert_true(
+    managed.find_one(
+      "PcStressUser",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(uid1)),
+    )
+    is None,
+  )
+
+  let r2 = managed.dispatch(
+    "PcStressOnboard",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("uid", @axiom.SqlValue::Text(uid2)),
+        ("erase_in_pc", @axiom.SqlValue::Bool(false)),
+      ]),
+    ),
+  )
+  assert_true(@axiom.is_post_commit_phase_complete(r2))
+  let r3 = managed.dispatch(
+    "PcStressCloseAccount",
+    @axiom.InteractionContext::new(user_id=Some(uid2)),
+  )
+  assert_true(r3.event_id.length() > 0)
+  assert_true(
+    managed.find_one(
+      "PcStressUser",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(uid2)),
+    )
+    is None,
+  )
+  assert_eq(managed.count("PcStressAudit"), 3L)
+  assert_eq(managed.count("PcStressFollowupEs"), 2L)
+
+  managed.close()
+  7
+}
+
+///|
+async test "native Perceus PostCommitContext zero-cycle borrow and auto_erase stress" {
+  let iters = parse_perceus_iters()
+  let mut total_ops = 0
+  for i = 0; i < iters; i = i + 1 {
+    total_ops += run_perceus_post_commit_iteration(i)
+  }
+  assert_eq(total_ops, iters * 7)
+  println("AXIOM_V21_POSTCOMMIT_PERCEUS:iters=\{iters},ops=\{total_ops}")
+}
+
+///|
+fn perceus_build_managed_worker_schema() -> @axiom.Schema raise Error {
+  let job = @axiom.Entity::new("MwStressJob", properties=[
+    @axiom.Property::string("label"),
+    @axiom.Property::string("status", nullable=true),
+    @axiom.Property::string("artifact_url", nullable=true),
+    @axiom.Property::int("due_at", nullable=true),
+    @axiom.Property::int(
+      "attempt_fence",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+  ])
+  let audit_row = @axiom.Entity::new("MwStressAudit", properties=[
+    @axiom.Property::string("summary"),
+  ])
+  let submit_inter = @axiom.Interaction::public(
+    name="MwStressSubmit",
+    action=@axiom.Action::new(
+      "MwStressSubmit",
+      kind=@axiom.ActionKind::Custom("MwStressSubmit"),
+    ),
+    persistence=@axiom.EventPersistence::TransactionalAudit(
+      capture_result_ids=false,
+      retention_ttl_ms=None,
+    ),
+  )
+  let queue_inter = @axiom.Interaction::internal(
+    name="MwStressQueue",
+    action=@axiom.Action::new(
+      "MwStressQueue",
+      kind=@axiom.ActionKind::Custom("MwStressQueue"),
+    ),
+  )
+  let expire_inter = @axiom.Interaction::internal(
+    name="MwStressCleanup",
+    action=@axiom.Action::new(
+      "MwStressCleanup",
+      kind=@axiom.ActionKind::Custom("MwStressCleanup"),
+    ),
+  )
+  let notify_ob = @axiom.OutboxSpec::new(
+    name="mw_stress_notify",
+    topic="mw.stress.notify",
+    source_record="MwStressJob",
+    mutation_types=[@axiom.MutationEventKind::Create],
+  )
+  let ep = @axiom.ExternalProcessSpec::new(
+    name="mw_stress_render",
+    host_entity="MwStressJob",
+    attempt_fence_property="attempt_fence",
+    outbox_topic="mw.stress.render",
+    state_property=Some("status"),
+    trigger_state=Some("queued"),
+    input_projection=["label"],
+    co_owned_properties=["status"],
+    on_completed=[
+      @axiom.FieldPatchSpec::new(
+        property="status",
+        expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+      ),
+      @axiom.FieldPatchSpec::new(
+        property="artifact_url",
+        expr=@axiom.FieldPatchExpr::OutcomePath("url"),
+      ),
+    ],
+  )
+  let trig = @axiom.ScheduledTriggerSpec::new(
+    name="mw_stress_due",
+    host_entity="MwStressJob",
+    due_at_property="due_at",
+    match_exp=Some(
+      @axiom.BoolExp::atom("status", @axiom.MatchOp::Eq(Json::string("done"))),
+    ),
+    target_interaction=Some("MwStressCleanup"),
+  )
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "mw_stress_mod",
+      entities=[job, audit_row],
+      interactions=[submit_inter, queue_inter, expire_inter],
+      outboxes=[notify_ob],
+      external_processes=[ep],
+      scheduled_triggers=[trig],
+    ),
+  ])
+}
+
+///|
+async fn run_perceus_managed_worker_iteration(iter : Int32) -> Int32 {
+  let schema = perceus_build_managed_worker_schema()
+  let db = @axiom.SqliteDriver::open_memory()
+  let base_ts = 1740000000000L + iter.to_int64() * 10000L
+  let clock = @axiom.ManualClock::new(initial_ms=base_ts)
+  let managed = @axiom.new_managed_controller(schema, db, clock~)
+  let ctrl = managed.controller
+  ctrl.setup()
+
+  let jid = "mw_j_\{iter}"
+  ctrl.register_action("MwStressSubmit", async fn(wctx, ictx) {
+    let id = ictx.payload.get("id").unwrap().as_text().unwrap()
+    let _ = wctx.create_fact(
+      "MwStressJob",
+      Map([
+        ("id", @axiom.SqlValue::Text(id)),
+        ("label", @axiom.SqlValue::Text("v1")),
+        ("due_at", @axiom.SqlValue::Int(base_ts + 500L)),
+      ]),
+    )
+    let _ = wctx.update_fact(
+      "MwStressJob",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(id)),
+      Map([("label", @axiom.SqlValue::Text("v2"))]),
+    )
+  })
+  ctrl.register_action("MwStressQueue", async fn(wctx, ictx) {
+    let id = ictx.payload.get("id").unwrap().as_text().unwrap()
+    let _ = wctx.update_fact(
+      "MwStressJob",
+      @axiom.MatchExp::And(
+        @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(id)),
+        @axiom.MatchExp::Eq("attempt_fence", @axiom.SqlValue::Int(0L)),
+      ),
+      Map([("status", @axiom.SqlValue::Text("queued"))]),
+    )
+  })
+  ctrl.register_action("MwStressCleanup", async fn(wctx, ictx) {
+    let id = ictx.payload.get("record_id").unwrap().as_text().unwrap()
+    let _ = wctx.update_fact(
+      "MwStressJob",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(id)),
+      Map([("due_at", @axiom.SqlValue::Null)]),
+    )
+  })
+  ctrl.register_transactional_audit_callback(
+    async fn(actx) {
+      let _ = actx.create_fact(
+        "MwStressAudit",
+        Map([
+          (
+            "summary",
+            @axiom.SqlValue::Text(
+              actx.interaction_name + ":" + actx.deltas.length().to_string(),
+            ),
+          ),
+        ]),
+      )
+    },
+    name="mw_stress_audit",
+  )
+
+  let worker = managed.new_worker(
+    config=@axiom.ManagedWorkerConfig::new(
+      worker_id="perceus-mw-\{iter}",
+      trigger_lock_namespace="perceus_mw_ns_\{iter}",
+      require_topic_closure=true,
+    ),
+  )
+  let notified : Ref[Int32] = Ref(0)
+  worker.register_outbox_handler("mw.stress.notify", fn(_entry) {
+    notified.val = notified.val + 1
+  })
+  worker.register_external_process_handler("mw_stress_render", fn(cmd) {
+    @axiom.ExternalProcessOutcome::Completed(
+      Map([("url", Json::string("https://cdn.example/" + cmd.record_id))]),
+    )
+  })
+  worker.verify_topic_closure()
+
+  let _ = managed.dispatch(
+    "MwStressSubmit",
+    @axiom.InteractionContext::new(
+      user_id=Some("u_mw"),
+      payload=Map([("id", @axiom.SqlValue::Text(jid))]),
+    ),
+  )
+  let _ = managed.dispatch_internal(
+    "MwStressQueue",
+    @axiom.InteractionContext::new(
+      payload=Map([("id", @axiom.SqlValue::Text(jid))]),
+    ),
+  )
+  let t1 = worker.tick_once()
+  assert_eq(t1.outbox_claimed, 2)
+  assert_eq(t1.outbox_acked, 2)
+  assert_eq(notified.val, 1)
+  assert_eq(t1.external_process_outcomes.length(), 1)
+
+  clock.advance(1000L)
+  let t2 = worker.tick_once()
+  assert_eq(t2.trigger_outcomes.length(), 1)
+  assert_eq(managed.count("MwStressAudit"), 1L)
+
+  managed.close()
+  6
+}
+
+///|
+async test "native Perceus ManagedWorker and TransactionalAudit zero-cycle stress" {
+  let iters = parse_perceus_iters()
+  let mut total_ops = 0
+  for i = 0; i < iters; i = i + 1 {
+    total_ops += run_perceus_managed_worker_iteration(i)
+  }
+  assert_eq(total_ops, iters * 6)
+  println("AXIOM_V21_MANAGED_WORKER_PERCEUS:iters=\{iters},ops=\{total_ops}")
+}

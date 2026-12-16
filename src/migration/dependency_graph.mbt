@@ -148,6 +148,16 @@ fn extract_bool_exp_atom_keys(json : Json, out : Array[String]) -> Unit {
             Some(Json::String(pk)) => dep_graph_push_unique(out, pk)
             _ => ()
           }
+        Some(Json::String("FieldRef")) => {
+          match obj.get("lhs") {
+            Some(Json::String(l)) => dep_graph_push_unique(out, l)
+            _ => ()
+          }
+          match obj.get("rhs") {
+            Some(Json::String(r)) => dep_graph_push_unique(out, r)
+            _ => ()
+          }
+        }
         _ => ()
       }
     _ => ()

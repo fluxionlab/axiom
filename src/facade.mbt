@@ -14,6 +14,8 @@ pub using @core {
   type AnySpec,
   type AsyncConfig,
   type AsyncFreshnessStrategy,
+  type AutoEraseMode,
+  type AutoEraseSubjectSpec,
   type AverageSpec,
   type BindingTarget,
   type BoolExp,
@@ -263,6 +265,7 @@ pub using @runtime {
   type ActionWriteContext,
   type AdmissionSnapshotView,
   type AfterDispatchContext,
+  type AuditRecordDelta,
   type BusinessTransactionBoundaryCode,
   type BusinessTransactionOnDispatchError,
   type BusinessTransactionOptions,
@@ -289,12 +292,14 @@ pub using @runtime {
   type InMemoryTelemetrySink,
   type IncrementalPlan,
   type InteractionContext,
+  type InternalDispatchCredential,
   type LockRecordTarget,
   type ManualClock,
   type NodeId,
   type PiiErasureHookContext,
   type PiiErasureMode,
   type PiiErasureSnapshot,
+  type PolicyDecision,
   type PostCommitContext,
   type PostCommitPhase,
   type PostCommitPhaseFailure,
@@ -315,19 +320,29 @@ pub using @runtime {
   type SystemClock,
   type TelemetryEvent,
   type TimerScheduleRequest,
+  type TransactionalAuditContext,
   type ComputationBindingBuilder,
   type ComputationBuilder,
   trait AsyncTaskLifecycleHook,
   trait Clock,
   trait ComputationHandle,
   trait PiiErasureHook,
+  trait RecordReader,
   trait RuntimeHook,
   trait SetupAcceptanceHook,
   trait TelemetrySink,
   clock_tick_event_record_name,
   computation_spec_kind_key,
+  extract_deferred_trigger_due_at_ms,
   is_post_commit_phase_complete,
+  max_post_commit_dispatch_depth,
+  read_count,
+  read_one,
+  read_page,
+  read_records,
+  read_relations,
   sanitize_runtime_error,
+  scheduled_trigger_defer_due_at_key,
 }
 
 ///|
@@ -413,8 +428,12 @@ pub using @async_computations {
   type AsyncTaskRecord,
   type AsyncTaskStatus,
   type DrainTriggerOutcome,
+  type ExternalProcessCommand,
   type ExternalProcessEngine,
   type ExternalProcessOutcome,
+  type ManagedWorker,
+  type ManagedWorkerConfig,
+  type ManagedWorkerTickReport,
   type OutboxEngine,
   type OutboxEntry,
   type OutboxFailOutcome,
@@ -430,6 +449,7 @@ pub using @async_computations {
   compile_scheduled_trigger_ddl,
   drain_due_triggers,
   outbox_table_name,
+  parse_external_process_command,
   resolve_task_table_name,
   scheduled_trigger_table_name,
   settle_external_process,
@@ -469,6 +489,7 @@ pub using @migration {
   type FactPropertyBackfillPlan,
   type FaultInjectingDriver,
   type GenerateMigrationDiffOptions,
+  type InteractionManifest,
   type ManagedConstraintManifest,
   type ManagedIndexManifest,
   type MigrationAuditMode,
@@ -708,6 +729,50 @@ pub async fn ManagedRuntime::find_one(
 }
 
 ///|
+/// Queries records matching `match_exp` through the managed controller.
+pub async fn ManagedRuntime::find_records(
+  self : ManagedRuntime,
+  record_name : String,
+  match_exp~ : MatchExp = MatchExp::All,
+  query~ : AttributeQuery = AttributeQuery::All,
+  modifier~ : Modifier? = None,
+) -> Array[Record] raise RuntimeError {
+  self.controller.find_records(record_name, match_exp~, query~, modifier~)
+}
+
+///|
+/// Executes paginated SQL queries (`Offset` or `Keyset` cursor) through the managed controller.
+pub async fn ManagedRuntime::find_page(
+  self : ManagedRuntime,
+  record_name : String,
+  match_exp~ : MatchExp = MatchExp::All,
+  query~ : AttributeQuery = AttributeQuery::All,
+  order_by~ : Array[OrderBy] = [],
+  page~ : PageRequest,
+  include_total~ : Bool = false,
+) -> PageResult raise RuntimeError {
+  self.controller.find_page(
+    record_name,
+    match_exp~,
+    query~,
+    order_by~,
+    page~,
+    include_total~,
+  )
+}
+
+///|
+/// Queries relation links through the managed controller.
+pub async fn ManagedRuntime::find_relations(
+  self : ManagedRuntime,
+  relation_name : String,
+  source_id~ : String? = None,
+  target_id~ : String? = None,
+) -> Array[Record] raise RuntimeError {
+  self.controller.find_relations(relation_name, source_id~, target_id~)
+}
+
+///|
 /// Counts records matching `match_exp` through the managed controller.
 pub async fn ManagedRuntime::count(
   self : ManagedRuntime,
@@ -715,6 +780,110 @@ pub async fn ManagedRuntime::count(
   match_exp~ : MatchExp = MatchExp::All,
 ) -> Int64 raise RuntimeError {
   self.controller.count(record_name, match_exp~)
+}
+
+///|
+/// Executes a parameterized SQL `GROUP BY` / aggregate query through the managed controller.
+pub async fn ManagedRuntime::aggregate(
+  self : ManagedRuntime,
+  record_name : String,
+  request : AggregateRequest,
+) -> Array[AggregateRow] raise RuntimeError {
+  self.controller.aggregate(record_name, request)
+}
+
+///|
+/// Reads a persisted global dictionary / global computation value through the managed controller.
+pub async fn ManagedRuntime::get_global_value(
+  self : ManagedRuntime,
+  key : String,
+) -> SqlValue? raise RuntimeError {
+  self.controller.get_global_value(key)
+}
+
+///|
+/// Returns the current timestamp in Unix epoch milliseconds from the managed controller's `Clock`.
+pub fn ManagedRuntime::now_ms(self : ManagedRuntime) -> Int64 {
+  self.controller.now_ms()
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn find_one(
+  self,
+  entity_name,
+  match_exp,
+  query~,
+) {
+  ManagedRuntime::find_one(self, entity_name, match_exp, query~)
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn find_records(
+  self,
+  entity_name,
+  match_exp~,
+  query~,
+) {
+  ManagedRuntime::find_records(self, entity_name, match_exp~, query~)
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn find_page(
+  self,
+  entity_name,
+  match_exp~,
+  query~,
+  order_by~,
+  page~,
+  include_total~,
+) {
+  ManagedRuntime::find_page(
+    self,
+    entity_name,
+    match_exp~,
+    query~,
+    order_by~,
+    page~,
+    include_total~,
+  )
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn find_relations(
+  self,
+  relation_name,
+  source_id~,
+  target_id~,
+) {
+  ManagedRuntime::find_relations(self, relation_name, source_id~, target_id~)
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn count(
+  self,
+  entity_name,
+  match_exp~,
+) {
+  ManagedRuntime::count(self, entity_name, match_exp~)
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn aggregate(
+  self,
+  entity_name,
+  request,
+) {
+  ManagedRuntime::aggregate(self, entity_name, request)
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn get_global_value(self, key) {
+  ManagedRuntime::get_global_value(self, key)
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn now_ms(self) {
+  ManagedRuntime::now_ms(self)
 }
 
 ///|
@@ -726,6 +895,26 @@ pub async fn ManagedRuntime::dispatch(
   options~ : DispatchOptions = DispatchOptions::default(),
 ) -> DispatchResult raise RuntimeError {
   self.controller.dispatch(interaction_name, ctx, options~)
+}
+
+///|
+/// Dispatches an `InteractionVisibility::Internal` (or any) interaction through
+/// the managed controller with an explicit `InternalDispatchCredential`.
+pub async fn ManagedRuntime::dispatch_internal(
+  self : ManagedRuntime,
+  interaction_name : String,
+  ctx : InteractionContext,
+  credential~ : InternalDispatchCredential = InternalDispatchCredential::system(
+    "internal",
+  ),
+  options~ : DispatchOptions = DispatchOptions::default(),
+) -> DispatchResult raise RuntimeError {
+  self.controller.dispatch_internal(
+    interaction_name,
+    ctx,
+    credential~,
+    options~,
+  )
 }
 
 ///|
@@ -786,6 +975,23 @@ pub async fn ManagedRuntime::drain_due_triggers(
         max_chain_depth~,
       )
   }
+}
+
+///|
+/// Creates a Perceus cycle-free `ManagedWorker` wired to this runtime's controller
+/// and attached managed-effect engines (`OutboxEngine`, `ScheduledTriggerEngine`,
+/// `ExternalProcessEngine`).
+pub fn ManagedRuntime::new_worker(
+  self : ManagedRuntime,
+  config~ : ManagedWorkerConfig = ManagedWorkerConfig::default(),
+) -> ManagedWorker {
+  ManagedWorker::new(
+    self.controller,
+    outbox=self.outbox,
+    triggers=self.triggers,
+    external_processes=self.external_processes,
+    config~,
+  )
 }
 
 ///|

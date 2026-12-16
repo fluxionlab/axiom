@@ -1403,17 +1403,21 @@ async fn filter_entity_records_in_tx(
         for r in all_rows {
           let rid = r.id().unwrap_or("")
           let mut atom_idx : Int32 = 0
-          let matched = eval_bool_exp_with_atom_eval(expr, fn(atom) {
-            let cur = atom_idx
-            atom_idx = atom_idx + 1
-            if cur < pre.length() {
-              match pre[cur] {
-                Some(sets) => return lookup_precomputed_atom_tri(sets, rid)
-                None => ()
+          let matched = eval_bool_exp_with_atom_eval(
+            expr,
+            fn(atom) {
+              let cur = atom_idx
+              atom_idx = atom_idx + 1
+              if cur < pre.length() {
+                match pre[cur] {
+                  Some(sets) => return lookup_precomputed_atom_tri(sets, rid)
+                  None => ()
+                }
               }
-            }
-            eval_match_op_tri(extract_field_from_record(r, atom.key), atom.op)
-          })
+              eval_match_op_tri(extract_field_from_record(r, atom.key), atom.op)
+            },
+            lookup_field=Some(fn(k) { extract_field_from_record(r, k) }),
+          )
           if matched {
             kept.push(r)
           }
@@ -1478,23 +1482,27 @@ async fn filter_relation_records_in_tx(
         let tid = record_field_id(hlink, "target_id").unwrap_or("")
         let wrapped = wrap_link_record_prefixes(hlink)
         let mut atom_idx : Int32 = 0
-        let matched = eval_bool_exp_with_atom_eval(expr, fn(atom) {
-          let cur = atom_idx
-          atom_idx = atom_idx + 1
-          if cur < pre.length() {
-            match pre[cur] {
-              Some((side, sets)) => {
-                let ep_id = if side == "source" { sid } else { tid }
-                return lookup_precomputed_atom_tri(sets, ep_id)
+        let matched = eval_bool_exp_with_atom_eval(
+          expr,
+          fn(atom) {
+            let cur = atom_idx
+            atom_idx = atom_idx + 1
+            if cur < pre.length() {
+              match pre[cur] {
+                Some((side, sets)) => {
+                  let ep_id = if side == "source" { sid } else { tid }
+                  return lookup_precomputed_atom_tri(sets, ep_id)
+                }
+                None => ()
               }
-              None => ()
             }
-          }
-          eval_match_op_tri(
-            extract_field_from_record(wrapped, atom.key),
-            atom.op,
-          )
-        })
+            eval_match_op_tri(
+              extract_field_from_record(wrapped, atom.key),
+              atom.op,
+            )
+          },
+          lookup_field=Some(fn(k) { extract_field_from_record(wrapped, k) }),
+        )
         if matched {
           kept.push(hlink)
         }

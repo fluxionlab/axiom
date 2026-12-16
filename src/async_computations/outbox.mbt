@@ -399,6 +399,92 @@ fn eval_bool_exp_on_fields(
     @core.BoolExp::Or(a, b) =>
       eval_bool_exp_on_fields(a, fields) || eval_bool_exp_on_fields(b, fields)
     @core.BoolExp::Not(inner) => !eval_bool_exp_on_fields(inner, fields)
+    @core.BoolExp::FieldRef(lhs~, op~, rhs~) => {
+      let (lj_opt, lsv_opt) = lookup_field_as_json(fields, lhs)
+      let (rj_opt, rsv_opt) = lookup_field_as_json(fields, rhs)
+      let l_is_null = match lsv_opt {
+        Some(@driver.SqlValue::Null) => true
+        Some(_) => false
+        None =>
+          match lj_opt {
+            None | Some(Null) => true
+            _ => false
+          }
+      }
+      let r_is_null = match rsv_opt {
+        Some(@driver.SqlValue::Null) => true
+        Some(_) => false
+        None =>
+          match rj_opt {
+            None | Some(Null) => true
+            _ => false
+          }
+      }
+      if l_is_null || r_is_null {
+        return false
+      }
+      let cmp_opt : Int32? = match (lsv_opt, rsv_opt) {
+        (Some(@driver.SqlValue::Int(a)), Some(@driver.SqlValue::Int(b))) =>
+          Some(a.compare(b))
+        (Some(@driver.SqlValue::Float(a)), Some(@driver.SqlValue::Float(b))) =>
+          if a.is_nan() || b.is_nan() {
+            None
+          } else {
+            Some(a.compare(b))
+          }
+        (Some(@driver.SqlValue::Int(a)), Some(@driver.SqlValue::Float(b))) =>
+          if b.is_nan() {
+            None
+          } else {
+            Some(a.to_double().compare(b))
+          }
+        (Some(@driver.SqlValue::Float(a)), Some(@driver.SqlValue::Int(b))) =>
+          if a.is_nan() {
+            None
+          } else {
+            Some(a.compare(b.to_double()))
+          }
+        (Some(@driver.SqlValue::Decimal(a)), Some(@driver.SqlValue::Decimal(b))) =>
+          Some(a.compare(b))
+        (Some(@driver.SqlValue::Decimal(a)), Some(@driver.SqlValue::Int(b))) =>
+          match json_to_decimal_opt(Json::string(b.to_string())) {
+            Some(bd) => Some(a.compare(bd))
+            None => None
+          }
+        (Some(@driver.SqlValue::Int(a)), Some(@driver.SqlValue::Decimal(b))) =>
+          match json_to_decimal_opt(Json::string(a.to_string())) {
+            Some(ad) => Some(ad.compare(b))
+            None => None
+          }
+        (Some(@driver.SqlValue::Text(a)), Some(@driver.SqlValue::Text(b))) =>
+          Some(a.lexical_compare(b))
+        (Some(@driver.SqlValue::Bool(a)), Some(@driver.SqlValue::Bool(b))) =>
+          Some(
+            match (a, b) {
+              (false, true) => -1
+              (true, false) => 1
+              _ => 0
+            },
+          )
+        _ =>
+          match rj_opt {
+            Some(rj) => sql_value_compare_json(lsv_opt, lj_opt, rj)
+            None => None
+          }
+      }
+      match cmp_opt {
+        Some(c) =>
+          match op {
+            @core.ScalarCompareOp::Eq => c == 0
+            @core.ScalarCompareOp::Ne => c != 0
+            @core.ScalarCompareOp::Gt => c > 0
+            @core.ScalarCompareOp::Gte => c >= 0
+            @core.ScalarCompareOp::Lt => c < 0
+            @core.ScalarCompareOp::Lte => c <= 0
+          }
+        None => false
+      }
+    }
     @core.BoolExp::HierarchyMatch(..) => false
     @core.BoolExp::Atom(atom) => {
       let (j_opt, sv_opt) = lookup_field_as_json(fields, atom.key)
@@ -2487,15 +2573,83 @@ fn sort_outbox_entries_fifo(entries : Array[OutboxEntry]) -> Unit {
 }
 
 ///|
+priv enum OutboxTopicFilter {
+  All
+  Single(String)
+  Many(Array[String])
+  Empty
+}
+
+///|
+fn resolve_outbox_topic_filter(
+  topic : String?,
+  topics : Array[String]?,
+  op_name : String,
+) -> OutboxTopicFilter raise AsyncError {
+  match (topic, topics) {
+    (Some(_), Some(_)) =>
+      raise AsyncError::InvalidConfiguration(
+        op_name + " cannot specify both 'topic' and 'topics'",
+      )
+    (Some(t), None) => OutboxTopicFilter::Single(t)
+    (None, Some(ts)) => {
+      let unique : Array[String] = []
+      for t in ts {
+        if !unique.contains(t) {
+          unique.push(t)
+        }
+      }
+      if unique.is_empty() {
+        OutboxTopicFilter::Empty
+      } else {
+        OutboxTopicFilter::Many(unique)
+      }
+    }
+    (None, None) => OutboxTopicFilter::All
+  }
+}
+
+///|
+fn append_outbox_topic_clause(
+  d : @driver.Dialect,
+  filter : OutboxTopicFilter,
+  params : Array[@driver.SqlValue],
+) -> String {
+  match filter {
+    OutboxTopicFilter::All | OutboxTopicFilter::Empty => ""
+    OutboxTopicFilter::Single(t) => {
+      params.push(@driver.SqlValue::Text(t))
+      " AND " +
+      d.quote_identifier("topic") +
+      " = " +
+      d.placeholder(params.length())
+    }
+    OutboxTopicFilter::Many(ts) => {
+      let phs : Array[String] = []
+      for t in ts {
+        params.push(@driver.SqlValue::Text(t))
+        phs.push(d.placeholder(params.length()))
+      }
+      " AND " + d.quote_identifier("topic") + " IN (" + phs.join(", ") + ")"
+    }
+  }
+}
+
+///|
 /// Claims up to `limit` eligible `_Outbox_` entries inside an existing transaction `tx`.
 /// - On PostgreSQL (`supports_for_update_skip_locked`), executes a single atomic
 ///   `WITH candidates AS (... FOR UPDATE SKIP LOCKED) UPDATE ... RETURNING ...` CTE.
-/// - On SQLite, selects eligible candidates and applies conditional CAS `UPDATE ... RETURNING ...`.
+/// - On SQLite, executes a single atomic conditional CAS
+///   `UPDATE ... WHERE "id" IN (SELECT ... ORDER BY ... LIMIT ?) AND (...) RETURNING ...`.
+/// - Supports optional single `topic` OR multi-topic `topics` (mutually exclusive;
+///   empty `topics` returns `[]` with zero SQL; non-empty `topics` compiles to a single
+///   parameterized `WHERE ... "topic" IN (...)` statement).
 pub async fn OutboxEngine::claim_outbox_batch_in_tx(
   self : OutboxEngine,
   tx : &@driver.TransactionConn,
   lease_owner : String,
   topic~ : String? = None,
+  topics~ : Array[String]? = None,
   limit~ : Int32 = 10,
   lease_timeout_ms~ : Int64? = None,
   now_ms~ : Int64? = None,
@@ -2517,7 +2671,10 @@ pub async fn OutboxEngine::claim_outbox_batch_in_tx(
       )
     _ => ()
   }
-  if limit == 0 {
+  let topic_filter = resolve_outbox_topic_filter(
+    topic, topics, "claim_outbox_batch",
+  )
+  if limit == 0 || topic_filter is OutboxTopicFilter::Empty {
     return []
   }
 
@@ -2547,16 +2704,7 @@ pub async fn OutboxEngine::claim_outbox_batch_in_tx(
         params.push(@driver.SqlValue::Int(effective_now))
         d.placeholder(params.length())
       }
-      let topic_clause = match topic {
-        Some(t) => {
-          params.push(@driver.SqlValue::Text(t))
-          " AND " +
-          d.quote_identifier("topic") +
-          " = " +
-          d.placeholder(params.length())
-        }
-        None => ""
-      }
+      let topic_clause = append_outbox_topic_clause(d, topic_filter, params)
       let p_limit = {
         params.push(@driver.SqlValue::Int(limit.to_int64()))
         d.placeholder(params.length())
@@ -2655,48 +2803,115 @@ pub async fn OutboxEngine::claim_outbox_batch_in_tx(
       claimed
     }
     @driver.Dialect::Sqlite => {
-      // SQLite transactional candidate selection + conditional CAS `UPDATE ... RETURNING`
-      let sel_params : Array[@driver.SqlValue] = [
-        @driver.SqlValue::Text(pending_str),
-        @driver.SqlValue::Int(effective_now),
-        @driver.SqlValue::Text(leased_str),
-        @driver.SqlValue::Int(effective_now),
-      ]
-      let topic_clause = match topic {
-        Some(t) => {
-          sel_params.push(@driver.SqlValue::Text(t))
-          " AND " +
-          d.quote_identifier("topic") +
-          " = " +
-          d.placeholder(sel_params.length())
-        }
-        None => ""
+      // Single atomic SQLite conditional CAS `UPDATE ... WHERE "id" IN (SELECT ...) RETURNING ...`
+      let params : Array[@driver.SqlValue] = []
+      let p_leased_set = {
+        params.push(@driver.SqlValue::Text(leased_str))
+        d.placeholder(params.length())
       }
-      sel_params.push(@driver.SqlValue::Int(limit.to_int64()))
-      let sel_sql = "SELECT " +
-        d.quote_identifier("id") +
+      let p_owner = {
+        params.push(@driver.SqlValue::Text(lease_owner))
+        d.placeholder(params.length())
+      }
+      let lease_exp_expr = match lease_timeout_ms {
+        Some(ms) => {
+          params.push(@driver.SqlValue::Int(effective_now + ms))
+          d.placeholder(params.length())
+        }
+        None => {
+          params.push(@driver.SqlValue::Int(effective_now))
+          "(CASE WHEN " +
+          d.quote_identifier("lease_timeout_ms") +
+          " > 0 THEN " +
+          d.quote_identifier("lease_timeout_ms") +
+          " ELSE 30000 END) + " +
+          d.placeholder(params.length())
+        }
+      }
+      let p_updated = {
+        params.push(@driver.SqlValue::Int(effective_now))
+        d.placeholder(params.length())
+      }
+      let p_sub_pending = {
+        params.push(@driver.SqlValue::Text(pending_str))
+        d.placeholder(params.length())
+      }
+      let p_sub_now_avail = {
+        params.push(@driver.SqlValue::Int(effective_now))
+        d.placeholder(params.length())
+      }
+      let p_sub_leased = {
+        params.push(@driver.SqlValue::Text(leased_str))
+        d.placeholder(params.length())
+      }
+      let p_sub_now_lease = {
+        params.push(@driver.SqlValue::Int(effective_now))
+        d.placeholder(params.length())
+      }
+      let topic_clause = append_outbox_topic_clause(d, topic_filter, params)
+      let p_limit = {
+        params.push(@driver.SqlValue::Int(limit.to_int64()))
+        d.placeholder(params.length())
+      }
+      let p_outer_pending = {
+        params.push(@driver.SqlValue::Text(pending_str))
+        d.placeholder(params.length())
+      }
+      let p_outer_now_avail = {
+        params.push(@driver.SqlValue::Int(effective_now))
+        d.placeholder(params.length())
+      }
+      let p_outer_leased = {
+        params.push(@driver.SqlValue::Text(leased_str))
+        d.placeholder(params.length())
+      }
+      let p_outer_now_lease = {
+        params.push(@driver.SqlValue::Int(effective_now))
+        d.placeholder(params.length())
+      }
+
+      let cas_sql = "UPDATE " +
+        qtable +
+        " SET " +
+        d.quote_identifier("status") +
+        " = " +
+        p_leased_set +
         ", " +
-        d.quote_identifier("lease_timeout_ms") +
+        d.quote_identifier("lease_owner") +
+        " = " +
+        p_owner +
+        ", " +
+        d.quote_identifier("lease_expires_at_ms") +
+        " = " +
+        lease_exp_expr +
+        ", " +
+        d.quote_identifier("updated_at_ms") +
+        " = " +
+        p_updated +
+        " WHERE " +
+        d.quote_identifier("id") +
+        " IN (SELECT " +
+        d.quote_identifier("id") +
         " FROM " +
         qtable +
         " WHERE ((" +
         d.quote_identifier("status") +
         " = " +
-        d.placeholder(1) +
+        p_sub_pending +
         " AND " +
         d.quote_identifier("available_at_ms") +
         " <= " +
-        d.placeholder(2) +
+        p_sub_now_avail +
         ") OR (" +
         d.quote_identifier("status") +
         " = " +
-        d.placeholder(3) +
+        p_sub_leased +
         " AND " +
         d.quote_identifier("lease_expires_at_ms") +
         " IS NOT NULL AND " +
         d.quote_identifier("lease_expires_at_ms") +
         " <= " +
-        d.placeholder(4) +
+        p_sub_now_lease +
         "))" +
         topic_clause +
         " ORDER BY " +
@@ -2704,84 +2919,37 @@ pub async fn OutboxEngine::claim_outbox_batch_in_tx(
         " ASC, " +
         d.quote_identifier("id") +
         " ASC LIMIT " +
-        d.placeholder(sel_params.length())
-
-      let cand_rows = tx.query(sel_sql, sel_params) catch {
-        err => raise AsyncError::Driver(err)
-      }
-      let claimed : Array[OutboxEntry] = []
-      let cas_sql = "UPDATE " +
-        qtable +
-        " SET " +
+        p_limit +
+        ") AND ((" +
         d.quote_identifier("status") +
         " = " +
-        d.placeholder(1) +
-        ", " +
-        d.quote_identifier("lease_owner") +
-        " = " +
-        d.placeholder(2) +
-        ", " +
-        d.quote_identifier("lease_expires_at_ms") +
-        " = " +
-        d.placeholder(3) +
-        ", " +
-        d.quote_identifier("updated_at_ms") +
-        " = " +
-        d.placeholder(4) +
-        " WHERE " +
-        d.quote_identifier("id") +
-        " = " +
-        d.placeholder(5) +
-        " AND ((" +
-        d.quote_identifier("status") +
-        " = " +
-        d.placeholder(6) +
+        p_outer_pending +
         " AND " +
         d.quote_identifier("available_at_ms") +
         " <= " +
-        d.placeholder(7) +
+        p_outer_now_avail +
         ") OR (" +
         d.quote_identifier("status") +
         " = " +
-        d.placeholder(8) +
+        p_outer_leased +
         " AND " +
         d.quote_identifier("lease_expires_at_ms") +
         " IS NOT NULL AND " +
         d.quote_identifier("lease_expires_at_ms") +
         " <= " +
-        d.placeholder(9) +
+        p_outer_now_lease +
         ")) RETURNING " +
         outbox_select_columns_sql(d, "")
 
-      for cand in cand_rows {
-        let cid = match cand.get("id") {
-          Some(@driver.SqlValue::Int(i)) => i
-          _ => continue
+      let updated_rows = tx.query(cas_sql, params) catch {
+        err => raise AsyncError::Driver(err)
+      }
+      let claimed : Array[OutboxEntry] = []
+      for ur in updated_rows {
+        let entry = decode_outbox_row(ur) catch {
+          err => raise AsyncError::Storage(err)
         }
-        let row_timeout = match cand.get("lease_timeout_ms") {
-          Some(@driver.SqlValue::Int(t)) if t > 0L => t
-          _ => 30000L
-        }
-        let eff_timeout = lease_timeout_ms.unwrap_or(row_timeout)
-        let updated_rows = tx.query(cas_sql, [
-          @driver.SqlValue::Text(leased_str),
-          @driver.SqlValue::Text(lease_owner),
-          @driver.SqlValue::Int(effective_now + eff_timeout),
-          @driver.SqlValue::Int(effective_now),
-          @driver.SqlValue::Int(cid),
-          @driver.SqlValue::Text(pending_str),
-          @driver.SqlValue::Int(effective_now),
-          @driver.SqlValue::Text(leased_str),
-          @driver.SqlValue::Int(effective_now),
-        ]) catch {
-          err => raise AsyncError::Driver(err)
-        }
-        for ur in updated_rows {
-          let entry = decode_outbox_row(ur) catch {
-            err => raise AsyncError::Storage(err)
-          }
-          claimed.push(entry)
-        }
+        claimed.push(entry)
       }
       sort_outbox_entries_fifo(claimed)
       claimed
@@ -2846,6 +3014,7 @@ pub async fn OutboxEngine::claim_outbox_batch(
   driver : &@driver.DatabaseDriver,
   lease_owner : String,
   topic~ : String? = None,
+  topics~ : Array[String]? = None,
   limit~ : Int32 = 10,
   lease_timeout_ms~ : Int64? = None,
   now_ms~ : Int64? = None,
@@ -2867,7 +3036,10 @@ pub async fn OutboxEngine::claim_outbox_batch(
       )
     _ => ()
   }
-  if limit == 0 {
+  let topic_filter = resolve_outbox_topic_filter(
+    topic, topics, "claim_outbox_batch",
+  )
+  if limit == 0 || topic_filter is OutboxTopicFilter::Empty {
     return []
   }
   @driver.with_transaction(
@@ -2878,6 +3050,7 @@ pub async fn OutboxEngine::claim_outbox_batch(
         tx,
         lease_owner,
         topic~,
+        topics~,
         limit~,
         lease_timeout_ms~,
         now_ms~,
@@ -3357,8 +3530,15 @@ pub async fn OutboxEngine::reclaim_expired_leases(
   self : OutboxEngine,
   driver : &@driver.DatabaseDriver,
   topic~ : String? = None,
+  topics~ : Array[String]? = None,
   now_ms~ : Int64? = None,
 ) -> Int64 raise AsyncError {
+  let topic_filter = resolve_outbox_topic_filter(
+    topic, topics, "reclaim_expired_leases",
+  )
+  if topic_filter is OutboxTopicFilter::Empty {
+    return 0L
+  }
   let effective_now = now_ms.unwrap_or(self.clock.now_ms())
   let d = driver.dialect()
   let qtable = d.quote_identifier(outbox_table_name)
@@ -3369,16 +3549,7 @@ pub async fn OutboxEngine::reclaim_expired_leases(
     @driver.SqlValue::Text(OutboxStatus::Leased.to_db_string()),
     @driver.SqlValue::Int(effective_now),
   ]
-  let topic_clause = match topic {
-    Some(t) => {
-      params.push(@driver.SqlValue::Text(t))
-      " AND " +
-      d.quote_identifier("topic") +
-      " = " +
-      d.placeholder(params.length())
-    }
-    None => ""
-  }
+  let topic_clause = append_outbox_topic_clause(d, topic_filter, params)
   let sql = "UPDATE " +
     qtable +
     " SET " +

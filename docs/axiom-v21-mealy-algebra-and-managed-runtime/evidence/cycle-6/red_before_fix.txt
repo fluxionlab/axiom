@@ -1,0 +1,6 @@
+[fluxionlab/axiom] test core/external_process_coownership_and_settle_match_test.mbt:507 ("ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem 1 ownership") failed: src/core/external_process_coownership_and_settle_match_test.mbt:611:3-614:4@fluxionlab/axiom FAILED: MergedEntity ExternalProcess co_owned_properties must reject concrete member DataBased Count column
+Total tests: 3, passed: 2, failed: 1.
+---CORE_EXIT=2---
+[fluxionlab/axiom] test runtime/external_process_coownership_guard_test.mbt:1102 ("DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on SQLite") failed: src/runtime/external_process_coownership_guard_test.mbt:919:3-924:4@fluxionlab/axiom FAILED: SQLite: concrete member with RSM must include both attempt_fence and ver
+Total tests: 1, passed: 0, failed: 1.
+---RUNTIME_EXIT=2---

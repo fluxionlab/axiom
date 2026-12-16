@@ -176,13 +176,14 @@ fn ComputationContext::for_runtime_hook(
   tx~ : &@driver.TransactionConn,
   now_ms~ : Int64,
   hooks~ : Array[&RuntimeHook],
+  full_old_record_entities~ : Map[String, Bool]? = None,
 ) -> ComputationContext {
   {
     storage,
     tx,
     now_ms,
     hooks,
-    full_old_record_entities: None,
+    full_old_record_entities,
     active_owner: None,
     allow_external_process_fence: true,
     auto_created_host_events: None,
@@ -216,6 +217,9 @@ fn resolve_runtime_update_policy(
   let full_map = match full_old_record_entities {
     Some(m) => m
     None => return @storage.UpdateOldRecordPolicy::FullSnapshot
+  }
+  if full_map.contains("*") {
+    return @storage.UpdateOldRecordPolicy::FullSnapshot
   }
   let base_entity = storage.table_map.resolve_base_entity_name(entity_name)
   let checked_names : Array[String] = [entity_name]
@@ -265,6 +269,23 @@ fn ComputationContext::update_old_record_policy(
     self.full_old_record_entities,
     entity_name,
   )
+}
+
+///|
+fn ComputationContext::effective_old_record_policy(
+  self : ComputationContext,
+  requested : @storage.UpdateOldRecordPolicy,
+) -> @storage.UpdateOldRecordPolicy {
+  match requested {
+    @storage.UpdateOldRecordPolicy::FullSnapshot =>
+      @storage.UpdateOldRecordPolicy::FullSnapshot
+    @storage.UpdateOldRecordPolicy::PlanDriven =>
+      match self.full_old_record_entities {
+        Some(m) if m.contains("*") =>
+          @storage.UpdateOldRecordPolicy::FullSnapshot
+        _ => @storage.UpdateOldRecordPolicy::PlanDriven
+      }
+  }
 }
 
 ///|
@@ -610,7 +631,7 @@ pub async fn ComputationContext::update_owned_entity(
     match_exp,
     patch,
     emitted,
-    old_record_policy~,
+    old_record_policy=self.effective_old_record_policy(old_record_policy),
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -821,7 +842,7 @@ pub async fn ComputationContext::atomic_delta_owned(
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
     deltas,
     emitted,
-    old_record_policy~,
+    old_record_policy=self.effective_old_record_policy(old_record_policy),
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -851,7 +872,7 @@ pub async fn ComputationContext::compare_and_set_owned(
     expected_state~,
     expected_version~,
     expected_fence~,
-    old_record_policy~,
+    old_record_policy=self.effective_old_record_policy(old_record_policy),
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -923,7 +944,9 @@ pub async fn ComputationContext::advance_external_process_fence(
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
     Map([(proc.attempt_fence_property, @driver.SqlValue::Int(next_fence))]),
     emitted,
-    old_record_policy=@storage.UpdateOldRecordPolicy::PlanDriven,
+    old_record_policy=self.effective_old_record_policy(
+      @storage.UpdateOldRecordPolicy::PlanDriven,
+    ),
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -1600,6 +1623,7 @@ pub struct DerivedFieldGuard {
   priv derived_entities : Map[String, Bool]
   priv derived_relations : Map[String, Bool]
   priv derived_fields : Map[String, Map[String, Bool]]
+  priv co_owned_guard_cols : Map[String, Map[String, Array[String]]]
 }
 
 ///|
@@ -1658,7 +1682,103 @@ pub fn DerivedFieldGuard::from_schema(
       }
     }
   }
-  { derived_entities, derived_relations, derived_fields, }
+  let host_rsm_versions : Map[String, Array[String]] = Map([])
+  let add_host_version = fn(rec_name : String, ver_prop : String) -> Unit {
+    for owner in schema.merged_record_owners(rec_name) {
+      match host_rsm_versions.get(owner) {
+        Some(arr) => if !arr.contains(ver_prop) { arr.push(ver_prop) }
+        None => host_rsm_versions.set(owner, [ver_prop])
+      }
+    }
+  }
+  for e in schema.entities {
+    for p in e.declared_properties() {
+      match p.computation {
+        Some(@core.ComputationSpec::RecordStateMachine(rsm)) =>
+          match rsm.version_property {
+            Some(vp) => add_host_version(e.name, vp)
+            None => ()
+          }
+        _ => ()
+      }
+    }
+  }
+  for b in schema.computation_bindings {
+    match b.spec {
+      @core.ComputationSpec::RecordStateMachine(rsm) =>
+        match rsm.version_property {
+          Some(vp) =>
+            match b.target {
+              @core.BindingTarget::Property(record~, ..)
+              | @core.BindingTarget::Properties(record~, ..) =>
+                add_host_version(record, vp)
+              _ => ()
+            }
+          None => ()
+        }
+      _ => ()
+    }
+  }
+  let co_owned_guard_cols : Map[String, Map[String, Array[String]]] = Map([])
+  let add_co_owned_guards = fn(
+    entity_name : String,
+    prop_name : String,
+    guards : Array[String],
+  ) -> Unit {
+    let prop_map = match co_owned_guard_cols.get(entity_name) {
+      Some(m) => m
+      None => {
+        let m : Map[String, Array[String]] = Map([])
+        co_owned_guard_cols.set(entity_name, m)
+        m
+      }
+    }
+    let existing = match prop_map.get(prop_name) {
+      Some(arr) => arr
+      None => {
+        let arr : Array[String] = []
+        prop_map.set(prop_name, arr)
+        arr
+      }
+    }
+    for g in guards {
+      if !existing.contains(g) {
+        existing.push(g)
+      }
+    }
+  }
+  for ep in schema.external_processes {
+    if ep.co_owned_properties.length() == 0 {
+      continue
+    }
+    for owner in schema.merged_record_owners(ep.host_entity) {
+      let owner_guards : Array[String] = [ep.attempt_fence_property]
+      match host_rsm_versions.get(ep.host_entity) {
+        Some(vers) =>
+          for v in vers {
+            if !owner_guards.contains(v) {
+              owner_guards.push(v)
+            }
+          }
+        None => ()
+      }
+      if owner != ep.host_entity {
+        match host_rsm_versions.get(owner) {
+          Some(vers) =>
+            for v in vers {
+              if !owner_guards.contains(v) {
+                owner_guards.push(v)
+              }
+            }
+          None => ()
+        }
+      }
+      for prop in ep.co_owned_properties {
+        add_co_owned_guards(owner, prop, owner_guards)
+      }
+    }
+  }
+  { derived_entities, derived_relations, derived_fields, co_owned_guard_cols, }
 }
 
 ///|
@@ -1686,6 +1806,146 @@ pub fn DerivedFieldGuard::is_derived_field(
   match self.derived_fields.get(entity_name) {
     Some(field_map) => field_map.contains(property_name)
     None => false
+  }
+}
+
+///|
+/// Returns the required optimistic guard columns (`attempt_fence_property` and any
+/// same-host `RecordStateMachineSpec.version_property`) for an `ExternalProcessSpec`
+/// co-owned property, or `None` when the property is not declared co-owned.
+pub fn DerivedFieldGuard::co_owned_guard_columns(
+  self : DerivedFieldGuard,
+  entity_name : String,
+  property_name : String,
+) -> Array[String]? {
+  match self.co_owned_guard_cols.get(entity_name) {
+    Some(prop_map) =>
+      match prop_map.get(property_name) {
+        Some(cols) => Some(cols.copy())
+        None => None
+      }
+    None => None
+  }
+}
+
+///|
+fn visibility_allows_co_owned_write(
+  visibility : @core.InteractionVisibility,
+) -> Bool {
+  match visibility {
+    @core.InteractionVisibility::Public => false
+    @core.InteractionVisibility::Protected
+    | @core.InteractionVisibility::Internal => true
+  }
+}
+
+///|
+/// Returns `true` only when every satisfying assignment of `expr` constrains at least
+/// one column in `guard_cols` via an exact equality (`Eq`) or `IsNull` predicate.
+fn match_exp_constrains_any_column(
+  expr : @storage.MatchExp,
+  guard_cols : Array[String],
+) -> Bool {
+  match expr {
+    @storage.MatchExp::Eq(col, _) => guard_cols.contains(col)
+    @storage.MatchExp::IsNull(col) => guard_cols.contains(col)
+    @storage.MatchExp::And(lhs, rhs) =>
+      match_exp_constrains_any_column(lhs, guard_cols) ||
+      match_exp_constrains_any_column(rhs, guard_cols)
+    @storage.MatchExp::Or(lhs, rhs) =>
+      match_exp_constrains_any_column(lhs, guard_cols) &&
+      match_exp_constrains_any_column(rhs, guard_cols)
+    _ => false
+  }
+}
+
+///|
+/// Validates a fact `create_fact`/`create_facts_batch` write executed inside an
+/// interaction action handler. Permits initial values for `ExternalProcessSpec`
+/// `co_owned_properties` only under `Protected` visibility while strictly blocking
+/// all other derived fields and all `Public` writes.
+pub fn DerivedFieldGuard::check_action_create(
+  self : DerivedFieldGuard,
+  entity_name : String,
+  fields : Map[String, @driver.SqlValue],
+  visibility : @core.InteractionVisibility,
+) -> Unit raise RuntimeError {
+  if !visibility_allows_co_owned_write(visibility) {
+    return self.check_write(entity_name, fields)
+  }
+  if self.is_derived_entity(entity_name) {
+    raise RuntimeError::DerivedFieldWriteForbidden(
+      entity=entity_name,
+      field="*",
+    )
+  }
+  match self.derived_fields.get(entity_name) {
+    Some(field_map) => {
+      let keys : Array[String] = []
+      fields.each(fn(k, _v) { keys.push(k) })
+      for k in keys {
+        if field_map.contains(k) {
+          match self.co_owned_guard_cols.get(entity_name) {
+            Some(prop_map) if prop_map.contains(k) => ()
+            _ =>
+              raise RuntimeError::DerivedFieldWriteForbidden(
+                entity=entity_name,
+                field=k,
+              )
+          }
+        }
+      }
+    }
+    None => ()
+  }
+}
+
+///|
+/// Validates a fact `update_fact` write executed inside an interaction action handler.
+/// Permits updating `ExternalProcessSpec` `co_owned_properties` only under `Protected`
+/// visibility when `match_exp` explicitly constrains at least one required optimistic
+/// guard column (`attempt_fence_property` or host `RecordStateMachine.version_property`).
+pub fn DerivedFieldGuard::check_action_update(
+  self : DerivedFieldGuard,
+  entity_name : String,
+  match_exp : @storage.MatchExp,
+  patch : Map[String, @driver.SqlValue],
+  visibility : @core.InteractionVisibility,
+) -> Unit raise RuntimeError {
+  if !visibility_allows_co_owned_write(visibility) {
+    return self.check_write(entity_name, patch)
+  }
+  if self.is_derived_entity(entity_name) {
+    raise RuntimeError::DerivedFieldWriteForbidden(
+      entity=entity_name,
+      field="*",
+    )
+  }
+  match self.derived_fields.get(entity_name) {
+    Some(field_map) => {
+      let keys : Array[String] = []
+      patch.each(fn(k, _v) { keys.push(k) })
+      for k in keys {
+        if field_map.contains(k) {
+          let allowed = match self.co_owned_guard_cols.get(entity_name) {
+            Some(prop_map) =>
+              match prop_map.get(k) {
+                Some(guard_cols) =>
+                  match_exp_constrains_any_column(match_exp, guard_cols)
+                None => false
+              }
+            None => false
+          }
+          if !allowed {
+            raise RuntimeError::DerivedFieldWriteForbidden(
+              entity=entity_name,
+              field=k,
+            )
+          }
+        }
+      }
+    }
+    None => ()
   }
 }
 

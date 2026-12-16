@@ -831,10 +831,12 @@ pub(all) enum CasConflictPolicy {
 #derive(Eq, Debug)
 pub(all) struct RecordStateTransferSpec {
   current : String
+  from_states : Array[String]
   next : String
   trigger_record : String
   trigger_mutation : MutationEventKind
   trigger_match : BoolExp?
+  host_match : BoolExp?
   trigger_keys : Array[String]
   target_id_path : String
   compute_target_name : String?
@@ -848,8 +850,10 @@ pub fn RecordStateTransferSpec::new(
   next~ : String,
   trigger_record~ : String,
   target_id_path~ : String,
+  from_states~ : Array[String] = [],
   trigger_mutation~ : MutationEventKind = MutationEventKind::Create,
   trigger_match~ : BoolExp? = None,
+  host_match~ : BoolExp? = None,
   trigger_keys~ : Array[String] = [],
   compute_target_name~ : String? = None,
   compute_patch_name~ : String? = None,
@@ -857,16 +861,71 @@ pub fn RecordStateTransferSpec::new(
 ) -> RecordStateTransferSpec {
   {
     current,
+    from_states,
     next,
     trigger_record,
     trigger_mutation,
     trigger_match,
+    host_match,
     trigger_keys,
     target_id_path,
     compute_target_name,
     compute_patch_name,
     patch_fields,
   }
+}
+
+///|
+/// Constructs a multi-source `RecordStateTransferSpec` transitioning from any state in
+/// `from_states` to `next` when both the event trigger and optional `host_match` hold.
+pub fn RecordStateTransferSpec::from_many(
+  from_states~ : Array[String],
+  next~ : String,
+  trigger_record~ : String,
+  target_id_path~ : String,
+  trigger_mutation~ : MutationEventKind = MutationEventKind::Create,
+  trigger_match~ : BoolExp? = None,
+  host_match~ : BoolExp? = None,
+  trigger_keys~ : Array[String] = [],
+  compute_target_name~ : String? = None,
+  compute_patch_name~ : String? = None,
+  patch_fields~ : Array[FieldPatchSpec] = [],
+) -> RecordStateTransferSpec {
+  let current = if from_states.length() > 0 { from_states[0] } else { "" }
+  {
+    current,
+    from_states,
+    next,
+    trigger_record,
+    trigger_mutation,
+    trigger_match,
+    host_match,
+    trigger_keys,
+    target_id_path,
+    compute_target_name,
+    compute_patch_name,
+    patch_fields,
+  }
+}
+
+///|
+/// Returns the deduplicated list of source states for this transfer edge.
+/// When `from_states` is non-empty, returns its unique elements in declaration order;
+/// otherwise falls back to `[current]` (when non-empty).
+pub fn RecordStateTransferSpec::source_states(
+  self : RecordStateTransferSpec,
+) -> Array[String] {
+  let out : Array[String] = []
+  if self.from_states.length() > 0 {
+    for st in self.from_states {
+      if st.length() > 0 && !out.contains(st) {
+        out.push(st)
+      }
+    }
+  } else if self.current.length() > 0 {
+    out.push(self.current)
+  }
+  out
 }
 
 ///|
@@ -877,6 +936,7 @@ pub(all) struct RecordStateMachineSpec {
   owned_properties : Array[String]
   states : Array[StateNodeSpec]
   initial_state : String
+  initial_state_rules : Array[(BoolExp, String)]
   transfers : Array[RecordStateTransferSpec]
   target_lookup_key : String?
   version_property : String?
@@ -894,6 +954,7 @@ pub fn RecordStateMachineSpec::new(
   states~ : Array[StateNodeSpec],
   initial_state~ : String,
   transfers~ : Array[RecordStateTransferSpec],
+  initial_state_rules~ : Array[(BoolExp, String)] = [],
   owned_properties~ : Array[String] = [],
   target_lookup_key~ : String? = None,
   version_property~ : String? = None,
@@ -909,6 +970,7 @@ pub fn RecordStateMachineSpec::new(
     owned_properties,
     states,
     initial_state,
+    initial_state_rules,
     transfers,
     target_lookup_key,
     version_property,
@@ -944,6 +1006,32 @@ pub fn RecordStateMachineSpec::all_owned_properties(
     None => ()
   }
   out
+}
+
+///|
+/// Returns `true` when `state_property` of this `RecordStateMachineSpec` is
+/// guaranteed to be atomically materialized at insert time (not the read-only
+/// `fence_property`, and neither `initial_state` nor any `initial_state_rules`
+/// target node declares a custom `compute_value_name` callback).
+pub fn RecordStateMachineSpec::is_state_insert_materializable(
+  self : RecordStateMachineSpec,
+) -> Bool {
+  match self.fence_property {
+    Some(fp) if fp == self.state_property => return false
+    _ => ()
+  }
+  let initial_targets : Array[String] = [self.initial_state]
+  for rule in self.initial_state_rules {
+    if !initial_targets.contains(rule.1) {
+      initial_targets.push(rule.1)
+    }
+  }
+  for st in self.states {
+    if initial_targets.contains(st.name) && st.compute_value_name is Some(_) {
+      return false
+    }
+  }
+  true
 }
 
 ///|

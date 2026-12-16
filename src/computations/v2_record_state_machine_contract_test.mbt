@@ -2416,7 +2416,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
     // Fault 3: misclassifying CAS conflict as non-ConcurrencyConflict (e.g., AdmissionDenied)
     let misclassified_is_cas_conflict = match
       (
-        @runtime.RuntimeError::AdmissionDenied(
+        @runtime.RuntimeError::admission_denied(
           interaction="start",
           condition="cas",
           reason="misclassified",

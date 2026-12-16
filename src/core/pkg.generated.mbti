@@ -84,8 +84,10 @@ pub(all) enum AdmissionLockMode {
   RecordLock(record_name~ : String, id_path~ : String, attribute_query~ : Array[String])
   MatchLock(record_name~ : String, match_exp~ : BoolExp, attribute_query~ : Array[String])
   HierarchyLock(record_name~ : String, parent_key~ : String, root_id_path~ : String, direction~ : HierarchyDirection, include_self~ : Bool, max_depth~ : Int32, attribute_query~ : Array[String])
+  RelatedRecordLock(child_record_name~ : String, child_id_path~ : String, foreign_key_field~ : String, parent_record_name~ : String, child_attribute_query~ : Array[String], parent_attribute_query~ : Array[String])
 }
 pub fn AdmissionLockMode::hierarchy_lock(record_name~ : String, parent_key~ : String, root_id_path~ : String, direction? : HierarchyDirection, include_self? : Bool, max_depth? : Int32, attribute_query? : Array[String]) -> Self
+pub fn AdmissionLockMode::related_record_lock(child_record_name~ : String, child_id_path~ : String, foreign_key_field~ : String, parent_record_name~ : String, child_attribute_query? : Array[String], parent_attribute_query? : Array[String]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct AdmissionSnapshot {
@@ -123,6 +125,20 @@ pub(all) enum AsyncFreshnessStrategy {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum AutoEraseMode {
+  Erase
+  Pseudonymize(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AutoEraseSubjectSpec {
+  subject_kind : String
+  subject_id_path : String
+  mode : AutoEraseMode
+}
+pub fn AutoEraseSubjectSpec::new(subject_kind~ : String, subject_id_path~ : String, mode? : AutoEraseMode) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) struct AverageSpec {
   record_name : String
   property_name : String?
@@ -151,12 +167,14 @@ pub(all) enum BoolExp {
   And(BoolExp, BoolExp)
   Or(BoolExp, BoolExp)
   Not(BoolExp)
+  FieldRef(lhs~ : String, op~ : ScalarCompareOp, rhs~ : String)
   HierarchyMatch(parent_key~ : String, root_id~ : @json.Json, direction~ : HierarchyDirection, include_self~ : Bool, max_depth~ : Int32)
 }
 pub fn BoolExp::all(Array[Self]) -> Self
 pub fn BoolExp::and_(Self, Self) -> Self
 pub fn BoolExp::any(Array[Self]) -> Self
 pub fn BoolExp::atom(String, MatchOp) -> Self
+pub fn BoolExp::field_ref(String, ScalarCompareOp, String) -> Self
 pub fn BoolExp::hierarchy_match(parent_key~ : String, root_id~ : @json.Json, direction? : HierarchyDirection, include_self? : Bool, max_depth? : Int32) -> Self
 pub fn BoolExp::not_(Self) -> Self
 pub fn BoolExp::or_(Self, Self) -> Self
@@ -278,8 +296,9 @@ pub(all) struct Condition {
   predicate : BoolExp?
   handler_name : String?
   admission_snapshot : AdmissionSnapshot?
+  violation_code : String?
 }
-pub fn Condition::new(String, predicate? : BoolExp?, handler_name? : String?, admission_snapshot? : AdmissionSnapshot?) -> Self
+pub fn Condition::new(String, predicate? : BoolExp?, handler_name? : String?, admission_snapshot? : AdmissionSnapshot?, violation_code? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Conditions {
@@ -519,8 +538,10 @@ pub(all) struct ExternalProcessSpec {
   on_failed : Array[FieldPatchSpec]
   on_cancelled : Array[FieldPatchSpec]
   on_expired : Array[FieldPatchSpec]
+  co_owned_properties : Array[String]
+  settle_host_match : BoolExp?
 }
-pub fn ExternalProcessSpec::new(name~ : String, host_entity~ : String, attempt_fence_property~ : String, outbox_topic~ : String, state_property? : String?, trigger_state? : String?, trigger_match? : BoolExp?, trigger_interaction_names? : Array[String], input_projection? : Array[String], timeout_ms? : Int64?, on_started? : Array[FieldPatchSpec], on_completed? : Array[FieldPatchSpec], on_failed? : Array[FieldPatchSpec], on_cancelled? : Array[FieldPatchSpec], on_expired? : Array[FieldPatchSpec]) -> Self
+pub fn ExternalProcessSpec::new(name~ : String, host_entity~ : String, attempt_fence_property~ : String, outbox_topic~ : String, state_property? : String?, trigger_state? : String?, trigger_match? : BoolExp?, trigger_interaction_names? : Array[String], input_projection? : Array[String], timeout_ms? : Int64?, on_started? : Array[FieldPatchSpec], on_completed? : Array[FieldPatchSpec], on_failed? : Array[FieldPatchSpec], on_cancelled? : Array[FieldPatchSpec], on_expired? : Array[FieldPatchSpec], co_owned_properties? : Array[String], settle_host_match? : BoolExp?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FieldPatchExpr {
@@ -631,9 +652,11 @@ pub(all) struct Interaction {
   visibility : InteractionVisibility
   persistence : EventPersistence
   read_consistency : ReadConsistency
+  auto_erase_subject : AutoEraseSubjectSpec?
 }
-pub fn Interaction::new(name~ : String, action~ : Action, payload? : Payload?, conditions? : Conditions?, data? : Data?, admission_snapshot? : AdmissionSnapshot?, idempotency? : IdempotencySpec?, event_entity_name? : String, visibility? : InteractionVisibility, persistence? : EventPersistence, read_consistency? : ReadConsistency) -> Self
-pub fn Interaction::public(name~ : String, action~ : Action, payload? : Payload?, conditions? : Conditions?, data? : Data?, admission_snapshot? : AdmissionSnapshot?, idempotency? : IdempotencySpec?, event_entity_name? : String, persistence? : EventPersistence, read_consistency? : ReadConsistency) -> Self
+pub fn Interaction::internal(name~ : String, action~ : Action, payload? : Payload?, conditions? : Conditions?, data? : Data?, admission_snapshot? : AdmissionSnapshot?, idempotency? : IdempotencySpec?, event_entity_name? : String, persistence? : EventPersistence, read_consistency? : ReadConsistency, auto_erase_subject? : AutoEraseSubjectSpec?) -> Self
+pub fn Interaction::new(name~ : String, action~ : Action, payload? : Payload?, conditions? : Conditions?, data? : Data?, admission_snapshot? : AdmissionSnapshot?, idempotency? : IdempotencySpec?, event_entity_name? : String, visibility? : InteractionVisibility, persistence? : EventPersistence, read_consistency? : ReadConsistency, auto_erase_subject? : AutoEraseSubjectSpec?) -> Self
+pub fn Interaction::public(name~ : String, action~ : Action, payload? : Payload?, conditions? : Conditions?, data? : Data?, admission_snapshot? : AdmissionSnapshot?, idempotency? : IdempotencySpec?, event_entity_name? : String, persistence? : EventPersistence, read_consistency? : ReadConsistency, auto_erase_subject? : AutoEraseSubjectSpec?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct InteractionExecutionPlan {
@@ -662,6 +685,7 @@ pub(all) struct InteractionExecutionPlan {
 pub(all) enum InteractionVisibility {
   Public
   Protected
+  Internal
 }
 
 #derive(Eq, @debug.Debug)
@@ -972,6 +996,7 @@ pub(all) struct RecordStateMachineSpec {
   owned_properties : Array[String]
   states : Array[StateNodeSpec]
   initial_state : String
+  initial_state_rules : Array[(BoolExp, String)]
   transfers : Array[RecordStateTransferSpec]
   target_lookup_key : String?
   version_property : String?
@@ -983,22 +1008,27 @@ pub(all) struct RecordStateMachineSpec {
   allow_implicit_cas_paths : Bool
 }
 pub fn RecordStateMachineSpec::all_owned_properties(Self) -> Array[String]
-pub fn RecordStateMachineSpec::new(state_property~ : String, states~ : Array[StateNodeSpec], initial_state~ : String, transfers~ : Array[RecordStateTransferSpec], owned_properties? : Array[String], target_lookup_key? : String?, version_property? : String?, expected_version_path? : String?, fence_property? : String?, expected_fence_path? : String?, cas_conflict_policy? : CasConflictPolicy, version? : String?, allow_implicit_cas_paths? : Bool) -> Self
+pub fn RecordStateMachineSpec::is_state_insert_materializable(Self) -> Bool
+pub fn RecordStateMachineSpec::new(state_property~ : String, states~ : Array[StateNodeSpec], initial_state~ : String, transfers~ : Array[RecordStateTransferSpec], initial_state_rules? : Array[(BoolExp, String)], owned_properties? : Array[String], target_lookup_key? : String?, version_property? : String?, expected_version_path? : String?, fence_property? : String?, expected_fence_path? : String?, cas_conflict_policy? : CasConflictPolicy, version? : String?, allow_implicit_cas_paths? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RecordStateTransferSpec {
   current : String
+  from_states : Array[String]
   next : String
   trigger_record : String
   trigger_mutation : MutationEventKind
   trigger_match : BoolExp?
+  host_match : BoolExp?
   trigger_keys : Array[String]
   target_id_path : String
   compute_target_name : String?
   compute_patch_name : String?
   patch_fields : Array[FieldPatchSpec]
 }
-pub fn RecordStateTransferSpec::new(current~ : String, next~ : String, trigger_record~ : String, target_id_path~ : String, trigger_mutation? : MutationEventKind, trigger_match? : BoolExp?, trigger_keys? : Array[String], compute_target_name? : String?, compute_patch_name? : String?, patch_fields? : Array[FieldPatchSpec]) -> Self
+pub fn RecordStateTransferSpec::from_many(from_states~ : Array[String], next~ : String, trigger_record~ : String, target_id_path~ : String, trigger_mutation? : MutationEventKind, trigger_match? : BoolExp?, host_match? : BoolExp?, trigger_keys? : Array[String], compute_target_name? : String?, compute_patch_name? : String?, patch_fields? : Array[FieldPatchSpec]) -> Self
+pub fn RecordStateTransferSpec::new(current~ : String, next~ : String, trigger_record~ : String, target_id_path~ : String, from_states? : Array[String], trigger_mutation? : MutationEventKind, trigger_match? : BoolExp?, host_match? : BoolExp?, trigger_keys? : Array[String], compute_target_name? : String?, compute_patch_name? : String?, patch_fields? : Array[FieldPatchSpec]) -> Self
+pub fn RecordStateTransferSpec::source_states(Self) -> Array[String]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Relation {
@@ -1156,10 +1186,12 @@ pub fn Schema::find_entity(Self, String) -> Entity?
 pub fn Schema::find_event_source(Self, String) -> EventSource?
 pub fn Schema::find_interaction(Self, String) -> Interaction?
 pub fn Schema::find_relation(Self, String) -> Relation?
+pub fn Schema::insert_materialized_rsm_fields(Self) -> Array[(String, String)]
 pub fn Schema::is_data_based_derived_field(Self, String, String) -> Bool
 pub fn Schema::is_derived_entity(Self, String) -> Bool
 pub fn Schema::is_derived_field(Self, String, String) -> Bool
 pub fn Schema::is_derived_relation(Self, String) -> Bool
+pub fn Schema::merged_record_owners(Self, String) -> Array[String]
 pub fn Schema::new(entities? : Array[Entity], relations? : Array[Relation], dictionaries? : Array[RealDictionary], event_sources? : Array[EventSource], interactions? : Array[Interaction], side_effects? : Array[RecordMutationSideEffect], custom_property_types? : Array[CustomPropertyTypeDesc]) -> Self raise SchemaError
 pub fn Schema::outboxes(Self) -> Array[OutboxSpec]
 pub fn Schema::plan(Self) -> CompiledSchemaPlan

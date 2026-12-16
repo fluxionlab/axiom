@@ -1,0 +1,73 @@
+# Cycle 3 Independent Verifier Report (M-02-S1: REQ-04, REQ-05 & Risk R-03)
+
+- Verified Commit: `423a9ee7c76b81db3428fed50aa29c4842d35812` (detached HEAD in clean clone `/tmp/axiom-v21-verify-c3`, removed after verification)
+- Baseline Commit: `d7c99f55754c75939ce1340fa59e6b94f6423883`
+- Previous Checkpoint Commit: `6085cbf0d9908b1ced97dd34e18c61f04b50dd20` (Cycle 2, `M-01-S2`)
+- Scope: `M-02-S1` (`REQ-04`, `REQ-05`, Risk `R-03`, Review Notes `N-03` #1/#3; Milestone `M-02` remains `开放`)
+
+## 1. Clean Clone Gate Execution (`bash scripts/ci.sh`)
+
+- Exit code: `0`
+- Wall clock: `2m30s`
+- `[0/6]` `ensure-deps.sh` & isolated PostgreSQL (`127.0.0.1:55439`): PASS
+- `[1/6]` `moon fmt --check`: PASS
+- `[2/6]` `moon info` native/js `.mbti` zero drift & zero divergence: PASS
+- `[3/6]` `moon check --deny-warn` (`--target native` + `--target js`): PASS
+- `[4/6]` `src/core` `--target wasm-gc` check + test: `53/53` passed, `0` failed
+- `[5/6]` `moon test --target native`: `548/548` passed, `0` failed
+- `[6/6]` `NODE_PATH="$PWD/node_modules" moon test --target js`: `547/547` passed, `0` failed
+- `AXIOM_Q06_SNAPSHOT` hash zero-drift verification (exact match vs baseline `d7c99f55`):
+  - `v1_model_hash = 3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f`
+  - `v2_model_hash = 3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d`
+  - `diff_hash     = b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf`
+
+## 2. Static Population, Scope & Hygiene Checks
+
+- **B2 (`@core.BoolExp::FieldRef` exhaustive closure)**: All non-test `BoolExp` match sites across all 7 active subpackages (`src/core`, `src/storage`, `src/runtime`, `src/computations`, `src/async_computations`, `src/migration`) and root `@axiom` facade verified closed with zero `--deny-warn` warnings across `native`, `js`, and `src/core` `wasm-gc`. All callers of `eval_bool_exp_with_atom_eval` pass `lookup_field=Some(...)`.
+- **`src/core` compilation & passes**: `from_states`, `host_match`, `initial_state_rules` compile validation, Pass 3 `old_record`, Pass 5 inferred indexes, and Theorem 2 non-owned dependency extraction verified.
+- **`src/migration` Manifest non-default encoding**: `FieldRef`, `from_states`, `host_match`, `initial_state_rules` omitted on defaults (`AXIOM_Q06_SNAPSHOT` zero drift) and deterministically encoded when non-default.
+- **Scope & Hygiene**:
+  - Deleted tests (`6085cbf..423a9ee`): `0`
+  - Bare `@async.sleep` in new tests: `0`
+  - Scope leakage (`REQ-06` / `M-03` symbols in `src/`): `0`
+  - All `create_in_tx` / `create_batch_in_tx` / `create_relation_in_tx` user write paths in `src/runtime/{controller,business_transaction}.mbt` wired to `materialize_rsm_initial_fields(_batch)`.
+
+## 3. Independent Negative Mutation Controls (Clean Clone, Reverted After Run)
+
+1. **Mutation M1 — CAS uses `tr.current` instead of `matched_cur_state`** (`src/computations/record_state_machine.mbt:1193`):
+   - Command: `moon test --target native src/computations/v21_mealy_rsm_and_atomic_init_test.mbt -i 0`
+   - Result: `EXIT=2` (`RuntimeError.ConcurrencyConflict`)
+   - Verdict: **PASS (mutation killed)**
+
+2. **Mutation M3 — Disable atomic `state_property` insert materialization** (`src/runtime/rsm_init.mbt:654`):
+   - Command: `moon test --target native src/computations/v21_mealy_rsm_and_atomic_init_test.mbt -i 2`
+   - Result: `EXIT=2` — **HOWEVER**, failure occurred only at application assertion (`Some(Null) != Some(Text("vip_review"))`), NOT as a database `NOT NULL` constraint violation! This led directly to discovering **DEF-02**.
+
+3. **Mutation M4 — Always serialize empty `from_states` in `MigrationManifest`** (`src/migration/manifest.mbt:2043`):
+   - Command: `moon test --target native src/migration/v21_manifest_non_default_wbtest.mbt`
+   - Result: `EXIT=2` (`true is not false` at line 162)
+   - Verdict: **PASS (mutation killed)**
+
+## 4. Blocking Implementation Defects Discovered & Independently Reproduced
+
+### DEF-01 (Blocking, `REQ-04`, `src/computations/record_state_machine.mbt:978-1035`)
+- **Symptom**: When a `RecordStateMachineSpec` defines multiple transfers on the same trigger event from different source states (e.g., `T1: running -> escalated [host_match: priority >= 10]` and `T2: retrying -> escalated [host_match: None]`), firing the event on a host record in `running` whose `priority = 1` (unsatisfied `host_match` for `T1`) does NOT `Skip`; instead it raises `RuntimeError::ConcurrencyConflict(StateCasMismatch, "expected one of [retrying], actual 'running'")` and rolls back the transaction.
+- **Root Cause**: `record_state_machine.mbt:978-1035` filters `event_matched_transfers` by `host_match` across ALL states into `guard_matched_transfers` BEFORE filtering by `cur_state`. Thus `T1` is dropped while unrelated state `T2` survives in `guard_matched_transfers`, causing `state_matched_transfers` to be empty and triggering `StateCasMismatch`.
+- **Reproducer Evidence**: Temporary test `VERIFIER REPRO: host_match unsatisfied on current state must Skip even when another state has matching event transfer` on `423a9ee`:
+  - Output: `failed: fluxionlab/axiom/runtime.RuntimeError.ConcurrencyConflict` (`REPRO_EXIT=2`).
+- **Mechanism & Module**: `状态模型缺维度` · `src/computations` (Escape category: **B 用例不足**).
+
+### DEF-02 (Blocking, `REQ-05`, `src/storage/table_map.mbt:296,360,643,1438-1449,2056-2084,2233`)
+- **Symptom**: Declaring `@core.Property::string("status", nullable=false)` and `@core.Property::int("ver", nullable=false)` on a `RecordStateMachineSpec` host entity or relation NEVER emits `NOT NULL` in the actual database `CREATE TABLE` DDL (neither SQLite nor PostgreSQL).
+- **Root Cause**: `src/storage/table_map.mbt:296` unconditionally computes `nullable: prop.nullable || is_derived` for all fields in `schema.derived_fields()`, which includes atomically insert-materialized RSM `state_property` and `version_property`. The same `is_compiled_derived_field` override also applies to `build_join_table_columns` and `MergedEntity`/`MergedRelation`.
+- **Reproducer Evidence**:
+  1. Temporary test `VERIFIER REPRO D2: RSM state_property & version_property declared nullable=false must emit real NOT NULL in DB DDL` querying `PRAGMA table_info("NnOrder")` on `423a9ee`:
+     - Output: `PRAGMA_NOTNULL status=0 ver=0 amount=1`, `FAILED: RSM state_property declared nullable=false must have NOT NULL in DB DDL` (`REPRO_D2_EXIT=2`).
+  2. Mutation M3 disabled insert-time `status` materialization and SQLite silently inserted `NULL` into `InitOrder.status` with zero DB `NOT NULL` error.
+- **Mechanism & Module**: `多副本漂移` · `跨模块` (Escape category: **A 验证体系缺陷** — tests checked `@core.Property(..., nullable=false)` declarations without verifying actual DB column `NOT NULL` metadata or raw SQL `INSERT NULL` rejection).
+
+## 5. Conclusion
+
+- Verdict: **`不接受`** (First rejection on `M-02-S1` -> targeted local rework by worker; no mid-run independent review required).
+- Progress: `剩余未闭合编号要求数(down): 12, 10, 9 -> 9` (unchanged; `REQ-04` blocked by `DEF-01`, `REQ-05` blocked by `DEF-02`, Risk `R-03` remains `开放` until re-verified with real DB `NOT NULL` DDL).
+- Milestone `M-02`: remains `开放`; `next-step`: remains `M-02-S1` (local rework to close `DEF-01` and `DEF-02`).

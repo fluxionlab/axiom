@@ -1,0 +1,48 @@
+Cycle 1 Independent Verifier Report (M-01-S1 / REQ-01 & REQ-02)
+================================================================
+Verified commit: da9b0c40f2b026b9171d51a18a956855d9e8ada1
+Clean clone path: /tmp/axiom-verify-c1 (removed after verification)
+Baseline commit: d7c99f55754c75939ce1340fa59e6b94f6423883
+
+1. Clean Clone Gate Results
+---------------------------
+- moon fmt --check: EXIT 0 (254 tasks)
+- moon info --target native vs moon info --target js: EXIT 0 (zero drift, zero native/js divergence across all pkg.generated.mbti)
+- moon check --deny-warn --target wasm-gc ./src/core: EXIT 0
+- moon test --target wasm-gc ./src/core: EXIT 0 (49/49 passed)
+- moon check --deny-warn --target native: EXIT 0
+- moon check --deny-warn --target js: EXIT 0
+- moon test --target native ./src/core ./src/runtime ./src/migration ./src src/computations/v2_record_state_machine_contract_test.mbt: EXIT 0 (232/232 passed)
+- NODE_PATH="$PWD/node_modules" moon test --target js ./src/core ./src/runtime ./src/migration ./src src/computations/v2_record_state_machine_contract_test.mbt: EXIT 0 (232/232 passed)
+- AXIOM_Q06_SNAPSHOT hashes (sqlite & postgres):
+  v1_model_hash = 3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f (exact match)
+  v2_model_hash = 3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d (exact match)
+  diff_hash     = b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf (exact match)
+
+2. B1 Population Check (RecordReader 8 types)
+---------------------------------------------
+rg -n "impl .*RecordReader for " src/runtime/pkg.generated.mbti src/pkg.generated.mbti:
+- src/pkg.generated.mbti:226: pub impl @runtime.RecordReader for ManagedRuntime
+- src/runtime/pkg.generated.mbti:85: pub impl RecordReader for ActionWriteContext
+- src/runtime/pkg.generated.mbti:113: pub impl RecordReader for AfterDispatchContext
+- src/runtime/pkg.generated.mbti:182: pub impl RecordReader for BusinessTransactionScope
+- src/runtime/pkg.generated.mbti:328: pub impl RecordReader for ConditionCheckContext
+- src/runtime/pkg.generated.mbti:410: pub impl RecordReader for Controller
+- src/runtime/pkg.generated.mbti:581: pub impl RecordReader for PostCommitContext
+- src/runtime/pkg.generated.mbti:675: pub impl RecordReader for SideEffectContext
+Total: 8/8 types verified; all 8 methods exercised via both [R : @axiom.RecordReader] and &@axiom.RecordReader on SQLite and PostgreSQL.
+
+3. Independent Adversarial Checks & Negative Mutations
+------------------------------------------------------
+- Existing test adaptations (4 files): only AdmissionDenied(...) -> admission_denied(...), zero assertions removed.
+- NestedDispatch redline: verified enforced in ConditionCheckContext, ActionWriteContext, AfterDispatchContext.
+- is_retryable_runtime_error: verified ActionRejected(retryable=true) is NOT retried as a DB retryable conflict.
+- Secret redaction coverage: verified recursive key stripping & value scrubbing across AdmissionDenied/ActionRejected (reason/code/message/params), ReadOnlyQuery Get, AdmissionSnapshotView, BusinessTransactionScope (Abort & Continue), and find_page secret value collection.
+- Mutation 1 (disable params redaction in src/runtime/compliance.mbt): CAUGHT by src/v21_record_reader_and_policy_test.mbt:1292 (`Some(String("SSN-999-88-7777")) != None`).
+- Mutation 2 (emit null violation_code when None in src/migration/manifest.mbt): CAUGHT by src/migration/v21_condition_manifest_wbtest.mbt:48 (`true is not false`).
+- Restored clean re-run: 2/2 and 1/1 passed.
+
+4. Verdict
+----------
+ACCEPTED. Progress: 剩余未闭合编号要求数(down): 12 -> 10 (REQ-01, REQ-02 closed).
+Advance cycle to 1/8, next-step -> M-01-S2.

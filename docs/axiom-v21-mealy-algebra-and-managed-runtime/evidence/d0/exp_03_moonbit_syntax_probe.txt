@@ -1,0 +1,80 @@
+=== Probe A: suberror default args (= None) + trait optional args (= false) ===
+Error: [3002]
+   ╭─[ /Users/camus/.gemini/antigravity/brain/929451f0-88b9-45bd-9f24-1013555a4aef/scratch/mbt_probe/src/probe.mbt:3:67 ]
+   │
+ 3 │   Denied(interaction~ : String, reason~ : String, code~ : String? = None, status_hint~ : Int32? = None)
+   │                                                                   ┬  
+   │                                                                   ╰── Parse error, unexpected token `=`, you may expect `,` or `)`.
+───╯
+Error: [3002]
+   ╭─[ /Users/camus/.gemini/antigravity/brain/929451f0-88b9-45bd-9f24-1013555a4aef/scratch/mbt_probe/src/probe.mbt:3:97 ]
+   │
+ 3 │   Denied(interaction~ : String, reason~ : String, code~ : String? = None, status_hint~ : Int32? = None)
+   │                                                                                                 ┬  
+   │                                                                                                 ╰── Parse error, unexpected token `=`, you may expect `,` or `)`.
+───╯
+Error: [3002]
+   ╭─[ /Users/camus/.gemini/antigravity/brain/929451f0-88b9-45bd-9f24-1013555a4aef/scratch/mbt_probe/src/probe.mbt:8:42 ]
+   │
+ 8 │   fn read_val(Self, String, flag~ : Bool = false) -> String
+   │                                          ┬  
+   │                                          ╰── Parse error, unexpected token `=`, you may expect `,` or `)`.
+───╯
+Failed with 0 warnings, 3 errors.
+Error: failed when checking project
+
+=== Probe B: suberror code? : String + trait flag? : Bool ===
+Error: [3002]
+   ╭─[ /Users/camus/.gemini/antigravity/brain/929451f0-88b9-45bd-9f24-1013555a4aef/scratch/mbt_probe/src/probe.mbt:3:51 ]
+   │
+ 3 │   Denied(interaction~ : String, reason~ : String, code? : String, status_hint? : Int32)
+   │                                                   ──┬─  
+   │                                                     ╰─── Expected upper case identifier for type name, found lower case identifier.
+───╯
+Error: [3002]
+   ╭─[ /Users/camus/.gemini/antigravity/brain/929451f0-88b9-45bd-9f24-1013555a4aef/scratch/mbt_probe/src/probe.mbt:3:57 ]
+   │
+ 3 │   Denied(interaction~ : String, reason~ : String, code? : String, status_hint? : Int32)
+   │                                                         ┬  
+   │                                                         ╰── Parse error, unexpected token `:`, you may expect `,` or `)`.
+───╯
+Error: [3002]
+   ╭─[ /Users/camus/.gemini/antigravity/brain/929451f0-88b9-45bd-9f24-1013555a4aef/scratch/mbt_probe/src/probe.mbt:3:67 ]
+   │
+ 3 │   Denied(interaction~ : String, reason~ : String, code? : String, status_hint? : Int32)
+   │                                                                   ─────┬─────  
+   │                                                                        ╰─────── Expected upper case identifier for type name, found lower case identifier.
+───╯
+Error: [3002]
+   ╭─[ /Users/camus/.gemini/antigravity/brain/929451f0-88b9-45bd-9f24-1013555a4aef/scratch/mbt_probe/src/probe.mbt:3:80 ]
+   │
+ 3 │   Denied(interaction~ : String, reason~ : String, code? : String, status_hint? : Int32)
+   │                                                                                ┬  
+   │                                                                                ╰── Parse error, unexpected token `:`, you may expect `,` or `)`.
+───╯
+Failed with 0 warnings, 4 errors.
+Error: failed when checking project
+
+=== Probe C: suberror labeled String? + trait labeled param + generic helper ===
+Finished. moon: ran 3 tasks, now up to date
+
+=== Probe D: suberror default args only (= None) ===
+Error: [3002]
+   ╭─[ /Users/camus/.gemini/antigravity/brain/929451f0-88b9-45bd-9f24-1013555a4aef/scratch/mbt_probe/src/probe.mbt:3:67 ]
+   │
+ 3 │   Denied(interaction~ : String, reason~ : String, code~ : String? = None)
+   │                                                                   ┬  
+   │                                                                   ╰── Parse error, unexpected token `=`, you may expect `,` or `)`.
+───╯
+Error: [4086]
+   ╭─[ /Users/camus/.gemini/antigravity/brain/929451f0-88b9-45bd-9f24-1013555a4aef/scratch/mbt_probe/src/probe.mbt:8:9 ]
+   │
+ 8 │   raise MyErr::Denied(interaction="a", reason="b")
+   │         ─────────────────────┬────────────────────  
+   │                              ╰────────────────────── The labels code~ are required by this function, but not supplied.
+───╯
+Failed with 0 warnings, 2 errors.
+Error: failed when checking project
+
+=== Probe E: inherent methods (with optional defaults) + same-named pub(open) trait impl + generic [R: RecordReader] + &RecordReader ===
+Finished. moon: ran 3 tasks, now up to date

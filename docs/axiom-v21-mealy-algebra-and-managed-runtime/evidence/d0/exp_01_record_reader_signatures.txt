@@ -1,0 +1,345 @@
+=== 1. Existing pub(open) traits in src/ ===
+src/storage/blob_store.mbt:364:pub(open) trait ExternalBlobStore {
+src/storage/blob_store.mbt-365-  async fn put(Self, Bytes) -> ExternalBlobDescriptor raise StorageError
+src/storage/blob_store.mbt-366-  async fn get(Self, String) -> Bytes? raise StorageError
+src/storage/blob_store.mbt-367-  async fn delete(Self, String) -> Bool raise StorageError
+src/storage/blob_store.mbt-368-}
+src/storage/blob_store.mbt-369-
+src/storage/blob_store.mbt-370-///|
+src/storage/blob_store.mbt-371-/// Built-in zero-dependency content-addressed in-memory `ExternalBlobStore`.
+src/storage/blob_store.mbt-372-/// Assigns deterministic URIs of the form `axiom-blob://sha256/<hex>`.
+src/storage/blob_store.mbt-373-pub struct InMemoryBlobStore {
+src/storage/blob_store.mbt-374-  priv blobs : Map[String, Bytes]
+src/storage/blob_store.mbt-375-  priv mut puts : Int32
+src/storage/blob_store.mbt-376-}
+src/storage/blob_store.mbt-377-
+src/storage/blob_store.mbt-378-///|
+src/storage/blob_store.mbt-379-pub fn InMemoryBlobStore::new() -> InMemoryBlobStore {
+src/storage/blob_store.mbt-380-  { blobs: Map([]), puts: 0, }
+src/storage/blob_store.mbt-381-}
+src/storage/blob_store.mbt-382-
+--
+src/storage/pkg.generated.mbti:818:pub(open) trait ExternalBlobStore {
+src/storage/pkg.generated.mbti-819-  async fn put(Self, Bytes) -> ExternalBlobDescriptor raise StorageError
+src/storage/pkg.generated.mbti-820-  async fn get(Self, String) -> Bytes? raise StorageError
+src/storage/pkg.generated.mbti-821-  async fn delete(Self, String) -> Bool raise StorageError
+src/storage/pkg.generated.mbti-822-}
+--
+src/driver/pkg.generated.mbti:136:pub(open) trait AdvisoryLockHandle {
+src/driver/pkg.generated.mbti-137-  fn lock_key(Self) -> Int64
+src/driver/pkg.generated.mbti-138-  fn is_held(Self) -> Bool
+src/driver/pkg.generated.mbti-139-  async fn release(Self) -> Unit raise DriverError
+src/driver/pkg.generated.mbti-140-}
+src/driver/pkg.generated.mbti-141-
+src/driver/pkg.generated.mbti:142:pub(open) trait DatabaseDriver {
+src/driver/pkg.generated.mbti-143-  fn dialect(Self) -> Dialect
+src/driver/pkg.generated.mbti-144-  fn capabilities(Self) -> DriverCapability
+src/driver/pkg.generated.mbti-145-  async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
+src/driver/pkg.generated.mbti-146-  async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError
+src/driver/pkg.generated.mbti-147-  async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise DriverError
+src/driver/pkg.generated.mbti-148-  async fn commit(Self, &TransactionConn) -> Unit raise DriverError
+src/driver/pkg.generated.mbti-149-  async fn rollback(Self, &TransactionConn) -> Unit raise DriverError
+src/driver/pkg.generated.mbti-150-  async fn close(Self) -> Unit raise DriverError
+src/driver/pkg.generated.mbti-151-  async fn try_acquire_advisory_lock(Self, Int64) -> &AdvisoryLockHandle? raise DriverError = _
+src/driver/pkg.generated.mbti-152-}
+src/driver/pkg.generated.mbti-153-
+src/driver/pkg.generated.mbti:154:pub(open) trait TransactionConn {
+src/driver/pkg.generated.mbti-155-  fn tx_id(Self) -> Int64
+src/driver/pkg.generated.mbti-156-  fn dialect(Self) -> Dialect
+src/driver/pkg.generated.mbti-157-  async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
+src/driver/pkg.generated.mbti-158-  async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError
+src/driver/pkg.generated.mbti-159-  async fn savepoint(Self, String) -> Unit raise DriverError
+src/driver/pkg.generated.mbti-160-  async fn release_savepoint(Self, String) -> Unit raise DriverError
+src/driver/pkg.generated.mbti-161-  async fn rollback_to_savepoint(Self, String) -> Unit raise DriverError
+src/driver/pkg.generated.mbti-162-}
+--
+src/driver/traits.mbt:3:pub(open) trait TransactionConn {
+src/driver/traits.mbt-4-  fn tx_id(Self) -> Int64
+src/driver/traits.mbt-5-  fn dialect(Self) -> Dialect
+src/driver/traits.mbt-6-  async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
+src/driver/traits.mbt-7-  async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError
+src/driver/traits.mbt-8-  async fn savepoint(Self, String) -> Unit raise DriverError
+src/driver/traits.mbt-9-  async fn release_savepoint(Self, String) -> Unit raise DriverError
+src/driver/traits.mbt-10-  async fn rollback_to_savepoint(Self, String) -> Unit raise DriverError
+src/driver/traits.mbt-11-}
+src/driver/traits.mbt-12-
+src/driver/traits.mbt-13-///|
+src/driver/traits.mbt-14-/// Session-scoped advisory lock handle bound to an independent database session/connection.
+src/driver/traits.mbt-15-/// Calling `release` unlocks and returns the underlying connection; closing the owning
+src/driver/traits.mbt-16-/// driver forcibly destroys any still-held lock sessions so PostgreSQL automatically unlocks.
+src/driver/traits.mbt:17:pub(open) trait AdvisoryLockHandle {
+src/driver/traits.mbt-18-  fn lock_key(Self) -> Int64
+src/driver/traits.mbt-19-  fn is_held(Self) -> Bool
+src/driver/traits.mbt-20-  async fn release(Self) -> Unit raise DriverError
+src/driver/traits.mbt-21-}
+src/driver/traits.mbt-22-
+src/driver/traits.mbt-23-///|
+src/driver/traits.mbt-24-/// Unified async database driver abstraction across SQLite and PostgreSQL backends.
+src/driver/traits.mbt:25:pub(open) trait DatabaseDriver {
+src/driver/traits.mbt-26-  fn dialect(Self) -> Dialect
+src/driver/traits.mbt-27-  fn capabilities(Self) -> DriverCapability
+src/driver/traits.mbt-28-  async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
+src/driver/traits.mbt-29-  async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError
+src/driver/traits.mbt-30-  async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise DriverError
+src/driver/traits.mbt-31-  async fn commit(Self, &TransactionConn) -> Unit raise DriverError
+src/driver/traits.mbt-32-  async fn rollback(Self, &TransactionConn) -> Unit raise DriverError
+src/driver/traits.mbt-33-  async fn close(Self) -> Unit raise DriverError
+src/driver/traits.mbt-34-  async fn try_acquire_advisory_lock(Self, Int64) -> &AdvisoryLockHandle? raise DriverError = _
+src/driver/traits.mbt-35-}
+src/driver/traits.mbt-36-
+src/driver/traits.mbt-37-///|
+src/driver/traits.mbt-38-impl DatabaseDriver with fn try_acquire_advisory_lock(_self, _lock_key) {
+src/driver/traits.mbt-39-  raise DriverError::Unsupported("driver does not support advisory locks")
+src/driver/traits.mbt-40-}
+src/driver/traits.mbt-41-
+src/driver/traits.mbt-42-///|
+src/driver/traits.mbt-43-/// Runs `f` inside a database transaction, committing on normal return and
+--
+src/runtime/clock.mbt:3:pub(open) trait Clock {
+src/runtime/clock.mbt-4-  fn now_ms(Self) -> Int64
+src/runtime/clock.mbt-5-}
+src/runtime/clock.mbt-6-
+src/runtime/clock.mbt-7-///|
+src/runtime/clock.mbt-8-/// Deterministic manual clock for unit and integration testing.
+src/runtime/clock.mbt-9-pub struct ManualClock {
+src/runtime/clock.mbt-10-  priv mut current_ms : Int64
+src/runtime/clock.mbt-11-}
+src/runtime/clock.mbt-12-
+src/runtime/clock.mbt-13-///|
+src/runtime/clock.mbt-14-pub fn ManualClock::new(initial_ms~ : Int64 = 0L) -> ManualClock {
+src/runtime/clock.mbt-15-  { current_ms: initial_ms, }
+src/runtime/clock.mbt-16-}
+src/runtime/clock.mbt-17-
+src/runtime/clock.mbt-18-///|
+src/runtime/clock.mbt-19-pub fn ManualClock::advance(self : ManualClock, delta_ms : Int64) -> Unit {
+src/runtime/clock.mbt-20-  self.current_ms = self.current_ms + delta_ms
+src/runtime/clock.mbt-21-}
+--
+src/runtime/async_hook.mbt:5:pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/async_hook.mbt-6-  async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+src/runtime/async_hook.mbt-7-  fn should_skip_setup_init(Self, String, ComputationTarget) -> Bool
+src/runtime/async_hook.mbt-8-  async fn on_sync_output_produced(
+src/runtime/async_hook.mbt-9-    Self,
+src/runtime/async_hook.mbt-10-    &@driver.TransactionConn,
+src/runtime/async_hook.mbt-11-    String,
+src/runtime/async_hook.mbt-12-    ComputationTarget,
+src/runtime/async_hook.mbt-13-    String?,
+src/runtime/async_hook.mbt-14-  ) -> Unit raise RuntimeError
+src/runtime/async_hook.mbt-15-  async fn on_async_scheduled(
+src/runtime/async_hook.mbt-16-    Self,
+src/runtime/async_hook.mbt-17-    &@driver.TransactionConn,
+src/runtime/async_hook.mbt-18-    String,
+src/runtime/async_hook.mbt-19-    ComputationTarget,
+src/runtime/async_hook.mbt-20-    String?,
+src/runtime/async_hook.mbt-21-    Json,
+src/runtime/async_hook.mbt-22-  ) -> Unit raise RuntimeError
+src/runtime/async_hook.mbt-23-  async fn on_mutations_propagated(
+--
+src/runtime/telemetry.mbt:23:pub(open) trait TelemetrySink {
+src/runtime/telemetry.mbt-24-  async fn emit(Self, TelemetryEvent) -> Unit
+src/runtime/telemetry.mbt-25-}
+src/runtime/telemetry.mbt-26-
+src/runtime/telemetry.mbt-27-///|
+src/runtime/telemetry.mbt-28-/// Built-in zero-dependency in-memory `TelemetrySink` for testing, diagnostics, and local capture.
+src/runtime/telemetry.mbt-29-pub struct InMemoryTelemetrySink {
+src/runtime/telemetry.mbt-30-  priv events : Array[TelemetryEvent]
+src/runtime/telemetry.mbt-31-}
+src/runtime/telemetry.mbt-32-
+src/runtime/telemetry.mbt-33-///|
+src/runtime/telemetry.mbt-34-pub fn InMemoryTelemetrySink::new() -> InMemoryTelemetrySink {
+src/runtime/telemetry.mbt-35-  { events: [], }
+src/runtime/telemetry.mbt-36-}
+src/runtime/telemetry.mbt-37-
+src/runtime/telemetry.mbt-38-///|
+src/runtime/telemetry.mbt-39-pub fn InMemoryTelemetrySink::events(
+src/runtime/telemetry.mbt-40-  self : InMemoryTelemetrySink,
+src/runtime/telemetry.mbt-41-) -> Array[TelemetryEvent] {
+--
+src/runtime/protocol.mbt:983:pub(open) trait ComputationHandle {
+src/runtime/protocol.mbt-984-  fn id(Self) -> String
+src/runtime/protocol.mbt-985-  fn target(Self) -> ComputationTarget
+src/runtime/protocol.mbt-986-  fn kind(Self) -> ComputationKind
+src/runtime/protocol.mbt-987-  fn data_dep_sources(Self) -> Array[String]
+src/runtime/protocol.mbt-988-  fn event_dep_sources(Self) -> Array[String]
+src/runtime/protocol.mbt-989-  fn event_interaction_names(Self) -> Array[String] = _
+src/runtime/protocol.mbt-990-  fn watched_fields_for_source(Self, String) -> Array[String] = _
+src/runtime/protocol.mbt-991-  fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
+src/runtime/protocol.mbt-992-  async fn resolve_target_ids(
+src/runtime/protocol.mbt-993-    Self,
+src/runtime/protocol.mbt-994-    ComputationContext,
+src/runtime/protocol.mbt-995-    @storage.RecordMutationEvent,
+src/runtime/protocol.mbt-996-  ) -> Array[String] raise RuntimeError
+src/runtime/protocol.mbt-997-  async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError
+src/runtime/protocol.mbt-998-  async fn compute_incremental(
+src/runtime/protocol.mbt-999-    Self,
+src/runtime/protocol.mbt-1000-    ComputationContext,
+src/runtime/protocol.mbt-1001-    @storage.RecordMutationEvent,
+--
+src/runtime/protocol.mbt:1456:pub(open) trait RuntimeHook {
+src/runtime/protocol.mbt-1457-  async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+src/runtime/protocol.mbt-1458-  async fn after_propagation_before_finalize(
+src/runtime/protocol.mbt-1459-    Self,
+src/runtime/protocol.mbt-1460-    ComputationContext,
+src/runtime/protocol.mbt-1461-    Array[@storage.RecordMutationEvent],
+src/runtime/protocol.mbt-1462-  ) -> Array[@storage.RecordMutationEvent] raise RuntimeError = _
+src/runtime/protocol.mbt-1463-  async fn before_commit(
+src/runtime/protocol.mbt-1464-    Self,
+src/runtime/protocol.mbt-1465-    &@driver.TransactionConn,
+src/runtime/protocol.mbt-1466-    Array[@storage.RecordMutationEvent],
+src/runtime/protocol.mbt-1467-  ) -> Unit raise RuntimeError
+src/runtime/protocol.mbt-1468-  async fn after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+src/runtime/protocol.mbt-1469-  async fn on_async_scheduled(
+src/runtime/protocol.mbt-1470-    Self,
+src/runtime/protocol.mbt-1471-    ComputationContext,
+src/runtime/protocol.mbt-1472-    String,
+src/runtime/protocol.mbt-1473-    ComputationTarget,
+src/runtime/protocol.mbt-1474-    String?,
+--
+src/runtime/protocol.mbt:1576:pub(open) trait PiiErasureHook {
+src/runtime/protocol.mbt-1577-  async fn on_erase_subject(
+src/runtime/protocol.mbt-1578-    Self,
+src/runtime/protocol.mbt-1579-    &@driver.TransactionConn,
+src/runtime/protocol.mbt-1580-    String,
+src/runtime/protocol.mbt-1581-    String,
+src/runtime/protocol.mbt-1582-    PiiErasureMode,
+src/runtime/protocol.mbt-1583-  ) -> Int32 raise RuntimeError
+src/runtime/protocol.mbt-1584-  async fn on_erase_subject_with_context(
+src/runtime/protocol.mbt-1585-    Self,
+src/runtime/protocol.mbt-1586-    &@driver.TransactionConn,
+src/runtime/protocol.mbt-1587-    PiiErasureHookContext,
+src/runtime/protocol.mbt-1588-  ) -> Int32 raise RuntimeError = _
+src/runtime/protocol.mbt-1589-}
+src/runtime/protocol.mbt-1590-
+src/runtime/protocol.mbt-1591-///|
+src/runtime/protocol.mbt-1592-impl PiiErasureHook with fn on_erase_subject_with_context(self, tx, ctx) {
+src/runtime/protocol.mbt-1593-  self.on_erase_subject(tx, ctx.subject_kind, ctx.subject_id, ctx.mode)
+src/runtime/protocol.mbt-1594-}
+--
+src/runtime/setup_hook.mbt:28:pub(open) trait SetupAcceptanceHook {
+src/runtime/setup_hook.mbt-29-  async fn before_setup(
+src/runtime/setup_hook.mbt-30-    Self,
+src/runtime/setup_hook.mbt-31-    @core.Schema,
+src/runtime/setup_hook.mbt-32-    @storage.ERStorage,
+src/runtime/setup_hook.mbt-33-    &@driver.DatabaseDriver,
+src/runtime/setup_hook.mbt-34-    SetupMode,
+src/runtime/setup_hook.mbt-35-  ) -> SetupAction raise RuntimeError
+src/runtime/setup_hook.mbt-36-  async fn after_setup(
+src/runtime/setup_hook.mbt-37-    Self,
+src/runtime/setup_hook.mbt-38-    @core.Schema,
+src/runtime/setup_hook.mbt-39-    @storage.ERStorage,
+src/runtime/setup_hook.mbt-40-    &@driver.DatabaseDriver,
+src/runtime/setup_hook.mbt-41-    SetupMode,
+src/runtime/setup_hook.mbt-42-  ) -> Unit raise RuntimeError
+src/runtime/setup_hook.mbt-43-}
+--
+src/runtime/pkg.generated.mbti:736:pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti-737-  async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti-738-  fn should_skip_setup_init(Self, String, ComputationTarget) -> Bool
+src/runtime/pkg.generated.mbti-739-  async fn on_sync_output_produced(Self, &@driver.TransactionConn, String, ComputationTarget, String?) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti-740-  async fn on_async_scheduled(Self, &@driver.TransactionConn, String, ComputationTarget, String?, @json.Json) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti-741-  async fn on_mutations_propagated(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti-742-}
+src/runtime/pkg.generated.mbti-743-
+src/runtime/pkg.generated.mbti:744:pub(open) trait Clock {
+src/runtime/pkg.generated.mbti-745-  fn now_ms(Self) -> Int64
+src/runtime/pkg.generated.mbti-746-}
+src/runtime/pkg.generated.mbti-747-
+src/runtime/pkg.generated.mbti:748:pub(open) trait ComputationHandle {
+src/runtime/pkg.generated.mbti-749-  fn id(Self) -> String
+src/runtime/pkg.generated.mbti-750-  fn target(Self) -> ComputationTarget
+src/runtime/pkg.generated.mbti-751-  fn kind(Self) -> ComputationKind
+src/runtime/pkg.generated.mbti-752-  fn data_dep_sources(Self) -> Array[String]
+src/runtime/pkg.generated.mbti-753-  fn event_dep_sources(Self) -> Array[String]
+src/runtime/pkg.generated.mbti-754-  fn event_interaction_names(Self) -> Array[String] = _
+src/runtime/pkg.generated.mbti-755-  fn watched_fields_for_source(Self, String) -> Array[String] = _
+src/runtime/pkg.generated.mbti-756-  fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
+src/runtime/pkg.generated.mbti-757-  async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
+src/runtime/pkg.generated.mbti-758-  async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError
+src/runtime/pkg.generated.mbti-759-  async fn compute_incremental(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
+src/runtime/pkg.generated.mbti-760-  async fn compute_batch_incremental(Self, ComputationContext, Array[@storage.RecordMutationEvent], Map[String, Bool]) -> Array[@storage.RecordMutationEvent]? raise RuntimeError = _
+src/runtime/pkg.generated.mbti-761-  async fn apply_event(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
+src/runtime/pkg.generated.mbti-762-}
+src/runtime/pkg.generated.mbti-763-
+src/runtime/pkg.generated.mbti:764:pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti-765-  async fn on_erase_subject(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise RuntimeError
+src/runtime/pkg.generated.mbti-766-  async fn on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError = _
+src/runtime/pkg.generated.mbti-767-}
+src/runtime/pkg.generated.mbti-768-
+src/runtime/pkg.generated.mbti:769:pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti-770-  async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti-771-  async fn after_propagation_before_finalize(Self, ComputationContext, Array[@storage.RecordMutationEvent]) -> Array[@storage.RecordMutationEvent] raise RuntimeError = _
+src/runtime/pkg.generated.mbti-772-  async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti-773-  async fn after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti-774-  async fn on_async_scheduled(Self, ComputationContext, String, ComputationTarget, String?, @json.Json) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti-775-  async fn on_schedule_timer(Self, &@driver.TransactionConn, ComputationContext, TimerScheduleRequest) -> Unit raise RuntimeError = _
+src/runtime/pkg.generated.mbti-776-  fn on_rollback(Self, Int64) -> Unit = _
+src/runtime/pkg.generated.mbti-777-  fn requires_full_old_record(Self, String) -> Bool = _
+src/runtime/pkg.generated.mbti-778-}
+src/runtime/pkg.generated.mbti-779-
+src/runtime/pkg.generated.mbti:780:pub(open) trait SetupAcceptanceHook {
+src/runtime/pkg.generated.mbti-781-  async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
+src/runtime/pkg.generated.mbti-782-  async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti-783-}
+src/runtime/pkg.generated.mbti-784-
+src/runtime/pkg.generated.mbti:785:pub(open) trait TelemetrySink {
+src/runtime/pkg.generated.mbti-786-  async fn emit(Self, TelemetryEvent) -> Unit
+src/runtime/pkg.generated.mbti-787-}
+
+=== 2. Existing RecordReader candidate method signatures in .mbti ===
+src/pkg.generated.mbti:202:pub async fn ManagedRuntime::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise @runtime.RuntimeError
+src/pkg.generated.mbti:207:pub async fn ManagedRuntime::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> @storage.Record? raise @runtime.RuntimeError
+src/runtime/pkg.generated.mbti:51:pub async fn ActionWriteContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+src/runtime/pkg.generated.mbti:54:pub async fn ActionWriteContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+src/runtime/pkg.generated.mbti:62:pub async fn ActionWriteContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, for_update? : Bool, lock_mode? : @storage.RowLockMode?) -> @storage.Record? raise RuntimeError
+src/runtime/pkg.generated.mbti:63:pub async fn ActionWriteContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+src/runtime/pkg.generated.mbti:64:pub async fn ActionWriteContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, for_update? : Bool, lock_mode? : @storage.RowLockMode?) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:65:pub async fn ActionWriteContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:66:pub async fn ActionWriteContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+src/runtime/pkg.generated.mbti:68:pub fn ActionWriteContext::now_ms(Self) -> Int64
+src/runtime/pkg.generated.mbti:88:pub async fn AfterDispatchContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+src/runtime/pkg.generated.mbti:89:pub async fn AfterDispatchContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+src/runtime/pkg.generated.mbti:92:pub async fn AfterDispatchContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+src/runtime/pkg.generated.mbti:93:pub async fn AfterDispatchContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+src/runtime/pkg.generated.mbti:94:pub async fn AfterDispatchContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:95:pub async fn AfterDispatchContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:96:pub async fn AfterDispatchContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+src/runtime/pkg.generated.mbti:97:pub fn AfterDispatchContext::now_ms(Self) -> Int64
+src/runtime/pkg.generated.mbti:139:pub async fn BusinessTransactionScope::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+src/runtime/pkg.generated.mbti:142:pub async fn BusinessTransactionScope::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+src/runtime/pkg.generated.mbti:151:pub async fn BusinessTransactionScope::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, for_update? : Bool, lock_mode? : @storage.RowLockMode?) -> @storage.Record? raise RuntimeError
+src/runtime/pkg.generated.mbti:152:pub async fn BusinessTransactionScope::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+src/runtime/pkg.generated.mbti:153:pub async fn BusinessTransactionScope::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, for_update? : Bool, lock_mode? : @storage.RowLockMode?) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:154:pub async fn BusinessTransactionScope::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:155:pub async fn BusinessTransactionScope::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+src/runtime/pkg.generated.mbti:297:pub async fn ConditionCheckContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+src/runtime/pkg.generated.mbti:298:pub async fn ConditionCheckContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+src/runtime/pkg.generated.mbti:301:pub async fn ConditionCheckContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+src/runtime/pkg.generated.mbti:302:pub async fn ConditionCheckContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+src/runtime/pkg.generated.mbti:303:pub async fn ConditionCheckContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:304:pub async fn ConditionCheckContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:305:pub async fn ConditionCheckContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+src/runtime/pkg.generated.mbti:308:pub fn ConditionCheckContext::now_ms(Self) -> Int64
+src/runtime/pkg.generated.mbti:318:pub async fn Controller::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+src/runtime/pkg.generated.mbti:326:pub async fn Controller::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+src/runtime/pkg.generated.mbti:338:pub async fn Controller::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> @storage.Record? raise RuntimeError
+src/runtime/pkg.generated.mbti:339:pub async fn Controller::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+src/runtime/pkg.generated.mbti:340:pub async fn Controller::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:341:pub async fn Controller::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:343:pub async fn Controller::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+src/runtime/pkg.generated.mbti:355:pub fn Controller::now_ms(Self) -> Int64
+src/runtime/pkg.generated.mbti:545:pub async fn PostCommitContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+src/runtime/pkg.generated.mbti:546:pub async fn PostCommitContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+src/runtime/pkg.generated.mbti:547:pub async fn PostCommitContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+src/runtime/pkg.generated.mbti:548:pub async fn PostCommitContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+src/runtime/pkg.generated.mbti:549:pub async fn PostCommitContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:550:pub async fn PostCommitContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:551:pub async fn PostCommitContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+src/runtime/pkg.generated.mbti:552:pub fn PostCommitContext::now_ms(Self) -> Int64
+src/runtime/pkg.generated.mbti:638:pub async fn SideEffectContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+src/runtime/pkg.generated.mbti:639:pub async fn SideEffectContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+src/runtime/pkg.generated.mbti:640:pub async fn SideEffectContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+src/runtime/pkg.generated.mbti:641:pub async fn SideEffectContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+src/runtime/pkg.generated.mbti:642:pub async fn SideEffectContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:643:pub async fn SideEffectContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:644:pub async fn SideEffectContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+src/runtime/pkg.generated.mbti:645:pub fn SideEffectContext::now_ms(Self) -> Int64

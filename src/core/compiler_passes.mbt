@@ -166,7 +166,7 @@ fn extract_constrained_interaction_names_expr(expr : BoolExp) -> Array[String]? 
         (Some(a), Some(b)) => Some(union_sorted_strings(a, b))
         _ => None
       }
-    Not(_) | HierarchyMatch(..) => None
+    Not(_) | FieldRef(..) | HierarchyMatch(..) => None
   }
 }
 
@@ -951,6 +951,14 @@ fn collect_admission_locked_records_from_snapshot(
           | MatchLock(record_name~, ..)
           | AdmissionLockMode::HierarchyLock(record_name~, ..) =>
             out.push(record_name)
+          AdmissionLockMode::RelatedRecordLock(
+            child_record_name~,
+            parent_record_name~,
+            ..
+          ) => {
+            out.push(child_record_name)
+            out.push(parent_record_name)
+          }
         }
       }
   }
@@ -1345,6 +1353,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
     let skip_scheduler_wakeup = if is_get {
       !persist_interaction_event || reachable_computation_ids.length() == 0
     } else {
+      it.auto_erase_subject is None &&
       reachable_computation_ids.length() == 0 &&
       (it.data is Some(_) || dep_graph.nodes.length() == 0)
     }
@@ -2291,6 +2300,17 @@ fn run_passes_3_4_records(
         }
       RecordStateMachine(rsm) =>
         for tr in rsm.transfers {
+          match (owner_rec, tr.host_match) {
+            (Some(hr), Some(_)) =>
+              add_match_exp_live_old(
+                hr,
+                tr.host_match,
+                idx,
+                known_fields_cache,
+                live_map,
+              )
+            _ => ()
+          }
           if tr.trigger_mutation != MutationEventKind::Create {
             for k in tr.trigger_keys {
               add_dotted_live_old_path(
@@ -2459,6 +2479,13 @@ fn run_passes_3_4_records(
     add_match_exp_live_old(
       ep.host_entity,
       ep.trigger_match,
+      idx,
+      known_fields_cache,
+      live_map,
+    )
+    add_match_exp_live_old(
+      ep.host_entity,
+      ep.settle_host_match,
       idx,
       known_fields_cache,
       live_map,
@@ -2741,7 +2768,7 @@ fn extract_conjunction_columns_and_hierarchy(
 
   fn scan_hierarchy_only(node : BoolExp) -> Unit {
     match node {
-      True | False | Atom(_) => ()
+      True | False | Atom(_) | FieldRef(..) => ()
       And(l, r) | Or(l, r) => {
         scan_hierarchy_only(l)
         scan_hierarchy_only(r)
@@ -2762,7 +2789,7 @@ fn extract_conjunction_columns_and_hierarchy(
 
   fn collect_and(node : BoolExp) -> Unit {
     match node {
-      True | False => ()
+      True | False | FieldRef(..) => ()
       And(l, r) => {
         collect_and(l)
         collect_and(r)
@@ -2865,6 +2892,20 @@ fn extract_indexes_from_admission_snapshot(
               [parent_key],
               None,
               "inferred from AdmissionSnapshot HierarchyLock parent_key on \{owner_label}",
+              idx,
+              phys_cols_map,
+              candidates,
+            )
+          AdmissionLockMode::RelatedRecordLock(
+            child_record_name~,
+            foreign_key_field~,
+            ..
+          ) =>
+            push_index_candidate(
+              child_record_name,
+              [foreign_key_field],
+              None,
+              "inferred from AdmissionSnapshot RelatedRecordLock foreign_key_field on \{owner_label}",
               idx,
               phys_cols_map,
               candidates,
@@ -3527,6 +3568,18 @@ fn run_pass_5_inferred_indexes(
                 candidates,
               )
             None => ()
+          }
+          match (owner_rec, tr.host_match) {
+            (Some(hr), Some(hm)) =>
+              extract_conjunction_columns_and_hierarchy(
+                hr,
+                hm,
+                "RecordStateMachine \{b.id} host_match",
+                idx,
+                phys_cols_map,
+                candidates,
+              )
+            _ => ()
           }
         }
       }

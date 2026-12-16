@@ -3505,3 +3505,342 @@ test "condition_predicate_no_redundant_table_index: pure payload Condition.predi
   assert_eq(seq_init.scope_paths, [("region", "region")])
   assert_eq(seq_init.match_exp, None)
 }
+
+///|
+test "AdmissionLockMode::RelatedRecordLock: compile validation, negative controls, Pass 5 index inference, and Pass 6 locked records" {
+  let parent = @core.Entity::new("RelParent", properties=[
+    @core.Property::string("status"),
+    @core.Property::int("quota"),
+  ])
+  let child = @core.Entity::new("RelChild", properties=[
+    @core.Property::string("title"),
+    @core.Property::string("scalar_parent_id", nullable=true),
+  ])
+  let active_child = @core.Entity::filtered(
+    "ActiveRelChild",
+    base_entity="RelChild",
+    match_exp=@core.BoolExp::atom("title", @core.MatchOp::IsNotNull),
+  )
+  let tag_ent = @core.Entity::new("RelTag", properties=[
+    @core.Property::string("label"),
+  ])
+  let parent_child_rel = @core.Relation::new(
+    name=Some("ParentChildren"),
+    source="RelParent",
+    source_property="children",
+    target="RelChild",
+    target_property="parent_ref",
+    cardinality=@core.Cardinality::OneToMany,
+  )
+  let m2m_rel = @core.Relation::new(
+    name=Some("ChildTags"),
+    source="RelChild",
+    source_property="tags",
+    target="RelTag",
+    target_property="children",
+    cardinality=@core.Cardinality::ManyToMany,
+  )
+  let join_prop_rel = @core.Relation::new(
+    name=Some("ChildLinks"),
+    source="RelChild",
+    source_property="linked_parent",
+    target="RelParent",
+    target_property="linked_children",
+    cardinality=@core.Cardinality::ManyToOne,
+    properties=[@core.Property::string("role")],
+  )
+  let summary = @core.Entity::new("ParentSummary", properties=[
+    @core.Property::int("total_quota"),
+  ])
+
+  // Positive compile: scalar FK on FilteredEntity + inline OneToMany FK on base entity + Pass 6 Serializable reachability via parent_record_name
+  let update_with_related_lock = @core.Interaction::public(
+    name="UpdateWithRelatedLock",
+    action=@core.Action::new("upd", kind=@core.ActionKind::Update),
+    admission_snapshot=Some(
+      @core.AdmissionSnapshot::new([
+        @core.AdmissionLockMode::related_record_lock(
+          child_record_name="ActiveRelChild",
+          child_id_path="payload.child_id",
+          foreign_key_field="scalar_parent_id",
+          parent_record_name="RelParent",
+          child_attribute_query=["title"],
+          parent_attribute_query=["quota"],
+        ),
+        @core.AdmissionLockMode::related_record_lock(
+          child_record_name="RelChild",
+          child_id_path="payload.child_id",
+          foreign_key_field="parent_ref",
+          parent_record_name="RelParent",
+        ),
+      ]),
+    ),
+  )
+  let get_with_related_lock = @core.Interaction::public(
+    name="GetWithRelatedLock",
+    action=@core.Action::new("get", kind=@core.ActionKind::Get),
+    data=Some(@core.Data::new("RelChild")),
+    admission_snapshot=Some(
+      @core.AdmissionSnapshot::new([
+        @core.AdmissionLockMode::related_record_lock(
+          child_record_name="RelChild",
+          child_id_path="payload.child_id",
+          foreign_key_field="scalar_parent_id",
+          parent_record_name="RelParent",
+        ),
+      ]),
+    ),
+  )
+  let compiled = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "related_lock_mod",
+      entities=[parent, child, active_child, tag_ent, summary],
+      relations=[parent_child_rel, m2m_rel, join_prop_rel],
+      interactions=[update_with_related_lock, get_with_related_lock],
+      computation_bindings=[
+        // Attach a Custom computation depending ONLY on RelParent (forces Serializable when RelParent is locked!)
+        @core.ComputationBinding::new(
+          id=Some("parent_custom_summary"),
+          target=@core.BindingTarget::Property(
+            record="ParentSummary",
+            property="total_quota",
+          ),
+          requires_serializable=true,
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(name="parent_custom_summary", data_deps=[
+              @core.DataDepSpec::new(
+                "parents",
+                @core.DataDepKind::RecordDep(
+                  record_name="RelParent",
+                  match_exp=None,
+                  attribute_query=["quota"],
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let plan = compiled.plan()
+
+  // Pass 5: scalar_parent_id inferred on physical RelChild even when declared via FilteredEntity ActiveRelChild,
+  // and parent_ref inline FK column also inferred on RelChild.
+  let child_indexes = plan.inferred_indexes_for("RelChild")
+  assert_true(
+    child_indexes.iter().any(fn(i) { i.index.columns == ["scalar_parent_id"] }),
+  )
+  assert_true(
+    child_indexes.iter().any(fn(i) { i.index.columns == ["parent_ref"] }),
+  )
+
+  // Pass 6: UpdateWithRelatedLock has data=None and only RelParent has a Custom computation;
+  // because collect_admission_locked_records_from_snapshot emits BOTH child and parent,
+  // Pass 6 discovers parent_custom_summary and escalates to Serializable!
+  let upd_plan = plan.find_interaction_plan("UpdateWithRelatedLock").unwrap()
+  assert_true(
+    upd_plan.reachable_computation_ids.contains("parent_custom_summary"),
+  )
+  assert_eq(upd_plan.isolation, @core.ExecutionIsolation::Serializable)
+
+  // Pass 1: Get + RelatedRecordLock compiles to TransactionalRead (never zero-lock ReadOnlyQuery)
+  let get_plan = plan.find_interaction_plan("GetWithRelatedLock").unwrap()
+  assert_eq(get_plan.execution_mode, @core.ExecutionMode::TransactionalRead)
+
+  // Negative controls:
+  let compile_with_lock = fn(
+    lock : @core.AdmissionLockMode,
+    is_replica_get : Bool,
+  ) -> Result[Unit, @core.SchemaError] {
+    let it = @core.Interaction::public(
+      name="NegLockInteraction",
+      action=@core.Action::new(
+        "neg",
+        kind=if is_replica_get {
+          @core.ActionKind::Get
+        } else {
+          @core.ActionKind::Update
+        },
+      ),
+      data=if is_replica_get { Some(@core.Data::new("RelChild")) } else { None },
+      read_consistency=if is_replica_get {
+        @core.ReadConsistency::Replica(max_staleness_ms=Some(500L))
+      } else {
+        @core.ReadConsistency::Primary
+      },
+      admission_snapshot=Some(@core.AdmissionSnapshot::new([lock])),
+    )
+    try {
+      let _ = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "neg_mod",
+          entities=[parent, child, active_child, tag_ent],
+          relations=[parent_child_rel, m2m_rel, join_prop_rel],
+          interactions=[it],
+        ),
+      ])
+      Ok(())
+    } catch {
+      err => Err(err)
+    }
+  }
+
+  // 1. Unknown child_record_name
+  match
+    compile_with_lock(
+      @core.AdmissionLockMode::related_record_lock(
+        child_record_name="MissingChild",
+        child_id_path="payload.id",
+        foreign_key_field="scalar_parent_id",
+        parent_record_name="RelParent",
+      ),
+      false,
+    ) {
+    Err(@core.SchemaError::UnknownReference(ref_name="MissingChild", ..)) => ()
+    _ => fail("expected UnknownReference(MissingChild)")
+  }
+
+  // 2. Unknown parent_record_name
+  match
+    compile_with_lock(
+      @core.AdmissionLockMode::related_record_lock(
+        child_record_name="RelChild",
+        child_id_path="payload.id",
+        foreign_key_field="scalar_parent_id",
+        parent_record_name="MissingParent",
+      ),
+      false,
+    ) {
+    Err(@core.SchemaError::UnknownReference(ref_name="MissingParent", ..)) => ()
+    _ => fail("expected UnknownReference(MissingParent)")
+  }
+
+  // 3. Join-table Relation passed as child_record_name or parent_record_name
+  match
+    compile_with_lock(
+      @core.AdmissionLockMode::related_record_lock(
+        child_record_name="ChildTags",
+        child_id_path="payload.id",
+        foreign_key_field="source",
+        parent_record_name="RelParent",
+      ),
+      false,
+    ) {
+    Err(@core.SchemaError::UnknownReference(ref_name="ChildTags", ..)) => ()
+    _ => fail("expected UnknownReference(ChildTags)")
+  }
+
+  // 4. Invalid child_id_path
+  match
+    compile_with_lock(
+      @core.AdmissionLockMode::related_record_lock(
+        child_record_name="RelChild",
+        child_id_path="payload..bad",
+        foreign_key_field="scalar_parent_id",
+        parent_record_name="RelParent",
+      ),
+      false,
+    ) {
+    Err(@core.SchemaError::InvalidInteraction(..)) => ()
+    _ => fail("expected InvalidInteraction for child_id_path")
+  }
+
+  // 5. Invalid foreign_key_field identifier (dotted)
+  match
+    compile_with_lock(
+      @core.AdmissionLockMode::related_record_lock(
+        child_record_name="RelChild",
+        child_id_path="payload.id",
+        foreign_key_field="parent.id",
+        parent_record_name="RelParent",
+      ),
+      false,
+    ) {
+    Err(@core.SchemaError::InvalidInteraction(..)) => ()
+    _ => fail("expected InvalidInteraction for dotted foreign_key_field")
+  }
+
+  // 6. Unknown foreign_key_field on child
+  match
+    compile_with_lock(
+      @core.AdmissionLockMode::related_record_lock(
+        child_record_name="RelChild",
+        child_id_path="payload.id",
+        foreign_key_field="nonexistent_fk",
+        parent_record_name="RelParent",
+      ),
+      false,
+    ) {
+    Err(
+      @core.SchemaError::UnknownReference(
+        ref_name="RelChild.nonexistent_fk",
+        ..
+      ),
+    ) => ()
+    _ => fail("expected UnknownReference(RelChild.nonexistent_fk)")
+  }
+
+  // 7. Reverse 1:n collection side ("children" on RelParent) is NOT an inline FK
+  match
+    compile_with_lock(
+      @core.AdmissionLockMode::related_record_lock(
+        child_record_name="RelParent",
+        child_id_path="payload.id",
+        foreign_key_field="children",
+        parent_record_name="RelChild",
+      ),
+      false,
+    ) {
+    Err(@core.SchemaError::UnknownReference(ref_name="RelParent.children", ..)) =>
+      ()
+    _ => fail("expected UnknownReference(RelParent.children)")
+  }
+
+  // 8. ManyToMany ("tags") and join-table ManyToOne-with-props ("linked_parent") are NOT inline FKs
+  match
+    compile_with_lock(
+      @core.AdmissionLockMode::related_record_lock(
+        child_record_name="RelChild",
+        child_id_path="payload.id",
+        foreign_key_field="tags",
+        parent_record_name="RelTag",
+      ),
+      false,
+    ) {
+    Err(@core.SchemaError::UnknownReference(ref_name="RelChild.tags", ..)) => ()
+    _ => fail("expected UnknownReference(RelChild.tags)")
+  }
+  match
+    compile_with_lock(
+      @core.AdmissionLockMode::related_record_lock(
+        child_record_name="RelChild",
+        child_id_path="payload.id",
+        foreign_key_field="linked_parent",
+        parent_record_name="RelParent",
+      ),
+      false,
+    ) {
+    Err(
+      @core.SchemaError::UnknownReference(ref_name="RelChild.linked_parent", ..),
+    ) => ()
+    _ => fail("expected UnknownReference(RelChild.linked_parent)")
+  }
+
+  // 9. Get + Replica + RelatedRecordLock rejected by Pass 1
+  match
+    compile_with_lock(
+      @core.AdmissionLockMode::related_record_lock(
+        child_record_name="RelChild",
+        child_id_path="payload.id",
+        foreign_key_field="scalar_parent_id",
+        parent_record_name="RelParent",
+      ),
+      true,
+    ) {
+    Err(@core.SchemaError::ConflictingReadConsistencyAnnotation(..)) => ()
+    _ =>
+      fail(
+        "expected ConflictingReadConsistencyAnnotation for Replica+RelatedRecordLock",
+      )
+  }
+}

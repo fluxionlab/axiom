@@ -81,3 +81,356 @@ test "v2.1 MigrationManifest omits default auto_create_host and allow_implicit_c
   assert_true(m_exempt_json.contains("\"allow_implicit_cas_paths\":true"))
   assert_true(m_exempt.model_hash != m_default.model_hash)
 }
+
+///|
+test "MigrationManifest BoolExp::FieldRef codec & non-default from_states/host_match/initial_state_rules (zero drift on defaults)" {
+  // 1. BoolExp::FieldRef encode -> decode round-trip & extract_bool_exp_atom_keys
+  let fr_exp = @core.BoolExp::and_(
+    @core.BoolExp::field_ref(
+      "retry_count",
+      @core.ScalarCompareOp::Lt,
+      "max_retries",
+    ),
+    @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+  )
+  let fr_json = encode_bool_exp(fr_exp)
+  let fr_str = canonical_json_stringify(fr_json)
+  assert_true(fr_str.contains("\"tag\":\"FieldRef\""))
+  assert_true(fr_str.contains("\"lhs\":\"retry_count\""))
+  assert_true(fr_str.contains("\"op\":\"Lt\""))
+  assert_true(fr_str.contains("\"rhs\":\"max_retries\""))
+  let decoded = decode_bool_exp_json(fr_json)
+  assert_eq(decoded, fr_exp)
+  let keys : Array[String] = []
+  extract_bool_exp_atom_keys(fr_json, keys)
+  assert_eq(keys, ["retry_count", "max_retries", "active"])
+
+  // 2. RecordStateTransferSpec / RecordStateMachineSpec non-default encoding & zero drift on defaults
+  let job = @core.Entity::new("ManMealyJob", properties=[
+    @core.Property::string("status", nullable=false),
+    @core.Property::int("retry_count"),
+    @core.Property::int("max_retries"),
+    @core.Property::boolean("is_vip"),
+    @core.Property::int("ver", nullable=false),
+  ])
+  let evt = @core.Entity::new("ManMealyEvt", properties=[
+    @core.Property::string("job_id"),
+  ])
+  let states = [
+    @core.StateNodeSpec::new("pending"),
+    @core.StateNodeSpec::new("vip"),
+    @core.StateNodeSpec::new("running"),
+    @core.StateNodeSpec::new("done"),
+  ]
+
+  let build_mealy_schema = fn(
+    from_states : Array[String],
+    host_match : @core.BoolExp?,
+    initial_state_rules : Array[(@core.BoolExp, String)],
+  ) -> @core.Schema raise @core.SchemaError {
+    let tr = @core.RecordStateTransferSpec::new(
+      current="pending",
+      from_states~,
+      next="done",
+      trigger_record="ManMealyEvt",
+      target_id_path="job_id",
+      host_match~,
+    )
+    let rsm = @core.RecordStateMachineSpec::new(
+      state_property="status",
+      version_property=Some("ver"),
+      states~,
+      initial_state="pending",
+      initial_state_rules~,
+      transfers=[tr],
+    )
+    @core.Schema::compile([
+      @core.SchemaModule::new("man_mealy_mod", entities=[job, evt], computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("man_mealy_rsm"),
+          target=@core.BindingTarget::Properties(record="ManMealyJob", properties=[
+            "status", "ver",
+          ]),
+          spec=@core.ComputationSpec::RecordStateMachine(rsm),
+        ),
+      ]),
+    ])
+  }
+
+  let m_base = build_migration_manifest(build_mealy_schema([], None, []))
+  let base_json = m_base.to_canonical_json_string()
+  assert_false(base_json.contains("from_states"))
+  assert_false(base_json.contains("host_match"))
+  assert_false(base_json.contains("initial_state_rules"))
+
+  // Non-default from_states: encoded & changes hash; set-order normalized
+  let m_from_a = build_migration_manifest(
+    build_mealy_schema(["pending", "running"], None, []),
+  )
+  let m_from_b = build_migration_manifest(
+    build_mealy_schema(["running", "pending"], None, []),
+  )
+  assert_true(m_from_a.to_canonical_json_string().contains("\"from_states\""))
+  assert_true(m_from_a.model_hash != m_base.model_hash)
+  assert_eq(m_from_a.model_hash, m_from_b.model_hash)
+
+  // Non-default host_match with FieldRef: encoded & changes hash
+  let m_hm = build_migration_manifest(
+    build_mealy_schema(
+      [],
+      Some(
+        @core.BoolExp::field_ref(
+          "retry_count",
+          @core.ScalarCompareOp::Lt,
+          "max_retries",
+        ),
+      ),
+      [],
+    ),
+  )
+  let hm_json = m_hm.to_canonical_json_string()
+  assert_true(hm_json.contains("\"host_match\""))
+  assert_true(hm_json.contains("\"tag\":\"FieldRef\""))
+  assert_true(m_hm.model_hash != m_base.model_hash)
+
+  // Non-default initial_state_rules: encoded in order & changes hash (order sensitive)
+  let r1 = (
+    @core.BoolExp::atom("is_vip", @core.MatchOp::Eq(Json::boolean(true))),
+    "vip",
+  )
+  let r2 = (
+    @core.BoolExp::field_ref(
+      "retry_count",
+      @core.ScalarCompareOp::Gte,
+      "max_retries",
+    ),
+    "running",
+  )
+  let m_rules_12 = build_migration_manifest(
+    build_mealy_schema([], None, [r1, r2]),
+  )
+  let m_rules_21 = build_migration_manifest(
+    build_mealy_schema([], None, [r2, r1]),
+  )
+  assert_true(
+    m_rules_12.to_canonical_json_string().contains("\"initial_state_rules\""),
+  )
+  assert_true(m_rules_12.model_hash != m_base.model_hash)
+  assert_true(m_rules_12.model_hash != m_rules_21.model_hash)
+}
+
+///|
+test "MigrationManifest ExternalProcessSpec co_owned_properties and settle_host_match non-default encoding" {
+  let job = @core.Entity::new("ManEpJob", properties=[
+    @core.Property::string("status", nullable=true),
+    @core.Property::int(
+      "attempt_fence",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::string("result_url", nullable=true),
+    @core.Property::string("review_note", nullable=true),
+    @core.Property::boolean(
+      "manual_locked",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+    ),
+    @core.Property::int(
+      "applied_rev",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::int(
+      "target_rev",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+    ),
+  ])
+
+  let build_ep_schema = fn(
+    co_owned : Array[String],
+    settle_match : @core.BoolExp?,
+  ) -> @core.Schema raise @core.SchemaError {
+    let ep = @core.ExternalProcessSpec::new(
+      name="man_render_ep",
+      host_entity="ManEpJob",
+      attempt_fence_property="attempt_fence",
+      outbox_topic="man.render",
+      state_property=Some("status"),
+      trigger_state=Some("running"),
+      on_completed=[
+        @core.FieldPatchSpec::new(
+          property="status",
+          expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+        ),
+        @core.FieldPatchSpec::new(
+          property="result_url",
+          expr=@core.FieldPatchExpr::OutcomePath("url"),
+        ),
+      ],
+      co_owned_properties=co_owned,
+      settle_host_match=settle_match,
+    )
+    @core.Schema::compile([
+      @core.SchemaModule::new("man_ep_mod", entities=[job], external_processes=[
+        ep,
+      ]),
+    ])
+  }
+
+  // Defaults omit co_owned_properties and settle_host_match completely (zero hash drift)
+  let m_default = build_migration_manifest(build_ep_schema([], None))
+  let default_json = m_default.to_canonical_json_string()
+  assert_false(default_json.contains("co_owned_properties"))
+  assert_false(default_json.contains("settle_host_match"))
+
+  // Non-default co_owned_properties: sorted & deduplicated deterministically, changes hash
+  let m_co_a = build_migration_manifest(
+    build_ep_schema(["review_note", "result_url", "review_note"], None),
+  )
+  let m_co_b = build_migration_manifest(
+    build_ep_schema(["result_url", "review_note"], None),
+  )
+  let co_json = m_co_a.to_canonical_json_string()
+  assert_true(
+    co_json.contains("\"co_owned_properties\":[\"result_url\",\"review_note\"]"),
+  )
+  assert_false(co_json.contains("settle_host_match"))
+  assert_true(m_co_a.model_hash != m_default.model_hash)
+  assert_eq(m_co_a.model_hash, m_co_b.model_hash)
+  assert_true(
+    m_co_a.external_processes[0].signature !=
+    m_default.external_processes[0].signature,
+  )
+
+  // Non-default settle_host_match (including BoolExp::FieldRef): encoded & changes hash
+  let sm_a = @core.BoolExp::and_(
+    @core.BoolExp::atom(
+      "manual_locked",
+      @core.MatchOp::Eq(Json::boolean(false)),
+    ),
+    @core.BoolExp::field_ref(
+      "applied_rev",
+      @core.ScalarCompareOp::Lt,
+      "target_rev",
+    ),
+  )
+  let sm_b = @core.BoolExp::atom(
+    "manual_locked",
+    @core.MatchOp::Eq(Json::boolean(false)),
+  )
+  let m_sm_a = build_migration_manifest(build_ep_schema([], Some(sm_a)))
+  let m_sm_b = build_migration_manifest(build_ep_schema([], Some(sm_b)))
+  let sm_a_json = m_sm_a.to_canonical_json_string()
+  assert_true(sm_a_json.contains("\"settle_host_match\""))
+  assert_true(sm_a_json.contains("\"tag\":\"FieldRef\""))
+  assert_false(sm_a_json.contains("co_owned_properties"))
+  assert_true(m_sm_a.model_hash != m_default.model_hash)
+  assert_true(m_sm_a.model_hash != m_sm_b.model_hash)
+
+  // Combined round-trip through MigrationManifest JSON codec
+  let m_both = build_migration_manifest(
+    build_ep_schema(["result_url"], Some(sm_a)),
+  )
+  let decoded = MigrationManifest::from_json(m_both.to_json())
+  assert_eq(decoded, m_both)
+}
+
+///|
+test "MigrationManifest omits default interactions and deterministically encodes InteractionVisibility::Internal and auto_erase_subject" {
+  let build_inter_schema = fn(
+    vis : @core.InteractionVisibility,
+    auto_erase : @core.AutoEraseSubjectSpec?,
+  ) -> @core.Schema raise @core.SchemaError {
+    let user = @core.Entity::new("User", properties=[
+      @core.Property::string(
+        "email",
+        sensitivity=@core.FieldSensitivity::Pii(
+          subject_kind="User",
+          subject_key_path="id",
+        ),
+      ),
+    ])
+    let conds : @core.Conditions? = match vis {
+      @core.InteractionVisibility::Protected =>
+        Some(
+          @core.Conditions::single(
+            @core.Condition::new("auth", handler_name=Some("check_auth")),
+          ),
+        )
+      @core.InteractionVisibility::Public
+      | @core.InteractionVisibility::Internal => None
+    }
+    let inter = @core.Interaction::new(
+      name="ManageAccount",
+      action=@core.Action::new("ManageAccount", kind=@core.ActionKind::Delete),
+      conditions=conds,
+      visibility=vis,
+      auto_erase_subject=auto_erase,
+    )
+    @core.Schema::compile([
+      @core.SchemaModule::new("man_inter_mod", entities=[user], interactions=[
+        inter,
+      ]),
+    ])
+  }
+
+  // Defaults (Public or Protected, auto_erase_subject = None) omit "interactions" completely (zero hash drift)
+  let m_pub = build_migration_manifest(
+    build_inter_schema(@core.InteractionVisibility::Public, None),
+  )
+  let pub_json = m_pub.to_canonical_json_string()
+  assert_eq(m_pub.interactions.length(), 0)
+  assert_false(pub_json.contains("\"interactions\""))
+  assert_false(pub_json.contains("auto_erase_subject"))
+
+  let m_prot = build_migration_manifest(
+    build_inter_schema(@core.InteractionVisibility::Protected, None),
+  )
+  let prot_json = m_prot.to_canonical_json_string()
+  assert_eq(m_prot.interactions.length(), 0)
+  assert_false(prot_json.contains("\"interactions\""))
+
+  // Non-default InteractionVisibility::Internal is encoded as "Internal" and changes model_hash
+  let m_int = build_migration_manifest(
+    build_inter_schema(@core.InteractionVisibility::Internal, None),
+  )
+  let int_json = m_int.to_canonical_json_string()
+  assert_eq(m_int.interactions.length(), 1)
+  assert_eq(m_int.interactions[0].visibility, Some("Internal"))
+  assert_true(m_int.interactions[0].auto_erase_subject_json is None)
+  assert_true(int_json.contains("\"visibility\":\"Internal\""))
+  assert_false(int_json.contains("auto_erase_subject"))
+  assert_true(m_int.model_hash != m_pub.model_hash)
+
+  // Non-default auto_erase_subject (Erase vs Pseudonymize) changes model_hash deterministically
+  let ae_erase = @core.AutoEraseSubjectSpec::new(
+    subject_kind="User",
+    subject_id_path="user_id",
+    mode=@core.AutoEraseMode::Erase,
+  )
+  let ae_pseudo = @core.AutoEraseSubjectSpec::new(
+    subject_kind="User",
+    subject_id_path="user_id",
+    mode=@core.AutoEraseMode::Pseudonymize("[ANON]"),
+  )
+  let m_erase = build_migration_manifest(
+    build_inter_schema(@core.InteractionVisibility::Public, Some(ae_erase)),
+  )
+  let m_pseudo = build_migration_manifest(
+    build_inter_schema(@core.InteractionVisibility::Public, Some(ae_pseudo)),
+  )
+  let erase_json = m_erase.to_canonical_json_string()
+  let pseudo_json = m_pseudo.to_canonical_json_string()
+  assert_true(erase_json.contains("\"auto_erase_subject\""))
+  assert_true(erase_json.contains("\"tag\":\"Erase\""))
+  assert_true(pseudo_json.contains("\"tag\":\"Pseudonymize\""))
+  assert_true(pseudo_json.contains("\"[ANON]\""))
+  assert_true(m_erase.model_hash != m_pub.model_hash)
+  assert_true(m_pseudo.model_hash != m_erase.model_hash)
+
+  // Combined Internal + auto_erase_subject round-trips cleanly through JSON codec
+  let m_both = build_migration_manifest(
+    build_inter_schema(@core.InteractionVisibility::Internal, Some(ae_pseudo)),
+  )
+  assert_true(m_both.model_hash != m_int.model_hash)
+  assert_true(m_both.model_hash != m_pseudo.model_hash)
+  let decoded = MigrationManifest::from_json(m_both.to_json())
+  assert_eq(decoded, m_both)
+}
