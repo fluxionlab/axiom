@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 2/8
+cycle: 3/8
 current-milestone: M-02
 milestones: 1/4
 risks: 3/5
-progress: 剩余未闭合编号要求数(down): 11, 8, 7
+progress: 剩余未闭合编号要求数(down): 11, 8, 7, 6
 reentries: 0
-next-step: M-02-S1：实现 REQ-06 与 REQ-05 编译期部分（FieldSensitivity::SecretPii 全仓 B1 闭合、全渠道非空子串脱敏含 RuntimeError / _Outbox_.last_error / _ScheduledTrigger_.last_error、MigrationManifest 非默认编码且默认 Public 零哈希漂移、Schema::compile 无条件拒绝纯 DataBased 派生列标注 @pii、CompileOptions::enforce_pii_subject_entities 与 CompileOptions::strict() 及 @axiom 门面同步），补齐双库双目标与 core wasm-gc 先红后绿及编译负控回归
+next-step: M-02-S2：实现 REQ-05 运行时部分（erase_subject 多主体 (record_name, subject_key_path) 分桶隔离、Pseudonymize 覆写 RSM/ExternalProcess 列、Phase B 前提取与严格提交后回收 ExternalBlobRef、PiiErasureHook::on_erase_subject_with_context 增量默认兼容钩子与门面重导出）并闭合 DEF-01（并发测试确定性握手），通过完整 bash scripts/ci.sh 并将 M-02 标为待审
 ```
 
 # 设计文档：Axiom v2.1 内核并发原子性、合规擦除与计算/编译期加固（Q-01）

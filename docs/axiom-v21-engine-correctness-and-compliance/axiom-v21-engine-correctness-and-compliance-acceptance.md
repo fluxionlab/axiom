@@ -2,80 +2,72 @@
 
 ## 未闭合缺陷
 
-无（`c=2` 独立验收 `M-01-S2` 检查点 `5cb5481` 及里程碑 `M-01` 全量门禁全部通过；`REQ-01..REQ-04` 全部闭合，`R-03` 已退休，里程碑 `M-01` 标为 `已完成`，当前里程碑推进至 `M-02`，`next-step` 指向 `M-02-S1`）。
+### DEF-01（阻塞 `M-02` 完成，分配至 `M-02-S2`；不重开已完成里程碑 `M-01`）
+
+- **现象**：在干净克隆 `483b260` 上执行 `M-02-S1` 必需门禁命令 `NODE_PATH="$PWD/node_modules" moon test --target js ./src/core ./src/storage ./src/runtime ./src/async_computations ./src/migration ./src` 首次运行时，`src/runtime/v21_row_lock_and_lock_records_test.mbt:281`（`"pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records zero AB-BA deadlock"`）在第 418 行失败：`["p1", "p2"] != ["p2"]`（单独重跑 3/3 通过、第二次全量运行 309/309 通过）。
+- **证据**：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-3/verifier_c3.txt`（Clean-Clone Gate Run #1：`Total tests: 309, passed: 308, failed: 1`；JS Re-run：`309/309`）；源码 `src/runtime/v21_row_lock_and_lock_records_test.mbt:391-418` 使用裸 `@async.sleep(40)` / `@async.sleep(120)` 协调 `t1` 加锁与 `t2` `SKIP LOCKED` 查询，未等待 `t1` 确认持锁且未约束 `t1` 在 `t2` 查询完成后释放。
+- **根因机制与模块**：`异步竞态` · `src/runtime`（同类跨至 `src/async_computations`）。
+- **能否在任务基线上复现**：否（该测试文件由本任务 `M-01-S1` 新增，基线 `95f3173` 中不存在）。
+- **逃逸证明**：在 `M-01-S1`（`c=1`）、`M-01-S2`（`c=2`）与 `M-02-S1` 工作者本地运行中该测试均通过，因裸 `sleep` 窗口仅在并发 JS 测试负载偏高时交错失配而未被先前单次运行暴露。
+- **逃逸类别**：`A 验证体系缺陷`（并发回归夹具使用非确定性时间假设代替显式同步握手）。
+- **同类普查**：全检本任务新增的全部并发测试（`src/storage/v21_concurrency_row_lock_test.mbt`、`src/runtime/v21_row_lock_and_lock_records_test.mbt`、`src/async_computations/v21_outbox_concurrency_test.mbt`）：
+  1. `src/storage/v21_concurrency_row_lock_test.mbt:421-570` 在 `spawn(t2)` 之前已同步完成 `tx1` 加锁，无先后竞态；
+  2. `src/runtime/v21_row_lock_and_lock_records_test.mbt:391-418` 存在裸 `@async.sleep(40)` / `@async.sleep(120)` 竞态（已复现失败）；
+  3. `src/async_computations/v21_outbox_concurrency_test.mbt:136-168,187-215` 存在同类裸 `@async.sleep(30)` 竞态（`w1`/`claimer` 未确认持锁即放行 `w2`/`deleter`，却断言固定胜者 `worker_A`/`worker_C` 与 `deleted_counts == [0]`）。
+- **补救**：在 `M-02-S2` 中将上述两处裸 `sleep` 协调统一改造为确定性同步握手（`t1`/`w1`/`claimer` 持锁后置位 `locked = true`，`t2`/`w2`/`deleter` 轮询等待 `locked` 后执行并在完成后置位释放，取代固定毫秒竞速），避免 `bash scripts/ci.sh` 发生负载相关性误红。
+- **阻塞判断与依据**：**阻塞当前里程碑 `M-02` 完成**（概念 8：由本任务改动造成，且直接导致 `M-02` 必需 JS 门禁在负载下偶发失败；「只在负载或特定交错下出现的竞态是代码缺陷」）。按概念 8 分配规则不重开已完成里程碑 `M-01`；鉴于 `M-02-S1` 自身全部四项不变量与 B1 闭合均 100% 实证通过，本缺陷分配至 `M-02-S2` 作为 `M-02` 标 `待审` 的必需完成条件一并闭合。
 
 ## 根因与范围
 
-- 本圈未检出实现缺陷或验证缺口。
-- 已在干净克隆 `/tmp/axiom-accept-axiom-v21-engine-correctness-and-compliance-c2`（检出 `5cb5481dfc0093918c178eddb17cf42dc9d72793`，验后已清理）独立复验：
-  - 完整 `bash scripts/ci.sh` 退出 `0`（墙钟 2m34s）：`ensure-deps.sh` + `ensure-pg.sh`（`axiom-pg-test` 为本机 `pgvector/pgvector:pg18` 含 `vector.control`）、`moon fmt --check`、`moon info` 零 `.mbti` 漂移与零 native/js 分叉、`moon check --deny-warn` 三目标、`src/core` `wasm-gc`（38/38）、`native`（488/488，基线 479 + `M-01-S1` 6 + `M-01-S2` 3）、`js`（487/487，基线 478 + `M-01-S1` 6 + `M-01-S2` 3；1 条差值为既有原生白盒测试 `src/driver/pg_native_wbtest.mbt`）全绿。
-  - 独立负向变异控制实证判别力（`evidence/cycle-2/verifier_c2.txt`）：
-    - MC1（禁用提交前 `bt.direct_events` Phase 1/2 钩子执行）：`v21_bt_hooks_and_atomic_baseline_test` 3/3 失败；
-    - MC2（短路 `merge_tx_baseline_snapshots_into_events`）：2/3 失败（`old_record.balance` `530 != 500`、`150 != 100`）；
-    - MC3（禁用 `with_savepoint` 的 `direct_events` 截断与 `tx_baseline_snapshots` 还原）：1/3 失败（已回滚的 `sp_rb_ep` 泄漏进入 Outbox）。
-  - 核对架构红线与接口卫生：`src/facade.mbt` 已重导出 `BusinessTransactionScope`（公开方法 `with_savepoint`）与 `LockRecordTarget`；零 `NestedDispatch`、零 Perceus 引用计数环、零违规内部/下游术语、零删减既有测试。
+- **本步（`M-02-S1`）产品代码验收结果**：`0` 实现缺陷、`0` 验证缺口；在干净克隆 `/tmp/axiom-accept-axiom-v21-engine-correctness-and-compliance-c3`（检出 `483b26062d7b076784f53edfd2b407d9cef687d8`，验后已清理）独立复验：
+  - **格式化、`.mbti` 与三目标静态检查**：`moon fmt --check`、`moon info --target native` / `js`（零漂移零分叉）、`moon check --deny-warn`（`native` / `js` / `core wasm-gc`）全部通过。
+  - **独立 B1 人口全检**：`rg` 全扫 `src/` 非测试源码确认零裸 `== FieldSensitivity::Secret` 漏判；`FieldSensitivity::SecretPii` 已在 `src/core`（`annotations`/`schema`/`compile`/`compiler_passes`）、`src/runtime`（`controller`/`compliance`）、`src/async_computations`（`outbox`/`scheduled_trigger`）、`src/migration`（`manifest`/`diff`）与 `src/facade.mbt` 全仓闭合。
+  - **三目标测试与 `R-04` 部分验证**：`src/core` `wasm-gc` `42/42`（+4）、受影响包与根包 `native` `309/309`（+14）、`js` 复跑 `309/309`（首跑因 `DEF-01` 为 `308/309`，全部 `M-02-S1` 新增测试 14/14 双目标全绿）；`AXIOM_Q06_SNAPSHOT` `v1_model_hash=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f`、`v2_model_hash=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d` 与基线完全一致（默认 `Public` 省略编码零漂移）。
+  - **4 项独立负向变异控制实证判别力**（`evidence/cycle-3/verifier_c3.txt`）：
+    - `MC1`（禁用 `validate_pii_annotations`）：`core/v21_secret_pii_and_compile_test.mbt` 失败 2/4；
+    - `MC2`（短路 `append_record_secret_values`）：`runtime/v21_secret_pii_runtime_test.mbt` 失败 1/1（`ssn_alice` 泄露）；
+    - `MC3`（短路 `collect_target_record_secrets_in_tx`）：`async_computations/v21_secret_pii_channels_test.mbt` 失败 1/1（`api_secret` 泄露入 `_Outbox_.last_error`）；
+    - `MC4`（短路 `encode_field_sensitivity`）：`migration/v21_sensitivity_manifest_wbtest.mbt` 失败 1/1（`model_hash` 未区分敏感度变化）。
+  - **架构红线复核**：`src/core` 零 FFI、`native`/`js` `.mbti` 零分叉、零 `NestedDispatch`、零 Perceus 引用计数环、零违规下游/内部术语、既有测试零删减。
+  - **顺带加固建议（非阻塞，可在 `M-02-S2` 顺手对齐）**：`ActionWriteContext::create_relation` / `update_relation`（`src/runtime/controller.mbt:390-427`）尚未像 `create_fact` / `update_fact` 那样将 `collect_secret_values_from_fields` 推入 `touched_secret_values`（虽 `ERStorage` 已对 `StorageError` 脱敏，补齐后可防止 action 捕获关系写错误再抛 `ActionFailed` 时回显关系密钥）。
+- **关于 `DEF-01` 的根因与范围判定**：属 `M-01-S1` 遗留的并发测试同步缺陷（`异步竞态` / `A 验证体系缺陷`），已在上面写入完整缺陷卡片，按概念 8 分配至 `M-02-S2` 消除，不重开 `M-01`。
 
 ## 下一步要达成的结果
 
-- **目标步**：`M-02-S1`（属于里程碑 `M-02`，覆盖 `REQ-06` 与 `REQ-05` 编译期部分；本步结束后 `M-02` 保持 `开放`，等待 `M-02-S2` 完成 `REQ-05` 运行时部分后标 `待审`）。
+- **目标步**：`M-02-S2`（属于里程碑 `M-02`，覆盖 `REQ-05` 运行时部分与 `DEF-01` 闭合；本步完成后运行完整 `bash scripts/ci.sh` 并将 `M-02` 标为 `待审`）。
 - **须成立的不变量与验收判定标准**：
-  1. **正交 `FieldSensitivity::SecretPii` 全仓 B1 闭合（`REQ-06` / `D-06` / 性质 `B1`）**：
-     - `@core.FieldSensitivity` 支持同时具备脱敏与按主体擦除语义的 `SecretPii(subject_kind~ : String, subject_key_path~ : String)`（含语义查询辅助），并在 `src/facade.mbt` 同步重导出；`src/core` 保持零 FFI 且通过 `--target wasm-gc`。
-     - 全仓 `src/**/*.mbt`（全部 7 个活跃子包与根包）中所有对 `FieldSensitivity` 的模式匹配、Pass 4 响应/载荷/事件脱敏收集、PII 擦除目标收集、`Outbox` 脱敏与 `MigrationManifest` 均正确识别 `SecretPii`（`moon check --deny-warn` 三目标零非穷尽匹配警告，全仓零漏判 `SecretPii` 为仅 `Public`/仅 `Secret`/仅 `Pii` 的裸等比较）。
-  2. **全渠道非空子串脱敏零泄露（`REQ-06` / `D-06`）**：
-     - `sanitize_secret_text` 及全渠道错误/日志/持久化错误字段脱敏（覆盖响应载荷、事件、`RuntimeError`、`_Outbox_.last_error` 与 `_ScheduledTrigger_.last_error`）均按安全非空子串替换，确保外部错误消息拼接回显的 `Secret` 与 `SecretPii` 明文子串（包括多密钥、重叠子串、空串安全边界）绝不泄露到上述任一渠道。
-  3. **`MigrationManifest` 非默认敏感度编码与零哈希漂移（`REQ-06` / `D-06` / `R-04` 部分验证）**：
-     - `MigrationManifest` 编码非默认 `FieldSensitivity`（`Secret` / `Pii` / `SecretPii`），修改字段敏感度可被迁移 diff 正确识别；
-     - 所有默认 `FieldSensitivity::Public` 字段在 manifest JSON 中省略编码，保证既有全部 `Public` Schema 的 `model_hash` 与 `AXIOM_Q06_SNAPSHOT` 100% 零漂移。
-  4. **`REQ-05` 编译期约束与 `CompileOptions::strict()`（`REQ-05` / `D-05` #2 / `D-10`）**：
-     - `Schema::compile` 无条件拒绝在纯 `DataBased` 派生属性列上标注 `FieldSensitivity::Pii` 或 `FieldSensitivity::SecretPii`（抛出 `SchemaError::ConflictingDeclaration`），同时允许在事实属性列以及由 `RecordStateMachine` / `StateMachine` / `ExternalProcess` 管辖的持久化列上标注 `@pii` / `@secret_pii`。
-     - `CompileOptions` 新增可选 `enforce_pii_subject_entities : Bool`（在 `CompileOptions::default()` 与 `CompileOptions::legacy_compat()` 中为 `false` 保持既有测试零破坏，在新增的 `CompileOptions::strict()` 中为 `true`）：开启时校验所有 `Pii` / `SecretPii` 的 `subject_kind` 对应已声明的 `Entity`，缺失时编译期报错拒绝。
+  1. **`Controller::erase_subject` 多主体 `(record_name, subject_key_path)` 精确分桶隔离（`REQ-05` #1 / `D-05` #1）**：
+     - 实体与关系的 PII 擦除分桶键升级为 `(record_name, subject_key_path)`。
+     - 当同一表/关系行同时包含指向不同主体路径的 PII 列（例如 `sender_email` 归属 `sender_id`、`receiver_email` 归属 `receiver_id`）时：对 `sender` 执行 `Pseudonymize` 仅覆写 `sender` 对应路径的 PII 列，绝不触碰或误覆写对手方 `receiver` 的 PII 列；若同一行多个路径均命中同一 `subject_id`，则该行对应匹配列均被正确假名化；`Erase` 模式仍按 FK 拓扑序安全删除任一匹配路径命中的行。
+  2. **`Pseudonymize` 允许覆写 `RecordStateMachine` / `ExternalProcess` 管辖列、仅跳过纯 `DataBased` 派生列（`REQ-05` #2 / `D-05` #2）**：
+     - `Controller::erase_subject` 的 `Pseudonymize` 分支改用纯 `DataBased` 派生判定（`Schema::is_data_based_derived_field`），允许原子覆写由 `RecordStateMachine`、`StateMachine`、`ExternalProcess` 或 `ScheduledTrigger` 管辖的持久化 PII / `SecretPii` 列（不因通用 `is_derived_field` 被跳过），同时跳过纯 `DataBased` 派生列并保持 `Scheduler` 传播与 `Erase` 语义一致。
+  3. **`ExternalBlobRef` 提取与严格提交后回收 + `PiiErasureHook` 增量默认兼容扩展（`REQ-05` #3 / `D-05` #3）**：
+     - **事务内 Phase B 前采集**：在物理覆写（`Pseudonymize`）或删除（`Erase`）之前，提取目标行中 `StorageMode::ExternalBlobRef` 的待擦除/待假名化 PII / `SecretPii` 列所引用的全部 `ExternalBlobDescriptor`（去重），同时采集经 `redact_single_record_secrets` 剥离 `@secret`/`SecretPii` 明文后的擦除前记录快照（`PiiErasureSnapshot`）。
+     - **严禁事务 `COMMIT` 前调用 `ExternalBlobStore::delete`**：确保当 `PiiErasureHook` 抛错或事务因并发冲突（如 PG `40001`）回滚时，已托管的外部 Blob 对象 `100%` 完好保留（`store.get(uri) is Some(_)`）；仅在数据库事务成功 `COMMIT` 后对 `blobs_to_delete` 逐一调用 `store.delete(desc.uri)`（删除失败包装为 `RuntimeError::Storage` 向上传播，不吞错）。
+     - **零破坏向后兼容契约**：`pub(all) struct SubjectErasureReport` 现有字段完全不变；`pub(open) trait PiiErasureHook` 保留原 5 参数 `on_erase_subject`，新增带默认实现 `= _` 的 `on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError = _`（默认转发至 `on_erase_subject`），`PiiErasureHookContext` 透传 `subject_kind`、`subject_id`、`mode`、`before_snapshots` 与 `external_blobs`；同步在 `src/facade.mbt` 重导出新增公共类型。
+  4. **闭合 `DEF-01`（并发测试确定性握手）与顺带对称加固**：
+     - 消除 `src/runtime/v21_row_lock_and_lock_records_test.mbt:391-418` 与 `src/async_computations/v21_outbox_concurrency_test.mbt:136-215` 中的裸 `@async.sleep` 竞速假设，改为确定性持锁/完成握手，确保 `native` 与 `js` 在并发全量测试负载下稳定 `0` 失败；顺手为 `ActionWriteContext::create_relation` / `update_relation` 补齐 `collect_secret_values_from_fields` 推入 `touched_secret_values`。
 - **完成条件**：
-  - 上述四项不变量均具备先红后绿双库（SQLite + 真实 PostgreSQL `127.0.0.1:55439`）与双目标（`native` + `js`）及 `src/core` `wasm-gc` 回归测试与证据（存放于 `evidence/cycle-3/`），并附 B1 全仓 `rg` 人口清查记录确认零遗漏。
-  - 执行 `moon info && moon fmt`，确认 `native` 与 `js` `.mbti` 零漂移零分叉、三目标 `moon check --deny-warn` 通过、受影响子包（`src/core`、`src/storage`、`src/runtime`、`src/async_computations`、`src/migration` 与 `src` 根包）测试全绿且既有 `MigrationManifest` / `AXIOM_Q06_SNAPSHOT` 测试零漂移零删减。
-  - `M-02` 保持 `开放`；提交检查点并写入客观「工作者提案」。
-- **下一圈可二元判定的预期（c=3）**：
-  1. `FieldSensitivity::SecretPii` 在 `src/**/*.mbt` B1 全部人口闭合（`moon check --deny-warn` 三目标零警告 + `rg` 零裸等漏判），`SecretPii` 字段同时被 Pass 4 全渠道（含 `RuntimeError`、`_Outbox_.last_error`、`_ScheduledTrigger_.last_error` 子串拼接错误）脱敏并纳入 PII 擦除目标（先红后绿）。
-  2. `Schema::compile` 无条件拒绝纯 `DataBased` 派生列标注 `@pii` / `@secret_pii`、允许 RSM/`ExternalProcess` 管辖列标注 `@pii` / `@secret_pii`，且 `CompileOptions::strict()` / `enforce_pii_subject_entities=true` 拒绝未声明 `subject_kind` 实体而默认 `CompileOptions::default()` 保持向后兼容（先红后绿）。
-  3. `src/core` `wasm-gc` 与受影响子包（`core`/`storage`/`runtime`/`async_computations`/`migration`/`src`）`native` + `js` 双目标全绿，且既有 `MigrationManifest` 哈希与 `AXIOM_Q06_SNAPSHOT` 零漂移。
-- **预计投入**：工作者 12–18 分钟，验收者 5–8 分钟。
+  - 上述 3 项 `REQ-05` 运行时不变量均具备先红后绿双库（SQLite + 真实 PostgreSQL `127.0.0.1:55439`）与双目标（`native` + `js`）回归测试（覆盖多主体隔离、RSM/`ExternalProcess` 列假名化、`ExternalBlobRef` 提交后回收 + 钩子失败回滚保活 + 新旧 `PiiErasureHook` 双实现兼容），输出证据存至 `evidence/cycle-4/`。
+  - `DEF-01` 已修复并附双目标连续稳定性验证证据。
+  - 执行 `moon info && moon fmt`，核对 `src/facade.mbt` 与 `src/facade_test.mbt` 覆盖全部新增公开类型，运行完整 `bash scripts/ci.sh` 全绿退出 `0`（零警告、零 `.mbti` 分叉、既有测试零删减），将设计文档 `M-02` 标为 `待审`，提交检查点并写入客观「工作者提案」。
+- **下一圈可二元判定的预期（c=4）**：
+  1. `Controller::erase_subject` 在 SQLite 与真实 PostgreSQL、双目标下通过先红后绿回归：多主体行 `Pseudonymize` 仅覆写目标主体路径列不误伤对手方列；RSM 与 `ExternalProcess` 管辖列可被 `Pseudonymize` 正确覆写；`ExternalBlobRef` 在事务提交后被 `ExternalBlobStore::delete` 回收且在 `PiiErasureHook` 失败回滚时完好保留；既有 5 参数 `PiiErasureHook` 与新增 `on_erase_subject_with_context` 均工作且 `SubjectErasureReport` 字段零破坏。
+  2. `DEF-01` 闭合：`v21_row_lock_and_lock_records_test.mbt` 与 `v21_outbox_concurrency_test.mbt` 移除裸 `sleep` 竞速，全量 `bash scripts/ci.sh` 在干净克隆上退出 `0`（零失败、零警告、零 `.mbti` 分叉）。
+  3. 里程碑 `M-02` 全部验收命令与契约 `C-02` 通过，`M-02` 可标为 `已完成`（`REQ-05` 与 `REQ-06` 均闭合）。
+- **预计投入**：工作者 15–22 分钟，验收者 7–10 分钟（含干净克隆完整 `bash scripts/ci.sh`）。
 
 ## 门禁
 
 - **当前应红（先红后绿复现目标）**：
-  - `SecretPii` 声明、全渠道子串脱敏（含 `_Outbox_.last_error` / `_ScheduledTrigger_.last_error` 拼接明文）与 PII 擦除覆盖回归测试；
-  - 纯 `DataBased` 派生列标注 `@pii` 编译期拒绝与 `CompileOptions::strict()` `enforce_pii_subject_entities` 编译期负控测试。
-- **完成应绿**：
-  - `moon fmt --check`
-  - `moon info --target native` / `moon info --target js`（零 `.mbti` 漂移与零分叉）
-  - `moon check --deny-warn --target native && moon check --deny-warn --target js && moon check --deny-warn --target wasm-gc ./src/core`
-  - `moon test --target wasm-gc ./src/core`
-  - `moon test --target native ./src/core ./src/storage ./src/runtime ./src/async_computations ./src/migration ./src`
-  - `NODE_PATH="$PWD/node_modules" moon test --target js ./src/core ./src/storage ./src/runtime ./src/async_computations ./src/migration ./src`
+  - 多主体同行不同 `subject_key_path` `Pseudonymize` 隔离测试（修复前会误覆写对手方列）；
+  - `Pseudonymize` 覆写 `RecordStateMachine` / `ExternalProcess` 管辖列测试（修复前因 `is_derived_field` 被跳过）；
+  - `ExternalBlobRef` 提交后回收、钩子失败回滚保活及 `PiiErasureHook::on_erase_subject_with_context` 透传快照与 Blob 列表测试。
+- **完成应绿（`M-02` 标 `待审` 全量门禁）**：
+  - `bash scripts/ci.sh`（覆盖 `ensure-deps.sh`、`moon fmt --check`、`moon info` 零漂移零分叉、三目标 `moon check --deny-warn`、`src/core` `wasm-gc`、全仓 `native` 与 `js` 测试）退出 `0`。
 - **不得退化**：
-  - 既有全部测试（488 native / 487 js / 38 core wasm-gc）零删减、零新增失败，`MigrationManifest` 默认 `Public` 字段哈希与 `AXIOM_Q06_SNAPSHOT` 零漂移。
+  - 既有全部 v2 测试、`M-01` 与 `M-02-S1` 新增测试（含既有 5 参数 `PiiErasureHook` 测试与 `MigrationManifest` / `AXIOM_Q06_SNAPSHOT` 哈希）零删减、零漂移、零失败。
 
 ## 工作者提案
 
-- **步编号与代码检查点**：`M-02-S1`（代码提交 `483b26062d7b076784f53edfd2b407d9cef687d8`，里程碑 `M-02` 保持 `开放`）。
-- **交付与修改文件清单**：
-  - `src/core/annotations.mbt`：新增 `FieldSensitivity::SecretPii(subject_kind~ : String, subject_key_path~ : String)` 及 `is_secret()` / `pii_target()` / `is_pii()`。
-  - `src/core/open_schema.mbt`：在 `CompileOptions` 新增 `enforce_pii_subject_entities : Bool`，增补 `CompileOptions::new(...)` 与 `CompileOptions::strict()`（`default()` 与 `legacy_compat()` 保持 `false`）。
-  - `src/core/schema.mbt`：`validate_field_annotations` 支持 `SecretPii`；新增 `Schema::data_based_derived_fields()` 与 `Schema::is_data_based_derived_field(...)`。
-  - `src/core/compile.mbt`：新增 `validate_pii_annotations`，无条件拒绝纯 `DataBased` 派生属性列标注 `Pii`/`SecretPii`（`SchemaError::ConflictingDeclaration`），并在 `enforce_pii_subject_entities == true` 时校验实体/关系属性与交互载荷 `subject_kind` 对应已声明 `Entity`（`SchemaError::UnknownReference`）。
-  - `src/core/compiler_passes.mbt`：Pass 4 交互载荷与记录标注收集按 `is_secret()` 与显式 `SecretPii` 分支同时写入 `redacted_secret_columns` 与 `pii_bindings`。
-  - `src/storage/secret_sanitize.mbt`：`sanitize_secret_text` 升级为单遍重叠区间合并替换（空串安全、重叠无尾漏、不重扫 `[REDACTED]`）。
-  - `src/runtime/compliance.mbt`、`src/runtime/controller.mbt`、`src/runtime/row_locking.mbt`、`src/runtime/business_transaction.mbt`：闭合 `SecretPii` 收集与 `ConditionCheckContext`/`ActionWriteContext`/`BusinessTransactionScope` 读/写触达秘密值追踪，确保 `RuntimeError` 全渠道脱敏。
-  - `src/async_computations/outbox.mbt`、`src/async_computations/scheduled_trigger.mbt`：闭合 `SecretPii` 收集；新增共享事务内查表采集函数 `collect_target_record_secrets_in_tx`；`OutboxEngine::fail_outbox`（新增可选 `secret_values~ : Array[String] = []`）与 `ScheduledTriggerEngine::record_trigger_failure` 写入 `last_error` 与返回错误前统一执行 `sanitize_secret_text`。
-  - `src/migration/manifest.mbt`、`src/migration/diff.mbt`：`PropertyManifest` 新增 `sensitivity_json : Json?`，仅非 `Public` 写入 JSON（`Public` 省略键），`diff_property_lists` 识别敏感度变更。
-  - 生成接口文件（`moon info`）：`src/core/pkg.generated.mbti`、`src/async_computations/pkg.generated.mbti`、`src/migration/pkg.generated.mbti`（`src/facade.mbt` 已重导出 `FieldSensitivity` 与 `CompileOptions`）。
-  - 新增与扩展测试：`src/core/v21_secret_pii_and_compile_test.mbt`、`src/storage/v21_secret_sanitize_test.mbt`、`src/runtime/v21_secret_pii_runtime_test.mbt`、`src/async_computations/v21_secret_pii_channels_test.mbt`、`src/migration/v21_sensitivity_manifest_wbtest.mbt`、`src/facade_test.mbt`。
-- **执行的验证命令、退出码与证据索引**：
-  - 修复前先红复现（3 项目标断言失败）：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-3/m02_s1_before_red.txt`
-  - B1 全仓 `rg` 人口清查与 `native`/`js` `.mbti` 零分叉检查（退出 `0`，裸等比较 `0`）：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-3/m02_s1_b1_audit.txt`
-  - 新增测试三目标运行（`core wasm-gc` 4/4、`native` 14/14、`js` 14/14，退出 `0`）：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-3/m02_s1_after_green_new_tests.txt`
-  - 完整 `M-02-S1` 门禁套件（`moon fmt --check`、`moon check --deny-warn` 三目标、`core wasm-gc` 42/42、`native` 受影响子包 + 根包 309/309、`js` 受影响子包 + 根包 309/309，`AXIOM_Q06_SNAPSHOT` `v1_model_hash=3341b4f1...`/`v2_model_hash=3979ad27...` 与 `cycle-2` 一致，退出 `0`）：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-3/m02_s1_gates.txt`
-- **进度量本步实测值与来源**：待验收者独立复验确认后更新（若验收通过 `REQ-06` 闭合，剩余未闭合编号要求数由 `7` 降至 `6`；`REQ-05` 运行时部分留待 `M-02-S2`）。
-- **实际投入**：约 20 分钟（含三目标门禁实跑 1m25s）。
-- **下一步请求**：由验收者执行圈 `c=3` 独立验收；若接受，下一步推进至 `M-02-S2`（实现 `REQ-05` 运行时部分、运行完整 `bash scripts/ci.sh` 并标 `M-02` `待审`）。
-- **向主 agent 提过的问题及回答**：无。
+（待下一圈 `M-02-S2` 工作者填写）

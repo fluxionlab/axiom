@@ -212,3 +212,47 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 20 分钟
 - **下一步**：交由主 agent 派发独立验收者执行圈 `c=3` 验收。
+
+## 派发 · 主 agent（验收 c=3 / M-02-S1）
+
+- **派发对象**：验收者（圈 `c=3`，核验 `M-02-S1` 检查点 `483b260`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 2/8` -> 待验收者推进至 `3/8`、`current-milestone: M-02`
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在干净克隆上完成 `c=3` 复验并给出结论。
+
+## 圈 c=3 · 验收者（核验 M-02-S1 / 483b260）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`（`M-02-S1` 产品代码全部四项不变量与 B1 闭合独立复验通过，`REQ-06` 闭合，`REQ-05` 编译期部分闭合；`progress: 11, 8, 7 -> 6`；`cycle: 2/8 -> 3/8`；`M-02` 保持 `开放`，`next-step` 推进至 `M-02-S2`。同时在干净克隆首跑 `--target js` 门禁时检出 `M-01-S1` 遗留并发测试竞态 `DEF-01`，按概念 8 不重开 `M-01`，已建缺陷卡并列为 `M-02-S2` / `M-02` 完成条件）。
+- **上一轮预期核对**：
+  1. 预期 1（`FieldSensitivity::SecretPii` 全仓 B1 闭合，全渠道含 `RuntimeError` / `_Outbox_.last_error` / `_ScheduledTrigger_.last_error` 子串拼接错误脱敏并纳入 PII 擦除目标，先红后绿）：**命中**（证据：独立 `rg` 普查零裸等漏判、`moon check --deny-warn` 三目标零警告、`evidence/cycle-3/m02_s1_before_red.txt`、`evidence/cycle-3/verifier_c3.txt` 独立负向变异控制 `MC2`/`MC3` 均精确失败，修复后 `native`/`js` 双目标全绿）。
+  2. 预期 2（`Schema::compile` 无条件拒绝纯 `DataBased` 派生列 `@pii`/`@secret_pii`、允许 RSM/`ExternalProcess` 列，且 `CompileOptions::strict()` 拒绝未声明 `subject_kind` 实体而 `default()` 向后兼容，先红后绿）：**命中**（证据：`evidence/cycle-3/m02_s1_before_red.txt`、`evidence/cycle-3/verifier_c3.txt` `MC1` 致 `v21_secret_pii_and_compile_test.mbt` 2/4 失败，修复后 `core wasm-gc` 42/42 与 `native`/`js` 全绿）。
+  3. 预期 3（`src/core` `wasm-gc` 与受影响子包双目标全绿，既有 `MigrationManifest` 哈希与 `AXIOM_Q06_SNAPSHOT` 零漂移）：**部分命中（`M-02-S1` 新增测试与哈希零漂移命中；干净克隆首跑 `--target js` 命中 `M-01-S1` 测试竞态 `DEF-01`）**（证据：`evidence/cycle-3/verifier_c3.txt`，`AXIOM_Q06_SNAPSHOT` `v1_model_hash=3341b4f1...`/`v2_model_hash=3979ad27...` 与基线一致、`MC4` 精确触发失败、`native` 309/309、`core wasm-gc` 42/42；`js` 首跑 `308/309` 失败于 `v21_row_lock_and_lock_records_test.mbt:418`，单测 3/3 与全量复跑 309/309 通过，证实并发测试裸 `sleep` 竞态并登记为 `DEF-01`）。
+  4. 预计投入核对：工作者预计 12–18 分钟（实测约 20 分钟，略超）；验收者预计 5–8 分钟（实测约 18 分钟，因追加排查 `DEF-01`、二次跑通 JS 全量及 4 项负向变异控制超出预期）。
+- **本轮预期与预计投入**：
+  - 预期 1（c=4）：`Controller::erase_subject` 在 SQLite 与真实 PostgreSQL、双目标下通过先红后绿回归——多主体行 `Pseudonymize` 按 `(record_name, subject_key_path)` 隔离不误伤对手方列；RSM 与 `ExternalProcess` 管辖列可被 `Pseudonymize` 覆写；`ExternalBlobRef` 在提交后自动回收且钩子失败回滚时完好保留；既有 5 参数 `PiiErasureHook` 与新增 `on_erase_subject_with_context` 均工作且 `SubjectErasureReport` 字段零破坏。
+  - 预期 2（c=4）：`DEF-01` 闭合（`v21_row_lock_and_lock_records_test.mbt` 与 `v21_outbox_concurrency_test.mbt` 改为确定性同步握手），完整 `bash scripts/ci.sh` 在干净克隆上退出 `0`。
+  - 预期 3（c=4）：里程碑 `M-02` 全部验收命令与契约 `C-02` 通过，`M-02` 标为 `已完成`。
+  - 预计投入：工作者 15–22 分钟，验收者 7–10 分钟（含干净克隆完整 `bash scripts/ci.sh`）。
+- **偏离说明**：无。
+- **缺陷检索行**：
+  - `并发测试裸 sleep 同步竞态致负载下偶发误红 | REQ-03 / 概念 8（负载交错竞态属代码缺陷） | 异步竞态·src/runtime,src/async_computations | 高并发 JS 测试负载下裸 @async.sleep(40)/(30) 未等待持锁与释放握手 | DEF-01（新增，阻塞 M-02 完成，分配至 M-02-S2，不重开 M-01） | docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-3/verifier_c3.txt`
+- **证据位置**：
+  - 干净克隆复验与 4 项独立负向变异控制：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-3/verifier_c3.txt`
+  - 验收记录、缺陷卡片 `DEF-01` 与下一步：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
+  - 状态头更新：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 18 分钟（含干净克隆三目标门禁首跑、JS 全量复跑、`DEF-01` 同类普查与 MC1–MC4 独立负向变异控制）
+- **下一步**：由主 agent 派发新工作者执行 `M-02-S2`（实现 `REQ-05` 运行时部分并闭合 `DEF-01`，通过完整 `bash scripts/ci.sh` 后将 `M-02` 标为 `待审`）。
+
+## 派发 · 主 agent（M-02-S2）
+
+- **派发对象**：工作者（`M-02-S2`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 3/8`、`current-milestone: M-02`、`milestones: 1/4`、`next-step: M-02-S2`
+- **结论摘要（上圈 c=3）**：`接受`（`REQ-06` 与 `REQ-05` 编译期部分闭合，进度 `7 -> 6`；并发测试定时竞态 `DEF-01` 分配至 `M-02-S2` 闭合）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待新工作者完成 `M-02-S2`（`REQ-05` 运行时部分 + `DEF-01` 闭合），运行完整 `bash scripts/ci.sh` 并将 `M-02` 标为 `待审`。
