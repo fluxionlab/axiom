@@ -1,11 +1,11 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 4/8
+cycle: 5/8
 current-milestone: M-02
 milestones: 1/4
 risks: 3/6
-progress: 剩余未闭合编号要求数(down): 12, 10, 9, 9, 7
+progress: 剩余未闭合编号要求数(down): 12, 10, 9, 9, 7, 7
 reentries: 0
 next-step: M-02-S2
 ```

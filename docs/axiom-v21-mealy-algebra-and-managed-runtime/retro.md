@@ -369,3 +369,63 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 24 分钟
 - **下一步**：交由 Cycle 5 独立验收者复验 `M-02-S2` 与 `M-02`（`待审`）。
+
+## 派发 · 主 agent（验收者 · 圈 c=5 / M-02-S2 & M-02 待审）
+
+- **派发对象**：验收者（圈 `c=5`，核验 `M-02-S2` 检查点 `95e5a02` 及里程碑 `M-02` 全量门禁）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 4/8` -> 待验收者推进至 `5/8`、`current-milestone: M-02`（`待审`）
+- **结论摘要（步 M-02-S2）**：工作者已提交检查点 `95e5a02` 与证据 `edda14b`、跑通完整 `bash scripts/ci.sh` 并将 `M-02` 标为 `待审`
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在干净克隆上完成 `c=5` 复验（含 `M-02` 完整门禁）并给出结论。
+
+## Cycle 5 · 验收者（M-02-S2 & M-02 待审）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`不接受`（代码检查点 `95e5a025772a54b3a7186ff765fac3f0d2a0d6ec` 在独立干净克隆上通过完整 `bash scripts/ci.sh` [`wasm-gc 55/55`、`native 559/559`、`js 558/558`、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移] 及 5 项独立负向变异控制 M1–M5 精准击杀，但独立对抗审查与探针复现 1 项阻塞实现缺陷 `DEF-03`：`enforce_theorem_1_unique_owners` 对 `ExternalProcessSpec` 未沿 `schema.merged_record_owners(ep.host_entity)` 展开，导致跨 `MergedEntity` 宿主与具体成员双向 4 类违反 Theorem 1 的越权 `co_owned_properties` 声明同时通过 `Schema::compile` 与 `DerivedFieldGuard`，且 `DerivedFieldGuard::from_schema` 漏合并具体成员自身 RSM `version_property`；本步为 `M-02-S2` 首次退回，按「何时复评」直接退回工作者局部返工，不提请独立复评；`M-02` 从 `待审` 恢复为 `开放`；进度量 `剩余未闭合编号要求数(down): 12, 10, 9, 9, 7 -> 7`；`cycle: 4/8 -> 5/8`；`next-step` 维持 `M-02-S2`）。
+- **上一轮预期核对**（对照 Cycle 4 验收记录写下的 Cycle 5 预期）：
+  - 预期 1（`REQ-06` 声明层、编译校验含 Theorem 1 与 Pass 3、`DerivedFieldGuard` 受控协同写正负控矩阵与 `settle_host_match` 幂等返回 `HostConditionUnsatisfied` 零写库在 SQLite + PostgreSQL、`native` + `js` 与 `src/core` `wasm-gc` 100% 通过）：**未命中**（声明层、Pass 3 [M4]、单实体 `DerivedFieldGuard` [M1] 与 `settle_host_match` / 超时对齐 [M2/M3] 均通过，但独立探针在干净克隆上证实跨 `MergedEntity` 4 类违反 Theorem 1 的 `co_owned_properties` 组合 Case A/B/C/D 均通过 `Schema::compile` 与 `DerivedFieldGuard` 且 Case E 漏合并具体成员 RSM `version_property`——见 `DEF-03` 与 `evidence/cycle-5/verifier_c5_report.txt`）。
+  - 预期 2（`MigrationManifest` 对 `co_owned_properties`/`settle_host_match` 默认省略 [`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移]、非默认编码改变哈希，`src/facade.mbt` 完整重导出且 `.mbti` 三目标零分叉）：**命中**（干净克隆 `bash scripts/ci.sh` 与 M5 精准击杀实证；见 `evidence/cycle-5/verifier_c5_report.txt`）。
+  - 预期 3（完整 `bash scripts/ci.sh` 退出 `0`，`M-02` 标为 `待审` 且未越界改动 `M-03`，交付干净检查点提交）：**命中**（干净克隆 `bash scripts/ci.sh` 耗时 `2m31s` 退出 `0`，零删减测试、零 `M-03` 越界改动；因检出 `DEF-03` 已将 `M-02` 恢复为 `开放`）。
+  - 预计投入核对：工作者预计 `22–28m`、实测 `~24m`（但主要推进预期 1 未命中，按「可核对的预期」不计入投入准确）；验收者预计 `12–15m`、实测 `~12m`（命中）。
+- **同类缺陷检索行**：
+  - `缺陷 | REQ-06 / D-06（ExternalProcessSpec.co_owned_properties Theorem 1 独占围栏与纯 DataBased 禁止及守卫对称） | 多副本漂移·跨模块 | enforce_theorem_1_unique_owners 对 ExternalProcessSpec 未沿 merged_record_owners 向下展开且 DerivedFieldGuard::from_schema 未按展开成员合并 host_rsm_versions，导致 MergedEntity 与具体成员双向越权绕过 | DEF-03（新增·阻塞） | evidence/cycle-5/verifier_c5_report.txt`
+- **本轮预期与预计投入**（Cycle 6 `M-02-S2` 局部返工）：
+  - 预期 1：`DEF-03`（Case A/B/C/D 编译期跨 `MergedEntity` 双向拒绝与 Case E `DerivedFieldGuard` 具体成员 RSM `version_property` 守卫对称）在 `src/core` `wasm-gc`、`native` 与 `js` 100% 通过，且独立变异可被回归测试精准击杀。
+  - 预期 2：完整 `bash scripts/ci.sh` 在干净克隆上退出 `0`（`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移、`.mbti` 零分叉、既有测试零删减），`M-02` 具备标为 `已完成` 的充分证据。
+  - 预计投入：工作者局部返工约 `10–15` 分钟，验收者局部续验约 `8–10` 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 验收者独立复验、变异实验与对抗探针报告：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-5/verifier_c5_report.txt`
+  - 更新后的验收记录（含 `DEF-03` 卡片与局部保留清单）：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`
+  - 更新后的设计文档与状态头：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 12 分钟
+- **下一步**：主 agent 续用 `M-02-S2` 工作者（按「验收的范围与局部保留续验」转述 `DEF-03` 与「下一步要达成的结果」），完成局部返工、全量 `bash scripts/ci.sh` 并将 `M-02` 重新标为 `待审` 后派发 Cycle 6 验收者局部续验。
+
+## 派发 · 主 agent（续用工作者 · M-02-S2 局部返工 #1）
+
+- **派发对象**：续用同一工作者 `78513c84-2ee8-45ba-aa3f-79d18cb6237f`（`M-02-S2` 首次局部返工，闭合 `DEF-03`）
+- **模型与强度**：Gemini 4 Neon (High)（`send_message` 续用原上下文）
+- **派发状态**：`status: 实现中`、`cycle: 5/8`、`current-milestone: M-02`（`开放`）、`milestones: 1/4`、`risks: 3/6`、`progress: 12, 10, 9, 9, 7, 7`、`next-step: M-02-S2`
+- **结论摘要（上圈 c=5）**：`不接受`（首次退回，不提请复评；检出 1 项阻塞实现缺陷 `DEF-03`，其余已核验通过成果局部保留）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待续用工作者闭合 `DEF-03`（Case A/B/C/D/E）、跑通完整 `bash scripts/ci.sh`、重标 `M-02` 为 `待审` 并提交检查点与「工作者提案」。
+
+## Cycle 6 · 工作者（M-02-S2 局部返工 #1 · 闭合 DEF-03）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-02-S2` 局部返工，闭合阻塞缺陷 `DEF-03`（Case A/B/C/D 跨 `MergedEntity` 双向 Theorem 1 展开与 Case E 具体成员 RSM `version_property` 守卫列对称性），先红后绿回归验证通过，完整 `bash scripts/ci.sh` 在代码检查点 `fba595009d9fc3dd140001a252317460bbdee3c3` 上退出 `0`（`wasm-gc 56/56`、`native 562/562`、`js 561/561`、`.mbti` 零漂移零分叉、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移），已将设计文档第 6 节 `M-02` 重新标为 `待审` 并提交「工作者提案」交由 Cycle 6 独立验收者局部续验。
+- **上一轮预期核对**：不适用（由 Cycle 6 独立验收者按 Cycle 5 写下的预期逐条核对）。
+- **本轮预期与预计投入**：不适用（工作者不作继续判断）。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点提交：`fba595009d9fc3dd140001a252317460bbdee3c3`
+  - 修复前红证据：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-6/red_before_fix.txt`
+  - 修复后全量门禁证据：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-6/worker_m02_s2_c6_ci.txt`
+  - 工作者提案：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`（末尾「工作者提案」段）
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 7 分钟
+- **下一步**：交由 Cycle 6 独立验收者局部续验 `M-02-S2`（闭合 `DEF-03`）与 `M-02`（`待审`）。
