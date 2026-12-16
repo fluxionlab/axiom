@@ -1,0 +1,46 @@
+diff --git a/src/async_computations/pkg.generated.mbti b/src/async_computations/pkg.generated.mbti
+index 21bea68..fec98a3 100644
+--- a/src/async_computations/pkg.generated.mbti
++++ b/src/async_computations/pkg.generated.mbti
+@@ -339,6 +339,7 @@ pub(all) enum SettleOutcome {
+   StaleAttemptIgnored(process_name~ : String, host_entity~ : String, record_id~ : String, expected_fence~ : Int64, actual_fence~ : Int64?)
+   AlreadySettled(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64, settled_as~ : String)
+   HostNotFound(process_name~ : String, host_entity~ : String, record_id~ : String)
++  HostConditionUnsatisfied(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64)
+ }
+ 
+ // Type aliases
+diff --git a/src/core/pkg.generated.mbti b/src/core/pkg.generated.mbti
+index cb4a44f..7124a26 100644
+--- a/src/core/pkg.generated.mbti
++++ b/src/core/pkg.generated.mbti
+@@ -524,8 +524,10 @@ pub(all) struct ExternalProcessSpec {
+   on_failed : Array[FieldPatchSpec]
+   on_cancelled : Array[FieldPatchSpec]
+   on_expired : Array[FieldPatchSpec]
++  co_owned_properties : Array[String]
++  settle_host_match : BoolExp?
+ }
+-pub fn ExternalProcessSpec::new(name~ : String, host_entity~ : String, attempt_fence_property~ : String, outbox_topic~ : String, state_property? : String?, trigger_state? : String?, trigger_match? : BoolExp?, trigger_interaction_names? : Array[String], input_projection? : Array[String], timeout_ms? : Int64?, on_started? : Array[FieldPatchSpec], on_completed? : Array[FieldPatchSpec], on_failed? : Array[FieldPatchSpec], on_cancelled? : Array[FieldPatchSpec], on_expired? : Array[FieldPatchSpec]) -> Self
++pub fn ExternalProcessSpec::new(name~ : String, host_entity~ : String, attempt_fence_property~ : String, outbox_topic~ : String, state_property? : String?, trigger_state? : String?, trigger_match? : BoolExp?, trigger_interaction_names? : Array[String], input_projection? : Array[String], timeout_ms? : Int64?, on_started? : Array[FieldPatchSpec], on_completed? : Array[FieldPatchSpec], on_failed? : Array[FieldPatchSpec], on_cancelled? : Array[FieldPatchSpec], on_expired? : Array[FieldPatchSpec], co_owned_properties? : Array[String], settle_host_match? : BoolExp?) -> Self
+ 
+ #derive(Eq, @debug.Debug)
+ pub(all) enum FieldPatchExpr {
+diff --git a/src/runtime/pkg.generated.mbti b/src/runtime/pkg.generated.mbti
+index 23d5e7b..2c5297e 100644
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+@@ -421,10 +421,13 @@ pub fn ControllerConfig::new(run_retention_after_dispatch? : Bool, retention_bat
+ pub struct DerivedFieldGuard {
+   // private fields
+ }
++pub fn DerivedFieldGuard::check_action_create(Self, String, Map[String, @driver.SqlValue], @core.InteractionVisibility) -> Unit raise RuntimeError
++pub fn DerivedFieldGuard::check_action_update(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue], @core.InteractionVisibility) -> Unit raise RuntimeError
+ pub fn DerivedFieldGuard::check_delete(Self, String) -> Unit raise RuntimeError
+ pub fn DerivedFieldGuard::check_relation_delete(Self, String) -> Unit raise RuntimeError
+ pub fn DerivedFieldGuard::check_relation_write(Self, String, Map[String, @driver.SqlValue]) -> Unit raise RuntimeError
+ pub fn DerivedFieldGuard::check_write(Self, String, Map[String, @driver.SqlValue]) -> Unit raise RuntimeError
++pub fn DerivedFieldGuard::co_owned_guard_columns(Self, String, String) -> Array[String]?
+ pub fn DerivedFieldGuard::from_schema(@core.Schema) -> Self
+ pub fn DerivedFieldGuard::is_derived_entity(Self, String) -> Bool
+ pub fn DerivedFieldGuard::is_derived_field(Self, String, String) -> Bool

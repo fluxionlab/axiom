@@ -308,3 +308,64 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 13 分钟
 - **下一步**：交由 Cycle 4 独立验收者局部续验 `M-02-S1`（闭合 `DEF-01`/`DEF-02` 并评估退休 `R-03`）。
+
+## 派发 · 主 agent（验收者 · 圈 c=4 / M-02-S1 局部续验）
+
+- **派发对象**：验收者（圈 `c=4`，局部续验 `M-02-S1` 检查点 `1d8b71c`、`DEF-01`/`DEF-02` 闭合及风险 `R-03`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 3/8` -> 待验收者推进至 `4/8`、`current-milestone: M-02`（`开放`）
+- **结论摘要（步 M-02-S1 局部返工 #1）**：续用工作者已提交检查点 `1d8b71c` 与证据 `01cc709` 并写入「工作者提案」
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在干净克隆上完成 `c=4` 局部续验并给出结论。
+
+## Cycle 4 · 验收者（M-02-S1 局部续验）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`（代码检查点 `1d8b71ca238ba45763a5982947745f851a593533` 在干净克隆上通过完整 `bash scripts/ci.sh`、对抗性代码审查、4 项独立负向变异实验与 Probe P1 精确错误核验；阻塞缺陷 `DEF-01` 与 `DEF-02` 均已闭合，`REQ-04` 与 `REQ-05` 闭合，风险 `R-03` 标记 `已退休` [`risks: 2/6 -> 3/6`]；进度量 `剩余未闭合编号要求数(down): 12, 10, 9, 9 -> 7`；`cycle: 3/8 -> 4/8`；`M-02` 维持 `开放`，`next-step` 推进至 `M-02-S2`）。
+- **上一轮预期核对**（对照 Cycle 3 验收记录写下的 Cycle 4 预期）：
+  - 预期 1（`DEF-01` 闭合：多状态共享同一触发事件且当前态 `host_match` 为假而他态 `host_match` 为真时在 SQLite + PostgreSQL、`native` + `js` 稳定 `Skip`，非法态仍报 `StateCasMismatch`）：**命中**（干净克隆 `src/computations/record_state_machine.mbt:978-1051` 按 `cur_state` 先分区再求值 `host_match` 闭合全部 5 条分支，全量 `bash scripts/ci.sh` `native 550/550` / `js 549/549` 全绿，独立负向变异 M1 破坏早退 `Skip` 精准击杀 `EXIT=2`；见 `evidence/cycle-4/verifier_c4_report.txt`）。
+  - 预期 2（`DEF-02` 闭合：RSM `state_property` 与 `version_property` 声明 `nullable=false` 在 SQLite `PRAGMA table_info` + 原始 `INSERT NULL` 拒收与 PostgreSQL `information_schema.columns` + 原始 `INSERT NULL` 拒收均真实生效，覆盖普通实体、关系连接表与 Merged 场景）：**命中**（单一权威 `Schema::insert_materialized_rsm_fields` / `merged_record_owners` 贯通 `table_map.mbt`、`rsm_init.mbt` 与 `migration/column_promotion.mbt`；Probe P1 实证 10/10 原始 SQL `INSERT NULL` 拒收均为精确 `@driver.DriverError::NotNullViolation`；负向变异 M2 禁用 `rsm_init.mbt` 触发真实 DB `NOT NULL` 拦截 `RuntimeError.Storage`、M3 禁用 `table_map.mbt` 排除触发 `PRAGMA table_info` 失败、M4 回退 `column_promotion.mbt` 触发 PG `migration_v2_modular_generative_fuzz` `takeoverRsmBackfill` fresh-twin 失败，均精准击杀 `EXIT=2`；见 `evidence/cycle-4/verifier_c4_report.txt`）。
+  - 预期 3（全部既有 RSM 合约/模糊测试、`src/migration` 全量测试、三目标 `--deny-warn`、`moon fmt --check`、`moon info` 零分叉与 `AXIOM_Q06_SNAPSHOT` 哈希零漂移 100% 全绿，具备退休 `R-03` 与闭合 `REQ-04`/`REQ-05` 的充分证据）：**命中**（干净克隆完整 `bash scripts/ci.sh` 耗时 `2m28s` 退出 `0`：`wasm-gc 53/53`、`native 550/550`、`js 549/549`，`AXIOM_Q06_SNAPSHOT` 三项哈希与基线逐字符一致，零删减测试、零越界改动；见 `evidence/cycle-4/verifier_c4_report.txt`）。
+  - 预计投入核对：工作者预计 `12–18m`、实测 `~13m`（命中）；验收者预计 `8–10m`、实测 `~10m`（命中）。
+- **同类缺陷检索行**：
+  - `缺陷 | REQ-04 / D-04（host_match 不满足必 Skip） | 状态模型缺维度·src/computations | 多源状态共享同一触发事件且当前态 host_match 为假而他态 host_match 为真 | DEF-01（已关闭） | 1d8b71c / evidence/cycle-4/verifier_c4_report.txt`
+  - `缺陷 | REQ-05 / D-05（RSM state_property/version_property 真实 DB NOT NULL） | 多副本漂移·跨模块 | storage/table_map.mbt 与 migration/column_promotion.mbt 对插入即物化 RSM 列仍强制 nullable=true 且缺物理元数据与原始 INSERT NULL 负控 | DEF-02（已关闭） | 1d8b71c / evidence/cycle-4/verifier_c4_report.txt`
+- **本轮预期与预计投入**（Cycle 5 `M-02-S2`）：
+  - 预期 1：`REQ-06` 声明层（`ExternalProcessSpec.co_owned_properties` / `settle_host_match`）、编译校验（Theorem 1 与 Pass 3）、`DerivedFieldGuard` 受控协同写正负控矩阵与 `settle_host_match` 幂等返回 `SettleOutcome::HostConditionUnsatisfied`（零写库）在 SQLite + PostgreSQL、`native` + `js` 与 `src/core` `wasm-gc` 100% 通过。
+  - 预期 2：`MigrationManifest` 对 `co_owned_properties` / `settle_host_match` 默认省略（`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移）、非默认编码改变哈希，`src/facade.mbt` 完整重导出且 `.mbti` 三目标零分叉。
+  - 预期 3：完整 `bash scripts/ci.sh` 退出 `0`，`M-02` 标为 `待审` 且未越界改动 `M-03`（`REQ-07..REQ-10`），交付干净检查点提交。
+  - 预计投入：工作者约 `22–28` 分钟，验收者约 `12–15` 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 验收者独立复验、变异实验与探针报告：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-4/verifier_c4_report.txt`
+  - 更新后的验收记录：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`
+  - 更新后的设计文档与状态头：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 10 分钟
+- **下一步**：主 agent 核对状态头与验收记录一致后，派发新工作者执行 `M-02-S2`（Cycle 5）。
+
+## 派发 · 主 agent（工作者 · M-02-S2）
+
+- **派发对象**：工作者（`M-02-S2`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 4/8`、`current-milestone: M-02`（`开放`）、`milestones: 1/4`、`risks: 3/6`（`R-03` 已退休）、`progress: 12, 10, 9, 9, 7`、`next-step: M-02-S2`
+- **结论摘要（上圈 c=4）**：`接受`（`DEF-01`/`DEF-02` 闭合、`REQ-04`/`REQ-05` 闭合、`R-03` 退休，进度 `9 -> 7`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待新工作者完成 `M-02-S2`（`REQ-06` 与 `M-02` 完整 `bash scripts/ci.sh` 待审收口），提交检查点与「工作者提案」。
+
+## Cycle 5 · 工作者（M-02-S2）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-02-S2`（`REQ-06`：`ExternalProcessSpec.co_owned_properties` 受控协同写、`ExternalProcessSpec.settle_host_match` 与 `SettleOutcome::HostConditionUnsatisfied` 零写库幂等跳过、超时触发对齐、Pass 3 活跃分析与 `MigrationManifest` 非默认编码），全量 `bash scripts/ci.sh` 通过（`wasm-gc 55/55`、`native 559/559`、`js 558/558`、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移），已将设计文档第 6 节 `M-02` 标为 `待审`，交付代码检查点 `95e5a025772a54b3a7186ff765fac3f0d2a0d6ec` 与「工作者提案」交由 Cycle 5 独立验收者判定。
+- **上一轮预期核对**：不适用（由 Cycle 5 独立验收者按 Cycle 4 写下的预期逐条核对）。
+- **本轮预期与预计投入**：不适用（工作者不作继续判断）。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点提交：`95e5a025772a54b3a7186ff765fac3f0d2a0d6ec`
+  - 工作者提案：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`（末尾「工作者提案」段）
+  - 完整门禁与接口差异证据：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-5/worker_m02_s2_ci.txt`、`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-5/mbti_diff.txt`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 24 分钟
+- **下一步**：交由 Cycle 5 独立验收者复验 `M-02-S2` 与 `M-02`（`待审`）。

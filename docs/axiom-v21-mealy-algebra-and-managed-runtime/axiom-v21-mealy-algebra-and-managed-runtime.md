@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 3/8
+cycle: 4/8
 current-milestone: M-02
 milestones: 1/4
-risks: 2/6
-progress: 剩余未闭合编号要求数(down): 12, 10, 9, 9
+risks: 3/6
+progress: 剩余未闭合编号要求数(down): 12, 10, 9, 9, 7
 reentries: 0
-next-step: M-02-S1（局部返工闭合 DEF-01 多状态共享事件 host_match 判定与 DEF-02 RSM state_property/version_property 真实 DB NOT NULL DDL + 双库元数据与原始 INSERT NULL 负控 + R-03 复验）
+next-step: M-02-S2
 ```
 
 # 设计文档：Axiom v2.1 声明式准入、Mealy 状态机代数闭合与托管运行时（Q-02）
@@ -197,7 +197,7 @@ next-step: M-02-S1（局部返工闭合 DEF-01 多状态共享事件 host_match 
 |---|---|---|---|---|
 | `R-01` | MoonBit 1.0 是否允许 `pub(open) trait RecordReader` 与带可选默认参数的同名固有方法共存 | `D-01` | 立项期 `moonc` Probe E 实测零警告通过（`evidence/d0/exp_03_moonbit_syntax_probe.txt`） | 已退休 |
 | `R-02` | `suberror RuntimeError::AdmissionDenied` 扩展可选诊断字段是否触发大量既有测试编译破损 | `D-02` | 立项期全仓审计证实仅 3 处测试构造点需适配、全部外部模式匹配已用 `..`（`evidence/d0/exp_04_unit_cost.txt`） | 已退休 |
-| `R-03` | `RecordStateMachine` 插入即原子物化初始 `state_property` 与 `version_property = 0` 后，是否与既有 RSM 单测/模糊测试及迁移重建产生重复 `Update` 事件或预期差异 | `D-05` | 在 `M-02-S1` 实现 `compute_full` 幂等跳过并在双库实跑全量 `v2_record_state_machine_contract_test`、`v2_record_state_machine_fuzz_test` 与 `src/migration` 全量单测；若某旧测试显式断言 `Create` 后多一条 `Update` 初算事件，核对契约并区分有/无 `compute_value_name` 路径 | 开放 |
+| `R-03` | `RecordStateMachine` 插入即原子物化初始 `state_property` 与 `version_property = 0` 后，是否与既有 RSM 单测/模糊测试及迁移重建产生重复 `Update` 事件或预期差异 | `D-05` | 已在 `M-02-S1`（检查点 `1d8b71c`）实现真实 DB `NOT NULL` DDL、插入即原子物化、`compute_full` 幂等跳过与 `column_promotion.mbt` 同类对齐，干净克隆全量 `bash scripts/ci.sh`（`wasm-gc 53/53`、`native 550/550`、`js 549/549`，含全部 RSM 合约/模糊测试及 `migration_v2_modular_generative_fuzz` PG/SQLite fresh-twin 对齐）零回归通过（`evidence/cycle-4/verifier_c4_report.txt`） | 已退休 |
 | `R-04` | `PostCommitContext` 临时借用 `Controller` 与 `ManagedWorker` 组装在原生 Perceus 高频创建-派发-擦除-销毁循环下是否出现任何隐性引用计数环或 RSS 漂移 | `D-07`, `D-09` | 在 `M-03-S1` / `M-03-S2` 扩充 `src/perceus_stress_test.mbt` 覆盖 `PostCommitContext` 派发/擦除与 `ManagedWorker` 全周期，实测 200 vs 600 轮原生 RSS 零线性增长 | 开放 |
 | `R-05` | `_ScheduledTrigger_` 显式延期双路径（路径 A 显式 `defer_scheduled_trigger` 信号 vs 路径 B `target_interaction` 改写 `due_at_property` 触发 `before_commit` upsert）在同时配置 `target_event_source` 或 `on_due_patches` 时是否正确短路到期动作、保持 `attempts = 0` 且在下次到期正常唤醒 | `D-08` | 在 `M-03-S1` 于 `execute_spec_trigger_with_dispatch` Step 2 返回后即执行路径 A/B 检测与短路（跳过 `save_trigger_dispatch_progress` / `target_event_source` / `on_due_patches`），并在 SQLite + PG 双库覆盖纯 `target_interaction` 及组合 `target_event_source + on_due_patches` 场景，实证连续 `max_retries + 5` 次延期 `attempts` 恒为 `0`、永不进入 `DeadLetter` 且最终到期正常 `Fired`（且既有 `recurring_reminder` 零回归） | 开放 |
 | `R-06` | `MigrationManifest` 新增全部可选非默认字段（`violation_code`、`from_states`、`host_match`、`initial_state_rules`、`co_owned_properties`、`settle_host_match`、`auto_erase_subject`）是否导致 `AXIOM_Q06_SNAPSHOT` 哈希漂移，以及 `ManagedWorker` PG Advisory Lock 双连接互斥是否稳定无锁泄漏 | `D-02`, `D-04`, `D-05`, `D-06`, `D-07`, `D-09` | 每个里程碑复验 `AXIOM_Q06_SNAPSHOT` `v1_model_hash` / `v2_model_hash` / `diff_hash` 与基线逐字符一致，并在 `M-03-S2` 通过真实 PG（`127.0.0.1:55439`）双连接池确定性握手验证并发 `poll_triggers_once` 严格互斥与异常路径释放锁 | 开放 |
@@ -262,7 +262,7 @@ next-step: M-02-S1（局部返工闭合 DEF-01 多状态共享事件 host_match 
 | 里程碑 | 状态 | 可观察结果 | 覆盖要求 | 前置 | 验收命令 | 退休风险 | 进度量与估算 | 初始步划分 |
 |---|---|---|---|---|---|---|---|---|
 | `M-01` | `已完成` | 8 类型统一实现 `RecordReader`；`PolicyDecision` + `Condition.violation_code` + 结构化 `AdmissionDenied`/`ActionRejected` 生效且脱敏；`RelatedRecordLock` 无死锁锁父子入快照并同步 manifest | `REQ-01`, `REQ-02`, `REQ-03` | 无 | `src/core` `wasm-gc` + 受影响包双目标；待审时 `bash scripts/ci.sh` | — | `剩余未闭合编号要求数(down)`: `12 -> 9`，估算 `2` 圈（竖切片） | `M-01-S1`（`REQ-01` + `REQ-02`）；`M-01-S2`（`REQ-03` + `M-01` 完整门禁） |
-| `M-02` | `开放` | `BoolExp::FieldRef`、Mealy `from_states` + `host_match`、`initial_state_rules` + 插入即原子物化 `NOT NULL` 初态/版本号 0、`ExternalProcess` `co_owned_properties` 受控协同写与 `settle_host_match` 幂等跳过闭合 | `REQ-04`, `REQ-05`, `REQ-06` | `M-01` | `src/core` `wasm-gc` + 受影响包双目标；待审时 `bash scripts/ci.sh` | `R-03` | `剩余未闭合编号要求数(down)`: `9 -> 6`，估算 `2` 圈 | `M-02-S1`（`REQ-04` + `REQ-05`）；`M-02-S2`（`REQ-06` + `M-02` 完整门禁） |
+| `M-02` | `待审` | `BoolExp::FieldRef`、Mealy `from_states` + `host_match`、`initial_state_rules` + 插入即原子物化 `NOT NULL` 初态/版本号 0、`ExternalProcess` `co_owned_properties` 受控协同写与 `settle_host_match` 幂等跳过闭合 | `REQ-04`, `REQ-05`, `REQ-06` | `M-01` | `src/core` `wasm-gc` + 受影响包双目标；待审时 `bash scripts/ci.sh` | `R-03` | `剩余未闭合编号要求数(down)`: `9 -> 6`，估算 `2` 圈 | `M-02-S1`（`REQ-04` + `REQ-05`）；`M-02-S2`（`REQ-06` + `M-02` 完整门禁） |
 | `M-03` | `开放` | 零环 `PostCommitContext` 与同事务自动擦除、`InteractionVisibility::Internal`、`_ScheduledTrigger_` 显式延期重排、无损 `Int64` `ExternalProcessCommand`、多 Topic 单 SQL `OutboxEngine`、零环 `ManagedWorker` 与 `TransactionalAudit` 批次审计回调闭合 | `REQ-07`, `REQ-08`, `REQ-09`, `REQ-10` | `M-02` | `src/core` `wasm-gc` + 受影响包双目标 + 原生 Perceus 压测；待审时 `bash scripts/ci.sh` | `R-04`, `R-05`, `R-06` | `剩余未闭合编号要求数(down)`: `6 -> 2`，估算 `2` 圈 | `M-03-S1`（`REQ-07` + `REQ-08`）；`M-03-S2`（`REQ-09` + `REQ-10` + `M-03` 完整门禁） |
 | `M-04` | `开放` | B1/B2/B3 全仓门面与接口卫生闭合、架构红线终检、合并最新 `origin/axiom-v2-1`、完整 `bash scripts/ci.sh` 通过并经 `--base axiom-v2-1` PR 合入，在 `origin/axiom-v2-1` 干净克隆终验全绿 | `REQ-11`, `REQ-12` | `M-03` | `origin/axiom-v2-1` 干净克隆上完整 `bash scripts/ci.sh` + `gh pr view` + `git merge-base` | — | `剩余未闭合编号要求数(down)`: `2 -> 0`，估算 `1` 圈 | `M-04-S1`（`REQ-11` + `REQ-12` 合入与终验） |
 
