@@ -14,6 +14,10 @@ pub let clock_tick_event_record_name : String
 
 pub fn computation_spec_kind_key(@core.ComputationSpec) -> String
 
+pub fn decode_entity_patch_json(@core.Schema, String, @json.Json, options? : @storage.JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise RuntimeError
+
+pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise RuntimeError
+
 pub fn extract_deferred_trigger_due_at_ms(DispatchResult) -> Int64?
 
 pub fn is_post_commit_phase_complete(DispatchResult) -> Bool
@@ -366,6 +370,8 @@ pub async fn Controller::count(Self, String, match_exp? : @storage.MatchExp) -> 
 pub async fn Controller::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub async fn Controller::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub fn Controller::decode_entity_patch_json(Self, String, @json.Json, options? : @storage.JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise RuntimeError
+pub fn Controller::decode_interaction_payload_json(Self, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise RuntimeError
 pub async fn Controller::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
 pub fn Controller::dialect(Self) -> @driver.Dialect
@@ -374,6 +380,7 @@ pub async fn Controller::dispatch_event_source(Self, String, InteractionContext,
 pub async fn Controller::dispatch_internal(Self, String, InteractionContext, credential? : InternalDispatchCredential, options? : DispatchOptions) -> DispatchResult raise RuntimeError
 pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
 pub fn Controller::effective_update_old_record_policy(Self, String) -> @storage.UpdateOldRecordPolicy
+pub fn Controller::encode_record_json(Self, String, @storage.Record, options? : @storage.RecordJsonEncodeOptions) -> @json.Json
 pub async fn Controller::erase_subject(Self, String, String, PiiErasureMode, options? : DispatchOptions) -> SubjectErasureReport raise RuntimeError
 pub async fn Controller::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> @storage.Record? raise RuntimeError
 pub async fn Controller::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError

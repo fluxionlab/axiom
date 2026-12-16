@@ -21,11 +21,17 @@ pub fn compile_managed_index_ddl(SchemaDialect, ManagedIndexSpec, Map[String, Co
 
 pub fn decode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise StorageError
 
+pub fn decode_entity_fields_json(@core.Schema, String, @json.Json, options? : JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise StorageError
+
+pub fn decode_interaction_payload_fields_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise StorageError
+
 pub fn dispatch_idempotency_key_hash(String) -> String
 
 pub let dispatch_idempotency_table_name : String
 
 pub fn encode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise StorageError
+
+pub fn encode_record_json(@core.Schema, String, Record, options? : RecordJsonEncodeOptions) -> @json.Json
 
 pub let external_blob_ref_marker_key : String
 
@@ -184,6 +190,12 @@ pub(all) struct CompiledCustomMatch {
   params : Array[@driver.SqlValue]
 }
 pub fn CompiledCustomMatch::new(String, params? : Array[@driver.SqlValue]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DecimalJsonMode {
+  AlwaysString
+  Number
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DispatchIdempotencyClaimOutcome {
@@ -424,6 +436,23 @@ pub fn InMemoryBlobStore::put_count(Self) -> Int32
 pub impl ExternalBlobStore for InMemoryBlobStore
 
 #derive(Eq, @debug.Debug)
+pub(all) enum Int64JsonMode {
+  SafeOrString
+  AlwaysString
+  LossyNumber
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JsonDecodeOptions {
+  allow_unknown_fields : Bool
+  require_non_null_fields : Bool
+  allow_id_field : Bool
+  accept_int64_strings : Bool
+}
+pub fn JsonDecodeOptions::default() -> Self
+pub fn JsonDecodeOptions::new(allow_unknown_fields? : Bool, require_non_null_fields? : Bool, allow_id_field? : Bool, accept_int64_strings? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedConstraintKind {
   Unique
   PartialUnique
@@ -621,6 +650,16 @@ pub fn Record::get_related_one(Self, String) -> RelatedRecord?
 pub fn Record::get_relation(Self, String) -> HydratedRelation?
 pub fn Record::id(Self) -> String?
 pub fn Record::new(fields? : Map[String, @driver.SqlValue], relations? : Map[String, HydratedRelation]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordJsonEncodeOptions {
+  int64_mode : Int64JsonMode
+  decimal_mode : DecimalJsonMode
+  include_relations : Bool
+  include_null_fields : Bool
+}
+pub fn RecordJsonEncodeOptions::default() -> Self
+pub fn RecordJsonEncodeOptions::new(int64_mode? : Int64JsonMode, decimal_mode? : DecimalJsonMode, include_relations? : Bool, include_null_fields? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RecordMutationEvent {
