@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 7/8
-current-milestone: M-03
-milestones: 2/4
-risks: 4/6
-progress: 剩余未闭合编号要求数(down): 12, 10, 9, 9, 7, 7, 6, 4
+cycle: 8/8
+current-milestone: M-04
+milestones: 3/4
+risks: 6/6
+progress: 剩余未闭合编号要求数(down): 12, 10, 9, 9, 7, 7, 6, 4, 2
 reentries: 0
-next-step: M-03-S2
+next-step: M-04-S1
 ```
 
 # 设计文档：Axiom v2.1 声明式准入、Mealy 状态机代数闭合与托管运行时（Q-02）
@@ -198,9 +198,9 @@ next-step: M-03-S2
 | `R-01` | MoonBit 1.0 是否允许 `pub(open) trait RecordReader` 与带可选默认参数的同名固有方法共存 | `D-01` | 立项期 `moonc` Probe E 实测零警告通过（`evidence/d0/exp_03_moonbit_syntax_probe.txt`） | 已退休 |
 | `R-02` | `suberror RuntimeError::AdmissionDenied` 扩展可选诊断字段是否触发大量既有测试编译破损 | `D-02` | 立项期全仓审计证实仅 3 处测试构造点需适配、全部外部模式匹配已用 `..`（`evidence/d0/exp_04_unit_cost.txt`） | 已退休 |
 | `R-03` | `RecordStateMachine` 插入即原子物化初始 `state_property` 与 `version_property = 0` 后，是否与既有 RSM 单测/模糊测试及迁移重建产生重复 `Update` 事件或预期差异 | `D-05` | 已在 `M-02-S1`（检查点 `1d8b71c`）实现真实 DB `NOT NULL` DDL、插入即原子物化、`compute_full` 幂等跳过与 `column_promotion.mbt` 同类对齐，干净克隆全量 `bash scripts/ci.sh`（`wasm-gc 53/53`、`native 550/550`、`js 549/549`，含全部 RSM 合约/模糊测试及 `migration_v2_modular_generative_fuzz` PG/SQLite fresh-twin 对齐）零回归通过（`evidence/cycle-4/verifier_c4_report.txt`） | 已退休 |
-| `R-04` | `PostCommitContext` 临时借用 `Controller` 与 `ManagedWorker` 组装在原生 Perceus 高频创建-派发-擦除-销毁循环下是否出现任何隐性引用计数环或 RSS 漂移 | `D-07`, `D-09` | 阶段 1（`PostCommitContext` 借用 + `auto_erase_subject`）已在 Cycle 7（检查点 `1b78140`）原生 Perceus 200 vs 600 轮实测通过（max RSS `11.83 MB -> 11.93 MB`，`+96 KiB`，零线性泄漏，`evidence/cycle-7/verifier_c7_report.txt`）；阶段 2（`ManagedWorker` 全周期压测）在 `M-03-S2` 补齐后退休 | 开放 |
+| `R-04` | `PostCommitContext` 临时借用 `Controller` 与 `ManagedWorker` 组装在原生 Perceus 高频创建-派发-擦除-销毁循环下是否出现任何隐性引用计数环或 RSS 漂移 | `D-07`, `D-09` | 阶段 1（`PostCommitContext` 借用 + `auto_erase_subject`）已在 Cycle 7（`1b78140`）原生 Perceus 200 vs 600 轮实测通过（max RSS `11.83 MB -> 11.93 MB`，`+96 KiB`）；阶段 2（`ManagedWorker` + `TransactionalAudit` 全周期压测）已在 Cycle 8（`881169a`）干净克隆原生 Perceus 200 vs 600 轮实测通过（max RSS `18,481,152 B -> 18,120,704 B` [`-352 KiB`]，peak footprint `10,076,688 B -> 9,716,240 B` [`-352 KiB`]，静态引用链严格单向零环，`evidence/cycle-8/verifier_c8_report.txt`） | 已退休 |
 | `R-05` | `_ScheduledTrigger_` 显式延期双路径（路径 A 显式 `defer_scheduled_trigger` 信号 vs 路径 B `target_interaction` 改写 `due_at_property` 触发 `before_commit` upsert）在同时配置 `target_event_source` 或 `on_due_patches` 时是否正确短路到期动作、保持 `attempts = 0` 且在下次到期正常唤醒 | `D-08` | 已在 `M-03-S1`（检查点 `1b78140`）实现 `execute_spec_trigger_with_dispatch` Step 2 路径 A/B 短路检测，经 SQLite + PG 双库双目标（含连续 `max_retries + 5` 次延期、先失败再延期重置 `attempts=0`/`last_error=None`、独立对抗探针 P3a–P3c 及负向变异 M5/M6 精准击杀）与既有周期任务零回归实证（`evidence/cycle-7/verifier_c7_report.txt`） | 已退休 |
-| `R-06` | `MigrationManifest` 新增全部可选非默认字段（`violation_code`、`from_states`、`host_match`、`initial_state_rules`、`co_owned_properties`、`settle_host_match`、`auto_erase_subject`）是否导致 `AXIOM_Q06_SNAPSHOT` 哈希漂移，以及 `ManagedWorker` PG Advisory Lock 双连接互斥是否稳定无锁泄漏 | `D-02`, `D-04`, `D-05`, `D-06`, `D-07`, `D-09` | 每个里程碑复验 `AXIOM_Q06_SNAPSHOT` `v1_model_hash` / `v2_model_hash` / `diff_hash` 与基线逐字符一致，并在 `M-03-S2` 通过真实 PG（`127.0.0.1:55439`）双连接池确定性握手验证并发 `poll_triggers_once` 严格互斥与异常路径释放锁 | 开放 |
+| `R-06` | `MigrationManifest` 新增全部可选非默认字段（`violation_code`、`from_states`、`host_match`、`initial_state_rules`、`co_owned_properties`、`settle_host_match`、`auto_erase_subject`）是否导致 `AXIOM_Q06_SNAPSHOT` 哈希漂移，以及 `ManagedWorker` PG Advisory Lock 双连接互斥是否稳定无锁泄漏 | `D-02`, `D-04`, `D-05`, `D-06`, `D-07`, `D-09` | 已在 Cycle 8（`881169a`）干净克隆全量 `bash scripts/ci.sh` 验证 `AXIOM_Q06_SNAPSHOT` 三项哈希（`v1=3341b4f1...`、`v2=3979ad27...`、`diff=b7123ddb...`）与基线逐字符一致，并在真实 PG（`127.0.0.1:55439`）双独立连接池确定性握手下验证并发 `poll_triggers_once` 严格互斥（`triggers_skipped_due_to_lock=true`、`active_advisory_lock_count` `1` vs `0`）与异常路径 `errdefer` 无条件释放锁（`evidence/cycle-8/verifier_c8_report.txt`） | 已退休 |
 
 ## 5. 验收契约
 
@@ -263,8 +263,8 @@ next-step: M-03-S2
 |---|---|---|---|---|---|---|---|---|
 | `M-01` | `已完成` | 8 类型统一实现 `RecordReader`；`PolicyDecision` + `Condition.violation_code` + 结构化 `AdmissionDenied`/`ActionRejected` 生效且脱敏；`RelatedRecordLock` 无死锁锁父子入快照并同步 manifest | `REQ-01`, `REQ-02`, `REQ-03` | 无 | `src/core` `wasm-gc` + 受影响包双目标；待审时 `bash scripts/ci.sh` | — | `剩余未闭合编号要求数(down)`: `12 -> 9`，估算 `2` 圈（竖切片） | `M-01-S1`（`REQ-01` + `REQ-02`）；`M-01-S2`（`REQ-03` + `M-01` 完整门禁） |
 | `M-02` | `已完成` | `BoolExp::FieldRef`、Mealy `from_states` + `host_match`、`initial_state_rules` + 插入即原子物化 `NOT NULL` 初态/版本号 0、`ExternalProcess` `co_owned_properties` 受控协同写与 `settle_host_match` 幂等跳过闭合 | `REQ-04`, `REQ-05`, `REQ-06` | `M-01` | `src/core` `wasm-gc` + 受影响包双目标；待审时 `bash scripts/ci.sh` | `R-03` | `剩余未闭合编号要求数(down)`: `9 -> 6`，估算 `2` 圈 | `M-02-S1`（`REQ-04` + `REQ-05`）；`M-02-S2`（`REQ-06` + `M-02` 完整门禁） |
-| `M-03` | `待审` | 零环 `PostCommitContext` 与同事务自动擦除、`InteractionVisibility::Internal`、`_ScheduledTrigger_` 显式延期重排、无损 `Int64` `ExternalProcessCommand`、多 Topic 单 SQL `OutboxEngine`、零环 `ManagedWorker` 与 `TransactionalAudit` 批次审计回调闭合 | `REQ-07`, `REQ-08`, `REQ-09`, `REQ-10` | `M-02` | `src/core` `wasm-gc` + 受影响包双目标 + 原生 Perceus 压测；待审时 `bash scripts/ci.sh` | `R-04`, `R-05`, `R-06` | `剩余未闭合编号要求数(down)`: `6 -> 2`，估算 `2` 圈 | `M-03-S1`（`REQ-07` + `REQ-08`）；`M-03-S2`（`REQ-09` + `REQ-10` + `M-03` 完整门禁） |
-| `M-04` | `开放` | B1/B2/B3 全仓门面与接口卫生闭合、架构红线终检、合并最新 `origin/axiom-v2-1`、完整 `bash scripts/ci.sh` 通过并经 `--base axiom-v2-1` PR 合入，在 `origin/axiom-v2-1` 干净克隆终验全绿 | `REQ-11`, `REQ-12` | `M-03` | `origin/axiom-v2-1` 干净克隆上完整 `bash scripts/ci.sh` + `gh pr view` + `git merge-base` | — | `剩余未闭合编号要求数(down)`: `2 -> 0`，估算 `1` 圈 | `M-04-S1`（`REQ-11` + `REQ-12` 合入与终验） |
+| `M-03` | `已完成` | 零环 `PostCommitContext` 与同事务自动擦除、`InteractionVisibility::Internal`、`_ScheduledTrigger_` 显式延期重排、无损 `Int64` `ExternalProcessCommand`、多 Topic 单 SQL `OutboxEngine`、零环 `ManagedWorker` 与 `TransactionalAudit` 批次审计回调闭合 | `REQ-07`, `REQ-08`, `REQ-09`, `REQ-10` | `M-02` | `src/core` `wasm-gc` + 受影响包双目标 + 原生 Perceus 压测；待审时 `bash scripts/ci.sh` | `R-04`, `R-05`, `R-06` | `剩余未闭合编号要求数(down)`: `6 -> 2`，估算 `2` 圈 | `M-03-S1`（`REQ-07` + `REQ-08`）；`M-03-S2`（`REQ-09` + `REQ-10` + `M-03` 完整门禁） |
+| `M-04` | `待审` | B1/B2/B3 全仓门面与接口卫生闭合、架构红线终检、合并最新 `origin/axiom-v2-1`、完整 `bash scripts/ci.sh` 通过并经 `--base axiom-v2-1` PR 合入，在 `origin/axiom-v2-1` 干净克隆终验全绿 | `REQ-11`, `REQ-12` | `M-03` | `origin/axiom-v2-1` 干净克隆上完整 `bash scripts/ci.sh` + `gh pr view` + `git merge-base` | — | `剩余未闭合编号要求数(down)`: `2 -> 0`，估算 `1` 圈 | `M-04-S1`（`REQ-11` + `REQ-12` 合入与终验） |
 
 **进度量说明**：全任务统一使用单调递减量 `剩余未闭合编号要求数(down)`（初值 `12`，对应 `REQ-01..REQ-12`），各里程碑下同时逐条核对契约中不可由单数字替代的负向变异控制、Perceus 压测、SQL 语句数与哈希零漂移条件。
 

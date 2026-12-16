@@ -547,3 +547,62 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 30 分钟
 - **下一步**：交由 Cycle 8 独立验收者复验 `M-03-S2` 与 `M-03` 全量待审门禁（并评估退休风险 `R-04` 与 `R-06`）。
+
+## 派发 · 主 agent（验收者 · 圈 c=8 / M-03-S2 & M-03 待审）
+
+- **派发对象**：验收者（圈 `c=8`，核验 `M-03-S2` 检查点 `881169a`、`REQ-09`/`REQ-10`、退休 `R-04`/`R-06` 及里程碑 `M-03` 全量门禁）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 7/8` -> 待验收者推进至 `8/8`、`current-milestone: M-03`（`待审`）
+- **结论摘要（步 M-03-S2）**：工作者已提交检查点 `881169a` 与证据 `5b1f9c4`、跑通完整 `bash scripts/ci.sh` 与 Perceus `ManagedWorker` 压测并将 `M-03` 标为 `待审`
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在干净克隆上完成 `c=8` 复验（含 `M-03` 完整门禁）并给出结论。
+
+## Cycle 8 · 验收者（M-03-S2 & M-03 待审）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`（代码检查点 `881169afe3bfcf5f2b1ea88b0887aee90dddc5fc` 在独立干净克隆 `/tmp/axiom-c8-verify` 上通过完整 `bash scripts/ci.sh` [`wasm-gc 58/58`、`native 582/582`、`js 581/581`、`.mbti` 零漂移零分叉、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移、既有测试零删减]、原生 Perceus 200 vs 600 轮 RSS 压测 [`18,481,152 B -> 18,120,704 B`，`-352 KiB`]、3 项独立对抗探针 P1–P3 [`native` + `js`、SQLite + PG 3/3 全绿] 与 6 项独立负向变异控制 M1–M6 [`6/6 KILLED`]；`REQ-09` 与 `REQ-10` 闭合；风险 `R-04` 与 `R-06` 均标为 `已退休` [`risks: 4/6 -> 6/6`]；里程碑 `M-03` 标为 `已完成` [`milestones: 2/4 -> 3/4`]；进度量 `剩余未闭合编号要求数(down): 12, 10, 9, 9, 7, 7, 6, 4 -> 2`；`cycle: 7/8 -> 8/8`；`current-milestone` 推进至 `M-04`，`next-step` 推进至 `M-04-S1`）。
+- **上一轮预期核对**（对照 Cycle 7 验收记录写下的 Cycle 8 预期）：
+  - 预期 1（`REQ-09`：无损 `Int64` `ExternalProcessCommand` 含超 `2^53-1`、多 Topic 单条 SQL `WHERE topic IN (...)` 拦截断言、零环 `ManagedWorker` 含 `verify_topic_closure` 闭合自检、真实 PG Advisory Lock 双连接确定性互斥与异常释放锁、SQLite 互斥及原生 Perceus `ManagedWorker` 200 vs 600 轮 RSS 稳定，在 SQLite + PG、`native` + `js` 正负控 100% 通过）：**命中**（完整 CI 双库双目标全绿；独立 Perceus 200 vs 600 轮 max RSS `-352 KiB` 零线性泄漏；对抗探针 P1 [含 `Int64::{min,max}` 与溢出拒收、JS 舍入兼容] 与 P2 [共享 Topic 多 EP 闭合自检、EP 报错走 `fail_outbox`、自定义无锁驱动 fallback 互斥与错误释放] 在 `native` + `js` 全绿；变异 M1–M4 精准击杀 `rc=2`；见 `evidence/cycle-8/verifier_c8_report.txt`）。
+  - 预期 2（`REQ-10`：`TransactionalAudit` 原生事务级批次审计回调含 4 类多帧合并与净消除、`@secret`/`SecretPii` 脱敏、单次 `dispatch` 与 `run_in_business_transaction` 含 `SAVEPOINT` 回滚排除、同事务写审计表无递归/无 `NestedDispatch`、回调抛错整事务回滚、非 `TransactionalAudit` 不误触发，在 SQLite + PG、`native` + `js` 正负控 100% 通过）：**命中**（完整 CI 双库双目标全绿；对抗探针 P3 在 SQLite + PG、`native` + `js` 实证派生 `Summation`/`RecordStateMachine` 自动 `FullSnapshot` 首帧完整、`Get` 审计、`auto_erase_subject` 联动、`RecordReader` 泛型/Trait 对象调用与多回调原子回滚；变异 M5–M6 精准击杀 `rc=2`；见 `evidence/cycle-8/verifier_c8_report.txt`）。
+  - 预期 3（完整 `bash scripts/ci.sh` 退出 `0`、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移、既有测试零删减、`M-03` 标为 `待审` 且具备退休 `R-04` 与 `R-06` 的充分证据）：**命中**（干净克隆 `bash scripts/ci.sh` 退出 `0` [`2m31s`]，三项哈希逐字符一致，测试文件 `0 deletions`，`M-03` 标为 `已完成`，`R-04` 与 `R-06` 均已退休）。
+  - 预计投入核对：工作者预计 `28–35m`、实测 `~30m`（命中）；验收者预计 `12–16m`、实测 `~10m`（命中）。
+- **本轮预期与预计投入**（Cycle 9 `M-04-S1` & `M-04` 终验）：
+  - 预期 1：相对基线 `d7c99f55754c75939ce1340fa59e6b94f6423883` 的 B1（8 类型 `RecordReader`）、B2（新增 AST/错误枚举与 `AXIOM_Q06_SNAPSHOT` 哈希零漂移）、B3（全部新增公开符号在 `src/facade.mbt` 重导出且 `.mbti` 零漂移零分叉）及架构红线（零 `NestedDispatch`、零 Perceus 环、术语干净、既有测试零删减）残余均为 `0`。
+  - 预期 2：PR 以 `--base axiom-v2-1` 合并（`state = MERGED`），`origin/axiom-v2-1` 包含全部 Q-02 产品提交，且 `origin/main` 与主仓库目录未被触碰。
+  - 预期 3：独立验收者在 `origin/axiom-v2-1` 干净克隆上运行完整 `bash scripts/ci.sh` 退出 `0`（`wasm-gc`、`native`、`js` 全绿、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移），全部核心目标 1–3 与 `REQ-01..REQ-12` 终验通过。
+  - 预计投入：工作者约 `12–18` 分钟，验收者约 `8–12` 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 验收者独立复验、Perceus 压测、对抗探针与变异实验报告：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-8/verifier_c8_report.txt`
+  - 更新后的验收记录（含 `M-04-S1`「下一步要达成的结果」与门禁）：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`
+  - 更新后的设计文档与状态头（`R-04`/`R-06` `已退休`，`M-03` `已完成`，`milestones: 3/4`，`risks: 6/6`，`progress: ..., 2`，`cycle: 8/8`，`current-milestone: M-04`，`next-step: M-04-S1`）：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 10 分钟
+- **下一步**：主 agent 核对状态头与验收记录一致后，新起工作者执行 `M-04-S1`（`REQ-11` 全仓终检与 `REQ-12` 经 PR 合入 `origin/axiom-v2-1` 并标 `M-04` 为 `待审`）。
+
+## 派发 · 主 agent（工作者 · M-04-S1）
+
+- **派发对象**：工作者（`M-04-S1`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 8/8`、`current-milestone: M-04`（`开放`）、`milestones: 3/4`（`M-01`/`M-02`/`M-03` 已完成）、`risks: 6/6`（全部风险已退休）、`progress: 12, 10, 9, 9, 7, 7, 6, 4, 2`、`next-step: M-04-S1`
+- **结论摘要（上圈 c=8）**：`接受`（`REQ-09`/`REQ-10` 闭合、`R-04`/`R-06` 退休、`M-03` 标记 `已完成`，进度 `4 -> 2`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待新工作者完成 `M-04-S1`（`REQ-11` B1/B2/B3 门面与架构红线终检、`REQ-12` 合并最新 `origin/axiom-v2-1`、完整 `bash scripts/ci.sh` 全绿并经 `--base axiom-v2-1` PR 合入 `origin/axiom-v2-1`），标 `M-04` 为 `待审` 并提交检查点与「工作者提案」。
+
+
+## Cycle 9 · 工作者（M-04-S1）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-04-S1`（`REQ-11` 全仓 B1/B2/B3、门面重导出、架构红线与术语卫生清查及 5 处测试名称/注释内部编号清理提交 `102a2044856e4cea078f5f9434727d5009f51a06`；`REQ-12` 合并最新 `origin/axiom-v2-1`、完整 `bash scripts/ci.sh` 全绿并经 PR #9 `--base axiom-v2-1` 合入 `origin/axiom-v2-1` [`f7b3cb666b2630f935c222eafdb0a8c5c31ecb58`]，`origin/main` 维持 `4328fb17a0809d58a42fa670c565a3cbc33bb95d` 未变动），已将 `M-04` 标为 `待审`，交由 Cycle 9 独立验收者在 `origin/axiom-v2-1` 干净克隆上终验。
+- **上一轮预期核对**：不适用（由 Cycle 9 独立验收者对照 Cycle 8 写下的预期逐条核对）。
+- **本轮预期与预计投入**：不适用（工作者不作继续判断）。
+- **偏离说明**：无。
+- **证据位置**：
+  - 合入 `origin/axiom-v2-1` 的最终代码提交：`102a2044856e4cea078f5f9434727d5009f51a06`；合并提交：`f7b3cb666b2630f935c222eafdb0a8c5c31ecb58`（PR `https://github.com/fluxionlab/axiom/pull/9`）
+  - 工作者提案：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`（末尾「工作者提案」段）
+  - 完整 CI、B1/B2/B3 与 PR 合入证据：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-9/ci_full_run.txt`、`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-9/b1_b2_b3_and_redlines_audit.txt`、`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-9/pr_merge_verification.txt`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 11 分钟
+- **下一步**：交由 Cycle 9 独立验收者在 `origin/axiom-v2-1`（`f7b3cb666b2630f935c222eafdb0a8c5c31ecb58`）干净克隆上执行 `M-04` 与全任务终验。

@@ -1,0 +1,9 @@
+=== PR Merge & Git Verification ===
+Merged code HEAD: 102a2044856e4cea078f5f9434727d5009f51a06
+PR URL: https://github.com/fluxionlab/axiom/pull/9
+{"baseRefName":"axiom-v2-1","headRefName":"axiom-v21-mealy-algebra-and-managed-runtime","mergeCommit":{"oid":"f7b3cb666b2630f935c222eafdb0a8c5c31ecb58"},"mergedAt":"2026-12-16T19:01:11Z","number":9,"state":"MERGED","url":"https://github.com/fluxionlab/axiom/pull/9"}
+--- git merge-base --is-ancestor 102a2044856e4cea078f5f9434727d5009f51a06 origin/axiom-v2-1 ---
+EXIT_CODE=0 (is ancestor)
+--- Remote refs ---
+origin/axiom-v2-1: f7b3cb666b2630f935c222eafdb0a8c5c31ecb58
+origin/main:       4328fb17a0809d58a42fa670c565a3cbc33bb95d

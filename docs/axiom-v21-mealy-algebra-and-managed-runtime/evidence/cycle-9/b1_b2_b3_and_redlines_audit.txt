@@ -1,0 +1,69 @@
+=== M-04-S1 B1/B2/B3 & Architecture Redline Audit ===
+HEAD: 102a2044856e4cea078f5f9434727d5009f51a06
+Baseline: d7c99f55754c75939ce1340fa59e6b94f6423883
+
+--- B1: RecordReader pub impl in .mbti (8 required + 1 TransactionalAuditContext = 9) ---
+src/pkg.generated.mbti:pub impl @runtime.RecordReader for ManagedRuntime
+src/runtime/pkg.generated.mbti:pub impl RecordReader for ActionWriteContext
+src/runtime/pkg.generated.mbti:pub impl RecordReader for AfterDispatchContext
+src/runtime/pkg.generated.mbti:pub impl RecordReader for BusinessTransactionScope
+src/runtime/pkg.generated.mbti:pub impl RecordReader for ConditionCheckContext
+src/runtime/pkg.generated.mbti:pub impl RecordReader for Controller
+src/runtime/pkg.generated.mbti:pub impl RecordReader for PostCommitContext
+src/runtime/pkg.generated.mbti:pub impl RecordReader for SideEffectContext
+src/runtime/pkg.generated.mbti:pub impl RecordReader for TransactionalAuditContext
+
+--- B2: AXIOM_Q06_SNAPSHOT hash verification from evidence/cycle-9/ci_full_run.txt ---
+  v1_model_hash: {'3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f'} == {3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f} -> True
+  v2_model_hash: {'3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d'} == {3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d} -> True
+  diff_hash: {'b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf'} == {b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf} -> True
+  All 4 AXIOM_Q06_SNAPSHOT runs (native/js x sqlite/postgres) match baseline hashes byte-for-byte.
+
+--- B3: All newly added subpackage public symbols vs src/pkg.generated.mbti ---
+  src/core/pkg.generated.mbti: enum AutoEraseMode -> root_facade=True
+  src/core/pkg.generated.mbti: struct AutoEraseSubjectSpec -> root_facade=True
+  src/runtime/pkg.generated.mbti: enum PolicyDecision -> root_facade=True
+  src/runtime/pkg.generated.mbti: fn extract_deferred_trigger_due_at_ms -> root_facade=True
+  src/runtime/pkg.generated.mbti: fn read_count -> root_facade=True
+  src/runtime/pkg.generated.mbti: fn read_one -> root_facade=True
+  src/runtime/pkg.generated.mbti: fn read_page -> root_facade=True
+  src/runtime/pkg.generated.mbti: fn read_records -> root_facade=True
+  src/runtime/pkg.generated.mbti: fn read_relations -> root_facade=True
+  src/runtime/pkg.generated.mbti: let max_post_commit_dispatch_depth -> root_facade=True
+  src/runtime/pkg.generated.mbti: let scheduled_trigger_defer_due_at_key -> root_facade=True
+  src/runtime/pkg.generated.mbti: struct AuditRecordDelta -> root_facade=True
+  src/runtime/pkg.generated.mbti: struct InternalDispatchCredential -> root_facade=True
+  src/runtime/pkg.generated.mbti: struct TransactionalAuditContext -> root_facade=True
+  src/runtime/pkg.generated.mbti: trait RecordReader -> root_facade=True
+  src/async_computations/pkg.generated.mbti: fn parse_external_process_command -> root_facade=True
+  src/async_computations/pkg.generated.mbti: struct ExternalProcessCommand -> root_facade=True
+  src/async_computations/pkg.generated.mbti: struct ManagedWorker -> root_facade=True
+  src/async_computations/pkg.generated.mbti: struct ManagedWorkerConfig -> root_facade=True
+  src/async_computations/pkg.generated.mbti: struct ManagedWorkerTickReport -> root_facade=True
+  src/migration/pkg.generated.mbti: struct InteractionManifest -> root_facade=True
+B3 Summary: total_added=21, missing=0
+
+--- Redline 1: NestedDispatch guards ---
+src/runtime/post_commit.mbt:198:  raise RuntimeError::NestedDispatch(
+src/runtime/audit.mbt:221:  raise RuntimeError::NestedDispatch(
+src/runtime/controller.mbt:271:  raise RuntimeError::NestedDispatch(
+src/runtime/controller.mbt:897:  raise RuntimeError::NestedDispatch(
+
+--- Redline 2: Existing tests deleted since baseline ---
+  0 deleted tests
+
+--- Redline 3: Terminology hygiene on src/ diff since baseline ---
+  0 terminology violations in src/ diff
+
+--- CI Test Totals Summary ---
+==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+==> [1/6] Checking formatting (moon fmt --check)...
+==> [2/6] Updating & verifying package interfaces (.mbti)...
+==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Total tests: 58, passed: 58, failed: 0.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+Total tests: 582, passed: 582, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+Total tests: 581, passed: 581, failed: 0.
+==> All axiom CI gates passed.
