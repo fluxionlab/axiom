@@ -802,3 +802,312 @@ async test "DerivedFieldGuard controlled co-owned property guard matrix on Postg
     run_ep_coownership_guard_matrix(pg, "PostgreSQL")
   })
 }
+
+///|
+async fn run_merged_ep_member_rsm_version_guard_case(
+  drv : &@driver.DatabaseDriver,
+  label : String,
+) -> Unit {
+  let sub_with_rsm = @core.Entity::new("MergedGuardSubRsm", properties=[
+    @core.Property::string("status", nullable=false),
+    @core.Property::int("ver", nullable=false),
+    @core.Property::int(
+      "attempt_fence",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::string("result_url", nullable=true),
+    @core.Property::string("title"),
+  ])
+  let sub_plain = @core.Entity::new("MergedGuardSubPlain", properties=[
+    @core.Property::int(
+      "attempt_fence",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::string("result_url", nullable=true),
+    @core.Property::string("title"),
+  ])
+  let all_jobs = @core.Entity::merged(
+    "MergedGuardAllJobs",
+    input_entities=["MergedGuardSubRsm", "MergedGuardSubPlain"],
+    common_properties=[
+      @core.Property::int(
+        "attempt_fence",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      ),
+      @core.Property::string("result_url", nullable=true),
+      @core.Property::string("title"),
+    ],
+  )
+  let start_evt = @core.Entity::new("MergedGuardStartEvt", properties=[
+    @core.Property::string("job_id"),
+  ])
+  let rsm = @core.RecordStateMachineSpec::new(
+    state_property="status",
+    version_property=Some("ver"),
+    states=[
+      @core.StateNodeSpec::new("queued"),
+      @core.StateNodeSpec::new("running"),
+    ],
+    initial_state="queued",
+    transfers=[
+      @core.RecordStateTransferSpec::new(
+        current="queued",
+        next="running",
+        trigger_record="MergedGuardStartEvt",
+        target_id_path="job_id",
+      ),
+    ],
+  )
+  let ep_merged = @core.ExternalProcessSpec::new(
+    name="merged_guard_ep",
+    host_entity="MergedGuardAllJobs",
+    attempt_fence_property="attempt_fence",
+    outbox_topic="merged.guard",
+    on_completed=[
+      @core.FieldPatchSpec::new(
+        property="result_url",
+        expr=@core.FieldPatchExpr::OutcomePath("url"),
+      ),
+    ],
+    co_owned_properties=["result_url"],
+  )
+
+  let prot_create = mk_protected_interaction(
+    "ProtCreateMergedSub", "create", "allow_merged_admin",
+  )
+  let prot_upd_ver = mk_protected_interaction(
+    "ProtUpdateMergedSubByVer", "update", "allow_merged_admin",
+  )
+  let prot_upd_fence = mk_protected_interaction(
+    "ProtUpdateMergedSubByFence", "update", "allow_merged_admin",
+  )
+  let prot_upd_unguarded = mk_protected_interaction(
+    "ProtUpdateMergedSubUnguarded", "update", "allow_merged_admin",
+  )
+  let pub_upd_ver = @core.Interaction::new(
+    name="PubUpdateMergedSubByVer",
+    action=@core.Action::new("update"),
+    visibility=@core.InteractionVisibility::Public,
+  )
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "merged_guard_mod",
+      entities=[sub_with_rsm, sub_plain, all_jobs, start_evt],
+      interactions=[
+        prot_create, prot_upd_ver, prot_upd_fence, prot_upd_unguarded, pub_upd_ver,
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("merged_sub_rsm"),
+          target=@core.BindingTarget::Properties(record="MergedGuardSubRsm", properties=[
+            "status", "ver",
+          ]),
+          spec=@core.ComputationSpec::RecordStateMachine(rsm),
+        ),
+      ],
+      external_processes=[ep_merged],
+    ),
+  ])
+
+  let ctrl = @runtime.Controller::new(schema, drv)
+  ctrl.setup()
+  ctrl.register_condition("allow_merged_admin", fn(_ctx) { true })
+
+  // Concrete member with RSM exposes BOTH attempt_fence and its own RSM ver;
+  // sibling without RSM exposes ONLY attempt_fence (no cross-sibling leakage).
+  assert_eq(
+    ctrl.derived_guard.co_owned_guard_columns("MergedGuardSubRsm", "result_url"),
+    Some(["attempt_fence", "ver"]),
+    msg=label +
+      ": concrete member with RSM must include both attempt_fence and ver",
+  )
+  assert_eq(
+    ctrl.derived_guard.co_owned_guard_columns(
+      "MergedGuardSubPlain", "result_url",
+    ),
+    Some(["attempt_fence"]),
+    msg=label + ": plain sibling must not inherit another member's RSM ver",
+  )
+
+  let updated_rows : Ref[Int32] = Ref(-1)
+  ctrl.register_action("ProtCreateMergedSub", async fn(wctx, ctx) {
+    let _ = wctx.create_fact(
+      "MergedGuardSubRsm",
+      Map([
+        ("id", ctx.payload.get("id").unwrap()),
+        ("title", @driver.SqlValue::Text("merged-sub")),
+        ("result_url", @driver.SqlValue::Text("https://seed")),
+      ]),
+    )
+  })
+  ctrl.register_action("ProtUpdateMergedSubByVer", async fn(wctx, ctx) {
+    let rows = wctx.update_fact(
+      "MergedGuardSubRsm",
+      @storage.MatchExp::And(
+        @storage.MatchExp::Eq("id", ctx.payload.get("id").unwrap()),
+        @storage.MatchExp::Eq("ver", ctx.payload.get("ver").unwrap()),
+      ),
+      Map([("result_url", ctx.payload.get("url").unwrap())]),
+    )
+    updated_rows.val = rows.length()
+  })
+  ctrl.register_action("ProtUpdateMergedSubByFence", async fn(wctx, ctx) {
+    let rows = wctx.update_fact(
+      "MergedGuardSubRsm",
+      @storage.MatchExp::And(
+        @storage.MatchExp::Eq("id", ctx.payload.get("id").unwrap()),
+        @storage.MatchExp::Eq(
+          "attempt_fence",
+          ctx.payload.get("fence").unwrap(),
+        ),
+      ),
+      Map([("result_url", ctx.payload.get("url").unwrap())]),
+    )
+    updated_rows.val = rows.length()
+  })
+  ctrl.register_action("ProtUpdateMergedSubUnguarded", async fn(wctx, ctx) {
+    let _ = wctx.update_fact(
+      "MergedGuardSubRsm",
+      @storage.MatchExp::Eq("id", ctx.payload.get("id").unwrap()),
+      Map([("result_url", @driver.SqlValue::Text("https://unguarded"))]),
+    )
+  })
+  ctrl.register_action("PubUpdateMergedSubByVer", async fn(wctx, ctx) {
+    let _ = wctx.update_fact(
+      "MergedGuardSubRsm",
+      @storage.MatchExp::And(
+        @storage.MatchExp::Eq("id", ctx.payload.get("id").unwrap()),
+        @storage.MatchExp::Eq("ver", @driver.SqlValue::Int(0L)),
+      ),
+      Map([("result_url", @driver.SqlValue::Text("https://public"))]),
+    )
+  })
+
+  let _ = ctrl.dispatch(
+    "ProtCreateMergedSub",
+    @runtime.InteractionContext::new(
+      payload=Map([("id", @driver.SqlValue::Text("ms-1"))]),
+    ),
+  )
+
+  // Positive: Protected update guarded by concrete member RSM `ver` succeeds
+  let _ = ctrl.dispatch(
+    "ProtUpdateMergedSubByVer",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("id", @driver.SqlValue::Text("ms-1")),
+        ("ver", @driver.SqlValue::Int(0L)),
+        ("url", @driver.SqlValue::Text("https://by-member-ver")),
+      ]),
+    ),
+  )
+  assert_eq(updated_rows.val, 1)
+  let after_ver = ctrl
+    .find_one(
+      "MergedGuardSubRsm",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("ms-1")),
+    )
+    .unwrap()
+  assert_eq(
+    after_ver.fields.get("result_url"),
+    Some(@driver.SqlValue::Text("https://by-member-ver")),
+  )
+
+  // Positive: Protected update guarded by MergedEntity EP `attempt_fence` also succeeds
+  let _ = ctrl.dispatch(
+    "ProtUpdateMergedSubByFence",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("id", @driver.SqlValue::Text("ms-1")),
+        ("fence", @driver.SqlValue::Int(0L)),
+        ("url", @driver.SqlValue::Text("https://by-merged-fence")),
+      ]),
+    ),
+  )
+  assert_eq(updated_rows.val, 1)
+
+  // Stale concrete member RSM `ver` yields 0-row CAS without overwriting
+  let _ = ctrl.dispatch(
+    "ProtUpdateMergedSubByVer",
+    @runtime.InteractionContext::new(
+      payload=Map([
+        ("id", @driver.SqlValue::Text("ms-1")),
+        ("ver", @driver.SqlValue::Int(99L)),
+        ("url", @driver.SqlValue::Text("https://stale")),
+      ]),
+    ),
+  )
+  assert_eq(updated_rows.val, 0)
+
+  // Negatives: unguarded Protected, Public with ver, and bare Controller with ver MUST fail
+  let mut caught_unguarded = false
+  try {
+    let _ = ctrl.dispatch(
+      "ProtUpdateMergedSubUnguarded",
+      @runtime.InteractionContext::new(
+        payload=Map([("id", @driver.SqlValue::Text("ms-1"))]),
+      ),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(field="result_url", ..) =>
+      caught_unguarded = true
+    _ => ()
+  }
+  assert_true(
+    caught_unguarded,
+    msg=label + ": unguarded Protected update on concrete member must fail",
+  )
+
+  let mut caught_public = false
+  try {
+    let _ = ctrl.dispatch(
+      "PubUpdateMergedSubByVer",
+      @runtime.InteractionContext::new(
+        payload=Map([("id", @driver.SqlValue::Text("ms-1"))]),
+      ),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(field="result_url", ..) =>
+      caught_public = true
+    _ => ()
+  }
+  assert_true(
+    caught_public,
+    msg=label + ": Public update with ver guard on concrete member must fail",
+  )
+
+  let mut caught_bare = false
+  try {
+    let _ = ctrl.update_fact(
+      "MergedGuardSubRsm",
+      @storage.MatchExp::And(
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("ms-1")),
+        @storage.MatchExp::Eq("ver", @driver.SqlValue::Int(0L)),
+      ),
+      Map([("result_url", @driver.SqlValue::Text("https://bare"))]),
+    )
+  } catch {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(field="result_url", ..) =>
+      caught_bare = true
+    _ => ()
+  }
+  assert_true(
+    caught_bare,
+    msg=label + ": bare Controller update on concrete member must fail",
+  )
+}
+
+///|
+async test "DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on SQLite" {
+  let drv = @driver.SqliteDriver::open_memory()
+  run_merged_ep_member_rsm_version_guard_case(drv, "SQLite")
+  @driver.DatabaseDriver::close(drv)
+}
+
+///|
+async test "DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on PostgreSQL" {
+  @driver.with_isolated_pg_db("ep_merged_rsm_guard", async fn(pg) {
+    run_merged_ep_member_rsm_version_guard_case(pg, "PostgreSQL")
+  })
+}

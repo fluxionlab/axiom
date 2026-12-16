@@ -502,3 +502,463 @@ test "ExternalProcessSpec co_owned_properties and settle_host_match negative con
     msg="HierarchyMatch inside settle_host_match must be rejected",
   )
 }
+
+///|
+test "ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem 1 ownership" {
+  let item = @core.Entity::new("MergedCoItem", properties=[
+    @core.Property::string("job_id"),
+  ])
+  let parent_info = @core.Entity::new("MergedCoParent", properties=[
+    @core.Property::string("label"),
+  ])
+  let start_evt = @core.Entity::new("MergedCoStartEvt", properties=[
+    @core.Property::string("job_id"),
+  ])
+  let sub_job = @core.Entity::new("MergedCoSubJob", properties=[
+    @core.Property::string("status", nullable=true),
+    @core.Property::int("ver", nullable=true),
+    @core.Property::int(
+      "fence_a",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::int(
+      "fence_b",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::string("result_url", nullable=true),
+    @core.Property::int("item_count", nullable=true),
+    @core.Property::string("parent_id", nullable=true),
+    @core.Property::string("parent_label", nullable=true),
+    @core.Property::int("seq_no", nullable=true),
+    @core.Property::string("scope_key", nullable=true),
+  ])
+  let all_jobs = @core.Entity::merged(
+    "MergedCoAllJobs",
+    input_entities=["MergedCoSubJob"],
+    common_properties=[
+      @core.Property::string("status", nullable=true),
+      @core.Property::int("ver", nullable=true),
+      @core.Property::int(
+        "fence_a",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      ),
+      @core.Property::int(
+        "fence_b",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      ),
+      @core.Property::string("result_url", nullable=true),
+      @core.Property::int("item_count", nullable=true),
+      @core.Property::string("parent_label", nullable=true),
+      @core.Property::int("seq_no", nullable=true),
+      @core.Property::string("scope_key", nullable=true),
+    ],
+  )
+  let grand_all_jobs = @core.Entity::merged(
+    "MergedCoGrandAllJobs",
+    input_entities=["MergedCoAllJobs"],
+    common_properties=[
+      @core.Property::int(
+        "fence_a",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      ),
+      @core.Property::int(
+        "fence_b",
+        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      ),
+      @core.Property::int("item_count", nullable=true),
+    ],
+  )
+  let jk = @core.JoinKeySpec::equi_join([
+    @core.KeyEquiJoinPair::new(host_property="id", source_property="job_id"),
+  ])
+
+  // 1. Concrete member DataBased Count + MergedEntity EP co_owned_properties -> InvalidExternalProcess
+  let mut caught_member_count_merged_ep = false
+  try {
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "merged_co_case_a_count",
+        entities=[sub_job, all_jobs, item],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("sub_item_count"),
+            target=@core.BindingTarget::Property(
+              record="MergedCoSubJob",
+              property="item_count",
+            ),
+            spec=@core.ComputationSpec::Count(
+              @core.CountSpec::new(record_name="MergedCoItem"),
+            ),
+            join_key=Some(jk),
+          ),
+        ],
+        external_processes=[
+          @core.ExternalProcessSpec::new(
+            name="ep_merged_count",
+            host_entity="MergedCoAllJobs",
+            attempt_fence_property="fence_b",
+            outbox_topic="merged.ep",
+            co_owned_properties=["item_count"],
+          ),
+        ],
+      ),
+    ])
+  } catch {
+    @core.SchemaError::InvalidExternalProcess(..) =>
+      caught_member_count_merged_ep = true
+    _ => ()
+  }
+  assert_true(
+    caught_member_count_merged_ep,
+    msg="MergedEntity ExternalProcess co_owned_properties must reject concrete member DataBased Count column",
+  )
+
+  // 2. Concrete member DataBased Lookup + MergedEntity EP co_owned_properties -> InvalidExternalProcess
+  let mut caught_member_lookup_merged_ep = false
+  try {
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "merged_co_case_a_lookup",
+        entities=[sub_job, all_jobs, parent_info],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("sub_parent_lookup"),
+            target=@core.BindingTarget::Property(
+              record="MergedCoSubJob",
+              property="parent_label",
+            ),
+            spec=@core.ComputationSpec::Lookup(
+              @core.LookupSpec::new(
+                pointer_property="parent_id",
+                target_entity="MergedCoParent",
+                projections=[
+                  @core.LookupProjectionField::new(
+                    host_property="parent_label",
+                    target_property="label",
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        external_processes=[
+          @core.ExternalProcessSpec::new(
+            name="ep_merged_lookup",
+            host_entity="MergedCoAllJobs",
+            attempt_fence_property="fence_b",
+            outbox_topic="merged.ep",
+            co_owned_properties=["parent_label"],
+          ),
+        ],
+      ),
+    ])
+  } catch {
+    @core.SchemaError::InvalidExternalProcess(..) =>
+      caught_member_lookup_merged_ep = true
+    _ => ()
+  }
+  assert_true(
+    caught_member_lookup_merged_ep,
+    msg="MergedEntity ExternalProcess co_owned_properties must reject concrete member DataBased Lookup column",
+  )
+
+  // 3. Concrete member EP attempt_fence_property stolen by MergedEntity EP co_owned_properties (both orders)
+  for reverse_order in [false, true] {
+    let ep_child = @core.ExternalProcessSpec::new(
+      name="ep_child_fence",
+      host_entity="MergedCoSubJob",
+      attempt_fence_property="fence_a",
+      outbox_topic="merged.child",
+    )
+    let ep_merged = @core.ExternalProcessSpec::new(
+      name="ep_merged_steal_fence",
+      host_entity="MergedCoAllJobs",
+      attempt_fence_property="fence_b",
+      outbox_topic="merged.parent",
+      co_owned_properties=["fence_a"],
+    )
+    let eps = if reverse_order {
+      [ep_merged, ep_child]
+    } else {
+      [ep_child, ep_merged]
+    }
+    let mut caught_b = false
+    try {
+      let _ = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "merged_co_case_b",
+          entities=[sub_job, all_jobs],
+          external_processes=eps,
+        ),
+      ])
+    } catch {
+      @core.SchemaError::DuplicateDerivedOwner(target~, ..) =>
+        caught_b = target == "property:MergedCoSubJob.fence_a"
+      _ => ()
+    }
+    assert_true(
+      caught_b,
+      msg="MergedEntity ExternalProcess co_owned_properties must reject concrete member exclusive attempt_fence_property regardless of order",
+    )
+  }
+
+  // 4. MergedEntity EP attempt_fence_property stolen by concrete member EP co_owned_properties (both orders)
+  for reverse_order in [false, true] {
+    let ep_merged = @core.ExternalProcessSpec::new(
+      name="ep_merged_fence",
+      host_entity="MergedCoAllJobs",
+      attempt_fence_property="fence_a",
+      outbox_topic="merged.parent",
+    )
+    let ep_child = @core.ExternalProcessSpec::new(
+      name="ep_child_steal_fence",
+      host_entity="MergedCoSubJob",
+      attempt_fence_property="fence_b",
+      outbox_topic="merged.child",
+      co_owned_properties=["fence_a"],
+    )
+    let eps = if reverse_order {
+      [ep_child, ep_merged]
+    } else {
+      [ep_merged, ep_child]
+    }
+    let mut caught_c = false
+    try {
+      let _ = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "merged_co_case_c",
+          entities=[sub_job, all_jobs],
+          external_processes=eps,
+        ),
+      ])
+    } catch {
+      @core.SchemaError::DuplicateDerivedOwner(target~, ..) =>
+        caught_c = target == "property:MergedCoSubJob.fence_a"
+      _ => ()
+    }
+    assert_true(
+      caught_c,
+      msg="concrete member ExternalProcess co_owned_properties must reject MergedEntity exclusive attempt_fence_property regardless of order",
+    )
+  }
+
+  // 5. Concrete member ScopedSequence + MergedEntity EP co_owned_properties -> DuplicateDerivedOwner
+  let seq_spec = @core.ScopedSequenceSpec::new(name="merged_co_seq", scope=[
+    @core.ScopedSequenceScopeItem::ScalarScope(
+      name="scope_key",
+      scalar_type=@core.ScalarType::String,
+      path="scope_key",
+    ),
+  ])
+  let mut caught_d_forward = false
+  try {
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "merged_co_case_d_fwd",
+        entities=[sub_job, all_jobs],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("sub_seq"),
+            target=@core.BindingTarget::Property(
+              record="MergedCoSubJob",
+              property="seq_no",
+            ),
+            spec=@core.ComputationSpec::ScopedSequence(seq_spec),
+          ),
+        ],
+        external_processes=[
+          @core.ExternalProcessSpec::new(
+            name="ep_merged_seq",
+            host_entity="MergedCoAllJobs",
+            attempt_fence_property="fence_b",
+            outbox_topic="merged.seq",
+            co_owned_properties=["seq_no"],
+          ),
+        ],
+      ),
+    ])
+  } catch {
+    @core.SchemaError::DuplicateDerivedOwner(target~, ..) =>
+      caught_d_forward = target == "property:MergedCoSubJob.seq_no"
+    _ => ()
+  }
+  assert_true(
+    caught_d_forward,
+    msg="MergedEntity ExternalProcess co_owned_properties must reject concrete member ScopedSequence column",
+  )
+
+  // 6. Reverse: MergedEntity ScopedSequence + concrete member EP co_owned_properties -> DuplicateDerivedOwner
+  let mut caught_d_reverse = false
+  try {
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "merged_co_case_d_rev",
+        entities=[sub_job, all_jobs],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("merged_seq"),
+            target=@core.BindingTarget::Property(
+              record="MergedCoAllJobs",
+              property="seq_no",
+            ),
+            spec=@core.ComputationSpec::ScopedSequence(seq_spec),
+          ),
+        ],
+        external_processes=[
+          @core.ExternalProcessSpec::new(
+            name="ep_child_seq",
+            host_entity="MergedCoSubJob",
+            attempt_fence_property="fence_b",
+            outbox_topic="merged.seq",
+            co_owned_properties=["seq_no"],
+          ),
+        ],
+      ),
+    ])
+  } catch {
+    @core.SchemaError::DuplicateDerivedOwner(target~, ..) =>
+      caught_d_reverse = target == "property:MergedCoSubJob.seq_no"
+    _ => ()
+  }
+  assert_true(
+    caught_d_reverse,
+    msg="concrete member ExternalProcess co_owned_properties must reject MergedEntity ScopedSequence column",
+  )
+
+  // 7. Nested 2-level MergedEntity EP stealing grandchild attempt_fence_property & DataBased Count
+  let mut caught_nested_fence = false
+  try {
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "merged_co_nested_fence",
+        entities=[sub_job, all_jobs, grand_all_jobs],
+        external_processes=[
+          @core.ExternalProcessSpec::new(
+            name="ep_grandchild_fence",
+            host_entity="MergedCoSubJob",
+            attempt_fence_property="fence_a",
+            outbox_topic="merged.gc",
+          ),
+          @core.ExternalProcessSpec::new(
+            name="ep_grandparent_steal",
+            host_entity="MergedCoGrandAllJobs",
+            attempt_fence_property="fence_b",
+            outbox_topic="merged.gp",
+            co_owned_properties=["fence_a"],
+          ),
+        ],
+      ),
+    ])
+  } catch {
+    @core.SchemaError::DuplicateDerivedOwner(target~, ..) =>
+      caught_nested_fence = target == "property:MergedCoSubJob.fence_a"
+    _ => ()
+  }
+  assert_true(
+    caught_nested_fence,
+    msg="nested MergedEntity ExternalProcess co_owned_properties must reject grandchild exclusive attempt_fence_property",
+  )
+
+  // 8. Positive: legitimate cross-MergedEntity RSM + ExternalProcess co-ownership compiles cleanly
+  let rsm = @core.RecordStateMachineSpec::new(
+    state_property="status",
+    version_property=Some("ver"),
+    states=[
+      @core.StateNodeSpec::new("queued"),
+      @core.StateNodeSpec::new("running"),
+      @core.StateNodeSpec::new("completed"),
+    ],
+    initial_state="queued",
+    transfers=[
+      @core.RecordStateTransferSpec::new(
+        current="queued",
+        next="running",
+        trigger_record="MergedCoStartEvt",
+        target_id_path="job_id",
+      ),
+    ],
+  )
+  // 8a: concrete member RSM + MergedEntity EP co-ownership
+  let schema_member_rsm = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "merged_co_ok_member_rsm",
+      entities=[sub_job, all_jobs, start_evt],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("sub_rsm"),
+          target=@core.BindingTarget::Properties(record="MergedCoSubJob", properties=[
+            "status", "ver",
+          ]),
+          spec=@core.ComputationSpec::RecordStateMachine(rsm),
+        ),
+      ],
+      external_processes=[
+        @core.ExternalProcessSpec::new(
+          name="ep_merged_rsm_ok",
+          host_entity="MergedCoAllJobs",
+          attempt_fence_property="fence_b",
+          outbox_topic="merged.ok",
+          state_property=Some("status"),
+          trigger_state=Some("running"),
+          on_completed=[
+            @core.FieldPatchSpec::new(
+              property="status",
+              expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+            ),
+            @core.FieldPatchSpec::new(
+              property="result_url",
+              expr=@core.FieldPatchExpr::OutcomePath("url"),
+            ),
+          ],
+          co_owned_properties=["status", "result_url"],
+        ),
+      ],
+    ),
+  ])
+  assert_true(
+    schema_member_rsm.is_derived_field("MergedCoSubJob", "result_url"),
+  )
+  assert_true(schema_member_rsm.is_derived_field("MergedCoSubJob", "status"))
+
+  // 8b: MergedEntity RSM + concrete member EP co-ownership
+  let schema_merged_rsm = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "merged_co_ok_merged_rsm",
+      entities=[sub_job, all_jobs, start_evt],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("merged_rsm"),
+          target=@core.BindingTarget::Properties(record="MergedCoAllJobs", properties=[
+            "status", "ver",
+          ]),
+          spec=@core.ComputationSpec::RecordStateMachine(rsm),
+        ),
+      ],
+      external_processes=[
+        @core.ExternalProcessSpec::new(
+          name="ep_member_rsm_ok",
+          host_entity="MergedCoSubJob",
+          attempt_fence_property="fence_b",
+          outbox_topic="merged.ok2",
+          state_property=Some("status"),
+          trigger_state=Some("running"),
+          on_completed=[
+            @core.FieldPatchSpec::new(
+              property="status",
+              expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+            ),
+            @core.FieldPatchSpec::new(
+              property="result_url",
+              expr=@core.FieldPatchExpr::OutcomePath("url"),
+            ),
+          ],
+          co_owned_properties=["status", "result_url"],
+        ),
+      ],
+    ),
+  ])
+  assert_true(
+    schema_merged_rsm.is_derived_field("MergedCoSubJob", "result_url"),
+  )
+  assert_true(schema_merged_rsm.is_derived_field("MergedCoSubJob", "status"))
+}

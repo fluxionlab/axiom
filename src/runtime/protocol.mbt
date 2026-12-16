@@ -1728,19 +1728,30 @@ pub fn DerivedFieldGuard::from_schema(
     if ep.co_owned_properties.length() == 0 {
       continue
     }
-    let guards : Array[String] = [ep.attempt_fence_property]
-    match host_rsm_versions.get(ep.host_entity) {
-      Some(vers) =>
-        for v in vers {
-          if !guards.contains(v) {
-            guards.push(v)
+    for owner in schema.merged_record_owners(ep.host_entity) {
+      let owner_guards : Array[String] = [ep.attempt_fence_property]
+      match host_rsm_versions.get(ep.host_entity) {
+        Some(vers) =>
+          for v in vers {
+            if !owner_guards.contains(v) {
+              owner_guards.push(v)
+            }
           }
+        None => ()
+      }
+      if owner != ep.host_entity {
+        match host_rsm_versions.get(owner) {
+          Some(vers) =>
+            for v in vers {
+              if !owner_guards.contains(v) {
+                owner_guards.push(v)
+              }
+            }
+          None => ()
         }
-      None => ()
-    }
-    for prop in ep.co_owned_properties {
-      for owner in schema.merged_record_owners(ep.host_entity) {
-        add_co_owned_guards(owner, prop, guards)
+      }
+      for prop in ep.co_owned_properties {
+        add_co_owned_guards(owner, prop, owner_guards)
       }
     }
   }

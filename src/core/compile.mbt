@@ -2200,6 +2200,7 @@ fn validate_scheduled_trigger_state_coownership(
 /// managed columns while keeping `attempt_fence_property` strictly exclusive.
 fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
   let owner_map : Map[String, String] = Map([])
+  let expanded_binding_owners : Map[String, String] = Map([])
   let rsm_state_owners : Map[String, (String, RecordStateMachineSpec)] = Map([])
   let rsm_all_owners : Map[String, String] = Map([])
   let data_based_owners : Map[String, String] = Map([])
@@ -2236,22 +2237,27 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
         None => owner_map[target_key] = label
       }
     }
-    if !b.spec.is_event_based() {
-      for pair in binding_owned_property_pairs(b) {
-        let (rec, prop) = pair
-        for owner_rec in schema.merged_record_owners(rec) {
-          data_based_owners["property:" + owner_rec + "." + prop] = label
+    for pair in binding_owned_property_pairs(b) {
+      let (rec, prop) = pair
+      for owner_rec in schema.merged_record_owners(rec) {
+        let ek = "property:" + owner_rec + "." + prop
+        if !expanded_binding_owners.contains(ek) {
+          expanded_binding_owners[ek] = label
+        }
+        if !b.spec.is_event_based() {
+          data_based_owners[ek] = label
         }
       }
     }
     match (b.spec, binding_owner_record(b.target)) {
-      (RecordStateMachine(rsm), Some(host)) => {
-        let sk = "property:" + host + "." + rsm.state_property
-        rsm_state_owners[sk] = (label, rsm)
-        for p in rsm.all_owned_properties() {
-          rsm_all_owners["property:" + host + "." + p] = label
+      (RecordStateMachine(rsm), Some(host)) =>
+        for owner_rec in schema.merged_record_owners(host) {
+          let sk = "property:" + owner_rec + "." + rsm.state_property
+          rsm_state_owners[sk] = (label, rsm)
+          for p in rsm.all_owned_properties() {
+            rsm_all_owners["property:" + owner_rec + "." + p] = label
+          }
         }
-      }
       _ => ()
     }
   }
@@ -2266,58 +2272,91 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
   }
 
   // 3a. ExternalProcessSpec: reserve all strictly exclusive `attempt_fence_property`
-  //     columns first so declaration order never allows cross-process co-ownership.
+  //     columns across the host and all expanded MergedEntity members first so
+  //     declaration order never allows cross-process or cross-merge co-ownership.
   for ep in schema.external_processes {
     let ep_label = "external_process:" + ep.name
-    let fence_key = "property:" +
-      ep.host_entity +
-      "." +
-      ep.attempt_fence_property
-    match owner_map.get(fence_key) {
-      Some(first_owner) =>
-        raise SchemaError::DuplicateDerivedOwner(
-          target=fence_key,
-          first_owner~,
-          second_owner=ep_label,
-        )
-      None => {
-        owner_map[fence_key] = ep_label
-        exclusive_fence_owners[fence_key] = ep_label
+    for owner_rec in schema.merged_record_owners(ep.host_entity) {
+      let fence_key = "property:" + owner_rec + "." + ep.attempt_fence_property
+      match exclusive_fence_owners.get(fence_key) {
+        Some(first_owner) =>
+          raise SchemaError::DuplicateDerivedOwner(
+            target=fence_key,
+            first_owner~,
+            second_owner=ep_label,
+          )
+        None => ()
       }
+      match owner_map.get(fence_key) {
+        Some(first_owner) =>
+          raise SchemaError::DuplicateDerivedOwner(
+            target=fence_key,
+            first_owner~,
+            second_owner=ep_label,
+          )
+        None => ()
+      }
+      match expanded_binding_owners.get(fence_key) {
+        Some(first_owner) =>
+          raise SchemaError::DuplicateDerivedOwner(
+            target=fence_key,
+            first_owner~,
+            second_owner=ep_label,
+          )
+        None => ()
+      }
+      owner_map[fence_key] = ep_label
+      exclusive_fence_owners[fence_key] = ep_label
     }
   }
 
   // 3b. ExternalProcessSpec: controlled `state_property` co-ownership, Theorem 1 tracking
-  //     of all `on_*` patch columns, and controlled `co_owned_properties` validation.
+  //     of all `on_*` patch columns, and controlled `co_owned_properties` validation,
+  //     expanded symmetrically across `schema.merged_record_owners(ep.host_entity)`.
   for ep in schema.external_processes {
     let ep_label = "external_process:" + ep.name
+    let host_owners = schema.merged_record_owners(ep.host_entity)
     match ep.state_property {
       None => ()
-      Some(sp) => {
-        let state_key = "property:" + ep.host_entity + "." + sp
-        match owner_map.get(state_key) {
-          None => {
-            owner_map[state_key] = ep_label
-            port_owners[state_key] = ep_label
+      Some(sp) =>
+        for owner_rec in host_owners {
+          let state_key = "property:" + owner_rec + "." + sp
+          match exclusive_fence_owners.get(state_key) {
+            Some(first_owner) =>
+              raise SchemaError::DuplicateDerivedOwner(
+                target=state_key,
+                first_owner~,
+                second_owner=ep_label,
+              )
+            None => ()
           }
-          Some(first_owner) =>
-            match rsm_state_owners.get(state_key) {
-              Some((_, rsm)) =>
-                validate_external_process_state_coownership(ep, sp, rsm)
-              None =>
-                if !exclusive_fence_owners.contains(state_key) &&
-                  port_owners.contains(state_key) {
-                  ()
-                } else {
-                  raise SchemaError::DuplicateDerivedOwner(
-                    target=state_key,
-                    first_owner~,
-                    second_owner=ep_label,
-                  )
-                }
+          let existing_owner = match owner_map.get(state_key) {
+            Some(o) => Some(o)
+            None => expanded_binding_owners.get(state_key)
+          }
+          match existing_owner {
+            None => {
+              owner_map[state_key] = ep_label
+              port_owners[state_key] = ep_label
             }
+            Some(first_owner) =>
+              match rsm_state_owners.get(state_key) {
+                Some((_, rsm)) =>
+                  validate_external_process_state_coownership(ep, sp, rsm)
+                None =>
+                  if !exclusive_fence_owners.contains(state_key) &&
+                    port_owners.contains(state_key) {
+                    ()
+                  } else {
+                    raise SchemaError::DuplicateDerivedOwner(
+                      target=state_key,
+                      first_owner~,
+                      second_owner=ep_label,
+                    )
+                  }
+              }
+          }
         }
-      }
     }
     let seen_ep_props : Map[String, Bool] = Map([])
     let ep_patch_lists = [
@@ -2337,36 +2376,42 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
           continue
         }
         seen_ep_props[prop] = true
-        let pk = "property:" + ep.host_entity + "." + prop
-        match exclusive_fence_owners.get(pk) {
-          Some(first_owner) =>
-            raise SchemaError::DuplicateDerivedOwner(
-              target=pk,
-              first_owner~,
-              second_owner=ep_label,
-            )
-          None => ()
-        }
-        match owner_map.get(pk) {
-          None => {
-            owner_map[pk] = ep_label
-            port_owners[pk] = ep_label
+        for owner_rec in host_owners {
+          let pk = "property:" + owner_rec + "." + prop
+          match exclusive_fence_owners.get(pk) {
+            Some(first_owner) =>
+              raise SchemaError::DuplicateDerivedOwner(
+                target=pk,
+                first_owner~,
+                second_owner=ep_label,
+              )
+            None => ()
           }
-          Some(first_owner) =>
-            match rsm_state_owners.get(pk) {
-              Some((_, rsm)) =>
-                validate_external_process_state_coownership(ep, prop, rsm)
-              None =>
-                if rsm_all_owners.contains(pk) || port_owners.contains(pk) {
-                  ()
-                } else {
-                  raise SchemaError::DuplicateDerivedOwner(
-                    target=pk,
-                    first_owner~,
-                    second_owner=ep_label,
-                  )
-                }
+          let existing_owner = match owner_map.get(pk) {
+            Some(o) => Some(o)
+            None => expanded_binding_owners.get(pk)
+          }
+          match existing_owner {
+            None => {
+              owner_map[pk] = ep_label
+              port_owners[pk] = ep_label
             }
+            Some(first_owner) =>
+              match rsm_state_owners.get(pk) {
+                Some((_, rsm)) =>
+                  validate_external_process_state_coownership(ep, prop, rsm)
+                None =>
+                  if rsm_all_owners.contains(pk) || port_owners.contains(pk) {
+                    ()
+                  } else {
+                    raise SchemaError::DuplicateDerivedOwner(
+                      target=pk,
+                      first_owner~,
+                      second_owner=ep_label,
+                    )
+                  }
+              }
+          }
         }
       }
     }
@@ -2376,46 +2421,54 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
         continue
       }
       seen_co_props[prop] = true
-      let pk = "property:" + ep.host_entity + "." + prop
-      match exclusive_fence_owners.get(pk) {
-        Some(first_owner) =>
-          raise SchemaError::DuplicateDerivedOwner(
-            target=pk,
-            first_owner~,
-            second_owner=ep_label,
-          )
-        None => ()
-      }
-      match data_based_owners.get(pk) {
-        Some(first_owner) =>
-          raise SchemaError::InvalidExternalProcess(
-            process=ep.name,
-            detail="co_owned_properties cannot include DataBased derived property '\{ep.host_entity}.\{prop}' owned by '\{first_owner}'",
-          )
-        None => ()
-      }
-      match owner_map.get(pk) {
-        None => {
-          owner_map[pk] = ep_label
-          port_owners[pk] = ep_label
-        }
-        Some(first_owner) =>
-          if rsm_all_owners.contains(pk) || port_owners.contains(pk) {
-            ()
-          } else {
+      for owner_rec in host_owners {
+        let pk = "property:" + owner_rec + "." + prop
+        match exclusive_fence_owners.get(pk) {
+          Some(first_owner) =>
             raise SchemaError::DuplicateDerivedOwner(
               target=pk,
               first_owner~,
               second_owner=ep_label,
             )
+          None => ()
+        }
+        match data_based_owners.get(pk) {
+          Some(first_owner) =>
+            raise SchemaError::InvalidExternalProcess(
+              process=ep.name,
+              detail="co_owned_properties cannot include DataBased derived property '\{owner_rec}.\{prop}' owned by '\{first_owner}'",
+            )
+          None => ()
+        }
+        let existing_owner = match owner_map.get(pk) {
+          Some(o) => Some(o)
+          None => expanded_binding_owners.get(pk)
+        }
+        match existing_owner {
+          None => {
+            owner_map[pk] = ep_label
+            port_owners[pk] = ep_label
           }
+          Some(first_owner) =>
+            if rsm_all_owners.contains(pk) || port_owners.contains(pk) {
+              ()
+            } else {
+              raise SchemaError::DuplicateDerivedOwner(
+                target=pk,
+                first_owner~,
+                second_owner=ep_label,
+              )
+            }
+        }
       }
     }
   }
 
-  // 4. ScheduledTriggerSpec: track all `on_due_patches` columns under Theorem 1
+  // 4. ScheduledTriggerSpec: track all `on_due_patches` columns under Theorem 1,
+  //    expanded symmetrically across `schema.merged_record_owners(st.host_entity)`.
   for st in schema.scheduled_triggers {
     let st_label = "scheduled_trigger:" + st.name
+    let st_owners = schema.merged_record_owners(st.host_entity)
     let seen_st_props : Map[String, Bool] = Map([])
     for pf in st.on_due_patches {
       let prop = pf.property
@@ -2423,36 +2476,42 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
         continue
       }
       seen_st_props[prop] = true
-      let pk = "property:" + st.host_entity + "." + prop
-      match exclusive_fence_owners.get(pk) {
-        Some(first_owner) =>
-          raise SchemaError::DuplicateDerivedOwner(
-            target=pk,
-            first_owner~,
-            second_owner=st_label,
-          )
-        None => ()
-      }
-      match owner_map.get(pk) {
-        None => {
-          owner_map[pk] = st_label
-          port_owners[pk] = st_label
+      for owner_rec in st_owners {
+        let pk = "property:" + owner_rec + "." + prop
+        match exclusive_fence_owners.get(pk) {
+          Some(first_owner) =>
+            raise SchemaError::DuplicateDerivedOwner(
+              target=pk,
+              first_owner~,
+              second_owner=st_label,
+            )
+          None => ()
         }
-        Some(first_owner) =>
-          match rsm_state_owners.get(pk) {
-            Some((_, rsm)) =>
-              validate_scheduled_trigger_state_coownership(st, prop, rsm)
-            None =>
-              if rsm_all_owners.contains(pk) || port_owners.contains(pk) {
-                ()
-              } else {
-                raise SchemaError::DuplicateDerivedOwner(
-                  target=pk,
-                  first_owner~,
-                  second_owner=st_label,
-                )
-              }
+        let existing_owner = match owner_map.get(pk) {
+          Some(o) => Some(o)
+          None => expanded_binding_owners.get(pk)
+        }
+        match existing_owner {
+          None => {
+            owner_map[pk] = st_label
+            port_owners[pk] = st_label
           }
+          Some(first_owner) =>
+            match rsm_state_owners.get(pk) {
+              Some((_, rsm)) =>
+                validate_scheduled_trigger_state_coownership(st, prop, rsm)
+              None =>
+                if rsm_all_owners.contains(pk) || port_owners.contains(pk) {
+                  ()
+                } else {
+                  raise SchemaError::DuplicateDerivedOwner(
+                    target=pk,
+                    first_owner~,
+                    second_owner=st_label,
+                  )
+                }
+            }
+        }
       }
     }
   }
