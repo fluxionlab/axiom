@@ -48,6 +48,7 @@ priv enum AggRelationBinding {
     pairs~ : Array[@core.KeyEquiJoinPair],
     host_key_fields~ : Array[String],
     source_key_fields~ : Array[String],
+    auto_create_host~ : Bool,
   )
 }
 
@@ -1400,6 +1401,7 @@ fn resolve_agg_binding(
   has_callback : Bool,
   table_map : @storage.EntityToTableMap?,
   join_key~ : @core.JoinKeySpec? = None,
+  auto_create_host~ : Bool = false,
 ) -> AggRelationBinding {
   match (target, join_key) {
     (
@@ -1418,6 +1420,7 @@ fn resolve_agg_binding(
         pairs=pairs.copy(),
         host_key_fields~,
         source_key_fields~,
+        auto_create_host~,
       )
     }
     (
@@ -2007,6 +2010,7 @@ async fn resolve_agg_target_ids(
       pairs~,
       host_key_fields~,
       source_key_fields~,
+      auto_create_host~,
     ) => {
       let ids : Array[String] = []
       if event.record_name == logical_host && event.record_id.length() > 0 {
@@ -2024,12 +2028,38 @@ async fn resolve_agg_target_ids(
           .is_relation_or_relation_view(logical_host)
         let find_hosts_for_vals = async fn(
           vals : Array[@driver.SqlValue],
+          allow_auto_create : Bool,
         ) -> Unit raise @runtime.RuntimeError {
           if !host_is_rel &&
             pairs.length() == 1 &&
             pairs[0].host_property == "id" {
             match sql_value_to_id_string(vals[0]) {
-              Some(hid) => push_unique_str(ids, hid)
+              Some(hid) =>
+                if !allow_auto_create {
+                  push_unique_str(ids, hid)
+                } else {
+                  let existing = ctx.find_one(
+                    logical_host,
+                    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+                    query=@storage.AttributeQuery::Fields(["id"]),
+                  )
+                  match existing {
+                    Some(_) => push_unique_str(ids, hid)
+                    None => {
+                      let fields : Map[String, @driver.SqlValue] = Map([])
+                      fields.set("id", @driver.SqlValue::Text(hid))
+                      let (ensured, _created) = ctx.ensure_group_host_by_key(
+                        logical_host,
+                        ["id"],
+                        fields,
+                      )
+                      match ensured.id() {
+                        Some(rid) => push_unique_str(ids, rid)
+                        None => ()
+                      }
+                    }
+                  }
+                }
               None => ()
             }
             return
@@ -2065,8 +2095,22 @@ async fn resolve_agg_target_ids(
               match_exp=m,
               query=@storage.AttributeQuery::Fields(["id"]),
             )
-            for r in rows {
-              match r.id() {
+            if rows.length() > 0 {
+              for r in rows {
+                match r.id() {
+                  Some(rid) => push_unique_str(ids, rid)
+                  None => ()
+                }
+              }
+            } else if allow_auto_create {
+              let fields : Map[String, @driver.SqlValue] = Map([])
+              for i = 0; i < pairs.length(); i = i + 1 {
+                fields.set(pairs[i].host_property, vals[i])
+              }
+              let (ensured, _created) = ctx.ensure_group_host_by_key(
+                logical_host, pair_host_cols, fields,
+              )
+              match ensured.id() {
                 Some(rid) => push_unique_str(ids, rid)
                 None => ()
               }
@@ -2085,13 +2129,24 @@ async fn resolve_agg_target_ids(
           Some(rec) => extract_non_null_key_values(rec, pair_src_cols)
           None => None
         }
-        match old_vals {
-          Some(ov) => find_hosts_for_vals(ov)
-          None => ()
-        }
-        if !key_value_arrays_equal(old_vals, new_vals) {
+        let can_auto_create = auto_create_host &&
+          !host_is_rel &&
+          (
+            event.kind == @core.MutationEventKind::Create ||
+            event.kind == @core.MutationEventKind::Update
+          )
+        if key_value_arrays_equal(old_vals, new_vals) {
           match new_vals {
-            Some(nv) => find_hosts_for_vals(nv)
+            Some(nv) => find_hosts_for_vals(nv, can_auto_create)
+            None => ()
+          }
+        } else {
+          match old_vals {
+            Some(ov) => find_hosts_for_vals(ov, false)
+            None => ()
+          }
+          match new_vals {
+            Some(nv) => find_hosts_for_vals(nv, can_auto_create)
             None => ()
           }
         }

@@ -648,6 +648,7 @@ fn SummationHandle::from_table_map(
   callbacks : ComputationCallbacks?,
   join_key~ : @core.JoinKeySpec? = None,
   schema~ : @core.Schema? = None,
+  auto_create_host~ : Bool = false,
 ) -> SummationHandle {
   let value_fields = if spec.value_field.length() > 0 {
     [spec.value_field]
@@ -665,6 +666,7 @@ fn SummationHandle::from_table_map(
     has_cb,
     table_map,
     join_key~,
+    auto_create_host~,
   )
   let (local_filter_keys, filter_is_local, nested_filter_deps) = analyze_agg_filter(
     binding,
@@ -998,6 +1000,7 @@ fn WeightedSummationHandle::from_table_map(
   callbacks : ComputationCallbacks?,
   join_key~ : @core.JoinKeySpec? = None,
   schema~ : @core.Schema? = None,
+  auto_create_host~ : Bool = false,
 ) -> WeightedSummationHandle {
   let value_fields : Array[String] = []
   if spec.weight_field.length() > 0 {
@@ -1017,6 +1020,7 @@ fn WeightedSummationHandle::from_table_map(
     has_cb,
     table_map,
     join_key~,
+    auto_create_host~,
   )
   let (local_filter_keys, filter_is_local, nested_filter_deps) = analyze_agg_filter(
     binding,

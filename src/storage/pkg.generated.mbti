@@ -247,6 +247,7 @@ pub async fn ERStorage::delete_in_tx(Self, &@driver.TransactionConn, String, Mat
 pub async fn ERStorage::delete_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation_in_tx(Self, &@driver.TransactionConn, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub fn ERStorage::ensure_blob_store(Self) -> &ExternalBlobStore
+pub async fn ERStorage::ensure_record_by_key_in_tx(Self, &@driver.TransactionConn, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> (Record, Bool) raise StorageError
 pub fn ERStorage::entity_creation_order(Self) -> Array[String]
 pub fn ERStorage::eval_local_match_exp_bool(Self, EntityMapping, MatchExp, Map[String, @driver.SqlValue]) -> Bool raise StorageError
 pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?) -> Array[Record] raise StorageError

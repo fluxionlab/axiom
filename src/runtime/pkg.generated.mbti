@@ -178,6 +178,7 @@ pub async fn ComputationContext::create_owned_relation(Self, String, String, Str
 pub async fn ComputationContext::delete_owned_entity(Self, String, @storage.MatchExp, Array[@storage.RecordMutationEvent]) -> Array[@storage.Record] raise RuntimeError
 pub async fn ComputationContext::delete_owned_relation(Self, String, String, String, Array[@storage.RecordMutationEvent]) -> Array[@storage.Record] raise RuntimeError
 pub fn ComputationContext::dialect(Self) -> @driver.Dialect
+pub async fn ComputationContext::ensure_group_host_by_key(Self, String, Array[String], Map[String, @driver.SqlValue]) -> (@storage.Record, Bool) raise RuntimeError
 pub async fn ComputationContext::find_first_relation_by_fields_for_update(Self, String, Array[(String, @driver.SqlValue)], lock_mode? : @storage.RowLockMode?, symmetric_endpoints? : Bool) -> @storage.Record? raise RuntimeError
 pub async fn ComputationContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?, for_update? : Bool, lock_mode? : @storage.RowLockMode?) -> @storage.Record? raise RuntimeError
 pub async fn ComputationContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError

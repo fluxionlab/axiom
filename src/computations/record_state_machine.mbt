@@ -788,47 +788,108 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn compute
 }
 
 ///|
+priv enum ExpectedIntGuardResult {
+  NotConfigured
+  Guard(String, @driver.SqlValue)
+  MissingOrInvalid(String)
+}
+
+///|
 fn RecordStateMachineHandle::extract_expected_int_guard(
   self : RecordStateMachineHandle,
   prop_opt : String?,
   path_opt : String?,
   host_rec : @storage.Record,
   event : @storage.RecordMutationEvent,
-) -> (String, @driver.SqlValue)? raise @runtime.RuntimeError {
+) -> ExpectedIntGuardResult {
   match prop_opt {
-    None => None
-    Some(prop) => {
-      let from_event = match path_opt {
-        Some(path) =>
-          match
-            extract_event_value_for_kind(
-              self.handle_id,
-              event,
-              path,
-              Some(@storage.ColumnLogicalKind::Int),
-            ) {
-            Some(@driver.SqlValue::Null) | None => None
-            Some(v) =>
-              Some(
-                normalize_patch_value_for_column(
-                  self.handle_id,
-                  prop,
-                  v,
-                  Some(@storage.ColumnLogicalKind::Int),
-                ),
-              )
-          }
-        None => None
-      }
-      match from_event {
-        Some(ev_val) => Some((prop, ev_val))
+    None => ExpectedIntGuardResult::NotConfigured
+    Some(prop) =>
+      match path_opt {
         None =>
           match host_rec.get(prop) {
-            Some(cur_val) => Some((prop, cur_val))
-            None => Some((prop, @driver.SqlValue::Null))
+            Some(cur_val) => ExpectedIntGuardResult::Guard(prop, cur_val)
+            None => ExpectedIntGuardResult::Guard(prop, @driver.SqlValue::Null)
           }
+        Some(path) => {
+          let extracted = extract_event_value_for_kind(
+            self.handle_id,
+            event,
+            path,
+            Some(@storage.ColumnLogicalKind::Int),
+          ) catch {
+            _ =>
+              return ExpectedIntGuardResult::MissingOrInvalid(
+                "failed to extract integer guard at '" +
+                path +
+                "' for '" +
+                self.host_record +
+                "." +
+                prop +
+                "'",
+              )
+          }
+          match extracted {
+            None =>
+              ExpectedIntGuardResult::MissingOrInvalid(
+                "missing expected value at '" +
+                path +
+                "' for '" +
+                self.host_record +
+                "." +
+                prop +
+                "'",
+              )
+            Some(@driver.SqlValue::Null) =>
+              ExpectedIntGuardResult::MissingOrInvalid(
+                "null expected value at '" +
+                path +
+                "' for '" +
+                self.host_record +
+                "." +
+                prop +
+                "'",
+              )
+            Some(v) => {
+              let norm = normalize_patch_value_for_column(
+                self.handle_id,
+                prop,
+                v,
+                Some(@storage.ColumnLogicalKind::Int),
+              ) catch {
+                _ =>
+                  return ExpectedIntGuardResult::MissingOrInvalid(
+                    "non-integer expected value " +
+                    patch_sql_value_desc(v) +
+                    " at '" +
+                    path +
+                    "' for '" +
+                    self.host_record +
+                    "." +
+                    prop +
+                    "'",
+                  )
+              }
+              match norm {
+                @driver.SqlValue::Int(i) =>
+                  ExpectedIntGuardResult::Guard(prop, @driver.SqlValue::Int(i))
+                _ =>
+                  ExpectedIntGuardResult::MissingOrInvalid(
+                    "non-integer expected value " +
+                    patch_sql_value_desc(v) +
+                    " at '" +
+                    path +
+                    "' for '" +
+                    self.host_record +
+                    "." +
+                    prop +
+                    "'",
+                  )
+              }
+            }
+          }
+        }
       }
-    }
   }
 }
 
@@ -934,6 +995,62 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
 
   let tr = state_matched_transfers[0]
 
+  // Fail-closed version/fence guard extraction before patch evaluation:
+  // when `expected_version_path` or `expected_fence_path` is explicitly configured,
+  // missing, `Null`, or non-integer event values must never fall back to `host_rec`.
+  let expected_version : (String, @driver.SqlValue)? = match
+    self.extract_expected_int_guard(
+      self.spec.version_property,
+      self.spec.expected_version_path,
+      host_rec,
+      event,
+    ) {
+    ExpectedIntGuardResult::NotConfigured => None
+    ExpectedIntGuardResult::Guard(p, v) => Some((p, v))
+    ExpectedIntGuardResult::MissingOrInvalid(detail) =>
+      return self.handle_cas_conflict(
+        @runtime.ConcurrencyConflictKind::VersionConflict,
+        rid,
+        "version CAS guard failed on '" + self.host_record + "': " + detail,
+      )
+  }
+  let expected_fence : (String, @driver.SqlValue)? = match
+    self.extract_expected_int_guard(
+      self.spec.fence_property,
+      self.spec.expected_fence_path,
+      host_rec,
+      event,
+    ) {
+    ExpectedIntGuardResult::NotConfigured => None
+    ExpectedIntGuardResult::Guard(p, v) => Some((p, v))
+    ExpectedIntGuardResult::MissingOrInvalid(detail) => {
+      // Preserve strict `State -> Version -> Fence` conflict precedence when
+      // an explicit expected_version already mismatches the host record.
+      match expected_version {
+        Some((vp, ev)) => {
+          let cur_v = host_rec.get(vp).unwrap_or(@driver.SqlValue::Null)
+          if cur_v != ev {
+            return self.handle_cas_conflict(
+              @runtime.ConcurrencyConflictKind::VersionConflict,
+              rid,
+              "version CAS mismatch on '" +
+              self.host_record +
+              "' (actual " +
+              patch_sql_value_desc(cur_v) +
+              ")",
+            )
+          }
+        }
+        None => ()
+      }
+      return self.handle_cas_conflict(
+        @runtime.ConcurrencyConflictKind::FenceLost,
+        rid,
+        "fence CAS guard failed on '" + self.host_record + "': " + detail,
+      )
+    }
+  }
+
   // Evaluate all multi-column patch fields against the pre-transition `host_rec`
   // snapshot to eliminate field-order dependencies and partial/torn updates.
   let patch : Map[String, @driver.SqlValue] = Map([])
@@ -1023,18 +1140,6 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
     Some(_) => self.resolve_state_value(tr.current, None, None)
   }
   let expected_state = Some((self.spec.state_property, expected_state_val))
-  let expected_version = self.extract_expected_int_guard(
-    self.spec.version_property,
-    self.spec.expected_version_path,
-    host_rec,
-    event,
-  )
-  let expected_fence = self.extract_expected_int_guard(
-    self.spec.fence_property,
-    self.spec.expected_fence_path,
-    host_rec,
-    event,
-  )
 
   let emitted : Array[@storage.RecordMutationEvent] = []
   let outcome = if ctx

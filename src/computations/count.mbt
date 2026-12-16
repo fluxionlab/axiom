@@ -27,6 +27,7 @@ fn CountHandle::from_table_map(
   trace : ExecutionTrace,
   callbacks : ComputationCallbacks?,
   join_key~ : @core.JoinKeySpec? = None,
+  auto_create_host~ : Bool = false,
 ) -> CountHandle {
   let binding = resolve_agg_binding(
     target,
@@ -38,6 +39,7 @@ fn CountHandle::from_table_map(
     spec.callback_name is Some(_),
     table_map,
     join_key~,
+    auto_create_host~,
   )
   let (local_filter_keys, filter_is_local, nested_filter_deps) = analyze_agg_filter(
     binding,

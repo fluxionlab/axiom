@@ -191,10 +191,11 @@ pub(all) struct CompileOptions {
   enforce_fail_closed_policies : Bool
   enforce_acyclic_dependencies : Bool
   enforce_pii_subject_entities : Bool
+  enforce_explicit_rsm_cas_paths : Bool
 }
 pub fn CompileOptions::default() -> Self
 pub fn CompileOptions::legacy_compat() -> Self
-pub fn CompileOptions::new(enforce_fail_closed_policies? : Bool, enforce_acyclic_dependencies? : Bool, enforce_pii_subject_entities? : Bool) -> Self
+pub fn CompileOptions::new(enforce_fail_closed_policies? : Bool, enforce_acyclic_dependencies? : Bool, enforce_pii_subject_entities? : Bool, enforce_explicit_rsm_cas_paths? : Bool) -> Self
 pub fn CompileOptions::strict() -> Self
 
 #derive(Eq, @debug.Debug)
@@ -227,8 +228,9 @@ pub(all) struct ComputationBinding {
   version : String?
   requires_serializable : Bool
   module_name : String?
+  auto_create_host : Bool
 }
-pub fn ComputationBinding::new(target~ : BindingTarget, spec~ : ComputationSpec, id? : String?, join_key? : JoinKeySpec?, version? : String?, requires_serializable? : Bool, module_name? : String?) -> Self
+pub fn ComputationBinding::new(target~ : BindingTarget, spec~ : ComputationSpec, id? : String?, join_key? : JoinKeySpec?, version? : String?, requires_serializable? : Bool, module_name? : String?, auto_create_host? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ComputationPhase {
@@ -977,9 +979,10 @@ pub(all) struct RecordStateMachineSpec {
   expected_fence_path : String?
   cas_conflict_policy : CasConflictPolicy
   version : String?
+  allow_implicit_cas_paths : Bool
 }
 pub fn RecordStateMachineSpec::all_owned_properties(Self) -> Array[String]
-pub fn RecordStateMachineSpec::new(state_property~ : String, states~ : Array[StateNodeSpec], initial_state~ : String, transfers~ : Array[RecordStateTransferSpec], owned_properties? : Array[String], target_lookup_key? : String?, version_property? : String?, expected_version_path? : String?, fence_property? : String?, expected_fence_path? : String?, cas_conflict_policy? : CasConflictPolicy, version? : String?) -> Self
+pub fn RecordStateMachineSpec::new(state_property~ : String, states~ : Array[StateNodeSpec], initial_state~ : String, transfers~ : Array[RecordStateTransferSpec], owned_properties? : Array[String], target_lookup_key? : String?, version_property? : String?, expected_version_path? : String?, fence_property? : String?, expected_fence_path? : String?, cas_conflict_policy? : CasConflictPolicy, version? : String?, allow_implicit_cas_paths? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RecordStateTransferSpec {

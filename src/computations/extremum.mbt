@@ -791,6 +791,7 @@ fn ExtremumCore::new(
   table_map : @storage.EntityToTableMap?,
   schema : @core.Schema?,
   trace : ExecutionTrace,
+  auto_create_host~ : Bool = false,
 ) -> ExtremumCore {
   let value_fields : Array[String] = [order_field]
   if value_field != order_field {
@@ -810,6 +811,7 @@ fn ExtremumCore::new(
     false,
     table_map,
     join_key~,
+    auto_create_host~,
   )
   let (local_filter_keys, filter_is_local, nested_filter_deps) = analyze_agg_filter(
     binding, record_name, match_exp, table_map,
@@ -2262,6 +2264,7 @@ fn MinHandle::from_table_map(
   trace : ExecutionTrace,
   join_key~ : @core.JoinKeySpec? = None,
   schema~ : @core.Schema? = None,
+  auto_create_host~ : Bool = false,
 ) -> MinHandle {
   let effective_jk = match spec.join_key {
     Some(jk) => Some(jk)
@@ -2282,6 +2285,7 @@ fn MinHandle::from_table_map(
     table_map,
     schema,
     trace,
+    auto_create_host~,
   )
   { core, trace, }
 }
@@ -2407,6 +2411,7 @@ fn MaxHandle::from_table_map(
   trace : ExecutionTrace,
   join_key~ : @core.JoinKeySpec? = None,
   schema~ : @core.Schema? = None,
+  auto_create_host~ : Bool = false,
 ) -> MaxHandle {
   let effective_jk = match spec.join_key {
     Some(jk) => Some(jk)
@@ -2427,6 +2432,7 @@ fn MaxHandle::from_table_map(
     table_map,
     schema,
     trace,
+    auto_create_host~,
   )
   { core, trace, }
 }
@@ -2553,6 +2559,7 @@ fn LatestByHandle::from_table_map(
   trace : ExecutionTrace,
   join_key~ : @core.JoinKeySpec? = None,
   schema~ : @core.Schema? = None,
+  auto_create_host~ : Bool = false,
 ) -> LatestByHandle {
   let effective_jk = match spec.join_key {
     Some(jk) => Some(jk)
@@ -2573,6 +2580,7 @@ fn LatestByHandle::from_table_map(
     table_map,
     schema,
     trace,
+    auto_create_host~,
   )
   { core, trace, }
 }

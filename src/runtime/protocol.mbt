@@ -125,6 +125,7 @@ pub struct ComputationContext {
   priv full_old_record_entities : Map[String, Bool]?
   priv active_owner : ComputationTarget?
   priv allow_external_process_fence : Bool
+  priv auto_created_host_events : Array[@storage.RecordMutationEvent]?
 }
 
 ///|
@@ -144,6 +145,7 @@ pub fn ComputationContext::new(
     full_old_record_entities: None,
     active_owner,
     allow_external_process_fence: false,
+    auto_created_host_events: None,
   }
 }
 
@@ -154,6 +156,7 @@ fn ComputationContext::with_full_old_record_entities(
   now_ms~ : Int64,
   hooks~ : Array[&RuntimeHook],
   full_old_record_entities : Map[String, Bool]?,
+  auto_created_host_events~ : Array[@storage.RecordMutationEvent]? = None,
 ) -> ComputationContext {
   {
     storage,
@@ -163,6 +166,7 @@ fn ComputationContext::with_full_old_record_entities(
     full_old_record_entities,
     active_owner: None,
     allow_external_process_fence: false,
+    auto_created_host_events,
   }
 }
 
@@ -181,6 +185,7 @@ fn ComputationContext::for_runtime_hook(
     full_old_record_entities: None,
     active_owner: None,
     allow_external_process_fence: true,
+    auto_created_host_events: None,
   }
 }
 
@@ -197,6 +202,7 @@ fn ComputationContext::with_owner_scope(
     full_old_record_entities: self.full_old_record_entities,
     active_owner: owner,
     allow_external_process_fence: false,
+    auto_created_host_events: self.auto_created_host_events,
   }
 }
 
@@ -713,6 +719,51 @@ pub async fn ComputationContext::delete_owned_relation(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+}
+
+///|
+/// Idempotently ensures a `KeyEquiJoin` group host record exists for a `Property`
+/// computation targeting `host_entity` with `auto_create_host = true`.
+/// Enforces `active_owner == Some(Property(entity=host_entity, ..))`, records any
+/// newly emitted `Create` events into the active scheduler's propagation buffer,
+/// and returns `(host_record, created_in_this_tx)`.
+pub async fn ComputationContext::ensure_group_host_by_key(
+  self : ComputationContext,
+  host_entity : String,
+  key_properties : Array[String],
+  fields : Map[String, @driver.SqlValue],
+) -> (@storage.Record, Bool) raise RuntimeError {
+  match self.active_owner {
+    Some(ComputationTarget::Property(entity~, ..)) if entity == host_entity =>
+      ()
+    _ =>
+      raise RuntimeError::ComputationFailed(
+        computation="auto_create_host:" + host_entity,
+        message="ensure_group_host_by_key requires active Property owner on host entity '" +
+          host_entity +
+          "'",
+      )
+  }
+  let local_events : Array[@storage.RecordMutationEvent] = []
+  let (rec, created) = self.storage.ensure_record_by_key_in_tx(
+    self.tx,
+    host_entity,
+    key_properties,
+    fields,
+    local_events,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  if created {
+    match self.auto_created_host_events {
+      Some(buf) =>
+        for ev in local_events {
+          buf.push(ev)
+        }
+      None => ()
+    }
+  }
+  (rec, created)
 }
 
 ///|

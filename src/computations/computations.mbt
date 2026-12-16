@@ -8,6 +8,7 @@ fn build_handle_with_table_map(
   callbacks : ComputationCallbacks?,
   join_key~ : @core.JoinKeySpec? = None,
   schema~ : @core.Schema? = None,
+  auto_create_host~ : Bool = false,
 ) -> &@runtime.ComputationHandle raise @runtime.RuntimeError {
   let trace = match tracer {
     Some(book) => book.get_or_create(id)
@@ -24,6 +25,7 @@ fn build_handle_with_table_map(
           trace,
           callbacks,
           join_key~,
+          auto_create_host~,
         ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::Summation(s) =>
       (
@@ -36,6 +38,7 @@ fn build_handle_with_table_map(
           callbacks,
           join_key~,
           schema~,
+          auto_create_host~,
         ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::WeightedSummation(ws) =>
       (
@@ -48,6 +51,7 @@ fn build_handle_with_table_map(
           callbacks,
           join_key~,
           schema~,
+          auto_create_host~,
         ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::Average(a) =>
       (
@@ -60,6 +64,7 @@ fn build_handle_with_table_map(
           callbacks,
           join_key~,
           schema~,
+          auto_create_host~,
         ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::Every(e) =>
       (
@@ -71,6 +76,7 @@ fn build_handle_with_table_map(
           trace,
           callbacks,
           join_key~,
+          auto_create_host~,
         ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::Any(a) =>
       (
@@ -82,6 +88,7 @@ fn build_handle_with_table_map(
           trace,
           callbacks,
           join_key~,
+          auto_create_host~,
         ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::StateMachine(sm) =>
       (
@@ -121,6 +128,7 @@ fn build_handle_with_table_map(
           trace,
           join_key~,
           schema~,
+          auto_create_host~,
         ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::Max(m) =>
       (
@@ -132,6 +140,7 @@ fn build_handle_with_table_map(
           trace,
           join_key~,
           schema~,
+          auto_create_host~,
         ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::LatestBy(lb) =>
       (
@@ -143,6 +152,7 @@ fn build_handle_with_table_map(
           trace,
           join_key~,
           schema~,
+          auto_create_host~,
         ) : &@runtime.ComputationHandle)
     @core.ComputationSpec::Lookup(lk) =>
       (
@@ -193,6 +203,7 @@ pub fn build_computation_handle_from_binding(
     callbacks,
     join_key=binding.join_key,
     schema~,
+    auto_create_host=binding.auto_create_host,
   )
 }
 
@@ -253,6 +264,7 @@ pub fn register_builtin_computations(
       callbacks,
       join_key=binding.join_key,
       schema=schema_opt,
+      auto_create_host=binding.auto_create_host,
     )
   }
   let factory : @runtime.ComputationBuilder = fn(
@@ -315,6 +327,7 @@ pub fn register_builtin_computations_on_controller(
       callbacks,
       join_key=binding.join_key,
       schema=schema_opt,
+      auto_create_host=binding.auto_create_host,
     )
   }
   let factory : @runtime.ComputationBuilder = fn(

@@ -36,6 +36,7 @@ pub(all) struct ComputationBinding {
   version : String?
   requires_serializable : Bool
   module_name : String?
+  auto_create_host : Bool
 }
 
 ///|
@@ -47,6 +48,7 @@ pub fn ComputationBinding::new(
   version~ : String? = None,
   requires_serializable~ : Bool = false,
   module_name~ : String? = None,
+  auto_create_host~ : Bool = false,
 ) -> ComputationBinding {
   let resolved_id = match id {
     Some(explicit_id) => explicit_id
@@ -60,6 +62,7 @@ pub fn ComputationBinding::new(
     version,
     requires_serializable,
     module_name,
+    auto_create_host,
   }
 }
 
@@ -135,12 +138,13 @@ pub fn SchemaModule::new(
 }
 
 ///|
-/// Compilation options controlling Open Schema policy, dependency-graph, and compliance enforcement.
+/// Compilation options controlling Open Schema policy, dependency-graph, CAS, and compliance enforcement.
 #derive(Eq, Debug)
 pub(all) struct CompileOptions {
   enforce_fail_closed_policies : Bool
   enforce_acyclic_dependencies : Bool
   enforce_pii_subject_entities : Bool
+  enforce_explicit_rsm_cas_paths : Bool
 }
 
 ///|
@@ -149,17 +153,20 @@ pub fn CompileOptions::new(
   enforce_fail_closed_policies~ : Bool = true,
   enforce_acyclic_dependencies~ : Bool = true,
   enforce_pii_subject_entities~ : Bool = false,
+  enforce_explicit_rsm_cas_paths~ : Bool = false,
 ) -> CompileOptions {
   {
     enforce_fail_closed_policies,
     enforce_acyclic_dependencies,
     enforce_pii_subject_entities,
+    enforce_explicit_rsm_cas_paths,
   }
 }
 
 ///|
 /// Default Open Schema compile options (`enforce_fail_closed_policies = true`,
-/// `enforce_acyclic_dependencies = true`, `enforce_pii_subject_entities = false`).
+/// `enforce_acyclic_dependencies = true`, `enforce_pii_subject_entities = false`,
+/// `enforce_explicit_rsm_cas_paths = false`).
 pub fn CompileOptions::default() -> CompileOptions {
   CompileOptions::new()
 }
@@ -171,6 +178,7 @@ pub fn CompileOptions::strict() -> CompileOptions {
     enforce_fail_closed_policies: true,
     enforce_acyclic_dependencies: true,
     enforce_pii_subject_entities: true,
+    enforce_explicit_rsm_cas_paths: true,
   }
 }
 
@@ -181,5 +189,6 @@ pub fn CompileOptions::legacy_compat() -> CompileOptions {
     enforce_fail_closed_policies: false,
     enforce_acyclic_dependencies: false,
     enforce_pii_subject_entities: false,
+    enforce_explicit_rsm_cas_paths: false,
   }
 }

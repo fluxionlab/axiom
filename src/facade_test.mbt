@@ -1574,3 +1574,91 @@ test "facade exposes FieldSensitivity::SecretPii, CompileOptions::strict, and Sc
   assert_false(schema.is_data_based_derived_field("FacadeUser", "national_id"))
   assert_eq(schema.data_based_derived_fields().length(), 0)
 }
+
+///|
+test "facade exposes auto_create_host, enforce_explicit_rsm_cas_paths, and allow_implicit_cas_paths" {
+  assert_true(@axiom.CompileOptions::strict().enforce_explicit_rsm_cas_paths)
+  assert_false(@axiom.CompileOptions::default().enforce_explicit_rsm_cas_paths)
+  let opts = @axiom.CompileOptions::new(enforce_explicit_rsm_cas_paths=true)
+  assert_true(opts.enforce_explicit_rsm_cas_paths)
+
+  let src = @axiom.Entity::new("FacadeAcSrc", properties=[
+    @axiom.Property::string("code"),
+  ])
+  let host = @axiom.Entity::new(
+    "FacadeAcHost",
+    properties=[
+      @axiom.Property::string("code"),
+      @axiom.Property::int("cnt", nullable=true),
+      @axiom.Property::string("status", nullable=true),
+      @axiom.Property::int("ver", nullable=true),
+    ],
+    identity=Some(@axiom.EntityIdentity::new("uk_fac_ac", ["code"])),
+  )
+  let act = @axiom.Interaction::public(
+    name="fac_step",
+    action=@axiom.Action::new(
+      "fac_step",
+      kind=@axiom.ActionKind::Custom("custom"),
+    ),
+  )
+  let rsm = @axiom.RecordStateMachineSpec::new(
+    state_property="status",
+    version_property=Some("ver"),
+    states=[
+      @axiom.StateNodeSpec::new("open"),
+      @axiom.StateNodeSpec::new("closed"),
+    ],
+    initial_state="open",
+    transfers=[
+      @axiom.RecordStateTransferSpec::new(
+        current="open",
+        next="closed",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.id",
+      ),
+    ],
+    allow_implicit_cas_paths=true,
+  )
+  assert_true(rsm.allow_implicit_cas_paths)
+
+  let b_ac = @axiom.ComputationBinding::new(
+    id=Some("fac_ac_cnt"),
+    target=@axiom.BindingTarget::Property(record="FacadeAcHost", property="cnt"),
+    spec=@axiom.ComputationSpec::Count(
+      @axiom.CountSpec::new(record_name="FacadeAcSrc"),
+    ),
+    join_key=Some(
+      @axiom.JoinKeySpec::equi_join([
+        @axiom.KeyEquiJoinPair::new(
+          host_property="code",
+          source_property="code",
+        ),
+      ]),
+    ),
+    auto_create_host=true,
+  )
+  assert_true(b_ac.auto_create_host)
+
+  let compiled = @axiom.Schema::compile(
+    [
+      @axiom.SchemaModule::new(
+        "m_facade_m03s1",
+        entities=[src, host],
+        interactions=[act],
+        computation_bindings=[
+          b_ac,
+          @axiom.ComputationBinding::new(
+            id=Some("fac_rsm"),
+            target=@axiom.BindingTarget::Properties(record="FacadeAcHost", properties=[
+              "status", "ver",
+            ]),
+            spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
+          ),
+        ],
+      ),
+    ],
+    options=@axiom.CompileOptions::strict(),
+  )
+  assert_eq(compiled.resolved_bindings().length(), 2)
+}

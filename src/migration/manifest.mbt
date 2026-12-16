@@ -1491,6 +1491,7 @@ fn build_computation_manifest(
   requires_serializable : Bool,
   function_versions : Map[String, String],
   sequences_out : Array[ScopedSequenceManifest],
+  auto_create_host~ : Bool = false,
 ) -> ComputationManifest {
   let comp_type = @runtime.computation_spec_kind_key(spec)
   let is_event_based = spec.is_event_based()
@@ -1517,6 +1518,9 @@ fn build_computation_manifest(
   }
   if requires_serializable {
     args_obj.set("requires_serializable", Json::boolean(true))
+  }
+  if auto_create_host {
+    args_obj.set("auto_create_host", Json::boolean(true))
   }
 
   let mut state_graph : StateGraphManifest? = None
@@ -2065,6 +2069,9 @@ fn build_computation_manifest(
         opt_string_to_json(s.expected_fence_path),
       )
       args_obj.set("cas_conflict_policy", Json::string(cas_str))
+      if s.allow_implicit_cas_paths {
+        args_obj.set("allow_implicit_cas_paths", Json::boolean(true))
+      }
       event_deps_obj.set("transfers", transfers_json)
 
       let state_cbs : Array[Json] = []
@@ -3103,6 +3110,7 @@ pub fn build_migration_manifest(
         binding.requires_serializable,
         function_versions,
         sequences,
+        auto_create_host=binding.auto_create_host,
       ),
     )
   }

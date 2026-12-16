@@ -1117,6 +1117,305 @@ async fn ERStorage::upsert_by_key_in_tx_inner(
 }
 
 ///|
+/// Idempotently ensures a record exists for unique `key_properties` inside `tx`.
+/// Executes `INSERT INTO <table> (...) VALUES (...) ON CONFLICT (<key_cols>) DO NOTHING RETURNING *`.
+/// - When newly inserted: emits `Create` (plus creation view events) into `events` and
+///   returns `(created_record, true)`.
+/// - On unique conflict: re-selects the existing record with `RowLockMode::ForUpdate` on
+///   PostgreSQL (without mutating its fields or emitting any event) and returns
+///   `(existing_record, false)`.
+pub async fn ERStorage::ensure_record_by_key_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  entity_name : String,
+  key_properties : Array[String],
+  fields : Map[String, @driver.SqlValue],
+  events : Array[RecordMutationEvent],
+) -> (Record, Bool) raise StorageError {
+  self.ensure_record_by_key_in_tx_inner(
+    tx, entity_name, key_properties, fields, events,
+  ) catch {
+    err => raise self.sanitize_write_error(entity_name, fields, err)
+  }
+}
+
+///|
+async fn ERStorage::ensure_record_by_key_in_tx_inner(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  entity_name : String,
+  key_properties : Array[String],
+  fields : Map[String, @driver.SqlValue],
+  events : Array[RecordMutationEvent],
+) -> (Record, Bool) raise StorageError {
+  if key_properties.length() == 0 {
+    raise StorageError::InvalidQuery(
+      "ensure_record_by_key_in_tx requires non-empty key_properties on entity " +
+      entity_name,
+    )
+  }
+  if self.table_map.is_abstract_entity(entity_name) {
+    raise StorageError::InvalidRecord(
+      "cannot directly create record on merged (abstract) entity '" +
+      entity_name +
+      "'",
+    )
+  }
+  let merged_input_opt = self.table_map.get_merged_entity_input(entity_name)
+  let mapping = match merged_input_opt {
+    Some(inp) => self.require_entity(inp.physical_base_name)
+    None => {
+      match self.table_map.get_view(entity_name) {
+        Some(v) if v.is_entity_view() =>
+          raise StorageError::InvalidRecord(
+            "cannot directly create record on filtered entity '" +
+            entity_name +
+            "'",
+          )
+        _ => ()
+      }
+      self.require_entity(entity_name)
+    }
+  }
+  let phys_entity_name = mapping.entity_name
+  let supplied_keys : Array[String] = []
+  fields.each(fn(k, _v) { supplied_keys.push(k) })
+  for k in supplied_keys {
+    if mapping.has_discriminator && k == merged_type_column_name {
+      raise StorageError::InvalidRecord(
+        "cannot explicitly set discriminator column '" +
+        merged_type_column_name +
+        "' on entity '" +
+        entity_name +
+        "'",
+      )
+    }
+    match merged_input_opt {
+      Some(inp) =>
+        if !inp.writable_properties.contains(k) {
+          raise StorageError::UnknownProperty(entity=entity_name, property=k)
+        }
+      None => ()
+    }
+    let _ = require_column(mapping, k)
+  }
+  let key_cols : Array[String] = []
+  for kp in key_properties {
+    let col = require_column(mapping, kp)
+    key_cols.push(col.column_name)
+  }
+
+  let fields = self.offload_external_blob_fields(
+    entity_name,
+    phys_entity_name,
+    mapping.columns,
+    fields,
+  )
+
+  let qkey_cols = key_cols.map(fn(c) { self.dialect.quote_identifier(c) })
+  let returning_sql = compile_returning_columns_sql(self.dialect, mapping)
+
+  for attempt = 0; attempt < 2; attempt = attempt + 1 {
+    ignore(attempt)
+    let (record_id, has_explicit_id) = match fields.get("id") {
+      Some(@driver.SqlValue::Text(s)) => {
+        if s.length() == 0 {
+          raise StorageError::InvalidRecord(
+            "record id must not be empty for entity " + entity_name,
+          )
+        }
+        (s, true)
+      }
+      Some(@driver.SqlValue::Int(i)) => (i.to_string(), true)
+      Some(_) =>
+        raise StorageError::InvalidRecord(
+          "record id must be Text or Int for entity " + entity_name,
+        )
+      None => (self.allocate_id_in_tx(tx), false)
+    }
+
+    let insert_cols : Array[String] = []
+    let placeholders : Array[String] = []
+    let params : Array[@driver.SqlValue] = []
+    let stored_fields : Map[String, @driver.SqlValue] = Map([])
+    let changed_keys : Array[String] = []
+    for col in mapping.columns {
+      let (raw_value, was_populated) = if col.property_name == "id" {
+        (@driver.SqlValue::Text(record_id), true)
+      } else if mapping.has_discriminator &&
+        col.property_name == merged_type_column_name {
+        match merged_input_opt {
+          Some(inp) => (@driver.SqlValue::Text(inp.discriminator_value), true)
+          None => (@driver.SqlValue::Text(entity_name), true)
+        }
+      } else {
+        match fields.get(col.property_name) {
+          Some(v) => (v, true)
+          None =>
+            match merged_input_opt {
+              Some(inp) =>
+                match inp.default_values.get(col.property_name) {
+                  Some(dv) => (dv, true)
+                  None => (@driver.SqlValue::Null, false)
+                }
+              None =>
+                match col.default_value {
+                  Some(dv) => (dv, true)
+                  None => (@driver.SqlValue::Null, false)
+                }
+            }
+        }
+      }
+      let db_val = self.encode_value_for_column(col, raw_value)
+      let logical_val = self.decode_value_for_column(col, db_val)
+      insert_cols.push(self.dialect.quote_identifier(col.column_name))
+      params.push(db_val)
+      placeholders.push(self.dialect.placeholder(params.length()))
+      stored_fields.set(col.property_name, logical_val)
+      if was_populated {
+        changed_keys.push(col.property_name)
+      }
+    }
+    for kp in key_properties {
+      match stored_fields.get(kp) {
+        None | Some(@driver.SqlValue::Null) =>
+          raise StorageError::InvalidRecord(
+            "ensure key property '" +
+            kp +
+            "' must not be null on " +
+            entity_name,
+          )
+        Some(_) => ()
+      }
+    }
+    match merged_input_opt {
+      Some(inp) =>
+        for req_prop in inp.required_properties {
+          match stored_fields.get(req_prop) {
+            None | Some(@driver.SqlValue::Null) =>
+              raise StorageError::InvalidRecord(
+                "missing required property '" +
+                req_prop +
+                "' on entity '" +
+                entity_name +
+                "'",
+              )
+            Some(_) => ()
+          }
+        }
+      None => ()
+    }
+    validate_check_constraints_for_row(
+      phys_entity_name,
+      mapping.managed_constraints,
+      stored_fields,
+    )
+
+    let ledger = MembershipLedger::new()
+    let before_fk_checks = BeforeViewChecks::empty()
+    for rname in self.table_map.relation_order {
+      match self.table_map.get_relation(rname) {
+        Some(rel) =>
+          match rel.layout {
+            RelationLayout::InlineForeignKey(host_entity~, fk_property~, ..) if host_entity ==
+              phys_entity_name =>
+              match stored_fields.get(fk_property) {
+                Some(@driver.SqlValue::Text(ref_id)) if ref_id.length() > 0 => {
+                  let (src_ids, tgt_ids) = if rel.cardinality ==
+                    @core.Cardinality::OneToMany {
+                    ([ref_id], [])
+                  } else {
+                    ([], [ref_id])
+                  }
+                  before_fk_checks.append_from(
+                    self.collect_link_endpoint_checks_in_tx(
+                      tx, rel, src_ids, tgt_ids,
+                    ),
+                  )
+                }
+                _ => ()
+              }
+            _ => ()
+          }
+        None => ()
+      }
+    }
+
+    let sql = "INSERT INTO " +
+      self.dialect.quote_identifier(mapping.table_name) +
+      " (" +
+      insert_cols.join(", ") +
+      ") VALUES (" +
+      placeholders.join(", ") +
+      ") ON CONFLICT (" +
+      qkey_cols.join(", ") +
+      ") DO NOTHING RETURNING " +
+      returning_sql
+    validate_compiled_sql(self.dialect, sql, params)
+    let rows = tx.query(sql, params) catch {
+      err =>
+        raise classify_managed_write_error(
+          self.dialect,
+          phys_entity_name,
+          mapping.managed_constraints,
+          err,
+          stored_fields,
+        )
+    }
+    if rows.length() > 0 {
+      if has_explicit_id {
+        self.observe_explicit_id_in_tx(tx, record_id)
+      }
+      let created = Record::new(
+        fields=self.decode_row_to_fields(mapping.column_by_property, rows[0]),
+      )
+      self.push_mutation_event(
+        events,
+        RecordMutationEvent::new(
+          kind=@core.MutationEventKind::Create,
+          record_name=phys_entity_name,
+          record_id~,
+          record=Some(created.clone()),
+          old_record=None,
+          changed_keys~,
+        ),
+      )
+      self.emit_creation_view_events_in_tx(
+        tx, phys_entity_name, record_id, created, events, ledger,
+      )
+      self.settle_before_view_checks_in_tx(tx, before_fk_checks, events, ledger)
+      return (created, true)
+    }
+
+    // Conflict on unique key: re-select with FOR UPDATE on PostgreSQL
+    let mut key_match = MatchExp::All
+    for i = 0; i < key_properties.length(); i = i + 1 {
+      let kp = key_properties[i]
+      let kv = stored_fields.get(kp).unwrap_or(@driver.SqlValue::Null)
+      let atom = MatchExp::Eq(kp, kv)
+      key_match = if i == 0 { atom } else { MatchExp::And(key_match, atom) }
+    }
+    match
+      self.find_one_in_tx(
+        tx,
+        entity_name,
+        key_match,
+        lock_mode=Some(RowLockMode::ForUpdate),
+      ) {
+      Some(existing) => return (existing, false)
+      None => ()
+    }
+  }
+  raise StorageError::Driver(
+    @driver.DriverError::RetryableConflict(
+      sqlstate=Some("40001"),
+      message="ensure_record_by_key_in_tx conflict raced with concurrent delete on " +
+        entity_name,
+    ),
+  )
+}
+
+///|
 /// Non-transactional convenience wrapper around `upsert_by_key_in_tx`.
 pub async fn ERStorage::upsert_by_key(
   self : ERStorage,

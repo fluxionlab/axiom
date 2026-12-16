@@ -565,10 +565,69 @@ fn validate_record_field_root_exists(
 }
 
 ///|
+fn string_sets_equal_dedup(a : Array[String], b : Array[String]) -> Bool {
+  let seen_a : Map[String, Bool] = Map([])
+  for x in a {
+    seen_a[x] = true
+  }
+  let seen_b : Map[String, Bool] = Map([])
+  for y in b {
+    seen_b[y] = true
+  }
+  if seen_a.length() != seen_b.length() {
+    return false
+  }
+  for x in a {
+    if !seen_b.contains(x) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn has_unconditional_unique_key_set_on_entity(
+  ent : Entity,
+  host_props : Array[String],
+) -> Bool {
+  if host_props.length() == 1 && host_props[0] == "id" {
+    return true
+  }
+  match ent.identity {
+    Some(ident) if string_sets_equal_dedup(ident.properties, host_props) =>
+      return true
+    _ => ()
+  }
+  for uq in ent.constraints {
+    if uq.where_clause is None &&
+      string_sets_equal_dedup(uq.properties, host_props) {
+      return true
+    }
+  }
+  for ix in ent.indexes {
+    if ix.unique &&
+      ix.where_clause is None &&
+      ix.index_method == IndexMethod::BTree &&
+      string_sets_equal_dedup(ix.columns, host_props) {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn validate_all_computation_bindings(
   schema : Schema,
   idx : SchemaIndex,
+  options : CompileOptions,
 ) -> Unit raise SchemaError {
+  let derived_entity_targets : Map[String, Bool] = Map([])
+  for b in schema.computation_bindings {
+    match b.target {
+      BindingTarget::Entity(ename) => derived_entity_targets[ename] = true
+      _ => ()
+    }
+  }
   for b in schema.computation_bindings {
     let owner = binding_owner_display(b.target)
     let owner_rec = binding_owner_record(b.target)
@@ -1117,6 +1176,26 @@ fn validate_all_computation_bindings(
             )
           _ => ()
         }
+        if options.enforce_explicit_rsm_cas_paths &&
+          rsm.transfers.length() > 0 &&
+          !rsm.allow_implicit_cas_paths {
+          match rsm.version_property {
+            Some(vp) if rsm.expected_version_path is None =>
+              raise SchemaError::InvalidComputation(
+                owner~,
+                detail="RecordStateMachine with version_property '\{vp}' and active transfers must declare expected_version_path or set allow_implicit_cas_paths=true when enforce_explicit_rsm_cas_paths is enabled",
+              )
+            _ => ()
+          }
+          match rsm.fence_property {
+            Some(fp) if rsm.expected_fence_path is None =>
+              raise SchemaError::InvalidComputation(
+                owner~,
+                detail="RecordStateMachine with fence_property '\{fp}' and active transfers must declare expected_fence_path or set allow_implicit_cas_paths=true when enforce_explicit_rsm_cas_paths is enabled",
+              )
+            _ => ()
+          }
+        }
         let owned_set : Map[String, Bool] = Map([])
         for p in rsm.all_owned_properties() {
           owned_set[p] = true
@@ -1200,6 +1279,75 @@ fn validate_all_computation_bindings(
         }
       }
       _ => ()
+    }
+
+    // 4. Validate Keyed GroupBy `auto_create_host` invariants
+    if b.auto_create_host {
+      let host_entity = match b.target {
+        BindingTarget::Property(record~, ..) => record
+        _ =>
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="auto_create_host is only supported on Entity Property ComputationBindings",
+          )
+      }
+      let host_ent = match idx.entity_map.get(host_entity) {
+        Some(ent) => ent
+        None =>
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="auto_create_host target '\{host_entity}' must be a concrete non-derived Entity",
+          )
+      }
+      if host_ent.is_derived() || derived_entity_targets.contains(host_entity) {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="auto_create_host target '\{host_entity}' must be a concrete non-derived Entity",
+        )
+      }
+      let effective_jk : JoinKeySpec? = match b.spec {
+        Count(_)
+        | Summation(_)
+        | WeightedSummation(_)
+        | Average(_)
+        | Every(_)
+        | Any(_) => b.join_key
+        Min(m) => resolve_binding_join_key(owner, m.join_key, b.join_key)
+        Max(m) => resolve_binding_join_key(owner, m.join_key, b.join_key)
+        LatestBy(lb) => resolve_binding_join_key(owner, lb.join_key, b.join_key)
+        _ =>
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="auto_create_host is only supported on Keyed GroupBy aggregation operators (Count, Summation, WeightedSummation, Average, Every, Any, Min, Max, LatestBy)",
+          )
+      }
+      let pairs = match effective_jk {
+        Some(JoinKeySpec::KeyEquiJoin(pairs~)) if pairs.length() > 0 => pairs
+        _ =>
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="auto_create_host requires a non-empty JoinKeySpec::KeyEquiJoin",
+          )
+      }
+      let host_props : Array[String] = []
+      let seen_hp : Map[String, Bool] = Map([])
+      for p in pairs {
+        if seen_hp.contains(p.host_property) {
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="auto_create_host KeyEquiJoin cannot bind duplicate host_property '\{p.host_property}'",
+          )
+        }
+        seen_hp[p.host_property] = true
+        host_props.push(p.host_property)
+      }
+      if !has_unconditional_unique_key_set_on_entity(host_ent, host_props) {
+        let cols_label = host_props.join(", ")
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="auto_create_host requires host join key [\{cols_label}] on entity '\{host_entity}' to be 'id' or backed by an unconditional Entity.identity, UniqueConstraint, or unique BTree IndexSpec",
+        )
+      }
     }
   }
 
@@ -3251,6 +3399,7 @@ pub fn Schema::compile(
         version: b.version,
         requires_serializable: b.requires_serializable,
         module_name: stamped_mod,
+        auto_create_host: b.auto_create_host,
       })
     }
     for pb in m.policy_bindings {
@@ -3298,7 +3447,7 @@ pub fn Schema::compile(
   validate_v2_constraints_and_indexes(draft, idx)
 
   // 3. Unified inline + external ComputationBinding validation
-  validate_all_computation_bindings(draft, idx)
+  validate_all_computation_bindings(draft, idx, options)
 
   // 4. External PolicyBinding & port spec validation
   validate_policy_bindings(draft, idx)

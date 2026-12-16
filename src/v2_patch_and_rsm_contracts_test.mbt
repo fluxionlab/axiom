@@ -1198,6 +1198,8 @@ async fn run_relation_rsm_sql_where_cas_suite(
                 payload=Map([
                   ("invite_code", @axiom.SqlValue::Text("inv-race-8")),
                   ("role", @axiom.SqlValue::Text("winner-" + idx.to_string())),
+                  ("expected_version", @axiom.SqlValue::Int(0L)),
+                  ("expected_fence", @axiom.SqlValue::Int(1L)),
                 ]),
               ),
             )

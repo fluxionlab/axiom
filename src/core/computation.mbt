@@ -885,6 +885,7 @@ pub(all) struct RecordStateMachineSpec {
   expected_fence_path : String?
   cas_conflict_policy : CasConflictPolicy
   version : String?
+  allow_implicit_cas_paths : Bool
 }
 
 ///|
@@ -901,6 +902,7 @@ pub fn RecordStateMachineSpec::new(
   expected_fence_path~ : String? = None,
   cas_conflict_policy~ : CasConflictPolicy = CasConflictPolicy::FailWithConflict,
   version~ : String? = None,
+  allow_implicit_cas_paths~ : Bool = false,
 ) -> RecordStateMachineSpec {
   {
     state_property,
@@ -915,6 +917,7 @@ pub fn RecordStateMachineSpec::new(
     expected_fence_path,
     cas_conflict_policy,
     version,
+    allow_implicit_cas_paths,
   }
 }
 
