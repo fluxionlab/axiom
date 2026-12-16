@@ -88,6 +88,7 @@ pub(all) struct PropertyManifest {
   nullable : Bool
   default_value_json : Json?
   computed : Bool
+  sensitivity_json : Json?
 }
 
 ///|
@@ -1305,6 +1306,35 @@ fn encode_relation_layout(layout : @storage.RelationLayout) -> Json {
 }
 
 ///|
+fn encode_field_sensitivity(s : @core.FieldSensitivity) -> Json? {
+  match s {
+    @core.FieldSensitivity::Public => None
+    @core.FieldSensitivity::Secret =>
+      Some(Json::object(Map([("kind", Json::string("Secret"))])))
+    @core.FieldSensitivity::Pii(subject_kind~, subject_key_path~) =>
+      Some(
+        Json::object(
+          Map([
+            ("kind", Json::string("Pii")),
+            ("subject_kind", Json::string(subject_kind)),
+            ("subject_key_path", Json::string(subject_key_path)),
+          ]),
+        ),
+      )
+    @core.FieldSensitivity::SecretPii(subject_kind~, subject_key_path~) =>
+      Some(
+        Json::object(
+          Map([
+            ("kind", Json::string("SecretPii")),
+            ("subject_kind", Json::string(subject_kind)),
+            ("subject_key_path", Json::string(subject_key_path)),
+          ]),
+        ),
+      )
+  }
+}
+
+///|
 fn build_property_manifest(
   prop : @core.Property,
   computed_override~ : Bool? = None,
@@ -1347,6 +1377,7 @@ fn build_property_manifest(
     nullable: prop.nullable,
     default_value_json: prop.default_value.map(encode_default_value),
     computed,
+    sensitivity_json: encode_field_sensitivity(prop.sensitivity),
   }
 }
 
@@ -2515,6 +2546,10 @@ fn property_manifest_to_json(p : PropertyManifest) -> Json {
   obj.set("nullable", Json::boolean(p.nullable))
   obj.set("default_value", opt_json_to_json(p.default_value_json))
   obj.set("computed", Json::boolean(p.computed))
+  match p.sensitivity_json {
+    Some(sj) => obj.set("sensitivity", sj)
+    None => ()
+  }
   Json::object(obj)
 }
 
@@ -3506,6 +3541,7 @@ fn property_manifest_from_json(
     nullable: req_bool(m, "nullable", "PropertyManifest"),
     default_value_json: opt_json_field(m, "default_value"),
     computed: req_bool(m, "computed", "PropertyManifest"),
+    sensitivity_json: opt_json_field(m, "sensitivity"),
   }
 }
 

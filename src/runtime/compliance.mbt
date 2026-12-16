@@ -45,7 +45,7 @@ fn collect_all_schema_secret_keys(schema : @core.Schema) -> Map[String, Bool] {
     match inter.payload {
       Some(ps) =>
         for item in ps.items {
-          if item.sensitivity == @core.FieldSensitivity::Secret {
+          if item.sensitivity.is_secret() {
             out.set(item.name, true)
           }
         }
@@ -75,7 +75,7 @@ fn collect_interaction_secret_keys(
       match inter.payload {
         Some(ps) =>
           for item in ps.items {
-            if item.sensitivity == @core.FieldSensitivity::Secret {
+            if item.sensitivity.is_secret() {
               out.set(item.name, true)
             }
           }

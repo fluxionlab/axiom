@@ -74,6 +74,7 @@ pub struct ConditionCheckContext {
   priv isolation : @driver.IsolationLevel
   priv snapshot : AdmissionSnapshotView
   priv interaction_name : String
+  priv touched_secret_values : Array[String]
   interaction_ctx : InteractionContext
 }
 
@@ -123,7 +124,22 @@ pub async fn ConditionCheckContext::find_records(
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.reader.find_records(self.storage, entity_name, match_exp~, query~)
+  let rows = self.reader.find_records(
+    self.storage,
+    entity_name,
+    match_exp~,
+    query~,
+  )
+  for rec in rows {
+    append_record_secret_values(
+      self.storage.schema.plan(),
+      self.storage.table_map,
+      entity_name,
+      rec,
+      self.touched_secret_values,
+    )
+  }
+  rows
 }
 
 ///|
@@ -133,7 +149,24 @@ pub async fn ConditionCheckContext::find_one(
   match_exp : @storage.MatchExp,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> @storage.Record? raise RuntimeError {
-  self.reader.find_one(self.storage, entity_name, match_exp, query~)
+  let rec_opt = self.reader.find_one(
+    self.storage,
+    entity_name,
+    match_exp,
+    query~,
+  )
+  match rec_opt {
+    Some(rec) =>
+      append_record_secret_values(
+        self.storage.schema.plan(),
+        self.storage.table_map,
+        entity_name,
+        rec,
+        self.touched_secret_values,
+      )
+    None => ()
+  }
+  rec_opt
 }
 
 ///|
@@ -143,12 +176,22 @@ pub async fn ConditionCheckContext::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.reader.find_relations(
+  let rows = self.reader.find_relations(
     self.storage,
     relation_name,
     source_id~,
     target_id~,
   )
+  for rec in rows {
+    append_record_secret_values(
+      self.storage.schema.plan(),
+      self.storage.table_map,
+      relation_name,
+      rec,
+      self.touched_secret_values,
+    )
+  }
+  rows
 }
 
 ///|
@@ -231,6 +274,7 @@ pub struct ActionWriteContext {
   priv hooks : Array[&RuntimeHook]
   priv full_old_record_entities : Map[String, Bool]
   priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
+  priv touched_secret_values : Array[String]
 }
 
 ///|
@@ -251,6 +295,15 @@ pub async fn ActionWriteContext::create_fact(
   entity_name : String,
   data : Map[String, @driver.SqlValue],
 ) -> @storage.Record raise RuntimeError {
+  for
+    sv in collect_secret_values_from_fields(
+      self.storage.schema.plan(),
+      self.storage.table_map,
+      entity_name,
+      data,
+    ) {
+    self.touched_secret_values.push(sv)
+  }
   self.derived_guard.check_write(entity_name, data)
   self.storage.create_in_tx(self.tx, entity_name, data, self.events) catch {
     err => raise RuntimeError::Storage(err)
@@ -264,6 +317,15 @@ pub async fn ActionWriteContext::update_fact(
   match_exp : @storage.MatchExp,
   patch : Map[String, @driver.SqlValue],
 ) -> Array[@storage.Record] raise RuntimeError {
+  for
+    sv in collect_secret_values_from_fields(
+      self.storage.schema.plan(),
+      self.storage.table_map,
+      entity_name,
+      patch,
+    ) {
+    self.touched_secret_values.push(sv)
+  }
   self.derived_guard.check_write(entity_name, patch)
   let policy = if has_tx_baseline_for_entity(
       self.storage,
@@ -392,7 +454,7 @@ pub async fn ActionWriteContext::find_records(
   for_update~ : Bool = false,
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find_in_tx(
+  let rows = self.storage.find_in_tx(
     self.tx,
     entity_name,
     match_exp~,
@@ -402,6 +464,16 @@ pub async fn ActionWriteContext::find_records(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+  for rec in rows {
+    append_record_secret_values(
+      self.storage.schema.plan(),
+      self.storage.table_map,
+      entity_name,
+      rec,
+      self.touched_secret_values,
+    )
+  }
+  rows
 }
 
 ///|
@@ -413,7 +485,7 @@ pub async fn ActionWriteContext::find_one(
   for_update~ : Bool = false,
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> @storage.Record? raise RuntimeError {
-  self.storage.find_one_in_tx(
+  let rec_opt = self.storage.find_one_in_tx(
     self.tx,
     entity_name,
     match_exp,
@@ -423,6 +495,18 @@ pub async fn ActionWriteContext::find_one(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+  match rec_opt {
+    Some(rec) =>
+      append_record_secret_values(
+        self.storage.schema.plan(),
+        self.storage.table_map,
+        entity_name,
+        rec,
+        self.touched_secret_values,
+      )
+    None => ()
+  }
+  rec_opt
 }
 
 ///|
@@ -431,7 +515,13 @@ pub async fn ActionWriteContext::lock_records(
   targets : Array[LockRecordTarget],
   lock_mode~ : @storage.RowLockMode = @storage.RowLockMode::ForUpdate,
 ) -> Array[@storage.Record] raise RuntimeError {
-  lock_records_in_tx(self.storage, self.tx, targets, lock_mode)
+  lock_records_in_tx(
+    self.storage,
+    self.tx,
+    targets,
+    lock_mode,
+    secret_values_out=Some(self.touched_secret_values),
+  )
 }
 
 ///|
@@ -441,7 +531,7 @@ pub async fn ActionWriteContext::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find_relations_in_tx(
+  let rows = self.storage.find_relations_in_tx(
     self.tx,
     relation_name,
     source_id~,
@@ -449,6 +539,16 @@ pub async fn ActionWriteContext::find_relations(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+  for rec in rows {
+    append_record_secret_values(
+      self.storage.schema.plan(),
+      self.storage.table_map,
+      relation_name,
+      rec,
+      self.touched_secret_values,
+    )
+  }
+  rows
 }
 
 ///|
@@ -2026,7 +2126,9 @@ async fn Controller::serialize_interaction_payload_json(
     Some(spec) =>
       for item in spec.items {
         match item.sensitivity {
-          @core.FieldSensitivity::Secret => secret_set.set(item.name, true)
+          @core.FieldSensitivity::Secret
+          | @core.FieldSensitivity::SecretPii(..) =>
+            secret_set.set(item.name, true)
           @core.FieldSensitivity::Public => explicit_public.set(item.name, true)
           @core.FieldSensitivity::Pii(..) => ()
         }
@@ -2219,77 +2321,82 @@ async fn Controller::execute_readonly_get_dispatch(
   isolation : @driver.IsolationLevel,
 ) -> DispatchResult raise RuntimeError {
   let interaction_name = interaction.name
-  match self.schema.effective_conditions(interaction_name) {
-    Some(conds) => {
-      let empty_snapshot = AdmissionSnapshotView::new()
-      empty_snapshot.seal()
-      let check_ctx : ConditionCheckContext = {
-        reader,
-        storage: self.storage,
-        current_ms: now_ms,
-        isolation,
-        snapshot: empty_snapshot,
-        interaction_name,
-        interaction_ctx: ctx,
-      }
-      let (admitted, failed_cond) = self.evaluate_conditions(
-        interaction_name, conds, check_ctx,
-      )
-      if !admitted {
-        raise RuntimeError::AdmissionDenied(
-          interaction=interaction_name,
-          condition=failed_cond,
-          reason="admission condition evaluated to false",
-        )
-      }
-    }
-    None => ()
-  }
-  let data = self.execute_get_query(reader, interaction, query_opt)
-  let after_dispatch_context : Map[String, Json] = Map([])
-  match self.after_dispatch_handlers.get(interaction_name) {
-    Some(handlers) => {
-      let after_ctx : AfterDispatchContext = {
-        reader,
-        storage: self.storage,
-        current_ms: now_ms,
-        isolation,
-        interaction_name,
-        event_id: "",
-        interaction_ctx: ctx,
-        mutations: [],
-      }
-      for handler in handlers {
-        let partial = handler(after_ctx) catch {
-          err => raise lift_runtime_error(interaction_name, err)
-        }
-        partial.each(fn(k, v) { after_dispatch_context.set(k, v) })
-      }
-    }
-    None => ()
-  }
   let secret_keys = collect_interaction_secret_keys(
     self.schema,
     interaction_name,
   )
   let secret_values = collect_secret_values_from_context(ctx, secret_keys)
-  let clean_after_ctx = redact_json_map_secrets(
-    after_dispatch_context, secret_keys, secret_values,
-  )
-  {
-    event_id: "",
-    interaction_name,
-    mutations: [],
-    data,
-    read_only: true,
-    entity_retention: None,
-    outcome: None,
-    attempts: 1,
-    isolation,
-    post_commit_phase: PostCommitPhase::not_run(),
-    side_effect_results: [],
-    after_dispatch_context: clean_after_ctx,
-    error: None,
+  try {
+    match self.schema.effective_conditions(interaction_name) {
+      Some(conds) => {
+        let empty_snapshot = AdmissionSnapshotView::new()
+        empty_snapshot.seal()
+        let check_ctx : ConditionCheckContext = {
+          reader,
+          storage: self.storage,
+          current_ms: now_ms,
+          isolation,
+          snapshot: empty_snapshot,
+          interaction_name,
+          touched_secret_values: secret_values,
+          interaction_ctx: ctx,
+        }
+        let (admitted, failed_cond) = self.evaluate_conditions(
+          interaction_name, conds, check_ctx,
+        )
+        if !admitted {
+          raise RuntimeError::AdmissionDenied(
+            interaction=interaction_name,
+            condition=failed_cond,
+            reason="admission condition evaluated to false",
+          )
+        }
+      }
+      None => ()
+    }
+    let data = self.execute_get_query(reader, interaction, query_opt)
+    let after_dispatch_context : Map[String, Json] = Map([])
+    match self.after_dispatch_handlers.get(interaction_name) {
+      Some(handlers) => {
+        let after_ctx : AfterDispatchContext = {
+          reader,
+          storage: self.storage,
+          current_ms: now_ms,
+          isolation,
+          interaction_name,
+          event_id: "",
+          interaction_ctx: ctx,
+          mutations: [],
+        }
+        for handler in handlers {
+          let partial = handler(after_ctx) catch {
+            err => raise lift_runtime_error(interaction_name, err)
+          }
+          partial.each(fn(k, v) { after_dispatch_context.set(k, v) })
+        }
+      }
+      None => ()
+    }
+    let clean_after_ctx = redact_json_map_secrets(
+      after_dispatch_context, secret_keys, secret_values,
+    )
+    {
+      event_id: "",
+      interaction_name,
+      mutations: [],
+      data,
+      read_only: true,
+      entity_retention: None,
+      outcome: None,
+      attempts: 1,
+      isolation,
+      post_commit_phase: PostCommitPhase::not_run(),
+      side_effect_results: [],
+      after_dispatch_context: clean_after_ctx,
+      error: None,
+    }
+  } catch {
+    err => raise sanitize_runtime_error(err, secret_values)
   }
 }
 
@@ -2461,6 +2568,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         isolation: attempt_isolation,
         snapshot,
         interaction_name,
+        touched_secret_values: secret_values,
         interaction_ctx: ctx,
       }
       let (admitted, failed_cond) = self.evaluate_conditions(
@@ -2528,6 +2636,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           hooks: self.hooks,
           full_old_record_entities: dyn_full,
           tx_baseline_snapshots: Map([]),
+          touched_secret_values: secret_values,
         }
         action_fn(write_ctx, ctx) catch {
           err => {

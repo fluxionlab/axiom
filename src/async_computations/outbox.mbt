@@ -501,7 +501,7 @@ fn collect_all_schema_secret_keys(schema : @core.Schema) -> Map[String, Bool] {
     match inter.payload {
       Some(ps) =>
         for item in ps.items {
-          if item.sensitivity == @core.FieldSensitivity::Secret {
+          if item.sensitivity.is_secret() {
             out.set(item.name, true)
           }
         }
@@ -541,7 +541,7 @@ fn collect_record_secret_columns(
             match inter.payload {
               Some(ps) =>
                 for item in ps.items {
-                  if item.sensitivity == @core.FieldSensitivity::Secret {
+                  if item.sensitivity.is_secret() {
                     out.set(item.name, true)
                   }
                 }
@@ -2959,9 +2959,149 @@ pub async fn OutboxEngine::ack_outbox(
 }
 
 ///|
+/// Collects plaintext values of all `@sensitivity(Secret)` / `@sensitivity(SecretPii)`
+/// columns for `(record_name, record_id)` directly from the database inside `tx`,
+/// so persisted error fields (`_Outbox_.last_error`, `_ScheduledTrigger_.last_error`)
+/// can scrub secret substrings even when callers did not manually pass `secret_values`.
+async fn collect_target_record_secrets_in_tx(
+  schema : @core.Schema,
+  table_map : @storage.EntityToTableMap,
+  tx : &@driver.TransactionConn,
+  record_name : String,
+  record_id : String,
+  interaction_name : String?,
+  out : Array[String],
+) -> Unit {
+  if record_name.length() == 0 ||
+    record_id.length() == 0 ||
+    record_name == "__global__" ||
+    record_id == "__global__" {
+    return
+  }
+  let secret_cols = collect_record_secret_columns(
+    schema, record_name, interaction_name,
+  )
+  let base_ent = table_map.resolve_base_entity_name(record_name)
+  if base_ent != record_name {
+    collect_record_secret_columns(schema, base_ent, None).each(fn(k, _v) {
+      secret_cols.set(k, true)
+    })
+  }
+  let base_rel = table_map.resolve_base_relation_name(record_name)
+  if base_rel != record_name {
+    collect_record_secret_columns(schema, base_rel, None).each(fn(k, _v) {
+      secret_cols.set(k, true)
+    })
+  }
+  if secret_cols.is_empty() {
+    return
+  }
+  let table_and_cols : (String, Array[@storage.ColumnMapping])? = match
+    table_map.get_entity(base_ent) {
+    Some(em) => {
+      let cols : Array[@storage.ColumnMapping] = []
+      secret_cols.each(fn(prop_name, _v) {
+        match em.column_by_property.get(prop_name) {
+          Some(cm) => cols.push(cm)
+          None => ()
+        }
+      })
+      if cols.length() > 0 {
+        Some((em.table_name, cols))
+      } else {
+        None
+      }
+    }
+    None =>
+      match table_map.get_relation(base_rel) {
+        Some(rm) => {
+          let rel_table_opt : String? = match rm.layout {
+            @storage.RelationLayout::JoinTable(table_name~, ..) =>
+              Some(table_name)
+            @storage.RelationLayout::InlineForeignKey(host_entity~, ..) =>
+              match table_map.get_entity(host_entity) {
+                Some(hem) => Some(hem.table_name)
+                None => None
+              }
+          }
+          let cols : Array[@storage.ColumnMapping] = []
+          secret_cols.each(fn(prop_name, _v) {
+            match rm.column_by_property.get(prop_name) {
+              Some(cm) => cols.push(cm)
+              None => ()
+            }
+          })
+          match rel_table_opt {
+            Some(rel_table) if cols.length() > 0 => Some((rel_table, cols))
+            _ => None
+          }
+        }
+        None => None
+      }
+  }
+  match table_and_cols {
+    None => ()
+    Some((table_name, cols)) => {
+      let d = tx.dialect()
+      let select_parts : Array[String] = []
+      for cm in cols {
+        select_parts.push(d.quote_identifier(cm.column_name))
+      }
+      let sql = "SELECT " +
+        select_parts.join(", ") +
+        " FROM " +
+        d.quote_identifier(table_name) +
+        " WHERE " +
+        d.quote_identifier("id") +
+        " = " +
+        d.placeholder(1)
+      let rows = tx.query(sql, [@driver.SqlValue::Text(record_id)]) catch {
+        _ => return
+      }
+      for row in rows {
+        for cm in cols {
+          match row.get(cm.column_name) {
+            Some(@driver.SqlValue::Text(s)) if s.length() > 0 => out.push(s)
+            Some(@driver.SqlValue::Decimal(dec)) => {
+              let s = dec.to_string()
+              if s.length() > 0 {
+                out.push(s)
+              }
+            }
+            Some(@driver.SqlValue::Int(i)) =>
+              match cm.logical_kind {
+                @storage.ColumnLogicalKind::Decimal(scale~, ..) => {
+                  let dec_opt : @core.DecimalValue? = Some(
+                    @core.DecimalValue::from_unscaled_int64(i, scale),
+                  ) catch {
+                    _ => None
+                  }
+                  match dec_opt {
+                    Some(dec) => {
+                      let s = dec.to_string()
+                      if s.length() > 0 {
+                        out.push(s)
+                      }
+                    }
+                    None => ()
+                  }
+                }
+                _ => ()
+              }
+            _ => ()
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
 /// Marks a leased `_Outbox_` entry as failed:
 /// - Rejects stale/mismatched `lease_owner` or expired leases with `OutboxFailOutcome::LeaseLost`;
-/// - Increments `attempts` and records structured JSON `last_error`;
+/// - Increments `attempts` and records structured JSON `last_error` scrubbed of any
+///   plaintext `@sensitivity(Secret)` / `@sensitivity(SecretPii)` values (combining
+///   caller-supplied `secret_values` with the target record's stored secret columns);
 /// - Schedules exponential backoff (`retry_backoff_ms * 2^(attempts - 1)`) when `attempts <= max_retries`,
 ///   or moves to `DeadLetter` when `attempts > max_retries` (including `max_retries = 0`).
 pub async fn OutboxEngine::fail_outbox(
@@ -2972,6 +3112,7 @@ pub async fn OutboxEngine::fail_outbox(
   error_message : String,
   error_code~ : String? = None,
   now_ms~ : Int64? = None,
+  secret_values~ : Array[String] = [],
 ) -> OutboxFailOutcome raise AsyncError {
   if lease_owner.trim().length() == 0 {
     raise AsyncError::InvalidConfiguration(
@@ -2999,6 +3140,12 @@ pub async fn OutboxEngine::fail_outbox(
         d.quote_identifier("lease_owner") +
         ", " +
         d.quote_identifier("lease_expires_at_ms") +
+        ", " +
+        d.quote_identifier("source_record") +
+        ", " +
+        d.quote_identifier("record_id") +
+        ", " +
+        d.quote_identifier("interaction_name") +
         " FROM " +
         qtable +
         " WHERE " +
@@ -3046,9 +3193,38 @@ pub async fn OutboxEngine::fail_outbox(
         Some(@driver.SqlValue::Int(i)) => i
         _ => 1000L
       }
+      let source_record = match row.get("source_record") {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ => ""
+      }
+      let target_record_id = match row.get("record_id") {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ => ""
+      }
+      let interaction_name = match row.get("interaction_name") {
+        Some(@driver.SqlValue::Text(s)) => Some(s)
+        _ => None
+      }
+      let all_secrets = secret_values.copy()
+      collect_target_record_secrets_in_tx(
+        self.schema,
+        self.table_map,
+        tx,
+        source_record,
+        target_record_id,
+        interaction_name,
+        all_secrets,
+      )
+      let sanitized_err_msg = @storage.sanitize_secret_text(
+        error_message, all_secrets,
+      )
+      let sanitized_err_code = match error_code {
+        Some(c) => Some(@storage.sanitize_secret_text(c, all_secrets))
+        None => None
+      }
       let new_attempts = cur_attempts + 1
       let structured_err = encode_structured_outbox_error(
-        error_message, error_code, new_attempts, effective_now, lease_owner,
+        sanitized_err_msg, sanitized_err_code, new_attempts, effective_now, lease_owner,
       )
 
       if new_attempts > max_retries {

@@ -1538,3 +1538,30 @@ async test "top-level ManagedRuntime factory, DistanceMetric alias, Property::by
   )
   rt.close()
 }
+
+///|
+test "facade exposes FieldSensitivity::SecretPii, CompileOptions::strict, and Schema::is_data_based_derived_field" {
+  let spii = @axiom.FieldSensitivity::SecretPii(
+    subject_kind="FacadeUser",
+    subject_key_path="id",
+  )
+  assert_true(spii.is_secret())
+  assert_true(spii.is_pii())
+  assert_eq(spii.pii_target(), Some(("FacadeUser", "id")))
+  assert_true(@axiom.CompileOptions::strict().enforce_pii_subject_entities)
+  assert_false(@axiom.CompileOptions::default().enforce_pii_subject_entities)
+  let opts = @axiom.CompileOptions::new(enforce_pii_subject_entities=true)
+  assert_true(opts.enforce_pii_subject_entities)
+  let schema = @axiom.Schema::compile(
+    [
+      @axiom.SchemaModule::new("m_facade_spii", entities=[
+        @axiom.Entity::new("FacadeUser", properties=[
+          @axiom.Property::string("national_id", sensitivity=spii),
+        ]),
+      ]),
+    ],
+    options=@axiom.CompileOptions::strict(),
+  )
+  assert_false(schema.is_data_based_derived_field("FacadeUser", "national_id"))
+  assert_eq(schema.data_based_derived_fields().length(), 0)
+}

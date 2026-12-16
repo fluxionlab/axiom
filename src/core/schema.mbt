@@ -430,6 +430,93 @@ pub fn Schema::is_derived_field(
 }
 
 ///|
+/// Returns all `(record_name, property_name)` pairs owned by pure `DataBased`
+/// reactive computations (inline or external `ComputationBinding` where
+/// `ComputationSpec::is_event_based()` is `false`, including `Count`, `Summation`,
+/// `WeightedSummation`, `Average`, `Every`, `Any`, `Min`, `Max`, `LatestBy`,
+/// `Lookup`, `RealTime`, data-track `Transform`, and data-based `Custom`),
+/// including transitive propagation from `MergedEntity`/`MergedRelation` views
+/// onto their concrete members.
+///
+/// Excludes event-folding & persistent state-governed columns (`StateMachine`,
+/// `RecordStateMachine`, `ScopedSequence`, event-track `Transform`, event-only
+/// `Custom`, `ExternalProcess`, and `ScheduledTrigger` patch columns).
+pub fn Schema::data_based_derived_fields(
+  self : Schema,
+) -> Array[(String, String)] {
+  let out : Array[(String, String)] = []
+  let seen : Map[String, Bool] = Map([])
+  let add = fn(rec : String, prop : String) -> Unit {
+    for owner in expand_derived_field_owners(self, rec) {
+      let key = owner + "\u0000" + prop
+      if !seen.contains(key) {
+        seen[key] = true
+        out.push((owner, prop))
+      }
+    }
+  }
+  for e in self.entities {
+    for p in e.declared_properties() {
+      match p.computation {
+        Some(spec) if !spec.is_event_based() => add(e.name, p.name)
+        _ => ()
+      }
+    }
+  }
+  for r in self.relations {
+    for p in r.declared_properties() {
+      match p.computation {
+        Some(spec) if !spec.is_event_based() => add(r.name, p.name)
+        _ => ()
+      }
+    }
+  }
+  for b in self.computation_bindings {
+    if b.spec.is_event_based() {
+      continue
+    }
+    match b.target {
+      BindingTarget::Property(record~, property~) => {
+        add(record, property)
+        match b.spec {
+          Lookup(lk) =>
+            for p in lk.owned_properties() {
+              add(record, p)
+            }
+          _ => ()
+        }
+      }
+      BindingTarget::Properties(record~, properties~) => {
+        for p in properties {
+          add(record, p)
+        }
+        match b.spec {
+          Lookup(lk) =>
+            for p in lk.owned_properties() {
+              add(record, p)
+            }
+          _ => ()
+        }
+      }
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
+/// Authoritative compiled check for whether `(record_name, property_name)` is owned
+/// by a pure `DataBased` computation (excluding event-folding `RecordStateMachine`,
+/// `StateMachine`, `ScopedSequence`, and `ExternalProcess` governed columns).
+pub fn Schema::is_data_based_derived_field(
+  self : Schema,
+  record_name : String,
+  property_name : String,
+) -> Bool {
+  self.data_based_derived_fields().contains((record_name, property_name))
+}
+
+///|
 fn is_reserved_entity_property_name(name : String) -> Bool {
   name == "id" || name == "_rowId"
 }
@@ -1024,6 +1111,16 @@ fn validate_field_annotations(
           kind="FieldSensitivity.Pii",
           name=subject_key_path,
           detail="Pii subject_key_path on '\{owner_prop}' must be a valid dotted identifier path",
+        )
+      }
+    }
+    SecretPii(subject_kind~, subject_key_path~) => {
+      assert_valid_identifier("FieldSensitivity.SecretPii", subject_kind)
+      if !is_valid_dotted_path(subject_key_path) {
+        raise SchemaError::InvalidIdentifier(
+          kind="FieldSensitivity.SecretPii",
+          name=subject_key_path,
+          detail="SecretPii subject_key_path on '\{owner_prop}' must be a valid dotted identifier path",
         )
       }
     }

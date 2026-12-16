@@ -1367,7 +1367,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
     match it.payload {
       Some(payload) =>
         for item in payload.items {
-          if item.sensitivity == FieldSensitivity::Secret {
+          if item.sensitivity.is_secret() {
             redacted_payload.push(item.name)
           }
           if item.storage_mode is StorageMode::ExternalBlobRef(_) {
@@ -1825,6 +1825,14 @@ fn collect_pass4_annotations_for_record(
       Public => ()
       Secret => secret_set[p.name] = true
       Pii(subject_kind~, subject_key_path~) => {
+        let key = p.name + "\u0000" + subject_kind + "\u0000" + subject_key_path
+        if !pii_seen.contains(key) {
+          pii_seen[key] = true
+          pii_bindings.push({ column: p.name, subject_kind, subject_key_path, })
+        }
+      }
+      SecretPii(subject_kind~, subject_key_path~) => {
+        secret_set[p.name] = true
         let key = p.name + "\u0000" + subject_kind + "\u0000" + subject_key_path
         if !pii_seen.contains(key) {
           pii_seen[key] = true

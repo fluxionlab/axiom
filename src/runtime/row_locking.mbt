@@ -50,6 +50,7 @@ async fn lock_records_in_tx(
   tx : &@driver.TransactionConn,
   targets : Array[LockRecordTarget],
   lock_mode : @storage.RowLockMode,
+  secret_values_out~ : Array[String]? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
   if targets.length() == 0 {
     return []
@@ -140,6 +141,17 @@ async fn lock_records_in_tx(
       err => raise RuntimeError::Storage(err)
     }
     for rec in locked {
+      match secret_values_out {
+        Some(sv_out) =>
+          append_record_secret_values(
+            storage.schema.plan(),
+            storage.table_map,
+            q_ent,
+            rec,
+            sv_out,
+          )
+        None => ()
+      }
       match rec.id() {
         Some(rid) => {
           let rk = base_ent + "\u0000" + rid

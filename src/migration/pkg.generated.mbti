@@ -750,6 +750,7 @@ pub(all) struct PropertyManifest {
   nullable : Bool
   default_value_json : @json.Json?
   computed : Bool
+  sensitivity_json : @json.Json?
 }
 
 #derive(Eq, @debug.Debug)

@@ -190,9 +190,12 @@ pub fn CheckConstraint::new(String, ScalarExpr, violation_code? : String?) -> Se
 pub(all) struct CompileOptions {
   enforce_fail_closed_policies : Bool
   enforce_acyclic_dependencies : Bool
+  enforce_pii_subject_entities : Bool
 }
 pub fn CompileOptions::default() -> Self
 pub fn CompileOptions::legacy_compat() -> Self
+pub fn CompileOptions::new(enforce_fail_closed_policies? : Bool, enforce_acyclic_dependencies? : Bool, enforce_pii_subject_entities? : Bool) -> Self
+pub fn CompileOptions::strict() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CompiledSchemaPlan {
@@ -547,7 +550,11 @@ pub(all) enum FieldSensitivity {
   Public
   Secret
   Pii(subject_kind~ : String, subject_key_path~ : String)
+  SecretPii(subject_kind~ : String, subject_key_path~ : String)
 }
+pub fn FieldSensitivity::is_pii(Self) -> Bool
+pub fn FieldSensitivity::is_secret(Self) -> Bool
+pub fn FieldSensitivity::pii_target(Self) -> (String, String)?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct FilteredEntitySpec {
@@ -1130,6 +1137,7 @@ pub(all) struct Schema {
   plan : CompiledSchemaPlan
 }
 pub fn Schema::compile(Array[SchemaModule], options? : CompileOptions) -> Self raise SchemaError
+pub fn Schema::data_based_derived_fields(Self) -> Array[(String, String)]
 pub fn Schema::derived_entities(Self) -> Array[String]
 pub fn Schema::derived_fields(Self) -> Array[(String, String)]
 pub fn Schema::derived_relations(Self) -> Array[String]
@@ -1143,6 +1151,7 @@ pub fn Schema::find_entity(Self, String) -> Entity?
 pub fn Schema::find_event_source(Self, String) -> EventSource?
 pub fn Schema::find_interaction(Self, String) -> Interaction?
 pub fn Schema::find_relation(Self, String) -> Relation?
+pub fn Schema::is_data_based_derived_field(Self, String, String) -> Bool
 pub fn Schema::is_derived_entity(Self, String) -> Bool
 pub fn Schema::is_derived_field(Self, String, String) -> Bool
 pub fn Schema::is_derived_relation(Self, String) -> Bool

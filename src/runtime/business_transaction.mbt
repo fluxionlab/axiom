@@ -988,7 +988,7 @@ pub async fn BusinessTransactionScope::find_records(
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
   self.assert_usable()
-  self.controller.storage.find_in_tx(
+  let rows = self.controller.storage.find_in_tx(
     self.tx,
     entity_name,
     match_exp~,
@@ -998,6 +998,16 @@ pub async fn BusinessTransactionScope::find_records(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+  for rec in rows {
+    append_record_secret_values(
+      self.controller.schema.plan(),
+      self.controller.storage.table_map,
+      entity_name,
+      rec,
+      self.direct_secret_values,
+    )
+  }
+  rows
 }
 
 ///|
@@ -1010,7 +1020,7 @@ pub async fn BusinessTransactionScope::find_one(
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> @storage.Record? raise RuntimeError {
   self.assert_usable()
-  self.controller.storage.find_one_in_tx(
+  let rec_opt = self.controller.storage.find_one_in_tx(
     self.tx,
     entity_name,
     match_exp,
@@ -1020,6 +1030,18 @@ pub async fn BusinessTransactionScope::find_one(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+  match rec_opt {
+    Some(rec) =>
+      append_record_secret_values(
+        self.controller.schema.plan(),
+        self.controller.storage.table_map,
+        entity_name,
+        rec,
+        self.direct_secret_values,
+      )
+    None => ()
+  }
+  rec_opt
 }
 
 ///|
@@ -1029,7 +1051,13 @@ pub async fn BusinessTransactionScope::lock_records(
   lock_mode~ : @storage.RowLockMode = @storage.RowLockMode::ForUpdate,
 ) -> Array[@storage.Record] raise RuntimeError {
   self.assert_usable()
-  lock_records_in_tx(self.controller.storage, self.tx, targets, lock_mode)
+  lock_records_in_tx(
+    self.controller.storage,
+    self.tx,
+    targets,
+    lock_mode,
+    secret_values_out=Some(self.direct_secret_values),
+  )
 }
 
 ///|
@@ -1040,7 +1068,7 @@ pub async fn BusinessTransactionScope::find_relations(
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
   self.assert_usable()
-  self.controller.storage.find_relations_in_tx(
+  let rows = self.controller.storage.find_relations_in_tx(
     self.tx,
     relation_name,
     source_id~,
@@ -1048,6 +1076,16 @@ pub async fn BusinessTransactionScope::find_relations(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+  for rec in rows {
+    append_record_secret_values(
+      self.controller.schema.plan(),
+      self.controller.storage.table_map,
+      relation_name,
+      rec,
+      self.direct_secret_values,
+    )
+  }
+  rows
 }
 
 ///|

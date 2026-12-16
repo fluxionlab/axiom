@@ -135,21 +135,51 @@ pub fn SchemaModule::new(
 }
 
 ///|
-/// Compilation options controlling Open Schema policy & dependency-graph enforcement.
+/// Compilation options controlling Open Schema policy, dependency-graph, and compliance enforcement.
 #derive(Eq, Debug)
 pub(all) struct CompileOptions {
   enforce_fail_closed_policies : Bool
   enforce_acyclic_dependencies : Bool
+  enforce_pii_subject_entities : Bool
 }
 
 ///|
-/// Default Open Schema compile options (`enforce_fail_closed_policies = true`, `enforce_acyclic_dependencies = true`).
+/// Constructs `CompileOptions` with backward-compatible defaults.
+pub fn CompileOptions::new(
+  enforce_fail_closed_policies~ : Bool = true,
+  enforce_acyclic_dependencies~ : Bool = true,
+  enforce_pii_subject_entities~ : Bool = false,
+) -> CompileOptions {
+  {
+    enforce_fail_closed_policies,
+    enforce_acyclic_dependencies,
+    enforce_pii_subject_entities,
+  }
+}
+
+///|
+/// Default Open Schema compile options (`enforce_fail_closed_policies = true`,
+/// `enforce_acyclic_dependencies = true`, `enforce_pii_subject_entities = false`).
 pub fn CompileOptions::default() -> CompileOptions {
-  { enforce_fail_closed_policies: true, enforce_acyclic_dependencies: true, }
+  CompileOptions::new()
 }
 
 ///|
-/// Legacy compatibility options used by `Schema::new` (`enforce_fail_closed_policies = false`, `enforce_acyclic_dependencies = false`).
+/// Strict Open Schema compile options enabling all compile-time safety checks.
+pub fn CompileOptions::strict() -> CompileOptions {
+  {
+    enforce_fail_closed_policies: true,
+    enforce_acyclic_dependencies: true,
+    enforce_pii_subject_entities: true,
+  }
+}
+
+///|
+/// Legacy compatibility options used by `Schema::new` (all strict guards disabled).
 pub fn CompileOptions::legacy_compat() -> CompileOptions {
-  { enforce_fail_closed_policies: false, enforce_acyclic_dependencies: false, }
+  {
+    enforce_fail_closed_policies: false,
+    enforce_acyclic_dependencies: false,
+    enforce_pii_subject_entities: false,
+  }
 }

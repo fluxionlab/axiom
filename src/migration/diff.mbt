@@ -2612,6 +2612,9 @@ fn diff_property_lists(
           if old_p.computed != p.computed {
             diffs.push("computed")
           }
+          if old_p.sensitivity_json != p.sensitivity_json {
+            diffs.push("sensitivity")
+          }
           changes_out.push(
             MigrationChange::Property(
               id=dc,

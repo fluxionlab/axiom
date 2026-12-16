@@ -3036,6 +3036,84 @@ fn enforce_theorem_3_fail_closed_policies(
 }
 
 ///|
+/// Validates compile-time PII & compliance invariants:
+/// 1. Unconditionally rejects `FieldSensitivity::Pii` / `FieldSensitivity::SecretPii`
+///    on pure `DataBased` derived property columns (while allowing fact columns and
+///    event-folded / `RecordStateMachine` / `StateMachine` / `ExternalProcess` governed columns);
+/// 2. When `options.enforce_pii_subject_entities` is true, verifies that every declared
+///    `subject_kind` resolves to a declared `Entity` in the schema.
+fn validate_pii_annotations(
+  schema : Schema,
+  idx : SchemaIndex,
+  options : CompileOptions,
+) -> Unit raise SchemaError {
+  let data_based_set : Map[String, Bool] = Map([])
+  for pair in schema.data_based_derived_fields() {
+    data_based_set[pair.0 + "\u0000" + pair.1] = true
+  }
+  let check_record_prop = fn(
+    record_name : String,
+    p : Property,
+  ) -> Unit raise SchemaError {
+    match p.sensitivity.pii_target() {
+      None => ()
+      Some((subject_kind, _subject_key_path)) => {
+        for owner in expand_derived_field_owners(schema, record_name) {
+          if data_based_set.contains(owner + "\u0000" + p.name) {
+            raise SchemaError::ConflictingDeclaration(
+              kind="FieldSensitivity",
+              name="\{record_name}.\{p.name}",
+              detail="pure DataBased derived property '\{record_name}.\{p.name}' cannot carry FieldSensitivity::Pii or FieldSensitivity::SecretPii; annotate fact or event-folded/state-machine columns instead",
+            )
+          }
+        }
+        if options.enforce_pii_subject_entities &&
+          !idx.entity_map.contains(subject_kind) {
+          raise SchemaError::UnknownReference(
+            owner_kind="FieldSensitivity",
+            owner_name="\{record_name}.\{p.name}",
+            ref_kind="Entity",
+            ref_name=subject_kind,
+          )
+        }
+      }
+    }
+  }
+  for e in schema.entities {
+    for p in e.declared_properties() {
+      check_record_prop(e.name, p)
+    }
+  }
+  for r in schema.relations {
+    for p in r.declared_properties() {
+      check_record_prop(r.name, p)
+    }
+  }
+  if options.enforce_pii_subject_entities {
+    for it in schema.interactions {
+      match it.payload {
+        Some(ps) =>
+          for item in ps.items {
+            match item.sensitivity.pii_target() {
+              Some((subject_kind, _)) =>
+                if !idx.entity_map.contains(subject_kind) {
+                  raise SchemaError::UnknownReference(
+                    owner_kind="FieldSensitivity",
+                    owner_name="\{it.name}.\{item.name}",
+                    ref_kind="Entity",
+                    ref_name=subject_kind,
+                  )
+                }
+              None => ()
+            }
+          }
+        None => ()
+      }
+    }
+  }
+}
+
+///|
 /// Authoritative Open Schema compilation entrypoint.
 ///
 /// Assembles 0..N composable `SchemaModule`s, desugars inline computations into normalized
@@ -3240,6 +3318,10 @@ pub fn Schema::compile(
 
   // 7. Theorem 3: Monotonic policy conjunction & default Fail-Closed
   enforce_theorem_3_fail_closed_policies(draft, options)
+
+  // 7b. Compliance invariants: reject @pii/@secret_pii on pure DataBased derived columns
+  //     and optionally enforce declared subject_kind entities
+  validate_pii_annotations(draft, idx, options)
 
   // 8. Six Backward-Inference Static Compiler Passes (Pass 1 - Pass 6)
   let compiled_plan = run_backward_inference_passes(draft, idx, dep_graph)
