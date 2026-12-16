@@ -757,6 +757,37 @@ fn validate_bool_exp_hierarchy_depths(
           detail="HierarchyMatch max_depth must be positive",
         )
       }
+    Exists(target_entity~, join_pairs~, filter~)
+    | NotExists(target_entity~, join_pairs~, filter~) => {
+      assert_valid_identifier(
+        "\{owner_kind}.Exists.target_entity",
+        target_entity,
+      )
+      if join_pairs.length() == 0 {
+        raise SchemaError::ConflictingDeclaration(
+          kind="\{owner_kind}.Exists",
+          name=owner_name,
+          detail="Exists/NotExists join_pairs must not be empty",
+        )
+      }
+      for pair in join_pairs {
+        if !is_valid_dotted_path(pair.host_property) {
+          raise SchemaError::InvalidIdentifier(
+            kind="\{owner_kind}.Exists",
+            name=pair.host_property,
+            detail="Exists/NotExists host_property '\{pair.host_property}' on '\{owner_name}' must be a valid dotted identifier path",
+          )
+        }
+        if !is_valid_dotted_path(pair.source_property) {
+          raise SchemaError::InvalidIdentifier(
+            kind="\{owner_kind}.Exists",
+            name=pair.source_property,
+            detail="Exists/NotExists source_property '\{pair.source_property}' on '\{owner_name}' must be a valid dotted identifier path",
+          )
+        }
+      }
+      validate_bool_exp_keys(owner_kind, owner_name, filter)
+    }
   }
 }
 
@@ -1218,6 +1249,69 @@ fn entity_is_compatible_with_endpoint(
 }
 
 ///|
+fn validate_bool_exp_exists_targets(
+  owner_kind : String,
+  owner_name : String,
+  exp : BoolExp,
+  entity_map : Map[String, Entity],
+  relation_map : Map[String, Relation],
+  entity_prop_maps : Map[String, Map[String, Property]],
+  entity_rel_props : Map[String, Map[String, String]],
+  relation_prop_maps : Map[String, Map[String, Property]],
+) -> Unit raise SchemaError {
+  match exp {
+    True | False | Atom(_) | FieldRef(..) | HierarchyMatch(..) => ()
+    And(l, r) | Or(l, r) => {
+      validate_bool_exp_exists_targets(
+        owner_kind, owner_name, l, entity_map, relation_map, entity_prop_maps, entity_rel_props,
+        relation_prop_maps,
+      )
+      validate_bool_exp_exists_targets(
+        owner_kind, owner_name, r, entity_map, relation_map, entity_prop_maps, entity_rel_props,
+        relation_prop_maps,
+      )
+    }
+    Not(inner) =>
+      validate_bool_exp_exists_targets(
+        owner_kind, owner_name, inner, entity_map, relation_map, entity_prop_maps,
+        entity_rel_props, relation_prop_maps,
+      )
+    Exists(target_entity~, join_pairs~, filter~)
+    | NotExists(target_entity~, join_pairs~, filter~) => {
+      if !entity_map.contains(target_entity) {
+        raise SchemaError::UnknownReference(
+          owner_kind~,
+          owner_name~,
+          ref_kind="Entity",
+          ref_name=target_entity,
+        )
+      }
+      let target_known : Map[String, Bool] = Map([])
+      let target_visited : Map[String, Bool] = Map([])
+      collect_entity_known_fields(
+        target_entity, entity_map, entity_prop_maps, entity_rel_props, target_visited,
+        target_known,
+      )
+      for pair in join_pairs {
+        let src_root = dotted_root_segment(pair.source_property)
+        if !target_known.contains(src_root) {
+          raise SchemaError::UnknownReference(
+            owner_kind~,
+            owner_name~,
+            ref_kind="Property",
+            ref_name="\{target_entity}.\{src_root}",
+          )
+        }
+      }
+      validate_record_match_exp(
+        owner_kind, owner_name, target_entity, filter, entity_map, relation_map,
+        entity_prop_maps, entity_rel_props, relation_prop_maps,
+      )
+    }
+  }
+}
+
+///|
 fn validate_record_match_exp(
   owner_kind : String,
   owner_name : String,
@@ -1230,6 +1324,10 @@ fn validate_record_match_exp(
   relation_prop_maps : Map[String, Map[String, Property]],
 ) -> Unit raise SchemaError {
   validate_bool_exp_keys(owner_kind, owner_name, exp)
+  validate_bool_exp_exists_targets(
+    owner_kind, owner_name, exp, entity_map, relation_map, entity_prop_maps, entity_rel_props,
+    relation_prop_maps,
+  )
   if record_name == interaction_event_entity_name {
     return
   }
@@ -1410,7 +1508,14 @@ fn validate_unique_constraints(
     }
     match c.where_clause {
       None => ()
-      Some(expr) =>
+      Some(expr) => {
+        if bool_exp_contains_exists(expr) {
+          raise SchemaError::InvalidConstraint(
+            owner=owner_name,
+            constraint=c.name,
+            detail="UniqueConstraint where_clause cannot contain Exists/NotExists",
+          )
+        }
         for key in expr.referenced_keys() {
           if !prop_map.contains(key) {
             raise SchemaError::UnknownReference(
@@ -1421,6 +1526,7 @@ fn validate_unique_constraints(
             )
           }
         }
+      }
     }
   }
   seen_names
@@ -2657,6 +2763,12 @@ fn validate_computation_spec(
             detail="RecordStateMachine initial_state_rules does not allow HierarchyMatch",
           )
         }
+        if bool_exp_contains_exists(rule_expr) {
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="RecordStateMachine initial_state_rules does not allow Exists/NotExists",
+          )
+        }
         validate_bool_exp_keys(
           "RecordStateMachine.initial_state_rules", owner, rule_expr,
         )
@@ -2695,6 +2807,12 @@ fn validate_computation_spec(
               raise SchemaError::InvalidComputation(
                 owner~,
                 detail="RecordStateTransfer host_match does not allow HierarchyMatch",
+              )
+            }
+            if bool_exp_contains_exists(hm) {
+              raise SchemaError::InvalidComputation(
+                owner~,
+                detail="RecordStateTransfer host_match does not allow Exists/NotExists",
               )
             }
             validate_bool_exp_keys("RecordStateTransfer.host_match", owner, hm)
@@ -3525,6 +3643,13 @@ fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {
               }
             None => break
           }
+        }
+        if bool_exp_contains_exists(f.match_exp) {
+          raise SchemaError::ConflictingDeclaration(
+            kind="FilteredRelation",
+            name=r.name,
+            detail="FilteredRelation match_exp does not allow Exists/NotExists",
+          )
         }
         validate_record_match_exp(
           "FilteredRelation",

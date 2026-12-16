@@ -351,6 +351,10 @@ fn ERStorage::compile_relation_match_exp_with_aliases(
       }
       ("(" + lhs_cmp + " " + op_str + " " + rhs_cmp + ")", na2)
     }
+    MatchExp::Exists(..) | MatchExp::NotExists(..) =>
+      raise StorageError::InvalidQuery(
+        "Exists/NotExists is not supported in FilteredRelation match_exp",
+      )
     _ =>
       match extract_single_atom_key(exp) {
         None => ("1 = 1", next_alias)

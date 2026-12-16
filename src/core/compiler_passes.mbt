@@ -166,7 +166,8 @@ fn extract_constrained_interaction_names_expr(expr : BoolExp) -> Array[String]? 
         (Some(a), Some(b)) => Some(union_sorted_strings(a, b))
         _ => None
       }
-    Not(_) | FieldRef(..) | HierarchyMatch(..) => None
+    Not(_) | FieldRef(..) | HierarchyMatch(..) | Exists(..) | NotExists(..) =>
+      None
   }
 }
 
@@ -2751,6 +2752,147 @@ fn push_index_candidate(
 }
 
 ///|
+fn extract_exists_index_candidates(
+  target_entity : String,
+  join_pairs : Array[KeyEquiJoinPair],
+  filter : BoolExp,
+  reason_prefix : String,
+  idx : SchemaIndex,
+  phys_cols_map : Map[String, Map[String, Bool]],
+  candidates : Array[IndexCandidate],
+) -> Unit {
+  let join_cols : Array[String] = []
+  let seen_join : Map[String, Bool] = Map([])
+  for pair in join_pairs {
+    let col = strip_event_record_prefix(pair.source_property)
+    if !col.contains(".") && !seen_join.contains(col) {
+      seen_join[col] = true
+      join_cols.push(col)
+    }
+  }
+  let filter_eq : Array[String] = []
+  let filter_range : Array[String] = []
+  let seen_feq : Map[String, Bool] = Map([])
+  let seen_frange : Map[String, Bool] = Map([])
+
+  fn collect_filter_top_conjunction(node : BoolExp) -> Unit {
+    match node {
+      True
+      | False
+      | FieldRef(..)
+      | HierarchyMatch(..)
+      | Exists(..)
+      | NotExists(..)
+      | Or(_, _)
+      | Not(_) => ()
+      And(l, r) => {
+        collect_filter_top_conjunction(l)
+        collect_filter_top_conjunction(r)
+      }
+      Atom(a) => {
+        let col = strip_event_record_prefix(a.key)
+        if !col.contains(".") {
+          match a.op {
+            Eq(_) | In(_) =>
+              if !seen_feq.contains(col) {
+                seen_feq[col] = true
+                filter_eq.push(col)
+              }
+            Gt(_) | Gte(_) | Lt(_) | Lte(_) | StartsWith(_) =>
+              if !seen_frange.contains(col) {
+                seen_frange[col] = true
+                filter_range.push(col)
+              }
+            Ne(_) | NotIn(_) | IsNull | IsNotNull | Contains(_) | EndsWith(_) =>
+              ()
+          }
+        }
+      }
+    }
+  }
+
+  fn scan_filter_nested(node : BoolExp) -> Unit {
+    match node {
+      True | False | Atom(_) | FieldRef(..) => ()
+      And(l, r) | Or(l, r) => {
+        scan_filter_nested(l)
+        scan_filter_nested(r)
+      }
+      Not(inner) => scan_filter_nested(inner)
+      HierarchyMatch(parent_key~, ..) =>
+        push_index_candidate(
+          target_entity,
+          [parent_key],
+          None,
+          "inferred from nested Exists/NotExists HierarchyMatch parent_key (\{reason_prefix})",
+          idx,
+          phys_cols_map,
+          candidates,
+        )
+      Exists(
+        target_entity=nested_target,
+        join_pairs=nested_pairs,
+        filter=nested_filter,
+      )
+      | NotExists(
+        target_entity=nested_target,
+        join_pairs=nested_pairs,
+        filter=nested_filter,
+      ) =>
+        extract_exists_index_candidates(
+          nested_target, nested_pairs, nested_filter, reason_prefix, idx, phys_cols_map,
+          candidates,
+        )
+    }
+  }
+
+  collect_filter_top_conjunction(filter)
+  if join_cols.length() > 0 {
+    push_index_candidate(
+      target_entity,
+      join_cols,
+      None,
+      "inferred from Exists/NotExists join_pairs (\{reason_prefix})",
+      idx,
+      phys_cols_map,
+      candidates,
+    )
+    let combined : Array[String] = []
+    let seen_comb : Map[String, Bool] = Map([])
+    for c in join_cols {
+      if !seen_comb.contains(c) {
+        seen_comb[c] = true
+        combined.push(c)
+      }
+    }
+    for c in filter_eq {
+      if !seen_comb.contains(c) {
+        seen_comb[c] = true
+        combined.push(c)
+      }
+    }
+    for c in filter_range {
+      if !seen_comb.contains(c) {
+        seen_comb[c] = true
+        combined.push(c)
+      }
+    }
+    if combined.length() > join_cols.length() {
+      push_index_candidate(
+        target_entity,
+        combined,
+        None,
+        "inferred from Exists/NotExists join_pairs and filter (\{reason_prefix})",
+        idx,
+        phys_cols_map,
+        candidates,
+      )
+    }
+  }
+  scan_filter_nested(filter)
+}
+
+///|
 fn extract_conjunction_columns_and_hierarchy(
   raw_record : String,
   expr : BoolExp,
@@ -2783,6 +2925,11 @@ fn extract_conjunction_columns_and_hierarchy(
           idx,
           phys_cols_map,
           candidates,
+        )
+      Exists(target_entity~, join_pairs~, filter~)
+      | NotExists(target_entity~, join_pairs~, filter~) =>
+        extract_exists_index_candidates(
+          target_entity, join_pairs, filter, reason_prefix, idx, phys_cols_map, candidates,
         )
     }
   }
@@ -2823,12 +2970,17 @@ fn extract_conjunction_columns_and_hierarchy(
           phys_cols_map,
           candidates,
         )
+      Exists(target_entity~, join_pairs~, filter~)
+      | NotExists(target_entity~, join_pairs~, filter~) =>
+        extract_exists_index_candidates(
+          target_entity, join_pairs, filter, reason_prefix, idx, phys_cols_map, candidates,
+        )
       Or(l, r) => {
         or_branches.push(l)
         or_branches.push(r)
       }
       Not(inner) =>
-        // Still extract HierarchyMatch inside negated predicates
+        // Still extract HierarchyMatch and Exists/NotExists inside negated predicates
         scan_hierarchy_only(inner)
     }
   }

@@ -332,6 +332,18 @@ fn compile_admission_bool_exp(
         include_self~,
         max_depth~,
       )
+    @core.BoolExp::Exists(target_entity~, join_pairs~, filter~) =>
+      @storage.MatchExp::Exists(
+        target_entity~,
+        join_pairs~,
+        filter=compile_admission_bool_exp(filter),
+      )
+    @core.BoolExp::NotExists(target_entity~, join_pairs~, filter~) =>
+      @storage.MatchExp::NotExists(
+        target_entity~,
+        join_pairs~,
+        filter=compile_admission_bool_exp(filter),
+      )
   }
 }
 

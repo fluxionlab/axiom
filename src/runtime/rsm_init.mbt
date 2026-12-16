@@ -482,7 +482,9 @@ fn rsm_init_eval_bool_exp_tri(
         op,
         rsm_init_lookup_field(fields, rhs),
       )
-    @core.BoolExp::HierarchyMatch(..) => RsmInitTriBool::False
+    @core.BoolExp::HierarchyMatch(..)
+    | @core.BoolExp::Exists(..)
+    | @core.BoolExp::NotExists(..) => RsmInitTriBool::False
   }
 }
 

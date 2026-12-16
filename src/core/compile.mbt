@@ -96,6 +96,19 @@ fn bool_exp_contains_hierarchy_match(exp : BoolExp) -> Bool {
       bool_exp_contains_hierarchy_match(r)
     Not(inner) => bool_exp_contains_hierarchy_match(inner)
     HierarchyMatch(..) => true
+    Exists(filter~, ..) | NotExists(filter~, ..) =>
+      bool_exp_contains_hierarchy_match(filter)
+  }
+}
+
+///|
+fn bool_exp_contains_exists(exp : BoolExp) -> Bool {
+  match exp {
+    True | False | Atom(_) | FieldRef(..) | HierarchyMatch(..) => false
+    And(l, r) | Or(l, r) =>
+      bool_exp_contains_exists(l) || bool_exp_contains_exists(r)
+    Not(inner) => bool_exp_contains_exists(inner)
+    Exists(..) | NotExists(..) => true
   }
 }
 
@@ -257,6 +270,13 @@ fn validate_indexes_for_record(
             owner=owner_name,
             index=index_spec.name,
             detail="partial index where_clause cannot contain HierarchyMatch",
+          )
+        }
+        if bool_exp_contains_exists(expr) {
+          raise SchemaError::InvalidIndex(
+            owner=owner_name,
+            index=index_spec.name,
+            detail="partial index where_clause cannot contain Exists/NotExists",
           )
         }
         validate_record_match_exp(
@@ -1218,6 +1238,12 @@ fn validate_all_computation_bindings(
               detail="RecordStateMachine initial_state_rules does not allow HierarchyMatch",
             )
           }
+          if bool_exp_contains_exists(rule_expr) {
+            raise SchemaError::InvalidComputation(
+              owner~,
+              detail="RecordStateMachine initial_state_rules does not allow Exists/NotExists",
+            )
+          }
           validate_record_match_exp(
             "RecordStateMachine.initial_state_rules",
             owner,
@@ -1289,6 +1315,12 @@ fn validate_all_computation_bindings(
                 raise SchemaError::InvalidComputation(
                   owner~,
                   detail="RecordStateTransfer host_match does not allow HierarchyMatch",
+                )
+              }
+              if bool_exp_contains_exists(hm) {
+                raise SchemaError::InvalidComputation(
+                  owner~,
+                  detail="RecordStateTransfer host_match does not allow Exists/NotExists",
                 )
               }
               validate_record_match_exp(
@@ -1816,6 +1848,12 @@ fn validate_external_processes(
           raise SchemaError::InvalidExternalProcess(
             process=ep.name,
             detail="settle_host_match does not allow HierarchyMatch",
+          )
+        }
+        if bool_exp_contains_exists(expr) {
+          raise SchemaError::InvalidExternalProcess(
+            process=ep.name,
+            detail="settle_host_match does not allow Exists/NotExists",
           )
         }
         validate_record_match_exp(

@@ -2305,6 +2305,14 @@ fn ERStorage::compile_match_exp_with_alias(
         mapping, parent_key, root_id, direction, include_self, max_depth, alias_name,
         params, next_alias,
       )
+    MatchExp::Exists(target_entity~, join_pairs~, filter~) =>
+      self.compile_exists_match_exp(
+        mapping, target_entity, join_pairs, filter, false, alias_name, params, next_alias,
+      )
+    MatchExp::NotExists(target_entity~, join_pairs~, filter~) =>
+      self.compile_exists_match_exp(
+        mapping, target_entity, join_pairs, filter, true, alias_name, params, next_alias,
+      )
     MatchExp::And(left, right) => {
       let (l, n1) = self.compile_match_exp_with_alias(
         mapping, left, alias_name, params, next_alias,
@@ -2330,6 +2338,142 @@ fn ERStorage::compile_match_exp_with_alias(
       ("(NOT (" + s + "))", n1)
     }
   }
+}
+
+///|
+/// Compiles a relation-free cross-entity semi-join (`EXISTS`) or anti-join (`NOT EXISTS`)
+/// into a single parameterized correlated subquery, resolving `FilteredEntity` / `MergedEntity`
+/// target views, SQLite cross-scale `Decimal` alignment, and arbitrarily nested filters
+/// (including nested `HierarchyMatch` recursive CTEs and nested `Exists`/`NotExists`).
+fn ERStorage::compile_exists_match_exp(
+  self : ERStorage,
+  mapping : EntityMapping,
+  target_entity : String,
+  join_pairs : Array[@core.KeyEquiJoinPair],
+  filter : MatchExp,
+  negated : Bool,
+  alias_name : String,
+  params : Array[@driver.SqlValue],
+  next_alias : Int32,
+) -> (String, Int32) raise StorageError {
+  if join_pairs.length() == 0 {
+    raise StorageError::InvalidQuery(
+      "Exists/NotExists join_pairs must not be empty on " + mapping.entity_name,
+    )
+  }
+  let (target_mapping, target_view_match_opt) = self.resolve_entity_target(
+    target_entity,
+  )
+  let target_alias = "t" + next_alias.to_string()
+  let mut cur_alias = next_alias + 1
+  let join_conds : Array[String] = []
+  for pair in join_pairs {
+    let (outer_sql, outer_ent, outer_col, na1) = match
+      self.resolve_scalar_path(
+        mapping,
+        pair.host_property,
+        alias_name,
+        params,
+        cur_alias,
+      ) {
+      ResolvedScalarPath::DirectOrToOne(
+        sql_expr~,
+        entity_name~,
+        col~,
+        next_alias=na,
+      ) => (sql_expr, entity_name, col, na)
+      ResolvedScalarPath::ToManyChain(..) =>
+        raise StorageError::InvalidQuery(
+          "Exists/NotExists host_property does not support to-many relation path '" +
+          pair.host_property +
+          "'",
+        )
+    }
+    let (target_sql, target_ent, target_col, na2) = match
+      self.resolve_scalar_path(
+        target_mapping,
+        pair.source_property,
+        target_alias,
+        params,
+        na1,
+      ) {
+      ResolvedScalarPath::DirectOrToOne(
+        sql_expr~,
+        entity_name~,
+        col~,
+        next_alias=na,
+      ) => (sql_expr, entity_name, col, na)
+      ResolvedScalarPath::ToManyChain(..) =>
+        raise StorageError::InvalidQuery(
+          "Exists/NotExists source_property does not support to-many relation path '" +
+          pair.source_property +
+          "'",
+        )
+    }
+    cur_alias = na2
+    match outer_col.logical_kind {
+      ColumnLogicalKind::Custom(type_name) =>
+        raise StorageError::InvalidQuery(
+          "Exists/NotExists join_pairs does not support custom property type '" +
+          type_name +
+          "' (" +
+          outer_ent +
+          "." +
+          outer_col.property_name +
+          ")",
+        )
+      _ => ()
+    }
+    match target_col.logical_kind {
+      ColumnLogicalKind::Custom(type_name) =>
+        raise StorageError::InvalidQuery(
+          "Exists/NotExists join_pairs does not support custom property type '" +
+          type_name +
+          "' (" +
+          target_ent +
+          "." +
+          target_col.property_name +
+          ")",
+        )
+      _ => ()
+    }
+    let (lhs_cmp, rhs_cmp) = match
+      (self.dialect, outer_col.logical_kind, target_col.logical_kind) {
+      (
+        @driver.Dialect::Sqlite,
+        ColumnLogicalKind::Decimal(scale=ls, ..),
+        ColumnLogicalKind::Decimal(scale=rs, ..),
+      ) if ls != rs =>
+        if ls < rs {
+          let f = int64_pow10_checked(rs - ls).to_string()
+          ("(" + outer_sql + " * " + f + ")", target_sql)
+        } else {
+          let f = int64_pow10_checked(ls - rs).to_string()
+          (outer_sql, "(" + target_sql + " * " + f + ")")
+        }
+      _ => (outer_sql, target_sql)
+    }
+    join_conds.push(lhs_cmp + " = " + rhs_cmp)
+  }
+  let effective_filter = match target_view_match_opt {
+    Some(tvm) => MatchExp::And(tvm, filter)
+    None => filter
+  }
+  let (filter_sql, final_alias) = self.compile_match_exp_with_alias(
+    target_mapping, effective_filter, target_alias, params, cur_alias,
+  )
+  let kw = if negated { "NOT EXISTS" } else { "EXISTS" }
+  let sql = kw +
+    " (SELECT 1 FROM " +
+    self.dialect.quote_identifier(target_mapping.table_name) +
+    " AS " +
+    self.dialect.quote_identifier(target_alias) +
+    " WHERE " +
+    join_conds.join(" AND ") +
+    " AND (" +
+    filter_sql +
+    "))"
+  (sql, final_alias)
 }
 
 ///|

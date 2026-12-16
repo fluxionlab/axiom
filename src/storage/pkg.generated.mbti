@@ -527,12 +527,16 @@ pub(all) enum MatchExp {
   RelationMatch(String, MatchExp)
   RelationLinkMatch(String, MatchExp, MatchExp)
   HierarchyMatch(parent_key~ : String, root_id~ : @driver.SqlValue, direction~ : @core.HierarchyDirection, include_self~ : Bool, max_depth~ : Int32)
+  Exists(target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], filter~ : MatchExp)
+  NotExists(target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], filter~ : MatchExp)
   CustomOp(String, String, @driver.SqlValue)
   And(MatchExp, MatchExp)
   Or(MatchExp, MatchExp)
   Not(MatchExp)
 }
+pub fn MatchExp::exists(target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], filter? : Self) -> Self
 pub fn MatchExp::hierarchy(parent_key~ : String, root_id~ : @driver.SqlValue, direction? : @core.HierarchyDirection, include_self? : Bool, max_depth? : Int32) -> Self
+pub fn MatchExp::not_exists(target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], filter? : Self) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MergedInputMapping {

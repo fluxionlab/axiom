@@ -57,6 +57,34 @@ pub(all) enum BoolExp {
     include_self~ : Bool,
     max_depth~ : Int32,
   )
+  Exists(
+    target_entity~ : String,
+    join_pairs~ : Array[KeyEquiJoinPair],
+    filter~ : BoolExp,
+  )
+  NotExists(
+    target_entity~ : String,
+    join_pairs~ : Array[KeyEquiJoinPair],
+    filter~ : BoolExp,
+  )
+}
+
+///|
+pub fn BoolExp::exists(
+  target_entity~ : String,
+  join_pairs~ : Array[KeyEquiJoinPair],
+  filter~ : BoolExp = BoolExp::True,
+) -> BoolExp {
+  BoolExp::Exists(target_entity~, join_pairs~, filter~)
+}
+
+///|
+pub fn BoolExp::not_exists(
+  target_entity~ : String,
+  join_pairs~ : Array[KeyEquiJoinPair],
+  filter~ : BoolExp = BoolExp::True,
+) -> BoolExp {
+  BoolExp::NotExists(target_entity~, join_pairs~, filter~)
 }
 
 ///|
@@ -163,6 +191,13 @@ pub fn BoolExp::referenced_keys(self : BoolExp) -> Array[String] {
         if !seen.contains(parent_key) {
           seen[parent_key] = true
           out.push(parent_key)
+        }
+      Exists(join_pairs~, ..) | NotExists(join_pairs~, ..) =>
+        for pair in join_pairs {
+          if !seen.contains(pair.host_property) {
+            seen[pair.host_property] = true
+            out.push(pair.host_property)
+          }
         }
     }
   }

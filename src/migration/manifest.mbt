@@ -551,6 +551,38 @@ fn encode_bool_exp(exp : @core.BoolExp) -> Json {
       obj.set("include_self", Json::boolean(include_self))
       obj.set("max_depth", Json::number(max_depth.to_double()))
     }
+    @core.BoolExp::Exists(target_entity~, join_pairs~, filter~) => {
+      obj.set("tag", Json::string("Exists"))
+      obj.set("target_entity", Json::string(target_entity))
+      obj.set(
+        "join_pairs",
+        Json::array(
+          join_pairs.map(fn(p) {
+            let pobj : Map[String, Json] = Map([])
+            pobj.set("host_property", Json::string(p.host_property))
+            pobj.set("source_property", Json::string(p.source_property))
+            Json::object(pobj)
+          }),
+        ),
+      )
+      obj.set("filter", encode_bool_exp(filter))
+    }
+    @core.BoolExp::NotExists(target_entity~, join_pairs~, filter~) => {
+      obj.set("tag", Json::string("NotExists"))
+      obj.set("target_entity", Json::string(target_entity))
+      obj.set(
+        "join_pairs",
+        Json::array(
+          join_pairs.map(fn(p) {
+            let pobj : Map[String, Json] = Map([])
+            pobj.set("host_property", Json::string(p.host_property))
+            pobj.set("source_property", Json::string(p.source_property))
+            Json::object(pobj)
+          }),
+        ),
+      )
+      obj.set("filter", encode_bool_exp(filter))
+    }
   }
   Json::object(obj)
 }

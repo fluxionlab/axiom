@@ -706,6 +706,18 @@ pub fn bool_exp_to_match_exp(exp : @core.BoolExp) -> MatchExp {
         include_self~,
         max_depth~,
       )
+    @core.BoolExp::Exists(target_entity~, join_pairs~, filter~) =>
+      MatchExp::Exists(
+        target_entity~,
+        join_pairs~,
+        filter=bool_exp_to_match_exp(filter),
+      )
+    @core.BoolExp::NotExists(target_entity~, join_pairs~, filter~) =>
+      MatchExp::NotExists(
+        target_entity~,
+        join_pairs~,
+        filter=bool_exp_to_match_exp(filter),
+      )
     @core.BoolExp::Atom(atom) =>
       match atom.op {
         @core.MatchOp::Eq(j) =>
@@ -837,6 +849,10 @@ fn collect_match_exp_keys(
       push_unique_string(out, qualify(l))
       push_unique_string(out, qualify(r))
     }
+    MatchExp::Exists(join_pairs~, ..) | MatchExp::NotExists(join_pairs~, ..) =>
+      for pair in join_pairs {
+        push_unique_string(out, qualify(pair.host_property))
+      }
     MatchExp::RelationMatch(rel_prop, inner) => {
       let next_prefix = qualify(rel_prop)
       push_unique_string(out, next_prefix + ".id")

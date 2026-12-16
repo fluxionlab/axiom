@@ -473,6 +473,16 @@ pub(all) enum MatchExp {
     include_self~ : Bool,
     max_depth~ : Int32,
   )
+  Exists(
+    target_entity~ : String,
+    join_pairs~ : Array[@core.KeyEquiJoinPair],
+    filter~ : MatchExp,
+  )
+  NotExists(
+    target_entity~ : String,
+    join_pairs~ : Array[@core.KeyEquiJoinPair],
+    filter~ : MatchExp,
+  )
   CustomOp(String, String, @driver.SqlValue)
   And(MatchExp, MatchExp)
   Or(MatchExp, MatchExp)
@@ -494,6 +504,24 @@ pub fn MatchExp::hierarchy(
     include_self~,
     max_depth~,
   )
+}
+
+///|
+pub fn MatchExp::exists(
+  target_entity~ : String,
+  join_pairs~ : Array[@core.KeyEquiJoinPair],
+  filter~ : MatchExp = MatchExp::All,
+) -> MatchExp {
+  MatchExp::Exists(target_entity~, join_pairs~, filter~)
+}
+
+///|
+pub fn MatchExp::not_exists(
+  target_entity~ : String,
+  join_pairs~ : Array[@core.KeyEquiJoinPair],
+  filter~ : MatchExp = MatchExp::All,
+) -> MatchExp {
+  MatchExp::NotExists(target_entity~, join_pairs~, filter~)
 }
 
 ///|

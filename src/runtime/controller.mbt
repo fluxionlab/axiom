@@ -2146,7 +2146,9 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
         _ => false
       }
     }
-    @core.BoolExp::HierarchyMatch(..) => false
+    @core.BoolExp::HierarchyMatch(..)
+    | @core.BoolExp::Exists(..)
+    | @core.BoolExp::NotExists(..) => false
     @core.BoolExp::Atom(atom) => {
       let lookup_key = if atom.key.has_prefix("payload.") {
         atom.key[8:].to_owned()
