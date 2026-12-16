@@ -116,7 +116,7 @@ ${范围}，深度求证其中指出的所有问题，如果问题存在就进�
 |---|---|---|---|---|---|---|---|
 | Q-01 | P0 | 已修复 | 编排 | axiom-v21-engine-correctness-and-compliance | 无 | worktree | 阅读本文 Q-01 正文 |
 | Q-02 | P1 | 已修复 | 编排 | axiom-v21-mealy-algebra-and-managed-runtime | Q-01 | worktree | 阅读本文 Q-02 正文 |
-| Q-03 | P1 | 修复中 | 编排 | axiom-v21-schema-codec-and-rich-read | Q-01, Q-02 | worktree | 阅读本文 Q-03 正文 |
+| Q-03 | P1 | 已修复 | 编排 | axiom-v21-schema-codec-and-rich-read | Q-01, Q-02 | worktree | 阅读本文 Q-03 正文 |
 
 ### 各项共同约定
 
