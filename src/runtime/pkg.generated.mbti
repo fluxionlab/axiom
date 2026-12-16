@@ -346,6 +346,7 @@ pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, r
 pub async fn Controller::notify_after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
 pub async fn Controller::notify_before_commit_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
 pub async fn Controller::notify_pii_erasure_hooks_in_tx(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise RuntimeError
+pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError
 pub fn Controller::notify_rollback(Self, Int64) -> Unit
 pub fn Controller::now_ms(Self) -> Int64
 pub async fn Controller::propagate_mutations_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool) -> Unit raise RuntimeError
@@ -502,11 +503,31 @@ pub(all) struct NodeId {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct PiiErasureHookContext {
+  subject_kind : String
+  subject_id : String
+  mode : PiiErasureMode
+  before_snapshots : Array[PiiErasureSnapshot]
+  external_blobs : Array[@storage.ExternalBlobDescriptor]
+}
+pub fn PiiErasureHookContext::new(subject_kind~ : String, subject_id~ : String, mode~ : PiiErasureMode, before_snapshots? : Array[PiiErasureSnapshot], external_blobs? : Array[@storage.ExternalBlobDescriptor]) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) enum PiiErasureMode {
   Erase
   Pseudonymize(String)
 }
 pub fn PiiErasureMode::delete() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PiiErasureSnapshot {
+  record_name : String
+  is_relation : Bool
+  record_id : String
+  record : @storage.Record
+  affected_columns : Array[String]
+}
+pub fn PiiErasureSnapshot::new(record_name~ : String, is_relation~ : Bool, record_id~ : String, record~ : @storage.Record, affected_columns? : Array[String]) -> Self
 
 pub struct PostCommitContext {
   interaction_name : String
@@ -735,6 +756,7 @@ pub(open) trait ComputationHandle {
 
 pub(open) trait PiiErasureHook {
   async fn on_erase_subject(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise RuntimeError
+  async fn on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError = _
 }
 
 pub(open) trait RuntimeHook {

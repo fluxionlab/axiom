@@ -384,7 +384,10 @@ async test "pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records 
 
     // 1. Verify BusinessTransactionScope::find_one(for_update=true) actually acquires PG FOR UPDATE
     //    and find_records(lock_mode=Some(ForUpdateSkipLocked)) skips the locked row!
+    //    Use deterministic two-way lock/release handshake instead of bare sleep timing.
     let mut skipped_ids : Array[String] = []
+    let mut t1_locked = false
+    let mut t2_done = false
     let rc_opts = @runtime.BusinessTransactionOptions::new(
       isolation=@driver.IsolationLevel::ReadCommitted,
     )
@@ -397,12 +400,26 @@ async test "pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records 
             for_update=true,
           )
           assert_eq(locked.unwrap().id(), Some("p1"))
-          @async.sleep(120)
+          t1_locked = true
+          let mut waited_ms = 0
+          while !t2_done && waited_ms < 10_000 {
+            @async.sleep(5)
+            waited_ms = waited_ms + 5
+          }
+          assert_true(t2_done)
           ()
         })
       })
-      @async.sleep(40)
       let t2 = group.spawn(async fn() {
+        let mut waited_ms = 0
+        while !t1_locked && waited_ms < 10_000 {
+          @async.sleep(5)
+          waited_ms = waited_ms + 5
+        }
+        assert_true(t1_locked)
+        defer {
+          t2_done = true
+        }
         let res = ctrl.run_in_business_transaction(rc_opts, async fn(bt) {
           let rows = bt.find_records(
             "ZParent",

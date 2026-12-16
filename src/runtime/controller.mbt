@@ -394,6 +394,15 @@ pub async fn ActionWriteContext::create_relation(
   target_id : String,
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> @storage.Record raise RuntimeError {
+  for
+    sv in collect_secret_values_from_fields(
+      self.storage.schema.plan(),
+      self.storage.table_map,
+      relation_name,
+      properties,
+    ) {
+    self.touched_secret_values.push(sv)
+  }
   self.derived_guard.check_relation_write(relation_name, properties)
   self.storage.create_relation_in_tx(
     self.tx,
@@ -414,6 +423,15 @@ pub async fn ActionWriteContext::update_relation(
   link_id : String,
   properties : Map[String, @driver.SqlValue],
 ) -> @storage.Record raise RuntimeError {
+  for
+    sv in collect_secret_values_from_fields(
+      self.storage.schema.plan(),
+      self.storage.table_map,
+      relation_name,
+      properties,
+    ) {
+    self.touched_secret_values.push(sv)
+  }
   self.derived_guard.check_relation_write(relation_name, properties)
   self.storage.update_relation_by_id_in_tx(
     self.tx,
@@ -1034,8 +1052,25 @@ pub fn Controller::register_pii_erasure_hook(
 }
 
 ///|
-/// Invokes all registered `PiiErasureHook::on_erase_subject` callbacks inside an active
-/// transaction `tx`, returning the total number of erased/pseudonymized rows reported.
+/// Invokes all registered `PiiErasureHook::on_erase_subject_with_context` callbacks
+/// inside an active transaction `tx`, returning the total number of erased/pseudonymized
+/// rows reported. Legacy hooks implementing only `on_erase_subject` are dispatched
+/// automatically via the trait's default implementation.
+pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  ctx : PiiErasureHookContext,
+) -> Int32 raise RuntimeError {
+  let mut total = 0
+  for hook in self.pii_erasure_hooks {
+    total = total + hook.on_erase_subject_with_context(tx, ctx)
+  }
+  total
+}
+
+///|
+/// Invokes all registered `PiiErasureHook` callbacks inside an active transaction `tx`,
+/// returning the total number of erased/pseudonymized rows reported.
 pub async fn Controller::notify_pii_erasure_hooks_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
@@ -1043,11 +1078,8 @@ pub async fn Controller::notify_pii_erasure_hooks_in_tx(
   subject_id : String,
   mode : PiiErasureMode,
 ) -> Int32 raise RuntimeError {
-  let mut total = 0
-  for hook in self.pii_erasure_hooks {
-    total = total + hook.on_erase_subject(tx, subject_kind, subject_id, mode)
-  }
-  total
+  let ctx = PiiErasureHookContext::new(subject_kind~, subject_id~, mode~)
+  self.notify_pii_erasure_hooks_with_context_in_tx(tx, ctx)
 }
 
 ///|

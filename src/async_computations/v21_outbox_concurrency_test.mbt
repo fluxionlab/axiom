@@ -73,12 +73,19 @@ async test "end-to-end PG READ COMMITTED with attached _Outbox_: concurrent clai
 
     let claimed_by : Array[String] = []
     let deleted_counts : Array[Int32] = []
+    // Deterministic handshake flags ensuring worker 1 holds PG row lock BEFORE worker 2 starts,
+    // and worker 2 has entered its transaction BEFORE worker 1 commits.
+    let mut holder_locked = false
+    let mut contender_entered = false
     ctrl.register_action("ClaimOutboxJob", async fn(wctx, ictx) {
       let jid = ictx.payload.get("job_id").unwrap().as_text().unwrap()
       let owner = ictx.payload.get("owner").unwrap().as_text().unwrap()
       let hold_ms = match ictx.payload.get("hold_ms") {
         Some(@driver.SqlValue::Int(ms)) => ms.to_int()
         _ => 0
+      }
+      if hold_ms == 0 {
+        contender_entered = true
       }
       let updated = wctx.update_fact(
         "OutboxConcJob",
@@ -95,10 +102,18 @@ async test "end-to-end PG READ COMMITTED with attached _Outbox_: concurrent clai
         claimed_by.push(owner)
       }
       if hold_ms > 0 {
-        @async.sleep(hold_ms)
+        holder_locked = true
+        let mut waited_ms = 0
+        while !contender_entered && waited_ms < 10_000 {
+          @async.sleep(5)
+          waited_ms = waited_ms + 5
+        }
+        assert_true(contender_entered)
+        @async.sleep(30)
       }
     })
     ctrl.register_action("DeletePendingJob", async fn(wctx, ictx) {
+      contender_entered = true
       let jid = ictx.payload.get("job_id").unwrap().as_text().unwrap()
       let deleted = wctx.delete_fact(
         "OutboxConcJob",
@@ -133,6 +148,8 @@ async test "end-to-end PG READ COMMITTED with attached _Outbox_: concurrent clai
     let rc_opts = @runtime.DispatchOptions::new(
       isolation=@driver.IsolationLevel::ReadCommitted,
     )
+    holder_locked = false
+    contender_entered = false
     @async.with_task_group(async fn(group) {
       let w1 = group.spawn(async fn() {
         let r = ctrl.dispatch(
@@ -141,15 +158,20 @@ async test "end-to-end PG READ COMMITTED with attached _Outbox_: concurrent clai
             payload=Map([
               ("job_id", @driver.SqlValue::Text("j_claim")),
               ("owner", @driver.SqlValue::Text("worker_A")),
-              ("hold_ms", @driver.SqlValue::Int(120L)),
+              ("hold_ms", @driver.SqlValue::Int(1L)),
             ]),
           ),
           options=rc_opts,
         )
         assert_true(r.error is None)
       })
-      @async.sleep(30)
       let w2 = group.spawn(async fn() {
+        let mut waited_ms = 0
+        while !holder_locked && waited_ms < 10_000 {
+          @async.sleep(5)
+          waited_ms = waited_ms + 5
+        }
+        assert_true(holder_locked)
         let r = ctrl.dispatch(
           "ClaimOutboxJob",
           @runtime.InteractionContext::new(
@@ -181,9 +203,11 @@ async test "end-to-end PG READ COMMITTED with attached _Outbox_: concurrent clai
     let claim_entries = outbox.list_entries(pg_drv, topic=Some("jobs.claimed"))
     assert_eq(claim_entries.length(), 1)
 
-    // 2. Claim j_del (holds tx open 120ms) while concurrent DeletePendingJob tries to delete j_del
+    // 2. Claim j_del (holds tx open via deterministic handshake) while concurrent DeletePendingJob tries to delete j_del
     //    -> DeletePendingJob must wait, see status='claimed', delete 0 rows, emit 0 delete outbox entries!
     claimed_by.clear()
+    holder_locked = false
+    contender_entered = false
     @async.with_task_group(async fn(group) {
       let claimer = group.spawn(async fn() {
         let r = ctrl.dispatch(
@@ -192,15 +216,20 @@ async test "end-to-end PG READ COMMITTED with attached _Outbox_: concurrent clai
             payload=Map([
               ("job_id", @driver.SqlValue::Text("j_del")),
               ("owner", @driver.SqlValue::Text("worker_C")),
-              ("hold_ms", @driver.SqlValue::Int(120L)),
+              ("hold_ms", @driver.SqlValue::Int(1L)),
             ]),
           ),
           options=rc_opts,
         )
         assert_true(r.error is None)
       })
-      @async.sleep(30)
       let deleter = group.spawn(async fn() {
+        let mut waited_ms = 0
+        while !holder_locked && waited_ms < 10_000 {
+          @async.sleep(5)
+          waited_ms = waited_ms + 5
+        }
+        assert_true(holder_locked)
         let r = ctrl.dispatch(
           "DeletePendingJob",
           @runtime.InteractionContext::new(

@@ -1457,6 +1457,53 @@ pub fn PiiErasureMode::delete() -> PiiErasureMode {
 }
 
 ///|
+/// Pre-erasure record snapshot captured before Phase B overwrite or deletion,
+/// with all Pass 4 `@secret` / `SecretPii` plaintext fields stripped.
+#derive(Eq, Debug)
+pub(all) struct PiiErasureSnapshot {
+  record_name : String
+  is_relation : Bool
+  record_id : String
+  record : @storage.Record
+  affected_columns : Array[String]
+}
+
+///|
+pub fn PiiErasureSnapshot::new(
+  record_name~ : String,
+  is_relation~ : Bool,
+  record_id~ : String,
+  record~ : @storage.Record,
+  affected_columns~ : Array[String] = [],
+) -> PiiErasureSnapshot {
+  { record_name, is_relation, record_id, record, affected_columns, }
+}
+
+///|
+/// Transactional context passed to `PiiErasureHook::on_erase_subject_with_context`,
+/// carrying redacted pre-erasure snapshots and deduplicated `ExternalBlobDescriptor`s
+/// scheduled for strict post-commit reclamation.
+#derive(Eq, Debug)
+pub(all) struct PiiErasureHookContext {
+  subject_kind : String
+  subject_id : String
+  mode : PiiErasureMode
+  before_snapshots : Array[PiiErasureSnapshot]
+  external_blobs : Array[@storage.ExternalBlobDescriptor]
+}
+
+///|
+pub fn PiiErasureHookContext::new(
+  subject_kind~ : String,
+  subject_id~ : String,
+  mode~ : PiiErasureMode,
+  before_snapshots~ : Array[PiiErasureSnapshot] = [],
+  external_blobs~ : Array[@storage.ExternalBlobDescriptor] = [],
+) -> PiiErasureHookContext {
+  { subject_kind, subject_id, mode, before_snapshots, external_blobs, }
+}
+
+///|
 /// Additive transactional hook trait enabling downstream modules (such as `_Outbox_`)
 /// to participate atomically in `@pii` subject erasure without reverse dependencies.
 pub(open) trait PiiErasureHook {
@@ -1467,6 +1514,16 @@ pub(open) trait PiiErasureHook {
     String,
     PiiErasureMode,
   ) -> Int32 raise RuntimeError
+  async fn on_erase_subject_with_context(
+    Self,
+    &@driver.TransactionConn,
+    PiiErasureHookContext,
+  ) -> Int32 raise RuntimeError = _
+}
+
+///|
+impl PiiErasureHook with fn on_erase_subject_with_context(self, tx, ctx) {
+  self.on_erase_subject(tx, ctx.subject_kind, ctx.subject_id, ctx.mode)
 }
 
 ///|

@@ -750,7 +750,11 @@ pub using @core {type PayloadItem}
 
 pub using @core {type PayloadItemType}
 
+pub using @runtime {type PiiErasureHookContext}
+
 pub using @runtime {type PiiErasureMode}
+
+pub using @runtime {type PiiErasureSnapshot}
 
 pub using @core {type PiiFieldBinding}
 

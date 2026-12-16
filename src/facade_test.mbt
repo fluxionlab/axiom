@@ -1157,16 +1157,25 @@ async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchem
   assert_eq(get_res.data.length(), 1)
   // `@secret` automatically redacted on ActionKind::Get response!
   assert_true(get_res.data[0].get("secret_token") is None)
+  let _snap = @axiom.PiiErasureSnapshot::new(
+    record_name="Account",
+    is_relation=false,
+    record_id="a1",
+    record=@axiom.Record::new(),
+    affected_columns=["secret_token"],
+  )
+  let _hook_ctx = @axiom.PiiErasureHookContext::new(
+    subject_kind="User",
+    subject_id="u1",
+    mode=@axiom.PiiErasureMode::Erase,
+    before_snapshots=[_snap],
+    external_blobs=[],
+  )
   let erased = @axiom.with_transaction(
     drv,
     isolation=@axiom.IsolationLevel::ReadCommitted,
     async fn(tx) {
-      ctrl.notify_pii_erasure_hooks_in_tx(
-        tx,
-        "User",
-        "u1",
-        @axiom.PiiErasureMode::Erase,
-      )
+      ctrl.notify_pii_erasure_hooks_with_context_in_tx(tx, _hook_ctx)
     },
   )
   assert_eq(erased, 1)
