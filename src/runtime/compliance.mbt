@@ -45,7 +45,7 @@ fn collect_all_schema_secret_keys(schema : @core.Schema) -> Map[String, Bool] {
     match inter.payload {
       Some(ps) =>
         for item in ps.items {
-          if item.sensitivity == @core.FieldSensitivity::Secret {
+          if item.sensitivity.is_secret() {
             out.set(item.name, true)
           }
         }
@@ -75,7 +75,7 @@ fn collect_interaction_secret_keys(
       match inter.payload {
         Some(ps) =>
           for item in ps.items {
-            if item.sensitivity == @core.FieldSensitivity::Secret {
+            if item.sensitivity.is_secret() {
               out.set(item.name, true)
             }
           }
@@ -547,9 +547,63 @@ fn text_mentions_subject_id(text : String, needle : String) -> Bool {
 }
 
 ///|
-priv struct PiiTargetBucket {
+priv struct PiiPathBucket {
+  subject_key_path : String
   columns : Array[String]
-  key_paths : Array[String]
+}
+
+///|
+priv struct MatchedPiiEntityRow {
+  rid : String
+  record : @storage.Record
+  matched_columns : Array[String]
+}
+
+///|
+priv struct MatchedPiiRelationLink {
+  lid : String
+  sid : String
+  tid : String
+  record : @storage.Record
+  matched_columns : Array[String]
+}
+
+///|
+fn collect_external_blob_column_set(
+  plan : @core.CompiledSchemaPlan,
+  record_name : String,
+  base_name : String,
+) -> Map[String, Bool] {
+  let out : Map[String, Bool] = Map([])
+  let add_for = fn(name : String) -> Unit {
+    match plan.find_record_plan(name) {
+      Some(rp) =>
+        for eb in rp.external_blob_columns {
+          out.set(eb.column, true)
+        }
+      None => ()
+    }
+  }
+  add_for(record_name)
+  if base_name != record_name {
+    add_for(base_name)
+  }
+  out
+}
+
+///|
+fn extract_external_blob_descriptor(
+  val : @driver.SqlValue,
+) -> @storage.ExternalBlobDescriptor? {
+  match val {
+    @driver.SqlValue::Text(s) => @storage.ExternalBlobDescriptor::parse(s)
+    @driver.SqlValue::Bytes(b) =>
+      match @storage.utf8_decode_bytes(b) {
+        Some(s) => @storage.ExternalBlobDescriptor::parse(s)
+        None => None
+      }
+    _ => None
+  }
 }
 
 ///|
@@ -715,7 +769,7 @@ fn build_subject_match_exp_for_entity(
 fn topological_sort_entities_for_erase(
   storage : @storage.ERStorage,
   target_names : Array[String],
-  buckets : Map[String, PiiTargetBucket],
+  entity_key_paths : Map[String, Array[String]],
 ) -> Array[String] {
   let sorted_names = target_names.copy()
   sorted_names.sort_by(fn(a, b) { a.lexical_compare(b) })
@@ -785,9 +839,9 @@ fn topological_sort_entities_for_erase(
 
   // 2. Dotted subject_key_path relation dependencies (`Child.parent.id` => delete Child before Parent)
   for child in sorted_names {
-    match buckets.get(child) {
-      Some(b) =>
-        for path in b.key_paths {
+    match entity_key_paths.get(child) {
+      Some(paths) =>
+        for path in paths {
           let segs = split_path_segments(path)
           let mut cur = storage.table_map.resolve_base_entity_name(child)
           for seg in segs {
@@ -809,8 +863,8 @@ fn topological_sort_entities_for_erase(
 
   // 3. Soft tie-breaker: entities with non-`"id"` subject key paths precede `"id"` root entities
   let is_direct_id_root = fn(ename : String) -> Bool {
-    match buckets.get(ename) {
-      Some(b) => b.key_paths.length() == 1 && b.key_paths[0] == "id"
+    match entity_key_paths.get(ename) {
+      Some(paths) => paths.length() == 1 && paths[0] == "id"
       None => false
     }
   }
@@ -925,7 +979,7 @@ fn pseudonym_value_for_column(
 }
 
 ///|
-/// Resolves all matching `(link_id, source_id, target_id)` tuples for a fact relation
+/// Resolves all matching `(link_id, source_id, target_id, record)` tuples for a fact relation
 /// with `@pii` bindings for `subject_id` while foreign keys are still intact.
 async fn find_matching_pii_relation_links_in_tx(
   storage : @storage.ERStorage,
@@ -933,7 +987,7 @@ async fn find_matching_pii_relation_links_in_tx(
   relation_name : String,
   key_paths : Array[String],
   subject_id : String,
-) -> Array[(String, String, String)] raise RuntimeError {
+) -> Array[(String, String, String, @storage.Record)] raise RuntimeError {
   let base_rel_name = storage.table_map.resolve_base_relation_name(
     relation_name,
   )
@@ -941,7 +995,7 @@ async fn find_matching_pii_relation_links_in_tx(
     Some(r) => r
     None => return []
   }
-  let out : Array[(String, String, String)] = []
+  let out : Array[(String, String, String, @storage.Record)] = []
   let seen : Map[String, Bool] = Map([])
   let add_link = fn(rec : @storage.Record) -> Unit {
     let lid = rec.id().unwrap_or("")
@@ -962,7 +1016,7 @@ async fn find_matching_pii_relation_links_in_tx(
     let k = lid + "\u0000" + sid + "\u0000" + tid
     if !seen.contains(k) {
       seen.set(k, true)
-      out.push((lid, sid, tid))
+      out.push((lid, sid, tid, rec))
     }
   }
   for raw_path in key_paths {
@@ -1115,15 +1169,25 @@ pub async fn Controller::erase_subject(
     )
   }
 
-  let raw_bindings = self.schema.plan().pii_bindings_for_subject(subject_kind)
-  let entity_buckets : Map[String, PiiTargetBucket] = Map([])
+  let plan = self.schema.plan()
+  let raw_bindings = plan.pii_bindings_for_subject(subject_kind)
+  // Bucket PII columns strictly by `(record_name, subject_key_path)` so multi-subject
+  // rows never overwrite counterparty columns belonging to a different `subject_key_path`.
+  let entity_path_buckets : Map[String, PiiPathBucket] = Map([])
+  let entity_bucket_keys : Map[String, Array[String]] = Map([])
+  let entity_all_key_paths : Map[String, Array[String]] = Map([])
+  let entity_all_columns : Map[String, Array[String]] = Map([])
   let entity_names : Array[String] = []
-  let relation_buckets : Map[String, PiiTargetBucket] = Map([])
+  let relation_path_buckets : Map[String, PiiPathBucket] = Map([])
+  let relation_bucket_keys : Map[String, Array[String]] = Map([])
+  let relation_all_columns : Map[String, Array[String]] = Map([])
   let relation_names : Array[String] = []
 
   for entry in raw_bindings {
     let (rec_name, binding) = entry
-    let is_rel = match self.schema.plan().find_record_plan(rec_name) {
+    let norm_path = binding.subject_key_path.trim().to_owned()
+    let bkey = rec_name + "\u0000" + norm_path
+    let is_rel = match plan.find_record_plan(rec_name) {
       Some(rp) => rp.is_relation
       None => self.schema.find_relation(rec_name) is Some(_)
     }
@@ -1137,22 +1201,31 @@ pub async fn Controller::erase_subject(
           }
         None => continue
       }
-      match relation_buckets.get(rec_name) {
-        Some(b) => {
+      match relation_path_buckets.get(bkey) {
+        Some(b) =>
           if !b.columns.contains(binding.column) {
             b.columns.push(binding.column)
           }
-          if !b.key_paths.contains(binding.subject_key_path) {
-            b.key_paths.push(binding.subject_key_path)
+        None => {
+          relation_path_buckets.set(bkey, {
+            subject_key_path: norm_path,
+            columns: [binding.column],
+          })
+          match relation_bucket_keys.get(rec_name) {
+            Some(keys) => keys.push(bkey)
+            None => {
+              relation_bucket_keys.set(rec_name, [bkey])
+              relation_names.push(rec_name)
+            }
           }
         }
-        None => {
-          relation_buckets.set(rec_name, {
-            columns: [binding.column],
-            key_paths: [binding.subject_key_path],
-          })
-          relation_names.push(rec_name)
-        }
+      }
+      match relation_all_columns.get(rec_name) {
+        Some(cols) =>
+          if !cols.contains(binding.column) {
+            cols.push(binding.column)
+          }
+        None => relation_all_columns.set(rec_name, [binding.column])
       }
     } else {
       match self.schema.find_entity(rec_name) {
@@ -1164,33 +1237,77 @@ pub async fn Controller::erase_subject(
           }
         None => continue
       }
-      match entity_buckets.get(rec_name) {
-        Some(b) => {
+      match entity_path_buckets.get(bkey) {
+        Some(b) =>
           if !b.columns.contains(binding.column) {
             b.columns.push(binding.column)
           }
-          if !b.key_paths.contains(binding.subject_key_path) {
-            b.key_paths.push(binding.subject_key_path)
+        None => {
+          entity_path_buckets.set(bkey, {
+            subject_key_path: norm_path,
+            columns: [binding.column],
+          })
+          match entity_bucket_keys.get(rec_name) {
+            Some(keys) => keys.push(bkey)
+            None => {
+              entity_bucket_keys.set(rec_name, [bkey])
+              entity_names.push(rec_name)
+            }
+          }
+          match entity_all_key_paths.get(rec_name) {
+            Some(paths) =>
+              if !paths.contains(norm_path) {
+                paths.push(norm_path)
+              }
+            None => entity_all_key_paths.set(rec_name, [norm_path])
           }
         }
-        None => {
-          entity_buckets.set(rec_name, {
-            columns: [binding.column],
-            key_paths: [binding.subject_key_path],
-          })
-          entity_names.push(rec_name)
-        }
+      }
+      match entity_all_columns.get(rec_name) {
+        Some(cols) =>
+          if !cols.contains(binding.column) {
+            cols.push(binding.column)
+          }
+        None => entity_all_columns.set(rec_name, [binding.column])
       }
     }
   }
 
   relation_names.sort_by(fn(a, b) { a.lexical_compare(b) })
+  for rname in relation_names {
+    match relation_bucket_keys.get(rname) {
+      Some(keys) => {
+        keys.sort_by(fn(a, b) { a.lexical_compare(b) })
+        for k in keys {
+          match relation_path_buckets.get(k) {
+            Some(b) => b.columns.sort_by(fn(a, b) { a.lexical_compare(b) })
+            None => ()
+          }
+        }
+      }
+      None => ()
+    }
+  }
+  for ename in entity_names {
+    match entity_bucket_keys.get(ename) {
+      Some(keys) => {
+        keys.sort_by(fn(a, b) { a.lexical_compare(b) })
+        for k in keys {
+          match entity_path_buckets.get(k) {
+            Some(b) => b.columns.sort_by(fn(a, b) { a.lexical_compare(b) })
+            None => ()
+          }
+        }
+      }
+      None => ()
+    }
+  }
   let ordered_entities = match mode {
     PiiErasureMode::Erase =>
       topological_sort_entities_for_erase(
         self.storage,
         entity_names,
-        entity_buckets,
+        entity_all_key_paths,
       )
     PiiErasureMode::Pseudonymize(_) => {
       let sorted = entity_names.copy()
@@ -1199,12 +1316,36 @@ pub async fn Controller::erase_subject(
     }
   }
 
+  // Precompute pure `DataBased` derived columns once: `Pseudonymize` skips ONLY pure
+  // `DataBased` IVM columns while allowing atomic overwrite of `RecordStateMachine`,
+  // `StateMachine`, `ExternalProcess`, and `ScheduledTrigger` governed persistent columns.
+  let data_based_derived_set : Map[String, Bool] = Map([])
+  for pair in self.schema.data_based_derived_fields() {
+    let (rn, pn) = pair
+    data_based_derived_set.set(rn + "\u0000" + pn, true)
+  }
+  let is_pure_data_based_derived = fn(
+    rec_name : String,
+    base_name : String,
+    col_name : String,
+  ) -> Bool {
+    data_based_derived_set.contains(rec_name + "\u0000" + col_name) ||
+    (
+      base_name != rec_name &&
+      data_based_derived_set.contains(base_name + "\u0000" + col_name)
+    )
+  }
+
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
 
-  let ((report, committed_events), _attempts, _iso) : (
-    (SubjectErasureReport, Array[@storage.RecordMutationEvent]),
+  let ((report, committed_events, committed_blobs_to_delete), _attempts, _iso) : (
+    (
+      SubjectErasureReport,
+      Array[@storage.RecordMutationEvent],
+      Array[@storage.ExternalBlobDescriptor],
+    ),
     Int32,
     @driver.IsolationLevel,
   ) = run_with_transaction_retry(
@@ -1212,50 +1353,146 @@ pub async fn Controller::erase_subject(
     "erase_subject",
     options,
     async fn(tx, _attempt_iso, _attempt_num) {
-      // Phase A: Pre-resolve all matching relation links and entity IDs while FKs are intact.
-      let resolved_rel_links : Map[String, Array[(String, String, String)]] = Map([],
+      // Phase A: Pre-resolve all matching relation links and entity rows per
+      // `(record_name, subject_key_path)` bucket while FKs are intact, merging
+      // matched column sets per unique row ID for self-referencing / multi-path hits.
+      let resolved_rel_links : Map[String, Array[MatchedPiiRelationLink]] = Map([],
       )
       for rname in relation_names {
-        let bucket = relation_buckets.get(rname).unwrap()
-        let links = find_matching_pii_relation_links_in_tx(
-          self.storage,
-          tx,
-          rname,
-          bucket.key_paths,
-          subject_id,
-        )
-        resolved_rel_links.set(rname, links)
-      }
-
-      let resolved_ent_ids : Map[String, Array[String]] = Map([])
-      for ename in ordered_entities {
-        let bucket = entity_buckets.get(ename).unwrap()
-        let match_exp = build_subject_match_exp_for_entity(
-          self.storage,
-          ename,
-          bucket.key_paths,
-          subject_id,
-        )
-        let rows = self.storage.find_in_tx(
-          tx,
-          ename,
-          match_exp~,
-          query=@storage.AttributeQuery::Fields(["id"]),
-        ) catch {
-          err => raise RuntimeError::Storage(err)
-        }
-        let ids : Array[String] = []
-        let seen_ids : Map[String, Bool] = Map([])
-        for row in rows {
-          match row.id() {
-            Some(rid) if rid.length() > 0 && !seen_ids.contains(rid) => {
-              seen_ids.set(rid, true)
-              ids.push(rid)
+        let merged : Array[MatchedPiiRelationLink] = []
+        let idx_by_key : Map[String, Int32] = Map([])
+        let bkeys = relation_bucket_keys.get(rname).unwrap_or([])
+        for bk in bkeys {
+          let bucket = relation_path_buckets.get(bk).unwrap()
+          let links = find_matching_pii_relation_links_in_tx(
+            self.storage,
+            tx,
+            rname,
+            [bucket.subject_key_path],
+            subject_id,
+          )
+          for item in links {
+            let (lid, sid, tid, rec) = item
+            let rk = lid + "\u0000" + sid + "\u0000" + tid
+            match idx_by_key.get(rk) {
+              Some(existing_idx) =>
+                for col in bucket.columns {
+                  if !merged[existing_idx].matched_columns.contains(col) {
+                    merged[existing_idx].matched_columns.push(col)
+                  }
+                }
+              None => {
+                idx_by_key.set(rk, merged.length())
+                merged.push({
+                  lid,
+                  sid,
+                  tid,
+                  record: rec,
+                  matched_columns: bucket.columns.copy(),
+                })
+              }
             }
-            _ => ()
           }
         }
-        resolved_ent_ids.set(ename, ids)
+        for entry in merged {
+          entry.matched_columns.sort_by(fn(a, b) { a.lexical_compare(b) })
+        }
+        resolved_rel_links.set(rname, merged)
+      }
+
+      let resolved_ent_rows : Map[String, Array[MatchedPiiEntityRow]] = Map([])
+      for ename in ordered_entities {
+        let merged : Array[MatchedPiiEntityRow] = []
+        let idx_by_rid : Map[String, Int32] = Map([])
+        let bkeys = entity_bucket_keys.get(ename).unwrap_or([])
+        for bk in bkeys {
+          let bucket = entity_path_buckets.get(bk).unwrap()
+          let match_exp = build_subject_match_exp_for_entity(
+            self.storage,
+            ename,
+            [bucket.subject_key_path],
+            subject_id,
+          )
+          let rows = self.storage.find_in_tx(tx, ename, match_exp~) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+          for row in rows {
+            match row.id() {
+              Some(rid) if rid.length() > 0 =>
+                match idx_by_rid.get(rid) {
+                  Some(existing_idx) =>
+                    for col in bucket.columns {
+                      if !merged[existing_idx].matched_columns.contains(col) {
+                        merged[existing_idx].matched_columns.push(col)
+                      }
+                    }
+                  None => {
+                    idx_by_rid.set(rid, merged.length())
+                    merged.push({
+                      rid,
+                      record: row,
+                      matched_columns: bucket.columns.copy(),
+                    })
+                  }
+                }
+              _ => ()
+            }
+          }
+        }
+        for entry in merged {
+          entry.matched_columns.sort_by(fn(a, b) { a.lexical_compare(b) })
+        }
+        resolved_ent_rows.set(ename, merged)
+      }
+
+      // Pre-Phase B: Extract deduplicated `ExternalBlobDescriptor`s from target
+      // `ExternalBlobRef` PII/`SecretPii` columns BEFORE overwrite/deletion, and
+      // capture secret-redacted pre-erasure snapshots for `PiiErasureHookContext`.
+      let before_snapshots : Array[PiiErasureSnapshot] = []
+      let blobs_to_delete : Array[@storage.ExternalBlobDescriptor] = []
+      let seen_blob_uris : Map[String, Bool] = Map([])
+
+      let collect_pre_erasure = fn(
+        rec_name : String,
+        is_relation : Bool,
+        rid : String,
+        raw_rec : @storage.Record,
+        effective_cols : Array[String],
+        blob_cols : Map[String, Bool],
+      ) -> Unit {
+        if !blob_cols.is_empty() {
+          for col in effective_cols {
+            if blob_cols.contains(col) {
+              match raw_rec.get(col) {
+                Some(val) =>
+                  match extract_external_blob_descriptor(val) {
+                    Some(desc) =>
+                      if !seen_blob_uris.contains(desc.uri) {
+                        seen_blob_uris.set(desc.uri, true)
+                        blobs_to_delete.push(desc)
+                      }
+                    None => ()
+                  }
+                None => ()
+              }
+            }
+          }
+        }
+        let redacted_rec = redact_single_record_secrets(
+          plan,
+          self.storage.table_map,
+          rec_name,
+          raw_rec,
+        )
+        before_snapshots.push(
+          PiiErasureSnapshot::new(
+            record_name=rec_name,
+            is_relation~,
+            record_id=rid,
+            record=redacted_rec,
+            affected_columns=effective_cols.copy(),
+          ),
+        )
       }
 
       // Phase B: Execute Erase or Pseudonymize on fact relations (first) and fact entities.
@@ -1265,20 +1502,33 @@ pub async fn Controller::erase_subject(
       let mut fact_rows_pseudonymized = 0
 
       for rname in relation_names {
-        let bucket = relation_buckets.get(rname).unwrap()
+        let base_rel = self.storage.table_map.resolve_base_relation_name(rname)
+        let rel_map_opt = self.storage.table_map.get_relation(base_rel)
+        let blob_cols = collect_external_blob_column_set(plan, rname, base_rel)
         let links = resolved_rel_links.get(rname).unwrap_or([])
         let affected_cols : Array[String] = []
         let mut affected = 0
         match mode {
           PiiErasureMode::Erase => {
-            for col in bucket.columns {
+            for col in relation_all_columns.get(rname).unwrap_or([]) {
               affected_cols.push(col)
             }
             for link in links {
-              let (_lid, sid, tid) = link
-              if sid.length() > 0 && tid.length() > 0 {
+              if link.sid.length() > 0 && link.tid.length() > 0 {
+                collect_pre_erasure(
+                  rname,
+                  true,
+                  link.lid,
+                  link.record,
+                  link.matched_columns,
+                  blob_cols,
+                )
                 let deleted = self.storage.delete_relation_in_tx(
-                  tx, rname, sid, tid, fact_events,
+                  tx,
+                  rname,
+                  link.sid,
+                  link.tid,
+                  fact_events,
                 ) catch {
                   err => raise RuntimeError::Storage(err)
                 }
@@ -1288,43 +1538,56 @@ pub async fn Controller::erase_subject(
             fact_rows_erased = fact_rows_erased + affected
           }
           PiiErasureMode::Pseudonymize(token) => {
-            let base_rel = self.storage.table_map.resolve_base_relation_name(
-              rname,
-            )
-            let rel_map_opt = self.storage.table_map.get_relation(base_rel)
-            let patch : Map[String, @driver.SqlValue] = Map([])
             match rel_map_opt {
               Some(rm) =>
-                for col_name in bucket.columns {
-                  if self.derived_guard.is_derived_field(rname, col_name) {
+                for link in links {
+                  if link.lid.length() == 0 {
                     continue
                   }
-                  match rm.column_by_property.get(col_name) {
-                    Some(col_map) => {
-                      patch.set(
-                        col_name,
-                        pseudonym_value_for_column(col_map, token),
-                      )
-                      affected_cols.push(col_name)
+                  let patch : Map[String, @driver.SqlValue] = Map([])
+                  let eff_cols : Array[String] = []
+                  for col_name in link.matched_columns {
+                    if is_pure_data_based_derived(rname, base_rel, col_name) {
+                      continue
                     }
-                    None => ()
+                    match rm.column_by_property.get(col_name) {
+                      Some(col_map) => {
+                        patch.set(
+                          col_name,
+                          pseudonym_value_for_column(col_map, token),
+                        )
+                        eff_cols.push(col_name)
+                        if !affected_cols.contains(col_name) {
+                          affected_cols.push(col_name)
+                        }
+                      }
+                      None => ()
+                    }
+                  }
+                  if !patch.is_empty() {
+                    collect_pre_erasure(
+                      rname,
+                      true,
+                      link.lid,
+                      link.record,
+                      eff_cols,
+                      blob_cols,
+                    )
+                    let _ = self.storage.update_relation_by_id_in_tx(
+                      tx,
+                      rname,
+                      link.lid,
+                      patch,
+                      fact_events,
+                    ) catch {
+                      err => raise RuntimeError::Storage(err)
+                    }
+                    affected = affected + 1
                   }
                 }
               None => ()
             }
-            if !patch.is_empty() {
-              for link in links {
-                let (lid, _sid, _tid) = link
-                if lid.length() > 0 {
-                  let _ = self.storage.update_relation_by_id_in_tx(
-                    tx, rname, lid, patch, fact_events,
-                  ) catch {
-                    err => raise RuntimeError::Storage(err)
-                  }
-                  affected = affected + 1
-                }
-              }
-            }
+            affected_cols.sort_by(fn(a, b) { a.lexical_compare(b) })
             fact_rows_pseudonymized = fact_rows_pseudonymized + affected
           }
         }
@@ -1337,14 +1600,28 @@ pub async fn Controller::erase_subject(
       }
 
       for ename in ordered_entities {
-        let bucket = entity_buckets.get(ename).unwrap()
-        let ids = resolved_ent_ids.get(ename).unwrap_or([])
+        let base_ent = self.storage.table_map.resolve_base_entity_name(ename)
+        let ent_map_opt = self.storage.table_map.get_entity(base_ent)
+        let blob_cols = collect_external_blob_column_set(plan, ename, base_ent)
+        let rows = resolved_ent_rows.get(ename).unwrap_or([])
         let affected_cols : Array[String] = []
         let mut affected = 0
         match mode {
           PiiErasureMode::Erase => {
-            for col in bucket.columns {
+            for col in entity_all_columns.get(ename).unwrap_or([]) {
               affected_cols.push(col)
+            }
+            let ids : Array[String] = []
+            for entry in rows {
+              collect_pre_erasure(
+                ename,
+                false,
+                entry.rid,
+                entry.record,
+                entry.matched_columns,
+                blob_cols,
+              )
+              ids.push(entry.rid)
             }
             let mut idx = 0
             while idx < ids.length() {
@@ -1371,56 +1648,96 @@ pub async fn Controller::erase_subject(
             fact_rows_erased = fact_rows_erased + affected
           }
           PiiErasureMode::Pseudonymize(token) => {
-            let base_ent = self.storage.table_map.resolve_base_entity_name(
-              ename,
-            )
-            let ent_map_opt = self.storage.table_map.get_entity(base_ent)
-            let patch : Map[String, @driver.SqlValue] = Map([])
             match ent_map_opt {
-              Some(em) =>
-                for col_name in bucket.columns {
-                  if self.derived_guard.is_derived_field(ename, col_name) {
+              Some(em) => {
+                // Group matched rows by their exact effective pseudonymized column set
+                // so single-path rows never overwrite counterparty columns while
+                // multi-path hits on the same row execute in a single atomic UPDATE.
+                let group_sigs : Array[String] = []
+                let group_cols : Map[String, Array[String]] = Map([])
+                let group_ids : Map[String, Array[String]] = Map([])
+                for entry in rows {
+                  let eff_cols : Array[String] = []
+                  for col_name in entry.matched_columns {
+                    if is_pure_data_based_derived(ename, base_ent, col_name) {
+                      continue
+                    }
+                    if em.column_by_property.contains(col_name) {
+                      eff_cols.push(col_name)
+                    }
+                  }
+                  if eff_cols.length() == 0 {
                     continue
                   }
-                  match em.column_by_property.get(col_name) {
-                    Some(col_map) => {
-                      patch.set(
-                        col_name,
-                        pseudonym_value_for_column(col_map, token),
-                      )
-                      affected_cols.push(col_name)
+                  eff_cols.sort_by(fn(a, b) { a.lexical_compare(b) })
+                  collect_pre_erasure(
+                    ename,
+                    false,
+                    entry.rid,
+                    entry.record,
+                    eff_cols,
+                    blob_cols,
+                  )
+                  for c in eff_cols {
+                    if !affected_cols.contains(c) {
+                      affected_cols.push(c)
                     }
-                    None => ()
+                  }
+                  let sig = eff_cols.join("\u0000")
+                  match group_ids.get(sig) {
+                    Some(id_list) => id_list.push(entry.rid)
+                    None => {
+                      group_sigs.push(sig)
+                      group_cols.set(sig, eff_cols)
+                      group_ids.set(sig, [entry.rid])
+                    }
                   }
                 }
+                for sig in group_sigs {
+                  let cols = group_cols.get(sig).unwrap()
+                  let ids = group_ids.get(sig).unwrap()
+                  let patch : Map[String, @driver.SqlValue] = Map([])
+                  for col_name in cols {
+                    match em.column_by_property.get(col_name) {
+                      Some(col_map) =>
+                        patch.set(
+                          col_name,
+                          pseudonym_value_for_column(col_map, token),
+                        )
+                      None => ()
+                    }
+                  }
+                  if !patch.is_empty() {
+                    let mut idx = 0
+                    while idx < ids.length() {
+                      let end = if idx + 200 < ids.length() {
+                        idx + 200
+                      } else {
+                        ids.length()
+                      }
+                      let id_vals : Array[@driver.SqlValue] = []
+                      for j = idx; j < end; j = j + 1 {
+                        id_vals.push(@driver.SqlValue::Text(ids[j]))
+                      }
+                      let updated = self.storage.update_in_tx(
+                        tx,
+                        ename,
+                        @storage.MatchExp::In("id", id_vals),
+                        patch,
+                        fact_events,
+                        old_record_policy=@storage.UpdateOldRecordPolicy::FullSnapshot,
+                      ) catch {
+                        err => raise RuntimeError::Storage(err)
+                      }
+                      affected = affected + updated.length()
+                      idx = end
+                    }
+                  }
+                }
+              }
               None => ()
             }
-            if !patch.is_empty() {
-              let mut idx = 0
-              while idx < ids.length() {
-                let end = if idx + 200 < ids.length() {
-                  idx + 200
-                } else {
-                  ids.length()
-                }
-                let id_vals : Array[@driver.SqlValue] = []
-                for j = idx; j < end; j = j + 1 {
-                  id_vals.push(@driver.SqlValue::Text(ids[j]))
-                }
-                let updated = self.storage.update_in_tx(
-                  tx,
-                  ename,
-                  @storage.MatchExp::In("id", id_vals),
-                  patch,
-                  fact_events,
-                  old_record_policy=@storage.UpdateOldRecordPolicy::FullSnapshot,
-                ) catch {
-                  err => raise RuntimeError::Storage(err)
-                }
-                affected = affected + updated.length()
-                idx = end
-              }
-            }
+            affected_cols.sort_by(fn(a, b) { a.lexical_compare(b) })
             fact_rows_pseudonymized = fact_rows_pseudonymized + affected
           }
         }
@@ -1430,6 +1747,45 @@ pub async fn Controller::erase_subject(
           affected_rows: affected,
           affected_columns: affected_cols,
         })
+      }
+
+      // Guard idempotent `Pseudonymize` runs with `max_inline_bytes == 0`: if a
+      // post-update record still references the exact same content-addressed URI
+      // (re-offloaded pseudonym token), do not schedule that live URI for deletion.
+      let final_blobs_to_delete : Array[@storage.ExternalBlobDescriptor] = match
+        mode {
+        PiiErasureMode::Erase => blobs_to_delete
+        PiiErasureMode::Pseudonymize(_) =>
+          if blobs_to_delete.length() == 0 {
+            blobs_to_delete
+          } else {
+            let live_uris : Map[String, Bool] = Map([])
+            for ev in fact_events {
+              if ev.kind == @core.MutationEventKind::Update {
+                match ev.record {
+                  Some(rec) =>
+                    rec.fields.each(fn(_k, v) {
+                      match extract_external_blob_descriptor(v) {
+                        Some(d) => live_uris.set(d.uri, true)
+                        None => ()
+                      }
+                    })
+                  None => ()
+                }
+              }
+            }
+            if live_uris.is_empty() {
+              blobs_to_delete
+            } else {
+              let filtered : Array[@storage.ExternalBlobDescriptor] = []
+              for desc in blobs_to_delete {
+                if !live_uris.contains(desc.uri) {
+                  filtered.push(desc)
+                }
+              }
+              filtered
+            }
+          }
       }
 
       // Phase C: Immediately propagate all fact mutations through Scheduler in the same tx.
@@ -1600,10 +1956,19 @@ pub async fn Controller::erase_subject(
         err => raise RuntimeError::Storage(err)
       }
 
-      // Phase E: Notify all registered `PiiErasureHook`s atomically in the same transaction.
-      // Any error raised by a hook rolls back the entire transaction cleanly.
-      let hook_rows_erased = self.notify_pii_erasure_hooks_in_tx(
-        tx, subject_kind, subject_id, mode,
+      // Phase E: Notify all registered `PiiErasureHook`s atomically in the same transaction
+      // with secret-redacted pre-erasure snapshots and deduplicated `ExternalBlobDescriptor`s.
+      // Any error raised by a hook rolls back the entire transaction cleanly (external blobs
+      // remain untouched because `ExternalBlobStore::delete` is strictly post-commit).
+      let hook_ctx = PiiErasureHookContext::new(
+        subject_kind~,
+        subject_id~,
+        mode~,
+        before_snapshots~,
+        external_blobs=final_blobs_to_delete.copy(),
+      )
+      let hook_rows_erased = self.notify_pii_erasure_hooks_with_context_in_tx(
+        tx, hook_ctx,
       )
 
       for hook in self.hooks {
@@ -1622,10 +1987,24 @@ pub async fn Controller::erase_subject(
         idempotency_rows_erased,
         hook_rows_erased,
       }
-      (rep, fact_events)
+      (rep, fact_events, final_blobs_to_delete)
     },
     on_rollback=fn(tid) { self.notify_rollback(tid) },
   )
+
+  // Strictly post-commit: reclaim all referenced `ExternalBlobRef` objects from the
+  // bound `ExternalBlobStore` only AFTER the database transaction has committed.
+  if committed_blobs_to_delete.length() > 0 {
+    match self.storage.blob_store() {
+      Some(store) =>
+        for desc in committed_blobs_to_delete {
+          let _ = store.delete(desc.uri) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+        }
+      None => ()
+    }
+  }
 
   let redacted_committed = self.redact_mutation_events(committed_events)
   for hook in self.hooks {

@@ -48,6 +48,7 @@ priv enum AggRelationBinding {
     pairs~ : Array[@core.KeyEquiJoinPair],
     host_key_fields~ : Array[String],
     source_key_fields~ : Array[String],
+    auto_create_host~ : Bool,
   )
 }
 
@@ -820,6 +821,226 @@ async fn apply_sql_atomic_delta_in_tx(
 }
 
 ///|
+fn canonical_sql_key_part(val : @driver.SqlValue) -> String {
+  match val {
+    @driver.SqlValue::Null => "N:"
+    @driver.SqlValue::Bool(b) => if b { "B:1" } else { "B:0" }
+    @driver.SqlValue::Int(i) => "I:" + i.to_string()
+    @driver.SqlValue::Float(f) => "F:" + f.to_string()
+    @driver.SqlValue::Decimal(d) => "D:" + d.to_string()
+    @driver.SqlValue::Text(s) => "T:" + s.length().to_string() + ":" + s
+    @driver.SqlValue::Bytes(bs) => "X:" + bs.length().to_string()
+  }
+}
+
+///|
+/// Coalesces a batch of pure `Create` events on a `KeyEquiJoin` or `InlineFkChild`
+/// entity-property additive integer aggregation (`Count` / exact-integer `Summation`)
+/// into a single SQL delta `UPDATE` per distinct affected host ID.
+/// Returns `None` whenever per-event processing is required (e.g., `auto_create_host`,
+/// non-Create mutations, callbacks, predicates, or non-entity targets).
+async fn try_coalesce_int_create_batch_delta(
+  ctx : @runtime.ComputationContext,
+  binding : AggRelationBinding,
+  target_scope : @runtime.ComputationTarget,
+  match_exp : @core.BoolExp?,
+  has_callback : Bool,
+  events : Array[@storage.RecordMutationEvent],
+  skip_hosts : Map[String, Bool],
+  extract_delta : (@storage.Record) -> Int64?,
+  trace : ExecutionTrace,
+) -> Array[@storage.RecordMutationEvent]? raise @runtime.RuntimeError {
+  if events.length() < 2 || has_callback || match_exp is Some(_) {
+    return None
+  }
+  let (entity, property) = match target_scope {
+    @runtime.ComputationTarget::Property(entity~, property~) =>
+      if ctx.table_map().get_entity(entity) is Some(_) {
+        (entity, property)
+      } else {
+        return None
+      }
+    _ => return None
+  }
+
+  let delta_by_host_id : Map[String, Int64] = Map([])
+  let add_host_delta = fn(hid : String, d : Int64) -> Unit {
+    if d == 0L || skip_hosts.contains(hid) {
+      return
+    }
+    let prev = delta_by_host_id.get(hid).unwrap_or(0L)
+    delta_by_host_id.set(hid, prev + d)
+  }
+
+  match binding {
+    AggRelationBinding::InlineFkChild(child_entity~, fk_property~, ..) =>
+      for ev in events {
+        if ev.kind != @core.MutationEventKind::Create ||
+          ev.record_name != child_entity {
+          return None
+        }
+        let rec = match ev.record {
+          Some(r) => r
+          None => return None
+        }
+        let d = match extract_delta(rec) {
+          Some(v) => v
+          None => return None
+        }
+        match rec.get(fk_property) {
+          Some(@driver.SqlValue::Text(hid)) if hid.length() > 0 =>
+            add_host_delta(hid, d)
+          _ => ()
+        }
+      }
+    AggRelationBinding::KeyEquiJoin(
+      host_entity~,
+      source_entity~,
+      pairs~,
+      auto_create_host~,
+      ..
+    ) => {
+      if auto_create_host || pairs.length() == 0 {
+        return None
+      }
+      let delta_by_tuple : Map[String, Int64] = Map([])
+      let tuple_vals_by_key : Map[String, Array[@driver.SqlValue]] = Map([])
+      let tuple_keys_order : Array[String] = []
+      for ev in events {
+        if ev.kind != @core.MutationEventKind::Create ||
+          ev.record_name != source_entity {
+          return None
+        }
+        let rec = match ev.record {
+          Some(r) => r
+          None => return None
+        }
+        let d = match extract_delta(rec) {
+          Some(v) => v
+          None => return None
+        }
+        if d == 0L {
+          continue
+        }
+        let vals : Array[@driver.SqlValue] = []
+        let key_parts : Array[String] = []
+        let mut has_null = false
+        for pair in pairs {
+          let v = rec
+            .get(pair.source_property)
+            .unwrap_or(@driver.SqlValue::Null)
+          if v.is_null() {
+            has_null = true
+            break
+          }
+          vals.push(v)
+          key_parts.push(canonical_sql_key_part(v))
+        }
+        if has_null {
+          continue
+        }
+        let tk = key_parts.join("\u0000")
+        if !delta_by_tuple.contains(tk) {
+          tuple_keys_order.push(tk)
+          tuple_vals_by_key.set(tk, vals)
+        }
+        delta_by_tuple.set(tk, delta_by_tuple.get(tk).unwrap_or(0L) + d)
+      }
+      if tuple_keys_order.length() == 0 {
+        return Some([])
+      }
+      if pairs.length() == 1 {
+        let host_prop = pairs[0].host_property
+        let in_vals : Array[@driver.SqlValue] = []
+        for tk in tuple_keys_order {
+          match tuple_vals_by_key.get(tk) {
+            Some(vs) if vs.length() == 1 => in_vals.push(vs[0])
+            _ => ()
+          }
+        }
+        let host_rows = ctx.find_records(
+          host_entity,
+          match_exp=@storage.MatchExp::In(host_prop, in_vals),
+          query=@storage.AttributeQuery::Fields(["id", host_prop]),
+        )
+        for hr in host_rows {
+          match (hr.id(), hr.get(host_prop)) {
+            (Some(hid), Some(hv)) if !hv.is_null() => {
+              let tk = canonical_sql_key_part(hv)
+              match delta_by_tuple.get(tk) {
+                Some(gd) => add_host_delta(hid, gd)
+                None => ()
+              }
+            }
+            _ => ()
+          }
+        }
+      } else {
+        for tk in tuple_keys_order {
+          let gd = delta_by_tuple.get(tk).unwrap_or(0L)
+          if gd == 0L {
+            continue
+          }
+          match tuple_vals_by_key.get(tk) {
+            Some(vs) => {
+              let mut m = @storage.MatchExp::Eq(pairs[0].host_property, vs[0])
+              for i = 1; i < pairs.length(); i = i + 1 {
+                m = @storage.MatchExp::And(
+                  m,
+                  @storage.MatchExp::Eq(pairs[i].host_property, vs[i]),
+                )
+              }
+              let host_rows = ctx.find_records(
+                host_entity,
+                match_exp=m,
+                query=@storage.AttributeQuery::Fields(["id"]),
+              )
+              for hr in host_rows {
+                match hr.id() {
+                  Some(hid) => add_host_delta(hid, gd)
+                  None => ()
+                }
+              }
+            }
+            None => ()
+          }
+        }
+      }
+    }
+    _ => return None
+  }
+
+  let host_ids : Array[String] = []
+  delta_by_host_id.each(fn(hid, d) { if d != 0L { host_ids.push(hid) } })
+  host_ids.sort()
+
+  let emitted : Array[@storage.RecordMutationEvent] = []
+  for hid in host_ids {
+    let net_delta = delta_by_host_id.get(hid).unwrap_or(0L)
+    if net_delta == 0L {
+      continue
+    }
+    match
+      apply_sql_atomic_delta_in_tx(
+        ctx,
+        entity,
+        property,
+        hid,
+        @driver.SqlValue::Int(net_delta),
+      ) {
+      @runtime.ComputationOutput::Mutations(muts) => {
+        trace.record_incremental()
+        for m in muts {
+          emitted.push(m)
+        }
+      }
+      _ => trace.record_skip()
+    }
+  }
+  Some(emitted)
+}
+
+///|
 /// Compares two entity/view names by their underlying physical base table name.
 fn same_physical_entity(
   tm : @storage.EntityToTableMap,
@@ -1400,6 +1621,7 @@ fn resolve_agg_binding(
   has_callback : Bool,
   table_map : @storage.EntityToTableMap?,
   join_key~ : @core.JoinKeySpec? = None,
+  auto_create_host~ : Bool = false,
 ) -> AggRelationBinding {
   match (target, join_key) {
     (
@@ -1418,6 +1640,7 @@ fn resolve_agg_binding(
         pairs=pairs.copy(),
         host_key_fields~,
         source_key_fields~,
+        auto_create_host~,
       )
     }
     (
@@ -2007,6 +2230,7 @@ async fn resolve_agg_target_ids(
       pairs~,
       host_key_fields~,
       source_key_fields~,
+      auto_create_host~,
     ) => {
       let ids : Array[String] = []
       if event.record_name == logical_host && event.record_id.length() > 0 {
@@ -2024,12 +2248,38 @@ async fn resolve_agg_target_ids(
           .is_relation_or_relation_view(logical_host)
         let find_hosts_for_vals = async fn(
           vals : Array[@driver.SqlValue],
+          allow_auto_create : Bool,
         ) -> Unit raise @runtime.RuntimeError {
           if !host_is_rel &&
             pairs.length() == 1 &&
             pairs[0].host_property == "id" {
             match sql_value_to_id_string(vals[0]) {
-              Some(hid) => push_unique_str(ids, hid)
+              Some(hid) =>
+                if !allow_auto_create {
+                  push_unique_str(ids, hid)
+                } else {
+                  let existing = ctx.find_one(
+                    logical_host,
+                    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+                    query=@storage.AttributeQuery::Fields(["id"]),
+                  )
+                  match existing {
+                    Some(_) => push_unique_str(ids, hid)
+                    None => {
+                      let fields : Map[String, @driver.SqlValue] = Map([])
+                      fields.set("id", @driver.SqlValue::Text(hid))
+                      let (ensured, _created) = ctx.ensure_group_host_by_key(
+                        logical_host,
+                        ["id"],
+                        fields,
+                      )
+                      match ensured.id() {
+                        Some(rid) => push_unique_str(ids, rid)
+                        None => ()
+                      }
+                    }
+                  }
+                }
               None => ()
             }
             return
@@ -2065,8 +2315,22 @@ async fn resolve_agg_target_ids(
               match_exp=m,
               query=@storage.AttributeQuery::Fields(["id"]),
             )
-            for r in rows {
-              match r.id() {
+            if rows.length() > 0 {
+              for r in rows {
+                match r.id() {
+                  Some(rid) => push_unique_str(ids, rid)
+                  None => ()
+                }
+              }
+            } else if allow_auto_create {
+              let fields : Map[String, @driver.SqlValue] = Map([])
+              for i = 0; i < pairs.length(); i = i + 1 {
+                fields.set(pairs[i].host_property, vals[i])
+              }
+              let (ensured, _created) = ctx.ensure_group_host_by_key(
+                logical_host, pair_host_cols, fields,
+              )
+              match ensured.id() {
                 Some(rid) => push_unique_str(ids, rid)
                 None => ()
               }
@@ -2085,13 +2349,24 @@ async fn resolve_agg_target_ids(
           Some(rec) => extract_non_null_key_values(rec, pair_src_cols)
           None => None
         }
-        match old_vals {
-          Some(ov) => find_hosts_for_vals(ov)
-          None => ()
-        }
-        if !key_value_arrays_equal(old_vals, new_vals) {
+        let can_auto_create = auto_create_host &&
+          !host_is_rel &&
+          (
+            event.kind == @core.MutationEventKind::Create ||
+            event.kind == @core.MutationEventKind::Update
+          )
+        if key_value_arrays_equal(old_vals, new_vals) {
           match new_vals {
-            Some(nv) => find_hosts_for_vals(nv)
+            Some(nv) => find_hosts_for_vals(nv, can_auto_create)
+            None => ()
+          }
+        } else {
+          match old_vals {
+            Some(ov) => find_hosts_for_vals(ov, false)
+            None => ()
+          }
+          match new_vals {
+            Some(nv) => find_hosts_for_vals(nv, can_auto_create)
             None => ()
           }
         }

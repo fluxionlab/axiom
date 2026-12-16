@@ -1,0 +1,7 @@
+[fluxionlab/axiom] test async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1021 ("BusinessTransactionScope direct writes trigger Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + PostgreSQL)") failed: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:309:3-309:76@fluxionlab/axiom FAILED: `Some(Int(0)) != Some(Int(1))`
+diff:
+Some(Int(-0 +1))
+[fluxionlab/axiom] test async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1036 ("Same-tx atomic_increment/atomic_compare_and_set + update_fact preserves pre-tx baseline old_record and changed_keys (SQLite + PostgreSQL)") failed: src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:788:3-788:71@fluxionlab/axiom FAILED: `Some(Int(150)) != Some(Int(100))`
+diff:
+Some(Int(-150 +100))
+Total tests: 2, passed: 0, failed: 2.

@@ -31,6 +31,8 @@ pub let external_blob_ref_marker_key : String
 
 pub let external_blob_uri_prefix : String
 
+pub fn is_index_method_supported(@driver.Dialect, @core.IndexMethod) -> Bool
+
 pub fn is_local_only_match_exp(EntityMapping, MatchExp) -> Bool
 
 pub fn managed_check_constraint_name(String, String) -> String
@@ -62,6 +64,8 @@ pub fn sanitize_secret_text(String, Array[String]) -> String
 pub fn sanitize_storage_error(StorageError, Array[String]) -> StorageError
 
 pub fn sha256_bytes_hex(Bytes) -> String
+
+pub fn should_skip_managed_index(@driver.Dialect, ManagedIndexSpec, Bool) -> Bool
 
 pub fn utf8_decode_bytes(Bytes) -> String?
 
@@ -211,6 +215,7 @@ pub struct ERStorage {
   dialect : @driver.Dialect
   schema_dialect : SchemaDialect
   property_types : PropertyTypeRegistry
+  ignore_unsupported_index_methods : Bool
   // private fields
 }
 pub async fn ERStorage::aggregate(Self, &@driver.DatabaseDriver, String, AggregateRequest) -> Array[AggregateRow] raise StorageError
@@ -235,6 +240,8 @@ pub fn ERStorage::compile_find_sql(Self, String, match_exp? : MatchExp, query? :
 pub async fn ERStorage::count(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp) -> Int64 raise StorageError
 pub async fn ERStorage::count_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp) -> Int64 raise StorageError
 pub async fn ERStorage::create(Self, &@driver.DatabaseDriver, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
+pub async fn ERStorage::create_batch(Self, &@driver.DatabaseDriver, String, Array[Map[String, @driver.SqlValue]], Array[RecordMutationEvent]) -> Array[Record] raise StorageError
+pub async fn ERStorage::create_batch_in_tx(Self, &@driver.TransactionConn, String, Array[Map[String, @driver.SqlValue]], Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::create_in_tx(Self, &@driver.TransactionConn, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
 pub async fn ERStorage::create_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent], properties? : Map[String, @driver.SqlValue]) -> Record raise StorageError
 pub async fn ERStorage::create_relation_in_tx(Self, &@driver.TransactionConn, String, String, String, Array[RecordMutationEvent], properties? : Map[String, @driver.SqlValue]) -> Record raise StorageError
@@ -247,6 +254,7 @@ pub async fn ERStorage::delete_in_tx(Self, &@driver.TransactionConn, String, Mat
 pub async fn ERStorage::delete_relation(Self, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation_in_tx(Self, &@driver.TransactionConn, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub fn ERStorage::ensure_blob_store(Self) -> &ExternalBlobStore
+pub async fn ERStorage::ensure_record_by_key_in_tx(Self, &@driver.TransactionConn, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> (Record, Bool) raise StorageError
 pub fn ERStorage::entity_creation_order(Self) -> Array[String]
 pub fn ERStorage::eval_local_match_exp_bool(Self, EntityMapping, MatchExp, Map[String, @driver.SqlValue]) -> Bool raise StorageError
 pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?) -> Array[Record] raise StorageError
@@ -267,11 +275,11 @@ pub async fn ERStorage::get_global_value(Self, &@driver.DatabaseDriver, String) 
 pub async fn ERStorage::get_global_value_in_tx(Self, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
 pub async fn ERStorage::load_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, supports_for_update? : Bool?) -> DispatchIdempotencyRow? raise StorageError
 pub async fn ERStorage::lock_global_key_in_tx(Self, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
-pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?) -> Self
+pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
 pub fn ERStorage::set_blob_store(Self, &ExternalBlobStore?) -> Unit
 pub async fn ERStorage::set_global_value(Self, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value_in_tx(Self, &@driver.TransactionConn, String, @driver.SqlValue) -> Unit raise StorageError
-pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver) -> Unit raise StorageError
+pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver, ignore_unsupported_index_methods? : Bool) -> Unit raise StorageError
 pub async fn ERStorage::update(Self, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> Array[Record] raise StorageError
 pub async fn ERStorage::update_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> Array[Record] raise StorageError
 pub async fn ERStorage::update_relation(Self, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Array[Record] raise StorageError
@@ -282,7 +290,7 @@ pub async fn ERStorage::update_with_relations(Self, &@driver.DatabaseDriver, Str
 pub async fn ERStorage::update_with_relations_in_tx(Self, &@driver.TransactionConn, String, MatchExp, WriteWithRelations, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::upsert_by_key(Self, &@driver.DatabaseDriver, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> UpsertOutcome raise StorageError
 pub async fn ERStorage::upsert_by_key_in_tx(Self, &@driver.TransactionConn, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> UpsertOutcome raise StorageError
-pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?) -> Self
+pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?, ignore_unsupported_index_methods? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct EntityMapping {
@@ -464,6 +472,7 @@ pub(all) struct ManagedIndexSpec {
   where_clause : @core.BoolExp?
   index_method : @core.IndexMethod
   source : ManagedIndexSource
+  skip_if_unsupported : Bool
 }
 
 #derive(Eq, @debug.Debug)

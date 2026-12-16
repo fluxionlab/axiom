@@ -1,0 +1,5 @@
+=== BEFORE REQ-02 FIX (RED EXPECTED on req02) ===
+[fluxionlab/axiom] test storage/v21_concurrency_row_lock_test.mbt:442 ("v21 req02 pg READ COMMITTED non-blind update_in_tx and delete_in_tx eliminate Lost Update") failed: src/storage/v21_concurrency_row_lock_test.mbt:134:3-134:25@fluxionlab/axiom FAILED: `1 != 0`
+diff:
+-1 +0
+Total tests: 2, passed: 1, failed: 1.

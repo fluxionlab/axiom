@@ -628,6 +628,7 @@ fn build_old_filtered_eval_storage(
     temp_schema,
     controller.dialect(),
     property_types=Some(controller.storage.property_types),
+    ignore_unsupported_index_methods=controller.storage.ignore_unsupported_index_methods,
   )
 }
 

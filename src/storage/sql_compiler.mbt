@@ -18,10 +18,8 @@ fn normalize_value_for_column(
 ) -> @driver.SqlValue {
   match (col.logical_kind, val) {
     (_, @driver.SqlValue::Null) => @driver.SqlValue::Null
-    (ColumnLogicalKind::Bool, @driver.SqlValue::Int(0L)) =>
-      @driver.SqlValue::Bool(false)
-    (ColumnLogicalKind::Bool, @driver.SqlValue::Int(1L)) =>
-      @driver.SqlValue::Bool(true)
+    (ColumnLogicalKind::Bool, @driver.SqlValue::Int(n)) =>
+      @driver.SqlValue::Bool(n != 0L)
     (ColumnLogicalKind::Bool, @driver.SqlValue::Bool(b)) =>
       @driver.SqlValue::Bool(b)
     (ColumnLogicalKind::Float, @driver.SqlValue::Int(i)) =>
@@ -101,7 +99,23 @@ fn ERStorage::encode_match_value_for_column(
 }
 
 ///|
+fn find_column_by_physical_name(
+  col_by_prop : Map[String, ColumnMapping],
+  physical_col_name : String,
+) -> ColumnMapping? {
+  let mut matched : ColumnMapping? = None
+  col_by_prop.each(fn(_prop, col) {
+    if matched is None && col.column_name == physical_col_name {
+      matched = Some(col)
+    }
+  })
+  matched
+}
+
+///|
 /// Decodes a driver `SqlRow` into a normalized & codec-decoded field map keyed by logical property name.
+/// Resolves columns primarily by logical property alias and falls back to physical column name lookup
+/// so unaliased queries or `RETURNING` projections still normalize every column's logical `SqlValue`.
 fn ERStorage::decode_row_to_fields(
   self : ERStorage,
   col_by_prop : Map[String, ColumnMapping],
@@ -110,13 +124,21 @@ fn ERStorage::decode_row_to_fields(
   let fields : Map[String, @driver.SqlValue] = Map([])
   for i = 0; i < row.columns.length(); i = i + 1 {
     if i < row.values.length() {
-      let prop_name = row.columns[i]
+      let col_label = row.columns[i]
       let raw = row.values[i]
-      let decoded = match col_by_prop.get(prop_name) {
-        Some(col) => self.decode_value_for_column(col, raw)
-        None => raw
+      match col_by_prop.get(col_label) {
+        Some(col) =>
+          fields.set(col.property_name, self.decode_value_for_column(col, raw))
+        None =>
+          match find_column_by_physical_name(col_by_prop, col_label) {
+            Some(col) =>
+              fields.set(
+                col.property_name,
+                self.decode_value_for_column(col, raw),
+              )
+            None => fields.set(col_label, raw)
+          }
       }
-      fields.set(prop_name, decoded)
     }
   }
   fields
@@ -290,6 +312,7 @@ fn ERStorage::compile_create_table_sql(
 fn ERStorage::compile_entity_indexes_sql(
   self : ERStorage,
   mapping : EntityMapping,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Array[String] raise StorageError {
   let ddls : Array[String] = []
   let qtable = self.dialect.quote_identifier(mapping.table_name)
@@ -331,14 +354,18 @@ fn ERStorage::compile_entity_indexes_sql(
       ")",
     )
   }
+  let eff_ignore = self.ignore_unsupported_index_methods ||
+    ignore_unsupported_index_methods
   for idx in mapping.indexes {
-    ddls.push(
-      compile_managed_index_ddl(
-        self.schema_dialect,
-        idx,
-        mapping.column_by_property,
-      ),
-    )
+    if !should_skip_managed_index(self.dialect, idx, eff_ignore) {
+      ddls.push(
+        compile_managed_index_ddl(
+          self.schema_dialect,
+          idx,
+          mapping.column_by_property,
+        ),
+      )
+    }
   }
   ddls
 }
@@ -347,6 +374,7 @@ fn ERStorage::compile_entity_indexes_sql(
 fn ERStorage::compile_join_table_sql(
   self : ERStorage,
   rel : RelationMapping,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Array[String] raise StorageError {
   match rel.layout {
     RelationLayout::InlineForeignKey(..) => []
@@ -539,14 +567,18 @@ fn ERStorage::compile_join_table_sql(
           )
         }
       }
+      let eff_ignore = self.ignore_unsupported_index_methods ||
+        ignore_unsupported_index_methods
       for idx in rel.indexes {
-        out.push(
-          compile_managed_index_ddl(
-            self.schema_dialect,
-            idx,
-            rel.column_by_property,
-          ),
-        )
+        if !should_skip_managed_index(self.dialect, idx, eff_ignore) {
+          out.push(
+            compile_managed_index_ddl(
+              self.schema_dialect,
+              idx,
+              rel.column_by_property,
+            ),
+          )
+        }
       }
       out
     }

@@ -88,6 +88,7 @@ pub(all) struct PropertyManifest {
   nullable : Bool
   default_value_json : Json?
   computed : Bool
+  sensitivity_json : Json?
 }
 
 ///|
@@ -235,6 +236,7 @@ pub(all) struct ManagedIndexManifest {
   where_clause_json : Json?
   index_method_json : Json
   source_json : Json
+  skip_if_unsupported : Bool
 }
 
 ///|
@@ -1305,6 +1307,35 @@ fn encode_relation_layout(layout : @storage.RelationLayout) -> Json {
 }
 
 ///|
+fn encode_field_sensitivity(s : @core.FieldSensitivity) -> Json? {
+  match s {
+    @core.FieldSensitivity::Public => None
+    @core.FieldSensitivity::Secret =>
+      Some(Json::object(Map([("kind", Json::string("Secret"))])))
+    @core.FieldSensitivity::Pii(subject_kind~, subject_key_path~) =>
+      Some(
+        Json::object(
+          Map([
+            ("kind", Json::string("Pii")),
+            ("subject_kind", Json::string(subject_kind)),
+            ("subject_key_path", Json::string(subject_key_path)),
+          ]),
+        ),
+      )
+    @core.FieldSensitivity::SecretPii(subject_kind~, subject_key_path~) =>
+      Some(
+        Json::object(
+          Map([
+            ("kind", Json::string("SecretPii")),
+            ("subject_kind", Json::string(subject_kind)),
+            ("subject_key_path", Json::string(subject_key_path)),
+          ]),
+        ),
+      )
+  }
+}
+
+///|
 fn build_property_manifest(
   prop : @core.Property,
   computed_override~ : Bool? = None,
@@ -1347,6 +1378,7 @@ fn build_property_manifest(
     nullable: prop.nullable,
     default_value_json: prop.default_value.map(encode_default_value),
     computed,
+    sensitivity_json: encode_field_sensitivity(prop.sensitivity),
   }
 }
 
@@ -1460,6 +1492,7 @@ fn build_computation_manifest(
   requires_serializable : Bool,
   function_versions : Map[String, String],
   sequences_out : Array[ScopedSequenceManifest],
+  auto_create_host~ : Bool = false,
 ) -> ComputationManifest {
   let comp_type = @runtime.computation_spec_kind_key(spec)
   let is_event_based = spec.is_event_based()
@@ -1486,6 +1519,9 @@ fn build_computation_manifest(
   }
   if requires_serializable {
     args_obj.set("requires_serializable", Json::boolean(true))
+  }
+  if auto_create_host {
+    args_obj.set("auto_create_host", Json::boolean(true))
   }
 
   let mut state_graph : StateGraphManifest? = None
@@ -2034,6 +2070,9 @@ fn build_computation_manifest(
         opt_string_to_json(s.expected_fence_path),
       )
       args_obj.set("cas_conflict_policy", Json::string(cas_str))
+      if s.allow_implicit_cas_paths {
+        args_obj.set("allow_implicit_cas_paths", Json::boolean(true))
+      }
       event_deps_obj.set("transfers", transfers_json)
 
       let state_cbs : Array[Json] = []
@@ -2487,6 +2526,7 @@ fn build_storage_manifest(
         where_clause_json: mi.where_clause.map(encode_bool_exp),
         index_method_json: encode_index_method(mi.index_method),
         source_json: encode_managed_index_source(mi.source),
+        skip_if_unsupported: mi.skip_if_unsupported,
       }
     })
   managed_indexes.sort_by(fn(a, b) {
@@ -2515,6 +2555,10 @@ fn property_manifest_to_json(p : PropertyManifest) -> Json {
   obj.set("nullable", Json::boolean(p.nullable))
   obj.set("default_value", opt_json_to_json(p.default_value_json))
   obj.set("computed", Json::boolean(p.computed))
+  match p.sensitivity_json {
+    Some(sj) => obj.set("sensitivity", sj)
+    None => ()
+  }
   Json::object(obj)
 }
 
@@ -2730,6 +2774,9 @@ fn managed_index_to_json(mi : ManagedIndexManifest) -> Json {
   obj.set("where_clause", opt_json_to_json(mi.where_clause_json))
   obj.set("index_method", mi.index_method_json)
   obj.set("source", mi.source_json)
+  if mi.skip_if_unsupported {
+    obj.set("skip_if_unsupported", Json::boolean(true))
+  }
   Json::object(obj)
 }
 
@@ -3068,6 +3115,7 @@ pub fn build_migration_manifest(
         binding.requires_serializable,
         function_versions,
         sequences,
+        auto_create_host=binding.auto_create_host,
       ),
     )
   }
@@ -3506,6 +3554,7 @@ fn property_manifest_from_json(
     nullable: req_bool(m, "nullable", "PropertyManifest"),
     default_value_json: opt_json_field(m, "default_value"),
     computed: req_bool(m, "computed", "PropertyManifest"),
+    sensitivity_json: opt_json_field(m, "sensitivity"),
   }
 }
 
@@ -3849,6 +3898,10 @@ fn managed_index_from_json(
     where_clause_json: opt_json_field(m, "where_clause"),
     index_method_json,
     source_json,
+    skip_if_unsupported: match m.get("skip_if_unsupported") {
+      Some(True) => true
+      _ => false
+    },
   }
 }
 

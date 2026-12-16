@@ -19,15 +19,36 @@ is_ready() {
   PGPASSWORD="$PG_PASSWORD" psql -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$PG_DB" -tAc "SELECT 1" 2>/dev/null | grep -q "^1$"
 }
 
-if is_ready; then
+has_local_pgvector_image() {
+  command -v docker >/dev/null 2>&1 && docker image inspect "pgvector/pgvector:pg18" >/dev/null 2>&1
+}
+
+container_has_vector_control() {
+  docker exec "$CONTAINER_NAME" sh -c 'ls /usr/share/postgresql/*/extension/vector.control >/dev/null 2>&1' 2>/dev/null
+}
+
+needs_pgvector_upgrade() {
+  if ! has_local_pgvector_image; then
+    return 1
+  fi
+  if ! docker ps --format '{{.Names}}' | grep -qx "$CONTAINER_NAME"; then
+    return 1
+  fi
+  if container_has_vector_control; then
+    return 1
+  fi
+  return 0
+}
+
+if is_ready && ! needs_pgvector_upgrade; then
   exit 0
 fi
 
-# Atomic machine-level lock so concurrent worktrees never race starting axiom-pg-test.
+# Atomic machine-level lock so concurrent worktrees never race starting or upgrading axiom-pg-test.
 LOCK_DIR="/tmp/${CONTAINER_NAME}.lock"
 WAIT_LOCK=0
 while ! mkdir "$LOCK_DIR" 2>/dev/null; do
-  if is_ready; then
+  if is_ready && ! needs_pgvector_upgrade; then
     exit 0
   fi
   sleep 0.5
@@ -38,7 +59,7 @@ while ! mkdir "$LOCK_DIR" 2>/dev/null; do
 done
 trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 
-if is_ready; then
+if is_ready && ! needs_pgvector_upgrade; then
   exit 0
 fi
 
@@ -47,18 +68,17 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
-PG_IMAGE="postgres:18"
-if ! docker image inspect "$PG_IMAGE" >/dev/null 2>&1; then
-  if docker image inspect "pgvector/pgvector:pg18" >/dev/null 2>&1; then
-    PG_IMAGE="pgvector/pgvector:pg18"
-  fi
+PG_IMAGE=""
+if docker image inspect "pgvector/pgvector:pg18" >/dev/null 2>&1; then
+  PG_IMAGE="pgvector/pgvector:pg18"
+elif docker image inspect "postgres:18" >/dev/null 2>&1; then
+  PG_IMAGE="postgres:18"
+else
+  echo "error: neither local image 'pgvector/pgvector:pg18' nor 'postgres:18' is cached in Docker (external pull disabled)" >&2
+  exit 1
 fi
 
-if docker ps -a --format '{{.Names}}' | grep -qx "$CONTAINER_NAME"; then
-  if ! docker ps --format '{{.Names}}' | grep -qx "$CONTAINER_NAME"; then
-    docker start "$CONTAINER_NAME" >/dev/null
-  fi
-else
+start_fresh_container() {
   docker run -d \
     --name "$CONTAINER_NAME" \
     -p "127.0.0.1:${PG_PORT}:5432" \
@@ -70,10 +90,22 @@ else
     -c fsync=off \
     -c synchronous_commit=off \
     -c full_page_writes=off >/dev/null
+}
+
+if docker ps -a --format '{{.Names}}' | grep -qx "$CONTAINER_NAME"; then
+  if ! docker ps --format '{{.Names}}' | grep -qx "$CONTAINER_NAME"; then
+    docker start "$CONTAINER_NAME" >/dev/null
+  fi
+  if [[ "$PG_IMAGE" == "pgvector/pgvector:pg18" ]] && ! container_has_vector_control; then
+    docker rm -f "$CONTAINER_NAME" >/dev/null
+    start_fresh_container
+  fi
+else
+  start_fresh_container
 fi
 
 for _ in $(seq 1 60); do
-  if is_ready; then
+  if is_ready && ! needs_pgvector_upgrade; then
     exit 0
   fi
   sleep 0.5

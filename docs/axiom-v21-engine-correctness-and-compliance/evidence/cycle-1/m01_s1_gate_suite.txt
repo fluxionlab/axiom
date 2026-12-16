@@ -1,0 +1,26 @@
+=== [1] ensure-pg.sh ===
+image=pgvector/pgvector:pg18
+=== [2] moon fmt --check ===
+Finished. moon: ran 233 tasks, now up to date
+=== [3] moon info --target js zero-divergence check ===
+Finished. moon: ran 19 tasks, now up to date
+=== [4] moon check --deny-warn (native, js, core wasm-gc) ===
+Finished. moon: ran 8 tasks, now up to date
+Finished. moon: ran 8 tasks, now up to date
+Finished. moon: no work to do
+Total tests: 38, passed: 38, failed: 0.
+=== [5] moon test --target native (storage, runtime, async_computations, migration) ===
+[fuzz-seeds] suite=write_path_structural_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=postgres seeds=40
+[fuzz-seeds] suite=driver_differential_fuzz backend=sqlite-vs-postgres seeds=40
+[fuzz-seeds] suite=write_path_structural_fuzz backend=postgres seeds=40
+Total tests: 207, passed: 207, failed: 0.
+=== [6] moon test --target js (storage, runtime, async_computations, migration) ===
+[fuzz-seeds] suite=write_path_structural_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=postgres seeds=40
+[fuzz-seeds] suite=driver_differential_fuzz backend=sqlite-vs-postgres seeds=40
+[fuzz-seeds] suite=write_path_structural_fuzz backend=postgres seeds=40
+Total tests: 207, passed: 207, failed: 0.
+=== ALL M-01-S1 GATES PASSED ===

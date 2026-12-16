@@ -1467,6 +1467,7 @@ async test "PG NUMERIC(p,s) precision, GIN/HNSW/Partial secondary index & Outbox
       ef_construction=64,
     ),
     source: @storage.ManagedIndexSource::Explicit,
+    skip_if_unsupported: false,
   }
   let pg_sd = @storage.SchemaDialect::postgres()
   let hnsw_ddl = compile_migration_managed_index_ddl(pg_sd, hnsw_spec, Map([]))

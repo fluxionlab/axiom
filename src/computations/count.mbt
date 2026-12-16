@@ -27,6 +27,7 @@ fn CountHandle::from_table_map(
   trace : ExecutionTrace,
   callbacks : ComputationCallbacks?,
   join_key~ : @core.JoinKeySpec? = None,
+  auto_create_host~ : Bool = false,
 ) -> CountHandle {
   let binding = resolve_agg_binding(
     target,
@@ -38,6 +39,7 @@ fn CountHandle::from_table_map(
     spec.callback_name is Some(_),
     table_map,
     join_key~,
+    auto_create_host~,
   )
   let (local_filter_keys, filter_is_local, nested_filter_deps) = analyze_agg_filter(
     binding,
@@ -346,6 +348,29 @@ pub impl @runtime.ComputationHandle for CountHandle with fn compute_incremental(
         @runtime.ComputationOutput::Value(@driver.SqlValue::Int(count))
       }
   }
+}
+
+///|
+pub impl @runtime.ComputationHandle for CountHandle with fn compute_batch_incremental(
+  self,
+  ctx,
+  events,
+  skip_hosts,
+) {
+  if !self.use_sql_delta_pushdown {
+    return None
+  }
+  try_coalesce_int_create_batch_delta(
+    ctx,
+    self.binding,
+    self.target_scope,
+    self.spec.match_exp,
+    self.spec.callback_name is Some(_),
+    events,
+    skip_hosts,
+    fn(_rec) { Some(1L) },
+    self.trace,
+  )
 }
 
 ///|

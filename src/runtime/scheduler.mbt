@@ -1859,12 +1859,14 @@ pub async fn Scheduler::propagate_with_async_hooks(
   start_rank~ : Int32 = 0,
   full_old_record_entities~ : Map[String, Bool]? = None,
 ) -> Unit raise RuntimeError {
+  let auto_created_events : Array[@storage.RecordMutationEvent] = []
   let ctx = ComputationContext::with_full_old_record_entities(
     storage~,
     tx~,
     now_ms~,
     hooks~,
     full_old_record_entities,
+    auto_created_host_events=Some(auto_created_events),
   )
   let n = self.handles.length()
   let effective_start = if start_rank < 0 { 0 } else { start_rank }
@@ -1873,16 +1875,25 @@ pub async fn Scheduler::propagate_with_async_hooks(
   if n > 0 && effective_start < self.source_map.topo_order.length() {
     let initial_count = events.length()
 
-    // Index newly created record IDs by entity name so Property computations initialize them.
+    // Index newly created record IDs by entity name in O(1) so Property computations initialize them.
     let created_by_entity : Map[String, Array[String]] = Map([])
+    let created_seen_by_entity : Map[String, Map[String, Bool]] = Map([])
     let record_created = fn(ev : @storage.RecordMutationEvent) -> Unit {
       if ev.kind == @core.MutationEventKind::Create && ev.record_id.length() > 0 {
-        match created_by_entity.get(ev.record_name) {
-          Some(list) =>
-            if !list.contains(ev.record_id) {
-              list.push(ev.record_id)
-            }
-          None => created_by_entity.set(ev.record_name, [ev.record_id])
+        let seen_map = match created_seen_by_entity.get(ev.record_name) {
+          Some(m) => m
+          None => {
+            let m : Map[String, Bool] = Map([])
+            created_seen_by_entity.set(ev.record_name, m)
+            m
+          }
+        }
+        if !seen_map.contains(ev.record_id) {
+          seen_map.set(ev.record_id, true)
+          match created_by_entity.get(ev.record_name) {
+            Some(list) => list.push(ev.record_id)
+            None => created_by_entity.set(ev.record_name, [ev.record_id])
+          }
         }
       }
     }
@@ -1891,12 +1902,139 @@ pub async fn Scheduler::propagate_with_async_hooks(
     }
 
     let pending : Array[Array[(@storage.RecordMutationEvent, Bool)]] = []
+    let initialized_by_node : Array[Map[String, Bool]] = []
     for i = 0; i < n; i = i + 1 {
       ignore(i)
       pending.push([])
+      initialized_by_node.push(Map([]))
     }
     for i = 0; i < initial_count; i = i + 1 {
       self.route_event(events[i], effective_start, true, pending)
+    }
+
+    let init_single_host_for_rank = async fn(
+      target_rank : Int32,
+      rid : String,
+    ) -> Bool raise RuntimeError {
+      let t_node_idx = self.source_map.topo_order[target_rank]
+      if initialized_by_node[t_node_idx].contains(rid) {
+        return false
+      }
+      let t_handle = self.handles[t_node_idx]
+      let t_target = t_handle.target()
+      let t_ctx = ctx.with_owner_scope(Some(t_target))
+      let is_data_based = t_handle.kind() == ComputationKind::DataBased
+      match t_target {
+        ComputationTarget::Property(entity~, property~) => {
+          let existing = if storage.table_map.is_relation_or_relation_view(
+              entity,
+            ) {
+            storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
+              err => raise RuntimeError::Storage(err)
+            }
+          } else {
+            storage.find_one_in_tx(
+              tx,
+              entity,
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+            ) catch {
+              err => raise RuntimeError::Storage(err)
+            }
+          }
+          match existing {
+            Some(rec) => {
+              let needs_init = if is_data_based {
+                true
+              } else {
+                match rec.get(property) {
+                  None | Some(@driver.SqlValue::Null) => true
+                  Some(_) => false
+                }
+              }
+              if needs_init {
+                let out = t_handle.compute_full(t_ctx, Some(rid))
+                let emitted : Array[@storage.RecordMutationEvent] = []
+                apply_computation_output(
+                  t_handle,
+                  t_ctx,
+                  Some(rid),
+                  out,
+                  hooks,
+                  async_hooks,
+                  emitted,
+                )
+                initialized_by_node[t_node_idx].set(rid, true)
+                for em in emitted {
+                  events.push(em)
+                  record_created(em)
+                  self.route_event(em, target_rank + 1, false, pending)
+                }
+                true
+              } else {
+                false
+              }
+            }
+            None => false
+          }
+        }
+        ComputationTarget::Properties(record~, properties~) => {
+          let existing = if storage.table_map.is_relation_or_relation_view(
+              record,
+            ) {
+            storage.find_relation_by_id_in_tx(tx, record, rid) catch {
+              err => raise RuntimeError::Storage(err)
+            }
+          } else {
+            storage.find_one_in_tx(
+              tx,
+              record,
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+            ) catch {
+              err => raise RuntimeError::Storage(err)
+            }
+          }
+          match existing {
+            Some(rec) => {
+              let mut needs_init = is_data_based
+              if !needs_init {
+                for p in properties {
+                  match rec.get(p) {
+                    None | Some(@driver.SqlValue::Null) => {
+                      needs_init = true
+                      break
+                    }
+                    Some(_) => ()
+                  }
+                }
+              }
+              if needs_init {
+                let out = t_handle.compute_full(t_ctx, Some(rid))
+                let emitted : Array[@storage.RecordMutationEvent] = []
+                apply_computation_output(
+                  t_handle,
+                  t_ctx,
+                  Some(rid),
+                  out,
+                  hooks,
+                  async_hooks,
+                  emitted,
+                )
+                initialized_by_node[t_node_idx].set(rid, true)
+                for em in emitted {
+                  events.push(em)
+                  record_created(em)
+                  self.route_event(em, target_rank + 1, false, pending)
+                }
+                true
+              } else {
+                false
+              }
+            }
+            None => false
+          }
+        }
+        _ => false
+      }
     }
 
     for rank = effective_start
@@ -1906,7 +2044,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
       let handle = self.handles[node_idx]
       let target = handle.target()
       let handle_ctx = ctx.with_owner_scope(Some(target))
-      let initialized_hosts : Map[String, Bool] = Map([])
+      let initialized_hosts = initialized_by_node[node_idx]
       let full_recomputed_hosts : Map[String, Bool] = Map([])
       let host_key_of = fn(hid : String?) -> String {
         match hid {
@@ -1917,128 +2055,118 @@ pub async fn Scheduler::propagate_with_async_hooks(
 
       // Phase A: Initialize derived properties on newly created host records.
       match target {
-        ComputationTarget::Property(entity~, property~) =>
+        ComputationTarget::Property(entity~, ..) =>
           match created_by_entity.get(entity) {
-            Some(new_ids) => {
-              let is_view_reentry_recompute = handle.kind() ==
-                ComputationKind::DataBased &&
-                storage.table_map.get_view(entity) is Some(_)
+            Some(new_ids) =>
               for rid in new_ids {
-                let existing = if storage.table_map.is_relation_or_relation_view(
-                    entity,
-                  ) {
-                  storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
-                    err => raise RuntimeError::Storage(err)
-                  }
-                } else {
-                  storage.find_one_in_tx(
-                    tx,
-                    entity,
-                    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                  ) catch {
-                    err => raise RuntimeError::Storage(err)
-                  }
-                }
-                match existing {
-                  Some(rec) => {
-                    let needs_init = match rec.get(property) {
-                      None | Some(@driver.SqlValue::Null) => true
-                      Some(_) => is_view_reentry_recompute
-                    }
-                    if needs_init {
-                      let out = handle.compute_full(handle_ctx, Some(rid))
-                      let emitted : Array[@storage.RecordMutationEvent] = []
-                      apply_computation_output(
-                        handle,
-                        handle_ctx,
-                        Some(rid),
-                        out,
-                        hooks,
-                        async_hooks,
-                        emitted,
-                      )
-                      initialized_hosts.set(rid, true)
-                      full_recomputed_hosts.set(rid, true)
-                      for em in emitted {
-                        events.push(em)
-                        record_created(em)
-                        self.route_event(em, rank + 1, false, pending)
-                      }
-                    }
-                  }
-                  None => ()
+                if init_single_host_for_rank(rank, rid) {
+                  full_recomputed_hosts.set(rid, true)
                 }
               }
-            }
             None => ()
           }
-        ComputationTarget::Properties(record~, properties~) =>
+        ComputationTarget::Properties(record~, ..) =>
           match created_by_entity.get(record) {
-            Some(new_ids) => {
-              let is_view_reentry_recompute = handle.kind() ==
-                ComputationKind::DataBased &&
-                storage.table_map.get_view(record) is Some(_)
+            Some(new_ids) =>
               for rid in new_ids {
-                let existing = if storage.table_map.is_relation_or_relation_view(
-                    record,
-                  ) {
-                  storage.find_relation_by_id_in_tx(tx, record, rid) catch {
-                    err => raise RuntimeError::Storage(err)
-                  }
-                } else {
-                  storage.find_one_in_tx(
-                    tx,
-                    record,
-                    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                  ) catch {
-                    err => raise RuntimeError::Storage(err)
-                  }
-                }
-                match existing {
-                  Some(rec) => {
-                    let mut needs_init = is_view_reentry_recompute
-                    if !needs_init {
-                      for p in properties {
-                        match rec.get(p) {
-                          None | Some(@driver.SqlValue::Null) => {
-                            needs_init = true
-                            break
-                          }
-                          Some(_) => ()
-                        }
-                      }
-                    }
-                    if needs_init {
-                      let out = handle.compute_full(handle_ctx, Some(rid))
-                      let emitted : Array[@storage.RecordMutationEvent] = []
-                      apply_computation_output(
-                        handle,
-                        handle_ctx,
-                        Some(rid),
-                        out,
-                        hooks,
-                        async_hooks,
-                        emitted,
-                      )
-                      initialized_hosts.set(rid, true)
-                      full_recomputed_hosts.set(rid, true)
-                      for em in emitted {
-                        events.push(em)
-                        record_created(em)
-                        self.route_event(em, rank + 1, false, pending)
-                      }
-                    }
-                  }
-                  None => ()
+                if init_single_host_for_rank(rank, rid) {
+                  full_recomputed_hosts.set(rid, true)
                 }
               }
-            }
             None => ()
           }
         _ => ()
       }
 
+      let current_target_entity : String? = match target {
+        ComputationTarget::Property(entity~, ..) => Some(entity)
+        ComputationTarget::Properties(record~, ..) => Some(record)
+        _ => None
+      }
+
+      let resolve_and_drain_auto_created = async fn(
+        ev : @storage.RecordMutationEvent,
+      ) -> (Array[String?], Map[String, Bool]) raise RuntimeError {
+        let auto_start = auto_created_events.length()
+        let hosts = resolve_target_hosts(handle, handle_ctx, ev)
+        let newly_auto_created : Map[String, Bool] = Map([])
+        if auto_created_events.length() > auto_start {
+          let end_len = auto_created_events.length()
+          for k = auto_start; k < end_len; k = k + 1 {
+            let ac_ev = auto_created_events[k]
+            events.push(ac_ev)
+            record_created(ac_ev)
+            self.route_event(ac_ev, rank + 1, false, pending)
+            if ac_ev.kind == @core.MutationEventKind::Create &&
+              ac_ev.record_id.length() > 0 {
+              match current_target_entity {
+                Some(te) if te == ac_ev.record_name =>
+                  newly_auto_created.set(ac_ev.record_id, true)
+                _ => ()
+              }
+              for prev_rank = effective_start
+                  prev_rank < rank
+                  prev_rank = prev_rank + 1 {
+                let prev_node = self.source_map.topo_order[prev_rank]
+                let matches_prev_host = match self.handles[prev_node].target() {
+                  ComputationTarget::Property(entity~, ..) =>
+                    entity == ac_ev.record_name
+                  ComputationTarget::Properties(record~, ..) =>
+                    record == ac_ev.record_name
+                  _ => false
+                }
+                if matches_prev_host {
+                  let _ = init_single_host_for_rank(prev_rank, ac_ev.record_id)
+                }
+              }
+            }
+          }
+        }
+        (hosts, newly_auto_created)
+      }
+
       // Phase B: Process routed events for this computation node.
+      if handle.kind() == ComputationKind::DataBased &&
+        pending[node_idx].length() >= 2 {
+        let mut all_initial_wave = true
+        let batch_events : Array[@storage.RecordMutationEvent] = []
+        for item in pending[node_idx] {
+          if !item.1 {
+            all_initial_wave = false
+          }
+          batch_events.push(item.0)
+        }
+        if all_initial_wave || initialized_hosts.is_empty() {
+          let skip_hosts : Map[String, Bool] = Map([])
+          full_recomputed_hosts.each(fn(k, _v) { skip_hosts.set(k, true) })
+          if all_initial_wave {
+            initialized_hosts.each(fn(k, _v) { skip_hosts.set(k, true) })
+          }
+          match
+            handle.compute_batch_incremental(
+              handle_ctx, batch_events, skip_hosts,
+            ) {
+            Some(batch_emitted) => {
+              for em in batch_emitted {
+                for ahook in async_hooks {
+                  ahook.on_sync_output_produced(
+                    tx,
+                    handle.id(),
+                    target,
+                    Some(em.record_id),
+                  )
+                }
+                events.push(em)
+                record_created(em)
+                self.route_event(em, rank + 1, false, pending)
+              }
+              continue
+            }
+            None => ()
+          }
+        }
+      }
+
       for item in pending[node_idx] {
         let (ev, is_initial_wave) = item
         let emitted : Array[@storage.RecordMutationEvent] = []
@@ -2048,7 +2176,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
             match plan {
               IncrementalPlan::Skip(_) => ()
               IncrementalPlan::Async(payload) => {
-                let hosts = resolve_target_hosts(handle, handle_ctx, ev)
+                let (hosts, _ac) = resolve_and_drain_auto_created(ev)
                 for host_id in hosts {
                   for hook in hooks {
                     hook.on_async_scheduled(
@@ -2071,7 +2199,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
                 }
               }
               IncrementalPlan::FullRecompute(_) => {
-                let hosts = resolve_target_hosts(handle, handle_ctx, ev)
+                let (hosts, _ac) = resolve_and_drain_auto_created(ev)
                 for host_id in hosts {
                   let hk = host_key_of(host_id)
                   if full_recomputed_hosts.contains(hk) {
@@ -2079,15 +2207,39 @@ pub async fn Scheduler::propagate_with_async_hooks(
                   }
                   let out = handle.compute_full(handle_ctx, host_id)
                   full_recomputed_hosts.set(hk, true)
+                  match host_id {
+                    Some(rid) => initialized_hosts.set(rid, true)
+                    None => ()
+                  }
                   apply_computation_output(
                     handle, handle_ctx, host_id, out, hooks, async_hooks, emitted,
                   )
                 }
               }
               IncrementalPlan::Incremental(_dep_keys, needs_last_value) => {
-                let hosts = resolve_target_hosts(handle, handle_ctx, ev)
+                let (hosts, newly_auto_created) = resolve_and_drain_auto_created(
+                  ev,
+                )
                 for host_id in hosts {
                   match host_id {
+                    Some(rid) if newly_auto_created.contains(rid) => {
+                      if full_recomputed_hosts.contains(rid) {
+                        continue
+                      }
+                      let out = handle.compute_full(handle_ctx, Some(rid))
+                      initialized_hosts.set(rid, true)
+                      full_recomputed_hosts.set(rid, true)
+                      apply_computation_output(
+                        handle,
+                        handle_ctx,
+                        Some(rid),
+                        out,
+                        hooks,
+                        async_hooks,
+                        emitted,
+                      )
+                      continue
+                    }
                     Some(rid) if is_initial_wave &&
                       initialized_hosts.contains(rid) => continue
                     _ => ()

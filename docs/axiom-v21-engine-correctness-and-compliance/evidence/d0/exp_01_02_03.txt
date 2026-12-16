@@ -1,0 +1,158 @@
+=== EXP-1: Docker pgvector image & running container check ===
+container=axiom-pg-test image=postgres:18 status=Up 8 days ports=127.0.0.1:55439->5432/tcp
+ls: cannot access '/usr/share/postgresql/*/extension/vector.control': No such file or directory
+MISSING_VECTOR_CONTROL
+/usr/share/postgresql/18/extension/vector.control
+
+=== EXP-2: B1 Population Census - FieldSensitivity in non-test src/** ===
+src/facade.mbt:55:  type FieldSensitivity,
+src/storage/secret_sanitize.mbt:2:/// Canonical replacement token used when scrubbing `@sensitivity(Secret)` values
+src/storage/secret_sanitize.mbt:46:/// scrubbing any plaintext `@sensitivity(Secret)` values.
+src/storage/secret_sanitize.mbt:100:/// `DriverError` messages), scrubbing any plaintext `@sensitivity(Secret)` values.
+src/core/property.mbt:100:  sensitivity : FieldSensitivity
+src/core/property.mbt:114:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:126:    sensitivity,
+src/core/property.mbt:139:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:148:    sensitivity~,
+src/core/property.mbt:159:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:168:    sensitivity~,
+src/core/property.mbt:179:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:188:    sensitivity~,
+src/core/property.mbt:201:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:210:    sensitivity~,
+src/core/property.mbt:221:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:230:    sensitivity~,
+src/core/property.mbt:241:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:250:    sensitivity~,
+src/core/property.mbt:261:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:270:    sensitivity~,
+src/core/property.mbt:281:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:290:    sensitivity~,
+src/core/property.mbt:300:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:307:    sensitivity~,
+src/core/property.mbt:319:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/property.mbt:329:    sensitivity~,
+src/runtime/idempotency.mbt:221:/// Automatically redacts any declared `@sensitivity(Secret)` JSON keys from `result_json`
+src/core/interaction.mbt:50:  sensitivity : FieldSensitivity
+src/core/interaction.mbt:61:  sensitivity~ : FieldSensitivity = FieldSensitivity::Public,
+src/core/interaction.mbt:70:    sensitivity,
+src/async_computations/outbox.mbt:504:          if item.sensitivity == @core.FieldSensitivity::Secret {
+src/async_computations/outbox.mbt:544:                  if item.sensitivity == @core.FieldSensitivity::Secret {
+src/core/schema.mbt:1015:  sensitivity : FieldSensitivity,
+src/core/schema.mbt:1018:  match sensitivity {
+src/core/schema.mbt:1021:      assert_valid_identifier("FieldSensitivity.Pii", subject_kind)
+src/core/schema.mbt:1024:          kind="FieldSensitivity.Pii",
+src/core/schema.mbt:1082:      p.sensitivity,
+src/core/schema.mbt:3307:            item.sensitivity,
+src/runtime/controller.mbt:1941:        match item.sensitivity {
+src/runtime/controller.mbt:1942:          @core.FieldSensitivity::Secret => secret_set.set(item.name, true)
+src/runtime/controller.mbt:1943:          @core.FieldSensitivity::Public => explicit_public.set(item.name, true)
+src/runtime/controller.mbt:1944:          @core.FieldSensitivity::Pii(..) => ()
+src/core/annotations.mbt:20:/// Family 2 semantic annotation: data sensitivity and subject ownership anchor.
+src/core/annotations.mbt:22:pub(all) enum FieldSensitivity {
+src/runtime/compliance.mbt:29:/// Collects every `@sensitivity(Secret)` column name and payload item name across
+src/runtime/compliance.mbt:48:          if item.sensitivity == @core.FieldSensitivity::Secret {
+src/runtime/compliance.mbt:59:/// Collects `@sensitivity(Secret)` payload item names declared for `interaction_name`
+src/runtime/compliance.mbt:78:            if item.sensitivity == @core.FieldSensitivity::Secret {
+src/runtime/compliance.mbt:285:/// Strips all Pass 4 `@sensitivity(Secret)` columns from every `RecordMutationEvent`'s
+src/runtime/compliance.mbt:321:/// Strips all `@sensitivity(Secret)` payload and metadata entries from an `InteractionContext`
+src/runtime/compliance.mbt:346:/// Recursively strips keys declared `@sensitivity(Secret)` from JSON objects and scrubs
+src/runtime/compliance.mbt:402:/// Scrubs plaintext `@sensitivity(Secret)` values from every human-readable text field
+src/runtime/compliance.mbt:1081:/// Atomically erases or pseudonymizes all `@sensitivity(Pii)` data belonging to
+src/core/compiler_passes.mbt:1370:          if item.sensitivity == FieldSensitivity::Secret {
+src/core/compiler_passes.mbt:1824:    match p.sensitivity {
+
+=== EXP-3: Outbox last_error & sanitize_secret_text call sites ===
+src/migration/setup_acceptance.mbt:1264:  priv mut last_error : MigrationError?
+src/migration/setup_acceptance.mbt:1276:    last_error: None,
+src/migration/setup_acceptance.mbt:1282:pub fn MigrationSetupHook::last_error(
+src/migration/setup_acceptance.mbt:1285:  self.last_error
+src/migration/setup_acceptance.mbt:1303:  self.last_error = None
+src/migration/setup_acceptance.mbt:1312:      self.last_error = Some(err)
+src/migration/setup_acceptance.mbt:1322:      self.last_error = Some(err)
+src/migration/setup_acceptance.mbt:1341:          self.last_error = Some(err)
+src/migration/setup_acceptance.mbt:1351:          self.last_error = Some(err)
+src/migration/setup_acceptance.mbt:1359:        self.last_error = Some(err)
+src/migration/setup_acceptance.mbt:1366:        self.last_error = Some(err)
+src/migration/setup_acceptance.mbt:1378:          self.last_error = Some(err)
+src/migration/setup_acceptance.mbt:1392:                self.last_error = Some(err)
+src/migration/setup_acceptance.mbt:1403:                self.last_error = Some(err)
+src/migration/setup_acceptance.mbt:1409:                self.last_error = Some(err)
+src/migration/setup_acceptance.mbt:1427:            self.last_error = Some(err)
+src/migration/setup_acceptance.mbt:1449:        self.last_error = Some(err)
+src/migration/setup_acceptance.mbt:1459:        self.last_error = Some(err)
+src/computations/scoped_sequence.mbt:2365:    last_error=last_err_msg,
+src/facade.mbt:248:  sanitize_secret_text,
+src/storage/secret_sanitize.mbt:9:pub fn sanitize_secret_text(
+src/storage/secret_sanitize.mbt:57:        sanitize_secret_text(s, secret_values),
+src/storage/secret_sanitize.mbt:62:        message=sanitize_secret_text(message, secret_values),
+src/storage/secret_sanitize.mbt:67:        message=sanitize_secret_text(message, secret_values),
+src/storage/secret_sanitize.mbt:72:        message=sanitize_secret_text(message, secret_values),
+src/storage/secret_sanitize.mbt:76:        message=sanitize_secret_text(message, secret_values),
+src/storage/secret_sanitize.mbt:81:        message=sanitize_secret_text(message, secret_values),
+src/storage/secret_sanitize.mbt:86:        message=sanitize_secret_text(message, secret_values),
+src/storage/secret_sanitize.mbt:90:        sanitize_secret_text(s, secret_values),
+src/storage/secret_sanitize.mbt:94:      @driver.DriverError::Unsupported(sanitize_secret_text(s, secret_values))
+src/storage/secret_sanitize.mbt:110:      StorageError::UnknownEntity(sanitize_secret_text(e, secret_values))
+src/storage/secret_sanitize.mbt:113:        entity=sanitize_secret_text(entity, secret_values),
+src/storage/secret_sanitize.mbt:114:        property=sanitize_secret_text(property, secret_values),
+src/storage/secret_sanitize.mbt:118:        owner=sanitize_secret_text(owner, secret_values),
+src/storage/secret_sanitize.mbt:119:        relation=sanitize_secret_text(relation, secret_values),
+src/storage/secret_sanitize.mbt:124:        id=sanitize_secret_text(id, secret_values),
+src/storage/secret_sanitize.mbt:136:        message=sanitize_secret_text(message, secret_values),
+src/storage/secret_sanitize.mbt:150:        message=sanitize_secret_text(message, secret_values),
+src/storage/secret_sanitize.mbt:162:        message=sanitize_secret_text(message, secret_values),
+src/storage/secret_sanitize.mbt:167:      StorageError::InvalidRecord(sanitize_secret_text(s, secret_values))
+src/storage/secret_sanitize.mbt:169:      StorageError::InvalidQuery(sanitize_secret_text(s, secret_values))
+src/storage/secret_sanitize.mbt:171:      StorageError::Unsupported(sanitize_secret_text(s, secret_values))
+src/async_computations/managed_effects_ddl.mbt:89:    d.quote_identifier("last_error") +
+src/async_computations/managed_effects_ddl.mbt:222:    d.quote_identifier("last_error") +
+src/async_computations/scheduled_trigger.mbt:108:  last_error : String?
+src/async_computations/scheduled_trigger.mbt:261:  d.quote_identifier("last_error") +
+src/async_computations/scheduled_trigger.mbt:344:    last_error: opt_text("last_error"),
+src/async_computations/scheduled_trigger.mbt:409:    d.quote_identifier("last_error") +
+src/async_computations/scheduled_trigger.mbt:481:    d.quote_identifier("last_error") +
+src/async_computations/scheduled_trigger.mbt:1765:  last_error~ : String? = None,
+src/async_computations/scheduled_trigger.mbt:1773:  let err_sql : @driver.SqlValue = match last_error {
+src/async_computations/scheduled_trigger.mbt:1813:    d.quote_identifier("last_error") +
+src/async_computations/scheduled_trigger.mbt:2461:          d.quote_identifier("last_error") +
+src/async_computations/scheduled_trigger.mbt:2543:          d.quote_identifier("last_error") +
+src/async_computations/engine.mbt:1151:      last_error~,
+src/async_computations/engine.mbt:1163:      ", last_error=" +
+src/async_computations/engine.mbt:1164:      last_error +
+src/async_computations/outbox.mbt:75:  last_error : String?
+src/async_computations/outbox.mbt:86:  MovedToDeadLetter(id~ : Int64, attempts~ : Int32, last_error~ : String)
+src/async_computations/outbox.mbt:608:        Json::string(@storage.sanitize_secret_text(s, secret_values))
+src/async_computations/outbox.mbt:663:                @storage.sanitize_secret_text(raw, secret_values)
+src/async_computations/outbox.mbt:679:        Json::string(@storage.sanitize_secret_text(raw, secret_values))
+src/async_computations/outbox.mbt:1612:  d.quote_identifier("last_error") +
+src/async_computations/outbox.mbt:1694:    last_error: opt_text("last_error"),
+src/async_computations/outbox.mbt:2964:/// - Increments `attempts` and records structured JSON `last_error`;
+src/async_computations/outbox.mbt:3066:          d.quote_identifier("last_error") +
+src/async_computations/outbox.mbt:3106:            last_error=structured_err,
+src/async_computations/outbox.mbt:3127:          d.quote_identifier("last_error") +
+src/async_computations/outbox.mbt:3311:    d.quote_identifier("last_error") +
+src/runtime/compliance.mbt:369:    String(s) => Json::string(@storage.sanitize_secret_text(s, secret_values))
+src/runtime/compliance.mbt:396:    _ => return @storage.sanitize_secret_text(raw, secret_values)
+src/runtime/compliance.mbt:412:    @storage.sanitize_secret_text(text, secret_values)
+src/runtime/compliance.mbt:451:      last_error~,
+src/runtime/compliance.mbt:457:        last_error=s(last_error),
+src/runtime/business_transaction.mbt:411:              last_error=generic.to_string(),
+src/runtime/post_commit.mbt:567:            let msg = @storage.sanitize_secret_text(
+src/runtime/post_commit.mbt:655:              let msg = @storage.sanitize_secret_text(
+src/runtime/transaction_retry.mbt:200:            last_error=generic.to_string(),
+src/runtime/transaction_retry.mbt:219:            last_error=generic.to_string(),
+src/driver/sqlite_native.mbt:191:fn SqliteDriver::raise_last_error(
+src/driver/sqlite_native.mbt:225:      self.raise_last_error()
+src/driver/sqlite_native.mbt:240:    self.raise_last_error()
+src/driver/sqlite_native.mbt:270:      self.raise_last_error()
+src/driver/sqlite_native.mbt:287:    self.raise_last_error()
+src/driver/sqlite_native.mbt:298:      self.raise_last_error()
+src/runtime/errors.mbt:70:    last_error~ : String,
+src/runtime/controller.mbt:1265:      last_error~,
+src/runtime/controller.mbt:1271:        last_error~,
+src/runtime/controller.mbt:2889:            message=@storage.sanitize_secret_text(
+src/runtime/controller.mbt:3382:            message=@storage.sanitize_secret_text(
+src/driver/sqlite_js.mbt:335:fn SqliteDriver::raise_last_error(
+src/driver/sqlite_js.mbt:352:    self.raise_last_error()
+src/driver/sqlite_js.mbt:394:    self.raise_last_error()

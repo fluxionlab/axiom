@@ -4,13 +4,19 @@
 pub let redacted_secret_placeholder : String = "[REDACTED]"
 
 ///|
-/// Scrubs all non-empty plaintext secret strings in `secret_values` from `text`,
-/// replacing longest matches first so substring secrets never leave partial tails.
+/// Scrubs all non-empty plaintext secret strings in `secret_values` from `text`
+/// in a single pass with overlapping-interval merging:
+/// - Empty strings in `secret_values` are ignored safely;
+/// - Overlapping or nested secret occurrences are merged into a single `[REDACTED]`
+///   token so partial tails never survive;
+/// - Replacement text (`[REDACTED]`) is never re-scanned, preventing placeholder
+///   corruption when another secret is a substring of `[REDACTED]`.
 pub fn sanitize_secret_text(
   text : String,
   secret_values : Array[String],
 ) -> String {
-  if text.length() == 0 || secret_values.length() == 0 {
+  let tlen = text.length()
+  if tlen == 0 || secret_values.length() == 0 {
     return text
   }
   let uniq : Array[String] = []
@@ -24,21 +30,69 @@ pub fn sanitize_secret_text(
   if uniq.length() == 0 {
     return text
   }
-  uniq.sort_by(fn(a, b) {
-    let len_cmp = b.length().compare(a.length())
-    if len_cmp != 0 {
-      len_cmp
-    } else {
-      a.lexical_compare(b)
-    }
-  })
-  let mut out = text
+  let intervals : Array[(Int32, Int32)] = []
   for secret in uniq {
-    if out.contains(secret) {
-      out = out.replace_all(old=secret, new=redacted_secret_placeholder)
+    let slen = secret.length()
+    if slen > tlen {
+      continue
+    }
+    let first_cu = secret.code_unit_at(0)
+    let mut i = 0
+    while i + slen <= tlen {
+      if text.code_unit_at(i) == first_cu {
+        let mut matched = true
+        for j = 1; j < slen; j = j + 1 {
+          if text.code_unit_at(i + j) != secret.code_unit_at(j) {
+            matched = false
+            break
+          }
+        }
+        if matched {
+          intervals.push((i, i + slen))
+        }
+      }
+      i = i + 1
     }
   }
-  out
+  if intervals.length() == 0 {
+    return text
+  }
+  intervals.sort_by(fn(a, b) {
+    let scmp = a.0.compare(b.0)
+    if scmp != 0 {
+      scmp
+    } else {
+      b.1.compare(a.1)
+    }
+  })
+  let merged : Array[(Int32, Int32)] = []
+  for iv in intervals {
+    if merged.length() == 0 {
+      merged.push(iv)
+    } else {
+      let last_idx = merged.length() - 1
+      let last = merged[last_idx]
+      if iv.0 < last.1 {
+        let new_end = if iv.1 > last.1 { iv.1 } else { last.1 }
+        merged[last_idx] = (last.0, new_end)
+      } else {
+        merged.push(iv)
+      }
+    }
+  }
+  let buf = StringBuilder()
+  let mut cursor = 0
+  for iv in merged {
+    if iv.0 > cursor {
+      buf.write_substring(text, cursor, iv.0 - cursor)
+    }
+    buf.write_string(redacted_secret_placeholder)
+    cursor = iv.1
+  }
+  if cursor < tlen {
+    buf.write_substring(text, cursor, tlen - cursor)
+  }
+  buf.to_string()
 }
 
 ///|

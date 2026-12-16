@@ -1,0 +1,118 @@
+=== EXP-4: B2 Population Census - storage row decoding & Record::new ===
+src/storage/relation_writes.mbt:150:          Record::new(
+src/storage/relation_writes.mbt:151:            fields=self.decode_row_to_fields(rel.column_by_property, rows[0]),
+src/storage/relation_writes.mbt:379:          Record::new(
+src/storage/relation_writes.mbt:380:            fields=self.decode_row_to_fields(rel.column_by_property, rows[0]),
+src/storage/relation_writes.mbt:554:    let old_fields = self.decode_row_to_fields(rel.column_by_property, row)
+src/storage/relation_writes.mbt:555:    let old_rec = Record::new(fields=old_fields)
+src/storage/relation_writes.mbt:614:          let new_val = self.decode_value_for_column(col, db_val)
+src/storage/er_storage.mbt:695:    let logical_val = self.decode_value_for_column(col, db_val)
+src/storage/er_storage.mbt:801:        let created = Record::new(fields=stored_fields)
+src/storage/er_storage.mbt:862:      let created = Record::new(fields=stored_fields)
+src/storage/er_storage.mbt:1192:              let decoded = self.decode_row_to_fields(
+src/storage/er_storage.mbt:1285:                let decoded = self.decode_row_to_fields(
+src/storage/er_storage.mbt:1362:                let decoded = self.decode_row_to_fields(
+src/storage/er_storage.mbt:1691:          let decoded = self.decode_row_to_fields(
+src/storage/er_storage.mbt:1872:        let rr = RelatedRecord::new(fields=pair.0)
+src/storage/er_storage.mbt:1880:      let rr = RelatedRecord::new(fields=rows_for_parent[0].0)
+src/storage/er_storage.mbt:1995:    let decoded = self.decode_row_to_fields(mapping.column_by_property, row)
+src/storage/er_storage.mbt:1998:    out.push(Record::new(fields=visible))
+src/storage/er_storage.mbt:2353:            let logical_val = self.decode_value_for_column(col, db_val)
+src/storage/er_storage.mbt:2398:        let decoded = self.decode_row_to_fields(mapping.column_by_property, row)
+src/storage/er_storage.mbt:2399:        updated_records.push(Record::new(fields=decoded))
+src/storage/er_storage.mbt:2493:          let new_val = self.decode_value_for_column(col, db_val)
+src/storage/er_storage.mbt:2554:          Record::new(
+src/storage/er_storage.mbt:2555:            fields=self.decode_row_to_fields(
+src/storage/er_storage.mbt:3063:              let decoded = self.decode_row_to_fields(
+src/storage/er_storage.mbt:3067:              let link_rec = Record::new(fields=decoded)
+src/storage/er_storage.mbt:3679:        let logical_val = self.decode_value_for_column(col, db_val)
+src/storage/er_storage.mbt:3729:      let link_rec = Record::new(fields=stored_fields)
+src/storage/er_storage.mbt:3922:        let decoded = self.decode_row_to_fields(rel.column_by_property, row)
+src/storage/er_storage.mbt:3923:        let old_link = Record::new(fields=decoded)
+src/storage/er_storage.mbt:4142:          Record::new(
+src/storage/er_storage.mbt:4143:            fields=self.decode_row_to_fields(rel.column_by_property, row),
+src/storage/er_storage.mbt:4319:            out.push(Record::new(fields~))
+src/storage/types.mbt:103:pub fn RelatedRecord::new(
+src/storage/types.mbt:243:pub fn Record::new(
+src/storage/concurrency_primitives.mbt:219:            let logical_val = self.decode_value_for_column(col, db_val)
+src/storage/concurrency_primitives.mbt:258:        let new_rec = Record::new(
+src/storage/concurrency_primitives.mbt:259:          fields=self.decode_row_to_fields(mapping.column_by_property, rows[0]),
+src/storage/concurrency_primitives.mbt:339:            let new_val = self.decode_value_for_column(col, db_val)
+src/storage/concurrency_primitives.mbt:411:      let new_rec = Record::new(
+src/storage/concurrency_primitives.mbt:412:        fields=self.decode_row_to_fields(mapping.column_by_property, rows[0]),
+src/storage/concurrency_primitives.mbt:654:        let new_val = self.decode_value_for_column(col, db_val)
+src/storage/concurrency_primitives.mbt:717:  let new_rec = Record::new(
+src/storage/concurrency_primitives.mbt:718:    fields=self.decode_row_to_fields(rel.column_by_property, rows[0]),
+src/storage/concurrency_primitives.mbt:932:    let logical_val = self.decode_value_for_column(col, db_val)
+src/storage/concurrency_primitives.mbt:1033:    let created = Record::new(
+src/storage/concurrency_primitives.mbt:1034:      fields=self.decode_row_to_fields(mapping.column_by_property, rows[0]),
+src/storage/concurrency_primitives.mbt:1388:        let decoded = self.decode_row_to_fields(mapping.column_by_property, row)
+src/storage/concurrency_primitives.mbt:1389:        let rec = Record::new(fields=decoded)
+src/storage/concurrency_primitives.mbt:1502:          let decoded = self.decode_row_to_fields(
+src/storage/concurrency_primitives.mbt:1506:          let new_rec = Record::new(fields=decoded)
+src/storage/sql_compiler.mbt:15:fn normalize_value_for_column(
+src/storage/sql_compiler.mbt:57:    _ => normalize_value_for_column(col, val)
+src/storage/sql_compiler.mbt:64:fn ERStorage::decode_value_for_column(
+src/storage/sql_compiler.mbt:85:    _ => normalize_value_for_column(col, val)
+src/storage/sql_compiler.mbt:99:    _ => normalize_value_for_column(col, val)
+src/storage/sql_compiler.mbt:105:fn ERStorage::decode_row_to_fields(
+src/storage/sql_compiler.mbt:116:        Some(col) => self.decode_value_for_column(col, raw)
+src/storage/filtered_views.mbt:49:  Record::new(fields~)
+src/storage/filtered_views.mbt:912:          let decoded = self.decode_row_to_fields(
+src/storage/filtered_views.mbt:916:          let rec = Record::new(fields=decoded)
+src/storage/filtered_views.mbt:1107:          let decoded = self.decode_row_to_fields(
+src/storage/filtered_views.mbt:1111:          let rec = Record::new(fields=decoded)
+src/storage/local_match_eval.mbt:374:  self.decode_value_for_column(col, encoded)
+src/storage/rich_queries.mbt:811:      gmap.set(prop, self.decode_value_for_column(col, raw))
+src/storage/rich_queries.mbt:882:          self.decode_value_for_column(col, raw_a)
+src/storage/rich_queries.mbt:1362:            Some(col) => self.decode_value_for_column(col, raw)
+src/storage/rich_queries.mbt:1369:          Record::new(fields=extract_visible_fields(fields, visible_props)),
+src/storage/rich_queries.mbt:1508:            Some(col) => self.decode_value_for_column(col, raw)
+src/storage/rich_queries.mbt:1515:          Record::new(fields=extract_visible_fields(fields, visible_props)),
+src/storage/rich_queries.mbt:1529:          ck_vals.push(self.decode_value_for_column(col, raw))
+src/storage/atomic.mbt:242:      self.decode_value_for_column(col, raw)
+src/storage/atomic.mbt:486:        let raw_cur = normalize_value_for_column(
+
+=== EXP-5: O(N^2) derived_fields & is_derived_field call sites ===
+src/migration/manifest.mbt:1369:    let is_comp = schema.is_derived_field(record_name, p.name) || p.is_derived()
+src/migration/manifest.mbt:2152:      if schema.is_derived_field(e.name, p.name) || p.is_derived() {
+src/migration/manifest.mbt:2159:      if schema.is_derived_field(r.name, p.name) || p.is_derived() {
+src/migration/manifest.mbt:2164:  for pair in schema.derived_fields() {
+src/storage/table_map.mbt:1207:  for pair in schema.derived_fields() {
+src/core/schema.mbt:262:pub fn Schema::derived_fields(self : Schema) -> Array[(String, String)] {
+src/core/schema.mbt:424:pub fn Schema::is_derived_field(
+src/core/schema.mbt:429:  self.derived_fields().contains((record_name, property_name))
+src/runtime/protocol.mbt:1505:  for pair in schema.derived_fields() {
+src/runtime/protocol.mbt:1557:pub fn DerivedFieldGuard::is_derived_field(
+src/runtime/compliance.mbt:1299:                  if self.derived_guard.is_derived_field(rname, col_name) {
+src/runtime/compliance.mbt:1382:                  if self.derived_guard.is_derived_field(ename, col_name) {
+
+=== EXP-6: MoonBit 1.0 pub(open) trait default method (= _) usages in repo ===
+src/migration/set_backfill.mbt:1494:  for _i = 0; _i < scale; _i = _i + 1 {
+src/migration/set_backfill.mbt:1509:  for _i = 1; _i < scale; _i = _i + 1 {
+src/migration/column_promotion.mbt:452:  for _i = 0; _i < exp; _i = _i + 1 {
+src/migration/run_state.mbt:676:    for _i = s.length(); _i < 6; _i = _i + 1 {
+src/storage/er_storage.mbt:1102:            for _i = 0; _i < parent_internals.length(); _i = _i + 1 {
+src/storage/er_storage.mbt:1252:              for _i = 0; _i < parent_internals.length(); _i = _i + 1 {
+src/storage/er_storage.mbt:1329:              for _i = 0; _i < parent_internals.length(); _i = _i + 1 {
+src/storage/er_storage.mbt:1422:        for _i = 0; _i < parent_internals.length(); _i = _i + 1 {
+src/storage/decimal_codec.mbt:76:  for _i = 0; _i < exp; _i = _i + 1 {
+src/storage/table_map.mbt:3323:  for _pass = 0; _pass <= view_order.length() + 1; _pass = _pass + 1 {
+src/storage/table_map.mbt:3751:  for _step = 0; _step < max_steps; _step = _step + 1 {
+src/storage/table_map.mbt:3785:  for _step = 0; _step < max_steps; _step = _step + 1 {
+src/storage/sql_compiler.mbt:152:  for _i = 0; _i < n; _i = _i + 1 {
+src/async_computations/field_patch_eval.mbt:279:    for _z = 0; _z < -point_pos; _z = _z + 1 {
+src/async_computations/field_patch_eval.mbt:289:    for _z = 0; _z < point_pos - sig_len; _z = _z + 1 {
+src/async_computations/outbox.mbt:1833:  for _i = 0; _i < steps; _i = _i + 1 {
+src/runtime/protocol.mbt:938:  fn event_interaction_names(Self) -> Array[String] = _
+src/runtime/protocol.mbt:939:  fn watched_fields_for_source(Self, String) -> Array[String] = _
+src/runtime/protocol.mbt:1395:  ) -> Array[@storage.RecordMutationEvent] raise RuntimeError = _
+src/runtime/protocol.mbt:1415:  ) -> Unit raise RuntimeError = _
+src/runtime/protocol.mbt:1416:  fn on_rollback(Self, Int64) -> Unit = _
+src/runtime/protocol.mbt:1417:  fn requires_full_old_record(Self, String) -> Bool = _
+src/core/decimal.mbt:204:    for _i = 0; _i < self.scale - dlen; _i = _i + 1 {
+src/core/compiler_passes.mbt:1014:  for _i = 0; _i < n; _i = _i + 1 {
+src/core/compile.mbt:2934:  for _i = 0; _i < n; _i = _i + 1 {
+src/core/compile.mbt:2959:    for _i = 0; _i < n; _i = _i + 1 {
+src/core/compile.mbt:2986:  for _i = 0; _i < n; _i = _i + 1 {
+src/driver/traits.mbt:34:  async fn try_acquire_advisory_lock(Self, Int64) -> &AdvisoryLockHandle? raise DriverError = _

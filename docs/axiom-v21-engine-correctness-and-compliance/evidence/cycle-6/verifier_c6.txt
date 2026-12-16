@@ -1,0 +1,57 @@
+# Independent Verification Log — Cycle c=6 (M-03-S2 / commit 940b01d & M-03 Milestone Acceptance)
+# Clean clone: /tmp/axiom-accept-axiom-v21-engine-correctness-and-compliance-c6 (commit 940b01ddcd2fe329a2a91a45bfd644fcba0ce774)
+
+## 1. Full CI Gate Summary (bash scripts/ci.sh, exit=0, duration=2m31s)
+1:==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+2:==> [1/6] Checking formatting (moon fmt --check)...
+4:==> [2/6] Updating & verifying package interfaces (.mbti)...
+6:==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+9:==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+11:Total tests: 48, passed: 48, failed: 0.
+12:==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+13:PERF_CREATE_FACTS_BATCH_260[sqlite]: batch_ms=2 single_260_ms=26
+14:AXIOM_V2_PERCEUS:iters=200,dispatches=800
+19:PERF_CREATE_FACTS_BATCH_260[postgres]: batch_ms=28 single_260_ms=3676
+35:PERF_DERIVED_FIELDS_48_ENTITIES: iterations=10 total_ms=203 avg_ms=20 hash=a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3
+36:Total tests: 530, passed: 530, failed: 0.
+37:==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+39:PERF_DERIVED_FIELDS_48_ENTITIES: iterations=10 total_ms=139 avg_ms=13 hash=a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3
+40:PERF_CREATE_FACTS_BATCH_260[sqlite]: batch_ms=4 single_260_ms=61
+42:AXIOM_V2_PERCEUS:iters=200,dispatches=800
+49:PERF_CREATE_FACTS_BATCH_260[postgres]: batch_ms=19 single_260_ms=4506
+61:Total tests: 529, passed: 529, failed: 0.
+62:==> All axiom CI gates passed.
+
+## 2. AXIOM_Q06_SNAPSHOT Model Hashes (R-04 Zero-Drift Verification)
+snapshot[0] backend=sqlite v1_model_hash=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2_model_hash=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d
+snapshot[1] backend=postgres v1_model_hash=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2_model_hash=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d
+snapshot[2] backend=sqlite v1_model_hash=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2_model_hash=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d
+snapshot[3] backend=postgres v1_model_hash=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2_model_hash=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d
+
+## 3. Independent Negative Mutation Controls (MC1-MC5)
+=== MC1: CustomPropertyTypeDesc dedup disabled ===
+[fluxionlab/axiom] test core/v21_schema_cache_and_custom_types_test.mbt:199 ("cross-module structurally equivalent CustomPropertyTypeDesc merges idempotently while conflicts fail") failed: fluxionlab/axiom/core.SchemaError.ConflictingDeclaration
+Total tests: 3, passed: 2, failed: 1.
+MC1_EC=2
+=== MC2: decode_row_to_fields Bool non-zero Int normalization reverted ===
+[fluxionlab/axiom] test storage/v21_decode_fallback_wbtest.mbt:6 ("decode_row_to_fields normalizes non-zero SQLite Bool ints and falls back to physical column names") failed: src/storage/v21_decode_fallback_wbtest.mbt:43:3-43:73@fluxionlab/axiom FAILED: `Some(Int(2)) != Some(Bool(true))`
+diff:
+Some(-Int(2) +Bool(true))
+Total tests: 1, passed: 0, failed: 1.
+MC2_EC=2
+=== MC3: should_skip_managed_index forced false ===
+PERF_DERIVED_FIELDS_48_ENTITIES: iterations=10 total_ms=179 avg_ms=17 hash=a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3
+[fluxionlab/axiom] test migration/v21_schema_perf_and_index_degradation_wbtest.mbt:177 ("MigrationEngine unsupported index method degradation on SQLite vs strict default negative control") failed: fluxionlab/axiom/migration.MigrationError.InstallFailed
+Total tests: 3, passed: 2, failed: 1.
+MC3_EC=2
+=== MC4: MigrationManifest always emits skip_if_unsupported (R-04 drift guard) ===
+PERF_DERIVED_FIELDS_48_ENTITIES: iterations=10 total_ms=190 avg_ms=19 hash=9a027fb431a72baad832137e36e66cb628299b725efdc65f5469c6853324d5f7
+[fluxionlab/axiom] test migration/v21_schema_perf_and_index_degradation_wbtest.mbt:92 ("compiled derived_fields cache benchmark on 48-entity multi-module schema") failed: src/migration/v21_schema_perf_and_index_degradation_wbtest.mbt:116:3-118:4@fluxionlab/axiom FAILED: `"9a027fb431a72baad832137e36e66cb628299b725efdc65f5469c6853324d5f7" != "a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3"`
+diff:
+-"9a027fb431a72baad832137e36e66cb628299b725efdc65f5469c6853324d5f7"
++"a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3"
+[fluxionlab/axiom] test migration/v21_schema_perf_and_index_degradation_wbtest.mbt:123 ("MigrationManifest omits default skip_if_unsupported and round-trips non-default true") failed: src/migration/v21_schema_perf_and_index_degradation_wbtest.mbt:163:3-163:61@fluxionlab/axiom FAILED: `true` is not false
+Total tests: 3, passed: 1, failed: 2.
+MC4_EC=2
+=== MC5 (exact target): Controller::create_facts_batch skips Phase 1 + before_commit ===
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:316 failed at line 187: 0 != 3 (Total tests: 3, passed: 2, failed: 1, MC5_EC=2)

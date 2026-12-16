@@ -565,10 +565,69 @@ fn validate_record_field_root_exists(
 }
 
 ///|
+fn string_sets_equal_dedup(a : Array[String], b : Array[String]) -> Bool {
+  let seen_a : Map[String, Bool] = Map([])
+  for x in a {
+    seen_a[x] = true
+  }
+  let seen_b : Map[String, Bool] = Map([])
+  for y in b {
+    seen_b[y] = true
+  }
+  if seen_a.length() != seen_b.length() {
+    return false
+  }
+  for x in a {
+    if !seen_b.contains(x) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn has_unconditional_unique_key_set_on_entity(
+  ent : Entity,
+  host_props : Array[String],
+) -> Bool {
+  if host_props.length() == 1 && host_props[0] == "id" {
+    return true
+  }
+  match ent.identity {
+    Some(ident) if string_sets_equal_dedup(ident.properties, host_props) =>
+      return true
+    _ => ()
+  }
+  for uq in ent.constraints {
+    if uq.where_clause is None &&
+      string_sets_equal_dedup(uq.properties, host_props) {
+      return true
+    }
+  }
+  for ix in ent.indexes {
+    if ix.unique &&
+      ix.where_clause is None &&
+      ix.index_method == IndexMethod::BTree &&
+      string_sets_equal_dedup(ix.columns, host_props) {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn validate_all_computation_bindings(
   schema : Schema,
   idx : SchemaIndex,
+  options : CompileOptions,
 ) -> Unit raise SchemaError {
+  let derived_entity_targets : Map[String, Bool] = Map([])
+  for b in schema.computation_bindings {
+    match b.target {
+      BindingTarget::Entity(ename) => derived_entity_targets[ename] = true
+      _ => ()
+    }
+  }
   for b in schema.computation_bindings {
     let owner = binding_owner_display(b.target)
     let owner_rec = binding_owner_record(b.target)
@@ -1117,6 +1176,26 @@ fn validate_all_computation_bindings(
             )
           _ => ()
         }
+        if options.enforce_explicit_rsm_cas_paths &&
+          rsm.transfers.length() > 0 &&
+          !rsm.allow_implicit_cas_paths {
+          match rsm.version_property {
+            Some(vp) if rsm.expected_version_path is None =>
+              raise SchemaError::InvalidComputation(
+                owner~,
+                detail="RecordStateMachine with version_property '\{vp}' and active transfers must declare expected_version_path or set allow_implicit_cas_paths=true when enforce_explicit_rsm_cas_paths is enabled",
+              )
+            _ => ()
+          }
+          match rsm.fence_property {
+            Some(fp) if rsm.expected_fence_path is None =>
+              raise SchemaError::InvalidComputation(
+                owner~,
+                detail="RecordStateMachine with fence_property '\{fp}' and active transfers must declare expected_fence_path or set allow_implicit_cas_paths=true when enforce_explicit_rsm_cas_paths is enabled",
+              )
+            _ => ()
+          }
+        }
         let owned_set : Map[String, Bool] = Map([])
         for p in rsm.all_owned_properties() {
           owned_set[p] = true
@@ -1200,6 +1279,75 @@ fn validate_all_computation_bindings(
         }
       }
       _ => ()
+    }
+
+    // 4. Validate Keyed GroupBy `auto_create_host` invariants
+    if b.auto_create_host {
+      let host_entity = match b.target {
+        BindingTarget::Property(record~, ..) => record
+        _ =>
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="auto_create_host is only supported on Entity Property ComputationBindings",
+          )
+      }
+      let host_ent = match idx.entity_map.get(host_entity) {
+        Some(ent) => ent
+        None =>
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="auto_create_host target '\{host_entity}' must be a concrete non-derived Entity",
+          )
+      }
+      if host_ent.is_derived() || derived_entity_targets.contains(host_entity) {
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="auto_create_host target '\{host_entity}' must be a concrete non-derived Entity",
+        )
+      }
+      let effective_jk : JoinKeySpec? = match b.spec {
+        Count(_)
+        | Summation(_)
+        | WeightedSummation(_)
+        | Average(_)
+        | Every(_)
+        | Any(_) => b.join_key
+        Min(m) => resolve_binding_join_key(owner, m.join_key, b.join_key)
+        Max(m) => resolve_binding_join_key(owner, m.join_key, b.join_key)
+        LatestBy(lb) => resolve_binding_join_key(owner, lb.join_key, b.join_key)
+        _ =>
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="auto_create_host is only supported on Keyed GroupBy aggregation operators (Count, Summation, WeightedSummation, Average, Every, Any, Min, Max, LatestBy)",
+          )
+      }
+      let pairs = match effective_jk {
+        Some(JoinKeySpec::KeyEquiJoin(pairs~)) if pairs.length() > 0 => pairs
+        _ =>
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="auto_create_host requires a non-empty JoinKeySpec::KeyEquiJoin",
+          )
+      }
+      let host_props : Array[String] = []
+      let seen_hp : Map[String, Bool] = Map([])
+      for p in pairs {
+        if seen_hp.contains(p.host_property) {
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="auto_create_host KeyEquiJoin cannot bind duplicate host_property '\{p.host_property}'",
+          )
+        }
+        seen_hp[p.host_property] = true
+        host_props.push(p.host_property)
+      }
+      if !has_unconditional_unique_key_set_on_entity(host_ent, host_props) {
+        let cols_label = host_props.join(", ")
+        raise SchemaError::InvalidComputation(
+          owner~,
+          detail="auto_create_host requires host join key [\{cols_label}] on entity '\{host_entity}' to be 'id' or backed by an unconditional Entity.identity, UniqueConstraint, or unique BTree IndexSpec",
+        )
+      }
     }
   }
 
@@ -3036,6 +3184,84 @@ fn enforce_theorem_3_fail_closed_policies(
 }
 
 ///|
+/// Validates compile-time PII & compliance invariants:
+/// 1. Unconditionally rejects `FieldSensitivity::Pii` / `FieldSensitivity::SecretPii`
+///    on pure `DataBased` derived property columns (while allowing fact columns and
+///    event-folded / `RecordStateMachine` / `StateMachine` / `ExternalProcess` governed columns);
+/// 2. When `options.enforce_pii_subject_entities` is true, verifies that every declared
+///    `subject_kind` resolves to a declared `Entity` in the schema.
+fn validate_pii_annotations(
+  schema : Schema,
+  idx : SchemaIndex,
+  options : CompileOptions,
+) -> Unit raise SchemaError {
+  let data_based_set : Map[String, Bool] = Map([])
+  for pair in schema.data_based_derived_fields() {
+    data_based_set[pair.0 + "\u0000" + pair.1] = true
+  }
+  let check_record_prop = fn(
+    record_name : String,
+    p : Property,
+  ) -> Unit raise SchemaError {
+    match p.sensitivity.pii_target() {
+      None => ()
+      Some((subject_kind, _subject_key_path)) => {
+        for owner in expand_derived_field_owners(schema, record_name) {
+          if data_based_set.contains(owner + "\u0000" + p.name) {
+            raise SchemaError::ConflictingDeclaration(
+              kind="FieldSensitivity",
+              name="\{record_name}.\{p.name}",
+              detail="pure DataBased derived property '\{record_name}.\{p.name}' cannot carry FieldSensitivity::Pii or FieldSensitivity::SecretPii; annotate fact or event-folded/state-machine columns instead",
+            )
+          }
+        }
+        if options.enforce_pii_subject_entities &&
+          !idx.entity_map.contains(subject_kind) {
+          raise SchemaError::UnknownReference(
+            owner_kind="FieldSensitivity",
+            owner_name="\{record_name}.\{p.name}",
+            ref_kind="Entity",
+            ref_name=subject_kind,
+          )
+        }
+      }
+    }
+  }
+  for e in schema.entities {
+    for p in e.declared_properties() {
+      check_record_prop(e.name, p)
+    }
+  }
+  for r in schema.relations {
+    for p in r.declared_properties() {
+      check_record_prop(r.name, p)
+    }
+  }
+  if options.enforce_pii_subject_entities {
+    for it in schema.interactions {
+      match it.payload {
+        Some(ps) =>
+          for item in ps.items {
+            match item.sensitivity.pii_target() {
+              Some((subject_kind, _)) =>
+                if !idx.entity_map.contains(subject_kind) {
+                  raise SchemaError::UnknownReference(
+                    owner_kind="FieldSensitivity",
+                    owner_name="\{it.name}.\{item.name}",
+                    ref_kind="Entity",
+                    ref_name=subject_kind,
+                  )
+                }
+              None => ()
+            }
+          }
+        None => ()
+      }
+    }
+  }
+}
+
+///|
 /// Authoritative Open Schema compilation entrypoint.
 ///
 /// Assembles 0..N composable `SchemaModule`s, desugars inline computations into normalized
@@ -3055,6 +3281,7 @@ pub fn Schema::compile(
   let interactions : Array[Interaction] = []
   let side_effects : Array[RecordMutationSideEffect] = []
   let custom_property_types : Array[CustomPropertyTypeDesc] = []
+  let seen_custom_types : Map[String, CustomPropertyTypeDesc] = Map([])
   let computation_bindings : Array[ComputationBinding] = []
   let policy_bindings : Array[PolicyBinding] = []
   let outboxes : Array[OutboxSpec] = []
@@ -3158,7 +3385,21 @@ pub fn Schema::compile(
       side_effects.push(se)
     }
     for ct in m.custom_property_types {
-      custom_property_types.push(ct)
+      validate_custom_property_type(ct.name, ct)
+      match seen_custom_types.get(ct.name) {
+        Some(existing) =>
+          if existing != ct {
+            raise SchemaError::ConflictingDeclaration(
+              kind="CustomPropertyType",
+              name=ct.name,
+              detail="conflicting custom property type declarations for '\{ct.name}' across modules (sqlite_type/postgres_type/args differ)",
+            )
+          }
+        None => {
+          seen_custom_types[ct.name] = ct
+          custom_property_types.push(ct)
+        }
+      }
     }
     for b in m.computation_bindings {
       let stamped_mod = match b.module_name {
@@ -3173,6 +3414,7 @@ pub fn Schema::compile(
         version: b.version,
         requires_serializable: b.requires_serializable,
         module_name: stamped_mod,
+        auto_create_host: b.auto_create_host,
       })
     }
     for pb in m.policy_bindings {
@@ -3197,6 +3439,21 @@ pub fn Schema::compile(
     }
   }
 
+  let entity_index_by_name : Map[String, Int32] = Map([])
+  for i = 0; i < entities.length(); i = i + 1 {
+    let ename = entities[i].name
+    if !entity_index_by_name.contains(ename) {
+      entity_index_by_name[ename] = i
+    }
+  }
+  let relation_index_by_name : Map[String, Int32] = Map([])
+  for i = 0; i < relations.length(); i = i + 1 {
+    let rname = relations[i].name
+    if !relation_index_by_name.contains(rname) {
+      relation_index_by_name[rname] = i
+    }
+  }
+
   let draft : Schema = {
     entities,
     relations,
@@ -3211,6 +3468,16 @@ pub fn Schema::compile(
     scheduled_triggers,
     external_processes,
     plan: CompiledSchemaPlan::empty(),
+    entity_index_by_name,
+    relation_index_by_name,
+    derived_fields_cache: [],
+    derived_field_set: Map([]),
+    data_based_derived_fields_cache: [],
+    data_based_derived_field_set: Map([]),
+    derived_entities_cache: [],
+    derived_entity_set: Map([]),
+    derived_relations_cache: [],
+    derived_relation_set: Map([]),
   }
 
   // 1. Base concept & reference validation
@@ -3220,7 +3487,7 @@ pub fn Schema::compile(
   validate_v2_constraints_and_indexes(draft, idx)
 
   // 3. Unified inline + external ComputationBinding validation
-  validate_all_computation_bindings(draft, idx)
+  validate_all_computation_bindings(draft, idx, options)
 
   // 4. External PolicyBinding & port spec validation
   validate_policy_bindings(draft, idx)
@@ -3241,22 +3508,39 @@ pub fn Schema::compile(
   // 7. Theorem 3: Monotonic policy conjunction & default Fail-Closed
   enforce_theorem_3_fail_closed_policies(draft, options)
 
-  // 8. Six Backward-Inference Static Compiler Passes (Pass 1 - Pass 6)
-  let compiled_plan = run_backward_inference_passes(draft, idx, dep_graph)
-
-  {
-    entities: draft.entities,
-    relations: draft.relations,
-    dictionaries: draft.dictionaries,
-    event_sources: draft.event_sources,
-    interactions: draft.interactions,
-    side_effects: draft.side_effects,
-    custom_property_types: draft.custom_property_types,
-    computation_bindings: draft.computation_bindings,
-    policy_bindings: draft.policy_bindings,
-    outboxes: draft.outboxes,
-    scheduled_triggers: draft.scheduled_triggers,
-    external_processes: draft.external_processes,
-    plan: compiled_plan,
+  // Precompute derived field / entity / relation lookup caches once at compile time
+  let (derived_fields_cache, derived_field_set) = compute_derived_fields_cache(
+    draft,
+  )
+  let (data_based_derived_fields_cache, data_based_derived_field_set) = compute_data_based_derived_fields_cache(
+    draft,
+  )
+  let (derived_entities_cache, derived_entity_set) = compute_derived_entities_cache(
+    draft,
+  )
+  let (derived_relations_cache, derived_relation_set) = compute_derived_relations_cache(
+    draft,
+  )
+  let cached_draft : Schema = {
+    ..draft,
+    derived_fields_cache,
+    derived_field_set,
+    data_based_derived_fields_cache,
+    data_based_derived_field_set,
+    derived_entities_cache,
+    derived_entity_set,
+    derived_relations_cache,
+    derived_relation_set,
   }
+
+  // 7b. Compliance invariants: reject @pii/@secret_pii on pure DataBased derived columns
+  //     and optionally enforce declared subject_kind entities
+  validate_pii_annotations(cached_draft, idx, options)
+
+  // 8. Six Backward-Inference Static Compiler Passes (Pass 1 - Pass 6)
+  let compiled_plan = run_backward_inference_passes(
+    cached_draft, idx, dep_graph,
+  )
+
+  { ..cached_draft, plan: compiled_plan, }
 }

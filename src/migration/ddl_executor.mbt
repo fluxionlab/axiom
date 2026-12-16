@@ -224,6 +224,7 @@ fn compile_migration_managed_index_ddl(
 fn compile_migration_new_entity_pre_indexes_with_keys(
   storage : @storage.ERStorage,
   mapping : @storage.EntityMapping,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Array[(String, String)] raise MigrationError {
   let ddls : Array[(String, String)] = []
   let qtable = storage.dialect.quote_identifier(mapping.table_name)
@@ -282,13 +283,17 @@ fn compile_migration_new_entity_pre_indexes_with_keys(
       ),
     )
   }
+  let eff_ignore = ignore_unsupported_index_methods ||
+    storage.ignore_unsupported_index_methods
   for idx in mapping.indexes {
-    let idx_sql = compile_migration_managed_index_ddl(
-      storage.schema_dialect,
-      idx,
-      mapping.column_by_property,
-    )
-    ddls.push(("managed:" + idx.physical_name, idx_sql))
+    if !@storage.should_skip_managed_index(storage.dialect, idx, eff_ignore) {
+      let idx_sql = compile_migration_managed_index_ddl(
+        storage.schema_dialect,
+        idx,
+        mapping.column_by_property,
+      )
+      ddls.push(("managed:" + idx.physical_name, idx_sql))
+    }
   }
   ddls
 }
@@ -297,18 +302,20 @@ fn compile_migration_new_entity_pre_indexes_with_keys(
 fn compile_migration_new_entity_pre_indexes_sql(
   storage : @storage.ERStorage,
   mapping : @storage.EntityMapping,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Array[String] raise MigrationError {
-  compile_migration_new_entity_pre_indexes_with_keys(storage, mapping).map(fn(
-    pair,
-  ) {
-    pair.1
-  })
+  compile_migration_new_entity_pre_indexes_with_keys(
+    storage,
+    mapping,
+    ignore_unsupported_index_methods~,
+  ).map(fn(pair) { pair.1 })
 }
 
 ///|
 fn compile_migration_join_table_sql(
   storage : @storage.ERStorage,
   rel : @storage.RelationMapping,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Array[String] raise MigrationError {
   match rel.layout {
     @storage.RelationLayout::InlineForeignKey(..) => []
@@ -438,14 +445,18 @@ fn compile_migration_join_table_sql(
         storage.dialect.quote_identifier(target_column) +
         ")",
       ]
+      let eff_ignore = ignore_unsupported_index_methods ||
+        storage.ignore_unsupported_index_methods
       for idx in rel.indexes {
-        ddls.push(
-          compile_migration_managed_index_ddl(
-            storage.schema_dialect,
-            idx,
-            rel.column_by_property,
-          ),
-        )
+        if !@storage.should_skip_managed_index(storage.dialect, idx, eff_ignore) {
+          ddls.push(
+            compile_migration_managed_index_ddl(
+              storage.schema_dialect,
+              idx,
+              rel.column_by_property,
+            ),
+          )
+        }
       }
       ddls
     }
@@ -540,6 +551,7 @@ fn assert_dialect_capabilities_for_schema_plan(
   pre_catalog : DatabaseCatalog,
   dropped_tables~ : Map[String, Bool] = Map([]),
   next_storage~ : @storage.ERStorage? = None,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise MigrationError {
   if dialect != @driver.Dialect::Sqlite {
     return
@@ -606,7 +618,16 @@ fn assert_dialect_capabilities_for_schema_plan(
           None => ()
         }
       }
+      let eff_ignore = ignore_unsupported_index_methods ||
+        st.ignore_unsupported_index_methods
       for idx in st.table_map.managed_indexes() {
+        if @storage.should_skip_managed_index(
+            @driver.Dialect::Sqlite,
+            idx,
+            eff_ignore,
+          ) {
+          continue
+        }
         match idx.index_method {
           @core.IndexMethod::Gin =>
             raise MigrationError::DialectCapability(
@@ -1127,6 +1148,7 @@ async fn apply_pre_recompute_ddl_with_op_log(
   migration_id : String,
   now_ms : Int64,
   dropped_tables~ : Map[String, Bool] = Map([]),
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise MigrationError {
   let pre_catalog = introspect_database_catalog(driver)
   let prev_tables : Map[String, StorageTableManifest] = Map([])
@@ -1202,7 +1224,12 @@ async fn apply_pre_recompute_ddl_with_op_log(
     )
   }
   for m in target_entity_mappings {
-    for pair in compile_migration_new_entity_pre_indexes_with_keys(storage, m) {
+    for
+      pair in compile_migration_new_entity_pre_indexes_with_keys(
+        storage,
+        m,
+        ignore_unsupported_index_methods~,
+      ) {
       let (idx_tag, idx_sql) = pair
       run_logged_ddl(
         "pre-ddl:entity-index:" + m.table_name + ":" + idx_tag,
@@ -1226,7 +1253,11 @@ async fn apply_pre_recompute_ddl_with_op_log(
               !pre_catalog.tables.contains(table_name)
             if is_new_join {
               seen_join_tables.set(table_name, true)
-              let ddls = compile_migration_join_table_sql(storage, r)
+              let ddls = compile_migration_join_table_sql(
+                storage,
+                r,
+                ignore_unsupported_index_methods~,
+              )
               let tbl_exists = pre_catalog.tables.contains(table_name)
               if ddls.length() > 0 {
                 run_logged_ddl(
@@ -1890,13 +1921,19 @@ async fn reconcile_post_recompute_managed_indexes_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   previous_manifest : MigrationManifest,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise MigrationError {
   let d = tx.dialect()
   let catalog = introspect_database_catalog_in_tx(tx)
   let declared_indexes = storage.table_map.managed_indexes()
   let declared_keys : Map[String, Bool] = Map([])
+  let eff_ignore = ignore_unsupported_index_methods ||
+    storage.ignore_unsupported_index_methods
 
   for spec in declared_indexes {
+    if @storage.should_skip_managed_index(d, spec, eff_ignore) {
+      continue
+    }
     declared_keys.set(spec.table_name + "\u0000" + spec.physical_name, true)
     let col_map = resolve_column_map_for_managed_index(storage.table_map, spec)
     let cat_tbl = match catalog.tables.get(spec.table_name) {
@@ -1966,7 +2003,9 @@ async fn reconcile_post_recompute_managed_indexes_in_tx(
   // Verify zero missing or drifted secondary indexes after reconciliation
   let post_catalog = introspect_database_catalog_in_tx(tx)
   let violations = find_managed_index_reconciliation_violations(
-    storage, post_catalog,
+    storage,
+    post_catalog,
+    ignore_unsupported_index_methods=eff_ignore,
   )
   if violations.length() > 0 {
     let reasons = violations.map(fn(v) { v.reason })

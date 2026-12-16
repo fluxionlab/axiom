@@ -232,6 +232,7 @@ pub using @storage {
   encode_decimal_for_column,
   external_blob_ref_marker_key,
   external_blob_uri_prefix,
+  is_index_method_supported,
   is_local_only_match_exp,
   managed_check_constraint_name,
   managed_identity_index_name,
@@ -248,6 +249,7 @@ pub using @storage {
   sanitize_secret_text,
   sanitize_storage_error,
   sha256_bytes_hex,
+  should_skip_managed_index,
   utf8_decode_bytes,
   utf8_encode_string,
 }
@@ -287,9 +289,12 @@ pub using @runtime {
   type InMemoryTelemetrySink,
   type IncrementalPlan,
   type InteractionContext,
+  type LockRecordTarget,
   type ManualClock,
   type NodeId,
+  type PiiErasureHookContext,
   type PiiErasureMode,
+  type PiiErasureSnapshot,
   type PostCommitContext,
   type PostCommitPhase,
   type PostCommitPhaseFailure,
@@ -658,11 +663,12 @@ pub fn new_managed_controller(
 pub async fn ManagedRuntime::setup(
   self : ManagedRuntime,
   mode~ : SetupMode = SetupMode::Default,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise RuntimeError {
-  if mode == SetupMode::Default {
+  if mode == SetupMode::Default && !ignore_unsupported_index_methods {
     self.controller.setup()
   } else {
-    self.controller.setup_with_mode(mode)
+    self.controller.setup_with_mode(mode, ignore_unsupported_index_methods~)
   }
 }
 
@@ -675,6 +681,18 @@ pub async fn ManagedRuntime::create_fact(
   data : Map[String, SqlValue],
 ) -> Record raise RuntimeError {
   self.controller.create_fact(entity_name, data)
+}
+
+///|
+/// Batch-creates fact records in a single transaction through the managed controller,
+/// enforcing `DerivedFieldGuard` and propagating reactive computations and attached
+/// engine hooks in one coalesced pass.
+pub async fn ManagedRuntime::create_facts_batch(
+  self : ManagedRuntime,
+  entity_name : String,
+  rows : Array[Map[String, SqlValue]],
+) -> Array[Record] raise RuntimeError {
+  self.controller.create_facts_batch(entity_name, rows)
 }
 
 ///|

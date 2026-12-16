@@ -37,6 +37,7 @@ fn AverageHandle::from_table_map(
   callbacks : ComputationCallbacks?,
   join_key~ : @core.JoinKeySpec? = None,
   schema~ : @core.Schema? = None,
+  auto_create_host~ : Bool = false,
 ) -> AverageHandle {
   let value_fields = if spec.value_field.length() > 0 {
     [spec.value_field]
@@ -53,6 +54,7 @@ fn AverageHandle::from_table_map(
     spec.callback_name is Some(_),
     table_map,
     join_key~,
+    auto_create_host~,
   )
   let (local_filter_keys, filter_is_local, nested_filter_deps) = analyze_agg_filter(
     binding,

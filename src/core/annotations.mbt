@@ -23,6 +23,37 @@ pub(all) enum FieldSensitivity {
   Public
   Secret
   Pii(subject_kind~ : String, subject_key_path~ : String)
+  SecretPii(subject_kind~ : String, subject_key_path~ : String)
+}
+
+///|
+/// Returns true when this sensitivity requires redaction from responses, events,
+/// caches, outbox payloads, and error channels (`Secret` or `SecretPii`).
+pub fn FieldSensitivity::is_secret(self : FieldSensitivity) -> Bool {
+  match self {
+    Secret | SecretPii(..) => true
+    Public | Pii(..) => false
+  }
+}
+
+///|
+/// Returns `Some((subject_kind, subject_key_path))` when this field carries
+/// subject-owned PII governed by `Controller::erase_subject` (`Pii` or `SecretPii`).
+pub fn FieldSensitivity::pii_target(
+  self : FieldSensitivity,
+) -> (String, String)? {
+  match self {
+    Pii(subject_kind~, subject_key_path~)
+    | SecretPii(subject_kind~, subject_key_path~) =>
+      Some((subject_kind, subject_key_path))
+    Public | Secret => None
+  }
+}
+
+///|
+/// Returns true when this sensitivity carries subject-owned PII (`Pii` or `SecretPii`).
+pub fn FieldSensitivity::is_pii(self : FieldSensitivity) -> Bool {
+  self.pii_target() is Some(_)
 }
 
 ///|
@@ -68,6 +99,7 @@ pub(all) struct IndexSpec {
   unique : Bool
   where_clause : BoolExp?
   index_method : IndexMethod
+  skip_if_unsupported : Bool
 }
 
 ///|
@@ -77,8 +109,9 @@ pub fn IndexSpec::new(
   unique~ : Bool = false,
   where_clause~ : BoolExp? = None,
   index_method~ : IndexMethod = IndexMethod::BTree,
+  skip_if_unsupported~ : Bool = false,
 ) -> IndexSpec {
-  { name, columns, unique, where_clause, index_method, }
+  { name, columns, unique, where_clause, index_method, skip_if_unsupported, }
 }
 
 ///|

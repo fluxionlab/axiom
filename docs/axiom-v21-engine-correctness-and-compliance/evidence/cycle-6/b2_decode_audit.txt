@@ -1,0 +1,96 @@
+=== B2 POPULATION CENSUS: rg 'Record::new|RelatedRecord::new|tx\.query|driver\.query' src/storage/ (non-test) ===
+src/storage/idempotency.mbt:202:  let rows = tx.query(sql, [
+src/storage/idempotency.mbt:303:      let colliding = tx.query(check_sql, [
+src/storage/idempotency.mbt:476:    let rows = tx.query(sql, params) catch {
+src/storage/relation_writes.mbt:150:          Record::new(
+src/storage/relation_writes.mbt:168:    async fn(sql, params) { tx.query(sql, params) },
+src/storage/relation_writes.mbt:379:          Record::new(
+src/storage/relation_writes.mbt:397:    async fn(sql, params) { driver.query(sql, params) },
+src/storage/relation_writes.mbt:534:      tx.query(sel_sql, sel_params) catch {
+src/storage/relation_writes.mbt:555:    let old_rec = Record::new(fields=old_fields)
+src/storage/er_storage.mbt:269:      let rows = tx.query(sql, []) catch {
+src/storage/er_storage.mbt:293:          tx.query(sql, params)
+src/storage/er_storage.mbt:320:      let rows = tx.query(sql, [@driver.SqlValue::Int(count.to_int64())]) catch {
+src/storage/er_storage.mbt:351:          tx.query(sql, params)
+src/storage/er_storage.mbt:378:          async fn(sql, params) { tx.query(sql, params) },
+src/storage/er_storage.mbt:615:        driver.query(sql, params)
+src/storage/er_storage.mbt:619:          async fn(sql, params) { driver.query(sql, params) },
+src/storage/er_storage.mbt:627:        driver.query(sql, params)
+src/storage/er_storage.mbt:880:        let created = Record::new(fields=stored_fields)
+src/storage/er_storage.mbt:941:      let created = Record::new(fields=stored_fields)
+src/storage/er_storage.mbt:1316:    let created = Record::new(fields=item.stored_fields)
+src/storage/er_storage.mbt:2331:        let rr = RelatedRecord::new(fields=pair.0)
+src/storage/er_storage.mbt:2339:      let rr = RelatedRecord::new(fields=rows_for_parent[0].0)
+src/storage/er_storage.mbt:2457:    out.push(Record::new(fields=visible))
+src/storage/er_storage.mbt:2482:    async fn(sql, params) { tx.query(sql, params) },
+src/storage/er_storage.mbt:2845:      let rows = tx.query(sql, params) catch {
+src/storage/er_storage.mbt:2858:        updated_records.push(Record::new(fields=decoded))
+src/storage/er_storage.mbt:3029:        let rows = tx.query(sql, params) catch {
+src/storage/er_storage.mbt:3041:            Record::new(
+src/storage/er_storage.mbt:3270:                let rows = tx.query(q, [@driver.SqlValue::Text(cur_id)]) catch {
+src/storage/er_storage.mbt:3289:                let rows = tx.query(q, [@driver.SqlValue::Text(cur_id)]) catch {
+src/storage/er_storage.mbt:3591:            let rows = tx.query(sel_sql, params) catch {
+src/storage/er_storage.mbt:3599:              let link_rec = Record::new(fields=decoded)
+src/storage/er_storage.mbt:3720:          let rows = tx.query(sel_sql, params) catch {
+src/storage/er_storage.mbt:3911:        let del_rows = tx.query(del_sql, params) catch {
+src/storage/er_storage.mbt:4417:      let link_rec = Record::new(fields=stored_fields)
+src/storage/er_storage.mbt:4611:        let old_link = Record::new(fields=decoded)
+src/storage/er_storage.mbt:4830:          Record::new(
+src/storage/er_storage.mbt:5007:            out.push(Record::new(fields~))
+src/storage/er_storage.mbt:5025:    async fn(sql, params) { tx.query(sql, params) },
+src/storage/er_storage.mbt:5042:    async fn(sql, params) { driver.query(sql, params) },
+src/storage/er_storage.mbt:5061:    async fn(sql, params) { driver.query(sql, params) },
+src/storage/types.mbt:103:pub fn RelatedRecord::new(
+src/storage/types.mbt:243:pub fn Record::new(
+src/storage/concurrency_primitives.mbt:247:      let rows = tx.query(sql, params) catch {
+src/storage/concurrency_primitives.mbt:258:        let new_rec = Record::new(
+src/storage/concurrency_primitives.mbt:387:      let rows = tx.query(sql, params) catch {
+src/storage/concurrency_primitives.mbt:411:      let new_rec = Record::new(
+src/storage/concurrency_primitives.mbt:698:  let rows = tx.query(sql, params) catch {
+src/storage/concurrency_primitives.mbt:717:  let new_rec = Record::new(
+src/storage/concurrency_primitives.mbt:1019:  let rows = tx.query(sql, params) catch {
+src/storage/concurrency_primitives.mbt:1033:    let created = Record::new(
+src/storage/concurrency_primitives.mbt:1355:    let rows = tx.query(sql, params) catch {
+src/storage/concurrency_primitives.mbt:1369:      let created = Record::new(
+src/storage/concurrency_primitives.mbt:1675:      let rows = tx.query(sql, params) catch {
+src/storage/concurrency_primitives.mbt:1688:        let rec = Record::new(fields=decoded)
+src/storage/concurrency_primitives.mbt:1790:        let rows = tx.query(sql, params) catch {
+src/storage/concurrency_primitives.mbt:1805:          let new_rec = Record::new(fields=decoded)
+src/storage/global_state.mbt:290:    let rows = tx.query(select_sql, [@driver.SqlValue::Text(key)]) catch {
+src/storage/global_state.mbt:312:  let rows = tx.query(sql, [@driver.SqlValue::Text(key)]) catch {
+src/storage/global_state.mbt:331:  let rows = driver.query(sql, [@driver.SqlValue::Text(key)]) catch {
+src/storage/sql_compiler.mbt:3105:  tx.query(sql, params) catch {
+src/storage/filtered_views.mbt:49:  Record::new(fields~)
+src/storage/filtered_views.mbt:423:    let rows = tx.query(sql, params) catch {
+src/storage/filtered_views.mbt:916:          let rec = Record::new(fields=decoded)
+src/storage/filtered_views.mbt:1111:          let rec = Record::new(fields=decoded)
+src/storage/pkg.generated.mbti:623:pub fn Record::new(fields? : Map[String, @driver.SqlValue], relations? : Map[String, HydratedRelation]) -> Self
+src/storage/pkg.generated.mbti:650:pub fn RelatedRecord::new(fields? : Map[String, @driver.SqlValue], nested_nodes? : Array[HydratedNode], nested_links? : Map[String, HydratedNodeLinks]) -> Self
+src/storage/rich_queries.mbt:239:    async fn(sql, params) { tx.query(sql, params) },
+src/storage/rich_queries.mbt:254:    async fn(sql, params) { driver.query(sql, params) },
+src/storage/rich_queries.mbt:900:    async fn(sql, params) { tx.query(sql, params) },
+src/storage/rich_queries.mbt:915:    async fn(sql, params) { driver.query(sql, params) },
+src/storage/rich_queries.mbt:1369:          Record::new(fields=extract_visible_fields(fields, visible_props)),
+src/storage/rich_queries.mbt:1515:          Record::new(fields=extract_visible_fields(fields, visible_props)),
+src/storage/rich_queries.mbt:1554:    async fn(sql, params) { tx.query(sql, params) },
+src/storage/rich_queries.mbt:1578:    async fn(sql, params) { driver.query(sql, params) },
+src/storage/atomic.mbt:228:      let rows = tx.query(sql, [delta_param, @driver.SqlValue::Text(record_id)]) catch {
+src/storage/atomic.mbt:303:          let rows = tx.query(upd_sql, [
+src/storage/atomic.mbt:383:          let rows = tx.query(upd_sql, [
+src/storage/atomic.mbt:480:        let rows = tx.query(sel_sql, [@driver.SqlValue::Text(record_id)]) catch {
+src/storage/atomic.mbt:555:        let rows = tx.query(sql, params) catch {
+src/storage/atomic.mbt:576:      let rows = tx.query(sel_sql, [@driver.SqlValue::Text(key)]) catch {
+src/storage/atomic.mbt:620:        let inserted = tx.query(ins_sql, encode_global_params(key, next)) catch {
+src/storage/atomic.mbt:667:        let updated = tx.query(upd_sql, upd_params) catch {
+
+=== NORMALIZATION HELPERS IN src/storage/sql_compiler.mbt ===
+15:fn normalize_value_for_column(
+62:fn ERStorage::decode_value_for_column(
+102:fn find_column_by_physical_name(
+119:fn ERStorage::decode_row_to_fields(
+
+=== VERIFICATION SUMMARY ===
+- Every entity/relation Record::new and RelatedRecord::new construction decodes values via ERStorage::decode_row_to_fields or ERStorage::decode_value_for_column (create/create_batch/create_relation via encode_value_for_column -> decode_value_for_column; find/update/delete/find_relations/hydrate_relation/filtered_views/concurrency_primitives/relation_writes via decode_row_to_fields; find_page/aggregate/atomic via decode_value_for_column).
+- decode_row_to_fields resolves by logical property name first and falls back to physical column_name lookup.
+- normalize_value_for_column normalizes Bool Int(n) -> Bool(n != 0L) and Float Int(i) -> Float(i.to_double()).
+- Non-entity/system-table queries (idempotency.mbt, global_state.mbt, er_storage.mbt ID sequence sync, delete RETURNING id) only read framework metadata or string IDs.

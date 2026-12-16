@@ -2155,15 +2155,9 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
   lease_owner : String,
   effective_now : Int64,
   err_msg : String,
+  secret_values~ : Array[String] = [],
 ) -> DrainTriggerOutcome? raise AsyncError {
   let new_attempts = entry.attempts + 1
-  let structured_err = encode_structured_outbox_error(
-    err_msg,
-    None,
-    new_attempts,
-    effective_now,
-    lease_owner,
-  )
   let supports_for_update = controller.capabilities().supports_for_update
   let fail_opts = @runtime.DispatchOptions::new(
     isolation=@driver.IsolationLevel::ReadCommitted,
@@ -2422,6 +2416,27 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
             }
         }
       }
+
+      let all_secrets = secret_values.copy()
+      collect_target_record_secrets_in_tx(
+        controller.schema,
+        controller.storage.table_map,
+        tx,
+        entry.host_entity,
+        entry.record_id,
+        None,
+        all_secrets,
+      )
+      let sanitized_err_msg = @storage.sanitize_secret_text(
+        err_msg, all_secrets,
+      )
+      let structured_err = encode_structured_outbox_error(
+        sanitized_err_msg,
+        None,
+        new_attempts,
+        effective_now,
+        lease_owner,
+      )
 
       let d = tx.dialect()
       let qtable = d.quote_identifier(scheduled_trigger_table_name)

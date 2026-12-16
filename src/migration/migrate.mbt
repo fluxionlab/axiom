@@ -607,6 +607,7 @@ async fn MigrationEngine::migrate_with_lock(
     pre_catalog,
     dropped_tables~,
     next_storage=Some(controller.storage),
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
   )
 
   if options.dry_run {
@@ -683,6 +684,7 @@ async fn MigrationEngine::migrate_with_lock(
       run.id,
       next_ts(),
       dropped_tables~,
+      ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
     )
 
     heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
@@ -772,6 +774,7 @@ async fn MigrationEngine::migrate_with_lock(
             controller.storage,
             tx,
             previous_manifest,
+            ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
           )
           check_fault_opt(
             options.fault_injector,
@@ -927,6 +930,7 @@ async fn MigrationEngine::migrate_with_lock(
             controller.storage,
             tx,
             previous_manifest,
+            ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
           )
 
           check_fault_opt(

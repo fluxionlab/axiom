@@ -22,6 +22,35 @@ pub(all) struct ManagedIndexSpec {
   where_clause : @core.BoolExp?
   index_method : @core.IndexMethod
   source : ManagedIndexSource
+  skip_if_unsupported : Bool
+}
+
+///|
+/// Returns whether `dialect` natively supports creating secondary indexes with `method_`.
+pub fn is_index_method_supported(
+  dialect : @driver.Dialect,
+  method_ : @core.IndexMethod,
+) -> Bool {
+  match (dialect, method_) {
+    (_, @core.IndexMethod::BTree) => true
+    (@driver.Dialect::Postgres, @core.IndexMethod::Gin) => true
+    (@driver.Dialect::Postgres, @core.IndexMethod::Hnsw(..)) => true
+    (@driver.Dialect::Sqlite, @core.IndexMethod::Gin) => false
+    (@driver.Dialect::Sqlite, @core.IndexMethod::Hnsw(..)) => false
+  }
+}
+
+///|
+/// Returns `true` when `spec` uses an index method unsupported by `dialect` AND
+/// either per-index `spec.skip_if_unsupported` or runtime-level `ignore_unsupported_index_methods`
+/// is enabled.
+pub fn should_skip_managed_index(
+  dialect : @driver.Dialect,
+  spec : ManagedIndexSpec,
+  ignore_unsupported_index_methods : Bool,
+) -> Bool {
+  !is_index_method_supported(dialect, spec.index_method) &&
+  (spec.skip_if_unsupported || ignore_unsupported_index_methods)
 }
 
 ///|

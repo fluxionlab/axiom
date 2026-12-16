@@ -1,0 +1,14 @@
+=== BATCH 260 PERF & FULL-STACK (native) ===
+PERF_CREATE_FACTS_BATCH_260[sqlite]: batch_ms=2 single_260_ms=22
+PERF_CREATE_FACTS_BATCH_260[postgres]: batch_ms=6 single_260_ms=275
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:452 ("top-level @axiom facade re-exports unsupported index method degradation helpers and ManagedRuntime config") ok
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:292 ("create_facts_batch end-to-end with IVM, Outbox, ExternalProcess, ScheduledTrigger, and SAVEPOINT (SQLite & Postgres)") ok
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:440 ("create_facts_batch 260-row single-transaction IVM benchmark (SQLite & Postgres)") ok
+Total tests: 3, passed: 3, failed: 0.
+=== BATCH 260 PERF & FULL-STACK (js) ===
+PERF_CREATE_FACTS_BATCH_260[sqlite]: batch_ms=3 single_260_ms=34
+PERF_CREATE_FACTS_BATCH_260[postgres]: batch_ms=8 single_260_ms=307
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:452 ("top-level @axiom facade re-exports unsupported index method degradation helpers and ManagedRuntime config") ok
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:292 ("create_facts_batch end-to-end with IVM, Outbox, ExternalProcess, ScheduledTrigger, and SAVEPOINT (SQLite & Postgres)") ok
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:440 ("create_facts_batch 260-row single-transaction IVM benchmark (SQLite & Postgres)") ok
+Total tests: 3, passed: 3, failed: 0.

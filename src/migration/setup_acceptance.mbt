@@ -516,12 +516,18 @@ fn make_managed_index_violation(
 fn find_managed_index_reconciliation_violations(
   storage : @storage.ERStorage,
   catalog : DatabaseCatalog,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Array[SchemaSupersetViolation] raise MigrationError {
   let violations : Array[SchemaSupersetViolation] = []
   let declared_specs = storage.table_map.managed_indexes()
   let declared_keys : Map[String, Bool] = Map([])
+  let eff_ignore = ignore_unsupported_index_methods ||
+    storage.ignore_unsupported_index_methods
 
   for spec in declared_specs {
+    if @storage.should_skip_managed_index(storage.dialect, spec, eff_ignore) {
+      continue
+    }
     let key = spec.table_name + "\u0000" + spec.physical_name
     declared_keys.set(key, true)
     let lpath = spec.record_name + "." + spec.index_name
@@ -890,6 +896,7 @@ async fn find_catalog_superset_violations(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
   declared_manifest : MigrationManifest,
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Array[SchemaSupersetViolation] raise MigrationError {
   let catalog = introspect_database_catalog(driver)
   let violations : Array[SchemaSupersetViolation] = []
@@ -988,7 +995,9 @@ async fn find_catalog_superset_violations(
 
   // 4. Reconcile managed secondary indexes against live catalog
   let idx_violations = find_managed_index_reconciliation_violations(
-    storage, catalog,
+    storage,
+    catalog,
+    ignore_unsupported_index_methods~,
   )
   for v in idx_violations {
     violations.push(v)
@@ -1020,13 +1029,18 @@ fn format_superset_error_message(
 /// High-level schema migration and setup acceptance coordinator.
 pub struct MigrationEngine {
   priv function_versions : Map[String, String]
+  priv ignore_unsupported_index_methods : Bool
 }
 
 ///|
 pub fn MigrationEngine::new(
   function_versions~ : Map[String, String] = Map([]),
+  ignore_unsupported_index_methods~ : Bool = false,
 ) -> MigrationEngine {
-  { function_versions: function_versions.copy(), }
+  {
+    function_versions: function_versions.copy(),
+    ignore_unsupported_index_methods,
+  }
 }
 
 ///|
@@ -1051,6 +1065,7 @@ pub async fn MigrationEngine::create_migration_baseline(
     controller.storage,
     controller.driver(),
     declared,
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
   )
   if catalog_violations.length() > 0 {
     raise MigrationError::SchemaSuperset(
@@ -1098,8 +1113,10 @@ async fn MigrationEngine::run_install(
   controller : @runtime.Controller,
   declared : MigrationManifest,
 ) -> SetupOutcome raise MigrationError {
-  let _ = self
-  controller.setup_with_mode(@runtime.SetupMode::Install) catch {
+  controller.setup_with_mode(
+    @runtime.SetupMode::Install,
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+  ) catch {
     err =>
       raise MigrationError::InstallFailed(
         phase="controller_setup",
@@ -1199,6 +1216,7 @@ pub async fn MigrationEngine::setup(
               controller.storage,
               controller.driver(),
               declared,
+              ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
             )
             for v in cat_violations {
               violations.push(v)
@@ -1260,6 +1278,7 @@ pub async fn MigrationEngine::setup(
 /// `Controller::setup_with_mode(...)` directly enforce `_MigrationManifest_` acceptance.
 pub struct MigrationSetupHook {
   priv function_versions : Map[String, String]
+  priv ignore_unsupported_index_methods : Bool
   priv options : SetupMigrationOptions
   priv mut last_error : MigrationError?
   priv mut last_mode : SetupManifestMode?
@@ -1272,6 +1291,7 @@ pub fn MigrationEngine::as_setup_hook(
 ) -> MigrationSetupHook {
   {
     function_versions: self.function_versions.copy(),
+    ignore_unsupported_index_methods: self.ignore_unsupported_index_methods,
     options,
     last_error: None,
     last_mode: None,
@@ -1387,7 +1407,12 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
         SetupManifestMode::DeclaredCompatible | SetupManifestMode::Accepted => {
           let violations : Array[SchemaSupersetViolation] = if acceptance.require_schema_superset {
             let v1 = find_model_superset_violations(declared, stored)
-            let v2 = find_catalog_superset_violations(storage, driver, declared) catch {
+            let v2 = find_catalog_superset_violations(
+              storage,
+              driver,
+              declared,
+              ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+            ) catch {
               err => {
                 self.last_error = Some(err)
                 raise @runtime.RuntimeError::Unsupported(err.message())

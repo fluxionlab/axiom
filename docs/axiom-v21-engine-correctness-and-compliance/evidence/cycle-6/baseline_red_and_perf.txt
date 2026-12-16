@@ -1,0 +1,8 @@
+=== BASELINE BEFORE derived_fields CACHE (native) ===
+PERF_DERIVED_FIELDS_48_ENTITIES: iterations=10 total_ms=650 avg_ms=65 hash=a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3
+[fluxionlab/axiom] test migration/v21_schema_perf_and_index_degradation_wbtest.mbt:93 ("compiled derived_fields cache benchmark on 48-entity multi-module schema") ok
+Total tests: 1, passed: 1, failed: 0.
+=== BASELINE BEFORE derived_fields CACHE (js) ===
+PERF_DERIVED_FIELDS_48_ENTITIES: iterations=10 total_ms=494 avg_ms=49 hash=a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3
+[fluxionlab/axiom] test migration/v21_schema_perf_and_index_degradation_wbtest.mbt:93 ("compiled derived_fields cache benchmark on 48-entity multi-module schema") ok
+Total tests: 1, passed: 1, failed: 0.

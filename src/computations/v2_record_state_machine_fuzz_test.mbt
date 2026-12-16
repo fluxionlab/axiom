@@ -616,6 +616,14 @@ fn ref_rsm_apply_single(
     }
   }
   match exp_ver {
+    None =>
+      return if is_strict {
+        V2RsmExpectedOutcome::ExpectConflict(
+          @runtime.ConcurrencyConflictKind::VersionConflict,
+        )
+      } else {
+        V2RsmExpectedOutcome::ExpectSkipped
+      }
     Some(ev) if ev != ref_order.version =>
       return if is_strict {
         V2RsmExpectedOutcome::ExpectConflict(
@@ -624,9 +632,17 @@ fn ref_rsm_apply_single(
       } else {
         V2RsmExpectedOutcome::ExpectSkipped
       }
-    _ => ()
+    Some(_) => ()
   }
   match exp_fence {
+    None =>
+      return if is_strict {
+        V2RsmExpectedOutcome::ExpectConflict(
+          @runtime.ConcurrencyConflictKind::FenceLost,
+        )
+      } else {
+        V2RsmExpectedOutcome::ExpectSkipped
+      }
     Some(ef) if ef != ref_order.fence =>
       return if is_strict {
         V2RsmExpectedOutcome::ExpectConflict(
@@ -635,7 +651,7 @@ fn ref_rsm_apply_single(
       } else {
         V2RsmExpectedOutcome::ExpectSkipped
       }
-    _ => ()
+    Some(_) => ()
   }
 
   // Transition applies atomically!
@@ -1127,12 +1143,14 @@ async fn run_v2_rsm_fuzz_seed(
       let rb_orig = clone_ref_order(refs.get(id_b).unwrap())
       let ra_try = clone_ref_order(ra_orig)
       let rb_try = clone_ref_order(rb_orig)
+      let batch_exp_ver = Some(ra_orig.version)
+      let batch_exp_fence = Some(ra_orig.fence)
       let out_a = ref_rsm_apply_single(
         ra_try,
         "batch_approve",
         use_strict,
-        None,
-        None,
+        batch_exp_ver,
+        batch_exp_fence,
         "0.0000",
         "",
         "",
@@ -1142,8 +1160,8 @@ async fn run_v2_rsm_fuzz_seed(
         rb_try,
         "batch_approve",
         use_strict,
-        None,
-        None,
+        batch_exp_ver,
+        batch_exp_fence,
         "0.0000",
         "",
         "",
@@ -1191,7 +1209,11 @@ async fn run_v2_rsm_fuzz_seed(
         let _ = ctrl.dispatch(
           prefix + "_batch_approve",
           @runtime.InteractionContext::new(
-            payload=Map([("target_ids_csv", @driver.SqlValue::Text(csv))]),
+            payload=Map([
+              ("target_ids_csv", @driver.SqlValue::Text(csv)),
+              ("expected_version", @driver.SqlValue::Int(ra_orig.version)),
+              ("expected_fence", @driver.SqlValue::Int(ra_orig.fence)),
+            ]),
           ),
         )
       } catch {

@@ -1,0 +1,10 @@
+=== BEFORE REQ-01 FIX ===
+--- docker inspect axiom-pg-test image ---
+postgres:18
+--- check vector.control inside axiom-pg-test ---
+ls: cannot access '/usr/share/postgresql/*/extension/vector.control': No such file or directory
+--- check local pgvector image ---
+sha256:2ba9ca5f2e7daa0f0e7723cba1ee9167bab54efd3640516a44ac1a928dd67e7a
+--- test CREATE EXTENSION vector on current container ---
+ERROR:  extension "vector" is not available
+HINT:  The extension must first be installed on the system where PostgreSQL is running.

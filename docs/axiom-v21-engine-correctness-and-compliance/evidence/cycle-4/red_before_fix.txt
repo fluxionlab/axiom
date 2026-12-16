@@ -1,0 +1,8 @@
+[fluxionlab/axiom] test runtime/v21_erase_subject_compliance_test.mbt:611 ("v21 REQ-05 multi-subject (record_name, subject_key_path) bucketing isolation (SQLite)") failed: src/runtime/v21_erase_subject_compliance_test.mbt:187:3-190:4@fluxionlab/axiom FAILED: `Some(Text("[ANON_ALICE]")) != Some(Text("bob@example.com"))`
+diff:
+Some(Text(-"[ANON_ALICE]" +"bob@example.com"))
+[fluxionlab/axiom] test runtime/v21_erase_subject_compliance_test.mbt:618 ("v21 REQ-05 Pseudonymize overwrites RSM and ExternalProcess governed columns (SQLite)") failed: src/runtime/v21_erase_subject_compliance_test.mbt:486:3-486:44@fluxionlab/axiom FAILED: `0 != 1`
+diff:
+-0 +1
+[fluxionlab/axiom] test runtime/v21_erase_subject_compliance_test.mbt:625 ("v21 REQ-05 ExternalBlobRef post-commit reclamation on Pseudonymize (SQLite)") failed: src/runtime/v21_erase_subject_compliance_test.mbt:605:3-605:49@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 3, passed: 0, failed: 3.

@@ -125,6 +125,7 @@ pub struct ComputationContext {
   priv full_old_record_entities : Map[String, Bool]?
   priv active_owner : ComputationTarget?
   priv allow_external_process_fence : Bool
+  priv auto_created_host_events : Array[@storage.RecordMutationEvent]?
 }
 
 ///|
@@ -144,6 +145,7 @@ pub fn ComputationContext::new(
     full_old_record_entities: None,
     active_owner,
     allow_external_process_fence: false,
+    auto_created_host_events: None,
   }
 }
 
@@ -154,6 +156,7 @@ fn ComputationContext::with_full_old_record_entities(
   now_ms~ : Int64,
   hooks~ : Array[&RuntimeHook],
   full_old_record_entities : Map[String, Bool]?,
+  auto_created_host_events~ : Array[@storage.RecordMutationEvent]? = None,
 ) -> ComputationContext {
   {
     storage,
@@ -163,6 +166,7 @@ fn ComputationContext::with_full_old_record_entities(
     full_old_record_entities,
     active_owner: None,
     allow_external_process_fence: false,
+    auto_created_host_events,
   }
 }
 
@@ -181,6 +185,7 @@ fn ComputationContext::for_runtime_hook(
     full_old_record_entities: None,
     active_owner: None,
     allow_external_process_fence: true,
+    auto_created_host_events: None,
   }
 }
 
@@ -197,6 +202,7 @@ fn ComputationContext::with_owner_scope(
     full_old_record_entities: self.full_old_record_entities,
     active_owner: owner,
     allow_external_process_fence: false,
+    auto_created_host_events: self.auto_created_host_events,
   }
 }
 
@@ -716,6 +722,51 @@ pub async fn ComputationContext::delete_owned_relation(
 }
 
 ///|
+/// Idempotently ensures a `KeyEquiJoin` group host record exists for a `Property`
+/// computation targeting `host_entity` with `auto_create_host = true`.
+/// Enforces `active_owner == Some(Property(entity=host_entity, ..))`, records any
+/// newly emitted `Create` events into the active scheduler's propagation buffer,
+/// and returns `(host_record, created_in_this_tx)`.
+pub async fn ComputationContext::ensure_group_host_by_key(
+  self : ComputationContext,
+  host_entity : String,
+  key_properties : Array[String],
+  fields : Map[String, @driver.SqlValue],
+) -> (@storage.Record, Bool) raise RuntimeError {
+  match self.active_owner {
+    Some(ComputationTarget::Property(entity~, ..)) if entity == host_entity =>
+      ()
+    _ =>
+      raise RuntimeError::ComputationFailed(
+        computation="auto_create_host:" + host_entity,
+        message="ensure_group_host_by_key requires active Property owner on host entity '" +
+          host_entity +
+          "'",
+      )
+  }
+  let local_events : Array[@storage.RecordMutationEvent] = []
+  let (rec, created) = self.storage.ensure_record_by_key_in_tx(
+    self.tx,
+    host_entity,
+    key_properties,
+    fields,
+    local_events,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  if created {
+    match self.auto_created_host_events {
+      Some(buf) =>
+        for ev in local_events {
+          buf.push(ev)
+        }
+      None => ()
+    }
+  }
+  (rec, created)
+}
+
+///|
 /// Updates a single derived property on an entity or join-table relation row owned by
 /// the active `Property` or `Properties` computation scope.
 pub async fn ComputationContext::update_owned_property(
@@ -951,6 +1002,12 @@ pub(open) trait ComputationHandle {
     String?,
     @driver.SqlValue?,
   ) -> ComputationOutput raise RuntimeError
+  async fn compute_batch_incremental(
+    Self,
+    ComputationContext,
+    Array[@storage.RecordMutationEvent],
+    Map[String, Bool],
+  ) -> Array[@storage.RecordMutationEvent]? raise RuntimeError = _
   async fn apply_event(
     Self,
     ComputationContext,
@@ -968,6 +1025,16 @@ impl ComputationHandle with fn event_interaction_names(_self) {
 ///|
 impl ComputationHandle with fn watched_fields_for_source(_self, _source_record) {
   []
+}
+
+///|
+impl ComputationHandle with fn compute_batch_incremental(
+  _self,
+  _ctx,
+  _events,
+  _skip_hosts,
+) {
+  None
 }
 
 ///|
@@ -1457,6 +1524,53 @@ pub fn PiiErasureMode::delete() -> PiiErasureMode {
 }
 
 ///|
+/// Pre-erasure record snapshot captured before Phase B overwrite or deletion,
+/// with all Pass 4 `@secret` / `SecretPii` plaintext fields stripped.
+#derive(Eq, Debug)
+pub(all) struct PiiErasureSnapshot {
+  record_name : String
+  is_relation : Bool
+  record_id : String
+  record : @storage.Record
+  affected_columns : Array[String]
+}
+
+///|
+pub fn PiiErasureSnapshot::new(
+  record_name~ : String,
+  is_relation~ : Bool,
+  record_id~ : String,
+  record~ : @storage.Record,
+  affected_columns~ : Array[String] = [],
+) -> PiiErasureSnapshot {
+  { record_name, is_relation, record_id, record, affected_columns, }
+}
+
+///|
+/// Transactional context passed to `PiiErasureHook::on_erase_subject_with_context`,
+/// carrying redacted pre-erasure snapshots and deduplicated `ExternalBlobDescriptor`s
+/// scheduled for strict post-commit reclamation.
+#derive(Eq, Debug)
+pub(all) struct PiiErasureHookContext {
+  subject_kind : String
+  subject_id : String
+  mode : PiiErasureMode
+  before_snapshots : Array[PiiErasureSnapshot]
+  external_blobs : Array[@storage.ExternalBlobDescriptor]
+}
+
+///|
+pub fn PiiErasureHookContext::new(
+  subject_kind~ : String,
+  subject_id~ : String,
+  mode~ : PiiErasureMode,
+  before_snapshots~ : Array[PiiErasureSnapshot] = [],
+  external_blobs~ : Array[@storage.ExternalBlobDescriptor] = [],
+) -> PiiErasureHookContext {
+  { subject_kind, subject_id, mode, before_snapshots, external_blobs, }
+}
+
+///|
 /// Additive transactional hook trait enabling downstream modules (such as `_Outbox_`)
 /// to participate atomically in `@pii` subject erasure without reverse dependencies.
 pub(open) trait PiiErasureHook {
@@ -1467,6 +1581,16 @@ pub(open) trait PiiErasureHook {
     String,
     PiiErasureMode,
   ) -> Int32 raise RuntimeError
+  async fn on_erase_subject_with_context(
+    Self,
+    &@driver.TransactionConn,
+    PiiErasureHookContext,
+  ) -> Int32 raise RuntimeError = _
+}
+
+///|
+impl PiiErasureHook with fn on_erase_subject_with_context(self, tx, ctx) {
+  self.on_erase_subject(tx, ctx.subject_kind, ctx.subject_id, ctx.mode)
 }
 
 ///|

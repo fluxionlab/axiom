@@ -1,0 +1,16 @@
+=== core wasm-gc ===
+Total tests: 4, passed: 4, failed: 0.
+=== native new tests ===
+Total tests: 4, passed: 4, failed: 0.
+Total tests: 2, passed: 2, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 5, passed: 5, failed: 0.
+=== js new tests ===
+Total tests: 4, passed: 4, failed: 0.
+Total tests: 2, passed: 2, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 5, passed: 5, failed: 0.

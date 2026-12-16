@@ -648,6 +648,7 @@ fn SummationHandle::from_table_map(
   callbacks : ComputationCallbacks?,
   join_key~ : @core.JoinKeySpec? = None,
   schema~ : @core.Schema? = None,
+  auto_create_host~ : Bool = false,
 ) -> SummationHandle {
   let value_fields = if spec.value_field.length() > 0 {
     [spec.value_field]
@@ -665,6 +666,7 @@ fn SummationHandle::from_table_map(
     has_cb,
     table_map,
     join_key~,
+    auto_create_host~,
   )
   let (local_filter_keys, filter_is_local, nested_filter_deps) = analyze_agg_filter(
     binding,
@@ -955,6 +957,38 @@ pub impl @runtime.ComputationHandle for SummationHandle with fn compute_incremen
 }
 
 ///|
+pub impl @runtime.ComputationHandle for SummationHandle with fn compute_batch_incremental(
+  self,
+  ctx,
+  events,
+  skip_hosts,
+) {
+  if !self.use_sql_delta_pushdown ||
+    self.output_kind != AggNumericOutputKind::Int ||
+    !self.source_is_exact_int {
+    return None
+  }
+  let value_field = self.spec.value_field
+  try_coalesce_int_create_batch_delta(
+    ctx,
+    self.binding,
+    self.target_scope,
+    self.spec.match_exp,
+    self.spec.callback_name is Some(_),
+    events,
+    skip_hosts,
+    fn(rec) {
+      match rec.get(value_field) {
+        None | Some(@driver.SqlValue::Null) => Some(0L)
+        Some(@driver.SqlValue::Int(i)) => Some(i)
+        _ => None
+      }
+    },
+    self.trace,
+  )
+}
+
+///|
 pub impl @runtime.ComputationHandle for SummationHandle with fn apply_event(
   self,
   _ctx,
@@ -998,6 +1032,7 @@ fn WeightedSummationHandle::from_table_map(
   callbacks : ComputationCallbacks?,
   join_key~ : @core.JoinKeySpec? = None,
   schema~ : @core.Schema? = None,
+  auto_create_host~ : Bool = false,
 ) -> WeightedSummationHandle {
   let value_fields : Array[String] = []
   if spec.weight_field.length() > 0 {
@@ -1017,6 +1052,7 @@ fn WeightedSummationHandle::from_table_map(
     has_cb,
     table_map,
     join_key~,
+    auto_create_host~,
   )
   let (local_filter_keys, filter_is_local, nested_filter_deps) = analyze_agg_filter(
     binding,
