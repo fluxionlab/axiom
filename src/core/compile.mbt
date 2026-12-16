@@ -1794,6 +1794,44 @@ fn validate_external_processes(
         )
       _ => ()
     }
+    for prop in ep.co_owned_properties {
+      if find_declared_property_on_record(ep.host_entity, prop, idx) is None {
+        raise SchemaError::UnknownReference(
+          owner_kind="ExternalProcessSpec",
+          owner_name=ep.name,
+          ref_kind="Property",
+          ref_name="\{ep.host_entity}.\{prop}",
+        )
+      }
+      if prop == ep.attempt_fence_property {
+        raise SchemaError::InvalidExternalProcess(
+          process=ep.name,
+          detail="co_owned_properties cannot include exclusive attempt_fence_property '\{prop}'",
+        )
+      }
+    }
+    match ep.settle_host_match {
+      Some(expr) => {
+        if bool_exp_contains_hierarchy_match(expr) {
+          raise SchemaError::InvalidExternalProcess(
+            process=ep.name,
+            detail="settle_host_match does not allow HierarchyMatch",
+          )
+        }
+        validate_record_match_exp(
+          "ExternalProcessSpec.settle_host_match",
+          ep.name,
+          ep.host_entity,
+          expr,
+          idx.entity_map,
+          idx.relation_map,
+          idx.entity_prop_maps,
+          idx.entity_rel_props,
+          idx.relation_prop_maps,
+        )
+      }
+      None => ()
+    }
     let host_known = collect_known_fields_for_record(ep.host_entity, idx)
     let all_patch_lists = [
       ep.on_started,
@@ -2164,6 +2202,7 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
   let owner_map : Map[String, String] = Map([])
   let rsm_state_owners : Map[String, (String, RecordStateMachineSpec)] = Map([])
   let rsm_all_owners : Map[String, String] = Map([])
+  let data_based_owners : Map[String, String] = Map([])
   let exclusive_fence_owners : Map[String, String] = Map([])
   let port_owners : Map[String, String] = Map([])
 
@@ -2197,6 +2236,14 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
         None => owner_map[target_key] = label
       }
     }
+    if !b.spec.is_event_based() {
+      for pair in binding_owned_property_pairs(b) {
+        let (rec, prop) = pair
+        for owner_rec in schema.merged_record_owners(rec) {
+          data_based_owners["property:" + owner_rec + "." + prop] = label
+        }
+      }
+    }
     match (b.spec, binding_owner_record(b.target)) {
       (RecordStateMachine(rsm), Some(host)) => {
         let sk = "property:" + host + "." + rsm.state_property
@@ -2218,8 +2265,8 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
     seen_binding_ids[b.id] = true
   }
 
-  // 3. ExternalProcessSpec: strictly exclusive `attempt_fence_property`, controlled
-  //    `state_property` co-ownership, and Theorem 1 tracking of all `on_*` patch columns.
+  // 3a. ExternalProcessSpec: reserve all strictly exclusive `attempt_fence_property`
+  //     columns first so declaration order never allows cross-process co-ownership.
   for ep in schema.external_processes {
     let ep_label = "external_process:" + ep.name
     let fence_key = "property:" +
@@ -2238,6 +2285,12 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
         exclusive_fence_owners[fence_key] = ep_label
       }
     }
+  }
+
+  // 3b. ExternalProcessSpec: controlled `state_property` co-ownership, Theorem 1 tracking
+  //     of all `on_*` patch columns, and controlled `co_owned_properties` validation.
+  for ep in schema.external_processes {
+    let ep_label = "external_process:" + ep.name
     match ep.state_property {
       None => ()
       Some(sp) => {
@@ -2315,6 +2368,47 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
                 }
             }
         }
+      }
+    }
+    let seen_co_props : Map[String, Bool] = Map([])
+    for prop in ep.co_owned_properties {
+      if seen_co_props.contains(prop) {
+        continue
+      }
+      seen_co_props[prop] = true
+      let pk = "property:" + ep.host_entity + "." + prop
+      match exclusive_fence_owners.get(pk) {
+        Some(first_owner) =>
+          raise SchemaError::DuplicateDerivedOwner(
+            target=pk,
+            first_owner~,
+            second_owner=ep_label,
+          )
+        None => ()
+      }
+      match data_based_owners.get(pk) {
+        Some(first_owner) =>
+          raise SchemaError::InvalidExternalProcess(
+            process=ep.name,
+            detail="co_owned_properties cannot include DataBased derived property '\{ep.host_entity}.\{prop}' owned by '\{first_owner}'",
+          )
+        None => ()
+      }
+      match owner_map.get(pk) {
+        None => {
+          owner_map[pk] = ep_label
+          port_owners[pk] = ep_label
+        }
+        Some(first_owner) =>
+          if rsm_all_owners.contains(pk) || port_owners.contains(pk) {
+            ()
+          } else {
+            raise SchemaError::DuplicateDerivedOwner(
+              target=pk,
+              first_owner~,
+              second_owner=ep_label,
+            )
+          }
       }
     }
   }

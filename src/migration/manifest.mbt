@@ -1262,6 +1262,19 @@ fn encode_external_process_spec(ep : @core.ExternalProcessSpec) -> Json {
   obj.set("on_failed", encode_field_patches_sorted(ep.on_failed))
   obj.set("on_cancelled", encode_field_patches_sorted(ep.on_cancelled))
   obj.set("on_expired", encode_field_patches_sorted(ep.on_expired))
+  if ep.co_owned_properties.length() > 0 {
+    let deduped : Array[String] = []
+    for p in sorted_strings(ep.co_owned_properties) {
+      if deduped.length() == 0 || deduped[deduped.length() - 1] != p {
+        deduped.push(p)
+      }
+    }
+    obj.set("co_owned_properties", string_array_to_json(deduped))
+  }
+  match ep.settle_host_match {
+    Some(m) => obj.set("settle_host_match", encode_bool_exp(m))
+    None => ()
+  }
   Json::object(obj)
 }
 

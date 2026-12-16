@@ -291,6 +291,7 @@ pub struct ActionWriteContext {
   priv isolation : @driver.IsolationLevel
   priv supports_for_update : Bool
   priv interaction_name : String
+  priv interaction_visibility : @core.InteractionVisibility
   priv hooks : Array[&RuntimeHook]
   priv full_old_record_entities : Map[String, Bool]
   priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
@@ -324,7 +325,11 @@ pub async fn ActionWriteContext::create_fact(
     ) {
     self.touched_secret_values.push(sv)
   }
-  self.derived_guard.check_write(entity_name, data)
+  self.derived_guard.check_action_create(
+    entity_name,
+    data,
+    self.interaction_visibility,
+  )
   let eff_data = materialize_rsm_initial_fields(self.storage, entity_name, data)
   self.storage.create_in_tx(self.tx, entity_name, eff_data, self.events) catch {
     err => raise RuntimeError::Storage(err)
@@ -350,7 +355,11 @@ pub async fn ActionWriteContext::create_facts_batch(
       ) {
       self.touched_secret_values.push(sv)
     }
-    self.derived_guard.check_write(entity_name, data)
+    self.derived_guard.check_action_create(
+      entity_name,
+      data,
+      self.interaction_visibility,
+    )
   }
   let eff_rows = materialize_rsm_initial_fields_batch(
     self.storage,
@@ -378,7 +387,12 @@ pub async fn ActionWriteContext::update_fact(
     ) {
     self.touched_secret_values.push(sv)
   }
-  self.derived_guard.check_write(entity_name, patch)
+  self.derived_guard.check_action_update(
+    entity_name,
+    match_exp,
+    patch,
+    self.interaction_visibility,
+  )
   let policy = if has_tx_baseline_for_entity(
       self.storage,
       self.tx_baseline_snapshots,
@@ -2956,6 +2970,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           isolation: attempt_isolation,
           supports_for_update: use_for_update,
           interaction_name,
+          interaction_visibility: interaction.visibility,
           hooks: self.hooks,
           full_old_record_entities: dyn_full,
           tx_baseline_snapshots: Map([]),

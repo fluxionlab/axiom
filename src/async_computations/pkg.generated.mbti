@@ -339,6 +339,7 @@ pub(all) enum SettleOutcome {
   StaleAttemptIgnored(process_name~ : String, host_entity~ : String, record_id~ : String, expected_fence~ : Int64, actual_fence~ : Int64?)
   AlreadySettled(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64, settled_as~ : String)
   HostNotFound(process_name~ : String, host_entity~ : String, record_id~ : String)
+  HostConditionUnsatisfied(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64)
 }
 
 // Type aliases

@@ -3967,6 +3967,41 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
         }
         None => ()
       }
+      if proc.settle_host_match is Some(_) {
+        let settle_ok = check_external_process_settle_host_match_in_tx(
+          controller.storage,
+          tx,
+          proc,
+          entry.record_id,
+          host_rec.fields,
+        )
+        if !settle_ok {
+          let _ = mark_trigger_status_in_tx(
+            tx,
+            entry.id,
+            lease_owner,
+            ScheduledTriggerStatus::StaleFenceSkipped,
+            effective_now,
+            expected_lease_expires_at_ms=entry.lease_expires_at_ms,
+          )
+          return (
+            Some(
+              DrainTriggerOutcome::StaleFenceSkipped(
+                trigger_id=entry.id,
+                trigger_key=entry.trigger_key,
+                trigger_kind=entry.trigger_kind,
+                spec_name=entry.spec_name,
+                host_entity=entry.host_entity,
+                record_id=entry.record_id,
+                expected_fence=entry.generation_fence,
+                actual_fence~,
+                reason="external process settle_host_match unsatisfied",
+              ),
+            ),
+            [],
+          )
+        }
+      }
 
       let event_fields = payload_json_to_sql_map(entry.payload)
       let eval_ctx = PatchEvalContext::new(

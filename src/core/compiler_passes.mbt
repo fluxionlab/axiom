@@ -2482,6 +2482,13 @@ fn run_passes_3_4_records(
       known_fields_cache,
       live_map,
     )
+    add_match_exp_live_old(
+      ep.host_entity,
+      ep.settle_host_match,
+      idx,
+      known_fields_cache,
+      live_map,
+    )
   }
   for st in schema.scheduled_triggers {
     add_live_old_col(

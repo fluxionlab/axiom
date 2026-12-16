@@ -351,6 +351,9 @@ fn compute_derived_fields_cache(
         add(ep.host_entity, pf.property)
       }
     }
+    for prop in ep.co_owned_properties {
+      add(ep.host_entity, prop)
+    }
   }
   for st in schema.scheduled_triggers {
     for pf in st.on_due_patches {

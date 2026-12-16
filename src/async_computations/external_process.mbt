@@ -69,6 +69,12 @@ pub(all) enum SettleOutcome {
     host_entity~ : String,
     record_id~ : String,
   )
+  HostConditionUnsatisfied(
+    process_name~ : String,
+    host_entity~ : String,
+    record_id~ : String,
+    attempt_fence~ : Int64,
+  )
 }
 
 ///|
@@ -453,20 +459,19 @@ async fn check_external_process_trigger_match_in_ctx(
 }
 
 ///|
-async fn check_external_process_trigger_match_in_tx(
+async fn check_external_process_match_exp_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
-  proc : @core.ExternalProcessSpec,
+  host_entity : String,
+  expr_opt : @core.BoolExp?,
   record_id : String,
   fields : Map[String, @driver.SqlValue],
 ) -> Bool raise @runtime.RuntimeError {
-  match proc.trigger_match {
+  match expr_opt {
     None => true
     Some(expr) => {
       let match_exp = @storage.bool_exp_to_match_exp(expr)
-      let base_ent = storage.table_map.resolve_base_entity_name(
-        proc.host_entity,
-      )
+      let base_ent = storage.table_map.resolve_base_entity_name(host_entity)
       match storage.table_map.get_entity(base_ent) {
         Some(mapping) =>
           if @storage.is_local_only_match_exp(mapping, match_exp) {
@@ -478,7 +483,7 @@ async fn check_external_process_trigger_match_in_tx(
             )
             let found = storage.find_one_in_tx(
               tx,
-              proc.host_entity,
+              host_entity,
               combined,
               for_update=false,
             ) catch {
@@ -490,6 +495,42 @@ async fn check_external_process_trigger_match_in_tx(
       }
     }
   }
+}
+
+///|
+async fn check_external_process_trigger_match_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  proc : @core.ExternalProcessSpec,
+  record_id : String,
+  fields : Map[String, @driver.SqlValue],
+) -> Bool raise @runtime.RuntimeError {
+  check_external_process_match_exp_in_tx(
+    storage,
+    tx,
+    proc.host_entity,
+    proc.trigger_match,
+    record_id,
+    fields,
+  )
+}
+
+///|
+async fn check_external_process_settle_host_match_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  proc : @core.ExternalProcessSpec,
+  record_id : String,
+  fields : Map[String, @driver.SqlValue],
+) -> Bool raise @runtime.RuntimeError {
+  check_external_process_match_exp_in_tx(
+    storage,
+    tx,
+    proc.host_entity,
+    proc.settle_host_match,
+    record_id,
+    fields,
+  )
 }
 
 ///|
@@ -1410,6 +1451,29 @@ async fn settle_external_process_impl(
             }
           }
           _ => ()
+        }
+      }
+
+      // Check declarative settlement host precondition (`settle_host_match`):
+      // when unsatisfied, skip with zero writes so admin/user state updates are never overwritten.
+      if proc.settle_host_match is Some(_) {
+        let settle_ok = check_external_process_settle_host_match_in_tx(
+          controller.storage,
+          tx,
+          proc,
+          record_id,
+          host_rec.fields,
+        )
+        if !settle_ok {
+          return (
+            SettleOutcome::HostConditionUnsatisfied(
+              process_name=proc.name,
+              host_entity=proc.host_entity,
+              record_id~,
+              attempt_fence~,
+            ),
+            [],
+          )
         }
       }
 

@@ -524,8 +524,10 @@ pub(all) struct ExternalProcessSpec {
   on_failed : Array[FieldPatchSpec]
   on_cancelled : Array[FieldPatchSpec]
   on_expired : Array[FieldPatchSpec]
+  co_owned_properties : Array[String]
+  settle_host_match : BoolExp?
 }
-pub fn ExternalProcessSpec::new(name~ : String, host_entity~ : String, attempt_fence_property~ : String, outbox_topic~ : String, state_property? : String?, trigger_state? : String?, trigger_match? : BoolExp?, trigger_interaction_names? : Array[String], input_projection? : Array[String], timeout_ms? : Int64?, on_started? : Array[FieldPatchSpec], on_completed? : Array[FieldPatchSpec], on_failed? : Array[FieldPatchSpec], on_cancelled? : Array[FieldPatchSpec], on_expired? : Array[FieldPatchSpec]) -> Self
+pub fn ExternalProcessSpec::new(name~ : String, host_entity~ : String, attempt_fence_property~ : String, outbox_topic~ : String, state_property? : String?, trigger_state? : String?, trigger_match? : BoolExp?, trigger_interaction_names? : Array[String], input_projection? : Array[String], timeout_ms? : Int64?, on_started? : Array[FieldPatchSpec], on_completed? : Array[FieldPatchSpec], on_failed? : Array[FieldPatchSpec], on_cancelled? : Array[FieldPatchSpec], on_expired? : Array[FieldPatchSpec], co_owned_properties? : Array[String], settle_host_match? : BoolExp?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FieldPatchExpr {

@@ -218,3 +218,116 @@ test "REQ-04/REQ-05 MigrationManifest BoolExp::FieldRef codec & non-default from
   assert_true(m_rules_12.model_hash != m_base.model_hash)
   assert_true(m_rules_12.model_hash != m_rules_21.model_hash)
 }
+
+///|
+test "MigrationManifest ExternalProcessSpec co_owned_properties and settle_host_match non-default encoding" {
+  let job = @core.Entity::new("ManEpJob", properties=[
+    @core.Property::string("status", nullable=true),
+    @core.Property::int(
+      "attempt_fence",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::string("result_url", nullable=true),
+    @core.Property::string("review_note", nullable=true),
+    @core.Property::boolean(
+      "manual_locked",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+    ),
+    @core.Property::int(
+      "applied_rev",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @core.Property::int(
+      "target_rev",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+    ),
+  ])
+
+  let build_ep_schema = fn(
+    co_owned : Array[String],
+    settle_match : @core.BoolExp?,
+  ) -> @core.Schema raise @core.SchemaError {
+    let ep = @core.ExternalProcessSpec::new(
+      name="man_render_ep",
+      host_entity="ManEpJob",
+      attempt_fence_property="attempt_fence",
+      outbox_topic="man.render",
+      state_property=Some("status"),
+      trigger_state=Some("running"),
+      on_completed=[
+        @core.FieldPatchSpec::new(
+          property="status",
+          expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+        ),
+        @core.FieldPatchSpec::new(
+          property="result_url",
+          expr=@core.FieldPatchExpr::OutcomePath("url"),
+        ),
+      ],
+      co_owned_properties=co_owned,
+      settle_host_match=settle_match,
+    )
+    @core.Schema::compile([
+      @core.SchemaModule::new("man_ep_mod", entities=[job], external_processes=[
+        ep,
+      ]),
+    ])
+  }
+
+  // Defaults omit co_owned_properties and settle_host_match completely (zero hash drift)
+  let m_default = build_migration_manifest(build_ep_schema([], None))
+  let default_json = m_default.to_canonical_json_string()
+  assert_false(default_json.contains("co_owned_properties"))
+  assert_false(default_json.contains("settle_host_match"))
+
+  // Non-default co_owned_properties: sorted & deduplicated deterministically, changes hash
+  let m_co_a = build_migration_manifest(
+    build_ep_schema(["review_note", "result_url", "review_note"], None),
+  )
+  let m_co_b = build_migration_manifest(
+    build_ep_schema(["result_url", "review_note"], None),
+  )
+  let co_json = m_co_a.to_canonical_json_string()
+  assert_true(
+    co_json.contains("\"co_owned_properties\":[\"result_url\",\"review_note\"]"),
+  )
+  assert_false(co_json.contains("settle_host_match"))
+  assert_true(m_co_a.model_hash != m_default.model_hash)
+  assert_eq(m_co_a.model_hash, m_co_b.model_hash)
+  assert_true(
+    m_co_a.external_processes[0].signature !=
+    m_default.external_processes[0].signature,
+  )
+
+  // Non-default settle_host_match (including BoolExp::FieldRef): encoded & changes hash
+  let sm_a = @core.BoolExp::and_(
+    @core.BoolExp::atom(
+      "manual_locked",
+      @core.MatchOp::Eq(Json::boolean(false)),
+    ),
+    @core.BoolExp::field_ref(
+      "applied_rev",
+      @core.ScalarCompareOp::Lt,
+      "target_rev",
+    ),
+  )
+  let sm_b = @core.BoolExp::atom(
+    "manual_locked",
+    @core.MatchOp::Eq(Json::boolean(false)),
+  )
+  let m_sm_a = build_migration_manifest(build_ep_schema([], Some(sm_a)))
+  let m_sm_b = build_migration_manifest(build_ep_schema([], Some(sm_b)))
+  let sm_a_json = m_sm_a.to_canonical_json_string()
+  assert_true(sm_a_json.contains("\"settle_host_match\""))
+  assert_true(sm_a_json.contains("\"tag\":\"FieldRef\""))
+  assert_false(sm_a_json.contains("co_owned_properties"))
+  assert_true(m_sm_a.model_hash != m_default.model_hash)
+  assert_true(m_sm_a.model_hash != m_sm_b.model_hash)
+
+  // Combined round-trip through MigrationManifest JSON codec
+  let m_both = build_migration_manifest(
+    build_ep_schema(["result_url"], Some(sm_a)),
+  )
+  let decoded = MigrationManifest::from_json(m_both.to_json())
+  assert_eq(decoded, m_both)
+}

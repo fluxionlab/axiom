@@ -421,10 +421,13 @@ pub fn ControllerConfig::new(run_retention_after_dispatch? : Bool, retention_bat
 pub struct DerivedFieldGuard {
   // private fields
 }
+pub fn DerivedFieldGuard::check_action_create(Self, String, Map[String, @driver.SqlValue], @core.InteractionVisibility) -> Unit raise RuntimeError
+pub fn DerivedFieldGuard::check_action_update(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue], @core.InteractionVisibility) -> Unit raise RuntimeError
 pub fn DerivedFieldGuard::check_delete(Self, String) -> Unit raise RuntimeError
 pub fn DerivedFieldGuard::check_relation_delete(Self, String) -> Unit raise RuntimeError
 pub fn DerivedFieldGuard::check_relation_write(Self, String, Map[String, @driver.SqlValue]) -> Unit raise RuntimeError
 pub fn DerivedFieldGuard::check_write(Self, String, Map[String, @driver.SqlValue]) -> Unit raise RuntimeError
+pub fn DerivedFieldGuard::co_owned_guard_columns(Self, String, String) -> Array[String]?
 pub fn DerivedFieldGuard::from_schema(@core.Schema) -> Self
 pub fn DerivedFieldGuard::is_derived_entity(Self, String) -> Bool
 pub fn DerivedFieldGuard::is_derived_field(Self, String, String) -> Bool
