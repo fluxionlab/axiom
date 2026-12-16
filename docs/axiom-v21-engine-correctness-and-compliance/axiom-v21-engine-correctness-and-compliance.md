@@ -255,7 +255,7 @@ next-step: M-04-S1：完成 B3 门面重导出全量核对与 src/facade_test.mb
 | `M-01` | 已完成 | `REQ-01`, `REQ-02`, `REQ-03`, `REQ-04` | 无 | `R-03` | 剩余未闭合编号要求数（down: 11 -> 7） | 2 |
 | `M-02` | 已完成 | `REQ-05`, `REQ-06` | `M-01` | `R-04`（部分） | 剩余未闭合编号要求数（down: 7 -> 5） | 2 |
 | `M-03` | 已完成 | `REQ-07`, `REQ-08`, `REQ-09` | `M-02` | `R-04`, `R-05` | 剩余未闭合编号要求数（down: 5 -> 2） | 2 |
-| `M-04` | 开放 | `REQ-10`, `REQ-11` | `M-03` | 全部已退休 | 剩余未闭合编号要求数（down: 2 -> 0） | 1 |
+| `M-04` | 待审 | `REQ-10`, `REQ-11` | `M-03` | 全部已退休 | 剩余未闭合编号要求数（down: 2 -> 0） | 1 |
 
 ### M-01（竖切）：PG 并发原子性、拓扑行锁、`pgvector` 容器升级与 `BusinessTransactionScope` 钩子一致性
 - **可观察结果**：本地 `axiom-pg-test` 自动切换至 `pgvector/pgvector:pg18`（保留未装扩展 `42704` 负控，按需 `CREATE EXTENSION vector` 可用）；PG `READ COMMITTED` 下非盲 `update_in_tx`/`delete_in_tx` 零 Lost Update；`ActionWriteContext`/`BusinessTransactionScope` 支持行锁读取与无死锁拓扑有序 `lock_records`；`BusinessTransactionScope` 直接写事实/关系原子触发提交前钩子且精确裁剪回滚 `SAVEPOINT` 事件，同事务 `atomic_* + update_fact` 保留事务前真实基线快照。

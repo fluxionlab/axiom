@@ -1,0 +1,26 @@
+=== B3 Public API Facade Re-Export Audit (HEAD = c9af74d339e38550782c3e31403f2d18b2b71a4e) ===
+  core: types=114 (missing=0), traits=0 (missing=0), fns=8 (missing=0), lets=2 (missing=0)
+  driver: types=9 (missing=0), traits=3 (missing=0), fns=7 (missing=0), lets=0 (missing=0)
+  storage: types=61 (missing=0), traits=1 (missing=0), fns=24 (missing=0), lets=7 (missing=0)
+  runtime: types=58 (missing=0), traits=7 (missing=0), fns=3 (missing=0), lets=2 (missing=0)
+  computations: types=50 (missing=0), traits=0 (missing=0), fns=7 (missing=0), lets=0 (missing=0)
+  async_computations: types=29 (missing=0), traits=0 (missing=0), fns=6 (missing=0), lets=2 (missing=0)
+  migration: types=89 (missing=0), traits=0 (missing=0), fns=14 (missing=0), lets=4 (missing=0)
+Total missing symbols across all 7 subpackages: 0
+
+=== Architecture Red-Line & Hygiene Checks (95f3173..HEAD) ===
+- NestedDispatch additions in src/: CLEAN (0 matches)
+- moon.pkg / moon.mod changes: CLEAN (0 matches)
+- Deleted tests in src/: CLEAN (0 matches)
+- extern FFI outside src/driver/: CLEAN (0 matches)
+- Internal orchestration codes in src/ diff: CLEAN (0 matches)
+- Perceus Ref[ additions in src/: CLEAN (0 matches)
+
+=== All .mbti Diff Summary (95f3173..HEAD) ===
+src/async_computations/pkg.generated.mbti |  2 +-
+ src/core/pkg.generated.mbti               | 22 ++++++++++---
+ src/migration/pkg.generated.mbti          |  4 ++-
+ src/pkg.generated.mbti                    | 13 +++++++-
+ src/runtime/pkg.generated.mbti            | 51 +++++++++++++++++++++++++++----
+ src/storage/pkg.generated.mbti            | 15 +++++++--
+ 6 files changed, 91 insertions(+), 16 deletions(-)

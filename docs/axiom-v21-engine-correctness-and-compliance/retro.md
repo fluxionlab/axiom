@@ -433,3 +433,19 @@
 - **用量**：无
 - **活动墙钟**：< 1 分钟
 - **下一步**：等待新工作者完成 `M-04-S1`（B3 `@axiom` 门面全量核对、`REQ-10` 架构红线核验、合并最新 `origin/axiom-v2-1`、`bash scripts/ci.sh` 全绿并经 `--base axiom-v2-1` PR 合入 `origin/axiom-v2-1`），标 `M-04` 为 `待审`。
+
+## 步 M-04-S1 · 工作者
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-04-S1`（`REQ-10` B3 全仓 `@axiom` 门面重导出核对与 `ManagedRuntime`/`facade_test.mbt` 补齐、架构红线与测试标题术语清理；`REQ-11` 合并 `origin/axiom-v2-1`、完整 `bash scripts/ci.sh` 退出 `0` 并经 PR `#8` 合入 `origin/axiom-v2-1` 提交 `993ce79`），将设计文档 `M-04` 标为 `待审` 并写入「工作者提案」，交付独立验收者在 `origin/axiom-v2-1` 干净克隆上执行圈 `c=7` 终验。
+- **上一轮预期核对**：由下一圈独立验收者核对。
+- **本轮预期与预计投入**：交付验收者在 `origin/axiom-v2-1` 干净克隆上复验完整 `bash scripts/ci.sh`、B3 门面与 PR `#8` 合并记录；预计验收者 7–10 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点提交：`c9af74d339e38550782c3e31403f2d18b2b71a4e`
+  - PR 与合并提交：`#8`（`baseRefName = axiom-v2-1`，`mergeCommit = 993ce79eb949acb5cbb22a3a80d6a76a814d75f6`）
+  - 工作者提案：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
+  - 审计、全量 CI 与合并证据：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-7/`（`b3_facade_and_hygiene_audit.txt`、`ci_full.log`、`pr_merge_verification.txt`）
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 13 分钟（含完整 `bash scripts/ci.sh` 2m11s 与 PR 合并验证）
+- **下一步**：交由主 agent 派发独立验收者在 `origin/axiom-v2-1` 干净克隆上执行圈 `c=7` 终验。

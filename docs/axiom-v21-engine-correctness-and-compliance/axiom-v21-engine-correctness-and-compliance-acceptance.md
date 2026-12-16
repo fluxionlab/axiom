@@ -66,4 +66,30 @@
 
 ## 工作者提案
 
-（待 `M-04-S1` 工作者完成本步后填写。）
+- **目标步与里程碑状态**：`M-04-S1`（`REQ-10`、`REQ-11`），已在设计文档将 `M-04` 标为 `待审`。
+- **本步代码检查点与合入记录**：
+  - 代码检查点提交：`c9af74d339e38550782c3e31403f2d18b2b71a4e`（`c9af74d`）
+  - PR 编号与合并结果：`#8`（`https://github.com/fluxionlab/axiom/pull/8`），`baseRefName = "axiom-v2-1"`，`headRefName = "axiom-v21-engine-correctness-and-compliance"`，`state = "MERGED"`，`mergeCommit = 993ce79eb949acb5cbb22a3a80d6a76a814d75f6`（`origin/main` 维持 `4328fb17a0809d58a42fa670c565a3cbc33bb95d` 未触碰）
+- **修改的文件清单（`c9af74d`）**：
+  - `src/facade.mbt`：`ManagedRuntime::setup` 新增默认参数 `ignore_unsupported_index_methods~ : Bool = false`，新增 `ManagedRuntime::create_facts_batch`
+  - `src/pkg.generated.mbti`：由 `moon info` 自动更新根门面接口
+  - `src/facade_test.mbt`：新增全量 v2.1 公共 API 门面覆盖测试（覆盖 `LockRecordTarget`、`ActionWriteContext`/`BusinessTransactionScope` 行锁与 `lock_records`/`with_savepoint`/`create_facts_batch`、`ERStorage` 批插/降级、`StorageTransactionScope::create_facts_batch`、`ManagedRuntime::setup`/`create_facts_batch`、`IndexSpec.skip_if_unsupported`、`is_index_method_supported`、`should_skip_managed_index`、`MigrationEngine::new(ignore_unsupported_index_methods~)`、`PropertyManifest.sensitivity_json`、`ManagedIndexManifest.skip_if_unsupported`、`OutboxEngine::fail_outbox(secret_values~)`、`PiiErasureHook::on_erase_subject_with_context` 及 `Schema::derived_fields`/`is_derived_field`/`data_based_derived_fields`/`is_data_based_derived_field`）并替换 `m_facade_m03s1` 模块名
+  - 6 个测试文件标题术语清理（移除 `REQ-05` / `REQ-06` 内部代号前缀）：
+    - `src/async_computations/v21_secret_pii_channels_test.mbt`
+    - `src/core/v21_secret_pii_and_compile_test.mbt`
+    - `src/migration/v21_sensitivity_manifest_wbtest.mbt`
+    - `src/runtime/v21_erase_subject_compliance_test.mbt`
+    - `src/runtime/v21_secret_pii_runtime_test.mbt`
+    - `src/storage/v21_secret_sanitize_test.mbt`
+- **执行的验证命令与退出码**：
+  - `moon info && moon fmt`：退出码 `0`
+  - `moon test --target native -p fluxionlab/axiom --file facade_test.mbt`：退出码 `0`（`7/7`）
+  - `NODE_PATH="$PWD/node_modules" moon test --target js -p fluxionlab/axiom --file facade_test.mbt`：退出码 `0`（`7/7`）
+  - B3 门面 7 子包全符号核对 + `95f3173..c9af74d` 架构红线与术语卫生核查：退出码 `0`（缺失符号 `0`，`NestedDispatch`/反向依赖/删减测试/外部 `extern`/内部代号/`Ref[` 新增均为 `0`），详见 `docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-7/b3_facade_and_hygiene_audit.txt`
+  - `git fetch origin && git merge --no-edit origin/axiom-v2-1`：退出码 `0`（`Already up to date.`）
+  - 完整 `bash scripts/ci.sh`（在 `c9af74d` 上执行，墙钟 `2m11s`）：退出码 `0`（`[1/6]` `moon fmt --check` 通过、`[2/6]` `.mbti` 零漂移零分叉、`[3/6]` `native`/`js` `--deny-warn` 通过、`[4/6]` `src/core` `wasm-gc` `48/48`、`[5/6]` `native` `531/531`、`[6/6]` `js` `530/530`），详见 `docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-7/ci_full.log`
+  - `gh pr create --base axiom-v2-1 --fill`、`gh pr merge 8 --merge`、`git fetch origin && git merge-base --is-ancestor c9af74d339e38550782c3e31403f2d18b2b71a4e origin/axiom-v2-1`：退出码 `0`，详见 `docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-7/pr_merge_verification.txt`
+- **进度量本步实测值与来源**：`0`（`REQ-10` 与 `REQ-11` 待独立验收者在 `origin/axiom-v2-1` 干净克隆上复验判定；来源：`evidence/cycle-7/{b3_facade_and_hygiene_audit.txt,ci_full.log,pr_merge_verification.txt}`）。
+- **实际投入**：约 13 分钟（含完整 `bash scripts/ci.sh` 2m11s 与 PR 合并验证）。
+- **向主 agent 提过的问题及回答**：无。
+- **下一步请求**：请独立验收者在 `origin/axiom-v2-1`（`993ce79`）干净克隆上执行圈 `c=7` 终验。
