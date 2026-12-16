@@ -230,6 +230,7 @@ pub struct ActionWriteContext {
   priv interaction_name : String
   priv hooks : Array[&RuntimeHook]
   priv full_old_record_entities : Map[String, Bool]
+  priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
 }
 
 ///|
@@ -264,13 +265,22 @@ pub async fn ActionWriteContext::update_fact(
   patch : Map[String, @driver.SqlValue],
 ) -> Array[@storage.Record] raise RuntimeError {
   self.derived_guard.check_write(entity_name, patch)
-  let policy = resolve_runtime_update_policy(
-    self.storage,
-    self.hooks,
-    Some(self.full_old_record_entities),
-    entity_name,
-  )
-  self.storage.update_in_tx(
+  let policy = if has_tx_baseline_for_entity(
+      self.storage,
+      self.tx_baseline_snapshots,
+      entity_name,
+    ) {
+    @storage.UpdateOldRecordPolicy::FullSnapshot
+  } else {
+    resolve_runtime_update_policy(
+      self.storage,
+      self.hooks,
+      Some(self.full_old_record_entities),
+      entity_name,
+    )
+  }
+  let start_idx = self.events.length()
+  let updated = self.storage.update_in_tx(
     self.tx,
     entity_name,
     match_exp,
@@ -280,6 +290,13 @@ pub async fn ActionWriteContext::update_fact(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+  merge_tx_baseline_snapshots_into_events(
+    self.storage,
+    self.tx_baseline_snapshots,
+    self.events,
+    start_idx,
+  )
+  updated
 }
 
 ///|
@@ -289,9 +306,22 @@ pub async fn ActionWriteContext::delete_fact(
   match_exp : @storage.MatchExp,
 ) -> Array[@storage.Record] raise RuntimeError {
   self.derived_guard.check_delete(entity_name)
-  self.storage.delete_in_tx(self.tx, entity_name, match_exp, self.events) catch {
+  let start_idx = self.events.length()
+  let deleted = self.storage.delete_in_tx(
+    self.tx,
+    entity_name,
+    match_exp,
+    self.events,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
+  clear_tx_baselines_for_deleted_events(
+    self.storage,
+    self.tx_baseline_snapshots,
+    self.events,
+    start_idx,
+  )
+  deleted
 }
 
 ///|
@@ -483,9 +513,23 @@ pub async fn ActionWriteContext::atomic_increment(
   target : @storage.AtomicTarget,
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise RuntimeError {
-  self.storage.atomic_increment_in_tx(self.tx, target, delta) catch {
+  let pre_read = pre_read_tx_baseline_if_needed(
+    self.storage,
+    self.tx,
+    self.tx_baseline_snapshots,
+    target,
+    self.supports_for_update,
+  )
+  let next_val = self.storage.atomic_increment_in_tx(self.tx, target, delta) catch {
     err => raise RuntimeError::Storage(err)
   }
+  record_tx_baseline_after_atomic(
+    self.storage,
+    self.tx_baseline_snapshots,
+    target,
+    pre_read,
+  )
+  next_val
 }
 
 ///|
@@ -497,7 +541,14 @@ pub async fn ActionWriteContext::atomic_compare_and_set(
   next : @driver.SqlValue,
   default_value~ : @driver.SqlValue? = None,
 ) -> Bool raise RuntimeError {
-  self.storage.atomic_compare_and_set_in_tx(
+  let pre_read = pre_read_tx_baseline_if_needed(
+    self.storage,
+    self.tx,
+    self.tx_baseline_snapshots,
+    target,
+    self.supports_for_update,
+  )
+  let ok = self.storage.atomic_compare_and_set_in_tx(
     self.tx,
     target,
     expected,
@@ -507,6 +558,15 @@ pub async fn ActionWriteContext::atomic_compare_and_set(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+  if ok {
+    record_tx_baseline_after_atomic(
+      self.storage,
+      self.tx_baseline_snapshots,
+      target,
+      pre_read,
+    )
+  }
+  ok
 }
 
 ///|
@@ -2467,6 +2527,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           interaction_name,
           hooks: self.hooks,
           full_old_record_entities: dyn_full,
+          tx_baseline_snapshots: Map([]),
         }
         action_fn(write_ctx, ctx) catch {
           err => {
