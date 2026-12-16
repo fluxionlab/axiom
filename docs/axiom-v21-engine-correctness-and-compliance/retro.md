@@ -153,3 +153,47 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 16 分钟（含完整 `bash scripts/ci.sh` 2m29s）
 - **下一步**：交由主 agent 派发独立验收者执行圈 `c=2` 验收。
+
+## 派发 · 主 agent（验收 c=2 / M-01-S2 & M-01 待审）
+
+- **派发对象**：验收者（圈 `c=2`，核验 `M-01-S2` 检查点 `5cb5481` 及里程碑 `M-01` 全量门禁）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 1/8` -> 待验收者推进至 `2/8`、`current-milestone: M-01`（`待审`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在干净克隆上执行 `c=2` 验收（含 `M-01` 完整门禁）。
+
+
+## 圈 c=2 · 验收者（核验 M-01-S2 / 5cb5481 & M-01 待审）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`（`REQ-04` 独立复验闭合，里程碑 `M-01` 标为 `已完成`，`milestones: 0/4 -> 1/4`，`current-milestone: M-01 -> M-02`，`progress: 11, 8 -> 7`，`cycle: 1/8 -> 2/8`，`next-step` 推进至 `M-02-S1`）。
+- **上一轮预期核对**：
+  1. 预期 1（`BusinessTransactionScope` 直接写事实/关系在双库双目标下原子触发 `OutboxSpec`、`ExternalProcessSpec` 与 `ScheduledTriggerSpec`，且已回滚的 `bt.dispatch` / 子 `SAVEPOINT` 零泄漏、零破坏外层存活事件）：**命中**（证据：`evidence/cycle-2/req04_before_red.txt`、`evidence/cycle-2/verifier_c2.txt` 独立负向变异控制 MC1 致 3/3 失败、MC3 致 1/3 失败，修复后全绿）。
+  2. 预期 2（同事务 `atomic_increment` / `atomic_compare_and_set` + `update_fact` 覆盖 `ActionWriteContext` 与 `BusinessTransactionScope`，保留事务前初始基线快照并入 `changed_keys`，准确触发 `OutboxSpec` 与 `ScheduledTriggerSpec`）：**命中**（证据：`evidence/cycle-2/req04_before_red.txt`、`evidence/cycle-2/verifier_c2.txt` 独立负向变异控制 MC2 致 2/3 失败，修复后全绿）。
+  3. 预期 3（完整 `bash scripts/ci.sh` 在干净克隆上退出 `0`，`M-01` 可验收标为 `已完成`）：**命中**（证据：`evidence/cycle-2/verifier_c2.txt`，干净克隆 `5cb5481` 上 `bash scripts/ci.sh` 退出 `0`，`wasm-gc` 38/38、`native` 488/488、`js` 487/487，墙钟 2m34s）。
+  4. 预计投入核对：工作者预计 12–20 分钟（实测约 16 分钟，命中），验收者预计 6–10 分钟（实测约 7 分钟，命中）。
+- **本轮预期与预计投入**：
+  - 预期 1（c=3）：`FieldSensitivity::SecretPii` 在全仓 B1 人口闭合（三目标 `--deny-warn` 零警告 + `rg` 零裸等漏判），`SecretPii` 字段同时被全渠道（含 `RuntimeError`、`_Outbox_.last_error`、`_ScheduledTrigger_.last_error` 子串拼接错误）脱敏并纳入 PII 擦除目标（先红后绿）。
+  - 预期 2（c=3）：`Schema::compile` 无条件拒绝纯 `DataBased` 派生列标注 `@pii` / `@secret_pii`、允许 RSM/`ExternalProcess` 管辖列标注，且 `CompileOptions::strict()` / `enforce_pii_subject_entities=true` 拒绝未声明 `subject_kind` 实体而 `default()` 保持向后兼容（先红后绿）。
+  - 预期 3（c=3）：`src/core` `wasm-gc` 与受影响子包（`core`/`storage`/`runtime`/`async_computations`/`migration`/`src`）双目标全绿，既有 `MigrationManifest` 哈希与 `AXIOM_Q06_SNAPSHOT` 零漂移。
+  - 预计投入：工作者 12–18 分钟，验收者 5–8 分钟。
+- **偏离说明**：`M-01` 完成切换至 `M-02` 时，全任务沿用同一连续进度量 `剩余未闭合编号要求数(down)`（11 -> 8 -> 7 -> ... -> 0），故直接使用 `progress append 7` 保持连续序列而不人为用 `progress redefine` 切分口径，仍完整满足进度量可见性与不跨口径比较的目的。
+- **缺陷检索行**：无（本圈 0 实现缺陷、0 验证缺口）。
+- **证据位置**：
+  - 干净克隆全量 CI 与独立负向变异控制：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-2/verifier_c2.txt`
+  - 验收记录与下一步：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
+  - 状态头与里程碑更新：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 7 分钟（含干净克隆完整 `bash scripts/ci.sh` 2m34s 与 3 项独立负向变异控制）
+- **下一步**：由主 agent 派发新工作者执行 `M-02-S1`（`REQ-06` + `REQ-05` 编译期部分）。
+
+## 派发 · 主 agent（M-02-S1）
+
+- **派发对象**：工作者（`M-02-S1`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 2/8`、`current-milestone: M-02`、`milestones: 1/4`（`M-01` 已完成）、`next-step: M-02-S1`
+- **结论摘要（上圈 c=2）**：`接受`（`REQ-04` 闭合、`M-01` 标记 `已完成`，进度 `8 -> 7`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待新工作者完成 `M-02-S1`（`REQ-06` + `REQ-05` 编译期部分）并提交检查点与「工作者提案」。

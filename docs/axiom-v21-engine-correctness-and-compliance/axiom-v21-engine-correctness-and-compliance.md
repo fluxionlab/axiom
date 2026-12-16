@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 1/8
-current-milestone: M-01
-milestones: 0/4
+cycle: 2/8
+current-milestone: M-02
+milestones: 1/4
 risks: 3/5
-progress: 剩余未闭合编号要求数(down): 11, 8
+progress: 剩余未闭合编号要求数(down): 11, 8, 7
 reentries: 0
-next-step: M-01-S2：实现 REQ-04（BusinessTransactionScope 直接写事件累积、SAVEPOINT 精准回滚裁剪、提交前两阶段钩子闭环与同事务 atomic_* + update_fact 基线快照合并），补齐覆盖 OutboxSpec/ExternalProcessSpec/ScheduledTriggerSpec 的双库双目标先红后绿回归，运行完整 bash scripts/ci.sh 并将 M-01 标为待审
+next-step: M-02-S1：实现 REQ-06 与 REQ-05 编译期部分（FieldSensitivity::SecretPii 全仓 B1 闭合、全渠道非空子串脱敏含 RuntimeError / _Outbox_.last_error / _ScheduledTrigger_.last_error、MigrationManifest 非默认编码且默认 Public 零哈希漂移、Schema::compile 无条件拒绝纯 DataBased 派生列标注 @pii、CompileOptions::enforce_pii_subject_entities 与 CompileOptions::strict() 及 @axiom 门面同步），补齐双库双目标与 core wasm-gc 先红后绿及编译负控回归
 ```
 
 # 设计文档：Axiom v2.1 内核并发原子性、合规擦除与计算/编译期加固（Q-01）
@@ -252,7 +252,7 @@ next-step: M-01-S2：实现 REQ-04（BusinessTransactionScope 直接写事件累
 
 | 里程碑 | 状态 | 覆盖要求 | 前置 | 退休风险 | 进度量 | 估算圈数 |
 |---|---|---|---|---|---|---|
-| `M-01` | 待审 | `REQ-01`, `REQ-02`, `REQ-03`, `REQ-04` | 无 | `R-03` | 剩余未闭合编号要求数（down: 11 -> 7） | 2 |
+| `M-01` | 已完成 | `REQ-01`, `REQ-02`, `REQ-03`, `REQ-04` | 无 | `R-03` | 剩余未闭合编号要求数（down: 11 -> 7） | 2 |
 | `M-02` | 开放 | `REQ-05`, `REQ-06` | `M-01` | `R-04`（部分） | 剩余未闭合编号要求数（down: 7 -> 5） | 2 |
 | `M-03` | 开放 | `REQ-07`, `REQ-08`, `REQ-09` | `M-02` | `R-04`, `R-05` | 剩余未闭合编号要求数（down: 5 -> 2） | 2 |
 | `M-04` | 开放 | `REQ-10`, `REQ-11` | `M-03` | 全部已退休 | 剩余未闭合编号要求数（down: 2 -> 0） | 1 |
