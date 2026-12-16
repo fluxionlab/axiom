@@ -396,6 +396,11 @@ fn compile_constraint_bool_exp(
         "HierarchyMatch is not supported in DDL constraint predicate on " +
         owner_name,
       )
+    @core.BoolExp::Exists(..) | @core.BoolExp::NotExists(..) =>
+      raise StorageError::InvalidQuery(
+        "Exists/NotExists is not supported in DDL constraint predicate on " +
+        owner_name,
+      )
     @core.BoolExp::Atom(atom) => {
       let col = match col_by_prop.get(atom.key) {
         Some(c) => c
@@ -603,7 +608,9 @@ fn eval_constraint_bool_exp(
         }
         _ => false
       }
-    @core.BoolExp::HierarchyMatch(..) => false
+    @core.BoolExp::HierarchyMatch(..)
+    | @core.BoolExp::Exists(..)
+    | @core.BoolExp::NotExists(..) => false
     @core.BoolExp::Atom(atom) => {
       let actual = fields.get(atom.key)
       match atom.op {

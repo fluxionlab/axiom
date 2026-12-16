@@ -2305,6 +2305,14 @@ fn ERStorage::compile_match_exp_with_alias(
         mapping, parent_key, root_id, direction, include_self, max_depth, alias_name,
         params, next_alias,
       )
+    MatchExp::Exists(target_entity~, join_pairs~, filter~) =>
+      self.compile_exists_match_exp(
+        mapping, target_entity, join_pairs, filter, false, alias_name, params, next_alias,
+      )
+    MatchExp::NotExists(target_entity~, join_pairs~, filter~) =>
+      self.compile_exists_match_exp(
+        mapping, target_entity, join_pairs, filter, true, alias_name, params, next_alias,
+      )
     MatchExp::And(left, right) => {
       let (l, n1) = self.compile_match_exp_with_alias(
         mapping, left, alias_name, params, next_alias,
@@ -2330,6 +2338,142 @@ fn ERStorage::compile_match_exp_with_alias(
       ("(NOT (" + s + "))", n1)
     }
   }
+}
+
+///|
+/// Compiles a relation-free cross-entity semi-join (`EXISTS`) or anti-join (`NOT EXISTS`)
+/// into a single parameterized correlated subquery, resolving `FilteredEntity` / `MergedEntity`
+/// target views, SQLite cross-scale `Decimal` alignment, and arbitrarily nested filters
+/// (including nested `HierarchyMatch` recursive CTEs and nested `Exists`/`NotExists`).
+fn ERStorage::compile_exists_match_exp(
+  self : ERStorage,
+  mapping : EntityMapping,
+  target_entity : String,
+  join_pairs : Array[@core.KeyEquiJoinPair],
+  filter : MatchExp,
+  negated : Bool,
+  alias_name : String,
+  params : Array[@driver.SqlValue],
+  next_alias : Int32,
+) -> (String, Int32) raise StorageError {
+  if join_pairs.length() == 0 {
+    raise StorageError::InvalidQuery(
+      "Exists/NotExists join_pairs must not be empty on " + mapping.entity_name,
+    )
+  }
+  let (target_mapping, target_view_match_opt) = self.resolve_entity_target(
+    target_entity,
+  )
+  let target_alias = "t" + next_alias.to_string()
+  let mut cur_alias = next_alias + 1
+  let join_conds : Array[String] = []
+  for pair in join_pairs {
+    let (outer_sql, outer_ent, outer_col, na1) = match
+      self.resolve_scalar_path(
+        mapping,
+        pair.host_property,
+        alias_name,
+        params,
+        cur_alias,
+      ) {
+      ResolvedScalarPath::DirectOrToOne(
+        sql_expr~,
+        entity_name~,
+        col~,
+        next_alias=na,
+      ) => (sql_expr, entity_name, col, na)
+      ResolvedScalarPath::ToManyChain(..) =>
+        raise StorageError::InvalidQuery(
+          "Exists/NotExists host_property does not support to-many relation path '" +
+          pair.host_property +
+          "'",
+        )
+    }
+    let (target_sql, target_ent, target_col, na2) = match
+      self.resolve_scalar_path(
+        target_mapping,
+        pair.source_property,
+        target_alias,
+        params,
+        na1,
+      ) {
+      ResolvedScalarPath::DirectOrToOne(
+        sql_expr~,
+        entity_name~,
+        col~,
+        next_alias=na,
+      ) => (sql_expr, entity_name, col, na)
+      ResolvedScalarPath::ToManyChain(..) =>
+        raise StorageError::InvalidQuery(
+          "Exists/NotExists source_property does not support to-many relation path '" +
+          pair.source_property +
+          "'",
+        )
+    }
+    cur_alias = na2
+    match outer_col.logical_kind {
+      ColumnLogicalKind::Custom(type_name) =>
+        raise StorageError::InvalidQuery(
+          "Exists/NotExists join_pairs does not support custom property type '" +
+          type_name +
+          "' (" +
+          outer_ent +
+          "." +
+          outer_col.property_name +
+          ")",
+        )
+      _ => ()
+    }
+    match target_col.logical_kind {
+      ColumnLogicalKind::Custom(type_name) =>
+        raise StorageError::InvalidQuery(
+          "Exists/NotExists join_pairs does not support custom property type '" +
+          type_name +
+          "' (" +
+          target_ent +
+          "." +
+          target_col.property_name +
+          ")",
+        )
+      _ => ()
+    }
+    let (lhs_cmp, rhs_cmp) = match
+      (self.dialect, outer_col.logical_kind, target_col.logical_kind) {
+      (
+        @driver.Dialect::Sqlite,
+        ColumnLogicalKind::Decimal(scale=ls, ..),
+        ColumnLogicalKind::Decimal(scale=rs, ..),
+      ) if ls != rs =>
+        if ls < rs {
+          let f = int64_pow10_checked(rs - ls).to_string()
+          ("(" + outer_sql + " * " + f + ")", target_sql)
+        } else {
+          let f = int64_pow10_checked(ls - rs).to_string()
+          (outer_sql, "(" + target_sql + " * " + f + ")")
+        }
+      _ => (outer_sql, target_sql)
+    }
+    join_conds.push(lhs_cmp + " = " + rhs_cmp)
+  }
+  let effective_filter = match target_view_match_opt {
+    Some(tvm) => MatchExp::And(tvm, filter)
+    None => filter
+  }
+  let (filter_sql, final_alias) = self.compile_match_exp_with_alias(
+    target_mapping, effective_filter, target_alias, params, cur_alias,
+  )
+  let kw = if negated { "NOT EXISTS" } else { "EXISTS" }
+  let sql = kw +
+    " (SELECT 1 FROM " +
+    self.dialect.quote_identifier(target_mapping.table_name) +
+    " AS " +
+    self.dialect.quote_identifier(target_alias) +
+    " WHERE " +
+    join_conds.join(" AND ") +
+    " AND (" +
+    filter_sql +
+    "))"
+  (sql, final_alias)
 }
 
 ///|
@@ -2929,6 +3073,136 @@ fn compile_returning_columns_sql(
 }
 
 ///|
+fn hnsw_iterative_scan_sql(mode : HnswIterativeScan) -> String {
+  match mode {
+    HnswIterativeScan::Off => "SET LOCAL hnsw.iterative_scan = 'off'"
+    HnswIterativeScan::RelaxedOrder =>
+      "SET LOCAL hnsw.iterative_scan = 'relaxed_order'"
+    HnswIterativeScan::StrictOrder =>
+      "SET LOCAL hnsw.iterative_scan = 'strict_order'"
+  }
+}
+
+///|
+fn validate_distance_alias(
+  mapping : EntityMapping,
+  alias_name : String,
+) -> Unit raise StorageError {
+  if !@core.is_valid_identifier(alias_name) {
+    raise StorageError::InvalidQuery(
+      "include_distance_as alias '" +
+      alias_name +
+      "' must be a valid identifier",
+    )
+  }
+  if alias_name == "__axiom_total_count" || alias_name.has_prefix("__axiom_ck_") {
+    raise StorageError::InvalidQuery(
+      "include_distance_as alias '" +
+      alias_name +
+      "' conflicts with reserved internal column",
+    )
+  }
+  if mapping.column_by_property.contains(alias_name) {
+    raise StorageError::InvalidQuery(
+      "include_distance_as alias '" +
+      alias_name +
+      "' conflicts with existing property on " +
+      mapping.entity_name,
+    )
+  }
+  for col in mapping.columns {
+    if col.column_name == alias_name {
+      raise StorageError::InvalidQuery(
+        "include_distance_as alias '" +
+        alias_name +
+        "' conflicts with existing column on " +
+        mapping.entity_name,
+      )
+    }
+  }
+}
+
+///|
+fn find_first_distance_order_by(
+  order_by : Array[OrderBy],
+) -> (String, Array[Double], DistanceMetric)? {
+  for ob in order_by {
+    match ob.expr {
+      OrderByExpr::Distance(property~, vector~, metric~) =>
+        return Some((property, vector, metric))
+      _ => ()
+    }
+  }
+  None
+}
+
+///|
+fn ERStorage::compile_distance_select_projection(
+  self : ERStorage,
+  mapping : EntityMapping,
+  order_by : Array[OrderBy],
+  alias_name : String,
+  root_alias : String,
+  params : Array[@driver.SqlValue],
+  next_alias : Int32,
+) -> (String, Int32) raise StorageError {
+  validate_distance_alias(mapping, alias_name)
+  let (property, vector, metric) = match
+    find_first_distance_order_by(order_by) {
+    Some(d) => d
+    None =>
+      raise StorageError::InvalidQuery(
+        "include_distance_as requires an OrderByExpr::Distance in order_by",
+      )
+  }
+  let vec_lit = format_pg_vector_literal(vector)
+  let (expr_sql, na) = match
+    self.resolve_scalar_path(mapping, property, root_alias, params, next_alias) {
+    ResolvedScalarPath::DirectOrToOne(sql_expr~, next_alias=n, ..) =>
+      (sql_expr, n)
+    ResolvedScalarPath::ToManyChain(..) =>
+      raise StorageError::InvalidQuery(
+        "OrderByExpr::Distance does not support to-many relation path '" +
+        property +
+        "'",
+      )
+  }
+  if self.dialect == @driver.Dialect::Sqlite {
+    raise StorageError::Unsupported(
+      "OrderByExpr::Distance is not supported on SQLite (requires PostgreSQL pgvector)",
+    )
+  }
+  let op = match metric {
+    DistanceMetric::L2 => "<->"
+    DistanceMetric::Cosine => "<=>"
+    DistanceMetric::InnerProduct => "<#>"
+  }
+  params.push(@driver.SqlValue::Text(vec_lit))
+  let dist_sql = "(" +
+    expr_sql +
+    " " +
+    op +
+    " " +
+    self.dialect.placeholder(params.length()) +
+    "::vector) AS " +
+    self.dialect.quote_identifier(alias_name)
+  (dist_sql, na)
+}
+
+///|
+fn decode_virtual_distance_value(
+  raw : @driver.SqlValue,
+) -> @driver.SqlValue raise StorageError {
+  if raw.is_null() {
+    @driver.SqlValue::Null
+  } else {
+    @driver.SqlValue::Float(
+      parse_double_from_sql_value(raw, "include_distance_as"),
+    )
+  }
+}
+
+///|
 fn ERStorage::build_select_sql_for_props(
   self : ERStorage,
   mapping : EntityMapping,
@@ -2938,6 +3212,7 @@ fn ERStorage::build_select_sql_for_props(
   modifier~ : Modifier? = None,
   for_update~ : Bool = false,
   lock_mode~ : RowLockMode? = None,
+  include_distance_as~ : String? = None,
 ) -> (String, Array[@driver.SqlValue]) raise StorageError {
   let root_alias = "t0"
   let selected_cols : Array[String] = []
@@ -2950,13 +3225,24 @@ fn ERStorage::build_select_sql_for_props(
     )
   }
   let params : Array[@driver.SqlValue] = []
-  let (where_sql, after_where_alias) = self.compile_match_exp_with_alias(
-    mapping, match_exp, root_alias, params, 1,
-  )
   let order_by = match modifier {
     Some(m) => m.order_by
     None => []
   }
+  let mut cur_alias = 1
+  match include_distance_as {
+    Some(alias_name) => {
+      let (dist_col_sql, na) = self.compile_distance_select_projection(
+        mapping, order_by, alias_name, root_alias, params, cur_alias,
+      )
+      selected_cols.push(dist_col_sql)
+      cur_alias = na
+    }
+    None => ()
+  }
+  let (where_sql, after_where_alias) = self.compile_match_exp_with_alias(
+    mapping, match_exp, root_alias, params, cur_alias,
+  )
   let (order_sql, _) = self.compile_order_by_sql(
     mapping, order_by, root_alias, params, after_where_alias,
   )

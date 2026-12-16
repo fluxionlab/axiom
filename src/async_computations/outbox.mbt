@@ -485,7 +485,9 @@ fn eval_bool_exp_on_fields(
         None => false
       }
     }
-    @core.BoolExp::HierarchyMatch(..) => false
+    @core.BoolExp::HierarchyMatch(..)
+    | @core.BoolExp::Exists(..)
+    | @core.BoolExp::NotExists(..) => false
     @core.BoolExp::Atom(atom) => {
       let (j_opt, sv_opt) = lookup_field_as_json(fields, atom.key)
       let is_null = match sv_opt {

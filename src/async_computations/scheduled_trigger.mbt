@@ -655,6 +655,14 @@ fn collect_bool_exp_root_keys(
       if !out.contains(parent_key) {
         out.push(parent_key)
       }
+    @core.BoolExp::Exists(join_pairs~, ..)
+    | @core.BoolExp::NotExists(join_pairs~, ..) =>
+      for pair in join_pairs {
+        let segs = split_dotted_path(pair.host_property)
+        if segs.length() > 0 && !out.contains(segs[0]) {
+          out.push(segs[0])
+        }
+      }
   }
 }
 
@@ -710,6 +718,37 @@ fn collect_bool_exp_related_entities(
       if !out.contains(base_ent) {
         out.push(base_ent)
       }
+    }
+    @core.BoolExp::Exists(target_entity~, join_pairs~, filter~)
+    | @core.BoolExp::NotExists(target_entity~, join_pairs~, filter~) => {
+      let base_target = table_map.resolve_base_entity_name(target_entity)
+      if !out.contains(base_target) {
+        out.push(base_target)
+      }
+      for pair in join_pairs {
+        let segs = split_dotted_path(pair.host_property)
+        if segs.length() > 1 {
+          let mut cur_ent = table_map.resolve_base_entity_name(host_entity)
+          for i = 0; i < segs.length() - 1; i = i + 1 {
+            match table_map.get_relation_endpoint(cur_ent, segs[i]) {
+              Some(ep) => {
+                if !out.contains(ep.relation_name) {
+                  out.push(ep.relation_name)
+                }
+                let next_ent = table_map.resolve_base_entity_name(
+                  ep.target_entity,
+                )
+                if !out.contains(next_ent) {
+                  out.push(next_ent)
+                }
+                cur_ent = next_ent
+              }
+              None => break
+            }
+          }
+        }
+      }
+      collect_bool_exp_related_entities(table_map, target_entity, filter, out)
     }
     @core.BoolExp::FieldRef(lhs~, rhs~, ..) =>
       for path in [lhs, rhs] {

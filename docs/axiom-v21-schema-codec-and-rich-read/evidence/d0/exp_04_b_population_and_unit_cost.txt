@@ -1,0 +1,38 @@
+B1 Population: Production files matching on BoolExp/MatchExp or canonical BoolExp JSON tag (derived from HierarchyMatch + FieldRef structural anchor across src/**, excluding tests & .mbti):
+  - src/async_computations/outbox.mbt
+  - src/async_computations/scheduled_trigger.mbt
+  - src/computations/agg_common.mbt
+  - src/computations/expr_eval.mbt
+  - src/core/bool_exp.mbt
+  - src/core/compile.mbt
+  - src/core/compiler_passes.mbt
+  - src/core/schema.mbt
+  - src/migration/dependency_graph.mbt  [WILDCARD _ => () on JSON tag; requires explicit Exists/NotExists branch + unit test]
+  - src/migration/manifest.mbt
+  - src/migration/recompute_executor.mbt
+  - src/migration/set_backfill.mbt
+  - src/runtime/admission_snapshot.mbt
+  - src/runtime/controller.mbt
+  - src/runtime/rsm_init.mbt
+  - src/storage/filtered_views.mbt      [WILDCARD _ => ("1 = 1", ...) on MatchExp; requires explicit Exists/NotExists rejection + unit test]
+  - src/storage/local_match_eval.mbt
+  - src/storage/schema_dialect.mbt
+  - src/storage/sql_compiler.mbt
+  - src/storage/table_map.mbt
+  - src/storage/types.mbt
+Total B1 production files = 21 (19 exhaustive AST match files + 2 wildcard _ => sites)
+
+README.mbt.md baseline mbt check tests (native):
+  1. readme: version and identifier helpers
+  2. readme: open schema modules, decimal check constraint, and relational IVM
+  3. readme: backward inference, replica routing, secret redaction, blob offload, and PII erasure
+  4. readme: record state machine, fenced external process, outbox, and scheduled triggers
+  5. readme: modular V1 to V2 online migration with Keyset takeover
+Total baseline README mbt check tests = 5
+
+Measured Unit Costs (from Q-02 terminal retro summary, 9 cycles):
+  - Design independent review (2 rounds): avg 4.5 min/round
+  - Worker main step (7 main steps): avg 24.7 min, median 26 min
+  - Worker local rework (2 rework steps): avg 10 min
+  - Verifier per cycle (9 cycles, incl. clean clone + CI): avg 10.2 min, median 10 min
+  - Full bash scripts/ci.sh (measured on this worktree baseline fa73413): 2m28s

@@ -705,7 +705,9 @@ fn eval_bool_exp_with_lookup(
     @core.BoolExp::Atom(atom) => eval_match_op_tri(lookup(atom.key), atom.op)
     @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
       eval_field_ref_tri(lookup(lhs), op, lookup(rhs))
-    @core.BoolExp::HierarchyMatch(..) => TriBool::False
+    @core.BoolExp::HierarchyMatch(..)
+    | @core.BoolExp::Exists(..)
+    | @core.BoolExp::NotExists(..) => TriBool::False
   }
 }
 
@@ -736,7 +738,9 @@ fn eval_bool_exp_with_atom_tri(
         Some(lookup) => eval_field_ref_tri(lookup(lhs), op, lookup(rhs))
         None => TriBool::False
       }
-    @core.BoolExp::HierarchyMatch(..) => TriBool::False
+    @core.BoolExp::HierarchyMatch(..)
+    | @core.BoolExp::Exists(..)
+    | @core.BoolExp::NotExists(..) => TriBool::False
   }
 }
 
@@ -838,7 +842,10 @@ fn eval_event_bool_exp(
 fn bool_exp_has_null_order_cmp(exp : @core.BoolExp) -> Bool {
   match exp {
     @core.BoolExp::True | @core.BoolExp::False => false
-    @core.BoolExp::HierarchyMatch(..) | @core.BoolExp::FieldRef(..) => false
+    @core.BoolExp::HierarchyMatch(..)
+    | @core.BoolExp::FieldRef(..)
+    | @core.BoolExp::Exists(..)
+    | @core.BoolExp::NotExists(..) => false
     @core.BoolExp::Not(inner) => bool_exp_has_null_order_cmp(inner)
     @core.BoolExp::And(l, r) | @core.BoolExp::Or(l, r) =>
       bool_exp_has_null_order_cmp(l) || bool_exp_has_null_order_cmp(r)

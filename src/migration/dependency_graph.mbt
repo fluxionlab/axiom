@@ -158,6 +158,22 @@ fn extract_bool_exp_atom_keys(json : Json, out : Array[String]) -> Unit {
             _ => ()
           }
         }
+        Some(Json::String("Exists")) | Some(Json::String("NotExists")) =>
+          match obj.get("join_pairs") {
+            Some(Json::Array(pairs)) =>
+              for pair in pairs {
+                match pair {
+                  Json::Object(po) =>
+                    match po.get("host_property") {
+                      Some(Json::String(hp)) if hp.length() > 0 =>
+                        dep_graph_push_unique(out, hp)
+                      _ => ()
+                    }
+                  _ => ()
+                }
+              }
+            _ => ()
+          }
         _ => ()
       }
     _ => ()

@@ -1278,7 +1278,8 @@ async test "Controller::dispatch_event_source supports custom event entities, id
   let res2 = ctrl.dispatch_event_source("StripeWebhook", ctx1)
   assert_eq(res2.outcome, Some(@runtime.DispatchOutcome::Replayed))
   assert_eq(res2.event_id, res1.event_id)
-  assert_eq(res2.mutations.length(), 0)
+  assert_true(res2.mutations.length() > 0)
+  assert_eq(res2.mutations, res1.mutations)
   assert_eq(ctrl.find_records("StripeWebhookEvent").length(), 1)
   assert_eq(
     ctrl.get_global_value("stripe_webhook_count"),

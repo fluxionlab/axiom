@@ -239,6 +239,8 @@ pub async fn ConditionCheckContext::find_page(
   order_by~ : Array[@storage.OrderBy] = [],
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
   let page_res = self.reader.find_page(
     self.storage,
@@ -248,6 +250,8 @@ pub async fn ConditionCheckContext::find_page(
     order_by~,
     page~,
     include_total~,
+    include_distance_as~,
+    iterative_scan~,
   )
   for rec in page_res.items {
     append_record_secret_values(
@@ -259,6 +263,17 @@ pub async fn ConditionCheckContext::find_page(
     )
   }
   page_res
+}
+
+///|
+/// Batch-hydrates cross-entity equi-join lookups onto cloned `records` using constant
+/// $K$ parameterized SQL queries and automatic Pass 4 `@secret`/`@secretPii` redaction.
+pub async fn ConditionCheckContext::hydrate_lookups(
+  self : ConditionCheckContext,
+  records : Array[@storage.Record],
+  lookups : Array[@storage.EquiJoinLookupSpec],
+) -> Array[@storage.Record] raise RuntimeError {
+  self.reader.hydrate_lookups(self.storage, records, lookups)
 }
 
 ///|
@@ -745,6 +760,8 @@ pub async fn ActionWriteContext::find_page(
   order_by~ : Array[@storage.OrderBy] = [],
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
   let page_res = self.storage.find_page_in_tx(
     self.tx,
@@ -754,6 +771,8 @@ pub async fn ActionWriteContext::find_page(
     order_by~,
     page~,
     include_total~,
+    include_distance_as~,
+    iterative_scan~,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -767,6 +786,18 @@ pub async fn ActionWriteContext::find_page(
     )
   }
   page_res
+}
+
+///|
+/// Batch-hydrates cross-entity equi-join lookups onto cloned `records` inside the active
+/// transaction using constant $K$ parameterized SQL queries and automatic Pass 4
+/// `@secret`/`@secretPii` redaction.
+pub async fn ActionWriteContext::hydrate_lookups(
+  self : ActionWriteContext,
+  records : Array[@storage.Record],
+  lookups : Array[@storage.EquiJoinLookupSpec],
+) -> Array[@storage.Record] raise RuntimeError {
+  ReadExecutor::Tx(self.tx).hydrate_lookups(self.storage, records, lookups)
 }
 
 ///|
@@ -2146,7 +2177,9 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
         _ => false
       }
     }
-    @core.BoolExp::HierarchyMatch(..) => false
+    @core.BoolExp::HierarchyMatch(..)
+    | @core.BoolExp::Exists(..)
+    | @core.BoolExp::NotExists(..) => false
     @core.BoolExp::Atom(atom) => {
       let lookup_key = if atom.key.has_prefix("payload.") {
         atom.key[8:].to_owned()
@@ -2957,10 +2990,13 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       match stored {
         Some(row) =>
           match row.state {
-            @storage.DispatchIdempotencyState::Succeeded =>
+            @storage.DispatchIdempotencyState::Succeeded => {
+              let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
+                row.result_json,
+              )
               return {
-                event_id: decode_idempotency_event_id(row.result_json),
-                events: [],
+                event_id: replayed_event_id,
+                events: self.redact_mutation_events(raw_replayed_events),
                 data: [],
                 outcome: Some(DispatchOutcome::Replayed),
                 after_dispatch_context: redact_json_map_secrets(
@@ -2971,6 +3007,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
                 persisted_payload_json: None,
                 blobs_to_delete: [],
               }
+            }
             @storage.DispatchIdempotencyState::InFlight =>
               raise RuntimeError::Idempotency(
                 code=IdempotencyErrorCode::InFlight,
@@ -2997,10 +3034,13 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       }
       match claim {
         @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
-        @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) =>
+        @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) => {
+          let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
+            row.result_json,
+          )
           return {
-            event_id: decode_idempotency_event_id(row.result_json),
-            events: [],
+            event_id: replayed_event_id,
+            events: self.redact_mutation_events(raw_replayed_events),
             data: [],
             outcome: Some(DispatchOutcome::Replayed),
             after_dispatch_context: redact_json_map_secrets(
@@ -3011,6 +3051,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
             persisted_payload_json: None,
             blobs_to_delete: [],
           }
+        }
         @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
           raise RuntimeError::Idempotency(
             code=IdempotencyErrorCode::InFlight,
@@ -3411,10 +3452,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
 
   match participation {
     Some((ns, key)) => {
-      let res_json = redact_json_string_secrets(
-        encode_idempotency_result_json(ev_id, interaction_name),
-        secret_keys,
-        secret_values,
+      let redacted_for_idempotency = self.redact_mutation_events(events)
+      let res_json = encode_idempotency_result_json(
+        ev_id, interaction_name, redacted_for_idempotency, secret_keys, secret_values,
       )
       let ctx_json = encode_idempotency_after_context(
         clean_after_dispatch_context,
@@ -3650,7 +3690,7 @@ async fn Controller::dispatch_with_post_commit_depth(
       return {
         event_id,
         interaction_name,
-        mutations: [],
+        mutations: self.redact_mutation_events(events),
         data: [],
         read_only: false,
         entity_retention: None,
@@ -3979,10 +4019,13 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
             match stored {
               Some(row) =>
                 match row.state {
-                  @storage.DispatchIdempotencyState::Succeeded =>
+                  @storage.DispatchIdempotencyState::Succeeded => {
+                    let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
+                      row.result_json,
+                    )
                     return (
-                      decode_idempotency_event_id(row.result_json),
-                      [],
+                      replayed_event_id,
+                      self.redact_mutation_events(raw_replayed_events),
                       Some(DispatchOutcome::Replayed),
                       redact_json_map_secrets(
                         decode_idempotency_after_context(row.context_json),
@@ -3990,6 +4033,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
                         secret_values,
                       ),
                     )
+                  }
                   @storage.DispatchIdempotencyState::InFlight =>
                     raise RuntimeError::Idempotency(
                       code=IdempotencyErrorCode::InFlight,
@@ -4016,10 +4060,13 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
             }
             match claim {
               @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
-              @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) =>
+              @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) => {
+                let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
+                  row.result_json,
+                )
                 return (
-                  decode_idempotency_event_id(row.result_json),
-                  [],
+                  replayed_event_id,
+                  self.redact_mutation_events(raw_replayed_events),
                   Some(DispatchOutcome::Replayed),
                   redact_json_map_secrets(
                     decode_idempotency_after_context(row.context_json),
@@ -4027,6 +4074,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
                     secret_values,
                   ),
                 )
+              }
               @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
                 raise RuntimeError::Idempotency(
                   code=IdempotencyErrorCode::InFlight,
@@ -4124,10 +4172,9 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
 
         match participation {
           Some((ns, key)) => {
-            let res_json = redact_json_string_secrets(
-              encode_idempotency_result_json(ev_id, event_source_name),
-              secret_keys,
-              secret_values,
+            let redacted_for_idempotency = self.redact_mutation_events(events)
+            let res_json = encode_idempotency_result_json(
+              ev_id, event_source_name, redacted_for_idempotency, secret_keys, secret_values,
             )
             let ctx_json = encode_idempotency_after_context(
               clean_after_dispatch_context,
@@ -4178,7 +4225,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
       return {
         event_id,
         interaction_name: event_source_name,
-        mutations: [],
+        mutations: self.redact_mutation_events(events),
         data: [],
         read_only: false,
         entity_retention: None,
@@ -4730,8 +4777,18 @@ pub async fn Controller::find_records(
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
   modifier~ : @storage.Modifier? = None,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find(self.driver, entity_name, match_exp~, query~, modifier~) catch {
+  self.storage.find(
+    self.driver,
+    entity_name,
+    match_exp~,
+    query~,
+    modifier~,
+    include_distance_as~,
+    iterative_scan~,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -4744,8 +4801,18 @@ pub async fn Controller::find_one(
   match_exp : @storage.MatchExp,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
   modifier~ : @storage.Modifier? = None,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.Record? raise RuntimeError {
-  self.storage.find_one(self.driver, entity_name, match_exp, query~, modifier~) catch {
+  self.storage.find_one(
+    self.driver,
+    entity_name,
+    match_exp,
+    query~,
+    modifier~,
+    include_distance_as~,
+    iterative_scan~,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -4784,6 +4851,8 @@ pub async fn Controller::find_page(
   order_by~ : Array[@storage.OrderBy] = [],
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
   self.storage.find_page(
     self.driver,
@@ -4793,9 +4862,26 @@ pub async fn Controller::find_page(
     order_by~,
     page~,
     include_total~,
+    include_distance_as~,
+    iterative_scan~,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+}
+
+///|
+/// Batch-hydrates cross-entity equi-join lookups onto cloned `records` using constant
+/// $K$ deduplicated parameterized SQL queries and automatic Pass 4 `@secret`/`@secretPii` redaction.
+pub async fn Controller::hydrate_lookups(
+  self : Controller,
+  records : Array[@storage.Record],
+  lookups : Array[@storage.EquiJoinLookupSpec],
+) -> Array[@storage.Record] raise RuntimeError {
+  ReadExecutor::Driver(self.driver).hydrate_lookups(
+    self.storage,
+    records,
+    lookups,
+  )
 }
 
 ///|

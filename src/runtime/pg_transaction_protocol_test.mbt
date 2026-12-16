@@ -1329,7 +1329,8 @@ async fn run_idempotency_contract_on_driver(
   )
   assert_eq(r1_replay.outcome, Some(@runtime.DispatchOutcome::Replayed))
   assert_eq(r1_replay.event_id, r1.event_id)
-  assert_eq(r1_replay.mutations.length(), 0)
+  assert_true(r1_replay.mutations.length() > 0)
+  assert_eq(r1_replay.mutations, r1.mutations)
   assert_eq(r1_replay.entity_retention, None)
   assert_eq(action_runs.val, 1)
   assert_eq(hook.after_commit_calls, 1)
@@ -1650,6 +1651,8 @@ async test "Dispatch idempotency protocol (EventSource/Interaction/Custom scopes
       assert_eq(applied_n, 1)
       assert_eq(replayed_n, 1)
       assert_eq(ra.event_id, rb.event_id)
+      assert_true(ra.mutations.length() > 0)
+      assert_eq(ra.mutations, rb.mutations)
       assert_eq(per_key_runs.get(key), Some(1))
       assert_eq(hook.after_commit_calls - hooks_before, 1)
       let orders = ctrl.find_records(

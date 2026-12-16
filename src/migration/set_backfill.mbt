@@ -740,6 +740,8 @@ fn compile_local_match_exp_sql(
     | @storage.MatchExp::RelationMatch(_, _)
     | @storage.MatchExp::RelationLinkMatch(_, _, _)
     | @storage.MatchExp::HierarchyMatch(..)
+    | @storage.MatchExp::Exists(..)
+    | @storage.MatchExp::NotExists(..)
     | @storage.MatchExp::CustomOp(_, _, _) => None
   }
 }

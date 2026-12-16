@@ -3202,7 +3202,10 @@ fn collect_bool_exp_atoms(
       collect_bool_exp_atoms(r, under_not, out)
     }
     @core.BoolExp::Atom(atom) => out.push((atom, under_not))
-    @core.BoolExp::FieldRef(..) | @core.BoolExp::HierarchyMatch(..) => ()
+    @core.BoolExp::FieldRef(..)
+    | @core.BoolExp::HierarchyMatch(..)
+    | @core.BoolExp::Exists(..)
+    | @core.BoolExp::NotExists(..) => ()
   }
 }
 

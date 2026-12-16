@@ -197,6 +197,26 @@ fn describe_match_exp(exp : @storage.MatchExp) -> String {
       max_depth.to_string() +
       ")"
     }
+    @storage.MatchExp::Exists(target_entity~, join_pairs~, filter~) =>
+      "EXISTS(" +
+      target_entity +
+      ", [" +
+      join_pairs
+      .map(fn(p) { p.host_property + "=" + p.source_property })
+      .join(", ") +
+      "], " +
+      describe_match_exp(filter) +
+      ")"
+    @storage.MatchExp::NotExists(target_entity~, join_pairs~, filter~) =>
+      "NOT_EXISTS(" +
+      target_entity +
+      ", [" +
+      join_pairs
+      .map(fn(p) { p.host_property + "=" + p.source_property })
+      .join(", ") +
+      "], " +
+      describe_match_exp(filter) +
+      ")"
     @storage.MatchExp::CustomOp(f, op, v) =>
       f + " " + op + " " + fuzz_sql_value_str(v)
     @storage.MatchExp::And(l, r) =>

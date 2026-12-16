@@ -11,7 +11,10 @@ pub fn ERStorage::compile_find_sql(
   modifier~ : Modifier? = None,
   for_update~ : Bool = false,
   lock_mode~ : RowLockMode? = None,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : HnswIterativeScan? = None,
 ) -> (String, Array[@driver.SqlValue]) raise StorageError {
+  let _ = iterative_scan
   let (mapping, view_match_opt) = self.resolve_entity_target(entity_name)
   let effective_match = match view_match_opt {
     Some(vm) => MatchExp::And(vm, match_exp)
@@ -32,6 +35,7 @@ pub fn ERStorage::compile_find_sql(
     modifier~,
     for_update~,
     lock_mode~,
+    include_distance_as~,
   )
 }
 
@@ -1205,6 +1209,8 @@ async fn ERStorage::find_page_with_query_fn(
   order_by : Array[OrderBy],
   page : PageRequest,
   include_total : Bool,
+  include_distance_as~ : String? = None,
+  before_query~ : (async () -> Unit)? = None,
 ) -> PageResult raise StorageError {
   let (mapping, view_match_opt) = self.resolve_entity_target(entity_name)
   let effective_match = match view_match_opt {
@@ -1279,8 +1285,16 @@ async fn ERStorage::find_page_with_query_fn(
         )
       }
       if limit == 0 && include_total {
-        // Validate order_by upfront before short-circuiting to pure SQL COUNT(*)
+        // Validate include_distance_as and order_by upfront before short-circuiting to pure SQL COUNT(*)
         let dummy_params : Array[@driver.SqlValue] = []
+        match include_distance_as {
+          Some(alias_name) => {
+            let _ = self.compile_distance_select_projection(
+              mapping, order_by, alias_name, root_alias, dummy_params, 1,
+            )
+          }
+          None => ()
+        }
         let _ = self.compile_order_by_sql(
           mapping, order_by, root_alias, dummy_params, 1,
         )
@@ -1302,6 +1316,20 @@ async fn ERStorage::find_page_with_query_fn(
           self.dialect.quote_identifier(col.property_name),
         )
       }
+      let mut cur_alias = 1
+      let dist_col_idx : Int32? = match include_distance_as {
+        Some(alias_name) => {
+          let idx = selected_cols.length()
+          let (dist_col_sql, na) = self.compile_distance_select_projection(
+            mapping, order_by, alias_name, root_alias, params, cur_alias,
+          )
+          selected_cols.push(dist_col_sql)
+          cur_alias = na
+          Some(idx)
+        }
+        None => None
+      }
+      let total_col_idx = selected_cols.length()
       if include_total {
         selected_cols.push(
           "COUNT(*) OVER() AS " +
@@ -1309,7 +1337,7 @@ async fn ERStorage::find_page_with_query_fn(
         )
       }
       let (where_sql, after_where_alias) = self.compile_match_exp_with_alias(
-        mapping, effective_match, root_alias, params, 1,
+        mapping, effective_match, root_alias, params, cur_alias,
       )
       let (order_sql, _) = self.compile_order_by_sql(
         mapping, order_by, root_alias, params, after_where_alias,
@@ -1329,14 +1357,18 @@ async fn ERStorage::find_page_with_query_fn(
         where_sql +
         order_sql +
         limit_offset_sql
+      validate_compiled_sql(self.dialect, sql, params)
+      match before_query {
+        Some(f) => f() catch { err => raise lift_driver_or_storage_error(err) }
+        None => ()
+      }
       let rows = self.checked_run_query(run_query, sql, params)
       let total_count : Int64? = if !include_total {
         None
       } else if rows.length() > 0 {
-        let last_idx = internal_select_props.length()
         Some(
           parse_int64_from_sql_value(
-            rows[0].values[last_idx],
+            rows[0].values[total_col_idx],
             "find_page COUNT(*) OVER()",
           ),
         )
@@ -1365,9 +1397,19 @@ async fn ERStorage::find_page_with_query_fn(
           fields.set(prop_name, decoded)
         }
         parent_internals.push(fields)
-        items.push(
-          Record::new(fields=extract_visible_fields(fields, visible_props)),
-        )
+        let visible = extract_visible_fields(fields, visible_props)
+        match (include_distance_as, dist_col_idx) {
+          (Some(alias_name), Some(didx)) => {
+            let raw_dist = if didx < row.values.length() {
+              row.values[didx]
+            } else {
+              @driver.SqlValue::Null
+            }
+            visible.set(alias_name, decode_virtual_distance_value(raw_dist))
+          }
+          _ => ()
+        }
+        items.push(Record::new(fields=visible))
       }
       for rq in rel_queries {
         self.hydrate_relation(
@@ -1391,6 +1433,11 @@ async fn ERStorage::find_page_with_query_fn(
               "PageRequest::Keyset does not support OrderByExpr::Distance",
             )
         }
+      }
+      if include_distance_as is Some(_) {
+        raise StorageError::InvalidQuery(
+          "PageRequest::Keyset does not support include_distance_as",
+        )
       }
       let needs_id_tie = effective_order.length() == 0 ||
         effective_order[effective_order.length() - 1].property != "id"
@@ -1477,6 +1524,11 @@ async fn ERStorage::find_page_with_query_fn(
         where_sql +
         order_sql +
         limit_offset_sql
+      validate_compiled_sql(self.dialect, sql, params)
+      match before_query {
+        Some(f) => f() catch { err => raise lift_driver_or_storage_error(err) }
+        None => ()
+      }
       let rows = self.checked_run_query(run_query, sql, params)
       let total_count : Int64? = if !include_total {
         None
@@ -1539,7 +1591,9 @@ async fn ERStorage::find_page_with_query_fn(
 
 ///|
 /// Executes paginated SQL queries (`Offset` or `Keyset` cursor) inside an active transaction,
-/// optionally returning `total_count` in a single SQL query via `COUNT(*) OVER()`.
+/// optionally returning `total_count` in a single SQL query via `COUNT(*) OVER()`,
+/// projecting virtual vector distances (`include_distance_as`), and enabling PostgreSQL
+/// `HnswIterativeScan` (`SET LOCAL hnsw.iterative_scan`).
 pub async fn ERStorage::find_page_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -1549,6 +1603,8 @@ pub async fn ERStorage::find_page_in_tx(
   order_by~ : Array[OrderBy] = [],
   page~ : PageRequest,
   include_total~ : Bool = false,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : HnswIterativeScan? = None,
 ) -> PageResult raise StorageError {
   self.find_page_with_query_fn(
     async fn(sql, params) { tx.query(sql, params) },
@@ -1558,12 +1614,25 @@ pub async fn ERStorage::find_page_in_tx(
     order_by,
     page,
     include_total,
+    include_distance_as~,
+    before_query=match (self.dialect, iterative_scan) {
+      (@driver.Dialect::Postgres, Some(mode)) =>
+        Some(async fn() {
+          let _ = tx.execute(hnsw_iterative_scan_sql(mode), []) catch {
+            err => raise StorageError::Driver(err)
+          }
+        })
+      _ => None
+    },
   )
 }
 
 ///|
 /// Executes paginated SQL queries (`Offset` or `Keyset` cursor) directly on `driver`,
-/// optionally returning `total_count` in a single SQL query via `COUNT(*) OVER()`.
+/// optionally returning `total_count` in a single SQL query via `COUNT(*) OVER()`,
+/// projecting virtual vector distances (`include_distance_as`), and enabling PostgreSQL
+/// `HnswIterativeScan` (automatically wrapped in a short transaction on PostgreSQL so
+/// `SET LOCAL` does not leak across pooled connections).
 pub async fn ERStorage::find_page(
   self : ERStorage,
   driver : &@driver.DatabaseDriver,
@@ -1573,16 +1642,38 @@ pub async fn ERStorage::find_page(
   order_by~ : Array[OrderBy] = [],
   page~ : PageRequest,
   include_total~ : Bool = false,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : HnswIterativeScan? = None,
 ) -> PageResult raise StorageError {
-  self.find_page_with_query_fn(
-    async fn(sql, params) { driver.query(sql, params) },
-    entity_name,
-    match_exp,
-    query,
-    order_by,
-    page,
-    include_total,
-  )
+  match (self.dialect, iterative_scan) {
+    (@driver.Dialect::Postgres, Some(_)) =>
+      @driver.with_transaction(driver, async fn(tx) {
+        self.find_page_in_tx(
+          tx,
+          entity_name,
+          match_exp~,
+          query~,
+          order_by~,
+          page~,
+          include_total~,
+          include_distance_as~,
+          iterative_scan~,
+        )
+      }) catch {
+        err => raise lift_driver_or_storage_error(err)
+      }
+    _ =>
+      self.find_page_with_query_fn(
+        async fn(sql, params) { driver.query(sql, params) },
+        entity_name,
+        match_exp,
+        query,
+        order_by,
+        page,
+        include_total,
+        include_distance_as~,
+      )
+  }
 }
 
 ///|

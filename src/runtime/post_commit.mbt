@@ -176,6 +176,8 @@ pub async fn AfterDispatchContext::find_page(
   order_by~ : Array[@storage.OrderBy] = [],
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
   self.reader.find_page(
     self.storage,
@@ -185,7 +187,20 @@ pub async fn AfterDispatchContext::find_page(
     order_by~,
     page~,
     include_total~,
+    include_distance_as~,
+    iterative_scan~,
   )
+}
+
+///|
+/// Batch-hydrates cross-entity equi-join lookups onto cloned `records` using constant
+/// $K$ parameterized SQL queries and automatic Pass 4 `@secret`/`@secretPii` redaction.
+pub async fn AfterDispatchContext::hydrate_lookups(
+  self : AfterDispatchContext,
+  records : Array[@storage.Record],
+  lookups : Array[@storage.EquiJoinLookupSpec],
+) -> Array[@storage.Record] raise RuntimeError {
+  self.reader.hydrate_lookups(self.storage, records, lookups)
 }
 
 ///|
@@ -315,6 +330,8 @@ pub async fn PostCommitContext::find_page(
   order_by~ : Array[@storage.OrderBy] = [],
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
   self.storage.find_page(
     self.driver,
@@ -324,9 +341,26 @@ pub async fn PostCommitContext::find_page(
     order_by~,
     page~,
     include_total~,
+    include_distance_as~,
+    iterative_scan~,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+}
+
+///|
+/// Batch-hydrates cross-entity equi-join lookups onto cloned `records` using constant
+/// $K$ parameterized SQL queries and automatic Pass 4 `@secret`/`@secretPii` redaction.
+pub async fn PostCommitContext::hydrate_lookups(
+  self : PostCommitContext,
+  records : Array[@storage.Record],
+  lookups : Array[@storage.EquiJoinLookupSpec],
+) -> Array[@storage.Record] raise RuntimeError {
+  ReadExecutor::Driver(self.driver).hydrate_lookups(
+    self.storage,
+    records,
+    lookups,
+  )
 }
 
 ///|
@@ -508,6 +542,8 @@ pub async fn SideEffectContext::find_page(
   order_by~ : Array[@storage.OrderBy] = [],
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
   self.storage.find_page(
     self.driver,
@@ -517,9 +553,26 @@ pub async fn SideEffectContext::find_page(
     order_by~,
     page~,
     include_total~,
+    include_distance_as~,
+    iterative_scan~,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+}
+
+///|
+/// Batch-hydrates cross-entity equi-join lookups onto cloned `records` using constant
+/// $K$ parameterized SQL queries and automatic Pass 4 `@secret`/`@secretPii` redaction.
+pub async fn SideEffectContext::hydrate_lookups(
+  self : SideEffectContext,
+  records : Array[@storage.Record],
+  lookups : Array[@storage.EquiJoinLookupSpec],
+) -> Array[@storage.Record] raise RuntimeError {
+  ReadExecutor::Driver(self.driver).hydrate_lookups(
+    self.storage,
+    records,
+    lookups,
+  )
 }
 
 ///|

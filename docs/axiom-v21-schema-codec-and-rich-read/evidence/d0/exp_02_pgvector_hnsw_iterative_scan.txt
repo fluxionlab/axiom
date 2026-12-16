@@ -1,0 +1,12 @@
+Probe: PostgreSQL 18 (127.0.0.1:55439 axiom-pg-test) pgvector HNSW + include_distance_as + iterative_scan
+- pg_available_extensions: vector default_version = 0.8.6
+- Fixture: 500 rows (10 rare rows matching tag='rare' [2% selectivity], 490 common rows), HNSW index (m=8, ef_construction=32), enable_seqscan=off, hnsw.ef_search=10.
+- EXPLAIN verification:
+  * SELECT t0.id, (t0.emb <=> $1::vector) AS dist ... ORDER BY (t0.emb <=> $3::vector) ASC LIMIT 10 -> Index Scan using items_emb_hnsw
+  * SELECT t0.id, (t0.emb <=> $1::vector) AS dist ... ORDER BY (t0.emb <=> $3::vector) ASC NULLS LAST, t0.id COLLATE "C" ASC LIMIT 10 -> Incremental Sort over Index Scan using items_emb_hnsw
+- Recall verification (same query with tiebreaker + projected distance column):
+  * hnsw.iterative_scan = 'off'           -> count = 0 / 10 (recall cliff reproduced)
+  * hnsw.iterative_scan = 'relaxed_order' -> count = 10 / 10 (100% recall restored)
+  * hnsw.iterative_scan = 'strict_order'  -> count = 10 / 10 (100% recall restored)
+- Transaction-scope requirement:
+  * SET LOCAL hnsw.iterative_scan = '<mode>' MUST execute inside the same explicit BEGIN..COMMIT transaction as the SELECT on non-tx driver calls (ERStorage::find / find_page), preventing autocommit discard and connection-pool GUC leakage.

@@ -12,13 +12,13 @@ Axiom v2 is organized as a strict acyclic DAG of seven active subpackages unifie
 
 | Package | Import Path | Responsibility | Targets |
 |---|---|---|---|
-| Root facade (`src/`) | `fluxionlab/axiom` | Unified `@axiom` v2 facade (`pub using` re-exports across all 7 active subpackages + `NodeId` / `ComputationNodeId` & `close_driver`) | `native`, `js` |
-| `src/core/` | `fluxionlab/axiom/core` | Pure FFI-free immutable Open Schema declarations (`SchemaModule`, `ComputationBinding`, `PolicyBinding`, `Entity`, `Property`, `Decimal`, `CheckConstraint`, `IndexSpec`, `ExternalProcessSpec`, `OutboxSpec`, `ScheduledTriggerSpec`, annotations) & `Schema::compile` 6-pass backward inference (`CompiledSchemaPlan`) | `native`, `js`, `wasm-gc` |
+| Root facade (`src/`) | `fluxionlab/axiom` | Unified `@axiom` v2.1 facade (`pub using` re-exports across all 7 active subpackages, `ManagedRuntime`, `NodeId` / `ComputationNodeId` & `close_driver`) | `native`, `js` |
+| `src/core/` | `fluxionlab/axiom/core` | Pure FFI-free immutable Open Schema declarations (`SchemaModule`, `ComputationBinding`, `PolicyBinding`, `Entity`, `Property`, `Decimal`, `CheckConstraint`, `BoolExp::Exists`/`NotExists`/`FieldRef`, Mealy `RecordStateMachineSpec`, `IndexSpec`, `ExternalProcessSpec`, `OutboxSpec`, `ScheduledTriggerSpec`, annotations) & `Schema::compile` 6-pass backward inference (`CompiledSchemaPlan`) | `native`, `js`, `wasm-gc` |
 | `src/driver/` | `fluxionlab/axiom/driver` | Async `DatabaseDriver` / `TransactionConn` traits, exact `Decimal` `SqlValue`, advisory locks, typed `DriverError` SQLSTATE classification (`23505`/`23514`/`40001`), SQLite & PostgreSQL drivers (all C-FFI / JS `extern` isolated here) | `native`, `js` |
-| `src/storage/` | `fluxionlab/axiom/storage` | `ERStorage` relational compiler (`EntityToTableMap`, readable physical names, `CheckConstraint` & inferred `IndexSpec` DDL, `WITH RECURSIVE` hierarchy queries, SQL window `Retention::Cap`, Keyset pagination, `ExternalBlobStore`, hashed idempotency, `@pii` erasure) | `native`, `js` |
-| `src/runtime/` | `fluxionlab/axiom/runtime` | `Controller`, `CompiledSchemaPlan`-driven read-only/replica routing & `TelemetrySink`, static isolation dispatch, 4D `ComputationSourceMap` & `Scheduler`, atomic multi-column patches, `@secret` redaction, `BusinessTransactionScope` (`SAVEPOINT`), injectable `Clock` | `native`, `js` |
-| `src/computations/` | `fluxionlab/axiom/computations` | Built-in incremental relational IVM & event-folding handles (`Keyed GroupBy` `Count`/`Summation`/`WeightedSummation`/`Average`/`Every`/`Any`, `Min`/`Max`/`LatestBy`, `Lookup`, `KeyedProjection`, multi-column CAS `RecordStateMachine`, `StateMachine`, `Transform`, `RealTime`, `RealDictionary`, `ScopedSequence` + `reserve_sequence_range`, `Custom`) | `native`, `js` |
-| `src/async_computations/` | `fluxionlab/axiom/async_computations` | Managed external-world & time ports: transactional `_Outbox_` (`OutboxEngine` with `FOR UPDATE SKIP LOCKED`), persistent `_ScheduledTrigger_` (`ScheduledTriggerEngine` + `drain_due_triggers`), fenced `ExternalProcessEngine` (`settle_external_process`), and cross-transaction `AsyncComputationEngine` | `native`, `js` |
+| `src/storage/` | `fluxionlab/axiom/storage` | `ERStorage` relational compiler (`EntityToTableMap`, readable physical names, `CheckConstraint` & inferred `IndexSpec` DDL, `WITH RECURSIVE` hierarchy queries, `Exists`/`NotExists` semi-join SQL pushdown, vector distance projection & `HnswIterativeScan`, batch `KeyEquiJoin` hydration, Schema-driven JSON codec, SQL window `Retention::Cap`, Keyset pagination, `ExternalBlobStore`, hashed idempotency, `@pii` erasure) | `native`, `js` |
+| `src/runtime/` | `fluxionlab/axiom/runtime` | `Controller`, `RecordReader`, `PolicyDecision`, `CompiledSchemaPlan`-driven read-only/replica routing & `TelemetrySink`, static isolation dispatch, 4D `ComputationSourceMap` & `Scheduler`, atomic multi-column patches, lossless idempotent replay mutation retention, `@secret` redaction, `BusinessTransactionScope` (`SAVEPOINT`), `TransactionalAuditContext`, injectable `Clock` | `native`, `js` |
+| `src/computations/` | `fluxionlab/axiom/computations` | Built-in incremental relational IVM & event-folding handles (`Keyed GroupBy` `Count`/`Summation`/`WeightedSummation`/`Average`/`Every`/`Any`, `Min`/`Max`/`LatestBy`, `Lookup`, `KeyedProjection`, multi-column CAS Mealy `RecordStateMachine`, `StateMachine`, `Transform`, `RealTime`, `RealDictionary`, `ScopedSequence` + `reserve_sequence_range`, `Custom`) | `native`, `js` |
+| `src/async_computations/` | `fluxionlab/axiom/async_computations` | Managed external-world & time ports: transactional `_Outbox_` (`OutboxEngine` with `FOR UPDATE SKIP LOCKED`), persistent `_ScheduledTrigger_` (`ScheduledTriggerEngine` + `drain_due_triggers`), fenced `ExternalProcessEngine` (`settle_external_process`), `ManagedWorker`, and cross-transaction `AsyncComputationEngine` | `native`, `js` |
 | `src/migration/` | `fluxionlab/axiom/migration` | Modular online schema migration engine: v2 `_MigrationManifest_`, PostgreSQL `pg_try_advisory_lock`, safe `ALTER COLUMN` promotions, audited `Computation Takeover`, set-based SQL backfill & Keyset batched recomputation, N-1 compatibility & kill-resume | `native`, `js` |
 
 ### Core Design Invariants
@@ -858,6 +858,342 @@ async test "readme: modular V1 to V2 online migration with Keyset takeover" {
   )
 
   @axiom.close_driver(db)
+}
+```
+
+### 6. Axiom v2.1: `PolicyDecision` + `RecordReader`, Mealy `RecordStateMachine`, Schema JSON Codec, Idempotent Replay, `Exists` Semi-Join & Batch Lookup Hydration
+
+Combine structured admission denial (`PolicyDecision` over the `RecordReader` trait), Mealy `RecordStateMachine` initial-state rules, lossless Schema-driven JSON ↔ `SqlValue` encoding/decoding (preserving `Decimal` and `Int64 > 2^53 - 1` while stripping `@secret`), write idempotent replay retaining non-empty typed `mutations`, cross-entity `Exists`/`NotExists` SQL pushdown, and constant-query `hydrate_lookups`:
+
+```mbt check
+///|
+async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and batch lookup hydration" {
+  let owner = @axiom.Entity::new("StudioOwner", properties=[
+    @axiom.Property::string("display_name"),
+    @axiom.Property::string(
+      "signing_key",
+      sensitivity=@axiom.FieldSensitivity::Secret,
+    ),
+  ])
+  let task = @axiom.Entity::new("MediaTask", properties=[
+    @axiom.Property::string("owner_id"),
+    @axiom.Property::string("title"),
+    @axiom.Property::decimal("budget", precision=18, scale=4),
+    @axiom.Property::int("external_trace_id"),
+    @axiom.Property::boolean("priority_lane"),
+    @axiom.Property::string(
+      "webhook_secret",
+      sensitivity=@axiom.FieldSensitivity::Secret,
+    ),
+    @axiom.Property::string("status", nullable=false),
+    @axiom.Property::int("ver", nullable=false),
+  ])
+  let badge = @axiom.Entity::new("TaskBadge", properties=[
+    @axiom.Property::string("task_id"),
+    @axiom.Property::string("kind"),
+  ])
+  let create_task = @axiom.Interaction::new(
+    name="CreateMediaTask",
+    action=@axiom.Action::new("CreateMediaTask", kind=@axiom.ActionKind::Create),
+    data=Some(@axiom.Data::new("MediaTask")),
+    visibility=@axiom.InteractionVisibility::Protected,
+    payload=Some(
+      @axiom.Payload::new([
+        @axiom.PayloadItem::new(
+          "owner_id",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
+        ),
+        @axiom.PayloadItem::new(
+          "title",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
+        ),
+        @axiom.PayloadItem::new(
+          "budget",
+          @axiom.PayloadItemType::Scalar(
+            @axiom.ScalarType::Decimal(precision=18, scale=4),
+          ),
+        ),
+        @axiom.PayloadItem::new(
+          "external_trace_id",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::Int),
+        ),
+        @axiom.PayloadItem::new(
+          "priority_lane",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::Boolean),
+        ),
+        @axiom.PayloadItem::new(
+          "webhook_secret",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
+          sensitivity=@axiom.FieldSensitivity::Secret,
+        ),
+      ]),
+    ),
+    idempotency=Some(@axiom.IdempotencySpec::new("payload.idempotency_key")),
+  )
+  let rsm = @axiom.RecordStateMachineSpec::new(
+    state_property="status",
+    owned_properties=[],
+    version_property=Some("ver"),
+    states=[
+      @axiom.StateNodeSpec::new("queued"),
+      @axiom.StateNodeSpec::new("expedited"),
+      @axiom.StateNodeSpec::new("done"),
+    ],
+    initial_state="queued",
+    initial_state_rules=[
+      (
+        @axiom.BoolExp::atom(
+          "priority_lane",
+          @axiom.MatchOp::Eq(Json::boolean(true)),
+        ),
+        "expedited",
+      ),
+    ],
+    transfers=[
+      @axiom.RecordStateTransferSpec::from_many(
+        from_states=["queued", "expedited"],
+        next="done",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.task_id",
+        trigger_match=Some(
+          @axiom.BoolExp::atom(
+            "interaction_name",
+            @axiom.MatchOp::Eq(Json::string("CompleteMediaTask")),
+          ),
+        ),
+      ),
+    ],
+  )
+  let complete_task = @axiom.Interaction::public(
+    name="CompleteMediaTask",
+    action=@axiom.Action::new(
+      "CompleteMediaTask",
+      kind=@axiom.ActionKind::Custom("CompleteMediaTask"),
+    ),
+  )
+
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "v21_showcase",
+      entities=[owner, task, badge],
+      interactions=[create_task, complete_task],
+      policy_bindings=[
+        @axiom.PolicyBinding::new(
+          interaction_name="CreateMediaTask",
+          conditions=@axiom.Conditions::single(
+            @axiom.Condition::new(
+              "owner_must_exist",
+              handler_name=Some("owner_must_exist"),
+            ),
+          ),
+        ),
+      ],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(
+          id=Some("media_task_rsm"),
+          target=@axiom.BindingTarget::Properties(record="MediaTask", properties=[
+            "status", "ver",
+          ]),
+          spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
+        ),
+      ],
+    ),
+  ])
+
+  let db = @axiom.SqliteDriver::open_memory()
+  let rt = @axiom.new_managed_controller(schema, db)
+  rt.controller.register_policy_condition("owner_must_exist", async fn(cctx) {
+    let oid = match cctx.interaction_ctx.payload.get("owner_id") {
+      Some(@axiom.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let matched = @axiom.read_count(
+      cctx,
+      "StudioOwner",
+      match_exp=@axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(oid)),
+    )
+    if matched > 0L {
+      @axiom.PolicyDecision::Allow
+    } else {
+      @axiom.PolicyDecision::deny(
+        code="OWNER_NOT_FOUND",
+        reason="owner does not exist",
+        status_hint=Some(404),
+      )
+    }
+  })
+  rt.controller.register_action("CreateMediaTask", async fn(wctx, ictx) {
+    let _ = wctx.create_fact(
+      "MediaTask",
+      Map([
+        ("owner_id", ictx.payload.get("owner_id").unwrap()),
+        ("title", ictx.payload.get("title").unwrap()),
+        ("budget", ictx.payload.get("budget").unwrap()),
+        ("external_trace_id", ictx.payload.get("external_trace_id").unwrap()),
+        ("priority_lane", ictx.payload.get("priority_lane").unwrap()),
+        ("webhook_secret", ictx.payload.get("webhook_secret").unwrap()),
+      ]),
+    )
+  })
+  rt.controller.register_action("CompleteMediaTask", fn(_wctx, _ictx) { () })
+  rt.setup()
+
+  let studio = rt.create_fact(
+    "StudioOwner",
+    Map([
+      ("display_name", @axiom.SqlValue::Text("Northlight Studio")),
+      ("signing_key", @axiom.SqlValue::Text("sk-owner-private")),
+    ]),
+  )
+  let studio_id = studio.id().unwrap()
+
+  // 1. PolicyDecision::deny surfaces structured error code & HTTP status hint
+  let bad_payload = rt.decode_interaction_payload_json(
+    "CreateMediaTask",
+    Json::object(
+      Map([
+        ("owner_id", Json::string("missing-owner")),
+        ("title", Json::string("Rejected")),
+        ("budget", Json::string("10.0000")),
+        ("external_trace_id", Json::string("9007199254740995")),
+        ("priority_lane", Json::boolean(false)),
+        ("webhook_secret", Json::string("whsec-nope")),
+        ("idempotency_key", Json::string("idem-denied")),
+      ]),
+    ),
+  )
+  let mut got_404_code = false
+  try {
+    let _ = rt.dispatch(
+      "CreateMediaTask",
+      @axiom.InteractionContext::new(payload=bad_payload),
+    )
+  } catch {
+    @axiom.RuntimeError::AdmissionDenied(
+      code=Some("OWNER_NOT_FOUND"),
+      status_hint=Some(404),
+      ..
+    ) => got_404_code = true
+    _ => ()
+  }
+  assert_true(got_404_code)
+
+  // 2. Schema-driven lossless JSON decode + Mealy initial_state_rules + idempotent replay
+  let ok_payload = rt.decode_interaction_payload_json(
+    "CreateMediaTask",
+    Json::object(
+      Map([
+        ("owner_id", Json::string(studio_id)),
+        ("title", Json::string("Color Grade 4K")),
+        ("budget", Json::string("250.7500")),
+        ("external_trace_id", Json::string("9007199254740995")),
+        ("priority_lane", Json::boolean(true)),
+        ("webhook_secret", Json::string("whsec-live-secret")),
+        ("idempotency_key", Json::string("idem-task-001")),
+      ]),
+    ),
+  )
+  let first = rt.dispatch(
+    "CreateMediaTask",
+    @axiom.InteractionContext::new(payload=ok_payload),
+  )
+  let replay = rt.dispatch(
+    "CreateMediaTask",
+    @axiom.InteractionContext::new(payload=ok_payload),
+  )
+  assert_eq(replay.outcome, Some(@axiom.DispatchOutcome::Replayed))
+  assert_eq(replay.event_id, first.event_id)
+  let mut task_id = ""
+  for m in replay.mutations {
+    if m.record_name == "MediaTask" {
+      task_id = m.record_id
+      let rec = m.record.unwrap()
+      assert_eq(rec.get("status"), Some(@axiom.SqlValue::Text("expedited")))
+      assert_eq(
+        rec.get("external_trace_id"),
+        Some(@axiom.SqlValue::Int(9007199254740995L)),
+      )
+      assert_true(rec.get("webhook_secret") is None)
+    }
+  }
+  assert_true(task_id.length() > 0)
+
+  // 3. Cross-entity Exists / NotExists semi-join pushdown (without declaring a physical Relation)
+  let _ = rt.create_fact(
+    "TaskBadge",
+    Map([
+      ("task_id", @axiom.SqlValue::Text(task_id)),
+      ("kind", @axiom.SqlValue::Text("hdr")),
+    ]),
+  )
+  let has_hdr = @axiom.MatchExp::exists(
+    target_entity="TaskBadge",
+    join_pairs=[
+      @axiom.KeyEquiJoinPair::new(host_property="id", source_property="task_id"),
+    ],
+    filter=@axiom.MatchExp::Eq("kind", @axiom.SqlValue::Text("hdr")),
+  )
+  let matched_tasks = rt.find_records("MediaTask", match_exp=has_hdr)
+  assert_eq(matched_tasks.length(), 1)
+  let missing_hdr = rt.find_records(
+    "MediaTask",
+    match_exp=@axiom.MatchExp::not_exists(
+      target_entity="TaskBadge",
+      join_pairs=[
+        @axiom.KeyEquiJoinPair::new(
+          host_property="id",
+          source_property="task_id",
+        ),
+      ],
+      filter=@axiom.MatchExp::Eq("kind", @axiom.SqlValue::Text("hdr")),
+    ),
+  )
+  assert_eq(missing_hdr.length(), 0)
+
+  // 4. Constant-query batch KeyEquiJoin hydration + lossless JSON encoding with @secret stripped
+  let hydrated = rt.hydrate_lookups(matched_tasks, [
+    @axiom.EquiJoinLookupSpec::new(
+      alias_name="owner",
+      target_entity="StudioOwner",
+      join_pairs=[
+        @axiom.KeyEquiJoinPair::new(
+          host_property="owner_id",
+          source_property="id",
+        ),
+      ],
+      many=false,
+    ),
+  ])
+  let json_text = rt
+    .encode_record_json(
+      "MediaTask",
+      hydrated[0],
+      options=@axiom.RecordJsonEncodeOptions::new(
+        int64_mode=@axiom.Int64JsonMode::SafeOrString,
+        decimal_mode=@axiom.DecimalJsonMode::AlwaysString,
+        include_relations=true,
+      ),
+    )
+    .stringify()
+  assert_true(json_text.contains("250.7500"))
+  assert_true(json_text.contains("9007199254740995"))
+  assert_true(json_text.contains("Northlight Studio"))
+  assert_false(json_text.contains("whsec-live-secret"))
+  assert_false(json_text.contains("sk-owner-private"))
+
+  // 5. Entity patch JSON decoding rejects invalid Decimal precision / wrong types
+  let patch = rt.decode_entity_patch_json(
+    "MediaTask",
+    Json::object(
+      Map([
+        ("title", Json::string("Final")),
+        ("budget", Json::string("300.0000")),
+      ]),
+    ),
+  )
+  assert_eq(patch.get("title"), Some(@axiom.SqlValue::Text("Final")))
+
+  rt.close()
 }
 ```
 

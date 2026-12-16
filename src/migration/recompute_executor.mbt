@@ -520,6 +520,71 @@ fn decode_bool_exp_json(j : Json) -> @core.BoolExp raise MigrationError {
         max_depth~,
       )
     }
+    "Exists" | "NotExists" => {
+      let target_entity = match obj.get("target_entity") {
+        Some(String(s)) if s.length() > 0 => s
+        _ =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing or empty 'target_entity' in BoolExp::" +
+              tag +
+              " JSON",
+          )
+      }
+      let join_pairs : Array[@core.KeyEquiJoinPair] = []
+      match obj.get("join_pairs") {
+        Some(Array(items)) if items.length() > 0 =>
+          for item in items {
+            match item {
+              Object(pobj) => {
+                let hp = match pobj.get("host_property") {
+                  Some(String(s)) if s.length() > 0 => s
+                  _ =>
+                    raise MigrationError::ManifestCorrupted(
+                      message="Missing or empty 'host_property' in BoolExp::" +
+                        tag +
+                        " join_pairs JSON",
+                    )
+                }
+                let sp = match pobj.get("source_property") {
+                  Some(String(s)) if s.length() > 0 => s
+                  _ =>
+                    raise MigrationError::ManifestCorrupted(
+                      message="Missing or empty 'source_property' in BoolExp::" +
+                        tag +
+                        " join_pairs JSON",
+                    )
+                }
+                join_pairs.push(
+                  @core.KeyEquiJoinPair::new(
+                    host_property=hp,
+                    source_property=sp,
+                  ),
+                )
+              }
+              _ =>
+                raise MigrationError::ManifestCorrupted(
+                  message="Invalid join_pair entry in BoolExp::" + tag + " JSON",
+                )
+            }
+          }
+        _ =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing or empty 'join_pairs' in BoolExp::" + tag + " JSON",
+          )
+      }
+      let filter = match obj.get("filter") {
+        Some(v) => decode_bool_exp_json(v)
+        None =>
+          raise MigrationError::ManifestCorrupted(
+            message="Missing 'filter' in BoolExp::" + tag + " JSON",
+          )
+      }
+      if tag == "Exists" {
+        @core.BoolExp::Exists(target_entity~, join_pairs~, filter~)
+      } else {
+        @core.BoolExp::NotExists(target_entity~, join_pairs~, filter~)
+      }
+    }
     _ =>
       raise MigrationError::ManifestCorrupted(
         message="Unknown BoolExp tag '" + tag + "'",

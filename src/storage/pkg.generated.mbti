@@ -21,11 +21,17 @@ pub fn compile_managed_index_ddl(SchemaDialect, ManagedIndexSpec, Map[String, Co
 
 pub fn decode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise StorageError
 
+pub fn decode_entity_fields_json(@core.Schema, String, @json.Json, options? : JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise StorageError
+
+pub fn decode_interaction_payload_fields_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise StorageError
+
 pub fn dispatch_idempotency_key_hash(String) -> String
 
 pub let dispatch_idempotency_table_name : String
 
 pub fn encode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise StorageError
+
+pub fn encode_record_json(@core.Schema, String, Record, options? : RecordJsonEncodeOptions) -> @json.Json
 
 pub let external_blob_ref_marker_key : String
 
@@ -186,6 +192,12 @@ pub(all) struct CompiledCustomMatch {
 pub fn CompiledCustomMatch::new(String, params? : Array[@driver.SqlValue]) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DecimalJsonMode {
+  AlwaysString
+  Number
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DispatchIdempotencyClaimOutcome {
   Claimed
   AlreadyInFlight(DispatchIdempotencyRow)
@@ -236,7 +248,7 @@ pub async fn ERStorage::compare_and_set_record(Self, &@driver.DatabaseDriver, St
 pub async fn ERStorage::compare_and_set_record_in_tx(Self, &@driver.TransactionConn, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : UpdateOldRecordPolicy) -> CasUpdateOutcome raise StorageError
 pub async fn ERStorage::compare_and_set_relation(Self, &@driver.DatabaseDriver, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?) -> CasUpdateOutcome raise StorageError
 pub async fn ERStorage::compare_and_set_relation_in_tx(Self, &@driver.TransactionConn, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?) -> CasUpdateOutcome raise StorageError
-pub fn ERStorage::compile_find_sql(Self, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?) -> (String, Array[@driver.SqlValue]) raise StorageError
+pub fn ERStorage::compile_find_sql(Self, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?, include_distance_as? : String?, iterative_scan? : HnswIterativeScan?) -> (String, Array[@driver.SqlValue]) raise StorageError
 pub async fn ERStorage::count(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp) -> Int64 raise StorageError
 pub async fn ERStorage::count_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp) -> Int64 raise StorageError
 pub async fn ERStorage::create(Self, &@driver.DatabaseDriver, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Record raise StorageError
@@ -257,15 +269,15 @@ pub fn ERStorage::ensure_blob_store(Self) -> &ExternalBlobStore
 pub async fn ERStorage::ensure_record_by_key_in_tx(Self, &@driver.TransactionConn, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> (Record, Bool) raise StorageError
 pub fn ERStorage::entity_creation_order(Self) -> Array[String]
 pub fn ERStorage::eval_local_match_exp_bool(Self, EntityMapping, MatchExp, Map[String, @driver.SqlValue]) -> Bool raise StorageError
-pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?) -> Array[Record] raise StorageError
+pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?, include_distance_as? : String?, iterative_scan? : HnswIterativeScan?) -> Array[Record] raise StorageError
 pub async fn ERStorage::find_beyond_cap_ids_in_tx(Self, &@driver.TransactionConn, String, Array[String], Int32, Array[String], limit? : Int32?) -> Array[String] raise StorageError
 pub async fn ERStorage::find_dispatch_idempotency_candidates_in_tx(Self, &@driver.TransactionConn, Array[String]) -> Array[DispatchIdempotencyRow] raise StorageError
 pub async fn ERStorage::find_first_relation_by_fields_in_tx(Self, &@driver.TransactionConn, String, Array[(String, @driver.SqlValue)], lock_mode? : RowLockMode?, symmetric_endpoints? : Bool) -> Record? raise StorageError
-pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?) -> Array[Record] raise StorageError
-pub async fn ERStorage::find_one(Self, &@driver.DatabaseDriver, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?) -> Record? raise StorageError
-pub async fn ERStorage::find_one_in_tx(Self, &@driver.TransactionConn, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?) -> Record? raise StorageError
-pub async fn ERStorage::find_page(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, order_by? : Array[OrderBy], page~ : PageRequest, include_total? : Bool) -> PageResult raise StorageError
-pub async fn ERStorage::find_page_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, order_by? : Array[OrderBy], page~ : PageRequest, include_total? : Bool) -> PageResult raise StorageError
+pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?, include_distance_as? : String?, iterative_scan? : HnswIterativeScan?) -> Array[Record] raise StorageError
+pub async fn ERStorage::find_one(Self, &@driver.DatabaseDriver, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?, include_distance_as? : String?, iterative_scan? : HnswIterativeScan?) -> Record? raise StorageError
+pub async fn ERStorage::find_one_in_tx(Self, &@driver.TransactionConn, String, MatchExp, query? : AttributeQuery, modifier? : Modifier?, for_update? : Bool, lock_mode? : RowLockMode?, include_distance_as? : String?, iterative_scan? : HnswIterativeScan?) -> Record? raise StorageError
+pub async fn ERStorage::find_page(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery, order_by? : Array[OrderBy], page~ : PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : HnswIterativeScan?) -> PageResult raise StorageError
+pub async fn ERStorage::find_page_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, order_by? : Array[OrderBy], page~ : PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : HnswIterativeScan?) -> PageResult raise StorageError
 pub async fn ERStorage::find_relation_by_id(Self, &@driver.DatabaseDriver, String, String) -> Record? raise StorageError
 pub async fn ERStorage::find_relation_by_id_in_tx(Self, &@driver.TransactionConn, String, String) -> Record? raise StorageError
 pub async fn ERStorage::find_relations(Self, &@driver.DatabaseDriver, String, source_id? : String?, target_id? : String?) -> Array[Record] raise StorageError
@@ -273,6 +285,8 @@ pub async fn ERStorage::find_relations_in_tx(Self, &@driver.TransactionConn, Str
 pub async fn ERStorage::finish_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, String?, String?, Int64) -> Bool raise StorageError
 pub async fn ERStorage::get_global_value(Self, &@driver.DatabaseDriver, String) -> @driver.SqlValue? raise StorageError
 pub async fn ERStorage::get_global_value_in_tx(Self, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
+pub async fn ERStorage::hydrate_equi_joins(Self, &@driver.DatabaseDriver, Array[Record], Array[EquiJoinLookupSpec]) -> Array[Record] raise StorageError
+pub async fn ERStorage::hydrate_equi_joins_in_tx(Self, &@driver.TransactionConn, Array[Record], Array[EquiJoinLookupSpec]) -> Array[Record] raise StorageError
 pub async fn ERStorage::load_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, supports_for_update? : Bool?) -> DispatchIdempotencyRow? raise StorageError
 pub async fn ERStorage::lock_global_key_in_tx(Self, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
 pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
@@ -348,6 +362,18 @@ pub fn EntityToTableMap::resolve_merged_relation_input(Self, String) -> MergedIn
 pub fn EntityToTableMap::view_transitive_dependencies(Self, String) -> (Array[String], Array[String], Array[(String, String)])?
 
 #derive(Eq, @debug.Debug)
+pub(all) struct EquiJoinLookupSpec {
+  alias_name : String
+  target_entity : String
+  join_pairs : Array[@core.KeyEquiJoinPair]
+  fields : Array[String]
+  filter : MatchExp
+  many : Bool
+  order_by : Array[OrderBy]
+}
+pub fn EquiJoinLookupSpec::new(alias_name~ : String, target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], fields? : Array[String], filter? : MatchExp, many? : Bool, order_by? : Array[OrderBy]) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ExternalBlobDescriptor {
   uri : String
   sha256 : String
@@ -382,6 +408,13 @@ pub(all) enum HavingExp {
   And(HavingExp, HavingExp)
   Or(HavingExp, HavingExp)
   Not(HavingExp)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HnswIterativeScan {
+  Off
+  RelaxedOrder
+  StrictOrder
 }
 
 #derive(Eq, @debug.Debug)
@@ -422,6 +455,23 @@ pub fn InMemoryBlobStore::len(Self) -> Int32
 pub fn InMemoryBlobStore::new() -> Self
 pub fn InMemoryBlobStore::put_count(Self) -> Int32
 pub impl ExternalBlobStore for InMemoryBlobStore
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Int64JsonMode {
+  SafeOrString
+  AlwaysString
+  LossyNumber
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JsonDecodeOptions {
+  allow_unknown_fields : Bool
+  require_non_null_fields : Bool
+  allow_id_field : Bool
+  accept_int64_strings : Bool
+}
+pub fn JsonDecodeOptions::default() -> Self
+pub fn JsonDecodeOptions::new(allow_unknown_fields? : Bool, require_non_null_fields? : Bool, allow_id_field? : Bool, accept_int64_strings? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ManagedConstraintKind {
@@ -498,12 +548,16 @@ pub(all) enum MatchExp {
   RelationMatch(String, MatchExp)
   RelationLinkMatch(String, MatchExp, MatchExp)
   HierarchyMatch(parent_key~ : String, root_id~ : @driver.SqlValue, direction~ : @core.HierarchyDirection, include_self~ : Bool, max_depth~ : Int32)
+  Exists(target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], filter~ : MatchExp)
+  NotExists(target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], filter~ : MatchExp)
   CustomOp(String, String, @driver.SqlValue)
   And(MatchExp, MatchExp)
   Or(MatchExp, MatchExp)
   Not(MatchExp)
 }
+pub fn MatchExp::exists(target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], filter? : Self) -> Self
 pub fn MatchExp::hierarchy(parent_key~ : String, root_id~ : @driver.SqlValue, direction? : @core.HierarchyDirection, include_self? : Bool, max_depth? : Int32) -> Self
+pub fn MatchExp::not_exists(target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], filter? : Self) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MergedInputMapping {
@@ -621,6 +675,16 @@ pub fn Record::get_related_one(Self, String) -> RelatedRecord?
 pub fn Record::get_relation(Self, String) -> HydratedRelation?
 pub fn Record::id(Self) -> String?
 pub fn Record::new(fields? : Map[String, @driver.SqlValue], relations? : Map[String, HydratedRelation]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordJsonEncodeOptions {
+  int64_mode : Int64JsonMode
+  decimal_mode : DecimalJsonMode
+  include_relations : Bool
+  include_null_fields : Bool
+}
+pub fn RecordJsonEncodeOptions::default() -> Self
+pub fn RecordJsonEncodeOptions::new(int64_mode? : Int64JsonMode, decimal_mode? : DecimalJsonMode, include_relations? : Bool, include_null_fields? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RecordMutationEvent {

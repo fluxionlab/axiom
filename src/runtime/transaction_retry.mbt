@@ -1,12 +1,15 @@
 ///|
-/// Optional caller-supplied query filters, projection, and pagination/sorting modifiers
-/// for `ActionKind::Get` interactions. Merged monotonically with
-/// the interaction's declarative `DataPolicy`.
+/// Optional caller-supplied query filters, projection, pagination/sorting modifiers,
+/// virtual vector distance projection (`include_distance_as`), and PostgreSQL HNSW
+/// iterative scan mode (`iterative_scan`) for `ActionKind::Get` interactions.
+/// Merged monotonically with the interaction's declarative `DataPolicy`.
 #derive(Eq, Debug)
 pub(all) struct GetQueryOptions {
   match_exp : @storage.MatchExp?
   attribute_query : @storage.AttributeQuery?
   modifier : @storage.Modifier?
+  include_distance_as : String?
+  iterative_scan : @storage.HnswIterativeScan?
 }
 
 ///|
@@ -14,8 +17,10 @@ pub fn GetQueryOptions::new(
   match_exp~ : @storage.MatchExp? = None,
   attribute_query~ : @storage.AttributeQuery? = None,
   modifier~ : @storage.Modifier? = None,
+  include_distance_as~ : String? = None,
+  iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> GetQueryOptions {
-  { match_exp, attribute_query, modifier, }
+  { match_exp, attribute_query, modifier, include_distance_as, iterative_scan, }
 }
 
 ///|

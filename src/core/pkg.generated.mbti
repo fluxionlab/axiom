@@ -169,14 +169,18 @@ pub(all) enum BoolExp {
   Not(BoolExp)
   FieldRef(lhs~ : String, op~ : ScalarCompareOp, rhs~ : String)
   HierarchyMatch(parent_key~ : String, root_id~ : @json.Json, direction~ : HierarchyDirection, include_self~ : Bool, max_depth~ : Int32)
+  Exists(target_entity~ : String, join_pairs~ : Array[KeyEquiJoinPair], filter~ : BoolExp)
+  NotExists(target_entity~ : String, join_pairs~ : Array[KeyEquiJoinPair], filter~ : BoolExp)
 }
 pub fn BoolExp::all(Array[Self]) -> Self
 pub fn BoolExp::and_(Self, Self) -> Self
 pub fn BoolExp::any(Array[Self]) -> Self
 pub fn BoolExp::atom(String, MatchOp) -> Self
+pub fn BoolExp::exists(target_entity~ : String, join_pairs~ : Array[KeyEquiJoinPair], filter? : Self) -> Self
 pub fn BoolExp::field_ref(String, ScalarCompareOp, String) -> Self
 pub fn BoolExp::hierarchy_match(parent_key~ : String, root_id~ : @json.Json, direction? : HierarchyDirection, include_self? : Bool, max_depth? : Int32) -> Self
 pub fn BoolExp::not_(Self) -> Self
+pub fn BoolExp::not_exists(target_entity~ : String, join_pairs~ : Array[KeyEquiJoinPair], filter? : Self) -> Self
 pub fn BoolExp::or_(Self, Self) -> Self
 pub fn BoolExp::referenced_keys(Self) -> Array[String]
 
