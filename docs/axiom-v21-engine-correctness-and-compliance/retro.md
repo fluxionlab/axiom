@@ -1,0 +1,82 @@
+# 运行记录：axiom-v21-engine-correctness-and-compliance
+
+<!-- generated-by: orchestrated-task | template-sha256: 455f8a9a10ab | generated-at: 2026-12-16 -->
+
+本任务属于队列 `/Users/camus/Work/fluxionlab/axiom-v2-1-main/docs/axiom-v2-1/axiom-v2-1.md`。主 agent 在任何终止出口（状态头 status 为 已完成、停止尝试、不可实现 或 协议失败）向用户报告之后，使用 `/Users/camus/Work/fluxionlab/axiom-v2-1-main/prompt/skill/new-antigravity-session.md` 中的方法启动一个新的 chat，prompt 为 `Please execute /Users/camus/Work/fluxionlab/axiom-v2-1-main/docs/axiom-v2-1/axiom-v2-1.md`，启动参数 `-w /Users/camus/Work/fluxionlab/axiom-v2-1-main --project 25859a38-38b0-44d6-bc87-b1ab937cd468 --model gemini-4-neon-high`，只要启动就可以结束，不要自己执行队列文档。主会话中断后恢复的主 agent 到终态时同样执行本条。
+
+## 轮次 0 · 主 agent（首次进入立项）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成任务文件生成、基线 CI 实证（`95f31731861e8ecafcb2cc8873753e72a65f6ad7` 全绿 38 wasm-gc / 478 native / 478 js，150s）、立项期最小验证实验（EXP-1..7，退休 `R-01`、`R-02`）及设计文档初稿（`design-round: 0/3`），准备派发首次立项独立评审。
+- **上一轮预期核对**：无（首轮）。
+- **本轮预期与预计投入**：预期独立评审核验四条件并给出 `通过` 或具体可执行的阻塞项；预计独立评审墙钟 3–5 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 任务文件：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-task.md`
+  - 设计文档：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance.md`
+  - 立项实验：`docs/axiom-v21-engine-correctness-and-compliance/evidence/d0/exp_01_02_03.txt`、`evidence/d0/exp_04_05_06.txt`、`evidence/d0/exp_07_unit_cost.txt`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 8 分钟（含基线 `bash scripts/ci.sh` 2m30s）
+- **下一步**：通过 `invoke_subagent`（`TypeName="self"`, `Model="inherit"`）派发「独立评审」执行首次立项评审。
+
+## 轮次 0.1 · 独立评审（首次立项评审 d=0）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`需要修订`（`design-round: 0/3 -> 1/3`，`status: 立项中`）。检出 3 项源码实证阻塞问题（`B-01`、`B-02`、`B-03`）与 4 项注意事项（`N-01..N-04`）。
+- **上一轮预期核对**：
+  - 预期「独立评审核验四条件并给出 `通过` 或具体可执行的阻塞项」：**命中**（证据：`axiom-v21-engine-correctness-and-compliance-review.md`）。
+  - 预期投入「3–5 分钟」：**命中**（实际墙钟约 4 分钟）。
+- **本轮预期与预计投入**：预期主 agent 在 `d=1/3` 一次性闭合 `B-01`、`B-02`、`B-03`（不引入新阻塞项）并在次轮独立评审通过；预计再设计 3–5 分钟、复审 2–4 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 评审账本：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-review.md`
+  - 核查源码：`src/async_computations/external_process.mbt:751-1035`、`src/async_computations/scheduled_trigger.mbt:1038-1135`、`src/runtime/controller.mbt:2490,3441`、`src/runtime/business_transaction.mbt:393,532-870`、`src/storage/er_storage.mbt:3175-3320`、`src/runtime/v2_compliance_secret_pii_test.mbt:1980`、`src/runtime/pkg.generated.mbti:649`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 4 分钟
+- **下一步**：主 agent 按「再设计」流程先 `snapshot design-d0`，逐项修复并闭合 `B-01`、`B-02`、`B-03` 后再次发起首次立项独立评审。
+
+## 轮次 1 · 主 agent（立项再设计 d=1/3）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：采纳首次独立评审全部 3 项阻塞问题（`B-01`、`B-02`、`B-03`），存快照 `evidence/snapshots/design-d1` 后修订 `D-02` #2、`D-04`、`D-05` #3 并在账本中将三项置为 `closed`。
+- **上一轮预期核对**：命中（首次独立评审按四条件输出了具体可执行的源码级阻塞项，墙钟约 4 分钟）。
+- **本轮预期与预计投入**：预期复审验证 `B-01..B-03` 全部闭合且无新阻塞项并输出 `通过`；预计独立评审墙钟 3–4 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 设计快照：`docs/axiom-v21-engine-correctness-and-compliance/evidence/snapshots/design-d1`
+  - 设计文档：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance.md`
+  - 评审账本：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-review.md`
+- **用量**：无
+- **活动墙钟**：约 3 分钟
+- **下一步**：派发新「独立评审」复审 `design-round: 1/3`。
+
+## 轮次 1.1 · 独立评审（首次立项评审 d=1）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`通过`（`status: 立项中 -> 实现中`，`next-step` 置为 `M-01-S1`）。经 `diff design-d1` 与源码实证复核，`B-01`（`D-04`）、`B-02`（`D-02` #2）与 `B-03`（`D-05` #3）全部实质闭合，未引入新阻塞项，四项评审条件全部满足。
+- **上一轮预期核对**：
+  - 预期「复审验证 `B-01..B-03` 全部闭合且无新阻塞项并输出 `通过`」：**命中**（证据：`axiom-v21-engine-correctness-and-compliance-review.md` `design-round d=1` 评审结论）。
+  - 预期投入「3–4 分钟」：**命中**（实际墙钟约 3 分钟）。
+- **本轮预期与预计投入**：
+  - 预期 1：`M-01-S1` 升级 `scripts/ensure-pg.sh` 至本机 `pgvector/pgvector:pg18` 并实证退休 `R-03`（保留 `42704` 负控且 `CREATE EXTENSION IF NOT EXISTS vector` 可用）。
+  - 预期 2：`ERStorage::update_in_tx` / `delete_in_tx` PG `READ COMMITTED` 行锁与安全重验先红后绿消除双连接 Lost Update，且关系谓词/级联子表删除零误拒、零半删。
+  - 预期 3：`find_one`/`find_records` 行锁参数与拓扑有序 `lock_records` 在双库双目标下通过，PG 反向多实体锁序压测零 AB-BA 死锁。
+  - 预计投入：工作者 10–15 分钟，验收者 5–8 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 评审账本：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-review.md`
+  - 验收记录：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
+  - 设计文档状态头：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance.md`
+  - 核查源码与 diff：`evidence/snapshots/design-d1`、`src/storage/er_storage.mbt:2385-2610,3160-3340`、`src/runtime/business_transaction.mbt:350-620,1020-1200`、`src/runtime/controller.mbt:935-1115,2070-2125,2470-2550`、`src/runtime/compliance.mbt:1120-1435`、`src/runtime/protocol.mbt:1445-1485`、`src/storage/blob_store.mbt:350-390`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 3 分钟
+- **下一步**：由主 agent 派发工作者执行 `M-01-S1`。
+
+## 派发 · 主 agent（M-01-S1）
+
+- **派发对象**：工作者（`M-01-S1`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 0/8`、`current-milestone: M-01`、`next-step: M-01-S1`
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待工作者完成 `M-01-S1` 并提交检查点与「工作者提案」。

@@ -1,0 +1,4 @@
+=== EXP-7: Unit cost measurement on real slices ===
+Total tests: 38, passed: 38, failed: 0.
+Total tests: 38, passed: 38, failed: 0.
+core_wasm_gc_ms=91 core_native_ms=74
