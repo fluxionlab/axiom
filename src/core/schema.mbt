@@ -487,6 +487,118 @@ pub fn Schema::derived_fields(self : Schema) -> Array[(String, String)] {
 }
 
 ///|
+/// Expands `record_name` across recursive `MergedEntity` / `MergedRelation`
+/// concrete inputs without crossing `FilteredEntity` / `FilteredRelation` views.
+pub fn Schema::merged_record_owners(
+  self : Schema,
+  record_name : String,
+) -> Array[String] {
+  let out : Array[String] = []
+  let visited : Map[String, Bool] = Map([])
+  let queue : Array[String] = [record_name]
+  visited[record_name] = true
+  let mut head = 0
+  while head < queue.length() {
+    let cur = queue[head]
+    head = head + 1
+    out.push(cur)
+    match self.find_entity(cur) {
+      Some(ent) =>
+        match ent.merged {
+          Some(ms) =>
+            for inp in ms.input_entities {
+              if !visited.contains(inp) {
+                visited[inp] = true
+                queue.push(inp)
+              }
+            }
+          None => ()
+        }
+      None => ()
+    }
+    match self.find_relation(cur) {
+      Some(rel) =>
+        match rel.merged {
+          Some(ms) =>
+            for inp in ms.input_relations {
+              if !visited.contains(inp) {
+                visited[inp] = true
+                queue.push(inp)
+              }
+            }
+          None => ()
+        }
+      None => ()
+    }
+  }
+  out
+}
+
+///|
+/// Returns all `(record_name, property_name)` pairs that are guaranteed to be
+/// atomically materialized on record insertion by a `RecordStateMachineSpec`
+/// (including concrete members of `MergedEntity`/`MergedRelation` hosts, while
+/// excluding `FilteredEntity`/`FilteredRelation` views, `fence_property`,
+/// non-target properties, and `state_property` when any reachable initial state
+/// uses a custom `compute_value_name`).
+pub fn Schema::insert_materialized_rsm_fields(
+  self : Schema,
+) -> Array[(String, String)] {
+  let out : Array[(String, String)] = []
+  let seen : Map[String, Bool] = Map([])
+  let add = fn(rec : String, prop : String) -> Unit {
+    for owner in self.merged_record_owners(rec) {
+      let key = derived_field_cache_key(owner, prop)
+      if !seen.contains(key) {
+        seen[key] = true
+        out.push((owner, prop))
+      }
+    }
+  }
+  let target_allows = fn(target : BindingTarget, prop : String) -> Bool {
+    match target {
+      BindingTarget::Property(property~, ..) => property == prop
+      BindingTarget::Properties(properties~, ..) => properties.contains(prop)
+      _ => false
+    }
+  }
+  for b in self.resolved_bindings() {
+    match b.spec {
+      ComputationSpec::RecordStateMachine(rsm) => {
+        let host_opt = match b.target {
+          BindingTarget::Property(record~, ..)
+          | BindingTarget::Properties(record~, ..) => Some(record)
+          _ => None
+        }
+        match host_opt {
+          Some(host) => {
+            if rsm.is_state_insert_materializable() &&
+              target_allows(b.target, rsm.state_property) {
+              add(host, rsm.state_property)
+            }
+            match rsm.version_property {
+              Some(vp) => {
+                let is_fence = match rsm.fence_property {
+                  Some(fp) => fp == vp
+                  None => false
+                }
+                if !is_fence && target_allows(b.target, vp) {
+                  add(host, vp)
+                }
+              }
+              None => ()
+            }
+          }
+          None => ()
+        }
+      }
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
 /// Returns all entity names whose rows are derived (inline computed/filtered/merged
 /// or bound via an external `ComputationBinding`).
 pub fn Schema::derived_entities(self : Schema) -> Array[String] {

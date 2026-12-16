@@ -1009,6 +1009,32 @@ pub fn RecordStateMachineSpec::all_owned_properties(
 }
 
 ///|
+/// Returns `true` when `state_property` of this `RecordStateMachineSpec` is
+/// guaranteed to be atomically materialized at insert time (not the read-only
+/// `fence_property`, and neither `initial_state` nor any `initial_state_rules`
+/// target node declares a custom `compute_value_name` callback).
+pub fn RecordStateMachineSpec::is_state_insert_materializable(
+  self : RecordStateMachineSpec,
+) -> Bool {
+  match self.fence_property {
+    Some(fp) if fp == self.state_property => return false
+    _ => ()
+  }
+  let initial_targets : Array[String] = [self.initial_state]
+  for rule in self.initial_state_rules {
+    if !initial_targets.contains(rule.1) {
+      initial_targets.push(rule.1)
+    }
+  }
+  for st in self.states {
+    if initial_targets.contains(st.name) && st.compute_value_name is Some(_) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// Complete immutable algebraic data type covering all Axiom v1 & v2 synchronous operators
 /// and cross-transaction asynchronous computation configuration.
 #derive(Eq, Debug)

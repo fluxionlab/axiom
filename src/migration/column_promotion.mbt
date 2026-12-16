@@ -343,17 +343,22 @@ fn collect_column_promotions(
                 new_attr.name,
               )
               // Derived columns owned by a ComputationBinding are physically nullable in
-              // EntityToTableMap so Phase A INSERT precedes computation population; exclude
-              // ExternalProcessSpec-only fields so N-1 additive ExternalProcess stays unchanged.
+              // EntityToTableMap when `attr.nullable` is true (excluding insert-materialized
+              // RecordStateMachine `state_property`/`version_property` declared `nullable=false`,
+              // and excluding ExternalProcessSpec-only fields so N-1 additive ExternalProcess
+              // stays unchanged).
               let old_prop : PropertyManifest? = match old_prop_raw {
                 Some(p) =>
                   Some({
                     ..p,
                     nullable: p.nullable ||
-                    is_computation_owned_property(
-                      previous_manifest,
-                      new_rec.record_name,
-                      new_attr.name,
+                    (
+                      old_attr.nullable &&
+                      is_computation_owned_property(
+                        previous_manifest,
+                        new_rec.record_name,
+                        new_attr.name,
+                      )
                     ),
                   })
                 None => None
@@ -363,10 +368,13 @@ fn collect_column_promotions(
                   Some({
                     ..p,
                     nullable: p.nullable ||
-                    is_computation_owned_property(
-                      next_manifest,
-                      new_rec.record_name,
-                      new_attr.name,
+                    (
+                      new_attr.nullable &&
+                      is_computation_owned_property(
+                        next_manifest,
+                        new_rec.record_name,
+                        new_attr.name,
+                      )
                     ),
                   })
                 None => None

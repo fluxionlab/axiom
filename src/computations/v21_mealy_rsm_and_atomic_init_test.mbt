@@ -882,6 +882,17 @@ async fn run_atomic_init_rules_case(
   })
 
   ctrl.setup()
+  // Verify real DB NOT NULL DDL is active on InitOrder and InitMembership
+  assert_db_column_not_null(drv, "InitOrder", "status", true, label)
+  assert_db_column_not_null(drv, "InitOrder", "ver", true, label)
+  assert_db_column_not_null(drv, "InitOrder", "fence", false, label)
+  let init_rel_table = match
+    ctrl.storage.table_map.get_relation("InitMembership").unwrap().layout {
+    @storage.RelationLayout::JoinTable(table_name~, ..) => table_name
+    _ => abort("expected JoinTable for InitMembership")
+  }
+  assert_db_column_not_null(drv, init_rel_table, "status", true, label)
+  assert_db_column_not_null(drv, init_rel_table, "ver", true, label)
 
   // A. Controller::create_fact (all 3 branches + fence_property remains Null)
   let c_vip = ctrl.create_fact(
@@ -1309,5 +1320,796 @@ async test "REQ-04 BoolExp::FieldRef end-to-end across FilteredEntity, Count IVM
 
   @driver.with_isolated_pg_db("v21_field_ref_e2e", async fn(pg) {
     run_field_ref_e2e_case((pg : &@driver.DatabaseDriver), "postgres")
+  })
+}
+
+///|
+async fn run_def01_shared_event_truth_table_case(
+  drv : &@driver.DatabaseDriver,
+  label : String,
+) -> Unit {
+  let job = @core.Entity::new("SharedEvtJob", properties=[
+    @core.Property::string("status", nullable=false),
+    @core.Property::int("ver", nullable=false),
+    @core.Property::int(
+      "priority",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+    ),
+    @core.Property::int(
+      "flag",
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+  ])
+  let evt = @core.Entity::new("SharedEvtTrigger", properties=[
+    @core.Property::string("job_id"),
+    @core.Property::string("op"),
+  ])
+  let rsm = @core.RecordStateMachineSpec::new(
+    state_property="status",
+    version_property=Some("ver"),
+    states=[
+      @core.StateNodeSpec::new("running"),
+      @core.StateNodeSpec::new("retrying"),
+      @core.StateNodeSpec::new("escalated"),
+      @core.StateNodeSpec::new("urgent"),
+      @core.StateNodeSpec::new("completed"),
+    ],
+    initial_state="running",
+    transfers=[
+      // Shared op='eval' across DIFFERENT source states:
+      // T1: running -> escalated when priority >= 10
+      @core.RecordStateTransferSpec::new(
+        current="running",
+        next="escalated",
+        trigger_record="SharedEvtTrigger",
+        target_id_path="job_id",
+        trigger_match=Some(
+          @core.BoolExp::atom("op", @core.MatchOp::Eq(Json::string("eval"))),
+        ),
+        host_match=Some(
+          @core.BoolExp::atom(
+            "priority",
+            @core.MatchOp::Gte(Json::number(10.0)),
+          ),
+        ),
+      ),
+      // T2: retrying -> escalated unconditionally (other source state!)
+      @core.RecordStateTransferSpec::new(
+        current="retrying",
+        next="escalated",
+        trigger_record="SharedEvtTrigger",
+        target_id_path="job_id",
+        trigger_match=Some(
+          @core.BoolExp::atom("op", @core.MatchOp::Eq(Json::string("eval"))),
+        ),
+      ),
+      // T3: running -> urgent when flag >= 100 (for Case 2 ambiguity)
+      @core.RecordStateTransferSpec::new(
+        current="running",
+        next="urgent",
+        trigger_record="SharedEvtTrigger",
+        target_id_path="job_id",
+        trigger_match=Some(
+          @core.BoolExp::atom("op", @core.MatchOp::Eq(Json::string("eval"))),
+        ),
+        host_match=Some(
+          @core.BoolExp::atom("flag", @core.MatchOp::Gte(Json::number(100.0))),
+        ),
+      ),
+      // Helper transfer: running -> completed
+      @core.RecordStateTransferSpec::new(
+        current="running",
+        next="completed",
+        trigger_record="SharedEvtTrigger",
+        target_id_path="job_id",
+        trigger_match=Some(
+          @core.BoolExp::atom("op", @core.MatchOp::Eq(Json::string("finish"))),
+        ),
+      ),
+      // Guarded-only op='guarded_only' (Case 5: all transfers fail host_match -> Skip even on other state)
+      @core.RecordStateTransferSpec::new(
+        current="running",
+        next="escalated",
+        trigger_record="SharedEvtTrigger",
+        target_id_path="job_id",
+        trigger_match=Some(
+          @core.BoolExp::atom(
+            "op",
+            @core.MatchOp::Eq(Json::string("guarded_only")),
+          ),
+        ),
+        host_match=Some(
+          @core.BoolExp::atom(
+            "priority",
+            @core.MatchOp::Gte(Json::number(50.0)),
+          ),
+        ),
+      ),
+    ],
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("def01_mod", entities=[job, evt], computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("rsm_def01"),
+        target=@core.BindingTarget::Properties(record="SharedEvtJob", properties=[
+          "status", "ver",
+        ]),
+        spec=@core.ComputationSpec::RecordStateMachine(rsm),
+      ),
+    ]),
+  ])
+  let ctrl = @runtime.Controller::new(schema, drv)
+  @computations.register_builtin_computations_on_controller(ctrl)
+  ctrl.setup()
+
+  // Case 3 (DEF-01): cur_state='running' has T1/T3 whose host_match are ALL false,
+  // while another state 'retrying' has unconditional T2 -> MUST Skip (no StateCasMismatch)!
+  let j1 = ctrl.create_fact(
+    "SharedEvtJob",
+    Map([
+      ("priority", @driver.SqlValue::Int(1L)),
+      ("flag", @driver.SqlValue::Int(0L)),
+    ]),
+  )
+  let j1_id = j1.id().unwrap()
+  let _ = ctrl.create_fact(
+    "SharedEvtTrigger",
+    Map([
+      ("job_id", @driver.SqlValue::Text(j1_id)),
+      ("op", @driver.SqlValue::Text("eval")),
+    ]),
+  )
+  let j1_after_skip = ctrl
+    .find_one(
+      "SharedEvtJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j1_id)),
+    )
+    .unwrap()
+  assert_eq(
+    j1_after_skip.get("status"),
+    Some(@driver.SqlValue::Text("running")),
+    msg=label + ": Case 3 must Skip and keep status='running'",
+  )
+  assert_eq(
+    j1_after_skip.get("ver"),
+    Some(@driver.SqlValue::Int(0L)),
+    msg=label + ": Case 3 must Skip with zero version increment",
+  )
+
+  // Case 1: cur_state='running' matches unique T1 (priority=12 >= 10) -> transitions to 'escalated'
+  let _ = ctrl.update_fact(
+    "SharedEvtJob",
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j1_id)),
+    Map([("priority", @driver.SqlValue::Int(12L))]),
+  )
+  let _ = ctrl.create_fact(
+    "SharedEvtTrigger",
+    Map([
+      ("job_id", @driver.SqlValue::Text(j1_id)),
+      ("op", @driver.SqlValue::Text("eval")),
+    ]),
+  )
+  let j1_after_esc = ctrl
+    .find_one(
+      "SharedEvtJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j1_id)),
+    )
+    .unwrap()
+  assert_eq(
+    j1_after_esc.get("status"),
+    Some(@driver.SqlValue::Text("escalated")),
+    msg=label + ": Case 1 must transition to 'escalated'",
+  )
+  assert_eq(j1_after_esc.get("ver"), Some(@driver.SqlValue::Int(1L)))
+
+  // Case 2: cur_state='running' matches T1 ('escalated') and T3 ('urgent') -> ComputationFailed ambiguity
+  let j2 = ctrl.create_fact(
+    "SharedEvtJob",
+    Map([
+      ("priority", @driver.SqlValue::Int(15L)),
+      ("flag", @driver.SqlValue::Int(200L)),
+    ]),
+  )
+  let j2_id = j2.id().unwrap()
+  let mut caught_ambig = false
+  try {
+    let _ = ctrl.create_fact(
+      "SharedEvtTrigger",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j2_id)),
+        ("op", @driver.SqlValue::Text("eval")),
+      ]),
+    )
+  } catch {
+    @runtime.RuntimeError::ComputationFailed(message~, ..) =>
+      caught_ambig = message.contains("ambiguous")
+    _ => ()
+  }
+  assert_true(
+    caught_ambig,
+    msg=label +
+      ": Case 2 overlapping host_match to distinct next states must raise ComputationFailed",
+  )
+
+  // Case 4 & Case 5: move j3 to 'completed' (not in any eval/guarded_only source_states)
+  let j3 = ctrl.create_fact(
+    "SharedEvtJob",
+    Map([("priority", @driver.SqlValue::Int(1L))]),
+  )
+  let j3_id = j3.id().unwrap()
+  let _ = ctrl.create_fact(
+    "SharedEvtTrigger",
+    Map([
+      ("job_id", @driver.SqlValue::Text(j3_id)),
+      ("op", @driver.SqlValue::Text("finish")),
+    ]),
+  )
+
+  // Case 4: cur_state='completed' has no 'eval' transfer, while T2 ('retrying', host_match=None) satisfies host_match -> StateCasMismatch
+  let mut caught_cas = false
+  try {
+    let _ = ctrl.create_fact(
+      "SharedEvtTrigger",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j3_id)),
+        ("op", @driver.SqlValue::Text("eval")),
+      ]),
+    )
+  } catch {
+    @runtime.RuntimeError::ConcurrencyConflict(kind~, ..) =>
+      caught_cas = kind == @runtime.ConcurrencyConflictKind::StateCasMismatch
+    _ => ()
+  }
+  assert_true(
+    caught_cas,
+    msg=label +
+      ": Case 4 illegal state when other state satisfies host_match must raise StateCasMismatch",
+  )
+
+  // Case 5: cur_state='completed', fire 'guarded_only' where ALL transfers fail host_match (priority=1 < 50) -> Skip
+  let _ = ctrl.create_fact(
+    "SharedEvtTrigger",
+    Map([
+      ("job_id", @driver.SqlValue::Text(j3_id)),
+      ("op", @driver.SqlValue::Text("guarded_only")),
+    ]),
+  )
+  let j3_after = ctrl
+    .find_one(
+      "SharedEvtJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j3_id)),
+    )
+    .unwrap()
+  assert_eq(
+    j3_after.get("status"),
+    Some(@driver.SqlValue::Text("completed")),
+    msg=label + ": Case 5 all transfers failing host_match must Skip",
+  )
+  assert_eq(j3_after.get("ver"), Some(@driver.SqlValue::Int(1L)))
+}
+
+///|
+async test "REQ-04 DEF-01 multi-state shared trigger event with host_match 5-case truth table (SQLite & Postgres)" {
+  let sqlite = @driver.SqliteDriver::open_memory()
+  let sdrv : &@driver.DatabaseDriver = (sqlite : &@driver.DatabaseDriver)
+  defer @async.protect_from_cancel(async fn() { sdrv.close() })
+  run_def01_shared_event_truth_table_case(sdrv, "sqlite")
+
+  @driver.with_isolated_pg_db("v21_def01_truth", async fn(pg) {
+    run_def01_shared_event_truth_table_case(
+      (pg : &@driver.DatabaseDriver),
+      "postgres",
+    )
+  })
+}
+
+///|
+async fn assert_db_column_not_null(
+  drv : &@driver.DatabaseDriver,
+  table_name : String,
+  col_name : String,
+  expected_not_null : Bool,
+  label : String,
+) -> Unit {
+  match drv.dialect() {
+    @driver.Dialect::Sqlite => {
+      let rows = drv.query("PRAGMA table_info(\"" + table_name + "\")", [])
+      let mut found = false
+      for r in rows {
+        if r.get("name") == Some(@driver.SqlValue::Text(col_name)) {
+          found = true
+          let actual_nn = r.get("notnull") == Some(@driver.SqlValue::Int(1L))
+          assert_eq(
+            actual_nn,
+            expected_not_null,
+            msg=label +
+              ": SQLite PRAGMA table_info(" +
+              table_name +
+              "." +
+              col_name +
+              ") notnull mismatch",
+          )
+        }
+      }
+      assert_true(
+        found,
+        msg=label +
+          ": column " +
+          table_name +
+          "." +
+          col_name +
+          " not found in SQLite PRAGMA table_info",
+      )
+    }
+    @driver.Dialect::Postgres => {
+      let rows = drv.query(
+        "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2",
+        [@driver.SqlValue::Text(table_name), @driver.SqlValue::Text(col_name)],
+      )
+      assert_eq(
+        rows.length(),
+        1,
+        msg=label +
+          ": column " +
+          table_name +
+          "." +
+          col_name +
+          " not found in PG information_schema.columns",
+      )
+      let is_nullable_str = rows[0]
+        .get("is_nullable")
+        .bind(@driver.SqlValue::as_text)
+        .unwrap_or("")
+      let actual_nn = is_nullable_str == "NO"
+      assert_eq(
+        actual_nn,
+        expected_not_null,
+        msg=label +
+          ": PG information_schema.columns(" +
+          table_name +
+          "." +
+          col_name +
+          ") is_nullable=" +
+          is_nullable_str,
+      )
+    }
+  }
+}
+
+///|
+async fn assert_raw_sql_fails(
+  drv : &@driver.DatabaseDriver,
+  sql : String,
+  params : Array[@driver.SqlValue],
+  msg : String,
+) -> Unit {
+  let mut failed = false
+  try {
+    let _ = drv.execute(sql, params)
+  } catch {
+    _ => failed = true
+  }
+  assert_true(failed, msg~)
+}
+
+///|
+async fn run_def02_real_db_not_null_case(
+  drv : &@driver.DatabaseDriver,
+  label : String,
+) -> Unit {
+  // 1. Plain entity: NOT NULL status & ver (materializable), nullable-relaxed owned `note` & Count `child_cnt`
+  let nn_ent = @core.Entity::new("NnOrder", properties=[
+    @core.Property::string("status", nullable=false),
+    @core.Property::int("ver", nullable=false),
+    @core.Property::string("note", nullable=false),
+    @core.Property::int("child_cnt", nullable=false),
+    @core.Property::int("amount", nullable=false),
+  ])
+  let nn_child = @core.Entity::new("NnOrderChild", properties=[
+    @core.Property::string("order_id"),
+  ])
+  // 2. Entity with custom compute_value_name in initial_state_rules:
+  //    `status` MUST stay physically nullable while `ver` MUST be real DB NOT NULL!
+  let nn_custom = @core.Entity::new("NnCustomOrder", properties=[
+    @core.Property::string("status", nullable=false),
+    @core.Property::int("ver", nullable=false),
+    @core.Property::boolean("vip", nullable=false),
+  ])
+  // 3. Relation join table with NOT NULL status & ver
+  let nn_u = @core.Entity::new("NnUser", properties=[
+    @core.Property::string("name"),
+  ])
+  let nn_g = @core.Entity::new("NnGroup", properties=[
+    @core.Property::string("name"),
+  ])
+  let nn_rel = @core.Relation::new(
+    name=Some("NnMemberLink"),
+    source="NnUser",
+    source_property="groups",
+    target="NnGroup",
+    target_property="users",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::string("status", nullable=false),
+      @core.Property::int("ver", nullable=false),
+    ],
+  )
+  // 4. MergedEntity with RSM bound to the merged entity; both concrete members declare nullable=false
+  let nn_ma = @core.Entity::new("NnMergedA", properties=[
+    @core.Property::string("status", nullable=false),
+    @core.Property::int("ver", nullable=false),
+    @core.Property::int("score", nullable=false),
+  ])
+  let nn_mb = @core.Entity::new("NnMergedB", properties=[
+    @core.Property::string("status", nullable=false),
+    @core.Property::int("ver", nullable=false),
+    @core.Property::int("score", nullable=false),
+  ])
+  let nn_m_all = @core.Entity::merged(
+    "NnMergedAll",
+    input_entities=["NnMergedA", "NnMergedB"],
+    common_properties=[
+      @core.Property::string("status", nullable=false),
+      @core.Property::int("ver", nullable=false),
+      @core.Property::int("score", nullable=false),
+    ],
+  )
+  // 5. MergedRelation with RSM bound to the merged relation; both concrete members declare nullable=false
+  let nn_ra = @core.Relation::new(
+    name=Some("NnMergedRelA"),
+    source="NnUser",
+    source_property="m_groups_a",
+    target="NnGroup",
+    target_property="m_users_a",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::string("status", nullable=false),
+      @core.Property::int("ver", nullable=false),
+    ],
+  )
+  let nn_rb = @core.Relation::new(
+    name=Some("NnMergedRelB"),
+    source="NnUser",
+    source_property="m_groups_b",
+    target="NnGroup",
+    target_property="m_users_b",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::string("status", nullable=false),
+      @core.Property::int("ver", nullable=false),
+    ],
+  )
+  let nn_r_all = @core.Relation::merged(
+    name="NnMergedRelAll",
+    source="NnUser",
+    source_property="m_groups_all",
+    target="NnGroup",
+    target_property="m_users_all",
+    cardinality=@core.Cardinality::ManyToMany,
+    input_relations=["NnMergedRelA", "NnMergedRelB"],
+    common_properties=[
+      @core.Property::string("status", nullable=false),
+      @core.Property::int("ver", nullable=false),
+    ],
+  )
+
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "def02_nn_mod",
+      entities=[nn_ent, nn_child, nn_custom, nn_u, nn_g, nn_ma, nn_mb, nn_m_all],
+      relations=[nn_rel, nn_ra, nn_rb, nn_r_all],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("rsm_nn_order"),
+          target=@core.BindingTarget::Properties(record="NnOrder", properties=[
+            "status", "ver", "note",
+          ]),
+          spec=@core.ComputationSpec::RecordStateMachine(
+            @core.RecordStateMachineSpec::new(
+              state_property="status",
+              owned_properties=["note"],
+              version_property=Some("ver"),
+              states=[
+                @core.StateNodeSpec::new("draft"),
+                @core.StateNodeSpec::new("high"),
+              ],
+              initial_state="draft",
+              initial_state_rules=[
+                (
+                  @core.BoolExp::atom(
+                    "amount",
+                    @core.MatchOp::Gte(Json::number(100.0)),
+                  ),
+                  "high",
+                ),
+              ],
+              transfers=[],
+            ),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("cnt_nn_order"),
+          target=@core.BindingTarget::Property(
+            record="NnOrder",
+            property="child_cnt",
+          ),
+          spec=@core.ComputationSpec::Count(
+            @core.CountSpec::new(record_name="NnOrderChild"),
+          ),
+          join_key=Some(
+            @core.JoinKeySpec::equi_join([
+              @core.KeyEquiJoinPair::new(
+                host_property="id",
+                source_property="order_id",
+              ),
+            ]),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("rsm_nn_custom"),
+          target=@core.BindingTarget::Properties(record="NnCustomOrder", properties=[
+            "status", "ver",
+          ]),
+          spec=@core.ComputationSpec::RecordStateMachine(
+            @core.RecordStateMachineSpec::new(
+              state_property="status",
+              version_property=Some("ver"),
+              states=[
+                @core.StateNodeSpec::new("normal"),
+                @core.StateNodeSpec::new(
+                  "vip_custom",
+                  compute_value_name=Some("fmt_nn_vip"),
+                ),
+              ],
+              initial_state="normal",
+              initial_state_rules=[
+                (
+                  @core.BoolExp::atom(
+                    "vip",
+                    @core.MatchOp::Eq(Json::boolean(true)),
+                  ),
+                  "vip_custom",
+                ),
+              ],
+              transfers=[],
+            ),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("rsm_nn_rel"),
+          target=@core.BindingTarget::Properties(record="NnMemberLink", properties=[
+            "status", "ver",
+          ]),
+          spec=@core.ComputationSpec::RecordStateMachine(
+            @core.RecordStateMachineSpec::new(
+              state_property="status",
+              version_property=Some("ver"),
+              states=[@core.StateNodeSpec::new("invited")],
+              initial_state="invited",
+              transfers=[],
+            ),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("rsm_nn_merged_ent"),
+          target=@core.BindingTarget::Properties(record="NnMergedAll", properties=[
+            "status", "ver",
+          ]),
+          spec=@core.ComputationSpec::RecordStateMachine(
+            @core.RecordStateMachineSpec::new(
+              state_property="status",
+              version_property=Some("ver"),
+              states=[
+                @core.StateNodeSpec::new("low"),
+                @core.StateNodeSpec::new("top"),
+              ],
+              initial_state="low",
+              initial_state_rules=[
+                (
+                  @core.BoolExp::atom(
+                    "score",
+                    @core.MatchOp::Gte(Json::number(50.0)),
+                  ),
+                  "top",
+                ),
+              ],
+              transfers=[],
+            ),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("rsm_nn_merged_rel"),
+          target=@core.BindingTarget::Properties(record="NnMergedRelAll", properties=[
+            "status", "ver",
+          ]),
+          spec=@core.ComputationSpec::RecordStateMachine(
+            @core.RecordStateMachineSpec::new(
+              state_property="status",
+              version_property=Some("ver"),
+              states=[@core.StateNodeSpec::new("linked")],
+              initial_state="linked",
+              transfers=[],
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_state_value("fmt_nn_vip", fn(_prev, _ev) {
+    @driver.SqlValue::Text("VIP_CUSTOM_VAL")
+  })
+  let ctrl = @runtime.Controller::new(schema, drv)
+  @computations.register_builtin_computations_on_controller(
+    ctrl,
+    callbacks=Some(cbs),
+  )
+  ctrl.setup()
+
+  // A. Verify real DB column metadata on ALL 4 table types + negative controls
+  // 1. Plain entity
+  assert_db_column_not_null(drv, "NnOrder", "status", true, label)
+  assert_db_column_not_null(drv, "NnOrder", "ver", true, label)
+  assert_db_column_not_null(drv, "NnOrder", "amount", true, label)
+  // Non-initial-materialized derived columns MUST remain physically nullable!
+  assert_db_column_not_null(drv, "NnOrder", "note", false, label)
+  assert_db_column_not_null(drv, "NnOrder", "child_cnt", false, label)
+
+  // 2. Custom compute_value_name initial state -> status stays nullable, ver is NOT NULL!
+  assert_db_column_not_null(drv, "NnCustomOrder", "status", false, label)
+  assert_db_column_not_null(drv, "NnCustomOrder", "ver", true, label)
+
+  let rel_table = match
+    ctrl.storage.table_map.get_relation("NnMemberLink").unwrap().layout {
+    @storage.RelationLayout::JoinTable(table_name~, ..) => table_name
+    _ => abort("expected JoinTable for NnMemberLink")
+  }
+  let merged_ent_table = ctrl.storage.table_map
+    .get_entity("NnMergedAll")
+    .unwrap().table_name
+  let merged_rel_table = match
+    ctrl.storage.table_map.get_relation("NnMergedRelAll").unwrap().layout {
+    @storage.RelationLayout::JoinTable(table_name~, ..) => table_name
+    _ => abort("expected JoinTable for NnMergedRelAll")
+  }
+
+  // 3. Relation join table
+  assert_db_column_not_null(drv, rel_table, "status", true, label)
+  assert_db_column_not_null(drv, rel_table, "ver", true, label)
+
+  // 4. MergedEntity physical STI table
+  assert_db_column_not_null(drv, merged_ent_table, "status", true, label)
+  assert_db_column_not_null(drv, merged_ent_table, "ver", true, label)
+
+  // 5. MergedRelation physical STI join table
+  assert_db_column_not_null(drv, merged_rel_table, "status", true, label)
+  assert_db_column_not_null(drv, merged_rel_table, "ver", true, label)
+
+  // B. Raw SQL INSERT NULL negative controls — database engine MUST reject NULL!
+  let u = ctrl.create_fact(
+    "NnUser",
+    Map([("name", @driver.SqlValue::Text("alice"))]),
+  )
+  let g = ctrl.create_fact(
+    "NnGroup",
+    Map([("name", @driver.SqlValue::Text("eng"))]),
+  )
+  let uid = u.id().unwrap()
+  let gid = g.id().unwrap()
+
+  assert_raw_sql_fails(
+    drv,
+    "INSERT INTO \"NnOrder\" (\"id\", \"status\", \"ver\", \"amount\") VALUES ('raw_o1', NULL, 0, 10)",
+    [],
+    label +
+    ": raw SQL INSERT NULL into NnOrder.status must be rejected by DB NOT NULL",
+  )
+  assert_raw_sql_fails(
+    drv,
+    "INSERT INTO \"NnOrder\" (\"id\", \"status\", \"ver\", \"amount\") VALUES ('raw_o2', 'draft', NULL, 10)",
+    [],
+    label +
+    ": raw SQL INSERT NULL into NnOrder.ver must be rejected by DB NOT NULL",
+  )
+  assert_raw_sql_fails(
+    drv,
+    "INSERT INTO \"" +
+    rel_table +
+    "\" (\"id\", \"source_id\", \"target_id\", \"status\", \"ver\") VALUES ('raw_r1', '" +
+    uid +
+    "', '" +
+    gid +
+    "', NULL, 0)",
+    [],
+    label +
+    ": raw SQL INSERT NULL into NnMemberLink.status must be rejected by DB NOT NULL",
+  )
+  assert_raw_sql_fails(
+    drv,
+    "INSERT INTO \"" +
+    merged_ent_table +
+    "\" (\"id\", \"__type\", \"status\", \"ver\", \"score\") VALUES ('raw_m1', 'NnMergedA', NULL, 0, 10)",
+    [],
+    label +
+    ": raw SQL INSERT NULL into NnMergedAll.status must be rejected by DB NOT NULL",
+  )
+  assert_raw_sql_fails(
+    drv,
+    "INSERT INTO \"" +
+    merged_rel_table +
+    "\" (\"id\", \"__type\", \"source_id\", \"target_id\", \"status\", \"ver\") VALUES ('raw_mr1', 'NnMergedRelA', '" +
+    uid +
+    "', '" +
+    gid +
+    "', NULL, 0)",
+    [],
+    label +
+    ": raw SQL INSERT NULL into NnMergedRelAll.status must be rejected by DB NOT NULL",
+  )
+
+  // C. Positive atomic inserts across Entity, Custom, Relation, MergedEntity, MergedRelation (single & batch)
+  let o_hi = ctrl.create_fact(
+    "NnOrder",
+    Map([("amount", @driver.SqlValue::Int(200L))]),
+  )
+  assert_eq(o_hi.get("status"), Some(@driver.SqlValue::Text("high")))
+  assert_eq(o_hi.get("ver"), Some(@driver.SqlValue::Int(0L)))
+
+  let o_batch = ctrl.create_facts_batch("NnOrder", [
+    Map([("amount", @driver.SqlValue::Int(10L))]),
+    Map([("amount", @driver.SqlValue::Int(150L))]),
+  ])
+  assert_eq(o_batch[0].get("status"), Some(@driver.SqlValue::Text("draft")))
+  assert_eq(o_batch[1].get("status"), Some(@driver.SqlValue::Text("high")))
+
+  let cust = ctrl.create_fact(
+    "NnCustomOrder",
+    Map([("vip", @driver.SqlValue::Bool(true))]),
+  )
+  let cust_read = ctrl
+    .find_one(
+      "NnCustomOrder",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cust.id().unwrap())),
+    )
+    .unwrap()
+  assert_eq(
+    cust_read.get("status"),
+    Some(@driver.SqlValue::Text("VIP_CUSTOM_VAL")),
+  )
+  assert_eq(cust_read.get("ver"), Some(@driver.SqlValue::Int(0L)))
+
+  let rel = ctrl.create_relation("NnMemberLink", uid, gid)
+  assert_eq(rel.get("status"), Some(@driver.SqlValue::Text("invited")))
+  assert_eq(rel.get("ver"), Some(@driver.SqlValue::Int(0L)))
+
+  let ma = ctrl.create_fact(
+    "NnMergedA",
+    Map([("score", @driver.SqlValue::Int(80L))]),
+  )
+  assert_eq(ma.get("status"), Some(@driver.SqlValue::Text("top")))
+  assert_eq(ma.get("ver"), Some(@driver.SqlValue::Int(0L)))
+
+  let mb_batch = ctrl.create_facts_batch("NnMergedB", [
+    Map([("score", @driver.SqlValue::Int(10L))]),
+    Map([("score", @driver.SqlValue::Int(60L))]),
+  ])
+  assert_eq(mb_batch[0].get("status"), Some(@driver.SqlValue::Text("low")))
+  assert_eq(mb_batch[1].get("status"), Some(@driver.SqlValue::Text("top")))
+
+  let mrel = ctrl.create_relation("NnMergedRelA", uid, gid)
+  assert_eq(mrel.get("status"), Some(@driver.SqlValue::Text("linked")))
+  assert_eq(mrel.get("ver"), Some(@driver.SqlValue::Int(0L)))
+}
+
+///|
+async test "REQ-05 DEF-02 real DB NOT NULL DDL & raw SQL NULL rejection across Entity, Relation, MergedEntity & MergedRelation (SQLite & Postgres)" {
+  let sqlite = @driver.SqliteDriver::open_memory()
+  let sdrv : &@driver.DatabaseDriver = (sqlite : &@driver.DatabaseDriver)
+  defer @async.protect_from_cancel(async fn() { sdrv.close() })
+  run_def02_real_db_not_null_case(sdrv, "sqlite")
+
+  @driver.with_isolated_pg_db("v21_def02_notnull", async fn(pg) {
+    run_def02_real_db_not_null_case((pg : &@driver.DatabaseDriver), "postgres")
   })
 }

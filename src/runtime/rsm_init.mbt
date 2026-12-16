@@ -515,21 +515,6 @@ fn collect_matching_rsm_bindings(
   storage : @storage.ERStorage,
   record_name : String,
 ) -> Array[(@core.BindingTarget, @core.RecordStateMachineSpec)] {
-  let host_names : Array[String] = [record_name]
-  match storage.table_map.get_merged_entity_input(record_name) {
-    Some(inp) =>
-      if !host_names.contains(inp.physical_base_name) {
-        host_names.push(inp.physical_base_name)
-      }
-    None => ()
-  }
-  match storage.table_map.get_merged_relation_input(record_name) {
-    Some(inp) =>
-      if !host_names.contains(inp.physical_base_name) {
-        host_names.push(inp.physical_base_name)
-      }
-    None => ()
-  }
   let matched : Array[(@core.BindingTarget, @core.RecordStateMachineSpec)] = []
   for b in storage.schema.resolved_bindings() {
     match b.spec {
@@ -540,7 +525,9 @@ fn collect_matching_rsm_bindings(
           _ => None
         }
         match b_host {
-          Some(h) if host_names.contains(h) => matched.push((b.target, rsm))
+          Some(h) if storage.schema
+            .merged_record_owners(h)
+            .contains(record_name) => matched.push((b.target, rsm))
           _ => ()
         }
       }

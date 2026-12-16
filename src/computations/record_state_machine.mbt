@@ -975,46 +975,62 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
   let host_state_raw = host_rec.get(self.spec.state_property)
   let current_state_opt = self.identify_current_state(host_rec, host_state_raw)
 
-  let guard_matched_transfers : Array[@core.RecordStateTransferSpec] = []
-  for tr in event_matched_transfers {
-    let host_ok = match tr.host_match {
-      None => true
-      Some(hm) => eval_record_bool_exp(hm, host_rec)
-    }
-    if host_ok {
-      guard_matched_transfers.push(tr)
-    }
-  }
-
-  // Conflict rule 1b: if no event-matched transfer satisfies its `host_match` guard
-  // on the locked host record, do not transition (Skip).
-  if guard_matched_transfers.length() == 0 {
-    self.trace.record_skip()
-    return @runtime.ComputationOutput::Skip
-  }
-
-  let state_matched_transfers : Array[@core.RecordStateTransferSpec] = []
-  let distinct_nexts : Array[String] = []
+  // Partition event-matched transfers by whether `cur_state` is in `tr.source_states()` first
+  // so an unsatisfied `host_match` on `cur_state` always `Skip`s even when another state
+  // declares an enabled transfer for the same trigger event.
+  let cur_state_event_transfers : Array[@core.RecordStateTransferSpec] = []
   match current_state_opt {
     Some(cur_state) =>
-      for tr in guard_matched_transfers {
+      for tr in event_matched_transfers {
         if tr.source_states().contains(cur_state) {
-          state_matched_transfers.push(tr)
-          push_unique_str(distinct_nexts, tr.next)
+          cur_state_event_transfers.push(tr)
         }
       }
     None => ()
   }
 
-  // Conflict rule 2: event + host_match matched >= 1 transfer targeting `rid`, but current host state
-  // does not satisfy any matching transfer's source states -> StateCasMismatch.
-  if state_matched_transfers.length() == 0 {
+  let state_matched_transfers : Array[@core.RecordStateTransferSpec] = []
+  let distinct_nexts : Array[String] = []
+  if cur_state_event_transfers.length() > 0 {
+    for tr in cur_state_event_transfers {
+      let host_ok = match tr.host_match {
+        None => true
+        Some(hm) => eval_record_bool_exp(hm, host_rec)
+      }
+      if host_ok {
+        state_matched_transfers.push(tr)
+        push_unique_str(distinct_nexts, tr.next)
+      }
+    }
+    // Current state has >= 1 event-matched transfer, but all failed `host_match` -> Skip.
+    if state_matched_transfers.length() == 0 {
+      self.trace.record_skip()
+      return @runtime.ComputationOutput::Skip
+    }
+  } else {
+    // Current state is not in any event-matched transfer's source states:
+    // if >= 1 transfer from other states satisfies `host_match` -> StateCasMismatch;
+    // otherwise all transfers failed `host_match` -> Skip.
+    let other_guard_matched : Array[@core.RecordStateTransferSpec] = []
+    for tr in event_matched_transfers {
+      let host_ok = match tr.host_match {
+        None => true
+        Some(hm) => eval_record_bool_exp(hm, host_rec)
+      }
+      if host_ok {
+        other_guard_matched.push(tr)
+      }
+    }
+    if other_guard_matched.length() == 0 {
+      self.trace.record_skip()
+      return @runtime.ComputationOutput::Skip
+    }
     let actual_desc = match host_state_raw {
       Some(v) => patch_sql_value_desc(v)
       None => "NULL"
     }
     let expected_states : Array[String] = []
-    for tr in guard_matched_transfers {
+    for tr in other_guard_matched {
       for st in tr.source_states() {
         push_unique_str(expected_states, st)
       }
