@@ -429,3 +429,63 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 7 分钟
 - **下一步**：交由 Cycle 6 独立验收者局部续验 `M-02-S2`（闭合 `DEF-03`）与 `M-02`（`待审`）。
+
+## 派发 · 主 agent（验收者 · 圈 c=6 / M-02-S2 局部续验 & M-02 待审）
+
+- **派发对象**：验收者（圈 `c=6`，局部续验 `M-02-S2` 检查点 `fba5950`、`DEF-03` 闭合及里程碑 `M-02` 全量门禁）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 5/8` -> 待验收者推进至 `6/8`、`current-milestone: M-02`（`待审`）
+- **结论摘要（步 M-02-S2 局部返工 #1）**：续用工作者已提交检查点 `fba5950` 与证据 `db1ff8f`、跑通完整 `bash scripts/ci.sh` 并重标 `M-02` 为 `待审`
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在干净克隆上完成 `c=6` 局部续验（含 `M-02` 完整门禁）并给出结论。
+
+## Cycle 6 · 验收者（M-02-S2 局部续验 & M-02 待审）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`（代码检查点 `fba595009d9fc3dd140001a252317460bbdee3c3` 在独立干净克隆上通过完整 `bash scripts/ci.sh` [`wasm-gc 56/56`、`native 562/562`、`js 561/561`、`AXIOM_Q06_SNAPSHOT` 三项哈希与基线逐字符一致、`.mbti` 零漂移零分叉、术语卫生干净、既有测试零删减]、4 项独立负向变异控制 M1–M4 全部精准击杀 [`EXIT=2`] 及独立对抗探针 P1 [反向 Case E、2 层嵌套 `MergedEntity` 中间层 RSM 兄弟隔离、`on_completed`/`ScheduledTrigger.on_due_patches` 跨 `MergedEntity` Theorem 1、双顺序重复 `attempt_fence_property`] 在 `native`/`js` 全绿；阻塞缺陷 `DEF-03` 已闭合，`REQ-06` 与契约 `C-02` 100% 闭合，里程碑 `M-02` [`REQ-04..REQ-06`、`R-03`] 由 `待审` 标为 `已完成`；`milestones: 1/4 -> 2/4`；`current-milestone: M-02 -> M-03`；进度量 `剩余未闭合编号要求数(down): 12, 10, 9, 9, 7, 7 -> 6`；`cycle: 5/8 -> 6/8`；`next-step` 推进至 `M-03-S1`）。
+- **上一轮预期核对**（对照 Cycle 5 验收记录写下的 Cycle 6 预期）：
+  - 预期 1（`DEF-03` Case A/B/C/D 编译期跨 `MergedEntity` 双向拒绝与 Case E `DerivedFieldGuard` 具体成员 RSM `version_property` 守卫对称在 `src/core` `wasm-gc`、`native` 与 `js` 100% 通过，且独立变异可被回归测试精准击杀）：**命中**（`fba5950` 干净克隆全量 CI 通过，4 项独立变异 M1–M4 4/4 精准击杀，独立对抗探针 P1 [P1a/P1b/P1c/P1e] 在 `native`/`js` 全通过；见 `evidence/cycle-6/verifier_c6_report.txt`）。
+  - 预期 2（完整 `bash scripts/ci.sh` 在干净克隆上退出 `0`、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移、`.mbti` 零分叉、既有测试零删减，`M-02` 具备标为 `已完成` 的充分证据）：**命中**（干净克隆 `bash scripts/ci.sh` 耗时 `2m28s` 退出 `0`、`wasm-gc 56/56`、`native 562/562`、`js 561/561`、三项哈希与基线逐字符一致、`.mbti` diff 为空；见 `evidence/cycle-6/verifier_c6_report.txt`）。
+  - 预计投入核对：工作者局部返工预计 `10–15m`、实测 `~7m`（命中）；验收者局部续验预计 `8–10m`、实测 `~12m`（略高于预计 `+2m`，主因完整 `ci.sh` 占 `2m28s` 叠加 M1–M4 与 P1 双目标验证）。
+- **同类缺陷检索行**：
+  - `缺陷 | REQ-06 / D-06（ExternalProcessSpec.co_owned_properties Theorem 1 独占围栏与纯 DataBased 禁止及守卫对称） | 多副本漂移·跨模块 | enforce_theorem_1_unique_owners 对 ExternalProcessSpec 未沿 merged_record_owners 向下展开且 DerivedFieldGuard::from_schema 未按展开成员合并 host_rsm_versions，导致 MergedEntity 与具体成员双向越权绕过 | DEF-03（已闭合） | 修复提交 fba595009d9fc3dd140001a252317460bbdee3c3 / evidence/cycle-6/verifier_c6_report.txt`
+- **本轮预期与预计投入**（Cycle 7 `M-03-S1`）：
+  - 预期 1：`PostCommitContext` 零环借用（含原生 Perceus 200 vs 600 轮 RSS 稳定验证）与同事务尾阶段自动 `erase_subject`（含幂等重放、`_InteractionEvent_` 保全、单次 `before_commit` 及 `dispatch`/`BusinessTransactionScope` `SAVEPOINT`/外层回滚零误删 Blob）在 SQLite + PostgreSQL、`native` + `js` 正负控 100% 通过。
+  - 预期 2：`InteractionVisibility::Internal` 全仓 B2 闭合与 Fail-Closed 保护，以及 `_ScheduledTrigger_` 双路径显式延期重排短路（连续 `max_retries + 5` 次延期 `attempts == 0` 永不进 `DeadLetter`、组合 `target_event_source + on_due_patches` 中间轮次零触发、最终正常 `Fired`、既有周期任务零回归，退休 `R-05`）在 SQLite + PostgreSQL、`native` + `js` 与 `src/core` `wasm-gc` 100% 通过。
+  - 预期 3：受影响包双目标测试与 `src/core` `wasm-gc` 退出 `0`、`moon fmt --check` 与 `moon info` `.mbti` 零分叉、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移、零 `NestedDispatch` 违规、零越界改动 `M-03-S2`（`REQ-09`/`REQ-10`）。
+  - 预计投入：工作者约 `22–28` 分钟，验收者约 `12–15` 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 验收者独立复验、变异实验与对抗探针报告：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-6/verifier_c6_report.txt`
+  - 更新后的验收记录（含 `M-03-S1`「下一步要达成的结果」与门禁）：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`
+  - 更新后的设计文档与状态头（`M-02` `已完成`，`cycle: 6/8`，`next-step: M-03-S1`）：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 12 分钟
+- **下一步**：主 agent 核对状态头与验收记录一致后，新起工作者执行 `M-03-S1`（`REQ-07` + `REQ-08` + 退休 `R-05`）。
+
+## 派发 · 主 agent（工作者 · M-03-S1）
+
+- **派发对象**：工作者（`M-03-S1`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 6/8`、`current-milestone: M-03`（`开放`）、`milestones: 2/4`（`M-01`/`M-02` 已完成）、`risks: 3/6`、`progress: 12, 10, 9, 9, 7, 7, 6`、`next-step: M-03-S1`
+- **结论摘要（上圈 c=6）**：`接受`（`DEF-03` 闭合、`REQ-06` 闭合、`M-02` 标记 `已完成`，进度 `7 -> 6`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待新工作者完成 `M-03-S1`（`REQ-07`、`REQ-08`、`R-05` 实证与 `R-04` 阶段 1 Perceus 压测）并提交检查点与「工作者提案」。
+
+
+## Cycle 7 · 工作者（M-03-S1）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-03-S1`（`REQ-07`：零环调用栈借用 `PostCommitContext` + 递归深度上限 16 + 原生 Perceus 200 vs 600 轮 RSS 压测 + 声明式 `Interaction.auto_erase_subject` / 命令式 `ActionWriteContext::schedule_erase_subject` 同事务尾阶段原子擦除与提交后 Blob 回收；`REQ-08`：`InteractionVisibility::Internal` 全仓 B2 闭合与 `InternalDispatchCredential` Fail-Closed 门控 + `_ScheduledTrigger_` 路径 A/B 双路径显式延期重排短路与 `R-05` 实证；`MigrationManifest` 非默认编码与 `@axiom` 门面同步），代码检查点提交 `1b7814074d6615a4111f8b62b9478984a782d503`，受影响 5 个子包在 `wasm-gc` / `native` / `js` 全部通过且 `AXIOM_Q06_SNAPSHOT` 三项哈希零漂移；`M-03` 维持 `开放`，交 Cycle 7 独立验收者判定。
+- **上一轮预期核对**：不适用（由 Cycle 7 独立验收者按 Cycle 6 写下的预期逐条核对）。
+- **本轮预期与预计投入**：不适用（工作者不作继续判断）。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点提交：`1b7814074d6615a4111f8b62b9478984a782d503`
+  - 工作者提案：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`（末尾「工作者提案」段）
+  - 测试、接口差异与 Perceus RSS 证据：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-7/worker_m03_s1_tests.txt`、`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-7/mbti_diff.txt`、`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-7/perceus_post_commit_rss.txt`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 29 分钟
+- **下一步**：交由 Cycle 7 独立验收者复验 `M-03-S1`（`REQ-07`、`REQ-08`、`R-05` 与 `R-04` 阶段 1）。

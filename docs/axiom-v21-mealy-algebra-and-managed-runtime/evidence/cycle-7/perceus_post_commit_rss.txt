@@ -1,0 +1,53 @@
+=== Direct Native Binary Perceus PostCommitContext Stress: AXIOM_PERCEUS_ITERS=200 ===
+----- BEGIN MOON TEST RESULT -----
+{"type":"start","file":"perceus_stress_test.mbt","index":1}
+----- END MOON TEST RESULT -----
+AXIOM_V21_POSTCOMMIT_PERCEUS:iters=200,ops=1400
+----- BEGIN MOON TEST RESULT -----
+{"type":"result","file":"perceus_stress_test.mbt","index":1,"message":""}
+----- END MOON TEST RESULT -----
+        0.11 real         0.10 user         0.00 sys
+            11862016  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3275  page reclaims
+                  52  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+                  28  involuntary context switches
+          1818066976  instructions retired
+           465967456  cycles elapsed
+             3555856  peak memory footprint
+
+=== Direct Native Binary Perceus PostCommitContext Stress: AXIOM_PERCEUS_ITERS=600 ===
+----- BEGIN MOON TEST RESULT -----
+{"type":"start","file":"perceus_stress_test.mbt","index":1}
+----- END MOON TEST RESULT -----
+AXIOM_V21_POSTCOMMIT_PERCEUS:iters=600,ops=4200
+----- BEGIN MOON TEST RESULT -----
+{"type":"result","file":"perceus_stress_test.mbt","index":1,"message":""}
+----- END MOON TEST RESULT -----
+        0.30 real         0.29 user         0.01 sys
+            12009472  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                8084  page reclaims
+                  52  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+                  57  involuntary context switches
+          5382726125  instructions retired
+          1367154762  cycles elapsed
+             3703312  peak memory footprint

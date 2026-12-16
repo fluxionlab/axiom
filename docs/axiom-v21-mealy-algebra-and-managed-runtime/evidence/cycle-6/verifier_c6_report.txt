@@ -1,0 +1,66 @@
+# Cycle 6 Independent Verification Report (M-02-S2 Rework #1 & M-02 待审)
+
+- Timestamp (UTC): 2026-12-16T17:17Z
+- Verified Code Commit (clean clone `/tmp/axiom-c6-verify`): `fba595009d9fc3dd140001a252317460bbdee3c3`
+- Previous Code Commit (Cycle 5): `95e5a025772a54b3a7186ff765fac3f0d2a0d6ec`
+- Code Files Modified in `95e5a02..fba5950`:
+  - `src/core/compile.mbt`
+  - `src/runtime/protocol.mbt`
+  - `src/core/external_process_coownership_and_settle_match_test.mbt`
+  - `src/runtime/external_process_coownership_guard_test.mbt`
+- `.mbti` / `src/facade.mbt` Diff (`95e5a02..fba5950`): empty (zero public interface drift/divergence)
+- Terminology Hygiene Scan (`95e5a02..fba5950` on `src/`): CLEAN (0 hits)
+
+## 1. Full CI Gate on Clean Clone (`fba595009d9fc3dd140001a252317460bbdee3c3`)
+
+- Command: `bash scripts/ci.sh`
+- Exit Code: `0`
+- Duration: `2m28s`
+- Gates:
+  - `[0/6]` Node `pg` & isolated PostgreSQL (`127.0.0.1:55439`): OK
+  - `[1/6]` `moon fmt --check`: OK
+  - `[2/6]` `moon info` native/js `.mbti` zero drift & zero divergence: OK
+  - `[3/6]` `moon check --deny-warn --target native` & `--target js`: OK
+  - `[4/6]` `moon check --deny-warn --target wasm-gc ./src/core` & `moon test --target wasm-gc ./src/core`: `56/56` passed, `0` failed (baseline `48/48`, Cycle 5 `55/55`)
+  - `[5/6]` `moon test --target native`: `562/562` passed, `0` failed (baseline `531/531`, Cycle 5 `559/559`)
+  - `[6/6]` `moon test --target js`: `561/561` passed, `0` failed (baseline `530/530`, Cycle 5 `558/558`)
+- `AXIOM_Q06_SNAPSHOT` Hashes (identical across SQLite & PG, native & js, exact match with baseline):
+  - `v1_model_hash = 3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f`
+  - `v2_model_hash = 3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d`
+  - `diff_hash = b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf`
+
+## 2. Independent Mutation Controls on Clean Clone (4/4 Killed)
+
+- **M1** (`src/core/compile.mbt` Step 3a: revert `for owner_rec in schema.merged_record_owners(ep.host_entity)` to `[ep.host_entity]`):
+  - Command: `moon test --target wasm-gc ./src/core/external_process_coownership_and_settle_match_test.mbt`
+  - Result: **KILLED** (`EXIT=2`, failed at `src/core/external_process_coownership_and_settle_match_test.mbt:739`: `concrete member ExternalProcess co_owned_properties must reject MergedEntity exclusive attempt_fence_property regardless of order`).
+- **M2** (`src/core/compile.mbt` Step 3b: revert `let host_owners = schema.merged_record_owners(ep.host_entity)` to `[ep.host_entity]`):
+  - Command: `moon test --target wasm-gc ./src/core/external_process_coownership_and_settle_match_test.mbt`
+  - Result: **KILLED** (`EXIT=2`, failed at `src/core/external_process_coownership_and_settle_match_test.mbt:611`: `MergedEntity ExternalProcess co_owned_properties must reject concrete member DataBased Count column`).
+- **M3** (`src/core/compile.mbt` Step 3b `co_owned_properties`: drop `expanded_binding_owners.get(pk)` fallback):
+  - Command: `moon test --target wasm-gc ./src/core/external_process_coownership_and_settle_match_test.mbt`
+  - Result: **KILLED** (`EXIT=2`, failed at `src/core/external_process_coownership_and_settle_match_test.mbt:823`: `concrete member ExternalProcess co_owned_properties must reject MergedEntity ScopedSequence column`).
+- **M4** (`src/runtime/protocol.mbt` `DerivedFieldGuard::from_schema`: disable `if owner != ep.host_entity` member `host_rsm_versions` merge):
+  - Command: `moon test --target native ./src/runtime/external_process_coownership_guard_test.mbt`
+  - Result: **KILLED** (`EXIT=2`, failed at `src/runtime/external_process_coownership_guard_test.mbt:919` on both SQLite and PostgreSQL: `concrete member with RSM must include both attempt_fence and ver`).
+
+## 3. Independent Adversarial Probe P1 on Clean Clone (Native & JS)
+
+Tested un-covered boundary variants derived from `REQ-06` / `D-06` / Theorem 1:
+- **P1a (Reverse Case E)**: `MergedEntity` has RSM `version_property=Some("ver_m")`, concrete member `V6SubA` has EP `attempt_fence_property="fence_a"`, `co_owned_properties=["result_url"]`:
+  - `DerivedFieldGuard::co_owned_guard_columns("V6SubA", "result_url") == Some(["fence_a", "ver_m"])`, sibling `V6SubB == None`;
+  - `Protected` update guarded by `ver_m` succeeded; unguarded `Protected` update rejected with `DerivedFieldWriteForbidden("result_url")`.
+- **P1b (2-Level Nested `MergedEntity` Intermediate RSM Isolation)**: `V6GrandAll` merges `[V6MidAll, V6SubC]`, `V6MidAll` merges `[V6SubA2, V6SubB2]`, `V6MidAll` owns RSM `ver_mid`, `V6GrandAll` owns EP `fence_g` with `co_owned_properties=["result_url"]`:
+  - `V6SubA2` & `V6SubB2` -> `Some(["fence_g", "ver_mid"])`;
+  - `V6SubC` -> `Some(["fence_g"])` (zero cross-branch leakage).
+- **P1c-1**: `MergedEntity` EP `on_completed` patch targeting concrete member `ScopedSequence` column -> rejected with `DuplicateDerivedOwner(target="property:V6SubX.seq_no")`.
+- **P1c-2**: `MergedEntity` `ScheduledTriggerSpec.on_due_patches` targeting concrete member EP `attempt_fence_property` -> rejected with `DuplicateDerivedOwner(target="property:V6SubX.fence_a")`.
+- **P1e**: Two EPs (`MergedEntity` + concrete member) declaring the same `attempt_fence_property` in both declaration orders -> rejected with `DuplicateDerivedOwner(target="property:V6SubX.fence_a")`.
+- Result: `VERIFIER_C6_PROBE_P1=ALL_PASS` on both `--target native` (`1/1`) and `--target js` (`1/1`).
+
+## 4. Conclusion
+
+- `DEF-03` (Case A/B/C/D/E) is **CLOSED** with 0 open blocking defects remaining in `M-02`.
+- `REQ-04`, `REQ-05`, `REQ-06`, Contract `C-02`, and Risk `R-03` are 100% closed/retired.
+- Milestone `M-02` transitions `待审` -> `已完成`; `milestones` -> `2/4`; `current-milestone` -> `M-03`; `progress` -> `6`; `cycle` -> `6/8`; `next-step` -> `M-03-S1`.
+- Verdict: **`接受`**.
