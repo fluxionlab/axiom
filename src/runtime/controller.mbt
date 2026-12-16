@@ -2957,10 +2957,13 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       match stored {
         Some(row) =>
           match row.state {
-            @storage.DispatchIdempotencyState::Succeeded =>
+            @storage.DispatchIdempotencyState::Succeeded => {
+              let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
+                row.result_json,
+              )
               return {
-                event_id: decode_idempotency_event_id(row.result_json),
-                events: [],
+                event_id: replayed_event_id,
+                events: self.redact_mutation_events(raw_replayed_events),
                 data: [],
                 outcome: Some(DispatchOutcome::Replayed),
                 after_dispatch_context: redact_json_map_secrets(
@@ -2971,6 +2974,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
                 persisted_payload_json: None,
                 blobs_to_delete: [],
               }
+            }
             @storage.DispatchIdempotencyState::InFlight =>
               raise RuntimeError::Idempotency(
                 code=IdempotencyErrorCode::InFlight,
@@ -2997,10 +3001,13 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       }
       match claim {
         @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
-        @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) =>
+        @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) => {
+          let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
+            row.result_json,
+          )
           return {
-            event_id: decode_idempotency_event_id(row.result_json),
-            events: [],
+            event_id: replayed_event_id,
+            events: self.redact_mutation_events(raw_replayed_events),
             data: [],
             outcome: Some(DispatchOutcome::Replayed),
             after_dispatch_context: redact_json_map_secrets(
@@ -3011,6 +3018,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
             persisted_payload_json: None,
             blobs_to_delete: [],
           }
+        }
         @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
           raise RuntimeError::Idempotency(
             code=IdempotencyErrorCode::InFlight,
@@ -3411,10 +3419,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
 
   match participation {
     Some((ns, key)) => {
-      let res_json = redact_json_string_secrets(
-        encode_idempotency_result_json(ev_id, interaction_name),
-        secret_keys,
-        secret_values,
+      let redacted_for_idempotency = self.redact_mutation_events(events)
+      let res_json = encode_idempotency_result_json(
+        ev_id, interaction_name, redacted_for_idempotency, secret_keys, secret_values,
       )
       let ctx_json = encode_idempotency_after_context(
         clean_after_dispatch_context,
@@ -3650,7 +3657,7 @@ async fn Controller::dispatch_with_post_commit_depth(
       return {
         event_id,
         interaction_name,
-        mutations: [],
+        mutations: self.redact_mutation_events(events),
         data: [],
         read_only: false,
         entity_retention: None,
@@ -3979,10 +3986,13 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
             match stored {
               Some(row) =>
                 match row.state {
-                  @storage.DispatchIdempotencyState::Succeeded =>
+                  @storage.DispatchIdempotencyState::Succeeded => {
+                    let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
+                      row.result_json,
+                    )
                     return (
-                      decode_idempotency_event_id(row.result_json),
-                      [],
+                      replayed_event_id,
+                      self.redact_mutation_events(raw_replayed_events),
                       Some(DispatchOutcome::Replayed),
                       redact_json_map_secrets(
                         decode_idempotency_after_context(row.context_json),
@@ -3990,6 +4000,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
                         secret_values,
                       ),
                     )
+                  }
                   @storage.DispatchIdempotencyState::InFlight =>
                     raise RuntimeError::Idempotency(
                       code=IdempotencyErrorCode::InFlight,
@@ -4016,10 +4027,13 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
             }
             match claim {
               @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
-              @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) =>
+              @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) => {
+                let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
+                  row.result_json,
+                )
                 return (
-                  decode_idempotency_event_id(row.result_json),
-                  [],
+                  replayed_event_id,
+                  self.redact_mutation_events(raw_replayed_events),
                   Some(DispatchOutcome::Replayed),
                   redact_json_map_secrets(
                     decode_idempotency_after_context(row.context_json),
@@ -4027,6 +4041,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
                     secret_values,
                   ),
                 )
+              }
               @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
                 raise RuntimeError::Idempotency(
                   code=IdempotencyErrorCode::InFlight,
@@ -4124,10 +4139,9 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
 
         match participation {
           Some((ns, key)) => {
-            let res_json = redact_json_string_secrets(
-              encode_idempotency_result_json(ev_id, event_source_name),
-              secret_keys,
-              secret_values,
+            let redacted_for_idempotency = self.redact_mutation_events(events)
+            let res_json = encode_idempotency_result_json(
+              ev_id, event_source_name, redacted_for_idempotency, secret_keys, secret_values,
             )
             let ctx_json = encode_idempotency_after_context(
               clean_after_dispatch_context,
@@ -4178,7 +4192,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
       return {
         event_id,
         interaction_name: event_source_name,
-        mutations: [],
+        mutations: self.redact_mutation_events(events),
         data: [],
         read_only: false,
         entity_retention: None,
