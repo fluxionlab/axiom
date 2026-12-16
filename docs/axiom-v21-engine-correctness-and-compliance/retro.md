@@ -271,3 +271,47 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 20 分钟（含完整 `bash scripts/ci.sh` 2m22s）
 - **下一步**：交由主 agent 派发独立验收者执行圈 `c=4` 验收。
+
+## 派发 · 主 agent（验收 c=4 / M-02-S2 & M-02 待审）
+
+- **派发对象**：验收者（圈 `c=4`，核验 `M-02-S2` 检查点 `e142017`、`DEF-01` 闭合及里程碑 `M-02` 全量门禁）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 3/8` -> 待验收者推进至 `4/8`、`current-milestone: M-02`（`待审`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在干净克隆上执行 `c=4` 验收（含 `M-02` 完整门禁）。
+
+## 圈 c=4 · 验收者（核验 M-02-S2 / e142017、DEF-01 闭合 & M-02 待审）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`（`REQ-05` 运行时部分与 `DEF-01` 独立复验全部闭合，里程碑 `M-02` 标为 `已完成`，`milestones: 1/4 -> 2/4`，`current-milestone: M-02 -> M-03`，`progress: 11, 8, 7, 6 -> 5`，`cycle: 3/8 -> 4/8`，`next-step` 推进至 `M-03-S1`）。
+- **上一轮预期核对**：
+  1. 预期 1（`Controller::erase_subject` 在 SQLite 与真实 PostgreSQL、双目标下通过先红后绿回归：多主体行 `Pseudonymize` 仅覆写目标主体路径列不误伤对手方列；RSM 与 `ExternalProcess` 管辖列可被 `Pseudonymize` 覆写；`ExternalBlobRef` 提交后回收且钩子失败回滚完好保留；新旧 `PiiErasureHook` 均工作且 `SubjectErasureReport` 字段零破坏）：**命中**（证据：`evidence/cycle-4/red_before_fix.txt`、`evidence/cycle-4/verifier_c4.txt`，独立负向变异控制 `MC1` 致 4/8 失败、`MC2` 致 runtime 2/8 与 E2E 2/2 失败、`MC3a` 致 3/8 失败、`MC3b` 致 2/8 失败；`SubjectErasureReport` 相对 `95f3173` 零字段变更；修复后双库双目标全绿）。
+  2. 预期 2（`DEF-01` 闭合：移除裸 `sleep` 竞速，全量 `bash scripts/ci.sh` 在干净克隆上退出 `0`）：**命中**（证据：`evidence/cycle-4/verifier_c4.txt`，干净克隆 `e142017` 上完整 `bash scripts/ci.sh` 首跑 2m27s 退出 `0`，`wasm-gc` 42/42、`native` 508/508、`js` 507/507；独立 `--target js` 连续 5 轮并发压测 5/5 全绿）。
+  3. 预期 3（里程碑 `M-02` 全部验收命令与契约 `C-02` 通过，`M-02` 标为 `已完成`）：**命中**（证据：`evidence/cycle-4/verifier_c4.txt`，B1 人口全检零遗漏、`AXIOM_Q06_SNAPSHOT` 哈希零漂移、`M-02` 已更新为 `已完成`）。
+  4. 预计投入核对：工作者预计 15–22 分钟（实测约 20 分钟，命中）；验收者预计 7–10 分钟（实测约 6 分钟，命中）。
+- **本轮预期与预计投入**：
+  - 预期 1（c=5）：`DataBased` 派生属性列带非空 `default_value` 新建宿主时在双库双目标下先红后绿正确初算，且 `Keyed GroupBy` `auto_create_host=true`（覆盖阿贝尔群与 `Min`/`Max`/`LatestBy`）在 SQLite 与真实 PostgreSQL（含 PG 双连接并发建同一分组宿主）下幂等收敛无冲突、无计数漂移，实证退休 `R-05`。
+  - 预期 2（c=5）：`RecordStateMachine` 在已配置 `expected_version_path`/`expected_fence_path` 但事件缺失或为 `Null` 时 Fail-Closed 拒绝（`FailWithConflict` 抛 `VersionConflict`/`FenceLost`，`IgnoreStale` 跳过），且 `CompileOptions::strict()` / `enforce_explicit_rsm_cas_paths=true` 拒绝缺路径状态机而 `allow_implicit_cas_paths=true` 与 `default()` 均通过。
+  - 预期 3（c=5）：`src/core` `wasm-gc` 与受影响子包（`core`/`runtime`/`computations`/`migration`/`src`）在 `native` 与 `js` 双目标零警告全绿，`native`/`js` `.mbti` 零分叉，既有 `MigrationManifest` 与 `AXIOM_Q06_SNAPSHOT` 哈希零漂移。
+  - 预计投入：工作者 16–24 分钟，验收者 6–10 分钟。
+- **偏离说明**：`M-02` 完成切换至 `M-03` 时沿用全任务统一连续进度量 `剩余未闭合编号要求数(down)`（11 -> 8 -> 7 -> 6 -> 5），故使用 `progress append 5` 保持序列连续而不切分口径（与 `c=2` 一致），仍完整满足进度量可见性与不跨口径比较的目的。
+- **缺陷检索行**：
+  - `并发测试裸 sleep 同步竞态致负载下偶发误红 | REQ-03 / 概念 8（负载交错竞态属代码缺陷） | 异步竞态·src/runtime,src/async_computations | 高并发 JS 测试负载下裸 @async.sleep(40)/(30) 未等待持锁与释放握手 | DEF-01（已关闭：已改为确定性持锁/释放握手，干净克隆完整 ci.sh 首跑全绿且 JS 5/5 稳定） | e142017 / docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-4/verifier_c4.txt`
+- **证据位置**：
+  - 干净克隆全量 CI、4 项独立负向变异控制与 `DEF-01` 5 轮 JS 稳定性复验：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-4/verifier_c4.txt`
+  - 验收记录与下一步：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
+  - 状态头与里程碑更新：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 6 分钟（含干净克隆完整 `bash scripts/ci.sh` 2m27s、MC1–MC3b 负向变异控制与 5 轮 JS 并发稳定性复验）
+- **下一步**：由主 agent 派发新工作者执行 `M-03-S1`（`REQ-07` + `REQ-08` + 退休 `R-05`）。
+
+## 派发 · 主 agent（M-03-S1）
+
+- **派发对象**：工作者（`M-03-S1`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 4/8`、`current-milestone: M-03`、`milestones: 2/4`（`M-02` 已完成）、`next-step: M-03-S1`
+- **结论摘要（上圈 c=4）**：`接受`（`REQ-05` 运行时部分与 `DEF-01` 闭合，`M-02` 标记 `已完成`，进度 `6 -> 5`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待新工作者完成 `M-03-S1`（`REQ-07` + `REQ-08` + 退休 `R-05`）并提交检查点与「工作者提案」。

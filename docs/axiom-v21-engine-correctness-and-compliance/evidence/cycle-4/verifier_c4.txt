@@ -1,0 +1,49 @@
+# Verifier c=4 Independent Clean-Clone Verification & Mutation Controls
+Date: 2026-12-16 CST
+Target commit: e142017d7676499f57df148853c52d8690942af9
+Clean clone path: /tmp/axiom-accept-axiom-v21-engine-correctness-and-compliance-c4 (removed after verification)
+
+## 1. Clean-Clone Full CI Gate (`bash scripts/ci.sh`)
+Duration: 2m27s | Exit code: 0
+- [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439): OK
+- [1/6] Checking formatting (moon fmt --check): OK (242 tasks)
+- [2/6] Updating & verifying package interfaces (.mbti, native vs js zero drift/divergence): OK (16 tasks)
+- [3/6] Typechecking across native & js targets (moon check --deny-warn): OK (20 + 20 tasks)
+- [4/6] Checking & testing FFI-free pure packages on wasm-gc: Total tests: 42, passed: 42, failed: 0.
+- [5/6] Running MoonBit Native test suites (moon test --target native): Total tests: 508, passed: 508, failed: 0.
+  - AXIOM_V2_PERCEUS: iters=200, dispatches=800
+  - AXIOM_Q06_SNAPSHOT: v1_model_hash=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f, v2_model_hash=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d (zero drift)
+- [6/6] Running MoonBit JS test suites (moon test --target js): Total tests: 507, passed: 507, failed: 0.
+  - AXIOM_Q06_SNAPSHOT: identical v1_model_hash and v2_model_hash (zero drift)
+- ==> All axiom CI gates passed.
+
+## 2. Independent Static & Structural Audits (95f3173..e142017 / 483b260..e142017)
+- `SubjectErasureReport` in `src/runtime/pkg.generated.mbti`: 0 lines changed since baseline 95f3173 (zero breaking change).
+- `PiiErasureHook` in `src/runtime/pkg.generated.mbti`: retains 5-arg `on_erase_subject`; adds defaulted `on_erase_subject_with_context(..., PiiErasureHookContext) -> Int32 raise RuntimeError = _`.
+- B1 `FieldSensitivity::Secret` population audit (`rg "FieldSensitivity::Secret\b"` across non-test `src/`):
+  - `src/migration/manifest.mbt:1312` (exhaustive match covering SecretPii)
+  - `src/runtime/controller.mbt:2161` (exhaustive match `Secret | SecretPii(..)`)
+  - Zero bare equality misses across all 7 subpackages + root facade.
+- Deleted test check (`git diff 483b260..e142017` on `*test.mbt`): 0 deleted tests.
+- Forbidden terminology check (`medeo|iris|q01|q-01|m-02|def-01|cycle-4|s2` in `+` lines of `e142017`): clean.
+
+## 3. Independent Negative Mutation Controls (in Clean Clone, reverted immediately)
+- MC1 (collapse `bkey` in `src/runtime/compliance.mbt` from `rec_name + "\u0000" + norm_path` back to `rec_name`):
+  - `moon test --target native ./src/runtime/v21_erase_subject_compliance_test.mbt` -> rc=2 (Total tests: 8, passed: 4, failed: 4 — both SQLite & PG multi-subject isolation and ExternalBlobRef tests failed).
+- MC2 (revert `is_pure_data_based_derived` in `src/runtime/compliance.mbt` back to `self.derived_guard.is_derived_field`):
+  - `moon test --target native ./src/runtime/v21_erase_subject_compliance_test.mbt` -> rc=2 (Total tests: 8, passed: 6, failed: 2 — SQLite & PG RSM/EP/ST pseudonymize failed `0 != 1`).
+  - `moon test --target native ./src/v21_erase_subject_rsm_ep_test.mbt` -> rc=2 (Total tests: 2, passed: 0, failed: 2 — SQLite & PG E2E ManagedRuntime failed `0 != 1`).
+- MC3a (disable post-commit `ExternalBlobStore::delete` loop in `src/runtime/compliance.mbt`):
+  - `moon test --target native ./src/runtime/v21_erase_subject_compliance_test.mbt` -> rc=2 (Total tests: 8, passed: 5, failed: 3 — SQLite & PG blob reclamation + delete error propagation failed).
+- MC3b (move `ExternalBlobStore::delete` prematurely inside DB tx before Phase E hook in `src/runtime/compliance.mbt`):
+  - `moon test --target native ./src/runtime/v21_erase_subject_compliance_test.mbt` -> rc=2 (Total tests: 8, passed: 6, failed: 2 — SQLite & PG hook-failure rollback preservation failed at line 858).
+- Note on MC4 (disabling `collect_secret_values_from_fields` in `ActionWriteContext::create_relation`):
+  - `v21_erase_subject_compliance_test.mbt` stayed 8/8 because `wctx.create_relation` succeeded before raising `ActionFailed`, so `Controller::dispatch`'s `collect_secret_values_from_events` also scrubbed the emitted `Create` event (defense-in-depth); `create_relation`/`update_relation` still symmetrically push to `touched_secret_values` for pre-event failures (matching `create_fact`/`update_fact`).
+
+## 4. Independent DEF-01 JS 5-Round Stability Verification (in Clean Clone)
+Command: `NODE_PATH="$PWD/node_modules" moon test --target js ./src/runtime/v21_row_lock_and_lock_records_test.mbt ./src/async_computations/v21_outbox_concurrency_test.mbt`
+- Round 1 (js): rc=0 | Total tests: 3, passed: 3, failed: 0.
+- Round 2 (js): rc=0 | Total tests: 3, passed: 3, failed: 0.
+- Round 3 (js): rc=0 | Total tests: 3, passed: 3, failed: 0.
+- Round 4 (js): rc=0 | Total tests: 3, passed: 3, failed: 0.
+- Round 5 (js): rc=0 | Total tests: 3, passed: 3, failed: 0.
