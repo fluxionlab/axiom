@@ -66,4 +66,25 @@
 
 ## 工作者提案
 
-（待 `M-03-S2` 工作者完成后覆盖写入。）
+- **检查点提交**：`940b01d`（代码、测试与 `.mbti`）
+- **本步修改/新增文件清单**：
+  - `src/core/schema.mbt`、`src/core/compile.mbt`、`src/core/annotations.mbt`、`src/core/pkg.generated.mbti`（`Schema` 编译期预计算并缓存 `derived_fields` / `data_based_derived_fields` / `derived_entities` / `derived_relations` / `entity_index_by_name` / `relation_index_by_name`；跨模块与同模块结构等价 `CustomPropertyTypeDesc` 幂等去重合并、结构不一致报 `ConflictingDeclaration`；`IndexSpec.skip_if_unsupported : Bool = false`）
+  - `src/storage/managed_indexes.mbt`、`src/storage/table_map.mbt`、`src/storage/sql_compiler.mbt`、`src/storage/atomic.mbt`、`src/storage/er_storage.mbt`、`src/storage/pkg.generated.mbti`（`ManagedIndexSpec.skip_if_unsupported`、`is_index_method_supported`、`should_skip_managed_index`、`ERStorage::new(..., ignore_unsupported_index_methods=false)` 与 `ERStorage::setup(..., ignore_unsupported_index_methods=false)`；`normalize_value_for_column` `Bool` 任意非零 `Int` 归一与 `decode_row_to_fields` 物理列名回退、`atomic.mbt` 统一走 `decode_value_for_column`；`allocate_ids_batch_in_tx`、`ERStorage::create_batch_in_tx`、`ERStorage::create_batch`）
+  - `src/runtime/controller.mbt`、`src/runtime/business_transaction.mbt`、`src/runtime/protocol.mbt`、`src/runtime/scheduler.mbt`、`src/runtime/pkg.generated.mbti`（`ControllerConfig.ignore_unsupported_index_methods`、`Controller::setup_with_mode(..., ignore_unsupported_index_methods=false)`；`Controller`/`ActionWriteContext`/`BusinessTransactionScope`/`StorageTransactionScope` `create_facts_batch`；`Scheduler` `record_created` $O(1)$ 去重索引与 `ComputationHandle::compute_batch_incremental` 默认方法 `= _`）
+  - `src/computations/agg_common.mbt`、`src/computations/count.mbt`、`src/computations/summation.mbt`（`try_coalesce_int_create_batch_delta` 单次批次聚合下推）
+  - `src/migration/manifest.mbt`、`src/migration/ddl_executor.mbt`、`src/migration/setup_acceptance.mbt`、`src/migration/migrate.mbt`、`src/migration/recompute_executor.mbt`、`src/migration/pkg.generated.mbti`（`ManagedIndexManifest.skip_if_unsupported` 默认 `false` 省略序列化与 JSON 往返；`MigrationEngine::new(..., ignore_unsupported_index_methods=false)` 与 DDL/目录验收/能力校验同步透传）
+  - `src/facade.mbt`、`src/pkg.generated.mbti`（重导出 `is_index_method_supported`、`should_skip_managed_index`）
+  - 新增/更新测试文件：`src/core/v21_schema_cache_and_custom_types_test.mbt`、`src/storage/v21_decode_fallback_wbtest.mbt`、`src/storage/v21_cross_dialect_decode_and_batch_test.mbt`、`src/migration/v21_schema_perf_and_index_degradation_wbtest.mbt`、`src/v21_batch_create_and_facade_test.mbt`、`src/storage/v2_storage_ddl_contracts_test.mbt`、`src/migration/v2_modular_migration_contract_wbtest.mbt`；术语清理：`src/core/v21_ivm_and_rsm_compile_test.mbt`、`src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt`、`src/migration/v21_manifest_non_default_wbtest.mbt`
+- **实际投入**：约 45 分钟（含基线基准测速、批次 IVM 合并优化与完整 `bash scripts/ci.sh`）
+- **执行的验证命令与退出码**：
+  - 缓存前 48 实体基准（`evidence/cycle-6/baseline_red_and_perf.txt`）：`native` `total_ms=650`（`avg_ms=65`），`js` `total_ms=494`（`avg_ms=49`），`hash=a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3`
+  - 缓存后 48 实体基准（`evidence/cycle-6/after_derived_fields_cache_perf.txt` & `full_ci.txt`）：`native` `total_ms=181..197`（`avg_ms=18..19`），`js` `total_ms=128..132`（`avg_ms=12..13`），`hash` 一致
+  - 260 行单事务 `create_facts_batch` 基准（`evidence/cycle-6/batch_260_perf.txt` & `full_ci.txt`）：
+    - 独立运行：`native` SQLite `batch_ms=2` vs `single_260_ms=22`、PG `batch_ms=6` vs `single_260_ms=275`；`js` SQLite `batch_ms=3` vs `single_260_ms=34`、PG `batch_ms=8` vs `single_260_ms=307`
+    - 并发全量 CI 运行：`native` SQLite `2ms vs 21ms`、PG `17ms vs 3716ms`；`js` SQLite `3ms vs 48ms`、PG `28ms vs 4006ms`
+  - B2 全路径普查清单：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-6/b2_decode_audit.txt`
+  - 完整门禁 `bash scripts/ci.sh`（commit `940b01d`，日志 `docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-6/full_ci.txt`）：退出码 `0`（`moon fmt --check` 通过、`.mbti` 零漂移零分叉、`moon check --deny-warn` 三目标零警告、`src/core` `wasm-gc` `48/48`、`native` `530/530`、`js` `529/529`、`AXIOM_Q06_SNAPSHOT` `v1_model_hash=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f` / `v2_model_hash=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d` 零漂移）
+- **进度量本步实测值及来源**：待验收者独立复验确认 `REQ-09` 闭合与 `R-04` 退休后更新（当前候选 `2`，对应 `M-04` 的 `REQ-10`、`REQ-11`）。
+- **里程碑状态**：已将设计文档 `M-03` 标为 `待审`。
+- **下一步/复评/换量请求**：请独立验收者执行圈 `c=6` 复验（含 `M-03` 整碑完整门禁与 `R-04` 退休核验），通过后推进至 `M-04-S1`。
+- **向主 agent 提过的问题及回答**：无。

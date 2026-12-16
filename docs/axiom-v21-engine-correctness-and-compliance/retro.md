@@ -373,3 +373,19 @@
 - **用量**：无
 - **活动墙钟**：< 1 分钟
 - **下一步**：等待新工作者完成 `M-03-S2`（`REQ-09` + 实证退休 `R-04` + 清理 3 处测试注释内部代号 + 完整 `bash scripts/ci.sh`），并将 `M-03` 标为 `待审`。
+
+
+## 步 M-03-S2 · 工作者
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-03-S2`（`REQ-09` 全部 5 项、3 处测试文件内部代号术语清理与风险 `R-04` 最终零漂移验证），提交代码检查点 `940b01d` 并通过完整 `bash scripts/ci.sh`（`wasm-gc` 48/48、`native` 530/530、`js` 529/529，零警告零 `.mbti` 分叉，`AXIOM_Q06_SNAPSHOT` 哈希零漂移），将设计文档 `M-03` 标为 `待审` 并写入「工作者提案」，交付独立验收者执行圈 `c=6` 复验。
+- **上一轮预期核对**：由下一圈独立验收者核对。
+- **本轮预期与预计投入**：交付验收者核验 `M-03-S2`、风险 `R-04` 退休与整个 `M-03` 里程碑（含干净克隆完整 `bash scripts/ci.sh`）；预计验收者 7–10 分钟。
+- **偏离说明**：无（在 `create_facts_batch` 260 行基准中同步定位并消除了 `Scheduler` `record_created` 的 $O(N^2)$ `list.contains` 与 `Count`/`Summation` 批次逐行 SQL 放大，通过 `ComputationHandle::compute_batch_incremental` 可选默认方法 `= _` 使单事务 260 行批次写入在 SQLite 降至 2–3ms、PostgreSQL 降至 6–8ms，完全符合 `REQ-09` 毫秒级目标）。
+- **证据位置**：
+  - 代码检查点提交：`940b01d`
+  - 工作者提案：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
+  - 基准、B2 普查与全量门禁输出：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-6/`（`baseline_red_and_perf.txt`、`after_derived_fields_cache_perf.txt`、`batch_260_perf.txt`、`b2_decode_audit.txt`、`full_ci.txt`）
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 45 分钟（含缓存前/后 48 实体基准、260 行批次 IVM 合并与完整 `bash scripts/ci.sh` 2m37s）
+- **下一步**：交由主 agent 派发独立验收者执行圈 `c=6` 验收（核验 `M-03-S2` 与 `M-03` 整碑）。
