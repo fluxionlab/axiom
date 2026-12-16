@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 0/8
+cycle: 1/8
 current-milestone: M-01
 milestones: 0/4
 risks: 2/6
-progress: 剩余未闭合编号要求数(down): 12
+progress: 剩余未闭合编号要求数(down): 12, 10
 reentries: 0
-next-step: M-01-S1（REQ-01 统一只读 RecordReader 8 类型实现 + REQ-02 PolicyDecision / Condition.violation_code / 结构化 AdmissionDenied 与 ActionRejected + 脱敏与 Manifest 编码）
+next-step: M-01-S2（REQ-03 外键关联拓扑准入锁 AdmissionLockMode::RelatedRecordLock + Schema::compile/Pass 5/MigrationManifest 闭合 + 双库并发零死锁与 TOCTOU 重试 + M-01 完整 bash scripts/ci.sh 门禁）
 ```
 
 # 设计文档：Axiom v2.1 声明式准入、Mealy 状态机代数闭合与托管运行时（Q-02）
@@ -261,7 +261,7 @@ next-step: M-01-S1（REQ-01 统一只读 RecordReader 8 类型实现 + REQ-02 Po
 
 | 里程碑 | 状态 | 可观察结果 | 覆盖要求 | 前置 | 验收命令 | 退休风险 | 进度量与估算 | 初始步划分 |
 |---|---|---|---|---|---|---|---|---|
-| `M-01` | `开放` | 8 类型统一实现 `RecordReader`；`PolicyDecision` + `Condition.violation_code` + 结构化 `AdmissionDenied`/`ActionRejected` 生效且脱敏；`RelatedRecordLock` 无死锁锁父子入快照并同步 manifest | `REQ-01`, `REQ-02`, `REQ-03` | 无 | `src/core` `wasm-gc` + 受影响包双目标；待审时 `bash scripts/ci.sh` | — | `剩余未闭合编号要求数(down)`: `12 -> 9`，估算 `2` 圈（竖切片） | `M-01-S1`（`REQ-01` + `REQ-02`）；`M-01-S2`（`REQ-03` + `M-01` 完整门禁） |
+| `M-01` | `待审` | 8 类型统一实现 `RecordReader`；`PolicyDecision` + `Condition.violation_code` + 结构化 `AdmissionDenied`/`ActionRejected` 生效且脱敏；`RelatedRecordLock` 无死锁锁父子入快照并同步 manifest | `REQ-01`, `REQ-02`, `REQ-03` | 无 | `src/core` `wasm-gc` + 受影响包双目标；待审时 `bash scripts/ci.sh` | — | `剩余未闭合编号要求数(down)`: `12 -> 9`，估算 `2` 圈（竖切片） | `M-01-S1`（`REQ-01` + `REQ-02`）；`M-01-S2`（`REQ-03` + `M-01` 完整门禁） |
 | `M-02` | `开放` | `BoolExp::FieldRef`、Mealy `from_states` + `host_match`、`initial_state_rules` + 插入即原子物化 `NOT NULL` 初态/版本号 0、`ExternalProcess` `co_owned_properties` 受控协同写与 `settle_host_match` 幂等跳过闭合 | `REQ-04`, `REQ-05`, `REQ-06` | `M-01` | `src/core` `wasm-gc` + 受影响包双目标；待审时 `bash scripts/ci.sh` | `R-03` | `剩余未闭合编号要求数(down)`: `9 -> 6`，估算 `2` 圈 | `M-02-S1`（`REQ-04` + `REQ-05`）；`M-02-S2`（`REQ-06` + `M-02` 完整门禁） |
 | `M-03` | `开放` | 零环 `PostCommitContext` 与同事务自动擦除、`InteractionVisibility::Internal`、`_ScheduledTrigger_` 显式延期重排、无损 `Int64` `ExternalProcessCommand`、多 Topic 单 SQL `OutboxEngine`、零环 `ManagedWorker` 与 `TransactionalAudit` 批次审计回调闭合 | `REQ-07`, `REQ-08`, `REQ-09`, `REQ-10` | `M-02` | `src/core` `wasm-gc` + 受影响包双目标 + 原生 Perceus 压测；待审时 `bash scripts/ci.sh` | `R-04`, `R-05`, `R-06` | `剩余未闭合编号要求数(down)`: `6 -> 2`，估算 `2` 圈 | `M-03-S1`（`REQ-07` + `REQ-08`）；`M-03-S2`（`REQ-09` + `REQ-10` + `M-03` 完整门禁） |
 | `M-04` | `开放` | B1/B2/B3 全仓门面与接口卫生闭合、架构红线终检、合并最新 `origin/axiom-v2-1`、完整 `bash scripts/ci.sh` 通过并经 `--base axiom-v2-1` PR 合入，在 `origin/axiom-v2-1` 干净克隆终验全绿 | `REQ-11`, `REQ-12` | `M-03` | `origin/axiom-v2-1` 干净克隆上完整 `bash scripts/ci.sh` + `gh pr view` + `git merge-base` | — | `剩余未闭合编号要求数(down)`: `2 -> 0`，估算 `1` 圈 | `M-04-S1`（`REQ-11` + `REQ-12` 合入与终验） |
