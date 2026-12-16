@@ -265,6 +265,20 @@ fn collect_secret_values_from_events(
 }
 
 ///|
+fn collect_secret_values_from_snapshot(
+  plan : @core.CompiledSchemaPlan,
+  table_map : @storage.EntityToTableMap,
+  snapshot : AdmissionSnapshotView,
+  out : Array[String],
+) -> Unit {
+  snapshot.by_record.each(fn(record_name, by_id) {
+    by_id.each(fn(_, rec) {
+      append_record_secret_values(plan, table_map, record_name, rec, out)
+    })
+  })
+}
+
+///|
 fn redact_single_record_secrets(
   plan : @core.CompiledSchemaPlan,
   table_map : @storage.EntityToTableMap,
@@ -399,25 +413,76 @@ fn redact_json_string_secrets(
 }
 
 ///|
-/// Scrubs plaintext `@sensitivity(Secret)` values from every human-readable text field
-/// of a `RuntimeError` (including nested `StorageError` and `DriverError` payloads).
-pub fn sanitize_runtime_error(
+fn sanitize_opt_json_map_secrets(
+  params : Map[String, Json]?,
+  secret_keys : Map[String, Bool],
+  secret_values : Array[String],
+) -> Map[String, Json]? {
+  match params {
+    None => None
+    Some(map) => Some(redact_json_map_secrets(map, secret_keys, secret_values))
+  }
+}
+
+///|
+/// Scrubs plaintext `@sensitivity(Secret)` / `@sensitivity(SecretPii)` values from every
+/// human-readable text field and structured `params` payload of a `RuntimeError`, while
+/// stripping any keys listed in `secret_keys` from `params` maps at arbitrary depth.
+fn sanitize_runtime_error_with_keys(
   err : RuntimeError,
+  secret_keys : Map[String, Bool],
   secret_values : Array[String],
 ) -> RuntimeError {
-  if secret_values.length() == 0 {
+  if secret_values.length() == 0 && secret_keys.is_empty() {
     return err
   }
   let s = fn(text : String) -> String {
-    @storage.sanitize_secret_text(text, secret_values)
+    if secret_values.length() == 0 {
+      text
+    } else {
+      @storage.sanitize_secret_text(text, secret_values)
+    }
   }
   match err {
     RuntimeError::UnknownInteraction(x) =>
       RuntimeError::UnknownInteraction(s(x))
     RuntimeError::InvalidPayload(interaction~, detail~) =>
       RuntimeError::InvalidPayload(interaction~, detail=s(detail))
-    RuntimeError::AdmissionDenied(interaction~, condition~, reason~) =>
-      RuntimeError::AdmissionDenied(interaction~, condition~, reason=s(reason))
+    RuntimeError::AdmissionDenied(
+      interaction~,
+      condition~,
+      reason~,
+      code~,
+      status_hint~,
+      params~,
+    ) =>
+      RuntimeError::AdmissionDenied(
+        interaction~,
+        condition~,
+        reason=s(reason),
+        code=match code {
+          Some(c) => Some(s(c))
+          None => None
+        },
+        status_hint~,
+        params=sanitize_opt_json_map_secrets(params, secret_keys, secret_values),
+      )
+    RuntimeError::ActionRejected(
+      interaction~,
+      code~,
+      message~,
+      status_hint~,
+      retryable~,
+      params~,
+    ) =>
+      RuntimeError::ActionRejected(
+        interaction~,
+        code=s(code),
+        message=s(message),
+        status_hint~,
+        retryable~,
+        params=sanitize_opt_json_map_secrets(params, secret_keys, secret_values),
+      )
     RuntimeError::ActionFailed(interaction~, message~) =>
       RuntimeError::ActionFailed(interaction~, message=s(message))
     RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
@@ -427,9 +492,19 @@ pub fn sanitize_runtime_error(
     RuntimeError::DuplicateComputation(cid) =>
       RuntimeError::DuplicateComputation(cid)
     RuntimeError::Storage(se) =>
-      RuntimeError::Storage(@storage.sanitize_storage_error(se, secret_values))
+      if secret_values.length() == 0 {
+        RuntimeError::Storage(se)
+      } else {
+        RuntimeError::Storage(
+          @storage.sanitize_storage_error(se, secret_values),
+        )
+      }
     RuntimeError::Driver(de) =>
-      RuntimeError::Driver(@storage.sanitize_driver_error(de, secret_values))
+      if secret_values.length() == 0 {
+        RuntimeError::Driver(de)
+      } else {
+        RuntimeError::Driver(@storage.sanitize_driver_error(de, secret_values))
+      }
     RuntimeError::ComputationFailed(computation~, message~) =>
       RuntimeError::ComputationFailed(computation~, message=s(message))
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
@@ -505,6 +580,17 @@ pub fn sanitize_runtime_error(
         message=s(message),
       )
   }
+}
+
+///|
+/// Scrubs plaintext `@sensitivity(Secret)` values from every human-readable text field
+/// and structured `params` payload of a `RuntimeError` (including nested `StorageError`
+/// and `DriverError` payloads).
+pub fn sanitize_runtime_error(
+  err : RuntimeError,
+  secret_values : Array[String],
+) -> RuntimeError {
+  sanitize_runtime_error_with_keys(err, Map([]), secret_values)
 }
 
 ///|

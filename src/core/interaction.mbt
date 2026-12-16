@@ -155,6 +155,7 @@ pub(all) struct Condition {
   predicate : BoolExp?
   handler_name : String?
   admission_snapshot : AdmissionSnapshot?
+  violation_code : String?
 }
 
 ///|
@@ -163,8 +164,9 @@ pub fn Condition::new(
   predicate~ : BoolExp? = None,
   handler_name~ : String? = None,
   admission_snapshot~ : AdmissionSnapshot? = None,
+  violation_code~ : String? = None,
 ) -> Condition {
-  { name, predicate, handler_name, admission_snapshot, }
+  { name, predicate, handler_name, admission_snapshot, violation_code, }
 }
 
 ///|

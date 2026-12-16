@@ -1078,6 +1078,10 @@ fn encode_conditions(conds : @core.Conditions) -> Json {
           None => Json::null()
         },
       )
+      match c.violation_code {
+        Some(vc) => obj.set("violation_code", Json::string(vc))
+        None => ()
+      }
     }
     @core.Conditions::And(l, r) => {
       obj.set("tag", Json::string("And"))

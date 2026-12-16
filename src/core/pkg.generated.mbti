@@ -278,8 +278,9 @@ pub(all) struct Condition {
   predicate : BoolExp?
   handler_name : String?
   admission_snapshot : AdmissionSnapshot?
+  violation_code : String?
 }
-pub fn Condition::new(String, predicate? : BoolExp?, handler_name? : String?, admission_snapshot? : AdmissionSnapshot?) -> Self
+pub fn Condition::new(String, predicate? : BoolExp?, handler_name? : String?, admission_snapshot? : AdmissionSnapshot?, violation_code? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Conditions {

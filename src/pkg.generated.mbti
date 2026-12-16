@@ -137,6 +137,16 @@ pub let outbox_table_name : String
 
 pub let postgres_id_sequence_name : String
 
+pub async fn[R : @runtime.RecordReader] read_count(R, String, match_exp? : @storage.MatchExp) -> Int64 raise @runtime.RuntimeError
+
+pub async fn[R : @runtime.RecordReader] read_one(R, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise @runtime.RuntimeError
+
+pub async fn[R : @runtime.RecordReader] read_page(R, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise @runtime.RuntimeError
+
+pub async fn[R : @runtime.RecordReader] read_records(R, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise @runtime.RuntimeError
+
+pub async fn[R : @runtime.RecordReader] read_relations(R, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise @runtime.RuntimeError
+
 pub fn readable_physical_identifier(String, String, max_bytes? : Int32) -> String
 
 pub let real_dictionary_table_name : String
@@ -198,6 +208,7 @@ pub struct ManagedRuntime {
   triggers : @async_computations.ScheduledTriggerEngine?
   external_processes : @async_computations.ExternalProcessEngine?
 }
+pub async fn ManagedRuntime::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise @runtime.RuntimeError
 pub async fn ManagedRuntime::close(Self) -> Unit raise @driver.DriverError
 pub async fn ManagedRuntime::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise @runtime.RuntimeError
 pub async fn ManagedRuntime::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise @runtime.RuntimeError
@@ -205,8 +216,14 @@ pub async fn ManagedRuntime::create_facts_batch(Self, String, Array[Map[String, 
 pub async fn ManagedRuntime::dispatch(Self, String, @runtime.InteractionContext, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
 pub async fn ManagedRuntime::drain_due_triggers(Self, now_ms? : Int64?, limit? : Int32, lease_owner? : String, lease_timeout_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> Array[@async_computations.DrainTriggerOutcome] raise @async_computations.AsyncError
 pub async fn ManagedRuntime::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> @storage.Record? raise @runtime.RuntimeError
+pub async fn ManagedRuntime::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise @runtime.RuntimeError
+pub async fn ManagedRuntime::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> Array[@storage.Record] raise @runtime.RuntimeError
+pub async fn ManagedRuntime::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise @runtime.RuntimeError
+pub async fn ManagedRuntime::get_global_value(Self, String) -> @driver.SqlValue? raise @runtime.RuntimeError
+pub fn ManagedRuntime::now_ms(Self) -> Int64
 pub async fn ManagedRuntime::settle_external_process(Self, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> @async_computations.SettleOutcome raise @async_computations.AsyncError
 pub async fn ManagedRuntime::setup(Self, mode? : @runtime.SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise @runtime.RuntimeError
+pub impl @runtime.RecordReader for ManagedRuntime
 
 // Type aliases
 pub using @core {type Action}
@@ -767,6 +784,8 @@ pub using @core {type PolicyBinding}
 
 pub using @migration {type PolicyBindingManifest}
 
+pub using @runtime {type PolicyDecision}
+
 pub using @runtime {type PostCommitContext}
 
 pub using @runtime {type PostCommitPhase}
@@ -1046,6 +1065,8 @@ pub using @driver {trait DatabaseDriver}
 pub using @storage {trait ExternalBlobStore}
 
 pub using @runtime {trait PiiErasureHook}
+
+pub using @runtime {trait RecordReader}
 
 pub using @runtime {trait RuntimeHook}
 

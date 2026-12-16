@@ -264,7 +264,7 @@ fn merge_get_attribute_query(
           }
         }
         if intersected.length() == 0 {
-          raise RuntimeError::AdmissionDenied(
+          raise RuntimeError::admission_denied(
             interaction=interaction_name,
             condition="DataPolicy.attribute_query",
             reason="requested attributes are not permitted by DataPolicy",
@@ -295,7 +295,7 @@ fn merge_get_attribute_query(
         out
       }
       if intersected_fields.length() == 0 {
-        raise RuntimeError::AdmissionDenied(
+        raise RuntimeError::admission_denied(
           interaction=interaction_name,
           condition="DataPolicy.attribute_query",
           reason="requested attributes are not permitted by DataPolicy",

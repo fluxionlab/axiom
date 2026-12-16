@@ -295,6 +295,7 @@ pub using @runtime {
   type PiiErasureHookContext,
   type PiiErasureMode,
   type PiiErasureSnapshot,
+  type PolicyDecision,
   type PostCommitContext,
   type PostCommitPhase,
   type PostCommitPhaseFailure,
@@ -321,12 +322,18 @@ pub using @runtime {
   trait Clock,
   trait ComputationHandle,
   trait PiiErasureHook,
+  trait RecordReader,
   trait RuntimeHook,
   trait SetupAcceptanceHook,
   trait TelemetrySink,
   clock_tick_event_record_name,
   computation_spec_kind_key,
   is_post_commit_phase_complete,
+  read_count,
+  read_one,
+  read_page,
+  read_records,
+  read_relations,
   sanitize_runtime_error,
 }
 
@@ -708,6 +715,50 @@ pub async fn ManagedRuntime::find_one(
 }
 
 ///|
+/// Queries records matching `match_exp` through the managed controller.
+pub async fn ManagedRuntime::find_records(
+  self : ManagedRuntime,
+  record_name : String,
+  match_exp~ : MatchExp = MatchExp::All,
+  query~ : AttributeQuery = AttributeQuery::All,
+  modifier~ : Modifier? = None,
+) -> Array[Record] raise RuntimeError {
+  self.controller.find_records(record_name, match_exp~, query~, modifier~)
+}
+
+///|
+/// Executes paginated SQL queries (`Offset` or `Keyset` cursor) through the managed controller.
+pub async fn ManagedRuntime::find_page(
+  self : ManagedRuntime,
+  record_name : String,
+  match_exp~ : MatchExp = MatchExp::All,
+  query~ : AttributeQuery = AttributeQuery::All,
+  order_by~ : Array[OrderBy] = [],
+  page~ : PageRequest,
+  include_total~ : Bool = false,
+) -> PageResult raise RuntimeError {
+  self.controller.find_page(
+    record_name,
+    match_exp~,
+    query~,
+    order_by~,
+    page~,
+    include_total~,
+  )
+}
+
+///|
+/// Queries relation links through the managed controller.
+pub async fn ManagedRuntime::find_relations(
+  self : ManagedRuntime,
+  relation_name : String,
+  source_id~ : String? = None,
+  target_id~ : String? = None,
+) -> Array[Record] raise RuntimeError {
+  self.controller.find_relations(relation_name, source_id~, target_id~)
+}
+
+///|
 /// Counts records matching `match_exp` through the managed controller.
 pub async fn ManagedRuntime::count(
   self : ManagedRuntime,
@@ -715,6 +766,110 @@ pub async fn ManagedRuntime::count(
   match_exp~ : MatchExp = MatchExp::All,
 ) -> Int64 raise RuntimeError {
   self.controller.count(record_name, match_exp~)
+}
+
+///|
+/// Executes a parameterized SQL `GROUP BY` / aggregate query through the managed controller.
+pub async fn ManagedRuntime::aggregate(
+  self : ManagedRuntime,
+  record_name : String,
+  request : AggregateRequest,
+) -> Array[AggregateRow] raise RuntimeError {
+  self.controller.aggregate(record_name, request)
+}
+
+///|
+/// Reads a persisted global dictionary / global computation value through the managed controller.
+pub async fn ManagedRuntime::get_global_value(
+  self : ManagedRuntime,
+  key : String,
+) -> SqlValue? raise RuntimeError {
+  self.controller.get_global_value(key)
+}
+
+///|
+/// Returns the current timestamp in Unix epoch milliseconds from the managed controller's `Clock`.
+pub fn ManagedRuntime::now_ms(self : ManagedRuntime) -> Int64 {
+  self.controller.now_ms()
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn find_one(
+  self,
+  entity_name,
+  match_exp,
+  query~,
+) {
+  ManagedRuntime::find_one(self, entity_name, match_exp, query~)
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn find_records(
+  self,
+  entity_name,
+  match_exp~,
+  query~,
+) {
+  ManagedRuntime::find_records(self, entity_name, match_exp~, query~)
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn find_page(
+  self,
+  entity_name,
+  match_exp~,
+  query~,
+  order_by~,
+  page~,
+  include_total~,
+) {
+  ManagedRuntime::find_page(
+    self,
+    entity_name,
+    match_exp~,
+    query~,
+    order_by~,
+    page~,
+    include_total~,
+  )
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn find_relations(
+  self,
+  relation_name,
+  source_id~,
+  target_id~,
+) {
+  ManagedRuntime::find_relations(self, relation_name, source_id~, target_id~)
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn count(
+  self,
+  entity_name,
+  match_exp~,
+) {
+  ManagedRuntime::count(self, entity_name, match_exp~)
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn aggregate(
+  self,
+  entity_name,
+  request,
+) {
+  ManagedRuntime::aggregate(self, entity_name, request)
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn get_global_value(self, key) {
+  ManagedRuntime::get_global_value(self, key)
+}
+
+///|
+pub impl RecordReader for ManagedRuntime with fn now_ms(self) {
+  ManagedRuntime::now_ms(self)
 }
 
 ///|

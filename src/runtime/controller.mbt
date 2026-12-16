@@ -240,7 +240,7 @@ pub async fn ConditionCheckContext::find_page(
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
 ) -> @storage.PageResult raise RuntimeError {
-  self.reader.find_page(
+  let page_res = self.reader.find_page(
     self.storage,
     entity_name,
     match_exp~,
@@ -249,6 +249,16 @@ pub async fn ConditionCheckContext::find_page(
     page~,
     include_total~,
   )
+  for rec in page_res.items {
+    append_record_secret_values(
+      self.storage.schema.plan(),
+      self.storage.table_map,
+      entity_name,
+      rec,
+      self.touched_secret_values,
+    )
+  }
+  page_res
 }
 
 ///|
@@ -647,7 +657,7 @@ pub async fn ActionWriteContext::find_page(
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
 ) -> @storage.PageResult raise RuntimeError {
-  self.storage.find_page_in_tx(
+  let page_res = self.storage.find_page_in_tx(
     self.tx,
     entity_name,
     match_exp~,
@@ -658,6 +668,16 @@ pub async fn ActionWriteContext::find_page(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+  for rec in page_res.items {
+    append_record_secret_values(
+      self.storage.schema.plan(),
+      self.storage.table_map,
+      entity_name,
+      rec,
+      self.touched_secret_values,
+    )
+  }
+  page_res
 }
 
 ///|
@@ -724,6 +744,28 @@ pub async fn ActionWriteContext::atomic_compare_and_set(
 }
 
 ///|
+/// Raises a structured domain-level `RuntimeError::ActionRejected` error for the current
+/// interaction, aborting and rolling back the active transaction (or `SAVEPOINT`) without
+/// downgrading the error into `RuntimeError::ActionFailed`.
+pub fn ActionWriteContext::reject(
+  self : ActionWriteContext,
+  code~ : String,
+  message~ : String,
+  status_hint~ : Int32? = None,
+  retryable~ : Bool = false,
+  params~ : Map[String, Json]? = None,
+) -> Unit raise RuntimeError {
+  raise RuntimeError::ActionRejected(
+    interaction=self.interaction_name,
+    code~,
+    message~,
+    status_hint~,
+    retryable~,
+    params~,
+  )
+}
+
+///|
 /// Explicitly rejects nested `dispatch` calls from within interaction action handlers.
 pub fn ActionWriteContext::dispatch(
   self : ActionWriteContext,
@@ -757,6 +799,10 @@ pub struct Controller {
   priv mut scheduler : Scheduler?
   priv mut scheduler_dirty : Bool
   priv condition_handlers : Map[String, async (ConditionCheckContext) -> Bool]
+  priv policy_condition_handlers : Map[
+    String,
+    async (ConditionCheckContext) -> PolicyDecision,
+  ]
   priv action_handlers : Map[
     String,
     async (ActionWriteContext, InteractionContext) -> Unit,
@@ -810,6 +856,7 @@ pub fn Controller::new(
     scheduler: None,
     scheduler_dirty: true,
     condition_handlers: Map([]),
+    policy_condition_handlers: Map([]),
     action_handlers: Map([]),
     after_dispatch_handlers: Map([]),
     post_commit_handlers: Map([]),
@@ -872,7 +919,21 @@ pub fn Controller::register_condition(
   name : String,
   handler : async (ConditionCheckContext) -> Bool,
 ) -> Unit {
+  self.policy_condition_handlers.remove(name)
   self.condition_handlers.set(name, handler)
+}
+
+///|
+/// Registers a structured admission policy condition handler returning `PolicyDecision`
+/// (`Allow` or `Deny(code~, status_hint~, reason~, params~)`). Overrides any previously
+/// registered handler with the same `name`.
+pub fn Controller::register_policy_condition(
+  self : Controller,
+  name : String,
+  handler : async (ConditionCheckContext) -> PolicyDecision,
+) -> Unit {
+  self.condition_handlers.remove(name)
+  self.policy_condition_handlers.set(name, handler)
 }
 
 ///|
@@ -1497,8 +1558,38 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::UnknownInteraction(x) => RuntimeError::UnknownInteraction(x)
     RuntimeError::InvalidPayload(interaction~, detail~) =>
       RuntimeError::InvalidPayload(interaction~, detail~)
-    RuntimeError::AdmissionDenied(interaction~, condition~, reason~) =>
-      RuntimeError::AdmissionDenied(interaction~, condition~, reason~)
+    RuntimeError::AdmissionDenied(
+      interaction~,
+      condition~,
+      reason~,
+      code~,
+      status_hint~,
+      params~,
+    ) =>
+      RuntimeError::AdmissionDenied(
+        interaction~,
+        condition~,
+        reason~,
+        code~,
+        status_hint~,
+        params~,
+      )
+    RuntimeError::ActionRejected(
+      interaction~,
+      code~,
+      message~,
+      status_hint~,
+      retryable~,
+      params~,
+    ) =>
+      RuntimeError::ActionRejected(
+        interaction~,
+        code~,
+        message~,
+        status_hint~,
+        retryable~,
+        params~,
+      )
     RuntimeError::ActionFailed(interaction~, message~) =>
       RuntimeError::ActionFailed(interaction~, message~)
     RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
@@ -1990,149 +2081,258 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
 }
 
 ///|
+priv struct ConditionEvalFailure {
+  condition : String
+  reason : String
+  code : String?
+  status_hint : Int32?
+  params : Map[String, Json]?
+}
+
+///|
+fn lift_condition_handler_error(
+  interaction_name : String,
+  cond : @core.Condition,
+  err : Error,
+) -> RuntimeError {
+  match err {
+    RuntimeError::AdmissionDenied(
+      interaction~,
+      condition~,
+      reason~,
+      code~,
+      status_hint~,
+      params~,
+    ) =>
+      RuntimeError::AdmissionDenied(
+        interaction~,
+        condition~,
+        reason~,
+        code~,
+        status_hint~,
+        params~,
+      )
+    RuntimeError::ActionRejected(
+      interaction~,
+      code~,
+      message~,
+      status_hint~,
+      retryable~,
+      params~,
+    ) =>
+      RuntimeError::ActionRejected(
+        interaction~,
+        code~,
+        message~,
+        status_hint~,
+        retryable~,
+        params~,
+      )
+    RuntimeError::Driver(d) => RuntimeError::Driver(d)
+    RuntimeError::Storage(s) => RuntimeError::Storage(s)
+    RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
+      RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~)
+    RuntimeError::RetryableWriteConflict(reason~) =>
+      RuntimeError::RetryableWriteConflict(reason~)
+    RuntimeError::RequireSerializableRetry(reason~) =>
+      RuntimeError::RequireSerializableRetry(reason~)
+    RuntimeError::Idempotency(
+      code~,
+      scope_namespace~,
+      idempotency_key~,
+      interaction~,
+      message~,
+    ) =>
+      RuntimeError::Idempotency(
+        code~,
+        scope_namespace~,
+        idempotency_key~,
+        interaction~,
+        message~,
+      )
+    RuntimeError::NestedDispatch(
+      outer_interaction~,
+      nested_interaction~,
+      message~,
+    ) =>
+      RuntimeError::NestedDispatch(
+        outer_interaction~,
+        nested_interaction~,
+        message~,
+      )
+    RuntimeError::BusinessTransactionBoundary(
+      code~,
+      business_transaction_name~,
+      message~,
+    ) =>
+      RuntimeError::BusinessTransactionBoundary(
+        code~,
+        business_transaction_name~,
+        message~,
+      )
+    RuntimeError::PostCommitRerun(
+      code~,
+      record_name~,
+      record_id~,
+      business_transaction_name~,
+      message~,
+    ) =>
+      RuntimeError::PostCommitRerun(
+        code~,
+        record_name~,
+        record_id~,
+        business_transaction_name~,
+        message~,
+      )
+    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
+      RuntimeError::Driver(
+        @driver.DriverError::RetryableConflict(sqlstate~, message~),
+      )
+    @storage.StorageError::Driver(d) => RuntimeError::Driver(d)
+    other =>
+      RuntimeError::AdmissionDenied(
+        interaction=interaction_name,
+        condition=cond.name,
+        reason=other.to_string(),
+        code=cond.violation_code,
+        status_hint=None,
+        params=None,
+      )
+  }
+}
+
+///|
 async fn Controller::evaluate_conditions(
   self : Controller,
   interaction_name : String,
   conds : @core.Conditions,
   check_ctx : ConditionCheckContext,
-) -> (Bool, String) raise RuntimeError {
+) -> (Bool, ConditionEvalFailure) raise RuntimeError {
   match conds {
     @core.Conditions::Single(cond) => {
+      let default_failure : ConditionEvalFailure = {
+        condition: cond.name,
+        reason: "admission condition evaluated to false",
+        code: cond.violation_code,
+        status_hint: None,
+        params: None,
+      }
       match cond.predicate {
         Some(pred) =>
           if !eval_payload_bool_exp(pred, check_ctx.interaction_ctx) {
-            return (false, cond.name)
+            return (false, default_failure)
           }
         None => ()
       }
       match cond.handler_name {
         Some(hname) =>
-          match self.condition_handlers.get(hname) {
-            Some(handler) => {
-              let ok = handler(check_ctx) catch {
-                RuntimeError::AdmissionDenied(interaction~, condition~, reason~) =>
-                  raise RuntimeError::AdmissionDenied(
-                    interaction~,
-                    condition~,
-                    reason~,
-                  )
-                RuntimeError::Driver(d) => raise RuntimeError::Driver(d)
-                RuntimeError::Storage(s) => raise RuntimeError::Storage(s)
-                RuntimeError::ConcurrencyConflict(
-                  kind~,
-                  entity~,
-                  record_id~,
-                  detail~,
-                ) =>
-                  raise RuntimeError::ConcurrencyConflict(
-                    kind~,
-                    entity~,
-                    record_id~,
-                    detail~,
-                  )
-                RuntimeError::RetryableWriteConflict(reason~) =>
-                  raise RuntimeError::RetryableWriteConflict(reason~)
-                RuntimeError::RequireSerializableRetry(reason~) =>
-                  raise RuntimeError::RequireSerializableRetry(reason~)
-                RuntimeError::Idempotency(
-                  code~,
-                  scope_namespace~,
-                  idempotency_key~,
-                  interaction~,
-                  message~,
-                ) =>
-                  raise RuntimeError::Idempotency(
-                    code~,
-                    scope_namespace~,
-                    idempotency_key~,
-                    interaction~,
-                    message~,
-                  )
-                RuntimeError::NestedDispatch(
-                  outer_interaction~,
-                  nested_interaction~,
-                  message~,
-                ) =>
-                  raise RuntimeError::NestedDispatch(
-                    outer_interaction~,
-                    nested_interaction~,
-                    message~,
-                  )
-                RuntimeError::BusinessTransactionBoundary(
-                  code~,
-                  business_transaction_name~,
-                  message~,
-                ) =>
-                  raise RuntimeError::BusinessTransactionBoundary(
-                    code~,
-                    business_transaction_name~,
-                    message~,
-                  )
-                RuntimeError::PostCommitRerun(
-                  code~,
-                  record_name~,
-                  record_id~,
-                  business_transaction_name~,
-                  message~,
-                ) =>
-                  raise RuntimeError::PostCommitRerun(
-                    code~,
-                    record_name~,
-                    record_id~,
-                    business_transaction_name~,
-                    message~,
-                  )
-                @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
-                  raise RuntimeError::Driver(
-                    @driver.DriverError::RetryableConflict(sqlstate~, message~),
-                  )
-                @storage.StorageError::Driver(d) =>
-                  raise RuntimeError::Driver(d)
-                other =>
-                  raise RuntimeError::AdmissionDenied(
-                    interaction=interaction_name,
-                    condition=cond.name,
-                    reason=other.to_string(),
+          match self.policy_condition_handlers.get(hname) {
+            Some(policy_handler) => {
+              let decision = policy_handler(check_ctx) catch {
+                err =>
+                  raise lift_condition_handler_error(
+                    interaction_name, cond, err,
                   )
               }
-              if !ok {
-                return (false, cond.name)
+              match decision {
+                PolicyDecision::Allow => ()
+                PolicyDecision::Deny(code~, status_hint~, reason~, params~) => {
+                  let effective_code : String? = if code.length() > 0 {
+                    Some(code)
+                  } else {
+                    cond.violation_code
+                  }
+                  let effective_reason = if reason.length() > 0 {
+                    reason
+                  } else {
+                    "admission condition evaluated to false"
+                  }
+                  return (
+                    false,
+                    {
+                      condition: cond.name,
+                      reason: effective_reason,
+                      code: effective_code,
+                      status_hint,
+                      params,
+                    },
+                  )
+                }
               }
             }
             None =>
-              raise RuntimeError::AdmissionDenied(
-                interaction=interaction_name,
-                condition=cond.name,
-                reason="unregistered condition handler: " + hname,
-              )
+              match self.condition_handlers.get(hname) {
+                Some(handler) => {
+                  let ok = handler(check_ctx) catch {
+                    err =>
+                      raise lift_condition_handler_error(
+                        interaction_name, cond, err,
+                      )
+                  }
+                  if !ok {
+                    return (false, default_failure)
+                  }
+                }
+                None =>
+                  raise RuntimeError::AdmissionDenied(
+                    interaction=interaction_name,
+                    condition=cond.name,
+                    reason="unregistered condition handler: " + hname,
+                    code=cond.violation_code,
+                    status_hint=None,
+                    params=None,
+                  )
+              }
           }
         None => ()
       }
-      (true, cond.name)
+      (true, default_failure)
     }
     @core.Conditions::And(left, right) => {
-      let (ok_l, name_l) = self.evaluate_conditions(
+      let (ok_l, fail_l) = self.evaluate_conditions(
         interaction_name, left, check_ctx,
       )
       if !ok_l {
-        return (false, name_l)
+        return (false, fail_l)
       }
       self.evaluate_conditions(interaction_name, right, check_ctx)
     }
     @core.Conditions::Or(left, right) => {
-      let (ok_l, _name_l) = self.evaluate_conditions(
+      let (ok_l, fail_l) = self.evaluate_conditions(
         interaction_name, left, check_ctx,
       )
       if ok_l {
-        return (true, "")
+        return (true, fail_l)
       }
       self.evaluate_conditions(interaction_name, right, check_ctx)
     }
     @core.Conditions::Not(inner) => {
-      let (ok, name) = self.evaluate_conditions(
+      let (ok, info) = self.evaluate_conditions(
         interaction_name, inner, check_ctx,
       )
-      (!ok, name)
+      if ok {
+        (
+          false,
+          {
+            condition: info.condition,
+            reason: "admission condition evaluated to false",
+            code: info.code,
+            status_hint: None,
+            params: None,
+          },
+        )
+      } else {
+        (
+          true,
+          {
+            condition: info.condition,
+            reason: "admission condition evaluated to false",
+            code: None,
+            status_hint: None,
+            params: None,
+          },
+        )
+      }
     }
   }
 }
@@ -2415,14 +2615,17 @@ async fn Controller::execute_readonly_get_dispatch(
           touched_secret_values: secret_values,
           interaction_ctx: ctx,
         }
-        let (admitted, failed_cond) = self.evaluate_conditions(
+        let (admitted, fail_info) = self.evaluate_conditions(
           interaction_name, conds, check_ctx,
         )
         if !admitted {
           raise RuntimeError::AdmissionDenied(
             interaction=interaction_name,
-            condition=failed_cond,
-            reason="admission condition evaluated to false",
+            condition=fail_info.condition,
+            reason=fail_info.reason,
+            code=fail_info.code,
+            status_hint=fail_info.status_hint,
+            params=fail_info.params,
           )
         }
       }
@@ -2470,7 +2673,8 @@ async fn Controller::execute_readonly_get_dispatch(
       error: None,
     }
   } catch {
-    err => raise sanitize_runtime_error(err, secret_values)
+    err =>
+      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)
   }
 }
 
@@ -2633,6 +2837,12 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     ctx,
     use_for_update,
   )
+  collect_secret_values_from_snapshot(
+    self.schema.plan(),
+    self.storage.table_map,
+    snapshot,
+    secret_values,
+  )
   match self.schema.effective_conditions(interaction_name) {
     Some(conds) => {
       let check_ctx : ConditionCheckContext = {
@@ -2645,14 +2855,17 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         touched_secret_values: secret_values,
         interaction_ctx: ctx,
       }
-      let (admitted, failed_cond) = self.evaluate_conditions(
+      let (admitted, fail_info) = self.evaluate_conditions(
         interaction_name, conds, check_ctx,
       )
       if !admitted {
         raise RuntimeError::AdmissionDenied(
           interaction=interaction_name,
-          condition=failed_cond,
-          reason="admission condition evaluated to false",
+          condition=fail_info.condition,
+          reason=fail_info.reason,
+          code=fail_info.code,
+          status_hint=fail_info.status_hint,
+          params=fail_info.params,
         )
       }
     }
@@ -2720,8 +2933,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
               events,
               secret_values,
             )
-            raise sanitize_runtime_error(
+            raise sanitize_runtime_error_with_keys(
               lift_runtime_error(interaction_name, err),
+              secret_keys,
               secret_values,
             )
           }
@@ -2847,8 +3061,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
               events,
               secret_values,
             )
-            raise sanitize_runtime_error(
+            raise sanitize_runtime_error_with_keys(
               lift_runtime_error(interaction_name, err),
+              secret_keys,
               secret_values,
             )
           }
@@ -3184,7 +3399,8 @@ pub async fn Controller::dispatch(
       error: None,
     }
   } catch {
-    err => raise sanitize_runtime_error(err, secret_values)
+    err =>
+      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)
   }
 }
 
@@ -3677,7 +3893,8 @@ pub async fn Controller::dispatch_event_source(
       error: None,
     }
   } catch {
-    err => raise sanitize_runtime_error(err, secret_values)
+    err =>
+      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)
   }
 }
 

@@ -125,6 +125,13 @@ pub fn BusinessTransactionScope::is_aborted(
 }
 
 ///|
+pub fn BusinessTransactionScope::now_ms(
+  self : BusinessTransactionScope,
+) -> Int64 {
+  self.controller.now_ms()
+}
+
+///|
 pub fn BusinessTransactionScope::current_isolation(
   self : BusinessTransactionScope,
 ) -> @driver.IsolationLevel {
@@ -497,8 +504,9 @@ pub async fn BusinessTransactionScope::dispatch(
     }
   } catch {
     err => {
-      let lifted = sanitize_runtime_error(
+      let lifted = sanitize_runtime_error_with_keys(
         lift_runtime_error(interaction_name, err),
+        secret_keys,
         secret_values,
       )
       match self.on_dispatch_error {
@@ -589,8 +597,9 @@ pub async fn[T] BusinessTransactionScope::with_savepoint(
       truncate_array(self.deferred_telemetry, saved_telemetry_len)
       restore_tx_baseline_snapshots(self.tx_baseline_snapshots, saved_baselines)
       self.controller.notify_rollback(self.tx.tx_id())
-      raise sanitize_runtime_error(
+      raise sanitize_runtime_error_with_keys(
         lift_runtime_error(self.name, err),
+        collect_all_schema_secret_keys(self.controller.schema),
         err_secrets,
       )
     }
@@ -1206,7 +1215,7 @@ pub async fn BusinessTransactionScope::find_page(
   include_total~ : Bool = false,
 ) -> @storage.PageResult raise RuntimeError {
   self.assert_usable()
-  self.controller.storage.find_page_in_tx(
+  let page_res = self.controller.storage.find_page_in_tx(
     self.tx,
     entity_name,
     match_exp~,
@@ -1217,6 +1226,16 @@ pub async fn BusinessTransactionScope::find_page(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+  for rec in page_res.items {
+    append_record_secret_values(
+      self.controller.schema.plan(),
+      self.controller.storage.table_map,
+      entity_name,
+      rec,
+      self.direct_secret_values,
+    )
+  }
+  page_res
 }
 
 ///|
@@ -1642,8 +1661,9 @@ pub async fn[T] Controller::run_in_business_transaction(
         }
         None => ()
       }
-      raise sanitize_runtime_error(
+      raise sanitize_runtime_error_with_keys(
         lift_runtime_error(options.name, err),
+        collect_all_schema_secret_keys(self.schema),
         err_secrets,
       )
     }
