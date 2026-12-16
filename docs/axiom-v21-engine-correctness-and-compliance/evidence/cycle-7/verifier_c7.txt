@@ -1,0 +1,75 @@
+# 圈 c=7 独立验收与终验实证记录（origin/axiom-v2-1 干净克隆）
+
+- 验证对象：`origin/axiom-v2-1`（`993ce79eb949acb5cbb22a3a80d6a76a814d75f6`，PR #8 合并提交）
+- 代码检查点：`c9af74d339e38550782c3e31403f2d18b2b71a4e`
+- 干净克隆路径：`/tmp/axiom-accept-axiom-v21-engine-correctness-and-compliance-c7`（验收后已验证清理 `CLEANUP_OK=true`）
+- 基线提交：`95f31731861e8ecafcb2cc8873753e72a65f6ad7`
+
+## 1. PR 与分支合入核验（REQ-11）
+
+- `gh pr view 8`:
+  - `number`: `8`
+  - `baseRefName`: `axiom-v2-1`
+  - `headRefName`: `axiom-v21-engine-correctness-and-compliance`
+  - `state`: `MERGED`
+  - `mergeCommit`: `993ce79eb949acb5cbb22a3a80d6a76a814d75f6`
+  - `mergedAt`: `2026-12-16T13:12:22Z`
+- `git merge-base --is-ancestor c9af74d339e38550782c3e31403f2d18b2b71a4e origin/axiom-v2-1`: 退出码 `0`（`ANCESTOR_OK=true`）
+- `git diff --stat origin/axiom-v2-1..HEAD`: 仅 6 个 `docs/axiom-v21-engine-correctness-and-compliance/` 流程/证据文件，零未合入产品或测试代码
+- `origin/main`: `4328fb17a0809d58a42fa670c565a3cbc33bb95d`（未触碰）；`/Users/camus/Work/fluxionlab/axiom`: 干净工作树 `## main...origin/main`（未修改）
+
+## 2. B3 全仓公开 API 门面重导出与跨目标接口一致性核验（REQ-10）
+
+- 逐包比对 `git diff 95f3173..993ce79 -- 'src/*/pkg.generated.mbti' 'src/pkg.generated.mbti'`：
+  - `src/core`：`CompileOptions::{new, strict, enforce_pii_subject_entities, enforce_explicit_rsm_cas_paths}`、`ComputationBinding.auto_create_host`、`FieldSensitivity::{SecretPii, is_pii, is_secret, pii_target}`、`IndexSpec.skip_if_unsupported`、`RecordStateMachineSpec.allow_implicit_cas_paths`、`Schema::{data_based_derived_fields, is_data_based_derived_field}`（原类型全部已在 `src/facade.mbt` 重导出）
+  - `src/driver` / `src/computations`：无新增顶层公开符号
+  - `src/storage`：`is_index_method_supported`、`should_skip_managed_index`（均已新增重导出至 `src/facade.mbt` 与 `src/pkg.generated.mbti`）；`ERStorage::{ignore_unsupported_index_methods, create_batch, create_batch_in_tx, ensure_record_by_key_in_tx, new/with_blob_store/setup(ignore_unsupported_index_methods?)}`、`ManagedIndexSpec.skip_if_unsupported`
+  - `src/runtime`：`LockRecordTarget`、`PiiErasureHookContext`、`PiiErasureSnapshot`（全部 3 个新类型均已重导出至 `src/facade.mbt` 与 `src/pkg.generated.mbti`）；`ActionWriteContext` & `BusinessTransactionScope` 新增行锁读取、`lock_records`、`create_facts_batch`、`with_savepoint`；`Controller::{create_facts_batch, notify_pii_erasure_hooks_with_context_in_tx, setup_with_mode(ignore_unsupported_index_methods?)}`；`ControllerConfig.ignore_unsupported_index_methods`；`StorageTransactionScope::create_facts_batch`；`ComputationContext::ensure_group_host_by_key`；`ComputationHandle::compute_batch_incremental = _`；`PiiErasureHook::on_erase_subject_with_context = _`
+  - `src/async_computations`：`OutboxEngine::fail_outbox(..., secret_values?)`
+  - `src/migration`：`ManagedIndexManifest.skip_if_unsupported`、`PropertyManifest.sensitivity_json`、`MigrationEngine::new(..., ignore_unsupported_index_methods?)`
+  - `src/` 根门面：`ManagedRuntime::setup(..., ignore_unsupported_index_methods?)`、`ManagedRuntime::create_facts_batch` 均已补齐并在 `src/facade_test.mbt` 完整编译与行为覆盖
+- 缺失公开重导出符号：`0`
+
+## 3. 架构红线、B1 敏感度闭合与术语/测试卫生核验（95f3173..993ce79）
+
+- `NestedDispatch` 新增：`0`
+- `moon.mod` 与 `src/**/moon.pkg`：零 `@delta`/`@facet` 依赖，严格 7 子包单向 DAG 无反向依赖
+- `src/driver/` 以外 `extern`：`0`
+- 非测试新增 `Ref[`：`0`（Perceus 零环压测 `AXIOM_V2_PERCEUS:iters=200,dispatches=800` 双目标通过）
+- B1 非测试源码 `FieldSensitivity::Secret` 裸等漏判：`0`（`manifest.mbt:1313` 与 `controller.mbt:2203` 均已穷尽匹配含 `SecretPii`）
+- 内部轮次/需求编号/下游项目名黑话（`REQ-`/`M-0`/`Q-0`/`c=`/`Medeo`）新增：`0`
+- 既有测试删减：`0`（修改的 4 个既有非门面测试文件仅补结构体字面量字段 `skip_if_unsupported: false` 或对齐 Fail-Closed RSM 显式 version/fence 参数，无任何断言弱化或删除）
+- Docker 隔离容器 `axiom-pg-test`：`pgvector/pgvector:pg18 running`，`/usr/share/postgresql/18/extension/vector.control` 就绪
+
+## 4. `origin/axiom-v2-1`（`993ce79`）干净克隆完整 `bash scripts/ci.sh` 实测结果
+
+- 退出码：`0`（总耗时 `2m28s`，CI 后干净克隆 `git status -sb` 为 `## HEAD (no branch)` 零漂移）
+- `[0/6]` `ensure-deps.sh` & 隔离 PG `127.0.0.1:55439`：PASS
+- `[1/6]` `moon fmt --check`：PASS
+- `[2/6]` `moon info` native/js `.mbti` 零漂移零分叉：PASS
+- `[3/6]` `moon check --deny-warn --target native` & `--target js`：PASS
+- `[4/6]` `src/core` `--target wasm-gc` check & test：`Total tests: 48, passed: 48, failed: 0.`
+- `[5/6]` `moon test --target native`：`Total tests: 531, passed: 531, failed: 0.`
+  - `PERF_DERIVED_FIELDS_48_ENTITIES`: `iterations=10 total_ms=185 avg_ms=18 hash=a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3`
+  - `PERF_CREATE_FACTS_BATCH_260[sqlite]`: `batch_ms=1 single_260_ms=23`
+  - `PERF_CREATE_FACTS_BATCH_260[postgres]`: `batch_ms=16 single_260_ms=3736`
+  - `AXIOM_V2_PERCEUS`: `iters=200,dispatches=800`
+  - `AXIOM_Q06_SNAPSHOT`（sqlite + postgres）：`v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f`, `v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d`（与基线完全一致）
+  - 模糊测试：`write_path_structural_fuzz` (sqlite/pg 40 seeds), `match_semantics_fuzz` (sqlite/pg 40 seeds), `driver_differential_fuzz` (40 seeds) 全绿
+- `[6/6]` `NODE_PATH="$PWD/node_modules" moon test --target js`：`Total tests: 530, passed: 530, failed: 0.`
+  - `PERF_DERIVED_FIELDS_48_ENTITIES`: `iterations=10 total_ms=124 avg_ms=12 hash=a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3`
+  - `PERF_CREATE_FACTS_BATCH_260[sqlite]`: `batch_ms=3 single_260_ms=42`
+  - `PERF_CREATE_FACTS_BATCH_260[postgres]`: `batch_ms=22 single_260_ms=4242`
+  - `AXIOM_V2_PERCEUS`: `iters=200,dispatches=800`
+  - `AXIOM_Q06_SNAPSHOT`（sqlite + postgres）：与基线完全一致
+  - 模糊测试全部 40 seeds 全绿
+
+## 5. 全任务终验核对结论
+
+- 核心目标 1（并发原子性、拓扑行锁与业务事务钩子一致，契约 `C-01`，`REQ-01..REQ-04`）：通过（残余 `0`）
+- 核心目标 2（`erase_subject` 合规擦除闭合与正交 `SecretPii` 全渠道零泄露，契约 `C-02` + B1，`REQ-05..REQ-06`）：通过（残余 `0`）
+- 核心目标 3（IVM 初算、RSM CAS 封堵、方言归一化、热点消除、门面闭合与合入 `axiom-v2-1`，契约 `C-03` + B2 + B3，`REQ-07..REQ-11`）：通过（残余 `0`）
+- 里程碑：`M-01..M-04`（`4/4`）全部 `已完成`
+- 风险：`R-01..R-05`（`5/5`）全部 `已退休`
+- 硬预算：外网付费 `USD 0`（零外网 Docker 拉取/付费调用）
+- 最终结论：`已完成`

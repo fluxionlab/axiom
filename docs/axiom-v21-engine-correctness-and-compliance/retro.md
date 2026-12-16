@@ -449,3 +449,67 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 13 分钟（含完整 `bash scripts/ci.sh` 2m11s 与 PR 合并验证）
 - **下一步**：交由主 agent 派发独立验收者在 `origin/axiom-v2-1` 干净克隆上执行圈 `c=7` 终验。
+
+## 派发 · 主 agent（终验 c=7 / M-04-S1 & M-04 待审）
+
+- **派发对象**：验收者（圈 `c=7`，在 `origin/axiom-v2-1` 干净克隆上核验 `M-04` 与全任务终验）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 6/8` -> 待验收者推进至 `7/8`、`current-milestone: M-04`（`待审`）、`risks: 5/5`
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在 `origin/axiom-v2-1` 干净克隆上完成终验并给出最终结论。
+
+## 圈 c=7 · 验收者（终验 M-04-S1 / c9af74d、PR #8 合入 origin/axiom-v2-1 993ce79 & 全任务终验）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`已完成`（`REQ-10` 与 `REQ-11` 独立复验闭合，里程碑 `M-04` 标为 `已完成` `milestones: 3/4 -> 4/4`，全部风险 `5/5` 已退休，`progress: 11, 8, 7, 6, 5, 3, 2 -> 0`，`cycle: 6/8 -> 7/8`，`status: 实现中 -> 已完成`）。
+- **上一轮预期核对**：
+  1. 预期 1（B3 全仓 `95f3173..HEAD` 新增公共符号在 `src/facade.mbt` 零遗漏重导出且 `src/facade_test.mbt` 通过，`moon fmt --check` 与 `moon info` native/js `.mbti` 零分叉）：**命中**（证据：`evidence/cycle-7/verifier_c7.txt`，独立逐包比对 7 子包 + 根包 `.mbti` diff 确认缺失重导出 `0`，架构红线与术语/测试卫生零违规，干净克隆 CI `[1/6]`/`[2/6]`/`[3/6]` 零漂移零分叉通过）。
+  2. 预期 2（目标 PR 已成功合入 `origin/axiom-v2-1`，`gh pr view` 确认 `baseRefName == "axiom-v2-1"` 且 `state == "MERGED"`，`main` 未被触碰）：**命中**（证据：`evidence/cycle-7/verifier_c7.txt`，PR `#8` `baseRefName="axiom-v2-1"`、`state="MERGED"`、`mergeCommit=993ce79eb949acb5cbb22a3a80d6a76a814d75f6`，`git merge-base --is-ancestor c9af74d origin/axiom-v2-1` 退出 `0`，`origin/axiom-v2-1..HEAD` 仅含 `docs/axiom-v21-engine-correctness-and-compliance/` 流程文件，`origin/main` 维持 `4328fb17a0809d58a42fa670c565a3cbc33bb95d` 未触碰）。
+  3. 预期 3（独立验收者在 `origin/axiom-v2-1` 干净克隆上运行完整 `bash scripts/ci.sh` 退出 `0`，核心目标 1、2、3 与全部 `REQ-01..REQ-11` 闭合，任务可判定 `已完成`）：**命中**（证据：`evidence/cycle-7/verifier_c7.txt`，干净克隆 `/tmp/axiom-accept-axiom-v21-engine-correctness-and-compliance-c7`（验后已清理）完整 `bash scripts/ci.sh` 2m28s 退出 `0`，`wasm-gc` `48/48`、`native` `531/531`、`js` `530/530`，性能基准、`AXIOM_V2_PERCEUS` 与 `AXIOM_Q06_SNAPSHOT` 全绿无漂移）。
+  4. 预计投入核对：工作者预计 10–16 分钟（实测约 13 分钟，命中）；验收者预计 7–10 分钟（实测约 6 分钟，命中）。
+- **本轮预期与预计投入**：无（任务终验完成，交由主 agent 写终态总结、合入记录提交至 `origin/axiom-v2-1`、向用户报告并执行队列接力）。
+- **偏离说明**：无。
+- **缺陷检索行**：无（本圈 0 实现缺陷、0 验证缺口；全任务累计 1 项并发测试竞态 `DEF-01` 已于 `c=4` 闭合）。
+- **证据位置**：
+  - `origin/axiom-v2-1` 干净克隆全量 CI、B3 门面、架构红线与 PR `#8` 合并终验记录：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-7/verifier_c7.txt`
+  - 最终验收记录：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
+  - 终态状态头与里程碑 `4/4` 更新：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 6 分钟（含 `origin/axiom-v2-1` 干净克隆完整 `bash scripts/ci.sh` 2m28s、B3 逐包 `.mbti` 核对、架构红线终检与清理）
+- **下一步**：交由主 agent 按终态流程补充总结、推送终态记录提交至 `origin/axiom-v2-1`、向用户报告并执行队列接力。
+
+## 终态总结 · 主 agent
+
+- **终止状态与原因**：`已完成` — 全部核心目标（核心目标 1、2、3）、全部编号要求（`REQ-01..REQ-11`）、全部风险（`R-01..R-05`）与全部里程碑（`M-01..M-04`）均已交付并通过 PR `#8` 合入 `origin/axiom-v2-1`（`993ce79`），独立验收者在 `origin/axiom-v2-1` 干净克隆上终验全绿（`bash scripts/ci.sh` 退出码 `0`：`wasm-gc` `48/48`、`native` `531/531`、`js` `530/530`）。
+- **立项轮数、圈数与各里程碑最终状态**：
+  - 立项轮数：`design-round: 1/3`（`d=0` 检出 `B-01..B-03` 修订后 `d=1` 一次通过）。
+  - 执行圈数：`cycle: 7/8`（预计 `C=8`，实际 `7` 圈完成，零返工圈）。
+  - 里程碑最终状态：`M-01` `已完成`（`c=2`）、`M-02` `已完成`（`c=4`）、`M-03` `已完成`（`c=6`）、`M-04` `已完成`（`c=7`）。
+- **预期核对命中情况**：
+  - 立项修订预期：`1/1` 命中。
+  - 实现与验收预期：`c=1..c=7` 共 7 圈 21 条可二元判定预期全部命中（21/21 命中，0 未命中）。
+- **评审账本统计**：
+  - 阻塞问题：`3`（`B-01`、`B-02`、`B-03`，均于 `d=1` 实质修订并关闭）
+  - 注意事项：`4`（`N-01..N-04`）
+  - 驳回：`0`
+  - 转换为风险：`0`
+  - 范围外发现：`0`
+- **再入次数与原因**：`reentries: 0`（无运行期再设计或复评）。
+- **实现缺陷、验证缺口与结构性修改**：
+  - 实现缺陷：`0`（7 步实现均首验通过）。
+  - 验证缺口：`1`（`DEF-01`：逃逸类别 `A 验证体系缺陷`，机制·模块 `异步竞态 · src/runtime & src/async_computations 并发测试` — `v21_row_lock_and_lock_records_test.mbt` 与 `v21_outbox_concurrency_test.mbt` 存在裸 `@async.sleep` 同步竞态；已于 `M-02-S2` 结构性替换为确定性持锁/释放握手，经 `native` + `js` 10/10 轮及干净克隆 `js` 5/5 轮压测全绿关闭）。
+- **进度量完整序列**：`剩余未闭合编号要求数(down): 11, 8, 7, 6, 5, 3, 2, 0`。
+- **主干既有缺陷及登记**：无（基线 `95f31731861e8ecafcb2cc8873753e72a65f6ad7` 全绿 478/478；终态 531 native / 530 js / 48 wasm-gc 全绿，既有测试零删减）。
+- **对编号要求的取舍**：无任何放宽或删减；`REQ-01..REQ-11` 100% 按原契约闭合（证据：`evidence/cycle-1..7/verifier_c*.txt`）。
+- **各角色用量合计与实测单位成本（供下游 `Q-02`/`Q-03` 估算引用）**：
+  - Token/费用报告：执行环境未报告 token 数；外部付费 `USD 0`（硬预算 `USD 0`）。
+  - 立项独立评审：2 次，每次约 4–6 分钟。
+  - 工作者实测单位成本（7 步）：`M-01-S1` 19m、`M-01-S2` 16m、`M-02-S1` 20m、`M-02-S2` 20m、`M-03-S1` 22m、`M-03-S2` 45m、`M-04-S1` 13m — **平均约 22 分钟/步，中位约 20 分钟/步**。
+  - 验收者实测单位成本（7 圈，均在干净克隆上含多目标测试与独立负向变异控制）：`c=1` ~8m、`c=2` ~8m、`c=3` ~18m、`c=4` ~8m、`c=5` ~10m、`c=6` ~15m、`c=7` ~11m — **平均约 11 分钟/圈，中位约 10 分钟/圈**。
+  - 复评次数与圈数之比：`0 / 7 = 0.00`。
+- **人工介入次数**：`1` 次（`M-01-S2` 期间因服务重启触发主会话恢复，用户输入 `continue` 后自动续跑至终态；零设计或技术决策介入）。
+- **对协议的改进建议**：
+  1. 在 `task-template.md` 提醒测试文件注释/标题术语检查可在每步工作者自查阶段即用 `rg` 扫描（本任务 `c=5` 与 `M-04-S1` 两次顺手清理测试标题中的 `M-03-S1`/`REQ-05` 代号，证据：`evidence/cycle-5/verifier_c5.txt`、`evidence/cycle-7/b3_facade_and_hygiene_audit.txt`）。
+  2. 对并发测试明确禁止裸 `sleep` 时序假设、优先采用确定性通道/锁握手，可写入项目测试惯例避免负载偶发抖动（证据：`DEF-01`、`evidence/cycle-3/verifier_c3.txt`）。
+  3. 终态验收者在干净克隆复验前可自动校验 `evidence/` 目录下无被 `.gitignore` 忽略的 `*.log` 文件名，防止证据漏追踪（证据：commit `ce67f37`）。
