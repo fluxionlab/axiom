@@ -52,4 +52,19 @@
 
 ## 工作者提案
 
-（待 `M-01-S2` 工作者完成后覆盖填写。）
+- **步编号与里程碑状态**：`M-01-S2`（覆盖 `REQ-04`），`M-01` 已在设计文档标为 `待审`。
+- **代码检查点提交**：`5cb5481`（`feat(runtime): accumulate BT direct-write hooks, add with_savepoint, and preserve atomic baseline snapshots`）；文档与证据提交见本步最新 HEAD。
+- **修改与新增文件清单**：
+  - `src/runtime/atomic_baseline.mbt`（新增）：`tx_baseline_snapshots` 键/克隆/还原、`pre_read_tx_baseline_if_needed`、`record_tx_baseline_after_atomic`、`has_tx_baseline_for_entity`、`merge_tx_baseline_snapshots_into_events`、`clear_tx_baselines_for_deleted_events`、`truncate_array`。
+  - `src/runtime/controller.mbt`：`ActionWriteContext` 增补 `tx_baseline_snapshots`，在 `atomic_increment` / `atomic_compare_and_set` / `update_fact` / `delete_fact` 接入基线预读、强制 `FullSnapshot`、事件 `old_record` + `changed_keys` 合并与消费。
+  - `src/runtime/business_transaction.mbt`：`BusinessTransactionScope` 增补 `direct_events` / `direct_secret_values` / `tx_baseline_snapshots` 与 `with_savepoint`；`create_fact` / `update_fact` / `delete_fact` / `create_relation` / `update_relation` / `delete_relation` 透传 `compute_dynamic_full_old_record_entities()` 并在成功后累积事件；`atomic_increment` / `atomic_compare_and_set` / `update_fact` 接入基线快照合并；`Controller::run_in_business_transaction` 提交前按序运行 Phase 1（`run_phase1_hooks_and_propagate_once`）与 Phase 2（`notify_before_commit_in_tx`），提交后对脱敏 `direct_events` 调用 `hook.after_commit`。
+  - `src/runtime/pkg.generated.mbti`：由 `moon info && moon fmt` 生成，新增 `BusinessTransactionScope::with_savepoint` 签名（`BusinessTransactionScope` 已在 `src/facade.mbt` 重导出）。
+  - `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt`（新增）：3 组 SQLite + 真实 PostgreSQL（`127.0.0.1:55439`）回归测试，覆盖直接写触发 `OutboxSpec` / `ExternalProcessSpec` / `ScheduledTriggerSpec`、混合 `bt.dispatch`（`Continue` 回滚）与外层回滚、`ActionWriteContext` + `BusinessTransactionScope` 同事务 `atomic_* + update_fact`（含 `AtomicBlindTask` 覆写 `BlindSetUpdate`、`Fired -> Pending` 重武装、二次 `update_fact` 消费、失败 CAS 不污染）、以及 `with_savepoint` 回滚裁剪与基线还原。
+- **执行的验证命令、退出码与证据位置**：
+  - 修复前先红证据：`moon test --target native ./src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` -> 退出码 `2`（2/2 失败于目标断言：`attempt_fence` `0 != 1`、`old_record.balance` `150 != 100`），见 `evidence/cycle-2/req04_before_red.txt`。
+  - 修复后专项双目标回归：`moon test --target native ./src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` -> 退出码 `0`（3/3 通过，见 `evidence/cycle-2/req04_after_green_native.txt`）；`NODE_PATH="$PWD/node_modules" moon test --target js ./src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` -> 退出码 `0`（3/3 通过，见 `evidence/cycle-2/req04_after_green_js.txt`）。
+  - 完整门禁：`bash scripts/ci.sh` -> 退出码 `0`（`ensure-deps.sh`、`moon fmt --check`、`moon info` 零漂移/零分叉、`moon check --deny-warn` 三目标、`src/core` `wasm-gc` 38/38、`native` 488/488、`js` 487/487，墙钟 2m29s），见 `evidence/cycle-2/m01_s2_full_ci.txt`。
+- **进度量本步实测值及来源**：剩余未闭合编号要求数 `7`（`REQ-01..04` 均已实现并过门禁，剩余 `REQ-05..11`，待验收者独立核验确认）。
+- **实际投入**：活动墙钟约 16 分钟（含一次服务重启恢复及完整 `bash scripts/ci.sh` 2m29s）；外部费用 `USD 0`。
+- **下一步请求**：由独立验收者执行圈 `c=2` 验收（验证 `M-01-S2` 与整个 `M-01` 里程碑），通过后推进至 `M-02-S1`。
+- **向主 agent 提过的问题与回答**：无。

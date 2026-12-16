@@ -138,3 +138,18 @@
 - **用量**：无
 - **活动墙钟**：< 1 分钟
 - **下一步**：等待新工作者完成 `M-01-S2`（`REQ-04`），运行完整 `bash scripts/ci.sh` 并将 `M-01` 标为 `待审`。
+
+## 步 M-01-S2 · 工作者
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-01-S2`（`REQ-04` / `D-04`），提交代码检查点 `5cb5481` 并通过完整 `bash scripts/ci.sh`（`wasm-gc` 38/38、`native` 488/488、`js` 487/487，零警告零 `.mbti` 分叉），将设计文档 `M-01` 标为 `待审` 并写入「工作者提案」，交付验收者执行圈 `c=2` 复验。
+- **上一轮预期核对**：由下一圈独立验收者核对。
+- **本轮预期与预计投入**：交付验收者核验 `M-01-S2` 与整个 `M-01` 里程碑（含干净克隆完整 `bash scripts/ci.sh`）；预计验收者 6–10 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点提交：`5cb5481`
+  - 工作者提案：`docs/axiom-v21-engine-correctness-and-compliance/axiom-v21-engine-correctness-and-compliance-acceptance.md`
+  - 先红后绿与完整门禁证据：`docs/axiom-v21-engine-correctness-and-compliance/evidence/cycle-2/`（`req04_before_red.txt`、`req04_after_green_native.txt`、`req04_after_green_js.txt`、`m01_s2_full_ci.txt`）
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 16 分钟（含完整 `bash scripts/ci.sh` 2m29s）
+- **下一步**：交由主 agent 派发独立验收者执行圈 `c=2` 验收。
