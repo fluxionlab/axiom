@@ -1309,17 +1309,21 @@ async fn ExtremumCore::fold_entity_rows_with_filter(
       (Some(expr), Some(atom_sets)) => {
         let rid = row.id().unwrap_or("")
         let mut idx = 0
-        eval_bool_exp_with_atom_eval(expr, fn(atom) {
-          let cur = idx
-          idx = idx + 1
-          if cur < atom_sets.length() {
-            match atom_sets[cur] {
-              Some(sets) => return lookup_precomputed_atom_tri(sets, rid)
-              None => ()
+        eval_bool_exp_with_atom_eval(
+          expr,
+          fn(atom) {
+            let cur = idx
+            idx = idx + 1
+            if cur < atom_sets.length() {
+              match atom_sets[cur] {
+                Some(sets) => return lookup_precomputed_atom_tri(sets, rid)
+                None => ()
+              }
             }
-          }
-          eval_match_op_tri(extract_field_from_record(row, atom.key), atom.op)
-        })
+            eval_match_op_tri(extract_field_from_record(row, atom.key), atom.op)
+          },
+          lookup_field=Some(fn(k) { extract_field_from_record(row, k) }),
+        )
       }
     }
     if !matched {
@@ -1510,21 +1514,27 @@ async fn ExtremumCore::elect_winner_for_host(
               (Some(expr), Some(atom_sets)) => {
                 let oid = oid_opt.unwrap_or("")
                 let mut idx = 0
-                eval_bool_exp_with_atom_eval(expr, fn(atom) {
-                  let cur = idx
-                  idx = idx + 1
-                  if cur < atom_sets.length() {
-                    match atom_sets[cur] {
-                      Some(sets) =>
-                        return lookup_precomputed_atom_tri(sets, oid)
-                      None => ()
+                eval_bool_exp_with_atom_eval(
+                  expr,
+                  fn(atom) {
+                    let cur = idx
+                    idx = idx + 1
+                    if cur < atom_sets.length() {
+                      match atom_sets[cur] {
+                        Some(sets) =>
+                          return lookup_precomputed_atom_tri(sets, oid)
+                        None => ()
+                      }
                     }
-                  }
-                  eval_match_op_tri(
-                    extract_field_from_record(merged, atom.key),
-                    atom.op,
-                  )
-                })
+                    eval_match_op_tri(
+                      extract_field_from_record(merged, atom.key),
+                      atom.op,
+                    )
+                  },
+                  lookup_field=Some(fn(k) {
+                    extract_field_from_record(merged, k)
+                  }),
+                )
               }
             }
             if matched {
@@ -1707,23 +1717,27 @@ async fn ExtremumCore::elect_winner_for_host(
             let sid = sid_opt.unwrap_or("")
             let tid = tid_opt.unwrap_or("")
             let mut idx = 0
-            eval_bool_exp_with_atom_eval(expr, fn(atom) {
-              let cur = idx
-              idx = idx + 1
-              if cur < nested_atom_sets.length() {
-                match nested_atom_sets[cur] {
-                  Some((side, sets)) => {
-                    let ep_id = if side == "source" { sid } else { tid }
-                    return lookup_precomputed_atom_tri(sets, ep_id)
+            eval_bool_exp_with_atom_eval(
+              expr,
+              fn(atom) {
+                let cur = idx
+                idx = idx + 1
+                if cur < nested_atom_sets.length() {
+                  match nested_atom_sets[cur] {
+                    Some((side, sets)) => {
+                      let ep_id = if side == "source" { sid } else { tid }
+                      return lookup_precomputed_atom_tri(sets, ep_id)
+                    }
+                    None => ()
                   }
-                  None => ()
                 }
-              }
-              eval_match_op_tri(
-                extract_field_from_record(merged, atom.key),
-                atom.op,
-              )
-            })
+                eval_match_op_tri(
+                  extract_field_from_record(merged, atom.key),
+                  atom.op,
+                )
+              },
+              lookup_field=Some(fn(k) { extract_field_from_record(merged, k) }),
+            )
           }
         }
         if !matched {

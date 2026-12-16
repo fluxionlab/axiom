@@ -509,6 +509,12 @@ fn encode_bool_exp(exp : @core.BoolExp) -> Json {
       obj.set("tag", Json::string("Not"))
       obj.set("inner", encode_bool_exp(inner))
     }
+    @core.BoolExp::FieldRef(lhs~, op~, rhs~) => {
+      obj.set("tag", Json::string("FieldRef"))
+      obj.set("lhs", Json::string(lhs))
+      obj.set("op", Json::string(encode_scalar_compare_op(op)))
+      obj.set("rhs", Json::string(rhs))
+    }
     @core.BoolExp::HierarchyMatch(
       parent_key~,
       root_id~,
@@ -2034,6 +2040,12 @@ fn build_computation_manifest(
       let encoded_transfers : Array[(String, Json)] = s.transfers.map(fn(tr) {
         let tobj : Map[String, Json] = Map([])
         tobj.set("current", Json::string(tr.current))
+        if tr.from_states.length() > 0 {
+          tobj.set(
+            "from_states",
+            string_array_to_json(sorted_strings(tr.from_states)),
+          )
+        }
         tobj.set("next", Json::string(tr.next))
         tobj.set("trigger_record", Json::string(tr.trigger_record))
         tobj.set(
@@ -2047,6 +2059,10 @@ fn build_computation_manifest(
             None => Json::null()
           },
         )
+        match tr.host_match {
+          Some(hm) => tobj.set("host_match", encode_bool_exp(hm))
+          None => ()
+        }
         tobj.set(
           "trigger_keys",
           string_array_to_json(sorted_strings(tr.trigger_keys)),
@@ -2099,6 +2115,18 @@ fn build_computation_manifest(
       if s.allow_implicit_cas_paths {
         args_obj.set("allow_implicit_cas_paths", Json::boolean(true))
       }
+      if s.initial_state_rules.length() > 0 {
+        let rules_json = Json::array(
+          s.initial_state_rules.map(fn(rule) {
+            let robj : Map[String, Json] = Map([])
+            robj.set("match_exp", encode_bool_exp(rule.0))
+            robj.set("state", Json::string(rule.1))
+            Json::object(robj)
+          }),
+        )
+        state_obj.set("initial_state_rules", rules_json)
+        args_obj.set("initial_state_rules", rules_json)
+      }
       event_deps_obj.set("transfers", transfers_json)
 
       let state_cbs : Array[Json] = []
@@ -2118,8 +2146,18 @@ fn build_computation_manifest(
         if tr.compute_target_name is Some(_) || tr.compute_patch_name is Some(_) {
           let tc : Map[String, Json] = Map([])
           tc.set("current", Json::string(tr.current))
+          if tr.from_states.length() > 0 {
+            tc.set(
+              "from_states",
+              string_array_to_json(sorted_strings(tr.from_states)),
+            )
+          }
           tc.set("next", Json::string(tr.next))
           tc.set("trigger_record", Json::string(tr.trigger_record))
+          match tr.host_match {
+            Some(hm) => tc.set("host_match", encode_bool_exp(hm))
+            None => ()
+          }
           tc.set(
             "compute_target_name",
             opt_string_to_json(tr.compute_target_name),

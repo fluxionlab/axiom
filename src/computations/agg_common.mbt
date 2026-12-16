@@ -3202,7 +3202,7 @@ fn collect_bool_exp_atoms(
       collect_bool_exp_atoms(r, under_not, out)
     }
     @core.BoolExp::Atom(atom) => out.push((atom, under_not))
-    @core.BoolExp::HierarchyMatch(..) => ()
+    @core.BoolExp::FieldRef(..) | @core.BoolExp::HierarchyMatch(..) => ()
   }
 }
 
@@ -4265,17 +4265,21 @@ async fn compute_agg_full_summary(
         total_count = total_count + 1L
         let rid = row.id().unwrap_or("")
         let mut idx = 0
-        let ok_filter = eval_bool_exp_with_atom_eval(expr, fn(atom) {
-          let cur = idx
-          idx = idx + 1
-          if cur < atom_sets.length() {
-            match atom_sets[cur] {
-              Some(sets) => return lookup_precomputed_atom_tri(sets, rid)
-              None => ()
+        let ok_filter = eval_bool_exp_with_atom_eval(
+          expr,
+          fn(atom) {
+            let cur = idx
+            idx = idx + 1
+            if cur < atom_sets.length() {
+              match atom_sets[cur] {
+                Some(sets) => return lookup_precomputed_atom_tri(sets, rid)
+                None => ()
+              }
             }
-          }
-          eval_match_op_tri(extract_field_from_record(row, atom.key), atom.op)
-        })
+            eval_match_op_tri(extract_field_from_record(row, atom.key), atom.op)
+          },
+          lookup_field=Some(fn(k) { extract_field_from_record(row, k) }),
+        )
         if ok_filter && item_predicate(row) {
           match eval_decimal_opt {
             Some(eval_dec) => decimal_sum = decimal_sum.add(eval_dec(row))
@@ -4529,23 +4533,27 @@ async fn compute_agg_full_summary(
               let sid = sid_opt.unwrap_or("")
               let tid = tid_opt.unwrap_or("")
               let mut idx = 0
-              eval_bool_exp_with_atom_eval(expr, fn(atom) {
-                let cur = idx
-                idx = idx + 1
-                if cur < nested_atom_sets.length() {
-                  match nested_atom_sets[cur] {
-                    Some((side, sets)) => {
-                      let ep_id = if side == "source" { sid } else { tid }
-                      return lookup_precomputed_atom_tri(sets, ep_id)
+              eval_bool_exp_with_atom_eval(
+                expr,
+                fn(atom) {
+                  let cur = idx
+                  idx = idx + 1
+                  if cur < nested_atom_sets.length() {
+                    match nested_atom_sets[cur] {
+                      Some((side, sets)) => {
+                        let ep_id = if side == "source" { sid } else { tid }
+                        return lookup_precomputed_atom_tri(sets, ep_id)
+                      }
+                      None => ()
                     }
-                    None => ()
                   }
-                }
-                eval_match_op_tri(
-                  extract_field_from_record(merged, atom.key),
-                  atom.op,
-                )
-              })
+                  eval_match_op_tri(
+                    extract_field_from_record(merged, atom.key),
+                    atom.op,
+                  )
+                },
+                lookup_field=Some(fn(k) { extract_field_from_record(merged, k) }),
+              )
             }
         }
         if ok_filter && item_predicate(merged) {
@@ -4685,33 +4693,39 @@ async fn compute_agg_full_summary(
                             eval_record_bool_exp(expr, merged)
                           } else {
                             let mut idx = 0
-                            eval_bool_exp_with_atom_eval(expr, fn(atom) {
-                              let cur = idx
-                              idx = idx + 1
-                              if cur < nested_atom_sets.length() {
-                                match nested_atom_sets[cur] {
-                                  Some((true_set, false_set_opt)) =>
-                                    if true_set.contains(oid) {
-                                      return TriBool::True
-                                    } else {
-                                      match false_set_opt {
-                                        Some(false_set) =>
-                                          if false_set.contains(oid) {
-                                            return TriBool::False
-                                          } else {
-                                            return TriBool::Unknown
-                                          }
-                                        None => return TriBool::False
+                            eval_bool_exp_with_atom_eval(
+                              expr,
+                              fn(atom) {
+                                let cur = idx
+                                idx = idx + 1
+                                if cur < nested_atom_sets.length() {
+                                  match nested_atom_sets[cur] {
+                                    Some((true_set, false_set_opt)) =>
+                                      if true_set.contains(oid) {
+                                        return TriBool::True
+                                      } else {
+                                        match false_set_opt {
+                                          Some(false_set) =>
+                                            if false_set.contains(oid) {
+                                              return TriBool::False
+                                            } else {
+                                              return TriBool::Unknown
+                                            }
+                                          None => return TriBool::False
+                                        }
                                       }
-                                    }
-                                  None => ()
+                                    None => ()
+                                  }
                                 }
-                              }
-                              eval_match_op_tri(
-                                extract_field_from_record(merged, atom.key),
-                                atom.op,
-                              )
-                            })
+                                eval_match_op_tri(
+                                  extract_field_from_record(merged, atom.key),
+                                  atom.op,
+                                )
+                              },
+                              lookup_field=Some(fn(k) {
+                                extract_field_from_record(merged, k)
+                              }),
+                            )
                           }
                       }
                       if ok_filter && item_predicate(merged) {

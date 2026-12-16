@@ -627,7 +627,7 @@ fn validate_bool_exp_hierarchy_depths(
   exp : BoolExp,
 ) -> Unit raise SchemaError {
   match exp {
-    True | False | Atom(_) => ()
+    True | False | Atom(_) | FieldRef(..) => ()
     And(l, r) | Or(l, r) => {
       validate_bool_exp_hierarchy_depths(owner_kind, owner_name, l)
       validate_bool_exp_hierarchy_depths(owner_kind, owner_name, r)
@@ -2528,12 +2528,63 @@ fn validate_computation_spec(
           detail="RecordStateMachine initial_state '\{rsm.initial_state}' is not declared in states",
         )
       }
+      for rule in rsm.initial_state_rules {
+        let (rule_expr, rule_state) = rule
+        if !state_names.contains(rule_state) {
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="RecordStateMachine initial_state_rules references undeclared state '\{rule_state}'",
+          )
+        }
+        if bool_exp_contains_hierarchy_match(rule_expr) {
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="RecordStateMachine initial_state_rules does not allow HierarchyMatch",
+          )
+        }
+        validate_bool_exp_keys(
+          "RecordStateMachine.initial_state_rules", owner, rule_expr,
+        )
+      }
       for tr in rsm.transfers {
-        if !state_names.contains(tr.current) || !state_names.contains(tr.next) {
+        let sources = tr.source_states()
+        if sources.length() == 0 {
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="RecordStateMachine transfer requires at least one source state",
+          )
+        }
+        for st in tr.from_states {
+          if !state_names.contains(st) {
+            raise SchemaError::InvalidComputation(
+              owner~,
+              detail="RecordStateMachine transfer from_states references undeclared state '\{st}'",
+            )
+          }
+        }
+        if tr.current.length() > 0 && !state_names.contains(tr.current) {
           raise SchemaError::InvalidComputation(
             owner~,
             detail="RecordStateMachine transfer references undeclared state ('\{tr.current}' -> '\{tr.next}')",
           )
+        }
+        if !state_names.contains(tr.next) {
+          raise SchemaError::InvalidComputation(
+            owner~,
+            detail="RecordStateMachine transfer references undeclared state ('\{tr.current}' -> '\{tr.next}')",
+          )
+        }
+        match tr.host_match {
+          Some(hm) => {
+            if bool_exp_contains_hierarchy_match(hm) {
+              raise SchemaError::InvalidComputation(
+                owner~,
+                detail="RecordStateTransfer host_match does not allow HierarchyMatch",
+              )
+            }
+            validate_bool_exp_keys("RecordStateTransfer.host_match", owner, hm)
+          }
+          None => ()
         }
         if !is_known_record(tr.trigger_record, entity_map, relation_map) {
           raise SchemaError::UnknownReference(

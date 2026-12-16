@@ -90,7 +90,7 @@ fn find_declared_property_on_record(
 ///|
 fn bool_exp_contains_hierarchy_match(exp : BoolExp) -> Bool {
   match exp {
-    True | False | Atom(_) => false
+    True | False | Atom(_) | FieldRef(..) => false
     And(l, r) | Or(l, r) =>
       bool_exp_contains_hierarchy_match(l) ||
       bool_exp_contains_hierarchy_match(r)
@@ -1200,6 +1200,36 @@ fn validate_all_computation_bindings(
         for p in rsm.all_owned_properties() {
           owned_set[p] = true
         }
+        let state_names : Map[String, Bool] = Map([])
+        for st in rsm.states {
+          state_names[st.name] = true
+        }
+        for rule in rsm.initial_state_rules {
+          let (rule_expr, rule_state) = rule
+          if !state_names.contains(rule_state) {
+            raise SchemaError::InvalidComputation(
+              owner~,
+              detail="RecordStateMachine initial_state_rules references undeclared state '\{rule_state}'",
+            )
+          }
+          if bool_exp_contains_hierarchy_match(rule_expr) {
+            raise SchemaError::InvalidComputation(
+              owner~,
+              detail="RecordStateMachine initial_state_rules does not allow HierarchyMatch",
+            )
+          }
+          validate_record_match_exp(
+            "RecordStateMachine.initial_state_rules",
+            owner,
+            host,
+            rule_expr,
+            idx.entity_map,
+            idx.relation_map,
+            idx.entity_prop_maps,
+            idx.entity_rel_props,
+            idx.relation_prop_maps,
+          )
+        }
         match b.target {
           Property(property~, ..) =>
             if !owned_set.contains(property) {
@@ -1251,6 +1281,28 @@ fn validate_all_computation_bindings(
                 idx.entity_rel_props,
                 idx.relation_prop_maps,
               )
+            None => ()
+          }
+          match tr.host_match {
+            Some(hm) => {
+              if bool_exp_contains_hierarchy_match(hm) {
+                raise SchemaError::InvalidComputation(
+                  owner~,
+                  detail="RecordStateTransfer host_match does not allow HierarchyMatch",
+                )
+              }
+              validate_record_match_exp(
+                "RecordStateTransfer.host_match",
+                owner,
+                host,
+                hm,
+                idx.entity_map,
+                idx.relation_map,
+                idx.entity_prop_maps,
+                idx.entity_rel_props,
+                idx.relation_prop_maps,
+              )
+            }
             None => ()
           }
           for pf in tr.patch_fields {
@@ -2781,6 +2833,19 @@ fn extract_binding_deps(
       for p in rsm.all_owned_properties() {
         owned_set[p] = true
       }
+      match owner_rec {
+        Some(hr) =>
+          for rule in rsm.initial_state_rules {
+            let (rule_expr, _) = rule
+            for key in rule_expr.referenced_keys() {
+              let root = dotted_root_segment(key)
+              if !owned_set.contains(root) && root != "id" {
+                add_dotted_field_deps(hr, key, idx, deps)
+              }
+            }
+          }
+        None => ()
+      }
       for tr in rsm.transfers {
         add_event_trigger_deps(
           tr.trigger_record,
@@ -2791,10 +2856,21 @@ fn extract_binding_deps(
           deps,
         )
         match owner_rec {
-          Some(hr) =>
+          Some(hr) => {
+            match tr.host_match {
+              Some(hm) =>
+                for key in hm.referenced_keys() {
+                  let root = dotted_root_segment(key)
+                  if !owned_set.contains(root) && root != "id" {
+                    add_dotted_field_deps(hr, key, idx, deps)
+                  }
+                }
+              None => ()
+            }
             for pf in tr.patch_fields {
               add_patch_expr_host_deps(hr, owned_set, pf.expr, deps)
             }
+          }
           None => ()
         }
       }

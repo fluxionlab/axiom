@@ -384,12 +384,28 @@ fn RecordStateMachineHandle::resolve_state_value(
 }
 
 ///|
+fn RecordStateMachineHandle::resolve_initial_state(
+  self : RecordStateMachineHandle,
+  host_rec : @storage.Record,
+) -> String {
+  for rule in self.spec.initial_state_rules {
+    let (rule_expr, target_state) = rule
+    if eval_record_bool_exp(rule_expr, host_rec) {
+      return target_state
+    }
+  }
+  self.spec.initial_state
+}
+
+///|
 fn RecordStateMachineHandle::identify_current_state(
   self : RecordStateMachineHandle,
+  host_rec : @storage.Record,
   current_value : @driver.SqlValue?,
 ) -> String? {
   match current_value {
-    None | Some(@driver.SqlValue::Null) => Some(self.spec.initial_state)
+    None | Some(@driver.SqlValue::Null) =>
+      Some(self.resolve_initial_state(host_rec))
     Some(@driver.SqlValue::Text(s)) => {
       if self.state_map.contains(s) {
         return Some(s)
@@ -483,7 +499,26 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn data_de
 ) {
   let deps : Array[String] = []
   let referenced : Array[String] = []
+  for rule in self.spec.initial_state_rules {
+    let (rule_expr, _) = rule
+    for rk in rule_expr.referenced_keys() {
+      let top = top_level_segment(rk)
+      if top.length() > 0 {
+        push_unique_str(referenced, top)
+      }
+    }
+  }
   for tr in self.spec.transfers {
+    match tr.host_match {
+      Some(hm) =>
+        for rk in hm.referenced_keys() {
+          let top = top_level_segment(rk)
+          if top.length() > 0 {
+            push_unique_str(referenced, top)
+          }
+        }
+      None => ()
+    }
     for pf in tr.patch_fields {
       collect_field_patch_host_fields(pf.expr, referenced)
     }
@@ -683,7 +718,10 @@ fn RecordStateMachineHandle::needs_pg_self_loop_row_lock(
     return false
   }
   for tr in transfers {
-    if tr.current == tr.next {
+    if tr.host_match is Some(_) {
+      return true
+    }
+    if tr.source_states().contains(tr.next) {
       if tr.compute_patch_name is Some(_) {
         return true
       }
@@ -747,11 +785,8 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn compute
   if self.is_writable_property(self.spec.state_property) {
     match host_rec.get(self.spec.state_property) {
       None | Some(@driver.SqlValue::Null) => {
-        let init_val = self.resolve_state_value(
-          self.spec.initial_state,
-          None,
-          None,
-        )
+        let init_state_name = self.resolve_initial_state(host_rec)
+        let init_val = self.resolve_state_value(init_state_name, None, None)
         patch.set(self.spec.state_property, init_val)
       }
       Some(_) => ()
@@ -938,14 +973,32 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
   }
 
   let host_state_raw = host_rec.get(self.spec.state_property)
-  let current_state_opt = self.identify_current_state(host_state_raw)
+  let current_state_opt = self.identify_current_state(host_rec, host_state_raw)
+
+  let guard_matched_transfers : Array[@core.RecordStateTransferSpec] = []
+  for tr in event_matched_transfers {
+    let host_ok = match tr.host_match {
+      None => true
+      Some(hm) => eval_record_bool_exp(hm, host_rec)
+    }
+    if host_ok {
+      guard_matched_transfers.push(tr)
+    }
+  }
+
+  // Conflict rule 1b: if no event-matched transfer satisfies its `host_match` guard
+  // on the locked host record, do not transition (Skip).
+  if guard_matched_transfers.length() == 0 {
+    self.trace.record_skip()
+    return @runtime.ComputationOutput::Skip
+  }
 
   let state_matched_transfers : Array[@core.RecordStateTransferSpec] = []
   let distinct_nexts : Array[String] = []
   match current_state_opt {
     Some(cur_state) =>
-      for tr in event_matched_transfers {
-        if tr.current == cur_state {
+      for tr in guard_matched_transfers {
+        if tr.source_states().contains(cur_state) {
           state_matched_transfers.push(tr)
           push_unique_str(distinct_nexts, tr.next)
         }
@@ -953,16 +1006,18 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
     None => ()
   }
 
-  // Conflict rule 2: event matched >= 1 transfer targeting `rid`, but current host state
-  // does not satisfy any matching transfer's `current` state -> StateCasMismatch.
+  // Conflict rule 2: event + host_match matched >= 1 transfer targeting `rid`, but current host state
+  // does not satisfy any matching transfer's source states -> StateCasMismatch.
   if state_matched_transfers.length() == 0 {
     let actual_desc = match host_state_raw {
       Some(v) => patch_sql_value_desc(v)
       None => "NULL"
     }
     let expected_states : Array[String] = []
-    for tr in event_matched_transfers {
-      push_unique_str(expected_states, tr.current)
+    for tr in guard_matched_transfers {
+      for st in tr.source_states() {
+        push_unique_str(expected_states, st)
+      }
     }
     return self.handle_cas_conflict(
       @runtime.ConcurrencyConflictKind::StateCasMismatch,
@@ -1135,9 +1190,10 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
     _ => ()
   }
 
+  let matched_cur_state = current_state_opt.unwrap_or(tr.current)
   let expected_state_val = match host_state_raw {
     None | Some(@driver.SqlValue::Null) => @driver.SqlValue::Null
-    Some(_) => self.resolve_state_value(tr.current, None, None)
+    Some(_) => self.resolve_state_value(matched_cur_state, None, None)
   }
   let expected_state = Some((self.spec.state_property, expected_state_val))
 
@@ -1186,7 +1242,7 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
         "." +
         self.spec.state_property +
         "' (expected '" +
-        tr.current +
+        matched_cur_state +
         "', actual " +
         patch_sql_value_desc(actual) +
         ")",

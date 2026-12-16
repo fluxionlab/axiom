@@ -49,6 +49,7 @@ pub(all) enum BoolExp {
   And(BoolExp, BoolExp)
   Or(BoolExp, BoolExp)
   Not(BoolExp)
+  FieldRef(lhs~ : String, op~ : ScalarCompareOp, rhs~ : String)
   HierarchyMatch(
     parent_key~ : String,
     root_id~ : Json,
@@ -78,6 +79,15 @@ pub fn BoolExp::hierarchy_match(
 ///|
 pub fn BoolExp::atom(key : String, op : MatchOp) -> BoolExp {
   BoolExp::Atom(MatchAtom::new(key, op))
+}
+
+///|
+pub fn BoolExp::field_ref(
+  lhs : String,
+  op : ScalarCompareOp,
+  rhs : String,
+) -> BoolExp {
+  BoolExp::FieldRef(lhs~, op~, rhs~)
 }
 
 ///|
@@ -139,6 +149,16 @@ pub fn BoolExp::referenced_keys(self : BoolExp) -> Array[String] {
         visit(r)
       }
       Not(inner) => visit(inner)
+      FieldRef(lhs~, rhs~, ..) => {
+        if !seen.contains(lhs) {
+          seen[lhs] = true
+          out.push(lhs)
+        }
+        if !seen.contains(rhs) {
+          seen[rhs] = true
+          out.push(rhs)
+        }
+      }
       HierarchyMatch(parent_key~, ..) =>
         if !seen.contains(parent_key) {
           seen[parent_key] = true

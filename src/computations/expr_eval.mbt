@@ -559,6 +559,130 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
 }
 
 ///|
+fn compare_sql_values_exact_comp(
+  lhs : @driver.SqlValue,
+  rhs : @driver.SqlValue,
+) -> Int32? {
+  match (lhs, rhs) {
+    (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
+      Some(if a < b { -1 } else if a > b { 1 } else { 0 })
+    (@driver.SqlValue::Float(a), @driver.SqlValue::Float(b)) =>
+      if a.is_nan() || b.is_nan() {
+        None
+      } else {
+        Some(if a < b { -1 } else if a > b { 1 } else { 0 })
+      }
+    (@driver.SqlValue::Int(a), @driver.SqlValue::Float(b)) =>
+      if b.is_nan() {
+        None
+      } else {
+        let af = a.to_double()
+        Some(if af < b { -1 } else if af > b { 1 } else { 0 })
+      }
+    (@driver.SqlValue::Float(a), @driver.SqlValue::Int(b)) =>
+      if a.is_nan() {
+        None
+      } else {
+        let bf = b.to_double()
+        Some(if a < bf { -1 } else if a > bf { 1 } else { 0 })
+      }
+    (@driver.SqlValue::Decimal(a), @driver.SqlValue::Decimal(b)) =>
+      Some(a.compare(b))
+    (@driver.SqlValue::Decimal(a), @driver.SqlValue::Int(b)) => {
+      let bd = @core.DecimalValue::from_string(b.to_string()) catch {
+        _ => return None
+      }
+      Some(a.compare(bd))
+    }
+    (@driver.SqlValue::Int(a), @driver.SqlValue::Decimal(b)) => {
+      let ad = @core.DecimalValue::from_string(a.to_string()) catch {
+        _ => return None
+      }
+      Some(ad.compare(b))
+    }
+    (@driver.SqlValue::Decimal(a), @driver.SqlValue::Float(b)) =>
+      if b.is_nan() || b.is_inf() {
+        None
+      } else {
+        let bd = @core.DecimalValue::from_string(b.to_string()) catch {
+          _ => return None
+        }
+        Some(a.compare(bd))
+      }
+    (@driver.SqlValue::Float(a), @driver.SqlValue::Decimal(b)) =>
+      if a.is_nan() || a.is_inf() {
+        None
+      } else {
+        let ad = @core.DecimalValue::from_string(a.to_string()) catch {
+          _ => return None
+        }
+        Some(ad.compare(b))
+      }
+    (@driver.SqlValue::Text(a), @driver.SqlValue::Text(b)) =>
+      Some(a.lexical_compare(b))
+    (@driver.SqlValue::Bool(a), @driver.SqlValue::Bool(b)) =>
+      Some(
+        match (a, b) {
+          (false, true) => -1
+          (true, false) => 1
+          _ => 0
+        },
+      )
+    (@driver.SqlValue::Bool(b), @driver.SqlValue::Int(i)) if i == 0L || i == 1L => {
+      let bi = i == 1L
+      Some(
+        match (b, bi) {
+          (false, true) => -1
+          (true, false) => 1
+          _ => 0
+        },
+      )
+    }
+    (@driver.SqlValue::Int(i), @driver.SqlValue::Bool(b)) if i == 0L || i == 1L => {
+      let bi = i == 1L
+      Some(
+        match (bi, b) {
+          (false, true) => -1
+          (true, false) => 1
+          _ => 0
+        },
+      )
+    }
+    _ => None
+  }
+}
+
+///|
+fn eval_field_ref_tri(
+  lhs : @driver.SqlValue?,
+  op : @core.ScalarCompareOp,
+  rhs : @driver.SqlValue?,
+) -> TriBool {
+  match (lhs, rhs) {
+    (Some(lv), Some(rv)) if !lv.is_null() && !rv.is_null() =>
+      match compare_sql_values_exact_comp(lv, rv) {
+        None => TriBool::Unknown
+        Some(ord) => {
+          let ok = match op {
+            @core.ScalarCompareOp::Eq => ord == 0
+            @core.ScalarCompareOp::Ne => ord != 0
+            @core.ScalarCompareOp::Gt => ord > 0
+            @core.ScalarCompareOp::Gte => ord >= 0
+            @core.ScalarCompareOp::Lt => ord < 0
+            @core.ScalarCompareOp::Lte => ord <= 0
+          }
+          if ok {
+            TriBool::True
+          } else {
+            TriBool::False
+          }
+        }
+      }
+    _ => TriBool::Unknown
+  }
+}
+
+///|
 fn eval_bool_exp_with_lookup(
   exp : @core.BoolExp,
   lookup : (String) -> @driver.SqlValue?,
@@ -579,6 +703,8 @@ fn eval_bool_exp_with_lookup(
         eval_bool_exp_with_lookup(r, lookup),
       )
     @core.BoolExp::Atom(atom) => eval_match_op_tri(lookup(atom.key), atom.op)
+    @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
+      eval_field_ref_tri(lookup(lhs), op, lookup(rhs))
     @core.BoolExp::HierarchyMatch(..) => TriBool::False
   }
 }
@@ -587,23 +713,29 @@ fn eval_bool_exp_with_lookup(
 fn eval_bool_exp_with_atom_tri(
   exp : @core.BoolExp,
   eval_atom : (@core.MatchAtom) -> TriBool,
+  lookup_field~ : ((String) -> @driver.SqlValue?)? = None,
 ) -> TriBool {
   match exp {
     @core.BoolExp::True => TriBool::True
     @core.BoolExp::False => TriBool::False
     @core.BoolExp::Not(inner) =>
-      tri_not(eval_bool_exp_with_atom_tri(inner, eval_atom))
+      tri_not(eval_bool_exp_with_atom_tri(inner, eval_atom, lookup_field~))
     @core.BoolExp::And(l, r) =>
       tri_and(
-        eval_bool_exp_with_atom_tri(l, eval_atom),
-        eval_bool_exp_with_atom_tri(r, eval_atom),
+        eval_bool_exp_with_atom_tri(l, eval_atom, lookup_field~),
+        eval_bool_exp_with_atom_tri(r, eval_atom, lookup_field~),
       )
     @core.BoolExp::Or(l, r) =>
       tri_or(
-        eval_bool_exp_with_atom_tri(l, eval_atom),
-        eval_bool_exp_with_atom_tri(r, eval_atom),
+        eval_bool_exp_with_atom_tri(l, eval_atom, lookup_field~),
+        eval_bool_exp_with_atom_tri(r, eval_atom, lookup_field~),
       )
     @core.BoolExp::Atom(atom) => eval_atom(atom)
+    @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
+      match lookup_field {
+        Some(lookup) => eval_field_ref_tri(lookup(lhs), op, lookup(rhs))
+        None => TriBool::False
+      }
     @core.BoolExp::HierarchyMatch(..) => TriBool::False
   }
 }
@@ -612,8 +744,9 @@ fn eval_bool_exp_with_atom_tri(
 fn eval_bool_exp_with_atom_eval(
   exp : @core.BoolExp,
   eval_atom : (@core.MatchAtom) -> TriBool,
+  lookup_field~ : ((String) -> @driver.SqlValue?)? = None,
 ) -> Bool {
-  match eval_bool_exp_with_atom_tri(exp, eval_atom) {
+  match eval_bool_exp_with_atom_tri(exp, eval_atom, lookup_field~) {
     TriBool::True => true
     _ => false
   }
@@ -705,7 +838,7 @@ fn eval_event_bool_exp(
 fn bool_exp_has_null_order_cmp(exp : @core.BoolExp) -> Bool {
   match exp {
     @core.BoolExp::True | @core.BoolExp::False => false
-    @core.BoolExp::HierarchyMatch(..) => false
+    @core.BoolExp::HierarchyMatch(..) | @core.BoolExp::FieldRef(..) => false
     @core.BoolExp::Not(inner) => bool_exp_has_null_order_cmp(inner)
     @core.BoolExp::And(l, r) | @core.BoolExp::Or(l, r) =>
       bool_exp_has_null_order_cmp(l) || bool_exp_has_null_order_cmp(r)

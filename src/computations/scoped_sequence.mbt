@@ -1891,20 +1891,24 @@ async fn record_matches_bool_exp_in_tx(
     let tid = if tgt_ids.length() > 0 { tgt_ids[0] } else { "" }
     let wrapped = wrap_link_record_prefixes(hydrated_rec)
     let mut atom_idx : Int32 = 0
-    eval_bool_exp_with_atom_eval(expr, fn(atom) {
-      let cur = atom_idx
-      atom_idx = atom_idx + 1
-      if cur < pre.length() {
-        match pre[cur] {
-          Some((side, sets)) => {
-            let ep_id = if side == "source" { sid } else { tid }
-            return lookup_precomputed_atom_tri(sets, ep_id)
+    eval_bool_exp_with_atom_eval(
+      expr,
+      fn(atom) {
+        let cur = atom_idx
+        atom_idx = atom_idx + 1
+        if cur < pre.length() {
+          match pre[cur] {
+            Some((side, sets)) => {
+              let ep_id = if side == "source" { sid } else { tid }
+              return lookup_precomputed_atom_tri(sets, ep_id)
+            }
+            None => ()
           }
-          None => ()
         }
-      }
-      eval_match_op_tri(extract_field_from_record(wrapped, atom.key), atom.op)
-    })
+        eval_match_op_tri(extract_field_from_record(wrapped, atom.key), atom.op)
+      },
+      lookup_field=Some(fn(k) { extract_field_from_record(wrapped, k) }),
+    )
   } else if bool_exp_all_atoms_sql_compilable(tm, record_name, expr) {
     let compiled = @storage.bool_exp_to_match_exp(expr)
     let combined = @storage.MatchExp::And(
@@ -1915,20 +1919,24 @@ async fn record_matches_bool_exp_in_tx(
   } else {
     let pre = precompute_entity_atoms(ctx, record_name, [rid], expr)
     let mut atom_idx : Int32 = 0
-    eval_bool_exp_with_atom_eval(expr, fn(atom) {
-      let cur = atom_idx
-      atom_idx = atom_idx + 1
-      if cur < pre.length() {
-        match pre[cur] {
-          Some(sets) => return lookup_precomputed_atom_tri(sets, rid)
-          None => ()
+    eval_bool_exp_with_atom_eval(
+      expr,
+      fn(atom) {
+        let cur = atom_idx
+        atom_idx = atom_idx + 1
+        if cur < pre.length() {
+          match pre[cur] {
+            Some(sets) => return lookup_precomputed_atom_tri(sets, rid)
+            None => ()
+          }
         }
-      }
-      eval_match_op_tri(
-        extract_field_from_record(hydrated_rec, atom.key),
-        atom.op,
-      )
-    })
+        eval_match_op_tri(
+          extract_field_from_record(hydrated_rec, atom.key),
+          atom.op,
+        )
+      },
+      lookup_field=Some(fn(k) { extract_field_from_record(hydrated_rec, k) }),
+    )
   }
 }
 

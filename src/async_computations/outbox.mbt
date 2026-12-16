@@ -399,6 +399,92 @@ fn eval_bool_exp_on_fields(
     @core.BoolExp::Or(a, b) =>
       eval_bool_exp_on_fields(a, fields) || eval_bool_exp_on_fields(b, fields)
     @core.BoolExp::Not(inner) => !eval_bool_exp_on_fields(inner, fields)
+    @core.BoolExp::FieldRef(lhs~, op~, rhs~) => {
+      let (lj_opt, lsv_opt) = lookup_field_as_json(fields, lhs)
+      let (rj_opt, rsv_opt) = lookup_field_as_json(fields, rhs)
+      let l_is_null = match lsv_opt {
+        Some(@driver.SqlValue::Null) => true
+        Some(_) => false
+        None =>
+          match lj_opt {
+            None | Some(Null) => true
+            _ => false
+          }
+      }
+      let r_is_null = match rsv_opt {
+        Some(@driver.SqlValue::Null) => true
+        Some(_) => false
+        None =>
+          match rj_opt {
+            None | Some(Null) => true
+            _ => false
+          }
+      }
+      if l_is_null || r_is_null {
+        return false
+      }
+      let cmp_opt : Int32? = match (lsv_opt, rsv_opt) {
+        (Some(@driver.SqlValue::Int(a)), Some(@driver.SqlValue::Int(b))) =>
+          Some(a.compare(b))
+        (Some(@driver.SqlValue::Float(a)), Some(@driver.SqlValue::Float(b))) =>
+          if a.is_nan() || b.is_nan() {
+            None
+          } else {
+            Some(a.compare(b))
+          }
+        (Some(@driver.SqlValue::Int(a)), Some(@driver.SqlValue::Float(b))) =>
+          if b.is_nan() {
+            None
+          } else {
+            Some(a.to_double().compare(b))
+          }
+        (Some(@driver.SqlValue::Float(a)), Some(@driver.SqlValue::Int(b))) =>
+          if a.is_nan() {
+            None
+          } else {
+            Some(a.compare(b.to_double()))
+          }
+        (Some(@driver.SqlValue::Decimal(a)), Some(@driver.SqlValue::Decimal(b))) =>
+          Some(a.compare(b))
+        (Some(@driver.SqlValue::Decimal(a)), Some(@driver.SqlValue::Int(b))) =>
+          match json_to_decimal_opt(Json::string(b.to_string())) {
+            Some(bd) => Some(a.compare(bd))
+            None => None
+          }
+        (Some(@driver.SqlValue::Int(a)), Some(@driver.SqlValue::Decimal(b))) =>
+          match json_to_decimal_opt(Json::string(a.to_string())) {
+            Some(ad) => Some(ad.compare(b))
+            None => None
+          }
+        (Some(@driver.SqlValue::Text(a)), Some(@driver.SqlValue::Text(b))) =>
+          Some(a.lexical_compare(b))
+        (Some(@driver.SqlValue::Bool(a)), Some(@driver.SqlValue::Bool(b))) =>
+          Some(
+            match (a, b) {
+              (false, true) => -1
+              (true, false) => 1
+              _ => 0
+            },
+          )
+        _ =>
+          match rj_opt {
+            Some(rj) => sql_value_compare_json(lsv_opt, lj_opt, rj)
+            None => None
+          }
+      }
+      match cmp_opt {
+        Some(c) =>
+          match op {
+            @core.ScalarCompareOp::Eq => c == 0
+            @core.ScalarCompareOp::Ne => c != 0
+            @core.ScalarCompareOp::Gt => c > 0
+            @core.ScalarCompareOp::Gte => c >= 0
+            @core.ScalarCompareOp::Lt => c < 0
+            @core.ScalarCompareOp::Lte => c <= 0
+          }
+        None => false
+      }
+    }
     @core.BoolExp::HierarchyMatch(..) => false
     @core.BoolExp::Atom(atom) => {
       let (j_opt, sv_opt) = lookup_field_as_json(fields, atom.key)

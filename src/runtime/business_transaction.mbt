@@ -614,6 +614,11 @@ pub async fn BusinessTransactionScope::create_fact(
 ) -> @storage.Record raise RuntimeError {
   self.assert_usable()
   self.controller.derived_guard.check_write(entity_name, data)
+  let eff_data = materialize_rsm_initial_fields(
+    self.controller.storage,
+    entity_name,
+    data,
+  )
   let sched = self.controller.ensure_scheduler()
   let now_ms = self.controller.clock.now_ms()
   let dyn_full = self.controller.compute_dynamic_full_old_record_entities()
@@ -628,7 +633,7 @@ pub async fn BusinessTransactionScope::create_fact(
     let r = self.controller.storage.create_in_tx(
       self.tx,
       entity_name,
-      data,
+      eff_data,
       events,
     ) catch {
       err => raise RuntimeError::Storage(err)
@@ -690,6 +695,11 @@ pub async fn BusinessTransactionScope::create_facts_batch(
       field_secrets.push(sv)
     }
   }
+  let eff_rows = materialize_rsm_initial_fields_batch(
+    self.controller.storage,
+    entity_name,
+    rows,
+  )
   let sched = self.controller.ensure_scheduler()
   let now_ms = self.controller.clock.now_ms()
   let dyn_full = self.controller.compute_dynamic_full_old_record_entities()
@@ -698,7 +708,7 @@ pub async fn BusinessTransactionScope::create_facts_batch(
     let created = self.controller.storage.create_batch_in_tx(
       self.tx,
       entity_name,
-      rows,
+      eff_rows,
       events,
     ) catch {
       err => raise RuntimeError::Storage(err)
@@ -889,6 +899,15 @@ pub async fn BusinessTransactionScope::create_relation(
 ) -> @storage.Record raise RuntimeError {
   self.assert_usable()
   self.controller.derived_guard.check_relation_write(relation_name, properties)
+  let eff_props = materialize_rsm_initial_fields(
+    self.controller.storage,
+    relation_name,
+    properties,
+    extra_eval_fields=[
+      ("source_id", @driver.SqlValue::Text(source_id)),
+      ("target_id", @driver.SqlValue::Text(target_id)),
+    ],
+  )
   let sched = self.controller.ensure_scheduler()
   let now_ms = self.controller.clock.now_ms()
   let dyn_full = self.controller.compute_dynamic_full_old_record_entities()
@@ -906,7 +925,7 @@ pub async fn BusinessTransactionScope::create_relation(
       source_id,
       target_id,
       events,
-      properties~,
+      properties=eff_props,
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
@@ -1384,13 +1403,18 @@ pub async fn StorageTransactionScope::create_fact(
 ) -> @storage.Record raise RuntimeError {
   self.assert_active()
   self.controller.derived_guard.check_write(entity_name, data)
+  let eff_data = materialize_rsm_initial_fields(
+    self.controller.storage,
+    entity_name,
+    data,
+  )
   let sched = self.controller.ensure_scheduler()
   let now_ms = self.controller.clock.now_ms()
   let events : Array[@storage.RecordMutationEvent] = []
   let rec = self.controller.storage.create_in_tx(
     self.tx,
     entity_name,
-    data,
+    eff_data,
     events,
   ) catch {
     err => raise RuntimeError::Storage(err)
@@ -1416,13 +1440,18 @@ pub async fn StorageTransactionScope::create_facts_batch(
   for data in rows {
     self.controller.derived_guard.check_write(entity_name, data)
   }
+  let eff_rows = materialize_rsm_initial_fields_batch(
+    self.controller.storage,
+    entity_name,
+    rows,
+  )
   let sched = self.controller.ensure_scheduler()
   let now_ms = self.controller.clock.now_ms()
   let events : Array[@storage.RecordMutationEvent] = []
   let recs = self.controller.storage.create_batch_in_tx(
     self.tx,
     entity_name,
-    rows,
+    eff_rows,
     events,
   ) catch {
     err => raise RuntimeError::Storage(err)

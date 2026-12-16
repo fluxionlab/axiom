@@ -632,6 +632,16 @@ fn collect_bool_exp_root_keys(
         out.push(segs[0])
       }
     }
+    @core.BoolExp::FieldRef(lhs~, rhs~, ..) => {
+      let lsegs = split_dotted_path(lhs)
+      if lsegs.length() > 0 && !out.contains(lsegs[0]) {
+        out.push(lsegs[0])
+      }
+      let rsegs = split_dotted_path(rhs)
+      if rsegs.length() > 0 && !out.contains(rsegs[0]) {
+        out.push(rsegs[0])
+      }
+    }
     @core.BoolExp::HierarchyMatch(parent_key~, ..) =>
       if !out.contains(parent_key) {
         out.push(parent_key)
@@ -692,6 +702,31 @@ fn collect_bool_exp_related_entities(
         out.push(base_ent)
       }
     }
+    @core.BoolExp::FieldRef(lhs~, rhs~, ..) =>
+      for path in [lhs, rhs] {
+        let segs = split_dotted_path(path)
+        if segs.length() <= 1 {
+          continue
+        }
+        let mut cur_ent = table_map.resolve_base_entity_name(host_entity)
+        for i = 0; i < segs.length() - 1; i = i + 1 {
+          match table_map.get_relation_endpoint(cur_ent, segs[i]) {
+            Some(ep) => {
+              if !out.contains(ep.relation_name) {
+                out.push(ep.relation_name)
+              }
+              let target_base = table_map.resolve_base_entity_name(
+                ep.target_entity,
+              )
+              if !out.contains(target_base) {
+                out.push(target_base)
+              }
+              cur_ent = target_base
+            }
+            None => break
+          }
+        }
+      }
     @core.BoolExp::Atom(atom) => {
       let segs = split_dotted_path(atom.key)
       if segs.length() <= 1 {

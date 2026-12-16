@@ -679,6 +679,19 @@ pub fn bool_exp_to_match_exp(exp : @core.BoolExp) -> MatchExp {
     @core.BoolExp::Or(l, r) =>
       MatchExp::Or(bool_exp_to_match_exp(l), bool_exp_to_match_exp(r))
     @core.BoolExp::Not(inner) => MatchExp::Not(bool_exp_to_match_exp(inner))
+    @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
+      MatchExp::FieldRef(
+        lhs,
+        match op {
+          @core.ScalarCompareOp::Eq => FieldRefOp::Eq
+          @core.ScalarCompareOp::Ne => FieldRefOp::Ne
+          @core.ScalarCompareOp::Gt => FieldRefOp::Gt
+          @core.ScalarCompareOp::Gte => FieldRefOp::Gte
+          @core.ScalarCompareOp::Lt => FieldRefOp::Lt
+          @core.ScalarCompareOp::Lte => FieldRefOp::Lte
+        },
+        rhs,
+      )
     @core.BoolExp::HierarchyMatch(
       parent_key~,
       root_id~,

@@ -305,6 +305,19 @@ fn compile_admission_bool_exp(
         acc
       }
     }
+    @core.BoolExp::FieldRef(lhs~, op~, rhs~) =>
+      @storage.MatchExp::FieldRef(
+        lhs,
+        match op {
+          @core.ScalarCompareOp::Eq => @storage.FieldRefOp::Eq
+          @core.ScalarCompareOp::Ne => @storage.FieldRefOp::Ne
+          @core.ScalarCompareOp::Gt => @storage.FieldRefOp::Gt
+          @core.ScalarCompareOp::Gte => @storage.FieldRefOp::Gte
+          @core.ScalarCompareOp::Lt => @storage.FieldRefOp::Lt
+          @core.ScalarCompareOp::Lte => @storage.FieldRefOp::Lte
+        },
+        rhs,
+      )
     @core.BoolExp::HierarchyMatch(
       parent_key~,
       root_id~,

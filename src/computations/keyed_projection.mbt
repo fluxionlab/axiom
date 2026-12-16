@@ -1012,23 +1012,27 @@ async fn kp_load_single_matching_source_record(
         )
         let wrapped = wrap_link_record_prefixes(hlink)
         let mut atom_idx : Int32 = 0
-        let matched = eval_bool_exp_with_atom_eval(expr, fn(atom) {
-          let cur = atom_idx
-          atom_idx = atom_idx + 1
-          if cur < pre.length() {
-            match pre[cur] {
-              Some((side, sets)) => {
-                let ep_id = if side == "source" { sid } else { tid }
-                return lookup_precomputed_atom_tri(sets, ep_id)
+        let matched = eval_bool_exp_with_atom_eval(
+          expr,
+          fn(atom) {
+            let cur = atom_idx
+            atom_idx = atom_idx + 1
+            if cur < pre.length() {
+              match pre[cur] {
+                Some((side, sets)) => {
+                  let ep_id = if side == "source" { sid } else { tid }
+                  return lookup_precomputed_atom_tri(sets, ep_id)
+                }
+                None => ()
               }
-              None => ()
             }
-          }
-          eval_match_op_tri(
-            extract_field_from_record(wrapped, atom.key),
-            atom.op,
-          )
-        })
+            eval_match_op_tri(
+              extract_field_from_record(wrapped, atom.key),
+              atom.op,
+            )
+          },
+          lookup_field=Some(fn(k) { extract_field_from_record(wrapped, k) }),
+        )
         if matched {
           Some(hlink)
         } else {
@@ -1073,18 +1077,25 @@ async fn kp_load_single_matching_source_record(
             expr,
           )
           let mut atom_idx : Int32 = 0
-          let matched = eval_bool_exp_with_atom_eval(expr, fn(atom) {
-            let cur = atom_idx
-            atom_idx = atom_idx + 1
-            if cur < pre.length() {
-              match pre[cur] {
-                Some(sets) =>
-                  return lookup_precomputed_atom_tri(sets, source_id)
-                None => ()
+          let matched = eval_bool_exp_with_atom_eval(
+            expr,
+            fn(atom) {
+              let cur = atom_idx
+              atom_idx = atom_idx + 1
+              if cur < pre.length() {
+                match pre[cur] {
+                  Some(sets) =>
+                    return lookup_precomputed_atom_tri(sets, source_id)
+                  None => ()
+                }
               }
-            }
-            eval_match_op_tri(extract_field_from_record(rec, atom.key), atom.op)
-          })
+              eval_match_op_tri(
+                extract_field_from_record(rec, atom.key),
+                atom.op,
+              )
+            },
+            lookup_field=Some(fn(k) { extract_field_from_record(rec, k) }),
+          )
           if matched {
             Some(rec)
           } else {

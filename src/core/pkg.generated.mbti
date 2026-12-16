@@ -153,12 +153,14 @@ pub(all) enum BoolExp {
   And(BoolExp, BoolExp)
   Or(BoolExp, BoolExp)
   Not(BoolExp)
+  FieldRef(lhs~ : String, op~ : ScalarCompareOp, rhs~ : String)
   HierarchyMatch(parent_key~ : String, root_id~ : @json.Json, direction~ : HierarchyDirection, include_self~ : Bool, max_depth~ : Int32)
 }
 pub fn BoolExp::all(Array[Self]) -> Self
 pub fn BoolExp::and_(Self, Self) -> Self
 pub fn BoolExp::any(Array[Self]) -> Self
 pub fn BoolExp::atom(String, MatchOp) -> Self
+pub fn BoolExp::field_ref(String, ScalarCompareOp, String) -> Self
 pub fn BoolExp::hierarchy_match(parent_key~ : String, root_id~ : @json.Json, direction? : HierarchyDirection, include_self? : Bool, max_depth? : Int32) -> Self
 pub fn BoolExp::not_(Self) -> Self
 pub fn BoolExp::or_(Self, Self) -> Self
@@ -975,6 +977,7 @@ pub(all) struct RecordStateMachineSpec {
   owned_properties : Array[String]
   states : Array[StateNodeSpec]
   initial_state : String
+  initial_state_rules : Array[(BoolExp, String)]
   transfers : Array[RecordStateTransferSpec]
   target_lookup_key : String?
   version_property : String?
@@ -986,22 +989,26 @@ pub(all) struct RecordStateMachineSpec {
   allow_implicit_cas_paths : Bool
 }
 pub fn RecordStateMachineSpec::all_owned_properties(Self) -> Array[String]
-pub fn RecordStateMachineSpec::new(state_property~ : String, states~ : Array[StateNodeSpec], initial_state~ : String, transfers~ : Array[RecordStateTransferSpec], owned_properties? : Array[String], target_lookup_key? : String?, version_property? : String?, expected_version_path? : String?, fence_property? : String?, expected_fence_path? : String?, cas_conflict_policy? : CasConflictPolicy, version? : String?, allow_implicit_cas_paths? : Bool) -> Self
+pub fn RecordStateMachineSpec::new(state_property~ : String, states~ : Array[StateNodeSpec], initial_state~ : String, transfers~ : Array[RecordStateTransferSpec], initial_state_rules? : Array[(BoolExp, String)], owned_properties? : Array[String], target_lookup_key? : String?, version_property? : String?, expected_version_path? : String?, fence_property? : String?, expected_fence_path? : String?, cas_conflict_policy? : CasConflictPolicy, version? : String?, allow_implicit_cas_paths? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RecordStateTransferSpec {
   current : String
+  from_states : Array[String]
   next : String
   trigger_record : String
   trigger_mutation : MutationEventKind
   trigger_match : BoolExp?
+  host_match : BoolExp?
   trigger_keys : Array[String]
   target_id_path : String
   compute_target_name : String?
   compute_patch_name : String?
   patch_fields : Array[FieldPatchSpec]
 }
-pub fn RecordStateTransferSpec::new(current~ : String, next~ : String, trigger_record~ : String, target_id_path~ : String, trigger_mutation? : MutationEventKind, trigger_match? : BoolExp?, trigger_keys? : Array[String], compute_target_name? : String?, compute_patch_name? : String?, patch_fields? : Array[FieldPatchSpec]) -> Self
+pub fn RecordStateTransferSpec::from_many(from_states~ : Array[String], next~ : String, trigger_record~ : String, target_id_path~ : String, trigger_mutation? : MutationEventKind, trigger_match? : BoolExp?, host_match? : BoolExp?, trigger_keys? : Array[String], compute_target_name? : String?, compute_patch_name? : String?, patch_fields? : Array[FieldPatchSpec]) -> Self
+pub fn RecordStateTransferSpec::new(current~ : String, next~ : String, trigger_record~ : String, target_id_path~ : String, from_states? : Array[String], trigger_mutation? : MutationEventKind, trigger_match? : BoolExp?, host_match? : BoolExp?, trigger_keys? : Array[String], compute_target_name? : String?, compute_patch_name? : String?, patch_fields? : Array[FieldPatchSpec]) -> Self
+pub fn RecordStateTransferSpec::source_states(Self) -> Array[String]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Relation {
