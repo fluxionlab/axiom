@@ -1,0 +1,65 @@
+# Cycle 2 Independent Verifier Report (M-01-S2 & Milestone M-01 Full Acceptance)
+
+- Verified Commit: `6085cbf0d9908b1ced97dd34e18c61f04b50dd20` (detached HEAD in clean clone `/tmp/axiom-v21-verify-c2`)
+- Baseline Commit: `d7c99f55754c75939ce1340fa59e6b94f6423883`
+- Previous Checkpoint Commit: `da9b0c40f2b026b9171d51a18a956855d9e8ada1` (Cycle 1, `M-01-S1`)
+- Scope: `REQ-03` (`AdmissionLockMode::RelatedRecordLock`) + Milestone `M-01` (`REQ-01..REQ-03`, Contract `C-01`, full `bash scripts/ci.sh`)
+
+## 1. Full CI Gate in Clean Clone (`bash scripts/ci.sh`)
+
+- Exit code: `0`
+- Wall clock: `2m25s`
+- `[0/6]` `ensure-deps.sh` & isolated PostgreSQL (`127.0.0.1:55439`): PASS
+- `[1/6]` `moon fmt --check`: PASS
+- `[2/6]` `moon info` native/js `.mbti` zero drift & zero divergence: PASS
+- `[3/6]` `moon check --deny-warn` (`--target native` + `--target js`): PASS
+- `[4/6]` `src/core` `--target wasm-gc` check + test: `50/50` passed, `0` failed
+- `[5/6]` `moon test --target native`: `539/539` passed, `0` failed
+- `[6/6]` `NODE_PATH="$PWD/node_modules" moon test --target js`: `538/538` passed, `0` failed
+- `AXIOM_Q06_SNAPSHOT` hash zero-drift verification (exact match vs baseline `d7c99f55`):
+  - `v1_model_hash = 3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f`
+  - `v2_model_hash = 3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d`
+  - `diff_hash     = b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf`
+
+## 2. Static Population & Hygiene Checks (B1 / B2 / B3 / Red Lines)
+
+- **B1 (`RecordReader` 8/8 types)**:
+  - `src/runtime/pkg.generated.mbti`: `ActionWriteContext`, `AfterDispatchContext`, `BusinessTransactionScope`, `ConditionCheckContext`, `Controller`, `PostCommitContext`, `SideEffectContext` (7)
+  - `src/pkg.generated.mbti`: `pub impl @runtime.RecordReader for ManagedRuntime` (1)
+  - Total: `8/8` (`0` missing).
+- **B2 (`AdmissionLockMode` exhaustive closure)**:
+  - `src/core/interaction.mbt`: `RelatedRecordLock(...)` variant + `related_record_lock(...)` convenience constructor
+  - `src/core/schema.mbt`: `validate_admission_snapshot` validates declared entity/view for `child_record_name` & `parent_record_name`, `is_valid_dotted_path(child_id_path)`, `is_valid_identifier(foreign_key_field)`, and scalar + inline relation FK column whitelist matching `src/storage/table_map.mbt` (`ManyToOne`/`OneToOne` on source, `OneToMany` on target, excluding `ManyToMany` and join-table relations with properties)
+  - `src/core/compiler_passes.mbt`: `collect_admission_locked_records_from_snapshot` emits both `child_record_name` and `parent_record_name` (`N-02`); Pass 5 `extract_indexes_from_admission_snapshot` synthesizes secondary index candidate on `child_record_name`'s physical `foreign_key_field`
+  - `src/migration/manifest.mbt`: `encode_admission_snapshot` emits `tag: "RelatedRecordLock"` with sorted `child_attribute_query` / `parent_attribute_query`
+  - `src/runtime/admission_snapshot.mbt`: 5-phase deadlock-free convergence — unlocked pre-read, merged deduped point-lock targets across `RecordLock` + `RelatedRecordLock` sorted by exact `(topo_index, base_entity, record_id, is_view, query_entity)` comparator matching `src/runtime/row_locking.mbt`, temporary FK fetch + post-lock TOCTOU check raising `RetryableWriteConflict` on FK drift or concurrent disappearance, projection trimming of unrequested temporary FK columns (`N-02`), and snapshot sealing + `@secret` collection
+  - `src/facade.mbt` & `src/pkg.generated.mbti`: `pub using @core { type AdmissionLockMode }` exposes `RelatedRecordLock` and `related_record_lock` cleanly
+- **Hygiene & Scope**:
+  - Deleted tests (`d7c99f5..6085cbf`): `0`
+  - Bare `@async.sleep` in `src/v21_related_record_lock_test.mbt`: `0` (uses `@async.Mutex` two-way gates + `ForUpdateSkipLocked` probe)
+  - Forbidden terminology in `94b1441..6085cbf` under `src/`: `0`
+  - No premature changes to `M-02`/`M-03` items
+
+## 3. Independent Negative Mutation Controls (Clean Clone, Reverted After Run)
+
+1. **Mutation M1 — Disable post-lock TOCTOU FK drift check** (`src/runtime/admission_snapshot.mbt`: `if actual_parent_id != chk.expected_parent_id` -> `if false && ...`):
+   - Command: `moon test --target native src/v21_related_record_lock_test.mbt`
+   - Result: `EXIT=2` (1/2 failed at `src/v21_related_record_lock_test.mbt:1160`: `expected RetryableWriteConflict on FK drift with max_retries=0`)
+   - Verdict: **PASS (mutation killed)**
+
+2. **Mutation M2 — Disable temporary FK column projection trimming** (`src/runtime/admission_snapshot.mbt`: `needs_trim = true` -> `needs_trim = false`):
+   - Command: `moon test --target native src/v21_related_record_lock_test.mbt`
+   - Result: `EXIT=2` (2/2 failed at `src/v21_related_record_lock_test.mbt:503`: `Some(Text("p1")) != None` and `:1226`: `true is not false`)
+   - Verdict: **PASS (mutation killed)**
+
+3. **Mutation M3 — Drop `parent_record_name` from `collect_admission_locked_records_from_snapshot`** (`src/core/compiler_passes.mbt:960`):
+   - Command: `moon test --target wasm-gc src/core/compiler_passes_test.mbt`
+   - Result: `EXIT=2` (failed at `src/core/compiler_passes_test.mbt:3641`: Pass 6 `Serializable` reachability via `parent_record_name`)
+   - Verdict: **PASS (mutation killed)**
+
+## 4. Conclusion
+
+- Defects: `0` implementation defects, `0` verification gaps.
+- Decision: **接受 (`M-01-S2` accepted; Milestone `M-01` transitions `待审` -> `已完成`)**.
+- Progress: `剩余未闭合编号要求数(down): 12, 10 -> 9` (`REQ-01..REQ-03` closed).
+- Next Step: `M-02-S1` (`REQ-04` + `REQ-05` + `R-03` verification).

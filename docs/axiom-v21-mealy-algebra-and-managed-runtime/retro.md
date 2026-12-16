@@ -184,3 +184,63 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 24 分钟
 - **下一步**：交由 Cycle 2 独立验收者核验 `M-01-S2` 与 `M-01` 待审门禁。
+
+## 派发 · 主 agent（验收者 · 圈 c=2 / M-01-S2 & M-01 待审）
+
+- **派发对象**：验收者（圈 `c=2`，核验 `M-01-S2` 检查点 `6085cbf` 及里程碑 `M-01` 全量门禁）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 1/8` -> 待验收者推进至 `2/8`、`current-milestone: M-01`（`待审`）
+- **结论摘要（步 M-01-S2）**：工作者已提交检查点 `6085cbf` 与证据 `cfab814`、跑通完整 `bash scripts/ci.sh` 并将 `M-01` 标为 `待审`
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在干净克隆上完成 `c=2` 复验（含 `M-01` 完整门禁）并给出结论。
+
+## Cycle 2 · 验收者（M-01-S2 & M-01 待审）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`（代码检查点 `6085cbf0d9908b1ced97dd34e18c61f04b50dd20` 在干净克隆上通过独立全量 `bash scripts/ci.sh` 与对抗审查；`REQ-03` 闭合，里程碑 `M-01`（`REQ-01..REQ-03`、`C-01`）由 `待审` 标为 `已完成`；进度量 `剩余未闭合编号要求数(down): 12, 10 -> 9`；`milestones: 0/4 -> 1/4`；`current-milestone: M-01 -> M-02`；`cycle: 1/8 -> 2/8`；`next-step` 推进至 `M-02-S1`）。
+- **上一轮预期核对**（对照 Cycle 1 验收记录写下的 Cycle 2 预期）：
+  - 预期 1（`AdmissionLockMode::RelatedRecordLock` 在 `src/core`/`src/runtime`/`src/migration`/`src/facade.mbt` 全仓闭合且三目标 `--deny-warn` 零警告）：**命中**（B2 人口清查 0 遗漏；`schema.mbt` 内联外键白名单与 `storage/table_map.mbt` 规则逐项一致；`compiler_passes.mbt` 同步产出父子锁目标与 Pass 5 外键索引；`admission_snapshot.mbt` 全局锁序比较器与 `row_locking.mbt` 完全一致；三目标 `--deny-warn` 零警告；见 `evidence/cycle-2/verifier_c2_report.txt`）。
+  - 预期 2（SQLite 与真实 PostgreSQL `127.0.0.1:55439`、`native` 与 `js` 下 `RelatedRecordLock` 正负控、双连接确定性握手反序加锁零死锁与外键漂移 TOCTOU 自动重试收敛全部通过）：**命中**（`v21_related_record_lock_test.mbt` 零 `@async.sleep`，采用 `@async.Mutex` 双向门控与 `ForUpdateSkipLocked` 探测，双库双目标全绿；3 项独立负向变异实验——禁用 TOCTOU 外键漂移检测、禁用临时外键列裁剪、删去 `collect_admission_locked_records_from_snapshot` 中的 `parent_record_name`——均精准击中 `EXIT=2`；见 `evidence/cycle-2/verifier_c2_report.txt`）。
+  - 预期 3（完整 `bash scripts/ci.sh` 含 `AXIOM_Q06_SNAPSHOT` 哈希零漂移退出 `0`，`M-01` 标为 `待审` 并形成干净检查点提交）：**命中**（干净克隆完整 `bash scripts/ci.sh` 耗时 `2m25s` 退出 `0`：`wasm-gc` `50/50`、`native` `539/539`、`js` `538/538`，`AXIOM_Q06_SNAPSHOT` 三项哈希与基线逐字符一致，B1 8/8 `RecordReader` 回归全绿，既有测试零删减；见 `evidence/cycle-2/verifier_c2_report.txt`）。
+  - 预计投入与估算核对点（`c=2`）：工作者预计 `20–25m`、实测 `~24m`（命中）；验收者预计 `12–15m`、实测 `~8m`（命中）；`M-01` 实测 `2` 圈完成与计划估算 `2` 圈吻合，`C = 8` 估算准确无需修正。
+- **本轮预期与预计投入**（Cycle 3 `M-02-S1`）：
+  - 预期 1：`@core.BoolExp::FieldRef` 全仓闭合（三目标 `--deny-warn` 零警告），`RecordStateTransferSpec` 多源 `from_states` 与 `host_match`（含列间 `FieldRef`、Pass 2/3/5、CAS 实态与自环锁及 Manifest 非默认编码）在 SQLite + PostgreSQL、`native` + `js` 正负控全绿。
+  - 预期 2：`RecordStateMachineSpec` `initial_state_rules` 与 `create_fact`/`create_facts_batch` 插入即原子物化初始 `state_property` 与 `version_property = 0` 通过 `NOT NULL` 约束、同事务立即可见、`compute_full` 幂等跳过验证，且既有 RSM 合约/模糊测试与 `src/migration` 测试全绿（实证 `R-03`）。
+  - 预期 3：受影响包双目标 + `src/core` `wasm-gc`、`moon fmt --check`、`moon info` 零分叉与 `AXIOM_Q06_SNAPSHOT` 三项哈希零漂移全部通过，形成干净检查点提交且未越界改动 `REQ-06`/`M-03`。
+  - 预计投入：工作者约 `25–30` 分钟，验收者约 `10–12` 分钟。
+- **偏离说明**：`M-01` 完成切换至 `M-02` 时，因全任务在设计文档第 6 节统一使用同一单调进度量 `剩余未闭合编号要求数(down)`（初值 `12`，当前实测 `9`），故使用 `progress append 9` 延续序列 `12, 10, 9` 而不重复 `progress redefine` 同名指标；剩余工作可见性与跨圈单调可比性目的完全满足。
+- **证据位置**：
+  - 验收者独立复验与变异实验报告：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-2/verifier_c2_report.txt`
+  - 更新后的验收记录：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`
+  - 更新后的设计文档与状态头：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 8 分钟
+- **下一步**：主 agent 核对状态头与验收记录一致后，派发新工作者执行 `M-02-S1`（Cycle 3）。
+
+## 派发 · 主 agent（工作者 · M-02-S1）
+
+- **派发对象**：工作者（`M-02-S1`）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 2/8`、`current-milestone: M-02`（`开放`）、`milestones: 1/4`（`M-01` 已完成）、`risks: 2/6`、`progress: 12, 10, 9`、`next-step: M-02-S1`
+- **结论摘要（上圈 c=2）**：`接受`（`REQ-03` 闭合、`M-01` 标记 `已完成`，进度 `10 -> 9`；估算核对点 `c=2` 命中，保持 `C=8`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待新工作者完成 `M-02-S1`（`REQ-04`、`REQ-05` 及 `R-03` 实证），提交检查点与「工作者提案」。
+
+## Cycle 3 · 工作者（M-02-S1）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-02-S1`（`REQ-04` `@core.BoolExp::FieldRef` 全仓闭合与 Mealy `RecordStateTransferSpec` 多源 `from_states`/`host_match` + Pass 2/3/5/Manifest 闭合；`REQ-05` `RecordStateMachineSpec.initial_state_rules` 与 `create_fact`/`create_facts_batch`/`create_relation` 原子插入物化初态与版本号 `0` + `compute_full` 幂等跳过；风险 `R-03` 既有 RSM 合约/模糊测试与 `src/migration` 双库双目标实证），代码检查点提交 `423a9ee7c76b81db3428fed50aa29c4842d35812`；`M-02` 保持 `开放`（`M-02-S2` 待后续完成），交 Cycle 3 验收者独立核验。
+- **上一轮预期核对**：工作者不判定自身成果，留待 Cycle 3 验收者对照 Cycle 2 验收记录写下的预期核对。
+- **本轮预期与预计投入**：
+  - 预期 1：Cycle 3 验收者在 `423a9ee7c76b81db3428fed50aa29c4842d35812` 干净克隆上独立复验 `M-02-S1`（`REQ-04`、`REQ-05`、`R-03`、`N-03` #1/#3、`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移与三目标零警告全绿），确认接受并推进至 `M-02-S2`。
+  - 预计投入：验收者约 `10–12` 分钟。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点提交：`423a9ee7c76b81db3428fed50aa29c4842d35812`
+  - 工作者提案：`docs/axiom-v21-mealy-algebra-and-managed-runtime/axiom-v21-mealy-algebra-and-managed-runtime-acceptance.md`（末尾「工作者提案」段）
+  - 验证证据：`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-3/worker_m02_s1_gates.txt`、`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-3/mbti_diff.txt`、`docs/axiom-v21-mealy-algebra-and-managed-runtime/evidence/cycle-3/b2_field_ref_and_mealy_population.txt`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 29 分钟
+- **下一步**：交由 Cycle 3 独立验收者核验 `M-02-S1`（并评估退休风险 `R-03`）。
