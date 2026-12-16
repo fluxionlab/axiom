@@ -176,13 +176,14 @@ fn ComputationContext::for_runtime_hook(
   tx~ : &@driver.TransactionConn,
   now_ms~ : Int64,
   hooks~ : Array[&RuntimeHook],
+  full_old_record_entities~ : Map[String, Bool]? = None,
 ) -> ComputationContext {
   {
     storage,
     tx,
     now_ms,
     hooks,
-    full_old_record_entities: None,
+    full_old_record_entities,
     active_owner: None,
     allow_external_process_fence: true,
     auto_created_host_events: None,
@@ -216,6 +217,9 @@ fn resolve_runtime_update_policy(
   let full_map = match full_old_record_entities {
     Some(m) => m
     None => return @storage.UpdateOldRecordPolicy::FullSnapshot
+  }
+  if full_map.contains("*") {
+    return @storage.UpdateOldRecordPolicy::FullSnapshot
   }
   let base_entity = storage.table_map.resolve_base_entity_name(entity_name)
   let checked_names : Array[String] = [entity_name]
@@ -265,6 +269,23 @@ fn ComputationContext::update_old_record_policy(
     self.full_old_record_entities,
     entity_name,
   )
+}
+
+///|
+fn ComputationContext::effective_old_record_policy(
+  self : ComputationContext,
+  requested : @storage.UpdateOldRecordPolicy,
+) -> @storage.UpdateOldRecordPolicy {
+  match requested {
+    @storage.UpdateOldRecordPolicy::FullSnapshot =>
+      @storage.UpdateOldRecordPolicy::FullSnapshot
+    @storage.UpdateOldRecordPolicy::PlanDriven =>
+      match self.full_old_record_entities {
+        Some(m) if m.contains("*") =>
+          @storage.UpdateOldRecordPolicy::FullSnapshot
+        _ => @storage.UpdateOldRecordPolicy::PlanDriven
+      }
+  }
 }
 
 ///|
@@ -610,7 +631,7 @@ pub async fn ComputationContext::update_owned_entity(
     match_exp,
     patch,
     emitted,
-    old_record_policy~,
+    old_record_policy=self.effective_old_record_policy(old_record_policy),
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -821,7 +842,7 @@ pub async fn ComputationContext::atomic_delta_owned(
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
     deltas,
     emitted,
-    old_record_policy~,
+    old_record_policy=self.effective_old_record_policy(old_record_policy),
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -851,7 +872,7 @@ pub async fn ComputationContext::compare_and_set_owned(
     expected_state~,
     expected_version~,
     expected_fence~,
-    old_record_policy~,
+    old_record_policy=self.effective_old_record_policy(old_record_policy),
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -923,7 +944,9 @@ pub async fn ComputationContext::advance_external_process_fence(
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
     Map([(proc.attempt_fence_property, @driver.SqlValue::Int(next_fence))]),
     emitted,
-    old_record_policy=@storage.UpdateOldRecordPolicy::PlanDriven,
+    old_record_policy=self.effective_old_record_policy(
+      @storage.UpdateOldRecordPolicy::PlanDriven,
+    ),
   ) catch {
     err => raise RuntimeError::Storage(err)
   }

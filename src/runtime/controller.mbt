@@ -934,6 +934,7 @@ pub struct Controller {
     Array[async (AfterDispatchContext) -> Map[String, Json]],
   ]
   priv post_commit_handlers : Map[String, Array[PostCommitHandlerEntry]]
+  priv transactional_audit_callbacks : Array[TransactionalAuditHandlerEntry]
   priv side_effect_handlers : Map[
     String,
     async (SideEffectContext, @storage.RecordMutationEvent) -> Json?,
@@ -982,6 +983,7 @@ pub fn Controller::new(
     action_handlers: Map([]),
     after_dispatch_handlers: Map([]),
     post_commit_handlers: Map([]),
+    transactional_audit_callbacks: [],
     side_effect_handlers: Map([]),
     extra_side_effects: [],
     hooks: [],
@@ -1183,8 +1185,13 @@ fn extract_dep_source_record_name(src : String) -> String? {
 ///   entity of `Property`/`Properties` targets.
 fn Controller::compute_dynamic_full_old_record_entities(
   self : Controller,
+  force_full_old_record~ : Bool = false,
 ) -> Map[String, Bool] {
   let full_map : Map[String, Bool] = Map([])
+  if force_full_old_record {
+    full_map.set("*", true)
+    return full_map
+  }
   let mark = fn(rec_name : String) -> Unit {
     if rec_name == "*" {
       for ename in self.storage.table_map.entity_order {
@@ -2682,15 +2689,20 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
   tx : &@driver.TransactionConn,
   now_ms : Int64,
   events : Array[@storage.RecordMutationEvent],
+  force_full_old_record~ : Bool = false,
 ) -> Unit raise RuntimeError {
   if self.hooks.length() == 0 {
     return
   }
+  let dyn_full = self.compute_dynamic_full_old_record_entities(
+    force_full_old_record~,
+  )
   let phase1_ctx = ComputationContext::for_runtime_hook(
     storage=self.storage,
     tx~,
     now_ms~,
     hooks=self.hooks,
+    full_old_record_entities=Some(dyn_full),
   )
   let phase1_wave : Array[@storage.RecordMutationEvent] = []
   let snapshot_events = events.copy()
@@ -2707,7 +2719,6 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
     for i = 0; i < seed_len; i = i + 1 {
       events.push(phase1_wave[i])
     }
-    let dyn_full = self.compute_dynamic_full_old_record_entities()
     sched.propagate_with_async_hooks(
       self.storage,
       tx,
@@ -2878,11 +2889,25 @@ async fn Controller::execute_dispatch_attempt_in_tx(
   use_for_update : Bool,
   secret_keys : Map[String, Bool],
   secret_values : Array[String],
+  defer_transactional_audit~ : Bool = false,
+  force_audit_full_snapshot~ : Bool = false,
 ) -> DispatchAttemptOutput raise RuntimeError {
   errdefer self.notify_rollback(tx.tx_id())
   self.execute_dispatch_attempt_in_tx_inner(
-    tx, interaction, plan_opt, ctx, query_opt, participation, sched, now_ms, attempt_isolation,
-    use_for_update, secret_keys, secret_values,
+    tx,
+    interaction,
+    plan_opt,
+    ctx,
+    query_opt,
+    participation,
+    sched,
+    now_ms,
+    attempt_isolation,
+    use_for_update,
+    secret_keys,
+    secret_values,
+    defer_transactional_audit~,
+    force_audit_full_snapshot~,
   )
 }
 
@@ -2901,6 +2926,8 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   use_for_update : Bool,
   secret_keys : Map[String, Bool],
   secret_values : Array[String],
+  defer_transactional_audit~ : Bool = false,
+  force_audit_full_snapshot~ : Bool = false,
 ) -> DispatchAttemptOutput raise RuntimeError {
   let interaction_name = interaction.name
   let is_get = interaction.action.kind == @core.ActionKind::Get
@@ -3078,7 +3105,12 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     ("", None)
   }
 
-  let dyn_full = self.compute_dynamic_full_old_record_entities()
+  let is_tx_audit = is_transactional_audit_persistence(interaction.persistence)
+  let need_audit_full_snapshot = !self.transactional_audit_callbacks.is_empty() &&
+    (is_tx_audit || force_audit_full_snapshot)
+  let dyn_full = self.compute_dynamic_full_old_record_entities(
+    force_full_old_record=need_audit_full_snapshot,
+  )
   let scheduled_erasures : Array[ScheduledSubjectErasure] = []
   let deferred_trigger_due_at_ms : Array[Int64] = []
   if !is_get {
@@ -3148,7 +3180,13 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
 
   // Phase 1 hook (non-reentrant): runs after propagation converges and BEFORE
   // tail-phase auto `erase_subject`, `Get` query readback, `after_dispatch`, and idempotency finalization.
-  self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events) catch {
+  self.run_phase1_hooks_and_propagate_once(
+    sched,
+    tx,
+    now_ms,
+    events,
+    force_full_old_record=need_audit_full_snapshot,
+  ) catch {
     err => {
       collect_secret_values_from_events(
         self.schema.plan(),
@@ -3221,6 +3259,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         skip_event_id=skip_ev_id,
         skip_idempotency_key=skip_idem_pair,
         run_before_commit=false,
+        force_full_old_record=need_audit_full_snapshot,
       ) catch {
         err => {
           collect_secret_values_from_events(
@@ -3351,6 +3390,24 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   let clean_after_dispatch_context = redact_json_map_secrets(
     after_dispatch_context, secret_keys, secret_values,
   )
+
+  if !defer_transactional_audit &&
+    is_tx_audit &&
+    !self.transactional_audit_callbacks.is_empty() {
+    self.run_transactional_audit_callbacks_in_tx(
+      tx,
+      interaction_name,
+      ev_id,
+      ctx.user_id,
+      ctx,
+      now_ms,
+      attempt_isolation,
+      events,
+      secret_keys,
+      secret_values,
+      extra_ignored_record_names=[interaction.event_entity_name],
+    )
+  }
 
   match participation {
     Some((ns, key)) => {

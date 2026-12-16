@@ -1293,6 +1293,7 @@ async fn Controller::erase_subject_in_tx(
   skip_event_id~ : String? = None,
   skip_idempotency_key~ : (String, String)? = None,
   run_before_commit~ : Bool = true,
+  force_full_old_record~ : Bool = false,
 ) -> (
   SubjectErasureReport,
   Array[@storage.RecordMutationEvent],
@@ -1478,7 +1479,9 @@ async fn Controller::erase_subject_in_tx(
     )
   }
 
-  let dyn_full = self.compute_dynamic_full_old_record_entities()
+  let dyn_full = self.compute_dynamic_full_old_record_entities(
+    force_full_old_record~,
+  )
 
   // Phase A: Pre-resolve all matching relation links and entity rows per
   // `(record_name, subject_key_path)` bucket while FKs are intact, merging
@@ -1926,7 +1929,13 @@ async fn Controller::erase_subject_in_tx(
       self.async_hooks,
       full_old_record_entities=Some(dyn_full),
     )
-    self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, fact_events)
+    self.run_phase1_hooks_and_propagate_once(
+      sched,
+      tx,
+      now_ms,
+      fact_events,
+      force_full_old_record~,
+    )
   }
   let derived_mutations_propagated = fact_events.length() - before_prop_len
 

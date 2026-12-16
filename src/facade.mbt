@@ -265,6 +265,7 @@ pub using @runtime {
   type ActionWriteContext,
   type AdmissionSnapshotView,
   type AfterDispatchContext,
+  type AuditRecordDelta,
   type BusinessTransactionBoundaryCode,
   type BusinessTransactionOnDispatchError,
   type BusinessTransactionOptions,
@@ -319,6 +320,7 @@ pub using @runtime {
   type SystemClock,
   type TelemetryEvent,
   type TimerScheduleRequest,
+  type TransactionalAuditContext,
   type ComputationBindingBuilder,
   type ComputationBuilder,
   trait AsyncTaskLifecycleHook,
@@ -426,8 +428,12 @@ pub using @async_computations {
   type AsyncTaskRecord,
   type AsyncTaskStatus,
   type DrainTriggerOutcome,
+  type ExternalProcessCommand,
   type ExternalProcessEngine,
   type ExternalProcessOutcome,
+  type ManagedWorker,
+  type ManagedWorkerConfig,
+  type ManagedWorkerTickReport,
   type OutboxEngine,
   type OutboxEntry,
   type OutboxFailOutcome,
@@ -443,6 +449,7 @@ pub using @async_computations {
   compile_scheduled_trigger_ddl,
   drain_due_triggers,
   outbox_table_name,
+  parse_external_process_command,
   resolve_task_table_name,
   scheduled_trigger_table_name,
   settle_external_process,
@@ -968,6 +975,23 @@ pub async fn ManagedRuntime::drain_due_triggers(
         max_chain_depth~,
       )
   }
+}
+
+///|
+/// Creates a Perceus cycle-free `ManagedWorker` wired to this runtime's controller
+/// and attached managed-effect engines (`OutboxEngine`, `ScheduledTriggerEngine`,
+/// `ExternalProcessEngine`).
+pub fn ManagedRuntime::new_worker(
+  self : ManagedRuntime,
+  config~ : ManagedWorkerConfig = ManagedWorkerConfig::default(),
+) -> ManagedWorker {
+  ManagedWorker::new(
+    self.controller,
+    outbox=self.outbox,
+    triggers=self.triggers,
+    external_processes=self.external_processes,
+    config~,
+  )
 }
 
 ///|

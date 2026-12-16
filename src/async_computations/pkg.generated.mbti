@@ -21,6 +21,8 @@ pub async fn drain_due_triggers(@runtime.Controller, now_ms? : Int64?, limit? : 
 
 pub let outbox_table_name : String
 
+pub fn parse_external_process_command(@json.Json) -> ExternalProcessCommand raise AsyncError
+
 pub fn resolve_task_table_name(@runtime.ComputationTarget, @core.AsyncConfig) -> String
 
 pub let scheduled_trigger_table_name : String
@@ -190,6 +192,19 @@ pub(all) enum DrainTriggerOutcome {
   Rescheduled(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, next_due_at_ms~ : Int64)
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct ExternalProcessCommand {
+  process_name : String
+  host_entity : String
+  record_id : String
+  attempt_fence : Int64
+  input : @json.Json
+}
+pub fn ExternalProcessCommand::from_json(@json.Json) -> Self raise AsyncError
+pub fn ExternalProcessCommand::from_outbox_entry(OutboxEntry) -> Self raise AsyncError
+pub fn ExternalProcessCommand::new(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64, input? : @json.Json) -> Self
+pub fn ExternalProcessCommand::to_json(Self, stringify_fence? : Bool) -> @json.Json
+
 pub struct ExternalProcessEngine {
   // private fields
 }
@@ -209,19 +224,63 @@ pub(all) enum ExternalProcessOutcome {
 pub fn ExternalProcessOutcome::is_terminal(Self) -> Bool
 pub fn ExternalProcessOutcome::to_kind_string(Self) -> String
 
+pub struct ManagedWorker {
+  config : ManagedWorkerConfig
+  // private fields
+}
+pub fn ManagedWorker::ignore_topic(Self, String) -> Unit raise AsyncError
+pub fn ManagedWorker::new(@runtime.Controller, outbox? : OutboxEngine?, triggers? : ScheduledTriggerEngine?, external_processes? : ExternalProcessEngine?, config? : ManagedWorkerConfig) -> Self
+pub async fn ManagedWorker::poll_outbox_once(Self, now_ms? : Int64?, options? : @runtime.DispatchOptions) -> ManagedWorkerTickReport raise AsyncError
+pub async fn ManagedWorker::poll_triggers_once(Self, now_ms? : Int64?, options? : @runtime.DispatchOptions) -> ManagedWorkerTickReport raise AsyncError
+pub fn ManagedWorker::register_external_process_handler(Self, String, async (ExternalProcessCommand) -> ExternalProcessOutcome) -> Unit raise AsyncError
+pub fn ManagedWorker::register_outbox_handler(Self, String, async (OutboxEntry) -> Unit) -> Unit raise AsyncError
+pub fn ManagedWorker::registered_topics(Self) -> Array[String]
+pub async fn ManagedWorker::tick_once(Self, now_ms? : Int64?, options? : @runtime.DispatchOptions) -> ManagedWorkerTickReport raise AsyncError
+pub fn ManagedWorker::unregistered_topics(Self) -> Array[String]
+pub fn ManagedWorker::verify_topic_closure(Self) -> Unit raise AsyncError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManagedWorkerConfig {
+  worker_id : String
+  outbox_batch_limit : Int32
+  outbox_lease_timeout_ms : Int64?
+  trigger_batch_limit : Int32
+  trigger_lease_timeout_ms : Int64?
+  trigger_lock_namespace : String
+  trigger_advisory_lock_key : Int64?
+  max_chain_depth : Int32
+  require_topic_closure : Bool
+}
+pub fn ManagedWorkerConfig::default() -> Self
+pub fn ManagedWorkerConfig::new(worker_id? : String, outbox_batch_limit? : Int32, outbox_lease_timeout_ms? : Int64?, trigger_batch_limit? : Int32, trigger_lease_timeout_ms? : Int64?, trigger_lock_namespace? : String, trigger_advisory_lock_key? : Int64?, max_chain_depth? : Int32, require_topic_closure? : Bool) -> Self
+pub fn ManagedWorkerConfig::resolved_trigger_lock_key(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ManagedWorkerTickReport {
+  reclaimed_outbox_leases : Int64
+  outbox_claimed : Int32
+  outbox_acked : Int32
+  outbox_failed : Int32
+  external_process_outcomes : Array[SettleOutcome]
+  triggers_skipped_due_to_lock : Bool
+  trigger_outcomes : Array[DrainTriggerOutcome]
+  outbox_errors : Array[String]
+}
+pub fn ManagedWorkerTickReport::empty() -> Self
+
 pub struct OutboxEngine {
   // private fields
 }
 pub async fn OutboxEngine::ack_outbox(Self, &@driver.DatabaseDriver, Int64, String, now_ms? : Int64?) -> Bool raise AsyncError
 pub fn OutboxEngine::attach(Self, @runtime.Controller) -> Unit
-pub async fn OutboxEngine::claim_outbox_batch(Self, &@driver.DatabaseDriver, String, topic? : String?, limit? : Int32, lease_timeout_ms? : Int64?, now_ms? : Int64?) -> Array[OutboxEntry] raise AsyncError
-pub async fn OutboxEngine::claim_outbox_batch_in_tx(Self, &@driver.TransactionConn, String, topic? : String?, limit? : Int32, lease_timeout_ms? : Int64?, now_ms? : Int64?) -> Array[OutboxEntry] raise AsyncError
+pub async fn OutboxEngine::claim_outbox_batch(Self, &@driver.DatabaseDriver, String, topic? : String?, topics? : Array[String]?, limit? : Int32, lease_timeout_ms? : Int64?, now_ms? : Int64?) -> Array[OutboxEntry] raise AsyncError
+pub async fn OutboxEngine::claim_outbox_batch_in_tx(Self, &@driver.TransactionConn, String, topic? : String?, topics? : Array[String]?, limit? : Int32, lease_timeout_ms? : Int64?, now_ms? : Int64?) -> Array[OutboxEntry] raise AsyncError
 pub async fn OutboxEngine::cleanup_terminal_entries(Self, &@driver.DatabaseDriver, statuses? : Array[OutboxStatus], older_than_ms? : Int64?, topic? : String?, now_ms? : Int64?) -> Int64 raise AsyncError
 pub async fn OutboxEngine::fail_outbox(Self, &@driver.DatabaseDriver, Int64, String, String, error_code? : String?, now_ms? : Int64?, secret_values? : Array[String]) -> OutboxFailOutcome raise AsyncError
 pub async fn OutboxEngine::find_entry(Self, &@driver.DatabaseDriver, Int64) -> OutboxEntry? raise AsyncError
 pub async fn OutboxEngine::list_entries(Self, &@driver.DatabaseDriver, topic? : String?, status? : OutboxStatus?) -> Array[OutboxEntry] raise AsyncError
 pub fn OutboxEngine::new(@core.Schema, clock? : &@runtime.Clock) -> Self
-pub async fn OutboxEngine::reclaim_expired_leases(Self, &@driver.DatabaseDriver, topic? : String?, now_ms? : Int64?) -> Int64 raise AsyncError
+pub async fn OutboxEngine::reclaim_expired_leases(Self, &@driver.DatabaseDriver, topic? : String?, topics? : Array[String]?, now_ms? : Int64?) -> Int64 raise AsyncError
 pub async fn OutboxEngine::replay_dead_letter(Self, &@driver.DatabaseDriver, entry_ids? : Array[Int64]?, topic? : String?, now_ms? : Int64?) -> Int64 raise AsyncError
 pub impl @runtime.PiiErasureHook for OutboxEngine
 pub impl @runtime.RuntimeHook for OutboxEngine

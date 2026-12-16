@@ -121,6 +121,17 @@ pub fn AfterDispatchContext::now_ms(Self) -> Int64
 pub impl RecordReader for AfterDispatchContext
 
 #derive(Eq, @debug.Debug)
+pub(all) struct AuditRecordDelta {
+  record_name : String
+  record_id : String
+  is_relation : Bool
+  kind : @core.MutationEventKind
+  old_record : @storage.Record?
+  record : @storage.Record?
+  changed_keys : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum BusinessTransactionBoundaryCode {
   NestedStorageTransaction
   Reentrant
@@ -403,6 +414,7 @@ pub fn Controller::register_post_commit(Self, String, async (PostCommitContext) 
 pub fn Controller::register_record_mutation_side_effect(Self, @core.RecordMutationSideEffect, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit
 pub fn Controller::register_setup_hook(Self, &SetupAcceptanceHook) -> Unit
 pub fn Controller::register_side_effect_handler(Self, String, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit
+pub fn Controller::register_transactional_audit_callback(Self, async (TransactionalAuditContext) -> Unit, name? : String) -> Unit
 pub async fn Controller::rerun_create_mutation_side_effects(Self, String, String, mutation_kind? : @core.MutationEventKind) -> PostCommitRerunResult raise RuntimeError
 pub async fn Controller::rerun_post_commit(Self, String, InteractionContext, event_id? : String, mutations? : Array[@storage.RecordMutationEvent], after_dispatch_context? : Map[String, @json.Json]) -> PostCommitRerunResult raise RuntimeError
 pub fn Controller::reset_scheduler(Self) -> Unit
@@ -781,6 +793,33 @@ pub(all) struct TimerScheduleRequest {
   cancel : Bool
 }
 pub fn TimerScheduleRequest::new(trigger_key~ : String, record_name~ : String, record_id~ : String, due_at_ms~ : Int64, generation_fence? : Int64, payload_json? : String?, cancel? : Bool) -> Self
+
+pub struct TransactionalAuditContext {
+  interaction_name : String
+  event_id : String
+  user_id : String?
+  interaction_ctx : InteractionContext
+  occurred_at_ms : Int64
+  isolation : @driver.IsolationLevel
+  deltas : Array[AuditRecordDelta]
+  interaction_names : Array[String]
+  event_ids : Array[String]
+  business_transaction_name : String?
+  // private fields
+}
+pub async fn TransactionalAuditContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+pub async fn TransactionalAuditContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+pub async fn TransactionalAuditContext::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub async fn TransactionalAuditContext::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+pub fn TransactionalAuditContext::current_isolation(Self) -> @driver.IsolationLevel
+pub fn TransactionalAuditContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
+pub async fn TransactionalAuditContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn TransactionalAuditContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool) -> @storage.PageResult raise RuntimeError
+pub async fn TransactionalAuditContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn TransactionalAuditContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+pub async fn TransactionalAuditContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub fn TransactionalAuditContext::now_ms(Self) -> Int64
+pub impl RecordReader for TransactionalAuditContext
 
 // Type aliases
 pub type ComputationBindingBuilder = (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError

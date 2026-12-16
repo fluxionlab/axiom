@@ -139,6 +139,8 @@ pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@
 
 pub let outbox_table_name : String
 
+pub fn parse_external_process_command(@json.Json) -> @async_computations.ExternalProcessCommand raise @async_computations.AsyncError
+
 pub let postgres_id_sequence_name : String
 
 pub async fn[R : @runtime.RecordReader] read_count(R, String, match_exp? : @storage.MatchExp) -> Int64 raise @runtime.RuntimeError
@@ -227,6 +229,7 @@ pub async fn ManagedRuntime::find_page(Self, String, match_exp? : @storage.Match
 pub async fn ManagedRuntime::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, modifier? : @storage.Modifier?) -> Array[@storage.Record] raise @runtime.RuntimeError
 pub async fn ManagedRuntime::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise @runtime.RuntimeError
 pub async fn ManagedRuntime::get_global_value(Self, String) -> @driver.SqlValue? raise @runtime.RuntimeError
+pub fn ManagedRuntime::new_worker(Self, config? : @async_computations.ManagedWorkerConfig) -> @async_computations.ManagedWorker
 pub fn ManagedRuntime::now_ms(Self) -> Int64
 pub async fn ManagedRuntime::settle_external_process(Self, String, String, Int64, @async_computations.ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> @async_computations.SettleOutcome raise @async_computations.AsyncError
 pub async fn ManagedRuntime::setup(Self, mode? : @runtime.SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise @runtime.RuntimeError
@@ -302,6 +305,8 @@ pub using @async_computations {type AsyncTaskStatus}
 pub using @storage {type AtomicTarget}
 
 pub using @storage {type AttributeQuery}
+
+pub using @runtime {type AuditRecordDelta}
 
 pub using @migration {type AuditedDeletionEntry}
 
@@ -551,6 +556,8 @@ pub using @core {type ExternalBlobColumn}
 
 pub using @storage {type ExternalBlobDescriptor}
 
+pub using @async_computations {type ExternalProcessCommand}
+
 pub using @async_computations {type ExternalProcessEngine}
 
 pub using @migration {type ExternalProcessManifest}
@@ -662,6 +669,12 @@ pub using @migration {type ManagedIndexManifest}
 pub using @storage {type ManagedIndexSource}
 
 pub using @storage {type ManagedIndexSpec}
+
+pub using @async_computations {type ManagedWorker}
+
+pub using @async_computations {type ManagedWorkerConfig}
+
+pub using @async_computations {type ManagedWorkerTickReport}
 
 pub using @runtime {type ManualClock}
 
@@ -1024,6 +1037,8 @@ pub using @migration {type TakeoverTargetType}
 pub using @runtime {type TelemetryEvent}
 
 pub using @runtime {type TimerScheduleRequest}
+
+pub using @runtime {type TransactionalAuditContext}
 
 pub type TransformDataFn = async (@runtime.ComputationContext, @storage.Record) -> Array[@computations.TransformRowOutput] raise @runtime.RuntimeError
 
