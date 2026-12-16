@@ -183,3 +183,63 @@
 - **用量**：无（执行环境未报告）
 - **活动墙钟**：约 15 分钟
 - **下一步**：交付验收者执行第 2 圈独立核验与 `M-01` 验收。
+
+## 派发 · 主 agent（验收者 · 圈 c=2 / M-01-S2 & M-01 待审）
+
+- **派发对象**：验收者（圈 `c=2`，`M-01-S2` 与 `M-01` 全里程碑 `待审` 核验）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 1/6` -> 待验收者推进至 `2/6`、`current-milestone: M-01`（`待审`）、`risks: 2/5`、`next-step: M-01-S2（REQ-03：写交互幂等重放结果保留，退休 R-04）`
+- **结论摘要（步 M-01-S2）**：工作者已提交代码检查点 `abcc6c8` 与文档证据提交 `dd0d041`（推送至 `origin axiom-v21-schema-codec-and-rich-read`），将 `M-01` 标为 `待审` 并填写「工作者提案」
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待独立验收者在 `abcc6c8` 干净克隆上完成 `c=2` 全里程碑 `M-01` 核验并给出结论。
+
+## Cycle 2 · 验收者（M-01-S2 & M-01 待审）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：`接受`（`cycle: 1/6 -> 2/6`，`progress: 剩余未闭合编号要求数(down): 10, 8, 7`，`R-04` 退休 `risks: 2/5 -> 3/5`，`M-01` 标为 `已完成` `milestones: 0/3 -> 1/3`，`current-milestone: M-01 -> M-02`，`next-step -> M-02-S1（REQ-04、REQ-05：跨实体 Exists/NotExists 7 子包闭合、Pass 5 索引、MigrationManifest 与单条 SQL 下推，退休 R-03）`）。`REQ-03` 与契约 `C-01` 全部闭合，0 阻塞实现缺陷。
+- **上一轮预期核对**：
+  - 预期 1（`M-01-S2` 新增的 `REQ-03` 双库双目标测试覆盖 `dispatch`/`dispatch_event_source`/`BusinessTransactionScope::dispatch`、精确 `SqlValue` 还原、副作用零重复执行、原始 SQL 直查 `_DispatchIdempotency_.result_json` 零 `@secret`/`@secretPii` 明文与旧行兼容 100% 通过）：**命中**（干净克隆 `abcc6c8` 上全绿通过，证据：`docs/axiom-v21-schema-codec-and-rich-read/evidence/cycle-2/c2_acceptance_clean_clone.txt`）。
+  - 预期 2（完整门禁 `bash scripts/ci.sh` 在 `M-01-S2` 最终代码提交的干净克隆上退出 `0`，`wasm-gc`/`native`/`js` 全绿、`.mbti` 零分叉、既有测试零删减）：**命中**（干净克隆 `abcc6c8` 上 `bash scripts/ci.sh` 退出 `0`，耗时 `2m30s`：`wasm-gc 58/58`、`native 592/592`、`js 591/591`，`.mbti` 零漂移零分叉，`AXIOM_Q06_SNAPSHOT` 三项哈希零漂移，既有测试 0 删减；证据同上）。
+  - 预期 3（`c=2` 验收通过后，`progress` 由 `8` 降至 `7`，`R-04` 退休 `risks: 3/5`，`M-01` 转为 `已完成` `milestones: 1/3`）：**命中**（已通过 `cycle.mjs` 落盘更新，证据：`docs/axiom-v21-schema-codec-and-rich-read/axiom-v21-schema-codec-and-rich-read.md`）。
+  - 估算核对（设计 §7 `M-01` 完成节点）：`M-01` 实际 2 圈完成（`M-01-S1` 工作者 19m + 验收 6m；`M-01-S2` 工作者 15m + 验收 5m，返工率 0%），优于预计投入（工作者 20–30m、验收者 10–15m），剩余 3 个核心执行步 + 1 圈缓冲与 `C = 6` 一致，无需调整 `C`。
+- **本轮预期与预计投入**：
+  - 预期 1：`src/core` `--target wasm-gc`、全仓 `moon check --deny-warn --target native|js` 与 `.mbti` `native`/`js` 零分叉检查退出 `0`，B1 21 个生产文件（含 `dependency_graph.mbt` 与 `filtered_views.mbt` 专项单测）全部闭合且 `AXIOM_Q06_SNAPSHOT` 三项哈希零漂移。
+  - 预期 2：`REQ-04` 与 `REQ-05` 新增测试（编译校验正负控、Pass 5 目标列索引合成、`MigrationManifest` 往返、双库 `Exists`/`NotExists` 含嵌套 `HierarchyMatch`/视图/跨标度 `Decimal`/`DataPolicy`/`MatchLock` 与 `CountingDriver` SQL 计数 = `1`）在 SQLite + PostgreSQL（`55439`）、`native` + `js` 下 100% 通过且既有测试零删减。
+  - 预期 3：`c=3` 验收通过后，`progress` 由 `7` 降至 `5`，`R-03` 退休（`risks: 4/5`），`M-02` 保持 `开放` 推进至 `M-02-S2`。
+  - 预计投入：工作者约 `25–35` 分钟 + 验收者约 `10–15` 分钟。
+- **偏离说明**：无（`M-01` 与 `M-02` 共用同一进度量 `剩余未闭合编号要求数(down)`，直接 `progress append 7` 延续单调序列而不重定义同名量）。
+- **证据位置**：
+  - 干净克隆全量 CI 复验日志：`docs/axiom-v21-schema-codec-and-rich-read/evidence/cycle-2/c2_acceptance_clean_clone.txt`
+  - 验收记录：`docs/axiom-v21-schema-codec-and-rich-read/axiom-v21-schema-codec-and-rich-read-acceptance.md`
+  - 设计文档状态头与里程碑/风险表：`docs/axiom-v21-schema-codec-and-rich-read/axiom-v21-schema-codec-and-rich-read.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 5 分钟（含干净克隆全量 `bash scripts/ci.sh` `2m30s`）
+- **下一步**：主 agent 派发新工作者执行 `M-02-S1（REQ-04、REQ-05：跨实体 Exists/NotExists 7 子包闭合、Pass 5 索引、MigrationManifest 与单条 SQL 下推，退休 R-03）`。
+
+## 派发 · 主 agent（工作者 · M-02-S1）
+
+- **派发对象**：工作者（`M-02-S1`，归属 `M-02`，Cycle 3）
+- **模型与强度**：Gemini 4 Neon (High)（`invoke_subagent TypeName="self" Model="inherit"`）
+- **派发状态**：`status: 实现中`、`cycle: 2/6`、`current-milestone: M-02`（`开放`）、`milestones: 1/3`、`risks: 3/5`、`progress: 剩余未闭合编号要求数(down): 10, 8, 7`、`next-step: M-02-S1（REQ-04、REQ-05：跨实体 Exists/NotExists 7 子包闭合、Pass 5 索引、MigrationManifest 与单条 SQL 下推，退休 R-03）`
+- **结论摘要（圈 c=2）**：验收者判 `接受`（代码提交 `abcc6c8` 干净克隆完整 `bash scripts/ci.sh` 全绿，0 阻塞缺陷，`M-01` 完成、`R-04` 退休、`progress: 8 -> 7`）
+- **用量**：无
+- **活动墙钟**：< 1 分钟
+- **下一步**：等待工作者完成 `M-02-S1` 并提交检查点与「工作者提案」。
+
+## Cycle 3 · 工作者（M-02-S1）
+
+- **模型与强度**：Gemini 4 Neon (High)
+- **结论**：完成 `M-02-S1`（`REQ-04`、`REQ-05` 跨实体 `Exists`/`NotExists` 7 子包 21 个生产文件闭合、Pass 5 目标列索引合成、`MigrationManifest` 编解码与零 `AXIOM_Q06_SNAPSHOT` 漂移、`ERStorage` 单条参数化 SQL 下推与 `DataPolicy`/`AdmissionSnapshot.MatchLock` 贯通，`R-03` 消除验证），提交代码检查点 `79d0c80`，`M-02` 保持 `开放`。
+- **上一轮预期核对**：工作者不作终判，交第 3 圈验收者独立核对。
+- **本轮预期与预计投入**：交第 3 圈验收者独立核验 `79d0c80` 干净克隆。
+- **偏离说明**：无。
+- **证据位置**：
+  - 代码检查点提交：`79d0c80`
+  - 核心/存储/运行期/迁移多目标验证日志：`docs/axiom-v21-schema-codec-and-rich-read/evidence/cycle-3/m02_s1_verify.txt`（`wasm-gc 62/62`、`native 271/271`、`js 271/271`、`.mbti` 零分叉）
+  - `AXIOM_Q06_SNAPSHOT` 与 B1/B3 核查日志：`docs/axiom-v21-schema-codec-and-rich-read/evidence/cycle-3/m02_s1_snapshot_and_b1_b3.txt`（三项哈希零漂移、B1 `21/21`、0 越界 `extern`）
+  - `computations`/`async_computations` 回归日志：`docs/axiom-v21-schema-codec-and-rich-read/evidence/cycle-3/m02_s1_comp_async_native.txt`（`240/240`）
+  - 工作者提案：`docs/axiom-v21-schema-codec-and-rich-read/axiom-v21-schema-codec-and-rich-read-acceptance.md`
+- **用量**：无（执行环境未报告）
+- **活动墙钟**：约 22 分钟
+- **下一步**：交付验收者执行第 3 圈独立核验。

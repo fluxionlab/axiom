@@ -1,0 +1,30 @@
+=== [1] moon fmt --check ===
+Finished. moon: ran 283 tasks, now up to date
+=== [2] moon info --target js divergence check ===
+Finished. moon: ran 14 tasks, now up to date
+=== [3] moon check --deny-warn (wasm-gc, native, js) ===
+Finished. moon: no work to do
+Finished. moon: ran 10 tasks, now up to date
+Finished. moon: ran 10 tasks, now up to date
+=== [4] moon test --target wasm-gc ./src/core ===
+Total tests: 62, passed: 62, failed: 0.
+=== [5] moon test --target native (core, storage, runtime, migration) ===
+[fuzz-seeds] suite=write_path_structural_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=postgres seeds=40
+[fuzz-seeds] suite=driver_differential_fuzz backend=sqlite-vs-postgres seeds=40
+[fuzz-seeds] suite=write_path_structural_fuzz backend=postgres seeds=40
+PERF_DERIVED_FIELDS_48_ENTITIES: iterations=10 total_ms=172 avg_ms=17 hash=a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3
+Total tests: 271, passed: 271, failed: 0.
+=== [6] moon test --target js (core, storage, runtime, migration) ===
+PERF_DERIVED_FIELDS_48_ENTITIES: iterations=10 total_ms=116 avg_ms=11 hash=a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3
+[fuzz-seeds] suite=write_path_structural_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=postgres seeds=40
+[fuzz-seeds] suite=driver_differential_fuzz backend=sqlite-vs-postgres seeds=40
+[fuzz-seeds] suite=write_path_structural_fuzz backend=postgres seeds=40
+Total tests: 271, passed: 271, failed: 0.
+=== [7] AXIOM_Q06_SNAPSHOT hash verification ===
+Warning: no test entry found.
+Total tests: 0, passed: 0, failed: 0.
+=== ALL M-02-S1 VERIFICATION GATES PASSED ===

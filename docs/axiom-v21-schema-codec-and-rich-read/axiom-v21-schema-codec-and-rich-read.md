@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 1/3
-cycle: 1/6
-current-milestone: M-01
-milestones: 0/3
-risks: 2/5
-progress: 剩余未闭合编号要求数(down): 10, 8
+cycle: 2/6
+current-milestone: M-02
+milestones: 1/3
+risks: 3/5
+progress: 剩余未闭合编号要求数(down): 10, 8, 7
 reentries: 0
-next-step: M-01-S2（REQ-03：写交互幂等重放结果保留，退休 R-04）
+next-step: M-02-S1（REQ-04、REQ-05：跨实体 Exists/NotExists 7 子包闭合、Pass 5 索引、MigrationManifest 与单条 SQL 下推，退休 R-03）
 ```
 
 # 设计文档：Axiom v2.1 Schema 驱动编解码、幂等重放保留与丰富只读查询下推（Q-03）
@@ -208,7 +208,7 @@ next-step: M-01-S2（REQ-03：写交互幂等重放结果保留，退休 R-04）
 | `R-01` | 已退休 | PostgreSQL `pgvector` 版本是否支持 `hnsw.iterative_scan`，以及 `SELECT` 距离投影 + `ASC NULLS LAST, id ASC` 是否保持 HNSW 索引扫描并消除召回悬崖 | `D-05` | 立项期 `evidence/d0/exp_02_pgvector_hnsw_iterative_scan.txt` 已实证：`pgvector 0.8.6` 命中 `Index Scan using items_emb_hnsw` + `Incremental Sort`，2% 选择性过滤召回由 `0/10` (`off`) 提升至 `10/10` (`relaxed_order`/`strict_order`)；同时证实非事务读必须显式开短事务执行 `SET LOCAL` |
 | `R-02` | 已退休 | SQLite 与 PostgreSQL 是否共同支持 `EXISTS` 内嵌 `WITH RECURSIVE` CTE，以及复合多列批量 `IN` 在 PostgreSQL 下的参数类型推导 | `D-04`, `D-06` | 立项期 `evidence/d0/exp_03_exists_recursive_and_composite_in.txt` 已实证：双库均通过 `EXISTS + WITH RECURSIVE`；PostgreSQL `VALUES` 报 `bigint = text`，改用行值元组 `(<c1>,<c2>) IN (($1,$2),...)` 在 SQLite `3.51/3.53/3.54`（1/N 元组）与 PG 18（`TEXT`/`BIGINT`/`NUMERIC`/`BOOLEAN`）全部通过 |
 | `R-03` | 开放 | `BoolExp::Exists`/`NotExists` 在 7 子包 21 个生产文件（含 `dependency_graph.mbt` 与 `filtered_views.mbt` 2 处 `_ =>` 通配符文件）展开、`MergedEntity`/`FilteredEntity` 双向校验与 `MigrationManifest` 编码是否会遗漏分支、静默放过或扰动 `AXIOM_Q06_SNAPSHOT` 三项哈希 | `D-03`, `D-04` | 消除于 `M-02-S1`：`moon check --deny-warn`（`native` + `js` + `core wasm-gc`）全量穷尽检查 19 处文件 + 针对 `dependency_graph.mbt`（`extract_bool_exp_atom_keys`）与 `filtered_views.mbt`（`FilteredRelation` 编译期+存储期双重拒收）的专门回归单测 + `MigrationManifest` 往返单测 + 比对 `AXIOM_Q06_SNAPSHOT` 三项哈希与基线完全一致；若哈希漂移则检查非默认编码并修复至零漂移 |
-| `R-04` | 开放 | 写交互幂等 `result_json` 持久化 `mutations` 时是否可能因嵌套字段或 `old_record` 泄露 `@secret`/`@secretPii` 明文，或破坏旧版 `_DispatchIdempotency_` 行兼容 | `D-02` | 消除于 `M-01-S2`：序列化前强制经过 `redact_secret_columns_from_events` + `redact_json_string_secrets`，并编写原始 SQL 直查 `_DispatchIdempotency_.result_json` 负控断言零明文 + 手工注入旧格式 `{"event_id":...}` 行重放兼容测试 |
+| `R-04` | 已退休 | 写交互幂等 `result_json` 持久化 `mutations` 时是否可能因嵌套字段或 `old_record` 泄露 `@secret`/`@secretPii` 明文，或破坏旧版 `_DispatchIdempotency_` 行兼容 | `D-02` | 已于 `c=2`（`M-01-S2`，提交 `abcc6c8`）干净克隆实证退休：序列化前经 `redact_mutation_events` + `sanitize_idempotency_text_value`（支持多层嵌套 JSON 秘密键/值清理），双库（SQLite + PG `55439`）原始 SQL 直查 `_DispatchIdempotency_.result_json`/`context_json` 确认零 `@secret`/`@secretPii` 明文，且手工注入无 `"mutations"` 旧行重放兼容通过（`evidence/cycle-2/c2_acceptance_clean_clone.txt`） |
 | `R-05` | 开放 | `include_distance_as` 在 `find_page(Offset, include_total=true)` 与 `DataPolicy.attribute_query` 裁剪组合下，虚拟列偏移/SQL 占位符 `$1..$N` 顺序在 PG `native` 与 `js` 驱动下是否全部一致 | `D-05` | 消除于 `M-02-S2`：在真实 PostgreSQL（`vector 0.8.6`）的 `native` 与 `js` 双目标下覆盖 `find` / `find_in_tx` / `find_one` / `find_page(Offset, include_total=true/false)` / `GetQueryOptions`（含受限 `DataPolicy.attribute_query` 与不含向量列的 `AttributeQuery::Fields`）及 `Keyset` 负控 |
 
 ## 5. 验收契约
@@ -255,7 +255,7 @@ next-step: M-01-S2（REQ-03：写交互幂等重放结果保留，退休 R-04）
 
 | 里程碑 | 状态 | 覆盖要求 | 前置 | 退休风险 | 进度量 | 预计圈数 |
 |---|---|---|---|---|---|---|
-| `M-01` | 待审 | `REQ-01`, `REQ-02`, `REQ-03` | 无 | `R-04` | `剩余未闭合编号要求数(down)`（10 → 7） | 2 |
+| `M-01` | 已完成 | `REQ-01`, `REQ-02`, `REQ-03` | 无 | `R-04` | `剩余未闭合编号要求数(down)`（10 → 7） | 2 |
 | `M-02` | 开放 | `REQ-04`, `REQ-05`, `REQ-06`, `REQ-07` | `M-01` | `R-03`, `R-05` | `剩余未闭合编号要求数(down)`（7 → 3） | 2–3 |
 | `M-03` | 开放 | `REQ-08`, `REQ-09`, `REQ-10` | `M-02` | 无（全清） | `剩余未闭合编号要求数(down)`（3 → 0） | 1 |
 
