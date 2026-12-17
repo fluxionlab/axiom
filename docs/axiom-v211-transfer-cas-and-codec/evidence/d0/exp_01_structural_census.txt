@@ -1,0 +1,110 @@
+=== B1: RecordStateTransferSpec constructor & struct usage census ===
+Total RecordStateTransferSpec::new/from_many calls:      161
+Struct literal constructions (should be 0):        5
+strict_cas_guards occurrences (should be 0):        0
+=== B1: RecordStateMachineSpec fields in src/core/computation.mbt ===
+///|
+/// Record-level multi-column atomic state machine with built-in SQL state/version/fence CAS.
+#derive(Eq, Debug)
+pub(all) struct RecordStateMachineSpec {
+  state_property : String
+  owned_properties : Array[String]
+  states : Array[StateNodeSpec]
+  initial_state : String
+  initial_state_rules : Array[(BoolExp, String)]
+  transfers : Array[RecordStateTransferSpec]
+  target_lookup_key : String?
+  version_property : String?
+  expected_version_path : String?
+  fence_property : String?
+  expected_fence_path : String?
+  cas_conflict_policy : CasConflictPolicy
+  version : String?
+  allow_implicit_cas_paths : Bool
+}
+
+=== B1: RecordStateTransferSpec fields in src/core/computation.mbt ===
+///|
+/// Multi-column atomic state transition edge for `RecordStateMachineSpec`.
+#derive(Eq, Debug)
+pub(all) struct RecordStateTransferSpec {
+  current : String
+  from_states : Array[String]
+  next : String
+  trigger_record : String
+  trigger_mutation : MutationEventKind
+  trigger_match : BoolExp?
+  host_match : BoolExp?
+  trigger_keys : Array[String]
+  target_id_path : String
+  compute_target_name : String?
+  compute_patch_name : String?
+  patch_fields : Array[FieldPatchSpec]
+}
+
+=== B1: manifest.mbt RecordStateMachine transfer encoding ===
+      let encoded_transfers : Array[(String, Json)] = s.transfers.map(fn(tr) {
+        let tobj : Map[String, Json] = Map([])
+        tobj.set("current", Json::string(tr.current))
+        if tr.from_states.length() > 0 {
+          tobj.set(
+            "from_states",
+            string_array_to_json(sorted_strings(tr.from_states)),
+          )
+        }
+        tobj.set("next", Json::string(tr.next))
+        tobj.set("trigger_record", Json::string(tr.trigger_record))
+        tobj.set(
+          "trigger_mutation",
+          Json::string(mutation_event_kind_str(tr.trigger_mutation)),
+        )
+        tobj.set(
+          "trigger_match",
+          match tr.trigger_match {
+            Some(tm) => encode_bool_exp(tm)
+            None => Json::null()
+          },
+        )
+        match tr.host_match {
+          Some(hm) => tobj.set("host_match", encode_bool_exp(hm))
+          None => ()
+        }
+        tobj.set(
+          "trigger_keys",
+          string_array_to_json(sorted_strings(tr.trigger_keys)),
+        )
+        tobj.set("target_id_path", Json::string(tr.target_id_path))
+        tobj.set(
+          "compute_target_name",
+          opt_string_to_json(tr.compute_target_name),
+        )
+        tobj.set(
+          "compute_patch_name",
+          opt_string_to_json(tr.compute_patch_name),
+        )
+        tobj.set("patch_fields", encode_field_patches_sorted(tr.patch_fields))
+        let tj = Json::object(tobj)
+        (canonical_json_stringify(tj), tj)
+      })
+      encoded_transfers.sort_by(fn(a, b) { a.0.compare(b.0) })
+      let transfers_json = Json::array(encoded_transfers.map(fn(p) { p.1 }))
+=== B2: TransferCasGuard in src/pkg.generated.mbti (pre-change, expected 0) ===
+(0 matches)
+=== B2: decode_interaction_payload in src/pkg.generated.mbti ===
+src/storage/pkg.generated.mbti:26:pub fn decode_interaction_payload_fields_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise StorageError
+src/pkg.generated.mbti:66:pub fn decode_interaction_payload_fields_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise @storage.StorageError
+src/pkg.generated.mbti:68:pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
+src/pkg.generated.mbti:235:pub fn ManagedRuntime::decode_interaction_payload_json(Self, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
+src/runtime/pkg.generated.mbti:19:pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise RuntimeError
+src/runtime/pkg.generated.mbti:378:pub fn Controller::decode_interaction_payload_json(Self, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise RuntimeError
+=== B3: AXIOM_Q06_SNAPSHOT lines in full_stack_parity_e2e_test.mbt ===
+2242-  let sqlite = @axiom.SqliteDriver::open_memory()
+2243-  let snap = run_fulfillment_parity_scenario(sqlite)
+2244:  println("AXIOM_Q06_SNAPSHOT:sqlite=" + snap)
+2245-  @axiom.close_driver(sqlite)
+2246-}
+--
+2258-  })
+2259-  assert_eq(pg_snap, sqlite_snap)
+2260:  println("AXIOM_Q06_SNAPSHOT:postgres=" + pg_snap)
+2261-}

@@ -1,0 +1,12 @@
+=== C-01 slice: src/core wasm-gc + computations RSM + migration manifest ===
+Total tests: 62, passed: 62, failed: 0.
+core_wasm_gc_elapsed=0s
+Total tests: 8, passed: 8, failed: 0.
+computations_rsm_elapsed=0s
+Total tests: 4, passed: 4, failed: 0.
+migration_manifest_elapsed=0s
+=== C-02 slice: storage + runtime schema codec ===
+Total tests: 4, passed: 4, failed: 0.
+storage_codec_elapsed=0s
+Total tests: 2, passed: 2, failed: 0.
+runtime_codec_elapsed=0s

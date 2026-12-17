@@ -1,0 +1,43 @@
+=== CLEAN CLONE HEAD ===
+c505a298e2ccd71243b4f3e9705829d539789ece
+=== [1] moon fmt --check ===
+Finished. moon: ran 291 tasks, now up to date
+EXIT=0
+=== [2] moon info (native & js) .mbti zero drift / zero divergence ===
+Finished. moon: ran 16 tasks, now up to date
+NATIVE_MBTI_EXIT=0
+Finished. moon: ran 16 tasks, now up to date
+JS_MBTI_EXIT=0
+=== [3] moon check --deny-warn (native & js) ===
+Finished. moon: ran 22 tasks, now up to date
+CHECK_NATIVE_EXIT=0
+Finished. moon: ran 22 tasks, now up to date
+CHECK_JS_EXIT=0
+=== [4] M-02 target codec tests (native) ===
+Total tests: 12, passed: 12, failed: 0.
+M02_NATIVE_EXIT=0
+=== [5] M-02 target codec tests (js) ===
+Total tests: 12, passed: 12, failed: 0.
+M02_JS_EXIT=0
+=== [6] Non-regression tests: src/storage + src/runtime + M-01 e2e (native) ===
+[fuzz-seeds] suite=write_path_structural_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=postgres seeds=40
+[fuzz-seeds] suite=driver_differential_fuzz backend=sqlite-vs-postgres seeds=40
+[fuzz-seeds] suite=write_path_structural_fuzz backend=postgres seeds=40
+Total tests: 159, passed: 159, failed: 0.
+REG_NATIVE_EXIT=0
+=== [7] Non-regression tests: src/storage + src/runtime + M-01 e2e (js) ===
+[fuzz-seeds] suite=write_path_structural_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=sqlite seeds=40
+[fuzz-seeds] suite=match_semantics_fuzz backend=postgres seeds=40
+[fuzz-seeds] suite=driver_differential_fuzz backend=sqlite-vs-postgres seeds=40
+[fuzz-seeds] suite=write_path_structural_fuzz backend=postgres seeds=40
+Total tests: 159, passed: 159, failed: 0.
+REG_JS_EXIT=0
+=== [8] Terminology hygiene scan (incremental d691408..c505a29) ===
+HYGIENE_INC_HITS=0
+=== [9] Terminology hygiene scan (cumulative 2e6b504..c505a29) ===
+HYGIENE_CUM_HITS=0
+=== [10] B1 check: zero strict_cas_guards ===
+STRICT_CAS_GUARDS_HITS=0

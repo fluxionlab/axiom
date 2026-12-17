@@ -1,0 +1,36 @@
+# Cycle 1 Independent Acceptance Verification (Clean Clone)
+
+- Commit verified: `d691408f75908261b9a1602aef28172b018aa015`
+- Clean clone directory: `/tmp/axiom-v211-accept-1` (removed after verification)
+- PostgreSQL instance: `127.0.0.1:55439` (`axiom-pg-test`, isolated databases only)
+
+## 1. Independent Command Results
+
+| Check | Command | Result |
+|---|---|---|
+| Format | `moon fmt --check` | exit 0 |
+| Interface parity (`.mbti`) | `moon info` + `moon info --target js` + `git status --porcelain -- 'src/*.mbti' 'src/**/*.mbti'` | exit 0, 0 drift, 0 divergence |
+| Static check (native) | `moon check --deny-warn --target native` | exit 0 |
+| Static check (js) | `moon check --deny-warn --target js` | exit 0 |
+| Core pure package (`wasm-gc`) | `moon check --deny-warn --target wasm-gc src/core && moon test --target wasm-gc src/core` | exit 0, 65/65 passed (0 failed) |
+| Core compile test (`native`/`js`) | `moon test --target native src/core/v211_transfer_cas_guard_compile_test.mbt` & `--target js` | exit 0, 3/3 & 3/3 passed |
+| `M-01` suite (`native`) | `moon test --target native src/computations src/migration src/v211_transfer_cas_guard_e2e_test.mbt` | exit 0, 244/244 passed (0 failed) |
+| `M-01` suite (`js`) | `NODE_PATH="$PWD/node_modules" moon test --target js src/computations src/migration src/v211_transfer_cas_guard_e2e_test.mbt` | exit 0, 244/244 passed (0 failed) |
+| `AXIOM_Q06_SNAPSHOT` (`native` + `js`) | `moon test --target native -v src/full_stack_parity_e2e_test.mbt` & `--target js` | exit 0, 2/2 & 2/2 passed; 4/4 snapshots exact match |
+| `B1` compromise switch scan | `rg -n "strict_cas_guards" src/` | 0 hits (`RecordStateMachineSpec` fields unchanged) |
+| `B1` transfer constructor compat | `rg -n "RecordStateTransferSpec::" src/ \| wc -l` | 181 calls, 0 compile errors |
+| `B3` terminology hygiene (src diff) | `git diff -U0 2e6b504..HEAD -- src/ \| grep '^+' \| grep -v '^+++' \| grep -En 'REQ-[0-9]\|R-0[1-9]\|M-0[1-9]\|C-0[1-9]\|Mesh\|Medeo\|mesh\|medeo'` | 0 hits |
+
+## 2. `AXIOM_Q06_SNAPSHOT` 4/4 Hash Parity
+
+- `v1_model_hash`: `3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f` (4/4 exact match)
+- `v2_model_hash`: `3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d` (4/4 exact match)
+- `diff_hash`: `b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf` (4/4 exact match)
+
+## 3. Adversarial Code Audit Summary
+
+- `src/core/computation.mbt`: `#derive(Eq, Debug) pub(all) enum TransferCasGuard { Inherit; RequirePath(String); HostSnapshot }`; `RecordStateTransferSpec` adds `version_guard` / `fence_guard`; `new` & `from_many` preserve 100% source compatibility via trailing `TransferCasGuard::Inherit` defaults; zero compromise switches added to `RecordStateMachineSpec`.
+- `src/core/compile.mbt` (+ `schema.mbt`, `compiler_passes.mbt`): validates `is_valid_dotted_path` for `RequirePath`, rejects non-`Inherit` when parent `version_property`/`fence_property` is `None`, satisfies `CompileOptions::strict()` when all transfers explicitly declare non-`Inherit` guards even if parent default path is `None` while rejecting mixed `Inherit`; `Schema::new` delegates to `Schema::compile`; Pass 3 / Pass 4 unaffected.
+- `src/computations/record_state_machine.mbt`: rejects multi-transfer ambiguity when same `(current_state, event, host_match) -> next` matches transfers with differing `(version_guard, fence_guard)` via `RuntimeError::ComputationFailed`; resolves `Inherit` / `RequirePath` / `HostSnapshot` via `resolve_transfer_guard_path` into single `extract_expected_int_guard` pipeline; preserves `State -> Version -> Fence` precedence and `version_property + 1L` increment.
+- `src/migration/manifest.mbt`: conditionally encodes `version_guard` / `fence_guard` only when `!= Inherit`; omits default `Inherit` for zero hash drift.
+- `src/v211_transfer_cas_guard_e2e_test.mbt`: single `RecordStateMachineSpec` (`CompileOptions::strict()`) with both `version_property` and `fence_property` exercises user version CAS (positive + missing/null/text/float/bool/stale -> `VersionConflict`), real `ScheduledTriggerSpec` `drain_due_triggers` timeout & fence re-arming (positive + stale/missing/null/non-int -> `FenceLost`), and webhook double-`HostSnapshot` (positive + replay -> `StateCasMismatch`) on SQLite and real PostgreSQL (`127.0.0.1:55439`) across `native` and `js`.

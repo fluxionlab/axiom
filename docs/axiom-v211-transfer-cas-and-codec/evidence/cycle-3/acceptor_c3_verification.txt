@@ -1,0 +1,53 @@
+# Cycle 3 Independent Acceptor Verification (origin/main Clean Clone Final Verification)
+
+- Timestamp (UTC): 2026-12-17T04:04:53Z - 2026-12-17T04:08:30Z
+- Verified Git Revision (`origin/main`): d5e3f62bce51570788414dc188796874e0151387 (Merge pull request #11 from fluxionlab/axiom-v211-transfer-cas-and-codec)
+- Checkpoint Commit (`HEAD` / `origin/axiom-v211-transfer-cas-and-codec`): 79d898f66cd03dfe1a7c8f479deccac42e078520
+- Tree Identity Check (`git diff HEAD origin/main --stat`): empty (0 diffs)
+- Clean Clone Path: /tmp/axiom-v211-main-verify (detached at d5e3f62bce51570788414dc188796874e0151387; cleaned after verification)
+
+## 1. GitHub PR Metadata (`gh pr view axiom-v211-transfer-cas-and-codec`)
+- number: 11
+- url: https://github.com/fluxionlab/axiom/pull/11
+- state: MERGED
+- baseRefName: main
+- headRefName: axiom-v211-transfer-cas-and-codec
+- mergeCommit.oid: d5e3f62bce51570788414dc188796874e0151387
+- Changed files: 16 files under `src/**` only; 0 `docs/axiom-v211-transfer-cas-and-codec/` files in PR.
+
+## 2. Full CI Gate on Clean Clone of `origin/main` (`bash scripts/ci.sh`)
+- Exit code: 0 (Duration: 148s; full log saved to `evidence/cycle-3/acceptor_c3_main_ci.log`)
+- [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439): OK
+- [1/6] `moon fmt --check`: OK (291 tasks)
+- [2/6] `moon info` + native/js `.mbti` zero drift & zero target divergence: OK (16 tasks; post-CI `git status --short` completely clean)
+- [3/6] `moon check --deny-warn --target native` & `--target js`: OK (22 tasks each)
+- [4/6] `src/core` `--target wasm-gc` check & test: Total tests: 65, passed: 65, failed: 0
+- [5/6] `moon test --target native` (SQLite + PostgreSQL 127.0.0.1:55439): Total tests: 623, passed: 623, failed: 0
+- [6/6] `NODE_PATH="$PWD/node_modules" moon test --target js` (Node 26 node:sqlite + pg 127.0.0.1:55439): Total tests: 622, passed: 622, failed: 0
+
+## 3. Structural & Hygiene Gates (B1 / B2 / B3 / AXIOM_Q06_SNAPSHOT)
+- B1 (`rg -n "strict_cas_guards|allow_null_cas|fallback_cas" /tmp/axiom-v211-main-verify/src/`): HITS=0
+- B1 (`RecordStateTransferSpec` & `manifest.mbt` diff `2e6b504..origin/main`): confirmed `version_guard` & `fence_guard` default to `TransferCasGuard::Inherit`, zero compromise switches on `RecordStateMachineSpec`, and `manifest.mbt` conditionally serializes only non-`Inherit` guards.
+- B2 (`src/pkg.generated.mbti` exports):
+  - line 66: `pub fn decode_interaction_payload_fields_json(...)`
+  - line 68: `pub fn decode_interaction_payload_json(...)`
+  - line 235: `pub fn ManagedRuntime::decode_interaction_payload_json(...)`
+  - line 1069: `pub using @core {type TransferCasGuard}`
+- B3 (added/modified lines in `2e6b504..origin/main -- src/`):
+  - Internal IDs (`REQ-[0-9]|R-0[1-9]|M-0[1-9]|C-0[1-9]`): INTERNAL_ID_HITS=0
+  - Downstream names (`mesh|medeo`, case-insensitive): DOWNSTREAM_NAME_HITS=0
+- B3 (`AXIOM_Q06_SNAPSHOT` extracted from `acceptor_c3_main_ci.log`):
+  - Count: 4/4 (native sqlite, native postgres, js sqlite, js postgres)
+  - All 4 match baseline byte-for-byte:
+    - v1_model_hash: 3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f
+    - v2_model_hash: 3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d
+    - diff_hash:     b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+
+## 4. Adversarial Code Review (`c505a29..origin/main`)
+- `src/facade.mbt`: adds `type TransferCasGuard` to `pub using @core`.
+- `src/pkg.generated.mbti`: adds `pub using @core {type TransferCasGuard}` only.
+- `src/facade_test.mbt`: genuine end-to-end test using only `@axiom.*` imports covering variant construction/equality, invalid `RequirePath("")` compile rejection (`SchemaError::InvalidComputation`), `CompileOptions::strict()` with omitted parent paths and per-transfer explicit guards, `build_migration_manifest` hash difference vs all-`Inherit`, and runtime CAS execution (`Inherit` fail-closed `VersionConflict`, `Inherit` version + `HostSnapshot` fence, `RequirePath` override `FenceLost` & success, dual `HostSnapshot` success with version increment).
+
+## 5. Final Verdict
+- M-03: 已完成 (`milestones: 3/3`, `risks: 3/3`, `progress: 0`)
+- Whole-task status: 已完成 (C-01, C-02, C-03, REQ-01..REQ-08, B1/B2/B3 all passed with 0 residual on `origin/main` clean clone).

@@ -1,0 +1,56 @@
+=== Baseline Git & CI Summary ===
+2e6b50412017f58e157b9c1f60d9804f675d5906
+?? docs/axiom-v211-transfer-cas-and-codec/
+1:==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+2:==> [1/6] Checking formatting (moon fmt --check)...
+4:==> [2/6] Updating & verifying package interfaces (.mbti)...
+6:==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+9:==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+11:Total tests: 62, passed: 62, failed: 0.
+12:==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+38:Total tests: 611, passed: 611, failed: 0.
+39:==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+65:Total tests: 610, passed: 610, failed: 0.
+66:==> All axiom CI gates passed.
+=== AXIOM_Q06_SNAPSHOT hashes (count & unique) ===
+Total AXIOM_Q06_SNAPSHOT lines: 4
+  #1 sqlite: v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d diff=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+  #2 postgres: v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d diff=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+  #3 sqlite: v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d diff=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+  #4 postgres: v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d diff=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+=== R-01: Check existing codec tests declaring both data=Some and payload=Some ===
+src/runtime/v21_schema_codec_test.mbt-163-    ),
+src/runtime/v21_schema_codec_test.mbt-164-  )
+src/runtime/v21_schema_codec_test.mbt-165-  let update_acct = @core.Interaction::public(
+src/runtime/v21_schema_codec_test.mbt-166-    name="update_codec_account",
+src/runtime/v21_schema_codec_test.mbt-167-    action=@core.Action::new("update_codec_account"),
+src/runtime/v21_schema_codec_test.mbt:168:    data=Some(@core.Data::new("CodecAccount")),
+src/runtime/v21_schema_codec_test.mbt-169-  )
+src/runtime/v21_schema_codec_test.mbt-170-  @core.Schema::compile(
+src/runtime/v21_schema_codec_test.mbt-171-    [
+src/runtime/v21_schema_codec_test.mbt-172-      @core.SchemaModule::new(
+src/runtime/v21_schema_codec_test.mbt-173-        "m_runtime_codec",
+--
+src/v21_codec_and_rich_read_facade_test.mbt-37-    name="FacadeCreateItem",
+src/v21_codec_and_rich_read_facade_test.mbt-38-    action=@axiom.Action::new(
+src/v21_codec_and_rich_read_facade_test.mbt-39-      "FacadeCreateItem",
+src/v21_codec_and_rich_read_facade_test.mbt-40-      kind=@axiom.ActionKind::Create,
+src/v21_codec_and_rich_read_facade_test.mbt-41-    ),
+src/v21_codec_and_rich_read_facade_test.mbt:42:    data=Some(@axiom.Data::new("FacadeItem")),
+src/v21_codec_and_rich_read_facade_test.mbt-43-    payload=Some(
+src/v21_codec_and_rich_read_facade_test.mbt-44-      @axiom.Payload::new([
+src/v21_codec_and_rich_read_facade_test.mbt-45-        @axiom.PayloadItem::new(
+src/v21_codec_and_rich_read_facade_test.mbt-46-          "account_id",
+src/v21_codec_and_rich_read_facade_test.mbt-47-          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
+--
+src/storage/v21_schema_codec_test.mbt-246-    ),
+src/storage/v21_schema_codec_test.mbt-247-  )
+src/storage/v21_schema_codec_test.mbt-248-  let fallback_data_ix = @core.Interaction::public(
+src/storage/v21_schema_codec_test.mbt-249-    name="patch_org_via_data",
+src/storage/v21_schema_codec_test.mbt-250-    action=@core.Action::new("patch_org_via_data"),
+src/storage/v21_schema_codec_test.mbt:251:    data=Some(@core.Data::new("Org")),
+src/storage/v21_schema_codec_test.mbt-252-    idempotency=Some(@core.IdempotencySpec::new("payload.idem_key")),
+src/storage/v21_schema_codec_test.mbt-253-  )
+src/storage/v21_schema_codec_test.mbt-254-  @core.Schema::compile(
+src/storage/v21_schema_codec_test.mbt-255-    [
+src/storage/v21_schema_codec_test.mbt-256-      @core.SchemaModule::new(
