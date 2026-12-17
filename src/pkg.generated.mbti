@@ -1066,6 +1066,8 @@ pub using @runtime {type TimerScheduleRequest}
 
 pub using @runtime {type TransactionalAuditContext}
 
+pub using @core {type TransferCasGuard}
+
 pub type TransformDataFn = async (@runtime.ComputationContext, @storage.Record) -> Array[@computations.TransformRowOutput] raise @runtime.RuntimeError
 
 pub type TransformEventFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[@computations.TransformRowOutput] raise @runtime.RuntimeError

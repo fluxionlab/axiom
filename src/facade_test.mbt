@@ -2055,3 +2055,451 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
   assert_eq(blob_store.len(), 0)
   rt.close()
 }
+
+///|
+/// Top-level `@axiom` facade coverage for `TransferCasGuard` (`Inherit`,
+/// `RequirePath`, and `HostSnapshot`), strict-mode compilation, runtime
+/// per-transfer CAS resolution, and migration manifest determinism using ONLY
+/// `@axiom.*` imports.
+async test "top-level @axiom facade covers TransferCasGuard compilation, runtime CAS, and manifest" {
+  // 1. Verify all TransferCasGuard variants are directly constructible and comparable via @axiom
+  let g_inherit : @axiom.TransferCasGuard = @axiom.TransferCasGuard::Inherit
+  let g_req : @axiom.TransferCasGuard = @axiom.TransferCasGuard::RequirePath(
+    "payload.override_version",
+  )
+  let g_snap : @axiom.TransferCasGuard = @axiom.TransferCasGuard::HostSnapshot
+  assert_eq(g_inherit, @axiom.TransferCasGuard::Inherit)
+  assert_eq(
+    g_req,
+    @axiom.TransferCasGuard::RequirePath("payload.override_version"),
+  )
+  assert_eq(g_snap, @axiom.TransferCasGuard::HostSnapshot)
+  assert_not_eq(g_inherit, g_snap)
+
+  let entity = @axiom.Entity::new("FacadeCasDoc", properties=[
+    @axiom.Property::string("status", nullable=true),
+    @axiom.Property::int("version", nullable=true),
+    @axiom.Property::int(
+      "fence",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(1.0))),
+    ),
+    @axiom.Property::string("summary", nullable=true),
+  ])
+  let inter_inherit = @axiom.Interaction::public(
+    name="FacadeInheritStep",
+    action=@axiom.Action::new(
+      "FacadeInheritStep",
+      kind=@axiom.ActionKind::Custom("custom"),
+    ),
+  )
+  let inter_override = @axiom.Interaction::public(
+    name="FacadeOverrideStep",
+    action=@axiom.Action::new(
+      "FacadeOverrideStep",
+      kind=@axiom.ActionKind::Custom("custom"),
+    ),
+  )
+  let inter_snapshot = @axiom.Interaction::public(
+    name="FacadeSnapshotStep",
+    action=@axiom.Action::new(
+      "FacadeSnapshotStep",
+      kind=@axiom.ActionKind::Custom("custom"),
+    ),
+  )
+
+  // 2. Invalid RequirePath fails Schema::compile via @axiom
+  let bad_rsm = @axiom.RecordStateMachineSpec::new(
+    state_property="status",
+    version_property=Some("version"),
+    expected_version_path=Some("payload.expected_version"),
+    states=[
+      @axiom.StateNodeSpec::new("open"),
+      @axiom.StateNodeSpec::new("closed"),
+    ],
+    initial_state="open",
+    transfers=[
+      @axiom.RecordStateTransferSpec::new(
+        current="open",
+        next="closed",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.doc_id",
+        version_guard=@axiom.TransferCasGuard::RequirePath(""),
+      ),
+    ],
+  )
+  let mut saw_invalid_guard_err = false
+  try {
+    let _ = @axiom.Schema::compile([
+      @axiom.SchemaModule::new(
+        "facade_cas_bad",
+        entities=[entity],
+        interactions=[inter_inherit],
+        computation_bindings=[
+          @axiom.ComputationBinding::new(
+            id=Some("rsm_bad"),
+            target=@axiom.BindingTarget::Properties(
+              record="FacadeCasDoc",
+              properties=bad_rsm.all_owned_properties(),
+            ),
+            spec=@axiom.ComputationSpec::RecordStateMachine(bad_rsm),
+          ),
+        ],
+      ),
+    ])
+  } catch {
+    @axiom.SchemaError::InvalidComputation(_) => saw_invalid_guard_err = true
+    _ => ()
+  }
+  assert_true(saw_invalid_guard_err)
+
+  // 3. Strict compilation succeeds when parent paths are omitted but every transfer declares explicit guards
+  let strict_explicit_rsm = @axiom.RecordStateMachineSpec::new(
+    state_property="status",
+    version_property=Some("version"),
+    fence_property=Some("fence"),
+    states=[
+      @axiom.StateNodeSpec::new("open"),
+      @axiom.StateNodeSpec::new("closed"),
+    ],
+    initial_state="open",
+    transfers=[
+      @axiom.RecordStateTransferSpec::new(
+        current="open",
+        next="closed",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.doc_id",
+        version_guard=@axiom.TransferCasGuard::RequirePath("payload.ver"),
+        fence_guard=@axiom.TransferCasGuard::HostSnapshot,
+      ),
+    ],
+  )
+  let strict_schema = @axiom.Schema::compile(
+    [
+      @axiom.SchemaModule::new(
+        "facade_cas_strict",
+        entities=[entity],
+        interactions=[inter_inherit],
+        computation_bindings=[
+          @axiom.ComputationBinding::new(
+            id=Some("rsm_strict"),
+            target=@axiom.BindingTarget::Properties(
+              record="FacadeCasDoc",
+              properties=strict_explicit_rsm.all_owned_properties(),
+            ),
+            spec=@axiom.ComputationSpec::RecordStateMachine(strict_explicit_rsm),
+          ),
+        ],
+      ),
+    ],
+    options=@axiom.CompileOptions::strict(),
+  )
+  assert_eq(strict_schema.entities.length(), 1)
+
+  // 4. Runtime verification covering Inherit, RequirePath, and HostSnapshot guards on one RSM
+  let rsm = @axiom.RecordStateMachineSpec::new(
+    state_property="status",
+    owned_properties=["summary"],
+    version_property=Some("version"),
+    expected_version_path=Some("payload.expected_version"),
+    fence_property=Some("fence"),
+    expected_fence_path=Some("payload.expected_fence"),
+    states=[
+      @axiom.StateNodeSpec::new("draft"),
+      @axiom.StateNodeSpec::new("review"),
+      @axiom.StateNodeSpec::new("published"),
+      @axiom.StateNodeSpec::new("archived"),
+    ],
+    initial_state="draft",
+    transfers=[
+      // Inherit parent version path; exempt fence via HostSnapshot
+      @axiom.RecordStateTransferSpec::new(
+        current="draft",
+        next="review",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.doc_id",
+        trigger_match=Some(
+          @axiom.BoolExp::atom(
+            "interaction_name",
+            @axiom.MatchOp::Eq(Json::string("FacadeInheritStep")),
+          ),
+        ),
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="summary",
+            expr=@axiom.FieldPatchExpr::Literal(Json::string("in-review")),
+          ),
+        ],
+        version_guard=@axiom.TransferCasGuard::Inherit,
+        fence_guard=@axiom.TransferCasGuard::HostSnapshot,
+      ),
+      // Override both version and fence paths via RequirePath
+      @axiom.RecordStateTransferSpec::new(
+        current="review",
+        next="published",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.doc_id",
+        trigger_match=Some(
+          @axiom.BoolExp::atom(
+            "interaction_name",
+            @axiom.MatchOp::Eq(Json::string("FacadeOverrideStep")),
+          ),
+        ),
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="summary",
+            expr=@axiom.FieldPatchExpr::Literal(Json::string("live")),
+          ),
+        ],
+        version_guard=@axiom.TransferCasGuard::RequirePath(
+          "payload.override_version",
+        ),
+        fence_guard=@axiom.TransferCasGuard::RequirePath(
+          "payload.override_fence",
+        ),
+      ),
+      // Exempt both version and fence via HostSnapshot
+      @axiom.RecordStateTransferSpec::new(
+        current="published",
+        next="archived",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.doc_id",
+        trigger_match=Some(
+          @axiom.BoolExp::atom(
+            "interaction_name",
+            @axiom.MatchOp::Eq(Json::string("FacadeSnapshotStep")),
+          ),
+        ),
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="summary",
+            expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+          ),
+        ],
+        version_guard=@axiom.TransferCasGuard::HostSnapshot,
+        fence_guard=@axiom.TransferCasGuard::HostSnapshot,
+      ),
+    ],
+  )
+  let schema = @axiom.Schema::compile(
+    [
+      @axiom.SchemaModule::new(
+        "facade_cas_runtime",
+        entities=[entity],
+        interactions=[inter_inherit, inter_override, inter_snapshot],
+        computation_bindings=[
+          @axiom.ComputationBinding::new(
+            id=Some("rsm_facade_cas"),
+            target=@axiom.BindingTarget::Properties(
+              record="FacadeCasDoc",
+              properties=rsm.all_owned_properties(),
+            ),
+            spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
+          ),
+        ],
+      ),
+    ],
+    options=@axiom.CompileOptions::strict(),
+  )
+
+  // Verify manifest hash deterministically reflects non-default guards vs all-Inherit
+  let default_guards_rsm = @axiom.RecordStateMachineSpec::new(
+    state_property="status",
+    owned_properties=["summary"],
+    version_property=Some("version"),
+    expected_version_path=Some("payload.expected_version"),
+    fence_property=Some("fence"),
+    expected_fence_path=Some("payload.expected_fence"),
+    states=[
+      @axiom.StateNodeSpec::new("draft"),
+      @axiom.StateNodeSpec::new("review"),
+      @axiom.StateNodeSpec::new("published"),
+      @axiom.StateNodeSpec::new("archived"),
+    ],
+    initial_state="draft",
+    transfers=[
+      @axiom.RecordStateTransferSpec::new(
+        current="draft",
+        next="review",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.doc_id",
+        trigger_match=Some(
+          @axiom.BoolExp::atom(
+            "interaction_name",
+            @axiom.MatchOp::Eq(Json::string("FacadeInheritStep")),
+          ),
+        ),
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="summary",
+            expr=@axiom.FieldPatchExpr::Literal(Json::string("in-review")),
+          ),
+        ],
+      ),
+      @axiom.RecordStateTransferSpec::new(
+        current="review",
+        next="published",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.doc_id",
+        trigger_match=Some(
+          @axiom.BoolExp::atom(
+            "interaction_name",
+            @axiom.MatchOp::Eq(Json::string("FacadeOverrideStep")),
+          ),
+        ),
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="summary",
+            expr=@axiom.FieldPatchExpr::Literal(Json::string("live")),
+          ),
+        ],
+      ),
+      @axiom.RecordStateTransferSpec::new(
+        current="published",
+        next="archived",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.doc_id",
+        trigger_match=Some(
+          @axiom.BoolExp::atom(
+            "interaction_name",
+            @axiom.MatchOp::Eq(Json::string("FacadeSnapshotStep")),
+          ),
+        ),
+        patch_fields=[
+          @axiom.FieldPatchSpec::new(
+            property="summary",
+            expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+          ),
+        ],
+      ),
+    ],
+  )
+  let default_schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "facade_cas_runtime",
+      entities=[entity],
+      interactions=[inter_inherit, inter_override, inter_snapshot],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(
+          id=Some("rsm_facade_cas"),
+          target=@axiom.BindingTarget::Properties(
+            record="FacadeCasDoc",
+            properties=default_guards_rsm.all_owned_properties(),
+          ),
+          spec=@axiom.ComputationSpec::RecordStateMachine(default_guards_rsm),
+        ),
+      ],
+    ),
+  ])
+  let m_guarded = @axiom.build_migration_manifest(schema)
+  let m_default = @axiom.build_migration_manifest(default_schema)
+  assert_not_eq(m_guarded.model_hash, m_default.model_hash)
+
+  let drv = @axiom.SqliteDriver::open_memory()
+  let rt = @axiom.new_managed_controller(schema, drv)
+  rt.setup()
+  rt.controller.register_action("FacadeInheritStep", fn(_w, _i) { () })
+  rt.controller.register_action("FacadeOverrideStep", fn(_w, _i) { () })
+  rt.controller.register_action("FacadeSnapshotStep", fn(_w, _i) { () })
+
+  let created = rt.create_fact("FacadeCasDoc", {})
+  let doc_id = created.id().unwrap()
+  assert_eq(created.get("status"), Some(@axiom.SqlValue::Text("draft")))
+  assert_eq(created.get("version"), Some(@axiom.SqlValue::Int(0L)))
+
+  // Inherit version guard fails closed when expected_version is omitted
+  let mut saw_ver_conflict = false
+  try {
+    let _ = rt.dispatch(
+      "FacadeInheritStep",
+      @axiom.InteractionContext::new(
+        payload=Map([("doc_id", @axiom.SqlValue::Text(doc_id))]),
+      ),
+    )
+  } catch {
+    @axiom.RuntimeError::ConcurrencyConflict(
+      kind=@axiom.ConcurrencyConflictKind::VersionConflict,
+      ..
+    ) => saw_ver_conflict = true
+    _ => ()
+  }
+  assert_true(saw_ver_conflict)
+
+  // Inherit version + HostSnapshot fence succeeds with expected_version=0 and no fence
+  let _ = rt.dispatch(
+    "FacadeInheritStep",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("doc_id", @axiom.SqlValue::Text(doc_id)),
+        ("expected_version", @axiom.SqlValue::Int(0L)),
+      ]),
+    ),
+  )
+  let after_review = rt
+    .find_one(
+      "FacadeCasDoc",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(doc_id)),
+    )
+    .unwrap()
+  assert_eq(after_review.get("status"), Some(@axiom.SqlValue::Text("review")))
+  assert_eq(after_review.get("version"), Some(@axiom.SqlValue::Int(1L)))
+
+  // RequirePath fence mismatch raises FenceLost when override_version matches
+  let mut saw_fence_lost = false
+  try {
+    let _ = rt.dispatch(
+      "FacadeOverrideStep",
+      @axiom.InteractionContext::new(
+        payload=Map([
+          ("doc_id", @axiom.SqlValue::Text(doc_id)),
+          ("override_version", @axiom.SqlValue::Int(1L)),
+          ("override_fence", @axiom.SqlValue::Int(99L)),
+        ]),
+      ),
+    )
+  } catch {
+    @axiom.RuntimeError::ConcurrencyConflict(
+      kind=@axiom.ConcurrencyConflictKind::FenceLost,
+      ..
+    ) => saw_fence_lost = true
+    _ => ()
+  }
+  assert_true(saw_fence_lost)
+
+  // Matching RequirePath overrides transition review -> published (version 1 -> 2)
+  let _ = rt.dispatch(
+    "FacadeOverrideStep",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("doc_id", @axiom.SqlValue::Text(doc_id)),
+        ("override_version", @axiom.SqlValue::Int(1L)),
+        ("override_fence", @axiom.SqlValue::Int(1L)),
+      ]),
+    ),
+  )
+  let after_pub = rt
+    .find_one(
+      "FacadeCasDoc",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(doc_id)),
+    )
+    .unwrap()
+  assert_eq(after_pub.get("status"), Some(@axiom.SqlValue::Text("published")))
+  assert_eq(after_pub.get("version"), Some(@axiom.SqlValue::Int(2L)))
+
+  // Dual HostSnapshot transitions published -> archived without external tokens (version 2 -> 3)
+  let _ = rt.dispatch(
+    "FacadeSnapshotStep",
+    @axiom.InteractionContext::new(
+      payload=Map([("doc_id", @axiom.SqlValue::Text(doc_id))]),
+    ),
+  )
+  let after_arch = rt
+    .find_one(
+      "FacadeCasDoc",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(doc_id)),
+    )
+    .unwrap()
+  assert_eq(after_arch.get("status"), Some(@axiom.SqlValue::Text("archived")))
+  assert_eq(after_arch.get("version"), Some(@axiom.SqlValue::Int(3L)))
+  assert_eq(after_arch.get("summary"), Some(@axiom.SqlValue::Text("done")))
+  rt.close()
+}

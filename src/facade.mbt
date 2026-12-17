@@ -116,6 +116,7 @@ pub using @core {
   type StateTransferSpec,
   type StorageMode,
   type SummationSpec,
+  type TransferCasGuard,
   type TransformSpec,
   type TransformTrack,
   type UniqueConstraint,
