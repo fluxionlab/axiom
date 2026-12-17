@@ -827,6 +827,23 @@ pub(all) enum CasConflictPolicy {
 }
 
 ///|
+/// Per-transfer optimistic CAS guard mode for a `RecordStateTransferSpec` edge.
+///
+/// - `Inherit`: inherits the parent `RecordStateMachineSpec`'s `expected_version_path`
+///   or `expected_fence_path` (fail-closed when configured, host snapshot CAS when `None`).
+/// - `RequirePath(String)`: extracts the expected integer guard from the given dotted
+///   event path on this edge (fail-closed, overriding the parent path).
+/// - `HostSnapshot`: explicitly exempts this edge from extracting an external CAS token
+///   from the trigger event and performs SQL `WHERE` CAS against the pre-read host record
+///   snapshot instead.
+#derive(Eq, Debug)
+pub(all) enum TransferCasGuard {
+  Inherit
+  RequirePath(String)
+  HostSnapshot
+}
+
+///|
 /// Multi-column atomic state transition edge for `RecordStateMachineSpec`.
 #derive(Eq, Debug)
 pub(all) struct RecordStateTransferSpec {
@@ -842,6 +859,8 @@ pub(all) struct RecordStateTransferSpec {
   compute_target_name : String?
   compute_patch_name : String?
   patch_fields : Array[FieldPatchSpec]
+  version_guard : TransferCasGuard
+  fence_guard : TransferCasGuard
 }
 
 ///|
@@ -858,6 +877,8 @@ pub fn RecordStateTransferSpec::new(
   compute_target_name~ : String? = None,
   compute_patch_name~ : String? = None,
   patch_fields~ : Array[FieldPatchSpec] = [],
+  version_guard~ : TransferCasGuard = TransferCasGuard::Inherit,
+  fence_guard~ : TransferCasGuard = TransferCasGuard::Inherit,
 ) -> RecordStateTransferSpec {
   {
     current,
@@ -872,6 +893,8 @@ pub fn RecordStateTransferSpec::new(
     compute_target_name,
     compute_patch_name,
     patch_fields,
+    version_guard,
+    fence_guard,
   }
 }
 
@@ -890,6 +913,8 @@ pub fn RecordStateTransferSpec::from_many(
   compute_target_name~ : String? = None,
   compute_patch_name~ : String? = None,
   patch_fields~ : Array[FieldPatchSpec] = [],
+  version_guard~ : TransferCasGuard = TransferCasGuard::Inherit,
+  fence_guard~ : TransferCasGuard = TransferCasGuard::Inherit,
 ) -> RecordStateTransferSpec {
   let current = if from_states.length() > 0 { from_states[0] } else { "" }
   {
@@ -905,6 +930,8 @@ pub fn RecordStateTransferSpec::from_many(
     compute_target_name,
     compute_patch_name,
     patch_fields,
+    version_guard,
+    fence_guard,
   }
 }
 

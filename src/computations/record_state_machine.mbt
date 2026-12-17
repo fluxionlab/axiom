@@ -823,6 +823,18 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn compute
 }
 
 ///|
+fn resolve_transfer_guard_path(
+  guard_spec : @core.TransferCasGuard,
+  parent_path : String?,
+) -> String? {
+  match guard_spec {
+    @core.TransferCasGuard::Inherit => parent_path
+    @core.TransferCasGuard::RequirePath(path) => Some(path)
+    @core.TransferCasGuard::HostSnapshot => None
+  }
+}
+
+///|
 priv enum ExpectedIntGuardResult {
   NotConfigured
   Guard(String, @driver.SqlValue)
@@ -1065,14 +1077,42 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
   }
 
   let tr = state_matched_transfers[0]
+  if state_matched_transfers.length() > 1 {
+    for i = 1; i < state_matched_transfers.length(); i = i + 1 {
+      let other = state_matched_transfers[i]
+      if other.version_guard != tr.version_guard ||
+        other.fence_guard != tr.fence_guard {
+        let cur_label = current_state_opt.unwrap_or("<unknown>")
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=self.handle_id,
+          message="ambiguous RecordStateMachine transition from state '" +
+            cur_label +
+            "' to '" +
+            tr.next +
+            "' on event '" +
+            event.record_name +
+            "': matched multiple transfers with conflicting CAS guards",
+        )
+      }
+    }
+  }
 
-  // Fail-closed version/fence guard extraction before patch evaluation:
-  // when `expected_version_path` or `expected_fence_path` is explicitly configured,
+  let effective_version_path = resolve_transfer_guard_path(
+    tr.version_guard,
+    self.spec.expected_version_path,
+  )
+  let effective_fence_path = resolve_transfer_guard_path(
+    tr.fence_guard,
+    self.spec.expected_fence_path,
+  )
+
+  // Fail-closed per-transfer version/fence guard extraction before patch evaluation:
+  // when an effective path is resolved (via `Inherit` + parent path or `RequirePath`),
   // missing, `Null`, or non-integer event values must never fall back to `host_rec`.
   let expected_version : (String, @driver.SqlValue)? = match
     self.extract_expected_int_guard(
       self.spec.version_property,
-      self.spec.expected_version_path,
+      effective_version_path,
       host_rec,
       event,
     ) {
@@ -1088,7 +1128,7 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
   let expected_fence : (String, @driver.SqlValue)? = match
     self.extract_expected_int_guard(
       self.spec.fence_property,
-      self.spec.expected_fence_path,
+      effective_fence_path,
       host_rec,
       event,
     ) {

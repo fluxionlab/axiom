@@ -1200,19 +1200,39 @@ fn validate_all_computation_bindings(
           rsm.transfers.length() > 0 &&
           !rsm.allow_implicit_cas_paths {
           match rsm.version_property {
-            Some(vp) if rsm.expected_version_path is None =>
-              raise SchemaError::InvalidComputation(
-                owner~,
-                detail="RecordStateMachine with version_property '\{vp}' and active transfers must declare expected_version_path or set allow_implicit_cas_paths=true when enforce_explicit_rsm_cas_paths is enabled",
-              )
+            Some(vp) if rsm.expected_version_path is None => {
+              let mut has_inherit_version = false
+              for tr in rsm.transfers {
+                if tr.version_guard == TransferCasGuard::Inherit {
+                  has_inherit_version = true
+                  break
+                }
+              }
+              if has_inherit_version {
+                raise SchemaError::InvalidComputation(
+                  owner~,
+                  detail="RecordStateMachine with version_property '\{vp}' and active transfers must declare expected_version_path, configure explicit per-transfer version_guard on every transfer, or set allow_implicit_cas_paths=true when enforce_explicit_rsm_cas_paths is enabled",
+                )
+              }
+            }
             _ => ()
           }
           match rsm.fence_property {
-            Some(fp) if rsm.expected_fence_path is None =>
-              raise SchemaError::InvalidComputation(
-                owner~,
-                detail="RecordStateMachine with fence_property '\{fp}' and active transfers must declare expected_fence_path or set allow_implicit_cas_paths=true when enforce_explicit_rsm_cas_paths is enabled",
-              )
+            Some(fp) if rsm.expected_fence_path is None => {
+              let mut has_inherit_fence = false
+              for tr in rsm.transfers {
+                if tr.fence_guard == TransferCasGuard::Inherit {
+                  has_inherit_fence = true
+                  break
+                }
+              }
+              if has_inherit_fence {
+                raise SchemaError::InvalidComputation(
+                  owner~,
+                  detail="RecordStateMachine with fence_property '\{fp}' and active transfers must declare expected_fence_path, configure explicit per-transfer fence_guard on every transfer, or set allow_implicit_cas_paths=true when enforce_explicit_rsm_cas_paths is enabled",
+                )
+              }
+            }
             _ => ()
           }
         }
@@ -1281,6 +1301,54 @@ fn validate_all_computation_bindings(
               owner~,
               detail="RecordStateTransfer target_id_path '\{tr.target_id_path}' must be a valid dotted path",
             )
+          }
+          match tr.version_guard {
+            TransferCasGuard::Inherit => ()
+            TransferCasGuard::RequirePath(p) => {
+              if rsm.version_property is None {
+                raise SchemaError::InvalidComputation(
+                  owner~,
+                  detail="RecordStateTransfer version_guard requires parent RecordStateMachine to declare version_property",
+                )
+              }
+              if !is_valid_dotted_path(p) {
+                raise SchemaError::InvalidComputation(
+                  owner~,
+                  detail="RecordStateTransfer version_guard RequirePath '\{p}' must be a valid dotted path",
+                )
+              }
+            }
+            TransferCasGuard::HostSnapshot =>
+              if rsm.version_property is None {
+                raise SchemaError::InvalidComputation(
+                  owner~,
+                  detail="RecordStateTransfer version_guard requires parent RecordStateMachine to declare version_property",
+                )
+              }
+          }
+          match tr.fence_guard {
+            TransferCasGuard::Inherit => ()
+            TransferCasGuard::RequirePath(p) => {
+              if rsm.fence_property is None {
+                raise SchemaError::InvalidComputation(
+                  owner~,
+                  detail="RecordStateTransfer fence_guard requires parent RecordStateMachine to declare fence_property",
+                )
+              }
+              if !is_valid_dotted_path(p) {
+                raise SchemaError::InvalidComputation(
+                  owner~,
+                  detail="RecordStateTransfer fence_guard RequirePath '\{p}' must be a valid dotted path",
+                )
+              }
+            }
+            TransferCasGuard::HostSnapshot =>
+              if rsm.fence_property is None {
+                raise SchemaError::InvalidComputation(
+                  owner~,
+                  detail="RecordStateTransfer fence_guard requires parent RecordStateMachine to declare fence_property",
+                )
+              }
           }
           validate_mutation_event_keys(
             "RecordStateTransfer",

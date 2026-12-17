@@ -434,3 +434,149 @@ test "MigrationManifest omits default interactions and deterministically encodes
   let decoded = MigrationManifest::from_json(m_both.to_json())
   assert_eq(decoded, m_both)
 }
+
+///|
+test "MigrationManifest TransferCasGuard omits default Inherit (zero hash drift) and deterministically encodes non-default guards" {
+  let job = @core.Entity::new("ManGuardJob", properties=[
+    @core.Property::string("status", nullable=true),
+    @core.Property::int("ver", nullable=true),
+    @core.Property::int("fence", nullable=true),
+  ])
+  let evt = @core.Entity::new("ManGuardEvt", properties=[
+    @core.Property::string("job_id"),
+  ])
+
+  let build_guard_schema = fn(
+    vg : @core.TransferCasGuard,
+    fg : @core.TransferCasGuard,
+  ) -> @core.Schema raise @core.SchemaError {
+    let tr = @core.RecordStateTransferSpec::new(
+      current="pending",
+      next="done",
+      trigger_record="ManGuardEvt",
+      target_id_path="job_id",
+      version_guard=vg,
+      fence_guard=fg,
+    )
+    let rsm = @core.RecordStateMachineSpec::new(
+      state_property="status",
+      version_property=Some("ver"),
+      expected_version_path=Some("payload.ver"),
+      fence_property=Some("fence"),
+      expected_fence_path=Some("payload.fence"),
+      states=[
+        @core.StateNodeSpec::new("pending"),
+        @core.StateNodeSpec::new("done"),
+      ],
+      initial_state="pending",
+      transfers=[tr],
+    )
+    @core.Schema::compile([
+      @core.SchemaModule::new("man_guard_mod", entities=[job, evt], computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("man_guard_rsm"),
+          target=@core.BindingTarget::Properties(record="ManGuardJob", properties=[
+            "status", "ver",
+          ]),
+          spec=@core.ComputationSpec::RecordStateMachine(rsm),
+        ),
+      ]),
+    ])
+  }
+
+  // Default Inherit on both guards omits version_guard & fence_guard completely
+  let m_default = build_migration_manifest(
+    build_guard_schema(
+      @core.TransferCasGuard::Inherit,
+      @core.TransferCasGuard::Inherit,
+    ),
+  )
+  let default_json = m_default.to_canonical_json_string()
+  assert_false(default_json.contains("version_guard"))
+  assert_false(default_json.contains("fence_guard"))
+
+  // Non-default version_guard = HostSnapshot
+  let m_v_snap = build_migration_manifest(
+    build_guard_schema(
+      @core.TransferCasGuard::HostSnapshot,
+      @core.TransferCasGuard::Inherit,
+    ),
+  )
+  let v_snap_json = m_v_snap.to_canonical_json_string()
+  assert_true(
+    v_snap_json.contains("\"version_guard\":{\"tag\":\"HostSnapshot\"}"),
+  )
+  assert_false(v_snap_json.contains("fence_guard"))
+  assert_true(m_v_snap.model_hash != m_default.model_hash)
+
+  // Non-default version_guard = RequirePath(...)
+  let m_v_req_a = build_migration_manifest(
+    build_guard_schema(
+      @core.TransferCasGuard::RequirePath("payload.ver_a"),
+      @core.TransferCasGuard::Inherit,
+    ),
+  )
+  let m_v_req_b = build_migration_manifest(
+    build_guard_schema(
+      @core.TransferCasGuard::RequirePath("payload.ver_b"),
+      @core.TransferCasGuard::Inherit,
+    ),
+  )
+  let v_req_a_json = m_v_req_a.to_canonical_json_string()
+  assert_true(
+    v_req_a_json.contains(
+      "\"version_guard\":{\"path\":\"payload.ver_a\",\"tag\":\"RequirePath\"}",
+    ),
+  )
+  assert_false(v_req_a_json.contains("fence_guard"))
+  assert_true(m_v_req_a.model_hash != m_default.model_hash)
+  assert_true(m_v_req_a.model_hash != m_v_snap.model_hash)
+  assert_true(m_v_req_a.model_hash != m_v_req_b.model_hash)
+
+  // Non-default fence_guard = HostSnapshot vs RequirePath(...)
+  let m_f_snap = build_migration_manifest(
+    build_guard_schema(
+      @core.TransferCasGuard::Inherit,
+      @core.TransferCasGuard::HostSnapshot,
+    ),
+  )
+  let m_f_req = build_migration_manifest(
+    build_guard_schema(
+      @core.TransferCasGuard::Inherit,
+      @core.TransferCasGuard::RequirePath("payload.gen_fence"),
+    ),
+  )
+  let f_snap_json = m_f_snap.to_canonical_json_string()
+  let f_req_json = m_f_req.to_canonical_json_string()
+  assert_false(f_snap_json.contains("version_guard"))
+  assert_true(
+    f_snap_json.contains("\"fence_guard\":{\"tag\":\"HostSnapshot\"}"),
+  )
+  assert_true(
+    f_req_json.contains(
+      "\"fence_guard\":{\"path\":\"payload.gen_fence\",\"tag\":\"RequirePath\"}",
+    ),
+  )
+  assert_true(m_f_snap.model_hash != m_default.model_hash)
+  assert_true(m_f_req.model_hash != m_default.model_hash)
+  assert_true(m_f_req.model_hash != m_f_snap.model_hash)
+
+  // Both guards non-default: deterministic across repeated builds and JSON round-trip
+  let m_both_1 = build_migration_manifest(
+    build_guard_schema(
+      @core.TransferCasGuard::HostSnapshot,
+      @core.TransferCasGuard::RequirePath("payload.gen_fence"),
+    ),
+  )
+  let m_both_2 = build_migration_manifest(
+    build_guard_schema(
+      @core.TransferCasGuard::HostSnapshot,
+      @core.TransferCasGuard::RequirePath("payload.gen_fence"),
+    ),
+  )
+  assert_eq(m_both_1.model_hash, m_both_2.model_hash)
+  assert_true(m_both_1.model_hash != m_v_snap.model_hash)
+  assert_true(m_both_1.model_hash != m_f_req.model_hash)
+  let decoded_both = MigrationManifest::from_json(m_both_1.to_json())
+  assert_eq(decoded_both, m_both_1)
+}

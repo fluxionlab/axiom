@@ -1485,8 +1485,78 @@ fn encode_decoded_fields_lossless_json(
 ///|
 fn collect_json_secret_strings(val : Json, out : Array[String]) -> Unit {
   match val {
-    String(s) => if s.length() > 0 { out.push(s) }
-    Number(_, repr=Some(r)) => if r.length() > 0 { out.push(r) }
+    String(s) =>
+      if s.length() > 0 {
+        out.push(s)
+        let parsed : @core.DecimalValue? = Some(
+          @core.DecimalValue::from_string(s),
+        ) catch {
+          _ => None
+        }
+        match parsed {
+          Some(d) => {
+            let ds = d.to_string()
+            if ds.length() > 0 {
+              out.push(ds)
+            }
+            let ns = d.normalize().to_string()
+            if ns.length() > 0 {
+              out.push(ns)
+            }
+          }
+          None => ()
+        }
+      }
+    Number(n, repr~) => {
+      match repr {
+        Some(r) if r.length() > 0 => {
+          out.push(r)
+          let parsed : @core.DecimalValue? = Some(
+            parse_json_number_decimal(r, ""),
+          ) catch {
+            _ => None
+          }
+          match parsed {
+            Some(d) => {
+              let ds = d.to_string()
+              if ds.length() > 0 {
+                out.push(ds)
+              }
+              let ns = d.normalize().to_string()
+              if ns.length() > 0 {
+                out.push(ns)
+              }
+            }
+            None => ()
+          }
+        }
+        _ => ()
+      }
+      if !n.is_nan() && !n.is_inf() {
+        let ns_raw = n.to_string()
+        if ns_raw.length() > 0 {
+          out.push(ns_raw)
+          let parsed : @core.DecimalValue? = Some(
+            parse_json_number_decimal(ns_raw, ""),
+          ) catch {
+            _ => None
+          }
+          match parsed {
+            Some(d) => {
+              let ds = d.to_string()
+              if ds.length() > 0 {
+                out.push(ds)
+              }
+              let ns = d.normalize().to_string()
+              if ns.length() > 0 {
+                out.push(ns)
+              }
+            }
+            None => ()
+          }
+        }
+      }
+    }
     Array(items) =>
       for item in items {
         collect_json_secret_strings(item, out)
@@ -1867,8 +1937,43 @@ fn decode_payload_item_json(
 }
 
 ///|
+priv enum CodecDataTarget {
+  NoDataTarget
+  EntityTarget(
+    Map[String, @core.Property],
+    Map[String, Bool],
+    Map[String, Bool],
+  )
+  RelationTarget(Map[String, @core.Property], Map[String, Bool])
+}
+
+///|
+fn codec_data_target_is_secret(target : CodecDataTarget, key : String) -> Bool {
+  match target {
+    CodecDataTarget::NoDataTarget => false
+    CodecDataTarget::EntityTarget(prop_map, _, secret_set) =>
+      secret_set.contains(key) ||
+      (match prop_map.get(key) {
+        Some(prop) => prop.sensitivity.is_secret()
+        None => false
+      })
+    CodecDataTarget::RelationTarget(prop_map, secret_set) =>
+      secret_set.contains(key) ||
+      (match prop_map.get(key) {
+        Some(prop) => prop.sensitivity.is_secret()
+        None => false
+      })
+  }
+}
+
+///|
 /// Decodes a JSON object into typed `SqlValue` interaction payload fields strictly according
 /// to the compiled `@core.Schema` declaration for `interaction_name`.
+/// - When both `Interaction.payload` and `Interaction.data` are declared, `Payload.items`
+///   take precedence for matching field names (including `required` validation), while remaining
+///   fields are decoded against `data.record_name`'s declared `Entity` (including `FilteredEntity`
+///   / `MergedEntity` inheritance and `id`) or `Relation` (`id`, `source`, `target`, and edge
+///   properties) without enforcing `require_non_null_fields` on omitted `data` fields.
 /// - When `Interaction.payload` is `None` and `Interaction.data` is `Some(d)`, falls back to
 ///   decoding against `d.record_name`'s declared properties.
 /// - When `Interaction.idempotency` specifies `key_path = "payload.<field>"` and `<field>` is
@@ -1902,40 +2007,147 @@ pub fn decode_interaction_payload_fields_json(
       for item in payload_spec.items {
         item_by_name.set(item.name, item)
       }
+      let data_target : CodecDataTarget = match interaction.data {
+        None => CodecDataTarget::NoDataTarget
+        Some(data_spec) =>
+          if schema.find_entity(data_spec.record_name) is Some(_) {
+            let (prop_map, _, non_null_set) = collect_entity_properties_and_non_nulls(
+              schema,
+              data_spec.record_name,
+            )
+            let secret_set = collect_codec_secret_columns(
+              schema,
+              data_spec.record_name,
+            )
+            CodecDataTarget::EntityTarget(prop_map, non_null_set, secret_set)
+          } else if schema.find_relation(data_spec.record_name) is Some(_) {
+            let (prop_map, _) = collect_relation_properties(
+              schema,
+              data_spec.record_name,
+            )
+            let secret_set = collect_codec_secret_columns(
+              schema,
+              data_spec.record_name,
+            )
+            CodecDataTarget::RelationTarget(prop_map, secret_set)
+          } else {
+            raise StorageError::InvalidRecord(
+              "unknown data target '" +
+              data_spec.record_name +
+              "' for interaction '" +
+              interaction_name +
+              "'",
+            )
+          }
+      }
       let out : Map[String, @driver.SqlValue] = Map([])
       for key, val in obj {
         match item_by_name.get(key) {
           Some(item) => {
+            let is_secret = item.sensitivity.is_secret() ||
+              codec_data_target_is_secret(data_target, key)
             let decoded = decode_payload_item_json(
               schema, item, val, allow_unknown_fields,
             ) catch {
-              err =>
-                raise sanitize_codec_decode_error(
-                  err,
-                  val,
-                  item.sensitivity.is_secret(),
-                )
+              err => raise sanitize_codec_decode_error(err, val, is_secret)
             }
             out.set(key, decoded)
           }
-          None =>
-            match idem_field {
-              Some(ik) if ik == key =>
-                out.set(
-                  key,
-                  @driver.SqlValue::Text(decode_non_empty_id_string(key, val)),
-                )
-              _ =>
-                if !allow_unknown_fields {
-                  raise StorageError::InvalidRecord(
-                    "unknown payload field '" +
-                    key +
-                    "' for interaction '" +
-                    interaction_name +
-                    "'",
+          None => {
+            let mut handled_by_data = false
+            match data_target {
+              CodecDataTarget::EntityTarget(prop_map, non_null_set, secret_set) =>
+                if key == "id" {
+                  out.set(
+                    "id",
+                    @driver.SqlValue::Text(
+                      decode_non_empty_id_string("id", val),
+                    ),
                   )
+                  handled_by_data = true
+                } else {
+                  match prop_map.get(key) {
+                    Some(prop) => {
+                      let effective_nullable = prop.nullable &&
+                        !non_null_set.contains(prop.name)
+                      let is_secret = prop.sensitivity.is_secret() ||
+                        secret_set.contains(key)
+                      let decoded = decode_json_for_property(
+                        key,
+                        prop.kind,
+                        prop.collection,
+                        effective_nullable,
+                        val,
+                        true,
+                      ) catch {
+                        err =>
+                          raise sanitize_codec_decode_error(err, val, is_secret)
+                      }
+                      out.set(key, decoded)
+                      handled_by_data = true
+                    }
+                    None => ()
+                  }
                 }
+              CodecDataTarget::RelationTarget(prop_map, secret_set) =>
+                if key == "id" {
+                  out.set(
+                    "id",
+                    @driver.SqlValue::Text(
+                      decode_non_empty_id_string("id", val),
+                    ),
+                  )
+                  handled_by_data = true
+                } else if key == "source" || key == "target" {
+                  out.set(
+                    key,
+                    @driver.SqlValue::Text(decode_ref_id_from_json(key, val)),
+                  )
+                  handled_by_data = true
+                } else {
+                  match prop_map.get(key) {
+                    Some(prop) => {
+                      let is_secret = prop.sensitivity.is_secret() ||
+                        secret_set.contains(key)
+                      let decoded = decode_json_for_property(
+                        key,
+                        prop.kind,
+                        prop.collection,
+                        prop.nullable,
+                        val,
+                        true,
+                      ) catch {
+                        err =>
+                          raise sanitize_codec_decode_error(err, val, is_secret)
+                      }
+                      out.set(key, decoded)
+                      handled_by_data = true
+                    }
+                    None => ()
+                  }
+                }
+              CodecDataTarget::NoDataTarget => ()
             }
+            if !handled_by_data {
+              match idem_field {
+                Some(ik) if ik == key =>
+                  out.set(
+                    key,
+                    @driver.SqlValue::Text(decode_non_empty_id_string(key, val)),
+                  )
+                _ =>
+                  if !allow_unknown_fields {
+                    raise StorageError::InvalidRecord(
+                      "unknown payload field '" +
+                      key +
+                      "' for interaction '" +
+                      interaction_name +
+                      "'",
+                    )
+                  }
+              }
+            }
+          }
         }
       }
       for item in payload_spec.items {

@@ -1028,6 +1028,21 @@ fn encode_field_patch_spec(spec : @core.FieldPatchSpec) -> Json {
 }
 
 ///|
+fn encode_transfer_cas_guard(guard_spec : @core.TransferCasGuard) -> Json {
+  let obj : Map[String, Json] = Map([])
+  match guard_spec {
+    @core.TransferCasGuard::Inherit => obj.set("tag", Json::string("Inherit"))
+    @core.TransferCasGuard::HostSnapshot =>
+      obj.set("tag", Json::string("HostSnapshot"))
+    @core.TransferCasGuard::RequirePath(path) => {
+      obj.set("tag", Json::string("RequirePath"))
+      obj.set("path", Json::string(path))
+    }
+  }
+  Json::object(obj)
+}
+
+///|
 fn encode_field_patches_sorted(patches : Array[@core.FieldPatchSpec]) -> Json {
   let encoded : Array[(String, Json)] = patches.map(fn(p) {
     let j = encode_field_patch_spec(p)
@@ -2136,6 +2151,12 @@ fn build_computation_manifest(
           opt_string_to_json(tr.compute_patch_name),
         )
         tobj.set("patch_fields", encode_field_patches_sorted(tr.patch_fields))
+        if tr.version_guard != @core.TransferCasGuard::Inherit {
+          tobj.set("version_guard", encode_transfer_cas_guard(tr.version_guard))
+        }
+        if tr.fence_guard != @core.TransferCasGuard::Inherit {
+          tobj.set("fence_guard", encode_transfer_cas_guard(tr.fence_guard))
+        }
         let tj = Json::object(tobj)
         (canonical_json_stringify(tj), tj)
       })
