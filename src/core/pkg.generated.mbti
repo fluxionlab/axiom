@@ -1029,9 +1029,11 @@ pub(all) struct RecordStateTransferSpec {
   compute_target_name : String?
   compute_patch_name : String?
   patch_fields : Array[FieldPatchSpec]
+  version_guard : TransferCasGuard
+  fence_guard : TransferCasGuard
 }
-pub fn RecordStateTransferSpec::from_many(from_states~ : Array[String], next~ : String, trigger_record~ : String, target_id_path~ : String, trigger_mutation? : MutationEventKind, trigger_match? : BoolExp?, host_match? : BoolExp?, trigger_keys? : Array[String], compute_target_name? : String?, compute_patch_name? : String?, patch_fields? : Array[FieldPatchSpec]) -> Self
-pub fn RecordStateTransferSpec::new(current~ : String, next~ : String, trigger_record~ : String, target_id_path~ : String, from_states? : Array[String], trigger_mutation? : MutationEventKind, trigger_match? : BoolExp?, host_match? : BoolExp?, trigger_keys? : Array[String], compute_target_name? : String?, compute_patch_name? : String?, patch_fields? : Array[FieldPatchSpec]) -> Self
+pub fn RecordStateTransferSpec::from_many(from_states~ : Array[String], next~ : String, trigger_record~ : String, target_id_path~ : String, trigger_mutation? : MutationEventKind, trigger_match? : BoolExp?, host_match? : BoolExp?, trigger_keys? : Array[String], compute_target_name? : String?, compute_patch_name? : String?, patch_fields? : Array[FieldPatchSpec], version_guard? : TransferCasGuard, fence_guard? : TransferCasGuard) -> Self
+pub fn RecordStateTransferSpec::new(current~ : String, next~ : String, trigger_record~ : String, target_id_path~ : String, from_states? : Array[String], trigger_mutation? : MutationEventKind, trigger_match? : BoolExp?, host_match? : BoolExp?, trigger_keys? : Array[String], compute_target_name? : String?, compute_patch_name? : String?, patch_fields? : Array[FieldPatchSpec], version_guard? : TransferCasGuard, fence_guard? : TransferCasGuard) -> Self
 pub fn RecordStateTransferSpec::source_states(Self) -> Array[String]
 
 #derive(Eq, @debug.Debug)
@@ -1292,6 +1294,13 @@ pub(all) struct SummationSpec {
   callback_name : String?
 }
 pub fn SummationSpec::new(record_name~ : String, value_field~ : String, property_name? : String?, match_exp? : BoolExp?, attribute_query? : Array[String], callback_name? : String?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TransferCasGuard {
+  Inherit
+  RequirePath(String)
+  HostSnapshot
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TransformSpec {
